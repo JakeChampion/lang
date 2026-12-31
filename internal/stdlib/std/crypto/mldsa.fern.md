@@ -100,7 +100,7 @@ pub enum MlDsaError {
 }
 
 pub function (e: MlDsaError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for MlDsaError {}
@@ -226,45 +226,45 @@ Each coefficient is in [0, q) between operations. The reductions have no branch 
 <<arithmetic modulo q>>=
 function __csubq(x: i32): i32 {
   let r = x - Q;
-  return r + (r >> 31 & Q);
+  r + (r >> 31 & Q)
 }
 
 function __canon(x: i32): i32 {
-  return x + (x >> 31 & Q);
+  x + (x >> 31 & Q)
 }
 
 // a * 2^-32 mod q, in (-q, q), for |a| < 2^31 * q.
 function __mont(a: i64): i32 {
   let t = a as i32 * QINV;
-  return (a - t as i64 * (Q as i64) >> 32) as i32;
+  (a - t as i64 * (Q as i64) >> 32) as i32
 }
 
 // x mod q, for 0 <= x < 2^54.
 function __reduce(x: i64): i32 {
-  return __canon(__mont(__canon(__mont(x)) as i64 * (R2 as i64)));
+  __canon(__mont(__canon(__mont(x)) as i64 * (R2 as i64)))
 }
 
 function __mul(a: i32, b: i32): i32 {
-  return __reduce(a as i64 * (b as i64));
+  __reduce(a as i64 * (b as i64))
 }
 
 // z * a mod q, where z holds a constant times 2^32 mod q.
 function __zmul(z: i32, a: i32): i32 {
-  return __canon(__mont(z as i64 * (a as i64)));
+  __canon(__mont(z as i64 * (a as i64)))
 }
 
 function __centered(x: i32): i32 {
-  return x - (HALF_Q - x >> 31 & Q);
+  x - (HALF_Q - x >> 31 & Q)
 }
 
 // 1 when |c| >= bound, else 0.
 function __abs_over(c: i32, bound: i32): i32 {
   let m = c >> 31;
-  return bound - 1 - ((c ^ m) - m) >> 31 & 1;
+  bound - 1 - ((c ^ m) - m) >> 31 & 1
 }
 
 function __over(x: i32, bound: i32): i32 {
-  return __abs_over(__centered(x), bound);
+  __abs_over(__centered(x), bound)
 }
 
 // A flag that the caller can branch on. Only a flag that the output reveals
@@ -272,7 +272,7 @@ function __over(x: i32, bound: i32): i32 {
 function __public(flag: i32): bool {
   let b = __alloc_u8(1).with(0, (flag & 1) as u8);
   __ct_public(b);
-  return b[0] != 0;
+  b[0] != 0
 }
 
 function __zeros(n: i32): i32[] {
@@ -282,7 +282,7 @@ function __zeros(n: i32): i32[] {
     a = a.with(i, 0);
     i += 1;
   }
-  return a;
+  a
 }
 
 function __zero_bytes(n: i32): u8[] {
@@ -292,7 +292,7 @@ function __zero_bytes(n: i32): u8[] {
     a = a.with(i, 0 as u8);
     i += 1;
   }
-  return a;
+  a
 }
 
 function __copy(f: [i32]): i32[] {
@@ -302,7 +302,7 @@ function __copy(f: [i32]): i32[] {
     a = a.with(i, f[i]);
     i += 1;
   }
-  return a;
+  a
 }
 
 function __add(own f: i32[], g: [i32]): i32[] {
@@ -311,7 +311,7 @@ function __add(own f: i32[], g: [i32]): i32[] {
     f = f.with(i, __csubq(f[i] + g[i]));
     i += 1;
   }
-  return f;
+  f
 }
 
 function __sub(own f: i32[], g: [i32]): i32[] {
@@ -320,7 +320,7 @@ function __sub(own f: i32[], g: [i32]): i32[] {
     f = f.with(i, __csubq(f[i] - g[i] + Q));
     i += 1;
   }
-  return f;
+  f
 }
 ```
 
@@ -350,7 +350,7 @@ function __ntt(own f: i32[], at: i32): i32[] {
     }
     len >>= 1;
   }
-  return f;
+  f
 }
 
 function __inv_ntt(own f: i32[], at: i32): i32[] {
@@ -378,7 +378,7 @@ function __inv_ntt(own f: i32[], at: i32): i32[] {
     f = f.with(i, __zmul(F_MONT, f[i]));
     i += 1;
   }
-  return f;
+  f
 }
 
 function __ntt_all(own v: i32[], count: i32): i32[] {
@@ -387,7 +387,7 @@ function __ntt_all(own v: i32[], count: i32): i32[] {
     v = __ntt(v, 256 * i);
     i += 1;
   }
-  return v;
+  v
 }
 
 function __inv_ntt_all(own v: i32[], count: i32): i32[] {
@@ -396,7 +396,7 @@ function __inv_ntt_all(own v: i32[], count: i32): i32[] {
     v = __inv_ntt(v, 256 * i);
     i += 1;
   }
-  return v;
+  v
 }
 
 // The product of the K by L matrix a and the vector v, in the NTT domain.
@@ -417,7 +417,7 @@ function __mat_vec(a: [i32], v: [i32]): i32[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 // The product of the polynomial c and each polynomial of v, in the NTT domain.
@@ -428,7 +428,7 @@ function __scale(c: [i32], v: [i32]): i32[] {
     out = out.with(i, __mul(c[i & 255], v[i]));
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -454,7 +454,7 @@ function __encode(own out: u8[], at: i32, f: [i32], d: i32): u8[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function __decode(b: [u8], from: i32, count: i32, d: i32): i32[] {
@@ -475,7 +475,7 @@ function __decode(b: [u8], from: i32, count: i32, d: i32): i32[] {
     bits -= d;
     i += 1;
   }
-  return f;
+  f
 }
 
 // The coefficients b - c of each centered c of f.
@@ -486,7 +486,7 @@ function __offset(f: [i32], b: i32): i32[] {
     out = out.with(i, b - __centered(f[i]));
     i += 1;
   }
-  return out;
+  out
 }
 
 // The coefficients b - x of each x of f, as canonical values.
@@ -496,7 +496,7 @@ function __unoffset(own f: i32[], b: i32): i32[] {
     f = f.with(i, __canon(b - f[i]));
     i += 1;
   }
-  return f;
+  f
 }
 ```
 
@@ -507,7 +507,7 @@ ExpandA, ExpandS, ExpandMask and SampleInBall of FIPS 204. ExpandS rejects a can
 ```fern
 <<sampling>>=
 function __seed_with(seed: [u8], n: i32, a: i32, b: i32): u8[] {
-  return __bytes_into(__alloc_u8(n + 2), 0, seed, 0, n).with(n, a as u8).with(n + 1, b as u8);
+  __bytes_into(__alloc_u8(n + 2), 0, seed, 0, n).with(n, a as u8).with(n + 1, b as u8)
 }
 
 function __rej_ntt_poly(own a: i32[], at: i32, rho: [u8], s: i32, r: i32): i32[] {
@@ -527,7 +527,7 @@ function __rej_ntt_poly(own a: i32[], at: i32, rho: [u8], s: i32, r: i32): i32[]
       k += 3;
     }
   }
-  return a;
+  a
 }
 
 // The matrix A of FIPS 204 ExpandA, in the NTT domain, row by row.
@@ -542,7 +542,7 @@ function __expand_a(rho: [u8]): i32[] {
     }
     r += 1;
   }
-  return a;
+  a
 }
 
 // Polynomial r of FIPS 204 ExpandS, with coefficients in [-ETA, ETA]. The
@@ -574,7 +574,7 @@ function __rej_bounded_poly(own a: i32[], at: i32, rhop: [u8], r: i32): i32[] {
     }
     crypto.erase(b);
   }
-  return a;
+  a
 }
 
 function __expand_s(rhop: [u8], first: i32, count: i32): i32[] {
@@ -584,7 +584,7 @@ function __expand_s(rhop: [u8], first: i32, count: i32): i32[] {
     s = __rej_bounded_poly(s, 256 * r, rhop, first + r);
     r += 1;
   }
-  return s;
+  s
 }
 
 function __expand_mask(rhopp: [u8], kappa: i32): i32[] {
@@ -603,7 +603,7 @@ function __expand_mask(rhopp: [u8], kappa: i32): i32[] {
     crypto.erase(c);
     r += 1;
   }
-  return y;
+  y
 }
 
 // The challenge polynomial of FIPS 204 SampleInBall. ctilde is public.
@@ -633,7 +633,7 @@ function __sample_in_ball(ctilde: [u8]): i32[] {
     c = c.with(j, 1 + (signs[bit >> 3] as i32 >> (bit & 7) & 1) * (Q - 2));
     i += 1;
   }
-  return c;
+  c
 }
 ```
 
@@ -647,13 +647,13 @@ function __sample_in_ball(ctilde: [u8]): i32[] {
 function __high(a: i32): i32 {
   let a1 = a + 127 >> 7;
   a1 = a1 * 1025 + (1 << 21) >> 22;
-  return a1 & 15;
+  a1 & 15
 }
 
 // r0 of FIPS 204 Decompose, in (-GAMMA2, GAMMA2].
 function __low(a: i32): i32 {
   let a0 = a - __high(a) * 2 * GAMMA2;
-  return a0 - (HALF_Q - a0 >> 31 & Q);
+  a0 - (HALF_Q - a0 >> 31 & Q)
 }
 
 function __use_hint(h: i32, r: i32): i32 {
@@ -664,7 +664,7 @@ function __use_hint(h: i32, r: i32): i32 {
   if __low(r) > 0 {
     return r1 + 1 & 15;
   }
-  return r1 - 1 & 15;
+  r1 - 1 & 15
 }
 
 function __w1_encode(w: [i32]): u8[] {
@@ -674,11 +674,11 @@ function __w1_encode(w: [i32]): u8[] {
     w1 = w1.with(i, __high(w[i]));
     i += 1;
   }
-  return __encode(__alloc_u8(128 * K), 0, w1, 4);
+  __encode(__alloc_u8(128 * K), 0, w1, 4)
 }
 
 function __challenge(mu: [u8], w1: [u8]): u8[] {
-  return crypto.shake256_new().update(mu).update(w1).reader().squeeze(CTILDE).0;
+  crypto.shake256_new().update(mu).update(w1).reader().squeeze(CTILDE).0
 }
 
 function __pack_hints(own out: u8[], h: [u8]): u8[] {
@@ -701,7 +701,7 @@ function __pack_hints(own out: u8[], h: [u8]): u8[] {
     out = out.with(HINTS_AT + OMEGA + i, index as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 // The hints of FIPS 204 HintBitUnpack, and false for a malformed encoding.
@@ -730,7 +730,7 @@ function __unpack_hints(sig: [u8]): (i32[], bool) {
     }
     index += 1;
   }
-  return (h, true);
+  (h, true)
 }
 ```
 
@@ -775,7 +775,7 @@ function __keygen(xi: [u8]): KeyPair {
   crypto.erase(packed_s2);
   crypto.erase(t);
   crypto.erase(t0);
-  return KeyPair { public_key: pk, private_key: sk };
+  KeyPair { public_key: pk, private_key: sk }
 }
 ```
 
@@ -794,7 +794,7 @@ function __eta_out_of_range(sk: [u8]): i32 {
     bad |= 2 * ETA - (b & 15) >> 31 & 1 | 2 * ETA - (b >> 4) >> 31 & 1;
     i += 1;
   }
-  return bad;
+  bad
 }
 
 function __sign(sk: [u8], mu: [u8], rnd: [u8]): Result[u8[], MlDsaError] {
@@ -916,7 +916,7 @@ function __verify(pk: [u8], mu: [u8], sig: [u8]): bool {
     diff |= (ctilde[i] ^ again[i]) as i32;
     i += 1;
   }
-  return diff == 0;
+  diff == 0
 }
 ```
 
@@ -931,18 +931,18 @@ function __mu(tr: [u8], message: [u8], context: [u8]): Result[u8[], MlDsaError] 
   if context.len() > 255 {
     return Err(ContextLength(context.len()));
   }
-  return Ok(crypto.shake256_new().update(tr).update([0 as u8, context.len() as u8]).update(context).update(message).reader().squeeze(64).0);
+  Ok(crypto.shake256_new().update(tr).update([0 as u8, context.len() as u8]).update(context).update(message).reader().squeeze(64).0)
 }
 
 function __tr(public_key: [u8]): u8[] {
-  return crypto.shake256_new().update(public_key).reader().squeeze(64).0;
+  crypto.shake256_new().update(public_key).reader().squeeze(64).0
 }
 
 function __tr_of_private(private_key: [u8]): Result[u8[], MlDsaError] {
   if private_key.len() != PRIVATE_KEY_SIZE {
     return Err(PrivateKeyLength(private_key.len()));
   }
-  return Ok(__bytes_into(__alloc_u8(64), 0, private_key, 64, 64));
+  Ok(__bytes_into(__alloc_u8(64), 0, private_key, 64, 64))
 }
 
 // ML-DSA.KeyGen_internal of FIPS 204 for the 32-byte seed xi.
@@ -950,7 +950,7 @@ pub function keygen_derand(seed: [u8]): Result[KeyPair, MlDsaError] {
   if seed.len() != SEED_SIZE {
     return Err(SeedLength(seed.len()));
   }
-  return Ok(__keygen(seed));
+  Ok(__keygen(seed))
 }
 
 // A key pair from a seed of the operating system's entropy source.
@@ -958,7 +958,7 @@ pub function keygen(): KeyPair {
   let seed = rand.bytes(SEED_SIZE);
   let k = __keygen(seed);
   crypto.erase(seed);
-  return k;
+  k
 }
 
 // ML-DSA.Sign of FIPS 204: the hedged signature, with 32 bytes of randomness
@@ -967,24 +967,24 @@ pub function sign(private_key: [u8], message: [u8], context: [u8]): Result[u8[],
   let rnd = rand.bytes(32);
   let sig = sign_derand(private_key, message, context, rnd);
   crypto.erase(rnd);
-  return sig;
+  sig
 }
 
 // The deterministic variant of ML-DSA.Sign, with rnd of 32 zero bytes.
 pub function sign_deterministic(private_key: [u8], message: [u8], context: [u8]): Result[u8[], MlDsaError] {
-  return sign_derand(private_key, message, context, __zero_bytes(32));
+  sign_derand(private_key, message, context, __zero_bytes(32))
 }
 
 // ML-DSA.Sign of FIPS 204 with the caller's 32 bytes of randomness rnd.
 pub function sign_derand(private_key: [u8], message: [u8], context: [u8], rnd: [u8]): Result[u8[], MlDsaError] {
   let tr = __tr_of_private(private_key)?;
-  return __sign(private_key, __mu(tr, message, context)?, rnd);
+  __sign(private_key, __mu(tr, message, context)?, rnd)
 }
 
 // ML-DSA.Sign_internal of FIPS 204, for the formatted message m' (message_prime).
 pub function sign_internal(private_key: [u8], message_prime: [u8], rnd: [u8]): Result[u8[], MlDsaError] {
   let tr = __tr_of_private(private_key)?;
-  return __sign(private_key, crypto.shake256_new().update(tr).update(message_prime).reader().squeeze(64).0, rnd);
+  __sign(private_key, crypto.shake256_new().update(tr).update(message_prime).reader().squeeze(64).0, rnd)
 }
 
 // ML-DSA.Sign_internal of FIPS 204 for a 64-byte mu that the caller computed,
@@ -993,12 +993,12 @@ pub function sign_mu(private_key: [u8], mu: [u8], rnd: [u8]): Result[u8[], MlDsa
   if mu.len() != 64 {
     return Err(MuLength(mu.len()));
   }
-  return __sign(private_key, mu, rnd);
+  __sign(private_key, mu, rnd)
 }
 
 // The 64-byte mu of FIPS 204 for the message and the context under public_key.
 pub function external_mu(public_key: [u8], message: [u8], context: [u8]): Result[u8[], MlDsaError] {
-  return __mu(__tr(public_key), message, context);
+  __mu(__tr(public_key), message, context)
 }
 
 // ML-DSA.Verify of FIPS 204. A key, a signature or a context of the wrong
@@ -1010,7 +1010,7 @@ pub function verify(public_key: [u8], message: [u8], context: [u8], signature: [
   let Ok(mu) = __mu(__tr(public_key), message, context) else {
     return false;
   };
-  return __verify(public_key, mu, signature);
+  __verify(public_key, mu, signature)
 }
 
 // ML-DSA.Verify_internal of FIPS 204, for the formatted message m'.
@@ -1018,11 +1018,11 @@ pub function verify_internal(public_key: [u8], message_prime: [u8], signature: [
   if public_key.len() != PUBLIC_KEY_SIZE {
     return false;
   }
-  return __verify(public_key, crypto.shake256_new().update(__tr(public_key)).update(message_prime).reader().squeeze(64).0, signature);
+  __verify(public_key, crypto.shake256_new().update(__tr(public_key)).update(message_prime).reader().squeeze(64).0, signature)
 }
 
 // ML-DSA.Verify_internal of FIPS 204 for a 64-byte mu.
 pub function verify_mu(public_key: [u8], mu: [u8], signature: [u8]): bool {
-  return __verify(public_key, mu, signature);
+  __verify(public_key, mu, signature)
 }
 ```

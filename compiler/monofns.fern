@@ -42,7 +42,7 @@ pub struct MFns {
 }
 
 function mfns_buckets(): i32 {
-  return 257;
+  257
 }
 
 function struct_names(structs: ast.StructDecl[]): string[] {
@@ -50,7 +50,7 @@ function struct_names(structs: ast.StructDecl[]): string[] {
   for sd in structs {
     out = out.append(sd.name);
   }
-  return out;
+  out
 }
 
 pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: ast.EnumDecl[], impls: ast.ImplInfo[]): MFns {
@@ -130,7 +130,7 @@ pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: as
       projecting = projecting.append(im);
     }
   }
-  return MFns { decls: decls, ghead: ghead, gnext: gnext, gname: gname, gat: gat, pix: util.name_index(pnames), pat: pat, mix: util.name_index(mnames), mat: mat, rix: util.name_index(rnames), rat: rat, smm: smm, array_concrete: array_concrete, structural_assoc: structural_assoc, structs: structs, snames: util.name_index(struct_names(structs)), enums: enums, eix: util.name_index(enames), eat: eat, vix: util.name_index(vnames), vat: vat, impls: impls, projecting: projecting, keep_vars: false, on_call: [], renamed: renamed_receivers(decls), lane_bounds: [], from: None, returns: "", traits: [] };
+  MFns { decls: decls, ghead: ghead, gnext: gnext, gname: gname, gat: gat, pix: util.name_index(pnames), pat: pat, mix: util.name_index(mnames), mat: mat, rix: util.name_index(rnames), rat: rat, smm: smm, array_concrete: array_concrete, structural_assoc: structural_assoc, structs: structs, snames: util.name_index(struct_names(structs)), enums: enums, eix: util.name_index(enames), eat: eat, vix: util.name_index(vnames), vat: vat, impls: impls, projecting: projecting, keep_vars: false, on_call: [], renamed: renamed_receivers(decls), lane_bounds: [], from: None, returns: "", traits: [] }
 }
 
 function renamed_receivers(decls: ast.FuncDecl[]): string[] {
@@ -143,29 +143,29 @@ function renamed_receivers(decls: ast.FuncDecl[]): string[] {
       }
     }
   }
-  return out;
+  out
 }
 
 pub function is_concrete_array_fold(fd: ast.FuncDecl): bool {
-  return fd.receiver_name.len() == 0
-    && (fd.name.starts_with("__carrm_") || fd.name.starts_with("__cviewm_"));
+  fd.receiver_name.len() == 0
+    && (fd.name.starts_with("__carrm_") || fd.name.starts_with("__cviewm_"))
 }
 
 // is_structural_assoc is true for a function with no receiver value in an impl
 // for an array, a view or a tuple. No name of a type finds it.
 pub function is_structural_assoc(fd: ast.FuncDecl): bool {
-  return fd.receiver_name.len() == 0 && is_structural(fd.receiver_type);
+  fd.receiver_name.len() == 0 && is_structural(fd.receiver_type)
 }
 
 pub function is_structural(ty: string): bool {
-  return typeref.type_ends_arr(ty) || typeref.spelling_is_view(ty) || util.is_tuple_type_name(ty);
+  typeref.type_ends_arr(ty) || typeref.spelling_is_view(ty) || util.is_tuple_type_name(ty)
 }
 
 pub function is_bg_template(fd: ast.FuncDecl): bool {
-  return fd.receiver_name.len() == 0 && fd.type_params.len() > 0;
+  fd.receiver_name.len() == 0 && fd.type_params.len() > 0
 }
 
 // Associated templates share their source name across receiver types.
 pub function template_name(fd: ast.FuncDecl): string {
-  return if fd.receiver_type.len() > 0 { fd.receiver_type + "." + fd.name } else { fd.name };
+  if fd.receiver_type.len() > 0 { fd.receiver_type + "." + fd.name } else { fd.name }
 }

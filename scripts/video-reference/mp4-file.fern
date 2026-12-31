@@ -14,7 +14,7 @@ function packet(reader: Reader, p: mp4.Packet, config: mp4.Description): Result[
   }
   let data = match nal.to_annex_b(window.view(), config.config.length_size, frame.default_limits()) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   print("P " + p.offset.to_string() + " " + p.bytes.to_string() + " " + p.decode_time.to_string() + " " + p.presentation_time.to_string() + " " + p.duration.to_string() + " " + p.sync.to_string() + " " + hex.encode(data));
-  return Ok(());
+  Ok(())
 }
 
 function emit(reader: Reader): Result[(), string] {
@@ -27,7 +27,7 @@ function emit(reader: Reader): Result[(), string] {
       packet(reader, p, config)?;
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function main(): i32 {
@@ -40,8 +40,8 @@ function main(): i32 {
   };
   let result = emit(reader);
   let closed = reader.close();
-  return match result {
+  match result {
     Ok(_) => match closed { Ok(_) => 0, Err(error) => { eprint(error.message()); return 1; } },
     Err(message) => { eprint(message); return 1; },
-  };
+  }
 }

@@ -14,11 +14,11 @@ pub struct Image { layout: Layout, data: u8[] }
 pub struct Pixel { r: u8, g: u8, b: u8, a: u8 }
 
 pub function default_limits(): Limits {
-  return Limits { max_pixels: 16777216, max_bytes: 67108864 };
+  Limits { max_pixels: 16777216, max_bytes: 67108864 }
 }
 
 pub function channels(format: Format): i32 {
-  return match format { RGB8 => 3, RGBA8 => 4 };
+  match format { RGB8 => 3, RGBA8 => 4 }
 }
 
 pub function checked_layout(width: i32, height: i32, stride: i32, format: Format, limits: Limits): Result[Layout, ImageError] {
@@ -40,12 +40,12 @@ pub function checked_layout(width: i32, height: i32, stride: i32, format: Format
   if limits.max_pixels <= 0 || limits.max_bytes <= 0 || count > limits.max_pixels || bytes > limits.max_bytes || bytes > 67108864 {
     return Err(Limit);
   }
-  return Ok(Layout { width: width, height: height, stride: stride, format: format, bytes: bytes });
+  Ok(Layout { width: width, height: height, stride: stride, format: format, bytes: bytes })
 }
 
 pub function create(width: i32, height: i32, stride: i32, format: Format, limits: Limits): Result[Image, ImageError] {
   let layout = checked_layout(width, height, stride, format, limits)?;
-  return Ok(Image { layout: layout, data: __alloc_u8(layout.bytes) });
+  Ok(Image { layout: layout, data: __alloc_u8(layout.bytes) })
 }
 
 // Public structs can be constructed outside this module. Validate before indexing.
@@ -59,18 +59,18 @@ function offset(image: Image, x: i32, y: i32): Result[i32, ImageError] {
     return Err(Bounds);
   }
   // Each row fits the stride, and height * stride fits the validated storage.
-  return Ok(y * l.stride + x * channels(l.format));
+  Ok(y * l.stride + x * channels(l.format))
 }
 
 // Read the pixel at byte offset at of storage that the caller has validated.
 pub function packed_pixel(data: u8[], at: i32, channels: i32): Pixel {
   let alpha: u8 = if channels == 4 { data[at + 3] } else { 255 };
-  return Pixel { r: data[at], g: data[at + 1], b: data[at + 2], a: alpha };
+  Pixel { r: data[at], g: data[at + 1], b: data[at + 2], a: alpha }
 }
 
 pub function read_pixel(image: Image, x: i32, y: i32): Result[Pixel, ImageError] {
   let i = offset(image, x, y)?;
-  return Ok(packed_pixel(image.data, i, channels(image.layout.format)));
+  Ok(packed_pixel(image.data, i, channels(image.layout.format)))
 }
 
 pub function write_pixel(image: Image, x: i32, y: i32, pixel: Pixel): Result[Image, ImageError] {
@@ -87,5 +87,5 @@ pub function write_pixel(image: Image, x: i32, y: i32, pixel: Pixel): Result[Ima
   if n == 4 {
     data = data.with(i + 3, pixel.a);
   }
-  return Ok(Image { layout: layout, data: data });
+  Ok(Image { layout: layout, data: data })
 }

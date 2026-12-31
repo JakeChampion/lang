@@ -29,7 +29,7 @@ function area(s: Shape): Result[f32, string] {
 }
 
 function volume(s: Shape): f64 {
-  return match s { Cuboid(x, y, z) => x * y * z, Circle(_) | Square(_) | Triangle(_, _) => 0.0 };
+  match s { Cuboid(x, y, z) => x * y * z, Circle(_) | Square(_) | Triangle(_, _) => 0.0 }
 }
 
 function show_area(label: string, s: Shape): () {
@@ -49,5 +49,5 @@ function main(): i32 {
   show_area("triangle b=4 h=2.5", Triangle(4.0, 2.5));
   show_area("degenerate input", Square(0.0));
   print(f"cuboid 2x3x5 -> volume {volume(Cuboid(2.0, 3.0, 5.0))}");
-  return 0;
+  0
 }

@@ -118,11 +118,11 @@ pub struct Field { name: string, value: string, sensitive: bool }
 ```fern
 <<4 pub function field(name: string, value: string): Field>>=
 pub function field(name: string, value: string): Field {
-  return Field { name: name, value: value, sensitive: false };
+  Field { name: name, value: value, sensitive: false }
 }
 
 pub function sensitive(name: string, value: string): Field {
-  return Field { name: name, value: value, sensitive: true };
+  Field { name: name, value: value, sensitive: true }
 }
 ```
 
@@ -146,7 +146,7 @@ pub enum HpackError {
 ```fern
 <<6 pub function (e: HpackError) to_string(): string>>=
 pub function (e: HpackError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -202,15 +202,15 @@ pub struct Table { names: string[], values: string[], size: i32, max: i32 }
 ```fern
 <<10 pub function table(max: i32): Table>>=
 pub function table(max: i32): Table {
-  return Table { names: [], values: [], size: 0, max: max };
+  Table { names: [], values: [], size: 0, max: max }
 }
 
 pub function (t: Table) len(): i32 {
-  return t.names.len();
+  t.names.len()
 }
 
 pub function (t: Table) size(): i32 {
-  return t.size;
+  t.size
 }
 ```
 
@@ -219,7 +219,7 @@ pub function (t: Table) size(): i32 {
 ```fern
 <<11 function __entry_size(name: string, value: string): i32>>=
 function __entry_size(name: string, value: string): i32 {
-  return name.len() + value.len() + 32;
+  name.len() + value.len() + 32
 }
 
 function __added(t: Table, name: string, value: string): Table {
@@ -236,7 +236,7 @@ function __added(t: Table, name: string, value: string): Table {
     values = values.append(room.values[i]);
     i += 1;
   }
-  return Table { names: names, values: values, size: room.size + need, max: t.max };
+  Table { names: names, values: values, size: room.size + need, max: t.max }
 }
 
 function __evicted(t: Table, limit: i32): Table {
@@ -257,12 +257,12 @@ function __evicted(t: Table, limit: i32): Table {
     values = values.append(t.values[i]);
     i += 1;
   }
-  return Table { names: names, values: values, size: size, max: t.max };
+  Table { names: names, values: values, size: size, max: t.max }
 }
 
 function __resized(t: Table, max: i32): Table {
   let out = __evicted(t, max);
-  return Table { ...out, max: max };
+  Table { ...out, max: max }
 }
 ```
 
@@ -285,7 +285,7 @@ function __name_at(t: Table, index: i32): string {
   if at >= 0 && at < t.names.len() {
     return t.names[at];
   }
-  return "";
+  ""
 }
 
 function __find(t: Table, name: string, value: string): i32 {
@@ -306,7 +306,7 @@ function __find(t: Table, name: string, value: string): i32 {
     }
     i += 1;
   }
-  return -name_only;
+  -name_only
 }
 
 function __find_static(name: string, value: string): i32 {
@@ -329,7 +329,7 @@ function __find_static(name: string, value: string): i32 {
     }
     k += 1;
   }
-  return 0;
+  0
 }
 ```
 
@@ -345,11 +345,11 @@ pub struct Decoder { table: Table, settings_max: i32, max_list: i32, max_fields:
 ```fern
 <<15 pub function decoder(max_table: i32, max_list: i32): Decoder>>=
 pub function decoder(max_table: i32, max_list: i32): Decoder {
-  return Decoder { table: table(max_table), settings_max: max_table, max_list: max_list, max_fields: 256, at: 0, end: 0, count: 0, total: 0, started: false, num: 0, text: "", has: false, name: "", value: "", sensitive: false, add: false, failed: false, error: None };
+  Decoder { table: table(max_table), settings_max: max_table, max_list: max_list, max_fields: 256, at: 0, end: 0, count: 0, total: 0, started: false, num: 0, text: "", has: false, name: "", value: "", sensitive: false, add: false, failed: false, error: None }
 }
 
 pub function (d: Decoder) with_max_fields(n: i32): Decoder {
-  return Decoder { ...d, max_fields: n };
+  Decoder { ...d, max_fields: n }
 }
 
 pub function (d: Decoder) with_max_table(n: i32): Decoder {
@@ -357,11 +357,11 @@ pub function (d: Decoder) with_max_table(n: i32): Decoder {
   if n < t.max {
     t = __resized(t, n);
   }
-  return Decoder { ...d, table: t, settings_max: n };
+  Decoder { ...d, table: t, settings_max: n }
 }
 
 pub function (d: Decoder) table_size(): i32 {
-  return d.table.size;
+  d.table.size
 }
 ```
 
@@ -391,19 +391,19 @@ pub function (d: Decoder) decode(block: u8[]): Result[Decoded, HpackError] {
     },
     None => {}
   }
-  return Ok(Decoded { decoder: st, fields: fields });
+  Ok(Decoded { decoder: st, fields: fields })
 }
 
 pub function (d: Decoder) start(block: u8[]): Decoder {
-  return d.start_in(0, block.len());
+  d.start_in(0, block.len())
 }
 
 pub function (d: Decoder) start_in(from: i32, end: i32): Decoder {
-  return Decoder { ...d, at: from, end: end, count: 0, total: 0, started: false, text: "", has: false, name: "", value: "", failed: false, error: None };
+  Decoder { ...d, at: from, end: end, count: 0, total: 0, started: false, text: "", has: false, name: "", value: "", failed: false, error: None }
 }
 
 pub function (st: Decoder) more(): bool {
-  return st.at < st.end && !st.failed;
+  st.at < st.end && !st.failed
 }
 
 pub function (st: Decoder) next(block: u8[]): Decoder {
@@ -435,7 +435,7 @@ pub function (st: Decoder) next(block: u8[]): Decoder {
     let value = st.value;
     return Decoder { ...st, table: __added(st.table, name, value), count: st.count + 1, total: total, started: true, has: true };
   }
-  return Decoder { ...st, count: st.count + 1, total: total, started: true, has: true };
+  Decoder { ...st, count: st.count + 1, total: total, started: true, has: true }
 }
 ```
 
@@ -444,7 +444,7 @@ pub function (st: Decoder) next(block: u8[]): Decoder {
 ```fern
 <<18 function __failed(st: Decoder, e: HpackError): Decoder>>=
 function __failed(st: Decoder, e: HpackError): Decoder {
-  return Decoder { ...st, failed: true, error: Some(e) };
+  Decoder { ...st, failed: true, error: Some(e) }
 }
 
 function __indexed(st: Decoder, block: u8[]): Decoder {
@@ -460,7 +460,7 @@ function __indexed(st: Decoder, block: u8[]): Decoder {
   if at < 0 || at >= st.table.names.len() {
     return __failed(st, BadIndex(index));
   }
-  return Decoder { ...st, name: st.table.names[at], value: st.table.values[at], sensitive: false, add: false };
+  Decoder { ...st, name: st.table.names[at], value: st.table.values[at], sensitive: false, add: false }
 }
 
 function __size_update(st: Decoder, block: u8[]): Decoder {
@@ -475,7 +475,7 @@ function __size_update(st: Decoder, block: u8[]): Decoder {
     return __failed(st, BadSizeUpdate(st.num));
   }
   let size = st.num;
-  return Decoder { ...st, table: __resized(st.table, size), has: false };
+  Decoder { ...st, table: __resized(st.table, size), has: false }
 }
 
 function __literal(st: Decoder, block: u8[], prefix: i32, add: bool, sensitive: bool): Decoder {
@@ -502,7 +502,7 @@ function __literal(st: Decoder, block: u8[], prefix: i32, add: bool, sensitive: 
     return st;
   }
   let value = st.text;
-  return Decoder { ...st, total: total, name: name, value: value, sensitive: sensitive, add: add };
+  Decoder { ...st, total: total, name: name, value: value, sensitive: sensitive, add: add }
 }
 
 function __integer(st: Decoder, block: u8[], prefix: i32): Decoder {
@@ -588,19 +588,19 @@ pub struct Encoder { table: Table, update: i32, huffman: bool }
 ```fern
 <<20 pub function encoder(max_table: i32): Encoder>>=
 pub function encoder(max_table: i32): Encoder {
-  return Encoder { table: table(max_table), update: 0 - 1, huffman: true };
+  Encoder { table: table(max_table), update: 0 - 1, huffman: true }
 }
 
 pub function (e: Encoder) with_max_table(n: i32): Encoder {
-  return Encoder { ...e, table: __resized(e.table, n), update: n };
+  Encoder { ...e, table: __resized(e.table, n), update: n }
 }
 
 pub function (e: Encoder) without_huffman(): Encoder {
-  return Encoder { ...e, huffman: false };
+  Encoder { ...e, huffman: false }
 }
 
 pub function (e: Encoder) table_size(): i32 {
-  return e.table.size;
+  e.table.size
 }
 ```
 
@@ -620,7 +620,7 @@ pub function (e: Encoder) encode(fields: Field[]): Encoded {
   for f in fields {
     en = en.put(f.name, f.value, f.sensitive);
   }
-  return en.finish();
+  en.finish()
 }
 ```
 
@@ -636,14 +636,14 @@ pub struct Encoding { encoder: Encoder, out: u8[] }
 ```fern
 <<24 pub function (e: Encoder) begin(): Encoding>>=
 pub function (e: Encoder) begin(): Encoding {
-  return e.begin_in([]);
+  e.begin_in([])
 }
 
 pub function (e: Encoder) begin_in(own out: u8[]): Encoding {
   if e.update < 0 {
     return Encoding { encoder: e, out: out };
   }
-  return Encoding { encoder: Encoder { ...e, update: -1 }, out: __put_integer(out, 32, 5, e.update) };
+  Encoding { encoder: Encoder { ...e, update: -1 }, out: __put_integer(out, 32, 5, e.update) }
 }
 
 pub function (en: Encoding) put(name: string, value: string, sensitive: bool): Encoding {
@@ -659,11 +659,11 @@ pub function (en: Encoding) put(name: string, value: string, sensitive: bool): E
   }
   out = __put_integer(out, 64, 6, __abs(found));
   out = __put_name_value(out, e, name, value, found);
-  return Encoding { encoder: Encoder { ...e, table: __added(e.table, name, value) }, out: out };
+  Encoding { encoder: Encoder { ...e, table: __added(e.table, name, value) }, out: out }
 }
 
 pub function (en: Encoding) finish(): Encoded {
-  return Encoded { encoder: en.encoder, bytes: en.out };
+  Encoded { encoder: en.encoder, bytes: en.out }
 }
 ```
 
@@ -675,7 +675,7 @@ function __abs(n: i32): i32 {
   if n < 0 {
     return -n;
   }
-  return n;
+  n
 }
 
 function __put_name_value(out: u8[], e: Encoder, name: string, value: string, found: i32): u8[] {
@@ -683,7 +683,7 @@ function __put_name_value(out: u8[], e: Encoder, name: string, value: string, fo
   if found == 0 {
     o = __put_string(o, e, name);
   }
-  return __put_string(o, e, value);
+  __put_string(o, e, value)
 }
 
 function __put_integer(out: u8[], pattern: i32, prefix: i32, value: i32): u8[] {
@@ -697,7 +697,7 @@ function __put_integer(out: u8[], pattern: i32, prefix: i32, value: i32): u8[] {
     o = o.append((rest & 127 | 128) as u8);
     rest = rest >> 7;
   }
-  return o.append(rest as u8);
+  o.append(rest as u8)
 }
 
 function __put_string(out: u8[], e: Encoder, s: string): u8[] {
@@ -709,7 +709,7 @@ function __put_string(out: u8[], e: Encoder, s: string): u8[] {
     }
   }
   let o = __put_integer(out, 0, 7, bytes.len());
-  return o.concat(bytes);
+  o.concat(bytes)
 }
 ```
 

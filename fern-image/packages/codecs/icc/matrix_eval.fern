@@ -13,7 +13,7 @@ struct Pair { high: f64, low: f64 }
 function sum(a: f64, b: f64): Pair {
   let high = a + b;
   let virtual_b = high - a;
-  return Pair { high: high, low: a - (high - virtual_b) + (b - virtual_b) };
+  Pair { high: high, low: a - (high - virtual_b) + (b - virtual_b) }
 }
 
 // Keep the low product before large terms cancel.
@@ -26,7 +26,7 @@ function product(raw: i32, input: f64): Pair {
   let sx = input * 134217729.0;
   let xh = sx - (sx - input);
   let xl = input - xh;
-  return Pair { high: high, low: ah * xh - high + ah * xl + al * xh + al * xl };
+  Pair { high: high, low: ah * xh - high + ah * xl + al * xh + al * xl }
 }
 
 function add(a: Pair, b: Pair): Pair {
@@ -34,11 +34,11 @@ function add(a: Pair, b: Pair): Pair {
   let low = sum(a.low, b.low);
   let middle = sum(high.low, low.high);
   let top = sum(high.high, middle.high);
-  return sum(top.high, top.low + middle.low + low.low);
+  sum(top.high, top.low + middle.low + low.low)
 }
 
 function magnitude(value: f64): f64 {
-  return if value < 0.0 { -value } else { value };
+  if value < 0.0 { -value } else { value }
 }
 
 // An i32 scaled by 2^-16 is exactly representable. Multiply once so a
@@ -48,7 +48,7 @@ function scaled(raw: i32, input: f64): f64 {
     return input;
   }
   let value = raw as f64 / 65536.0 * input;
-  return if value == 0.0 { 0.0 } else { value };
+  if value == 0.0 { 0.0 } else { value }
 }
 
 function dot(a: i32, b: i32, c: i32, input: LinearRGB): f64 {
@@ -89,11 +89,11 @@ function dot(a: i32, b: i32, c: i32, input: LinearRGB): f64 {
   }
   let total = add(add(p, q), r);
   let value = total.high / 65536.0 + total.low / 65536.0;
-  return if value == 0.0 { 0.0 } else { value };
+  if value == 0.0 { 0.0 } else { value }
 }
 
 function admitted(value: f64): bool {
-  return value.is_finite() && value >= 0.0 && value <= 1.0;
+  value.is_finite() && value >= 0.0 && value <= 1.0
 }
 
 // Coefficients are raw signed s15Fixed16 values in row order.
@@ -118,5 +118,5 @@ pub function evaluate(coefficients: [i32], input: LinearRGB, cancelled: () => bo
   if cancelled() {
     return Err(MatrixError.Cancelled);
   }
-  return Ok(output);
+  Ok(output)
 }

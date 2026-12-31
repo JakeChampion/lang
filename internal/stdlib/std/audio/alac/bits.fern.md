@@ -21,7 +21,7 @@ pub function read(input: [u8], at: i64, count: i32): Result[(i64, u32), pcm.Audi
   if count == 0 {
     return Ok((end, 0u32));
   }
-  return Ok((end, (window_prefix(input, at) >> (64 - count) as u64) as u32));
+  Ok((end, (window_prefix(input, at) >> (64 - count) as u64) as u32))
 }
 
 // The 64 bits from bit `at`, most significant first. Bits past the input are zero.
@@ -35,7 +35,7 @@ pub function window(input: [u8], at: i64): u64 {
   if bit != 0u64 && index < input.len() - 8 {
     return prefix | input[index + 8] as u64 >> 8u64 - bit;
   }
-  return prefix;
+  prefix
 }
 
 // The first 57 bits are exact for every alignment. Packet fields need
@@ -52,7 +52,7 @@ pub(package) function window_prefix(input: [u8], at: i64): u64 {
   for i in 0..8 {
     value = value << 8u64 | (if i < input.len() - index { input[index + i] as u64 } else { 0u64 });
   }
-  return value << bit;
+  value << bit
 }
 
 pub function signed(input: [u8], at: i64, count: i32): Result[(i64, i32), pcm.AudioError] {
@@ -61,7 +61,7 @@ pub function signed(input: [u8], at: i64, count: i32): Result[(i64, i32), pcm.Au
   }
   let (next, value) = read(input, at, count)?;
   let shift = 32 - count;
-  return Ok((next, (value << shift as u32) as i32 >> shift));
+  Ok((next, (value << shift as u32) as i32 >> shift))
 }
 
 pub function skip(input: [u8], at: i64, count: i64): Result[i64, pcm.AudioError] {
@@ -74,6 +74,6 @@ pub function skip(input: [u8], at: i64, count: i64): Result[i64, pcm.AudioError]
   if end > input.len() as i64 * 8i64 {
     return Err(pcm.Truncated);
   }
-  return Ok(end);
+  Ok(end)
 }
 ```

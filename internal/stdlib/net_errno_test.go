@@ -22,7 +22,7 @@ func readNet(t *testing.T) string {
 
 func netListBody(t *testing.T, s, name string) string {
 	t.Helper()
-	m := regexp.MustCompile(`(?s)function ` + name + `\(\): (?:string|i32)\[\] \{\s*return \[(.*?)\];`).FindStringSubmatch(s)
+	m := regexp.MustCompile(`(?s)function ` + name + `\(\): (?:string|i32)\[\] \{\s*\[(.*?)\]\n\}`).FindStringSubmatch(s)
 	if m == nil {
 		t.Fatalf("no %s() list in %s; the extraction pattern has gone stale, which would make this test vacuous", name, netSrc)
 	}

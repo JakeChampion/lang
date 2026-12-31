@@ -58,13 +58,13 @@ impl error.Error for Rc4Error {}
 impl cmp.Display for Rc4Error {}
 
 pub function (e: Rc4Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function (e: Rc4Error) message(): string {
-  return match e {
+  match e {
     KeyLength(n) => "rc4: the key is " + n.to_string() + " bytes, want 1 to 256",
-  };
+  }
 }
 ```
 
@@ -91,7 +91,7 @@ function schedule(key: [u8]): i32[] {
       at = 0;
     }
   }
-  return s;
+  s
 }
 ```
 
@@ -117,6 +117,6 @@ pub function apply(key: [u8], data: [u8]): Result[u8[], Rc4Error] {
     s = s.with(i, b).with(j, a);
     out = out.with(k, data[k] ^ s[a + b & 255] as u8);
   }
-  return Ok(out);
+  Ok(out)
 }
 ```

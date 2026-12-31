@@ -10,5 +10,5 @@ function main(): i32 {
     }
     total += buf[r % 4096] as i64;
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

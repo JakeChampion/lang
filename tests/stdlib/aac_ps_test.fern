@@ -29,12 +29,12 @@ function close(name: string, samples: [f32], expected: [u8], most: f32): Result[
       return Err(name + " sample " + i.to_string() + ": actual " + samples[i].to_string() + ", expected " + want.to_string());
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function decoded(name: string, encoded: string): Result[aac.Decoded, string] {
   let input = ref.unpack(encoded)?;
-  return match aac.decode(input, pcm.default_limits()) { Ok(value) => Ok(value), Err(e) => Err(name + ": " + e.message()) };
+  match aac.decode(input, pcm.default_limits()) { Ok(value) => Ok(value), Err(e) => Err(name + ": " + e.message()) }
 }
 
 function stream(v: aac_ps_vectors.Vector): Result[(), string] {
@@ -43,7 +43,7 @@ function stream(v: aac_ps_vectors.Vector): Result[(), string] {
     return Err(v.name + " format: " + value.sample_rate.to_string() + " Hz, " + value.channels.to_string() + " channels, " + value.samples.len().to_string() + " samples");
   }
   let most = if v.name.starts_with("phases") { LARGEST_PHASES } else { LARGEST };
-  return close(v.name, value.samples, ref.unpack(v.pcm)?, most);
+  close(v.name, value.samples, ref.unpack(v.pcm)?, most)
 }
 
 function adts_streams(): test.TestOutcome {
@@ -52,33 +52,33 @@ function adts_streams(): test.TestOutcome {
       return test.fail(message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A frame with no parameters, and a frame with parameters but no envelope, both keep the last matrices.
 function absent_parameters(): test.TestOutcome {
   let v = aac_ps_vectors.vectors()[0];
-  return match decoded("absent", aac_ps_vectors.ABSENT) {
+  match decoded("absent", aac_ps_vectors.ABSENT) {
     Ok(value) => match ref.unpack(v.pcm) {
       Ok(expected) => outcome(close("absent", value.samples, expected, LARGEST)),
       Err(message) => test.fail(message),
     },
     Err(message) => test.fail(message),
-  };
+  }
 }
 
 function outcome(value: Result[(), string]): test.TestOutcome {
   if let Err(message) = value {
     return test.fail(message);
   }
-  return test.pass();
+  test.pass()
 }
 
 function configured(asc_hex: string): Result[config.Config, string] {
   let Ok(asc) = hex.decode(asc_hex) else {
     return Err("config hex");
   };
-  return match config.inspect(asc, pcm.default_limits()) { Ok(value) => Ok(value), Err(e) => Err(asc_hex + ": " + e.message()) };
+  match config.inspect(asc, pcm.default_limits()) { Ok(value) => Ok(value), Err(e) => Err(asc_hex + ": " + e.message()) }
 }
 
 // Decode the raw access unit of each ADTS frame twice with one decoder, with a reset between the two passes.
@@ -109,15 +109,15 @@ function units(asc_hex: string): Result[(), string] {
     close("raw access units", samples, expected, LARGEST)?;
     decoder = decoder.reset();
   }
-  return Ok(());
+  Ok(())
 }
 
 function explicit(): test.TestOutcome {
-  return outcome(units(EXPLICIT));
+  outcome(units(EXPLICIT))
 }
 
 function compatible(): test.TestOutcome {
-  return outcome(units(COMPATIBLE));
+  outcome(units(COMPATIBLE))
 }
 
 function refused(asc_hex: string): bool {
@@ -127,17 +127,17 @@ function refused(asc_hex: string): bool {
   if let Err(pcm.Header) = config.inspect(asc, pcm.default_limits()) {
     return true;
   }
-  return false;
+  false
 }
 
 // Object type 29 over a 24000 Hz core of two channels.
 function two_channel_core(): test.TestOutcome {
-  return test.assert_true(refused("eb118800"));
+  test.assert_true(refused("eb118800"))
 }
 
 // A stream that changes from one channel to two gives each frame, and `decode` refuses it.
 function late_start(): test.TestOutcome {
-  return outcome(changes());
+  outcome(changes())
 }
 
 function changes(): Result[(), string] {
@@ -160,7 +160,7 @@ function changes(): Result[(), string] {
   if one.channels != 1 || one.samples.len() != 2048 || two.channels != 2 || two.samples.len() != 4096 {
     return Err("the frame formats at a channel change");
   }
-  return Ok(());
+  Ok(())
 }
 
 function main(): i32 {
@@ -171,5 +171,5 @@ function main(): i32 {
   runner = runner.it("raw access units with SBR and parametric stereo sync extensions", compatible);
   runner = runner.it("object type 29 over two channels", two_channel_core);
   runner = runner.it("parametric stereo that starts after the first frame", late_start);
-  return runner.finish();
+  runner.finish()
 }

@@ -42,5 +42,5 @@ function __fern_open_res(path: string, flags: i32, mode: i32): Result[i32, IoErr
       return Err(__fern_io_error(20, __fern_path_copy(pathz_own, plen)));
     }
   }
-  return Ok(fd);
+  Ok(fd)
 }

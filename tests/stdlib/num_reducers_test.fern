@@ -4,46 +4,46 @@ import "core/iter" as iter;
 
 function test_sum_with(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4];
-  return test.assert_eq(xs.sum_with(0), 10);
+  test.assert_eq(xs.sum_with(0), 10)
 }
 
 function test_product_with(): test.TestOutcome {
   let xs: i32[] = [2, 3, 4];
-  return test.assert_eq(xs.product_with(1), 24);
+  test.assert_eq(xs.product_with(1), 24)
 }
 
 function test_sum(): test.TestOutcome {
   let xs: i32[] = [5, 10, 15];
-  return test.assert_eq(xs.sum(), 30);
+  test.assert_eq(xs.sum(), 30)
 }
 
 function test_product(): test.TestOutcome {
   let xs: i32[] = [2, 5, 10];
-  return test.assert_eq(xs.product(), 100);
+  test.assert_eq(xs.product(), 100)
 }
 
 function test_sum_empty(): test.TestOutcome {
   let xs: i32[] = [];
-  return test.assert_eq(xs.sum(), 0);
+  test.assert_eq(xs.sum(), 0)
 }
 
 function test_sum_iter(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4, 5];
-  return test.assert_eq(iter.sum(iter.of(xs)), 15);
+  test.assert_eq(iter.sum(iter.of(xs)), 15)
 }
 
 function test_product_iter(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3, 4];
-  return test.assert_eq(iter.product(iter.of(xs)), 24);
+  test.assert_eq(iter.product(iter.of(xs)), 24)
 }
 
 function test_sum_iter_range(): test.TestOutcome {
-  return test.assert_eq(iter.sum(iter.range(0, 5)), 10);
+  test.assert_eq(iter.sum(iter.range(0, 5)), 10)
 }
 
 function test_sum_iter_i64(): test.TestOutcome {
   let xs: i64[] = [3000000000, 3000000000];
-  return test.assert_eq(iter.sum(iter.of(xs)), 6000000000);
+  test.assert_eq(iter.sum(iter.of(xs)), 6000000000)
 }
 
 function test_iter_f64(): test.TestOutcome {
@@ -55,7 +55,7 @@ function test_iter_f64(): test.TestOutcome {
   if iter.product(iter.of(empty)) != 1.0 {
     return test.fail("empty product");
   }
-  return test.assert_eq_f64_near(iter.sum(iter.of(xs)), 8.0, 0.0001);
+  test.assert_eq_f64_near(iter.sum(iter.of(xs)), 8.0, 0.0001)
 }
 
 function main(): i32 {
@@ -70,5 +70,5 @@ function main(): i32 {
   r = r.it("iter.sum range", test_sum_iter_range);
   r = r.it("iter.sum i64", test_sum_iter_i64);
   r = r.it("iter.sum / product f64", test_iter_f64);
-  return r.finish();
+  r.finish()
 }

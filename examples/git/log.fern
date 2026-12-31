@@ -23,7 +23,7 @@ function digits(text: string, from: i32, to: i32): i64 {
       n = n * 10 + (text[i] - b'0') as i64;
     }
   }
-  return n;
+  n
 }
 
 // The person of a header line: `NAME <EMAIL> SECONDS ZONE`.
@@ -47,17 +47,17 @@ pub function person(line: string): Person {
     None => rest.len(),
   };
   let zone = if space < rest.len() { objects.part(rest, space + 1, rest.len()) } else { "+0000" };
-  return Person { name: objects.part(line, 0, open).trim(), email: objects.part(line, open + 1, close), time: digits(rest, 0, space), zone: zone };
+  Person { name: objects.part(line, 0, open).trim(), email: objects.part(line, open + 1, close), time: digits(rest, 0, space), zone: zone }
 }
 
 // The zone of the person as git's number: -100 for -0100.
 pub function (p: Person) zone_number(): i32 {
-  return date.zone_number(p.zone);
+  date.zone_number(p.zone)
 }
 
 // The text of `body` from `from` to `to`.
 function text_of(body: u8[], from: i32, to: i32): string {
-  return unsafe { string_from_bytes_unchecked(array.slice(body, from, to)) };
+  unsafe { string_from_bytes_unchecked(array.slice(body, from, to)) }
 }
 
 // The fields of the commit `hash` with the content `body`. One pass reads
@@ -85,13 +85,13 @@ pub function commit_of(hash: string, body: u8[]): Commit {
     i = end + 1;
   }
   let message = if i + 1 <= body.len() { text_of(body, i + 1, body.len()) } else { "" };
-  return Commit { hash: hash, tree: tree, parents: parents, author: person(author), committer: person(committer), message: message, body: body };
+  Commit { hash: hash, tree: tree, parents: parents, author: person(author), committer: person(committer), message: message, body: body }
 }
 
 // The date as git prints it by default: `Fri Nov 13 21:05:41 2026 +0000`,
 // on the clock of the zone.
 pub function date_text(p: Person): string {
-  return date.show(p.time, p.zone_number(), date.normal_mode());
+  date.show(p.time, p.zone_number(), date.normal_mode())
 }
 
 // ---- Lines of a message ----
@@ -102,7 +102,7 @@ function line_end(text: string, at: i32): i32 {
   while i < text.len() && text[i] != b'\n' {
     i += 1;
   }
-  return if i < text.len() { i + 1 } else { i };
+  if i < text.len() { i + 1 } else { i }
 }
 
 // The end of the text of the line from `at` to `end` with no white space
@@ -112,7 +112,7 @@ function trim_end(text: string, at: i32, end: i32): i32 {
   while e > at && objects.is_space(text[e - 1]) {
     e -= 1;
   }
-  return e;
+  e
 }
 
 // The place after the empty lines at `at`.
@@ -125,7 +125,7 @@ function skip_blank(text: string, at_in: i32): i32 {
     }
     at = end;
   }
-  return at;
+  at
 }
 
 // The first paragraph of the message from `at`, its lines joined with
@@ -147,19 +147,19 @@ function subject_from(text: string, at_in: i32, sep: string): (string, i32) {
     first = false;
     at = end;
   }
-  return (out, at);
+  (out, at)
 }
 
 // The first paragraph of the message as one line.
 pub function subject(message: string): string {
   let (s, _) = subject_from(message, skip_blank(message, 0), " ");
-  return s;
+  s
 }
 
 // The message after its first paragraph and the empty lines that follow it.
 pub function body_of(message: string): string {
   let (_, after) = subject_from(message, skip_blank(message, 0), " ");
-  return objects.part(message, skip_blank(message, after), message.len());
+  objects.part(message, skip_blank(message, after), message.len())
 }
 
 // The line from `at` to `end` with each tab as spaces up to the next column
@@ -181,7 +181,7 @@ pub function tabs_expanded(text: string, at: i32, end: i32): string {
     }
     i += 1;
   }
-  return out + objects.part(text, from, end);
+  out + objects.part(text, from, end)
 }
 
 // The lines of the message after the header, from `at`: each line with
@@ -207,7 +207,7 @@ function remainder(text: string, at_in: i32, indent: i32, tabs: bool, short: boo
     out += " ".repeat(indent) + highlighted_line(ctx, text, at, e, tabs) + "\n";
     at = end;
   }
-  return out;
+  out
 }
 
 // ---- The matches of grep in the text (append_line_with_color of git) ----
@@ -221,11 +221,11 @@ pub struct HiPattern { re: bre.Bre[], fixed: string, icase: bool }
 pub struct Highlight { body: HiPattern[], authors: HiPattern[], committers: HiPattern[], line: string, matched: string, invert: bool }
 
 pub function no_highlight(): Highlight {
-  return Highlight { body: [], authors: [], committers: [], line: "", matched: "", invert: false };
+  Highlight { body: [], authors: [], committers: [], line: "", matched: "", invert: false }
 }
 
 function lower(b: u8): u8 {
-  return if b >= b'A' && b <= b'Z' { b + 32 } else { b };
+  if b >= b'A' && b <= b'Z' { b + 32 } else { b }
 }
 
 // The first match of `p` in the bytes `from` to `to` of `b`, or (-1, -1).
@@ -248,11 +248,11 @@ function find_match(p: HiPattern, b: u8[], from: i32, to: i32): (i32, i32) {
     }
     i += 1;
   }
-  return (-1, -1);
+  (-1, -1)
 }
 
 function with_color(set: string, text: string): string {
-  return set + text + (if set.len() > 0 { color.RESET } else { "" });
+  set + text + (if set.len() > 0 { color.RESET } else { "" })
 }
 
 // The bytes `from` to `to` of `text` with each match of `pats` in its
@@ -285,7 +285,7 @@ pub function highlighted(h: Highlight, pats: HiPattern[], on: bool, text: string
   if !any {
     return objects.part(text, from, to);
   }
-  return out + with_color(h.line, objects.part(text, at, to));
+  out + with_color(h.line, objects.part(text, at, to))
 }
 
 // A line of the message, with its tabs expanded when `tabs` is true, and
@@ -311,12 +311,12 @@ function highlighted_line(ctx: Context, text: string, at: i32, end: i32, tabs: b
     }
     i += 1;
   }
-  return out + highlighted(h, h.body, ctx.color, text, from, end);
+  out + highlighted(h, h.body, ctx.color, text, from, end)
 }
 
 // The text with no white space at its end.
 function rtrim(text: string): string {
-  return objects.part(text, 0, trim_end(text, 0, text.len()));
+  objects.part(text, 0, trim_end(text, 0, text.len()))
 }
 
 // ---- The forms of a commit ----
@@ -371,7 +371,7 @@ pub function decorations_text(ds: Decoration[], with_color: bool, pal: color.Pal
   if suffix.len() > 0 {
     out += commit + suffix + reset;
   }
-  return out;
+  out
 }
 
 // An entry of a reflog: its selector (`HEAD@{1}`), the selector with a
@@ -380,7 +380,7 @@ pub struct ReflogLine { selector: string, short: string, message: string, who: s
 
 // The person of a header line, with the mailmap when the log uses it.
 function shown(p: Person, ctx: Context): Person {
-  return if ctx.use_mailmap { mapped(p, ctx) } else { p };
+  if ctx.use_mailmap { mapped(p, ctx) } else { p }
 }
 
 // The person with the proper name and email of the mailmap.
@@ -389,7 +389,7 @@ function mapped(p: Person, ctx: Context): Person {
     return p;
   }
   let (name, email) = mailmap.map_user(ctx.mailmap, p.name, p.email);
-  return Person { ...p, name: name, email: email };
+  Person { ...p, name: name, email: email }
 }
 
 function shown_parents(ctx: Context, names: string[]): string {
@@ -398,13 +398,13 @@ function shown_parents(ctx: Context, names: string[]): string {
   for p in names {
     out += " " + abbrev(p);
   }
-  return out;
+  out
 }
 
 function user_line(ctx: Context, what: string, p: Person, fuller: bool): string {
   let id = p.name + " <" + p.email + ">";
   let h = ctx.hi;
-  return what + ": " + (if fuller { "    " } else { "" }) + highlighted(h, if what == "Author" { h.authors } else { h.committers }, ctx.color, id, 0, id.len()) + "\n";
+  what + ": " + (if fuller { "    " } else { "" }) + highlighted(h, if what == "Author" { h.authors } else { h.committers }, ctx.color, id, 0, id.len()) + "\n"
 }
 
 // The header lines of a built-in form, after the `commit` line.
@@ -432,13 +432,13 @@ function header(c: Commit, ctx: Context, form: string): string {
       out += "CommitDate: " + date.show(c.committer.time, c.committer.zone_number(), ctx.dates) + "\n";
     }
   }
-  return out;
+  out
 }
 
 // The lines of an entry of a reflog after the first line of a built-in
 // form other than "oneline" (`show_reflog_message` of git).
 pub function reflog_header(e: ReflogLine): string {
-  return "Reflog: " + e.selector + " (" + e.who + ")\nReflog message: " + e.message;
+  "Reflog: " + e.selector + " (" + e.who + ")\nReflog message: " + e.message
 }
 
 // True when the format has a placeholder `%G`, for which git checks the
@@ -461,7 +461,7 @@ pub function uses_signature(format: string): bool {
     }
     i = at;
   }
-  return false;
+  false
 }
 
 // The text of a built-in form after its first line, as
@@ -482,7 +482,7 @@ pub function pretty(c: Commit, ctx: Context, form: string): string {
   }
   let tabs = form == "medium" || form == "full" || form == "fuller";
   let text = header(c, ctx, form) + "\n" + remainder(m, 0, 4, tabs, form == "short", ctx);
-  return rtrim(text) + "\n";
+  rtrim(text) + "\n"
 }
 
 // The first line of a built-in form: `commit HASH` with the parents and
@@ -504,13 +504,13 @@ pub function first_line(c: Commit, ctx: Context, form: string, with_parents: boo
   if ctx.color {
     out += color.RESET;
   }
-  return out + decorations_text(ctx.decorations, ctx.color, ctx.pal, " (", ")");
+  out + decorations_text(ctx.decorations, ctx.color, ctx.pal, " (", ")")
 }
 
 // The form `reference`: `abbrev (subject, date)`.
 pub function reference(c: Commit, ctx: Context): string {
   let abbrev = ctx.abbrev;
-  return commit_color(ctx.pal, abbrev(c.hash), ctx.color) + " (" + subject(c.message) + ", " + date.show(c.author.time, c.author.zone_number(), date.Mode { kind: date.SHORT, local: false, format: "" }) + ")";
+  commit_color(ctx.pal, abbrev(c.hash), ctx.color) + " (" + subject(c.message) + ", " + date.show(c.author.time, c.author.zone_number(), date.Mode { kind: date.SHORT, local: false, format: "" }) + ")"
 }
 
 // ---- The placeholders of a format ----
@@ -544,7 +544,7 @@ function sanitized(text: string): string {
   while n > 0 && (out[n - 1] == b'.' || out[n - 1] == b'-') {
     n -= 1;
   }
-  return unsafe { string_from_bytes_unchecked(array.slice(out, 0, n)) };
+  unsafe { string_from_bytes_unchecked(array.slice(out, 0, n)) }
 }
 
 function hex_value(b: u8): i32 {
@@ -557,7 +557,7 @@ function hex_value(b: u8): i32 {
   if b >= b'A' && b <= b'F' {
     return (b - b'A') as i32 + 10;
   }
-  return -1;
+  -1
 }
 
 // The text for the two letters after `%a` or `%c`, or None.
@@ -565,7 +565,7 @@ function person_field(raw: Person, letter: u8, ctx: Context): Option[string] {
   let p = if letter == b'N' || letter == b'E' || letter == b'L' { mapped(raw, ctx) } else { raw };
   let z = p.zone_number();
   let mode = (kind: i32): date.Mode => date.Mode { kind: kind, local: false, format: "" };
-  return match letter {
+  match letter {
     b'n' => Some(p.name),
     b'N' => Some(p.name),
     b'e' => Some(p.email),
@@ -581,11 +581,11 @@ function person_field(raw: Person, letter: u8, ctx: Context): Option[string] {
     b'h' => Some(date.show(p.time, z, mode(date.HUMAN))),
     b's' => Some(date.show(p.time, z, mode(date.SHORT))),
     _ => None,
-  };
+  }
 }
 
 function commit_color(pal: color.Palette, text: string, auto: bool): string {
-  return if auto { pal.get(color.COMMIT) + text + color.RESET } else { text };
+  if auto { pal.get(color.COMMIT) + text + color.RESET } else { text }
 }
 
 // The text of the color placeholder at `at` (the `C` after a `%`), and the
@@ -616,7 +616,7 @@ function color_placeholder(format: string, at: i32, want: bool): (string, i32) {
       return (if want { codes[i] } else { "" }, names[i].len() + 1);
     }
   }
-  return ("", 0);
+  ("", 0)
 }
 
 // The color of a spec of `%C(...)` without its `auto,` or `always,`, and
@@ -628,7 +628,7 @@ function color_spec(text: string, want: bool): (string, bool) {
   if text.starts_with("always,") {
     return (objects.part(text, 7, text.len()), true);
   }
-  return (text, want);
+  (text, want)
 }
 
 // The first color spec of the format that is not a color, which git
@@ -655,7 +655,7 @@ pub function bad_color(format: string, want: bool): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 // The text for the placeholder at `at`, which is after a `%`, and the
@@ -711,7 +711,7 @@ function placeholder(c: Commit, ctx: Context, format: string, at: i32, auto: boo
     }
     return ("", 0);
   }
-  return match letter {
+  match letter {
     b'H' => (commit_color(ctx.pal, c.hash, auto), 1),
     b'h' => (commit_color(ctx.pal, abbrev(c.hash), auto), 1),
     b'T' => (c.tree, 1),
@@ -733,7 +733,7 @@ function placeholder(c: Commit, ctx: Context, format: string, at: i32, auto: boo
     b'N' => (ctx.notes, if ctx.notes_shown { 1 } else { 0 }),
     b'n' => ("\n", 1),
     _ => ("", 0),
-  };
+  }
 }
 
 // ---- The expansion of a format (format_commit_message of git) ----
@@ -791,7 +791,7 @@ function c_number(text: string, at: i32): (i64, i32) {
   if i == start {
     return (0, at);
   }
-  return (if negative { -v } else { v }, i);
+  (if negative { -v } else { v }, i)
 }
 
 // The text from `wrap_start` wrapped with the last values of `%w()`, and
@@ -805,7 +805,7 @@ function rewrap(e: Expansion, columns: i32, indent1: i32, indent2: i32): Expansi
     let tail = width.wrapped(array.slice(out.bytes(), e.wrap_start, out.len()), e.indent1, e.indent2, e.width);
     out = objects.part(out, 0, e.wrap_start) + unsafe { string_from_bytes_unchecked(tail) };
   }
-  return Expansion { ...e, out: out, wrap_start: out.len(), width: columns, indent1: indent1, indent2: indent2 };
+  Expansion { ...e, out: out, wrap_start: out.len(), width: columns, indent1: indent1, indent2: indent2 }
 }
 
 // `%w(WIDTH,INDENT1,INDENT2)` at `at`, the `w`, and the count of bytes
@@ -844,7 +844,7 @@ function wrap_placeholder(e: Expansion, format: string, at: i32): (Expansion, i3
       return (e, 0);
     }
   }
-  return (rewrap(e, values[0] as i32, values[1] as i32, values[2] as i32), close - at + 1);
+  (rewrap(e, values[0] as i32, values[1] as i32, values[2] as i32), close - at + 1)
 }
 
 // `%<(N)`, `%>(N)`, `%><(N)` or `%>>(N)` at `at`, with `|` for a column
@@ -909,7 +909,7 @@ function padding_placeholder(e: Expansion, format: string, at: i32): (Expansion,
   if trunc < 0 {
     return (set, 0);
   }
-  return (Expansion { ...set, trunc: trunc }, close - at + 1);
+  (Expansion { ...set, trunc: trunc }, close - at + 1)
 }
 
 // The placeholder at `at`, which is after a `%` and its magic, added to the
@@ -935,7 +935,7 @@ function expand_one(c: Commit, ctx: Context, e: Expansion, format: string, at: i
     return padding_placeholder(e, format, at);
   }
   let (t, n) = placeholder(c, ctx, format, at, e.auto);
-  return (Expansion { ...e, out: e.out + t }, n);
+  (Expansion { ...e, out: e.out + t }, n)
 }
 
 // The text `sb` without the spaces and the color sequences at its end
@@ -965,7 +965,7 @@ function steal(sb: string, len: i32, padding_in: i32): (string, i32, string) {
     moved = objects.part(sb, p, ch + 1) + moved;
     ch = p - 1;
   }
-  return (objects.part(sb, 0, ch + 1), padding, moved);
+  (objects.part(sb, 0, ch + 1), padding, moved)
 }
 
 // The placeholder at `at` with the padding that the last `%<(N)` or
@@ -1085,5 +1085,5 @@ pub function formatted(c: Commit, ctx: Context, format: string): string {
       i += 1 + n;
     }
   }
-  return rewrap(e, 0, 0, 0).out;
+  rewrap(e, 0, 0, 0).out
 }

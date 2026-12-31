@@ -55,7 +55,7 @@ pub fip function output(kind: i32, index: i32, width: i32, size: i32): i32 {
   if kind == 5 && index >= width {
     return index - width;
   }
-  return index;
+  index
 }
 ```
 
@@ -73,7 +73,7 @@ pub const PERIOD: i64 = 100000000;
 pub struct Factory { cargo: i32[], tick: i64, produced: i64, consumed: i64, removed: i64, refined: i64, powered: i32[] }
 
 pub function factory(size: i32): Factory {
-  return Factory { cargo: __alloc_i32(size), tick: 0i64, produced: 0i64, consumed: 0i64, removed: 0i64, refined: 0i64, powered: __alloc_i32(size) };
+  Factory { cargo: __alloc_i32(size), tick: 0i64, produced: 0i64, consumed: 0i64, removed: 0i64, refined: 0i64, powered: __alloc_i32(size) }
 }
 
 pub function clear(factory: Factory, points: i32[]): Factory {
@@ -83,7 +83,7 @@ pub function clear(factory: Factory, points: i32[]): Factory {
     removed += cargo[at];
     cargo = cargo.with(at, 0);
   }
-  return Factory { ...factory, cargo: cargo, removed: removed };
+  Factory { ...factory, cargo: cargo, removed: removed }
 }
 ```
 
@@ -97,12 +97,12 @@ The native simulation and the browser comparison call these same rules.
 <<Machine rules>>=
 @export("fern:showcase/foundry", "conducts")
 pub fip function conducts(kind: i32): bool {
-  return kind == 7 || kind == 8 || kind == 10;
+  kind == 7 || kind == 8 || kind == 10
 }
 
 @export("fern:showcase/foundry", "units")
 pub fip function units(state: i32): i32 {
-  return (state & 15) + (state >> 4 & 15) * 2;
+  (state & 15) + (state >> 4 & 15) * 2
 }
 
 @export("fern:showcase/foundry", "material")
@@ -113,7 +113,7 @@ pub fip function material(kind: i32, state: i32): i32 {
   if kind != 7 && (state & 15) > 0 {
     return 1;
   }
-  return 0;
+  0
 }
 
 @export("fern:showcase/foundry", "accepts")
@@ -121,12 +121,12 @@ pub fip function accepts(kind: i32, material: i32): bool {
   if kind == 7 {
     return material == 1;
   }
-  return kind >= 2 && kind <= 6 || kind == 9 || kind == 11;
+  kind >= 2 && kind <= 6 || kind == 9 || kind == 11
 }
 
 @export("fern:showcase/foundry", "rail-path")
 pub fip function rail_path(a: i32, b: i32, c: i32, d: i32): bool {
-  return a == 9 && b == 9 && c == 9 && (d == 9 || d == 11);
+  a == 9 && b == 9 && c == 9 && (d == 9 || d == 11)
 }
 
 @export("fern:showcase/foundry", "state")
@@ -148,7 +148,7 @@ pub function machine_state(kind: i32, state: i32, incoming: i32, outgoing: i32, 
       progress = 0;
     }
   }
-  return ore.max(0).min(15) | ingots.max(0).min(15) << 4 | progress << 8;
+  ore.max(0).min(15) | ingots.max(0).min(15) << 4 | progress << 8
 }
 ```
 
@@ -184,11 +184,11 @@ pub function power(layout: i32[], width: i32): i32[] {
       }
     }
   }
-  return powered;
+  powered
 }
 
 pub function configure(layout: i32[], factory: Factory, width: i32): Factory {
-  return Factory { ...factory, powered: power(layout, width) };
+  Factory { ...factory, powered: power(layout, width) }
 }
 ```
 
@@ -239,7 +239,7 @@ pub function step(layout: i32[], before: Factory, width: i32): Factory {
     }
     cargo = cargo.with(i, next);
   }
-  return Factory { ...before, cargo: cargo, tick: before.tick + 1, produced: produced, consumed: consumed, refined: refined };
+  Factory { ...before, cargo: cargo, tick: before.tick + 1, produced: produced, consumed: consumed, refined: refined }
 }
 ```
 
@@ -250,7 +250,7 @@ The browser calls scalar exports directly. The command entry returns without wor
 ```fern
 <<Entry>>=
 function main(): i32 {
-  return 0;
+  0
 }
 ```
 

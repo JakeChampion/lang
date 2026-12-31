@@ -187,7 +187,10 @@ result, that expression must have no value.
 function area(w: i32, h: i32): i32 { w * h }
 ```
 
-`fern -fmt` still writes the value as `return w * h;`.
+`fern -fmt` writes the last `return w * h;` of a function as `w * h`. Use
+`return` for an early exit. A value that starts with `(`, `[` or `-` after a
+`match` or an `if … else` keeps its `return`, because the two lines are one
+expression without it.
 
 ### Use f-strings to build text
 
@@ -308,7 +311,7 @@ function index_of(xs: string[], x: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 ```
 

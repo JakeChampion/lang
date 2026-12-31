@@ -4,7 +4,7 @@ import "std/i32";
 import "std/i64";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function main(): i32 {
@@ -37,7 +37,7 @@ function main(): i32 {
       return Err(7);
     }
     checksum.set(checksum.get() + last.r as i32);
-    return Ok(());
+    Ok(())
   };
   let Ok(stats) = pipeline.render_rows(input, 10000, count, limits, cache_bytes, never_cancel, consume) else {
     return 8;
@@ -54,5 +54,5 @@ function main(): i32 {
     return 11;
   }
   print(f"cache_bytes={cache_bytes} count={count} allocations={allocations} bump_before={before} bump_after={after} bump_delta={after - before} hits={stats.hits} misses={stats.misses} peak_cache_bytes={stats.peak_cache_bytes} peak_cache_entries={stats.peak_cache_entries} checksum={checksum.get()}");
-  return 0;
+  0
 }

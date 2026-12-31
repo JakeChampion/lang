@@ -3,10 +3,10 @@ function sumTo(a: i32[], n: i32): i32 {
   for i in 0..n {
     total += a[i];
   }
-  return total;
+  total
 }
 
 function main(): i32 {
   let xs = [10, 20, 30, 40];
-  return sumTo(xs, 4);
+  sumTo(xs, 4)
 }

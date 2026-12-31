@@ -2,19 +2,19 @@ import "std/test";
 import "std/string";
 
 function test_trim_both_ends(): test.TestOutcome {
-  return test.assert_eq("  a b  ".trim(), "a b");
+  test.assert_eq("  a b  ".trim(), "a b")
 }
 
 function test_trim_every_ascii_space(): test.TestOutcome {
-  return test.assert_eq(" \t\n\x0b\x0c\rx\r\x0c\x0b\n\t ".trim(), "x");
+  test.assert_eq(" \t\n\x0b\x0c\rx\r\x0c\x0b\n\t ".trim(), "x")
 }
 
 function test_trim_only_space(): test.TestOutcome {
-  return test.assert_eq(" \n\t ".trim(), "");
+  test.assert_eq(" \n\t ".trim(), "")
 }
 
 function test_trim_unchanged(): test.TestOutcome {
-  return test.assert_eq("a  b".trim(), "a  b");
+  test.assert_eq("a  b".trim(), "a  b")
 }
 
 // The result of an untrimmed heap string outlives the string it came from.
@@ -23,12 +23,12 @@ function test_trim_unchanged_outlives_source(): test.TestOutcome {
   let src = "id-" + n.to_string();
   let kept = src.trim();
   src = "";
-  return test.assert_eq(kept + src, "id-7");
+  test.assert_eq(kept + src, "id-7")
 }
 
 // A slice is a view of its source. Its trim outlives the source.
 function trimmed_inner(t: string): string {
-  return slice_unchecked(t, 2, t.len() - 2).trim();
+  slice_unchecked(t, 2, t.len() - 2).trim()
 }
 
 function test_trim_of_a_slice_outlives_source(): test.TestOutcome {
@@ -37,23 +37,23 @@ function test_trim_of_a_slice_outlives_source(): test.TestOutcome {
   let kept = trimmed_inner(src);
   src = "";
   let other = "zzzzzzzzzzzzzzzzzzzzzzzz" + n.to_string();
-  return test.assert_eq(kept + src, "id-" + slice_unchecked(other, 24, 25));
+  test.assert_eq(kept + src, "id-" + slice_unchecked(other, 24, 25))
 }
 
 function test_trim_start(): test.TestOutcome {
-  return test.assert_eq("\n a ".trim_start(), "a ");
+  test.assert_eq("\n a ".trim_start(), "a ")
 }
 
 function test_trim_start_unchanged(): test.TestOutcome {
-  return test.assert_eq("a ".trim_start(), "a ");
+  test.assert_eq("a ".trim_start(), "a ")
 }
 
 function test_trim_end(): test.TestOutcome {
-  return test.assert_eq(" a \r\n".trim_end(), " a");
+  test.assert_eq(" a \r\n".trim_end(), " a")
 }
 
 function test_trim_end_unchanged(): test.TestOutcome {
-  return test.assert_eq(" a".trim_end(), " a");
+  test.assert_eq(" a".trim_end(), " a")
 }
 
 function main(): i32 {
@@ -68,5 +68,5 @@ function main(): i32 {
   r = r.it("trim_start keeps a trimmed string", test_trim_start_unchanged);
   r = r.it("trim_end strips the end", test_trim_end);
   r = r.it("trim_end keeps a trimmed string", test_trim_end_unchanged);
-  return r.finish();
+  r.finish()
 }

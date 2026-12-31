@@ -22,25 +22,25 @@ function level_ok(value: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function precision_ok(h: Header): bool {
   if h.profile < 2 {
     return h.bit_depth == 8;
   }
-  return h.bit_depth == 10 || h.bit_depth == 12;
+  h.bit_depth == 10 || h.bit_depth == 12
 }
 
 function chroma_ok(h: Header): bool {
   if h.chroma_subsampling > 3 || h.matrix_coefficients == 0 && h.chroma_subsampling != 3 {
     return false;
   }
-  return (h.profile & 1) == (if h.chroma_subsampling < 2 { 0 } else { 1 });
+  (h.profile & 1) == (if h.chroma_subsampling < 2 { 0 } else { 1 })
 }
 
 function shape_ok(input: [u8]): bool {
-  return input.len() == 12 && input[1] == 0u8 && input[2] == 0u8 && input[3] == 0u8 && input[10] == 0u8 && input[11] == 0u8;
+  input.len() == 12 && input[1] == 0u8 && input[2] == 0u8 && input[3] == 0u8 && input[10] == 0u8 && input[11] == 0u8
 }
 
 pub function inspect(input: [u8], limits: frame.Limits): Result[Header, frame.VideoError] {
@@ -58,6 +58,6 @@ pub function inspect(input: [u8], limits: frame.Limits): Result[Header, frame.Vi
   if h.profile > 3 || !level_ok(h.level) || !precision_ok(h) || !chroma_ok(h) {
     return Err(frame.Header);
   }
-  return Ok(h);
+  Ok(h)
 }
 ```

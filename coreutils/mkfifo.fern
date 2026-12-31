@@ -6,19 +6,19 @@ import "./lib/mode";
 import "./lib/selinux";
 
 function opt_context(): i32 {
-  return 1;
+  1
 }
 
 function opt_mode(): i32 {
-  return 2;
+  2
 }
 
 function opt_z(): i32 {
-  return 3;
+  3
 }
 
 function s_ififo(): i32 {
-  return 4096;
+  4096
 }
 
 function help_text(): string {
@@ -32,7 +32,7 @@ function help_text(): string {
   out += "                         SELinux or SMACK security context to CTX\n";
   out += "      --help         display this help and exit\n";
   out += "      --version      output version information and exit\n";
-  return out;
+  out
 }
 
 function security_context(named: bool): () {
@@ -71,7 +71,7 @@ function scan_options(): (Scan, string[]) {
       }
     }
   }
-  return (s, g.operands());
+  (s, g.operands())
 }
 
 function compile_mode(text: string): i32 {
@@ -90,7 +90,7 @@ function compile_mode(text: string): i32 {
       exit(1);
     }
   }
-  return 0;
+  0
 }
 
 function make(name: string, perm: i32, mode_given: bool): bool {
@@ -139,5 +139,5 @@ pub function main(): i32 {
   if ok {
     return 0;
   }
-  return 1;
+  1
 }

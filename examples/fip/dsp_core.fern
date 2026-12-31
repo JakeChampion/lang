@@ -16,27 +16,27 @@ function zeros(count: i32): f64[] {
   for _ in 0..count {
     values = values.append(0.0);
   }
-  return values;
+  values
 }
 
 pub function new_graph(capacity: i32, delay_samples: i32): Option[Graph] {
   if capacity < 1 || capacity > 4096 || delay_samples < 1 || delay_samples > 8192 {
     return None;
   }
-  return Some(Graph {
+  Some(Graph {
     capacity: capacity, work: zeros(capacity), output: zeros(capacity),
     delay: zeros(delay_samples), cursor: 0, previous: 0.0, previous2: 0.0,
     samples: 0i64, output_count: 0, refused: false,
-  });
+  })
 }
 
 pub fip function fits(g: Graph, input: f64[], count: i32): bool {
-  return count >= 0 && count <= g.capacity && count <= input.len()
-    && g.samples <= 9223372036854775807i64 - count as i64;
+  count >= 0 && count <= g.capacity && count <= input.len()
+    && g.samples <= 9223372036854775807i64 - count as i64
 }
 
 pub fip function refuse(own g: Graph): Graph {
-  return Graph { ...g, output_count: 0, refused: true };
+  Graph { ...g, output_count: 0, refused: true }
 }
 
 pub fip function limit(value: f64): f64 {
@@ -46,7 +46,7 @@ pub fip function limit(value: f64): f64 {
   if value < -1.0 {
     return -1.0;
   }
-  return value;
+  value
 }
 
 pub function dataset(count: i32): f64[] {
@@ -56,5 +56,5 @@ pub function dataset(count: i32): f64[] {
     let value = if i % 31 == 0 { 4.0 } else if i % 37 == 0 { -4.0 } else if i % 11 == 0 { 0.0 } else { wave };
     values = values.append(value);
   }
-  return values;
+  values
 }

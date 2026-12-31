@@ -25,7 +25,7 @@ import "std/f64";
 fip function lattice(x: i32, z: i32): f64 {
   let h = x as u32 * 374761393 + z as u32 * 668265263 + 1831565813;
   h = (h ^ h >> 13) * 1274126177;
-  return ((h ^ h >> 16) & 65535) as f64 / 65535.0;
+  ((h ^ h >> 16) & 65535) as f64 / 65535.0
 }
 
 function noise(x: f64, z: f64, scale: i32): f64 {
@@ -42,15 +42,15 @@ function noise(x: f64, z: f64, scale: i32): f64 {
   let b = lattice((ix + 1) % cells, iz);
   let c = lattice(ix, (iz + 1) % cells);
   let d = lattice((ix + 1) % cells, (iz + 1) % cells);
-  return (a + (b - a) * u) * (1.0 - v) + (c + (d - c) * u) * v;
+  (a + (b - a) * u) * (1.0 - v) + (c + (d - c) * u) * v
 }
 
 @export("fern:showcase/contour", "height")
 pub function height(x: f64, z: f64): f64 {
   let px = x - (x / 4096.0).floor() * 4096.0;
   let pz = z - (z / 4096.0).floor() * 4096.0;
-  return 12.0 + noise(px, pz, 128) * 70.0
-    + noise(px, pz, 32) * 22.0 + noise(px, pz, 8) * 5.0;
+  12.0 + noise(px, pz, 128) * 70.0
+    + noise(px, pz, 32) * 22.0 + noise(px, pz, 8) * 5.0
 }
 ```
 
@@ -63,7 +63,7 @@ Pause, hidden tabs and reduced-motion preferences stop the animation loop.
 ```fern
 <<Entry>>=
 function main(): i32 {
-  return 0;
+  0
 }
 ```
 

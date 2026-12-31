@@ -18,7 +18,7 @@ import "../discovery";
 
 function usage(): i32 {
   eprint("usage: beacon NAME ADDRESS PORT KEY SECONDS INTERFACE");
-  return 2;
+  2
 }
 
 function main(): i32 {
@@ -62,5 +62,5 @@ function main(): i32 {
     clock.sleep_millis(5i64);
   }
   discovery.close(b);
-  return 0;
+  0
 }

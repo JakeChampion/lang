@@ -88,7 +88,7 @@ pub struct Item { label: string, name: string, weight: i32, seconds: f64, bad: b
 
 // The item of each kind, in the order of the kinds.
 pub function items(): Item[] {
-  return [
+  [
     Item { label: "X3", name: "MULTI BALL", weight: 10, seconds: 0.0, bad: false },
     Item { label: "B+", name: "BIG BALL", weight: 7, seconds: 12.0, bad: false },
     Item { label: "B-", name: "SMALL BALL, DOUBLE SCORE", weight: 6, seconds: 12.0, bad: false },
@@ -107,7 +107,7 @@ pub function items(): Item[] {
     Item { label: "//", name: "STORM", weight: 4, seconds: 0.0, bad: false },
     Item { label: "--", name: "SHIELD", weight: 6, seconds: 0.0, bad: false },
     Item { label: "?", name: "MYSTERY", weight: 8, seconds: 0.0, bad: false },
-  ];
+  ]
 }
 
 // A ball at x and y that moves in the direction dx and dy, a vector of
@@ -199,7 +199,7 @@ pub struct Game {
 // column: `.` for no brick, `1` to `3` for a brick of that many hits, `#`
 // for steel, `*` for a bomb, `?` for a prize and `~` for a blink brick.
 pub function levels(): string[][] {
-  return [
+  [
     ["..........", ".22222222.", ".11111111.", ".1?1111?1.", ".11111111."],
     ["....11....", "...1221...", "..123321..", ".123**321.", "..123321..", "...1221...", "....??...."],
     ["....11....", "...1111...", ".1..11..1.", ".11.11.11.", "..111111..", ".1..11..1.", ".11.11.11.", "..111111..", "....22....", "....22....", "....??...."],
@@ -212,7 +212,7 @@ pub function levels(): string[][] {
     ["..333333..", ".3......3.", "3.2....2.3", "3........3", "3.1....1.3", "3..1111..3", ".3......3.", "..333333.."],
     ["2222222222", ".########.", ".#?*??*?#.", ".#......#.", ".#11..11#.", "..........", "3333333333"],
     ["3232323232", "2~2~2~2~2~", "*111??111*", "3232323232", "#..1111..#", "1111**1111"],
-  ];
+  ]
 }
 
 // The kind of brick of the character `c` on lap `lap` of the levels. Each
@@ -237,7 +237,7 @@ function brick_of(c: u8, lap: i32): i32 {
   if c == 126u8 {
     return BLINK;
   }
-  return EMPTY;
+  EMPTY
 }
 
 // The bricks of level `level`, which counts from 0. After the last level
@@ -256,7 +256,7 @@ pub function level_bricks(level: i32): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The count of the bricks that a ball can break.
@@ -267,7 +267,7 @@ pub function remaining(bricks: [i32]): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // The seconds of one period of a blink brick, and the part of it for which
@@ -278,7 +278,7 @@ const BLINK_SOLID: f64 = 1.8;
 
 // A blink brick is solid at `time`.
 pub function blink_solid(time: f64): bool {
-  return time - (time / BLINK_PERIOD).floor() * BLINK_PERIOD < BLINK_SOLID;
+  time - (time / BLINK_PERIOD).floor() * BLINK_PERIOD < BLINK_SOLID
 }
 
 // A ball hits a brick of `kind` at `time`.
@@ -286,7 +286,7 @@ function solid(kind: i32, time: f64): bool {
   if kind == EMPTY {
     return false;
   }
-  return kind != BLINK || blink_solid(time);
+  kind != BLINK || blink_solid(time)
 }
 
 function no_fx(): f64[] {
@@ -294,7 +294,7 @@ function no_fx(): f64[] {
   for k in 0..ITEMS {
     out = out.append(0.0);
   }
-  return out;
+  out
 }
 
 function clamp(x: f64, lo: f64, hi: f64): f64 {
@@ -304,11 +304,11 @@ function clamp(x: f64, lo: f64, hi: f64): f64 {
   if x > hi {
     return hi;
   }
-  return x;
+  x
 }
 
 pub function fx_on(g: Game, kind: i32): bool {
-  return g.fx[kind] > 0.0;
+  g.fx[kind] > 0.0
 }
 
 function with_fx(fx: [f64], kind: i32, seconds: f64): f64[] {
@@ -320,7 +320,7 @@ function with_fx(fx: [f64], kind: i32, seconds: f64): f64[] {
       out = out.append(fx[k]);
     }
   }
-  return out;
+  out
 }
 
 function with_brick(bricks: [i32], i: i32, kind: i32): i32[] {
@@ -332,7 +332,7 @@ function with_brick(bricks: [i32], i: i32, kind: i32): i32[] {
       out = out.append(bricks[k]);
     }
   }
-  return out;
+  out
 }
 
 pub function ball_r(g: Game): f64 {
@@ -342,7 +342,7 @@ pub function ball_r(g: Game): f64 {
   if fx_on(g, SMALL) {
     return 8.0;
   }
-  return 14.0;
+  14.0
 }
 
 pub function paddle_w(g: Game): f64 {
@@ -352,17 +352,17 @@ pub function paddle_w(g: Game): f64 {
   if fx_on(g, NARROW) {
     return 110.0;
   }
-  return 190.0;
+  190.0
 }
 
 // The y of the top of the paddle.
 pub function paddle_y(g: Game): f64 {
-  return g.field_h - 170.0;
+  g.field_h - 170.0
 }
 
 // The y of the shield, a line below the paddle.
 pub function shield_y(g: Game): f64 {
-  return g.field_h - 105.0;
+  g.field_h - 105.0
 }
 
 // The centre of each paddle. The wing paddles are at each side of the
@@ -372,7 +372,7 @@ pub function paddle_xs(g: Game): f64[] {
     return [g.paddle_x];
   }
   let gap = paddle_w(g) + 60.0;
-  return [g.paddle_x - gap, g.paddle_x, g.paddle_x + gap];
+  [g.paddle_x - gap, g.paddle_x, g.paddle_x + gap]
 }
 
 // The units that a ball moves in a second.
@@ -390,7 +390,7 @@ pub function speed(g: Game): f64 {
   if fx_on(g, SMALL) {
     v *= 1.1;
   }
-  return v;
+  v
 }
 
 // The score of a brick is its points times this number. Each 4 bricks of
@@ -400,40 +400,40 @@ pub function multiplier(combo: i32): i32 {
   if m > 10 {
     return 10;
   }
-  return m;
+  m
 }
 
 // The seconds that a chain lasts with no broken brick.
 pub const COMBO_SECONDS: f64 = 2.5;
 
 function stuck_ball(): Ball {
-  return Ball { x: 0.0, y: 0.0, dx: 0.0, dy: -1.0, stuck: true };
+  Ball { x: 0.0, y: 0.0, dx: 0.0, dy: -1.0, stuck: true }
 }
 
 // Level `level` with one ball on the paddle. The score and the lives stay.
 function loaded(g: Game, level: i32): Game {
-  return Game { ...g, level: level, bricks: level_bricks(level), balls: [stuck_ball()], drops: [], shots: [], fx: no_fx(), shield: false, combo: 0, combo_left: 0.0, idle: 0.0, state: SERVE, state_left: 0.0, laser_in: 0.0 };
+  Game { ...g, level: level, bricks: level_bricks(level), balls: [stuck_ball()], drops: [], shots: [], fx: no_fx(), shield: false, combo: 0, combo_left: 0.0, idle: 0.0, state: SERVE, state_left: 0.0, laser_in: 0.0 }
 }
 
 // A new game on a field of `field_h`, with the random numbers of `seed`.
 pub function new_game(seed: i64, field_h: f64): Game {
   let g = Game { field_h: clamp(field_h, MIN_FIELD_H, MAX_FIELD_H), level: 0, bricks: [], balls: [], drops: [], shots: [], sparks: [], notes: [], paddle_x: FIELD_W / 2.0, score: 0, lives: 3, combo: 0, combo_left: 0.0, best_combo: 0, fx: no_fx(), shield: false, seed: rand.rng_seed(seed), time: 0.0, idle: 0.0, state: SERVE, state_left: 0.0, shake: 0.0, laser_in: 0.0, sounds: 0 };
-  return loaded(g, 0);
+  loaded(g, 0)
 }
 
 // The game on a field of a new height.
 pub function resized(g: Game, field_h: f64): Game {
-  return Game { ...g, field_h: clamp(field_h, MIN_FIELD_H, MAX_FIELD_H) };
+  Game { ...g, field_h: clamp(field_h, MIN_FIELD_H, MAX_FIELD_H) }
 }
 
 // The game with the paddle at `x`, kept in the field.
 pub function with_paddle(g: Game, x: f64): Game {
   let half = paddle_w(g) / 2.0;
-  return Game { ...g, paddle_x: clamp(x, half, FIELD_W - half) };
+  Game { ...g, paddle_x: clamp(x, half, FIELD_W - half) }
 }
 
 function sound(g: Game, s: i32): Game {
-  return Game { ...g, sounds: g.sounds | s };
+  Game { ...g, sounds: g.sounds | s }
 }
 
 function noted(g: Game, x: f64, y: f64, text: string, red: bool): Game {
@@ -451,7 +451,7 @@ function noted(g: Game, x: f64, y: f64, text: string, red: bool): Game {
       ny = n.y - 54.0;
     }
   }
-  return Game { ...g, notes: g.notes.append(Note { x: nx, y: ny, text: text, life: 1.0, red: red }) };
+  Game { ...g, notes: g.notes.append(Note { x: nx, y: ny, text: text, life: 1.0, red: red }) }
 }
 
 // The most sparks at one time.
@@ -468,12 +468,12 @@ function burst(g: Game, x: f64, y: f64, n: i32, red: bool): Game {
     let v = 220.0 + 140.0 * ((k % 3) as f64);
     sparks = sparks.append(Spark { x: x, y: y, vx: a.cos() * v, vy: a.sin() * v, life: 1.0, red: red });
   }
-  return Game { ...g, sparks: sparks };
+  Game { ...g, sparks: sparks }
 }
 
 // The centre of brick `i`.
 pub function brick_centre(i: i32): (f64, f64) {
-  return (((i % COLS) as f64 + 0.5) * BRICK_W, BRICKS_TOP + ((i / COLS) as f64 + 0.5) * BRICK_H);
+  (((i % COLS) as f64 + 0.5) * BRICK_W, BRICKS_TOP + ((i / COLS) as f64 + 0.5) * BRICK_H)
 }
 
 // The points of a broken brick of `kind`.
@@ -484,7 +484,7 @@ function points(kind: i32): i32 {
   if kind == PRIZE || kind == BLINK {
     return 20;
   }
-  return 10;
+  10
 }
 
 // The game after brick `i` of `kind` broke: the score, the chain and the
@@ -505,7 +505,7 @@ function scored(g: Game, i: i32, kind: i32): Game {
   if multiplier(combo) > m {
     return noted(t, x, y, "X" + multiplier(combo).to_string(), true);
   }
-  return t;
+  t
 }
 
 // A kind of item, chosen by the weights. `all` tells that MYSTERY can come.
@@ -527,7 +527,7 @@ function chosen(g: Game, all: bool): (Game, i32) {
       }
     }
   }
-  return (t, MULTI);
+  (t, MULTI)
 }
 
 // One brick in this many drops an item.
@@ -546,7 +546,7 @@ function dropped(g: Game, i: i32, kind: i32): Game {
   }
   let (u, item) = chosen(t, true);
   let (x, y) = brick_centre(i);
-  return Game { ...u, drops: u.drops.append(Drop { x: x, y: y, kind: item }) };
+  Game { ...u, drops: u.drops.append(Drop { x: x, y: y, kind: item }) }
 }
 
 // The game after the bomb at brick `i` broke: each brick around it gets a
@@ -560,7 +560,7 @@ function exploded(g: Game, i: i32): Game {
       }
     }
   }
-  return t;
+  t
 }
 
 // The game after a hit of `power` on brick `i`. A brick that breaks gives
@@ -589,12 +589,12 @@ function struck(g: Game, i: i32, power: i32, echo: bool): Game {
       t = struck(t, mirror, 1, false);
     }
   }
-  return t;
+  t
 }
 
 // The direction dx and dy, turned by `a` radians.
 function turned(dx: f64, dy: f64, a: f64): (f64, f64) {
-  return (dx * a.cos() - dy * a.sin(), dx * a.sin() + dy * a.cos());
+  (dx * a.cos() - dy * a.sin(), dx * a.sin() + dy * a.cos())
 }
 
 // The least part of the direction of a ball that is up or down, so that no
@@ -624,7 +624,7 @@ function steep(dx: f64, dy: f64): (f64, f64) {
       return (dx / len, dy / len);
     }
   }
-  return (x, y);
+  (x, y)
 }
 
 // The most balls at one time.
@@ -645,7 +645,7 @@ function multiplied(g: Game): Game {
       }
     }
   }
-  return Game { ...g, balls: balls };
+  Game { ...g, balls: balls }
 }
 
 // The count of the bricks that the storm strikes.
@@ -672,7 +672,7 @@ function storm(g: Game): Game {
       }
     }
   }
-  return sound(t, S_BOOM);
+  sound(t, S_BOOM)
 }
 
 // The kind whose effect ends when the effect of `kind` starts, or -1.
@@ -695,7 +695,7 @@ function opposite(kind: i32): i32 {
   if kind == FAST {
     return SLOW;
   }
-  return -1;
+  -1
 }
 
 // The points for an item that the paddle catches.
@@ -727,7 +727,7 @@ function applied(g: Game, kind: i32): Game {
   if kind == SHIELD {
     return Game { ...g, shield: true };
   }
-  return g;
+  g
 }
 
 // The game after the paddle caught an item of `kind` at x. A mystery item
@@ -749,7 +749,7 @@ pub function caught(g: Game, kind: i32, x: f64): Game {
   if item.bad {
     return sound(t, S_BAD);
   }
-  return sound(t, S_ITEM);
+  sound(t, S_ITEM)
 }
 
 // The balls leave the paddle. Each ball goes up, a little to one side.
@@ -767,7 +767,7 @@ pub function launched(g: Game): Game {
       balls = balls.append(b);
     }
   }
-  return sound(Game { ...g, seed: seed, balls: balls, state: PLAY, idle: 0.0 }, S_LAUNCH);
+  sound(Game { ...g, seed: seed, balls: balls, state: PLAY, idle: 0.0 }, S_LAUNCH)
 }
 
 // The widest angle from straight up at which a ball leaves the paddle, in
@@ -775,7 +775,7 @@ pub function launched(g: Game): Game {
 const PADDLE_ANGLE: f64 = 1.1;
 
 function in_wall(row: i32, col: i32): bool {
-  return row >= 0 && row < ROWS && col >= 0 && col < COLS;
+  row >= 0 && row < ROWS && col >= 0 && col < COLS
 }
 
 // The ball `b` after it bounced from a brick. `nx` and `ny` go from the
@@ -791,7 +791,7 @@ function bounced(b: Ball, nx: f64, ny: f64): Ball {
     dy = if ny < 0.0 { -dy.abs() } else { dy.abs() };
   }
   let (sx, sy) = steep(dx, dy);
-  return Ball { ...b, dx: sx, dy: sy };
+  Ball { ...b, dx: sx, dy: sy }
 }
 
 // The hits that a ball gives a brick at one time.
@@ -802,7 +802,7 @@ function ball_power(g: Game): i32 {
   if fx_on(g, BIG) {
     return 2;
   }
-  return 1;
+  1
 }
 
 // The game after the blast of a ball at x and y, which hit the brick at
@@ -814,7 +814,7 @@ function blasted(g: Game, row: i32, col: i32, x: f64, y: f64): Game {
       t = struck(t, (row + d[0]) * COLS + col + d[1], 1, false);
     }
   }
-  return t;
+  t
 }
 
 // The ball `b` of radius `r` and the game after the ball hit the brick at
@@ -839,7 +839,7 @@ function hit_at(g: Game, b: Ball, r: f64, row: i32, col: i32): Option[(Game, Bal
   if fx_on(g, BLAST) {
     t = blasted(t, row, col, b.x, b.y);
   }
-  return Some((t, out));
+  Some((t, out))
 }
 
 // The ball `b` of radius `r` after it hit the first brick that it touches,
@@ -856,7 +856,7 @@ function brick_hit(g: Game, b: Ball, r: f64): (Game, Ball) {
       }
     }
   }
-  return (g, b);
+  (g, b)
 }
 
 // The x and the dx of a ball of radius `r` at the side walls. With open
@@ -877,7 +877,7 @@ function at_walls(g: Game, x: f64, dx: f64, r: f64): (f64, f64) {
   if x > FIELD_W - r {
     return (FIELD_W - r, -dx.abs());
   }
-  return (x, dx);
+  (x, dx)
 }
 
 // The ball `b` of radius `r`, which goes down, after it hit a paddle: it
@@ -895,7 +895,7 @@ function paddle_hit(g: Game, b: Ball, r: f64): Option[Ball] {
       return Some(Ball { ...b, y: py - r, dx: a.sin(), dy: -a.cos() });
     }
   }
-  return None;
+  None
 }
 
 // The ball `b` of radius `r` after it moved `d` units: it bounces from the
@@ -924,7 +924,7 @@ function ball_step(g: Game, b: Ball, d: f64, r: f64): (Game, Ball, bool) {
     t = sound(Game { ...t, idle: 0.0 }, S_PADDLE);
   }
   let (u, out) = brick_hit(t, moved, r);
-  return (u, out, true);
+  (u, out, true)
 }
 
 // The most units that a ball moves between two looks for a hit.
@@ -959,7 +959,7 @@ function moved_balls(g: Game, dt: f64): Game {
       t = Game { ...t, balls: t.balls.append(cur) };
     }
   }
-  return t;
+  t
 }
 
 // The size of the capsule of an item.
@@ -997,7 +997,7 @@ function moved_drops(g: Game, dt: f64): Game {
       t = Game { ...t, drops: t.drops.append(Drop { x: x, y: y, kind: d.kind }) };
     }
   }
-  return t;
+  t
 }
 
 // The units that a shot moves in a second, and the seconds between shots.
@@ -1032,7 +1032,7 @@ function moved_shots(g: Game, dt: f64): Game {
   for cx in paddle_xs(t) {
     shots = shots.append(Shot { x: cx - half, y: paddle_y(t) }).append(Shot { x: cx + half, y: paddle_y(t) });
   }
-  return Game { ...t, shots: shots, laser_in: SHOT_EVERY };
+  Game { ...t, shots: shots, laser_in: SHOT_EVERY }
 }
 
 // The sparks and the notes after `dt` seconds.
@@ -1055,7 +1055,7 @@ function aged(g: Game, dt: f64): Game {
   if shake < 0.0 {
     shake = 0.0;
   }
-  return Game { ...g, sparks: sparks, notes: notes, shake: shake };
+  Game { ...g, sparks: sparks, notes: notes, shake: shake }
 }
 
 // The effects and the chain after `dt` seconds.
@@ -1076,7 +1076,7 @@ function timed(g: Game, dt: f64): Game {
   if left <= 0.0 {
     return Game { ...t, combo: 0, combo_left: 0.0 };
   }
-  return Game { ...t, combo_left: left };
+  Game { ...t, combo_left: left }
 }
 
 // The seconds with no hit of the paddle and no broken brick after which
@@ -1093,7 +1093,7 @@ function nudged(g: Game): Game {
     let (sx, sy) = steep(dx, dy);
     balls = balls.append(Ball { ...b, dx: sx, dy: sy });
   }
-  return Game { ...g, balls: balls, idle: 0.0 };
+  Game { ...g, balls: balls, idle: 0.0 }
 }
 
 // The points for a clear level are this number times the level.
@@ -1116,7 +1116,7 @@ function settled(g: Game): Game {
     return sound(Game { ...g, lives: 0, drops: [], shots: [], fx: no_fx(), combo: 0, state: OVER }, S_OVER);
   }
   let t = Game { ...g, lives: g.lives - 1, balls: [stuck_ball()], drops: [], shots: [], fx: no_fx(), shield: false, combo: 0, combo_left: 0.0, state: SERVE, shake: 0.8 };
-  return sound(with_paddle(t, t.paddle_x), S_LOSE);
+  sound(with_paddle(t, t.paddle_x), S_LOSE)
 }
 
 // The most seconds of one step. A longer wait between two frames is a
@@ -1142,5 +1142,5 @@ pub function step(g: Game, dt0: f64): Game {
   t = moved_balls(t, dt);
   t = moved_drops(t, dt);
   t = moved_shots(t, dt);
-  return settled(t);
+  settled(t)
 }

@@ -5,16 +5,16 @@ import "std/string";
 struct Src { a: i32, b: i32, pulls: i32, step: (i32, i32) => (i32, i32) }
 
 function naturals(): Src {
-  return Src { a: 0, b: 0, pulls: 0, step: (x: i32, y: i32) => (x + 1, y) };
+  Src { a: 0, b: 0, pulls: 0, step: (x: i32, y: i32) => (x + 1, y) }
 }
 
 function fibonacci(): Src {
-  return Src { a: 0, b: 1, pulls: 0, step: (x: i32, y: i32) => (y, x + y) };
+  Src { a: 0, b: 1, pulls: 0, step: (x: i32, y: i32) => (y, x + y) }
 }
 
 function pull(s: Src): (i32, Src) {
   let n: (i32, i32) = s.step(s.a, s.b);
-  return (s.a, Src { a: n.0, b: n.1, pulls: s.pulls + 1, step: s.step });
+  (s.a, Src { a: n.0, b: n.1, pulls: s.pulls + 1, step: s.step })
 }
 
 enum Stage { Map((i32) => i32), Filter((i32) => bool) }
@@ -49,7 +49,7 @@ function run(src: Src, stages: Stage[], n: i32): Run {
       out = out.append(v);
     }
   }
-  return Run { out: out, src: s, applied: applied };
+  Run { out: out, src: s, applied: applied }
 }
 
 function eager(src: Src, stages: Stage[], n: i32, prefix: i32): i32[] {
@@ -82,7 +82,7 @@ function eager(src: Src, stages: Stage[], n: i32, prefix: i32): i32[] {
       out = out.append(vals[i]);
     }
   }
-  return out;
+  out
 }
 
 function show(xs: i32[]): string {
@@ -93,7 +93,7 @@ function show(xs: i32[]): string {
     }
     s += xs[i].to_string();
   }
-  return s + "]";
+  s + "]"
 }
 
 function same(a: i32[], b: i32[]): bool {
@@ -105,7 +105,7 @@ function same(a: i32[], b: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function test_the_source_is_pulled_exactly_as_far_as_needed(): test.TestOutcome {
@@ -119,7 +119,7 @@ function test_the_source_is_pulled_exactly_as_far_as_needed(): test.TestOutcome 
     return test.fail("pulled " + r.src.pulls.to_string()
       + " elements to take 5 evens; 9 are needed and 9 suffice");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_take_zero_pulls_nothing(): test.TestOutcome {
@@ -134,7 +134,7 @@ function test_take_zero_pulls_nothing(): test.TestOutcome {
   if r.applied != 0 {
     return test.fail("take 0 applied " + r.applied.to_string() + " maps");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_stage_after_a_rejecting_filter_never_runs(): test.TestOutcome {
@@ -149,7 +149,7 @@ function test_a_stage_after_a_rejecting_filter_never_runs(): test.TestOutcome {
       + " times for 3 results — it is running on elements the filter"
       + " already rejected");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_lazy_pipeline_agrees_with_an_eager_one(): test.TestOutcome {
@@ -173,7 +173,7 @@ function test_the_lazy_pipeline_agrees_with_an_eager_one(): test.TestOutcome {
         + ", eager gave " + show(eag));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_source_resumes_where_it_stopped(): test.TestOutcome {
@@ -194,7 +194,7 @@ function test_the_source_resumes_where_it_stopped(): test.TestOutcome {
       + " total pulls, taking 10 at once cost "
       + whole.src.pulls.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_fusing_two_maps_changes_the_cost_and_not_the_answer(): test.TestOutcome {
@@ -214,7 +214,7 @@ function test_fusing_two_maps_changes_the_cost_and_not_the_answer(): test.TestOu
     return test.fail("expected 12 map applications unfused and 6 fused, got "
       + a.applied.to_string() + " and " + b.applied.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_stage_order_is_observable(): test.TestOutcome {
@@ -231,7 +231,7 @@ function test_stage_order_is_observable(): test.TestOutcome {
     return test.fail("map then filter gave " + show(b)
       + ", but doubling first leaves nothing odd to keep");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_different_infinite_source_is_the_same_machinery(): test.TestOutcome {
@@ -251,7 +251,7 @@ function test_a_different_infinite_source_is_the_same_machinery(): test.TestOutc
     return test.fail("even fibonacci gave " + show(e.out) + ", wanted "
       + show(wante));
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -283,5 +283,5 @@ function main(): i32 {
   t = t.it("fusing two maps changes the cost and not the answer", test_fusing_two_maps_changes_the_cost_and_not_the_answer);
   t = t.it("stage order is observable", test_stage_order_is_observable);
   t = t.it("a different infinite source is the same machinery", test_a_different_infinite_source_is_the_same_machinery);
-  return t.finish();
+  t.finish()
 }

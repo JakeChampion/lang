@@ -33,7 +33,7 @@ pub function plain(): i32[] {
   for button in BUTTONS {
     out = out.append(0);
   }
-  return out;
+  out
 }
 
 // The bits that the key `code` holds with the keys `own_keys` of the
@@ -51,7 +51,7 @@ pub function held(own_keys: i32[], code: i32): i32 {
       return if own_keys[place] == 0 { HELD[k] } else { 0 };
     }
   }
-  return 0;
+  0
 }
 
 // The keys with the key `code` for the button `place`. A different button
@@ -62,7 +62,7 @@ pub function given(own own_keys: i32[], place: i32, code: i32): i32[] {
       own_keys = own_keys.with(k, 0);
     }
   }
-  return own_keys.with(place, code);
+  own_keys.with(place, code)
 }
 
 const PAD_NAMES: string[] = ["PAD A", "PAD B", "PAD C", "PAD X", "PAD Y", "PAD Z", "L1", "R1", "L2", "R2", "L3", "R3", "PAD START", "PAD SELECT"];
@@ -78,7 +78,7 @@ pub function name(code: i32): string {
   if code >= 19 && code <= 22 {
     return ["UP", "DOWN", "LEFT", "RIGHT"][code - 19];
   }
-  return "KEY " + code.to_string();
+  "KEY " + code.to_string()
 }
 
 // The text of the keys of the person for a file.
@@ -87,7 +87,7 @@ pub function text(own_keys: i32[]): string {
   for code in own_keys {
     out += code.to_string() + " ";
   }
-  return out;
+  out
 }
 
 pub function parse(text: string): i32[] {
@@ -98,7 +98,7 @@ pub function parse(text: string): i32[] {
       out = out.with(k, parts[k].parse[i32]().unwrap_or(0));
     }
   }
-  return out;
+  out
 }
 
 // The tilt of a stick that holds a direction.
@@ -119,7 +119,7 @@ function direction(x: f32, y: f32): i32 {
   if y * y >= d2 * 0.1464f32 {
     out |= if y > 0.0f32 { console.DOWN } else { console.UP };
   }
-  return out;
+  out
 }
 
 // The bits that the sticks of a controller hold. `axes` has the x and the y
@@ -139,5 +139,5 @@ pub function sticks(own_keys: i32[], axes: f32[]): i32 {
   if axes[7] > 0.5f32 {
     out |= held(own_keys, RIGHT_TRIGGER);
   }
-  return out;
+  out
 }

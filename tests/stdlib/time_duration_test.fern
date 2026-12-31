@@ -7,7 +7,7 @@ const I64_MAX: i64 = 9223372036854775807;
 const I64_MIN: i64 = 0 - 9223372036854775807 - 1;
 
 function parts(d: time.Duration, sec: i64, nsec: i32): bool {
-  return d.sec == sec && d.nsec == nsec;
+  d.sec == sec && d.nsec == nsec
 }
 
 function test_constructors_normalize(): test.TestOutcome {
@@ -17,14 +17,14 @@ function test_constructors_normalize(): test.TestOutcome {
   if !parts(time.duration_millis(2500), 2, 500000000) || !parts(time.duration_micros(1500001), 1, 500001000) || !parts(time.duration_nanos(1000000007), 1, 7) {
     return test.fail("fractional units");
   }
-  return test.assert_true(parts(time.duration_millis(-1500), -2, 500000000) && parts(time.duration_nanos(-1), -1, 999999999));
+  test.assert_true(parts(time.duration_millis(-1500), -2, 500000000) && parts(time.duration_nanos(-1), -1, 999999999))
 }
 
 function test_constructors_saturate(): test.TestOutcome {
   if !time.duration_hours(I64_MAX).eq(time.DURATION_MAX) || !time.duration_minutes(I64_MIN).eq(time.DURATION_MIN) {
     return test.fail("an out-of-range count did not saturate");
   }
-  return test.assert_true(parts(time.duration_nanos(I64_MIN), -9223372037, 145224192));
+  test.assert_true(parts(time.duration_nanos(I64_MIN), -9223372037, 145224192))
 }
 
 function test_conversions(): test.TestOutcome {
@@ -35,7 +35,7 @@ function test_conversions(): test.TestOutcome {
   if d.as_millis() != 3723004 || d.as_micros() != 3723004005 || d.as_nanos() != 3723004005006 {
     return test.fail("millis, micros, or nanos");
   }
-  return test.assert_true(time.duration_millis(2500).as_seconds_f64() == 2.5);
+  test.assert_true(time.duration_millis(2500).as_seconds_f64() == 2.5)
 }
 
 function test_conversions_truncate_toward_zero(): test.TestOutcome {
@@ -46,7 +46,7 @@ function test_conversions_truncate_toward_zero(): test.TestOutcome {
   if time.duration_minutes(-119).as_hours() != -1 || time.duration_seconds(-59).as_minutes() != 0 {
     return test.fail("negative hours or minutes");
   }
-  return test.assert_true(time.duration_nanos(-999999).as_millis() == 0 && time.duration_millis(-1500).as_seconds_f64() == 0.0 - 1.5);
+  test.assert_true(time.duration_nanos(-999999).as_millis() == 0 && time.duration_millis(-1500).as_seconds_f64() == 0.0 - 1.5)
 }
 
 function test_conversions_saturate(): test.TestOutcome {
@@ -56,7 +56,7 @@ function test_conversions_saturate(): test.TestOutcome {
   if time.DURATION_MAX.as_seconds() != I64_MAX || time.DURATION_MIN.as_millis() != I64_MIN {
     return test.fail("seconds or millis of the bounds");
   }
-  return test.assert_eq(time.duration_seconds(9223372037).as_nanos(), I64_MAX);
+  test.assert_eq(time.duration_seconds(9223372037).as_nanos(), I64_MAX)
 }
 
 function test_add_sub(): test.TestOutcome {
@@ -65,7 +65,7 @@ function test_add_sub(): test.TestOutcome {
   if !parts(a.add(b), 2, 250000000) || !parts(a.sub(b), 1, 250000000) || !parts(b.sub(a), -2, 750000000) {
     return test.fail("carry or borrow");
   }
-  return test.assert_eq(a.sub(a), time.DURATION_ZERO);
+  test.assert_eq(a.sub(a), time.DURATION_ZERO)
 }
 
 function test_add_sub_saturate(): test.TestOutcome {
@@ -76,7 +76,7 @@ function test_add_sub_saturate(): test.TestOutcome {
   if !time.DURATION_MAX.add(time.DURATION_MAX).eq(time.DURATION_MAX) || !time.DURATION_MIN.add(time.DURATION_MIN).eq(time.DURATION_MIN) {
     return test.fail("seconds past a bound");
   }
-  return test.assert_true(time.DURATION_ZERO.sub(time.DURATION_MIN).eq(time.DURATION_MAX) && time.DURATION_MIN.sub(time.DURATION_MAX).eq(time.DURATION_MIN));
+  test.assert_true(time.DURATION_ZERO.sub(time.DURATION_MIN).eq(time.DURATION_MAX) && time.DURATION_MIN.sub(time.DURATION_MAX).eq(time.DURATION_MIN))
 }
 
 function test_mul(): test.TestOutcome {
@@ -87,7 +87,7 @@ function test_mul(): test.TestOutcome {
   if !time.duration_seconds(I64_MAX / 2 + 1).mul(2).eq(time.DURATION_MAX) || !time.duration_seconds(I64_MAX).mul(-2).eq(time.DURATION_MIN) {
     return test.fail("an overflowing product did not saturate");
   }
-  return test.assert_eq(time.duration_nanos(999999999).mul(2147483647).as_seconds(), 2147483644);
+  test.assert_eq(time.duration_nanos(999999999).mul(2147483647).as_seconds(), 2147483644)
 }
 
 function test_div(): test.TestOutcome {
@@ -100,7 +100,7 @@ function test_div(): test.TestOutcome {
   if time.duration_nanos(-7).div(2).as_nanos() != -3 {
     return test.fail("a negative quotient did not truncate toward zero");
   }
-  return test.assert_eq(time.duration_seconds(5).div(0), time.DURATION_ZERO);
+  test.assert_eq(time.duration_seconds(5).div(0), time.DURATION_ZERO)
 }
 
 function test_compare(): test.TestOutcome {
@@ -112,19 +112,19 @@ function test_compare(): test.TestOutcome {
   if !cmp.max(a, b).eq(b) || !cmp.min(time.duration_millis(-1), time.DURATION_ZERO).is_negative() {
     return test.fail("the Ord impl");
   }
-  return test.assert_true(time.DURATION_MIN.cmp(time.DURATION_MAX) < 0 && time.DURATION_ZERO.is_zero() && !time.DURATION_ZERO.is_negative());
+  test.assert_true(time.DURATION_MIN.cmp(time.DURATION_MAX) < 0 && time.DURATION_ZERO.is_zero() && !time.DURATION_ZERO.is_negative())
 }
 
 function test_sort(): test.TestOutcome {
   let sorted = cmp.sort([time.duration_seconds(3), time.duration_millis(-1), time.duration_nanos(5), time.duration_minutes(1)]);
-  return test.assert_eq(sorted[0].to_string() + " " + sorted[1].to_string() + " " + sorted[3].to_string(), "-1ms 0s 1m");
+  test.assert_eq(sorted[0].to_string() + " " + sorted[1].to_string() + " " + sorted[3].to_string(), "-1ms 0s 1m")
 }
 
 function test_to_string(): test.TestOutcome {
   if time.duration_seconds(3723).add(time.duration_millis(4)).to_string() != "1h2m3s4ms" {
     return test.fail("positive");
   }
-  return test.assert_eq(time.duration_millis(-1500).to_string(), "-1s500ms");
+  test.assert_eq(time.duration_millis(-1500).to_string(), "-1s500ms")
 }
 
 function main(): i32 {
@@ -141,5 +141,5 @@ function main(): i32 {
   t = t.it("compare", test_compare);
   t = t.it("sort by the Ord impl", test_sort);
   t = t.it("to_string", test_to_string);
-  return t.finish();
+  t.finish()
 }

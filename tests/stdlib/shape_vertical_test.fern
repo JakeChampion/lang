@@ -15,7 +15,7 @@ function font_of(entry: string[]): Option[truetype.Font] {
   let Some(f) = truetype.parse(b) else {
     return None;
   };
-  return Some(if entry[2] == "0" { f } else { f.at_axis("wght", 580.0) });
+  Some(if entry[2] == "0" { f } else { f.at_axis("wght", 580.0) })
 }
 
 // The glyphs of `r` as the vectors have them.
@@ -24,7 +24,7 @@ function listed(r: truetype.Run): string {
   for i in 0..r.glyphs.len() {
     out = out.append(f"{r.glyphs[i]}:{r.clusters[i]}:{r.pos.advances[i]}:{r.pos.dx[i]}:{r.pos.dy[i]}");
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 // Each case of the font `k` that does not give the glyphs of HarfBuzz.
@@ -44,7 +44,7 @@ function differences(k: i32): string {
       out += entry[0] + " " + parts[0] + ": " + got + ", want " + parts[1] + "\n";
     }
   }
-  return if count < 30 { "too few cases" } else { out };
+  if count < 30 { "too few cases" } else { out }
 }
 
 function test_harfbuzz(): test.TestOutcome {
@@ -53,7 +53,7 @@ function test_harfbuzz(): test.TestOutcome {
   for k in 0..fonts {
     bad += differences(k);
   }
-  return if fonts < 10 { test.fail("too few fonts") } else { test.assert_eq(bad, "") };
+  if fonts < 10 { test.fail("too few fonts") } else { test.assert_eq(bad, "") }
 }
 
 // The font `name` of the vectors.
@@ -63,7 +63,7 @@ function named(name: string): Option[truetype.Font] {
       return font_of(entry);
     }
   }
-  return None;
+  None
 }
 
 // A kana stays upright and a letter of Latin turns. A bracket and a long
@@ -77,7 +77,7 @@ function test_orientation(): test.TestOutcome {
     None => "no font",
   };
   let text = "日あぁ、ーA—「（";
-  return test.assert_eq(turns("vmtx", text) + " " + turns("bare", text), "UUUUURRUR UUUURRRRU");
+  test.assert_eq(turns("vmtx", text) + " " + turns("bare", text), "UUUUURRUR UUUURRRRU")
 }
 
 // The metrics of a glyph with the tables and without them.
@@ -87,7 +87,7 @@ function test_metrics(): test.TestOutcome {
     None => "no font",
   };
   let got = [metrics("vmtx", 0x3041), metrics("bare", 0x3041), metrics("vorg", 0x3042), metrics("vorg", 0x3041), metrics("vorg", 0x20), metrics("bare", 0x20)];
-  return test.assert_eq(got.join("|"), "900 880|1000 725|1000 820|900 870|1000 870|1000 500");
+  test.assert_eq(got.join("|"), "900 880|1000 725|1000 820|900 870|1000 870|1000 500")
 }
 
 // A usual shaper of the same font gives a horizontal line.
@@ -96,7 +96,7 @@ function test_horizontal(): test.TestOutcome {
     return test.fail("the font did not parse");
   };
   let r = shape.shape(f, "日、A", "kana");
-  return test.assert_eq(f"{listed(r)} {r.pos.down} {shape.vertical_shaper(f, "kana").shape("日").pos.down}", f"{f.glyph(0x65E5)}:0:1000:0:0 {f.glyph(0x3001)}:1:1000:0:0 {f.glyph(0x41)}:2:500:0:0 false true");
+  test.assert_eq(f"{listed(r)} {r.pos.down} {shape.vertical_shaper(f, "kana").shape("日").pos.down}", f"{f.glyph(0x65E5)}:0:1000:0:0 {f.glyph(0x3001)}:1:1000:0:0 {f.glyph(0x41)}:2:500:0:0 false true")
 }
 
 // The tables of a font that ends too early give no metric outside of it.
@@ -117,7 +117,7 @@ function test_cut_tables(): test.TestOutcome {
       n -= 61;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -127,5 +127,5 @@ function main(): i32 {
   r = r.it("the metrics of a glyph", test_metrics);
   r = r.it("a horizontal line does not change", test_horizontal);
   r = r.it("a font that ends too early", test_cut_tables);
-  return r.finish();
+  r.finish()
 }

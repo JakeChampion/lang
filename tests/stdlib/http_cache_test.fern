@@ -5,19 +5,19 @@ import "std/headers";
 import "std/time";
 
 function at(sec: i64): time.Timestamp {
-  return time.timestamp_from_unix(sec);
+  time.timestamp_from_unix(sec)
 }
 
 function changed(): time.Timestamp {
-  return at(784111777 as i64);
+  at(784111777 as i64)
 }
 
 function now(): time.Timestamp {
-  return at(1791768000 as i64);
+  at(1791768000 as i64)
 }
 
 function current(): cache.Validators {
-  return cache.Validators { etag: Some(cache.strong("v1")), last_modified: Some(changed()) };
+  cache.Validators { etag: Some(cache.strong("v1")), last_modified: Some(changed()) }
 }
 
 function req(method: string, fields: string[]): HttpRequest {
@@ -27,7 +27,7 @@ function req(method: string, fields: string[]): HttpRequest {
     r = HttpRequest { ...r, headers: r.headers.append(fields[i], fields[i + 1]) };
     i += 2;
   }
-  return r;
+  r
 }
 
 function shown(p: cache.Precondition): string {
@@ -45,7 +45,7 @@ function shown(p: cache.Precondition): string {
 }
 
 function eval(method: string, fields: string[]): string {
-  return shown(cache.evaluate(req(method, fields), current(), now()));
+  shown(cache.evaluate(req(method, fields), current(), now()))
 }
 
 function opt(n: Option[time.Duration]): string {
@@ -64,7 +64,7 @@ function joined(xs: string[]): string {
   for x in xs {
     out = out + "[" + x + "]";
   }
-  return out;
+  out
 }
 
 function field(r: HttpResponse, name: string): string {
@@ -79,7 +79,7 @@ function field(r: HttpResponse, name: string): string {
 }
 
 function test_etag_written(): test.TestOutcome {
-  return test.assert_eq(cache.strong("v1").to_string() + " " + cache.weak("v1").to_string(), "\"v1\" W/\"v1\"");
+  test.assert_eq(cache.strong("v1").to_string() + " " + cache.weak("v1").to_string(), "\"v1\" W/\"v1\"")
 }
 
 function test_etag_read(): test.TestOutcome {
@@ -94,7 +94,7 @@ function test_etag_read(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(out, "<\"xyzzy\"><W/\"xyzzy\"><\"\"><\"a,b\"><-><-><-><-><->");
+  test.assert_eq(out, "<\"xyzzy\"><W/\"xyzzy\"><\"\"><\"a,b\"><-><-><-><-><->")
 }
 
 function test_etag_compared(): test.TestOutcome {
@@ -106,7 +106,7 @@ function test_etag_compared(): test.TestOutcome {
   rows = rows + w1.strong_eq(w2).to_string() + w1.weak_eq(w2).to_string() + " ";
   rows = rows + w1.strong_eq(s1).to_string() + w1.weak_eq(s1).to_string() + " ";
   rows = rows + s1.strong_eq(s1).to_string() + s1.weak_eq(s1).to_string();
-  return test.assert_eq(rows, "falsetrue falsefalse falsetrue truetrue");
+  test.assert_eq(rows, "falsetrue falsefalse falsetrue truetrue")
 }
 
 function test_if_none_match(): test.TestOutcome {
@@ -116,7 +116,7 @@ function test_if_none_match(): test.TestOutcome {
   out = out + eval("GET", ["If-None-Match", "\"x\""]) + " ";
   out = out + eval("GET", ["If-None-Match", "*"]) + " ";
   out += eval("GET", ["If-None-Match", "\"v1,x\""]);
-  return test.assert_eq(out, "NotModified NotModified PreconditionFailed Proceed NotModified Proceed");
+  test.assert_eq(out, "NotModified NotModified PreconditionFailed Proceed NotModified Proceed")
 }
 
 function test_if_match(): test.TestOutcome {
@@ -126,7 +126,7 @@ function test_if_match(): test.TestOutcome {
   out = out + eval("PUT", ["If-Match", "\"x\""]) + " ";
   let untagged = cache.Validators { etag: None, last_modified: Some(changed()) };
   out += shown(cache.evaluate(req("PUT", ["If-Match", "\"v1\""]), untagged, now()));
-  return test.assert_eq(out, "Proceed PreconditionFailed Proceed PreconditionFailed PreconditionFailed");
+  test.assert_eq(out, "Proceed PreconditionFailed Proceed PreconditionFailed PreconditionFailed")
 }
 
 function test_if_unmodified_since(): test.TestOutcome {
@@ -134,7 +134,7 @@ function test_if_unmodified_since(): test.TestOutcome {
   out = out + eval("PUT", ["If-Unmodified-Since", "Sun, 06 Nov 1994 08:49:36 GMT"]) + " ";
   out = out + eval("PUT", ["If-Match", "\"v1\"", "If-Unmodified-Since", "Sat, 01 Jan 1994 00:00:00 GMT"]) + " ";
   out += eval("PUT", ["If-Unmodified-Since", "yesterday"]);
-  return test.assert_eq(out, "Proceed PreconditionFailed Proceed Proceed");
+  test.assert_eq(out, "Proceed PreconditionFailed Proceed Proceed")
 }
 
 function test_if_modified_since(): test.TestOutcome {
@@ -147,13 +147,13 @@ function test_if_modified_since(): test.TestOutcome {
   out = out + eval("GET", ["If-Modified-Since", "Sun, 06 Nov 1994 08:49:37 GMT", "If-Modified-Since", "Sun, 06 Nov 1994 08:49:37 GMT"]) + " ";
   let untimed = cache.Validators { etag: None, last_modified: None };
   out += shown(cache.evaluate(req("GET", ["If-Modified-Since", "Sun, 06 Nov 1994 08:49:37 GMT"]), untimed, now()));
-  return test.assert_eq(out, "NotModified Proceed NotModified NotModified Proceed Proceed Proceed Proceed");
+  test.assert_eq(out, "NotModified Proceed NotModified NotModified Proceed Proceed Proceed Proceed")
 }
 
 function test_evaluate_absent(): test.TestOutcome {
   let a = shown(cache.evaluate_absent(req("PUT", ["If-Match", "*"])));
   let b = shown(cache.evaluate_absent(req("PUT", ["If-None-Match", "*"])));
-  return test.assert_eq(a + " " + b, "PreconditionFailed Proceed");
+  test.assert_eq(a + " " + b, "PreconditionFailed Proceed")
 }
 
 function test_if_range(): test.TestOutcome {
@@ -165,11 +165,11 @@ function test_if_range(): test.TestOutcome {
   out = out + cache.if_range(req("GET", ["If-Range", "\"v2\""]), v, n).to_string() + " ";
   out = out + cache.if_range(req("GET", ["If-Range", "Sun, 06 Nov 1994 08:49:37 GMT"]), v, n).to_string() + " ";
   out += cache.if_range(req("GET", ["If-Range", "Sun, 06 Nov 1994 08:49:38 GMT"]), v, n).to_string();
-  return test.assert_eq(out, "true true false false true false");
+  test.assert_eq(out, "true true false false true false")
 }
 
 function page(): HttpResponse {
-  return http.ok("body").with_content_type("text/plain").with_header("Cache-Control", "max-age=60").with_header("Vary", "Accept");
+  http.ok("body").with_content_type("text/plain").with_header("Cache-Control", "max-age=60").with_header("Vary", "Accept")
 }
 
 function test_respond_not_modified(): test.TestOutcome {
@@ -178,7 +178,7 @@ function test_respond_not_modified(): test.TestOutcome {
   let untagged = cache.Validators { etag: None, last_modified: Some(changed()) };
   let t = cache.respond(req("GET", ["If-Modified-Since", "Sun, 06 Nov 1994 08:49:37 GMT"]), untagged, now(), page());
   out = out + " " + t.status.to_string() + "|" + field(t, "Last-Modified");
-  return test.assert_eq(out, "304||\"v1\"|max-age=60|Accept|-|- 304|Sun, 06 Nov 1994 08:49:37 GMT");
+  test.assert_eq(out, "304||\"v1\"|max-age=60|Accept|-|- 304|Sun, 06 Nov 1994 08:49:37 GMT")
 }
 
 function test_respond_otherwise(): test.TestOutcome {
@@ -191,7 +191,7 @@ function test_respond_otherwise(): test.TestOutcome {
   out = out + missing.status.to_string() + "|" + field(missing, "ETag") + " ";
   out = out + sent.status.to_string() + "|" + sent.body_text_lossy() + "|" + field(sent, "ETag") + "|" + field(sent, "Last-Modified") + " ";
   out += field(clamped, "Last-Modified");
-  return test.assert_eq(out, "412| 404|- 200|body|\"v1\"|Sun, 06 Nov 1994 08:49:37 GMT Mon, 12 Oct 2026 01:20:00 GMT");
+  test.assert_eq(out, "412| 404|- 200|body|\"v1\"|Sun, 06 Nov 1994 08:49:37 GMT Mon, 12 Oct 2026 01:20:00 GMT")
 }
 
 function test_cache_control_written(): test.TestOutcome {
@@ -199,26 +199,26 @@ function test_cache_control_written(): test.TestOutcome {
   let fields: string[] = ["Set-Cookie", "X-Id"];
   let b = cache.CacheControl { ...cache.cache_control(), no_cache: true, no_cache_fields: fields, private: true, must_revalidate: true };
   let c = cache.CacheControl { ...cache.cache_control(), max_stale: Some(cache.DELTA_MAX), min_fresh: Some(time.duration_seconds(5)), only_if_cached: true };
-  return test.assert_eq(a.to_string() + "|" + b.to_string() + "|" + c.to_string() + "|" + cache.cache_control().to_string(), "public, immutable, max-age=31536000|no-cache=\"Set-Cookie, X-Id\", private, must-revalidate|only-if-cached, max-stale, min-fresh=5|");
+  test.assert_eq(a.to_string() + "|" + b.to_string() + "|" + c.to_string() + "|" + cache.cache_control().to_string(), "public, immutable, max-age=31536000|no-cache=\"Set-Cookie, X-Id\", private, must-revalidate|only-if-cached, max-stale, min-fresh=5|")
 }
 
 function test_cache_control_read(): test.TestOutcome {
   let h = headers.new().append("Cache-Control", "Max-Age=60, PUBLIC").append("cache-control", "no-cache=\"set-cookie, x-id\", max-age=10, s-maxage=\"30\", min-fresh=1x, stale-if-error=99999999999, ext=\"a,b\", max-stale");
   let c = cache.parse_cache_control(h);
   let out = opt(c.max_age) + " " + c.public.to_string() + " " + c.no_cache.to_string() + joined(c.no_cache_fields) + " " + opt(c.s_maxage) + " " + opt(c.min_fresh) + " " + opt(c.stale_if_error) + " " + opt(c.max_stale);
-  return test.assert_eq(out, "60 true true[set-cookie][x-id] 30 - 2147483648 2147483648");
+  test.assert_eq(out, "60 true true[set-cookie][x-id] 30 - 2147483648 2147483648")
 }
 
 function test_cache_control_round_trip(): test.TestOutcome {
   let v = "no-store, private=\"Authorization\", must-understand, no-transform, max-age=0, stale-while-revalidate=30";
   let h = headers.new().append("Cache-Control", v);
-  return test.assert_eq(cache.parse_cache_control(h).to_string(), v);
+  test.assert_eq(cache.parse_cache_control(h).to_string(), v)
 }
 
 function test_with_cache_control(): test.TestOutcome {
   let none = http.ok("x").with_cache_control(cache.cache_control());
   let some = http.ok("x").with_cache_control(cache.CacheControl { ...cache.cache_control(), no_store: true });
-  return test.assert_eq(field(none, "Cache-Control") + "|" + field(some, "Cache-Control"), "-|no-store");
+  test.assert_eq(field(none, "Cache-Control") + "|" + field(some, "Cache-Control"), "-|no-store")
 }
 
 function test_with_vary(): test.TestOutcome {
@@ -228,7 +228,7 @@ function test_with_vary(): test.TestOutcome {
   out = out + field(r.with_vary("*"), "Vary") + "|";
   out = out + field(http.ok("x").with_header("Vary", "*").with_vary("Cookie"), "Vary") + "|";
   out += field(http.ok("x").with_vary("Cookie"), "Vary");
-  return test.assert_eq(out, "Accept, Origin, Accept-Encoding|Accept|*|*|Cookie");
+  test.assert_eq(out, "Accept, Origin, Accept-Encoding|Accept|*|*|Cookie")
 }
 
 function main(): i32 {
@@ -249,5 +249,5 @@ function main(): i32 {
   r = r.it("round-trips Cache-Control", test_cache_control_round_trip);
   r = r.it("sets Cache-Control when it has directives", test_with_cache_control);
   r = r.it("adds to Vary", test_with_vary);
-  return r.finish();
+  r.finish()
 }

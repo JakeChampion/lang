@@ -47,13 +47,13 @@ import "core/error";
 pub enum LzwError { NotLzw, BadWidth, BadCode, Truncated, OutputLimit }
 
 pub function (e: LzwError) message(): string {
-  return match e {
+  match e {
     NotLzw => "not in compressed format",
     BadWidth => "compressed with more than 16 bits",
     BadCode => "corrupt input",
     Truncated => "unexpected end of file",
     OutputLimit => "the output is larger than the limit",
-  };
+  }
 }
 
 impl error.Error for LzwError {}
@@ -61,7 +61,7 @@ impl error.Error for LzwError {}
 impl cmp.Display for LzwError {}
 
 pub function (e: LzwError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 // The bytes before an error, and the error.
@@ -76,17 +76,17 @@ pub struct Decoded { out: u8[], error: Option[LzwError] }
 <<decode>>=
 // decompress gives the bytes of a `.Z` file, or its error.
 pub function decompress(input: [u8]): Result[u8[], LzwError] {
-  return decompress_with_limit(input, 2147483647);
+  decompress_with_limit(input, 2147483647)
 }
 
 // decompress_with_limit gives the bytes of a `.Z` file, or its error. It
 // refuses output above `limit` bytes.
 pub function decompress_with_limit(input: [u8], limit: i32): Result[u8[], LzwError] {
   let d = decode_with_limit(input, limit);
-  return match d.error {
+  match d.error {
     Some(e) => Err(e),
     None => Ok(d.out),
-  };
+  }
 }
 
 // The state of a decode: the table, the width of a code and its largest
@@ -97,7 +97,7 @@ struct __Lzw { prefix: i32[], suffix: u8[], bits: i32, max: i32, free: i32, pos:
 // decode gives the bytes of a `.Z` file before the first error, and the
 // error.
 pub function decode(input: [u8]): Decoded {
-  return decode_with_limit(input, 2147483647);
+  decode_with_limit(input, 2147483647)
 }
 
 // decode_with_limit gives the bytes that `decode` gives, up to `limit`
@@ -142,13 +142,13 @@ pub function decode_with_limit(input: [u8], limit: i32): Decoded {
 // Whether a code of the block mode clears the table: 256 after the first
 // code.
 function __lzw_clear(code: i32, old: i32): bool {
-  return code == 256 && old >= 0;
+  code == 256 && old >= 0
 }
 
 // Whether the table has the code, or the code is the next free one after a
 // first code.
 function __lzw_known(code: i32, free: i32, old: i32): bool {
-  return code <= free && (old >= 0 || code < 256);
+  code <= free && (old >= 0 || code < 256)
 }
 
 // The error of the header of a `.Z` file, or None.
@@ -156,7 +156,7 @@ function __lzw_header(input: [u8]): Option[LzwError] {
   if input.len() < 3 || input[0] != 31u8 || input[1] != 157u8 {
     return Some(NotLzw);
   }
-  return if (input[2] & 31u8) > 16u8 { Some(BadWidth) } else { None };
+  if (input[2] & 31u8) > 16u8 { Some(BadWidth) } else { None }
 }
 
 // The table with the string of `old` and the byte `fin` at the next free
@@ -165,14 +165,14 @@ function __lzw_add(s: __Lzw, old: i32, fin: i32, limit: i32): __Lzw {
   if old < 0 || s.free >= limit {
     return s;
   }
-  return __Lzw { ...s, prefix: s.prefix.with(s.free, old), suffix: s.suffix.with(s.free, fin as u8), free: s.free + 1 };
+  __Lzw { ...s, prefix: s.prefix.with(s.free, old), suffix: s.suffix.with(s.free, fin as u8), free: s.free + 1 }
 }
 
 // The state after the width grows by one bit.
 function __lzw_widen(s0: __Lzw, maxbits: i32): __Lzw {
   let s = __lzw_align(s0);
   let bits = s.bits + 1;
-  return __Lzw { ...s, bits: bits, max: if bits == maxbits { 1 << maxbits } else { (1 << bits) - 1 } };
+  __Lzw { ...s, bits: bits, max: if bits == maxbits { 1 << maxbits } else { (1 << bits) - 1 } }
 }
 
 // The state with the next code at the start of the next group of eight
@@ -181,7 +181,7 @@ function __lzw_align(s: __Lzw): __Lzw {
   let group = s.bits as i64 * 8i64;
   let rel = s.pos - s.base - 1i64;
   let pos = s.base + rel + (group - (rel + group) % group);
-  return __Lzw { ...s, pos: pos, base: pos };
+  __Lzw { ...s, pos: pos, base: pos }
 }
 
 // The code of `bits` bits at the bit `pos`, low bits first.
@@ -193,7 +193,7 @@ function __lzw_code(input: [u8], pos: i64, bits: i32): i32 {
       v |= input[at + k] as i32 << 8 * k;
     }
   }
-  return v >> (pos & 7i64) as i32 & (1 << bits) - 1;
+  v >> (pos & 7i64) as i32 & (1 << bits) - 1
 }
 
 // Appends the string of `code`, with the byte `fin` after it when `kwk`.
@@ -214,6 +214,6 @@ function __lzw_string(s: __Lzw, own out: u8[], code0: i32, kwk: bool, fin: i32):
     out = out.append(stack[k]);
     k -= 1;
   }
-  return (out, code);
+  (out, code)
 }
 ```

@@ -81,12 +81,12 @@ const TAU: f64 = 6.283185307179586;
 
 // The filter that does not change the sound.
 pub function identity(): Filter {
-  return Filter { b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0 };
+  Filter { b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0 }
 }
 
 // The coefficients over `a0`.
 function scaled(b0: f64, b1: f64, b2: f64, a0: f64, a1: f64, a2: f64): Filter {
-  return Filter { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 };
+  Filter { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 }
 }
 
 // The biquad of the band `b` at the sample rate `rate`.
@@ -99,11 +99,11 @@ pub function filter(rate: i32, b: Band): Filter {
   let cw = w0.cos();
   let alpha = w0.sin() / (2.0 * b.q);
   let k = 2.0 * a.sqrt() * alpha;
-  return match b.shape {
+  match b.shape {
     Peak => scaled(1.0 + alpha * a, -2.0 * cw, 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * cw, 1.0 - alpha / a),
     LowShelf => scaled(a * (a + 1.0 - (a - 1.0) * cw + k), 2.0 * a * (a - 1.0 - (a + 1.0) * cw), a * (a + 1.0 - (a - 1.0) * cw - k), a + 1.0 + (a - 1.0) * cw + k, -2.0 * (a - 1.0 + (a + 1.0) * cw), a + 1.0 + (a - 1.0) * cw - k),
     HighShelf => scaled(a * (a + 1.0 + (a - 1.0) * cw + k), -2.0 * a * (a - 1.0 + (a + 1.0) * cw), a * (a + 1.0 + (a - 1.0) * cw - k), a + 1.0 - (a - 1.0) * cw + k, 2.0 * (a - 1.0 - (a + 1.0) * cw), a + 1.0 - (a - 1.0) * cw - k),
-  };
+  }
 }
 
 // The change in dB that the filter `f` makes at `hz`, at the rate `rate`.
@@ -120,7 +120,7 @@ pub function gain_at(f: Filter, rate: i32, hz: f64): f64 {
   let ni = f.b1 * s1 + f.b2 * s2;
   let dr = 1.0 + f.a1 * c1 + f.a2 * c2;
   let di = f.a1 * s1 + f.a2 * s2;
-  return 10.0 * ((nr * nr + ni * ni) / (dr * dr + di * di)).log10();
+  10.0 * ((nr * nr + ni * ni) / (dr * dr + di * di)).log10()
 }
 ```
 
@@ -135,7 +135,7 @@ function zeros(count: i32): f64[] {
   for _ in 0..count {
     out = out.append(0.0);
   }
-  return out;
+  out
 }
 
 function all_flat(bands: Band[]): bool {
@@ -144,37 +144,37 @@ function all_flat(bands: Band[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // An equalizer of `bands` for `channels` channels at the rate `rate`.
 pub function new(rate: i32, channels: i32, bands: Band[]): Equalizer {
   let c = channels.max(1);
-  return Equalizer { rate: rate, channels: c, bands: bands, filters: bands.map((b: Band): Filter => filter(rate, b)), state: zeros(2 * bands.len() * c), flat: all_flat(bands) };
+  Equalizer { rate: rate, channels: c, bands: bands, filters: bands.map((b: Band): Filter => filter(rate, b)), state: zeros(2 * bands.len() * c), flat: all_flat(bands) }
 }
 
 // The equalizer with the bands `bands`. It keeps the values of its
 // filters when it has the same number of bands.
 pub function (e: Equalizer) retuned(bands: Band[]): Equalizer {
   let kept = if e.bands.len() == bands.len() { e.state } else { zeros(2 * bands.len() * e.channels) };
-  return Equalizer { rate: e.rate, channels: e.channels, bands: bands, filters: bands.map((b: Band): Filter => filter(e.rate, b)), state: kept, flat: all_flat(bands) };
+  Equalizer { rate: e.rate, channels: e.channels, bands: bands, filters: bands.map((b: Band): Filter => filter(e.rate, b)), state: kept, flat: all_flat(bands) }
 }
 
 pub function (e: Equalizer) bands(): Band[] {
-  return e.bands;
+  e.bands
 }
 
 // The gains of all the bands are 0 dB, so `run` changes nothing.
 pub function (e: Equalizer) flat(): bool {
-  return e.flat;
+  e.flat
 }
 
 pub function (e: Equalizer) rate(): i32 {
-  return e.rate;
+  e.rate
 }
 
 pub function (e: Equalizer) channels(): i32 {
-  return e.channels;
+  e.channels
 }
 
 // The change in dB that all the bands make at `hz`.
@@ -183,7 +183,7 @@ pub function (e: Equalizer) response(hz: f64): f64 {
   for f in e.filters {
     total += gain_at(f, e.rate, hz);
   }
-  return total;
+  total
 }
 
 // The equalizer after the samples `samples`, and the samples that it
@@ -210,6 +210,6 @@ pub function (e: Equalizer) run(own samples: i32[]): (Equalizer, i32[]) {
     }
     out = out.with(k, (x.round() as i32).max(-32768).min(32767));
   }
-  return (Equalizer { ...e, state: s }, out);
+  (Equalizer { ...e, state: s }, out)
 }
 ```

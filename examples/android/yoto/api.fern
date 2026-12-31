@@ -18,17 +18,17 @@ pub struct DeviceStatus { volume: i32, battery: i32, free_bytes: i64, syncing: O
 
 pub function parse_device_status(value: json.JsonValue): DeviceStatus {
   let data = json.get_object(value, "status").unwrap_or(value);
-  return DeviceStatus {
+  DeviceStatus {
     volume: json.get[i32](data, "userVolumePercentage").unwrap_or(-1),
     battery: json.get[i32](data, "batteryLevelPercentage").unwrap_or(-1),
     free_bytes: json.get[i64](data, "freeDiskSpaceBytes").unwrap_or(-1i64),
     syncing: json.get[bool](data, "isBackgroundDownloadActive"),
-  };
+  }
 }
 
 pub function device_status(token: string, id: string): Result[DeviceStatus, Failure] {
   let response = send(request(token, "GET", "/device-v2/" + url.encode(id) + "/status"))?;
-  return Ok(parse_device_status(response));
+  Ok(parse_device_status(response))
 }
 
 pub struct PlayerConfig { name: string, values: json.JsonValue, timezone: string, version: string }
@@ -76,7 +76,7 @@ pub struct Library { players: Player[], cards: Card[], groups: Result[Group[], F
 pub enum Command { Play(string), PlayTrack(string, string, string), PlayAt(string, string, string, i32), Pause, Resume, Stop, Volume(i32), DeviceSleep(i32) }
 
 pub function failure(message: string): Failure {
-  return Failure { message: message, expired: false, pause_index: false };
+  Failure { message: message, expired: false, pause_index: false }
 }
 
 function response(req: fetch.Request, limit: i64): Result[HttpResponse, Failure] {
@@ -85,7 +85,7 @@ function response(req: fetch.Request, limit: i64): Result[HttpResponse, Failure]
   let Ok(resp) = fetch.send(req.with_redirects(0).with_timeouts(opts)) else {
     return Err(Failure { ...failure("Could not reach Yoto. Check your connection and try again."), pause_index: true });
   };
-  return Ok(resp);
+  Ok(resp)
 }
 
 function send(req: fetch.Request): Result[json.JsonValue, Failure] {
@@ -108,7 +108,7 @@ function send(req: fetch.Request): Result[json.JsonValue, Failure] {
   let Ok(value) = json.parse(resp.body_text_lossy()) else {
     return Err(failure("Yoto returned an invalid response."));
   };
-  return Ok(value);
+  Ok(value)
 }
 
 pub function token_reply(status: i32, value: json.JsonValue): Result[Tokens, Failure] {
@@ -122,35 +122,35 @@ pub function token_reply(status: i32, value: json.JsonValue): Result[Tokens, Fai
   if access.len() == 0 {
     return Err(failure("Yoto did not return a session token."));
   }
-  return Ok(Tokens { access: access, refresh: json.get[string](value, "refresh_token").unwrap_or("") });
+  Ok(Tokens { access: access, refresh: json.get[string](value, "refresh_token").unwrap_or("") })
 }
 
 function token_request(fields: (string, string)[]): Result[Tokens, Failure] {
   let req = fetch.request("POST", oauth.LOGIN + "/oauth/token").with_header("Content-Type", "application/x-www-form-urlencoded").with_text(url.query_encode(fields));
   let resp = response(req, 5i64)?;
-  return token_reply(resp.status, json.parse(resp.body_text_lossy()).unwrap_or(json.JNull));
+  token_reply(resp.status, json.parse(resp.body_text_lossy()).unwrap_or(json.JNull))
 }
 
 pub function exchange(client: string, verifier: string, code: string): Result[Tokens, Failure] {
-  return token_request([
+  token_request([
     ("grant_type", "authorization_code"),
     ("client_id", client),
     ("code_verifier", verifier),
     ("code", code),
     ("redirect_uri", oauth.REDIRECT),
-  ]);
+  ])
 }
 
 pub function renew(saved: Session): Result[Tokens, Failure] {
-  return token_request([
+  token_request([
     ("grant_type", "refresh_token"),
     ("client_id", saved.client),
     ("refresh_token", saved.refresh),
-  ]);
+  ])
 }
 
 function request(token: string, method: string, path: string): fetch.Request {
-  return fetch.request(method, API + path).with_header("Authorization", "Bearer " + token);
+  fetch.request(method, API + path).with_header("Authorization", "Bearer " + token)
 }
 
 pub function parse_players(value: json.JsonValue): Result[Player[], Failure] {
@@ -166,23 +166,23 @@ pub function parse_players(value: json.JsonValue): Result[Player[], Failure] {
       out = out.append(Player { id: id, name: name, online: online });
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function field(value: json.JsonValue, key: string): string {
-  return json.get[string](value, key).unwrap_or("");
+  json.get[string](value, key).unwrap_or("")
 }
 
 function object(value: json.JsonValue, key: string): json.JsonValue {
-  return json.get_object(value, key).unwrap_or(json.JNull);
+  json.get_object(value, key).unwrap_or(json.JNull)
 }
 
 function entries(value: json.JsonValue, key: string): json.JsonValue[] {
-  return json.get_array(value, key).unwrap_or([]);
+  json.get_array(value, key).unwrap_or([])
 }
 
 function config_path(id: string): string {
-  return "/device-v2/" + url.encode(id) + "/config";
+  "/device-v2/" + url.encode(id) + "/config"
 }
 
 pub function parse_config(value: json.JsonValue, player: Player): Result[PlayerConfig, Failure] {
@@ -193,11 +193,11 @@ pub function parse_config(value: json.JsonValue, player: Player): Result[PlayerC
   if json.get[string](device, "deviceId").unwrap_or(player.id) != player.id {
     return Err(failure("Yoto returned settings for a different player."));
   }
-  return Ok(PlayerConfig { name: json.get[string](device, "name").unwrap_or(player.name), values: config, timezone: field(device, "geoTimezone"), version: field(device, "releaseChannelVersion") });
+  Ok(PlayerConfig { name: json.get[string](device, "name").unwrap_or(player.name), values: config, timezone: field(device, "geoTimezone"), version: field(device, "releaseChannelVersion") })
 }
 
 pub function player_config(token: string, player: Player): Result[PlayerConfig, Failure] {
-  return parse_config(send(request(token, "GET", config_path(player.id)))?, player);
+  parse_config(send(request(token, "GET", config_path(player.id)))?, player)
 }
 
 pub function merge_config(config: PlayerConfig, edits: (string, json.JsonValue)[]): PlayerConfig {
@@ -218,7 +218,7 @@ pub function merge_config(config: PlayerConfig, edits: (string, json.JsonValue)[
       pairs = pairs.append(edit);
     }
   }
-  return PlayerConfig { ...config, name: name, values: json.JObject(json.from(pairs)) };
+  PlayerConfig { ...config, name: name, values: json.JObject(json.from(pairs)) }
 }
 
 pub function save_config(token: string, player: Player, original: PlayerConfig, edits: (string, json.JsonValue)[]): Result[PlayerConfig, Failure] {
@@ -229,7 +229,7 @@ pub function save_config(token: string, player: Player, original: PlayerConfig, 
       return Err(failure("Alarms changed on another device. Reload the player settings."));
     }
   }
-  return write_config(token, player, current, edits);
+  write_config(token, player, current, edits)
 }
 
 // Writes the settings `current` of `player` with `edits`, and reads nothing
@@ -246,7 +246,7 @@ pub function write_config(token: string, player: Player, current: PlayerConfig, 
   if field(reply, "status") != "ok" {
     return Err(failure("Yoto did not save the player settings."));
   }
-  return Ok(next);
+  Ok(next)
 }
 
 function kind(category: string, feed: string, myo: bool): Kind {
@@ -259,7 +259,7 @@ function kind(category: string, feed: string, myo: bool): Kind {
   if myo {
     return Myo;
   }
-  return Standard;
+  Standard
 }
 
 function cover(card: json.JsonValue, metadata: json.JsonValue, content: json.JsonValue, sizes: string[]): string {
@@ -272,7 +272,7 @@ function cover(card: json.JsonValue, metadata: json.JsonValue, content: json.Jso
       }
     }
   }
-  return "";
+  ""
 }
 
 function icon_url(value: string): string {
@@ -285,7 +285,7 @@ function icon_url(value: string): string {
       return "https://card-content.yotoplay.com/yoto/" + id;
     }
   }
-  return "";
+  ""
 }
 
 function artwork(item: json.JsonValue, fallback: string): string {
@@ -296,12 +296,12 @@ function artwork(item: json.JsonValue, fallback: string): string {
       return address;
     }
   }
-  return fallback;
+  fallback
 }
 
 function default_track_art(chapter: json.JsonValue): string {
   let address = icon_url(field(chapter, "defaultTrackDisplay"));
-  return if address.len() > 0 { address } else { artwork(chapter, "") };
+  if address.len() > 0 { address } else { artwork(chapter, "") }
 }
 
 function tracks(chapters: json.JsonValue[]): Track[] {
@@ -327,24 +327,24 @@ function tracks(chapters: json.JsonValue[]): Track[] {
       out = out.append(Track { title: title, chapter: name, chapter_key: start, track_key: key, search: search, art: artwork(t, fallback), chapter_art: chapter_art, seconds: json.get[f64](t, "duration").unwrap_or(0.0).max(0.0).round() as i64 });
     }
   }
-  return out;
+  out
 }
 
 function sleep_sound(value: json.JsonValue, meta: json.JsonValue, category: string): bool {
-  return category == "sleep-sounds"
+  category == "sleep-sounds"
     || entries(meta, "list").any((v: json.JsonValue): bool => v == json.JString("sleep-sounds"))
-    || entries(value, "tags").any((v: json.JsonValue): bool => v == json.JString("sleepsounds"));
+    || entries(value, "tags").any((v: json.JsonValue): bool => v == json.JString("sleepsounds"))
 }
 
 function club_card(value: json.JsonValue, entry: json.JsonValue): bool {
-  return entries(value, "clubAvailability").len() > 0
+  entries(value, "clubAvailability").len() > 0
     || field(value, "availability") == "premium"
-    || json.get[bool](object(entry, "ownership"), "isAccessibleUsingSubscription").unwrap_or(false);
+    || json.get[bool](object(entry, "ownership"), "isAccessibleUsingSubscription").unwrap_or(false)
 }
 
 function preview_address(meta: json.JsonValue): string {
   let address = field(meta, "audioPreviewUrl");
-  return if address.starts_with("https://") { address } else { "" };
+  if address.starts_with("https://") { address } else { "" }
 }
 
 function card(value: json.JsonValue, entry: json.JsonValue, myo: bool): Card {
@@ -359,12 +359,12 @@ function card(value: json.JsonValue, entry: json.JsonValue, myo: bool): Card {
   let played = time.timestamp_parse_rfc3339(field(entry, "lastPlayedAt")).map((at: time.Timestamp): i64 => at.unix_millis()).unwrap_or(0i64);
   let sort = field(value, "sortkey");
   let media = object(meta, "media");
-  return Card {
+  Card {
     id: id, title: title, creator: creator, cover: cover(value, meta, content, ["imageL", "imageM", "imageS"]), thumb: cover(value, meta, content, ["imageM", "imageS"]), preview: preview_address(meta), kind: kind(category, field(meta, "feedUrl"), myo), myo: myo,
     club: club_card(value, entry), sleep_sounds: sleep_sound(value, meta, category), last_played: played,
     seconds: json.get[f64](media, "duration").unwrap_or(0.0).max(0.0).round() as i64, bytes: json.get[i64](media, "fileSize").unwrap_or(0i64),
     sort_title: (if sort.len() > 0 { sort } else { title }).to_lower(), search: search, tracks: tracks(chapters.unwrap_or([])), indexed: chapters.is_some(),
-  };
+  }
 }
 
 pub function cached_card(c: Card): json.JsonValue {
@@ -377,12 +377,12 @@ pub function cached_card(c: Card): json.JsonValue {
     ("title", json.JString(t.title)), ("chapter", json.JString(t.chapter)), ("c", json.JString(t.chapter_key)), ("k", json.JString(t.track_key)),
     ("search", json.JString(t.search)), ("art", json.JString(t.art)), ("chapterArt", json.JString(t.chapter_art)), ("seconds", json.JNumber(t.seconds.to_string())),
   ])));
-  return json.JObject(json.from([
+  json.JObject(json.from([
     ("id", json.JString(c.id)), ("title", json.JString(c.title)), ("creator", json.JString(c.creator)), ("cover", json.JString(c.cover)), ("thumb", json.JString(c.thumb)),
     ("category", json.JString(category)), ("myo", json.JBool(c.myo)), ("club", json.JBool(c.club)), ("sleep", json.JBool(c.sleep_sounds)),
     ("played", json.JNumber(c.last_played.to_string())), ("seconds", json.JNumber(c.seconds.to_string())), ("bytes", json.JNumber(c.bytes.to_string())),
     ("sort", json.JString(c.sort_title)), ("search", json.JString(c.search)), ("tracks", json.JArray(items)), ("indexed", json.JBool(c.indexed)),
-  ]));
+  ]))
 }
 
 pub function restore_card(value: json.JsonValue): Option[Card] {
@@ -395,12 +395,12 @@ pub function restore_card(value: json.JsonValue): Option[Card] {
     title: field(t, "title"), chapter: field(t, "chapter"), chapter_key: field(t, "c"), track_key: field(t, "k"),
     search: field(t, "search"), art: field(t, "art"), chapter_art: field(t, "chapterArt"), seconds: json.get[i64](t, "seconds").unwrap_or(0i64),
   });
-  return Some(Card {
+  Some(Card {
     id: id, title: field(value, "title"), creator: field(value, "creator"), cover: field(value, "cover"), thumb: field(value, "thumb"), preview: "", kind: kind(field(value, "category"), "", myo), myo: myo,
     club: json.get[bool](value, "club").unwrap_or(false), sleep_sounds: json.get[bool](value, "sleep").unwrap_or(false),
     last_played: json.get[i64](value, "played").unwrap_or(0i64), seconds: json.get[i64](value, "seconds").unwrap_or(0i64), bytes: json.get[i64](value, "bytes").unwrap_or(0i64),
     sort_title: field(value, "sort"), search: field(value, "search"), tracks: items, indexed: json.get[bool](value, "indexed").unwrap_or(true),
-  });
+  })
 }
 
 pub function parse_cards(value: json.JsonValue, mine: bool): Result[Card[], Failure] {
@@ -419,7 +419,7 @@ pub function parse_cards(value: json.JsonValue, mine: bool): Result[Card[], Fail
       out = out.append(Card { ...item, indexed: item.tracks.len() > 0 });
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function merge_cards(family: Card[], mine: Card[]): Card[] {
@@ -431,11 +431,11 @@ pub function merge_cards(family: Card[], mine: Card[]): Card[] {
       out = out.append(c);
     }
   }
-  return out;
+  out
 }
 
 function load_cards(token: string, path: string, mine: bool): Result[Card[], Failure] {
-  return parse_cards(send(request(token, "GET", path))?, mine);
+  parse_cards(send(request(token, "GET", path))?, mine)
 }
 
 pub function parse_groups(value: json.JsonValue): Result[Group[], Failure] {
@@ -460,7 +460,7 @@ pub function parse_groups(value: json.JsonValue): Result[Group[], Failure] {
     }
     groups = groups.append(Group { id: id, name: name, cards: cards, members: members, image: field(item, "imageId") });
   }
-  return Ok(groups);
+  Ok(groups)
 }
 
 pub function save_group(token: string, id: string, name: string, members: string[], image: string): Result[Group, Failure] {
@@ -476,16 +476,16 @@ pub function save_group(token: string, id: string, name: string, members: string
   if groups.len() == 0 {
     return Err(failure("Yoto did not return the saved group. Refresh the library."));
   }
-  return Ok(groups[0]);
+  Ok(groups[0])
 }
 
 pub function delete_group(token: string, id: string): Result[(), Failure] {
   let reply = send(request(token, "DELETE", "/card/family/library/groups/" + url.encode(id)))?;
-  return Ok(());
+  Ok(())
 }
 
 function library_groups(token: string): Result[Group[], Failure] {
-  return parse_groups(send(request(token, "GET", "/card/family/library/groups"))?);
+  parse_groups(send(request(token, "GET", "/card/family/library/groups"))?)
 }
 
 pub function library(token: string): Result[Library, Failure] {
@@ -506,12 +506,12 @@ pub function library(token: string): Result[Library, Failure] {
       note = "Some cards are unavailable. " + err.message;
     }
   }
-  return Ok(Library { players: players, cards: merge_cards(family.unwrap_or([]), mine.unwrap_or([])), groups: library_groups(token), note: note });
+  Ok(Library { players: players, cards: merge_cards(family.unwrap_or([]), mine.unwrap_or([])), groups: library_groups(token), note: note })
 }
 
 function request_card(token: string, summary: Card, query: string): Result[json.JsonValue, Failure] {
   let path = if summary.myo { "/content/" } else { "/card/" };
-  return send(request(token, "GET", path + url.encode(summary.id) + query));
+  send(request(token, "GET", path + url.encode(summary.id) + query))
 }
 
 function card_reply(token: string, summary: Card, query: string): Result[json.JsonValue, Failure] {
@@ -519,7 +519,7 @@ function card_reply(token: string, summary: Card, query: string): Result[json.Js
   let Some(value) = json.get_object(response, "card") else {
     return Err(failure("Yoto did not return track information."));
   };
-  return Ok(value);
+  Ok(value)
 }
 
 pub function details(token: string, summary: Card): Result[Card, Failure] {
@@ -535,7 +535,7 @@ pub function details(token: string, summary: Card): Result[Card, Failure] {
     Radio => Radio,
     _ => summary.kind,
   };
-  return Ok(Card { ...summary, cover: art, thumb: thumb, kind: category, club: summary.club || item.club, sleep_sounds: summary.sleep_sounds || item.sleep_sounds, search: summary.search + " " + item.search, tracks: item.tracks, indexed: true });
+  Ok(Card { ...summary, cover: art, thumb: thumb, kind: category, club: summary.club || item.club, sleep_sounds: summary.sleep_sounds || item.sleep_sounds, search: summary.search + " " + item.search, tracks: item.tracks, indexed: true })
 }
 
 pub function parse_streams(value: json.JsonValue, chapter_key: string, track_key: string): Result[Stream[], Failure] {
@@ -558,16 +558,16 @@ pub function parse_streams(value: json.JsonValue, chapter_key: string, track_key
   if out.len() == 0 || out[0].url.len() == 0 {
     return Err(failure("Yoto did not provide playable audio for this selection."));
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function streams(token: string, summary: Card, chapter: string, track: string): Result[Stream[], Failure] {
   let value = card_reply(token, summary, "?playable=true")?;
-  return parse_streams(value, chapter, track);
+  parse_streams(value, chapter, track)
 }
 
 pub function chapter_download_id(id: string, chapter: string): string {
-  return "chapter:" + base64.encode_url((id + "\t" + chapter).bytes());
+  "chapter:" + base64.encode_url((id + "\t" + chapter).bytes())
 }
 
 pub function download_selection(id: string): (string, string) {
@@ -579,7 +579,7 @@ pub function download_selection(id: string): (string, string) {
       }
     }
   }
-  return (id, "");
+  (id, "")
 }
 
 pub function chapter_download(summary: Card, key: string, title: string): Card {
@@ -589,7 +589,7 @@ pub function chapter_download(summary: Card, key: string, title: string): Card {
     seconds += track.seconds;
   }
   let label = summary.title + " · " + title;
-  return Card { ...summary, id: chapter_download_id(summary.id, key), title: label, sort_title: label.to_lower(), seconds: seconds, bytes: 0i64, tracks: tracks };
+  Card { ...summary, id: chapter_download_id(summary.id, key), title: label, sort_title: label.to_lower(), seconds: seconds, bytes: 0i64, tracks: tracks }
 }
 
 pub function parse_download(reply: json.JsonValue, summary: Card): Result[DownloadPlan, Failure] {
@@ -636,17 +636,17 @@ pub function parse_download(reply: json.JsonValue, summary: Card): Result[Downlo
     } else { info.tracks.filter((track: Track): bool => track.chapter_key == section) },
     seconds: if section.len() == 0 { info.seconds.max(summary.seconds) } else { summary.seconds }, bytes: if section.len() == 0 { info.bytes.max(summary.bytes) } else { 0i64 }, cover: if summary.cover.len() > 0 { summary.cover } else { info.cover },
   };
-  return Ok(DownloadPlan { id: summary.id, title: summary.title, creator: summary.creator, tracks: out, card: Some(metadata) });
+  Ok(DownloadPlan { id: summary.id, title: summary.title, creator: summary.creator, tracks: out, card: Some(metadata) })
 }
 
 pub function download_plan(token: string, summary: Card): Result[DownloadPlan, Failure] {
   let (origin, _) = download_selection(summary.id);
   let value = request_card(token, Card { ...summary, id: origin }, "?playable=true")?;
-  return parse_download(value, summary);
+  parse_download(value, summary)
 }
 
 pub function cover_bytes(address: string): u8[] {
-  return cover_bytes_until(address, -1);
+  cover_bytes_until(address, -1)
 }
 
 pub function cover_bytes_until(address: string, cancel: i32): u8[] {
@@ -663,7 +663,7 @@ pub function cover_bytes_until(address: string, cancel: i32): u8[] {
       return resp.body_bytes();
     }
   }
-  return [];
+  []
 }
 
 pub function command_name(c: Command): string {
@@ -713,7 +713,7 @@ pub function command_body(c: Command): string {
     }
     return json.encode(json.JObject(json.from(fields)));
   }
-  return "{}";
+  "{}"
 }
 
 pub function send_command(token: string, player: string, c: Command): Result[(), Failure] {
@@ -723,7 +723,7 @@ pub function send_command(token: string, player: string, c: Command): Result[(),
   if json.get[string](response, "status").unwrap_or("") != "ok" {
     return Err(failure("Yoto did not accept the playback request."));
   }
-  return Ok(());
+  Ok(())
 }
 
 pub const MAX_CHAPTER_BYTES: i64 = 100000000i64;
@@ -743,14 +743,14 @@ pub struct Playlist {
 }
 
 pub function empty_playlist(): Playlist {
-  return Playlist { id: "", title: "", cover: "", prior: json.JNull, chapters: [] };
+  Playlist { id: "", title: "", cover: "", prior: json.JNull, chapters: [] }
 }
 
 pub function edit_playlist(token: string, summary: Card): Result[Playlist, Failure] {
   let value = card_reply(token, summary, "")?;
   let parts = entries(object(value, "content"), "chapters");
   let chapters = parts.map((part: json.JsonValue): Chapter => Chapter { title: field(part, "title"), prior: part, audio: None });
-  return Ok(Playlist { id: summary.id, title: summary.title, cover: summary.cover, prior: value, chapters: chapters });
+  Ok(Playlist { id: summary.id, title: summary.title, cover: summary.cover, prior: value, chapters: chapters })
 }
 
 function myo_transcode(token: string, upload: string): Result[json.JsonValue, Failure] {
@@ -769,7 +769,7 @@ function myo_transcode(token: string, upload: string): Result[json.JsonValue, Fa
     }
     clock.sleep_millis(1000i64);
   }
-  return Err(failure("Yoto has not finished converting the audio. Try again later."));
+  Err(failure("Yoto has not finished converting the audio. Try again later."))
 }
 
 function uploaded_audio(token: string, audio: LocalAudio): Result[json.JsonValue, Failure] {
@@ -798,7 +798,7 @@ function uploaded_audio(token: string, audio: LocalAudio): Result[json.JsonValue
   if sent.status < 200 || sent.status >= 300 {
     return Err(failure("Yoto could not accept " + audio.title + "."));
   }
-  return myo_transcode(token, id);
+  myo_transcode(token, id)
 }
 
 function replace_fields(before: json.JsonValue, edits: (string, json.JsonValue)[]): json.JsonValue {
@@ -806,7 +806,7 @@ function replace_fields(before: json.JsonValue, edits: (string, json.JsonValue)[
   for (name, value) in edits {
     old = old.insert(name, value);
   }
-  return json.JObject(old);
+  json.JObject(old)
 }
 
 function playlist_chapter(token: string, part: Chapter, index: i32): Result[json.JsonValue, Failure] {
@@ -827,9 +827,9 @@ function playlist_chapter(token: string, part: Chapter, index: i32): Result[json
     }
   }
   let icon = json.JObject(json.from([("icon16x16", json.JString("yoto:#aUm9i3ex3qqAMYBv-i-O-pYMKuMJGICtR3Vhf289u2Q"))]));
-  return Ok(json.JObject(json.from([
+  Ok(json.JObject(json.from([
     ("key", json.JString(key)), ("title", title), ("display", icon), ("tracks", json.JArray([json.JObject(json.from(track))])),
-  ])));
+  ])))
 }
 
 pub function save_playlist(token: string, draft: Playlist): Result[string, Failure] {
@@ -851,7 +851,7 @@ pub function save_playlist(token: string, draft: Playlist): Result[string, Failu
   let reply = send(request(token, "POST", "/content").with_header("Content-Type", "application/json").with_text(json.encode(json.JObject(json.from(fields)))))?;
   let saved = field(object(reply, "card"), "cardId");
   let id = if saved.len() > 0 { saved } else { field(reply, "cardId") };
-  return Ok(id);
+  Ok(id)
 }
 
 pub function scan_code(address: string): string {
@@ -862,7 +862,7 @@ pub function scan_code(address: string): string {
   if code.len() < 5 || code.len() > 48 || !code.contains_only("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-") {
     return "";
   }
-  return code;
+  code
 }
 
 pub function lookup_card(token: string, id: string): Result[Card, Failure] {
@@ -874,7 +874,7 @@ pub function lookup_card(token: string, id: string): Result[Card, Failure] {
   if result.id.len() == 0 {
     return Err(failure("Yoto did not return a card ID."));
   }
-  return Ok(result);
+  Ok(result)
 }
 
 pub struct ShopTitle { title: string, address: string }
@@ -890,7 +890,7 @@ pub function parse_shop_titles(value: json.JsonValue): ShopTitle[] {
       cards = cards.append(ShopTitle { title: title, address: "https://uk.yotoplay.com/products/" + handle });
     }
   }
-  return cards;
+  cards
 }
 
 pub function shop_titles(): Result[ShopTitle[], Failure] {
@@ -907,5 +907,5 @@ pub function shop_titles(): Result[ShopTitle[], Failure] {
   let Ok(value) = json.parse(reply.body_text_lossy()) else {
     return Err(failure("The Yoto card shop returned an invalid response."));
   };
-  return Ok(parse_shop_titles(value));
+  Ok(parse_shop_titles(value))
 }

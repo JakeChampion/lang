@@ -9,7 +9,7 @@ import "std/test";
 struct Builder { structs: u8[], strings: u8[] }
 
 function word(own b: u8[], v: i64): u8[] {
-  return binary.append_u32_be(b, v as u32);
+  binary.append_u32_be(b, v as u32)
 }
 
 function padded(own b: u8[], bytes: u8[]): u8[] {
@@ -19,7 +19,7 @@ function padded(own b: u8[], bytes: u8[]): u8[] {
   while b.len() % 4 != 0 {
     b = b.append(0 as u8);
   }
-  return b;
+  b
 }
 
 function cstr(s: string): u8[] {
@@ -27,20 +27,20 @@ function cstr(s: string): u8[] {
   for x in s.bytes() {
     b = b.append(x);
   }
-  return b.append(0 as u8);
+  b.append(0 as u8)
 }
 
 function begin(own b: Builder, name: string): Builder {
   let s = b.structs;
-  return Builder { structs: padded(word(s, 1), cstr(name)), strings: b.strings };
+  Builder { structs: padded(word(s, 1), cstr(name)), strings: b.strings }
 }
 
 function end(own b: Builder): Builder {
-  return Builder { ...b, structs: word(b.structs, 2) };
+  Builder { ...b, structs: word(b.structs, 2) }
 }
 
 function token(own b: Builder, t: i64): Builder {
-  return Builder { ...b, structs: word(b.structs, t) };
+  Builder { ...b, structs: word(b.structs, t) }
 }
 
 function prop(own b: Builder, name: string, value: u8[]): Builder {
@@ -49,7 +49,7 @@ function prop(own b: Builder, name: string, value: u8[]): Builder {
   for x in cstr(name) {
     strings = strings.append(x);
   }
-  return Builder { structs: padded(s, value), strings: strings };
+  Builder { structs: padded(s, value), strings: strings }
 }
 
 function cells(vs: i64[]): u8[] {
@@ -57,7 +57,7 @@ function cells(vs: i64[]): u8[] {
   for v in vs {
     b = word(b, v);
   }
-  return b;
+  b
 }
 
 function strings(ss: string[]): u8[] {
@@ -67,7 +67,7 @@ function strings(ss: string[]): u8[] {
       b = b.append(x);
     }
   }
-  return b;
+  b
 }
 
 function blob(b: Builder, version: i64): u8[] {
@@ -89,7 +89,7 @@ function blob(b: Builder, version: i64): u8[] {
   for x in b.strings {
     out = out.append(x);
   }
-  return out;
+  out
 }
 
 // A small machine: two-cell addresses at the root, a UART, a PSCI node, and a
@@ -118,7 +118,7 @@ function machine(): Builder {
   b = prop(b, "reg", cells([0x2000, 0x100, 0x3000, 0x200]));
   b = end(b);
   b = end(b);
-  return end(b);
+  end(b)
 }
 
 function tree(): fdt.Tree {
@@ -139,7 +139,7 @@ function region(t: fdt.Tree, node: Option[i32], index: i32): string {
   let Some(r) = t.reg(n, index) else {
     return "no reg";
   };
-  return r.address.to_string() + "+" + r.size.to_string();
+  r.address.to_string() + "+" + r.size.to_string()
 }
 
 function test_nodes_and_parents(): test.TestOutcome {
@@ -148,7 +148,7 @@ function test_nodes_and_parents(): test.TestOutcome {
   for n in t.nodes {
     names = names + n.name + ":" + n.parent.to_string() + " ";
   }
-  return test.assert_eq(names, ":-1 memory@40000000:0 pl011@9000000:0 psci:0 bus@1000:0 timer@2000:4 ");
+  test.assert_eq(names, ":-1 memory@40000000:0 pl011@9000000:0 psci:0 bus@1000:0 timer@2000:4 ")
 }
 
 function test_find_compatible(): test.TestOutcome {
@@ -156,7 +156,7 @@ function test_find_compatible(): test.TestOutcome {
   let first = t.find_compatible("arm,pl011").unwrap_or(-1);
   let second = t.find_compatible("arm,primecell").unwrap_or(-1);
   let none = t.find_compatible("ns16550a").is_none();
-  return test.assert_eq(first.to_string() + " " + second.to_string() + " " + none.to_string(), "2 2 true");
+  test.assert_eq(first.to_string() + " " + second.to_string() + " " + none.to_string(), "2 2 true")
 }
 
 function test_find_name(): test.TestOutcome {
@@ -164,18 +164,18 @@ function test_find_name(): test.TestOutcome {
   let unit = t.find_name("memory").unwrap_or(-1);
   let exact = t.find_name("psci").unwrap_or(-1);
   let prefix = t.find_name("mem").is_none();
-  return test.assert_eq(unit.to_string() + " " + exact.to_string() + " " + prefix.to_string(), "1 3 true");
+  test.assert_eq(unit.to_string() + " " + exact.to_string() + " " + prefix.to_string(), "1 3 true")
 }
 
 function test_reg_two_cells(): test.TestOutcome {
   let t = tree();
-  return test.assert_eq(region(t, t.find_name("memory"), 0) + " " + region(t, t.find_compatible("arm,pl011"), 0), "1073741824+134217728 150994944+4096");
+  test.assert_eq(region(t, t.find_name("memory"), 0) + " " + region(t, t.find_compatible("arm,pl011"), 0), "1073741824+134217728 150994944+4096")
 }
 
 function test_reg_one_cell_from_the_parent(): test.TestOutcome {
   let t = tree();
   let timer = t.find_name("timer");
-  return test.assert_eq(region(t, timer, 0) + " " + region(t, timer, 1) + " " + region(t, timer, 2), "8192+256 12288+512 no reg");
+  test.assert_eq(region(t, timer, 0) + " " + region(t, timer, 1) + " " + region(t, timer, 2), "8192+256 12288+512 no reg")
 }
 
 function test_strings_and_words(): test.TestOutcome {
@@ -184,7 +184,7 @@ function test_strings_and_words(): test.TestOutcome {
   let method = t.property_string(p, "method").unwrap_or("?");
   let off = t.property_u32(p, "cpu_off").unwrap_or(0 as u32) as i64;
   let missing = t.property_string(p, "status").is_none() && t.property_u32(p, "method").is_some();
-  return test.assert_eq(method + " " + off.to_string() + " " + missing.to_string(), "hvc 2214592514 true");
+  test.assert_eq(method + " " + off.to_string() + " " + missing.to_string(), "hvc 2214592514 true")
 }
 
 function refusal(b: u8[]): string {
@@ -203,20 +203,20 @@ function test_refuses_a_bad_header(): test.TestOutcome {
   let magic = refusal(good.with(0, 0 as u8));
   let version = refusal(blob(machine(), 15));
   let short = refusal([0xd0 as u8, 0x0d as u8]);
-  return test.assert_eq(
+  test.assert_eq(
     magic + "; " + version + "; " + short,
     "device tree: no device-tree magic at byte 0; device tree: the version is below 16 at byte 20; device tree: the blob ends inside a field at byte 0",
-  );
+  )
 }
 
 function test_refuses_a_bad_structure(): test.TestOutcome {
   let open = refusal(blob(begin(Builder { structs: [], strings: [] }, ""), 17));
   let outside = refusal(blob(prop(Builder { structs: [], strings: [] }, "x", []), 17));
   let unknown = refusal(blob(token(Builder { structs: [], strings: [] }, 7), 17));
-  return test.assert_eq(
+  test.assert_eq(
     open + "; " + outside + "; " + unknown,
     "device tree: a node is not closed at byte 52; device tree: a property is outside a node at byte 44; device tree: an unknown token at byte 40",
-  );
+  )
 }
 
 function with_word(b: u8[], at: i32, value: i64): u8[] {
@@ -224,7 +224,7 @@ function with_word(b: u8[], at: i32, value: i64): u8[] {
   for i in 0..4 {
     b = b.with(at + i, bytes[i]);
   }
-  return b;
+  b
 }
 
 function test_refuses_outside_header_ranges(): test.TestOutcome {
@@ -236,7 +236,7 @@ function test_refuses_outside_header_ranges(): test.TestOutcome {
     && refusal(with_word(b, 32, 4294967295)) != "accepted"
     && refusal(with_word(b, 36, 4294967295)) != "accepted"
     && refusal(with_word(b, 24, 18)) != "accepted";
-  return test.assert_eq(rejected, true);
+  test.assert_eq(rejected, true)
 }
 
 function test_refuses_reads_outside_blocks(): test.TestOutcome {
@@ -246,13 +246,13 @@ function test_refuses_reads_outside_blocks(): test.TestOutcome {
     && refusal(with_word(b, 32, 1)) != "accepted"
     && refusal(with_word(b, 36, 16)) != "accepted"
     && refusal(with_word(b, 36, 4)) != "accepted";
-  return test.assert_eq(rejected, true);
+  test.assert_eq(rejected, true)
 }
 
 function test_requires_one_root(): test.TestOutcome {
   let empty = refusal(blob(Builder { structs: [], strings: [] }, 17));
   let two = end(begin(end(begin(Builder { structs: [], strings: [] }, "")), "second"));
-  return test.assert_eq(empty != "accepted" && refusal(blob(two, 17)) != "accepted", true);
+  test.assert_eq(empty != "accepted" && refusal(blob(two, 17)) != "accepted", true)
 }
 
 function test_version16_header(): test.TestOutcome {
@@ -272,7 +272,7 @@ function test_version16_header(): test.TestOutcome {
   let Ok(full) = fdt.parse(blob(machine(), 16)) else {
     return test.assert_eq("version 16 properties", "accepted");
   };
-  return test.assert_eq(t.nodes.len() == 1 && full.nodes.len() == 6, true);
+  test.assert_eq(t.nodes.len() == 1 && full.nodes.len() == 6, true)
 }
 
 function test_readers_stay_inside_the_value(): test.TestOutcome {
@@ -289,7 +289,7 @@ function test_readers_stay_inside_the_value(): test.TestOutcome {
     && good.reg(memory, -1).is_none();
   let root = good.nodes[0];
   let invalid = fdt.Tree { ...good, nodes: good.nodes.with(0, fdt.Node { ...root, address_cells: -1 }) };
-  return test.assert_eq(safe && invalid.reg(memory, 0).is_none(), true);
+  test.assert_eq(safe && invalid.reg(memory, 0).is_none(), true)
 }
 
 // A root with a chosen node, as a loader writes it for an initrd.
@@ -300,7 +300,7 @@ function chosen(): Builder {
   b = prop(b, "linux,initrd-end", cells([0x48001000]));
   b = prop(b, "bad", cells([1, 2, 3]));
   b = end(b);
-  return end(b);
+  end(b)
 }
 
 function test_property_cells(): test.TestOutcome {
@@ -311,20 +311,20 @@ function test_property_cells(): test.TestOutcome {
   let two = t.property_cells(c, "linux,initrd-start").unwrap_or(0 as u64) == 0x148000000 as u64;
   let one = t.property_cells(c, "linux,initrd-end").unwrap_or(0 as u64) == 0x48001000 as u64;
   let refused = t.property_cells(c, "bad").is_none() && t.property_cells(c, "missing").is_none();
-  return test.assert_eq(two && one && refused, true);
+  test.assert_eq(two && one && refused, true)
 }
 
 function display[T: cmp.Display](value: T): string {
-  return value.to_string();
+  value.to_string()
 }
 
 function error_message(value: dyn error.Error): string {
-  return value.message();
+  value.message()
 }
 
 function test_error_traits(): test.TestOutcome {
   let problem = fdt.FdtError { offset: 7, reason: "invalid token" };
-  return test.assert_eq(display(problem) + "; " + error_message(problem), "device tree: invalid token at byte 7; device tree: invalid token at byte 7");
+  test.assert_eq(display(problem) + "; " + error_message(problem), "device tree: invalid token at byte 7; device tree: invalid token at byte 7")
 }
 
 function main(): i32 {
@@ -344,5 +344,5 @@ function main(): i32 {
   r = r.it("parse requires one root", test_requires_one_root);
   r = r.it("parse accepts a 36-byte version 16 header", test_version16_header);
   r = r.it("readers reject invalid ranges and indexes", test_readers_stay_inside_the_value);
-  return r.finish();
+  r.finish()
 }

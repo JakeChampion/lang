@@ -32,12 +32,12 @@ const SCROLLBACK: i32 = 10000;
 
 function window_size(window: usize): (i32, i32) {
   let w = android.Window { ptr: window };
-  return (w.width(), w.height());
+  (w.width(), w.height())
 }
 
 function lock(window: usize): draw.Frame {
   let w = android.Window { ptr: window };
-  return w.lock();
+  w.lock()
 }
 
 // Starts the shell in the directory of the data of the app. The shell
@@ -52,7 +52,7 @@ function open(ctx: usize, rows: i32, cols: i32): Result[session.Session, IoError
   } else {
     log.warn("terminal: the shell did not start");
   }
-  return opened;
+  opened
 }
 
 function watch(fd: i32): () {
@@ -62,7 +62,7 @@ function watch(fd: i32): () {
 }
 
 function device(ctx: usize): control.Device {
-  return control.Device {
+  control.Device {
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
     post: (f: draw.Frame): () => android.post(f),
@@ -76,7 +76,7 @@ function device(ctx: usize): control.Device {
     set_field: (field: string): () => keyboard.set_text(ctx, field),
     to_background: (): () => android.to_background(ctx),
     finish: (): () => android.finish(ctx),
-  };
+  }
 }
 
 // The painter with the fixed-width font of the device, at the text size
@@ -84,7 +84,7 @@ function device(ctx: usize): control.Device {
 function painter(ctx: usize): paint.Painter {
   let px = (TEXT_SP as f64 * (android.density(ctx) as f64) / 160.0 * android.font_scale(ctx)) as i32;
   let fs = text.system(ctx, FAMILY, [400, 700]);
-  return paint.new(fs, if px < 8 { 8 } else { px }, text.system_fallbacks(ctx, FAMILY));
+  paint.new(fs, if px < 8 { 8 } else { px }, text.system_fallbacks(ctx, FAMILY))
 }
 
 function app_main(ctx: usize): usize {
@@ -92,5 +92,5 @@ function app_main(ctx: usize): usize {
   let last = android.run(ctx, first, (own a: control.App, e: android.Event): control.App => control.step(a, e), (a: control.App): i32 => control.timeout(a));
   let status = control.close(last);
   log.info(f"terminal: destroyed, status {status}");
-  return 0 as usize;
+  0 as usize
 }

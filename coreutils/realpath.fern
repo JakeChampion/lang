@@ -22,59 +22,59 @@ function help_text(): string {
   out += "  -z, --zero                   end each output line with NUL, not newline\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 function opt_default(): i32 {
-  return 10;
+  10
 }
 
 function opt_existing(): i32 {
-  return 1;
+  1
 }
 
 function opt_missing(): i32 {
-  return 2;
+  2
 }
 
 function opt_logical(): i32 {
-  return 3;
+  3
 }
 
 function opt_physical(): i32 {
-  return 4;
+  4
 }
 
 function opt_quiet(): i32 {
-  return 5;
+  5
 }
 
 function opt_relative_to(): i32 {
-  return 6;
+  6
 }
 
 function opt_relative_base(): i32 {
-  return 7;
+  7
 }
 
 function opt_strip(): i32 {
-  return 8;
+  8
 }
 
 function opt_zero(): i32 {
-  return 9;
+  9
 }
 
 function link_physical(): i32 {
-  return 0;
+  0
 }
 
 function link_logical(): i32 {
-  return 1;
+  1
 }
 
 function link_strip(): i32 {
-  return 2;
+  2
 }
 
 function resolve(name: string, mode: i32, links: i32): Result[string, IoError] {
@@ -101,7 +101,7 @@ function under(base: string, p: string): bool {
   if p == base {
     return true;
   }
-  return p.starts_with(base + "/");
+  p.starts_with(base + "/")
 }
 
 function resolve_dir(dir: string, mode: i32, links: i32): string {
@@ -114,7 +114,7 @@ function resolve_dir(dir: string, mode: i32, links: i32): string {
       exit(1);
     }
   }
-  return "";
+  ""
 }
 
 pub function main(): i32 {
@@ -224,5 +224,5 @@ pub function main(): i32 {
     i += 1;
   }
   gnu.finish(o);
-  return status;
+  status
 }

@@ -70,31 +70,31 @@ pub struct Delta {
 ```fern
 <<4 pub function alloc_count(): i64>>=
 pub function alloc_count(): i64 {
-  return __heap_alloc_count();
+  __heap_alloc_count()
 }
 
 pub function bump_bytes(): i64 {
-  return __heap_bump_bytes();
+  __heap_bump_bytes()
 }
 
 pub function allocs_after(a: i64): i64 {
-  return __heap_alloc_count() - a;
+  __heap_alloc_count() - a
 }
 
 pub function fresh_bytes_after(b: i64): i64 {
-  return __heap_bump_bytes() - b;
+  __heap_bump_bytes() - b
 }
 
 pub function no_allocs_after(a: i64): bool {
-  return allocs_after(a) == 0 as i64;
+  allocs_after(a) == 0 as i64
 }
 
 pub function since(a: i64, b: i64): Delta {
-  return Delta { allocs: allocs_after(a), fresh_bytes: fresh_bytes_after(b) };
+  Delta { allocs: allocs_after(a), fresh_bytes: fresh_bytes_after(b) }
 }
 
 pub function (d: Delta) describe(): string {
-  return "allocs=" + d.allocs.to_string() + " fresh_bytes=" + d.fresh_bytes.to_string();
+  "allocs=" + d.allocs.to_string() + " fresh_bytes=" + d.fresh_bytes.to_string()
 }
 ```
 
@@ -141,14 +141,14 @@ pub function run(name: string, warmup: i32, iterations: i32, body: () => ()): Re
   let wall = monotonic_ns() - started_ns;
   let allocs = allocs_after(mark_allocs);
   let fresh = fresh_bytes_after(mark_bytes);
-  return Report {
+  Report {
     name: name,
     iterations: iterations,
     wall_ns: wall,
     samples_ns: cmp.sort(samples),
     allocs: allocs,
     fresh_bytes: fresh,
-  };
+  }
 }
 
 pub function (r: Report) percentile_ns(per_mille: i32): i64 {
@@ -163,31 +163,31 @@ pub function (r: Report) percentile_ns(per_mille: i32): i64 {
   if rank > n {
     rank = n;
   }
-  return r.samples_ns[rank - 1];
+  r.samples_ns[rank - 1]
 }
 
 pub function (r: Report) min_ns(): i64 {
-  return r.percentile_ns(0);
+  r.percentile_ns(0)
 }
 
 pub function (r: Report) p50_ns(): i64 {
-  return r.percentile_ns(500);
+  r.percentile_ns(500)
 }
 
 pub function (r: Report) p95_ns(): i64 {
-  return r.percentile_ns(950);
+  r.percentile_ns(950)
 }
 
 pub function (r: Report) p99_ns(): i64 {
-  return r.percentile_ns(990);
+  r.percentile_ns(990)
 }
 
 pub function (r: Report) p999_ns(): i64 {
-  return r.percentile_ns(999);
+  r.percentile_ns(999)
 }
 
 pub function (r: Report) max_ns(): i64 {
-  return r.percentile_ns(1000);
+  r.percentile_ns(1000)
 }
 
 pub function (r: Report) mean_ns(): i64 {
@@ -201,39 +201,39 @@ pub function (r: Report) mean_ns(): i64 {
     sum += r.samples_ns[i];
     i += 1;
   }
-  return sum / (n as i64);
+  sum / (n as i64)
 }
 
 pub function (r: Report) ops_per_sec(): i64 {
   if r.wall_ns <= 0 as i64 {
     return 0 as i64;
   }
-  return r.iterations as i64 * 1000000000i64 / r.wall_ns;
+  r.iterations as i64 * 1000000000i64 / r.wall_ns
 }
 
 pub function (r: Report) ns_per_op(): i64 {
   if r.iterations <= 0 {
     return 0 as i64;
   }
-  return r.wall_ns / (r.iterations as i64);
+  r.wall_ns / (r.iterations as i64)
 }
 
 pub function (r: Report) allocs_per_op_milli(): i64 {
   if r.iterations <= 0 {
     return 0 as i64;
   }
-  return r.allocs * 1000i64 / (r.iterations as i64);
+  r.allocs * 1000i64 / (r.iterations as i64)
 }
 
 pub function (r: Report) bytes_per_op_milli(): i64 {
   if r.iterations <= 0 {
     return 0 as i64;
   }
-  return r.fresh_bytes * 1000i64 / (r.iterations as i64);
+  r.fresh_bytes * 1000i64 / (r.iterations as i64)
 }
 
 pub function (r: Report) to_json(): string {
-  return "{\"name\":\"" + json.escape(r.name) + "\""
+  "{\"name\":\"" + json.escape(r.name) + "\""
     + ",\"iterations\":" + r.iterations.to_string()
     + ",\"wall_ns\":" + r.wall_ns.to_string()
     + ",\"ops_per_sec\":" + r.ops_per_sec().to_string()
@@ -249,7 +249,7 @@ pub function (r: Report) to_json(): string {
     + ",\"allocs_per_op_milli\":" + r.allocs_per_op_milli().to_string()
     + ",\"fresh_bytes\":" + r.fresh_bytes.to_string()
     + ",\"bytes_per_op_milli\":" + r.bytes_per_op_milli().to_string()
-    + "}";
+    + "}"
 }
 ```
 
@@ -260,7 +260,7 @@ pub function (r: Report) to_json(): string {
 pub const CSV_HEADER: string = "name,iterations,wall_ns,ops_per_sec,ns_per_op,min_ns,p50_ns,p95_ns,p99_ns,p999_ns,max_ns,mean_ns,allocs,allocs_per_op_milli,fresh_bytes,bytes_per_op_milli";
 
 pub function (r: Report) to_csv_row(): string {
-  return "\"" + r.name.replace("\"", "\"\"") + "\""
+  "\"" + r.name.replace("\"", "\"\"") + "\""
     + "," + r.iterations.to_string()
     + "," + r.wall_ns.to_string()
     + "," + r.ops_per_sec().to_string()
@@ -275,17 +275,17 @@ pub function (r: Report) to_csv_row(): string {
     + "," + r.allocs.to_string()
     + "," + r.allocs_per_op_milli().to_string()
     + "," + r.fresh_bytes.to_string()
-    + "," + r.bytes_per_op_milli().to_string();
+    + "," + r.bytes_per_op_milli().to_string()
 }
 
 pub function (r: Report) describe(): string {
-  return r.name + ": " + r.iterations.to_string() + " iters"
+  r.name + ": " + r.iterations.to_string() + " iters"
     + " " + r.ops_per_sec().to_string() + " ops/s"
     + " p50=" + r.p50_ns().to_string() + "ns"
     + " p99=" + r.p99_ns().to_string() + "ns"
     + " p99.9=" + r.p999_ns().to_string() + "ns"
     + " allocs=" + r.allocs.to_string()
-    + " fresh_bytes=" + r.fresh_bytes.to_string();
+    + " fresh_bytes=" + r.fresh_bytes.to_string()
 }
 
 pub function run_repeated(name: string, warmup: i32, iterations: i32, runs: i32, body: () => ()): Report[] {
@@ -295,7 +295,7 @@ pub function run_repeated(name: string, warmup: i32, iterations: i32, runs: i32,
     out = out.append(run(name, warmup, iterations, body));
     r += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -326,7 +326,7 @@ function median_of(xs: i64[]): i64 {
     return 0 as i64;
   }
   let sorted = cmp.sort(xs);
-  return sorted[sorted.len() / 2];
+  sorted[sorted.len() / 2]
 }
 ```
 
@@ -368,7 +368,7 @@ pub function summarize(name: string, reports: Report[]): Summary {
     worst_ops = sorted_ops[0];
     best_p50 = sorted_p50[0];
   }
-  return Summary {
+  Summary {
     name: name,
     runs: reports.len(),
     best_ops_per_sec: best_ops,
@@ -379,11 +379,11 @@ pub function summarize(name: string, reports: Report[]): Summary {
     worst_p99_ns: worst_p99,
     min_allocs: min_allocs,
     max_allocs: max_allocs,
-  };
+  }
 }
 
 pub function (s: Summary) to_json(): string {
-  return "{\"name\":\"" + json.escape(s.name) + "\""
+  "{\"name\":\"" + json.escape(s.name) + "\""
     + ",\"runs\":" + s.runs.to_string()
     + ",\"best_ops_per_sec\":" + s.best_ops_per_sec.to_string()
     + ",\"median_ops_per_sec\":" + s.median_ops_per_sec.to_string()
@@ -393,10 +393,10 @@ pub function (s: Summary) to_json(): string {
     + ",\"worst_p99_ns\":" + s.worst_p99_ns.to_string()
     + ",\"min_allocs\":" + s.min_allocs.to_string()
     + ",\"max_allocs\":" + s.max_allocs.to_string()
-    + "}";
+    + "}"
 }
 
 pub function (s: Summary) allocation_is_stable(): bool {
-  return s.min_allocs == s.max_allocs;
+  s.min_allocs == s.max_allocs
 }
 ```

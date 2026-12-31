@@ -6,15 +6,15 @@ import "std/option";
 pub struct ClipData { ref: usize }
 
 pub function (x: ClipData) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ClipData) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ClipData) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.ClipData and the IDs of its members.
@@ -33,7 +33,7 @@ pub function clip_data_class(e: jni.Env): Result[ClipDataClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_new_plain_text = jni.get_static_method_id(e, class, "newPlainText", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;");
   jni.check_lookup(e, held)?;
-  return Ok(ClipDataClass { class: held, id_get_description: id_get_description, id_get_item_at: id_get_item_at, id_get_item_count: id_get_item_count, id_new_plain_text: id_new_plain_text });
+  Ok(ClipDataClass { class: held, id_get_description: id_get_description, id_get_item_at: id_get_item_at, id_get_item_count: id_get_item_count, id_new_plain_text: id_new_plain_text })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -47,7 +47,7 @@ pub function (c: ClipDataClass) get_description(e: jni.Env, self: ClipData): Res
   let got = jni.invoke(e, 0, self.ref, c.id_get_description, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ClipDescription { ref: got });
+  Ok(ClipDescription { ref: got })
 }
 
 // android.content.ClipData.getItemAt(I)Landroid/content/ClipData$Item;
@@ -57,7 +57,7 @@ pub function (c: ClipDataClass) get_item_at(e: jni.Env, self: ClipData, a0: i32)
   let got = jni.invoke(e, 0, self.ref, c.id_get_item_at, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ClipData_Item { ref: got });
+  Ok(ClipData_Item { ref: got })
 }
 
 // android.content.ClipData.getItemCount()I
@@ -66,7 +66,7 @@ pub function (c: ClipDataClass) get_item_count(e: jni.Env, self: ClipData): Resu
   let got = jni.invoke(e, 5, self.ref, c.id_get_item_count, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // android.content.ClipData.newPlainText(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;
@@ -77,22 +77,22 @@ pub function (c: ClipDataClass) new_plain_text(e: jni.Env, a0: CharSequence, a1:
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_new_plain_text, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ClipData { ref: got });
+  Ok(ClipData { ref: got })
 }
 
 // A android.content.ClipData.Item.
 pub struct ClipData_Item { ref: usize }
 
 pub function (x: ClipData_Item) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ClipData_Item) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ClipData_Item) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.ClipData.Item and the IDs of its members.
@@ -105,7 +105,7 @@ pub function clip_data_item_class(e: jni.Env): Result[ClipData_ItemClass, jni.Ja
   let class = held.borrow();
   let id_coerce_to_text = jni.get_method_id(e, class, "coerceToText", "(Landroid/content/Context;)Ljava/lang/CharSequence;");
   jni.check_lookup(e, held)?;
-  return Ok(ClipData_ItemClass { class: held, id_coerce_to_text: id_coerce_to_text });
+  Ok(ClipData_ItemClass { class: held, id_coerce_to_text: id_coerce_to_text })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -120,22 +120,22 @@ pub function (c: ClipData_ItemClass) coerce_to_text(e: jni.Env, self: ClipData_I
   let got = jni.invoke(e, 0, self.ref, c.id_coerce_to_text, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(CharSequence { ref: got });
+  Ok(CharSequence { ref: got })
 }
 
 // A android.content.ClipDescription.
 pub struct ClipDescription { ref: usize }
 
 pub function (x: ClipDescription) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ClipDescription) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ClipDescription) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.ClipDescription and the IDs of its members.
@@ -154,7 +154,7 @@ pub function clip_description_class(e: jni.Env): Result[ClipDescriptionClass, jn
   jni.check_lookup(e, held)?;
   let id_set_extras = jni.get_method_id(e, class, "setExtras", "(Landroid/os/PersistableBundle;)V");
   jni.check_lookup(e, held)?;
-  return Ok(ClipDescriptionClass { class: held, id_get_extras: id_get_extras, id_get_timestamp: id_get_timestamp, id_has_mime_type: id_has_mime_type, id_set_extras: id_set_extras });
+  Ok(ClipDescriptionClass { class: held, id_get_extras: id_get_extras, id_get_timestamp: id_get_timestamp, id_has_mime_type: id_has_mime_type, id_set_extras: id_set_extras })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -168,7 +168,7 @@ pub function (c: ClipDescriptionClass) get_extras(e: jni.Env, self: ClipDescript
   let got = jni.invoke(e, 0, self.ref, c.id_get_extras, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(PersistableBundle { ref: got });
+  Ok(PersistableBundle { ref: got })
 }
 
 // android.content.ClipDescription.getTimestamp()J
@@ -177,7 +177,7 @@ pub function (c: ClipDescriptionClass) get_timestamp(e: jni.Env, self: ClipDescr
   let got = jni.invoke(e, 6, self.ref, c.id_get_timestamp, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i64);
+  Ok(got as i64)
 }
 
 // android.content.ClipDescription.hasMimeType(Ljava/lang/String;)Z
@@ -189,7 +189,7 @@ pub function (c: ClipDescriptionClass) has_mime_type(e: jni.Env, self: ClipDescr
   let got = jni.invoke(e, 1, self.ref, c.id_has_mime_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.content.ClipDescription.setExtras(Landroid/os/PersistableBundle;)V
@@ -199,22 +199,22 @@ pub function (c: ClipDescriptionClass) set_extras(e: jni.Env, self: ClipDescript
   jni.invoke(e, 9, self.ref, c.id_set_extras, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.content.ClipboardManager.
 pub struct ClipboardManager { ref: usize }
 
 pub function (x: ClipboardManager) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ClipboardManager) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ClipboardManager) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.ClipboardManager and the IDs of its members.
@@ -232,7 +232,7 @@ pub function clipboard_manager_class(e: jni.Env): Result[ClipboardManagerClass, 
   jni.check_lookup(e, held)?;
   let id_set_primary_clip = jni.get_method_id(e, class, "setPrimaryClip", "(Landroid/content/ClipData;)V");
   jni.check_lookup(e, held)?;
-  return Ok(ClipboardManagerClass { class: held, id_clear_primary_clip: id_clear_primary_clip, id_get_primary_clip: id_get_primary_clip, id_get_primary_clip_description: id_get_primary_clip_description, id_set_primary_clip: id_set_primary_clip });
+  Ok(ClipboardManagerClass { class: held, id_clear_primary_clip: id_clear_primary_clip, id_get_primary_clip: id_get_primary_clip, id_get_primary_clip_description: id_get_primary_clip_description, id_set_primary_clip: id_set_primary_clip })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -242,7 +242,7 @@ pub function (c: ClipboardManagerClass) release(e: jni.Env): () {
 
 // False when the device does not have the member of `clear_primary_clip`.
 pub function (c: ClipboardManagerClass) has_clear_primary_clip(): bool {
-  return c.id_clear_primary_clip.is_some();
+  c.id_clear_primary_clip.is_some()
 }
 
 // android.content.ClipboardManager.clearPrimaryClip()V
@@ -254,7 +254,7 @@ pub function (c: ClipboardManagerClass) clear_primary_clip(e: jni.Env, self: Cli
   jni.invoke(e, 9, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.content.ClipboardManager.getPrimaryClip()Landroid/content/ClipData;
@@ -263,7 +263,7 @@ pub function (c: ClipboardManagerClass) get_primary_clip(e: jni.Env, self: Clipb
   let got = jni.invoke(e, 0, self.ref, c.id_get_primary_clip, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ClipData { ref: got });
+  Ok(ClipData { ref: got })
 }
 
 // android.content.ClipboardManager.getPrimaryClipDescription()Landroid/content/ClipDescription;
@@ -272,7 +272,7 @@ pub function (c: ClipboardManagerClass) get_primary_clip_description(e: jni.Env,
   let got = jni.invoke(e, 0, self.ref, c.id_get_primary_clip_description, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ClipDescription { ref: got });
+  Ok(ClipDescription { ref: got })
 }
 
 // android.content.ClipboardManager.setPrimaryClip(Landroid/content/ClipData;)V
@@ -282,22 +282,22 @@ pub function (c: ClipboardManagerClass) set_primary_clip(e: jni.Env, self: Clipb
   jni.invoke(e, 9, self.ref, c.id_set_primary_clip, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.content.Context.
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -310,7 +310,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let class = held.borrow();
   let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_system_service: id_get_system_service });
+  Ok(ContextClass { class: held, id_get_system_service: id_get_system_service })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -327,22 +327,22 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.os.BaseBundle.
 pub struct BaseBundle { ref: usize }
 
 pub function (x: BaseBundle) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: BaseBundle) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: BaseBundle) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.os.BaseBundle and the IDs of its members.
@@ -357,7 +357,7 @@ pub function base_bundle_class(e: jni.Env): Result[BaseBundleClass, jni.JavaErro
   jni.check_lookup(e, held)?;
   let id_put_boolean = jni.get_method_id(e, class, "putBoolean", "(Ljava/lang/String;Z)V");
   jni.check_lookup(e, held)?;
-  return Ok(BaseBundleClass { class: held, id_get_boolean: id_get_boolean, id_put_boolean: id_put_boolean });
+  Ok(BaseBundleClass { class: held, id_get_boolean: id_get_boolean, id_put_boolean: id_put_boolean })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -374,7 +374,7 @@ pub function (c: BaseBundleClass) get_boolean(e: jni.Env, self: BaseBundle, a0: 
   let got = jni.invoke(e, 1, self.ref, c.id_get_boolean, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.os.BaseBundle.putBoolean(Ljava/lang/String;Z)V
@@ -387,26 +387,26 @@ pub function (c: BaseBundleClass) put_boolean(e: jni.Env, self: BaseBundle, a0: 
   jni.invoke(e, 9, self.ref, c.id_put_boolean, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.os.PersistableBundle.
 pub struct PersistableBundle { ref: usize }
 
 pub function (x: PersistableBundle) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: PersistableBundle) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: PersistableBundle) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: PersistableBundle) as_base_bundle(): BaseBundle {
-  return BaseBundle { ref: x.ref };
+  BaseBundle { ref: x.ref }
 }
 
 // The class android.os.PersistableBundle and the IDs of its members.
@@ -419,7 +419,7 @@ pub function persistable_bundle_class(e: jni.Env): Result[PersistableBundleClass
   let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
   jni.check_lookup(e, held)?;
-  return Ok(PersistableBundleClass { class: held, id_new: id_new });
+  Ok(PersistableBundleClass { class: held, id_new: id_new })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -433,22 +433,22 @@ pub function (c: PersistableBundleClass) new(e: jni.Env): Result[PersistableBund
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(PersistableBundle { ref: got });
+  Ok(PersistableBundle { ref: got })
 }
 
 // A java.lang.CharSequence.
 pub struct CharSequence { ref: usize }
 
 pub function (x: CharSequence) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: CharSequence) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: CharSequence) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.CharSequence and the IDs of its members.
@@ -461,7 +461,7 @@ pub function char_sequence_class(e: jni.Env): Result[CharSequenceClass, jni.Java
   let class = held.borrow();
   let id_to_string = jni.get_method_id(e, class, "toString", "()Ljava/lang/String;");
   jni.check_lookup(e, held)?;
-  return Ok(CharSequenceClass { class: held, id_to_string: id_to_string });
+  Ok(CharSequenceClass { class: held, id_to_string: id_to_string })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -477,7 +477,7 @@ pub function (c: CharSequenceClass) to_string(e: jni.Env, self: CharSequence): R
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // The struct of IDs of each class of this module.
@@ -490,7 +490,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -514,7 +514,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let persistable_bundle = deleted_on_error(e, persistable_bundle_class(e), made)?;
   made = made.append(persistable_bundle.class);
   let char_sequence = deleted_on_error(e, char_sequence_class(e), made)?;
-  return Ok(Classes { clip_data: clip_data, clip_data_item: clip_data_item, clip_description: clip_description, clipboard_manager: clipboard_manager, context: context, base_bundle: base_bundle, persistable_bundle: persistable_bundle, char_sequence: char_sequence });
+  Ok(Classes { clip_data: clip_data, clip_data_item: clip_data_item, clip_description: clip_description, clipboard_manager: clipboard_manager, context: context, base_bundle: base_bundle, persistable_bundle: persistable_bundle, char_sequence: char_sequence })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

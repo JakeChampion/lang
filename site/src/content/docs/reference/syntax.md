@@ -72,7 +72,7 @@ comment stays with the declaration it documents.
 // Header comment.
 function main(): i32 {
     let x: i32 = 7;  // Trailing comment.
-    return x;
+    x
 }
 ```
 
@@ -241,13 +241,13 @@ See [Language features](../language-features/) for the iteration forms,
 
 ```fern
 function area(w: i32, h: i32 = 1): i32 {
-    return w * h;
+    w * h
 }
 
 function main(): i32 {
     let a: i32 = area(3);            // h defaults to 1
     let b: i32 = area(3, h = 4);     // a named argument
-    return a + b - 15;
+    a + b - 15
 }
 ```
 
@@ -255,6 +255,8 @@ function main(): i32 {
   it returns nothing. Leaving it off is a compile error, not a request to
   infer it. A lambda may omit its return type (see
   [closures](../language-features/#closures)).
+- **The last expression** of the body, written without a `;`, is the value
+  of the function. `return e;` leaves the function early.
 - **Default values** follow a parameter's type (`h: i32 = 1`); a call may
   leave those trailing arguments out.
 - **Named arguments** (`area(3, h = 4)`) may follow the positional ones.
@@ -309,7 +311,7 @@ prefix introduces an f-string with `{expr}` interpolation:
 function main(): i32 {
     let name: string = "world";
     print(f"hello, {name}");
-    return 0;
+    0
 }
 ```
 

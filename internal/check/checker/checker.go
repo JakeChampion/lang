@@ -2837,8 +2837,18 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 				continue
 			}
 			if !ok {
+				other, declared := "__assoc_", "a method"
+				if m.Assoc {
+					other, declared = "__method_", "an associated function"
+				}
 				if m.Const {
 					c.errfCode(impl.P, "E021", "%s does not implement %s: missing associated constant %q", demangle(typeName), demangle(impl.Trait), m.Name)
+				} else if _, swapped := c.info.FuncSigs[other+typeName+"_"+m.Name]; swapped && slices.Contains(impl.MethodNames, m.Name) {
+					written := "an associated function"
+					if m.Assoc {
+						written = "a method"
+					}
+					c.errfCode(impl.P, "E021", "%s.%s is %s, but trait %s declares %q as %s", demangle(typeName), m.Name, written, demangle(impl.Trait), m.Name, declared)
 				} else {
 					c.errfCode(impl.P, "E021", "%s does not implement %s: missing method %q", demangle(typeName), demangle(impl.Trait), m.Name)
 				}
@@ -7269,6 +7279,12 @@ func (c *checker) holdsUnknownType(t ast.Type) bool {
 	return slices.ContainsFunc(typeChildren(t), c.holdsUnknownType)
 }
 
+// missesReturn reports whether a body that must give a result can end without
+// one. A result with an unknown type has its E064 only.
+func (c *checker) missesReturn(result ast.Type, body *ast.Block) bool {
+	return body != nil && !isVoidReturn(result) && !c.holdsUnknownType(result) && !c.funcBodyExits(body)
+}
+
 // fillUnknownParts is t with each unknown part replaced by the part of
 // other at its place.
 func (c *checker) fillUnknownParts(t, other ast.Type) ast.Type {
@@ -7331,6 +7347,10 @@ func (c *checker) unknownTypeHint(name string) string {
 		return " (did you mean `f64`?)"
 	case "String":
 		return " (did you mean `string`?)"
+	case "boolean":
+		return " (did you mean `bool`?)"
+	case "void":
+		return " (did you mean `()`?)"
 	case "Self":
 		return " (`Self` names a type only in a trait or an impl)"
 	}
@@ -10878,7 +10898,7 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	if infer {
 		c.inferReturnType(fn, rets)
 	}
-	if fn.Body != nil && !isVoidReturn(fn.ReturnType) && !c.funcBodyExits(fn.Body) {
+	if c.missesReturn(fn.ReturnType, fn.Body) {
 		c.errfCode(fn.P, "E052", "missing return: %q has return type %s but can fall off the end without returning a value", c.funcDisplayName(fn), fn.ReturnType.String())
 	}
 }
@@ -14751,7 +14771,7 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 	}()
 
 	c.checkBlock(fn.Body, root)
-	if fn.Body != nil && !isVoidReturn(fn.ReturnType) && !c.funcBodyExits(fn.Body) {
+	if c.missesReturn(fn.ReturnType, fn.Body) {
 		c.errfCode(fn.P, "E052", "missing return: %q has return type %s but can fall off the end without returning a value", c.funcDisplayName(fn), fn.ReturnType.String())
 	}
 
@@ -17269,7 +17289,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			n.ReturnType = synth.ReturnType
 		}
-		if n.Body != nil && !isVoidReturn(n.ReturnType) && !c.funcBodyExits(n.Body) {
+		if c.missesReturn(n.ReturnType, n.Body) {
 			c.errfCode(n.P, "E052", "missing return: this lambda has return type %s but can fall off the end without returning a value", n.ReturnType.String())
 		}
 		c.current = prev

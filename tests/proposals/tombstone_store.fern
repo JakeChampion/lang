@@ -7,7 +7,7 @@ struct Slot { key: string, val: string, live: bool }
 struct Store { slots: Slot[], live: i32, dead: i32 }
 
 function store_new(): Store {
-  return Store { slots: [], live: 0, dead: 0 };
+  Store { slots: [], live: 0, dead: 0 }
 }
 
 function find_live(s: Store, k: string): i32 {
@@ -18,7 +18,7 @@ function find_live(s: Store, k: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function get(s: Store, k: string): Option[string] {
@@ -26,11 +26,11 @@ function get(s: Store, k: string): Option[string] {
   if at < 0 {
     return None;
   }
-  return Some(s.slots[at].val);
+  Some(s.slots[at].val)
 }
 
 function has(s: Store, k: string): bool {
-  return find_live(s, k) >= 0;
+  find_live(s, k) >= 0
 }
 
 function put(s: Store, k: string, v: string): Store {
@@ -48,11 +48,11 @@ function put(s: Store, k: string, v: string): Store {
     }
     return Store { slots: updated, live: s.live, dead: s.dead };
   }
-  return Store {
+  Store {
     slots: s.slots.append(Slot { key: k, val: v, live: true }),
     live: s.live + 1,
     dead: s.dead,
-  };
+  }
 }
 
 function del(s: Store, k: string): (Store, bool) {
@@ -74,7 +74,7 @@ function del(s: Store, k: string): (Store, bool) {
     }
     i += 1;
   }
-  return (Store { slots: updated, live: s.live - 1, dead: s.dead + 1 }, true);
+  (Store { slots: updated, live: s.live - 1, dead: s.dead + 1 }, true)
 }
 
 function compact(s: Store): (Store, i32) {
@@ -87,7 +87,7 @@ function compact(s: Store): (Store, i32) {
     i += 1;
   }
   let reclaimed = s.slots.len() - kept.len();
-  return (Store { slots: kept, live: kept.len(), dead: 0 }, reclaimed);
+  (Store { slots: kept, live: kept.len(), dead: 0 }, reclaimed)
 }
 
 function live_keys(s: Store): string[] {
@@ -99,7 +99,7 @@ function live_keys(s: Store): string[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function seeded(): Store {
@@ -108,7 +108,7 @@ function seeded(): Store {
   s = put(s, "beta", "2");
   s = put(s, "gamma", "3");
   s = put(s, "delta", "4");
-  return s;
+  s
 }
 
 function test_delete_tombstones_rather_than_removes(): test.TestOutcome {
@@ -131,7 +131,7 @@ function test_delete_tombstones_rather_than_removes(): test.TestOutcome {
   if s2.live != 3 {
     return test.fail("wanted 3 live, got " + s2.live.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_delete_missing_is_a_noop(): test.TestOutcome {
@@ -143,7 +143,7 @@ function test_delete_missing_is_a_noop(): test.TestOutcome {
   if s2.dead != 0 || s2.live != 4 || s2.slots.len() != 4 {
     return test.fail("no-op del changed the store");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_compaction_preserves_the_live_mapping(): test.TestOutcome {
@@ -190,7 +190,7 @@ function test_compaction_preserves_the_live_mapping(): test.TestOutcome {
   if c.dead != 0 {
     return test.fail("compaction left " + c.dead.to_string() + " tombstones");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_compaction_is_idempotent(): test.TestOutcome {
@@ -208,7 +208,7 @@ function test_compaction_is_idempotent(): test.TestOutcome {
   if c2.slots.len() != c1.slots.len() || c2.live != c1.live {
     return test.fail("second compaction changed the store");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_reinsert_after_delete_does_not_resurrect(): test.TestOutcome {
@@ -248,7 +248,7 @@ function test_reinsert_after_delete_does_not_resurrect(): test.TestOutcome {
   if seen != 1 {
     return test.fail("wanted exactly one live beta, saw " + seen.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_counters_track_the_slots_under_churn(): test.TestOutcome {
@@ -280,7 +280,7 @@ function test_counters_track_the_slots_under_churn(): test.TestOutcome {
     return test.fail("compacted to " + c.slots.len().to_string()
       + " slots, wanted " + counted_live.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function churn(n: i32): i32 {
@@ -297,7 +297,7 @@ function churn(n: i32): i32 {
     j += 2;
   }
   let (c, reclaimed) = compact(s);
-  return c.slots.len() + reclaimed;
+  c.slots.len() + reclaimed
 }
 
 function main(): i32 {
@@ -328,5 +328,5 @@ function main(): i32 {
   r = r.it("compaction is idempotent", test_compaction_is_idempotent);
   r = r.it("reinsert after delete does not resurrect", test_reinsert_after_delete_does_not_resurrect);
   r = r.it("counters track the slots under churn", test_counters_track_the_slots_under_churn);
-  return r.finish();
+  r.finish()
 }

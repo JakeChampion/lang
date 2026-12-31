@@ -44,7 +44,7 @@ pub struct Config {
 // that the speed of a finger tells its place for: 0 puts the dye where the
 // finger was, and 1 puts it where the finger is when the display shows it.
 pub function defaults(): Config {
-  return Config {
+  Config {
     sim_resolution: 128,
     dye_resolution: 512,
     capture_resolution: 512,
@@ -72,7 +72,7 @@ pub function defaults(): Config {
     sunrays_weight: 0.5,
     max_pixel_ratio: 2.0,
     touch_prediction: 1.0,
-  };
+  }
 }
 
 const INT: i32 = 0;
@@ -90,7 +90,7 @@ const POW2: i32 = 4;
 struct Spec { key: string, kind: i32, min: f64, max: f64 }
 
 function specs(): Spec[] {
-  return [
+  [
     Spec { key: "sim_resolution", kind: INT, min: 16.0, max: 512.0 },
     Spec { key: "dye_resolution", kind: INT, min: 64.0, max: 2048.0 },
     Spec { key: "capture_resolution", kind: INT, min: 64.0, max: 4096.0 },
@@ -118,7 +118,7 @@ function specs(): Spec[] {
     Spec { key: "sunrays_weight", kind: NUMBER, min: 0.0, max: 2.0 },
     Spec { key: "max_pixel_ratio", kind: NUMBER, min: 0.5, max: 4.0 },
     Spec { key: "touch_prediction", kind: NUMBER, min: 0.0, max: 2.0 },
-  ];
+  ]
 }
 
 // The name of each setting.
@@ -127,7 +127,7 @@ pub function keys(): string[] {
   for s in specs() {
     out = out.append(s.key);
   }
-  return out;
+  out
 }
 
 // The value of a setting.
@@ -136,7 +136,7 @@ enum Value { Int(i32), Number(f64), Flag(bool), Color(Rgb) }
 // `key` in the form of the names of `keys`: `SIM_RESOLUTION` and
 // `sim-resolution` are `sim_resolution`.
 function canonical(key: string): string {
-  return key.trim().to_ascii_lower().replace("-", "_");
+  key.trim().to_ascii_lower().replace("-", "_")
 }
 
 function read_boolean(raw: string): Option[bool] {
@@ -147,14 +147,14 @@ function read_boolean(raw: string): Option[bool] {
   if v == "0" || v == "false" || v == "no" || v == "off" {
     return Some(false);
   }
-  return None;
+  None
 }
 
 function hex_pair(s: string): Option[f64] {
   if let Ok(n) = s.parse_radix[i32](16) {
     return Some(n as f64 / 255.0);
   }
-  return None;
+  None
 }
 
 function channel(s: string): Option[f64] {
@@ -163,7 +163,7 @@ function channel(s: string): Option[f64] {
       return Some(n / 255.0);
     }
   }
-  return None;
+  None
 }
 
 function rgb_of(r: Option[f64], g: Option[f64], b: Option[f64]): Option[Rgb] {
@@ -174,7 +174,7 @@ function rgb_of(r: Option[f64], g: Option[f64], b: Option[f64]): Option[Rgb] {
       }
     }
   }
-  return None;
+  None
 }
 
 // A colour from `#rrggbb`, `rrggbb`, `#rgb`, or `r,g,b` with each channel
@@ -191,12 +191,12 @@ function read_color(raw: string): Option[Rgb] {
   if parts.len() == 3 {
     return rgb_of(channel(parts[0]), channel(parts[1]), channel(parts[2]));
   }
-  return None;
+  None
 }
 
 // The power of two nearest to `n` on the scale of the exponents.
 function nearest_pow2(n: f64): i32 {
-  return 1 << n.log2().round() as i32;
+  1 << n.log2().round() as i32
 }
 
 // The value of `raw` for the setting `spec`. A number outside the range of
@@ -227,7 +227,7 @@ function read(spec: Spec, raw: string): Option[Value] {
   if spec.kind == POW2 {
     return Some(Int(nearest_pow2(bounded)));
   }
-  return Some(Number(bounded));
+  Some(Number(bounded))
 }
 
 function kind_name(kind: i32): string {
@@ -243,7 +243,7 @@ function kind_name(kind: i32): string {
   if kind == POW2 {
     return "pow2";
   }
-  return "number";
+  "number"
 }
 
 function with_int(c: Config, key: string, v: i32): Config {
@@ -268,7 +268,7 @@ function with_int(c: Config, key: string, v: i32): Config {
   if key == "bloom_resolution" {
     return Config { ...c, bloom_resolution: v };
   }
-  return Config { ...c, sunrays_resolution: v };
+  Config { ...c, sunrays_resolution: v }
 }
 
 function with_number(c: Config, key: string, v: f64): Config {
@@ -308,7 +308,7 @@ function with_number(c: Config, key: string, v: f64): Config {
   if key == "max_pixel_ratio" {
     return Config { ...c, max_pixel_ratio: v };
   }
-  return Config { ...c, touch_prediction: v };
+  Config { ...c, touch_prediction: v }
 }
 
 function with_flag(c: Config, key: string, v: bool): Config {
@@ -324,7 +324,7 @@ function with_flag(c: Config, key: string, v: bool): Config {
   if key == "bloom" {
     return Config { ...c, bloom: v };
   }
-  return Config { ...c, sunrays: v };
+  Config { ...c, sunrays: v }
 }
 
 // `c` with the setting `key` at the value that `raw` gives. An unknown name
@@ -352,7 +352,7 @@ pub function set(c: Config, key: string, raw: string): Result[Config, string] {
       }
     }
   }
-  return Err("Unknown setting \"" + key + "\" ignored.");
+  Err("Unknown setting \"" + key + "\" ignored.")
 }
 
 // The size of a texture of the resolution `resolution` for a window of
@@ -367,5 +367,5 @@ pub function resolution(width: i32, height: i32, resolution: i32): (i32, i32) {
   if width > height {
     return (long, resolution);
   }
-  return (resolution, long);
+  (resolution, long)
 }

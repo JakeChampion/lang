@@ -12,7 +12,7 @@ function packet(reader: Reader, value: mp4.Packet): Result[string, string] {
   while !window.ready {
     window = match window.step(reader) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   }
-  return Ok(hex.encode(window.view()));
+  Ok(hex.encode(window.view()))
 }
 
 function emit(index: mp4.Index, expected: mp4.Codec, payload: (mp4.Packet) => Result[string, string]): Result[(), string] {
@@ -28,17 +28,17 @@ function emit(index: mp4.Index, expected: mp4.Codec, payload: (mp4.Packet) => Re
       print("P " + p.offset.to_string() + " " + p.bytes.to_string() + " " + p.decode_time.to_string() + " " + p.presentation_time.to_string() + " " + p.duration.to_string() + " " + p.sync.to_string() + " " + data);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function complete(own input: u8[], expected: mp4.Codec): Result[(), string] {
   let index = match mp4.inspect(input, mp4.default_limits()) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
-  return emit(index, expected, (p: mp4.Packet): Result[string, string] => Ok(hex.encode(input[p.offset as i32:p.offset as i32 + p.bytes])));
+  emit(index, expected, (p: mp4.Packet): Result[string, string] => Ok(hex.encode(input[p.offset as i32:p.offset as i32 + p.bytes])))
 }
 
 function from_reader(reader: Reader, expected: mp4.Codec): Result[(), string] {
   let index = match mp4file.inspect(reader, mp4file.default_limits()) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
-  return emit(index, expected, (p: mp4.Packet): Result[string, string] => packet(reader, p));
+  emit(index, expected, (p: mp4.Packet): Result[string, string] => packet(reader, p))
 }
 
 pub function seekable(path: string, expected: mp4.Codec): Result[(), string] {
@@ -47,18 +47,18 @@ pub function seekable(path: string, expected: mp4.Codec): Result[(), string] {
   };
   let result = from_reader(reader, expected);
   let closed = reader.close();
-  return match result {
+  match result {
     Err(error) => Err(error),
     Ok(_) => match closed { Ok(_) => Ok(()), Err(error) => Err(error.message()) },
-  };
+  }
 }
 
 pub function status(result: Result[(), string]): i32 {
-  return match result {
+  match result {
     Ok(_) => 0,
     Err(error) => {
       eprint(error);
       return if error == "open" { 2 } else if error == "unexpected video description" { 6 } else { 3 };
     },
-  };
+  }
 }

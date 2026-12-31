@@ -16,7 +16,7 @@ function change(s: string, from: string, to: string): string {
   require(next.len() == 2, "following helper fixture");
   let parts = next[0].split(from);
   require(parts.len() == 2, "unique mutation: " + from);
-  return outer[0] + "__fern_capw:\n" + parts.join(to) + "__fern_raw_free:\n" + next[1];
+  outer[0] + "__fern_capw:\n" + parts.join(to) + "__fern_raw_free:\n" + next[1]
 }
 
 function check(s: string, ok: bool, group: string): () {

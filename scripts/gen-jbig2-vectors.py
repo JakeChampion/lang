@@ -1654,11 +1654,11 @@ def main():
              'pub struct Case { name: string, data: string, want: string }',
              '',
              'pub function cases(): Case[] {',
-             '  return [']
+             '  [']
     for name, data, rows in cases():
         want = rows if isinstance(rows, str) else '%dx%d %d' % (len(rows[0]), len(rows), zlib.crc32(packed(rows)))
         lines.append('    Case { name: "%s", data: "%s", want: "%s" },' % (name, base64.b64encode(data).decode(), want))
-    lines += ['  ];', '}', '']
+    lines += ['  ]', '}', '']
     with open(OUT, 'w') as f:
         f.write('\n'.join(lines))
 

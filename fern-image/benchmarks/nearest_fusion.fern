@@ -4,7 +4,7 @@ import "std/i32";
 import "std/i64";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function main(): i32 {
@@ -49,5 +49,5 @@ function main(): i32 {
     return 11;
   }
   print(f"count={count} checksum={checksum} allocations={allocations} fresh_bytes={fresh}");
-  return 0;
+  0
 }

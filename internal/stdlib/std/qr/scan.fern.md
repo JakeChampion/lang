@@ -120,7 +120,7 @@ A row crosses the middle 3 modules of a pattern, so the rows of one pattern are 
 // pixels. The tolerance is half a module for each module of the run, and
 // half a pixel for the edges of the run.
 function wide(count: i32, n: i32, module: i32): bool {
-  return count > 0 && ((count << 8) - n * module).abs() <= n * (module / 2) + 128;
+  count > 0 && ((count << 8) - n * module).abs() <= n * (module / 2) + 128
 }
 
 // True when five runs have the ratio 1:1:3:1:1.
@@ -136,7 +136,7 @@ function finder_ratio(r0: i32, r1: i32, r2: i32, r3: i32, r4: i32): bool {
   if !wide(r3, 1, module) || !wide(r4, 1, module) {
     return false;
   }
-  return wide(r2, 3, module);
+  wide(r2, 3, module)
 }
 
 // The number of pixels with the color `dark` from (x, y) along the step
@@ -150,7 +150,7 @@ function run(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, dark: bool, most:
     px += dx;
     py += dy;
   }
-  return n;
+  n
 }
 
 // Examines the finder pattern through the dark pixel (x, y) along the step
@@ -173,7 +173,7 @@ function cross(m: vision.Mask, x: i32, y: i32, dx: i32, dy: i32, middle: i32, to
   if !finder_ratio(b0, b1, b2 + f2, f1, f0) {
     return None;
   }
-  return Some((f2 - b2 + 2) as f64 / 2.0);
+  Some((f2 - b2 + 2) as f64 / 2.0)
 }
 
 // The scanner keeps this number of open candidates at most. A picture with
@@ -196,7 +196,7 @@ function merged(own found: Finder[], x: f64, y: f64, module: f64): Finder[] {
   if found.len() >= CANDIDATES {
     return found;
   }
-  return found.append(Finder { x: x, y: y, module: module, count: 1 });
+  found.append(Finder { x: x, y: y, module: module, count: 1 })
 }
 
 // Examines the candidate whose five runs end before column `end` of row
@@ -217,7 +217,7 @@ function confirm(m: vision.Mask, end: i32, y: i32, middle: i32, tail: i32, total
       return found;
     }
   }
-  return merged(found, cx, cy, total as f64 / 7.0);
+  merged(found, cx, cy, total as f64 / 7.0)
 }
 
 // The finder patterns that row `y` crosses, added to `found`.
@@ -242,7 +242,7 @@ function scan_row(m: vision.Mask, y: i32, own found: Finder[]): Finder[] {
     start = end;
     dark = !dark;
   }
-  return found;
+  found
 }
 
 // `strong` with `f` added. The patterns are in the sequence of their
@@ -261,7 +261,7 @@ function with_finder(own strong: Finder[], f: Finder): Finder[] {
     strong = strong.with(at, strong[at - 1]);
     at -= 1;
   }
-  return strong.with(at, f);
+  strong.with(at, f)
 }
 
 // Moves the candidates that no row after row `y` can cross from `open` to
@@ -276,7 +276,7 @@ function settled(own open: Finder[], y: f64, own strong: Finder[]): (Finder[], F
       strong = with_finder(strong, f);
     }
   }
-  return (still, strong);
+  (still, strong)
 }
 
 // The finder patterns of the picture that two rows or more gave. When the
@@ -293,7 +293,7 @@ function finders(m: vision.Mask): Finder[] {
     y += step;
   }
   let (_, done) = settled(open, f64.INFINITY, strong);
-  return done;
+  done
 }
 ```
 
@@ -319,7 +319,7 @@ const TRIES: i32 = 16;
 const GROUPS: i32 = 64;
 
 function distance2(a: Finder, b: Finder): f64 {
-  return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+  (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)
 }
 
 // The group of the patterns i, j and k, or None when it cannot be a symbol.
@@ -340,7 +340,7 @@ function group(found: Finder[], i: i32, j: i32, k: i32): Option[Group] {
   if score >= WORST || a.min(b) < 100.0 * least * least {
     return None;
   }
-  return Some(Group { score: score, corner: corner, p: p, q: q });
+  Some(Group { score: score, corner: corner, p: p, q: q })
 }
 
 // `groups` with `g` added, in the sequence of the scores. The list keeps
@@ -359,7 +359,7 @@ function with_group(own groups: Group[], g: Group): Group[] {
     groups = groups.with(at, groups[at - 1]);
     at -= 1;
   }
-  return groups.with(at, g);
+  groups.with(at, g)
 }
 
 // The groups of three finder patterns, from the best score.
@@ -374,7 +374,7 @@ function groups_of(found: Finder[]): Group[] {
       }
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -411,7 +411,7 @@ function dark_ring(m: vision.Mask, x: f64, y: f64, ux: f64, uy: f64, limit: f64)
     }
     d += 0.25;
   }
-  return (-1.0, -1.0);
+  (-1.0, -1.0)
 }
 
 // The width of a module at the finder pattern `f` along the unit step
@@ -423,7 +423,7 @@ function module_along(m: vision.Mask, f: Finder, ux: f64, uy: f64): f64 {
   if ahead < 0.0 || back < 0.0 {
     return f.module;
   }
-  return (ahead + back) / 7.0;
+  (ahead + back) / 7.0
 }
 
 // The distance from the middle of the finder pattern `f` along the unit
@@ -433,7 +433,7 @@ function ring_middle_along(m: vision.Mask, f: Finder, ux: f64, uy: f64): f64 {
   if end < 0.0 {
     return 3.0 * f.module;
   }
-  return (start + end) / 2.0;
+  (start + end) / 2.0
 }
 
 // The number of times that the color changes from (x0, y0) to (x1, y1).
@@ -451,11 +451,11 @@ function changes(m: vision.Mask, x0: f64, y0: f64, x1: f64, y1: f64): i32 {
       dark = now;
     }
   }
-  return count;
+  count
 }
 
 function permitted(size: i32): bool {
-  return size >= 21 && size <= 177 && size % 4 == 1;
+  size >= 21 && size <= 177 && size % 4 == 1
 }
 
 // The size of the symbol from the timing pattern between the finder
@@ -464,7 +464,7 @@ function permitted(size: i32): bool {
 function timing_size(m: vision.Mask, a: Finder, b: Finder, ux: f64, uy: f64): i32 {
   let to_a = ring_middle_along(m, a, ux, uy);
   let to_b = ring_middle_along(m, b, ux, uy);
-  return 13 + changes(m, a.x + to_a * ux, a.y + to_a * uy, b.x + to_b * ux, b.y + to_b * uy);
+  13 + changes(m, a.x + to_a * ux, a.y + to_a * uy, b.x + to_b * ux, b.y + to_b * uy)
 }
 
 // `sizes` with the permitted sizes that are nearest to `estimate`: the
@@ -478,7 +478,7 @@ function with_estimate(own sizes: i32[], estimate: i32): i32[] {
       sizes = sizes.append(size);
     }
   }
-  return sizes;
+  sizes
 }
 
 // The sizes to try for the symbol with the finder patterns `tl`, `tr` and
@@ -496,7 +496,7 @@ function sizes(m: vision.Mask, tl: Finder, tr: Finder, bl: Finder): i32[] {
   let wide = (module_along(m, tl, rx, ry) + module_along(m, tr, rx, ry)) / 2.0;
   let high = (module_along(m, tl, dx, dy) + module_along(m, bl, dx, dy)) / 2.0;
   let modules = (across / wide + down / high) / 2.0;
-  return with_estimate(out, 7 + modules.round() as i32);
+  with_estimate(out, 7 + modules.round() as i32)
 }
 ```
 
@@ -523,7 +523,7 @@ function leave(m: vision.Mask, x: f64, y: f64, ux: f64, uy: f64, from: f64, to: 
     dark = now;
     d += 0.25;
   }
-  return -1.0;
+  -1.0
 }
 
 // The line that best fits the distances `out[i]` at the positions
@@ -546,7 +546,7 @@ function fit(along: f64[], out: f64[]): (f64, f64) {
     return (so / n, 0.0);
   }
   let slope = (n * sao - sa * so) / below;
-  return ((so - slope * sa) / n, slope);
+  ((so - slope * sa) / n, slope)
 }
 
 // The index of the point that is farthest from the line.
@@ -557,7 +557,7 @@ function farthest(along: f64[], out: f64[], at: f64, slope: f64): i32 {
       worst = i;
     }
   }
-  return worst;
+  worst
 }
 
 // `values` with no item `at`.
@@ -568,7 +568,7 @@ function without(values: f64[], at: i32): f64[] {
       out = out.append(values[i]);
     }
   }
-  return out;
+  out
 }
 
 // The outer edge of the finder pattern `f`. (ox, oy) is the unit step out
@@ -600,7 +600,7 @@ function finder_edge(m: vision.Mask, f: Finder, ox: f64, oy: f64, ax: f64, ay: f
     }
   }
   let (at, slope) = fit(along, out);
-  return Some(Line { x: f.x + at * ox, y: f.y + at * oy, dx: ax + slope * ox, dy: ay + slope * oy });
+  Some(Line { x: f.x + at * ox, y: f.y + at * oy, dx: ax + slope * ox, dy: ay + slope * oy })
 }
 
 // The point where two lines cross.
@@ -610,7 +610,7 @@ function crossing(a: Line, b: Line): Option[(f64, f64)] {
     return None;
   }
   let t = ((b.x - a.x) * b.dy - (b.y - a.y) * b.dx) / below;
-  return Some((a.x + t * a.dx, a.y + t * a.dy));
+  Some((a.x + t * a.dx, a.y + t * a.dy))
 }
 
 // The bottom right corner of the symbol with the finder patterns `tl`,
@@ -624,7 +624,7 @@ function fourth_corner(m: vision.Mask, tl: Finder, tr: Finder, bl: Finder): Opti
   let dy = (bl.y - tl.y) / down;
   let right = finder_edge(m, tr, rx, ry, dx, dy)?;
   let bottom = finder_edge(m, bl, dx, dy, rx, ry)?;
-  return crossing(right, bottom);
+  crossing(right, bottom)
 }
 ```
 
@@ -639,7 +639,7 @@ The scanner looks in a square around the place that the fourth corner gives. The
 // True when three runs are one module each.
 function ring(r0: i32, r1: i32, r2: i32, module: f64): bool {
   let slack = module / 2.0;
-  return (r0 as f64 - module).abs() < slack && (r1 as f64 - module).abs() < slack && (r2 as f64 - module).abs() < slack;
+  (r0 as f64 - module).abs() < slack && (r1 as f64 - module).abs() < slack && (r2 as f64 - module).abs() < slack
 }
 
 // The middle of the alignment pattern through the dark pixel (x, y), from
@@ -653,7 +653,7 @@ function ring_middle(m: vision.Mask, x: i32, y: i32, module: f64): Option[f64] {
   if !ring(above, up + below_middle, below, module) {
     return None;
   }
-  return Some(y as f64 + (below_middle - up + 2) as f64 / 2.0);
+  Some(y as f64 + (below_middle - up + 2) as f64 / 2.0)
 }
 
 // The alignment patterns that row `y` crosses from column `x0` to column
@@ -683,7 +683,7 @@ function ring_row(m: vision.Mask, y: i32, x0: i32, x1: i32, module: f64, px: f64
       dark = now;
     }
   }
-  return out;
+  out
 }
 
 // The point (x, y), or `best` when that one is nearer to (px, py).
@@ -693,7 +693,7 @@ function nearer(best: Option[(f64, f64)], x: f64, y: f64, px: f64, py: f64): Opt
       return best;
     }
   }
-  return Some((x, y));
+  Some((x, y))
 }
 
 // The middle of the alignment pattern near (px, py), for a module of
@@ -714,7 +714,7 @@ function alignment(m: vision.Mask, px: f64, py: f64, module: f64): Option[(f64, 
       return best;
     }
   }
-  return None;
+  None
 }
 ```
 
@@ -735,7 +735,7 @@ The data of a large symbol can have shapes with the runs of a finder pattern. Af
 function dark_module(p: vision.Picture, t: vision.Transform, u: i32, v: i32): bool {
   let (x, y) = t.map(u as f64 + 0.5, v as f64 + 0.5);
   // The pixels `level - 1` and `level` are on the two sides of a level.
-  return p.gray.sample(x, y) < p.levels.at(x.floor() as i32, y.floor() as i32) as f64 - 0.5;
+  p.gray.sample(x, y) < p.levels.at(x.floor() as i32, y.floor() as i32) as f64 - 0.5
 }
 
 // The modules of a symbol of `size` modules.
@@ -748,13 +748,13 @@ function sample(p: vision.Picture, t: vision.Transform, size: i32): bool[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // Whether the module in column `u` and row `v` of a finder pattern is dark.
 function finder_module(u: i32, v: i32): bool {
   let ring = u == 0 || u == 6 || v == 0 || v == 6;
-  return ring || u >= 2 && u <= 4 && v >= 2 && v <= 4;
+  ring || u >= 2 && u <= 4 && v >= 2 && v <= 4
 }
 
 // The number of modules that are not correct in the finder pattern with
@@ -768,7 +768,7 @@ function finder_errors(p: vision.Picture, t: vision.Transform, left: i32, top: i
       }
     }
   }
-  return errors;
+  errors
 }
 
 // The number of modules that are not correct in the two timing patterns of
@@ -784,7 +784,7 @@ function timing_errors(p: vision.Picture, t: vision.Transform, size: i32): i32 {
       errors += 1;
     }
   }
-  return errors;
+  errors
 }
 
 // Whether the transform `t` shows the finder patterns and the timing
@@ -794,7 +794,7 @@ function timing_errors(p: vision.Picture, t: vision.Transform, size: i32): i32 {
 function shows_patterns(p: vision.Picture, t: vision.Transform, size: i32): bool {
   let errors = finder_errors(p, t, 0, 0) + finder_errors(p, t, size - 7, 0) + finder_errors(p, t, 0, size - 7);
   // An eighth of the 147 modules, and a quarter of the timing patterns.
-  return errors <= 18 && timing_errors(p, t, size) * 4 <= 2 * (size - 16);
+  errors <= 18 && timing_errors(p, t, size) * 4 <= 2 * (size - 16)
 }
 
 // The transform from the modules of a symbol of `size` modules to the
@@ -802,14 +802,14 @@ function shows_patterns(p: vision.Picture, t: vision.Transform, size: i32): bool
 // `bl`, and the module point (u, u) to (x, y).
 function transform(tl: Finder, tr: Finder, bl: Finder, size: i32, u: f64, x: f64, y: f64): Option[vision.Transform] {
   let far = size as f64 - 3.5;
-  return vision.quad_to_quad([(3.5, 3.5), (far, 3.5), (u, u), (3.5, far)], [(tl.x, tl.y), (tr.x, tr.y), (x, y), (bl.x, bl.y)]);
+  vision.quad_to_quad([(3.5, 3.5), (far, 3.5), (u, u), (3.5, far)], [(tl.x, tl.y), (tr.x, tr.y), (x, y), (bl.x, bl.y)])
 }
 
 // The transform `t`, when it shows the patterns of a symbol of `size`
 // modules.
 function shown(p: vision.Picture, size: i32, t: Option[vision.Transform]): Option[vision.Transform] {
   let found = t?;
-  return if shows_patterns(p, found, size) { Some(found) } else { None };
+  if shows_patterns(p, found, size) { Some(found) } else { None }
 }
 
 // The transform through the alignment pattern near the place that the
@@ -823,7 +823,7 @@ function through_alignment(m: vision.Mask, tl: Finder, tr: Finder, bl: Finder, s
   let module = ((qx - px) * (qx - px) + (qy - py) * (qy - py)).sqrt() / 2.0.sqrt();
   let (ax, ay) = alignment(m, px, py, module)?;
   let near = (ax - px) * (ax - px) + (ay - py) * (ay - py) < module * module;
-  return Some((transform(tl, tr, bl, size, s - 6.5, ax, ay)?, near));
+  Some((transform(tl, tr, bl, size, s - 6.5, ax, ay)?, near))
 }
 
 // The symbol of `size` modules that the transform `t` shows.
@@ -832,7 +832,7 @@ function read_through(p: vision.Picture, t: vision.Transform, size: i32): Option
     return None;
   };
   let s = size as f64;
-  return Some(Symbol { reading: reading, corners: [t.map(0.0, 0.0), t.map(s, 0.0), t.map(s, s), t.map(0.0, s)] });
+  Some(Symbol { reading: reading, corners: [t.map(0.0, 0.0), t.map(s, 0.0), t.map(s, s), t.map(0.0, s)] })
 }
 
 // The symbol of `size` modules through its alignment pattern near the place
@@ -845,7 +845,7 @@ function read_aligned(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder, siz
   if !shows_patterns(p, t, size) {
     return (None, false);
   }
-  return (read_through(p, t, size), near);
+  (read_through(p, t, size), near)
 }
 
 // The symbol of `size` modules with the finder patterns `tl`, `tr` and
@@ -869,7 +869,7 @@ function read_size(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder, size: 
   if sure || edges.is_none() {
     return None;
   }
-  return read_through(p, flat()?, size);
+  read_through(p, flat()?, size)
 }
 
 // The symbol with the finder patterns `tl`, `tr` and `bl`.
@@ -880,7 +880,7 @@ function read_group(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder): Opti
       return Some(found);
     }
   }
-  return None;
+  None
 }
 
 // True when the point (x, y) is in the shape with the corners `c`, which
@@ -898,7 +898,7 @@ function within(c: [(f64, f64)], x: f64, y: f64): bool {
       right += 1;
     }
   }
-  return left == 0 || right == 0;
+  left == 0 || right == 0
 }
 
 // `used` with each finder pattern in the symbol `s`. A shape there that is
@@ -909,7 +909,7 @@ function with_used(own used: bool[], found: Finder[], s: Symbol): bool[] {
       used = used.with(i, true);
     }
   }
-  return used;
+  used
 }
 
 // The symbol of a group of finder patterns.
@@ -923,7 +923,7 @@ function read_one(picture: vision.Picture, found: Finder[], g: Group): Option[Sy
   if turn > 0.0 {
     return read_group(picture, tl, p, q);
   }
-  return read_group(picture, tl, q, p);
+  read_group(picture, tl, q, p)
 }
 
 // Each symbol of the picture, and the number of finder patterns.
@@ -941,7 +941,7 @@ function symbols_with(picture: vision.Picture): (Symbol[], i32) {
       }
     }
   }
-  return (out, found.len());
+  (out, found.len())
 }
 
 // Each symbol of a picture that `vision.picture` made.
@@ -952,11 +952,11 @@ pub function symbols_in(p: vision.Picture): Symbol[] {
     return out;
   }
   let (again, _) = symbols_with(vision.levels_global(p.gray).picture(p.gray));
-  return again;
+  again
 }
 
 // Each symbol of a grey picture.
 pub function symbols(g: vision.Gray): Symbol[] {
-  return symbols_in(vision.picture(g));
+  symbols_in(vision.picture(g))
 }
 ```

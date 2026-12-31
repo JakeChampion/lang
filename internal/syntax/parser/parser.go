@@ -2595,9 +2595,6 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 		!(p.i+1 < len(p.tokens) && p.tokens[p.i+1].Kind == lexer.Punct && p.tokens[p.i+1].Text == "."):
 		p.advance()
 		base = ast.BoolType{}
-	case t.Kind == lexer.Keyword && t.Text == "()":
-		p.advance()
-		base = ast.VoidType{}
 	case t.Kind == lexer.Keyword && t.Text == "string":
 		p.advance()
 		base = ast.StringType{}
@@ -2841,7 +2838,7 @@ func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, s
 			p.typeRefs, p.todoSites, p.errors = p.typeRefs[:nRefs], p.todoSites[:nTodo], p.errors[:nErr]
 		}
 		if p.match(lexer.Keyword, "use") {
-			if err := p.parseUse(block); err != nil {
+			if err := p.parseUse(block, tailValue, discardTail, statementBranches); err != nil {
 				p.errors = append(p.errors, err)
 				p.syncToStmt(before)
 				if p.i == before {
@@ -3937,7 +3934,7 @@ var typeKeywords = map[string]bool{
 	"i32": true, "i64": true, "u8": true, "u16": true, "i16": true, "u32": true, "u64": true, "usize": true,
 	"f32": true, "f64": true, "f64x2": true, "f32x4": true,
 	"u8x16": true, "i8x16": true, "u16x8": true, "i16x8": true, "u32x4": true, "i32x4": true, "u64x2": true, "i64x2": true,
-	"string": true, "()": true,
+	"string": true,
 }
 
 func isTypeKeyword(s string) bool { return typeKeywords[s] }
@@ -4842,7 +4839,9 @@ func (p *parser) parseTodo() (ast.Stmt, error) {
 	return &ast.Block{P: pos, Stmts: abortStmts(pos, text, 101), IsTodo: true, TodoMsg: msg}, nil
 }
 
-func (p *parser) parseUse(parent *ast.Block) error {
+// parseUse reads a `use` and the statements after it, which are the body of its
+// callback. That body ends as the block around it does.
+func (p *parser) parseUse(parent *ast.Block, tailValue, discardTail, statementBranches bool) error {
 	kw := p.advance()
 	nameTok, err := p.expect(lexer.Ident, "")
 	if err != nil {
@@ -4873,7 +4872,7 @@ func (p *parser) parseUse(parent *ast.Block) error {
 		return p.errorf(kw.Pos, "use expression must be a function call (so the callback can be appended as the last arg)")
 	}
 	body := &ast.Block{P: kw.Pos}
-	p.parseBlockStmts(body, false)
+	p.parseBlockStmtsMode(body, tailValue, discardTail, statementBranches)
 	if len(p.returnTypeStack) == 0 {
 		return p.errorf(kw.Pos, "use must appear inside a function body")
 	}

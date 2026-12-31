@@ -4,11 +4,11 @@ import "std/video/playback_clock";
 import "std/video/frame";
 
 function request(): capabilities.Request {
-  return capabilities.Request { mime: "video/avc", width: 1920, height: 1080, encoder: false, frame_rate: 60, bitrate: 0, profile: 8, level: 2048, color_format: 0 };
+  capabilities.Request { mime: "video/avc", width: 1920, height: 1080, encoder: false, frame_rate: 60, bitrate: 0, profile: 8, level: 2048, color_format: 0 }
 }
 
 function info(name: string, kind: capabilities.Implementation): capabilities.CodecInfo {
-  return capabilities.CodecInfo { name: name, request: request(), implementation: kind, vendor: false, alias: false, supported: true, low_latency: false, profiles: [], color_formats: [] };
+  capabilities.CodecInfo { name: name, request: request(), implementation: kind, vendor: false, alias: false, supported: true, low_latency: false, profiles: [], color_formats: [] }
 }
 
 function names(infos: [capabilities.CodecInfo]): string[] {
@@ -16,7 +16,7 @@ function names(infos: [capabilities.CodecInfo]): string[] {
   for i in infos {
     out = out.append(i.name);
   }
-  return out;
+  out
 }
 
 function preference(): test.TestOutcome {
@@ -33,7 +33,7 @@ function preference(): test.TestOutcome {
   if names(capabilities.ordered(infos, request(), capabilities.SoftwareOnly)) != ["software"] {
     return test.fail("strict software selection");
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function low_latency(): test.TestOutcome {
@@ -47,7 +47,7 @@ function low_latency(): test.TestOutcome {
   if names(ranked) != ["fast hardware", "hardware", "fast software", "software"] {
     return test.fail("the policy rank stays ahead of low latency");
   }
-  return test.assert_eq(names(capabilities.prefer_low_latency([])).len(), 0);
+  test.assert_eq(names(capabilities.prefer_low_latency([])).len(), 0)
 }
 
 function admission(): test.TestOutcome {
@@ -56,7 +56,7 @@ function admission(): test.TestOutcome {
   let shape = capabilities.CodecInfo { ...good, request: capabilities.Request { ...request(), width: 3840 } };
   let encoder = capabilities.CodecInfo { ...good, request: capabilities.Request { ...request(), encoder: true } };
   let infos = [capabilities.CodecInfo { ...good, supported: false }, profiles, shape, encoder, capabilities.CodecInfo { ...good, alias: true }, good, good, info("", capabilities.Hardware)];
-  return test.assert_true(names(capabilities.ordered(infos, request(), capabilities.PreferHardware)) == ["hardware"]);
+  test.assert_true(names(capabilities.ordered(infos, request(), capabilities.PreferHardware)) == ["hardware"])
 }
 
 function requests(): test.TestOutcome {
@@ -69,7 +69,7 @@ function requests(): test.TestOutcome {
       return test.fail("invalid request admitted");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function presentation_clock(): test.TestOutcome {
@@ -112,7 +112,7 @@ function presentation_clock(): test.TestOutcome {
       return test.fail("monotonic resume");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function main(): i32 {
@@ -122,5 +122,5 @@ function main(): i32 {
   runner = runner.it("format, profile, direction, aliases, and duplicate admission", admission);
   runner = runner.it("codec request validation", requests);
   runner = runner.it("presentation deadlines, pause, resume, and overflow", presentation_clock);
-  return runner.finish();
+  runner.finish()
 }

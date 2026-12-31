@@ -390,6 +390,7 @@ an_array_or_a_recursive_enum_of_strings_lends_to_str_parts 0
 an_array_step_follows_its_literal_local              0
 an_assignment_settles_an_open_call_local 0
 an_assignment_takes_the_declared_type_of_the_local   0
+an_associated_function_of_an_impl_for_a_nested_pattern 0
 an_at_binding_binds_its_own_alternative              0
 an_at_binding_of_an_owned_value_binds_parts_of_data  0
 an_earlier_nested_argument_settles_a_returned_type_parameter 0
@@ -1971,6 +1972,7 @@ url_codec                                            0
 url_roundtrip                                        0
 use_callback_bind                                    0
 use_callback_result                                  0
+use_callback_tail                                    0
 use_callback_widens                                  0
 user_enum_mixed                                      0
 user_enum_payloaded_then_payloadless                 0
@@ -2008,7 +2010,6 @@ view_of_branch_value                                 0
 view_param_returned_after_loop                       0
 view_taken_from_a_reused_box                         0
 views_in_aggregates_stay_local                       0
-void_names_the_unit_type                             0
 void_value_arm_falls_through                         0
 void_value_if_statement                              0
 wasi_http_error_code_names                           0

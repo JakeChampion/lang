@@ -8,5 +8,5 @@ function __fern_ring_arm(blk: usize, ent: usize, fd: i32): i32 {
     return r;
   }
   __raw_store8(ent, 1, 1);
-  return 0;
+  0
 }

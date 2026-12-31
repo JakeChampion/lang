@@ -131,7 +131,7 @@ pub function (e: CeltError) message(): string {
 }
 
 pub function (e: CeltError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub struct Decoder {
@@ -167,7 +167,7 @@ function filled(n: i32, v: f32): f32[] {
   for i in 0..n {
     x = x.append(v);
   }
-  return x;
+  x
 }
 
 function downsample_of(rate: i32): i32 {
@@ -186,7 +186,7 @@ function downsample_of(rate: i32): i32 {
   if rate == 8000 {
     return 6;
   }
-  return 0;
+  0
 }
 
 // A new decoder for `channels` channels at the sample rate `rate`.
@@ -198,17 +198,17 @@ pub function decoder(rate: i32, channels: i32): Result[Decoder, CeltError] {
   if channels != 1 && channels != 2 {
     return Err(BadArg("a decoder has 1 or 2 channels, not " + channels.to_string()));
   }
-  return Ok(reset(channels, downsample));
+  Ok(reset(channels, downsample))
 }
 
 function reset(channels: i32, downsample: i32): Decoder {
   let bands = 2 * modes.BANDS;
-  return Decoder { channels: channels, downsample: downsample, disable_inv: channels == 1, rng: 0u32, error: false, last_pitch_index: 0, loss_duration: 0, skip_plc: true, fold_overlap: false, postfilter_period: 0, postfilter_period_old: 0, postfilter_gain: 0.0f32, postfilter_gain_old: 0.0f32, postfilter_tapset: 0, postfilter_tapset_old: 0, preemph_mem: filled(2, 0.0f32), mem: filled(channels * MEM, 0.0f32), lpc: filled(channels * LPC_ORDER, 0.0f32), old_band_e: filled(bands, 0.0f32), old_log_e: filled(bands, NO_ENERGY), old_log_e2: filled(bands, NO_ENERGY), background_log_e: filled(bands, 0.0f32) };
+  Decoder { channels: channels, downsample: downsample, disable_inv: channels == 1, rng: 0u32, error: false, last_pitch_index: 0, loss_duration: 0, skip_plc: true, fold_overlap: false, postfilter_period: 0, postfilter_period_old: 0, postfilter_gain: 0.0f32, postfilter_gain_old: 0.0f32, postfilter_tapset: 0, postfilter_tapset_old: 0, preemph_mem: filled(2, 0.0f32), mem: filled(channels * MEM, 0.0f32), lpc: filled(channels * LPC_ORDER, 0.0f32), old_band_e: filled(bands, 0.0f32), old_log_e: filled(bands, NO_ENERGY), old_log_e2: filled(bands, NO_ENERGY), background_log_e: filled(bands, 0.0f32) }
 }
 
 // The decoder of `st` in the state of a new decoder.
 pub function (st: Decoder) reset(): Decoder {
-  return reset(st.channels, st.downsample);
+  reset(st.channels, st.downsample)
 }
 ```
 
@@ -254,7 +254,7 @@ function postfilter(own d: range.Decoder, total_bits: i32): (range.Decoder, Post
     d4 = d5;
     tapset = t;
   }
-  return (d4, Postfilter { pitch: (16 << o) + low as i32 - 1, gain: 0.09375f32 * ((qg as i32 + 1) as f32), tapset: tapset });
+  (d4, Postfilter { pitch: (16 << o) + low as i32 - 1, gain: 0.09375f32 * ((qg as i32 + 1) as f32), tapset: tapset })
 }
 
 function silence_of(own d: range.Decoder, total_bits: i32): (range.Decoder, bool) {
@@ -265,7 +265,7 @@ function silence_of(own d: range.Decoder, total_bits: i32): (range.Decoder, bool
   if tell == 1 {
     return d.bit_logp(15);
   }
-  return (d, false);
+  (d, false)
 }
 
 function header(own d: range.Decoder, total_bits: i32, start: i32, lm: i32): (range.Decoder, Header) {
@@ -296,14 +296,14 @@ function header(own d: range.Decoder, total_bits: i32, start: i32, lm: i32): (ra
     d2 = d4;
     intra = i;
   }
-  return (d2, Header { silence: silence, pitch: pf.pitch, gain: pf.gain, tapset: pf.tapset, transient: transient, intra: intra, tell: tell });
+  (d2, Header { silence: silence, pitch: pf.pitch, gain: pf.gain, tapset: pf.tapset, transient: transient, intra: intra, tell: tell })
 }
 
 function flag(b: bool): i32 {
   if b {
     return 1;
   }
-  return 0;
+  0
 }
 
 function tf_decode(own d: range.Decoder, start: i32, end: i32, transient: bool, lm: i32): (range.Decoder, i32[]) {
@@ -345,7 +345,7 @@ function tf_decode(own d: range.Decoder, start: i32, end: i32, transient: bool, 
   for i in start..end {
     res = res.with(i, TF_SELECT[row + 2 * select + res[i]]);
   }
-  return (d, res);
+  (d, res)
 }
 
 // The largest allocation of each band, in 1/8 bits.
@@ -355,7 +355,7 @@ pub function init_caps(lm: i32, channels: i32): i32[] {
     let n = modes.EBANDS[i + 1] - modes.EBANDS[i] << lm;
     cap = cap.append((modes.CACHE_CAPS[modes.BANDS * (2 * lm + channels - 1) + i] + 64) * channels * n >> 2);
   }
-  return cap;
+  cap
 }
 ```
 
@@ -367,7 +367,7 @@ pub function init_caps(lm: i32, channels: i32): i32[] {
 <<energy scaling>>=
 // 2 to the power `x`, as libopus calculates it.
 pub function exp2(x: f32): f32 {
-  return (0.6931471805599453094f64 * (x as f64)).exp() as f32;
+  (0.6931471805599453094f64 * (x as f64)).exp() as f32
 }
 
 // The spectrum of one channel from its band shapes in `x` and its energies
@@ -405,7 +405,7 @@ function denormalise_bands(x: [f32], log_e: [f32], e_at: i32, start0: i32, end0:
   for i in bound..n {
     freq = freq.with(i, 0.0f32);
   }
-  return freq;
+  freq
 }
 ```
 
@@ -425,14 +425,14 @@ function min16(a: f32, b: f32): f32 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 function max16(a: f32, b: f32): f32 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 
 // Fills the collapsed blocks of band `i` of one channel with noise of the
@@ -465,7 +465,7 @@ function fill_band(own x: f32[], at: i32, n0: i32, lm: i32, mask: i32, r: f32, s
       x = x.with(at + j, unit[j]);
     }
   }
-  return Filled { x: x, seed: seed };
+  Filled { x: x, seed: seed }
 }
 
 // The level of the noise for band `i` of channel `c`.
@@ -485,7 +485,7 @@ function collapse_level(r: Collapse, i: i32, c: i32, log_e: [f32], prev1: [f32],
   if r.lm == 3 {
     level *= SQRT_2;
   }
-  return min16(thresh, level) * sqrt_1;
+  min16(thresh, level) * sqrt_1
 }
 
 struct AntiCollapse { x: f32[], y: f32[], seed: u32 }
@@ -509,7 +509,7 @@ function anti_collapse(r: Collapse, own x: f32[], own y: f32[], log_e: [f32], pr
       seed = f1.seed;
     }
   }
-  return AntiCollapse { x: x, y: y, seed: seed };
+  AntiCollapse { x: x, y: y, seed: seed }
 }
 ```
 
@@ -530,20 +530,20 @@ pub struct Comb { t0: i32, t1: i32, n: i32, g0: f32, g1: f32, tapset0: i32, taps
 struct Taps { a: f32, b: f32, c: f32 }
 
 function taps_of(g: f32, tapset: i32): Taps {
-  return Taps { a: g * GAINS[3 * tapset], b: g * GAINS[3 * tapset + 1], c: g * GAINS[3 * tapset + 2] };
+  Taps { a: g * GAINS[3 * tapset], b: g * GAINS[3 * tapset + 1], c: g * GAINS[3 * tapset + 2] }
 }
 
 // `acc` plus the taps `t` at the period `d` before `x[p]`, each tap scaled
 // by `s`. The additions are in the order of libopus.
 function add_taps(acc: f32, x: [f32], p: i32, d: i32, t: Taps, s: f32): f32 {
-  return acc + s * t.a * x[p - d] + s * t.b * (x[p - d + 1] + x[p - d - 1]) + s * t.c * (x[p - d + 2] + x[p - d - 2]);
+  acc + s * t.a * x[p - d] + s * t.b * (x[p - d + 1] + x[p - d - 1]) + s * t.c * (x[p - d + 2] + x[p - d - 2])
 }
 
 // The value at `p` of the comb filter of `x` over the overlap: the window
 // fades from the taps `old` at the period `t0` to the taps `new` at `t1`.
 function fade_taps(x: [f32], p: i32, i: i32, t0: i32, t1: i32, old: Taps, new: Taps): f32 {
   let w = modes.WINDOW[i] * modes.WINDOW[i];
-  return add_taps(add_taps(x[p], x, p, t0, old, 1.0f32 - w), x, p, t1, new, w);
+  add_taps(add_taps(x[p], x, p, t0, old, 1.0f32 - w), x, p, t1, new, w)
 }
 
 struct CombPlan { t0: i32, t1: i32, overlap: i32, old: Taps, new: Taps }
@@ -561,7 +561,7 @@ function comb_plan(f: Comb): CombPlan {
   if f.g0 == f.g1 && t0 == t1 && f.tapset0 == f.tapset1 {
     overlap = 0;
   }
-  return CombPlan { t0: t0, t1: t1, overlap: overlap, old: taps_of(f.g0, f.tapset0), new: taps_of(f.g1, f.tapset1) };
+  CombPlan { t0: t0, t1: t1, overlap: overlap, old: taps_of(f.g0, f.tapset0), new: taps_of(f.g1, f.tapset1) }
 }
 
 // The comb filter, in place, on the `f.n` samples of `x` from `at`.
@@ -579,7 +579,7 @@ function comb_filter(own x: f32[], at: i32, f: Comb): f32[] {
   for i in c.overlap..f.n {
     x = x.with(at + i, add_taps(x[at + i], x, at + i, c.t1, c.new, 1.0f32));
   }
-  return x;
+  x
 }
 
 // The comb filter of the `f.n` samples of `x` from `xat`, written to `y`
@@ -602,7 +602,7 @@ pub function comb_fir(own y: f32[], yat: i32, x: [f32], xat: i32, f: Comb): f32[
   for i in first..f.n {
     y = y.with(yat + i, add_taps(x[xat + i], x, xat + i, c.t1, c.new, 1.0f32));
   }
-  return y;
+  y
 }
 ```
 
@@ -630,7 +630,7 @@ function inverse(freq: [f32], own mem: f32[], at: i32, s: Synthesis): f32[] {
   for b in 0..blocks {
     mem = mdct.backward(freq, b, mem, at + nb * b, shift, blocks);
   }
-  return mem;
+  mem
 }
 
 // The inverse MDCT of each output channel into the synthesis memory.
@@ -655,7 +655,7 @@ function synthesis(own st: Decoder, x: [f32], y: [f32], s: Synthesis): Decoder {
   if st.channels == 2 {
     mem = inverse(freq, mem, MEM + syn, s);
   }
-  return Decoder { ...st, mem: mem };
+  Decoder { ...st, mem: mem }
 }
 
 // The de-emphasis of the `n` newest samples of each channel, with one sample
@@ -683,7 +683,7 @@ function deemphasis(own st: Decoder, n: i32): (Decoder, f32[]) {
     }
     pre = pre.with(c, m);
   }
-  return (Decoder { ...st, preemph_mem: pre }, pcm);
+  (Decoder { ...st, preemph_mem: pre }, pcm)
 }
 ```
 
@@ -713,7 +713,7 @@ const KEEP: f32 = 0.20000000298023224f32;
 function plc_pitch(mem: [f32], channels: i32): i32 {
   let lp = pitch.pitch_downsample(mem, 0, mem, MEM, DECODE_BUFFER_SIZE, channels);
   let found = pitch.pitch_search(lp, PLC_PITCH_LAG_MAX >> 1, lp, DECODE_BUFFER_SIZE - PLC_PITCH_LAG_MAX, PLC_PITCH_LAG_MAX - PLC_PITCH_LAG_MIN);
-  return PLC_PITCH_LAG_MAX - found;
+  PLC_PITCH_LAG_MAX - found
 }
 
 // The noise of one channel, a unit shape in each band.
@@ -734,7 +734,7 @@ function noise_bands(seed0: u32, start: i32, end: i32, lm: i32): Filled {
       x = x.with(at + j, unit[j]);
     }
   }
-  return Filled { x: x, seed: seed };
+  Filled { x: x, seed: seed }
 }
 
 function conceal_noise(own st: Decoder, f: Frame, lm: i32): Decoder {
@@ -763,7 +763,7 @@ function conceal_noise(own st: Decoder, f: Frame, lm: i32): Decoder {
   let syn = Synthesis { start: f.start, end: eff_end, channels: st.channels, transient: false, lm: lm, silence: false };
   let parameters = Postfilter { pitch: st.postfilter_period, gain: st.postfilter_gain, tapset: st.postfilter_tapset };
   let decoded = synthesis(Decoder { ...st, mem: mem, rng: y.seed, old_band_e: old }, x.x, y.x, syn);
-  return Decoder { ...apply_postfilter(decoded, parameters, lm), skip_plc: true, fold_overlap: false };
+  Decoder { ...apply_postfilter(decoded, parameters, lm), skip_plc: true, fold_overlap: false }
 }
 
 // The prediction error of the last `MAX_PERIOD` samples of one channel, from
@@ -805,7 +805,7 @@ function excitation(st: Decoder, at: i32, c: i32, exc_length: i32): Excitation {
   if e2 < e1 {
     e1 = e2;
   }
-  return Excitation { exc: exc, lpc: a, decay: ((e1 / e2) as f64).sqrt() as f32 };
+  Excitation { exc: exc, lpc: a, decay: ((e1 / e2) as f64).sqrt() as f32 }
 }
 
 // The energy of `len` samples of `x` from `at`.
@@ -814,7 +814,7 @@ function energy_of(x: [f32], at: i32, len: i32): f32 {
   for i in 0..len {
     s = s + x[at + i] * x[at + i];
   }
-  return s;
+  s
 }
 
 // The attenuation of the concealed samples whose energy is more than the
@@ -837,7 +837,7 @@ function limit_energy(own buf: f32[], at: i32, len: i32, s1: f32): f32[] {
       buf = buf.with(at + i, g * buf[at + i]);
     }
   }
-  return buf;
+  buf
 }
 
 // The comb filter of the last frame, applied in the opposite sense to the
@@ -864,7 +864,7 @@ function blend_overlap(own buf: f32[], at: i32, n: i32, st: Decoder): f32[] {
   for i in 0..modes.OVERLAP / 2 {
     buf = buf.with(x + i, modes.WINDOW[i] * etmp[modes.OVERLAP - 1 - i] + modes.WINDOW[modes.OVERLAP - i - 1] * etmp[i]);
   }
-  return buf;
+  buf
 }
 
 function fold_overlap(own st: Decoder, n: i32): Decoder {
@@ -872,7 +872,7 @@ function fold_overlap(own st: Decoder, n: i32): Decoder {
   for c in 0..st.channels {
     mem = blend_overlap(mem, c * MEM, n, st);
   }
-  return Decoder { ...st, mem: mem };
+  Decoder { ...st, mem: mem }
 }
 
 // One channel of the pitch-based concealment.
@@ -915,7 +915,7 @@ function conceal_channel(own st: Decoder, c: i32, n: i32, pitch_index: i32, fade
   for i in 0..LPC_ORDER {
     lpc = lpc.with(c * LPC_ORDER + i, e.lpc[i]);
   }
-  return Decoder { ...st, mem: buf, lpc: lpc };
+  Decoder { ...st, mem: buf, lpc: lpc }
 }
 
 // The concealment of one lost frame into the synthesis memory.
@@ -938,7 +938,7 @@ function conceal(own st: Decoder, f: Frame, lm: i32): Decoder {
   for c in 0..st.channels {
     out = conceal_channel(out, c, n, pitch_index, fade);
   }
-  return Decoder { ...out, loss_duration: duration, fold_overlap: true };
+  Decoder { ...out, loss_duration: duration, fold_overlap: true }
 }
 ```
 
@@ -986,7 +986,7 @@ function dynalloc(own d: range.Decoder, start: i32, end: i32, cap: [i32], channe
       logp -= 1;
     }
   }
-  return Dynalloc { d: d, offsets: offsets, tell: tell, total: total };
+  Dynalloc { d: d, offsets: offsets, tell: tell, total: total }
 }
 
 function decoding(own c: range.Coder): range.Decoder {
@@ -996,7 +996,7 @@ function decoding(own c: range.Coder): range.Decoder {
     },
     range.Encoding(_) => {}
   }
-  return range.decoder([]);
+  range.decoder([])
 }
 
 function lm_of(frame_size: i32): i32 {
@@ -1005,7 +1005,7 @@ function lm_of(frame_size: i32): i32 {
       return lm;
     }
   }
-  return -1;
+  -1
 }
 
 // The band energies after the frame, for the next frame and for the loss
@@ -1045,7 +1045,7 @@ function keep_energy(own st: Decoder, channels: i32, transient: bool, m: i32, st
       log_e2 = log_e2.with(k, NO_ENERGY);
     }
   }
-  return Decoder { ...st, old_band_e: old, old_log_e: log_e, old_log_e2: log_e2, background_log_e: background };
+  Decoder { ...st, old_band_e: old, old_log_e: log_e, old_log_e2: log_e2, background_log_e: background }
 }
 
 // The pitch postfilter of each channel, from the filter of the last frame to
@@ -1071,7 +1071,7 @@ function apply_postfilter(own st: Decoder, h: Postfilter, lm: i32): Decoder {
   if lm != 0 {
     return Decoder { ...st, mem: mem, postfilter_period: h.pitch, postfilter_period_old: h.pitch, postfilter_gain: h.gain, postfilter_gain_old: h.gain, postfilter_tapset: h.tapset, postfilter_tapset_old: h.tapset };
   }
-  return Decoder { ...st, mem: mem, postfilter_period: h.pitch, postfilter_period_old: period, postfilter_gain: h.gain, postfilter_gain_old: st.postfilter_gain, postfilter_tapset: h.tapset, postfilter_tapset_old: st.postfilter_tapset };
+  Decoder { ...st, mem: mem, postfilter_period: h.pitch, postfilter_period_old: period, postfilter_gain: h.gain, postfilter_gain_old: st.postfilter_gain, postfilter_tapset: h.tapset, postfilter_tapset_old: st.postfilter_tapset }
 }
 
 // The synthesis memory of each channel, one frame of `n` samples older.
@@ -1082,7 +1082,7 @@ function age(own mem: f32[], channels: i32, n: i32): f32[] {
       mem = mem.with(at + i, mem[at + i + n]);
     }
   }
-  return mem;
+  mem
 }
 
 struct Shapes { d: range.Decoder, st: Decoder, h: Header, x: f32[], y: f32[] }
@@ -1114,7 +1114,7 @@ function recovery_energy(st: Decoder, own old: f32[], f: Frame, lm: i32, intra: 
       old = old.with(at, current - safety);
     }
   }
-  return old;
+  old
 }
 
 // The frame up to its band shapes and energies.
@@ -1182,7 +1182,7 @@ function shapes(own st: Decoder, own d0: range.Decoder, len: i32, f: Frame, lm: 
   if h.silence {
     old3 = filled(2 * nb, NO_ENERGY);
   }
-  return Shapes { d: d10, st: Decoder { ...st, mem: mem, rng: seed, old_band_e: old3 }, h: h, x: x, y: y };
+  Shapes { d: d10, st: Decoder { ...st, mem: mem, rng: seed, old_band_e: old3 }, h: h, x: x, y: y }
 }
 
 // What is wrong with the arguments of a frame, or "" when they are valid.
@@ -1199,7 +1199,7 @@ function problem(st: Decoder, len: i32, f: Frame): string {
   if f.start < 0 || f.start >= f.end || f.end > modes.BANDS {
     return "the bands " + f.start.to_string() + " to " + f.end.to_string() + " are not in the range 0 to 21";
   }
-  return "";
+  ""
 }
 
 // Decodes a frame of `len` bytes from `d`. The Opus layer can give a range
@@ -1229,16 +1229,16 @@ pub function (own st: Decoder) decode_with(own d: range.Decoder, len: i32, f: Fr
   if s.d.error {
     st3 = Decoder { ...st3, error: true };
   }
-  return (st3, Ok(pcm));
+  (st3, Ok(pcm))
 }
 
 // Decodes the frame in `packet`.
 pub function (own st: Decoder) decode(packet: [u8], f: Frame): (Decoder, Result[f32[], CeltError]) {
-  return st.decode_with(range.decoder(packet), packet.len(), f);
+  st.decode_with(range.decoder(packet), packet.len(), f)
 }
 
 // Conceals a lost frame.
 pub function (own st: Decoder) decode_lost(f: Frame): (Decoder, Result[f32[], CeltError]) {
-  return st.decode([], f);
+  st.decode([], f)
 }
 ```

@@ -19,7 +19,7 @@ pub struct Target { texture: i32, fbo: i32, x: i32, y: i32, width: i32, height: 
 pub struct Pair { read: Target, write: Target }
 
 function (p: Pair) swap(): Pair {
-  return Pair { read: p.write, write: p.read };
+  Pair { read: p.write, write: p.read }
 }
 
 // The internal format and the pixel format of a float texture.
@@ -83,7 +83,7 @@ const DIVERGENCE: i32 = 23;
 
 // The name of each uniform, in the order of the constants above.
 function uniform_names(): string[] {
-  return ["texelSize", "uTexture", "value", "color", "uBloom", "uSunrays", "uDithering", "ditherScale", "curve", "threshold", "intensity", "weight", "uTarget", "aspectRatio", "point", "radius", "uVelocity", "uSource", "dt", "dissipation", "uCurl", "curl", "uPressure", "uDivergence"];
+  ["texelSize", "uTexture", "value", "color", "uBloom", "uSunrays", "uDithering", "ditherScale", "curve", "threshold", "intensity", "weight", "uTarget", "aspectRatio", "point", "radius", "uVelocity", "uSource", "dt", "dissipation", "uCurl", "curl", "uPressure", "uDivergence"]
 }
 
 struct Programs {
@@ -144,11 +144,11 @@ pub struct Fluid {
 pub struct Work { passes: i64, pixels: i64, texels: i64 }
 
 function no_target(): Target {
-  return Target { texture: 0, fbo: 0, x: 0, y: 0, width: 0, height: 0 };
+  Target { texture: 0, fbo: 0, x: 0, y: 0, width: 0, height: 0 }
 }
 
 function no_pair(): Pair {
-  return Pair { read: no_target(), write: no_target() };
+  Pair { read: no_target(), write: no_target() }
 }
 
 function free_target(t: Target): () {
@@ -176,11 +176,11 @@ function program_of(vertex: i32, fragment_source: string): Option[Program] {
   for name in uniform_names() {
     at = at.append(gles.location(id, name));
   }
-  return Some(Program { id: id, at: at, taps: shaders.taps(fragment_source) });
+  Some(Program { id: id, at: at, taps: shaders.taps(fragment_source) })
 }
 
 function no_program(): Program {
-  return Program { id: 0, at: [], taps: 0 };
+  Program { id: 0, at: [], taps: 0 }
 }
 
 // The program of `source`, and `ok` when each program so far compiled.
@@ -188,7 +188,7 @@ function built(vertex: i32, source: string, ok: bool): (Program, bool) {
   if let Some(p) = program_of(vertex, source) {
     return (p, ok);
   }
-  return (no_program(), false);
+  (no_program(), false)
 }
 
 function programs(base: i32, blur_vertex: i32): Option[Programs] {
@@ -228,11 +228,11 @@ function programs(base: i32, blur_vertex: i32): Option[Programs] {
     free_programs(all);
     return None;
   }
-  return Some(all);
+  Some(all)
 }
 
 function (p: Programs) list(): Program[] {
-  return [p.blur, p.copy, p.clear, p.bloom_prefilter, p.bloom_blur, p.bloom_final, p.sunrays_mask, p.sunrays, p.splat, p.advection, p.divergence, p.curl, p.vorticity, p.pressure, p.gradient_subtract];
+  [p.blur, p.copy, p.clear, p.bloom_prefilter, p.bloom_blur, p.bloom_final, p.sunrays_mask, p.sunrays, p.splat, p.advection, p.divergence, p.curl, p.vorticity, p.pressure, p.gradient_subtract]
 }
 
 function free_programs(p: Programs): () {
@@ -252,24 +252,24 @@ function target(width: i32, height: i32, inner: i32, format: i32, kind: i32, fil
     gles.viewport(0, 0, width, height);
     gles.clear(gles.COLOR_BUFFER_BIT);
   }
-  return (Target { texture: texture, fbo: fbo, x: 0, y: 0, width: width, height: height }, complete);
+  (Target { texture: texture, fbo: fbo, x: 0, y: 0, width: width, height: height }, complete)
 }
 
 // A half-float target in the format `f`.
 function float_target(width: i32, height: i32, f: Format, filter: i32): Target {
   let (t, complete) = target(width, height, f.inner, f.format, gles.HALF_FLOAT, filter);
-  return t;
+  t
 }
 
 function float_pair(width: i32, height: i32, f: Format, filter: i32): Pair {
-  return Pair { read: float_target(width, height, f, filter), write: float_target(width, height, f, filter) };
+  Pair { read: float_target(width, height, f, filter), write: float_target(width, height, f, filter) }
 }
 
 // The GPU can draw into a half-float texture of the format.
 function renders(inner: i32, format: i32): bool {
   let (t, complete) = target(4, 4, inner, format, gles.HALF_FLOAT, gles.NEAREST);
   free_target(t);
-  return complete;
+  complete
 }
 
 // The formats of the targets, or None when the GPU cannot draw into a
@@ -288,7 +288,7 @@ function formats(): Option[Formats] {
   if renders(gles.R16F, gles.RED) {
     r = Format { inner: gles.R16F, format: gles.RED };
   }
-  return Some(Formats { rgba: rgba, rg: rg, r: r });
+  Some(Formats { rgba: rgba, rg: rg, r: r })
 }
 
 // The texture that the display pass takes its dither from: grey noise of
@@ -307,7 +307,7 @@ function noise(size: i32, rng: i64): Target {
     id = gles.texture(size, size, gles.RGBA, gles.RGBA, gles.UNSIGNED_BYTE, gles.NEAREST, gles.REPEAT, buf);
     __free(buf, n);
   }
-  return Target { texture: id, fbo: 0, x: 0, y: 0, width: size, height: size };
+  Target { texture: id, fbo: 0, x: 0, y: 0, width: size, height: size }
 }
 
 // The state of OpenGL ES for the passes: the square at attribute 0, no
@@ -345,7 +345,7 @@ pub function open(cfg: config.Config, width: i32, height: i32, ratio: f64, rng: 
   }
   let empty = Targets { dye: no_pair(), velocity: no_pair(), divergence: no_target(), curl: no_target(), pressure: no_pair(), bloom: no_target(), blooms: [], mask: no_target(), sunrays: no_target(), sunrays_temp: no_target() };
   let f = Fluid { quad: gles.quad(), formats: fs, base_vertex: base, programs: all, displays: displays, display: 0, dither: noise(cfg.dithering_resolution, rng), width: 0, height: 0, view: no_target(), targets: empty, meter: cell_new(Work { passes: 0i64, pixels: 0i64, texels: 0i64 }), taps: cell_new(0) };
-  return Some(f.with_keywords(cfg).resized(cfg, width, height, ratio));
+  Some(f.with_keywords(cfg).resized(cfg, width, height, ratio))
 }
 
 // Frees each program and each texture of the fluid.
@@ -381,12 +381,12 @@ function free_targets(t: Targets): () {
 
 // The window as a target.
 pub function (f: Fluid) window(): Target {
-  return Target { texture: 0, fbo: 0, x: 0, y: 0, width: f.width, height: f.height };
+  Target { texture: 0, fbo: 0, x: 0, y: 0, width: f.width, height: f.height }
 }
 
 // The work of the GPU since the fluid opened.
 pub function (f: Fluid) work(): Work {
-  return f.meter.get();
+  f.meter.get()
 }
 
 // Uses the program `p` for the next passes.
@@ -425,7 +425,7 @@ function (f: Fluid) fill(t: Target): () {
 function attach(t: Target, unit: i32): i32 {
   gles.active_texture(gles.TEXTURE0 + unit);
   gles.bind_texture(gles.TEXTURE_2D, t.texture);
-  return unit;
+  unit
 }
 
 function texel(p: Program, t: Target): () {
@@ -446,7 +446,7 @@ function (f: Fluid) pair_sized(p: Pair, width: i32, height: i32, format: Format,
   gles.uniform1i(f.programs.copy.at[TEXTURE], attach(p.read, 0));
   f.fill(read);
   free_pair(p);
-  return Pair { read: read, write: float_target(width, height, format, filter) };
+  Pair { read: read, write: float_target(width, height, format, filter) }
 }
 
 // The target that the fluid draws into before a window of `width` by
@@ -464,7 +464,7 @@ function view_for(cfg: config.Config, width: i32, height: i32, ratio: f64): Targ
     free_target(t);
     return no_target();
   }
-  return t;
+  t
 }
 
 // The fluid for a window of `width` by `height` with `ratio` pixels across
@@ -502,7 +502,7 @@ pub function (f: Fluid) resized(cfg: config.Config, width: i32, height: i32, rat
     mask: float_target(rays_w, rays_h, fs.rgba, gles.LINEAR),
   };
   free_target(f.view);
-  return Fluid { ...f, width: width, height: height, view: view_for(cfg, width, height, ratio), targets: targets };
+  Fluid { ...f, width: width, height: height, view: view_for(cfg, width, height, ratio), targets: targets }
 }
 
 // The fluid with the display program for the shading, the bloom and the sun
@@ -537,7 +537,7 @@ pub function (f: Fluid) with_keywords(cfg: config.Config): Fluid {
       displays = displays.append(f.displays[i]);
     }
   }
-  return Fluid { ...f, displays: displays, display: index };
+  Fluid { ...f, displays: displays, display: index }
 }
 
 // The fluid after a step of `dt` seconds.
@@ -611,7 +611,7 @@ pub function (f: Fluid) step(cfg: config.Config, dt: f64): Fluid {
   gles.uniform1f(ps.advection.at[DISSIPATION], cfg.density_dissipation as f32);
   f.fill(t.dye.write);
 
-  return Fluid { ...f, targets: Targets { ...t, dye: t.dye.swap(), velocity: velocity, pressure: pressure } };
+  Fluid { ...f, targets: Targets { ...t, dye: t.dye.swap(), velocity: velocity, pressure: pressure } }
 }
 
 // Draws the fluid into `to`: the background colour, and the dye over it
@@ -682,7 +682,7 @@ pub function (f: Fluid) show_on(cfg: config.Config, to: Target, effects: bool): 
 // The part of a window at `x` and `y` from its bottom left corner, as a
 // target for `show_on`.
 pub function part(x: i32, y: i32, width: i32, height: i32): Target {
-  return Target { texture: 0, fbo: 0, x: x, y: y, width: width, height: height };
+  Target { texture: 0, fbo: 0, x: x, y: y, width: width, height: height }
 }
 
 // Draws the bloom of `source` into `to`: the bright part of the dye, made
@@ -781,7 +781,7 @@ pub function (f: Fluid) splat(cfg: config.Config, x: f64, y: f64, dx: f64, dy: f
   gles.uniform1i(p.at[TARGET], attach(t.dye.read, 0));
   gles.uniform3f(p.at[COLOR], c.r as f32, c.g as f32, c.b as f32);
   f.fill(t.dye.write);
-  return Fluid { ...f, targets: Targets { ...t, velocity: t.velocity.swap(), dye: t.dye.swap() } };
+  Fluid { ...f, targets: Targets { ...t, velocity: t.velocity.swap(), dye: t.dye.swap() } }
 }
 
 // The fluid with `amount` bright splats at random places, and the next
@@ -798,7 +798,7 @@ pub function (f: Fluid) burst(cfg: config.Config, amount: i32, rng: i64): (Fluid
     state = s5;
     out = out.splat(cfg, x, y, 1000.0 * (dx - 0.5), 1000.0 * (dy - 0.5), config.Rgb { r: c.r * 10.0, g: c.g * 10.0, b: c.b * 10.0 });
   }
-  return (out, state);
+  (out, state)
 }
 
 // A picture of `width` by `height`: 4 bytes for each pixel, red first, with
@@ -820,5 +820,5 @@ pub function (f: Fluid) capture(cfg: config.Config): Picture {
   let pixels = gles.read_rgba(w, h);
   gles.bind_framebuffer(gles.FRAMEBUFFER, 0);
   free_target(to);
-  return Picture { width: w, height: h, pixels: pixels };
+  Picture { width: w, height: h, pixels: pixels }
 }

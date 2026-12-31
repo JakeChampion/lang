@@ -43,7 +43,7 @@ function check(seed: string, ek: string, ct: string, secret: string, want: i32, 
       }
     }
   }
-  return "";
+  ""
 }
 
 function test_group_1(): test.TestOutcome {
@@ -52,7 +52,7 @@ function test_group_1(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_2(): test.TestOutcome {
@@ -185,7 +185,7 @@ function test_group_2(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_3(): test.TestOutcome {
@@ -318,7 +318,7 @@ function test_group_3(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_4(): test.TestOutcome {
@@ -451,7 +451,7 @@ function test_group_4(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_5(): test.TestOutcome {
@@ -584,7 +584,7 @@ function test_group_5(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_6(): test.TestOutcome {
@@ -717,7 +717,7 @@ function test_group_6(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_7(): test.TestOutcome {
@@ -850,7 +850,7 @@ function test_group_7(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_8(): test.TestOutcome {
@@ -887,7 +887,7 @@ function test_group_8(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -900,5 +900,5 @@ function main(): i32 {
   r = r.it("vectors 130 to 161", test_group_6);
   r = r.it("vectors 162 to 193", test_group_7);
   r = r.it("vectors 194 to 201", test_group_8);
-  return r.finish();
+  r.finish()
 }

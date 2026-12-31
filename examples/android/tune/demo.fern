@@ -10,7 +10,7 @@ pub const RATE: i32 = 44100;
 pub struct Note { pitch: i32, beats: f64 }
 
 function hz(pitch: i32): f64 {
-  return 440.0 * 2.0.pow(pitch as f64 / 12.0);
+  440.0 * 2.0.pow(pitch as f64 / 12.0)
 }
 
 // One note as stereo samples: two partials with a fast start and a slow
@@ -26,7 +26,7 @@ function voice(n: Note, beat_s: f64, left: f64): i32[] {
     let v = ((6.283185307179586 * f * t).sin() * 0.6 + (12.566370614359172 * f * t).sin() * 0.25) * rise * fall * 9000.0;
     out = out.append((v * left) as i32).append((v * (1.3 - left)) as i32);
   }
-  return out;
+  out
 }
 
 // The melody `notes` at `bpm` beats a minute, as stereo samples at RATE.
@@ -43,7 +43,7 @@ pub function render(notes: Note[], bpm: i32): i32[] {
     }
     k += 1;
   }
-  return out;
+  out
 }
 
 function line(pitches: i32[], beats: f64): Note[] {
@@ -51,7 +51,7 @@ function line(pitches: i32[], beats: f64): Note[] {
   for p in pitches {
     out = out.append(Note { pitch: p, beats: beats });
   }
-  return out;
+  out
 }
 
 // The melodies of the tunes, by number.
@@ -69,9 +69,9 @@ pub function melody(which: i32): Note[] {
       all = all.append(p + turn % 2 * 5);
     }
   }
-  return line(all, 0.25);
+  line(all, 0.25)
 }
 
 pub function names(): string[] {
-  return ["Morning Fern", "Slow Water", "Quick Light"];
+  ["Morning Fern", "Slow Water", "Quick Light"]
 }

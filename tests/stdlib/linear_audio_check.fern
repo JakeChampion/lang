@@ -98,5 +98,5 @@ pub function run(vector: linear_audio_vectors.Vector): Result[(), string] {
       }
     }
   }
-  return Ok(());
+  Ok(())
 }

@@ -28,11 +28,11 @@ function free_frame(own f: draw.Frame): () {
 }
 
 function game(w: i32, h: i32): breaker.Game {
-  return breaker.new_game(3, ui.layout(w, h, 0).field_h);
+  breaker.new_game(3, ui.layout(w, h, 0).field_h)
 }
 
 function view(page: i32, g: breaker.Game): ui.View {
-  return ui.View { page: page, game: g, scores: [5200, 1310, 400], place: -1, top: 0, sound: true };
+  ui.View { page: page, game: g, scores: [5200, 1310, 400], place: -1, top: 0, sound: true }
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -48,11 +48,11 @@ function colours_at(name: string, w: i32, h: i32, v: ui.View, points: i32[][]): 
   for p in points {
     out = out.append(f.pixel(p[0], p[1]));
   }
-  return out;
+  out
 }
 
 function same(a: i32, b: i32): string {
-  return (a == b).to_string();
+  (a == b).to_string()
 }
 
 // The middle of brick `i` on a window of `w` by `h`, a little above the
@@ -60,7 +60,7 @@ function same(a: i32, b: i32): string {
 function brick_point(w: i32, h: i32, i: i32): i32[] {
   let l = ui.layout(w, h, 0);
   let (x, y) = breaker.brick_centre(i);
-  return [l.x0 + (x * l.scale) as i32, l.y0 + ((y - 12.0) * l.scale) as i32];
+  [l.x0 + (x * l.scale) as i32, l.y0 + ((y - 12.0) * l.scale) as i32]
 }
 
 // A game with a brick of each kind in row 2, and the effects of some items.
@@ -80,40 +80,40 @@ function busy(w: i32, h: i32): breaker.Game {
     t = breaker.caught(t, k, 500.0);
   }
   let py = breaker.paddle_y(t);
-  return breaker.Game { ...t, shots: [breaker.Shot { x: 420.0, y: 1000.0 }], drops: [breaker.Drop { x: 200.0, y: 1150.0, kind: breaker.MULTI }, breaker.Drop { x: 500.0, y: 1000.0, kind: breaker.NARROW }, breaker.Drop { x: 800.0, y: 1200.0, kind: breaker.MYSTERY }] };
+  breaker.Game { ...t, shots: [breaker.Shot { x: 420.0, y: 1000.0 }], drops: [breaker.Drop { x: 200.0, y: 1150.0, kind: breaker.MULTI }, breaker.Drop { x: 500.0, y: 1000.0, kind: breaker.NARROW }, breaker.Drop { x: 800.0, y: 1200.0, kind: breaker.MYSTERY }] }
 }
 
 function test_layout_phone(): test.TestOutcome {
   let l = ui.layout(W, H, 0);
   let got = l.x0.to_string() + " " + (l.scale == 1.08).to_string() + " " + (l.field_h > 2000.0 && l.field_h <= breaker.MAX_FIELD_H).to_string() + " " + (l.y0 == l.bar_y + l.bar_h).to_string();
-  return test.assert_eq(got, "0 true true true");
+  test.assert_eq(got, "0 true true true")
 }
 
 function test_layout_wide(): test.TestOutcome {
   // A window that is wider than it is high has the field in its middle.
   let l = ui.layout(2400, 1080, 0);
   let got = (l.x0 > 0).to_string() + " " + (l.field_h == breaker.MIN_FIELD_H).to_string() + " " + ((ui.field_x(l, 1200.0) - 500.0).abs() < 1.0).to_string();
-  return test.assert_eq(got, "true true true");
+  test.assert_eq(got, "true true true")
 }
 
 function test_layout_tall(): test.TestOutcome {
   let l = ui.layout(600, 2400, 0);
-  return test.assert_eq((l.field_h == breaker.MAX_FIELD_H).to_string() + " " + (l.y0 > l.bar_y + l.bar_h).to_string(), "true true");
+  test.assert_eq((l.field_h == breaker.MAX_FIELD_H).to_string() + " " + (l.y0 > l.bar_y + l.bar_h).to_string(), "true true")
 }
 
 function test_layout_top(): test.TestOutcome {
-  return test.assert_eq(ui.layout(W, H, 120).bar_y, 120);
+  test.assert_eq(ui.layout(W, H, 120).bar_y, 120)
 }
 
 function test_field_x(): test.TestOutcome {
   let l = ui.layout(W, H, 0);
-  return test.assert_eq(((ui.field_x(l, 540.0) - 500.0).abs() < 0.001).to_string(), "true");
+  test.assert_eq(((ui.field_x(l, 540.0) - 500.0).abs() < 0.001).to_string(), "true")
 }
 
 function test_title(): test.TestOutcome {
   let b = arcade.button(W, H);
   let c = colours_at("title", W, H, view(arcade.TITLE, game(W, H)), [[5, 5], [b.x + b.h / 2, b.y + b.h / 2]]);
-  return test.assert_eq(same(c[0], look.bg()) + " " + same(c[1], look.ink()), "true true");
+  test.assert_eq(same(c[0], look.bg()) + " " + same(c[1], look.ink()), "true true")
 }
 
 function test_settings(): test.TestOutcome {
@@ -123,7 +123,7 @@ function test_settings(): test.TestOutcome {
   let state = [r.x + r.w - arcade.dp(W, H, 30), r.y + r.h / 2 - arcade.dp(W, H, 14)];
   let on = colours_at("settings", W, H, view(arcade.SETTINGS, game(W, H)), [state, [b.x + b.h / 2, b.y + b.h / 2]]);
   let off = colours_at("settings-off", W, H, ui.View { ...view(arcade.SETTINGS, game(W, H)), sound: false }, [state]);
-  return test.assert_eq(same(on[0], look.ink()) + " " + same(on[1], look.ink()) + " " + same(off[0], look.outline()), "true true true");
+  test.assert_eq(same(on[0], look.ink()) + " " + same(on[1], look.ink()) + " " + same(off[0], look.outline()), "true true true")
 }
 
 function test_settings_button(): test.TestOutcome {
@@ -135,7 +135,7 @@ function test_settings_button(): test.TestOutcome {
     let inside = s.x >= 0 && s.y >= 0 && s.x + s.w <= size[0] && s.y + s.h <= size[1];
     got += (apart && inside).to_string() + " ";
   }
-  return test.assert_eq(got, "true true true true ");
+  test.assert_eq(got, "true true true true ")
 }
 
 function test_serve(): test.TestOutcome {
@@ -148,7 +148,7 @@ function test_serve(): test.TestOutcome {
   let stepped = breaker.step(g, 0.01);
   let c = colours_at("serve", W, H, view(arcade.PLAYING, stepped), [brick_point(W, H, 11), brick_point(W, H, 21), brick_point(W, H, 10), paddle, ball]);
   let got = same(c[0], ui.brick_color(2)) + " " + same(c[1], look.ink()) + " " + same(c[2], look.bg()) + " " + same(c[3], look.ink()) + " " + same(c[4], look.ink());
-  return test.assert_eq(got, "true true true true true");
+  test.assert_eq(got, "true true true true true")
 }
 
 function test_brick_kinds(): test.TestOutcome {
@@ -158,7 +158,7 @@ function test_brick_kinds(): test.TestOutcome {
   let bomb = [l.x0 + (bx * l.scale) as i32, l.y0 + (by * l.scale) as i32];
   let c = colours_at("busy", W, H, view(arcade.PLAYING, g), [brick_point(W, H, 20), brick_point(W, H, 21), brick_point(W, H, 22), brick_point(W, H, 23), bomb, brick_point(W, H, 26)]);
   let got = same(c[0], look.ink()) + " " + same(c[1], ui.brick_color(2)) + " " + same(c[2], ui.brick_color(3)) + " " + same(c[3], look.surface()) + " " + same(c[4], look.red()) + " " + same(c[5], look.muted());
-  return test.assert_eq(got, "true true true true true true");
+  test.assert_eq(got, "true true true true true true")
 }
 
 function test_last_life_is_red(): test.TestOutcome {
@@ -167,13 +167,13 @@ function test_last_life_is_red(): test.TestOutcome {
   let y = l.bar_y + arcade.dp(W, H, 2) * 7 + arcade.dp(W, H, 6) + arcade.dp(W, H, 3) * 7 / 2;
   let three = colours_at("lives", W, H, view(arcade.PLAYING, g), [[W / 2, y]]);
   let one = colours_at("last-life", W, H, view(arcade.PLAYING, breaker.Game { ...g, lives: 1 }), [[W / 2, y]]);
-  return test.assert_eq(same(three[0], look.ink()) + " " + same(one[0], look.red()), "true true");
+  test.assert_eq(same(three[0], look.ink()) + " " + same(one[0], look.red()), "true true")
 }
 
 function test_paused(): test.TestOutcome {
   let r = arcade.pause_card(W, H);
   let c = colours_at("paused", W, H, view(arcade.PAUSED, busy(W, H)), [[r.x + r.w / 2, r.y + r.h - arcade.dp(W, H, 14)]]);
-  return test.assert_eq(same(c[0], look.surface()), "true");
+  test.assert_eq(same(c[0], look.surface()), "true")
 }
 
 function test_ended(): test.TestOutcome {
@@ -181,7 +181,7 @@ function test_ended(): test.TestOutcome {
   let b = arcade.button(W, H);
   let v = ui.View { ...view(arcade.ENDED, g), place: 0 };
   let c = colours_at("ended", W, H, v, [[b.x + b.h / 2, b.y + b.h / 2], [5, 5]]);
-  return test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.bg()), "true true");
+  test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.bg()), "true true")
 }
 
 function test_small_and_wide_windows(): test.TestOutcome {
@@ -196,7 +196,7 @@ function test_small_and_wide_windows(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(n, 12);
+  test.assert_eq(n, 12)
 }
 
 function test_levels_draw(): test.TestOutcome {
@@ -207,7 +207,7 @@ function test_levels_draw(): test.TestOutcome {
     let c = colours_at("level-" + (k + 1).to_string(), W, H, view(arcade.PLAYING, g), [[0, 0]]);
     n += 1;
   }
-  return test.assert_eq(n, breaker.levels().len());
+  test.assert_eq(n, breaker.levels().len())
 }
 
 function test_icon(): test.TestOutcome {
@@ -219,7 +219,7 @@ function test_icon(): test.TestOutcome {
   }
   // The corner is transparent, and the paddle is white.
   let got = (f.pixel(2, 2) == 0).to_string() + " " + same(f.pixel(96, 192 * 75 / 100), look.ink()) + " " + same(f.pixel(96, 96), look.bg());
-  return test.assert_eq(got, "true true true");
+  test.assert_eq(got, "true true true")
 }
 
 function main(): i32 {
@@ -240,5 +240,5 @@ function main(): i32 {
   r = r.it("small and wide windows", test_small_and_wide_windows);
   r = r.it("each level draws", test_levels_draw);
   r = r.it("the icon", test_icon);
-  return r.finish();
+  r.finish()
 }

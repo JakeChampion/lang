@@ -7,7 +7,7 @@ function w32(own b: u8[], v: i32): u8[] {
   let out = b.append((v & 255) as u8);
   out = out.append((v >> 8 & 255) as u8);
   out = out.append((v >> 16 & 255) as u8);
-  return out.append((v >> 24 & 255) as u8);
+  out.append((v >> 24 & 255) as u8)
 }
 
 // `b` with NUL bytes at its end until it has `n` bytes.
@@ -16,7 +16,7 @@ function to(own b: u8[], n: i32): u8[] {
   while out.len() < n {
     out = out.append(0u8);
   }
-  return out;
+  out
 }
 
 function text(own b: u8[], s: string): u8[] {
@@ -24,7 +24,7 @@ function text(own b: u8[], s: string): u8[] {
   for c in s.as_bytes() {
     out = out.append(c);
   }
-  return out.append(0u8);
+  out.append(0u8)
 }
 
 function words(own b: u8[], vs: i32[]): u8[] {
@@ -32,7 +32,7 @@ function words(own b: u8[], vs: i32[]): u8[] {
   for v in vs {
     out = w32(out, v);
   }
-  return out;
+  out
 }
 
 // A property_info file. The root has the context default_prop and the
@@ -60,43 +60,43 @@ function info(): u8[] {
   b = words(to(b, 204), [124, 1, 288, 1, 292, 0, 0]);
   b = words(b, [140, 1, 296, 0, 0, 0, 0]);
   b = words(b, [156, 0, 0, 0, 0, 1, 300]);
-  return words(to(b, 288), [232, 188, 260, 172]);
+  words(to(b, 288), [232, 188, 260, 172])
 }
 
 function context(name: string): string {
-  return property.info_context(info(), name).unwrap_or("none");
+  property.info_context(info(), name).unwrap_or("none")
 }
 
 function test_info_exact(): test.TestOutcome {
-  return test.assert_eq(context("persist.sys.timezone"), "timezone_prop");
+  test.assert_eq(context("persist.sys.timezone"), "timezone_prop")
 }
 
 function test_info_node(): test.TestOutcome {
-  return test.assert_eq(context("persist.sys.locale") + " " + context("persist.sys.timezone.x"), "system_prop system_prop");
+  test.assert_eq(context("persist.sys.locale") + " " + context("persist.sys.timezone.x"), "system_prop system_prop")
 }
 
 function test_info_root(): test.TestOutcome {
-  return test.assert_eq(context("persist.other") + " " + context("x"), "default_prop default_prop");
+  test.assert_eq(context("persist.other") + " " + context("x"), "default_prop default_prop")
 }
 
 function test_info_prefix(): test.TestOutcome {
-  return test.assert_eq(context("ro.build.id") + " " + context("ro.a"), "timezone_prop default_prop");
+  test.assert_eq(context("ro.build.id") + " " + context("ro.a"), "timezone_prop default_prop")
 }
 
 function test_info_version(): test.TestOutcome {
   let b = words([], [2, 2]);
-  return test.assert_eq(property.info_context(b, "x").is_none(), true);
+  test.assert_eq(property.info_context(b, "x").is_none(), true)
 }
 
 const CONTEXTS: string = "# a comment\n*\tdefault_prop\npersist.sys.   system_prop   string\npersist.sys.timezone timezone_prop\n\n";
 
 function text_context(name: string): string {
-  return property.text_context(CONTEXTS, name).unwrap_or("none");
+  property.text_context(CONTEXTS, name).unwrap_or("none")
 }
 
 function test_text_context(): test.TestOutcome {
   let got = text_context("persist.sys.timezone") + " " + text_context("persist.sys.locale") + " " + text_context("ro.x");
-  return test.assert_eq(got, "timezone_prop system_prop default_prop");
+  test.assert_eq(got, "timezone_prop system_prop default_prop")
 }
 
 // A property area. The root has the children persist and, to its left, ro.
@@ -122,29 +122,29 @@ function area(): u8[] {
   b = text(b, "the value is long");
   b = w32(to(b, 128 + 444 + 60), 108);
   b = text(to(b, 128 + 444 + 96), "ro.build.id");
-  return text(to(b, 128 + 444 + 108), "a value of more than 92 bytes");
+  text(to(b, 128 + 444 + 108), "a value of more than 92 bytes")
 }
 
 function value(name: string): string {
-  return property.area_value(area(), name).unwrap_or("none");
+  property.area_value(area(), name).unwrap_or("none")
 }
 
 function test_area_short(): test.TestOutcome {
-  return test.assert_eq(value("persist.sys.timezone") + " " + value("persist.sys.locale"), "Asia/Kolkata en-US");
+  test.assert_eq(value("persist.sys.timezone") + " " + value("persist.sys.locale"), "Asia/Kolkata en-US")
 }
 
 function test_area_long(): test.TestOutcome {
-  return test.assert_eq(value("ro.build.id"), "a value of more than 92 bytes");
+  test.assert_eq(value("ro.build.id"), "a value of more than 92 bytes")
 }
 
 function test_area_missing(): test.TestOutcome {
   let got = value("persist.sys") + " " + value("persist.sys.time") + " " + value("ro.build.id.x") + " " + value("") + " " + value("persist..x");
-  return test.assert_eq(got, "none none none none none");
+  test.assert_eq(got, "none none none none none")
 }
 
 function test_area_magic(): test.TestOutcome {
   let b = words([], [0, 0, 1, 2]);
-  return test.assert_eq(property.area_value(to(b, 160), "x").is_none(), true);
+  test.assert_eq(property.area_value(to(b, 160), "x").is_none(), true)
 }
 
 function main(): i32 {
@@ -159,5 +159,5 @@ function main(): i32 {
   r = r.it("an area gives a long value", test_area_long);
   r = r.it("an area gives none for a name that it does not have", test_area_missing);
   r = r.it("an area with a different magic gives none", test_area_magic);
-  return r.finish();
+  r.finish()
 }

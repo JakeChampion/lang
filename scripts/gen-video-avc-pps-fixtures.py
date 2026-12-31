@@ -189,7 +189,7 @@ def vectors(directory):
 def main():
     lines = ["// AVC PPS metadata from FFmpeg's independent coded-bitstream reader.", 'import "std/video/frame";',
              "pub struct Vector { name: string, sequence: string, bytes: string, values: i64[] }",
-             "pub struct Invalid { name: string, sequence: string, bytes: string, error: frame.VideoError }", "pub struct Prefix { name: string, sequence: string, bytes: string, values: i64[] }", "pub function vectors(): Vector[] {", "  return ["]
+             "pub struct Invalid { name: string, sequence: string, bytes: string, error: frame.VideoError }", "pub struct Prefix { name: string, sequence: string, bytes: string, values: i64[] }", "pub function vectors(): Vector[] {", "  ["]
     prefix_lines = []
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
@@ -206,14 +206,14 @@ def main():
                     prefix_lines.append(f'    Prefix {{ name: "{name}:{size}", sequence: "{sps.hex()}", bytes: "{prefix.hex()}", values: ['
                                         + ", ".join(f"{n}i64" for n in expected) + "] },")
 
-    lines += ["  ];", "}", "pub function prefixes(): Prefix[] {", "  return [", *prefix_lines, "  ];", "}", "pub function invalid(): Invalid[] {", "  return ["]
+    lines += ["  ]", "}", "pub function prefixes(): Prefix[] {", "  [", *prefix_lines, "  ]", "}", "pub function invalid(): Invalid[] {", "  ["]
     context = syntax.make(profile=66, poc=2).hex()
     for name, data, error in invalid():
         lines.append(f'    Invalid {{ name: "{name}", sequence: "{context}", bytes: "{data.hex()}", error: frame.{error} }},')
     for name, sps, pps, allowed in entropy_profiles():
         if not allowed:
             lines.append(f'    Invalid {{ name: "{name}", sequence: "{sps.hex()}", bytes: "{pps.hex()}", error: frame.Header }},')
-    lines += ["  ];", "}"]
+    lines += ["  ]", "}"]
     target = ROOT / "tests/stdlib/video_avc_pps_vectors.fern"
     target.write_text("\n".join(lines) + "\n")
     compiler = os.environ.get("FERN") or subprocess.check_output([str(ROOT / "bootstrap/bootstrap.sh"), "stage0"], text=True).strip()

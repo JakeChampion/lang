@@ -7,57 +7,57 @@ import "std/codec";
 import "std/string";
 
 function test_sha256_empty(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.sha256("".as_bytes())),
     "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  );
+  )
 }
 
 function test_sha256_abc(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.sha256("abc".as_bytes())),
     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
-  );
+  )
 }
 
 function test_sha256_pangram(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.sha256("The quick brown fox jumps over the lazy dog".as_bytes())),
     "d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592",
-  );
+  )
 }
 
 function test_sha256_bytes_len(): test.TestOutcome {
-  return test.assert_eq(crypto.sha256("abc".as_bytes()).len(), 32);
+  test.assert_eq(crypto.sha256("abc".as_bytes()).len(), 32)
 }
 
 function test_hmac_sha256(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.hmac_sha256("key".bytes(), "The quick brown fox jumps over the lazy dog".as_bytes())),
     "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8",
-  );
+  )
 }
 
 function test_hmac_bytes_len(): test.TestOutcome {
-  return test.assert_eq(crypto.hmac_sha256("key".as_bytes(), "msg".as_bytes()).len(), 32);
+  test.assert_eq(crypto.hmac_sha256("key".as_bytes(), "msg".as_bytes()).len(), 32)
 }
 
 function test_consteq(): test.TestOutcome {
-  return test.assert_true(
+  test.assert_true(
     crypto.consteq("abcdef".bytes(), "abcdef".bytes())
       && !crypto.consteq("abcdef".bytes(), "abcdeg".bytes())
       && !crypto.consteq("Xbcdef".bytes(), "abcdef".bytes())
       && !crypto.consteq("abc".bytes(), "abcd".bytes())
       && crypto.consteq("".bytes(), "".bytes()),
-  );
+  )
 }
 
 function test_hmac_verify(): test.TestOutcome {
   let mac = crypto.hmac_sha256("key".as_bytes(), "The quick brown fox jumps over the lazy dog".as_bytes());
-  return test.assert_true(
+  test.assert_true(
     crypto.hmac_sha256_verify("key".bytes(), "The quick brown fox jumps over the lazy dog".as_bytes(), mac)
       && !crypto.hmac_sha256_verify("wrongkey".bytes(), "The quick brown fox jumps over the lazy dog".as_bytes(), mac),
-  );
+  )
 }
 
 function test_hmac_verify_rejects_one_bit(): test.TestOutcome {
@@ -65,25 +65,25 @@ function test_hmac_verify_rejects_one_bit(): test.TestOutcome {
     return test.fail("bad hex");
   };
   let msg: [u8] = "The quick brown fox jumps over the lazy dog".as_bytes();
-  return test.assert_true(
+  test.assert_true(
     crypto.hmac_sha256_verify("key".bytes(), msg, mac)
       && !crypto.hmac_sha256_verify("key".bytes(), msg, mac.with(31, mac[31] ^ 1 as u8))
       && !crypto.hmac_sha256_verify("key".bytes(), msg, mac[0:31]),
-  );
+  )
 }
 
 function test_pbkdf2_c1(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.pbkdf2_sha256("password".as_bytes(), "salt".bytes(), 1, 32).unwrap_or([])),
     "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b",
-  );
+  )
 }
 
 function test_pbkdf2_c2(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.pbkdf2_sha256("password".as_bytes(), "salt".bytes(), 2, 32).unwrap_or([])),
     "ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43",
-  );
+  )
 }
 
 function test_pbkdf2_truncated(): test.TestOutcome {
@@ -94,10 +94,10 @@ function test_pbkdf2_truncated(): test.TestOutcome {
   if hex.encode(key) != "0848a03d7a18ead19929bff9c8d55af922c9a3c8ea43337611eedd9a675853837e14a164f925e21f3f1fb7fc7f2637" {
     return test.fail("long password, long salt and partial second block");
   }
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.pbkdf2_sha256("password".as_bytes(), "salt".bytes(), 1, 16).unwrap_or([])),
     "120fb6cffcf8b32c43e7225256c4f837",
-  );
+  )
 }
 
 function test_pbkdf2_verify(): test.TestOutcome {
@@ -111,7 +111,7 @@ function test_pbkdf2_verify(): test.TestOutcome {
     return test.fail("wrong password accepted");
   }
   let tampered = stored.with(31, stored[31] ^ 1 as u8);
-  return test.assert_false(crypto.pbkdf2_sha256_verify("password".as_bytes(), "salt".bytes(), 1, tampered));
+  test.assert_false(crypto.pbkdf2_sha256_verify("password".as_bytes(), "salt".bytes(), 1, tampered))
 }
 
 function __hkdf_byte_rep(b: i32, n: i32): u8[] {
@@ -121,7 +121,7 @@ function __hkdf_byte_rep(b: i32, n: i32): u8[] {
     a = a.append(b as u8);
     i += 1;
   }
-  return a;
+  a
 }
 
 function test_hkdf_tc1(): test.TestOutcome {
@@ -134,19 +134,19 @@ function test_hkdf_tc1(): test.TestOutcome {
     240 as u8, 241 as u8, 242 as u8, 243 as u8, 244 as u8,
     245 as u8, 246 as u8, 247 as u8, 248 as u8, 249 as u8,
   ];
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.hkdf_sha256(salt, ikm, info, 42).unwrap_or([])),
     "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
-  );
+  )
 }
 
 function test_hkdf_tc3_empty(): test.TestOutcome {
   let ikm = __hkdf_byte_rep(11, 22);
   let e: u8[] = [];
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.hkdf_sha256(e, ikm, e, 42).unwrap_or([])),
     "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8",
-  );
+  )
 }
 
 function test_hkdf_expand_matches_oneshot(): test.TestOutcome {
@@ -160,7 +160,7 @@ function test_hkdf_expand_matches_oneshot(): test.TestOutcome {
   let Ok(combined) = crypto.hkdf_sha256(salt, ikm, info, 40) else {
     return test.fail("combined HKDF refused 40 bytes");
   };
-  return test.assert_true(crypto.consteq(expanded, combined));
+  test.assert_true(crypto.consteq(expanded, combined))
 }
 
 // One keyed state gives the RFC 4231 MAC of each message, and again on reuse.
@@ -179,10 +179,10 @@ function test_hmac_key_reuse(): test.TestOutcome {
     return test.fail("sha256 test case 6");
   }
   let k384 = crypto.hmac_sha384_key("Jefe".bytes());
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(k384.mac(msg)),
     "af45d2e376484031617f78d2b58a6b1b9c7ef464f5a01b47e42ec3736322445e8e2240ca5e69e2c78b3239ecfab21649",
-  );
+  )
 }
 
 // A keyed pseudorandom key expands to the RFC 5869 output and keeps its bounds.
@@ -210,7 +210,7 @@ function test_hmac_key_hkdf_expand(): test.TestOutcome {
   if k.hkdf_expand(info, 0).is_ok() || k.hkdf_expand(info, 255 * 32 + 1).is_ok() {
     return test.fail("length bounds");
   }
-  return test.assert_true(k.hkdf_expand(info, 255 * 32).is_ok());
+  test.assert_true(k.hkdf_expand(info, 255 * 32).is_ok())
 }
 
 function test_hmac_sha384_rfc4231(): test.TestOutcome {
@@ -220,17 +220,17 @@ function test_hmac_sha384_rfc4231(): test.TestOutcome {
   if hex.encode(crypto.hmac_sha384("Jefe".bytes(), "what do ya want for nothing?".bytes())) != "af45d2e376484031617f78d2b58a6b1b9c7ef464f5a01b47e42ec3736322445e8e2240ca5e69e2c78b3239ecfab21649" {
     return test.fail("test case 2");
   }
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.hmac_sha384(__hkdf_byte_rep(0xaa, 131), "Test Using Larger Than Block-Size Key - Hash Key First".bytes())),
     "4ece084485813e9088d2c63a041bc5b44f9ef1012a2b588f3cd11f05033ac4c60c2ef6ab4030fe8296248df163f44952",
-  );
+  )
 }
 
 function test_hmac_sha256_bytes_message(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.hmac_sha256(__hkdf_byte_rep(0x0b, 20), "Hi There".bytes())),
     "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
-  );
+  )
 }
 
 function test_hkdf_sha384(): test.TestOutcome {
@@ -248,18 +248,18 @@ function test_hkdf_sha384(): test.TestOutcome {
   if hex.encode(crypto.hkdf_sha384_extract(e, ikm)) != "10e40cf072a4c5626e43dd22c1cf727d4bb140975c9ad0cbc8e45b40068f8f0ba57cdb598af9dfa6963a96899af047e5" {
     return test.fail("empty salt");
   }
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(crypto.hkdf_sha384_expand(prk, info, 100).unwrap_or([])),
     "9b5097a86038b805309076a44b3a9f38063e25b516dcbf369f394cfab43685f748b6457763e4f0204fc5d95d1da3e62587b22eb8943d0fab6bb631a2fe9df1a68c6ce5d56116a52005b3f122b88b39b7251fcd6c44d3ef25f20ed96802bf1b2c1d98bf74",
-  );
+  )
 }
 
 function __a3x200(): u8[] {
-  return __hkdf_byte_rep(0xa3, 200);
+  __hkdf_byte_rep(0xa3, 200)
 }
 
 function __sha3_256_of(b: u8[]): string {
-  return hex.encode(crypto.sha3_256_new().update(b).finish());
+  hex.encode(crypto.sha3_256_new().update(b).finish())
 }
 
 function test_sha3_one_shots(): test.TestOutcome {
@@ -276,7 +276,7 @@ function test_sha3_one_shots(): test.TestOutcome {
   if hex.encode(crypto.sha3_512(abc)) != "b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0" {
     return test.fail("sha3-512");
   }
-  return test.assert_eq(hex.encode(crypto.sha3_512_new().update("ab".as_bytes()).update("c".as_bytes()).finish()), hex.encode(crypto.sha3_512(abc)));
+  test.assert_eq(hex.encode(crypto.sha3_512_new().update("ab".as_bytes()).update("c".as_bytes()).finish()), hex.encode(crypto.sha3_512(abc)))
 }
 
 function rejected_length(r: Result[u8[], crypto.ShakeError], wanted: i32): bool {
@@ -285,7 +285,7 @@ function rejected_length(r: Result[u8[], crypto.ShakeError], wanted: i32): bool 
       return n == wanted;
     }
   }
-  return false;
+  false
 }
 
 function test_shake128_empty(): test.TestOutcome {
@@ -302,7 +302,7 @@ function test_shake128_empty(): test.TestOutcome {
   if __sha3_256_of(crypto.shake128(e, 200).unwrap_or([])) != "0d8eb608fbb0c0196e2bb58ecd41e47aac9fbfbc2334e02e5d5a5767bf0a4d88" {
     return test.fail("200 bytes");
   }
-  return test.assert_eq(__sha3_256_of(crypto.shake128(e, 512).unwrap_or([])), "783f768321fcc797b69ca9dc323343dbb776263d96e4c40e6c3b48678f355931");
+  test.assert_eq(__sha3_256_of(crypto.shake128(e, 512).unwrap_or([])), "783f768321fcc797b69ca9dc323343dbb776263d96e4c40e6c3b48678f355931")
 }
 
 function test_shake128_a3(): test.TestOutcome {
@@ -312,7 +312,7 @@ function test_shake128_a3(): test.TestOutcome {
   if __sha3_256_of(crypto.shake128(__a3x200(), 200).unwrap_or([])) != "74aa9a100299230f02a2a0a01e12f18b58f324e3decca4468d4c684201085f4d" {
     return test.fail("200 bytes");
   }
-  return test.assert_eq(__sha3_256_of(crypto.shake128(__a3x200(), 512).unwrap_or([])), "70ee622999bda44af5ef3bb03a4afb254e0973e12d8d6b3382e0613cfc8efc23");
+  test.assert_eq(__sha3_256_of(crypto.shake128(__a3x200(), 512).unwrap_or([])), "70ee622999bda44af5ef3bb03a4afb254e0973e12d8d6b3382e0613cfc8efc23")
 }
 
 function test_shake256_empty(): test.TestOutcome {
@@ -329,7 +329,7 @@ function test_shake256_empty(): test.TestOutcome {
   if __sha3_256_of(crypto.shake256(e, 200).unwrap_or([])) != "8f3e5ca710dda92d2d0dbfa8ee2d796ffdfca88bc43b97e1860e9ae24773ea03" {
     return test.fail("200 bytes");
   }
-  return test.assert_eq(__sha3_256_of(crypto.shake256(e, 512).unwrap_or([])), "f758de459963f104daad27582204ddb6730c73b12dfbb359a10d97ed77ffd09b");
+  test.assert_eq(__sha3_256_of(crypto.shake256(e, 512).unwrap_or([])), "f758de459963f104daad27582204ddb6730c73b12dfbb359a10d97ed77ffd09b")
 }
 
 function test_shake256_a3(): test.TestOutcome {
@@ -339,7 +339,7 @@ function test_shake256_a3(): test.TestOutcome {
   if __sha3_256_of(crypto.shake256(__a3x200(), 200).unwrap_or([])) != "efbb3e2319365b90f450f45a67944e009e2e0b629cf2a017cbf6c2ecdf225572" {
     return test.fail("200 bytes");
   }
-  return test.assert_eq(__sha3_256_of(crypto.shake256(__a3x200(), 512).unwrap_or([])), "2730489e394c59f24db0aa5275070ec976a5e81f17599cb4c28149603ae10a09");
+  test.assert_eq(__sha3_256_of(crypto.shake256(__a3x200(), 512).unwrap_or([])), "2730489e394c59f24db0aa5275070ec976a5e81f17599cb4c28149603ae10a09")
 }
 
 function test_output_bounds(): test.TestOutcome {
@@ -377,7 +377,7 @@ function test_output_bounds(): test.TestOutcome {
   let Ok((empty, next)) = reader.try_squeeze(0) else {
     return test.fail("zero reader count");
   };
-  return test.assert_true(empty.len() == 0 && next.squeeze(1).0[0] == first[0]);
+  test.assert_true(empty.len() == 0 && next.squeeze(1).0[0] == first[0])
 }
 
 function test_shake_streaming(): test.TestOutcome {
@@ -392,7 +392,7 @@ function test_shake_streaming(): test.TestOutcome {
     r = next.1;
     i += 1;
   }
-  return test.assert_eq(hex.encode(out), hex.encode(crypto.shake128(msg, 512).unwrap_or([])));
+  test.assert_eq(hex.encode(out), hex.encode(crypto.shake128(msg, 512).unwrap_or([])))
 }
 
 function test_totp_rfc6238(): test.TestOutcome {
@@ -406,7 +406,7 @@ function test_totp_rfc6238(): test.TestOutcome {
   if crypto.totp_sha256(key, 20000000000, 30, 8) != 77737706 {
     return test.fail("T=2e10");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_hotp_and_digits(): test.TestOutcome {
@@ -414,7 +414,7 @@ function test_hotp_and_digits(): test.TestOutcome {
   if crypto.hotp_sha256(key, 1, 8) != 46119246 {
     return test.fail("hotp c=1");
   }
-  return test.assert_eq(crypto.hotp_sha256(key, 1, 6), 46119246 % 1000000);
+  test.assert_eq(crypto.hotp_sha256(key, 1, 6), 46119246 % 1000000)
 }
 
 function test_erase_accepts_owned_bytes(): test.TestOutcome {
@@ -426,7 +426,7 @@ function test_erase_accepts_owned_bytes(): test.TestOutcome {
   let empty = __alloc_u8(0);
   crypto.erase(empty);
   crypto.erase([7 as u8]);
-  return test.pass();
+  test.pass()
 }
 
 function test_erase_accepts_owned_words(): test.TestOutcome {
@@ -437,7 +437,7 @@ function test_erase_accepts_owned_words(): test.TestOutcome {
   let lanes: u64[] = [];
   crypto.erase(lanes);
   crypto.erase([0.5, 1.5]);
-  return test.pass();
+  test.pass()
 }
 
 function test_hotp_ten_digits(): test.TestOutcome {
@@ -448,7 +448,7 @@ function test_hotp_ten_digits(): test.TestOutcome {
       return test.fail("counter " + c.to_string() + ": 10 digits gave " + full.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_pbkdf2_verify_limits(): test.TestOutcome {
@@ -467,7 +467,7 @@ function test_pbkdf2_verify_limits(): test.TestOutcome {
       return test.fail("accepted " + count.to_string() + " iterations");
     }
   }
-  return test.assert_true(crypto.pbkdf2_sha256_verify(password, salt, 1, hash));
+  test.assert_true(crypto.pbkdf2_sha256_verify(password, salt, 1, hash))
 }
 
 function main(): i32 {
@@ -506,7 +506,7 @@ function main(): i32 {
   r = r.it("shake streaming", test_shake_streaming);
   r = r.it("erase accepts owned bytes", test_erase_accepts_owned_bytes);
   r = r.it("erase accepts owned words", test_erase_accepts_owned_words);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

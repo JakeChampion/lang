@@ -19,7 +19,7 @@ pub opaque struct Pass { term: i32, delta: i32, wa: i32, wb: i32, history: i32[]
 function weight(value: u8): i32 {
   let signed = if value >= 128u8 { value as i32 - 256 } else { value as i32 };
   let restored = signed * 8;
-  return if restored > 0 { restored + (restored + 64 >> 7) } else { restored };
+  if restored > 0 { restored + (restored + 64 >> 7) } else { restored }
 }
 
 function signed_log(input: [u8], at: i32): Result[i32, pcm.AudioError] {
@@ -28,11 +28,11 @@ function signed_log(input: [u8], at: i32): Result[i32, pcm.AudioError] {
   if value < -8192 || value > 8192 {
     return Err(pcm.Header);
   }
-  return Ok(entropy.expand(value));
+  Ok(entropy.expand(value))
 }
 
 function valid_term(term: i32, channels: i32): bool {
-  return term != 0 && term >= -3 && (term <= 8 || term >= 17) && term <= 18 && (channels != 1 || term > 0);
+  term != 0 && term >= -3 && (term <= 8 || term >= 17) && term <= 18 && (channels != 1 || term > 0)
 }
 
 pub function terms(input: [u8], channels: i32): Result[Pass[], pcm.AudioError] {
@@ -48,7 +48,7 @@ pub function terms(input: [u8], channels: i32): Result[Pass[], pcm.AudioError] {
     }
     out = out.append(Pass { term: term, delta: value >> 5, wa: 0, wb: 0, history: pcm.zeros(16) });
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function weights(input: [u8], channels: i32, own passes: Pass[]): Result[Pass[], pcm.AudioError] {
@@ -60,7 +60,7 @@ pub function weights(input: [u8], channels: i32, own passes: Pass[]): Result[Pas
     let pass = passes[index];
     passes = passes.with(index, Pass { ...pass, wa: weight(input[i * channels]), wb: if channels == 2 { weight(input[i * channels + 1]) } else { 0 } });
   }
-  return Ok(passes);
+  Ok(passes)
 }
 
 function history_slot(term: i32, channels: i32, index: i32): i32 {
@@ -70,7 +70,7 @@ function history_slot(term: i32, channels: i32, index: i32): i32 {
   if term < 0 {
     return index * 8;
   }
-  return index % channels * 8 + index / channels;
+  index % channels * 8 + index / channels
 }
 
 function history(input: [u8], at: i32, channels: i32, pass: Pass): Result[(i32, Pass), pcm.AudioError] {
@@ -82,7 +82,7 @@ function history(input: [u8], at: i32, channels: i32, pass: Pass): Result[(i32, 
   for i in 0..count {
     saved = saved.with(history_slot(pass.term, channels, i), signed_log(input, at + i * 2)?);
   }
-  return Ok((at + count * 2, Pass { ...pass, history: saved }));
+  Ok((at + count * 2, Pass { ...pass, history: saved }))
 }
 
 pub function samples(input: [u8], channels: i32, own passes: Pass[]): Result[Pass[], pcm.AudioError] {
@@ -97,7 +97,7 @@ pub function samples(input: [u8], channels: i32, own passes: Pass[]): Result[Pas
   if at != input.len() {
     return Err(pcm.Header);
   }
-  return Ok(passes);
+  Ok(passes)
 }
 
 function apply(weight: i32, source: i32): i32 {
@@ -113,7 +113,7 @@ function apply(weight: i32, source: i32): i32 {
   }
   let lower = (source & 65535) * weight >> 9;
   let upper = ((source & -65536) >> 9) * weight;
-  return lower + upper + 1 >> 1;
+  lower + upper + 1 >> 1
 }
 
 function update(weight: i32, delta: i32, source: i32, residual: i32, clipped: bool): i32 {
@@ -129,7 +129,7 @@ function update(weight: i32, delta: i32, source: i32, residual: i32, clipped: bo
       }
     }
   }
-  return result;
+  result
 }
 
 function positive_mono(own output: i32[], frames: i32, pass: Pass): i32[] {
@@ -147,7 +147,7 @@ function positive_mono(own output: i32[], frames: i32, pass: Pass): i32[] {
     a = value;
     output = output.with(i, value);
   }
-  return output;
+  output
 }
 
 function positive_stereo(own output: i32[], frames: i32, pass: Pass): i32[] {
@@ -173,7 +173,7 @@ function positive_stereo(own output: i32[], frames: i32, pass: Pass): i32[] {
     b0 = b;
     output = output.with(i * 2, a).with(i * 2 + 1, b);
   }
-  return output;
+  output
 }
 
 function positive_delay(own output: i32[], frames: i32, channels: i32, pass: Pass): i32[] {
@@ -201,14 +201,14 @@ function positive_delay(own output: i32[], frames: i32, channels: i32, pass: Pas
     read_at = read_at + 1 & 7;
     write_at = write_at + 1 & 7;
   }
-  return output;
+  output
 }
 
 function positive(own output: i32[], frames: i32, channels: i32, pass: Pass): i32[] {
   if pass.term <= 8 {
     return positive_delay(output, frames, channels, pass);
   }
-  return if channels == 1 { positive_mono(output, frames, pass) } else { positive_stereo(output, frames, pass) };
+  if channels == 1 { positive_mono(output, frames, pass) } else { positive_stereo(output, frames, pass) }
 }
 
 function negative(own output: i32[], frames: i32, pass: Pass): i32[] {
@@ -243,7 +243,7 @@ function negative(own output: i32[], frames: i32, pass: Pass): i32[] {
     }
     output = output.with(i * 2, l).with(i * 2 + 1, r);
   }
-  return output;
+  output
 }
 
 pub function restore(own output: i32[], frames: i32, channels: i32, passes: Pass[]): Result[i32[], pcm.AudioError] {
@@ -253,6 +253,6 @@ pub function restore(own output: i32[], frames: i32, channels: i32, passes: Pass
   for pass in passes {
     output = if pass.term > 0 { positive(output, frames, channels, pass) } else { negative(output, frames, pass) };
   }
-  return Ok(output);
+  Ok(output)
 }
 ```

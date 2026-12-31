@@ -16,7 +16,7 @@ function parse_list(spec: string): (i32, i32)[] {
       out = out.append((n, n));
     }
   }
-  return out;
+  out
 }
 
 function selected(pos: i32, ranges: (i32, i32)[]): bool {
@@ -26,7 +26,7 @@ function selected(pos: i32, ranges: (i32, i32)[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function cut_fields(line: string, delim: string, ranges: (i32, i32)[]): string {
@@ -40,7 +40,7 @@ function cut_fields(line: string, delim: string, ranges: (i32, i32)[]): string {
       picked = picked.append(fields[i]);
     }
   }
-  return picked.join(delim);
+  picked.join(delim)
 }
 
 function cut_chars(line: string, ranges: (i32, i32)[]): string {
@@ -55,11 +55,11 @@ function cut_chars(line: string, ranges: (i32, i32)[]): string {
     i = end;
     position += 1;
   }
-  return out;
+  out
 }
 
 function slurp(path: string): string {
-  return io.read_input(path).unwrap_or("");
+  io.read_input(path).unwrap_or("")
 }
 
 function main(): i32 {
@@ -107,5 +107,5 @@ function main(): i32 {
       }
     }
   }
-  return 0;
+  0
 }

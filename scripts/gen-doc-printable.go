@@ -27,5 +27,5 @@ func main() {
 	fmt.Printf("// Unicode version: %s. Reference: `strconv.IsPrint`.\n", unicode.Version)
 	fmt.Println("//")
 	fmt.Println("// Each pair is an inclusive range of six-digit hexadecimal scalars.")
-	fmt.Printf("pub function printable_ranges(): string {\n  return %q;\n}\n", ranges.String())
+	fmt.Printf("pub function printable_ranges(): string {\n  %q\n}\n", ranges.String())
 }

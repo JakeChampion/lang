@@ -13,5 +13,5 @@ pub function main(): i32 {
   dependencies.run(output);
   instructions.run(output);
   print("current retained helper controls passed");
-  return 0;
+  0
 }

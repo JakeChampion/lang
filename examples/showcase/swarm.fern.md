@@ -35,7 +35,7 @@ fip function seed(index: i32, salt: i32): f64 {
   let value = index as u32 * 747796405 + salt as u32 * 2891336453 ^ 277803737;
   value = (value ^ value >> 16) * 2246822519;
   value = value ^ value >> 13;
-  return (value & 65535) as f64 / 65535.0;
+  (value & 65535) as f64 / 65535.0
 }
 ```
 
@@ -64,7 +64,7 @@ pub function particle(index: i32, seconds: f64, px: f64, py: f64, force: f64, en
   let weight = force.max(-1.0).min(1.0) * 0.16 / (0.16 + dx * dx + dy * dy);
   x = (x + dx * weight * 0.55).max(0.0).min(1.0);
   y = (y + dy * weight * 0.55).max(0.0).min(1.0);
-  return (x * 65535.0) as i32 << 16 | (y * 65535.0) as i32;
+  (x * 65535.0) as i32 << 16 | (y * 65535.0) as i32
 }
 ```
 
@@ -88,7 +88,7 @@ pub function sample(frame: i32, rate: i32, tone: f64): f64 {
   let phase = seconds - beat as f64 * 0.5;
   let ratio = ((): f64 => {
     let __lm9_15 = beat % 4;
-    return ((): f64 => {
+    ((): f64 => {
       if __lm9_15 == 1 {
         return 1.5;
       } else {
@@ -102,13 +102,13 @@ pub function sample(frame: i32, rate: i32, tone: f64): f64 {
           }
         }
       }
-    })();
+    })()
   })();
   let frequency = tone.max(110.0).min(440.0) * ratio;
   let envelope = (phase * 200.0).min(1.0) * ((0.5 - phase) * 100.0).min(1.0) * (-phase * 6.0).exp();
   let fundamental = (TAU * frequency * phase).sin();
   let harmony = (TAU * frequency * 1.5 * phase).sin() * 0.22 + (TAU * frequency * 2.0 * phase).sin() * 0.12;
-  return ((fundamental + harmony) * envelope * 0.28).max(-1.0).min(1.0);
+  ((fundamental + harmony) * envelope * 0.28).max(-1.0).min(1.0)
 }
 ```
 
@@ -120,7 +120,7 @@ The minimal WASI import reports a process exit as an error. The kernel performs 
 ```fern
 <<Command entry>>=
 function main(): i32 {
-  return 0;
+  0
 }
 ```
 

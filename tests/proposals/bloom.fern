@@ -19,25 +19,25 @@ function bloom_new(nbits: i32, k: i32): Bloom {
     w = w.append(0 as u32);
     i += 1;
   }
-  return Bloom { words: w, nbits: nwords * 32, k: k, added: 0 };
+  Bloom { words: w, nbits: nwords * 32, k: k, added: 0 }
 }
 
 function bit_index(b: Bloom, s: string, i: i32): i32 {
   let h1 = s.hash_fnv32();
   let h2 = s.hash_djb2();
   let combined = h1 + i as u32 * h2;
-  return (combined % (b.nbits as u32)) as i32;
+  (combined % (b.nbits as u32)) as i32
 }
 
 function get_bit(b: Bloom, i: i32): bool {
   let word = b.words[i / 32];
-  return (word >> (i % 32) as u32 & 1 as u32) == 1 as u32;
+  (word >> (i % 32) as u32 & 1 as u32) == 1 as u32
 }
 
 function set_bit(b: Bloom, i: i32): Bloom {
   let wi = i / 32;
   let mask = 1 as u32 << (i % 32) as u32;
-  return Bloom { ...b, words: b.words.with(wi, b.words[wi] | mask) };
+  Bloom { ...b, words: b.words.with(wi, b.words[wi] | mask) }
 }
 
 function bloom_add(b0: Bloom, s: string): Bloom {
@@ -47,7 +47,7 @@ function bloom_add(b0: Bloom, s: string): Bloom {
     b = set_bit(b, bit_index(b, s, i));
     i += 1;
   }
-  return Bloom { ...b, added: b.added + 1 };
+  Bloom { ...b, added: b.added + 1 }
 }
 
 function might_contain(b: Bloom, s: string): bool {
@@ -58,7 +58,7 @@ function might_contain(b: Bloom, s: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function popcount_bits(b: Bloom): i32 {
@@ -68,7 +68,7 @@ function popcount_bits(b: Bloom): i32 {
     total = total + b.words[i].count_ones() as i32;
     i += 1;
   }
-  return total;
+  total
 }
 
 function count_bits_by_hand(b: Bloom): i32 {
@@ -80,11 +80,11 @@ function count_bits_by_hand(b: Bloom): i32 {
     }
     i += 1;
   }
-  return total;
+  total
 }
 
 function fill_permille(b: Bloom): i32 {
-  return popcount_bits(b) * 1000 / b.nbits;
+  popcount_bits(b) * 1000 / b.nbits
 }
 
 function estimated_fp_permille(b: Bloom): i32 {
@@ -95,7 +95,7 @@ function estimated_fp_permille(b: Bloom): i32 {
     acc = acc * fill / 1000;
     i += 1;
   }
-  return acc;
+  acc
 }
 
 function measured_fp_permille(b: Bloom, probes: string[]): i32 {
@@ -107,7 +107,7 @@ function measured_fp_permille(b: Bloom, probes: string[]): i32 {
     }
     i += 1;
   }
-  return hits * 1000 / probes.len();
+  hits * 1000 / probes.len()
 }
 
 function keys(prefix: string, n: i32): string[] {
@@ -117,7 +117,7 @@ function keys(prefix: string, n: i32): string[] {
     out = out.append(prefix + i.to_string());
     i += 1;
   }
-  return out;
+  out
 }
 
 function test_no_false_negatives(): test.TestOutcome {
@@ -139,7 +139,7 @@ function test_no_false_negatives(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_empty_filter_contains_nothing(): test.TestOutcome {
@@ -153,7 +153,7 @@ function test_empty_filter_contains_nothing(): test.TestOutcome {
       return test.fail("empty filter claimed to contain " + probes[i]);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_popcount_agrees_with_a_manual_count(): test.TestOutcome {
@@ -169,7 +169,7 @@ function test_popcount_agrees_with_a_manual_count(): test.TestOutcome {
         + " after " + (i + 1).to_string() + " inserts");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_more_bits_means_lower_fill(): test.TestOutcome {
@@ -189,7 +189,7 @@ function test_more_bits_means_lower_fill(): test.TestOutcome {
     }
     prev = f;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_measured_and_estimated_rates_agree(): test.TestOutcome {
@@ -212,7 +212,7 @@ function test_measured_and_estimated_rates_agree(): test.TestOutcome {
       + " and estimated " + estimated.to_string()
       + " per-mille disagree beyond the sampling band");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_reinsert_sets_no_new_bits(): test.TestOutcome {
@@ -227,7 +227,7 @@ function test_reinsert_sets_no_new_bits(): test.TestOutcome {
   if !might_contain(b, "hello") {
     return test.fail("re-inserted key went missing");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -254,5 +254,5 @@ function main(): i32 {
   r = r.it("more bits means lower fill", test_more_bits_means_lower_fill);
   r = r.it("measured and estimated rates agree", test_measured_and_estimated_rates_agree);
   r = r.it("reinsert sets no new bits", test_reinsert_sets_no_new_bits);
-  return r.finish();
+  r.finish()
 }

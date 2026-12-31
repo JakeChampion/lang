@@ -7,7 +7,7 @@ import "./fixtures/png_transparency" as fixtures;
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -19,11 +19,11 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function open(input: [u8], incremental: bool): Result[png.RowDecoder, png.DecoderError] {
-  return if incremental { png.open_incremental_rows(input, pixels.default_limits(), png.default_row_limits(), never) } else { png.open_rows(input, pixels.default_limits(), png.default_row_limits(), never) };
+  if incremental { png.open_incremental_rows(input, pixels.default_limits(), png.default_row_limits(), never) } else { png.open_rows(input, pixels.default_limits(), png.default_row_limits(), never) }
 }
 
 function goldens(): test.TestOutcome {
@@ -46,7 +46,7 @@ function goldens(): test.TestOutcome {
       return test.fail("sample transparency round trip");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function rows(): test.TestOutcome {
@@ -67,7 +67,7 @@ function rows(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -110,7 +110,7 @@ function limits(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function aliases(): test.TestOutcome {
@@ -143,7 +143,7 @@ function aliases(): test.TestOutcome {
       return test.fail("sample transparency aliases");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -156,7 +156,7 @@ function cancellation(): test.TestOutcome {
       let polls = cell_new(0);
       let counter = (): bool => {
         polls.set(polls.get() + 1);
-        return false;
+        false
       };
       if let Err(_) = baseline.read(4, counter) {
         return test.fail("sample transparency poll count");
@@ -168,7 +168,7 @@ function cancellation(): test.TestOutcome {
         let calls = cell_new(0);
         let cancel = (): bool => {
           calls.set(calls.get() + 1);
-          return calls.get() == stop;
+          calls.get() == stop
         };
         if !match decoder.read(4, cancel) { Err(png.DecoderCancelled) => true, _ => false } {
           return test.fail("sample transparency cancellation poll");
@@ -179,7 +179,7 @@ function cancellation(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function providers(): test.TestOutcome {
@@ -198,7 +198,7 @@ function providers(): test.TestOutcome {
         if !same(row.data, fixture.expected[y * stride:(y + 1) * stride]) {
           return Err("provider sample transparency pixels");
         }
-        return Ok(y + 1);
+        Ok(y + 1)
       }) else {
         return test.fail("sample transparency provider rows");
       };
@@ -207,7 +207,7 @@ function providers(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -220,7 +220,7 @@ function main(): i32 {
   suite = suite.it("sample transparency graph providers", providers);
   suite = suite.it("invalid sample keys reject before callbacks", malformed);
   suite = suite.it("key parser rejects invalid public shapes", key_shapes);
-  return suite.finish();
+  suite.finish()
 }
 
 function key_shapes(): test.TestOutcome {
@@ -237,7 +237,7 @@ function key_shapes(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
@@ -251,7 +251,7 @@ function malformed(): test.TestOutcome {
       let calls = cell_new(0);
       let consume = (value: i32, _row: pixels.Image): Result[i32, string] => {
         calls.set(calls.get() + 1);
-        return Ok(value + 1);
+        Ok(value + 1)
       };
       let result = if incremental { png.fold_incremental_rows(data, 0, 1, pixels.default_limits(), png.default_row_limits(), never, 0, consume) } else { png.fold_rows(data, 0, 1, pixels.default_limits(), png.default_row_limits(), never, 0, consume) };
       if !match result { Err(png.RowCodec(e)) => e == expected, _ => false } || calls.get() != 0 {
@@ -259,5 +259,5 @@ function malformed(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }

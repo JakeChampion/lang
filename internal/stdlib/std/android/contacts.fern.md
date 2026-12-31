@@ -54,7 +54,7 @@ const NAME: string = "display_name";
 
 // The app can read the contacts.
 pub function allowed(ctx: usize): bool {
-  return android.has_permission(ctx, PERMISSION);
+  android.has_permission(ctx, PERMISSION)
 }
 
 function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Result[string[], jni.JavaError] {
@@ -65,7 +65,7 @@ function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Result[
       out = out.append(name);
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function read(e: jni.Env, c: bindings.Classes, ctx: usize): Result[string[], jni.JavaError] {
@@ -82,7 +82,7 @@ function read(e: jni.Env, c: bindings.Classes, ctx: usize): Result[string[], jni
   }
   let found = rows(e, c, cursor);
   c.cursor.close(e, cursor)?;
-  return found;
+  found
 }
 
 // The name of each contact, in the order of the provider. A contact with
@@ -100,6 +100,6 @@ pub function names(ctx: usize): string[] {
     return [];
   };
   defer c.release(e);
-  return read(e, c, ctx).unwrap_or([]);
+  read(e, c, ctx).unwrap_or([])
 }
 ```

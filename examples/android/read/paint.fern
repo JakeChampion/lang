@@ -20,12 +20,12 @@ pub struct Theme { paper: i32, ink: i32, mark: i32, pick: i32, light: i32, night
 
 // Dark text on light paper.
 pub function day(): Theme {
-  return Theme { paper: draw.rgb(0xfb, 0xf8, 0xf1), ink: draw.rgb(0x1c, 0x1b, 0x1a), mark: draw.rgb(0xf3, 0xe4, 0xa6), pick: draw.rgb(0xb9, 0xd4, 0xf5), light: draw.rgb(0xc6, 0xe6, 0xb3), night: false };
+  Theme { paper: draw.rgb(0xfb, 0xf8, 0xf1), ink: draw.rgb(0x1c, 0x1b, 0x1a), mark: draw.rgb(0xf3, 0xe4, 0xa6), pick: draw.rgb(0xb9, 0xd4, 0xf5), light: draw.rgb(0xc6, 0xe6, 0xb3), night: false }
 }
 
 // Light text on dark paper.
 pub function night(): Theme {
-  return Theme { paper: draw.rgb(0x12, 0x12, 0x12), ink: draw.rgb(0xd8, 0xd4, 0xcc), mark: draw.rgb(0x3e, 0x36, 0x1c), pick: draw.rgb(0x1f, 0x3a, 0x5c), light: draw.rgb(0x24, 0x40, 0x22), night: true };
+  Theme { paper: draw.rgb(0x12, 0x12, 0x12), ink: draw.rgb(0xd8, 0xd4, 0xcc), mark: draw.rgb(0x3e, 0x36, 0x1c), pick: draw.rgb(0x1f, 0x3a, 0x5c), light: draw.rgb(0x24, 0x40, 0x22), night: true }
 }
 
 // A painter of the pages of one chapter at one size. `scale` is the count
@@ -45,17 +45,17 @@ pub struct Painter {
 }
 
 pub function new(scale: f64, theme: Theme): Painter {
-  return Painter { scale: scale, theme: theme, glyphs: map_new(512), pictures: map_new(16), held: 0i64, spine: -1, width: 0, height: 0 };
+  Painter { scale: scale, theme: theme, glyphs: map_new(512), pictures: map_new(16), held: 0i64, spine: -1, width: 0, height: 0 }
 }
 
 // The count of the bitmaps that the painter keeps.
 pub function (p: Painter) kept(): i32 {
-  return p.glyphs.len();
+  p.glyphs.len()
 }
 
 // The count of the pictures that the painter keeps.
 pub function (p: Painter) pictures_kept(): i32 {
-  return p.pictures.len();
+  p.pictures.len()
 }
 
 // `p` for the chapter `c`. The numbers of the faces and of the pictures
@@ -65,21 +65,21 @@ function (own p: Painter) of(c: book.Chapter): Painter {
   if p.spine == c.spine && p.width == c.shaped.width && p.height == c.shaped.height {
     return p;
   }
-  return Painter { ...p, glyphs: map_new(512), pictures: map_new(16), held: 0i64, spine: c.spine, width: c.shaped.width, height: c.shaped.height };
+  Painter { ...p, glyphs: map_new(512), pictures: map_new(16), held: 0i64, spine: c.spine, width: c.shaped.width, height: c.shaped.height }
 }
 
 // `units` units of the page in pixels of the frame.
 function (p: Painter) pixels(units: i32): f64 {
-  return units as f64 * p.scale / (page.UNIT as f64);
+  units as f64 * p.scale / (page.UNIT as f64)
 }
 
 function rounded(v: f64): i32 {
-  return (v + 0.5).floor() as i32;
+  (v + 0.5).floor() as i32
 }
 
 // The brightness of the colour `c`, from 0 to 255.
 function luma(c: css.Color): i32 {
-  return (c.r as i32 * 299 + c.g as i32 * 587 + c.b as i32 * 114) / 1000;
+  (c.r as i32 * 299 + c.g as i32 * 587 + c.b as i32 * 114) / 1000
 }
 
 // The pixel word of the colour `c` of a text.
@@ -88,18 +88,18 @@ function (p: Painter) color(c: css.Color): i32 {
   if c.a == 255u8 && (black || p.theme.night && luma(c) < 128) {
     return p.theme.ink;
   }
-  return draw.rgba(c.r as i32, c.g as i32, c.b as i32, c.a as i32);
+  draw.rgba(c.r as i32, c.g as i32, c.b as i32, c.a as i32)
 }
 
 // The style of the run `run` of the flow `f`, or of the block `block` for
 // the marker of a list item, or of a ruby. -1 is no style.
 function style_of(f: flow.Flow, run: i32, block: i32): i32 {
   let k = if run < -1 { f.rubies[-2 - run].style } else if run >= 0 && run < f.runs.len() { f.runs[run].style } else { f.blocks[block].style };
-  return if k >= 0 && k < f.styles.len() { k } else { -1 };
+  if k >= 0 && k < f.styles.len() { k } else { -1 }
 }
 
 function (p: Painter) color_of(f: flow.Flow, style: i32): i32 {
-  return if style < 0 { p.theme.ink } else { p.color(f.styles[style].color) };
+  if style < 0 { p.theme.ink } else { p.color(f.styles[style].color) }
 }
 
 // The picture `src` with each colour multiplied by its alpha, at `w` by
@@ -122,7 +122,7 @@ function fitted(src: book.Picture, w: i32, h: i32): draw.Image {
     }
     k += 4;
   }
-  return draw.Image { width: width, height: height, pixels: pixels }.scaled(w, h);
+  draw.Image { width: width, height: height, pixels: pixels }.scaled(w, h)
 }
 
 // Draws the picture `k` of `c` with its top left corner at (x, y), at `w`
@@ -144,7 +144,7 @@ function (own p: Painter) picture(fr: draw.Frame, c: book.Chapter, k: i32, x: i3
     let only: Map[i64, draw.Image] = map_new(16);
     return Painter { ...p, pictures: only.insert(key, img), held: size };
   }
-  return Painter { ...p, pictures: p.pictures.insert(key, img), held: p.held + size };
+  Painter { ...p, pictures: p.pictures.insert(key, img), held: p.held + size }
 }
 
 // `bm` after a turn by 90 degrees clockwise about its pen.
@@ -155,7 +155,7 @@ function turned(bm: truetype.Bitmap): truetype.Bitmap {
       out = out.with(y * bm.height + x, bm.coverage[(bm.height - 1 - x) * bm.width + y]);
     }
   }
-  return truetype.Bitmap { width: bm.height, height: bm.width, left: -bm.top - bm.height, top: bm.left, coverage: out };
+  truetype.Bitmap { width: bm.height, height: bm.width, left: -bm.top - bm.height, top: bm.left, coverage: out }
 }
 
 // The bitmap of the glyph `g` of the face `face` of `c`. Its pen is
@@ -169,14 +169,14 @@ function (own p: Painter) bitmap(c: book.Chapter, face: i32, g: i32, side: bool,
   let f = c.shaped.faces[face];
   let flat = f.shaper.font.render(g, p.pixels(f.size), sub as f64 / 4.0);
   let bm = if side { turned(flat) } else { flat };
-  return (Painter { ...p, glyphs: p.glyphs.insert(key, bm) }, bm);
+  (Painter { ...p, glyphs: p.glyphs.insert(key, bm) }, bm)
 }
 
 // The rectangle `b` of the lines of `c` in pixels from the top left corner
 // of the column: the left edge, the top, the width and the height.
 function (p: Painter) placed(c: book.Chapter, b: page.Box): (f64, f64, f64, f64) {
   let at = c.shaped.on_page(b);
-  return (p.pixels(at.x), p.pixels(at.y), p.pixels(at.width), p.pixels(at.height));
+  (p.pixels(at.x), p.pixels(at.y), p.pixels(at.width), p.pixels(at.height))
 }
 
 // Draws the glyphs and the pictures of the row `row` of `c`. (x0, y0) is
@@ -207,7 +207,7 @@ function (own p: Painter) ink(fr: draw.Frame, c: book.Chapter, row: i32, block: 
       fr.mask(left + bm.left, top + bm.top, bm.width, bm.height, bm.coverage, p.color_of(f, style_of(f, ink.runs[j], block)));
     }
   }
-  return p;
+  p
 }
 
 // Draws the lines at the right of the text of the row `row` of `c`, which
@@ -266,7 +266,7 @@ function (own p: Painter) row(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32
   let y = rounded(y0 as f64 + dy);
   let w = rounded(dw);
   let h = rounded(dh);
-  return match b.kind {
+  match b.kind {
     flow.Picture => p.picture(fr, c, b.picture, x, y, w, h),
     flow.Rule => {
       let thick = rounded(p.scale).max(1);
@@ -281,7 +281,7 @@ function (own p: Painter) row(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32
       }
       p.ink(fr, c, row, r.block, x0, y0)
     },
-  };
+  }
 }
 
 // Draws the page `k` of `c` on `fr`. (x0, y0) is the top left corner of
@@ -295,5 +295,5 @@ pub function (own p: Painter) page(fr: draw.Frame, c: book.Chapter, k: i32, x0: 
   for row in c.pages.starts[k]..c.pages.starts[k + 1] {
     p = p.row(fr, c, row, x0, y0);
   }
-  return p;
+  p
 }

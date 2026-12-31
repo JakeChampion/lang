@@ -7,7 +7,7 @@ pub function parse_stdin(driver: string): ast.Module {
   let src = read_stdin(driver);
   let mod = parser.parse_module(lexer.tokenize(src));
   let _unresolved = parser.warn_unresolved_imports(mod, driver);
-  return mod;
+  mod
 }
 
 pub function read_stdin(driver: string): string {

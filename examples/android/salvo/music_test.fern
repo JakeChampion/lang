@@ -11,7 +11,7 @@ function loudest(samples: [i32]): i32 {
   for v in samples {
     most = most.max(v.abs());
   }
-  return most;
+  most
 }
 
 function test_songs(): test.TestOutcome {
@@ -28,7 +28,7 @@ function test_songs(): test.TestOutcome {
       p = next;
     }
   }
-  return test.assert_eq(bad, "");
+  test.assert_eq(bad, "")
 }
 
 function test_pieces_join(): test.TestOutcome {
@@ -42,17 +42,17 @@ function test_pieces_join(): test.TestOutcome {
     let v = if k < first.len() { first[k] } else { second[k - first.len()] };
     same = same && v == all[k];
   }
-  return test.assert_eq(same, true);
+  test.assert_eq(same, true)
 }
 
 function test_no_song(): test.TestOutcome {
   let (samples, _) = music.played(music.silent(), 500, RATE);
-  return test.assert_eq(samples.len().to_string() + " " + loudest(samples).to_string(), "1000 0");
+  test.assert_eq(samples.len().to_string() + " " + loudest(samples).to_string(), "1000 0")
 }
 
 function test_song_starts_one_time(): test.TestOutcome {
   let (_, p) = music.played(music.with_song(music.silent(), 1), 500, RATE);
-  return test.assert_eq(music.with_song(p, 1).at.to_string() + " " + music.with_song(p, 2).at.to_string(), "500 0");
+  test.assert_eq(music.with_song(p, 1).at.to_string() + " " + music.with_song(p, 2).at.to_string(), "500 0")
 }
 
 function test_each_sound(): test.TestOutcome {
@@ -64,7 +64,7 @@ function test_each_sound(): test.TestOutcome {
       bad += " " + bit.to_string() + "=" + most.to_string();
     }
   }
-  return test.assert_eq(bad, "");
+  test.assert_eq(bad, "")
 }
 
 function test_sounds_end(): test.TestOutcome {
@@ -75,7 +75,7 @@ function test_sounds_end(): test.TestOutcome {
     let (_, next) = music.played(q, 4000, RATE);
     q = next;
   }
-  return test.assert_eq(p.voices.len().to_string() + " " + q.voices.len().to_string(), "4 0");
+  test.assert_eq(p.voices.len().to_string() + " " + q.voices.len().to_string(), "4 0")
 }
 
 function main(): i32 {
@@ -86,5 +86,5 @@ function main(): i32 {
   r = r.it("a song starts one time", test_song_starts_one_time);
   r = r.it("each sound", test_each_sound);
   r = r.it("the sounds end", test_sounds_end);
-  return r.finish();
+  r.finish()
 }

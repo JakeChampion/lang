@@ -4,5 +4,5 @@ function __fern_fd_syncfs(fd: i32): Result[(), IoError] {
     return Err(__fern_io_error(-ck, ""));
   }
   __syscall3(36, 0, 0, 0);
-  return Ok(());
+  Ok(())
 }

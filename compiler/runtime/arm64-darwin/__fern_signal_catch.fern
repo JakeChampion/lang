@@ -11,5 +11,5 @@ function __fern_signal_catch(sig: i32, handler: usize, ret: usize, restart: i32)
   __raw_store_ptr(act, 1, ret);
   __store_i64(act + 16, flags);
   __raw_store_ptr(act, 3, 0);
-  return __syscall4(46, sig as i64, act as i64, 0, 8) as i32;
+  __syscall4(46, sig as i64, act as i64, 0, 8) as i32
 }

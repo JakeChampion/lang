@@ -9,29 +9,29 @@ import "./util";
 pub struct TypeNames { structs: util.NameIndex, enums: util.NameIndex }
 
 pub function (t: TypeNames) has(name: string): bool {
-  return t.structs.has(name) || t.enums.has(name);
+  t.structs.has(name) || t.enums.has(name)
 }
 
 pub struct TvScope { vars: string[], cts: string[], values: string[], lits: bool }
 
 pub function is_const_tparam(fd: ast.FuncDecl, name: string): bool {
   let i = util.index_of_str(fd.type_params, name);
-  return i >= 0 && i < fd.bound_traits.len() && typeref.is_const_bound(fd.bound_traits[i]);
+  i >= 0 && i < fd.bound_traits.len() && typeref.is_const_bound(fd.bound_traits[i])
 }
 
 function tvar_spelling(name: string): string {
   if typeref.looks_type_var(name) {
     return name;
   }
-  return "0_" + name;
+  "0_" + name
 }
 
 pub function rename_type_vars_module(mod: ast.Module): ast.Module {
-  return respell_type_vars_module(mod, false);
+  respell_type_vars_module(mod, false)
 }
 
 pub function written_type_vars_module(mod: ast.Module): ast.Module {
-  return respell_type_vars_module(mod, true);
+  respell_type_vars_module(mod, true)
 }
 
 function respell_type_vars_module(mod: ast.Module, written: bool): ast.Module {
@@ -71,7 +71,7 @@ function respell_type_vars_module(mod: ast.Module, written: bool): ast.Module {
     }
     traits = traits.append(ast.TraitDecl { ...td, type_params: rename_ty_list(td.type_params, tvars, tvar_respellings(tvars, written)), methods: methods });
   }
-  return ast.Module { ...mod, funcs: funcs, structs: structs, enums: enums, impls: impls, trait_decls: traits };
+  ast.Module { ...mod, funcs: funcs, structs: structs, enums: enums, impls: impls, trait_decls: traits }
 }
 
 function module_value_names(mod: ast.Module): string[] {
@@ -81,7 +81,7 @@ function module_value_names(mod: ast.Module): string[] {
       out = out.append(fd.name);
     }
   }
-  return out;
+  out
 }
 
 function tvar_respellings(vars: string[], written: bool): string[] {
@@ -93,7 +93,7 @@ function tvar_respellings(vars: string[], written: bool): string[] {
       out = out.append(tvar_spelling(v));
     }
   }
-  return out;
+  out
 }
 
 // written_type_var is the type variable v as the source writes it.
@@ -101,7 +101,7 @@ pub function written_type_var(v: string): string {
   if typeref.looks_type_var(v) {
     return slice_unchecked(v, 2, v.len()).to_owned();
   }
-  return v;
+  v
 }
 
 function add_tvars(acc: string[], vars: string[]): string[] {
@@ -111,7 +111,7 @@ function add_tvars(acc: string[], vars: string[]): string[] {
       out = out.append(v);
     }
   }
-  return out;
+  out
 }
 
 // decl_type_vars is the type parameters of the struct or enum `name` that
@@ -126,7 +126,7 @@ function decl_type_vars(name: string, mod: ast.Module, types: TypeNames): string
     return type_vars(mod.structs[s].type_params, mod.structs[s].const_params);
   }
   let none: string[] = [];
-  return none;
+  none
 }
 
 pub function type_names(mod: ast.Module): TypeNames {
@@ -138,7 +138,7 @@ pub function type_names(mod: ast.Module): TypeNames {
   for ed in mod.enums {
     enums = enums.append(ed.name);
   }
-  return TypeNames { structs: util.name_index(structs), enums: util.name_index(enums) };
+  TypeNames { structs: util.name_index(structs), enums: util.name_index(enums) }
 }
 
 function type_vars(type_params: string[], const_params: string[]): string[] {
@@ -148,7 +148,7 @@ function type_vars(type_params: string[], const_params: string[]): string[] {
       out = out.append(tv);
     }
   }
-  return out;
+  out
 }
 
 function fn_type_vars(fd: ast.FuncDecl, mod: ast.Module, types: TypeNames, respelled: bool): string[] {
@@ -177,7 +177,7 @@ function fn_type_vars(fd: ast.FuncDecl, mod: ast.Module, types: TypeNames, respe
       out = out.append(v);
     }
   }
-  return out;
+  out
 }
 
 // receiver_const_names is the names a receiver spelling gives to the const
@@ -193,7 +193,7 @@ function receiver_const_names(receiver_type: string, mod: ast.Module, types: Typ
   if e >= 0 {
     return const_arg_names(r, mod.enums[e].type_params, mod.enums[e].const_params);
   }
-  return out;
+  out
 }
 
 // const_arg_names is the names r writes at the const parameters of a type
@@ -205,7 +205,7 @@ pub function const_arg_names(r: typeref.TypeRef, type_params: string[], const_pa
       out = out.append(r.args[i].base);
     }
   }
-  return out;
+  out
 }
 
 function receiver_type_vars(r: typeref.TypeRef, types: TypeNames): string[] {
@@ -221,7 +221,7 @@ function receiver_type_vars(r: typeref.TypeRef, types: TypeNames): string[] {
   for a in r.args {
     out = add_tvars(out, receiver_type_vars(a, types));
   }
-  return out;
+  out
 }
 
 pub function rename_ty_list(list: string[], vars: string[], cts: string[]): string[] {
@@ -229,7 +229,7 @@ pub function rename_ty_list(list: string[], vars: string[], cts: string[]): stri
   for t in list {
     out = out.append(typeref.subst_ty(t, vars, cts));
   }
-  return out;
+  out
 }
 
 function rename_bounds(bounds: string[], vars: string[], cts: string[]): string[] {
@@ -248,7 +248,7 @@ function rename_bounds(bounds: string[], vars: string[], cts: string[]): string[
     }
     out = out.append(joined);
   }
-  return out;
+  out
 }
 
 function rename_param_type_vars(pd: ast.ParamDecl, vars: string[], cts: string[]): ast.ParamDecl {
@@ -256,7 +256,7 @@ function rename_param_type_vars(pd: ast.ParamDecl, vars: string[], cts: string[]
   if pd.has_default {
     dv = astwalk.map_expr(dv, (e: ast.Expr): ast.Expr => rename_tv_expr(e, vars, cts));
   }
-  return ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, vars, cts), fn_ret: typeref.subst_ty(pd.fn_ret, vars, cts), fn_param_types: typeref.subst_ty_each(pd.fn_param_types, vars, cts), default_value: dv };
+  ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, vars, cts), fn_ret: typeref.subst_ty(pd.fn_ret, vars, cts), fn_param_types: typeref.subst_ty_each(pd.fn_param_types, vars, cts), default_value: dv }
 }
 
 function rename_fn_type_vars(fd: ast.FuncDecl, vars: string[], cts: string[], mvals: string[]): ast.FuncDecl {
@@ -284,13 +284,13 @@ function rename_fn_type_vars(fd: ast.FuncDecl, vars: string[], cts: string[], mv
     }
     params = params.append(rp);
   }
-  return ast.FuncDecl {
+  ast.FuncDecl {
     ...fd, receiver_type: typeref.subst_ty(fd.receiver_type, vars, cts), type_params: rename_ty_list(fd.type_params, vars, cts),
     impl_args: if fd.impl_args.len() == 0 { "" } else { typeref.trait_ref_args(typeref.subst_ty(fd.impl_trait + fd.impl_args, vars, cts)) },
     all_type_params: rename_ty_list(fd.all_type_params, vars, cts), bound_traits: rename_bounds(fd.bound_traits, vars, cts), params: params,
     ret_type: typeref.subst_ty(fd.ret_type, vars, cts), ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, vars, cts), ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, vars, cts),
     body: tv_obj_body(rename_tv_stmts(fd.body, vars, cts), sc),
-  };
+  }
 }
 
 function rename_struct_type_vars(sd: ast.StructDecl, vars: string[], cts: string[]): ast.StructDecl {
@@ -301,22 +301,22 @@ function rename_struct_type_vars(sd: ast.StructDecl, vars: string[], cts: string
   for f in sd.fields {
     fields = fields.append(ast.StructFieldDecl { ...f, type_name: typeref.subst_ty(f.type_name, vars, cts), fn_ret: typeref.subst_ty(f.fn_ret, vars, cts), fn_param_types: typeref.subst_ty_each(f.fn_param_types, vars, cts) });
   }
-  return ast.StructDecl { ...sd, fields: fields, type_params: rename_ty_list(sd.type_params, vars, cts), const_params: rename_ty_list(sd.const_params, vars, cts) };
+  ast.StructDecl { ...sd, fields: fields, type_params: rename_ty_list(sd.type_params, vars, cts), const_params: rename_ty_list(sd.const_params, vars, cts) }
 }
 
 function rename_impl_type_vars(im: ast.ImplInfo, vars: string[], cts: string[]): ast.ImplInfo {
   if vars.len() == 0 {
     return im;
   }
-  return ast.ImplInfo {
+  ast.ImplInfo {
     ...im, impl_type: typeref.subst_ty(im.impl_type, vars, cts), type_params: rename_ty_list(im.type_params, vars, cts),
     all_type_params: rename_ty_list(im.all_type_params, vars, cts), bounds: rename_bounds(im.bounds, vars, cts),
     trait_ref: typeref.subst_ty(im.trait_ref, vars, cts), assoc_values: rename_ty_list(im.assoc_values, vars, cts),
-  };
+  }
 }
 
 function rename_tv_stmts(stmts: ast.Stmt[], vars: string[], cts: string[]): ast.Stmt[] {
-  return rename_tv_annots(astwalk.map_stmts(stmts, (e: ast.Expr): ast.Expr => rename_tv_expr(e, vars, cts)), vars, cts);
+  rename_tv_annots(astwalk.map_stmts(stmts, (e: ast.Expr): ast.Expr => rename_tv_expr(e, vars, cts)), vars, cts)
 }
 
 function rename_tv_expr(e: ast.Expr, vars: string[], cts: string[]): ast.Expr {
@@ -372,7 +372,7 @@ function tv_shadow(sc: TvScope, names: string[]): TvScope {
   for n in names {
     values = values.append(n);
   }
-  return TvScope { ...sc, values: values };
+  TvScope { ...sc, values: values }
 }
 
 pub function tv_obj_body(stmts: ast.Stmt[], sc: TvScope): ast.Stmt[] {
@@ -385,12 +385,12 @@ pub function tv_obj_body(stmts: ast.Stmt[], sc: TvScope): ast.Stmt[] {
       cur = tv_shadow(cur, ast.append_var_names([], v));
     }
   }
-  return out;
+  out
 }
 
 function tv_obj_in(e: ast.Expr, sc: TvScope): ast.Expr {
   let (out, a, h) = astwalk.map_expr_where(e, sc, tv_obj_stmt, tv_obj_expr, astwalk.descend_all);
-  return out;
+  out
 }
 
 function tv_obj_ident(e: ast.Expr, sc: TvScope): ast.Expr {
@@ -407,7 +407,7 @@ function tv_obj_ident(e: ast.Expr, sc: TvScope): ast.Expr {
       return ast.ExprIdent(ast.ExprIdent { ...id, name: typeref.subst_ty(id.name, sc.vars, sc.cts) });
     }
   }
-  return e;
+  e
 }
 
 function tv_obj_expr(e: ast.Expr, sc: TvScope): (ast.Expr, TvScope, bool) {
@@ -459,7 +459,7 @@ function tv_obj_tuple(e: ast.Expr, sc: TvScope): ast.Expr {
     }
     return ast.ExprTuple(ast.ExprTuple { ...tl, elements: parts });
   }
-  return tv_obj_in(e, sc);
+  tv_obj_in(e, sc)
 }
 
 function tv_obj_stmt(st: ast.Stmt, sc: TvScope): (ast.Stmt, TvScope, bool) {
@@ -496,7 +496,7 @@ function rename_tv_annots(stmts: ast.Stmt[], vars: string[], cts: string[]): ast
   for st in stmts {
     out = out.append(rename_tv_annot(st, vars, cts));
   }
-  return out;
+  out
 }
 
 function rename_tv_annot(st: ast.Stmt, vars: string[], cts: string[]): ast.Stmt {

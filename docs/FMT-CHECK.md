@@ -40,8 +40,7 @@ check permits these differences and no others.
 | --- | --- | --- |
 | Space, line breaks and blank lines | | The lexer does not see them |
 | The separators `,` `;` `(` `)` `{` `}` | A comma after the last element. A block around a match arm | The syntax trees must be the same |
-| `return` | `(x) => { return x; }` becomes `(x) => x` | The syntax trees must be the same |
-| The two spellings of a type | `bool` becomes `bool`. `()` becomes `()` | The parser reads the two spellings as one type |
+| `return` | `(x) => { return x; }` becomes `(x) => x`. The last `return x;` of a function becomes `x` | The syntax trees must be the same |
 | The short form of a field | `P { x: x }` in a pattern becomes `P { x }`, and `P { x: (x) }` in a literal becomes `P { x: x }` | The syntax trees must be the same |
 | A pipe to a call with no arguments | `x \|> f()` becomes `x \|> f` | The two forms are the same call |
 

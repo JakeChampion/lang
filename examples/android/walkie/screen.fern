@@ -22,12 +22,12 @@ pub function text_scale(w: i32, cell_w: i32): i32 {
   if s < 1 {
     return 1;
   }
-  return s;
+  s
 }
 
 // The characters that fit on one line inside the margins at scale `sc`.
 pub function line_chars(w: i32, cell_w: i32, sc: i32): i32 {
-  return w * 9 / 10 / (cell_w * sc);
+  w * 9 / 10 / (cell_w * sc)
 }
 
 // The square around the round talk button.
@@ -36,7 +36,7 @@ pub function talk_button(w: i32, h: i32): look.Rect {
   if h * 3 / 10 < d {
     d = h * 3 / 10;
   }
-  return look.Rect { x: (w - d) / 2, y: h * 68 / 100 - d / 2, w: d, h: d };
+  look.Rect { x: (w - d) / 2, y: h * 68 / 100 - d / 2, w: d, h: d }
 }
 
 // True when (x, y) is on the disc inside the square `r`.
@@ -44,17 +44,17 @@ pub function in_circle(r: look.Rect, x: f32, y: f32): bool {
   let dx = x - (r.x + r.w / 2) as f32;
   let dy = y - (r.y + r.h / 2) as f32;
   let rad = (r.w / 2) as f32;
-  return dx * dx + dy * dy < rad * rad;
+  dx * dx + dy * dy < rad * rad
 }
 
 // The button that says the two strings are the same.
 pub function same_button(w: i32, h: i32): look.Rect {
-  return look.Rect { x: w / 10, y: h * 33 / 100, w: w * 37 / 100, h: h * 6 / 100 };
+  look.Rect { x: w / 10, y: h * 33 / 100, w: w * 37 / 100, h: h * 6 / 100 }
 }
 
 // The button that says the two strings differ.
 pub function differ_button(w: i32, h: i32): look.Rect {
-  return look.Rect { x: w * 53 / 100, y: h * 33 / 100, w: w * 37 / 100, h: h * 6 / 100 };
+  look.Rect { x: w * 53 / 100, y: h * 33 / 100, w: w * 37 / 100, h: h * 6 / 100 }
 }
 
 // The number of Wi-Fi Direct peers that the screen lists.
@@ -63,27 +63,27 @@ pub const PEER_ROWS: i32 = 3;
 // For longer lists the last row advances to the next page.
 pub function peer_page_end(start: i32, count: i32): i32 {
   let rows = if count > PEER_ROWS { PEER_ROWS - 1 } else { PEER_ROWS };
-  return start + rows.min(count - start);
+  start + rows.min(count - start)
 }
 
 pub function next_peer_page(start: i32, count: i32): i32 {
   let end = peer_page_end(start, count);
-  return if end == count { 0 } else { end };
+  if end == count { 0 } else { end }
 }
 
 // The row of peer `k` in the list, above the talk button.
 pub function peer_row(w: i32, h: i32, k: i32): look.Rect {
-  return look.Rect { x: w / 10, y: h * 3 / 10 + k * (h / 15), w: w * 8 / 10, h: h / 18 };
+  look.Rect { x: w / 10, y: h * 3 / 10 + k * (h / 15), w: w * 8 / 10, h: h / 18 }
 }
 
 // The button that makes a room, and the button that joins one, in the row
 // below the talk button.
 pub function room_button(w: i32, h: i32): look.Rect {
-  return look.Rect { x: w / 10, y: h * 885 / 1000, w: w * 37 / 100, h: h * 6 / 100 };
+  look.Rect { x: w / 10, y: h * 885 / 1000, w: w * 37 / 100, h: h * 6 / 100 }
 }
 
 pub function join_button(w: i32, h: i32): look.Rect {
-  return look.Rect { x: w * 53 / 100, y: h * 885 / 1000, w: w * 37 / 100, h: h * 6 / 100 };
+  look.Rect { x: w * 53 / 100, y: h * 885 / 1000, w: w * 37 / 100, h: h * 6 / 100 }
 }
 
 // The keypad for the code of a room: a key for each letter of the code, and
@@ -96,7 +96,7 @@ pub const KEY_ROWS: i32 = 4;
 pub const DELETE_KEY: i32 = 31;
 
 pub function key_rect(w: i32, h: i32, k: i32): look.Rect {
-  return grid_key(w, h, k, KEY_ROWS);
+  grid_key(w, h, k, KEY_ROWS)
 }
 
 // Key `k` of a keyboard of KEY_COLS columns and `rows` rows.
@@ -110,7 +110,7 @@ function grid_key(w: i32, h: i32, k: i32, rows: i32): look.Rect {
   let top: i32 = room_button(w, h).y - h / 40 - rows * cell_h;
   let x: i32 = w / 20 + k % KEY_COLS * cell_w;
   let y: i32 = top + k / KEY_COLS * cell_h;
-  return look.Rect { x: x + cell_w / 20, y: y + cell_h / 20, w: cell_w * 9 / 10, h: cell_h * 9 / 10 };
+  look.Rect { x: x + cell_w / 20, y: y + cell_h / 20, w: cell_w * 9 / 10, h: cell_h * 9 / 10 }
 }
 
 // The key at (x, y), or -1.
@@ -120,7 +120,7 @@ pub function key_at(w: i32, h: i32, x: f32, y: f32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The label of key `k`.
@@ -129,7 +129,7 @@ pub function key_label(k: i32): string {
     return "DEL";
   }
   let letters: [u8] = rooms.ALPHABET.as_bytes();
-  return unsafe { string_from_bytes_unchecked([letters[k]]) };
+  unsafe { string_from_bytes_unchecked([letters[k]]) }
 }
 
 // The code after a press of key `k`: a letter adds itself up to the length of
@@ -144,20 +144,20 @@ pub function typed(code: string, k: i32): string {
   if k < 0 || k > DELETE_KEY || code.len() >= rooms.CODE_LEN {
     return code;
   }
-  return code + key_label(k);
+  code + key_label(k)
 }
 
 // The button at the top right that opens the settings screen. It shows
 // while the phone searches.
 pub function mode_button(w: i32, h: i32): look.Rect {
-  return look.Rect { x: w * 56 / 100, y: h * 2 / 100, w: w * 38 / 100, h: h * 5 / 100 };
+  look.Rect { x: w * 56 / 100, y: h * 2 / 100, w: w * 38 / 100, h: h * 5 / 100 }
 }
 
 // The rows of the settings screen, one for each way to find the other phone.
 pub const MODE_ROWS: i32 = 4;
 
 pub function mode_row(w: i32, h: i32, k: i32): look.Rect {
-  return look.Rect { x: w / 10, y: h * 22 / 100 + k * (h * 13 / 100), w: w * 8 / 10, h: h * 11 / 100 };
+  look.Rect { x: w / 10, y: h * 22 / 100 + k * (h * 13 / 100), w: w * 8 / 10, h: h * 11 / 100 }
 }
 
 // The row at (x, y), or -1.
@@ -167,23 +167,23 @@ pub function mode_at(w: i32, h: i32, x: f32, y: f32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The button that closes the settings screen, and the button that forgets
 // the known phones, in the row of the room buttons.
 pub function back_button(w: i32, h: i32): look.Rect {
-  return room_button(w, h);
+  room_button(w, h)
 }
 
 pub function forget_button(w: i32, h: i32): look.Rect {
-  return join_button(w, h);
+  join_button(w, h)
 }
 
 // The card of the settings screen that shows the room server, below the
 // rows of the modes.
 pub function server_row(w: i32, h: i32): look.Rect {
-  return look.Rect { x: w / 10, y: h * 75 / 100, w: w * 8 / 10, h: h * 9 / 100 };
+  look.Rect { x: w / 10, y: h * 75 / 100, w: w * 8 / 10, h: h * 9 / 100 }
 }
 
 // The keyboard for the name of the room server: the letters, the digits,
@@ -197,7 +197,7 @@ pub const CLEAR_KEY: i32 = 38;
 pub const HOST_DELETE_KEY: i32 = 39;
 
 pub function host_key_rect(w: i32, h: i32, k: i32): look.Rect {
-  return grid_key(w, h, k, HOST_ROWS);
+  grid_key(w, h, k, HOST_ROWS)
 }
 
 // The key of the host keyboard at (x, y), or -1.
@@ -207,7 +207,7 @@ pub function host_key_at(w: i32, h: i32, x: f32, y: f32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 pub function host_key_label(k: i32): string {
@@ -217,7 +217,7 @@ pub function host_key_label(k: i32): string {
   if k == HOST_DELETE_KEY {
     return "DEL";
   }
-  return unsafe { string_from_bytes_unchecked([HOST_CHARS.as_bytes()[k]]) };
+  unsafe { string_from_bytes_unchecked([HOST_CHARS.as_bytes()[k]]) }
 }
 
 // The longest name of a server, as DNS allows.
@@ -237,17 +237,17 @@ pub function host_typed(name: string, k: i32): string {
   if k < 0 || k > HOST_DELETE_KEY || name.len() >= HOST_MAX {
     return name;
   }
-  return name + host_key_label(k);
+  name + host_key_label(k)
 }
 
 // The field that shows the name as the user types it.
 pub function host_field(w: i32, h: i32): look.Rect {
-  return look.Rect { x: w / 10, y: h * 20 / 100, w: w * 8 / 10, h: h * 7 / 100 };
+  look.Rect { x: w / 10, y: h * 20 / 100, w: w * 8 / 10, h: h * 7 / 100 }
 }
 
 // The button below the field that opens the keyboard of the phone.
 pub function phone_keys_button(w: i32, h: i32): look.Rect {
-  return look.Rect { x: w / 10, y: h * 29 / 100, w: w * 8 / 10, h: h * 6 / 100 };
+  look.Rect { x: w / 10, y: h * 29 / 100, w: w * 8 / 10, h: h * 6 / 100 }
 }
 
 // The name in the text `text` of the keyboard of the phone: its letters as
@@ -263,7 +263,7 @@ pub function host_text(text: string): string {
       }
     }
   }
-  return unsafe { string_from_bytes_unchecked(name) };
+  unsafe { string_from_bytes_unchecked(name) }
 }
 
 // The key of the host keyboard for an Android key code, or -1. The letters
@@ -286,5 +286,5 @@ pub function host_key_of_code(code: i32): i32 {
   if code == 67 {
     return HOST_DELETE_KEY;
   }
-  return -1;
+  -1
 }

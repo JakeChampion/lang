@@ -43,5 +43,5 @@ function __fern_profile_sample(pc: usize, fp: usize, sp: usize, base: usize, wei
   if replaced == 0 {
     __raw_store_ptr(base, 0, n + 1);
   }
-  return replaced;
+  replaced
 }

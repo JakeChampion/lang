@@ -100,12 +100,12 @@ pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: u
 // the app is away.
 @jni("dev.fern.ask.Answering extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
 pub function answering_bind(env: jni.Env, thiz: usize, intent: usize): usize {
-  return 0 as usize;
+  0 as usize
 }
 
 @jni("dev.fern.ask.Answering", "int onStartCommand(android.content.Intent, int, int)")
 pub function answering_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
-  return service.command(env, thiz, intent, service.Notice { channel: "work", channel_name: "The model at work", title: "Fern Ask", text: "The model writes an answer.", action: "", stop: "", unlock: false });
+  service.command(env, thiz, intent, service.Notice { channel: "work", channel_name: "The model at work", title: "Fern Ask", text: "The model writes an answer.", action: "", stop: "", unlock: false })
 }
 
 const DAY: string = "dev.fern.ask.Day";
@@ -114,12 +114,12 @@ const DAY: string = "dev.fern.ask.Day";
 // with no window.
 @jni("dev.fern.ask.Day extends android.app.job.JobService", "boolean onStartJob(android.app.job.JobParameters)")
 pub function day_start(env: jni.Env, thiz: usize, params: usize): u8 {
-  return job.started(env, thiz, params, app_main_entry());
+  job.started(env, thiz, params, app_main_entry())
 }
 
 @jni("dev.fern.ask.Day", "boolean onStopJob(android.app.job.JobParameters)")
 pub function day_stop(env: jni.Env, thiz: usize, params: usize): u8 {
-  return job.stopped(env);
+  job.stopped(env)
 }
 
 @jni("dev.fern.ask.Day", "void onDestroy()")
@@ -186,14 +186,14 @@ function daily_event(ctx: usize, day: Cell[Option[job.Job]], e: job.Event): page
     job.drop(ctx, j);
     day.set(None);
   }
-  return match e {
+  match e {
     job.Started(j) => {
       day.set(Some(j));
       planned(ctx, store.person(dirs(ctx).talks).daily, Some(j));
       page.Morning
     },
     job.Stopped => page.Evening,
-  };
+  }
 }
 
 const ANSWERING: string = "dev.fern.ask.Answering";
@@ -314,20 +314,20 @@ function given(ctx: usize): page.Msg {
   if !document.wanted(name, mime) {
     return page.Given(file);
   }
-  return match document.whole_of_fd(name, mime, file) {
+  match document.whole_of_fd(name, mime, file) {
     Ok(found) => page.Filed(name, found),
     Err(why) => page.Unfiled(why),
-  };
+  }
 }
 
 // The message of a change of the recognizer of speech.
 function spoken(c: speech.Change): Option[page.Msg] {
-  return match c {
+  match c {
     speech.Ready => None,
     speech.Partial(words) => Some(page.Hearing(words)),
     speech.Words(words) => Some(page.Heard(words)),
     speech.Failed(_) => Some(page.Deaf),
-  };
+  }
 }
 
 // The events between the times `from` and `to`. Without the permission to
@@ -337,10 +337,10 @@ function events(ctx: usize, from: i64, to: i64): agenda.Reply {
     calendar.ask(ctx);
     return agenda.Asked;
   }
-  return match calendar.events(ctx, from, to) {
+  match calendar.events(ctx, from, to) {
     Some(all) => agenda.Have(all),
     None => agenda.Failed,
-  };
+  }
 }
 
 // Starts the recognizer `ears`. Without the permission to record, the
@@ -353,7 +353,7 @@ function listen(ctx: usize, ears: Option[speech.Recognizer]): i32 {
     speech.ask(ctx);
     return page.LISTEN_ASKED;
   }
-  return if speech.start(ctx, r, "") { page.LISTEN_STARTED } else { page.LISTEN_FAILED };
+  if speech.start(ctx, r, "") { page.LISTEN_STARTED } else { page.LISTEN_FAILED }
 }
 
 // The microphone of the phone for the speech model of the app. The system
@@ -361,7 +361,7 @@ function listen(ctx: usize, ears: Option[speech.Recognizer]): i32 {
 function microphone(ctx: usize): ears.Mic {
   let none = audio.Stream { ptr: 0 as usize, rate: 0 };
   let at = cell_new(none);
-  return ears.Mic {
+  ears.Mic {
     open: (): i32 => {
       if !speech.allowed(ctx) {
         speech.ask(ctx);
@@ -373,17 +373,17 @@ function microphone(ctx: usize): ears.Mic {
         return -1;
       }
       at.set(mic);
-      return mic.rate;
+      mic.rate
     },
     read: (): Option[i32[]] => {
       let mic = at.get();
-      return if mic.disconnected() { None } else { Some(mic.read(mic.rate / 5, 0)) };
+      if mic.disconnected() { None } else { Some(mic.read(mic.rate / 5, 0)) }
     },
     close: (): () => {
       at.get().close();
       at.set(none);
     },
-  };
+  }
 }
 
 // The message of an event of the system: the words of a person, a file or
@@ -418,19 +418,19 @@ function system(ctx: usize, day: Cell[Option[job.Job]], e: android.Event): Optio
   if !back {
     return None;
   }
-  return Some(given(ctx));
+  Some(given(ctx))
 }
 
 // The private directories of the files of the model and of the
 // conversations, and the directory of the app on shared storage.
 function dirs(ctx: usize): page.Dirs {
   let data = android.data_dir(ctx);
-  return page.Dirs { model: if data == "" { "" } else { data + "/model" }, shared: download.dir(ctx), talks: if data == "" { "" } else { data + "/talks" } };
+  page.Dirs { model: if data == "" { "" } else { data + "/model" }, shared: download.dir(ctx), talks: if data == "" { "" } else { data + "/talks" } }
 }
 
 // The downloads of the page: the DownloadManager of Android.
 function fetch(ctx: usize): page.Fetch {
-  return page.Fetch {
+  page.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => download.start_with_network(ctx, address, [], name, "Fern Ask: " + name, wifi),
     state: (id: i64): (i32, i64) => {
       let p = download.progress(ctx, id);
@@ -440,10 +440,10 @@ function fetch(ctx: usize): page.Fetch {
       if p.status == download.FAILED || p.status == download.GONE {
         return (page.FETCH_FAILED, p.done);
       }
-      return (page.FETCH_RUNNING, p.done);
+      (page.FETCH_RUNNING, p.done)
     },
     remove: (id: i64): () => download.remove(ctx, id),
-  };
+  }
 }
 
 // Does the work of the page, and writes each new line of the page to the
@@ -454,7 +454,7 @@ function effects(own p: page.Page, sys: page.System): own page.Page {
   if after.note != before {
     log.info("ask: " + after.note + " tokens=" + after.tokens.to_string());
   }
-  return after;
+  after
 }
 
 function app_main(ctx: usize): usize {
@@ -504,10 +504,10 @@ function app_main(ctx: usize): usize {
     if let android.Stop = e {
       return Some(page.Away);
     }
-    return system(ctx, work.day, e);
+    system(ctx, work.day, e)
   }).with_close((own p: page.Page): own page.Page => {
     rest(ctx, work);
-    return page.closed(p, sys);
+    page.closed(p, sys)
   });
   let last = app.run(ctx, page.start(dirs(ctx)), program);
   if let Some(r) = ears {
@@ -517,5 +517,5 @@ function app_main(ctx: usize): usize {
     voice.close(ctx, v);
   }
   log.info("ask: closed, " + last.note);
-  return 0 as usize;
+  0 as usize
 }

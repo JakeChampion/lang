@@ -15,5 +15,5 @@ function __fern_writer_write(fd: i32, s: string): Result[(), IoError] {
     }
     off += w;
   }
-  return Ok(());
+  Ok(())
 }

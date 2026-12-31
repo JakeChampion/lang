@@ -38,16 +38,16 @@ The server proves that it holds the key with an HMAC over a fixed label. The sea
 ```fern
 <<Key schedule>>=
 pub function transcript(ek: u8[], client_x: u8[], ciphertext: u8[], server_x: u8[]): u8[] {
-  return crypto.sha256_new().update(ek).update(client_x).update(ciphertext).update(server_x).finish();
+  crypto.sha256_new().update(ek).update(client_x).update(ciphertext).update(server_x).finish()
 }
 
 pub function session_key(kem: u8[], classical: u8[], transcript: u8[]): u8[] {
-  return crypto.hmac_sha256(transcript, kem.concat(classical));
+  crypto.hmac_sha256(transcript, kem.concat(classical))
 }
 
 @export("fern:showcase/handshake", "confirmation")
 pub function confirmation(key: u8[]): u8[] {
-  return crypto.hmac_sha256(key, "fern server finished".bytes());
+  crypto.hmac_sha256(key, "fern server finished".bytes())
 }
 ```
 
@@ -72,7 +72,7 @@ pub function client_keys(seed: u8[]): u8[] {
   let Ok(public) = x25519.public_key(seed.drop(64)) else {
     return [];
   };
-  return pair.encapsulation_key.concat(pair.decapsulation_key).concat(public);
+  pair.encapsulation_key.concat(pair.decapsulation_key).concat(public)
 }
 
 @export("fern:showcase/handshake", "client-session")
@@ -84,7 +84,7 @@ pub function client_session(dk: u8[], scalar: u8[], ek: u8[], client_x: u8[], ci
     return [];
   };
   let record = transcript(ek, client_x, ciphertext, server_x);
-  return session_key(kem, classical, record).concat(record);
+  session_key(kem, classical, record).concat(record)
 }
 
 @export("fern:showcase/handshake", "open")
@@ -95,7 +95,7 @@ pub function open(key: u8[], record: u8[], nonce: u8[], sealed: u8[]): u8[] {
   let Ok(plain) = cipher.open(nonce, sealed, record) else {
     return [];
   };
-  return plain;
+  plain
 }
 ```
 
@@ -126,7 +126,7 @@ pub function reply(ek: u8[], client_x: u8[], message: u8[], scalar: u8[], nonce:
   let Ok(sealed) = cipher.seal(nonce, text, record) else {
     return Err("The nonce is not valid.");
   };
-  return Ok(Reply { ciphertext: sent.ciphertext, server_x: server_x, confirmation: confirmation(key), nonce: nonce, sealed: sealed });
+  Ok(Reply { ciphertext: sent.ciphertext, server_x: server_x, confirmation: confirmation(key), nonce: nonce, sealed: sealed })
 }
 ```
 
@@ -135,7 +135,7 @@ pub function reply(ek: u8[], client_x: u8[], message: u8[], scalar: u8[], nonce:
 ```fern
 <<Command entry>>=
 function main(): i32 {
-  return 0;
+  0
 }
 ```
 

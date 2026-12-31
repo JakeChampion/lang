@@ -13,11 +13,11 @@ function require(ok: bool, code: i32): () {
 }
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32): ssa.SInst {
-  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: "", counted: false };
+  ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: "", counted: false }
 }
 
 function binary(op: ast.Operator, result: i32, args: i32[]): ssa.SInst {
-  return ssa.SInst { op: op, ir_kind: 0, kind_tag: ssa.BINARY, result: result, args: args, imm: 0, str: "", counted: false };
+  ssa.SInst { op: op, ir_kind: 0, kind_tag: ssa.BINARY, result: result, args: args, imm: 0, str: "", counted: false }
 }
 
 // A loop with two cycles of phis and copies. Only v3 and v4 read each other.
@@ -39,12 +39,12 @@ function looped(): ssasem.Func {
     },
     ssa.SBlock { id: 3, preds: [1], insts: [binary(ast.AddOp, 10, [2, 6])], term: ssa.t_ret(10) },
   ];
-  return ssasem.Func {
+  ssasem.Func {
     graph: ssa.SFunc { name: "looped", nparams: 1, nvals: 12, entry: 0, takes_env: false, blocks: blocks },
     values: [size, size, size, size, size, size, size, size, flag, size, size, size], params: [size], result: size,
     records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [],
     map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], source_positions: sourcepos.no_source(), schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops(),
-  };
+  }
 }
 
 function main(): i32 {
@@ -58,5 +58,5 @@ function main(): i32 {
   }
   require(!results.contains(3) && !results.contains(4), 2);
   require(results.contains(2) && results.contains(5) && results.contains(6) && results.contains(7) && results.contains(11), 3);
-  return 0;
+  0
 }

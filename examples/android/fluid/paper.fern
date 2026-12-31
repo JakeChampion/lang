@@ -70,57 +70,57 @@ pub enum Palette { Cycle, Ember, Forest, Ocean, Violet }
 
 // The palettes, in the order that a click on the tile goes through them.
 pub function palettes(): Palette[] {
-  return [Cycle, Ember, Forest, Ocean, Violet];
+  [Cycle, Ember, Forest, Ocean, Violet]
 }
 
 // The word of the palette `p` in the text of the settings and in the log.
 pub function palette_word(p: Palette): string {
-  return match p {
+  match p {
     Cycle => "cycle",
     Ember => "ember",
     Forest => "forest",
     Ocean => "ocean",
     Violet => "violet",
-  };
+  }
 }
 
 // The name of the palette `p` for a person.
 pub function palette_name(p: Palette): string {
-  return match p {
+  match p {
     Cycle => "All colours",
     Ember => "Ember",
     Forest => "Forest",
     Ocean => "Ocean",
     Violet => "Violet",
-  };
+  }
 }
 
 // The palette after `p`. The first one comes after the last one.
 pub function next_palette(p: Palette): Palette {
-  return match p {
+  match p {
     Cycle => Ember,
     Ember => Forest,
     Forest => Ocean,
     Ocean => Violet,
     Violet => Cycle,
-  };
+  }
 }
 
 // The middle hue of the palette `p` and the width of its hues, each from 0
 // to 1, or None for the palette with each hue.
 function hues(p: Palette): Option[(f64, f64)] {
-  return match p {
+  match p {
     Cycle => None,
     Ember => Some((0.05, 0.1)),
     Forest => Some((0.36, 0.14)),
     Ocean => Some((0.58, 0.14)),
     Violet => Some((0.8, 0.14)),
-  };
+  }
 }
 
 // The palette `p` has the hues near one hue.
 pub function one_hue(p: Palette): bool {
-  return hues(p).is_some();
+  hues(p).is_some()
 }
 
 // The settings of the wallpaper. `drift` lets the app add splats with no
@@ -128,17 +128,17 @@ pub function one_hue(p: Palette): bool {
 pub struct Prefs { palette: Palette, drift: bool, thrift: bool }
 
 pub function default_prefs(): Prefs {
-  return Prefs { palette: Cycle, drift: true, thrift: true };
+  Prefs { palette: Cycle, drift: true, thrift: true }
 }
 
 pub function (a: Prefs) same(b: Prefs): bool {
-  return palette_word(a.palette) == palette_word(b.palette) && a.drift == b.drift && a.thrift == b.thrift;
+  palette_word(a.palette) == palette_word(b.palette) && a.drift == b.drift && a.thrift == b.thrift
 }
 
 // The text of the settings `s`, which the app keeps in a file: one line for
 // each setting, with its name, "=" and its value.
 pub function prefs_text(s: Prefs): string {
-  return "palette=" + palette_word(s.palette) + "\ndrift=" + s.drift.to_string() + "\nthrift=" + s.thrift.to_string() + "\n";
+  "palette=" + palette_word(s.palette) + "\ndrift=" + s.drift.to_string() + "\nthrift=" + s.thrift.to_string() + "\n"
 }
 
 // The settings of the text `text` of `prefs_text`. A setting that the text
@@ -160,7 +160,7 @@ pub function prefs_from(text: string): Prefs {
       out = Prefs { ...out, thrift: line == "thrift=true" };
     }
   }
-  return out;
+  out
 }
 
 // The label of the Quick Settings tile.
@@ -170,7 +170,7 @@ pub const TILE_LABEL: string = "Fluid palette";
 // palette below its label. The tile is on for each palette of one hue.
 pub function tile_look(s: Prefs): tile.Look {
   let state = if one_hue(s.palette) { tile.Active } else { tile.Inactive };
-  return tile.Look { state: state, label: TILE_LABEL, subtitle: palette_name(s.palette) };
+  tile.Look { state: state, label: TILE_LABEL, subtitle: palette_name(s.palette) }
 }
 
 // What the app does on the phone after an event. `Attach` puts a canvas on
@@ -207,7 +207,7 @@ pub struct Paper {
 
 pub function new(seed: i64): Paper {
   let (rng, hue) = color.unit(rand.rng_seed(seed));
-  return Paper {
+  Paper {
     engines: wallpaper.no_engines(),
     prefs: default_prefs(),
     dark: true,
@@ -223,7 +223,7 @@ pub function new(seed: i64): Paper {
     hue: hue,
     told: -1,
     wants: [],
-  };
+  }
 }
 
 // The wallpaper after the app did what it wants.
@@ -231,25 +231,25 @@ pub function (p: Paper) done(): Paper {
   if p.wants.len() == 0 {
     return p;
   }
-  return Paper { ...p, wants: [] };
+  Paper { ...p, wants: [] }
 }
 
 // The battery saver slows the wallpaper now: the battery saver of the
 // system is on, and the settings let it.
 pub function (p: Paper) saving(): bool {
-  return p.saver && p.prefs.thrift;
+  p.saver && p.prefs.thrift
 }
 
 // The wallpaper with the settings `prefs`. A new palette gives new colours
 // to the system.
 pub function (p: Paper) with_prefs(prefs: Prefs): Paper {
-  return Paper { ...p, prefs: prefs }.recolored();
+  Paper { ...p, prefs: prefs }.recolored()
 }
 
 // The middle of the hues of the dye of the app now, and the width of those
 // hues, each from 0 to 1.
 function (p: Paper) tone(): (f64, f64) {
-  return hues(p.prefs.palette).unwrap_or((p.hue, 0.2));
+  hues(p.prefs.palette).unwrap_or((p.hue, 0.2))
 }
 
 // The next state of the generator `rng`, and the colour of the dye of a new
@@ -261,7 +261,7 @@ function (p: Paper) dye(rng: i64): (i64, config.Rgb) {
   let (next, turn) = color.unit(rng);
   let hue = middle + (turn - 0.5) * width;
   let c = color.hsv(hue - hue.floor(), 1.0, 1.0);
-  return (next, config.Rgb { r: c.r * 0.15, g: c.g * 0.15, b: c.b * 0.15 });
+  (next, config.Rgb { r: c.r * 0.15, g: c.g * 0.15, b: c.b * 0.15 })
 }
 
 // A rectangle of a surface in pixels, from its bottom left corner.
@@ -274,14 +274,14 @@ pub struct Place { x: i32, y: i32, width: i32, height: i32 }
 pub function place(v: wallpaper.View): Place {
   let width = (v.width as f64 * (1.0 + PARALLAX)).round() as i32;
   let x = ((v.offsets.x as f64).clamp01() * ((width - v.width) as f64)).round() as i32;
-  return Place { x: -x, y: 0, width: width, height: v.height };
+  Place { x: -x, y: 0, width: width, height: v.height }
 }
 
 // The place in the fluid, each part from 0 to 1 with y up, of the pixel at
 // `x` and `y` from the top left corner of the surface of the view `v`.
 pub function to_fluid(v: wallpaper.View, x: f64, y: f64): (f64, f64) {
   let at = place(v);
-  return ((x - at.x as f64) / (at.width.max(1) as f64), 1.0 - y / (v.height.max(1) as f64));
+  ((x - at.x as f64) / (at.width.max(1) as f64), 1.0 - y / (v.height.max(1) as f64))
 }
 
 // The view whose surface gives the fluid its shape: the first drawable
@@ -299,7 +299,7 @@ pub function (p: Paper) lead(): Option[wallpaper.View] {
       }
     }
   }
-  return first;
+  first
 }
 
 // The views that the app draws in a frame: each drawable one with a size.
@@ -310,7 +310,7 @@ pub function (p: Paper) shown(): wallpaper.View[] {
       out = out.append(v);
     }
   }
-  return out;
+  out
 }
 
 // What the textures of the fluid come from: the size of the fluid in
@@ -319,11 +319,11 @@ pub function (p: Paper) shown(): wallpaper.View[] {
 pub struct Shape { width: i32, height: i32, saver: bool, dark: bool }
 
 pub function no_shape(): Shape {
-  return Shape { width: 0, height: 0, saver: false, dark: false };
+  Shape { width: 0, height: 0, saver: false, dark: false }
 }
 
 pub function (a: Shape) same(b: Shape): bool {
-  return a.width == b.width && a.height == b.height && a.saver == b.saver && a.dark == b.dark;
+  a.width == b.width && a.height == b.height && a.saver == b.saver && a.dark == b.dark
 }
 
 // The shape of the fluid now, or None while the app draws no engine.
@@ -332,7 +332,7 @@ pub function (p: Paper) shape(): Option[Shape] {
     return None;
   };
   let at = place(v);
-  return Some(Shape { width: at.width, height: at.height, saver: p.saving(), dark: p.dark });
+  Some(Shape { width: at.width, height: at.height, saver: p.saving(), dark: p.dark })
 }
 
 // The values of the simulation for the theme `dark` and the battery saver
@@ -349,11 +349,11 @@ pub function settings(dark: bool, saver: bool): config.Config {
   if !saver {
     return themed;
   }
-  return config.Config { ...themed, sim_resolution: base.sim_resolution / 2, dye_resolution: base.dye_resolution / 2, pressure_iterations: base.pressure_iterations / 2, max_pixel_ratio: 1.0, bloom: false, sunrays: false };
+  config.Config { ...themed, sim_resolution: base.sim_resolution / 2, dye_resolution: base.dye_resolution / 2, pressure_iterations: base.pressure_iterations / 2, max_pixel_ratio: 1.0, bloom: false, sunrays: false }
 }
 
 pub function (p: Paper) config(): config.Config {
-  return settings(p.dark, p.saving());
+  settings(p.dark, p.saving())
 }
 
 // The size of the dye texture and of the velocity texture of a fluid of
@@ -362,12 +362,12 @@ pub function grid(s: Shape): (i32, i32, i32, i32) {
   let cfg = settings(s.dark, s.saver);
   let (dye_w, dye_h) = config.resolution(s.width, s.height, cfg.dye_resolution);
   let (sim_w, sim_h) = config.resolution(s.width, s.height, cfg.sim_resolution);
-  return (dye_w, dye_h, sim_w, sim_h);
+  (dye_w, dye_h, sim_w, sim_h)
 }
 
 // The shortest time between two frames.
 pub function interval_ns(saver: bool): i64 {
-  return if saver { SAVER_FRAME_NS } else { FRAME_NS };
+  if saver { SAVER_FRAME_NS } else { FRAME_NS }
 }
 
 // The steps of the fluid for a frame of `dt` seconds, and the seconds of
@@ -379,12 +379,12 @@ pub function steps(dt: f64, saver: bool): (i32, f64) {
   if dt <= 0.0 {
     return (0, 0.0);
   }
-  return (1, dt.min(SAVER_STEP));
+  (1, dt.min(SAVER_STEP))
 }
 
 // The app draws an engine now.
 pub function (p: Paper) animating(): bool {
-  return p.shown().len() > 0;
+  p.shown().len() > 0
 }
 
 // The time in milliseconds that the loop waits before the next frame at
@@ -399,12 +399,12 @@ pub function (p: Paper) wait_ms(ns: i64): i32 {
     return 0;
   }
   let left = (p.drawn_ns + SAVER_FRAME_NS - ns) / 1000000i64;
-  return left.clamp(1i64, SAVER_FRAME_NS / 1000000i64) as i32;
+  left.clamp(1i64, SAVER_FRAME_NS / 1000000i64) as i32
 }
 
 // The app must read the theme and the battery saver at `ns`.
 pub function (p: Paper) asks_system(ns: i64): bool {
-  return p.stale || p.animating() && ns - p.system_ns >= SYSTEM_NS;
+  p.stale || p.animating() && ns - p.system_ns >= SYSTEM_NS
 }
 
 // The main hue of the wallpaper for the system: one of HUES hues for the
@@ -414,13 +414,13 @@ function (p: Paper) main_hue(): f64 {
   if one_hue(p.prefs.palette) {
     return middle;
   }
-  return ((middle * (HUES as f64)).floor().clamp(0.0, (HUES - 1) as f64) + 0.5) / (HUES as f64);
+  ((middle * (HUES as f64)).floor().clamp(0.0, (HUES - 1) as f64) + 0.5) / (HUES as f64)
 }
 
 // The key of the main colours: the main hue in parts of 1000, and the
 // theme.
 function (p: Paper) colors_key(): i32 {
-  return (p.main_hue() * 1000.0).round() as i32 * 2 + (if p.dark { 1 } else { 0 });
+  (p.main_hue() * 1000.0).round() as i32 * 2 + (if p.dark { 1 } else { 0 })
 }
 
 // The wallpaper with the colours of each engine told again, when they are
@@ -436,7 +436,7 @@ function (p: Paper) recolored(): Paper {
       wants = wants.append(Colors(v.engine));
     }
   }
-  return Paper { ...p, told: key, wants: wants };
+  Paper { ...p, told: key, wants: wants }
 }
 
 // `wants` has the colours for the engine `en`.
@@ -448,17 +448,17 @@ function tells(wants: Want[], en: wallpaper.Engine): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // The wallpaper after the app read the theme and the battery saver at
 // `ns`. A new theme gives new colours to the system.
 pub function (p: Paper) with_system(dark: bool, saver: bool, ns: i64): Paper {
-  return Paper { ...p, dark: dark, saver: saver, stale: false, system_ns: ns }.recolored();
+  Paper { ...p, dark: dark, saver: saver, stale: false, system_ns: ns }.recolored()
 }
 
 function word(c: config.Rgb): i32 {
-  return draw.rgb((c.r.clamp01() * 255.0).round() as i32, (c.g.clamp01() * 255.0).round() as i32, (c.b.clamp01() * 255.0).round() as i32);
+  draw.rgb((c.r.clamp01() * 255.0).round() as i32, (c.g.clamp01() * 255.0).round() as i32, (c.b.clamp01() * 255.0).round() as i32)
 }
 
 // The main colours of the wallpaper for the system: the hue of the dye, and
@@ -466,12 +466,12 @@ function word(c: config.Rgb): i32 {
 pub function (p: Paper) colors(): wallpaper.Colors {
   let hue = p.main_hue();
   let dye = if p.dark { color.hsv(hue, 0.75, 0.85) } else { color.hsv(hue, 0.55, 0.7) };
-  return wallpaper.Colors { primary: word(dye), secondary: Some(word(p.config().back_color)), tertiary: None, dark_text: !p.dark, dark_theme: p.dark };
+  wallpaper.Colors { primary: word(dye), secondary: Some(word(p.config().back_color)), tertiary: None, dark_text: !p.dark, dark_theme: p.dark }
 }
 
 // The id of the finger of the pointer `id` of the engine `en`.
 function finger_id(en: wallpaper.Engine, id: i32): i32 {
-  return en.slot * FINGER_IDS + id;
+  en.slot * FINGER_IDS + id
 }
 
 // The wallpaper with each finger of the engine `en` off the screen.
@@ -482,7 +482,7 @@ function (p: Paper) lifted(en: wallpaper.Engine): Paper {
       hands = hands.up(f.id);
     }
   }
-  return Paper { ...p, fingers: hands };
+  Paper { ...p, fingers: hands }
 }
 
 // The wallpaper with the place of the pointer `t` of the view `v`. A
@@ -500,7 +500,7 @@ function (p: Paper) pointed(v: wallpaper.View, t: android.TouchPointer): Paper {
     }
   }
   let (rng, c) = p.dye(p.rng);
-  return Paper { ...p, rng: rng, fingers: p.fingers.down(id, x, y, s.ns, c) };
+  Paper { ...p, rng: rng, fingers: p.fingers.down(id, x, y, s.ns, c) }
 }
 
 // The wallpaper after a touch on the view `v`, with the action and the
@@ -534,7 +534,7 @@ function (p: Paper) touched(v: wallpaper.View, action: i32, index: i32, pointers
   for t in pointers {
     out = out.pointed(v, t);
   }
-  return out;
+  out
 }
 
 // The wallpaper after the event `ev` of an engine at the time `ns`, with
@@ -588,7 +588,7 @@ function (p: Paper) settled(was: bool, ns: i64): Paper {
   if was || !p.animating() {
     return p;
   }
-  return Paper { ...p, clock: clock.new(ns), drawn_ns: NEVER };
+  Paper { ...p, clock: clock.new(ns), drawn_ns: NEVER }
 }
 
 // What a frame does: `draw` tells that the app draws each engine of
@@ -597,7 +597,7 @@ function (p: Paper) settled(was: bool, ns: i64): Paper {
 pub struct Frame { draw: bool, splats: fluid.Splat[], steps: i32, step: f64 }
 
 function no_frame(): Frame {
-  return Frame { draw: false, splats: [], steps: 0, step: 0.0 };
+  Frame { draw: false, splats: [], steps: 0, step: 0.0 }
 }
 
 // The next state of the generator `rng`, and a splat at a random place
@@ -613,7 +613,7 @@ function drift(rng: i64, tone: (f64, f64), push: f64, light: f64): (i64, fluid.S
   let (s5, turn) = color.unit(s4);
   let near = hue + (turn - 0.5) * width;
   let c = color.hsv(near - near.floor(), 1.0, 1.0);
-  return (s5, fluid.Splat { x: x, y: y, dx: push * (dx - 0.5), dy: push * (dy - 0.5), color: config.Rgb { r: c.r * 0.15 * light, g: c.g * 0.15 * light, b: c.b * 0.15 * light } });
+  (s5, fluid.Splat { x: x, y: y, dx: push * (dx - 0.5), dy: push * (dy - 0.5), color: config.Rgb { r: c.r * 0.15 * light, g: c.g * 0.15 * light, b: c.b * 0.15 * light } })
 }
 
 // The wallpaper after the vsync or the tick at `ns`, and what the frame
@@ -662,5 +662,5 @@ pub function (p: Paper) frame(ns: i64): (Paper, Frame) {
   let (n, step) = steps(dt, saving);
   let hue = p.hue + dt / HUE_SECONDS;
   let out = Paper { ...p, clock: ticked, fingers: hands, rng: rng, drawn_ns: ns, drift_ns: drift_ns, seeded: seeded, hue: hue - hue.floor() };
-  return (out.recolored(), Frame { draw: true, splats: splats, steps: n, step: step });
+  (out.recolored(), Frame { draw: true, splats: splats, steps: n, step: step })
 }

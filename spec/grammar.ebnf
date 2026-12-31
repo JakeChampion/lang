@@ -160,9 +160,7 @@ PrimitiveType
             | 'f32' | 'f64' | 'f64x2' | 'f32x4' | '()' | 'string'
             | 'u8x16' | 'i8x16' | 'u16x8' | 'i16x8' | 'u32x4' | 'i32x4' | 'u64x2' | 'i64x2'
             ;
-# `bool`, `str`, `char` and `Self` are contextual type names, not keywords. The
-# lexer reads the old spelling `boolean` as `bool`, and the old spelling `void`
-# of the unit type as the one token `()`.
+# `bool`, `str`, `char` and `Self` are contextual type names, not keywords.
 NamedType   = IDENT [ '.' IDENT ] [ TypeArgs ] ;
 TypeArgs    = '[' TypeArg { ',' TypeArg } [ ',' ] ']' ;
 TypeArg     = IDENT '=' Type | TypeSlot | NUMBER ;
@@ -173,11 +171,9 @@ TypeArg     = IDENT '=' Type | TypeSlot | NUMBER ;
 # value is discarded. In a block in expression position it is the block's
 # value. A trailing `match` or `if … else` whose branches give no value
 # remains a statement in a lambda body.
-Block       = '{' { Stmt } [ Expr ] '}' ;
-ValueBlock  = '{' ValueBlockItems ;
+Block       = '{' BlockItems ;
 # Check the complete value tail before a statement can take its prefix.
-ValueBlockItems
-            = '}' | Expr '}' | ( ExprStmt | Stmt ) ValueBlockItems ;
+BlockItems  = '}' | Expr '}' | ( ExprStmt | Stmt ) BlockItems ;
 
 Stmt        = Block
             | UnsafeBlock
@@ -222,7 +218,7 @@ ForBinding  = BindPattern | IDENT ;
 MatchStmt   = 'match' NoStructExpr '{' [ MatchArm { ',' MatchArm } [ ',' ] ] '}' [ ';' ] ;
 MatchArm    = ArmPatterns [ 'when' Expr ] '=>' ArmBody ;
 ArmPatterns = Pattern { '|' Pattern } ;
-ArmBody     = ValueBlock | Expr ;
+ArmBody     = Block | Expr ;
 
 # Two forms. The unconditional one binds a name, with an optional type
 # annotation, or a BindPattern, and takes no `else` — nothing can miss. A
@@ -420,9 +416,7 @@ NoStructPostfix
 
 # `unsafe { …; e }` is a value block that accepts unsafe obligations. It
 # comes before StructLit, which would read `unsafe {` as a struct literal.
-Primary     = MapLit | UnsafeValueBlock | StructLit | NoStructPrimary ;
-UnsafeValueBlock
-            = 'unsafe' ValueBlock ;
+Primary     = MapLit | UnsafeBlock | StructLit | NoStructPrimary ;
 NoStructPrimary
             = NUMBER
             | FLOAT
@@ -437,15 +431,15 @@ NoStructPrimary
             | ArrowLambda
             | ParenOrTuple
             | ArrayLit
-            | ValueBlock
+            | Block
             | Name
             ;
 
 IfExpr      = 'if' ( 'let' ArmPatterns '=' NoStructExpr | NoStructExpr )
-              ValueBlock 'else' ( IfExpr | ValueBlock ) ;
+              Block 'else' ( IfExpr | Block ) ;
 MatchExpr   = 'match' NoStructExpr '{' [ MatchExprArm { ',' MatchExprArm } [ ',' ] ] '}' ;
 MatchExprArm
-            = ArmPatterns [ 'when' Expr ] '=>' ( ValueBlock | Expr ) ;
+            = ArmPatterns [ 'when' Expr ] '=>' ( Block | Expr ) ;
 
 # `function` opens a declaration and nothing else: the anonymous
 # `function (x: T): R { … }` expression was retired in #2673, and writing one

@@ -25,11 +25,11 @@ function exact(): test.TestOutcome {
       return test.fail("exact integer PCM");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("Independent M4A ALAC interpreter smoke");
   runner = runner.it("exact integer PCM through the public MP4 API", exact);
-  return runner.finish();
+  runner.finish()
 }

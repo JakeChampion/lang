@@ -23,5 +23,5 @@ function main(): i32 {
     print(part.size.to_string());
     print(hex.encode(bytes[part.offset:part.offset + part.size]));
   }
-  return 0;
+  0
 }

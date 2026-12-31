@@ -19,12 +19,12 @@ pub struct Node { parents: string[], tree: string, time: i64, ok: bool, commit: 
 pub struct Graph { store: store.Store, nodes: Map[string, Node], cg: commitgraph.Graph }
 
 pub function graph_of(s: store.Store): Graph {
-  return Graph { store: s, nodes: Map { }, cg: commitgraph.none() };
+  Graph { store: s, nodes: Map { }, cg: commitgraph.none() }
 }
 
 // The graph of the commits of `s` with the commit graph `cg`.
 pub function graph_with(s: store.Store, cg: commitgraph.Graph): Graph {
-  return Graph { store: s, nodes: Map { }, cg: cg };
+  Graph { store: s, nodes: Map { }, cg: cg }
 }
 
 // The node of the commit `hash`: from the commit graph, or read from the
@@ -44,7 +44,7 @@ pub function node(g: Graph, hash: string): (Graph, Node) {
     Ok(o) => if o.kind == "commit" { node_of(got.store, hash, o.body) } else { missing(hash) },
     Err(_) => missing(hash),
   };
-  return (Graph { ...g, store: got.store, nodes: g.nodes.insert(hash, n) }, n);
+  (Graph { ...g, store: got.store, nodes: g.nodes.insert(hash, n) }, n)
 }
 
 // The commit `hash` with its content, for its text.
@@ -59,18 +59,18 @@ pub function commit(g_in: Graph, hash: string): (Graph, log.Commit) {
     Err(_) => [],
   };
   let c = log.commit_of(hash, body);
-  return (Graph { ...g, store: got.store, nodes: g.nodes.insert(hash, Node { ...n, commit: c, loaded: true }) }, c);
+  (Graph { ...g, store: got.store, nodes: g.nodes.insert(hash, Node { ...n, commit: c, loaded: true }) }, c)
 }
 
 // The node of the commit `hash` with the content `body`.
 pub function node_of(s: store.Store, hash: string, body: u8[]): Node {
   let c = log.commit_of(hash, body);
   let parents = if store.at_edge(s, hash) { [] } else { c.parents };
-  return Node { parents: parents, tree: c.tree, time: c.committer.time, ok: true, commit: c, pos: -1, generation: commitgraph.INFINITY, loaded: true };
+  Node { parents: parents, tree: c.tree, time: c.committer.time, ok: true, commit: c, pos: -1, generation: commitgraph.INFINITY, loaded: true }
 }
 
 function missing(hash: string): Node {
-  return Node { parents: [], tree: "", time: 0, ok: false, commit: log.commit_of(hash, []), pos: -1, generation: commitgraph.INFINITY, loaded: true };
+  Node { parents: [], tree: "", time: 0, ok: false, commit: log.commit_of(hash, []), pos: -1, generation: commitgraph.INFINITY, loaded: true }
 }
 
 // A commit in a queue, with its flags.
@@ -98,11 +98,11 @@ function put(q: Queued[], c: Queued): Queued[] {
       hi = mid;
     }
   }
-  return array.slice(q, 0, lo).append(c).concat(array.slice(q, lo, q.len()));
+  array.slice(q, 0, lo).append(c).concat(array.slice(q, lo, q.len()))
 }
 
 function flag(flags: Map[string, i32], hash: string): i32 {
-  return flags.get_or(hash, 0);
+  flags.get_or(hash, 0)
 }
 
 // The commits that both `one` and one of `twos` reach and that no other
@@ -155,7 +155,7 @@ function paint(g_in: Graph, one: string, twos: string[]): (Graph, string[], Map[
   for c in found {
     out = out.append(c.hash);
   }
-  return (g, out, flags);
+  (g, out, flags)
 }
 
 // True if `a` reaches `b`.
@@ -193,7 +193,7 @@ pub function reaches(g_in: Graph, a: string, b: string): (Graph, bool) {
       }
     }
   }
-  return (g, false);
+  (g, false)
 }
 
 // The merge bases of `one` and the commits `twos`, the latest first:
@@ -233,5 +233,5 @@ pub function merge_bases(g_in: Graph, one: string, twos: string[]): (Graph, stri
       kept = put(kept, result[i]);
     }
   }
-  return (g, kept.map((c: Queued): string => c.hash));
+  (g, kept.map((c: Queued): string => c.hash))
 }

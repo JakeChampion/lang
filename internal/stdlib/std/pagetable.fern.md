@@ -77,14 +77,14 @@ function normal_attr(): i64 {
   if target_arch() == "arm64" {
     return 0x40000000000705i64;
   }
-  return 3i64;
+  3i64
 }
 
 function device_attr(): i64 {
   if target_arch() == "arm64" {
     return 0x60000000000401i64;
   }
-  return 0x1bi64;
+  0x1bi64
 }
 
 // A table entry, a block at level 2, and a page at level 3. On x86-64 a table
@@ -93,7 +93,7 @@ function table_entry(table: usize): i64 {
   if target_arch() == "arm64" {
     return table as i64 | 3i64;
   }
-  return table as i64 | 7i64;
+  table as i64 | 7i64
 }
 
 // The descriptor of a user page of normal memory.
@@ -119,21 +119,21 @@ function user_attr(write: bool, exec: bool): i64 {
   if !exec {
     attr |= 1i64 << 63i64;
   }
-  return attr;
+  attr
 }
 
 function block_entry(address: usize, attr: i64): i64 {
   if target_arch() == "arm64" {
     return address as i64 | attr;
   }
-  return address as i64 | attr | 0x80i64;
+  address as i64 | attr | 0x80i64
 }
 
 function page_entry(address: usize, attr: i64): i64 {
   if target_arch() == "arm64" {
     return address as i64 | attr | 2i64;
   }
-  return address as i64 | attr;
+  address as i64 | attr
 }
 ```
 
@@ -150,18 +150,18 @@ pub function new(f: frames.Frames): Option[Tables] {
     return None;
   };
   clear(root);
-  return Some(Tables { root: root, frames: f });
+  Some(Tables { root: root, frames: f })
 }
 
 // Maps [start, start + len) as ordinary memory. False when the range is not
 // page aligned or when the frames ran out.
 pub function (m: Tables) map_normal(start: usize, len: usize): bool {
-  return m.map_range(start, len, normal_attr());
+  m.map_range(start, len, normal_attr())
 }
 
 // Maps [start, start + len) as device memory.
 pub function (m: Tables) map_device(start: usize, len: usize): bool {
-  return m.map_range(start, len, device_attr());
+  m.map_range(start, len, device_attr())
 }
 
 // Maps the user pages [va, va + len) to the physical pages from pa, for code
@@ -179,7 +179,7 @@ pub function (m: Tables) map_user(va: usize, pa: usize, len: usize, write: bool,
     }
     at += PAGE_BYTES;
   }
-  return true;
+  true
 }
 
 function clear(table: usize): () {
@@ -201,7 +201,7 @@ function clear(table: usize): () {
 <<walk>>=
 function index(address: usize, level: i32): usize {
   let shift = 39 - 9 * level;
-  return address >> shift as usize & ENTRIES - ONE;
+  address >> shift as usize & ENTRIES - ONE
 }
 
 // The table at `level` + 1 under the entry of `address` in `table`, made
@@ -244,7 +244,7 @@ function (m: Tables) map_page(va: usize, pa: usize, attr: i64): bool {
   unsafe {
     __store_i64(l3 + index(va, 3) * ENTRY_BYTES, page_entry(pa, attr));
   }
-  return true;
+  true
 }
 
 function (m: Tables) map_range(start: usize, len: usize, attr: i64): bool {
@@ -276,7 +276,7 @@ function (m: Tables) map_range(start: usize, len: usize, attr: i64): bool {
       }
     }
   }
-  return true;
+  true
 }
 ```
 
@@ -295,7 +295,7 @@ function is_table(entry: i64): bool {
   if target_arch() == "arm64" {
     return (entry & 2i64) != 0i64;
   }
-  return (entry & 0x80i64) == 0i64;
+  (entry & 0x80i64) == 0i64
 }
 
 // The attributes of a block, without its address and without the bit that
@@ -305,7 +305,7 @@ function block_attr(entry: i64): i64 {
   if target_arch() == "arm64" {
     return attr;
   }
-  return attr & (0x7fi64 | 0xffff000000000f00u64 as i64);
+  attr & (0x7fi64 | 0xffff000000000f00u64 as i64)
 }
 
 function split(table: usize, block: i64): () {
@@ -348,7 +348,7 @@ pub function (m: Tables) flush(): () {
 pub struct Leaf { physical: usize, valid: bool, user: bool, write: bool, exec: bool }
 
 function is_block(entry: i64, level: i32): bool {
-  return level > 0 && (entry & 1i64) != 0i64 && !is_table(entry);
+  level > 0 && (entry & 1i64) != 0i64 && !is_table(entry)
 }
 
 function decode(entry: i64, va: usize, size: usize): Leaf {
@@ -362,7 +362,7 @@ function decode(entry: i64, va: usize, size: usize): Leaf {
     }
     return Leaf { physical: frame + (va & size - ONE), valid: valid, user: user, write: (entry & 0x80i64) == 0i64, exec: (entry & never) == 0i64 };
   }
-  return Leaf { physical: frame + (va & size - ONE), valid: valid, user: (entry & 4i64) != 0i64, write: (entry & 2i64) != 0i64, exec: entry >= 0i64 };
+  Leaf { physical: frame + (va & size - ONE), valid: valid, user: (entry & 4i64) != 0i64, write: (entry & 2i64) != 0i64, exec: entry >= 0i64 }
 }
 
 // The address of the level 3 entry of va, or 0 when a level above has no
@@ -380,7 +380,7 @@ function (m: Tables) slot(va: usize): usize {
     }
     level += 1;
   }
-  return table + index(va, 3) * ENTRY_BYTES;
+  table + index(va, 3) * ENTRY_BYTES
 }
 
 // The translation of va, or None when no entry maps it.
@@ -463,7 +463,7 @@ pub function (m: Tables) protect_user(va: usize, len: usize, read: bool, write: 
     }
     at += PAGE_BYTES;
   }
-  return true;
+  true
 }
 ```
 

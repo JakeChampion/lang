@@ -10,11 +10,11 @@ pub struct OrientLimits { output: pixels.Limits, max_planned_bytes: i32 }
 pub struct OrientPlan { layout: pixels.Layout, input_bytes: i32, output_bytes: i32, planned_bytes: i32 }
 
 pub function default_limits(): OrientLimits {
-  return OrientLimits { output: pixels.default_limits(), max_planned_bytes: 67108864 };
+  OrientLimits { output: pixels.default_limits(), max_planned_bytes: 67108864 }
 }
 
 function swaps_axes(value: exif.Orientation): bool {
-  return match value { exif.LeftTop | exif.RightTop | exif.RightBottom | exif.LeftBottom => true, _ => false };
+  match value { exif.LeftTop | exif.RightTop | exif.RightBottom | exif.LeftBottom => true, _ => false }
 }
 
 function checked_source(l: pixels.Layout): Result[pixels.Layout, OrientError] {
@@ -22,7 +22,7 @@ function checked_source(l: pixels.Layout): Result[pixels.Layout, OrientError] {
   if l.bytes != input.bytes {
     return Err(OrientError.Image(pixels.Storage));
   }
-  return Ok(input);
+  Ok(input)
 }
 
 function output_plan(input: pixels.Layout, value: exif.Orientation, limits: OrientLimits): Result[OrientPlan, OrientError] {
@@ -36,7 +36,7 @@ function output_plan(input: pixels.Layout, value: exif.Orientation, limits: Orie
   if bytes > limits.max_planned_bytes as i64 || bytes > 67108864i64 {
     return Err(OrientError.Limit);
   }
-  return Ok(OrientPlan { layout: output, input_bytes: input.bytes, output_bytes: output.bytes, planned_bytes: bytes as i32 });
+  Ok(OrientPlan { layout: output, input_bytes: input.bytes, output_bytes: output.bytes, planned_bytes: bytes as i32 })
 }
 
 // Plan the output of a source layout before the source image exists.
@@ -44,7 +44,7 @@ pub function plan(source: pixels.Layout, value: exif.Orientation, limits: Orient
   if limits.max_planned_bytes <= 0 {
     return Err(OrientError.Limit);
   }
-  return output_plan(checked_source(source)?, value, limits);
+  output_plan(checked_source(source)?, value, limits)
 }
 
 // Validate public records before callbacks, output allocation, or pixel access.
@@ -56,14 +56,14 @@ pub function inspect(source: pixels.Image, value: exif.Orientation, limits: Orie
   if source.data.len() != input.bytes {
     return Err(OrientError.Image(pixels.Storage));
   }
-  return output_plan(input, value, limits);
+  output_plan(input, value, limits)
 }
 
 // Source byte offset of the first output pixel in row y, and the step to the next.
 function source_row(value: exif.Orientation, y: i32, l: pixels.Layout, channels: i32): (i32, i32) {
   let right = (l.width - 1) * channels;
   let bottom = (l.height - 1) * l.stride;
-  return match value {
+  match value {
     exif.TopLeft => (y * l.stride, channels),
     exif.TopRight => (y * l.stride + right, -channels),
     exif.BottomRight => (bottom - y * l.stride + right, -channels),
@@ -72,7 +72,7 @@ function source_row(value: exif.Orientation, y: i32, l: pixels.Layout, channels:
     exif.RightTop => (bottom + y * channels, -l.stride),
     exif.RightBottom => (bottom + right - y * channels, -l.stride),
     exif.LeftBottom => (right - y * channels, l.stride),
-  };
+  }
 }
 
 // Copy channel bytes without resampling, color conversion, or alpha arithmetic.
@@ -117,5 +117,5 @@ pub function apply(source: pixels.Image, value: exif.Orientation, limits: Orient
   if cancelled() {
     return Err(OrientError.Cancelled);
   }
-  return Ok(pixels.Image { layout: plan.layout, data: output });
+  Ok(pixels.Image { layout: plan.layout, data: output })
 }

@@ -7,46 +7,46 @@ import "./ssalargepushwideranges" as ranges;
 struct WordQuotient { known: bool, value: i64 }
 
 function bounded(n: i64): bool {
-  return n >= -(34359738367 as i64) && n <= 34359738367 as i64;
+  n >= -(34359738367 as i64) && n <= 34359738367 as i64
 }
 
 function endpoint(v: affine.Value, n: i64): i64 {
-  return v.factor as i64 * n + v.offset;
+  v.factor as i64 * n + v.offset
 }
 
 pub function valid(r: ranges.Interval, v: affine.Value): bool {
   if !ranges.valid(r) || v.residue != 0 || v.factor != 0 && v.factor != 1 || !bounded(v.offset) {
     return false;
   }
-  return bounded(endpoint(v, r.low)) && bounded(endpoint(v, r.high));
+  bounded(endpoint(v, r.low)) && bounded(endpoint(v, r.high))
 }
 
 function checked(r: ranges.Interval, v: affine.Value): affine.Value {
-  return if valid(r, v) { v } else { affine.unknown() };
+  if valid(r, v) { v } else { affine.unknown() }
 }
 
 pub function number(r: ranges.Interval, n: i64): affine.Value {
-  return checked(r, affine.Value { factor: 0, offset: n, residue: 0 });
+  checked(r, affine.Value { factor: 0, offset: n, residue: 0 })
 }
 
 pub function original(r: ranges.Interval): affine.Value {
-  return checked(r, affine.Value { factor: 1, offset: 0 as i64, residue: 0 });
+  checked(r, affine.Value { factor: 1, offset: 0 as i64, residue: 0 })
 }
 
 pub function add(r: ranges.Interval, v: affine.Value, delta: i64): affine.Value {
   if !valid(r, v) || !bounded(delta) {
     return affine.unknown();
   }
-  return checked(r, affine.Value { factor: v.factor, offset: v.offset + delta, residue: 0 });
+  checked(r, affine.Value { factor: v.factor, offset: v.offset + delta, residue: 0 })
 }
 
 pub function negate(r: ranges.Interval, v: affine.Value): affine.Value {
-  return if valid(r, v) && v.factor == 0 { number(r, -v.offset) } else { affine.unknown() };
+  if valid(r, v) && v.factor == 0 { number(r, -v.offset) } else { affine.unknown() }
 }
 
 function floor_word(n: i64): i64 {
   let q = n / (4294967296 as i64);
-  return if n < 0 as i64 && n % (4294967296 as i64) != 0 as i64 { q - 1 as i64 } else { q };
+  if n < 0 as i64 && n % (4294967296 as i64) != 0 as i64 { q - 1 as i64 } else { q }
 }
 
 function quotient32(r: ranges.Interval, v: affine.Value): WordQuotient {
@@ -54,17 +54,17 @@ function quotient32(r: ranges.Interval, v: affine.Value): WordQuotient {
     return WordQuotient { known: false, value: 0 as i64 };
   }
   let q = floor_word(endpoint(v, r.low));
-  return WordQuotient { known: q == floor_word(endpoint(v, r.high)), value: q };
+  WordQuotient { known: q == floor_word(endpoint(v, r.high)), value: q }
 }
 
 pub function zero32(r: ranges.Interval, v: affine.Value): affine.Value {
   let q = quotient32(r, v);
-  return if q.known { checked(r, affine.Value { factor: v.factor, offset: v.offset - q.value * (4294967296 as i64), residue: 0 }) } else { affine.unknown() };
+  if q.known { checked(r, affine.Value { factor: v.factor, offset: v.offset - q.value * (4294967296 as i64), residue: 0 }) } else { affine.unknown() }
 }
 
 pub function high32(r: ranges.Interval, v: affine.Value): affine.Value {
   let q = quotient32(r, v);
-  return if q.known { number(r, if q.value < 0 as i64 { q.value + 4294967296 as i64 } else { q.value }) } else { affine.unknown() };
+  if q.known { number(r, if q.value < 0 as i64 { q.value + 4294967296 as i64 } else { q.value }) } else { affine.unknown() }
 }
 
 pub function join32(r: ranges.Interval, low: affine.Value, high: affine.Value): affine.Value {
@@ -78,7 +78,7 @@ pub function join32(r: ranges.Interval, low: affine.Value, high: affine.Value): 
   if q < -(8 as i64) || q > 7 as i64 {
     return affine.unknown();
   }
-  return checked(r, affine.Value { factor: low.factor, offset: low.offset + q * (4294967296 as i64), residue: 0 });
+  checked(r, affine.Value { factor: low.factor, offset: low.offset + q * (4294967296 as i64), residue: 0 })
 }
 
 pub function power(bit: i32): i64 {
@@ -89,7 +89,7 @@ pub function power(bit: i32): i64 {
   for at in 0..bit {
     result *= 2 as i64;
   }
-  return result;
+  result
 }
 
 function highest(n: i64): i32 {
@@ -99,7 +99,7 @@ function highest(n: i64): i32 {
     rest /= 2 as i64;
     bit += 1;
   }
-  return bit;
+  bit
 }
 
 pub function bit_scan(r: ranges.Interval, v: affine.Value): i32 {
@@ -107,7 +107,7 @@ pub function bit_scan(r: ranges.Interval, v: affine.Value): i32 {
     return -1;
   }
   let bit = highest(endpoint(v, r.low));
-  return if bit == highest(endpoint(v, r.high)) { bit } else { -1 };
+  if bit == highest(endpoint(v, r.high)) { bit } else { -1 }
 }
 
 pub function mask(r: ranges.Interval, v: affine.Value, m: affine.Value): affine.Value {
@@ -120,12 +120,12 @@ pub function mask(r: ranges.Interval, v: affine.Value, m: affine.Value): affine.
   }
   let low = endpoint(v, r.low) / step;
   let high = endpoint(v, r.high) / step;
-  return if low == high { number(r, low * step) } else { affine.unknown() };
+  if low == high { number(r, low * step) } else { affine.unknown() }
 }
 
 pub function compare(r: ranges.Interval, v: affine.Value, n: i64): condition.Comparison {
   if !valid(r, v) || !bounded(n) {
     return condition.unknown_order();
   }
-  return condition.compare_interval(endpoint(v, r.low), endpoint(v, r.high), n);
+  condition.compare_interval(endpoint(v, r.low), endpoint(v, r.high), n)
 }

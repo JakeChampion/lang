@@ -13,15 +13,15 @@ function idx(o: Option[i32]): i32 {
 }
 
 function test_found_middle(): test.TestOutcome {
-  return test.assert_true(idx([1, 3, 5, 7, 9, 11].binary_search(7)) == 3);
+  test.assert_true(idx([1, 3, 5, 7, 9, 11].binary_search(7)) == 3)
 }
 
 function test_found_first(): test.TestOutcome {
-  return test.assert_true(idx([1, 3, 5, 7, 9, 11].binary_search(1)) == 0);
+  test.assert_true(idx([1, 3, 5, 7, 9, 11].binary_search(1)) == 0)
 }
 
 function test_found_last(): test.TestOutcome {
-  return test.assert_true(idx([1, 3, 5, 7, 9, 11].binary_search(11)) == 5);
+  test.assert_true(idx([1, 3, 5, 7, 9, 11].binary_search(11)) == 5)
 }
 
 function test_absent_in_range(): test.TestOutcome {
@@ -36,15 +36,15 @@ function test_absent_in_range(): test.TestOutcome {
 }
 
 function test_absent_below(): test.TestOutcome {
-  return test.assert_true(idx([1, 3, 5].binary_search(0)) == -1);
+  test.assert_true(idx([1, 3, 5].binary_search(0)) == -1)
 }
 
 function test_absent_above(): test.TestOutcome {
-  return test.assert_true(idx([1, 3, 5].binary_search(20)) == -1);
+  test.assert_true(idx([1, 3, 5].binary_search(20)) == -1)
 }
 
 function test_free_fn(): test.TestOutcome {
-  return test.assert_true(idx(array.binary_search([1, 3, 5, 7], 5)) == 2);
+  test.assert_true(idx(array.binary_search([1, 3, 5, 7], 5)) == 2)
 }
 
 function test_empty(): test.TestOutcome {
@@ -63,7 +63,7 @@ function test_single(): test.TestOutcome {
   if idx([42].binary_search(42)) != 0 {
     return test.fail("single found");
   }
-  return test.assert_true(idx([42].binary_search(1)) == -1);
+  test.assert_true(idx([42].binary_search(1)) == -1)
 }
 
 function test_strings(): test.TestOutcome {
@@ -71,7 +71,7 @@ function test_strings(): test.TestOutcome {
   if idx(ss.binary_search("cherry")) != 2 {
     return test.fail("cherry at 2");
   }
-  return test.assert_true(idx(ss.binary_search("fig")) == -1);
+  test.assert_true(idx(ss.binary_search("fig")) == -1)
 }
 
 function main(): i32 {
@@ -86,5 +86,5 @@ function main(): i32 {
   r = r.it("empty", test_empty);
   r = r.it("single", test_single);
   r = r.it("strings", test_strings);
-  return r.finish();
+  r.finish()
 }

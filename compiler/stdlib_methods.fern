@@ -28,7 +28,7 @@ pub function receiver_params(receiver: string, method: string): string[] {
   if receiver == "Result" && method == "transpose" {
     return ["T", "E"];
   }
-  return [];
+  []
 }
 
 pub function module_of(receiver: string, method: string): string {
@@ -37,7 +37,7 @@ pub function module_of(receiver: string, method: string): string {
       return MODULES[MODULE_SLOTS[i] as i32];
     }
   }
-  return "";
+  ""
 }
 
 pub function receiver_of(receiver: string, method: string): string {
@@ -60,7 +60,7 @@ pub function receiver_of(receiver: string, method: string): string {
       return "Result[Option[T], E]";
     }
   }
-  return "";
+  ""
 }
 
 pub function methods_on(receiver: string): string[] {
@@ -70,5 +70,5 @@ pub function methods_on(receiver: string): string[] {
       out = out.append(METHODS[i]);
     }
   }
-  return out;
+  out
 }

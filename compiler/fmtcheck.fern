@@ -15,40 +15,40 @@ import "std/string";
 pub struct Difference { line: i32, out_line: i32, msg: string }
 
 pub function same(): Difference {
-  return Difference { line: 0, out_line: 0, msg: "" };
+  Difference { line: 0, out_line: 0, msg: "" }
 }
 
 pub function (d: Difference) found(): bool {
-  return d.line > 0;
+  d.line > 0
 }
 
 pub function (d: Difference) shifted(lines: i32, out_lines: i32): Difference {
   if !d.found() {
     return d;
   }
-  return Difference { line: max_of(d.line + lines, 1), out_line: max_of(d.out_line + out_lines, 1), msg: d.msg };
+  Difference { line: max_of(d.line + lines, 1), out_line: max_of(d.out_line + out_lines, 1), msg: d.msg }
 }
 
 pub function (d: Difference) text(): string {
-  return "line " + util.i32_to_string(d.line) + ": " + d.msg + " (line " + util.i32_to_string(d.out_line) + " of the output)";
+  "line " + util.i32_to_string(d.line) + ": " + d.msg + " (line " + util.i32_to_string(d.out_line) + " of the output)"
 }
 
 function max_of(a: i32, b: i32): i32 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 
 function min_of(a: i32, b: i32): i32 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 function differs(line: i32, out_line: i32, msg: string): Difference {
-  return Difference { line: max_of(line, 1), out_line: max_of(out_line, 1), msg: msg };
+  Difference { line: max_of(line, 1), out_line: max_of(out_line, 1), msg: msg }
 }
 
 // The part that a token has in the comparison. A `Content` token must be in
@@ -68,19 +68,19 @@ pub function difference(src: string, out: string): Difference {
   if d.found() {
     return d;
   }
-  return entry_difference(shape(parser.parse_module_verbatim(a.tokens)), shape(parser.parse_module_verbatim(b.tokens)));
+  entry_difference(shape(parser.parse_module_verbatim(a.tokens)), shape(parser.parse_module_verbatim(b.tokens)))
 }
 
 function quoted(text: string): string {
-  return "`" + text + "`";
+  "`" + text + "`"
 }
 
 function word_item(name: string, line: i32): Item {
   let class = Content;
-  if name == "return" || name == "()" {
+  if name == "return" {
     class = Separator;
   }
-  return Item { line: line, key: "w" + name, show: quoted(name), class: class, trailing: false };
+  Item { line: line, key: "w" + name, show: quoted(name), class: class, trailing: false }
 }
 
 function punct_item(text: string, line: i32): Item {
@@ -90,7 +90,7 @@ function punct_item(text: string, line: i32): Item {
   } else if text == "{" || text == "}" {
     class = Brace;
   }
-  return Item { line: line, key: "p" + text, show: quoted(text), class: class, trailing: false };
+  Item { line: line, key: "p" + text, show: quoted(text), class: class, trailing: false }
 }
 
 // The expression of an f-string hole is source text. The formatter prints
@@ -113,7 +113,7 @@ function fstring_key(parts: lexer.FStringPart[]): string {
       out = out.append(part.lit);
     }
   }
-  return util.str_join_chunks(out);
+  util.str_join_chunks(out)
 }
 
 function token_item(t: lexer.Token): Item {
@@ -150,7 +150,7 @@ function token_item(t: lexer.Token): Item {
 }
 
 function before_comment(line: i32, col: i32, c: lexer.Comment): bool {
-  return line < c.line || line == c.line && col < c.col;
+  line < c.line || line == c.line && col < c.col
 }
 
 function token_before(t: lexer.Token, c: lexer.Comment): bool {
@@ -184,7 +184,7 @@ function token_before(t: lexer.Token, c: lexer.Comment): bool {
 
 function comment_item(c: lexer.Comment): Item {
   let text = c.text.trim_end();
-  return Item { line: c.line, key: "c" + text, show: "the comment " + quoted("//" + text), class: Comment, trailing: c.trailing };
+  Item { line: c.line, key: "c" + text, show: "the comment " + quoted("//" + text), class: Comment, trailing: c.trailing }
 }
 
 function items(lx: lexer.LexResult): Item[] {
@@ -203,7 +203,7 @@ function items(lx: lexer.LexResult): Item[] {
   for rest in c..lx.comments.len() {
     out = out.append(comment_item(lx.comments[rest]));
   }
-  return without_shorthand(out);
+  without_shorthand(out)
 }
 
 // A field `x: x` of a pattern or of a literal has the short form `x`. Both
@@ -228,18 +228,18 @@ function without_shorthand(xs: Item[]): Item[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function is_content(it: Item): bool {
-  return it.class == Content || it.class == Fault;
+  it.class == Content || it.class == Fault
 }
 
 function content_count(it: Item): i32 {
   if is_content(it) {
     return 1;
   }
-  return 0;
+  0
 }
 
 // content_before[k] is the count of content tokens before item k.
@@ -250,7 +250,7 @@ function content_before(xs: Item[]): i32[] {
     out = out.append(n);
     n += content_count(it);
   }
-  return out;
+  out
 }
 
 // The formatter puts a comment that is between the modifiers of a
@@ -268,7 +268,7 @@ function before_modifiers(a: Item[], b: Item[]): Item[] {
       out = moved_back(out, k, start);
     }
   }
-  return out;
+  out
 }
 
 function has_comment_at(xs: Item[], before: i32[], key: string, at: i32): bool {
@@ -277,11 +277,11 @@ function has_comment_at(xs: Item[], before: i32[], key: string, at: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function is_modifier(key: string): bool {
-  return key == "wpub" || key == "wunsafe" || key == "wfip" || key == "wfbip" || key == "wasync";
+  key == "wpub" || key == "wunsafe" || key == "wfip" || key == "wfbip" || key == "wasync"
 }
 
 // The first item of the modifiers and the attributes that end just before
@@ -305,7 +305,7 @@ function modifiers_start(xs: Item[], k: i32): i32 {
       return start;
     }
   }
-  return start;
+  start
 }
 
 // The formatter puts a block of one line on some lines. A comment at the end
@@ -335,7 +335,7 @@ function to_block_heads(a: Item[], b: Item[]): Item[] {
       out = moved_back(out, k, open + 1);
     }
   }
-  return out;
+  out
 }
 
 // The brace that opens a block that closes just before the comment at k,
@@ -356,7 +356,7 @@ function head_of(xs: Item[], k: i32, before: i32[], head_keys: string[], head_at
     }
     j -= 1;
   }
-  return -1;
+  -1
 }
 
 function matching_open(xs: Item[], close_at: i32, close: string, open: string): i32 {
@@ -373,7 +373,7 @@ function matching_open(xs: Item[], close_at: i32, close: string, open: string): 
     }
     j -= 1;
   }
-  return -1;
+  -1
 }
 
 // xs with the item at from moved back to the index to.
@@ -388,7 +388,7 @@ function moved_back(xs: Item[], from: i32, to: i32): Item[] {
       out = out.append(xs[i]);
     }
   }
-  return out;
+  out
 }
 
 function gap_end(xs: Item[], i: i32): i32 {
@@ -397,7 +397,7 @@ function gap_end(xs: Item[], i: i32): i32 {
       return k;
     }
   }
-  return xs.len();
+  xs.len()
 }
 
 function line_at(xs: Item[], i: i32): i32 {
@@ -407,7 +407,7 @@ function line_at(xs: Item[], i: i32): i32 {
   if xs.len() == 0 {
     return 1;
   }
-  return xs[xs.len() - 1].line;
+  xs[xs.len() - 1].line
 }
 
 // The content tokens are compared in order, and so is the gap before each
@@ -451,7 +451,7 @@ function next_of(xs: Item[], i: i32, end: i32, class: Class, other: Class): i32 
       return k;
     }
   }
-  return end;
+  end
 }
 
 function gap_difference(a: Item[], a0: i32, a1: i32, b: Item[], b0: i32, b1: i32): Difference {
@@ -491,7 +491,7 @@ function gap_difference(a: Item[], a0: i32, a1: i32, b: Item[], b0: i32, b1: i32
     i = next_of(a, i + 1, a1, Comment, Brace);
     j = next_of(b, j + 1, b1, Comment, Brace);
   }
-  return same();
+  same()
 }
 
 function same_braces(a: Item[], a0: i32, a1: i32, b: Item[], b0: i32, b1: i32): bool {
@@ -504,7 +504,7 @@ function same_braces(a: Item[], a0: i32, a1: i32, b: Item[], b0: i32, b1: i32): 
     i = next_of(a, i + 1, a1, Brace, Brace);
     j = next_of(b, j + 1, b1, Brace, Brace);
   }
-  return i == a1 && j == b1;
+  i == a1 && j == b1
 }
 
 // One node of the syntax tree: what it is, and how many children it has.
@@ -523,25 +523,25 @@ function entry_difference(a: Entry[], b: Entry[]): Difference {
   if b.len() > n {
     return differs(entry_line_at(a, n), b[n].line, "the syntax tree of the output adds " + quoted(b[n].text));
   }
-  return same();
+  same()
 }
 
 function entry_line_at(xs: Entry[], i: i32): i32 {
   if xs.len() == 0 {
     return 1;
   }
-  return xs[min_of(i, xs.len() - 1)].line;
+  xs[min_of(i, xs.len() - 1)].line
 }
 
 function num(n: i32): string {
-  return util.i32_to_string(n);
+  util.i32_to_string(n)
 }
 
 function flag(name: string, on: bool): string {
   if on {
     return " " + name;
   }
-  return "";
+  ""
 }
 
 // The parser names a binding that it makes after the position of its
@@ -559,7 +559,7 @@ function unplaced(name: string): string {
     }
   }
   out = out.append(slice_unchecked(name, from, name.len()).to_owned());
-  return util.str_join_chunks(out);
+  util.str_join_chunks(out)
 }
 
 function words(xs: string[]): string {
@@ -568,7 +568,7 @@ function words(xs: string[]): string {
     out = out.append(" ");
     out = out.append(unplaced(x));
   }
-  return util.str_join_chunks(out);
+  util.str_join_chunks(out)
 }
 
 function shape(pf: parser.ParsedFmt): Entry[] {
@@ -607,11 +607,11 @@ function shape(pf: parser.ParsedFmt): Entry[] {
   for mark in m.marks {
     out = out.append(Entry { line: mark.line, text: "@" + mark.attr + " " + mark.arg });
   }
-  return out;
+  out
 }
 
 function param_shape(p: ast.ParamDecl): string {
-  return " (" + unplaced(p.name) + ": " + p.type_name + flag("own", p.own) + flag("recv", p.recv) + flag("send", p.send) + flag("default", p.has_default) + ")";
+  " (" + unplaced(p.name) + ": " + p.type_name + flag("own", p.own) + flag("recv", p.recv) + flag("send", p.send) + flag("default", p.has_default) + ")"
 }
 
 function params_shape(params: ast.ParamDecl[]): string {
@@ -619,7 +619,7 @@ function params_shape(params: ast.ParamDecl[]): string {
   for p in params {
     out = out.append(param_shape(p));
   }
-  return util.str_join_chunks(out);
+  util.str_join_chunks(out)
 }
 
 function func_shape(f: ast.FuncDecl, own out: Entry[]): Entry[] {
@@ -631,7 +631,7 @@ function func_shape(f: ast.FuncDecl, own out: Entry[]): Entry[] {
       out = expr_shape(p.default_value, out);
     }
   }
-  return stmts_shape(f.body, out);
+  stmts_shape(f.body, out)
 }
 
 // `x |> f()` and `x |> f` are the same call. Both become the short one.
@@ -645,18 +645,18 @@ function short_pipe(e: ast.Expr): ast.Expr {
       }
     }
   }
-  return e;
+  e
 }
 
 function stmts_shape(stmts: ast.Stmt[], own out: Entry[]): Entry[] {
   for st in stmts {
     out = astwalk.fold_stmt_nodes(astwalk.map_stmt(st, short_pipe), out, stmt_entry, expr_entry, astwalk.descend_all);
   }
-  return out;
+  out
 }
 
 function expr_shape(e: ast.Expr, own out: Entry[]): Entry[] {
-  return astwalk.fold_expr_nodes(astwalk.map_expr(e, short_pipe), out, stmt_entry, expr_entry, astwalk.descend_all);
+  astwalk.fold_expr_nodes(astwalk.map_expr(e, short_pipe), out, stmt_entry, expr_entry, astwalk.descend_all)
 }
 
 function destr_shape(d: ast.Destr): string {
@@ -669,7 +669,7 @@ function destr_shape(d: ast.Destr): string {
     }
   }
   out = out.append("]");
-  return util.str_join_chunks(out);
+  util.str_join_chunks(out)
 }
 
 function pattern_shape(p: ast.Pattern): string {

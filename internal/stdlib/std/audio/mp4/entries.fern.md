@@ -31,7 +31,7 @@ pub function header(input: [u8], entry: boxes.Box, kind: u32): Result[i32, pcm.A
   if bytes > entry.end - entry.data {
     return Err(pcm.Truncated);
   }
-  return Ok(entry.data + bytes);
+  Ok(entry.data + bytes)
 }
 
 // Prove that the single sample data reference identifies this same file.
@@ -51,6 +51,6 @@ pub function data_reference(input: [u8], minf: [boxes.Box], budget: boxes.Budget
   if reference.kind != boxes.tag("url ") || reference.end - reference.data != 4 || wire.be(input, reference.data, 4) != 1u64 {
     return Err(pcm.Unsupported);
   }
-  return Ok(b2);
+  Ok(b2)
 }
 ```

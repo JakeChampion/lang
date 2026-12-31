@@ -33,7 +33,7 @@ pub function encode_tone(): Result[u8[], pcm.AudioError] {
     enc = frame.encoder;
     out = out.concat(frame.bytes);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // Nanoseconds in a fixed number of buckets: one for each value below 8,
@@ -44,7 +44,7 @@ pub struct Histogram { counts: i32[], count: i32, max: i64 }
 const BUCKETS: i32 = 304;
 
 pub function histogram(): Histogram {
-  return Histogram { counts: pcm.zeros(BUCKETS), count: 0, max: 0i64 };
+  Histogram { counts: pcm.zeros(BUCKETS), count: 0, max: 0i64 }
 }
 
 function bucket(v: i64): i32 {
@@ -58,7 +58,7 @@ function bucket(v: i64): i32 {
   if v >> (e + 1) as i64 != 0i64 {
     return BUCKETS - 1;
   }
-  return 8 * (e - 2) + (v >> (e - 3) as i64 & 7i64) as i32;
+  8 * (e - 2) + (v >> (e - 3) as i64 & 7i64) as i32
 }
 
 // The largest value of bucket `b`.
@@ -67,12 +67,12 @@ function upper(b: i32): i64 {
     return b as i64;
   }
   let e = b / 8 + 2;
-  return ((9 + b % 8) as i64 << (e - 3) as i64) - 1i64;
+  ((9 + b % 8) as i64 << (e - 3) as i64) - 1i64
 }
 
 pub function (h: Histogram) add(v: i64): Histogram {
   let b = bucket(v);
-  return Histogram { counts: h.counts.with(b, h.counts[b] + 1), count: h.count + 1, max: h.max.max(v) };
+  Histogram { counts: h.counts.with(b, h.counts[b] + 1), count: h.count + 1, max: h.max.max(v) }
 }
 
 // The value of nearest rank `per_mille` thousandths, rounded up to the top
@@ -86,7 +86,7 @@ pub function (h: Histogram) rank(per_mille: i32): i64 {
       return upper(b).min(h.max);
     }
   }
-  return h.max;
+  h.max
 }
 
 pub struct Report {
@@ -105,7 +105,7 @@ struct Run { pauses: i32, blocks: i32, wrote: i32, decode: Histogram, first: i64
 
 function wait(own r: Run, pause: () => ()): Run {
   pause();
-  return Run { ...r, pauses: r.pauses + 1 };
+  Run { ...r, pauses: r.pauses + 1 }
 }
 
 // Puts `samples` in the ring, and waits while the ring is full.
@@ -118,7 +118,7 @@ function feed(own r: Run, m: audio.Buffered, samples: [i32], pause: () => ()): R
     }
     r = wait(r, pause);
   }
-  return Run { ...r, wrote: r.wrote + put };
+  Run { ...r, wrote: r.wrote + put }
 }
 
 // Waits while the ring holds more than AHEAD frames.
@@ -126,18 +126,18 @@ function ahead(own r: Run, m: audio.Buffered, idle: i32, pause: () => ()): Run {
   while m.queued() - idle > AHEAD && r.pauses < PAUSES {
     r = wait(r, pause);
   }
-  return r;
+  r
 }
 
 // Adds one decode: its time, and its allocations to the first or the steady count.
 function counted(own r: Run, elapsed: i64, allocations: i64): Run {
   let first = if r.blocks == 0 { allocations } else { r.first };
   let steady = if r.blocks == 0 { r.steady } else { r.steady.max(allocations) };
-  return Run { ...r, blocks: r.blocks + 1, decode: r.decode.add(elapsed), first: first, steady: steady };
+  Run { ...r, blocks: r.blocks + 1, decode: r.decode.add(elapsed), first: first, steady: steady }
 }
 
 function report(r: Run, m: audio.Buffered, idle: i32): Report {
-  return Report { started: true, blocks: r.blocks, wrote: r.wrote, played: m.queued() <= idle, decode: r.decode, first_allocations: r.first, steady_allocations: r.steady, callbacks: m.callbacks() };
+  Report { started: true, blocks: r.blocks, wrote: r.wrote, played: m.queued() <= idle, decode: r.decode, first_allocations: r.first, steady_allocations: r.steady, callbacks: m.callbacks() }
 }
 
 // Decodes each frame of `input` into one reusable buffer and plays it. The
@@ -173,14 +173,14 @@ pub function play(m: audio.Buffered, input: [u8], pause: () => ()): Report {
   while m.queued() > idle && r.pauses < PAUSES {
     r = wait(r, pause);
   }
-  return report(r, m, idle);
+  report(r, m, idle)
 }
 
 pub function (r: Report) line(): string {
-  return "blocks " + r.blocks.to_string() + ", wrote " + r.wrote.to_string() + " samples, played " + r.played.to_string();
+  "blocks " + r.blocks.to_string() + ", wrote " + r.wrote.to_string() + " samples, played " + r.played.to_string()
 }
 
 pub function (r: Report) decode_line(): string {
   let h = r.decode;
-  return "count " + h.count.to_string() + " p50 " + h.rank(500).to_string() + " p95 " + h.rank(950).to_string() + " max " + h.max.to_string();
+  "count " + h.count.to_string() + " p50 " + h.rank(500).to_string() + " p95 " + h.rank(950).to_string() + " max " + h.max.to_string()
 }

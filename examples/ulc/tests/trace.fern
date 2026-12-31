@@ -45,7 +45,7 @@ function run(): Result[i32, string] {
     }
   }
   write_file_bytes(argv[2], out).map_err((e: IoError): string => e.message())?;
-  return Ok(0);
+  Ok(0)
 }
 
 function main(): i32 {

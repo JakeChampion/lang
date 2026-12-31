@@ -40,13 +40,13 @@ pub struct Walls {
 
 // The walls of a wallpaper with the settings `prefs`.
 pub function new(seed: i64, prefs: paper.Prefs): Walls {
-  return Walls { paper: paper.new(seed).with_prefs(prefs), surfaces: [], fluid: None, shape: paper.no_shape(), unfit: false, lost: false, frames: 0, longest_ns: 0i64, since_ns: 0i64 };
+  Walls { paper: paper.new(seed).with_prefs(prefs), surfaces: [], fluid: None, shape: paper.no_shape(), unfit: false, lost: false, frames: 0, longest_ns: 0i64, since_ns: 0i64 }
 }
 
 // The time in milliseconds that the loop waits for the next frame of the
 // wallpaper, as `wait_ms` of paper.fern gives it.
 pub function (w: Walls) wait_ms(ns: i64): i32 {
-  return w.paper.wait_ms(ns);
+  w.paper.wait_ms(ns)
 }
 
 // The wallpaper after the app read the theme and the battery saver, when
@@ -60,7 +60,7 @@ function synced(ctx: usize, p: paper.Paper, ns: i64): paper.Paper {
   if p.stale || dark != p.dark || saver != p.saver {
     log.info("fluid: paper dark " + dark.to_string() + " saver " + saver.to_string());
   }
-  return p.with_system(dark, saver, ns);
+  p.with_system(dark, saver, ns)
 }
 
 // The walls with no canvas on the window of the engine `en`.
@@ -73,7 +73,7 @@ function detached(w: Walls, en: wallpaper.Engine): Walls {
       rest = rest.append(s);
     }
   }
-  return Walls { ...w, surfaces: rest };
+  Walls { ...w, surfaces: rest }
 }
 
 // The walls with a canvas of the context of `root` on the window `window`
@@ -89,7 +89,7 @@ function attached(w: Walls, root: Option[gl.Canvas], en: wallpaper.Engine, windo
     return rest;
   }
   log.info("fluid: paper surface " + en.slot.to_string() + " " + c.width.to_string() + "x" + c.height.to_string());
-  return Walls { ...rest, surfaces: rest.surfaces.append(Surface { slot: en.slot, canvas: c }) };
+  Walls { ...rest, surfaces: rest.surfaces.append(Surface { slot: en.slot, canvas: c }) }
 }
 
 // Does on the phone what the rules want.
@@ -110,18 +110,18 @@ function effects(ctx: usize, w: Walls, root: Option[gl.Canvas]): Walls {
       }
     }
   }
-  return Walls { ...out, paper: out.paper.done() };
+  Walls { ...out, paper: out.paper.done() }
 }
 
 // The walls with the settings `prefs` of the wallpaper. `root` is as for
 // `on_event`.
 pub function with_prefs(ctx: usize, w: Walls, root: Option[gl.Canvas], prefs: paper.Prefs): Walls {
-  return effects(ctx, Walls { ...w, paper: w.paper.with_prefs(prefs) }, root);
+  effects(ctx, Walls { ...w, paper: w.paper.with_prefs(prefs) }, root)
 }
 
 function event_line(ev: wallpaper.Event): string {
   let slot = wallpaper.engine_of(ev).slot.to_string();
-  return match ev {
+  match ev {
     wallpaper.Created(_, preview) => "created " + slot + " preview " + preview.to_string(),
     wallpaper.SurfaceChanged(_, _, width, height) => "size " + slot + " " + width.to_string() + "x" + height.to_string(),
     wallpaper.SurfaceDestroyed(_, _) => "surface gone " + slot,
@@ -129,7 +129,7 @@ function event_line(ev: wallpaper.Event): string {
     wallpaper.Destroyed(_) => "destroyed " + slot,
     wallpaper.Touched(_, action, _, pointers) => if action == 0 { "touch " + slot + " " + pointers.len().to_string() } else { "" },
     _ => "",
-  };
+  }
 }
 
 // The walls after the event `ev` of an engine at `ns`. `root` is a canvas
@@ -141,7 +141,7 @@ pub function on_event(ctx: usize, w: Walls, root: Option[gl.Canvas], ev: wallpap
     log.info("fluid: paper " + line);
   }
   let p = synced(ctx, w.paper.after(ev, ns), ns);
-  return effects(ctx, Walls { ...w, paper: p }, root);
+  effects(ctx, Walls { ...w, paper: p }, root)
 }
 
 // The walls with a fluid of the shape that the rules give.
@@ -160,7 +160,7 @@ function shaped(ctx: usize, w: Walls): Walls {
   }
   let f = sim.open(cfg, s.width, s.height, ratio, rand.rng_seed_from_os());
   log.info("fluid: paper gpu " + f.is_some().to_string());
-  return Walls { ...w, fluid: f, unfit: f.is_none(), shape: s };
+  Walls { ...w, fluid: f, unfit: f.is_none(), shape: s }
 }
 
 function canvas_of(w: Walls, slot: i32): Option[gl.Canvas] {
@@ -169,7 +169,7 @@ function canvas_of(w: Walls, slot: i32): Option[gl.Canvas] {
       return Some(s.canvas);
     }
   }
-  return None;
+  None
 }
 
 // Shows one frame of the fluid on each engine that the rules show, or
@@ -201,7 +201,7 @@ function shown(w: Walls, effects: bool): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The walls with one more frame that took `took_ns`, and a line in the log
@@ -217,7 +217,7 @@ function counted(w: Walls, ns: i64, took_ns: i64): Walls {
     return Walls { ...w, frames: frames, longest_ns: longest };
   }
   log.info("fluid: paper drew " + frames.to_string() + " frames, longest " + (longest / 1000000i64).to_string() + " ms, on " + w.paper.shown().len().to_string() + " engines");
-  return Walls { ...w, frames: 0, longest_ns: 0i64, since_ns: ns };
+  Walls { ...w, frames: 0, longest_ns: 0i64, since_ns: ns }
 }
 
 // The walls after the vsync or the tick at `ns`. When a frame is due, the
@@ -247,7 +247,7 @@ pub function frame(ctx: usize, w: Walls, root: Option[gl.Canvas], ns: i64): Wall
   if !shown(moved, true) {
     return Walls { ...moved, lost: true };
   }
-  return counted(moved, ns, clock.monotonic_nanos() - started);
+  counted(moved, ns, clock.monotonic_nanos() - started)
 }
 
 // The walls with no canvas and no fluid, after the device lost the context
@@ -256,7 +256,7 @@ pub function released(w: Walls): Walls {
   for s in w.surfaces {
     let off = s.canvas.detach();
   }
-  return Walls { ...w, surfaces: [], fluid: None, shape: paper.no_shape(), unfit: false, lost: false };
+  Walls { ...w, surfaces: [], fluid: None, shape: paper.no_shape(), unfit: false, lost: false }
 }
 
 // The walls with a canvas of the context of `root` on the window of each
@@ -270,7 +270,7 @@ pub function restored(w: Walls, root: Option[gl.Canvas]): Walls {
       }
     }
   }
-  return out;
+  out
 }
 
 // Frees what the wallpaper has on the GPU, before the app closes the

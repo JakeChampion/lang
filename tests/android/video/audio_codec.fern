@@ -51,7 +51,7 @@ function take(decoder: codec.Decoder, own pcm: Pcm, buffer: shared.OutputBuffer)
     let value = packet.bytes[2 * i] as i32 | packet.bytes[2 * i + 1] as i32 << 8;
     samples = samples.append(if value >= 32768 { value - 65536 } else { value });
   }
-  return Ok(Pcm { samples: samples, format: Some(format), ended: ended });
+  Ok(Pcm { samples: samples, format: Some(format), ended: ended })
 }
 
 function drain(decoder: codec.Decoder, own pcm: Pcm): Result[Pcm, frame.VideoError] {
@@ -69,7 +69,7 @@ function drain(decoder: codec.Decoder, own pcm: Pcm): Result[Pcm, frame.VideoErr
 }
 
 function time_us(track: mp4.Track, position: i64): Result[i64, frame.VideoError] {
-  return match time.rescale(position, 1000000u32, track.clock.scale) { Ok(value) => Ok(value), Err(value) => Err(audio_pcm.error(value)) };
+  match time.rescale(position, 1000000u32, track.clock.scale) { Ok(value) => Ok(value), Err(value) => Err(audio_pcm.error(value)) }
 }
 
 // Submit the next packet, or an empty EOS buffer after the last packet, when an input slot is free.
@@ -88,7 +88,7 @@ function feed(decoder: codec.Decoder, input: [u8], track: mp4.Track, next: i32):
     let last = track.packets[next - 1];
     decoder.submit(slot, [], time_us(track, last.position + last.duration as i64)?, codec.FLAG_END_OF_STREAM)?;
   }
-  return Ok(next + 1);
+  Ok(next + 1)
 }
 
 function decode(decoder: codec.Decoder, input: [u8], track: mp4.Track, format: Option[codec.Format]): Result[Pcm, frame.VideoError] {
@@ -102,7 +102,7 @@ function decode(decoder: codec.Decoder, input: [u8], track: mp4.Track, format: O
     next = feed(decoder, input, track, next)?;
     pcm = drain(decoder, pcm)?;
   }
-  return Ok(pcm);
+  Ok(pcm)
 }
 
 function report(pass: i32, pcm: Pcm, packets: i32, fitted: pcm_fit.Fit): () {
@@ -115,7 +115,7 @@ function selected_track(index: mp4.Index): Result[mp4.Track, frame.VideoError] {
       return Ok(track);
     }
   }
-  return Err(frame.Header);
+  Err(frame.Header)
 }
 
 struct Fixture { input: u8[], reference: i32[], track: mp4.Track, plan: presentation.Plan }
@@ -134,14 +134,14 @@ function prepare(path: string): Result[Fixture, frame.VideoError] {
   let plan = match presentation.create(track.packets, track.edits, track.clock, index.movie, RATE, CHANNELS, decoded_frames, audio_pcm.limits().audio) {
     Ok(value) => value, Err(value) => { return Err(audio_pcm.error(value)); },
   };
-  return Ok(Fixture { input: input, reference: reference.samples, track: track, plan: plan });
+  Ok(Fixture { input: input, reference: reference.samples, track: track, plan: plan })
 }
 
 function open(env: jni.Env, api: i32, track: mp4.Track): Result[codec.Selected, frame.VideoError] {
   let configuration = track.configurations[0];
   let request = capabilities.Request { mime: "audio/mp4a-latm", sample_rate: RATE, channels: CHANNELS, profile: configuration.object_type };
   let config = codec.Config { request: request, csd0: track.specific_configs[0], csd1: [], csd2: [], pcm_encoding: codec.PCM_I16 };
-  return match codec.open_preferred(env, api, config, codec.default_limits()) { Ok(value) => Ok(value), Err(failure) => Err(failure.error) };
+  match codec.open_preferred(env, api, config, codec.default_limits()) { Ok(value) => Ok(value), Err(failure) => Err(failure.error) }
 }
 
 pub function check(env: jni.Env, api: i32, path: string): Result[(), frame.VideoError] {
@@ -159,5 +159,5 @@ pub function check(env: jni.Env, api: i32, path: string): Result[(), frame.Video
   decoder.flush()?;
   let second = decode(decoder, fixture.input, fixture.track, first.format)?;
   report(2, second, fixture.track.packets.len(), pcm_fit.fit(second.samples, fixture.reference, fixture.plan, CHANNELS)?);
-  return Ok(());
+  Ok(())
 }

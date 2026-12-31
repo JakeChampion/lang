@@ -16,7 +16,7 @@ function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
-  return "../paper/testfonts";
+  "../paper/testfonts"
 }
 
 function test_fonts(): text.Fonts {
@@ -25,7 +25,7 @@ function test_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
 }
 
 // What a phone holds: its clock, its number of starts, its file, and the
@@ -33,7 +33,7 @@ function test_fonts(): text.Fonts {
 struct Fake { now: Cell[i64], boots: Cell[i32], file: Cell[kv.Store], calls: Cell[string] }
 
 function fake(): Fake {
-  return Fake { now: cell_new(12960i64 + 720i64), boots: cell_new(1), file: cell_new(kv.empty("").set_flag("stopped", false)), calls: cell_new("") };
+  Fake { now: cell_new(12960i64 + 720i64), boots: cell_new(1), file: cell_new(kv.empty("").set_flag("stopped", false)), calls: cell_new("") }
 }
 
 function call(f: Fake, s: string): () {
@@ -44,11 +44,11 @@ function call(f: Fake, s: string): () {
 function taken(f: Fake): string {
   let out = f.calls.get();
   f.calls.set("");
-  return out;
+  out
 }
 
 function phone(f: Fake): page.Phone {
-  return page.Phone {
+  page.Phone {
     minute: (): i64 => f.now.get(),
     boot: (): i32 => f.boots.get(),
     paint: (c: i32): () => call(f, "paint " + (c >> 24 & 255).to_string()),
@@ -65,25 +65,25 @@ function phone(f: Fake): page.Phone {
     tile: (ready: bool, on: bool, about: string): () => call(f, "tile " + about),
     sensor: (on: bool): bool => {
       call(f, "sensor " + on.to_string());
-      return on;
+      on
     },
     ask: (): () => call(f, "ask"),
     open_settings: (): () => call(f, "settings"),
     open_info: (): () => call(f, "info"),
     load: (): kv.Store => f.file.get(),
     save: (k: kv.Store): () => f.file.set(k),
-  };
+  }
 }
 
 function opened(f: Fake): sim.Sim[page.Model, page.Msg] {
-  return sim.start(page.start(phone(f)), page.program(phone(f)), test_fonts(), 1080, 2400, 2.75);
+  sim.start(page.start(phone(f)), page.program(phone(f)), test_fonts(), 1080, 2400, 2.75)
 }
 
 // The app after Android started its service.
 function ready(f: Fake): sim.Sim[page.Model, page.Msg] {
   let s = sim.send(opened(f), page.Overlay(true));
   let first = taken(f);
-  return s;
+  s
 }
 
 function saved(s: sim.Sim[page.Model, page.Msg], name: string): () {
@@ -101,7 +101,7 @@ function test_setup(): test.TestOutcome {
   s = sim.tap(sim.tap(s, "Open accessibility settings"), "Open App info");
   let asked = taken(f);
   s = sim.send(s, page.Overlay(true));
-  return test.assert_eq(asked + " " + sim.shows(s, "Open App info").to_string() + " " + taken(f), "settings;tile Open the app first;info; false paint 102;note Screen darker by 40%;tile 40%;");
+  test.assert_eq(asked + " " + sim.shows(s, "Open App info").to_string() + " " + taken(f), "settings;tile Open the app first;info; false paint 102;note Screen darker by 40%;tile 40%;")
 }
 
 function test_turn(): test.TestOutcome {
@@ -112,7 +112,7 @@ function test_turn(): test.TestOutcome {
   s = sim.send(s, page.Step(10));
   let more = taken(f);
   s = sim.send(s, page.Turn);
-  return test.assert_eq(on + " " + more + " " + taken(f), "ask;paint 102;note Screen darker by 40%;tile 40%; paint 128;note Screen darker by 50%;tile 50%; paint 0;no note;tile Off;");
+  test.assert_eq(on + " " + more + " " + taken(f), "ask;paint 102;note Screen darker by 40%;tile 40%; paint 128;note Screen darker by 50%;tile 50%; paint 0;no note;tile Off;")
 }
 
 function test_steps_stop(): test.TestOutcome {
@@ -125,7 +125,7 @@ function test_steps_stop(): test.TestOutcome {
   for _ in 0..12 {
     s = sim.send(s, page.Step(-10));
   }
-  return test.assert_eq(most.to_string() + " " + s.shell.app.set.dark.to_string(), "90 0");
+  test.assert_eq(most.to_string() + " " + s.shell.app.set.dark.to_string(), "90 0")
 }
 
 function test_sliders(): test.TestOutcome {
@@ -135,7 +135,7 @@ function test_sliders(): test.TestOutcome {
   s = sim.slide(s, "Strength of the colour", 0.5);
   saved(s, "tint");
   let set = s.shell.app.set;
-  return test.assert_eq(set.dark.to_string() + " " + set.tint.to_string() + " " + set.strength.to_string(), "90 1 30");
+  test.assert_eq(set.dark.to_string() + " " + set.tint.to_string() + " " + set.strength.to_string(), "90 1 30")
 }
 
 function test_schedule(): test.TestOutcome {
@@ -148,7 +148,7 @@ function test_schedule(): test.TestOutcome {
   let night = taken(f);
   f.now.set(12960i64 + 1860i64);
   s = sim.send(s, page.Look);
-  return test.assert_eq(first + wait.to_string() + " " + night + " " + taken(f), "30000 paint 102;note Screen darker by 40%;tile 40%; paint 0;no note;tile Off;");
+  test.assert_eq(first + wait.to_string() + " " + night + " " + taken(f), "30000 paint 102;note Screen darker by 40%;tile 40%; paint 0;no note;tile Off;")
 }
 
 // The person turns the app on in the hours when the schedule has it off.
@@ -157,7 +157,7 @@ function test_schedule_keeps_the_person(): test.TestOutcome {
   let s = sim.send(sim.send(sim.send(ready(f), page.AutoOn), page.AutoOff), page.Turn);
   f.now.set(f.now.get() + 30i64);
   s = sim.send(s, page.Tick);
-  return test.assert_eq(s.shell.app.on, true);
+  test.assert_eq(s.shell.app.on, true)
 }
 
 function test_times(): test.TestOutcome {
@@ -171,7 +171,7 @@ function test_times(): test.TestOutcome {
   s = sim.slide(sim.tap(s, "Stop time"), "Hour", 0.0);
   let set = s.shell.app.set;
   s = sim.back(sim.back(s));
-  return test.assert_eq(dim.clock(set.on_at) + " " + dim.clock(set.off_at) + " " + sim.shows(s, "Darkness").to_string(), "23:55 00:00 true");
+  test.assert_eq(dim.clock(set.on_at) + " " + dim.clock(set.off_at) + " " + sim.shows(s, "Darkness").to_string(), "23:55 00:00 true")
 }
 
 function test_light(): test.TestOutcome {
@@ -188,7 +188,7 @@ function test_light(): test.TestOutcome {
   let first = taken(f) + page.wait(s.shell.app).to_string();
   s = sim.send(s, page.Open(page.More));
   s = sim.send(s, page.Turn);
-  return test.assert_eq([off, on, bright, dark, first, taken(f)].join(" "), " ask;sensor true;paint 102;note Screen darker by 40%;tile 40%; paint 0;note Paused: the room is bright; paint 102;note Screen darker by 40%; 250 sensor false;paint 0;no note;tile Off;");
+  test.assert_eq([off, on, bright, dark, first, taken(f)].join(" "), " ask;sensor true;paint 102;note Screen darker by 40%;tile 40%; paint 0;note Paused: the room is bright; paint 102;note Screen darker by 40%; 250 sensor false;paint 0;no note;tile Off;")
 }
 
 function test_a_new_start_of_the_phone(): test.TestOutcome {
@@ -201,7 +201,7 @@ function test_a_new_start_of_the_phone(): test.TestOutcome {
   s = sim.send(s, page.Boot);
   f.boots.set(2);
   let kept = page.start(phone(f));
-  return test.assert_eq([again.on, off.on, kept.on].map((b: bool): string => b.to_string()).join(" ") + " " + off.set.dark.to_string(), "true false true 60");
+  test.assert_eq([again.on, off.on, kept.on].map((b: bool): string => b.to_string()).join(" ") + " " + off.set.dark.to_string(), "true false true 60")
 }
 
 // The shortcut button of Android turns the service off and on. The darker
@@ -215,7 +215,7 @@ function test_shortcut(): test.TestOutcome {
   s = sim.send(sim.send(s, page.Turn), page.Look);
   let off = sim.shows(s, "On");
   s = sim.send(opened(f), page.Overlay(true));
-  return test.assert_eq(back + " " + off.to_string() + " " + sim.shows(s, "On").to_string(), "paint 102;note Screen darker by 40%;tile 40%; false false");
+  test.assert_eq(back + " " + off.to_string() + " " + sim.shows(s, "On").to_string(), "paint 102;note Screen darker by 40%;tile 40%; false false")
 }
 
 // The service of the app stops: the next overlay gets its colour again.
@@ -226,7 +226,7 @@ function test_overlay_again(): test.TestOutcome {
   s = sim.send(s, page.Overlay(false));
   let gone = taken(f);
   s = sim.send(s, page.Overlay(true));
-  return test.assert_eq(gone + " " + taken(f), "no note;tile Open the app first; paint 102;note Screen darker by 40%;tile 40%;");
+  test.assert_eq(gone + " " + taken(f), "no note;tile Open the app first; paint 102;note Screen darker by 40%;tile 40%;")
 }
 
 // The answer to the dialog comes with the next Resume.
@@ -235,7 +235,7 @@ function test_permission(): test.TestOutcome {
   let s = sim.send(ready(f), page.Turn);
   let first = taken(f);
   s = sim.send(s, page.Look);
-  return test.assert_eq(taken(f), "note Screen darker by 40%;");
+  test.assert_eq(taken(f), "note Screen darker by 40%;")
 }
 
 // Each colour has 40 dp of its own in the card on a phone that is 320 dp wide.
@@ -253,7 +253,7 @@ function test_narrow(): test.TestOutcome {
     }
     last = x;
   }
-  return test.assert_eq(taken(f), "");
+  test.assert_eq(taken(f), "")
 }
 
 function test_notice(): test.TestOutcome {
@@ -261,7 +261,7 @@ function test_notice(): test.TestOutcome {
   let s = sim.send(sim.send(ready(f), page.Notify(dim.Hidden)), page.Turn);
   let hidden = taken(f);
   s = sim.send(s, page.Notify(dim.Quiet));
-  return test.assert_eq(hidden + " " + taken(f), "paint 102;tile 40%; note Screen darker by 40%;");
+  test.assert_eq(hidden + " " + taken(f), "paint 102;tile 40%; note Screen darker by 40%;")
 }
 
 function main(): i32 {
@@ -280,5 +280,5 @@ function main(): i32 {
   r = r.it("the notification goes again at a Resume", test_permission);
   r = r.it("each colour is in its card on a narrow phone", test_narrow);
   r = r.it("no notification and a quiet one", test_notice);
-  return r.finish();
+  r.finish()
 }

@@ -15,16 +15,16 @@ function vector(name: string): u8[] {
       return base64.decode(c.data).unwrap_or([]);
     }
   }
-  return [];
+  []
 }
 
 // The size of the page of `data` and the CRC-32 of its rows, or the
 // error.
 function page(data: [u8], globals: [u8], most: i64): string {
-  return match jbig2.decode(data, globals, most) {
+  match jbig2.decode(data, globals, most) {
     Ok(b) => b.width.to_string() + "x" + b.height.to_string() + " " + crc32.of(b.bits).to_string(),
     Err(e) => e.message(),
-  };
+  }
 }
 
 // Each case gives the page that the encoder of
@@ -36,14 +36,14 @@ function test_vectors(): test.TestOutcome {
       return test.fail(c.name + ": " + got + ", and not " + c.want);
     }
   }
-  return test.assert_eq(jbig2_vectors.cases().len() > 70, true);
+  test.assert_eq(jbig2_vectors.cases().len() > 70, true)
 }
 
 // The length of the data of the segment whose header starts at the byte
 // `at` and refers to `refers` segments.
 function data_length(data: [u8], at: i32, refers: i32): i32 {
   let k = at + 7 + refers;
-  return data[k] as i32 << 24 | data[k + 1] as i32 << 16 | data[k + 2] as i32 << 8 | data[k + 3] as i32;
+  data[k] as i32 << 24 | data[k + 1] as i32 << 16 | data[k + 2] as i32 << 8 | data[k + 3] as i32
 }
 
 // The page information segment can be in the shared segments, and so
@@ -57,12 +57,12 @@ function test_globals(): test.TestOutcome {
   let text = vector("a text region");
   let after = 41 + data_length(text, 30, 0);
   let got = [page(rest, head, LIMIT), page(patched(text, 30, text[after:text.len()]), text[30:after], LIMIT)];
-  return test.assert_eq(got.join(" | "), page(data, [], LIMIT) + " | " + page(text, [], LIMIT));
+  test.assert_eq(got.join(" | "), page(data, [], LIMIT) + " | " + page(text, [], LIMIT))
 }
 
 // A segment of the type `kind` with no data, for the page 1.
 function empty(kind: u8): u8[] {
-  return [0u8, 0u8, 0u8, 9u8, kind, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8];
+  [0u8, 0u8, 0u8, 9u8, kind, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8]
 }
 
 // The bytes `part`, `count` times.
@@ -71,13 +71,13 @@ function repeated(part: [u8], count: i32): u8[] {
   for _ in 0..count {
     out = out.concat(part);
   }
-  return out;
+  out
 }
 
 // The first `n` bytes of `data`, and then the bytes `more`.
 function patched(data: [u8], n: i32, more: [u8]): u8[] {
   let out: u8[] = [];
-  return out.concat(data[0:n]).concat(more);
+  out.concat(data[0:n]).concat(more)
 }
 
 // The data of the case "the template 0" has a page information segment
@@ -151,7 +151,7 @@ function test_errors(): test.TestOutcome {
     "jbig2: the data of a segment is not valid",
     "37x23 95938661",
   ];
-  return test.assert_eq(got.join(" | "), want.join(" | "));
+  test.assert_eq(got.join(" | "), want.join(" | "))
 }
 
 // `data` with the byte `v` in each of the `count` bytes from `at`.
@@ -161,7 +161,7 @@ function filled(data: [u8], at: i32, count: i32, v: u8): u8[] {
   for k in 0..count {
     out = out.with(at + k, v);
   }
-  return out;
+  out
 }
 
 // The data of the case "a text region" has a page information segment
@@ -236,7 +236,7 @@ function test_symbol_errors(): test.TestOutcome {
     "64x44 676264150",
     "jbig2: the image is larger than the limit",
   ];
-  return test.assert_eq(got.join(" | "), want.join(" | "));
+  test.assert_eq(got.join(" | "), want.join(" | "))
 }
 
 // The data of the case "a refinement region with the template 0" has a
@@ -294,7 +294,7 @@ function test_refinement_errors(): test.TestOutcome {
     "the page",
     "jbig2: the image is larger than the limit",
   ];
-  return test.assert_eq(got.join(" | "), want.join(" | "));
+  test.assert_eq(got.join(" | "), want.join(" | "))
 }
 
 // The data of the case "a halftone region with the template 0" has a
@@ -358,13 +358,13 @@ function test_halftone_errors(): test.TestOutcome {
     "the page",
     "jbig2: the image is larger than the limit",
   ];
-  return test.assert_eq(got.join(" | "), want.join(" | "));
+  test.assert_eq(got.join(" | "), want.join(" | "))
 }
 
 // A table of codes segment with the number 8 and the data `data`.
 function table(data: [u8]): u8[] {
   let head = [0u8, 0u8, 0u8, 8u8, 53u8, 0u8, 0u8, 0u8, 0u8, 0u8, data.len() as u8];
-  return head.concat(data);
+  head.concat(data)
 }
 
 // The data of the case "a text region with the Huffman code" has a
@@ -441,7 +441,7 @@ function test_huffman_errors(): test.TestOutcome {
     "37x23 726030034",
     "jbig2: the image is larger than the limit",
   ];
-  return test.assert_eq(got.join(" | "), want.join(" | "));
+  test.assert_eq(got.join(" | "), want.join(" | "))
 }
 
 // Each cut of the data gives an error or a page. The data of the first
@@ -459,7 +459,7 @@ function test_cut(): test.TestOutcome {
     }
     counts = counts.append(pages.to_string());
   }
-  return test.assert_eq(counts.join(" "), "2 5 0 2 3 4 3 4 3 3 5 3 5");
+  test.assert_eq(counts.join(" "), "2 5 0 2 3 4 3 4 3 3 5 3 5")
 }
 
 function main(): i32 {
@@ -472,5 +472,5 @@ function main(): i32 {
   r = r.it("errors of halftone", test_halftone_errors);
   r = r.it("errors of the Huffman code", test_huffman_errors);
   r = r.it("each cut of the data", test_cut);
-  return r.finish();
+  r.finish()
 }

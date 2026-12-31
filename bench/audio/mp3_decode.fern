@@ -34,5 +34,5 @@ function main(): i32 {
   }
   let elapsed = if timed { " " + (clock.monotonic_nanos() - start).to_string() } else { "" };
   print(samples.to_string() + " " + checksum.to_string() + elapsed);
-  return 0;
+  0
 }

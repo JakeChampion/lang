@@ -14,7 +14,7 @@ import "./session";
 const WAIT_MS: i32 = 20000;
 
 function shell(script: string): Result[session.Session, IoError] {
-  return session.open("sh", ["-c", script], 6, 40, 100);
+  session.open("sh", ["-c", script], 6, 40, 100)
 }
 
 // Reads the output to its end. A program that writes nothing for 20
@@ -23,7 +23,7 @@ function drained(own s: session.Session): session.Session {
   while !s.ended && poll.wait([s.fd()], WAIT_MS) == 0 {
     s = s.read(65536);
   }
-  return s;
+  s
 }
 
 // True when a row of the screen is `text`.
@@ -33,7 +33,7 @@ function has_row(s: session.Session, text: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Reads until a row of the screen is `text`, or to the end of the output.
@@ -41,7 +41,7 @@ function until_row(own s: session.Session, text: string): session.Session {
   while !s.ended && !has_row(s, text) && poll.wait([s.fd()], WAIT_MS) == 0 {
     s = s.read(65536);
   }
-  return s;
+  s
 }
 
 function rows_of(s: session.Session): string {
@@ -49,7 +49,7 @@ function rows_of(s: session.Session): string {
   for y in 0..s.term.screen.rows {
     out += s.term.screen.row_text(y) + "|";
   }
-  return out;
+  out
 }
 
 function test_the_output_is_on_the_screen(): test.TestOutcome {
@@ -61,7 +61,7 @@ function test_the_output_is_on_the_screen(): test.TestOutcome {
   let colour = s.term.screen.word(1, 0, 1) & cell.COLOR;
   let ended = s.ended;
   let status = s.finish();
-  return test.assert_eq_array([rows, colour.to_string(), ended.to_string(), status.to_string()], ["hello|red|||||", (cell.PALETTE | 1).to_string(), "true", "0"]);
+  test.assert_eq_array([rows, colour.to_string(), ended.to_string(), status.to_string()], ["hello|red|||||", (cell.PALETTE | 1).to_string(), "true", "0"])
 }
 
 function test_the_environment_of_the_program(): test.TestOutcome {
@@ -71,7 +71,7 @@ function test_the_environment_of_the_program(): test.TestOutcome {
   s = drained(s);
   let rows = rows_of(s);
   let status = s.finish();
-  return test.assert_eq_array([rows, status.to_string()], ["fern-test|/|||||", "0"]);
+  test.assert_eq_array([rows, status.to_string()], ["fern-test|/|||||", "0"])
 }
 
 // The terminal echoes the keys, and `cat` writes the line again. Enter
@@ -93,7 +93,7 @@ function test_the_keys_reach_the_program(): test.TestOutcome {
   let closed = s.write(input.character(0x64, input.CTRL)).is_ok();
   s = drained(s);
   let status = s.finish();
-  return test.assert_eq_array([sent.to_string(), rows, closed.to_string(), status.to_string()], ["true", "hi|hi|||||", "true", "0"]);
+  test.assert_eq_array([sent.to_string(), rows, closed.to_string(), status.to_string()], ["true", "hi|hi|||||", "true", "0"])
 }
 
 // The program asks for the cursor position, and reads the reply of the
@@ -107,7 +107,7 @@ function test_the_program_gets_the_replies(): test.TestOutcome {
   let waiting = s.term.screen.out.len();
   let status = s.finish();
   // ESC [ 1 ; 3 R: the cursor is on the first row, in the third column.
-  return test.assert_eq_array([reply, waiting.to_string(), status.to_string()], ["ab1b5b313b3352", "0", "0"]);
+  test.assert_eq_array([reply, waiting.to_string(), status.to_string()], ["ab1b5b313b3352", "0", "0"])
 }
 
 function test_a_new_size(): test.TestOutcome {
@@ -120,7 +120,7 @@ function test_a_new_size(): test.TestOutcome {
   let size = f"{s.term.screen.rows} {s.term.screen.cols}";
   let told = has_row(s, "10 30");
   let status = s.finish();
-  return test.assert_eq_array([size, told.to_string(), status.to_string()], ["10 30", "true", "0"]);
+  test.assert_eq_array([size, told.to_string(), status.to_string()], ["10 30", "true", "0"])
 }
 
 // The interrupt key stops the program in the foreground. The status of a
@@ -132,7 +132,7 @@ function test_the_interrupt_key(): test.TestOutcome {
   let sent = s.write(input.character(0x63, input.CTRL)).is_ok();
   s = drained(s);
   let status = s.finish();
-  return test.assert_eq_array([sent.to_string(), status.to_string()], ["true", "130"]);
+  test.assert_eq_array([sent.to_string(), status.to_string()], ["true", "130"])
 }
 
 // The end of a session hangs up a program that still runs.
@@ -141,7 +141,7 @@ function test_finish_hangs_up_the_program(): test.TestOutcome {
     return test.fail("the shell did not start");
   };
   s = until_row(s, "ready");
-  return test.assert_eq(s.finish(), 129);
+  test.assert_eq(s.finish(), 129)
 }
 
 // `reap` does not wait: it gives no status while the program runs. After
@@ -163,7 +163,7 @@ function test_reap_does_not_wait(): test.TestOutcome {
     clock.sleep_millis(1i64);
   }
   let seen = s.status.unwrap_or(-1);
-  return test.assert_eq_array([running.to_string(), sent.to_string(), seen.to_string(), s.finish().to_string()], ["true", "true", "3", "3"]);
+  test.assert_eq_array([running.to_string(), sent.to_string(), seen.to_string(), s.finish().to_string()], ["true", "true", "3", "3"])
 }
 
 function test_a_program_that_does_not_start(): test.TestOutcome {
@@ -172,7 +172,7 @@ function test_a_program_that_does_not_start(): test.TestOutcome {
     Err(NotFound(_)) => "not found",
     Err(_) => "other",
   };
-  return test.assert_eq(got, "not found");
+  test.assert_eq(got, "not found")
 }
 
 // A program that writes much output: the last lines are on the screen, and
@@ -186,7 +186,7 @@ function test_much_output(): test.TestOutcome {
   let kept = s.term.screen.history.count;
   let newest = s.term.screen.history_text(kept - 1);
   let status = s.finish();
-  return test.assert_eq_array([rows, kept.to_string(), newest, status.to_string()], ["line 4995|line 4996|line 4997|line 4998|line 4999||", "100", "line 4994", "0"]);
+  test.assert_eq_array([rows, kept.to_string(), newest, status.to_string()], ["line 4995|line 4996|line 4997|line 4998|line 4999||", "100", "line 4994", "0"])
 }
 
 function main(): i32 {
@@ -201,5 +201,5 @@ function main(): i32 {
   r = r.it("reap does not wait", test_reap_does_not_wait);
   r = r.it("a program that does not start", test_a_program_that_does_not_start);
   r = r.it("much output", test_much_output);
-  return r.finish();
+  r.finish()
 }

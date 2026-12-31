@@ -53,18 +53,18 @@ import "std/android/ime";
 // Gives the service the items `items` of the view of the keys. `class_name`
 // is the service class of the input method, such as "dev.example.Keys".
 pub function publish(ctx: usize, class_name: string, items: android.AccessItem[]): bool {
-  return ime.send_items(ctx, class_name, items);
+  ime.send_items(ctx, class_name, items)
 }
 
 // The getAccessibilityNodeProvider of the view. It is 0, which is null,
 // before the first items.
 pub function provider(e: jni.Env, view: usize): usize {
-  return android.tree_provider(ime.tree_of(e, view), e).ref;
+  android.tree_provider(ime.tree_of(e, view), e).ref
 }
 
 // The onHoverEvent of the view, with its MotionEvent.
 pub function hovered(e: jni.Env, view: usize, motion: usize): u8 {
-  return if ime.hovered(e, view, motion) { 1u8 } else { 0u8 };
+  if ime.hovered(e, view, motion) { 1u8 } else { 0u8 }
 }
 ```
 
@@ -76,16 +76,16 @@ The service calls these methods on the main thread.
 <<the nodes>>=
 @jni("dev.fern.android.KeyTree extends android.view.accessibility.AccessibilityNodeProvider", "android.view.accessibility.AccessibilityNodeInfo createAccessibilityNodeInfo(int)")
 pub function node(e: jni.Env, thiz: usize, id: i32): usize {
-  return android.item_node(ime.tree_of(e, thiz), e, id).ref;
+  android.item_node(ime.tree_of(e, thiz), e, id).ref
 }
 
 @jni("dev.fern.android.KeyTree", "android.view.accessibility.AccessibilityNodeInfo findFocus(int)")
 pub function focus(e: jni.Env, thiz: usize, kind: i32): usize {
-  return android.focused_node(ime.tree_of(e, thiz), e, kind).ref;
+  android.focused_node(ime.tree_of(e, thiz), e, kind).ref
 }
 
 @jni("dev.fern.android.KeyTree", "boolean performAction(int, int, android.os.Bundle)")
 pub function action(e: jni.Env, thiz: usize, id: i32, action: i32, args: usize): u8 {
-  return if ime.acted(e, thiz, id, action, args) { 1u8 } else { 0u8 };
+  if ime.acted(e, thiz, id, action, args) { 1u8 } else { 0u8 }
 }
 ```

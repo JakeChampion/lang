@@ -8,7 +8,7 @@ import "./util";
 import "std/string";
 
 function resource_drop_fn_name(res: string): string {
-  return "__resource_drop_" + res;
+  "__resource_drop_" + res
 }
 
 function handle_resource_of(type_name: string, resources: ast.ResourceDecl[]): string {
@@ -20,7 +20,7 @@ function handle_resource_of(type_name: string, resources: ast.ResourceDecl[]): s
       return type_name;
     }
   }
-  return "";
+  ""
 }
 
 function resource_binding_iface(resources: ast.ResourceDecl[], name: string): string {
@@ -29,7 +29,7 @@ function resource_binding_iface(resources: ast.ResourceDecl[], name: string): st
       return resources[i].iface;
     }
   }
-  return "";
+  ""
 }
 
 function resource_binding_wit(resources: ast.ResourceDecl[], name: string): string {
@@ -38,7 +38,7 @@ function resource_binding_wit(resources: ast.ResourceDecl[], name: string): stri
       return resources[i].wit;
     }
   }
-  return "";
+  ""
 }
 
 function callee_param_is_borrow(funcs: ast.FuncDecl[], fname: string, pos: i32): bool {
@@ -51,7 +51,7 @@ function callee_param_is_borrow(funcs: ast.FuncDecl[], fname: string, pos: i32):
       return false;
     }
   }
-  return false;
+  false
 }
 
 function moves_net_of(e: ast.Expr, funcs: ast.FuncDecl[], name: string, acc: i32): i32 {
@@ -107,16 +107,16 @@ function moves_target_of(st: ast.Stmt, name: string, acc: i32): i32 {
 
 function stmts_move_handle(stmts: ast.Stmt[], funcs: ast.FuncDecl[], name: string): bool {
   function ve(e: ast.Expr, own acc: i32): i32 {
-    return moves_net_of(e, funcs, name, acc);
+    moves_net_of(e, funcs, name, acc)
   }
   function vs(st: ast.Stmt, own acc: i32): i32 {
-    return moves_target_of(st, name, acc);
+    moves_target_of(st, name, acc)
   }
   let net = 0;
   for st in stmts {
     net = astwalk.fold_stmt_nodes(st, net, vs, ve, astwalk.descend_all);
   }
-  return net > 0;
+  net > 0
 }
 
 function kept_handle_res(v: ast.StmtVar, body: ast.Stmt[], resources: ast.ResourceDecl[], funcs: ast.FuncDecl[]): string {
@@ -130,7 +130,7 @@ function kept_handle_res(v: ast.StmtVar, body: ast.Stmt[], resources: ast.Resour
   if stmts_move_handle(body, funcs, v.name) {
     return "";
   }
-  return res;
+  res
 }
 
 function insert_drop_defers(stmts: ast.Stmt[], body: ast.Stmt[], resources: ast.ResourceDecl[], funcs: ast.FuncDecl[]): ast.Stmt[] {
@@ -168,7 +168,7 @@ function insert_drop_defers(stmts: ast.Stmt[], body: ast.Stmt[], resources: ast.
       _ => {}
     }
   }
-  return out;
+  out
 }
 
 function collect_dropped_resources(stmts: ast.Stmt[], body: ast.Stmt[], resources: ast.ResourceDecl[], funcs: ast.FuncDecl[], res_acc: string[]): string[] {
@@ -199,7 +199,7 @@ function collect_dropped_resources(stmts: ast.Stmt[], body: ast.Stmt[], resource
       _ => {}
     }
   }
-  return res_out;
+  res_out
 }
 
 pub function lower_defers_prepass_module(mod: ast.Module, funcs: ast.FuncDecl[]): ast.Module {
@@ -237,5 +237,5 @@ pub function lower_defers_prepass_module(mod: ast.Module, funcs: ast.FuncDecl[])
       is_const: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], receiver_line: 0, receiver_col: 0, instance: false,
     });
   }
-  return ast.Module { ...mod, funcs: out_funcs };
+  ast.Module { ...mod, funcs: out_funcs }
 }

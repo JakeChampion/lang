@@ -37,7 +37,7 @@ pub function (t: Tag) message(): Option[u8[]] {
   if let Formatted { message, .. } = t.store {
     return Some(message);
   }
-  return None;
+  None
 }
 
 // What the phone tells the app about a tag.

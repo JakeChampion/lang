@@ -5,7 +5,7 @@ import "./runtime";
 struct Cur { at: i32, ok: bool }
 
 function field(s: string): string {
-  return f"{s.len()}\n{s}";
+  f"{s.len()}\n{s}"
 }
 
 pub function encode(c: runtime.Cache): string {
@@ -22,7 +22,7 @@ pub function encode(c: runtime.Cache): string {
     out += field(e.ttl.to_string());
     out += field(e.hits.to_string());
   }
-  return out;
+  out
 }
 
 struct IntRead { value: i32, cur: Cur }
@@ -33,7 +33,7 @@ function newline_from(s: string, at: i32): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function read_int(s: string, cur: Cur): IntRead {
@@ -45,7 +45,7 @@ function read_int(s: string, cur: Cur): IntRead {
     return failed;
   };
   let digits = slice_unchecked(s, cur.at, nl).to_owned();
-  return match digits.parse[i32]() { Ok(n) => IntRead { value: n, cur: Cur { at: nl + 1, ok: true } }, Err(_) => failed };
+  match digits.parse[i32]() { Ok(n) => IntRead { value: n, cur: Cur { at: nl + 1, ok: true } }, Err(_) => failed }
 }
 
 struct StrRead { value: string, cur: Cur }
@@ -59,15 +59,15 @@ function read_field(s: string, cur: Cur): StrRead {
   if n.value < 0 || end > s.len() {
     return StrRead { value: "", cur: Cur { at: n.cur.at, ok: false } };
   }
-  return StrRead { value: slice_unchecked(s, n.cur.at, end).to_owned(), cur: Cur { at: end, ok: true } };
+  StrRead { value: slice_unchecked(s, n.cur.at, end).to_owned(), cur: Cur { at: end, ok: true } }
 }
 
 function to_i64(s: string): i64 {
-  return match s.parse[i32]() { Ok(n) => n as i64, Err(_) => 0 };
+  match s.parse[i32]() { Ok(n) => n as i64, Err(_) => 0 }
 }
 
 function to_f64(s: string): f64 {
-  return match s.parse[f64]() { Ok(f) => f, Err(_) => 0.0 };
+  match s.parse[f64]() { Ok(f) => f, Err(_) => 0.0 }
 }
 
 struct EntryRead { entry: runtime.CacheEntry, cur: Cur }
@@ -99,7 +99,7 @@ function read_entry(s: string, cur: Cur): EntryRead {
     return EntryRead { entry: blank, cur: hits.cur };
   }
   let e = runtime.CacheEntry { key: key.value, status: to_i64(status.value), reason: reason.value, headers: h, body: body.value, ttl: to_f64(ttl.value), hits: to_i64(hits.value) };
-  return EntryRead { entry: e, cur: hits.cur };
+  EntryRead { entry: e, cur: hits.cur }
 }
 
 pub function decode(s: string): runtime.Cache {
@@ -120,5 +120,5 @@ pub function decode(s: string): runtime.Cache {
     out = out.append(e.entry);
     c = e.cur;
   }
-  return runtime.Cache { entries: out };
+  runtime.Cache { entries: out }
 }

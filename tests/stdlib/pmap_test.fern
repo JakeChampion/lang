@@ -10,7 +10,7 @@ struct Coarse { bucket: i32, id: i32 }
 
 impl cmp.Hash for Coarse {
   function (self: Coarse) hash(): i32 {
-    return self.bucket;
+    self.bucket
   }
 }
 
@@ -19,7 +19,7 @@ function test_new_is_empty(): test.TestOutcome {
   if !m.is_empty() || m.len() != 0 {
     return test.fail("empty map has entries");
   }
-  return test.assert_true(m.get(1).is_none() && !m.contains(1) && m.is_valid());
+  test.assert_true(m.get(1).is_none() && !m.contains(1) && m.is_valid())
 }
 
 function test_insert_get(): test.TestOutcome {
@@ -33,7 +33,7 @@ function test_insert_get(): test.TestOutcome {
   if m.get_or(2, "") != "two" || m.get_or(9, "none") != "none" {
     return test.fail("get_or");
   }
-  return test.assert_eq(m.get(1).unwrap_or(""), "one");
+  test.assert_eq(m.get(1).unwrap_or(""), "one")
 }
 
 function test_insert_replaces(): test.TestOutcome {
@@ -41,7 +41,7 @@ function test_insert_replaces(): test.TestOutcome {
   if m.len() != 2 {
     return test.fail("duplicate key grew the map");
   }
-  return test.assert_eq(m.get_or(1, -1), 11);
+  test.assert_eq(m.get_or(1, -1), 11)
 }
 
 function test_insert_is_persistent(): test.TestOutcome {
@@ -70,7 +70,7 @@ function test_insert_is_persistent(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.assert_true(snapshot.is_valid() && m.is_valid());
+  test.assert_true(snapshot.is_valid() && m.is_valid())
 }
 
 function test_remove(): test.TestOutcome {
@@ -105,7 +105,7 @@ function test_remove(): test.TestOutcome {
     m = m.remove(i);
     i += 1;
   }
-  return test.assert_true(m.is_empty() && m.is_valid());
+  test.assert_true(m.is_empty() && m.is_valid())
 }
 
 function test_iteration(): test.TestOutcome {
@@ -128,7 +128,7 @@ function test_iteration(): test.TestOutcome {
     return test.fail("keys missing");
   }
   let sum: i32 = m.fold(0, (a: i32, k: i32, v: i32) => a + k * v);
-  return test.assert_eq(sum, 550);
+  test.assert_eq(sum, 550)
 }
 
 function test_update_map_filter(): test.TestOutcome {
@@ -149,7 +149,7 @@ function test_update_map_filter(): test.TestOutcome {
   if f.len() != 2 || f.contains(1) || !f.contains(4) || !f.is_valid() {
     return test.fail("filter");
   }
-  return test.assert_eq(m.len(), 4);
+  test.assert_eq(m.len(), 4)
 }
 
 function test_set_algebra(): test.TestOutcome {
@@ -181,7 +181,7 @@ function test_set_algebra(): test.TestOutcome {
   if d.len() != 250 || !d.is_valid() || d.contains(300) || !d.contains(100) {
     return test.fail("difference");
   }
-  return test.assert_true(a.len() == 500 && b.len() == 500);
+  test.assert_true(a.len() == 500 && b.len() == 500)
 }
 
 function test_string_keys(): test.TestOutcome {
@@ -199,7 +199,7 @@ function test_string_keys(): test.TestOutcome {
   if snap.len() != 300 || m.len() != 299 || !snap.contains("key-77") || m.contains("key-77") {
     return test.fail("string snapshot");
   }
-  return test.assert_true(m.is_valid());
+  test.assert_true(m.is_valid())
 }
 
 function test_collisions(): test.TestOutcome {
@@ -230,7 +230,7 @@ function test_collisions(): test.TestOutcome {
     return test.fail("collision membership");
   }
   let total: i32 = c.fold(0, (a: i32, k: Coarse, v: i32) => a + v);
-  return test.assert_eq(total, 10000);
+  test.assert_eq(total, 10000)
 }
 
 function test_new_hash_beside_a_collision(): test.TestOutcome {
@@ -249,7 +249,7 @@ function test_new_hash_beside_a_collision(): test.TestOutcome {
     return test.fail("remove from the two collisions: len " + c.len().to_string());
   }
   let total: i32 = c.fold(0, (a: i32, k: Coarse, v: i32) => a + v);
-  return test.assert_eq(total, 15);
+  test.assert_eq(total, 15)
 }
 
 // A random sequence of inserts and removes, with keys in three buckets. A Map
@@ -279,7 +279,7 @@ function test_random_steps_agree_with_a_map(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_for_each(): test.TestOutcome {
@@ -289,7 +289,7 @@ function test_for_each(): test.TestOutcome {
     seen = seen + k * 100 + v;
   }
   m.for_each(visit);
-  return test.assert_eq(seen, 330);
+  test.assert_eq(seen, 330)
 }
 
 function main(): i32 {
@@ -307,5 +307,5 @@ function main(): i32 {
   r = r.it("a new hash beside a collision", test_new_hash_beside_a_collision);
   r = r.it("random steps agree with a Map", test_random_steps_agree_with_a_map);
   r = r.it("for_each", test_for_each);
-  return r.finish();
+  r.finish()
 }

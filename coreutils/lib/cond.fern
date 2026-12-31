@@ -24,7 +24,7 @@ pub function run(bracket: bool, name: string, help: string): i32 {
   if r.0 {
     return 0;
   }
-  return 1;
+  1
 }
 
 function die(msg: string): () {
@@ -35,15 +35,15 @@ function die(msg: string): () {
 struct S { argv: string[], pos: i32, argc: i32 }
 
 function tok(s: S): string {
-  return s.argv[s.pos];
+  s.argv[s.pos]
 }
 
 function at(s: S, i: i32): string {
-  return s.argv[i];
+  s.argv[i]
 }
 
 function left(s: S): i32 {
-  return s.argc - s.pos;
+  s.argc - s.pos
 }
 
 function beyond(s: S): () {
@@ -55,31 +55,31 @@ function advance(s: S, strict: bool): S {
   if strict && n.pos >= n.argc {
     beyond(n);
   }
-  return n;
+  n
 }
 
 function skip(s: S, n: i32): S {
-  return S { ...s, pos: s.pos + n };
+  S { ...s, pos: s.pos + n }
 }
 
 function unary_shaped(t: string): bool {
-  return t.len() == 2 && t[0] as i32 == 45;
+  t.len() == 2 && t[0] as i32 == 45
 }
 
 function unary_shaped_in_expr(t: string): bool {
-  return unary_shaped(t) && t[1] as i32 != 97 && t[1] as i32 != 111;
+  unary_shaped(t) && t[1] as i32 != 97 && t[1] as i32 != 111
 }
 
 function is_binop(t: string): bool {
-  return t == "=" || t == "==" || t == "!=" || t == "<" || t == ">" || is_intop(t) || t == "-nt" || t == "-ot" || t == "-ef";
+  t == "=" || t == "==" || t == "!=" || t == "<" || t == ">" || is_intop(t) || t == "-nt" || t == "-ot" || t == "-ef"
 }
 
 function is_intop(t: string): bool {
-  return t == "-eq" || t == "-ne" || t == "-lt" || t == "-le" || t == "-gt" || t == "-ge";
+  t == "-eq" || t == "-ne" || t == "-lt" || t == "-le" || t == "-gt" || t == "-ge"
 }
 
 function one_argument(s: S): (bool, S) {
-  return (tok(s).len() > 0, advance(s, false));
+  (tok(s).len() > 0, advance(s, false))
 }
 
 function two_arguments(s: S): (bool, S) {
@@ -91,7 +91,7 @@ function two_arguments(s: S): (bool, S) {
     return unary_operator(s);
   }
   beyond(s);
-  return (false, s);
+  (false, s)
 }
 
 function three_arguments(s: S): (bool, S) {
@@ -111,7 +111,7 @@ function three_arguments(s: S): (bool, S) {
     return expr(s);
   }
   die(gnu.quote(second) + ": binary operator expected");
-  return (false, s);
+  (false, s)
 }
 
 function four_arguments(s: S): (bool, S) {
@@ -126,7 +126,7 @@ function four_arguments(s: S): (bool, S) {
   if tok(s) == "-l" && is_binop(at(s, s.pos + 2)) {
     return binary_operator(s, true);
   }
-  return expr(s);
+  expr(s)
 }
 
 function posixtest(s: S, nargs: i32): (bool, S) {
@@ -142,14 +142,14 @@ function posixtest(s: S, nargs: i32): (bool, S) {
   if nargs == 4 {
     return four_arguments(s);
   }
-  return expr(s);
+  expr(s)
 }
 
 function expr(s: S): (bool, S) {
   if s.pos >= s.argc {
     beyond(s);
   }
-  return or_expr(s);
+  or_expr(s)
 }
 
 function or_expr(s0: S): (bool, S) {
@@ -198,7 +198,7 @@ function term(s0: S): (bool, S) {
   if negated {
     return (!r.0, r.1);
   }
-  return r;
+  r
 }
 
 function primary(s: S): (bool, S) {
@@ -214,7 +214,7 @@ function primary(s: S): (bool, S) {
   if unary_shaped_in_expr(tok(s)) {
     return unary_operator(s);
   }
-  return one_argument(s);
+  one_argument(s)
 }
 
 function paren(s0: S): (bool, S) {
@@ -235,21 +235,21 @@ function paren(s0: S): (bool, S) {
   if tok(s) != ")" {
     die("')' expected, found " + gnu.quote(tok(s)));
   }
-  return (r.0, advance(s, false));
+  (r.0, advance(s, false))
 }
 
 struct Int { neg: bool, digits: string }
 
 function is_blank(b: i32): bool {
-  return b == 32 || b == 9;
+  b == 32 || b == 9
 }
 
 function is_space(b: i32): bool {
-  return b == 32 || b >= 9 && b <= 13;
+  b == 32 || b >= 9 && b <= 13
 }
 
 function is_digit(b: i32): bool {
-  return b >= 48 && b <= 57;
+  b >= 48 && b <= 57
 }
 
 function find_int(str: string): Int {
@@ -278,14 +278,14 @@ function find_int(str: string): Int {
   while start < end && str[start] as i32 == 48 {
     start += 1;
   }
-  return Int { neg: neg && start < end, digits: slice_unchecked(str, start, end) + "" };
+  Int { neg: neg && start < end, digits: slice_unchecked(str, start, end) + "" }
 }
 
 function length_int(str: string): Int {
   if str.len() == 0 {
     return Int { neg: false, digits: "" };
   }
-  return Int { neg: false, digits: (str.len() as i64).to_string() };
+  Int { neg: false, digits: (str.len() as i64).to_string() }
 }
 
 function magnitude_cmp(a: string, b: string): i32 {
@@ -307,7 +307,7 @@ function magnitude_cmp(a: string, b: string): i32 {
     }
     i += 1;
   }
-  return 0;
+  0
 }
 
 function int_cmp(a: Int, b: Int): i32 {
@@ -321,7 +321,7 @@ function int_cmp(a: Int, b: Int): i32 {
   if a.neg {
     return -c;
   }
-  return c;
+  c
 }
 
 function relate(op: string, c: i32): bool {
@@ -340,7 +340,7 @@ function relate(op: string, c: i32): bool {
   if op == "-gt" {
     return c > 0;
   }
-  return c >= 0;
+  c >= 0
 }
 
 function binary_operator(s0: S, l_is_l: bool): (bool, S) {
@@ -383,7 +383,7 @@ function binary_operator(s0: S, l_is_l: bool): (bool, S) {
   if name == "!=" {
     return (!equal, skip(s, 3));
   }
-  return (equal, skip(s, 3));
+  (equal, skip(s, 3))
 }
 
 function byte_less(a: string, b: string): bool {
@@ -398,14 +398,14 @@ function byte_less(a: string, b: string): bool {
     }
     i += 1;
   }
-  return a.len() < b.len();
+  a.len() < b.len()
 }
 
 function int_operand(t: string, is_length: bool): Int {
   if is_length {
     return length_int(t);
   }
-  return find_int(t);
+  find_int(t)
 }
 
 function kind_of(path: string, follow: bool): u32 {
@@ -519,7 +519,7 @@ function time_cmp(s1: i64, n1: i64, s2: i64, n2: i64): i32 {
     }
     return 1;
   }
-  return 0;
+  0
 }
 
 function file_pair(op: string, a: string, b: string): bool {
@@ -529,7 +529,7 @@ function file_pair(op: string, a: string, b: string): bool {
   if op == "-ot" {
     return newer(b, a);
   }
-  return same_file(a, b);
+  same_file(a, b)
 }
 
 function newer(a: string, b: string): bool {
@@ -582,7 +582,7 @@ function is_terminal(arg: string): bool {
   if fd > 2147483647 as i64 {
     return false;
   }
-  return terminal.is_terminal(fd as i32);
+  terminal.is_terminal(fd as i32)
 }
 
 function unary_operator(s0: S): (bool, S) {
@@ -594,7 +594,7 @@ function unary_operator(s0: S): (bool, S) {
   let s = advance(s0, true);
   let arg = tok(s);
   s = advance(s, false);
-  return (unary_value(letter, arg), s);
+  (unary_value(letter, arg), s)
 }
 
 function is_unary_letter(b: i32): bool {
@@ -606,7 +606,7 @@ function is_unary_letter(b: i32): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function unary_value(letter: i32, arg: string): bool {
@@ -643,7 +643,7 @@ function unary_value(letter: i32, arg: string): bool {
   if letter == 78 {
     return modified_since_read(arg);
   }
-  return unary_mode(letter, arg);
+  unary_mode(letter, arg)
 }
 
 function unary_mode(letter: i32, arg: string): bool {
@@ -659,7 +659,7 @@ function unary_mode(letter: i32, arg: string): bool {
   if letter == 104 || letter == 76 {
     return kind_of(arg, false) == 40960 as u32;
   }
-  return kind_of(arg, true) == kind_for(letter);
+  kind_of(arg, true) == kind_for(letter)
 }
 
 function kind_for(letter: i32): u32 {
@@ -678,5 +678,5 @@ function kind_for(letter: i32): u32 {
   if letter == 112 {
     return 4096 as u32;
   }
-  return 49152 as u32;
+  49152 as u32
 }

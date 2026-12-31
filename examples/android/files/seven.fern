@@ -46,17 +46,17 @@ pub struct Archive { files: File[], groups: Group[] }
 struct In { data: u8[], at: Cell[i32] }
 
 function reader(data: u8[]): In {
-  return In { data: data, at: cell_new(0) };
+  In { data: data, at: cell_new(0) }
 }
 
 function (r: In) bad(): bool {
-  return r.at.get() > r.data.len();
+  r.at.get() > r.data.len()
 }
 
 function (r: In) byte(): i32 {
   let at = r.at.get();
   r.at.set(at + 1);
-  return if at < r.data.len() { r.data[at] as i32 } else { 0 };
+  if at < r.data.len() { r.data[at] as i32 } else { 0 }
 }
 
 function (r: In) bytes(count: i32): u8[] {
@@ -66,7 +66,7 @@ function (r: In) bytes(count: i32): u8[] {
     return [];
   }
   r.at.set(at + count);
-  return ntlm.part(r.data, at, at + count);
+  ntlm.part(r.data, at, at + count)
 }
 
 function (r: In) wide(count: i32): i64 {
@@ -74,7 +74,7 @@ function (r: In) wide(count: i32): i64 {
   for i in 0..count {
     out |= r.byte() as i64 << (8 * i) as i64;
   }
-  return out;
+  out
 }
 
 // A number of 7z: the count of the high one bits of the first byte is the
@@ -90,7 +90,7 @@ function (r: In) number(): i64 {
     out |= r.byte() as i64 << (8 * i) as i64;
     mask >>= 1;
   }
-  return out;
+  out
 }
 
 // A count that an array can have, or a count that fails the parser.
@@ -100,7 +100,7 @@ function (r: In) count(): i32 {
     r.at.set(r.data.len() + 1);
     return 0;
   }
-  return n as i32;
+  n as i32
 }
 
 // `count` bits, the high bit of each byte first.
@@ -113,7 +113,7 @@ function (r: In) bits(count: i32): bool[] {
     }
     out = out.append((held & 0x80 >> i % 8) != 0);
   }
-  return out;
+  out
 }
 
 // `count` bits, which one byte that is not zero gives as all set.
@@ -125,7 +125,7 @@ function (r: In) defined(count: i32): bool[] {
   for i in 0..count {
     out = out.append(true);
   }
-  return out;
+  out
 }
 
 function (r: In) group(): Group {
@@ -166,7 +166,7 @@ function (r: In) group(): Group {
       let index = r.count();
     }
   }
-  return Group { coders: coders, binds: binds, first: first, sizes: [], sum: -1i64, at: 0i64, packed: 0i64, simple: simple && coders.len() > 0 };
+  Group { coders: coders, binds: binds, first: first, sizes: [], sum: -1i64, at: 0i64, packed: 0i64, simple: simple && coders.len() > 0 }
 }
 
 // The coder of the group that gives the files: no coder reads from it.
@@ -176,12 +176,12 @@ function (g: Group) last(): i32 {
       return i;
     }
   }
-  return 0;
+  0
 }
 
 function (g: Group) size(): i64 {
   let last = g.last();
-  return if last < g.sizes.len() { g.sizes[last] } else { 0i64 };
+  if last < g.sizes.len() { g.sizes[last] } else { 0i64 }
 }
 
 // The groups of a header, and the files of each group: their sizes and
@@ -327,7 +327,7 @@ function (r: In) streams(): Streams {
   if id != 0 {
     r.at.set(r.data.len() + 1);
   }
-  return Streams { groups: groups, counts: counts, sizes: sizes, sums: sums };
+  Streams { groups: groups, counts: counts, sizes: sizes, sums: sums }
 }
 
 // `count` bytes at `at` of the file.
@@ -343,7 +343,7 @@ function part_of(place: store.Place, path: string, at: i64, count: i64): Result[
     }
     out = out.concat(got);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The key of AES for a password: SHA-256 of the salt, the password in
@@ -365,7 +365,7 @@ function key_of(secret: string, salt: u8[], power: i32): u8[] {
     }
     hash = hash.update(block);
   }
-  return hash.finish();
+  hash.finish()
 }
 
 // The bytes of the coder `c` without AES. The properties have the count
@@ -390,7 +390,7 @@ function plain_of(c: Coder, data: u8[], secret: string): Result[u8[], string] {
   let Ok(out) = aes.cbc_decrypt(key_of(secret, ntlm.part(c.props, 2, 2 + salt_len), power), first, data) else {
     return Err(NOT_SEVEN);
   };
-  return Ok(out);
+  Ok(out)
 }
 
 // The bytes that the coder `c` gives for `data`. `size` is their count.
@@ -431,11 +431,11 @@ function decoded(c: Coder, data: u8[], size: i64, secret: string): Result[u8[], 
   if bytes.len() as i64 < size {
     return Err(NOT_SEVEN);
   }
-  return Ok(bytes.take(limit));
+  Ok(bytes.take(limit))
 }
 
 function (g: Group) locked(): bool {
-  return g.coders.any((c: Coder): bool => c.id == "06f10701");
+  g.coders.any((c: Coder): bool => c.id == "06f10701")
 }
 
 // The bytes of the files of the group `g`.
@@ -466,7 +466,7 @@ function unpacked(place: store.Place, path: string, g: Group, secret: string): R
   if g.sum >= 0i64 && crc32.of(data) as i64 != g.sum {
     return Err(if g.locked() { lock.WRONG_PASSWORD } else { NOT_SEVEN });
   }
-  return Ok(data);
+  Ok(data)
 }
 
 // The names of the files: UTF-16, each with a zero after it.
@@ -481,7 +481,7 @@ function names_of(data: u8[], count: i32): string[] {
     }
     at += 2;
   }
-  return out;
+  out
 }
 
 // The files of the header `data`.
@@ -559,7 +559,7 @@ function files_of(data: u8[]): Result[Archive, string] {
     in_group += 1;
     stream += 1;
   }
-  return Ok(Archive { files: files, groups: main.groups });
+  Ok(Archive { files: files, groups: main.groups })
 }
 
 // The files and the groups of the archive `path`. `secret` is the
@@ -590,7 +590,7 @@ pub function open(place: store.Place, path: string, secret: string): Result[Arch
       return Err(NOT_SEVEN);
     }
   }
-  return files_of(head);
+  files_of(head)
 }
 
 // The bytes of each file of the group `group`, in the order of `files`.
@@ -598,7 +598,7 @@ pub function group_bytes(place: store.Place, path: string, a: Archive, group: i3
   if group < 0 || group >= a.groups.len() {
     return Err(NOT_SEVEN);
   }
-  return unpacked(place, path, a.groups[group], secret);
+  unpacked(place, path, a.groups[group], secret)
 }
 
 // The bytes of the file `f` in the bytes `all` of its group.
@@ -610,5 +610,5 @@ pub function file_bytes(all: u8[], f: File): Result[u8[], string] {
   if f.sum >= 0i64 && crc32.of(data) as i64 != f.sum {
     return Err("The archive has a file that is damaged: " + f.name);
   }
-  return Ok(data);
+  Ok(data)
 }

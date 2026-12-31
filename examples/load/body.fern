@@ -50,7 +50,7 @@ pub function part(raw: string): Result[Part, string] {
       content_type = Some(v);
     }
   }
-  return Ok(Part { name: raw.take(eq), filename: filename, content_type: content_type, data: data });
+  Ok(Part { name: raw.take(eq), filename: filename, content_type: content_type, data: data })
 }
 
 // The last part of a path, as Rust's Path::file_name gives it.
@@ -60,16 +60,16 @@ function base_name(path: string): Option[string] {
   if name.len() == 0 || name == ".." {
     return None;
   }
-  return Some(name);
+  Some(name)
 }
 
 // A boundary of 16 random bytes in hexadecimal.
 pub function boundary(): string {
-  return "----formdata-load-" + hex.encode(rand.bytes(16));
+  "----formdata-load-" + hex.encode(rand.bytes(16))
 }
 
 pub function form_type(boundary: string): string {
-  return "multipart/form-data; boundary=" + boundary;
+  "multipart/form-data; boundary=" + boundary
 }
 
 // The body of a form with `parts`, as oha writes it.
@@ -86,7 +86,7 @@ pub function form(parts: Part[], boundary: string): u8[] {
     }
     out = out.concat((head + "\r\n").bytes()).concat(p.data).concat("\r\n".bytes());
   }
-  return out.concat(f"--{boundary}--\r\n".bytes());
+  out.concat(f"--{boundary}--\r\n".bytes())
 }
 
 // The lines of `data`, as Rust's BufRead::lines reads them: each without
@@ -108,5 +108,5 @@ pub function lines(data: u8[]): u8[][] {
     out = out.append(line);
     start = end + 1;
   }
-  return out;
+  out
 }

@@ -8,15 +8,15 @@ import "std/worker";
 // Its captures are an instant and a string, which are send-safe.
 function waiter(s: sim.Sim, ms: i64, tag: string): worker.Worker[string] {
   let at = sim.at(time.duration_millis(ms));
-  return worker.spawn_on(s, (): string => {
+  worker.spawn_on(s, (): string => {
     let none: i32[] = [];
     let woke = async.wait_any(none, Some(at));
-    return tag;
-  });
+    tag
+  })
 }
 
 function ms(s: sim.Sim): string {
-  return s.elapsed().as_millis().to_string();
+  s.elapsed().as_millis().to_string()
 }
 
 // The clock the spawner sees after each spawn and each join, for a seed.
@@ -31,7 +31,7 @@ function trace(seed: i64): string {
   out = out + " " + a.join() + ms(s);
   out = out + " " + c.join() + ms(s);
   out = out + " " + b.join() + ms(s);
-  return out;
+  out
 }
 
 function test_results_cross_and_the_clock_moves(): test.TestOutcome {
@@ -45,7 +45,7 @@ function test_results_cross_and_the_clock_moves(): test.TestOutcome {
   if !async.parks() {
     return test.assert_eq(ms(s), "0");
   }
-  return test.assert_eq(ms(s), "20");
+  test.assert_eq(ms(s), "20")
 }
 
 function test_a_seed_replays_its_schedule(): test.TestOutcome {
@@ -58,7 +58,7 @@ function test_a_seed_replays_its_schedule(): test.TestOutcome {
   }
   // Every join resumes the workers in deadline order, so the clock is at
   // 30 ms after the first join whatever the seed chose at the spawns.
-  return test.assert_true(first.ends_with("a30 c30 b30"));
+  test.assert_true(first.ends_with("a30 c30 b30"))
 }
 
 function test_seeds_differ_at_the_spawns(): test.TestOutcome {
@@ -81,14 +81,14 @@ function test_seeds_differ_at_the_spawns(): test.TestOutcome {
   if seen.len() < 2 {
     return test.fail("32 seeds gave one schedule: " + seen[0]);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_inline_scheduler_runs_at_spawn(): test.TestOutcome {
   let n = 20;
   let w = worker.spawn_on(worker.inline(), (): i32 => n + 1);
   let v = worker.spawn_on(worker.inline(), (): string => "v" + n.to_string());
-  return test.assert_eq(w.join().to_string() + v.join(), "21v20");
+  test.assert_eq(w.join().to_string() + v.join(), "21v20")
 }
 
 function main(): i32 {
@@ -97,5 +97,5 @@ function main(): i32 {
   r = r.it("a seed replays its schedule", test_a_seed_replays_its_schedule);
   r = r.it("seeds differ at the spawns", test_seeds_differ_at_the_spawns);
   r = r.it("the inline scheduler runs a body at spawn", test_inline_scheduler_runs_at_spawn);
-  return r.finish();
+  r.finish()
 }

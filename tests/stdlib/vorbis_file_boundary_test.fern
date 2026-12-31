@@ -27,7 +27,7 @@ function run(input: [u8], limits: vorbisfile.Limits): Result[(), pcm.AudioError]
       }
     }
   }
-  return decoder.finish();
+  decoder.finish()
 }
 
 function copied(input: [u8]): u8[] {
@@ -35,7 +35,7 @@ function copied(input: [u8]): u8[] {
   for value in input {
     out = out.append(value);
   }
-  return out;
+  out
 }
 
 function next_page(input: [u8], start: i32): i32 {
@@ -43,7 +43,7 @@ function next_page(input: [u8], start: i32): i32 {
   for i in start + 27..end {
     end += input[i] as i32;
   }
-  return end;
+  end
 }
 
 function crc(own input: u8[], start: i32): u8[] {
@@ -56,11 +56,11 @@ function crc(own input: u8[], start: i32): u8[] {
   for i in 0..4 {
     input = input.with(start + 22 + i, (value >> (8 * i) as u32) as u8);
   }
-  return input;
+  input
 }
 
 function changed(input: [u8], start: i32, offset: i32, value: u8): u8[] {
-  return crc(copied(input).with(start + offset, value), start);
+  crc(copied(input).with(start + offset, value), start)
 }
 
 function partial(): test.TestOutcome {
@@ -79,7 +79,7 @@ function partial(): test.TestOutcome {
       return test.fail(e);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefixes(): test.TestOutcome {
@@ -101,7 +101,7 @@ function prefixes(): test.TestOutcome {
     }
     at = end;
   }
-  return test.pass();
+  test.pass()
 }
 
 function headers(): test.TestOutcome {
@@ -117,7 +117,7 @@ function headers(): test.TestOutcome {
   if let Err(pcm.Checksum) = run(copied(encoded).with(encoded.len() - 1, encoded[encoded.len() - 1] ^ 1u8), vorbisfile.default_limits()) {} else {
     return test.fail("CRC");
   }
-  return test.pass();
+  test.pass()
 }
 
 function trim_spans(): test.TestOutcome {
@@ -132,7 +132,7 @@ function trim_spans(): test.TestOutcome {
   if let Err(pcm.Header) = run(changed(open, audio, 6, 63u8), vorbisfile.default_limits()) {} else {
     return test.fail("nonzero origin requires a flush after the second packet");
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -152,7 +152,7 @@ function budgets(): test.TestOutcome {
   if let Err(pcm.Limit) = run(chain, vorbisfile.Limits { ...limits, max_links: 1 }) {} else {
     return test.fail("chain count");
   }
-  return test.pass();
+  test.pass()
 }
 
 function boundaries(): test.TestOutcome {
@@ -194,7 +194,7 @@ function boundaries(): test.TestOutcome {
   if let Err(pcm.Truncated) = timing.finish(first) {} else {
     return test.fail("undecoded page");
   }
-  return test.pass();
+  test.pass()
 }
 
 function overflow(): test.TestOutcome {
@@ -222,7 +222,7 @@ function overflow(): test.TestOutcome {
   let Ok(frames) = timing.finish(done) else {
     return test.fail("single-page length");
   };
-  return test.assert_eq(frames, 63i64);
+  test.assert_eq(frames, 63i64)
 }
 
 function main(): i32 {
@@ -234,5 +234,5 @@ function main(): i32 {
   runner = runner.it("packet, setup, PCM, and chain budgets", budgets);
   runner = runner.it("initial and final boundaries, zero output, and invalid progression", boundaries);
   runner = runner.it("full-width granules and single-page final trim", overflow);
-  return runner.finish();
+  runner.finish()
 }

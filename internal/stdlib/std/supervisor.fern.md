@@ -97,7 +97,7 @@ pub struct Limits { restarts: i32, window_ms: i64, first_delay_ms: i64, max_dela
 
 /// 5 restarts in 60 seconds, with a wait from 100 ms to 5 seconds.
 pub function limits(): Limits {
-  return Limits { restarts: 5, window_ms: 60000i64, first_delay_ms: 100i64, max_delay_ms: 5000i64 };
+  Limits { restarts: 5, window_ms: 60000i64, first_delay_ms: 100i64, max_delay_ms: 5000i64 }
 }
 
 /// An event of a group. The first value is the name of the child.
@@ -134,7 +134,7 @@ pub struct Supervisor { strategy: Strategy, limits: Limits, children: __Child[],
 
 /// A group with no child.
 pub function supervisor(strategy: Strategy, limits: Limits): Supervisor {
-  return Supervisor { strategy: strategy, limits: limits, children: [], services: [], ready: [], ends: [], gave_up: None, next: 0 };
+  Supervisor { strategy: strategy, limits: limits, children: [], services: [], ready: [], ends: [], gave_up: None, next: 0 }
 }
 
 /// Starts a service and adds it to the group. The supervisor calls `start`
@@ -145,7 +145,7 @@ pub function (own s: Supervisor) child(name: string, start: () => own worker.Ser
     exit(134);
   }
   let c = __Child { name: name, start: start, start_at: 0i64, started: __now(), at_work: None, queue: [], restarts: 0, last_status: None };
-  return Supervisor { ...s, children: s.children.append(c), services: s.services.append(Some(start())) };
+  Supervisor { ...s, children: s.children.append(c), services: s.services.append(Some(start())) }
 }
 
 /// Puts a request in the queue of the child. The group must have the name.
@@ -159,7 +159,7 @@ pub function (own s: Supervisor) request(name: string, input: u8[]): Supervisor 
     return s;
   }
   let c = s.children[k];
-  return __dispatched(Supervisor { ...s, children: s.children.with(k, __Child { ...c, queue: c.queue.append(input) }) }, k);
+  __dispatched(Supervisor { ...s, children: s.children.with(k, __Child { ...c, queue: c.queue.append(input) }) }, k)
 }
 
 /// Ends each child after the request that it has. The last child ends first.
@@ -183,11 +183,11 @@ function __index_of(s: Supervisor, name: string): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 function __now(): i64 {
-  return clock.monotonic_nanos() / 1000000i64;
+  clock.monotonic_nanos() / 1000000i64
 }
 
 // The group after child `k` got its next request, when it is idle and has
@@ -204,7 +204,7 @@ function __dispatched(own s: Supervisor, k: i32): Supervisor {
   let input = c.queue[0];
   let asked = service.request(input);
   let busy = __Child { ...c, at_work: Some(input), queue: c.queue.drop(1) };
-  return Supervisor { ...s, children: s.children.with(k, busy), services: services.with(k, Some(asked)) };
+  Supervisor { ...s, children: s.children.with(k, busy), services: services.with(k, Some(asked)) }
 }
 ```
 
@@ -245,18 +245,18 @@ pub function (own s: Supervisor) wait_for(ms: i32): (Supervisor, Notice) {
 
 /// The next event of the group. The call does not wait.
 pub function (own s: Supervisor) poll(): (Supervisor, Notice) {
-  return __next(s);
+  __next(s)
 }
 
 function __quiet(n: Notice): bool {
-  return match n {
+  match n {
     Nothing => true,
     _ => false,
-  };
+  }
 }
 
 function __at_work(s: Supervisor): bool {
-  return s.children.any((c: __Child): bool => c.at_work.is_some()) || s.services.any((o: Option[worker.Service]): bool => o.is_none());
+  s.children.any((c: __Child): bool => c.at_work.is_some()) || s.services.any((o: Option[worker.Service]): bool => o.is_none())
 }
 
 // Waits until a child has an event or is due to start, for `ms` at most. A
@@ -319,7 +319,7 @@ function __next(own s: Supervisor): (Supervisor, Notice) {
       worker.Nothing => {}
     }
   }
-  return (s, Nothing);
+  (s, Nothing)
 }
 ```
 
@@ -371,7 +371,7 @@ function __restarted(own s: Supervisor, k: i32, status: i32): Supervisor {
     i -= 1;
   }
   let gave_up = if over { Some((name, status)) } else { s.gave_up };
-  return Supervisor { ...s, children: children, services: services, ready: ready, ends: ends, gave_up: gave_up };
+  Supervisor { ...s, children: children, services: services, ready: ready, ends: ends, gave_up: gave_up }
 }
 
 // The wait before start number `n` of the window.
@@ -380,7 +380,7 @@ function __delay(l: Limits, n: i32): i64 {
   for _ in 1..n {
     delay = (delay * 2i64).min(l.max_delay_ms);
   }
-  return delay.min(l.max_delay_ms);
+  delay.min(l.max_delay_ms)
 }
 
 // The group after the start of each child that is due.
@@ -394,7 +394,7 @@ function __started(own s: Supervisor): Supervisor {
       s = __dispatched(Supervisor { ...s, children: children, services: s.services.with(k, Some(start())) }, k);
     }
   }
-  return s;
+  s
 }
 ```
 
@@ -426,7 +426,7 @@ pub function (s: Supervisor) inspect(): Info[] {
   for k in 0..s.children.len() {
     out = out.append(__info(s.children[k], s.services[k], now));
   }
-  return out;
+  out
 }
 
 function __info(c: __Child, held: Option[worker.Service], now: i64): Info {
@@ -442,7 +442,7 @@ function __info(c: __Child, held: Option[worker.Service], now: i64): Info {
   if let Some(p) = pid {
     memory = __resident_kib(p);
   }
-  return Info { name: c.name, condition: condition, pid: pid, queued: c.queue.len(), restarts: c.restarts, last_status: c.last_status, memory_kib: memory, uptime_ms: uptime };
+  Info { name: c.name, condition: condition, pid: pid, queued: c.queue.len(), restarts: c.restarts, last_status: c.last_status, memory_kib: memory, uptime_ms: uptime }
 }
 
 function __resident_kib(pid: i32): Option[i64] {
@@ -455,7 +455,7 @@ function __resident_kib(pid: i32): Option[i64] {
       return kib.ok();
     }
   }
-  return None;
+  None
 }
 
 /// One line for a log or a status page, such as
@@ -476,6 +476,6 @@ pub function (i: Info) to_line(): string {
   if let Some(status) = i.last_status {
     out += ", last status " + status.to_string();
   }
-  return out + ", up " + i.uptime_ms.to_string() + " ms";
+  out + ", up " + i.uptime_ms.to_string() + " ms"
 }
 ```

@@ -8,7 +8,7 @@ import "std/string";
 import "std/clock";
 
 function snapshot(g: dsp_core.Graph): dsp_core.Graph {
-  return g;
+  g
 }
 
 function checksum(values: f64[], count: i32): i64 {
@@ -17,14 +17,14 @@ function checksum(values: f64[], count: i32): i64 {
     let quantized = (values[i] * 4096.0) as i64;
     hash = (hash * 65599i64 + quantized + 1048576i64) % 1000000007i64;
   }
-  return hash;
+  hash
 }
 
 function process(own g: dsp_core.Graph, input: f64[], block: i32, variant: string): dsp_core.Graph {
   if variant == "fip" {
     return dsp_fip.process(g, input, block);
   }
-  return dsp_direct.process(g, input, block);
+  dsp_direct.process(g, input, block)
 }
 
 function run(variant: string, block: i32, blocks: i32, delay: i32, sharing: string, export_samples: bool): i32 {
@@ -93,7 +93,7 @@ function run(variant: string, block: i32, blocks: i32, delay: i32, sharing: stri
   if g.samples != block as i64 * (blocks as i64) || variant == "fip" && sharing == "unique" && allocations != 0i64 {
     return 1;
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -123,5 +123,5 @@ function main(): i32 {
   if export_samples && argv[6] != "samples" {
     return 2;
   }
-  return run(argv[1], block, blocks, delay, argv[5], export_samples);
+  run(argv[1], block, blocks, delay, argv[5], export_samples)
 }

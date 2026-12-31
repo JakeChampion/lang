@@ -14,7 +14,7 @@ function lines(): test.TestOutcome {
     return test.fail("no case");
   };
   let got = [c.known.len().to_string(), k.known.join(","), c.question, c.functions.join(","), c.results, c.facts.join(","), d.functions.join(","), d.results, d.facts.join(","), score.case_of("# a comment").is_none().to_string(), score.case_of("").is_none().to_string(), score.case_of("two\tfields").is_none().to_string()];
-  return test.assert_eq(got.join("|"), "0|Lives in York,Has a dog|What is 2 times 3?|calculate,convert_units||6|web_search|cup.txt|Riverton,3-1|true|true|true");
+  test.assert_eq(got.join("|"), "0|Lives in York,Has a dog|What is 2 times 3?|calculate,convert_units||6|web_search|cup.txt|Riverton,3-1|true|true|true")
 }
 
 // The first call decides the score of the function.
@@ -30,7 +30,7 @@ function functions(): test.TestOutcome {
   for g in got {
     text = text.append(g.to_string());
   }
-  return test.assert_eq(text.join(" "), "true false true false false");
+  test.assert_eq(text.join(" "), "true false true false false")
 }
 
 // An answer agrees when it has each fact, in any case of the letters.
@@ -46,7 +46,7 @@ function facts(): test.TestOutcome {
   for g in got {
     text = text.append(g.to_string());
   }
-  return test.assert_eq(text.join(" "), "true true true");
+  test.assert_eq(text.join(" "), "true true true")
 }
 
 function main(): i32 {
@@ -54,5 +54,5 @@ function main(): i32 {
   t = t.it("a line gives a case", lines);
   t = t.it("the choice of a function", functions);
   t = t.it("the facts of an answer", facts);
-  return t.finish();
+  t.finish()
 }

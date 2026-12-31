@@ -3,18 +3,18 @@ import "std/i32";
 import "std/string";
 
 function is_tab(c: u8): bool {
-  return c == 9;
+  c == 9
 }
 
 function is_space(c: u8): bool {
-  return c == 32;
+  c == 32
 }
 
 function next_stop(col: i32, ts: i32): i32 {
   if ts < 1 {
     return col + 1;
   }
-  return col + (ts - col % ts);
+  col + (ts - col % ts)
 }
 
 function spaces(n: i32): string {
@@ -24,7 +24,7 @@ function spaces(n: i32): string {
     out += " ";
     i += 1;
   }
-  return out;
+  out
 }
 
 function expand(line: string, ts: i32): string {
@@ -43,7 +43,7 @@ function expand(line: string, ts: i32): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function unexpand(line: string, ts: i32): string {
@@ -72,7 +72,7 @@ function unexpand(line: string, ts: i32): string {
     at = next_stop(at, ts);
   }
   out += spaces(target - at);
-  return out + line.drop(blank_len).to_owned();
+  out + line.drop(blank_len).to_owned()
 }
 
 function columns_of(line: string, ts: i32): i32[] {
@@ -91,7 +91,7 @@ function columns_of(line: string, ts: i32): i32[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function visible_of(line: string): string {
@@ -103,7 +103,7 @@ function visible_of(line: string): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function same_columns(a: i32[], b: i32[]): bool {
@@ -117,7 +117,7 @@ function same_columns(a: i32[], b: i32[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function has_tab(s: string): bool {
@@ -128,11 +128,11 @@ function has_tab(s: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function corpus(): string[] {
-  return [
+  [
     "",
     "x",
     "\tx",
@@ -153,11 +153,11 @@ function corpus(): string[] {
     "\ta\tb  c",
     "no whitespace at all",
     " leading one space",
-  ];
+  ]
 }
 
 function stops(): i32[] {
-  return [1, 2, 3, 4, 8];
+  [1, 2, 3, 4, 8]
 }
 
 function test_a_tab_advances_to_the_next_stop(): test.TestOutcome {
@@ -189,7 +189,7 @@ function test_a_tab_advances_to_the_next_stop(): test.TestOutcome {
     }
     si += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_expand_moves_nothing(): test.TestOutcome {
@@ -214,7 +214,7 @@ function test_expand_moves_nothing(): test.TestOutcome {
     }
     si += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_expand_leaves_no_tabs_and_is_idempotent(): test.TestOutcome {
@@ -239,7 +239,7 @@ function test_expand_leaves_no_tabs_and_is_idempotent(): test.TestOutcome {
     }
     si += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_unexpand_moves_nothing(): test.TestOutcome {
@@ -264,7 +264,7 @@ function test_unexpand_moves_nothing(): test.TestOutcome {
     }
     si += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_rendering_survives_the_round_trip(): test.TestOutcome {
@@ -285,7 +285,7 @@ function test_the_rendering_survives_the_round_trip(): test.TestOutcome {
     }
     si += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_unexpand_touches_only_the_leading_run(): test.TestOutcome {
@@ -306,7 +306,7 @@ function test_unexpand_touches_only_the_leading_run(): test.TestOutcome {
     }
     si += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_byte_counts_move_the_right_way(): test.TestOutcome {
@@ -330,7 +330,7 @@ function test_the_byte_counts_move_the_right_way(): test.TestOutcome {
     }
     si += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_degenerate_stops_and_lines(): test.TestOutcome {
@@ -358,7 +358,7 @@ function test_degenerate_stops_and_lines(): test.TestOutcome {
     return test.fail("a tab one short of a stop gave `" + expand("abc\td", 4)
       + "`, want `abc d`");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -384,5 +384,5 @@ function main(): i32 {
   t = t.it("unexpand touches only the leading run", test_unexpand_touches_only_the_leading_run);
   t = t.it("the byte counts move the right way", test_the_byte_counts_move_the_right_way);
   t = t.it("degenerate stops and lines", test_degenerate_stops_and_lines);
-  return t.finish();
+  t.finish()
 }

@@ -36,5 +36,5 @@ function __fern_udp_multicast_u8(fd: i32, op: i32, iface: i32, group: i32[]): i3
   if op == 2 {
     name = 81;
   }
-  return __syscall5(105, fd as i64, level as i64, name as i64, g as i64, 132) as i32;
+  __syscall5(105, fd as i64, level as i64, name as i64, g as i64, 132) as i32
 }

@@ -57,7 +57,7 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function libopus_delay(): test.TestOutcome {
@@ -69,7 +69,7 @@ function libopus_delay(): test.TestOutcome {
       return test.fail("libopus resampling delay");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function invalid(): test.TestOutcome {
@@ -80,7 +80,7 @@ function invalid(): test.TestOutcome {
   let invalid_sample = match resample.process_into(resample.State { ...state }, pcm.zeros(12).with(0, 32768), pcm.zeros(8)) { Err(pcm.Sample) => true, _ => false };
   let bad_state = resample.State { ...state, ratio_q16: 1 };
   let invalid_state = match resample.process_into(bad_state, pcm.zeros(12), pcm.zeros(8)) { Err(pcm.Header) => true, _ => false };
-  return test.assert_true(invalid_rate && fractional && small_output && invalid_sample && invalid_state);
+  test.assert_true(invalid_rate && fractional && small_output && invalid_sample && invalid_state)
 }
 
 function main(): i32 {
@@ -88,5 +88,5 @@ function main(): i32 {
   runner = runner.it("all 15 rate pairs with continuous filter and delay history", references);
   runner = runner.it("pinned libopus input delay", libopus_delay);
   runner = runner.it("invalid rates, samples, buffers, and filter state", invalid);
-  return runner.finish();
+  runner.finish()
 }

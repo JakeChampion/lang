@@ -22,7 +22,7 @@ function remaining(card: api.Card, mark: listening.Bookmark): i64 {
     }
     left -= track.seconds;
   }
-  return 0i64;
+  0i64
 }
 
 pub function fit(library: api.Card[], catalog: offline.Catalog, saved: listening.Saved, minutes: i32): Fit[] {
@@ -62,7 +62,7 @@ pub function fit(library: api.Card[], catalog: offline.Catalog, saved: listening
       }
     }
   }
-  return cmp.sort_by(matches, (a: Fit, b: Fit): i32 => if a.seconds > b.seconds { -1 } else { if a.seconds < b.seconds { 1 } else { 0 } }).take(24);
+  cmp.sort_by(matches, (a: Fit, b: Fit): i32 => if a.seconds > b.seconds { -1 } else { if a.seconds < b.seconds { 1 } else { 0 } }).take(24)
 }
 
 pub function surprise(saved: listening.Saved, catalog: offline.Catalog, current: string): Option[listening.Item] {
@@ -77,23 +77,23 @@ pub function surprise(saved: listening.Saved, catalog: offline.Catalog, current:
       }
     }
   }
-  return choice;
+  choice
 }
 
 pub function protected(saved: listening.Saved, id: string): bool {
   let (origin, _) = api.download_selection(id);
-  return listening.favourite(saved, id) || listening.favourite(saved, origin)
+  listening.favourite(saved, id) || listening.favourite(saved, origin)
     || saved.lineups.any((line: listening.Lineup): bool => line.cards.any((card: listening.Item): bool => card.id == id || card.id == origin))
     || saved.other_profiles.any((profile: listening.Profile): bool => profile.favourites.any((card: listening.Item): bool => card.id == id || card.id == origin))
-    || saved.routines.any((row: listening.Routine): bool => row.story.id == id || row.sound.id == id);
+    || saved.routines.any((row: listening.Routine): bool => row.story.id == id || row.sound.id == id)
 }
 
 pub function largest(saved: listening.Saved, report: listening.Trip[]): listening.Trip[] {
   let safe = report.filter((row: listening.Trip): bool => row.bytes > 0i64 && !protected(saved, row.id));
-  return cmp.sort_by(safe, (a: listening.Trip, b: listening.Trip): i32 => if a.bytes > b.bytes { -1 } else { if a.bytes < b.bytes { 1 } else { 0 } });
+  cmp.sort_by(safe, (a: listening.Trip, b: listening.Trip): i32 => if a.bytes > b.bytes { -1 } else { if a.bytes < b.bytes { 1 } else { 0 } })
 }
 
 pub function routine(saved: listening.Saved): listening.Routine {
   let empty = listening.Item { id: "", title: "" };
-  return saved.routines.find((r: listening.Routine): bool => r.profile == saved.profile).unwrap_or(listening.Routine { profile: saved.profile, story: empty, sound: empty, minutes: 30 });
+  saved.routines.find((r: listening.Routine): bool => r.profile == saved.profile).unwrap_or(listening.Routine { profile: saved.profile, story: empty, sound: empty, minutes: 30 })
 }

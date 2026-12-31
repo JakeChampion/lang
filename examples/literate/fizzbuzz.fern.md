@@ -41,7 +41,7 @@ A number is divisible when the remainder `%` leaves is zero:
 ```fern
 <<the divisibility test>>=
 function divisible(n: i32, by: i32): bool {
-  return n % by == 0;
+  n % by == 0
 }
 ```
 

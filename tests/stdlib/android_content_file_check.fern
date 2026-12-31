@@ -41,16 +41,16 @@ function input(src: asset.Source): Input {
       return Err(Other("content", "asset offset", 22));
     }
     cursor.set(offset);
-    return Ok(offset);
+    Ok(offset)
   };
   let read = (requested: i32): Result[u8[], IoError] => {
     let count = if requested > 7 { 7 } else { requested };
-    return match src.read_at(cursor.get(), count) {
+    match src.read_at(cursor.get(), count) {
       Ok(bytes) => { cursor.set(cursor.get() + bytes.len() as i64); return Ok(bytes); },
       Err(error) => Err(Other("content", error.message(), 0)),
-    };
+    }
   };
-  return Input { seek: seek, read: read };
+  Input { seek: seek, read: read }
 }
 
 function packet(reader: Input, bytes: [u8], offset: i64, count: i32): Result[(), string] {
@@ -64,7 +64,7 @@ function packet(reader: Input, bytes: [u8], offset: i64, count: i32): Result[(),
       return Err("asset packet bytes");
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function audio_index(src: asset.Source, bytes: [u8]): Result[(), string] {
@@ -79,7 +79,7 @@ function audio_index(src: asset.Source, bytes: [u8]): Result[(), string] {
       packet(reader, bytes, p.offset, p.bytes)?;
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function video_index(src: asset.Source, bytes: [u8]): Result[(), string] {
@@ -94,7 +94,7 @@ function video_index(src: asset.Source, bytes: [u8]): Result[(), string] {
       packet(reader, bytes, p.offset, p.bytes)?;
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function large_read(src: asset.Source, bytes: [u8]): Result[(), string] {
@@ -107,7 +107,7 @@ function large_read(src: asset.Source, bytes: [u8]): Result[(), string] {
       return Err("full one-MiB payload");
     }
   }
-  return short_read(src, bytes);
+  short_read(src, bytes)
 }
 
 function short_read(src: asset.Source, bytes: [u8]): Result[(), string] {
@@ -125,7 +125,7 @@ function short_read(src: asset.Source, bytes: [u8]): Result[(), string] {
   if end.len() != 0 {
     return Err("physical early EOF");
   }
-  return Ok(());
+  Ok(())
 }
 
 function reference(e: jni.Env, ctx: usize, bytes: [u8], offset: i64, kind: Kind): Result[(), string] {
@@ -148,7 +148,7 @@ function reference(e: jni.Env, ctx: usize, bytes: [u8], offset: i64, kind: Kind)
   if descriptors() != before {
     return Err("asset descriptor leak");
   }
-  return value;
+  value
 }
 
 pub function run(e: jni.Env, ctx: usize): i32 {
@@ -180,5 +180,5 @@ pub function run(e: jni.Env, ctx: usize): i32 {
     eprint(message);
     return 805;
   }
-  return 0;
+  0
 }

@@ -5,5 +5,5 @@ function __fern_pp_uint_at(buf: usize, at: usize, n: usize): usize {
     n = n >> 7;
   }
   __raw_store8(buf + at, 0, n as i32);
-  return at + 1;
+  at + 1
 }

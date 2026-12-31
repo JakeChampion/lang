@@ -4,19 +4,19 @@ import "./fixtures/jpeg_headers" as fixtures;
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function append(output: u8[], input: [u8]): u8[] {
   for byte in input {
     output = output.append(byte);
   }
-  return output;
+  output
 }
 
 function segment(marker: i32, data: [u8]): u8[] {
   let length = data.len() + 2;
-  return append([255 as u8, marker as u8, (length >> 8) as u8, (length & 255) as u8], data);
+  append([255 as u8, marker as u8, (length >> 8) as u8, (length & 255) as u8], data)
 }
 
 function declaration(minor: i32, units: i32, x: i32, y: i32, width: i32, height: i32): u8[] {
@@ -24,19 +24,19 @@ function declaration(minor: i32, units: i32, x: i32, y: i32, width: i32, height:
   for i in 0..width * height * 3 {
     data = data.append((i % 256) as u8);
   }
-  return data;
+  data
 }
 
 function replace_app(input: [u8], data: [u8]): u8[] {
-  return append(append([255 as u8, 216 as u8], segment(224, data)), input[20:]);
+  append(append([255 as u8, 216 as u8], segment(224, data)), input[20:])
 }
 
 function insert(input: [u8], at: i32, data: [u8]): u8[] {
-  return append(append(append([], input[:at]), data), input[at:]);
+  append(append(append([], input[:at]), data), input[at:])
 }
 
 function rejected(input: [u8], wanted: jfif.JfifError): bool {
-  return match jfif.inspect(input, header.default_limits(), never) { Err(e) => e == wanted, Ok(_) => false };
+  match jfif.inspect(input, header.default_limits(), never) { Err(e) => e == wanted, Ok(_) => false }
 }
 
 function marker_at(input: [u8], wanted: i32): Option[i32] {
@@ -47,7 +47,7 @@ function marker_at(input: [u8], wanted: i32): Option[i32] {
     }
     at += 2 + (input[at + 2] as i32 << 8 | input[at + 3] as i32);
   }
-  return None;
+  None
 }
 
 function profiles(): test.TestOutcome {
@@ -66,7 +66,7 @@ function profiles(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function declarations(): test.TestOutcome {
@@ -90,7 +90,7 @@ function declarations(): test.TestOutcome {
       return test.fail("unsupported version");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function metadata_policy(): test.TestOutcome {
@@ -122,7 +122,7 @@ function metadata_policy(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function components(): test.TestOutcome {
@@ -153,7 +153,7 @@ function components(): test.TestOutcome {
     return test.fail("grayscale scan marker");
   };
   let changed_gray = gray.with(gray_frame + 10, 7).with(gray_scan + 5, 7);
-  return test.assert_true(rejected(changed_gray, jfif.JfifError.Components));
+  test.assert_true(rejected(changed_gray, jfif.JfifError.Components))
 }
 
 function framing(): test.TestOutcome {
@@ -175,7 +175,7 @@ function framing(): test.TestOutcome {
     return test.fail("no false complete-stream claim");
   }
   let bad_length = source.with(4, 255).with(5, 255);
-  return test.assert_true(rejected(bad_length, jfif.JfifError.Header(header.JpegError.Truncated)));
+  test.assert_true(rejected(bad_length, jfif.JfifError.Header(header.JpegError.Truncated)))
 }
 
 function limits(): test.TestOutcome {
@@ -196,9 +196,9 @@ function limits(): test.TestOutcome {
   let polls = cell_new(0);
   let result = jfif.inspect(source, header.HeaderLimits { ...defaults, max_input_bytes: 0 }, (): bool => {
     polls.set(polls.get() + 1);
-    return true;
+    true
   });
-  return test.assert_true(polls.get() == 0 && match result { Err(jfif.JfifError.Header(header.JpegError.Limit)) => true, _ => false });
+  test.assert_true(polls.get() == 0 && match result { Err(jfif.JfifError.Header(header.JpegError.Limit)) => true, _ => false })
 }
 
 function ownership(): test.TestOutcome {
@@ -206,7 +206,7 @@ function ownership(): test.TestOutcome {
   let shared = cell_new(input);
   let info = match jfif.inspect(input, header.default_limits(), (): bool => {
     shared.set(shared.get().with(0, 0));
-    return false;
+    false
   }) { Ok(v) => v, Err(_) => { return test.fail("input COW during callback"); } };
   let quant = match info.header.quantization[0] { Some(v) => v.values, None => { return test.fail("owned quantization"); } };
   let saved = quant[0];
@@ -214,7 +214,7 @@ function ownership(): test.TestOutcome {
   let retained = info;
   quant = quant.with(0, 77);
   let stable = match retained.header.quantization[0] { Some(v) => v.values[0] == saved, None => false };
-  return test.assert_true(stable && shared.get()[0] == 0 && input[0] == 255 && quant[0] == 77);
+  test.assert_true(stable && shared.get()[0] == 0 && input[0] == 255 && quant[0] == 77)
 }
 
 function cancellation(): test.TestOutcome {
@@ -222,7 +222,7 @@ function cancellation(): test.TestOutcome {
   let count = cell_new(0);
   let success = jfif.inspect(source, header.default_limits(), (): bool => {
     count.set(count.get() + 1);
-    return false;
+    false
   });
   if match success { Ok(_) => false, Err(_) => true } || count.get() < 20 {
     return test.fail("poll coverage");
@@ -231,13 +231,13 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let result = jfif.inspect(source, header.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() == stop;
+      polls.get() == stop
     });
     if polls.get() != stop || match result { Err(jfif.JfifError.Cancelled) => false, _ => true } {
       return test.fail("every cancellation poll");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -250,5 +250,5 @@ function main(): i32 {
   runner = runner.it("JFIF exact inherited resource limits", limits);
   runner = runner.it("JFIF borrowed input and owned result isolation", ownership);
   runner = runner.it("JFIF every cooperative cancellation poll", cancellation);
-  return runner.finish();
+  runner.finish()
 }

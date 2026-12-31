@@ -12,11 +12,11 @@ function floor_div(a: i64, b: i64): i64 {
   if a % b != 0 && a < 0 != b < 0 {
     return q - 1;
   }
-  return q;
+  q
 }
 
 function floor_mod(a: i64, b: i64): i64 {
-  return a - floor_div(a, b) * b;
+  a - floor_div(a, b) * b
 }
 
 // The days from 1970-01-01 to the day `d` of the month `m` (from 1) of `y`.
@@ -27,13 +27,13 @@ function days_from_civil(y: i64, m: i64, d: i64): i64 {
   let shifted = if m > 2 { m - 3 } else { m + 9 };
   let doy = (153 * shifted + 2) / 5 + d - 1;
   let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-  return era * 146097 + doe - 719468;
+  era * 146097 + doe - 719468
 }
 
 // The days to a date that can have a month and a day out of their ranges.
 function days_of(year: i64, mon: i64, mday: i64): i64 {
   let months = year * 12 + mon;
-  return days_from_civil(floor_div(months, 12), floor_mod(months, 12) + 1, 1) + mday - 1;
+  days_from_civil(floor_div(months, 12), floor_mod(months, 12) + 1, 1) + mday - 1
 }
 
 pub function gmtime(secs: i64): Tm {
@@ -48,33 +48,33 @@ pub function gmtime(secs: i64): Tm {
   let mday = doy - (153 * mp + 2) / 5 + 1;
   let month = if mp < 10 { mp + 3 } else { mp - 9 };
   let year = if month <= 2 { yoe + era * 400 + 1 } else { yoe + era * 400 };
-  return Tm {
+  Tm {
     year: year, mon: month - 1, mday: mday, hour: rest / 3600, min: rest % 3600 / 60, sec: rest % 60,
     wday: floor_mod(days + 4, 7), yday: days - days_from_civil(year, 1, 1),
-  };
+  }
 }
 
 // The seconds from 1970-01-01. A field out of its range moves the date, as
 // in `timegm` of C.
 pub function timegm(t: Tm): i64 {
-  return days_of(t.year, t.mon, t.mday) * 86400 + t.hour * 3600 + t.min * 60 + t.sec;
+  days_of(t.year, t.mon, t.mday) * 86400 + t.hour * 3600 + t.min * 60 + t.sec
 }
 
 // `t` with the day of the week and the day of the year of its date.
 function with_days(t: Tm): Tm {
   let days = days_of(t.year, t.mon, t.mday);
   let first = days_of(t.year + floor_div(t.mon, 12), 0, 1);
-  return Tm { ...t, wday: floor_mod(days + 4, 7), yday: days - first };
+  Tm { ...t, wday: floor_mod(days + 4, 7), yday: days - first }
 }
 
 // ---- strftime ----
 
 function day_names(): string[] {
-  return ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 }
 
 function month_names(): string[] {
-  return ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 }
 
 function name_of(names: string[], at: i64, short: bool): string {
@@ -85,7 +85,7 @@ function name_of(names: string[], at: i64, short: bool): string {
   if short {
     return slice_unchecked(name, 0, 3).to_owned();
   }
-  return name;
+  name
 }
 
 function padded(n: i64, width: i32, fill: string): string {
@@ -97,11 +97,11 @@ function padded(n: i64, width: i32, fill: string): string {
   if n < 0 {
     return "-" + out;
   }
-  return out;
+  out
 }
 
 function two(n: i64): string {
-  return padded(n, 2, "0");
+  padded(n, 2, "0")
 }
 
 function hour12(t: Tm): i64 {
@@ -109,7 +109,7 @@ function hour12(t: Tm): i64 {
   if h == 0 {
     return 12;
   }
-  return h;
+  h
 }
 
 function weeks_in(year: i64): i64 {
@@ -118,7 +118,7 @@ function weeks_in(year: i64): i64 {
   if first == 4 || leap && first == 3 {
     return 53;
   }
-  return 52;
+  52
 }
 
 // The ISO 8601 year and week of `t`.
@@ -130,12 +130,12 @@ function iso_week(t: Tm): (i64, i64) {
   if week > weeks_in(t.year) {
     return (t.year + 1, 1);
   }
-  return (t.year, week);
+  (t.year, week)
 }
 
 // The text of a conversion that is a format of its own, or "".
 function composite(c: u8): string {
-  return match c {
+  match c {
     b'c' => "%a %b %e %H:%M:%S %Y",
     b'D' => "%m/%d/%y",
     b'x' => "%m/%d/%y",
@@ -145,12 +145,12 @@ function composite(c: u8): string {
     b'R' => "%H:%M",
     b'r' => "%I:%M:%S %p",
     _ => "",
-  };
+  }
 }
 
 function date_field(c: u8, t: Tm): string {
   let (iso_year, week) = iso_week(t);
-  return match c {
+  match c {
     b'a' => name_of(day_names(), t.wday, true),
     b'A' => name_of(day_names(), t.wday, false),
     b'b' => name_of(month_names(), t.mon, true),
@@ -171,11 +171,11 @@ function date_field(c: u8, t: Tm): string {
     b'y' => two(floor_mod(t.year, 100)),
     b'Y' => t.year.to_string(),
     _ => "",
-  };
+  }
 }
 
 function time_field(c: u8, t: Tm): string {
-  return match c {
+  match c {
     b'H' => two(t.hour),
     b'I' => two(hour12(t)),
     b'k' => padded(t.hour, 2, " "),
@@ -191,7 +191,7 @@ function time_field(c: u8, t: Tm): string {
     b't' => "\t",
     b'%' => "%",
     _ => "",
-  };
+  }
 }
 
 // `t` in the format `format`. A conversion that the port does not have stays
@@ -216,7 +216,7 @@ pub function strftime(format: string, t: Tm): string {
     out += field;
     i += 2;
   }
-  return out;
+  out
 }
 
 // ---- strptime ----
@@ -226,11 +226,11 @@ pub function strftime(format: string, t: Tm): string {
 struct Scan { t: Tm, at: i32, ok: bool, xday: bool, have_wday: bool, have_yday: bool, have_date: bool, pm: i32, hour12: bool }
 
 function failed(s: Scan): Scan {
-  return Scan { ...s, ok: false };
+  Scan { ...s, ok: false }
 }
 
 function is_space(b: u8): bool {
-  return b == b' ' || b >= 9 && b <= 13;
+  b == b' ' || b >= 9 && b <= 13
 }
 
 function skip_spaces(text: string, at: i32): i32 {
@@ -238,7 +238,7 @@ function skip_spaces(text: string, at: i32): i32 {
   while i < text.len() && is_space(text[i]) {
     i += 1;
   }
-  return i;
+  i
 }
 
 // A number of `digits` digits or fewer at `s.at`, from `lo` to `hi`. The
@@ -257,14 +257,14 @@ function number_at(text: string, s: Scan, lo: i64, hi: i64, digits: i32): (i64, 
   if i == start || n < lo || n > hi {
     return (-1, failed(s));
   }
-  return (n, Scan { ...s, at: i });
+  (n, Scan { ...s, at: i })
 }
 
 function lower(b: u8): u8 {
   if b >= b'A' && b <= b'Z' {
     return b + 32;
   }
-  return b;
+  b
 }
 
 function has_word(text: string, at: i32, word: str): bool {
@@ -276,7 +276,7 @@ function has_word(text: string, at: i32, word: str): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The index of the name at `s.at`, in full or as its first three letters.
@@ -291,11 +291,11 @@ function name_at(text: string, s: Scan, names: string[]): (i64, Scan) {
       return (i as i64, Scan { ...s, at: s.at + 3 });
     }
   }
-  return (-1, failed(s));
+  (-1, failed(s))
 }
 
 function dated(s: Scan, t: Tm): Scan {
-  return Scan { ...s, t: t, xday: true };
+  Scan { ...s, t: t, xday: true }
 }
 
 function scan_date(text: string, c: u8, s: Scan): Scan {
@@ -351,7 +351,7 @@ function scan_names(text: string, c: u8, s: Scan): Scan {
     let (_, r) = number_at(text, s, 0, 53, 2);
     return r;
   }
-  return scan_time(text, c, s);
+  scan_time(text, c, s)
 }
 
 function scan_time(text: string, c: u8, s: Scan): Scan {
@@ -394,7 +394,7 @@ function scan_half(text: string, s: Scan): Scan {
   if has_word(text, s.at, "PM") {
     return Scan { ...s, at: s.at + 2, pm: 1 };
   }
-  return failed(s);
+  failed(s)
 }
 
 function scan_seconds(text: string, s: Scan): Scan {
@@ -407,7 +407,7 @@ function scan_seconds(text: string, s: Scan): Scan {
   if i == s.at {
     return failed(s);
   }
-  return Scan { ...s, t: gmtime(n), at: i, have_wday: true, have_yday: true };
+  Scan { ...s, t: gmtime(n), at: i, have_wday: true, have_yday: true }
 }
 
 // `Z`, or a sign with the hours and the minutes. jq does not use the zone.
@@ -435,7 +435,7 @@ function scan_zone(text: string, s: Scan): Scan {
   if digits != 2 && digits != 4 {
     return failed(s);
   }
-  return Scan { ...s, at: i };
+  Scan { ...s, at: i }
 }
 
 function scan_other(text: string, c: u8, s: Scan): Scan {
@@ -467,7 +467,7 @@ function scan_other(text: string, c: u8, s: Scan): Scan {
   if composite(c).len() > 0 {
     return scan(text, composite(c), s);
   }
-  return failed(s);
+  failed(s)
 }
 
 function scan(text: string, format: string, start: Scan): Scan {
@@ -492,7 +492,7 @@ function scan(text: string, format: string, start: Scan): Scan {
       i += 1;
     }
   }
-  return s;
+  s
 }
 
 // The month and the day of the month from the day of the year. Day 366 of a
@@ -502,7 +502,7 @@ function from_year_day(t: Tm): Tm {
   while mon > 0 && days_of(t.year, mon, 1) - days_of(t.year, 0, 1) > t.yday {
     mon -= 1;
   }
-  return Tm { ...t, mon: mon, mday: t.yday - (days_of(t.year, mon, 1) - days_of(t.year, 0, 1)) + 1 };
+  Tm { ...t, mon: mon, mday: t.yday - (days_of(t.year, mon, 1) - days_of(t.year, 0, 1)) + 1 }
 }
 
 // The time that `text` holds in the format `format`. The second result is
@@ -525,5 +525,5 @@ pub function strptime(text: string, format: string): (Tm, bool) {
     let found = with_days(t);
     t = Tm { ...t, wday: if s.have_wday { t.wday } else { found.wday }, yday: if s.have_yday { t.yday } else { found.yday } };
   }
-  return (t, true);
+  (t, true)
 }

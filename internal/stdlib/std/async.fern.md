@@ -108,33 +108,33 @@ pub trait Driver {
   function (self: Self) watch(fd: i32, interest: i32): i32;
   function (self: Self) unwatch(fd: i32): i32;
   function (self: Self) oneshot(): bool {
-    return false;
+    false
   }
   function (self: Self) keeps(): bool {
-    return false;
+    false
   }
   function (self: Self) wait_into(own events: i32[], timeout: Option[time.Duration]): i32[];
   function (self: Self) wait(max: i32, timeout: Option[time.Duration]): i32[] {
     let got = self.wait_into(event_room(max), timeout);
-    return got.take(ready_pairs(got) * 2);
+    got.take(ready_pairs(got) * 2)
   }
   function (self: Self) watch_signal(sig: i32): i32;
   function (self: Self) unwatch_signal(sig: i32): i32;
   function (self: Self) watch_parent(): i32;
   function (self: Self) recv_into(sock: Socket, buf: u8[]): i32 {
-    return tcp_recv_into(sock, buf);
+    tcp_recv_into(sock, buf)
   }
   function (self: Self) send_zc(sock: Socket, data: u8[], from: i32): i32 {
-    return -95;
+    -95
   }
   function (self: Self) zc_result(slot: i32): i32 {
-    return -2;
+    -2
   }
   function (self: Self) zc_notified(slot: i32): bool {
-    return true;
+    true
   }
   function (self: Self) zc_release(slot: i32): i32 {
-    return 0;
+    0
   }
   function (self: Self) close(): i32;
 }
@@ -151,7 +151,7 @@ pub function event_room(max: i32): i32[] {
   while events.len() < max * 4 {
     events = events.append(0);
   }
-  return end_pairs(events, 0);
+  end_pairs(events, 0)
 }
 
 pub function ready_pairs(events: i32[]): i32 {
@@ -159,14 +159,14 @@ pub function ready_pairs(events: i32[]): i32 {
   while n * 2 + 1 < events.len() && events[n * 2 + 1] >= 0 {
     n += 1;
   }
-  return n;
+  n
 }
 
 pub function end_pairs(own events: i32[], n: i32): i32[] {
   if n * 2 + 1 < events.len() {
     return events.with(n * 2 + 1, -1);
   }
-  return events;
+  events
 }
 ```
 
@@ -188,7 +188,7 @@ pub const WATCHED: i32 = 64;
 ```fern
 <<6 pub function interest_bits(interest: i32): i32>>=
 pub function interest_bits(interest: i32): i32 {
-  return interest & 31;
+  interest & 31
 }
 
 // The bit of an interest that holds a close count in its bits from 8 up.
@@ -200,7 +200,7 @@ pub const COUNTED: i32 = 128;
 pub const HOLE: i32 = -1;
 
 pub function is_hole(fd: i32, interest: i32): bool {
-  return fd == HOLE && interest == 0;
+  fd == HOLE && interest == 0
 }
 
 // The pairs of `set` that are not holes, and the index in `set` of each.
@@ -217,7 +217,7 @@ pub function compact(set: i32[]): Compact {
     }
     i += 2;
   }
-  return Compact { set: kept, at: at };
+  Compact { set: kept, at: at }
 }
 
 // Whether `set` has a hole.
@@ -229,14 +229,14 @@ pub function has_hole(set: i32[]): bool {
     }
     i += 2;
   }
-  return false;
+  false
 }
 
 // `interest` with the close count of the descriptor number `fd` as it is
 // now. A wait on the pair then ends when the number closes, also when a new
 // descriptor gets the number.
 pub function counted(fd: i32, interest: i32): i32 {
-  return interest & 127 | COUNTED | __closes(fd) << 8;
+  interest & 127 | COUNTED | __closes(fd) << 8
 }
 
 // The index of the first pair of `set` whose number closed after `counted`
@@ -250,11 +250,11 @@ pub function stale(set: i32[]): i32 {
     }
     i += 2;
   }
-  return -1;
+  -1
 }
 
 function __closes(fd: i32): i32 {
-  return unsafe { __task_fd_gen(fd) };
+  unsafe { __task_fd_gen(fd) }
 }
 ```
 
@@ -266,7 +266,7 @@ function __eintr(): i32 {
   if target_os() == "wasi" {
     return 27;
   }
-  return 4;
+  4
 }
 ```
 
@@ -275,7 +275,7 @@ function __eintr(): i32 {
 ```fern
 <<8 pub function real_driver(): RealDriver>>=
 pub function real_driver(): RealDriver {
-  return RealDriver { reactor: cell_new(-1), signals: cell_new(""), ring: cell_new(-(1 as i64)) };
+  RealDriver { reactor: cell_new(-1), signals: cell_new(""), ring: cell_new(-(1 as i64)) }
 }
 
 pub function real_driver_io_uring(): RealDriver {
@@ -284,7 +284,7 @@ pub function real_driver_io_uring(): RealDriver {
   if ring >= 0 as i64 {
     d.ring.set(ring);
   }
-  return d;
+  d
 }
 ```
 
@@ -299,35 +299,35 @@ function __ring_new(entries: i32): i64 {
   if target_os() == "linux" {
     return ring_new(entries);
   }
-  return (-38) as i64;
+  (-38) as i64
 }
 
 function __ring_ctl(ring: i64, op: i32, fd: i32, arg: i32): i32 {
   if target_os() == "linux" {
     return ring_ctl(ring, op, fd, arg);
   }
-  return -9;
+  -9
 }
 
 function __ring_wait(ring: i64, events: i32[], timeout_ms: i32): i32 {
   if target_os() == "linux" {
     return ring_wait(ring, events, timeout_ms);
   }
-  return -9;
+  -9
 }
 
 function __ring_recv(ring: i64, fd: i32, buf: u8[]): i32 {
   if target_os() == "linux" {
     return ring_recv(ring, fd, buf);
   }
-  return -9;
+  -9
 }
 
 function __ring_send_zc(ring: i64, fd: i32, data: u8[], from: i32): i32 {
   if target_os() == "linux" {
     return ring_send_zc(ring, fd, data, from);
   }
-  return -9;
+  -9
 }
 ```
 
@@ -336,7 +336,7 @@ function __ring_send_zc(ring: i64, fd: i32, data: u8[], from: i32): i32 {
 ```fern
 <<10 pub function (d: RealDriver) io_uring(): bool>>=
 pub function (d: RealDriver) io_uring(): bool {
-  return d.ring.get() >= 0 as i64;
+  d.ring.get() >= 0 as i64
 }
 ```
 
@@ -353,7 +353,7 @@ function __real_ctl(d: RealDriver, op: i32, fd: i32, arg: i32): i32 {
   if r < 0 {
     return r;
   }
-  return reactor_ctl(r, op, fd, arg);
+  reactor_ctl(r, op, fd, arg)
 }
 
 function __real_wait(d: RealDriver, events: i32[], timeout_ms: i32): i32 {
@@ -361,7 +361,7 @@ function __real_wait(d: RealDriver, events: i32[], timeout_ms: i32): i32 {
   if ring >= 0 as i64 {
     return __ring_wait(ring, events, timeout_ms);
   }
-  return reactor_wait(__real_reactor(d), events, timeout_ms);
+  reactor_wait(__real_reactor(d), events, timeout_ms)
 }
 
 function __real_signal_fd(d: RealDriver, sig: i32): i32 {
@@ -378,7 +378,7 @@ function __real_signal_fd(d: RealDriver, sig: i32): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 function __real_reactor(d: RealDriver): i32 {
@@ -390,7 +390,7 @@ function __real_reactor(d: RealDriver): i32 {
   if r >= 0 {
     d.reactor.set(r);
   }
-  return r;
+  r
 }
 ```
 
@@ -403,7 +403,7 @@ pub function (d: RealDriver) handle(): i32 {
   if ring >= 0 as i64 {
     return __ring_ctl(ring, 7, 0, 0);
   }
-  return __real_reactor(d);
+  __real_reactor(d)
 }
 ```
 
@@ -413,19 +413,19 @@ pub function (d: RealDriver) handle(): i32 {
 <<13 impl Driver for RealDriver>>=
 impl Driver for RealDriver {
   function (self: RealDriver) watch(fd: i32, interest: i32): i32 {
-    return __real_ctl(self, 1, fd, interest);
+    __real_ctl(self, 1, fd, interest)
   }
   function (self: RealDriver) oneshot(): bool {
-    return self.ring.get() < 0 as i64 && target_os() != "wasi" && target_os() != "wasi-http";
+    self.ring.get() < 0 as i64 && target_os() != "wasi" && target_os() != "wasi-http"
   }
   function (self: RealDriver) keeps(): bool {
-    return self.ring.get() < 0 as i64 && target_os() != "wasi" && target_os() != "wasi-http";
+    self.ring.get() < 0 as i64 && target_os() != "wasi" && target_os() != "wasi-http"
   }
   function (self: RealDriver) unwatch(fd: i32): i32 {
     if self.ring.get() < 0 as i64 && self.reactor.get() < 0 {
       return 0;
     }
-    return __real_ctl(self, 2, fd, 0);
+    __real_ctl(self, 2, fd, 0)
   }
   function (self: RealDriver) wait_into(own events: i32[], timeout: Option[time.Duration]): i32[] {
     if self.ring.get() < 0 as i64 && __real_reactor(self) < 0 || events.len() < 2 {
@@ -448,7 +448,7 @@ impl Driver for RealDriver {
     if n <= 0 {
       return end_pairs(events, 0);
     }
-    return end_pairs(events, n);
+    end_pairs(events, n)
   }
   function (self: RealDriver) watch_signal(sig: i32): i32 {
     if __real_signal_fd(self, sig) >= 0 {
@@ -459,7 +459,7 @@ impl Driver for RealDriver {
       return sfd;
     }
     self.signals.set(self.signals.get() + sig.to_string() + ":" + sfd.to_string() + ";");
-    return 0;
+    0
   }
   function (self: RealDriver) unwatch_signal(sig: i32): i32 {
     let sfd = __real_signal_fd(self, sig);
@@ -473,37 +473,37 @@ impl Driver for RealDriver {
       }
     }
     self.signals.set(kept);
-    return __real_ctl(self, 5, sig, sfd);
+    __real_ctl(self, 5, sig, sfd)
   }
   function (self: RealDriver) watch_parent(): i32 {
     let watched = self.watch_signal(15);
     if watched < 0 {
       return watched;
     }
-    return __real_ctl(self, 6, 0, 0);
+    __real_ctl(self, 6, 0, 0)
   }
   function (self: RealDriver) recv_into(sock: Socket, buf: u8[]): i32 {
     let ring = self.ring.get();
     if ring >= 0 as i64 {
       return __ring_recv(ring, sock.fd, buf);
     }
-    return tcp_recv_into(sock, buf);
+    tcp_recv_into(sock, buf)
   }
   function (self: RealDriver) send_zc(sock: Socket, data: u8[], from: i32): i32 {
     let ring = self.ring.get();
     if ring >= 0 as i64 {
       return __ring_send_zc(ring, sock.fd, data, from);
     }
-    return -95;
+    -95
   }
   function (self: RealDriver) zc_result(slot: i32): i32 {
-    return __ring_ctl(self.ring.get(), 8, slot, 0);
+    __ring_ctl(self.ring.get(), 8, slot, 0)
   }
   function (self: RealDriver) zc_notified(slot: i32): bool {
-    return __ring_ctl(self.ring.get(), 9, slot, 0) != 0;
+    __ring_ctl(self.ring.get(), 9, slot, 0) != 0
   }
   function (self: RealDriver) zc_release(slot: i32): i32 {
-    return __ring_ctl(self.ring.get(), 10, slot, 0);
+    __ring_ctl(self.ring.get(), 10, slot, 0)
   }
   function (self: RealDriver) close(): i32 {
     let ring = self.ring.get();
@@ -517,7 +517,7 @@ impl Driver for RealDriver {
       return 0;
     }
     self.reactor.set(-1);
-    return reactor_ctl(r, 3, 0, 0);
+    reactor_ctl(r, 3, 0, 0)
   }
 }
 ```
@@ -548,7 +548,7 @@ slots makes the set again. `wait_any` removes the holes before it waits.
 // Ready with every value, in input order, when all of `fs` are ready.
 // Cancelled when one of them ends cancelled: the others are cancelled with it.
 pub function gather[T](own fs: Future[T][]): Future[T[]] {
-  return __gather(__flat(__tree(fs, 0, fs.len())));
+  __gather(__flat(__tree(fs, 0, fs.len())))
 }
 
 function __gather[T](own fl: __Flat[T]): Future[T[]] {
@@ -561,7 +561,7 @@ function __gather[T](own fl: __Flat[T]): Future[T[]] {
     return Pending(__union(fl, None), once (wake: Wake): Future[T[]] => __gather_woken(fl, wake));
   }
   let none: T[] = [];
-  return Ready(__values_into(fl.tree, none));
+  Ready(__values_into(fl.tree, none))
 }
 
 function __gather_woken[T](own fl: __Flat[T], wake: Wake): Future[T[]] {
@@ -569,14 +569,14 @@ function __gather_woken[T](own fl: __Flat[T], wake: Wake): Future[T[]] {
     let dropped = __cancel_flat(fl);
     return Future.Cancelled;
   }
-  return __gather(__step(fl, wake));
+  __gather(__step(fl, wake))
 }
 
 // Ready with the index and value of the first of `fs` to be ready; a tie goes
 // to the lower index. The others are cancelled. Cancelled when every one of
 // them ends cancelled, and so when `fs` is empty.
 pub function race[T](own fs: Future[T][]): Future[(i32, T)] {
-  return __race(__flat(__tree(fs, 0, fs.len())));
+  __race(__flat(__tree(fs, 0, fs.len())))
 }
 
 function __race[T](own fl: __Flat[T]): Future[(i32, T)] {
@@ -593,7 +593,7 @@ function __race[T](own fl: __Flat[T]): Future[(i32, T)] {
   if __sum(fl.tree).pending == 0 {
     return Future.Cancelled;
   }
-  return Pending(__union(fl, None), once (wake: Wake): Future[(i32, T)] => __race_woken(fl, wake));
+  Pending(__union(fl, None), once (wake: Wake): Future[(i32, T)] => __race_woken(fl, wake))
 }
 
 function __race_woken[T](own fl: __Flat[T], wake: Wake): Future[(i32, T)] {
@@ -601,21 +601,21 @@ function __race_woken[T](own fl: __Flat[T], wake: Wake): Future[(i32, T)] {
     let dropped = __cancel_flat(fl);
     return Future.Cancelled;
   }
-  return __race(__step(fl, wake));
+  __race(__step(fl, wake))
 }
 
 // Ready with `Some(value)` for each of `fs` that is ready by `until`, and None
 // for each that is cancelled or still pending then. The pending ones are
 // cancelled at `until`. A deadline equal to an input's own deadline wins.
 pub function with_deadline[T](until: time.Instant, own fs: Future[T][]): Future[Option[T][]] {
-  return __deadline(until, __flat(__tree(fs, 0, fs.len())));
+  __deadline(until, __flat(__tree(fs, 0, fs.len())))
 }
 
 function __deadline[T](until: time.Instant, own fl: __Flat[T]): Future[Option[T][]] {
   if __sum(fl.tree).pending == 0 {
     return Ready(__slots(fl.tree));
   }
-  return Pending(__union(fl, Some(until)), once (wake: Wake): Future[Option[T][]] => __deadline_woken(until, fl, wake));
+  Pending(__union(fl, Some(until)), once (wake: Wake): Future[Option[T][]] => __deadline_woken(until, fl, wake))
 }
 
 function __deadline_woken[T](until: time.Instant, own fl: __Flat[T], wake: Wake): Future[Option[T][]] {
@@ -632,7 +632,7 @@ function __deadline_woken[T](until: time.Instant, own fl: __Flat[T], wake: Wake)
       return Ready(__cancel_into_slots(fl));
     }
   }
-  return __deadline(until, __step(fl, wake));
+  __deadline(until, __step(fl, wake))
 }
 
 // The inputs of a combinator, in input order. A wake reaches its input in a
@@ -661,19 +661,19 @@ function __tree[T](fs: Future[T][], lo: i32, hi: i32): __Tree[T] {
     return Leaf(__pairs_of(fs[lo]), fs[lo]);
   }
   let mid = lo + (hi - lo) / 2;
-  return __join(__tree(fs, lo, mid), __tree(fs, mid, hi));
+  __join(__tree(fs, lo, mid), __tree(fs, mid, hi))
 }
 
 function __pairs_of[T](f: Future[T]): i32 {
   if let Pending(w, k) = f {
     return w.set.len() / 2;
   }
-  return 0;
+  0
 }
 
 function __flat[T](t: __Tree[T]): __Flat[T] {
   let none: i32[] = [];
-  return __Flat { tree: t, set: __slots_of(t, none) };
+  __Flat { tree: t, set: __slots_of(t, none) }
 }
 
 function __join[T](l: __Tree[T], r: __Tree[T]): __Tree[T] {
@@ -686,7 +686,7 @@ function __join[T](l: __Tree[T], r: __Tree[T]): __Tree[T] {
     ready: a.ready + b.ready,
     until: __sooner(a.until, b.until),
   };
-  return Fork(s, l, r);
+  Fork(s, l, r)
 }
 
 function __sum[T](t: __Tree[T]): __Sum {
@@ -708,7 +708,7 @@ function __sum[T](t: __Tree[T]): __Sum {
     },
     Hollow => {}
   }
-  return __Sum { count: 0, span: 0, pending: 0, ready: 0, until: None };
+  __Sum { count: 0, span: 0, pending: 0, ready: 0, until: None }
 }
 
 function __values_into[T](t: __Tree[T], out: T[]): T[] {
@@ -723,12 +723,12 @@ function __values_into[T](t: __Tree[T], out: T[]): T[] {
     },
     Hollow => {}
   }
-  return out;
+  out
 }
 
 function __slots[T](t: __Tree[T]): Option[T][] {
   let none: Option[T][] = [];
-  return __slots_into(t, none);
+  __slots_into(t, none)
 }
 
 function __slots_into[T](t: __Tree[T], out: Option[T][]): Option[T][] {
@@ -744,13 +744,13 @@ function __slots_into[T](t: __Tree[T], out: Option[T][]): Option[T][] {
     },
     Hollow => {}
   }
-  return out;
+  out
 }
 
 // Cancels each pending input of `fl`, and moves out the index and value of
 // the first ready input.
 function __cancel_but_first[T](own fl: __Flat[T]): Option[(i32, T)] {
-  return __cancel_but_first_from(fl.tree, 0, None);
+  __cancel_but_first_from(fl.tree, 0, None)
 }
 
 // As `__cancel_but_first`, for the inputs of `t` from index `base`, unless
@@ -778,14 +778,14 @@ function __cancel_but_first_from[T](own t: __Tree[T], base: i32, own won: Option
     },
     Hollow => {}
   }
-  return won;
+  won
 }
 
 // Cancels each pending input of `fl`, and moves out the slots that `__slots`
 // gives.
 function __cancel_into_slots[T](own fl: __Flat[T]): Option[T][] {
   let none: Option[T][] = [];
-  return __cancel_slots_into(fl.tree, none);
+  __cancel_slots_into(fl.tree, none)
 }
 
 function __cancel_slots_into[T](own t: __Tree[T], own out: Option[T][]): Option[T][] {
@@ -809,14 +809,14 @@ function __cancel_slots_into[T](own t: __Tree[T], own out: Option[T][]): Option[
     },
     Hollow => {}
   }
-  return out;
+  out
 }
 
 // A future resumed with Cancelled releases what it holds. What it answers is
 // not used.
 // Cancels each pending input of `fl`.
 function __cancel_flat[T](own fl: __Flat[T]): i32 {
-  return __cancel_all(fl.tree);
+  __cancel_all(fl.tree)
 }
 
 function __cancel_all[T](own t: __Tree[T]): i32 {
@@ -840,7 +840,7 @@ function __cancel_all[T](own t: __Tree[T]): i32 {
     },
     Hollow => {}
   }
-  return 0;
+  0
 }
 
 function __sooner(a: Option[time.Instant], b: Option[time.Instant]): Option[time.Instant] {
@@ -853,18 +853,18 @@ function __sooner(a: Option[time.Instant], b: Option[time.Instant]): Option[time
   if y.cmp(x) < 0 {
     return b;
   }
-  return a;
+  a
 }
 
 function __is_due(at: Option[time.Instant], due: time.Instant): bool {
   if let Some(x) = at {
     return x.cmp(due) == 0;
   }
-  return false;
+  false
 }
 
 function __union[T](fl: __Flat[T], until: Option[time.Instant]): Wait {
-  return Wait { set: fl.set, until: __sooner(until, __sum(fl.tree).until) };
+  Wait { set: fl.set, until: __sooner(until, __sum(fl.tree).until) }
 }
 
 // The slots of each input of `t` in order: its pairs, and a hole for each
@@ -893,7 +893,7 @@ function __slots_of[T](t: __Tree[T], own set: i32[]): i32[] {
     },
     Hollow => {}
   }
-  return set;
+  set
 }
 
 // Hands `wake`, a wake of `__union(fl, …)`, to the inputs it concerns.
@@ -915,7 +915,7 @@ function __step[T](own fl: __Flat[T], wake: Wake): __Flat[T] {
       return __Flat { tree: __Tree.Hollow, set: none };
     }
   }
-  return fl;
+  fl
 }
 
 // The state after a step. An input whose new wait has more pairs than its
@@ -926,7 +926,7 @@ function __stepped[T](st: __Stepped[T]): __Flat[T] {
   if st.grew {
     return __flat(__respan(st.tree));
   }
-  return __Flat { tree: st.tree, set: st.set };
+  __Flat { tree: st.tree, set: st.set }
 }
 
 function __respan[T](t: __Tree[T]): __Tree[T] {
@@ -942,7 +942,7 @@ function __respan[T](t: __Tree[T]): __Tree[T] {
     },
     Hollow => {}
   }
-  return t;
+  t
 }
 
 // The leaf of the pair at slot `at` of `t` takes the wake. `base` is the first
@@ -1030,7 +1030,7 @@ function __placed[T](span: i32, f: Future[T], base: i32, own set: i32[]): __Step
   for i in used..span {
     set = set.with((base + i) * 2, HOLE).with((base + i) * 2 + 1, 0);
   }
-  return __Stepped { tree: Leaf(span, f), set: set, grew: false };
+  __Stepped { tree: Leaf(span, f), set: set, grew: false }
 }
 ```
 
@@ -1101,7 +1101,7 @@ pub function task_new[T](entry: () => T): Task[T] {
 // proves that `id` is the id of that task and that `entry` is its entry.
 // The scheduler keeps the task, so the handle does not cancel it.
 pub unsafe function task_adopted[T](id: i32, entry: () => T): Task[T] {
-  return Task { id: id, entry: entry, shared: cell_new(TaskShared { ...__task_shared(ParkedTask), detached: true }) };
+  Task { id: id, entry: entry, shared: cell_new(TaskShared { ...__task_shared(ParkedTask), detached: true }) }
 }
 
 // Gives the task to a scheduler that keeps it by its id and its entry, and
@@ -1112,21 +1112,21 @@ pub unsafe function task_detach[T](t: Task[T]): () {
 
 // The id of the runtime record of the task.
 pub function task_id[T](t: Task[T]): i32 {
-  return t.id;
+  t.id
 }
 
 // The entry that the task runs.
 pub function task_entry[T](t: Task[T]): () => T {
-  return t.entry;
+  t.entry
 }
 
 function __task_shared(phase: TaskPhase): TaskShared {
-  return TaskShared { phase: phase, step: 0, wait: Wait { set: [], until: None }, detached: false };
+  TaskShared { phase: phase, step: 0, wait: Wait { set: [], until: None }, detached: false }
 }
 
 pub function task_start[T](t: Task[T]): TaskStatus[T] {
   __task_expect(t.shared.get().phase, NewTask);
-  return __task_ran(t, 0);
+  __task_ran(t, 0)
 }
 
 // Cancelled runs the task on to its end with every wait answering Cancelled
@@ -1134,7 +1134,7 @@ pub function task_start[T](t: Task[T]): TaskStatus[T] {
 pub function task_resume[T](t: Task[T], wake: Wake): TaskStatus[T] {
   __task_expect(t.shared.get().phase, ParkedTask);
   __task_wake(t.id, wake);
-  return __task_ran(t, 2);
+  __task_ran(t, 2)
 }
 
 // Resumes a parked task with Cancelled and takes its status. The task runs
@@ -1168,7 +1168,7 @@ function __task_ran[T](t: Task[T], mode: i32): TaskStatus[T] {
       t.shared.set(TaskShared { ...before, phase: ParkedTask, step: before.step + 1, wait: w });
     }
   }
-  return st;
+  st
 }
 
 pub function in_task(): bool {
@@ -1199,7 +1199,7 @@ pub function task_cancelled(): bool {
 // future ends cancelled.
 pub function spawn[T](entry: () => T): Future[T] {
   let t = task_new(entry);
-  return __task_future(t, task_start(t));
+  __task_future(t, task_start(t))
 }
 
 function __task_future[T](t: Task[T], st: TaskStatus[T]): Future[T] {
@@ -1235,7 +1235,7 @@ function __task_woken[T](t: Task[T], step: i32, wake: Wake): Future[T] {
     t.shared.set(TaskShared { ...t.shared.get(), phase: CancelledTask });
     return Future.Cancelled;
   }
-  return __task_future(t, st);
+  __task_future(t, st)
 }
 
 function __task_wake(id: i32, wake: Wake): () {
@@ -1260,7 +1260,7 @@ function __settled[T](id: i32, st: TaskStatus[T]): TaskStatus[T] {
       __task_free(id);
     }
   }
-  return st;
+  st
 }
 ```
 
@@ -1340,7 +1340,7 @@ pub function call_resume[A, B, T](c: Call[A, B, T], wake: Wake): TaskStatus[T] {
     }
   }
   __task_wake(c.id, wake);
-  return __settled(c.id, run_task_call(c.id, c.f, c.a, c.b, 2));
+  __settled(c.id, run_task_call(c.id, c.f, c.a, c.b, 2))
 }
 
 // Resumes a parked call with Cancelled and takes its status, as task_cancel
@@ -1484,7 +1484,7 @@ function __host_wait_any(set: i32[], until: Option[time.Instant]): Wake {
   if woke >= 0 {
     return Woke(woke);
   }
-  return TimedOut;
+  TimedOut
 }
 
 // The nanoseconds from now to the deadline, or 0 for no deadline.
@@ -1492,7 +1492,7 @@ function __host_left_ns(until: Option[time.Instant]): i64 {
   if let Some(at) = until {
     return time.instant_nanos(at) - monotonic_ns();
   }
-  return 0;
+  0
 }
 
 // The timeout of one wait: -1 waits with no limit.
@@ -1500,7 +1500,7 @@ function __host_timeout_ms(until: Option[time.Instant], left: i64): i32 {
   if let Some(_) = until {
     return __ms_until(left);
   }
-  return -1;
+  -1
 }
 
 function __park(set: i32[], until: Option[time.Instant]): Wake {
@@ -1535,7 +1535,7 @@ function __sec_word(sec: i64): i32 {
   if sec > 2147483647 {
     return 2147483647;
   }
-  return sec as i32;
+  sec as i32
 }
 
 // `ns` in whole milliseconds for a wait: a partial millisecond rounds up, and a
@@ -1548,7 +1548,7 @@ function __ms_until(ns: i64): i32 {
   if ms > 2147483647 {
     return 2147483647;
   }
-  return ms as i32;
+  ms as i32
 }
 
 function __block(set: i32[], timeout_ms: i32): i32 {
@@ -1568,7 +1568,7 @@ function __block(set: i32[], timeout_ms: i32): i32 {
       return __wait_watched(set, n, timeout_ms);
     }
   }
-  return __wait_readable(set, n, timeout_ms);
+  __wait_readable(set, n, timeout_ms)
 }
 ```
 
@@ -1600,7 +1600,7 @@ function __wait_readable(set: i32[], n: i32, timeout_ms: i32): i32 {
   if ready >= 0 && ready < n {
     return ready;
   }
-  return -1;
+  -1
 }
 
 // One watch for each descriptor, with the interest of each of its pairs. A
@@ -1626,7 +1626,7 @@ function __wait_watched(set: i32[], n: i32, timeout_ms: i32): i32 {
     }
   }
   let closed = drv.close();
-  return hit;
+  hit
 }
 
 function __first_pair(set: i32[], i: i32): bool {
@@ -1635,7 +1635,7 @@ function __first_pair(set: i32[], i: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function __all_interest(set: i32[], n: i32, fd: i32): i32 {
@@ -1645,7 +1645,7 @@ function __all_interest(set: i32[], n: i32, fd: i32): i32 {
       all |= interest_bits(set[i * 2 + 1]);
     }
   }
-  return all;
+  all
 }
 
 // `woke` holds (fd, readiness) pairs: 1 readable, 2 writable, 4 an error or a
@@ -1662,7 +1662,7 @@ function __woken_pair(set: i32[], n: i32, woke: i32[]): i32 {
     }
     k += 2;
   }
-  return hit;
+  hit
 }
 
 // The errno of a descriptor that is not open.
@@ -1670,7 +1670,7 @@ function __ebadf(): i32 {
   if target_os() == "wasi" {
     return 8;
   }
-  return 9;
+  9
 }
 ```
 
@@ -1687,14 +1687,14 @@ function __timer_pollable(ns: i64): i32 {
   if target_os() == "wasi" || target_os() == "wasi-http" {
     return wasm_timer_pollable(ns);
   }
-  return 0 - 1;
+  0 - 1
 }
 
 function __drop_pollable(tok: i32): i32 {
   if target_os() == "wasi" || target_os() == "wasi-http" {
     return wasm_pollable_drop(tok);
   }
-  return 0;
+  0
 }
 ```
 
@@ -1730,7 +1730,7 @@ pub function irq(id: i32): Future[i32] {
     eprint("std/async: IRQ line " + id.to_string() + " is outside the IRQ region of " + IRQ_LINES.to_string() + " lines\n");
     exit(134);
   }
-  return Pending(Wait { set: [id, 1], until: None }, (wake: Wake): Future[i32] => __irq_woken(id, wake));
+  Pending(Wait { set: [id, 1], until: None }, (wake: Wake): Future[i32] => __irq_woken(id, wake))
 }
 
 function __irq_woken(id: i32, wake: Wake): Future[i32] {
@@ -1787,6 +1787,6 @@ function __irq_take(set: i32[], n: i32): i32 {
       i += 1;
     }
   }
-  return -1;
+  -1
 }
 ```

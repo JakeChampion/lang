@@ -3,11 +3,11 @@ import "std/i32";
 import "std/string";
 
 function is_digit(c: u8): bool {
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 function digit_of(c: u8): i32 {
-  return c as i32 - 48;
+  c as i32 - 48
 }
 
 function all_digits(s: string): bool {
@@ -21,7 +21,7 @@ function all_digits(s: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function luhn_valid(s: string): bool {
@@ -43,7 +43,7 @@ function luhn_valid(s: string): bool {
     dbl = !dbl;
     i -= 1;
   }
-  return sum % 10 == 0;
+  sum % 10 == 0
 }
 
 function luhn_check_digit(body: string): i32 {
@@ -62,7 +62,7 @@ function luhn_check_digit(body: string): i32 {
     dbl = !dbl;
     i -= 1;
   }
-  return (10 - sum % 10) % 10;
+  (10 - sum % 10) % 10
 }
 
 function isbn10_valid(s: string): bool {
@@ -83,7 +83,7 @@ function isbn10_valid(s: string): bool {
     sum = sum + v * (10 - i);
     i += 1;
   }
-  return sum % 11 == 0;
+  sum % 11 == 0
 }
 
 function isbn10_check_char(body: string): string {
@@ -97,7 +97,7 @@ function isbn10_check_char(body: string): string {
   if c == 10 {
     return "X";
   }
-  return c.to_string();
+  c.to_string()
 }
 
 function isbn13_valid(s: string): bool {
@@ -114,7 +114,7 @@ function isbn13_valid(s: string): bool {
     sum = sum + digit_of(s[i]) * w;
     i += 1;
   }
-  return sum % 10 == 0;
+  sum % 10 == 0
 }
 
 function isbn13_check_digit(body: string): i32 {
@@ -128,11 +128,11 @@ function isbn13_check_digit(body: string): i32 {
     sum = sum + digit_of(body[i]) * w;
     i += 1;
   }
-  return (10 - sum % 10) % 10;
+  (10 - sum % 10) % 10
 }
 
 function is_upper(c: u8): bool {
-  return c >= 65 && c <= 90;
+  c >= 65 && c <= 90
 }
 
 function iban_valid(s: string): bool {
@@ -169,31 +169,31 @@ function iban_valid(s: string): bool {
     }
     k += 1;
   }
-  return rem == 1;
+  rem == 1
 }
 
 function valid_luhn(): string[] {
-  return [
+  [
     "79927398713", "4539578763621486", "4111111111111111",
     "5500005555555559", "6011000990139424", "378282246310005",
     "371449635398431", "38520000023237",
-  ];
+  ]
 }
 
 function valid_isbn10(): string[] {
-  return ["0306406152", "080442957X", "0198526636", "1861972717", "0553213113"];
+  ["0306406152", "080442957X", "0198526636", "1861972717", "0553213113"]
 }
 
 function valid_isbn13(): string[] {
-  return ["9780306406157", "9781861972712", "9783161484100", "9780553213119"];
+  ["9780306406157", "9781861972712", "9783161484100", "9780553213119"]
 }
 
 function valid_iban(): string[] {
-  return [
+  [
     "GB82WEST12345698765432", "DE89370400440532013000",
     "FR1420041010050500013M02606", "NL91ABNA0417164300",
     "CH9300762011623852957", "BE68539007547034",
-  ];
+  ]
 }
 
 function check(kind: string, s: string): bool {
@@ -206,11 +206,11 @@ function check(kind: string, s: string): bool {
   if kind == "isbn13" {
     return isbn13_valid(s);
   }
-  return iban_valid(s);
+  iban_valid(s)
 }
 
 function kinds(): string[] {
-  return ["luhn", "isbn10", "isbn13", "iban"];
+  ["luhn", "isbn10", "isbn13", "iban"]
 }
 
 function corpus_for(kind: string): string[] {
@@ -223,7 +223,7 @@ function corpus_for(kind: string): string[] {
   if kind == "isbn13" {
     return valid_isbn13();
   }
-  return valid_iban();
+  valid_iban()
 }
 
 function replace_at(s: string, at: i32, c: u8): string {
@@ -237,7 +237,7 @@ function replace_at(s: string, at: i32, c: u8): string {
     }
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(buf) };
+  unsafe { string_from_bytes_unchecked(buf) }
 }
 
 function swap_at(s: string, at: i32): string {
@@ -253,7 +253,7 @@ function swap_at(s: string, at: i32): string {
     }
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(buf) };
+  unsafe { string_from_bytes_unchecked(buf) }
 }
 
 function test_the_known_good_numbers_are_accepted(): test.TestOutcome {
@@ -273,7 +273,7 @@ function test_the_known_good_numbers_are_accepted(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_every_single_digit_substitution_is_rejected(): test.TestOutcome {
@@ -311,7 +311,7 @@ function test_every_single_digit_substitution_is_rejected(): test.TestOutcome {
   if checked < 1000 {
     return test.fail("only " + checked.to_string() + " substitutions were swept");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_isbn10_detects_every_transposition(): test.TestOutcome {
@@ -337,7 +337,7 @@ function test_isbn10_detects_every_transposition(): test.TestOutcome {
   if checked < 20 {
     return test.fail("only " + checked.to_string() + " transpositions");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_luhn_misses_exactly_the_zero_nine_transposition(): test.TestOutcome {
@@ -378,7 +378,7 @@ function test_luhn_misses_exactly_the_zero_nine_transposition(): test.TestOutcom
   if missed == 0 {
     return test.fail("no 09/90 pair appeared in the corpus, so the exception is untested");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_computing_a_check_digit_produces_a_valid_number(): test.TestOutcome {
@@ -412,7 +412,7 @@ function test_computing_a_check_digit_produces_a_valid_number(): test.TestOutcom
     }
     k += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_isbn10_handles_the_x_check_character(): test.TestOutcome {
@@ -428,7 +428,7 @@ function test_isbn10_handles_the_x_check_character(): test.TestOutcome {
   if isbn10_valid("0804429570") {
     return test.fail("replacing the X with 0 still validated");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_malformed_input_is_rejected(): test.TestOutcome {
@@ -460,7 +460,7 @@ function test_malformed_input_is_rejected(): test.TestOutcome {
     }
     k += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_luhn_works_at_both_length_parities(): test.TestOutcome {
@@ -486,7 +486,7 @@ function test_luhn_works_at_both_length_parities(): test.TestOutcome {
     }
     j += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_iban_check_digits_are_load_bearing(): test.TestOutcome {
@@ -511,7 +511,7 @@ function test_iban_check_digits_are_load_bearing(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -552,5 +552,5 @@ function main(): i32 {
   r = r.it("malformed input is rejected", test_malformed_input_is_rejected);
   r = r.it("luhn works at both length parities", test_luhn_works_at_both_length_parities);
   r = r.it("iban check digits are load bearing", test_iban_check_digits_are_load_bearing);
-  return r.finish();
+  r.finish()
 }

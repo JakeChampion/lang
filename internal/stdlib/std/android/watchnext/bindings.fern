@@ -6,15 +6,15 @@ import "std/option";
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -31,7 +31,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_get_package_name = jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/String;");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_content_resolver: id_get_content_resolver, id_get_package_manager: id_get_package_manager, id_get_package_name: id_get_package_name });
+  Ok(ContextClass { class: held, id_get_content_resolver: id_get_content_resolver, id_get_package_manager: id_get_package_manager, id_get_package_name: id_get_package_name })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -45,7 +45,7 @@ pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): 
   let got = jni.invoke(e, 0, self.ref, c.id_get_content_resolver, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ContentResolver { ref: got });
+  Ok(ContentResolver { ref: got })
 }
 
 // android.content.Context.getPackageManager()Landroid/content/pm/PackageManager;
@@ -54,7 +54,7 @@ pub function (c: ContextClass) get_package_manager(e: jni.Env, self: Context): R
   let got = jni.invoke(e, 0, self.ref, c.id_get_package_manager, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(PackageManager { ref: got });
+  Ok(PackageManager { ref: got })
 }
 
 // android.content.Context.getPackageName()Ljava/lang/String;
@@ -65,22 +65,22 @@ pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Resu
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // A android.content.ContentResolver.
 pub struct ContentResolver { ref: usize }
 
 pub function (x: ContentResolver) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ContentResolver) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ContentResolver) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.ContentResolver and the IDs of its members.
@@ -97,7 +97,7 @@ pub function content_resolver_class(e: jni.Env): Result[ContentResolverClass, jn
   jni.check_lookup(e, held)?;
   let id_query = jni.get_method_id(e, class, "query", "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;");
   jni.check_lookup(e, held)?;
-  return Ok(ContentResolverClass { class: held, id_delete: id_delete, id_insert: id_insert, id_query: id_query });
+  Ok(ContentResolverClass { class: held, id_delete: id_delete, id_insert: id_insert, id_query: id_query })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -119,7 +119,7 @@ pub function (c: ContentResolverClass) delete(e: jni.Env, self: ContentResolver,
   let got = jni.invoke(e, 5, self.ref, c.id_delete, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // android.content.ContentResolver.insert(Landroid/net/Uri;Landroid/content/ContentValues;)Landroid/net/Uri;
@@ -130,7 +130,7 @@ pub function (c: ContentResolverClass) insert(e: jni.Env, self: ContentResolver,
   let got = jni.invoke(e, 0, self.ref, c.id_insert, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Uri { ref: got });
+  Ok(Uri { ref: got })
 }
 
 // android.content.ContentResolver.query(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;
@@ -154,22 +154,22 @@ pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, 
   let got = jni.invoke(e, 0, self.ref, c.id_query, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Cursor { ref: got });
+  Ok(Cursor { ref: got })
 }
 
 // A android.content.ContentValues.
 pub struct ContentValues { ref: usize }
 
 pub function (x: ContentValues) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ContentValues) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ContentValues) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.ContentValues and the IDs of its members.
@@ -186,7 +186,7 @@ pub function content_values_class(e: jni.Env): Result[ContentValuesClass, jni.Ja
   jni.check_lookup(e, held)?;
   let id_put_string_string = jni.get_method_id(e, class, "put", "(Ljava/lang/String;Ljava/lang/String;)V");
   jni.check_lookup(e, held)?;
-  return Ok(ContentValuesClass { class: held, id_new: id_new, id_put_string_long: id_put_string_long, id_put_string_string: id_put_string_string });
+  Ok(ContentValuesClass { class: held, id_new: id_new, id_put_string_long: id_put_string_long, id_put_string_string: id_put_string_string })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -200,7 +200,7 @@ pub function (c: ContentValuesClass) new(e: jni.Env): Result[ContentValues, jni.
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ContentValues { ref: got });
+  Ok(ContentValues { ref: got })
 }
 
 // android.content.ContentValues.put(Ljava/lang/String;Ljava/lang/Long;)V
@@ -213,7 +213,7 @@ pub function (c: ContentValuesClass) put_string_long(e: jni.Env, self: ContentVa
   jni.invoke(e, 9, self.ref, c.id_put_string_long, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.content.ContentValues.put(Ljava/lang/String;Ljava/lang/String;)V
@@ -228,22 +228,22 @@ pub function (c: ContentValuesClass) put_string_string(e: jni.Env, self: Content
   jni.invoke(e, 9, self.ref, c.id_put_string_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.content.pm.PackageManager.
 pub struct PackageManager { ref: usize }
 
 pub function (x: PackageManager) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: PackageManager) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: PackageManager) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.pm.PackageManager and the IDs of its members.
@@ -256,7 +256,7 @@ pub function package_manager_class(e: jni.Env): Result[PackageManagerClass, jni.
   let class = held.borrow();
   let id_has_system_feature = jni.get_method_id(e, class, "hasSystemFeature", "(Ljava/lang/String;)Z");
   jni.check_lookup(e, held)?;
-  return Ok(PackageManagerClass { class: held, id_has_system_feature: id_has_system_feature });
+  Ok(PackageManagerClass { class: held, id_has_system_feature: id_has_system_feature })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -273,22 +273,22 @@ pub function (c: PackageManagerClass) has_system_feature(e: jni.Env, self: Packa
   let got = jni.invoke(e, 1, self.ref, c.id_has_system_feature, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A android.database.Cursor.
 pub struct Cursor { ref: usize }
 
 pub function (x: Cursor) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Cursor) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Cursor) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.database.Cursor and the IDs of its members.
@@ -307,7 +307,7 @@ pub function cursor_class(e: jni.Env): Result[CursorClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_move_to_next = jni.get_method_id(e, class, "moveToNext", "()Z");
   jni.check_lookup(e, held)?;
-  return Ok(CursorClass { class: held, id_close: id_close, id_get_long: id_get_long, id_get_string: id_get_string, id_move_to_next: id_move_to_next });
+  Ok(CursorClass { class: held, id_close: id_close, id_get_long: id_get_long, id_get_string: id_get_string, id_move_to_next: id_move_to_next })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -321,7 +321,7 @@ pub function (c: CursorClass) close(e: jni.Env, self: Cursor): Result[(), jni.Ja
   jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.database.Cursor.getLong(I)J
@@ -331,7 +331,7 @@ pub function (c: CursorClass) get_long(e: jni.Env, self: Cursor, a0: i32): Resul
   let got = jni.invoke(e, 6, self.ref, c.id_get_long, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i64);
+  Ok(got as i64)
 }
 
 // android.database.Cursor.getString(I)Ljava/lang/String;
@@ -343,7 +343,7 @@ pub function (c: CursorClass) get_string(e: jni.Env, self: Cursor, a0: i32): Res
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // android.database.Cursor.moveToNext()Z
@@ -352,22 +352,22 @@ pub function (c: CursorClass) move_to_next(e: jni.Env, self: Cursor): Result[boo
   let got = jni.invoke(e, 1, self.ref, c.id_move_to_next, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A android.net.Uri.
 pub struct Uri { ref: usize }
 
 pub function (x: Uri) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Uri) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Uri) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.net.Uri and the IDs of its members.
@@ -382,7 +382,7 @@ pub function uri_class(e: jni.Env): Result[UriClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_parse = jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
   jni.check_lookup(e, held)?;
-  return Ok(UriClass { class: held, id_get_last_path_segment: id_get_last_path_segment, id_parse: id_parse });
+  Ok(UriClass { class: held, id_get_last_path_segment: id_get_last_path_segment, id_parse: id_parse })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -398,7 +398,7 @@ pub function (c: UriClass) get_last_path_segment(e: jni.Env, self: Uri): Result[
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // android.net.Uri.parse(Ljava/lang/String;)Landroid/net/Uri;
@@ -410,22 +410,22 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Uri { ref: got });
+  Ok(Uri { ref: got })
 }
 
 // A android.media.tv.TvContract.
 pub struct TvContract { ref: usize }
 
 pub function (x: TvContract) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: TvContract) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: TvContract) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.media.tv.TvContract and the IDs of its members.
@@ -438,7 +438,7 @@ pub function tv_contract_class(e: jni.Env): Result[TvContractClass, jni.JavaErro
   let class = held.borrow();
   let id_request_channel_browsable = jni.get_static_method_id(e, class, "requestChannelBrowsable", "(Landroid/content/Context;J)V");
   jni.check_lookup(e, held)?;
-  return Ok(TvContractClass { class: held, id_request_channel_browsable: id_request_channel_browsable });
+  Ok(TvContractClass { class: held, id_request_channel_browsable: id_request_channel_browsable })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -454,22 +454,22 @@ pub function (c: TvContractClass) request_channel_browsable(e: jni.Env, a0: Cont
   jni.invoke_static(e, 9, c.class.borrow(), c.id_request_channel_browsable, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A java.lang.Long.
 pub struct Long { ref: usize }
 
 pub function (x: Long) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Long) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Long) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.Long and the IDs of its members.
@@ -482,7 +482,7 @@ pub function long_class(e: jni.Env): Result[LongClass, jni.JavaError] {
   let class = held.borrow();
   let id_value_of = jni.get_static_method_id(e, class, "valueOf", "(J)Ljava/lang/Long;");
   jni.check_lookup(e, held)?;
-  return Ok(LongClass { class: held, id_value_of: id_value_of });
+  Ok(LongClass { class: held, id_value_of: id_value_of })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -497,7 +497,7 @@ pub function (c: LongClass) value_of(e: jni.Env, a0: i64): Result[Long, jni.Java
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_value_of, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Long { ref: got });
+  Ok(Long { ref: got })
 }
 
 // The struct of IDs of each class of this module.
@@ -510,7 +510,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -534,7 +534,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let tv_contract = deleted_on_error(e, tv_contract_class(e), made)?;
   made = made.append(tv_contract.class);
   let long = deleted_on_error(e, long_class(e), made)?;
-  return Ok(Classes { context: context, content_resolver: content_resolver, content_values: content_values, package_manager: package_manager, cursor: cursor, uri: uri, tv_contract: tv_contract, long: long });
+  Ok(Classes { context: context, content_resolver: content_resolver, content_values: content_values, package_manager: package_manager, cursor: cursor, uri: uri, tv_contract: tv_contract, long: long })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

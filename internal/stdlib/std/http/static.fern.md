@@ -90,7 +90,7 @@ pub struct Options { index: string, dotfiles: bool, precompressed: string[], cac
 ```fern
 <<4 pub function options(): Options>>=
 pub function options(): Options {
-  return Options { index: "index.html", dotfiles: false, precompressed: ["br", "zstd", "gzip"], cache_control: None, max_ranges: 200 };
+  Options { index: "index.html", dotfiles: false, precompressed: ["br", "zstd", "gzip"], cache_control: None, max_ranges: 200 }
 }
 ```
 
@@ -106,16 +106,16 @@ pub struct Dir { root: string, options: Options }
 ```fern
 <<6 pub function dir(root: string): Dir>>=
 pub function dir(root: string): Dir {
-  return Dir { root: root, options: options() };
+  Dir { root: root, options: options() }
 }
 
 pub function serve(req: HttpRequest, d: Dir, plat: platform.Platform): HttpResponse {
   let path = http.url_path_only(req.path);
-  return __serve(req, d, path.split("/"), path.ends_with("/"), plat);
+  __serve(req, d, path.split("/"), path.ends_with("/"), plat)
 }
 
 pub function serve_path(req: HttpRequest, d: Dir, rel: string, plat: platform.Platform): HttpResponse {
-  return __serve(req, d, rel.split("/"), rel.len() == 0 || rel.ends_with("/"), plat);
+  __serve(req, d, rel.split("/"), rel.len() == 0 || rel.ends_with("/"), plat)
 }
 ```
 
@@ -148,7 +148,7 @@ function __clean(segs: string[], dotfiles: bool): Option[string] {
     }
     out = out + "/" + s;
   }
-  return Some(out);
+  Some(out)
 }
 
 function __entry(req: HttpRequest, d: Dir, path: string, wants_dir: bool, plat: platform.Platform): HttpResponse {
@@ -193,14 +193,14 @@ function __add_slash(target: string): HttpResponse {
   let path = http.url_path_only(target);
   let query = target.slice_snap(path.len(), target.len());
   let base = __last_segment(path);
-  return HttpResponse { ...http.redirect(url.encode(base) + "/" + query), status: 301 };
+  HttpResponse { ...http.redirect(url.encode(base) + "/" + query), status: 301 }
 }
 
 function __last_segment(path: string): string {
   let Some(slash) = path.last_index_of("/") else {
     return path;
   };
-  return path.slice_snap(slash + 1, path.len());
+  path.slice_snap(slash + 1, path.len())
 }
 
 function __stat_failed(e: IoError): HttpResponse {
@@ -283,7 +283,7 @@ function __position(xs: string[], x: string): i32 {
   while i < xs.len() && xs[i] != x {
     i += 1;
   }
-  return i;
+  i
 }
 
 function __suffix(coding: string): string {
@@ -296,7 +296,7 @@ function __suffix(coding: string): string {
   if coding == "gzip" {
     return ".gz";
   }
-  return "";
+  ""
 }
 
 function __etag(rep: Rep): cache.ETag {
@@ -304,7 +304,7 @@ function __etag(rep: Rep): cache.ETag {
   if rep.coding.len() > 0 {
     tag = tag + "-" + rep.coding;
   }
-  return cache.strong(tag);
+  cache.strong(tag)
 }
 
 function __headed(rep: Rep, o: Options, ctype: string): HttpResponse {
@@ -328,7 +328,7 @@ function __headed(rep: Rep, o: Options, ctype: string): HttpResponse {
 
 function __file_body(path: string, start: i64, len: i64): Body {
   let none: u8[] = [];
-  return BodyFileRanges(path, [start, len], [none, none]);
+  BodyFileRanges(path, [start, len], [none, none])
 }
 ```
 
@@ -366,7 +366,7 @@ function __ranged(req: HttpRequest, full: HttpResponse, rep: Rep, g: Ranging, pl
 }
 
 function __content_range(start: i64, len: i64, size: i64): string {
-  return "bytes " + start.to_string() + "-" + (start + len - 1 as i64).to_string() + "/" + size.to_string();
+  "bytes " + start.to_string() + "-" + (start + len - 1 as i64).to_string() + "/" + size.to_string()
 }
 
 function __byteranges(full: HttpResponse, rep: Rep, spans: i64[], boundary: string): HttpResponse {
@@ -388,7 +388,7 @@ function __byteranges(full: HttpResponse, rep: Rep, spans: i64[], boundary: stri
   }
   seams = seams.append(("\r\n--" + boundary + "--\r\n").bytes());
   let h = full.headers.set("Content-Type", "multipart/byteranges; boundary=" + boundary);
-  return HttpResponse { ...full, status: 206, body: BodyFileRanges(rep.path, spans, seams), headers: h };
+  HttpResponse { ...full, status: 206, body: BodyFileRanges(rep.path, spans, seams), headers: h }
 }
 
 function __boundary(plat: platform.Platform): string {
@@ -399,7 +399,7 @@ function __boundary(plat: platform.Platform): string {
       bytes = bytes.append((x >> shift & 255) as u8);
     }
   }
-  return hex.encode(bytes);
+  hex.encode(bytes)
 }
 ```
 
@@ -437,7 +437,7 @@ pub function byte_range(value: string, size: i64, max: i32): Range {
       _ => {}
     }
   }
-  return __range_set(found, size, max);
+  __range_set(found, size, max)
 }
 ```
 
@@ -461,7 +461,7 @@ function __range_set(found: i64[], size: i64, max: i32): Range {
   if found.len() / 2 > max || total > size {
     return Whole;
   }
-  return Parts(found);
+  Parts(found)
 }
 
 function __range_spec(spec: string, size: i64): Range {
@@ -486,7 +486,7 @@ function __range_spec(spec: string, size: i64): Range {
   if last >= size {
     last = size - 1 as i64;
   }
-  return Part(first, last - first + 1 as i64);
+  Part(first, last - first + 1 as i64)
 }
 
 function __suffix_range(n: i64, size: i64): Range {
@@ -499,7 +499,7 @@ function __suffix_range(n: i64, size: i64): Range {
   if n > size {
     return Part(0 as i64, size);
   }
-  return Part(size - n, n);
+  Part(size - n, n)
 }
 
 function __digits(s: string): i64 {
@@ -513,7 +513,7 @@ function __digits(s: string): i64 {
     }
     n = n *| (10 as i64) +| (b - 48 as u8) as i64;
   }
-  return n;
+  n
 }
 ```
 
@@ -533,6 +533,6 @@ pub function content_type(path: string): string {
   if i < exts.len() {
     return types[i];
   }
-  return "application/octet-stream";
+  "application/octet-stream"
 }
 ```

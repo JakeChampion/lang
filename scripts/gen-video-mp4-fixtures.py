@@ -206,7 +206,7 @@ def main():
              "pub struct Packet { offset: i64, bytes: i32, dts: i64, pts: i64, duration: u32, sync: bool }",
              "pub struct Track { scale: u32, packets: Packet[] }",
              "pub struct Vector { name: string, bytes: string, hevc: bool, tracks: Track[] }",
-             "pub function vectors(): Vector[] {", "  return ["]
+             "pub function vectors(): Vector[] {", "  ["]
     with tempfile.TemporaryDirectory() as directory:
         for name, path in generate(Path(directory)):
             metadata = packets(path)
@@ -222,7 +222,7 @@ def main():
                     lines.append(f'        Packet {{ offset: {p["pos"]}i64, bytes: {p["size"]}, dts: {p["dts"]}i64, pts: {p["pts"]}i64, duration: {p["duration"]}u32, sync: {str("K" in p["flags"]).lower()} }},')
                 lines.append("      ] },")
             lines.append("    ] },")
-    lines += ["  ];", "}"]
+    lines += ["  ]", "}"]
     target = ROOT / "tests/stdlib/video_mp4_vectors.fern"
     target.write_text("\n".join(lines) + "\n")
     compiler = os.environ.get("FERN") or run(str(ROOT / "bootstrap/bootstrap.sh"), "stage0").decode().strip()

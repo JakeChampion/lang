@@ -34,11 +34,11 @@ pub struct Cursor { index: Index, codec: mp3.Decoder, entry: i32, target: i64 }
 pub struct Audio { sample_rate: i32, channels: i32, position: i64, frames: i32, samples: f32[] }
 
 pub function default_limits(): Limits {
-  return Limits { audio: pcm.default_limits(), max_entries: 1048576 };
+  Limits { audio: pcm.default_limits(), max_entries: 1048576 }
 }
 
 function frame_matches(h: header.Header, track: mp3.Track, size: i32): bool {
-  return h.sample_rate == track.sample_rate && h.channels == track.channels && h.frames == size;
+  h.sample_rate == track.sample_rate && h.channels == track.channels && h.frames == size
 }
 
 function total(track: mp3.Track, count: i32, size: i32): Result[i64, pcm.AudioError] {
@@ -50,7 +50,7 @@ function total(track: mp3.Track, count: i32, size: i32): Result[i64, pcm.AudioEr
   if track.declared_frames != 0u32 && track.declared_frames != count as u32 {
     return Err(pcm.Header);
   }
-  return Ok(raw_frames - removed);
+  Ok(raw_frames - removed)
 }
 
 pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError] {
@@ -78,7 +78,7 @@ pub function inspect(input: [u8], limits: Limits): Result[Index, pcm.AudioError]
     at += h.bytes;
   }
   let frames = total(track, offsets.len(), first.frames)?;
-  return Ok(Index { track: mp3.Track { ...track, free_bytes: free_bytes }, offsets: offsets, frame_size: first.frames, frames: frames, input_bytes: input.len(), limits: limits });
+  Ok(Index { track: mp3.Track { ...track, free_bytes: free_bytes }, offsets: offsets, frame_size: first.frames, frames: frames, input_bytes: input.len(), limits: limits })
 }
 
 pub function reader(own index: Index): Cursor {
@@ -87,7 +87,7 @@ pub function reader(own index: Index): Cursor {
   if index.track.free_bytes > 0 {
     codec = mp3.Decoder { ...codec, free_bytes: index.track.free_bytes };
   }
-  return Cursor { index: index, codec: codec, entry: 0, target: target };
+  Cursor { index: index, codec: codec, entry: 0, target: target }
 }
 
 function warmup(input: [u8], index: Index, entry: i32): Result[i32, pcm.AudioError] {
@@ -104,7 +104,7 @@ function warmup(input: [u8], index: Index, entry: i32): Result[i32, pcm.AudioErr
     }
     bytes += payload;
   }
-  return Ok(start);
+  Ok(start)
 }
 
 pub function (own r: Cursor) seek(input: [u8], position: i64): Result[Cursor, pcm.AudioError] {
@@ -117,7 +117,7 @@ pub function (own r: Cursor) seek(input: [u8], position: i64): Result[Cursor, pc
   if r.index.track.free_bytes > 0 {
     codec = mp3.Decoder { ...codec, free_bytes: r.index.track.free_bytes };
   }
-  return Ok(Cursor { index: r.index, codec: codec, entry: entry, target: target });
+  Ok(Cursor { index: r.index, codec: codec, entry: entry, target: target })
 }
 
 function crop(samples: [f32], start: i32, end: i32): f32[] {
@@ -125,14 +125,14 @@ function crop(samples: [f32], start: i32, end: i32): f32[] {
   for i in start..end {
     output = output.append(samples[i]);
   }
-  return output;
+  output
 }
 
 function output(own frame: mp3.Frame, begin: i64, start: i64, end: i64, skip: i64): Audio {
   let first = (start - begin) as i32 * frame.channels;
   let last = (end - begin) as i32 * frame.channels;
   let samples = if first == 0 && last == frame.samples.len() { frame.samples } else { crop(frame.samples, first, last) };
-  return Audio { sample_rate: frame.sample_rate, channels: frame.channels, position: start - skip, frames: (end - start) as i32, samples: samples };
+  Audio { sample_rate: frame.sample_rate, channels: frame.channels, position: start - skip, frames: (end - start) as i32, samples: samples }
 }
 
 pub function (own r: Cursor) next(input: [u8]): Result[(Cursor, Option[Audio]), pcm.AudioError] {
@@ -160,6 +160,6 @@ pub function (own r: Cursor) next(input: [u8]): Result[(Cursor, Option[Audio]), 
       return Ok((Cursor { index: index, codec: codec, entry: entry, target: target }, Some(audio)));
     }
   }
-  return Ok((Cursor { index: index, codec: codec, entry: index.offsets.len(), target: target }, None));
+  Ok((Cursor { index: index, codec: codec, entry: index.offsets.len(), target: target }, None))
 }
 ```

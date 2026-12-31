@@ -94,7 +94,7 @@ const SPREAD_FACTOR: i32[] = [15, 10, 5];
 
 // cos(pi / 2 * x), as libopus calculates it.
 pub function cos_norm(x: f32): f32 {
-  return (1.5707963267948966f64 * (x as f64)).cos() as f32;
+  (1.5707963267948966f64 * (x as f64)).cos() as f32
 }
 
 // One pass of plane rotations by the angle of `c` and `s`, between each value
@@ -115,18 +115,18 @@ function rotation1(own x: f32[], at: i32, len: i32, stride: i32, c: f32, s: f32)
     x = x.with(at + i, c * x1 + ms * x2);
     i -= 1;
   }
-  return x;
+  x
 }
 
 function rotation_cos(x: f32, legacy_encoder: bool): f32 {
   if legacy_encoder {
     return ((0.5f32 * PI * x) as f64).cos() as f32;
   }
-  return cos_norm(x);
+  cos_norm(x)
 }
 
 pub function exp_rotation(own x: f32[], len: i32, dir: i32, stride: i32, k: i32, spread: i32): f32[] {
-  return exp_rotation_reference(x, len, dir, stride, k, spread, false);
+  exp_rotation_reference(x, len, dir, stride, k, spread, false)
 }
 
 // Rotates the `len` values of `x`, in `stride` blocks, for a codeword of `k`
@@ -162,7 +162,7 @@ function exp_rotation_reference(own x: f32[], len: i32, dir: i32, stride: i32, k
       }
     }
   }
-  return x;
+  x
 }
 ```
 
@@ -179,7 +179,7 @@ pub function inner_prod(x: [f32], y: [f32], n: i32): f32 {
   for i in 0..n {
     xy = xy + x[i] * y[i];
   }
-  return xy;
+  xy
 }
 
 pub struct Search { x: f32[], iy: i32[], yy: f32 }
@@ -221,7 +221,7 @@ function project(own x: f32[], k: i32, n: i32): Start {
       left -= p;
     }
   }
-  return Start { x: x, iy: iy, y: y, xy: xy, yy: yy, left: left };
+  Start { x: x, iy: iy, y: y, xy: xy, yy: yy, left: left }
 }
 
 // The index of the value where one more pulse brings the codeword nearest to
@@ -241,7 +241,7 @@ function best_pulse(x: [f32], y: [f32], xy: f32, yy: f32, n: i32): i32 {
       best = j;
     }
   }
-  return best;
+  best
 }
 
 // The codeword of `k` pulses nearest to the shape `x`, and the sum of its
@@ -274,7 +274,7 @@ pub function pvq_search(own x: f32[], k: i32, n: i32): Search {
       iy = iy.with(j, 0 - iy[j]);
     }
   }
-  return Search { x: xs, iy: iy, yy: yy };
+  Search { x: xs, iy: iy, yy: yy }
 }
 ```
 
@@ -289,7 +289,7 @@ function normalise_residual(iy: [i32], n: i32, ryy: f32, gain: f32): f32[] {
   for i in 0..n {
     x = x.append(g * (iy[i] as f32));
   }
-  return x;
+  x
 }
 
 // One bit for each of the `b` blocks of the codeword that has a pulse.
@@ -308,7 +308,7 @@ pub function collapse_mask(iy: [i32], n: i32, b: i32): i32 {
       mask = mask | 1 << i;
     }
   }
-  return mask;
+  mask
 }
 
 pub struct Quant { e: range.Encoder, x: f32[], mask: i32 }
@@ -323,15 +323,15 @@ function quant_reference(own e: range.Encoder, own x: f32[], n: i32, k: i32, spr
   if resynth {
     out = exp_rotation_reference(normalise_residual(s.iy, n, s.yy, gain), n, 0 - 1, b, k, spread, legacy_encoder);
   }
-  return Quant { e: e, x: out, mask: collapse_mask(s.iy, n, b) };
+  Quant { e: e, x: out, mask: collapse_mask(s.iy, n, b) }
 }
 
 pub function alg_quant(own e: range.Encoder, own x: f32[], n: i32, k: i32, spread: i32, b: i32, gain: f32, resynth: bool): Quant {
-  return quant_reference(e, x, n, k, spread, b, gain, resynth, false);
+  quant_reference(e, x, n, k, spread, b, gain, resynth, false)
 }
 
 pub function alg_quant_encoder(own e: range.Encoder, own x: f32[], n: i32, k: i32, spread: i32, b: i32, gain: f32, resynth: bool): Quant {
-  return quant_reference(e, x, n, k, spread, b, gain, resynth, true);
+  quant_reference(e, x, n, k, spread, b, gain, resynth, true)
 }
 
 pub struct Unquant { d: range.Decoder, x: f32[], mask: i32 }
@@ -340,7 +340,7 @@ pub struct Unquant { d: range.Decoder, x: f32[], mask: i32 }
 pub function alg_unquant(own d: range.Decoder, n: i32, k: i32, spread: i32, b: i32, gain: f32): Unquant {
   let (d1, iy, ryy) = pvq.decode_pulses(d, n, k);
   let x: f32[] = exp_rotation(normalise_residual(iy, n, ryy as f32, gain), n, 0 - 1, b, k, spread);
-  return Unquant { d: d1, x: x, mask: collapse_mask(iy, n, b) };
+  Unquant { d: d1, x: x, mask: collapse_mask(iy, n, b) }
 }
 
 // Scales `x` to the length `gain`.
@@ -350,7 +350,7 @@ pub function renormalise_vector(own x: f32[], n: i32, gain: f32): f32[] {
   for i in 0..n {
     x = x.with(i, g * x[i]);
   }
-  return x;
+  x
 }
 
 // atan2(y, x) with an error of at most about 1e-4, as libopus calculates it.
@@ -374,13 +374,13 @@ pub function fast_atan2f(y: f32, x: f32): f32 {
   if x * y < 0.0f32 {
     quad = -ce;
   }
-  return x * y * (x2 + 0.43157974f32 * y2) / den + half - quad;
+  x * y * (x2 + 0.43157974f32 * y2) / den + half - quad
 }
 
 function atan_normalized(x: f32): f32 {
   let square = x * x;
   let polynomial = -0.3333165943622589f32 + square * (0.19962704181671143f32 + square * (-0.13976582884788513f32 + square * (0.09794234484434128f32 + square * (-0.057773590087890625f32 + square * (0.023040136322379112f32 + square * -0.0043554059229791164f32)))));
-  return 0.636619772367581f32 * (x + x * square * polynomial);
+  0.636619772367581f32 * (x + x * square * polynomial)
 }
 
 function atan_ratio(y: f32, x: f32): f32 {
@@ -390,7 +390,7 @@ function atan_ratio(y: f32, x: f32): f32 {
   if y < x {
     return atan_normalized(y / x);
   }
-  return 1.0f32 - atan_normalized(x / y);
+  1.0f32 - atan_normalized(x / y)
 }
 
 // The angle between the two channels of a band, from 0 to 16384. With
@@ -411,16 +411,16 @@ function stereo_energy(x: [f32], y: [f32], stereo: bool, n: i32, epsilon: f32): 
   }
   let mid = (emid as f64).sqrt() as f32;
   let side = (eside as f64).sqrt() as f32;
-  return (mid, side);
+  (mid, side)
 }
 
 pub function stereo_itheta(x: [f32], y: [f32], stereo: bool, n: i32): i32 {
   let (mid, side) = stereo_energy(x, y, stereo, n, 0.0f32);
-  return (0.5f32 + 1073741824.0f32 * atan_ratio(side, mid)).floor() as i32 >> 16;
+  (0.5f32 + 1073741824.0f32 * atan_ratio(side, mid)).floor() as i32 >> 16
 }
 
 pub function stereo_itheta_encoder(x: [f32], y: [f32], stereo: bool, n: i32): i32 {
   let (mid, side) = stereo_energy(x, y, stereo, n, EPSILON);
-  return (0.5f32 + 16384.0f32 * 0.63662f32 * fast_atan2f(side, mid)).floor() as i32;
+  (0.5f32 + 16384.0f32 * 0.63662f32 * fast_atan2f(side, mid)).floor() as i32
 }
 ```

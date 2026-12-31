@@ -105,19 +105,19 @@ pub function (r: Role) name(): string {
 pub struct Message { role: Role, text: string }
 
 pub function system(text: string): Message {
-  return Message { role: System, text: text };
+  Message { role: System, text: text }
 }
 
 pub function user(text: string): Message {
-  return Message { role: User, text: text };
+  Message { role: User, text: text }
 }
 
 pub function assistant(text: string): Message {
-  return Message { role: Assistant, text: text };
+  Message { role: Assistant, text: text }
 }
 
 pub function tool(text: string): Message {
-  return Message { role: Tool, text: text };
+  Message { role: Tool, text: text }
 }
 
 // A function that the model can call. `parameters` is a JSON Schema
@@ -126,7 +126,7 @@ pub struct Tool { name: string, description: string, parameters: string }
 
 // The line of the function `f` in a prompt.
 function (f: Tool) line(): string {
-  return "{\"type\": \"function\", \"function\": {\"name\": \"" + json.escape(f.name) + "\", \"description\": \"" + json.escape(f.description) + "\", \"parameters\": " + f.parameters + "}}";
+  "{\"type\": \"function\", \"function\": {\"name\": \"" + json.escape(f.name) + "\", \"description\": \"" + json.escape(f.description) + "\", \"parameters\": " + f.parameters + "}}"
 }
 ```
 
@@ -143,12 +143,12 @@ pub struct Template { open: string, close: string, system: string, answer: strin
 
 // The form with the marks `<|im_start|>` and `<|im_end|>`.
 pub function chatml(system: string): Template {
-  return Template { open: "<|im_start|>", close: "<|im_end|>", system: system, answer: "", tools: false };
+  Template { open: "<|im_start|>", close: "<|im_end|>", system: system, answer: "", tools: false }
 }
 
 // The template of SmolLM2-360M-Instruct.
 pub function smollm2(): Template {
-  return chatml("You are a helpful AI assistant named SmolLM, trained by Hugging Face");
+  chatml("You are a helpful AI assistant named SmolLM, trained by Hugging Face")
 }
 
 // The template of Qwen3. With `thinks`, the model writes its thoughts
@@ -157,37 +157,37 @@ pub function smollm2(): Template {
 // only.
 pub function qwen3(thinks: bool): Template {
   let answer = if thinks { "" } else { "<think>\n\n</think>\n\n" };
-  return Template { open: "<|im_start|>", close: "<|im_end|>", system: "", answer: answer, tools: true };
+  Template { open: "<|im_start|>", close: "<|im_end|>", system: "", answer: answer, tools: true }
 }
 
 // The mark that ends a message. An answer ends at the token of this mark.
 pub function (t: Template) end_mark(): string {
-  return t.close;
+  t.close
 }
 
 function (t: Template) one(role: Role, text: string): string {
-  return t.open + role.name() + "\n" + text + t.close + "\n";
+  t.open + role.name() + "\n" + text + t.close + "\n"
 }
 
 function is_role(messages: Message[], i: i32, want: Role): bool {
   if i < 0 || i >= messages.len() {
     return false;
   }
-  return messages[i].role.name() == want.name();
+  messages[i].role.name() == want.name()
 }
 
 function no_lines_before(text: string): string {
   while text.starts_with("\n") {
     text = text.drop(1);
   }
-  return text;
+  text
 }
 
 function no_lines_after(text: string): string {
   while text.ends_with("\n") {
     text = text.remove_suffix("\n");
   }
-  return text;
+  text
 }
 
 const TOOLS_START: string = "# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>";
@@ -216,7 +216,7 @@ function (t: Template) head(tools: Tool[], messages: Message[]): string {
   for f in tools {
     out += "\n" + f.line();
   }
-  return out + TOOLS_END + t.close + "\n";
+  out + TOOLS_END + t.close + "\n"
 }
 
 // The index of the last question of the user. A message of the user that
@@ -230,7 +230,7 @@ function last_question(messages: Message[]): i32 {
     }
     i -= 1;
   }
-  return messages.len() - 1;
+  messages.len() - 1
 }
 
 // The thoughts and the answer of the text of the assistant. Text with no
@@ -241,7 +241,7 @@ function thoughts(text: string): (string, string) {
     return ("", text);
   }
   let before = no_lines_after(parts[0]).split("<think>");
-  return (no_lines_before(before[before.len() - 1]), no_lines_before(parts[parts.len() - 1]));
+  (no_lines_before(before[before.len() - 1]), no_lines_before(parts[parts.len() - 1]))
 }
 
 // The message `i` of the assistant for a template with thoughts. The
@@ -251,7 +251,7 @@ function (t: Template) said(messages: Message[], i: i32, question: i32): string 
   if i > question && (i == messages.len() - 1 || thought != "") {
     text = "<think>\n" + no_lines_after(no_lines_before(thought)) + "\n</think>\n\n" + no_lines_before(text);
   }
-  return t.open + Assistant.name() + "\n" + text + t.close + "\n";
+  t.open + Assistant.name() + "\n" + text + t.close + "\n"
 }
 
 // The result `i` of a function. Results that follow each other are one
@@ -265,14 +265,14 @@ function (t: Template) result(messages: Message[], i: i32): string {
   if !is_role(messages, i + 1, Tool) {
     out += t.close + "\n";
   }
-  return out;
+  out
 }
 
 // The prompt of the conversation `messages`. With `start_answer`, the
 // prompt ends with the start of a message of the assistant.
 pub function (t: Template) prompt(messages: Message[], start_answer: bool): string {
   let none: Tool[] = [];
-  return t.prompt_with(none, messages, start_answer);
+  t.prompt_with(none, messages, start_answer)
 }
 
 // `prompt` for a model that can call the functions `tools`. A template
@@ -295,7 +295,7 @@ pub function (t: Template) prompt_with(tools: Tool[], messages: Message[], start
   if start_answer {
     out += t.open + Assistant.name() + "\n" + t.answer;
   }
-  return out;
+  out
 }
 ```
 
@@ -315,7 +315,7 @@ pub function (c: Call) text(name: string): Option[string] {
   let Some(json.JString(found)) = o.get(name) else {
     return None;
   };
-  return Some(found);
+  Some(found)
 }
 
 function call_of(text: string): Option[Call] {
@@ -346,7 +346,7 @@ pub function calls(text: string): Call[] {
       out = out.append(c);
     }
   }
-  return out;
+  out
 }
 
 // The thoughts of the answer `text`, and the text after them. An answer
@@ -359,13 +359,13 @@ function thought_and_rest(text: string): (string, string) {
   if parts.len() < 2 {
     return ("", text);
   }
-  return (no_lines_before(parts[parts.len() - 1]), "");
+  (no_lines_before(parts[parts.len() - 1]), "")
 }
 
 // The thoughts of the answer `text`.
 pub function thought(text: string): string {
   let (found, _) = thought_and_rest(text);
-  return found.trim().to_owned();
+  found.trim().to_owned()
 }
 
 // The answer `text` with no calls of functions and no thoughts.
@@ -379,7 +379,7 @@ pub function spoken(text: string): string {
       out += after[after.len() - 1];
     }
   }
-  return out.trim().to_owned();
+  out.trim().to_owned()
 }
 ```
 
@@ -407,7 +407,7 @@ pub function (e: Error) message(): string {
 }
 
 pub function (e: Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for Error {}
@@ -424,7 +424,7 @@ function token(v: json.JsonValue): Result[i32, Error] {
   if id < 0 {
     return Err(BadField("eos_token_id"));
   }
-  return Ok(id);
+  Ok(id)
 }
 
 // The tokens that end an answer, from the `generation_config.json` file
@@ -450,6 +450,6 @@ pub function stops(text: string): Result[i32[], Error] {
   if out.len() == 0 {
     return Err(BadField("eos_token_id"));
   }
-  return Ok(out);
+  Ok(out)
 }
 ```

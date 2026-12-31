@@ -17,7 +17,7 @@ function finished_links(ref: opus_file_check.Reference, p: Progress): Progress {
     link += 1;
     position = 0i64;
   }
-  return Progress { ...p, link: link, position: position };
+  Progress { ...p, link: link, position: position }
 }
 
 function same_samples(audio: opusfile.Audio, want: opus_file_check.Expected, progress: Progress, delta: [u8]): bool {
@@ -34,7 +34,7 @@ function same_samples(audio: opusfile.Audio, want: opus_file_check.Expected, pro
       return false;
     }
   }
-  return true;
+  true
 }
 
 function same(audio: opusfile.Audio, want: opus_file_check.Expected, progress: Progress, delta: [u8]): bool {
@@ -45,7 +45,7 @@ function same(audio: opusfile.Audio, want: opus_file_check.Expected, progress: P
   if audio.info.header.channels != channels || audio.samples.len() != audio.frames * channels || audio.frames as i64 > want.frames - progress.position {
     return false;
   }
-  return audio.granule == want.initial + want.fields[2] + progress.position && same_samples(audio, want, progress, delta);
+  audio.granule == want.initial + want.fields[2] + progress.position && same_samples(audio, want, progress, delta)
 }
 
 function read_tail(own cursor: opusfile.SeekCursor, bytes: [u8], cooperative: bool): Result[(opusfile.SeekCursor, opusfile.SeekEvent), pcm.AudioError] {
@@ -59,11 +59,11 @@ function read_tail(own cursor: opusfile.SeekCursor, bytes: [u8], cooperative: bo
   if next.link == link && next.packet - packet > 1 || next.link - link > 1 {
     return Err(pcm.Limit);
   }
-  return Ok((next, event));
+  Ok((next, event))
 }
 
 function tail_finished(ref: opus_file_check.Reference, progress: Progress, delta: [u8]): bool {
-  return progress.link == ref.links.len() && (delta.len() == 0 || progress.samples * 4 == delta.len());
+  progress.link == ref.links.len() && (delta.len() == 0 || progress.samples * 4 == delta.len())
 }
 
 function tail(own cursor: opusfile.SeekCursor, ref: opus_file_check.Reference, link: i32, position: i64, delta: [u8], cooperative: bool): Result[opusfile.SeekCursor, pcm.AudioError] {
@@ -97,19 +97,19 @@ pub function check_seek(ref: opus_file_check.Reference, link: i32, position: i64
   let index = opusfile.inspect_seek(ref.bytes, opusfile.default_seek_limits())?;
   let cursor = opusfile.seek_reader(index).seek(link, position)?;
   let _ = tail(cursor, ref, link, position, [], false)?;
-  return Ok(());
+  Ok(())
 }
 
 pub function check_exact(ref: opus_file_check.Reference, link: i32, position: i64): Result[(), pcm.AudioError] {
   let index = opusfile.inspect_seek(ref.bytes, opusfile.default_seek_limits())?;
   let cursor = opusfile.seek_reader(index).seek_exact(link, position)?;
   let _ = tail(cursor, ref, link, position, [], true)?;
-  return Ok(());
+  Ok(())
 }
 
 function seek_fixture(encoded: string): Result[u8[], pcm.AudioError] {
   let packed = match base64.decode(encoded) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
-  return match deflate.zlib_decode(packed, 4194304) { Ok(value) => Ok(value), Err(_) => Err(pcm.Header) };
+  match deflate.zlib_decode(packed, 4194304) { Ok(value) => Ok(value), Err(_) => Err(pcm.Header) }
 }
 
 function remaining_samples(ref: opus_file_check.Reference, link: i32, position: i64): i64 {
@@ -118,7 +118,7 @@ function remaining_samples(ref: opus_file_check.Reference, link: i32, position: 
     let start = if li == link { position } else { 0i64 };
     count += (ref.links[li].frames - start) * ref.links[li].fields[1];
   }
-  return count;
+  count
 }
 
 function index_matches(index: opusfile.SeekIndex, ref: opus_file_check.Reference): bool {
@@ -130,7 +130,7 @@ function index_matches(index: opusfile.SeekIndex, ref: opus_file_check.Reference
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function check_case(ref: opus_file_check.Reference, encoded: string): Result[(), pcm.AudioError] {
@@ -156,7 +156,7 @@ pub function check_case(ref: opus_file_check.Reference, encoded: string): Result
   if at != data.len() {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function exact_case(ref: opus_file_check.Reference): Result[(), pcm.AudioError] {
@@ -172,7 +172,7 @@ pub function exact_case(ref: opus_file_check.Reference): Result[(), pcm.AudioErr
       }
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function same_packet(bytes: [u8], encoded: ogg.Packet, index: opusfile.SeekIndex, at: i32): Result[(), pcm.AudioError] {
@@ -186,7 +186,7 @@ function same_packet(bytes: [u8], encoded: ogg.Packet, index: opusfile.SeekIndex
       return Err(pcm.Checksum);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function inspect_page(bytes: [u8], value: Option[ogg.Page], index: opusfile.SeekIndex, checked: i32): Result[i32, pcm.AudioError] {
@@ -198,7 +198,7 @@ function inspect_page(bytes: [u8], value: Option[ogg.Page], index: opusfile.Seek
       }
     }
   }
-  return Ok(checked);
+  Ok(checked)
 }
 
 pub function extraction(ref: opus_file_check.Reference): Result[(), pcm.AudioError] {
@@ -216,5 +216,5 @@ pub function extraction(ref: opus_file_check.Reference): Result[(), pcm.AudioErr
   if checked != index.positions.len() {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }

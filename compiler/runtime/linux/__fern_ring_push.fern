@@ -29,5 +29,5 @@ function __fern_ring_push(blk: usize, op: i32, fd: i32, events: i32, ud: i64, ta
   __store_i64(blk + 192, e as i64);
   __store_i32(sq + __load_i32(blk + 44) as usize + idx as usize * 4, idx as i32);
   __store_i32(tailp, (tail + 1) as i32);
-  return 0;
+  0
 }

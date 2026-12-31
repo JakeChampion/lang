@@ -9,13 +9,13 @@ pub struct Payload { bytes: u8[] }
 pub struct AssemblyLimits { max_profile_bytes: i32, max_chunks: i32 }
 
 pub function default_limits(): AssemblyLimits {
-  return AssemblyLimits { max_profile_bytes: 1048576, max_chunks: 32 };
+  AssemblyLimits { max_profile_bytes: 1048576, max_chunks: 32 }
 }
 
 function identified(bytes: [u8]): bool {
-  return bytes[0] == b'I' && bytes[1] == b'C' && bytes[2] == b'C' && bytes[3] == b'_'
+  bytes[0] == b'I' && bytes[1] == b'C' && bytes[2] == b'C' && bytes[3] == b'_'
     && bytes[4] == b'P' && bytes[5] == b'R' && bytes[6] == b'O' && bytes[7] == b'F'
-    && bytes[8] == b'I' && bytes[9] == b'L' && bytes[10] == b'E' && bytes[11] == 0;
+    && bytes[8] == b'I' && bytes[9] == b'L' && bytes[10] == b'E' && bytes[11] == 0
 }
 
 // Complete admission precedes output allocation and callbacks.
@@ -59,7 +59,7 @@ function admit(payloads: [Payload], limits: AssemblyLimits): Result[(i32, u8[]),
   if payloads.len() != order.len() {
     return Err(App2Error.Missing);
   }
-  return Ok((bytes as i32, order));
+  Ok((bytes as i32, order))
 }
 
 // Payloads exclude the marker and its two-byte length. Profile bytes remain uninterpreted.
@@ -99,5 +99,5 @@ pub function assemble(payloads: [Payload], limits: AssemblyLimits, cancelled: ()
   if cancelled() {
     return Err(App2Error.Cancelled);
   }
-  return Ok(Some(output));
+  Ok(Some(output))
 }

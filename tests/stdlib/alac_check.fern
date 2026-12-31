@@ -43,5 +43,5 @@ pub function run(configuration: [u8], packets: [u8], expected: [u8], rate: i32, 
   if sample != frames * channels || sample * 4 != expected.len() || at != packets.len() {
     return Err("complete PCM or packet extent");
   }
-  return Ok(());
+  Ok(())
 }

@@ -82,7 +82,7 @@ pub struct Game {
 
 // The blocks of each kind of piece, as a column and a row each.
 function shapes(): i32[][][] {
-  return [
+  [
     [[0, 0], [1, 0], [2, 0], [3, 0]],
     [[0, 0], [1, 0], [0, 1], [1, 1]],
     [[0, 0], [1, 0], [2, 0], [1, 1]],
@@ -95,12 +95,12 @@ function shapes(): i32[][][] {
     [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]],
     [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]],
     [[0, 0], [1, 0], [2, 0], [1, 1], [1, 2]],
-  ];
+  ]
 }
 
 // The count of the kinds of piece.
 pub function kinds(): i32 {
-  return shapes().len();
+  shapes().len()
 }
 
 // The blocks of a piece of `kind` after `rot` quarter turns, in its box:
@@ -120,7 +120,7 @@ pub function blocks_of(kind: i32, rot: i32): i32[][] {
     }
     cells = turned;
   }
-  return cells;
+  cells
 }
 
 // The cells of the well that the piece `p` covers, as a column and a row
@@ -130,7 +130,7 @@ pub function cells_of(p: Piece): i32[][] {
   for c in blocks_of(p.kind, p.rot) {
     out = out.append([p.x + c[0], p.y + c[1]]);
   }
-  return out;
+  out
 }
 
 // Tells that the piece `p` is in the well and on no block.
@@ -140,12 +140,12 @@ pub function fits(well: [i32], p: Piece): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The level of a game with `lines` rows gone: from 1.
 pub function level_of(lines: i32): i32 {
-  return 1 + lines / LEVEL_LINES;
+  1 + lines / LEVEL_LINES
 }
 
 // The seconds between two falls of the piece at `level`.
@@ -154,11 +154,11 @@ pub function interval(level: i32): f64 {
   if s < 0.08 {
     return 0.08;
   }
-  return s;
+  s
 }
 
 function next_seed(seed: i64): i64 {
-  return seed * 1103515245 + 12345 & 2147483647;
+  seed * 1103515245 + 12345 & 2147483647
 }
 
 // A piece chosen by chance for `level`, at the top of the well, and the
@@ -175,17 +175,17 @@ function new_piece(seed: i64, level: i32): (Piece, i64) {
   if (s >> 8) % (BOMB_EACH as i64) == 0 {
     bomb = ((s >> 16) % (blocks_of(kind, 0).len() as i64)) as i32;
   }
-  return (Piece { kind: kind, rot: 0, x: (COLS - box(kind, 0).0) / 2, y: 0, bomb: bomb }, s);
+  (Piece { kind: kind, rot: 0, x: (COLS - box(kind, 0).0) / 2, y: 0, bomb: bomb }, s)
 }
 
 // A new game, with an empty well of ROWS rows.
 pub function new_game(seed: i64): Game {
-  return sized(seed, ROWS);
+  sized(seed, ROWS)
 }
 
 // The count of the rows of the well of `g`.
 pub function rows_of(g: Game): i32 {
-  return g.well.len() / COLS;
+  g.well.len() / COLS
 }
 
 // A new game, with an empty well of `rows` rows.
@@ -196,7 +196,7 @@ pub function sized(seed: i64, rows: i32): Game {
   }
   let first = new_piece(seed, 1);
   let second = new_piece(first.1, 1);
-  return Game { well: well, piece: first.0, next: second.0, score: 0, lines: 0, combo: 0, fall: interval(1), count: 1, cleared: [], seed: second.1, time: 0.0, state: PLAY, sounds: 0 };
+  Game { well: well, piece: first.0, next: second.0, score: 0, lines: 0, combo: 0, fall: interval(1), count: 1, cleared: [], seed: second.1, time: 0.0, state: PLAY, sounds: 0 }
 }
 
 // The game with the piece `dx` columns to the right, when it fits there.
@@ -205,7 +205,7 @@ pub function moved(g: Game, dx: i32): Game {
   if g.state != PLAY || !fits(g.well, p) {
     return Game { ...g, sounds: 0 };
   }
-  return Game { ...g, piece: p, sounds: S_MOVE };
+  Game { ...g, piece: p, sounds: S_MOVE }
 }
 
 // The width and the height of the box of a piece of `kind` after `rot`
@@ -221,7 +221,7 @@ pub function box(kind: i32, rot: i32): (i32, i32) {
       h = c[1] + 1;
     }
   }
-  return (w, h);
+  (w, h)
 }
 
 // The game with the piece after a quarter turn about the middle of its
@@ -244,7 +244,7 @@ pub function rotated(g: Game): Game {
       return Game { ...g, piece: p, sounds: S_ROTATE };
     }
   }
-  return Game { ...g, sounds: 0 };
+  Game { ...g, sounds: 0 }
 }
 
 // The row that the piece comes to rest at when it falls from where it is.
@@ -253,7 +253,7 @@ pub function rest_y(g: Game): i32 {
   while fits(g.well, Piece { ...g.piece, y: y + 1 }) {
     y += 1;
   }
-  return y;
+  y
 }
 
 function has(rows: [i32], y: i32): bool {
@@ -262,7 +262,7 @@ function has(rows: [i32], y: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function full(well: [i32], y: i32): bool {
@@ -271,7 +271,7 @@ function full(well: [i32], y: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Tells that the row `y` is in the well, has no gap and has a bomb.
@@ -284,7 +284,7 @@ function blasts(well: [i32], y: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The rows of the well that go away: each row with no gap, and the rows
@@ -296,7 +296,7 @@ pub function rows_to_clear(well: [i32]): i32[] {
       out = out.append(y);
     }
   }
-  return out;
+  out
 }
 
 // The well with no row of `rows`: the rows above come down.
@@ -312,7 +312,7 @@ function without(well: [i32], rows: [i32]): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The points for `n` rows that go away at the same time, before the
@@ -322,7 +322,7 @@ pub function points(n: i32): i32 {
   if n < table.len() {
     return table[n];
   }
-  return 400 * (n - 2);
+  400 * (n - 2)
 }
 
 // The game after the piece came to rest: its blocks go in the well, the
@@ -362,7 +362,7 @@ function locked(g: Game): Game {
   if !fits(t.well, t.piece) {
     return Game { ...t, state: OVER, sounds: t.sounds | S_OVER };
   }
-  return t;
+  t
 }
 
 // The game after the piece fell one row, or came to rest.
@@ -371,7 +371,7 @@ function fallen(g: Game): Game {
   if fits(g.well, p) {
     return Game { ...g, piece: p, fall: interval(level_of(g.lines)) };
   }
-  return locked(g);
+  locked(g)
 }
 
 // The game after the player moved the piece one row down. A row gives 1
@@ -384,7 +384,7 @@ pub function dropped(g: Game): Game {
   if t.count == g.count {
     return Game { ...t, score: t.score + 1 };
   }
-  return t;
+  t
 }
 
 // The longest time that one call of `step` moves the game.
@@ -403,5 +403,5 @@ pub function step(g: Game, dt0: f64): Game {
   if t.fall > 0.0 {
     return t;
   }
-  return fallen(Game { ...t, cleared: [] });
+  fallen(Game { ...t, cleared: [] })
 }

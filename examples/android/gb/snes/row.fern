@@ -19,7 +19,7 @@ pub const SUB_AT: i32 = state.SUB / 4;
 
 // The colour `k` of the palettes.
 pub function color(g: block.Block, k: i32): i32 {
-  return block.half(g, state.CGRAM + k * 2);
+  block.half(g, state.CGRAM + k * 2)
 }
 
 // Clears `count` words from `at`.
@@ -50,5 +50,5 @@ pub function nibbles(g: block.Block, at: i32, bits: i32): i32 {
     let high = block.half(g, state.VRAM + (at + 16 & 0xFFFF));
     out |= block.get(g, state.SPREAD / 4 + (high & 0xFF)) << 2 | block.get(g, state.SPREAD / 4 + (high >> 8)) << 3;
   }
-  return out;
+  out
 }

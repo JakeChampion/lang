@@ -14,14 +14,14 @@ function mean_wait(s: Stats): i32 {
   if s.served == 0 {
     return 0;
   }
-  return s.total_wait / s.served;
+  s.total_wait / s.served
 }
 
 function utilisation_permille(s: Stats): i32 {
   if s.horizon == 0 {
     return 0;
   }
-  return s.busy_ticks * 1000 / s.horizon;
+  s.busy_ticks * 1000 / s.horizon
 }
 
 function xs_next(s: i64): i64 {
@@ -29,7 +29,7 @@ function xs_next(s: i64): i64 {
   x = x ^ x << 13;
   x = x ^ x >> 7;
   x = x ^ x << 17;
-  return x;
+  x
 }
 
 function xs_below(s: i64, m: i32): i32 {
@@ -37,7 +37,7 @@ function xs_below(s: i64, m: i32): i32 {
   if v < 0 {
     v = 0 - v;
   }
-  return (v % (m as i64)) as i32;
+  (v % (m as i64)) as i32
 }
 
 function exp_ticks(s: i64, m: i32): i32 {
@@ -49,7 +49,7 @@ function exp_ticks(s: i64, m: i32): i32 {
   if t > m * 8 {
     t = m * 8;
   }
-  return t;
+  t
 }
 
 function simulate(n: i32, mean_gap: i32, mean_svc: i32, seed: i64): Stats {
@@ -83,10 +83,10 @@ function simulate(n: i32, mean_gap: i32, mean_svc: i32, seed: i64): Stats {
   if horizon < clock {
     horizon = clock;
   }
-  return Stats {
+  Stats {
     served: n, total_wait: total_wait, total_system: total_system,
     busy_ticks: busy, horizon: horizon,
-  };
+  }
 }
 
 function test_a_light_load_never_queues(): test.TestOutcome {
@@ -99,7 +99,7 @@ function test_a_light_load_never_queues(): test.TestOutcome {
     return test.fail("light load reported utilisation "
       + utilisation_permille(st).to_string() + "/1000");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_wait_grows_with_utilisation(): test.TestOutcome {
@@ -124,7 +124,7 @@ function test_wait_grows_with_utilisation(): test.TestOutcome {
   if prev_wait <= 0 {
     return test.fail("even the heaviest load produced no waiting");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_littles_law_holds(): test.TestOutcome {
@@ -140,7 +140,7 @@ function test_littles_law_holds(): test.TestOutcome {
     return test.fail("Little's law: L=" + l_side.to_string()
       + " but lambda*W=" + w_side.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_every_customer_is_served_once(): test.TestOutcome {
@@ -159,7 +159,7 @@ function test_every_customer_is_served_once(): test.TestOutcome {
         + " ticks in a " + st.horizon.to_string() + "-tick horizon");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_system_time_dominates_wait(): test.TestOutcome {
@@ -171,7 +171,7 @@ function test_system_time_dominates_wait(): test.TestOutcome {
   if st.total_system - st.total_wait != st.busy_ticks {
     return test.fail("system minus wait should be total service");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_runs_are_deterministic(): test.TestOutcome {
@@ -180,7 +180,7 @@ function test_runs_are_deterministic(): test.TestOutcome {
   if a.total_wait != b.total_wait || a.horizon != b.horizon {
     return test.fail("same seed gave different runs");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -200,5 +200,5 @@ function main(): i32 {
   r = r.it("every customer is served once", test_every_customer_is_served_once);
   r = r.it("system time dominates wait", test_system_time_dominates_wait);
   r = r.it("runs are deterministic", test_runs_are_deterministic);
-  return r.finish();
+  r.finish()
 }

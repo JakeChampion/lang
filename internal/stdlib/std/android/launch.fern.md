@@ -65,7 +65,7 @@ pub function back_invoked(env: jni.Env, thiz: usize): () {
 
 @jni("dev.fern.android.Insets implements android.view.View$OnApplyWindowInsetsListener", "android.view.WindowInsets onApplyWindowInsets(android.view.View, android.view.WindowInsets)")
 pub function insets_applied(env: jni.Env, thiz: usize, view: usize, insets: usize): usize {
-  return android.insets_applied(env, thiz, view, insets);
+  android.insets_applied(env, thiz, view, insets)
 }
 
 @jni("dev.fern.android.Memory implements android.content.ComponentCallbacks2", "void onTrimMemory(int)")

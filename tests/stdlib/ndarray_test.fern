@@ -9,11 +9,11 @@ function build(n: i32): i32[] {
     xs = xs.append(i);
     i += 1;
   }
-  return xs;
+  xs
 }
 
 function grid(): ndarray.NdArray[i32] {
-  return ndarray.from_flat(build(12), [3, 4]);
+  ndarray.from_flat(build(12), [3, 4])
 }
 
 function test_from_flat_indexes_row_major(): test.TestOutcome {
@@ -30,7 +30,7 @@ function test_from_flat_indexes_row_major(): test.TestOutcome {
   if a.get_unchecked([2, 1]) != 9 {
     return test.fail("get");
   }
-  return test.assert_true(a.is_row_major() && a.is_packed());
+  test.assert_true(a.is_row_major() && a.is_packed())
 }
 
 function test_get_is_none_out_of_range(): test.TestOutcome {
@@ -41,7 +41,7 @@ function test_get_is_none_out_of_range(): test.TestOutcome {
   if a.get([3, 0]).is_some() || a.get([0, -1]).is_some() {
     return test.fail("out of bounds");
   }
-  return test.assert_true(a.get([1]).is_none() && a.get([0, 0, 0]).is_none());
+  test.assert_true(a.get([1]).is_none() && a.get([0, 0, 0]).is_none())
 }
 
 function test_checked_shapes(): test.TestOutcome {
@@ -64,12 +64,12 @@ function test_checked_shapes(): test.TestOutcome {
     return test.fail("broadcast across leading axis");
   }
   let flat = a.transpose().try_reshape([12]).unwrap_or(a);
-  return test.assert_true(flat.rank() == 1 && flat.get_unchecked([1]) == 4);
+  test.assert_true(flat.rank() == 1 && flat.get_unchecked([1]) == 4)
 }
 
 function unexpected_element(x: i32, y: i32): i32 {
   exit(1);
-  return 0;
+  0
 }
 
 function test_checked_broadcast_shape_and_zip(): test.TestOutcome {
@@ -86,7 +86,7 @@ function test_checked_broadcast_shape_and_zip(): test.TestOutcome {
   if empty.try_zip_with(row, unexpected_element).is_none() {
     return test.fail("empty broadcast");
   }
-  return test.assert_true(a.transpose().try_zip_with(row, unexpected_element).is_none());
+  test.assert_true(a.transpose().try_zip_with(row, unexpected_element).is_none())
 }
 
 function test_checked_axis_views(): test.TestOutcome {
@@ -111,7 +111,7 @@ function test_checked_axis_views(): test.TestOutcome {
     return test.fail("permuted empty view");
   }
   let view = a.try_permute([1, 0]).unwrap_or(a).try_reverse(0).unwrap_or(a).try_slice(0, 1, 3).unwrap_or(a).try_select(1, 2).unwrap_or(a);
-  return test.assert_true(view.rank() == 1 && view.len() == 2 && view.get_unchecked([0]) == 10 && view.get_unchecked([1]) == 9);
+  test.assert_true(view.rank() == 1 && view.len() == 2 && view.get_unchecked([0]) == 10 && view.get_unchecked([1]) == 9)
 }
 
 function test_transpose_swaps_indices(): test.TestOutcome {
@@ -127,7 +127,7 @@ function test_transpose_swaps_indices(): test.TestOutcome {
   if t.is_row_major() {
     return test.fail("a transpose is not row-major");
   }
-  return test.assert_eq(t.transpose().get_unchecked([2, 1]), 9);
+  test.assert_eq(t.transpose().get_unchecked([2, 1]), 9)
 }
 
 function test_permute_is_the_general_transpose(): test.TestOutcome {
@@ -136,7 +136,7 @@ function test_permute_is_the_general_transpose(): test.TestOutcome {
   if p.shape()[0] != 4 || p.shape()[1] != 2 || p.shape()[2] != 3 {
     return test.fail("shape");
   }
-  return test.assert_eq(p.get_unchecked([3, 1, 2]), a.get_unchecked([1, 2, 3]));
+  test.assert_eq(p.get_unchecked([3, 1, 2]), a.get_unchecked([1, 2, 3]))
 }
 
 function test_reverse_flips_one_axis(): test.TestOutcome {
@@ -155,7 +155,7 @@ function test_reverse_flips_one_axis(): test.TestOutcome {
   if !both.is_packed() || both.get_unchecked([0, 0]) != 11 {
     return test.fail("packed of a double reverse");
   }
-  return test.assert_eq(both.get_unchecked([2, 3]), 0);
+  test.assert_eq(both.get_unchecked([2, 3]), 0)
 }
 
 function test_slice_and_select_are_partial_views(): test.TestOutcome {
@@ -172,7 +172,7 @@ function test_slice_and_select_are_partial_views(): test.TestOutcome {
   if col.rank() != 1 || col.get_unchecked([2]) != 9 {
     return test.fail("select a column");
   }
-  return test.assert_eq(a.transpose().select(0, 1).get_unchecked([2]), 9);
+  test.assert_eq(a.transpose().select(0, 1).get_unchecked([2]), 9)
 }
 
 function test_reshape_keeps_reading_order(): test.TestOutcome {
@@ -182,7 +182,7 @@ function test_reshape_keeps_reading_order(): test.TestOutcome {
     return test.fail("row-major reshape");
   }
   let t = a.transpose().reshape([12]);
-  return test.assert_eq(t.get_unchecked([1]), 4);
+  test.assert_eq(t.get_unchecked([1]), 4)
 }
 
 function test_to_flat_and_packed(): test.TestOutcome {
@@ -199,7 +199,7 @@ function test_to_flat_and_packed(): test.TestOutcome {
   if !p.is_packed() || p.get_unchecked([1, 2]) != 9 {
     return test.fail("packed");
   }
-  return test.assert_eq(a.to_flat()[7], 7);
+  test.assert_eq(a.to_flat()[7], 7)
 }
 
 function test_rank_zero_and_empty(): test.TestOutcome {
@@ -211,11 +211,11 @@ function test_rank_zero_and_empty(): test.TestOutcome {
   if e.len() != 0 || e.to_flat().len() != 0 {
     return test.fail("empty axis");
   }
-  return test.assert_eq(e.shape()[0], 0);
+  test.assert_eq(e.shape()[0], 0)
 }
 
 function add(acc: i32, x: i32): i32 {
-  return acc + x;
+  acc + x
 }
 
 function test_map_and_zip_with_are_elementwise(): test.TestOutcome {
@@ -228,7 +228,7 @@ function test_map_and_zip_with_are_elementwise(): test.TestOutcome {
   if z.get_unchecked([2, 3]) != 22 {
     return test.fail("zip_with");
   }
-  return test.assert_eq(a.zip_with(a.reverse(1), add).get_unchecked([0, 0]), 3);
+  test.assert_eq(a.zip_with(a.reverse(1), add).get_unchecked([0, 0]), 3)
 }
 
 function test_fold_all_reads_in_order(): test.TestOutcome {
@@ -241,7 +241,7 @@ function test_fold_all_reads_in_order(): test.TestOutcome {
     return test.fail("strided fold order");
   }
   let packed = ndarray.from_flat([1, 2, 3, 4], [2, 2]);
-  return test.assert_eq(packed.fold_all(0, (acc: i32, x: i32): i32 => acc * 10 + x), 1234);
+  test.assert_eq(packed.fold_all(0, (acc: i32, x: i32): i32 => acc * 10 + x), 1234)
 }
 
 function test_checked_products(): test.TestOutcome {
@@ -258,7 +258,7 @@ function test_checked_products(): test.TestOutcome {
   }
   let inner = a.try_inner(a.transpose(), 1, mul, add).unwrap_or(a);
   let outer = a.try_outer(ndarray.from_flat([2], []), mul).unwrap_or(a);
-  return test.assert_true(inner.get_unchecked([0, 1]) == 39 && outer.get_unchecked([2, 3]) == 22);
+  test.assert_true(inner.get_unchecked([0, 1]) == 39 && outer.get_unchecked([2, 3]) == 22)
 }
 
 function test_checked_cell_map(): test.TestOutcome {
@@ -276,7 +276,7 @@ function test_checked_cell_map(): test.TestOutcome {
     return test.fail("overflowing result shape");
   }
   let empty = ndarray.from_flat([] as i32[], [0, 50000, 50000]).try_map_rank(2, id).unwrap_or(a);
-  return test.assert_true(empty.rank() == 1 && empty.len() == 0);
+  test.assert_true(empty.rank() == 1 && empty.len() == 0)
 }
 
 function test_checked_axis_folds(): test.TestOutcome {
@@ -295,7 +295,7 @@ function test_checked_axis_folds(): test.TestOutcome {
     return test.fail("empty scan or overflowing reduction");
   }
   let rows = ndarray.from_flat([] as i32[], [3, 0]).try_reduce_axis(1, 7, unexpected_element).unwrap_or(a);
-  return test.assert_true(rows.len() == 3 && rows.get_unchecked([2]) == 7);
+  test.assert_true(rows.len() == 3 && rows.get_unchecked([2]) == 7)
 }
 
 function test_reduce_axis_drops_the_axis(): test.TestOutcome {
@@ -317,7 +317,7 @@ function test_reduce_axis_drops_the_axis(): test.TestOutcome {
     return test.fail("order along a reversed axis");
   }
   let one = rows.reduce_axis(0, 0, add);
-  return test.assert_true(one.rank() == 0 && one.get_unchecked([]) == 66);
+  test.assert_true(one.rank() == 0 && one.get_unchecked([]) == 66)
 }
 
 function test_scan_axis_keeps_the_axis(): test.TestOutcome {
@@ -334,7 +334,7 @@ function test_scan_axis_keeps_the_axis(): test.TestOutcome {
     return test.fail("prefix along axis 0 of a transpose");
   }
   let sr: ndarray.NdArray[i32] = a.reverse(1).scan_axis(1, 0, (acc: i32, x: i32): i32 => acc * 10 + x);
-  return test.assert_eq(sr.get_unchecked([0, 2]), 321);
+  test.assert_eq(sr.get_unchecked([0, 2]), 321)
 }
 
 function test_broadcast_to_is_a_view(): test.TestOutcome {
@@ -371,7 +371,7 @@ function test_broadcast_to_is_a_view(): test.TestOutcome {
   if bs.len() != 2 || bs[0] != 3 || bs[1] != 4 {
     return test.fail("broadcast_shape");
   }
-  return test.assert_eq(wide.reduce_axis(0, 0, add).get_unchecked([3]), 9);
+  test.assert_eq(wide.reduce_axis(0, 0, add).get_unchecked([3]), 9)
 }
 
 function test_zip_with_broadcasts(): test.TestOutcome {
@@ -395,11 +395,11 @@ function test_zip_with_broadcasts(): test.TestOutcome {
   if outer.shape()[0] != 3 || outer.shape()[1] != 4 {
     return test.fail("outer shape");
   }
-  return test.assert_eq(outer.get_unchecked([2, 3]), 6);
+  test.assert_eq(outer.get_unchecked([2, 3]), 6)
 }
 
 function mul(x: i32, y: i32): i32 {
-  return x * y;
+  x * y
 }
 
 function test_outer_pairs_every_element(): test.TestOutcome {
@@ -416,7 +416,7 @@ function test_outer_pairs_every_element(): test.TestOutcome {
   if o3.rank() != 3 || o3.shape()[2] != 3 || o3.get_unchecked([1, 2, 1]) != 7 {
     return test.fail("rank 2 by rank 1");
   }
-  return test.assert_eq(v.outer(v, (x: i32, y: i32): i32 => x - y).get_unchecked([0, 2]), -2);
+  test.assert_eq(v.outer(v, (x: i32, y: i32): i32 => x - y).get_unchecked([0, 2]), -2)
 }
 
 function test_inner_contracts_last_against_first(): test.TestOutcome {
@@ -435,7 +435,7 @@ function test_inner_contracts_last_against_first(): test.TestOutcome {
     return test.fail("matrix product");
   }
   let ordered: ndarray.NdArray[i32] = v.inner(v.reverse(0), 0, add, (acc: i32, p: i32): i32 => acc * 10 + p);
-  return test.assert_eq(ordered.get_unchecked([]), 3333);
+  test.assert_eq(ordered.get_unchecked([]), 3333)
 }
 
 function test_map_rank_maps_every_cell(): test.TestOutcome {
@@ -466,23 +466,23 @@ function test_map_rank_maps_every_cell(): test.TestOutcome {
     return test.fail("map_rank walks cells in index order");
   }
   let none = ndarray.from_flat([] as i32[], [0, 3]).map_rank(1, first_one);
-  return test.assert_eq(none.rank() * 100 + none.shape()[0] * 10 + none.len(), 100);
+  test.assert_eq(none.rank() * 100 + none.shape()[0] * 10 + none.len(), 100)
 }
 
 function sum_cell(c: ndarray.NdArray[i32]): ndarray.NdArray[i32] {
-  return ndarray.from_flat([c.fold_all(0, add)], []);
+  ndarray.from_flat([c.fold_all(0, add)], [])
 }
 
 function first_two(c: ndarray.NdArray[i32]): ndarray.NdArray[i32] {
-  return ndarray.from_flat([c.get_unchecked([0]), c.get_unchecked([1])], [2]);
+  ndarray.from_flat([c.get_unchecked([0]), c.get_unchecked([1])], [2])
 }
 
 function first_one(c: ndarray.NdArray[i32]): ndarray.NdArray[i32] {
-  return ndarray.from_flat([c.get_unchecked([0])], []);
+  ndarray.from_flat([c.get_unchecked([0])], [])
 }
 
 function triple(c: ndarray.NdArray[i32]): ndarray.NdArray[i32] {
-  return ndarray.from_flat([c.get_unchecked([]) * 3], []);
+  ndarray.from_flat([c.get_unchecked([]) * 3], [])
 }
 
 function main(): i32 {
@@ -512,5 +512,5 @@ function main(): i32 {
   r = r.it("inner contracts last against first", test_inner_contracts_last_against_first);
   r = r.it("map_rank maps every rank-k cell", test_map_rank_maps_every_cell);
   r.finish();
-  return 0;
+  0
 }

@@ -31,12 +31,12 @@ pub function enabled(d: ui.DirectDiscovery): bool {
   if let ui.Disabled = d {
     return false;
   }
-  return true;
+  true
 }
 
 // The state of the search after a request to discover peers.
 pub function discovery(started: bool): ui.DirectDiscovery {
-  return if started { ui.Searching } else { ui.RequestFailed };
+  if started { ui.Searching } else { ui.RequestFailed }
 }
 
 // True when the app asks again for peers because the last request failed.
@@ -44,7 +44,7 @@ pub function retries(d: ui.DirectDiscovery): bool {
   if let ui.RequestFailed = d {
     return true;
   }
-  return false;
+  false
 }
 
 // The broadcast address of the group's subnet, a.b.c.255 for the owner
@@ -71,13 +71,13 @@ pub function same_owner(previous: Option[net.IpAddr], current: Option[net.IpAddr
   let Some(after) = current else {
     return false;
   };
-  return before.eq(after);
+  before.eq(after)
 }
 
 // The membership of the phone in the formed group `g`: the owner leads.
 pub function membership(g: p2p.Group): Membership {
   let role = if g.owner { lan.ROLE_LEAD } else { lan.ROLE_FOLLOW };
-  return Membership { role: role, owner: net.ip_parse(g.owner_address).ok(), broadcast: subnet_broadcast(g.owner_address) };
+  Membership { role: role, owner: net.ip_parse(g.owner_address).ok(), broadcast: subnet_broadcast(g.owner_address) }
 }
 
 // The change that the group `g` makes to a phone with `role` in the group of
@@ -93,13 +93,13 @@ pub function change(role: i32, owner: Option[net.IpAddr], listening: bool, g: p2
   if g.owner && !listening {
     return Relisten;
   }
-  return Same;
+  Same
 }
 
 // True when the phone has a group state to close: a role, a control stream
 // or a listening socket.
 pub function has_group(role: i32, streaming: bool, listening: bool): bool {
-  return role != lan.ROLE_ANY || streaming || listening;
+  role != lan.ROLE_ANY || streaming || listening
 }
 
 // The first peer of the page that shows when a new list of `count` peers
@@ -109,13 +109,13 @@ pub function kept_start(start: i32, count: i32): i32 {
   if count <= screen.PEER_ROWS || start >= count {
     return 0;
   }
-  return start;
+  start
 }
 
 // True when the list has more than one page, so that its last row turns
 // the page.
 pub function paged(count: i32): bool {
-  return count > screen.PEER_ROWS;
+  count > screen.PEER_ROWS
 }
 
 // The peers on the page that starts at `start`.
@@ -124,7 +124,7 @@ pub function page(peers: p2p.Peer[], start: i32): p2p.Peer[] {
   for k in start..screen.peer_page_end(start, peers.len()) {
     out = out.append(peers[k]);
   }
-  return out;
+  out
 }
 
 // The peer `k` that an invitation goes to, or None when the list does not
@@ -133,10 +133,10 @@ pub function invitee(peers: p2p.Peer[], k: i32): Option[p2p.Peer] {
   if k < 0 || k >= peers.len() {
     return None;
   }
-  return Some(peers[k]);
+  Some(peers[k])
 }
 
 // True when this phone invited the peer `p` and the peer did not answer.
 pub function invited(p: p2p.Peer): bool {
-  return p.status == INVITED;
+  p.status == INVITED
 }

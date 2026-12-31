@@ -49,8 +49,8 @@ class Gen:
     def body(self):
         return "\n".join(self.lines)
 
-def fe_return(out):
-    return "  return Fe { l0: %s, l1: %s, l2: %s, l3: %s };" % tuple(out)
+def fe_value(out):
+    return "  Fe { l0: %s, l1: %s, l2: %s, l3: %s }" % tuple(out)
 
 # run evaluates an emitted function: `fes` maps an Fe parameter's name to its
 # value and `words` a u64 parameter's. It answers what the function returns.
@@ -66,10 +66,10 @@ def run(fn_src, fes, words=None):
         m = re.match(r"  let (\w+) = (.*);$", line)
         if m:
             env[m.group(1)] = ev(m.group(2), env)
-        m = re.match(r"  return Fe \{ l0: (.*), l1: (.*), l2: (.*), l3: (.*) \};$", line)
+        m = re.match(r"  Fe \{ l0: (.*), l1: (.*), l2: (.*), l3: (.*) \}$", line)
         if m:
             ret = sum(ev(m.group(k + 1), env) << (64 * k) for k in range(4))
-        m = re.match(r"  return (\w+);$", line)
+        m = re.match(r"  (\w+)$", line)
         if m:
             ret = env[m.group(1)]
     return ret

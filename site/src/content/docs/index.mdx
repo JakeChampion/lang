@@ -200,7 +200,7 @@ import "std/result";
 
 function double(s: string): Option[i32] {
     let n: i32 = s.parse[i32]().ok()?;   // returns None early if the parse fails
-    return Some(n * 2);
+    Some(n * 2)
 }
 ```
 

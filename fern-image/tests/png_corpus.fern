@@ -6,11 +6,11 @@ import "../packages/pixels/pixels";
 import "std/i32";
 
 function error_name(error: png.PngError): string {
-  return match error { png.Signature => "signature", png.Truncated => "truncated", png.Length => "length", png.Crc => "crc", png.Order => "order", png.Unsupported => "unsupported", png.Dimensions => "dimensions", png.Limit => "limit", png.Compressed => "compressed", png.Scanline => "scanline" };
+  match error { png.Signature => "signature", png.Truncated => "truncated", png.Length => "length", png.Crc => "crc", png.Order => "order", png.Unsupported => "unsupported", png.Dimensions => "dimensions", png.Limit => "limit", png.Compressed => "compressed", png.Scanline => "scanline" }
 }
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function row_bytes(data: [u8], first: i32, count: i32, limits: pixels.Limits, incremental: bool): Result[u8[], png.RowError[string]] {
@@ -23,17 +23,17 @@ function row_bytes(data: [u8], first: i32, count: i32, limits: pixels.Limits, in
     for byte in row.data {
       bytes = bytes.append(byte);
     }
-    return Ok(bytes);
+    Ok(bytes)
   };
   let result = if incremental { png.fold_incremental_rows(data, first, count, limits, png.default_row_limits(), never_cancel, seed, consume) } else { png.fold_rows(data, first, count, limits, png.default_row_limits(), never_cancel, seed, consume) };
   let value = result?;
-  return Ok(value.value);
+  Ok(value.value)
 }
 
 function rejected_rows(data: [u8], limits: pixels.Limits, incremental: bool): string {
   let consume = (value: i32, _row: pixels.Image): Result[i32, string] => Ok(value);
   let result = if incremental { png.fold_incremental_rows(data, 0, 1, limits, png.default_row_limits(), never_cancel, 0, consume) } else { png.fold_rows(data, 0, 1, limits, png.default_row_limits(), never_cancel, 0, consume) };
-  return match result { Err(png.RowCodec(error)) => error_name(error), _ => "unexpected" };
+  match result { Err(png.RowCodec(error)) => error_name(error), _ => "unexpected" }
 }
 
 function provider_error_name(message: string): string {
@@ -42,7 +42,7 @@ function provider_error_name(message: string): string {
       return error_name(error);
     }
   }
-  return "unexpected";
+  "unexpected"
 }
 
 function rejected_provider(data: u8[], limits: pixels.Limits, incremental: bool): string {
@@ -52,7 +52,7 @@ function rejected_provider(data: u8[], limits: pixels.Limits, incremental: bool)
     return "unexpected";
   };
   let consume = (value: i32, _row: pixels.Image): Result[i32, string] => Ok(value);
-  return match pipeline.fold_rows_fused(graph, 0, 1, pipeline.default_limits(), cache, never_cancel, 0, consume) { Err(pipeline.GraphFailure(pipeline.ProviderFailure(e))) => provider_error_name(e), _ => "unexpected" };
+  match pipeline.fold_rows_fused(graph, 0, 1, pipeline.default_limits(), cache, never_cancel, 0, consume) { Err(pipeline.GraphFailure(pipeline.ProviderFailure(e))) => provider_error_name(e), _ => "unexpected" }
 }
 
 function graph_bytes(graph: pipeline.Graph, height: i32, cache: i32, fused: bool): Result[u8[], string] {
@@ -65,10 +65,10 @@ function graph_bytes(graph: pipeline.Graph, height: i32, cache: i32, fused: bool
     for byte in row.data {
       bytes = bytes.append(byte);
     }
-    return Ok(bytes);
+    Ok(bytes)
   };
   let result = if fused { pipeline.fold_rows_fused(graph, 0, height, pipeline.default_limits(), cache, never_cancel, seed, consume) } else { pipeline.fold_rows(graph, 0, height, pipeline.default_limits(), cache, never_cancel, seed, consume) };
-  return match result { Ok(v) => Ok(v.value), Err(_) => Err("graph execution") };
+  match result { Ok(v) => Ok(v.value), Err(_) => Err("graph execution") }
 }
 
 function inspect(path: string, index: i32): i32 {
@@ -150,7 +150,7 @@ function inspect(path: string, index: i32): i32 {
     return 20;
   }
   print(f"{prefix} status=ok width={image.layout.width} height={image.layout.height} channels={pixels.channels(image.layout.format)} first={first} count={count}");
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -164,5 +164,5 @@ function main(): i32 {
       return result;
     }
   }
-  return 0;
+  0
 }

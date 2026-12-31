@@ -30,7 +30,7 @@ func TestSelfHostFmtLintPaths(t *testing.T) {
 
 	t.Run("fmt-stdin", func(t *testing.T) {
 		out, errs, code := run(unformatted, "-fmt", "-")
-		if code != 0 || out != "function main(): i32 {\n  return 0;\n}\n" {
+		if code != 0 || out != "function main(): i32 {\n  0\n}\n" {
 			t.Errorf("exit %d, stdout %q, stderr %q", code, out, errs)
 		}
 	})
@@ -75,7 +75,7 @@ func TestSelfHostFmtLintPaths(t *testing.T) {
 		if _, errs, code := run("", "-fmt", "-w", "tree"); code != 0 {
 			t.Fatalf("exit %d, stderr %q", code, errs)
 		}
-		if got := string(mustRead(t, filepath.Join(dir, "tree", "sub", "b.fern"))); got != "function f(): i32 {\n  return 1;\n}\n" {
+		if got := string(mustRead(t, filepath.Join(dir, "tree", "sub", "b.fern"))); got != "function f(): i32 {\n  1\n}\n" {
 			t.Errorf("tree/sub/b.fern = %q after -w", got)
 		}
 		if got := string(mustRead(t, filepath.Join(dir, "tree", "notes.txt"))); got != "not a source\n" {

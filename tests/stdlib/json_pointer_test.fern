@@ -47,7 +47,7 @@ function ptr_str(doc: json.JsonValue, ptr: string): string {
 }
 
 function doc_main(): json.JsonValue {
-  return json.parse("{\"user\":{\"id\":42,\"tags\":[\"a\",\"b\",\"c\"]}}").unwrap_or(JNull);
+  json.parse("{\"user\":{\"id\":42,\"tags\":[\"a\",\"b\",\"c\"]}}").unwrap_or(JNull)
 }
 
 function test_whole_doc(): test.TestOutcome {
@@ -69,7 +69,7 @@ function test_whole_doc(): test.TestOutcome {
 }
 
 function test_nested_object(): test.TestOutcome {
-  return test.assert_eq(ptr_num(doc_main(), "/user/id"), "42");
+  test.assert_eq(ptr_num(doc_main(), "/user/id"), "42")
 }
 
 function test_array_index(): test.TestOutcome {
@@ -80,19 +80,19 @@ function test_array_index(): test.TestOutcome {
   if ptr_str(d, "/user/tags/2") != "c" {
     return test.fail("index 2");
   }
-  return test.assert_eq(ptr_str(d, "/user/tags/1"), "b");
+  test.assert_eq(ptr_str(d, "/user/tags/1"), "b")
 }
 
 function test_missing_key(): test.TestOutcome {
-  return test.assert_eq(ptr_num(doc_main(), "/user/nope"), "<none>");
+  test.assert_eq(ptr_num(doc_main(), "/user/nope"), "<none>")
 }
 
 function test_array_out_of_range(): test.TestOutcome {
-  return test.assert_eq(ptr_str(doc_main(), "/user/tags/9"), "<none>");
+  test.assert_eq(ptr_str(doc_main(), "/user/tags/9"), "<none>")
 }
 
 function test_descend_into_scalar(): test.TestOutcome {
-  return test.assert_eq(ptr_num(doc_main(), "/user/id/x"), "<none>");
+  test.assert_eq(ptr_num(doc_main(), "/user/id/x"), "<none>")
 }
 
 function test_bad_array_index(): test.TestOutcome {
@@ -100,11 +100,11 @@ function test_bad_array_index(): test.TestOutcome {
   if ptr_str(d, "/user/tags/x") != "<none>" {
     return test.fail("non-numeric index");
   }
-  return test.assert_eq(ptr_str(d, "/user/tags/01"), "<none>");
+  test.assert_eq(ptr_str(d, "/user/tags/01"), "<none>")
 }
 
 function test_must_start_with_slash(): test.TestOutcome {
-  return test.assert_eq(ptr_num(doc_main(), "user/id"), "<none>");
+  test.assert_eq(ptr_num(doc_main(), "user/id"), "<none>")
 }
 
 function test_escaped_keys(): test.TestOutcome {
@@ -113,20 +113,20 @@ function test_escaped_keys(): test.TestOutcome {
   if ptr_num(d, "/a~1b") != "1" {
     return test.fail("~1 (slash) escape");
   }
-  return test.assert_eq(ptr_num(d, "/m~0n"), "2");
+  test.assert_eq(ptr_num(d, "/m~0n"), "2")
 }
 
 function test_empty_key(): test.TestOutcome {
   // "/" refers to the value at the empty-string key.
   let d = json.parse("{\"\":7}").unwrap_or(JNull);
-  return test.assert_eq(ptr_num(d, "/"), "7");
+  test.assert_eq(ptr_num(d, "/"), "7")
 }
 
 function test_multibyte_key_with_escape(): test.TestOutcome {
   // Multibyte bytes around a ~1 escape pass through the byte-level
   // unescape intact: token "é~1ü" decodes to the key "é/ü".
   let d = json.parse("{\"é/ü\":3}").unwrap_or(JNull);
-  return test.assert_eq(ptr_num(d, "/é~1ü"), "3");
+  test.assert_eq(ptr_num(d, "/é~1ü"), "3")
 }
 
 function main(): i32 {
@@ -142,5 +142,5 @@ function main(): i32 {
   r = r.it("escaped keys ~1 ~0", test_escaped_keys);
   r = r.it("empty key", test_empty_key);
   r = r.it("multibyte key with escape", test_multibyte_key_with_escape);
-  return r.finish();
+  r.finish()
 }

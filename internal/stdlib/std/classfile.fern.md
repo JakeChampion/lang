@@ -92,11 +92,11 @@ impl error.Error for ClassError {}
 impl cmp.Display for ClassError {}
 
 pub function (e: ClassError) message(): string {
-  return "classfile: " + e.reason + " at byte " + e.offset.to_string();
+  "classfile: " + e.reason + " at byte " + e.offset.to_string()
 }
 
 pub function (e: ClassError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -132,7 +132,7 @@ pub const ENUM: i32 = 0x4000;
 
 // True when the access flags `access` have the bit `flag`.
 pub function has(access: i32, flag: i32): bool {
-  return (access & flag) != 0;
+  (access & flag) != 0
 }
 ```
 
@@ -204,10 +204,10 @@ pub function (c: Class) class_at(index: i32): Option[string] {
   if index <= 0 || index >= c.pool.len() {
     return None;
   }
-  return match c.pool[index] {
+  match c.pool[index] {
     ClassOf(n) => Some(n),
     _ => None,
-  };
+  }
 }
 
 // The field or the method of the constant `index`, or None when it is
@@ -216,12 +216,12 @@ pub function (c: Class) ref_at(index: i32): Option[Ref] {
   if index <= 0 || index >= c.pool.len() {
     return None;
   }
-  return match c.pool[index] {
+  match c.pool[index] {
     FieldRef(r) => Some(r),
     MethodRef(r) => Some(r),
     InterfaceRef(r) => Some(r),
     _ => None,
-  };
+  }
 }
 ```
 
@@ -242,12 +242,12 @@ pub function (t: Type) descriptor(): string {
   for _ in 0..t.dims {
     out += "[";
   }
-  return if t.base == "L" { out + "L" + t.class + ";" } else { out + t.base };
+  if t.base == "L" { out + "L" + t.class + ";" } else { out + t.base }
 }
 
 // The letter of a primitive type, or "" for a byte that is not one.
 function primitive(c: u8): string {
-  return match c as i32 {
+  match c as i32 {
     90 => "Z",
     66 => "B",
     67 => "C",
@@ -257,7 +257,7 @@ function primitive(c: u8): string {
     70 => "F",
     68 => "D",
     _ => "",
-  };
+  }
 }
 
 // The type that starts at byte `at` of `d`, and the offset after it.
@@ -277,7 +277,7 @@ function type_at(d: [u8], at: i32): Option[(Type, i32)] {
   let Some((name, next)) = class_at(d, i) else {
     return None;
   };
-  return Some((Type { base: "L", class: name, dims: dims }, next));
+  Some((Type { base: "L", class: name, dims: dims }, next))
 }
 
 // The name of the class whose "L" is at byte `at` of `d`, and the offset
@@ -293,7 +293,7 @@ function class_at(d: [u8], at: i32): Option[(string, i32)] {
   let Ok(name) = utf8.from_bytes(d[at + 1:end]) else {
     return None;
   };
-  return Some((name, end + 1));
+  Some((name, end + 1))
 }
 
 // The type of the descriptor `descriptor` of a field.
@@ -305,7 +305,7 @@ pub function field_type(descriptor: string): Option[Type] {
   if next != d.len() {
     return None;
   }
-  return Some(t);
+  Some(t)
 }
 
 // The parameters and the result of the descriptor `descriptor` of a
@@ -333,7 +333,7 @@ pub function signature(descriptor: string): Option[Signature] {
   if end != d.len() {
     return None;
   }
-  return Some(Signature { params: params, result: result });
+  Some(Signature { params: params, result: result })
 }
 ```
 
@@ -344,15 +344,15 @@ A class file holds each number with its high byte first.
 ```fern
 <<bytes>>=
 function be16(b: [u8], i: i32): i32 {
-  return b[i] as i32 << 8 | b[i + 1] as i32;
+  b[i] as i32 << 8 | b[i + 1] as i32
 }
 
 function be32(b: [u8], i: i32): i32 {
-  return be16(b, i) << 16 | be16(b, i + 2);
+  be16(b, i) << 16 | be16(b, i + 2)
 }
 
 function be64(b: [u8], i: i32): i64 {
-  return be32(b, i) as i64 << 32 | be32(b, i + 4) as i64 & 0xffffffff;
+  be32(b, i) as i64 << 32 | be32(b, i + 4) as i64 & 0xffffffff
 }
 
 // Checks that `b` has `n` bytes at `at`.
@@ -360,7 +360,7 @@ function need(b: [u8], at: i32, n: i32): Result[i32, ClassError] {
   if n < 0 || at > b.len() - n {
     return Err(ClassError { offset: at, reason: "the bytes end inside the class" });
   }
-  return Ok(at);
+  Ok(at)
 }
 
 // Converts a class-file string and reports errors at the constant pool entry.
@@ -369,7 +369,7 @@ function standard(m: [u8], at: i32): Result[string, ClassError] {
   let Ok(text) = utf8.from_bytes(out) else {
     return Err(ClassError { offset: at, reason: "the text is not modified UTF-8" });
   };
-  return Ok(text);
+  Ok(text)
 }
 ```
 
@@ -406,7 +406,7 @@ function fixed_size(tag: i32): i32 {
   if tag < 0 || tag >= sizes.len() {
     return -1;
   }
-  return sizes[tag];
+  sizes[tag]
 }
 
 // The number of bytes after the tag of the constant whose tag is at `p`.
@@ -423,7 +423,7 @@ function constant_size(b: [u8], p: i32): Result[i32, ClassError] {
     return Err(ClassError { offset: p, reason: "the constant has an unknown tag" });
   }
   let all = need(b, p + 1, size)?;
-  return Ok(size);
+  Ok(size)
 }
 
 function read_pool(b: [u8]): Result[Pool, ClassError] {
@@ -447,7 +447,7 @@ function read_pool(b: [u8]): Result[Pool, ClassError] {
     }
     p += 1 + size;
   }
-  return Ok(Pool { tags: tags, at: at, end: p });
+  Ok(Pool { tags: tags, at: at, end: p })
 }
 
 // The offset of the bytes of constant `index`, which must have the tag
@@ -456,17 +456,17 @@ function entry(pool: Pool, index: i32, tag: i32, from: i32): Result[i32, ClassEr
   if index <= 0 || index >= pool.tags.len() || pool.tags[index] != tag {
     return Err(ClassError { offset: from, reason: "the index does not point to a constant of the correct kind" });
   }
-  return Ok(pool.at[index]);
+  Ok(pool.at[index])
 }
 
 function text(b: [u8], pool: Pool, index: i32, from: i32): Result[string, ClassError] {
   let p = entry(pool, index, TAG_TEXT, from)?;
-  return standard(b[p + 2:p + 2 + be16(b, p)], p + 2);
+  standard(b[p + 2:p + 2 + be16(b, p)], p + 2)
 }
 
 function class_name(b: [u8], pool: Pool, index: i32, from: i32): Result[string, ClassError] {
   let p = entry(pool, index, TAG_CLASS, from)?;
-  return text(b, pool, be16(b, p), p);
+  text(b, pool, be16(b, p), p)
 }
 
 // The value of constant `index` for the attribute ConstantValue.
@@ -491,7 +491,7 @@ function value(b: [u8], pool: Pool, index: i32, from: i32): Result[Constant, Cla
   if tag == TAG_STRING {
     return Ok(Text(text(b, pool, be16(b, p), p)?));
   }
-  return Err(ClassError { offset: from, reason: "the index does not point to a constant of the correct kind" });
+  Err(ClassError { offset: from, reason: "the index does not point to a constant of the correct kind" })
 }
 
 // The reference of the field, the method or the interface method whose
@@ -499,13 +499,13 @@ function value(b: [u8], pool: Pool, index: i32, from: i32): Result[Constant, Cla
 function ref_of(b: [u8], pool: Pool, p: i32): Result[Ref, ClassError] {
   let class = class_name(b, pool, be16(b, p), p)?;
   let (name, descriptor) = name_type(b, pool, be16(b, p + 2), p + 2)?;
-  return Ok(Ref { class: class, name: name, descriptor: descriptor });
+  Ok(Ref { class: class, name: name, descriptor: descriptor })
 }
 
 // The name and the descriptor of the constant NameAndType `index`.
 function name_type(b: [u8], pool: Pool, index: i32, from: i32): Result[(string, string), ClassError] {
   let q = entry(pool, index, TAG_NAME_TYPE, from)?;
-  return Ok((text(b, pool, be16(b, q), q)?, text(b, pool, be16(b, q + 2), q + 2)?));
+  Ok((text(b, pool, be16(b, q), q)?, text(b, pool, be16(b, q + 2), q + 2)?))
 }
 
 // The constant `index` of the pool, decoded.
@@ -514,7 +514,7 @@ function name_type(b: [u8], pool: Pool, index: i32, from: i32): Result[(string, 
 function decoded(b: [u8], pool: Pool, index: i32): Result[Entry, ClassError] {
   let tag = pool.tags[index];
   let p = pool.at[index];
-  return match tag {
+  match tag {
     0 => Ok(Unused),
     1 => Ok(Utf8(standard(b[p + 2:p + 2 + be16(b, p)], p + 2)?)),
     3 => Ok(Int(be32(b, p))),
@@ -527,7 +527,7 @@ function decoded(b: [u8], pool: Pool, index: i32): Result[Entry, ClassError] {
     10 => Ok(MethodRef(ref_of(b, pool, p)?)),
     11 => Ok(InterfaceRef(ref_of(b, pool, p)?)),
     _ => decoded_late(b, pool, tag, p),
-  };
+  }
 }
 
 // The constant with the tag `tag` from 12 whose bytes start at `p`.
@@ -548,7 +548,7 @@ function decoded_late(b: [u8], pool: Pool, tag: i32, p: i32): Result[Entry, Clas
     return Ok(if tag == 17 { Dynamic(be16(b, p), name, descriptor) } else { InvokeDynamic(be16(b, p), name, descriptor) });
   }
   let name = text(b, pool, be16(b, p), p)?;
-  return Ok(if tag == 19 { ModuleOf(name) } else { PackageOf(name) });
+  Ok(if tag == 19 { ModuleOf(name) } else { PackageOf(name) })
 }
 
 // Each constant of the pool, decoded, by index.
@@ -557,7 +557,7 @@ function entries(b: [u8], pool: Pool): Result[Entry[], ClassError] {
   for i in 0..pool.tags.len() {
     out = out.append(decoded(b, pool, i)?);
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -592,7 +592,7 @@ function member(b: [u8], pool: Pool, at: i32): Result[Member, ClassError] {
     throws = if attribute == "Exceptions" { body } else { throws };
     q = body + size;
   }
-  return Ok(Member { name: name, descriptor: descriptor, access: be16(b, p), constant: constant, constant_at: constant_at, code: code, throws: throws, next: q });
+  Ok(Member { name: name, descriptor: descriptor, access: be16(b, p), constant: constant, constant_at: constant_at, code: code, throws: throws, next: q })
 }
 
 // The attribute Code at `at`: the sizes, the bytecode and the handlers.
@@ -609,13 +609,13 @@ function code_of(b: [u8], pool: Pool, at: i32): Result[Code, ClassError] {
     handlers = handlers.append(Handler { start: be16(b, e), end: be16(b, e + 2), target: be16(b, e + 4), catch_type: catch_type });
   }
   let none: u8[] = [];
-  return Ok(Code { max_stack: be16(b, at), max_locals: be16(b, at + 2), bytes: none.concat(b[start:start + size]), handlers: handlers });
+  Ok(Code { max_stack: be16(b, at), max_locals: be16(b, at + 2), bytes: none.concat(b[start:start + size]), handlers: handlers })
 }
 
 function method(b: [u8], pool: Pool, m: Member): Result[Method, ClassError] {
   let code = if m.code < 0 { None } else { Some(code_of(b, pool, m.code)?) };
   let throws = if m.throws < 0 { [] } else { names(b, pool, m.throws + 2, be16(b, m.throws))? };
-  return Ok(Method { name: m.name, descriptor: m.descriptor, access: m.access, code: code, throws: throws });
+  Ok(Method { name: m.name, descriptor: m.descriptor, access: m.access, code: code, throws: throws })
 }
 
 // The bootstrap methods of the attributes of the class at `at`.
@@ -631,7 +631,7 @@ function bootstraps_of(b: [u8], pool: Pool, at: i32): Result[Bootstrap[], ClassE
     }
     q = body + size;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The list of the attribute BootstrapMethods at `at`.
@@ -649,7 +649,7 @@ function bootstrap_list(b: [u8], at: i32): Result[Bootstrap[], ClassError] {
     out = out.append(Bootstrap { method: be16(b, q), args: args });
     q = list + 2 * n;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function field(b: [u8], pool: Pool, m: Member): Result[Field, ClassError] {
@@ -657,7 +657,7 @@ function field(b: [u8], pool: Pool, m: Member): Result[Field, ClassError] {
     return Ok(Field { name: m.name, descriptor: m.descriptor, access: m.access, constant: None });
   }
   let v = value(b, pool, m.constant, m.constant_at)?;
-  return Ok(Field { name: m.name, descriptor: m.descriptor, access: m.access, constant: Some(v) });
+  Ok(Field { name: m.name, descriptor: m.descriptor, access: m.access, constant: Some(v) })
 }
 ```
 
@@ -672,7 +672,7 @@ function names(b: [u8], pool: Pool, at: i32, count: i32): Result[string[], Class
   for k in 0..count {
     out = out.append(class_name(b, pool, be16(b, at + 2 * k), at + 2 * k)?);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The members of the list whose count is at `at`. A class file has a list
@@ -685,7 +685,7 @@ function members(b: [u8], pool: Pool, at: i32): Result[Member[], ClassError] {
     q = m.next;
     out = out.append(m);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The offset after the list `list`, which starts at `at`.
@@ -693,7 +693,7 @@ function after(list: Member[], at: i32): i32 {
   if list.len() == 0 {
     return at + 2;
   }
-  return list[list.len() - 1].next;
+  list[list.len() - 1].next
 }
 
 function fields_of(b: [u8], pool: Pool, list: Member[]): Result[Field[], ClassError] {
@@ -701,7 +701,7 @@ function fields_of(b: [u8], pool: Pool, list: Member[]): Result[Field[], ClassEr
   for m in list {
     out = out.append(field(b, pool, m)?);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The name of the parent whose index is at `at`. The index 0 is for
@@ -710,7 +710,7 @@ function parent_name(b: [u8], pool: Pool, at: i32): Result[string, ClassError] {
   if be16(b, at) == 0 {
     return Ok("");
   }
-  return class_name(b, pool, be16(b, at), at);
+  class_name(b, pool, be16(b, at), at)
 }
 
 // The class of the class file `bytes`.
@@ -730,6 +730,6 @@ pub function parse(bytes: [u8]): Result[Class, ClassError] {
     methods = methods.append(method(bytes, pool, m)?);
   }
   let bootstraps = bootstraps_of(bytes, pool, after(method_list, methods_at))?;
-  return Ok(Class { name: name, parent: parent, interfaces: interfaces, access: be16(bytes, p), version: be16(bytes, 6), fields: fields, methods: methods, pool: entries(bytes, pool)?, bootstraps: bootstraps });
+  Ok(Class { name: name, parent: parent, interfaces: interfaces, access: be16(bytes, p), version: be16(bytes, 6), fields: fields, methods: methods, pool: entries(bytes, pool)?, bootstraps: bootstraps })
 }
 ```

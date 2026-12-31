@@ -35,7 +35,7 @@ function allocation(h: header.Header): Allocation {
     }
   }
   let stereo = if h.mode == 3 { 0 } else if h.mode == 1 { 4 * (h.mode_ext + 1) } else { 32 };
-  return Allocation { bands: bands, stereo: if stereo < bands { stereo } else { bands }, family: family };
+  Allocation { bands: bands, stereo: if stereo < bands { stereo } else { bands }, family: family }
 }
 
 function code_table(family: i32, band: i32): (i32, i32) {
@@ -54,7 +54,7 @@ function code_table(family: i32, band: i32): (i32, i32) {
   if band < 11 {
     return (16, 4);
   }
-  return if band < 23 { (32, 3) } else { (40, 2) };
+  if band < 23 { (32, 3) } else { (40, 2) }
 }
 
 function bitalloc(input: [u8], b: bits.Bits, shape: Allocation, own output: u8[]): (bits.Bits, u8[]) {
@@ -71,7 +71,7 @@ function bitalloc(input: [u8], b: bits.Bits, shape: Allocation, own output: u8[]
     }
     output = output.with(band * 2, left).with(band * 2 + 1, if shape.stereo == 0 { 0u8 } else { right });
   }
-  return (b, output);
+  (b, output)
 }
 
 function scale_codes(input: [u8], b: bits.Bits, allocation: [u8], bands: i32, own codes: u8[]): (bits.Bits, u8[]) {
@@ -82,7 +82,7 @@ function scale_codes(input: [u8], b: bits.Bits, allocation: [u8], bands: i32, ow
       codes = codes.with(i, code as u8);
     }
   }
-  return (b, codes);
+  (b, codes)
 }
 
 function factors(input: [u8], b: bits.Bits, allocation: [u8], codes: [u8], bands: i32, own output: f32[]): (bits.Bits, f32[]) {
@@ -99,11 +99,11 @@ function factors(input: [u8], b: bits.Bits, allocation: [u8], codes: [u8], bands
       output = output.with(i * 3 + part, scale);
     }
   }
-  return (b, output);
+  (b, output)
 }
 
 pub function empty(): Scale {
-  return Scale { bands: 0, stereo: 0, allocation: __alloc_u8(64), factors: spectral.zeros(192), codes: __alloc_u8(64), protected: 0 };
+  Scale { bands: 0, stereo: 0, allocation: __alloc_u8(64), factors: spectral.zeros(192), codes: __alloc_u8(64), protected: 0 }
 }
 
 pub function read_into(input: [u8], h: header.Header, own previous: Scale): (Scale, Result[bits.Bits, pcm.AudioError]) {
@@ -119,7 +119,7 @@ pub function read_into(input: [u8], h: header.Header, own previous: Scale): (Sca
   if b2.bad || b3.bad {
     return (scale, Err(pcm.Truncated));
   }
-  return (scale, Ok(b3));
+  (scale, Ok(b3))
 }
 
 pub function read(input: [u8], h: header.Header): Result[(bits.Bits, Scale), pcm.AudioError] {
@@ -136,11 +136,11 @@ pub function read(input: [u8], h: header.Header): Result[(bits.Bits, Scale), pcm
   for band in shape.stereo..shape.bands {
     values = values.with(band * 2 + 1, 0u8);
   }
-  return Ok((b3, Scale { bands: shape.bands, stereo: shape.stereo, allocation: values, factors: scales, codes: codes, protected: b2.pos }));
+  Ok((b3, Scale { bands: shape.bands, stereo: shape.stereo, allocation: values, factors: scales, codes: codes, protected: b2.pos }))
 }
 
 pub function (value: Scale) protected_bits(): i32 {
-  return value.protected;
+  value.protected
 }
 
 function samples(input: [u8], b: bits.Bits, ba: i32, own output: f32[], at: i32): Result[(bits.Bits, f32[]), pcm.AudioError] {
@@ -176,11 +176,11 @@ function samples(input: [u8], b: bits.Bits, ba: i32, own output: f32[], at: i32)
   if b.bad {
     return Err(pcm.Truncated);
   }
-  return Ok((b, output));
+  Ok((b, output))
 }
 
 pub function granule(input: [u8], b: bits.Bits, scale: Scale, part: i32): Result[(bits.Bits, f32[]), pcm.AudioError] {
-  return granule_into(input, b, scale, part, spectral.zeros(1152));
+  granule_into(input, b, scale, part, spectral.zeros(1152))
 }
 
 function clear_inactive(scale: Scale, own output: f32[]): f32[] {
@@ -194,7 +194,7 @@ function clear_inactive(scale: Scale, own output: f32[]): f32[] {
       }
     }
   }
-  return output;
+  output
 }
 
 @inline
@@ -227,10 +227,10 @@ pub function granule_into(input: [u8], b: bits.Bits, scale: Scale, part: i32, ow
       output = __f32x4_with(output, 576 + at, __f32x4_load(output, 576 + at) * right);
     }
   }
-  return Ok((b, output));
+  Ok((b, output))
 }
 
 pub function checksum(header: [u8], input: [u8], count: i32): i32 {
-  return crc.checksum(header, input, count);
+  crc.checksum(header, input, count)
 }
 ```

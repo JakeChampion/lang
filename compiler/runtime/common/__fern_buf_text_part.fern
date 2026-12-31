@@ -25,5 +25,5 @@ function __fern_buf_text_part(data: usize, pos: i32, n: i32): i32 {
   if used == width {
     return used;
   }
-  return -used;
+  -used
 }

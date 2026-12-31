@@ -16,7 +16,7 @@ import "./pace";
 pub struct Touch { events: i32, places: i32, soonest_ns: i64, latest_ns: i64, starved: i32, most: i32 }
 
 pub function no_touch(): Touch {
-  return Touch { events: 0, places: 0, soonest_ns: 0i64, latest_ns: 0i64, starved: 0, most: 0 };
+  Touch { events: 0, places: 0, soonest_ns: 0i64, latest_ns: 0i64, starved: 0, most: 0 }
 }
 
 // The touches with one more event of `places` places of its first pointer
@@ -26,12 +26,12 @@ pub function (t: Touch) read(places: i32, pointers: i32, wait_ns: i64): Touch {
   if t.events > 0 {
     soonest = t.soonest_ns.min(wait_ns);
   }
-  return Touch { ...t, events: t.events + 1, places: t.places + places, soonest_ns: soonest, latest_ns: t.latest_ns.max(wait_ns), most: t.most.max(pointers) };
+  Touch { ...t, events: t.events + 1, places: t.places + places, soonest_ns: soonest, latest_ns: t.latest_ns.max(wait_ns), most: t.most.max(pointers) }
 }
 
 // The touches with one more frame after the lag of the fingers got longer.
 pub function (t: Touch) starved_frame(): Touch {
-  return Touch { ...t, starved: t.starved + 1 };
+  Touch { ...t, starved: t.starved + 1 }
 }
 
 // What the app knows after one second of frames. `work` is the pixels that
@@ -41,13 +41,13 @@ pub struct Facts { second: pace.Second, touch: Touch, work: i64, priority: bool 
 
 // The frame rate, for the top of the dialog.
 pub function header(s: pace.Second): string {
-  return s.fps.to_string() + " fps";
+  s.fps.to_string() + " fps"
 }
 
 // A time in milliseconds with one decimal.
 function ms(ns: i64): string {
   let tenths = (ns + 50000i64) / 100000i64;
-  return (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string() + " ms";
+  (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string() + " ms"
 }
 
 // The lines of the details of the dialog.
@@ -85,7 +85,7 @@ pub function details(f: Facts): string[] {
   if !f.priority {
     thread = "Loop: normal priority, the phone refused more";
   }
-  return [display, shown, touch, gpu, thread];
+  [display, shown, touch, gpu, thread]
 }
 
 // The lines of the log for one second of frames: the frame rate, and the
@@ -96,5 +96,5 @@ pub function log_lines(f: Facts): string[] {
   if t.events > 0 {
     lines = lines.append("touch " + t.events.to_string() + " events, " + t.places.to_string() + " places, read " + (t.soonest_ns / 1000i64).to_string() + " to " + (t.latest_ns / 1000i64).to_string() + " us after their time, " + t.starved.to_string() + " frames with an old place, " + t.most.to_string() + " fingers at most");
   }
-  return lines;
+  lines
 }

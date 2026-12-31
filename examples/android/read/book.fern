@@ -89,13 +89,13 @@ function head_of(d: xml.Document): Option[i32] {
       return Some(n);
     }
   }
-  return None;
+  None
 }
 
 // True for a `link` element of a style sheet that is not an alternative.
 function links_sheet(d: xml.Document, n: i32): bool {
   let rel = " " + d.attribute(n, "rel").unwrap_or("").to_lower() + " ";
-  return d.has_local(n, "link") && rel.contains(" stylesheet ") && !rel.contains(" alternate ");
+  d.has_local(n, "link") && rel.contains(" stylesheet ") && !rel.contains(" alternate ")
 }
 
 // The style sheets of the document `d` of the file `path`, in the order
@@ -120,7 +120,7 @@ function sheets_of(b: epub.Book, path: string, d: xml.Document): (css.Stylesheet
       }
     }
   }
-  return (out, files);
+  (out, files)
 }
 
 // The font of the bytes of a font file: an OpenType font, or such a font
@@ -129,7 +129,7 @@ pub function font_of(bytes: u8[]): Option[truetype.Font] {
   if !woff.is_woff(bytes) {
     return truetype.parse(bytes);
   }
-  return truetype.parse(woff.decode(bytes).ok()?);
+  truetype.parse(woff.decode(bytes).ok()?)
 }
 
 // The font of the first source of `face` that is a font file of the
@@ -143,7 +143,7 @@ function loaded_face(b: epub.Book, file: string, face: css.FontFace): Option[tru
       }
     }
   }
-  return None;
+  None
 }
 
 function has_face(fonts: page.Fonts, family: string, weight: i32, italic: bool): bool {
@@ -153,13 +153,13 @@ function has_face(fonts: page.Fonts, family: string, weight: i32, italic: bool):
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The weight of `face` in a table of fonts: 400 for a face with a range
 // of weights that has 400, and the lightest weight of a different face.
 function weight_of(face: css.FontFace): i32 {
-  return if face.lightest <= 400 && face.heaviest >= 400 { 400 } else { face.lightest };
+  if face.lightest <= 400 && face.heaviest >= 400 { 400 } else { face.lightest }
 }
 
 // `fonts` with the font of each `@font-face` rule of `sheets` that
@@ -178,7 +178,7 @@ function with_faces(b: epub.Book, own fonts: page.Fonts, sheets: css.Stylesheet[
       }
     }
   }
-  return fonts;
+  fonts
 }
 
 // The style of the app, which the style of a book can change: hyphens in
@@ -190,11 +190,11 @@ function styles_of(d: xml.Document, sheets: css.Stylesheet[], v: View): css.Styl
   for s in sheets {
     st = st.add(s, css.Author);
   }
-  return st.style(d);
+  st.style(d)
 }
 
 function no_picture(): Picture {
-  return Picture { width: 0, height: 0, file: [], figure: None };
+  Picture { width: 0, height: 0, file: [], figure: None }
 }
 
 // The size of the image of a PNG file, of a JPEG file, of a GIF file or
@@ -217,7 +217,7 @@ pub function picture(bytes: u8[]): Picture {
   if w <= 0 || h <= 0 || w as i64 * (h as i64) > MOST_PIXELS as i64 {
     return no_picture();
   }
-  return Picture { width: w, height: h, file: bytes, figure: None };
+  Picture { width: w, height: h, file: bytes, figure: None }
 }
 
 // The first frame of the WebP file `bytes`.
@@ -229,7 +229,7 @@ function webp_pixels(bytes: u8[]): Pixels {
     }
   };
   let _ = webp.visit_animation(bytes, keep);
-  return first.get();
+  first.get()
 }
 
 // The pixels of `p` for a draw at `w` by `h` pixels. A JPEG file gives the
@@ -253,7 +253,7 @@ pub function (p: Picture) pixels(w: i32, h: i32): Pixels {
   if let Ok(g) = gif.decode(p.file[:], MOST_PIXELS as i64) {
     return Pixels { width: g.width, height: g.height, bytes: g.pixels };
   }
-  return webp_pixels(p.file);
+  webp_pixels(p.file)
 }
 
 // An SVG picture at `w` by `h` pixels, or `None` for a picture of a
@@ -269,7 +269,7 @@ pub function (p: Picture) drawn(w: i32, h: i32): Option[svg.Picture] {
       images = images.append(svg.Image { source: f.names[k], width: width, height: height, rgba: bytes });
     }
   }
-  return Some(f.drawing.render(w, h, images));
+  Some(f.drawing.render(w, h, images))
 }
 
 // The bytes of a `data:` address without its first 5 characters.
@@ -280,7 +280,7 @@ function data_of(address: string): u8[] {
   if kind.trim().ends_with("base64") {
     return base64.decode(url.decode(data).without_chars(" \t\r\n")).unwrap_or([]);
   }
-  return url.decode_bytes(data);
+  url.decode_bytes(data)
 }
 
 // The name and the bytes of the file that the file `from` of the book
@@ -290,15 +290,15 @@ function file_at(b: epub.Book, from: string, reference: string): (string, u8[]) 
     return (from, data_of(address));
   }
   let (path, _) = epub.resolve(from, reference);
-  return (path, b.read_path(path).unwrap_or([]));
+  (path, b.read_path(path).unwrap_or([]))
 }
 
 // The text of a drawing in the fonts `fonts`.
 function writer(fonts: page.Fonts): (svg.Words) => svg.Written {
-  return (w: svg.Words): svg.Written => {
+  (w: svg.Words): svg.Written => {
     let o = fonts.outline(w.text, w.family, w.weight, w.italic, w.spacing, w.rtl);
-    return svg.Written { path: o.path, width: o.width, ascent: o.ascent, descent: o.descent };
-  };
+    svg.Written { path: o.path, width: o.width, ascent: o.ascent, descent: o.descent }
+  }
 }
 
 // The picture of a drawing in the file `path` of the book. An image of the
@@ -308,7 +308,7 @@ function figure(b: epub.Book, path: string, fonts: page.Fonts, drawing: svg.Draw
   let parts = names.map((name: string) => picture(file_at(b, path, name).1));
   let most = MOST_PIXELS as f64;
   let (w, h) = (drawing.width.min(most).ceil() as i32, drawing.height.min(most).ceil() as i32);
-  return Picture { width: w.max(1), height: h.max(1), file: [], figure: Some(Figure { drawing: drawing.with_writer(writer(fonts)), names: names, parts: parts }) };
+  Picture { width: w.max(1), height: h.max(1), file: [], figure: Some(Figure { drawing: drawing.with_writer(writer(fonts)), names: names, parts: parts }) }
 }
 
 // The picture that the file `from` of the book refers to by `reference`.
@@ -321,7 +321,7 @@ function picture_at(b: epub.Book, fonts: page.Fonts, from: string, reference: st
   let Ok(d) = xml.parse_bytes(bytes[:]) else {
     return p;
   };
-  return if d.has_local(d.root(), "svg") { figure(b, path, fonts, svg.source(d, []).drawing(d.root())) } else { p };
+  if d.has_local(d.root(), "svg") { figure(b, path, fonts, svg.source(d, []).drawing(d.root())) } else { p }
 }
 
 // The picture of each picture of the flow `f` of the document `d`, which
@@ -339,7 +339,7 @@ function pictures_of(b: epub.Book, path: string, fonts: page.Fonts, d: xml.Docum
     out = out.append(figure(b, path, fonts, source.drawing(p.node)));
     drawings = Some(source);
   }
-  return out;
+  out
 }
 
 // A width in CSS pixels that no column has.
@@ -349,15 +349,15 @@ const WIDE: f64 = 65536.0;
 // that has only the ratio of its sides is wider than the column. The
 // layout then gives it the width of the column.
 function natural(ps: Picture[]): page.Size[] {
-  return ps.map((p: Picture): page.Size => {
+  ps.map((p: Picture): page.Size => {
     let (w, h) = (p.width as f64, p.height as f64);
     if let Some(f) = p.figure {
       if f.drawing.stretches {
         return page.Size { width: WIDE, height: WIDE * f.drawing.height / f.drawing.width };
       }
     }
-    return page.Size { width: w, height: h };
-  });
+    page.Size { width: w, height: h }
+  })
 }
 
 // A document of the spine before it is on pages: the name of its file,
@@ -377,7 +377,7 @@ function source_of(b: epub.Book, k: i32, v: View): Result[Source, string] {
   let path = b.items[item].path;
   let (sheets, files) = sheets_of(b, path, d);
   let f = flow.flow(d, styles_of(d, sheets, v), flow.options(v.width).with_height(v.height).in_language(b.metadata.language));
-  return Ok(Source { path: path, document: d, sheets: sheets, files: files, flow: f });
+  Ok(Source { path: path, document: d, sheets: sheets, files: files, flow: f })
 }
 
 // The document `k` of the spine of `b` on pages of the size `v`.
@@ -386,7 +386,7 @@ pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[C
   let all = with_faces(b, page.Fonts { ...fonts }, sheets, files, v);
   let pictures = pictures_of(b, path, all, document, sheets, flow);
   let shaped = page.shape(flow, all, natural(pictures), page.layout(v.width, v.height));
-  return Ok(Chapter { spine: k, path: path, language: b.metadata.language, document: document, sheets: sheets, fonts: all, pictures: pictures, shaped: shaped, pages: shaped.pages() });
+  Ok(Chapter { spine: k, path: path, language: b.metadata.language, document: document, sheets: sheets, fonts: all, pictures: pictures, shaped: shaped, pages: shaped.pages() })
 }
 
 // `c` on pages of the size `v`. Only the blocks that the new size changes
@@ -394,7 +394,7 @@ pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[C
 pub function (c: Chapter) resized(v: View): Chapter {
   let f = flow.flow(c.document, styles_of(c.document, c.sheets, v), flow.options(v.width).with_height(v.height).in_language(c.language));
   let shaped = page.shape_again(c.shaped, f, c.fonts, natural(c.pictures), page.layout(v.width, v.height));
-  return Chapter { ...c, shaped: shaped, pages: shaped.pages() };
+  Chapter { ...c, shaped: shaped, pages: shaped.pages() }
 }
 
 // The first document of the spine that is in the reading order and that
@@ -409,7 +409,7 @@ function loaded(b: epub.Book, fonts: page.Fonts, v: View, k: i32, step: i32): Op
     }
     i += step;
   }
-  return None;
+  None
 }
 
 // `r` at the page `k` of the chapter `c`. The reader keeps the fonts of
@@ -417,7 +417,7 @@ function loaded(b: epub.Book, fonts: page.Fonts, v: View, k: i32, step: i32): Op
 // progress stops.
 function (r: Reading) shown(c: Chapter, k: i32): Reading {
   let at = c.shaped.place(c.pages, k);
-  return Reading { ...r, fonts: c.fonts, chapter: c, page: k, anchor: at, missed: false, seek: 0 };
+  Reading { ...r, fonts: c.fonts, chapter: c, page: k, anchor: at, missed: false, seek: 0 }
 }
 
 // The book of the bytes of an EPUB file, at its first page.
@@ -427,12 +427,12 @@ pub function open(bytes: u8[], fonts: page.Fonts, v: View): Result[Reading, stri
     return Err("the book has no document that the app can read");
   };
   let first = c.shaped.place(c.pages, 0);
-  return Ok(Reading { book: b, fonts: c.fonts, view: v, chapter: c, page: 0, anchor: first, query: "", missed: false, seek: 0, from: 0 });
+  Ok(Reading { book: b, fonts: c.fonts, view: v, chapter: c, page: 0, anchor: first, query: "", missed: false, seek: 0, from: 0 })
 }
 
 // The count of the pages of the open chapter.
 pub function (r: Reading) count(): i32 {
-  return r.chapter.pages.count();
+  r.chapter.pages.count()
 }
 
 // The reader at the next page. The page after the last page of a chapter
@@ -445,7 +445,7 @@ pub function (r: Reading) next(): Reading {
   let Some(c) = loaded(r.book, r.fonts, r.view, r.chapter.spine + 1, 1) else {
     return r;
   };
-  return r.shown(c, 0);
+  r.shown(c, 0)
 }
 
 // The reader at the page before. The page before the first page of a
@@ -458,7 +458,7 @@ pub function (r: Reading) previous(): Reading {
   let Some(c) = loaded(r.book, r.fonts, r.view, r.chapter.spine - 1, -1) else {
     return r;
   };
-  return r.shown(c, c.pages.count() - 1);
+  r.shown(c, c.pages.count() - 1)
 }
 
 // The reader with pages of the size `v`, at the page that has the place
@@ -469,7 +469,7 @@ pub function (r: Reading) resized(v: View): Reading {
   }
   let c = r.chapter.resized(v);
   let k = c.shaped.page_at(c.pages, r.anchor);
-  return Reading { ...r, view: v, chapter: c, page: k };
+  Reading { ...r, view: v, chapter: c, page: k }
 }
 
 // The place of the item `item` of the book in its spine, or -1.
@@ -479,7 +479,7 @@ function spine_of(b: epub.Book, item: i32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The page of the element with the id `id` in `c`, or 0.
@@ -488,7 +488,7 @@ function page_of_id(c: Chapter, id: string): i32 {
   if id == "" || block < 0 || block >= c.shaped.source.blocks.len() {
     return 0;
   }
-  return c.pages.page_of(block);
+  c.pages.page_of(block)
 }
 
 // The reader at the element with the id `id` of the document `spine` of
@@ -501,7 +501,7 @@ function (r: Reading) at_id(spine: i32, id: string): Reading {
   let Ok(c) = chapter(r.book, spine, r.fonts, r.view) else {
     return r;
   };
-  return r.shown(c, page_of_id(c, id));
+  r.shown(c, page_of_id(c, id))
 }
 
 // The reader at the entry `k` of the table of contents of the book. An
@@ -512,7 +512,7 @@ pub function (r: Reading) at_entry(k: i32): Reading {
   }
   let point = r.book.toc[k];
   let spine = spine_of(r.book, point.item);
-  return if spine < 0 { r } else { r.at_id(spine, point.fragment) };
+  if spine < 0 { r } else { r.at_id(spine, point.fragment) }
 }
 
 // The target of the link of the row `row` of `c` at `px` units along the
@@ -525,7 +525,7 @@ function link_in(c: Chapter, row: i32, px: i32): string {
       return f.links[link];
     }
   }
-  return "";
+  ""
 }
 
 // The target of the link at the place (x, y) of the page that shows, or
@@ -543,7 +543,7 @@ pub function (r: Reading) link_at(x: f64, y: f64): string {
       return link_in(c, row, along);
     }
   }
-  return "";
+  ""
 }
 
 // The text of the rows of one block on a page, and the rectangle of the
@@ -573,28 +573,28 @@ function with_row(to: Part[], c: Chapter, row: i32, words: string, joined: bool)
   let bottom = (last.y + last.height).max(y + h);
   let text = last.text + (if joined { "" } else { " " }) + words;
   let all = Passage { text: text, x: left, y: top, width: right - left, height: bottom - top };
-  return to.take(n - 1).append(Part { ...to[n - 1], passage: all, to: end });
+  to.take(n - 1).append(Part { ...to[n - 1], passage: all, to: end })
 }
 
 // The passages of the page that shows, for a program that reads the page
 // aloud. A word that a hyphen breaks at the end of a row is one word in
 // the text.
 pub function (r: Reading) passages(): Passage[] {
-  return r.parts().map((p: Part): Passage => p.passage);
+  r.parts().map((p: Part): Passage => p.passage)
 }
 
 // The characters after which a sentence can end, and the marks that
 // can follow them in the sentence.
 function is_stop(c: i32): bool {
-  return c == 0x2E || c == 0x21 || c == 0x3F || c == 0x2026;
+  c == 0x2E || c == 0x21 || c == 0x3F || c == 0x2026
 }
 
 function is_closer(c: i32): bool {
-  return c == 0x22 || c == 0x27 || c == 0x29 || c == 0x5D || c == 0x201D || c == 0x2019 || c == 0xBB;
+  c == 0x22 || c == 0x27 || c == 0x29 || c == 0x5D || c == 0x201D || c == 0x2019 || c == 0xBB
 }
 
 function is_space(c: i32): bool {
-  return c == 0x20 || c == 0x0A || c == 0x09 || c == 0xA0;
+  c == 0x20 || c == 0x0A || c == 0x09 || c == 0xA0
 }
 
 // The words before a full stop that do not end a sentence.
@@ -608,7 +608,7 @@ function after_title(text: string, at: i32): bool {
   let from = word_start(text, 0, stop);
   let word = text[from:stop].unwrap_or("");
   let initial = word.len() == 1 && word[0] >= 0x41u8 && word[0] <= 0x5Au8;
-  return text[stop] == 0x2Eu8 && (initial || TITLES.contains(word));
+  text[stop] == 0x2Eu8 && (initial || TITLES.contains(word))
 }
 
 // The first byte of `text` at `at` or after it that is not a stop and
@@ -618,7 +618,7 @@ function past_marks(text: string, at: i32): i32 {
   while to < text.len() && (is_stop(char_at(text, to).0) || is_closer(char_at(text, to).0)) {
     to += char_at(text, to).1;
   }
-  return to;
+  to
 }
 
 // A sentence with no stop has this many bytes at most, to the next
@@ -643,7 +643,7 @@ function sentence_end(text: string, from: i32): i32 {
       return at;
     }
   }
-  return at;
+  at
 }
 
 // The sentences of `text`: for each, its first byte and the byte after
@@ -664,7 +664,7 @@ pub function sentences_of(text: string): (i32, i32)[] {
       from = end.max(from + 1);
     }
   }
-  return out;
+  out
 }
 
 // A part of the text of the page that a voice reads at one time. A
@@ -686,11 +686,11 @@ function language_at(f: flow.Flow, block: i32, at: i32): string {
       out = f.styles[f.runs[k].style].lang;
     }
   }
-  return out;
+  out
 }
 
 function squeezed(words: string): string {
-  return words.replace(" ", "").replace("\n", "").replace("\t", "").replace(SOFT_HYPHEN, "");
+  words.replace(" ", "").replace("\n", "").replace("\t", "").replace(SOFT_HYPHEN, "")
 }
 
 // The parts of the passage `k` of a page for a voice.
@@ -706,7 +706,7 @@ function sayings_of(f: flow.Flow, p: Part, k: i32): Saying[] {
     let range = Range { from: page.Place { block: p.block, at: p.from + a }, to: page.Place { block: p.block, at: p.from + b } };
     out = out.append(Saying { text: words, range: range, whole: -1, language: language_at(f, p.block, p.from + a) });
   }
-  return out;
+  out
 }
 
 // The text of the page that shows, in the parts that a voice reads: the
@@ -718,7 +718,7 @@ pub function (r: Reading) sayings(): Saying[] {
   for k in 0..parts.len() {
     out = out.concat(sayings_of(f, parts[k], k));
   }
-  return out;
+  out
 }
 
 // The rectangles of the part `s` of the page for a voice.
@@ -731,7 +731,7 @@ pub function (r: Reading) said(s: Saying): Box[] {
     return [];
   }
   let p = ps[s.whole];
-  return [Box { x: p.x, y: p.y, width: p.width, height: p.height }];
+  [Box { x: p.x, y: p.y, width: p.width, height: p.height }]
 }
 
 // The passages of the page that shows, each with its block and the
@@ -750,7 +750,7 @@ function (r: Reading) parts(): Part[] {
       joined = c.pages.lines[c.pages.first[c.pages.block[row]] + c.pages.line[row]].hyphen;
     }
   }
-  return out;
+  out
 }
 
 // The reader at the target of the link `href` of the open document. It
@@ -758,7 +758,7 @@ function (r: Reading) parts(): Part[] {
 pub function (r: Reading) followed(href: string): Option[Reading] {
   let (path, id) = epub.resolve(r.chapter.path, href);
   let spine = spine_of(r.book, r.book.find(path)?);
-  return if spine < 0 { None } else { Some(r.at_id(spine, id)) };
+  if spine < 0 { None } else { Some(r.at_id(spine, id)) }
 }
 
 // A place of a query in a flow: its block, and its first byte and the
@@ -770,7 +770,7 @@ struct Hit { block: i32, from: i32, to: i32 }
 function reach_of(f: flow.Flow, k: i32): (i32, i32) {
   let b = f.blocks[k];
   let (from, to) = (b.from.max(0), b.to.min(f.runs.len()));
-  return if from < to { (f.runs[from].from, f.runs[to - 1].to) } else { (0, 0) };
+  if from < to { (f.runs[from].from, f.runs[to - 1].to) } else { (0, 0) }
 }
 
 const SOFT_HYPHEN: string = "\u{00AD}";
@@ -784,7 +784,7 @@ function with_gaps(gaps: i32[], k: i32, start: bool): i32 {
   while n < gaps.len() && (gaps[n] - 2 * n < k || start && gaps[n] - 2 * n == k) {
     n += 1;
   }
-  return k + 2 * n;
+  k + 2 * n
 }
 
 // The places of `query` in the blocks `first` to `last` of `f`. A place
@@ -805,7 +805,7 @@ function hits_in(f: flow.Flow, query: string, first: i32, last: i32): Hit[] {
       out = out.append(Hit { block: k, from: from + with_gaps(gaps, at, true), to: from + with_gaps(gaps, at + wanted.len(), false) });
     }
   }
-  return out;
+  out
 }
 
 // A rectangle of the page that shows. The lengths are in CSS pixels
@@ -826,7 +826,7 @@ pub function (r: Reading) found(): Box[] {
       out = out.append(Box { x: b.x as f64 / 64.0, y: b.y as f64 / 64.0, width: b.width as f64 / 64.0, height: b.height as f64 / 64.0 });
     }
   }
-  return out;
+  out
 }
 
 // The page of the chapter `c` that a search goes to, or -1. The search
@@ -840,7 +840,7 @@ function page_with(c: Chapter, query: string, after: i32, forward: bool): i32 {
       found = k;
     }
   }
-  return found;
+  found
 }
 
 // The reader with the query `query`, at the first page of the open
@@ -862,12 +862,12 @@ pub function (r: Reading) searched(query: string, step: i32): Reading {
     return asked.shown(r.chapter, here);
   }
   let way = if forward { 1 } else { -1 };
-  return Reading { ...asked, missed: false, seek: way, from: r.chapter.spine + way };
+  Reading { ...asked, missed: false, seek: way, from: r.chapter.spine + way }
 }
 
 // True while a search looks in the other documents of the book.
 pub function (r: Reading) seeks(): bool {
-  return r.seek != 0;
+  r.seek != 0
 }
 
 // The page of the document `k` of the spine that the search of `r` goes
@@ -887,7 +887,7 @@ function (r: Reading) page_in(k: i32): Option[(Chapter, i32)] {
     return None;
   };
   let at = page_with(c, r.query, if r.seek > 0 { -1 } else { c.pages.count() }, r.seek > 0);
-  return if at < 0 { None } else { Some((c, at)) };
+  if at < 0 { None } else { Some((c, at)) }
 }
 
 // The reader after its search read one more document of the book. The
@@ -903,7 +903,7 @@ pub function (r: Reading) sought(): Reading {
   if let Some((c, at)) = r.page_in(r.from) {
     return r.shown(c, at);
   }
-  return Reading { ...r, from: r.from + r.seek };
+  Reading { ...r, from: r.from + r.seek }
 }
 
 // A part of the text of the open document: its first place, and the
@@ -913,17 +913,17 @@ pub function (r: Reading) sought(): Reading {
 pub struct Range { from: page.Place, to: page.Place }
 
 function earlier(a: page.Place, b: page.Place): bool {
-  return a.block < b.block || a.block == b.block && a.at < b.at;
+  a.block < b.block || a.block == b.block && a.at < b.at
 }
 
 // The least range that has `a` and `b`.
 pub function joined(a: Range, b: Range): Range {
-  return Range { from: if earlier(b.from, a.from) { b.from } else { a.from }, to: if earlier(a.to, b.to) { b.to } else { a.to } };
+  Range { from: if earlier(b.from, a.from) { b.from } else { a.from }, to: if earlier(a.to, b.to) { b.to } else { a.to } }
 }
 
 // True when the ranges `a` and `b` have a character in common.
 pub function overlap(a: Range, b: Range): bool {
-  return earlier(a.from, b.to) && earlier(b.from, a.to);
+  earlier(a.from, b.to) && earlier(b.from, a.to)
 }
 
 // True for a character of a word: a letter, a mark, a digit, an
@@ -932,12 +932,12 @@ pub function in_word(c: i32): bool {
   if c >= 0x30 && c <= 0x39 || c == 0x27 || c == 0x2019 || c == 0xAD {
     return true;
   }
-  return (c as char).is_letter() || (c as char).is_mark();
+  (c as char).is_letter() || (c as char).is_mark()
 }
 
 // The character of `text` at the byte `at`, and its count of bytes.
 function char_at(text: string, at: i32): (i32, i32) {
-  return utf8.decode_at(text, at).unwrap_or((0xFFFD, 1));
+  utf8.decode_at(text, at).unwrap_or((0xFFFD, 1))
 }
 
 // The first byte of the word of `text` that ends before the byte `at`.
@@ -951,7 +951,7 @@ function word_start(text: string, lo: i32, at: i32): i32 {
     }
     from = before;
   }
-  return from;
+  from
 }
 
 // The word of `text` that has the byte `at`, in the bytes `lo` to `hi`:
@@ -966,7 +966,7 @@ pub function word_in(text: string, lo: i32, hi: i32, at: i32): (i32, i32) {
   while to < hi && in_word(char_at(text, to).0) {
     to += char_at(text, to).1;
   }
-  return (word_start(text, lo, at), to.min(hi));
+  (word_start(text, lo, at), to.min(hi))
 }
 
 // The word of the page that shows at the place (x, y), or `None` for a
@@ -980,7 +980,7 @@ pub function (r: Reading) word_at(x: f64, y: f64): Option[Range] {
     return None;
   }
   let (from, to) = word_in(c.shaped.source.text, lo, hi, at.at);
-  return Some(Range { from: page.Place { block: at.block, at: from }, to: page.Place { block: at.block, at: to } });
+  Some(Range { from: page.Place { block: at.block, at: from }, to: page.Place { block: at.block, at: to } })
 }
 
 // The bytes of the block `k` of `f` that are in `g`: the first byte, and
@@ -989,7 +989,7 @@ function part_of(f: flow.Flow, g: Range, k: i32): (i32, i32) {
   let (lo, hi) = reach_of(f, k);
   let from = if k == g.from.block { g.from.at.max(lo) } else { lo };
   let to = if k == g.to.block { g.to.at.min(hi) } else { hi };
-  return (from, to.max(from));
+  (from, to.max(from))
 }
 
 // The rectangles of `g` on the page that shows.
@@ -1002,7 +1002,7 @@ pub function (r: Reading) boxes_of(g: Range): Box[] {
       out = out.append(Box { x: b.x as f64 / 64.0, y: b.y as f64 / 64.0, width: b.width as f64 / 64.0, height: b.height as f64 / 64.0 });
     }
   }
-  return out;
+  out
 }
 
 // The text of `g`, with a line for each block. The text has no soft
@@ -1017,7 +1017,7 @@ pub function (r: Reading) text_of(g: Range): string {
       out += (if out == "" { "" } else { "\n" }) + words;
     }
   }
-  return out;
+  out
 }
 
 // The place of the reader in the book: the document of the spine, and the
@@ -1025,7 +1025,7 @@ pub function (r: Reading) text_of(g: Range): string {
 pub struct Mark { spine: i32, place: page.Place }
 
 pub function (r: Reading) mark(): Mark {
-  return Mark { spine: r.chapter.spine, place: r.anchor };
+  Mark { spine: r.chapter.spine, place: r.anchor }
 }
 
 // The reader at the place `m`. A place that the book does not have
@@ -1038,7 +1038,7 @@ pub function (r: Reading) at_mark(m: Mark): Reading {
     return r;
   };
   let k = c.shaped.page_at(c.pages, m.place);
-  return Reading { ...r, chapter: c, page: k, anchor: m.place };
+  Reading { ...r, chapter: c, page: k, anchor: m.place }
 }
 
 // The entry of the table of contents that the open page is in, or -1: the
@@ -1052,5 +1052,5 @@ pub function (r: Reading) entry(): i32 {
       found = k;
     }
   }
-  return found;
+  found
 }

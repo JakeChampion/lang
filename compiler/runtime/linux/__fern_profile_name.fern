@@ -54,5 +54,5 @@ function __fern_profile_name(pc: usize, im: usize, size: usize): usize {
     }
     k = k + 1;
   }
-  return 0;
+  0
 }

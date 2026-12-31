@@ -3,11 +3,11 @@
 pub struct Case { id: i32, op: i32, low: i64, high: i64, factor: i32, offset: i64, other_factor: i32, other_offset: i64, scalar: i64, expected_factor: i32, expected_offset: i64, expected_scalar: i64, less: i32, equal: i32, less_equal: i32 }
 
 pub function count(): i32 {
-  return 4474;
+  4474
 }
 
 pub function rows(): Case[] {
-  return [
+  [
     Case { id: 0, op: 0, low: 0, high: 524287, factor: 1, offset: 0, other_factor: 0, other_offset: 0, scalar: 17179869184, expected_factor: -1, expected_offset: 0, expected_scalar: 1, less: -1, equal: -1, less_equal: -1 },
     Case { id: 1, op: 1, low: 0, high: 524287, factor: 1, offset: 0, other_factor: 0, other_offset: 0, scalar: 17179869184, expected_factor: -1, expected_offset: 0, expected_scalar: 0, less: -1, equal: -1, less_equal: -1 },
     Case { id: 2, op: 2, low: 0, high: 524287, factor: 1, offset: 0, other_factor: 0, other_offset: 0, scalar: 17179869184, expected_factor: -1, expected_offset: 0, expected_scalar: 524288, less: -1, equal: -1, less_equal: -1 },
@@ -4482,5 +4482,5 @@ pub function rows(): Case[] {
     Case { id: 4471, op: 7, low: 7681409, high: 7739682, factor: 1, offset: 9223372036854775807, other_factor: 0, other_offset: 1, scalar: 34359738367, expected_factor: -1, expected_offset: 0, expected_scalar: 0, less: -1, equal: -1, less_equal: -1 },
     Case { id: 4472, op: 6, low: 403098301, high: 409680576, factor: 2, offset: -4294967297, other_factor: 0, other_offset: -1, scalar: 4294967295, expected_factor: -1, expected_offset: 0, expected_scalar: 0, less: -1, equal: -1, less_equal: -1 },
     Case { id: 4473, op: 3, low: 3842589962, high: 3989445962, factor: 0, offset: 34359738368, other_factor: 0, other_offset: 9223372036854775807, scalar: -4294967297, expected_factor: 0, expected_offset: -4294967297, expected_scalar: 0, less: -1, equal: -1, less_equal: -1 },
-  ];
+  ]
 }

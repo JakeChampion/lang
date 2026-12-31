@@ -10,11 +10,11 @@ function test_result(): test.TestOutcome {
   for a in asked {
     got = got.append(maths.result(a));
   }
-  return test.assert_eq(got.join("|"), "48|14|20|2.5|0.333333|-3|0.3|6|4|||||||85||3|2");
+  test.assert_eq(got.join("|"), "48|14|20|2.5|0.333333|-3|0.3|6|4|||||||85||3|2")
 }
 
 function main(): i32 {
   let r = test.new("maths");
   r = r.it("the result of an expression before the equals sign", test_result);
-  return r.finish();
+  r.finish()
 }

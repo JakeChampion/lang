@@ -9,5 +9,5 @@ function __fern_fd_dup_onto(fd: i32, newfd: i32): Result[(), IoError] {
   if rc < 0 {
     return Err(__fern_io_error(-rc, ""));
   }
-  return Ok(());
+  Ok(())
 }

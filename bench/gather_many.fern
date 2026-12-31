@@ -4,14 +4,14 @@ import "std/async";
 
 function input(id: i32, left: i32): async.Future[i32] {
   let set: i32[] = [id, 1];
-  return Pending(async.Wait { set: set, until: None }, (wake: async.Wake): async.Future[i32] => __next(id, left));
+  Pending(async.Wait { set: set, until: None }, (wake: async.Wake): async.Future[i32] => __next(id, left))
 }
 
 function __next(id: i32, left: i32): async.Future[i32] {
   if left == 0 {
     return Ready(id);
   }
-  return input(id, left - 1);
+  input(id, left - 1)
 }
 
 function main(): i32 {
@@ -40,5 +40,5 @@ function main(): i32 {
       }
     }
   }
-  return 102;
+  102
 }

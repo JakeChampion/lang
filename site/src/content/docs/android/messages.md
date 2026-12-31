@@ -32,7 +32,7 @@ so the elements do not write it:
 
 ```fern
 function view(m: Model, s: ui.Screen): ui.El[Msg] {
-  return ui.column([ui.text(m.title), ui.button("Add", Add)]);
+  ui.column([ui.text(m.title), ui.button("Add", Add)])
 }
 ```
 
@@ -64,7 +64,7 @@ A function that makes a part of the screen has the same result type:
 
 ```fern
 function row(item: Item, i: i32): ui.El[Msg] {
-  return ui.row([ui.text(item.title)]).on_tap(Open(i));
+  ui.row([ui.text(item.title)]).on_tap(Open(i))
 }
 ```
 
@@ -107,7 +107,7 @@ function effects(own m: Model): own Model {
   for want in m.wants {
     // Do it on the phone.
   }
-  return Model { ...m, wants: [] };
+  Model { ...m, wants: [] }
 }
 
 ui.program(view, update).with_effects(effects)
@@ -215,7 +215,7 @@ function view(m: Model, s: ui.Screen): ui.El[Msg] {
   if m.screen == DETAIL {
     return detail(m);
   }
-  return home(m);
+  home(m)
 }
 ```
 

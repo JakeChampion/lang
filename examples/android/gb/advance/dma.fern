@@ -21,7 +21,7 @@ function wanted(g: state.Gba, n: i32, requests: i32): bool {
     return (requests & timing) != 0;
   }
   let to = state.get(g, copies.words(n) + copies.TO);
-  return to == 0x040000A0 && (requests & 4) != 0 || to == 0x040000A4 && (requests & 8) != 0;
+  to == 0x040000A0 && (requests & 4) != 0 || to == 0x040000A4 && (requests & 8) != 0
 }
 
 // The change of an address after one unit of `size` bytes, for the two
@@ -30,7 +30,7 @@ function moved(code: i32, size: i32): i32 {
   if code == 1 {
     return -size;
   }
-  return if code == 2 { 0 } else { size };
+  if code == 2 { 0 } else { size }
 }
 
 // The copy `n` ended. A copy that repeats waits for its next time, with
@@ -75,7 +75,7 @@ function copy(g: state.Gba, n: i32): i32 {
   }
   state.set(g, w + copies.FROM, from);
   ended(g, n, to);
-  return 2 + count * (waits.fetch(g, bus.region(from), size) + waits.fetch(g, bus.region(to), size));
+  2 + count * (waits.fetch(g, bus.region(from), size) + waits.fetch(g, bus.region(to), size))
 }
 
 // Runs the copies that the requests ask for. The result is the cycles
@@ -89,5 +89,5 @@ pub function run(g: state.Gba): i32 {
       cycles += copy(g, n);
     }
   }
-  return cycles;
+  cycles
 }

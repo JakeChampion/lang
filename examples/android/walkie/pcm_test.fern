@@ -6,7 +6,7 @@ function ramp(n: i32, step: i32): i32[] {
   for i in 0..n {
     x = x.append(i * step);
   }
-  return x;
+  x
 }
 
 // The same rate gives the same samples back, one sample late, across blocks.
@@ -14,7 +14,7 @@ function test_same_rate_is_identity(): test.TestOutcome {
   let r = pcm.resampler(16000, 16000);
   let (r1, a) = pcm.resample(r, ramp(100, 3));
   let (r2, b) = pcm.resample(r1, ramp(100, 3));
-  return test.assert_eq((a.len() + b.len()).to_string() + " " + a[98].to_string() + " " + b[0].to_string(), "199 294 297");
+  test.assert_eq((a.len() + b.len()).to_string() + " " + a[98].to_string() + " " + b[0].to_string(), "199 294 297")
 }
 
 // 48 kHz to 16 kHz keeps one sample in three, and a straight line stays
@@ -23,14 +23,14 @@ function test_downsample_by_three(): test.TestOutcome {
   let r = pcm.resampler(48000, 16000);
   let (r1, a) = pcm.resample(r, ramp(960, 1));
   let (r2, b) = pcm.resample(r1, ramp(960, 1));
-  return test.assert_eq(a.len().to_string() + " " + a[1].to_string() + " " + a[319].to_string() + " " + b.len().to_string(), "320 3 957 320");
+  test.assert_eq(a.len().to_string() + " " + a[1].to_string() + " " + a[319].to_string() + " " + b.len().to_string(), "320 3 957 320")
 }
 
 // 16 kHz to 48 kHz gives three samples for each, on the line between them.
 function test_upsample_by_three(): test.TestOutcome {
   let r = pcm.resampler(16000, 48000);
   let (r1, a) = pcm.resample(r, [0, 300, 600]);
-  return test.assert_eq(a.len().to_string() + " " + a[1].to_string() + " " + a[2].to_string() + " " + a[3].to_string(), "6 100 200 300");
+  test.assert_eq(a.len().to_string() + " " + a[1].to_string() + " " + a[2].to_string() + " " + a[3].to_string(), "6 100 200 300")
 }
 
 function test_signed_interpolation(): test.TestOutcome {
@@ -48,7 +48,7 @@ function test_signed_interpolation(): test.TestOutcome {
     return test.fail("half-sample ties");
   }
   let (_, extreme) = pcm.resample(half, [-2147483647 - 1, 2147483647, -2147483647 - 1]);
-  return test.assert_eq_array(extreme, [-2147483647 - 1, -1, 2147483647, -1]);
+  test.assert_eq_array(extreme, [-2147483647 - 1, -1, 2147483647, -1])
 }
 
 // The samples that the speaker did not take stay, and an old backlog goes.
@@ -57,7 +57,7 @@ function test_unplayed(): test.TestOutcome {
   let rest = pcm.unplayed(q, 4, 100);
   let newest = pcm.unplayed(q, 2, 3);
   let failed = pcm.unplayed(q, -5, 100);
-  return test.assert_eq(rest.len().to_string() + " " + rest[0].to_string() + " " + newest.len().to_string() + " " + newest[0].to_string() + " " + failed.len().to_string(), "6 4 3 7 10");
+  test.assert_eq(rest.len().to_string() + " " + rest[0].to_string() + " " + newest.len().to_string() + " " + newest[0].to_string() + " " + failed.len().to_string(), "6 4 3 7 10")
 }
 
 // A tone of `peak`, in blocks of `pcm.AGC_STEP` samples.
@@ -73,7 +73,7 @@ function tone(peak: i32, block: i32): i32[] {
     }
     x = x.append(v);
   }
-  return x;
+  x
 }
 
 function peak(x: [i32]): i32 {
@@ -85,7 +85,7 @@ function peak(x: [i32]): i32 {
       p = 0 - v;
     }
   }
-  return p;
+  p
 }
 
 // Runs `blocks` blocks of a tone of `level` through `a`, and gives the peak
@@ -98,7 +98,7 @@ function settle(a: pcm.Agc, level: i32, blocks: i32): (pcm.Agc, i32) {
     g = g1;
     last = peak(y);
   }
-  return (g, last);
+  (g, last)
 }
 
 // Quiet speech rises to about the target, and loud speech keeps its level.
@@ -106,14 +106,14 @@ function test_gain_raises_quiet_speech(): test.TestOutcome {
   let (quiet, q) = settle(pcm.agc(), 2000, 60);
   let (loud, l) = settle(pcm.agc(), 30000, 60);
   let near = q > pcm.TARGET_PEAK * 9 / 10 && q <= pcm.TARGET_PEAK;
-  return test.assert_eq(near.to_string() + " " + l.to_string() + " " + loud.gain.to_string(), "true 30000 256");
+  test.assert_eq(near.to_string() + " " + l.to_string() + " " + loud.gain.to_string(), "true 30000 256")
 }
 
 // The gain stops at MAX_GAIN, and it does not rise on noise.
 function test_gain_limits(): test.TestOutcome {
   let (faint, f) = settle(pcm.agc(), 700, 80);
   let (noise, n) = settle(pcm.agc(), 300, 80);
-  return test.assert_eq(faint.gain.to_string() + " " + noise.gain.to_string() + " " + n.to_string(), "2048 256 300");
+  test.assert_eq(faint.gain.to_string() + " " + noise.gain.to_string() + " " + n.to_string(), "2048 256 300")
 }
 
 // After quiet speech, the gain falls at once for a loud word, so the word
@@ -121,7 +121,7 @@ function test_gain_limits(): test.TestOutcome {
 function test_gain_does_not_clip(): test.TestOutcome {
   let (quiet, q) = settle(pcm.agc(), 2000, 60);
   let (after, y) = pcm.amplify(quiet, tone(20000, 0));
-  return test.assert_eq((quiet.gain > pcm.GAIN_ONE * 7).to_string() + " " + peak(y).to_string() + " " + after.gain.to_string(), "true 20000 256");
+  test.assert_eq((quiet.gain > pcm.GAIN_ONE * 7).to_string() + " " + peak(y).to_string() + " " + after.gain.to_string(), "true 20000 256")
 }
 
 // A read of the microphone with no samples changes nothing.
@@ -132,7 +132,7 @@ function test_gain_ignores_empty_blocks(): test.TestOutcome {
     let (g1, y) = pcm.amplify(g, []);
     g = g1;
   }
-  return test.assert_eq(g.gain.to_string() + " " + g.env.to_string(), quiet.gain.to_string() + " " + quiet.env.to_string());
+  test.assert_eq(g.gain.to_string() + " " + g.env.to_string(), quiet.gain.to_string() + " " + quiet.env.to_string())
 }
 
 // The samples through `a` in blocks of the sizes `sizes`, in turn.
@@ -154,7 +154,7 @@ function in_blocks(a: pcm.Agc, x: [i32], sizes: [i32]): (pcm.Agc, i32[]) {
     at = end;
     k += 1;
   }
-  return (g, out);
+  (g, out)
 }
 
 // The output does not change with the sizes of the blocks.
@@ -170,7 +170,7 @@ function test_gain_does_not_depend_on_block_sizes(): test.TestOutcome {
   }
   let (whole, w) = in_blocks(pcm.agc(), x, [pcm.AGC_STEP]);
   let (split, s) = in_blocks(pcm.agc(), x, [1, 0, 37, 1440, 0, 479, 2]);
-  return test.assert_eq((w == s).to_string() + " " + split.gain.to_string() + " " + split.env.to_string(), "true " + whole.gain.to_string() + " " + whole.env.to_string());
+  test.assert_eq((w == s).to_string() + " " + split.gain.to_string() + " " + split.env.to_string(), "true " + whole.gain.to_string() + " " + whole.env.to_string())
 }
 
 function main(): i32 {
@@ -185,5 +185,5 @@ function main(): i32 {
   r = r.it("the gain does not clip a loud word", test_gain_does_not_clip);
   r = r.it("the gain ignores an empty block", test_gain_ignores_empty_blocks);
   r = r.it("the gain does not depend on the block sizes", test_gain_does_not_depend_on_block_sizes);
-  return r.finish();
+  r.finish()
 }

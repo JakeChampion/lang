@@ -10,18 +10,18 @@ struct Summary { offsets: i64[], idr: bool[], packets: string[] }
 
 function limits(chunk: i32): input.Limits {
   let base = input.default_limits();
-  return input.Limits { ...base, video: frame.Limits { ...base.video, max_packet_bytes: 16384 }, input: nals.Limits { ...base.input, max_unit_bytes: 8192, input: source.Limits { chunk_size: chunk, max_buffer_bytes: 16384 } } };
+  input.Limits { ...base, video: frame.Limits { ...base.video, max_packet_bytes: 16384 }, input: nals.Limits { ...base.input, max_unit_bytes: 8192, input: source.Limits { chunk_size: chunk, max_buffer_bytes: 16384 } } }
 }
 
 function no_read(_: i32): Result[u8[], IoError] {
-  return Err(IoError.Interrupted);
+  Err(IoError.Interrupted)
 }
 
 function end_stable(own stream: input.Stream): bool {
-  return match stream.step_with(no_read) {
+  match stream.step_with(no_read) {
     Ok(step) => match step.event { input.End => true, _ => false },
     Err(_) => false,
-  };
+  }
 }
 
 function piece(bytes: [u8], at: i32, count: i32): u8[] {
@@ -29,7 +29,7 @@ function piece(bytes: [u8], at: i32, count: i32): u8[] {
   for byte in bytes[at:at + count] {
     out = out.append(byte);
   }
-  return out;
+  out
 }
 
 function collect(own bytes: u8[], configured: input.Limits): Result[Summary, string] {
@@ -42,7 +42,7 @@ function collect(own bytes: u8[], configured: input.Limits): Result[Summary, str
     let left = bytes.len() - at;
     let take = if count < left { count } else { left };
     cursor.set(at + take);
-    return Ok(piece(bytes, at, take));
+    Ok(piece(bytes, at, take))
   };
   let stream = match input.create(configured) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   let summary = Summary { offsets: [], idr: [], packets: [] };
@@ -63,7 +63,7 @@ function collect(own bytes: u8[], configured: input.Limits): Result[Summary, str
       }
     }
   }
-  return Err("access-unit step bound exceeded");
+  Err("access-unit step bound exceeded")
 }
 
 function identities(): test.TestOutcome {
@@ -76,7 +76,7 @@ function identities(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
@@ -95,12 +95,12 @@ function malformed(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function empty(): test.TestOutcome {
   let got = match collect([], limits(1)) { Ok(value) => value, Err(error) => { return test.fail(error); } };
-  return test.assert_true(got.packets.len() == 0 && got.offsets.len() == 0 && got.idr.len() == 0);
+  test.assert_true(got.packets.len() == 0 && got.offsets.len() == 0 && got.idr.len() == 0)
 }
 
 function constructor_limits(): test.TestOutcome {
@@ -110,7 +110,7 @@ function constructor_limits(): test.TestOutcome {
       return test.fail("invalid access-unit limit");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function input_limits(): test.TestOutcome {
@@ -126,7 +126,7 @@ function input_limits(): test.TestOutcome {
       return test.fail("input limit accepted");
     }
   }
-  return delimiter_limits(base);
+  delimiter_limits(base)
 }
 
 function delimiter_limits(base: input.Limits): test.TestOutcome {
@@ -141,7 +141,7 @@ function delimiter_limits(base: input.Limits): test.TestOutcome {
       return test.fail("delimiter packet limit accepted");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function source_errors(): test.TestOutcome {
@@ -153,7 +153,7 @@ function source_errors(): test.TestOutcome {
   if let Err(nals.ReadVideo(Limit())) = oversized.step_with((_: i32): Result[u8[], IoError] => Ok([0u8, 0u8])) {} else {
     return test.fail("oversized source response");
   }
-  return test.pass();
+  test.pass()
 }
 
 function filler_limits(): test.TestOutcome {
@@ -169,7 +169,7 @@ function filler_limits(): test.TestOutcome {
       return test.fail("filler packet limit accepted");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function uniform_limits(): test.TestOutcome {
@@ -185,7 +185,7 @@ function uniform_limits(): test.TestOutcome {
       return test.fail("slice consistency packet limit accepted");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -198,5 +198,5 @@ function main(): i32 {
   runner = runner.it("source errors and oversized callback output", source_errors);
   runner = runner.it("unit and byte limits precede filler syntax", filler_limits);
   runner = runner.it("unit and byte limits precede slice consistency", uniform_limits);
-  return runner.finish();
+  runner.finish()
 }

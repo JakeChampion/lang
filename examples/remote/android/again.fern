@@ -18,22 +18,22 @@ pub struct Again { tries: i32, at_ms: i64, live: bool }
 // session was open, or that it replaces a lost one. `closed` tells that the
 // host ended the session with a message.
 pub function is_lost(opened: bool, closed: bool): bool {
-  return opened && !closed;
+  opened && !closed
 }
 
 // The state when the client loses the link at the time `now_ms`.
 pub function lost(now_ms: i64): Again {
-  return Again { tries: 0, at_ms: now_ms + FIRST_MS, live: false };
+  Again { tries: 0, at_ms: now_ms + FIRST_MS, live: false }
 }
 
 // True when the client must start the next connection.
 pub function (a: Again) due(now_ms: i64): bool {
-  return !a.live && now_ms >= a.at_ms;
+  !a.live && now_ms >= a.at_ms
 }
 
 // The state after the client started a connection.
 pub function (a: Again) started(): Again {
-  return Again { ...a, live: true };
+  Again { ...a, live: true }
 }
 
 // The state after a connection failed at the time `now_ms`, or None after
@@ -47,10 +47,10 @@ pub function (a: Again) failed(now_ms: i64): Option[Again] {
   for n in 0..tries {
     wait = (wait * 2i64).min(LONGEST_MS);
   }
-  return Some(Again { tries: tries, at_ms: now_ms + wait, live: false });
+  Some(Again { tries: tries, at_ms: now_ms + wait, live: false })
 }
 
 // The text for the screen.
 pub function (a: Again) text(): string {
-  return "The link is lost. Connection " + (a.tries + 1).to_string() + " of " + TRIES.to_string();
+  "The link is lost. Connection " + (a.tries + 1).to_string() + " of " + TRIES.to_string()
 }

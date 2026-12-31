@@ -8,7 +8,7 @@ function sum_arr(a: i32[]): i32 {
     s += a[i];
     i += 1;
   }
-  return s;
+  s
 }
 
 function contains_arr(a: i32[], v: i32): bool {
@@ -19,7 +19,7 @@ function contains_arr(a: i32[], v: i32): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function test_shuffle_is_permutation(): test.TestOutcome {
@@ -38,13 +38,13 @@ function test_shuffle_is_permutation(): test.TestOutcome {
     }
     v += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_shuffle_pure(): test.TestOutcome {
   let xs: i32[] = [1, 2, 3];
   let s = rand.shuffle(xs);
-  return test.assert_eq_array(xs, [1, 2, 3]);
+  test.assert_eq_array(xs, [1, 2, 3])
 }
 
 function test_choice_in_bounds(): test.TestOutcome {
@@ -63,7 +63,7 @@ function test_choice_in_bounds(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_choice_empty_none(): test.TestOutcome {
@@ -98,7 +98,7 @@ function test_sample_without_replacement(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_sample_edges(): test.TestOutcome {
@@ -109,7 +109,7 @@ function test_sample_edges(): test.TestOutcome {
   if rand.sample(xs, 0).len() != 0 {
     return test.fail("k<=0 size");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_between_range(): test.TestOutcome {
@@ -136,12 +136,12 @@ function test_between_range(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_between_empty(): test.TestOutcome {
-  return test.assert_true(rand.between(4, 4) == 4
-    && rand.between(9, 2) == 9);
+  test.assert_true(rand.between(4, 4) == 4
+    && rand.between(9, 2) == 9)
 }
 
 function main(): i32 {
@@ -154,5 +154,5 @@ function main(): i32 {
   r = r.it("choice empty None", test_choice_empty_none);
   r = r.it("sample distinct", test_sample_without_replacement);
   r = r.it("sample edges", test_sample_edges);
-  return r.finish();
+  r.finish()
 }

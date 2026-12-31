@@ -19,7 +19,7 @@ function app_main_entry(): usize;
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, recognizer: None, asked: false, started: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
-  return 0 as usize;
+  0 as usize
 }
 
 function step(s: App, e: android.Event): App {
@@ -49,7 +49,7 @@ function resumed(s: App): App {
     return App { ...s, started: true };
   }
   speech.ask(s.ctx);
-  return App { ...s, asked: true };
+  App { ...s, asked: true }
 }
 
 function start(s: App): App {
@@ -59,7 +59,7 @@ function start(s: App): App {
     return s;
   };
   log.warn("speechtest: start sent " + speech.start(s.ctx, r, "").to_string());
-  return App { ...s, recognizer: Some(r) };
+  App { ...s, recognizer: Some(r) }
 }
 
 function heard(s: App, c: speech.Change): App {
@@ -83,5 +83,5 @@ function heard(s: App, c: speech.Change): App {
     speech.close(s.ctx, r);
   }
   android.finish(s.ctx);
-  return App { ...s, recognizer: None };
+  App { ...s, recognizer: None }
 }

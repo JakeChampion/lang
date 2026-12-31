@@ -39,13 +39,13 @@ pub function put(place: store.Place, path: string, data: u8[]): Result[(), strin
     store.write(place, path, at as i64, ntlm.part(data, at, at + store.STEP))?;
     at += store.STEP;
   }
-  return Ok(());
+  Ok(())
 }
 
 // The parts of the name of an entry that are safe below a folder: no
 // empty part, no "." and no "..", so no entry leaves the folder.
 pub function safe_parts(name: string): string[] {
-  return name.replace("\\", "/").split("/").filter((p: string): bool => p.len() > 0 && p != "." && p != "..");
+  name.replace("\\", "/").split("/").filter((p: string): bool => p.len() > 0 && p != "." && p != "..")
 }
 
 // One file of a new archive: its name in the archive and its bytes.
@@ -69,7 +69,7 @@ function members(place: store.Place, dir: string, item: smb.Entry, prefix: strin
     }
     out = members(place, path, child, name, out, MOST - used)?;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The bytes of a zip archive of `files`: each file deflated, or stored
@@ -104,7 +104,7 @@ function archive_of(files: Member[], secret: string): u8[] {
   let end: u8[] = [80u8, 75u8, 5u8, 6u8];
   end = ntlm.put16(ntlm.put16(ntlm.put16(ntlm.put16(end, 0), 0), files.len()), files.len());
   end = ntlm.put16(ntlm.put32(ntlm.put32(end, central.len() as i64), out.len() as i64), 0);
-  return out.concat(central).concat(end);
+  out.concat(central).concat(end)
 }
 
 // Makes the archive `to` from `items` of the folder `dir`, and gives the
@@ -119,5 +119,5 @@ pub function pack(place: store.Place, dir: string, items: smb.Entry[], to: strin
     files = members(place, dir, item, "", files, MOST - used)?;
   }
   put(place, to, archive_of(files, secret))?;
-  return Ok(files.filter((m: Member): bool => !m.name.ends_with("/")).len());
+  Ok(files.filter((m: Member): bool => !m.name.ends_with("/")).len())
 }

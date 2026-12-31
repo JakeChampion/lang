@@ -10,7 +10,7 @@ struct ModuleCase { src: string, ok: bool }
 struct TypesCase { src: string, want: string[] }
 
 function check_source(src: string): checker.ModuleTypes {
-  return checker.check_module(parser.parse_module(lexer.tokenize(src)));
+  checker.check_module(parser.parse_module(lexer.tokenize(src)))
 }
 
 // The types of the statements of stmts, checked in order in the scope of a
@@ -28,7 +28,7 @@ function statement_types(stmts: string): typeinfo.Type[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function shape(ty: typeinfo.Type): string {
@@ -60,7 +60,7 @@ function shapes(tys: typeinfo.Type[]): string {
   for ty in tys {
     out = out.append(shape(ty));
   }
-  return out.join("; ");
+  out.join("; ")
 }
 
 function test_statement_types(): test.TestOutcome {
@@ -83,7 +83,7 @@ function test_statement_types(): test.TestOutcome {
       return test.fail("the statements of \"" + c.src + "\" have the types \"" + got + "\", want \"" + want + "\"");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_function_signature(): test.TestOutcome {
@@ -92,7 +92,7 @@ function test_function_signature(): test.TestOutcome {
     return test.fail("the module has " + mt.sigs.len().to_string() + " signatures, want 2");
   }
   let add = mt.sigs[0];
-  return test.assert_eq(add.name + "(" + shapes(add.param_types) + "): " + shape(add.ret_type), "add(i32; i32): i32");
+  test.assert_eq(add.name + "(" + shapes(add.param_types) + "): " + shape(add.ret_type), "add(i32; i32): i32")
 }
 
 function test_module_verdicts(): test.TestOutcome {
@@ -152,7 +152,7 @@ function test_module_verdicts(): test.TestOutcome {
       return test.fail("the checker accepts \"" + c.src + "\"");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -160,5 +160,5 @@ function main(): i32 {
   r = r.it("statement types", test_statement_types);
   r = r.it("a function signature", test_function_signature);
   r = r.it("module verdicts", test_module_verdicts);
-  return r.finish();
+  r.finish()
 }

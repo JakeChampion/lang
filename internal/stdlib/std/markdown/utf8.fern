@@ -28,7 +28,7 @@ pub function length(b: [u8], i: i32, n: i32): i32 {
   if out_of_range(c, b[i + 1] as i32) {
     return -len;
   }
-  return len;
+  len
 }
 
 // The length of a UTF-8 sequence for the bits 3 to 5 of a lead byte from
@@ -44,7 +44,7 @@ function out_of_range(c: i32, c1: i32): bool {
   if c < 0xF0 {
     return c == 0xE0 && c1 < 0xA0 || c == 0xED && c1 >= 0xA0;
   }
-  return c == 0xF0 && c1 < 0x90 || c > 0xF4 || c == 0xF4 && c1 >= 0x90;
+  c == 0xF0 && c1 < 0x90 || c > 0xF4 || c == 0xF4 && c1 >= 0x90
 }
 
 // The code point at `i` of `b`, which ends at `n`, or -1 when the bytes at
@@ -62,5 +62,5 @@ pub function code_point(b: [u8], i: i32, n: i32): i32 {
   for k in 1..len {
     cp = cp << 6 | b[i + k] as i32 & 0x3F;
   }
-  return cp;
+  cp
 }

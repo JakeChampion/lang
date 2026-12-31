@@ -13,15 +13,15 @@ function fixture(name: string): Result[(u8[], u8[]), string] {
       return Ok((ref.unpack(vector.encoded)?, ref.unpack(vector.pcm)?));
     }
   }
-  return Err("missing fixture");
+  Err("missing fixture")
 }
 
 function rejected(input: [u8], limits: wavpack.Limits): bool {
-  return match wavpack.decode(input, limits) { Err(_) => true, _ => false };
+  match wavpack.decode(input, limits) { Err(_) => true, _ => false }
 }
 
 function error_is(input: [u8], limits: wavpack.Limits, expected: pcm.AudioError): bool {
-  return match wavpack.decode(input, limits) { Err(actual) => actual == expected, _ => false };
+  match wavpack.decode(input, limits) { Err(actual) => actual == expected, _ => false }
 }
 
 function prefixes(): test.TestOutcome {
@@ -33,7 +33,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("accepted truncated prefix " + end.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function mutations(): test.TestOutcome {
@@ -45,7 +45,7 @@ function mutations(): test.TestOutcome {
       return test.fail("accepted corrupt byte " + at.to_string());
     }
   }
-  return test.assert_true(error_is(input.with(input.len() - 1, input[input.len() - 1] ^ 1u8), wavpack.default_limits(), pcm.Checksum));
+  test.assert_true(error_is(input.with(input.len() - 1, input[input.len() - 1] ^ 1u8), wavpack.default_limits(), pcm.Checksum))
 }
 
 function budgets(): test.TestOutcome {
@@ -67,7 +67,7 @@ function budgets(): test.TestOutcome {
       return test.fail("budget");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function exact_seek(input: [u8], expected: [u8], index: wavpack.Index, first: i32): test.TestOutcome {
@@ -94,7 +94,7 @@ function exact_seek(input: [u8], expected: [u8], index: wavpack.Index, first: i3
       break;
     }
   }
-  return test.assert_true(at * 4 == expected.len());
+  test.assert_true(at * 4 == expected.len())
 }
 
 function seeking(): test.TestOutcome {
@@ -118,7 +118,7 @@ function seeking(): test.TestOutcome {
   if let Ok(_) = wavpack.reader(index).seek(36i64) {
     return test.fail("seek after EOF");
   }
-  return test.pass();
+  test.pass()
 }
 
 function bounded_stream(): test.TestOutcome {
@@ -132,7 +132,7 @@ function bounded_stream(): test.TestOutcome {
   let Ok(index) = wavpack.inspect(input, limits) else {
     return test.fail("bounded index");
   };
-  return exact_seek(input, expected, index, 0);
+  exact_seek(input, expected, index, 0)
 }
 
 function matches_prefix(samples: [i32], expected: [u8], count: i32, capacity: i32): bool {
@@ -141,7 +141,7 @@ function matches_prefix(samples: [i32], expected: [u8], count: i32, capacity: i3
       return false;
     }
   }
-  return capacity <= count || samples[count] == -987654;
+  capacity <= count || samples[count] == -987654
 }
 
 function direct_group(): test.TestOutcome {
@@ -172,7 +172,7 @@ function direct_group(): test.TestOutcome {
       return test.fail("incorrect PCM or changed suffix");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function reusable_suffix(): test.TestOutcome {
@@ -206,7 +206,7 @@ function reusable_suffix(): test.TestOutcome {
   if let Ok(_) = reader.read(input[:input.len() - 1], buffer) {
     return test.fail("changed input extent");
   }
-  return test.pass();
+  test.pass()
 }
 
 function bit_boundaries(): test.TestOutcome {
@@ -218,11 +218,11 @@ function bit_boundaries(): test.TestOutcome {
   if let Ok(_) = bits.exponential([255u8, 255u8, 255u8, 255u8, 255u8], 0i64, 40i64) {
     return test.fail("unbounded prefix");
   }
-  return test.pass();
+  test.pass()
 }
 
 function correct_position(frame: wavpack.Frame, at: i64, count: i32, next: i64): bool {
-  return frame.first_frame == at && frame.frames == count && next == at + count as i64;
+  frame.first_frame == at && frame.frames == count && next == at + count as i64
 }
 
 function sample_reads(own input: u8[], expected: [u8]): Result[(), string] {
@@ -252,7 +252,7 @@ function sample_reads(own input: u8[], expected: [u8]): Result[(), string] {
       at = reader.position();
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function sample_reader_limits(): test.TestOutcome {
@@ -283,7 +283,7 @@ function sample_reader_limits(): test.TestOutcome {
       return test.fail("accepted invalid seek");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function sample_reader_reference(): test.TestOutcome {
@@ -295,7 +295,7 @@ function sample_reader_reference(): test.TestOutcome {
       return test.fail(vector.name + ": " + e);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -310,5 +310,5 @@ function main(): i32 {
   runner = runner.it("single-block PCM uses only the output prefix", direct_group);
   runner = runner.it("reusable output suffix and unchanged input extent", reusable_suffix);
   runner = runner.it("bounded bit fields and exponential prefixes", bit_boundaries);
-  return runner.finish();
+  runner.finish()
 }

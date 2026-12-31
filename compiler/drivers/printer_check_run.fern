@@ -12,12 +12,12 @@ import "std/test";
 
 function roundtrip_verbatim(src: string): ast.Module {
   let mod = parser.parse_module_verbatim(lexer.tokenize(src)).pmod;
-  return parser.parse_module_verbatim(lexer.tokenize(printer.print_module(mod))).pmod;
+  parser.parse_module_verbatim(lexer.tokenize(printer.print_module(mod))).pmod
 }
 
 // The source of a module whose main has the body stmts.
 function in_main(stmts: string): string {
-  return "function main(): i32 { " + stmts + " }";
+  "function main(): i32 { " + stmts + " }"
 }
 
 function roundtrip_module(src: string): ast.Module {
@@ -25,7 +25,7 @@ function roundtrip_module(src: string): ast.Module {
   let mod = parser.parse_module(toks);
   let emitted = printer.print_module(mod);
   let toks2 = lexer.tokenize(emitted);
-  return parser.parse_module(toks2);
+  parser.parse_module(toks2)
 }
 
 function main(): i32 {
@@ -47,7 +47,7 @@ function main(): i32 {
   r = r.it("visibility and destructuring", check_visibility_and_destructuring);
   r = r.it("traits and impls", check_traits_and_impls);
   r = r.it("diff", diff_selftest);
-  return r.finish();
+  r.finish()
 }
 
 function check_expressions_and_control_flow(): test.TestOutcome {
@@ -149,7 +149,7 @@ function check_expressions_and_control_flow(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_string_and_slice_literals(): test.TestOutcome {
@@ -206,7 +206,7 @@ function check_string_and_slice_literals(): test.TestOutcome {
     return test.fail("util.contains(outOB, \"s[0:\")");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_structs(): test.TestOutcome {
@@ -225,7 +225,7 @@ function check_structs(): test.TestOutcome {
     return test.fail("rt7.funcs.len() != 1");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_match_statements(): test.TestOutcome {
@@ -258,7 +258,7 @@ function check_match_statements(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_annotations_and_receivers(): test.TestOutcome {
@@ -303,7 +303,7 @@ function check_annotations_and_receivers(): test.TestOutcome {
     return test.fail("rtB.funcs[1].receiver_name != \"\"");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_imports(): test.TestOutcome {
@@ -322,7 +322,7 @@ function check_imports(): test.TestOutcome {
     return test.fail("rtC.funcs.len() != 1");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_loops_and_tuples(): test.TestOutcome {
@@ -411,7 +411,7 @@ function check_loops_and_tuples(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_lambdas(): test.TestOutcome {
@@ -510,7 +510,7 @@ function check_lambdas(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_qualified_names_and_externs(): test.TestOutcome {
@@ -585,7 +585,7 @@ function check_qualified_names_and_externs(): test.TestOutcome {
     return test.fail("rtI.funcs[0].body.len() != 0");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_declaration_modifiers(): test.TestOutcome {
@@ -692,7 +692,7 @@ function check_declaration_modifiers(): test.TestOutcome {
     return test.fail("rtL.funcs[0].async");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_enums(): test.TestOutcome {
@@ -852,7 +852,7 @@ function check_enums(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_record_patterns(): test.TestOutcome {
@@ -881,7 +881,7 @@ function check_record_patterns(): test.TestOutcome {
     }
     return test.pass();
   }
-  return test.fail("rt.funcs[0].body[0] is not a match statement");
+  test.fail("rt.funcs[0].body[0] is not a match statement")
 }
 
 function check_const_and_for_sugar(): test.TestOutcome {
@@ -948,7 +948,7 @@ function check_const_and_for_sugar(): test.TestOutcome {
     return test.fail("!util.contains(outLabels, \"break inner;\")");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_visibility_and_destructuring(): test.TestOutcome {
@@ -1022,7 +1022,7 @@ function check_visibility_and_destructuring(): test.TestOutcome {
     return test.fail("rtMt.funcs[mmi].all_type_params.len() != 1");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function check_traits_and_impls(): test.TestOutcome {
@@ -1176,7 +1176,7 @@ function check_traits_and_impls(): test.TestOutcome {
     return test.fail("dl[0] != \"é\\n\" || dl[1] != \"ü\"");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function struct_index(structs: ast.StructDecl[], name: string): i32 {
@@ -1185,7 +1185,7 @@ function struct_index(structs: ast.StructDecl[], name: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function func_index(funcs: ast.FuncDecl[], name: string): Option[i32] {
@@ -1194,7 +1194,7 @@ function func_index(funcs: ast.FuncDecl[], name: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function diff_replay(sc: printer.DiffScript, keep: i32): string {
@@ -1204,7 +1204,7 @@ function diff_replay(sc: printer.DiffScript, keep: i32): string {
       out += sc.lines[i];
     }
   }
-  return out;
+  out
 }
 
 function diff_edits(sc: printer.DiffScript): i32 {
@@ -1214,7 +1214,7 @@ function diff_edits(sc: printer.DiffScript): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function diff_lcs_edits(a: string[], b: string[]): i32 {
@@ -1242,11 +1242,11 @@ function diff_lcs_edits(a: string[], b: string[]): i32 {
     }
     i -= 1;
   }
-  return m + n - 2 * cur[0];
+  m + n - 2 * cur[0]
 }
 
 function diff_rand(s: i64): i64 {
-  return s * 48271i64 % 2147483647i64;
+  s * 48271i64 % 2147483647i64
 }
 
 function diff_lines_from(seed: i64, n: i32, alphabet: i32): string[] {
@@ -1257,7 +1257,7 @@ function diff_lines_from(seed: i64, n: i32, alphabet: i32): string[] {
     s = diff_rand(s);
     out = out.append(vocab[(s % (alphabet as i64)) as i32]);
   }
-  return out;
+  out
 }
 
 function diff_selftest(): test.TestOutcome {
@@ -1318,7 +1318,7 @@ function diff_selftest(): test.TestOutcome {
   if printer.unified_diff("a\n", "a\n", "x", "y") != "" {
     return test.fail("printer.unified_diff(\"a\\n\", \"a\\n\", \"x\", \"y\") != \"\"");
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_checked_casts(): test.TestOutcome {
@@ -1333,7 +1333,7 @@ function check_checked_casts(): test.TestOutcome {
       return test.fail("again.funcs[0].body.len() != 1 || printer.print_module(again) != printed");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function variant_decl_index(structs: ast.StructDecl[], owner: string, name: string): i32 {
@@ -1342,5 +1342,5 @@ function variant_decl_index(structs: ast.StructDecl[], owner: string, name: stri
       return i;
     }
   }
-  return -1;
+  -1
 }

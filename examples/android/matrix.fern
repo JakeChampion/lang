@@ -79,7 +79,7 @@ function glyph_index(c: u8): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // True when the font draws each character of `s`. A space is a blank cell.
@@ -90,7 +90,7 @@ pub function covers(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // True when the dot at `col` and `row` of `c` is on.
@@ -99,7 +99,7 @@ pub function lit(c: u8, col: i32, row: i32): bool {
   if k < 0 || col < 0 || col >= COLS || row < 0 || row >= ROWS {
     return false;
   }
-  return (GLYPHS[k * ROWS + row] >> COLS - 1 - col & 1) == 1;
+  (GLYPHS[k * ROWS + row] >> COLS - 1 - col & 1) == 1
 }
 
 // The width in pixels of `s` with `pitch` pixels from dot to dot. A column
@@ -108,11 +108,11 @@ pub function width(s: string, pitch: i32): i32 {
   if s.len() == 0 {
     return 0;
   }
-  return (s.len() * (COLS + 1) - 1) * pitch;
+  (s.len() * (COLS + 1) - 1) * pitch
 }
 
 pub function height(pitch: i32): i32 {
-  return ROWS * pitch;
+  ROWS * pitch
 }
 
 // The largest pitch up to `cap` at which `s` fits in `w` pixels, at least 1.
@@ -121,7 +121,7 @@ pub function fit_pitch(s: string, w: i32, cap: i32): i32 {
   while p > 1 && width(s, p) > w {
     p = p - 1;
   }
-  return p;
+  p
 }
 
 // Draws `s` with the top-left dot cell at x and y. A dot has 2/5 of the

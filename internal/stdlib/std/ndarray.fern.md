@@ -149,7 +149,7 @@ function shape_count(shape: i32[]): i32 {
     n *= extent;
     k += 1;
   }
-  return n;
+  n
 }
 
 function count_of(shape: i32[]): i32 {
@@ -157,7 +157,7 @@ function count_of(shape: i32[]): i32 {
   if n < 0 {
     shape_error();
   }
-  return n;
+  n
 }
 
 // The packed outer-product lowering calls this guard before allocating its result.
@@ -180,7 +180,7 @@ function row_major(shape: i32[]): i32[] {
     s *= shape[k];
     k -= 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -189,37 +189,37 @@ function row_major(shape: i32[]): i32[] {
 ```fern
 <<4 pub function from_flat[T](data: T[], shape: i32[]): NdArray[T]>>=
 function flat_array[T](data: T[], shape: i32[]): NdArray[T] {
-  return NdArray { data: data, shape: shape, strides: row_major(shape), offset: 0 };
+  NdArray { data: data, shape: shape, strides: row_major(shape), offset: 0 }
 }
 
 pub function try_from_flat[T](data: T[], shape: i32[]): Option[NdArray[T]] {
   if shape_count(shape) != data.len() {
     return None;
   }
-  return Some(flat_array(data, shape));
+  Some(flat_array(data, shape))
 }
 
 pub function from_flat[T](data: T[], shape: i32[]): NdArray[T] {
   if shape_count(shape) != data.len() {
     shape_error();
   }
-  return flat_array(data, shape);
+  flat_array(data, shape)
 }
 
 pub function (a: NdArray[T]) shape(): i32[] {
-  return a.shape;
+  a.shape
 }
 
 pub function (a: NdArray[T]) strides(): i32[] {
-  return a.strides;
+  a.strides
 }
 
 pub function (a: NdArray[T]) rank(): i32 {
-  return a.shape.len();
+  a.shape.len()
 }
 
 pub function (a: NdArray[T]) len(): i32 {
-  return count_of(a.shape);
+  count_of(a.shape)
 }
 
 pub function (a: NdArray[T]) is_row_major(): bool {
@@ -231,11 +231,11 @@ pub function (a: NdArray[T]) is_row_major(): bool {
     }
     k += 1;
   }
-  return true;
+  true
 }
 
 pub function (a: NdArray[T]) is_packed(): bool {
-  return a.is_row_major() && a.offset == 0 && a.data.len() == a.len();
+  a.is_row_major() && a.offset == 0 && a.data.len() == a.len()
 }
 ```
 
@@ -256,7 +256,7 @@ function addr[T](a: NdArray[T], idx: i32[]): i32 {
     at += idx[k] * a.strides[k];
     k += 1;
   }
-  return at;
+  at
 }
 ```
 
@@ -269,7 +269,7 @@ pub function (a: NdArray[T]) get(idx: i32[]): Option[T] {
   if at < 0 {
     return None;
   }
-  return Some(a.data[at]);
+  Some(a.data[at])
 }
 
 pub function (a: NdArray[T]) get_unchecked(idx: i32[]): T {
@@ -277,7 +277,7 @@ pub function (a: NdArray[T]) get_unchecked(idx: i32[]): T {
   if at < 0 {
     shape_error();
   }
-  return a.data[at];
+  a.data[at]
 }
 ```
 
@@ -301,7 +301,7 @@ pub function (a: NdArray[T]) transpose(): NdArray[T] {
     shape_error();
     return a;
   };
-  return view;
+  view
 }
 
 pub function (a: NdArray[T]) try_transpose(): Option[NdArray[T]] {
@@ -311,7 +311,7 @@ pub function (a: NdArray[T]) try_transpose(): Option[NdArray[T]] {
     axes = axes.append(k);
     k -= 1;
   }
-  return a.try_permute(axes);
+  a.try_permute(axes)
 }
 
 pub function (a: NdArray[T]) permute(axes: i32[]): NdArray[T] {
@@ -323,7 +323,7 @@ pub function (a: NdArray[T]) permute(axes: i32[]): NdArray[T] {
       shape_error();
     }
   }
-  return a;
+  a
 }
 
 pub function (a: NdArray[T]) try_permute(axes: i32[]): Option[NdArray[T]] {
@@ -351,7 +351,7 @@ pub function (a: NdArray[T]) try_permute(axes: i32[]): Option[NdArray[T]] {
   if shape_count(shape) < 0 {
     return None;
   }
-  return Some(NdArray { data: a.data, shape: shape, strides: strides, offset: a.offset });
+  Some(NdArray { data: a.data, shape: shape, strides: strides, offset: a.offset })
 }
 
 pub function (a: NdArray[T]) reverse(axis: i32): NdArray[T] {
@@ -363,7 +363,7 @@ pub function (a: NdArray[T]) reverse(axis: i32): NdArray[T] {
       shape_error();
     }
   }
-  return a;
+  a
 }
 
 pub function (a: NdArray[T]) try_reverse(axis: i32): Option[NdArray[T]] {
@@ -376,7 +376,7 @@ pub function (a: NdArray[T]) try_reverse(axis: i32): Option[NdArray[T]] {
   if n > 0 {
     offset += (n - 1) * s;
   }
-  return Some(NdArray { data: a.data, shape: a.shape, strides: a.strides.with(axis, 0 - s), offset: offset });
+  Some(NdArray { data: a.data, shape: a.shape, strides: a.strides.with(axis, 0 - s), offset: offset })
 }
 
 pub function (a: NdArray[T]) slice(axis: i32, lo: i32, hi: i32): NdArray[T] {
@@ -388,7 +388,7 @@ pub function (a: NdArray[T]) slice(axis: i32, lo: i32, hi: i32): NdArray[T] {
       shape_error();
     }
   }
-  return a;
+  a
 }
 
 pub function (a: NdArray[T]) try_slice(axis: i32, lo: i32, hi: i32): Option[NdArray[T]] {
@@ -399,7 +399,7 @@ pub function (a: NdArray[T]) try_slice(axis: i32, lo: i32, hi: i32): Option[NdAr
     return None;
   }
   let offset = a.offset + lo * a.strides[axis];
-  return Some(NdArray { data: a.data, shape: a.shape.with(axis, hi - lo), strides: a.strides, offset: offset });
+  Some(NdArray { data: a.data, shape: a.shape.with(axis, hi - lo), strides: a.strides, offset: offset })
 }
 
 pub function (a: NdArray[T]) select(axis: i32, i: i32): NdArray[T] {
@@ -411,7 +411,7 @@ pub function (a: NdArray[T]) select(axis: i32, i: i32): NdArray[T] {
       shape_error();
     }
   }
-  return a;
+  a
 }
 
 pub function (a: NdArray[T]) try_select(axis: i32, i: i32): Option[NdArray[T]] {
@@ -431,42 +431,42 @@ pub function (a: NdArray[T]) try_select(axis: i32, i: i32): Option[NdArray[T]] {
     }
     k += 1;
   }
-  return Some(NdArray { data: a.data, shape: shape, strides: strides, offset: a.offset + i * a.strides[axis] });
+  Some(NdArray { data: a.data, shape: shape, strides: strides, offset: a.offset + i * a.strides[axis] })
 }
 
 pub function (a: NdArray[T]) reshape(shape: i32[]): NdArray[T] {
   if shape_count(shape) != a.len() {
     shape_error();
   }
-  return reshaped(a, shape);
+  reshaped(a, shape)
 }
 
 pub function (a: NdArray[T]) try_reshape(shape: i32[]): Option[NdArray[T]] {
   if shape_count(shape) != a.len() {
     return None;
   }
-  return Some(reshaped(a, shape));
+  Some(reshaped(a, shape))
 }
 
 function reshaped[T](a: NdArray[T], shape: i32[]): NdArray[T] {
   if a.is_row_major() {
     return NdArray { data: a.data, shape: shape, strides: row_major(shape), offset: a.offset };
   }
-  return flat_array(copy_flat(a), shape);
+  flat_array(copy_flat(a), shape)
 }
 
 pub function (a: NdArray[T]) packed(): NdArray[T] {
   if a.is_packed() {
     return a;
   }
-  return from_flat(copy_flat(a), a.shape);
+  from_flat(copy_flat(a), a.shape)
 }
 
 pub function (a: NdArray[T]) to_flat(): T[] {
   if a.is_packed() {
     return a.data;
   }
-  return copy_flat(a);
+  copy_flat(a)
 }
 ```
 
@@ -481,7 +481,7 @@ function addr_of[T](a: NdArray[T], idx: i32[]): i32 {
     at += idx[k] * a.strides[k];
     k += 1;
   }
-  return at;
+  at
 }
 
 function zeros(rank: i32): i32[] {
@@ -491,7 +491,7 @@ function zeros(rank: i32): i32[] {
     idx = idx.append(0);
     k += 1;
   }
-  return idx;
+  idx
 }
 ```
 
@@ -512,7 +512,7 @@ pub function (a: NdArray[T]) map[U](f: (T) => U): NdArray[U] {
     idx = bump(idx, a.shape);
     i += 1;
   }
-  return from_flat(out, a.shape);
+  from_flat(out, a.shape)
 }
 ```
 
@@ -528,7 +528,7 @@ function packed_map[T, U](data: T[], f: (T) => U): U[] {
     out = out.append(f(data[i]));
     i += 1;
   }
-  return out;
+  out
 }
 
 function same_shape(x: i32[], y: i32[]): bool {
@@ -542,7 +542,7 @@ function same_shape(x: i32[], y: i32[]): bool {
     }
     k += 1;
   }
-  return true;
+  true
 }
 ```
 
@@ -593,7 +593,7 @@ pub function try_broadcast_shape(x: i32[], y: i32[]): Option[i32[]] {
   if shape_count(out) < 0 {
     return None;
   }
-  return Some(out);
+  Some(out)
 }
 
 pub function (a: NdArray[T]) try_broadcast_to(shape: i32[]): Option[NdArray[T]] {
@@ -611,7 +611,7 @@ pub function (a: NdArray[T]) try_broadcast_to(shape: i32[]): Option[NdArray[T]] 
     }
     k += 1;
   }
-  return Some(NdArray { data: a.data, shape: shape, strides: strides, offset: a.offset });
+  Some(NdArray { data: a.data, shape: shape, strides: strides, offset: a.offset })
 }
 
 pub function (a: NdArray[T]) broadcast_to(shape: i32[]): NdArray[T] {
@@ -623,11 +623,11 @@ pub function (a: NdArray[T]) broadcast_to(shape: i32[]): NdArray[T] {
       shape_error();
     }
   }
-  return a;
+  a
 }
 
 pub function (a: NdArray[T]) zip_with[U, V](b: NdArray[U], f: (T, U) => V): NdArray[V] {
-  return zip_to_shape(a, b, broadcast_shape(a.shape, b.shape), f);
+  zip_to_shape(a, b, broadcast_shape(a.shape, b.shape), f)
 }
 
 pub function (a: NdArray[T]) try_zip_with[U, V](b: NdArray[U], f: (T, U) => V): Option[NdArray[V]] {
@@ -662,7 +662,7 @@ function zip_to_shape[T, U, V](a: NdArray[T], b: NdArray[U], shape: i32[], f: (T
     idx = bump(idx, shape);
     i += 1;
   }
-  return from_flat(out, shape);
+  from_flat(out, shape)
 }
 ```
 
@@ -678,7 +678,7 @@ function packed_zip[T, U, V](x: T[], y: U[], f: (T, U) => V): V[] {
     out = out.append(f(x[i], y[i]));
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -689,7 +689,7 @@ function packed_zip[T, U, V](x: T[], y: U[], f: (T, U) => V): V[] {
 pub function (a: NdArray[T]) outer[U, V](b: NdArray[U], f: (T, U) => V): NdArray[V] {
   let shape = join(a.shape, b.shape);
   check_shape(shape);
-  return outer_to_shape(a, b, shape, f);
+  outer_to_shape(a, b, shape, f)
 }
 
 pub function (a: NdArray[T]) try_outer[U, V](b: NdArray[U], f: (T, U) => V): Option[NdArray[V]] {
@@ -697,7 +697,7 @@ pub function (a: NdArray[T]) try_outer[U, V](b: NdArray[U], f: (T, U) => V): Opt
   if shape_count(shape) < 0 {
     return None;
   }
-  return Some(outer_to_shape(a, b, shape, f));
+  Some(outer_to_shape(a, b, shape, f))
 }
 
 function outer_to_shape[T, U, V](a: NdArray[T], b: NdArray[U], shape: i32[], f: (T, U) => V): NdArray[V] {
@@ -712,7 +712,7 @@ function outer_to_shape[T, U, V](a: NdArray[T], b: NdArray[U], shape: i32[], f: 
   let rb = b.shape.len();
   let x = NdArray { data: a.data, shape: join(a.shape, ones(rb)), strides: join(a.strides, zeros(rb)), offset: a.offset };
   let y = NdArray { data: b.data, shape: join(ones(ra), b.shape), strides: join(zeros(ra), b.strides), offset: b.offset };
-  return x.zip_with(y, f);
+  x.zip_with(y, f)
 }
 ```
 
@@ -734,7 +734,7 @@ function packed_outer[T, U, V](a: T[], b: U[], shape: i32[], f: (T, U) => V): Nd
     }
     i += 1;
   }
-  return from_flat(out, shape);
+  from_flat(out, shape)
 }
 
 function join(x: i32[], y: i32[]): i32[] {
@@ -749,7 +749,7 @@ function join(x: i32[], y: i32[]): i32[] {
     out = out.append(y[k]);
     k += 1;
   }
-  return out;
+  out
 }
 
 function ones(rank: i32): i32[] {
@@ -759,7 +759,7 @@ function ones(rank: i32): i32[] {
     out = out.append(1);
     k += 1;
   }
-  return out;
+  out
 }
 
 function base_of[T](a: NdArray[T], idx: i32[], idx_from: i32, axis_from: i32, count: i32): i32 {
@@ -769,7 +769,7 @@ function base_of[T](a: NdArray[T], idx: i32[], idx_from: i32, axis_from: i32, co
     at += idx[idx_from + k] * a.strides[axis_from + k];
     k += 1;
   }
-  return at;
+  at
 }
 ```
 
@@ -779,7 +779,7 @@ function base_of[T](a: NdArray[T], idx: i32[], idx_from: i32, axis_from: i32, co
 <<16 pub function (a: NdArray[T]) inner[A](b: NdArray[T], init: A, mul: (T, T)>>=
 pub function (a: NdArray[T]) inner[A](b: NdArray[T], init: A, mul: (T, T) => A, add: (A, A) => A): NdArray[A] {
   let shape = inner_shape(a.shape, b.shape);
-  return inner_to_shape(a, b, shape, count_of(shape), init, mul, add);
+  inner_to_shape(a, b, shape, count_of(shape), init, mul, add)
 }
 
 pub function (a: NdArray[T]) try_inner[A](b: NdArray[T], init: A, mul: (T, T) => A, add: (A, A) => A): Option[NdArray[A]] {
@@ -791,7 +791,7 @@ pub function (a: NdArray[T]) try_inner[A](b: NdArray[T], init: A, mul: (T, T) =>
   if total < 0 {
     return None;
   }
-  return Some(inner_to_shape(a, b, shape, total, init, mul, add));
+  Some(inner_to_shape(a, b, shape, total, init, mul, add))
 }
 
 function inner_to_shape[T, A](a: NdArray[T], b: NdArray[T], shape: i32[], total: i32, init: A, mul: (T, T) => A, add: (A, A) => A): NdArray[A] {
@@ -822,7 +822,7 @@ function inner_to_shape[T, A](a: NdArray[T], b: NdArray[T], shape: i32[], total:
     idx = bump(idx, shape);
     i += 1;
   }
-  return from_flat(out, shape);
+  from_flat(out, shape)
 }
 ```
 
@@ -831,14 +831,14 @@ function inner_to_shape[T, A](a: NdArray[T], b: NdArray[T], shape: i32[], total:
 ```fern
 <<17 function inner_shape(a: i32[], b: i32[]): i32[]>>=
 function can_contract(a: i32[], b: i32[]): bool {
-  return a.len() > 0 && b.len() > 0 && a[a.len() - 1] == b[0];
+  a.len() > 0 && b.len() > 0 && a[a.len() - 1] == b[0]
 }
 
 function inner_shape(a: i32[], b: i32[]): i32[] {
   if !can_contract(a, b) {
     shape_error();
   }
-  return join(drop_axis(a, a.len() - 1), drop_axis(b, 0));
+  join(drop_axis(a, a.len() - 1), drop_axis(b, 0))
 }
 
 function inner_kernel(a: NdArray[f64], b: NdArray[f64], init: f64): NdArray[f64] {
@@ -849,7 +849,7 @@ function inner_kernel(a: NdArray[f64], b: NdArray[f64], init: f64): NdArray[f64]
   }
   let last = a.shape.len() - 1;
   let data = __inner_mul_add_f64(a.data, b.data, extent_before(a.shape, last), a.shape[last], extent_after(b.shape, 0), init);
-  return from_flat(data, shape);
+  from_flat(data, shape)
 }
 
 function packed_inner[T, A](xs: T[], ys: T[], rows: i32, extent: i32, columns: i32, init: A, mul: (T, T) => A, add: (A, A) => A): A[] {
@@ -869,7 +869,7 @@ function packed_inner[T, A](xs: T[], ys: T[], rows: i32, extent: i32, columns: i
     }
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -890,7 +890,7 @@ pub function (a: NdArray[T]) fold_all[A](init: A, f: (A, T) => A): A {
     idx = bump(idx, a.shape);
     i += 1;
   }
-  return acc;
+  acc
 }
 ```
 
@@ -906,7 +906,7 @@ function packed_fold[T, A](data: T[], init: A, f: (A, T) => A): A {
     acc = f(acc, data[i]);
     i += 1;
   }
-  return acc;
+  acc
 }
 
 function drop_axis(shape: i32[], axis: i32): i32[] {
@@ -918,7 +918,7 @@ function drop_axis(shape: i32[], axis: i32): i32[] {
     }
     k += 1;
   }
-  return out;
+  out
 }
 
 function lane_of(idx: i32[], axis: i32, lane_strides: i32[]): i32 {
@@ -932,7 +932,7 @@ function lane_of(idx: i32[], axis: i32, lane_strides: i32[]): i32 {
     }
     k += 1;
   }
-  return lane;
+  lane
 }
 
 function lanes[A](count: i32, init: A): A[] {
@@ -942,7 +942,7 @@ function lanes[A](count: i32, init: A): A[] {
     accs = accs.append(init);
     i += 1;
   }
-  return accs;
+  accs
 }
 
 function extent_after(shape: i32[], axis: i32): i32 {
@@ -952,7 +952,7 @@ function extent_after(shape: i32[], axis: i32): i32 {
     s *= shape[k];
     k += 1;
   }
-  return s;
+  s
 }
 
 function extent_before(shape: i32[], axis: i32): i32 {
@@ -962,7 +962,7 @@ function extent_before(shape: i32[], axis: i32): i32 {
     s *= shape[k];
     k += 1;
   }
-  return s;
+  s
 }
 
 function packed_reduce[T, A](data: T[], outer: i32, extent: i32, inner: i32, init: A, f: (A, T) => A): A[] {
@@ -984,7 +984,7 @@ function packed_reduce[T, A](data: T[], outer: i32, extent: i32, inner: i32, ini
     }
     h += 1;
   }
-  return accs;
+  accs
 }
 
 function packed_scan[T, A](data: T[], outer: i32, extent: i32, inner: i32, init: A, f: (A, T) => A): A[] {
@@ -1009,7 +1009,7 @@ function packed_scan[T, A](data: T[], outer: i32, extent: i32, inner: i32, init:
     }
     h += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -1020,7 +1020,7 @@ function packed_scan[T, A](data: T[], outer: i32, extent: i32, inner: i32, init:
 pub function (a: NdArray[T]) reduce_axis[A](axis: i32, init: A, f: (A, T) => A): NdArray[A] {
   check_axis(a, axis);
   let rshape = drop_axis(a.shape, axis);
-  return reduce_to_shape(a, axis, rshape, count_of(rshape), init, f);
+  reduce_to_shape(a, axis, rshape, count_of(rshape), init, f)
 }
 
 pub function (a: NdArray[T]) try_reduce_axis[A](axis: i32, init: A, f: (A, T) => A): Option[NdArray[A]] {
@@ -1032,7 +1032,7 @@ pub function (a: NdArray[T]) try_reduce_axis[A](axis: i32, init: A, f: (A, T) =>
   if count < 0 {
     return None;
   }
-  return Some(reduce_to_shape(a, axis, rshape, count, init, f));
+  Some(reduce_to_shape(a, axis, rshape, count, init, f))
 }
 
 function reduce_to_shape[T, A](a: NdArray[T], axis: i32, rshape: i32[], count: i32, init: A, f: (A, T) => A): NdArray[A] {
@@ -1059,19 +1059,19 @@ function reduce_to_shape[T, A](a: NdArray[T], axis: i32, rshape: i32[], count: i
     idx = bump(idx, a.shape);
     i += 1;
   }
-  return from_flat(accs, rshape);
+  from_flat(accs, rshape)
 }
 
 pub function (a: NdArray[T]) scan_axis[A](axis: i32, init: A, f: (A, T) => A): NdArray[A] {
   check_axis(a, axis);
-  return scan_valid_axis(a, axis, init, f);
+  scan_valid_axis(a, axis, init, f)
 }
 
 pub function (a: NdArray[T]) try_scan_axis[A](axis: i32, init: A, f: (A, T) => A): Option[NdArray[A]] {
   if axis < 0 || axis >= a.rank() {
     return None;
   }
-  return Some(scan_valid_axis(a, axis, init, f));
+  Some(scan_valid_axis(a, axis, init, f))
 }
 
 function scan_valid_axis[T, A](a: NdArray[T], axis: i32, init: A, f: (A, T) => A): NdArray[A] {
@@ -1103,7 +1103,7 @@ function scan_valid_axis[T, A](a: NdArray[T], axis: i32, init: A, f: (A, T) => A
     idx = bump(idx, a.shape);
     i += 1;
   }
-  return from_flat(out, a.shape);
+  from_flat(out, a.shape)
 }
 
 pub function (a: NdArray[T]) map_rank[U](k: i32, f: (NdArray[T]) => NdArray[U]): NdArray[U] {
@@ -1116,7 +1116,7 @@ pub function (a: NdArray[T]) map_rank[U](k: i32, f: (NdArray[T]) => NdArray[U]):
     }
   }
   let empty: U[] = [];
-  return flat_array(empty, [0]);
+  flat_array(empty, [0])
 }
 
 pub function (a: NdArray[T]) try_map_rank[U](k: i32, f: (NdArray[T]) => NdArray[U]): Option[NdArray[U]] {
@@ -1181,7 +1181,7 @@ pub function (a: NdArray[T]) try_map_rank[U](k: i32, f: (NdArray[T]) => NdArray[
     }
     i += 1;
   }
-  return Some(from_flat(out, shape));
+  Some(from_flat(out, shape))
 }
 ```
 
@@ -1199,7 +1199,7 @@ function copy_flat[T](a: NdArray[T]): T[] {
     idx = bump(idx, a.shape);
     i += 1;
   }
-  return out;
+  out
 }
 
 function bump(own idx: i32[], shape: i32[]): i32[] {
@@ -1211,7 +1211,7 @@ function bump(own idx: i32[], shape: i32[]): i32[] {
     idx = idx.with(k, 0);
     k -= 1;
   }
-  return idx;
+  idx
 }
 ```
 
@@ -1223,7 +1223,7 @@ Two arrays are equal when they have the same shape and the same elements in row-
 <<22 cmp impls>>=
 impl[T: cmp.Eq] cmp.Eq for NdArray[T] {
   function (self: NdArray[T]) eq(other: NdArray[T]): bool {
-    return self.shape == other.shape && self.to_flat() == other.to_flat();
+    self.shape == other.shape && self.to_flat() == other.to_flat()
   }
 }
 
@@ -1235,14 +1235,14 @@ impl[T: cmp.Hash] cmp.Hash for NdArray[T] {
       h = h * 31 + self.shape[k];
       k += 1;
     }
-    return self.fold_all(h, (acc: i32, x: T) => acc * 31 + x.hash());
+    self.fold_all(h, (acc: i32, x: T) => acc * 31 + x.hash())
   }
 }
 
 // The text nests one bracket pair for each axis, so a 2 by 2 array gives [[1, 2], [3, 4]].
 impl[T: cmp.Display] cmp.Display for NdArray[T] {
   function (self: NdArray[T]) to_string(): string {
-    return display_axis(self.to_flat(), self.shape, 0, 0);
+    display_axis(self.to_flat(), self.shape, 0, 0)
   }
 }
 
@@ -1265,6 +1265,6 @@ function display_axis[T: cmp.Display](xs: T[], shape: i32[], axis: i32, at: i32)
     out += display_axis(xs, shape, axis + 1, at + i * step);
     i += 1;
   }
-  return out + "]";
+  out + "]"
 }
 ```

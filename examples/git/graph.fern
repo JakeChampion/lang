@@ -32,13 +32,13 @@ const PRE_ROOT: i32 = 6;
 pub struct Graph { commit: string, parents: string[], width: i32, expansion_row: i32, state: i32, prev_state: i32, commit_index: i32, prev_commit_index: i32, merge_layout: i32, edges_added: i32, prev_edges_added: i32, columns: string[], new_columns: string[], colors: i32[], new_colors: i32[], color: i32, colored: bool, merge_parents: bool[], new_merge_parents: bool[], commit_in_columns: bool, visual_root: bool, root_depth: i32, root_cascade: bool, mapping: i32[], old_mapping: i32[], mapping_size: i32, mark: string }
 
 pub function graph_new(colored: bool): Graph {
-  return Graph { commit: "", parents: [], width: 0, expansion_row: 0, state: PADDING, prev_state: PADDING, commit_index: 0, prev_commit_index: 0, merge_layout: 0, edges_added: 0, prev_edges_added: 0, columns: [], new_columns: [], colors: [], new_colors: [], color: color.column_count() - 1, colored: colored, merge_parents: [], new_merge_parents: [], commit_in_columns: false, visual_root: false, root_depth: 0, root_cascade: false, mapping: [], old_mapping: [], mapping_size: 0, mark: "*" };
+  Graph { commit: "", parents: [], width: 0, expansion_row: 0, state: PADDING, prev_state: PADDING, commit_index: 0, prev_commit_index: 0, merge_layout: 0, edges_added: 0, prev_edges_added: 0, columns: [], new_columns: [], colors: [], new_colors: [], color: color.column_count() - 1, colored: colored, merge_parents: [], new_merge_parents: [], commit_in_columns: false, visual_root: false, root_depth: 0, root_cascade: false, mapping: [], old_mapping: [], mapping_size: 0, mark: "*" }
 }
 
 // The character `ch` of a column with the color `c`.
 function paint(c: i32, ch: string): string {
   let code = color.column(c);
-  return if code.len() > 0 { code + ch + color.RESET } else { ch };
+  if code.len() > 0 { code + ch + color.RESET } else { ch }
 }
 
 // The color that a new column for `commit` takes: that of its column in
@@ -49,15 +49,15 @@ function commit_color(g: Graph, commit: string): i32 {
       return g.colors[i];
     }
   }
-  return if g.colored { g.color } else { color.column_count() };
+  if g.colored { g.color } else { color.column_count() }
 }
 
 function update_state(g: Graph, s: i32): Graph {
-  return Graph { ...g, prev_state: g.state, state: s };
+  Graph { ...g, prev_state: g.state, state: s }
 }
 
 function num_parents(g: Graph): i32 {
-  return g.parents.len();
+  g.parents.len()
 }
 
 function find_new_column(g: Graph, commit: string): i32 {
@@ -66,7 +66,7 @@ function find_new_column(g: Graph, commit: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function set_mapping(m: i32[], at: i32, v: i32): i32[] {
@@ -74,11 +74,11 @@ function set_mapping(m: i32[], at: i32, v: i32): i32[] {
   while out.len() <= at {
     out = out.append(-1);
   }
-  return out.with(at, v);
+  out.with(at, v)
 }
 
 function mapping_at(m: i32[], at: i32): i32 {
-  return if at >= 0 && at < m.len() { m[at] } else { -1 };
+  if at >= 0 && at < m.len() { m[at] } else { -1 }
 }
 
 function insert_into_new_columns(g_in: Graph, commit: string, idx: i32): Graph {
@@ -105,7 +105,7 @@ function insert_into_new_columns(g_in: Graph, commit: string, idx: i32): Graph {
     g = Graph { ...g, width: g.width + 2 };
   }
   let merge_parents = if num_parents(g) > 1 && initial_layout >= 0 && idx >= 0 { g.new_merge_parents.with(i, true) } else { g.new_merge_parents };
-  return Graph { ...g, mapping: set_mapping(g.mapping, mapping_idx, i), new_merge_parents: merge_parents };
+  Graph { ...g, mapping: set_mapping(g.mapping, mapping_idx, i), new_merge_parents: merge_parents }
 }
 
 function update_columns(g_in: Graph): Graph {
@@ -152,19 +152,19 @@ function update_columns(g_in: Graph): Graph {
   while m > 1 && mapping_at(g.mapping, m - 1) < 0 {
     m -= 1;
   }
-  return Graph { ...g, mapping_size: m };
+  Graph { ...g, mapping_size: m }
 }
 
 function dashed_parents(g: Graph): i32 {
-  return num_parents(g) + g.merge_layout - 3;
+  num_parents(g) + g.merge_layout - 3
 }
 
 function expansion_rows(g: Graph): i32 {
-  return dashed_parents(g) * 2;
+  dashed_parents(g) * 2
 }
 
 function needs_pre_commit_line(g: Graph): bool {
-  return num_parents(g) >= 3 && g.commit_index < g.columns.len() - 1 && g.expansion_row < expansion_rows(g);
+  num_parents(g) >= 3 && g.commit_index < g.columns.len() - 1 && g.expansion_row < expansion_rows(g)
 }
 
 // The graph for the next commit `commit`, whose parents in the graph are
@@ -181,7 +181,7 @@ pub function update(g_in: Graph, commit: string, parents: string[], next: string
   }
   g = Graph { ...g, expansion_row: 0 };
   let s = if g.state != PADDING { SKIP } else if g.commit_in_columns && root && g.columns.len() > 0 && !g.root_cascade { PRE_ROOT } else if needs_pre_commit_line(g) { PRE_COMMIT } else { COMMIT };
-  return Graph { ...g, state: s };
+  Graph { ...g, state: s }
 }
 
 function mapping_correct(g: Graph): bool {
@@ -191,7 +191,7 @@ function mapping_correct(g: Graph): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The count of the characters of `line` that are not in a color.
@@ -208,12 +208,12 @@ function visible_len(line: string): i32 {
     }
     i += 1;
   }
-  return n;
+  n
 }
 
 function pad(g: Graph, line: string): string {
   let n = visible_len(line);
-  return if n < g.width { line + " ".repeat(g.width - n) } else { line };
+  if n < g.width { line + " ".repeat(g.width - n) } else { line }
 }
 
 function padding_columns(g: Graph): string {
@@ -221,7 +221,7 @@ function padding_columns(g: Graph): string {
   for c in g.new_colors {
     out += paint(c, "|") + " ";
   }
-  return out;
+  out
 }
 
 function pre_commit_line(g_in: Graph): (Graph, string) {
@@ -247,7 +247,7 @@ function pre_commit_line(g_in: Graph): (Graph, string) {
   if !needs_pre_commit_line(g) {
     g = update_state(g, COMMIT);
   }
-  return (g, out);
+  (g, out)
 }
 
 function octopus(g: Graph): string {
@@ -257,7 +257,7 @@ function octopus(g: Graph): string {
     let c = g.new_colors[mapping_at(g.mapping, (g.commit_index + i + 2) * 2)];
     out += paint(c, "-") + paint(c, if i == dashed - 1 { "." } else { "-" });
   }
-  return out;
+  out
 }
 
 function commit_line(g_in: Graph): (Graph, string) {
@@ -359,7 +359,7 @@ function post_merge_line(g_in: Graph): (Graph, string) {
     i += 1;
   }
   g = if mapping_correct(g) { update_state(g, PADDING) } else { update_state(g, COLLAPSING) };
-  return (g, out);
+  (g, out)
 }
 
 function collapsing_line(g_in: Graph): (Graph, string) {
@@ -428,7 +428,7 @@ function collapsing_line(g_in: Graph): (Graph, string) {
   if mapping_correct(g) {
     g = update_state(g, PADDING);
   }
-  return (g, out);
+  (g, out)
 }
 
 // The next line of the graph, and true when it is the line of the commit:
@@ -487,11 +487,11 @@ pub function padding_line(g: Graph): (Graph, string) {
       out += " ";
     }
   }
-  return (Graph { ...g, prev_state: PADDING }, pad(g, out));
+  (Graph { ...g, prev_state: PADDING }, pad(g, out))
 }
 
 pub function finished(g: Graph): bool {
-  return g.state == PADDING;
+  g.state == PADDING
 }
 
 // The lines of the graph to the line of the commit, which has no line end
@@ -512,7 +512,7 @@ pub function show_commit(g_in: Graph): (Graph, string) {
       out += "\n";
     }
   }
-  return (g, out);
+  (g, out)
 }
 
 // The lines of the graph after the commit, to its end, with a line end
@@ -532,7 +532,7 @@ pub function show_remainder(g_in: Graph): (Graph, string) {
     }
     out += "\n";
   }
-  return (g, out);
+  (g, out)
 }
 
 // The text `msg` with the graph before each of its lines but the first,
@@ -567,9 +567,9 @@ pub function show_msg(g_in: Graph, msg: string): (Graph, string) {
       out += "\n";
     }
   }
-  return (g, out);
+  (g, out)
 }
 
 function objects_part(s: string, from: i32, to: i32): string {
-  return slice_unchecked(s, from, to).to_owned();
+  slice_unchecked(s, from, to).to_owned()
 }

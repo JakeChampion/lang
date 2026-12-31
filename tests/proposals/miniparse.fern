@@ -3,41 +3,41 @@ import "std/string";
 import "std/i32";
 
 function tk_eof(): i32 {
-  return 0;
+  0
 }
 
 function tk_num(): i32 {
-  return 1;
+  1
 }
 
 function tk_ident(): i32 {
-  return 2;
+  2
 }
 
 function tk_punct(): i32 {
-  return 3;
+  3
 }
 
 function tk_keyword(): i32 {
-  return 4;
+  4
 }
 
 struct Token { kind: i32, text: string, value: i32, line: i32, col: i32 }
 
 function is_digit(b: i32): bool {
-  return b >= 48 && b <= 57;
+  b >= 48 && b <= 57
 }
 
 function is_ident_start(b: i32): bool {
-  return b >= 97 && b <= 122 || b >= 65 && b <= 90 || b == 95;
+  b >= 97 && b <= 122 || b >= 65 && b <= 90 || b == 95
 }
 
 function is_ident_part(b: i32): bool {
-  return is_ident_start(b) || is_digit(b);
+  is_ident_start(b) || is_digit(b)
 }
 
 function keywords(): string[] {
-  return ["var", "if", "else", "while", "print"];
+  ["var", "if", "else", "while", "print"]
 }
 
 function is_keyword(w: string): bool {
@@ -47,15 +47,15 @@ function is_keyword(w: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function two_char_ops(): string[] {
-  return ["==", "!=", "<=", ">="];
+  ["==", "!=", "<=", ">="]
 }
 
 function one_char_ops(): string[] {
-  return ["+", "-", "*", "/", "%", "<", ">", "=", "(", ")", "{", "}", ";"];
+  ["+", "-", "*", "/", "%", "<", ">", "=", "(", ")", "{", "}", ";"]
 }
 
 struct Lexed { tokens: Token[], error: string, line: i32, col: i32 }
@@ -154,7 +154,7 @@ function lex(src: string): Lexed {
     kind: tk_eof(), text: "", value: 0,
     line: line, col: col,
   });
-  return Lexed { tokens: toks, error: "", line: 0, col: 0 };
+  Lexed { tokens: toks, error: "", line: 0, col: 0 }
 }
 
 enum Expr {
@@ -175,7 +175,7 @@ enum Stmt {
 struct P { toks: Token[], pos: i32, error: string, line: i32, col: i32 }
 
 function failed(p: P): bool {
-  return p.error.len() > 0;
+  p.error.len() > 0
 }
 
 function fail(p: P, msg: string): P {
@@ -183,25 +183,25 @@ function fail(p: P, msg: string): P {
     return p;
   }
   let t = p.toks[p.pos];
-  return P { ...p, error: msg, line: t.line, col: t.col };
+  P { ...p, error: msg, line: t.line, col: t.col }
 }
 
 function peek(p: P): Token {
-  return p.toks[p.pos];
+  p.toks[p.pos]
 }
 
 function at_punct(p: P, s: string): bool {
   let t = peek(p);
-  return t.kind == tk_punct() && t.text == s;
+  t.kind == tk_punct() && t.text == s
 }
 
 function at_keyword(p: P, s: string): bool {
   let t = peek(p);
-  return t.kind == tk_keyword() && t.text == s;
+  t.kind == tk_keyword() && t.text == s
 }
 
 function advance(p: P): P {
-  return P { ...p, pos: p.pos + 1 };
+  P { ...p, pos: p.pos + 1 }
 }
 
 function expect_punct(p: P, s: string): P {
@@ -211,29 +211,29 @@ function expect_punct(p: P, s: string): P {
   if !at_punct(p, s) {
     return fail(p, "expected \"" + s + "\"");
   }
-  return advance(p);
+  advance(p)
 }
 
 struct ExprResult { p: P, e: Expr }
 
 function parse_expr(p: P): ExprResult {
-  return parse_equality(p);
+  parse_equality(p)
 }
 
 function parse_equality(p: P): ExprResult {
-  return parse_binary_level(p, ["==", "!="], 1);
+  parse_binary_level(p, ["==", "!="], 1)
 }
 
 function parse_comparison(p: P): ExprResult {
-  return parse_binary_level(p, ["<", ">", "<=", ">="], 2);
+  parse_binary_level(p, ["<", ">", "<=", ">="], 2)
 }
 
 function parse_term(p: P): ExprResult {
-  return parse_binary_level(p, ["+", "-"], 3);
+  parse_binary_level(p, ["+", "-"], 3)
 }
 
 function parse_factor(p: P): ExprResult {
-  return parse_binary_level(p, ["*", "/", "%"], 4);
+  parse_binary_level(p, ["*", "/", "%"], 4)
 }
 
 function parse_next_level(p: P, level: i32): ExprResult {
@@ -246,7 +246,7 @@ function parse_next_level(p: P, level: i32): ExprResult {
   if level == 3 {
     return parse_factor(p);
   }
-  return parse_unary(p);
+  parse_unary(p)
 }
 
 function parse_binary_level(p: P, ops: string[], level: i32): ExprResult {
@@ -273,7 +273,7 @@ function parse_binary_level(p: P, ops: string[], level: i32): ExprResult {
     lhs = Bin(op, lhs, rhs.e);
     cur = rhs.p;
   }
-  return ExprResult { p: cur, e: lhs };
+  ExprResult { p: cur, e: lhs }
 }
 
 function parse_unary(p: P): ExprResult {
@@ -284,7 +284,7 @@ function parse_unary(p: P): ExprResult {
     }
     return ExprResult { p: inner.p, e: Neg(inner.e) };
   }
-  return parse_primary(p);
+  parse_primary(p)
 }
 
 function parse_primary(p: P): ExprResult {
@@ -303,7 +303,7 @@ function parse_primary(p: P): ExprResult {
     let after = expect_punct(inner.p, ")");
     return ExprResult { p: after, e: inner.e };
   }
-  return ExprResult { p: fail(p, "expected an expression"), e: Num(0) };
+  ExprResult { p: fail(p, "expected an expression"), e: Num(0) }
 }
 
 struct StmtResult { p: P, s: Stmt }
@@ -325,7 +325,7 @@ function parse_block(p: P): BlockResult {
     cur = r.p;
   }
   cur = expect_punct(cur, "}");
-  return BlockResult { p: cur, body: body };
+  BlockResult { p: cur, body: body }
 }
 
 function parse_stmt(p: P): StmtResult {
@@ -394,7 +394,7 @@ function parse_stmt(p: P): StmtResult {
     }
     return StmtResult { p: expect_punct(rv.p, ";"), s: Assign(lhs.text, rv.e) };
   }
-  return StmtResult { p: fail(p, "expected a statement"), s: Print(Num(0)) };
+  StmtResult { p: fail(p, "expected a statement"), s: Print(Num(0)) }
 }
 
 struct Parsed { body: Stmt[], error: string, line: i32, col: i32 }
@@ -414,7 +414,7 @@ function parse(src: string): Parsed {
     body = body.append(r.s);
     cur = r.p;
   }
-  return Parsed { body: body, error: "", line: 0, col: 0 };
+  Parsed { body: body, error: "", line: 0, col: 0 }
 }
 
 function print_expr(e: Expr): string {
@@ -439,7 +439,7 @@ function indent(n: i32): string {
   for i in 0..n {
     s += "  ";
   }
-  return s;
+  s
 }
 
 function print_block(body: Stmt[], depth: i32): string {
@@ -447,7 +447,7 @@ function print_block(body: Stmt[], depth: i32): string {
   for i in 0..body.len() {
     out += print_stmt(body[i], depth);
   }
-  return out;
+  out
 }
 
 function print_stmt(s: Stmt, depth: i32): string {
@@ -478,7 +478,7 @@ function print_stmt(s: Stmt, depth: i32): string {
 }
 
 function print_program(p: Parsed): string {
-  return print_block(p.body, 0);
+  print_block(p.body, 0)
 }
 
 struct Env { names: string[], values: i32[], output: i32[], steps: i32 }
@@ -489,7 +489,7 @@ function env_get(env: Env, name: string): i32 {
       return env.values[i];
     }
   }
-  return 0;
+  0
 }
 
 function env_set(env: Env, name: string, v: i32): Env {
@@ -498,10 +498,10 @@ function env_set(env: Env, name: string, v: i32): Env {
       return Env { ...env, values: env.values.with(i, v) };
     }
   }
-  return Env {
+  Env {
     ...env, names: env.names.append(name),
     values: env.values.append(v),
-  };
+  }
 }
 
 function eval_expr(env: Env, e: Expr): i32 {
@@ -582,7 +582,7 @@ function exec_block(env: Env, body: Stmt[]): Env {
   for i in 0..body.len() {
     e = exec_stmt(e, body[i]);
   }
-  return e;
+  e
 }
 
 function exec_stmt(env: Env, s: Stmt): Env {
@@ -623,11 +623,11 @@ function run(src: string): i32[] {
     return [];
   }
   let env = Env { names: [], values: [], output: [], steps: 0 };
-  return exec_block(env, p.body).output;
+  exec_block(env, p.body).output
 }
 
 function valid_sources(): string[] {
-  return [
+  [
     "print 1;",
     "var x = 1; print x;",
     "var x = 2 + 3 * 4; print x;",
@@ -645,7 +645,7 @@ function valid_sources(): string[] {
     "var a = 1;\nvar b = 2;\nif (a < b) {\n  if (b < 3) {\n    print 99;\n  }\n}",
     "var x = 7 % 3 * 2; print x;",
     "var x = 1 + 2 < 4 * 1; print x;",
-  ];
+  ]
 }
 
 function test_printing_is_a_fixpoint(): test.TestOutcome {
@@ -670,7 +670,7 @@ function test_printing_is_a_fixpoint(): test.TestOutcome {
         + once + "--- vs ---\n" + twice);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_tree_means_what_the_source_says(): test.TestOutcome {
@@ -692,7 +692,7 @@ function test_the_tree_means_what_the_source_says(): test.TestOutcome {
         + "] vs [" + join_ints(got) + "]");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function same(a: i32[], b: i32[]): bool {
@@ -704,7 +704,7 @@ function same(a: i32[], b: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function join_ints(xs: i32[]): string {
@@ -715,7 +715,7 @@ function join_ints(xs: i32[]): string {
     }
     s += xs[i].to_string();
   }
-  return s;
+  s
 }
 
 function test_layout_does_not_reach_the_tree(): test.TestOutcome {
@@ -735,7 +735,7 @@ function test_layout_does_not_reach_the_tree(): test.TestOutcome {
         + "--- but spelling 0 printed ---\n" + first);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_errors_carry_a_position(): test.TestOutcome {
@@ -765,7 +765,7 @@ function test_errors_carry_a_position(): test.TestOutcome {
         + ":" + want_col[i].to_string() + " (" + p.error + ")");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_first_error_wins(): test.TestOutcome {
@@ -782,7 +782,7 @@ function test_the_first_error_wins(): test.TestOutcome {
     return test.fail("multi-line error at " + q.line.to_string() + ":"
       + q.col.to_string() + ", wanted 3:9");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_truncations_are_rejected(): test.TestOutcome {
@@ -805,7 +805,7 @@ function test_truncations_are_rejected(): test.TestOutcome {
       + " truncated prefixes were accepted — the parser is falling off"
       + " the end of the token stream");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_parsing_is_deterministic(): test.TestOutcome {
@@ -817,7 +817,7 @@ function test_parsing_is_deterministic(): test.TestOutcome {
       return test.fail("source " + i.to_string() + " parsed differently twice");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -854,5 +854,5 @@ function main(): i32 {
   r = r.it("the first error wins", test_the_first_error_wins);
   r = r.it("truncations are rejected", test_truncations_are_rejected);
   r = r.it("parsing is deterministic", test_parsing_is_deterministic);
-  return r.finish();
+  r.finish()
 }

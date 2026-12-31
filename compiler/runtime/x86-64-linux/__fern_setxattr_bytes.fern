@@ -36,5 +36,5 @@ function __fern_setxattr_bytes(path: string, name: string, value: i32[]): Result
   if rc < 0 {
     return Err(__fern_io_error(0 - rc, __fern_path_copy(pathz_own, plen)));
   }
-  return Ok(());
+  Ok(())
 }

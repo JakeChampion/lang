@@ -9,7 +9,7 @@ function matches(line: string, pat: string, ci: bool): bool {
   if ci {
     return line.contains_ci(pat);
   }
-  return line.contains(pat);
+  line.contains(pat)
 }
 
 function main(): i32 {
@@ -98,5 +98,5 @@ function main(): i32 {
   if any_match {
     return 0;
   }
-  return status;
+  status
 }

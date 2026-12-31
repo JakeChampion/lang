@@ -54,13 +54,13 @@ function test_to_string(): test.TestOutcome {
 }
 
 function test_core_precedence(): test.TestOutcome {
-  return test.assert_true(cmp("1.9.0", "1.10.0") < 0
+  test.assert_true(cmp("1.9.0", "1.10.0") < 0
     && cmp("2.0.0", "1.99.99") > 0
-    && cmp("1.2.3", "1.2.3") == 0);
+    && cmp("1.2.3", "1.2.3") == 0)
 }
 
 function test_prerelease_lt_release(): test.TestOutcome {
-  return test.assert_true(cmp("1.0.0-rc.1", "1.0.0") < 0);
+  test.assert_true(cmp("1.0.0-rc.1", "1.0.0") < 0)
 }
 
 function test_precedence_chain(): test.TestOutcome {
@@ -82,12 +82,12 @@ function test_precedence_chain(): test.TestOutcome {
   if cmp("1.0.0-beta.11", "1.0.0-rc.1") >= 0 {
     return test.fail("beta.11 < rc.1");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_build_ignored(): test.TestOutcome {
-  return test.assert_true(cmp("1.0.0+a", "1.0.0+b") == 0
-    && cmp("1.0.0+x", "1.0.0") == 0);
+  test.assert_true(cmp("1.0.0+a", "1.0.0+b") == 0
+    && cmp("1.0.0+x", "1.0.0") == 0)
 }
 
 function test_rejects_malformed(): test.TestOutcome {
@@ -111,7 +111,7 @@ function test_rejects_malformed(): test.TestOutcome {
   if parses("1.2.3-01") {
     return test.fail("leading-zero numeric prerelease id accepted");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_prerelease_wide_numeric(): test.TestOutcome {
@@ -130,7 +130,7 @@ function test_prerelease_wide_numeric(): test.TestOutcome {
   if cmp("1.0.0-99999999999", "1.0.0-alpha") >= 0 {
     return test.fail("numeric < alphanumeric");
   }
-  return test.assert_true(cmp("1.0.0-9", "1.0.0-10") < 0);
+  test.assert_true(cmp("1.0.0-9", "1.0.0-10") < 0)
 }
 
 function main(): i32 {
@@ -143,5 +143,5 @@ function main(): i32 {
   r = r.it("build ignored", test_build_ignored);
   r = r.it("rejects malformed", test_rejects_malformed);
   r = r.it("wide numeric prerelease", test_prerelease_wide_numeric);
-  return r.finish();
+  r.finish()
 }

@@ -22,19 +22,19 @@ function count_of(digits: string): i32 {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return n.max(1);
+  n.max(1)
 }
 
 // The least of `old` and `new`, or `new` for the first run.
 function least(run: i32, old: i64, new: i64): i64 {
-  return if run == 0 { new } else { old.min(new) };
+  if run == 0 { new } else { old.min(new) }
 }
 
 function font_of(path: string): Option[truetype.Font] {
   let Ok(data) = read_file_bytes(path) else {
     return None;
   };
-  return truetype.parse(data);
+  truetype.parse(data)
 }
 
 function main(): i32 {
@@ -88,5 +88,5 @@ function main(): i32 {
     again = least(run, again, last - end);
   }
   print("ok " + count.to_string() + " " + rows.to_string() + " " + styling.to_string() + " " + shaping.to_string() + " " + paging.to_string() + " " + again.to_string() + " " + narrowed.to_string());
-  return 0;
+  0
 }

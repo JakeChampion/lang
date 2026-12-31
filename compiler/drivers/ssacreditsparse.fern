@@ -5,7 +5,7 @@ function id(value: i32, size: i32, pivot: i32): i32 {
     return value;
   }
   let offset = if value >= pivot { value - pivot } else { value + size - pivot };
-  return 2147483646 - offset * 17;
+  2147483646 - offset * 17
 }
 
 pub function rename(f: ssa.SFunc): ssa.SFunc {
@@ -39,7 +39,7 @@ pub function rename(f: ssa.SFunc): ssa.SFunc {
     }
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: term });
   }
-  return ssa.SFunc { ...f, blocks: blocks, nvals: 2147483647 };
+  ssa.SFunc { ...f, blocks: blocks, nvals: 2147483647 }
 }
 
 pub function hole(f: ssa.SFunc, mode: i32): ssa.SFunc {
@@ -53,5 +53,5 @@ pub function hole(f: ssa.SFunc, mode: i32): ssa.SFunc {
     let term = if mode == 2 && b.term.kind_tag == ssa.RetTerm { ssa.STerm { ...b.term, value: 0 } } else { b.term };
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: term });
   }
-  return ssa.SFunc { ...f, blocks: blocks };
+  ssa.SFunc { ...f, blocks: blocks }
 }
