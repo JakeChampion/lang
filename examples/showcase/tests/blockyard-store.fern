@@ -53,7 +53,7 @@ function main(): i32 {
   if second.revision != 2 || second.blocks.len() != 2 {
     return 13;
   }
-  let Ok(data) = read_file(directory + "/test.snapshot") else {
+  let Ok(data) = filesystem.read(directory + "/test.snapshot") else {
     return 14;
   };
   let digest_prefix = if data[0] == b'0' { "1" } else { "0" };

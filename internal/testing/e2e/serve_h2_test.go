@@ -27,7 +27,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const serveH2Source = `import "std/fetch";
+const serveH2Source = `import "std/filesystem";
+import "std/fetch";
 import "std/headers";
 import "std/http";
 import "std/platform";
@@ -118,7 +119,7 @@ function main(): i32 {
     Some(cert_path) => {
       let cert: string = "";
       let key: string = "";
-      match (read_file(cert_path)) {
+      match (filesystem.read(cert_path)) {
         Ok(t) => {
           cert = t;
         },
@@ -128,7 +129,7 @@ function main(): i32 {
       }
       match (env("H2_KEY")) {
         Some(key_path) => {
-          match (read_file(key_path)) {
+          match (filesystem.read(key_path)) {
             Ok(t) => {
               key = t;
             },

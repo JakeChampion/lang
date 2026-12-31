@@ -1,0 +1,21 @@
+import "std/option";
+
+// A wide literal in the receiver of a method call gives its width to the
+// method, and to the next method of a chain.
+
+function ident[T](a: T): T {
+  a
+}
+
+function last[T](a: T, b: T): T {
+  b
+}
+
+function main(): i32 {
+  print(Some(Some(5000000000)).unwrap_or(None).unwrap_or(2));
+  print(ident(Some(Some(5000000000))).unwrap_or(None).unwrap_or(2));
+  print(last(None, Some(5000000000)).unwrap_or(2));
+  print(ident(Some([5000000000])).unwrap_or([1])[0] + 1);
+  print(ident(Some((5000000000, 1))).unwrap_or((1, 1)).0 + 1);
+  0
+}

@@ -15,13 +15,13 @@ function main(): i32 {
 }
 
 function stdlib_installed(root: string): bool {
-  match read_file(root + "/std/io.fern") {
+  match filesystem.read(root + "/std/io.fern") {
     Ok(_) => {
       return true;
     },
     Err(_) => {}
   }
-  match read_file(root + "/std/io.fern.md") {
+  match filesystem.read(root + "/std/io.fern.md") {
     Ok(_) => {
       return true;
     },

@@ -27,7 +27,8 @@ import (
 // run. The second has one row. The lines "dots" and "sums" go through the
 // kernels of the attention, where a part of the work is one head: 6 heads,
 // and 3 heads, which are fewer than the threads.
-const kernelThreadsProg = `import "std/worker";
+const kernelThreadsProg = `import "std/filesystem";
+import "std/worker";
 
 function next(x: u32): u32 {
   return x * 1664525u32 + 1013904223u32;
@@ -122,7 +123,7 @@ function nibbles(count: i32, seed: u32): u8[] {
 }
 
 function threads(): string {
-  for line in read_file("/proc/self/status").unwrap_or("").split("\n") {
+  for line in filesystem.read("/proc/self/status").unwrap_or("").split("\n") {
     if (line.starts_with("Threads:")) {
       return line.drop(8).trim();
     }

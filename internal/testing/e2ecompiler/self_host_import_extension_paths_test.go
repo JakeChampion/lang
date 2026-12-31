@@ -49,7 +49,7 @@ func TestSelfHostImportExtensionX86_64(t *testing.T) {
 			"main.fern": "import \"std/array.fern\" as array;\nfunction twice(n: i32): i32 { return n * 2; }\nfunction main(): i32 { print(array.map([1], twice)[0]); return 0; }\n",
 		}},
 		{"stdlib-provenance", map[string]string{
-			"main.fern": "import \"std/io.fern\";\nfunction main(): i32 { match (read_file(\"two.txt\")) { Ok(s) => { print(s); }, Err(e) => { return 1; } } return 0; }\n",
+			"main.fern": "import \"std/filesystem\";\nimport \"std/io.fern\";\nfunction main(): i32 { match (filesystem.read(\"two.txt\")) { Ok(s) => { print(s); }, Err(e) => { return 1; } } return 0; }\n",
 			"two.txt":   "2",
 		}},
 	} {

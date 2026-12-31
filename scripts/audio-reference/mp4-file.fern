@@ -18,7 +18,7 @@ function packet(reader: Reader, p: tables.Packet): Result[(), string] {
 
 function index(reader: Reader, path: string, mode: string): Result[mp4.Index, string] {
   if mode == "complete" {
-    let input = match read_file_bytes(path) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
+    let input = match filesystem.read_bytes(path) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
     return match mp4.inspect(input, mp4.default_limits()) { Ok(value) => Ok(value), Err(error) => Err(error.message()) };
   }
   match mp4file.inspect(reader, mp4file.default_limits()) { Ok(value) => Ok(value), Err(error) => Err(error.message()) }

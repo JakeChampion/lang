@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/icc/parametric_eval";
 import "../packages/codecs/icc/tag_data";
 import "std/test";
@@ -123,7 +124,7 @@ function ownership_and_cancellation(): test.TestOutcome {
 }
 
 function frozen_wire(): test.TestOutcome {
-  let Ok(profile) = read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") else {
+  let Ok(profile) = filesystem.read_bytes("tests/fixtures/icc-feasibility-srgb.icc") else {
     return test.fail("frozen offline profile");
   };
   let Ok(curve) = tag_data.read_curve(profile[520:552], tag_data.default_curve_limits(), never) else {

@@ -110,7 +110,8 @@ func keyPEM(t *testing.T, key crypto.Signer, sec1 bool) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
 }
 
-const tlsServerSource = `import "std/i32";
+const tlsServerSource = `import "std/filesystem";
+import "std/i32";
 import "std/net";
 import "std/string";
 import "std/time";
@@ -123,7 +124,7 @@ import "std/rand";
 function identity_of(): Result[identity.Identity, string] {
   let cert: string = "";
   let key: string = "";
-  match (read_file("@CERT@")) {
+  match (filesystem.read("@CERT@")) {
     Ok(text) => {
       cert = text;
     },
@@ -131,7 +132,7 @@ function identity_of(): Result[identity.Identity, string] {
       return Err("cannot read the certificate");
     }
   }
-  match (read_file("@KEY@")) {
+  match (filesystem.read("@KEY@")) {
     Ok(text) => {
       key = text;
     },

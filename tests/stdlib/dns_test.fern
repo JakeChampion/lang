@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/test";
 import "std/string";
 import "std/array";
@@ -1254,7 +1255,7 @@ function test_codes(): test.TestOutcome {
 
 function main(): i32 {
   // A wasm program cannot reach /etc/hosts, and the live tests need it.
-  let no_hosts = read_file("/etc/hosts").is_err();
+  let no_hosts = filesystem.read("/etc/hosts").is_err();
   let r = test.new("std/dns");
   r = r.it("a name on the wire", test_encode_name);
   r = r.it("an A query on the wire", test_query_on_the_wire);

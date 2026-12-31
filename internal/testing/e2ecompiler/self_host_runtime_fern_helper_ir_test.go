@@ -131,7 +131,8 @@ function main(): i32 { match (filesystem.metadata("/tmp")) { Ok(s) => { return 1
 		},
 		{
 			"read_file",
-			`function main(): i32 { match (read_file("/nonexistent")) { Ok(s) => { return 1; }, Err(e) => { return 0; } } }`,
+			`import "std/filesystem";
+function main(): i32 { match (filesystem.read("/nonexistent")) { Ok(s) => { return 1; }, Err(e) => { return 0; } } }`,
 			"__fn___fern_read_file",
 			[]string{"\n__fern_read_file:"},
 		},
@@ -234,7 +235,7 @@ function main(): i32 { match (filesystem.remove_tree("/nonexistent-fern-xyz")) {
 function main(): i32 {
     let r: i32 = 0;
     match (filesystem.metadata("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
-    match (read_file("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
+    match (filesystem.read("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
     match (filesystem.remove("/nope")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
     match (write_file("/nope-dir/x", "y")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
     match (filesystem.make_temporary_directory("/nope-parent/p")) { Ok(_) => {}, Err(_) => { r = r + 1; } }

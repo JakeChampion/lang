@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-const ioErrorTextProg = `function main(): i32 {
-    match (read_file("reg.txt/nested")) {
+const ioErrorTextProg = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.read("reg.txt/nested")) {
         Ok(_) => { print("read through a file"); return 1; },
         Err(e) => {
             match (e) {

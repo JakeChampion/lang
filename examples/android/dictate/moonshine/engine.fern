@@ -489,7 +489,7 @@ pub struct Loaded { ears: Ears, words: vocabulary.Vocabulary }
 // `dir`.
 pub function load(dir: string, kind: Kind): Result[Loaded, string] {
   let path = best_weights(dir);
-  let Ok(tokenizer) = read_file(dir + "/" + TOKENIZER) else {
+  let Ok(tokenizer) = filesystem.read(dir + "/" + TOKENIZER) else {
     return Err("NO MODEL");
   };
   if filesystem.metadata(path).is_err() {

@@ -2,6 +2,7 @@
 // count of the bytes of the fax data, and the least time in nanoseconds of
 // RUNS encodes. FILE has the rows, and a 1 bit is a white pixel.
 // scripts/bench-fax makes the file and runs libtiff on the same rows.
+import "std/filesystem";
 import "std/clock";
 import "std/fax";
 
@@ -22,7 +23,7 @@ function main(): i32 {
     eprint("usage: encode RUNS COLUMNS FILE");
     return 2;
   }
-  let Ok(rows) = read_file_bytes(a[3]) else {
+  let Ok(rows) = filesystem.read_bytes(a[3]) else {
     eprint("encode: cannot read " + a[3]);
     return 1;
   };

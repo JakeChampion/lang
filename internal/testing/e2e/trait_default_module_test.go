@@ -161,10 +161,11 @@ impl b.Leaky for R {
 }
 function main(): i32 { let r: R = R { n: 1 }; return r.grab().len(); }`,
 		"b/fern.toml": "[package]\nname = \"b\"\nlib = \"b.fern\"\n",
-		"b/b.fern": `pub trait Leaky {
+		"b/b.fern": `import "std/filesystem";
+pub trait Leaky {
     function (self: Self) tag(): i32;
     function (self: Self) grab(): string {
-        match (read_file("/etc/hostname")) {
+        match (filesystem.read("/etc/hostname")) {
             Ok(s) => { return s; },
             Err(e) => { return "err"; },
         }

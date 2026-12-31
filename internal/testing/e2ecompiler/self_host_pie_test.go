@@ -17,7 +17,8 @@ import (
 // table, an enum shape compared in a match, and a runtime-module error
 // path with its own literals. It prints the image's own text mapping so a
 // test can see the base the kernel chose.
-const pieSrc = `import "std/string";
+const pieSrc = `import "std/filesystem";
+import "std/string";
 struct P { a: i32, b: i32 }
 trait Shape { function (self: Self) area(): i32; }
 struct Sq { s: i32 }
@@ -44,7 +45,7 @@ function main(): i32 {
     Kind.Square(a, b) => { print("square " + (a * b).to_string()); },
     Kind.Empty => { print("empty"); }
   }
-  match (read_file("/nonexistent/fern-pie")) {
+  match (filesystem.read("/nonexistent/fern-pie")) {
     Ok(_) => { print("read?"); },
     Err(e) => {
       match (e) {
@@ -53,7 +54,7 @@ function main(): i32 {
       }
     }
   }
-  match (read_file("/proc/self/maps")) {
+  match (filesystem.read("/proc/self/maps")) {
     Ok(m) => {
       for line in m.split("\n") {
         if (line.contains("r-xp") && line.contains("/pie-")) { print("text " + line.split("-")[0]); }

@@ -73,7 +73,7 @@ pub function load(dir: string): Result[Assets, string] {
       }
       let body: u8[] = [];
       let read_ok = false;
-      match read_file_bytes(child) {
+      match filesystem.read_bytes(child) {
         Ok(bs) => {
           body = bs;
           read_ok = true;

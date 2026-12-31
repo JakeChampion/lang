@@ -2,6 +2,7 @@
 // The driver-size gate builds it with -size as net/tls_hello
 // (.github/selfhost-driver-sizes.txt). TLS_CERT and TLS_KEY name the PEM
 // certificate and key.
+import "std/filesystem";
 import "std/http";
 import "std/serve";
 import "std/platform";
@@ -22,10 +23,10 @@ function tls_config(): Result[serve.Config, string] {
   let Some(key_path) = env("TLS_KEY") else {
     return Err("TLS_KEY is not set");
   };
-  let Ok(cert) = read_file(cert_path) else {
+  let Ok(cert) = filesystem.read(cert_path) else {
     return Err("cannot read " + cert_path);
   };
-  let Ok(key) = read_file(key_path) else {
+  let Ok(key) = filesystem.read(key_path) else {
     return Err("cannot read " + key_path);
   };
   let id = identity.from_pem(cert, key).map_err((e: identity.KeyError): string => e.message())?;

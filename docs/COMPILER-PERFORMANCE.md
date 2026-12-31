@@ -80,12 +80,41 @@ Callgrind counts fewer instructions for two smaller programs:
 The small programs gain about 2%, and the self-build gains 11%.
 Most of the removed work is in passes that read each instruction of the program again, and that cost grows with the program.
 
-## Parallel code generation
+## Check in processes and one plan for each function
 
-On a native target, more than one process makes the code of a large module.
+This comparison is for three changes: the check in more than one process, one plan for each function, and fewer walks in the certifier.
+The base is main at `c0bc3ec00`, and the input is `compiler/fern.fern` of that commit for `x86-64-linux`.
+The compilers ran one after the other on an idle 4-core x86-64 Linux container, with the certifier memo off.
+The table shows wall times: the median of three runs for `-jobs 4`, and the mean of two runs for `-jobs 1`.
+
+| Phase | Base, `-jobs 4` ms | Candidate, `-jobs 4` ms | Base, `-jobs 1` ms | Candidate, `-jobs 1` ms |
+| --- | --: | --: | --: | --: |
+| `check` | 8,973 | 5,440 | 9,156 | 8,867 |
+| `plan` | 29,946 | 27,305 | 30,552 | 27,501 |
+| `emit` | 8,602 | 8,404 | 19,833 | 19,307 |
+| total | 56,442 | 50,130 | 68,043 | 64,144 |
+| peak RSS of the parent, MB | 3,025 | 2,759 | 3,079 | 2,817 |
+
+The output bytes are the same for each compiler and each count of processes.
+
+The plan used the declared modes first, and then planned each changed function again with the inferred modes.
+The inference reads only the graphs, so it now runs first.
+
+A trial ran some passes of `plan` in worker processes, and it is not kept.
+A worker writes reference counts, so the kernel copies the pages that the parent and the worker share.
+Each of three spans had 110,000 to 170,000 page faults for each worker, and the system time went from 1.5 s to more than 5 s.
+The trial showed no clear gain in wall time on a machine that also did other work.
+
+## Parallel phases
+
+More than one process checks a large module, and on a native target more than one process makes its code.
 `-jobs N` sets the largest count. The default is the count of the processors, and not more than 4.
 
-The compiler divides the functions into parts of almost equal numbers of IR operations.
+The checker divides the functions into parts of almost equal numbers of statements.
+The parent process annotates the module during the checks of the functions, and it computes the ownership facts alone.
+A worker returns only diagnostics. The parent puts them in the order of the functions, and `TestSelfHostJobsKeepTheDiagnostics` checks this.
+
+The emitter divides the functions into parts of almost equal numbers of IR operations.
 The parent process emits the first part, and `std/worker` processes emit the other parts.
 Each process has its own heap, so the reference counts stay non-atomic.
 
@@ -416,6 +445,27 @@ The two fixpoints fell from 292 to 262 samples, but the index of names took 45 s
 Callgrind counts 57,928,708,059 guest instructions for `compiler/drivers/checker_check_run.fern` on main and 58,022,039,008 with the trial, an increase of 0.16%.
 Most of the cost is in the first round, which tests each function, so the trial is not kept.
 
+A pruned walk of the certifier now finds the origin of a load only when `token_loads` asks for it.
+Cachegrind counts 10,506,240,155 guest instructions for a cold compile of `compiler/drivers/arm64_asm_bench_run.fern` on main `16c2de4b9`.
+With this change and four smaller ones it counts 9,439,767,689, a decrease of 10.2%.
+For `compiler/drivers/checker_run.fern` the counts are 69,729,143,386 and 69,009,165,327, a decrease of 1.03%.
+The first program has one very large function with many tested tokens, so it gains more.
+The census rows, the mutant verdicts and the output do not change for either program.
+
+These trials gave the same output, and they are not kept.
+The first four rows compile `arm64_asm_bench_run.fern`.
+Each row compares the trial with the source just before it.
+
+| Trial | Change in instructions |
+| --- | ---: |
+| One walk that finds all shells after a load, before the escape walk | +6% |
+| The same walk after the escape walk | +1.6% |
+| An escape walk that first takes the edge nearest to a return | +2.4% |
+| `ssa.range_from` tests the first range before its binary search | +0.05% |
+| `ssa.inst_defs` appends a definition that is next in order | +0.06% |
+| `ssa.cheapest_holders` tests the register rules before the holders, `arm64_asm_bench_run.fern` | +0.10% |
+| The same change, `checker_run.fern` | about -0.2% |
+
 ### A program that imports `std/fetch` (2026-11-29)
 
 A program of 10 lines that imports `std/fetch` merges 98 modules and 6,624 functions.
@@ -456,6 +506,7 @@ Later changes on the same program, each with the same output bytes:
 | The callback facts find the last uses only when a store asks | 42,294,859,925 | 41,351,460,482 |
 | An array literal of plain values joins with less work | 41,252,240,923 | 40,904,151,771 |
 | A run of small integer literals joins one time | 39,929,110,558 | 39,545,752,051 |
+| A small integer literal in an array settles with no search | 39,866,625,339 | 39,673,124,939 |
 
 The first row of this table is higher than the last row of the table before it.
 Other changes to the standard library merged between the two measurements.

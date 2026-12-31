@@ -22,12 +22,12 @@ function main(): i32 {
     let d: string = "";
     match (filesystem.make_temporary_directory("probe")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
     match (write_file(d + "/a.txt", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
-    match (read_file(d + "/a.txt")) {
+    match (filesystem.read(d + "/a.txt")) {
         Err(e) => { return 1; },
         Ok(s) => { if (s != "hello") { return 1; } }
     }
     match (filesystem.remove(d + "/a.txt")) { Err(e) => { return 1; }, Ok(_) => {} }
-    match (read_file(d + "/a.txt")) { Ok(s) => { return 1; }, Err(e) => {} }
+    match (filesystem.read(d + "/a.txt")) { Ok(s) => { return 1; }, Err(e) => {} }
     match (filesystem.remove(d + "/a.txt")) { Ok(_) => { return 1; }, Err(e) => {} }
     return 0;
 }`)
@@ -158,7 +158,7 @@ function main(): i32 {
         Err(e) => { return 1; },
         Ok(w) => { let _ = w.write("two\n"); let _ = w.close(); }
     }
-    match (read_file("ra.txt")) {
+    match (filesystem.read("ra.txt")) {
         Err(e) => { return 1; },
         Ok(s) => { if (s != "one\ntwo\n") { return 1; } }
     }
@@ -301,7 +301,7 @@ func TestCmdLangComponentCreateDirAll(t *testing.T) {
 function main(): i32 {
     match (filesystem.make_directories("vendor/pkg/src")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (write_file("vendor/pkg/src/lib.fern", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
-    match (read_file("vendor/pkg/src/lib.fern")) {
+    match (filesystem.read("vendor/pkg/src/lib.fern")) {
         Err(e) => { return 1; },
         Ok(s) => { if (s != "hello") { return 1; } }
     }

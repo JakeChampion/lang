@@ -3,6 +3,7 @@
 // and two least times in nanoseconds of RUNS runs. The first time is for
 // the parse of the two texts and the style pass. The second time is for
 // the flow only. scripts/bench-css runs it.
+import "std/filesystem";
 import "std/clock";
 import "std/css";
 import "std/epub/flow";
@@ -31,10 +32,10 @@ function main(): i32 {
     print("usage: flow RUNS SHEET DOCUMENT");
     return 2;
   }
-  let Ok(text) = read_file(argv[2]) else {
+  let Ok(text) = filesystem.read(argv[2]) else {
     return 3;
   };
-  let Ok(page) = read_file(argv[3]) else {
+  let Ok(page) = filesystem.read(argv[3]) else {
     return 3;
   };
   let before = 0i64;

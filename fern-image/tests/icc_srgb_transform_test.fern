@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/icc/srgb_transform";
 import "../packages/codecs/icc/srgb_destination";
 import "../packages/codecs/icc/matrix_trc_eval";
@@ -13,7 +14,7 @@ function never(): bool {
 }
 
 function frozen(): Result[matrix_model.ForwardData, matrix_model.ModelError] {
-  let input = match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] };
+  let input = match filesystem.read_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] };
   matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), never)
 }
 

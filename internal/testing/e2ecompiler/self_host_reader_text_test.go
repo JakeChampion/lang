@@ -29,11 +29,12 @@ func checkReaderTextComponent(t *testing.T, compiler string, runner []string, st
 	}
 	dir := t.TempDir()
 	src = filepath.Join(dir, "mixed.fern")
-	mixed := strings.Replace(f.Source, "function main(): i32 {", `function main(): i32 {
+	mixed := strings.Replace(f.Source, "function main(): i32 {", `import "std/filesystem";
+function main(): i32 {
   match (write_file("valid.txt", "é🙂")) { Err(_) => { return 230; }, Ok(_) => {} }
-  match (read_file("valid.txt")) { Err(_) => { return 231; }, Ok(s) => { if (s != "é🙂") { return 232; } } }
+  match (filesystem.read("valid.txt")) { Err(_) => { return 231; }, Ok(s) => { if (s != "é🙂") { return 232; } } }
   match (write_file_bytes("invalid.bin", [255 as u8])) { Err(_) => { return 233; }, Ok(_) => {} }
-  match (read_file("invalid.bin")) {
+  match (filesystem.read("invalid.bin")) {
     Ok(_) => { return 234; },
     Err(e) => { match (e) { InvalidUtf8(_) => {}, _ => { return 235; } } }
   }

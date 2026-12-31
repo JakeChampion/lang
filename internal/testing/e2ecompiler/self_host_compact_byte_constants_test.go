@@ -11,7 +11,8 @@ import (
 func TestSelfHostPackedBytesGraph(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	dir := copySelfHostTree(t)
-	const source = `import "./lexer";
+	const source = `import "std/filesystem";
+import "./lexer";
 import "./parser";
 import "./astpasses";
 import "./checker";
@@ -98,7 +99,7 @@ function main(): i32 {
   if (byteconst.words(byteconst.values(words)) != words) { return 15; }
   if (byteconst.words(byteconst.values("0xff,-1,0b101")) != "255,255,5") { return 16; }
   let source: string = "";
-  match (read_file(args()[1])) { Ok(text) => { source = text; }, Err(_) => { return 17; } }
+  match (filesystem.read(args()[1])) { Ok(text) => { source = text; }, Err(_) => { return 17; } }
   let mod = astpasses.module_with_builtins_typed(checker.annotate_module(parser.parse_module(lexer.tokenize(source))));
   let p = semsource.build_module(mod).decls[0];
   if (!p.ok || p.func.graph.nvals > 8) { return 18; }

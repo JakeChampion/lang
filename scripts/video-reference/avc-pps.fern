@@ -1,4 +1,5 @@
 // Emit AVC picture metadata for independent parameter-set checks.
+import "std/filesystem";
 import "std/video/avc";
 import "std/video/frame";
 import "../../tests/stdlib/video_avc_pps_check" as check;
@@ -8,10 +9,10 @@ function main(): i32 {
   if argv.len() != 3 {
     return 1;
   }
-  let Ok(sps_bytes) = read_file_bytes(argv[1]) else {
+  let Ok(sps_bytes) = filesystem.read_bytes(argv[1]) else {
     return 2;
   };
-  let Ok(pps_bytes) = read_file_bytes(argv[2]) else {
+  let Ok(pps_bytes) = filesystem.read_bytes(argv[2]) else {
     return 3;
   };
   let sequence = match avc.inspect_sps(sps_bytes, frame.default_limits()) {

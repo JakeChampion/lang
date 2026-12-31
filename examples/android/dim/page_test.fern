@@ -1,6 +1,7 @@
 // Runs the program on the simulator of std/android/ui/sim with a phone that
 // writes down what the program asks. With DIM_UI_PNG set to a directory, it
 // writes each page there as a PNG file.
+import "std/filesystem";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
@@ -13,7 +14,7 @@ import "./dim";
 import "./page";
 
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -25,7 +26,7 @@ function test_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 // What a phone holds: its clock, its number of starts, its file, and the

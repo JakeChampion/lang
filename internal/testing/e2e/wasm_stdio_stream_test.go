@@ -167,11 +167,12 @@ function main(): i32 {
 }
 `
 
-const failedReadFileSource = `function main(): i32 {
+const failedReadFileSource = `import "std/filesystem";
+function main(): i32 {
     let i: i32 = 0;
     while (i < 200) {
-        match (read_file("mem")) { Ok(_) => { return 1; }, Err(_) => {} }
-        match (read_file_bytes("mem")) { Ok(_) => { return 2; }, Err(_) => {} }
+        match (filesystem.read("mem")) { Ok(_) => { return 1; }, Err(_) => {} }
+        match (filesystem.read_bytes("mem")) { Ok(_) => { return 2; }, Err(_) => {} }
         i = i + 1;
     }
     return 0;

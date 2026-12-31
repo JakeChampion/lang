@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/png/png";
 import "../packages/pixels/pixels";
 import "std/hex";
@@ -5,7 +6,7 @@ import "std/i32";
 import "core/cmp";
 
 function inspect(path: string, index: i32): i32 {
-  let Ok(input) = read_file_bytes(path) else {
+  let Ok(input) = filesystem.read_bytes(path) else {
     return 1;
   };
   let image = match png.decode(input, pixels.default_limits()) {

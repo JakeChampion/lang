@@ -64,7 +64,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<18 pub function parse_cache_control(h: HeaderMap): CacheControl>>
 
-<<19 function __directive(c: CacheControl, name: string, value: string, has_value: bool): CacheControl>>
+<<19 function __directive(c: CacheControl, name: string, value: Option[string]): CacheControl>>
 
 <<20 pub function (r: HttpResponse) with_cache_control(c: CacheControl): HttpResponse>>
 ```
@@ -577,29 +577,27 @@ pub function parse_cache_control(h: HeaderMap): CacheControl {
   let c = cache_control();
   for member in h.get_list("cache-control") {
     let name = member.to_lower();
-    let value = "";
-    let has_value = false;
+    let value: Option[string] = None;
     if let Some(eq) = member.index_of("=") {
       name = member.slice_snap(0, eq).trim().to_lower();
-      value = headers.unquote(member.slice_snap(eq + 1, member.len()).trim());
-      has_value = true;
+      value = Some(headers.unquote(member.slice_snap(eq + 1, member.len()).trim()));
     }
-    c = __directive(c, name, value, has_value);
+    c = __directive(c, name, value);
   }
   c
 }
 ```
 
-### `19 function __directive(c: CacheControl, name: string, value: string, has_value: bool): CacheControl`
+### `19 function __directive(c: CacheControl, name: string, value: Option[string]): CacheControl`
 
 ```fern
-<<19 function __directive(c: CacheControl, name: string, value: string, has_value: bool): CacheControl>>=
-function __directive(c: CacheControl, name: string, value: string, has_value: bool): CacheControl {
+<<19 function __directive(c: CacheControl, name: string, value: Option[string]): CacheControl>>=
+function __directive(c: CacheControl, name: string, value: Option[string]): CacheControl {
   if __is_delta_name(name) {
-    return __delta_directive(c, name, value, has_value);
+    return __delta_directive(c, name, value);
   }
   if name == "no-cache" || name == "private" {
-    return __qualified_directive(c, name, value, has_value);
+    return __qualified_directive(c, name, value);
   }
   __flag_directive(__flag_directive_more(c, name), name)
 }
@@ -608,13 +606,19 @@ function __is_delta_name(name: string): bool {
   name == "max-age" || name == "s-maxage" || name == "max-stale" || name == "min-fresh" || name == "stale-while-revalidate" || name == "stale-if-error"
 }
 
-function __delta_directive(c: CacheControl, name: string, value: string, has_value: bool): CacheControl {
+function __delta_directive(c: CacheControl, name: string, value: Option[string]): CacheControl {
   let n: Option[time.Duration] = None;
-  if let Some(secs) = __delta_seconds(value) {
-    n = Some(time.duration_seconds(secs));
-  }
-  if name == "max-stale" && !has_value {
-    n = Some(DELTA_MAX);
+  match value {
+    Some(text) => {
+      if let Some(secs) = __delta_seconds(text) {
+        n = Some(time.duration_seconds(secs));
+      }
+    },
+    None => {
+      if name == "max-stale" {
+        n = Some(DELTA_MAX);
+      }
+    }
   }
   if __is_none(n) {
     return c;
@@ -677,10 +681,10 @@ function __delta_seconds(s: string): Option[i64] {
   Some(n)
 }
 
-function __qualified_directive(c: CacheControl, name: string, value: string, has_value: bool): CacheControl {
+function __qualified_directive(c: CacheControl, name: string, value: Option[string]): CacheControl {
   let fields: string[] = [];
-  if has_value {
-    fields = headers.split_list(value);
+  if let Some(text) = value {
+    fields = headers.split_list(text);
   }
   if name == "no-cache" && !c.no_cache {
     return CacheControl { ...c, no_cache: true, no_cache_fields: fields };

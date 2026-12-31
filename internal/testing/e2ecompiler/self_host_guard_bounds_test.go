@@ -141,6 +141,10 @@ function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13
 function main(): i32 { let xs: u8[] = [0, 0, 0, 0, 0, 0, 0, 0]; let ys: u8[] = put(xs, 100); return ys[0] as i32 + ys[7] as i32 * 3 + ys.len(); }`},
 	{"grouped_sum_in_range", `@noinline function le16(win: u8[], cur: i32, best: i32): i32 { let at = cur + best - 1; return win[at] as i32 | (win[at + 1] as i32) << 8; }
 function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5, 6]; return le16(xs, 3, 2) - 5 - 6 * 256; }`},
+	{"bytes_far_apart", `@noinline function half(b: u8[], x: i32): u16 { return b[x + -2147483647] as u16 | b[x + 2147483647] as u16 << 8; }
+@noinline function word(b: u8[], x: i32): u32 { return b[x + -2147483647] as u32 | b[x + 2147483647] as u32 << 8; }
+@noinline function put(b: u8[], x: i32, v: u16): u8[] { return b.with(x + -2147483647, v as u8).with(x + 2147483647, (v >> 8) as u8); }
+function main(): i32 { let b: u8[] = [1, 2, 3, 4, 5]; let c = put(b, -2147483647, 1027); return half(b, -2147483647) as i32 - 256 + word(b, -2147483647) as i32 - 256 + c[0] as i32 * 10 + c[2] as i32; }`},
 	{"grouped_index_in_steps", `@noinline function steps(bs: [u8], at: i32): i32 { let a = at + 1; let c = a + 1; return bs[at] as i32 + bs[a] as i32 * 2 + bs[a + 1] as i32 * 3 + bs[c + 1] as i32 * 5; }
 function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5]; return steps(xs, 0) + steps(xs, 1); }`},
 	{"grouped_checks_of_inlined_reads", `@inline function next(b: [u8], at: i32): i32 { return b[at] as i32 + b[at + 2] as i32; } @inline function be(b: [u8], at: i32): i32 { return b[at] as i32 << 24 | b[at + 1] as i32 << 16 | b[at + 2] as i32 << 8 | b[at + 3] as i32; } @noinline function both(b: [u8], at: i32): i32 { return b[at] as i32 + next(b, at + 1) + be(b, at + 2) + next(b, at + 4); }
@@ -236,12 +240,15 @@ function main(): i32 { let xs: u8[] = []; for v in 0..6 { xs = xs.append(v as u8
 function main(): i32 { let xs: u8[] = []; for v in 0..9 { xs = xs.append(v as u8); } return both(xs, 0 - 1) & 63; }`},
 	{"inlined_constant_reads_past_the_end", `@inline function head(b: [u8]): i32 { return b[0] as i32 + b[2] as i32; } @noinline function both(b: [u8]): i32 { return head(b) + head(b) * 2 + b[4] as i32; }
 function main(): i32 { let xs: u8[] = []; for v in 0..4 { xs = xs.append(v as u8); } return both(xs); }`},
-	{"grouped_offsets_far_apart", `@noinline function three(b: u8[], x: i32): i32 { return b[x + -2147483640] as i32 + b[x + 2147483640] as i32 + b[x] as i32; }
-function main(): i32 { let xs: u8[] = []; for v in 0..64 { xs = xs.append(v as u8); } return three(xs, 0 - 2147483636); }`},
 	{"word_offsets_far_apart", `@noinline function word(b: u8[], x: i32): u32 { return b[x + -2147483640] as u32 | b[x + 2147483640] as u32 << 8 | b[x] as u32 << 16 | b[x + 1] as u32 << 24; }
 function main(): i32 { let xs: u8[] = []; for v in 0..64 { xs = xs.append(v as u8); } return word(xs, 0 - 2147483636) as i32; }`},
 	{"word_store_offsets_far_apart", `@noinline function put(own b: u8[], x: i32, v: u32): u8[] { return b.with(x + -2147483640, v as u8).with(x + 2147483640, (v >> 8) as u8).with(x, (v >> 16) as u8).with(x + 1, (v >> 24) as u8); }
 function main(): i32 { let xs: u8[] = []; for v in 0..64 { xs = xs.append(v as u8); } return put(xs, 0 - 2147483636, 67305985u32).len(); }`},
+	{"guard_on_a_sum_one_short", `@inline function two(xs: i32[], k: i32): i32 { return xs[k] + xs[k + 1]; } @noinline function at(xs: i32[], k: i32): i32 { if (k + 1 < 0 || k + 1 > xs.len() - 2) { return 9; } return two(xs, k + 2); } function main(): i32 { return at([1, 2, 3, 4], 1); }`},
+	{"grouped_reads_far_apart", `@noinline function mid(b: u8[], x: i32): i32 { let p = b[x + -2147483647] as i32; let q = b[x] as i32; let r = b[x + 2147483647] as i32; return p + q * 256 + r * 65536; }
+function main(): i32 { return mid([1, 2, 3, 4], -2147483647); }`},
+	{"grouped_writes_far_apart", `@noinline function mid(b: u8[], x: i32): u8[] { return b.with(x + -2147483647, 1).with(x, 9).with(x + 2147483647, 3); }
+function main(): i32 { return mid([1, 2, 3, 4], -2147483647)[0] as i32; }`},
 	{"guard_on_another_array", `function pick(xs: i32[], ys: i32[], k: i32): i32 { if (k >= 0 && k < ys.len()) { return xs[k]; } return 0; }
 function main(): i32 { return pick([1], [1, 2, 3], 2); }`},
 	{"no_lower_bound", `function pick(xs: i32[], k: i32): i32 { if (k < xs.len()) { return xs[k]; } return 0; }

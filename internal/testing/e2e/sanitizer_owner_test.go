@@ -483,8 +483,9 @@ function main(): i32 {
 }`
 
 // An IoError box that the runtime makes leaks.
-const sanWasmIoErrorLeakSrc = `@noinline function fail(): IoError[] {
-  return match (read_file("/no/such/file")) { Ok(s) => [], Err(e) => [e] };
+const sanWasmIoErrorLeakSrc = `import "std/filesystem";
+@noinline function fail(): IoError[] {
+  return match (filesystem.read("/no/such/file")) { Ok(s) => [], Err(e) => [e] };
 }
 function main(): i32 {
   let es = fail();

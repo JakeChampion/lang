@@ -126,7 +126,7 @@ pub function select(dir: string, name: string): bool {
 // The model of `have` that reads the pictures: the selection of the
 // person, or the strongest one. "" when `have` is empty.
 pub function current(dir: string, have: string[]): string {
-  let mine = read_file(selection(dir)).unwrap_or("");
+  let mine = filesystem.read(selection(dir)).unwrap_or("");
   if have.contains(mine) { mine } else if have.len() == 0 { "" } else { have[have.len() - 1] }
 }
 

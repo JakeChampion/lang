@@ -22,16 +22,17 @@ func worldComponentAssemblerWAT(t *testing.T) []byte {
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "watbin.fern", "wit_compose.fern", "wit_decode.fern", "wit_fern_world.fern")
 	src := filepath.Join(dir, "assemble.fern")
-	program := `import "./watbin";
+	program := `import "std/filesystem";
+import "./watbin";
 import "./wit_compose";
 import "./wit_decode";
 import "./wit_fern_world";
 function main(): i32 {
   let core: i32[] = [];
-  match (read_file("core.wat")) {
+  match (filesystem.read("core.wat")) {
     Ok(wat) => { core = watbin.wat_to_binary(wat); },
     Err(_) => {
-      match (read_file_bytes("core.bin")) {
+      match (filesystem.read_bytes("core.bin")) {
         Ok(bytes) => { for b in bytes { core = core.append(b as i32); } },
         Err(_) => { return 1; }
       }

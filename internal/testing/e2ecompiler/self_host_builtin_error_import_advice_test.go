@@ -31,8 +31,8 @@ func builtinErrorAdviceCases() []builtinErrorAdviceCase {
 				fmt.Sprintf("function probe(e: %s): string { return e.%s(); }\nfunction main(): i32 { return 0; }", recv, method), message})
 		}
 	}
-	cases = append(cases, builtinErrorAdviceCase{"read-file",
-		`function main(): i32 { match (read_file("/x")) { Ok(_) => {}, Err(e) => { print(e.message()); } } return 0; }`,
+	cases = append(cases, builtinErrorAdviceCase{"read-chunk",
+		`function main(): i32 { match (stdin().read_chunk(16)) { Ok(_) => {}, Err(e) => { print(e.message()); } } return 0; }`,
 		"no method \"message\" on IoError — add `import \"core/error\"`"})
 	return cases
 }

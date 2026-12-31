@@ -2137,14 +2137,13 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
     let high = highs[i];
     let members: i32[] = [reads[i]];
     for j in i + 1..reads.len() {
-      if !done[j] && roots[j] == roots[i] && same_value(f, defs, offsets[j].root, x, 3) {
+      let lo = if offsets[j].add < low { offsets[j].add } else { low };
+      let hi = if highs[j] > high { highs[j] } else { high };
+      // A distance that wraps lets both ends be in range with a member outside.
+      if !done[j] && hi - lo >= 0 && roots[j] == roots[i] && same_value(f, defs, offsets[j].root, x, 3) {
         done = done.with(j, true);
-        if offsets[j].add < low {
-          low = offsets[j].add;
-        }
-        if highs[j] > high {
-          high = highs[j];
-        }
+        low = lo;
+        high = hi;
         members = members.append(reads[j]);
       }
     }
@@ -2205,12 +2204,11 @@ function written_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
 }
 
 // The index v as a value and the constants added to it, `(x + 1) + 3` as x
-// and 4. The value is -1 for a constant index. A constant that is not small
-// stays in the value.
+// and 4. The value is -1 for a constant index.
 function index_offset(f: ssasem.Func, defs: ssa.SInst[], v: i32): Offset {
   let o = Offset { root: v, add: 0 };
   while true {
-    if constant_index(f, defs, o.root) && small_offset(defs[o.root].imm) {
+    if constant_index(f, defs, o.root) {
       return Offset { root: -1, add: defs[o.root].imm + o.add };
     }
     let Some(c) = constant_operand(f, defs, o.root) else {
@@ -2218,16 +2216,15 @@ function index_offset(f: ssasem.Func, defs: ssa.SInst[], v: i32): Offset {
     };
     let args = defs[o.root].args;
     let n = defs[args[c]].imm;
-    if !small_offset(n) || !small_offset(o.add) {
+    if o.root != v && !(small_offset(n) && small_offset(o.add)) {
       return o;
     }
     o = Offset { root: args[1 - c], add: o.add + n };
   }
 }
 
-// A sum of two such constants, and a difference of two such sums, fit in i32.
 function small_offset(n: i32): bool {
-  n >= -268435456 && n <= 268435456
+  n >= -65536 && n <= 65536
 }
 
 // Two values that the same operation makes from the same operands, as the
@@ -2731,7 +2728,7 @@ function word_write(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], chain
       return none;
     };
     let at = index_offset(f, defs, ins.args[1]).add - lo;
-    if b.src != b0.src || at >= n || seen[at] {
+    if b.src != b0.src || at < 0 || at >= n || seen[at] {
       return none;
     }
     le = le && b.shift == at * 8;
@@ -2887,7 +2884,7 @@ function word_of(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): Option[Word
   let be = true;
   for p in parts {
     let at = p.off - lo;
-    if at >= n || seen[at] {
+    if at < 0 || at >= n || seen[at] {
       return None;
     }
     le = le && p.shift == at * 8;

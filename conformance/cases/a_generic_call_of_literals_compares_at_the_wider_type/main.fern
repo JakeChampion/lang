@@ -1,0 +1,52 @@
+// A generic call that only literals bind takes the wider type of the literal
+// that it is compared with, as the elements of an array literal do. An open
+// local does the same. Such a call in a tuple, a struct or an array literal
+// stays open for a later read. 705032704 has the low 32 bits of 5000000000.
+import "core/cmp";
+import "std/option";
+
+struct Bx[A] {
+  v: A,
+  k: i32,
+}
+
+function ident[T](a: T): T {
+  a
+}
+
+function two[T](a: T, b: T): T {
+  a
+}
+
+function main(): i32 {
+  let f = true;
+  print(ident((f, 705032704)) == (true, 5000000000));
+  print((true, 5000000000) == ident((f, 705032704)));
+  print(ident((f, 5000000000)) == (true, 5000000000));
+  print(ident([705032704]) == [5000000000]);
+  print(ident(Some(705032704)) != Some(5000000000));
+  print(two((f, 705032704), (f, 3)) == (true, 5000000000));
+  print(ident((f, 5000000001)) > (true, 5000000000));
+  print(ident((f, 2)) < (true, 5000000000));
+  let t = ident((f, 705032704));
+  print(t == (true, 5000000000));
+  let u = (f, 705032704);
+  print((true, 5000000000) == u);
+  let o = Some(705032704);
+  print(o == Some(5000000000));
+  let a = [ident((f, 2)), (true, 5000000000)];
+  print(a[1].1);
+  let b = [ident([2]), [5000000001]];
+  print(b[1][0]);
+  let c = [ident((2, 1)), (5, 1)];
+  print(c[0].0 + 5000000002);
+  let d = (ident((2, 1)), 1);
+  print(d.0.0 + 5000000003);
+  let e = Bx { v: ident((2, 1)), k: 1 };
+  print(e.v.0 + 5000000004);
+  let g = [(ident((2, 1)), 1)];
+  print(g[0].0.0 + 5000000005);
+  let h = two((ident((2, 1)), 1), ((5000000006, 1), 1));
+  print(h.0.0);
+  0
+}

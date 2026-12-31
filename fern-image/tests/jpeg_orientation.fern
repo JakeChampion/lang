@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/orientation";
 import "../packages/codecs/jpeg/exif";
 import "../packages/pixels/pixels";
@@ -21,7 +22,7 @@ function error_name(value: orientation.OrientError): string {
 }
 
 function emit(path: string): i32 {
-  let Ok(bytes) = read_file_bytes(path) else {
+  let Ok(bytes) = filesystem.read_bytes(path) else {
     return 2;
   };
   if bytes.len() < 44 || bytes[0] != 70 || bytes[1] != 79 || bytes[2] != 82 || bytes[3] != 49 {

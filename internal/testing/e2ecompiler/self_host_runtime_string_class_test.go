@@ -11,12 +11,12 @@ function main(): i32 {
         Ok(_) => {},
         Err(_) => { return 1; }
     }
-    match (read_file(path)) {
+    match (filesystem.read(path)) {
         Ok(s) => { if (s != "abcdefgh") { return 2; } },
         Err(_) => { return 3; }
     }
     let _ = filesystem.remove(path);
-    match (read_file("/proc/self/stat")) {
+    match (filesystem.read("/proc/self/stat")) {
         Ok(s) => { if (s.len() == 0) { return 4; } },
         Err(_) => { return 5; }
     }

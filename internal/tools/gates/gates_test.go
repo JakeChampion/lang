@@ -51,10 +51,10 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 function main(): i32 { return 0; }
 `, "E080", 4, 1},
 		{"target", "arm64-freestanding", `function main(): i32 {
-  let r: Result[string, IoError] = read_file("x");
+  let r: Option[string] = env("x");
   return 0;
 }
-`, "E066", 2, 45},
+`, "E066", 2, 30},
 	}
 	for _, c := range cases {
 		for how, ld := range load(t, c.src) {

@@ -6,7 +6,8 @@ package e2eharness
 // and it runs on the compiled targets only: the interpreter's socket numbers
 // are not descriptors.
 func AcceptWithCloexecProbe() string {
-	return `import "core/int";
+	return `import "std/filesystem";
+import "core/int";
 import "std/string";
 
 function fail(n: i32): i32 {
@@ -33,7 +34,7 @@ function flags_of(info: string): i32 {
 }
 
 function flags_of_fd(fd: i32): i32 {
-    let Ok(info) = read_file("/proc/self/fdinfo/" + fd.to_string()) else {
+    let Ok(info) = filesystem.read("/proc/self/fdinfo/" + fd.to_string()) else {
         return 0 - 1;
     };
     return flags_of(info);

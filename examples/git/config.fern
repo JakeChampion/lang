@@ -7,6 +7,7 @@
 //
 // A name is `section.key`, or `section.subsection.key`. The section and the
 // key have no capital letters in a name. The subsection keeps its case.
+import "std/filesystem";
 import "core/cmp";
 import "std/array";
 import "std/option";
@@ -28,7 +29,7 @@ pub function empty(): Config {
 // The configuration in the file `path`, which a message of git names
 // `shown`. A file that does not open gives no entries.
 pub function read(path: string, shown: string): Config {
-  match read_file_bytes(path) {
+  match filesystem.read_bytes(path) {
     Ok(bytes) => Config { ...parse(unsafe { string_from_bytes_unchecked(bytes) }), file: shown },
     Err(_) => empty(),
   }

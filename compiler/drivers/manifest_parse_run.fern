@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../fern_toml";
 import "../docsummary";
 import "../util";
@@ -38,7 +39,7 @@ function data(m: fern_toml.Manifest): string {
 }
 
 function verdict(path: string): string {
-  match read_file(path) {
+  match filesystem.read(path) {
     Ok(src) => {
       let m = fern_toml.parse(src);
       if m.err.len() > 0 {

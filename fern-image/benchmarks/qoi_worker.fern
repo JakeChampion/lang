@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/qoi/qoi";
 import "std/clock";
 import "std/time";
@@ -46,10 +47,10 @@ struct Prepared {
 }
 
 function prepare(input_path: string, raw_path: string, prefix: string): Result[Prepared, i32] {
-  let Ok(input) = read_file_bytes(input_path) else {
+  let Ok(input) = filesystem.read_bytes(input_path) else {
     return Err(2);
   };
-  let Ok(raw) = read_file_bytes(raw_path) else {
+  let Ok(raw) = filesystem.read_bytes(raw_path) else {
     return Err(2);
   };
   let Ok(decoded) = qoi.decode(input, qoi.default_limits(), never) else {

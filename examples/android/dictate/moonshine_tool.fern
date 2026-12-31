@@ -8,6 +8,7 @@
 // It prints the text, then one line of measurements.
 // docs/AI-BENCHMARKS.md has the meaning of each key.
 
+import "std/filesystem";
 import "std/audio/flac";
 import "std/audio/pcm";
 import "std/clock";
@@ -26,7 +27,7 @@ function samples(bytes: [u8]): f32[] {
 // The peak resident memory of this process as ` peak_kb=N`. The text is
 // empty on a system that does not tell it.
 function peak_memory(): string {
-  let Ok(status) = read_file("/proc/self/status") else {
+  let Ok(status) = filesystem.read("/proc/self/status") else {
     return "";
   };
   for line in status.split("\n") {
@@ -62,11 +63,11 @@ function flac_samples(bytes: [u8]): Result[f32[], string] {
 }
 
 function run(paths: string[], numbers: bool): Result[string, string] {
-  let Ok(sound) = read_file_bytes(paths[2]) else {
+  let Ok(sound) = filesystem.read_bytes(paths[2]) else {
     return Err("cannot read " + paths[2]);
   };
   let audio = if paths[2].ends_with(".flac") { flac_samples(sound)? } else { samples(sound) };
-  let Ok(tokenizer) = read_file(paths[1]) else {
+  let Ok(tokenizer) = filesystem.read(paths[1]) else {
     return Err("cannot read " + paths[1]);
   };
   let words = vocabulary.parse(tokenizer)?;

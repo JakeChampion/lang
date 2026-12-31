@@ -1583,7 +1583,7 @@ function compile_file(c0: Comp, name: string): Comp {
   if name == "-" {
     text = read_all(stdin(), "-");
   } else {
-    match read_file_bytes(name) {
+    match filesystem.read_bytes(name) {
       Ok(b) => {
         text = b;
       },
@@ -2128,7 +2128,7 @@ function read_appended(name: string): u8[] {
   if target_os() == "wasi" && name == "/dev/stdin" {
     return read_all(stdin(), "stdin");
   }
-  match read_file_bytes(name) {
+  match filesystem.read_bytes(name) {
     Ok(b) => {
       return b;
     },

@@ -821,7 +821,6 @@ TestSelfHostImportExtensionX86_64 10
 TestSelfHostImportedMethodCollisionWasm 58
 TestSelfHostIncomingCapacityBoundary 238
 TestSelfHostInferredCaptureWasm 28
-TestSelfHostInferredReuseIsIdentical 63
 TestSelfHostInflateReader 11
 TestSelfHostInlineGenericMethod 2
 TestSelfHostInlineKeepsReadWordOwner 5

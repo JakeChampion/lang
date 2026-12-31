@@ -21,7 +21,7 @@ const DOTS: string[] = [
 ];
 
 pub function icon(f: draw.Frame): () {
-  let n = f.width;
+  let n = f.width();
   f.store(0, 0, n, n, 0);
   f.disc(n / 2, n / 2, n / 2, look.bg());
   let step = n / 13;

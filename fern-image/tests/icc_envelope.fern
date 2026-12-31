@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/icc/envelope";
 import "std/i32";
 import "std/i64";
@@ -12,7 +13,7 @@ function error_name(error: envelope.IccError): string {
 }
 
 function emit(path: string): i32 {
-  let Ok(input) = read_file_bytes(path) else {
+  let Ok(input) = filesystem.read_bytes(path) else {
     return 2;
   };
   if input.len() < 16 || input[0] != b'F' || input[1] != b'I' || input[2] != b'C' || input[3] != b'1' {
