@@ -1,0 +1,20 @@
+// An argument such as `[None]` gives no type to a generic call, so a wide use
+// of the result still widens the literals of the other argument.
+import "std/option";
+
+function two[T](x: T, y: T): T {
+  return y;
+}
+
+function main(): i32 {
+  print(two([None], [Some(3)])[0].unwrap_or(2) + 5000000000);
+  print(two([Some(3)], [None])[0].unwrap_or(2) + 5000000000);
+  let z: i64 = two([None], [Some(4)])[0].unwrap_or(2);
+  print(z);
+  print(two([[None]], [[Some(5)]])[0][0].unwrap_or(2) + 5000000000);
+  print(two((None, None), (Some(6), Some(7))).1.unwrap_or(2) + 5000000000);
+  print(two([None], two([None], [Some(8)]))[0].unwrap_or(5000000000));
+  let q: Option[i64] = Some(9);
+  print(two([None], [q])[0].unwrap_or(2));
+  return 0;
+}
