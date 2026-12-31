@@ -2651,11 +2651,19 @@ function empty_query_memo(): QueryMemo {
 
 // The position that the memo keeps for c. A call that the parser makes, such
 // as an entry of a map literal, has no position, so its first argument gives it.
+// The call that makes a closure has no position there either, so the name of the
+// function gives it.
 function memo_place(c: ast.ExprCall): (i32, i32) {
-  if c.line == 0 && c.args.len() > 0 {
+  if c.line != 0 {
+    return (c.line, c.col);
+  }
+  if c.args.len() > 0 && ast.expr_line(c.args[0]) != 0 {
     return (ast.expr_line(c.args[0]), ast.expr_col(c.args[0]));
   }
-  (c.line, c.col)
+  if let ast.ExprIdent(id) = c.callee {
+    return (0, __str_hash(id.name, 0));
+  }
+  (0, c.col)
 }
 
 function memo_hash(q: MemoQuery, c: ast.ExprCall, scope: i32): i32 {
@@ -10702,6 +10710,8 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
   let first_expr = a.elements[0];
   let first_open = open_join_value(first_expr, first, s);
   let prefix = no_joined_prefix();
+  // The number of elements at the start with an open type.
+  let open_count = 0;
   for i in 1..a.elements.len() {
     let et = types[i];
     // An element with an error leaves an empty array in the first element
@@ -10773,11 +10783,14 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
       continue;
     }
-    if !is_primitive_type(first) && !type_eq(first, et) && prior_literals_take(a, types, i, et, s) {
-      first = et;
-      first_lit = 0;
-      first_expr = a.elements[i];
-      continue;
+    if !is_primitive_type(first) && !type_eq(first, et) {
+      open_count = open_types_end(types, open_count, i);
+      if prior_literals_take(a, types, open_count, i, et, s) {
+        first = et;
+        first_lit = 0;
+        first_expr = a.elements[i];
+        continue;
+      }
     }
     if bare_map(first) && !bare_map(et) {
       if let typeinfo.TypeMap(_) = et {
@@ -23661,7 +23674,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
       } else {
         let taken = composite_literal_join(a, types, k, anchor, etk, prefix, s);
         let joined = taken.t;
-        if is_unknown(joined) && typeinfo.is_tuple(etk) && prior_literals_take(a, types, k, etk, s) {
+        if is_unknown(joined) && typeinfo.is_tuple(etk) && prior_literals_take(a, types, 0, k, etk, s) {
           anchor = etk;
           anchor_lit = 0;
         } else if is_unknown(joined) {
@@ -23694,15 +23707,26 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
 
 // prior_literals_take is true when each element before index k can take the
 // type want by a change of its number literals only. An open value takes any
-// type here.
-function prior_literals_take(a: ast.ExprArray, types: typeinfo.Type[], k: i32, want: typeinfo.Type, s: Scope): bool {
-  for i in 0..k {
+// type here, and the elements before index `from` are open.
+function prior_literals_take(a: ast.ExprArray, types: typeinfo.Type[], from: i32, k: i32, want: typeinfo.Type, s: Scope): bool {
+  for i in from..k {
     let t = types[i];
     if !holds_fault_or_open_part(t) && !literal_parts_take(a.elements[i], t, want, s) {
       return false;
     }
   }
   true
+}
+
+// open_types_end is the index of the first type from index `from` to before
+// index k that has no fault and no open part, or k.
+function open_types_end(types: typeinfo.Type[], from: i32, k: i32): i32 {
+  for i in from..k {
+    if !holds_fault_or_open_part(types[i]) {
+      return i;
+    }
+  }
+  k
 }
 
 // holds_fault_or_open_part is true when a part of t, at any depth, has no type
