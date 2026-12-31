@@ -20428,7 +20428,7 @@ func (c *checker) polymorphicIntDefault(es ...ast.Expr) ast.NumberType {
 }
 
 func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type {
-	es = c.readSources(es)
+	es = c.calledValues(c.readSources(es))
 	switch tt := t.(type) {
 	case ast.NumberType:
 		if !tt.Polymorphic {
@@ -20497,6 +20497,34 @@ func (c *checker) widenCompositeByLiterals(t ast.Type, es ...ast.Expr) ast.Type 
 		}
 	}
 	return nil
+}
+
+// calledValues gives es with the arguments that bind the result of a generic
+// call in place of the call, such as `(5000000000, 1)` for
+// `ident((5000000000, 1))`.
+func (c *checker) calledValues(es []ast.Expr) []ast.Expr {
+	var out []ast.Expr
+	for _, e := range valueExprs(es) {
+		call, ok := e.(*ast.Call)
+		if !ok || c.genericCallOf(call) == nil || c.shadowedGenericCalls[call] {
+			out = append(out, e)
+			continue
+		}
+		fn := c.genericCallOf(call)
+		whole, ok := fn.ReturnType.(ast.ParamType)
+		if !ok {
+			out = append(out, e)
+			continue
+		}
+		var bound []ast.Expr
+		for j, p := range fn.Params {
+			if j < len(call.Args) {
+				bound = append(bound, c.paramExprs(p.Type, whole.Name, []ast.Expr{call.Args[j]})...)
+			}
+		}
+		out = append(out, c.calledValues(bound)...)
+	}
+	return out
 }
 
 // calledPartExprs is the arguments of the generic calls in es that give the
