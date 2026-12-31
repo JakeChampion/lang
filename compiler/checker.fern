@@ -57068,6 +57068,18 @@ function tree_binds_local(e: ast.Expr): bool {
   return false;
 }
 
+// composite_source is true for a composite literal, a value block, and a call
+// that has one of them as an argument, such as `two(t, Some(3))`.
+function composite_source(e: ast.Expr): bool {
+  if composite_literal(e) {
+    return true;
+  }
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  return ast.is_value_block(c) || c.args.any(composite_source);
+}
+
 // block_binds_local is true when the body of a value block, one of its
 // branches, or a value block in one of its values declares a local or matches
 // on a composite of literals.
@@ -57087,7 +57099,7 @@ function block_binds_local(body: ast.Stmt[]): bool {
       }
     }
     if let ast.StmtMatch(m) = stmt {
-      if composite_literal(m.scrutinee) || m.arms.any((arm: ast.MatchArm) => block_binds_local(arm.body)) {
+      if composite_source(m.scrutinee) || m.arms.any((arm: ast.MatchArm) => block_binds_local(arm.body)) {
         return true;
       }
     }
@@ -57606,7 +57618,7 @@ function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): (LitInfer, boo
     return (st, false);
   };
   let (whole, mst) = lit_scrutinee(m.scrutinee, cur, out);
-  if composite_literal(m.scrutinee) && lit_marked(whole) {
+  if composite_source(m.scrutinee) && lit_marked(whole) {
     mst = mst.with_lit_place(LitPlace { site: lit_scrutinee_site(m.scrutinee), held: whole, settles: false });
   }
   for arm in m.arms {
@@ -66156,6 +66168,10 @@ function lit_destructure_whole(v: ast.StmtVar, s: Scope, st: LitInfer): (typeinf
     return (whole, sst, !is_unknown(whole));
   }
   if let ast.ExprCall(call) = v.init {
+    let (bt, bst, joined) = lit_joined_block(v.init, s, st);
+    if joined {
+      return (bt, bst, true);
+    }
     let (ct, cst, found) = lit_call_local(call, s, st);
     return lit_destructure_site(v, ct, cst, found, st);
   }
