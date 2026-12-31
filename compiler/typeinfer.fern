@@ -938,6 +938,37 @@ function stamped_type(tag: string): string {
   ""
 }
 
+function compound_receiver(e: ast.Expr): bool {
+  if let ast.ExprCall(_) | ast.ExprFieldAccess(_) | ast.ExprIndex(_) = e { true } else { false }
+}
+
+// The name of a receiver that has its type. No source can write it.
+const TYPED_RECEIVER: string = "typed receiver";
+
+// method_type_on is the type of the method call c on a receiver of the type
+// `receiver`, which is empty when it is not known. Each rule for a method call
+// asks for that type. With a name for the receiver, each answer is one lookup,
+// and the time does not multiply with each call of a chain.
+pub function method_type_on(c: ast.ExprCall, cfa: ast.ExprFieldAccess, receiver: string, env: MEnv, funcs: monofns.MFns): string {
+  if receiver.len() == 0 && cfa.field == "insert" && c.args.len() == 2 && map_literal_chain(cfa.obj) {
+    let map = map_entry_type(c.args, env, funcs);
+    if map.len() > 0 {
+      return map;
+    }
+  }
+  mono_infer(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(named_receiver(cfa)) }), env.with_receiver(receiver), funcs)
+}
+
+// named_receiver reads the field of fa on the name that with_receiver binds.
+pub function named_receiver(fa: ast.ExprFieldAccess): ast.ExprFieldAccess {
+  let named = ast.ExprIdent(ast.ExprIdent { name: TYPED_RECEIVER, line: fa.line, col: fa.col, ty: "", builtin: false, slot: 0 });
+  ast.ExprFieldAccess { ...fa, obj: named }
+}
+
+pub function (e: MEnv) with_receiver(t: string): MEnv {
+  e.ebind(TYPED_RECEIVER, t)
+}
+
 function mono_cell_read_type(field: ast.ExprFieldAccess, argc: i32, env: MEnv, funcs: monofns.MFns): string {
   if !(field.field == "get" && argc == 0 || field.field == "replace" && argc == 1) {
     return "";
@@ -1324,6 +1355,9 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
               }
             }
           }
+          if compound_receiver(cfa.obj) {
+            return method_type_on(c, cfa, mono_infer(cfa.obj, env, funcs), env, funcs);
+          }
           let cell_type = mono_cell_read_type(cfa, c.args.len(), env, funcs);
           if cell_type.len() > 0 {
             return cell_type;
@@ -1484,9 +1518,10 @@ function inserted_map(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, fun
   if rt.starts_with("Map[") && !rt.ends_with("[]") {
     return rt;
   }
-  if !map_literal_chain(cfa.obj) {
-    return "";
-  }
+  if map_literal_chain(cfa.obj) { map_entry_type(args, env, funcs) } else { "" }
+}
+
+function map_entry_type(args: ast.Expr[], env: MEnv, funcs: monofns.MFns): string {
   let kt = mono_infer(args[0], env, funcs);
   let vt = mono_infer(args[1], env, funcs);
   if kt.len() == 0 || vt.len() == 0 {
