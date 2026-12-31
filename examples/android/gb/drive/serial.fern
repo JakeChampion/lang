@@ -1,0 +1,128 @@
+// The memory with a serial line of some cartridges of the Mega Drive console:
+// 128 bytes behind one line for the data and one for the clock.
+import "../block";
+import "./state";
+
+pub const BYTES: i32 = 128;
+
+// The bits of the lines: the data and the clock from the program, and the
+// data from the memory.
+const DATA: i32 = 1;
+
+const CLOCK: i32 = 2;
+
+const OUT: i32 = 4;
+
+// What the memory waits for: a start, an address, or a byte to keep. It can
+// also give its bytes.
+const IDLE: i32 = 0;
+
+const NAMED: i32 = 1;
+
+const KEEPS: i32 = 2;
+
+const GIVES: i32 = 3;
+
+// The memory gives its bytes after the clock that ends the address.
+const TURNS: i32 = 4;
+
+function get(g: block.Block, word: i32): i32 {
+  block.get(g, word)
+}
+
+function set(g: block.Block, word: i32, v: i32): () {
+  block.set(g, word, v);
+}
+
+// The new memory is full of ones, and its line is high.
+pub function start(g: block.Block): () {
+  for k in 0..BYTES {
+    block.set_byte(g, state.SAVE + k, 0xFF);
+  }
+  set(g, state.WIRES, DATA | CLOCK | OUT);
+}
+
+// The program reads the line of the data.
+pub function read(g: block.Block): i32 {
+  get(g, state.WIRES) >> 2
+}
+
+// The program sets the two lines. The data changes at a high clock only for a
+// start or for an end.
+pub function write(g: block.Block, v: i32): () {
+  let old = get(g, state.WIRES);
+  set(g, state.WIRES, old & OUT | v & (DATA | CLOCK));
+  let changed = (old ^ v) & (DATA | CLOCK);
+  if (changed & CLOCK) != 0 {
+    if (v & CLOCK) != 0 {
+      rise(g, v & DATA);
+    } else {
+      fall(g);
+    }
+  } else if changed == DATA && (v & CLOCK) != 0 {
+    set(g, state.WIRE_MODE, if (v & DATA) == 0 { NAMED } else { IDLE });
+    set(g, state.WIRE_BITS, 0);
+    send(g, 1);
+  }
+}
+
+function send(g: block.Block, bit: i32): () {
+  set(g, state.WIRES, get(g, state.WIRES) & ~OUT | bit * OUT);
+}
+
+// A bit goes to the memory. After 8 bits from the memory, a high line tells
+// that the program wants no more.
+function rise(g: block.Block, data: i32): () {
+  let bits = get(g, state.WIRE_BITS) + 1;
+  set(g, state.WIRE_BITS, bits);
+  if get(g, state.WIRE_MODE) == GIVES {
+    if bits == 9 && data == 1 {
+      set(g, state.WIRE_MODE, IDLE);
+    }
+  } else if bits <= 8 {
+    set(g, state.WIRE_BYTE, (get(g, state.WIRE_BYTE) << 1 | data) & 0xFF);
+  }
+}
+
+// The memory changes its line when the clock is low. It pulls the line down
+// after each byte that it takes.
+function fall(g: block.Block): () {
+  if get(g, state.WIRE_MODE) == IDLE {
+    send(g, 1);
+    return;
+  }
+  if get(g, state.WIRE_BITS) == 8 {
+    if get(g, state.WIRE_MODE) == GIVES {
+      send(g, 1);
+      set(g, state.WIRE_AT, get(g, state.WIRE_AT) + 1 & BYTES - 1);
+    } else {
+      send(g, 0);
+      took(g, get(g, state.WIRE_BYTE));
+    }
+    return;
+  }
+  if get(g, state.WIRE_BITS) == 9 {
+    set(g, state.WIRE_BITS, 0);
+    send(g, 1);
+    if get(g, state.WIRE_MODE) == TURNS {
+      set(g, state.WIRE_MODE, GIVES);
+    }
+  }
+  if get(g, state.WIRE_MODE) == GIVES {
+    send(g, block.byte(g, state.SAVE + get(g, state.WIRE_AT)) >> 7 - get(g, state.WIRE_BITS) & 1);
+  }
+}
+
+// The memory has the byte `v`: the address with the direction in its last bit,
+// or a byte to keep. The next byte goes in the same group of 4 bytes.
+function took(g: block.Block, v: i32): () {
+  if get(g, state.WIRE_MODE) == NAMED {
+    set(g, state.WIRE_AT, v >> 1);
+    set(g, state.WIRE_MODE, if (v & 1) == 0 { KEEPS } else { TURNS });
+    return;
+  }
+  let at = get(g, state.WIRE_AT);
+  block.set_byte(g, state.SAVE + at, v);
+  set(g, state.RAM_DIRTY, 1);
+  set(g, state.WIRE_AT, at & ~3 | at + 1 & 3);
+}

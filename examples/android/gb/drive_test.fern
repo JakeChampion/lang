@@ -436,6 +436,56 @@ function test_battery(): test.TestOutcome {
   test.assert_eq(got + bus.read(other.g, 0x200001, 1).to_string(), "false true 16383 false truefalse 5")
 }
 
+// Sends the bits of `v` on the serial line, or 8 high bits to read a byte. The
+// result is the byte on the line and then the bit after it.
+function clocked(m: drive.Machine, v: i32, last: i32): i32 {
+  let got = 0;
+  for bit in [v >> 7, v >> 6, v >> 5, v >> 4, v >> 3, v >> 2, v >> 1, v, last] {
+    bus.write(m.g, 0x200001, 1, bit & 1);
+    bus.write(m.g, 0x200001, 1, bit & 1 | 2);
+    got = got << 1 | bus.read(m.g, 0x200001, 1) & 1;
+    bus.write(m.g, 0x200001, 1, bit & 1);
+  }
+  got
+}
+
+// The data goes down or up while the clock is high.
+function marked(m: drive.Machine, from: i32): () {
+  for v in [from, from | 2, 3 - from] {
+    bus.write(m.g, 0x200001, 1, v);
+  }
+  bus.write(m.g, 0x200001, 1, 1 - from);
+}
+
+// The header asks for the memory with a serial line. The program writes 4
+// bytes from the address 6, and the third one goes to the address 4.
+function test_serial(): test.TestOutcome {
+  let rom = testrom.drive(0x10000, JAPAN, IDLE, BACK, BACK);
+  for pair in [[0x1B0, 0x52], [0x1B1, 0x41], [0x1B2, 0xE8], [0x1B3, 0x40]] {
+    rom = rom.with(pair[0], pair[1] as u8);
+  }
+  let m = started(rom);
+  defer drive.release(m);
+  let got = drive.unsaved(m).to_string() + " ";
+  marked(m, 1);
+  for v in [6 * 2, 0x11, 0xA5, 0x33] {
+    got += (clocked(m, v, 1) & 1).to_string();
+  }
+  marked(m, 0);
+  got += " " + drive.unsaved(m).to_string() + " ";
+  let file = drive.saved(m);
+  let other = started(rom);
+  defer drive.release(other);
+  got += file.len().to_string() + " " + drive.restore(other, file).to_string() + " ";
+  marked(other, 1);
+  got += (clocked(other, 4 * 2 | 1, 1) & 1).to_string() + " ";
+  for last in [0, 0, 0, 1] {
+    got += (clocked(other, 0xFF, last) >> 1).to_hex() + " ";
+  }
+  marked(other, 0);
+  test.assert_eq(got, "false 0000 true 128 true 0 33 ff 11 a5 ")
+}
+
 // The program counts at FF0000. The count goes on from a state, and a machine
 // with a ROM of a different size refuses it.
 function test_state(): test.TestOutcome {
@@ -489,6 +539,7 @@ function main(): i32 {
   r = r.it("the sound processor", test_sound_processor);
   r = r.it("the banks of a cartridge", test_banks);
   r = r.it("the memory of a cartridge", test_battery);
+  r = r.it("the memory with a serial line", test_serial);
   r = r.it("a state of the machine", test_state);
   r = r.it("the machine in the app", test_console);
   r.finish()

@@ -85,6 +85,18 @@ pub const SAVE_ON: i32 = 433;
 
 pub const RAM_DIRTY: i32 = 434;
 
+// The memory with a serial line: its lines, the bits of the present byte and
+// their count, the address, and what it waits for.
+pub const WIRES: i32 = 435;
+
+pub const WIRE_BYTE: i32 = 436;
+
+pub const WIRE_BITS: i32 = 437;
+
+pub const WIRE_AT: i32 = 438;
+
+pub const WIRE_MODE: i32 = 439;
+
 // The words of the display.
 pub const LINE: i32 = 440;
 

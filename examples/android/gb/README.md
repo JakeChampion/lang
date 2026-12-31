@@ -372,7 +372,7 @@ The fifth machine does not have these parts:
 | Copies | The copies from the ROM and the memory, the fill, and the copy in the memory of the display. |
 | Sound | The chip YM2612 with its six channels, its samples and its timers, and the chip of the fifth machine. |
 | Pad | The six buttons and MODE. |
-| Cartridge | A ROM of up to 4 MB, a larger one with banks, and the memory for the saves. A ROM of a copier (`.smd`) also starts. |
+| Cartridge | A ROM of up to 4 MB, a larger one with banks, and the memory for the saves, also the one with a serial line. A ROM of a copier (`.smd`) also starts. |
 
 The country in the header tells the speed of the console: 50 pictures a second
 for a ROM that is only for Europe, and 60 for the others.
@@ -381,8 +381,8 @@ The sixth machine does not have these parts:
 
 - The additional consoles 32X and Mega-CD. The app refuses a ROM of the 32X.
 - The chip SVP, which one game has in its cartridge.
-- The memory with a serial line of some cartridges. Such a game starts, but it
-  does not keep its save.
+- The memory with a serial line of the cartridges that do not have it in their
+  header. Such a game starts, but it does not keep its save.
 - A change of a colour in the middle of a line. The change shows from the next
   line.
 - The mouse, the light gun, and the device for four pads.
@@ -472,7 +472,7 @@ run of characters.
 | `drive/drive.fern` | The sixth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `drive/cpu.fern`, `drive/bus.fern`, `drive/port.fern`, `drive/state.fern` | The main processor, its address space, that of the sound processor with the ports of both, and the block of memory of the sixth machine. |
 | `drive/vdp.fern`, `drive/rows.fern`, `drive/fm.fern` | The display with its copies, the line of the picture, and the FM sound of the sixth machine. |
-| `drive/cart.fern` | The header of a ROM of the sixth machine, its banks and its memory. |
+| `drive/cart.fern`, `drive/serial.fern` | The header of a ROM of the sixth machine, its banks, and its memory with that of a serial line. |
 | `patch.fern` | The patches in the formats IPS, BPS and UPS. |
 | `tape.fern` | The last states of the machine, to turn the game back. |
 | `meter.fern` | The times of the line of TIMES. |

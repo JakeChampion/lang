@@ -2,6 +2,7 @@
 // and the memory that keeps the saves.
 import "std/string";
 import "../block";
+import "./serial";
 import "./state";
 
 // The console that a ROM needs: `slow` for 50 pictures a second, and `abroad`
@@ -12,6 +13,9 @@ const NAME: string = "SEGA";
 
 // The page of the memory for the saves.
 const SAVE_PLACE: i32 = 0x20;
+
+// The value of SAVE_ON for a memory with a serial line.
+const SERIAL: i32 = 2;
 
 function byte(rom: [u8], at: i32): i32 {
   if at >= 0 && at < rom.len() { rom[at] as i32 } else { 0 }
@@ -141,10 +145,23 @@ pub function insert(g: block.Block, h: Header, rom: [u8]): () {
   saves(g, rom);
 }
 
+// The header asks for a memory with a serial line, and the ROM does not use the
+// address of that line.
+function wired(g: block.Block, rom: [u8]): bool {
+  reads(rom, 0x1B0, "RA") && byte(rom, 0x1B2) == 0xE8 && byte(rom, 0x1B3) == 0x40 && block.get(g, state.ROM_BYTES) <= SAVE_PLACE << 16
+}
+
 // The place of the memory for the saves. A ROM that uses its addresses shows
 // the memory only when the program asks for it.
 function saves(g: block.Block, rom: [u8]): () {
   let from = SAVE_PLACE << 16;
+  if wired(g, rom) {
+    block.set(g, state.SAVE_FROM, from);
+    block.set(g, state.SAVE_TO, from + serial.BYTES - 1);
+    block.set(g, state.SAVE_ON, SERIAL);
+    serial.start(g);
+    return;
+  }
   let to = from | 0xFFFF;
   if reads(rom, 0x1B0, "RA") {
     let a = byte(rom, 0x1B5) << 16 | byte(rom, 0x1B6) << 8 | byte(rom, 0x1B7);
@@ -180,9 +197,21 @@ function show(g: block.Block, slot: i32, bank: i32): () {
   }
 }
 
+// The program reads the address `a`, which is not memory of the console.
+pub function read(g: block.Block, a: i32): i32 {
+  if a >> 16 == SAVE_PLACE && block.get(g, state.SAVE_ON) == SERIAL { serial.read(g) } else { 0 }
+}
+
 // The program writes the byte `v` at `a`, which is not memory of the console.
 pub function write(g: block.Block, a: i32, v: i32): () {
-  if a >> 16 == SAVE_PLACE && block.get(g, state.SAVE_ON) != 0 {
+  if a >> 16 != SAVE_PLACE {
+    return;
+  }
+  if block.get(g, state.SAVE_ON) == SERIAL {
+    if (a & 1) != 0 {
+      serial.write(g, v);
+    }
+  } else if block.get(g, state.SAVE_ON) != 0 {
     block.set_byte(g, state.SAVE + (a & 0xFFFF), v);
     block.set(g, state.RAM_DIRTY, 1);
   }
