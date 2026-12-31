@@ -1,2 +1,2 @@
 18:1: error[E006]: duplicate impl: convert.From is already implemented for E
-19:3: error[E006]: method "from" on E redeclared
+19:3: error[E006]: associated function "from" on E redeclared
