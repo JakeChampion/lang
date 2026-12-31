@@ -6,5 +6,8 @@ lib = "app.fern"
 [android]
 package = "dev.fern.ble"
 label = "Fern Sensors"
+# Android keeps the activity when the theme of the system changes, or
+# when a phone folds: the app draws again with the images that it has.
+config_changes = ["uiMode", "screenLayout", "smallestScreenSize"]
 min_sdk = 26
 permissions = ["BLUETOOTH_SCAN:neverForLocation", "BLUETOOTH_CONNECT", "BLUETOOTH_ADVERTISE", "BLUETOOTH:maxSdkVersion=30", "BLUETOOTH_ADMIN:maxSdkVersion=30", "ACCESS_FINE_LOCATION:maxSdkVersion=30", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_CONNECTED_DEVICE", "POST_NOTIFICATIONS", "WAKE_LOCK"]

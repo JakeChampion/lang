@@ -191,3 +191,74 @@ func TestSelfHostValueTakesRegisterFromLighterValues(t *testing.T) {
 		}
 	}
 }
+
+const phiWebProg = `
+struct At { columns: i32[], parts: i32[], above: i32, below: i32, part: i32 }
+
+@noinline function few(data: [u8], at: At, to: i32): i32 {
+    let sum = 0;
+    for x in 0..to {
+        sum += data[at.above + at.columns[x]] as i32 - data[at.below + at.columns[x]] as i32 + at.part;
+    }
+    return sum;
+}
+
+// The sum of the inner loop is live over the call of few, and the row counter
+// holds the last saved register.
+@noinline function rows(data: [u8], columns: i32[], parts: i32[], count: i32, width: i32): i32 {
+    let sum = 0;
+    for row in 0..count {
+        let at = At { columns: columns, parts: parts, above: row * width, below: (row + 1) * width, part: row & 1 };
+        for x in 0..width {
+            sum += data[at.above + at.columns[x]] as i32 + data[at.below + at.columns[x]] as i32;
+        }
+        sum += few(data, at, 3);
+    }
+    return sum;
+}
+
+function main(): i32 {
+    let width = 7;
+    let data = __alloc_u8(width * 6);
+    for i in 0..data.len() { data = data.with(i, (i * 31 % 251) as u8); }
+    let columns = __alloc_i32(width);
+    for x in 0..width { columns = columns.with(x, x * 3 % width); }
+    let want = 0;
+    for row in 0..5 {
+        for x in 0..width { want += data[row * width + x] as i32 + data[(row + 1) * width + x] as i32; }
+        for x in 0..3 { want += data[row * width + columns[x]] as i32 - data[(row + 1) * width + columns[x]] as i32 + (row & 1); }
+    }
+    return if rows(data, columns, columns, 5, width) == want { 0 } else { 1 };
+}
+`
+
+func TestSelfHostPhiWebTakesRegister(t *testing.T) {
+	selfHostRunOnEveryTarget(t, phiWebProg)
+}
+
+// The sum of the inner loop and its next value share one slot, so no one of
+// them gains a register. Together they take the register of the row counter.
+func TestSelfHostPhiWebTakesRegisterShape(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "web.fern")
+	if err := os.WriteFile(src, []byte(phiWebProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(h.cli, "-O", "-target", "x86-64-linux", "-emit", "asm", "-o", filepath.Join(dir, "web.s"), src, h.stdlib)
+	cmd.Env = append(os.Environ(), "FERN_SSA_ALLOC=rows")
+	dump, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, dump)
+	}
+	slots := regexp.MustCompile(`(?m)^  v\d+ \[.* w=(\d+) slot \d+$`).FindAllSubmatch(dump, -1)
+	if len(slots) == 0 {
+		t.Fatalf("no frame slot in the dump:\n%s", dump)
+	}
+	for _, m := range slots {
+		// The sum and its next value weigh 272 and 256, and the row counter 96.
+		if w, _ := strconv.Atoi(string(m[1])); w > 200 {
+			t.Errorf("a value of weight %d is in a frame slot: %s", w, m[0])
+		}
+	}
+}

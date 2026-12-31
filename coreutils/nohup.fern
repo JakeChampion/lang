@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/process";
 import "std/errno";
 import "std/filemode";
@@ -41,7 +42,7 @@ function help_text(): string {
 
 function open_nohup_out(path: string): Result[Writer, IoError] {
   let mask = filemode.set_mask(0o077);
-  let r = open_appender(path);
+  let r = filesystem.appender(path);
   filemode.set_mask(mask);
   r
 }

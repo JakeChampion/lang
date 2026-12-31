@@ -7,9 +7,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/syntax/ast"
 )
 
-// primitiveTypeNames and is_primitive_type_name in compiler/typeinfo.fern name
+// PrimitiveTypeNames and is_primitive_type_name in compiler/typeinfo.fern name
 // the same types: a name that only one of them has is a call such as
 // `u8x16.make()` that one checker resolves and the other refuses with E001.
 func TestPrimitiveTypeNamesMatchCompiler(t *testing.T) {
@@ -40,13 +42,13 @@ func TestPrimitiveTypeNamesMatchCompiler(t *testing.T) {
 		compiler = append(compiler, m[1])
 	}
 	var goNames []string
-	for n := range primitiveTypeNames {
+	for n := range ast.PrimitiveTypeNames {
 		goNames = append(goNames, n)
 	}
 	slices.Sort(compiler)
 	slices.Sort(goNames)
 	if !slices.Equal(compiler, goNames) {
-		t.Errorf("is_primitive_type_name names %v, primitiveTypeNames names %v", compiler, goNames)
+		t.Errorf("is_primitive_type_name names %v, PrimitiveTypeNames names %v", compiler, goNames)
 	}
 }
 

@@ -1935,7 +1935,7 @@ pub function split_char(s: string, c: u8): string[] {
 // Writes text to a new file at path with mode 0600, and refuses a path that
 // exists, a symbolic link included.
 pub function write_new_file(path: string, text: string): Result[(), IoError] {
-  match open_exclusive(path) {
+  match filesystem.new_writer(path) {
     Ok(writer) => {
       let written = writer.write(text);
       let closed = writer.close();

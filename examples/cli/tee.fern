@@ -1,9 +1,10 @@
+import "std/filesystem";
 import "std/io";
 import "std/array";
 
 function open_output(path: string, append: bool): Result[Writer, IoError] {
   if append {
-    return open_appender(path);
+    return filesystem.appender(path);
   }
   open_writer(path)
 }

@@ -1,0 +1,112 @@
+// An impl gets a supertrait from each impl that covers its type: a generic one,
+// one with other names for its type parameters, and one that a derive makes.
+import "core/cmp";
+
+trait Named {
+  function (self: Self) named(): string;
+}
+
+trait Size: Named {
+  function (self: Self) size(): i32;
+}
+
+trait Shown: cmp.Debug {
+  function (self: Self) shown(): string {
+    "<" + self.to_debug() + ">"
+  }
+}
+
+impl Named for i32 {
+  function (self: i32) named(): string {
+    "i32"
+  }
+}
+
+impl Size for i32 {
+  function (self: i32) size(): i32 {
+    self
+  }
+}
+
+impl[T: Named] Named for T[] {
+  function (self: T[]) named(): string {
+    self[0].named() + "[]"
+  }
+}
+
+// `A: Size` gives `A: Named`.
+impl[A: Size] Size for A[] {
+  function (self: A[]) size(): i32 {
+    self[0].size() + self.len()
+  }
+}
+
+impl[P: Named, Q: Named] Named for (P, Q) {
+  function (self: (P, Q)) named(): string {
+    self.0.named() + "," + self.1.named()
+  }
+}
+
+impl[Q: Size, P: Size] Size for (Q, P) {
+  function (self: (Q, P)) size(): i32 {
+    self.0.size() * self.1.size()
+  }
+}
+
+struct Holder[T] { value: T }
+
+impl[T: Named] Named for Holder[T] {
+  function (self: Holder[T]) named(): string {
+    "Holder of " + self.value.named()
+  }
+}
+
+impl Size for Holder[i32[][]] {
+  function (self: Holder[i32[][]]) size(): i32 {
+    self.value.len()
+  }
+}
+
+trait Source[X] {
+  function (self: Self) read(): X;
+}
+
+trait Store[X]: Source[X] {
+  function (self: Self) count(): i32;
+}
+
+impl[T] Source[T] for Holder[T] {
+  function (self: Holder[T]) read(): T {
+    self.value
+  }
+}
+
+impl[U] Store[U] for Holder[U] {
+  function (self: Holder[U]) count(): i32 {
+    1
+  }
+}
+
+@derive(cmp.Debug)
+struct Point { x: i32 }
+
+impl Shown for Point {}
+
+@derive(cmp.Debug)
+struct Boxed[T] { item: T }
+
+impl[K: Shown] Shown for Boxed[K] {}
+
+function name_and_size[T: Size](value: T): string {
+  value.named() + " " + value.size().to_string()
+}
+
+function main(): i32 {
+  print(name_and_size([[4, 5]]));
+  print(name_and_size((3, 7)));
+  print(name_and_size(Holder { value: [[1], [2]] }));
+  let store = Holder { value: "s" };
+  print(store.read() + store.count().to_string());
+  print(Boxed { item: Point { x: 9 } }.shown());
+  0
+}

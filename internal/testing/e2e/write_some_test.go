@@ -55,7 +55,8 @@ func writeSomeTarget(t *testing.T) string {
 }
 
 func writeSomePartialSource(fifo string) string {
-	return fmt.Sprintf(`import "std/i64";
+	return fmt.Sprintf(`import "std/filesystem";
+import "std/i64";
 
 function main(): i32 {
     // A megabyte, which is far past Linux's 64 KiB default pipe buffer and
@@ -68,7 +69,7 @@ function main(): i32 {
     }
     // 2 is the non-blocking bit of the open_*_with flags word; the FIFO
     // exists already, so nothing asks for CREATE.
-    match (open_writer_with(%[1]q, 2)) {
+    match (filesystem.writer_with(%[1]q, 2)) {
         Err(_) => { return 1; },
         Ok(w) => {
             match (w.write_some(big)) {

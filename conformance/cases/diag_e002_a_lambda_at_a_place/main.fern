@@ -1,0 +1,10 @@
+struct H { k: () => string }
+
+function call(k: (i32) => Result[i32, string]): i32 {
+  match k(1) { Ok(n) => n, Err(_) => 0 }
+}
+
+function main(): i32 {
+  let h = H { k: () => 3 };
+  call((n: i32) => Ok("x"))
+}

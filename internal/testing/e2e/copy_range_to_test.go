@@ -17,7 +17,8 @@ func copyRangeToSource(dir string, copied bool) string {
 	if copied {
 		want = 1
 	}
-	return fmt.Sprintf(`// copy moves r to w: 1 when some bytes were copied by the kernel, 0 when
+	return fmt.Sprintf(`import "std/filesystem";
+// copy moves r to w: 1 when some bytes were copied by the kernel, 0 when
 // every byte was read and written, negative on a failure.
 function copy(r: Reader, w: Writer): i32 {
     let copied: i32 = 0;
@@ -65,7 +66,7 @@ function main(): i32 {
     if (how != %[3]d) { return 14; }
 
     let Ok(r2) = open_reader(%[1]q) else { return 20; };
-    let Ok(a) = open_appender(%[2]q) else { return 21; };
+    let Ok(a) = filesystem.appender(%[2]q) else { return 21; };
     match (r2.copy_range_to(a, 4096)) {
         Ok(_) => { return 22; },
         Err(e) => {

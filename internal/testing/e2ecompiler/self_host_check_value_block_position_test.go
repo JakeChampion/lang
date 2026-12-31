@@ -528,3 +528,65 @@ func TestSelfHostCheckLiteralCallOfTwoParametersAgreesWithGo(t *testing.T) {
 		"let r = [mk2(3, 2.5), mk2(u, w)];",
 	})
 }
+
+// An integer literal takes the float type of the other operand, but not from
+// a float literal.
+func TestSelfHostCheckIntegerLiteralBesideFloatOperandAgreesWithGo(t *testing.T) {
+	before := "import \"core/cmp\";\n" +
+		"@derive(cmp.Eq)\n" +
+		"struct P[T] { v: T }\n" +
+		"function idt[T](a: T): T { a }\n" +
+		"function box[T](v: T): P[T] { P { v: v } }\n" +
+		"function mk(): P[f64] { P { v: 2.5 } }\n" +
+		"function main(): i32 {\n" +
+		"  let df: f64 = 2.5;\n" +
+		"  let lf = 2.5;\n" +
+		"  let dp: P[f64] = P { v: 2.5 };\n" +
+		"  let lp = P { v: 2.5 };\n" +
+		"  let dt: (f64, i32) = (2.5, 1);\n" +
+		"  let lt = (2.5, 1);\n" +
+		"  let dop: Option[f64] = Some(2.5);\n" +
+		"  let lop = Some(2.5);\n"
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let t = P { v: 2 } == dp;",
+		"let t = P { v: 2 } == mk();",
+		"let t = P { v: 2 } == lp;",
+		"let t = lp == P { v: 2 };",
+		"let t = P { v: 2 } == P { v: 2.5 };",
+		"let t = P { v: 2.5 } == P { v: 2 };",
+		"let t = P { v: 2 } == P { v: df };",
+		"let t = P { v: 2 } == idt(P { v: 2.5 });",
+		"let t = (P { v: 2 }, 1) == (dp, 1);",
+		"let t = (P { v: 2 }, 1) == (lp, 1);",
+		"let t = (P { v: 2 }, 1) == (P { v: 2.5 }, 1);",
+		"let t = (P { v: 2.5 }, 1) == (P { v: 2 }, 1);",
+		"let t = (idt(P { v: 2 }), 1) == (P { v: 2.5 }, 1);",
+		"let t = P { v: (2, 1) } == P { v: (2.5, 1) };",
+		"let t = P { v: P { v: 2 } } == P { v: P { v: 2.5 } };",
+		"let t = P { v: 2 } == P { v: lf };",
+		"let t = (P { v: 2 }, 1) == (P { v: lf }, 1);",
+		"let t = (P { v: 2 }, 2.5) == (dp, 2.5);",
+		"let t = (P { v: 2 }, 2.5) == (P { v: df }, 2.5);",
+		"let t = Some(P { v: 2 }) == Some(P { v: 2.5 });",
+		"let t = Some(P { v: 2 }) == Some(dp);",
+		"let t = Some(P { v: 2 }) == Some(lp);",
+		"let t = P { v: Some(2) } == P { v: Some(2.5) };",
+		"let t = P { v: [2] } == P { v: [2.5] };",
+		"let t = P { v: 2 } == P { v: 2.5 + df };",
+		"let t = P { v: 2 } == P { v: -2.5 };",
+		"let t = (2, P { v: 2 }) == (df, P { v: 2.5 });",
+		"let t = P { v: 2 } < P { v: 2.5 };",
+		"let t = (P { v: 2 }, 1) == (idt(P { v: 2.5 }), 1);",
+		"let t = P { v: 2 } == if df > 1.0 { P { v: 2.5 } } else { P { v: 3.5 } };",
+		"let t = box(2) == box(2.5);",
+		"let t = (box(2), 1) == (box(2.5), 1);",
+		"let t = (box(2.5), 1) == (box(2), 1);",
+		"let t = (P { v: 2 }, 1) == (box(2.5), 1);",
+		"let t = P { v: 2 } == box(df);",
+		"let t = P { v: 2 } == box(idt(2.5));",
+		"let t = Some(box(2)) == Some(box(2.5));",
+		"let a = box(2.5); let t = P { v: 2 } == a;",
+		"let a = idt(P { v: 2.5 }); let t = P { v: 2 } == a;",
+		"let a = Some(box(2.5)); let t = Some(P { v: 2 }) == a;",
+	})
+}

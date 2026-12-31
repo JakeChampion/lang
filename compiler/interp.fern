@@ -4599,11 +4599,11 @@ function call_host_open(name: string, args: Value[]): Value {
   let path = arg_str(args, 0);
   match name {
     "open_reader" => reader_result_value(open_reader(path)),
-    "open_reader_with" => reader_result_value(open_reader_with(path, arg_i32(args, 1))),
+    "open_reader_with" => reader_result_value(filesystem.reader_with(path, arg_i32(args, 1))),
     "open_writer" => writer_result_value(open_writer(path)),
-    "open_writer_with" => writer_result_value(open_writer_with(path, arg_i32(args, 1))),
-    "open_appender" => writer_result_value(open_appender(path)),
-    _ => writer_result_value(open_exclusive(path)),
+    "open_writer_with" => writer_result_value(filesystem.writer_with(path, arg_i32(args, 1))),
+    "open_appender" => writer_result_value(filesystem.appender(path)),
+    _ => writer_result_value(filesystem.new_writer(path)),
   }
 }
 
@@ -5327,15 +5327,15 @@ function dir_file_method(d: Dir, name: string, entry: string, args: Value[]): Va
   }
   let path = "/proc/self/fd/" + util.i32_to_string(d.fd) + "/" + entry;
   if name == "open_reader" {
-    return dir_reader_value(open_reader_with(path, 512), entry);
+    return dir_reader_value(filesystem.reader_with(path, 512), entry);
   }
   if name == "open_reader_with" {
-    return dir_reader_value(open_reader_with(path, arg_i32(args, 1) | 512), entry);
+    return dir_reader_value(filesystem.reader_with(path, arg_i32(args, 1) | 512), entry);
   }
   if name == "open_writer_with" {
-    return dir_writer_value(open_writer_with(path, arg_i32(args, 1) | 512), entry);
+    return dir_writer_value(filesystem.writer_with(path, arg_i32(args, 1) | 512), entry);
   }
-  match open_writer_with(path, 1 | 512) {
+  match filesystem.writer_with(path, 1 | 512) {
     Ok(w) => {
       match w.truncate(0) {
         Ok(_) => {},
@@ -6612,14 +6612,14 @@ function converted_residual(r: Value, env: Env): Value {
   let target = typeref.render_type_ref(ret.args[1]);
   let e = sv.field_values[0];
   let source = value_base_name(e);
-  let to = checker.receiver_namespace(typeref.receiver_base(target));
+  let to = typeref.receiver_namespace(target);
   if checker.receiver_namespace(source) == to {
     return r;
   }
   let at = env.funcs.first_named("from");
   while at >= 0 {
     let fd = env.funcs.decls[at];
-    if fd.receiver_name.len() == 0 && fd.params.len() == 1 && checker.receiver_namespace(typeref.receiver_base(fd.receiver_type)) == to && util.base_type_name(bound_type_spelling(fd.params[0].type_name, env)) == source {
+    if fd.receiver_name.len() == 0 && fd.params.len() == 1 && typeref.receiver_namespace(fd.receiver_type) == to && util.base_type_name(bound_type_spelling(fd.params[0].type_name, env)) == source {
       let converted = call_assoc_at(env.heap, at, target, "from", [e], [], target, env.funcs, env.owners, env.type_decls);
       if is_err(converted) {
         return converted;
@@ -7382,8 +7382,13 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
             }
             let written = env.static_type_of(fa.obj);
             let bounds = env.bounds_of(written);
+            if let ast.ExprIdent(oid) = fa.obj {
+              if is_type_value(recv) {
+                bounds = env.bounds_of(oid.name);
+              }
+            }
             if bounds.len() > 0 {
-              name = dyn_provider_name(env.funcs.decls, dispatch_type_name(recv), typeref.split_plus_bounds(bounds), name);
+              name = trait_provider_name(env.funcs.decls, provider_namespace(recv), typeref.split_plus_bounds(bounds), name, !is_type_value(recv));
             }
             recv_static = bound_type_spelling(written, env);
             name = dyn_method_name(name, recv_static, recv, env.funcs);
@@ -8505,7 +8510,7 @@ function impl_pattern_covers(funcs: Funcs, fd: ast.FuncDecl, type_name: string):
   let actual = funcs.types.ref_of(type_name);
   let vars: string[] = [];
   let args: string[] = [];
-  for tp in fd.type_params {
+  for tp in typeref.type_str_vars(fd.receiver_type, []) {
     let arg = tyarg_match_refs(pattern, tp, actual);
     if arg.len() > 0 {
       vars = vars.append(tp);
@@ -8901,7 +8906,18 @@ function dyn_method_name(name: string, decl_ty: string, recv: Value, funcs: Func
   if traits.len() == 0 {
     return name;
   }
-  dyn_provider_name(funcs.decls, dispatch_type_name(recv), traits, name)
+  dyn_provider_name(funcs.decls, provider_namespace(recv), traits, name)
+}
+
+// The namespace of the declared methods of v, or of the type that v is.
+function provider_namespace(v: Value): string {
+  if let VType(tv) = v {
+    return typeref.receiver_namespace(tv.name);
+  }
+  if let VArr(a) = v {
+    return if a.view { "slice" } else { "Array" };
+  }
+  dispatch_type_name(v)
 }
 
 function dispatch_type_name(v: Value): string {
@@ -8912,6 +8928,9 @@ function dispatch_type_name(v: Value): string {
   }
   if let VTuple(tv) = v {
     return typeref.tuple_arity_namespace(tv.elements.len());
+  }
+  if let VCell(_) = v {
+    return "Cell";
   }
   value_type_name(v)
 }
@@ -9268,7 +9287,9 @@ function call_method_on(heap: interpheap.Heap, recv: Value, recv_static: string,
       return call_assoc(heap, tv.name, name, args, type_args, expect, funcs, owners, type_decls);
     },
     VCell(uc) => {
-      return cell_method(uc, name, args);
+      if checker.CELL_METHODS.contains(name) {
+        return cell_method(uc, name, args);
+      }
     },
     VHandle(hv) => {
       if is_handle_method(handle_kind(hv), name) {
@@ -13943,9 +13964,11 @@ function dyn_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: str
   trait_provider_name(funcs, recv_type, traits, method, true)
 }
 
+// The declared name of the method, or of the associated function when `receiver`
+// is false, that one of `traits` gives to recv_type as `method`.
 function trait_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string, receiver: bool): string {
   let Some(at) = typeinfer.trait_provider_index(funcs, recv_type, traits, method, receiver) else {
     return method;
   };
-  funcs[at].name
+  typeinfer.method_spelling(funcs[at])
 }

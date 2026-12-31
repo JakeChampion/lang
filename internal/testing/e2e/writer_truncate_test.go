@@ -15,7 +15,7 @@ func writerTruncateSource(dir string, perms bool, closed bool) string {
 	}
 	locked := ""
 	if perms {
-		locked = `    match (open_exclusive(` + at("locked.txt") + `)) {
+		locked = `    match (filesystem.new_writer(` + at("locked.txt") + `)) {
         Ok(w) => {
             match (w.write("0123456789")) { Err(e) => { return 9; }, Ok(_) => {} }
             match (filemode.set(` + at("locked.txt") + `, 292)) { Ok(_) => { }, Err(e) => { return 10; } }
@@ -39,6 +39,7 @@ func writerTruncateSource(dir string, perms bool, closed bool) string {
 `
 	}
 	return `import "std/filemode";
+import "std/filesystem";
 function main(): i32 {
     match (open_writer(` + at("grow.txt") + `)) {
         Ok(w) => {

@@ -1,0 +1,149 @@
+trait A {
+  function (self: Self) f(): i32;
+  function k(): i32;
+  function (self: Self) g(): i32 {
+    self.f() * 10 + Self.k()
+  }
+}
+
+trait B {
+  function (self: Self) f(): i32;
+  function k(): i32;
+  function (self: Self) h(): i32 {
+    self.f() * 10 + Self.k()
+  }
+}
+
+struct Box[T] { v: T }
+
+enum Shape { Dot, Line(i32) }
+
+impl[T] A for T[] {
+  function (self: T[]) f(): i32 {
+    1
+  }
+  function k(): i32 {
+    1
+  }
+}
+
+impl[T] B for T[] {
+  function (self: T[]) f(): i32 {
+    2
+  }
+  function k(): i32 {
+    2
+  }
+}
+
+impl[T] A for [T] {
+  function (self: [T]) f(): i32 {
+    3
+  }
+  function k(): i32 {
+    3
+  }
+}
+
+impl[T] B for [T] {
+  function (self: [T]) f(): i32 {
+    4
+  }
+  function k(): i32 {
+    4
+  }
+}
+
+impl[T, U] A for (T, U) {
+  function (self: (T, U)) f(): i32 {
+    5
+  }
+  function k(): i32 {
+    5
+  }
+}
+
+impl[T, U] B for (T, U) {
+  function (self: (T, U)) f(): i32 {
+    6
+  }
+  function k(): i32 {
+    6
+  }
+}
+
+impl[T] A for Box[T] {
+  function (self: Box[T]) f(): i32 {
+    7
+  }
+  function k(): i32 {
+    7
+  }
+}
+
+impl[T] B for Box[T] {
+  function (self: Box[T]) f(): i32 {
+    8
+  }
+  function k(): i32 {
+    8
+  }
+}
+
+impl A for Shape {
+  function (self: Shape) f(): i32 {
+    1
+  }
+  function k(): i32 {
+    1
+  }
+}
+
+impl B for Shape {
+  function (self: Shape) f(): i32 {
+    2
+  }
+  function k(): i32 {
+    2
+  }
+}
+
+impl A for string {
+  function (self: string) f(): i32 {
+    3
+  }
+  function k(): i32 {
+    3
+  }
+}
+
+impl B for string {
+  function (self: string) f(): i32 {
+    4
+  }
+  function k(): i32 {
+    4
+  }
+}
+
+function a[T: A](x: T): string {
+  (x.f() * 10 + T.k()).to_string() + "," + x.g().to_string()
+}
+
+function b[T: B](x: T): string {
+  (x.f() * 10 + T.k()).to_string() + "," + x.h().to_string()
+}
+
+function main(): i32 {
+  let xs = [1, 2, 3];
+  print(a(xs) + " " + b(xs));
+  print(a(["a"]) + " " + b(["a"]));
+  print(a(xs[0:2]) + " " + b(xs[0:2]));
+  print(a((1, 2)) + " " + b((1, 2)));
+  print(a(("a", [1])) + " " + b(("a", [1])));
+  print(a(Box { v: 1 }) + " " + b(Box { v: 1 }));
+  print(a(Shape.Line(1)) + " " + b(Shape.Dot));
+  print(a("x") + " " + b("x"));
+  print(xs.g().to_string() + " " + xs.h().to_string());
+  0
+}

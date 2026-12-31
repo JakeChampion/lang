@@ -819,7 +819,7 @@ function cat_run_textconv(top: string, path: string, command: string, converted:
     return Err("unable to create temp-file: File exists");
   }
   let temp = gnu.join_path(dir, basename);
-  let writer = match open_exclusive(temp) { Ok(w) => w, Err(e) => { return Err("unable to create temporary file: " + why(e)); } };
+  let writer = match filesystem.new_writer(temp) { Ok(w) => w, Err(e) => { return Err("unable to create temporary file: " + why(e)); } };
   defer filesystem.remove(temp);
   let wrote = writer.write_bytes(converted);
   let closed = writer.close();
@@ -6101,7 +6101,7 @@ function stage_pack_file(path: string, kind: string, mode: i32, bytes: u8[]): Re
   let dir = gnu.dir_name(path);
   for _ in 0..64 {
     let temp = gnu.join_path(dir, "tmp_" + kind + "_" + hex.encode(rand.bytes(8)));
-    let writer = match open_exclusive(temp) {
+    let writer = match filesystem.new_writer(temp) {
       Ok(w) => w,
       Err(AlreadyExists(_)) => { continue; },
       Err(e) => { return Err("unable to create '" + path + "': " + why(e)); },
@@ -6248,7 +6248,7 @@ function kept(a: PackArgs, stem: string): Result[string, string] {
     return Ok("pack");
   }
   let keep_name = if a.file.len() > 0 { objects.part(a.file, 0, a.file.len() - 4) + "keep" } else { stem + ".keep" };
-  let writer = match open_exclusive(keep_name) {
+  let writer = match filesystem.new_writer(keep_name) {
     Ok(w) => w,
     Err(AlreadyExists(_)) => { return Ok("pack"); },
     Err(e) => { return Err("cannot write keep file '" + keep_name + "': " + why(e)); },
@@ -6318,7 +6318,7 @@ function index_pack(argv: string[]): i32 {
     Err(message) => { return fatal(message); },
   };
   if a.stdin && !a.verify && a.file.len() > 0 {
-    let writer = match open_exclusive(a.file) {
+    let writer = match filesystem.new_writer(a.file) {
       Ok(w) => w,
       Err(AlreadyExists(_)) => { return fatal("unable to create '" + a.file + "': File exists"); },
       Err(e) => { return fatal("unable to create '" + a.file + "': " + why(e)); },
@@ -6965,7 +6965,7 @@ function open_standard_streams(): Result[(), IoError] {
     let writer = if fd == 1 { stdout() } else { stderr() };
     if let Err(e) = writer.flags() {
       if errno.of(e) == errno.EBADF {
-        let sink = open_writer_with("/dev/null", 0)?;
+        let sink = filesystem.writer_with("/dev/null", 0)?;
         let result = sink.dup_onto(fd);
         let _ = sink.close();
         result?;

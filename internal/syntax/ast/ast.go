@@ -2483,3 +2483,15 @@ func (d *StructDecl) GenericTypeParams() []string { return d.TypeParams }
 func (d *EnumDecl) Pos() Position                 { return d.P }
 func (d *ConstDecl) Pos() Position                { return d.P }
 func (d *Import) Pos() Position                   { return d.P }
+
+// PrimitiveTypeNames are the names of the builtin types, as
+// is_primitive_type_name in compiler/typeinfo.fern names them.
+var PrimitiveTypeNames = map[string]bool{
+	"i32": true, "i64": true, "u8": true, "u16": true, "i16": true, "u32": true, "u64": true, "usize": true,
+	"f32": true, "f64": true, "f64x2": true, "f32x4": true,
+	"u8x16": true, "i8x16": true, "u16x8": true, "i16x8": true, "u32x4": true, "i32x4": true, "u64x2": true, "i64x2": true,
+	"bool": true, "string": true, "str": true, "char": true, "()": true,
+}
+
+// IsPrimitiveTypeName reports whether name is the name of a builtin type.
+func IsPrimitiveTypeName(name string) bool { return PrimitiveTypeNames[name] }
