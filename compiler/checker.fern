@@ -11760,7 +11760,7 @@ function check_block(body: ast.Stmt[], s: Scope): bool {
 }
 
 function func_ret_type(fd: ast.FuncDecl, tparams: string[], subst: typeinfo.Type[], tn: TypeNames): typeinfo.Type {
-  if fd.ret_sig.is_some() && typeref.is_fn_contract_tag(fd.ret_type) {
+  if fd.ret_sig.is_some() && typeref.is_coarse_fn_tag(fd.ret_type) {
     return declared_callable_type(fd.ret_type, fd.ret_sig, tparams, subst, tn);
   }
   type_from_name_subst(fd.ret_type, tparams, subst, tn)
@@ -11813,14 +11813,14 @@ function lambda_ret_type(lm: ast.ExprLambda, s: Scope): typeinfo.Type {
   if lm.ret_type.len() == 0 {
     return t_unknown(INFERRED_RESULT);
   }
-  if lm.ret_sig.is_some() && typeref.is_fn_contract_tag(lm.ret_type) {
+  if lm.ret_sig.is_some() && typeref.is_coarse_fn_tag(lm.ret_type) {
     return declared_callable_type(lm.ret_type, lm.ret_sig, s.tparams, rigid_tparams(s.tparams), s.type_names());
   }
   s.resolve_type(lm.ret_type)
 }
 
 function var_declared_type(v: ast.StmtVar, s: Scope): typeinfo.Type {
-  if v.sig.is_some() && typeref.is_fn_contract_tag(v.type_name) {
+  if v.sig.is_some() && typeref.is_coarse_fn_tag(v.type_name) {
     return declared_callable_type(v.type_name, v.sig, s.tparams, rigid_tparams(s.tparams), s.type_names());
   }
   s.resolve_type(v.type_name)
@@ -12189,7 +12189,7 @@ function collect_struct_sigs(structs: ast.StructDecl[], union_names: string[], r
     let ftnames: string[] = [];
     for elem in sd.fields {
       fnames = fnames.append(elem.name);
-      if elem.sig.is_some() && typeref.is_fn_contract_tag(elem.type_name) {
+      if elem.sig.is_some() && typeref.is_coarse_fn_tag(elem.type_name) {
         ftypes = ftypes.append(declared_callable_type(elem.type_name, elem.sig, sd.type_params, erased_tparams(sd.type_params), tn));
       } else {
         ftypes = ftypes.append(type_from_spelling(elem.type_name, tn));
@@ -13001,7 +13001,7 @@ function param_decl_type(p: ast.ParamDecl, tparams: string[], subst: typeinfo.Ty
 }
 
 function fn_param_decl_type(p: ast.ParamDecl, tparams: string[], subst: typeinfo.Type[], tn: TypeNames): typeinfo.Type {
-  if !typeref.is_fn_contract_tag(p.type_name) || p.sig.is_none() {
+  if !typeref.is_coarse_fn_tag(p.type_name) || p.sig.is_none() {
     return t_unknown("opaque fn param");
   }
   declared_callable_type(p.type_name, p.sig, tparams, subst, tn)
@@ -13024,11 +13024,16 @@ function declared_callable_type(name: string, sig: Option[typeref.FnSig], tparam
   }
   let ret = typeref.sig_ret(sig);
   let ft = t_func_result(pts, powns, type_from_name_subst(typeref.spelling_without_own(ret), tparams, subst, tn), typeref.spelling_is_own(ret));
-  if name == "fn[]" {
-    return t_array(ft);
+  fn_layers_type(name, ft)
+}
+
+// fn_layers_type is ft in the arrays and the views of the tag name.
+function fn_layers_type(name: string, ft: typeinfo.Type): typeinfo.Type {
+  if name.ends_with("[]") {
+    return t_array(fn_layers_type(slice_unchecked(name, 0, name.len() - 2), ft));
   }
-  if name == "[fn]" {
-    return t_view(ft);
+  if name.starts_with("[") {
+    return t_view(fn_layers_type(slice_unchecked(name, 1, name.len() - 1), ft));
   }
   ft
 }

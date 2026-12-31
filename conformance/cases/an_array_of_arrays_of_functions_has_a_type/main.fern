@@ -1,0 +1,49 @@
+// A function type can be the element of each depth of arrays and views.
+function one(): i64 {
+  1
+}
+
+function two(): i64 {
+  2
+}
+
+struct Table { rows: (() => i64)[][] }
+
+function table(): (() => i64)[][] {
+  [[one, two], [two]]
+}
+
+function last_of_first(rows: (() => i64)[][]): i64 {
+  rows[0][rows[0].len() - 1]()
+}
+
+function view_of_rows(rows: [(() => i64)[]]): i64 {
+  rows[1][0]()
+}
+
+function view_of_views(rows: [[() => i64]]): i32 {
+  rows.len()
+}
+
+function main(): i32 {
+  let base: i64 = 10;
+  let a: (() => i64)[][] = [[one, () => base + 1]];
+  a = a.append([two]);
+  for row in a {
+    for f in row {
+      print(f());
+    }
+  }
+  let deep: ((i64) => i64)[][][] = [[[(x: i64) => x + base]]];
+  print(deep[0][0][0](4));
+  print(last_of_first(table()));
+  print(view_of_rows(table()));
+  let views = (rows: [(() => i64)[][]]) => rows[0][0][1]();
+  print(views([table()]));
+  print(Table { rows: table() }.rows[1][0]());
+  let maybe: Option[(() => string)[][]] = Some([[() => "a" + "b"]]);
+  if let Some(rows) = maybe {
+    print(rows[0][0]());
+  }
+  0
+}
