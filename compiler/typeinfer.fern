@@ -155,7 +155,7 @@ pub function settle_open_parts(have: string, other: string, enums: ast.EnumDecl[
     return other;
   }
   if typeref.type_ends_arr(have) && typeref.type_ends_arr(other) {
-    return settle_open_parts(typeref.elem_spelling(have), typeref.elem_spelling(other), enums) + "[]";
+    return typeref.array_of_spelling(settle_open_parts(typeref.elem_spelling(have), typeref.elem_spelling(other), enums));
   }
   if util.is_tuple_type_name(have) && have.ends_with(")") && util.is_tuple_type_name(other) && other.ends_with(")") {
     let hp = typeref.split_top_commas(slice_unchecked(have, 1, have.len() - 1));
@@ -1491,9 +1491,9 @@ function mapm_ret_of(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, func
       return "Option[" + kv[1] + "]";
     }
     if cfa.field == "keys" {
-      return kv[0] + "[]";
+      return typeref.array_of_spelling(kv[0]);
     }
-    return kv[1] + "[]";
+    return typeref.array_of_spelling(kv[1]);
   }
   let all: ast.Expr[] = [cfa.obj];
   for a in args {
@@ -2561,7 +2561,7 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
       if el == "" {
         return "";
       }
-      return el + "[]";
+      return typeref.array_of_spelling(el);
     },
     ast.ExprTuple(tl) => {
       let parts = "";
@@ -2583,7 +2583,7 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
         return "u8";
       }
       if at.len() >= 3 && at.ends_with("[]") {
-        return slice_unchecked(at, 0, at.len() - 2).to_owned();
+        return typeref.elem_spelling(at);
       }
       if at.len() >= 3 && at[0] == b'[' && at[at.len() - 1] == b']' {
         return slice_unchecked(at, 1, at.len() - 1).to_owned();

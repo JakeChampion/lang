@@ -517,7 +517,7 @@ pub function tp_index(name: string, tparams: string[]): i32 {
 // The array of `elem`, the opposite of `elem_spelling`. A function type
 // needs parentheses, or the array would be its result.
 pub function array_of_spelling(elem: string): string {
-  if parse_type_ref(elem).is_fn {
+  if util.contains(elem, "=>") && parse_type_ref(elem).is_fn {
     return "(" + elem + ")[]";
   }
   elem + "[]"

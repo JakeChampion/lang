@@ -1066,7 +1066,7 @@ pub function spelling(t: Type): string {
       if params.len() == 0 && f.param_types.len() > 0 {
         return "";
       }
-      let ret = spelling(f.ret_type);
+      let ret = part_spelling(f.ret_type);
       if ret.len() == 0 {
         return "";
       }
@@ -1079,8 +1079,8 @@ pub function spelling(t: Type): string {
       return "((" + params + ") => " + ret + ")";
     },
     TypeMap(m) => {
-      let key = spelling(m.key);
-      let value = spelling(m.value);
+      let key = part_spelling(m.key);
+      let value = part_spelling(m.value);
       if key.len() == 0 || value.len() == 0 {
         return "";
       }
@@ -1125,10 +1125,23 @@ pub function spelling(t: Type): string {
   }
 }
 
+// The spelling of `t` as one part of a larger type, between commas or
+// brackets or after an arrow. The parser writes a function type there with no
+// parentheses, and the name of a generic instance is made from the spelling.
+function part_spelling(t: Type): string {
+  let whole = spelling(t);
+  if let TypeFunc(_) = t {
+    if whole.len() > 0 {
+      return slice_unchecked(whole, 1, whole.len() - 1).to_owned();
+    }
+  }
+  whole
+}
+
 function param_list_spelling(f: TypeFunc): string {
   let out = "";
   for i in 0..f.param_types.len() {
-    let one = spelling(f.param_types[i]);
+    let one = part_spelling(f.param_types[i]);
     if one.len() == 0 {
       return "";
     }
@@ -1146,7 +1159,7 @@ function param_list_spelling(f: TypeFunc): string {
 function type_list_spelling(ts: Type[]): string {
   let out = "";
   for i in 0..ts.len() {
-    let next = spelling(ts[i]);
+    let next = part_spelling(ts[i]);
     if next.len() == 0 {
       return "";
     }

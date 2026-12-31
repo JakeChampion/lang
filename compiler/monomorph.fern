@@ -506,7 +506,7 @@ function me_method_arg_types(fa: ast.ExprFieldAccess, argc: i32, env: typeinfer.
     }
   }
   if typeref.type_ends_arr(rty) {
-    let elem = slice_unchecked(rty, 0, rty.len() - 2).to_owned();
+    let elem = typeref.elem_spelling(rty);
     if fa.field == "append" {
       return [elem];
     }
@@ -544,10 +544,10 @@ function me_method_ret_type(rty: string, name: string, funcs: monofns.MFns): str
       return "Option[" + kv[1] + "]";
     }
     if name == "keys" {
-      return kv[0] + "[]";
+      return typeref.array_of_spelling(kv[0]);
     }
     if name == "values" {
-      return kv[1] + "[]";
+      return typeref.array_of_spelling(kv[1]);
     }
   }
   let Some(at) = me_method_decl(funcs, rty, name) else {
@@ -2863,7 +2863,7 @@ function ms_expr_to(e: ast.Expr, dest: string, env: typeinfer.MEnv, gstructs: as
   }
   if let ast.ExprArray(a) = e {
     if typeref.type_ends_arr(dest) {
-      let el = slice_unchecked(dest, 0, dest.len() - 2).to_owned();
+      let el = typeref.elem_spelling(dest);
       let els: ast.Expr[] = [];
       let cur = ins;
       for x in a.elements {
@@ -2954,7 +2954,7 @@ function ms_call(c: ast.ExprCall, arg_dests: string[], env: typeinfer.MEnv, gstr
     if fa.field == "append" || fa.field == "with" {
       let rt = typeinfer.mono_infer(fa.obj, env, funcs);
       if typeref.type_ends_arr(rt) {
-        let el = slice_unchecked(rt, 0, rt.len() - 2).to_owned();
+        let el = typeref.elem_spelling(rt);
         if !typeinfer.mono_ty_mentions_var(el) {
           let em = typeinfer.mg_ty(el, gstructs, cur);
           cur = em.mins;
@@ -3295,7 +3295,7 @@ function ms_stmt(st: ast.Stmt, env: typeinfer.MEnv, gstructs: ast.StructDecl[], 
       let iv = ms_expr_to(v.init, ta.ty, env, gstructs, funcs, ta.mins);
       let ninit = retype_assoc_ctor(iv.rexpr, ta.ty, gstructs, funcs);
       let vr = mg_sig(v.sig, gstructs, iv.rins);
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until }), renv: ms_bind_var(env, v, ms_var_ty(ta.ty, v.init, ninit, env, gstructs, funcs)), rins2: vr.mins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: ta.ty, init: ninit, line: v.line, col: v.col, sig: vr.sig, destr: destr, is_const: v.is_const, header: v.header, lit_until: v.lit_until }), renv: ms_bind_var(env, v, ms_var_ty(typeref.fn_tag_spelling(ta.ty, vr.sig), v.init, ninit, env, gstructs, funcs)), rins2: vr.mins };
     },
     ast.StmtReturn(r) => {
       let rv = ms_expr_to(r.value, ret_ty, env, gstructs, funcs, ins);
@@ -4561,7 +4561,7 @@ function me_expr(e: ast.Expr, expected: string, env: typeinfer.MEnv, enums: ast.
     ast.ExprArray(a) => {
       let elexp = "";
       if typeref.type_ends_arr(expected) {
-        elexp = slice_unchecked(expected, 0, expected.len() - 2).to_owned();
+        elexp = typeref.elem_spelling(expected);
       } else {
         elexp = me_array_elem_type(a, env, enums, structs, funcs, ins);
       }
@@ -4941,7 +4941,7 @@ function me_stmt(st: ast.Stmt, env: typeinfer.MEnv, ret_ty: string, enums: ast.E
       let itty = me_scrutinee_type(fr.iter, env, enums, structs, funcs, ins);
       let elty = "";
       if typeref.type_ends_arr(itty) {
-        elty = slice_unchecked(itty, 0, itty.len() - 2).to_owned();
+        elty = typeref.elem_spelling(itty);
       }
       let benv = env.ebind(fr.var_name, elty);
       let fb = me_stmts(fr.body, benv, ret_ty, enums, structs, funcs, it.rins);
