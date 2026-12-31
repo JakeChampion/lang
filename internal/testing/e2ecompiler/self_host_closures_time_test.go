@@ -254,19 +254,19 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 	}
 }
 
-// The time to compile a Map of N entries must grow less than the square of N.
-// A map literal is a chain of N calls, and
-// the receiver of each call is the rest of the chain. The time grew with the
-// fourth power of N when each query on a call read that chain again (#21646).
-func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
+// The time to compile a map literal of N entries must grow with N, not with the
+// square of N. A map literal is a chain of N calls, and the receiver of each
+// call is the rest of the chain (#21646, #21951).
+func TestSelfHostMapEntriesCompileInLinearTime(t *testing.T) {
 	// The time of the entries must be large beside the start of the compiler.
 	// The parser refuses a written chain of 2500 calls.
 	for _, tc := range []struct {
 		name, head, entry, tail string
 		entries                 int
 	}{
-		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n", 900},
-		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n", 900},
+		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n", 1800},
+		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n", 1800},
+		{"nested", "Map {\n    \"none\": Map { 0: 0 },\n", "    \"key%d\": Map { %d: 1 },\n", "  };\n", 1800},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			program := func(entries int) string {
@@ -278,9 +278,9 @@ func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
 				b.WriteString(tc.tail + "  return m.len();\n}\n")
 				return b.String()
 			}
-			short, long, over := compileGrowth(t, program, tc.entries, 16)
+			short, long, over := compileGrowth(t, program, tc.entries, 7)
 			if over {
-				t.Errorf("%d entries take %v and %d entries take %v: the time grows faster than the square of the count", tc.entries, short, 4*tc.entries, long)
+				t.Errorf("%d entries take %v and %d entries take %v: the time grows faster than the count", tc.entries, short, 4*tc.entries, long)
 			}
 		})
 	}

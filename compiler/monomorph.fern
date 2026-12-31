@@ -3009,6 +3009,10 @@ function dyn_result_request(callee: ast.Expr, env: typeinfer.MEnv, gstructs: ast
   let ast.ExprFieldAccess(fa) = callee else {
     return ins;
   };
+  // Most calls name no trait method, and the type of a long chain is slow to find.
+  if !funcs.traits.any((tr: ast.TraitReq) => dynsigs.trait_method(tr, fa.field).is_some()) {
+    return ins;
+  }
   let rt = typeinfer.mono_infer(fa.obj, env, funcs);
   if !rt.starts_with("dyn ") {
     return ins;
@@ -3022,11 +3026,17 @@ function dyn_result_request(callee: ast.Expr, env: typeinfer.MEnv, gstructs: ast
 
 function method_decl_at(callee: ast.Expr, env: typeinfer.MEnv, funcs: monofns.MFns): Option[i32] {
   if let ast.ExprFieldAccess(fa) = callee {
+    let e = funcs.mix.chain(fa.field);
+    while e >= 0 && funcs.mix.names[e] != fa.field {
+      e = funcs.mix.next[e];
+    }
+    if e < 0 {
+      return None;
+    }
     let rt = typeinfer.mono_infer(fa.obj, env, funcs);
     if rt.len() == 0 {
       return None;
     }
-    let e = funcs.mix.chain(fa.field);
     while e >= 0 {
       if funcs.mix.names[e] == fa.field && funcs.decls[funcs.mat[e]].receiver_type == rt {
         return Some(funcs.mat[e]);
