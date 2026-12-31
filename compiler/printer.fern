@@ -1380,6 +1380,9 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
         let (lines, lf) = print_list_lines(vals, lns, prefixes, depth, f);
         return (sl.type_name + " {" + lines + indent_str(depth) + "}", lf);
       }
+      if vals.len() == 0 {
+        return (sl.type_name + " {}", f);
+      }
       let (flds, ff) = print_list_flat(vals, prefixes, depth, f);
       return (sl.type_name + " { " + flds + " }", ff);
     },
@@ -3244,6 +3247,7 @@ function print_struct_decl(sd: ast.StructDecl, flines: parser.FieldLines[], f: F
     if only.len() > 0 {
       return (out + " {\n" + only + "}\n", fo);
     }
+    return (out + " {}\n", f);
   }
   out += " { ";
   for i in 0..sd.fields.len() {
