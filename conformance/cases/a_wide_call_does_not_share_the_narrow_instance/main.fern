@@ -1,0 +1,30 @@
+// A generic call with a wide literal keeps its own instance, also when another
+// call makes the instance for i32.
+import "std/option";
+
+function ident[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  match ident(Some(5000000000)) {
+    Some(x) => {
+      print(x);
+    },
+    None => {}
+  }
+  if let Some(_) = ident(Some(5000000001)) {
+    print("some");
+  }
+  let part = ident((5000000002, 1)).0;
+  print(part);
+  let element = ident([5000000003])[0];
+  print(element);
+  let option: Option[i32] = Some(1);
+  print(ident(option).unwrap_or(2));
+  let pair: (i32, i32) = (3, 4);
+  print(ident(pair).0);
+  let list: i32[] = [5];
+  print(ident(list)[0]);
+  return 0;
+}

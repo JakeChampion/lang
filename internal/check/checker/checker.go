@@ -13012,7 +13012,7 @@ func (c *checker) checkMatchArms(n *ast.Match, s *scope) {
 }
 
 func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
-	if widened := c.widenGenericValue(tag, tagT); widened != nil {
+	if widened := c.widenGenericBinding(tag, tagT); widened != nil {
 		tagT = widened
 	}
 	if widened := c.widenCompositeByLiterals(tagT, tag); widened != nil {
@@ -13022,7 +13022,8 @@ func (c *checker) widenGenericScrutinee(tag ast.Expr, tagT ast.Type) ast.Type {
 	return tagT
 }
 
-// widenGenericBinding is widenGenericValue for the value that a let binds.
+// widenGenericBinding is widenGenericValue for the value that a let binds or
+// that a match takes apart.
 // It also widens the wide literal parts of a composite type argument, such
 // as T in `first([(5000000000, 6)])`. No use of the value is checked yet.
 func (c *checker) widenGenericBinding(e ast.Expr, t ast.Type) ast.Type {
@@ -13041,7 +13042,7 @@ func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 	case *ast.Call:
 		return c.widenGenericCallByLiterals(x, false)
 	case *ast.FieldAccess:
-		whole := c.widenGenericValue(x.Target, nil)
+		whole := c.widenGenericBinding(x.Target, nil)
 		if whole == nil {
 			return nil
 		}
@@ -13050,7 +13051,7 @@ func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 		}
 		return c.declaredFieldType(whole, x.Field)
 	case *ast.Index:
-		if x.IsSlice || c.widenGenericValue(x.Array, nil) == nil {
+		if x.IsSlice || c.widenGenericBinding(x.Array, nil) == nil {
 			return nil
 		}
 		return c.settledProjectionType(e)
