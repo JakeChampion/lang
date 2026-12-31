@@ -2944,8 +2944,16 @@ function ms_call(c: ast.ExprCall, arg_dests: string[], env: parser.MEnv, gstruct
   let elem_dest = "";
   let elem_at: i32 = -1;
   if let ast.ExprFieldAccess(fa) = c.callee {
+    let owner = parser.mono_infer(fa.obj, env, funcs);
+    if owner.starts_with("dyn ") {
+      // No impl can name the instance that the call gives.
+      let ret = me_method_ret_type(owner, fa.field, funcs);
+      if !parser.mono_ty_mentions_var(ret) {
+        cur = parser.mg_ty(ret, gstructs, cur).mins;
+      }
+    }
     if fa.field == "append" || fa.field == "with" {
-      let rt = parser.mono_infer(fa.obj, env, funcs);
+      let rt = owner;
       if typeref.type_ends_arr(rt) {
         let el = slice_unchecked(rt, 0, rt.len() - 2).to_owned();
         if !parser.mono_ty_mentions_var(el) {
@@ -3728,7 +3736,7 @@ function ms_clone_methods(fns: ast.FuncDecl[], mod: ast.Module, base: string, ke
   for mm in mod.funcs {
     if mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base && util.index_of_str(sfns.on_call, base + "." + mm.name) < 0 {
       let cts = instkey.split_key(key, gstruct_arity(base, gstructs), mod.structs, mod.enums);
-      if !derive_covers(mm, base, cts, mod, impls) {
+      if !impl_covers(mm, base, cts, mod, impls) {
         continue;
       }
       let gsi = parser.gstruct_index(gstructs, base);
@@ -3750,18 +3758,45 @@ function gstruct_arity(base: string, gstructs: ast.StructDecl[]): i32 {
   return gstructs[gsi].type_params.len();
 }
 
-// derive_covers says whether mm belongs to the instance of the generic type
-// base with type arguments cts. A method derived for trait K covers an
-// instance only when each type argument has K, as the checker's
-// derives_instance says.
-function derive_covers(mm: ast.FuncDecl, base: string, cts: string[], mod: ast.Module, impls: ast.ImplInfo[]): bool {
-  if mm.impl_trait.len() == 0 || !generic_derive(impls, base, mm.impl_trait) {
+// impl_covers says whether mm belongs to the instance of the generic type
+// base with type arguments cts. A method of a derive covers an instance only
+// when each type argument has the trait. A method of an impl covers one only
+// when each type argument meets the bounds of the impl. The checker refuses a
+// call to any other.
+function impl_covers(mm: ast.FuncDecl, base: string, cts: string[], mod: ast.Module, impls: ast.ImplInfo[]): bool {
+  if mm.impl_trait.len() == 0 {
     return true;
   }
   let g = generic_types(mod);
-  for ct in cts {
-    if !has_trait(ct, mm.impl_trait, g, impls, 0) {
-      return false;
+  if generic_derive(impls, base, mm.impl_trait) {
+    for ct in cts {
+      if !has_trait(ct, mm.impl_trait, g, impls, 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+  let subject = typeref.parse_type_ref(base + "[" + cts.join(", ") + "]");
+  for im in impls {
+    if im.trait_name == mm.impl_trait && im.impl_type == mm.receiver_type {
+      let (ns, ts) = parser.ref_bind(typeref.parse_type_ref(im.impl_type), subject, util.append_all(im.all_type_params, im.type_params), [], []);
+      return bounds_met(im, ns, ts, g, impls, 0);
+    }
+  }
+  return true;
+}
+
+// Whether the types `ts` that an impl binds to its parameters `ns` meet the
+// bounds of the impl.
+function bounds_met(im: ast.ImplInfo, ns: string[], ts: string[], g: Generics, impls: ast.ImplInfo[], depth: i32): bool {
+  for i in 0..im.type_params.len() {
+    let at = util.index_of_str(ns, im.type_params[i]);
+    if at >= 0 && i < im.bounds.len() {
+      for entry in typeref.split_plus_bounds(im.bounds[i]) {
+        if !has_trait(ts[at], typeref.derive_simple_name(util.base_type_name(entry)), g, impls, depth + 1) {
+          return false;
+        }
+      }
     }
   }
   return true;
@@ -3787,21 +3822,25 @@ function derived_generic(im: ast.ImplInfo, g: Generics): bool {
 }
 
 // The generic structs and enums, by name, with their type parameter counts.
-struct Generics { names: string[], arity: i32[] }
+// A name of an instance splits by the declarations of the module.
+struct Generics { names: string[], arity: i32[], structs: ast.StructDecl[], enums: ast.EnumDecl[] }
 
 function generic_types(mod: ast.Module): Generics {
-  let g = Generics { names: [], arity: [] };
+  let names: string[] = [];
+  let arity: i32[] = [];
   for sd in mod.structs {
     if sd.type_params.len() > 0 {
-      g = Generics { names: g.names.append(sd.name), arity: g.arity.append(sd.type_params.len()) };
+      names = names.append(sd.name);
+      arity = arity.append(sd.type_params.len());
     }
   }
   for ed in mod.enums {
     if ed.type_params.len() > 0 {
-      g = Generics { names: g.names.append(ed.name), arity: g.arity.append(ed.type_params.len()) };
+      names = names.append(ed.name);
+      arity = arity.append(ed.type_params.len());
     }
   }
-  return g;
+  return Generics { names: names, arity: arity, structs: mod.structs, enums: mod.enums };
 }
 
 // An instance of a generic type that t names by its mangled name, as a
@@ -3814,7 +3853,7 @@ function instance_ref(t: string, g: Generics): typeref.TypeRef {
   for i in 0..g.names.len() {
     if util.has_mangled_head(t, g.names[i]) {
       let args: typeref.TypeRef[] = [];
-      for piece in instkey.split_key(slice_unchecked(t, g.names[i].len() + 2, t.len()).to_owned(), g.arity[i], [], []) {
+      for piece in instkey.split_key(slice_unchecked(t, g.names[i].len() + 2, t.len()).to_owned(), g.arity[i], g.structs, g.enums) {
         args = args.append(typeref.parse_type_ref(piece));
       }
       return typeref.TypeRef { ...tref, base: g.names[i], args: args };
@@ -3857,17 +3896,7 @@ function has_trait(t: string, tr: string, g: Generics, impls: ast.ImplInfo[], de
     if typeref.render_type_ref(typeref.parse_type_ref(typeref.subst_ty(typeref.render_type_ref(pattern), ns, ts))) != typeref.render_type_ref(subject) {
       continue;
     }
-    for i in 0..im.type_params.len() {
-      let at = util.index_of_str(ns, im.type_params[i]);
-      if at >= 0 && i < im.bounds.len() {
-        for entry in typeref.split_plus_bounds(im.bounds[i]) {
-          if !has_trait(ts[at], typeref.derive_simple_name(util.base_type_name(entry)), g, impls, depth + 1) {
-            return false;
-          }
-        }
-      }
-    }
-    return true;
+    return bounds_met(im, ns, ts, g, impls, depth);
   }
   return false;
 }
@@ -3896,7 +3925,7 @@ function ms_pass(mod: ast.Module, on_call: string[]): MonoPass {
   let keep = deferred.len() > 0;
 
   let ins = parser.no_insts();
-  let sfns = monofns.MFns { ...monofns.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), on_call: on_call };
+  let sfns = monofns.MFns { ...monofns.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), traits: mod.trait_reqs, on_call: on_call };
   let impls = dyntraits.impls_with_derives(mod);
 
   let nstructs: ast.StructDecl[] = [];
@@ -5365,7 +5394,7 @@ function me_pass(mod: ast.Module, on_call: string[]): MonoPass {
       cl_enums = cl_enums.append(ast.EnumDecl { name: mname, variant_names: nvn, type_params: [], const_params: [], line: ed.line, col: ed.col, must_consume: ed.must_consume, try_marker: ed.try_marker, is_pub: true, is_package: false, module: ed.module, instance: ed.name + "[" + typeref.subst_ty_join(cts, ",", [], []) + "]", visible_from: ed.visible_from });
       for mi in 0..mod.funcs.len() {
         let mm = mod.funcs[mi];
-        if mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base && util.index_of_str(on_call, base + "." + mm.name) < 0 && derive_covers(mm, base, cts, mod, eimpls)
+        if mm.receiver_type.len() > 0 && parser.strip_struct_base(mm.receiver_type) == base && util.index_of_str(on_call, base + "." + mm.name) < 0 && impl_covers(mm, base, cts, mod, eimpls)
           && nested_receiver_fits(mm.receiver_type, ed.name, ed.type_params, ed.const_params, cts, efns) {
           let cm = clone_enum_method(mm, ed, cts, mname, mmod, efns, ins);
           ins = cm.fins;

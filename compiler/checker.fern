@@ -20581,7 +20581,7 @@ function dyn_method_type(traits: string, name: string, s: Scope): typeinfo.Type 
   if ret.len() == 0 || typesubst.subst_self(ret, "__dyn") != ret {
     return t_unknown("dyn method result spells Self");
   }
-  return enum_instances(s.resolve_type(ret), s);
+  return type_instances(s.resolve_type(ret), s);
 }
 
 function dyn_param_type(traits: string, name: string, k: i32, s: Scope): typeinfo.Type {
@@ -20598,7 +20598,7 @@ function dyn_param_type(traits: string, name: string, k: i32, s: Scope): typeinf
           if pt.len() == 0 || typesubst.subst_self(pt, "__dyn") != pt {
             return t_unknown("dyn method parameter spells Self");
           }
-          return enum_instances(s.resolve_type(pt), s);
+          return type_instances(s.resolve_type(pt), s);
         },
         None => {}
       }
@@ -20607,17 +20607,21 @@ function dyn_param_type(traits: string, name: string, k: i32, s: Scope): typeinf
   return t_unknown("no method `" + name + "` on `dyn " + traits + "`");
 }
 
-// The type that names the instances of the generic enums in `t`. A module
-// before the enum instances has none, and `t` stays as it is.
-function enum_instances(t: typeinfo.Type, s: Scope): typeinfo.Type {
-  return parts_mapped(t, (p: typeinfo.Type) => enum_instance(p, s));
+// The type that names the instances of the generic types in `t`. A module
+// before the instances has none, and `t` stays as it is.
+function type_instances(t: typeinfo.Type, s: Scope): typeinfo.Type {
+  return parts_mapped(t, (p: typeinfo.Type) => type_instance(p, s));
 }
 
-// The instance of the enum `t`, whose arguments already name instances.
-function enum_instance(t: typeinfo.Type, s: Scope): typeinfo.Type {
+// The instance of the enum or the struct `t`, whose arguments already name instances.
+function type_instance(t: typeinfo.Type, s: Scope): typeinfo.Type {
   if let typeinfo.TypeFunc(f) = t {
-    let params = f.param_types.map((p: typeinfo.Type) => enum_instances(p, s));
-    return typeinfo.TypeFunc(typeinfo.TypeFunc { ...f, param_types: params, ret_type: enum_instances(f.ret_type, s) });
+    let params = f.param_types.map((p: typeinfo.Type) => type_instances(p, s));
+    return typeinfo.TypeFunc(typeinfo.TypeFunc { ...f, param_types: params, ret_type: type_instances(f.ret_type, s) });
+  }
+  if let typeinfo.TypeStruct(r) = t {
+    let name = instkey.instance_name(r.name, r.args.map(typeinfo.spelling).join(";"));
+    return if r.args.len() > 0 && s.lookup_struct(name).is_some() { t_struct_g(name, []) } else { t };
   }
   let typeinfo.TypeUnion(u) = t else {
     return t;
@@ -20628,7 +20632,7 @@ function enum_instance(t: typeinfo.Type, s: Scope): typeinfo.Type {
   for sig in s.unions.unions {
     if sig.instance.len() > 0 && util.has_mangled_head(sig.name, u.name) {
       if let typeinfo.TypeUnion(of) = s.resolve_type(sig.instance) {
-        let args = of.args.map((a: typeinfo.Type) => enum_instances(a, s));
+        let args = of.args.map((a: typeinfo.Type) => type_instances(a, s));
         if of.name == u.name && semtypes.equal_list(args, u.args) {
           return s.resolve_type(sig.name);
         }
