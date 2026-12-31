@@ -35,10 +35,10 @@ function verify_provided_module(merged: ast.Module, target: platforms.Target): i
   let declared: string[] = [];
   let im = ircore.with_records(returninfer.infer_ret_types_module(ircore.sub_lifted(d.sub, d.full)), d.sub);
   for i in 0..im.funcs.len() {
-    declared = declared.append(parser.decl_key(im.funcs[i]));
+    declared = declared.append(ast.decl_key(im.funcs[i]));
     let r = ircore.produced(d.sub.bodies, i, im.funcs[i]);
     if !r.superseded {
-      names = names.append(parser.decl_key(im.funcs[i]));
+      names = names.append(ast.decl_key(im.funcs[i]));
       bodies = bodies.append(r.ops);
     }
   }

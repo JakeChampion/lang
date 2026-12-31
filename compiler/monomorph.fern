@@ -2170,7 +2170,7 @@ function stranded_names(mod: ast.Module, candidates: string[], erased: string[])
   }
   let refs: string[] = [];
   for fd in mod.funcs {
-    let bound = parser.param_names(fd.params);
+    let bound = ast.param_names(fd.params);
     if fd.receiver_name.len() > 0 {
       bound = bound.append(fd.receiver_name);
     }

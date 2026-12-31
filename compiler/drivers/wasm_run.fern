@@ -8,6 +8,7 @@ import "../wasm_ir";
 import "../wasmframing";
 import "../util";
 import "../semlower";
+import "../treeshake";
 
 function main(): i32 {
   let decide = false;
@@ -27,15 +28,16 @@ function main(): i32 {
     eprint(util.format_diags(arity_errs));
     return 1;
   }
+  let live = treeshake.treeshake(mod);
   let denied: util.Diag[] = [];
-  for v in platforms.enforce(mod, platforms.Wasm32WasiTarget) {
+  for v in platforms.enforce(live, platforms.Wasm32WasiTarget) {
     denied = denied.append(platforms.violation_diag(v));
   }
   if denied.len() > 0 {
     eprint(util.format_diags(denied));
     return 1;
   }
-  let d = semlower.driven(mod, platforms.Wasm32WasiTarget);
+  let d = semlower.driven(live, platforms.Wasm32WasiTarget);
   if decide {
     let plm = wasm_ir.route_normalized(d.full);
     if wasm_ir.ir_route_ok(plm, wasmframing.CoreFraming, d.sub) {

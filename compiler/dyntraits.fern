@@ -142,3 +142,24 @@ function trait_req_index(reqs: ast.TraitReq[], tn: string, module: string): i32 
   }
   any
 }
+
+pub function impl_trait_key(im: ast.ImplInfo): string {
+  if im.trait_module.len() == 0 {
+    return im.trait_name;
+  }
+  im.trait_module + "." + im.trait_name
+}
+
+pub function dyn_trait_set(ty: string): string[] {
+  let out: string[] = [];
+  if ty.len() <= 4 || !ty.starts_with("dyn ") {
+    return out;
+  }
+  for piece in typeref.split_plus_bounds(slice_unchecked(ty, 4, ty.len()).to_owned()) {
+    let part = piece.trim();
+    if part.len() > 0 {
+      out = out.append(part);
+    }
+  }
+  out
+}
