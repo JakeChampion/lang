@@ -532,8 +532,8 @@ function test_shutdown_inflight(): test.TestOutcome {
   };
   e = settled(Ends { ...e, server: Some(s.shutdown()) }, 6);
   let boundary = e.client.session.goaway_received();
-  if boundary != id + 4 {
-    return test.assert_eq(boundary.to_string(), (id + 4).to_string());
+  if boundary != Some(id + 4) {
+    return test.assert_eq(boundary.unwrap_or(-1i64).to_string(), (id + 4).to_string());
   }
   e = settled(Ends { ...e, client: e.client.write(id, "bc".bytes()).end(id, headers.new()) }, 8);
   if e.requests.len() != 1 {

@@ -149,7 +149,7 @@ function test_request_response(): test.TestOutcome {
   let p = linked();
   let settings = "-";
   if let Some(ps) = p.c.peer_settings() {
-    settings = ps.max_table_capacity.to_string() + "/" + ps.blocked_streams.to_string() + "/" + ps.max_field_section_size.to_string();
+    settings = ps.max_table_capacity.to_string() + "/" + ps.blocked_streams.to_string() + "/" + ps.max_field_section_size.unwrap_or(-1i64).to_string();
   }
   p = flow(Link { ...p, c: p.c.send_headers(0 as i64, get("/"), true), log: "" });
   p = flow(Link { ...p, s: p.s.send_headers(0 as i64, [qpack.field(":status", "200"), qpack.field("content-type", "text/plain")], false).send_data(0 as i64, "hello".bytes(), true) });
@@ -342,10 +342,13 @@ function closes(s: h3.Session): string {
 }
 
 function test_goaway(): test.TestOutcome {
+  if h3.server(h3.config()).send_goaway(4i64).step().output.len() != 0 {
+    return test.fail("a session that did not start sends a GOAWAY");
+  }
   let p = linked();
   p = flow(Link { ...p, log: "", c: p.c.send_headers(0 as i64, get("/a"), true).send_headers(4 as i64, get("/b"), true) });
   p = flow(Link { ...p, log: "", s: p.s.send_goaway(4 as i64) });
-  test.assert_eq(p.log + p.c.goaway_received().to_string(), "client goaway 4; client aborted 4 267; 4")
+  test.assert_eq(p.log + p.c.goaway_received().unwrap_or(-1i64).to_string(), "client goaway 4; client aborted 4 267; 4")
 }
 
 function test_qpack_blocked(): test.TestOutcome {
@@ -383,6 +386,17 @@ function settings_stream(count: i32): u8[] {
     i += 1;
   }
   out
+}
+
+// What a server does with one empty frame of each kind from 0 to 15, on a request stream and on the control
+// stream after SETTINGS.
+function test_each_frame_kind(): test.TestOutcome {
+  let out = "";
+  for kind in 0..16 {
+    let frame = [kind as u8, 0 as u8];
+    out += f"{kind} " + closes(linked().s.on_stream(0i64, frame, false)) + closes(linked().s.on_stream(2i64, frame, false));
+  }
+  test.assert_eq(out, "0 261 DATA outside a message's body; 261 a frame not allowed on the control stream; 1 512 qpack: truncated; 261 a frame not allowed on the control stream; 2 261 a frame not allowed on a request stream; 261 a frame not allowed on the control stream; 3 261 a frame not allowed on a request stream; 262 a truncated CANCEL_PUSH; 4 261 a frame not allowed on a request stream; 261 a second SETTINGS; 5 261 a frame not allowed on a request stream; 261 a frame not allowed on the control stream; 6 261 a frame not allowed on a request stream; 261 a frame not allowed on the control stream; 7 261 a frame not allowed on a request stream; 262 a truncated GOAWAY; 8 261 a frame not allowed on a request stream; 261 a frame not allowed on the control stream; 9 261 a frame not allowed on a request stream; 261 a frame not allowed on the control stream; 10 open; open; 11 open; open; 12 open; open; 13 261 a frame not allowed on a request stream; 262 a truncated MAX_PUSH_ID; 14 open; open; 15 open; open; ")
 }
 
 function test_settings_limit(): test.TestOutcome {
@@ -501,6 +515,7 @@ function main(): i32 {
   r = r.it("malformed messages are stream errors", test_malformed);
   r = r.it("field values, names and request targets are checked", test_field_and_target_values);
   r = r.it("frames out of place are connection errors", test_connection_errors);
+  r = r.it("each kind of frame on a request stream and on the control stream", test_each_frame_kind);
   r = r.it("GOAWAY", test_goaway);
   r = r.it("a field section blocked on QPACK", test_qpack_blocked);
   r = r.it("a request stream below the swept window is still answered", test_reordered_low_stream);

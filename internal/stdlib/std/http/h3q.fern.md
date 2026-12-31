@@ -133,14 +133,14 @@ pub function (c: Conn) done(): bool {
 }
 
 pub function (c: Conn) ready(): bool {
-  c.started && c.quic.connected() && c.session.goaway_received() < 0
+  c.started && c.quic.connected() && c.session.goaway_received().is_none()
 }
 
 // early says a client can send a request in 0-RTT before the handshake
 // ends. Only a request that is safe to replay may go early (RFC 8470
 // section 2.1).
 pub function (c: Conn) early(): bool {
-  c.started && !c.quic.connected() && c.quic.sending_early() && c.session.goaway_received() < 0
+  c.started && !c.quic.connected() && c.quic.sending_early() && c.session.goaway_received().is_none()
 }
 
 // tickets are the session tickets the connection received.
