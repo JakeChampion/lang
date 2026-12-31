@@ -26,16 +26,16 @@ type language struct {
 const sourceDir = "hyph-utf8/tex/patterns/tex/"
 
 var languages = []language{
-	{"da", "da", "Danish", "1994 Frank Jensen", "MIT", 2, 2, "23e0a50f0c20d632be06f973e700323463961eac737bb14f6c3787675a4f5575", "54f274308aea72f0f38a7952f81a7b264b3654648cd1feae062178ac5ab8375c"},
-	{"de", "de-1996", "German, in the spelling of 1996", "2013-2024 Stephan Hennig, Werner Lemberg, Günter Milde, Sander van Geloven, Georg Pfeiffer, Gisbert W. Selke, Tobias Wendorf, Keno Wehr", "MIT", 2, 2, "374ad1ce3263f8a2791ec070ef9b516c532dae64456f3fb656e617e8ae53a9d3", "d1144d10214884ed999d355b4fdd0a4432a0745d1b3f39fa8738137203fbc12f"},
-	{"en_gb", "en-gb", "British English", "1992, 1996, 2005, 2016 Dominik Wujastyk, Graham Toal", "MIT", 2, 3, "e95bb4ab350f620c41c231c4785d7bdb4f91949d3e631b30e08b3ead3c340a52", "36f6b1beea124071c63dbc8a6029a58ab055a20f5888882a74dbde562107bba5"},
-	{"es", "es", "Spanish", "1993, 1997 Javier Bezos, 2001-2019 Javier Bezos, CervanTeX", "MIT", 2, 2, "6a2e5f39a991a23d1cd8a23dbd0f6fe96a9f07561a6695f4f3320f47030e236c", "e48d15bf243123d786fe9bf90f463d07fd7e42240499a2159ba2f721e99eea9b"},
-	{"fr", "fr", "French", "1994-2002 Daniel Flipo, Bernard Gaulle, 2016 Arthur Reutenauer", "MIT", 2, 2, "526cad6fe8f52fcd3caa3fcaf667cb1740cfc14bca198680e00dc343a84594de", "b309c11554bf468fa3db7da56685d09f669621cd0e7b372b9f5ab21ee90ac828"},
-	{"it", "it", "Italian", "2008-2011 Claudio Beccari", "MIT", 2, 2, "6ce56ed6ed2ca7c0688838e366e6595e0429f984f4fc6e96ec045cebb1e76a47", "8697eff496a4d25d4722d0701e9b7f32bd29c2141f618b98ddde2534bdf1ede1"},
-	{"nl", "nl", "Dutch", "1996 Piet Tutelaers", "MIT", 2, 2, "d21499bfbee53e4d50e867ef92a41fd28b65725d7c91c980e4f8f02889bf6b2a", "95643361face9b51342902016190361c348643f318fd50b8be9fe9b8fa22d88f"},
-	{"pl", "pl", "Polish", "1987-1995 Hanna Kołodziejska, Bogusław Jackowski, Marek Ryćko", "MIT", 2, 2, "83ddbbd21bc06a44bc4f4a4c49c38782e809cff5f026b764c044daa29e818843", "53ecb8eb7aaff7018e988e82fe13a355a1fc4a65d2409fda3955b196bf6833fc"},
-	{"pt", "pt", "Portuguese", "1987, 1994, 1996, 2015 Pedro J. de Rezende, 1996, 2015 J. Joao Dias Almeida, 2024 Leonardo Araujo and Aline Benevides", "BSD 3-clause", 2, 3, "c110a39e501db372d1d755e1c64464321a2efa7d8e9617f66001000389b941f2", "7e4a32afcf1daff98ac286424f4172dde818267dc1939b3f259754ee11fe42e9"},
-	{"uk", "uk", "Ukrainian", "1998-2001 Maksym Polyakov", "MIT", 2, 2, "9f57d9593f4b8a93e033f7f9649aaf3abb49d17117cbd987692b626e13374c55", "bf3da9104c1ece8f998e414d815501118dd29c82c663b14fe7623f67adeea49f"},
+	{"da", "da", "Danish", "1994 Frank Jensen", "MIT", 2, 2, "23e0a50f0c20d632be06f973e700323463961eac737bb14f6c3787675a4f5575", "f6a31309309e4e8cbad3e8638961ee1b733781ef904f7353b345fa63777cc817"},
+	{"de", "de-1996", "German, in the spelling of 1996", "2013-2024 Stephan Hennig, Werner Lemberg, Günter Milde, Sander van Geloven, Georg Pfeiffer, Gisbert W. Selke, Tobias Wendorf, Keno Wehr", "MIT", 2, 2, "374ad1ce3263f8a2791ec070ef9b516c532dae64456f3fb656e617e8ae53a9d3", "a94b2ec54346ae80996d8449d7ecabd131b043c82c4c97213e667f55e64ae387"},
+	{"en_gb", "en-gb", "British English", "1992, 1996, 2005, 2016 Dominik Wujastyk, Graham Toal", "MIT", 2, 3, "e95bb4ab350f620c41c231c4785d7bdb4f91949d3e631b30e08b3ead3c340a52", "535f13777b70bd8349a9bd2d45d718c2d1070375d0e86fcde3eca35cea979eba"},
+	{"es", "es", "Spanish", "1993, 1997 Javier Bezos, 2001-2019 Javier Bezos, CervanTeX", "MIT", 2, 2, "6a2e5f39a991a23d1cd8a23dbd0f6fe96a9f07561a6695f4f3320f47030e236c", "d84f0fbac7b2c5b8d6fdb06097108fcb3ecae56e91e01abd3fcb60f2da52c00e"},
+	{"fr", "fr", "French", "1994-2002 Daniel Flipo, Bernard Gaulle, 2016 Arthur Reutenauer", "MIT", 2, 2, "526cad6fe8f52fcd3caa3fcaf667cb1740cfc14bca198680e00dc343a84594de", "a745a95d008c014cd8169a38ab1a6f2c4b1f1f92b808b5b29b3356738fe2ae59"},
+	{"it", "it", "Italian", "2008-2011 Claudio Beccari", "MIT", 2, 2, "6ce56ed6ed2ca7c0688838e366e6595e0429f984f4fc6e96ec045cebb1e76a47", "d9387afa35e791a38142a8804ef560cefbe0b9e93639b3818e9071f41f918d9f"},
+	{"nl", "nl", "Dutch", "1996 Piet Tutelaers", "MIT", 2, 2, "d21499bfbee53e4d50e867ef92a41fd28b65725d7c91c980e4f8f02889bf6b2a", "25a9920b5b6902f0ec2e33e76974b9b5e5bf020bf93eec84ca7a47c23489bea9"},
+	{"pl", "pl", "Polish", "1987-1995 Hanna Kołodziejska, Bogusław Jackowski, Marek Ryćko", "MIT", 2, 2, "83ddbbd21bc06a44bc4f4a4c49c38782e809cff5f026b764c044daa29e818843", "d99a92246399e5fb97b7aa4f50f270aa1146371584b235fd488d3c0d8f11d5ef"},
+	{"pt", "pt", "Portuguese", "1987, 1994, 1996, 2015 Pedro J. de Rezende, 1996, 2015 J. Joao Dias Almeida, 2024 Leonardo Araujo and Aline Benevides", "BSD 3-clause", 2, 3, "c110a39e501db372d1d755e1c64464321a2efa7d8e9617f66001000389b941f2", "268349c7ba9323167d5853673ab3197b7940a47a941374d75e216ed5a640e040"},
+	{"uk", "uk", "Ukrainian", "1998-2001 Maksym Polyakov", "MIT", 2, 2, "9f57d9593f4b8a93e033f7f9649aaf3abb49d17117cbd987692b626e13374c55", "1538d4b396c806826de05cf55e72be6718a765e5b816737457bbadbea72950c0"},
 }
 
 func (l language) path() string { return "internal/stdlib/std/hyphen/" + l.module + ".fern" }
@@ -119,7 +119,7 @@ pub const EXCEPTIONS: string = "%s";
 // The patterns of the language. A break has %d characters at the least
 // before it, and %d after it.
 pub function patterns(): hyphen.Patterns {
-  return match hyphen.compile(PATTERNS, EXCEPTIONS) { Ok(p) => p.with_min(%d, %d), Err(_) => hyphen.none() };
+  match hyphen.compile(PATTERNS, EXCEPTIONS) { Ok(p) => p.with_min(%d, %d), Err(_) => hyphen.none() }
 }
 `, l.name, len(patterns), len(exceptions), l.tag, l.owner, l.licence, l.tag, l.source,
 		strings.Join(patterns, " "), strings.Join(exceptions, " "), l.left, l.right, l.left, l.right), nil
