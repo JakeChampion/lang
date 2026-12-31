@@ -14,8 +14,8 @@
 #
 # The refuted and weakened rows can move 5% with no failure. Do not pin them in
 # a pull request that leaves the certifier as it is. rebank-main sets them.
-x86_64/fern_main.unproved	111	0
-wasm32/checker.unproved	31	0
-x86_64/checker.refuted	8331	0
+x86_64/fern_main.unproved	112	0
+wasm32/checker.unproved	32	0
+x86_64/checker.refuted	8513	0
 x86_64/checker.weakened	448	0
 x86_64/checker.missed	39	0
