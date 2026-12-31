@@ -1,0 +1,9 @@
+// `frames.Frames` holds the address of a region that its methods read and
+// write. Only `std/frames` can build one.
+
+import "std/frames";
+
+function main(): i32 {
+  let forged = frames.Frames { base: 4194304 as usize };
+  return forged.count() as i32;
+}

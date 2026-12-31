@@ -139,9 +139,16 @@ function page_entry(address: usize, attr: i64): i64 {
 
 ### `pub struct Tables`
 
+`Tables` is opaque, so only `new` builds one. `root` reads the physical address of the root table.
+
 ```fern
 <<pub struct Tables>>=
-pub struct Tables { root: usize, frames: frames.Frames }
+pub opaque struct Tables { root: usize, frames: frames.Frames }
+
+// The physical address of the root table.
+pub function (m: Tables) root(): usize {
+  m.root
+}
 
 // An empty mapping, with its root table in a frame of `f`, or None when `f`
 // has no frame.

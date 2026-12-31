@@ -111,3 +111,66 @@ func TestSelfHostCheckOfNestedBlockValuesIsFast(t *testing.T) {
 		})
 	}
 }
+
+// The literal pass gives a call the type limits of its type. Each call here
+// has a result of two times the size of its argument. Depth 17 took 1.5
+// seconds, and each level more took twice the time and the memory.
+func TestSelfHostCheckOfNestedDoublingCallsIsFast(t *testing.T) {
+	const depth = 22
+	nest := strings.Repeat("dup(", depth) + "1" + strings.Repeat(")", depth)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	body := "function dup[T](x: T): (T, T) { (x, x) }\nfunction main(): i32 {\n  let x = " + nest + ";\n  0\n}\n"
+	if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cli := buildSelfHostCLI(t)
+	start := time.Now()
+	out, _ := runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib).CombinedOutput()
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("the check took %v", took)
+	}
+	// The eleventh call from the literal is the first one over the limit.
+	want := ":3:54: error[E106]: type has more than 4096 parts"
+	if !strings.Contains(string(out), want) {
+		t.Errorf("want %q, got:\n%s", want, out)
+	}
+}
+
+// The check walks each level of a nest of generic calls one time. Each case
+// took more than 20 seconds when a level walked its argument two times: to
+// give it a type and then to check it, or to read its loans for the
+// environment and then for the result.
+func TestSelfHostCheckOfNestedPayloadCallsIsFast(t *testing.T) {
+	const depth = 16
+	cases := []struct{ name, open, inner, end string }{
+		{"a number in a variant", "ident(Some(", "3", "))"},
+		{"a string in a variant", "ident(Some(", "\"a\"", "))"},
+		{"a variant with two payloads", "ident(Pair(", "3", ", 2))"},
+		{"a struct in a variant", "ident(One(Box { v: ", "3", " }))"},
+		{"two calls around a variant", "ident(ident(Some(", "3", ")))"},
+		{"a closure in a variant", "ident(Some(ident(", "f", ")))"},
+		{"a closure in an array", "ident([ident(", "f", ")])"},
+		{"a closure in a tuple", "ident((f, ", "f", "))"},
+		{"a chain of method calls", "", "ident(Box { v: \"a\" })", ".me().me()"},
+	}
+	cli := buildSelfHostCLI(t)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			nest := strings.Repeat(tc.open, depth) + tc.inner + strings.Repeat(tc.end, depth)
+			src := filepath.Join(t.TempDir(), "main.fern")
+			body := "function ident[T](x: T): T { x }\nstruct Box[T] { v: T }\nfunction (self: Box[T]) me(): Box[T] { self }\nenum Wrap[T] { One(T), Pair(T, i32) }\n" +
+				"function main(): i32 {\n  let k = [1, 2];\n  let f = () => k.len();\n  let x = " + nest + ";\n  f()\n}\n"
+			if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			out, err := runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib).CombinedOutput()
+			if took := time.Since(start); took > 10*time.Second {
+				t.Errorf("the check took %v", took)
+			}
+			if err != nil || len(out) > 0 {
+				t.Errorf("want a clean check, got %v:\n%s", err, out)
+			}
+		})
+	}
+}

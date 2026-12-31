@@ -65,7 +65,7 @@ const TX: i32 = 1;
 pub struct Net { dev: virtio.Device, rx: virtio.Queue, tx: virtio.Queue, slots: dma.Buffer, mac: u8[] }
 
 pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables): Option[Net] {
-  if dev.id != virtio.ID_NET {
+  if dev.id() != virtio.ID_NET {
     return None;
   }
   let Some(features) = dev.negotiate(FEATURE_MAC, virtio.FEATURE_VERSION_1_HIGH) else {
@@ -80,7 +80,7 @@ pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables
   let Some(tx) = dev.queue(TX, SLOTS, f, tables) else {
     return None;
   };
-  if rx.size < SLOTS || tx.size < SLOTS {
+  if rx.size() < SLOTS || tx.size() < SLOTS {
     return None;
   }
   let Some(slots) = dma.alloc(f, tables, (2 * SLOTS) as usize * SLOT_BYTES) else {
@@ -100,7 +100,7 @@ pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables
 
 // Gives receive buffer `i` to the device.
 function (n: Net) post(i: i32): () {
-  n.rx.set(i, n.slots.physical + i as usize * SLOT_BYTES, SLOT_BYTES as i32, virtio.DESC_WRITE, 0);
+  n.rx.set(i, n.slots.physical() + i as usize * SLOT_BYTES, SLOT_BYTES as i32, virtio.DESC_WRITE, 0);
   n.rx.submit(i);
 }
 
@@ -115,12 +115,12 @@ pub function (n: Net) send(frame: u8[]): bool {
     let taken = n.tx.used();
   }
   let idx = n.tx.available();
-  let device = raw.load_u16(n.tx.used + 2 as usize) as i32;
+  let device = n.tx.device_index();
   if (idx - device & 0xffff) >= SLOTS {
     return false;
   }
   let slot = idx % SLOTS;
-  let at = n.slots.virtual + (SLOTS + slot) as usize * SLOT_BYTES;
+  let at = n.slots.virtual() + (SLOTS + slot) as usize * SLOT_BYTES;
   let i = 0 as usize;
   while i < HEADER_BYTES {
     raw.store_u8(at + i, 0 as u8);
@@ -130,7 +130,7 @@ pub function (n: Net) send(frame: u8[]): bool {
     raw.store_u8(at + HEADER_BYTES + k as usize, frame[k]);
   }
   n.slots.sync();
-  n.tx.set(slot, n.slots.physical + (SLOTS + slot) as usize * SLOT_BYTES, (HEADER_BYTES + frame.len() as usize) as i32, 0 as u32, 0);
+  n.tx.set(slot, n.slots.physical() + (SLOTS + slot) as usize * SLOT_BYTES, (HEADER_BYTES + frame.len() as usize) as i32, 0 as u32, 0);
   n.tx.submit(slot);
   true
 }
@@ -149,7 +149,7 @@ pub function (n: Net) receive(): Option[u8[]] {
   let Some(u) = n.rx.used() else {
     return None;
   };
-  let at = n.slots.virtual + u.id as usize * SLOT_BYTES;
+  let at = n.slots.virtual() + u.id as usize * SLOT_BYTES;
   let out: u8[] = [];
   let len = u.len as usize;
   if len > SLOT_BYTES {

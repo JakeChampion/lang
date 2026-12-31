@@ -89,11 +89,11 @@ selfhost/wasm32-wasi/closure_call.emit	533
 selfhost/wasm32-wasi/deflate_decode.emit	24432
 selfhost/wasm32-wasi/deflate_encode.emit	12291
 selfhost/wasm32-wasi/enum_match.emit	469
-selfhost/wasm32-wasi/http_hello.emit	21295
+selfhost/wasm32-wasi/http_hello.emit	21528
 selfhost/wasm32-wasi/int_loop.emit	72
-selfhost/wasm32-wasi/map_int.emit	8587
-selfhost/wasm32-wasi/map_probe_chain.emit	8610
-selfhost/wasm32-wasi/map_string.emit	9458
+selfhost/wasm32-wasi/map_int.emit	9166
+selfhost/wasm32-wasi/map_probe_chain.emit	9189
+selfhost/wasm32-wasi/map_string.emit	10037
 selfhost/wasm32-wasi/ordmap_insert.emit	7322
 selfhost/wasm32-wasi/pmap_insert.emit	4069
 selfhost/wasm32-wasi/pvec_with.emit	2724
