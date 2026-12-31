@@ -5438,6 +5438,7 @@ func TestSelfHostCheckerBundleDifferentialX86_64(t *testing.T) {
 		{"map-literal-arms-settle-wide", "import \"core/map\";\nfunction main(): i32 { let c: bool = true; let m: Map[string, i64] = if (c) { Map { \"a\": 1234567890123 } } else { Map { \"a\": 0 } }; return 0; }\n"},
 		{"map-literal-arms-settle-float", "import \"core/map\";\nfunction main(): i32 { let c: bool = true; let m = if (c) { Map { \"a\": 1 } } else { Map { \"a\": 2.5 } }; return 0; }\n"},
 		{"map-literal-arms-typed-values-differ", "import \"core/map\";\nfunction main(): i32 { let c: bool = true; let n: i32 = 1; let w: i64 = 2; let m = if (c) { Map { \"a\": n } } else { Map { \"a\": w } }; return 0; }\n"},
+		{"map-annotation-derived-struct-key", "import \"core/map\";\nimport \"core/cmp\";\n@derive(cmp.Eq, cmp.Hash)\nstruct K { a: i32 }\nfunction take(m: Map[K, i32]): i32 { return m.len(); }\nfunction main(): i32 { let m: Map[K, i32] = map_new(2); return take(m); }\n"},
 		{"assoc-arg-derived-local", "import \"std/json\";\n@derive(json.FromJson) struct S { v: i32 }\nfunction main(): i32 { function inner(): i32 { let r = S.from_json(true); return 0; } return inner(); }\n"},
 		{"assoc-arg-derived-ok", "import \"std/json\";\n@derive(json.FromJson) struct S { v: i32 }\nfunction main(): i32 { function inner(): i32 { let r = S.from_json(\"{}\"); return 0; } return inner(); }\n"},
 		{"e053-map-on-an-own-array", "import \"std/array\";\nfip function f(own xs: i64[]): i64[] { return xs.map((x: i64): i64 => x); }\nfunction main(): i32 { return f([1 as i64]).len(); }\n"},
