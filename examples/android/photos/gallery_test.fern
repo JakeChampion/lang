@@ -34,7 +34,7 @@ const TODAY: i32 = 20818;
 const DAY_MS: i64 = 86400000i64;
 
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -43,7 +43,7 @@ function font_dir(): string {
 function test_fonts(): text.Fonts {
   let ws = [400, 500, 700];
   let found: Option[fonts.Found][] = ws.map((w: i32): Option[fonts.Found] => fonts.find_in(font_dir(), "Roboto", w));
-  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 // A picture of w by h with a sky and a hill, in colors that `k` turns. Its
@@ -427,8 +427,8 @@ function test_icon(): test.TestOutcome {
   if let Some(path) = env("PHOTOS_ICON") {
     let ok = testkit.save_png(f, path);
   }
-  let dir = if let Ok(_) = read_file_bytes("examples/android/photos/icon.png") { "examples/android/photos/" } else { "" };
-  let Ok(file) = png.decode_rgba8(read_file_bytes(dir + "icon.png").unwrap_or([]), 40000) else {
+  let dir = if let Ok(_) = filesystem.read_bytes("examples/android/photos/icon.png") { "examples/android/photos/" } else { "" };
+  let Ok(file) = png.decode_rgba8(filesystem.read_bytes(dir + "icon.png").unwrap_or([]), 40000) else {
     return test.fail("no icon.png");
   };
   test.assert_true(file.rgba == testkit.rgba(f))

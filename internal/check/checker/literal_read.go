@@ -263,8 +263,11 @@ func (c *checker) readSources(es []ast.Expr) []ast.Expr {
 }
 
 // openLitRead reports whether e reads an integer literal out of a composite
-// literal, such as `[1, 2][1]` or `[(1, 2).0, 3][0]`.
+// literal, such as `[1, 2][1]`, `[(1, 2).0, 3][0]` or `-[1, 2][1]`.
 func (c *checker) openLitRead(e ast.Expr) bool {
+	if u, ok := e.(*ast.Unary); ok && u.Op == "-" {
+		return c.openLitRead(u.Operand)
+	}
 	parts := c.litReadParts(e)
 	return len(parts) > 0 && !slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.intLiteralTree(p) && !c.openLitRead(p) })
 }
