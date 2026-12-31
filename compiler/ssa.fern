@@ -1016,10 +1016,11 @@ pub function dominance(f: SFunc, at: i32[]): Dominance {
   }
   idom = idom.with(entry, entry);
   let first = true;
+  // The edges that the first pass skips: the blocks at their two ends.
+  let skipped: i32[] = [];
   let changed = true;
   while changed {
     changed = false;
-    let skipped = false;
     let r = order.len() - 1;
     while r >= 0 {
       let b = order[r];
@@ -1039,7 +1040,9 @@ pub function dominance(f: SFunc, at: i32[]): Dominance {
           continue;
         }
         if idom[p] < 0 {
-          skipped = skipped || po[p] >= 0;
+          if first && po[p] >= 0 {
+            skipped = skipped.append(p).append(b);
+          }
         } else if pick < 0 {
           pick = p;
         } else {
@@ -1054,7 +1057,7 @@ pub function dominance(f: SFunc, at: i32[]): Dominance {
     // The first pass skips only edges from blocks that come later in reverse
     // postorder. When each such edge enters a block that dominates its source,
     // it changes no dominator, and the first pass is final.
-    if first && (!skipped || retreats_dominated(f, at, idom, po, order)) {
+    if first && retreats_dominated(skipped, idom, po) {
       return Dominance { idom: idom, postorder: order };
     }
     first = false;
@@ -1062,13 +1065,12 @@ pub function dominance(f: SFunc, at: i32[]): Dominance {
   Dominance { idom: idom, postorder: order }
 }
 
-function retreats_dominated(f: SFunc, at: i32[], idom: i32[], po: i32[], order: i32[]): bool {
-  for b in order {
-    for pid in f.blocks[b].preds {
-      let p = position_of(at, pid);
-      if p >= 0 && po[p] >= 0 && po[p] <= po[b] && intersect(idom, po, p, b) != b {
-        return false;
-      }
+function retreats_dominated(edges: i32[], idom: i32[], po: i32[]): bool {
+  for e in 0..edges.len() / 2 {
+    let p = edges[2 * e];
+    let b = edges[2 * e + 1];
+    if po[p] <= po[b] && intersect(idom, po, p, b) != b {
+      return false;
     }
   }
   true
