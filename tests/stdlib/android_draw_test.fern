@@ -439,6 +439,24 @@ function test_bytes(): test.TestOutcome {
 
 // Each channel of a pixel blends by itself, alpha included, and an image
 // at its own size keeps its pixels.
+// A part has the pixels of its rectangle that are in the image.
+function test_part(): test.TestOutcome {
+  let pixels: u8[] = [];
+  for i in 0..12 {
+    pixels = pixels.append(i as u8).append(0u8).append(0u8).append(255u8);
+  }
+  let img = draw.Image { width: 4, height: 3, pixels: pixels };
+  let shown = (p: draw.Image): string => {
+    let reds: string[] = [];
+    for i in 0..p.width * p.height {
+      reds = reds.append(p.pixels[i * 4].to_string());
+    }
+    f"{p.width}x{p.height}:" + reds.join(",")
+  };
+  let got = [shown(img.part(1, 1, 2, 2)), shown(img.part(0, 0, 4, 3)), shown(img.part(-1, 2, 3, 5)), shown(img.part(4, 0, 2, 2)), shown(img.part(1, 1, 0, 2))].join(" ");
+  test.assert_eq(got, "2x2:5,6,9,10 4x3:0,1,2,3,4,5,6,7,8,9,10,11 2x1:8,9 0x0: 0x0:")
+}
+
 function test_scaled_channels(): test.TestOutcome {
   let img = draw.Image { width: 2, height: 2, pixels: [200u8, 0u8, 40u8, 255u8, 0u8, 100u8, 40u8, 55u8, 200u8, 0u8, 40u8, 255u8, 0u8, 100u8, 40u8, 55u8] };
   let big = img.scaled(4, 4);
@@ -991,6 +1009,7 @@ function main(): i32 {
   r = r.it("scaled blends the four nearest pixels", test_scaled);
   r = r.it("bytes gives the pixels of a frame", test_bytes);
   r = r.it("scaled blends each channel by itself", test_scaled_channels);
+  r = r.it("a part of an image", test_part);
   r = r.it("blit copies an offscreen frame", test_offscreen_blit);
   r = r.it("blend_frame blends a frame by an alpha", test_blend_frame);
   r = r.it("blend_frame blends a wide frame as each channel gives", test_blend_frame_wide);

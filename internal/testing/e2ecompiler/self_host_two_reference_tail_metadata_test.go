@@ -45,17 +45,18 @@ func TestSelfHostTwoReferenceTailMetadata(t *testing.T) {
 }
 
 const twoRefMetadataProbe = `import "./passing"; import "./physicalbody"; import "./ssasem"; import "./semrecords"; import "./typeinfo";
-import "./rccertify"; import "./rcsigs"; import "./ssa"; import "./ir"; import "./util"; import "std/string";
+import "./rccertify"; import "./rcsigs"; import "./drivers/liftedinst";
+import "./ssa"; import "./ir"; import "./util"; import "std/string";
 
-function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-    return ssa.lifted_inst(kind, result, args, imm, str);
+function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
+    return liftedinst.inst(kind, result, args, imm, str);
 }
-function call(result: i32, name: string, args: i32[]): ssa.SInst { return inst(11, result, args, 0, name); }
-function param(i: i32): ssa.SInst { return inst(6, i, [], i, ""); }
-function const_int(result: i32, v: i32): ssa.SInst { return inst(1, result, [], v, ""); }
-function fresh_box(result: i32): ssa.SInst { return inst(48, result, [], 48, ""); }
-function counted_load(result: i32, base: i32, off: i32): ssa.SInst { return ssa.SInst { ...inst(40, result, [base], off, ""), counted: true }; }
-function store(base: i32, off: i32, value: i32): ssa.SInst { return inst(41, 0 - 1, [base, value], off, ""); }
+function call(result: i32, name: string, args: i32[]): ssa.SInst { return inst(ssa.CallIns, result, args, 0, name); }
+function param(i: i32): ssa.SInst { return inst(ssa.ParamIns, i, [], i, ""); }
+function const_int(result: i32, v: i32): ssa.SInst { return inst(ssa.ConstIntIns, result, [], v, ""); }
+function fresh_box(result: i32): ssa.SInst { return inst(ssa.ArrBoxIns, result, [], 48, ""); }
+function counted_load(result: i32, base: i32, off: i32): ssa.SInst { return ssa.SInst { ...inst(ssa.LdAtIns, result, [base], off, ""), counted: true }; }
+function store(base: i32, off: i32, value: i32): ssa.SInst { return inst(ssa.StAtIns, 0 - 1, [base, value], off, ""); }
 function ret(v: i32): ssa.STerm { return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] }; }
 function br(target: i32): ssa.STerm { return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: target, t: 0, f: 0, value: 0 - 1, targets: [] }; }
 function brif(cond: i32, t: i32, f: i32): ssa.STerm { return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0 - 1, targets: [] }; }
@@ -86,11 +87,11 @@ function main(): i32 {
  let ins: ssa.SInst[] = []; let term = ret(7); let np: i32 = 0;
  if (in_callee) {
   np = 3; ins = [param(0), param(1), param(2)];
-  if (name == "callee-balanced") { ins = ins.append(inst(59, 3, [1], 2, "ret_word")); ins = ins.append(inst(59, 4, [2], 3, "ret_word")); }
-  else { ins = ins.append(inst(59, 3, [1], 3, "ret_word")); }
+  if (name == "callee-balanced") { ins = ins.append(inst(ssa.FlatOpIns, 3, [1], 2, "ret_word")); ins = ins.append(inst(ssa.FlatOpIns, 4, [2], 3, "ret_word")); }
+  else { ins = ins.append(inst(ssa.FlatOpIns, 3, [1], 3, "ret_word")); }
   term = ret(0);
  } else {
-  ins = [call(0, "triple", []), inst(59, 1, [], 0, "call_word"), inst(59, 2, [], 1, "call_word")];
+  ins = [call(0, "triple", []), inst(ssa.FlatOpIns, 1, [], 0, "call_word"), inst(ssa.FlatOpIns, 2, [], 1, "call_word")];
   if (name != "call-leak-primary" && name != "call-return-primary") { ins = ins.append(call(3, "__fern_rc_dec", [0])); }
   if (name != "call-leak-secondary" && name != "call-return-secondary") { ins = ins.append(call(4, "__fern_rc_dec", [2])); }
   ins = ins.append(const_int(7, 0));

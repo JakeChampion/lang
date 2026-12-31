@@ -14,7 +14,7 @@ function phis(f: ssa.SFunc): i32 {
     let n: i32 = 0;
     for b in f.blocks {
         for ins in b.insts {
-            if (ins.kind_tag == 8) { n = n + 1; }
+            if (ins.kind_tag == ssa.PhiIns) { n = n + 1; }
         }
     }
     return n;
@@ -51,15 +51,14 @@ function looped(): ir.Op[] {
 }
 
 function main(): i32 {
-    let kt: ssa_lift.KindTable = ssa_lift.kind_table();
-    let dead = match (ssa_lift.lift_from_ir_prod(kt, "dead", 1, 2, chain(false), false)) { Ok(l) => l, Err(_) => { return 2; } };
+    let dead = match (ssa_lift.lift_from_ir_prod("dead", 1, 2, chain(false), false)) { Ok(l) => l, Err(_) => { return 2; } };
     if (phis(dead.func) != 0) { return 10 + phis(dead.func); }
-    let live = match (ssa_lift.lift_from_ir_prod(kt, "live", 1, 2, chain(true), false)) { Ok(l) => l, Err(_) => { return 3; } };
+    let live = match (ssa_lift.lift_from_ir_prod("live", 1, 2, chain(true), false)) { Ok(l) => l, Err(_) => { return 3; } };
     if (phis(live.func) != 3) { return 20 + phis(live.func); }
-    let lp = match (ssa_lift.lift_from_ir_prod(kt, "looped", 1, 2, looped(), false)) { Ok(l) => l, Err(_) => { return 4; } };
+    let lp = match (ssa_lift.lift_from_ir_prod("looped", 1, 2, looped(), false)) { Ok(l) => l, Err(_) => { return 4; } };
     for b in lp.func.blocks {
         for ins in b.insts {
-            if (ins.kind_tag == 8 && ins.args.len() == 2 && ins.args[1] == ins.result) { return 30; }
+            if (ins.kind_tag == ssa.PhiIns && ins.args.len() == 2 && ins.args[1] == ins.result) { return 30; }
         }
     }
     return 0;

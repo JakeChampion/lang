@@ -1,0 +1,2 @@
+main.fern:1:7: error[P001]:
+an async function cannot have an ensures clause: f

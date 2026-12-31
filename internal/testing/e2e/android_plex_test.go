@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -16,31 +15,10 @@ import (
 
 const plexApp = "examples/android/plex"
 
-// runPlexSuite builds one std/test suite of the Plex app for the host and
-// requires that it passes.
-func runPlexSuite(t *testing.T, file string) {
-	t.Helper()
-	host := e2eharness.HostSelfHostTarget()
-	if host == "" {
-		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
-	}
-	bin := filepath.Join(t.TempDir(), strings.TrimSuffix(file, ".fern"))
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin,
-		e2eharness.RepoPath(plexApp, file), e2eharness.SelfHostStdlibRoot(t))
-	cmd.Env = e2eharness.ChildEnv()
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("build %s: %v\n%s", file, err, out)
-	}
-	out, err := exec.Command(bin).CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "# fail 0") {
-		t.Fatalf("%s: %v\n%s", file, err, out)
-	}
-}
-
 // plex_test.fern reads replies in the shape that plex.tv and a server send,
 // and builds the requests of the app.
 func TestAndroidPlexModel(t *testing.T) {
-	runPlexSuite(t, "plex_test.fern")
+	runAppSuite(t, plexApp, "plex_test.fern")
 }
 
 // control_test.fern runs the app on the host against a fake plex.tv and a
@@ -48,7 +26,7 @@ func TestAndroidPlexModel(t *testing.T) {
 // home screen, a library page by page, a search, and a playback that
 // resumes, pauses and stops. The Android lane runs the app on an emulator.
 func TestAndroidPlexControl(t *testing.T) {
-	runPlexSuite(t, "control_test.fern")
+	runAppSuite(t, plexApp, "control_test.fern")
 }
 
 // fern -apk builds the app: a NativeActivity with no Java code of its own.

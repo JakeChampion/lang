@@ -1,3 +1,4 @@
+import "../platforms";
 import "../lexer";
 import "../parser";
 import "../flatten";
@@ -21,7 +22,7 @@ function main(): i32 {
       if modloader.report_unresolved(missing, "checker_modload_run") {
         return 2;
       }
-      let merged = modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, "", "");
+      let merged = modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, platforms.X86LinuxTarget, "");
       let mt = checker.check_module(merged);
       for j in 0..mt.diags.len() {
         print(mt.diags[j].code + "\t" + mt.diags[j].message);

@@ -57,7 +57,7 @@ func Format(prog *ast.Program) string {
 		decls = append(decls, topDecl{cd.P, func() { f.formatConstDecl(cd) }, false})
 	}
 	for _, fn := range prog.Funcs {
-		if implMethods[fn] {
+		if implMethods[fn] || fn.ContractBody {
 			continue
 		}
 		decls = append(decls, topDecl{fn.P, func() { f.formatFunc(fn, 0) }, false})
@@ -920,8 +920,14 @@ func (f *formatter) formatImplMethod(fn *ast.FuncDecl, parametric bool) {
 		f.b.WriteString(ast.OwnedResultPrefix(result, fn.ReturnOwn))
 		f.b.WriteString(formatType(result))
 	}
-	f.b.WriteByte(' ')
-	f.formatFuncBody(fn.Body, 1, !fn.ReturnUnannotated && givesValue(result))
+	body := fn.Body
+	if len(fn.Clauses) > 0 {
+		body = fn.Written
+		f.formatClauses(fn.Clauses, 1)
+	} else {
+		f.b.WriteByte(' ')
+	}
+	f.formatFuncBody(body, 1, !fn.ReturnUnannotated && givesValue(result))
 	f.b.WriteByte('\n')
 }
 
@@ -1070,12 +1076,18 @@ func (f *formatter) formatFunc(fn *ast.FuncDecl, depth int) {
 		f.b.WriteString(";\n")
 		return
 	}
-	f.b.WriteByte(' ')
-	tail := !fn.ReturnUnannotated && givesValue(fn.ReturnType)
-	if n, ok := desugarPreludeLen(fn.Params, fn.Body); ok && n > 0 {
-		f.formatBlockFrom(fn.Body, depth, n, tail)
+	body := fn.Body
+	if len(fn.Clauses) > 0 {
+		body = fn.Written
+		f.formatClauses(fn.Clauses, depth)
 	} else {
-		f.formatFuncBody(fn.Body, depth, tail)
+		f.b.WriteByte(' ')
+	}
+	tail := !fn.ReturnUnannotated && givesValue(fn.ReturnType)
+	if n, ok := desugarPreludeLen(fn.Params, body); ok && n > 0 {
+		f.formatBlockFrom(body, depth, n, tail)
+	} else {
+		f.formatFuncBody(body, depth, tail)
 	}
 	f.b.WriteByte('\n')
 }
@@ -1455,15 +1467,34 @@ func (f *formatter) formatJumpLabel(label string) {
 	f.b.WriteByte(';')
 }
 
+// formatClauses writes each contract clause on its own line, and then the
+// indent of the body.
+func (f *formatter) formatClauses(clauses []*ast.If, depth int) {
+	for _, c := range clauses {
+		f.b.WriteByte('\n')
+		f.indent(depth + 1)
+		f.b.WriteString(c.Clause)
+		f.b.WriteByte(' ')
+		f.formatCheck(c)
+	}
+	f.b.WriteByte('\n')
+	f.indent(depth)
+}
+
 func (f *formatter) formatAssert(x *ast.If) {
 	f.b.WriteString("assert(")
+	f.formatCheck(x)
+	f.b.WriteString(");")
+}
+
+// formatCheck writes the condition of an assert or a clause and its message.
+func (f *formatter) formatCheck(x *ast.If) {
 	f.formatExpr(x.Cond.(*ast.Unary).Operand, precLowest)
 	eprint := x.Then.(*ast.Block).Stmts[0].(*ast.ExprStmt).Expr.(*ast.Call)
 	if text, ok := eprint.Args[0].(*ast.Binary); ok {
 		f.b.WriteString(", ")
 		f.formatExpr(text.Right, precLowest)
 	}
-	f.b.WriteString(");")
 }
 
 func headerNeedsParens(e ast.Expr) bool {

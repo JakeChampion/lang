@@ -321,6 +321,9 @@ function draw_node(own p: Painter, c0: gl.Canvas, n: scene.Node, dy: i32): Paint
     scene.Label(s, px, face, track, color) => {
       return draw_text(p, c, n, Text { s: s, px: px, face: face, track: track, color: color }, dy);
     },
+    scene.Part(key, img, x, y, w, h) => {
+      return draw_cut(p, c, n, Whole { key: "whole|" + key, image: img }, gl.Part { x: x, y: y, w: w, h: h }, dy);
+    },
     _ => {
       return draw_image(p, c, n, dy);
     }
@@ -410,6 +413,31 @@ function draw_image(own p: Painter, c: gl.Canvas, n: scene.Node, dy: i32): Paint
   q
 }
 
+// The image of a Part, and the key of the texture of all of its pixels.
+struct Whole { key: string, image: draw.Image }
+
+// Draws the part `from` of the image `whole` on node `n`, from a texture of
+// all of the image, which it makes the first time. An image with a side
+// that a texture cannot have draws as the image of any other node.
+function draw_cut(own p: Painter, c: gl.Canvas, n: scene.Node, whole: Whole, from: gl.Part, dy: i32): Painter {
+  let img = whole.image;
+  let q = p;
+  if q.images.get(whole.key).is_none() {
+    let most = gl.most_side();
+    if img.width <= 0 || img.height <= 0 || img.width > most || img.height > most {
+      return draw_image(q, c, n, dy);
+    }
+    let fr = draw.offscreen(img.width, img.height);
+    fr.image(0, 0, img.width, img.height, img);
+    q = keep(q, whole.key, Image { t: gl.texture(fr).smooth(), m: 0 });
+    draw.release(fr);
+  }
+  if let Some(made) = q.images.get(whole.key) {
+    c.draw_part(made.t, from, gl.Part { x: n.x, y: n.y + dy, w: n.w, h: n.h }, 1.0, gl.no_fade(), n.clip0 + dy, n.clip1 + dy);
+  }
+  q
+}
+
 function make_image(own p: Painter, n: scene.Node, key: string): Painter {
   let m = scene.margin(n);
   let fr = draw.offscreen(n.w + 2 * m, n.h + 2 * m);
@@ -438,6 +466,9 @@ function evict(own p: Painter, passes: scene.Pass[]): Painter {
     for n in pass.nodes {
       if shows(p, n, dy) {
         used = used.insert(scene.paint_key(n), true);
+        if let scene.Part(key, _, _, _, _, _) = n.paint {
+          used = used.insert("whole|" + key, true);
+        }
       }
     }
   }

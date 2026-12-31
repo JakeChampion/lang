@@ -162,9 +162,9 @@ function in_range(v: i32, n: i32): bool {
 
 function droppable(ins: ssa.SInst): bool {
   let k = ins.kind_tag;
-  k == ssa.PHI || k == ssa.COPY || k == ssasem.record_new() || k == ssasem.tuple_new() || k == ssasem.variant_new()
-    || k == ssasem.checked_present() || k == ssasem.checked_value() || k == ssasem.map_slot_get()
-    || k == ssasem.closure_new() && ins.args.len() == 0
+  k == ssa.PhiIns || k == ssa.CopyIns || k == ssa.RecordNewSem || k == ssa.TupleNewSem || k == ssa.VariantNewSem
+    || k == ssa.CheckedPresentSem || k == ssa.CheckedValueSem || k == ssa.MapSlotGetSem
+    || k == ssa.ClosureNewSem && ins.args.len() == 0
 }
 
 function unread_construction(f: ssasem.Func, uses: i32[], ins: ssa.SInst): bool {
@@ -172,17 +172,17 @@ function unread_construction(f: ssasem.Func, uses: i32[], ins: ssa.SInst): bool 
     return false;
   }
   let k = ins.kind_tag;
-  if k != ssasem.record_new() && k != ssasem.tuple_new() && k != ssasem.variant_new() && k != ssa.COPY && k != ssasem.array_lend() && !pure_lane_call(ins) {
+  if k != ssa.RecordNewSem && k != ssa.TupleNewSem && k != ssa.VariantNewSem && k != ssa.CopyIns && k != ssa.ArrayLendSem && !pure_lane_call(ins) {
     return false;
   }
-  k == ssa.COPY || k == ssasem.call() || k == ssasem.array_lend() || !ssasem.has_finalizer(f, f.values[ins.result])
+  k == ssa.CopyIns || k == ssa.CallSem || k == ssa.ArrayLendSem || !ssasem.has_finalizer(f, f.values[ins.result])
 }
 
 // A lane builtin that reads only its operands.
 function pure_lane_call(ins: ssa.SInst): bool {
-  if ins.kind_tag != ssasem.call() {
+  if ins.kind_tag != ssa.CallSem {
     return false;
   }
   let verb = typeinfo.lane_builtin_verb(ins.str);
-  verb != "" && verb != "with" && verb != "load" && verb != "store" && verb != "with_bytes" && verb != "load_bytes" && verb != "load_view" && verb != "load_ptr" && verb != "load_f32_ptr"
+  verb != "" && verb != "store" && verb != "load_ptr" && verb != "load_f32_ptr" && !typeinfo.is_lane_array_read(verb) && !typeinfo.is_lane_array_write(verb)
 }

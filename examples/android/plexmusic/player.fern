@@ -171,7 +171,7 @@ function wanted(dir: string, key: string): bool {
 // KEEP bytes. The files of the tracks that the player waits for stay,
 // and those of the downloads.
 function trimmed(dir: string): () {
-  let names = read_dir(dir).unwrap_or([]);
+  let names = filesystem.entries(dir).unwrap_or([]);
   let keys = read_file(want_path(dir)).unwrap_or("").split(" ").concat(jukebox.pin_keys(read_file(pins_path(dir)).unwrap_or("")));
   let total = 0i64;
   let files: (i64, i64, string)[] = [];

@@ -1,0 +1,35 @@
+// The arm of a `match` on a `str` can bind the value, as on a `string`.
+import "std/string";
+
+function word_len(text: string, end: i32): i32 {
+  return match slice_unchecked(text, 0, end) {
+    "ab" => 100,
+    word => word.len(),
+  };
+}
+
+function bound(text: str): string {
+  return match text {
+    all @ "abc" => all.to_owned() + "!",
+    long when long.len() > 3 => "long " + long.to_owned(),
+    rest => rest.to_owned(),
+  };
+}
+
+function only(text: str): i32 {
+  match text {
+    whole => {
+      return whole.len();
+    }
+  }
+}
+
+function main(): i32 {
+  let line = "abcdef";
+  print(f"{word_len(line, 2)} {word_len(line, 3)}");
+  print(bound(slice_unchecked(line, 0, 3)));
+  print(bound(line));
+  print(bound("x"));
+  print(only(line).to_string());
+  return 0;
+}

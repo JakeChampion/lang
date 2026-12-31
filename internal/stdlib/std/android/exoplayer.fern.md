@@ -69,6 +69,7 @@ Each command can fail on the main thread with no answer to the loop thread. Then
 <<module introduction>>=
 // This module plays media with Media3 ExoPlayer on the main thread of the
 // app.
+import "core/cmp";
 import "std/android";
 import "std/android/draw";
 import "std/android/exoplayer/bindings";
@@ -81,7 +82,7 @@ import "std/option";
 
 ### `constants`
 
-The commands are the `what` of a message. The state has one long for each `S_` index. The `STATE_`, `EVENT_` and `TRACK_` values are those of `androidx.media3.common.Player` and `C`.
+The commands are the `what` of a message. The state has one long for each `S_` index. The `EVENT_` and `TRACK_` values are those of `androidx.media3.common.Player` and `C`.
 
 ```fern
 <<constants>>=
@@ -136,31 +137,13 @@ const S_SLOT: i32 = 10;
 
 const S_PHASE: i32 = 11;
 
-const S_BUFFERING: i32 = 12;
-
 // 1 while the player has the item that `chain` gave it after its item.
-const S_CHAINED: i32 = 13;
+const S_CHAINED: i32 = 12;
 
 // One more than the index of the subtitle track to show, or 0.
-const S_TEXT: i32 = 14;
+const S_TEXT: i32 = 13;
 
-const LONGS: i32 = 15;
-
-pub const IDLE: i32 = 0;
-
-pub const OPENING: i32 = 1;
-
-pub const READY: i32 = 2;
-
-pub const ENDED: i32 = 3;
-
-pub const FAILED: i32 = 4;
-
-pub const STATE_BUFFERING: i32 = 2;
-
-pub const STATE_READY: i32 = 3;
-
-pub const STATE_ENDED: i32 = 4;
+const LONGS: i32 = 14;
 
 const EVENT_TRANSITION: i32 = 1;
 
@@ -188,28 +171,66 @@ const MAX_SEEK: i64 = 2147483647i64;
 
 ### `the rules of the events`
 
-`follow` is a function of values only, so a test on the host checks each rule. The phase is one of `IDLE`, `OPENING`, `READY`, `ENDED` and `FAILED`. An item that ends before it was ready still gives `Prepared` first.
+`follow` is a function of values only, so a test on the host checks each rule. An item that ends before it was ready still gives `Prepared` first.
 
 ```fern
 <<the rules of the events>>=
-// The phase of the media item of a player. `buffering` is true while a
-// READY item waits for data.
-pub struct Phase { stage: i32, buffering: bool }
+// The phase of the media item of a player. `Empty` is a player with no
+// item. A `Waiting` item was `Loaded`, and it waits for data. `Over` is an
+// item that ended, and `Broken` is one that failed.
+@derive(cmp.Eq)
+pub enum Phase { Empty, Opening, Loaded, Waiting, Over, Broken }
 
-// What the main thread reads of the player in one event. `state` is a
-// STATE_ value. `failed` is true for a new error with the code `error`.
+// The number of the phase `p` in the state of the player.
+function phase_code(p: Phase): i64 {
+  match p {
+    Empty => 0,
+    Opening => 1,
+    Loaded => 2,
+    Waiting => 3,
+    Over => 4,
+    Broken => 5,
+  }
+}
+
+function phase_of(code: i64): Phase {
+  match code {
+    1 => Opening,
+    2 => Loaded,
+    3 => Waiting,
+    4 => Over,
+    5 => Broken,
+    _ => Empty,
+  }
+}
+
+// The state of the player: the STATE_ values of Media3.
+@derive(cmp.Eq)
+pub enum State { Idle, Buffering, Ready, Ended }
+
+function state_of(code: i32): State {
+  match code {
+    2 => Buffering,
+    3 => Ready,
+    4 => Ended,
+    _ => Idle,
+  }
+}
+
+// What the main thread reads of the player in one event. `error`
+// is the code of a new error.
 // `moved_on` is true when the player went on to the item that `chain` gave
 // it. `video` is the number of video tracks, and `video_played` the number
 // that a decoder plays.
-pub struct Snapshot { state: i32, failed: bool, error: i32, moved_on: bool, first_frame: bool, video: i32, video_played: i32 }
+pub struct Snapshot { state: State, error: Option[i32], moved_on: bool, first_frame: bool, video: i32, video_played: i32 }
 
 // The phase after the event `s`, and the changes that the app hears.
 pub function follow(was: Phase, s: Snapshot): (Phase, player.Change[]) {
-  if s.failed {
-    return (Phase { stage: FAILED, buffering: false }, [player.Failed(s.error, 0)]);
+  if let Some(code) = s.error {
+    return (Broken, [player.Failed(code, 0)]);
   }
   if s.moved_on {
-    return (Phase { stage: READY, buffering: false }, [player.Completed]);
+    return (Loaded, [player.Completed]);
   }
   let (opened, out) = opening(was, s);
   let (now, change) = ready(opened, s.state);
@@ -224,31 +245,23 @@ pub function follow(was: Phase, s: Snapshot): (Phase, player.Change[]) {
 
 // An opening item that can play, or that ended, is prepared.
 function opening(was: Phase, s: Snapshot): (Phase, player.Change[]) {
-  if was.stage != OPENING || s.state != STATE_READY && s.state != STATE_ENDED {
+  if was != Opening || s.state != Ready && s.state != Ended {
     return (was, []);
   }
-  let now = Phase { stage: READY, buffering: false };
   if s.video > 0 && s.video_played == 0 {
-    return (now, [player.Prepared, player.VideoNotPlaying]);
+    return (Loaded, [player.Prepared, player.VideoNotPlaying]);
   }
-  (now, [player.Prepared])
+  (Loaded, [player.Prepared])
 }
 
-// A ready item ends, waits for data, or plays again after a wait.
-function ready(now: Phase, state: i32): (Phase, Option[player.Change]) {
-  if now.stage != READY {
-    return (now, None);
+// A loaded item ends, waits for data, or plays again after a wait.
+function ready(now: Phase, state: State): (Phase, Option[player.Change]) {
+  match (now, state) {
+    (Loaded(), Ended()) | (Waiting(), Ended()) => (Over, Some(player.Completed)),
+    (Loaded(), Buffering()) => (Waiting, Some(player.Buffering(true))),
+    (Waiting(), Ready()) => (Loaded, Some(player.Buffering(false))),
+    _ => (now, None),
   }
-  if state == STATE_ENDED {
-    return (Phase { stage: ENDED, buffering: false }, Some(player.Completed));
-  }
-  if state == STATE_BUFFERING && !now.buffering {
-    return (Phase { stage: READY, buffering: true }, Some(player.Buffering(true)));
-  }
-  if state == STATE_READY && now.buffering {
-    return (Phase { stage: READY, buffering: false }, Some(player.Buffering(false)));
-  }
-  (now, None)
 }
 
 // The position at the monotonic time `now_ms`, from the longs of a state:
@@ -981,7 +994,7 @@ function run_more(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, 
   if what == STOP {
     c.player.stop(e, x)?;
     c.player.clear_media_items(e, x)?;
-    return put_all(e, c, s, [S_PHASE, S_CHAINED], [IDLE as i64, 0i64]);
+    return put_all(e, c, s, [S_PHASE, S_CHAINED], [phase_code(Empty), 0i64]);
   }
   if what == SURFACE && obj.is_null() {
     return c.player.clear_video_surface(e, x);
@@ -1034,7 +1047,7 @@ function open_item(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray,
   c.player.pause(e, x)?;
   c.player.set_media_item(e, x, item, 0i64)?;
   c.player.prepare(e, x)?;
-  put_all(e, c, s, [S_PHASE, S_BUFFERING, S_CHAINED, S_WANTED, S_AUDIO, S_AUDIO_SELECTED], [OPENING as i64, 0i64, 0i64, 0i64, 0i64, 0i64])
+  put_all(e, c, s, [S_PHASE, S_CHAINED, S_WANTED, S_AUDIO, S_AUDIO_SELECTED], [phase_code(Opening), 0i64, 0i64, 0i64, 0i64])
 }
 
 // Takes away each item after the item that plays, then adds the item at
@@ -1260,7 +1273,7 @@ function snapshot(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, 
   let state = c.player.get_playback_state(e, x)?;
   let moved = moved_on(e, c, s, x, ev)?;
   let frame = c.player_events.contains(e, ev, EVENT_FIRST_FRAME)?;
-  Ok(Snapshot { state: state, failed: error.is_some(), error: error.unwrap_or(0), moved_on: moved, first_frame: frame, video: g.video, video_played: g.video_played })
+  Ok(Snapshot { state: state_of(state), error: error, moved_on: moved, first_frame: frame, video: g.video, video_played: g.video_played })
 }
 
 function changed(e: jni.Env, c: bindings.Classes, listener: usize, x: bindings.Player, ev: bindings.Player_Events): Result[(), jni.JavaError] {
@@ -1279,9 +1292,8 @@ function changed(e: jni.Env, c: bindings.Classes, listener: usize, x: bindings.P
 // Moves the phase in the state on after the event `snap`, and gives the
 // changes of the move.
 function step(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, snap: Snapshot): Result[player.Change[], jni.JavaError] {
-  let was = Phase { stage: get(e, c, s, S_PHASE)? as i32, buffering: get(e, c, s, S_BUFFERING)? != 0i64 };
-  let (now, changes) = follow(was, snap);
-  put_all(e, c, s, [S_PHASE, S_BUFFERING], [now.stage as i64, flag(now.buffering)])?;
+  let (now, changes) = follow(phase_of(get(e, c, s, S_PHASE)?), snap);
+  put(e, c, s, S_PHASE, phase_code(now))?;
   Ok(changes)
 }
 ```

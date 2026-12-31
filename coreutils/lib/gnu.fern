@@ -2018,7 +2018,7 @@ pub function usable_suffix(s: string): bool {
 function highest_numbered(dir: string, name: string): string {
   let best = "";
   let head = name + ".~";
-  let Ok(entries) = read_dir_bytes(dir) else {
+  let Ok(entries) = filesystem.entries_bytes(dir) else {
     return best;
   };
   for bytes in entries {

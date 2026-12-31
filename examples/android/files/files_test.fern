@@ -148,7 +148,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
   let at = cell_new(0i64);
   let platform = files.Platform {
     roots: (): files.Root[] => roots,
-    access: (): bool => read_dir(dir).is_ok(),
+    access: (): bool => filesystem.entries(dir).is_ok(),
     ask_access: (): bool => true,
     save: (kept: files.Saved[]): bool => write_file(dir + "/.saved", kept.len().to_string()).is_ok(),
     keep: (p: files.Prefs): bool => write_file(dir + "/.prefs", prefs.encode(p)).is_ok(),
@@ -159,7 +159,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     install: (path: string): bool => !path.ends_with("broken.apk") && write_file(dir + "/.installed", path).is_ok(),
     incoming: (): Option[files.Incoming] => None,
     installed: (package: string): Option[files.Have] => read_file(dir + "/.has-" + package).ok().map((code: string): files.Have => files.Have { version: "0.9", code: code.len() as i64, signer: read_file(dir + "/.signer-" + package).unwrap_or("") }),
-    install_parts: (): bool => write_file(dir + "/.parts", read_dir(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
+    install_parts: (): bool => write_file(dir + "/.parts", filesystem.entries(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
     pdf: (path: string, at: i32, wide: i32, password: string): files.Paper => leaf_of(path, at, wide, password),
     film: (command: i32, uri: string, ms: i64): files.Film => film_of(dir, playing, at, command, uri, ms),
@@ -168,7 +168,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     backup: (p: files.Prefs, servers: files.Saved[], password: string, path: string): bool => backup.write(p, servers, password, [7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8], path),
     restore: (path: string, password: string): Result[(files.Prefs, files.Saved[]), string] => backup.read(path, password),
   };
-  sim.themed(sim.start(files.start(roots, read_dir(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true)
+  sim.themed(sim.start(files.start(roots, filesystem.entries(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true)
 }
 
 // Does the jobs of the last action and draws their result.
@@ -677,7 +677,7 @@ function test_rename_many(): test.TestOutcome {
   let in_use = s.shell.app.fault;
   s = sim.type_in(s, "name", "{n} - {name}");
   s = done(sim.tap(s, "Save"));
-  let names = read_dir(dir + "/Music").unwrap_or([]);
+  let names = filesystem.entries(dir + "/Music").unwrap_or([]);
   let kept = ["1 - a song.mp3", "2 - b song.mp3", "3 - cover.JPG", "Track 2.mp3"].all((name: string): bool => names.contains(name)) && names.len() == 4;
   let removed = remove_dir_all(dir);
   all_of([
@@ -1225,7 +1225,7 @@ function packed_as(dir: string, to: string, parts: (string, u8[])[]): bool {
       tops = tops.append(first);
     }
   }
-  let items = tops.map((name: string): smb.Entry => smb.Entry { name: name, dir: read_dir(top + "/" + name).is_ok(), size: 0i64, modified: 0i64 });
+  let items = tops.map((name: string): smb.Entry => smb.Entry { name: name, dir: filesystem.entries(top + "/" + name).is_ok(), size: 0i64, modified: 0i64 });
   pack.pack(store.Local, top, items, dir + "/" + to, "").is_ok() && remove_dir_all(top).is_ok()
 }
 
@@ -2241,7 +2241,7 @@ function test_trash(): test.TestOutcome {
   s = sim.hold(s, "photo.jpg");
   s = sim.tap(s, "Delete");
   s = done(sim.tap(s, "Confirm delete"));
-  let emptied = files.shown(s.shell.app).len() == 0 && read_dir(dir + "/" + store.TRASH).unwrap_or(["x"]).len() == 0 && filesystem.metadata(dir + "/photo.jpg").is_err();
+  let emptied = files.shown(s.shell.app).len() == 0 && filesystem.entries(dir + "/" + store.TRASH).unwrap_or(["x"]).len() == 0 && filesystem.metadata(dir + "/photo.jpg").is_err();
   let removed = remove_dir_all(dir);
   test.assert_eq(back.to_string() + " " + emptied.to_string(), "true true")
 }
@@ -2256,7 +2256,7 @@ function test_undo(): test.TestOutcome {
   s = done(sim.tap(s, "Confirm delete"));
   let offered = sim.says(s, "Undo: Moved to the trash.") && filesystem.metadata(dir + "/notes.txt").is_err();
   s = done(sim.tap(s, "Undo"));
-  let restored = read_file(dir + "/notes.txt").unwrap_or("") == "Buy milk.\nCall the plumber.\n" && !sim.shows(s, "Undo") && read_dir(dir + "/" + store.TRASH).unwrap_or(["x"]).len() == 0;
+  let restored = read_file(dir + "/notes.txt").unwrap_or("") == "Buy milk.\nCall the plumber.\n" && !sim.shows(s, "Undo") && filesystem.entries(dir + "/" + store.TRASH).unwrap_or(["x"]).len() == 0;
   s = sim.tap(s, "notes.txt");
   s = sim.tap(s, "Rename");
   s = sim.type_in(s, "name", "todo.txt");
@@ -2271,7 +2271,7 @@ function test_undo(): test.TestOutcome {
   s = done(sim.tap(s, "Paste here"));
   let moved = filesystem.metadata(dir + "/Music/photo.jpg").is_ok() && filesystem.metadata(dir + "/photo.jpg").is_err();
   s = done(sim.tap(s, "Undo"));
-  let moved_back = filesystem.metadata(dir + "/notes.txt").is_ok() && filesystem.metadata(dir + "/photo.jpg").is_ok() && read_dir(dir + "/Music").unwrap_or(["x"]).len() == 0;
+  let moved_back = filesystem.metadata(dir + "/notes.txt").is_ok() && filesystem.metadata(dir + "/photo.jpg").is_ok() && filesystem.entries(dir + "/Music").unwrap_or(["x"]).len() == 0;
   // Music gets a file with the name of the file that moves in.
   let wrote = write_file(dir + "/Music/notes.txt", "other").is_ok();
   s = done(sim.back(s));

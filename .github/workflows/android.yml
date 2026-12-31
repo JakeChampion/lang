@@ -87,7 +87,8 @@ name: Android
 # method, taps its keys and its microphone key in the text field of the
 # to-do app, and reads the text when the back key closes that app. The app
 # of tests/android/editor then has a text field of Android, where the check
-# uses each function that changes a text or moves the cursor.
+# uses each function that changes a text or moves the cursor. It also
+# changes the text during a dictation, which must then end.
 # examples/android/press makes images smaller: its check taps the button
 # that opens the document picker of Android, and requires the empty result
 # of the picker in the app when the back key closes the picker.

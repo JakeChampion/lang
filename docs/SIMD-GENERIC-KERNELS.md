@@ -284,6 +284,12 @@ file, so the slice starts from facts rather than from §4's table:
   kernel reads and writes an `f64[]` anyway. `__f64x2_load_view(xs, i)` and
   `__f32x4_load_view(xs, i)` read a view, `[f64]` or `[f32]`: an array or a
   part of an array, with no copy.
+  The integer lane types have two pairs of forms. `load`, `load_view` and
+  `with` move 16 bytes of a `u8[]`, at an index in bytes. `load_elems` and
+  `with_elems` move the elements of an array of the type of a lane, at an
+  index in elements: `u16[]`, `i16[]`, `u32[]`, `i32[]`, `u64[]` or `i64[]`.
+  `u8x16` has only the first pair, because its lanes are bytes. `i8x16` has
+  only the first pair also: an `i8[]` does not hold one byte for each element.
 - **wasm** is the stack machine over `i64` locals with `v128` used only inside
   the byte kernels; a lane value needs a `v128` local class of its own, so it
   is not the cheap backend §4 took it for.

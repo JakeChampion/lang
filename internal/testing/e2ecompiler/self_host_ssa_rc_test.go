@@ -20,8 +20,8 @@ function legacy_lower(outcome: Result[Option[irtables.Lowered], irtables.LowerSt
         Err(state) => irtables.lower_result(state)
     };
 }
-function inst(kind: i32, value: i32, args: i32[], imm: i32): ssa.SInst {
-    return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: value, args: args, imm: imm, str: "", counted: false };
+function inst(kind: ssa.InstKind, value: i32, args: i32[], imm: i32): ssa.SInst {
+    return ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: value, args: args, imm: imm, str: "", counted: false };
 }
 function ret(value: i32): ssa.STerm { return ssa.STerm { kind_tag: ssa.RetTerm, value: value, cond: 0, target: 0, t: 0, f: 0, targets: [] }; }
 // Explicit caller contract for ABI tests. The typed caller reads the
@@ -30,7 +30,7 @@ function ret(value: i32): ssa.STerm { return ssa.STerm { kind_tag: ssa.RetTerm, 
 function caller(template: irtables.LowerResult, mode: passing.Mode): irtables.LowerResult {
     let ops: ir.Op[] = [ir.op_const_i32(7), ir.op_arr_make(1, 32), ir.op_store_local(0),
         ir.op_const_i32(0), ir.op_store_local(2), ir.op_block(0), ir.op_loop(0),
-        ir.op_load_local(2), ir.op_const_i32(32), ir.op_bin("ge_s", 0, false), ir.op_brif(1)];
+        ir.op_load_local(2), ir.op_const_i32(32), ir.op_bin(ir.GeSKind, 0, false), ir.op_brif(1)];
     if (mode == passing.Counted) {
         ops = ops.append(ir.op_load_local(0));
         ops = ops.append(ir.op_call_direct("__fern_rc_inc", 1));
@@ -50,7 +50,7 @@ function caller(template: irtables.LowerResult, mode: passing.Mode): irtables.Lo
         ops = ops.append(ir.op_const_i32(0));
         ops = ops.append(ir.op_arr_get(32));
         ops = ops.append(ir.op_const_i32(7));
-        ops = ops.append(ir.op_bin("ne", 0, false));
+        ops = ops.append(ir.op_bin(ir.NeKind, 0, false));
         ops = ops.append(ir.op_if(0));
         // The mismatch exit releases both values first: the certifier
         // reads this frame too, and a path that leaks is a finding.
@@ -71,7 +71,7 @@ function caller(template: irtables.LowerResult, mode: passing.Mode): irtables.Lo
     ops = ops.append(ir.op_drop());
     ops = ops.append(ir.op_load_local(2));
     ops = ops.append(ir.op_const_i32(1));
-    ops = ops.append(ir.op_bin("add", 0, false));
+    ops = ops.append(ir.op_bin(ir.AddKind, 0, false));
     ops = ops.append(ir.op_store_local(2));
     ops = ops.append(ir.op_br(0));
     ops = ops.append(ir.op_end());
@@ -90,8 +90,8 @@ function fixture(): ssasem.Func {
     let rows: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: row, view: false });
     let pair: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [rows, rows] });
     let types: typeinfo.Type[] = [i, row, rows, i, row];
-    let ops: ssa.SInst[] = [inst(1, 0, [], 7), inst(ssasem.array_new(), 1, [0], 0),
-        inst(ssasem.array_new(), 2, [1], 0), inst(1, 3, [], 0), inst(ssasem.array_get(), 4, [2, 3], 0)];
+    let ops: ssa.SInst[] = [inst(ssa.ConstIntIns, 0, [], 7), inst(ssa.ArrayNewSem, 1, [0], 0),
+        inst(ssa.ArrayNewSem, 2, [1], 0), inst(ssa.ConstIntIns, 3, [], 0), inst(ssa.ArrayGetSem, 4, [2, 3], 0)];
     let result: i32 = 4;
     let params: typeinfo.Type[] = [];
     let blocks: ssa.SBlock[] = [];
@@ -128,8 +128,9 @@ function main(): i32 {
     let av = args();
     // The rest of the program is the typed lowering's, as the emit entries
     // gate it; produce's body is the fixture's.
-    let d = semlower.driven(mod, av[1]);
-    let g = if (av[1] == "wasm32-wasi") {
+    let Some(target) = platforms.named(av[1]) else { return 2; };
+    let d = semlower.driven(mod, target);
+    let g = if (target == platforms.Wasm32WasiTarget) {
         let wm = ircore.with_records(wasm_ir.route_normalized(d.full), d.sub);
         let l = match (ircore.gate(wm, d.sub)) { Some(g) => g, None => { return 3; } };
         ircore.Gated { im: wm, stab: irtables.struct_tab(wm.structs, wm.enums), cache: l.cache, physical: l.physical }
@@ -144,15 +145,15 @@ function main(): i32 {
         else { cache = cache.append(g.cache[at]); }
         at = at + 1;
     }
-    if (av[1] == "x86-64-linux") {
+    if (target == platforms.X86LinuxTarget) {
         print(asm_ir.emit_module_ir_unit_flat(g.im, true, false, "", [], g.im.funcs, g.stab, 0, 0 - 1, cache, g.physical, d.sub.rt_lower, 0 as usize, asmcore.env_switches()));
-    } else if (av[1] == "arm64-linux") {
+    } else if (target == platforms.Arm64LinuxTarget) {
         let state = asmcore.new_state();
         state = asmcore.EmitState { ...state, struct_decls: g.stab, funcs: g.im.funcs, rt_lower: d.sub.rt_lower };
         state = asm_arm64_ir.emit_body(g.im, state, false, cache, g.physical);
         state = asm_arm64_ir.emit_ir_runtime(state, false);
         print(state.take_text());
-    } else { print(wasm_ir.emit_ir_module_mode(g.im, cache, 0, asmcore.env_switches(), g.physical, d.sub.rt_lower)); }
+    } else { print(wasm_ir.emit_ir_module_mode(g.im, cache, wasmframing.CoreFraming, asmcore.env_switches(), g.physical, d.sub.rt_lower)); }
     return 0;
 }
 `
@@ -188,8 +189,9 @@ func physicalRCSource(setup, modes string) string {
 import "./sourcepos"; import "./ssaunits"; import "./ssa";
 import "./typeinfo"; import "./semrecords"; import "./parser"; import "./lexer"; import "./irtables";
 import "./ir"; import "./util"; import "./ssadeps";
-import "./ircore"; import "./asmcore"; import "./asm_ir"; import "./asm_arm64_ir"; import "./wasm_ir"; import "./irverifyrc"; import "./rcsigs"; import "./physicalbody";
-import "./semlower"; import "./ast";
+import "./ircore"; import "./asmcore"; import "./asm_ir"; import "./asm_arm64_ir"; import "./wasm_ir";
+import "./wasmframing"; import "./irverifyrc"; import "./rcsigs"; import "./physicalbody";
+import "./semlower"; import "./platforms"; import "./ast";
 ` + source
 }
 
@@ -223,7 +225,7 @@ function has_sub(all: string, needle: string): bool {
 // bytes and read neither flag.
 function made_wide(r: irtables.LowerResult, integer: bool): bool {
     for o in r.ops {
-        if (o.kind_tag == ir.kind_id("arr_make")) { return o.width == 64 && o.unsigned == integer; }
+        if (o.kind_tag == ir.ArrMakeKind) { return o.width == 64 && o.unsigned == integer; }
     }
     return false;
 }
@@ -235,15 +237,15 @@ function masks(r: irtables.LowerResult): string {
     if (!r.ok) { return "lower:" + r.why; }
     let out: string = "";
     for o in r.ops {
-        if (o.kind_tag == ir.kind_id("int_cast")) { out = out + o.str; }
-        if (o.kind_tag == ir.kind_id("int_extend")) { out = out + "extend"; }
-        if (o.kind_tag == ir.kind_id("int_wrap")) { out = out + "wrap"; }
+        if (o.kind_tag == ir.IntCastKind) { out = out + o.str; }
+        if (o.kind_tag == ir.IntExtendKind) { out = out + "extend"; }
+        if (o.kind_tag == ir.IntWrapKind) { out = out + "wrap"; }
     }
     return out;
 }
 function binary_masks(op: string, t: typeinfo.Type, result: typeinfo.Type): string {
     let g = ssa.SFunc { name: "bin", nparams: 2, nvals: 3, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
             ssa.semantic_binary(2, [0, 1], 0, ast.operator_of(op))], term: ret(2) }] };
     let f = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [t, t, result], params: [t, t], result: result,
         records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
@@ -253,15 +255,15 @@ function binary_masks(op: string, t: typeinfo.Type, result: typeinfo.Type): stri
 }
 function wide_binary(t: typeinfo.Type, result: typeinfo.Type, op: string): ssasem.Func {
     let g = ssa.SFunc { name: "wbin", nparams: 2, nvals: 3, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
             ssa.semantic_binary(2, [0, 1], 0, ast.operator_of(op))], term: ret(2) }] };
     return ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [t, t, result], params: [t, t], result: result,
         records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
 }
 function cast_masks(from: typeinfo.Type, to: typeinfo.Type): string {
     let g = ssa.SFunc { name: "cast", nparams: 1, nvals: 2, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.cast(), result: 1, args: [0], imm: 0, str: "", counted: false }], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CastSem, result: 1, args: [0], imm: 0, str: "", counted: false }], term: ret(1) }] };
     let f = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [from, to], params: [from], result: to,
         records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let p = ssaunits.plan(f, [passing.Value], ssaunits.no_view());
@@ -274,7 +276,7 @@ function main(): i32 {
     if (!refused(ssarc.lower(f, [], ssaunits.Plan { ...p, ok: false }, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()), "missing successful unit plan")) { return 1; }
     if (!refused(ssarc.lower(f, [], ssaunits.Plan { ...p, steps: [] }, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()), "missing or duplicate entry step")) { return 2; }
     let b = f.graph.blocks[0];
-    let first = ssa.SBlock { ...b, insts: b.insts.append(inst(2, 5, [], 0)), term: ssa.STerm { kind_tag: ssa.BrTerm, target: 27, value: 0, cond: 0, t: 0, f: 0, targets: [] } };
+    let first = ssa.SBlock { ...b, insts: b.insts.append(inst(ssa.ConstBoolIns, 5, [], 0)), term: ssa.STerm { kind_tag: ssa.BrTerm, target: 27, value: 0, cond: 0, t: 0, f: 0, targets: [] } };
     // Two blocks entering each other with neither dominating: a cycle no
     // single loop label can head.
     first = ssa.SBlock { ...first, term: ssa.STerm { kind_tag: ssa.BrIfTerm, target: 0, value: 0, cond: 5, t: 27, f: 37, targets: [] } };
@@ -290,7 +292,7 @@ function main(): i32 {
     // is a value here like any other array.
     let wide: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeI32(typeinfo.TypeI32 { width: 64, unsigned: false, is_char: false, polymorphic: false }), view: false });
     let g = ssa.SFunc { name: "unsupported", nparams: 1, nvals: 1, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0)], term: ret(0) }] };
     let typed = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [wide], params: [wide], result: wide, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let plan = ssaunits.plan(typed, [passing.Borrow], ssaunits.no_view());
     if (!plan.ok) { eprint(plan.why); return 5; }
@@ -302,7 +304,7 @@ function main(): i32 {
     let recordType: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [] });
     let schema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [semrecords.Field { name: "xs", ty: f.result }], checked: false };
     let recordGraph = ssa.SFunc { name: "record", nparams: 1, nvals: 2, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.record_new(), 1, [0], 0)], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.RecordNewSem, 1, [0], 0)], term: ret(1) }] };
     let genericFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: recordGraph, values: [f.result, wideType], params: [f.result], result: wideType, records: semrecords.records_of([wideSchema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let genericPlan = ssaunits.plan(genericFunc, [passing.Borrow], ssaunits.no_view());
     if (!genericPlan.ok) { eprint(genericPlan.why); return 7; }
@@ -325,7 +327,7 @@ function main(): i32 {
     // builds as well as on the one it does.
     let shapeType: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Shape", args: [] });
     let enumGraph = ssa.SFunc { name: "enum", nparams: 1, nvals: 2, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.variant_new(), result: 1, args: [0], imm: 0, str: "W", counted: false }], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.VariantNewSem, result: 1, args: [0], imm: 0, str: "W", counted: false }], term: ret(1) }] };
     let wideEnum = semrecords.Enum { views: false, nests_func: false, ty: shapeType, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: f.result }] },
         semrecords.Variant { name: "N", fields: [semrecords.Field { name: "__ev", ty: wideType }] }], layout: semrecords.OwnVariants, names: semrecords.no_names() };
     let wideEnumFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: enumGraph, values: [f.result, shapeType], params: [f.result], result: shapeType, records: semrecords.records_of([wideSchema]), enums: semrecords.enums_of([wideEnum]), calls: ssasem.no_calls() };
@@ -348,7 +350,7 @@ function main(): i32 {
     let selfType: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Node", args: [] });
     let selfSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: selfType, fields: [semrecords.Field { name: "kid", ty: selfType }], checked: false };
     let selfGraph = ssa.SFunc { name: "cycle", nparams: 1, nvals: 1, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0)], term: ret(0) }] };
     let selfFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: selfGraph, values: [selfType], params: [selfType], result: selfType, records: semrecords.records_of([selfSchema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let selfPlan = ssaunits.plan(selfFunc, [passing.Borrow], ssaunits.no_view());
     if (!selfPlan.ok) { eprint(selfPlan.why); return 17; }
@@ -396,7 +398,7 @@ function main(): i32 {
     // A frame releasing a nominal box with children makes one call to the
     // type's release helper; the uniqueness test and the child walk live there.
     let sinkGraph = ssa.SFunc { name: "sink", nparams: 1, nvals: 2, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 1, result: 1, args: [], imm: 0, str: "", counted: false }], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: 1, args: [], imm: 0, str: "", counted: false }], term: ret(1) }] };
     let sinkResult: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
     let sinkFunc = ssasem.Func { ...selfFunc, graph: sinkGraph, values: [selfType, sinkResult], result: sinkResult };
     let sinkPlan = ssaunits.plan(sinkFunc, [passing.Counted], ssaunits.no_view());
@@ -416,7 +418,7 @@ function main(): i32 {
     // array selects arr_len, a string str_len, and a receiver that is neither
     // is not a counted container this can read at all.
     let lenGraph = ssa.SFunc { name: "len", nparams: 1, nvals: 2, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.length(), 1, [0], 0)], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.LengthSem, 1, [0], 0)], term: ret(1) }] };
     let arrLen = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenGraph, values: [f.result, i32ty], params: [f.result], result: i32ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let arrLenPlan = ssaunits.plan(arrLen, [passing.Borrow], ssaunits.no_view());
     if (!arrLenPlan.ok) { eprint(arrLenPlan.why); return 32; }
@@ -444,8 +446,8 @@ function main(): i32 {
     // copy is emitted here rather than left to the shared helper. A counted
     // receiver dead after the push moves its unit into it.
     let appendGraph = ssa.SFunc { name: "append", nparams: 2, nvals: 3, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.append(), result: 2, args: [0, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.AppendSem, result: 2, args: [0, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
     let appendFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: appendGraph, values: [f.result, i32ty, f.result],
         params: [f.result, i32ty], result: f.result, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let appendPlan = ssaunits.plan(appendFunc, [passing.Counted, passing.Value], ssaunits.no_view());
@@ -497,11 +499,11 @@ function main(): i32 {
     let growType: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Grow", args: [] });
     let growSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: growType, fields: [semrecords.Field { name: "xs", ty: f.result }, semrecords.Field { name: "n", ty: i32ty }], checked: false };
     let growGraph = ssa.SFunc { name: "grow", nparams: 2, nvals: 6, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: 2, args: [0], imm: 0, str: "xs", counted: false },
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.append(), result: 3, args: [2, 1], imm: 0, str: "", counted: false },
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: 4, args: [0], imm: 1, str: "n", counted: false },
-            inst(ssasem.record_new(), 5, [3, 4], 0)], term: ret(5) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: 2, args: [0], imm: 0, str: "xs", counted: false },
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.AppendSem, result: 3, args: [2, 1], imm: 0, str: "", counted: false },
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: 4, args: [0], imm: 1, str: "n", counted: false },
+            inst(ssa.RecordNewSem, 5, [3, 4], 0)], term: ret(5) }] };
     let growFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: growGraph, values: [growType, i32ty, f.result, f.result, i32ty, growType],
         params: [growType, i32ty], result: growType, records: semrecords.records_of([growSchema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let growPlan = ssaunits.plan(growFunc, [passing.Borrow, passing.Value], ssaunits.no_view());
@@ -523,12 +525,12 @@ function main(): i32 {
     }
     if (!sawGrowUnique || !sawGrowPush || !sawGrowNull || sawGrowRetain) { return 145; }
     let readGraph = ssa.SFunc { ...growGraph, nvals: 7,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: 2, args: [0], imm: 0, str: "xs", counted: false },
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.append(), result: 3, args: [2, 1], imm: 0, str: "", counted: false },
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: 4, args: [0], imm: 1, str: "n", counted: false },
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: 6, args: [0], imm: 0, str: "xs", counted: false },
-            inst(ssasem.record_new(), 5, [3, 4], 0)], term: ret(5) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: 2, args: [0], imm: 0, str: "xs", counted: false },
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.AppendSem, result: 3, args: [2, 1], imm: 0, str: "", counted: false },
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: 4, args: [0], imm: 1, str: "n", counted: false },
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: 6, args: [0], imm: 0, str: "xs", counted: false },
+            inst(ssa.RecordNewSem, 5, [3, 4], 0)], term: ret(5) }] };
     let readFunc = ssasem.Func { ...growFunc, graph: readGraph, values: [growType, i32ty, f.result, f.result, i32ty, growType, f.result] };
     let readPlan = ssaunits.plan(readFunc, [passing.Borrow, passing.Value], ssaunits.no_view());
     if (!readPlan.ok) { eprint(readPlan.why); return 146; }
@@ -549,11 +551,11 @@ function main(): i32 {
     // receiver, writes in place on the identity arm and nulls the field there,
     // and copies through arr_slice on the other.
     let fieldWithGraph = ssa.SFunc { ...growGraph, name: "set",
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: 2, args: [0], imm: 0, str: "xs", counted: false },
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.with(), result: 3, args: [2, 1, 1], imm: 0, str: "", counted: false },
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: 4, args: [0], imm: 1, str: "n", counted: false },
-            inst(ssasem.record_new(), 5, [3, 4], 0)], term: ret(5) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: 2, args: [0], imm: 0, str: "xs", counted: false },
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.WithSem, result: 3, args: [2, 1, 1], imm: 0, str: "", counted: false },
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: 4, args: [0], imm: 1, str: "n", counted: false },
+            inst(ssa.RecordNewSem, 5, [3, 4], 0)], term: ret(5) }] };
     let fieldWithFunc = ssasem.Func { ...growFunc, graph: fieldWithGraph };
     let fieldWithPlan = ssaunits.plan(fieldWithFunc, [passing.Borrow, passing.Value], ssaunits.no_view());
     if (!fieldWithPlan.ok) { eprint(fieldWithPlan.why); return 160; }
@@ -580,8 +582,8 @@ function main(): i32 {
     // count test comes before any retain, so it reads the caller's units. The
     // copy arm stays for a caller still holding the array.
     let arrWithGraph = ssa.SFunc { ...appendGraph, name: "set_arr",
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.with(), result: 2, args: [0, 1, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.WithSem, result: 2, args: [0, 1, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
     let arrWithFunc = ssasem.Func { ...appendFunc, graph: arrWithGraph };
     let arrWithPlan = ssaunits.plan(arrWithFunc, [passing.Borrow, passing.Value], ssaunits.no_view());
     if (!arrWithPlan.ok) { eprint(arrWithPlan.why); return 165; }
@@ -602,9 +604,9 @@ function main(): i32 {
     // the field the callee may grow, and on that field alone: the bracket
     // reads the callee's row, captures the buffer, and releases the capture.
     let callGraph = ssa.SFunc { name: "caller", nparams: 2, nvals: 4, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: 2, args: [0, 1], imm: 0, str: "grow", counted: false },
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: 3, args: [0], imm: 1, str: "n", counted: false }], term: ret(3) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallSem, result: 2, args: [0, 1], imm: 0, str: "grow", counted: false },
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: 3, args: [0], imm: 1, str: "n", counted: false }], term: ret(3) }] };
     let callFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: callGraph, values: [growType, i32ty, growType, i32ty],
         params: [growType, i32ty], result: i32ty, records: semrecords.records_of([growSchema]), enums: semrecords.no_enums(),
         calls: ssasem.calls_of([ssasem.Contract { name: "grow", params: [growType, i32ty], modes: [passing.Borrow, passing.Value], result: growType }]) };
@@ -628,11 +630,11 @@ function main(): i32 {
     // when the record is read no further through it, and the closure gives the
     // handing function the callee's row at that field: grow_table over both.
     let viaGraph = ssa.SFunc { name: "via", nparams: 2, nvals: 6, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: 2, args: [0], imm: 0, str: "xs", counted: false },
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: 3, args: [2, 1], imm: 0, str: "push", counted: false },
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: 4, args: [0], imm: 1, str: "n", counted: false },
-            inst(ssasem.record_new(), 5, [3, 4], 0)], term: ret(5) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: 2, args: [0], imm: 0, str: "xs", counted: false },
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallSem, result: 3, args: [2, 1], imm: 0, str: "push", counted: false },
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: 4, args: [0], imm: 1, str: "n", counted: false },
+            inst(ssa.RecordNewSem, 5, [3, 4], 0)], term: ret(5) }] };
     let viaFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: viaGraph, values: [growType, i32ty, f.result, f.result, i32ty, growType],
         params: [growType, i32ty], result: growType, records: semrecords.records_of([growSchema]), enums: semrecords.no_enums(),
         calls: ssasem.calls_of([ssasem.Contract { name: "push", params: [f.result, i32ty], modes: [passing.Borrow, passing.Value], result: f.result }]) };
@@ -665,8 +667,8 @@ function main(): i32 {
     // a scalar element retains nothing, a counted one retains the copy's
     // elements and releases the element the store replaces.
     let withGraph = ssa.SFunc { name: "with", nparams: 3, nvals: 4, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.with(), result: 3, args: [0, 1, 2], imm: 0, str: "", counted: false }], term: ret(3) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ParamIns, 2, [], 2),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.WithSem, result: 3, args: [0, 1, 2], imm: 0, str: "", counted: false }], term: ret(3) }] };
     let withFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: withGraph, values: [f.result, i32ty, i32ty, f.result],
         params: [f.result, i32ty, i32ty], result: f.result, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let withPlan = ssaunits.plan(withFunc, [passing.Counted, passing.Value, passing.Value], ssaunits.no_view());
@@ -724,8 +726,8 @@ function main(): i32 {
     // drop site and would emit no release at all.
     let viewTy: typeinfo.Type = typeinfo.TypeString(typeinfo.TypeString { tag: 1 });
     let sliceGraph = ssa.SFunc { name: "slice", nparams: 3, nvals: 4, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.slice(), result: 3, args: [0, 1, 2], imm: 0, str: "", counted: false }], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ParamIns, 2, [], 2),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.SliceSem, result: 3, args: [0, 1, 2], imm: 0, str: "", counted: false }], term: ret(1) }] };
     let sliceFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: sliceGraph, values: [strTy, i32ty, i32ty, viewTy],
         params: [strTy, i32ty, i32ty], result: i32ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let ownedSlice = ssasem.Func { ...sliceFunc, values: [strTy, i32ty, i32ty, strTy] };
@@ -749,7 +751,7 @@ function main(): i32 {
     // An ordinary string result keeps the plain free, so the view symbol is
     // selected per VALUE and not applied to every string.
     let plainGraph = ssa.SFunc { name: "plain", nparams: 1, nvals: 1, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0)], term: ret(0) }] };
     let plainFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: plainGraph, values: [strTy], params: [strTy], result: strTy,
         records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let plainPlan = ssaunits.plan(plainFunc, [passing.Counted], ssaunits.no_view());
@@ -765,7 +767,7 @@ function main(): i32 {
     // backend takes a field's offset from its index on a uniform 8-byte slot,
     // so the helper reads the string at field 1 and never touches field 0.
     let dropGraph = ssa.SFunc { name: "drop", nparams: 1, nvals: 2, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(1, 1, [], 0)], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ConstIntIns, 1, [], 0)], term: ret(1) }] };
     let f64ty: typeinfo.Type = typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false });
     let wideRec: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Wide", args: [] });
     let wideRecSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wideRec, fields: [semrecords.Field { name: "d", ty: f64ty },
@@ -803,8 +805,8 @@ function main(): i32 {
     let narrowValLowered = legacy_lower(ssarc.lower(narrowVal, [passing.Value], ssaunits.plan(narrowVal, [passing.Value], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!narrowValLowered.ok) { eprint(narrowValLowered.why); return 111; }
     if (narrowValLowered.f64_slots.len() != 1 || narrowValLowered.f64_slots[0] != 0) { return 111; }
-    let floatElem = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: ssa.SFunc { ...dropGraph, nvals: 2, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
-            inst(ssasem.array_new(), 1, [0], 0)], term: ret(1) }] },
+    let floatElem = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: ssa.SFunc { ...dropGraph, nvals: 2, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0),
+            inst(ssa.ArrayNewSem, 1, [0], 0)], term: ret(1) }] },
         values: [f64ty, typeinfo.TypeArray(typeinfo.TypeArray { elem: f64ty, view: false })], params: [f64ty], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: f64ty, view: false }), records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     // An ARRAY element of that width does lower: every element op carries its
     // own slot width, so the construction stores eight bytes and wasm reads
@@ -815,7 +817,7 @@ function main(): i32 {
     if (!made_wide(floatElemLowered, false)) { return 133; }
     // A float constant carries its text, as a wide integer does.
     let floatK = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: ssa.SFunc { ...dropGraph, nparams: 0, nvals: 1,
-            blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(1, 0, [], 0)], term: ret(0) }] },
+            blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ConstIntIns, 0, [], 0)], term: ret(0) }] },
         values: [f64ty], params: [], result: f64ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (ssaunits.plan(floatK, [], ssaunits.no_view()).why != "float constant needs its literal text") { return 113; }
     // A string index reads its receiver and hands back a scalar. The source
@@ -824,8 +826,8 @@ function main(): i32 {
     // plans at all is the pin: str_index is not in projects(), so nothing
     // anchors the i32 to the bytes it came from.
     let idxGraph = ssa.SFunc { name: "idx", nparams: 2, nvals: 3, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.str_index(), result: 2, args: [0, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StrIndexSem, result: 2, args: [0, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
     let u8ty: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false });
     let idxFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: idxGraph, values: [strTy, i32ty, u8ty],
         params: [strTy, i32ty], result: u8ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
@@ -852,8 +854,8 @@ function main(): i32 {
     if (binary_masks("/", i32ty, i32ty) != "") { return 69; }
     // Negation is the same subtraction, so it wraps for the same reason.
     let negGraph = ssa.SFunc { name: "neg", nparams: 1, nvals: 2, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 10, result: 1, args: [0], imm: 0, str: "-", counted: false }], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.UnaryIns, result: 1, args: [0], imm: 0, str: "-", counted: false }], term: ret(1) }] };
     let negFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: negGraph, values: [i32ty, i32ty], params: [i32ty], result: i32ty,
         records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (masks(legacy_lower(ssarc.lower(negFunc, [passing.Value], ssaunits.plan(negFunc, [passing.Value], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()))) != "i32") { return 70; }
@@ -886,12 +888,12 @@ function main(): i32 {
     if (cast_masks(f64ty2, u8ty) != "u8") { return 193; }
     // A byte's constant is pushed with no mask, so it has to be in range here.
     let kGraph = ssa.SFunc { name: "k", nparams: 0, nvals: 1, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(1, 0, [], 255)], term: ret(0) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ConstIntIns, 0, [], 255)], term: ret(0) }] };
     let kFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: kGraph, values: [u8ty], params: [], result: u8ty,
         records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (!ssaunits.plan(kFunc, [], ssaunits.no_view()).ok) { eprint(ssaunits.plan(kFunc, [], ssaunits.no_view()).why); return 83; }
     let kOver = ssasem.Func { ...kFunc, graph: ssa.SFunc { ...kGraph,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(1, 0, [], 256)], term: ret(0) }] } };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ConstIntIns, 0, [], 256)], term: ret(0) }] } };
     if (ssaunits.plan(kOver, [], ssaunits.no_view()).why != "integer constant range") { return 84; }
     // A 64-bit value gets a slot of its own. Its operators run at width 64 and
     // are already full-width, so nothing masks after them; crossing into and
@@ -910,7 +912,7 @@ function main(): i32 {
     let wideBin = legacy_lower(ssarc.lower(wide_binary(i64ty, bt, "<"), [passing.Value, passing.Value], ssaunits.plan(wide_binary(i64ty, bt, "<"), [passing.Value, passing.Value], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!wideBin.ok) { eprint(wideBin.why); return 93; }
     let sawWide: bool = false;
-    for o in wideBin.ops { if (o.kind_tag == ir.kind_id("lt_s") && o.width == 64) { sawWide = true; } }
+    for o in wideBin.ops { if (o.kind_tag == ir.LtSKind && o.width == 64) { sawWide = true; } }
     if (!sawWide) { return 94; }
     // A wide value is an array element and a VALUE, and the array that holds
     // it is one box like any other.
@@ -921,7 +923,7 @@ function main(): i32 {
     if (!wideArrLowered.ok) { eprint(wideArrLowered.why); return 95; }
     if (wideArrLowered.arr_slots.len() != 1 || wideArrLowered.arr_slots[0] != 0) { return 134; }
     let wideElem = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: ssa.SFunc { ...dropGraph, nvals: 2, blocks: [ssa.SBlock { id: 7, preds: [],
-            insts: [inst(6, 0, [], 0), inst(ssasem.array_new(), 1, [0], 0)], term: ret(1) }] },
+            insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ArrayNewSem, 1, [0], 0)], term: ret(1) }] },
         values: [i64ty, wideArr], params: [i64ty], result: wideArr, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let wideElemLowered = legacy_lower(ssarc.lower(wideElem, [passing.Value], ssaunits.plan(wideElem, [passing.Value], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!wideElemLowered.ok) { eprint(wideElemLowered.why); return 135; }
@@ -930,8 +932,8 @@ function main(): i32 {
     // Admission alone is insufficient: the wasm emitter reads these kinds
     // to choose the store width, so losing them would truncate the elements.
     let buildGraph = ssa.SFunc { name: "build", nparams: 1, nvals: 2, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
-            inst(ssasem.tuple_new(), 1, [0, 0], 0)], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0),
+            inst(ssa.TupleNewSem, 1, [0, 0], 0)], term: ret(1) }] };
     let wideTup: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [i64ty, i64ty] });
     let buildFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: buildGraph, values: [i64ty, wideTup], params: [i64ty], result: wideTup,
         records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
@@ -939,7 +941,7 @@ function main(): i32 {
     if (!wideTupLowered.ok) { eprint(wideTupLowered.why); return 96; }
     let sawWideTuple: bool = false;
     for o in wideTupLowered.ops {
-        if (o.kind_tag == ir.kind_id("tuple_make") && o.i32_imm == 2 && o.str == "i64,i64") { sawWideTuple = true; }
+        if (o.kind_tag == ir.TupleMakeKind && o.i32_imm == 2 && o.str == "i64,i64") { sawWideTuple = true; }
     }
     if (!sawWideTuple) { eprint("wide tuple construction lost its element kinds"); return 96; }
     // Supporting wide tuples does not admit a value whose type disagrees
@@ -953,8 +955,8 @@ function main(): i32 {
     let wide64Ty: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Wide64", args: [] });
     let wide64Schema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wide64Ty, fields: [semrecords.Field { name: "n", ty: i64ty }], checked: false };
     let wide64Graph = ssa.SFunc { name: "mkwide", nparams: 1, nvals: 2, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
-            inst(ssasem.record_new(), 1, [0], 0)], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0),
+            inst(ssa.RecordNewSem, 1, [0], 0)], term: ret(1) }] };
     let wide64Func = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: wide64Graph, values: [i64ty, wide64Ty], params: [i64ty], result: wide64Ty,
         records: semrecords.records_of([wide64Schema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let wide64Plan = ssaunits.plan(wide64Func, [passing.Value], ssaunits.no_view());
@@ -976,8 +978,8 @@ function main(): i32 {
     let spanTy: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Span", args: [] });
     let spanEnum = semrecords.Enum { views: false, nests_func: false, ty: spanTy, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: i64ty }] }], layout: semrecords.OwnVariants, names: semrecords.no_names() };
     let spanGraph = ssa.SFunc { name: "mkspan", nparams: 1, nvals: 2, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.variant_new(), result: 1, args: [0], imm: 0, str: "W", counted: false }], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.VariantNewSem, result: 1, args: [0], imm: 0, str: "W", counted: false }], term: ret(1) }] };
     let spanFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: spanGraph, values: [i64ty, spanTy], params: [i64ty], result: spanTy,
         records: semrecords.no_records(), enums: semrecords.enums_of([spanEnum]), calls: ssasem.no_calls() };
     let spanPlan = ssaunits.plan(spanFunc, [passing.Value], ssaunits.no_view());
@@ -991,12 +993,12 @@ function main(): i32 {
     // A constant with no signed i32 immediate to use carries the literal's
     // text instead; a narrow signed one carries none, and neither may carry both.
     let wideK = ssa.SFunc { name: "wk", nparams: 0, nvals: 1, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: 1, result: 0, args: [], imm: 0, str: "4294967296", counted: false }], term: ret(0) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: 0, args: [], imm: 0, str: "4294967296", counted: false }], term: ret(0) }] };
     let wideKFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: wideK, values: [i64ty], params: [], result: i64ty,
         records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (!ssaunits.plan(wideKFunc, [], ssaunits.no_view()).ok) { eprint(ssaunits.plan(wideKFunc, [], ssaunits.no_view()).why); return 98; }
     let noText = ssasem.Func { ...wideKFunc, graph: ssa.SFunc { ...wideK,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(1, 0, [], 0)], term: ret(0) }] } };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ConstIntIns, 0, [], 0)], term: ret(0) }] } };
     if (ssaunits.plan(noText, [], ssaunits.no_view()).why != "constant needs its literal text") { return 99; }
     let narrowText = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: wideK, values: [i32ty], params: [], result: i32ty,
         records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
@@ -1007,7 +1009,7 @@ function main(): i32 {
     let u32Text = ssasem.Func { ...wideKFunc, values: [u32ty], result: u32ty };
     if (!ssaunits.plan(u32Text, [], ssaunits.no_view()).ok) { eprint(ssaunits.plan(u32Text, [], ssaunits.no_view()).why); return 101; }
     let u32Imm = ssasem.Func { ...u32Text, graph: ssa.SFunc { ...wideK,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(1, 0, [], 7)], term: ret(0) }] } };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ConstIntIns, 0, [], 7)], term: ret(0) }] } };
     if (ssaunits.plan(u32Imm, [], ssaunits.no_view()).why != "constant needs its literal text") { return 102; }
     // A map's box carries a count, so a unit of one is shared like any
     // box's: the graph below returns a borrowed map, which the return
@@ -1063,7 +1065,7 @@ function main(): i32 {
     let intMapFunc = ssasem.Func { ...mapFunc, values: [intMapTy], params: [intMapTy], result: intMapTy };
     if (!ssaunits.plan(intMapFunc, [passing.Counted], ssaunits.no_view()).ok) { eprint(ssaunits.plan(intMapFunc, [passing.Counted], ssaunits.no_view()).why); return 143; }
     let dropMapGraph = ssa.SFunc { name: "drop_map", nparams: 1, nvals: 2, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(1, 1, [], 7)], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ConstIntIns, 1, [], 7)], term: ret(1) }] };
     let dropIntMap = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: dropMapGraph, values: [intMapTy, i32ty], params: [intMapTy], result: i32ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let dropIntPlan = ssaunits.plan(dropIntMap, [passing.Counted], ssaunits.no_view());
     if (!dropIntPlan.ok) { eprint(dropIntPlan.why); return 169; }
@@ -1103,8 +1105,8 @@ function main(): i32 {
     }
     if (!sawHelper || !sawEnvHelper) { return 189; }
     let arrInsertGraph = ssa.SFunc { name: "arr_insert", nparams: 3, nvals: 4, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.map_insert(), result: 3, args: [0, 1, 2], imm: 0, str: "", counted: false }], term: ret(3) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ParamIns, 2, [], 2),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.MapInsertSem, result: 3, args: [0, 1, 2], imm: 0, str: "", counted: false }], term: ret(3) }] };
     let arrInsert = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: arrInsertGraph, values: [arrMapTy, strTy, typeinfo.TypeArray(typeinfo.TypeArray { elem: i32ty, view: false }), arrMapTy], params: [arrMapTy, strTy, typeinfo.TypeArray(typeinfo.TypeArray { elem: i32ty, view: false })], result: arrMapTy, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let arrInsertPlan = ssaunits.plan(arrInsert, [passing.Counted, passing.Counted, passing.Counted], ssaunits.no_view());
     if (!arrInsertPlan.ok) { eprint(arrInsertPlan.why); return 190; }
@@ -1115,14 +1117,14 @@ function main(): i32 {
     let sawOldRead: bool = false;
     let sawOldRelease: bool = false;
     for o in arrInsertLowered.ops {
-        if (o.kind_tag == 149 && o.str == "__map_insert_impl") { sawArrPut = true; }
-        if (o.kind_tag == 149 && o.str == "__map_lookup_val") { sawOldRead = true; }
-        if (o.kind_tag == 149 && o.str == releaseName) { sawOldRelease = true; }
+        if (o.kind_tag == ir.CallDirectKind && o.str == "__map_insert_impl") { sawArrPut = true; }
+        if (o.kind_tag == ir.CallDirectKind && o.str == "__map_lookup_val") { sawOldRead = true; }
+        if (o.kind_tag == ir.CallDirectKind && o.str == releaseName) { sawOldRelease = true; }
     }
     if (!sawArrPut || sawOldRead || !sawOldRelease) { return 192; }
     let intInsertGraph = ssa.SFunc { name: "int_insert", nparams: 3, nvals: 4, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.map_insert(), result: 3, args: [0, 1, 2], imm: 0, str: "", counted: false }], term: ret(3) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1), inst(ssa.ParamIns, 2, [], 2),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.MapInsertSem, result: 3, args: [0, 1, 2], imm: 0, str: "", counted: false }], term: ret(3) }] };
     let intInsert = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: intInsertGraph, values: [intMapTy, i32ty, i32ty, intMapTy], params: [intMapTy, i32ty, i32ty], result: intMapTy, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let intInsertPlan = ssaunits.plan(intInsert, [passing.Counted, passing.Value, passing.Value], ssaunits.no_view());
     if (!intInsertPlan.ok) { eprint(intInsertPlan.why); return 174; }
@@ -1134,7 +1136,7 @@ function main(): i32 {
     let sawIntSet: bool = false;
     let sawIntCopyRelease: bool = false;
     for o in intInsertLowered.ops {
-        if (o.kind_tag == 149 && o.str == "__map_put_impl") { sawIntSet = true; }
+        if (o.kind_tag == ir.CallDirectKind && o.str == "__map_put_impl") { sawIntSet = true; }
         if (o.str == "__fern_rc_dec") { sawIntCopyRelease = true; }
         if (o.str == "__fern_rc_inc") { return 176; }
     }
@@ -1142,8 +1144,8 @@ function main(): i32 {
     // The length borrows the map: core/map's len reads it and the owned map
     // is still dropped by its own helper on the way out.
     let lenMapGraph = ssa.SFunc { name: "map_len", nparams: 1, nvals: 2, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.map_len(), result: 1, args: [0], imm: 0, str: "", counted: false }], term: ret(1) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.MapLenSem, result: 1, args: [0], imm: 0, str: "", counted: false }], term: ret(1) }] };
     let lenMap = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenMapGraph, values: [intMapTy, i32ty], params: [intMapTy], result: i32ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let lenMapPlan = ssaunits.plan(lenMap, [passing.Counted], ssaunits.no_view());
     if (!lenMapPlan.ok) { eprint(lenMapPlan.why); return 178; }
@@ -1161,7 +1163,7 @@ function main(): i32 {
     // still holds, as a return does, and aborts. An owned string parameter
     // still dies there and no value is read.
     let endGraph = ssa.SFunc { name: "ends", nparams: 1, nvals: 1, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)],
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0)],
             term: ssa.STerm { kind_tag: ssa.UnreachableTerm, value: 0, cond: 0, target: 0, t: 0, f: 0, targets: [] } }] };
     let endFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: endGraph, values: [strTy], params: [strTy], result: i32ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let endPlan = ssaunits.plan(endFunc, [passing.Counted], ssaunits.no_view());
@@ -1180,8 +1182,8 @@ function main(): i32 {
     // and the owned map is still dropped on the way out.
     let optI32Ty: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [i32ty] });
     let getGraph = ssa.SFunc { name: "map_get", nparams: 2, nvals: 3, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.map_get(), result: 2, args: [0, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.MapGetSem, result: 2, args: [0, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
     let optEnum = semrecords.Enum { views: false, nests_func: false, ty: optI32Ty, variants: [semrecords.Variant { name: "Some", fields: [semrecords.Field { name: "__ev", ty: i32ty }] },
         semrecords.Variant { name: "None", fields: [] }], layout: semrecords.BuiltinSum, names: semrecords.no_names() };
     let getMap = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: getGraph, values: [intMapTy, i32ty, optI32Ty], params: [intMapTy, i32ty], result: optI32Ty, records: semrecords.no_records(), enums: semrecords.enums_of([optEnum]), calls: ssasem.no_calls() };
@@ -1217,9 +1219,9 @@ function main(): i32 {
     // other arm uses the donor box directly. The donor is then released and
     // the field being replaced is stored last, unconditionally.
     let keepGraph = ssa.SFunc { name: "keep", nparams: 2, nvals: 4, entry: 7, takes_env: false,
-        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
-            ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: 2, args: [0], imm: 0, str: "xs", counted: false },
-            inst(ssasem.record_new(), 3, [2, 1], 0)], term: ret(3) }] };
+        blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ParamIns, 1, [], 1),
+            ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: 2, args: [0], imm: 0, str: "xs", counted: false },
+            inst(ssa.RecordNewSem, 3, [2, 1], 0)], term: ret(3) }] };
     let keepFunc = ssasem.Func { ...growFunc, graph: keepGraph, values: [growType, i32ty, f.result, growType] };
     let keepPlan = ssaunits.plan(keepFunc, [passing.Counted, passing.Value], ssaunits.no_view());
     if (!keepPlan.ok) { eprint(keepPlan.why); return 235; }
@@ -1242,29 +1244,29 @@ function main(): i32 {
         let o: ir.Op = keepLowered.ops[ko];
         if (o.str == "__fern_rc_is_unique" && keepUnique < 0) { keepUnique = ko; }
         if (o.str == "__fern_alloc_reuse") { keepReuse = ko; keepReuses = keepReuses + 1; }
-        if (o.kind_tag == ir.kind_id("if") && keepReuse < 0) { keepIf = ko; }
-        if (o.kind_tag == ir.kind_id("else") && keepReuse >= 0 && keepElse < 0) { keepElse = ko; }
-        if (o.kind_tag == ir.kind_id("end") && keepElse >= 0 && keepEnd < 0) { keepEnd = ko; }
+        if (o.kind_tag == ir.IfKind && keepReuse < 0) { keepIf = ko; }
+        if (o.kind_tag == ir.ElseKind && keepReuse >= 0 && keepElse < 0) { keepElse = ko; }
+        if (o.kind_tag == ir.EndKind && keepElse >= 0 && keepEnd < 0) { keepEnd = ko; }
         if (o.str == "__fern_rc_inc") { keepRetains = keepRetains + 1; }
         if (ir.render_op(o) == "struct_get 0") { keepGet = ko; keepGets = keepGets + 1; }
         if (ir.render_op(o) == "struct_set 0") { keepSet0 = ko; }
         if (ir.render_op(o) == "struct_set 1") { keepSet1 = ko; }
-        if (o.kind_tag == ir.kind_id("ne") && keepReuse >= 0 && keepNe < 0) { keepNe = ko; }
+        if (o.kind_tag == ir.NeKind && keepReuse >= 0 && keepNe < 0) { keepNe = ko; }
         ko = ko + 1;
     }
     if (keepUnique < 0 || keepReuses != 1 || keepGets != 1 || keepRetains != 1) { return 237; }
     if (keepIf < 3 || keepReuse < keepIf || keepGet < keepReuse || keepLowered.ops[keepGet + 1].str != "__fern_rc_inc") { return 238; }
     // The fresh arm is selected only when the reuse token is null.
-    if (keepLowered.ops[keepIf - 1].kind_tag != ir.kind_id("eq")
+    if (keepLowered.ops[keepIf - 1].kind_tag != ir.EqKind
         || ir.render_op(keepLowered.ops[keepIf - 2]) != "const_i32 0"
-        || keepLowered.ops[keepIf - 3].kind_tag != ir.kind_id("load_local")) { return 241; }
+        || keepLowered.ops[keepIf - 3].kind_tag != ir.LoadLocalKind) { return 241; }
     if (keepSet0 != keepGet + 2 || keepElse < keepSet0 || keepEnd != keepElse + 3 || keepNe < keepEnd || keepSet1 < keepNe) { return 239; }
     // The unique arm hands back that exact token, without allocating a box
     // or loading/storing the kept payload. Both arms define the same result.
     if (ir.render_op(keepLowered.ops[keepElse + 1]) != ir.render_op(keepLowered.ops[keepIf - 3])
         || keepLowered.ops[keepElse + 2].i32_imm != keepLowered.ops[keepReuse + 1].i32_imm
-        || (keepLowered.ops[keepReuse + 1].kind_tag != ir.kind_id("store_local") && keepLowered.ops[keepReuse + 1].kind_tag != ir.kind_id("tee_local"))
-        || keepLowered.ops[keepElse + 2].kind_tag != ir.kind_id("store_local")) {
+        || (keepLowered.ops[keepReuse + 1].kind_tag != ir.StoreLocalKind && keepLowered.ops[keepReuse + 1].kind_tag != ir.TeeLocalKind)
+        || keepLowered.ops[keepElse + 2].kind_tag != ir.StoreLocalKind) {
         for o in keepLowered.ops { eprint(ir.render_op(o) + "\n"); }
         return 242;
     }
@@ -1276,7 +1278,7 @@ function main(): i32 {
     ko = 0;
     while (ko < keepLowered.ops.len()) {
         let o: ir.Op = keepLowered.ops[ko];
-        if (ko == keepReuse + 1 && o.kind_tag == ir.kind_id("tee_local")) {
+        if (ko == keepReuse + 1 && o.kind_tag == ir.TeeLocalKind) {
             separate = separate.append(ir.op_store_local(o.i32_imm)).append(ir.op_load_local(o.i32_imm));
         } else { separate = separate.append(o); }
         ko = ko + 1;
@@ -1341,12 +1343,12 @@ function token_func(split: bool): ssasem.Func {
     let i: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false });
     let t: typeinfo.Type = rec_type();
     let schema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: t, fields: [semrecords.Field { name: "a", ty: i }], checked: false };
-    let p0 = inst(6, 0, [], 0);
-    let mk1 = inst(ssasem.record_new(), 1, [0], 0);
-    let get = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.record_get(), result: 2, args: [1], imm: 0, str: "a", counted: false };
+    let p0 = inst(ssa.ParamIns, 0, [], 0);
+    let mk1 = inst(ssa.RecordNewSem, 1, [0], 0);
+    let get = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.RecordGetSem, result: 2, args: [1], imm: 0, str: "a", counted: false };
     let add = ssa.semantic_binary(3, [2, 0], 0, ast.AddOp);
-    let mk4 = inst(ssasem.record_new(), 4, [3], 0);
-    let mk5 = inst(ssasem.record_new(), 5, [3], 0);
+    let mk4 = inst(ssa.RecordNewSem, 4, [3], 0);
+    let mk5 = inst(ssa.RecordNewSem, 5, [3], 0);
     let blocks: ssa.SBlock[] = [ssa.SBlock { id: 7, preds: [], insts: [p0, mk1, get, add, mk4, mk5], term: ret(5) }];
     if (split) {
         blocks = [ssa.SBlock { id: 7, preds: [], insts: [p0, mk1, get, add], term: ssa.STerm { kind_tag: ssa.BrTerm, target: 17, value: 0, cond: 0, t: 0, f: 0, targets: [] } },
@@ -1388,18 +1390,18 @@ func physicalRCCases() []physicalRCCase {
 	base := []physicalRCCase{
 		{"projected-return", "", ""},
 		{"shared-parent", `types = [i, row, rows, pair, rows, i, row];
-ops = [inst(1, 0, [], 7), inst(ssasem.array_new(), 1, [0], 0), inst(ssasem.array_new(), 2, [1], 0),
-    inst(ssasem.tuple_new(), 3, [2, 2], 0), inst(ssasem.tuple_get(), 4, [3], 0),
-    inst(1, 5, [], 0), inst(ssasem.array_get(), 6, [4, 5], 0)]; result = 6;`, ""},
-		{"duplicate-child", `ops = ops.with(2, inst(ssasem.array_new(), 2, [1, 1], 0));`, ""},
-		{"empty-parent", `types = [i, row, rows]; ops = [inst(1, 0, [], 7), inst(ssasem.array_new(), 1, [0], 0), inst(ssasem.array_new(), 2, [], 0)]; result = 1;`, ""},
-		{"unused-deep-parent", `types = [i, row, rows, pair, row]; ops = [inst(1, 0, [], 7), inst(ssasem.array_new(), 1, [0], 0), inst(ssasem.array_new(), 2, [1], 0), inst(ssasem.tuple_new(), 3, [2, 2], 0), inst(ssasem.array_new(), 4, [0], 0)];`, ""},
-		{"copied-projection", `types = types.append(row); ops = ops.append(inst(7, 5, [4], 0)); result = 5;`, ""},
+ops = [inst(ssa.ConstIntIns, 0, [], 7), inst(ssa.ArrayNewSem, 1, [0], 0), inst(ssa.ArrayNewSem, 2, [1], 0),
+    inst(ssa.TupleNewSem, 3, [2, 2], 0), inst(ssa.TupleGetSem, 4, [3], 0),
+    inst(ssa.ConstIntIns, 5, [], 0), inst(ssa.ArrayGetSem, 6, [4, 5], 0)]; result = 6;`, ""},
+		{"duplicate-child", `ops = ops.with(2, inst(ssa.ArrayNewSem, 2, [1, 1], 0));`, ""},
+		{"empty-parent", `types = [i, row, rows]; ops = [inst(ssa.ConstIntIns, 0, [], 7), inst(ssa.ArrayNewSem, 1, [0], 0), inst(ssa.ArrayNewSem, 2, [], 0)]; result = 1;`, ""},
+		{"unused-deep-parent", `types = [i, row, rows, pair, row]; ops = [inst(ssa.ConstIntIns, 0, [], 7), inst(ssa.ArrayNewSem, 1, [0], 0), inst(ssa.ArrayNewSem, 2, [1], 0), inst(ssa.TupleNewSem, 3, [2, 2], 0), inst(ssa.ArrayNewSem, 4, [0], 0)];`, ""},
+		{"copied-projection", `types = types.append(row); ops = ops.append(inst(ssa.CopyIns, 5, [4], 0)); result = 5;`, ""},
 		{"mixed-scalar-tuple", `let bt: typeinfo.Type = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }); let mixed: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [bt, row] });
-types = [i, bt, row, mixed, row]; ops = [inst(1, 0, [], 7), inst(2, 1, [], 1), inst(ssasem.array_new(), 2, [0], 0), inst(ssasem.tuple_new(), 3, [1, 2], 0), inst(ssasem.tuple_get(), 4, [3], 1)];`, ""},
-		{"borrowed-parameter", `params = [row]; types = [row]; ops = [inst(6, 0, [], 0)]; result = 0;`, "[passing.Borrow]"},
-		{"counted-parameter", `params = [row]; types = [row]; ops = [inst(6, 0, [], 0)]; result = 0;`, "[passing.Counted]"},
-		{"unused-counted-parameter", `params = [row]; types = [row, i, row]; ops = [inst(6, 0, [], 0), inst(1, 1, [], 7), inst(ssasem.array_new(), 2, [1], 0)]; result = 2;`, "[passing.Counted]"},
+types = [i, bt, row, mixed, row]; ops = [inst(ssa.ConstIntIns, 0, [], 7), inst(ssa.ConstBoolIns, 1, [], 1), inst(ssa.ArrayNewSem, 2, [0], 0), inst(ssa.TupleNewSem, 3, [1, 2], 0), inst(ssa.TupleGetSem, 4, [3], 1)];`, ""},
+		{"borrowed-parameter", `params = [row]; types = [row]; ops = [inst(ssa.ParamIns, 0, [], 0)]; result = 0;`, "[passing.Borrow]"},
+		{"counted-parameter", `params = [row]; types = [row]; ops = [inst(ssa.ParamIns, 0, [], 0)]; result = 0;`, "[passing.Counted]"},
+		{"unused-counted-parameter", `params = [row]; types = [row, i, row]; ops = [inst(ssa.ParamIns, 0, [], 0), inst(ssa.ConstIntIns, 1, [], 7), inst(ssa.ArrayNewSem, 2, [1], 0)]; result = 2;`, "[passing.Counted]"},
 	}
 	return append(base, physicalRCBranchCases()...)
 }

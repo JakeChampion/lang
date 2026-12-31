@@ -4,6 +4,7 @@ import "./localfuncs";
 import "./parser";
 import "./util";
 import "std/string";
+import "std/option";
 
 pub struct Binding { id: i32, name: string, symbol: string, line: i32, col: i32 }
 
@@ -175,9 +176,9 @@ function params(ps: ast.ParamDecl[], s: Scope, line: i32, col: i32): (ast.ParamD
   let cur = s;
   for p in ps {
     let d = p.default_value;
-    if p.has_default {
-      let (nd, tail) = expr(d, cur);
-      d = nd;
+    if let Some(value) = p.default_value {
+      let (nd, tail) = expr(value, cur);
+      d = Some(nd);
       cur = tail;
     }
     cur = bind_one(cur, p.name, line, col);
@@ -215,6 +216,20 @@ function expr_at(e: ast.Expr, s: Scope): (ast.Expr, Scope, bool) {
   }
 }
 
+function tuple_elems(elems: ast.PatElem[], s: Scope): ast.PatElem[] {
+  let out: ast.PatElem[] = [];
+  for elem in elems {
+    let renamed: ast.PatElem = match elem {
+      ast.NameElem(name) => ast.NameElem(names(s, name)),
+      ast.PatternElem(pat) => ast.PatternElem(pattern(pat, s)),
+      ast.TupleElem(inner) => ast.TupleElem(tuple_elems(inner, s)),
+      ast.DiscardElem | ast.LiteralElem(_) => elem,
+    };
+    out = out.append(renamed);
+  }
+  out
+}
+
 function pattern(p: ast.Pattern, s: Scope): ast.Pattern {
   match p {
     ast.PatLiteral(literal) => {
@@ -225,17 +240,9 @@ function pattern(p: ast.Pattern, s: Scope): ast.Pattern {
       for n in v.extra_bindings {
         extra = extra.append(names(s, n));
       }
-      let tuple: string[] = [];
-      for n in v.tup_binds {
-        tuple = tuple.append(names(s, n));
-      }
       let nested: ast.Pattern[] = [];
       for p in v.nested {
         nested = nested.append(pattern(p, s));
-      }
-      let tuple_pats: ast.Pattern[] = [];
-      for p in v.tup_pats {
-        tuple_pats = tuple_pats.append(pattern(p, s));
       }
       return ast.PatVariant(ast.PatVariant {
         ...v, type_name: if v.scalar_binding {
@@ -243,7 +250,7 @@ function pattern(p: ast.Pattern, s: Scope): ast.Pattern {
         } else { v.type_name },
         binding: names(s, v.binding),
         at_binding: names(s, v.at_binding), extra_bindings: extra,
-        tup_binds: tuple, nested: nested, tup_pats: tuple_pats,
+        elems: tuple_elems(v.elems, s), nested: nested,
       });
     },
     ast.PatWildcard => {
@@ -345,9 +352,9 @@ function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, bool) {
         }
         let p = pattern(arm.pattern, inner);
         let guard = arm.guard;
-        if arm.has_guard {
-          let (g, gs) = expr(guard, inner);
-          guard = g;
+        if let Some(e) = arm.guard {
+          let (g, gs) = expr(e, inner);
+          guard = Some(g);
           inner = gs;
         }
         let (bs, tail) = body(arm.body, inner);
@@ -408,18 +415,18 @@ function written_sugar_again(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast
     let arm = sugar.lits[k];
     if shared[k].found {
       let guard = arm.guard;
-      if arm.has_guard {
-        let (g, _) = expr(guard, cur);
-        guard = g;
+      if let Some(e) = arm.guard {
+        let (g, _) = expr(e, cur);
+        guard = Some(g);
       }
       lits = lits.append(ast.LitArm { ...arm, at_binding: shared[k].at, guard: guard, body: shared[k].body });
       continue;
     }
     let inner = bind_one(cur, arm.at_binding, arm.line, arm.col);
     let guard = arm.guard;
-    if arm.has_guard {
-      let (g, gs) = expr(guard, inner);
-      guard = g;
+    if let Some(e) = arm.guard {
+      let (g, gs) = expr(e, inner);
+      guard = Some(g);
       inner = gs;
     }
     let (bs, tail) = body(arm.body, inner);
@@ -464,7 +471,7 @@ function chain_arms(arms: ast.LitArm[], chain: ast.Stmt[]): ChainArm[] {
   for gi in 0..lasts.len() {
     let last = lasts[lasts.len() - 1 - gi];
     let a = closed[last];
-    if a.is_wild && !a.has_guard {
+    if a.is_wild && a.guard.is_none() {
       // A first arm of this kind is the whole chain, and the parser gives the
       // sugar to the first statement of its body.
       if first > 0 {
@@ -510,7 +517,7 @@ function header_arm(stmts: ast.Stmt[]): ChainArm {
 function with_chain_arm(own out: ChainArm[], arms: ast.LitArm[], first: i32, last: i32, found: ChainArm): ChainArm[] {
   for k in first..last + 1 {
     let named = arms[k].at_binding.len() > 0;
-    if found.found && (!named || found.at.len() > 0 && !arms[k].has_guard) {
+    if found.found && (!named || found.at.len() > 0 && arms[k].guard.is_none()) {
       out = out.with(k, found);
     }
   }

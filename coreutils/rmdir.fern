@@ -40,7 +40,7 @@ function errno_may_be_non_empty(n: i32): bool {
 }
 
 function is_non_empty_dir(dir: string): bool {
-  match read_dir(dir) {
+  match filesystem.entries(dir) {
     Ok(names) => {
       return names.len() > 0;
     },

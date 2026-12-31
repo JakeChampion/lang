@@ -118,10 +118,10 @@ function test_the_east_asian_width(): test.TestOutcome {
       e += 2;
     }
     let ea = unicode.east_asian_width(cp as char);
-    let wide = ea == unicode.EA_WIDE || ea == unicode.EA_FULLWIDTH || e < emoji.len() && emoji[e] <= cp;
+    let wide = ea == unicode.Wide || ea == unicode.Fullwidth || e < emoji.len() && emoji[e] <= cp;
     let got = t.of(cp);
     if got == 2 && !wide || got == 1 && wide {
-      return test.fail(f"the code point {cp} has the width {got}, and its East_Asian_Width is {ea}");
+      return test.fail(f"the code point {cp} has the width {got}, and its East_Asian_Width is {ea.to_debug()}");
     }
   }
   test.pass()

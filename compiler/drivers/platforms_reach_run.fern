@@ -21,7 +21,7 @@ function main(): i32 {
       if modloader.report_unresolved(missing, "platforms_reach_run") {
         return 1;
       }
-      let merged = modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, "", "");
+      let merged = modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, platforms.X86LinuxTarget, "");
       let caps = platforms.reach(merged);
       for i in 0..caps.len() {
         print(caps[i]);

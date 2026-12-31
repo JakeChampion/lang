@@ -36,7 +36,7 @@ func TestSelfHostCoreSpecMatchesTheIR(t *testing.T) {
 	if begin < 0 || end < begin {
 		t.Fatalf("%s: no %q ... %q block", coreSpecPath, strings.TrimSpace(coreSpecBegin), strings.TrimSpace(coreSpecEnd))
 	}
-	head := "| Op | Id | Pops | Pushes |\n| --- | --- | --- | --- |\n"
+	head := "| Op | Pops | Pushes |\n| --- | --- | --- |\n"
 	got := spec[begin+len(coreSpecBegin) : end]
 	want := head + string(out)
 	if got == want {

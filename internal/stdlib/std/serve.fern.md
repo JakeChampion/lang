@@ -4034,7 +4034,7 @@ function __in_time(resp: HttpResponse, ends: i64, now: i64, is_grpc: bool): Http
 
 function __late(is_grpc: bool): HttpResponse {
   if is_grpc {
-    return grpc.error(grpc.DEADLINE_EXCEEDED, "deadline exceeded");
+    return grpc.error(grpc.DeadlineExceeded, "deadline exceeded");
   }
   http.text(503, "")
 }

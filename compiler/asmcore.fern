@@ -19,10 +19,13 @@ import "./byteconst";
 import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
+import "./cfikind";
 import "./rcmemo";
 import "./valueclass";
 import "std/envflag";
 import "std/string";
+import "std/option";
+import "core/cmp";
 import "std/worker";
 
 pub function task_runtime_roots(): string {
@@ -63,7 +66,6 @@ pub struct EmitState {
   builtin_string: util.NameIndex,
   funcs_ix: util.NameIndex,
   methods_ix: util.NameIndex,
-  kinds: ssa_lift.KindTable,
   local_names: string[],
   local_ix: util.LastIndex,
   string_lits: string[],
@@ -85,7 +87,8 @@ pub struct EmitState {
   cfi_stubs: string[],
   cfi_sigs: i32[],
   build_profile: string,
-  build_target: string,
+  // None for a unit that no build asked for.
+  build_target: Option[platforms.Target],
   log_provider: string,
   exit_provider: string,
   ram_base: i64,
@@ -143,7 +146,7 @@ pub struct EmitState {
   nlab: i32,
   rt_lower: (ast.Module) => physicalbody.Lowered,
   runtime_units: RuntimeUnits,
-  runtime_target: string,
+  kernel: Kernel,
   named: util.NameIndex,
   rc_free_debug: bool,
   rc_trace: bool,
@@ -152,7 +155,7 @@ pub struct EmitState {
   sandbox: bool,
   leak_check: bool,
   backtrace: bool,
-  profile: i32,
+  profile: rtprofile.Recording,
   // The bit of each register that the SSA allocator does not use.
   ssa_deny: i64,
   ssa_report: bool,
@@ -182,7 +185,7 @@ pub struct EmitState {
   raw_syscall: string,
 }
 
-pub function preparation_context(s: EmitState, architecture: string): Option[ssaprepare.Context] {
+pub function preparation_context(s: EmitState, architecture: platforms.Isa): Option[ssaprepare.Context] {
   if !s.retain_prepared {
     return None;
   }
@@ -219,7 +222,7 @@ pub function finish_native_text(s: EmitState, h: usize, outer: usize, sites: ssa
 }
 
 pub function (s: EmitState) syscall(nr: i32): EmitState {
-  if s.profile > 0 && nr == 231 {
+  if rtprofile.on(s.profile) && nr == 231 {
     s = s.write("    pushq %rax\n    pushq %rdi\n    call __fern_profile_flush\n    popq %rdi\n    popq %rax\n");
   }
   record_syscall(s.write("    syscall\n"), nr)
@@ -301,11 +304,11 @@ pub struct ArgRule { nr: i32, arg: i32, values: i32[], mask: i32 }
 // the open options set, so O_ASYNC, O_PATH, O_TMPFILE and an undefined bit
 // are killed. The runtime forks through clone with SIGCHLD alone, so no call
 // makes a namespace.
-pub function arg_rules(target: string): ArgRule[] {
+pub function arg_rules(isa: platforms.Isa): ArgRule[] {
   let ioctls: i32[] = [21505, 21506, 21507, 21508, 21518, 21521, 21523, 21524, 1074025521, 1074041865, -2147199952];
   let fcntls: i32[] = [2, 3, 4, 1030, 1031, 1032];
   let sockopts: i32[] = [1, 2, 6, 9, 13, 15, 17, 18, 19, 20, 21, 26, 31, 32, 33, 34, 35, 36, 51, 66, 104];
-  if target == "arm64-linux" || target == "arm64-android" {
+  if isa == platforms.Arm64Isa {
     return [
       ArgRule { nr: 25, arg: 1, values: fcntls, mask: 0 },
       ArgRule { nr: 29, arg: 1, values: ioctls, mask: 0 },
@@ -338,7 +341,7 @@ pub function arg_rules(target: string): ArgRule[] {
 // The rules whose call is on the list, in the order their blocks are emitted.
 function active_rules(s: EmitState, allowed: i32[]): ArgRule[] {
   let out: ArgRule[] = [];
-  for r in arg_rules(s.build_target) {
+  for r in arg_rules(s.build_target.map(platforms.isa).unwrap_or(platforms.X86Isa)) {
     if util.index_of_i32(allowed, r.nr) >= 0 {
       out = out.append(r);
     }
@@ -491,7 +494,7 @@ pub function unit_labels(mod: ast.Module, lo: i32, hi: i32, cache: irtables.Lowe
 }
 
 pub function tail_allocator(ins: ssa.SInst): string {
-  if ins.kind_tag == ssa.RT_CALL && ins.str == "raw_arr_box" && ins.args.len() == 1 {
+  if ins.kind_tag == ssa.RtCallIns && ins.str == "raw_arr_box" && ins.args.len() == 1 {
     return "__fern_arr_box";
   }
   ""
@@ -581,7 +584,7 @@ pub function lane_result(mask: string): bool {
   mask.len() > 0 && mask[mask.len() - 1] == b'v'
 }
 
-pub function unit_leaves(mod: ast.Module, lo: i32, hi: i32, cache: irtables.LowerResult[], kt: ssa_lift.KindTable): UnitLeaves {
+pub function unit_leaves(mod: ast.Module, lo: i32, hi: i32, cache: irtables.LowerResult[]): UnitLeaves {
   let out: ssa.Leaf[] = [];
   let pre: Prelift[] = [];
   for fi in 0..cache.len() {
@@ -595,7 +598,7 @@ pub function unit_leaves(mod: ast.Module, lo: i32, hi: i32, cache: irtables.Lowe
       if fi < mod.funcs.len() {
         name = parser.decl_key(mod.funcs[fi]);
       }
-      if let Ok(lifted) = ssa_lift.lift_with_lanes(kt, name, cache[fi].n_params, cache[fi].n_locals, cache[fi].ops, false, cache[fi].v128_slots, cache[fi].f32_params) {
+      if let Ok(lifted) = ssa_lift.lift_with_lanes(name, cache[fi].n_params, cache[fi].n_locals, cache[fi].ops, false, cache[fi].v128_slots, cache[fi].f32_params) {
         let f = ssa.form(lifted.func);
         for leaf in ssa.leaf_of(name, f.f) {
           out = out.append(leaf);
@@ -641,7 +644,7 @@ pub function (s: EmitState) lift(pre: Prelift, label_name: string, r: irtables.L
   if let Some(l) = pre.lifted {
     return Ok(l);
   }
-  ssa_lift.lift_with_lanes(s.kinds, label_name, r.n_params, r.n_locals, r.ops, r.source_positions.entry.line > 0 || has_dbg_vars(r.dbg_slots, r.dbg_pieces) && s.var_rows, r.v128_slots, r.f32_params)
+  ssa_lift.lift_with_lanes(label_name, r.n_params, r.n_locals, r.ops, r.source_positions.entry.line > 0 || has_dbg_vars(r.dbg_slots, r.dbg_pieces) && s.var_rows, r.v128_slots, r.f32_params)
 }
 
 pub function (s: EmitState) finish(pre: Prelift, r: irtables.Lowered, selected: physicalbody.Selected, lifted: ssa_lift.Lifted): ssaprepare.Body {
@@ -664,7 +667,6 @@ pub function new_state(): EmitState {
     builtin_string: util.name_index(builtin_string_names()),
     funcs_ix: util.name_index(ns),
     methods_ix: util.name_index(ns),
-    kinds: ssa_lift.kind_table(),
     local_names: ns,
     local_ix: util.last_index_of(ns),
     string_lits: sl,
@@ -682,7 +684,7 @@ pub function new_state(): EmitState {
     cfi_stubs: [],
     cfi_sigs: [],
     build_profile: "",
-    build_target: "",
+    build_target: None,
     log_provider: "",
     exit_provider: "",
     ram_base: 0i64,
@@ -728,7 +730,7 @@ pub function new_state(): EmitState {
     cold_dw: 0,
     rt_lower: no_rt_lower,
     runtime_units: RuntimeUnits { roots: util.name_index([]), mods: [], lowered: [] },
-    runtime_target: "arm64-linux",
+    kernel: Arm64LinuxKernel,
     named: util.name_index([]),
     rc_free_debug: false,
     rc_trace: false,
@@ -737,7 +739,7 @@ pub function new_state(): EmitState {
     sandbox: false,
     leak_check: false,
     backtrace: false,
-    profile: rtprofile.mode(),
+    profile: rtprofile.recording(),
     ssa_deny: ssa_deny_env(),
     ssa_report: util.debug_flag("FERN_DEBUG_SSA_REPORT", "FERN_SSA_REPORT"),
     ssa_alloc: match util.debug_env("FERN_DEBUG_SSA_ALLOC", "FERN_SSA_ALLOC") { Some(v) => v, None => "" },
@@ -866,7 +868,7 @@ pub function leak_check_on(): bool {
   envflag.on("FERN_LEAKCHECK")
 }
 
-pub struct Switches { backtrace: bool, sanitize: bool, sandbox: bool, cover: bool, symbols: bool, optimize: bool, leak_check: bool, rc_free_debug: bool, rc_trace: bool, rc_trace_deep: bool, var_rows: bool, shared: bool, size: bool, harden: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: bool, profile: string, target: string, line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: bool, jobs: i32, quick: bool }
+pub struct Switches { backtrace: bool, sanitize: bool, sandbox: bool, cover: bool, symbols: bool, optimize: bool, leak_check: bool, rc_free_debug: bool, rc_trace: bool, rc_trace_deep: bool, var_rows: bool, shared: bool, size: bool, harden: bool, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: bool, profile: string, target: Option[platforms.Target], line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: bool, jobs: i32, quick: bool }
 
 // The -sanitize quarantine budget in bytes when no -quarantine was given: 64 MiB.
 pub function quarantine_default(): i64 {
@@ -888,7 +890,7 @@ pub function reclaim_map_bytes(heap_limit: i64): i64 {
 }
 
 pub function env_switches(): Switches {
-  Switches { backtrace: backtrace_on(), sanitize: sanitize_on(), sandbox: sandbox_on(), cover: false, symbols: false, optimize: false, leak_check: leak_check_on(), rc_free_debug: rc_free_debug_on(), rc_trace: rc_trace_on(), rc_trace_deep: rc_trace_deep_on(), var_rows: false, shared: false, size: size_on(), harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false }
+  Switches { backtrace: backtrace_on(), sanitize: sanitize_on(), sandbox: sandbox_on(), cover: false, symbols: false, optimize: false, leak_check: leak_check_on(), rc_free_debug: rc_free_debug_on(), rc_trace: rc_trace_on(), rc_trace_deep: rc_trace_deep_on(), var_rows: false, shared: false, size: size_on(), harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false }
 }
 
 pub function with_switches(s: EmitState, sw: Switches): EmitState {
@@ -930,7 +932,7 @@ function open_inlines(s: EmitState, inlined: sourcepos.Inlined[]): EmitState {
       let above = if parent > 0 { number_text(s, "i", parent) } else { "0" };
       s = s.write("    .fern_inline " + above + " " + place(s, row.call) + " " + symbol + "\n");
     }
-    if s.profile > 0 {
+    if rtprofile.on(s.profile) {
       let names = if s.inlines.names.has(symbol) { s.inlines.names } else { s.inlines.names.added(symbol) };
       s = EmitState { ...s, inlines: InlineTab { ...s.inlines, names: names, rows: s.inlines.rows.append(InlineRow { name: names.find(symbol), parent: parent }) } };
     }
@@ -942,7 +944,7 @@ function open_inlines(s: EmitState, inlined: sourcepos.Inlined[]): EmitState {
 // are in different inlined calls.
 function mark_inline(s: EmitState, from: i64, to: i64): EmitState {
   let scope = sourcepos.scope_of(to);
-  if s.profile == 0 || sourcepos.scope_of(from) == scope {
+  if !rtprofile.on(s.profile) || sourcepos.scope_of(from) == scope {
     return s;
   }
   let call = if scope > 0 { s.inlines.base + scope } else { 0 };
@@ -996,14 +998,14 @@ pub function build_manifest(s: EmitState): string {
 // The manifest of a wasm module, from the switches its build took. Its
 // heap_limit is the -heap-limit value, or 0 for a memory without a maximum.
 pub function switches_manifest(sw: Switches): string {
-  manifest_line(sw.target, sw.profile, [sw.harden, sw.pie, sw.sanitize, sw.backtrace, sw.size, sw.shared, sw.sandbox, sw.cover, sw.symbols, sw.optimize], sw.heap_limit, sw.quarantine, sw.cpu_limit, rtprofile.mode())
+  manifest_line(sw.target, sw.profile, [sw.harden, sw.pie, sw.sanitize, sw.backtrace, sw.size, sw.shared, sw.sandbox, sw.cover, sw.symbols, sw.optimize], sw.heap_limit, sw.quarantine, sw.cpu_limit, rtprofile.recording())
 }
 
 // flags: harden, pie, sanitize, backtrace, size, shared, sandbox, cover,
 // symbols, optimize, in that order. profiling is the FERN_PROFILE mode.
-function manifest_line(target: string, profile: string, flags: bool[], heap_limit: i64, quarantine: i64, cpu_limit: i64, profiling: i32): string {
+function manifest_line(target: Option[platforms.Target], profile: string, flags: bool[], heap_limit: i64, quarantine: i64, cpu_limit: i64, profiling: rtprofile.Recording): string {
   let names = ["harden", "pie", "sanitize", "backtrace", "size", "shared", "sandbox", "cover", "symbols", "optimize"];
-  let out = "FERNBUILD1 target=" + target + " profile=" + profile;
+  let out = "FERNBUILD1 target=" + target_text(target) + " profile=" + profile;
   for i in 0..names.len() {
     out = out + " " + names[i] + "=" + flag01(flags[i]);
   }
@@ -1123,14 +1125,6 @@ pub function dedupe_weak_into(asm_text: string, seen_in: string[], h: usize): st
   seen
 }
 
-pub function dedupe_weak_defs(asm_text: string): string {
-  let h = buf_new(asm_text.len());
-  let ignored = dedupe_weak_into(asm_text, [], h);
-  let text = buf_take(h);
-  buf_free(h);
-  text
-}
-
 // The runtime piece a call to a buffer helper needs, besides heap and buf.
 const BUF_CALL_SYMS: string[] = [
   "__fern_buf_take", "__fern_buf_take_bytes", "__fern_buf_take_bytes_u8", "__fern_buf_push_bytes_range",
@@ -1166,18 +1160,18 @@ function buf_call_need(sym: string): string {
   ""
 }
 
-pub function buf_helper(kind: i32): string {
+pub function buf_helper(kind: ir.OpKind): string {
   if ir.buf_arity(kind) == 0 {
     return "";
   }
   "__fern_" + ir.kind_name(kind)
 }
 
-pub function buf_table_helper(kind: i32, packed: bool): string {
-  if packed && kind == ir.K_BUF_TAKE_BYTES {
+pub function buf_table_helper(kind: ir.OpKind, packed: bool): string {
+  if packed && kind == ir.BufTakeBytesKind {
     return "__fern_buf_take_bytes_u8";
   }
-  if packed && kind == ir.K_BUF_PUSH_BYTES_RANGE {
+  if packed && kind == ir.BufPushBytesRangeKind {
     return "__fern_buf_push_bytes_range_u8";
   }
   buf_helper(kind)
@@ -1369,19 +1363,27 @@ pub function (s: EmitState) local_type_of(name: string): Ty {
   ty_unknown()
 }
 
-pub function sysno(t: string, name: string): string {
-  let n = "-1";
-  if t == "x86-64-linux" {
-    n = sysno_x86_64(name);
-  } else if t == "arm64-darwin" {
-    n = sysno_arm64_darwin(name);
-  } else if t == "arm64-linux" {
-    n = sysno_arm64_linux(name);
-  } else {
-    unknown_rt_key(t);
+// The kernel whose calls and constants a native runtime uses. Android has the
+// kernel of its Linux twin.
+@derive(cmp.Eq)
+pub enum Kernel { X86LinuxKernel, Arm64LinuxKernel, Arm64DarwinKernel }
+
+function kernel_target(k: Kernel): platforms.Target {
+  match k {
+    X86LinuxKernel => platforms.X86LinuxTarget,
+    Arm64LinuxKernel => platforms.Arm64LinuxTarget,
+    Arm64DarwinKernel => platforms.Arm64DarwinTarget,
   }
+}
+
+pub function sysno(k: Kernel, name: string): string {
+  let n = match k {
+    X86LinuxKernel => sysno_x86_64(name),
+    Arm64LinuxKernel => sysno_arm64_linux(name),
+    Arm64DarwinKernel => sysno_arm64_darwin(name),
+  };
   if n == "-1" {
-    eprint("fern: error: internal: a runtime body asks for the " + t + " syscall number of " + name + ", which the sysno table has no row for");
+    eprint("fern: error: internal: a runtime body asks for the " + platforms.name(kernel_target(k)) + " syscall number of " + name + ", which the sysno table has no row for");
     exit(3);
   }
   n
@@ -1701,101 +1703,12 @@ function sysno_arm64_linux(name: string): string {
   }
 }
 
-pub function at_eaccess(t: string): string {
-  if t == "arm64-darwin" {
-    return "16";
+pub function oflag(k: Kernel, name: string): string {
+  match k {
+    X86LinuxKernel => oflag_x86_64(name),
+    Arm64LinuxKernel => oflag_arm64(name),
+    Arm64DarwinKernel => oflag_darwin(name),
   }
-  "512"
-}
-
-pub function at_removedir(t: string): string {
-  if t == "arm64-darwin" {
-    return "128";
-  }
-  "512"
-}
-
-pub function at_symlink_nofollow(t: string): string {
-  if t == "arm64-darwin" {
-    return "32";
-  }
-  "256"
-}
-
-pub function at_fdcwd(t: string): string {
-  if t == "arm64-darwin" {
-    return "-2";
-  }
-  "-100"
-}
-
-pub function statoff(t: string, name: string): string {
-  if t == "arm64-darwin" {
-    return statoff_darwin(name);
-  }
-  if name == "size" {
-    return "48";
-  }
-  "0"
-}
-
-function statoff_darwin(name: string): string {
-  match name {
-    "dev" => "0",
-    "mode" => "4",
-    "nlink" => "6",
-    "ino" => "8",
-    "uid" => "16",
-    "gid" => "20",
-    "rdev" => "24",
-    "atime" => "32",
-    "atime_nsec" => "40",
-    "mtime" => "48",
-    "mtime_nsec" => "56",
-    "ctime" => "64",
-    "ctime_nsec" => "72",
-    "btime" => "80",
-    "btime_nsec" => "88",
-    "size" => "96",
-    "blocks" => "104",
-    "blksize" => "112",
-    _ => "0",
-  }
-}
-
-pub function statkind(t: string, name: string): string {
-  if t == "arm64-darwin" {
-    if name == "mode" || name == "nlink" {
-      return "u16";
-    }
-    if name == "dev" || name == "rdev" || name == "blksize" {
-      return "i32";
-    }
-    if name == "uid" || name == "gid" {
-      return "i32";
-    }
-    return "i64";
-  }
-  "i64"
-}
-
-pub function oflag(t: string, name: string): string {
-  if t == "arm64-darwin" {
-    return oflag_darwin(name);
-  }
-  if t == "x86-64-linux" {
-    return oflag_x86_64(name);
-  }
-  if t == "arm64-linux" {
-    return oflag_arm64(name);
-  }
-  unknown_rt_key(t);
-  ""
-}
-
-function unknown_rt_key(t: string): () {
-  eprint("fern: error: internal: a runtime body is built for \"" + t + "\", which is not a runtime key (x86-64-linux, arm64-linux, arm64-darwin)");
-  exit(3);
 }
 
 function oflag_darwin(name: string): string {
@@ -1863,47 +1776,6 @@ function oflag_arm64(name: string): string {
   }
 }
 
-pub function atflag(t: string, name: string): string {
-  if t == "arm64-darwin" {
-    if name == "removedir" {
-      return "128";
-    }
-    if name == "symlink_nofollow" {
-      return "32";
-    }
-    return "0";
-  }
-  if name == "removedir" {
-    return "512";
-  }
-  if name == "symlink_nofollow" {
-    return "256";
-  }
-  "0"
-}
-
-pub function direntoff(t: string, name: string): string {
-  if name == "ino" {
-    return "0";
-  }
-  if t == "arm64-darwin" {
-    if name == "name" {
-      return "21";
-    }
-    if name == "type" {
-      return "20";
-    }
-    return "16";
-  }
-  if name == "name" {
-    return "19";
-  }
-  if name == "type" {
-    return "18";
-  }
-  "16"
-}
-
 pub function strerror_texts(): string[] {
   ["Operation not permitted", "No such file or directory", "No such process", "Interrupted system call", "Input/output error", "No such device or address", "Argument list too long", "Exec format error", "Bad file descriptor", "No child processes", "Resource temporarily unavailable", "Cannot allocate memory", "Permission denied", "Bad address", "Device or resource busy", "File exists", "Invalid cross-device link", "No such device", "Not a directory", "Is a directory", "Invalid argument", "Too many open files in system", "Too many open files", "Inappropriate ioctl for device", "Text file busy", "File too large", "No space left on device", "Illegal seek", "Read-only file system", "Too many links", "Broken pipe", "Numerical result out of range", "Resource deadlock avoided", "File name too long", "No locks available", "Function not implemented", "Directory not empty", "Too many levels of symbolic links", "No data available", "Attribute not found", "Value too large for defined data type", "Invalid or incomplete multibyte or wide character", "Socket operation on non-socket", "Message too long", "Protocol wrong type for socket", "Protocol not available", "Protocol not supported", "Operation not supported", "Address family not supported by protocol", "Address already in use", "Cannot assign requested address", "Network is down", "Network is unreachable", "Network dropped connection on reset", "Software caused connection abort", "Connection reset by peer", "No buffer space available", "Transport endpoint is already connected", "Transport endpoint is not connected", "Connection timed out", "Connection refused", "No route to host", "Operation already in progress", "Operation now in progress", "Stale file handle", "Disk quota exceeded", "Operation canceled", "Owner died", "State not recoverable", "Operation not supported"]
 }
@@ -1932,22 +1804,8 @@ pub function wasi_error_code_errnos(): i32[] {
   [2, 6, 7, 8, 10, 16, 19, 20, 22, 25, 26, 27, 28, 29, 31, 32, 34, 35, 37, 43, 44, 46, 48, 51, 54, 55, 56, 58, 59, 60, 61, 63, 64, 69, 70, 74, 75]
 }
 
-pub function strerror_errno(t: string, i: i32): i32 {
-  if t == "arm64-darwin" {
-    return strerror_darwin()[i];
-  }
-  strerror_linux()[i]
-}
-
-pub function strerror_text(t: string, i: i32): string {
-  if t == "arm64-darwin" {
-    return strerror_texts_darwin()[i];
-  }
-  strerror_texts()[i]
-}
-
-pub function strerror_unknown_prefix(t: string): string {
-  if t == "arm64-darwin" {
+pub function strerror_unknown_prefix(k: Kernel): string {
+  if k == Arm64DarwinKernel {
     return "Unknown error: ";
   }
   "Unknown error "
@@ -1958,13 +1816,14 @@ pub function wasi_socket_error_errnos(): i32[] {
 }
 
 // The runtime file set for a build: the Android targets have their own, which
-// is their Linux twin's with some files replaced. `isa_key` is the Linux or
-// Darwin key that the syscall and flag tables use.
-pub function runtime_files(s: EmitState, isa_key: string): string {
-  if is_android(s.build_target) {
-    return s.build_target;
+// is their Linux twin's with some files replaced.
+pub function runtime_files(s: EmitState, k: Kernel): platforms.Target {
+  if let Some(target) = s.build_target {
+    if platforms.host(target) == platforms.AndroidHost {
+      return target;
+    }
   }
-  isa_key
+  kernel_target(k)
 }
 
 // The labels of the program's providers that serve this target. With a `log`
@@ -1972,8 +1831,11 @@ pub function runtime_files(s: EmitState, isa_key: string): string {
 // `exit` provider, `exit` and the return from `main` call it in place of a
 // trap.
 pub function with_providers(s: EmitState, mod: ast.Module): EmitState {
+  let Some(target) = s.build_target else {
+    return s;
+  };
   for pv in parser.marked(mod, "provide") {
-    if !platforms.provider_used(s.build_target, pv.arg) {
+    if !platforms.provider_used(target, pv.arg) {
       continue;
     }
     if pv.arg == "log" {
@@ -1989,7 +1851,7 @@ pub function with_providers(s: EmitState, mod: ast.Module): EmitState {
 // A kernel or a loader enters the artifact as a process. Only then can the
 // runtime make syscalls and own the startup.
 pub function process_entry(s: EmitState): bool {
-  platforms.entry_shape(s.build_target) == "process"
+  s.build_target.map(platforms.entry_shape).unwrap_or(platforms.ProcessEntry) == platforms.ProcessEntry
 }
 
 // The IRQ region that __irq_pending names: one pending word for each 32 IRQ
@@ -2000,7 +1862,7 @@ pub function irq_region_bytes(): i32 {
 
 // A kernel image starts at a reset vector, with no stack and no process.
 pub function reset_entry(s: EmitState): bool {
-  platforms.entry_shape(s.build_target) == "reset"
+  s.build_target.map(platforms.entry_shape).unwrap_or(platforms.ProcessEntry) == platforms.ResetEntry
 }
 
 // A target with no host has no kernel to trap into. A syscall in its output
@@ -2010,10 +1872,10 @@ pub function hostless_syscall_refusal(s: EmitState): string {
     return "";
   }
   if s.raw_syscall != "" {
-    return "fern: -target " + s.build_target + " has no host, but the program reaches " + s.raw_syscall + ", which makes a syscall";
+    return "fern: -target " + target_text(s.build_target) + " has no host, but the program reaches " + s.raw_syscall + ", which makes a syscall";
   }
   if s.syscalls.len() > 0 {
-    return "fern: -target " + s.build_target + " has no host, but this build needs syscall " + util.i32_to_string(s.syscalls[0]) + ". A switch that writes a report, such as -sanitize, FERN_SANITIZE or FERN_LEAKCHECK, needs a host";
+    return "fern: -target " + target_text(s.build_target) + " has no host, but this build needs syscall " + util.i32_to_string(s.syscalls[0]) + ". A switch that writes a report, such as -sanitize, FERN_SANITIZE or FERN_LEAKCHECK, needs a host";
   }
   ""
 }
@@ -2029,71 +1891,39 @@ pub const KERNEL_PART: string = "16";
 
 // True for a target whose matrix kernels start helper threads.
 pub function kernel_threads(s: EmitState): bool {
-  s.build_target == "x86-64-linux" || s.build_target == "arm64-linux" || is_android(s.build_target)
+  linux_kernel_build(s)
 }
 
-pub function is_android(target: string): bool {
-  target == "arm64-android" || target == "x86-64-android"
+pub function android_build(s: EmitState): bool {
+  s.build_target.map(platforms.host) == Some(platforms.AndroidHost)
 }
 
-pub function vdso_wanted(s: EmitState, t: string): bool {
-  t != "arm64-darwin" && s.any_need(["monotonic_ns", "now_unix_ms", "now_ns"])
+// True for a Linux or Android build.
+function linux_kernel_build(s: EmitState): bool {
+  android_build(s) || s.build_target.map(platforms.host) == Some(platforms.LinuxHost)
 }
 
-pub function statfs_bufsize(t: string): string {
-  util.i32_to_string(statfs_bufsize_n(t))
+function target_text(target: Option[platforms.Target]): string {
+  target.map(platforms.name).unwrap_or("")
 }
 
-function statfs_bufsize_n(t: string): i32 {
-  if t == "arm64-darwin" {
+pub function vdso_wanted(s: EmitState, k: Kernel): bool {
+  k != Arm64DarwinKernel && s.any_need(["monotonic_ns", "now_unix_ms", "now_ns"])
+}
+
+function statfs_bufsize_n(k: Kernel): i32 {
+  if k == Arm64DarwinKernel {
     return 2176;
   }
   128
 }
 
-pub function scratch_size(t: string, needs_statfs: bool, minimum: i32): string {
+pub function scratch_size(k: Kernel, needs_statfs: bool, minimum: i32): string {
   let n = minimum;
-  if needs_statfs && statfs_bufsize_n(t) > n {
-    n = statfs_bufsize_n(t);
+  if needs_statfs && statfs_bufsize_n(k) > n {
+    n = statfs_bufsize_n(k);
   }
   util.i32_to_string(n)
-}
-
-pub function statfsoff(t: string, name: string): string {
-  if t == "arm64-darwin" {
-    return statfsoff_darwin(name);
-  }
-  statfsoff_linux(name)
-}
-
-function statfsoff_linux(name: string): string {
-  match name {
-    "block_size" => "8",
-    "blocks" => "16",
-    "blocks_free" => "24",
-    "blocks_avail" => "32",
-    "files" => "40",
-    "files_free" => "48",
-    "name_max" => "64",
-    "fsid" => "56",
-    "frag_size" => "72",
-    _ => "0",
-  }
-}
-
-function statfsoff_darwin(name: string): string {
-  match name {
-    "block_size" => "0",
-    "blocks" => "8",
-    "blocks_free" => "16",
-    "blocks_avail" => "24",
-    "files" => "32",
-    "files_free" => "40",
-    "fsid" => "48",
-    "fs_type" => "60",
-    "fs_type_name" => "72",
-    _ => "0",
-  }
 }
 
 pub function (s: EmitState) need_array_helper(name: string): EmitState {
@@ -4161,16 +3991,16 @@ pub function fresh_label(s: EmitState): LabelOut {
 
 // What another process needs to emit a part of the functions of `s`. The state
 // itself holds a function value, which cannot go to a worker.
-pub struct PartSource { switches: Switches, runtime_target: string, struct_decls: irtables.StructTab, funcs: ast.FuncDecl[], str_ns: string, split_units: bool, log_provider: string, exit_provider: string, reg_entries: irtables.SigReg, float_abi: irtables.SigReg, float_abi_masks: string[], leaves: ssa.Leaves, words: bool, memo: rcmemo.Memo }
+pub struct PartSource { switches: Switches, kernel: Kernel, struct_decls: irtables.StructTab, funcs: ast.FuncDecl[], str_ns: string, split_units: bool, log_provider: string, exit_provider: string, reg_entries: irtables.SigReg, float_abi: irtables.SigReg, float_abi_masks: string[], leaves: ssa.Leaves, words: bool, memo: rcmemo.Memo }
 
 pub function part_source(s: EmitState): PartSource {
-  PartSource { switches: s.switches, runtime_target: s.runtime_target, struct_decls: s.struct_decls, funcs: s.funcs, str_ns: s.str_ns, split_units: s.split_units, log_provider: s.log_provider, exit_provider: s.exit_provider, reg_entries: s.reg_entries, float_abi: s.float_abi, float_abi_masks: s.float_abi_masks, leaves: s.leaves, words: s.recs != 0 as usize, memo: s.memo }
+  PartSource { switches: s.switches, kernel: s.kernel, struct_decls: s.struct_decls, funcs: s.funcs, str_ns: s.str_ns, split_units: s.split_units, log_provider: s.log_provider, exit_provider: s.exit_provider, reg_entries: s.reg_entries, float_abi: s.float_abi, float_abi_masks: s.float_abi_masks, leaves: s.leaves, words: s.recs != 0 as usize, memo: s.memo }
 }
 
 pub function part_state(p: PartSource): EmitState {
   let s = with_funcs(with_switches(new_state(), p.switches), p.funcs);
   let recs = if p.words { buf_new(65536) } else { 0 as usize };
-  EmitState { ...s, part: true, runtime_target: p.runtime_target, struct_decls: p.struct_decls, str_ns: p.str_ns, split_units: p.split_units, log_provider: p.log_provider, exit_provider: p.exit_provider, reg_entries: p.reg_entries, float_abi: p.float_abi, float_abi_masks: p.float_abi_masks, leaves: p.leaves, recs: recs, memo: rcmemo.branched(p.memo) }
+  EmitState { ...s, part: true, kernel: p.kernel, struct_decls: p.struct_decls, str_ns: p.str_ns, split_units: p.split_units, log_provider: p.log_provider, exit_provider: p.exit_provider, reg_entries: p.reg_entries, float_abi: p.float_abi, float_abi_masks: p.float_abi_masks, leaves: p.leaves, recs: recs, memo: rcmemo.branched(p.memo) }
 }
 
 // The text, the words and the tables of a part of the output.
@@ -4374,8 +4204,8 @@ pub function (s: EmitState) lab_ref(payload: i64, l: Lab): EmitState {
   s.mark("\x05", "")
 }
 
-pub function (s: EmitState) cfi(kind: i32, reg: i32, off: i32): EmitState {
-  buf_push_u64(s.recs, ((off as i64 & 4294967295i64) << 32 | reg as i64 << 8 | kind as i64) as u64);
+pub function (s: EmitState) cfi(kind: cfikind.CfiKind, reg: i32, off: i32): EmitState {
+  buf_push_u64(s.recs, ((off as i64 & 4294967295i64) << 32 | reg as i64 << 8 | cfikind.to_byte(kind) as i64) as u64);
   s.mark("\x06", "")
 }
 
@@ -5048,8 +4878,8 @@ pub function parse_unknown_errors_module(mod: ast.Module): util.Diag[] {
   for fi in 0..mod.funcs.len() {
     let pi = 0;
     while pi < mod.funcs[fi].params.len() {
-      if mod.funcs[fi].params[pi].has_default {
-        errs = astwalk.fold_expr_nodes(mod.funcs[fi].params[pi].default_value, errs, unknown_error_stmt_at, unknown_error_expr_at, astwalk.descend_all);
+      if let Some(value) = mod.funcs[fi].params[pi].default_value {
+        errs = astwalk.fold_expr_nodes(value, errs, unknown_error_stmt_at, unknown_error_expr_at, astwalk.descend_all);
       }
       pi += 1;
     }
@@ -5499,8 +5329,8 @@ function callgate_expr(e: ast.Expr, g: CallGate, bound: util.NameLayers, errs: u
       for i in 0..sl.field_values.len() {
         errs = callgate_expr(sl.field_values[i], g, bound, errs);
       }
-      if sl.has_base {
-        errs = callgate_expr(sl.base, g, bound, errs);
+      if let Some(base) = sl.base {
+        errs = callgate_expr(base, g, bound, errs);
       }
       return errs;
     },
@@ -5561,8 +5391,8 @@ function callgate_stmts(stmts: ast.Stmt[], g: CallGate, bound: util.NameLayers, 
       ast.StmtMatch(m) => {
         errs = callgate_expr(m.scrutinee, g, bound, errs);
         for ai in 0..m.arms.len() {
-          if m.arms[ai].has_guard {
-            errs = callgate_expr(m.arms[ai].guard, g, bound, errs);
+          if let Some(guard) = m.arms[ai].guard {
+            errs = callgate_expr(guard, g, bound, errs);
           }
           errs = callgate_stmts(m.arms[ai].body, g, bound, errs);
         }
@@ -5570,7 +5400,7 @@ function callgate_stmts(stmts: ast.Stmt[], g: CallGate, bound: util.NameLayers, 
       ast.StmtDefer(d) => {
         errs = callgate_stmts([d.action], g, bound, errs);
       },
-      _ => {}
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {}
     }
   }
   errs
@@ -5737,14 +5567,14 @@ pub function check_undefined_calls(mod: ast.Module): util.Diag[] {
 // data segment. Fixed-address images map it read-only at load time. PIE
 // images protect it after relocation.
 pub function relro_wanted(s: EmitState): bool {
-  !s.shared && (s.build_target == "x86-64-linux" || s.build_target == "arm64-linux" || is_android(s.build_target))
+  !s.shared && linux_kernel_build(s)
 }
 
 // Without constants or runtime needs, the region has no bytes to protect.
 // Keep the conservative runtime test: a runtime body can add constant boxes.
 // Only images that relocate at startup need the protection syscall.
 pub function relro_protection_needed(s: EmitState): bool {
-  relro_wanted(s) && (s.pie || is_android(s.build_target))
+  relro_wanted(s) && (s.pie || android_build(s))
     && (s.needed.len() > 0 || s.string_lits.len() > 0 || s.const_aggs.len() > 0 || s.sym_addrs.len() > 0)
 }
 
@@ -6396,7 +6226,7 @@ pub function reset_stack_bytes(): i64 {
 
 pub function ssa_unary_known(ins: ssa.SInst): bool {
   let k = ins.ir_kind;
-  if k == ir.K_NOT || k == ir.K_INT_EXTEND || k == ir.K_INT_WRAP || k == ir.K_U32_WRAP || ssa.is_unary_load(ins) {
+  if k == ir.NotKind || k == ir.IntExtendKind || k == ir.IntWrapKind || k == ir.U32WrapKind || ssa.is_unary_load(ins) {
     return true;
   }
   let to = ssa.cast_target(ins);
@@ -6411,8 +6241,10 @@ function ssa_funary_known(ins: ssa.SInst): bool {
   if ssa.int_to_float(k) {
     return ssa.op_width(ins) != 0;
   }
-  let un: i32[] = [ir.K_FSQRT, ir.K_FFLOOR, ir.K_FCEIL, ir.K_FTRUNC, ir.K_FABS, ir.K_FROUND, ir.K_FNEG, ir.K_F64_TO_I32, ir.K_F64_TO_I64, ir.K_F32_BITS, ir.K_F32_FROM_BITS, ir.K_F32_ROUND, ir.K_F64_BITS, ir.K_F64_FROM_BITS];
-  util.index_of_i32(un, k) >= 0
+  if let ir.FsqrtKind | ir.FfloorKind | ir.FceilKind | ir.FtruncKind | ir.FabsKind | ir.FroundKind | ir.FnegKind | ir.F64ToI32Kind | ir.F64ToI64Kind | ir.F32BitsKind | ir.F32FromBitsKind | ir.F32RoundKind | ir.F64BitsKind | ir.F64FromBitsKind = k {
+    return true;
+  }
+  false
 }
 
 pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begin: i32, tailed: bool, s: EmitState): EmitState {
@@ -6429,8 +6261,7 @@ pub function ssa_host_bare(op: string): bool {
   if op.starts_with("proc_") {
     return util.has_str(ir.proc_leaf_names(), op);
   }
-  let sock = ssa_socket_kind(op);
-  if sock >= 0 {
+  if let Some(sock) = ssa_socket_kind(op) {
     return !socket_needs_heap(sock);
   }
   op == "tcp_local_port" || op == "tcp_socket_ctl" || op == "prctl_query" || op == "secret_map" || op == "secret_lock" || op == "secret_unmap" || op == "disable_core_dumps" || op == "umask" || op == "sync" || op == "process_alive" || op == "signal_ignore" || op == "signal_default" || op == "signal_catch" || op == "signal_raise" || op == "signal_mask" || op == "signal_disposition" || op == "isatty" || op == "putchar" || op == "monotonic_ns" || op == "now_unix_ms" || op == "now_ns" || op == "random_i32" || op == "rlimit_nofile" || op == "priority" || op == "timer_fd" || op == "clock_resolution" || op == "sleep_ms" || op == "sleep_ns" || op == "geteuid" || op == "getegid" || op == "getuid" || op == "getgid"
@@ -6467,9 +6298,10 @@ pub function ssa_host_need(op: string): string {
       return op;
     }
   }
-  let sock = ssa_socket_kind(op);
-  if sock >= 0 && socket_needs_heap(sock) {
-    return op;
+  if let Some(sock) = ssa_socket_kind(op) {
+    if socket_needs_heap(sock) {
+      return op;
+    }
   }
   if op == "read_chunk" || op == "reader_close" {
     return "reader";
@@ -6502,16 +6334,21 @@ pub function ssa_string_need(op: string): string {
   if util.has_str(same, op) { op } else { "" }
 }
 
-// The kind of the socket call that a lifted call names, or -1. A packed form ends in `_u8`.
-function ssa_socket_kind(op: string): i32 {
+// The kind of the socket call that a lifted call names. A packed form ends in `_u8`.
+function ssa_socket_kind(op: string): Option[ir.OpKind] {
   let n = op.len();
   let base = if n > 3 && op.ends_with("_u8") { slice_unchecked(op, 0, n - 3).to_owned() } else { op };
-  let t = ir.kind_id(base);
-  if ir.is_socket_call(t) { t } else { -1 }
+  let Some(kind) = ir.kind_named(base) else {
+    return None;
+  };
+  if ir.is_socket_call(kind) { Some(kind) } else { None }
 }
 
-function socket_needs_heap(t: i32): bool {
-  t == ir.K_UDP_RECVFROM || t == ir.K_REACTOR_WAIT || t == ir.K_TCP_RECV_INTO || t == ir.K_TCP_SEND_BYTES || t == ir.K_UDP_SENDTO_BYTES || t == ir.K_UDP_SENDMMSG || t == ir.K_UDP_RECVMMSG || t >= ir.K_RING_WAIT && t <= ir.K_RING_RECV
+function socket_needs_heap(t: ir.OpKind): bool {
+  if let ir.UdpRecvfromKind | ir.ReactorWaitKind | ir.TcpRecvIntoKind | ir.TcpSendBytesKind | ir.UdpSendtoBytesKind | ir.UdpSendmmsgKind | ir.UdpRecvmmsgKind | ir.RingWaitKind | ir.TcpKtlsKind | ir.RingRecvKind = t {
+    return true;
+  }
+  false
 }
 
 pub function ssa_inline_back(s: EmitState): bool {
@@ -6520,7 +6357,7 @@ pub function ssa_inline_back(s: EmitState): bool {
 
 // A release whose count test is inline, so only its freeing call is slow.
 pub function ssa_inline_rc_dec(ins: ssa.SInst, s: EmitState): bool {
-  ins.kind_tag == ssa.CALL && (ins.str == "__fern_rc_dec" || ins.str == "__fern_str_free") && ins.args.len() == 1 && !s.rc_free_debug && !s.size && !ssa.sole_release(ins) && !ssa.rc_inlined(ins)
+  ins.kind_tag == ssa.CallIns && (ins.str == "__fern_rc_dec" || ins.str == "__fern_str_free") && ins.args.len() == 1 && !s.rc_free_debug && !s.size && !ssa.sole_release(ins) && !ssa.rc_inlined(ins)
 }
 
 pub function ssa_join(lp: string, blk: i32): string {
@@ -6604,11 +6441,11 @@ pub function ssa_prepared_loc(rows: sourcepos.SourcePos[], id: i32, s: EmitState
 }
 
 pub function ssa_sext32(ins: ssa.SInst): bool {
-  ssa.cast_target(ins) == "i32" || (ins.ir_kind == ir.K_INT_EXTEND || ins.ir_kind == ir.K_INT_WRAP) && ins.imm != 1
+  ssa.cast_target(ins) == "i32" || (ins.ir_kind == ir.IntExtendKind || ins.ir_kind == ir.IntWrapKind) && ins.imm != 1
 }
 
-pub function ssa_shift_tag(tag: i32): bool {
-  tag == ir.K_SHL || tag == ir.K_SHR_S || tag == ir.K_SHR_U
+pub function ssa_shift_tag(tag: ir.OpKind): bool {
+  tag == ir.ShlKind || tag == ir.ShrSKind || tag == ir.ShrUKind
 }
 
 pub function ssa_still_read(srcs: string[], done: bool[], reg: string, self: i32): bool {
@@ -6673,7 +6510,7 @@ pub function emit_shuffle_masks(s: EmitState): EmitState {
 
 // An instruction that only names a constant. A backend gives an immediate no code.
 pub function immediate_inst(ins: ssa.SInst): bool {
-  ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64 || ins.kind_tag == ssa.SHAPE_ADDR
+  ins.kind_tag == ssa.ConstIntIns || ins.kind_tag == ssa.ConstI64Ins || ins.kind_tag == ssa.ShapeAddrIns
 }
 
 // The position at or before `k` past the immediates, which emit nothing.
@@ -6692,7 +6529,7 @@ pub struct FusedCompare { n: i32, a: i32, b: i32, narrow: bool }
 // wrap to 32 bits next to the compare, which gives its value to no other
 // instruction, then has no effect, and the compare takes the value before the
 // wrap. The rule holds for the equality and the signed order conditions.
-pub function narrow_compare(uses: i32[], imm: ssa.Imms, blk: ssa.SBlock, cmp: ssa.SInst, tag: i32, c: FusedCompare): FusedCompare {
+pub function narrow_compare(uses: i32[], imm: ssa.Imms, blk: ssa.SBlock, cmp: ssa.SInst, tag: ir.OpKind, c: FusedCompare): FusedCompare {
   if cmp.imm != 0 || !signed_order(tag) || imm.is_imm[c.b] && ssa.imm_sym(imm, c.b) != "" {
     return c;
   }
@@ -6710,12 +6547,12 @@ pub function narrow_compare(uses: i32[], imm: ssa.Imms, blk: ssa.SBlock, cmp: ss
 // A wrap to 32 bits with the sign, of a value that is not an immediate, that
 // gives its value to one instruction.
 function lone_wrap(uses: i32[], imm: ssa.Imms, ins: ssa.SInst): bool {
-  if ins.kind_tag != ssa.UNARY || ins.args.len() != 1 || ins.imm != 0 || uses[ins.result] != 1 {
+  if ins.kind_tag != ssa.UnaryIns || ins.args.len() != 1 || ins.imm != 0 || uses[ins.result] != 1 {
     return false;
   }
-  (ssa.cast_target(ins) == "i32" || ins.ir_kind == ir.K_INT_WRAP) && !imm.is_imm[ins.args[0]]
+  (ssa.cast_target(ins) == "i32" || ins.ir_kind == ir.IntWrapKind) && !imm.is_imm[ins.args[0]]
 }
 
-function signed_order(tag: i32): bool {
-  tag == ir.K_EQ || tag == ir.K_NE || tag == ir.K_LT_S || tag == ir.K_LE_S || tag == ir.K_GT_S || tag == ir.K_GE_S
+function signed_order(tag: ir.OpKind): bool {
+  tag == ir.EqKind || tag == ir.NeKind || tag == ir.LtSKind || tag == ir.LeSKind || tag == ir.GtSKind || tag == ir.GeSKind
 }

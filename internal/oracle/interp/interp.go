@@ -228,12 +228,13 @@ type Float struct {
 	Width int
 }
 
-type DynInt struct {
-	N        Number
+// DynBox is a dyn value whose own form does not name its type.
+type DynBox struct {
+	V        Value
 	TypeName string
 }
 
-func (d DynInt) String() string { return d.N.String() }
+func (d DynBox) String() string { return d.V.String() }
 
 type Struct struct {
 	TypeName string
@@ -528,7 +529,7 @@ func valueTypeName(v Value) (string, bool) {
 			return "f64", true
 		}
 		return "f32", true
-	case DynInt:
+	case DynBox:
 		return x.TypeName, true
 	case Number:
 		return "i32", true
@@ -537,8 +538,8 @@ func valueTypeName(v Value) (string, bool) {
 }
 
 func dynPayload(v Value) Value {
-	if d, ok := v.(DynInt); ok {
-		return d.N
+	if d, ok := v.(DynBox); ok {
+		return d.V
 	}
 	return v
 }
@@ -7616,10 +7617,15 @@ func (i *Interp) evalExpr(e ast.Expr, env *env) (Value, error) {
 		return i.evalBare(e, env)
 	}
 	v, err := i.evalBare(e, env)
-	if n, isNum := v.(Number); isNum && err == nil {
-		return DynInt{N: n, TypeName: dc.Concrete}, nil
+	if err != nil {
+		return nil, err
 	}
-	return v, err
+	switch v.(type) {
+	case Number, Array, Void, *Map, *Cell:
+		arrOwn(v)
+		return DynBox{V: v, TypeName: dc.Concrete}, nil
+	}
+	return v, nil
 }
 
 // evalConstIndex reads one element of a const array that constfold

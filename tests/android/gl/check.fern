@@ -64,10 +64,38 @@ function updated(c: gl.Canvas, bg: i32): bool {
   ok && shows
 }
 
+// A texture of a black pixel and a white pixel, drawn 8 times as wide, has
+// only those two colours with the NEAREST filter. With the LINEAR filter
+// it has the grays between them. A texture has a side of 2048 pixels at
+// least.
+function smoothed(c: gl.Canvas, bg: i32): bool {
+  let fr = draw.offscreen(2, 1);
+  fr.store(0, 0, 1, 1, draw.rgb(0, 0, 0));
+  fr.store(1, 0, 1, 1, draw.rgb(255, 255, 255));
+  let t = gl.texture(fr);
+  draw.release(fr);
+  let all = gl.Part { x: 0, y: 0, w: 2, h: 1 };
+  let wide = gl.Part { x: 0, y: 0, w: 16, h: 1 };
+  c.clear(bg);
+  c.draw_part(t, all, wide, 1.0, gl.no_fade(), 0, 8);
+  let a = c.read();
+  let sharp = near(a.pixel(7, 0), draw.rgb(0, 0, 0)) && near(a.pixel(8, 0), draw.rgb(255, 255, 255));
+  draw.release(a);
+  let s = t.smooth();
+  c.clear(bg);
+  c.draw_part(s, all, wide, 1.0, gl.no_fade(), 0, 8);
+  let b = c.read();
+  let mixed = near(b.pixel(0, 0), draw.rgb(0, 0, 0)) && near(b.pixel(7, 0), draw.rgb(112, 112, 112)) && near(b.pixel(8, 0), draw.rgb(143, 143, 143)) && near(b.pixel(15, 0), draw.rgb(255, 255, 255));
+  draw.release(b);
+  gl.free(t);
+  sharp && mixed && s.id == t.id && gl.most_side() >= 2048
+}
+
 // Each check is a digit of the result: the clear colour, a premultiplied
 // texture over it, a stretched part, the alpha ramp, the row clip, the
 // layer at half alpha, the texture drawn again on a new surface after the
-// canvas left the first one and a texture with new pixels, glyphs from two pages of an atlas, an
+// canvas left the first one and a texture with new pixels and a texture
+// with the LINEAR filter, glyphs from two pages of an atlas, an
 // external texture in the rectangle that `fit` gives, and a draw after
 // OpenGL ES calls of the app and `resume`.
 pub function check(): i32 {
@@ -121,7 +149,7 @@ pub function check(): i32 {
   k.clear(bg);
   k.draw(t, 0, 0, 1.0, 0, 8);
   let g = k.read();
-  if !off.attached() && k.attached() && g.width == 16 && near(g.pixel(1, 1), draw.rgb(0, 0, 255)) && near(g.pixel(5, 1), bg) && updated(k, bg) {
+  if !off.attached() && k.attached() && g.width == 16 && near(g.pixel(1, 1), draw.rgb(0, 0, 255)) && near(g.pixel(5, 1), bg) && updated(k, bg) && smoothed(k, bg) {
     n += 1000000;
   }
   draw.release(g);

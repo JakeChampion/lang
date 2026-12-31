@@ -146,7 +146,7 @@ pub function cached_shallow(cache: Cell[Option[Shallow]], path: string, width: i
 // Keep existing packs and their caches when an object lookup discovers
 // another index in the pack directory. New packs go after existing MIDX slots.
 function scan_packs(dir: string, a: i32, packs: Packed[]): Packed[] {
-  let Ok(names) = read_dir_bytes(dir + "/pack") else {
+  let Ok(names) = filesystem.entries_bytes(dir + "/pack") else {
     return packs;
   };
   let known: Map[string, bool] = Map { };
@@ -799,7 +799,7 @@ function loose_with_prefix(s: Store, short: string, limit: i32): string[] {
 function loose_names(s: Store, dir: string): string[] {
   let names: string[] = [];
   let has_alias = false;
-  if let Ok(entries) = read_dir_bytes(s.objects + "/" + dir) {
+  if let Ok(entries) = filesystem.entries_bytes(s.objects + "/" + dir) {
     for bytes in entries {
       if bytes.len() == 2 * s.width - 2 {
         let name = unsafe { string_from_bytes_unchecked(bytes) };
@@ -830,7 +830,7 @@ function loose_names(s: Store, dir: string): string[] {
 // accessible by name in that case.
 function loose_fanouts(root: string): string[] {
   let present = __alloc_u8(256);
-  let entries = read_dir_bytes(root);
+  let entries = filesystem.entries_bytes(root);
   if let Ok(names) = entries {
     for bytes in names {
       if bytes.len() == 2 {

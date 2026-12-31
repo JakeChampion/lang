@@ -5,7 +5,7 @@ import "./wit_decode";
 
 pub struct Composed { bytes: i32[], refused: string }
 
-struct WorldWired { o: i32[], n_type: i32, n_inst: i32, plan: wit_decode.WitImportPlan, kinds: i32[], insts: i32[], rts: i32[], res_names: string[], res_types: i32[], async_ifaces: string[], async_insts: i32[], stream_elems: string[], stream_types: i32[], refused: string }
+struct WorldWired { o: i32[], n_type: i32, n_inst: i32, plan: wit_decode.WitImportPlan, kinds: watbin.ImportKind[], insts: i32[], rts: i32[], res_names: string[], res_types: i32[], async_ifaces: string[], async_insts: i32[], stream_elems: string[], stream_types: i32[], refused: string }
 
 function drop_prefix(): string {
   "[resource-drop]"
@@ -122,12 +122,12 @@ function wire_import(w: WorldWired, tbody: i32[], asy: watbin.AsyncSurface, ifac
     let Some(vt) = task_return_result(asy.lifts, name) else {
       return refuse(w, "core imports " + name + " from " + iface + " for no async export");
     };
-    return WorldWired { ...w, kinds: w.kinds.append(4), insts: w.insts.append(0), rts: w.rts.append(vt) };
+    return WorldWired { ...w, kinds: w.kinds.append(watbin.TaskReturnImport), insts: w.insts.append(0), rts: w.rts.append(vt) };
   }
   let Some(inst) = wit_decode.wit_import_instance_index(tbody, w.plan, iface) else {
     return refuse(w, "core imports interface " + iface + " not declared by the world");
   };
-  let kind = 0;
+  let kind = watbin.DirectImport;
   let rt = 0;
   if is_resource_drop(name) {
     let res = name_from(name, drop_prefix().len());
@@ -137,7 +137,7 @@ function wire_import(w: WorldWired, tbody: i32[], asy: watbin.AsyncSurface, ifac
     let (w2, rt2) = surface_resource(w, inst, res);
     w = w2;
     rt = rt2;
-    kind = 3;
+    kind = watbin.ResourceDropImport;
   } else {
     if !wit_decode.wit_iface_func_lookup(tbody, iface, name).found {
       return refuse(w, "interface " + iface + " has no function " + name);
@@ -147,12 +147,11 @@ function wire_import(w: WorldWired, tbody: i32[], asy: watbin.AsyncSurface, ifac
   WorldWired { ...w, kinds: w.kinds.append(kind), insts: w.insts.append(inst), rts: w.rts.append(rt) }
 }
 
-function stream_op(name: string): Option[(i32, string)] {
-  let ops: string[] = ["[stream-read]", "[stream-write]", "[stream-new]", "[stream-drop-readable]", "[stream-drop-writable]"];
-  for j in 0..ops.len() {
-    let pre = ops[j];
+function stream_op(name: string): Option[(watbin.ImportKind, string)] {
+  let ops = [("[stream-read]", watbin.StreamReadImport), ("[stream-write]", watbin.StreamWriteImport), ("[stream-new]", watbin.StreamNewImport), ("[stream-drop-readable]", watbin.ReadableDropImport), ("[stream-drop-writable]", watbin.WritableDropImport)];
+  for (pre, kind) in ops {
     if name.len() > pre.len() && name.starts_with(pre) {
-      return Some((9 + j, name_from(name, pre.len())));
+      return Some((kind, name_from(name, pre.len())));
     }
   }
   None
@@ -199,13 +198,13 @@ function wire_intrinsic(w: WorldWired, name: string): WorldWired {
     return WorldWired { ...w, kinds: w.kinds.append(op), insts: w.insts.append(0), rts: w.rts.append(t) };
   }
   if name == "[waitable-set-wait]" {
-    return WorldWired { ...w, kinds: w.kinds.append(7), insts: w.insts.append(0), rts: w.rts.append(0) };
+    return WorldWired { ...w, kinds: w.kinds.append(watbin.WaitImport), insts: w.insts.append(0), rts: w.rts.append(0) };
   }
   let names: string[] = ["[waitable-set-new]", "[waitable-join]", "[subtask-drop]", "[waitable-set-drop]"];
   let ops: i32[] = [31, 35, 13, 34];
   for j in 0..names.len() {
     if names[j] == name {
-      return WorldWired { ...w, kinds: w.kinds.append(8), insts: w.insts.append(0), rts: w.rts.append(ops[j]) };
+      return WorldWired { ...w, kinds: w.kinds.append(watbin.CanonImport), insts: w.insts.append(0), rts: w.rts.append(ops[j]) };
     }
   }
   refuse(w, "core imports " + name + " from " + intrinsic_iface() + ", which is no intrinsic the composer supplies")
@@ -214,9 +213,9 @@ function wire_intrinsic(w: WorldWired, name: string): WorldWired {
 function wire_async_lower(w: WorldWired, lowers: watbin.AsyncLower[], iface: string, name: string): WorldWired {
   for j in 0..w.async_ifaces.len() {
     if w.async_ifaces[j] == iface {
-      let kind = 5;
+      let kind = watbin.AsyncImport;
       if lower_result_in_memory(lowers, iface, watbin.lowered_name(name)) {
-        kind = 6;
+        kind = watbin.AsyncReallocImport;
       }
       return WorldWired { ...w, kinds: w.kinds.append(kind), insts: w.insts.append(w.async_insts[j]), rts: w.rts.append(0) };
     }

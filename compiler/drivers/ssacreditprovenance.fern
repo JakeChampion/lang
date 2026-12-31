@@ -38,7 +38,7 @@ function merged(): () {
   let first = state("same", [ir.op_const_i32(1), ir.op_return()]);
   let other = state("same", [ir.op_const_i32(2), ir.op_return()]);
   let failed = irtables.LowerState { ...other, name: "failed", ok: false, why: "retained refusal", n_params: 1, n_locals: 4, str_slots: [0], dbg_slots: [0], dbg_names: ["partial"], dbg_types: ["string"] };
-  let fold = state("fold", [ir.op_const_i32(2), ir.op_const_i32(3), ir.op_bin("add", 0, false), ir.op_return()]);
+  let fold = state("fold", [ir.op_const_i32(2), ir.op_const_i32(3), ir.op_bin(ir.AddKind, 0, false), ir.op_return()]);
   let rows = [irtables.helper_outcome(other), irtables.helper_outcome(fold), irtables.helper_outcome(first), irtables.helper_outcome(failed), irtables.helper_outcome(irtables.LowerState { ...failed, ok: true, why: "" })];
   let cache = [irtables.lower_result(first), irtables.lower_result(other), irtables.lower_result(failed)];
   let m = ssarc.merge_helpers_mapped(cache, rows);
@@ -70,8 +70,8 @@ function merged(): () {
 function frame(): () {
   let ops = [
     ir.op_block(0), ir.op_loop(0), ir.op_load_local(1), ir.op_load_local(0), ir.op_str_len(),
-    ir.op_bin("lt_s", 0, false), ir.op_bin("not", 0, false), ir.op_brif(1), ir.op_load_local(1), ir.op_const_i32(1),
-    ir.op_bin("add", 0, false), ir.op_store_local(1), ir.op_br(0), ir.op_end(), ir.op_end(),
+    ir.op_bin(ir.LtSKind, 0, false), ir.op_bin(ir.NotKind, 0, false), ir.op_brif(1), ir.op_load_local(1), ir.op_const_i32(1),
+    ir.op_bin(ir.AddKind, 0, false), ir.op_store_local(1), ir.op_br(0), ir.op_end(), ir.op_end(),
   ];
   let h = irtables.LowerState { ...state("loop", ops), n_params: 1, n_locals: 2 };
   let m = ssarc.merge_helpers_mapped([], [irtables.helper_outcome(h)]);

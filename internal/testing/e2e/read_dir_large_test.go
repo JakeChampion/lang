@@ -28,14 +28,14 @@ function main(): i32 {
         a = a + 1;
     }
     let n: i32 = 0;
-    match (read_dir("d")) { Ok(ns) => { n = ns.len(); }, Err(_) => { return 3; } }
+    match (filesystem.entries("d")) { Ok(ns) => { n = ns.len(); }, Err(_) => { return 3; } }
     if (n < 4096) { return 4; }
     if (n > 4096) { return 5; }
     let m: i32 = 0;
-    match (read_dir_all("d")) { Ok(ns) => { m = ns.len(); }, Err(_) => { return 6; } }
+    match (filesystem.all_entries("d")) { Ok(ns) => { m = ns.len(); }, Err(_) => { return 6; } }
     if (m != 4098) { return 7; }
     let k: i32 = 0;
-    match (read_dir_ino("d")) {
+    match (filesystem.entries_ino("d")) {
         Ok(es) => {
             k = es.len();
             for e in es { if (e.ino == 0) { return 9; } }

@@ -121,6 +121,7 @@ true
 ```fern
 <<*>>=
 // This module gives the blocks of a content document of a book.
+import "core/cmp";
 import "std/css";
 import "std/f64";
 import "std/option";
@@ -526,15 +527,10 @@ struct Frame {
 
 // The state of the spaces of the open block: at the start of a line,
 // after a character that is not a space, and after a space that the
-// next character makes real. `S_MINE` is `S_SPACE` in the text that has
+// next character makes real. `OwnSpaceWaits` is `SpaceWaits` in the text that has
 // the space.
-const S_START: i32 = 0;
-
-const S_TEXT: i32 = 1;
-
-const S_SPACE: i32 = 2;
-
-const S_MINE: i32 = 3;
+@derive(cmp.Eq)
+enum Space { LineStart, AfterText, SpaceWaits, OwnSpaceWaits }
 
 // The state of a flow in work. `texts` has the values of the style, and
 // `lens` and `colors` have the length and the colour of each value that
@@ -582,7 +578,7 @@ struct Walk {
   places: i32[],
   open: bool,
   first: i32,
-  space: i32,
+  space: Space,
   word: bool,
   gap_style: i32,
   gap_link: i32,
@@ -1238,32 +1234,26 @@ function (w: Walk) placed(own f: Frame, up: Frame, m: Sides, inner: Sides): Fram
   Frame { ...f, left: up.left + m.left + inner.left + before, right: up.right + m.right + inner.right + free - before, width: given }
 }
 
-const D_NONE: i32 = 0;
-
-const D_INLINE: i32 = 1;
-
-const D_BLOCK: i32 = 2;
-
-const D_ITEM: i32 = 3;
-
-const D_CELL: i32 = 4;
-
-const D_CONTENTS: i32 = 5;
-
-const DISPLAYS: string[] = ["none", "inline", "block", "list-item", "table-cell", "contents", "table-caption", "flow-root", "table-column", "table-column-group"];
-
-const DISPLAY_KINDS: i32[] = [0, 1, 2, 3, 4, 5, 4, 4, 0, 0];
+// The kinds of box. An element with no box has the kind `NoBox`, and the
+// children of an element with the kind `Contents` take its place.
+@derive(cmp.Eq)
+enum Display { NoBox, Inline, Block, ListItem, Cell, Contents }
 
 // The kind of box of the element in work.
-function (w: Walk) display(): i32 {
+// One arm for each value of the property.
+// fern-lint: allow cyclomatic-complexity
+function (w: Walk) display(): Display {
   let text = w.given(P_DISPLAY);
   if text == "" || text.starts_with("inline") || text.starts_with("ruby") {
-    return D_INLINE;
+    return Inline;
   }
-  let Some(k) = DISPLAYS.index_of(text) else {
-    return D_BLOCK;
-  };
-  DISPLAY_KINDS[k]
+  match text {
+    "none" | "table-column" | "table-column-group" => NoBox,
+    "list-item" => ListItem,
+    "table-cell" | "table-caption" | "flow-root" => Cell,
+    "contents" => Contents,
+    _ => Block,
+  }
 }
 
 // The stronger of two breaks: a new page, then `avoid`, then none.
@@ -1273,19 +1263,19 @@ function stronger(a: i32, b: i32): i32 {
 
 // `w` at the top edge of the block `f` of the kind `kind`, and the frame
 // of the block.
-function (own w: Walk) block_top(own f: Frame, kind: i32): (Walk, Frame) {
+function (own w: Walk) block_top(own f: Frame, kind: Display): (Walk, Frame) {
   let up = w.stack[f.cont];
   let m = w.margins(f.rtl, f.size, up.width);
   let pad = w.paddings(f.rtl, f.size, up.width);
   let inner = Sides { top: pad.top.max(0.0) + w.border(0, f.size), right: pad.right.max(0.0) + w.border(1, f.size), bottom: pad.bottom.max(0.0) + w.border(2, f.size), left: pad.left.max(0.0) + w.border(3, f.size) };
-  let barrier = kind == D_CELL || w.has(P_OVERFLOW) && w.given(P_OVERFLOW) != "visible" && w.given(P_OVERFLOW) != "";
+  let barrier = kind == Cell || w.has(P_OVERFLOW) && w.given(P_OVERFLOW) != "visible" && w.given(P_OVERFLOW) != "";
   let avoid = BREAK_KINDS[w.pick(P_INSIDE, BREAKS, 0)] == B_AVOID;
   let boxed = w.placed(
     Frame {
       ...f,
       cont: w.stack.len(),
       block: true,
-      item: kind == D_ITEM,
+      item: kind == ListItem,
       bottom: m.bottom,
       solid: inner.bottom,
       barrier: barrier,
@@ -1386,7 +1376,7 @@ function (own w: Walk) closed(): Walk {
     return w;
   }
   let from = w.first;
-  let at = Walk { ...w, open: false, space: S_START, word: false };
+  let at = Walk { ...w, open: false, space: LineStart, word: false };
   if from == at.runs.len() {
     return at;
   }
@@ -1399,7 +1389,7 @@ function (own w: Walk) opened(): Walk {
   if w.open {
     return w;
   }
-  Walk { ...w, open: true, first: w.runs.len(), space: S_START, word: false }
+  Walk { ...w, open: true, first: w.runs.len(), space: LineStart, word: false }
 }
 ```
 
@@ -1407,7 +1397,7 @@ function (own w: Walk) opened(): Walk {
 
 White space collapses as CSS Text tells in section 4.1. A space, a tab and a line feed are white space. A sequence of them is one space, and it goes at the start and at the end of a line. The sequence can be in more than one element: the space of `a <b> b</b>` is in the first text.
 
-Thus a space is not written when the walk reads it. `S_SPACE` tells that a space waits, and the next character that is not a space writes it first. The space has the style and the link of the text that had its first character. Thus a line under a link does not go under a space after the link.
+Thus a space is not written when the walk reads it. `SpaceWaits` tells that a space waits, and the next character that is not a space writes it first. The space has the style and the link of the text that had its first character. Thus a line under a link does not go under a space after the link.
 
 ```fern
 <<text>>=
@@ -1499,11 +1489,11 @@ function (own w: Walk) joined(): Walk {
 
 // `w` with the space that waits.
 function (own w: Walk) spaced(): Walk {
-  if w.space != S_SPACE {
+  if w.space != SpaceWaits {
     return w;
   }
   let at = w.joined();
-  Walk { ...at, space: S_TEXT }
+  Walk { ...at, space: AfterText }
 }
 
 // `w` with the bytes `s[from:to]` of the node `node`, and each sequence
@@ -1516,25 +1506,25 @@ function (own w: Walk) collapsed(s: string, from: i32, to: i32, node: i32): Walk
   let space = w.space;
   while i < to {
     if is_space(s[i]) {
-      space = if space == S_TEXT { S_MINE } else { space };
+      space = if space == AfterText { OwnSpaceWaits } else { space };
       i += 1;
       continue;
     }
-    if space == S_SPACE {
+    if space == SpaceWaits {
       w = w.joined();
     }
     start = if start < 0 { buf_len(h) } else { start };
-    if space == S_MINE {
+    if space == OwnSpaceWaits {
       buf_push_byte(h, 32);
     }
     let j = word_end(s, i).min(to);
     buf_push_range(h, s, i, j);
-    space = S_TEXT;
+    space = AfterText;
     i = j;
   }
   let top = w.stack.len() - 1;
-  if space == S_MINE {
-    w = Walk { ...w, space: S_SPACE, gap_style: w.stack[top].style, gap_link: w.stack[top].link, gap_node: node };
+  if space == OwnSpaceWaits {
+    w = Walk { ...w, space: SpaceWaits, gap_style: w.stack[top].style, gap_link: w.stack[top].link, gap_node: node };
   } else {
     w = Walk { ...w, space: space };
   }
@@ -1565,7 +1555,7 @@ function (own w: Walk) kept(s: string, node: i32): Walk {
   let at = w.spaced();
   let start = buf_len(at.h);
   buf_push(at.h, s);
-  let next = Walk { ...at, space: if s[s.len() - 1] == 10u8 { S_START } else { S_TEXT } };
+  let next = Walk { ...at, space: if s[s.len() - 1] == 10u8 { LineStart } else { AfterText } };
   next.run(start, node, -1)
 }
 
@@ -1575,7 +1565,7 @@ function (own w: Walk) line_break(n: i32): Walk {
   let at = w.opened().styled();
   let start = buf_len(at.h);
   buf_push_byte(at.h, 10);
-  let next = Walk { ...at, space: S_START, word: false };
+  let next = Walk { ...at, space: LineStart, word: false };
   next.run(start, n, -1)
 }
 
@@ -1738,7 +1728,7 @@ const OBJECT: string = "￼";
 
 // `w` with the picture of the element `n`: a block, or a run in the open
 // block.
-function (own w: Walk) picture(d: xml.Document, n: i32, up: Frame, kind: i32): Walk {
+function (own w: Walk) picture(d: xml.Document, n: i32, up: Frame, kind: Display): Walk {
   let c = w.stack[up.cont];
   let svg = d.has_local(n, "svg");
   let source = if svg { "" } else { d.attribute(n, "src").unwrap_or("") };
@@ -1746,7 +1736,7 @@ function (own w: Walk) picture(d: xml.Document, n: i32, up: Frame, kind: i32): W
   let k = w.pictures.len();
   let m = w.margins(up.rtl, up.size, c.width);
   let with = Walk { ...w, pictures: w.pictures.append(p) };
-  if kind != D_INLINE {
+  if kind != Inline {
     let at = with.closed().margin(m.top).boxed(m, false);
     let from = at.runs.len();
     return at.emitted(Picture, n, from, k).margin(m.bottom);
@@ -1754,7 +1744,7 @@ function (own w: Walk) picture(d: xml.Document, n: i32, up: Frame, kind: i32): W
   let at = with.opened().styled().spaced();
   let start = buf_len(at.h);
   buf_push(at.h, OBJECT);
-  let next = Walk { ...at, space: S_TEXT, word: false };
+  let next = Walk { ...at, space: AfterText, word: false };
   next.run(start, n, k)
 }
 
@@ -2011,7 +2001,7 @@ function replaced(d: xml.Document, n: i32): i32 {
 
 // `w` with the box of the element `n` that has no children in the flow:
 // a line break, a picture, a rule or the text of a `ruby` element.
-function (own w: Walk) atom(d: xml.Document, n: i32, what: i32, f: Frame, kind: i32): Walk {
+function (own w: Walk) atom(d: xml.Document, n: i32, what: i32, f: Frame, kind: Display): Walk {
   if what == 1 {
     return w.line_break(n);
   }
@@ -2030,10 +2020,10 @@ function (own w: Walk) entered(d: xml.Document, st: css.Styles, n: i32): (Walk, 
   let k = st.place_after(n, w.at);
   let read = w.read(st, k);
   let kind = read.display();
-  if kind == D_NONE {
+  if kind == NoBox {
     return (read, false);
   }
-  let level = kind != D_INLINE && kind != D_CONTENTS;
+  let level = kind != Inline && kind != Contents;
   let ready = if level { read.closed() } else { read };
   let up = ready.top();
   let own_frame = ready.inherited(up, n, bound(st.size_at(k)));
@@ -2051,7 +2041,7 @@ function (own w: Walk) entered(d: xml.Document, st: css.Styles, n: i32): (Walk, 
   }
   let style = f.list;
   let (edged, boxed) = at.block_top(f, kind);
-  let listed = if kind == D_ITEM { edged.item(d, n, style, up.cont) } else { edged };
+  let listed = if kind == ListItem { edged.item(d, n, style, up.cont) } else { edged };
   let based = listed.based + (if boxed.edged { 1 } else { 0 });
   (Walk { ...listed, stack: listed.stack.append(boxed), based: based }, true)
 }
@@ -2184,7 +2174,7 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
     places: none,
     open: false,
     first: 0,
-    space: S_START,
+    space: LineStart,
     word: false,
     gap_style: -1,
     gap_link: -1,

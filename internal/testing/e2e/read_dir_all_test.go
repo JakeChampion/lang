@@ -24,9 +24,9 @@ function main(): i32 {
     match (write_file("d/a.txt", "x")) { Err(_) => { return 2; }, Ok(_) => {} }
     match (write_file("d/b.txt", "y")) { Err(_) => { return 3; }, Ok(_) => {} }
     let all: string[] = [];
-    match (read_dir_all("d")) { Ok(ns) => { all = ns; }, Err(_) => { return 4; } }
+    match (filesystem.all_entries("d")) { Ok(ns) => { all = ns; }, Err(_) => { return 4; } }
     let plain: string[] = [];
-    match (read_dir("d")) { Ok(ns) => { plain = ns; }, Err(_) => { return 5; } }
+    match (filesystem.entries("d")) { Ok(ns) => { plain = ns; }, Err(_) => { return 5; } }
     if (plain.len() != 2) { return 6; }
     if (!has(plain, "a.txt")) { return 7; }
     if (!has(plain, "b.txt")) { return 8; }
@@ -49,7 +49,7 @@ __DOTS__
         k = k + 1;
     }
     if (j != plain.len()) { return 19; }
-    match (read_dir_all("no_such_dir")) { Ok(_) => { return 20; }, Err(_) => {} }
+    match (filesystem.all_entries("no_such_dir")) { Ok(_) => { return 20; }, Err(_) => {} }
     return 0;
 }
 `
@@ -119,11 +119,11 @@ function main(): i32 {
     match (filesystem.make_directories("d/sub")) { Ok(_) => {}, Err(_) => { return 1; } }
     match (write_file("d/a.txt", "x")) { Ok(_) => {}, Err(_) => { return 2; } }
     let all: string[] = [];
-    match (read_dir_all("d")) { Ok(es) => { all = es; }, Err(_) => { return 3; } }
+    match (filesystem.all_entries("d")) { Ok(es) => { all = es; }, Err(_) => { return 3; } }
     // a.txt, sub, "." and "..".
     if (all.len() != 4) { return 4; }
     match (remove_dir_all("d")) { Ok(_) => {}, Err(_) => { return 5; } }
-    match (read_dir_all("d")) { Ok(_) => { return 6; }, Err(_) => {} }
+    match (filesystem.all_entries("d")) { Ok(_) => { return 6; }, Err(_) => {} }
     return 0;
 }
 `

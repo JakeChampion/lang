@@ -654,6 +654,24 @@ pub function (img: Image) pixel(x: i32, y: i32): i32 {
   rgba(img.pixels[at] as i32, img.pixels[at + 1] as i32, img.pixels[at + 2] as i32, img.pixels[at + 3] as i32)
 }
 
+// The pixels of `img` in the rectangle x, y, w, h. The part of the
+// rectangle outside the image gives no pixel.
+pub function (img: Image) part(x: i32, y: i32, w: i32, h: i32): Image {
+  let left = x.max(0);
+  let top = y.max(0);
+  let wide = (x + w).min(img.width) - left;
+  let high = (y + h).min(img.height) - top;
+  if wide <= 0 || high <= 0 || img.pixels.len() < img.width * img.height * 4 {
+    return Image { width: 0, height: 0, pixels: [] };
+  }
+  let pixels: u8[] = [];
+  for row in top..top + high {
+    let from = (row * img.width + left) * 4;
+    pixels = pixels.concat(img.pixels[from:from + wide * 4]);
+  }
+  Image { width: wide, height: high, pixels: pixels }
+}
+
 // `img` at w by h pixels. Each pixel takes the four pixels of `img` nearest
 // to its centre, weighed by how near they are. A weight has 8 bits.
 pub function (img: Image) scaled(w: i32, h: i32): Image {

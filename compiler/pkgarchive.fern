@@ -41,7 +41,7 @@ pub function unpack_into(dir: string, raw: u8[]): string {
 
 function install(tmp: string, dir: string): string {
   let src = tmp;
-  match read_dir(tmp) {
+  match filesystem.entries(tmp) {
     Ok(names) => {
       if names.len() == 1 && util.is_dir(tmp + "/" + names[0]) {
         src = tmp + "/" + names[0];

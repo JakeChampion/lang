@@ -203,6 +203,26 @@ function test_picture_covers_its_box(): test.TestOutcome {
   test.assert_eq(got + " " + (fr.pixel(10, 10) == blue).to_string() + " " + (fr.pixel(25, 25) == blue).to_string(), "true true true true true")
 }
 
+// A Part fills its node with the pixels of its rectangle of the image. Its
+// key has the rectangle, so a different rectangle is a different frame.
+function test_part_fills_its_box(): test.TestOutcome {
+  let px: u8[] = [];
+  for i in 0..4 * 2 {
+    let left = i % 4 < 2;
+    px = px.append(if left { 255u8 } else { 0u8 }).append(0u8).append(if left { 0u8 } else { 255u8 }).append(255u8);
+  }
+  let img = draw.Image { width: 4, height: 2, pixels: px };
+  let blue = draw.rgb(0, 0, 255);
+  let fr = draw.offscreen(40, 40);
+  defer draw.release(fr);
+  fr.fill(0, 0, 40, 40, draw.rgb(0, 0, 0));
+  let left = scene.node(10, 10, 16, 8, scene.Part("p", img, 0, 0, 2, 2));
+  let right = scene.node(10, 20, 16, 8, scene.Part("p", img, 2, 0, 2, 2));
+  let c = scene.render(fr, fonts(), text.new_cache(), [left, right]);
+  let keys = scene.frame_key(scene.KEY_START, [left]) != scene.frame_key(scene.KEY_START, [scene.node(10, 10, 16, 8, scene.Part("p", img, 2, 0, 2, 2))]);
+  test.assert_eq(f"{count(fr, red())} {count(fr, blue)} {keys} " + scene.paint_key(right), "128 128 true part|p|2|0|2|2|16x8")
+}
+
 // The key of a frame is the same for the same nodes. It changes with the
 // place of a node, with its text, with what it says and with its action,
 // and a Custom counts by its key.
@@ -244,6 +264,7 @@ function main(): i32 {
   r = r.it("raster gives a transparent image", test_raster_gives_a_transparent_image);
   r = r.it("a custom paint draws in its box", test_custom_paint_gets_its_box);
   r = r.it("a picture covers its box", test_picture_covers_its_box);
+  r = r.it("a part of a picture fills its box", test_part_fills_its_box);
   r = r.it("the key of a frame follows what its nodes show, say and do", test_frame_key);
   r.finish()
 }

@@ -14,7 +14,7 @@ The executable example below is such an app.
 
 ### Elements
 
-`column` puts its elements one below the other, `row` puts them side by side, and `stack` puts them one over the other. `text` shows a text, which wraps at the width of its box. `fitted` makes a text of one line whose letters get smaller to fit its box. `wrapped` makes a row put the elements that do not fit on the next line. `picture` shows an image, and `canvas` shows what a function of the app draws. `box` is an empty rectangle, and `space` takes the room that is left.
+`column` puts its elements one below the other, `row` puts them side by side, and `stack` puts them one over the other. `text` shows a text, which wraps at the width of its box. `fitted` makes a text of one line whose letters get smaller to fit its box. `wrapped` makes a row put the elements that do not fit on the next line. `picture` shows an image, and `canvas` shows what a function of the app draws. `part` makes a picture show one rectangle of its image at the size of its box: the GPU scales the pixels from one texture of the image, so a pan or a zoom makes no new picture. `box` is an empty rectangle, and `space` takes the room that is left.
 
 Each element has a width and a height. `Hug` takes the size of what the element holds, and `Grow` takes a share of the room that is left. `Exact` is a size in dp. An element that hugs its height gives no room to an element in it that grows down: that element gets the height of what it holds. Thus a row is as high as its tallest element, and an element that grows across the row gets the height of the row. `square` makes an element the largest square that fits in its room, so a picture that grows keeps its shape on a short screen.
 
@@ -292,6 +292,9 @@ pub struct El[M] {
   // A picture or a canvas: the key of its pixels.
   key: string,
   image: Option[draw.Image],
+  // A picture of `part`: the left, the top, the width and the height of
+  // the pixels that it shows. A width of 0 is all of the image.
+  cut: (i32, i32, i32, i32),
   paint: Option[(draw.Frame, i32, i32, i32, i32) => ()],
   // A canvas of `tinted`: the paint for the color of the role `ink`.
   tint: Option[(i32) => (draw.Frame, i32, i32, i32, i32) => ()],
@@ -337,7 +340,7 @@ pub struct El[M] {
 }
 
 function element[M](kind: Kind, kids: El[M][]): El[M] {
-  El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: Start, stretch: false, justify: Start, spread: false, bg: Clear, radius: 0.0, edge: Clear, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: Ink, lines: 0, key: "", image: None, paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", ask: 0, secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false }
+  El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: Start, stretch: false, justify: Start, spread: false, bg: Clear, radius: 0.0, edge: Clear, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: Ink, lines: 0, key: "", image: None, cut: (0, 0, 0, 0), paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", ask: 0, secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false }
 }
 
 // The elements one below the other.
@@ -374,6 +377,13 @@ pub function text[M](s: string): El[M] {
 // pixels of the image.
 pub function picture[M](key: string, img: draw.Image): El[M] {
   El { ...element(Picture, []), key: key, image: Some(img) }
+}
+
+// The picture `e` with only the pixels of its image in the rectangle x, y,
+// w, h, at the size of the box of the element. The GPU scales the pixels,
+// so a different rectangle of the same image is not a new picture.
+pub function (e: El[M]) part(x: i32, y: i32, w: i32, h: i32): El[M] {
+  El { ...e, cut: (x, y, w, h) }
 }
 
 // What `paint` draws in the box that it gets as x, y, width and height.
@@ -1205,7 +1215,8 @@ function content[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
   }
   if e.kind == Picture {
     if let Some(img) = e.image {
-      return (img.width, img.height);
+      let (_, _, w, h) = e.cut;
+      return if w > 0 { (w, h) } else { (img.width, img.height) };
     }
     return (0, 0);
   }
@@ -1416,7 +1427,12 @@ function paints[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32): scene.No
     ns = ns.append(scene.node(x, y, w, h, scene.Outline(env.theme.color(e.edge), r, line)));
   }
   if let Some(img) = e.image {
-    ns = ns.append(scene.node(x, y, w, h, scene.Picture(e.key, img, r)));
+    let (left, top, wide, high) = e.cut;
+    if wide > 0 {
+      ns = ns.append(scene.node(x, y, w, h, scene.Part(e.key, img, left, top, wide, high)));
+    } else {
+      ns = ns.append(scene.node(x, y, w, h, scene.Picture(e.key, img, r)));
+    }
   }
   if let Some(f) = e.paint {
     ns = ns.append(scene.node(x, y, w, h, scene.Custom(e.key, 0, f)));

@@ -203,6 +203,9 @@ function gl_active_texture(unit: i32): ();
 @import("libGLESv2.so", "glTexParameteri")
 function gl_tex_parameter(target: i32, name: i32, value: i32): ();
 
+@import("libGLESv2.so", "glGetIntegerv")
+function gl_get_integer(name: i32, out: usize): ();
+
 @import("libGLESv2.so", "glPixelStorei")
 function gl_pixel_store(name: i32, value: i32): ();
 
@@ -865,7 +868,7 @@ pub function close(c: Canvas): () {
 
 ### `drawing`
 
-A texture keeps the nearest texel at each pixel, and its edges do not repeat. `texture` copies the frame, so the app can release the frame after the call. The scissor test keeps each draw to its band of rows, and to the columns that `columns` set. The rows of OpenGL go from the bottom, so the band is turned over first.
+A texture keeps the nearest texel at each pixel, and its edges do not repeat. `smooth` gives a texture the LINEAR filter, for a picture that the app draws at a different size. `most_side` gives the most pixels of one side of a texture. `texture` copies the frame, so the app can release the frame after the call. The scissor test keeps each draw to its band of rows, and to the columns that `columns` set. The rows of OpenGL go from the bottom, so the band is turned over first.
 
 ```fern
 <<drawing>>=
@@ -903,6 +906,31 @@ function upload(pixels: usize, width: i32, height: i32): Texture {
   gl_pixel_store(3317, 4);
   gl_tex_image(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
   Texture { id: id, width: width, height: height }
+}
+
+// `t` with the LINEAR filter. A draw at a different size then mixes the
+// four pixels that are nearest to each place.
+pub function (t: Texture) smooth(): Texture {
+  if t.id == 0 {
+    return t;
+  }
+  gl_bind_texture(GL_TEXTURE_2D, t.id);
+  gl_tex_parameter(GL_TEXTURE_2D, 10241, 9729);
+  gl_tex_parameter(GL_TEXTURE_2D, 10240, 9729);
+  t
+}
+
+// The most pixels of one side of a texture, or 0 with no current context.
+pub function most_side(): i32 {
+  let side = 0;
+  unsafe {
+    let out: usize = __alloc(8);
+    __store_i32(out, 0);
+    gl_get_integer(3379, out);
+    side = __load_i32(out);
+    __free(out, 8);
+  }
+  side
 }
 
 // Puts the pixels of the offscreen frame `f` in the texture `t`. The frame

@@ -48,7 +48,7 @@ pub function dump(pass: string, f: ssasem.Func, claims: i32[], facts: string): (
 }
 
 function element_access(ins: ssa.SInst): bool {
-  (ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index()) && ins.args.len() == 2 || ins.kind_tag == ssasem.with() && ins.args.len() == 3
+  (ins.kind_tag == ssa.ArrayGetSem || ins.kind_tag == ssa.StrIndexSem) && ins.args.len() == 2 || ins.kind_tag == ssa.WithSem && ins.args.len() == 3
 }
 
 function graph_text(f: ssasem.Func, claimed: bool[], facts: string): string {
@@ -58,9 +58,9 @@ function graph_text(f: ssasem.Func, claimed: bool[], facts: string): string {
     for ins in blk.insts {
       let ty = if ins.result >= 0 && ins.result < f.values.len() { type_code(f.values[ins.result]) } else { "-" };
       let mark = if element_access(ins) && claimed[ins.result] { "!" } else { "." };
-      let named = ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64 || ins.kind_tag == ssasem.call() || element_access(ins);
+      let named = ins.kind_tag == ssa.ConstIntIns || ins.kind_tag == ssa.ConstI64Ins || ins.kind_tag == ssa.CallSem || element_access(ins);
       let text = if named && ins.str != "" { ins.str } else { "-" };
-      out = out.append(mark + " " + n(ins.kind_tag) + " " + n(ins.result) + " " + ty + " " + (if ins.op == ast.NoOp { "none" } else { ast.binary_text(ins.op) }) + " " + n(ins.imm) + " " + list(ins.args) + " " + text + "\n");
+      out = out.append(mark + " " + ssa.kind_name(ins.kind_tag) + " " + n(ins.result) + " " + ty + " " + (if ins.op == ast.NoOp { "none" } else { ast.binary_text(ins.op) }) + " " + n(ins.imm) + " " + list(ins.args) + " " + text + "\n");
     }
     let t = blk.term;
     out = out.append("term " + ssa.term_name(t.kind_tag) + " " + n(t.cond) + " " + n(t.target) + " " + n(t.t) + " " + n(t.f) + " " + n(t.value) + " " + list(t.targets) + "\n");

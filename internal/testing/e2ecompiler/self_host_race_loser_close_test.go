@@ -12,7 +12,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const raceLoserSource = `import "std/async";
+const raceLoserSource = `import "std/filesystem";
+import "std/async";
 import "std/fetch";
 
 function parse(s: string): i32 {
@@ -29,7 +30,7 @@ function body_at(key: string, path: string): string {
     return "";
 }
 function open_fds(): i32 {
-    match (read_dir("/proc/self/fd")) { Ok(names) => { return names.len(); }, Err(_) => { return 0; } }
+    match (filesystem.entries("/proc/self/fd")) { Ok(names) => { return names.len(); }, Err(_) => { return 0; } }
 }
 
 function main(): i32 {
