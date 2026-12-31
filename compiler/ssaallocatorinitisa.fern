@@ -1,3 +1,4 @@
+import "./ssainstruction" as instruction;
 import "./ssacapacityisa" as isa;
 import "./ssadecrementtext" as text;
 import "./ssainlineuniqueisa" as registers;
@@ -6,7 +7,7 @@ import "std/string";
 
 function decode(line: string, unknown: isa.Op): isa.Op {
   if line == "syscall" {
-    return isa.Op { ...unknown, kind: 37 };
+    return isa.Op { ...unknown, kind: instruction.SyscallIns };
   }
   let at = 0;
   while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
@@ -34,13 +35,13 @@ function wide_move(a: string, b: string, unknown: isa.Op): isa.Op {
   if !util.is_decimal_i64(literal) {
     return unknown;
   }
-  return isa.Op { ...unknown, kind: 36, width: 64, destination: dst, symbol: literal };
+  return isa.Op { ...unknown, kind: instruction.MoveAbsoluteIns, width: 64, destination: dst, symbol: literal };
 }
 
 function self_xor(name: string, a: string, b: string, unknown: isa.Op): isa.Op {
   let src = registers.reg(a, false, 32);
   let dst = registers.reg(b, false, 32);
-  return if name == "xorl" && src >= 0 && src == dst { isa.Op { ...unknown, kind: 38, width: 32, source: src, destination: dst } } else { unknown };
+  return if name == "xorl" && src >= 0 && src == dst { isa.Op { ...unknown, kind: instruction.ZeroRegisterIns, width: 32, source: src, destination: dst } } else { unknown };
 }
 
 pub function program(output: string): isa.Program {
@@ -55,7 +56,7 @@ pub function program(output: string): isa.Program {
   let ops: isa.Op[] = [];
   let i = 0;
   for op in old.ops {
-    ops = ops.append(if op.kind == 0 { decode(selected.lines[i], op) } else { op });
+    ops = ops.append(if op.kind == instruction.UnknownIns { decode(selected.lines[i], op) } else { op });
     i += 1;
   }
   return isa.Program { ops: ops, error: "" };

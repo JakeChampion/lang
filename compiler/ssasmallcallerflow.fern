@@ -7,10 +7,17 @@ import "./typeinfo";
 import "./ssasem";
 import "./util";
 import "./passing";
+import "core/cmp";
 
-pub struct Value { kind: i32, identity: i32 }
+@derive(cmp.Eq)
+pub enum ScalarSource { ConstantValue, ParameterValue, ObjectValue, UnknownValue }
 
-pub struct Event { kind: i32, allocation: i32, fields: Value[] }
+pub struct Value { kind: ScalarSource, identity: i32 }
+
+@derive(cmp.Eq)
+pub enum CallEvent { Construct, Release }
+
+pub struct Event { kind: CallEvent, allocation: i32, fields: Value[] }
 
 pub struct Relation { events: Event[], result: Value, words: i32, error: string }
 
@@ -18,12 +25,12 @@ struct Object { fields: Value[], live: bool }
 
 struct State { ids: i32[], values: Value[], objects: Object[], events: Event[], params: bool[], ok: bool }
 
-function value(kind: i32, identity: i32): Value {
+function value(kind: ScalarSource, identity: i32): Value {
   return Value { kind: kind, identity: identity };
 }
 
 function failure(message: string): Relation {
-  return Relation { events: [], result: value(3, 0), words: 0, error: message };
+  return Relation { events: [], result: value(UnknownValue, 0), words: 0, error: message };
 }
 
 function abi(row: ssaprepare.Emitted): bool {
@@ -53,16 +60,16 @@ function parameters(c: ssasem.Contract): bool {
 }
 
 function live(s: State, v: Value): bool {
-  return v.kind == 2 && v.identity >= 0 && v.identity < s.objects.len() && s.objects[v.identity].live;
+  return v.kind == ObjectValue && v.identity >= 0 && v.identity < s.objects.len() && s.objects[v.identity].live;
 }
 
 function read(s: State, id: i32): Value {
   let at = util.index_of_i32(s.ids, id);
-  return if at < 0 { value(3, 0) } else { s.values[at] };
+  return if at < 0 { value(UnknownValue, 0) } else { s.values[at] };
 }
 
 function scalar(v: Value): bool {
-  return v.kind == 0 || v.kind == 1;
+  return v.kind == ConstantValue || v.kind == ParameterValue;
 }
 
 function define(s: State, result: Value): State {
@@ -73,7 +80,7 @@ function parameter(s: State, op: ssa.SInst): State {
   if op.args.len() != 0 || op.str != "" || op.imm < 0 || op.imm >= s.params.len() || s.params[op.imm] {
     return State { ...s, ok: false };
   }
-  return define(State { ...s, params: s.params.with(op.imm, true) }, value(1, op.imm));
+  return define(State { ...s, params: s.params.with(op.imm, true) }, value(ParameterValue, op.imm));
 }
 
 function allocate(s: State, args: Value[], words: i32): State {
@@ -86,8 +93,8 @@ function allocate(s: State, args: Value[], words: i32): State {
     }
   }
   let id = s.objects.len();
-  let event = Event { kind: 0, allocation: id, fields: args };
-  return define(State { ...s, objects: s.objects.append(Object { fields: args, live: true }), events: s.events.append(event) }, value(2, id));
+  let event = Event { kind: Construct, allocation: id, fields: args };
+  return define(State { ...s, objects: s.objects.append(Object { fields: args, live: true }), events: s.events.append(event) }, value(ObjectValue, id));
 }
 
 function release(s: State, args: Value[]): State {
@@ -96,8 +103,8 @@ function release(s: State, args: Value[]): State {
   }
   let id = args[0].identity;
   let object = Object { ...s.objects[id], live: false };
-  let event = Event { kind: 1, allocation: id, fields: [] };
-  return define(State { ...s, objects: s.objects.with(id, object), events: s.events.append(event) }, value(3, 0));
+  let event = Event { kind: Release, allocation: id, fields: [] };
+  return define(State { ...s, objects: s.objects.with(id, object), events: s.events.append(event) }, value(UnknownValue, 0));
 }
 
 function load(s: State, op: ssa.SInst, args: Value[]): State {
@@ -116,7 +123,7 @@ function operation(s: State, op: ssa.SInst, args: Value[], name: string, words: 
     return define(s, args[0]);
   }
   if op.kind_tag == ssa.CONST_INT && args.len() == 0 && op.str == "" {
-    return define(s, value(0, op.imm));
+    return define(s, value(ConstantValue, op.imm));
   }
   if op.kind_tag == ssa.LD_AT {
     return load(s, op, args);

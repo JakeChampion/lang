@@ -1,4 +1,6 @@
 // Register arithmetic, instruction dispatch and control flow for both string release proofs.
+import "./ssaholding" as holding;
+import "./ssainstruction" as instruction;
 import "./ssareleasestate" as shared;
 pub use "./ssareleasestate".{Word, State, initial, identity, numeric_half, same_word, write, pointer, extent, put};
 import "./ssaaffinehalf" as half;
@@ -13,16 +15,16 @@ pub function zero(r: value.Interval): half.Half {
 
 pub function numeric(r: value.Interval, v: value.Value): shared.Word {
   if !value.valid(r, v) {
-    return shared.identity(0, 0);
+    return shared.identity(holding.UnknownWord, 0);
   }
   let lo = value.lower(r, v);
   let hi = value.upper(r, v);
-  let high = if lo.high == hi.high { shared.numeric_half(value.number(r, hi.high)) } else { half.Half { kind: 1, identity: 0, part: 1, number: v } };
+  let high = if lo.high == hi.high { shared.numeric_half(value.number(r, hi.high)) } else { half.Half { kind: holding.NumberWord, identity: 0, part: 1, number: v } };
   return shared.from_halves(shared.numeric_half(v), high);
 }
 
 pub function number(r: value.Interval, w: shared.Word, width: i32): value.Value {
-  if w.low.kind != 1 || w.low.part != 0 || !value.valid(r, w.low.number) {
+  if w.low.kind != holding.NumberWord || w.low.part != 0 || !value.valid(r, w.low.number) {
     return value.unknown();
   }
   if width == 32 {
@@ -45,7 +47,7 @@ pub function arithmetic(s: shared.State, r: value.Interval, op: isa.Op): shared.
   if !value.valid(r, b) || b.factor != 0 || b.residue != 0 {
     return shared.State { ...s, ok: false };
   }
-  let v = value.add(r, a, if op.kind == 9 { -b.offset } else { b.offset });
+  let v = value.add(r, a, if op.kind == instruction.SubtractIns { -b.offset } else { b.offset });
   let result = if op.width == 32 { value.zero32(r, v) } else { v };
   return shared.write(shared.State { ...s, flags: condition.unknown_flags() }, op.destination, numeric(r, result));
 }
@@ -60,7 +62,7 @@ pub function positive_signed(r: value.Interval, v: value.Value, width: i32): boo
 
 pub function byte_test(s: shared.State, op: isa.Op): shared.State {
   let w = s.regs[op.source];
-  if !shared.pointer(w, 6) || op.immediate > 7 {
+  if !shared.pointer(w, holding.ObjectWord) || op.immediate > 7 {
     return shared.State { ...s, flags: condition.unknown_flags() };
   }
   let low = (w.low.identity % 8 + 8) % 8;
@@ -100,10 +102,10 @@ pub function store(s: shared.State, r: value.Interval, at: i32, width: i32, w: s
 
 function movement(s: shared.State, r: value.Interval, op: isa.Op, ops: Instructions): shared.State {
   return match op.kind {
-    2 => shared.write(s, op.destination, narrowed(r, s.regs[op.source], op.width)),
-    3 => shared.write(s, op.destination, read(s, r, ops.address(s, r, op), op.width)),
-    4 => store(s, r, ops.address(s, r, op), op.width, s.regs[op.source], ops.heap_store),
-    5 => shared.write(s, op.destination, narrowed(r, numeric(r, value.number(r, op.immediate as i64)), op.width)),
+    instruction.MoveIns => shared.write(s, op.destination, narrowed(r, s.regs[op.source], op.width)),
+    instruction.LoadIns => shared.write(s, op.destination, read(s, r, ops.address(s, r, op), op.width)),
+    instruction.StoreIns => store(s, r, ops.address(s, r, op), op.width, s.regs[op.source], ops.heap_store),
+    instruction.MoveImmediateIns => shared.write(s, op.destination, narrowed(r, numeric(r, value.number(r, op.immediate as i64)), op.width)),
     _ => ops.stack_step(s, r, op),
   };
 }
@@ -119,44 +121,44 @@ function lea(s: shared.State, r: value.Interval, op: isa.Op, ops: Instructions):
 }
 
 function extended(s: shared.State, r: value.Interval, pc: i32, op: isa.Op, ops: Instructions): shared.State {
-  if op.kind == 19 && op.symbol == "__fern_freelist" && op.width == 64 {
-    return shared.write(s, op.destination, shared.identity(7, 0));
+  if op.kind == instruction.SymbolAddressIns && op.symbol == "__fern_freelist" && op.width == 64 {
+    return shared.write(s, op.destination, shared.identity(holding.FreeListWord, 0));
   }
-  if op.kind == 22 {
+  if op.kind == instruction.StoreImmediateIns {
     return store(s, r, ops.address(s, r, op), op.width, numeric(r, value.number(r, op.immediate as i64)), ops.heap_store);
   }
-  if op.kind == 23 || op.kind == 27 {
+  if op.kind == instruction.Test32Ins || op.kind == instruction.Test64Ins {
     return ops.test(s, r, op);
   }
-  if op.kind == 26 {
+  if op.kind == instruction.Test8Ins {
     return byte_test(s, op);
   }
-  if op.kind == 21 {
+  if op.kind == instruction.ShiftRightIns {
     return shift(s, r, op);
   }
-  if op.kind == 25 {
+  if op.kind == instruction.CallIns {
     return ops.dependency_call(s, r, pc, op);
   }
   return shared.State { ...s, ok: false };
 }
 
 function step(s: shared.State, r: value.Interval, pc: i32, op: isa.Op, ops: Instructions): shared.State {
-  if op.kind == 1 {
+  if op.kind == instruction.LabelIns {
     return s;
   }
-  if op.kind >= 2 && op.kind <= 7 {
+  if instruction.moves_data(op.kind) {
     return movement(s, r, op, ops);
   }
-  if op.kind == 9 || op.kind == 10 {
+  if op.kind == instruction.SubtractIns || op.kind == instruction.AddIns {
     return arithmetic(s, r, op);
   }
-  if op.kind == 15 {
+  if op.kind == instruction.LeaIns {
     return lea(s, r, op, ops);
   }
-  if op.kind == 16 {
+  if op.kind == instruction.CompareImmediateIns {
     return ops.comparison(s, r, op);
   }
-  if op.kind >= 28 && op.kind <= 30 {
+  if op.kind == instruction.CompareIns || op.kind == instruction.LoadGlobalIns || op.kind == instruction.CompareGlobalIns {
     return ops.heap_operation(s, r, op);
   }
   return extended(s, r, pc, op, ops);
@@ -184,10 +186,10 @@ pub function path(p: isa.ArrayProgram, r: value.Interval, register_entry: bool, 
       s = unguarded(s, original, r);
     }
     let op = p.ops[pc];
-    if op.kind == 18 {
+    if op.kind == instruction.RetIns {
       return s.ok && (!register_entry || visited[p.unguarded_entry]) && finished(s, r, register_entry);
     }
-    if op.kind == 17 {
+    if op.kind == instruction.BranchIns {
       let taken = condition.branch(s.flags, op.condition);
       if taken < 0 {
         return false;

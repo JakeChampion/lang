@@ -17,7 +17,7 @@ function empty(): heap.Heap {
   return heap.Heap { base: 65536 as i64, cursor: 65536 as i64, end: 17179934720 as i64, head: 0 as i64, blocks: [] };
 }
 
-function action(kind: i32, address: i64, generation: i32): heap.Action {
+function action(kind: heap.HeapAction, address: i64, generation: i32): heap.Action {
   return heap.Action { kind: kind, address: address, generation: generation };
 }
 
@@ -41,31 +41,30 @@ function bounds(c: i32): () {
     require(!heap.valid(c, heap.Heap { ...h, cursor: cursor }), "cursor bounds");
   }
   let full = heap.Heap { ...h, cursor: h.end };
-  require(heap.valid(c, full) && !heap.trace(c, full, [action(0, h.end, 1)]), "opaque prefix and exhausted bump");
+  require(heap.valid(c, full) && !heap.trace(c, full, [action(heap.TakeBlock, h.end, 1)]), "opaque prefix and exhausted bump");
   let last = heap.Heap { ...h, cursor: h.end - 8 as i64 * ((c + 2) as i64) };
-  require(heap.trace(c, last, [action(0, last.cursor, 1), action(1, last.cursor, 1), action(0, last.cursor, 2)]), "last exact interval then recycle");
+  require(heap.trace(c, last, [action(heap.TakeBlock, last.cursor, 1), action(heap.GiveBlock, last.cursor, 1), action(heap.TakeBlock, last.cursor, 2)]), "last exact interval then recycle");
   let high = 140720308486136 as i64;
   let canonical = heap.Heap { ...h, base: high, cursor: high, end: high + 17179869184 as i64 };
-  require(heap.trace(c, canonical, [action(0, high, 1), action(1, high, 1)]), "upper low-canonical mapping");
+  require(heap.trace(c, canonical, [action(heap.TakeBlock, high, 1), action(heap.GiveBlock, high, 1)]), "upper low-canonical mapping");
 }
 
 function sequences(c: i32): () {
   let h = empty();
   let p = h.base;
   let q = p + 8 as i64 * ((c + 2) as i64);
-  let alloc = action(0, p, 1);
-  let free = action(1, p, 1);
-  require(heap.trace(c, h, [alloc, free, action(0, p, 2), action(1, p, 2)]), "capacity restored after link overwrite");
-  require(heap.trace(c, h, [alloc, action(0, q, 1), free, action(1, q, 1), action(0, q, 2), action(0, p, 2)]), "current LIFO heads with live neighbors");
-  require(!heap.trace(c, h, [alloc, action(0, q, 1), free, action(1, q, 1), action(0, p, 2)]), "stale head");
+  let alloc = action(heap.TakeBlock, p, 1);
+  let free = action(heap.GiveBlock, p, 1);
+  require(heap.trace(c, h, [alloc, free, action(heap.TakeBlock, p, 2), action(heap.GiveBlock, p, 2)]), "capacity restored after link overwrite");
+  require(heap.trace(c, h, [alloc, action(heap.TakeBlock, q, 1), free, action(heap.GiveBlock, q, 1), action(heap.TakeBlock, q, 2), action(heap.TakeBlock, p, 2)]), "current LIFO heads with live neighbors");
+  require(!heap.trace(c, h, [alloc, action(heap.TakeBlock, q, 1), free, action(heap.GiveBlock, q, 1), action(heap.TakeBlock, p, 2)]), "stale head");
   require(!heap.trace(c, h, [free]), "unowned release");
   require(!heap.trace(c, h, [alloc, free, free]), "copied handle cannot duplicate credit");
-  require(!heap.trace(c, h, [alloc, free, action(0, p, 2), free]), "old generation after reuse");
-  require(!heap.trace(c, h, [alloc, free, action(0, p, 1)]), "generation must advance");
-  require(!heap.trace(c, h, [action(0, p, 2)]), "fresh generation");
-  require(!heap.trace(c, h, [action(0, p + 8, 1)]), "fresh address");
-  require(!heap.trace(c, h, [alloc, action(1, p + 8, 1)]), "interior alias");
-  require(!heap.trace(c, h, [action(2, p, 1)]), "unknown action");
+  require(!heap.trace(c, h, [alloc, free, action(heap.TakeBlock, p, 2), free]), "old generation after reuse");
+  require(!heap.trace(c, h, [alloc, free, action(heap.TakeBlock, p, 1)]), "generation must advance");
+  require(!heap.trace(c, h, [action(heap.TakeBlock, p, 2)]), "fresh generation");
+  require(!heap.trace(c, h, [action(heap.TakeBlock, p + 8, 1)]), "fresh address");
+  require(!heap.trace(c, h, [alloc, action(heap.GiveBlock, p + 8, 1)]), "interior alias");
 }
 
 function lists(c: i32): () {
@@ -76,7 +75,7 @@ function lists(c: i32): () {
   let a = block(p, q, false);
   let b = block(q, 0 as i64, false);
   let list = heap.Heap { ...h, cursor: q + size, head: p, blocks: [a, b] };
-  require(heap.valid(c, list) && heap.trace(c, list, [action(0, p, 2), action(0, q, 2), action(1, p, 2)]), "initial free list");
+  require(heap.valid(c, list) && heap.trace(c, list, [action(heap.TakeBlock, p, 2), action(heap.TakeBlock, q, 2), action(heap.GiveBlock, p, 2)]), "initial free list");
   require(heap.valid(c, heap.Heap { ...list, blocks: [b, a] }), "unordered representation");
   require(!heap.valid(c, heap.Heap { ...list, blocks: [a, b, a] }), "duplicate membership extent");
   require(!heap.valid(c, heap.Heap { ...list, head: q }), "unreachable free member");
@@ -87,7 +86,7 @@ function lists(c: i32): () {
   require(!heap.valid(c, heap.Heap { ...list, blocks: [heap.Block { ...a, rc: 1 }, b] }), "free count");
   require(!heap.valid(c, heap.Heap { ...list, blocks: [heap.Block { ...a, generation: 0 }, b] }), "invalid generation");
   let exhausted = heap.Heap { ...list, blocks: [heap.Block { ...a, generation: 2147483647 }, b] };
-  require(heap.valid(c, exhausted) && !heap.trace(c, exhausted, [action(0, p, -2147483648)]), "generation overflow refuses");
+  require(heap.valid(c, exhausted) && !heap.trace(c, exhausted, [action(heap.TakeBlock, p, -2147483648)]), "generation overflow refuses");
 }
 
 function live_blocks(c: i32): () {
@@ -95,7 +94,7 @@ function live_blocks(c: i32): () {
   let size = 8 as i64 * ((c + 2) as i64);
   let b = block(h.base, c as i64, true);
   let live = heap.Heap { ...h, cursor: h.base + size, blocks: [b] };
-  require(heap.valid(c, live) && heap.trace(c, live, [action(1, b.address, 1), action(0, b.address, 2)]), "initial live credit");
+  require(heap.valid(c, live) && heap.trace(c, live, [action(heap.GiveBlock, b.address, 1), action(heap.TakeBlock, b.address, 2)]), "initial live credit");
   require(!heap.valid(c, heap.Heap { ...live, head: b.address }), "live list member");
   for count in [-1, 0, 2, 2147483647] {
     require(!heap.valid(c, heap.Heap { ...live, blocks: [heap.Block { ...b, rc: count }] }), "unsupported live credit count");
@@ -128,11 +127,11 @@ pub function run(output: ssaprepare.Output): () {
   lists(c);
   live_blocks(c);
   let h = empty();
-  let actions = [action(0, h.base, 1), action(1, h.base, 1), action(0, h.base, 2), action(1, h.base, 2)];
+  let actions = [action(heap.TakeBlock, h.base, 1), action(heap.GiveBlock, h.base, 1), action(heap.TakeBlock, h.base, 2), action(heap.GiveBlock, h.base, 2)];
   native_release(output.text);
   require(heap.check(output, "parent", h, actions), "same-output conditional sequence");
   let damaged = output.text.split("movq %rdx, (%r8,%rcx,8)").join("movq %rax, (%r8,%rcx,8)");
   require(damaged != output.text && chain.record(ssaprepare.Output { ...output, text: damaged }, "parent"), "constructor alone survives release corruption");
   require(!heap.check(ssaprepare.Output { ...output, text: damaged }, "parent", h, actions), "release dependency binds same output");
-  require(!heap.check(output, "parent", h, actions.append(action(1, h.base, 2))), "instruction proof cannot rescue reused credit");
+  require(!heap.check(output, "parent", h, actions.append(action(heap.GiveBlock, h.base, 2))), "instruction proof cannot rescue reused credit");
 }

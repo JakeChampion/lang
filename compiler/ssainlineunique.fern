@@ -37,12 +37,12 @@ function program(text: string, arm: bool): Program {
     let line = raw.trim();
     if line != "" {
       let name = "";
-      let decoded = isa.Op { kind: 30, a: "", b: "", target: "" };
+      let decoded = isa.Op { kind: isa.LabelStep, a: "", b: "", target: "" };
       if label(line) {
         name = slice_unchecked(line, 0, line.len() - 1).to_owned();
       } else {
         decoded = isa.decode(line, arm);
-        if decoded.kind == 0 {
+        if decoded.kind == isa.UnreadStep {
           return Program { ops: [], targets: [], ok: false };
         }
       }
@@ -61,7 +61,7 @@ function resolve(ops: isa.Op[], labels: string[]): Program {
   let targets: i32[] = [];
   for op in ops {
     let dest = -1;
-    if op.kind >= 20 && op.kind < 30 {
+    if isa.branches(op.kind) {
       dest = names.position(ix, op.target);
       if !label(op.target + ":") || dest < 0 {
         return Program { ops: [], targets: [], ok: false };
@@ -85,7 +85,7 @@ function path(p: Program, b: flow.Boundary, c: flow.Case): bool {
     }
     seen = seen.with(pc, true);
     let op = p.ops[pc];
-    if op.kind >= 20 && op.kind < 30 {
+    if isa.branches(op.kind) {
       let take = flow.branch(s, op, b, c);
       if take < 0 {
         return false;

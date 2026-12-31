@@ -142,16 +142,16 @@ function relations(output: ssaprepare.Output, f: ssa.SFunc, single: bool): () {
   let second = position(ops, 11, "parent", 1);
   let reordered = ops.with(release, ops[second]).with(second, ops[release]);
   let relation = flow.derive(replaced(output, with_ops(f, reordered)), "caller", "parent");
-  require(relation.error == "" && relation.events[1].kind == 0 && relation.events[2].kind == 1, "overlapping live allocations");
+  require(relation.error == "" && relation.events[1].kind == flow.Construct && relation.events[2].kind == flow.Release, "overlapping live allocations");
   let b = f.blocks[0];
   let literal = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: f.nvals, args: [], imm: -2147483647 - 1, str: "", counted: false };
   let constant = ssa.SFunc { ...f, nvals: f.nvals + 1, blocks: [ssa.SBlock { ...b, insts: ops.append(literal), term: ssa.STerm { ...b.term, value: f.nvals } }] };
   relation = flow.derive(replaced(output, constant), "caller", "parent");
-  require(relation.error == "" && relation.result.kind == 0 && relation.result.identity == -2147483647 - 1, "literal result");
+  require(relation.error == "" && relation.result.kind == flow.ConstantValue && relation.result.identity == -2147483647 - 1, "literal result");
   if !single {
     let load = position(ops, 40, "", 1);
     relation = flow.derive(replaced(output, with_ops(f, ops.with(load, ssa.SInst { ...ops[load], imm: 0 }))), "caller", "parent");
-    require(relation.error == "" && relation.result.kind == 1 && relation.result.identity == 1, "other selected field identity");
+    require(relation.error == "" && relation.result.kind == flow.ParameterValue && relation.result.identity == 1, "other selected field identity");
   }
 }
 
@@ -192,10 +192,10 @@ pub function run(): () {
     let relation = flow.derive(output, "caller", "parent");
     require(relation.error == "", "actual caller " + relation.error);
     require(relation.words == (if single { 1 } else { 2 }) && relation.events.len() == 4, "actual shape and events");
-    require(relation.result.kind == 1 && relation.result.identity == 0, "actual scalar return identity");
+    require(relation.result.kind == flow.ParameterValue && relation.result.identity == 0, "actual scalar return identity");
     let i = 0;
     for event in relation.events {
-      require(event.kind == i % 2 && event.allocation == i / 2, "actual event identity and order");
+      require(event.kind == (if i % 2 == 0 { flow.Construct } else { flow.Release }) && event.allocation == i / 2, "actual event identity and order");
       i += 1;
     }
     let f = retained.resolve(output, "caller").rows[0].body.formed.f;

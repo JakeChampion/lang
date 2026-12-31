@@ -1,3 +1,5 @@
+import "./ssaholding" as holding;
+import "./ssainstruction" as instruction;
 import "./ssareleasestate" as shared;
 import "./ssaaffinehalf" as half;
 import "./ssacondition" as condition;
@@ -9,7 +11,7 @@ import "./ssalargepushwideisa" as decoder;
 struct Flow { state: shared.State, next: i32 }
 
 function numeric_half(v: value.Value): half.Half {
-  return half.Half { kind: if v.factor < 0 { 0 } else { 1 }, identity: 0, part: 0, number: v };
+  return half.Half { kind: if v.factor < 0 { holding.UnknownWord } else { holding.NumberWord }, identity: 0, part: 0, number: v };
 }
 
 function zero(r: ranges.Interval): half.Half {
@@ -22,7 +24,7 @@ function nonnegative(r: ranges.Interval, v: value.Value): bool {
 
 function numeric(r: ranges.Interval, v: value.Value): shared.Word {
   if !value.valid(r, v) {
-    return shared.identity(0, 0);
+    return shared.identity(holding.UnknownWord, 0);
   }
   return shared.Word { low: numeric_half(value.zero32(r, v)), high: numeric_half(value.high32(r, v)), full: v };
 }
@@ -31,21 +33,21 @@ function number(r: ranges.Interval, w: shared.Word, width: i32): value.Value {
   if width == 64 && value.valid(r, w.full) {
     return w.full;
   }
-  if w.low.kind != 1 || !nonnegative(r, w.low.number) {
+  if w.low.kind != holding.NumberWord || !nonnegative(r, w.low.number) {
     return value.unknown();
   }
   if width == 32 {
     return w.low.number;
   }
-  return if w.high.kind == 1 { value.join32(r, w.low.number, w.high.number) } else { value.unknown() };
+  return if w.high.kind == holding.NumberWord { value.join32(r, w.low.number, w.high.number) } else { value.unknown() };
 }
 
 function initial_register(r: ranges.Interval, reg: i32, oversized: bool): shared.Word {
   return match reg {
-    4 => shared.identity(3, 0),
-    8 => shared.identity(8, 0),
-    6 => if oversized { shared.identity(7, 0) } else { numeric(r, value.original(r)) },
-    _ => shared.identity(2, reg),
+    4 => shared.identity(holding.StackWord, 0),
+    8 => shared.identity(holding.ObjectWord, 0),
+    6 => if oversized { shared.identity(holding.OversizedWord, 0) } else { numeric(r, value.original(r)) },
+    _ => shared.identity(holding.EntryRegisterWord, reg),
   };
 }
 
@@ -54,14 +56,14 @@ function initial(r: ranges.Interval, oversized: bool): shared.State {
   for reg in 0..16 {
     regs = regs.append(initial_register(r, reg, oversized));
   }
-  let head = shared.identity(6, 0);
-  let cells = [half.token(5, 0, 0), half.token(5, 0, 1), head.low, head.high, half.token(4, 0, 0), half.token(4, 0, 1)];
-  let state = shared.initial(regs, cells, false, 0);
+  let head = shared.identity(holding.ListHeadWord, 0);
+  let cells = [half.token(holding.EntryMemoryWord, 0, 0), half.token(holding.EntryMemoryWord, 0, 1), head.low, head.high, half.token(holding.ReturnWord, 0, 0), half.token(holding.ReturnWord, 0, 1)];
+  let state = shared.initial(regs, cells, false, shared.NoFamily);
   return shared.State { ...state, oversized: oversized };
 }
 
 function write(s: shared.State, r: ranges.Interval, reg: i32, w: shared.Word): shared.State {
-  let known = value.valid(r, w.full) || w.low.kind != 0 && w.high.kind != 0;
+  let known = value.valid(r, w.full) || w.low.kind != holding.UnknownWord && w.high.kind != holding.UnknownWord;
   return shared.State { ...s, regs: s.regs.with(reg, w), ok: s.ok && known };
 }
 
@@ -69,11 +71,11 @@ function narrowed(r: ranges.Interval, w: shared.Word, width: i32): shared.Word {
   if width == 64 {
     return w;
   }
-  return if w.low.kind == 1 { numeric(r, w.low.number) } else { shared.from_halves(w.low, zero(r)) };
+  return if w.low.kind == holding.NumberWord { numeric(r, w.low.number) } else { shared.from_halves(w.low, zero(r)) };
 }
 
 function slot(s: shared.State, r: ranges.Interval, op: isa.Op): bool {
-  if s.oversized || op.index < 0 || op.scale != 8 || !shared.same_word(s.regs[op.base], shared.identity(9, 0)) {
+  if s.oversized || op.index < 0 || op.scale != 8 || !shared.same_word(s.regs[op.base], shared.identity(holding.LargeListWord, 0)) {
     return false;
   }
   let index = number(r, s.regs[op.index], 64);
@@ -89,10 +91,10 @@ function address(s: shared.State, r: ranges.Interval, op: isa.Op): i32 {
     return -1;
   }
   let half = op.offset / 4;
-  if op.index < 0 && shared.same_word(s.regs[op.base], shared.identity(3, 0)) {
+  if op.index < 0 && shared.same_word(s.regs[op.base], shared.identity(holding.StackWord, 0)) {
     return 4 + half;
   }
-  if op.index < 0 && shared.same_word(s.regs[op.base], shared.identity(8, 0)) {
+  if op.index < 0 && shared.same_word(s.regs[op.base], shared.identity(holding.ObjectWord, 0)) {
     return half;
   }
   return if slot(s, r, op) { 2 + half } else { -1 };
@@ -100,11 +102,11 @@ function address(s: shared.State, r: ranges.Interval, op: isa.Op): i32 {
 
 function read(s: shared.State, r: ranges.Interval, at: i32, width: i32): shared.Word {
   if at < 0 {
-    return shared.identity(0, 0);
+    return shared.identity(holding.UnknownWord, 0);
   }
   let low = s.cells[at];
   let high = if width == 64 { s.cells[at + 1] } else { zero(r) };
-  let full = if low.kind == 1 && high.kind == 1 { value.join32(r, low.number, high.number) } else { value.unknown() };
+  let full = if low.kind == holding.NumberWord && high.kind == holding.NumberWord { value.join32(r, low.number, high.number) } else { value.unknown() };
   return shared.Word { low: low, high: high, full: full };
 }
 
@@ -121,16 +123,16 @@ function store(s: shared.State, at: i32, width: i32, w: shared.Word): shared.Sta
 }
 
 function movement(s: shared.State, r: ranges.Interval, op: isa.Op): shared.State {
-  if op.kind == 2 {
+  if op.kind == instruction.MoveIns {
     return write(s, r, op.destination, narrowed(r, s.regs[op.source], op.width));
   }
-  if op.kind == 3 {
+  if op.kind == instruction.LoadIns {
     return write(s, r, op.destination, read(s, r, address(s, r, op), op.width));
   }
-  if op.kind == 4 {
+  if op.kind == instruction.StoreIns {
     return store(s, address(s, r, op), op.width, s.regs[op.source]);
   }
-  if op.kind == 5 {
+  if op.kind == instruction.MoveImmediateIns {
     let w = numeric(r, value.number(r, op.immediate as i64));
     return write(s, r, op.destination, narrowed(r, w, op.width));
   }
@@ -164,35 +166,35 @@ function shift(r: ranges.Interval, v: value.Value, count: value.Value, left: boo
 }
 
 function shifted(s: shared.State, r: ranges.Interval, op: isa.Op): shared.State {
-  let count = if op.kind == 20 || op.kind == 21 { value.number(r, op.immediate as i64) } else { number(r, s.regs[1], 32) };
+  let count = if op.kind == instruction.ShiftLeftIns || op.kind == instruction.ShiftRightIns { value.number(r, op.immediate as i64) } else { number(r, s.regs[1], 32) };
   if !value.valid(r, count) || count.factor != 0 || count.offset < 0 as i64 {
     return shared.State { ...s, ok: false };
   }
   let masked = value.number(r, count.offset % (op.width as i64));
   let flags = if masked.offset == 0 { s.flags.order } else { condition.unknown_order() };
   let v = number(r, s.regs[op.destination], op.width);
-  let result = if masked.offset == 0 { narrowed(r, s.regs[op.destination], op.width) } else { numeric(r, shift(r, v, masked, op.kind == 13 || op.kind == 20)) };
+  let result = if masked.offset == 0 { narrowed(r, s.regs[op.destination], op.width) } else { numeric(r, shift(r, v, masked, op.kind == instruction.ShiftLeftByClIns || op.kind == instruction.ShiftLeftIns)) };
   return write(shared.with_order(s, flags), r, op.destination, result);
 }
 
 function calculated(s: shared.State, r: ranges.Interval, op: isa.Op): value.Value {
   let a = number(r, s.regs[op.destination], op.width);
-  if op.kind == 12 {
+  if op.kind == instruction.NegateIns {
     return value.negate(r, a);
   }
   let b = arithmetic_source(s, r, op);
-  if op.kind == 11 {
+  if op.kind == instruction.AndIns {
     return if op.width == 64 { value.mask(r, a, b) } else { value.unknown() };
   }
-  return add_sub(r, a, b, op.kind == 9, op.width);
+  return add_sub(r, a, b, op.kind == instruction.SubtractIns, op.width);
 }
 
 function arithmetic(s: shared.State, r: ranges.Interval, op: isa.Op): shared.State {
-  if op.kind == 13 || op.kind == 14 || op.kind == 20 || op.kind == 21 {
+  if op.kind == instruction.ShiftLeftByClIns || op.kind == instruction.ShiftRightByClIns || op.kind == instruction.ShiftLeftIns || op.kind == instruction.ShiftRightIns {
     return shifted(s, r, op);
   }
   let v = value.unknown();
-  if op.kind == 8 {
+  if op.kind == instruction.BitScanIns {
     let bit = value.bit_scan(r, number(r, s.regs[op.source], op.width));
     if bit >= 0 {
       v = value.number(r, bit as i64);
@@ -215,22 +217,22 @@ function lea(s: shared.State, r: ranges.Interval, op: isa.Op): shared.State {
 }
 
 function comparison(s: shared.State, r: ranges.Interval, op: isa.Op): shared.State {
-  if op.kind == 28 && op.width == 64 {
+  if op.kind == instruction.CompareIns && op.width == 64 {
     let a = s.regs[op.destination];
     let b = s.regs[op.source];
-    if a.low.kind != 0 && a.high.kind != 0 && shared.same_word(a, b) {
+    if a.low.kind != holding.UnknownWord && a.high.kind != holding.UnknownWord && shared.same_word(a, b) {
       return shared.with_order(s, condition.Comparison { less: 0, equal: 1, less_equal: 1 });
     }
-    if shared.same_word(a, shared.identity(6, 0)) && shared.same_word(b, shared.identity(8, 0)) || shared.same_word(a, shared.identity(8, 0)) && shared.same_word(b, shared.identity(6, 0)) {
+    if shared.same_word(a, shared.identity(holding.ListHeadWord, 0)) && shared.same_word(b, shared.identity(holding.ObjectWord, 0)) || shared.same_word(a, shared.identity(holding.ObjectWord, 0)) && shared.same_word(b, shared.identity(holding.ListHeadWord, 0)) {
       return shared.with_order(s, condition.Comparison { less: -1, equal: 0, less_equal: -1 });
     }
   }
-  let operand = if op.kind == 16 { op.source } else { op.destination };
-  let threshold = if op.kind == 16 { value.number(r, op.immediate as i64) } else { number(r, s.regs[op.source], op.width) };
+  let operand = if op.kind == instruction.CompareImmediateIns { op.source } else { op.destination };
+  let threshold = if op.kind == instruction.CompareImmediateIns { value.number(r, op.immediate as i64) } else { number(r, s.regs[op.source], op.width) };
   if !nonnegative(r, threshold) || threshold.factor != 0 {
     return shared.with_order(s, condition.unknown_order());
   }
-  if op.width == 64 && shared.same_word(s.regs[operand], shared.identity(7, 0)) && threshold.offset <= 17179869184 as i64 {
+  if op.width == 64 && shared.same_word(s.regs[operand], shared.identity(holding.OversizedWord, 0)) && threshold.offset <= 17179869184 as i64 {
     return shared.with_order(s, condition.Comparison { less: 0, equal: 0, less_equal: 0 });
   }
   let v = number(r, s.regs[operand], op.width);
@@ -241,26 +243,26 @@ function comparison(s: shared.State, r: ranges.Interval, op: isa.Op): shared.Sta
 }
 
 function step(s: shared.State, r: ranges.Interval, op: isa.Op): shared.State {
-  if op.kind == 1 {
+  if op.kind == instruction.LabelIns {
     return s;
   }
-  if op.kind >= 2 && op.kind <= 7 {
+  if instruction.moves_data(op.kind) {
     return movement(s, r, op);
   }
-  if op.kind >= 8 && op.kind <= 14 || op.kind == 20 || op.kind == 21 {
+  if instruction.computes(op.kind) || op.kind == instruction.ShiftLeftIns || op.kind == instruction.ShiftRightIns {
     return arithmetic(s, r, op);
   }
   return addressing_or_comparison(s, r, op);
 }
 
 function addressing_or_comparison(s: shared.State, r: ranges.Interval, op: isa.Op): shared.State {
-  if op.kind == 19 && op.width == 64 && op.symbol == "__fern_large_freelist" {
-    return write(s, r, op.destination, shared.identity(9, 0));
+  if op.kind == instruction.SymbolAddressIns && op.width == 64 && op.symbol == "__fern_large_freelist" {
+    return write(s, r, op.destination, shared.identity(holding.LargeListWord, 0));
   }
-  if op.kind == 15 {
+  if op.kind == instruction.LeaIns {
     return lea(s, r, op);
   }
-  if op.kind == 16 || op.kind == 28 {
+  if op.kind == instruction.CompareImmediateIns || op.kind == instruction.CompareIns {
     return comparison(s, r, op);
   }
   return shared.State { ...s, ok: false };
@@ -272,10 +274,10 @@ function final_register(s: shared.State, r: ranges.Interval, reg: i32): shared.W
   }
   if !s.oversized {
     if reg == 1 {
-      return shared.identity(6, 0);
+      return shared.identity(holding.ListHeadWord, 0);
     }
     if reg == 2 {
-      return shared.identity(9, 0);
+      return shared.identity(holding.LargeListWord, 0);
     }
   }
   return initial_register(r, reg, s.oversized);
@@ -287,19 +289,19 @@ function finished(s: shared.State, r: ranges.Interval): bool {
       return false;
     }
   }
-  let block = if s.oversized { shared.identity(5, 0) } else { shared.identity(6, 0) };
-  let head = if s.oversized { shared.identity(6, 0) } else { shared.identity(8, 0) };
+  let block = if s.oversized { shared.identity(holding.EntryMemoryWord, 0) } else { shared.identity(holding.ListHeadWord, 0) };
+  let head = if s.oversized { shared.identity(holding.ListHeadWord, 0) } else { shared.identity(holding.ObjectWord, 0) };
   let writes = if s.oversized { 0 } else { 1 };
-  return s.block_writes == writes && s.slot_writes == writes && shared.same_word(read(s, r, 0, 64), block) && shared.same_word(read(s, r, 2, 64), head) && shared.same_word(read(s, r, 4, 64), shared.identity(4, 0));
+  return s.block_writes == writes && s.slot_writes == writes && shared.same_word(read(s, r, 0, 64), block) && shared.same_word(read(s, r, 2, 64), head) && shared.same_word(read(s, r, 4, 64), shared.identity(holding.ReturnWord, 0));
 }
 
 function execute(s: shared.State, r: ranges.Interval, item: decoder.WideOp, pc: i32): Flow {
   let op = item.instruction;
-  if op.kind == 17 {
+  if op.kind == instruction.BranchIns {
     let taken = condition.unsigned_branch(s.flags.order, op.condition);
     return Flow { state: shared.State { ...s, ok: s.ok && taken >= 0 }, next: if taken == 1 { op.target } else { pc + 1 } };
   }
-  let next = if op.kind == 41 { write(s, r, op.destination, numeric(r, value.number(r, item.immediate))) } else { step(s, r, op) };
+  let next = if op.kind == instruction.MoveWideIns { write(s, r, op.destination, numeric(r, value.number(r, item.immediate))) } else { step(s, r, op) };
   return Flow { state: next, next: pc + 1 };
 }
 
@@ -316,7 +318,7 @@ function path(p: decoder.WideProgram, r: ranges.Interval, oversized: bool): bool
     }
     visited = visited.with(pc, true);
     let op = p.ops[pc];
-    if op.instruction.kind == 18 {
+    if op.instruction.kind == instruction.RetIns {
       return finished(s, r);
     }
     let flow = execute(s, r, op, pc);

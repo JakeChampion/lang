@@ -1,24 +1,36 @@
-pub struct Value { family: i32, delta: i32 }
+import "core/cmp";
+
+// Which counts a value starts from.
+@derive(cmp.Eq)
+pub enum CountFamily {
+  UnknownCount,
+  // The negative counts, which a release does not change.
+  PinnedCount,
+  // The counts from 2 up.
+  SharedCount,
+}
+
+pub struct Value { family: CountFamily, delta: i32 }
 
 pub struct Flags { zero: i32, negative: i32, carry: i32, overflow: i32, signed_less: i32 }
 
 struct Range { low: i64, high: i64 }
 
 pub function unknown(): Value {
-  return Value { family: 0, delta: 0 };
+  return Value { family: UnknownCount, delta: 0 };
 }
 
 pub function original(shared: bool): Value {
-  return Value { family: if shared { 2 } else { 1 }, delta: 0 };
+  return Value { family: if shared { SharedCount } else { PinnedCount }, delta: 0 };
 }
 
 pub function valid(v: Value): bool {
-  return v.family == 1 && v.delta == 0 || v.family == 2 && (v.delta == 0 || v.delta == -1);
+  return v.family == PinnedCount && v.delta == 0 || v.family == SharedCount && (v.delta == 0 || v.delta == -1);
 }
 
 pub function decrement(v: Value): Value {
-  if v.family == 2 && v.delta == 0 {
-    return Value { family: 2, delta: -1 };
+  if v.family == SharedCount && v.delta == 0 {
+    return Value { family: SharedCount, delta: -1 };
   }
   return unknown();
 }
@@ -28,11 +40,11 @@ pub function is_original(v: Value): bool {
 }
 
 pub function is_decremented(v: Value): bool {
-  return v.family == 2 && v.delta == -1;
+  return v.family == SharedCount && v.delta == -1;
 }
 
 function range(v: Value): Range {
-  if v.family == 1 {
+  if v.family == PinnedCount {
     return Range { low: -(2147483648 as i64), high: -(1 as i64) };
   }
   return Range { low: 2 as i64 + v.delta as i64, high: 2147483647 as i64 + v.delta as i64 };

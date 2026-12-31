@@ -88,7 +88,7 @@ function destinations(ops: isa.Op[], labels: string[]): Destinations {
   let ok = ix.duplicate < 0;
   for op in ops {
     let dest = -1;
-    if op.kind >= 20 && op.kind < 30 {
+    if isa.branches(op.kind) {
       dest = names.position(ix, op.target);
       if !op.target.starts_with(".L") || dest < 0 {
         ok = false;
@@ -100,7 +100,7 @@ function destinations(ops: isa.Op[], labels: string[]): Destinations {
 }
 
 function instruction(line: string, arm: bool): bool {
-  if line == "ret" || isa.decode(line, arm).kind > 0 {
+  if line == "ret" || isa.decode(line, arm).kind != isa.UnreadStep {
     return true;
   }
   if arm {
@@ -175,7 +175,7 @@ function step(s: flow.State, op: isa.Op, line: string, b: flow.Boundary, c: flow
   if isa.frame_slot(op.a, b.arm) || isa.frame_slot(op.b, b.arm) {
     return flow.State { ...s, ok: false };
   }
-  return if op.kind == 0 { boolean_op(s, line, b.arm) } else { flow.step(s, op, b, c) };
+  return if op.kind == isa.UnreadStep { boolean_op(s, line, b.arm) } else { flow.step(s, op, b, c) };
 }
 
 function path(p: Program, b: flow.Boundary, c: flow.Case, m: semantics.Meaning, register_entry: bool): bool {
@@ -207,7 +207,7 @@ function path(p: Program, b: flow.Boundary, c: flow.Case, m: semantics.Meaning, 
       pc += 1;
     } else {
       let op = p.ops[pc];
-      if op.kind >= 20 && op.kind < 30 {
+      if isa.branches(op.kind) {
         pc = branch_pc(p, pc, s, b, c);
       } else {
         s = step(s, op, line, b, c);

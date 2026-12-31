@@ -1,3 +1,4 @@
+import "../ssainstruction" as instruction;
 import "../asmcore";
 import "../asm_ir";
 import "../lexer";
@@ -24,7 +25,7 @@ function fixture(code: string): string {
 function sample(line: string): isa.Op {
   let p = isa.constructor_program(fixture(line), "__fn_parent");
   require(p.error == "" && p.register_entry == 2 && p.ops.len() == 6, "sample extent: " + line);
-  require(p.ops[0].kind == 1 && p.ops[1].kind == 31 && p.ops[4].kind == 18 && p.ops[5].kind == 31, "sample bounds: " + line);
+  require(p.ops[0].kind == instruction.LabelIns && p.ops[1].kind == instruction.CfiIns && p.ops[4].kind == instruction.RetIns && p.ops[5].kind == instruction.CfiIns, "sample bounds: " + line);
   return p.ops[3];
 }
 
@@ -64,20 +65,20 @@ function actual_operations(p: isa.ArrayProgram, body: text.Body): () {
   let shapes = 0;
   let i = 0;
   for op in p.ops {
-    require(op.kind > 0, "actual operation: " + body.lines[i]);
-    if op.kind == 25 {
+    require(op.kind != instruction.UnknownIns, "actual operation: " + body.lines[i]);
+    if op.kind == instruction.CallIns {
       require(op.symbol == asmcore.sized_rec_box(2), "actual dependency name");
       calls += 1;
     }
-    if op.kind == 4 || op.kind == 22 {
+    if op.kind == instruction.StoreIns || op.kind == instruction.StoreImmediateIns {
       actual_store(op, stores);
       stores += 1;
     }
-    if op.kind == 22 && op.width == 32 {
+    if op.kind == instruction.StoreImmediateIns && op.width == 32 {
       require(op.immediate >= 65536 && op.immediate % 65536 == 2, "actual shape tag");
       shapes += 1;
     }
-    if op.kind == 31 {
+    if op.kind == instruction.CfiIns {
       require(op.condition == body.lines[i], "CFI retained as data");
     }
     i += 1;
@@ -89,27 +90,27 @@ function stack_and_symbols(): () {
   let i = 0;
   for reg in registers.registers(false, 64) {
     let shape = sample("leaq .arbitrary_symbol(%rip), " + reg);
-    require(shape.kind == 19 && shape.width == 64 && shape.destination == i && shape.symbol == ".arbitrary_symbol", "symbol address " + reg);
+    require(shape.kind == instruction.SymbolAddressIns && shape.width == 64 && shape.destination == i && shape.symbol == ".arbitrary_symbol", "symbol address " + reg);
     let push = sample("pushq " + reg);
     let pop = sample("popq " + reg);
-    require(push.kind == 6 && push.source == i && pop.kind == 7 && pop.destination == i, "stack register " + reg);
+    require(push.kind == instruction.PushIns && push.source == i && pop.kind == instruction.PopIns && pop.destination == i, "stack register " + reg);
     i += 1;
   }
 }
 
 function move_operand(reg: string, suffix: string, width: i32, i: i32): () {
   let moved = sample("mov" + suffix + " " + reg + ", " + reg);
-  require(moved.kind == 2 && moved.width == width && moved.source == i && moved.destination == i, "move " + reg);
+  require(moved.kind == instruction.MoveIns && moved.width == width && moved.source == i && moved.destination == i, "move " + reg);
 }
 
 function load_operand(reg: string, suffix: string, width: i32, i: i32): () {
   let load = sample("mov" + suffix + " 16(%rsp), " + reg);
-  require(load.kind == 3 && load.width == width && load.base == 4 && load.offset == 16 && load.destination == i, "load " + reg);
+  require(load.kind == instruction.LoadIns && load.width == width && load.base == 4 && load.offset == 16 && load.destination == i, "load " + reg);
 }
 
 function store_operand(reg: string, suffix: string, width: i32, i: i32): () {
   let store = sample("mov" + suffix + " " + reg + ", -8(%rax)");
-  require(store.kind == 4 && store.width == width && store.base == 0 && store.offset == -8 && store.source == i, "store " + reg);
+  require(store.kind == instruction.StoreIns && store.width == width && store.base == 0 && store.offset == -8 && store.source == i, "store " + reg);
 }
 
 function operands(): () {
@@ -126,30 +127,30 @@ function operands(): () {
     }
   }
   let frame = sample("leaq -16(%rbp), %rsp");
-  require(frame.kind == 15 && frame.base == 5 && frame.destination == 4 && frame.offset == -16 && frame.index == -1, "frame address");
+  require(frame.kind == instruction.LeaIns && frame.base == 5 && frame.destination == 4 && frame.offset == -16 && frame.index == -1, "frame address");
   let call = sample("call\t__fern_rec_box");
-  require(call.kind == 25 && call.symbol == "__fern_rec_box", "allocation call syntax");
+  require(call.kind == instruction.CallIns && call.symbol == "__fern_rec_box", "allocation call syntax");
   for words in [1, 2, 255] {
     let sized = sample("call " + asmcore.sized_rec_box(words));
-    require(sized.kind == 25 && sized.symbol == asmcore.sized_rec_box(words), "sized allocation call syntax");
+    require(sized.kind == instruction.CallIns && sized.symbol == asmcore.sized_rec_box(words), "sized allocation call syntax");
   }
 }
 
 function unsupported(): () {
   for line in ["call __fern_alloc", "call __fern_capw", "call __fern_large_push", "call __fern_rec_box.r", "call *__fern_rec_box", "call __fern_rec_box+1", "call __fern_rec_box, %rax", "call __fern_rec_box_0", "call __fern_rec_box_256", "call __fern_rec_box_02", "call __fern_rec_box_", "call __fern_rec_box_2x", "leaq .S0+8(%rip), %rax", "leaq .S0(%rip,%rcx), %rax", "leal .S0(%rip), %eax", "leaq .S0(%rip), %eax", "leaq 123(%rip), %rax", "leaq (%rip), %rax", "leaq .S0@GOTPCREL(%rip), %rax", "leaq .S0(%rip), %rax, %rcx", "unknown_instruction", "leave"] {
-    require(sample(line).kind == 0, "unknown retained: " + line);
+    require(sample(line).kind == instruction.UnknownIns, "unknown retained: " + line);
   }
   for line in ["call __fern_rec_box", "call __fern_rec_box_2", "leaq .S0(%rip), %rax"] {
     let old = isa.program(".text\n__fern_capw:\n" + line + "\nret\n");
-    require(old.error == "" && old.ops[0].kind == 0, "capacity policy isolated");
+    require(old.error == "" && old.ops[0].kind == instruction.UnknownIns, "capacity policy isolated");
     let release = isa.array_program(".text\n__fn___fern_arr_dec:\n__fn___fern_arr_dec.r:\n" + line + "\nret\n__fn___fern_arr_dec.u:\n");
-    require(release.error == "" && release.ops[1].kind == 0, "array policy isolated");
+    require(release.error == "" && release.ops[1].kind == instruction.UnknownIns, "array policy isolated");
   }
 }
 
 function boundaries(): () {
   let cycle = isa.constructor_program(fixture(".Lagain:\njmp .Lagain"), "__fn_parent");
-  require(cycle.error == "" && cycle.ops[4].kind == 17 && cycle.ops[4].target == 3, "cycles remain data");
+  require(cycle.error == "" && cycle.ops[4].kind == instruction.BranchIns && cycle.ops[4].target == 3, "cycles remain data");
   let forward = isa.constructor_program(fixture("jmp .Lend\n.Lend:"), "__fn_parent");
   require(forward.error == "" && forward.ops[3].target == 4, "forward branch bound once");
   for code in ["jmp absent", "jmp __fn_other", ".Ltwice:\n.Ltwice:", ".cfi_startproc", ".data\n.text", ".unknown_directive"] {
@@ -160,9 +161,9 @@ function boundaries(): () {
     require(isa.constructor_program(fixture("movq %rax, %rax") + suffix, "__fn_parent").error != "", "closed namespace");
   }
   let unknown = isa.constructor_program(fixture("unknown_instruction"), "__fn_parent");
-  require(unknown.error == "" && unknown.ops[3].kind == 0, "not an effect certificate");
+  require(unknown.error == "" && unknown.ops[3].kind == instruction.UnknownIns, "not an effect certificate");
   let crlf = isa.constructor_program(fixture("movq %rax, %rax").split("\n").join("\r\n\t"), "__fn_parent");
-  require(crlf.error == "" && crlf.ops[3].kind == 2, "CRLF syntax");
+  require(crlf.error == "" && crlf.ops[3].kind == instruction.MoveIns, "CRLF syntax");
 }
 
 pub function run(): () {

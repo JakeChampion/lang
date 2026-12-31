@@ -1,19 +1,26 @@
+import "./ssainstruction" as instruction;
 import "./asmcore";
 import "./ssadecrementtext" as text;
 import "./ssainlineuniqueisa" as registers;
 import "./ssaproofnames" as names;
 import "./util";
+import "core/cmp";
 import "std/string";
 
-pub struct Op { kind: i32, width: i32, source: i32, destination: i32, base: i32, index: i32, scale: i32, offset: i32, immediate: i32, condition: string, target: i32, symbol: string }
+pub struct Op { kind: instruction.Instruction, width: i32, source: i32, destination: i32, base: i32, index: i32, scale: i32, offset: i32, immediate: i32, condition: string, target: i32, symbol: string }
 
 pub struct Program { ops: Op[], error: string }
 
 pub struct ArrayProgram { ops: Op[], register_entry: i32, unguarded_entry: i32, error: string }
 
+// The runtime routine that a program holds. It selects the instructions that
+// the decoder reads.
+@derive(cmp.Eq)
+enum Routine { CapacityBody, LargePushBody, ArrayBody, StringBody, ConstructorBody, ArrayBoxBody, AllocatorBody, CallerBody }
+
 struct Address { base: i32, index: i32, scale: i32, offset: i32 }
 
-function empty(kind: i32): Op {
+function empty(kind: instruction.Instruction): Op {
   return Op { kind: kind, width: 0, source: -1, destination: -1, base: -1, index: -1, scale: 1, offset: 0, immediate: 0, condition: "", target: -1, symbol: "" };
 }
 
@@ -99,56 +106,56 @@ function width(name: string): i32 {
 function movement(name: string, a: string, b: string): Op {
   let w = width(name);
   if name != "movq" && name != "movl" {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let src = registers.reg(a, false, w);
   let dst = registers.reg(b, false, w);
   let imm = literal(a);
   if dst >= 0 && imm != "" {
-    return Op { ...empty(5), width: w, destination: dst, immediate: util.digits_to_i32(imm) };
+    return Op { ...empty(instruction.MoveImmediateIns), width: w, destination: dst, immediate: util.digits_to_i32(imm) };
   }
   if src >= 0 && dst >= 0 {
-    return Op { ...empty(2), width: w, source: src, destination: dst };
+    return Op { ...empty(instruction.MoveIns), width: w, source: src, destination: dst };
   }
   return memory_movement(w, src, dst, address(a), address(b));
 }
 
 function memory_movement(w: i32, src: i32, dst: i32, from: Address, to: Address): Op {
   if from.base >= 0 && from.index < 0 && dst >= 0 {
-    return Op { ...empty(3), width: w, destination: dst, base: from.base, offset: from.offset };
+    return Op { ...empty(instruction.LoadIns), width: w, destination: dst, base: from.base, offset: from.offset };
   }
   if src >= 0 && to.base >= 0 && to.index < 0 {
-    return Op { ...empty(4), width: w, source: src, base: to.base, offset: to.offset };
+    return Op { ...empty(instruction.StoreIns), width: w, source: src, base: to.base, offset: to.offset };
   }
-  return empty(0);
+  return empty(instruction.UnknownIns);
 }
 
-function arithmetic_kind(name: string): i32 {
+function arithmetic_kind(name: string): instruction.Instruction {
   if name == "subq" || name == "subl" {
-    return 9;
+    return instruction.SubtractIns;
   }
   if name == "addq" || name == "addl" {
-    return 10;
+    return instruction.AddIns;
   }
   if name == "andq" || name == "andl" {
-    return 11;
+    return instruction.AndIns;
   }
-  return 0;
+  return instruction.UnknownIns;
 }
 
 function arithmetic(name: string, a: string, b: string): Op {
   let w = width(name);
   let dst = registers.reg(b, false, w);
   if dst < 0 || w == 0 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let imm = literal(a);
   if (name == "cmpq" || name == "cmpl") && imm != "" {
-    return Op { ...empty(16), width: w, source: dst, immediate: util.digits_to_i32(imm) };
+    return Op { ...empty(instruction.CompareImmediateIns), width: w, source: dst, immediate: util.digits_to_i32(imm) };
   }
   let kind = arithmetic_kind(name);
   let src = registers.reg(a, false, w);
-  if kind > 0 && (src >= 0 || imm != "") {
+  if kind != instruction.UnknownIns && (src >= 0 || imm != "") {
     return Op { ...empty(kind), width: w, source: src, destination: dst, immediate: if imm == "" { 0 } else { util.digits_to_i32(imm) } };
   }
   return bit_arithmetic(name, a, w, src, dst);
@@ -156,42 +163,42 @@ function arithmetic(name: string, a: string, b: string): Op {
 
 function bit_arithmetic(name: string, a: string, w: i32, src: i32, dst: i32): Op {
   if (name == "bsrq" || name == "bsrl") && src >= 0 {
-    return Op { ...empty(8), width: w, source: src, destination: dst };
+    return Op { ...empty(instruction.BitScanIns), width: w, source: src, destination: dst };
   }
   if (name == "shlq" || name == "shll" || name == "shrq" || name == "shrl") && a == "%cl" {
-    return Op { ...empty(if name.starts_with("shl") { 13 } else { 14 }), width: w, source: 1, destination: dst };
+    return Op { ...empty(if name.starts_with("shl") { instruction.ShiftLeftByClIns } else { instruction.ShiftRightByClIns }), width: w, source: 1, destination: dst };
   }
-  return empty(0);
+  return empty(instruction.UnknownIns);
 }
 
 function lea(name: string, a: string, b: string): Op {
   if name != "leaq" {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let addr = address(a);
   let dst = registers.reg(b, false, 64);
   if addr.base < 0 || dst < 0 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
-  return Op { ...empty(15), width: 64, destination: dst, base: addr.base, index: addr.index, scale: addr.scale, offset: addr.offset };
+  return Op { ...empty(instruction.LeaIns), width: 64, destination: dst, base: addr.base, index: addr.index, scale: addr.scale, offset: addr.offset };
 }
 
 function unary(name: string, rest: string): Op {
   let w = width(name);
   let reg = registers.reg(rest, false, w);
   if reg < 0 || w == 0 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   if name == "pushq" {
-    return Op { ...empty(6), width: 64, source: reg };
+    return Op { ...empty(instruction.PushIns), width: 64, source: reg };
   }
   if name == "popq" {
-    return Op { ...empty(7), width: 64, destination: reg };
+    return Op { ...empty(instruction.PopIns), width: 64, destination: reg };
   }
   if name == "negq" || name == "negl" {
-    return Op { ...empty(12), width: w, source: reg, destination: reg };
+    return Op { ...empty(instruction.NegateIns), width: w, source: reg, destination: reg };
   }
-  return empty(0);
+  return empty(instruction.UnknownIns);
 }
 
 function branch(name: string): bool {
@@ -209,22 +216,22 @@ function label(line: string): string {
 
 function decode(line: string, labels: names.Names): Op {
   if label(line) != "" {
-    return empty(1);
+    return empty(instruction.LabelIns);
   }
   if line == "ret" {
-    return empty(18);
+    return empty(instruction.RetIns);
   }
   let at = 0;
   while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
     at += 1;
   }
   if at == line.len() {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let rest = slice_unchecked(line, at + 1, line.len()).to_owned().trim();
   if branch(name) {
-    return Op { ...empty(17), condition: name, target: names.unique_position(labels, rest) };
+    return Op { ...empty(instruction.BranchIns), condition: name, target: names.unique_position(labels, rest) };
   }
   return decode_operands(name, operands(rest));
 }
@@ -234,60 +241,60 @@ function decode_operands(name: string, args: string[]): Op {
     return unary(name, args[0]);
   }
   if args.len() != 2 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let moved = movement(name, args[0], args[1]);
-  if moved.kind > 0 {
+  if moved.kind != instruction.UnknownIns {
     return moved;
   }
   let calculated = arithmetic(name, args[0], args[1]);
-  return if calculated.kind > 0 { calculated } else { lea(name, args[0], args[1]) };
+  return if calculated.kind != instruction.UnknownIns { calculated } else { lea(name, args[0], args[1]) };
 }
 
 pub function program(output: string): Program {
-  return selected_program(text.dependency(output, "__fern_capw"), 0);
+  return selected_program(text.dependency(output, "__fern_capw"), CapacityBody);
 }
 
 pub function large_program(output: string): Program {
-  return selected_program(text.dependency(output, "__fern_large_push"), 1);
+  return selected_program(text.dependency(output, "__fern_large_push"), LargePushBody);
 }
 
 pub function array_program(output: string): ArrayProgram {
   let body = text.select(output, "__fn___fern_arr_dec");
-  let p = selected_program(body, 2);
+  let p = selected_program(body, ArrayBody);
   return ArrayProgram { ops: p.ops, register_entry: if p.error == "" { body.register_entry } else { -1 }, unguarded_entry: if p.error == "" { body.unguarded_entry } else { -1 }, error: p.error };
 }
 
 pub function native_array_program(output: string): ArrayProgram {
   let body = text.native_array_release(output);
-  let p = selected_program(body, 2);
+  let p = selected_program(body, ArrayBody);
   return ArrayProgram { ops: p.ops, register_entry: if p.error == "" { body.register_entry } else { -1 }, unguarded_entry: if p.error == "" { body.unguarded_entry } else { -1 }, error: p.error };
 }
 
 pub function string_program(output: string): ArrayProgram {
   let body = text.select(output, "__fn___fern_str_free");
-  let p = selected_program(body, 3);
+  let p = selected_program(body, StringBody);
   return ArrayProgram { ops: p.ops, register_entry: if p.error == "" { body.register_entry } else { -1 }, unguarded_entry: if p.error == "" { body.unguarded_entry } else { -1 }, error: p.error };
 }
 
 pub function constructor_program(output: string, entry: string): ArrayProgram {
   let body = text.native_body(output, entry);
-  let p = selected_program(body, 4);
+  let p = selected_program(body, ConstructorBody);
   return ArrayProgram { ops: p.ops, register_entry: if p.error == "" { body.register_entry } else { -1 }, unguarded_entry: if p.error == "" { body.unguarded_entry } else { -1 }, error: p.error };
 }
 
 pub function caller_program(output: string, entry: string): ArrayProgram {
   let body = text.native_body(output, entry);
-  let p = selected_program(body, 7);
+  let p = selected_program(body, CallerBody);
   return ArrayProgram { ops: p.ops, register_entry: if p.error == "" { body.register_entry } else { -1 }, unguarded_entry: if p.error == "" { body.unguarded_entry } else { -1 }, error: p.error };
 }
 
 pub function array_box_program(output: string): Program {
-  return selected_program(text.array_box(output), 5);
+  return selected_program(text.array_box(output), ArrayBoxBody);
 }
 
 pub function allocator_program(output: string): Program {
-  return selected_program(text.allocator(output), 6);
+  return selected_program(text.allocator(output), AllocatorBody);
 }
 
 // The position in the allocator program of the label that takes the address
@@ -302,7 +309,7 @@ pub function allocator_miss_entry(output: string): i32 {
   return -1;
 }
 
-function selected_program(body: text.Body, mode: i32): Program {
+function selected_program(body: text.Body, routine: Routine): Program {
   if body.error != "" {
     return Program { ops: [], error: body.error };
   }
@@ -314,41 +321,41 @@ function selected_program(body: text.Body, mode: i32): Program {
   let ops: Op[] = [];
   for line in body.lines {
     let ordinary = decode(line, labels);
-    let op = if ordinary.kind == 0 { extended_decode(line, mode) } else { ordinary };
-    if op.kind == 17 && op.target < 0 {
+    let op = if ordinary.kind == instruction.UnknownIns { extended_decode(line, routine) } else { ordinary };
+    if op.kind == instruction.BranchIns && op.target < 0 {
       let symbol = slice_unchecked(line, op.condition.len(), line.len()).to_owned().trim();
-      if mode != 6 && !(mode == 5 && symbol == "__fern_alloc_size_abort.c") {
+      if routine != AllocatorBody && !(routine == ArrayBoxBody && symbol == "__fern_alloc_size_abort.c") {
         return Program { ops: [], error: "capacity branch target outside selected body" };
       }
-      op = Op { ...op, kind: 35, symbol: symbol };
+      op = Op { ...op, kind: instruction.ExitBranchIns, symbol: symbol };
     }
     ops = ops.append(op);
   }
   return Program { ops: ops, error: "" };
 }
 
-function extended_decode(line: string, mode: i32): Op {
-  if mode == 7 {
+function extended_decode(line: string, routine: Routine): Op {
+  if routine == CallerBody {
     return caller_decode(line);
   }
-  if mode == 6 {
+  if routine == AllocatorBody {
     return allocator_decode(line);
   }
-  if mode == 5 {
+  if routine == ArrayBoxBody {
     return array_box_decode(line);
   }
-  if mode == 4 {
+  if routine == ConstructorBody {
     return constructor_decode(line);
   }
-  if mode == 0 {
-    return empty(0);
+  if routine == CapacityBody {
+    return empty(instruction.UnknownIns);
   }
   let large = large_decode(line);
-  if large.kind > 0 || mode == 1 {
+  if large.kind != instruction.UnknownIns || routine == LargePushBody {
     return large;
   }
   let array = array_decode(line);
-  return if array.kind == 0 && mode == 3 { string_decode(line) } else { array };
+  return if array.kind == instruction.UnknownIns && routine == StringBody { string_decode(line) } else { array };
 }
 
 function allocator_decode(line: string): Op {
@@ -357,20 +364,20 @@ function allocator_decode(line: string): Op {
     at += 1;
   }
   if at == line.len() {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let args = operands(slice_unchecked(line, at + 1, line.len()).to_owned().trim());
   if args.len() == 1 {
     return allocator_stack(name, args[0]);
   }
-  return if args.len() == 2 { allocator_pair(name, args[0], args[1]) } else { empty(0) };
+  return if args.len() == 2 { allocator_pair(name, args[0], args[1]) } else { empty(instruction.UnknownIns) };
 }
 
-// Kind 48 is the test of the low 16 bits of %rdi against those of %rax.
+// `Compare16Ins` is the test of the low 16 bits of %rdi against those of %rax.
 function allocator_pair(name: string, a: string, b: string): Op {
   if name == "cmpw" && a == "%ax" && b == "%di" {
-    return Op { ...empty(48), width: 16, source: 0, destination: 7 };
+    return Op { ...empty(instruction.Compare16Ins), width: 16, source: 0, destination: 7 };
   }
   return allocator_operands(name, a, b);
 }
@@ -378,9 +385,9 @@ function allocator_pair(name: string, a: string, b: string): Op {
 function allocator_stack(name: string, operand: string): Op {
   let addr = address(operand);
   if addr.base < 0 || name != "pushq" && name != "popq" {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
-  return Op { ...empty(if name == "pushq" { 32 } else { 33 }), width: 64, base: addr.base, index: addr.index, scale: addr.scale, offset: addr.offset };
+  return Op { ...empty(if name == "pushq" { instruction.PushMemoryIns } else { instruction.PopMemoryIns }), width: 64, base: addr.base, index: addr.index, scale: addr.scale, offset: addr.offset };
 }
 
 function allocator_global(operand: string): string {
@@ -400,32 +407,32 @@ function allocator_heap(name: string, a: string, b: string): Op {
   let dst = registers.reg(b, false, w);
   let move = name == "movq" || name == "movl";
   if move && to != "" && src >= 0 {
-    return Op { ...empty(34), width: w, source: src, symbol: to };
+    return Op { ...empty(instruction.StoreGlobalIns), width: w, source: src, symbol: to };
   }
   return allocator_heap_read(name, from, dst, w, move);
 }
 
 function allocator_heap_read(name: string, from: string, dst: i32, w: i32, move: bool): Op {
   if from == "" || dst < 0 || w == 0 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   if move {
-    return Op { ...empty(29), width: w, destination: dst, symbol: from };
+    return Op { ...empty(instruction.LoadGlobalIns), width: w, destination: dst, symbol: from };
   }
-  return if name == "cmpq" || name == "cmpl" { Op { ...empty(30), width: w, source: dst, symbol: from } } else { empty(0) };
+  return if name == "cmpq" || name == "cmpl" { Op { ...empty(instruction.CompareGlobalIns), width: w, source: dst, symbol: from } } else { empty(instruction.UnknownIns) };
 }
 
 function allocator_operands(name: string, a: string, b: string): Op {
   let heap = allocator_heap(name, a, b);
-  if heap.kind > 0 {
+  if heap.kind != instruction.UnknownIns {
     return heap;
   }
   let large = large_operands(name, a, b);
-  if large.kind > 0 {
+  if large.kind != instruction.UnknownIns {
     return large;
   }
   let array = array_operands(name, a, b);
-  return if array.kind > 0 { array } else { string_operands(name, a, b) };
+  return if array.kind != instruction.UnknownIns { array } else { string_operands(name, a, b) };
 }
 
 function array_box_decode(line: string): Op {
@@ -434,23 +441,23 @@ function array_box_decode(line: string): Op {
     at += 1;
   }
   if at == line.len() {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let rest = slice_unchecked(line, at + 1, line.len()).to_owned().trim();
   if name == "call" && (rest == "__fern_alloc" || rest == ".Lalloc_fast_miss") {
-    return Op { ...empty(25), symbol: rest };
+    return Op { ...empty(instruction.CallIns), symbol: rest };
   }
   let args = operands(rest);
   if args.len() == 1 {
     return allocator_stack(name, args[0]);
   }
-  return if args.len() == 2 { array_box_operands(name, args[0], args[1]) } else { empty(0) };
+  return if args.len() == 2 { array_box_operands(name, args[0], args[1]) } else { empty(instruction.UnknownIns) };
 }
 
 function array_box_operands(name: string, a: string, b: string): Op {
   let stored = immediate_store(name, a, b);
-  if stored.kind > 0 {
+  if stored.kind != instruction.UnknownIns {
     return stored;
   }
   let imm = large_literal(a);
@@ -459,10 +466,10 @@ function array_box_operands(name: string, a: string, b: string): Op {
   }
   let reg = registers.reg(b, false, 64);
   if name == "testq" && a == b && reg >= 0 {
-    return Op { ...empty(27), width: 64, source: reg };
+    return Op { ...empty(instruction.Test64Ins), width: 64, source: reg };
   }
   if name == "leaq" && a == "__fern_freelist(%rip)" && reg >= 0 {
-    return Op { ...empty(19), width: 64, destination: reg, symbol: "__fern_freelist" };
+    return Op { ...empty(instruction.SymbolAddressIns), width: 64, destination: reg, symbol: "__fern_freelist" };
   }
   return index_only_lea(name, a, b);
 }
@@ -481,23 +488,23 @@ function constructor_symbol(s: string): bool {
 
 function constructor_decode(line: string): Op {
   if line.starts_with(".cfi_") {
-    return Op { ...empty(31), condition: line };
+    return Op { ...empty(instruction.CfiIns), condition: line };
   }
   let at = 0;
   while at < line.len() && line[at] != b' ' && line[at] != b'\t' {
     at += 1;
   }
   if at == line.len() {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let rest = slice_unchecked(line, at + 1, line.len()).to_owned().trim();
   if name == "call" && (rest == "__fern_arr_box" || rest == "__fern_rec_box" || sized_box_routine(rest)) {
-    return Op { ...empty(25), symbol: rest };
+    return Op { ...empty(instruction.CallIns), symbol: rest };
   }
   let args = operands(rest);
   if args.len() != 2 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   return if name == "leaq" { constructor_address(args[0], args[1]) } else { immediate_store(name, args[0], args[1]) };
 }
@@ -520,19 +527,19 @@ function constructor_address(address: string, destination: string): Op {
   let reg = registers.reg(destination, false, 64);
   let suffix = "(%rip)";
   if reg < 0 || !address.ends_with(suffix) {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let symbol = slice_unchecked(address, 0, address.len() - suffix.len()).to_owned();
-  return if constructor_symbol(symbol) { Op { ...empty(19), width: 64, destination: reg, symbol: symbol } } else { empty(0) };
+  return if constructor_symbol(symbol) { Op { ...empty(instruction.SymbolAddressIns), width: 64, destination: reg, symbol: symbol } } else { empty(instruction.UnknownIns) };
 }
 
 function caller_decode(line: string): Op {
   let constructor = constructor_decode(line);
-  if constructor.kind > 0 {
+  if constructor.kind != instruction.UnknownIns {
     return constructor;
   }
   let large = large_decode(line);
-  if large.kind > 0 {
+  if large.kind != instruction.UnknownIns {
     return large;
   }
   let at = 0;
@@ -540,23 +547,23 @@ function caller_decode(line: string): Op {
     at += 1;
   }
   if at == line.len() {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let rest = slice_unchecked(line, at + 1, line.len()).to_owned().trim();
   if name == "call" && constructor_symbol(rest) {
-    return Op { ...empty(25), symbol: rest };
+    return Op { ...empty(instruction.CallIns), symbol: rest };
   }
   let args = operands(rest);
-  return if args.len() == 2 { caller_memory(name, args[0], args[1]) } else { empty(0) };
+  return if args.len() == 2 { caller_memory(name, args[0], args[1]) } else { empty(instruction.UnknownIns) };
 }
 
 function caller_memory(name: string, source: string, destination: string): Op {
-  let kind = if name == "cmpq" || name == "cmpl" { 39 } else { if name == "subq" || name == "subl" { 40 } else { 0 } };
+  let kind = if name == "cmpq" || name == "cmpl" { instruction.CompareMemoryIns } else { if name == "subq" || name == "subl" { instruction.SubtractMemoryIns } else { instruction.UnknownIns } };
   let imm = large_literal(source);
   let addr = address(destination);
-  if kind == 0 || imm == "" || addr.base < 0 {
-    return empty(0);
+  if kind == instruction.UnknownIns || imm == "" || addr.base < 0 {
+    return empty(instruction.UnknownIns);
   }
   return Op { ...empty(kind), width: width(name), immediate: util.digits_to_i32(imm), base: addr.base, index: addr.index, scale: addr.scale, offset: addr.offset };
 }
@@ -567,21 +574,21 @@ function string_decode(line: string): Op {
     at += 1;
   }
   if at == line.len() {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let args = operands(slice_unchecked(line, at + 1, line.len()).to_owned().trim());
-  return if args.len() == 2 { string_operands(name, args[0], args[1]) } else { empty(0) };
+  return if args.len() == 2 { string_operands(name, args[0], args[1]) } else { empty(instruction.UnknownIns) };
 }
 
 function byte_test(a: string, b: string): Op {
   let imm = large_literal(a);
   let reg = registers.reg(b, false, 8);
   if imm == "" || reg < 0 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let n = util.digits_to_i32(imm);
-  return if n >= 0 && n <= 255 { Op { ...empty(26), width: 8, source: reg, immediate: n } } else { empty(0) };
+  return if n >= 0 && n <= 255 { Op { ...empty(instruction.Test8Ins), width: 8, source: reg, immediate: n } } else { empty(instruction.UnknownIns) };
 }
 
 function string_operands(name: string, a: string, b: string): Op {
@@ -592,10 +599,10 @@ function string_operands(name: string, a: string, b: string): Op {
   let src = registers.reg(a, false, w);
   let dst = registers.reg(b, false, w);
   if name == "testq" && a == b && src >= 0 {
-    return Op { ...empty(27), width: 64, source: src };
+    return Op { ...empty(instruction.Test64Ins), width: 64, source: src };
   }
   if (name == "cmpq" || name == "cmpl") && src >= 0 && dst >= 0 {
-    return Op { ...empty(28), width: w, source: src, destination: dst };
+    return Op { ...empty(instruction.CompareIns), width: w, source: src, destination: dst };
   }
   return heap_operand(name, a, b);
 }
@@ -605,12 +612,12 @@ function heap_operand(name: string, a: string, b: string): Op {
   let w = width(name);
   let reg = registers.reg(b, false, w);
   if symbol == "" || reg < 0 || w == 0 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   if name == "movq" || name == "movl" {
-    return Op { ...empty(29), width: w, destination: reg, symbol: symbol };
+    return Op { ...empty(instruction.LoadGlobalIns), width: w, destination: reg, symbol: symbol };
   }
-  return if name == "cmpq" || name == "cmpl" { Op { ...empty(30), width: w, source: reg, symbol: symbol } } else { empty(0) };
+  return if name == "cmpq" || name == "cmpl" { Op { ...empty(instruction.CompareGlobalIns), width: w, source: reg, symbol: symbol } } else { empty(instruction.UnknownIns) };
 }
 
 function array_dependency(name: string): bool {
@@ -623,38 +630,38 @@ function array_decode(line: string): Op {
     at += 1;
   }
   if at == line.len() {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let rest = slice_unchecked(line, at + 1, line.len()).to_owned().trim();
   if name == "call" && array_dependency(rest) {
-    return Op { ...empty(25), symbol: rest };
+    return Op { ...empty(instruction.CallIns), symbol: rest };
   }
   if name == "incl" && rest == "__fern_rc_underflow(%rip)" {
-    return Op { ...empty(24), width: 32, symbol: "__fern_rc_underflow" };
+    return Op { ...empty(instruction.CountUnderflowIns), width: 32, symbol: "__fern_rc_underflow" };
   }
   let args = operands(rest);
-  return if args.len() == 2 { array_operands(name, args[0], args[1]) } else { empty(0) };
+  return if args.len() == 2 { array_operands(name, args[0], args[1]) } else { empty(instruction.UnknownIns) };
 }
 
 function array_operands(name: string, a: string, b: string): Op {
   if name == "testl" && a == b && registers.reg(a, false, 32) >= 0 {
-    return Op { ...empty(23), width: 32, source: registers.reg(a, false, 32) };
+    return Op { ...empty(instruction.Test32Ins), width: 32, source: registers.reg(a, false, 32) };
   }
   if name == "leaq" && a == "__fern_freelist(%rip)" && registers.reg(b, false, 64) >= 0 {
-    return Op { ...empty(19), width: 64, destination: registers.reg(b, false, 64), symbol: "__fern_freelist" };
+    return Op { ...empty(instruction.SymbolAddressIns), width: 64, destination: registers.reg(b, false, 64), symbol: "__fern_freelist" };
   }
   let store = immediate_store(name, a, b);
-  return if store.kind > 0 { store } else { index_only_lea(name, a, b) };
+  return if store.kind != instruction.UnknownIns { store } else { index_only_lea(name, a, b) };
 }
 
 function immediate_store(name: string, a: string, b: string): Op {
   let imm = large_literal(a);
   let addr = address(b);
   if (name == "movq" || name == "movl") && imm != "" && addr.base >= 0 {
-    return Op { ...empty(22), width: width(name), immediate: util.digits_to_i32(imm), base: addr.base, index: addr.index, scale: addr.scale, offset: addr.offset };
+    return Op { ...empty(instruction.StoreImmediateIns), width: width(name), immediate: util.digits_to_i32(imm), base: addr.base, index: addr.index, scale: addr.scale, offset: addr.offset };
   }
-  return empty(0);
+  return empty(instruction.UnknownIns);
 }
 
 function index_only_lea(name: string, a: string, b: string): Op {
@@ -663,14 +670,14 @@ function index_only_lea(name: string, a: string, b: string): Op {
   if let Some(open) = a.index_of("(") {
     at = open;
   } else {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   if name != "leaq" || dst < 0 || !a.ends_with(")") {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let displacement = slice_unchecked(a, 0, at).to_owned();
   if displacement != "" && !util.is_decimal_i32(displacement) {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let parts = slice_unchecked(a, at + 1, a.len() - 1).to_owned().split(",");
   return index_only_parts(parts, displacement, dst);
@@ -678,13 +685,13 @@ function index_only_lea(name: string, a: string, b: string): Op {
 
 function index_only_parts(parts: string[], displacement: string, dst: i32): Op {
   if parts.len() != 3 || parts[0].trim() != "" || !valid_scale(parts[2].trim()) {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let index = registers.reg(parts[1].trim(), false, 64);
   if index < 0 || index == 4 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
-  return Op { ...empty(15), width: 64, destination: dst, index: index, scale: util.digits_to_i32(parts[2].trim()), offset: if displacement == "" { 0 } else { util.digits_to_i32(displacement) } };
+  return Op { ...empty(instruction.LeaIns), width: 64, destination: dst, index: index, scale: util.digits_to_i32(parts[2].trim()), offset: if displacement == "" { 0 } else { util.digits_to_i32(displacement) } };
 }
 
 function large_decode(line: string): Op {
@@ -693,12 +700,12 @@ function large_decode(line: string): Op {
     at += 1;
   }
   if at == line.len() {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let name = slice_unchecked(line, 0, at).to_owned();
   let args = operands(slice_unchecked(line, at + 1, line.len()).to_owned().trim());
   if args.len() != 2 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   return large_operands(name, args[0], args[1]);
 }
@@ -729,34 +736,34 @@ function large_operands(name: string, a: string, b: string): Op {
   let imm = large_literal(a);
   if imm != "" {
     let shifted = immediate_shift(name, imm, b);
-    if shifted.kind > 0 {
+    if shifted.kind != instruction.UnknownIns {
       return shifted;
     }
     return decode_operands(name, ["$" + imm, b]);
   }
   let dst = registers.reg(b, false, 64);
   if name == "leaq" && a == "__fern_large_freelist(%rip)" && dst >= 0 {
-    return Op { ...empty(19), width: 64, destination: dst, symbol: "__fern_large_freelist" };
+    return Op { ...empty(instruction.SymbolAddressIns), width: 64, destination: dst, symbol: "__fern_large_freelist" };
   }
   return indexed_movement(name, a, b);
 }
 
 function immediate_shift(name: string, imm: string, b: string): Op {
   if name != "shlq" && name != "shll" && name != "shrq" && name != "shrl" {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let n = util.digits_to_i32(imm);
   let w = width(name);
   let dst = registers.reg(b, false, w);
   if n < 0 || n > 255 || dst < 0 {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
-  return Op { ...empty(if name.starts_with("shl") { 20 } else { 21 }), width: w, destination: dst, immediate: n };
+  return Op { ...empty(if name.starts_with("shl") { instruction.ShiftLeftIns } else { instruction.ShiftRightIns }), width: w, destination: dst, immediate: n };
 }
 
 function indexed_movement(name: string, a: string, b: string): Op {
   if name != "movq" && name != "movl" {
-    return empty(0);
+    return empty(instruction.UnknownIns);
   }
   let w = width(name);
   let src = registers.reg(a, false, w);
@@ -764,15 +771,15 @@ function indexed_movement(name: string, a: string, b: string): Op {
   let from = address(a);
   let to = address(b);
   if from.base >= 0 && from.index >= 0 && dst >= 0 {
-    return Op { ...empty(3), width: w, destination: dst, base: from.base, index: from.index, scale: from.scale, offset: from.offset };
+    return Op { ...empty(instruction.LoadIns), width: w, destination: dst, base: from.base, index: from.index, scale: from.scale, offset: from.offset };
   }
   if src >= 0 && to.base >= 0 && to.index >= 0 {
-    return Op { ...empty(4), width: w, source: src, base: to.base, index: to.index, scale: to.scale, offset: to.offset };
+    return Op { ...empty(instruction.StoreIns), width: w, source: src, base: to.base, index: to.index, scale: to.scale, offset: to.offset };
   }
-  return empty(0);
+  return empty(instruction.UnknownIns);
 }
 
 pub function large_op(line: string, labels: names.Names): Op {
   let ordinary = decode(line, labels);
-  return if ordinary.kind == 0 { large_decode(line) } else { ordinary };
+  return if ordinary.kind == instruction.UnknownIns { large_decode(line) } else { ordinary };
 }

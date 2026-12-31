@@ -1,3 +1,5 @@
+import "./ssaholding" as holding;
+import "./ssainstruction" as instruction;
 import "./ssaallocatorstate" as machine;
 import "./ssamachineword" as machineword;
 import "./ssacapacityisa" as isa;
@@ -6,12 +8,12 @@ import "./ssadecrementtext" as text;
 
 function initial_word(i: i32): machineword.Word {
   if i < 20 {
-    return machineword.token(7, (i / 2) as i64);
+    return machineword.token(holding.EntryMemoryWord, (i / 2) as i64);
   }
   if i < 22 {
-    return machineword.token(6, 0);
+    return machineword.token(holding.ReturnWord, 0);
   }
-  return if i < 24 { machineword.token(7, 10) } else { machineword.number(0) };
+  return if i < 24 { machineword.token(holding.EntryMemoryWord, 10) } else { machineword.number(0) };
 }
 
 function initial(request: i32): machine.State {
@@ -20,7 +22,7 @@ function initial(request: i32): machine.State {
   let writes: i32[] = [];
   let i = 0;
   while i < 16 {
-    regs = regs.append(if i == 4 { machineword.token(2, 0) } else { if i == 7 { machineword.number(request as i64) } else { machineword.token(1, i as i64) } });
+    regs = regs.append(if i == 4 { machineword.token(holding.StackWord, 0) } else { if i == 7 { machineword.number(request as i64) } else { machineword.token(holding.EntryRegisterWord, i as i64) } });
     i += 1;
   }
   for i in 0..32 {
@@ -43,11 +45,11 @@ function cell(base: machineword.Word, offset: i64, width: i32, request: i32): i3
   return cell_extent(base.low.kind, at, bytes, request);
 }
 
-function cell_extent(kind: i32, at: i64, bytes: i32, request: i32): i32 {
-  if kind == 2 && at >= -80 && at + bytes <= 16 {
+function cell_extent(kind: holding.Holding, at: i64, bytes: i32, request: i32): i32 {
+  if kind == holding.StackWord && at >= -80 && at + bytes <= 16 {
     return ((at + 80) / 4) as i32;
   }
-  if kind == 4 && at >= request as i64 && at + bytes <= request as i64 + 8 {
+  if kind == holding.FreeListWord && at >= request as i64 && at + bytes <= request as i64 + 8 {
     return 24 + ((at - request as i64) / 4) as i32;
   }
   return -1;
@@ -73,16 +75,16 @@ function store(s: machine.State, at: i32, width: i32, w: machineword.Word): mach
 
 function stack(s: machine.State, op: isa.Op, request: i32): machine.State {
   let sp = s.regs[4];
-  if !machine.pointer(sp) || sp.low.kind != 2 {
+  if !machine.pointer(sp) || sp.low.kind != holding.StackWord {
     return machine.State { ...s, ok: false };
   }
-  if op.kind == 6 || op.kind == 32 {
-    let at = if op.kind == 32 { machine.address(s, op, request, cell) } else { 0 };
+  if op.kind == instruction.PushIns || op.kind == instruction.PushMemoryIns {
+    let at = if op.kind == instruction.PushMemoryIns { machine.address(s, op, request, cell) } else { 0 };
     if at < 0 {
       return machine.State { ...s, ok: false };
     }
-    let w = if op.kind == 32 { machine.load(s, at, 64) } else { s.regs[op.source] };
-    let next = machineword.token(2, sp.low.identity - 8);
+    let w = if op.kind == instruction.PushMemoryIns { machine.load(s, at, 64) } else { s.regs[op.source] };
+    let next = machineword.token(holding.StackWord, sp.low.identity - 8);
     return machine.write(store(s, cell(next, 0, 64, request), 64, w), 4, next);
   }
   return pop(s, op, request);
@@ -95,25 +97,25 @@ function pop(s: machine.State, op: isa.Op, request: i32): machine.State {
     return machine.State { ...s, ok: false };
   }
   let w = machine.load(s, at, 64);
-  let advanced = machine.write(s, 4, machineword.token(2, sp.low.identity + 8));
-  return if op.kind == 33 { store(advanced, machine.address(advanced, op, request, cell), 64, w) } else { machine.write(advanced, op.destination, w) };
+  let advanced = machine.write(s, 4, machineword.token(holding.StackWord, sp.low.identity + 8));
+  return if op.kind == instruction.PopMemoryIns { store(advanced, machine.address(advanced, op, request, cell), 64, w) } else { machine.write(advanced, op.destination, w) };
 }
 
 function shifted(s: machine.State, reg: i32, w: machineword.Word, delta: i64, request: i32): machine.State {
   let at = w.low.identity + delta;
-  let low = if w.low.kind == 2 { -(80 as i64) } else { 0 as i64 };
-  let high = if w.low.kind == 3 { 17179869184 as i64 } else { if w.low.kind == 2 { 16 as i64 } else { 64 as i64 } };
+  let low = if w.low.kind == holding.StackWord { -(80 as i64) } else { 0 as i64 };
+  let high = if w.low.kind == holding.HeapWord { 17179869184 as i64 } else { if w.low.kind == holding.StackWord { 16 as i64 } else { 64 as i64 } };
   return if at >= low && at <= high { machine.write(s, reg, machineword.token(w.low.kind, at)) } else { machine.State { ...s, ok: false } };
 }
 
 function register_arithmetic(s: machine.State, op: isa.Op, a: machineword.Word, b: machineword.Word, request: i32): machine.State {
   let av = scalar(a);
   let bv = scalar(b);
-  if op.kind == 10 && machine.pointer(b) && av >= 0 {
+  if op.kind == instruction.AddIns && machine.pointer(b) && av >= 0 {
     return region_sum(s, op.destination, b, av, request);
   }
   if machine.pointer(a) && bv >= 0 {
-    return if op.kind == 10 { region_sum(s, op.destination, a, bv, request) } else { shifted(s, op.destination, a, -bv, request) };
+    return if op.kind == instruction.AddIns { region_sum(s, op.destination, a, bv, request) } else { shifted(s, op.destination, a, -bv, request) };
   }
   return machine.pointer_difference(s, op, a, b);
 }
@@ -121,11 +123,11 @@ function register_arithmetic(s: machine.State, op: isa.Op, a: machineword.Word, 
 // A mapped kind-three region contains every coordinate that shifted accepts.
 function region_sum(s: machine.State, reg: i32, base: machineword.Word, delta: i64, request: i32): machine.State {
   let result = shifted(s, reg, base, delta, request);
-  return if result.ok && base.low.kind == 3 && delta >= 0 { machine.State { ...result, carry: 0 } } else { result };
+  return if result.ok && base.low.kind == holding.HeapWord && delta >= 0 { machine.State { ...result, carry: 0 } } else { result };
 }
 
 function scalar(w: machineword.Word): i64 {
-  if w.low.kind != 0 || w.high.kind != 0 || w.high.identity > 4 {
+  if w.low.kind != holding.NumberWord || w.high.kind != holding.NumberWord || w.high.identity > 4 {
     return -1;
   }
   let n = w.low.identity + 4294967296 * w.high.identity;
@@ -153,13 +155,13 @@ function comparison(s: machine.State, a: machineword.Word, b: machineword.Word, 
 }
 
 function pointer_comparison(s: machine.State, a: machineword.Word, b: machineword.Word, width: i32): machine.State {
-  if width != 64 || !machine.pointer(a) || a.low.kind != 3 {
+  if width != 64 || !machine.pointer(a) || a.low.kind != holding.HeapWord {
     return machine.unknown(s);
   }
   if machineword.equal(b, machineword.number(0)) {
     return machine.State { ...machine.unknown(s), zero: 0, carry: 0, sign: 0, overflow: 0 };
   }
-  if machine.pointer(b) && b.low.kind == 3 {
+  if machine.pointer(b) && b.low.kind == holding.HeapWord {
     return flags(s, a.low.identity, b.low.identity, 64);
   }
   return machine.unknown(s);
@@ -180,10 +182,10 @@ function global_step(s: machine.State, op: isa.Op, request: i32): machine.State 
   if at < 0 {
     return machine.State { ...s, ok: false };
   }
-  if op.kind == 29 {
+  if op.kind == instruction.LoadGlobalIns {
     return machine.read(s, at, op.width, op.destination);
   }
-  if op.kind == 34 {
+  if op.kind == instruction.StoreGlobalIns {
     return global_store(s, at, op.width, s.regs[op.source], request);
   }
   return comparison(s, s.regs[op.source], machine.load(s, at, op.width), op.width, request);
@@ -191,7 +193,7 @@ function global_step(s: machine.State, op: isa.Op, request: i32): machine.State 
 
 function global_store(s: machine.State, at: i32, width: i32, w: machineword.Word, request: i32): machine.State {
   let offset = if at == 30 { 17179869184 as i64 } else { if at == 26 && s.writes[at] == 1 { request as i64 } else { 0 as i64 } };
-  let expected = machineword.token(3, offset);
+  let expected = machineword.token(holding.HeapWord, offset);
   if s.mappings != 1 || !machineword.same(w.low, expected.low) || width == 64 && !machineword.same(w.high, expected.high) {
     return machine.State { ...s, ok: false };
   }
@@ -204,7 +206,7 @@ function test(s: machine.State, op: isa.Op): machine.State {
     let result = flags(s, w.low.identity, 0, op.width);
     return machine.State { ...result, carry: 0, overflow: 0 };
   }
-  return machine.State { ...machine.unknown(s), zero: if machine.pointer(w) && w.low.kind == 3 { 0 } else { -1 }, sign: if machine.pointer(w) && w.low.kind == 3 { 0 } else { -1 }, carry: 0, overflow: 0 };
+  return machine.State { ...machine.unknown(s), zero: if machine.pointer(w) && w.low.kind == holding.HeapWord { 0 } else { -1 }, sign: if machine.pointer(w) && w.low.kind == holding.HeapWord { 0 } else { -1 }, carry: 0, overflow: 0 };
 }
 
 function mask(s: machine.State, op: isa.Op): machine.State {
@@ -218,27 +220,27 @@ function mask(s: machine.State, op: isa.Op): machine.State {
 
 function memory_step(s: machine.State, op: isa.Op, request: i32): machine.State {
   let at = machine.address(s, op, request, cell);
-  if op.kind == 3 {
+  if op.kind == instruction.LoadIns {
     return machine.read(s, at, op.width, op.destination);
   }
-  let w = if op.kind == 22 { machineword.number(op.immediate as i64) } else { s.regs[op.source] };
+  let w = if op.kind == instruction.StoreImmediateIns { machineword.number(op.immediate as i64) } else { s.regs[op.source] };
   return store(s, at, op.width, w);
 }
 
 function simple(s: machine.State, op: isa.Op, request: i32): machine.State {
-  if op.kind == 1 {
+  if op.kind == instruction.LabelIns {
     return s;
   }
-  if op.kind == 2 {
+  if op.kind == instruction.MoveIns {
     return machine.write(s, op.destination, machineword.narrowed(s.regs[op.source], op.width));
   }
-  if op.kind == 5 {
+  if op.kind == instruction.MoveImmediateIns {
     return machine.write(s, op.destination, machineword.narrowed(machineword.number(op.immediate as i64), op.width));
   }
-  if op.kind == 19 && op.symbol == "__fern_freelist" {
-    return machine.write(s, op.destination, machineword.token(4, 0));
+  if op.kind == instruction.SymbolAddressIns && op.symbol == "__fern_freelist" {
+    return machine.write(s, op.destination, machineword.token(holding.FreeListWord, 0));
   }
-  if op.kind == 15 {
+  if op.kind == instruction.LeaIns {
     return lea(s, op, request);
   }
   return machine.State { ...s, ok: false };
@@ -246,12 +248,12 @@ function simple(s: machine.State, op: isa.Op, request: i32): machine.State {
 
 // Whether op takes the address 4 MiB past the base of the mapped arena.
 function small_part(s: machine.State, op: isa.Op): bool {
-  return op.index < 0 && op.base >= 0 && op.offset == 4194304 && s.mappings == 1 && machineword.equal(s.regs[op.base], machineword.token(3, 0));
+  return op.index < 0 && op.base >= 0 && op.offset == 4194304 && s.mappings == 1 && machineword.equal(s.regs[op.base], machineword.token(holding.HeapWord, 0));
 }
 
 function lea(s: machine.State, op: isa.Op, request: i32): machine.State {
   if small_part(s, op) {
-    return machine.write(s, op.destination, machineword.token(15, 0));
+    return machine.write(s, op.destination, machineword.token(holding.HugePagesWord, 0));
   }
   if op.index < 0 && op.base >= 0 && machine.pointer(s.regs[op.base]) {
     return shifted(s, op.destination, s.regs[op.base], op.offset as i64, request);
@@ -273,7 +275,7 @@ function shift(s: machine.State, op: isa.Op): machine.State {
   let n = w.low.identity;
   let count = op.immediate % (if op.width == 64 { 64 } else { 32 });
   while count > 0 {
-    n = if op.kind == 21 { n / 2 } else { n * 2 };
+    n = if op.kind == instruction.ShiftRightIns { n / 2 } else { n * 2 };
     if n > 4294967295 {
       return machine.State { ...s, ok: false };
     }
@@ -289,73 +291,73 @@ function mapping_arguments(s: machine.State): bool {
 // The request for transparent huge pages: madvise with MADV_HUGEPAGE on the
 // arena from 4 MiB past its base to its end. Token 15 is that address.
 function advice_arguments(s: machine.State): bool {
-  return machineword.equal(s.regs[0], machineword.number(28)) && machineword.equal(s.regs[7], machineword.token(15, 0)) && machineword.equal(s.regs[6], machineword.number(17175674880)) && machineword.equal(s.regs[2], machineword.number(14));
+  return machineword.equal(s.regs[0], machineword.number(28)) && machineword.equal(s.regs[7], machineword.token(holding.HugePagesWord, 0)) && machineword.equal(s.regs[6], machineword.number(17175674880)) && machineword.equal(s.regs[2], machineword.number(14));
 }
 
 // mappings is 1 after the call that maps the arena. advised is true after the
 // one request for huge pages, which can only follow that call.
 function syscall(s: machine.State): machine.State {
   let sp = s.regs[4];
-  if !machine.pointer(sp) || sp.low.kind != 2 || sp.low.identity > 0 {
+  if !machine.pointer(sp) || sp.low.kind != holding.StackWord || sp.low.identity > 0 {
     return machine.State { ...s, ok: false };
   }
-  let after = machine.write(machine.write(machine.unknown(s), 1, machineword.token(11, 1)), 11, machineword.token(11, 11));
+  let after = machine.write(machine.write(machine.unknown(s), 1, machineword.token(holding.ClobberedWord, 1)), 11, machineword.token(holding.ClobberedWord, 11));
   if s.mappings == 0 && mapping_arguments(s) {
-    return machine.State { ...machine.write(after, 0, machineword.token(3, 0)), mappings: 1 };
+    return machine.State { ...machine.write(after, 0, machineword.token(holding.HeapWord, 0)), mappings: 1 };
   }
   if s.mappings == 1 && !s.advised && advice_arguments(s) {
-    return machine.State { ...machine.write(after, 0, machineword.token(11, 0)), advised: true };
+    return machine.State { ...machine.write(after, 0, machineword.token(holding.ClobberedWord, 0)), advised: true };
   }
   return machine.State { ...s, ok: false };
 }
 
 function initialization(s: machine.State, op: isa.Op): machine.State {
-  if op.kind == 37 {
+  if op.kind == instruction.SyscallIns {
     return syscall(s);
   }
-  if op.kind == 38 {
+  if op.kind == instruction.ZeroRegisterIns {
     return machine.write(flags(s, 0, 0, 32), op.destination, machineword.number(0));
   }
-  if op.kind == 36 && op.symbol == "17179869184" {
+  if op.kind == instruction.MoveAbsoluteIns && op.symbol == "17179869184" {
     return machine.write(s, op.destination, machineword.number(17179869184));
   }
-  if op.kind == 36 && op.symbol == "17175674880" {
+  if op.kind == instruction.MoveAbsoluteIns && op.symbol == "17175674880" {
     return machine.write(s, op.destination, machineword.number(17175674880));
   }
   return machine.State { ...s, ok: false };
 }
 
 function step(s: machine.State, op: isa.Op, request: i32): machine.State {
-  if op.kind == 3 || op.kind == 4 || op.kind == 22 {
+  if op.kind == instruction.LoadIns || op.kind == instruction.StoreIns || op.kind == instruction.StoreImmediateIns {
     return memory_step(s, op, request);
   }
-  if op.kind == 6 || op.kind == 7 || op.kind == 32 || op.kind == 33 {
+  if op.kind == instruction.PushIns || op.kind == instruction.PopIns || op.kind == instruction.PushMemoryIns || op.kind == instruction.PopMemoryIns {
     return stack(s, op, request);
   }
   return other_step(s, op, request);
 }
 
 function other_step(s: machine.State, op: isa.Op, request: i32): machine.State {
-  if op.kind >= 36 && op.kind <= 38 {
+  if op.kind == instruction.MoveAbsoluteIns || op.kind == instruction.SyscallIns || op.kind == instruction.ZeroRegisterIns {
     return initialization(s, op);
   }
-  if op.kind == 20 || op.kind == 21 {
+  if op.kind == instruction.ShiftLeftIns || op.kind == instruction.ShiftRightIns {
     return shift(s, op);
   }
   return arithmetic_step(s, op, request);
 }
 
 function arithmetic_step(s: machine.State, op: isa.Op, request: i32): machine.State {
-  if op.kind == 9 || op.kind == 10 {
+  if op.kind == instruction.SubtractIns || op.kind == instruction.AddIns {
     return machine.arithmetic(s, op, request, shifted, register_arithmetic);
   }
-  if op.kind == 11 {
+  if op.kind == instruction.AndIns {
     return mask(s, op);
   }
-  if op.kind == 23 || op.kind == 27 {
+  if op.kind == instruction.Test32Ins || op.kind == instruction.Test64Ins {
     return test(s, op);
   }
-  if op.kind >= 29 && op.kind <= 30 || op.kind == 34 {
+  if op.kind == instruction.LoadGlobalIns || op.kind == instruction.CompareGlobalIns || op.kind == instruction.StoreGlobalIns {
     return global_step(s, op, request);
   }
   return machine.compare_or_simple(s, op, request, comparison, simple);
@@ -364,7 +366,7 @@ function arithmetic_step(s: machine.State, op: isa.Op, request: i32): machine.St
 function finished_memory(s: machine.State, original: machine.State, request: i32): bool {
   for i in 20..s.cells.len() {
     let offset = if i >= 30 { 17179869184 as i64 } else { if i < 28 { request as i64 } else { 0 as i64 } };
-    let changed = machineword.token(3, offset);
+    let changed = machineword.token(holding.HeapWord, offset);
     let expected = if i >= 26 { if i % 2 == 0 { changed.low } else { changed.high } } else { original.cells[i] };
     let count = if i < 26 { 0 } else { if i < 28 { 2 } else { 1 } };
     if !machineword.same(s.cells[i], expected) || s.writes[i] != count {
@@ -379,10 +381,10 @@ function finished(s: machine.State, request: i32): bool {
   for i in 0..16 {
     let expected = original.regs[i];
     if i == 0 {
-      expected = machineword.token(3, 0);
+      expected = machineword.token(holding.HeapWord, 0);
     }
     if i == 7 {
-      expected = machineword.token(3, request as i64);
+      expected = machineword.token(holding.HeapWord, request as i64);
     }
     if !machineword.equal(s.regs[i], expected) {
       return false;
@@ -404,10 +406,10 @@ function path(p: isa.Program, request: i32): bool {
     }
     visited = visited.with(pc, true);
     let op = p.ops[pc];
-    if op.kind == 18 {
+    if op.kind == instruction.RetIns {
       return finished(s, request);
     }
-    if op.kind == 17 || op.kind == 35 {
+    if op.kind == instruction.BranchIns || op.kind == instruction.ExitBranchIns {
       pc = machine.next_pc(s, op, pc, true);
     } else {
       s = step(s, op, request);

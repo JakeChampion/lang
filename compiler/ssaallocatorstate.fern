@@ -1,9 +1,11 @@
+import "./ssaholding" as holding;
+import "./ssainstruction" as instruction;
 import "./ssamachineword" as machineword;
 pub use "./ssamachineword".{State, write, load, initial_state};
 import "./ssacapacityisa" as isa;
 
 pub function pointer(w: machineword.Word): bool {
-  return w.low.kind >= 2 && w.low.kind <= 4 && machineword.equal(w, machineword.token(w.low.kind, w.low.identity));
+  return (w.low.kind == holding.StackWord || w.low.kind == holding.HeapWord || w.low.kind == holding.FreeListWord) && machineword.equal(w, machineword.token(w.low.kind, w.low.identity));
 }
 
 pub function unknown(s: machineword.State): machineword.State {
@@ -15,7 +17,7 @@ pub function read(s: machineword.State, at: i32, width: i32, reg: i32): machinew
 }
 
 pub function pointer_difference(s: machineword.State, op: isa.Op, a: machineword.Word, b: machineword.Word): machineword.State {
-  if op.kind == 9 && pointer(a) && pointer(b) && a.low.kind == b.low.kind && a.low.identity >= b.low.identity {
+  if op.kind == instruction.SubtractIns && pointer(a) && pointer(b) && a.low.kind == b.low.kind && a.low.identity >= b.low.identity {
     return machineword.write(s, op.destination, machineword.number(a.low.identity - b.low.identity));
   }
   return machineword.State { ...s, ok: false };
@@ -89,7 +91,7 @@ function signed_order(s: machineword.State, condition: string, less: i32): i32 {
 
 pub function next_pc(s: machineword.State, op: isa.Op, pc: i32, carry_aliases: bool): i32 {
   let taken = branch(s, op.condition, carry_aliases);
-  if taken < 0 || taken == 1 && op.kind == 35 {
+  if taken < 0 || taken == 1 && op.kind == instruction.ExitBranchIns {
     return -1;
   }
   return if taken == 1 { op.target } else { pc + 1 };
@@ -109,7 +111,7 @@ pub function address(s: machineword.State, op: isa.Op, request: i32, cell: (mach
 
 function immediate_add(s: machineword.State, op: isa.Op, request: i32, shifted: (machineword.State, i32, machineword.Word, i64, i32) => machineword.State): machineword.State {
   let w = s.regs[op.destination];
-  let delta = if op.kind == 9 { -(op.immediate as i64) } else { op.immediate as i64 };
+  let delta = if op.kind == instruction.SubtractIns { -(op.immediate as i64) } else { op.immediate as i64 };
   if pointer(w) && op.width == 64 {
     return shifted(s, op.destination, w, delta, request);
   }
@@ -134,10 +136,10 @@ pub function arithmetic(s: machineword.State, op: isa.Op, request: i32, shifted:
 }
 
 pub function compare_or_simple(s: machineword.State, op: isa.Op, request: i32, comparison: (machineword.State, machineword.Word, machineword.Word, i32, i32) => machineword.State, simple: (machineword.State, isa.Op, i32) => machineword.State): machineword.State {
-  if op.kind == 16 {
+  if op.kind == instruction.CompareImmediateIns {
     return comparison(s, s.regs[op.source], machineword.number(op.immediate as i64), op.width, request);
   }
-  if op.kind == 28 {
+  if op.kind == instruction.CompareIns {
     return comparison(s, s.regs[op.destination], s.regs[op.source], op.width, request);
   }
   return simple(s, op, request);
