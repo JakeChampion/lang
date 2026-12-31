@@ -43,7 +43,7 @@ a warning.
 ## Rules
 
 A rule has a stable kebab-case name, a one-line description, a default
-severity and, optionally, `<rule>.<key>` options. There are four rules.
+severity and, optionally, `<rule>.<key>` options. There are five rules.
 `lint.Config` holds the severity and the threshold of each rule.
 
 A new rule
@@ -187,6 +187,25 @@ lambda body is a block.
 The trees of `compiler`, `coreutils`, `examples` and `internal/stdlib` have no
 finding. `scripts/check-ratchets` fails on any finding in them, so this gate
 reads no base commit.
+
+### address-field
+
+Default: `allow`. No options.
+
+The rule finds a public struct that has a `usize` field and is not `opaque`.
+In the standard library a `usize` field is usually an address or a handle of
+the system. Another module can build such a struct by literal with a number of
+its choice, and a function of the module then reads or writes through that
+number.
+
+The repair is `pub opaque struct`, with an `unsafe` function that builds the
+struct from the number and a function that reads each field that another
+module needs. A struct that is private, the payload of an enum variant, and a
+struct with no `usize` field get no finding. For a `usize` that is a count or
+an offset, put `// fern-lint: allow address-field` on the struct.
+
+`scripts/check-ratchets` holds `internal/stdlib`: a change must not add a
+finding that the tree of its base commit does not have.
 
 ### Why the gate compares with the base commit
 
