@@ -8,6 +8,10 @@ import "./semarrayreport";
 import "./semreserve";
 import "./optbisect";
 import "./ssabytes";
+import "./ir";
+import "./ir";
+import "./ir";
+import "./ir";
 import "std/string";
 
 pub struct Fused { funcs: ssasem.Func[], rewritten: bool[], pipelines: bool[], sites: semarrayreport.Site[], reserves: semarrayreport.Site[] }
@@ -179,14 +183,13 @@ function report_verb(cx: Context, callee: string): string {
   cx.report_verbs[at]
 }
 
-function pure_kind(k: i32): bool {
-  if k >= ssa.CONST_INT {
-    return k <= ssa.UNARY;
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
+function pure_kind(kind: ssa.InstKind): bool {
+  if let ssa.ArrayNewSem | ssa.TupleNewSem | ssa.ArrayGetSem | ssa.TupleGetSem | ssa.RecordNewSem | ssa.RecordGetSem | ssa.CallSem | ssa.VariantNewSem | ssa.VariantIsSem | ssa.VariantGetSem | ssa.VariantUpSem | ssa.VariantAsSem | ssa.LengthSem | ssa.AppendSem | ssa.SliceSem | ssa.StrIndexSem | ssa.CastSem | ssa.StrAsSem | ssa.WithSem | ssa.ClosureNewSem | ssa.CellNewSem | ssa.CellGetSem | ssa.MapNewSem | ssa.MapInsertSem | ssa.MapHasSem | ssa.MapGetOrSem | ssa.MapLenSem | ssa.MapGetSem | ssa.MapKeysSem | ssa.MapValuesSem | ssa.MapDeleteSem | ssa.MapClearedSem | ssa.ZeroSem | ssa.StrBytesSem | ssa.ArrJoinSem | ssa.ArrSliceSem | ssa.DynUpSem | ssa.DynBoxSem | ssa.DynIsSem | ssa.DynAsSem | ssa.ArrConcatSem | ssa.TruncateSem | ssa.ArrSwapSem = kind {
+    return true;
   }
-  if k == ssasem.call_value() || k == ssasem.cell_set() {
-    return false;
-  }
-  k >= ssasem.arr_slice() || k <= ssasem.dyn_up() && k >= ssasem.dyn_as() || k == ssasem.arr_concat() || k == ssasem.truncate() || k == ssasem.arr_swap()
+  ssa.is_plain(kind)
 }
 
 function direct_effect(f: ssasem.Func): bool {
@@ -208,11 +211,11 @@ function effectful(funcs: ssasem.Func[], usable: bool[], index: util.NameIndex):
   through_calls(funcs, bad, index)
 }
 
-function aborting_kind(k: i32): bool {
-  if k >= ssa.CONST_INT {
-    return k > ssa.UNARY;
+function aborting_kind(kind: ssa.InstKind): bool {
+  if let ssa.CallSem | ssa.CastSem | ssa.TupleGetSem | ssa.RecordGetSem | ssa.ZeroSem = kind {
+    return false;
   }
-  k != ssasem.call() && k != ssasem.cast() && k != ssasem.tuple_get() && k != ssasem.record_get() && k != ssasem.zero()
+  !ssa.is_plain(kind)
 }
 
 function direct_abort(f: ssasem.Func): bool {
@@ -227,7 +230,7 @@ function direct_abort(f: ssasem.Func): bool {
 }
 
 function concatenates(f: ssasem.Func, ins: ssa.SInst): bool {
-  ins.kind_tag == ssa.BINARY && ins.op == ast.AddOp && ssasem.is_text(f.values[ins.result])
+  ins.kind_tag == ssa.BinaryIns && ins.op == ast.AddOp && ssasem.is_text(f.values[ins.result])
 }
 
 function may_abort(funcs: ssasem.Func[], usable: bool[], index: util.NameIndex): bool[] {
@@ -256,7 +259,7 @@ function through_calls(funcs: ssasem.Func[], bad: bool[], index: util.NameIndex)
 function calls_bad(f: ssasem.Func, bad: bool[], index: util.NameIndex): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssasem.call() {
+      if ins.kind_tag == ssa.CallSem {
         let at = index.find(ins.str);
         if at < 0 && !ssabytes.word_read(ins.str) || at >= 0 && bad[at] {
           return true;
@@ -307,7 +310,7 @@ function chain_at(f: ssasem.Func, cx: Context, uses: i32[], defs: ssa.DefSites, 
 }
 
 function with_root(c: Chain, cx: Context, r: ssa.SInst, pos: i32): Chain {
-  if r.kind_tag != ssasem.call() {
+  if r.kind_tag != ssa.CallSem {
     return c;
   }
   if r.args.len() == 1 && verb_at(cx, r.str) == "of" {
@@ -320,7 +323,7 @@ function with_root(c: Chain, cx: Context, r: ssa.SInst, pos: i32): Chain {
 }
 
 function sink_verb(ins: ssa.SInst, cx: Context): string {
-  if ins.kind_tag != ssasem.call() {
+  if ins.kind_tag != ssa.CallSem {
     return "";
   }
   let v = verb_at(cx, ins.str);
@@ -367,7 +370,7 @@ function absent_producer(f: ssasem.Func, cx: Context, defs: ssa.DefSites, c: Cha
       }
       return Decision { reason: semarrayreport.Fusion.IntermediateShared, stage: pos };
     }
-    if block == c.block && ins.kind_tag == ssasem.call() && report_verb(cx, ins.str) != "" && sink_verb(ins, cx) == "" {
+    if block == c.block && ins.kind_tag == ssa.CallSem && report_verb(cx, ins.str) != "" && sink_verb(ins, cx) == "" {
       return Decision { reason: semarrayreport.Fusion.OperatorOutsideAlgebra, stage: pos };
     }
   }
@@ -375,7 +378,7 @@ function absent_producer(f: ssasem.Func, cx: Context, defs: ssa.DefSites, c: Cha
 }
 
 function stage_verb(ins: ssa.SInst, cx: Context): string {
-  if ins.kind_tag != ssasem.call() || ins.args.len() != 2 {
+  if ins.kind_tag != ssa.CallSem || ins.args.len() != 2 {
     return "";
   }
   let v = verb_at(cx, ins.str);
@@ -388,7 +391,7 @@ function stage_verb(ins: ssa.SInst, cx: Context): string {
 function effect_between(b: ssa.SBlock, c: Chain): i32 {
   for p in first_pos(c) + 1..c.sink {
     let k = b.insts[p].kind_tag;
-    if !removed(c, p) && (k == ssasem.call() || !pure_kind(k)) {
+    if !removed(c, p) && (k == ssa.CallSem || !pure_kind(k)) {
       return p;
     }
   }
@@ -438,7 +441,7 @@ function fn_decision(f: ssasem.Func, cx: Context, defs: ssa.DefSites, v: i32, st
   }
   let ins = f.graph.blocks[defs.block[v]].insts[defs.at[v]];
   let at = cx.index.find(ins.str);
-  if ins.kind_tag != ssasem.closure_new() || at < 0 {
+  if ins.kind_tag != ssa.ClosureNewSem || at < 0 {
     return Decision { reason: semarrayreport.Fusion.ElementFnUnresolved, stage: stage };
   }
   if cx.bad[at] {
@@ -453,7 +456,7 @@ function fn_decision(f: ssasem.Func, cx: Context, defs: ssa.DefSites, v: i32, st
 function stage_name(ins: ssa.SInst): string {
   let name = ins.str;
   if name == "" {
-    name = "op" + util.i32_to_string(ins.kind_tag);
+    name = ssa.kind_name(ins.kind_tag);
   }
   name + "@v" + util.i32_to_string(ins.result)
 }
@@ -539,7 +542,7 @@ function remaining_sites(f: ssasem.Func, cx: Context, name: string, enabled: boo
     let covered = covered_stages(f, cx, uses, defs, bi);
     let k = 0;
     for ins in f.graph.blocks[bi].insts {
-      if ins.kind_tag == ssasem.call() && !util.has_str(["", "of", "range"], report_verb(cx, ins.str)) && util.index_of_i32(covered, k) < 0 {
+      if ins.kind_tag == ssa.CallSem && !util.has_str(["", "of", "range"], report_verb(cx, ins.str)) && util.index_of_i32(covered, k) < 0 {
         out = out.append(remaining_site(f, cx, uses, defs, bi, k, name, enabled));
       }
       k += 1;
@@ -619,9 +622,9 @@ struct Build { values: typeinfo.Type[], blocks: ssa.SBlock[], id: i32, preds: i3
 
 struct Emitted { s: Build, v: i32 }
 
-function emit(s: Build, kind: i32, t: typeinfo.Type, args: i32[], imm: i32, str: string): Emitted {
+function emit(s: Build, kind: ssa.InstKind, t: typeinfo.Type, args: i32[], imm: i32, str: string): Emitted {
   let v = s.values.len();
-  let ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: v, args: args, imm: imm, str: str, counted: false };
+  let ins = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: v, args: args, imm: imm, str: str, counted: false };
   Emitted { s: Build { ...s, values: s.values.append(t), insts: s.insts.append(ins) }, v: v }
 }
 
@@ -630,8 +633,8 @@ function emit_binary(s: Build, t: typeinfo.Type, args: i32[], op: ast.Operator):
   Emitted { s: Build { ...s, values: s.values.append(t), insts: s.insts.append(ssa.semantic_binary(v, args, 0, op)) }, v: v }
 }
 
-function emit_at(s: Build, kind: i32, args: i32[], result: i32): Build {
-  Build { ...s, insts: s.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: 0, str: "", counted: false }) }
+function emit_at(s: Build, kind: ssa.InstKind, args: i32[], result: i32): Build {
+  Build { ...s, insts: s.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: result, args: args, imm: 0, str: "", counted: false }) }
 }
 
 function close(s: Build, term: ssa.STerm): Build {
@@ -683,17 +686,17 @@ function steps(f: ssasem.Func, c: Chain, s: Build, l: Loop, e: i32): Stepped {
 
 function count(st: Stepped, k: i32): Stepped {
   let at = st.l.count_at + k;
-  let one = emit(st.s, 1, typeinfo.t_i32(), [], 1, "");
+  let one = emit(st.s, ssa.ConstIntIns, typeinfo.t_i32(), [], 1, "");
   let more = emit_binary(one.s, typeinfo.t_i32(), [st.l.cur[at], one.v], ast.AddOp);
   Stepped { ...st, s: more.s, l: Loop { ...st.l, cur: st.l.cur.with(at, more.v) } }
 }
 
 function call_step(f: ssasem.Func, st: Stepped, v: string, fn: i32): Stepped {
   if v == "map" {
-    let m = emit(st.s, ssasem.call_value(), ssasem.func_result(f.values[fn]), [fn, st.e], 0, "");
+    let m = emit(st.s, ssa.CallValueSem, ssasem.func_result(f.values[fn]), [fn, st.e], 0, "");
     return Stepped { ...st, s: m.s, e: m.v };
   }
-  let keep = emit(st.s, ssasem.call_value(), typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [fn, st.e], 0, "");
+  let keep = emit(st.s, ssa.CallValueSem, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [fn, st.e], 0, "");
   let from = keep.s.id;
   let yes = keep.s.next;
   if v == "take_while" {
@@ -715,9 +718,9 @@ function pipeline_exit(st: Stepped): i32 {
 function inner(f: ssasem.Func, c: Chain, st: Stepped, j: i32): Stepped {
   let fn = c.fns[j];
   let arr_t = ssasem.func_result(f.values[fn]);
-  let ys = emit(st.s, ssasem.call_value(), arr_t, [fn, st.e], 0, "");
-  let n = emit(ys.s, ssasem.length(), typeinfo.t_i32(), [ys.v], 0, "");
-  let zero = emit(n.s, 1, typeinfo.t_i32(), [], 0, "");
+  let ys = emit(st.s, ssa.CallValueSem, arr_t, [fn, st.e], 0, "");
+  let n = emit(ys.s, ssa.LengthSem, typeinfo.t_i32(), [ys.v], 0, "");
+  let zero = emit(n.s, ssa.ConstIntIns, typeinfo.t_i32(), [], 0, "");
   let s = zero.s;
   let o = st.l;
   let head = s.next;
@@ -731,7 +734,7 @@ function inner(f: ssasem.Func, c: Chain, st: Stepped, j: i32): Stepped {
   l = Loop { ...l, vars: vars, cur: vars };
   let h = loop_head(Opened { s: open(close(s, ssa.t_br(head)), head, []), l: l, yes: -1 }, n.v);
   h = guards(c, h, j + 1, pipeline_exit(st));
-  let fetched = emit(h.s, ssasem.array_get(), typeinfo.array_elem(arr_t), [ys.v, h.l.i], 1, "");
+  let fetched = emit(h.s, ssa.ArrayGetSem, typeinfo.array_elem(arr_t), [ys.v, h.l.i], 1, "");
   Stepped { s: fetched.s, l: h.l, e: fetched.v, outer: st.outer.append(o) }
 }
 
@@ -755,16 +758,16 @@ function sink_step(c: Chain, combine: i32, t: typeinfo.Type, st: Stepped, yes: i
   let s = st.s;
   let l = st.l;
   if c.verb == "len" {
-    let one = emit(s, 1, t, [], 1, "");
+    let one = emit(s, ssa.ConstIntIns, t, [], 1, "");
     let more = emit_binary(one.s, t, [l.cur[0], one.v], ast.AddOp);
     return Stepped { ...st, s: close(more.s, ssa.t_br(l.head)), l: back(l, more.s.id, l.cur.with(0, more.v)) };
   }
   if c.verb == "fold" || l.seen_at < 0 {
-    let a = emit(s, ssasem.call_value(), t, [combine, l.cur[0], st.e], 0, "");
+    let a = emit(s, ssa.CallValueSem, t, [combine, l.cur[0], st.e], 0, "");
     let cur = l.cur.with(0, a.v);
     s = a.s;
     if c.verb == "scan" {
-      let out = emit(s, ssasem.append(), s.values[l.cur[l.out_at]], [l.cur[l.out_at], a.v], 0, "");
+      let out = emit(s, ssa.AppendSem, s.values[l.cur[l.out_at]], [l.cur[l.out_at], a.v], 0, "");
       s = out.s;
       cur = cur.with(l.out_at, out.v);
     }
@@ -773,10 +776,10 @@ function sink_step(c: Chain, combine: i32, t: typeinfo.Type, st: Stepped, yes: i
   let from = s.id;
   let comb = s.next;
   s = close(fresh(s, 3), ssa.t_brif(l.cur[l.seen_at], comb, comb + 1));
-  let a = emit(open(s, comb, [from]), ssasem.call_value(), t, [combine, l.cur[0], st.e], 0, "");
+  let a = emit(open(s, comb, [from]), ssa.CallValueSem, t, [combine, l.cur[0], st.e], 0, "");
   s = close(a.s, ssa.t_br(comb + 2));
   s = close(open(s, comb + 1, [from]), ssa.t_br(comb + 2));
-  let joined = emit(open(s, comb + 2, [comb, comb + 1]), 8, t, [a.v, st.e], 0, "");
+  let joined = emit(open(s, comb + 2, [comb, comb + 1]), ssa.PhiIns, t, [a.v, st.e], 0, "");
   Stepped { ...st, s: close(joined.s, ssa.t_br(l.head)), l: back(l, comb + 2, l.cur.with(0, joined.v).with(l.seen_at, yes)) }
 }
 
@@ -800,7 +803,7 @@ function exit_values(s: Build, l: Loop): Ended {
     for e in 0..l.exits.len() {
       args = args.append(l.exit_rows[e * w + at]);
     }
-    let phi = emit(s, 8, s.values[l.vars[at]], args, 0, "");
+    let phi = emit(s, ssa.PhiIns, s.values[l.vars[at]], args, 0, "");
     s = phi.s;
     finals = finals.with(at, phi.v);
   }
@@ -809,20 +812,20 @@ function exit_values(s: Build, l: Loop): Ended {
 
 function finish(f: ssasem.Func, c: Chain, s: Build, l: Loop, finals: i32[], result: i32): Build {
   if c.verb == "scan" {
-    return emit_at(s, 7, [finals[l.out_at]], result);
+    return emit_at(s, ssa.CopyIns, [finals[l.out_at]], result);
   }
   if c.verb == "fold" || c.verb == "len" {
-    return emit_at(s, 7, [finals[0]], result);
+    return emit_at(s, ssa.CopyIns, [finals[0]], result);
   }
   let whole = f.values[result];
   let from = s.id;
   let some = s.next;
   s = close(fresh(s, 3), ssa.t_brif(finals[l.seen_at], some, some + 1));
-  let vs = emit(open(s, some, [from]), ssasem.variant_new(), whole, [finals[0]], 0, "Some");
+  let vs = emit(open(s, some, [from]), ssa.VariantNewSem, whole, [finals[0]], 0, "Some");
   s = close(vs.s, ssa.t_br(some + 2));
-  let vn = emit(open(s, some + 1, [from]), ssasem.variant_new(), whole, [], 0, "None");
+  let vn = emit(open(s, some + 1, [from]), ssa.VariantNewSem, whole, [], 0, "None");
   s = close(vn.s, ssa.t_br(some + 2));
-  emit_at(open(s, some + 2, [some, some + 1]), 8, [vs.v, vn.v], result)
+  emit_at(open(s, some + 2, [some, some + 1]), ssa.PhiIns, [vs.v, vn.v], result)
 }
 
 function header(s: Build, l: Loop): Build {
@@ -835,14 +838,14 @@ function header(s: Build, l: Loop): Build {
   for _ in l.backs {
     is = is.append(l.next_i);
   }
-  let phis: ssa.SInst[] = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: l.i, args: is, imm: 0, str: "", counted: false }];
+  let phis: ssa.SInst[] = [ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: l.i, args: is, imm: 0, str: "", counted: false }];
   let w = l.vars.len();
   for v in 0..w {
     let args: i32[] = [l.inits[v]];
     for b in 0..l.backs.len() {
       args = args.append(l.rows[b * w + v]);
     }
-    phis = phis.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: l.vars[v], args: args, imm: 0, str: "", counted: false });
+    phis = phis.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: l.vars[v], args: args, imm: 0, str: "", counted: false });
   }
   for ins in h.insts {
     phis = phis.append(ins);
@@ -858,13 +861,13 @@ function enter(f: ssasem.Func, c: Chain, s: Build, acc_t: typeinfo.Type, seed: i
   let bool_t: typeinfo.Type = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   let n = Emitted { s: s, v: c.hi };
   if c.hi < 0 {
-    n = emit(s, ssasem.length(), i32t, [c.base], 0, "");
+    n = emit(s, ssa.LengthSem, i32t, [c.base], 0, "");
   }
   let first = 0;
   if seed >= 0 {
     first = 1;
   }
-  let start = emit(n.s, 1, i32t, [], first, "");
+  let start = emit(n.s, ssa.ConstIntIns, i32t, [], first, "");
   s = start.s;
   let cursor = start.v;
   if c.hi >= 0 {
@@ -879,7 +882,7 @@ function enter(f: ssasem.Func, c: Chain, s: Build, acc_t: typeinfo.Type, seed: i
   let out: i32 = -1;
   if c.verb == "scan" {
     let result = sink.result;
-    let reserved = emit(s, ssasem.array_reserve(), f.values[result], [n.v], 0, "");
+    let reserved = emit(s, ssa.ArrayReserveSem, f.values[result], [n.v], 0, "");
     out = reserved.s.values.len();
     s = Build { ...reserved.s, values: reserved.s.values.append(f.values[result]) };
     inits = inits.append(reserved.v);
@@ -917,9 +920,9 @@ function seed_inits(verb: string, sink: ssa.SInst, s: Build, acc_t: typeinfo.Typ
     return Opened { s: s, l: Loop { ...no_loop(), inits: [start] }, yes: -1 };
   }
   let bool_t: typeinfo.Type = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
-  let z = emit(s, ssasem.zero(), acc_t, [], 0, "");
-  let no = emit(z.s, 2, bool_t, [], 0, "");
-  let y = emit(no.s, 2, bool_t, [], 1, "");
+  let z = emit(s, ssa.ZeroSem, acc_t, [], 0, "");
+  let no = emit(z.s, ssa.ConstBoolIns, bool_t, [], 0, "");
+  let y = emit(no.s, ssa.ConstBoolIns, bool_t, [], 1, "");
   Opened { s: y.s, l: Loop { ...no_loop(), inits: [z.v, no.v] }, yes: y.v }
 }
 
@@ -927,7 +930,7 @@ function loop_head(o: Opened, n: i32): Opened {
   let head = o.l.head;
   let more = emit_binary(o.s, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [o.l.i, n], ast.LtOp);
   let s = close(more.s, ssa.t_brif(more.v, head + 1, head + 2));
-  let one = emit(open(s, head + 1, [head]), 1, typeinfo.t_i32(), [], 1, "");
+  let one = emit(open(s, head + 1, [head]), ssa.ConstIntIns, typeinfo.t_i32(), [], 1, "");
   let step = emit_binary(one.s, typeinfo.t_i32(), [o.l.i, one.v], ast.AddOp);
   Opened { ...o, s: step.s, l: Loop { ...o.l, next_i: step.v } }
 }
@@ -966,16 +969,16 @@ function peel_seed(f: ssasem.Func, c: Chain, s: Build): Peeled {
     return out;
   }
   let i32t = typeinfo.t_i32();
-  let n = emit(s, ssasem.length(), i32t, [c.base], 0, "");
-  let zero = emit(n.s, 1, i32t, [], 0, "");
+  let n = emit(s, ssa.LengthSem, i32t, [c.base], 0, "");
+  let zero = emit(n.s, ssa.ConstIntIns, i32t, [], 0, "");
   let nonempty = emit_binary(zero.s, typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }), [n.v, zero.v], ast.GtOp);
   let from = s.id;
   let empty = s.next;
   s = close(fresh(nonempty.s, 3), ssa.t_brif(nonempty.v, empty + 1, empty));
   let result = f.graph.blocks[c.block].insts[c.sink].result;
-  let none = emit(open(s, empty, [from]), ssasem.variant_new(), f.values[result], [], 0, "None");
+  let none = emit(open(s, empty, [from]), ssa.VariantNewSem, f.values[result], [], 0, "None");
   s = open(close(none.s, ssa.t_br(empty + 2)), empty + 1, [from]);
-  let value = emit(s, ssasem.array_get(), typeinfo.array_elem(f.values[c.base]), [c.base, zero.v], 1, "");
+  let value = emit(s, ssa.ArrayGetSem, typeinfo.array_elem(f.values[c.base]), [c.base, zero.v], 1, "");
   let st = steps(f, c, value.s, no_loop(), value.v);
   Peeled { s: st.s, seed: st.e, empty: empty, none: none.v, join: empty + 2 }
 }
@@ -984,9 +987,9 @@ function finish_seeded(f: ssasem.Func, c: Chain, e: Ended, l: Loop, p: Peeled, r
   if p.seed < 0 {
     return finish(f, c, e.s, l, e.finals, result);
   }
-  let some = emit(e.s, ssasem.variant_new(), f.values[result], [e.finals[0]], 0, "Some");
+  let some = emit(e.s, ssa.VariantNewSem, f.values[result], [e.finals[0]], 0, "Some");
   let from = e.s.id;
-  emit_at(open(close(some.s, ssa.t_br(p.join)), p.join, [p.empty, from]), 8, [p.none, some.v], result)
+  emit_at(open(close(some.s, ssa.t_br(p.join)), p.join, [p.empty, from]), ssa.PhiIns, [p.none, some.v], result)
 }
 
 @noinline
@@ -1007,7 +1010,7 @@ function fuse(f: ssasem.Func, c: Chain): ssasem.Func {
   o = guards(c, o, 0, o.l.head + 2);
   let fetched = Emitted { s: o.s, v: o.l.i };
   if c.hi < 0 {
-    fetched = emit(o.s, ssasem.array_get(), typeinfo.array_elem(f.values[c.base]), [c.base, o.l.i], 1, "");
+    fetched = emit(o.s, ssa.ArrayGetSem, typeinfo.array_elem(f.values[c.base]), [c.base, o.l.i], 1, "");
   }
   let st = steps(f, c, fetched.s, o.l, fetched.v);
   st = unwind(sink_step(c, sink.args[sink.args.len() - 1], acc_t, st, o.yes));
@@ -1075,7 +1078,7 @@ function still_called(calls: ssasem.Contract[], gone: string[], g: ssa.SFunc): s
   let named: string[] = [];
   for b in g.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssasem.call() {
+      if ins.kind_tag == ssa.CallSem {
         named = named.append(ins.str);
       }
     }

@@ -1,5 +1,6 @@
 import "./deferlower";
 import "./ast";
+import "./ir";
 import "./capturebox";
 import "./astwalk";
 import "./parser";
@@ -58,6 +59,7 @@ import "./passing";
 import "core/cmp";
 import "std/envflag";
 import "std/string";
+import "std/option";
 
 // idle: the calls that start at the roots did not reach the function. A later
 // pass can still make a call to it.
@@ -178,8 +180,8 @@ function prefix_names(xs: string[], n: i32): string[] {
   out
 }
 
-function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-  ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false }
+function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
+  ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false }
 }
 
 function t_none(): ssa.STerm {
@@ -190,7 +192,7 @@ function emit(s: State, ins: ssa.SInst): State {
   State { ...s, cur: ssa.SBlock { ...s.cur, insts: s.cur.insts.append(ins) } }
 }
 
-function define(s: State, kind: i32, args: i32[], imm: i32, str: string, ty: typeinfo.Type): Value {
+function define(s: State, kind: ssa.InstKind, args: i32[], imm: i32, str: string, ty: typeinfo.Type): Value {
   let id = s.values.len();
   let next = State { ...s, values: s.values.append(ty) };
   Value { s: emit(next, inst(kind, id, args, imm, str)), id: id }
@@ -257,7 +259,7 @@ function merge_env(s: State, envs: i32[][], count: i32): State {
   let vals = prefix(envs[0], count);
   let at = next_split(envs, 0, count);
   while at < count {
-    let phi = define(s, ssa.PHI, envs.map((e: i32[]): i32 => e[at]), 0, "", s.values[envs[0][at]]);
+    let phi = define(s, ssa.PhiIns, envs.map((e: i32[]): i32 => e[at]), 0, "", s.values[envs[0][at]]);
     s = note_binding(phi.s, phi.s.names[at], phi.id);
     vals = vals.with(at, phi.id);
     at = next_split(envs, at + 1, count);
@@ -290,11 +292,11 @@ function generic_decl(fd: ast.FuncDecl): bool {
   if fd.type_params.len() > 0 || fd.all_type_params.len() > 0 {
     return true;
   }
-  if spelled_typevar(fd.ret_type) || spelled_typevar(fd.ret_fn_ret) || util.any_str(fd.ret_fn_param_types, (t: string): bool => spelled_typevar(t)) {
+  if spelled_typevar(fd.ret_type) || typeref.sig_any(fd.ret_sig, (t: string): bool => spelled_typevar(t)) {
     return true;
   }
   for p in fd.params {
-    if spelled_typevar(p.type_name) || spelled_typevar(p.fn_ret) || util.any_str(p.fn_param_types, (t: string): bool => spelled_typevar(t)) {
+    if spelled_typevar(p.type_name) || typeref.sig_any(p.sig, (t: string): bool => spelled_typevar(t)) {
       return true;
     }
   }
@@ -724,14 +726,14 @@ function float_number(n: ast.ExprNumber, s: State, expected: typeinfo.Type): Val
     }
   }
   if narrow {
-    return define(s, ssa.CONST_INT, [], 0, n.text, typeinfo.t_f32());
+    return define(s, ssa.ConstIntIns, [], 0, n.text, typeinfo.t_f32());
   }
-  define(s, ssa.CONST_INT, [], 0, n.text, typeinfo.t_f64())
+  define(s, ssa.ConstIntIns, [], 0, n.text, typeinfo.t_f64())
 }
 
 // The value of type void, as `()` writes it.
 function unit_value(s: State): Value {
-  define(s, ssa.CONST_INT, [], 0, "", typeinfo.t_void())
+  define(s, ssa.ConstIntIns, [], 0, "", typeinfo.t_void())
 }
 
 function number(n: ast.ExprNumber, s: State, expected: typeinfo.Type): Value {
@@ -754,9 +756,9 @@ function number(n: ast.ExprNumber, s: State, expected: typeinfo.Type): Value {
     return refused(s, "unsupported literal width");
   }
   if ssasem.text_constant(ty) || ssasem.is_usize(ty) && ast.literal_is_i64(n.text) {
-    return define(s, ssa.CONST_INT, [], 0, decimal_text(n.text), ty);
+    return define(s, ssa.ConstIntIns, [], 0, decimal_text(n.text), ty);
   }
-  define(s, ssa.CONST_INT, [], util.lit_to_i32(n.text), "", ty)
+  define(s, ssa.ConstIntIns, [], util.lit_to_i32(n.text), "", ty)
 }
 
 function decimal_text(t: string): string {
@@ -789,7 +791,7 @@ function ident(e: ast.Expr, id: ast.ExprIdent, s: State, expected: typeinfo.Type
   }
   let contract = s.contracts.list[at];
   s = with_call(s, id.name, contract);
-  define(s, ssasem.call(), [], 0, id.name, contract.result)
+  define(s, ssa.CallSem, [], 0, id.name, contract.result)
 }
 
 function union_variants(s: State, name: string): string[] {
@@ -1122,7 +1124,7 @@ function array(e: ast.Expr, a: ast.ExprArray, s: State, expected: typeinfo.Type)
     ids = ids.append(v.id);
   }
   let owned: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: false });
-  widen(define(s, ssasem.array_new(), ids, 0, "", owned), ty)
+  widen(define(s, ssa.ArrayNewSem, ids, 0, "", owned), ty)
 }
 
 function constant_byte_element(e: ast.Expr): Option[u8] {
@@ -1164,7 +1166,7 @@ function packed_bytes(e: ast.Expr, bytes: u8[], s: State, expected: typeinfo.Typ
     return refused(s, "constant byte array payload size");
   }
   let owned: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.array_elem(ty), view: false });
-  widen(define(s, ssasem.bytes_new(), [], bytes.len(), words, owned), ty)
+  widen(define(s, ssa.BytesNewSem, [], bytes.len(), words, owned), ty)
 }
 
 function tuple(e: ast.Expr, t: ast.ExprTuple, s: State, expected: typeinfo.Type): Value {
@@ -1188,7 +1190,7 @@ function tuple(e: ast.Expr, t: ast.ExprTuple, s: State, expected: typeinfo.Type)
   if semtypes.concrete(ty, false) && !semtypes.equal(built, ty) {
     return refused(s, "tuple element type");
   }
-  define(s, ssasem.tuple_new(), ids, 0, "", built)
+  define(s, ssa.TupleNewSem, ids, 0, "", built)
 }
 
 function environment_read(ix: ast.ExprIndex, container: i32, s: State): Value {
@@ -1202,7 +1204,7 @@ function environment_read(ix: ast.ExprIndex, container: i32, s: State): Value {
   if slot < 1 || slot > caps.len() {
     return refused(s, "environment projection");
   }
-  let v = define(s, ssasem.record_get(), [container], slot, "c" + util.i32_to_string(slot), caps[slot - 1]);
+  let v = define(s, ssa.RecordGetSem, [container], slot, "c" + util.i32_to_string(slot), caps[slot - 1]);
   Value { s: State { ...v.s, foreign: v.s.foreign.append(v.id) }, id: v.id }
 }
 
@@ -1223,13 +1225,13 @@ function environment_take(c: ast.ExprCall, s: State): Value {
   }
   let t = caps[slot - 1];
   if !ssasem.reference(t) {
-    return define(env.s, ssasem.record_get(), [env.id], slot, "c" + util.i32_to_string(slot), t);
+    return define(env.s, ssa.RecordGetSem, [env.id], slot, "c" + util.i32_to_string(slot), t);
   }
   let name = ssasem.env_take_name(t);
   let st = env.s;
   st = with_call(st, name, ssasem.Contract { name: name, params: [env_ty, typeinfo.t_i32()], modes: [passing.Borrow, passing.Value], result: t });
-  let k = define(st, ssa.CONST_INT, [], slot, "", typeinfo.t_i32());
-  define(k.s, ssasem.call(), [env.id, k.id], 0, name, t)
+  let k = define(st, ssa.ConstIntIns, [], slot, "", typeinfo.t_i32());
+  define(k.s, ssa.CallSem, [env.id, k.id], 0, name, t)
 }
 
 function env_slot_of(c: ast.ExprCall): i32 {
@@ -1269,13 +1271,13 @@ function index(ix: ast.ExprIndex, s: State, expected: typeinfo.Type): Value {
     unchecked = 1;
   }
   if ssasem.is_text(s.values[container.id]) {
-    return define(s, ssasem.str_index(), [container.id, at.id], unchecked, "", typeinfo.t_u8());
+    return define(s, ssa.StrIndexSem, [container.id, at.id], unchecked, "", typeinfo.t_u8());
   }
   let elem = typeinfo.array_elem(s.values[container.id]);
   if !semtypes.concrete(elem, true) {
     return refused(s, "array projection contract");
   }
-  define(s, ssasem.array_get(), [container.id, at.id], unchecked, "", elem)
+  define(s, ssa.ArrayGetSem, [container.id, at.id], unchecked, "", elem)
 }
 
 function index_operand(v: Value): Value {
@@ -1287,11 +1289,11 @@ function index_operand(v: Value): Value {
   if !ssasem.is_integer(source) {
     return refused(s, "array projection contract");
   }
-  let narrowed = define(s, ssasem.cast(), [v.id], 0, "", typeinfo.t_i32());
+  let narrowed = define(s, ssa.CastSem, [v.id], 0, "", typeinfo.t_i32());
   if ssasem.is_u8(source) || ssasem.is_u16(source) || ssasem.is_i16(source) {
     return narrowed;
   }
-  let back = define(narrowed.s, ssasem.cast(), [narrowed.id], 0, "", source);
+  let back = define(narrowed.s, ssa.CastSem, [narrowed.id], 0, "", source);
   let fits = define_binary(back.s, [back.id, v.id], 0, ast.EqOp, typeinfo.t_bool());
   s = fits.s;
   let pred = s.cur.id;
@@ -1301,9 +1303,9 @@ function index_operand(v: Value): Value {
   s = State { ...s, next_block: join + 1 };
   s = terminate(s, ssa.t_brif(fits.id, hit, miss));
   s = terminate(open(s, hit, [pred]), ssa.t_br(join));
-  let outside = define(open(s, miss, [pred]), 1, [], -1, "", typeinfo.t_i32());
+  let outside = define(open(s, miss, [pred]), ssa.ConstIntIns, [], -1, "", typeinfo.t_i32());
   s = terminate(outside.s, ssa.t_br(join));
-  define(open(s, join, [hit, miss]), 8, [narrowed.id, outside.id], 0, "", typeinfo.t_i32())
+  define(open(s, join, [hit, miss]), ssa.PhiIns, [narrowed.id, outside.id], 0, "", typeinfo.t_i32())
 }
 
 struct SliceTree { s: State, preds: i32[] }
@@ -1318,19 +1320,19 @@ function slice_probe(t: SliceTree, src: i32, at: i32, len: i32, sink: i32): Slic
   let ok = lead + 1;
   s = State { ...s, next_block: ok + 1 };
 
-  let zero = define(s, ssa.CONST_INT, [], 0, "", typeinfo.t_i32());
+  let zero = define(s, ssa.ConstIntIns, [], 0, "", typeinfo.t_i32());
   let after_start = define_binary(zero.s, [at, zero.id], 0, ast.GtOp, typeinfo.t_bool());
   s = terminate(after_start.s, ssa.t_brif(after_start.id, below, ok));
 
   let inside = define_binary(open(s, below, [interior]), [at, len], 0, ast.LtOp, typeinfo.t_bool());
   s = terminate(inside.s, ssa.t_brif(inside.id, byte, ok));
 
-  let b = define(open(s, byte, [below]), ssasem.str_index(), [src, at], 0, "", typeinfo.t_u8());
-  let low = define(b.s, ssa.CONST_INT, [], 128, "", typeinfo.t_u8());
+  let b = define(open(s, byte, [below]), ssa.StrIndexSem, [src, at], 0, "", typeinfo.t_u8());
+  let low = define(b.s, ssa.ConstIntIns, [], 128, "", typeinfo.t_u8());
   let ascii = define_binary(low.s, [b.id, low.id], 0, ast.LtOp, typeinfo.t_bool());
   s = terminate(ascii.s, ssa.t_brif(ascii.id, ok, lead));
 
-  let first = define(open(s, lead, [byte]), 1, [], 192, "", typeinfo.t_u8());
+  let first = define(open(s, lead, [byte]), ssa.ConstIntIns, [], 192, "", typeinfo.t_u8());
   let starts = define_binary(first.s, [b.id, first.id], 0, ast.GeOp, typeinfo.t_bool());
   s = terminate(starts.s, ssa.t_brif(starts.id, ok, sink));
 
@@ -1354,7 +1356,7 @@ function array_slice(sl: ast.ExprSlice, src: i32, elem: typeinfo.Type, s: State)
   if !s.ok {
     return lo;
   }
-  let hi = define(s, ssasem.length(), [src], 0, "", typeinfo.t_i32());
+  let hi = define(s, ssa.LengthSem, [src], 0, "", typeinfo.t_i32());
   if !sl.open_end {
     hi = expr(sl.end, s, typeinfo.t_i32());
   }
@@ -1365,7 +1367,7 @@ function array_slice(sl: ast.ExprSlice, src: i32, elem: typeinfo.Type, s: State)
   if !is_i32(s.values[lo.id]) || !is_i32(s.values[hi.id]) {
     return refused(s, "slice bound type");
   }
-  define(s, ssasem.arr_slice(), [src, lo.id, hi.id], 0, "", typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: true }))
+  define(s, ssa.ArrSliceSem, [src, lo.id, hi.id], 0, "", typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: true }))
 }
 
 function slice_expr(e: ast.Expr, sl: ast.ExprSlice, s: State): Value {
@@ -1391,7 +1393,7 @@ function slice_expr(e: ast.Expr, sl: ast.ExprSlice, s: State): Value {
   if shape.types.len() != 1 || !semtypes.equal(shape.types[0], typeinfo.t_str()) {
     return refused(s, "unsupported slice result");
   }
-  let len = define(s, ssasem.length(), [src.id], 0, "", typeinfo.t_i32());
+  let len = define(s, ssa.LengthSem, [src.id], 0, "", typeinfo.t_i32());
   s = len.s;
   let lo = expr(sl.start, s, typeinfo.t_i32());
   s = lo.s;
@@ -1414,7 +1416,7 @@ function slice_expr(e: ast.Expr, sl: ast.ExprSlice, s: State): Value {
   let sink = s.next_block;
   let join = sink + 1;
   s = State { ...s, next_block: join + 1 };
-  let floor = define(s, ssa.CONST_INT, [], 0, "", typeinfo.t_i32());
+  let floor = define(s, ssa.ConstIntIns, [], 0, "", typeinfo.t_i32());
   s = floor.s;
 
   let t = SliceTree { s: s, preds: [] };
@@ -1426,15 +1428,15 @@ function slice_expr(e: ast.Expr, sl: ast.ExprSlice, s: State): Value {
   s = t.s;
   let sink_preds = t.preds;
 
-  let view = define(s, ssasem.slice(), [src.id, lo.id, hi], 0, "", typeinfo.t_str());
-  let some = define(view.s, ssasem.variant_new(), [view.id], 0, "Some", whole);
+  let view = define(s, ssa.SliceSem, [src.id, lo.id, hi], 0, "", typeinfo.t_str());
+  let some = define(view.s, ssa.VariantNewSem, [view.id], 0, "Some", whole);
   let from_some = some.s.cur.id;
   s = terminate(some.s, ssa.t_br(join));
 
-  let none = define(open(s, sink, sink_preds), ssasem.variant_new(), [], 0, "None", whole);
+  let none = define(open(s, sink, sink_preds), ssa.VariantNewSem, [], 0, "None", whole);
   s = terminate(none.s, ssa.t_br(join));
 
-  define(open(s, join, [from_some, sink]), 8, [some.id, none.id], 0, "", whole)
+  define(open(s, join, [from_some, sink]), ssa.PhiIns, [some.id, none.id], 0, "", whole)
 }
 
 // open_tuple_type is the type of a tuple literal that has an open part, such
@@ -1472,7 +1474,7 @@ function field(e: ast.Expr, fa: ast.ExprFieldAccess, s: State, expected: typeinf
   if !semtypes.concrete(elem, true) {
     return refused(s, "tuple projection contract");
   }
-  define(s, ssasem.tuple_get(), [container.id], at, "", elem)
+  define(s, ssa.TupleGetSem, [container.id], at, "", elem)
 }
 
 function record_declaration(name: string, s: State): Option[checker.StructSig] {
@@ -1520,7 +1522,7 @@ function handle_descriptor(handle: Value): Value {
   if semtypes.is_socket(handle.s.values[handle.id]) {
     return socket_number(handle);
   }
-  define(handle.s, ssasem.cast(), [handle.id], 0, "", typeinfo.t_i32())
+  define(handle.s, ssa.CastSem, [handle.id], 0, "", typeinfo.t_i32())
 }
 
 function record_field(fa: ast.ExprFieldAccess, s: State): Value {
@@ -1594,17 +1596,17 @@ function built_record(w: Written, ty: typeinfo.Type, base: i32): Value {
   if !w.s.ok {
     return Value { s: w.s, id: -1 };
   }
-  define(w.s, ssasem.record_new(), w.ids, base, "", ty)
+  define(w.s, ssa.RecordNewSem, w.ids, base, "", ty)
 }
 
-function record_update(e: ast.Expr, sl: ast.ExprStructLit, s: State): Value {
+function record_update(from: ast.Expr, sl: ast.ExprStructLit, s: State): Value {
   let Some(ty) = record_type(sl.type_name, s) else {
     return refused(s, "unsupported record literal");
   };
   let Some(sig) = record_sig(ty, s) else {
     return refused(s, "unsupported record literal");
   };
-  let base = expr(sl.base, s, ty);
+  let base = expr(from, s, ty);
   s = base.s;
   if !s.ok {
     return base;
@@ -1620,8 +1622,8 @@ function record(e: ast.Expr, sl: ast.ExprStructLit, s: State, expected: typeinfo
   if names_variant(s, whole, sl.type_name) {
     return variant_record(sl, whole, s);
   }
-  if sl.has_base {
-    return record_update(e, sl, s);
+  if let Some(base) = sl.base {
+    return record_update(base, sl, s);
   }
   let Some(ty) = record_type(sl.type_name, s) else {
     return refused(s, "unsupported record literal");
@@ -1690,7 +1692,7 @@ function carried_literal(name: string, member: string, whole: typeinfo.Type, wri
   if !v.s.ok {
     return v;
   }
-  define(v.s, ssasem.variant_up(), [v.id], 0, member, whole)
+  define(v.s, ssa.VariantUpSem, [v.id], 0, member, whole)
 }
 
 function payload_value(arg: ast.Expr, ty: typeinfo.Type, s: State): Value {
@@ -1701,7 +1703,7 @@ function payload_value(arg: ast.Expr, ty: typeinfo.Type, s: State): Value {
   }
   // Convert the payload before the constructor stores it.
   if typeinfo.lossless_widen(s.values[v.id], ty) {
-    v = define(s, ssasem.cast(), [v.id], 0, "", ty);
+    v = define(s, ssa.CastSem, [v.id], 0, "", ty);
     s = v.s;
   }
   if !semtypes.equal(s.values[v.id], ty) {
@@ -1716,10 +1718,10 @@ function variant_record(sl: ast.ExprStructLit, whole: typeinfo.Type, s: State): 
   let name = literal_variant_name(s, whole, sl.type_name);
   let layout = union_layout(s, typeinfo.union_name(whole));
   let c = carried(s, typeinfo.union_name(whole));
-  if c.variants.has(name) && !sl.has_base {
+  if c.variants.has(name) && sl.base.is_none() {
     return carried_literal(name, carried_name(c, name), whole, sl.field_values, s);
   }
-  if layout != semrecords.OwnVariants || sl.has_base || !semtypes.concrete(whole, false) {
+  if layout != semrecords.OwnVariants || sl.base.is_some() || !semtypes.concrete(whole, false) {
     return refused(s, "unsupported variant literal");
   }
   let Some(shape) = literal_payloads(s, whole, name, layout) else {
@@ -1812,7 +1814,7 @@ function address_widen(v: Value, want: typeinfo.Type): Value {
   if ssasem.is_usize(t) || !ssasem.is_integer(t) {
     return v;
   }
-  define(v.s, ssasem.cast(), [v.id], 0, "", want)
+  define(v.s, ssa.CastSem, [v.id], 0, "", want)
 }
 
 function binary(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typeinfo.Type): Value {
@@ -1950,11 +1952,11 @@ function arithmetic(b: ast.ExprBinary, left: i32, right: i32, s: State): Value {
     right = r.id;
   }
   if typeinfo.lossless_widen(s.values[left], s.values[right]) {
-    let wide = define(s, ssasem.cast(), [left], 0, "", s.values[right]);
+    let wide = define(s, ssa.CastSem, [left], 0, "", s.values[right]);
     s = wide.s;
     left = wide.id;
   } else if typeinfo.lossless_widen(s.values[right], s.values[left]) {
-    let wide = define(s, ssasem.cast(), [right], 0, "", s.values[left]);
+    let wide = define(s, ssa.CastSem, [right], 0, "", s.values[left]);
     s = wide.s;
     right = wide.id;
   }
@@ -2006,17 +2008,17 @@ function recent_wide(s: State, v: i32): Option[Wide] {
 
 function wide_at(s: State, at: i32): Option[Wide] {
   let ins = s.cur.insts[at];
-  if ins.kind_tag == ssa.CONST_INT && ins.args.len() == 0 && util.is_decimal_i64(ins.str) {
+  if ins.kind_tag == ssa.ConstIntIns && ins.args.len() == 0 && util.is_decimal_i64(ins.str) {
     return Some(Wide { value: util.lit_to_i64(ins.str), temps: [ins.result] });
   }
-  if ins.kind_tag != ssasem.cast() || ins.args.len() != 1 || at == 0 {
+  if ins.kind_tag != ssa.CastSem || ins.args.len() != 1 || at == 0 {
     return None;
   }
   widened_constant(s, s.cur.insts[at - 1], ins)
 }
 
 function widened_constant(s: State, src: ssa.SInst, cast: ssa.SInst): Option[Wide] {
-  if src.result != cast.args[0] || src.kind_tag != ssa.CONST_INT || src.args.len() != 0 {
+  if src.result != cast.args[0] || src.kind_tag != ssa.ConstIntIns || src.args.len() != 0 {
     return None;
   }
   if src.str == "" && ssasem.is_i32(s.values[src.result]) {
@@ -2053,9 +2055,9 @@ function wide_fits(op: ast.Operator, a: i64, b: i64): bool {
 
 function folded_text(s: State, v: i64, ty: typeinfo.Type, temps: i32[], literal: bool): Value {
   if literal {
-    return define(without_temporaries(s, temps), 1, [], 0, util.i64_to_string(v), ty);
+    return define(without_temporaries(s, temps), ssa.ConstIntIns, [], 0, util.i64_to_string(v), ty);
   }
-  define(s, ssa.CONST_INT, [], 0, util.i64_to_string(v), ty)
+  define(s, ssa.ConstIntIns, [], 0, util.i64_to_string(v), ty)
 }
 
 // The constant v in place of an operation on constants. The constants of a
@@ -2063,9 +2065,9 @@ function folded_text(s: State, v: i64, ty: typeinfo.Type, temps: i32[], literal:
 // constant takes the first of their ids: `-1` and `0 - 1` give one graph.
 function folded(s: State, v: i32, ty: typeinfo.Type, operands: i32[], literal: bool): Value {
   if literal {
-    return define(without_temporaries(s, operands), 1, [], v, "", ty);
+    return define(without_temporaries(s, operands), ssa.ConstIntIns, [], v, "", ty);
   }
-  define(s, ssa.CONST_INT, [], v, "", ty)
+  define(s, ssa.ConstIntIns, [], v, "", ty)
 }
 
 // s without its last instructions and values when they define exactly ids.
@@ -2106,7 +2108,7 @@ function recent_constant(s: State, v: i32): Option[i32] {
     if i < n {
       let ins = insts[n - 1 - i];
       if ins.result == v {
-        if ins.kind_tag == ssa.CONST_INT && ins.str == "" && ins.args.len() == 0 && ssasem.is_i32(s.values[v]) {
+        if ins.kind_tag == ssa.ConstIntIns && ins.str == "" && ins.args.len() == 0 && ssasem.is_i32(s.values[v]) {
           return Some(ins.imm);
         }
         return None;
@@ -2222,12 +2224,12 @@ function composite_compare(b: ast.ExprBinary, left: i32, key: string, s: State):
     if b.op == ast.EqOp {
       return call;
     }
-    return define(s, ssa.UNARY, [call.id], 0, "!", typeinfo.t_bool());
+    return define(s, ssa.UnaryIns, [call.id], 0, "!", typeinfo.t_bool());
   }
   if !ssasem.is_integer(s.values[call.id]) {
     return refused(s, "operator contract: " + key + " answers " + typeinfo.spelling(s.values[call.id]));
   }
-  let zero = define(s, ssa.CONST_INT, [], 0, "", s.values[call.id]);
+  let zero = define(s, ssa.ConstIntIns, [], 0, "", s.values[call.id]);
   define_binary(zero.s, [call.id, zero.id], 0, b.op, typeinfo.t_bool())
 }
 
@@ -2255,11 +2257,11 @@ function word_equality(s: State, key: string, t: typeinfo.Type): bool {
 // OP_NE. A comparison with a variant is the test of a pattern.
 function same_variant(s: State, a: i32, b: i32, op: ast.Operator): Value {
   let n = s.cur.insts.len();
-  if n == 0 || s.cur.insts[n - 1].result != b || s.cur.insts[n - 1].kind_tag != ssasem.variant_new() {
+  if n == 0 || s.cur.insts[n - 1].result != b || s.cur.insts[n - 1].kind_tag != ssa.VariantNewSem {
     return define_binary(s, [a, b], 0, op, typeinfo.t_bool());
   }
-  let test = define(s, ssasem.variant_is(), [a], 0, s.cur.insts[n - 1].str, typeinfo.t_bool());
-  if op == ast.EqOp { test } else { define(test.s, ssa.UNARY, [test.id], 0, "!", typeinfo.t_bool()) }
+  let test = define(s, ssa.VariantIsSem, [a], 0, s.cur.insts[n - 1].str, typeinfo.t_bool());
+  if op == ast.EqOp { test } else { define(test.s, ssa.UnaryIns, [test.id], 0, "!", typeinfo.t_bool()) }
 }
 
 function shift_count(op: ast.Operator, count: i32, s: State, value: typeinfo.Type): Value {
@@ -2270,7 +2272,7 @@ function shift_count(op: ast.Operator, count: i32, s: State, value: typeinfo.Typ
   if !ssasem.is_integer(t) || !ssasem.is_integer(value) || semtypes.equal(t, value) {
     return Value { s: s, id: count };
   }
-  define(s, ssasem.cast(), [count], 0, "", value)
+  define(s, ssa.CastSem, [count], 0, "", value)
 }
 
 function unary(e: ast.Expr, u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
@@ -2306,7 +2308,7 @@ function unary(e: ast.Expr, u: ast.ExprUnary, s: State, expected: typeinfo.Type)
       if ssasem.text_constant(ot) {
         text = "0";
       }
-      let zero = define(s, ssa.CONST_INT, [], 0, text, ot);
+      let zero = define(s, ssa.ConstIntIns, [], 0, text, ot);
       return define_binary(zero.s, [zero.id, operand.id], 0, ast.SubOp, ot);
     }
   }
@@ -2332,8 +2334,8 @@ function bitwise_not(s: State, operand: i32): Value {
     one_text = "1";
     one_imm = 0;
   }
-  let zero = define(s, ssa.CONST_INT, [], 0, zero_text, ot);
-  let one = define(zero.s, ssa.CONST_INT, [], one_imm, one_text, ot);
+  let zero = define(s, ssa.ConstIntIns, [], 0, zero_text, ot);
+  let one = define(zero.s, ssa.ConstIntIns, [], one_imm, one_text, ot);
   let ones = define_binary(one.s, [zero.id, one.id], 0, ast.SubOp, ot);
   define_binary(ones.s, [operand, ones.id], 0, ast.BitXorOp, ot)
 }
@@ -2355,7 +2357,7 @@ function unary_op(s: State, op: ast.UnaryOperator, operand: i32, ty: typeinfo.Ty
       return v;
     }
   }
-  define(s, ssa.UNARY, [operand], 0, ast.unary_text(op), ty)
+  define(s, ssa.UnaryIns, [operand], 0, ast.unary_text(op), ty)
 }
 
 // The negation of an i16 literal, which is the literal 32768 for the least i16.
@@ -2364,7 +2366,7 @@ function negated_half(s: State, operand: i32, ty: typeinfo.Type, literal: bool):
     return None;
   }
   let ins = s.cur.insts[s.cur.insts.len() - 1];
-  if ins.result != operand || ins.kind_tag != ssa.CONST_INT || ins.str != "" || ins.args.len() != 0 || ins.imm < 0 || ins.imm > 32768 {
+  if ins.result != operand || ins.kind_tag != ssa.ConstIntIns || ins.str != "" || ins.args.len() != 0 || ins.imm < 0 || ins.imm > 32768 {
     return None;
   }
   Some(folded(s, -ins.imm, ty, [operand], literal))
@@ -2452,7 +2454,7 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   let good = s.next_block;
   let leave = good + 1;
   s = State { ...s, next_block: leave + 1 };
-  let test = define(s, ssasem.variant_is(), [whole], 0, fnames[0], typeinfo.t_bool());
+  let test = define(s, ssa.VariantIsSem, [whole], 0, fnames[0], typeinfo.t_bool());
   s = terminate(test.s, ssa.t_brif(test.id, good, leave));
 
   let cleanup = armed_cleanup(s);
@@ -2485,12 +2487,12 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   if !gone.ok {
     return Value { s: gone, id: 0 };
   }
-  let out = define(gone, if rlayout == semrecords.MemberStructs { ssasem.variant_up() } else { ssasem.variant_new() }, args, 0, rnames[1], gone.result);
+  let out = define(gone, if rlayout == semrecords.MemberStructs { ssa.VariantUpSem } else { ssa.VariantNewSem }, args, 0, rnames[1], gone.result);
   s = terminate(out.s, ssa.t_ret(out.id));
   s = State { ...s, names: names, by_name: by_name, vals: vals, scope: scope, replaying: replaying };
 
   if unit_good {
-    return define(open(s, good, [pred]), 1, [], 0, "", typeinfo.t_void());
+    return define(open(s, good, [pred]), ssa.ConstIntIns, [], 0, "", typeinfo.t_void());
   }
   try_payload(open(s, good, [pred]), whole, fnames[0], good_shape.types[0], flayout)
 }
@@ -2505,9 +2507,9 @@ function try_payloads(s: State, whole: typeinfo.Type, name: string, layout: semr
 
 function try_payload(s: State, v: i32, name: string, ty: typeinfo.Type, layout: semrecords.EnumLayout): Value {
   if layout == semrecords.MemberStructs {
-    return define(s, ssasem.variant_as(), [v], 0, name, ty);
+    return define(s, ssa.VariantAsSem, [v], 0, name, ty);
   }
-  define(s, ssasem.variant_get(), [v], 0, name, ty)
+  define(s, ssa.VariantGetSem, [v], 0, name, ty)
 }
 
 function armed_cleanup(s: State): ast.Stmt[] {
@@ -2572,18 +2574,18 @@ function downcast(e: ast.Expr, u: ast.ExprUnary, s: State): Value {
   let miss = hit + 1;
   let join = hit + 2;
   s = State { ...s, next_block: join + 1 };
-  let test = define(s, ssasem.dyn_is(), [v.id], 0, target, typeinfo.t_bool());
+  let test = define(s, ssa.DynIsSem, [v.id], 0, target, typeinfo.t_bool());
   s = terminate(test.s, ssa.t_brif(test.id, hit, miss));
 
-  let narrowed = define(open(s, hit, [pred]), ssasem.dyn_as(), [v.id], 0, target, some.types[0]);
-  let yes = define(narrowed.s, ssasem.variant_new(), [narrowed.id], 0, names[0], whole);
+  let narrowed = define(open(s, hit, [pred]), ssa.DynAsSem, [v.id], 0, target, some.types[0]);
+  let yes = define(narrowed.s, ssa.VariantNewSem, [narrowed.id], 0, names[0], whole);
   let hit_end = yes.s.cur.id;
   s = terminate(yes.s, ssa.t_br(join));
 
-  let no = define(open(s, miss, [pred]), ssasem.variant_new(), [], 0, names[1], whole);
+  let no = define(open(s, miss, [pred]), ssa.VariantNewSem, [], 0, names[1], whole);
   let miss_end = no.s.cur.id;
   s = terminate(no.s, ssa.t_br(join));
-  define(open(s, join, [hit_end, miss_end]), 8, [yes.id, no.id], 0, "", whole)
+  define(open(s, join, [hit_end, miss_end]), ssa.PhiIns, [yes.id, no.id], 0, "", whole)
 }
 
 function checked_int_cast(u: ast.ExprUnary, v: Value, s: State): Value {
@@ -2597,8 +2599,8 @@ function checked_int_cast(u: ast.ExprUnary, v: Value, s: State): Value {
   }
   let whole = ssasem.option_of(target);
   let names = variant_names(s, whole, semrecords.BuiltinSum);
-  let t = define(s, ssasem.cast(), [v.id], 0, "", target);
-  let back = define(t.s, ssasem.cast(), [t.id], 0, "", source);
+  let t = define(s, ssa.CastSem, [v.id], 0, "", target);
+  let back = define(t.s, ssa.CastSem, [t.id], 0, "", source);
   let fits = define_binary(back.s, [back.id, v.id], 0, ast.EqOp, typeinfo.t_bool());
   s = fits.s;
   let signed: i32 = -1;
@@ -2628,19 +2630,19 @@ function checked_int_cast(u: ast.ExprUnary, v: Value, s: State): Value {
     if ssasem.text_constant(st) {
       text = "0";
     }
-    let zero = define(open(s, sign, [pred]), 1, [], 0, text, st);
+    let zero = define(open(s, sign, [pred]), ssa.ConstIntIns, [], 0, text, st);
     let nonneg = define_binary(zero.s, [signed, zero.id], 0, ast.GeOp, typeinfo.t_bool());
     hit_pred = nonneg.s.cur.id;
     miss_preds = miss_preds.append(hit_pred);
     s = terminate(nonneg.s, ssa.t_brif(nonneg.id, hit, miss));
   }
-  let yes = define(open(s, hit, [hit_pred]), ssasem.variant_new(), [t.id], 0, names[0], whole);
+  let yes = define(open(s, hit, [hit_pred]), ssa.VariantNewSem, [t.id], 0, names[0], whole);
   let hit_end = yes.s.cur.id;
   s = terminate(yes.s, ssa.t_br(join));
-  let no = define(open(s, miss, miss_preds), ssasem.variant_new(), [], 0, names[1], whole);
+  let no = define(open(s, miss, miss_preds), ssa.VariantNewSem, [], 0, names[1], whole);
   let miss_end = no.s.cur.id;
   s = terminate(no.s, ssa.t_br(join));
-  define(open(s, join, [hit_end, miss_end]), 8, [yes.id, no.id], 0, "", whole)
+  define(open(s, join, [hit_end, miss_end]), ssa.PhiIns, [yes.id, no.id], 0, "", whole)
 }
 
 // Some for a Unicode scalar value. The source widens to u64, so a negative
@@ -2649,8 +2651,8 @@ function checked_char_cast(v: Value, target: typeinfo.Type, s: State): Value {
   let wide = typeinfo.t_u64();
   let whole = ssasem.option_of(target);
   let names = variant_names(s, whole, semrecords.BuiltinSum);
-  let w = define(s, ssasem.cast(), [v.id], 0, "", wide);
-  let top = define(w.s, 1, [], 0, "1114111", wide);
+  let w = define(s, ssa.CastSem, [v.id], 0, "", wide);
+  let top = define(w.s, ssa.ConstIntIns, [], 0, "1114111", wide);
   let below = define_binary(top.s, [w.id, top.id], 0, ast.LeOp, typeinfo.t_bool());
   s = below.s;
   let pred = s.cur.id;
@@ -2659,20 +2661,20 @@ function checked_char_cast(v: Value, target: typeinfo.Type, s: State): Value {
   let miss = rest + 2;
   let join = rest + 3;
   s = terminate(State { ...s, next_block: join + 1 }, ssa.t_brif(below.id, rest, miss));
-  let base = define(open(s, rest, [pred]), 1, [], 0, "55296", wide);
+  let base = define(open(s, rest, [pred]), ssa.ConstIntIns, [], 0, "55296", wide);
   let folded = define_binary(base.s, [w.id, base.id], 0, ast.BitXorOp, wide);
-  let span = define(folded.s, 1, [], 0, "2048", wide);
+  let span = define(folded.s, ssa.ConstIntIns, [], 0, "2048", wide);
   let scalar = define_binary(span.s, [folded.id, span.id], 0, ast.GeOp, typeinfo.t_bool());
   let rest_end = scalar.s.cur.id;
   s = terminate(scalar.s, ssa.t_brif(scalar.id, hit, miss));
-  let c = define(open(s, hit, [rest_end]), ssasem.cast(), [w.id], 0, "", target);
-  let yes = define(c.s, ssasem.variant_new(), [c.id], 0, names[0], whole);
+  let c = define(open(s, hit, [rest_end]), ssa.CastSem, [w.id], 0, "", target);
+  let yes = define(c.s, ssa.VariantNewSem, [c.id], 0, names[0], whole);
   let hit_end = yes.s.cur.id;
   s = terminate(yes.s, ssa.t_br(join));
-  let no = define(open(s, miss, [pred, rest_end]), ssasem.variant_new(), [], 0, names[1], whole);
+  let no = define(open(s, miss, [pred, rest_end]), ssa.VariantNewSem, [], 0, names[1], whole);
   let miss_end = no.s.cur.id;
   s = terminate(no.s, ssa.t_br(join));
-  define(open(s, join, [hit_end, miss_end]), 8, [yes.id, no.id], 0, "", whole)
+  define(open(s, join, [hit_end, miss_end]), ssa.PhiIns, [yes.id, no.id], 0, "", whole)
 }
 
 function try_layout(s: State, whole: typeinfo.Type, layout: semrecords.EnumLayout): bool {
@@ -2705,7 +2707,7 @@ function cast(e: ast.Expr, u: ast.ExprUnary, s: State): Value {
   if !ssasem.cast_admits(s.values[operand.id], ty) {
     return refused(s, "cast contract: " + typeinfo.spelling(s.values[operand.id]) + " as " + typeinfo.spelling(ty));
   }
-  define(s, ssasem.cast(), [operand.id], 0, "", ty)
+  define(s, ssa.CastSem, [operand.id], 0, "", ty)
 }
 
 function cast_ascribes(u: ast.ExprUnary, ty: typeinfo.Type): bool {
@@ -2806,9 +2808,9 @@ function logical(b: ast.ExprBinary, s: State, types: checker.OperatorTypes): Val
   let rhs_end = s.cur.id;
   let right_env = s.vals;
   s = terminate(s, ssa.t_br(join));
-  let short = define(open(State { ...s, vals: left_env }, skip, [pred]), 2, [], util.bool_i32(b.op == ast.OrOp), "", typeinfo.t_bool());
+  let short = define(open(State { ...s, vals: left_env }, skip, [pred]), ssa.ConstBoolIns, [], util.bool_i32(b.op == ast.OrOp), "", typeinfo.t_bool());
   s = terminate(short.s, ssa.t_br(join));
-  define(enter(s, join, [rhs_end, skip], [right_env, left_env]), 8, [right.id, short.id], 0, "", typeinfo.t_bool())
+  define(enter(s, join, [rhs_end, skip], [right_env, left_env]), ssa.PhiIns, [right.id, short.id], 0, "", typeinfo.t_bool())
 }
 
 function builtin_length(recv: i32, s: State): Value {
@@ -2820,7 +2822,7 @@ function builtin_length(recv: i32, s: State): Value {
   if !sized {
     return refused(s, "unsupported call target");
   }
-  define(s, ssasem.length(), [recv], 0, "", typeinfo.t_i32())
+  define(s, ssa.LengthSem, [recv], 0, "", typeinfo.t_i32())
 }
 
 function builtin_append(c: ast.ExprCall, recv: i32, s: State): Value {
@@ -2838,7 +2840,7 @@ function builtin_append(c: ast.ExprCall, recv: i32, s: State): Value {
     return refused(s, "append element type");
   }
   v = kept_view(unaliased_view(v));
-  define(v.s, ssasem.append(), [recv, v.id], 0, "", t)
+  define(v.s, ssa.AppendSem, [recv, v.id], 0, "", t)
 }
 
 function builtin_with(c: ast.ExprCall, recv: i32, s: State): Value {
@@ -2864,7 +2866,7 @@ function builtin_with(c: ast.ExprCall, recv: i32, s: State): Value {
     return refused(s, "with element type");
   }
   v = kept_view(unaliased_view(v));
-  define(v.s, ssasem.with(), [recv, at.id, v.id], 0, "", t)
+  define(v.s, ssa.WithSem, [recv, at.id, v.id], 0, "", t)
 }
 
 // `xs.swap(i, j)` exchanges the two elements in place. A counted word moves
@@ -2889,12 +2891,12 @@ function builtin_swap(c: ast.ExprCall, recv: i32, s: State): Value {
     return refused(j.s, "swap index type");
   }
   if ssasem.word_elem(elem) && reference(elem) {
-    return define(j.s, ssasem.arr_swap(), [recv, i.id, j.id], 0, "", t);
+    return define(j.s, ssa.ArrSwapSem, [recv, i.id, j.id], 0, "", t);
   }
-  let x = define(j.s, ssasem.array_get(), [recv, i.id], 0, "", elem);
-  let y = define(x.s, ssasem.array_get(), [recv, j.id], 0, "", elem);
-  let first = define(y.s, ssasem.with(), [recv, i.id, y.id], 0, "", t);
-  define(first.s, ssasem.with(), [first.id, j.id, x.id], 0, "", t)
+  let x = define(j.s, ssa.ArrayGetSem, [recv, i.id], 0, "", elem);
+  let y = define(x.s, ssa.ArrayGetSem, [recv, j.id], 0, "", elem);
+  let first = define(y.s, ssa.WithSem, [recv, i.id, y.id], 0, "", t);
+  define(first.s, ssa.WithSem, [first.id, j.id, x.id], 0, "", t)
 }
 
 function builtin_truncate(c: ast.ExprCall, recv: i32, s: State): Value {
@@ -2909,7 +2911,7 @@ function builtin_truncate(c: ast.ExprCall, recv: i32, s: State): Value {
   if !semtypes.equal(n.s.values[n.id], typeinfo.t_i32()) {
     return refused(n.s, "truncate length type");
   }
-  define(n.s, ssasem.truncate(), [recv, n.id], 0, "", t)
+  define(n.s, ssa.TruncateSem, [recv, n.id], 0, "", t)
 }
 
 function is_string_array(t: typeinfo.Type): bool {
@@ -2947,7 +2949,7 @@ function builtin_concat(c: ast.ExprCall, s: State): Value {
   if !semtypes.equal(s.values[a.id], t) || !ssasem.same_elements(s.values[b.id], t) {
     return refused(s, "concat operand type");
   }
-  define(s, ssasem.arr_concat(), [a.id, b.id], 0, "", t)
+  define(s, ssa.ArrConcatSem, [a.id, b.id], 0, "", t)
 }
 
 function join_kernel(name: string, c: ast.ExprCall, s: State): bool {
@@ -2974,13 +2976,13 @@ function builtin_join(c: ast.ExprCall, recv: i32, s: State): Value {
   if !ssasem.is_text(s.values[sep.id]) {
     return refused(s, "join separator type");
   }
-  define(s, ssasem.arr_join(), [recv, sep.id], 0, "", typeinfo.t_string())
+  define(s, ssa.ArrJoinSem, [recv, sep.id], 0, "", typeinfo.t_string())
 }
 
 function cell_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
   let elem = typeinfo.cell_elem(s.values[recv]);
   if fa.field == "get" && c.args.len() == 0 {
-    return define(s, ssasem.cell_get(), [recv], 0, "", elem);
+    return define(s, ssa.CellGetSem, [recv], 0, "", elem);
   }
   let replace = fa.field == "replace";
   if !replace && fa.field != "set" || c.args.len() != 1 {
@@ -3001,12 +3003,12 @@ function cell_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Sta
     return refused(s, "cell element type");
   }
   if !replace {
-    return define(s, ssasem.cell_set(), [recv, v.id], 0, "", typeinfo.t_void());
+    return define(s, ssa.CellSetSem, [recv, v.id], 0, "", typeinfo.t_void());
   }
   // The read takes a reference to the old payload, and the store releases the
   // reference of the cell, so the caller is the one holder of the old payload.
-  let old = define(s, ssasem.cell_get(), [recv], 0, "", elem);
-  let stored = define(old.s, ssasem.cell_set(), [recv, v.id], 0, "", typeinfo.t_void());
+  let old = define(s, ssa.CellGetSem, [recv], 0, "", elem);
+  let stored = define(old.s, ssa.CellSetSem, [recv, v.id], 0, "", typeinfo.t_void());
   Value { s: stored.s, id: old.id }
 }
 
@@ -3016,31 +3018,31 @@ function map_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
     return refused(s, "unsupported map shape: " + typeinfo.spelling(t));
   }
   if fa.field == "len" && c.args.len() == 0 {
-    return define(s, ssasem.map_len(), [recv], 0, "", typeinfo.t_i32());
+    return define(s, ssa.MapLenSem, [recv], 0, "", typeinfo.t_i32());
   }
   if (fa.field == "insert" || fa.field == "set") && c.args.len() == 2 {
     return map_write(c, recv, s, t);
   }
   if fa.field == "contains" && c.args.len() == 1 {
-    return map_read(c, recv, s, t, ssasem.map_has(), typeinfo.t_bool());
+    return map_read(c, recv, s, t, ssa.MapHasSem, typeinfo.t_bool());
   }
   if fa.field == "get_or" && c.args.len() == 2 {
-    return map_read(c, recv, s, t, ssasem.map_get_or(), ssasem.map_value(t));
+    return map_read(c, recv, s, t, ssa.MapGetOrSem, ssasem.map_value(t));
   }
   if fa.field == "get" && c.args.len() == 1 {
-    return map_read(c, recv, s, t, ssasem.map_get(), ssasem.option_of(ssasem.map_value(t)));
+    return map_read(c, recv, s, t, ssa.MapGetSem, ssasem.option_of(ssasem.map_value(t)));
   }
   if fa.field == "keys" && c.args.len() == 0 {
-    return map_column(s, recv, ssasem.map_keys(), ssasem.map_key(t));
+    return map_column(s, recv, ssa.MapKeysSem, ssasem.map_key(t));
   }
   if fa.field == "values" && c.args.len() == 0 {
-    return map_column(s, recv, ssasem.map_values(), ssasem.map_value(t));
+    return map_column(s, recv, ssa.MapValuesSem, ssasem.map_value(t));
   }
   if fa.field == "remove" && c.args.len() == 1 {
     return map_delete(c, recv, s, t);
   }
   if fa.field == "cleared" && c.args.len() == 0 {
-    return define(s, ssasem.map_cleared(), [], 0, "", t);
+    return define(s, ssa.MapClearedSem, [], 0, "", t);
   }
   refused(s, "unsupported call target: " + typeinfo.spelling(t) + "." + fa.field)
 }
@@ -3051,10 +3053,10 @@ function map_delete(c: ast.ExprCall, recv: i32, s: State, t: typeinfo.Type): Val
   if !s.ok {
     return k;
   }
-  define(s, ssasem.map_delete(), [recv, k.id], 0, "", t)
+  define(s, ssa.MapDeleteSem, [recv, k.id], 0, "", t)
 }
 
-function map_column(s: State, recv: i32, kind: i32, elem: typeinfo.Type): Value {
+function map_column(s: State, recv: i32, kind: ssa.InstKind, elem: typeinfo.Type): Value {
   if !ssasem.retained_column(elem) {
     return refused(s, "aliased column element: " + typeinfo.spelling(elem));
   }
@@ -3103,10 +3105,10 @@ function map_write(c: ast.ExprCall, recv: i32, s: State, t: typeinfo.Type): Valu
     return refused(s, "map value type");
   }
   v = kept_view(unaliased_view(v));
-  define(v.s, ssasem.map_insert(), [recv, k.id, v.id], 0, "", t)
+  define(v.s, ssa.MapInsertSem, [recv, k.id, v.id], 0, "", t)
 }
 
-function map_read(c: ast.ExprCall, recv: i32, s: State, t: typeinfo.Type, kind: i32, result: typeinfo.Type): Value {
+function map_read(c: ast.ExprCall, recv: i32, s: State, t: typeinfo.Type, kind: ssa.InstKind, result: typeinfo.Type): Value {
   let k = map_key_value(c.args[0], s, t, false);
   s = k.s;
   if !s.ok {
@@ -3234,11 +3236,11 @@ function boolean_text(recv: i32, s: State): Value {
   let join = yes + 2;
   s = State { ...s, next_block: join + 1 };
   s = terminate(s, ssa.t_brif(recv, yes, no));
-  let t = define(open(s, yes, [pred]), 5, [], 0, "true", typeinfo.t_string());
+  let t = define(open(s, yes, [pred]), ssa.ConstStrIns, [], 0, "true", typeinfo.t_string());
   s = terminate(t.s, ssa.t_br(join));
-  let f = define(open(s, no, [pred]), 5, [], 0, "false", typeinfo.t_string());
+  let f = define(open(s, no, [pred]), ssa.ConstStrIns, [], 0, "false", typeinfo.t_string());
   s = terminate(f.s, ssa.t_br(join));
-  define(open(s, join, [yes, no]), 8, [t.id, f.id], 0, "", typeinfo.t_string())
+  define(open(s, join, [yes, no]), ssa.PhiIns, [t.id, f.id], 0, "", typeinfo.t_string())
 }
 
 function builtin_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
@@ -3256,9 +3258,9 @@ function builtin_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: St
   }
   if (fa.field == "bytes" || fa.field == "as_bytes") && c.args.len() == 0 && ssasem.is_text(s.values[recv]) {
     if fa.field == "as_bytes" {
-      return define(s, ssasem.str_byte_view(), [recv], 0, "", typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }));
+      return define(s, ssa.StrByteViewSem, [recv], 0, "", typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true }));
     }
-    return define(s, ssasem.str_bytes(), [recv], 0, "", typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }));
+    return define(s, ssa.StrBytesSem, [recv], 0, "", typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }));
   }
   if fa.field == "append" && c.args.len() == 1 {
     return builtin_append(c, recv, s);
@@ -3318,7 +3320,7 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
   if let typeinfo.TypeTuple(tup) = s.values[recv] {
     let tat = checker.digit_string_to_i32(fa.field);
     if tat >= 0 && tat < tup.elements.len() && ssasem.is_func(tup.elements[tat]) {
-      let tv = define(s, ssasem.tuple_get(), [recv], tat, "", tup.elements[tat]);
+      let tv = define(s, ssa.TupleGetSem, [recv], tat, "", tup.elements[tat]);
       if !tv.s.ok {
         return tv;
       }
@@ -3385,7 +3387,7 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
     ids = ids.append(v.id);
   }
   s = with_call(s, key, contract);
-  define(s, ssasem.call(), ids, 0, key, contract.result)
+  define(s, ssa.CallSem, ids, 0, key, contract.result)
 }
 
 function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
@@ -3448,12 +3450,12 @@ function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
   }
   let run: i32[] = [];
   for id in ids {
-    let cp = define(s, ssa.COPY, [id], 0, "", s.values[id]);
+    let cp = define(s, ssa.CopyIns, [id], 0, "", s.values[id]);
     s = cp.s;
     run = run.append(cp.id);
   }
   s = with_call(s, contract.name, contract);
-  define(s, ssasem.call(), run, 0, contract.name, contract.result)
+  define(s, ssa.CallSem, run, 0, contract.name, contract.result)
 }
 
 function counts_an_operand(c: ssasem.Contract): bool {
@@ -3493,9 +3495,9 @@ function consuming_dyn_call(c: ast.ExprCall, recv: i32, arms: string[], shape: s
     let pred = s.cur.id;
     let hit = s.next_block;
     s = State { ...s, next_block: hit + 2 };
-    let test = define(s, ssasem.dyn_is(), [recv], 0, name, typeinfo.t_bool());
+    let test = define(s, ssa.DynIsSem, [recv], 0, name, typeinfo.t_bool());
     s = terminate(test.s, ssa.t_brif(test.id, hit, hit + 1));
-    let narrowed = define(open(s, hit, [pred]), ssasem.dyn_as(), [recv], 0, name, contract.params[0]);
+    let narrowed = define(open(s, hit, [pred]), ssa.DynAsSem, [recv], 0, name, contract.params[0]);
     s = narrowed.s;
     s = with_call(s, contract.name, contract);
     let ids: i32[] = [narrowed.id];
@@ -3504,7 +3506,7 @@ function consuming_dyn_call(c: ast.ExprCall, recv: i32, arms: string[], shape: s
       s = lent.s;
       ids = ids.append(lent.id);
     }
-    let r = define(s, ssasem.call(), ids, 0, contract.name, contract.result);
+    let r = define(s, ssa.CallSem, ids, 0, contract.name, contract.result);
     froms = froms.append(r.s.cur.id);
     results = results.append(r.id);
     s = open(terminate(r.s, ssa.t_br(join)), hit + 1, [pred]);
@@ -3513,7 +3515,7 @@ function consuming_dyn_call(c: ast.ExprCall, recv: i32, arms: string[], shape: s
   if typeinfo.is_void(shape.result) {
     return unit_value(s);
   }
-  define(s, ssa.PHI, results, 0, "", shape.result)
+  define(s, ssa.PhiIns, results, 0, "", shape.result)
 }
 
 // The name that dyn_is and dyn_as test for a concrete type, or "" when its
@@ -3568,7 +3570,7 @@ function cell_construction(c: ast.ExprCall, s: State, expected: typeinfo.Type): 
   if ssasem.is_view(elem) {
     return refused(s, "view element escapes its source");
   }
-  define(s, ssasem.cell_new(), [v.id], 0, "", typeinfo.t_cell(elem))
+  define(s, ssa.CellNewSem, [v.id], 0, "", typeinfo.t_cell(elem))
 }
 
 function map_construction(e: ast.Expr, c: ast.ExprCall, s: State, expected: typeinfo.Type): Value {
@@ -3592,7 +3594,7 @@ function map_construction(e: ast.Expr, c: ast.ExprCall, s: State, expected: type
   if !is_i32(s.values[cap.id]) {
     return refused(s, "map capacity type");
   }
-  define(s, ssasem.map_new(), [cap.id], 0, "", expected)
+  define(s, ssa.MapNewSem, [cap.id], 0, "", expected)
 }
 
 function string_slice(c: ast.ExprCall, s: State): Value {
@@ -3600,7 +3602,7 @@ function string_slice(c: ast.ExprCall, s: State): Value {
   if !p.hi.s.ok {
     return p.hi;
   }
-  define(p.hi.s, ssasem.slice(), [p.src, p.lo, p.hi.id], 0, "", typeinfo.t_str())
+  define(p.hi.s, ssa.SliceSem, [p.src, p.lo, p.hi.id], 0, "", typeinfo.t_str())
 }
 
 struct SliceParts { src: i32, lo: i32, hi: Value }
@@ -3635,7 +3637,7 @@ function range_append(left: i32, c: ast.ExprCall, s: State): Value {
   if !p.hi.s.ok {
     return p.hi;
   }
-  define(p.hi.s, ssasem.append_range(), [left, p.src, p.lo, p.hi.id], 0, "", typeinfo.t_string())
+  define(p.hi.s, ssa.AppendRangeSem, [left, p.src, p.lo, p.hi.id], 0, "", typeinfo.t_string())
 }
 
 function builtin_slice(e: ast.Expr, s: State): Option[ast.ExprCall] {
@@ -3658,9 +3660,9 @@ function lend(v: Value, param: typeinfo.Type, m: passing.Mode, kept: bool): Valu
     return v;
   }
   if !kept {
-    return define(s, ssasem.str_as(), [v.id], 0, "", param);
+    return define(s, ssa.StrAsSem, [v.id], 0, "", param);
   }
-  let empty = define(s, ssa.CONST_STR, [], 0, "", param);
+  let empty = define(s, ssa.ConstStrIns, [], 0, "", param);
   define_binary(empty.s, [v.id, empty.id], 0, ast.AddOp, param)
 }
 
@@ -3699,7 +3701,7 @@ function indirect_call(c: ast.ExprCall, callee: i32, s: State, statement: bool):
     }
     ids = ids.append(v.id);
   }
-  define(s, ssasem.call_value(), ids, 0, "", result)
+  define(s, ssa.CallValueSem, ids, 0, "", result)
 }
 
 function bound_call(c: ast.ExprCall, bound: i32, s: State, statement: bool): Value {
@@ -3754,7 +3756,7 @@ function last_value(last: ast.Stmt, s: State, ty: typeinfo.Type): Value {
 function unreachable_value(s: State, ty: typeinfo.Type): Value {
   let dead = s.next_block;
   s = open(State { ...s, next_block: dead + 1 }, dead, []);
-  define(s, ssasem.zero(), [], 0, "", ty)
+  define(s, ssa.ZeroSem, [], 0, "", ty)
 }
 
 function block_type(e: ast.Expr, c: ast.ExprCall, s: State, expected: typeinfo.Type): typeinfo.Type {
@@ -3815,7 +3817,7 @@ struct VArm { s: State, live: bool, end: i32, env: i32[], value: i32 }
 
 function arm_value(st: ast.Stmt, s: State, ty: typeinfo.Type): Value {
   if let ast.StmtIf(f) = st {
-    if f.origin == "block" || f.origin == "unsafe" {
+    if f.origin == ast.BlockIf || f.origin == ast.UnsafeIf {
       return block_arm_value(f.then_body, s, ty);
     }
     return value_if(f, s, ty);
@@ -3924,7 +3926,7 @@ function value_if(f: ast.StmtIf, s: State, ty: typeinfo.Type): Value {
     return unreachable_value(el.s, ty);
   }
   s = merge_env(open(el.s, join, preds), envs, count);
-  define(s, ssa.PHI, values, 0, "", ty)
+  define(s, ssa.PhiIns, values, 0, "", ty)
 }
 
 function is_slice_call(name: string, c: ast.ExprCall): bool {
@@ -3957,7 +3959,7 @@ function closure(body: string, c: ast.ExprCall, s: State): Value {
     return Value { s: s, id: -1 };
   }
   s = with_call(s, contract.name, contract);
-  define(s, ssasem.closure_new(), caps.ids, 0, contract.name, ssasem.closure_type(contract))
+  define(s, ssa.ClosureNewSem, caps.ids, 0, contract.name, ssasem.closure_type(contract))
 }
 
 struct Captured { s: State, ids: i32[] }
@@ -4008,7 +4010,7 @@ function member_literal(name: string, whole: typeinfo.Type, written: ast.Expr, s
   if struct_name(v.s.values[v.id]) != name {
     return refused(v.s, "union member literal: " + name + " takes " + name + ", not " + typeinfo.spelling(v.s.values[v.id]));
   }
-  define(v.s, ssasem.variant_up(), [v.id], 0, name, whole)
+  define(v.s, ssa.VariantUpSem, [v.id], 0, name, whole)
 }
 
 function settled_union(whole: typeinfo.Type, name: string, args: ast.Expr[], s: State): typeinfo.Type {
@@ -4270,7 +4272,7 @@ function declared_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, sta
     if !xs.s.ok {
       return xs;
     }
-    return define(xs.s, ssasem.storage_bytes(), [xs.id], 0, "", typeinfo.t_i32());
+    return define(xs.s, ssa.StorageBytesSem, [xs.id], 0, "", typeinfo.t_i32());
   }
   if name == "crypto____pbkdf2_hw_block" && from_stdlib(name, "std/crypto", s) {
     name = "__sha256_hw_digest_block";
@@ -4297,9 +4299,9 @@ function close_count(fd: Value): Value {
   let s = fd.s;
   let contract = s.contracts.list[ssasem.find_contract(s.contracts, "__task_fd_gen")];
   s = with_call(s, contract.name, contract);
-  let count = define(s, ssasem.call(), [fd.id], 0, contract.name, typeinfo.t_i32());
-  let bits = define(count.s, ssasem.cast(), [count.id], 0, "", typeinfo.t_u32());
-  define(bits.s, ssasem.cast(), [bits.id], 0, "", typeinfo.t_u64())
+  let count = define(s, ssa.CallSem, [fd.id], 0, contract.name, typeinfo.t_i32());
+  let bits = define(count.s, ssa.CastSem, [count.id], 0, "", typeinfo.t_u32());
+  define(bits.s, ssa.CastSem, [bits.id], 0, "", typeinfo.t_u64())
 }
 
 // socket_of makes the handle of a descriptor number: the number in the low
@@ -4307,29 +4309,29 @@ function close_count(fd: Value): Value {
 // number is an error code. Its count is zero, so it stays in the low half.
 function socket_of(fd: Value): Value {
   let count = close_count(fd);
-  let half = define(count.s, ssa.CONST_INT, [], 0, "32", typeinfo.t_u64());
+  let half = define(count.s, ssa.ConstIntIns, [], 0, "32", typeinfo.t_u64());
   let high = define_binary(half.s, [count.id, half.id], 0, ast.ShlOp, typeinfo.t_u64());
-  let bits = define(high.s, ssasem.cast(), [fd.id], 0, "", typeinfo.t_u32());
-  let low = define(bits.s, ssasem.cast(), [bits.id], 0, "", typeinfo.t_u64());
+  let bits = define(high.s, ssa.CastSem, [fd.id], 0, "", typeinfo.t_u32());
+  let low = define(bits.s, ssa.CastSem, [bits.id], 0, "", typeinfo.t_u64());
   let word = define_binary(low.s, [high.id, low.id], 0, ast.BitOrOp, typeinfo.t_u64());
-  define(word.s, ssasem.cast(), [word.id], 0, "", typeinfo.t_descriptor("Socket"))
+  define(word.s, ssa.CastSem, [word.id], 0, "", typeinfo.t_descriptor("Socket"))
 }
 
 // socket_number gives the descriptor number of a handle. When the number was
 // closed after the handle was made, the result is -1, which no kernel accepts.
 function socket_number(sock: Value): Value {
-  let word = define(sock.s, ssasem.cast(), [sock.id], 0, "", typeinfo.t_u64());
-  let fd = define(word.s, ssasem.cast(), [word.id], 0, "", typeinfo.t_i32());
+  let word = define(sock.s, ssa.CastSem, [sock.id], 0, "", typeinfo.t_u64());
+  let fd = define(word.s, ssa.CastSem, [word.id], 0, "", typeinfo.t_i32());
   let count = close_count(fd);
-  let half = define(count.s, ssa.CONST_INT, [], 0, "32", typeinfo.t_u64());
+  let half = define(count.s, ssa.ConstIntIns, [], 0, "32", typeinfo.t_u64());
   let made = define_binary(half.s, [word.id, half.id], 0, ast.ShrOp, typeinfo.t_u64());
   let differ = define_binary(made.s, [made.id, count.id], 0, ast.BitXorOp, typeinfo.t_u64());
-  let ones = define(differ.s, ssa.CONST_INT, [], 0, "4294967295", typeinfo.t_u64());
+  let ones = define(differ.s, ssa.ConstIntIns, [], 0, "4294967295", typeinfo.t_u64());
   let carried = define_binary(ones.s, [differ.id, ones.id], 0, ast.AddOp, typeinfo.t_u64());
   let stale = define_binary(carried.s, [carried.id, half.id], 0, ast.ShrOp, typeinfo.t_u64());
   let mask = define_binary(stale.s, [stale.id, ones.id], 0, ast.MulOp, typeinfo.t_u64());
   let low = define_binary(mask.s, [word.id, mask.id], 0, ast.BitOrOp, typeinfo.t_u64());
-  define(low.s, ssasem.cast(), [low.id], 0, "", typeinfo.t_i32())
+  define(low.s, ssa.CastSem, [low.id], 0, "", typeinfo.t_i32())
 }
 
 // std/worker decides the status of an `exit`: inside a worker body that runs
@@ -4345,7 +4347,7 @@ function exit_argument(v: Value, name: string): Value {
   let gate = v.s.contracts.list[at];
   let s = v.s;
   s = with_call(s, gate.name, gate);
-  define(s, ssasem.call(), [v.id], 0, gate.name, typeinfo.t_i32())
+  define(s, ssa.CallSem, [v.id], 0, gate.name, typeinfo.t_i32())
 }
 
 // Only a kernel has a number parameter that the checker gives a Socket.
@@ -4408,7 +4410,7 @@ function send_copy(c: ast.ExprCall, s: State): Value {
 function per_type_call(v: Value, contract: ssasem.Contract): Value {
   let next = v.s;
   next = with_call(next, contract.name, contract);
-  define(next, ssasem.call(), [v.id], 0, contract.name, contract.result)
+  define(next, ssa.CallSem, [v.id], 0, contract.name, contract.result)
 }
 
 // `__send_adopt(addr)` takes the box at `addr` as a value of the expected
@@ -4473,14 +4475,14 @@ function lane_memory(name: string, c: ast.ExprCall, s: State): Value {
   // An integer lane type reads and writes 16 bytes of the array.
   let marker = if verb == "load_bytes" || verb == "with_bytes" || typeinfo.lane_builtin_kind(name) != typeinfo.FloatLane { "lane_bytes" } else { "" };
   if verb == "load" || verb == "load_bytes" || verb == "load_view" {
-    return define(at.s, ssasem.array_get(), [xs.id, at.id], 0, marker, typeinfo.lane_builtin_result(name));
+    return define(at.s, ssa.ArrayGetSem, [xs.id, at.id], 0, marker, typeinfo.lane_builtin_result(name));
   }
   let lt = typeinfo.lane_builtin_params(name)[2];
   let v = expr(c.args[2], at.s, lt);
   if !v.s.ok || !semtypes.equal(v.s.values[v.id], lt) {
     return refused(v.s, "lane value type");
   }
-  define(v.s, ssasem.with(), [xs.id, at.id, v.id], 0, marker, arr)
+  define(v.s, ssa.WithSem, [xs.id, at.id, v.id], 0, marker, arr)
 }
 
 function invoke(args: ast.Expr[], contract: ssasem.Contract, s: State, written: ssasem.Binding, seed: ssasem.Binding): Value {
@@ -4555,7 +4557,7 @@ function invoke_rest(ids: i32[], bound: ssasem.Binding, args: ast.Expr[], base: 
     s = request(s, contract.name, callee.name, bound);
   }
   s = with_call(s, callee.name, callee);
-  kernel_result(define(s, ssasem.call(), ids, 0, callee.name, callee.result), callee.name)
+  kernel_result(define(s, ssa.CallSem, ids, 0, callee.name, callee.result), callee.name)
 }
 
 function later_binding(b: ssasem.Binding, args: ast.Expr[], from: i32, base: i32, contract: ssasem.Contract, s: State): ssasem.Binding {
@@ -4649,7 +4651,7 @@ function complete_variant(v: Value, expected: typeinfo.Type, index: i32): Value 
     let part = payload_read(s, v.id, field_types(shape.fields), i, shape.name, from_layout);
     part = kept_view(unaliased_view(part));
     if typeinfo.lossless_widen(shape.fields[i].ty, dest.fields[i].ty) {
-      part = define(part.s, ssasem.cast(), [part.id], 0, "", dest.fields[i].ty);
+      part = define(part.s, ssa.CastSem, [part.id], 0, "", dest.fields[i].ty);
     }
     s = part.s;
     ids = ids.append(part.id);
@@ -4666,29 +4668,29 @@ function widen(v: Value, expected: typeinfo.Type): Value {
     return v;
   }
   if typeinfo.lossless_widen(s.values[v.id], expected) {
-    return define(s, ssasem.cast(), [v.id], 0, "", expected);
+    return define(s, ssa.CastSem, [v.id], 0, "", expected);
   }
   let completed = completing_variant(s.values[v.id], expected, s);
   if completed >= 0 {
     return complete_variant(v, expected, completed);
   }
   if semtypes.lends_array(s.values[v.id], expected) {
-    return define(s, ssasem.array_lend(), [v.id], 0, "", expected);
+    return define(s, ssa.ArrayLendSem, [v.id], 0, "", expected);
   }
   if ssasem.lends_handle(s.values[v.id], expected) {
-    return define(s, ssasem.cast(), [v.id], 0, "", expected);
+    return define(s, ssa.CastSem, [v.id], 0, "", expected);
   }
   if semrecords.lends_text(s.values[v.id], expected, (t: typeinfo.Type) => option_variants(s, t)) {
-    return define(s, ssasem.str_as(), [v.id], 0, "", expected);
+    return define(s, ssa.StrAsSem, [v.id], 0, "", expected);
   }
   if semrecords.lends_text(s.values[v.id], expected, (t: typeinfo.Type) => lent_variants(s, t)) {
     return rebuilt(v, expected, []);
   }
   if typeinfo.is_dyn(expected) && (struct_name(s.values[v.id]) != "" || typeinfo.union_name(s.values[v.id]) != "") {
-    return define(s, ssasem.dyn_up(), [v.id], 0, "", expected);
+    return define(s, ssa.DynUpSem, [v.id], 0, "", expected);
   }
   if typeinfo.is_dyn(expected) && ssasem.boxes_into_dyn(s.values[v.id]) {
-    return define(s, ssasem.dyn_box(), [v.id], 0, typeinfo.spelling(s.values[v.id]), expected);
+    return define(s, ssa.DynBoxSem, [v.id], 0, typeinfo.spelling(s.values[v.id]), expected);
   }
   let owner = typeinfo.union_name(expected);
   let member = struct_name(s.values[v.id]);
@@ -4702,7 +4704,7 @@ function widen(v: Value, expected: typeinfo.Type): Value {
         return v;
       }
     }
-    return define(s, ssasem.variant_up(), [v.id], 0, member, expected);
+    return define(s, ssa.VariantUpSem, [v.id], 0, member, expected);
   }
   if layout == semrecords.OwnVariants {
     for vn in union_variants(s, owner) {
@@ -4712,7 +4714,7 @@ function widen(v: Value, expected: typeinfo.Type): Value {
       if let Some(shape) = literal_payloads(s, expected, vn, layout) {
         if shape.types.len() == 1 && semtypes.equal(shape.types[0], s.values[v.id]) {
           let payload = kept_view(unaliased_view(v));
-          return define(payload.s, ssasem.variant_new(), [payload.id], 0, vn, expected);
+          return define(payload.s, ssa.VariantNewSem, [payload.id], 0, vn, expected);
         }
       }
     }
@@ -4739,14 +4741,14 @@ function zero_value(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
   if !semtypes.concrete(ty, false) {
     return refused(s, "zero of an unresolved type");
   }
-  define(s, ssasem.zero(), [], 0, "", ty)
+  define(s, ssa.ZeroSem, [], 0, "", ty)
 }
 
 function string_literal(st: ast.ExprString, s: State, expected: typeinfo.Type): Value {
   if ssasem.is_view(expected) {
-    return define(s, ssa.CONST_STR, [], 0, st.value, expected);
+    return define(s, ssa.ConstStrIns, [], 0, st.value, expected);
   }
-  define(s, ssa.CONST_STR, [], 0, st.value, typeinfo.t_string())
+  define(s, ssa.ConstStrIns, [], 0, st.value, typeinfo.t_string())
 }
 
 function produce(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
@@ -4755,7 +4757,7 @@ function produce(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
       return number(n, s, expected);
     },
     ast.ExprBool(b) => {
-      return define(s, ssa.CONST_BOOL, [], util.bool_i32(b.value), "", typeinfo.t_bool());
+      return define(s, ssa.ConstBoolIns, [], util.bool_i32(b.value), "", typeinfo.t_bool());
     },
     ast.ExprString(st) => {
       return string_literal(st, s, expected);
@@ -4844,7 +4846,7 @@ function destructure_tuple(d: ast.Destr, whole: i32, s: State): State {
     if !semtypes.concrete(elem, true) {
       return fail(s, "tuple projection contract");
     }
-    let part = define(s, ssasem.tuple_get(), [whole], i, "", elem);
+    let part = define(s, ssa.TupleGetSem, [whole], i, "", elem);
     s = part.s;
     if d.binds[i].nested.len() > 0 {
       s = destructure_tuple(d.binds[i].nested[0], part.id, s);
@@ -4929,7 +4931,7 @@ function declare(v: ast.StmtVar, s: State): State {
     return fail(s, "unresolved type of binding " + v.name + ": " + type_detail(ty));
   }
   if value_local_placeholder(v) && !ssasem.is_integer(ty) {
-    let z = define(s, ssasem.zero(), [], 0, "", ty);
+    let z = define(s, ssa.ZeroSem, [], 0, "", ty);
     return in_scope(bind_var(z.s, v.name, z.id), v, bound);
   }
   let init = expr(v.init, s, ty);
@@ -4971,7 +4973,7 @@ function unaliased_view(v: Value): Value {
     return v;
   }
   let kind = defining_kind(s, v.id);
-  if kind == 5 || kind == ssasem.str_as() {
+  if kind == ssa.ConstStrIns || kind == ssa.StrAsSem {
     return v;
   }
   fresh_view(v)
@@ -4983,19 +4985,19 @@ function kept_view(v: Value): Value {
     return v;
   }
   let kind = defining_kind(v.s, v.id);
-  if kind != ssasem.param() && !ssaunits.part_read(kind) {
+  if kind != ssa.ParamIns && !ssaunits.part_read(kind) {
     return v;
   }
   fresh_view(v)
 }
 
 function fresh_view(v: Value): Value {
-  let zero = define(v.s, ssa.CONST_INT, [], 0, "", typeinfo.t_i32());
-  let n = define(zero.s, ssasem.length(), [v.id], 0, "", typeinfo.t_i32());
-  define(n.s, ssasem.slice(), [v.id, zero.id, n.id], 0, "", typeinfo.t_str())
+  let zero = define(v.s, ssa.ConstIntIns, [], 0, "", typeinfo.t_i32());
+  let n = define(zero.s, ssa.LengthSem, [v.id], 0, "", typeinfo.t_i32());
+  define(n.s, ssa.SliceSem, [v.id, zero.id, n.id], 0, "", typeinfo.t_str())
 }
 
-function defining_kind(s: State, id: i32): i32 {
+function defining_kind(s: State, id: i32): ssa.InstKind {
   for b in s.blocks {
     for ins in b.insts {
       if ins.result == id {
@@ -5008,7 +5010,7 @@ function defining_kind(s: State, id: i32): i32 {
       return ins.kind_tag;
     }
   }
-  0
+  ssa.NoIns
 }
 
 function value_local_placeholder(v: ast.StmtVar): bool {
@@ -5189,10 +5191,10 @@ function qualified(name: string): bool {
 }
 
 function pattern_shape_error(pv: ast.PatVariant): string {
-  if pv.nested.len() > 0 || pv.has_lit_cond {
+  if pv.nested.len() > 0 || pv.lit_cond.is_some() {
     return "unsupported pattern";
   }
-  if pv.tup_kinds.len() > 0 || ast.is_record_pattern(pv) {
+  if pv.elems.len() > 0 || ast.is_record_pattern(pv) {
     return "unsupported pattern";
   }
   if qualified(pv.type_name) {
@@ -5229,7 +5231,7 @@ function narrowed(pv: ast.PatVariant, scrut: i32, s: State): State {
     return s;
   }
   let bound = util.index_of_str(s.names, pv.binding) >= 0;
-  let v = define(s, ssasem.variant_as(), [scrut], 0, pv.type_name, member_type(pv));
+  let v = define(s, ssa.VariantAsSem, [scrut], 0, pv.type_name, member_type(pv));
   s = State { ...v.s, narrowings: v.s.narrowings.append(Narrowing { id: v.id, scrut: scrut, member: pv.type_name }) };
   if bound {
     return replace(s, pv.binding, v.id);
@@ -5240,10 +5242,10 @@ function narrowed(pv: ast.PatVariant, scrut: i32, s: State): State {
 function field_read(s: State, base: i32, at: i32, field: string, ty: typeinfo.Type): Value {
   for n in s.narrowings {
     if n.id == base {
-      return define(s, ssasem.variant_get(), [n.scrut], at, n.member, ty);
+      return define(s, ssa.VariantGetSem, [n.scrut], at, n.member, ty);
     }
   }
-  define(s, ssasem.record_get(), [base], at, field, ty)
+  define(s, ssa.RecordGetSem, [base], at, field, ty)
 }
 
 function member_type(pv: ast.PatVariant): typeinfo.Type {
@@ -5292,10 +5294,10 @@ function payloads(pv: ast.PatVariant, scrut: i32, fields: typeinfo.Type[], s: St
 struct Gate { s: State, from: i32 }
 
 function guard_gate(a: ast.MatchArm, s: State, next: i32): Gate {
-  if !a.has_guard {
+  let Some(guard) = a.guard else {
     return Gate { s: s, from: -1 };
-  }
-  let g = expr(a.guard, s, typeinfo.t_bool());
+  };
+  let g = expr(guard, s, typeinfo.t_bool());
   s = g.s;
   if !s.ok {
     return Gate { s: s, from: -1 };
@@ -5340,7 +5342,7 @@ function variant_arm(a: ast.MatchArm, pv: ast.PatVariant, scrut: i32, owner: str
   let id = s.next_block;
   let next = id + 1;
   s = State { ...s, next_block: next + 1 };
-  let test = define(s, ssasem.variant_is(), [scrut], 0, pv.type_name, typeinfo.t_bool());
+  let test = define(s, ssa.VariantIsSem, [scrut], 0, pv.type_name, typeinfo.t_bool());
   s = terminate(test.s, ssa.t_brif(test.id, id, next));
   let opened = payloads(pv, scrut, shape.types, open(State { ...s, vals: entry }, id, [pred]), layout);
   opened = State { ...opened, scope: checker.arm_scope(a, scope, opened.values[scrut]), tested: s.tested.append(Tested { id: scrut, member: pv.type_name }) };
@@ -5375,7 +5377,7 @@ function wildcard_arm(a: ast.MatchArm, arms: Arms, entry: i32[], join: i32, coun
   let s = arms.s;
   let pred = s.cur.id;
   let id = s.next_block;
-  if !a.has_guard {
+  if a.guard.is_none() {
     s = terminate(State { ...s, next_block: id + 1 }, ssa.t_br(id));
     return collect(g, arm_body(a.body, open(State { ...s, vals: entry }, id, [pred]), join, count, scope, ty));
   }
@@ -5416,19 +5418,19 @@ function scalar_literal_gate(literal: ast.PatLiteral, scrut: i32, s: State, hit:
   if !low.s.ok {
     return ScalarGate { s: low.s, hit: [], miss: [] };
   }
-  let op = if literal.has_range { ast.GeOp } else { ast.EqOp };
+  let op = if literal.range.is_some() { ast.GeOp } else { ast.EqOp };
   let test = define_binary(low.s, [scrut, low.id], 0, op, typeinfo.t_bool());
   let pred = test.s.cur.id;
-  if !literal.has_range {
+  let Some(end) = literal.range else {
     return ScalarGate { s: terminate(test.s, ssa.t_brif(test.id, hit, miss)), hit: [pred], miss: [pred] };
-  }
+  };
   let upper = test.s.next_block;
   s = terminate(State { ...test.s, next_block: upper + 1 }, ssa.t_brif(test.id, upper, miss));
-  let high = expr(literal.range_hi, open(s, upper, [pred]), s.values[scrut]);
+  let high = expr(end.hi, open(s, upper, [pred]), s.values[scrut]);
   if !high.s.ok {
     return ScalarGate { s: high.s, hit: [], miss: [] };
   }
-  let upper_op = if literal.range_inclusive { ast.LeOp } else { ast.LtOp };
+  let upper_op = if end.inclusive { ast.LeOp } else { ast.LtOp };
   let test_high = define_binary(high.s, [scrut, high.id], 0, upper_op, typeinfo.t_bool());
   let upper_pred = test_high.s.cur.id;
   ScalarGate { s: terminate(test_high.s, ssa.t_brif(test_high.id, hit, miss)), hit: [upper_pred], miss: [pred, upper_pred] }
@@ -5504,7 +5506,7 @@ function variant_names(s: State, whole: typeinfo.Type, layout: semrecords.EnumLa
 }
 
 function arm_variant_name(a: ast.MatchArm, whole: typeinfo.Type, c: CarriedStructs, s: State): string {
-  if a.has_guard || a.alt_cont {
+  if a.guard.is_some() || a.alt_cont {
     return "";
   }
   if let ast.PatVariant(pv) = a.pattern {
@@ -5523,12 +5525,12 @@ function all_named(named: bool[]): bool {
 }
 
 function total_match(m: ast.StmtMatch, whole: typeinfo.Type, declared: util.NameIndex, c: CarriedStructs, s: State): bool {
-  if declared.names.len() == 0 || m.arms.len() == 0 || m.arms[m.arms.len() - 1].has_guard {
+  if declared.names.len() == 0 || m.arms.len() == 0 || m.arms[m.arms.len() - 1].guard.is_some() {
     return false;
   }
   let named = __alloc_bool(declared.names.len());
   for a in m.arms {
-    if a.has_guard {
+    if a.guard.is_some() {
       continue;
     }
     let at = declared.find(arm_variant_name(a, whole, c, s));
@@ -5564,7 +5566,7 @@ function covered_match(m: ast.StmtMatch, whole: typeinfo.Type, declared: util.Na
   }
   let named = __alloc_bool(declared.names.len());
   for a in m.arms {
-    if a.alt_cont || a.has_guard && !literal_guard(a.guard) {
+    if a.alt_cont || a.guard.is_some_and((e: ast.Expr): bool => !literal_guard(e)) {
       continue;
     }
     if let ast.PatVariant(pv) = a.pattern {
@@ -5635,7 +5637,7 @@ function no_chain(s: State): Chain {
 }
 
 function scalar_match_type(t: typeinfo.Type): bool {
-  ssasem.is_integer(t) || ssasem.is_float(t) || ssasem.is_bool(t) || ssasem.is_char(t) || ssasem.is_string(t)
+  ssasem.is_integer(t) || ssasem.is_float(t) || ssasem.is_bool(t) || ssasem.is_char(t) || ssasem.is_string(t) || ssasem.is_view(t)
 }
 
 function supported_match_scrutinee(m: ast.StmtMatch, owner: string, layout: semrecords.EnumLayout, scalar: bool): bool {
@@ -5685,7 +5687,7 @@ function scalar_boolean_total(m: ast.StmtMatch): bool {
   let yes = false;
   let no = false;
   for a in m.arms {
-    if !a.has_guard {
+    if a.guard.is_none() {
       if let ast.PatLiteral(literal) = a.pattern {
         if let ast.ExprBool(value) = literal.lit {
           yes = yes || value.value;
@@ -5730,7 +5732,7 @@ function value_match(m: ast.StmtMatch, s: State, ty: typeinfo.Type): Value {
     return unreachable_value(s, ty);
   }
   s = merge_env(open(s, c.join, c.arms.preds), c.arms.envs, c.count);
-  define(s, ssa.PHI, c.arms.values, 0, "", ty)
+  define(s, ssa.PhiIns, c.arms.values, 0, "", ty)
 }
 
 function current_loop(s: State): Loop {
@@ -5806,7 +5808,7 @@ function open_header(s: State, header: i32, pred: i32, at: i32[]): State {
   for i in at {
     let entry = s.vals[i];
     let name = s.names[i];
-    let phi = define(s, ssa.PHI, [entry], 0, "", s.values[entry]);
+    let phi = define(s, ssa.PhiIns, [entry], 0, "", s.values[entry]);
     s = note_binding(State { ...phi.s, vals: phi.s.vals.with(i, phi.id) }, name, phi.id);
   }
   s
@@ -5913,11 +5915,11 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
     if !ssasem.is_supported_map(m) {
       return fail(s, "unsupported iterable: " + typeinfo.spelling(m));
     }
-    let keys = map_column(s, it, ssasem.map_keys(), ssasem.map_key(m));
+    let keys = map_column(s, it, ssa.MapKeysSem, ssasem.map_key(m));
     if !keys.s.ok {
       return keys.s;
     }
-    let values = map_column(keys.s, it, ssasem.map_values(), ssasem.map_value(m));
+    let values = map_column(keys.s, it, ssa.MapValuesSem, ssasem.map_value(m));
     if !values.s.ok {
       return values.s;
     }
@@ -5932,7 +5934,7 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
   }
   let before = s.names.len();
   let outer = s.scope;
-  let start = define(s, ssa.CONST_INT, [], 0, "", typeinfo.t_i32());
+  let start = define(s, ssa.ConstIntIns, [], 0, "", typeinfo.t_i32());
   s = bind(start.s, index_name(), start.id);
 
   let pred = s.cur.id;
@@ -5950,7 +5952,7 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
   s = State { ...s, loops: s.loops.append(Loop { label: fo.label, header: header, next: step_id, exit: exit_id, entry_count: count, breaks: [], continues: [] }) };
 
   let at = lookup(s, index_name());
-  let n = define(s, ssasem.length(), [it], 0, "", typeinfo.t_i32());
+  let n = define(s, ssa.LengthSem, [it], 0, "", typeinfo.t_i32());
   let test = define_binary(n.s, [at, n.id], 0, ast.LtOp, typeinfo.t_bool());
   s = test.s;
   if !s.ok {
@@ -5961,9 +5963,9 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
   s = terminate(s, ssa.t_brif(test.id, body_id, exit_id));
 
   let opened = open(State { ...s, vals: held }, body_id, [cond_end]);
-  let read = ssasem.array_get();
+  let read = ssa.ArrayGetSem;
   if text {
-    read = ssasem.str_index();
+    read = ssa.StrIndexSem;
   }
   let item = define(opened, read, [it, at], 1, "", elem);
   let body_state = State { ...item.s, scope: checker.for_body_scope(fo, scope) };
@@ -5975,7 +5977,7 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
     if binds.len() != 2 {
       return fail(body_state, "unsupported loop binding");
     }
-    let vitem = define(body_state, ssasem.array_get(), [vals, at], 1, "", vtype);
+    let vitem = define(body_state, ssa.ArrayGetSem, [vals, at], 1, "", vtype);
     body_state = bind_position(bind_position(vitem.s, binds[0], item.id), binds[1], vitem.id);
   } else if fo.destr.binds.len() > 0 {
     body_state = destructure_tuple(fo.destr, item.id, body_state);
@@ -6020,7 +6022,7 @@ function step_index(s: State, step_id: i32, header: i32, h: Header, continues: E
   if !s.live {
     return s;
   }
-  let one = define(s, ssa.CONST_INT, [], 1, "", typeinfo.t_i32());
+  let one = define(s, ssa.ConstIntIns, [], 1, "", typeinfo.t_i32());
   let step = define_binary(one.s, [lookup(one.s, index_name()), one.id], 0, ast.AddOp, typeinfo.t_i32());
   s = replace(step.s, index_name(), step.id);
   let back = Exit { block: s.cur.id, env: prefix(s.vals, count) };
@@ -6106,7 +6108,7 @@ function stmt(st: ast.Stmt, s: State): State {
       return ret(r, s);
     },
     ast.StmtIf(f) => {
-      if f.origin == "block" || f.origin == "unsafe" {
+      if f.origin == ast.BlockIf || f.origin == ast.UnsafeIf {
         return stmts(f.then_body, s);
       }
       return branch(f, s);
@@ -6136,7 +6138,7 @@ function line_mark(st: ast.Stmt, s: State): State {
   if ast.stmt_line(st) == 0 {
     return s;
   }
-  let v = define(s, ssa.LINE, [], ast.stmt_line(st), util.i32_to_string(ast.stmt_col(st)), typeinfo.t_void());
+  let v = define(s, ssa.LineIns, [], ast.stmt_line(st), util.i32_to_string(ast.stmt_col(st)), typeinfo.t_void());
   v.s
 }
 
@@ -6181,7 +6183,7 @@ function trivial_phis(blocks: ssa.SBlock[], nvals: i32): i32[] {
     changed = false;
     for b in blocks {
       for ins in b.insts {
-        if ins.kind_tag != ssa.PHI || map[ins.result] != ins.result {
+        if ins.kind_tag != ssa.PhiIns || map[ins.result] != ins.result {
           continue;
         }
         let source = trivial_source(ins, map);
@@ -6251,7 +6253,7 @@ function live_edges(b: ssa.SBlock, seen: bool[]): ssa.SBlock {
   }
   let insts: ssa.SInst[] = [];
   for ins in b.insts {
-    if ins.kind_tag != ssa.PHI {
+    if ins.kind_tag != ssa.PhiIns {
       insts = insts.append(ins);
       continue;
     }
@@ -6281,7 +6283,7 @@ function renumber(blocks: ssa.SBlock[], map: i32[], values: typeinfo.Type[], dbg
   let kept: typeinfo.Type[] = [];
   for b in blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssa.LINE {
+      if ins.kind_tag == ssa.LineIns {
         has_lines = true;
         continue;
       }
@@ -6364,7 +6366,7 @@ function decl_param_mode(fd: ast.FuncDecl, at: i32, t: typeinfo.Type): passing.M
 }
 
 function coarse_fn_tag_without_contract(fd: ast.FuncDecl): bool {
-  fd.ret_fn_ret.len() == 0 && typeref.is_coarse_fn_tag(fd.ret_type)
+  fd.ret_sig.is_none() && typeref.is_coarse_fn_tag(fd.ret_type)
 }
 
 function inferred_result(fd: ast.FuncDecl, scope: checker.Scope, b: ssasem.Binding, contracts: ssasem.Contract[]): typeinfo.Type {
@@ -6590,7 +6592,7 @@ function parameters(fd: ast.FuncDecl, s: State): State {
     if m == passing.Counted {
       spelled = "own";
     }
-    let p = define(s, ssa.PARAM, [], at, spelled, ty);
+    let p = define(s, ssa.ParamIns, [], at, spelled, ty);
     let id = p.id;
     s = p.s;
     s = bind(State { ...s, modes: s.modes.append(m) }, names[at], id);
@@ -6644,21 +6646,21 @@ function impls_of(list: ast.ImplInfo[]): Impls {
 function declared_dyn_implementers(mod: ast.Module, impls: Impls): string[] {
   let sets: string[] = [];
   for fd in mod.funcs {
-    sets = spelled_dyn_sets(fd.ret_type, spelled_dyn_sets(fd.ret_fn_ret, spelled_dyn_sets(fd.receiver_type, sets)));
-    for t in fd.ret_fn_param_types {
+    sets = spelled_dyn_sets(fd.ret_type, spelled_dyn_sets(fd.receiver_type, sets));
+    for t in typeref.sig_spellings(fd.ret_sig) {
       sets = spelled_dyn_sets(t, sets);
     }
     for p in fd.params {
-      sets = spelled_dyn_sets(p.type_name, spelled_dyn_sets(p.fn_ret, sets));
-      for t in p.fn_param_types {
+      sets = spelled_dyn_sets(p.type_name, sets);
+      for t in typeref.sig_spellings(p.sig) {
         sets = spelled_dyn_sets(t, sets);
       }
     }
   }
   for sd in mod.structs {
     for f in sd.fields {
-      sets = spelled_dyn_sets(f.type_name, spelled_dyn_sets(f.fn_ret, sets));
-      for t in f.fn_param_types {
+      sets = spelled_dyn_sets(f.type_name, sets);
+      for t in typeref.sig_spellings(f.sig) {
         sets = spelled_dyn_sets(t, sets);
       }
     }
@@ -6731,8 +6733,8 @@ function arm_local_uses(st: ast.Stmt, own acc: string[]): string[] {
         continue;
       }
       let local = uses_in(a.body, []);
-      if a.has_guard {
-        local = astwalk.fold_expr_nodes(a.guard, local, astwalk.assign_target_of, deferlower.ident_name, astwalk.descend_all);
+      if let Some(guard) = a.guard {
+        local = astwalk.fold_expr_nodes(guard, local, astwalk.assign_target_of, deferlower.ident_name, astwalk.descend_all);
       }
       for n in names {
         if n == "_" {
@@ -7329,7 +7331,7 @@ function lend_contract(from: typeinfo.Type, to: typeinfo.Type): ssasem.Contract 
 // The body of a lend helper builds the variant again. A part of the same type
 // calls the helper.
 function lend_helper(c: ssasem.Contract, m: Module, memo: SchemaMemo, finalizers: ssasem.Finalizer[], envs: EnvContract[]): Made {
-  let param = define(fresh(m, ssasem.unbound(), c.name, c.result), ssa.PARAM, [], 0, "", c.params[0]);
+  let param = define(fresh(m, ssasem.unbound(), c.name, c.result), ssa.ParamIns, [], 0, "", c.params[0]);
   let pair = typeinfo.spelling(c.params[0]) + " " + typeinfo.spelling(c.result);
   let layout = union_layout(param.s, typeinfo.union_name(c.params[0]));
   let s = rebuilt_variants(Value { s: State { ...param.s, modes: c.modes }, id: param.id }, c.result, layout, [pair], true).s;
@@ -7362,14 +7364,14 @@ function rebuilt_tuple(v: Value, from: typeinfo.Type[], to: typeinfo.Type[], exp
   let s = v.s;
   let ids: i32[] = [];
   for i in 0..from.len() {
-    let part = lent_part(kept_view(unaliased_view(define(s, ssasem.tuple_get(), [v.id], i, "", from[i]))), to[i], seen);
+    let part = lent_part(kept_view(unaliased_view(define(s, ssa.TupleGetSem, [v.id], i, "", from[i]))), to[i], seen);
     s = part.s;
     if !s.ok {
       return part;
     }
     ids = ids.append(part.id);
   }
-  define(s, ssasem.tuple_new(), ids, 0, "", expected)
+  define(s, ssa.TupleNewSem, ids, 0, "", expected)
 }
 
 function lent_index_name(): string {
@@ -7384,8 +7386,8 @@ function lent_array_name(): string {
 function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expected: typeinfo.Type, seen: string[]): Value {
   let before = v.s.names.len();
   let scope = v.s.scope;
-  let empty = define(v.s, ssasem.array_new(), [], 0, "", expected);
-  let zero = define(empty.s, ssa.CONST_INT, [], 0, "", typeinfo.t_i32());
+  let empty = define(v.s, ssa.ArrayNewSem, [], 0, "", expected);
+  let zero = define(empty.s, ssa.ConstIntIns, [], 0, "", typeinfo.t_i32());
   let s = bind(bind(zero.s, lent_index_name(), zero.id), lent_array_name(), empty.id);
   let pred = s.cur.id;
   let header = s.next_block;
@@ -7397,7 +7399,7 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
   s = open_header(terminate(s, ssa.t_br(header)), header, pred, at_header);
   let h = Header { block: s.blocks.len(), at: at_header, vals: s.vals };
   let at = lookup(s, lent_index_name());
-  let n = define(s, ssasem.length(), [v.id], 0, "", typeinfo.t_i32());
+  let n = define(s, ssa.LengthSem, [v.id], 0, "", typeinfo.t_i32());
   let test = define_binary(n.s, [at, n.id], 0, ast.LtOp, typeinfo.t_bool());
   if !test.s.ok {
     return test;
@@ -7405,12 +7407,12 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
   let cond_end = test.s.cur.id;
   let held = test.s.vals;
   s = open(terminate(test.s, ssa.t_brif(test.id, body_id, exit_id)), body_id, [cond_end]);
-  let item = lent_part(kept_view(unaliased_view(define(s, ssasem.array_get(), [v.id, at], 1, "", from))), to, seen);
+  let item = lent_part(kept_view(unaliased_view(define(s, ssa.ArrayGetSem, [v.id, at], 1, "", from))), to, seen);
   if !item.s.ok {
     return item;
   }
-  let grown = define(item.s, ssasem.append(), [lookup(item.s, lent_array_name()), item.id], 0, "", expected);
-  let one = define(grown.s, ssa.CONST_INT, [], 1, "", typeinfo.t_i32());
+  let grown = define(item.s, ssa.AppendSem, [lookup(item.s, lent_array_name()), item.id], 0, "", expected);
+  let one = define(grown.s, ssa.ConstIntIns, [], 1, "", typeinfo.t_i32());
   let step = define_binary(one.s, [at, one.id], 0, ast.AddOp, typeinfo.t_i32());
   s = replace(replace(step.s, lent_index_name(), step.id), lent_array_name(), grown.id);
   let back = Exit { block: s.cur.id, env: prefix(s.vals, count) };
@@ -7435,7 +7437,7 @@ function rebuilt_variants(v: Value, expected: typeinfo.Type, layout: semrecords.
     let next = s.next_block;
     if !last {
       s = State { ...s, next_block: next + 2 };
-      let test = define(s, ssasem.variant_is(), [v.id], 0, source[i].name, typeinfo.t_bool());
+      let test = define(s, ssa.VariantIsSem, [v.id], 0, source[i].name, typeinfo.t_bool());
       s = open(terminate(test.s, ssa.t_brif(test.id, next, next + 1)), next, [pred]);
     }
     let arm = rebuilt_arm(s, v.id, source[i], dest[i], expected, layout, seen);
@@ -7457,7 +7459,7 @@ function rebuilt_variants(v: Value, expected: typeinfo.Type, layout: semrecords.
   if returns {
     return Value { s: s, id: -1 };
   }
-  define(open(s, join, ends), ssa.PHI, values, 0, "", expected)
+  define(open(s, join, ends), ssa.PhiIns, values, 0, "", expected)
 }
 
 function rebuilt_arm(s: State, base: i32, from: semrecords.Variant, to: semrecords.Variant, expected: typeinfo.Type, layout: semrecords.EnumLayout, seen: string[]): Value {
@@ -7622,14 +7624,14 @@ function held_fields(declared: semrecords.Field[], p: Packing): semrecords.Field
 }
 
 function word_const(s: State, v: i64): Value {
-  define(s, ssa.CONST_INT, [], 0, util.i64_to_string(v), typeinfo.t_i64())
+  define(s, ssa.ConstIntIns, [], 0, util.i64_to_string(v), typeinfo.t_i64())
 }
 
 // A variant from one value for each declared field.
 function variant_built(s: State, ids: i32[], types: typeinfo.Type[], name: string, whole: typeinfo.Type, layout: semrecords.EnumLayout): Value {
   let p = packing(s, types, layout);
   if p.word < 0 {
-    return define(s, ssasem.variant_new(), ids, 0, name, whole);
+    return define(s, ssa.VariantNewSem, ids, 0, name, whole);
   }
   let w = packed_word(s, ids, types, p);
   let held: i32[] = [];
@@ -7640,7 +7642,7 @@ function variant_built(s: State, ids: i32[], types: typeinfo.Type[], name: strin
       held = held.append(w.id);
     }
   }
-  define(w.s, ssasem.variant_new(), held, 0, name, whole)
+  define(w.s, ssa.VariantNewSem, held, 0, name, whole)
 }
 
 function packed_word(s: State, ids: i32[], types: typeinfo.Type[], p: Packing): Value {
@@ -7756,13 +7758,13 @@ function same_word(s: State, a: i32, b: i32): bool {
 // The read that made the shared word `id`.
 function word_source(s: State, id: i32): ssa.SInst {
   for ins in s.cur.insts {
-    if ins.result == id && ins.kind_tag == ssasem.variant_get() {
+    if ins.result == id && ins.kind_tag == ssa.VariantGetSem {
       return ins;
     }
   }
   for b in s.blocks {
     for ins in b.insts {
-      if ins.result == id && ins.kind_tag == ssasem.variant_get() {
+      if ins.result == id && ins.kind_tag == ssa.VariantGetSem {
         return ins;
       }
     }
@@ -7774,9 +7776,9 @@ function word_source(s: State, id: i32): ssa.SInst {
 function shifted_part(s: State, id: i32, ty: typeinfo.Type, shift: i32): Value {
   let part = Value { s: s, id: id };
   if typeinfo.union_name(ty) != "" {
-    part = define(s, ssasem.cast(), [id], ssasem.field_step(), "", typeinfo.t_usize());
+    part = define(s, ssa.CastSem, [id], ssasem.field_step(), "", typeinfo.t_usize());
   }
-  part = define(part.s, ssasem.cast(), [part.id], ssasem.field_step(), "", typeinfo.t_i64());
+  part = define(part.s, ssa.CastSem, [part.id], ssasem.field_step(), "", typeinfo.t_i64());
   if is_i32(ty) {
     let mask = word_const(part.s, 4294967295i64);
     part = define_binary(mask.s, [part.id, mask.id], ssasem.field_step(), ast.BitAndOp, typeinfo.t_i64());
@@ -7798,13 +7800,13 @@ function constant_field(s: State, id: i32, ty: typeinfo.Type): Option[i64] {
 }
 
 function constant_bits(s: State, ins: ssa.SInst, ty: typeinfo.Type): Option[i64] {
-  if ins.kind_tag == ssa.CONST_INT && ins.str == "" || ins.kind_tag == ssa.CONST_BOOL {
+  if ins.kind_tag == ssa.ConstIntIns && ins.str == "" || ins.kind_tag == ssa.ConstBoolIns {
     return Some(ins.imm as i64);
   }
-  if ins.kind_tag == ssa.CONST_INT {
+  if ins.kind_tag == ssa.ConstIntIns {
     return Some(util.lit_to_i64(ins.str));
   }
-  if ins.kind_tag != ssasem.variant_new() || ins.args.len() != 0 {
+  if ins.kind_tag != ssa.VariantNewSem || ins.args.len() != 0 {
     return None;
   }
   let at = util.index_of_str(union_variants(s, typeinfo.union_name(ty)), ins.str);
@@ -7815,9 +7817,9 @@ function constant_bits(s: State, ins: ssa.SInst, ty: typeinfo.Type): Option[i64]
 function payload_read(s: State, base: i32, types: typeinfo.Type[], k: i32, name: string, layout: semrecords.EnumLayout): Value {
   let p = packing(s, types, layout);
   if p.bits[k] == 0 {
-    return define(s, ssasem.variant_get(), [base], p.at[k], name, types[k]);
+    return define(s, ssa.VariantGetSem, [base], p.at[k], name, types[k]);
   }
-  let whole = define(s, ssasem.variant_get(), [base], p.word, name, typeinfo.t_i64());
+  let whole = define(s, ssa.VariantGetSem, [base], p.word, name, typeinfo.t_i64());
   let word = whole;
   if p.shift[k] > 0 {
     let by = word_const(word.s, p.shift[k] as i64);
@@ -7828,9 +7830,9 @@ function payload_read(s: State, base: i32, types: typeinfo.Type[], k: i32, name:
     word = define_binary(mask.s, [word.id, mask.id], ssasem.field_step(), ast.BitAndOp, typeinfo.t_i64());
   }
   if typeinfo.union_name(types[k]) != "" {
-    word = define(word.s, ssasem.cast(), [word.id], ssasem.field_step(), "", typeinfo.t_usize());
+    word = define(word.s, ssa.CastSem, [word.id], ssasem.field_step(), "", typeinfo.t_usize());
   }
-  let out = define(word.s, ssasem.cast(), [word.id], ssasem.field_step(), "", types[k]);
+  let out = define(word.s, ssa.CastSem, [word.id], ssasem.field_step(), "", types[k]);
   let read = WordRead { id: out.id, word: whole.id, shift: p.shift[k], bits: p.bits[k] };
   Value { s: State { ...out.s, word_reads: out.s.word_reads.append(read) }, id: out.id }
 }
@@ -8446,7 +8448,7 @@ function learn_body(fd: ast.FuncDecl, body: ast.Stmt[], s: State): State {
 function prebind(s: State): State {
   let i = 0;
   while i < s.learned.len() {
-    let z = define(s, ssasem.zero(), [], 0, "", s.learned_types[i]);
+    let z = define(s, ssa.ZeroSem, [], 0, "", s.learned_types[i]);
     s = bind(z.s, s.learned[i], z.id);
     i += 1;
   }
@@ -8622,8 +8624,8 @@ function reach(e: ast.Expr, c: Carried, known: Handers): i64 {
   }
   if let ast.ExprStructLit(sl) = e {
     let out = reach_all(sl.field_values, c, known);
-    if sl.has_base {
-      out |= reach(sl.base, c, known);
+    if let Some(base) = sl.base {
+      out |= reach(base, c, known);
     }
     return out;
   }
@@ -8877,7 +8879,7 @@ function closure_fields(mod: ast.Module): string[] {
   let out: string[] = [];
   for sd in mod.structs {
     for f in sd.fields {
-      if f.fn_ret.len() > 0 || f.fn_param_types.len() > 0 {
+      if f.sig.is_some() {
         out = out.append(f.name);
       }
     }
@@ -9485,7 +9487,7 @@ function unlocked_c_calls(p: Produced): Produced {
   for b in p.func.graph.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      if ins.kind_tag == ssa.SEM_CALL {
+      if ins.kind_tag == ssa.CallSem {
         insts = insts.append(ssa.SInst { ...ins, str: ircore.unlocked_c_call(ins.str) });
       } else {
         insts = insts.append(ins);
@@ -9526,7 +9528,7 @@ function without_norc_boxes(all: Produced[], mod: ast.Module): Produced[] {
 }
 
 function builds_tuple(f: ssasem.Func): bool {
-  let tuple = (ins: ssa.SInst): bool => ins.kind_tag == ssasem.tuple_new();
+  let tuple = (ins: ssa.SInst): bool => ins.kind_tag == ssa.TupleNewSem;
   f.graph.blocks.any((b: ssa.SBlock): bool => b.insts.any(tuple))
 }
 
@@ -10198,7 +10200,7 @@ function own_phi_views(f: ssasem.Func): ssasem.Func {
     let preds = blocks[bi].preds;
     for ii in 0..insts.len() {
       let ins = insts[ii];
-      if ins.kind_tag != ssa.PHI || !ssasem.is_view(values[ins.result]) {
+      if ins.kind_tag != ssa.PhiIns || !ssasem.is_view(values[ins.result]) {
         continue;
       }
       let args = ins.args;
@@ -10211,7 +10213,7 @@ function own_phi_views(f: ssasem.Func): ssasem.Func {
         values = values.append(typeinfo.t_i32()).append(typeinfo.t_i32()).append(typeinfo.t_str());
         let pi = ssa.block_index(pos, preds[ai]);
         let pred = blocks[pi];
-        let more = pred.insts.append(inst(ssa.CONST_INT, first, [], 0, "")).append(inst(ssasem.length(), first + 1, [a], 0, "")).append(inst(ssasem.slice(), first + 2, [a, first, first + 1], 0, ""));
+        let more = pred.insts.append(inst(ssa.ConstIntIns, first, [], 0, "")).append(inst(ssa.LengthSem, first + 1, [a], 0, "")).append(inst(ssa.SliceSem, first + 2, [a, first, first + 1], 0, ""));
         blocks = blocks.with(pi, ssa.SBlock { ...pred, insts: more });
         if pi == bi {
           insts = more;
@@ -10461,7 +10463,7 @@ function quiet_cycles(rows: ownership.Escapes[], ix: ownership.Index, all: Produ
       let out: i32[] = [];
       for b in all[i].func.graph.blocks {
         for ins in b.insts {
-          if ins.kind_tag == ssasem.call() || ins.kind_tag == ssa.PHI && ins.str != "" {
+          if ins.kind_tag == ssa.CallSem || ins.kind_tag == ssa.PhiIns && ins.str != "" {
             let to = ownership.find(rows, ix, ins.str);
             if to >= 0 && quiet[to] {
               out = out.append(to);
@@ -11967,7 +11969,7 @@ function dispatched_arms(all: Produced[]): string[] {
     }
     for b in p.func.graph.blocks {
       for ins in b.insts {
-        if ins.kind_tag != ssasem.call() || !ssasem.is_dyn_call(ins.str) {
+        if ins.kind_tag != ssa.CallSem || !ssasem.is_dyn_call(ins.str) {
           continue;
         }
         for arm in ssasem.dyn_call_arms(ins.str) {
@@ -12115,7 +12117,7 @@ function renumber_source(blocks: ssa.SBlock[], map: i32[], ids: i32[], n: i32): 
 
 function renumber_source_block(own out: sourcepos.SourceInfo, b: ssa.SBlock, pos: sourcepos.SourcePos, map: i32[], ids: i32[]): (sourcepos.SourceInfo, sourcepos.SourcePos) {
   for ins in b.insts {
-    if ins.kind_tag == ssa.LINE {
+    if ins.kind_tag == ssa.LineIns {
       pos = sourcepos.SourcePos { line: ins.imm as i32, col: ins.str, scope: 0 };
       if out.entry.line == 0 {
         out = sourcepos.SourceInfo { ...out, entry: pos };
@@ -12136,7 +12138,7 @@ function renumber_source_block(own out: sourcepos.SourceInfo, b: ssa.SBlock, pos
 function renumber_block(b: ssa.SBlock, map: i32[], ids: i32[]): ssa.SBlock {
   let insts: ssa.SInst[] = [];
   for ins in b.insts {
-    if ins.kind_tag == ssa.LINE {
+    if ins.kind_tag == ssa.LineIns {
       continue;
     }
     if map[ins.result] != ins.result {

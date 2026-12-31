@@ -1,13 +1,15 @@
+import "./ssaholding" as holding;
+import "./ssainstruction" as instruction;
 import "./ssadecrementisa" as isa;
 import "./ssadecrementcount" as count;
 import "./ssadecrementmemory" as memory;
 import "./ssadecrementtext" as text;
 
-struct Value { kind: i32, identity: i32, rc: count.Value }
+struct Value { kind: holding.Holding, identity: i32, rc: count.Value }
 
 struct State { regs: Value[], heap: memory.Memory, flags: count.Flags, zero: bool, increments: i32, ok: bool }
 
-function token(kind: i32, identity: i32): Value {
+function token(kind: holding.Holding, identity: i32): Value {
   Value { kind: kind, identity: identity, rc: count.unknown() }
 }
 
@@ -18,20 +20,20 @@ function unknown_flags(): count.Flags {
 function initial(shared: bool, register_entry: bool, zero: bool): State {
   let regs: Value[] = [];
   for i in 0..16 {
-    regs = regs.append(token(if i == 4 { 3 } else { 1 }, i));
+    regs = regs.append(token(if i == 4 { holding.StackWord } else { holding.EntryRegisterWord }, i));
   }
   if register_entry {
-    regs = regs.with(0, token(2, 0));
+    regs = regs.with(0, token(holding.ObjectWord, 0));
   }
   State { regs: regs, heap: memory.initial(shared), flags: unknown_flags(), zero: zero, increments: 0, ok: true }
 }
 
 function word(v: Value): count.Value {
-  if v.kind == 5 { v.rc } else { count.unknown() }
+  if v.kind == holding.CountWord { v.rc } else { count.unknown() }
 }
 
 function counted(v: count.Value): Value {
-  Value { kind: 5, identity: 0, rc: v }
+  Value { kind: holding.CountWord, identity: 0, rc: v }
 }
 
 function write(s: State, reg: i32, v: Value): State {
@@ -40,26 +42,26 @@ function write(s: State, reg: i32, v: Value): State {
 
 function load(s: State, op: isa.Op, register_entry: bool): State {
   let base = s.regs[op.base];
-  if base.kind == 2 && op.width == 32 && op.offset == -8 {
+  if base.kind == holding.ObjectWord && op.width == 32 && op.offset == -8 {
     if s.zero {
-      return write(s, op.destination, token(6, 0));
+      return write(s, op.destination, token(holding.ZeroCountWord, 0));
     }
     let v = memory.load(s.heap, op.offset, 4);
     return write(State { ...s, ok: count.valid(v) }, op.destination, counted(v));
   }
-  if base.kind == 3 && op.width == 64 {
+  if base.kind == holding.StackWord && op.width == 64 {
     if op.offset == 0 {
-      return write(s, op.destination, token(4, 0));
+      return write(s, op.destination, token(holding.ReturnWord, 0));
     }
     if op.offset == 8 {
-      return write(s, op.destination, token(if register_entry { 0 } else { 2 }, 0));
+      return write(s, op.destination, token(if register_entry { holding.UnknownWord } else { holding.ObjectWord }, 0));
     }
   }
   State { ...s, ok: false }
 }
 
 function store(s: State, op: isa.Op): State {
-  if s.zero || s.regs[op.base].kind != 2 || op.width != 32 {
+  if s.zero || s.regs[op.base].kind != holding.ObjectWord || op.width != 32 {
     return State { ...s, ok: false };
   }
   let heap = memory.store(s.heap, op.offset, 4, word(s.regs[op.source]));
@@ -73,53 +75,53 @@ function zero_flags(immediate: i32): count.Flags {
 }
 
 function pointer_flags(s: State, op: isa.Op, v: Value): State {
-  if (op.kind == 6 || op.kind == 8) && v.kind == 2 {
-    return State { ...s, flags: count.Flags { zero: if op.kind == 6 { 1 } else { -1 }, negative: 0, carry: 0, overflow: 0, signed_less: 0 } };
+  if (op.kind == instruction.Test8Ins || op.kind == instruction.ComparePointerIns) && v.kind == holding.ObjectWord {
+    return State { ...s, flags: count.Flags { zero: if op.kind == instruction.Test8Ins { 1 } else { -1 }, negative: 0, carry: 0, overflow: 0, signed_less: 0 } };
   }
   State { ...s, flags: unknown_flags() }
 }
 
 function flags(s: State, op: isa.Op): State {
   let v = s.regs[op.source];
-  if v.kind == 6 && (op.kind == 5 || op.kind == 7) {
-    return State { ...s, flags: zero_flags(if op.kind == 5 { 0 } else { op.immediate }) };
+  if v.kind == holding.ZeroCountWord && (op.kind == instruction.Test32Ins || op.kind == instruction.CompareImmediateIns) {
+    return State { ...s, flags: zero_flags(if op.kind == instruction.Test32Ins { 0 } else { op.immediate }) };
   }
-  if op.kind == 5 {
+  if op.kind == instruction.Test32Ins {
     return State { ...s, flags: count.test(word(v)) };
   }
-  if op.kind == 7 {
+  if op.kind == instruction.CompareImmediateIns {
     return State { ...s, flags: count.compare(word(v), op.immediate) };
   }
   pointer_flags(s, op, v)
 }
 
 function arithmetic(s: State, op: isa.Op): State {
-  if op.kind == 9 {
+  if op.kind == instruction.SubtractIns {
     let old = word(s.regs[op.source]);
     let v = count.decrement(old);
     return write(State { ...s, ok: count.valid(v), flags: count.decrement_flags(old) }, op.destination, counted(v));
   }
-  if op.kind >= 5 && op.kind <= 8 {
+  if op.kind == instruction.Test32Ins || op.kind == instruction.Test8Ins || op.kind == instruction.CompareImmediateIns || op.kind == instruction.ComparePointerIns {
     return flags(s, op);
   }
-  if op.kind == 12 && s.zero && s.increments == 0 {
+  if op.kind == instruction.CountUnderflowIns && s.zero && s.increments == 0 {
     return State { ...s, increments: 1, flags: count.Flags { ...unknown_flags(), carry: s.flags.carry } };
   }
   State { ...s, ok: false }
 }
 
 function step(s: State, op: isa.Op, register_entry: bool): State {
-  if op.kind == 1 {
+  if op.kind == instruction.LabelIns {
     return s;
   }
-  if op.kind == 2 {
+  if op.kind == instruction.MoveIns {
     let v = s.regs[op.source];
-    return write(s, op.destination, if op.width == 64 || v.kind == 5 || v.kind == 6 { v } else { token(0, 0) });
+    return write(s, op.destination, if op.width == 64 || v.kind == holding.CountWord || v.kind == holding.ZeroCountWord { v } else { token(holding.UnknownWord, 0) });
   }
-  if op.kind == 3 {
+  if op.kind == instruction.LoadIns {
     return load(s, op, register_entry);
   }
-  if op.kind == 4 {
+  if op.kind == instruction.StoreIns {
     return store(s, op);
   }
   arithmetic(s, op)
@@ -190,11 +192,11 @@ function heap_finished(s: State): bool {
 }
 
 function finished(s: State): bool {
-  if !heap_finished(s) || s.regs[0].kind != 2 || s.regs[4].kind != 3 {
+  if !heap_finished(s) || s.regs[0].kind != holding.ObjectWord || s.regs[4].kind != holding.StackWord {
     return false;
   }
   for i in 2..16 {
-    if i != 4 && (s.regs[i].kind != 1 || s.regs[i].identity != i) {
+    if i != 4 && (s.regs[i].kind != holding.EntryRegisterWord || s.regs[i].identity != i) {
       return false;
     }
   }
@@ -237,10 +239,10 @@ function path(p: isa.Program, shared: bool, register_entry: bool, zero: bool): b
       s = unguarded(s, original);
     }
     let op = p.ops[pc];
-    if op.kind == 11 {
+    if op.kind == instruction.RetIns {
       return s.ok && (!register_entry || visited[p.unguarded_entry]) && finished(s);
     }
-    if op.kind == 10 {
+    if op.kind == instruction.BranchIns {
       let taken = branch(s.flags, op.condition);
       if taken < 0 {
         return false;

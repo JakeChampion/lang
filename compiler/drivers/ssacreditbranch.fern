@@ -1,3 +1,4 @@
+import "../ir";
 import "./ssacreditboxed" as boxed;
 import "../semlower";
 import "../ircore";
@@ -7,6 +8,7 @@ import "../ssa";
 import "../ssa_lift";
 import "../ssacreditreuse" as reuse;
 import "./ssacreditsparse" as sparse;
+import "../platforms";
 
 function require(ok: bool, id: i32): () {
   if !ok {
@@ -70,7 +72,7 @@ function condition(f: ssa.SFunc, mode: i32): ssa.SFunc {
       let id = f.nvals;
       let insts = b.insts;
       if mode < 3 {
-        insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: id, args: [], imm: mode, str: "", counted: false });
+        insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: id, args: [], imm: mode, str: "", counted: false });
         nvals += 1;
       } else if mode == 3 {
         id = 0;
@@ -79,7 +81,7 @@ function condition(f: ssa.SFunc, mode: i32): ssa.SFunc {
       } else if mode == 6 {
         for before in f.blocks {
           for op in before.insts {
-            if id == f.nvals && before.id != f.entry && op.kind_tag == ssa.CONST_INT && op.imm == 0 {
+            if id == f.nvals && before.id != f.entry && op.kind_tag == ssa.ConstIntIns && op.imm == 0 {
               id = op.result;
             }
           }
@@ -104,7 +106,7 @@ function topology(f: ssa.SFunc, mode: i32): ssa.SFunc {
         changed = ssa.SBlock { ...b, preds: [] };
       } else {
         let args: i32[] = if mode == 2 { [0, 0] } else { [0] };
-        let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: f.nvals, args: args, imm: 0, str: "", counted: false };
+        let phi = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: f.nvals, args: args, imm: 0, str: "", counted: false };
         let insts = [phi];
         for op in b.insts {
           insts = insts.append(op);
@@ -127,7 +129,7 @@ function infeasible(f: ssa.SFunc, value: i32): ssa.SFunc {
       id = b.id + 1;
     }
   }
-  let zero = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: f.nvals, args: [], imm: 0, str: "", counted: false };
+  let zero = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: f.nvals, args: [], imm: 0, str: "", counted: false };
   let bad = ssa.SInst { ...zero, result: f.nvals + 1, imm: value };
   let guard = ssa.SBlock { id: id, preds: [selected.id], insts: [zero], term: ssa.STerm { ...selected.term, cond: zero.result, t: id + 1, f: selected.term.t } };
   let dead = ssa.SBlock { id: id + 1, preds: [id], insts: [bad], term: ssa.STerm { ...selected.term, cond: bad.result } };
@@ -175,8 +177,8 @@ function credit(f: ssa.SFunc): ssa.SFunc {
     let insts: ssa.SInst[] = [];
     for op in b.insts {
       let changed = op;
-      if op.kind_tag == ssa.CALL && op.str == "__fern_rc_inc" && op.args[0] == 1 {
-        changed = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: op.result, args: [], imm: 0, str: "", counted: false };
+      if op.kind_tag == ssa.CallIns && op.str == "__fern_rc_inc" && op.args[0] == 1 {
+        changed = ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: op.result, args: [], imm: 0, str: "", counted: false };
         hits += 1;
       }
       insts = insts.append(changed);
@@ -187,15 +189,15 @@ function credit(f: ssa.SFunc): ssa.SFunc {
   ssa.SFunc { ...f, blocks: blocks }
 }
 
-pub function run(source: string, target: string): () {
+pub function run(source: string, target: platforms.Target): () {
   let driven = semlower.driven(boxed.parsed(source, ["parent", "replace", "handoff"]), target);
   let g = match ircore.gate_program(ircore.sub_lifted(driven.sub, driven.full), driven.sub) { Some(g) => g, None => { exit(97); } };
   let cache = ircore.inline_tiny_leaves(g.im, g.cache, driven.sub.physical_lent);
-  let leaves = asmcore.unit_leaves(g.im, 0, g.im.funcs.len(), cache, ssa_lift.kind_table()).leaves;
+  let leaves = asmcore.unit_leaves(g.im, 0, g.im.funcs.len(), cache).leaves;
   let fs: ssa.SFunc[] = [];
   for r in cache {
     if r.ok && !r.superseded {
-      let lifted = match ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(98); } };
+      let lifted = match ssa_lift.lift_from_ir_prod(r.name, r.n_params, r.n_locals, r.ops, false) { Ok(l) => l, Err(message) => { eprint(message); exit(98); } };
       fs = fs.append(ssa.form(ssa.inline_leaves(lifted.func, leaves)).f);
     }
   }

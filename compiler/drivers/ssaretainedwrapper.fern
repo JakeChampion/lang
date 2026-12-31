@@ -13,6 +13,8 @@ import "../ssa";
 import "../util";
 import "./ssaretainedmutations" as mutations;
 import "./ssaretainednativewrapper" as nativewrapper;
+import "../platforms";
+import "std/option";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -38,15 +40,15 @@ function emit(arm: bool, exiting: bool, debug: bool): ssaprepare.Emitted[] {
 function emit_source(arm: bool, src: string, debug: bool): ssaprepare.Emitted[] {
   let mod = boxed.parsed(src, ["parent", "replace", "handoff"]);
   require(!asmcore.refuse_parse_errors([mod]), 61);
-  let g = semlower.program(semlower.driven(mod, "x86-64-linux"));
-  let sw = asmcore.Switches { backtrace: false, sanitize: debug, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
+  let g = semlower.program(semlower.driven(mod, platforms.X86LinuxTarget));
+  let sw = asmcore.Switches { backtrace: false, sanitize: debug, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
   if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, true).bodies;
   }
   asm_ir.emit_module_ir_unit_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, 0 as usize, sw, true).bodies
 }
 
-function check(rows: ssaprepare.Emitted[], architecture: string, ok: bool): () {
+function check(rows: ssaprepare.Emitted[], architecture: platforms.Isa, ok: bool): () {
   nativewrapper.check(rows, architecture, ok);
   let p = emitted.check_wrapper(rows, "handoff", "replace", "__sem_drop_Parent", "__sem_release_Parent", ["require"], architecture);
   if p.ok != ok || p.function_name == "" || p.message == "" {
@@ -74,7 +76,7 @@ function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare
   ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } }
 }
 
-function boundaries(rows: ssaprepare.Emitted[], architecture: string): () {
+function boundaries(rows: ssaprepare.Emitted[], architecture: platforms.Isa): () {
   let hits = 0;
   for row in rows {
     if util.has_str(wanted(), row.label_name) {
@@ -89,13 +91,13 @@ function boundaries(rows: ssaprepare.Emitted[], architecture: string): () {
         check(rest.append(ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, formed: ssa.Formed { ...row.body.formed, f: changed } } }), architecture, false);
       }
       check(rest.append(ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: physicalbody.Selected { producers: [], origin: physicalbody.Origin { producer: -1, symbol: "", helper: None } } } }), architecture, false);
-      check(rest.append(ssaprepare.Emitted { ...row, context: ssaprepare.Context { ...row.context, architecture: "wasm32-wasi" } }), architecture, false);
+      check(rest.append(ssaprepare.Emitted { ...row, context: ssaprepare.Context { ...row.context, architecture: platforms.Wasm32Isa } }), architecture, false);
     }
   }
   require(hits == wanted().len(), 64);
 }
 
-function schemas(rows: ssaprepare.Emitted[], architecture: string): () {
+function schemas(rows: ssaprepare.Emitted[], architecture: platforms.Isa): () {
   for row in rows {
     if util.has_str(wanted(), row.label_name) && row.label_name != "require" {
       let m = selected.metadata(row);
@@ -118,7 +120,7 @@ function schemas(rows: ssaprepare.Emitted[], architecture: string): () {
   }
 }
 
-function own_stores(rows: ssaprepare.Emitted[], architecture: string): () {
+function own_stores(rows: ssaprepare.Emitted[], architecture: platforms.Isa): () {
   let separate: ssaprepare.Emitted[] = [];
   for row in rows {
     if util.has_str(wanted(), row.label_name) {
@@ -144,11 +146,11 @@ function own_stores(rows: ssaprepare.Emitted[], architecture: string): () {
 }
 
 pub function run(arm: bool): () {
-  let architecture = if arm { "arm64" } else { "x86-64" };
+  let architecture = if arm { platforms.Arm64Isa } else { platforms.X86Isa };
   let rows = emit(arm, false, true);
   check(rows, architecture, true);
   check([], architecture, false);
-  check(rows, "wasm32-wasi", false);
+  check(rows, platforms.Wasm32Isa, false);
   boundaries(rows, architecture);
   own_stores(rows, architecture);
   independent_producer(rows, arm, architecture);
@@ -163,7 +165,7 @@ pub function run(arm: bool): () {
   check(emit(arm, true, true), architecture, false);
 }
 
-function independent_producer(rows: ssaprepare.Emitted[], arm: bool, architecture: string): () {
+function independent_producer(rows: ssaprepare.Emitted[], arm: bool, architecture: platforms.Isa): () {
   for wide in [false, true] {
     let src = "struct Leaf { n: " + (if wide { "i64" } else { "i32" }) + ", a: i32, b: i32, c: i32, d: i32 } struct Parent { left: Leaf, right: Leaf } struct Unrelated { flag: bool } "
       + "@noinline function parent(left: Leaf, right: Leaf): Parent { return Parent { left: left, right: right }; } function main(): i32 { return 0; }";

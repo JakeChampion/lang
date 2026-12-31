@@ -29,13 +29,13 @@ function input_error(f: ssa.SFunc): string {
         return "invalid scalar helper definition";
       }
       values = values.append(op.result);
-      if op.kind_tag == ssa.PARAM {
+      if op.kind_tag == ssa.ParamIns {
         if b.id != f.entry || op.imm < 0 || op.imm > 1 || util.index_of_i32(params, op.imm) >= 0 {
           return "invalid scalar helper parameter";
         }
         params = params.append(op.imm);
       }
-      if op.kind_tag == ssa.PHI {
+      if op.kind_tag == ssa.PhiIns {
         if body || b.preds.len() == 0 || op.args.len() != b.preds.len() || op.imm != 0 || op.str != "" {
           return "invalid scalar helper phi";
         }
@@ -135,7 +135,7 @@ pub function zero_or_exit(f: ssa.SFunc): helper.Proof {
     }
     for op in b.insts {
       let value = 0;
-      if op.kind_tag == ssa.PHI {
+      if op.kind_tag == ssa.PhiIns {
         value = 1;
         i = 0;
         for p in b.preds {
@@ -155,17 +155,17 @@ pub function zero_or_exit(f: ssa.SFunc): helper.Proof {
             return refused(f, "unavailable scalar helper operand");
           }
         }
-        if op.kind_tag == ssa.PARAM && op.args.len() == 0 && op.str == "" {
+        if op.kind_tag == ssa.ParamIns && op.args.len() == 0 && op.str == "" {
           value = 0;
-        } else if op.kind_tag == ssa.CONST_INT && op.args.len() == 0 && op.str == "" {
+        } else if op.kind_tag == ssa.ConstIntIns && op.args.len() == 0 && op.str == "" {
           if op.imm == 0 {
             value = 1;
           }
-        } else if op.kind_tag == ssa.COPY && op.args.len() == 1 && op.imm == 0 && op.str == "" {
+        } else if op.kind_tag == ssa.CopyIns && op.args.len() == 1 && op.imm == 0 && op.str == "" {
           value = row[op.args[0]];
         } else if is_select(op) {
           value = both_zero(row, op.args[1], op.args[2]);
-        } else if op.kind_tag == ssa.RT_CALL && op.str == "exit" && op.args.len() == 1 && op.imm == 0 {
+        } else if op.kind_tag == ssa.RtCallIns && op.str == "exit" && op.args.len() == 1 && op.imm == 0 {
           value = 0;
         } else {
           return refused(f, "unsupported scalar helper effect");
@@ -215,7 +215,7 @@ function joined_number(a: Number, b: Number): Number {
 }
 
 function is_select(op: ssa.SInst): bool {
-  op.kind_tag == ssa.SELECT && op.args.len() == 3 && op.imm == 0 && op.str == ""
+  op.kind_tag == ssa.SelectIns && op.args.len() == 3 && op.imm == 0 && op.str == ""
 }
 
 function both_zero(row: i32[], a: i32, b: i32): i32 {
@@ -297,7 +297,7 @@ pub function outcomes(f: ssa.SFunc): Outcomes {
       for op in b.insts {
         if active {
           let value = unknown;
-          if op.kind_tag == ssa.PHI {
+          if op.kind_tag == ssa.PhiIns {
             let first = true;
             i = 0;
             for p in b.preds {
@@ -312,15 +312,15 @@ pub function outcomes(f: ssa.SFunc): Outcomes {
               }
               i += 1;
             }
-          } else if op.kind_tag == ssa.PARAM && op.imm == 0 {
+          } else if op.kind_tag == ssa.ParamIns && op.imm == 0 {
             value = Number { known: true, value: input };
-          } else if op.kind_tag == ssa.CONST_INT {
+          } else if op.kind_tag == ssa.ConstIntIns {
             value = Number { known: true, value: op.imm };
-          } else if op.kind_tag == ssa.COPY {
+          } else if op.kind_tag == ssa.CopyIns {
             value = row[op.args[0]];
           } else if is_select(op) {
             value = picked_number(row[op.args[0]], row[op.args[1]], row[op.args[2]]);
-          } else if op.kind_tag == ssa.RT_CALL {
+          } else if op.kind_tag == ssa.RtCallIns {
             result = Outcomes { ...result, exits: result.exits.with(input, true) };
             active = false;
           }

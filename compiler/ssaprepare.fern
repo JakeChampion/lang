@@ -10,6 +10,8 @@ import "./ssasame";
 import "./ssasingle";
 import "./ssaholeaddr";
 import "./ssaholecell";
+import "./platforms";
+import "./ir";
 
 pub struct Body {
   lowered: irtables.Lowered,
@@ -21,7 +23,7 @@ pub struct Body {
 }
 
 pub struct Context {
-  architecture: string,
+  architecture: platforms.Isa,
   reg_entries: irtables.SigReg,
   leaves: ssa.Leaves,
   records: bool,
@@ -39,7 +41,7 @@ pub struct ReleaseEntry {
 
 pub struct Fusion {
   n: i32,
-  tag: i32,
+  tag: ir.OpKind,
   inverted: bool,
   a: i32,
   b: i32,
@@ -184,7 +186,7 @@ function source_value(own out: SourceLines, value: i32, repl: i32[], pos: source
 function first_source(own out: SourceLines, f: ssa.SFunc, pos: sourcepos.SourcePos): SourceLines {
   for b in f.blocks {
     for ins in b.insts {
-      if ins.result >= 0 && ins.kind_tag != ssa.PARAM && ins.kind_tag != ssa.PHI {
+      if ins.result >= 0 && ins.kind_tag != ssa.ParamIns && ins.kind_tag != ssa.PhiIns {
         return SourceLines { ...out, values: out.values.with(ins.result, pos) };
       }
     }

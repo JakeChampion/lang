@@ -6,6 +6,7 @@ import "./parser";
 import "./typeinfer";
 import "./astbuild";
 import "./util";
+import "std/option";
 
 function tuple_pattern(a: ast.TupArm): ast.Pattern {
   if a.is_wild {
@@ -13,8 +14,8 @@ function tuple_pattern(a: ast.TupArm): ast.Pattern {
   }
   ast.PatVariant(ast.PatVariant {
     type_name: "", binding: "", extra_bindings: [], nested: [], at_binding: a.at_binding,
-    field_names: [], lit_cond: astbuild.e_bool(true), has_lit_cond: false,
-    tup_kinds: a.elem_kinds, tup_binds: a.binds, tup_lits: a.lits, tup_pats: a.elem_pats,
+    field_names: [], lit_cond: None,
+    elems: a.elems,
     record_syntax: false, bare_name: false, scalar_binding: false, scalar_cells: [], rest_written: false,
   })
 }
@@ -24,8 +25,20 @@ function struct_pattern(a: ast.StructArm): ast.Pattern {
     return ast.PatWildcard;
   }
   let nested: ast.Pattern[] = [];
-  if a.field_kinds.contains(3) {
-    nested = a.field_pats;
+  let patterns = false;
+  for test in a.tests {
+    match test {
+      ast.PatternTest(pat) => {
+        nested = nested.append(pat);
+        patterns = true;
+      },
+      ast.NoTest | ast.LiteralTest(_) => {
+        nested = nested.append(astbuild.p_wildcard());
+      }
+    }
+  }
+  if !patterns {
+    nested = [];
   }
   let binding = "";
   let extra: string[] = [];
@@ -35,16 +48,16 @@ function struct_pattern(a: ast.StructArm): ast.Pattern {
   }
   ast.PatVariant(ast.PatVariant {
     type_name: a.type_name, binding: binding, extra_bindings: extra, nested: nested, at_binding: a.at_binding,
-    field_names: a.fields, lit_cond: astbuild.e_bool(true), has_lit_cond: false,
-    tup_kinds: [], tup_binds: [], tup_lits: [], tup_pats: [],
+    field_names: a.fields, lit_cond: None,
+    elems: [],
     record_syntax: true, bare_name: false, scalar_binding: false, scalar_cells: [], rest_written: a.rest_written,
   })
 }
 
-function match_source(scrut: ast.Expr, arms: ast.MatchArm[], line: i32, col: i32, origin: string): ast.Stmt {
+function match_source(scrut: ast.Expr, arms: ast.MatchArm[], line: i32, col: i32, origin: ast.MatchOrigin): ast.Stmt {
   let normalized: ast.MatchArm[] = [];
   for arm in arms {
-    normalized = normalized.append(ast.MatchArm { ...arm, body: source(arm.body), guard: expression(arm.guard) });
+    normalized = normalized.append(ast.MatchArm { ...arm, body: source(arm.body), guard: arm.guard.map((e: ast.Expr): ast.Expr => expression(e)) });
   }
   ast.StmtMatch(ast.StmtMatch { scrutinee: expression(scrut), arms: normalized, sugar: [], line: line, col: col, origin: origin, else_chained: false, arms_open: 0 })
 }
@@ -68,14 +81,14 @@ function visit(st: ast.Stmt, count: i32): (ast.Stmt, i32, bool) {
     if sg.tup.len() > 0 {
       let arms: ast.MatchArm[] = [];
       for a in sg.tup {
-        arms = arms.append(ast.MatchArm { pattern: tuple_pattern(a), body: a.body, guard: a.guard, has_guard: a.has_guard, line: a.line, col: a.col, alt_cont: a.alt_cont });
+        arms = arms.append(ast.MatchArm { pattern: tuple_pattern(a), body: a.body, guard: a.guard, line: a.line, col: a.col, alt_cont: a.alt_cont });
       }
       return (match_source(sg.scrut, arms, sg.line, sg.col, sg.origin), count, true);
     }
     if sg.strct.len() > 0 {
       let arms: ast.MatchArm[] = [];
       for a in sg.strct {
-        arms = arms.append(ast.MatchArm { pattern: struct_pattern(a), body: a.body, guard: a.guard, has_guard: a.has_guard, line: a.line, col: a.col, alt_cont: false });
+        arms = arms.append(ast.MatchArm { pattern: struct_pattern(a), body: a.body, guard: a.guard, line: a.line, col: a.col, alt_cont: false });
       }
       return (match_source(sg.scrut, arms, sg.line, sg.col, sg.origin), count, true);
     }

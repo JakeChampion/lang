@@ -9,7 +9,6 @@ import (
 
 type Op struct {
 	Name     string
-	Kind     int
 	I32      int32
 	I64      int64
 	Width    int
@@ -69,32 +68,32 @@ func parseSide(lines []string, at int, side string) ([]Op, int, error) {
 
 func parseOp(line string) (Op, error) {
 	f := strings.Fields(line)
-	if len(f) != 9 || !strings.HasPrefix(f[8], ":") {
-		return Op{}, fmt.Errorf("want 9 fields ending in :hex, got %q", line)
+	if len(f) != 8 || !strings.HasPrefix(f[7], ":") {
+		return Op{}, fmt.Errorf("want 8 fields ending in :hex, got %q", line)
 	}
-	var nums [6]int64
-	for k, s := range []string{f[1], f[2], f[3], f[4], f[5], f[7]} {
+	var nums [5]int64
+	for k, s := range []string{f[1], f[2], f[3], f[4], f[6]} {
 		v, err := strconv.ParseInt(s, 10, 64)
 		if err != nil {
 			return Op{}, fmt.Errorf("field %q of %q: %v", s, line, err)
 		}
 		nums[k] = v
 	}
-	str, err := hex.DecodeString(f[8][1:])
+	str, err := hex.DecodeString(f[7][1:])
 	if err != nil {
 		return Op{}, fmt.Errorf("str of %q: %v", line, err)
 	}
 	return Op{
-		Name: f[0], Kind: int(nums[0]), I32: int32(nums[1]), I64: nums[2],
-		Width: int(nums[4]), Unsigned: f[6] == "1", Str: string(str), Line: line,
+		Name: f[0], I32: int32(nums[0]), I64: nums[1],
+		Width: int(nums[3]), Unsigned: f[5] == "1", Str: string(str), Line: line,
 	}, nil
 }
 
 func (o Op) String() string {
 	switch {
-	case o.Kind == kConstI32 || o.Kind == kLoadLocal || o.Kind == kStoreLocal || o.Kind == kTeeLocal:
+	case o.Name == kConstI32 || o.Name == kLoadLocal || o.Name == kStoreLocal || o.Name == kTeeLocal:
 		return fmt.Sprintf("%s %d", o.Name, o.I32)
-	case o.Kind == kConstI64 && o.Str == "":
+	case o.Name == kConstI64 && o.Str == "":
 		return fmt.Sprintf("%s %d", o.Name, o.I64)
 	case o.Str != "":
 		return fmt.Sprintf("%s %q", o.Name, o.Str)

@@ -11,6 +11,8 @@ import "../ssaprepare";
 import "../ssacreditbound" as bound;
 import "../util";
 import "./ssaretainedrelease" as release;
+import "../platforms";
+import "std/option";
 
 function require(ok: bool, code: i32): () {
   if !ok {
@@ -50,7 +52,7 @@ function contexts(row: ssaprepare.Emitted): () {
   }
 }
 
-function select(r: irtables.Lowered, arch: string, debug: bool, names: string[], counted: bool, drop: string): () {
+function select(r: irtables.Lowered, arch: platforms.Isa, debug: bool, names: string[], counted: bool, drop: string): () {
   let p = ircore.release_entry(r, arch, debug, irtables.sig_reg_of(names));
   require(p.counted == counted && p.unique_drop == drop, 72);
 }
@@ -58,11 +60,11 @@ function select(r: irtables.Lowered, arch: string, debug: bool, names: string[],
 function selectors(r: irtables.Lowered): () {
   let drop = ircore.nominal_release_drop(r);
   require(drop != "", 73);
-  select(r, "arm64", false, [drop], true, "");
-  select(r, "x86-64", false, [drop], true, drop);
-  select(r, "x86-64", false, [], true, "");
-  select(r, "x86-64", false, [drop + "_other"], true, "");
-  for arch in ["arm64", "x86-64"] {
+  select(r, platforms.Arm64Isa, false, [drop], true, "");
+  select(r, platforms.X86Isa, false, [drop], true, drop);
+  select(r, platforms.X86Isa, false, [], true, "");
+  select(r, platforms.X86Isa, false, [drop + "_other"], true, "");
+  for arch in [platforms.Arm64Isa, platforms.X86Isa] {
     select(r, arch, true, [drop], false, "");
     select(irtables.Lowered { ...r, n_params: 2 }, arch, false, [drop], false, "");
     select(irtables.Lowered { ...r, name: "ordinary" }, arch, false, [drop], false, "");
@@ -72,12 +74,12 @@ function selectors(r: irtables.Lowered): () {
   }
   let dotted = "__sem_drop_Token.value";
   let renamed = irtables.Lowered { ...r, ops: r.ops.with(4, ir.op_call_direct(dotted, 1)) };
-  select(renamed, "x86-64", false, [asmcore.sanitize_label(dotted)], true, dotted);
-  select(renamed, "x86-64", false, [dotted], true, "");
+  select(renamed, platforms.X86Isa, false, [asmcore.sanitize_label(dotted)], true, dotted);
+  select(renamed, platforms.X86Isa, false, [dotted], true, "");
 }
 
 function emit(g: ircore.Gated, arm: bool, debug: bool, retain: bool): ssaprepare.Output {
-  let sw = asmcore.Switches { backtrace: false, sanitize: debug, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
+  let sw = asmcore.Switches { backtrace: false, sanitize: debug, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: None, line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
   if arm {
     return asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, false, false, "", [], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, retain);
   }
@@ -88,7 +90,7 @@ pub function run(): () {
   let src = "struct Leaf { n: i32, a: i32, b: i32, c: i32, d: i32 } struct Parent { left: Leaf, right: Leaf } @noinline function sum(p: Parent): i32 { return p.left.n + p.right.n; } @noinline function consume(own p: Parent): i32 { let read: (Parent) => i32 = sum; return read(p); } function main(): i32 { let l = Leaf { n: 7, a: 0, b: 0, c: 0, d: 0 }; let p = Parent { left:l,right:l }; return consume(p) - 14; }";
   let mod = parser.parse_module(lexer.tokenize(src));
   require(!asmcore.refuse_parse_errors([mod]), 74);
-  let g = semlower.program(semlower.driven(mod, "x86-64-linux"));
+  let g = semlower.program(semlower.driven(mod, platforms.X86LinuxTarget));
   for arm in [false, true] {
     for debug in [false, true] {
       let on = emit(g, arm, debug, true);
@@ -108,7 +110,7 @@ pub function run(): () {
         }
       }
       require(hits == 1, 79);
-      release.run(on.bodies, if arm { "arm64" } else { "x86-64" });
+      release.run(on.bodies, if arm { platforms.Arm64Isa } else { platforms.X86Isa });
     }
   }
 }

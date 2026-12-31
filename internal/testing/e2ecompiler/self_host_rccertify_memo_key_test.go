@@ -11,7 +11,7 @@ func rcmemoKeyCasesSource() string {
 	return `import "./ir"; import "./rccertify"; import "./rcmemo"; import "./ssa"; import "./util";
 
 function base(): ir.Op {
-    return ir.Op { source: 0,  kind_tag: 7, i32_imm: 3, i64_imm: 9i64, f64_imm: 1.5, width: 4, unsigned: false, str: "x", decl: 2 };
+    return ir.Op { source: 0,  kind_tag: ir.IntExtendKind, i32_imm: 3, i64_imm: 9i64, f64_imm: 1.5, width: 4, unsigned: false, str: "x", decl: 2 };
 }
 
 function key_of(op: ir.Op): rcmemo.Key {
@@ -36,7 +36,7 @@ function main(): i32 {
         ir.Op { ...base(), i64_imm: 10i64 },
         ir.Op { ...base(), i64_imm: 9i64 + 4611686018427387904i64 },
         ir.Op { ...base(), str: "y" },
-        ir.Op { ...base(), kind_tag: 8 },
+        ir.Op { ...base(), kind_tag: ir.IntWrapKind },
     ];
     let i: i32 = 0;
     while (i < variants.len()) {

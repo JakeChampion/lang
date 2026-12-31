@@ -5,6 +5,7 @@ import "./sourcepos";
 import "./typeinfo";
 import "./util";
 import "./passing";
+import "./ir";
 
 // Callee specialisation. A call that passes capture-free closures to a
 // function goes to a clone of that function without those parameters: the
@@ -85,7 +86,7 @@ function calls_bound(r0: Round, at: i32): Round {
 // callee reads.
 function bound_args(known: string[], r: Round, ins: ssa.SInst): i32[] {
   let none: i32[] = [];
-  if ins.kind_tag != ssasem.call() {
+  if ins.kind_tag != ssa.CallSem {
     return none;
   }
   let gi = r.ix.find(ins.str);
@@ -116,7 +117,7 @@ function unread_closures_dropped(g: ssa.SFunc, blocks: ssa.SBlock[]): ssa.SBlock
   for b in blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      if ins.kind_tag != ssasem.closure_new() || ins.args.len() != 0 || read(rewritten, ins.result) {
+      if ins.kind_tag != ssa.ClosureNewSem || ins.args.len() != 0 || read(rewritten, ins.result) {
         insts = insts.append(ins);
       }
     }
@@ -196,9 +197,9 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
     let rest: ssa.SInst[] = [];
     for ins in b.insts {
       let moved = ssasem.mapped_inst(map, ssa.SInst { ...ins, result: ssasem.mapped(map, ins.result) });
-      if ins.kind_tag == ssasem.param() && ins.imm == j {
-        rest = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.closure_new(), result: last, args: [], imm: 0, str: target, counted: false }].concat(rest);
-      } else if ins.kind_tag == ssasem.param() {
+      if ins.kind_tag == ssa.ParamIns && ins.imm == j {
+        rest = [ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ClosureNewSem, result: last, args: [], imm: 0, str: target, counted: false }].concat(rest);
+      } else if ins.kind_tag == ssa.ParamIns {
         params = params.append(ssa.SInst { ...moved, imm: moved.result });
       } else {
         rest = rest.append(moved);
@@ -247,7 +248,7 @@ function static_closures(f: ssasem.Func): string[] {
   let out: string[] = [];
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssasem.closure_new() && ins.args.len() == 0 && ins.result >= 0 && ins.result < f.graph.nvals {
+      if ins.kind_tag == ssa.ClosureNewSem && ins.args.len() == 0 && ins.result >= 0 && ins.result < f.graph.nvals {
         if out.len() == 0 {
           for v in 0..f.graph.nvals {
             out = out.append("");
