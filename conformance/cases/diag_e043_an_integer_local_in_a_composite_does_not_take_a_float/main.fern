@@ -1,0 +1,19 @@
+struct Two[T] {
+  a: T,
+  b: T,
+}
+
+function first[T](a: T, b: T): T {
+  a
+}
+
+function main(): i32 {
+  let x = 1;
+  let a = first([x], [2.5]);
+  let b = first((x, 1), (2.5, 1));
+  let c = first((2.5, 1), (x, 1));
+  let d = first((x, "s"), (2.5, "s"));
+  let e = Two { a: (x, 1), b: (2.5, 1) };
+  let f = Two { a: [x], b: [2.5] };
+  0
+}
