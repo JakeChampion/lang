@@ -347,13 +347,13 @@ function constructor_bodies(funcs: ssasem.Func[], sp: Spliceable, fresh: bool[],
 
 // `unpacker` for each candidate that `fresh` marks. A function that did not
 // change keeps its earlier answer.
-function unpackers_of(sofar: Inlined, sp: Spliceable, fresh: bool[], own was: bool[]): bool[] {
+function unpackers_of(sofar: Inlined, sizes: i32[], sp: Spliceable, fresh: bool[], own was: bool[]): bool[] {
   if sp.size {
     return was;
   }
   for i in 0..sofar.funcs.len() {
     if fresh[i] && sp.inlinable[i] && sp.unnamed[i] && !sp.leaves[i] && sp.cycle[i] < 0 {
-      was = was.with(i, unpacker(sofar.funcs[i]));
+      was = was.with(i, sizes[i] <= max_leaf_insts() && unpacker(sofar.funcs[i]));
     }
   }
   was
@@ -365,7 +365,7 @@ function unpackers_of(sofar: Inlined, sp: Spliceable, fresh: bool[], own was: bo
 // to be spliced into it.
 struct Tiny { tiny: bool[], words: Words }
 
-function grown_tiny(sofar: Inlined, callees: i32[][], sp: Spliceable, own tiny: bool[], own w: Words): Tiny {
+function grown_tiny(sofar: Inlined, sizes: i32[], callees: i32[][], sp: Spliceable, own tiny: bool[], own w: Words): Tiny {
   if sp.size {
     return Tiny { tiny: tiny, words: w };
   }
@@ -374,7 +374,7 @@ function grown_tiny(sofar: Inlined, callees: i32[][], sp: Spliceable, own tiny: 
   let words = fresh.found;
   for i in 0..sofar.funcs.len() {
     let f = sofar.funcs[i];
-    if !tiny[i] && sp.inlinable[i] && !sp.leaves[i] && sp.cycle[i] < 0 && !lends_view(f) && spliceable(f, max_tiny_insts()) && !loops(f.graph)
+    if !tiny[i] && sizes[i] <= max_tiny_insts() && sp.inlinable[i] && !sp.leaves[i] && sp.cycle[i] < 0 && !lends_view(f) && spliceable(f, max_tiny_insts()) && !loops(f.graph)
       && !calls_spliceable(callees[i], sp, no_ctors, tiny, i) && !calls_with_read_word(f, sofar.funcs, sp.ix, words, sp.owners) {
       tiny = tiny.with(i, true);
     }
@@ -1323,7 +1323,7 @@ function splice_rounds(funcs0: ssasem.Func[], own callees: i32[][], rewrite: boo
   let bodies = none_of(funcs0.len());
   while more && round < 32 {
     s = grown_leaves(out, s, fresh);
-    unpacks = unpackers_of(out, s, fresh, unpacks);
+    unpacks = unpackers_of(out, sizes, s, fresh, unpacks);
     bodies = constructor_bodies(out.funcs, s, fresh, bodies);
     if folded {
       s = grown_shared(out, s);
@@ -1365,7 +1365,7 @@ function splice_rounds(funcs0: ssasem.Func[], own callees: i32[][], rewrite: boo
   let tiny_rounds = 0;
   let tiny_more = true;
   while tiny_more && tiny_rounds < 4 {
-    let grown = grown_tiny(out, callees, s, tiny, words);
+    let grown = grown_tiny(out, sizes, callees, s, tiny, words);
     tiny = grown.tiny;
     let next = splice_round(out, sizes, planned, callees, rewrite, modes, s.ix, s.owners, tiny, none, none, s.small, grown.words, tries);
     tries = next.tries;
