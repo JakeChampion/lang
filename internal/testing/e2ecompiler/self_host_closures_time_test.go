@@ -293,7 +293,7 @@ func TestSelfHostMapEntriesCompileInLinearTime(t *testing.T) {
 // errors of a chain of calls go through each level, and each error quotes its
 // source line (#22131).
 func TestSelfHostErrorsReportInLinearTime(t *testing.T) {
-	const errors, limit = 3600, 7
+	const errors, limit = 14400, 7
 	cli := e2eharness.SelfHostCLI(t)
 	stdlib := e2eharness.SelfHostStdlibRoot(t)
 	src := filepath.Join(t.TempDir(), "errors.fern")

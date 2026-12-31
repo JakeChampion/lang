@@ -49449,24 +49449,22 @@ function check_module_raw_floor(raw_mod: ast.Module, entry_file: string, raw_flo
   }
   let mangled = util.name_index(imported_decl_names(raw_mod));
   let named: util.Diag[] = [];
+  let keys: string[] = [];
   for d in mt.diags {
     let nd = source_named_diag(d, mangled);
-    if !reported_before(named, nd) {
-      named = named.append(nd);
+    named = named.append(nd);
+    keys = keys.append(f"{nd.line}:{nd.col}:{nd.code}:{nd.message}");
+  }
+  // A node checked twice, such as the place of a compound assignment, reports
+  // one time, as in the checker of Go.
+  let first = util.name_index(keys);
+  let once: util.Diag[] = [];
+  for i in 0..named.len() {
+    if first.find(keys[i]) == i {
+      once = once.append(named[i]);
     }
   }
-  ModuleTypes { ...mt, diags: named }
-}
-
-// reported_before holds when ds already has d's code and message at d's position: a
-// node checked twice (a compound assignment's place) reports once, as Go's checker does.
-function reported_before(ds: util.Diag[], d: util.Diag): bool {
-  for e in ds {
-    if e.line == d.line && e.col == d.col && e.code == d.code && e.message == d.message {
-      return true;
-    }
-  }
-  false
+  ModuleTypes { ...mt, diags: once }
 }
 
 // source_named_diag spells each name an imported module declares as its
