@@ -1,0 +1,6 @@
+main.fern:5:1: error[E064]: cannot find type "void" in this scope (did you mean `()`?)
+main.fern:5:12: error[E064]: cannot find type "boolean" in this scope (did you mean `bool`?)
+main.fern:9:1: error[E064]: cannot find type "Undef" in this scope
+main.fern:13:1: error[E064]: cannot find type "Undef" in this scope
+main.fern:18:11: error[E064]: cannot find type "Undef" in this scope
+main.fern:21:3: error[E064]: cannot find type "Undef" in this scope

@@ -1997,7 +1997,7 @@ function is_type_keyword_tok(p: Par, k: i32): bool {
 function is_type_keyword(name: string): bool {
   name == "i32" || name == "i64" || name == "u8" || name == "u16" || name == "i16" || name == "u32" || name == "u64" || name == "usize"
     || name == "f32" || name == "f64" || typeinfo.lanes_width(name) > 0
-    || name == "string" || name == "()"
+    || name == "string"
 }
 
 // Whether a type can start with the keyword kw.
