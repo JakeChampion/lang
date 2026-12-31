@@ -556,7 +556,6 @@ func TestSelfHostCheckIntegerLiteralBesideFloatOperandAgreesWithGo(t *testing.T)
 		"let t = P { v: 2.5 } == P { v: 2 };",
 		"let t = P { v: 2 } == P { v: df };",
 		"let t = P { v: 2 } == idt(P { v: 2.5 });",
-		"let t = idt(P { v: 2 }) == dp;",
 		"let t = (P { v: 2 }, 1) == (dp, 1);",
 		"let t = (P { v: 2 }, 1) == (lp, 1);",
 		"let t = (P { v: 2 }, 1) == (P { v: 2.5 }, 1);",

@@ -194,8 +194,8 @@ func (c *checker) settleComparedArrayLiteral(n *ast.Binary, lt, rt ast.Type) (as
 // settleComparedComposite gives the literal parts of a tuple or an enum
 // value on one side of == or != the types of the other side, as an
 // assignment does.
-func (c *checker) settleComparedComposite(n *ast.Binary, lt, rt ast.Type) (ast.Type, ast.Type) {
-	if lt == nil || rt == nil || ast.Equal(lt, rt) {
+func (c *checker) settleComparedComposite(n *ast.Binary, lt, rt ast.Type, s *scope) (ast.Type, ast.Type) {
+	if lt == nil || rt == nil || ast.Equal(lt, rt) || c.floatLiteralAtInteger(n.Left, lt, rt, s) || c.floatLiteralAtInteger(n.Right, rt, lt, s) {
 		return lt, rt
 	}
 	if holdsPolymorphicNumeric(rt) || compositeLiteral(n.Right) {
