@@ -1763,7 +1763,7 @@ const HIDDEN_WAIT_MS: i32 = 3600000;
 const WALL_POLL_MS: i32 = 20;
 
 // Waits for the weather request and the wallpaper, if their workers run,
-// and frees the painter.
+// and frees the painter and the layer of the wallpaper.
 pub function close(own s: App): () {
   if let Some(w) = s.job {
     let body = w.join();
@@ -1771,5 +1771,6 @@ pub function close(own s: App): () {
   if let Some(w) = s.wall_job {
     let img = w.join();
   }
+  draw.release(s.wall);
   let p = s.dev.close_gpu(s.painter);
 }

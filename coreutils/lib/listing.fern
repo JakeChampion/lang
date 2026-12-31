@@ -2302,7 +2302,7 @@ function dir_header(c: Cfg, st: State, path: string, header: bool): State {
 
 // The entries of a directory that holds a name that is not UTF-8.
 function byte_entries(c: Cfg, path: string): Result[DirEntry[], IoError] {
-  let read = if c.ignore_mode == ignore_minimal() { read_dir_ino_all_bytes(path) } else { read_dir_ino_bytes(path) };
+  let read = if c.ignore_mode == ignore_minimal() { filesystem.all_entries_ino_bytes(path) } else { filesystem.entries_ino_bytes(path) };
   let entries: DirEntry[] = [];
   for e in read? {
     entries = entries.append(DirEntry { name: unsafe { string_from_bytes_unchecked(e.name) }, ino: e.ino, kind: e.kind });
@@ -2311,7 +2311,7 @@ function byte_entries(c: Cfg, path: string): Result[DirEntry[], IoError] {
 }
 
 function list_dir(c: Cfg, st: State, p: Pending, header: bool): State {
-  let read = if c.ignore_mode == ignore_minimal() { read_dir_ino_all(p.path) } else { read_dir_ino(p.path) };
+  let read = if c.ignore_mode == ignore_minimal() { filesystem.all_entries_ino(p.path) } else { filesystem.entries_ino(p.path) };
   let entries = match read {
     Ok(es) => es,
     Err(e) => {

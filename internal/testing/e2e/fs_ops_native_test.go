@@ -28,7 +28,7 @@ function main(): i32 {
                 },
                 Err(e) => { return 22; }
             }
-            match (read_dir(dir)) {
+            match (filesystem.entries(dir)) {
                 Ok(names) => { if (names.len() == 1) { } else { return 14; } },
                 Err(e) => { return 15; }
             }
@@ -53,8 +53,9 @@ func TestX86_64FsOpsRoundTrip(t *testing.T) {
 }
 
 func TestX86_64ReadDirListsSeededEntries(t *testing.T) {
-	src := `function main(): i32 {
-    match (read_dir("d")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.entries("d")) {
         Ok(names) => { return names.len(); },
         Err(e) => { return 99; }
     }
@@ -195,7 +196,7 @@ function main(): i32 {
     match (filesystem.make_temporary_directory("plain")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
     match (remove_dir_all(d)) { Err(e) => { return 2; }, Ok(_) => { } }
     match (filesystem.make_temporary_directory("%s/inner")) { Ok(p) => { return 3; }, Err(e) => { } }
-    match (read_dir("%s")) {
+    match (filesystem.entries("%s")) {
         Err(e) => { return 4; },
         Ok(names) => { if (names.len() != 0) { return 5; } }
     }

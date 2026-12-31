@@ -1,0 +1,17 @@
+// The body gives n a new value, and the clause reads the argument.
+function halve(n: i32): i32
+  requires n >= 0
+  ensures result * 2 <= n && n < 100
+{
+  n = n / 2;
+  if n > 40 {
+    return n + 1;
+  }
+  n
+}
+
+function main(): i32 {
+  print(halve(9));
+  print(halve(90));
+  0
+}

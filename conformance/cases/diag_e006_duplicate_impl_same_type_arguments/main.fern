@@ -1,0 +1,26 @@
+import "core/convert";
+
+enum A {
+  A1,
+}
+
+enum E {
+  FromA(A),
+}
+
+impl convert.From[A] for E {
+  function from(e: A): Self {
+    return FromA(e);
+  }
+}
+
+// A second impl with the same type arguments is a duplicate.
+impl convert.From[A] for E {
+  function from(e: A): Self {
+    return FromA(e);
+  }
+}
+
+function main(): i32 {
+  return 0;
+}

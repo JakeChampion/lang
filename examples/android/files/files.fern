@@ -4679,11 +4679,12 @@ function text_page(m: Model, name: string): ui.El[Msg] {
 }
 
 // The image `shown` as the fingers of the person changed it. The whole
-// image is the image as it is. A part of it is a canvas that draws that
-// part at the size of the box. `key` names the image.
+// image is the image as it is. A part of it is that part of the same
+// picture at the size of the box. `key` names the image.
 function zoomable(m: Model, key: string, shown: draw.Image): ui.El[Msg] {
   let view = m.zoomed;
-  let drawn = if view.zoom <= 1.0 { ui.picture[Msg](key, shown) } else { ui.canvas[Msg](key + ":" + zoom.key(view), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => f.image(x, y, w, h, zoom.part(shown, view, w, h))) };
+  let (left, top, wide, high) = zoom.shown(shown, view);
+  let drawn = if view.zoom <= 1.0 { ui.picture[Msg](key, shown) } else { ui.picture[Msg](key, shown).part(left, top, wide, high) };
   drawn.on_fingers("picture", (fingers: ui.Finger[]): Msg => Touch(fingers))
 }
 

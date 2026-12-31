@@ -44,7 +44,7 @@ function lock(window: usize): draw.Frame {
   w.lock()
 }
 
-function open_tone(usage: i32): (usize, i32) {
+function open_tone(usage: audio.Usage): (usize, i32) {
   let tone = audio.playback_for(48000, usage);
   (tone.ptr, tone.rate)
 }
@@ -77,7 +77,7 @@ function device(ctx: usize): control.Device {
     keep_screen_on: (on: bool): () => android.keep_screen_on(ctx, on),
     volume_stream: (stream: i32): () => android.volume_stream(ctx, stream),
     finish: (): () => android.finish(ctx),
-    open_tone: (usage: i32): (usize, i32) => open_tone(usage),
+    open_tone: (usage: audio.Usage): (usize, i32) => open_tone(usage),
     play_tone: (ptr: usize, rate: i32): () => play_tone(ptr, rate),
     close_tone: (ptr: usize): () => close_tone(ptr),
     random: (): i32 => rand.next_i32() & 2147483647,

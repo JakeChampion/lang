@@ -477,7 +477,7 @@ function with_handler_main(entry: ast.Module, target: platforms.Target): ast.Mod
     params: [], ret_own: false, ret_type: "i32", body: body, line: 0, col: 0,
     import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [],
     bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
-    is_const: false, is_pub: true, is_package: false, ret_sig: None, module: "", impl_trait: "", dyn_traits: [], streams: [], receiver_line: 0, receiver_col: 0, instance: false,
+    is_const: false, is_pub: true, is_package: false, ret_sig: None, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], receiver_line: 0, receiver_col: 0, instance: false,
   };
   ast.Module { ...entry, funcs: entry.funcs.append(main) }
 }
@@ -1283,7 +1283,7 @@ function rewrite_module_bodies(mod: ast.Module, ctx: RewriteCtx): ast.Module {
         bound_modules = bound_modules.append(module);
       }
     }
-    funcs = funcs.append(ast.FuncDecl { ...fd, name: new_name, import_wit: callback_target(fd, ctx), receiver_type: rewrite_type_name(fd.receiver_type, tctx), params: rewrite_params(fd.params, bctx), ret_type: rewrite_type_name(fd.ret_type, tctx), ret_sig: rewrite_sig(fd.ret_sig, tctx), body: rewrite_block(fd.body, bctx), module: ctx.prefix, bound_modules: bound_modules });
+    funcs = funcs.append(ast.FuncDecl { ...fd, name: new_name, import_wit: callback_target(fd, ctx), receiver_type: rewrite_type_name(fd.receiver_type, tctx), impl_args: rewrite_impl_args(fd.impl_args, tctx), params: rewrite_params(fd.params, bctx), ret_type: rewrite_type_name(fd.ret_type, tctx), ret_sig: rewrite_sig(fd.ret_sig, tctx), body: rewrite_block(fd.body, bctx), module: ctx.prefix, bound_modules: bound_modules });
   }
   let structs: ast.StructDecl[] = [];
   for j in 0..mod.structs.len() {
@@ -1323,6 +1323,19 @@ function rewrite_trait_ref(spelling: string, ctx: RewriteCtx): string {
     args = args.append(typeref.parse_type_ref(rewrite_type_name(typeref.render_type_ref(arg), ctx)));
   }
   typeref.render_type_ref(typeref.TypeRef { ...ref, base: canon_trait(ref.base, ctx), args: args })
+}
+
+// The type arguments `args` of an impl's trait, as rewrite_trait_ref spells them.
+function rewrite_impl_args(args: string, ctx: RewriteCtx): string {
+  if args.len() == 0 {
+    return args;
+  }
+  let ref = typeref.parse_type_ref("T" + args);
+  let out: typeref.TypeRef[] = [];
+  for arg in ref.args {
+    out = out.append(typeref.parse_type_ref(rewrite_type_name(typeref.render_type_ref(arg), ctx)));
+  }
+  typeref.trait_ref_args(typeref.render_type_ref(typeref.TypeRef { ...ref, args: out }))
 }
 
 function mangle_trait_reqs(reqs: ast.TraitReq[], ctx: RewriteCtx): ast.TraitReq[] {
@@ -1550,7 +1563,7 @@ function inherit_trait_defaults(mod: ast.Module, own: string, defaults: TraitDef
       let key = dyntraits.impl_trait_key(im);
       for d in defaults {
         if d.key == key && util.index_of_str(im.method_names, d.method.name) < 0 {
-          funcs = funcs.append(ast.FuncDecl { ...implmethods.inherit_default(d.method, d.params, d.consts, im), module: d.method.module, impl_trait: im.trait_name });
+          funcs = funcs.append(ast.FuncDecl { ...implmethods.inherit_default(d.method, d.params, d.consts, im), module: d.method.module, impl_trait: im.trait_name, impl_args: typeref.trait_ref_args(im.trait_ref) });
         }
       }
     }

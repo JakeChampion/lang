@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../coverreport";
 import "../lexer";
 import "../lint";
@@ -8,7 +9,7 @@ import "std/string";
 
 function fern_files(dir: string): string[] {
   let out: string[] = [];
-  if let Ok(names) = read_dir(dir) {
+  if let Ok(names) = filesystem.entries(dir) {
     for n in names {
       let p = dir + "/" + n;
       if util.is_dir(p) {

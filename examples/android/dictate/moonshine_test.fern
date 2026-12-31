@@ -438,7 +438,7 @@ function copied(): Result[string, string] {
   };
   let same = tokens(whole)? == tokens(half)?;
   let left = write_file(path + ".1.part", "x").is_ok();
-  let gone = engine.remove(dir, engine.offers()[0].files) && read_dir(dir).unwrap_or(["?"]).len() == 0;
+  let gone = engine.remove(dir, engine.offers()[0].files) && filesystem.entries(dir).unwrap_or(["?"]).len() == 0;
   Ok(same.to_string() + " " + (first.mtime == second.mtime && first.mtime_nsec == second.mtime_nsec).to_string() + " " + left.to_string() + " " + gone.to_string() + " " + engine.half_weights(dir).is_none().to_string())
 }
 

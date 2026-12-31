@@ -1,0 +1,47 @@
+// A call joins the open parts of its struct literals, as it does for tuples.
+// Each literal takes the instance of the joined or the declared type.
+import "std/option";
+
+struct Box[T] {
+  v: T,
+}
+
+function ident[T](x: T): T {
+  x
+}
+
+function two[T](x: T, y: T): T {
+  y
+}
+
+function call[T, U](x: T, f: (T) => U): U {
+  f(x)
+}
+
+function main(): i32 {
+  let a = two(Box { v: None }, Box { v: Some("a") });
+  print(a.v.unwrap_or("none"));
+  let b = two(Box { v: Some("b") }, Box { v: None });
+  print(b.v.unwrap_or("none"));
+  let c = two(Box { v: None }, Box { v: Some(3) });
+  print(c.v.unwrap_or(1));
+  let d = two((Box { v: None }, 1), (Box { v: Some("d") }, 2));
+  print(d.0.v.unwrap_or("none"));
+  let e = two([Box { v: None }], [Box { v: Some("e") }]);
+  print(e[0].v.unwrap_or("none"));
+  let f = two(Some(Box { v: None }), Some(Box { v: Some("f") }));
+  print(f.is_some());
+  let g = two(Box { v: (None, 1) }, Box { v: (Some("g"), 2) });
+  print(g.v.0.unwrap_or("none"));
+  let h = Box { v: Some("h") };
+  let i = two(Box { v: None }, h);
+  print(i.v.unwrap_or("none"));
+  print(call(two(Box { v: None }, Box { v: Some("j") }), (b: Box[Option[string]]) => b.v.unwrap_or("none")));
+  let k: Box[Option[string]] = two(Box { v: None }, Box { v: None });
+  print(k.v.unwrap_or("k"));
+  let l: Box[Option[u8]] = ident(ident(Box { v: None }));
+  print(l.v.unwrap_or(7));
+  let m: Box[Option[string]][] = two([Box { v: None }], [Box { v: None }]);
+  print(m[0].v.unwrap_or("m"));
+  0
+}

@@ -324,7 +324,7 @@ function main(): i32 { match (filesystem.make_temporary_directory("fern-darwin-t
 		7)
 
 	runCase("fs_builtins_lifecycle",
-		"import \"std/filesystem\";\n"+strings.NewReplacer("temp_dir(", "filesystem.make_temporary_directory(", "(stat(", "(filesystem.metadata(").Replace(fsBuiltinsProgram),
+		"import \"std/filesystem\";\n"+strings.NewReplacer("temp_dir(", "filesystem.make_temporary_directory(", "(stat(", "(filesystem.metadata(", "(read_dir(", "(filesystem.entries(").Replace(fsBuiltinsProgram),
 		42)
 
 	chmodPath := filepath.Join(dir, "chmod_target.txt")

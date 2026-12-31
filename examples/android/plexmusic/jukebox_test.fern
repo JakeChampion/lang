@@ -312,10 +312,10 @@ struct Rig { dir: string, clock: Cell[i64], sounds: Cell[i32[]], shown: Cell[str
 function rig(name: string): Rig {
   let dir = ROOT + "/phone-" + name;
   let made = filesystem.make_directories(dir + "/art");
-  for old in read_dir(dir).unwrap_or([]) {
+  for old in filesystem.entries(dir).unwrap_or([]) {
     let gone = remove_file(dir + "/" + old);
   }
-  for old in read_dir(dir + "/art").unwrap_or([]) {
+  for old in filesystem.entries(dir + "/art").unwrap_or([]) {
     let gone = remove_file(dir + "/art/" + old);
   }
   let cleared = write_file(ROOT + "/log.txt", "");

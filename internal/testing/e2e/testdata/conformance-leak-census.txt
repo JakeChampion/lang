@@ -37,6 +37,7 @@ a_branch_value_is_read_in_the_scope_of_its_branch 0
 a_builtin_method_does_not_see_the_programs_variants  0
 a_call_argument_of_a_composite_call_follows_the_local 0
 a_call_joins_the_open_parts_of_its_arguments        0
+a_call_joins_the_open_parts_of_struct_literals      0
 a_call_of_a_closure_with_an_owned_result_binds_a_type_parameter 0
 a_call_of_a_local_picks_the_instance_of_a_generic_function 0
 a_call_passes_the_type_of_an_argument_to_its_literals 0
@@ -64,6 +65,8 @@ a_constructor_branch_takes_the_width_of_a_wide_literal 0
 a_constructor_payload_in_a_value_branch_settles_at_its_first_use 0
 a_constructor_payload_takes_the_float_width_of_its_instance 0
 a_consuming_method_of_another_module_makes_no_handle 0
+a_contract_checks_each_kind_of_function 0
+a_declared_number_type_passes_a_call_with_an_open_part 0
 a_declared_range_function_leaves_range_loops_alone 0
 a_deep_type_argument_that_does_not_grow_is_accepted  0
 a_defer_in_a_block_reads_the_locals_of_the_block     0
@@ -85,6 +88,7 @@ a_generic_call_takes_i64_for_a_wide_literal_in_a_branch 0
 a_join_reads_a_part_of_a_local_as_a_float 0
 a_joined_slice_keeps_the_array_of_its_arm            0
 a_lambda_in_a_condition_or_a_slice_writes_its_capture 0
+a_lambda_takes_the_open_part_of_its_result_from_its_place 0
 a_later_use_settles_an_integer_literal_local_in_array_branches 0
 a_later_use_settles_an_integer_literal_local_in_struct_literal_branches 0
 a_literal_operand_takes_the_widths_of_the_other_operand 0
@@ -110,6 +114,7 @@ a_receiver_and_a_branch_take_the_type_of_the_use 0
 a_receiver_passes_a_type_to_the_locals_in_it 0
 a_record_pattern_takes_the_result_of_a_generic_method 0
 a_record_text_grows_only_where_no_other_holder_sees_it 0
+a_struct_literal_infers_from_an_array_of_open_values 0
 a_struct_literal_joins_integer_and_float_fields 0
 a_struct_literal_takes_the_type_of_a_value_block 0
 a_tuple_an_array_and_a_unit_go_into_a_dyn_type 0
@@ -272,6 +277,7 @@ a_read_of_a_field_of_a_struct_local_of_literals_follows_its_use 0
 a_receiver_method_lifts_a_closure_that_captures_its_receiver 0
 a_record_destructuring_gives_each_binding_the_type_of_its_field 0
 a_recursive_function_returns_an_enum_of_views 0
+a_requires_clause_that_fails_blames_the_caller 0
 a_rest_pattern_matches_a_map_or_a_cell 0
 a_return_or_a_call_destination_binds_the_type_argument_of_a_struct_literal 0
 a_returned_generic_struct_literal_takes_its_type_argument_from_the_return_type 0
@@ -413,6 +419,7 @@ an_earlier_nested_argument_settles_a_returned_type_parameter 0
 an_element_of_a_whole_bound_call_follows_its_use     0
 an_empty_map_arm_takes_the_type_of_the_other_arm     0
 an_empty_map_takes_the_type_of_its_first_use         0
+an_ensures_clause_reads_the_arguments_as_given 0
 an_enum_instance_takes_a_type_argument_of_each_shape 0
 an_enum_local_of_literals_calls_a_method_with_its_own_type_parameter 0
 an_enum_local_reads_as_a_float_in_a_float_branch     0
@@ -992,6 +999,7 @@ if_let_struct_rename                                 0
 if_let_tuple_elems                                   0
 if_let_tuple_literal_elem_else                       0
 if_let_variant_pattern_rename_rest                   0
+impl_one_trait_with_two_type_arguments               0
 imported_enum_qualifies_its_variants                 0
 imported_struct_associated_functions                 0
 inclusive_range                                      0

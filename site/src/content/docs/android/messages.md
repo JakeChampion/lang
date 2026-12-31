@@ -381,8 +381,8 @@ match speech.event(e) {
   Some(speech.Words(text)) => {
     // The person said `text`.
   },
-  Some(speech.Failed(code)) => {
-    // `code` is an ERROR_ value, such as speech.ERROR_NO_MATCH.
+  Some(speech.Failed(why)) => {
+    // `why` is a speech.Fault, such as speech.NoMatch.
   },
   _ => {}
 }
@@ -418,8 +418,8 @@ match voice.event(e) {
   Some(voice.Done) => {
     // The engine spoke all the text.
   },
-  Some(voice.Failed(code)) => {
-    // `code` is an ERROR_ value, such as voice.ERROR_SERVICE.
+  Some(voice.Failed(why)) => {
+    // `why` is a voice.Fault, such as voice.Service.
   },
   _ => {}
 }

@@ -129,7 +129,8 @@ pub enum LambdaOrigin {
 
 // What the source has for an `if`. A GuardIf is the guard of a match arm. A
 // ValueIf is an `if` expression, and in a Dead one the named branches do not
-// complete.
+// complete. A RequiresIf or an EnsuresIf is a contract clause of a function,
+// before contracts.lower_contracts.
 @derive(cmp.Eq)
 pub enum IfOrigin {
   WrittenIf,
@@ -138,6 +139,8 @@ pub enum IfOrigin {
   ChainAssignIf,
   AssertIf,
   TodoIf,
+  RequiresIf,
+  EnsuresIf,
   GuardIf,
   ValueIf,
   DeadThenIf,
@@ -1179,7 +1182,7 @@ pub function plain_import(): ImportForm {
 
 // `instance` marks a function that the checker made from a generic function
 // for one set of type arguments.
-pub struct FuncDecl { stdlib: string, no_inline: bool, always_inline: bool, name: string, receiver_name: string, receiver_type: string, receiver_own: bool, receiver_line: i32, receiver_col: i32, type_params: string[], params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], line: i32, col: i32, import_iface: string, import_wit: string, import_form: ImportForm, all_type_params: string[], bound_traits: string[], bound_modules: string[], fip: bool, fbip: bool, fip_allowance: i32, async: bool, is_const: bool, is_pub: bool, is_package: bool, ret_sig: Option[typeref.FnSig], module: string, impl_trait: string, dyn_traits: string[], streams: i32[], is_unsafe: bool, instance: bool }
+pub struct FuncDecl { stdlib: string, no_inline: bool, always_inline: bool, name: string, receiver_name: string, receiver_type: string, receiver_own: bool, receiver_line: i32, receiver_col: i32, type_params: string[], params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], line: i32, col: i32, import_iface: string, import_wit: string, import_form: ImportForm, all_type_params: string[], bound_traits: string[], bound_modules: string[], fip: bool, fbip: bool, fip_allowance: i32, async: bool, is_const: bool, is_pub: bool, is_package: bool, ret_sig: Option[typeref.FnSig], module: string, impl_trait: string, impl_args: string, dyn_traits: string[], streams: i32[], is_unsafe: bool, instance: bool }
 
 pub struct StructFieldDecl { name: string, type_name: string, sig: Option[typeref.FnSig], line: i32, col: i32 }
 

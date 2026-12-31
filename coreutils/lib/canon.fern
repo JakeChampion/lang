@@ -344,7 +344,7 @@ pub function walked_cwd(): Result[string, CwdError] {
   let prefix = "..";
   while !(here.dev == root.dev && here.ino == root.ino) {
     let entries: string[] = [];
-    match byte_dir_names(read_dir_bytes(prefix)) {
+    match byte_dir_names(filesystem.entries_bytes(prefix)) {
       Ok(es) => {
         entries = es;
       },

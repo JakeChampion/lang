@@ -93,7 +93,7 @@ pub function current_dir(): string {
     let Ok(up) = filesystem.metadata(parent) else {
       return "";
     };
-    let Ok(entries) = read_dir_bytes(parent) else {
+    let Ok(entries) = filesystem.entries_bytes(parent) else {
       return "";
     };
     let name = "";

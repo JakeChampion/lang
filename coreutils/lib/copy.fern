@@ -1045,7 +1045,7 @@ function copy_dir(cfg: Cfg, s: State, src_path: string, dest: string, src: Info,
   }
   let entries: DirEntryBytes[] = [];
   let readable = true;
-  match read_dir_ino_bytes(src_path) {
+  match filesystem.entries_ino_bytes(src_path) {
     Err(e2) => {
       st = fail(st, "cannot read directory " + gnu.quotea(src_path) + ": " + gnu.io_error_text(e2));
       readable = false;

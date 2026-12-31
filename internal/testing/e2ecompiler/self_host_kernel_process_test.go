@@ -298,7 +298,8 @@ var etcFiles = []cpioFile{
 // files reads the root filesystem through the Linux calls: by an absolute
 // path, by a relative path with "..", through a symbolic link, and as a
 // directory listing. A missing file and a write over the archive both fail.
-const processFilesSrc = `import "std/array";
+const processFilesSrc = `import "std/filesystem";
+import "std/array";
 import "std/string";
 
 function show(label: string, r: Result[string, IoError]): () {
@@ -317,7 +318,7 @@ function main(): i32 {
   show("hostname", read_file("bin/../etc/hostname"));
   show("issue", read_file("/etc/issue"));
   show("missing", read_file("/etc/missing"));
-  match (read_dir("/etc")) {
+  match (filesystem.entries("/etc")) {
     Ok(names) => {
       print("etc: " + names.join(","));
     },
@@ -436,7 +437,7 @@ function main(): i32 {
   }
   ok("scratch", write_file("/home/user/scratch", "x"));
   ok("remove", remove_file("/home/user/scratch"));
-  match (read_dir("/home/user/.cache/fern")) {
+  match (filesystem.entries("/home/user/.cache/fern")) {
     Ok(names) => {
       print("cache: " + names.join(","));
     },

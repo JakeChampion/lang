@@ -353,7 +353,7 @@ function join_open_struct_args(a: typeinfo.Type[], b: typeinfo.Type[]): typeinfo
     let joined = join_result_types(a[i], b[i]);
     if unknown_with_reason(a[i], OPEN_STRUCT_ARGUMENT) {
       out = out.append(b[i]);
-    } else if holds_any_unknown(a[i]) && !is_unknown(joined) {
+    } else if (holds_any_unknown(a[i]) || holds_bare_enum(a[i])) && !is_unknown(joined) {
       out = out.append(joined);
     } else {
       out = out.append(a[i]);
@@ -2793,6 +2793,9 @@ pub struct SigTable {
   index: util.NameIndex,
   raw: RawFloorSig[],
   raw_allowed: bool,
+  // The positions of the methods of an impl after the first of one trait
+  // for one type. Each has a name that parser.claim_method_name qualified.
+  qualified: i32[],
 }
 
 function sig_buckets(): i32 {
@@ -2801,10 +2804,14 @@ function sig_buckets(): i32 {
 
 function sig_table(sigs: FuncSig[]): SigTable {
   let names: string[] = [];
-  for sig in sigs {
-    names = names.append(sig.name);
+  let qualified: i32[] = [];
+  for i in 0..sigs.len() {
+    names = names.append(sigs[i].name);
+    if sigs[i].receiver.len() > 0 && sigs[i].name.contains("$") {
+      qualified = qualified.append(i);
+    }
   }
-  SigTable { sigs: sigs, index: util.name_index(names), raw: raw_floor_sigs(), raw_allowed: true }
+  SigTable { sigs: sigs, index: util.name_index(names), raw: raw_floor_sigs(), raw_allowed: true, qualified: qualified }
 }
 
 pub struct StructTable {
@@ -6695,10 +6702,12 @@ function first_typed_binder_nested(sig: FuncSig, c: ast.ExprCall, walk: ArgWalk,
   false
 }
 
-// joined_open_parts is the join of the tuples or arrays a and b when one of
-// them has an open part that the other can give. In each other case it is a.
+// joined_open_parts is the join of the tuples, arrays or structs a and b when
+// one of them has an open part that the other can give. In each other case it
+// is a.
 function joined_open_parts(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
-  if (typeinfo.is_tuple(b) || typeinfo.is_array(b)) && (holds_joinable_part(a) || holds_joinable_part(b)) {
+  let tuples = (typeinfo.is_tuple(b) || typeinfo.is_array(b)) && (holds_joinable_part(a) || holds_joinable_part(b));
+  if tuples || typeinfo.is_record(b) && (holds_bare_enum(a) || holds_bare_enum(b)) {
     let joined = join_payload_types(a, b);
     return if is_unknown(joined) { a } else { joined };
   }
@@ -6808,11 +6817,9 @@ pub function builtin_method_sig(recv_name: string, name: string): typeinfo.Type 
   t_unknown("not a builtin method: " + recv_name + "." + name)
 }
 
-function undeclared_call_type(name: string, s: Scope, args: ast.Expr[]): typeinfo.Type {
+function undeclared_call_type(name: string, s: Scope): typeinfo.Type {
   if let typeinfo.TypeFunc(bf) = builtin_sig(name) {
-    if bf.param_types.len() == args.len() {
-      return bf.ret_type;
-    }
+    return bf.ret_type;
   }
   let body = parser.mkclo_body(name);
   let at: i32 = -1;
@@ -7601,6 +7608,11 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
       if !qhandled {
         let ah = assoc_call_req(fa.obj, fa.field, s, fa.const_read);
         if ah.found {
+          if let ast.ExprIdent(aoid) = fa.obj {
+            if let Some(other) = s.other_impl_sig_for_call(aoid.name, fa.field, c) {
+              return sig_call_type(other, c, dest, s);
+            }
+          }
           if ah.ret.len() == 0 {
             if let ast.ExprIdent(aoid) = fa.obj {
               if let Some(asig) = s.lookup_assoc_sig(aoid.name, fa.field) {
@@ -7804,7 +7816,7 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
     return whole_open_call(builtin_ctor_type(ctor_enum, name, c, payload_dests(c, dest, s), s));
   }
   if at < 0 {
-    return undeclared_call_type(name, s, c.args);
+    return undeclared_call_type(name, s);
   }
   sig_call_type(s.sigs.sigs[at], c, dest, s)
 }
@@ -8495,8 +8507,9 @@ function literal_takes(lit: typeinfo.Type, t: typeinfo.Type): bool {
 }
 
 // number_parts_only reports that have, the type that the arguments give a
-// type parameter, and want differ only in number parts. Only then can the
-// destination give the type parameter want.
+// type parameter, and want differ only in number parts and in the arguments of
+// an enum that have leaves open. Only then can the destination give the type
+// parameter want.
 function number_parts_only(have: typeinfo.Type, want: typeinfo.Type): bool {
   if undecided_part(have) || undecided_part(want) || typeinfo.spelling(have) == typeinfo.spelling(want) {
     return true;
@@ -8522,7 +8535,7 @@ function number_parts_only(have: typeinfo.Type, want: typeinfo.Type): bool {
     }
     return false;
   }
-  same_nominal(have, want) && number_parts_only_all(nominal_args(have), nominal_args(want))
+  same_nominal(have, want) && (bare_type(have) || number_parts_only_all(nominal_args(have), nominal_args(want)))
 }
 
 // undecided_part is true for a part that neither type decides: an unknown,
@@ -9756,11 +9769,11 @@ function lit_open_param(sl: ast.ExprStructLit, ssig: StructSig, args: typeinfo.T
 }
 
 // open_unit_value is true for a value that leaves the type arguments of its
-// enum open: a unit variant such as `Opt.None`, or a local or a struct that
-// holds one.
+// enum open: a unit variant such as `Opt.None`, a local or a struct that
+// holds one, or an array literal with such values only.
 function open_unit_value(v: ast.Expr, s: Scope): bool {
-  if let ast.ExprArray(_) = v {
-    return false;
+  if let ast.ExprArray(arr) = v {
+    return arr.elements.len() > 0 && arr.elements.all((el: ast.Expr): bool => binds_nothing(el, s) || open_unit_value(el, s));
   }
   if let ast.ExprLambda(_) = v {
     return false;
@@ -9768,8 +9781,6 @@ function open_unit_value(v: ast.Expr, s: Scope): bool {
   binds_nothing(v, s) || holds_open_enum(check_expr(v, s), s)
 }
 
-// nested_lit_names is true when a field that names tp holds a struct literal.
-// That literal reports the type parameter that it leaves open.
 // open_call_fields is true when each field of sl whose type names tp is a
 // call that leaves its type parameter open, such as `mk()` in
 // `Box { v: mk() }` (#20700).
@@ -9786,15 +9797,23 @@ function open_call_fields(sl: ast.ExprStructLit, spellings: string[], tp: string
   named
 }
 
+// nested_lit_names is true when a field that names tp holds a struct literal,
+// in an array literal too. That literal reports the type parameter that it
+// leaves open.
 function nested_lit_names(spellings: string[], values: ast.Expr[], tp: string): bool {
   for k in 0..spellings.len().min(values.len()) {
-    if let ast.ExprStructLit(_) = values[k] {
-      if spellings[k].len() > 0 && type_ref_names_any(typeref.parse_type_ref(spellings[k]), [tp]) {
-        return true;
-      }
+    if holds_struct_lit(values[k]) && spellings[k].len() > 0 && type_ref_names_any(typeref.parse_type_ref(spellings[k]), [tp]) {
+      return true;
     }
   }
   false
+}
+
+function holds_struct_lit(v: ast.Expr): bool {
+  if let ast.ExprArray(a) = v {
+    return a.elements.any(holds_struct_lit);
+  }
+  is_struct_lit(v)
 }
 
 // lit_unbound_param is true when no field of the literal sl binds a type
@@ -15547,6 +15566,27 @@ function stdlib_only_wrapper(name: string): string {
   if name == "rename_exchange" {
     return "filesystem.exchange from \"std/filesystem\"";
   }
+  if name == "read_dir" {
+    return "filesystem.entries from \"std/filesystem\"";
+  }
+  if name == "read_dir_bytes" {
+    return "filesystem.entries_bytes from \"std/filesystem\"";
+  }
+  if name == "read_dir_ino" {
+    return "filesystem.entries_ino from \"std/filesystem\"";
+  }
+  if name == "read_dir_ino_bytes" {
+    return "filesystem.entries_ino_bytes from \"std/filesystem\"";
+  }
+  if name == "read_dir_all" {
+    return "filesystem.all_entries from \"std/filesystem\"";
+  }
+  if name == "read_dir_ino_all" {
+    return "filesystem.all_entries_ino from \"std/filesystem\"";
+  }
+  if name == "read_dir_ino_all_bytes" {
+    return "filesystem.all_entries_ino_bytes from \"std/filesystem\"";
+  }
   if name == "stat" {
     return "filesystem.metadata from \"std/filesystem\"";
   }
@@ -21162,7 +21202,10 @@ function assoc_arg_diags(h: AssocHit, c: ast.ExprCall, mfa: ast.ExprFieldAccess,
   let out: util.Diag[] = [];
   let pts: typeinfo.Type[] = [];
   let owns = h.param_own;
-  if h.owner.len() > 0 {
+  if let Some(other) = s.other_impl_sig_for_call(self_name, mfa.field, c) {
+    pts = other.param_types;
+    owns = other.param_own;
+  } else if h.owner.len() > 0 {
     let spellings: string[] = [];
     for ps in h.params {
       let spelling = typesubst.subst_self(ps, self_name);
@@ -22943,10 +22986,42 @@ function from_converts(s: Scope, from_t: typeinfo.Type, to: typeinfo.Type): bool
   let Some(sig) = s.lookup_assoc_sig(owner, "from") else {
     return false;
   };
-  if sig.param_types.len() != 1 {
-    return false;
+  if from_takes(sig, from_t) {
+    return true;
   }
-  !spellable(sig.param_types[0]) || type_eq(sig.param_types[0], from_t)
+  s.assoc_sig_of_other_impl(owner, "from", from_t).is_some()
+}
+
+function from_takes(sig: FuncSig, from_t: typeinfo.Type): bool {
+  sig.param_types.len() == 1 && (!spellable(sig.param_types[0]) || type_eq(sig.param_types[0], from_t))
+}
+
+// The associated function `field` of `tyname` that takes one `arg`, from an
+// impl whose trait the type implements more than once with different type
+// arguments. Each such impl after the first has a qualified function name.
+pub function (s: Scope) assoc_sig_of_other_impl(tyname: string, field: string, arg: typeinfo.Type): Option[FuncSig] {
+  let owner = receiver_namespace(tyname);
+  for at in s.sigs.qualified {
+    let sig = s.sigs.sigs[at];
+    if last_name_segment(sig.name) == field && assoc_receiver_matches(sig, owner) && sig.param_types.len() == 1 && type_eq(sig.param_types[0], arg) {
+      return Some(sig);
+    }
+  }
+  None
+}
+
+// The signature that the associated call `c` of `tyname.field` reaches when
+// the type implements one trait more than once and the type of the one
+// argument selects an impl after the first.
+pub function (s: Scope) other_impl_sig_for_call(tyname: string, field: string, c: ast.ExprCall): Option[FuncSig] {
+  if s.sigs.qualified.len() == 0 || c.args.len() != 1 {
+    return None;
+  }
+  let arg = check_expr(c.args[0], s);
+  if !spellable(arg) {
+    return None;
+  }
+  s.assoc_sig_of_other_impl(tyname, field, arg)
 }
 
 // array_literal_diags are the diagnostics of the array literal a, where its
@@ -28192,7 +28267,7 @@ function impl_declared_before(mod: ast.Module, keys: util.NameIndex, ii: i32): b
 function impl_keys(impls: ast.ImplInfo[]): util.NameIndex {
   let keys: string[] = [];
   for im in impls {
-    keys = keys.append(im.trait_module + " " + im.trait_name + " " + parser.receiver_namespace(im.impl_type));
+    keys = keys.append(im.trait_module + " " + im.trait_name + typeref.trait_ref_args(im.trait_ref) + " " + parser.receiver_namespace(im.impl_type));
   }
   util.name_index(keys)
 }
@@ -28251,7 +28326,7 @@ function same_method_decl(pe: ast.FuncDecl, f2: ast.FuncDecl): bool {
   if pe.impl_trait.len() == 0 && f2.impl_trait.len() == 0 && pe.module != f2.module && !iteration_protocol(pe) && !iteration_protocol(f2) {
     return false;
   }
-  pe.impl_trait == f2.impl_trait && parser.receiver_namespace(pe.receiver_type) == parser.receiver_namespace(f2.receiver_type)
+  pe.impl_trait == f2.impl_trait && pe.impl_args == f2.impl_args && parser.receiver_namespace(pe.receiver_type) == parser.receiver_namespace(f2.receiver_type)
 }
 
 // Map's iteration protocol method stays one per program, like a built-in method.
@@ -28545,7 +28620,8 @@ function collect_decl_diags(mod: ast.Module): util.Diag[] {
       } else if f2.receiver_type.len() == 0 {
         out = out.append(dg_at("E006", "function \"" + f2.name + "\" redeclared", f2.line, f2.col));
       } else {
-        out = out.append(dg_at("E006", "method \"" + decl_key(f2) + "\" on " + parser.receiver_namespace(f2.receiver_type) + " redeclared", f2.line, f2.col));
+        let kind = if f2.receiver_name.len() == 0 { "associated function" } else { "method" };
+        out = out.append(dg_at("E006", kind + " \"" + decl_key(f2) + "\" on " + parser.receiver_namespace(f2.receiver_type) + " redeclared", f2.line, f2.col));
       }
     }
     if !receiver_type_ok(f2.receiver_type, types) {
@@ -28628,7 +28704,7 @@ struct OclFactoryState { cache: Cell[OclFactoryCache], mod: ast.Module, env: Mod
 // closure gives. Such a loan counts at a use only where that assignment
 // reaches the use (ow_lent_key). lent_at holds the late lenders of each such
 // assignment, under ocl_assign_key. moves holds the last-use keys.
-struct OclFacts { moves: util.NameIndex, updates: util.NameIndex, names: util.NameIndex, rows: OclCapture[][], late: string[][], lent_keys: util.NameIndex, lent_at: string[][], factories: OclFactories, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], inlines: OclCapture[], types: string[], tparams: string[], summary: bool, methods: Option[OwnLenders] }
+struct OclFacts { moves: Option[Cell[LastUses]], updates: util.NameIndex, names: util.NameIndex, rows: OclCapture[][], late: string[][], lent_keys: util.NameIndex, lent_at: string[][], factories: OclFactories, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], inlines: OclCapture[], types: string[], tparams: string[], summary: bool, methods: Option[OwnLenders] }
 
 // `held` has the key of each loan of `captures`.
 struct OclInlineFacts { facts: OclFacts, captures: OclCapture[], held: util.NameIndex }
@@ -28875,7 +28951,9 @@ function ocl_builtin_environment(own out: OclCapture[], call: ast.ExprCall, fa: 
 // the last read of its value, moves into the owner.
 function ocl_moves(value: ast.Expr, facts: OclFacts): bool {
   if let ast.ExprIdent(id) = value {
-    return facts.moves.has(lu_key(id.line, id.col));
+    if let Some(uses) = facts.moves {
+      return lu_cell_keys(uses, facts.proofs).has(lu_key(id.line, id.col));
+    }
   }
   false
 }
@@ -29665,7 +29743,6 @@ function ocl_factories(mod: ast.Module, env: ModuleEnv, dx: OwnDecls, kinds: Cel
   for i in 0..funcs.len() {
     stale = stale.with(i, true);
   }
-  let no_moves: string[] = [];
   let changed = true;
   while changed {
     changed = false;
@@ -29674,7 +29751,7 @@ function ocl_factories(mod: ast.Module, env: ModuleEnv, dx: OwnDecls, kinds: Cel
         continue;
       }
       stale = stale.with(i, false);
-      let facts = ocl_facts(funcs[i], factories, proofs, kinds, true, None, util.name_index(no_moves));
+      let facts = ocl_facts(funcs[i], factories, proofs, kinds, true, None, None);
       let sources = ocl_factory_sources(funcs[i], facts, factories.rows[i]);
       if sources.len() > factories.rows[i].len() {
         factories = OclFactories { ...factories, rows: factories.rows.with(i, sources) };
@@ -29737,12 +29814,11 @@ function ocl_store_summaries(mod: ast.Module, env: ModuleEnv, proofs: Cell[OwnDa
     pairs = pairs.append([]);
   }
   factories = OclFactories { ...factories, stores: util.name_index(names), store_pairs: pairs };
-  let no_moves: string[] = [];
   let changed = true;
   while changed {
     changed = false;
     for i in 0..funcs.len() {
-      let found = ocl_stored_params(funcs[i], ocl_facts(funcs[i], factories, proofs, kinds, true, None, util.name_index(no_moves)));
+      let found = ocl_stored_params(funcs[i], ocl_facts(funcs[i], factories, proofs, kinds, true, None, None));
       if found.len() > factories.store_pairs[i].len() {
         factories = OclFactories { ...factories, store_pairs: factories.store_pairs.with(i, found) };
         changed = true;
@@ -30041,7 +30117,7 @@ function ocl_replaced_callback(v: ast.StmtVar, body: ast.Stmt[], start: i32): bo
   false
 }
 
-function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], summarize: bool, methods: Option[OwnLenders], moves: util.NameIndex): OclFacts {
+function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], summarize: bool, methods: Option[OwnLenders], moves: Option[Cell[LastUses]]): OclFacts {
   let defs: OclDef[] = [];
   for param in fn.params {
     defs = defs.append(ocl_param(param));
@@ -30362,16 +30438,17 @@ function lu_pending(fn: ast.FuncDecl, typed_fn: ast.FuncDecl, ofuncs: OwnFuncs, 
 }
 
 function ow_callback_facts(ctx: OwnCtx): OclFacts {
-  let moves = lu_keys(ctx);
+  let moves = Some(ctx.last_use);
   let typed = lu_typed(ctx);
-  let lu = ctx.last_use.get();
   let state = ctx.factories.cache.get();
   if !state.known {
     state = OclFactoryCache { known: true, factories: ocl_factories(ctx.factories.mod, ctx.factories.env, ctx.decls, ctx.factories.kinds, ctx.value_proofs) };
     ctx.factories.cache.set(state);
   }
+  let lu = ctx.last_use.get();
   if !lu.captures_known {
     let facts = ocl_facts(typed, state.factories, ctx.value_proofs, ctx.factories.kinds, false, Some(lu.lenders), moves);
+    lu = ctx.last_use.get();
     lu = LastUses { ...lu, captures_known: true, capture_updates: facts.updates, capture_owners: ow_capture_owners(facts, ctx), capture_names: facts.names, capture_rows: facts.rows, capture_late: facts.late, capture_lent_keys: facts.lent_keys, capture_lent_at: facts.lent_at, capture_inlines: facts.inlines, capture_types: facts.types, capture_tparams: facts.tparams };
     ctx.last_use.set(lu);
   }
@@ -30716,22 +30793,30 @@ function ow_declared_before(decls: ast.StmtVar[], name: string, line: i32, col: 
 }
 
 function lu_keys(ctx: OwnCtx): util.NameIndex {
-  let lu = ctx.last_use.get();
+  lu_cell_keys(ctx.last_use, ctx.value_proofs)
+}
+
+function lu_cell_keys(uses: Cell[LastUses], proofs: Cell[OwnDataProofs]): util.NameIndex {
+  let lu = uses.get();
   if !lu.known {
-    let fn = lu_typed(ctx);
-    lu = ctx.last_use.get();
-    lu = LastUses { ...lu, known: true, keys: util.name_index(lu_last_use_args(fn, lu.ofuncs, lu.borrows, lu.lenders, lu.builtins, lu.noret, false, false, ctx.value_proofs)) };
-    ctx.last_use.set(lu);
+    let fn = lu_cell_typed(uses);
+    lu = uses.get();
+    lu = LastUses { ...lu, known: true, keys: util.name_index(lu_last_use_args(fn, lu.ofuncs, lu.borrows, lu.lenders, lu.builtins, lu.noret, false, false, proofs)) };
+    uses.set(lu);
   }
   lu.keys
 }
 
-// The typed form of the function, with each local resolved. The cell keeps it.
 function lu_typed(ctx: OwnCtx): ast.FuncDecl {
-  let lu = ctx.last_use.get();
+  lu_cell_typed(ctx.last_use)
+}
+
+// The typed form of the function, with each local resolved. The cell keeps it.
+function lu_cell_typed(uses: Cell[LastUses]): ast.FuncDecl {
+  let lu = uses.get();
   if !lu.typed_resolved {
     lu = LastUses { ...lu, typed_fn: lu_resolved(lu.typed_fn), typed_resolved: true };
-    ctx.last_use.set(lu);
+    uses.set(lu);
   }
   lu.typed_fn
 }
@@ -47562,13 +47647,13 @@ function e021_receivers(mod: ast.Module): util.NameIndex {
 
 // The method m on the receiver namespace ty, preferring the one that an impl of trait tr declares.
 // The parser renames the method of a second trait to `tr.m`.
-function e021_recv_method_idx(mod: ast.Module, recv: util.NameIndex, ty: string, m: string, tr: string): i32 {
+function e021_recv_method_idx(mod: ast.Module, recv: util.NameIndex, ty: string, m: string, tr: string, targs: string): i32 {
   let any = -1;
   let i = recv.chain(ty);
   while i >= 0 {
     let f = mod.funcs[i];
     if recv.names[i] == ty && f.receiver_type.len() > 0 {
-      if tr.len() > 0 && f.impl_trait == tr && (f.name == m || f.name == tr + "." + m) {
+      if tr.len() > 0 && f.impl_trait == tr && f.impl_args == targs && last_name_segment(f.name) == m {
         return i;
       }
       if any < 0 && f.name == m {
@@ -47852,7 +47937,7 @@ function e021_diags(mod: ast.Module): util.Diag[] {
         let reqs = trait_req.methods;
         let sigs = trait_req.req_sigs;
         for ri in 0..reqs.len() {
-          let midx = e021_recv_method_idx(mod, recv, im_space, reqs[ri], im.trait_name);
+          let midx = e021_recv_method_idx(mod, recv, im_space, reqs[ri], im.trait_name, typeref.trait_ref_args(im.trait_ref));
           if !name_in(reqs[ri], im.method_names) && midx < 0 {
             if ri < sigs.len() && sigs[ri].is_const {
               out = out.append(dg_at("E021", im.impl_type + " does not implement " + im.trait_name + ": missing associated constant \"" + reqs[ri] + "\"", im.line, im.col));
@@ -47876,7 +47961,7 @@ function e021_diags(mod: ast.Module): util.Diag[] {
           }
         }
         for ds in trait_req.default_sigs {
-          let didx = e021_recv_method_idx(mod, recv, im_space, ds.name, im.trait_name);
+          let didx = e021_recv_method_idx(mod, recv, im_space, ds.name, im.trait_name, typeref.trait_ref_args(im.trait_ref));
           let written = name_in(ds.name, im.method_names) && didx >= 0;
           if written && e021_const_kind_diags(ds, mod.funcs[didx], im).len() > 0 {
             out = util.append_diags(out, e021_const_kind_diags(ds, mod.funcs[didx], im));
@@ -47928,7 +48013,7 @@ function e021_derive_conforms(mod: ast.Module, recv: util.NameIndex, tr: string,
     return false;
   }
   for req in reqs {
-    if e021_recv_method_idx(mod, recv, parser.receiver_namespace(fty), req, "") < 0 {
+    if e021_recv_method_idx(mod, recv, parser.receiver_namespace(fty), req, "", "") < 0 {
       return false;
     }
   }
@@ -51053,46 +51138,15 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       return Typed { e: ast.ExprUnary(ast.rebuild_unary(u, oa.e, u.line, u.col, result_tag(ut, [ot]))), ty: ut, known: true };
     },
     ast.ExprCall(c) => {
-      let nargs: ast.Expr[] = [];
-      for arg in args_before_annotate(c, s) {
-        nargs = nargs.append(annotate_expr(arg, s));
-      }
-      if args_need_param_types(nargs) {
-        nargs = settle_args_at_params(nargs, call_param_types(c, s), s);
-      }
-      nargs = stamped_args(c, nargs, s);
-      nargs = display_rewrite(c, nargs, s);
-      nargs = settle_shared_literal_typevars(c, nargs, s);
-      let ct = check_expr(e, s);
       let joined = if mlit_generic_entry(e, s) { mlit_joined_dest(e, s) } else { t_unknown("no destination") };
-      if is_unknown(ct) && !is_unknown(joined) {
-        ct = joined;
-      }
-      let call = ast.ExprCall(ast.ExprCall { callee: annotate_callee(c, ct, s), args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
-      if ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s) {
-        call = stamped_at_dest(call, ct, s);
-      }
-      if ast.is_value_block(c) && settled_type(ct) && !is_primitive_type(ct) && lit_element_values(e).any((value: ast.Expr) => lit_composite_read_parts(value).len() > 0) {
-        call = settle_at(call, ct, s);
-      }
+      let out = annotate_call(c, joined, s);
       if let typeinfo.TypeMap(wm) = joined {
-        call = stamped_map_literal(call, wm, s);
+        return Typed { ...out, e: stamped_map_literal(out.e, wm, s) };
       }
-      return Typed { e: call, ty: ct, known: true };
+      return out;
     },
     ast.ExprFieldAccess(fa) => {
-      let oa = annotate_read(fa.obj, s);
-      let receiver = typed_type(oa, fa.obj, s);
-      let vqu = qual_variant_union(fa, s);
-      let ft = if vqu.len() > 0 { t_union(vqu) } else { field_access_result_type(fa.field, receiver, s) };
-      let member = fa.field;
-      if member == "iter" && s.has_method("__iterator", "Map") {
-        if let typeinfo.TypeMap(_) = receiver {
-          member = "__iterator";
-        }
-      }
-      member = s.resolved_member(member, receiver);
-      return Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft) }), ty: ft, known: true };
+      return annotate_field_access(fa, annotate_read(fa.obj, s), s);
     },
     ast.ExprIndex(x) => {
       let aa = annotate_read(x.array, s);
@@ -51158,11 +51212,80 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
   }
 }
 
+// annotate_call is annotate_typed for the call c. When c is an entry of a map
+// literal, joined is the type that the entries of the full literal give to its
+// open calls, or unknown.
+function annotate_call(c: ast.ExprCall, joined: typeinfo.Type, s: Scope): Typed {
+  let e = ast.ExprCall(c);
+  let nargs: ast.Expr[] = [];
+  for arg in args_before_annotate(c, s) {
+    nargs = nargs.append(annotate_expr(arg, s));
+  }
+  if args_need_param_types(nargs) {
+    nargs = settle_args_at_params(nargs, call_param_types(c, s), s);
+  }
+  nargs = stamped_args(c, nargs, s);
+  nargs = display_rewrite(c, nargs, s);
+  nargs = settle_shared_literal_typevars(c, nargs, s);
+  let ct = check_expr(e, s);
+  if is_unknown(ct) && !is_unknown(joined) {
+    ct = joined;
+  }
+  let callee = annotate_earlier_entries(c, joined, s).unwrap_or_else(() => annotate_callee(c, ct, s));
+  let call = ast.ExprCall(ast.ExprCall { callee: callee, args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
+  if ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s) {
+    call = stamped_at_dest(call, ct, s);
+  }
+  if ast.is_value_block(c) && settled_type(ct) && !is_primitive_type(ct) && lit_element_values(e).any((value: ast.Expr) => lit_composite_read_parts(value).len() > 0) {
+    call = settle_at(call, ct, s);
+  }
+  Typed { e: call, ty: ct, known: true }
+}
+
+// annotate_earlier_entries is the callee of c, an entry of a map literal after
+// the first one. It is None for each other call.
+function annotate_earlier_entries(c: ast.ExprCall, joined: typeinfo.Type, s: Scope): Option[ast.Expr] {
+  if !literal_insert(c) {
+    return None;
+  }
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return None;
+  };
+  let ast.ExprCall(before) = fa.obj else {
+    return None;
+  };
+  if !literal_insert(before) {
+    return None;
+  }
+  let entries = read_result(fa.obj, annotate_call(before, joined, s), s);
+  Some(annotate_field_access(fa, entries, s).e)
+}
+
+// annotate_field_access is annotate_typed for the field access fa, whose
+// annotated receiver is oa.
+function annotate_field_access(fa: ast.ExprFieldAccess, oa: Typed, s: Scope): Typed {
+  let receiver = typed_type(oa, fa.obj, s);
+  let vqu = qual_variant_union(fa, s);
+  let ft = if vqu.len() > 0 { t_union(vqu) } else { field_access_result_type(fa.field, receiver, s) };
+  let member = fa.field;
+  if member == "iter" && s.has_method("__iterator", "Map") {
+    if let typeinfo.TypeMap(_) = receiver {
+      member = "__iterator";
+    }
+  }
+  member = s.resolved_member(member, receiver);
+  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft) }), ty: ft, known: true }
+}
+
 // annotate_read is annotate_typed for a value that no destination settles
 // later: one that a field, an element or a slice is read from, or a statement.
 // A generic call there takes the default of each literal width.
 function annotate_read(e: ast.Expr, s: Scope): Typed {
-  let out = annotate_typed(e, s);
+  read_result(e, annotate_typed(e, s), s)
+}
+
+// read_result is what annotate_read gives for e, where out is e annotated.
+function read_result(e: ast.Expr, out: Typed, s: Scope): Typed {
   if let ast.ExprCall(c) = out.e {
     if c.type_args.len() == 0 {
       if let ast.ExprCall(written) = e {
@@ -51318,7 +51441,8 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
     return ast.ExprTuple(ast.ExprTuple { ...t, elements: parts });
   }
   if let ast.ExprStructLit(sl) = e {
-    return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: stamped_fields(sl.field_values, lit_field_dests(sl, dest, s), s) });
+    let written = if open_struct_lit(sl, s) { struct_lit_instance(sl, dest, s) } else { sl.written };
+    return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: stamped_fields(sl.field_values, lit_field_dests(sl, dest, s), s), written: written });
   }
   let ast.ExprCall(c) = e else {
     return e;
@@ -51364,12 +51488,36 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
   for i in 0..c.args.len() {
     let arg = c.args[i];
     let open = if let ast.ExprCall(ac) = arg { open_type_argument(ac, s) } else { false };
-    if i < sig.param_type_names.len() && (open || open_argument(arg, s)) {
+    if i < sig.param_type_names.len() && (open || open_argument(arg, s) || generic_call_value(arg, s)) {
       arg = stamped_at_dest(arg, type_from_ref_subst(sig_param_ref(sig, i), names, types, s.type_names()), s);
     }
     args = args.append(arg);
   }
   ast.ExprCall(ast.ExprCall { ...c, args: args, type_args: spelled })
+}
+
+// open_struct_lit is true for a literal of a generic struct whose fields give
+// a type argument with a bare `None`, such as `Box { v: None }`.
+function open_struct_lit(sl: ast.ExprStructLit, s: Scope): bool {
+  if sl.base.is_some() {
+    return false;
+  }
+  let Some(sig) = s.literal_struct(sl) else {
+    return false;
+  };
+  sig.type_params.len() > 0 && struct_lit_args(sl, sig, s).any((arg: typeinfo.Type) => holds_open_enum(arg, s))
+}
+
+// struct_lit_instance is the spelling of dest when it is a settled instance of
+// the struct of sl. In each other case it is what sl writes.
+function struct_lit_instance(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Scope): string {
+  let typeinfo.TypeStruct(ts) = dest else {
+    return sl.written;
+  };
+  if ts.name != sl.type_name || holds_open_enum(dest, s) || width_open(dest) {
+    return sl.written;
+  }
+  parser.canonicalise_type_args(decltypes.capture_spelling(own_params_named([dest], s)[0]))
 }
 
 // open_call_receiver is true when c is a method call on a generic call that
@@ -51384,8 +51532,9 @@ function open_call_receiver(c: ast.ExprCall, s: Scope): bool {
 
 // generic_call_value is true when e, a part of e or a value that the value
 // block e gives is a call of a generic function with no type arguments, or a
-// method call on an open call. A part is an element of an array or tuple
-// literal, a field value of a struct literal or a payload of a variant.
+// method call on an open call, or an open_struct_lit. A part is an element of
+// an array or tuple literal, a field value of a struct literal or a payload of
+// a variant.
 function generic_call_value(e: ast.Expr, s: Scope): bool {
   if let ast.ExprArray(a) = e {
     return any_generic_call_value(a.elements, s);
@@ -51394,7 +51543,7 @@ function generic_call_value(e: ast.Expr, s: Scope): bool {
     return any_generic_call_value(t.elements, s);
   }
   if let ast.ExprStructLit(sl) = e {
-    return any_generic_call_value(sl.field_values, s);
+    return open_struct_lit(sl, s) || any_generic_call_value(sl.field_values, s);
   }
   let ast.ExprCall(c) = e else {
     return false;
@@ -52227,11 +52376,61 @@ function annotate_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
   }
 }
 
-// settle_before_annotate gives two forms the types of the place t before
+// open_result_lambda is true for a lambda with no written result type.
+function open_result_lambda(e: ast.Expr): bool {
+  if let ast.ExprLambda(lm) = e {
+    return lm.ret_type.len() == 0 && !ast.is_value_block_origin(lm.origin);
+  }
+  false
+}
+
+// lambda_result_at gives lm the result type of the function type f when its
+// body leaves a part of the result open, as `Ok(x)` leaves the error type.
+function lambda_result_at(lm: ast.ExprLambda, f: typeinfo.TypeFunc, s: Scope): ast.Expr {
+  let e: ast.Expr = ast.ExprLambda(lm);
+  let typeinfo.TypeUnion(want) = f.ret_type else {
+    return e;
+  };
+  let typeinfo.TypeFunc(own_type) = check_expr(e, s) else {
+    return e;
+  };
+  let typeinfo.TypeUnion(got) = own_type.ret_type else {
+    return e;
+  };
+  if names_whole_type(own_type.ret_type, s) {
+    return e;
+  }
+  let whole = filled_union(want, got, s);
+  if !names_whole_type(whole, s) || spells_function(whole) {
+    return e;
+  }
+  ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: typeinfo.spelling(whole) })
+}
+
+// filled_union is the place type want, with each argument that want leaves
+// open from got.
+function filled_union(want: typeinfo.TypeUnion, got: typeinfo.TypeUnion, s: Scope): typeinfo.Type {
+  if want.name != got.name || want.args.len() != got.args.len() {
+    return typeinfo.TypeUnion(want);
+  }
+  let args: typeinfo.Type[] = [];
+  for i in 0..want.args.len() {
+    if let typeinfo.TypeUnion(w) = want.args[i] {
+      if let typeinfo.TypeUnion(g) = got.args[i] {
+        args = args.append(filled_union(w, g, s));
+        continue;
+      }
+    }
+    args = args.append(if names_whole_type(want.args[i], s) { want.args[i] } else { got.args[i] });
+  }
+  t_union_g(want.name, args)
+}
+
+// settle_before_annotate gives three forms the types of the place t before
 // annotation: the array literals that a value block yields, at a float array
-// place, and the entries of a map literal, at a Map place. The place can be a
-// field of a struct literal. Annotation
-// otherwise gives them the types of their first element or entry.
+// place, the entries of a map literal, at a Map place, and the open result of
+// a lambda, at a function place. The place can be a field of a struct literal.
+// Annotation otherwise gives them the types of their first element or entry.
 function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   if let typeinfo.TypeMap(wm) = t {
     if mlit_is_desugared(e) {
@@ -52245,6 +52444,13 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
       fields = fields.append(if let Some(ft) = dests[i] { settle_before_annotate(sl.field_values[i], ft, s) } else { sl.field_values[i] });
     }
     return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: fields });
+  }
+  if open_result_lambda(e) {
+    if let ast.ExprLambda(lm) = e {
+      if let typeinfo.TypeFunc(f) = t {
+        return lambda_result_at(lm, f, s);
+      }
+    }
   }
   if !float_array_type(t) {
     return e;
@@ -52260,13 +52466,14 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
 // args_before_annotate is the arguments of c, each given the type of its
 // parameter with settle_before_annotate.
 function args_before_annotate(c: ast.ExprCall, s: Scope): ast.Expr[] {
-  let blocks = false;
+  let settles = false;
   for arg in c.args {
+    settles = settles || open_result_lambda(arg);
     if let ast.ExprCall(ac) = arg {
-      blocks = blocks || ast.is_value_block(ac) || mlit_is_desugared(arg);
+      settles = settles || ast.is_value_block(ac) || mlit_is_desugared(arg);
     }
   }
-  if !blocks {
+  if !settles {
     return c.args;
   }
   let params = call_param_types(c, s);
@@ -55164,6 +55371,11 @@ function holes_fit_all(a: typeinfo.Type[], b: typeinfo.Type[]): bool {
     }
   }
   true
+}
+
+// holds_bare_enum is true when a part of t is the type of a `None` alone.
+function holds_bare_enum(t: typeinfo.Type): bool {
+  bare_type(t) || typeinfo.any_child(t, holds_bare_enum)
 }
 
 // holds_joinable_part is true when a part of t is open: an enum with an open
@@ -61441,7 +61653,7 @@ function float_parts_kept(lit: typeinfo.Type, w: typeinfo.Type): (typeinfo.Type,
     let (elements, ok) = float_parts_kept_all(lt.elements, wt.elements);
     return (t_tuple(elements), ok);
   }
-  if unbound_enum_argument(lit) {
+  if unbound_enum_argument(lit) || bare_type(lit) && same_nominal(lit, w) {
     return (w, true);
   }
   if same_nominal(lit, w) {

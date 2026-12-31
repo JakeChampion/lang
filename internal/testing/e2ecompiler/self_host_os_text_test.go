@@ -38,7 +38,7 @@ func checkSelfHostOSText(t *testing.T, cli *selfHostCLI, target string, f e2ehar
 		copySelfHostDriver(t, dir, "lexer.fern", "parser.fern", "interp.fern")
 		src = filepath.Join(dir, "os-text-interp.fern")
 		// eval_module loads no modules, so the program calls the builtins.
-		source := strings.NewReplacer("import \"std/filesystem\";\n", "", "filesystem.mounted", "mounts", "filesystem.directory", "open_dir", "filesystem.link_target_bytes", "read_link_bytes", "filesystem.link_target", "read_link", "import \"std/system\";\n", "", "import \"std/workdir\";\n", "", "workdir.current", "getcwd", "system.host_name", "hostname", "system.uname", "uname_field").Replace(f.Source)
+		source := strings.NewReplacer("import \"std/filesystem\";\n", "", "filesystem.mounted", "mounts", "filesystem.entries_bytes", "read_dir_bytes", "filesystem.entries_ino", "read_dir_ino", "filesystem.entries", "read_dir", "filesystem.all_entries_ino", "read_dir_ino_all", "filesystem.all_entries", "read_dir_all", "filesystem.directory", "open_dir", "filesystem.link_target_bytes", "read_link_bytes", "filesystem.link_target", "read_link", "import \"std/system\";\n", "", "import \"std/workdir\";\n", "", "workdir.current", "getcwd", "system.host_name", "hostname", "system.uname", "uname_field").Replace(f.Source)
 		code := fmt.Sprintf(`import "./lexer"; import "./parser"; import "./ast"; import "./interp";
 function main(): i32 { let m: ast.Module = parser.parse_module(lexer.tokenize(%q));
  match (interp.eval_module(m)) { interp.VInt(v) => { return v.v; }, interp.VErr(e) => { eprint(e.msg); return 253; }, _ => { return 254; } } }
