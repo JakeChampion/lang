@@ -50445,7 +50445,8 @@ function clone_diags(s: OwnSetup, work: PassWork, made: Clones): util.Diag[] {
   let first = work.mod.funcs.len();
   let functions = view_functions(mod, env, first, mod.funcs.len());
   let names = made.funcs.map((cl: ast.FuncDecl): string => cl.name);
-  let cwork = PassWork { mod: mod, input: GateInput { ...work.input, unread: [] }, facts: pass_facts(mod, env, names), sums: view_summaries(mod, functions, work.sums), first: first, lends: work.lends };
+  // No instance is a const, so the consts of mod are the consts of `work`.
+  let cwork = PassWork { mod: mod, input: GateInput { ...work.input, unread: [] }, facts: pass_facts(mod, env, names, work.facts.const_inits), sums: view_summaries(mod, functions, work.sums), first: first, lends: work.lends };
   let parts = joined_pass([pass_part(cwork, env, functions, first, first + 1, mod.funcs.len() + 2)], made.written);
   let ownership: util.Diag[] = [];
   if parts.owned {
@@ -50465,7 +50466,7 @@ function checked_module(raw_mod: ast.Module, input: GateInput): ModuleTypes {
   let env = admission_env(mod, input);
   let sigs = env.sigs.sigs;
   mod = qualify_variants_in(mod, env, whole_focus(mod));
-  let facts = pass_facts(mod, env, []);
+  let facts = pass_facts(mod, env, [], const_init(mod));
   if facts.const_inits.diags.len() > 0 {
     return ModuleTypes { sigs: sigs, all_well_typed: false, diags: facts.const_inits.diags, typed: mod };
   }
@@ -50552,7 +50553,7 @@ function pass_types(p: PassParts, ownership: util.Diag[], sigs: FuncSig[], typed
 // `focus` is the whole module.
 struct PassFacts { focus: util.NameIndex, const_inits: ConstInit, const_names: string[], annots: Annot[][], mc_on: bool, mc_structs: ast.StructDecl[], mc_noret: util.NameIndex, derive_diags: util.Diag[], derive_keys: string[], e064_extra: string[], e064_traits: string[], e064_owners: ConstOwner[], e064_tn: TypeNames }
 
-function pass_facts(mod: ast.Module, env: ModuleEnv, focus_names: string[]): PassFacts {
+function pass_facts(mod: ast.Module, env: ModuleEnv, focus_names: string[], const_inits: ConstInit): PassFacts {
   let focus = util.name_index(focus_names);
   // The must-consume rule is a rule of the generic function, not of an instance.
   let mc_on = focus_names.len() == 0 && mc_any_marked(mod.structs, mod.enums);
@@ -50579,7 +50580,7 @@ function pass_facts(mod: ast.Module, env: ModuleEnv, focus_names: string[]): Pas
     e064_extra = e064_extra.append(resource.name);
   }
   let e064_tn = TypeNames { ...with_spellings(type_names(declared_struct_names(mod.structs), env.unions.index.names, env.structs.resources.names), mod), unloaded: util.name_index(unloaded_qualifiers(mod)) };
-  PassFacts { focus: focus, const_inits: const_init(mod), const_names: const_names, annots: module_annots(mod, focus), mc_on: mc_on, mc_structs: mc_marked_structs(mod.structs), mc_noret: if mc_on { lu_no_return_funcs(mod) } else { util.name_index([]) }, derive_diags: derive_diags, derive_keys: derive_keys, e064_extra: e064_extra, e064_traits: e064_traits, e064_owners: const_owners(mod), e064_tn: e064_tn }
+  PassFacts { focus: focus, const_inits: const_inits, const_names: const_names, annots: module_annots(mod, focus), mc_on: mc_on, mc_structs: mc_marked_structs(mod.structs), mc_noret: if mc_on { lu_no_return_funcs(mod) } else { util.name_index([]) }, derive_diags: derive_diags, derive_keys: derive_keys, e064_extra: e064_extra, e064_traits: e064_traits, e064_owners: const_owners(mod), e064_tn: e064_tn }
 }
 
 // The scope and the view parameters of the functions from..to of mod.
