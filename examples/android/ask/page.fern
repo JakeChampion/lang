@@ -645,7 +645,7 @@ function line_el(line: markdown.Span[], size: f64, weight: i32): ui.El[Msg] {
   }
   let words: ui.El[Msg][] = [];
   for span in line {
-    let ink = if span.code || web_link(span.link) { ui.PRIMARY } else { ui.INK };
+    let ink = if span.code || web_link(span.link) { ui.Primary } else { ui.Ink };
     // Each word keeps the space after it, so a comma after a bold word
     // stays with that word.
     let parts = span.text.split(" ");
@@ -697,12 +697,12 @@ function table_el(head: markdown.Span[][], rows: markdown.Span[][][], name: stri
       cells = cells.append(ui.column([line_el(all[r][c], 14.0, if r == 0 { 700 } else { 400 })]).width(column_dp(all, c)).padding_xy(8.0, 6.0));
     }
     let line = ui.row(cells);
-    lines = lines.append(if r == 0 { line.background(ui.TRACK) } else { line });
+    lines = lines.append(if r == 0 { line.background(ui.Track) } else { line });
     if r + 1 < all.len() {
       lines = lines.append(ui.divider());
     }
   }
-  return ui.row([ui.column(lines).border(ui.OUTLINE, 1.0)]).scroll(name);
+  return ui.row([ui.column(lines).border(ui.Outline, 1.0)]).scroll(name);
 }
 
 // The label of a block of code with no language.
@@ -720,14 +720,14 @@ function block_el(b: markdown.Block, name: string): ui.El[Msg] {
       for line in lines {
         out = out.append(line_el(line, TEXT_SP, 400));
       }
-      return ui.column(out).spaced(4.0).aligned(ui.STRETCH);
+      return ui.column(out).spaced(4.0).stretched();
     },
     markdown.Item(depth, mark, line) => {
-      return ui.row([ui.box().width(depth as f64 * 16.0), ui.text(mark).sized(TEXT_SP).colored(ui.MUTED).width(24.0), line_el(line, TEXT_SP, 400).grow(1.0)]).aligned(ui.START);
+      return ui.row([ui.box().width(depth as f64 * 16.0), ui.text(mark).sized(TEXT_SP).colored(ui.Muted).width(24.0), line_el(line, TEXT_SP, 400).grow(1.0)]).aligned(ui.Start);
     },
     markdown.Code(language, text) => {
-      let top = ui.row([ui.text(if language == "" { CODE_LABEL } else { language }).sized(12.0).colored(ui.MUTED), ui.space(), ui.text_button(COPY_LABEL, Clip(text))]).aligned(ui.CENTER);
-      return ui.column([top, ui.text(text).sized(13.0).wrapped()]).padding_xy(12.0, 4.0).background(ui.TRACK).rounded(8.0).aligned(ui.STRETCH);
+      let top = ui.row([ui.text(if language == "" { CODE_LABEL } else { language }).sized(12.0).colored(ui.Muted), ui.space(), ui.text_button(COPY_LABEL, Clip(text))]).aligned(ui.Center);
+      return ui.column([top, ui.text(text).sized(13.0).wrapped()]).padding_xy(12.0, 4.0).background(ui.Track).rounded(8.0).stretched();
     },
     markdown.Table(head, rows) => {
       return table_el(head, rows, name);
@@ -743,8 +743,8 @@ const TEXT_SP: f64 = 16.0;
 
 // The question `text`, at the end side of the page.
 function question_el(text: string): ui.El[Msg] {
-  let bubble: ui.El[Msg] = ui.column([ui.text(text).sized(TEXT_SP).clamped(8)]).padding_xy(16.0, 10.0).background(ui.TRACK).rounded(20.0);
-  return ui.row([ui.box().width(48.0), ui.column([bubble]).aligned(ui.END).grow(1.0)]);
+  let bubble: ui.El[Msg] = ui.column([ui.text(text).sized(TEXT_SP).clamped(8)]).padding_xy(16.0, 10.0).background(ui.Track).rounded(20.0);
+  return ui.row([ui.box().width(48.0), ui.column([bubble]).aligned(ui.End).grow(1.0)]);
 }
 
 // The answer `text` of the turn `turn`, with the forms of its Markdown.
@@ -754,7 +754,7 @@ function answer_el(forms: markdown.Forms, text: string, turn: i32): ui.El[Msg] {
   for i in 0..blocks.len() {
     out = out.append(block_el(blocks[i], "block " + turn.to_string() + " " + i.to_string()));
   }
-  return ui.column(out).spaced(10.0).aligned(ui.STRETCH);
+  return ui.column(out).spaced(10.0).stretched();
 }
 
 // The elements of the turn that the model answers now, or answered last.
@@ -763,7 +763,7 @@ pub const THOUGHTS_SHOW: string = "Show the thoughts";
 pub const THOUGHTS_HIDE: string = "Hide the thoughts";
 
 function thought_el(text: string): ui.El[Msg] {
-  return ui.text(text).sized(14.0).colored(ui.MUTED).wrapped();
+  return ui.text(text).sized(14.0).colored(ui.Muted).wrapped();
 }
 
 // The line that shows and hides the thoughts `thought` of the turn
@@ -774,7 +774,7 @@ function folded(p: Page, index: i32, thought: string): ui.El[Msg][] {
     return [];
   }
   let open = p.unfolded == index;
-  let line: ui.El[Msg] = ui.row([ui.text(if open { THOUGHTS_HIDE } else { THOUGHTS_SHOW }).sized(12.0).colored(ui.PRIMARY)]).aligned(ui.CENTER).height(32.0).on_tap(Thoughts(index));
+  let line: ui.El[Msg] = ui.row([ui.text(if open { THOUGHTS_HIDE } else { THOUGHTS_SHOW }).sized(12.0).colored(ui.Primary)]).aligned(ui.Center).height(32.0).on_tap(Thoughts(index));
   return if open { [line, thought_el(thought)] } else { [line] };
 }
 
@@ -789,12 +789,12 @@ function sources_el(sources: tools.Source[]): ui.El[Msg][] {
   if sources.len() == 0 {
     return [];
   }
-  let rows: ui.El[Msg][] = [ui.text(SOURCES_LABEL).sized(12.0).colored(ui.MUTED)];
+  let rows: ui.El[Msg][] = [ui.text(SOURCES_LABEL).sized(12.0).colored(ui.Muted)];
   for i in 0..sources.len().min(SOURCES) {
     let s = sources[i];
-    rows = rows.append(ui.row([ui.text((i + 1).to_string() + ". " + s.title).sized(13.0).colored(ui.PRIMARY).clamped(1)]).aligned(ui.CENTER).height(40.0).on_tap(Browse(s.link)));
+    rows = rows.append(ui.row([ui.text((i + 1).to_string() + ". " + s.title).sized(13.0).colored(ui.Primary).clamped(1)]).aligned(ui.Center).height(40.0).on_tap(Browse(s.link)));
   }
-  return [ui.column(rows).aligned(ui.STRETCH)];
+  return [ui.column(rows).stretched()];
 }
 
 pub const COPY_LABEL: string = "Copy";
@@ -813,9 +813,9 @@ function file_el(attached: string): ui.El[Msg][] {
     return [];
   }
   if name == PICKED {
-    return [ui.text(talk.text_of(attached)).sized(12.0).colored(ui.MUTED).wrapped().clamped(3)];
+    return [ui.text(talk.text_of(attached)).sized(12.0).colored(ui.Muted).wrapped().clamped(3)];
   }
-  return [ui.row([ui.space(), ui.text(FILE_LABEL + name).sized(12.0).colored(ui.MUTED).clamped(1)])];
+  return [ui.row([ui.space(), ui.text(FILE_LABEL + name).sized(12.0).colored(ui.Muted).clamped(1)])];
 }
 
 // The name of a text that a person selected in a different app.
@@ -838,11 +838,11 @@ function picked_el(text: string): ui.El[Msg] {
   }
   return ui.column(
     [
-      ui.row([ui.text(PICKED).sized(12.0).colored(ui.MUTED).clamped(1).wide(), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.CENTER).height(48.0),
+      ui.row([ui.text(PICKED).sized(12.0).colored(ui.Muted).clamped(1).wide(), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.Center).height(48.0),
       ui.text(text).wrapped().clamped(6),
       ui.row(buttons).spaced(4.0),
     ],
-  ).spaced(4.0).aligned(ui.STRETCH).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0);
+  ).spaced(4.0).stretched().padding(12.0).rounded(12.0).border(ui.Outline, 1.0);
 }
 
 pub const UNDO_LABEL: string = "Undo";
@@ -850,11 +850,11 @@ pub const UNDO_LABEL: string = "Undo";
 // The line of a use of a function, with a button that takes back its
 // change of the facts.
 function did_el(did: Did, index: i32): ui.El[Msg] {
-  let line: ui.El[Msg] = ui.text(did.line).sized(12.0).colored(ui.MUTED).wrapped();
+  let line: ui.El[Msg] = ui.text(did.line).sized(12.0).colored(ui.Muted).wrapped();
   if did.change.is_none() {
     return line;
   }
-  return ui.row([line.grow(1.0), ui.text_button(UNDO_LABEL, Undo(index))]).spaced(8.0).aligned(ui.CENTER);
+  return ui.row([line.grow(1.0), ui.text_button(UNDO_LABEL, Undo(index))]).spaced(8.0).aligned(ui.Center);
 }
 
 function current(p: Page): ui.El[Msg][] {
@@ -880,7 +880,7 @@ function current(p: Page): ui.El[Msg][] {
     }
     if p.nexts_for == moment(p) {
       for q in p.nexts {
-        out = out.append(ui.row([ui.text(q).sized(TEXT_SP).wrapped().grow(1.0)]).aligned(ui.CENTER).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0).on_tap(Try(q)));
+        out = out.append(ui.row([ui.text(q).sized(TEXT_SP).wrapped().grow(1.0)]).aligned(ui.Center).padding(12.0).rounded(12.0).border(ui.Outline, 1.0).on_tap(Try(q)));
       }
     }
   }
@@ -941,11 +941,11 @@ function assistant_rows(p: Page): ui.El[Msg][] {
   for a in p.who.assistants {
     names = names.append(assistant_row(name_of(a), a.id, p.assistant == a.id));
   }
-  return [ui.column(names).aligned(ui.STRETCH)];
+  return [ui.column(names).stretched()];
 }
 
 function assistant_row(name: string, id: string, on: bool): ui.El[Msg] {
-  return ui.row([ui.text(name + (if on { CHOSEN } else { "" })).sized(TEXT_SP).weighted(if on { 700 } else { 400 }).clamped(1).grow(1.0)]).aligned(ui.CENTER).height(48.0).on_tap(Choose(id));
+  return ui.row([ui.text(name + (if on { CHOSEN } else { "" })).sized(TEXT_SP).weighted(if on { 700 } else { 400 }).clamped(1).grow(1.0)]).aligned(ui.Center).height(48.0).on_tap(Choose(id));
 }
 
 // What the page shows before the first question of a conversation. A
@@ -954,11 +954,11 @@ function opening(p: Page): ui.El[Msg][] {
   if p.file != "" {
     return assistant_rows(p);
   }
-  let said: ui.El[Msg][] = [ui.text(HINT).colored(ui.MUTED).wrapped()];
+  let said: ui.El[Msg][] = [ui.text(HINT).colored(ui.Muted).wrapped()];
   if p.past.len() == 0 {
     said = said.concat(assistant_rows(p));
     for q in EXAMPLES {
-      said = said.append(ui.row([ui.text(q).sized(TEXT_SP).wrapped().grow(1.0)]).aligned(ui.CENTER).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0).on_tap(Try(q)));
+      said = said.append(ui.row([ui.text(q).sized(TEXT_SP).wrapped().grow(1.0)]).aligned(ui.Center).padding(12.0).rounded(12.0).border(ui.Outline, 1.0).on_tap(Try(q)));
     }
   }
   return said;
@@ -974,7 +974,7 @@ function choices(p: Page): ui.El[Msg][] {
   for m in library.offered(p.memory) {
     let on = m.name == mine;
     let name: ui.El[Msg] = ui.text(m.name + (if on { CHOSEN } else { "" })).sized(TEXT_SP).weighted(if on { 700 } else { 400 });
-    rows = rows.append(ui.column([name, ui.text(m.about).sized(12.0).colored(ui.MUTED).wrapped()]).spaced(2.0).aligned(ui.STRETCH).on_tap(Pick(m.name)));
+    rows = rows.append(ui.column([name, ui.text(m.about).sized(12.0).colored(ui.Muted).wrapped()]).spaced(2.0).stretched().on_tap(Pick(m.name)));
   }
   return rows;
 }
@@ -1006,7 +1006,7 @@ function talk(p: Page): ui.El[Msg][] {
     said = said.concat(current(p));
   }
   if p.figures != "" {
-    said = said.append(ui.text(p.figures).sized(11.0).colored(ui.MUTED).wrapped());
+    said = said.append(ui.text(p.figures).sized(11.0).colored(ui.Muted).wrapped());
   }
   return said;
 }
@@ -1082,14 +1082,14 @@ function model_el(p: Page, m: library.Model): ui.El[Msg] {
 // A model of the settings: its name, its state, a line about it, and its
 // buttons.
 function card(name: string, state: string, about: string, acts: ui.El[Msg][]): ui.El[Msg] {
-  let rows: ui.El[Msg][] = [ui.row([ui.text(name).sized(TEXT_SP).weighted(700).wide(), ui.text(state).sized(12.0)]).aligned(ui.CENTER)];
+  let rows: ui.El[Msg][] = [ui.row([ui.text(name).sized(TEXT_SP).weighted(700).wide(), ui.text(state).sized(12.0)]).aligned(ui.Center)];
   if about != "" {
-    rows = rows.append(ui.text(about).sized(12.0).colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text(about).sized(12.0).colored(ui.Muted).wrapped());
   }
   if acts.len() > 0 {
-    rows = rows.append(ui.row(acts).spaced(8.0).aligned(ui.CENTER));
+    rows = rows.append(ui.row(acts).spaced(8.0).aligned(ui.Center));
   }
-  return ui.column(rows).spaced(8.0).aligned(ui.STRETCH).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0);
+  return ui.column(rows).spaced(8.0).stretched().padding(12.0).rounded(12.0).border(ui.Outline, 1.0);
 }
 
 // The model for pictures `v` with its state and its buttons.
@@ -1138,12 +1138,12 @@ pub const AUTOMATIC_STOP: string = "Use one model";
 
 // The models that the phone has or can run.
 function model_rows(p: Page): ui.El[Msg][] {
-  let rows: ui.El[Msg][] = [ui.text(MODELS_LABEL).sized(TEXT_SP).weighted(700), ui.text(MODELS_ABOUT).sized(12.0).colored(ui.MUTED).wrapped()];
+  let rows: ui.El[Msg][] = [ui.text(MODELS_LABEL).sized(TEXT_SP).weighted(700), ui.text(MODELS_ABOUT).sized(12.0).colored(ui.Muted).wrapped()];
   if p.progress != "" {
     rows = rows.append(ui.text(p.progress).sized(12.0).wrapped());
   }
   if p.have.len() > 1 {
-    rows = rows.append(ui.text(if p.who.automatic { AUTOMATIC_ON } else { AUTOMATIC_OFF }).sized(12.0).colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text(if p.who.automatic { AUTOMATIC_ON } else { AUTOMATIC_OFF }).sized(12.0).colored(ui.Muted).wrapped());
     rows = rows.append(ui.text_button(if p.who.automatic { AUTOMATIC_STOP } else { AUTOMATIC_START }, Automatic));
   }
   let runs = library.offered(p.memory).map((m: library.Model): string => m.name);
@@ -1177,14 +1177,14 @@ pub const NO_FACTS: string = "The model kept no fact yet. Tell it something abou
 function memory_rows(p: Page): ui.El[Msg][] {
   let rows: ui.El[Msg][] = [
     ui.text("Memory").sized(16.0).weighted(700),
-    ui.text(if p.who.memory { MEMORY_ON } else { MEMORY_OFF }).sized(12.0).colored(ui.MUTED).wrapped(),
+    ui.text(if p.who.memory { MEMORY_ON } else { MEMORY_OFF }).sized(12.0).colored(ui.Muted).wrapped(),
   ];
   if p.who.facts.len() == 0 && p.who.memory {
-    rows = rows.append(ui.text(NO_FACTS).sized(12.0).colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text(NO_FACTS).sized(12.0).colored(ui.Muted).wrapped());
   }
   for i in 0..p.who.facts.len() {
     let fact: ui.El[Msg] = ui.text(p.who.facts[i]).sized(TEXT_SP).wrapped().grow(1.0);
-    rows = rows.append(ui.row([fact, ui.text_button(DELETE_LABEL, Unlearn(i))]).spaced(8.0).aligned(ui.CENTER));
+    rows = rows.append(ui.row([fact, ui.text_button(DELETE_LABEL, Unlearn(i))]).spaced(8.0).aligned(ui.Center));
   }
   return rows.append(ui.text_button(if p.who.memory { MEMORY_STOP } else { MEMORY_START }, Remembering));
 }
@@ -1219,7 +1219,7 @@ pub function thoughts_line(t: assistants.Thoughts): string {
 // The assistants of the settings. The one that the person changes shows
 // its fields.
 function assistants_rows(p: Page): ui.El[Msg][] {
-  let rows: ui.El[Msg][] = [ui.text(ASSISTANTS).sized(16.0).weighted(700), ui.text(ABOUT_ASSISTANTS).sized(12.0).colored(ui.MUTED).wrapped()];
+  let rows: ui.El[Msg][] = [ui.text(ASSISTANTS).sized(16.0).weighted(700), ui.text(ABOUT_ASSISTANTS).sized(12.0).colored(ui.Muted).wrapped()];
   for a in p.who.assistants {
     if a.id == p.coaching {
       rows = rows.concat([
@@ -1229,7 +1229,7 @@ function assistants_rows(p: Page): ui.El[Msg][] {
         ui.row([ui.text_button(COACHED_LABEL, Coach("")), ui.text_button(DELETE_LABEL, Dismiss(a.id))]).spaced(8.0),
       ]);
     } else {
-      rows = rows.append(ui.row([ui.text(name_of(a)).sized(TEXT_SP).clamped(1).grow(1.0), ui.text_button(COACH_LABEL, Coach(a.id))]).spaced(8.0).aligned(ui.CENTER).height(48.0));
+      rows = rows.append(ui.row([ui.text(name_of(a)).sized(TEXT_SP).clamped(1).grow(1.0), ui.text_button(COACH_LABEL, Coach(a.id))]).spaced(8.0).aligned(ui.Center).height(48.0));
     }
   }
   return rows.append(ui.text_button(HIRE_LABEL, Hire));
@@ -1239,7 +1239,7 @@ function assistants_rows(p: Page): ui.El[Msg][] {
 function suggest_rows(p: Page): ui.El[Msg][] {
   return [
     ui.text("Next questions").sized(16.0).weighted(700),
-    ui.text(if p.who.suggests { SUGGEST_ON } else { SUGGEST_OFF }).sized(12.0).colored(ui.MUTED).wrapped(),
+    ui.text(if p.who.suggests { SUGGEST_ON } else { SUGGEST_OFF }).sized(12.0).colored(ui.Muted).wrapped(),
     ui.text_button(if p.who.suggests { SUGGEST_STOP } else { SUGGEST_START }, Suggesting),
   ];
 }
@@ -1281,12 +1281,12 @@ function files_line(p: Page): string {
 function files_rows(p: Page): ui.El[Msg][] {
   let rows: ui.El[Msg][] = [
     ui.text("Your files").sized(16.0).weighted(700),
-    ui.text(FILES_ABOUT).sized(12.0).colored(ui.MUTED).wrapped(),
+    ui.text(FILES_ABOUT).sized(12.0).colored(ui.Muted).wrapped(),
   ];
   if p.index.address != "" {
     rows = rows.concat([
       ui.text("Folder: " + archive.name_of(p.index.address)).sized(TEXT_SP).wrapped(),
-      ui.text(files_line(p)).sized(12.0).colored(ui.MUTED).wrapped(),
+      ui.text(files_line(p)).sized(12.0).colored(ui.Muted).wrapped(),
       ui.row([ui.text_button(FILES_AGAIN, Reread), ui.text_button(FILES_LEAVE, LeaveFolder)]).spaced(8.0),
     ]);
   }
@@ -1308,7 +1308,7 @@ function daily_rows(p: Page): ui.El[Msg][] {
   let d = p.who.daily;
   let rows: ui.El[Msg][] = [
     ui.text("Summary of the day").sized(16.0).weighted(700),
-    ui.text(DAILY_ABOUT).sized(12.0).colored(ui.MUTED).wrapped(),
+    ui.text(DAILY_ABOUT).sized(12.0).colored(ui.Muted).wrapped(),
   ];
   if d.on {
     rows = rows.concat([
@@ -1329,22 +1329,22 @@ function timed(own p: Page, d: daily.Daily, replan: bool): Page {
 // The page of the settings: the name and the instructions of the person,
 // the assistants, the model, and the button that deletes all that the app keeps.
 function settings_view(p: Page): ui.El[Msg] {
-  let head: ui.El[Msg] = ui.row([ui.text("Settings").sized(20.0).weighted(700), ui.space(), ui.text_button(CLOSE_LABEL, Close)]).spaced(8.0).aligned(ui.CENTER).height(48.0);
+  let head: ui.El[Msg] = ui.row([ui.text("Settings").sized(20.0).weighted(700), ui.space(), ui.text_button(CLOSE_LABEL, Close)]).spaced(8.0).aligned(ui.Center).height(48.0);
   let rows: ui.El[Msg][] = [
-    ui.text(ABOUT_YOU).sized(12.0).colored(ui.MUTED).wrapped(),
+    ui.text(ABOUT_YOU).sized(12.0).colored(ui.Muted).wrapped(),
     ui.field("name", p.who.name, "Your name").on_edit((text: string): Msg => Name(text)),
     ui.field("notes", p.who.notes, "Instructions, such as: answer in short sentences").on_edit((text: string): Msg => Notes(text)),
   ];
   let last: ui.El[Msg][] = [
-    ui.text(KEPT).sized(12.0).colored(ui.MUTED).wrapped(),
-    ui.text(COPY_ABOUT).sized(12.0).colored(ui.MUTED).wrapped(),
+    ui.text(KEPT).sized(12.0).colored(ui.Muted).wrapped(),
+    ui.text(COPY_ABOUT).sized(12.0).colored(ui.Muted).wrapped(),
     ui.text_button(SAVE_COPY_LABEL, SaveCopy),
     ui.text(if p.note == NOTE_NOT_KEPT || p.note == NOTE_KEPT { p.note } else { "" }).sized(12.0).wrapped(),
     ui.text_button(if p.sure { SURE_LABEL } else { FORGET_LABEL }, Forget),
-    ui.text(BUILD).sized(10.0).colored(ui.MUTED),
+    ui.text(BUILD).sized(10.0).colored(ui.Muted),
   ];
   let all = model_rows(p).concat(rows).concat(assistants_rows(p)).concat(memory_rows(p)).concat(suggest_rows(p)).concat(files_rows(p)).concat(daily_rows(p)).concat(last);
-  return ui.column([head, ui.column(all).spaced(12.0).aligned(ui.STRETCH).scroll("settings").tall()]).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
+  return ui.column([head, ui.column(all).spaced(12.0).stretched().scroll("settings").tall()]).spaced(8.0).padding(16.0).stretched();
 }
 
 pub const COPY_ABOUT: string = "A copy is one file with your conversations, the facts and these settings. It has no model. Each app that gets the file can read it. To restore a copy, open the file with this app.";
@@ -1369,7 +1369,7 @@ function incoming_el(p: Page): ui.El[Msg][] {
   let Some(c) = p.incoming else {
     return [];
   };
-  return [ui.column([ui.text(adds(p.dirs.talks, c)).sized(TEXT_SP).wrapped(), ui.row([ui.text_button(ADD_LABEL, AddCopy), ui.text_button(NOT_NOW_LABEL, DropCopy)]).spaced(8.0)]).spaced(8.0).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0)];
+  return [ui.column([ui.text(adds(p.dirs.talks, c)).sized(TEXT_SP).wrapped(), ui.row([ui.text_button(ADD_LABEL, AddCopy), ui.text_button(NOT_NOW_LABEL, DropCopy)]).spaced(8.0)]).spaced(8.0).padding(12.0).rounded(12.0).border(ui.Outline, 1.0)];
 }
 
 pub const FIND_HINT: string = "Search the conversations";
@@ -1396,19 +1396,19 @@ function talk_rows(p: Page, item: store.Summary): ui.El[Msg][] {
   let weight = if item.id == p.talk { 700 } else { 400 };
   let words: ui.El[Msg][] = [ui.text(item.title).sized(TEXT_SP).weighted(weight).clamped(2)];
   if item.pinned {
-    words = words.append(ui.text(PINNED).sized(12.0).colored(ui.MUTED));
+    words = words.append(ui.text(PINNED).sized(12.0).colored(ui.Muted));
   }
   let helper = assistant_name(p, item.assistant);
   if helper != "" {
-    words = words.append(ui.text(helper).sized(12.0).colored(ui.MUTED).clamped(1));
+    words = words.append(ui.text(helper).sized(12.0).colored(ui.Muted).clamped(1));
   }
-  let title: ui.El[Msg] = ui.column(words).justified(ui.CENTER).height(if words.len() > 2 { 72.0 } else { 56.0 }).grow(1.0).on_tap(Open(item.id));
-  let rows: ui.El[Msg][] = [ui.row([title, ui.text_button(MORE_LABEL, More(item.id))]).spaced(8.0).aligned(ui.CENTER)];
+  let title: ui.El[Msg] = ui.column(words).justified(ui.Center).height(if words.len() > 2 { 72.0 } else { 56.0 }).grow(1.0).on_tap(Open(item.id));
+  let rows: ui.El[Msg][] = [ui.row([title, ui.text_button(MORE_LABEL, More(item.id))]).spaced(8.0).aligned(ui.Center)];
   if p.chosen != item.id {
     return rows;
   }
   if p.renaming {
-    return rows.append(ui.row([ui.field("title", p.title, TITLE_HINT).on_edit((text: string): Msg => Title(text)).on_submit(Retitle).grow(1.0), ui.text_button(SAVE_LABEL, Retitle)]).spaced(8.0).aligned(ui.CENTER));
+    return rows.append(ui.row([ui.field("title", p.title, TITLE_HINT).on_edit((text: string): Msg => Title(text)).on_submit(Retitle).grow(1.0), ui.text_button(SAVE_LABEL, Retitle)]).spaced(8.0).aligned(ui.Center));
   }
   return rows.append(ui.row([ui.text_button(if item.pinned { UNPIN_LABEL } else { PIN_LABEL }, Pin(item.id)), ui.text_button(RENAME_LABEL, Rename(item.id)), ui.text_button(SHARE_LABEL, Export(item.id)), ui.text_button(DELETE_LABEL, Delete(item.id))]).spaced(4.0));
 }
@@ -1416,18 +1416,18 @@ function talk_rows(p: Page, item: store.Summary): ui.El[Msg][] {
 function list_view(p: Page): ui.El[Msg] {
   let rows: ui.El[Msg][] = [];
   if p.list.len() == 0 {
-    rows = [ui.text(if p.find == "" { NO_TALKS } else { NO_MATCH }).colored(ui.MUTED).wrapped()];
+    rows = [ui.text(if p.find == "" { NO_TALKS } else { NO_MATCH }).colored(ui.Muted).wrapped()];
   }
   for item in p.list {
     rows = rows.concat(talk_rows(p, item));
   }
   return ui.column(
     [
-      ui.row([ui.text("Conversations").sized(20.0).weighted(700), ui.space(), ui.text_button(SETTINGS_LABEL, Settings), ui.text_button(CLOSE_LABEL, Close)]).spaced(8.0).aligned(ui.CENTER).height(48.0),
+      ui.row([ui.text("Conversations").sized(20.0).weighted(700), ui.space(), ui.text_button(SETTINGS_LABEL, Settings), ui.text_button(CLOSE_LABEL, Close)]).spaced(8.0).aligned(ui.Center).height(48.0),
       ui.field("find", p.find, FIND_HINT).on_edit((text: string): Msg => Find(text)),
-      ui.column(rows).aligned(ui.STRETCH).scroll("talks").tall(),
+      ui.column(rows).stretched().scroll("talks").tall(),
     ],
-  ).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
+  ).spaced(8.0).padding(16.0).stretched();
 }
 
 // The start of the line of the page in the conversation of an assistant.
@@ -1471,25 +1471,25 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
     head = head.append(ui.text_button(CLEAR_LABEL, Clear));
   }
   let rows: ui.El[Msg][] = [
-    ui.row(head).spaced(8.0).aligned(ui.CENTER).height(48.0),
-    ui.text(helped(p) + p.note).sized(12.0).colored(ui.MUTED).wrapped(),
-    ui.column(talk(p)).spaced(14.0).aligned(ui.STRETCH).scroll_at_end("talk").tall(),
+    ui.row(head).spaced(8.0).aligned(ui.Center).height(48.0),
+    ui.text(helped(p) + p.note).sized(12.0).colored(ui.Muted).wrapped(),
+    ui.column(talk(p)).spaced(14.0).stretched().scroll_at_end("talk").tall(),
   ];
   rows = rows.concat(incoming_el(p));
   // The file that the next question is about.
   if p.file == PICKED && p.held != "" {
     rows = rows.append(picked_el(p.held));
   } else if p.file != "" {
-    rows = rows.append(ui.row([ui.text(FILE_LABEL + p.file).sized(12.0).colored(ui.MUTED).clamped(1).wide(), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.CENTER));
+    rows = rows.append(ui.row([ui.text(FILE_LABEL + p.file).sized(12.0).colored(ui.Muted).clamped(1).wide(), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.Center));
   }
-  rows = rows.append(ui.row(entry(p)).spaced(12.0).aligned(ui.CENTER));
-  let below: ui.El[Msg][] = [ui.row([ui.text(if p.fast { FAST_ON } else { FAST_OFF }).sized(12.0).colored(ui.PRIMARY).wrapped().grow(1.0)]).aligned(ui.CENTER).height(32.0).grow(1.0).on_tap(Fast)];
+  rows = rows.append(ui.row(entry(p)).spaced(12.0).aligned(ui.Center));
+  let below: ui.El[Msg][] = [ui.row([ui.text(if p.fast { FAST_ON } else { FAST_OFF }).sized(12.0).colored(ui.Primary).wrapped().grow(1.0)]).aligned(ui.Center).height(32.0).grow(1.0).on_tap(Fast)];
   // The button that starts a conversation by voice.
   if !p.hands && p.hears && p.voice != VOICE_NONE && p.phase == READY && p.ear == EAR_QUIET {
     below = below.append(ui.text_button(HANDS_LABEL, Hands));
   }
-  rows = rows.append(ui.row(below).spaced(8.0).aligned(ui.CENTER));
-  return ui.column(rows).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
+  rows = rows.append(ui.row(below).spaced(8.0).aligned(ui.Center));
+  return ui.column(rows).spaced(8.0).padding(16.0).stretched();
 }
 
 // The page after the screen for pictures closes.

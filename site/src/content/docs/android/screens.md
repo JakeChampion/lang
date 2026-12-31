@@ -21,15 +21,17 @@ ui.stack([a, b])       // one over the other: b is on top
 Each method returns a new element, so you chain them:
 
 ```fern
-ui.column([title, body]).spaced(12.0).padding(16.0).background(ui.SURFACE).rounded(12.0)
+ui.column([title, body]).spaced(12.0).padding(16.0).background(ui.Surface).rounded(12.0)
 ```
 
 | Method | What it does |
 |---|---|
 | `.spaced(dp)` | Room between the elements of a column or a row |
 | `.padding(dp)`, `.padding_xy(x, y)` | Room inside the edges |
-| `.aligned(a)` | Where the elements go across: `ui.START`, `ui.CENTER`, `ui.END`, `ui.STRETCH` |
-| `.justified(j)` | Where they go along: `ui.START`, `ui.CENTER`, `ui.END`, `ui.BETWEEN` |
+| `.aligned(a)` | Where the elements go across: `ui.Start`, `ui.Center`, `ui.End` |
+| `.stretched()` | Each element takes the whole size across |
+| `.justified(j)` | Where they go along: `ui.Start`, `ui.Center`, `ui.End` |
+| `.spread()` | The free room goes between the elements |
 | `.centered()` | The middle, along and across |
 | `.wrapped()` | A row puts the elements that do not fit on the next line |
 | `.background(color)`, `.rounded(dp)`, `.border(color, dp)` | The look of the box |
@@ -48,7 +50,7 @@ An element takes the size of what it holds. Three methods change that:
 after it to the far edge:
 
 ```fern
-ui.row([ui.text("Wi-Fi"), ui.space(), ui.toggle(m.wifi, "Wi-Fi", WifiChanged)]).aligned(ui.CENTER)
+ui.row([ui.text("Wi-Fi"), ui.space(), ui.toggle(m.wifi, "Wi-Fi", WifiChanged)]).aligned(ui.Center)
 ```
 
 The element that `view` returns takes the whole screen, less the status
@@ -57,7 +59,7 @@ bar, the navigation bar and the keyboard.
 ## Text
 
 ```fern
-ui.text("Hello").sized(24.0).weighted(700).colored(ui.MUTED).clamped(2)
+ui.text("Hello").sized(24.0).weighted(700).colored(ui.Muted).clamped(2)
 ```
 
 A text wraps at the width of its box. `.clamped(n)` keeps `n` lines and
@@ -71,16 +73,16 @@ A row with `.wrapped()` puts texts of different forms on the same lines,
 and each text can take a tap:
 
 ```fern
-ui.row([ui.text("Read "), ui.text("the terms").colored(ui.PRIMARY).on_tap(Terms), ui.text(" first.")]).wrapped()
+ui.row([ui.text("Read "), ui.text("the terms").colored(ui.Primary).on_tap(Terms), ui.text(" first.")]).wrapped()
 ```
 
 ## Colors
 
-A color is `draw.rgb(r, g, b)` from `std/android/draw`, or a role. A role
+A color is `ui.Pixel(draw.rgb(r, g, b))`, or a role. A role
 takes its color from the theme, which is light or dark as the system is:
 
-`ui.PRIMARY`, `ui.ON_PRIMARY`, `ui.INK`, `ui.MUTED`, `ui.SURFACE`,
-`ui.OUTLINE`, `ui.BACKGROUND`, `ui.ERROR`.
+`ui.Primary`, `ui.OnPrimary`, `ui.Ink`, `ui.Muted`, `ui.Surface`,
+`ui.Outline`, `ui.Background`, `ui.Error`.
 
 Use roles, and the app has a dark theme with no more code. For your own
 colors, give the program a theme:

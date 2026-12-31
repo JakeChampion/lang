@@ -148,31 +148,47 @@ function test_column(): test.TestOutcome {
 
 function test_column_alignment(): test.TestOutcome {
   let mid = laid(ui.column([label("AAA"), label("A")]).centered());
-  let end = laid(ui.column([label("AAA"), label("A")]).aligned(ui.END).justified(ui.END));
-  let apart = laid(ui.column([label("A"), label("A"), label("A")]).justified(ui.BETWEEN));
+  let end = laid(ui.column([label("AAA"), label("A")]).aligned(ui.End).justified(ui.End));
+  let apart = laid(ui.column([label("A"), label("A"), label("A")]).spread());
   return test.assert_eq(boxes(mid.nodes) + " | " + boxes(end.nodes) + " | " + boxes(apart.nodes), "91,190,18,10 97,200,6,10 | 182,380,18,10 194,390,6,10 | 0,0,6,10 0,195,6,10 0,390,6,10");
 }
 
 function test_row_shares_the_room(): test.TestOutcome {
-  let lay = laid(ui.row([ui.box().width(20.0).background(ui.PRIMARY), ui.box().grow(1.0).background(ui.SURFACE), ui.box().grow(2.0).background(ui.OUTLINE)]).spaced(10.0).height(30.0));
+  let lay = laid(ui.row([ui.box().width(20.0).background(ui.Primary), ui.box().grow(1.0).background(ui.Surface), ui.box().grow(2.0).background(ui.Outline)]).spaced(10.0).height(30.0));
   // 200 less 20 and two gaps of 10 is 160: 53 and 106.
   return test.assert_eq(boxes(lay.nodes), "0,0,20,0 30,0,53,30 93,0,106,30");
 }
 
 function test_stretch(): test.TestOutcome {
-  let lay = laid(ui.column([ui.box().height(10.0).background(ui.PRIMARY)]).aligned(ui.STRETCH).padding_xy(20.0, 0.0));
+  let lay = laid(ui.column([ui.box().height(10.0).background(ui.Primary)]).stretched().padding_xy(20.0, 0.0));
   return test.assert_eq(boxes(lay.nodes), "20,0,160,10");
+}
+
+function test_the_last_placement_holds(): test.TestOutcome {
+  let two = (): ui.El[Msg] => ui.column([label("A"), label("A")]);
+  let across = laid(two().stretched().aligned(ui.End));
+  let along = laid(two().spread().justified(ui.End));
+  let bar = (): ui.El[Msg] => ui.box().height(10.0).background(ui.Primary);
+  let full = laid(ui.column([bar(), bar()]).centered().stretched().spread());
+  return test.assert_eq(boxes(across.nodes) + " | " + boxes(along.nodes) + " | " + boxes(full.nodes), "194,0,6,10 194,10,6,10 | 0,380,6,10 0,390,6,10 | 0,0,200,10 0,390,200,10");
+}
+
+// A pixel word that is a small number is a color, and not a role.
+function test_a_pixel_is_not_a_role(): test.TestOutcome {
+  let t = ui.theme(true);
+  let clear = laid(ui.box().grow(1.0).background(ui.Primary).background(ui.Clear).border(ui.Clear, 2.0));
+  return test.assert_eq(t.color(ui.Pixel(1)).to_string() + " " + t.color(ui.Pixel(0)).to_string() + " " + clear.nodes.len().to_string(), "1 0 0");
 }
 
 function test_a_space_in_a_row_adds_no_height(): test.TestOutcome {
   // The space grows across the row too. The row is as high as its texts,
   // so the box below it is 10 pixels down, and the space is not a node.
-  let lay = laid(ui.column([ui.row([label("A"), ui.space(), label("A")]), ui.box().width(20.0).height(20.0).background(ui.PRIMARY)]));
+  let lay = laid(ui.column([ui.row([label("A"), ui.space(), label("A")]), ui.box().width(20.0).height(20.0).background(ui.Primary)]));
   return test.assert_eq(boxes(lay.nodes), "0,0,6,10 194,0,6,10 0,10,20,20");
 }
 
 function mark(): ui.El[Msg] {
-  return ui.box().width(20.0).height(20.0).background(ui.PRIMARY);
+  return ui.box().width(20.0).height(20.0).background(ui.Primary);
 }
 
 // The text grows across the row, so the row gives it its own height. The
@@ -201,8 +217,8 @@ function test_a_column_that_hugs_gives_no_room_to_what_grows(): test.TestOutcome
 // In a column of 100, it takes the 70 that the box of 30 leaves. In a row
 // of 50, it is 50 by 50, and the next box is right after it.
 function test_a_square_fits_its_room(): test.TestOutcome {
-  let column = (h: f64): ui.El[Msg] => ui.column([ui.box().width(150.0).tall().square().background(ui.PRIMARY), ui.box().width(20.0).height(30.0).background(ui.SURFACE)]).height(h);
-  let row = laid(ui.row([ui.box().wide().square().background(ui.PRIMARY), ui.box().width(20.0).height(10.0).background(ui.SURFACE)]).height(50.0));
+  let column = (h: f64): ui.El[Msg] => ui.column([ui.box().width(150.0).tall().square().background(ui.Primary), ui.box().width(20.0).height(30.0).background(ui.Surface)]).height(h);
+  let row = laid(ui.row([ui.box().wide().square().background(ui.Primary), ui.box().width(20.0).height(10.0).background(ui.Surface)]).height(50.0));
   return test.assert_eq(boxes(laid(column(400.0)).nodes) + " | " + boxes(laid(column(100.0)).nodes) + " | " + boxes(row.nodes), "0,0,150,150 0,150,20,30 | 0,0,70,70 0,70,20,30 | 0,0,50,50 50,0,20,10");
 }
 
@@ -210,7 +226,7 @@ function test_a_square_fits_its_room(): test.TestOutcome {
 // third text goes on the next line, 5 pixels below. Each line is in the
 // middle of the row.
 function test_a_row_wraps(): test.TestOutcome {
-  let lay = laid(ui.column([ui.row([label("AAA"), label("AAA"), label("AAA")]).spaced(5.0).justified(ui.CENTER).wrapped().wide(), label("A")]).width(60.0));
+  let lay = laid(ui.column([ui.row([label("AAA"), label("AAA"), label("AAA")]).spaced(5.0).justified(ui.Center).wrapped().wide(), label("A")]).width(60.0));
   let one = laid(ui.column([ui.row([label("AAA"), label("AAA")]).spaced(5.0).wrapped(), label("A")]).width(60.0));
   return test.assert_eq(boxes(lay.nodes) + " | " + boxes(one.nodes), "9,0,18,10 32,0,18,10 21,15,18,10 0,25,6,10 | 0,0,18,10 23,0,18,10 0,10,6,10");
 }
@@ -251,7 +267,7 @@ function test_a_labelled_checkbox(): test.TestOutcome {
 }
 
 function test_stack(): test.TestOutcome {
-  let lay = laid(ui.stack([ui.box().grow(1.0).background(ui.SURFACE), label("AA")]).centered());
+  let lay = laid(ui.stack([ui.box().grow(1.0).background(ui.Surface), label("AA")]).centered());
   return test.assert_eq(boxes(lay.nodes), "0,0,200,400 94,195,12,10");
 }
 
@@ -391,8 +407,8 @@ function test_a_tap_in_a_right_to_left_layout(): test.TestOutcome {
 
 function test_roles_take_the_theme(): test.TestOutcome {
   let dark = ui.Screen { ...screen(), theme: ui.theme(true) };
-  let lay = laid_on(ui.box().grow(1.0).background(ui.SURFACE), dark, ui.no_focus());
-  let own_color = laid(ui.box().grow(1.0).background(draw.rgb(1, 2, 3)));
+  let lay = laid_on(ui.box().grow(1.0).background(ui.Surface), dark, ui.no_focus());
+  let own_color = laid(ui.box().grow(1.0).background(ui.Pixel(draw.rgb(1, 2, 3))));
   let got = "";
   match lay.nodes[0].paint {
     scene.Fill(c, _) => {
@@ -412,17 +428,17 @@ function test_roles_take_the_theme(): test.TestOutcome {
 function test_the_error_role(): test.TestOutcome {
   let dark = ui.theme(true);
   let seeded = ui.seeded(draw.rgb(90, 87, 165), false);
-  return test.assert_eq(dark.color(ui.ERROR) == dark.error && seeded.color(ui.ERROR) == seeded.error && dark.error != seeded.error, true);
+  return test.assert_eq(dark.color(ui.Error) == dark.error && seeded.color(ui.Error) == seeded.error && dark.error != seeded.error, true);
 }
 
 function test_safe_area(): test.TestOutcome {
   let s = ui.Screen { ...screen(), top: 24, bottom: 48 };
-  let lay = laid_on(ui.box().grow(1.0).background(ui.SURFACE), s, ui.no_focus());
+  let lay = laid_on(ui.box().grow(1.0).background(ui.Surface), s, ui.no_focus());
   return test.assert_eq(boxes(lay.nodes) + " " + s.height().to_string(), "0,24,200,328 328");
 }
 
 function filled_view(m: Counter, s: ui.Screen): ui.El[Msg] {
-  return ui.box().grow(1.0).background(ui.SURFACE);
+  return ui.box().grow(1.0).background(ui.Surface);
 }
 
 // From Android 15 the insets of a turned screen come before its new size,
@@ -487,7 +503,7 @@ function test_list_builds_the_rows_that_show(): test.TestOutcome {
 function cells(n: i32): ui.El[Msg][] {
   let out: ui.El[Msg][] = [];
   for i in 0..n {
-    let cell: ui.El[Msg] = ui.box().width(80.0).height(60.0).background(ui.SURFACE).on_tap(Cell(i));
+    let cell: ui.El[Msg] = ui.box().width(80.0).height(60.0).background(ui.Surface).on_tap(Cell(i));
     out = out.append(cell);
   }
   return out;
@@ -694,7 +710,7 @@ function test_pressed_node_shows(): test.TestOutcome {
 
 function test_modal_takes_the_touches(): test.TestOutcome {
   let page: ui.El[Msg] = ui.column([ui.button("A", Under)]);
-  let dialog: ui.El[Msg] = ui.stack([ui.column([ui.button("A", Agree)]).padding(20.0).background(ui.SURFACE)]).centered().grow(1.0).background(draw.rgba(0, 0, 0, 128)).modal();
+  let dialog: ui.El[Msg] = ui.stack([ui.column([ui.button("A", Agree)]).padding(20.0).background(ui.Surface)]).centered().grow(1.0).background(ui.Pixel(draw.rgba(0, 0, 0, 128))).modal();
   let lay = laid(ui.stack([page, dialog]));
   return test.assert_eq(down_up(lay, 10, 10) + " " + down_up(lay, 100, 200), "none ok0");
 }
@@ -1003,11 +1019,11 @@ function test_animating_gives_frames(): test.TestOutcome {
 // A button with no fill has the color `action` of the theme, which is the
 // primary color in the themes of the module.
 function test_button_labels_take_the_action_color(): test.TestOutcome {
-  let role = (e: ui.El[Msg]): i32 => e.kids[0].ink;
-  let roles = [role(ui.button("A", Agree)), role(ui.outlined_button("A", Agree)), role(ui.text_button("A", Agree))] == [ui.ON_PRIMARY, ui.ACTION, ui.ACTION];
+  let role = (e: ui.El[Msg]): ui.Color => e.kids[0].ink;
+  let roles = [role(ui.button("A", Agree)), role(ui.outlined_button("A", Agree)), role(ui.text_button("A", Agree))] == [ui.OnPrimary, ui.Action, ui.Action];
   let same = [ui.theme(true), ui.theme(false), ui.seeded(draw.rgb(90, 87, 165), true), ui.seeded(draw.rgb(90, 87, 165), false)].all((t: ui.Theme): bool => t.action == t.primary);
   let plain = ui.Theme { ...ui.theme(true), action: draw.rgb(255, 255, 255) };
-  return test.assert_eq(roles && same && plain.color(ui.ACTION) == draw.rgb(255, 255, 255) && plain.color(ui.PRIMARY) == ui.theme(true).primary, true);
+  return test.assert_eq(roles && same && plain.color(ui.Action) == draw.rgb(255, 255, 255) && plain.color(ui.Primary) == ui.theme(true).primary, true);
 }
 
 function test_theme_follows_the_system(): test.TestOutcome {
@@ -1039,7 +1055,7 @@ function test_text_follows_the_font_scale(): test.TestOutcome {
   // At twice the font size, "AAA" at 10 sp is 36 pixels wide and 20 high.
   // A size in dp does not change.
   let big = ui.Screen { ...screen(), font: 2.0 };
-  let lay = laid_on(ui.column([label("AAA"), ui.box().width(10.0).height(10.0).background(ui.PRIMARY)]), big, ui.no_focus());
+  let lay = laid_on(ui.column([label("AAA"), ui.box().width(10.0).height(10.0).background(ui.Primary)]), big, ui.no_focus());
   let s = sim.scaled(sim.start(new_counter(), counter(), fonts(), 200, 400, 1.0), 1.5);
   return test.assert_eq(boxes(lay.nodes) + " " + s.shell.host.screen.font.to_string(), "0,0,36,20 0,20,10,10 1.5");
 }
@@ -1780,7 +1796,9 @@ function main(): i32 {
   r = r.it("an italic text takes the face for italic text", test_italic_text);
   r = r.it("a column aligns and justifies its elements", test_column_alignment);
   r = r.it("a row shares its room by the weights", test_row_shares_the_room);
-  r = r.it("STRETCH gives each element the whole width", test_stretch);
+  r = r.it("a stretched column gives each element the whole width", test_stretch);
+  r = r.it("the last call that places the elements holds", test_the_last_placement_holds);
+  r = r.it("a small pixel word is a color and not a role", test_a_pixel_is_not_a_role);
   r = r.it("a space in a row adds no height to the row", test_a_space_in_a_row_adds_no_height);
   r = r.it("a row that hugs its height ignores an element that grows across it", test_a_row_that_hugs_ignores_what_grows_across_it);
   r = r.it("a column that hugs its height gives no room to an element that grows", test_a_column_that_hugs_gives_no_room_to_what_grows);
@@ -1789,7 +1807,7 @@ function main(): i32 {
   r = r.it("a fitted text gets smaller to fit its room", test_a_text_fits);
   r = r.it("a labelled checkbox shows its text", test_a_labelled_checkbox);
   r = r.it("a stack puts its elements one over the other", test_stack);
-  r = r.it("the role ERROR takes the error color of the theme", test_the_error_role);
+  r = r.it("the role Error takes the error color of the theme", test_the_error_role);
   r = r.it("a text wraps and clamps", test_text_wraps);
   r = r.it("a right-to-left text reads from the right", test_right_to_left_text);
   r = r.it("a frame takes a fallback font for a character of its text", test_a_frame_covers_its_text);

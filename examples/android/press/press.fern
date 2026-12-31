@@ -494,7 +494,7 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   for c in controls(m, p) {
     body = body.append(c);
   }
-  let actions = ui.row([ui.outlined_button("Share", Msg.Share), ui.button("Save", Msg.Save)]).spaced(12.0).justified(ui.END).padding_xy(16.0, 8.0).wide();
+  let actions = ui.row([ui.outlined_button("Share", Msg.Share), ui.button("Save", Msg.Save)]).spaced(12.0).justified(ui.End).padding_xy(16.0, 8.0).wide();
   let page: ui.El[Msg][] = [ui.app_bar(p.name, Some(Close), []), ui.column(body).spaced(12.0).padding_xy(16.0, 8.0).wide().scroll("settings").grow(1.0), actions];
   if m.note.len() > 0 {
     page = page.append(ui.snackbar(m.note, "OK", Dismiss));
@@ -505,11 +505,11 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
 function welcome(m: Model): ui.El[Msg] {
   let kids: ui.El[Msg][] = [
     ui.text("Make images smaller").sized(28.0).weighted(500).wrapped(),
-    ui.text("Open a photo, choose a format and a quality, and compare the result with the original before you save it. Nothing leaves the phone.").colored(ui.MUTED).wrapped(),
+    ui.text("Open a photo, choose a format and a quality, and compare the result with the original before you save it. Nothing leaves the phone.").colored(ui.Muted).wrapped(),
     ui.button("Open an image", Open),
   ];
   if m.note.len() > 0 {
-    kids = kids.append(ui.text(m.note).colored(ui.ERROR).wrapped());
+    kids = kids.append(ui.text(m.note).colored(ui.Error).wrapped());
   }
   return ui.column([ui.app_bar("Press", None, []), ui.column(kids).spaced(20.0).padding(24.0).wide()]).wide().tall();
 }
@@ -527,15 +527,15 @@ function comparison(m: Model, p: Picked, s: ui.Screen): ui.El[Msg] {
   };
   let labels = ui.row([label("Original"), ui.space(), label(after)]).padding(8.0).wide();
   let picture: ui.El[Msg] = ui.picture("compare-" + m.shown_key.to_string(), m.shown).width(w).height(h).on_slide((part: f64): Msg => Split(part)).described("Comparison of the original and the " + format_name(m.settings.format) + " image");
-  return ui.row([ui.stack([picture, labels]).width(w).height(h)]).justified(ui.CENTER).wide();
+  return ui.row([ui.stack([picture, labels]).width(w).height(h)]).justified(ui.Center).wide();
 }
 
 function label(t: string): ui.El[Msg] {
-  return ui.row([ui.text(t).sized(13.0).weighted(500)]).padding_xy(8.0, 4.0).background(ui.SURFACE).rounded(12.0);
+  return ui.row([ui.text(t).sized(13.0).weighted(500)]).padding_xy(8.0, 4.0).background(ui.Surface).rounded(12.0);
 }
 
 function facts(m: Model, p: Picked): ui.El[Msg] {
-  let original: ui.El[Msg] = ui.text("Original: " + size_text(p.bytes) + " · " + dims(p.image.width, p.image.height) + frames_text(p.frames.len())).colored(ui.MUTED);
+  let original: ui.El[Msg] = ui.text("Original: " + size_text(p.bytes) + " · " + dims(p.image.width, p.image.height) + frames_text(p.frames.len())).colored(ui.Muted);
   let busy = if m.busy || m.done != m.generation { " · updating" } else { "" };
   let result: ui.El[Msg] = match m.output {
     Some(out) => ui.text(output_name(out) + ": " + size_text(out.bytes.len()) + " · " + dims(out.width, out.height) + frames_text(out.frames) + " · " + change_text(p.bytes, out.bytes.len()) + busy).weighted(500),
@@ -544,7 +544,7 @@ function facts(m: Model, p: Picked): ui.El[Msg] {
   let lines = [result.wrapped(), original.wrapped()];
   if let Some(out) = m.output {
     if out.bytes.len() > p.bytes && m.done == m.generation {
-      lines = lines.append(ui.text("The result is bigger than the original. " + smaller_hint(m.settings)).colored(ui.ERROR).wrapped());
+      lines = lines.append(ui.text("The result is bigger than the original. " + smaller_hint(m.settings)).colored(ui.Error).wrapped());
     }
   }
   return ui.column(lines).spaced(4.0).wide();
@@ -577,7 +577,7 @@ function controls(m: Model, p: Picked): ui.El[Msg][] {
   let out: ui.El[Msg][] = [];
   if animated(p) {
     let note = if animates(s.format) { "Press keeps the " + p.frames.len().to_string() + " frames of the animation." } else { format_name(s.format) + " has no animation, so Press keeps the first frame." };
-    out = out.append(ui.text(note).colored(ui.MUTED).wrapped());
+    out = out.append(ui.text(note).colored(ui.Muted).wrapped());
   }
   if s.format == JPEG || s.format == WEBP && !s.lossless {
     out = out.append(named_slider("Quality", s.quality.to_string(), (s.quality - 1) as f64 / 99.0, (part: f64): Msg => Quality(part)));
@@ -589,13 +589,13 @@ function controls(m: Model, p: Picked): ui.El[Msg][] {
     out = out.append(ui.labelled_checkbox(s.lossless, "Lossless", Lossless));
   }
   if s.format == PNG {
-    out = out.append(ui.text("PNG keeps each pixel. A smaller size makes the file smaller.").colored(ui.MUTED).wrapped());
+    out = out.append(ui.text("PNG keeps each pixel. A smaller size makes the file smaller.").colored(ui.Muted).wrapped());
   }
   if s.format == QOI {
-    out = out.append(ui.text("QOI keeps each pixel, and encodes and decodes fast. The gallery cannot show QOI, so Press saves it to Download/Press.").colored(ui.MUTED).wrapped());
+    out = out.append(ui.text("QOI keeps each pixel, and encodes and decodes fast. The gallery cannot show QOI, so Press saves it to Download/Press.").colored(ui.Muted).wrapped());
   }
   if s.format == JXL {
-    out = out.append(ui.text("JPEG XL here keeps each pixel. The gallery cannot show JPEG XL, so Press saves it to Download/Press.").colored(ui.MUTED).wrapped());
+    out = out.append(ui.text("JPEG XL here keeps each pixel. The gallery cannot show JPEG XL, so Press saves it to Download/Press.").colored(ui.Muted).wrapped());
   }
   if s.format == GIF {
     out = out.append(named_slider("Colours", s.colors.to_string(), (s.colors - 2) as f64 / 254.0, (part: f64): Msg => Colors(part)));
@@ -607,7 +607,7 @@ function controls(m: Model, p: Picked): ui.El[Msg][] {
 }
 
 function named_slider(name: string, value: string, part: f64, slide: (f64) => Msg): ui.El[Msg] {
-  let head: ui.El[Msg] = ui.row([ui.text(name).weighted(500), ui.space().grow(1.0), ui.text(value).colored(ui.MUTED)]).wide();
+  let head: ui.El[Msg] = ui.row([ui.text(name).weighted(500), ui.space().grow(1.0), ui.text(value).colored(ui.Muted)]).wide();
   return ui.column([head, ui.slider(part, slide).described(name)]).wide();
 }
 

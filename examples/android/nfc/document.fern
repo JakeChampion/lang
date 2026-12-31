@@ -300,7 +300,7 @@ function action[M](m: Model, lift: (Msg) => M): ui.El[M] {
 function result[M](p: passport.Passport): ui.El[M] {
   let kids: ui.El[M][] = [ui.text("Passport").weighted(500)];
   for line in lines(p) {
-    kids = kids.append(ui.text(line).sized(14.0).colored(ui.MUTED).wrapped());
+    kids = kids.append(ui.text(line).sized(14.0).colored(ui.Muted).wrapped());
   }
   return ui.card(kids).spaced(8.0).wide();
 }
@@ -312,7 +312,7 @@ function entry[M](name: string, label: string, value: string, typed: (string) =>
   if value.len() == 0 {
     return field;
   }
-  return ui.column([ui.text(label).sized(13.0).colored(ui.MUTED), field]).spaced(4.0).wide();
+  return ui.column([ui.text(label).sized(13.0).colored(ui.Muted), field]).spaced(4.0).wide();
 }
 
 // The screen of the tab. `ready` is true while the reader mode of the
@@ -320,15 +320,15 @@ function entry[M](name: string, label: string, value: string, typed: (string) =>
 // tab.
 pub function view[M](m: Model, ready: bool, lift: (Msg) => M): ui.El[M] {
   let rows: ui.El[M][] = [
-    ui.text("Type three fields from the two lines of letters at the bottom of the photo page. They are the key to the chip.").colored(ui.MUTED).wrapped(),
+    ui.text("Type three fields from the two lines of letters at the bottom of the photo page. They are the key to the chip.").colored(ui.Muted).wrapped(),
     entry("document", "Document number", m.number, (text: string): M => lift(Number(text))),
     entry("birth", "Date of birth, YYMMDD", m.birth, (text: string): M => lift(Birth(text))),
     entry("expiry", "Date of expiry, YYMMDD", m.expiry, (text: string): M => lift(Expiry(text))),
   ];
   if !ready {
-    rows = rows.append(ui.text("This phone has no NFC, or NFC is off.").colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text("This phone has no NFC, or NFC is off.").colored(ui.Muted).wrapped());
   } else if keys(m).is_none() {
-    rows = rows.append(ui.text("A date has six digits: the year, the month and the day.").sized(14.0).colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text("A date has six digits: the year, the month and the day.").sized(14.0).colored(ui.Muted).wrapped());
   } else {
     rows = rows.append(action(m, lift));
   }

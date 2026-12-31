@@ -271,11 +271,11 @@ pub function changes(config: api.PlayerConfig, draft: Map[string, string]): Resu
 }
 
 function named_field[M](field: Field, caption: string, action: string, choose: (string) => M): ui.El[M] {
-  let description: ui.El[M] = ui.column([ui.text[M](field.label), ui.text[M](caption).colored(ui.MUTED).clamped(2)]).wide().spaced(4.0);
+  let description: ui.El[M] = ui.column([ui.text[M](field.label), ui.text[M](caption).colored(ui.Muted).clamped(2)]).wide().spaced(4.0);
   if let PlayerInfo = field.kind {
     return description;
   }
-  return ui.row([description, ui.text_button("Choose", choose(field.key)).described(action)]).aligned(ui.CENTER).spaced(6.0);
+  return ui.row([description, ui.text_button("Choose", choose(field.key)).described(action)]).aligned(ui.Center).spaced(6.0);
 }
 
 function field_view[M](field: Field, value: string, edit: (string, string) => M): ui.El[M] {
@@ -285,17 +285,17 @@ function field_view[M](field: Field, value: string, edit: (string, string) => M)
     let yes = if let ClockFormat = field.kind { "24" } else { "1" };
     let no = if let ClockFormat = field.kind { "12" } else { "0" };
     let on = value == yes;
-    return ui.row([ui.text[M](label).wide(), ui.toggle(on, label, edit(key, if on { no } else { yes }))]).aligned(ui.CENTER).height(48.0);
+    return ui.row([ui.text[M](label).wide(), ui.toggle(on, label, edit(key, if on { no } else { yes }))]).aligned(ui.Center).height(48.0);
   }
   if let Brightness | Limit = field.kind {
     let max = if let Limit = field.kind { 16 } else { 100 };
     let at = value.parse[i32]().unwrap_or(max).min(max).max(0);
-    let head: ui.El[M][] = [ui.text[M](label).wide(), ui.text[M](value).colored(ui.MUTED)];
+    let head: ui.El[M][] = [ui.text[M](label).wide(), ui.text[M](value).colored(ui.Muted)];
     if (key == "dayDisplayBrightness" || key == "nightDisplayBrightness") && value != "auto" {
       head = head.append(ui.text_button("Auto", edit(key, "auto")));
     }
     return ui.column([
-      ui.row(head).aligned(ui.CENTER).spaced(6.0),
+      ui.row(head).aligned(ui.Center).spaced(6.0),
       ui.slider(at as f64 / (max as f64), (part: f64): M => edit(field.key, ((part * (max as f64) + 0.5) as i32).to_string())).described(field.label),
     ]).wide();
   }
@@ -348,7 +348,7 @@ function light_field[M](field: Field, value: string, choose: (string) => M): ui.
   if let Some(colour) = light_colour.parse(value) {
     row = row.append(light_colour.swatch[M](colour).width(32.0).height(32.0));
   }
-  return ui.row(row.append(ui.text_button("Choose", choose(field.key)).described("Choose " + field.label))).aligned(ui.CENTER).spaced(6.0);
+  return ui.row(row.append(ui.text_button("Choose", choose(field.key)).described("Choose " + field.label))).aligned(ui.Center).spaced(6.0);
 }
 
 pub function alarms(config: api.PlayerConfig, draft: Map[string, string]): Option[json.JsonValue[]] {
@@ -423,10 +423,10 @@ pub function controls[M](config: api.PlayerConfig, draft: Map[string, string], c
     }
   }
   if config.timezone.len() > 0 {
-    out = out.append(ui.text[M]("Time zone · " + config.timezone).colored(ui.MUTED));
+    out = out.append(ui.text[M]("Time zone · " + config.timezone).colored(ui.Muted));
   }
   if config.version.len() > 0 {
-    out = out.append(ui.text[M]("Yoto OS · " + config.version).colored(ui.MUTED));
+    out = out.append(ui.text[M]("Yoto OS · " + config.version).colored(ui.Muted));
   }
   return out;
 }

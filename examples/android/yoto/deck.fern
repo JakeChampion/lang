@@ -3738,12 +3738,12 @@ function ready_downloads(s: offline.State): i32 {
 // A note of the app. A note that tells of a fault has the color of an
 // error.
 function notice(m: Model, note: string): ui.El[Msg] {
-  return ui.text[Msg](note).colored(if note == m.fault { ui.ERROR } else { ui.MUTED });
+  return ui.text[Msg](note).colored(if note == m.fault { ui.Error } else { ui.Muted });
 }
 
 // Buttons side by side. The buttons that do not fit go on the next line.
 function actions_row(buttons: ui.El[Msg][]): ui.El[Msg] {
-  return ui.row(buttons).spaced(4.0).aligned(ui.CENTER).wrapped().wide();
+  return ui.row(buttons).spaced(4.0).aligned(ui.Center).wrapped().wide();
 }
 
 function heading(title: string): ui.El[Msg] {
@@ -3752,14 +3752,14 @@ function heading(title: string): ui.El[Msg] {
 
 // The bar at the top of a tab, with the name of the tab.
 function title_bar(title: string, actions: ui.El[Msg][]): ui.El[Msg] {
-  return ui.row([look_ui.title[Msg](title, 21.0, 165.0)].concat(actions)).aligned(ui.CENTER).spaced(4.0).height(56.0).wide();
+  return ui.row([look_ui.title[Msg](title, 21.0, 165.0)].concat(actions)).aligned(ui.Center).spaced(4.0).height(56.0).wide();
 }
 
 // The bar at the top of a screen that a back arrow leaves.
 function back_bar(title: string, back: Msg, actions: ui.El[Msg][]): ui.El[Msg] {
   let room = if actions.len() > 0 { 150.0 } else { 270.0 };
-  let arrow: ui.El[Msg] = ui.tinted("back", ui.INK, icons.back).mirrored(icons.forward).width(48.0).height(48.0).on_tap(back).described("Back");
-  return ui.row([arrow, look_ui.title[Msg](title, 21.0, room)].concat(actions)).aligned(ui.CENTER).spaced(4.0).padding_xy(4.0, 0.0).height(64.0).wide();
+  let arrow: ui.El[Msg] = ui.tinted("back", ui.Ink, icons.back).mirrored(icons.forward).width(48.0).height(48.0).on_tap(back).described("Back");
+  return ui.row([arrow, look_ui.title[Msg](title, 21.0, room)].concat(actions)).aligned(ui.Center).spaced(4.0).padding_xy(4.0, 0.0).height(64.0).wide();
 }
 
 // A screen over the tabs: a bar with a back arrow, then `rows`. The rows
@@ -3793,12 +3793,12 @@ function sign_in(m: Model): ui.El[Msg] {
     return ui.card(actions).spaced(12.0).wide();
   }
   let items: ui.El[Msg][] = [
-    ui.text("Works with Yoto").sized(16.0).colored(ui.MUTED),
+    ui.text("Works with Yoto").sized(16.0).colored(ui.Muted),
     ui.text("Connect your account to see your players and library.").sized(20.0).weighted(600),
   ];
   if !m.busy {
     items = items.append(ui.text("Yoto client ID").weighted(500));
-    items = items.append(ui.text("Story Deck signs in with your own Yoto developer client. Paste the client ID from the Yoto developer dashboard.").colored(ui.MUTED));
+    items = items.append(ui.text("Story Deck signs in with your own Yoto developer client. Paste the client ID from the Yoto developer dashboard.").colored(ui.Muted));
     items = items.append(ui.field("client", m.client, "Client ID").on_edit((text: string): Msg => EditClient(text)).on_submit(Msg.Connect));
     items = items.append(ui.button("Connect to Yoto", Msg.Connect));
   }
@@ -3821,12 +3821,12 @@ function player_row(player: api.Player, active: bool): ui.El[Msg] {
   }
   let label = ui.column[Msg]([
     ui.text(player.name).sized(17.0).weighted(600).clamped(1),
-    ui.text(state).colored(ui.MUTED),
+    ui.text(state).colored(ui.Muted),
   ]).spaced(4.0).wide().on_tap(SelectPlayer(player.id)).described(player.name + ", " + state);
   let gear = ui.text_button("Settings", OpenSettings(player)).described("Settings for " + player.name);
-  let row = ui.card([ui.row([label, gear]).aligned(ui.CENTER).spaced(8.0)]).wide();
+  let row = ui.card([ui.row([label, gear]).aligned(ui.Center).spaced(8.0)]).wide();
   if active {
-    row = row.border(ui.PRIMARY, 1.0);
+    row = row.border(ui.Primary, 1.0);
   }
   return ui.column([row]).padding_xy(0.0, 4.0).wide();
 }
@@ -3843,7 +3843,7 @@ function playing_info(m: Model): ui.El[Msg][] {
     return [];
   }
   let state = if playback.state == "paused" { "Paused" } else { "Playing" };
-  let items: ui.El[Msg][] = [ui.text(state).colored(ui.PRIMARY).weighted(600)];
+  let items: ui.El[Msg][] = [ui.text(state).colored(ui.Primary).weighted(600)];
   let any_title = "";
   for card in m.cards {
     if card.id == playback.card {
@@ -3856,12 +3856,12 @@ function playing_info(m: Model): ui.El[Msg][] {
     items = items.append(ui.text(any_title).sized(17.0).weighted(600).clamped(2));
   }
   if detail.len() > 0 && detail != any_title {
-    items = items.append(ui.text(detail).colored(ui.MUTED).clamped(2));
+    items = items.append(ui.text(detail).colored(ui.Muted).clamped(2));
   }
   let details = ui.column(items).spaced(4.0).wide();
   let address = player_art(m, playback);
   if address.len() > 0 {
-    return [ui.row([art(m.shelf, address, 52.0), details]).aligned(ui.CENTER).spaced(12.0)];
+    return [ui.row([art(m.shelf, address, 52.0), details]).aligned(ui.Center).spaced(12.0)];
   }
   return [details];
 }
@@ -3881,13 +3881,13 @@ function dim_control(m: Model): ui.El[Msg][] {
     return [ui.labelled_checkbox(false, "Dim night display to 5% over 2 minutes", ToggleDim)];
   };
   if d.player.id != player.id {
-    return [ui.text[Msg]("The night display of " + d.player.name + " goes dim. Stop it there first.").colored(ui.MUTED)];
+    return [ui.text[Msg]("The night display of " + d.player.name + " goes dim. Stop it there first.").colored(ui.Muted)];
   }
   let state = "Reading the night display brightness…";
   if d.config.is_some() {
     state = if d.sent >= d.steps { "Night display at " + dim_percent(d) + "%. Clear the box to restore it." } else { "Night display at " + dim_percent(d) + "%, going to " + DIM_TARGET.to_string() + "%" };
   }
-  return [ui.labelled_checkbox(true, "Dim night display to 5% over 2 minutes", ToggleDim), ui.text[Msg](state).colored(ui.MUTED)];
+  return [ui.labelled_checkbox(true, "Dim night display to 5% over 2 minutes", ToggleDim), ui.text[Msg](state).colored(ui.Muted)];
 }
 
 function player_controls(m: Model): ui.El[Msg][] {
@@ -3913,11 +3913,11 @@ function player_list(m: Model): ui.El[Msg] {
   let label = if m.on_phone { "This phone, selected" } else { "This phone" };
   let names: ui.El[Msg][] = [ui.text("This phone").sized(17.0).weighted(600)];
   if m.on_phone {
-    names = names.append(ui.text("Selected").colored(ui.MUTED));
+    names = names.append(ui.text("Selected").colored(ui.Muted));
   }
   let handset = ui.card(names).spaced(4.0).wide().on_tap(SelectPhone).described(label);
   if m.on_phone {
-    handset = handset.border(ui.PRIMARY, 1.0);
+    handset = handset.border(ui.Primary, 1.0);
   }
   let picker = ui.space[Msg]();
   if m.players.len() > 0 {
@@ -3925,7 +3925,7 @@ function player_list(m: Model): ui.El[Msg] {
     let id = m.selected;
     picker = ui.list("players", players.len(), 96.0, (i: i32): ui.El[Msg] => player_row(players[i], id == players[i].id));
   } else if m.library_loaded {
-    picker = ui.text[Msg]("No players linked to this account.").colored(ui.MUTED);
+    picker = ui.text[Msg]("No players linked to this account.").colored(ui.Muted);
   }
   return ui.column([handset, picker].concat(player_controls(m))).spaced(10.0).wide().tall();
 }
@@ -3953,7 +3953,7 @@ function setting_choices(m: Model, key: string): ui.El[Msg] {
   let rows: ui.El[Msg][] = [];
   for item in settings.choices(key) {
     let action = ChooseSettingValue(item.value);
-    let row = ui.card([ui.row([ui.radio(current == item.value, item.label, action), ui.text[Msg](item.label).wide()]).aligned(ui.CENTER)]).wide().on_tap(action).described(item.label);
+    let row = ui.card([ui.row([ui.radio(current == item.value, item.label, action), ui.text[Msg](item.label).wide()]).aligned(ui.Center)]).wide().on_tap(action).described(item.label);
     rows = rows.append(row);
   }
   if settings.is_shortcut(key) {
@@ -3976,22 +3976,22 @@ function shortcut_tracks(m: Model, id: string): ui.El[Msg] {
       }
     }
     if tracks.len() > 0 {
-      rows = rows.append(ui.text[Msg]("Choose where the shortcut starts").colored(ui.MUTED));
+      rows = rows.append(ui.text[Msg]("Choose where the shortcut starts").colored(ui.Muted));
       rows = rows.append(ui.list("shortcut-tracks:" + id, tracks.len(), 64.0, (at: i32): ui.El[Msg] => {
         let i = tracks[at];
         let track = card.tracks[i];
         let labels: ui.El[Msg][] = [ui.text[Msg](track.title).clamped(2).weighted(600)];
         if track.chapter.len() > 0 && track.chapter != track.title {
-          labels = labels.append(ui.text[Msg](track.chapter).clamped(1).colored(ui.MUTED));
+          labels = labels.append(ui.text[Msg](track.chapter).clamped(1).colored(ui.Muted));
         }
         return ui.column(labels).padding_xy(12.0, 6.0).wide().on_tap(PickShortcutTrack(i)).described(track.title);
       }));
     } else if p.working {
-      rows = rows.append(ui.text[Msg]("Loading tracks…").colored(ui.MUTED));
+      rows = rows.append(ui.text[Msg]("Loading tracks…").colored(ui.Muted));
     } else if p.note.len() > 0 {
       rows = rows.append(notice(m, p.note)).append(ui.text_button("Try again", PickSettingCard(id)));
     } else {
-      rows = rows.append(ui.text[Msg]("Yoto did not provide tracks for a shortcut on this card.").colored(ui.MUTED));
+      rows = rows.append(ui.text[Msg]("Yoto did not provide tracks for a shortcut on this card.").colored(ui.Muted));
     }
   }
   return page("Shortcut start", BackToSettings, [], rows, "");
@@ -4024,7 +4024,7 @@ function alarm_controls(m: Model, config: api.PlayerConfig): ui.El[Msg][] {
       }
     }
     let remove = ui.text_button("Remove", EditAlarm(settings.Remove(i))).described("Remove " + name.to_lower());
-    rows = rows.append(ui.row([ui.text[Msg](caption).wide().clamped(2)].concat(controls).append(remove)).aligned(ui.CENTER).spaced(6.0));
+    rows = rows.append(ui.row([ui.text[Msg](caption).wide().clamped(2)].concat(controls).append(remove)).aligned(ui.Center).spaced(6.0));
   }
   if alarms.len() < 10 {
     let days = d.get("alarm-days").unwrap_or("1111111");
@@ -4032,10 +4032,10 @@ function alarm_controls(m: Model, config: api.PlayerConfig): ui.El[Msg][] {
     let choose = if card.len() > 0 { card } else { "Choose a card" };
     rows = rows.concat([
       ui.text[Msg]("New alarm").weighted(600),
-      ui.text[Msg]("Time, as hours and minutes (07:00)").colored(ui.MUTED),
+      ui.text[Msg]("Time, as hours and minutes (07:00)").colored(ui.Muted),
       ui.field[Msg]("alarm-time", d.get("alarm-time").unwrap_or("07:00"), "HH:MM").on_edit((value: string): Msg => EditSetting("alarm-time", value)),
       settings.time_steps("Alarm time", d.get("alarm-time").unwrap_or("07:00"), (time: string): Msg => EditSetting("alarm-time", time)),
-      ui.text[Msg]("Volume, from 0 to 8").colored(ui.MUTED),
+      ui.text[Msg]("Volume, from 0 to 8").colored(ui.Muted),
       ui.field[Msg]("alarm-volume", d.get("alarm-volume").unwrap_or("5"), "0 to 8").on_edit((value: string): Msg => EditSetting("alarm-volume", value)),
       ui.tabs[Msg](["Every day", "Weekdays", "Weekend"], if days == "1111100" { 1 } else if days == "0000011" { 2 } else { 0 }, (at: i32): Msg => EditSetting("alarm-days", ["1111111", "1111100", "0000011"][at])),
       actions_row([ui.outlined_button(choose, ChooseAlarmCard), ui.button("Add alarm", EditAlarm(settings.Add))]),
@@ -4073,7 +4073,7 @@ function settings_panel(m: Model, player: api.Player, screen: ui.Screen): ui.El[
   let items: ui.El[Msg][] = [];
   if p.working {
     let working = if p.config.is_some() { "Saving settings…" } else { "Loading settings…" };
-    items = items.append(ui.text(working).colored(ui.MUTED));
+    items = items.append(ui.text(working).colored(ui.Muted));
   }
   if m.note.len() > 0 && m.busy {
     items = items.append(notice(m, m.note));
@@ -4081,7 +4081,7 @@ function settings_panel(m: Model, player: api.Player, screen: ui.Screen): ui.El[
   if p.note.len() > 0 {
     items = items.append(notice(m, p.note));
     if p.note.starts_with("Yoto denied access") && !m.busy {
-      items = items.append(ui.text("Enable player management for your Yoto client, then reconnect.").colored(ui.MUTED));
+      items = items.append(ui.text("Enable player management for your Yoto client, then reconnect.").colored(ui.Muted));
       items = items.append(ui.text_button("Reconnect", Msg.Connect));
     } else if p.note.starts_with("Alarms changed") && !m.busy {
       items = items.append(ui.text_button("Reload settings", OpenSettings(player)));
@@ -4127,7 +4127,7 @@ function phone_controls(m: Model): ui.El[Msg][] {
     target_button(m),
   ]).wide();
   let leading = if address.len() > 0 { [art(m.shelf, address, 44.0).on_tap(OpenNowPlaying).described("Artwork for " + title), link] } else { [link] };
-  return [ui.row(leading.concat(buttons)).aligned(ui.CENTER).spaced(6.0)];
+  return [ui.row(leading.concat(buttons)).aligned(ui.Center).spaced(6.0)];
 }
 
 function playback_bar(m: Model): ui.El[Msg][] {
@@ -4146,7 +4146,7 @@ function playback_bar(m: Model): ui.El[Msg][] {
   return [ui.card([ui.row([
     ui.column([ui.text[Msg](title).wide().clamped(2).on_tap(OpenNowPlaying).described("Open now playing"), target_button(m)]).wide(),
     ui.outlined_button(if paused { "Resume" } else { "Pause" }, Control(if paused { api.Resume } else { api.Pause })),
-  ]).spaced(8.0).aligned(ui.CENTER)]).wide()];
+  ]).spaced(8.0).aligned(ui.Center)]).wide()];
 }
 
 function playback_time(ms: i64): string {
@@ -4169,21 +4169,21 @@ function phone_now_playing(m: Model, screen: ui.Screen): ui.El[Msg][] {
     let action = if cover.len() > 0 { "Show card cover" } else { "Show small track icon" };
     rows = rows.append(ui.column([
       picture,
-      ui.text[Msg](action).colored(ui.ACTION),
+      ui.text[Msg](action).colored(ui.Action),
     ]).spaced(6.0).centered().wide().on_tap(RestoreTrackArtwork).described(action));
   } else if cover.len() > 0 {
     rows = rows.append(ui.row([art(m.shelf, cover, size)]).centered().wide());
   }
   let labels: ui.El[Msg][] = [
-    ui.text[Msg](s.title).sized(16.0).colored(ui.MUTED),
+    ui.text[Msg](s.title).sized(16.0).colored(ui.Muted),
     ui.text[Msg](track.title).sized(23.0).weighted(650),
   ];
   if expanded.is_none() && icon.len() > 0 {
     let ready = if let Some(Some(_)) = m.shelf.covers.get(icon) { true } else { false };
     if ready {
-      labels = labels.append(ui.text("Enlarge track artwork").sized(13.0).colored(ui.ACTION));
+      labels = labels.append(ui.text("Enlarge track artwork").sized(13.0).colored(ui.Action));
     }
-    let title = ui.row([art(m.shelf, icon, 44.0), ui.column(labels).spaced(4.0).wide()]).aligned(ui.CENTER).spaced(12.0).wide();
+    let title = ui.row([art(m.shelf, icon, 44.0), ui.column(labels).spaced(4.0).wide()]).aligned(ui.Center).spaced(12.0).wide();
     if ready {
       let pixels = (size * screen.d).round() as i32;
       title = title.on_tap(EnlargeTrackArtwork(icon, pixels)).described("Enlarge track artwork");
@@ -4195,7 +4195,7 @@ function phone_now_playing(m: Model, screen: ui.Screen): ui.El[Msg][] {
   if s.duration > 0i64 {
     let duration = s.duration;
     rows = rows.append(ui.slider(s.elapsed as f64 / (duration as f64), (at: f64): Msg => PhoneSeek((at * (duration as f64)) as i64)).described("Track position"));
-    rows = rows.append(ui.text(playback_time(s.elapsed) + " / " + playback_time(duration)).colored(ui.MUTED));
+    rows = rows.append(ui.text(playback_time(s.elapsed) + " / " + playback_time(duration)).colored(ui.Muted));
   }
   let paused = match s.phase { phone.Paused => true, _ => false };
   let play = ui.button(if paused { "Resume" } else { "Pause" }, PhoneControl(if paused { api.Resume } else { api.Pause })).height(56.0);
@@ -4212,7 +4212,7 @@ function phone_now_playing(m: Model, screen: ui.Screen): ui.El[Msg][] {
   }
   rows = rows.append(actions_row(more));
   let index = [75, 100, 125, 150, 200].position((rate: i32): bool => rate == s.rate).unwrap_or(1);
-  rows = rows.append(ui.text[Msg]("Playback speed").colored(ui.MUTED));
+  rows = rows.append(ui.text[Msg]("Playback speed").colored(ui.Muted));
   return rows.append(ui.tabs(["0.75×", "1×", "1.25×", "1.5×", "2×"], index, (i: i32): Msg => PhoneRate([75, 100, 125, 150, 200][i])));
 }
 
@@ -4237,7 +4237,7 @@ function device_transport(m: Model, state: player_status.Playback, play: ui.El[M
     }
   }
   return [
-    ui.text[Msg](playback_time(state.position as i64 * 1000i64) + " / " + playback_time(state.duration as i64 * 1000i64)).colored(ui.MUTED),
+    ui.text[Msg](playback_time(state.position as i64 * 1000i64) + " / " + playback_time(state.duration as i64 * 1000i64)).colored(ui.Muted),
     ui.row(tracks).spaced(6.0).centered().wide(),
     ui.row([ui.text_button("Back 15 s", Control(rewind)), ui.text_button("Forward 30 s", Control(forward))]).spaced(6.0).centered().wide(),
   ];
@@ -4263,7 +4263,7 @@ function device_controls(m: Model): ui.El[Msg][] {
       }
       rows = rows.append(actions_row(more));
       if state.sleep > 0 {
-        rows = rows.append(ui.text("Player timer · " + playback_time(state.sleep as i64 * 1000i64) + " left").colored(ui.MUTED));
+        rows = rows.append(ui.text("Player timer · " + playback_time(state.sleep as i64 * 1000i64) + " left").colored(ui.Muted));
       }
     }
     rows = rows.concat([
@@ -4289,7 +4289,7 @@ function device_controls(m: Model): ui.El[Msg][] {
     }
   }
   if status.len() > 0 {
-    rows = rows.append(ui.text[Msg](status.join(" · ")).colored(ui.MUTED));
+    rows = rows.append(ui.text[Msg](status.join(" · ")).colored(ui.Muted));
   }
   if can_control(m) {
     rows = rows.append(ui.text_button("Refresh player status", OpenNowPlaying));
@@ -4311,7 +4311,7 @@ function art(shelf: Shelf, address: string, size: f64): ui.El[Msg] {
   if let Some(Some(image)) = shelf.covers.get(address) {
     return ui.picture(address, image.image).width(size).height(size).rounded(8.0);
   }
-  return ui.box[Msg]().width(size).height(size).rounded(8.0).background(ui.TRACK);
+  return ui.box[Msg]().width(size).height(size).rounded(8.0).background(ui.Track);
 }
 
 function play_button(title: string, command: api.Command): ui.El[Msg] {
@@ -4377,20 +4377,20 @@ function poster(m: Model, hit: search.Hit, size: f64, caption_height: f64): ui.E
   let (address, icon) = featured_art(m.shelf, thumb, hit_art(m, hit));
   let caption: ui.El[Msg][] = [ui.text(title).sized(16.0).weighted(600).clamped(2)];
   if subtitle.len() > 0 {
-    let text = ui.text[Msg](subtitle).colored(ui.MUTED).clamped(1);
+    let text = ui.text[Msg](subtitle).colored(ui.Muted).clamped(1);
     if hit.track >= 0 && thumb.len() > 0 && address != thumb {
       let mini = art(m.shelf, thumb, 21.0).described("Cover for " + card.title);
-      caption = caption.append(ui.row([mini, text.wide()]).aligned(ui.CENTER).spaced(4.0));
+      caption = caption.append(ui.row([mini, text.wide()]).aligned(ui.Center).spaced(4.0));
     } else {
       caption = caption.append(text);
     }
   }
   if chapter.len() > 0 {
-    caption = caption.append(ui.text(chapter).colored(ui.MUTED).clamped(1));
+    caption = caption.append(ui.text(chapter).colored(ui.Muted).clamped(1));
   }
   let excerpt = search.highlight(m.shelf.query, title + " " + subtitle + " " + chapter, metadata);
   if excerpt.len() > 0 {
-    caption = caption.append(ui.text("“" + excerpt + "”").colored(ui.PRIMARY).weighted(650).clamped(1));
+    caption = caption.append(ui.text("“" + excerpt + "”").colored(ui.Primary).weighted(650).clamped(1));
   }
   let status = offline.label(m.downloads, card.id);
   let cover = art(m.shelf, address, size);
@@ -4405,7 +4405,7 @@ function poster(m: Model, hit: search.Hit, size: f64, caption_height: f64): ui.E
     }
   }
   if status.len() > 0 {
-    let badge = ui.text[Msg](status).sized(12.0).weighted(650).colored(ui.INK).padding_xy(6.0, 3.0).rounded(6.0).background(ui.SURFACE).clamped(1);
+    let badge = ui.text[Msg](status).sized(12.0).weighted(650).colored(ui.Ink).padding_xy(6.0, 3.0).rounded(6.0).background(ui.Surface).clamped(1);
     layers = layers.append(ui.column([ui.space(), ui.row([badge]).padding(4.0)]).wide().tall());
   }
   if layers.len() > 1 {
@@ -4424,9 +4424,9 @@ function poster(m: Model, hit: search.Hit, size: f64, caption_height: f64): ui.E
     actions = actions.append(ui.text_button("Download", Download(card.id)).described("Download " + card.title));
   }
   if actions.len() > 0 {
-    items = items.append(ui.row(actions).aligned(ui.CENTER).spaced(2.0).wide());
+    items = items.append(ui.row(actions).aligned(ui.Center).spaced(2.0).wide());
   }
-  return ui.column(items).width(size).background(ui.SURFACE).rounded(10.0);
+  return ui.column(items).width(size).background(ui.Surface).rounded(10.0);
 }
 
 function poster_grid(m: Model, screen: ui.Screen, before: ui.El[Msg], pinned: ui.El[Msg], after: ui.El[Msg]): ui.El[Msg] {
@@ -4444,7 +4444,7 @@ function poster_grid(m: Model, screen: ui.Screen, before: ui.El[Msg], pinned: ui
     for j in first..last {
       tiles = tiles.append(poster(m, m.shelf.hits[j], size, caption));
     }
-    let row = ui.row(tiles).spaced(gap).aligned(ui.STRETCH).wide();
+    let row = ui.row(tiles).spaced(gap).stretched().wide();
     if label.len() > 0 {
       return ui.column([ui.text[Msg](label).sized(17.0).weighted(700).height(heading).clamped(1), row]).wide();
     }
@@ -4466,16 +4466,16 @@ function track_row(shelf: Shelf, card: api.Card, track: api.Track, ready: bool):
       items = items.append(play_button(track.title, command));
     }
   }
-  return ui.row(items).padding_xy(8.0, 2.0).aligned(ui.CENTER).spaced(10.0);
+  return ui.row(items).padding_xy(8.0, 2.0).aligned(ui.Center).spaced(10.0);
 }
 
 function card_details(m: Model, card: api.Card, screen: ui.Screen): ui.El[Msg] {
   let names = [ui.text[Msg](card.title).sized(20.0).weighted(700).clamped(4)];
   if card.creator.len() > 0 {
-    names = names.append(ui.text(card.creator).colored(ui.MUTED).clamped(2));
+    names = names.append(ui.text(card.creator).colored(ui.Muted).clamped(2));
   }
   let size = (screen.width() * 0.3).min(screen.height() * 0.2).min(160.0);
-  let items: ui.El[Msg][] = [ui.row([art(m.shelf, card.cover, size), ui.column(names).spaced(4.0).wide()]).aligned(ui.CENTER).spaced(12.0)];
+  let items: ui.El[Msg][] = [ui.row([art(m.shelf, card.cover, size), ui.column(names).spaced(4.0).wide()]).aligned(ui.Center).spaced(12.0)];
   let main: ui.El[Msg][] = [];
   if can_play_card(m, card.id) {
     main = main.append(ui.button("Play", Control(api.Play(card.id))).described("Play " + card.title));
@@ -4485,7 +4485,7 @@ function card_details(m: Model, card: api.Card, screen: ui.Screen): ui.El[Msg] {
   if offline.saved(m.downloads, card.id).is_some() {
     main = main.append(ui.text_button("Saved offline", SelectTab(2)));
   } else if offline.contains(m.downloads, card.id) {
-    main = main.append(ui.text[Msg]("Download queued").colored(ui.MUTED));
+    main = main.append(ui.text[Msg]("Download queued").colored(ui.Muted));
   } else if m.downloads.catalog.dir.len() > 0 {
     main = main.append(ui.outlined_button("Download", Download(card.id)).described("Download to phone"));
   }
@@ -4506,7 +4506,7 @@ function card_details(m: Model, card: api.Card, screen: ui.Screen): ui.El[Msg] {
   let count = card.tracks.len();
   if count == 0 {
     let note = if card.indexed { "Yoto returned no tracks for this title." } else { "Track information is unavailable or still loading." };
-    return ui.column(items.append(ui.text(note).colored(ui.MUTED))).spaced(8.0).wide().tall();
+    return ui.column(items.append(ui.text(note).colored(ui.Muted))).spaced(8.0).wide().tall();
   }
   let tracks = card.tracks;
   let ready = can_play_card(m, card.id);
@@ -4519,14 +4519,14 @@ function card_details(m: Model, card: api.Card, screen: ui.Screen): ui.El[Msg] {
 function download_row(m: Model, entry: offline.Entry): ui.El[Msg] {
   let label: ui.El[Msg][] = [ui.text[Msg](entry.title).sized(17.0).weighted(600).clamped(2)];
   if entry.creator.len() > 0 {
-    label = label.append(ui.text(entry.creator).colored(ui.MUTED).clamped(1));
+    label = label.append(ui.text(entry.creator).colored(ui.Muted).clamped(1));
   }
   if let Some(size) = m.playback_tools.trip.find((item: listening.Trip): bool => item.id == entry.id && item.bytes > 0i64) {
-    label = label.append(ui.text(size_text(size.bytes)).colored(ui.MUTED));
+    label = label.append(ui.text(size_text(size.bytes)).colored(ui.Muted));
   }
   let title = ui.column(label).wide().on_tap(OpenDownload(entry.id)).described("Tracks for " + entry.title);
   let play = ui.text_button("Play", ResumeCard(entry.id)).described("Play " + entry.title);
-  return ui.column([ui.card([ui.row([title, play]).aligned(ui.CENTER).spaced(8.0)]).wide()]).padding_xy(0.0, 4.0).wide();
+  return ui.column([ui.card([ui.row([title, play]).aligned(ui.Center).spaced(8.0)]).wide()]).padding_xy(0.0, 4.0).wide();
 }
 
 function batch_downloads(m: Model): ui.El[Msg] {
@@ -4544,17 +4544,17 @@ function batch_downloads(m: Model): ui.El[Msg] {
   }
   let estimate = picked.len().to_string() + " selected · " + (seconds / 3600i64).to_string() + " h "
     + (seconds % 3600i64 / 60i64).to_string() + " min · " + (bytes / 1048576i64).to_string() + " MB";
-  let intro: ui.El[Msg][] = [ui.text(estimate).colored(ui.MUTED)];
+  let intro: ui.El[Msg][] = [ui.text(estimate).colored(ui.Muted)];
   if picked.len() > 0 {
     intro = intro.append(ui.button("Download selected", DownloadSelected));
   }
   if unknown > 0 {
-    intro = intro.append(ui.text(unknown.to_string() + " titles have incomplete size or duration data.").colored(ui.MUTED));
+    intro = intro.append(ui.text(unknown.to_string() + " titles have incomplete size or duration data.").colored(ui.Muted));
   }
   let rows = ui.list("download-selection", cards.len(), 52.0, (at: i32): ui.El[Msg] => {
     let card = cards[at];
     let selected = m.trip_cards.get(card.id).unwrap_or(false);
-    return ui.row([ui.checkbox(selected, card.title, PickDownload(card.id)), ui.text[Msg](card.title).clamped(2).wide().on_tap(PickDownload(card.id))]).aligned(ui.CENTER);
+    return ui.row([ui.checkbox(selected, card.title, PickDownload(card.id)), ui.text[Msg](card.title).clamped(2).wide().on_tap(PickDownload(card.id))]).aligned(ui.Center);
   });
   return ui.column(intro.append(rows)).spaced(8.0).wide().tall();
 }
@@ -4564,17 +4564,17 @@ function download_controls(m: Model): ui.El[Msg][] {
   let limited = m.playback_tools.saved.wifi_only;
   let rows: ui.El[Msg][] = [ui.labelled_checkbox(limited, "Wi-Fi only", ToggleWifiOnly)];
   if limited && !m.wifi && state.queue.len() > 0 {
-    rows = rows.append(ui.text("Waiting for Wi-Fi.").colored(ui.MUTED));
+    rows = rows.append(ui.text("Waiting for Wi-Fi.").colored(ui.Muted));
   }
   if let Some(item) = offline.current(state) {
-    rows = rows.append(ui.row([ui.text[Msg](item.title).clamped(2).wide(), ui.text_button("Pause", HoldDownload(item.id)).described("Pause download for " + item.title)]).aligned(ui.CENTER));
+    rows = rows.append(ui.row([ui.text[Msg](item.title).clamped(2).wide(), ui.text_button("Pause", HoldDownload(item.id)).described("Pause download for " + item.title)]).aligned(ui.Center));
   }
   for item in state.held {
     rows = rows.append(ui.row([
       ui.text[Msg](item.title + " · Paused").clamped(2).wide(),
       ui.text_button("Resume", ContinueDownload(item.id)).described("Resume download for " + item.title),
       ui.text_button(remove_label(m, item.id, "Remove"), RemoveDownload(item.id)).described("Remove " + item.title + " from downloads"),
-    ]).aligned(ui.CENTER));
+    ]).aligned(ui.Center));
   }
   return rows;
 }
@@ -4590,7 +4590,7 @@ function pending_downloads(m: Model): ui.El[Msg] {
     if i > 0 {
       actions = actions.append(ui.text_button("Move first", FirstDownload(item.id)).described("Move " + item.title + " to the front of the downloads"));
     }
-    return ui.row(actions).aligned(ui.CENTER).wide();
+    return ui.row(actions).aligned(ui.Center).wide();
   });
 }
 
@@ -4601,7 +4601,7 @@ function download_list(m: Model): ui.El[Msg] {
   let fields: ui.El[Msg][] = [];
   let note = offline.message(m.downloads);
   if note.len() > 0 {
-    fields = fields.append(ui.text(note).colored(ui.MUTED));
+    fields = fields.append(ui.text(note).colored(ui.Muted));
   }
   if let Some(entry) = offline.saved(m.downloads, m.offline_open) {
     let title = ui.text[Msg](entry.title).sized(20.0).weighted(650).clamped(3);
@@ -4613,7 +4613,7 @@ function download_list(m: Model): ui.El[Msg] {
       let track = entry.tracks[at];
       let address = keyed_art(m, entry.id, track.chapter, track.key, track.art);
       let play = ui.text_button("Play", PlayDownload(entry.id, at)).described("Play " + track.title);
-      return ui.row([art(m.shelf, address, 44.0), ui.text[Msg](track.title).clamped(2).wide(), play]).aligned(ui.CENTER).spaced(10.0);
+      return ui.row([art(m.shelf, address, 44.0), ui.text[Msg](track.title).clamped(2).wide(), play]).aligned(ui.Center).spaced(10.0);
     });
     return ui.column([title, tools].concat(fields).append(tracks)).spaced(8.0).wide().tall();
   }
@@ -4648,10 +4648,10 @@ function download_list(m: Model): ui.El[Msg] {
     if offline.label(m.downloads, entry.id) == "Paused" {
       continue;
     }
-    fields = fields.append(ui.card([ui.text[Msg](entry.title).weighted(600), ui.text(entry.tracks[entry.failed_at].title).colored(ui.ERROR), actions_row(repairs)]).wide());
+    fields = fields.append(ui.card([ui.text[Msg](entry.title).weighted(600), ui.text(entry.tracks[entry.failed_at].title).colored(ui.Error), actions_row(repairs)]).wide());
   }
   if entries.len() == 0 && !offline.busy(m.downloads) {
-    fields = fields.append(ui.text("Download cards while online. They will appear here when ready.").colored(ui.MUTED));
+    fields = fields.append(ui.text("Download cards while online. They will appear here when ready.").colored(ui.Muted));
   }
   if entries.len() > 0 {
     fields = fields.append(ui.list("downloads", entries.len(), 110.0, (at: i32): ui.El[Msg] => download_row(m, entries[at])));
@@ -4671,39 +4671,39 @@ function playback_queue(m: Model): ui.El[Msg] {
       rows = rows.append(ui.row([
         ui.field[Msg]("bookmark-name", tools.bookmark_name, "Bookmark name").on_edit((name: string): Msg => BookmarkName(name)),
         ui.button("Save bookmark", SaveBookmark),
-      ]).aligned(ui.CENTER).spaced(6.0));
+      ]).aligned(ui.Center).spaced(6.0));
     }
   }
   rows = rows.append(heading("Up next"));
   if tools.saved.queue.len() == 0 {
-    rows = rows.append(ui.text[Msg]("Use Play next on a card to add it here.").colored(ui.MUTED));
+    rows = rows.append(ui.text[Msg]("Use Play next on a card to add it here.").colored(ui.Muted));
   } else {
     rows = rows.append(ui.button("Play queue", StartQueue));
     for i in 0..tools.saved.queue.len() {
       let item = tools.saved.queue[i];
       let remove = ui.text_button("Remove", DropQueued(i)).described("Remove " + item.title + " from queue");
-      rows = rows.append(ui.row([ui.text[Msg](item.title).clamped(2).wide(), remove]).aligned(ui.CENTER));
+      rows = rows.append(ui.row([ui.text[Msg](item.title).clamped(2).wide(), remove]).aligned(ui.Center));
     }
   }
   if tools.saved.marks.len() > 0 {
-    rows = rows.append(ui.row([heading("Continue listening").wide(), ui.text_button("Pin resume", PinResume)]).aligned(ui.CENTER));
+    rows = rows.append(ui.row([heading("Continue listening").wide(), ui.text_button("Pin resume", PinResume)]).aligned(ui.Center));
     for mark in tools.saved.marks.take(4) {
       let resume = ui.text_button("Resume", ResumeCard(mark.item.id)).described("Resume " + mark.item.title);
-      rows = rows.append(ui.row([ui.text[Msg](mark.item.title).clamped(2).wide(), resume]).aligned(ui.CENTER));
+      rows = rows.append(ui.row([ui.text[Msg](mark.item.title).clamped(2).wide(), resume]).aligned(ui.Center));
     }
   }
   if tools.saved.pins.len() > 0 {
     rows = rows.append(heading("Bookmarks"));
     for mark in tools.saved.pins {
-      let names = ui.column([ui.text[Msg](mark.name).weighted(500).clamped(1), ui.text[Msg](mark.item.title).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide();
+      let names = ui.column([ui.text[Msg](mark.name).weighted(500).clamped(1), ui.text[Msg](mark.item.title).colored(ui.Muted).clamped(1)]).spaced(2.0).wide();
       let play = ui.text_button("Play", ResumeBookmark(mark)).described("Play bookmark " + mark.name + " for " + mark.item.title);
       let remove = ui.text_button("Remove", RemoveBookmark(mark.item.id, mark.name)).described("Remove bookmark " + mark.name);
-      rows = rows.append(ui.row([names, play, remove]).aligned(ui.CENTER));
+      rows = rows.append(ui.row([names, play, remove]).aligned(ui.Center));
     }
   }
-  rows = rows.append(ui.row([heading("Trip playlists").wide(), ui.text_button("New trip playlist", OpenLineup(""))]).aligned(ui.CENTER));
+  rows = rows.append(ui.row([heading("Trip playlists").wide(), ui.text_button("New trip playlist", OpenLineup(""))]).aligned(ui.Center));
   if tools.saved.lineups.len() == 0 {
-    rows = rows.append(ui.text[Msg]("Group cards for a journey, and check that they are saved before you leave.").colored(ui.MUTED));
+    rows = rows.append(ui.text[Msg]("Group cards for a journey, and check that they are saved before you leave.").colored(ui.Muted));
   }
   for line in tools.saved.lineups {
     let buttons = [ui.text_button("Play", StartLineup(line.name)), ui.text_button("Edit", OpenLineup(line.name)), ui.text_button("Trip dashboard", OpenTripDashboard(line.name))];
@@ -4712,7 +4712,7 @@ function playback_queue(m: Model): ui.El[Msg] {
     }
     rows = rows.append(ui.card([
       heading(line.name),
-      ui.text[Msg](lineup_summary(m, line.cards)).colored(ui.MUTED),
+      ui.text[Msg](lineup_summary(m, line.cards)).colored(ui.Muted),
       actions_row(buttons),
     ]).wide());
   }
@@ -4726,7 +4726,7 @@ function playback_queue(m: Model): ui.El[Msg] {
   ]).wide());
   rows = rows.append(heading("Ready for the trip"));
   if tools.trip_running {
-    rows = rows.append(ui.text[Msg]("Checking saved tracks…").colored(ui.MUTED));
+    rows = rows.append(ui.text[Msg]("Checking saved tracks…").colored(ui.Muted));
   } else {
     let check = if tools.saved.queue.len() > 0 { "Check queued cards" } else { "Check downloaded cards" };
     rows = rows.append(ui.outlined_button(check, CheckTrip));
@@ -4736,14 +4736,14 @@ function playback_queue(m: Model): ui.El[Msg] {
     if item.expected > 0 {
       status = if item.present == item.expected { "Ready offline" } else { item.present.to_string() + "/" + item.expected.to_string() + " audio files found" };
     }
-    rows = rows.append(ui.row([ui.text[Msg](item.title).wide().clamped(2), ui.text[Msg](status).colored(ui.MUTED).clamped(2)]).aligned(ui.CENTER).spaced(8.0));
+    rows = rows.append(ui.row([ui.text[Msg](item.title).wide().clamped(2), ui.text[Msg](status).colored(ui.Muted).clamped(2)]).aligned(ui.Center).spaced(8.0));
   }
   return ui.column(rows).spaced(10.0).wide().tall().scroll("playback-queue");
 }
 
 function menu_row(label: string, detail: string, message: Msg): ui.El[Msg] {
-  let texts = ui.column([ui.text[Msg](label).sized(16.0).weighted(500), ui.text[Msg](detail).colored(ui.MUTED)]).spaced(2.0).wide();
-  return ui.row([texts]).aligned(ui.CENTER).padding_xy(4.0, 10.0).wide().on_tap(message).described(label);
+  let texts = ui.column([ui.text[Msg](label).sized(16.0).weighted(500), ui.text[Msg](detail).colored(ui.Muted)]).spaced(2.0).wide();
+  return ui.row([texts]).aligned(ui.Center).padding_xy(4.0, 10.0).wide().on_tap(message).described(label);
 }
 
 // The tab More: each tool of the app, and the account.
@@ -4805,13 +4805,13 @@ function menu_icon(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
 }
 
 function collection_chip(label: string, selected: bool, message: Msg): ui.El[Msg] {
-  let color = if selected { ui.ON_PRIMARY } else { ui.INK };
+  let color = if selected { ui.OnPrimary } else { ui.Ink };
   let text = ui.text[Msg](label).sized(13.0).weighted(600).colored(color).clamped(1);
   let chip = ui.row([text]).centered().height(48.0).padding_xy(14.0, 0.0).rounded(24.0).on_tap(message).described(label);
   if selected {
-    return chip.background(ui.PRIMARY);
+    return chip.background(ui.Primary);
   }
-  return chip.border(ui.OUTLINE, 1.0);
+  return chip.border(ui.Outline, 1.0);
 }
 
 function collection_filters(shelf: Shelf): ui.El[Msg] {
@@ -4828,9 +4828,9 @@ function group_filters(shelf: Shelf, online: bool): ui.El[Msg][] {
     }
     top = top.append(ui.text_button("New group", EditGroup("")));
   }
-  let items = [ui.row(top).aligned(ui.CENTER)];
+  let items = [ui.row(top).aligned(ui.Center)];
   if shelf.groups_note.len() > 0 {
-    items = items.append(ui.text(shelf.groups_note).colored(ui.MUTED));
+    items = items.append(ui.text(shelf.groups_note).colored(ui.Muted));
   }
   if shelf.groups.len() > 0 {
     let chips = [collection_chip("All groups", shelf.group.len() == 0, FilterGroup(""))];
@@ -4839,7 +4839,7 @@ function group_filters(shelf: Shelf, online: bool): ui.El[Msg][] {
     }
     items = items.append(ui.row(chips).spaced(8.0).wide().scroll("library-groups"));
   } else if shelf.groups_note.len() == 0 {
-    items = items.append(ui.text("No family groups.").colored(ui.MUTED));
+    items = items.append(ui.text("No family groups.").colored(ui.Muted));
   }
   return items;
 }
@@ -4882,14 +4882,14 @@ function library_controls(m: Model): ui.El[Msg] {
   let has_matches = searching && shelf.hits.len() > 0;
   let status = if searching { library_status(m, has_matches) } else { "" };
   if shelf.note.len() > 0 && !has_matches {
-    fields = fields.append(ui.text(shelf.note).colored(ui.MUTED));
+    fields = fields.append(ui.text(shelf.note).colored(ui.Muted));
   }
   if status.len() > 0 {
-    fields = fields.append(ui.text(status).colored(ui.MUTED));
+    fields = fields.append(ui.text(status).colored(ui.Muted));
   }
   if shelf.hits.len() == 0 && m.library_loaded {
     let hint = if shelf.downloaded_only { "No downloaded cards in this view." } else if searching { if shelf.search_due > 0i64 { "Searching…" } else { "No matches in the current index." } } else { "No titles in this view." };
-    fields = fields.append(ui.text(hint).colored(ui.MUTED));
+    fields = fields.append(ui.text(hint).colored(ui.Muted));
   }
   return ui.column(fields).spaced(8.0).padding_xy(0.0, 8.0).wide();
 }
@@ -4901,7 +4901,7 @@ function personal_filters(m: Model): ui.El[Msg][] {
     top = top.append(ui.text_button("Edit collection", EditPersonal(shelf.personal)));
   }
   top = top.append(ui.text_button("New collection", EditPersonal("")));
-  let rows = [ui.row(top).aligned(ui.CENTER)];
+  let rows = [ui.row(top).aligned(ui.Center)];
   let saved = m.playback_tools.saved.collections;
   if saved.len() > 0 {
     let chips = [collection_chip("All titles", shelf.personal.len() == 0, UsePersonal(""))];
@@ -4923,7 +4923,7 @@ function card_list(m: Model, screen: ui.Screen): ui.El[Msg] {
   let before = ui.column(top.append(collection_filters(m.shelf))).spaced(8.0).padding_xy(0.0, 4.0).wide();
   let field = ui.field[Msg]("library-search", m.shelf.query, "Search library").rounded(12.0).on_edit((text: string): Msg => Search(text));
   let filters = ui.text_button(if m.shelf.filters_open { "Hide filters" } else { "Filters" }, ToggleFilters);
-  let pinned = ui.row([field, filters]).aligned(ui.CENTER).spaced(4.0).padding_xy(0.0, 4.0).background(ui.BACKGROUND).wide();
+  let pinned = ui.row([field, filters]).aligned(ui.Center).spaced(4.0).padding_xy(0.0, 4.0).background(ui.Background).wide();
   return poster_grid(m, screen, before, pinned, library_controls(m));
 }
 
@@ -4931,7 +4931,7 @@ function group_editor(m: Model, edit: GroupEdit): ui.El[Msg] {
   let title = if edit.local { if edit.id.len() > 0 { "Edit collection" } else { "New collection" } } else { if edit.id.len() > 0 { "Edit group" } else { "New group" } };
   let rows: ui.El[Msg][] = [];
   if edit.local {
-    rows = rows.append(ui.text("Choose cards to include. With no cards selected, the collection saves only your Library filters.").colored(ui.MUTED));
+    rows = rows.append(ui.text("Choose cards to include. With no cards selected, the collection saves only your Library filters.").colored(ui.Muted));
   }
   if edit.note.len() > 0 {
     rows = rows.append(notice(m, edit.note));
@@ -4956,7 +4956,7 @@ function group_editor(m: Model, edit: GroupEdit): ui.El[Msg] {
   let list = ui.list("group-editor:" + query, cards.len(), 56.0, (i: i32): ui.El[Msg] => {
     let card = cards[i];
     let tap = GroupMember(card.id);
-    return ui.row([ui.checkbox(edit.members.contains(card.id), card.title, tap), ui.text[Msg](card.title).wide().clamped(2).on_tap(tap)]).aligned(ui.CENTER);
+    return ui.row([ui.checkbox(edit.members.contains(card.id), card.title, tap), ui.text[Msg](card.title).wide().clamped(2).on_tap(tap)]).aligned(ui.Center);
   });
   return page(title, CloseGroup, [], rows.append(list), "");
 }
@@ -4964,7 +4964,7 @@ function group_editor(m: Model, edit: GroupEdit): ui.El[Msg] {
 function scan_view(m: Model): ui.El[Msg][] {
   let tool = m.tools_page;
   let rows: ui.El[Msg][] = [
-    ui.text[Msg]("Hold a Yoto card against the back of your phone.").colored(ui.MUTED),
+    ui.text[Msg]("Hold a Yoto card against the back of your phone.").colored(ui.Muted),
     ui.button(if tool.scanning { "Ready to scan" } else { "Start NFC scan" }, StartScan),
     ui.field[Msg]("scan-code", tool.address, "Yoto card link or code").on_edit((value: string): Msg => EditScan(value)),
     ui.text_button("Look up card", ReadScan(tool.address)),
@@ -5004,10 +5004,10 @@ function create_chapter(part: api.Chapter, n: i32, count: i32): ui.El[Msg] {
 function audio_editor_view(e: AudioEditor): ui.El[Msg][] {
   let rows = [ui.text[Msg](e.title).sized(20.0).weighted(650)];
   if e.note.len() > 0 {
-    rows = rows.append(ui.text(e.note).colored(ui.MUTED));
+    rows = rows.append(ui.text(e.note).colored(ui.Muted));
   }
   if e.working {
-    return rows.append(ui.text("Working on audio…").colored(ui.MUTED));
+    return rows.append(ui.text("Working on audio…").colored(ui.Muted));
   }
   let Some(wave) = e.wave else {
     return rows;
@@ -5018,12 +5018,12 @@ function audio_editor_view(e: AudioEditor): ui.El[Msg][] {
   for i in 0..wave.peaks.len() {
     let at = i * length / wave.peaks.len();
     let kept = at >= edit.first && at < edit.last;
-    let color = if kept { ui.PRIMARY } else { ui.TRACK };
+    let color = if kept { ui.Primary } else { ui.Track };
     bars = bars.append(ui.box[Msg]().wide().height(4.0 + wave.peaks[i] * 62.0).background(color).rounded(2.0));
   }
   let scale = length as f64;
   rows = rows.concat([
-    ui.row(bars).spaced(2.0).height(72.0).aligned(ui.CENTER).wide().described("Audio waveform"),
+    ui.row(bars).spaced(2.0).height(72.0).aligned(ui.Center).wide().described("Audio waveform"),
     ui.text[Msg]("Trim start · " + playback_time(edit.first as i64)),
     ui.slider(edit.first as f64 / scale, (part: f64): Msg => AudioTrim(true, (part * scale) as i32)).described("Trim start"),
     ui.text[Msg]("Trim end · " + playback_time(edit.last as i64)),
@@ -5036,7 +5036,7 @@ function audio_editor_view(e: AudioEditor): ui.El[Msg][] {
     rows = rows.append(ui.row([
       ui.text[Msg](playback_time(time as i64)).wide(),
       ui.text_button("Remove marker", DropAudioMarker(time)),
-    ]).aligned(ui.CENTER));
+    ]).aligned(ui.Center));
   }
   return rows.concat([
     ui.labelled_checkbox(edit.match_volume, "Match chapter volume", ToggleMatchAudio),
@@ -5054,9 +5054,9 @@ function create_view(m: Model): ui.El[Msg][] {
   }
   if tool.choosing_cover {
     let cards = m.cards.filter((card: api.Card): bool => card.cover.len() > 0);
-    let rows: ui.El[Msg][] = [ui.text[Msg]("Choose a cover from your library.").colored(ui.MUTED)];
+    let rows: ui.El[Msg][] = [ui.text[Msg]("Choose a cover from your library.").colored(ui.Muted)];
     if cards.len() == 0 {
-      return rows.append(ui.text("No covers are available in your library yet.").colored(ui.MUTED));
+      return rows.append(ui.text("No covers are available in your library yet.").colored(ui.Muted));
     }
     return rows.append(ui.list("playlist-covers", cards.len(), 52.0, (i: i32): ui.El[Msg] => {
       let card = cards[i];
@@ -5087,7 +5087,7 @@ function create_view(m: Model): ui.El[Msg][] {
 function discover_view(m: Model): ui.El[Msg][] {
   let tool = m.tools_page;
   if tool.show_shop {
-    let rows: ui.El[Msg][] = [ui.text[Msg]("New cards in the Yoto shop").colored(ui.MUTED)];
+    let rows: ui.El[Msg][] = [ui.text[Msg]("New cards in the Yoto shop").colored(ui.Muted)];
     if tool.shop.len() == 0 {
       return rows;
     }
@@ -5111,7 +5111,7 @@ function discover_view(m: Model): ui.El[Msg][] {
     rows = rows.append(ui.text_button("Explore Yoto Radio", OpenLink("https://uk.yotoplay.com/radio")));
   }
   if result.len() == 0 {
-    return rows.append(ui.text("No titles in this collection in your library.").colored(ui.MUTED));
+    return rows.append(ui.text("No titles in this collection in your library.").colored(ui.Muted));
   }
   return rows.append(ui.list("discover:" + group.to_string(), result.len(), 72.0, (i: i32): ui.El[Msg] => {
     let card = result[i];
@@ -5120,7 +5120,7 @@ function discover_view(m: Model): ui.El[Msg][] {
     if card.preview.len() > 0 {
       items = items.append(ui.text_button("Preview", PlayPreview(card)));
     }
-    return ui.row(items).aligned(ui.CENTER).spaced(8.0);
+    return ui.row(items).aligned(ui.Center).spaced(8.0);
   }).height((result.len() * 72).min(648) as f64));
 }
 
@@ -5142,7 +5142,7 @@ function tools_view(m: Model, page_of: panel_tools.Page): ui.El[Msg] {
     panel_tools.Create => create_view(m),
     panel_tools.Discover => discover_view(m),
     panel_tools.Setup => [
-      ui.text[Msg]("Use Yoto to pair a new player, reconnect a player to Wi-Fi, or accept a family invitation. Return here and refresh after setup.").colored(ui.MUTED),
+      ui.text[Msg]("Use Yoto to pair a new player, reconnect a player to Wi-Fi, or accept a family invitation. Return here and refresh after setup.").colored(ui.Muted),
       ui.button("Open Yoto for setup", OpenYoto),
       ui.text_button("Player setup instructions", OpenLink("https://support.yotoplay.com/en_gb/how-to-set-up-your-yoto-player-or-mini-ryCTOYjmMl")),
       ui.text_button("Family account instructions", OpenLink("https://support.yotoplay.com/en_gb/how-to-add-users-to-your-family-account-HJo2dtsQGg")),
@@ -5189,11 +5189,11 @@ function trip_editor(m: Model, draft: TripDraft): ui.El[Msg] {
       return ui.text_button(card.title, AddLineupCard(card.id)).described("Add " + card.title).wide();
     });
     let finder = ui.field[Msg]("find-trip-cards", draft.query, "Find cards").on_edit((text: string): Msg => FindLineupCards(text));
-    return page("Add cards", CloseLineup, [], [finder, ui.text[Msg](lineup_summary(m, draft.items)).colored(ui.MUTED), list], "");
+    return page("Add cards", CloseLineup, [], [finder, ui.text[Msg](lineup_summary(m, draft.items)).colored(ui.Muted), list], "");
   }
   let rows: ui.El[Msg][] = [
     ui.field[Msg]("trip-title", draft.title, "Trip name").on_edit((text: string): Msg => LineupTitle(text)),
-    ui.text[Msg](lineup_summary(m, draft.items)).colored(ui.MUTED),
+    ui.text[Msg](lineup_summary(m, draft.items)).colored(ui.Muted),
   ];
   if m.playback_tools.note.len() > 0 {
     rows = rows.append(notice(m, m.playback_tools.note));
@@ -5204,12 +5204,12 @@ function trip_editor(m: Model, draft: TripDraft): ui.El[Msg] {
   }
   rows = rows.append(actions_row(tools));
   if draft.items.len() > 1 {
-    rows = rows.append(ui.text[Msg]("Hold and drag a card to move it.").colored(ui.MUTED));
+    rows = rows.append(ui.text[Msg]("Hold and drag a card to move it.").colored(ui.Muted));
   }
   let list = ui.list("trip-order", draft.items.len(), 56.0, (i: i32): ui.El[Msg] => ui.row([
     ui.text[Msg](draft.items[i].title).clamped(2).wide(),
     ui.text_button("Remove", DropLineupCard(i)),
-  ]).aligned(ui.CENTER).wide()).on_move((from: i32, to: i32): Msg => MoveLineupCard(from, to));
+  ]).aligned(ui.Center).wide()).on_move((from: i32, to: i32): Msg => MoveLineupCard(from, to));
   let title = if draft.original.len() > 0 { "Edit trip" } else { "New trip" };
   return page(title, CloseLineup, [ui.button("Save trip", SaveLineup)], rows.append(list), "");
 }
@@ -5221,22 +5221,22 @@ function history_view(m: Model): ui.El[Msg] {
   let rows = [ui.tabs(["Recent", "In progress", "Finished"], filter, (at: i32): Msg => FilterHistory(at))];
   if history.len() == 0 {
     let note = if filter == 0 { "Cards you play on this phone appear here." } else { "No cards in this view." };
-    rows = rows.append(ui.text(note).colored(ui.MUTED));
+    rows = rows.append(ui.text(note).colored(ui.Muted));
   }
   let list = ui.list("history:" + filter.to_string(), history.len(), 62.0, (i: i32): ui.El[Msg] => {
     let item = history[i];
     let label = if item.done { "Finished" } else { "In progress" };
     return ui.row([
-      ui.column([ui.text[Msg](item.card.title).clamped(1), ui.text(label).colored(ui.MUTED)]).wide(),
+      ui.column([ui.text[Msg](item.card.title).clamped(1), ui.text(label).colored(ui.Muted)]).wide(),
       ui.text_button(if item.done { "Play again" } else { "Resume" }, ResumeCard(item.card.id)),
-    ]).aligned(ui.CENTER).wide();
+    ]).aligned(ui.Center).wide();
   });
   return page("Listening history", ShowHistory, [], rows.append(list), "");
 }
 
 function pin_key(digit: i32, height: f64): ui.El[Msg] {
   let label = ui.text[Msg](digit.to_string()).sized(20.0).weighted(600);
-  return ui.row([label]).centered().background(ui.SURFACE).rounded(16.0).wide().height(height).on_tap(ParentCode(digit)).described(digit.to_string());
+  return ui.row([label]).centered().background(ui.Surface).rounded(16.0).wide().height(height).on_tap(ParentCode(digit)).described(digit.to_string());
 }
 
 function parent_view(m: Model, screen: ui.Screen): ui.El[Msg] {
@@ -5248,14 +5248,14 @@ function parent_view(m: Model, screen: ui.Screen): ui.El[Msg] {
   let rows: ui.El[Msg][] = [];
   if gate.busy || saved.retry_pin_at > clock.unix_millis() {
     let status = if gate.busy { "Checking PIN…" } else { "Wait 30 seconds before you try again." };
-    rows = rows.append(ui.text(status).colored(ui.MUTED));
+    rows = rows.append(ui.text(status).colored(ui.Muted));
   } else {
     if setup {
       let hint = if confirming { "Enter the same PIN again." } else { "Choose 4 to 8 digits." };
-      rows = rows.append(ui.text(hint).colored(ui.MUTED));
+      rows = rows.append(ui.text(hint).colored(ui.Muted));
     }
     if gate.note.len() > 0 {
-      rows = rows.append(ui.text(gate.note).colored(ui.ERROR));
+      rows = rows.append(ui.text(gate.note).colored(ui.Error));
     }
     let count = gate.code.len();
     let marks = "●".repeat(count) + "○".repeat((4 - count).max(0));
@@ -5273,18 +5273,18 @@ function parent_view(m: Model, screen: ui.Screen): ui.El[Msg] {
     let submit = if listening.valid_pin(gate.code) {
       ui.button("Continue", ParentSubmit)
     } else {
-      ui.row([ui.text[Msg]("Continue").weighted(500).colored(ui.MUTED)]).centered().background(ui.SURFACE).rounded(24.0)
+      ui.row([ui.text[Msg]("Continue").weighted(500).colored(ui.Muted)]).centered().background(ui.Surface).rounded(24.0)
     };
     rows = rows.append(submit.wide().height(height));
   }
   let width = (screen.width() - 36.0).min(360.0).max(1.0);
-  let keys = ui.column([ui.column(rows).spaced(10.0).width(width)]).aligned(ui.CENTER).padding(18.0).wide().tall().scroll("parent-pin");
+  let keys = ui.column([ui.column(rows).spaced(10.0).width(width)]).aligned(ui.Center).padding(18.0).wide().tall().scroll("parent-pin");
   return ui.column([back_bar(title, CloseParent, []), keys]).wide().tall();
 }
 
 function kids_view(m: Model, screen: ui.Screen): ui.El[Msg] {
   let favourites = m.playback_tools.saved.favourites;
-  let rows: ui.El[Msg][] = [ui.row([look_ui.title[Msg]("Favourites", 21.0, 180.0), ui.text_button("Grown-ups", EnterKids)]).aligned(ui.CENTER)];
+  let rows: ui.El[Msg][] = [ui.row([look_ui.title[Msg]("Favourites", 21.0, 180.0), ui.text_button("Grown-ups", EnterKids)]).aligned(ui.Center)];
   if travel.surprise(m.playback_tools.saved, m.downloads.catalog, m.phone.card).is_some() {
     rows = rows.append(ui.button("Surprise me", SurpriseKids).height(52.0));
   }
@@ -5294,10 +5294,10 @@ function kids_view(m: Model, screen: ui.Screen): ui.El[Msg] {
     rows = rows.append(ui.row([
       ui.text[Msg](m.phone.queue[m.phone.at].title).clamped(2).wide(),
       ui.button(if paused { "Play" } else { "Pause" }, tap),
-    ]).aligned(ui.CENTER));
+    ]).aligned(ui.Center));
   }
   if favourites.len() == 0 {
-    rows = rows.append(ui.text("Ask a grown-up to add a favourite from Library.").colored(ui.MUTED));
+    rows = rows.append(ui.text("Ask a grown-up to add a favourite from Library.").colored(ui.Muted));
   }
   let width = ((screen.width() - 42.0) / 2.0).max(1.0);
   let tiles = ui.list("kids-favourites", (favourites.len() + 1) / 2, width + 72.0, (row: i32): ui.El[Msg] => {
@@ -5322,7 +5322,7 @@ function destination_view(m: Model): ui.El[Msg] {
     if device.online {
       rows = rows.append(ui.outlined_button(name, SelectPlayer(device.id)).height(52.0).wide());
     } else {
-      rows = rows.append(ui.text(name).colored(ui.MUTED).clamped(2));
+      rows = rows.append(ui.text(name).colored(ui.Muted).clamped(2));
     }
   }
   return page("Playback device", CloseTarget, [], rows, "playback-target");
@@ -5330,7 +5330,7 @@ function destination_view(m: Model): ui.El[Msg] {
 
 function profile_view(m: Model): ui.El[Msg] {
   let tools = m.playback_tools;
-  let rows = [ui.text[Msg]("Current profile · " + tools.saved.profile).colored(ui.MUTED)];
+  let rows = [ui.text[Msg]("Current profile · " + tools.saved.profile).colored(ui.Muted)];
   for profile in tools.saved.other_profiles {
     rows = rows.append(ui.outlined_button(profile.name, SwitchProfile(profile.name)).wide());
   }
@@ -5344,7 +5344,7 @@ function profile_view(m: Model): ui.El[Msg] {
 
 function trip_dashboard(m: Model, line: listening.Lineup): ui.El[Msg] {
   let tools = m.playback_tools;
-  let rows = [ui.text[Msg](lineup_summary(m, line.cards)).colored(ui.MUTED)];
+  let rows = [ui.text[Msg](lineup_summary(m, line.cards)).colored(ui.Muted)];
   let ready = 0;
   let bytes = 0i64;
   let unknown = 0;
@@ -5354,7 +5354,7 @@ function trip_dashboard(m: Model, line: listening.Lineup): ui.El[Msg] {
     let complete = report.map((result: listening.Trip): bool => result.expected > 0 && result.present == result.expected).unwrap_or(false);
     let state = offline.label(m.downloads, item.id);
     let label = if tools.trip_running { "Checking…" } else { if complete { "Ready offline" } else { if state.len() > 0 && state != "Saved" { state } else { "Audio missing" } } };
-    let controls = [ui.text[Msg](item.title).clamped(2).wide(), ui.text[Msg](label).colored(ui.MUTED).clamped(2)];
+    let controls = [ui.text[Msg](item.title).clamped(2).wide(), ui.text[Msg](label).colored(ui.Muted).clamped(2)];
     if complete {
       ready += 1;
     } else {
@@ -5373,14 +5373,14 @@ function trip_dashboard(m: Model, line: listening.Lineup): ui.El[Msg] {
     } else if state == "Paused" {
       controls = controls.append(ui.text_button("Resume", ContinueDownload(item.id)));
     }
-    checklist = checklist.append(ui.row(controls).spaced(6.0).aligned(ui.CENTER));
+    checklist = checklist.append(ui.row(controls).spaced(6.0).aligned(ui.Center));
   }
   if !tools.trip_running {
     rows = rows.append(ui.text[Msg](ready.to_string() + " of " + line.cards.len().to_string() + " ready offline").weighted(700));
     if ready < line.cards.len() {
       let known = if bytes > 0i64 { size_text(bytes) + " known remaining" } else { "Remaining size unavailable" };
       let extra = if unknown > 0 { " · " + unknown.to_string() + " without a size estimate" } else { "" };
-      rows = rows.append(ui.text(known + extra).colored(ui.MUTED));
+      rows = rows.append(ui.text(known + extra).colored(ui.Muted));
     }
     rows = rows.append(ui.text_button("Check again", CheckLineup(line.name)));
   }
@@ -5402,10 +5402,10 @@ function car_view(m: Model): ui.El[Msg][] {
   let playing = match s.phase { phone.Playing => true, _ => false };
   let rows: ui.El[Msg][] = [];
   if s.at < s.queue.len() {
-    rows = rows.append(ui.text[Msg](s.title).colored(ui.MUTED));
+    rows = rows.append(ui.text[Msg](s.title).colored(ui.Muted));
     rows = rows.append(ui.text(s.queue[s.at].title).sized(25.0).weighted(700));
   } else {
-    rows = rows.append(ui.text[Msg]("Choose a downloaded trip below.").colored(ui.MUTED));
+    rows = rows.append(ui.text[Msg]("Choose a downloaded trip below.").colored(ui.Muted));
   }
   if playing || paused {
     rows = rows.append(ui.button(if paused { "Resume" } else { "Pause" }, PhoneControl(if paused { api.Resume } else { api.Pause })).height(76.0).wide());
@@ -5431,12 +5431,12 @@ function time_view(m: Model): ui.El[Msg][] {
   let results = travel.fit(m.cards, m.downloads.catalog, m.playback_tools.saved, limit);
   let rows = [ui.tabs(["10 min", "20 min", "45 min"], selected, (i: i32): Msg => PickTime(choices[i]))];
   if results.len() == 0 {
-    return rows.append(ui.text("No saved stories or episodes with a known duration fit this time.").colored(ui.MUTED));
+    return rows.append(ui.text("No saved stories or episodes with a known duration fit this time.").colored(ui.Muted));
   }
   for item in results {
     let label = item.card.title;
     let time = if item.seconds < 60i64 { item.seconds.to_string() + " s" } else { ((item.seconds + 59i64) / 60i64).to_string() + " min" };
-    rows = rows.append(ui.card([ui.row([ui.text[Msg](label).wide().clamped(2), ui.text(time).colored(ui.MUTED), ui.text_button("Play", PlayFit(item)).described("Play " + label)]).spaced(8.0).aligned(ui.CENTER)]).wide());
+    rows = rows.append(ui.card([ui.row([ui.text[Msg](label).wide().clamped(2), ui.text(time).colored(ui.Muted), ui.text_button("Play", PlayFit(item)).described("Play " + label)]).spaced(8.0).aligned(ui.Center)]).wide());
   }
   return rows;
 }
@@ -5456,19 +5456,19 @@ function storage_view(m: Model): ui.El[Msg][] {
     ui.text_button("Check storage", OpenTravel(StorageBudget)),
   ];
   if m.playback_tools.trip_running {
-    return rows.append(ui.text("Checking downloaded audio…").colored(ui.MUTED));
+    return rows.append(ui.text("Checking downloaded audio…").colored(ui.Muted));
   }
   let over = if s.budget_mb > 0 { (bytes - s.budget_mb as i64 * 1048576i64).max(0i64) } else { 0i64 };
   let label = "Saved audio uses " + size_text(bytes);
   rows = rows.append(ui.text(label).weighted(650));
   if over > 0i64 {
-    rows = rows.append(ui.text(size_text(over) + " above your budget").colored(ui.MUTED));
+    rows = rows.append(ui.text(size_text(over) + " above your budget").colored(ui.Muted));
   }
-  rows = rows.append(ui.text[Msg]("Favourites, trip cards, and bedtime audio are protected.").colored(ui.MUTED));
+  rows = rows.append(ui.text[Msg]("Favourites, trip cards, and bedtime audio are protected.").colored(ui.Muted));
   for item in travel.largest(s, report).take(12) {
     if item.id != m.phone.card {
       let action = if panel.storage_confirm == item.id { ui.text_button("Confirm removal", RemoveForBudget(item.id)) } else { ui.text_button("Remove", SuggestRemoval(item.id)) };
-      rows = rows.append(ui.row([ui.text[Msg](item.title).wide().clamped(2), ui.text(size_text(item.bytes)).colored(ui.MUTED), action]).aligned(ui.CENTER).spaced(6.0));
+      rows = rows.append(ui.row([ui.text[Msg](item.title).wide().clamped(2), ui.text(size_text(item.bytes)).colored(ui.Muted), action]).aligned(ui.Center).spaced(6.0));
     }
   }
   return rows;
@@ -5506,10 +5506,10 @@ function bedtime_view(m: Model): ui.El[Msg][] {
   let choices = [15, 30, 60];
   let index = choices.position((minutes: i32): bool => minutes == r.minutes).unwrap_or(1);
   return [
-    ui.text[Msg](s.profile).colored(ui.MUTED),
-    ui.row([ui.text[Msg]("Story").wide(), ui.text_button(story, SetRoutineChoice(1))]).aligned(ui.CENTER),
-    ui.row([ui.text[Msg]("Sleep sound").wide(), ui.text_button(sound, SetRoutineChoice(2))]).aligned(ui.CENTER),
-    ui.text[Msg]("Play sleep sounds for").colored(ui.MUTED),
+    ui.text[Msg](s.profile).colored(ui.Muted),
+    ui.row([ui.text[Msg]("Story").wide(), ui.text_button(story, SetRoutineChoice(1))]).aligned(ui.Center),
+    ui.row([ui.text[Msg]("Sleep sound").wide(), ui.text_button(sound, SetRoutineChoice(2))]).aligned(ui.Center),
+    ui.text[Msg]("Play sleep sounds for").colored(ui.Muted),
     ui.tabs(["15 min", "30 min", "60 min"], index, (i: i32): Msg => SetRoutineTime(choices[i])),
     ui.labelled_checkbox(s.fade, "Fade out at the end", ToggleSleepFade),
     ui.button("Start bedtime", StartRoutine),
@@ -5529,7 +5529,7 @@ function tag_view(m: Model): ui.El[Msg][] {
   ];
   if panel.selected_tag.len() > 0 || panel.nfc_routine {
     let title = if panel.nfc_routine { "Bedtime routine" } else { queue_item(m, panel.selected_tag).map((item: listening.Item): string => item.title).unwrap_or("") };
-    rows = rows.append(ui.text[Msg]("Hold an NFC sticker near the phone to link " + title + ".").colored(ui.MUTED));
+    rows = rows.append(ui.text[Msg]("Hold an NFC sticker near the phone to link " + title + ".").colored(ui.Muted));
   }
   rows = rows.append(ui.button(if m.tools_page.scanning { "Ready to scan" } else { "Start NFC scan" }, StartScan));
   if m.tools_page.note.len() > 0 {
@@ -5537,7 +5537,7 @@ function tag_view(m: Model): ui.El[Msg][] {
   }
   for link in s.tags {
     let title = if link.routine { link.profile + " · Bedtime routine" } else { link.card.title };
-    rows = rows.append(ui.row([ui.text[Msg](title).wide().clamped(2), ui.text_button("Unlink", RemoveTag(link.uid))]).aligned(ui.CENTER));
+    rows = rows.append(ui.row([ui.text[Msg](title).wide().clamped(2), ui.text_button("Unlink", RemoveTag(link.uid))]).aligned(ui.Center));
   }
   return rows;
 }
@@ -5546,7 +5546,7 @@ function chapter_download_view(m: Model): ui.El[Msg][] {
   let id = m.travel_panel.card;
   let at = card_index(m, id);
   if at < 0 {
-    return [ui.text[Msg]("Open this page from a card in Library.").colored(ui.MUTED)];
+    return [ui.text[Msg]("Open this page from a card in Library.").colored(ui.Muted)];
   }
   let card = m.cards[at];
   let rows: ui.El[Msg][] = [ui.text[Msg](card.title).sized(20.0).weighted(650)];
@@ -5571,14 +5571,14 @@ function chapter_download_view(m: Model): ui.El[Msg][] {
     } else if detail == "Needs attention" && m.token.len() > 0 {
       actions = actions.append(ui.text_button("Retry", RetryTrack(local)));
     } else if detail.len() > 0 {
-      actions = actions.append(ui.text(detail).colored(ui.MUTED));
+      actions = actions.append(ui.text(detail).colored(ui.Muted));
     } else if m.token.len() > 0 {
       actions = actions.append(ui.text_button("Download", SaveChapter(id, track.chapter_key)).described("Download " + name));
     }
-    rows = rows.append(ui.row(actions).aligned(ui.CENTER).spaced(8.0).wide());
+    rows = rows.append(ui.row(actions).aligned(ui.Center).spaced(8.0).wide());
   }
   if rows.len() == 1 {
-    rows = rows.append(ui.text[Msg]("Yoto gave no chapters for this card.").colored(ui.MUTED));
+    rows = rows.append(ui.text[Msg]("Yoto gave no chapters for this card.").colored(ui.Muted));
   }
   return rows;
 }

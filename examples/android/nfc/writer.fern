@@ -348,15 +348,15 @@ pub function view[M](m: Model, ready: bool, lift: (Msg) => M): ui.El[M] {
   let hint = if link { "A link, such as example.com" } else { "A text for the tag" };
   let rows: ui.El[M][] = [
     ui.field("message", m.draft, hint).on_edit((text: string): M => lift(Typed(text))),
-    ui.text(size_line(m)).sized(14.0).colored(ui.MUTED),
+    ui.text(size_line(m)).sized(14.0).colored(ui.Muted),
     option("Write the text as a link", link, lift(Picked(if link { AsText } else { AsLink }))),
     option("Make the tag read-only", m.lock, lift(ReadOnly(!m.lock))),
   ];
   if m.lock {
-    rows = rows.append(ui.text("No phone can change a read-only tag again.").sized(14.0).colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text("No phone can change a read-only tag again.").sized(14.0).colored(ui.Muted).wrapped());
   }
   if !ready {
-    rows = rows.append(ui.text("This phone has no NFC, or NFC is off.").colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text("This phone has no NFC, or NFC is off.").colored(ui.Muted).wrapped());
     return ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("writer");
   }
   rows = rows.append(action(m, lift));

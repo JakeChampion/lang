@@ -310,7 +310,7 @@ pub function loyalty_lines(l: Loyalty): string[] {
 function block[M](title: string, lines: string[]): ui.El[M] {
   let kids: ui.El[M][] = [ui.text(title).weighted(500)];
   for line in lines {
-    kids = kids.append(ui.text(line).sized(14.0).colored(ui.MUTED).wrapped());
+    kids = kids.append(ui.text(line).sized(14.0).colored(ui.Muted).wrapped());
   }
   return ui.card(kids).spaced(8.0).wide();
 }
@@ -320,7 +320,7 @@ function block[M](title: string, lines: string[]): ui.El[M] {
 pub function view[M](m: Model, lift: (Msg) => M): ui.El[M] {
   let say = "Add " + points_text(GIFT) + " to a card";
   let gift: ui.El[M] = ui.row([ui.text(say).wide().grow(1.0), ui.toggle(m.gives, say, lift(Gives(!m.gives)))]).spaced(12.0).wide();
-  let rows: ui.El[M][] = [ui.text(state_text(m)).colored(ui.MUTED).wrapped(), gift];
+  let rows: ui.El[M][] = [ui.text(state_text(m)).colored(ui.Muted).wrapped(), gift];
   if let Some(near) = m.tag {
     let card_lines = loyalty_lines(m.loyalty);
     if card_lines.len() > 0 {

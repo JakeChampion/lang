@@ -29,13 +29,13 @@ function app_main(ctx: usize): usize {
 function view(m: Model, s: ui.Screen): ui.El[Msg] {
   let kids: ui.El[Msg][] = [ui.text("Fern video latency check").sized(22.0).weighted(700)];
   if !m.ran {
-    kids = kids.append(ui.text("Tap the button. Then wait about 20 seconds. The screen does not change while the check runs.").colored(ui.MUTED));
+    kids = kids.append(ui.text("Tap the button. Then wait about 20 seconds. The screen does not change while the check runs.").colored(ui.Muted));
   }
   for line in m.lines {
     kids = kids.append(ui.text(line).sized(14.0));
   }
   if m.ran {
-    kids = kids.append(ui.text("Take a screenshot of this screen.").colored(ui.MUTED));
+    kids = kids.append(ui.text("Take a screenshot of this screen.").colored(ui.Muted));
   }
   kids = kids.append(ui.button(if m.ran { "Run again" } else { "Run the check" }, Run));
   return ui.column(kids).spaced(12.0).padding_xy(20.0, 24.0).centered();
