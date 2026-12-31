@@ -48618,7 +48618,7 @@ function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string,
   let kind = typeref.derive_simple_name(tr);
   let tidx = dynsigs.exact_trait(tr, mod.trait_reqs);
   if tidx < 0 {
-    let written = parser.derive_spelling(tr);
+    let written = derive.derive_spelling(tr);
     // A derive with the mark has no import that a driver did not load.
     if written == tr && derive_import_unloaded(mod, tr) {
       return [];

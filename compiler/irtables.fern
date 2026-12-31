@@ -2,7 +2,7 @@ import "./ast";
 import "./sourcepos";
 import "./ir";
 import "./irverify";
-import "./parser";
+import "./derive";
 import "./typeref";
 import "./util";
 import "./valueclass";
@@ -493,7 +493,7 @@ pub function enum_immediate(structs: StructTab, funcs: ast.FuncDecl[], owner: st
     i = stab_enum_next(structs, i, owner);
   }
   for fd in funcs {
-    if parser.drop_provider(fd) && util.base_type_name(fd.receiver_type) == owner {
+    if derive.drop_provider(fd) && util.base_type_name(fd.receiver_type) == owner {
       return false;
     }
   }

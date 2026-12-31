@@ -1,6 +1,7 @@
 import "./ast";
 import "./util";
 import "./parser";
+import "./derive";
 import "./builtinenums";
 import "./defaultargs";
 import "./typeinfer";
@@ -1218,7 +1219,7 @@ function canon_derives(mod: ast.Module, derives: string[], ctx: RewriteCtx): str
     if derive_qualifier_imported(mod, d) {
       out = out.append(canon_trait(d, ctx));
     } else {
-      out = out.append(parser.UNSEEN_DERIVE + d);
+      out = out.append(derive.UNSEEN_DERIVE + d);
     }
   }
   out

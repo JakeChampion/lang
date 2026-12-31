@@ -2,7 +2,6 @@ import "./typeref";
 import "./viewerase";
 import "./sourcepos";
 import "core/map";
-import "./parser";
 import "./builtinenums";
 import "./returninfer";
 import "./asmcore";
@@ -882,7 +881,7 @@ function cull_spliced_leaves(mod: ast.Module, cache: irtables.LowerResult[], nam
   let k = 0;
   while k < names.len() {
     let fd = mod.funcs[at[k]];
-    dead = dead.append(fd.receiver_type.len() == 0 && fd.name != "main" && !util.is_reserved_name(fd.name) && fd.import_iface == "" && !parser.decl_named_outside(mod, fd));
+    dead = dead.append(fd.receiver_type.len() == 0 && fd.name != "main" && !util.is_reserved_name(fd.name) && fd.import_iface == "" && !ast.decl_named_outside(mod, fd));
     k += 1;
   }
   let reg = irtables.sig_reg_of(names);

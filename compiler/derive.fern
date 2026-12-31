@@ -956,3 +956,21 @@ pub function dv_is_num_scalar(t: string): bool {
   t == "i32" || t == "i64" || t == "u32" || t == "u64"
     || t == "f32" || t == "f64"
 }
+
+// The mark of a derive whose qualifier its module does not import. With the
+// mark, the trait of a different module of the program does not resolve it.
+pub const UNSEEN_DERIVE: string = "?";
+
+// The function is the `drop` of its receiver type.
+pub function drop_provider(fd: ast.FuncDecl): bool {
+  let provider = fd.impl_trait == "Drop" || fd.impl_trait == "" && util.index_of_str(fd.dyn_traits, "Drop") >= 0;
+  provider && typeref.derive_simple_name(fd.name) == "drop" && fd.receiver_type != ""
+}
+
+// The derive `d` as its source has it.
+pub function derive_spelling(d: string): string {
+  if d.starts_with(UNSEEN_DERIVE) {
+    return slice_unchecked(d, UNSEEN_DERIVE.len(), d.len()).to_owned();
+  }
+  d
+}
