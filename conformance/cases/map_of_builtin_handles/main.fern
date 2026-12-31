@@ -56,8 +56,8 @@ function standard(): i32 {
   for i in 3..40 {
     writers = writers.insert(i, stdout());
   }
-  writers.get_or(1, stderr()).write("written through the map\n");
-  writers.get_or(39, stderr()).write("written after the map grew\n");
+  let _ = writers.get_or(1, stderr()).write("written through the map\n");
+  let _ = writers.get_or(39, stderr()).write("written after the map grew\n");
   print("readers " + readers.len().to_string() + " " + (readers.get_or("in", stdin()).fd == stdin().fd).to_string() + " writers " + writers.len().to_string());
   return 0;
 }

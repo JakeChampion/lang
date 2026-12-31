@@ -2710,13 +2710,13 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 			}
 			break
 		}
-		written := &ast.DynTraitType{Traits: traits, Args: traitArgs, AssocBindings: make([][]ast.AssocBinding, len(traitAssoc))}
-		for i, assoc := range traitAssoc {
-			written.AssocBindings[i] = slices.Clone(assoc)
+		written := ast.DynTraitType{Traits: traits, Args: traitArgs, AssocBindings: make([][]ast.AssocBinding, len(traitAssoc))}
+		for i, bs := range traitAssoc {
+			written.AssocBindings[i] = append([]ast.AssocBinding(nil), bs...)
 		}
-		dt := ast.NewDynTraitTypeFull(traits, traitArgs, traitAssoc)
-		dt.Written = written
-		base = dt
+		dyn := ast.NewDynTraitTypeFull(traits, traitArgs, traitAssoc)
+		dyn.Written = &written
+		base = dyn
 	case t.Kind == lexer.Ident && (t.Text == "own" || t.Text == "borrow"):
 		p.advance()
 		nameTok, ok := p.accept(lexer.Ident, "")

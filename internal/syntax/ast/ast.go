@@ -190,7 +190,8 @@ type DynTraitType struct {
 	Traits        []string
 	Args          [][]Type
 	AssocBindings [][]AssocBinding
-	// Written has the parts in the order of the source, for the formatter.
+	// Written is the type in the order of the source. Only the parser sets
+	// it, and only the formatter reads it.
 	Written *DynTraitType
 }
 
@@ -1001,6 +1002,16 @@ func ReceiverNamespace(t Type) (string, bool) {
 	return ReceiverTypeName(t)
 }
 
+// Structural reports a type with no name of its own: an array, a view or a
+// tuple.
+func Structural(t Type) bool {
+	switch t.(type) {
+	case ArrayType, SliceType, TupleType:
+		return true
+	}
+	return false
+}
+
 // TupleNamespace is the method namespace of a tuple with arity elements.
 func TupleNamespace(arity int) string { return "tuple" + strconv.Itoa(arity) }
 
@@ -1278,9 +1289,6 @@ type Ident struct {
 	// VariantModule is the module of `mod.V` when mod gives two enums that
 	// declare V. The checker takes the enum that the position expects.
 	VariantModule string
-	// Namespace is the method namespace of a type that has no name of its own.
-	// An instance sets it where a type parameter takes a tuple, an array or ().
-	Namespace string
 }
 type ArrayLit struct {
 	P        Position

@@ -288,7 +288,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 			for i, tp := range gen.TypeParams {
 				sub[tp] = args[i]
 			}
-			prog.Structs = append(prog.Structs, cloneStruct(gen, k.mang, sub))
+			prog.Structs = append(prog.Structs, structInstance(gen, k.mang, sub))
 		}
 		if len(structInsts) == before {
 			converged = true
@@ -353,7 +353,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				pset[tp] = true
 			}
 			for _, sk := range collectKeys(structInsts) {
-				if sk.name != baseName {
+				if sk.name != baseName || sk.mang == sk.name {
 					continue
 				}
 				var inst ast.Type = ast.StructType{Name: baseName, Args: structInsts[sk]}
@@ -535,7 +535,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 			for i, tp := range gen.TypeParams {
 				sub[tp] = args[i]
 			}
-			prog.Structs = append(prog.Structs, cloneStruct(gen, k.mang, sub))
+			prog.Structs = append(prog.Structs, structInstance(gen, k.mang, sub))
 			progressed = true
 		}
 		if !progressed && len(structInsts) == beforeStructs {
@@ -765,7 +765,7 @@ func assocCallee(prog *ast.Program, info *checker.Info, c *ast.Call) (string, []
 	if containsParamType(recv) {
 		return "", nil, false
 	}
-	if len(c.TypeArgs) == 0 {
+	if len(c.TypeArgs) == 0 && !ast.Structural(recv) {
 		et, ok := recv.(ast.EnumType)
 		if !ok || len(et.Args) == 0 {
 			return "", nil, false
@@ -1229,13 +1229,11 @@ func substituteAssocReceiver(c *ast.Call, sub map[string]ast.Type) {
 		fa.Target = &ast.Ident{P: tid.P, Name: ast.MangleInst(st.Name, st.Args)}
 		return
 	}
-	switch ct.(type) {
-	case ast.VoidType, ast.TupleType, ast.ArrayType:
-		ns, _ := ast.ReceiverNamespace(ct)
-		fa.Target = &ast.Ident{P: tid.P, Name: ct.String(), Namespace: ns}
-		return
+	name, ok := concreteTypeNameOf(ct)
+	if !ok && ast.Structural(ct) {
+		name, ok = ast.ReceiverNamespace(ct)
 	}
-	if name, ok := ast.ReceiverTypeName(ct); ok {
+	if ok {
 		fa.Target = &ast.Ident{P: tid.P, Name: name}
 	}
 }
@@ -1375,6 +1373,13 @@ func containsParamType(t ast.Type) bool {
 	return false
 }
 
+func concreteTypeNameOf(t ast.Type) (string, bool) {
+	if _, unit := t.(ast.VoidType); unit {
+		return t.String(), true
+	}
+	return ast.ReceiverTypeName(t)
+}
+
 func cloneFuncDecl(fn *ast.FuncDecl) *ast.FuncDecl {
 	c := *fn
 	c.TypeParams = nil
@@ -1436,6 +1441,16 @@ func cloneStruct(gen *ast.StructDecl, name string, sub map[string]ast.Type) *ast
 	return &c
 }
 
+// structInstance is the instance of gen with the name mang, or a copy of gen
+// for the open instance, which keeps the name.
+func structInstance(gen *ast.StructDecl, mang string, sub map[string]ast.Type) *ast.StructDecl {
+	c := cloneStruct(gen, mang, sub)
+	if mang == gen.Name {
+		c.Generic, c.GenericArgs, c.TypeParams = gen.Generic, gen.GenericArgs, gen.TypeParams
+	}
+	return c
+}
+
 func walkBlockStructLits(b *ast.Block, fn func(*ast.StructLit)) {
 	if b == nil {
 		return
@@ -1466,9 +1481,6 @@ func rewriteGenericStructTypes(prog *ast.Program, info *checker.Info, into map[i
 		rewriteBlockTypes(fn.Body, info, into)
 	}
 	for _, sd := range prog.Structs {
-		if _, isGen := info.GenericStructs[sd.Name]; isGen {
-			continue
-		}
 		for i := range sd.Fields {
 			rewrite(&sd.Fields[i].Type)
 		}
@@ -1528,6 +1540,16 @@ func rewriteType(t ast.Type, info *checker.Info, into map[instKey][]ast.Type) as
 	switch x := t.(type) {
 	case ast.StructType:
 		if len(x.Args) == 0 {
+			return x
+		}
+		if gen := info.GenericStructs[x.Name]; gen != nil && hasParamType(x.Args) {
+			// Only a kept generic function names an open instance, and it needs
+			// the generic struct.
+			own := make([]ast.Type, len(gen.TypeParams))
+			for i, tp := range gen.TypeParams {
+				own[i] = ast.ParamType{Name: tp}
+			}
+			into[instKey{name: x.Name, mang: x.Name}] = own
 			return x
 		}
 		args := make([]ast.Type, len(x.Args))

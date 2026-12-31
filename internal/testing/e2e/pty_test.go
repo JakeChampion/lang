@@ -72,9 +72,9 @@ function main(): i32 {
     if (echo != "typed\r\n") {
         return 19;
     }` + child + `
-    p.r.close();
-    p.w.close();
-    p.slave.close();
+    let _ = p.r.close();
+    let _ = p.w.close();
+    let _ = p.slave.close();
     return 7;
 }
 `

@@ -8530,10 +8530,16 @@ function call_assoc_at(heap: interpheap.Heap, ai: i32, type_name: string, name: 
     if tps.len() == 0 {
       tps = decl_type_params(type_decls, owners, util.base_type_name(type_name));
     }
-    let t = 0;
-    while t < tps.len() && t < targs.len() {
-      env = env.bind_type(tps[t], v_type(targs[t]));
-      t += 1;
+    let pattern = funcs.types.ref_of(fd.receiver_type);
+    let given = funcs.types.ref_of(type_name);
+    for t in 0..tps.len() {
+      let bound = tyarg_match_refs(pattern, tps[t], given);
+      if bound.len() == 0 && t < targs.len() {
+        bound = targs[t];
+      }
+      if bound.len() > 0 {
+        env = env.bind_type(tps[t], v_type(bound));
+      }
     }
   }
   env = env.bind_params(ai, unsafe { share_unchecked(args) }, v_absent(), false);

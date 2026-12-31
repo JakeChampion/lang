@@ -45,7 +45,7 @@ function test_handles(): test.TestOutcome {
   let Ok(file) = open_exclusive(path) else {
     return test.fail("temp file");
   };
-  defer { remove_file(path); }
+  defer { let _ = remove_file(path); }
   let Ok(w) = put(file, "abcd".bytes()) else {
     return test.fail("file write");
   };

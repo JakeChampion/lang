@@ -12,6 +12,6 @@ function main(): i32 {
   let w = stdout();
   let x = H { w: w };
   print(finish(x));
-  w.write("still here\n");
+  let _ = w.write("still here\n");
   return 0;
 }

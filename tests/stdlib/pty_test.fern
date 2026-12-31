@@ -182,7 +182,7 @@ function test_errors_and_descriptors(): test.TestOutcome {
     return test.fail("first probe");
   };
   let available = probe.fd;
-  probe.close();
+  let _ = probe.close();
   let missing = match pty.spawn("no-such-program-of-the-test", [], 24, 80) {
     Ok(_) => "started",
     Err(NotFound(_)) => "not found",

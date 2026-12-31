@@ -17,7 +17,7 @@ func selfHostDupOntoSource(data string, out string) string {
         Ok(r) => {
             match (r.dup_onto(7))    { Ok(_) => {}, Err(_) => { return 11; } }
             match (r.dup_onto(0 - 1)) { Ok(_) => { return 12; }, Err(_) => {} }
-            unsafe { r.close_unchecked(); }
+            unsafe { let _ = r.close_unchecked(); }
             match (r.dup_onto(7))    { Ok(_) => { return 13; }, Err(_) => {} }
         }
     }
@@ -26,7 +26,7 @@ func selfHostDupOntoSource(data string, out string) string {
         Ok(w) => {
             match (w.dup_onto(1))    { Ok(_) => {}, Err(_) => { return 21; } }
             print("redirected");
-            w.close();
+            let _ = w.close();
         }
     }
     return 0;
@@ -114,14 +114,14 @@ func TestSelfHostDupOntoWasmIRUnsupported(t *testing.T) {
         Ok(r) => {
             match (r.dup_onto(7))    { Ok(_) => { return 11; }, Err(_) => {} }
             match (r.dup_onto(0 - 1)) { Ok(_) => { return 12; }, Err(_) => {} }
-            r.close();
+            let _ = r.close();
         }
     }
     match (open_writer("out.txt")) {
         Err(_) => { return 22; },
         Ok(w) => {
             match (w.dup_onto(1))    { Ok(_) => { return 21; }, Err(_) => {} }
-            w.close();
+            let _ = w.close();
         }
     }
     return 0;

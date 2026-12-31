@@ -79,7 +79,7 @@ struct State { seen: i32[], hits: i32 }
   return State { seen: seen, hits: hits };
 }
 function main(): i32 {
-  let s = worker.service((): State => State { seen: __alloc_i32(16), hits: 0 }, (own s: State, input: u8[], out: worker.Outbox): State => handle(s, input, out));
+  let s = worker.service((): own State => State { seen: __alloc_i32(16), hits: 0 }, (own s: State, input: u8[], out: worker.Outbox): own State => handle(s, input, out));
   for turn in 0..5 {
     s = s.request([turn as u8, 3u8, TOP]);
     let open = true;

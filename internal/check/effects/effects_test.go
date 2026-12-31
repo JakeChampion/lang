@@ -48,7 +48,7 @@ func names(t *testing.T, sol *Solution, fn string) string {
 
 func TestSolveIsTransitive(t *testing.T) {
 	_, sol := solve(t, `
-function leaf(p: string): i32 { write_file(p, "x"); return 0; }
+function leaf(p: string): i32 { let _ = write_file(p, "x"); return 0; }
 function mid(p: string): i32 { return leaf(p); }
 function top(p: string): i32 { return mid(p); }
 function main(): i32 { return top("a"); }`)
@@ -62,7 +62,7 @@ function main(): i32 { return top("a"); }`)
 func TestSolveTerminatesOnRecursion(t *testing.T) {
 	_, sol := solve(t, `
 function ping(n: i32): i32 { if (n <= 0) { return 0; } return pong(n - 1); }
-function pong(n: i32): i32 { write_file("a", "b"); return ping(n - 1); }
+function pong(n: i32): i32 { let _ = write_file("a", "b"); return ping(n - 1); }
 function main(): i32 { return ping(3); }`)
 	if got := names(t, sol, "ping"); got != "fs" {
 		t.Errorf("ping: row = %q, want \"fs\" through mutual recursion", got)
@@ -72,7 +72,7 @@ function main(): i32 { return ping(3); }`)
 func TestIndirectCallChargesOnlyEscapingCallables(t *testing.T) {
 	g, sol := solve(t, `
 function noisy(n: i32): i32 { return n + random_i32(); }
-function quiet(n: i32): i32 { write_file("a", "b"); return n; }
+function quiet(n: i32): i32 { let _ = write_file("a", "b"); return n; }
 function apply(f: (i32) => i32, n: i32): i32 { return f(n); }
 function main(): i32 { return apply(noisy, 1) + quiet(2); }`)
 	if !g.Indirect["apply"] {
@@ -115,7 +115,7 @@ func TestWitnessExplainsEveryReachedEffect(t *testing.T) {
 	g, sol := solve(t, `import "std/clock";
 
 function busy(p: string): i32 {
-    write_file(p, "x");
+    let _ = write_file(p, "x");
     return random_i32() + clock.unix_millis();
 }
 function main(): i32 { return busy("a"); }`)
