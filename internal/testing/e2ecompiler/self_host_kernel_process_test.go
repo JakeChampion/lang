@@ -261,6 +261,7 @@ function main(): i32 {
   spawn(b, "/bin/files", ["/bin/files"]);
   spawn(b, "/bin/info", ["/bin/info"]);
   spawn(b, "/bin/writer", ["/bin/writer"]);
+  spawn(b, "/bin/workers", ["/bin/workers"]);
   board.power_off(0);
   return 0;
 }
@@ -284,6 +285,21 @@ function main(): i32 {
   }
   print("parts " + parts.len().to_string() + ", last " + parts[1999] + ", depth " + depth(20000).to_string());
   return 3;
+}
+`
+
+// workers starts 200 workers, one after the other. Each reserves 4 GiB, which
+// is more than the addresses of a process hold together. The kernel has no
+// fork, so each worker removes its reservation and runs its body in place.
+const processWorkersSrc = `import "std/worker";
+
+function main(): i32 {
+  let sum = 0;
+  for i in 0..200 {
+    sum += worker.spawn((): i32 => i).join();
+  }
+  print("200 workers, sum " + sum.to_string());
+  return 0;
 }
 `
 
@@ -589,7 +605,7 @@ func TestSelfHostKernelProcessOnQemu(t *testing.T) {
 	qemu := e2eharness.QemuSystem(t, "qemu-system-aarch64")
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
-	archive := processInitrd(t, cli, dir, map[string]string{"hello": processHelloSrc, "crash": processCrashSrc, "files": processFilesSrc, "info": processInfoSrc, "writer": processWriterSrc}, map[string][]byte{"efault": efaultImage()})
+	archive := processInitrd(t, cli, dir, map[string]string{"hello": processHelloSrc, "crash": processCrashSrc, "files": processFilesSrc, "info": processInfoSrc, "writer": processWriterSrc, "workers": processWorkersSrc}, map[string][]byte{"efault": efaultImage()})
 	src := writeTickProgram(t, processBoardSrc, processMainSrc)
 	kernel := filepath.Join(dir, "kernel.img")
 	if msg, err := cli.compileCmd("arm64-kernel", kernel, src, "-ram", imageRAM, "-emit", "image").CombinedOutput(); err != nil {
@@ -648,6 +664,8 @@ func TestSelfHostKernelProcessOnQemu(t *testing.T) {
 		"/bin/writer exit 0\n",
 		"/bin/writer left /out/result.txt: made on fernos\n",
 		"/bin/writer left a large file intact: true\n",
+		"/bin/workers fd 1: 200 workers, sum 19900\n",
+		"/bin/workers gave back its frames true\n",
 	} {
 		if !strings.Contains(string(console), want) {
 			t.Errorf("console:\n%s\nwant %q", console, want)

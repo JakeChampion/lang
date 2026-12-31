@@ -128,6 +128,7 @@ function main(): i32 {
       unsafe {
         print("kernel tpidr " + __sysreg_read("tpidr_el0").to_string() + " fpcr " + __sysreg_read("fpcr").to_string() + ", user tpidr " + raw.load_u64(frame + 272 as usize).to_string() + " fpcr " + raw.load_u64(frame + 288 as usize).to_string());
       }
+      report_removal(f, tables);
       board.power_off(0);
       return 0;
     }
@@ -136,7 +137,18 @@ function main(): i32 {
   print("no fault");
   return 1;
 }
+` + removalSrc
+
+// removalSrc removes the page of the program, and removalWant is its report.
+const removalSrc = `
+function report_removal(f: frames.Frames, tables: pagetable.Tables): () {
+  let free = f.free_count();
+  let removed = tables.unmap_user(UVA, pagetable.PAGE_BYTES);
+  print("the program page is gone " + (removed && tables.leaf(UVA).is_none()).to_string() + ", frames back " + (f.free_count() - free).to_string() + ", the stack stays " + tables.leaf(STACK_VA).is_some().to_string());
+}
 `
+
+const removalWant = "the program page is gone true, frames back 1, the stack stays true\n"
 
 func TestSelfHostKernelUserModeOnQemu(t *testing.T) {
 	qemu := e2eharness.QemuSystem(t, "qemu-system-aarch64")
@@ -152,7 +164,7 @@ func TestSelfHostKernelUserModeOnQemu(t *testing.T) {
 	}
 	// x0 is 41 at the exit_group svc: the kernel answered the write with 40,
 	// and the user code added 1. The data abort from EL0 has the class 0x24.
-	for _, want := range []string{"svc 64 x0 7\n", "svc 93 x0 41\n", "trap kind 0 ec 36 far is the kernel address true\n", fmt.Sprintf("kernel tpidr 1234 fpcr 0, user tpidr 99 fpcr %d\n", 0x1000000)} {
+	for _, want := range []string{"svc 64 x0 7\n", "svc 93 x0 41\n", "trap kind 0 ec 36 far is the kernel address true\n", fmt.Sprintf("kernel tpidr 1234 fpcr 0, user tpidr 99 fpcr %d\n", 0x1000000), removalWant} {
 		if !strings.Contains(string(console), want) {
 			t.Errorf("console:\n%s\nwant %q", console, want)
 		}
@@ -342,6 +354,7 @@ function main(): i32 {
       unsafe {
         print("kernel fs_base " + __sysreg_read("fs_base").to_string() + ", user fs_base " + reg(frame, 18).to_string() + " mxcsr " + reg(frame, 23).to_string());
       }
+      report_removal(f, tables);
       return 0;
     }
     traps += 1;
@@ -349,7 +362,7 @@ function main(): i32 {
   print("no fault");
   return 1;
 }
-`
+` + removalSrc
 
 // The maps board has no page-fault handler of its own after the cut, so each
 // fault that the console shows came through the ring 3 gate.
@@ -381,6 +394,7 @@ func TestSelfHostKernelX86UserModeOnQemu(t *testing.T) {
 		"trap kind 2 vector 14 error 21 cr2 is the stack true\n",
 		"trap kind 2 vector 13 error 0 for a PC outside the low half\n",
 		"kernel fs_base 1234, user fs_base 99 mxcsr 40832\n",
+		removalWant,
 	} {
 		if !strings.Contains(string(console), want) {
 			t.Errorf("console:\n%s\nwant %q", console, want)

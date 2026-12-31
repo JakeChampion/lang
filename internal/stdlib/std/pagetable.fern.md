@@ -16,7 +16,9 @@ On arm64 a user page has AP 01 (read and write at both levels) or AP 11 (read-on
 
 `leaf` gives the translation of one address: the physical address and the access. A kernel uses it to check a pointer that a process gives it, and to read and write the process's memory through the identity mapping. `protect_user` changes the access of the user pages of a range. A page with no access keeps its frame in its entry with the valid bit clear. The walker then ignores the entry, and a later `protect_user` can give the access back.
 
-The two functions walk the tables and allocate no frame. A page that no entry maps is not changed, so a process can reserve a range and get its frames when it first touches them.
+`unmap_user` removes the user pages of a range and gives back their frames. It first makes each entry invalid and flushes the TLB. Thus no core can reach a frame that a different owner gets. It keeps the tables.
+
+The three functions walk the tables and allocate no frame. A page that no entry maps is not changed, so a process can reserve a range and get its frames when it first touches them.
 
 `free_user` gives back the frames of a mapping: each table, and the frame of each user page. The frames of the kernel mapping stay in use. The mapping must not be the active translation when a kernel frees it.
 
@@ -440,6 +442,43 @@ function (m: Tables) free_table(table: usize, level: i32): () {
     i += ONE;
   }
   let freed = m.frames.free(table);
+}
+
+// Makes the entry of each user page of [va, end) invalid, or with drop gives
+// back the frame and clears the entry. A range with no level 3 table has no
+// page, so the walk skips it.
+function (m: Tables) sweep_user(va: usize, end: usize, drop: bool): () {
+  let at = va;
+  while at < end {
+    let entry = m.slot(at);
+    if entry == ZERO {
+      at = (at / BLOCK_BYTES + ONE) * BLOCK_BYTES;
+      continue;
+    }
+    unsafe {
+      let v = __load_i64(entry);
+      let page = decode(v, ZERO, PAGE_BYTES);
+      if v != 0i64 && page.user {
+        if drop {
+          let freed = m.frames.free(page.physical);
+        }
+        __store_i64(entry, if drop { 0i64 } else { v & ~1i64 });
+      }
+    }
+    at += PAGE_BYTES;
+  }
+}
+
+// Removes the user pages of [va, va + len) and gives their frames back. A page
+// of the kernel stays. False when a bound is not page aligned.
+pub function (m: Tables) unmap_user(va: usize, len: usize): bool {
+  if va % PAGE_BYTES != ZERO || len % PAGE_BYTES != ZERO {
+    return false;
+  }
+  m.sweep_user(va, va + len, false);
+  m.flush();
+  m.sweep_user(va, va + len, true);
+  true
 }
 
 // Gives the user pages of [va, va + len) the access of read, write and exec.
