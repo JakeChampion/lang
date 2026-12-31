@@ -8497,8 +8497,9 @@ function literal_takes(lit: typeinfo.Type, t: typeinfo.Type): bool {
 }
 
 // number_parts_only reports that have, the type that the arguments give a
-// type parameter, and want differ only in number parts. Only then can the
-// destination give the type parameter want.
+// type parameter, and want differ only in number parts and in the arguments of
+// an enum that have leaves open. Only then can the destination give the type
+// parameter want.
 function number_parts_only(have: typeinfo.Type, want: typeinfo.Type): bool {
   if undecided_part(have) || undecided_part(want) || typeinfo.spelling(have) == typeinfo.spelling(want) {
     return true;
@@ -8524,7 +8525,7 @@ function number_parts_only(have: typeinfo.Type, want: typeinfo.Type): bool {
     }
     return false;
   }
-  same_nominal(have, want) && number_parts_only_all(nominal_args(have), nominal_args(want))
+  same_nominal(have, want) && (bare_type(have) || number_parts_only_all(nominal_args(have), nominal_args(want)))
 }
 
 // undecided_part is true for a part that neither type decides: an unknown,
@@ -61501,7 +61502,7 @@ function float_parts_kept(lit: typeinfo.Type, w: typeinfo.Type): (typeinfo.Type,
     let (elements, ok) = float_parts_kept_all(lt.elements, wt.elements);
     return (t_tuple(elements), ok);
   }
-  if unbound_enum_argument(lit) {
+  if unbound_enum_argument(lit) || bare_type(lit) && same_nominal(lit, w) {
     return (w, true);
   }
   if same_nominal(lit, w) {
