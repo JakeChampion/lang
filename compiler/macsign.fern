@@ -17,6 +17,7 @@ import "std/crypto/rsa";
 import "std/crypto/sha2";
 import "std/tls/der";
 import "std/tls/identity";
+import "std/tls/sigscheme";
 import "std/tls/pem";
 import "std/tls/x509";
 import "./derout";
@@ -66,7 +67,7 @@ pub function identity_of(chain_pem: string, key_pem: string): Result[Identity, s
   }
   match identity.private_key_from_pem(key_pem) {
     Ok(k) => {
-      if k.scheme() != P256_SCHEME {
+      if k.scheme() != sigscheme.EcdsaSha256 {
         return Err("a code signing key is RSA or ECDSA on P-256");
       }
       return Ok(Identity { chain: chain, leaf: leaf, key: EcSigner(k) });
@@ -76,9 +77,6 @@ pub function identity_of(chain_pem: string, key_pem: string): Result[Identity, s
     }
   }
 }
-
-// The TLS signature scheme ecdsa_secp256r1_sha256, which a P-256 key makes.
-const P256_SCHEME: i32 = 1027;
 
 // ---- Blobs ----
 
@@ -477,7 +475,7 @@ function sign(key: Key, msg: [u8]): Result[(u8[], u8[]), string] {
       }
     },
     EcSigner(k) => {
-      match k.sign(P256_SCHEME, msg) {
+      match k.sign(sigscheme.EcdsaSha256, msg) {
         Ok(sig) => {
           return Ok((sig, derout.seq([derout.object_id("1.2.840.10045.4.3.2")])));
         },

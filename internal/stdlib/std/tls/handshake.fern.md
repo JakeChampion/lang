@@ -112,9 +112,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<46 pub struct ServerConfig>>
 
-<<47 pub function server_config(chain: u8[][], schemes: i32[]): ServerConfig>>
+<<47 pub function server_config(chain: u8[][], schemes: sigscheme.SignatureScheme[]): ServerConfig>>
 
-<<48 const VERIFY_SCHEMES: i32[]>>
+<<48 const VERIFY_SCHEMES: sigscheme.SignatureScheme[]>>
 
 <<49 pub function server_entropy(config: ServerConfig): i32>>
 
@@ -132,7 +132,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<56 function __client_shares(h: message.ClientHello): Result[message.KeyShareEntry[], HandshakeError]>>
 
-<<57 function __pick_scheme(s: Server, h: message.ClientHello): Result[i32, HandshakeError]>>
+<<57 function __pick_scheme(s: Server, h: message.ClientHello): Result[sigscheme.SignatureScheme, HandshakeError]>>
 
 <<58 struct Negotiated>>
 
@@ -160,6 +160,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
+import "std/array";
 import "std/crypto";
 import "std/net";
 import "std/tls/keyschedule";
@@ -167,9 +168,11 @@ import "std/tls/keyshare";
 import "std/tls/message";
 import "std/tls/alert";
 import "std/tls/record";
+import "std/tls/sigscheme";
 import "std/tls/tls12";
 import "std/utf8";
 import "std/option";
+import "std/result";
 import "core/error";
 import "core/cmp";
 ```
@@ -414,7 +417,7 @@ pub function (e: HandshakeError) message(): string {
 pub enum Event {
   VerifyServer(Verification),
   SignNeeded(Signing),
-  VerifyClient(Verification),
+  VerifyClient(Option[Verification]),
   Connected,
   PeerClosed,
   Ticket(message.NewSessionTicket),
@@ -470,9 +473,9 @@ pub struct Resumption { identity: u8[], psk: u8[], suite: keyschedule.CipherSuit
 
 // tls12 marks the signature of a TLS 1.2 ServerKeyExchange, whose schemes allow RSA-PKCS1 and any ECDSA curve.
 // stapled is the DER OCSP response that the server stapled, empty when it stapled none.
-pub struct Verification { chain: u8[][], scheme: i32, signed: u8[], signature: u8[], tls12: bool, stapled: u8[] }
+pub struct Verification { chain: u8[][], scheme: sigscheme.SignatureScheme, signed: u8[], signature: u8[], tls12: bool, stapled: u8[] }
 
-pub struct Signing { scheme: i32, signed: u8[] }
+pub struct Signing { scheme: sigscheme.SignatureScheme, signed: u8[] }
 ```
 
 ### `9 pub function certificate_verify_content(server: bool, transcript_hash: [u8]): u8[]`
@@ -1020,7 +1023,7 @@ function __has_string(v: string[], x: string): bool {
 
 ```fern
 <<28 pub struct ClientConfig>>=
-pub struct ClientConfig { server_name: string, alpn: string[], suites: keyschedule.CipherSuite[], groups: keyshare.Group[], shares: i32, schemes: i32[], resume: Option[Resumption], chain: u8[][], sign_schemes: i32[], quic: bool, extensions: message.Extension[], tls12: bool, early_data: bool }
+pub struct ClientConfig { server_name: string, alpn: string[], suites: keyschedule.CipherSuite[], groups: keyshare.Group[], shares: i32, schemes: sigscheme.SignatureScheme[], resume: Option[Resumption], chain: u8[][], sign_schemes: sigscheme.SignatureScheme[], quic: bool, extensions: message.Extension[], tls12: bool, early_data: bool }
 ```
 
 ### `29 pub function client_config(server_name: string): ClientConfig`
@@ -1033,7 +1036,7 @@ pub function client_config(server_name: string): ClientConfig {
   if __sni(server_name).len() == 0 {
     sni = "";
   }
-  ClientConfig { server_name: sni, alpn: [], suites: [keyschedule.Aes128GcmSha256, keyschedule.Aes256GcmSha384, keyschedule.ChaCha20Poly1305Sha256], groups: [keyshare.X25519MlKem768, keyshare.X25519, keyshare.Secp256r1, keyshare.Secp256r1MlKem768], shares: 1, schemes: [0x0403, 0x0503, 0x0807, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601], resume: None, chain: [], sign_schemes: [], quic: false, extensions: [], tls12: false, early_data: false }
+  ClientConfig { server_name: sni, alpn: [], suites: [keyschedule.Aes128GcmSha256, keyschedule.Aes256GcmSha384, keyschedule.ChaCha20Poly1305Sha256], groups: [keyshare.X25519MlKem768, keyshare.X25519, keyshare.Secp256r1, keyshare.Secp256r1MlKem768], shares: 1, schemes: [sigscheme.EcdsaSha256, sigscheme.EcdsaSha384, sigscheme.Ed25519, sigscheme.RsaPssSha256, sigscheme.RsaPssSha384, sigscheme.RsaPssSha512, sigscheme.RsaPkcs1Sha256, sigscheme.RsaPkcs1Sha384, sigscheme.RsaPkcs1Sha512], resume: None, chain: [], sign_schemes: [], quic: false, extensions: [], tls12: false, early_data: false }
 }
 ```
 
@@ -1083,9 +1086,9 @@ pub struct Client {
   resumed: bool,
   res_master: u8[],
   own_chain: u8[][],
-  sign_schemes: i32[],
-  request_schemes: i32[],
-  own_scheme: i32,
+  sign_schemes: sigscheme.SignatureScheme[],
+  request_schemes: sigscheme.SignatureScheme[],
+  own_scheme: Option[sigscheme.SignatureScheme],
   flight: u8[],
   client_ap: u8[],
   server_ap: u8[],
@@ -1093,7 +1096,7 @@ pub struct Client {
   tls12: bool,
   suite12: i32,
   server_random: u8[],
-  key_exchange: tls12.KeyExchange,
+  key_exchange: Option[tls12.KeyExchange],
   master12: u8[],
   early: EarlyData,
   stapled: u8[],
@@ -1329,7 +1332,7 @@ function __client_from_hello(hello: message.ClientHello, share: keyshare.ClientS
   let bytes = message.encode(message.ClientHelloMsg(hello));
   let w = __plain_out(Conn { ...__conn_for(config.quic), transcript: bytes }, 0x0301, bytes);
   let hs = keyschedule.HandshakeSecret { hash: keyschedule.Sha256, secret: [] };
-  let c = Client { conn: w.conn, state: WaitServerHello, hello: hello, alpn_offered: alpn, share: share, more_shares: [], spare: __copy(spare), retry_suite: 0, hs: hs, client_hs: [], server_hs: [], chain: [], alpn: "", requested: false, request_context: [], resume: config.resume, resumed: false, res_master: [], own_chain: config.chain, sign_schemes: config.sign_schemes, request_schemes: [], own_scheme: 0, flight: [], client_ap: [], server_ap: [], peer_extensions: [], tls12: config.tls12, suite12: 0, server_random: [], key_exchange: __no_key_exchange(), master12: [], early: NoEarlyData, stapled: [] };
+  let c = Client { conn: w.conn, state: WaitServerHello, hello: hello, alpn_offered: alpn, share: share, more_shares: [], spare: __copy(spare), retry_suite: 0, hs: hs, client_hs: [], server_hs: [], chain: [], alpn: "", requested: false, request_context: [], resume: config.resume, resumed: false, res_master: [], own_chain: config.chain, sign_schemes: config.sign_schemes, request_schemes: [], own_scheme: None, flight: [], client_ap: [], server_ap: [], peer_extensions: [], tls12: config.tls12, suite12: 0, server_random: [], key_exchange: None, master12: [], early: NoEarlyData, stapled: [] };
   match config.resume {
     Some(r) => {
       if message.find(hello.extensions, message.EXT_EARLY_DATA).is_some() {
@@ -1736,7 +1739,7 @@ function __chosen_alpn(c: Client, d: u8[]): Result[string, HandshakeError] {
   }
 }
 
-function __offered_schemes(c: Client): i32[] {
+function __offered_schemes(c: Client): sigscheme.SignatureScheme[] {
   match message.find(c.hello.extensions, message.EXT_SIGNATURE_ALGORITHMS) {
     Some(d) => {
       match message.signature_algorithms(d) {
@@ -1767,32 +1770,32 @@ function __server_finished(c: Client, raw: message.Raw, verify_data: u8[], out: 
   if !c.requested {
     return __client_finish(keyed, conn, [], out);
   }
-  let scheme = __own_scheme(c);
+  let own = __own_scheme(c);
   let entries: message.CertificateEntry[] = [];
-  if scheme != 0 {
+  if own.is_some() {
     for d in c.own_chain {
       entries = entries.append(message.CertificateEntry { data: d, extensions: [] });
     }
   }
   let cert = message.encode(message.CertificateMsg(message.Certificate { context: c.request_context, entries: entries }));
   conn = Conn { ...conn, transcript: __join(conn.transcript, cert) };
-  if entries.len() == 0 {
+  let Some(scheme) = own else {
     return __client_finish(keyed, conn, cert, out);
-  }
+  };
   let ev = SignNeeded(Signing { scheme: scheme, signed: certificate_verify_content(false, __hash(conn)) });
-  Ok(ClientRun { client: Client { ...keyed, conn: conn, state: WaitSignature, own_scheme: scheme, flight: cert }, out: Out { ...out, events: out.events.append(ev) } })
+  Ok(ClientRun { client: Client { ...keyed, conn: conn, state: WaitSignature, own_scheme: Some(scheme), flight: cert }, out: Out { ...out, events: out.events.append(ev) } })
 }
 
-function __own_scheme(c: Client): i32 {
+function __own_scheme(c: Client): Option[sigscheme.SignatureScheme] {
   if c.own_chain.len() == 0 {
-    return 0;
+    return None;
   }
   for scheme in c.sign_schemes {
-    if __has(c.request_schemes, scheme) {
-      return scheme;
+    if c.request_schemes.contains(scheme) {
+      return Some(scheme);
     }
   }
-  0
+  None
 }
 
 function __client_finish(c: Client, conn: Conn, flight: u8[], out: Out): Result[ClientRun, HandshakeError] {
@@ -1926,7 +1929,7 @@ function __status(r: Result[u8[], message.MsgError]): Result[u8[], HandshakeErro
 function __on_certificate_verify(c: Client, next: Client, kind: i32, m: message.Message, out: Out): Result[ClientRun, HandshakeError] {
   match m {
     message.CertificateVerifyMsg(v) => {
-      if !__has(__offered_schemes(c), v.scheme) {
+      if !__offered_schemes(c).contains(v.scheme) {
         return Err(Illegal("signature scheme"));
       }
       let signed = certificate_verify_content(true, __hash(c.conn));
@@ -1997,10 +2000,6 @@ A client whose configuration sets `tls12` offers TLS 1.2 beside TLS 1.3. A Serve
 
 ```fern
 <<40a the TLS 1.2 client>>=
-function __no_key_exchange(): tls12.KeyExchange {
-  tls12.KeyExchange { group: 0, public: [], params: [], scheme: 0, signature: [] }
-}
-
 function __has_extension(exts: message.Extension[], kind: i32): bool {
   match message.find(exts, kind) {
     Some(_) => {
@@ -2114,39 +2113,31 @@ function __client_message12(c: Client, raw: message.Raw, out: Out): Result[Clien
 
 // The server's ECDHE parameters: an offered curve with no post-quantum part, signed with an offered scheme.
 function __key_exchange12(c: Client, raw: message.Raw, out: Out): Result[ClientRun, HandshakeError] {
-  let kx = __no_key_exchange();
-  match tls12.key_exchange(raw.bytes) {
-    Ok(k) => {
-      kx = k;
-    },
-    Err(e) => {
-      return Err(Message(e));
-    }
-  }
+  let kx = tls12.key_exchange(raw.bytes).map_err((e: message.MsgError): HandshakeError => Message(e))?;
   let offered = __codes(message.supported_groups(__ext(c.hello.extensions, message.EXT_SUPPORTED_GROUPS, "supported_groups")?))?;
   if !__has(offered, kx.group) || kx.group != keyshare.X25519.code() && kx.group != keyshare.Secp256r1.code() {
     return Err(Illegal("named_curve"));
   }
-  if !__has(__offered_schemes(c), kx.scheme) || !tls12.allows_signature(c.suite12, kx.scheme) {
+  if !__offered_schemes(c).contains(kx.scheme) || !tls12.allows_signature(c.suite12, kx.scheme) {
     return Err(Illegal("signature scheme"));
   }
   let signed = __cat(__join(c.hello.random, c.server_random), kx.params);
   let ev = VerifyServer(Verification { chain: c.chain, scheme: kx.scheme, signed: signed, signature: kx.signature, tls12: true, stapled: c.stapled });
-  Ok(ClientRun { client: Client { ...c, key_exchange: kx, state: Wait12Verdict }, out: Out { ...out, events: out.events.append(ev) } })
+  Ok(ClientRun { client: Client { ...c, key_exchange: Some(kx), state: Wait12Verdict }, out: Out { ...out, events: out.events.append(ev) } })
 }
 
 // The client's share on the server's curve: a sent share or the curve half of a sent hybrid, which the TLS 1.3
 // handshake did not use, or a new one from the spare entropy.
-function __share12(c: Client): Result[keyshare.ClientShare, HandshakeError] {
-  if c.share.classical().group.code() == c.key_exchange.group {
+function __share12(c: Client, group: i32): Result[keyshare.ClientShare, HandshakeError] {
+  if c.share.classical().group.code() == group {
     return Ok(c.share.classical());
   }
   for sh in c.more_shares {
-    if sh.classical().group.code() == c.key_exchange.group {
+    if sh.classical().group.code() == group {
       return Ok(sh.classical());
     }
   }
-  let Some(g) = keyshare.group(c.key_exchange.group) else {
+  let Some(g) = keyshare.group(group) else {
     return Err(Illegal("named_curve"));
   };
   if c.spare.len() < g.client_entropy() {
@@ -2167,9 +2158,12 @@ function __share12(c: Client): Result[keyshare.ClientShare, HandshakeError] {
 // client's key. The certificate is empty when the client has no identity with a scheme that the server takes.
 // The master secret comes before the CertificateVerify, because its session hash ends at the ClientKeyExchange.
 function __client_flight12(c: Client, out: Out): Result[ClientRun, HandshakeError] {
-  let share = __share12(c)?;
+  let Some(kx) = c.key_exchange else {
+    return Err(Misuse("client key exchange"));
+  };
+  let share = __share12(c, kx.group)?;
   let pre_master: u8[] = [];
-  match share.shared_secret(c.key_exchange.public) {
+  match share.shared_secret(kx.public) {
     Ok(secret) => {
       pre_master = secret;
     },
@@ -2177,20 +2171,20 @@ function __client_flight12(c: Client, out: Out): Result[ClientRun, HandshakeErro
       return Err(KeyShare(e));
     }
   }
-  let scheme = if c.requested { __own_scheme(c) } else { 0 };
+  let own = if c.requested { __own_scheme(c) } else { None };
   let flight: u8[] = [];
   if c.requested {
-    flight = if scheme != 0 { tls12.certificate(c.own_chain) } else { tls12.handshake_message(message.CERTIFICATE, [0 as u8, 0 as u8, 0 as u8]) };
+    flight = if own.is_some() { tls12.certificate(c.own_chain) } else { tls12.handshake_message(message.CERTIFICATE, [0 as u8, 0 as u8, 0 as u8]) };
   }
   flight = __cat(flight, tls12.client_key_exchange(share.public));
   let conn = Conn { ...c.conn, transcript: __join(c.conn.transcript, flight) };
   let master = tls12.master_secret(conn.suite.hash(), pre_master, true, __hash(conn), c.hello.random, c.server_random);
   let keyed = Client { ...c, conn: conn, master12: master };
-  if scheme == 0 {
+  let Some(scheme) = own else {
     return __client_finish12(keyed, flight, out);
-  }
+  };
   let ev = SignNeeded(Signing { scheme: scheme, signed: __copy(conn.transcript) });
-  Ok(ClientRun { client: Client { ...keyed, state: Wait12Signature, own_scheme: scheme, flight: flight }, out: Out { ...out, events: out.events.append(ev) } })
+  Ok(ClientRun { client: Client { ...keyed, state: Wait12Signature, own_scheme: Some(scheme), flight: flight }, out: Out { ...out, events: out.events.append(ev) } })
 }
 
 // The handshake messages `flight` of the client in plain records, the ChangeCipherSpec, and the Finished over
@@ -2380,8 +2374,11 @@ pub function (c: Client) verdict(ok: bool): Result[ClientStep, HandshakeError] {
 }
 
 pub function (c: Client) signature(sig: [u8]): Result[ClientStep, HandshakeError] {
+  let Some(scheme) = c.own_scheme else {
+    return Err(Misuse("signature"));
+  };
   if c.state == Wait12Signature {
-    let cv = tls12.certificate_verify(c.own_scheme, sig);
+    let cv = tls12.certificate_verify(scheme, sig);
     let signed = Client { ...c, conn: Conn { ...c.conn, transcript: __join(c.conn.transcript, cv) } };
     let r12 = __client_finish12(signed, __cat(__copy(c.flight), cv), __out())?;
     return __client_run(r12.client, [], r12.out);
@@ -2389,7 +2386,7 @@ pub function (c: Client) signature(sig: [u8]): Result[ClientStep, HandshakeError
   if c.state != WaitSignature {
     return Err(Misuse("signature"));
   }
-  let cv = message.encode(message.CertificateVerifyMsg(message.CertificateVerify { scheme: c.own_scheme, signature: __copy(sig) }));
+  let cv = message.encode(message.CertificateVerifyMsg(message.CertificateVerify { scheme: scheme, signature: __copy(sig) }));
   let conn = Conn { ...c.conn, transcript: __join(c.conn.transcript, cv) };
   let r = __client_finish(c, conn, __cat(__copy(c.flight), cv), __out())?;
   __client_run(r.client, [], r.out)
@@ -2527,7 +2524,7 @@ pub function client_restore(saved: [u8]): Result[Client, HandshakeError] {
       return Err(Misuse("client_restore"));
     }
   }
-  Ok(Client { conn: conn, state: ClientConnected, hello: none, alpn_offered: [], share: share, more_shares: [], spare: [], retry_suite: 0, hs: hs, client_hs: [], server_hs: [], chain: [], alpn: alpn, requested: false, request_context: [], resume: None, resumed: false, res_master: [], own_chain: [], sign_schemes: [], request_schemes: [], own_scheme: 0, flight: [], client_ap: [], server_ap: [], peer_extensions: [], tls12: false, suite12: 0, server_random: [], key_exchange: __no_key_exchange(), master12: [], early: NoEarlyData, stapled: [] })
+  Ok(Client { conn: conn, state: ClientConnected, hello: none, alpn_offered: [], share: share, more_shares: [], spare: [], retry_suite: 0, hs: hs, client_hs: [], server_hs: [], chain: [], alpn: alpn, requested: false, request_context: [], resume: None, resumed: false, res_master: [], own_chain: [], sign_schemes: [], request_schemes: [], own_scheme: None, flight: [], client_ap: [], server_ap: [], peer_extensions: [], tls12: false, suite12: 0, server_random: [], key_exchange: None, master12: [], early: NoEarlyData, stapled: [] })
 }
 ```
 
@@ -2590,23 +2587,23 @@ function __saved_fields(saved: [u8], from: i32): Result[u8[][], HandshakeError] 
 
 ```fern
 <<46 pub struct ServerConfig>>=
-pub struct ServerConfig { chain: u8[][], schemes: i32[], suites: keyschedule.CipherSuite[], groups: keyshare.Group[], alpn: string[], request_client_certificate: bool, quic: bool, extensions: message.Extension[], early_data: bool, ocsp_response: u8[] }
+pub struct ServerConfig { chain: u8[][], schemes: sigscheme.SignatureScheme[], suites: keyschedule.CipherSuite[], groups: keyshare.Group[], alpn: string[], request_client_certificate: bool, quic: bool, extensions: message.Extension[], early_data: bool, ocsp_response: u8[] }
 ```
 
-### `47 pub function server_config(chain: u8[][], schemes: i32[]): ServerConfig`
+### `47 pub function server_config(chain: u8[][], schemes: sigscheme.SignatureScheme[]): ServerConfig`
 
 ```fern
-<<47 pub function server_config(chain: u8[][], schemes: i32[]): ServerConfig>>=
-pub function server_config(chain: u8[][], schemes: i32[]): ServerConfig {
+<<47 pub function server_config(chain: u8[][], schemes: sigscheme.SignatureScheme[]): ServerConfig>>=
+pub function server_config(chain: u8[][], schemes: sigscheme.SignatureScheme[]): ServerConfig {
   ServerConfig { chain: chain, schemes: schemes, suites: [keyschedule.Aes128GcmSha256, keyschedule.Aes256GcmSha384, keyschedule.ChaCha20Poly1305Sha256], groups: [keyshare.X25519MlKem768, keyshare.X25519, keyshare.Secp256r1, keyshare.Secp256r1MlKem768], alpn: [], request_client_certificate: false, quic: false, extensions: [], early_data: false, ocsp_response: [] }
 }
 ```
 
-### `48 const VERIFY_SCHEMES: i32[]`
+### `48 const VERIFY_SCHEMES: sigscheme.SignatureScheme[]`
 
 ```fern
-<<48 const VERIFY_SCHEMES: i32[]>>=
-const VERIFY_SCHEMES: i32[] = [0x0403, 0x0503, 0x0807, 0x0804, 0x0805, 0x0806];
+<<48 const VERIFY_SCHEMES: sigscheme.SignatureScheme[]>>=
+const VERIFY_SCHEMES: sigscheme.SignatureScheme[] = [sigscheme.EcdsaSha256, sigscheme.EcdsaSha384, sigscheme.Ed25519, sigscheme.RsaPssSha256, sigscheme.RsaPssSha384, sigscheme.RsaPssSha512];
 
 // The step of a server.
 @derive(cmp.Eq)
@@ -2649,7 +2646,7 @@ pub struct Server {
   entropy: u8[],
   retry_group: i32,
   retry_suite: i32,
-  scheme: i32,
+  scheme: Option[sigscheme.SignatureScheme],
   hs: keyschedule.HandshakeSecret,
   client_hs: u8[],
   server_hs: u8[],
@@ -2690,7 +2687,7 @@ pub function server_new(config: ServerConfig, entropy: [u8]): Result[Server, Han
     return Err(Entropy(entropy.len(), server_entropy(config)));
   }
   let hs = keyschedule.HandshakeSecret { hash: keyschedule.Sha256, secret: [] };
-  Ok(Server { conn: __conn_for(config.quic), state: WaitClientHello, config: config, entropy: __copy(entropy), retry_group: 0, retry_suite: 0, scheme: 0, hs: hs, client_hs: [], server_hs: [], flight: [], server_name: "", alpn: "", parked: message.Raw { kind: 0, bytes: [] }, resumed: false, res_master: [], finished_hash: [], client_chain: [], peer_extensions: [], early: false })
+  Ok(Server { conn: __conn_for(config.quic), state: WaitClientHello, config: config, entropy: __copy(entropy), retry_group: 0, retry_suite: 0, scheme: None, hs: hs, client_hs: [], server_hs: [], flight: [], server_name: "", alpn: "", parked: message.Raw { kind: 0, bytes: [] }, resumed: false, res_master: [], finished_hash: [], client_chain: [], peer_extensions: [], early: false })
 }
 ```
 
@@ -2716,7 +2713,7 @@ function __ext(exts: message.Extension[], kind: i32, what: string): Result[u8[],
   }
 }
 
-function __codes(r: Result[i32[], message.MsgError]): Result[i32[], HandshakeError] {
+function __codes[T](r: Result[T[], message.MsgError]): Result[T[], HandshakeError] {
   match r {
     Ok(v) => {
       return Ok(v);
@@ -2866,18 +2863,16 @@ function __pick_suite(s: Server, h: message.ClientHello): Result[keyschedule.Cip
 }
 ```
 
-### `57 function __pick_scheme(s: Server, h: message.ClientHello): Result[i32, HandshakeError]`
+### `57 function __pick_scheme(s: Server, h: message.ClientHello): Result[sigscheme.SignatureScheme, HandshakeError]`
 
 ```fern
-<<57 function __pick_scheme(s: Server, h: message.ClientHello): Result[i32, HandshakeError]>>=
-function __pick_scheme(s: Server, h: message.ClientHello): Result[i32, HandshakeError] {
+<<57 function __pick_scheme(s: Server, h: message.ClientHello): Result[sigscheme.SignatureScheme, HandshakeError]>>=
+function __pick_scheme(s: Server, h: message.ClientHello): Result[sigscheme.SignatureScheme, HandshakeError] {
   let schemes = __codes(message.signature_algorithms(__ext(h.extensions, message.EXT_SIGNATURE_ALGORITHMS, "signature_algorithms")?))?;
-  let i = 0;
-  while i < s.config.schemes.len() {
-    if __has(schemes, s.config.schemes[i]) {
-      return Ok(s.config.schemes[i]);
+  for scheme in s.config.schemes {
+    if schemes.contains(scheme) {
+      return Ok(scheme);
     }
-    i += 1;
   }
   Err(HandshakeFailure("no signature scheme in common"))
 }
@@ -2931,7 +2926,7 @@ function __server_flight(s: Server, alpn: string): u8[] {
 
 ```fern
 <<58 struct Negotiated>>=
-struct Negotiated { suite: keyschedule.CipherSuite, scheme: i32, choice: Choice, alpn: string, name: string }
+struct Negotiated { suite: keyschedule.CipherSuite, scheme: sigscheme.SignatureScheme, choice: Choice, alpn: string, name: string }
 ```
 
 ### `59 function __negotiate(s: Server, h: message.ClientHello): Result[Negotiated, HandshakeError]`
@@ -3017,7 +3012,7 @@ function __serve_hello(s: Server, raw: message.Raw, h: message.ClientHello, n: N
   let client_hs = hs.client_traffic(th);
   let server_hs = hs.server_traffic(th);
   conn = __with_write(__with_read(conn, client_hs, HandshakeKeys), server_hs, HandshakeKeys);
-  let next = Server { ...s, conn: conn, scheme: n.scheme, hs: hs, client_hs: client_hs, server_hs: server_hs, server_name: n.name, alpn: n.alpn, resumed: psk.len() > 0, early: early };
+  let next = Server { ...s, conn: conn, scheme: Some(n.scheme), hs: hs, client_hs: client_hs, server_hs: server_hs, server_name: n.name, alpn: n.alpn, resumed: psk.len() > 0, early: early };
   let sent = Out { ...out, output: output };
   if early {
     let secret = keyschedule.early_secret(suite.hash(), psk).client_early_traffic(suite.hash().digest(raw.bytes));
@@ -3123,7 +3118,7 @@ function __client_certificate(s: Server, raw: message.Raw, cert: message.Certifi
   }
   let conn = Conn { ...s.conn, transcript: __join(s.conn.transcript, raw.bytes) };
   if cert.entries.len() == 0 {
-    let ev = VerifyClient(Verification { chain: [], scheme: 0, signed: [], signature: [], tls12: false, stapled: [] });
+    let ev = VerifyClient(None);
     return Ok(ServerRun { server: Server { ...s, conn: conn, state: WaitClientVerdict }, out: Out { ...out, events: out.events.append(ev) } });
   }
   let chain: u8[][] = [];
@@ -3134,12 +3129,12 @@ function __client_certificate(s: Server, raw: message.Raw, cert: message.Certifi
 }
 
 function __client_verify(s: Server, raw: message.Raw, v: message.CertificateVerify, out: Out): Result[ServerRun, HandshakeError] {
-  if !__has(VERIFY_SCHEMES, v.scheme) {
+  if !VERIFY_SCHEMES.contains(v.scheme) {
     return Err(Illegal("signature scheme"));
   }
   let signed = certificate_verify_content(false, __hash(s.conn));
   let conn = Conn { ...s.conn, transcript: __join(s.conn.transcript, raw.bytes) };
-  let ev = VerifyClient(Verification { chain: s.client_chain, scheme: v.scheme, signed: signed, signature: v.signature, tls12: false, stapled: [] });
+  let ev = VerifyClient(Some(Verification { chain: s.client_chain, scheme: v.scheme, signed: signed, signature: v.signature, tls12: false, stapled: [] }));
   Ok(ServerRun { server: Server { ...s, conn: conn, state: WaitClientVerdict }, out: Out { ...out, events: out.events.append(ev) } })
 }
 
@@ -3327,10 +3322,13 @@ pub function (s: Server) peer_extensions(): message.Extension[] {
 }
 
 pub function (s: Server) signature(sig: [u8]): Result[ServerStep, HandshakeError] {
+  let Some(scheme) = s.scheme else {
+    return Err(Misuse("signature"));
+  };
   if s.state != WaitFlightSignature {
     return Err(Misuse("signature"));
   }
-  let cv = message.encode(message.CertificateVerifyMsg(message.CertificateVerify { scheme: s.scheme, signature: __copy(sig) }));
+  let cv = message.encode(message.CertificateVerifyMsg(message.CertificateVerify { scheme: scheme, signature: __copy(sig) }));
   let r = __send_finished(s, s.flight, cv, __out())?;
   __server_run(r.server, [], r.out)
 }

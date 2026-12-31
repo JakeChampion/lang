@@ -1,3 +1,4 @@
+import "std/tls/sigscheme";
 import "std/test";
 import "std/hex";
 import "std/codec";
@@ -214,7 +215,7 @@ function test_key_exchange(): test.TestOutcome {
   let body = bytes("03001d20").concat(filled(32, 9)).concat(bytes("08040003aabbcc"));
   match tls12.key_exchange(tls12.handshake_message(12, body)) {
     Ok(kx) => {
-      if kx.group != 0x001d || kx.scheme != 0x0804 || hex.encode(kx.public) != hex.encode(filled(32, 9)) {
+      if kx.group != 0x001d || kx.scheme != sigscheme.RsaPssSha256 || hex.encode(kx.public) != hex.encode(filled(32, 9)) {
         return test.fail("group, scheme or point");
       }
       if hex.encode(kx.params) != "03001d20" + hex.encode(filled(32, 9)) || hex.encode(kx.signature) != "aabbcc" {
@@ -264,14 +265,14 @@ function test_client_certificate_messages(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  let verify = tls12.certificate_verify(1027, bytes("0102"));
+  let verify = tls12.certificate_verify(sigscheme.EcdsaSha256, bytes("0102"));
   test.assert_eq(hex.encode(verify), "0f00000604030002" + "0102")
 }
 
 function test_request_schemes(): test.TestOutcome {
   match tls12.request_schemes(tls12.handshake_message(13, bytes("024001" + "0004" + "04030804" + "0000"))) {
     Ok(schemes) => {
-      if schemes.len() != 2 || schemes[0] != 1027 || schemes[1] != 2052 {
+      if schemes.len() != 2 || schemes[0] != sigscheme.EcdsaSha256 || schemes[1] != sigscheme.RsaPssSha256 {
         return test.fail("schemes");
       }
     },
@@ -331,12 +332,12 @@ function test_hello_offers_tls12(): test.TestOutcome {
 
 function test_suite_signatures(): test.TestOutcome {
   for code in [0xc02f, 0xc030, 0xcca8] {
-    if !tls12.allows_signature(code, 0x0401) || !tls12.allows_signature(code, 0x0804) || tls12.allows_signature(code, 0x0403) || tls12.allows_signature(code, 0x0807) {
+    if !tls12.allows_signature(code, sigscheme.RsaPkcs1Sha256) || !tls12.allows_signature(code, sigscheme.RsaPssSha256) || tls12.allows_signature(code, sigscheme.EcdsaSha256) || tls12.allows_signature(code, sigscheme.Ed25519) {
       return test.fail("ECDHE_RSA signature schemes");
     }
   }
   for code in [0xc02b, 0xc02c, 0xcca9] {
-    if !tls12.allows_signature(code, 0x0403) || !tls12.allows_signature(code, 0x0807) || tls12.allows_signature(code, 0x0401) || tls12.allows_signature(code, 0x0804) {
+    if !tls12.allows_signature(code, sigscheme.EcdsaSha256) || !tls12.allows_signature(code, sigscheme.Ed25519) || tls12.allows_signature(code, sigscheme.RsaPkcs1Sha256) || tls12.allows_signature(code, sigscheme.RsaPssSha256) {
       return test.fail("ECDHE_ECDSA signature schemes");
     }
   }

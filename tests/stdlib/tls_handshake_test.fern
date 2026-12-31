@@ -1,3 +1,4 @@
+import "std/tls/sigscheme";
 import "std/test";
 import "std/hex";
 import "std/codec";
@@ -171,7 +172,7 @@ function verification(events: handshake.Event[]): handshake.Verification {
       }
     }
   }
-  handshake.Verification { chain: [], scheme: 0, signed: [], signature: [], tls12: false, stapled: [] }
+  handshake.Verification { chain: [], scheme: sigscheme.Unlisted(0), signed: [], signature: [], tls12: false, stapled: [] }
 }
 
 function signing(events: handshake.Event[]): handshake.Signing {
@@ -186,7 +187,7 @@ function signing(events: handshake.Event[]): handshake.Signing {
       }
     }
   }
-  handshake.Signing { scheme: 0, signed: [] }
+  handshake.Signing { scheme: sigscheme.Unlisted(0), signed: [] }
 }
 
 function trace_verifies(signed: u8[], signature: u8[]): bool {
@@ -213,7 +214,7 @@ function test_client_trace(): test.TestOutcome {
             return test.fail("events" + event_names(step.events));
           }
           let v = verification(step.events);
-          if v.chain.len() != 1 || hex.encode(v.chain[0]) != hex.encode(server_certificate()) || v.scheme != 0x0804 {
+          if v.chain.len() != 1 || hex.encode(v.chain[0]) != hex.encode(server_certificate()) || v.scheme != sigscheme.RsaPssSha256 {
             return test.fail("chain and scheme");
           }
           if !trace_verifies(v.signed, v.signature) {
@@ -329,7 +330,7 @@ function test_client_trace_dribbled(): test.TestOutcome {
 }
 
 function test_server_trace(): test.TestOutcome {
-  let config = handshake.ServerConfig { ...handshake.server_config([server_certificate()], [0x0804]), suites: [keyschedule.Aes128GcmSha256], groups: [keyshare.X25519] };
+  let config = handshake.ServerConfig { ...handshake.server_config([server_certificate()], [sigscheme.RsaPssSha256]), suites: [keyschedule.Aes128GcmSha256], groups: [keyshare.X25519] };
   let entropy = cat(__codec_bytes(hex.decode("a6af06a4121860dc5e6e60249cd34c95930c8ac5cb1434dac155772ed3e26928")), __codec_bytes(hex.decode("b1580eeadf6dd589b8ef4f2d5652578cc810e9980191ec8d058308cea216a21e")));
   match handshake.server_new(config, entropy) {
     Ok(s) => {
@@ -339,7 +340,7 @@ function test_server_trace(): test.TestOutcome {
             return test.fail("ServerHello record");
           }
           let sg = signing(step.events);
-          if sg.scheme != 0x0804 || step.server.server_name != "server" {
+          if sg.scheme != sigscheme.RsaPssSha256 || step.server.server_name != "server" {
             return test.fail("scheme and server name");
           }
           return test.assert_eq(hex.encode(sg.signed.take(98).drop(64)), hex.encode("TLS 1.3, server CertificateVerify".bytes()) + "00");
@@ -408,7 +409,7 @@ function client_with(suites: keyschedule.CipherSuite[], groups: keyshare.Group[]
 }
 
 function server_with(suites: keyschedule.CipherSuite[], groups: keyshare.Group[], alpn: string[]): handshake.ServerConfig {
-  handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), suites: suites, groups: groups, alpn: alpn }
+  handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), suites: suites, groups: groups, alpn: alpn }
 }
 
 function exchange(p: Pair): string {
@@ -467,7 +468,7 @@ function test_round_trips(): test.TestOutcome {
 }
 
 function test_the_name_goes_out_with_no_trailing_dot(): test.TestOutcome {
-  match handshake_between(handshake.client_config("example.com."), handshake.server_config([ed_public()], [0x0807])) {
+  match handshake_between(handshake.client_config("example.com."), handshake.server_config([ed_public()], [sigscheme.Ed25519])) {
     Ok(p) => {
       return test.assert_eq(p.server.server_name, "example.com");
     },
@@ -479,7 +480,7 @@ function test_the_name_goes_out_with_no_trailing_dot(): test.TestOutcome {
 }
 
 function refused_in_encrypted_extensions(extra: message.Extension): string {
-  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), extensions: [extra] };
+  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), extensions: [extra] };
   match handshake_between(handshake.client_config("example.com"), sc) {
     Ok(_) => {
       return "connected";
@@ -523,7 +524,7 @@ function verified_between(cc: handshake.ClientConfig, sc: handshake.ServerConfig
 }
 
 function stapling_server(response: u8[]): handshake.ServerConfig {
-  handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), ocsp_response: response }
+  handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), ocsp_response: response }
 }
 
 // RFC 8446 section 4.4.2.1: the response is in the CertificateEntry of the leaf.
@@ -569,7 +570,7 @@ function test_certificate_entry_extension_is_refused(): test.TestOutcome {
 // RFC 8446 section 4.4.2.1: a TLS 1.3 server does not staple in EncryptedExtensions.
 function test_status_request_in_encrypted_extensions_is_refused(): test.TestOutcome {
   let cc = handshake.ClientConfig { ...handshake.client_config("example.com"), extensions: [message.ext_status_request()] };
-  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), extensions: [message.Extension { kind: message.EXT_STATUS_REQUEST, data: [] }] };
+  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), extensions: [message.Extension { kind: message.EXT_STATUS_REQUEST, data: [] }] };
   match handshake_between(cc, sc) {
     Ok(_) => {
       return test.fail("connected");
@@ -601,7 +602,7 @@ function test_extensions_of_request_and_ticket(): test.TestOutcome {
 // The key shares, the entropy and the handshake secrets do not stay in the
 // state of a connection after the handshake.
 function test_handshake_secrets_do_not_stay(): test.TestOutcome {
-  match handshake_between(handshake.client_config("example.com"), handshake.server_config([ed_public()], [0x0807])) {
+  match handshake_between(handshake.client_config("example.com"), handshake.server_config([ed_public()], [sigscheme.Ed25519])) {
     Ok(p) => {
       let c = p.client;
       let s = p.server;
@@ -652,7 +653,7 @@ function split_first_record(flight: u8[], between: bool): u8[] {
 
 function reads_split_hello(between: bool): string {
   let cc = handshake.client_config("example.com");
-  let sc = handshake.server_config([ed_public()], [0x0807]);
+  let sc = handshake.server_config([ed_public()], [sigscheme.Ed25519]);
   match handshake.client_start(cc, pattern(1, handshake.client_entropy(cc))) {
     Ok(start) => {
       match handshake.server_new(sc, pattern(2, handshake.server_entropy(sc))) {
@@ -696,7 +697,7 @@ function test_no_record_between_the_parts_of_a_message(): test.TestOutcome {
 // A server that waits for the ClientHello has no connection to close.
 function test_a_server_takes_no_close_before_the_handshake_ends(): test.TestOutcome {
   let got = "";
-  match handshake.server_new(handshake.server_config([ed_public()], [0x0807]), pattern(0, handshake.server_entropy(handshake.server_config([ed_public()], [0x0807])))) {
+  match handshake.server_new(handshake.server_config([ed_public()], [sigscheme.Ed25519]), pattern(0, handshake.server_entropy(handshake.server_config([ed_public()], [sigscheme.Ed25519])))) {
     Ok(s) => {
       match s.read(__codec_bytes(hex.decode("15030300020100"))) {
         Ok(_) => {
@@ -718,7 +719,7 @@ function test_a_server_takes_no_close_before_the_handshake_ends(): test.TestOutc
 // (RFC 8446 section 5).
 function test_no_change_cipher_spec_after_the_handshake(): test.TestOutcome {
   let got = "";
-  match handshake_between(handshake.client_config("example.com"), handshake.server_config([ed_public()], [0x0807])) {
+  match handshake_between(handshake.client_config("example.com"), handshake.server_config([ed_public()], [sigscheme.Ed25519])) {
     Ok(p) => {
       match p.client.read(__codec_bytes(hex.decode("140303000101"))) {
         Ok(_) => {
@@ -738,7 +739,7 @@ function test_no_change_cipher_spec_after_the_handshake(): test.TestOutcome {
 
 function test_defaults_and_alpn(): test.TestOutcome {
   let cc = handshake.ClientConfig { ...handshake.client_config("example.com"), alpn: ["h2", "http/1.1"] };
-  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), alpn: ["http/1.1", "h2"] };
+  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), alpn: ["http/1.1", "h2"] };
   match handshake_between(cc, sc) {
     Ok(p) => {
       return test.assert_eq(p.server.server_name + " " + p.server.alpn + " " + p.client.alpn + " " + exchange(p), "example.com http/1.1 http/1.1 ping pong");
@@ -772,7 +773,7 @@ function refused(r: Result[Pair, handshake.HandshakeError]): string {
 
 function test_hello_retry(): test.TestOutcome {
   let cc = handshake.client_config("example.com");
-  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), groups: [keyshare.X25519] };
+  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), groups: [keyshare.X25519] };
   match handshake_between(cc, sc) {
     Ok(p) => {
       return test.assert_eq(exchange(p), "ping pong");
@@ -786,7 +787,7 @@ function test_hello_retry(): test.TestOutcome {
 
 function test_two_shares(): test.TestOutcome {
   let cc = handshake.ClientConfig { ...handshake.client_config("example.com"), shares: 2 };
-  let only_x25519 = handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), groups: [keyshare.X25519] };
+  let only_x25519 = handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), groups: [keyshare.X25519] };
   let answered = "";
   match handshake.client_start(cc, pattern(1, handshake.client_entropy(cc))) {
     Ok(start) => {
@@ -821,7 +822,7 @@ function test_two_shares(): test.TestOutcome {
     }
   }
   let hybrid = "";
-  match handshake_between(cc, handshake.server_config([ed_public()], [0x0807])) {
+  match handshake_between(cc, handshake.server_config([ed_public()], [sigscheme.Ed25519])) {
     Ok(p) => {
       hybrid = exchange(p);
     },
@@ -930,7 +931,7 @@ function test_retry_refusals(): test.TestOutcome {
     return test.fail("an unimplemented group");
   }
   let cc = handshake.client_config("example.com");
-  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), groups: [keyshare.X25519] };
+  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), groups: [keyshare.X25519] };
   match default_client() {
     Ok(start) => {
       match handshake.server_new(sc, pattern(2, handshake.server_entropy(sc))) {
@@ -1050,7 +1051,7 @@ function hello_without(kind: i32, add: message.Extension[]): u8[] {
 }
 
 function server_refusal(input: u8[]): string {
-  match handshake.server_new(handshake.server_config([server_certificate()], [0x0804]), zeros(handshake.server_entropy(handshake.server_config([server_certificate()], [0x0804])))) {
+  match handshake.server_new(handshake.server_config([server_certificate()], [sigscheme.RsaPssSha256]), zeros(handshake.server_entropy(handshake.server_config([server_certificate()], [sigscheme.RsaPssSha256])))) {
     Ok(s) => {
       match s.read(input) {
         Ok(step) => {
@@ -1082,7 +1083,7 @@ function test_server_refusals(): test.TestOutcome {
   if server_refusal(hello_without(message.EXT_KEY_SHARE, [stray])) != "47 tls handshake: illegal key share for a group not in supported_groups" {
     return test.fail("a share outside supported_groups");
   }
-  match handshake.server_new(handshake.server_config([], [0x0804]), zeros(104)) {
+  match handshake.server_new(handshake.server_config([], [sigscheme.RsaPssSha256]), zeros(104)) {
     Ok(s) => {
       return test.fail("no chain accepted");
     },
@@ -1196,7 +1197,7 @@ function resumed_pair(cc: handshake.ClientConfig, sc: handshake.ServerConfig, an
 
 function test_resumption(): test.TestOutcome {
   let cc = handshake.ClientConfig { ...handshake.client_config("example.com"), alpn: ["http/1.1"] };
-  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), alpn: ["http/1.1"] };
+  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), alpn: ["http/1.1"] };
   let r = handshake.Resumption { identity: [], psk: [], suite: keyschedule.Aes128GcmSha256, obfuscated_age: 0 as u32 };
   match handshake_between(cc, sc) {
     Ok(p) => {
@@ -1248,7 +1249,7 @@ function test_resumption_refusals(): test.TestOutcome {
   }
   let offer = message.ext_pre_shared_key(message.OfferedPsks { identities: [message.PskIdentity { identity: "t".bytes(), obfuscated_age: 0 as u32 }], binders: [zeros(32)] });
   let share = message.KeyShareEntry { group: 0x001d, key: pattern(7, 32) };
-  let base: message.Extension[] = [message.ext_supported_versions([message.TLS13]), message.ext_supported_groups([0x001d]), message.ext_key_shares([share]), message.ext_signature_algorithms([0x0807])];
+  let base: message.Extension[] = [message.ext_supported_versions([message.TLS13]), message.ext_supported_groups([0x001d]), message.ext_key_shares([share]), message.ext_signature_algorithms([sigscheme.Ed25519])];
   if hello_refusal(base.append(offer)) != "109 tls handshake: missing psk_key_exchange_modes" {
     return test.fail("without modes: " + hello_refusal(base.append(offer)));
   }
@@ -1257,7 +1258,7 @@ function test_resumption_refusals(): test.TestOutcome {
 
 function hello_refusal(exts: message.Extension[]): string {
   let h = message.ClientHello { random: pattern(8, 32), session_id: [], cipher_suites: [0x1301], extensions: exts };
-  match handshake.server_new(handshake.server_config([ed_public()], [0x0807]), pattern(2, handshake.server_entropy(handshake.server_config([ed_public()], [0x0807])))) {
+  match handshake.server_new(handshake.server_config([ed_public()], [sigscheme.Ed25519]), pattern(2, handshake.server_entropy(handshake.server_config([ed_public()], [sigscheme.Ed25519])))) {
     Ok(s) => {
       match s.read(record.frame(record.Handshake, 0x0301, message.encode(message.ClientHelloMsg(h)))) {
         Ok(step) => {
@@ -1275,7 +1276,7 @@ function hello_refusal(exts: message.Extension[]): string {
   ""
 }
 
-function client_verification(events: handshake.Event[]): Option[handshake.Verification] {
+function client_verification(events: handshake.Event[]): Option[Option[handshake.Verification]] {
   for e in events {
     match e {
       handshake.VerifyClient(v) => {
@@ -1299,7 +1300,7 @@ function client_auth(cc: handshake.ClientConfig, sc: handshake.ServerConfig, acc
   let shown = "unsigned";
   if event_names(c2.events) == " sign" {
     let sg = signing(c2.events);
-    shown = "signed " + sg.scheme.to_string();
+    shown = "signed " + sg.scheme.code().to_string();
     c2 = c2.client.signature(signed(sg.signed))?;
     out = cat(out, c2.output);
   }
@@ -1307,7 +1308,11 @@ function client_auth(cc: handshake.ClientConfig, sc: handshake.ServerConfig, acc
   let chain_len = 0;
   let asked = false;
   match client_verification(s3.events) {
-    Some(v) => {
+    Some(None()) => {
+      asked = true;
+      shown += " chain 0";
+    },
+    Some(Some(v)) => {
       asked = true;
       chain_len = v.chain.len();
       shown = shown + " chain " + v.chain.len().to_string();
@@ -1342,27 +1347,27 @@ function client_auth_outcome(cc: handshake.ClientConfig, sc: handshake.ServerCon
 }
 
 function test_client_certificate(): test.TestOutcome {
-  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), request_client_certificate: true };
-  let with_chain = handshake.ClientConfig { ...handshake.client_config("example.com"), chain: [ed_public()], sign_schemes: [0x0807] };
+  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), request_client_certificate: true };
+  let with_chain = handshake.ClientConfig { ...handshake.client_config("example.com"), chain: [ed_public()], sign_schemes: [sigscheme.Ed25519] };
   if client_auth_outcome(with_chain, sc, true) != "signed 2055 chain 1 verified ping pong" {
     return test.fail("with a chain: " + client_auth_outcome(with_chain, sc, true));
   }
   if client_auth_outcome(handshake.client_config("example.com"), sc, true) != "unsigned chain 0 ping pong" {
     return test.fail("without: " + client_auth_outcome(handshake.client_config("example.com"), sc, true));
   }
-  let rsa_only = handshake.ClientConfig { ...with_chain, sign_schemes: [0x0401] };
+  let rsa_only = handshake.ClientConfig { ...with_chain, sign_schemes: [sigscheme.RsaPkcs1Sha256] };
   if client_auth_outcome(rsa_only, sc, true) != "unsigned chain 0 ping pong" {
     return test.fail("no scheme in common: " + client_auth_outcome(rsa_only, sc, true));
   }
   if client_auth_outcome(with_chain, sc, false) != "42 tls handshake: the peer's certificate was refused" {
     return test.fail("refused: " + client_auth_outcome(with_chain, sc, false));
   }
-  test.assert_eq(client_auth_outcome(with_chain, handshake.server_config([ed_public()], [0x0807]), true), "unsigned not asked ping pong")
+  test.assert_eq(client_auth_outcome(with_chain, handshake.server_config([ed_public()], [sigscheme.Ed25519]), true), "unsigned not asked ping pong")
 }
 
 function test_client_certificate_resumed(): test.TestOutcome {
-  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), request_client_certificate: true };
-  let cc = handshake.ClientConfig { ...handshake.client_config("example.com"), chain: [ed_public()], sign_schemes: [0x0807] };
+  let sc = handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), request_client_certificate: true };
+  let cc = handshake.ClientConfig { ...handshake.client_config("example.com"), chain: [ed_public()], sign_schemes: [sigscheme.Ed25519] };
   match client_auth(cc, sc, true) {
     Ok(t) => {
       match ticketed(t.pair) {
@@ -1427,7 +1432,7 @@ function quic_client(alpn: string[], exts: message.Extension[]): handshake.Clien
 }
 
 function quic_server(alpn: string[], exts: message.Extension[]): handshake.ServerConfig {
-  handshake.ServerConfig { ...handshake.server_config([ed_public()], [0x0807]), alpn: alpn, quic: true, extensions: exts }
+  handshake.ServerConfig { ...handshake.server_config([ed_public()], [sigscheme.Ed25519]), alpn: alpn, quic: true, extensions: exts }
 }
 
 function transport_parameters(data: u8[]): message.Extension {
