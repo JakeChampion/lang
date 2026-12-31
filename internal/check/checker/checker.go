@@ -6255,6 +6255,9 @@ type checker struct {
 	// reported an error, or because a part of it failed or reads a poisoned
 	// name. failures counts each time an expression fails.
 	failedExprs map[ast.Expr]bool
+	// refusedPayloads holds each argument of a variant call that has the E036
+	// of its payload. It gives no type argument to the call.
+	refusedPayloads map[ast.Expr]bool
 
 	// failedReturns holds each function without a return type that returns a
 	// value of failedExprs.
@@ -15824,6 +15827,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.valueTakesBoundType(a, vr.payloads[i], &at, sub)
 					blockSettledParams(vr.payloads[i], at, tps, blocked)
 					if !fits {
+						if c.refusedPayloads == nil {
+							c.refusedPayloads = map[ast.Expr]bool{}
+						}
+						c.refusedPayloads[a] = true
 						if fields := c.variantLitFields[n]; i < len(fields) {
 							c.errfCode(a.Pos(), "E036", "variant %s field %q type %s, expected %s",
 								id.Name, fields[i], at, substituteType(vr.payloads[i], sub))
@@ -19953,7 +19960,7 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 						for i, a := range x.Args {
 							declared := vr.payloads[i]
 							actual := c.postSettleType(a, substituteType(declared, priorSub))
-							if actual != nil {
+							if actual != nil && !c.refusedPayloads[a] {
 								c.unifyType(declared, actual, newSub)
 							}
 						}
