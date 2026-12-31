@@ -1,0 +1,59 @@
+struct Box[T] {
+  v: T,
+}
+
+struct Pair[A, B] {
+  a: A,
+  b: B,
+}
+
+function (self: Box[T]) many(): Box[T[]] {
+  return Box { v: [self.v] };
+}
+
+function (self: Pair[A, B]) swap(): Pair[B, A] {
+  return Pair { a: self.b, b: self.a };
+}
+
+function (self: Pair[A, B]) nest(): Pair[B, A[]] {
+  return Pair { a: self.b, b: [self.a] };
+}
+
+function idt[T](x: T): T {
+  return x;
+}
+
+function wide(x: i64): i64 {
+  return x + 1;
+}
+
+function main(): () {
+  let twice = Pair { a: 1, b: "two" }.swap().swap();
+  print(twice.a);
+  print(twice.b);
+  // The first typed use of the local gives the literal its width.
+  let long = Pair { a: 3, b: "four" }.swap().swap();
+  print(wide(long.a));
+  let deep = Box { v: 5 }.many().many().many();
+  print(deep.v[0][0][0]);
+  let passed = idt(Box { v: 6 }.many()).many();
+  print(wide(passed.v[0][0]));
+  let nested = Pair { a: 7, b: "eight" }.nest().nest();
+  print(nested.a[0]);
+  print(nested.b[0]);
+  let held = Pair { a: 9, b: "ten" };
+  let turned = held.swap().nest();
+  print(turned.a);
+  print(turned.b[0]);
+  let real = Pair { a: 1.5, b: "x" }.nest().swap();
+  print(real.a[0]);
+  // Each type parameter of one argument takes its own width.
+  let widths: Pair[i32, i64] = Pair { a: 1, b: 2 }.swap().swap();
+  print(wide(widths.b));
+  let second = Pair { a: 3, b: 4 }.swap().swap();
+  print(wide(second.b));
+  let parts: Pair[i64[], i32[]] = Pair { a: 5, b: 6 }.nest().nest();
+  print(wide(parts.a[0]));
+  let bytes: Box[u8[][]] = Box { v: 7 }.many().many();
+  print(bytes.v[0][0]);
+}

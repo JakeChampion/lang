@@ -1,6 +1,7 @@
 # Workers
 
-Status: [reference] shipped: `std/worker` with `spawn`, `join`, `poll`, `wait_any`, `pool`, `divide` and `parallel`, the
+Status: [reference] shipped: `std/worker` with `spawn`, `join`, `poll`, `wait_any`, `pool`, `divide`, `service` and `parallel`,
+`std/supervisor`, the
 `send` parameter mode and `E100`. A worker is a process on native Linux,
 Android and macOS, and `std/sim` implements the scheduler seam. Every other engine runs a worker
 inline. Real threads are not shipped.
@@ -47,12 +48,46 @@ function main(): i32 {
 | `wait_any(own ws: Worker[T][]): Waited[T]` | Waits until one of the workers finishes. Returns its index in the list, its result, and the other workers in their order. A process worker wakes the call when it ends, through the exit signal of a child, so the call does not poll. The list must not be empty. |
 | `pool(n: i32, send handler: (u8[]) => u8[]): Pool` | Starts n workers that each run `handler` on the inputs that `submit` gives them. Each worker is a process that stays up between inputs, so an input costs a copy through a pipe and not a fork. `submit(p, input)` gives the input to an idle worker and returns a ticket. `wait_pool(p)` returns the ticket and the output of the next input that finished. `idle` and `pending` count the workers and the inputs. `close` ends the workers, and they also end with the program. On an engine with no processes, `submit` runs the handler before it returns. |
 | `divide[T](threads: i32, count: i32, send body: (Share) => T): T[]` | Runs `body` in at most `threads` processes, of which one is the caller, and returns the result of each. `s.next()` returns the next item of `0..count` that no process has, so items of different sizes keep all the processes at work. `s.offer(part)` gives a part of a large item, at most `OFFER_BYTES` bytes, to a process that is free. It returns false when the caller must do the part itself. `s.take()` waits for such a part, and returns `None` when no process can make an offer. On an engine with no processes, the caller does each item. |
-| `service[S](send start: () => S, send handle: (S, u8[], Outbox) => S): Service[S]` | Starts one worker that keeps a state. `start` makes the state one time, in the worker. `s.request(input)` gives it a request, and the worker runs `handle` with the state, the request and an outbox. `out.emit(part)` gives a part to the parent before the handler returns. `s.poll()`, `s.wait()` and `s.wait_for(ms)` return the next event: `Part`, `End`, `Nothing` or `Gone` with the status of a worker that ended. `s.cancel()` asks the handler to stop, and `emit` and `out.cancelled()` tell the handler. `s.close()` ends the worker after its request, and `s.stop()` ends it at once. |
+| `service[S](send start: () => own S, send handle: (own S, u8[], Outbox) => own S): Service` | Starts one worker that keeps a state. `start` makes the state one time, in the worker. `s.request(input)` gives it a request, and the worker runs `handle` with the state, the request and an outbox. `out.emit(part)` gives a part to the parent before the handler returns. `s.poll()`, `s.wait()` and `s.wait_for(ms)` return the next event: `Part`, `End`, `Nothing` or `Gone` with the status of a worker that ended. `s.cancel()` asks the handler to stop, and `emit` and `out.cancelled()` tell the handler. `s.close()` ends the worker after its request, and `s.stop()` ends it at once. `s.event_fd()` is the descriptor to wait on for the next event. The type of a service does not name its state, so one array can hold services with different states. |
 | `@must_consume struct Worker[T]` | A program joins every worker it spawns (`E067`). No worker runs detached. |
 | `spawn_on[T](s: dyn Scheduler, send body: () => T): Worker[T]` | Runs `body` as a worker of scheduler `s`. `std/sim` is a scheduler. |
 | `trait Scheduler` | `admit(run)` starts a worker thunk and returns its index. `finish(index)` runs the workers until that one has its result. |
 
 The source is `internal/stdlib/std/worker.fern.md`.
+
+## Supervision
+
+`std/supervisor` keeps a group of services at work. It starts a child again
+when the worker of the child ends.
+
+```fern
+import "std/supervisor";
+
+function main(): i32 {
+    let s = supervisor.supervisor(supervisor.OneForOne, supervisor.limits())
+        .child("index", index_service)
+        .child("cache", cache_service);
+    s = s.request("index", query);
+    let (s1, notice) = s.wait();
+    for info in s1.inspect() {
+        print(info.to_line());
+    }
+    s1.close();
+    return 0;
+}
+```
+
+| Declaration | Rule |
+|---|---|
+| `Strategy` | The children that start again: `OneForOne` only the child that ended, `OneForAll` each child, `RestForOne` that child and each later one. |
+| `Limits` | The number of restarts in a window, and the wait before a start. The wait doubles to its limit. After too many restarts, the group stops and gives `GaveUp`. |
+| `request(name, input)` | Puts an input in the queue of a child. The queue stays when the worker ends. |
+| `wait()`, `wait_for(ms)`, `poll()` | Return the next `Notice`: `Part`, `End`, `Ended`, `GaveUp` or `Nothing`. |
+| `Ended(name, ending)` | The worker ended. `ending.lost` is the request that it had. The supervisor does not send that request again, because it can be the cause. |
+| `inspect(): Info[]` | The condition of each child: idle, busy or down, the process, the queue, the restarts, the last status, the memory and the uptime. It sends nothing to a worker, so it also answers for a worker that does not. |
+
+The memory comes from `/proc`, so it is `None` on macOS. The source is
+`internal/stdlib/std/supervisor.fern.md`.
 
 ## The `send` mode
 

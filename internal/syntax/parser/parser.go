@@ -1367,7 +1367,7 @@ func (p *parser) parseImplItem(id *ast.ImplDecl) (*ast.FuncDecl, error) {
 	fn.ReturnType = ast.SubstSelf(fn.ReturnType, id.Type)
 	fn.ImplTrait = id.Trait
 	if assoc {
-		if owner, ok := ast.ReceiverTypeName(id.Type); ok {
+		if owner, ok := ast.ReceiverNamespace(id.Type); ok {
 			fn.AssocType = owner
 		} else {
 			fn.AssocType = id.Type.String()
