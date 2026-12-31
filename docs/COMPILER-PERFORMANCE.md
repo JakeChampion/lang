@@ -80,6 +80,31 @@ Callgrind counts fewer instructions for two smaller programs:
 The small programs gain about 2%, and the self-build gains 11%.
 Most of the removed work is in passes that read each instruction of the program again, and that cost grows with the program.
 
+## Check in processes and one plan for each function
+
+This comparison is for three changes: the check in more than one process, one plan for each function, and fewer walks in the certifier.
+The base is main at `c0bc3ec00`, and the input is `compiler/fern.fern` of that commit for `x86-64-linux`.
+The compilers ran one after the other on an idle 4-core x86-64 Linux container, with the certifier memo off.
+The table shows wall times: the median of three runs for `-jobs 4`, and the mean of two runs for `-jobs 1`.
+
+| Phase | Base, `-jobs 4` ms | Candidate, `-jobs 4` ms | Base, `-jobs 1` ms | Candidate, `-jobs 1` ms |
+| --- | --: | --: | --: | --: |
+| `check` | 8,973 | 5,440 | 9,156 | 8,867 |
+| `plan` | 29,946 | 27,305 | 30,552 | 27,501 |
+| `emit` | 8,602 | 8,404 | 19,833 | 19,307 |
+| total | 56,442 | 50,130 | 68,043 | 64,144 |
+| peak RSS of the parent, MB | 3,025 | 2,759 | 3,079 | 2,817 |
+
+The output bytes are the same for each compiler and each count of processes.
+
+The plan used the declared modes first, and then planned each changed function again with the inferred modes.
+The inference reads only the graphs, so it now runs first.
+
+A trial ran some passes of `plan` in worker processes, and it is not kept.
+A worker writes reference counts, so the kernel copies the pages that the parent and the worker share.
+Each of three spans had 110,000 to 170,000 page faults for each worker, and the system time went from 1.5 s to more than 5 s.
+The trial showed no clear gain in wall time on a machine that also did other work.
+
 ## Parallel phases
 
 More than one process checks a large module, and on a native target more than one process makes its code.
