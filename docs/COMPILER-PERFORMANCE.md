@@ -420,6 +420,27 @@ The two fixpoints fell from 292 to 262 samples, but the index of names took 45 s
 Callgrind counts 57,928,708,059 guest instructions for `compiler/drivers/checker_check_run.fern` on main and 58,022,039,008 with the trial, an increase of 0.16%.
 Most of the cost is in the first round, which tests each function, so the trial is not kept.
 
+A pruned walk of the certifier now finds the origin of a load only when `token_loads` asks for it.
+Cachegrind counts 10,506,240,155 guest instructions for a cold compile of `compiler/drivers/arm64_asm_bench_run.fern` on main `16c2de4b9`.
+With this change and four smaller ones it counts 9,439,767,689, a decrease of 10.2%.
+For `compiler/drivers/checker_run.fern` the counts are 69,729,143,386 and 69,009,165,327, a decrease of 1.03%.
+The first program has one very large function with many tested tokens, so it gains more.
+The census rows, the mutant verdicts and the output do not change for either program.
+
+These trials gave the same output, and they are not kept.
+The first four rows compile `arm64_asm_bench_run.fern`.
+Each row compares the trial with the source just before it.
+
+| Trial | Change in instructions |
+| --- | ---: |
+| One walk that finds all shells after a load, before the escape walk | +6% |
+| The same walk after the escape walk | +1.6% |
+| An escape walk that first takes the edge nearest to a return | +2.4% |
+| `ssa.range_from` tests the first range before its binary search | +0.05% |
+| `ssa.inst_defs` appends a definition that is next in order | +0.06% |
+| `ssa.cheapest_holders` tests the register rules before the holders, `arm64_asm_bench_run.fern` | +0.10% |
+| The same change, `checker_run.fern` | about -0.2% |
+
 ### A program that imports `std/fetch` (2026-11-29)
 
 A program of 10 lines that imports `std/fetch` merges 98 modules and 6,624 functions.
