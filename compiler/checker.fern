@@ -62063,8 +62063,37 @@ function demand_typed(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
   demand_open(e, want, s, st)
 }
 
+// gcall_linked links the literal groups that bind one type parameter of the
+// generic call e, so that a group with a type gives it to the others.
+function gcall_linked(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  let ast.ExprCall(direct) = e else {
+    return st;
+  };
+  if ast.is_value_block(direct) {
+    return st;
+  }
+  let c = gcall_view(direct, s);
+  let Some(sig) = gcall_sig(c, s) else {
+    return st;
+  };
+  let ks = lit_keyed(s, st);
+  let out = st;
+  for tp in sig.typevars {
+    let ids: i32[] = [];
+    for k in 0..sig.param_type_names.len().min(c.args.len()) {
+      if let Some(part) = typevar_part(sig_param_ref(sig, k), check_expr(c.args[k], ks), tp) {
+        if lit_id(part) >= 0 {
+          ids = ids.append(lit_id(part));
+        }
+      }
+    }
+    out = lit_link(out, ids);
+  }
+  out
+}
+
 function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  let (seed, ids, at) = lit_whole_tree_at(e, s, st);
+  let (seed, ids, at) = lit_whole_tree_at(e, s, gcall_linked(e, s, st));
   if seed {
     return lit_fix(at, ids, want);
   }
@@ -64369,6 +64398,24 @@ function lit_given_whole(c: ast.ExprCall, k: i32, st: LitInfer): typeinfo.Type {
   t_unknown("no destination")
 }
 
+// lit_settled_params is pts, where a parameter type that is unknown takes the
+// type that the settled literal groups give it. A method of an open local has
+// such a parameter when an earlier use gave the local its type.
+function lit_settled_params(pts: typeinfo.Type[], c: ast.ExprCall, s: Scope, st: LitInfer): typeinfo.Type[] {
+  if !pts.any(is_unknown) {
+    return pts;
+  }
+  let settled = lit_typed_scope(s, st).call_param_types(c);
+  if settled.len() != pts.len() {
+    return pts;
+  }
+  let out: typeinfo.Type[] = [];
+  for i in 0..pts.len() {
+    out = out.append(if is_unknown(pts[i]) && settled_type(settled[i]) { settled[i] } else { pts[i] });
+  }
+  out
+}
+
 function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
   let out = lit_callee(c, s, lit_array_receiver(c, s, lit_open_call_args(c, s, lit_open_receiver(c, s, st))));
   out = lit_seed_lambda_args(ast.ExprCall(c), s, out);
@@ -64383,7 +64430,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
   let pts: typeinfo.Type[] = [];
   let gwants: typeinfo.Type[] = [];
   if demand || payload.len() > 0 {
-    pts = s.call_param_types(c);
+    pts = lit_settled_params(s.call_param_types(c), c, s, out);
     if pts.len() == 0 {
       pts = payload;
     }
