@@ -10316,7 +10316,11 @@ function check_binary_expr(b: ast.ExprBinary, s: Scope): typeinfo.Type {
   }
   let lt = check_expr(b.left, s);
   let rt = check_expr(b.right, s);
-  if literal_fits(b, b.left, lt, rt, s) {
+  let both = compared_literal_type(b, lt, rt, s);
+  if !is_unknown(both) {
+    lt = both;
+    rt = both;
+  } else if literal_fits(b, b.left, lt, rt, s) {
     lt = rt;
   } else if literal_fits(b, b.right, rt, lt, s) {
     rt = lt;
@@ -22514,6 +22518,28 @@ function type_param_method_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv
   out
 }
 
+// compared_literal_type is the type at which two composite literals compare:
+// the type that they have beside each other in an array, as `Option[i64]` for
+// `Some(2) == Some(5000000000)`. It is unknown when they have one type, or
+// when an operand is not a literal that takes the type of the other.
+pub function compared_literal_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): typeinfo.Type {
+  let none = t_unknown("no compared literal type");
+  if !ast.is_comparison(b.op) || type_eq(lt, rt) || !is_composite_type(lt) || !is_composite_type(rt) {
+    return none;
+  }
+  if int_part_meets_open_float(lt, rt) || !settles_to(b.left, rt, s) || !settles_to(b.right, lt, s) {
+    return none;
+  }
+  let beside = check_expr(ast.ExprArray(ast.ExprArray { elements: [b.left, b.right], elem_ty: "", line: b.line, col: b.col, lit_reads: [] }), s);
+  if let typeinfo.TypeArray(both) = beside {
+    let elem = settled_literal_parts(both.elem);
+    if settled_type(elem) && !holds_open_enum(elem, s) {
+      return elem;
+    }
+  }
+  none
+}
+
 // Reports that the operand e of the operator b, a literal of the composite
 // type t, takes the type `other` of the other operand.
 function literal_fits(b: ast.ExprBinary, e: ast.Expr, t: typeinfo.Type, other: typeinfo.Type, s: Scope): bool {
@@ -22712,6 +22738,11 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
   let (ldiags, blt) = operand_diags_typed(b.left, s);
   let (rdiags, brt) = operand_diags_typed(b.right, s);
   let out = util.append_diags(ldiags, rdiags);
+  let both = compared_literal_type(b, blt, brt, s);
+  if !is_unknown(both) {
+    blt = both;
+    brt = both;
+  }
   out = util.append_diags(out, binop_lit_range_diags(b, blt, brt, s));
   if literal_fits(b, b.left, blt, brt, s) {
     blt = brt;
@@ -51288,7 +51319,13 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
         left = settle_number_side(left, rt, s);
         lt = rt;
       }
-      if literal_fits(b, b.left, lt, rt, s) {
+      let both = compared_literal_type(b, lt, rt, s);
+      if !is_unknown(both) {
+        left = settle_at(left, both, s);
+        right = settle_at(right, both, s);
+        lt = both;
+        rt = both;
+      } else if literal_fits(b, b.left, lt, rt, s) {
         left = settle_at(left, rt, s);
         lt = rt;
       } else if literal_fits(b, b.right, rt, lt, s) {
@@ -62704,7 +62741,7 @@ function lit_typed_receiver(c: ast.ExprCall, s: Scope, st: LitInfer): LitInfer {
 function settled_literal(t: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeI32(i) = t {
     if i.polymorphic {
-      return typeinfo.t_i32();
+      return typeinfo.TypeI32(typeinfo.TypeI32 { ...i, polymorphic: false });
     }
   }
   if let typeinfo.TypeFloat(f) = t {

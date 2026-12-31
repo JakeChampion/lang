@@ -16740,6 +16740,16 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				rt = c.checkExpr(n.Right, s)
 			}
 		}
+		if operandsShareType(n.Op) && !isInteger(lt) {
+			// Two composite literals take the width that the wider one needs.
+			wide := c.widenCompositeByLiterals(lt, n.Left, n.Right)
+			if wide != nil && ast.Equal(wide, c.widenCompositeByLiterals(rt, n.Left, n.Right)) {
+				c.settleNumeric(n.Left, wide)
+				c.settleNumeric(n.Right, wide)
+				lt = c.postSettleType(n.Left, lt)
+				rt = c.postSettleType(n.Right, rt)
+			}
+		}
 		if ft, ok := lt.(ast.FloatType); ok && !ft.Polymorphic {
 			if rn, ok := rt.(ast.NumberType); ok && rn.Polymorphic {
 				c.settleNumeric(n.Right, ft)

@@ -1965,6 +1965,7 @@ tuple_payload_pattern_expr                           0
 tuple_projection_of_a_fresh_call_is_owned            0
 tuple_return_union                                   0
 tuple_variant_payload_subpattern                     0
+two_composite_literals_compare_at_the_wider_type     0
 two_i64_literals                                     0
 two_nones_share_sentinel                             0
 two_traits_give_one_type_a_method_of_one_name        0
