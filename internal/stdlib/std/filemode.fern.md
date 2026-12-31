@@ -31,11 +31,11 @@ The mask belongs to the process. It removes its bits from the mode of each file 
 <<the mode>>=
 // Gives the file the permission bits of `mode`.
 pub function set(path: string, mode: i32): Result[(), IoError] {
-  return chmod(path, mode);
+  chmod(path, mode)
 }
 
 pub function set_at(path: string, mode: i32, follow: bool): Result[(), IoError] {
-  return chmod_at(path, mode, follow);
+  chmod_at(path, mode, follow)
 }
 ```
 
@@ -45,7 +45,7 @@ pub function set_at(path: string, mode: i32, follow: bool): Result[(), IoError] 
 <<the owner>>=
 // Gives the file to a user and a group. An id of -1 keeps the present one.
 pub function set_owner(path: string, user: i32, group: i32, follow: bool): Result[(), IoError] {
-  return chown_at(path, user, group, follow);
+  chown_at(path, user, group, follow)
 }
 ```
 
@@ -55,7 +55,7 @@ pub function set_owner(path: string, user: i32, group: i32, follow: bool): Resul
 <<the mask>>=
 // Sets the mask, and gives the mask before it.
 pub function set_mask(mask: i32): i32 {
-  return umask(mask);
+  umask(mask)
 }
 
 // The present mask. umask(2) reads only while it sets, so the mask is 0o077
@@ -63,7 +63,7 @@ pub function set_mask(mask: i32): i32 {
 pub function mask(): i32 {
   let now = umask(0o077);
   umask(now);
-  return now;
+  now
 }
 ```
 
@@ -75,6 +75,6 @@ pub function mask(): i32 {
 // the sum of 4 to read, 2 to write and 1 to execute, or 0 for a file that
 // exists.
 pub function check_access(path: string, want: i32): Result[(), IoError] {
-  return access(path, want);
+  access(path, want)
 }
 ```

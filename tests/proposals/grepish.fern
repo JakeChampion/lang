@@ -22,7 +22,7 @@ function compile(raw: string, mode: i32): Pattern {
     at_end = true;
     body = body.take(body.len() - 1).to_owned();
   }
-  return Pattern { body: body, mode: mode, at_start: at_start, at_end: at_end };
+  Pattern { body: body, mode: mode, at_start: at_start, at_end: at_end }
 }
 
 function equal_at(text: string, at: i32, body: string): bool {
@@ -36,7 +36,7 @@ function equal_at(text: string, at: i32, body: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function literal_match(p: Pattern, text: string): bool {
@@ -55,7 +55,7 @@ function literal_match(p: Pattern, text: string): bool {
     }
     at += 1;
   }
-  return false;
+  false
 }
 
 function glob_match(pat: string, text: string): bool {
@@ -82,7 +82,7 @@ function glob_match(pat: string, text: string): bool {
   while p < pat.len() && pat[p] == 42 {
     p += 1;
   }
-  return p == pat.len();
+  p == pat.len()
 }
 
 function matches(p: Pattern, text: string): bool {
@@ -96,7 +96,7 @@ function matches(p: Pattern, text: string): bool {
   if !p.at_end {
     eff += "*";
   }
-  return glob_match(eff, text);
+  glob_match(eff, text)
 }
 
 function search(lines: string[], p: Pattern, before: i32, after: i32): Report {
@@ -144,19 +144,19 @@ function search(lines: string[], p: Pattern, before: i32, after: i32): Report {
     }
     blocks = blocks.append(Block { lines: run });
   }
-  return Report { blocks: blocks, matches: matched };
+  Report { blocks: blocks, matches: matched }
 }
 
 function corpus(): string[] {
-  return [
+  [
     "alpha", "beta", "alphabet", "the alpha line", "gamma", "",
     "alpha beta gamma", "betalpha", "x", "ALPHA", "a", "ab",
     "ends with alpha", "alpha starts", "nothing here",
-  ];
+  ]
 }
 
 function metachar_free_patterns(): string[] {
-  return ["alpha", "beta", "a", "x", "nothing", "", "zzz"];
+  ["alpha", "beta", "a", "x", "nothing", "", "zzz"]
 }
 
 function test_anchors_agree_with_the_obvious_predicates(): test.TestOutcome {
@@ -193,7 +193,7 @@ function test_anchors_agree_with_the_obvious_predicates(): test.TestOutcome {
     }
     pi += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_literal_mode_treats_metacharacters_as_bytes(): test.TestOutcome {
@@ -236,7 +236,7 @@ function test_literal_mode_treats_metacharacters_as_bytes(): test.TestOutcome {
   if matches(gq, "axxb") {
     return test.fail("glob `a?b` must not match `axxb`");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_glob_wildcards_behave_as_specified(): test.TestOutcome {
@@ -259,7 +259,7 @@ function test_glob_wildcards_behave_as_specified(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_blocks_ascend_and_never_touch(): test.TestOutcome {
@@ -291,7 +291,7 @@ function test_blocks_ascend_and_never_touch(): test.TestOutcome {
     }
     ctx += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_coverage_is_the_clamped_union_of_windows(): test.TestOutcome {
@@ -356,7 +356,7 @@ function test_coverage_is_the_clamped_union_of_windows(): test.TestOutcome {
     }
     ctx += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_matches_are_present_and_flagged(): test.TestOutcome {
@@ -392,7 +392,7 @@ function test_matches_are_present_and_flagged(): test.TestOutcome {
     }
     ctx += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_windows_clamp_at_the_file_edges(): test.TestOutcome {
@@ -416,7 +416,7 @@ function test_windows_clamp_at_the_file_edges(): test.TestOutcome {
   if zero.blocks[0].lines.len() != 1 || zero.blocks[1].lines.len() != 1 {
     return test.fail("zero context should give one line per block");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_overlapping_windows_merge_into_one_block(): test.TestOutcome {
@@ -439,7 +439,7 @@ function test_overlapping_windows_merge_into_one_block(): test.TestOutcome {
   if touch.blocks.len() != 1 {
     return test.fail("touching windows should merge, got " + touch.blocks.len().to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_degenerate_inputs(): test.TestOutcome {
@@ -465,7 +465,7 @@ function test_degenerate_inputs(): test.TestOutcome {
     return test.fail("the empty pattern matched " + all.matches.len().to_string()
       + " of " + corpus().len().to_string() + " lines");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -505,5 +505,5 @@ function main(): i32 {
   t = t.it("windows clamp at the file edges", test_windows_clamp_at_the_file_edges);
   t = t.it("overlapping windows merge into one block", test_overlapping_windows_merge_into_one_block);
   t = t.it("degenerate inputs", test_degenerate_inputs);
-  return t.finish();
+  t.finish()
 }

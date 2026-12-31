@@ -17,5 +17,5 @@ function __fern_ring_has_ready(blk: usize): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }

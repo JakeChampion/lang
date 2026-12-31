@@ -11,11 +11,11 @@ pub const TO: i32 = 1;
 pub const COUNT: i32 = 2;
 
 pub function words(n: i32): i32 {
-  return state.COPIES + n * 3;
+  state.COPIES + n * 3
 }
 
 pub function control(g: state.Gba, n: i32): i32 {
-  return state.io(g, 0xBA + n * 12);
+  state.io(g, 0xBA + n * 12)
 }
 
 // The count of the units of the copy `n` in its register. 0 is the
@@ -23,7 +23,7 @@ pub function control(g: state.Gba, n: i32): i32 {
 pub function length(g: state.Gba, n: i32): i32 {
   let most = if n == 3 { 0x10000 } else { 0x4000 };
   let c = state.io(g, 0xB8 + n * 12) & most - 1;
-  return if c == 0 { most } else { c };
+  if c == 0 { most } else { c }
 }
 
 // The copy `n` goes on.

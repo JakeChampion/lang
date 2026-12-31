@@ -5,15 +5,15 @@ import "std/jni";
 pub struct Looper { ref: usize }
 
 pub function (x: Looper) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Looper) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Looper) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.os.Looper and the IDs of its members.
@@ -28,7 +28,7 @@ pub function looper_class(e: jni.Env): Result[LooperClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_quit_safely = jni.get_method_id(e, class, "quitSafely", "()V");
   jni.check_lookup(e, held)?;
-  return Ok(LooperClass { class: held, id_get_main_looper: id_get_main_looper, id_quit_safely: id_quit_safely });
+  Ok(LooperClass { class: held, id_get_main_looper: id_get_main_looper, id_quit_safely: id_quit_safely })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -42,7 +42,7 @@ pub function (c: LooperClass) get_main_looper(e: jni.Env): Result[Looper, jni.Ja
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_main_looper, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Looper { ref: got });
+  Ok(Looper { ref: got })
 }
 
 // android.os.Looper.quitSafely()V
@@ -51,22 +51,22 @@ pub function (c: LooperClass) quit_safely(e: jni.Env, self: Looper): Result[(), 
   jni.invoke(e, 9, self.ref, c.id_quit_safely, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A java.lang.Thread.
 pub struct Thread { ref: usize }
 
 pub function (x: Thread) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Thread) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Thread) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.Thread and the IDs of its members.
@@ -79,7 +79,7 @@ pub function thread_class(e: jni.Env): Result[ThreadClass, jni.JavaError] {
   let class = held.borrow();
   let id_start = jni.get_method_id(e, class, "start", "()V");
   jni.check_lookup(e, held)?;
-  return Ok(ThreadClass { class: held, id_start: id_start });
+  Ok(ThreadClass { class: held, id_start: id_start })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -93,26 +93,26 @@ pub function (c: ThreadClass) start(e: jni.Env, self: Thread): Result[(), jni.Ja
   jni.invoke(e, 9, self.ref, c.id_start, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.os.HandlerThread.
 pub struct HandlerThread { ref: usize }
 
 pub function (x: HandlerThread) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: HandlerThread) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: HandlerThread) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: HandlerThread) as_thread(): Thread {
-  return Thread { ref: x.ref };
+  Thread { ref: x.ref }
 }
 
 // The class android.os.HandlerThread and the IDs of its members.
@@ -127,7 +127,7 @@ pub function handler_thread_class(e: jni.Env): Result[HandlerThreadClass, jni.Ja
   jni.check_lookup(e, held)?;
   let id_get_looper = jni.get_method_id(e, class, "getLooper", "()Landroid/os/Looper;");
   jni.check_lookup(e, held)?;
-  return Ok(HandlerThreadClass { class: held, id_new: id_new, id_get_looper: id_get_looper });
+  Ok(HandlerThreadClass { class: held, id_new: id_new, id_get_looper: id_get_looper })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -144,7 +144,7 @@ pub function (c: HandlerThreadClass) new(e: jni.Env, a0: string): Result[Handler
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(HandlerThread { ref: got });
+  Ok(HandlerThread { ref: got })
 }
 
 // android.os.HandlerThread.getLooper()Landroid/os/Looper;
@@ -153,22 +153,22 @@ pub function (c: HandlerThreadClass) get_looper(e: jni.Env, self: HandlerThread)
   let got = jni.invoke(e, 0, self.ref, c.id_get_looper, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Looper { ref: got });
+  Ok(Looper { ref: got })
 }
 
 // A android.os.Handler.
 pub struct Handler { ref: usize }
 
 pub function (x: Handler) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Handler) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Handler) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.os.Handler and the IDs of its members.
@@ -185,7 +185,7 @@ pub function handler_class(e: jni.Env): Result[HandlerClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_obtain_message = jni.get_method_id(e, class, "obtainMessage", "(IIILjava/lang/Object;)Landroid/os/Message;");
   jni.check_lookup(e, held)?;
-  return Ok(HandlerClass { class: held, id_new: id_new, id_get_looper: id_get_looper, id_obtain_message: id_obtain_message });
+  Ok(HandlerClass { class: held, id_new: id_new, id_get_looper: id_get_looper, id_obtain_message: id_obtain_message })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -201,7 +201,7 @@ pub function (c: HandlerClass) new(e: jni.Env, a0: Looper, a1: jni.Object): Resu
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Handler { ref: got });
+  Ok(Handler { ref: got })
 }
 
 // android.os.Handler.getLooper()Landroid/os/Looper;
@@ -210,7 +210,7 @@ pub function (c: HandlerClass) get_looper(e: jni.Env, self: Handler): Result[Loo
   let got = jni.invoke(e, 0, self.ref, c.id_get_looper, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Looper { ref: got });
+  Ok(Looper { ref: got })
 }
 
 // android.os.Handler.obtainMessage(IIILjava/lang/Object;)Landroid/os/Message;
@@ -223,22 +223,22 @@ pub function (c: HandlerClass) obtain_message(e: jni.Env, self: Handler, a0: i32
   let got = jni.invoke(e, 0, self.ref, c.id_obtain_message, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Message { ref: got });
+  Ok(Message { ref: got })
 }
 
 // A android.os.Message.
 pub struct Message { ref: usize }
 
 pub function (x: Message) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Message) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Message) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.os.Message and the IDs of its members.
@@ -257,7 +257,7 @@ pub function message_class(e: jni.Env): Result[MessageClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_what = jni.get_field_id(e, class, "what", "I");
   jni.check_lookup(e, held)?;
-  return Ok(MessageClass { class: held, id_send_to_target: id_send_to_target, id_arg1: id_arg1, id_obj: id_obj, id_what: id_what });
+  Ok(MessageClass { class: held, id_send_to_target: id_send_to_target, id_arg1: id_arg1, id_obj: id_obj, id_what: id_what })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -271,43 +271,43 @@ pub function (c: MessageClass) send_to_target(e: jni.Env, self: Message): Result
   jni.invoke(e, 9, self.ref, c.id_send_to_target, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.os.Message.arg1
 pub function (c: MessageClass) arg1(e: jni.Env, self: Message): Result[i32, jni.JavaError] {
   let got = jni.read_field(e, 5, self.ref, c.id_arg1);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 pub function (c: MessageClass) set_arg1(e: jni.Env, self: Message, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_arg1, value as usize);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // android.os.Message.obj
 pub function (c: MessageClass) obj(e: jni.Env, self: Message): Result[jni.Object, jni.JavaError] {
   let got = jni.read_field(e, 0, self.ref, c.id_obj);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 pub function (c: MessageClass) set_obj(e: jni.Env, self: Message, value: jni.Object): Result[(), jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_obj, value.ref);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // android.os.Message.what
 pub function (c: MessageClass) what(e: jni.Env, self: Message): Result[i32, jni.JavaError] {
   let got = jni.read_field(e, 5, self.ref, c.id_what);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 pub function (c: MessageClass) set_what(e: jni.Env, self: Message, value: i32): Result[(), jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_what, value as usize);
-  return jni.check(e);
+  jni.check(e)
 }
 
 // The struct of IDs of each class of this module.
@@ -320,7 +320,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -338,7 +338,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let handler = deleted_on_error(e, handler_class(e), made)?;
   made = made.append(handler.class);
   let message = deleted_on_error(e, message_class(e), made)?;
-  return Ok(Classes { looper: looper, thread: thread, handler_thread: handler_thread, handler: handler, message: message });
+  Ok(Classes { looper: looper, thread: thread, handler_thread: handler_thread, handler: handler, message: message })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

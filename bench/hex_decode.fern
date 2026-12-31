@@ -9,7 +9,7 @@ function digits(): string {
     s = s * 1103515245 + 12345 & 2147483647;
     bs = bs.with(i, (s >> 16 & 255) as u8);
   }
-  return hex.encode(bs);
+  hex.encode(bs)
 }
 
 function main(): i32 {
@@ -25,5 +25,5 @@ function main(): i32 {
       }
     }
   }
-  return acc % 97;
+  acc % 97
 }

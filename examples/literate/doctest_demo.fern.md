@@ -20,7 +20,7 @@ pub function clamp(x: i32, lo: i32, hi: i32): i32 {
   if x > hi {
     return hi;
   }
-  return x;
+  x
 }
 ```
 

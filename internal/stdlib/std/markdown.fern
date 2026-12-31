@@ -18,7 +18,7 @@ pub struct Options { sourcepos: bool, hardbreaks: bool, nobreaks: bool, smart: b
 
 // The defaults of cmark: no option is set.
 pub function options(): Options {
-  return Options { sourcepos: false, hardbreaks: false, nobreaks: false, smart: false, unsafe_html: false, tasklist: false, strikethrough: false, autolink: false, tables: false, width: 0 };
+  Options { sourcepos: false, hardbreaks: false, nobreaks: false, smart: false, unsafe_html: false, tasklist: false, strikethrough: false, autolink: false, tables: false, width: 0 }
 }
 
 // The bytes `b` with each sequence that is not UTF-8 replaced by U+FFFD, as
@@ -58,7 +58,7 @@ pub function validated(b: u8[]): u8[] {
   buf_push_bytes_range(out, b, from, n);
   let text = buf_take_bytes(out);
   buf_free(out);
-  return text;
+  text
 }
 
 // The options of the inline phase, as the flags of `inlines`.
@@ -76,7 +76,7 @@ pub function inline_flags(o: Options): i32 {
   if o.nobreaks {
     f |= inlines.O_NOBREAKS;
   }
-  return f;
+  f
 }
 
 // The HTML of the CommonMark document `src`. As in cmark, the bytes of the
@@ -86,7 +86,7 @@ pub function to_html(src: u8[], o: Options): u8[] {
   render(b, src, o);
   let out = buf_take_bytes(b);
   buf_free(b);
-  return out;
+  out
 }
 
 // Writes the HTML of the CommonMark document `src` to the byte builder `out`.
@@ -115,7 +115,7 @@ pub function write(w: io_buffered.BufWriter, src: u8[], part: i32, o: Options): 
       q = next;
     }
   }
-  return Ok(q);
+  Ok(q)
 }
 
 // The state of the writer between two records. `w` holds the tables of the
@@ -133,7 +133,7 @@ function start(o: Options): State {
   if o.autolink {
     flags |= inlines.O_AUTOLINK;
   }
-  return State { w: inlines.work(flags), open: false, tight: [0], depth: 1, o: o };
+  State { w: inlines.work(flags), open: false, tight: [0], depth: 1, o: o }
 }
 
 // Writes the attribute `data-sourcepos` of the record `r` when the option
@@ -188,7 +188,7 @@ function step(out: usize, d: blocks.Doc, r: i32, s: State): State {
   } else {
     return enter(out, d, r, k, s);
   }
-  return State { ...s, open: false };
+  State { ...s, open: false }
 }
 
 // Writes the start of a container.
@@ -205,14 +205,14 @@ function enter(out: usize, d: blocks.Doc, r: i32, k: i32, s: State): State {
     return push(s, 0, false);
   }
   tag(out, d, r, s, "<li>", 3);
-  return push(s, s.tight[s.depth - 1], true);
+  push(s, s.tight[s.depth - 1], true)
 }
 
 function push(s: State, v: i32, open: bool): State {
   if s.depth < s.tight.len() {
     return State { ...s, tight: s.tight.with(s.depth, v), depth: s.depth + 1, open: open };
   }
-  return State { ...s, tight: s.tight.append(v), depth: s.depth + 1, open: open };
+  State { ...s, tight: s.tight.append(v), depth: s.depth + 1, open: open }
 }
 
 // Starts a new line of output when the output does not end with a line feed.
@@ -237,7 +237,7 @@ function leave(out: usize, d: blocks.Doc, r: i32, s: State): State {
   } else {
     buf_push(out, "</li>\n");
   }
-  return State { ...s, open: false, depth: s.depth - 1 };
+  State { ...s, open: false, depth: s.depth - 1 }
 }
 
 function list_start(out: usize, d: blocks.Doc, r: i32, s: State): () {
@@ -253,7 +253,7 @@ function list_start(out: usize, d: blocks.Doc, r: i32, s: State): () {
 }
 
 function task_marker(src: u8[], a: i32, e: i32): bool {
-  return e - a >= 3 && src[a] == 91 as u8 && src[a + 2] == 93 as u8;
+  e - a >= 3 && src[a] == 91 as u8 && src[a + 2] == 93 as u8
 }
 
 // A task marker can open the first paragraph of an ordered or unordered item.
@@ -282,7 +282,7 @@ function task_prefix(out: usize, d: blocks.Doc, r: i32, o: Options): i32 {
   } else {
     return 0;
   }
-  return end - a;
+  end - a
 }
 
 // A paragraph in an item of a tight list has no `<p>` tags. The text of a
@@ -312,7 +312,7 @@ function paragraph(out: usize, d: blocks.Doc, r: i32, s: State): State {
       }
     }
   }
-  return paragraph_lines(out, d, r, s, from, to);
+  paragraph_lines(out, d, r, s, from, to)
 }
 
 function table_tag(out: usize, d: blocks.Doc, r: i32, s: State, header: i32, to: i32, width: i32): () {
@@ -373,7 +373,7 @@ function paragraph_lines(out: usize, d: blocks.Doc, r: i32, s: State, from: i32,
   let skip = task_prefix(out, d, r, s.o);
   let w = inlines.render_after(out, d, from, to, s.w, skip);
   buf_push(out, "</p>\n");
-  return State { ...s, w: w, open: false };
+  State { ...s, w: w, open: false }
 }
 
 // The lines `from` to `to`, each with a line feed after it.
@@ -426,7 +426,7 @@ function info_word(d: blocks.Doc, k: i32, t: inlines.Tables): u8[] {
   while e < info.len() && !is_space(info[e] as i32) {
     e += 1;
   }
-  return __bytes_range(info, 0, e);
+  __bytes_range(info, 0, e)
 }
 
 // The info string of a fenced code block, which is on the line `k`. As in
@@ -443,9 +443,9 @@ pub function info_string(d: blocks.Doc, k: i32, t: inlines.Tables): u8[] {
   while b > a && is_space(raw[b - 1] as i32) {
     b -= 1;
   }
-  return inlines.unescape(raw[a:b]);
+  inlines.unescape(raw[a:b])
 }
 
 function is_space(c: i32): bool {
-  return c == 32 || c >= 9 && c <= 13;
+  c == 32 || c >= 9 && c <= 13
 }

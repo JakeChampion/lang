@@ -61,7 +61,7 @@ const SMALL_INTS: string[] = [
 ```fern
 <<3 function __int_pair_table(): string>>=
 function __int_pair_table(): string {
-  return "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899";
+  "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899"
 }
 
 function __int_u32_digits(u: u32): i32 {
@@ -92,7 +92,7 @@ function __int_u32_digits(u: u32): i32 {
   if u < 1000000000 as u32 {
     return 9;
   }
-  return 10;
+  10
 }
 ```
 
@@ -194,14 +194,14 @@ pub(package) function __radix_digit(c: i32): i32 {
   if c >= 65 && c <= 90 {
     return c as i32 - 55;
   }
-  return 0 - 1;
+  0 - 1
 }
 
 pub(package) function __radix_char(d: i32): i32 {
   if d < 10 {
     return d + 48;
   }
-  return d + 87;
+  d + 87
 }
 ```
 
@@ -296,7 +296,7 @@ pub(package) function _magnitude(n: i64): u64 {
   if n < 0 as i64 {
     return 0 as u64 - raw;
   }
-  return raw;
+  raw
 }
 
 pub(package) function _pad_integer(text: string, width: i32): string {

@@ -17,12 +17,12 @@ function count_of(digits: string): i32 {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return n.max(1);
+  n.max(1)
 }
 
 // The least of `old` and `new`, or `new` for the first run.
 function least(run: i32, old: i64, new: i64): i64 {
-  return if run == 0 { new } else { old.min(new) };
+  if run == 0 { new } else { old.min(new) }
 }
 
 function main(): i32 {
@@ -57,5 +57,5 @@ function main(): i32 {
     pass = least(run, pass, end - mid);
   }
   print("ok " + blocks.to_string() + " " + runs.to_string() + " " + before.to_string() + " " + pass.to_string());
-  return 0;
+  0
 }

@@ -3,17 +3,17 @@ import "std/time" as time;
 
 function test_format_canonical(): test.TestOutcome {
   let i = time.timestamp_from_unix(784111777 as i64);
-  return test.assert_eq(i.format_http_date(), "Sun, 06 Nov 1994 08:49:37 GMT");
+  test.assert_eq(i.format_http_date(), "Sun, 06 Nov 1994 08:49:37 GMT")
 }
 
 function test_format_epoch(): test.TestOutcome {
   let i = time.timestamp_from_unix(0 as i64);
-  return test.assert_eq(i.format_http_date(), "Thu, 01 Jan 1970 00:00:00 GMT");
+  test.assert_eq(i.format_http_date(), "Thu, 01 Jan 1970 00:00:00 GMT")
 }
 
 function test_format_drops_subsecond(): test.TestOutcome {
   let i = time.timestamp_from_unix(784111777 as i64).add(time.duration_millis(500 as i64));
-  return test.assert_eq(i.format_http_date(), "Sun, 06 Nov 1994 08:49:37 GMT");
+  test.assert_eq(i.format_http_date(), "Sun, 06 Nov 1994 08:49:37 GMT")
 }
 
 function test_parse_canonical(): test.TestOutcome {
@@ -104,14 +104,14 @@ function test_month_name(): test.TestOutcome {
   if time.month_name(0) != "" {
     return test.fail("month_name(0) out of range");
   }
-  return test.assert_eq(time.month_name(12), "December");
+  test.assert_eq(time.month_name(12), "December")
 }
 
 function test_weekday_name(): test.TestOutcome {
   if time.date_of(1994, 11, 6).weekday_name() != "Sunday" {
     return test.fail("nov 6 1994");
   }
-  return test.assert_eq(time.date_of(1970, 1, 1).weekday_name(), "Thursday");
+  test.assert_eq(time.date_of(1970, 1, 1).weekday_name(), "Thursday")
 }
 
 function show(r: Result[time.Timestamp, time.TimeParseError]): string {
@@ -128,14 +128,14 @@ function show(r: Result[time.Timestamp, time.TimeParseError]): string {
 function test_parse_asctime(): test.TestOutcome {
   let a = show(time.http_date_parse("Sun Nov  6 08:49:37 1994"));
   let b = show(time.http_date_parse("Sun Nov 06 08:49:37 1994"));
-  return test.assert_eq(a + "|" + b, "Sun, 06 Nov 1994 08:49:37 GMT|Sun, 06 Nov 1994 08:49:37 GMT");
+  test.assert_eq(a + "|" + b, "Sun, 06 Nov 1994 08:49:37 GMT|Sun, 06 Nov 1994 08:49:37 GMT")
 }
 
 function test_parse_rfc850(): test.TestOutcome {
   let now = time.timestamp_from_unix(1791768000 as i64);
   let without = show(time.http_date_parse("Sunday, 06-Nov-94 08:49:37 GMT"));
   let with_now = show(time.http_date_parse_at("Sunday, 06-Nov-94 08:49:37 GMT", now));
-  return test.assert_eq(without + "|" + with_now, "\"Sunday, 06-Nov-94 08:49:37 GMT\" is not an HTTP-date|Sun, 06 Nov 1994 08:49:37 GMT");
+  test.assert_eq(without + "|" + with_now, "\"Sunday, 06-Nov-94 08:49:37 GMT\" is not an HTTP-date|Sun, 06 Nov 1994 08:49:37 GMT")
 }
 
 function test_rfc850_year_window(): test.TestOutcome {
@@ -143,12 +143,12 @@ function test_rfc850_year_window(): test.TestOutcome {
   let a = show(time.http_date_parse_at("Friday, 01-Jan-76 00:00:00 GMT", now));
   let b = show(time.http_date_parse_at("Saturday, 01-Jan-77 00:00:00 GMT", now));
   let c = show(time.http_date_parse_at("Thursday, 01-Jan-26 00:00:00 GMT", now));
-  return test.assert_eq(a + "|" + b + "|" + c, "Wed, 01 Jan 2076 00:00:00 GMT|Sat, 01 Jan 1977 00:00:00 GMT|Thu, 01 Jan 2026 00:00:00 GMT");
+  test.assert_eq(a + "|" + b + "|" + c, "Wed, 01 Jan 2076 00:00:00 GMT|Sat, 01 Jan 1977 00:00:00 GMT|Thu, 01 Jan 2026 00:00:00 GMT")
 }
 
 function test_parse_at_imf(): test.TestOutcome {
   let now = time.timestamp_from_unix(0 as i64);
-  return test.assert_eq(show(time.http_date_parse_at("Sun, 06 Nov 1994 08:49:37 GMT", now)), "Sun, 06 Nov 1994 08:49:37 GMT");
+  test.assert_eq(show(time.http_date_parse_at("Sun, 06 Nov 1994 08:49:37 GMT", now)), "Sun, 06 Nov 1994 08:49:37 GMT")
 }
 
 function test_parse_out_of_range(): test.TestOutcome {
@@ -158,11 +158,11 @@ function test_parse_out_of_range(): test.TestOutcome {
       return test.fail("accepted " + s);
     }
   }
-  return test.assert_eq(show(time.http_date_parse("Thu, 29 Feb 1996 00:00:00 GMT")), "Thu, 29 Feb 1996 00:00:00 GMT");
+  test.assert_eq(show(time.http_date_parse("Thu, 29 Feb 1996 00:00:00 GMT")), "Thu, 29 Feb 1996 00:00:00 GMT")
 }
 
 function test_parse_leap_second(): test.TestOutcome {
-  return test.assert_eq(show(time.http_date_parse("Sat, 31 Dec 2016 23:59:60 GMT")), "Sun, 01 Jan 2017 00:00:00 GMT");
+  test.assert_eq(show(time.http_date_parse("Sat, 31 Dec 2016 23:59:60 GMT")), "Sun, 01 Jan 2017 00:00:00 GMT")
 }
 
 function main(): i32 {
@@ -185,5 +185,5 @@ function main(): i32 {
   r = r.it("parse_at takes IMF-fixdate", test_parse_at_imf);
   r = r.it("parse refuses fields out of range", test_parse_out_of_range);
   r = r.it("parse a leap second", test_parse_leap_second);
-  return r.finish();
+  r.finish()
 }

@@ -20,7 +20,7 @@ function samples(bytes: [u8]): f32[] {
     let at = 4 * i;
     out = out.append(f32_from_bits(bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24));
   }
-  return out;
+  out
 }
 
 // The peak resident memory of this process as ` peak_kb=N`. The text is
@@ -34,7 +34,7 @@ function peak_memory(): string {
       return " peak_kb=" + line.drop(6).remove_suffix(" kB").trim();
     }
   }
-  return "";
+  ""
 }
 
 // `part` of `whole` with three decimal places.
@@ -43,7 +43,7 @@ function ratio(part: i64, whole: i64): string {
     return "0.000";
   }
   let thousandths = part * 1000i64 / whole;
-  return (thousandths / 1000i64).to_string() + "." + (thousandths % 1000i64).to_string().pad_start(3, '0');
+  (thousandths / 1000i64).to_string() + "." + (thousandths % 1000i64).to_string().pad_start(3, '0')
 }
 
 // The samples of the FLAC file `bytes`, each one from -1 to 1.
@@ -58,7 +58,7 @@ function flac_samples(bytes: [u8]): Result[f32[], string] {
   for i in 0..block.samples.len() {
     out = out.with(i, block.samples[i] as f32 / 32768.0f32);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function run(paths: string[], numbers: bool): Result[string, string] {
@@ -87,7 +87,7 @@ function run(paths: string[], numbers: bool): Result[string, string] {
     }
     text += "\ntokens: " + shown.join(" ");
   }
-  return Ok(text + "\n" + stats + " real_time_factor=" + ratio(t3 - t1, audio_ms) + peak_memory());
+  Ok(text + "\n" + stats + " real_time_factor=" + ratio(t3 - t1, audio_ms) + peak_memory())
 }
 
 function main(): i32 {

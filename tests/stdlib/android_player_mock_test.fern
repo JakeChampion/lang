@@ -68,7 +68,7 @@ function creation(ctx: usize): i32 {
       return 104;
     }
   }
-  return 0;
+  0
 }
 
 function operations(ctx: usize): i32 {
@@ -169,7 +169,7 @@ function operations(ctx: usize): i32 {
   if pending() != 0 || live() != 0 {
     return 218;
   }
-  return 0;
+  0
 }
 
 function content_sources(ctx: usize): i32 {
@@ -207,7 +207,7 @@ function content_sources(ctx: usize): i32 {
   if pending() != 0 || live() != 0 {
     return 307;
   }
-  return 0;
+  0
 }
 
 // A target on a texture takes the video, gives the matrix and the time of
@@ -253,7 +253,7 @@ function targets(ctx: usize): i32 {
   if live() != 0 {
     return 410;
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -270,5 +270,5 @@ function main(): i32 {
   if result != 0 {
     return result;
   }
-  return targets(ctx);
+  targets(ctx)
 }

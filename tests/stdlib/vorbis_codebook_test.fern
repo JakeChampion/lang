@@ -23,13 +23,13 @@ function packed(text: string): u8[] {
   if width != 0 {
     output = output.append(value);
   }
-  return output;
+  output
 }
 
 function book(value: string): Result[codebook.Book, pcm.AudioError] {
   let bytes = match hex.decode(value) { Ok(value) => value, Err(_) => { return Err(pcm.Header); } };
   let (_, decoded, _) = codebook.read(bytes, bits.create(), types.budget(), types.default_limits())?;
-  return Ok(decoded);
+  Ok(decoded)
 }
 
 // The length list and codewords are the example in Vorbis I section 3.2.1.
@@ -47,7 +47,7 @@ function canonical(): test.TestOutcome {
       return test.fail("canonical value or width");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function sparse_and_single(): test.TestOutcome {
@@ -77,7 +77,7 @@ function sparse_and_single(): test.TestOutcome {
       return test.fail("single-entry erratum consumes one bit");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ordered_and_invalid(): test.TestOutcome {
@@ -98,7 +98,7 @@ function ordered_and_invalid(): test.TestOutcome {
       return test.fail("overspecified, incomplete, single-long, or unused book");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function longest(): test.TestOutcome {
@@ -126,7 +126,7 @@ function longest(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function vectors(): test.TestOutcome {
@@ -151,7 +151,7 @@ function vectors(): test.TestOutcome {
       return test.fail("lookup-one dimensions");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bit_input(): test.TestOutcome {
@@ -177,7 +177,7 @@ function bit_input(): test.TestOutcome {
   if let Err(pcm.Header) = bits.skip(bytes, bits.create(), -1) {} else {
     return test.fail("negative bit count");
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits_and_truncation(): test.TestOutcome {
@@ -198,7 +198,7 @@ function limits_and_truncation(): test.TestOutcome {
   let Ok((_, value, budget)) = codebook.read(bytes, bits.create(), types.budget(), limits) else {
     return test.fail("setup accounting");
   };
-  return test.assert_true(budget.entries == 4 && budget.vectors == 8 && budget.nodes == 3 && value.vectors.len() == 8);
+  test.assert_true(budget.entries == 4 && budget.vectors == 8 && budget.nodes == 3 && value.vectors.len() == 8)
 }
 
 function packed_float(): test.TestOutcome {
@@ -211,7 +211,7 @@ function packed_float(): test.TestOutcome {
   if let Err(pcm.Header) = codebook.unpack_float(2147483647u32) {} else {
     return test.fail("non-finite packed float");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -224,5 +224,5 @@ function main(): i32 {
   runner = runner.it("LSB fields, zero-bit reads, and cursor bounds", bit_input);
   runner = runner.it("incomplete setup input and aggregate allocation limits", limits_and_truncation);
   runner = runner.it("packed float signs, zero, and finite output", packed_float);
-  return runner.finish();
+  runner.finish()
 }

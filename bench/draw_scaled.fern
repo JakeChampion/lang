@@ -13,5 +13,5 @@ function main(): i32 {
     let out = img.scaled(512 - r, 256);
     acc = acc * 31 + out.pixel(r * 37, r * 11);
   }
-  return (acc & 2147483647) % 97;
+  (acc & 2147483647) % 97
 }

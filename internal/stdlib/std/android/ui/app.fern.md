@@ -74,12 +74,12 @@ The font matcher of Android 10 and later knows the family `sans-serif`. Older ve
 ```fern
 <<device>>=
 function weights(): i32[] {
-  return [400, 500, 700];
+  [400, 500, 700]
 }
 
 // The weights of the faces for italic text.
 function italic_weights(): i32[] {
-  return [400, 700];
+  [400, 700]
 }
 
 // The sans-serif fonts of the system.
@@ -88,7 +88,7 @@ function system_fonts(ctx: usize): text.Fonts {
   if fs.faces.len() > 0 {
     return fs;
   }
-  return text.system_with_italics(ctx, "Roboto", weights(), italic_weights());
+  text.system_with_italics(ctx, "Roboto", weights(), italic_weights())
 }
 
 // `under` gives the picture that an app draws under its screen: the
@@ -102,7 +102,7 @@ function present(own p: painter.Painter, window: usize, nodes: scene.Node[], bac
   if let Some(draw) = picture {
     return painter.present_over(q, passes, background, draw);
   }
-  return painter.present_new(q, passes, background);
+  painter.present_new(q, passes, background)
 }
 
 // Shows the keyboard on `text`, for a field of one line or of more lines.
@@ -126,16 +126,16 @@ function pointers(ctx: usize, action: i32): ui.Pointer[] {
     let at = p.samples[p.samples.len() - 1];
     out = out.append(ui.Pointer { id: p.id, x: at.x as i32, y: at.y as i32, down: action != 1 && action != 3 && !(action == 6 && k == lifts) });
   }
-  return out;
+  out
 }
 
 // The device of the activity of the context `ctx`.
 function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => ()])): ui.Device {
-  return ui.Device {
+  ui.Device {
     stays: (): bool => android.kept(ctx),
     size: (window: usize): (i32, i32) => {
       let w = android.Window { ptr: window };
-      return (w.width(), w.height());
+      (w.width(), w.height())
     },
     density: (): f64 => android.density(ctx) as f64 / 160.0,
     dark: (): bool => android.night_mode(ctx),
@@ -158,7 +158,7 @@ function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Op
     pointers: (action: i32): ui.Pointer[] => pointers(ctx, action),
     watch: (fd: i32): bool => android.watch_as(fd, android.IDENT_JOBS),
     unwatch: (fd: i32): () => android.unwatch(fd),
-  };
+  }
 }
 ```
 
@@ -169,7 +169,7 @@ function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Op
 // Runs the program `p` from the state `state` until Android destroys the
 // activity, and gives the last state.
 pub function run[S, M](ctx: usize, own state: S, p: ui.Program[S, M]): S {
-  return run_over(ctx, state, p, (own q: painter.Painter): (painter.Painter, Option[(gl.Canvas) => ()]) => (q, None));
+  run_over(ctx, state, p, (own q: painter.Painter): (painter.Painter, Option[(gl.Canvas) => ()]) => (q, None))
 }
 
 // As `run`, with the picture `under` below the screen on each frame that
@@ -178,6 +178,6 @@ pub function run_over[S, M](ctx: usize, own state: S, p: ui.Program[S, M], under
   let dev = device(ctx, under);
   let first: ui.Shell[S, M] = ui.shell(ui.restored(state, p, dev), system_fonts(ctx), dev);
   let last = android.run(ctx, first, (own s: ui.Shell[S, M], e: android.Event): ui.Shell[S, M] => ui.step(s, p, e), (s: ui.Shell[S, M]): i32 => ui.wait(s, p));
-  return last.app;
+  last.app
 }
 ```

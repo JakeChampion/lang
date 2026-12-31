@@ -104,7 +104,7 @@ function empty_leaf[K, V](): Node[K, V] {
   let ws: u64[] = [];
   let ks: K[] = [];
   let vs: V[] = [];
-  return Leaf(0, ws, ks, vs);
+  Leaf(0, ws, ks, vs)
 }
 
 // The bytes that all keys share, which are the bytes that the first and last keys share.
@@ -112,7 +112,7 @@ function shared_of[K: cmp.Ord](ks: K[]): i32 {
   if ks.len() < 2 {
     return 0;
   }
-  return ks[0].cmp_shared(ks[ks.len() - 1]);
+  ks[0].cmp_shared(ks[ks.len() - 1])
 }
 
 function words_at[K: cmp.Ord](ks: K[], pre: i32): u64[] {
@@ -120,12 +120,12 @@ function words_at[K: cmp.Ord](ks: K[], pre: i32): u64[] {
   for k in ks {
     ws = ws.append(k.cmp_prefix(pre));
   }
-  return ws;
+  ws
 }
 
 function make_leaf[K: cmp.Ord, V](ks: K[], vs: V[]): Node[K, V] {
   let pre = shared_of(ks);
-  return Leaf(pre, words_at(ks, pre), ks, vs);
+  Leaf(pre, words_at(ks, pre), ks, vs)
 }
 
 function make_branch[K: cmp.Ord, V](ks: K[], kids: Node[K, V][], sizes: i32[]): Node[K, V] {
@@ -134,7 +134,7 @@ function make_branch[K: cmp.Ord, V](ks: K[], kids: Node[K, V][], sizes: i32[]): 
   for x in sizes {
     total += x;
   }
-  return Branch(pre, words_at(ks, pre), ks, kids, sizes, total);
+  Branch(pre, words_at(ks, pre), ks, kids, sizes, total)
 }
 
 function node_size[K, V](n: Node[K, V]): i32 {
@@ -174,7 +174,7 @@ function outside[K: cmp.Ord](pre: i32, ks: K[], k: K): i32 {
   if k.cmp(ks[0]) < 0 {
     return 0;
   }
-  return ks.len();
+  ks.len()
 }
 
 function ties_from(ws: u64[], w: u64): i32 {
@@ -185,7 +185,7 @@ function ties_from(ws: u64[], w: u64): i32 {
   if w > ws[n - 1] {
     return n;
   }
-  return __count_below_u64(ws, w);
+  __count_below_u64(ws, w)
 }
 
 function ties_to(ws: u64[], from: i32, w: u64): i32 {
@@ -193,7 +193,7 @@ function ties_to(ws: u64[], from: i32, w: u64): i32 {
   while i < ws.len() && ws[i] == w {
     i += 1;
   }
-  return i;
+  i
 }
 
 // The first index whose key is not below k.
@@ -213,7 +213,7 @@ function lower[K: cmp.Ord](pre: i32, ws: u64[], ks: K[], k: K): i32 {
       hi = mid;
     }
   }
-  return lo;
+  lo
 }
 
 // The first index whose key is above k.
@@ -233,7 +233,7 @@ function upper[K: cmp.Ord](pre: i32, ws: u64[], ks: K[], k: K): i32 {
       hi = mid;
     }
   }
-  return lo;
+  lo
 }
 
 // The index of k in a leaf, or -1.
@@ -242,7 +242,7 @@ function leaf_index[K: cmp.Ord](pre: i32, ws: u64[], ks: K[], k: K): i32 {
   if i < ks.len() && ks[i].cmp(k) == 0 {
     return i;
   }
-  return -1;
+  -1
 }
 
 // The leaf that holds k when the map has it, and the index of k in that leaf.
@@ -278,7 +278,7 @@ function put_at[T](xs: T[], i: i32, x: T): T[] {
     xs = xs.with(j, xs[j - 1]);
     j -= 1;
   }
-  return xs.with(i, x);
+  xs.with(i, x)
 }
 
 function cut_at[T](xs: T[], i: i32): T[] {
@@ -290,7 +290,7 @@ function cut_at[T](xs: T[], i: i32): T[] {
     }
     j += 1;
   }
-  return out;
+  out
 }
 
 function span[T](xs: T[], from: i32, to: i32): T[] {
@@ -300,14 +300,14 @@ function span[T](xs: T[], from: i32, to: i32): T[] {
     out = out.append(xs[j]);
     j += 1;
   }
-  return out;
+  out
 }
 
 function joined[T](a: T[], b: T[]): T[] {
   for x in b {
     a = a.append(x);
   }
-  return a;
+  a
 }
 ```
 
@@ -347,7 +347,7 @@ function refit[K: cmp.Ord](pre: i32, ks: K[], i: i32): i32 {
       return s;
     }
   }
-  return pre;
+  pre
 }
 
 // ws with the prefix of key i of ks at pre, or every prefix again when pre is not old.
@@ -355,7 +355,7 @@ function fitted_words[K: cmp.Ord](old: i32, pre: i32, ws: u64[], ks: K[], i: i32
   if pre != old {
     return words_at(ks, pre);
   }
-  return put_at(ws, i, ks[i].cmp_prefix(pre));
+  put_at(ws, i, ks[i].cmp_prefix(pre))
 }
 
 // A node too wide to keep needs no prefixes: halves makes them for each half.
@@ -370,7 +370,7 @@ function leaf_insert[K: cmp.Ord, V](pre: i32, ws: u64[], ks: K[], vs: V[], k: K,
     return Leaf(pre, ws, ks, vs);
   }
   let np = refit(pre, ks, i);
-  return Leaf(np, fitted_words(pre, np, ws, ks, i), ks, vs);
+  Leaf(np, fitted_words(pre, np, ws, ks, i), ks, vs)
 }
 
 // Child i is now c. A child too wide to keep becomes two children with a separator between them.
@@ -389,7 +389,7 @@ function branch_put[K: cmp.Ord, V](pre: i32, ws: u64[], ks: K[], kids: Node[K, V
     return Branch(pre, ws, ks, kids, sizes, total + grow);
   }
   let np = refit(pre, ks, i);
-  return Branch(np, fitted_words(pre, np, ws, ks, i), ks, kids, sizes, total + grow);
+  Branch(np, fitted_words(pre, np, ws, ks, i), ks, kids, sizes, total + grow)
 }
 
 function node_insert[K: cmp.Ord, V](n: Node[K, V], k: K, v: V): Node[K, V] {
@@ -410,7 +410,7 @@ function grown_root[K: cmp.Ord, V](n: Node[K, V]): Node[K, V] {
     return n;
   }
   let h = halves(n);
-  return make_branch([h.sep], [h.left, h.right], [node_size(h.left), node_size(h.right)]);
+  make_branch([h.sep], [h.left, h.right], [node_size(h.left), node_size(h.right)])
 }
 ```
 
@@ -459,7 +459,7 @@ function branch_merged[K: cmp.Ord, V](ws: u64[], ks: K[], kids: Node[K, V][], si
   let h = halves(c);
   let nk = kids.with(i, h.left).with(i + 1, h.right);
   let ns = sizes.with(i, node_size(h.left)).with(i + 1, node_size(h.right));
-  return make_branch(ks.with(i, h.sep), nk, ns);
+  make_branch(ks.with(i, h.sep), nk, ns)
 }
 ```
 
@@ -526,7 +526,7 @@ function tree_of[K: cmp.Ord, V](n: Node[K, V], height: i32): Tree[K, V] {
   if node_width(n) <= NODE_MAX {
     return Tree { root: n, height: height };
   }
-  return Tree { root: grown_root(n), height: height + 1 };
+  Tree { root: grown_root(n), height: height + 1 }
 }
 
 function node_height[K, V](n: Node[K, V]): i32 {
@@ -604,7 +604,7 @@ function join[K: cmp.Ord, V](l: Tree[K, V], r: Tree[K, V]): Tree[K, V] {
   if l.height > r.height {
     return tree_of(join_right(l.root, l.height, r.root, r.height), l.height);
   }
-  return tree_of(join_left(l.root, l.height, r.root, r.height), r.height);
+  tree_of(join_left(l.root, l.height, r.root, r.height), r.height)
 }
 
 // Children from..to of a branch of the given height, as a tree.
@@ -615,7 +615,7 @@ function children_tree[K: cmp.Ord, V](ks: K[], kids: Node[K, V][], sizes: i32[],
   if to - from == 1 {
     return Tree { root: kids[from], height: height - 1 };
   }
-  return Tree { root: make_branch(span(ks, from, to - 1), span(kids, from, to), span(sizes, from, to)), height: height };
+  Tree { root: make_branch(span(ks, from, to - 1), span(kids, from, to), span(sizes, from, to)), height: height }
 }
 
 // The entries below k (above k when above is true).
@@ -650,7 +650,7 @@ function split_side[K: cmp.Ord, V](n: Node[K, V], height: i32, k: K, above: bool
 // The number of nodes for n items.
 function node_count(n: i32): i32 {
   let fill = NODE_MAX * 3 / 4;
-  return (n + fill - 1) / fill;
+  (n + fill - 1) / fill
 }
 
 function build[K: cmp.Ord, V](ks: K[], vs: V[]): Node[K, V] {
@@ -669,7 +669,7 @@ function build[K: cmp.Ord, V](ks: K[], vs: V[]): Node[K, V] {
     firsts = firsts.append(ks[from]);
     p += 1;
   }
-  return build_up(level, firsts);
+  build_up(level, firsts)
 }
 
 // Branches over one level of nodes, until one node is left.
@@ -702,11 +702,11 @@ function build_up[K: cmp.Ord, V](level: Node[K, V][], firsts: K[]): Node[K, V] {
     level = up;
     firsts = ufirsts;
   }
-  return level[0];
+  level[0]
 }
 
 function of_entries[K: cmp.Ord, V](ks: K[], vs: V[]): OrdMap[K, V] {
-  return OrdMap { root: build(ks, vs) };
+  OrdMap { root: build(ks, vs) }
 }
 ```
 
@@ -883,7 +883,7 @@ function prefixes_valid[K: cmp.Ord](pre: i32, ws: u64[], ks: K[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 // No key is below lo, and every key is below hi.
@@ -927,21 +927,21 @@ function children_valid[K: cmp.Ord, V](ks: K[], kids: Node[K, V][], sizes: i32[]
     }
     i += 1;
   }
-  return sum == total;
+  sum == total
 }
 
 function keys_valid[K: cmp.Ord](pre: i32, ws: u64[], ks: K[], lo: Option[K], hi: Option[K]): bool {
-  return prefixes_valid(pre, ws, ks) && bounds_valid(ks, lo, hi);
+  prefixes_valid(pre, ws, ks) && bounds_valid(ks, lo, hi)
 }
 
 function width_valid[K, V](n: Node[K, V], is_root: bool): bool {
   let width = node_width(n);
-  return width <= NODE_MAX && (is_root || width >= NODE_MIN);
+  width <= NODE_MAX && (is_root || width >= NODE_MIN)
 }
 
 // A branch with n children has n - 1 separators and n sizes.
 function shape_valid[K, V](ks: K[], kids: Node[K, V][], sizes: i32[]): bool {
-  return kids.len() >= 2 && ks.len() == kids.len() - 1 && sizes.len() == kids.len();
+  kids.len() >= 2 && ks.len() == kids.len() - 1 && sizes.len() == kids.len()
 }
 
 function node_valid[K: cmp.Ord, V](n: Node[K, V], height: i32, is_root: bool, lo: Option[K], hi: Option[K]): bool {
@@ -1004,7 +1004,7 @@ function iter_next_leaf[K, V](path: Node[K, V][], at: i32[]): OrdIter[K, V] {
     path = span(path, 0, top);
     at = span(at, 0, top);
   }
-  return OrdIter { path: path, at: at, leaf: empty_leaf(), i: 0 };
+  OrdIter { path: path, at: at, leaf: empty_leaf(), i: 0 }
 }
 
 impl[K, V] iter.Iterator[(K, V)] for OrdIter[K, V] {
@@ -1034,7 +1034,7 @@ Merge, intersection and difference walk both maps in order and build the result 
 ```fern
 <<public interface>>=
 pub function new[K, V](): OrdMap[K, V] {
-  return OrdMap { root: empty_leaf() };
+  OrdMap { root: empty_leaf() }
 }
 
 pub function from[K: cmp.Ord, V](pairs: (K, V)[]): OrdMap[K, V] {
@@ -1042,23 +1042,23 @@ pub function from[K: cmp.Ord, V](pairs: (K, V)[]): OrdMap[K, V] {
   for p in pairs {
     m = m.insert(p.0, p.1);
   }
-  return m;
+  m
 }
 
 pub function (m: OrdMap[K, V]) len(): i32 {
-  return node_size(m.root);
+  node_size(m.root)
 }
 
 pub function (m: OrdMap[K, V]) is_empty(): bool {
-  return node_size(m.root) == 0;
+  node_size(m.root) == 0
 }
 
 pub function (m: OrdMap[K: cmp.Ord, V]) insert(k: K, v: V): OrdMap[K, V] {
-  return OrdMap { root: grown_root(node_insert(m.root, k, v)) };
+  OrdMap { root: grown_root(node_insert(m.root, k, v)) }
 }
 
 pub function (m: OrdMap[K: cmp.Ord, V]) remove(k: K): OrdMap[K, V] {
-  return OrdMap { root: shrunk_root(node_remove(m.root, k)) };
+  OrdMap { root: shrunk_root(node_remove(m.root, k)) }
 }
 
 pub function (m: OrdMap[K: cmp.Ord, V]) get(k: K): Option[V] {
@@ -1093,12 +1093,12 @@ pub function (m: OrdMap[K: cmp.Ord, V]) get_or(k: K, fallback: V): V {
 
 pub function (m: OrdMap[K: cmp.Ord, V]) contains(k: K): bool {
   let f = find_leaf(m.root, k);
-  return f.1 >= 0;
+  f.1 >= 0
 }
 
 pub function (m: OrdMap[K: cmp.Ord, V]) update(k: K, init: V, f: (V) => V): OrdMap[K, V] {
   let v = m.get_or(k, init);
-  return m.insert(k, f(v));
+  m.insert(k, f(v))
 }
 
 pub function (m: OrdMap[K, V]) min_key(): Option[K] {
@@ -1186,27 +1186,27 @@ pub function (m: OrdMap[K: cmp.Ord, V]) index_of(k: K): Option[i32] {
   if i < 0 {
     return None;
   }
-  return Some(i);
+  Some(i)
 }
 
 pub function (m: OrdMap[K, V]) keys(): K[] {
   let acc: K[] = [];
-  return node_keys_into(m.root, acc);
+  node_keys_into(m.root, acc)
 }
 
 pub function (m: OrdMap[K, V]) values(): V[] {
   let acc: V[] = [];
-  return node_values_into(m.root, acc);
+  node_values_into(m.root, acc)
 }
 
 pub function (m: OrdMap[K, V]) iter(): OrdIter[K, V] {
   let path: Node[K, V][] = [];
   let at: i32[] = [];
-  return iter_down(path, at, m.root);
+  iter_down(path, at, m.root)
 }
 
 pub function (m: OrdMap[K, V]) fold[A](init: A, f: (A, K, V) => A): A {
-  return node_fold(m.root, init, f);
+  node_fold(m.root, init, f)
 }
 
 pub function (m: OrdMap[K, V]) for_each(f: (K, V) => ()): () {
@@ -1214,7 +1214,7 @@ pub function (m: OrdMap[K, V]) for_each(f: (K, V) => ()): () {
 }
 
 pub function (m: OrdMap[K, V]) map_values[W](f: (V) => W): OrdMap[K, W] {
-  return OrdMap { root: node_map_values(m.root, f) };
+  OrdMap { root: node_map_values(m.root, f) }
 }
 
 pub function (m: OrdMap[K: cmp.Ord, V]) filter(pred: (K, V) => bool): OrdMap[K, V] {
@@ -1226,12 +1226,12 @@ pub function (m: OrdMap[K: cmp.Ord, V]) filter(pred: (K, V) => bool): OrdMap[K, 
       vs = vs.append(e.1);
     }
   }
-  return of_entries(ks, vs);
+  of_entries(ks, vs)
 }
 
 // One map is much smaller than the other when it has fewer than a sixteenth of the entries.
 function much_smaller(a: i32, b: i32): bool {
-  return a < b / 16;
+  a < b / 16
 }
 
 // The entries of both maps; a key in both takes its value from other.
@@ -1252,7 +1252,7 @@ pub function (m: OrdMap[K: cmp.Ord, V]) merge(other: OrdMap[K, V]): OrdMap[K, V]
     }
     return out;
   }
-  return merged(m.keys(), m.values(), other.keys(), other.values());
+  merged(m.keys(), m.values(), other.keys(), other.values())
 }
 
 // The union of two runs of sorted entries; a key in both takes its value from the second run.
@@ -1281,7 +1281,7 @@ function merged[K: cmp.Ord, V](a: K[], av: V[], b: K[], bv: V[]): OrdMap[K, V] {
       j += 1;
     }
   }
-  return of_entries(ks, vs);
+  of_entries(ks, vs)
 }
 
 pub function (m: OrdMap[K, V]) entries(): (K, V)[] {
@@ -1289,7 +1289,7 @@ pub function (m: OrdMap[K, V]) entries(): (K, V)[] {
   for e in m.iter() {
     out = out.append(e);
   }
-  return out;
+  out
 }
 
 // The entries of m whose keys are in other, with their values from m.
@@ -1329,7 +1329,7 @@ pub function (m: OrdMap[K: cmp.Ord, V]) intersection(other: OrdMap[K, V]): OrdMa
       j += 1;
     }
   }
-  return of_entries(ks, vs);
+  of_entries(ks, vs)
 }
 
 // The entries of m whose keys are not in other.
@@ -1367,21 +1367,21 @@ pub function (m: OrdMap[K: cmp.Ord, V]) difference(other: OrdMap[K, V]): OrdMap[
       j += 1;
     }
   }
-  return of_entries(ks, vs);
+  of_entries(ks, vs)
 }
 
 pub function (m: OrdMap[K: cmp.Ord, V]) split_lt(k: K): OrdMap[K, V] {
   let t = split_side(m.root, node_height(m.root), k, false);
-  return OrdMap { root: shrunk_root(t.root) };
+  OrdMap { root: shrunk_root(t.root) }
 }
 
 pub function (m: OrdMap[K: cmp.Ord, V]) split_gt(k: K): OrdMap[K, V] {
   let t = split_side(m.root, node_height(m.root), k, true);
-  return OrdMap { root: shrunk_root(t.root) };
+  OrdMap { root: shrunk_root(t.root) }
 }
 
 pub function (m: OrdMap[K: cmp.Ord, V]) is_valid(): bool {
-  return node_valid(m.root, node_height(m.root), true, None, None);
+  node_valid(m.root, node_height(m.root), true, None, None)
 }
 
 impl[K: cmp.Ord, V: cmp.Eq] cmp.Eq for OrdMap[K, V] {
@@ -1400,7 +1400,7 @@ impl[K: cmp.Ord, V: cmp.Eq] cmp.Eq for OrdMap[K, V] {
       }
       i += 1;
     }
-    return true;
+    true
   }
 }
 
@@ -1422,13 +1422,13 @@ impl[K: cmp.Ord, V: cmp.Ord] cmp.Ord for OrdMap[K, V] {
       }
       i += 1;
     }
-    return ak.len().cmp(bk.len());
+    ak.len().cmp(bk.len())
   }
 }
 
 impl[K: cmp.Hash, V: cmp.Hash] cmp.Hash for OrdMap[K, V] {
   function (self: OrdMap[K, V]) hash(): i32 {
-    return self.fold(17, (h: i32, k: K, v: V) => (h * 31 + k.hash()) * 31 + v.hash());
+    self.fold(17, (h: i32, k: K, v: V) => (h * 31 + k.hash()) * 31 + v.hash())
   }
 }
 
@@ -1445,7 +1445,7 @@ impl[K: cmp.Display, V: cmp.Display] cmp.Display for OrdMap[K, V] {
       out = out + ks[i].to_string() + ": " + vs[i].to_string();
       i += 1;
     }
-    return out + "}";
+    out + "}"
   }
 }
 ```

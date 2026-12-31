@@ -11,7 +11,7 @@ import "std/test";
 const LAST: i32[] = [176, 176, 176, 176, 176, 176, 96, 54, 37, 28, 24, 19, 18, 16, 14];
 
 function next(x: u32): u32 {
-  return x * 1664525u32 + 1013904223u32;
+  x * 1664525u32 + 1013904223u32
 }
 
 function reach(a: i32, b: i32): bool {
@@ -21,7 +21,7 @@ function reach(a: i32, b: i32): bool {
     mn = b;
     mx = a;
   }
-  return mn <= 14 && mx <= LAST[mn];
+  mn <= 14 && mx <= LAST[mn]
 }
 
 // U(n, k) + U(n, k + 1) < 2^32, worked out in i64.
@@ -29,7 +29,7 @@ function fits(n: i32, k: i32): bool {
   if !reach(n, k) || !reach(n, k + 1) {
     return false;
   }
-  return pvq.u(n, k) as i64 + pvq.u(n, k + 1) as i64 < 4294967296i64;
+  pvq.u(n, k) as i64 + pvq.u(n, k + 1) as i64 < 4294967296i64
 }
 
 struct Script { ns: i32[], ks: i32[], ys: i32[][] }
@@ -76,11 +76,11 @@ function script(seed: u32, cases: i32): Script {
     ks = ks.append(k);
     ys = ys.append(y);
   }
-  return Script { ns: ns, ks: ks, ys: ys };
+  Script { ns: ns, ks: ks, ys: ys }
 }
 
 function line(own c: crc32.Crc32, s: string): crc32.Crc32 {
-  return c.update((s + "\n").as_bytes());
+  c.update((s + "\n").as_bytes())
 }
 
 function trace(seed: u32, cases: i32): u32 {
@@ -114,20 +114,20 @@ function trace(seed: u32, cases: i32): u32 {
     }
     c = line(c, text + " = " + yy.to_string());
   }
-  return c.finish();
+  c.finish()
 }
 
 function test_short_script(): test.TestOutcome {
-  return test.assert_eq(trace(3u32, 500), 2706145821u32);
+  test.assert_eq(trace(3u32, 500), 2706145821u32)
 }
 
 function test_long_script(): test.TestOutcome {
-  return test.assert_eq(trace(7u32, 1500), 2846166966u32);
+  test.assert_eq(trace(7u32, 1500), 2846166966u32)
 }
 
 function test_counts(): test.TestOutcome {
   let all = pvq.v(2, 1).to_string() + " " + pvq.v(3, 2).to_string() + " " + pvq.v(4, 3).to_string() + " " + pvq.u(176, 1).to_string();
-  return test.assert_eq(all, "4 18 88 1");
+  test.assert_eq(all, "4 18 88 1")
 }
 
 // Each index of a small band names a codeword with the right pulses, and the
@@ -156,7 +156,7 @@ function test_every_small_index(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -165,5 +165,5 @@ function main(): i32 {
   r = r.it("a long script gives the libopus trace", test_long_script);
   r = r.it("v and u give the codeword counts", test_counts);
   r = r.it("each index of a small band round trips", test_every_small_index);
-  return r.finish();
+  r.finish()
 }

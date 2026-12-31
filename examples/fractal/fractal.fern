@@ -25,7 +25,7 @@ pub fip function valid(z: i32, x: i64, y: i64): bool {
     return false;
   }
   let tiles_per_side = 1 as i64 << z as i64;
-  return x >= 0 && y >= 0 && x < tiles_per_side && y < tiles_per_side;
+  x >= 0 && y >= 0 && x < tiles_per_side && y < tiles_per_side
 }
 
 pub fip function max_iterations(z: i32): i32 {
@@ -33,11 +33,11 @@ pub fip function max_iterations(z: i32): i32 {
   if limit > 3000 {
     return 3000;
   }
-  return limit;
+  limit
 }
 
 pub function render_reference(z: i32, x: i64, y: i64): Result[Tile, RenderError] {
-  return render_batch(z, x, y, (): bool => false, false);
+  render_batch(z, x, y, (): bool => false, false)
 }
 
 function render_batch(z: i32, x: i64, y: i64, stop: () => bool, fast: bool): Result[Tile, RenderError] {
@@ -78,19 +78,19 @@ function render_batch(z: i32, x: i64, y: i64, stop: () => bool, fast: bool): Res
       column += 4;
     }
   }
-  return finish(kernel.Pixels { counts: counts, magnitudes: magnitudes, iterations: iterations }, started, stop, fast);
+  finish(kernel.Pixels { counts: counts, magnitudes: magnitudes, iterations: iterations }, started, stop, fast)
 }
 
 pub function render(z: i32, x: i64, y: i64): Result[Tile, RenderError] {
-  return render_cancellable(z, x, y, (): bool => false);
+  render_cancellable(z, x, y, (): bool => false)
 }
 
 pub function render_cancellable(z: i32, x: i64, y: i64, stop: () => bool): Result[Tile, RenderError] {
-  return render_kernel(z, x, y, true, stop);
+  render_kernel(z, x, y, true, stop)
 }
 
 pub function render_exact(z: i32, x: i64, y: i64): Result[Tile, RenderError] {
-  return render_kernel(z, x, y, false, (): bool => false);
+  render_kernel(z, x, y, false, (): bool => false)
 }
 
 fip function short_orbit(real: f64, imaginary: f64): bool {
@@ -107,7 +107,7 @@ fip function short_orbit(real: f64, imaginary: f64): bool {
     zr = rr - ii + real;
     steps += 1;
   }
-  return false;
+  false
 }
 
 function render_kernel(z: i32, x: i64, y: i64, approximate: bool, stop: () => bool): Result[Tile, RenderError] {
@@ -144,7 +144,7 @@ function render_kernel(z: i32, x: i64, y: i64, approximate: bool, stop: () => bo
     }
   }
   let pixels = kernel.render_cancellable(view, reference, stop).map_err((error: kernel.RenderError): RenderError => Cancelled)?;
-  return finish(kernel.Pixels { ...pixels, iterations: pixels.iterations + reference_work }, started, stop, approximate && z >= 20);
+  finish(kernel.Pixels { ...pixels, iterations: pixels.iterations + reference_work }, started, stop, approximate && z >= 20)
 }
 
 function finish(pixels: kernel.Pixels, started: i64, stop: () => bool, fast: bool): Result[Tile, RenderError] {
@@ -171,7 +171,7 @@ function finish(pixels: kernel.Pixels, started: i64, stop: () => bool, fast: boo
     opts = png.Options { ...opts, compression: png.Compression.Fast };
   }
   let bytes = png.encode_rgb8_with_options(SIZE, SIZE, raw, opts).map_err((error: png.EncodeError): RenderError => Image(error))?;
-  return Ok(Tile { png: bytes, iterations: pixels.iterations, compute_ns: compute_ns, color_ns: color_ns, png_ns: clock.unix_nanos() - png_start });
+  Ok(Tile { png: bytes, iterations: pixels.iterations, compute_ns: compute_ns, color_ns: color_ns, png_ns: clock.unix_nanos() - png_start })
 }
 
 struct EscapeBatch {
@@ -191,7 +191,7 @@ fip function known_interior(real: f64, imaginary: f64): bool {
   let cardioid_x = real - 0.25;
   let bulb_x = real + 1.0;
   let q = cardioid_x * cardioid_x + imaginary_squared;
-  return q * (q + real - 0.25) <= 0.25 * imaginary_squared || bulb_x * bulb_x + imaginary_squared <= 0.0625;
+  q * (q + real - 0.25) <= 0.25 * imaginary_squared || bulb_x * bulb_x + imaginary_squared <= 0.0625
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -404,11 +404,11 @@ fip function escape_batch(own result: EscapeBatch, real0: f64, real1: f64, real2
       }
     }
   }
-  return EscapeBatch {
+  EscapeBatch {
     ...result,
     magnitude0: magnitude0, magnitude1: magnitude1, magnitude2: magnitude2, magnitude3: magnitude3,
     steps0: steps0, steps1: steps1, steps2: steps2, steps3: steps3,
-  };
+  }
 }
 
 function color_pixel(own raw: u8[], offset: i32, magnitude_squared: f64, steps: i32): u8[] {
@@ -423,11 +423,11 @@ function color_pixel(own raw: u8[], offset: i32, magnitude_squared: f64, steps: 
     green = channel(position, 1);
     blue = channel(position, 2);
   }
-  return write_pixel(raw, offset, red, green, blue);
+  write_pixel(raw, offset, red, green, blue)
 }
 
 fip function write_pixel(own raw: u8[], offset: i32, red: u8, green: u8, blue: u8): u8[] {
-  return raw.with(offset, red).with(offset + 1, green).with(offset + 2, blue);
+  raw.with(offset, red).with(offset + 1, green).with(offset + 2, blue)
 }
 
 const STOPS: f64[] = [0.0, 0.16, 0.42, 0.6425, 0.8575, 1.0];
@@ -449,5 +449,5 @@ fip function channel(position: f64, component: i32): u8 {
   let fraction = (position - STOPS[stop]) / (STOPS[stop + 1] - STOPS[stop]);
   let start = RGB[3 * stop + component];
   let end = RGB[3 * stop + 3 + component];
-  return (start + (end - start) * fraction) as u8;
+  (start + (end - start) * fraction) as u8
 }

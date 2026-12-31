@@ -145,7 +145,7 @@ func genGPRTables() string {
     for name in names {
         if name == mnem { return true; }
     }
-    return false;
+    false
 }
 `)
 	return b.String()
@@ -181,7 +181,7 @@ function x86_gas_rep_ok(mnem: string): bool {
 		}
 		fmt.Fprintf(&b, "    if %s { return true; }\n", strings.Join(terms, " || "))
 	}
-	b.WriteString("    return false;\n}\n")
+	b.WriteString("    false\n}\n")
 	return b.String()
 }
 
@@ -193,7 +193,7 @@ func genSSETables() string {
 	for _, m := range x86tbl.SSERegOnly {
 		terms = append(terms, fmt.Sprintf("mnem == %q", m))
 	}
-	fmt.Fprintf(&b, "function x86_gas_sse_reg_only(mnem: string): bool {\n    return %s;\n}\n", strings.Join(terms, " || "))
+	fmt.Fprintf(&b, "function x86_gas_sse_reg_only(mnem: string): bool {\n    %s\n}\n", strings.Join(terms, " || "))
 	return b.String()
 }
 

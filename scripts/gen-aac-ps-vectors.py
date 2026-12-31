@@ -190,7 +190,7 @@ def main():
                 raise ValueError(f'{name}: expected {expected} PCM bytes, got {len(pcm)}')
             rows.append(f'    Vector {{ name: "{name}", rate: {2 * rate}, count: {len(pcm) // 4}, bytes: "{PCE.packed(stream)}", pcm: "{PCE.packed(pcm)}" }}')
             print(name, 'frames', len(plans))
-    text += 'pub function vectors(): Vector[] {\n  return [\n' + ',\n'.join(rows) + ',\n  ];\n}\n'
+    text += 'pub function vectors(): Vector[] {\n  [\n' + ',\n'.join(rows) + ',\n  ]\n}\n'
     target = ROOT / 'tests/stdlib/aac_ps_vectors.fern'
     if args.check:
         if not target.exists() or target.read_text() != text:

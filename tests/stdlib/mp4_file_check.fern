@@ -6,7 +6,7 @@ import "mp4_vectors";
 import "aac_kernel_check" as reference;
 
 function same_clock(a: time.Clock, b: time.Clock): bool {
-  return a.scale == b.scale && a.duration == b.duration;
+  a.scale == b.scale && a.duration == b.duration
 }
 
 function same_edits(a: [time.Edit], b: [time.Edit]): bool {
@@ -18,11 +18,11 @@ function same_edits(a: [time.Edit], b: [time.Edit]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function same_packet(a: tables.Packet, b: tables.Packet, shift: i64): bool {
-  return a.offset == b.offset + shift && a.bytes == b.bytes && a.position == b.position && a.duration == b.duration && a.description == b.description;
+  a.offset == b.offset + shift && a.bytes == b.bytes && a.position == b.position && a.duration == b.duration && a.description == b.description
 }
 
 function same_track(a: mp4.Track, b: mp4.Track, shift: i64): bool {
@@ -37,7 +37,7 @@ function same_track(a: mp4.Track, b: mp4.Track, shift: i64): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function same(a: mp4.Index, b: mp4.Index, shift: i64): bool {
@@ -49,7 +49,7 @@ pub function same(a: mp4.Index, b: mp4.Index, shift: i64): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function fixture(name: string): Result[u8[], string] {
@@ -58,5 +58,5 @@ pub function fixture(name: string): Result[u8[], string] {
       return reference.unpack(vector.bytes);
     }
   }
-  return Err("missing fixture");
+  Err("missing fixture")
 }

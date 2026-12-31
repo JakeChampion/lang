@@ -6,7 +6,7 @@ function test_cbrt_perfect(): test.TestOutcome {
   if !float_near(27.0.cbrt(), 3.0) {
     return test.fail("cbrt 27");
   }
-  return test.assert_eq_f64_near(8.0.cbrt(), 2.0, 0.001);
+  test.assert_eq_f64_near(8.0.cbrt(), 2.0, 0.001)
 }
 
 // cbrt is the algorithm of glibc, so it gives the results of glibc. These
@@ -27,36 +27,36 @@ function test_cbrt_glibc(): test.TestOutcome {
   if z != 0.0 || 1.0 / z > 0.0 || (0.0 / 0.0).cbrt() == (0.0 / 0.0).cbrt() {
     return test.fail("cbrt of -0 or NaN");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_cbrt_negative(): test.TestOutcome {
-  return test.assert_eq_f64_near((0.0 - 8.0).cbrt(), 0.0 - 2.0, 0.001);
+  test.assert_eq_f64_near((0.0 - 8.0).cbrt(), 0.0 - 2.0, 0.001)
 }
 
 function test_cbrt_fractional(): test.TestOutcome {
-  return test.assert_eq_f64_near(0.125.cbrt(), 0.5, 0.001);
+  test.assert_eq_f64_near(0.125.cbrt(), 0.5, 0.001)
 }
 
 function test_hypot3_pythagorean(): test.TestOutcome {
   if !float_near(2.0.hypot3(3.0, 6.0), 7.0) {
     return test.fail("2,3,6 -> 7");
   }
-  return test.assert_eq_f64_near(1.0.hypot3(2.0, 2.0), 3.0, 0.0001);
+  test.assert_eq_f64_near(1.0.hypot3(2.0, 2.0), 3.0, 0.0001)
 }
 
 function test_hypot3_zero_and_2d(): test.TestOutcome {
   if !float_near(0.0.hypot3(0.0, 0.0), 0.0) {
     return test.fail("origin");
   }
-  return test.assert_eq_f64_near(3.0.hypot3(4.0, 0.0), 5.0, 0.0001);
+  test.assert_eq_f64_near(3.0.hypot3(4.0, 0.0), 5.0, 0.0001)
 }
 
 function test_f32(): test.TestOutcome {
   if !float_near((27.0 as f32).cbrt() as f64, 3.0) {
     return test.fail("cbrt f32");
   }
-  return test.assert_eq_f64_near((2.0 as f32).hypot3(3.0 as f32, 6.0 as f32) as f64, 7.0, 0.001);
+  test.assert_eq_f64_near((2.0 as f32).hypot3(3.0 as f32, 6.0 as f32) as f64, 7.0, 0.001)
 }
 
 function float_near(a: f64, b: f64): bool {
@@ -64,7 +64,7 @@ function float_near(a: f64, b: f64): bool {
   if d < 0.0 {
     d = 0.0 - d;
   }
-  return d < 0.001;
+  d < 0.001
 }
 
 function main(): i32 {
@@ -76,5 +76,5 @@ function main(): i32 {
   r = r.it("hypot3 pythagorean", test_hypot3_pythagorean);
   r = r.it("hypot3 zero and 2d", test_hypot3_zero_and_2d);
   r = r.it("f32", test_f32);
-  return r.finish();
+  r.finish()
 }

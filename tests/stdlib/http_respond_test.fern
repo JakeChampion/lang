@@ -17,16 +17,16 @@ function lookup(path: string): Result[string, http.HttpError] {
   if path == "/items/locked" {
     return Err(http.HttpError { status: 403, title: "Locked", detail: "item 'locked' is read-only" });
   }
-  return Err(http.fail(404, "no item at " + path));
+  Err(http.fail(404, "no item at " + path))
 }
 
 function serve(req: HttpRequest): Result[HttpResponse, http.HttpError] {
   let name = lookup(req.path)?;
-  return Ok(http.ok(name));
+  Ok(http.ok(name))
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-  return http.respond(serve(req));
+  http.respond(serve(req))
 }
 
 function test_ok_passes_through(): test.TestOutcome {
@@ -38,7 +38,7 @@ function test_ok_passes_through(): test.TestOutcome {
     },
     Pass => {}
   }
-  return testing.assert_body(resp, "first");
+  testing.assert_body(resp, "first")
 }
 
 function test_fail_answers_a_problem(): test.TestOutcome {
@@ -56,7 +56,7 @@ function test_fail_answers_a_problem(): test.TestOutcome {
     },
     Pass => {}
   }
-  return testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Not Found\",\"status\":404,\"detail\":\"no item at /items/9\"}");
+  testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Not Found\",\"status\":404,\"detail\":\"no item at /items/9\"}")
 }
 
 function test_error_keeps_its_own_title_and_escapes(): test.TestOutcome {
@@ -68,7 +68,7 @@ function test_error_keeps_its_own_title_and_escapes(): test.TestOutcome {
     },
     Pass => {}
   }
-  return testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Locked\",\"status\":403,\"detail\":\"item 'locked' is read-only\"}");
+  testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Locked\",\"status\":403,\"detail\":\"item 'locked' is read-only\"}")
 }
 
 function test_problem_quotes_its_text(): test.TestOutcome {
@@ -79,17 +79,17 @@ function test_problem_quotes_its_text(): test.TestOutcome {
     },
     Pass => {}
   }
-  return testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Bad \\\"name\\\"\",\"status\":422,\"detail\":\"line\\nbreak\"}");
+  testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Bad \\\"name\\\"\",\"status\":422,\"detail\":\"line\\nbreak\"}")
 }
 
 function test_problem_without_detail(): test.TestOutcome {
   let resp = http.problem(503, "", "");
-  return testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Service Unavailable\",\"status\":503}");
+  testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Service Unavailable\",\"status\":503}")
 }
 
 function decode(text: string): Result[HttpResponse, json.JsonError] {
   let v = json.parse(text)?;
-  return Ok(http.ok("parsed"));
+  Ok(http.ok("parsed"))
 }
 
 function test_json_error_answers_400(): test.TestOutcome {
@@ -113,11 +113,11 @@ function test_json_error_answers_400(): test.TestOutcome {
   if !body.contains(" at line 1, column ") {
     return test.fail("body: " + body);
   }
-  return testing.assert_status(http.respond(decode("{\"n\": 1}")), 200);
+  testing.assert_status(http.respond(decode("{\"n\": 1}")), 200)
 }
 
 function failing(): Result[HttpResponse, string] {
-  return Err("the database is on fire");
+  Err("the database is on fire")
 }
 
 function test_string_error_answers_500_without_the_message(): test.TestOutcome {
@@ -128,14 +128,14 @@ function test_string_error_answers_500_without_the_message(): test.TestOutcome {
     },
     Pass => {}
   }
-  return testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Internal Server Error\",\"status\":500}");
+  testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Internal Server Error\",\"status\":500}")
 }
 
 function counted(n: i32, ok: bool): (i32, Result[HttpResponse, http.HttpError]) {
   if !ok {
     return (n, Err(http.fail(409, "conflict")));
   }
-  return (n + 1, Ok(http.ok("counted")));
+  (n + 1, Ok(http.ok("counted")))
 }
 
 function test_respond_with_keeps_the_state(): test.TestOutcome {
@@ -153,19 +153,19 @@ function test_respond_with_keeps_the_state(): test.TestOutcome {
   if bad.0 != 2 {
     return test.fail("state after Err: " + bad.0.to_string());
   }
-  return testing.assert_status(bad.1, 409);
+  testing.assert_status(bad.1, 409)
 }
 
 struct Boom { what: string }
 
 impl error.Error for Boom {
   function (self: Boom) message(): string {
-    return "boom: " + self.what;
+    "boom: " + self.what
   }
 }
 
 function exploding(): Result[HttpResponse, dyn error.Error] {
-  return Err(Boom { what: "the cache" });
+  Err(Boom { what: "the cache" })
 }
 
 function test_dyn_error_answers_500_and_logs_the_message(): test.TestOutcome {
@@ -197,7 +197,7 @@ function counted_dyn(n: i32, ok: bool): (i32, Result[HttpResponse, dyn error.Err
   if !ok {
     return (n, Err(Boom { what: "the count" }));
   }
-  return (n + 1, Ok(http.ok("counted")));
+  (n + 1, Ok(http.ok("counted")))
 }
 
 function test_respond_error_with_keeps_the_state(): test.TestOutcome {
@@ -219,17 +219,17 @@ function test_respond_error_with_keeps_the_state(): test.TestOutcome {
     },
     Pass => {}
   }
-  return test.assert_eq(m.call_count(), 1);
+  test.assert_eq(m.call_count(), 1)
 }
 
 function proxied(failure: fetch.FetchError): Result[HttpResponse, fetch.FetchError] {
   let upstream: Result[string, fetch.FetchError] = Err(failure);
   let body = upstream?;
-  return Ok(http.ok(body));
+  Ok(http.ok(body))
 }
 
 function test_fetch_timeout_answers_504(): test.TestOutcome {
-  return testing.assert_status(http.respond(proxied(fetch.Timeout(fetch.Inactivity))), 504);
+  testing.assert_status(http.respond(proxied(fetch.Timeout(fetch.Inactivity))), 504)
 }
 
 function test_fetch_failure_answers_502_without_the_message(): test.TestOutcome {
@@ -240,15 +240,15 @@ function test_fetch_failure_answers_502_without_the_message(): test.TestOutcome 
     },
     Pass => {}
   }
-  return testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Bad Gateway\",\"status\":502}");
+  testing.assert_body(resp, "{\"type\":\"about:blank\",\"title\":\"Bad Gateway\",\"status\":502}")
 }
 
 function test_fetch_bad_request_answers_500(): test.TestOutcome {
-  return testing.assert_status(http.respond(proxied(fetch.InvalidRequest("method"))), 500);
+  testing.assert_status(http.respond(proxied(fetch.InvalidRequest("method"))), 500)
 }
 
 function test_fetch_bad_url_answers_502(): test.TestOutcome {
-  return testing.assert_status(http.respond(proxied(fetch.InvalidUrl("no scheme"))), 502);
+  testing.assert_status(http.respond(proxied(fetch.InvalidUrl("no scheme"))), 502)
 }
 
 function test_produced_body_trailers(): test.TestOutcome {
@@ -259,7 +259,7 @@ function test_produced_body_trailers(): test.TestOutcome {
         return None;
       }
       parts.set(parts.get() + 1);
-      return Some("ab".bytes());
+      Some("ab".bytes())
     },
     (): HeaderMap => headers.new().append("x-parts", parts.get().to_string()),
   );
@@ -279,7 +279,7 @@ function test_produced_body_trailers(): test.TestOutcome {
     },
     _ => {}
   }
-  return test.fail("not a produced body");
+  test.fail("not a produced body")
 }
 
 function test_chunks_without_trailers(): test.TestOutcome {
@@ -297,7 +297,7 @@ function test_chunks_without_trailers(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_background_work_runs_in_the_order_added(): test.TestOutcome {
@@ -320,7 +320,7 @@ function test_background_work_runs_in_the_order_added(): test.TestOutcome {
     },
     None => {}
   }
-  return test.assert_eq(log.get(), "ab");
+  test.assert_eq(log.get(), "ab")
 }
 
 function main(): i32 {
@@ -342,5 +342,5 @@ function main(): i32 {
   t = t.it("background work runs in the order added", test_background_work_runs_in_the_order_added);
   t = t.it("a produced body's trailers are asked once the body has ended", test_produced_body_trailers);
   t = t.it("chunks and chunks_idle produce no trailers", test_chunks_without_trailers);
-  return t.finish();
+  t.finish()
 }

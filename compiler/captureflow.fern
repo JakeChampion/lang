@@ -13,11 +13,11 @@ pub function root(names: string[], body: ast.Stmt[]): Scope {
   for st in body {
     scope = astwalk.fold_stmt_nodes(st, scope, deferred, keep_scope, irtables.capture_frame_descend);
   }
-  return scope;
+  scope
 }
 
 function keep_scope(e: ast.Expr, own scope: Scope): Scope {
-  return scope;
+  scope
 }
 
 // A defer can write after a closure even when its statement comes first.
@@ -32,7 +32,7 @@ function deferred(st: ast.Stmt, own scope: Scope): Scope {
     }
     return Scope { ...scope, after: after };
   }
-  return scope;
+  scope
 }
 
 // One last-write index per name avoids a separate suffix scan per statement.
@@ -52,7 +52,7 @@ pub function block(stmts: ast.Stmt[], scope: Scope): Writes {
       }
     }
   }
-  return Writes { scope: scope, last: last };
+  Writes { scope: scope, last: last }
 }
 
 pub function following(w: Writes, at: i32): Scope {
@@ -62,7 +62,7 @@ pub function following(w: Writes, at: i32): Scope {
       after = after.with(i, true);
     }
   }
-  return Scope { ...w.scope, after: after };
+  Scope { ...w.scope, after: after }
 }
 
 // A declaration inside the loop creates a fresh binding on each iteration.
@@ -81,12 +81,12 @@ pub function loop_following(w: Writes, at: i32, locals: string[]): Scope {
       after = after.with(i, true);
     }
   }
-  return Scope { ...w.scope, after: after };
+  Scope { ...w.scope, after: after }
 }
 
 // A write of name in statement at or in a later statement, for a closure
 // that statement at creates.
 pub function written_from(w: Writes, at: i32, name: string): bool {
   let slot = w.scope.names.find(name);
-  return slot >= 0 && (w.scope.after[slot] || w.last[slot] >= at);
+  slot >= 0 && (w.scope.after[slot] || w.last[slot] >= at)
 }

@@ -141,7 +141,7 @@ function turn(m: vision.Mask, x: i32, y: i32, d: i32): i32 {
     return (d + 3) % 4;
   }
   let right = (d + 1) % 4;
-  return if m.at(x + AX[right], y + AY[right]) { d } else { right };
+  if m.at(x + AX[right], y + AY[right]) { d } else { right }
 }
 
 // The dimensions of an outline. `area` is more than 0 for the outline of a
@@ -150,7 +150,7 @@ struct Outline { left: i32, top: i32, right: i32, bottom: i32, area: i32 }
 
 // True for the outline of a shape that is sufficiently large for a symbol.
 function (o: Outline) large(): bool {
-  return o.area > 0 && o.right - o.left >= LEAST && o.bottom - o.top >= LEAST;
+  o.area > 0 && o.right - o.left >= LEAST && o.bottom - o.top >= LEAST
 }
 
 // The outline that goes up the left edge of the dark pixel (x, y). `seen`
@@ -183,7 +183,7 @@ function measure(m: vision.Mask, own seen: u8[], x: i32, y: i32): (u8[], Outline
     d = turn(m, px, py, d);
     going = px != x || py != y + 1 || d != 0;
   }
-  return (seen, Outline { left: left, top: top, right: right, bottom: bottom, area: area });
+  (seen, Outline { left: left, top: top, right: right, bottom: bottom, area: area })
 }
 
 // The points where the outline of `measure` changes its direction.
@@ -205,7 +205,7 @@ function vertices(m: vision.Mask, x: i32, y: i32): (i32[], i32[]) {
     d = next;
     going = px != x || py != y + 1 || d != 0;
   }
-  return (xs, ys);
+  (xs, ys)
 }
 ```
 
@@ -238,7 +238,7 @@ function off(xs: [i32], ys: [i32], i: i32, a: i32, b: i32): f64 {
   let t = if length == 0.0 { 0.0 } else { ((px * bx + py * by) / length).clamp(0.0, 1.0) };
   let ex = px - t * bx;
   let ey = py - t * by;
-  return ex * ex + ey * ey;
+  ex * ex + ey * ey
 }
 
 // The point between `a` and `b` that is farthest from their segment. It is
@@ -272,7 +272,7 @@ function bend(xs: [i32], ys: [i32], a: i32, b: i32): i32 {
       worst = i;
     }
   }
-  return worst;
+  worst
 }
 
 // The point that is farthest from the point 0.
@@ -287,7 +287,7 @@ function farthest(xs: [i32], ys: [i32]): i32 {
       far = i;
     }
   }
-  return far;
+  far
 }
 
 // The corners of an outline, as indexes of its points in ascending
@@ -317,7 +317,7 @@ function corners_of(xs: [i32], ys: [i32]): i32[] {
       out = out.append(i);
     }
   }
-  return out;
+  out
 }
 
 // `corners` with no corner that is near the line between the corner before
@@ -333,7 +333,7 @@ function straightened(xs: [i32], ys: [i32], corners: [i32]): i32[] {
       before = corners[i];
     }
   }
-  return out;
+  out
 }
 
 // Two long sides of an outline that meet: the indexes of the two ends of
@@ -361,7 +361,7 @@ function straight(xs: [i32], ys: [i32], corners: [i32], from: i32, to: i32, step
     }
     j = (j + step + k) % k;
   }
-  return true;
+  true
 }
 
 // The position in `corners` of the end of the side that starts at the
@@ -391,7 +391,7 @@ function grown(xs: [i32], ys: [i32], corners: [i32], from: i32, end: i32, step: 
     }
     j = (j + step + k) % k;
   }
-  return at;
+  at
 }
 
 // The corner of the sides from the point `a` to the point `b` and from
@@ -410,7 +410,7 @@ function corner(xs: [i32], ys: [i32], a: i32, b: i32, c: i32, d: i32): Option[Co
   if into < SIDE || out < SIDE || !right || !square || into.max(out) > 24.0 * into.min(out) {
     return None;
   }
-  return Some(Corner { before: a, at: b, from: c, after: d, length: into.min(out) });
+  Some(Corner { before: a, at: b, from: c, after: d, length: into.min(out) })
 }
 
 // The candidate whose first side stops at the position `i` of `corners`
@@ -420,7 +420,7 @@ function candidate(xs: [i32], ys: [i32], corners: [i32], i: i32, j: i32): Option
   let first = corner(xs, ys, corners[(i + k - 1) % k], corners[i], corners[j], corners[(j + 1) % k])?;
   let before = corners[grown(xs, ys, corners, i, (i + k - 1) % k, -1)];
   let after = corners[grown(xs, ys, corners, j, (j + 1) % k, 1)];
-  return Some(corner(xs, ys, before, corners[i], corners[j], after).unwrap_or(first));
+  Some(corner(xs, ys, before, corners[i], corners[j], after).unwrap_or(first))
 }
 
 // `out` with the candidate `c`. The longest sides are first.
@@ -431,7 +431,7 @@ function with_candidate(own out: Corner[], c: Corner): Corner[] {
     out = out.with(at, out[at - 1]).with(at - 1, c);
     at -= 1;
   }
-  return out;
+  out
 }
 
 // The candidates of an outline, the longest sides first.
@@ -450,7 +450,7 @@ function candidates(xs: [i32], ys: [i32], corners: [i32]): Corner[] {
       }
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -472,14 +472,14 @@ function (s: Sums) piece(x0: f64, y0: f64, x1: f64, y1: f64): Sums {
   let l = (x1 - x0).abs() + (y1 - y0).abs();
   let mx = (x0 + x1) / 2.0;
   let my = (y0 + y1) / 2.0;
-  return Sums {
+  Sums {
     w: s.w + l,
     x: s.x + l * mx,
     y: s.y + l * my,
     xx: s.xx + l * mx * mx + l * (x1 - x0) * (x1 - x0) / 12.0,
     yy: s.yy + l * my * my + l * (y1 - y0) * (y1 - y0) / 12.0,
     xy: s.xy + l * mx * my,
-  };
+  }
 }
 
 // The line of the sums `s`, with its step in the direction (tx, ty).
@@ -502,7 +502,7 @@ function (s: Sums) line(tx: f64, ty: f64): Option[Line] {
     return None;
   }
   let sign = if vx * tx + vy * ty < 0.0 { -1.0 } else { 1.0 };
-  return Some(Line { x: cx, y: cy, dx: sign * vx / length, dy: sign * vy / length });
+  Some(Line { x: cx, y: cy, dx: sign * vx / length, dy: sign * vy / length })
 }
 
 // The sums of the pieces of the outline from its point `from` to its point
@@ -516,7 +516,7 @@ function side_sums(xs: [i32], ys: [i32], from: i32, to: i32): Sums {
     let q = (p + 1) % n;
     s = s.piece(xs[p] as f64, ys[p] as f64, xs[q] as f64, ys[q] as f64);
   }
-  return s;
+  s
 }
 
 // The line through the outline from its point `from` to its point `to`.
@@ -529,7 +529,7 @@ function side(xs: [i32], ys: [i32], from: i32, to: i32): Option[Line] {
     let length = (tx * tx + ty * ty).sqrt();
     return Some(Line { x: xs[from] as f64, y: ys[from] as f64, dx: tx / length, dy: ty / length });
   }
-  return all.line(tx, ty);
+  all.line(tx, ty)
 }
 
 // The point where two lines cross.
@@ -539,12 +539,12 @@ function crossing(a: Line, b: Line): Option[(f64, f64)] {
     return None;
   }
   let t = ((b.x - a.x) * b.dy - (b.y - a.y) * b.dx) / below;
-  return Some((a.x + t * a.dx, a.y + t * a.dy));
+  Some((a.x + t * a.dx, a.y + t * a.dy))
 }
 
 // True when the pixel that has the point (x, y) is dark.
 function dark_at(m: vision.Mask, x: f64, y: f64): bool {
-  return m.at(x.floor() as i32, y.floor() as i32);
+  m.at(x.floor() as i32, y.floor() as i32)
 }
 
 // The mean of the two smallest lengths that differ by a half pixel or less,
@@ -558,7 +558,7 @@ function smallest_pair(counts: [i32]): Option[f64] {
       return Some(k as f64 / 2.0 + 0.25);
     }
   }
-  return None;
+  None
 }
 
 // The length of the run of dark pixels that starts near the point (x, y)
@@ -574,7 +574,7 @@ function run_from(m: vision.Mask, x: f64, y: f64, ux: f64, uy: f64, limit: f64):
     end += 0.5;
   }
   // A module is 2 pixels or more, and a shorter run is noise.
-  return if start > 2.0 || end - start >= limit || end - start < 1.5 { None } else { Some(end - start) };
+  if start > 2.0 || end - start >= limit || end - start < 1.5 { None } else { Some(end - start) }
 }
 
 // The thickness of the solid side from (ax, ay) to (bx, by). (ux, uy) is
@@ -590,7 +590,7 @@ function thickness(m: vision.Mask, ax: f64, ay: f64, bx: f64, by: f64, ux: f64, 
       counts = counts.with(length, counts[length] + 1);
     }
   }
-  return smallest_pair(counts);
+  smallest_pair(counts)
 }
 ```
 
@@ -642,7 +642,7 @@ function between(m: vision.Mask, x: f64, y: f64, nx: f64, ny: f64, light: f64, d
       light = middle;
     }
   }
-  return (light + dark) / 2.0;
+  (light + dark) / 2.0
 }
 
 // The distance from the point (x, y) along the unit step (nx, ny) to the
@@ -671,7 +671,7 @@ function edge(m: vision.Mask, x: f64, y: f64, nx: f64, ny: f64, from: f64, to: f
     }
     light = dark;
   }
-  return None;
+  None
 }
 
 // The line that best fits the distances `out[i]` at the positions
@@ -701,7 +701,7 @@ function fit(along: [f64], out: [f64], at: f64, slope: f64, limit: f64): (f64, f
     return (so / n, 0.0);
   }
   let b = (n * sao - sa * so) / below;
-  return ((so - b * sa) / n, b);
+  ((so - b * sa) / n, b)
 }
 
 // A walk along a side: the position of each step that has an edge, and the
@@ -710,7 +710,7 @@ struct Walk { along: f64[], out: f64[] }
 
 // True when the walk `w` found edges far along the path `p`.
 function (w: Walk) long(p: Path): bool {
-  return w.along.len() > 0 && w.along[w.along.len() - 1] >= REACH * p.module;
+  w.along.len() > 0 && w.along[w.along.len() - 1] >= REACH * p.module
 }
 
 // How a walk goes: the start, the unit step along the side, the unit step
@@ -722,7 +722,7 @@ struct Path { x: f64, y: f64, ux: f64, uy: f64, nx: f64, ny: f64, module: f64, m
 // from `before` outside the line (at, slope) to `after` inside it.
 function edge_at(m: vision.Mask, p: Path, s: f64, at: f64, slope: f64, before: f64, after: f64, probes: i32): Option[f64] {
   let middle = at + slope * s;
-  return edge(m, p.x + s * p.ux, p.y + s * p.uy, p.nx, p.ny, middle - before, middle + after, probes);
+  edge(m, p.x + s * p.ux, p.y + s * p.uy, p.nx, p.ny, middle - before, middle + after, probes)
 }
 
 // The length of a dark part of a side that had the length `run`, after a
@@ -731,7 +731,7 @@ function edge_at(m: vision.Mask, p: Path, s: f64, at: f64, slope: f64, before: f
 function dark_part(run: f64, e: f64, last: f64): f64 {
   // The edge of a solid line at an angle to the path goes out of the symbol
   // in steps of 1 pixel. Such a step does not end the part.
-  return if e - last < 1.0 { run + 0.5 } else { 0.5 };
+  if e - last < 1.0 { run + 0.5 } else { 0.5 }
 }
 
 // The walk along the path `p`. It looks for an edge from `before` outside
@@ -780,20 +780,20 @@ function walk(m: vision.Mask, p: Path, at: f64, slope: f64, before: f64, after: 
     }
     s += 0.5;
   }
-  return Walk { along: along, out: out };
+  Walk { along: along, out: out }
 }
 
 // The path `p` after a turn to the slope `slope`: the distance into the
 // symbol for each unit along the path.
 function (p: Path) turned(slope: f64): Path {
   let length = (1.0 + slope * slope).sqrt();
-  return Path {
+  Path {
     ...p,
     ux: (p.ux + slope * p.nx) / length,
     uy: (p.uy + slope * p.ny) / length,
     nx: (p.nx - slope * p.ux) / length,
     ny: (p.ny - slope * p.uy) / length,
-  };
+  }
 }
 
 // The slope of the line from the start of the path `p` that has no point
@@ -810,7 +810,7 @@ function (p: Path) outer_slope(xs: [i32], ys: [i32]): f64 {
       least = least.min((dx * p.nx + dy * p.ny) / along);
     }
   }
-  return least.max(-STEEP);
+  least.max(-STEEP)
 }
 
 // The slopes of the first walks, from the one that is farthest out of the
@@ -829,7 +829,7 @@ function starts(guess: f64): f64[] {
     }
     out = out.append(s);
   }
-  return if put { out } else { out.append(guess) };
+  if put { out } else { out.append(guess) }
 }
 
 // The line of the outer edge of the alternate side along the path `p`.
@@ -848,7 +848,7 @@ function dashes(m: vision.Mask, p: Path, deep: f64, guess: f64): Option[Line] {
       return Some(outer_line(m, q, deep, first));
     }
   }
-  return None;
+  None
 }
 
 // The line of the alternate side along the path `p`, from the first walk
@@ -864,7 +864,7 @@ function outer_line(m: vision.Mask, p: Path, deep: f64, first: Walk): Line {
   let dx = p.ux + slope * p.nx;
   let dy = p.uy + slope * p.ny;
   let length = (dx * dx + dy * dy).sqrt();
-  return Line { x: p.x + at * p.nx, y: p.y + at * p.ny, dx: dx / length, dy: dy / length };
+  Line { x: p.x + at * p.nx, y: p.y + at * p.ny, dx: dx / length, dy: dy / length }
 }
 ```
 
@@ -905,7 +905,7 @@ function changes(values: [f64], window: i32, least: f64): i32 {
       count += 1;
     }
   }
-  return count;
+  count
 }
 
 // The number of modules along an alternate side. The middle of the side
@@ -928,7 +928,7 @@ function modules(g: vision.Gray, t: vision.Transform, u0: f64, v0: f64, u1: f64,
   // The window is one module on each side. The second count uses the
   // module of the first count.
   let first = changes(values, (n / guess.max(1)).max(1), 0.1 * (most - least));
-  return changes(values, (n / first).max(1), 0.1 * (most - least));
+  changes(values, (n / first).max(1), 0.1 * (most - least))
 }
 
 // The four lines of a symbol, and the lengths of its two solid sides in
@@ -962,7 +962,7 @@ function sides(m: vision.Mask, xs: [i32], ys: [i32], c: Corner): Option[Sides] {
   let far = Path { x: brx, y: bry, ux: ux, uy: uy, nx: uy, ny: -ux, module: high, most: 3.0 * up };
   let top = dashes(m, over, high, over.outer_slope(xs, ys))?;
   let right = dashes(m, far, wide, far.outer_slope(xs, ys))?;
-  return Some(Sides { bottom: bottom, left: left, top: top, right: right, up: up / high, across: across / wide });
+  Some(Sides { bottom: bottom, left: left, top: top, right: right, up: up / high, across: across / wide })
 }
 
 // True when the four corners `c` make a convex shape: each turn from a side
@@ -979,7 +979,7 @@ function convex(c: [(f64, f64)]): bool {
     }
     way = cross;
   }
-  return true;
+  true
 }
 
 // A side of a frame is at most this number of times as long as the side
@@ -992,7 +992,7 @@ const SHRINK: f64 = 4.0;
 function similar(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)): bool {
   let first = (b.0 - a.0) * (b.0 - a.0) + (b.1 - a.1) * (b.1 - a.1);
   let second = (d.0 - c.0) * (d.0 - c.0) + (d.1 - c.1) * (d.1 - c.1);
-  return first <= SHRINK * SHRINK * second && second <= SHRINK * SHRINK * first;
+  first <= SHRINK * SHRINK * second && second <= SHRINK * SHRINK * first
 }
 
 // The frame of the symbol whose solid sides meet at the corner `c` of an
@@ -1021,7 +1021,7 @@ function frame(p: vision.Picture, xs: [i32], ys: [i32], c: Corner): Option[Frame
   // The middle of the right side, from the number of columns of the top
   // side.
   let right = 1.0 - 0.5 / (cols as f64);
-  return Some(Frame { corners: corners, rows: modules(p.gray, t, right, 1.0, right, 0.0, up, rows as i32), cols: cols });
+  Some(Frame { corners: corners, rows: modules(p.gray, t, right, 1.0, right, 0.0, up, rows as i32), cols: cols })
 }
 ```
 
@@ -1044,14 +1044,14 @@ function side_module(s: datamatrix.Size, u: i32, v: i32): bool {
   if x == 0 || y == s.region_rows + 1 {
     return true;
   }
-  return if y == 0 { u % 2 == 0 } else { v % 2 == 1 };
+  if y == 0 { u % 2 == 0 } else { v % 2 == 1 }
 }
 
 // Whether the pixel at the middle of the module in column `u` and row `v`
 // is dark in the mask.
 function dark_pixel(p: vision.Picture, t: vision.Transform, u: i32, v: i32): bool {
   let (x, y) = t.map(u as f64 + 0.5, v as f64 + 0.5);
-  return p.mask.at(x.floor() as i32, y.floor() as i32);
+  p.mask.at(x.floor() as i32, y.floor() as i32)
 }
 
 // The modules of a symbol of the size `s`.
@@ -1064,13 +1064,13 @@ function sample(p: vision.Picture, t: vision.Transform, s: datamatrix.Size): boo
       }
     }
   }
-  return out;
+  out
 }
 
 // 1 when the module in column `u` and row `v`, which is on a side of a
 // region, is not as a symbol of the size `s` has it.
 function side_error(p: vision.Picture, t: vision.Transform, s: datamatrix.Size, u: i32, v: i32): i32 {
-  return if dark_pixel(p, t, u, v) == side_module(s, u, v) { 0 } else { 1 };
+  if dark_pixel(p, t, u, v) == side_module(s, u, v) { 0 } else { 1 }
 }
 
 // True when the sides of the regions are those of a symbol of the size `s`.
@@ -1100,7 +1100,7 @@ function shows_sides(p: vision.Picture, t: vision.Transform, s: datamatrix.Size)
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The sizes of symbol to try for the counts `rows` and `cols`, the nearest
@@ -1117,7 +1117,7 @@ function near_sizes(rows: i32, cols: i32): datamatrix.Size[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The symbol with the corners `corners` and almost `rows` rows and `cols`
@@ -1134,7 +1134,7 @@ function read_sizes(p: vision.Picture, corners: [(f64, f64)], rows: i32, cols: i
       }
     }
   }
-  return None;
+  None
 }
 
 // The symbol of the frame `f`.
@@ -1144,7 +1144,7 @@ function read_frame(p: vision.Picture, f: Frame): Option[Symbol] {
     return found;
   }
   // In a mirror, the frame has the rows of the symbol as its columns.
-  return read_sizes(p, [f.corners[2], f.corners[1], f.corners[0], f.corners[3]], f.cols, f.rows);
+  read_sizes(p, [f.corners[2], f.corners[1], f.corners[0], f.corners[3]], f.cols, f.rows)
 }
 
 // The result for one shape: its symbol, the number of candidates that the
@@ -1171,7 +1171,7 @@ function read_shape(p: vision.Picture, x: i32, y: i32): Shape {
       frames += 1;
     }
   }
-  return Shape { found: None, tries: tries, frames: frames };
+  Shape { found: None, tries: tries, frames: frames }
 }
 
 // True when the pixel (x, y) is in one of the symbols `found`. The shapes
@@ -1195,7 +1195,7 @@ function in_symbol(found: [Symbol], x: i32, y: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Each symbol of the picture, and the number of candidates that have four
@@ -1229,7 +1229,7 @@ function symbols_with(p: vision.Picture): (Symbol[], i32) {
     }
     y += STEP;
   }
-  return (out, frames);
+  (out, frames)
 }
 
 // Each symbol of a picture that `vision.picture` made.
@@ -1240,11 +1240,11 @@ pub function symbols_in(p: vision.Picture): Symbol[] {
     return out;
   }
   let (again, _) = symbols_with(vision.levels_global(p.gray).picture(p.gray));
-  return again;
+  again
 }
 
 // Each symbol of a grey picture.
 pub function symbols(g: vision.Gray): Symbol[] {
-  return symbols_in(vision.picture(g));
+  symbols_in(vision.picture(g))
 }
 ```

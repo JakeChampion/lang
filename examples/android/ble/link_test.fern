@@ -27,7 +27,7 @@ function output_text(commands: queue.Command[], notices: link.Notice[]): string 
   for n in notices {
     right = right.append(n.to_string());
   }
-  return (if left.len() == 0 { "-" } else { left.join(", ") }) + " | " + (if right.len() == 0 { "-" } else { right.join(", ") });
+  (if left.len() == 0 { "-" } else { left.join(", ") }) + " | " + (if right.len() == 0 { "-" } else { right.join(", ") })
 }
 
 // The link after the inputs of `script`, and one line for each step.
@@ -38,49 +38,49 @@ function play(l: link.Link, script: (i64, link.Input)[]): (link.Link, string) {
     l = next;
     lines = lines.append(f"{now}: " + output_text(commands, notices));
   }
-  return (l, lines.join("\n"));
+  (l, lines.join("\n"))
 }
 
 function fresh(): link.Link {
-  return link.new(link.DEFAULTS);
+  link.new(link.DEFAULTS)
 }
 
 function connected(): link.Input {
-  return link.Gatt(queue.Connected);
+  link.Gatt(queue.Connected)
 }
 
 function lost(status: i32): link.Input {
-  return link.Gatt(queue.Disconnected(status));
+  link.Gatt(queue.Disconnected(status))
 }
 
 function mtu(): link.Input {
-  return link.Gatt(queue.MtuChanged { mtu: 247, status: 0 });
+  link.Gatt(queue.MtuChanged { mtu: 247, status: 0 })
 }
 
 function discovered(status: i32): link.Input {
-  return link.Gatt(queue.ServicesDiscovered(status));
+  link.Gatt(queue.ServicesDiscovered(status))
 }
 
 function configured(ch: queue.Characteristic, status: i32): link.Input {
-  return link.Gatt(queue.DescriptorWritten { ch: ch, descriptor: uuid.CLIENT_CONFIGURATION, status: status });
+  link.Gatt(queue.DescriptorWritten { ch: ch, descriptor: uuid.CLIENT_CONFIGURATION, status: status })
 }
 
 function beat(): link.Input {
-  return link.Gatt(queue.CharacteristicChanged { ch: RATE, value: [0x00u8, 0x48u8] });
+  link.Gatt(queue.CharacteristicChanged { ch: RATE, value: [0x00u8, 0x48u8] })
 }
 
 function subscribe(ch: queue.Characteristic, mode: queue.Mode): link.Input {
-  return link.Input.Subscribe { ch: ch, mode: mode };
+  link.Input.Subscribe { ch: ch, mode: mode }
 }
 
 // A link in the Ready state at the time 150, with no subscription.
 function ready(): link.Link {
   let (l, _) = play(fresh(), [(0i64, link.Start), (100i64, connected()), (110i64, mtu()), (150i64, discovered(0))]);
-  return l;
+  l
 }
 
 function deadline_text(l: link.Link): string {
-  return l.deadline().map((at: i64) => at.to_string()).unwrap_or("none");
+  l.deadline().map((at: i64) => at.to_string()).unwrap_or("none")
 }
 
 // The sensor goes out of range for 15 minutes. The link tries two times
@@ -142,7 +142,7 @@ function test_out_of_range_and_back(): test.TestOutcome {
     // The count of the failures started again at the Ready state.
     "950000: close | waiting until 951000",
   ];
-  return test.assert_eq(lines, want.join("\n"));
+  test.assert_eq(lines, want.join("\n"))
 }
 
 // The last wait of the schedule is the wait of each later try.
@@ -166,7 +166,7 @@ function test_backoff_schedule(): test.TestOutcome {
     "430: close | waiting until 730",
     "730: connect auto | connecting",
   ];
-  return test.assert_eq(lines, want.join("\n"));
+  test.assert_eq(lines, want.join("\n"))
 }
 
 function test_stop(): test.TestOutcome {
@@ -195,7 +195,7 @@ function test_stop(): test.TestOutcome {
     "210: close | waiting until 1210",
     "1210: connect | connecting",
   ];
-  return test.assert_eq([stopped, connecting, up, waiting, again].join("\n"), want.join("\n"));
+  test.assert_eq([stopped, connecting, up, waiting, again].join("\n"), want.join("\n"))
 }
 
 // The link keeps the subscriptions that the user asked for, also from a
@@ -250,15 +250,15 @@ function test_subscriptions(): test.TestOutcome {
   if first + "\n" + second != want.join("\n") {
     return test.fail(first + "\n" + second);
   }
-  return test.assert_eq(kept + " " + l2.subscribed(RATE).to_string(), "indicate notify off");
+  test.assert_eq(kept + " " + l2.subscribed(RATE).to_string(), "indicate notify off")
 }
 
 function read(tag: i32): link.Input {
-  return link.Run { tag: tag, op: queue.Read(BATTERY) };
+  link.Run { tag: tag, op: queue.Read(BATTERY) }
 }
 
 function value(status: i32): link.Input {
-  return link.Gatt(queue.CharacteristicRead { ch: BATTERY, status: status, value: [0x64u8] });
+  link.Gatt(queue.CharacteristicRead { ch: BATTERY, status: status, value: [0x64u8] })
 }
 
 // An operation of the user runs on the connection that is there, after
@@ -294,7 +294,7 @@ function test_run(): test.TestOutcome {
     "200: close | 5 not connected, waiting until 1200",
     "201: - | 6 not connected",
   ];
-  return test.assert_eq(lines, want.join("\n"));
+  test.assert_eq(lines, want.join("\n"))
 }
 
 // A connection with no services is of no use: the link ends it and tries
@@ -320,7 +320,7 @@ function test_discovery_fails(): test.TestOutcome {
     "160: close | waiting until 1160",
     "1160: connect | connecting",
   ];
-  return test.assert_eq(lines, want.join("\n"));
+  test.assert_eq(lines, want.join("\n"))
 }
 
 // A device that keeps the default MTU is a device that works. A link with
@@ -341,7 +341,7 @@ function test_mtu(): test.TestOutcome {
   if refused + "\n" + none != want.join("\n") {
     return test.fail(refused + "\n" + none);
   }
-  return test.assert_eq(f"{l1.mtu()} {l2.mtu()} {l3.mtu()}", "23 23 247");
+  test.assert_eq(f"{l1.mtu()} {l2.mtu()} {l3.mtu()}", "23 23 247")
 }
 
 // An operation with no answer ends the connection, and the link makes a
@@ -349,7 +349,7 @@ function test_mtu(): test.TestOutcome {
 function test_operation_timeout(): test.TestOutcome {
   let (l, lines) = play(ready(), [(200i64, read(1)), (10200i64, link.Tick), (10300i64, lost(22)), (11300i64, link.Tick)]);
   let want = ["200: read 2a19 | -", "10200: disconnect | 1 timed out", "10300: close | waiting until 11300", "11300: connect | connecting"];
-  return test.assert_eq(lines, want.join("\n"));
+  test.assert_eq(lines, want.join("\n"))
 }
 
 // The link gives the queue its Open, Shut and Submit events. The same
@@ -362,14 +362,14 @@ function test_user_events_of_the_queue(): test.TestOutcome {
     (203i64, read(1)),
     (210i64, value(0)),
   ]);
-  return test.assert_eq(lines, ["200: - | -", "201: - | -", "202: - | -", "203: read 2a19 | -", "210: - | 1 value 64"].join("\n"));
+  test.assert_eq(lines, ["200: - | -", "201: - | -", "202: - | -", "203: read 2a19 | -", "210: - | 1 value 64"].join("\n"))
 }
 
 function test_deadline(): test.TestOutcome {
   let (l1, _) = play(fresh(), [(0i64, link.Start)]);
   let (l2, _) = play(ready(), [(5000i64, lost(8))]);
   let (l3, _) = play(ready(), [(200i64, read(1))]);
-  return test.assert_eq([deadline_text(fresh()), deadline_text(l1), deadline_text(ready()), deadline_text(l2), deadline_text(l3)].join(" "), "none 35000 none 6000 10200");
+  test.assert_eq([deadline_text(fresh()), deadline_text(l1), deadline_text(ready()), deadline_text(l2), deadline_text(l3)].join(" "), "none 35000 none 6000 10200")
 }
 
 // The model of a sensor and of Android for the last tests. `trying` is
@@ -385,18 +385,18 @@ function without(list: string[], prefix: string): string[] {
       out = out.append(item);
     }
   }
-  return out;
+  out
 }
 
 function (s: Sensor) owes(e: queue.Event): Sensor {
-  return Sensor { ...s, inbox: s.inbox.append(e) };
+  Sensor { ...s, inbox: s.inbox.append(e) }
 }
 
 function (s: Sensor) started(op: queue.Operation): Sensor {
   if !s.linked {
     return s;
   }
-  return match op {
+  match op {
     queue.Discover => s.owes(queue.ServicesDiscovered(0)),
     queue.Read(ch) => s.owes(queue.CharacteristicRead { ch: ch, status: 0, value: [0x64u8] }),
     queue.Write { ch, .. } => s.owes(queue.CharacteristicWritten { ch: ch, status: 0 }),
@@ -408,11 +408,11 @@ function (s: Sensor) started(op: queue.Operation): Sensor {
       }
       Sensor { ...s, enabled: enabled, writes: s.writes + 1 }.owes(queue.DescriptorWritten { ch: ch, descriptor: uuid.CLIENT_CONFIGURATION, status: 0 })
     },
-  };
+  }
 }
 
 function (s: Sensor) took(c: queue.Command): Sensor {
-  return match c {
+  match c {
     queue.Connect { .. } => Sensor { ...s, trying: true },
     queue.Disconnect => if s.linked {
       Sensor { ...s, linked: false, enabled: [], inbox: [queue.Disconnected(0)] }
@@ -421,7 +421,7 @@ function (s: Sensor) took(c: queue.Command): Sensor {
     },
     queue.Close => Sensor { ...s, trying: false, linked: false, enabled: [], inbox: [] },
     queue.Start(op) => s.started(op),
-  };
+  }
 }
 
 // The sensor comes into range or goes out of it.
@@ -429,7 +429,7 @@ function (s: Sensor) moved(near: bool): Sensor {
   if s.linked && !near {
     return Sensor { ...s, near: false, linked: false, enabled: [], inbox: [queue.Disconnected(8)] };
   }
-  return Sensor { ...s, near: near };
+  Sensor { ...s, near: near }
 }
 
 // What Android does with no command: it makes the connection that a
@@ -438,7 +438,7 @@ function (s: Sensor) settled(): Sensor {
   if s.near && s.trying && !s.linked {
     return Sensor { ...s, trying: false, linked: true }.owes(queue.Connected);
   }
-  return s;
+  s
 }
 
 struct World { l: link.Link, s: Sensor, now: i64, values: i32, trace: string[] }
@@ -462,7 +462,7 @@ function (w: World) input(i: link.Input): World {
       _ => {}
     }
   }
-  return World { ...w, l: l, s: s, values: values, trace: trace };
+  World { ...w, l: l, s: s, values: values, trace: trace }
 }
 
 // 100 ms pass: the events that Android owes come, then a tick. The sensor
@@ -477,7 +477,7 @@ function (w: World) pass(): World {
   if w.now % 1000 == 0 && w.s.linked && w.s.enabled.contains("2a37 notify") {
     w = w.input(beat());
   }
-  return w.input(link.Tick);
+  w.input(link.Tick)
 }
 
 function (w: World) run(millis: i64): World {
@@ -485,20 +485,20 @@ function (w: World) run(millis: i64): World {
   while w.now < end {
     w = w.pass();
   }
-  return w;
+  w
 }
 
 function world(): World {
   let s = Sensor { near: true, trying: false, linked: false, enabled: [], inbox: [], writes: 0 };
   let w = World { l: fresh(), s: s, now: 0, values: 0, trace: [] };
-  return w.input(link.Start).input(subscribe(RATE, queue.Notify)).input(subscribe(BATTERY, queue.Indicate));
+  w.input(link.Start).input(subscribe(RATE, queue.Notify)).input(subscribe(BATTERY, queue.Indicate))
 }
 
 function is_ready(l: link.Link): bool {
   if let link.Ready = l.state {
     return true;
   }
-  return false;
+  false
 }
 
 // A ride with a sensor that is out of range from 0:20 to 10:20. The heart
@@ -528,7 +528,7 @@ function test_sensor_comes_back(): test.TestOutcome {
   if w.trace.join("\n") != want.join("\n") {
     return test.fail(w.trace.join("\n"));
   }
-  return test.assert_eq(f"{before} {during} {after} {w.s.writes} " + w.s.enabled.join(", "), "20 0 30 4 2a37 notify, 2a19 indicate");
+  test.assert_eq(f"{before} {during} {after} {w.s.writes} " + w.s.enabled.join(", "), "20 0 30 4 2a37 notify, 2a19 indicate")
 }
 
 // The sensor goes out of range and comes back at random times. When it is
@@ -553,7 +553,7 @@ function test_random_range(): test.TestOutcome {
       return test.fail(f"round {round}: {w.values - before} values in 10 seconds");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -570,5 +570,5 @@ function main(): i32 {
   r = r.it("the link tells the time of its next step", test_deadline);
   r = r.it("the heart rate comes again after ten minutes out of range", test_sensor_comes_back);
   r = r.it("the link is ready after any sequence of range changes", test_random_range);
-  return r.finish();
+  r.finish()
 }

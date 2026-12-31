@@ -70,15 +70,15 @@ const CHUNK_CHRM: u32 = 1665684045;
 enum UnfilterError { InvalidFilter, Interrupted }
 
 pub function default_row_limits(): RowLimits {
-  return RowLimits { max_payload_bytes: 134217728i64, max_row_work: 134217728i64 };
+  RowLimits { max_payload_bytes: 134217728i64, max_row_work: 134217728i64 }
 }
 
 function be32(input: [u8], at: i32): u32 {
-  return input[at] as u32 << 24 | input[at + 1] as u32 << 16 | input[at + 2] as u32 << 8 | input[at + 3] as u32;
+  input[at] as u32 << 24 | input[at + 1] as u32 << 16 | input[at + 2] as u32 << 8 | input[at + 3] as u32
 }
 
 function predict(filter: i32, left: i32, above: i32, upper_left: i32): i32 {
-  return filters.predict(filter, left, above, upper_left);
+  filters.predict(filter, left, above, upper_left)
 }
 
 function reconstruct(filtered: [u8], layout: pixels.Layout): Result[pixels.Image, PngError] {
@@ -99,7 +99,7 @@ function reconstruct(filtered: [u8], layout: pixels.Layout): Result[pixels.Image
       bytes = bytes.with(at, (filtered[start + 1 + x] as i32 + prediction) as u8);
     }
   }
-  return Ok(pixels.Image { layout: layout, data: bytes });
+  Ok(pixels.Image { layout: layout, data: bytes })
 }
 
 function expanded_row(bytes: u8[], layout: pixels.Layout, scanline: EncodedRow, cancelled: () => bool): Result[u8[], UnfilterError] {
@@ -133,7 +133,7 @@ function expanded_row(bytes: u8[], layout: pixels.Layout, scanline: EncodedRow, 
       }
     }
   }
-  return Ok(output);
+  Ok(output)
 }
 
 function gray_sample(bytes: [u8], x: i32, scanline: EncodedRow): i32 {
@@ -143,7 +143,7 @@ function gray_sample(bytes: [u8], x: i32, scanline: EncodedRow): i32 {
   let per_byte = 8 / scanline.depth;
   let shift = 8 - scanline.depth - x % per_byte * scanline.depth;
   let maximum = (1 << scanline.depth) - 1;
-  return bytes[x / per_byte] as i32 >> shift & maximum;
+  bytes[x / per_byte] as i32 >> shift & maximum
 }
 
 function reconstruct_expanded(filtered: [u8], prepared: Prepared): Result[pixels.Image, PngError] {
@@ -158,7 +158,7 @@ function reconstruct_expanded(filtered: [u8], prepared: Prepared): Result[pixels
       bytes = bytes.with(y * layout.stride + x, row[x]);
     }
   }
-  return Ok(pixels.Image { layout: layout, data: bytes });
+  Ok(pixels.Image { layout: layout, data: bytes })
 }
 
 function copy_bytes(input: [u8]): u8[] {
@@ -166,7 +166,7 @@ function copy_bytes(input: [u8]): u8[] {
   for byte in input {
     output = output.append(byte);
   }
-  return output;
+  output
 }
 
 function plte_chunk(state: PaletteChunks, bytes: [u8], depth: i32): Result[PaletteChunks, PngError] {
@@ -182,7 +182,7 @@ function plte_chunk(state: PaletteChunks, bytes: [u8], depth: i32): Result[Palet
   if state.color_type == 3 && bytes.len() / 3 > 1 << depth {
     return Err(PngError.Length);
   }
-  return Ok(PaletteChunks { ...state, colors: copy_bytes(bytes) });
+  Ok(PaletteChunks { ...state, colors: copy_bytes(bytes) })
 }
 
 function alpha_chunk(state: PaletteChunks, bytes: [u8], depth: i32): Result[PaletteChunks, PngError] {
@@ -201,21 +201,21 @@ function alpha_chunk(state: PaletteChunks, bytes: [u8], depth: i32): Result[Pale
   if bytes.len() > state.colors.len() / 3 {
     return Err(PngError.Length);
   }
-  return Ok(PaletteChunks { ...state, alpha: copy_bytes(bytes), has_alpha: true });
+  Ok(PaletteChunks { ...state, alpha: copy_bytes(bytes), has_alpha: true })
 }
 
 function palette_chunk(state: PaletteChunks, kind: u32, bytes: [u8], data_seen: bool, depth: i32): Result[PaletteChunks, PngError] {
   if data_seen || state.has_alpha {
     return Err(PngError.Order);
   }
-  return if kind == CHUNK_PLTE { plte_chunk(state, bytes, depth) } else { alpha_chunk(state, bytes, depth) };
+  if kind == CHUNK_PLTE { plte_chunk(state, bytes, depth) } else { alpha_chunk(state, bytes, depth) }
 }
 
 function alpha_layout(layout: pixels.Layout, limits: pixels.Limits): Result[pixels.Layout, PngError] {
   let Some(stride) = layout.width *? 4 else {
     return Err(PngError.Limit);
   };
-  return match pixels.checked_layout(layout.width, layout.height, stride, pixels.RGBA8, limits) { Ok(v) => Ok(v), Err(_) => Err(PngError.Limit) };
+  match pixels.checked_layout(layout.width, layout.height, stride, pixels.RGBA8, limits) { Ok(v) => Ok(v), Err(_) => Err(PngError.Limit) }
 }
 
 function prepare(input: [u8], limits: pixels.Limits): Result[Prepared, PngError] {
@@ -342,7 +342,7 @@ function prepare(input: [u8], limits: pixels.Limits): Result[Prepared, PngError]
     scanline = EncodedRow { ...scanline, palette: Some(table) };
   }
   scanline = EncodedRow { ...scanline, key: chunks.key };
-  return finish_prepare(layout, scanline, compressed, interlaced, limits);
+  finish_prepare(layout, scanline, compressed, interlaced, limits)
 }
 
 function finish_prepare(layout: pixels.Layout, scanline: EncodedRow, compressed: u8[], interlaced: bool, limits: pixels.Limits): Result[Prepared, PngError] {
@@ -360,7 +360,7 @@ function finish_prepare(layout: pixels.Layout, scanline: EncodedRow, compressed:
   if total > limits.max_bytes || total > 67108864 {
     return Err(PngError.Limit);
   }
-  return Ok(Prepared { layout: layout, scanline: scanline, compressed: compressed, filtered_bytes: total, passes: None });
+  Ok(Prepared { layout: layout, scanline: scanline, compressed: compressed, filtered_bytes: total, passes: None })
 }
 
 function inflate_prepared(prepared: Prepared): Result[u8[], PngError] {
@@ -368,7 +368,7 @@ function inflate_prepared(prepared: Prepared): Result[u8[], PngError] {
   if filtered.len() != prepared.filtered_bytes {
     return Err(PngError.Scanline);
   }
-  return Ok(filtered);
+  Ok(filtered)
 }
 
 pub function decode(input: [u8], limits: pixels.Limits): Result[pixels.Image, PngError] {
@@ -381,7 +381,7 @@ pub function decode(input: [u8], limits: pixels.Limits): Result[pixels.Image, Pn
   if prepared.scanline.stride != layout.stride {
     return reconstruct_expanded(filtered, prepared);
   }
-  return reconstruct(filtered, layout);
+  reconstruct(filtered, layout)
 }
 
 function unfilter_row(filtered: [u8], scanline: EncodedRow, y: i32, previous: [u8], cancelled: () => bool): Result[u8[], UnfilterError] {
@@ -402,29 +402,29 @@ function unfilter_row(filtered: [u8], scanline: EncodedRow, y: i32, previous: [u
     let prediction = predict(filter, left, above, upper_left);
     bytes = bytes.with(x, (filtered[start + 1 + x] as i32 + prediction) as u8);
   }
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 function expansion_stride(prepared: Prepared): i64 {
-  return if prepared.scanline.stride == prepared.layout.stride { 0i64 } else { prepared.layout.stride as i64 };
+  if prepared.scanline.stride == prepared.layout.stride { 0i64 } else { prepared.layout.stride as i64 }
 }
 
 function row_scratch(prepared: Prepared): i64 {
   let encoded_and_output = 2i64 * (prepared.scanline.stride as i64) + expansion_stride(prepared);
   let graph_rows = 2i64 * (prepared.layout.stride as i64);
-  return if encoded_and_output > graph_rows { encoded_and_output } else { graph_rows };
+  if encoded_and_output > graph_rows { encoded_and_output } else { graph_rows }
 }
 
 function palette_payload(prepared: Prepared): i64 {
-  return match prepared.scanline.palette { Some(table) => table.rgba.len() as i64, None => 0i64 };
+  match prepared.scanline.palette { Some(table) => table.rgba.len() as i64, None => 0i64 }
 }
 
 function palette_work(prepared: Prepared): i64 {
-  return match prepared.scanline.palette { Some(_) => prepared.layout.height as i64 * (prepared.scanline.stride as i64 + prepared.layout.width as i64), None => 0i64 };
+  match prepared.scanline.palette { Some(_) => prepared.layout.height as i64 * (prepared.scanline.stride as i64 + prepared.layout.width as i64), None => 0i64 }
 }
 
 function palette_error(error: palette.PaletteError): DecoderError {
-  return match error { palette.Cancelled => DecoderCancelled, _ => DecoderCodec(PngError.Scanline) };
+  match error { palette.Cancelled => DecoderCancelled, _ => DecoderCodec(PngError.Scanline) }
 }
 
 function validate_indexed(filtered: [u8], prepared: Prepared, cancelled: () => bool): Result[(), DecoderError] {
@@ -436,7 +436,7 @@ function validate_indexed(filtered: [u8], prepared: Prepared, cancelled: () => b
       }
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function prepare_rows(input: [u8], limits: pixels.Limits, row_limits: RowLimits): Result[Prepared, DecoderError] {
@@ -448,7 +448,7 @@ function prepare_rows(input: [u8], limits: pixels.Limits, row_limits: RowLimits)
   if let Some(_) = prepared.passes {
     return Err(DecoderCodec(PngError.Unsupported));
   }
-  return Ok(prepared);
+  Ok(prepared)
 }
 
 function scatter_pass(own bytes: u8[], row: [u8], layout: pixels.Layout, pass: adam7.Pass, y: i32): u8[] {
@@ -459,7 +459,7 @@ function scatter_pass(own bytes: u8[], row: [u8], layout: pixels.Layout, pass: a
       bytes = bytes.with(at + c, row[x * channels + c]);
     }
   }
-  return bytes;
+  bytes
 }
 
 function reconstruct_adam7(filtered: [u8], prepared: Prepared, plan: adam7.Plan): Result[pixels.Image, PngError] {
@@ -480,7 +480,7 @@ function reconstruct_adam7(filtered: [u8], prepared: Prepared, plan: adam7.Plan)
       }
     }
   }
-  return Ok(pixels.Image { layout: layout, data: bytes });
+  Ok(pixels.Image { layout: layout, data: bytes })
 }
 
 function plan_prepared(prepared: Prepared, input_bytes: i32, first: i32, count: i32, row_limits: RowLimits): Result[RowPlan, DecoderError] {
@@ -494,15 +494,15 @@ function plan_prepared(prepared: Prepared, input_bytes: i32, first: i32, count: 
   if payload > row_limits.max_payload_bytes || work > row_limits.max_row_work {
     return Err(DecoderBudget);
   }
-  return Ok(RowPlan {
+  Ok(RowPlan {
     layout: layout, first: first, count: count, filtered_bytes: prepared.filtered_bytes,
     row_scratch_bytes: scratch, payload_bytes: payload, row_work: work,
-  });
+  })
 }
 
 pub function inspect_rows(input: [u8], limits: pixels.Limits, row_limits: RowLimits): Result[RowPlan, DecoderError] {
   let prepared = prepare_rows(input, limits, row_limits)?;
-  return plan_prepared(prepared, input.len(), 0, prepared.layout.height, row_limits);
+  plan_prepared(prepared, input.len(), 0, prepared.layout.height, row_limits)
 }
 
 function open_prepared(prepared: Prepared, plan: RowPlan, cancelled: () => bool): Result[RowDecoder, DecoderError] {
@@ -542,9 +542,9 @@ function open_prepared(prepared: Prepared, plan: RowPlan, cancelled: () => bool)
       return Err(DecoderCancelled);
     }
     let row = match expanded_row(cursor.previous, layout, scanline, cancelled) { Ok(v) => v, Err(UnfilterError.Interrupted) => { return Err(DecoderCancelled); }, Err(_) => { return Err(DecoderCodec(PngError.Scanline)); } };
-    return Ok(pixels.Image { layout: pixels.Layout { ...layout, height: 1, bytes: layout.stride }, data: row });
+    Ok(pixels.Image { layout: pixels.Layout { ...layout, height: 1, bytes: layout.stride }, data: row })
   };
-  return Ok(RowDecoder { plan: plan, read: read });
+  Ok(RowDecoder { plan: plan, read: read })
 }
 
 pub function open_rows(input: [u8], limits: pixels.Limits, row_limits: RowLimits, cancelled: () => bool): Result[RowDecoder, DecoderError] {
@@ -553,7 +553,7 @@ pub function open_rows(input: [u8], limits: pixels.Limits, row_limits: RowLimits
   }
   let prepared = prepare_rows(input, limits, row_limits)?;
   let plan = plan_prepared(prepared, input.len(), 0, prepared.layout.height, row_limits)?;
-  return open_prepared(prepared, plan, cancelled);
+  open_prepared(prepared, plan, cancelled)
 }
 
 function incremental_plan(prepared: Prepared, input_bytes: i32, first: i32, count: i32, limits: RowLimits): Result[RowPlan, DecoderError] {
@@ -573,19 +573,19 @@ function incremental_plan(prepared: Prepared, input_bytes: i32, first: i32, coun
   if payload > limits.max_payload_bytes || work > limits.max_row_work {
     return Err(DecoderBudget);
   }
-  return Ok(RowPlan {
+  Ok(RowPlan {
     layout: layout, first: first, count: count, filtered_bytes: prepared.filtered_bytes,
     row_scratch_bytes: scratch, payload_bytes: payload, row_work: work,
-  });
+  })
 }
 
 pub function inspect_incremental_rows(input: [u8], limits: pixels.Limits, row_limits: RowLimits): Result[RowPlan, DecoderError] {
   let prepared = prepare_rows(input, limits, row_limits)?;
-  return incremental_plan(prepared, input.len(), 0, prepared.layout.height, row_limits);
+  incremental_plan(prepared, input.len(), 0, prepared.layout.height, row_limits)
 }
 
 function stream_error(error: deflate.InflateReadError): DecoderError {
-  return match error { deflate.ReadCancelled => DecoderCancelled, _ => DecoderCodec(PngError.Compressed) };
+  match error { deflate.ReadCancelled => DecoderCancelled, _ => DecoderCodec(PngError.Compressed) }
 }
 
 function adler_append(checksum: u32, bytes: [u8]): u32 {
@@ -594,7 +594,7 @@ function adler_append(checksum: u32, bytes: [u8]): u32 {
   let b = (checksum >> 16) as i64;
   let next_a = (a + (part & 65535) as i64 + 65520i64) % 65521i64;
   let next_b = (b + (part >> 16) as i64 + bytes.len() as i64 * ((a + 65520i64) % 65521i64)) % 65521i64;
-  return next_b as u32 << 16 | next_a as u32;
+  next_b as u32 << 16 | next_a as u32
 }
 
 function validate_stream(raw: u8[], prepared: Prepared, cancelled: () => bool): Result[bool, DecoderError] {
@@ -649,7 +649,7 @@ function validate_stream(raw: u8[], prepared: Prepared, cancelled: () => bool): 
   if let Some(error) = indexed_error {
     return Err(error);
   }
-  return Ok(true);
+  Ok(true)
 }
 
 function stream_bytes(reader: deflate.InflateReader, count: i32, cancelled: () => bool): Result[u8[], DecoderError] {
@@ -657,7 +657,7 @@ function stream_bytes(reader: deflate.InflateReader, count: i32, cancelled: () =
   if chunk.bytes.len() != count {
     return Err(DecoderCodec(PngError.Scanline));
   }
-  return Ok(chunk.bytes);
+  Ok(chunk.bytes)
 }
 
 function unfilter_stream_row(reader: deflate.InflateReader, scanline: EncodedRow, y: i32, previous: [u8], cancelled: () => bool): Result[u8[], DecoderError] {
@@ -683,12 +683,12 @@ function unfilter_stream_row(reader: deflate.InflateReader, scanline: EncodedRow
       x += 1;
     }
   }
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 function stream_failure(cursor: StreamCursor, error: DecoderError, terminal: bool): StreamRead {
   let next = if terminal { StreamCursor { ...cursor, failure: Some(error) } } else { cursor };
-  return StreamRead { cursor: next, result: Err(error) };
+  StreamRead { cursor: next, result: Err(error) }
 }
 
 function stream_read(cursor: StreamCursor, reader: deflate.InflateReader, plan: RowPlan, scanline: EncodedRow, y: i32, cancelled: () => bool): StreamRead {
@@ -714,7 +714,7 @@ function stream_read(cursor: StreamCursor, reader: deflate.InflateReader, plan: 
   }
   let row = match expanded_row(cursor.previous, plan.layout, scanline, cancelled) { Ok(v) => v, Err(UnfilterError.Interrupted) => { return stream_failure(cursor, DecoderCancelled, true); }, Err(_) => { return stream_failure(cursor, DecoderCodec(PngError.Scanline), true); } };
   let image = pixels.Image { layout: pixels.Layout { ...plan.layout, height: 1, bytes: plan.layout.stride }, data: row };
-  return StreamRead { cursor: cursor, result: Ok(image) };
+  StreamRead { cursor: cursor, result: Ok(image) }
 }
 
 function open_incremental_prepared(prepared: Prepared, plan: RowPlan, cancelled: () => bool): Result[RowDecoder, DecoderError] {
@@ -742,9 +742,9 @@ function open_incremental_prepared(prepared: Prepared, plan: RowPlan, cancelled:
     state.set(None);
     let result = stream_read(cursor, reader, plan, scanline, y, cancelled);
     state.set(Some(result.cursor));
-    return result.result;
+    result.result
   };
-  return Ok(RowDecoder { plan: plan, read: read });
+  Ok(RowDecoder { plan: plan, read: read })
 }
 
 pub function open_incremental_rows(input: [u8], limits: pixels.Limits, row_limits: RowLimits, cancelled: () => bool): Result[RowDecoder, DecoderError] {
@@ -753,11 +753,11 @@ pub function open_incremental_rows(input: [u8], limits: pixels.Limits, row_limit
   }
   let prepared = prepare_rows(input, limits, row_limits)?;
   let plan = incremental_plan(prepared, input.len(), 0, prepared.layout.height, row_limits)?;
-  return open_incremental_prepared(prepared, plan, cancelled);
+  open_incremental_prepared(prepared, plan, cancelled)
 }
 
 function fold_error[E](error: DecoderError): RowError[E] {
-  return match error { DecoderCodec(e) => RowCodec(e), DecoderBounds => RowBounds, DecoderBudget => RowBudget, DecoderCancelled => RowCancelled, DecoderAccess => RowBounds };
+  match error { DecoderCodec(e) => RowCodec(e), DecoderBounds => RowBounds, DecoderBudget => RowBudget, DecoderCancelled => RowCancelled, DecoderAccess => RowBounds }
 }
 
 pub function fold_rows[S, E](input: [u8], first: i32, count: i32, limits: pixels.Limits, row_limits: RowLimits, cancelled: () => bool, value: S, consume: (S, pixels.Image) => Result[S, E]): Result[RowFold[S], RowError[E]] {
@@ -767,7 +767,7 @@ pub function fold_rows[S, E](input: [u8], first: i32, count: i32, limits: pixels
   let prepared = match prepare_rows(input, limits, row_limits) { Ok(v) => v, Err(e) => { return Err(fold_error[E](e)); } };
   let plan = match plan_prepared(prepared, input.len(), first, count, row_limits) { Ok(v) => v, Err(e) => { return Err(fold_error[E](e)); } };
   let decoder = match open_prepared(prepared, plan, cancelled) { Ok(v) => v, Err(e) => { return Err(fold_error[E](e)); } };
-  return fold_decoder[S, E](decoder, cancelled, value, consume);
+  fold_decoder[S, E](decoder, cancelled, value, consume)
 }
 
 pub function fold_incremental_rows[S, E](input: [u8], first: i32, count: i32, limits: pixels.Limits, row_limits: RowLimits, cancelled: () => bool, value: S, consume: (S, pixels.Image) => Result[S, E]): Result[RowFold[S], RowError[E]] {
@@ -777,7 +777,7 @@ pub function fold_incremental_rows[S, E](input: [u8], first: i32, count: i32, li
   let prepared = match prepare_rows(input, limits, row_limits) { Ok(v) => v, Err(e) => { return Err(fold_error[E](e)); } };
   let plan = match incremental_plan(prepared, input.len(), first, count, row_limits) { Ok(v) => v, Err(e) => { return Err(fold_error[E](e)); } };
   let decoder = match open_incremental_prepared(prepared, plan, cancelled) { Ok(v) => v, Err(e) => { return Err(fold_error[E](e)); } };
-  return fold_decoder[S, E](decoder, cancelled, value, consume);
+  fold_decoder[S, E](decoder, cancelled, value, consume)
 }
 
 function fold_decoder[S, E](decoder: RowDecoder, cancelled: () => bool, value: S, consume: (S, pixels.Image) => Result[S, E]): Result[RowFold[S], RowError[E]] {
@@ -790,11 +790,11 @@ function fold_decoder[S, E](decoder: RowDecoder, cancelled: () => bool, value: S
       return Err(RowCancelled);
     }
   }
-  return Ok(RowFold[S] { value: value, plan: plan });
+  Ok(RowFold[S] { value: value, plan: plan })
 }
 
 function append32(bytes: u8[], n: u32): u8[] {
-  return bytes.append((n >> 24) as u8).append((n >> 16) as u8).append((n >> 8) as u8).append(n as u8);
+  bytes.append((n >> 24) as u8).append((n >> 16) as u8).append((n >> 8) as u8).append(n as u8)
 }
 
 function chunk(output: u8[], kind: u32, body: [u8]): u8[] {
@@ -805,7 +805,7 @@ function chunk(output: u8[], kind: u32, body: [u8]): u8[] {
   for b in body {
     bytes = bytes.append(b);
   }
-  return append32(bytes, crc);
+  append32(bytes, crc)
 }
 
 pub function encode(image: pixels.Image, max_bytes: i32): Result[u8[], PngError] {
@@ -846,5 +846,5 @@ pub function encode(image: pixels.Image, max_bytes: i32): Result[u8[], PngError]
   let output = [137, 80, 78, 71, 13, 10, 26, 10];
   output = chunk(output, CHUNK_IHDR, header);
   output = chunk(output, CHUNK_IDAT, zlib);
-  return Ok(chunk(output, CHUNK_IEND, []));
+  Ok(chunk(output, CHUNK_IEND, []))
 }

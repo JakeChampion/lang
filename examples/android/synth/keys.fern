@@ -28,19 +28,19 @@ pub const HIGHEST: i32 = 84;
 
 // The semitones from a C to the white key `k` of an octave, from 0 to 6.
 function step(k: i32): i32 {
-  return [0, 2, 4, 5, 7, 9, 11][k];
+  [0, 2, 4, 5, 7, 9, 11][k]
 }
 
 // The note of the white key `k` of the board, from 0.
 pub function white_note(b: Board, k: i32): i32 {
-  return b.low + 12 * (k / 7) + step(k % 7);
+  b.low + 12 * (k / 7) + step(k % 7)
 }
 
 // The white key `k` has a black key at its right edge. An E and a B have
 // none, and the last key of the board shows none.
 pub function has_black(b: Board, k: i32): bool {
   let at = k % 7;
-  return at != 2 && at != 6 && k < b.whites - 1;
+  at != 2 && at != 6 && k < b.whites - 1
 }
 
 // The white key whose right edge has the black key at the place `within`
@@ -53,7 +53,7 @@ function black_at(b: Board, k: i32, within: f64): i32 {
   if within < half && k > 0 && has_black(b, k - 1) {
     return k - 1;
   }
-  return -1;
+  -1
 }
 
 // The note of the key at x and y, or -1 when the place is not on the
@@ -68,7 +68,7 @@ pub function note_at(b: Board, x: f64, y: f64): i32 {
   if left >= 0 {
     return white_note(b, left) + 1;
   }
-  return white_note(b, k);
+  white_note(b, k)
 }
 
 // A key from `x0` to `x1` across the keyboard. A black key has the height
@@ -89,31 +89,31 @@ pub function keys(b: Board): Key[] {
       out = out.append(Key { note: white_note(b, k) + 1, x0: (edge - BLACK_WIDTH / 2.0) / n, x1: (edge + BLACK_WIDTH / 2.0) / n, black: true });
     }
   }
-  return out;
+  out
 }
 
 // The white keys of a keyboard that is `width` dp wide.
 pub function whites_for(width: f64): i32 {
   let n = (width / KEY_DP) as i32;
-  return if n < FEWEST { FEWEST } else if n > MOST { MOST } else { n };
+  if n < FEWEST { FEWEST } else if n > MOST { MOST } else { n }
 }
 
 // The first note `low` after a move of `octaves` octaves, in the range of
 // a keyboard.
 pub function shifted(low: i32, octaves: i32): i32 {
   let to = low + 12 * octaves;
-  return if to < LOWEST { LOWEST } else if to > HIGHEST { HIGHEST } else { to };
+  if to < LOWEST { LOWEST } else if to > HIGHEST { HIGHEST } else { to }
 }
 
 // The name of a note: "C4" for the middle C, "F#2".
 pub function name(note: i32): string {
   let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-  return names[note % 12] + (note / 12 - 1).to_string();
+  names[note % 12] + (note / 12 - 1).to_string()
 }
 
 // The loudness of a key that a finger hits at `y` down the keyboard, from
 // 0 to 1: a key is louder near its front edge.
 pub function velocity(y: f64): f64 {
   let part = if y < 0.0 { 0.0 } else if y > 1.0 { 1.0 } else { y };
-  return 0.4 + 0.6 * part;
+  0.4 + 0.6 * part
 }

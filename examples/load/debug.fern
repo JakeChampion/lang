@@ -7,12 +7,12 @@ import "./fields";
 
 // The version of HTTP as `http::Version` writes it.
 pub function version_text(http: i32): string {
-  return match http {
+  match http {
     10 => "HTTP/1.0",
     20 => "HTTP/2.0",
     30 => "HTTP/3.0",
     _ => "HTTP/1.1",
-  };
+  }
 }
 
 // A value of a header field as `HeaderValue` writes it: in quotes, with an
@@ -28,7 +28,7 @@ pub function value_text(v: u8[]): string {
       out = out.concat(("\\x" + (b as i32).to_hex()).bytes());
     }
   }
-  return utf8.from_bytes_lossy(out.append(34 as u8));
+  utf8.from_bytes_lossy(out.append(34 as u8))
 }
 
 // Bytes as the `Bytes` of the bytes crate writes them: `b"..."` with the
@@ -53,7 +53,7 @@ pub function bytes_text(v: u8[]): string {
       out = out.concat(("\\x" + (b as i32).to_hex().pad_start(2, '0')).bytes());
     }
   }
-  return utf8.from_bytes_lossy(out.append(34 as u8));
+  utf8.from_bytes_lossy(out.append(34 as u8))
 }
 
 function headers_text(f: fields.Field[]): string {
@@ -61,7 +61,7 @@ function headers_text(f: fields.Field[]): string {
   for x in f {
     out += "        \"" + x.name + "\": " + value_text(x.value.bytes()) + ",\n";
   }
-  return out + "    },\n";
+  out + "    },\n"
 }
 
 // The request of --debug.
@@ -70,10 +70,10 @@ pub function request_text(method: string, uri: string, http: i32, f: fields.Fiel
   if body.len() == 0 {
     return out + "    body: Full {\n        data: None,\n    },\n}\n";
   }
-  return out + "    body: Full {\n        data: Some(\n            " + bytes_text(body) + ",\n        ),\n    },\n}\n";
+  out + "    body: Full {\n        data: Some(\n            " + bytes_text(body) + ",\n        ),\n    },\n}\n"
 }
 
 // The response of --debug.
 pub function response_text(status: i32, http: i32, f: fields.Field[], body: u8[]): string {
-  return "Response {\n    status: " + status.to_string() + ",\n    version: " + version_text(http) + ",\n" + headers_text(f) + "    body: " + bytes_text(body) + ",\n}\n";
+  "Response {\n    status: " + status.to_string() + ",\n    version: " + version_text(http) + ",\n" + headers_text(f) + "    body: " + bytes_text(body) + ",\n}\n"
 }

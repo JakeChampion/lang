@@ -118,7 +118,7 @@ function usb_filters(devices: UsbDevice[]): androidxml.Element {
     }
     kids = kids.append(androidxml.element("usb-device", attrs, []));
   }
-  return androidxml.element("resources", [], kids);
+  androidxml.element("resources", [], kids)
 }
 
 // The app widget of the home screen: the Java class of its provider, which
@@ -132,7 +132,7 @@ pub struct Widget { provider: string, items: Item[] }
 pub struct Item { button: bool, name: string, label: string }
 
 pub function no_widget(): Widget {
-  return Widget { provider: "", items: [] };
+  Widget { provider: "", items: [] }
 }
 
 // The ID of the layout of the widget, of its provider file, and of its
@@ -186,7 +186,7 @@ const WINDOW_EVENTS: i32 = 4196384;
 // exported. An accessibility service gets no event until it asks for some
 // with setServiceInfo.
 pub function service_kinds(): ServiceKind[] {
-  return [
+  [
     ServiceKind { superclass: "android.app.Service", foreground: true, permission: "", action: "", exported: false, meta: "", xml: "", root: "", icon: "" },
     ServiceKind { superclass: "android.service.notification.NotificationListenerService", foreground: false, permission: "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE", action: "android.service.notification.NotificationListenerService", exported: false, meta: "", xml: "", root: "", icon: "" },
     ServiceKind { superclass: "android.service.media.MediaBrowserService", foreground: false, permission: "", action: BROWSE_ACTION, exported: true, meta: "", xml: "", root: "", icon: "" },
@@ -196,7 +196,7 @@ pub function service_kinds(): ServiceKind[] {
     ServiceKind { superclass: CARD_SERVICE, foreground: false, permission: "android.permission.BIND_NFC_SERVICE", action: "android.nfc.cardemulation.action.HOST_APDU_SERVICE", exported: true, meta: "android.nfc.cardemulation.host_apdu_service", xml: CARD_XML, root: "host-apdu-service", icon: "" },
     ServiceKind { superclass: "android.accessibilityservice.AccessibilityService", foreground: false, permission: "android.permission.BIND_ACCESSIBILITY_SERVICE", action: "android.accessibilityservice.AccessibilityService", exported: true, meta: "android.accessibilityservice", xml: ACCESS_XML, root: "accessibility-service", icon: "" },
     ServiceKind { superclass: "android.app.job.JobService", foreground: false, permission: "android.permission.BIND_JOB_SERVICE", action: "", exported: false, meta: "", xml: "", root: "", icon: "" },
-  ];
+  ]
 }
 
 // A service of the app: its Java class, its kind, and its foreground
@@ -216,7 +216,7 @@ pub function with_icon(services: Service[], name: string, png: u8[]): Service[] 
       out = out.append(sv);
     }
   }
-  return out;
+  out
 }
 
 // The services that have an icon, one for each icon resource.
@@ -229,12 +229,12 @@ pub function iconed(app: App): Service[] {
       out = out.append(sv);
     }
   }
-  return out;
+  out
 }
 
 // The place in the archive of the icon resource `name` of a service.
 pub function service_icon_path(name: string): string {
-  return "res/drawable/" + name + ".png";
+  "res/drawable/" + name + ".png"
 }
 
 // The kinds of the services that have an XML resource, each one time.
@@ -251,11 +251,11 @@ function service_xml(app: App): ServiceKind[] {
       out = out.append(sv.kind);
     }
   }
-  return out;
+  out
 }
 
 function service_xml_path(name: string): string {
-  return "res/xml/" + name + ".xml";
+  "res/xml/" + name + ".xml"
 }
 
 // The action of the recognition service of a SpeechRecognizer. From
@@ -274,13 +274,13 @@ pub const CAR_PATH: string = "res/xml/automotive_app_desc.xml";
 
 // True when the app has a media browser service, so Android Auto shows it.
 pub function for_car(app: App): bool {
-  return app.services.any((sv: Service): bool => sv.kind.action == BROWSE_ACTION);
+  app.services.any((sv: Service): bool => sv.kind.action == BROWSE_ACTION)
 }
 
 // The file of Android Auto: the app uses the media templates.
 pub function car_desc(): androidxml.Element {
   let name = androidxml.Attr { name: "name", id: 0, kind: androidxml.STRING, data: 0, text: "media" };
-  return androidxml.element("automotiveApp", [], [androidxml.element("uses", [name], [])]);
+  androidxml.element("automotiveApp", [], [androidxml.element("uses", [name], [])])
 }
 
 const EXTRACTION_PATH: string = "res/xml/data_extraction_rules.xml";
@@ -293,12 +293,12 @@ function backup_exclusions(): androidxml.Element[] {
   for domain in ["root", "file", "database", "sharedpref", "external", "device_root", "device_file", "device_database", "device_sharedpref"] {
     out = out.append(androidxml.element("exclude", [androidxml.text_attr("domain", 0, domain), path], []));
   }
-  return out;
+  out
 }
 
 // The app has a Host Card Emulation service.
 pub function has_card_service(app: App): bool {
-  return app.services.any((sv: Service): bool => sv.kind.xml == CARD_XML);
+  app.services.any((sv: Service): bool => sv.kind.xml == CARD_XML)
 }
 
 // The content of the file of a Host Card Emulation service: one group
@@ -310,7 +310,7 @@ function card_groups(app: App): androidxml.Element[] {
   for aid in app.aids {
     filters = filters.append(named("aid-filter", aid));
   }
-  return [androidxml.element("aid-group", [text_attr("description", app.label), text_attr("category", "other")], filters)];
+  [androidxml.element("aid-group", [text_attr("description", app.label), text_attr("category", "other")], filters)]
 }
 
 // An XML file of the resources of the app, and its place in the archive.
@@ -368,7 +368,7 @@ pub function xml_files(app: App): XmlFile[] {
   if app.usb.len() > 0 {
     out = out.append(XmlFile { path: USB_PATH, root: usb_filters(app.usb) });
   }
-  return out;
+  out
 }
 
 // A file of the APK under assets/, which AAssetManager reads.
@@ -392,7 +392,7 @@ pub function dex_files(app: App): Asset[] {
     }
     out = out.append(Asset { name: name, data: all[k] });
   }
-  return out;
+  out
 }
 
 // The theme of a home screen, Theme.DeviceDefault.Wallpaper.NoTitleBar: the
@@ -417,7 +417,7 @@ pub function foreground_types(permissions: Permission[]): i32 {
       types |= 1073741824;
     }
   }
-  return types;
+  types
 }
 
 pub struct Lib { abi: string, name: string, image: u8[] }
@@ -433,7 +433,7 @@ pub const TARGET_SDK: i32 = 36;
 // Byte encodings, little-endian.
 
 function put64(out: u8[], v: i64): u8[] {
-  return androidxml.put32(androidxml.put32(out, (v & 4294967295i64) as i32), (v >> 32) as i32);
+  androidxml.put32(androidxml.put32(out, (v & 4294967295i64) as i32), (v >> 32) as i32)
 }
 
 function text(s: string): u8[] {
@@ -441,12 +441,12 @@ function text(s: string): u8[] {
   for i in 0..s.len() {
     out = out.append(s[i]);
   }
-  return out;
+  out
 }
 
 // A field with a 32-bit length in front of it.
 function prefixed(b: [u8]): u8[] {
-  return util.append_bytes(androidxml.put32([], b.len()), b);
+  util.append_bytes(androidxml.put32([], b.len()), b)
 }
 
 // The framework attributes of the files of an app, and their resource IDs.
@@ -456,19 +456,19 @@ const ATTR_IDS: i32[] = [16842752, 16842753, 16842754, 16842755, 16842758, 16842
 
 // An attribute of the android namespace.
 function attr(name: string, kind: i32, data: i32): androidxml.Attr {
-  return androidxml.int_attr(name, ATTR_IDS[util.index_of_str(ATTR_NAMES, name)], kind, data);
+  androidxml.int_attr(name, ATTR_IDS[util.index_of_str(ATTR_NAMES, name)], kind, data)
 }
 
 function text_attr(name: string, text: string): androidxml.Attr {
-  return androidxml.text_attr(name, ATTR_IDS[util.index_of_str(ATTR_NAMES, name)], text);
+  androidxml.text_attr(name, ATTR_IDS[util.index_of_str(ATTR_NAMES, name)], text)
 }
 
 function flag(name: string, on: bool): androidxml.Attr {
-  return attr(name, androidxml.BOOLEAN, if on { -1 } else { 0 });
+  attr(name, androidxml.BOOLEAN, if on { -1 } else { 0 })
 }
 
 function named(tag: string, name: string): androidxml.Element {
-  return androidxml.element(tag, [text_attr("name", name)], []);
+  androidxml.element(tag, [text_attr("name", name)], [])
 }
 
 // The features and the launcher category of an app for Android TV.
@@ -481,7 +481,7 @@ const LEANBACK_LAUNCHER: string = "android.intent.category.LEANBACK_LAUNCHER";
 // A content provider that no other app finds. Its authority is the name
 // of its class, and the app gives access to one URI at a time.
 function provider_element(name: string): androidxml.Element {
-  return androidxml.element("provider", [text_attr("name", name), flag("exported", false), text_attr("authorities", name), flag("grantUriPermissions", true)], []);
+  androidxml.element("provider", [text_attr("name", name), flag("exported", false), text_attr("authorities", name), flag("grantUriPermissions", true)], [])
 }
 
 // The permission that only the file picker of the system holds, and the
@@ -495,7 +495,7 @@ const DOCUMENTS_ACTION: string = "android.content.action.DOCUMENTS_PROVIDER";
 // to one URI.
 function documents_element(name: string): androidxml.Element {
   let filter = androidxml.element("intent-filter", [], [named("action", DOCUMENTS_ACTION)]);
-  return androidxml.element("provider", [text_attr("name", name), text_attr("permission", MANAGE_DOCUMENTS), flag("exported", true), text_attr("authorities", name), flag("grantUriPermissions", true)], [filter]);
+  androidxml.element("provider", [text_attr("name", name), text_attr("permission", MANAGE_DOCUMENTS), flag("exported", true), text_attr("authorities", name), flag("grantUriPermissions", true)], [filter])
 }
 
 function service_element(app: App, sv: Service): androidxml.Element {
@@ -518,7 +518,7 @@ function service_element(app: App, sv: Service): androidxml.Element {
   if sv.kind.meta.len() > 0 {
     kids = kids.append(androidxml.element("meta-data", [text_attr("name", sv.kind.meta), attr("resource", androidxml.REFERENCE, resource_id(app, "xml", sv.kind.xml))], []));
   }
-  return androidxml.element("service", attrs, kids);
+  androidxml.element("service", attrs, kids)
 }
 
 const WIDGET_UPDATE: string = "android.appwidget.action.APPWIDGET_UPDATE";
@@ -530,7 +530,7 @@ const WIDGET_META: string = "android.appwidget.provider";
 function receiver_element(w: Widget): androidxml.Element {
   let filter = androidxml.element("intent-filter", [], [named("action", WIDGET_UPDATE)]);
   let meta = androidxml.element("meta-data", [text_attr("name", WIDGET_META), attr("resource", androidxml.REFERENCE, WIDGET_INFO_ID)], []);
-  return androidxml.element("receiver", [text_attr("name", w.provider), flag("exported", true)], [filter, meta]);
+  androidxml.element("receiver", [text_attr("name", w.provider), flag("exported", true)], [filter, meta])
 }
 
 function permission_element(p: Permission): androidxml.Element {
@@ -541,7 +541,7 @@ function permission_element(p: Permission): androidxml.Element {
   if p.flags != 0 {
     attrs = attrs.append(attr("usesPermissionFlags", androidxml.INT_HEX, p.flags));
   }
-  return androidxml.element("uses-permission", attrs, []);
+  androidxml.element("uses-permission", attrs, [])
 }
 
 // The features of the manifest. An app for a TV runs on a phone too, so it
@@ -556,7 +556,7 @@ function features(app: App): Feature[] {
       }
     }
   }
-  return out.concat(app.features);
+  out.concat(app.features)
 }
 
 function feature_element(f: Feature): androidxml.Element {
@@ -564,7 +564,7 @@ function feature_element(f: Feature): androidxml.Element {
   if f.version >= 0 {
     attrs = attrs.append(attr("version", androidxml.INT_DEC, f.version));
   }
-  return androidxml.element("uses-feature", attrs, []);
+  androidxml.element("uses-feature", attrs, [])
 }
 
 // The configuration changes that each activity handles with no key of the
@@ -573,7 +573,7 @@ const CONFIG_CHANGES: i32 = 1184;
 
 // The meta-data that names the library of a NativeActivity.
 function lib_meta(app: App): androidxml.Element {
-  return androidxml.element("meta-data", [text_attr("name", "android.app.lib_name"), text_attr("value", app.lib)], []);
+  androidxml.element("meta-data", [text_attr("name", "android.app.lib_name"), text_attr("value", app.lib)], [])
 }
 
 // The intent-filter element of `f`: its label, its actions, its categories, and one
@@ -589,7 +589,7 @@ function filter_element(f: IntentFilter): androidxml.Element {
   for d in f.data {
     kids = kids.append(androidxml.element("data", [text_attr(d.attr, d.value)], []));
   }
-  return androidxml.element("intent-filter", if f.label == "" { [] } else { [text_attr("label", f.label)] }, kids);
+  androidxml.element("intent-filter", if f.label == "" { [] } else { [text_attr("label", f.label)] }, kids)
 }
 
 // An activity of `app` after the first one. It has the standard launch
@@ -608,7 +608,7 @@ function activity_element(app: App, a: Activity): androidxml.Element {
   if a.filter.actions.len() > 0 {
     kids = kids.append(filter_element(a.filter));
   }
-  return androidxml.element("activity", attrs, kids);
+  androidxml.element("activity", attrs, kids)
 }
 
 // The AndroidManifest.xml of `app`: one NativeActivity that loads
@@ -730,12 +730,12 @@ pub function manifest_tree(app: App): androidxml.Element {
   }
   top = top.append(androidxml.element("application", app_attrs, parts));
   let package = androidxml.Attr { name: "package", id: 0, kind: androidxml.STRING, data: 0, text: app.package };
-  return androidxml.element("manifest", [attr("versionCode", androidxml.INT_DEC, app.version_code), text_attr("versionName", app.version_name), package], top);
+  androidxml.element("manifest", [attr("versionCode", androidxml.INT_DEC, app.version_code), text_attr("versionName", app.version_name), package], top)
 }
 
 // The binary AndroidManifest.xml of `app`.
 pub function manifest(app: App): u8[] {
-  return androidxml.binary(manifest_tree(app));
+  androidxml.binary(manifest_tree(app))
 }
 
 // The ID of the icon is 0x7f010000, and the banner, the image of the app on
@@ -746,13 +746,13 @@ function banner_id(app: App): i32 {
   if app.icon.len() > 0 {
     return ICON_ID + 1;
   }
-  return ICON_ID;
+  ICON_ID
 }
 
 // A chunk: its type, the size of its header, and the header and body.
 function chunk(kind: i32, header: [u8], body: [u8]): u8[] {
   let out = androidxml.put32(androidxml.put16(androidxml.put16([], kind), 8 + header.len()), 8 + header.len() + body.len());
-  return util.append_bytes(util.append_bytes(out, header), body);
+  util.append_bytes(util.append_bytes(out, header), body)
 }
 
 // The 128 UTF-16 units of a package name, padded with zeros.
@@ -766,7 +766,7 @@ function package_name(name: string): u8[] {
       out = androidxml.put16(out, 0);
     }
   }
-  return out;
+  out
 }
 
 // An entry of the resource table: its name, and the path of its file in
@@ -838,7 +838,7 @@ pub function res_types(app: App): ResType[] {
   for k in 0..names.len() {
     out = out.append(ResType { id: k + 1, name: names[k], entries: all[k] });
   }
-  return out;
+  out
 }
 
 // The ID of the resource `key` of the type `kind`: 0x7f in the high byte,
@@ -851,12 +851,12 @@ pub function resource_id(app: App, kind: string, key: string): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 // True when the app has a resource.
 pub function has_resources(app: App): bool {
-  return !app.backup || app.icon.len() > 0 || app.banner.len() > 0 || app.widget.provider.len() > 0 || for_car(app) || service_xml(app).len() > 0 || iconed(app).len() > 0 || app.usb.len() > 0;
+  !app.backup || app.icon.len() > 0 || app.banner.len() > 0 || app.widget.provider.len() > 0 || for_car(app) || service_xml(app).len() > 0 || iconed(app).len() > 0 || app.usb.len() > 0
 }
 
 // The spec chunk and the type chunk of `t` in the default configuration.
@@ -888,7 +888,7 @@ function type_chunks(t: ResType, first: i32, paths: string[]): u8[] {
     body = androidxml.put32(androidxml.put16(androidxml.put16(body, 8), 0), first + k);
     body = androidxml.put32(util.put_u8(util.put_u8(androidxml.put16(body, 8), 0), kind), data);
   }
-  return util.append_bytes(spec, chunk(513, header, util.append_bytes(offsets, body)));
+  util.append_bytes(spec, chunk(513, header, util.append_bytes(offsets, body)))
 }
 
 // The resources.arsc of the app. A type with no entry has no chunk.
@@ -918,16 +918,16 @@ function resource_table(app: App): u8[] {
   let pkg_header = util.append_bytes(androidxml.put32([], 127), package_name(app.package));
   pkg_header = androidxml.put32(androidxml.put32(androidxml.put32(androidxml.put32(androidxml.put32(pkg_header, 288), kinds.len()), 288 + type_pool.len()), keys.len()), 0);
   let pkg = chunk(512, pkg_header, util.append_bytes(util.append_bytes(type_pool, androidxml.string_pool(keys)), body));
-  return chunk(2, androidxml.put32([], 1), util.append_bytes(androidxml.string_pool(paths), pkg));
+  chunk(2, androidxml.put32([], 1), util.append_bytes(androidxml.string_pool(paths), pkg))
 }
 
 // A size in dp or in sp as the data of a dimension value.
 function dp(n: i32): i32 {
-  return n << 8 | 1;
+  n << 8 | 1
 }
 
 function sp(n: i32): i32 {
-  return n << 8 | 2;
+  n << 8 | 2
 }
 
 // The layout of the widget: a row on a dark ground. A text takes the room
@@ -942,13 +942,13 @@ pub function widget_layout(w: Widget): androidxml.Element {
     }
     kids = kids.append(androidxml.element("TextView", attrs, []));
   }
-  return androidxml.element("LinearLayout", [attr("gravity", androidxml.INT_HEX, 16), attr("orientation", androidxml.INT_DEC, 0), attr("background", androidxml.COLOR_ARGB8, -434101980), attr("padding", androidxml.DIMENSION, dp(8)), attr("layout_width", androidxml.INT_DEC, -1), attr("layout_height", androidxml.INT_DEC, -1)], kids);
+  androidxml.element("LinearLayout", [attr("gravity", androidxml.INT_HEX, 16), attr("orientation", androidxml.INT_DEC, 0), attr("background", androidxml.COLOR_ARGB8, -434101980), attr("padding", androidxml.DIMENSION, dp(8)), attr("layout_width", androidxml.INT_DEC, -1), attr("layout_height", androidxml.INT_DEC, -1)], kids)
 }
 
 // The provider file of the widget: its smallest size, its layout, and no
 // update by the clock.
 pub function widget_info(): androidxml.Element {
-  return androidxml.element("appwidget-provider", [attr("minWidth", androidxml.DIMENSION, dp(250)), attr("minHeight", androidxml.DIMENSION, dp(40)), attr("updatePeriodMillis", androidxml.INT_DEC, 0), attr("initialLayout", androidxml.REFERENCE, WIDGET_LAYOUT_ID), attr("resizeMode", androidxml.INT_HEX, 1)], []);
+  androidxml.element("appwidget-provider", [attr("minWidth", androidxml.DIMENSION, dp(250)), attr("minHeight", androidxml.DIMENSION, dp(40)), attr("updatePeriodMillis", androidxml.INT_DEC, 0), attr("initialLayout", androidxml.REFERENCE, WIDGET_LAYOUT_ID), attr("resizeMode", androidxml.INT_HEX, 1)], [])
 }
 
 // The zip archive. The data of each entry starts at a multiple of its
@@ -964,7 +964,7 @@ function align_of(e: Entry): i32 {
   if e.name.ends_with(".so") && !e.deflated {
     return 16384;
   }
-  return 4;
+  4
 }
 
 function add_entry(z: Zip, e: Entry): Zip {
@@ -987,7 +987,7 @@ function add_entry(z: Zip, e: Entry): Zip {
   let cd = androidxml.put16(androidxml.put16(androidxml.put16(androidxml.put16(androidxml.put16(androidxml.put16(androidxml.put32(z.central, 33639248), 20), 10), 0), method), 0), 33);
   cd = androidxml.put16(androidxml.put16(androidxml.put16(androidxml.put16(androidxml.put32(androidxml.put32(androidxml.put32(cd, crc), data.len()), e.data.len()), e.name.len()), 0), 0), 0);
   cd = util.append_bytes(androidxml.put32(androidxml.put32(androidxml.put16(cd, 0), 0), off), text(e.name));
-  return Zip { body: util.append_bytes(util.append_bytes(z.body, head), data), central: cd, count: z.count + 1 };
+  Zip { body: util.append_bytes(util.append_bytes(z.body, head), data), central: cd, count: z.count + 1 }
 }
 
 function slice_bytes(b: [u8], from: i32, to: i32): u8[] {
@@ -995,7 +995,7 @@ function slice_bytes(b: [u8], from: i32, to: i32): u8[] {
   for i in from..to {
     out = out.append(b[i]);
   }
-  return out;
+  out
 }
 
 pub function zip(entries: Entry[]): Zip {
@@ -1003,36 +1003,36 @@ pub function zip(entries: Entry[]): Zip {
   for e in entries {
     z = add_entry(z, e);
   }
-  return z;
+  z
 }
 
 // The end of central directory record, for a central directory of `size`
 // bytes at `offset`.
 pub function eocd(count: i32, size: i32, offset: i32): u8[] {
-  return androidxml.put16(androidxml.put32(androidxml.put32(androidxml.put16(androidxml.put16(androidxml.put16(androidxml.put16(androidxml.put32([], 101010256), 0), 0), count), count), size), offset), 0);
+  androidxml.put16(androidxml.put32(androidxml.put32(androidxml.put16(androidxml.put16(androidxml.put16(androidxml.put16(androidxml.put32([], 101010256), 0), 0), count), count), size), offset), 0)
 }
 
 // The DER encoding of the certificate, the key, and the signatures.
 
 function oid_ec_public_key(): u8[] {
-  return derout.oid([42 as u8, 134 as u8, 72 as u8, 206 as u8, 61 as u8, 2 as u8, 1 as u8]);
+  derout.oid([42 as u8, 134 as u8, 72 as u8, 206 as u8, 61 as u8, 2 as u8, 1 as u8])
 }
 
 function oid_p256(): u8[] {
-  return derout.oid([42 as u8, 134 as u8, 72 as u8, 206 as u8, 61 as u8, 3 as u8, 1 as u8, 7 as u8]);
+  derout.oid([42 as u8, 134 as u8, 72 as u8, 206 as u8, 61 as u8, 3 as u8, 1 as u8, 7 as u8])
 }
 
 pub function ecdsa_sha256(): u8[] {
-  return derout.seq([derout.oid([42 as u8, 134 as u8, 72 as u8, 206 as u8, 61 as u8, 4 as u8, 3 as u8, 2 as u8])]);
+  derout.seq([derout.oid([42 as u8, 134 as u8, 72 as u8, 206 as u8, 61 as u8, 4 as u8, 3 as u8, 2 as u8])])
 }
 
 // The SubjectPublicKeyInfo of the P-256 point `point`.
 pub function public_key_info(point: [u8]): u8[] {
-  return derout.seq([derout.seq([oid_ec_public_key(), oid_p256()]), derout.bit_string(point)]);
+  derout.seq([derout.seq([oid_ec_public_key(), oid_p256()]), derout.bit_string(point)])
 }
 
 pub function name(cn: string): u8[] {
-  return derout.seq([derout.der(49, derout.seq([derout.oid([85 as u8, 4 as u8, 3 as u8]), derout.der(12, text(cn))]))]);
+  derout.seq([derout.der(49, derout.seq([derout.oid([85 as u8, 4 as u8, 3 as u8]), derout.der(12, text(cn))]))])
 }
 
 // The common name of the issuer and of the subject of the certificate.
@@ -1045,7 +1045,7 @@ pub function serial(key: ecdsa.PrivateKey): u8[] {
   for b in crypto.sha256(key.public_point())[0:8] {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 // A version 1 certificate for `key`, signed by itself. The dates are fixed,
@@ -1054,7 +1054,7 @@ pub function certificate(key: ecdsa.PrivateKey): u8[] {
   let point = key.public_point();
   let validity = derout.seq([derout.der(23, text("260101000000Z")), derout.der(24, text("20991231235959Z"))]);
   let tbs = derout.seq([derout.der(2, serial(key)), ecdsa_sha256(), name(SUBJECT), validity, name(SUBJECT), public_key_info(point)]);
-  return derout.seq([tbs, ecdsa_sha256(), derout.bit_string(sign(key, tbs))]);
+  derout.seq([tbs, ecdsa_sha256(), derout.bit_string(sign(key, tbs))])
 }
 
 pub function sign(key: ecdsa.PrivateKey, msg: [u8]): u8[] {
@@ -1092,7 +1092,7 @@ pub function key_pem(d: [u8]): string {
     out = out + slice_unchecked(b64, i, j) + "\n";
     i = j;
   }
-  return out + "-----END PRIVATE KEY-----\n";
+  out + "-----END PRIVATE KEY-----\n"
 }
 
 struct Tlv { tag: i32, start: i32, end: i32 }
@@ -1117,7 +1117,7 @@ function tlv(b: [u8], at: i32): Tlv {
   if start + n > b.len() {
     return Tlv { tag: -1, start: at, end: at };
   }
-  return Tlv { tag: b[at] as i32, start: start, end: start + n };
+  Tlv { tag: b[at] as i32, start: start, end: start + n }
 }
 
 // The private scalar of a PEM key file: PKCS #8 ("PRIVATE KEY") or SEC 1
@@ -1154,7 +1154,7 @@ function scalar_of(raw: [u8]): u8[] {
   if next.tag != 48 || wrapped.tag != 4 {
     return [];
   }
-  return scalar_of(slice_bytes(raw, wrapped.start, wrapped.end));
+  scalar_of(slice_bytes(raw, wrapped.start, wrapped.end))
 }
 
 // A new random P-256 scalar.
@@ -1185,7 +1185,7 @@ function chunk_digests(out: u8[], b: [u8]): (u8[], i32) {
     }
     out = util.append_bytes(out, crypto.sha256(util.append_bytes(androidxml.put32([165 as u8], to - at), b[at:to])));
   }
-  return (out, n);
+  (out, n)
 }
 
 // The v2 content digest of the three sections of an unsigned APK.
@@ -1193,7 +1193,7 @@ pub function content_digest(entries: [u8], central: [u8], end_record: [u8]): u8[
   let (d1, n1) = chunk_digests([], entries);
   let (d2, n2) = chunk_digests(d1, central);
   let (d3, n3) = chunk_digests(d2, end_record);
-  return crypto.sha256(util.append_bytes(androidxml.put32([90 as u8], n1 + n2 + n3), d3));
+  crypto.sha256(util.append_bytes(androidxml.put32([90 as u8], n1 + n2 + n3), d3))
 }
 
 const ECDSA_SHA256: i32 = 513;
@@ -1209,7 +1209,7 @@ pub function signing_block(key: ecdsa.PrivateKey, cert: [u8], digest: [u8]): u8[
   let value = prefixed(prefixed(signer));
   let pair = util.append_bytes(androidxml.put32(put64([], (4 + value.len()) as i64), V2_BLOCK_ID), value);
   let size = (pair.len() + 24) as i64;
-  return util.append_bytes(put64(util.append_bytes(put64([], size), pair), size), text("APK Sig Block 42"));
+  util.append_bytes(put64(util.append_bytes(put64([], size), pair), size), text("APK Sig Block 42"))
 }
 
 // The signed APK of `app`, with the manifest, then one library for each
@@ -1255,5 +1255,5 @@ function signed(app: App, libs: Lib[], key: ecdsa.PrivateKey): u8[] {
   let at = z.body.len();
   let digest = content_digest(z.body, z.central, eocd(z.count, z.central.len(), at));
   let block = signing_block(key, certificate(key), digest);
-  return util.append_bytes(util.append_bytes(util.append_bytes(z.body, block), z.central), eocd(z.count, z.central.len(), at + block.len()));
+  util.append_bytes(util.append_bytes(util.append_bytes(z.body, block), z.central), eocd(z.count, z.central.len(), at + block.len()))
 }

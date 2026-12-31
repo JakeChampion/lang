@@ -11,16 +11,16 @@ struct Gen { x: u32 }
 
 function rnd(own g: Gen): (Gen, i32) {
   let x = g.x * 1664525u32 + 1013904223u32;
-  return (Gen { x: x }, (x >> 8u32) as i32);
+  (Gen { x: x }, (x >> 8u32) as i32)
 }
 
 function frand(own g: Gen, lo: f32, hi: f32): (Gen, f32) {
   let (g1, r) = rnd(g);
-  return (g1, lo + (hi - lo) * ((r % 65536) as f32) / 65536.0f32);
+  (g1, lo + (hi - lo) * ((r % 65536) as f32) / 65536.0f32)
 }
 
 function bits(v: f32): string {
-  return (f32_bits(v) as u32).to_string();
+  (f32_bits(v) as u32).to_string()
 }
 
 function hash(xs: [f32]): u32 {
@@ -28,14 +28,14 @@ function hash(xs: [f32]): u32 {
   for x in xs {
     h = h * 31u32 + f32_bits(x) as u32;
   }
-  return h;
+  h
 }
 
 function flag(b: bool): string {
   if b {
     return "1";
   }
-  return "0";
+  "0"
 }
 
 struct Channel { g: Gen, mem: f32[], input: f32[], in_mem: f32[] }
@@ -84,7 +84,7 @@ function channel(own g: Gen, n: i32): Channel {
     g = g7;
     in_mem = in_mem.append(v);
   }
-  return Channel { g: g, mem: mem, input: input, in_mem: in_mem };
+  Channel { g: g, mem: mem, input: input, in_mem: in_mem }
 }
 
 function last_state(own g: Gen): (Gen, celt_encoder.PrefilterState) {
@@ -107,7 +107,7 @@ function last_state(own g: Gen): (Gen, celt_encoder.PrefilterState) {
     g5 = g6;
     loss = l % 12;
   }
-  return (g5, celt_encoder.PrefilterState { period: period % 1023, gain: gain, tapset: tapset % 3, loss_rate: loss });
+  (g5, celt_encoder.PrefilterState { period: period % 1023, gain: gain, tapset: tapset % 3, loss_rate: loss })
 }
 
 function prefilter_case(own g: Gen): (Gen, string) {
@@ -143,7 +143,7 @@ function prefilter_case(own g: Gen): (Gen, string) {
   let r = celt_encoder.run_prefilter(st, input, mem, in_mem, f, an);
   let head = cc.to_string() + " " + n.to_string() + " " + r.last_period.to_string() + " " + st.tapset.to_string() + " " + bits(st.gain) + " " + st.loss_rate.to_string() + " " + f.tapset.to_string() + " " + flag(f.enabled) + " " + f.available_bytes.to_string();
   let tail = flag(r.on) + " " + r.pitch.to_string() + " " + bits(r.gain) + " " + r.qgain.to_string() + " " + hash(r.input).to_string() + " " + hash(r.mem).to_string() + " " + hash(r.in_mem).to_string();
-  return (g8, head + " | " + tail);
+  (g8, head + " | " + tail)
 }
 
 function trace(seed: u32, cases: i32): u32 {
@@ -154,21 +154,21 @@ function trace(seed: u32, cases: i32): u32 {
     g = g1;
     crc = crc.update((line + "\n").as_bytes());
   }
-  return crc.finish();
+  crc.finish()
 }
 
 function test_short_trace(): test.TestOutcome {
-  return test.assert_eq(trace(3u32, 12), 1112760486u32);
+  test.assert_eq(trace(3u32, 12), 1112760486u32)
 }
 
 function test_long_trace(): test.TestOutcome {
-  return test.assert_eq(trace(29u32, 600), 4267266800u32);
+  test.assert_eq(trace(29u32, 600), 4267266800u32)
 }
 
 // In this trace, one frame has 35 bytes and a gain near the threshold, so
 // the limit of 35 bytes changes the decision.
 function test_threshold_trace(): test.TestOutcome {
-  return test.assert_eq(trace(11u32, 600), 3422963021u32);
+  test.assert_eq(trace(11u32, 600), 3422963021u32)
 }
 
 function main(): i32 {
@@ -176,5 +176,5 @@ function main(): i32 {
   r = r.it("a short trace is the libopus trace", test_short_trace);
   r = r.it("a long trace is the libopus trace", test_long_trace);
   r = r.it("a trace at the byte limit is the libopus trace", test_threshold_trace);
-  return r.finish();
+  r.finish()
 }

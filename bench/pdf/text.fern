@@ -18,7 +18,7 @@ function count_of(digits: string): i32 {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return n.max(1);
+  n.max(1)
 }
 
 // The bytes of the text of the pages of `d`.
@@ -39,7 +39,7 @@ function words(d: read.Document): i64 {
       }
     }
   }
-  return bytes;
+  bytes
 }
 
 function main(): i32 {
@@ -68,5 +68,5 @@ function main(): i32 {
     }
     print(["ok", d.page_count().to_string(), total.to_string(), least.to_string()].join(" "));
   }
-  return 0;
+  0
 }

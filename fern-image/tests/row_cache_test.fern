@@ -4,7 +4,7 @@ import "../packages/color/color";
 import "std/test";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function reuse(): test.TestOutcome {
@@ -22,7 +22,7 @@ function reuse(): test.TestOutcome {
       return Err("bytes");
     }
     calls.set(calls.get() + 1);
-    return Ok(());
+    Ok(())
   };
   let Ok(uncached) = pipeline.render_rows(graph, 0, 8, limits, 0, never_cancel, consume) else {
     return test.fail("uncached");
@@ -31,15 +31,15 @@ function reuse(): test.TestOutcome {
     return test.fail("cached");
   };
   // Four interior rows need two parents and the four edge rows need one.
-  return test.assert_true(calls.get() == 16 && uncached.rows == 8 && uncached.hits == 0 && uncached.misses == 20
+  test.assert_true(calls.get() == 16 && uncached.rows == 8 && uncached.hits == 0 && uncached.misses == 20
     && cached.rows == 8 && cached.hits == 10 && cached.misses == 10
-    && cached.peak_cache_bytes == 96 && cached.peak_cache_entries == 4);
+    && cached.peak_cache_bytes == 96 && cached.peak_cache_entries == 4)
 }
 
 function graph(): Result[pipeline.Graph, pipeline.PipelineError] {
   let limits = pipeline.default_limits();
   let source = pipeline.solid(4, 2, pixels.RGBA8, color.rgb(17, 23, 99), limits)?;
-  return pipeline.bilinear(source, 8, 8, limits);
+  pipeline.bilinear(source, 8, 8, limits)
 }
 
 function rejected(first: i32, count: i32, cache_bytes: i32, limits: pipeline.Limits, error: pipeline.PipelineError): bool {
@@ -49,22 +49,22 @@ function rejected(first: i32, count: i32, cache_bytes: i32, limits: pipeline.Lim
   let calls = cell_new(0);
   let consume = (_row: pixels.Image): Result[(), string] => {
     calls.set(calls.get() + 1);
-    return Ok(());
+    Ok(())
   };
   let result = match pipeline.render_rows(input, first, count, limits, cache_bytes, never_cancel, consume) { Err(pipeline.GraphFailure(e)) => e == error, _ => false };
-  return result && calls.get() == 0;
+  result && calls.get() == 0
 }
 
 function limits(): test.TestOutcome {
   let limits = pipeline.Limits { ...pipeline.default_limits(), max_scratch_bytes: 208, max_samples: 128 };
-  return test.assert_true(rejected(0, 0, 96, limits, pipeline.PipelineError.Dimensions)
+  test.assert_true(rejected(0, 0, 96, limits, pipeline.PipelineError.Dimensions)
     && rejected(-1, 8, 96, limits, pipeline.PipelineError.Bounds)
     && rejected(7, 2, 96, limits, pipeline.PipelineError.Bounds)
     && rejected(2147483647, 2147483647, 96, limits, pipeline.PipelineError.Bounds)
     && rejected(0, 8, -1, limits, pipeline.Budget)
     && rejected(0, 8, 96, pipeline.Limits { ...limits, max_scratch_bytes: 207 }, pipeline.Budget)
     && rejected(0, 8, 96, pipeline.Limits { ...limits, max_samples: 127 }, pipeline.Budget)
-    && rejected(0, 8, 96, pipeline.Limits { ...limits, max_nodes: 1 }, pipeline.InvalidGraph));
+    && rejected(0, 8, 96, pipeline.Limits { ...limits, max_nodes: 1 }, pipeline.InvalidGraph))
 }
 
 function discard(row: pixels.Image): Result[(), string] {
@@ -74,7 +74,7 @@ function discard(row: pixels.Image): Result[(), string] {
   if p.r != 17 || p.a != 255 {
     return Err("bytes");
   }
-  return Ok(());
+  Ok(())
 }
 
 function eviction(): test.TestOutcome {
@@ -112,10 +112,10 @@ function eviction(): test.TestOutcome {
     if p.r != 17 || p.a != 255 {
       return Err("bytes");
     }
-    return Ok(());
+    Ok(())
   };
   let maximum = match pipeline.render_rows(deep, 0, 2, limits, 512, never_cancel, accept) { Ok(v) => v.peak_cache_entries == 128 && v.peak_cache_bytes == 512 && v.rows == 2, Err(_) => false };
-  return test.assert_true(good && maximum);
+  test.assert_true(good && maximum)
 }
 
 function consumer_errors(): test.TestOutcome {
@@ -132,7 +132,7 @@ function consumer_errors(): test.TestOutcome {
     if saved.get().len() == 3 {
       return Err(reason);
     }
-    return Ok(());
+    Ok(())
   };
   let stopped = match pipeline.render_rows(input, 0, 8, pipeline.default_limits(), 96, never_cancel, consume) { Err(pipeline.ConsumerFailure(e)) => e == expected, _ => false };
   let retained = saved.get();
@@ -145,7 +145,7 @@ function consumer_errors(): test.TestOutcome {
   let reject = (_row: pixels.Image): Result[(), i32] => Err(77);
   let numeric = match pipeline.render_rows(input, 0, 8, pipeline.default_limits(), 96, never_cancel, reject) { Err(pipeline.ConsumerFailure(e)) => e == 77, _ => false };
   let after = match pipeline.render_rows(input, 0, 8, pipeline.default_limits(), 96, never_cancel, discard) { Ok(v) => v.rows == 8, Err(_) => false };
-  return test.assert_true(stopped && numeric && after && p.r == 17 && p.a == 255);
+  test.assert_true(stopped && numeric && after && p.r == 17 && p.a == 255)
 }
 
 function cancellation(): test.TestOutcome {
@@ -155,7 +155,7 @@ function cancellation(): test.TestOutcome {
   let completed = cell_new(0);
   let consume = (_row: pixels.Image): Result[(), string] => {
     completed.set(completed.get() + 1);
-    return Ok(());
+    Ok(())
   };
   let cancelled = (): bool => completed.get() >= 2;
   let stopped = match pipeline.render_rows(input, 0, 8, pipeline.default_limits(), 96, cancelled, consume) { Err(pipeline.GraphFailure(e)) => e == pipeline.Cancelled, _ => false };
@@ -172,14 +172,14 @@ function cancellation(): test.TestOutcome {
       // One output request, one cached parent, then the two 64-pixel blocks.
       return polls.get() >= 4;
     }
-    return false;
+    false
   };
   let accept = (_row: pixels.Image): Result[(), string] => {
     finished.set(finished.get() + 1);
-    return Ok(());
+    Ok(())
   };
   let partial = match pipeline.render_rows(wide, 0, 8, pipeline.default_limits(), 1056, partial_cancel, accept) { Err(pipeline.GraphFailure(e)) => e == pipeline.Cancelled, _ => false };
-  return test.assert_true(stopped && completed.get() == 2 && after && partial && finished.get() == 1 && polls.get() == 4);
+  test.assert_true(stopped && completed.get() == 2 && after && partial && finished.get() == 1 && polls.get() == 4)
 }
 
 function agrees(format: pixels.Format): bool {
@@ -203,7 +203,7 @@ function agrees(format: pixels.Format): bool {
   let saved = cell_new(empty);
   let consume = (row: pixels.Image): Result[(), string] => {
     saved.set(saved.get().append(row));
-    return Ok(());
+    Ok(())
   };
   let Ok(stats) = pipeline.render_rows(input, 0, 5, limits, 512, never_cancel, consume) else {
     return false;
@@ -240,11 +240,11 @@ function agrees(format: pixels.Format): bool {
   let Ok(updated) = pixels.read_pixel(changed, 0, 0) else {
     return false;
   };
-  return kept.r == before.r && kept.a == before.a && updated.r == 255;
+  kept.r == before.r && kept.a == before.a && updated.r == 255
 }
 
 function padded_sources(): test.TestOutcome {
-  return test.assert_true(agrees(pixels.RGB8) && agrees(pixels.RGBA8));
+  test.assert_true(agrees(pixels.RGB8) && agrees(pixels.RGBA8))
 }
 
 function main(): i32 {
@@ -255,5 +255,5 @@ function main(): i32 {
   r = r.it("generic consumer errors preserve retained rows and release the cache", consumer_errors);
   r = r.it("cancellation releases a populated cache", cancellation);
   r = r.it("padded RGB/RGBA chains preserve retained rows", padded_sources);
-  return r.finish();
+  r.finish()
 }

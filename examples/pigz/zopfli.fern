@@ -49,7 +49,7 @@ function dist_extra_bits(dist: i32): i32 {
   if dist < 5 {
     return 0;
   }
-  return 31 - (dist - 1).leading_zeros() - 1;
+  31 - (dist - 1).leading_zeros() - 1
 }
 
 function dist_symbol(dist: i32): i32 {
@@ -58,7 +58,7 @@ function dist_symbol(dist: i32): i32 {
   }
   let l = 31 - (dist - 1).leading_zeros();
   let r = dist - 1 >> l - 1 & 1;
-  return l * 2 + r;
+  l * 2 + r
 }
 
 function length_extra_bits(l: i32): i32 {
@@ -68,7 +68,7 @@ function length_extra_bits(l: i32): i32 {
   if l == 258 {
     return 0;
   }
-  return 31 - (l - 3).leading_zeros() - 2;
+  31 - (l - 3).leading_zeros() - 2
 }
 
 function length_symbol(l: i32): i32 {
@@ -79,21 +79,21 @@ function length_symbol(l: i32): i32 {
     return 285;
   }
   let n = length_extra_bits(l);
-  return 257 + 4 * n + 4 + (l - 3 >> n) - 4;
+  257 + 4 * n + 4 + (l - 3 >> n) - 4
 }
 
 function length_symbol_extra_bits(s: i32): i32 {
   if s < 265 || s == 285 {
     return 0;
   }
-  return s - 261 >> 2;
+  s - 261 >> 2
 }
 
 function dist_symbol_extra_bits(s: i32): i32 {
   if s < 4 {
     return 0;
   }
-  return (s >> 1) - 1;
+  (s >> 1) - 1
 }
 
 // --- the LZ77 store ---
@@ -115,7 +115,7 @@ struct Store {
 }
 
 function new_store(): Store {
-  return Store { litlens: [], dists: [], pos: [], ll_symbol: [], d_symbol: [], ll_counts: [], d_counts: [] };
+  Store { litlens: [], dists: [], pos: [], ll_symbol: [], d_symbol: [], ll_counts: [], d_counts: [] }
 }
 
 function snapshot(own counts: i32[], size: i32, n: i32): i32[] {
@@ -125,13 +125,13 @@ function snapshot(own counts: i32[], size: i32, n: i32): i32[] {
       counts = counts.append(if size == 0 { 0 } else { counts[previous + i] });
     }
   }
-  return counts;
+  counts
 }
 
 function store_lit_len_dist(own st: Store, length: i32, dist: i32, pos: i32): Store {
   let ls = if dist == 0 { length } else { length_symbol(length) };
   let ds = if dist == 0 { 0 } else { dist_symbol(dist) };
-  return store_symbols(st, length, dist, pos, ls, ds);
+  store_symbols(st, length, dist, pos, ls, ds)
 }
 
 function store_symbols(own st: Store, length: i32, dist: i32, pos: i32, ls: i32, ds: i32): Store {
@@ -144,14 +144,14 @@ function store_symbols(own st: Store, length: i32, dist: i32, pos: i32, ls: i32,
   if dist != 0 {
     dc = dc.with(dstart + ds, dc[dstart + ds] + 1);
   }
-  return Store { litlens: st.litlens.append(length as u16), dists: st.dists.append(dist as u16), pos: st.pos.append(pos), ll_symbol: st.ll_symbol.append(ls as u16), d_symbol: st.d_symbol.append(ds as u8), ll_counts: llc, d_counts: dc };
+  Store { litlens: st.litlens.append(length as u16), dists: st.dists.append(dist as u16), pos: st.pos.append(pos), ll_symbol: st.ll_symbol.append(ls as u16), d_symbol: st.d_symbol.append(ds as u8), ll_counts: llc, d_counts: dc }
 }
 
 function append_store(own target: Store, st: Store): Store {
   for i in 0..st.litlens.len() {
     target = store_symbols(target, st.litlens[i] as i32, st.dists[i] as i32, st.pos[i], st.ll_symbol[i] as i32, st.d_symbol[i] as i32);
   }
-  return target;
+  target
 }
 
 function byte_range(st: Store, lstart: i32, lend: i32): i32 {
@@ -159,7 +159,7 @@ function byte_range(st: Store, lstart: i32, lend: i32): i32 {
     return 0;
   }
   let l = lend - 1;
-  return st.pos[l] + (if st.dists[l] == 0 { 1 } else { st.litlens[l] as i32 }) - st.pos[lstart];
+  st.pos[l] + (if st.dists[l] == 0 { 1 } else { st.litlens[l] as i32 }) - st.pos[lstart]
 }
 
 function histogram_at(st: Store, lpos: i32): (i32[], i32[]) {
@@ -184,7 +184,7 @@ function histogram_at(st: Store, lpos: i32): (i32[], i32[]) {
       d = d.with(ds, d[ds] - 1);
     }
   }
-  return (ll, d);
+  (ll, d)
 }
 
 function histogram(st: Store, lstart: i32, lend: i32): (i32[], i32[]) {
@@ -211,7 +211,7 @@ function histogram(st: Store, lstart: i32, lend: i32): (i32[], i32[]) {
       d = d.with(i, d[i] - d2[i]);
     }
   }
-  return (ll, d);
+  (ll, d)
 }
 
 // --- the hash ---
@@ -231,12 +231,12 @@ struct Hash {
 
 function new_hash(end: i32): Hash {
   let slots = if end < WINDOW_SIZE { end } else { WINDOW_SIZE };
-  return Hash { head: __alloc_i32(HASH_MASK + 1), prev: __alloc_u16(slots), val: 0, head2: __alloc_i32(HASH_MASK + 1), prev2: __alloc_u16(slots), hashval2: __alloc_u16(slots), val2: 0, same: __alloc_u16(slots) };
+  Hash { head: __alloc_i32(HASH_MASK + 1), prev: __alloc_u16(slots), val: 0, head2: __alloc_i32(HASH_MASK + 1), prev2: __alloc_u16(slots), hashval2: __alloc_u16(slots), val2: 0, same: __alloc_u16(slots) }
 }
 
 function chain_link(head: i32, pos: i32): u16 {
   let previous = head - 1;
-  return ((if head != 0 && pos - previous < WINDOW_SIZE { previous } else { pos }) & WINDOW_MASK) as u16;
+  ((if head != 0 && pos - previous < WINDOW_SIZE { previous } else { pos }) & WINDOW_MASK) as u16
 }
 
 function update_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
@@ -264,7 +264,7 @@ function update_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
   let hashval2 = h.hashval2.with(hpos, val2 as u16);
   prev2 = prev2.with(hpos, chain_link(head2[val2], pos));
   head2 = head2.with(val2, pos + 1);
-  return Hash { head: head, prev: prev, val: val, head2: head2, prev2: prev2, hashval2: hashval2, val2: val2, same: same };
+  Hash { head: head, prev: prev, val: val, head2: head2, prev2: prev2, hashval2: hashval2, val2: val2, same: same }
 }
 
 function warmup_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
@@ -272,7 +272,7 @@ function warmup_hash(own h: Hash, data: u8[], pos: i32, end: i32): Hash {
   if pos + 1 < end {
     val = (val << HASH_SHIFT ^ data[pos + 1] as i32) & HASH_MASK;
   }
-  return Hash { ...h, val: val };
+  Hash { ...h, val: val }
 }
 
 // A new hash with the window before `instart` in it.
@@ -282,7 +282,7 @@ function window_hash(data: u8[], instart: i32, inend: i32): Hash {
   for i in windowstart..instart {
     h = update_hash(h, data, i, inend);
   }
-  return h;
+  h
 }
 
 // --- the longest match cache ---
@@ -301,7 +301,7 @@ struct Matcher {
 
 function new_matcher(on: bool, blockstart: i32, blockend: i32): Matcher {
   let n = if on { blockend - blockstart } else { 0 };
-  return Matcher { on: on, blockstart: blockstart, length_code: __alloc_u16(n), dist: __alloc_u16(n), sub: __alloc_u8(CACHE_LENGTH * 3 * n), sublen: __alloc_i32(259) };
+  Matcher { on: on, blockstart: blockstart, length_code: __alloc_u16(n), dist: __alloc_u16(n), sub: __alloc_u8(CACHE_LENGTH * 3 * n), sublen: __alloc_i32(259) }
 }
 
 function max_cached_sublen(sub: u8[], lmcpos: i32): i32 {
@@ -309,7 +309,7 @@ function max_cached_sublen(sub: u8[], lmcpos: i32): i32 {
   if sub[base + 1] == 0 && sub[base + 2] == 0 {
     return 0;
   }
-  return sub[base + (CACHE_LENGTH - 1) * 3] as i32 + 3;
+  sub[base + (CACHE_LENGTH - 1) * 3] as i32 + 3
 }
 
 function sublen_to_cache(own sub: u8[], sublen: i32[], lmcpos: i32, length: i32): u8[] {
@@ -336,7 +336,7 @@ function sublen_to_cache(own sub: u8[], sublen: i32[], lmcpos: i32, length: i32)
   if j < CACHE_LENGTH {
     sub = sub.with(base + (CACHE_LENGTH - 1) * 3, (best - 3) as u8);
   }
-  return sub;
+  sub
 }
 
 function cache_to_sublen(sub: u8[], lmcpos: i32, length: i32, own sublen: i32[]): i32[] {
@@ -359,7 +359,7 @@ function cache_to_sublen(sub: u8[], lmcpos: i32, length: i32, own sublen: i32[])
     }
     prevlength = len + 1;
   }
-  return sublen;
+  sublen
 }
 
 // The result of a search: the matcher, the distance and the length.
@@ -462,11 +462,11 @@ function find_longest(own m: Matcher, h: Hash, data: u8[], pos: i32, size: i32, 
     m = Matcher { ...m, dist: m.dist.with(lmcpos, if small { 0u16 } else { bestdist as u16 }), length_code: m.length_code.with(lmcpos, if small { 1u16 } else { (bestlength + 1) as u16 }) };
     m = Matcher { ...m, sub: sublen_to_cache(m.sub, m.sublen, lmcpos, bestlength) };
   }
-  return Found { m: m, dist: bestdist, length: bestlength };
+  Found { m: m, dist: bestdist, length: bestlength }
 }
 
 function length_score(length: i32, distance: i32): i32 {
-  return if distance > 1024 { length - 1 } else { length };
+  if distance > 1024 { length - 1 } else { length }
 }
 
 // ZopfliLZ77Greedy: the greedy parse with one step of lazy matching.
@@ -531,7 +531,7 @@ function greedy(own m: Matcher, data: u8[], instart: i32, inend: i32): (Matcher,
     }
     i += 1;
   }
-  return (m, st);
+  (m, st)
 }
 
 // --- the optimal parse ---
@@ -544,7 +544,7 @@ struct Stats {
 }
 
 function new_stats(): Stats {
-  return Stats { litlens: __alloc_i32(NUM_LL), dists: __alloc_i32(NUM_D), ll_symbols: __alloc_f64(NUM_LL), d_symbols: __alloc_f64(NUM_D) };
+  Stats { litlens: __alloc_i32(NUM_LL), dists: __alloc_i32(NUM_D), ll_symbols: __alloc_f64(NUM_LL), d_symbols: __alloc_f64(NUM_D) }
 }
 
 // ZopfliCalculateEntropy.
@@ -563,19 +563,19 @@ function entropy(count: i32[]): f64[] {
     }
     out = out.with(i, b);
   }
-  return out;
+  out
 }
 
 function calculated(own litlens: i32[], own dists: i32[]): Stats {
   let ll = entropy(litlens);
   let d = entropy(dists);
-  return Stats { litlens: litlens, dists: dists, ll_symbols: ll, d_symbols: d };
+  Stats { litlens: litlens, dists: dists, ll_symbols: ll, d_symbols: d }
 }
 
 function statistics(st: Store): Stats {
   let (ll, d) = histogram(st, 0, st.litlens.len());
   ll = ll.with(256, 1);
-  return calculated(ll, d);
+  calculated(ll, d)
 }
 
 function weighed(a: i32[], w1: f64, b: i32[], w2: f64): i32[] {
@@ -583,7 +583,7 @@ function weighed(a: i32[], w1: f64, b: i32[], w2: f64): i32[] {
   for i in 0..a.len() {
     out = out.with(i, (a[i] as f64 * w1 + b[i] as f64 * w2) as i32);
   }
-  return out;
+  out
 }
 
 // The random state of zopfli, two u32 words.
@@ -595,7 +595,7 @@ struct Ran {
 function ran_next(r: Ran): (Ran, i64) {
   let z = 36969i64 * (r.z & 65535i64) + (r.z >> 16) & 0xffffffffi64;
   let w = 18000i64 * (r.w & 65535i64) + (r.w >> 16) & 0xffffffffi64;
-  return (Ran { w: w, z: z }, (z << 16) + w & 0xffffffffi64);
+  (Ran { w: w, z: z }, (z << 16) + w & 0xffffffffi64)
 }
 
 function randomized(r0: Ran, f: i32[]): (Ran, i32[]) {
@@ -611,7 +611,7 @@ function randomized(r0: Ran, f: i32[]): (Ran, i32[]) {
       freqs = freqs.with(i, freqs[(y % n) as i32]);
     }
   }
-  return (r, freqs);
+  (r, freqs)
 }
 
 // The cost of a symbol: the fixed tree when `stat` is false, else the
@@ -627,7 +627,7 @@ function cost(stat: bool, s: Stats, litlen: i32, dist: i32): f64 {
   if dist == 0 {
     return s.ll_symbols[litlen];
   }
-  return (length_extra_bits(litlen) + dist_extra_bits(dist)) as f64 + s.ll_symbols[length_symbol(litlen)] + s.d_symbols[dist_symbol(dist)];
+  (length_extra_bits(litlen) + dist_extra_bits(dist)) as f64 + s.ll_symbols[length_symbol(litlen)] + s.d_symbols[dist_symbol(dist)]
 }
 
 function min_cost(stat: bool, s: Stats): f64 {
@@ -656,11 +656,11 @@ function min_cost(stat: bool, s: Stats): f64 {
       mincost = c;
     }
   }
-  return cost(true, s, bestlength, bestdist);
+  cost(true, s, bestlength, bestdist)
 }
 
 function f32_of(x: f64): f64 {
-  return (x as f32) as f64;
+  (x as f32) as f64
 }
 
 // GetBestLengths: the length of the step that ends at each position of the
@@ -727,7 +727,7 @@ function best_lengths(own m: Matcher, data: u8[], instart: i32, inend: i32, stat
     }
     i += 1;
   }
-  return (m, lengths);
+  (m, lengths)
 }
 
 function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own lengths: u16[]): (Matcher, Store) {
@@ -763,12 +763,12 @@ function follow_path(own m: Matcher, data: u8[], instart: i32, inend: i32, own l
     }
     pos += length;
   }
-  return (m, st);
+  (m, st)
 }
 
 function optimal_run(own m: Matcher, data: u8[], instart: i32, inend: i32, stat: bool, s: Stats): (Matcher, Store) {
   let (m2, lengths) = best_lengths(m, data, instart, inend, stat, s);
-  return follow_path(m2, data, instart, inend, lengths);
+  follow_path(m2, data, instart, inend, lengths)
 }
 
 // ZopfliLZ77Optimal: repeated optimal parses, each with the statistics of
@@ -809,13 +809,13 @@ function lz77_optimal(data: u8[], instart: i32, inend: i32, iterations: i32): St
     }
     lastcost = c;
   }
-  return best;
+  best
 }
 
 function lz77_optimal_fixed(data: u8[], instart: i32, inend: i32): Store {
   let m = new_matcher(true, instart, inend);
   let (_, st) = optimal_run(m, data, instart, inend, false, new_stats());
-  return st;
+  st
 }
 
 // --- Huffman code lengths (katajainen.c) ---
@@ -831,7 +831,7 @@ struct Pool {
 
 function pool_node(own p: Pool, weight: i64, count: i32, tail: i32): (Pool, i32) {
   let at = p.next;
-  return (Pool { weight: p.weight.with(at, weight), tail: p.tail.with(at, tail), count: p.count.with(at, count), next: at + 1 }, at);
+  (Pool { weight: p.weight.with(at, weight), tail: p.tail.with(at, tail), count: p.count.with(at, count), next: at + 1 }, at)
 }
 
 // BoundaryPM. lists[2 * index] and lists[2 * index + 1] are the two
@@ -856,7 +856,7 @@ function boundary_pm(own p: Pool, own lists: i32[], leaves: i64[], leafcount: i3
   let (p1, node) = pool_node(p, sum, lastcount, lists[2 * index - 1]);
   lists = lists.with(2 * index + 1, node);
   let (p2, l2) = boundary_pm(p1, lists, leaves, leafcount, numsymbols, index - 1);
-  return boundary_pm(p2, l2, leaves, leafcount, numsymbols, index - 1);
+  boundary_pm(p2, l2, leaves, leafcount, numsymbols, index - 1)
 }
 
 function sort_i64(own xs: i64[]): i64[] {
@@ -874,7 +874,7 @@ function sort_i64(own xs: i64[]): i64[] {
     }
     gap /= 2;
   }
-  return xs;
+  xs
 }
 
 // ZopfliLengthLimitedCodeLengths: the code lengths of at most `maxbits` bits
@@ -954,7 +954,7 @@ function code_lengths(frequencies: i32[], maxbits0: i32): i32[] {
     ptr -= 1;
     value += 1;
   }
-  return bitlengths;
+  bitlengths
 }
 
 // Canonical Huffman codes in DEFLATE wire order, ready for the low-bit-first writer.
@@ -984,7 +984,7 @@ function lengths_to_symbols(lengths: i32[], maxbits: i32): i32[] {
       next_code = next_code.with(len, next_code[len] + 1);
     }
   }
-  return symbols;
+  symbols
 }
 
 // --- block sizes (deflate.c) ---
@@ -1014,7 +1014,7 @@ function add_bits(own w: Bits, symbol: i32, length: i32): Bits {
     bits = bits >> 8;
     used -= 8;
   }
-  return Bits { out: out, bp: w.bp + length & 7 };
+  Bits { out: out, bp: w.bp + length & 7 }
 }
 
 function patch_distance_codes(own d: i32[]): i32[] {
@@ -1030,11 +1030,11 @@ function patch_distance_codes(own d: i32[]): i32[] {
   if num == 0 {
     return d.with(0, 1).with(1, 1);
   }
-  return d.with(if d[0] != 0 { 1 } else { 0 }, 1);
+  d.with(if d[0] != 0 { 1 } else { 0 }, 1)
 }
 
 function cl_order(): i32[] {
-  return [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+  [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 }
 
 // EncodeTree: the size in bits of the tree with the repeat codes that the
@@ -1149,11 +1149,11 @@ function encode_tree(ll: i32[], d: i32[], use16: bool, use17: bool, use18: bool,
     size += (clcl[k] * clcounts[k]) as i64;
   }
   size += (clcounts[16] * 2 + clcounts[17] * 3 + clcounts[18] * 7) as i64;
-  return (size, w);
+  (size, w)
 }
 
 function no_bits(): Bits {
-  return Bits { out: [], bp: 0 };
+  Bits { out: [], bp: 0 }
 }
 
 function best_tree(ll: i32[], d: i32[]): (i32, i64) {
@@ -1166,7 +1166,7 @@ function best_tree(ll: i32[], d: i32[]): (i32, i64) {
       best = i;
     }
   }
-  return (best, bestsize);
+  (best, bestsize)
 }
 
 function fixed_tree(): (i32[], i32[]) {
@@ -1178,7 +1178,7 @@ function fixed_tree(): (i32[], i32[]) {
   for i in 0..NUM_D {
     d = d.with(i, 5);
   }
-  return (ll, d);
+  (ll, d)
 }
 
 function symbol_size_small(ll: i32[], d: i32[], st: Store, lstart: i32, lend: i32): i64 {
@@ -1191,7 +1191,7 @@ function symbol_size_small(ll: i32[], d: i32[], st: Store, lstart: i32, lend: i3
       result += (d[ds] + length_symbol_extra_bits(ls) + dist_symbol_extra_bits(ds)) as i64;
     }
   }
-  return result + ll[256] as i64;
+  result + ll[256] as i64
 }
 
 function symbol_size_counts(llc: i32[], dc: i32[], ll: i32[], d: i32[], st: Store, lstart: i32, lend: i32): i64 {
@@ -1208,7 +1208,7 @@ function symbol_size_counts(llc: i32[], dc: i32[], ll: i32[], d: i32[], st: Stor
   for i in 0..30 {
     result += ((d[i] + dist_symbol_extra_bits(i)) * dc[i]) as i64;
   }
-  return result + ll[256] as i64;
+  result + ll[256] as i64
 }
 
 function symbol_size(ll: i32[], d: i32[], st: Store, lstart: i32, lend: i32): i64 {
@@ -1216,11 +1216,11 @@ function symbol_size(ll: i32[], d: i32[], st: Store, lstart: i32, lend: i32): i6
     return symbol_size_small(ll, d, st, lstart, lend);
   }
   let (llc, dc) = histogram(st, lstart, lend);
-  return symbol_size_counts(llc, dc, ll, d, st, lstart, lend);
+  symbol_size_counts(llc, dc, ll, d, st, lstart, lend)
 }
 
 function abs_diff(x: i32, y: i32): i32 {
-  return if x > y { x - y } else { y - x };
+  if x > y { x - y } else { y - x }
 }
 
 // OptimizeHuffmanForRle: counts that the run-length codes of the tree can
@@ -1286,7 +1286,7 @@ function optimize_for_rle(c: i32[]): i32[] {
       sum += counts[i];
     }
   }
-  return counts;
+  counts
 }
 
 // The dynamic code lengths of a block and the size of the block in bits
@@ -1312,7 +1312,7 @@ function dynamic_lengths(st: Store, lstart: i32, lend: i32): Dynamic {
   if treesize2 + datasize2 < treesize + datasize {
     return Dynamic { tree_flags: flags2, ll: ll2, d: d2, size: treesize2 + datasize2 };
   }
-  return Dynamic { tree_flags: flags, ll: ll, d: d, size: treesize + datasize };
+  Dynamic { tree_flags: flags, ll: ll, d: d, size: treesize + datasize }
 }
 
 // ZopfliCalculateBlockSize: the size in bits of a block of type btype.
@@ -1326,7 +1326,7 @@ function block_size(st: Store, lstart: i32, lend: i32, btype: i32): f64 {
     let (ll, d) = fixed_tree();
     return 3.0 + symbol_size(ll, d, st, lstart, lend) as f64;
   }
-  return 3.0 + dynamic_lengths(st, lstart, lend).size as f64;
+  3.0 + dynamic_lengths(st, lstart, lend).size as f64
 }
 
 function block_size_auto(st: Store, lstart: i32, lend: i32): f64 {
@@ -1336,13 +1336,13 @@ function block_size_auto(st: Store, lstart: i32, lend: i32): f64 {
   if uncompressed < fixed && uncompressed < dynamic {
     return uncompressed;
   }
-  return if fixed < dynamic { fixed } else { dynamic };
+  if fixed < dynamic { fixed } else { dynamic }
 }
 
 // --- block splitting (blocksplitter.c) ---
 
 function split_cost(st: Store, start: i32, i: i32, end: i32): f64 {
-  return block_size_auto(st, start, i) + block_size_auto(st, i, end);
+  block_size_auto(st, start, i) + block_size_auto(st, i, end)
 }
 
 // FindMinimum over SplitCost: the position and the cost of the cheapest
@@ -1392,7 +1392,7 @@ function find_minimum(st: Store, lstart: i32, lend: i32, start0: i32, end0: i32)
     pos = p[besti];
     lastbest = best;
   }
-  return (pos, lastbest);
+  (pos, lastbest)
 }
 
 function add_sorted(points: i32[], value: i32): i32[] {
@@ -1408,7 +1408,7 @@ function add_sorted(points: i32[], value: i32): i32[] {
   if !placed {
     out = out.append(value);
   }
-  return out;
+  out
 }
 
 // ZopfliBlockSplitLZ77: the symbol indexes where the blocks of st start,
@@ -1453,7 +1453,7 @@ function split_lz77(st: Store, maxblocks: i32): i32[] {
       break;
     }
   }
-  return points;
+  points
 }
 
 // ZopfliBlockSplit: the byte positions where the blocks start, from a
@@ -1479,7 +1479,7 @@ function block_split(data: u8[], instart: i32, inend: i32, maxblocks: i32): i32[
     }
     pos += if st.dists[i] == 0 { 1 } else { st.litlens[i] as i32 };
   }
-  return points;
+  points
 }
 
 // --- writing blocks ---
@@ -1505,7 +1505,7 @@ function add_stored(own w: Bits, final: bool, data: u8[], instart: i32, inend: i
     }
     pos += size;
   }
-  return w;
+  w
 }
 
 function add_lz77_data(own w: Bits, st: Store, lstart: i32, lend: i32, llsym: i32[], ll: i32[], dsym: i32[], d: i32[]): Bits {
@@ -1524,7 +1524,7 @@ function add_lz77_data(own w: Bits, st: Store, lstart: i32, lend: i32, llsym: i3
       w = add_bits(w, dist - 1, dist_symbol_extra_bits(ds));
     }
   }
-  return w;
+  w
 }
 
 function add_block(own w: Bits, btype: i32, final: bool, st: Store, data: u8[], lstart: i32, lend: i32): Bits {
@@ -1553,7 +1553,7 @@ function add_block(own w: Bits, btype: i32, final: bool, st: Store, data: u8[], 
   let llsym = lengths_to_symbols(ll, 15);
   let dsym = lengths_to_symbols(d, 15);
   w = add_lz77_data(w, st, lstart, lend, llsym, ll, dsym, d);
-  return add_bits(w, llsym[256], ll[256]);
+  add_bits(w, llsym[256], ll[256])
 }
 
 function add_block_auto(own w: Bits, final: bool, st: Store, data: u8[], lstart: i32, lend: i32): Bits {
@@ -1582,7 +1582,7 @@ function add_block_auto(own w: Bits, final: bool, st: Store, data: u8[], lstart:
     }
     return add_block(w, 1, final, st, data, lstart, lend);
   }
-  return add_block(w, 2, final, st, data, lstart, lend);
+  add_block(w, 2, final, st, data, lstart, lend)
 }
 
 // ZopfliDeflatePart with dynamic blocks: the deflate data of
@@ -1634,7 +1634,7 @@ pub function deflate_part(o: Options, data: u8[], instart: i32, inend: i32, fina
     let end = if i == points.len() { lz.litlens.len() } else { points[i] };
     w = add_block_auto(w, i == points.len() && final, lz, data, start, end);
   }
-  return (w.out, w.bp);
+  (w.out, w.bp)
 }
 
 // The deflate data of pigz -11 for data[from:from + len], with the bytes of
@@ -1662,5 +1662,5 @@ pub function block(o: Options, data: u8[], window: i32, from: i32, len: i32, mor
   if !setdict {
     out = out.append(0 as u8).append(0 as u8).append(0 as u8).append(255 as u8).append(255 as u8);
   }
-  return out;
+  out
 }

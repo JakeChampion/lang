@@ -17,11 +17,11 @@ const ARM: i32 = 13;
 pub struct Gpu { canvas: gl.Canvas, picture: gl.Texture, frame: Option[draw.Frame], shown: i64, cross: gl.Texture, note: gl.Texture, text: string }
 
 function no_texture(): gl.Texture {
-  return gl.Texture { id: 0, width: 0, height: 0 };
+  gl.Texture { id: 0, width: 0, height: 0 }
 }
 
 pub function on(c: gl.Canvas): Gpu {
-  return Gpu { canvas: c, picture: no_texture(), frame: None, shown: -1i64, cross: no_texture(), note: no_texture(), text: "" };
+  Gpu { canvas: c, picture: no_texture(), frame: None, shown: -1i64, cross: no_texture(), note: no_texture(), text: "" }
 }
 
 // The canvas closes, and its textures go with it.
@@ -60,14 +60,14 @@ function (g: Gpu) loaded(pixels: [u32], width: i32, height: i32, shown: i64): Gp
     return Gpu { ...g, frame: Some(f), shown: shown };
   }
   gl.free(g.picture);
-  return Gpu { ...g, picture: gl.texture(f), frame: Some(f), shown: shown };
+  Gpu { ...g, picture: gl.texture(f), frame: Some(f), shown: shown }
 }
 
 function (g: Gpu) sized(width: i32, height: i32): Gpu {
   if g.canvas.width == width && g.canvas.height == height {
     return g;
   }
-  return Gpu { ...g, canvas: g.canvas.sized(width, height) };
+  Gpu { ...g, canvas: g.canvas.sized(width, height) }
 }
 
 // Draws picture `shown` of the host on a black window of `width` by
@@ -90,7 +90,7 @@ pub function (g: Gpu) draw(width: i32, height: i32, pixels: [u32], w0: i32, h0: 
     draw.release(f);
   }
   c.draw(next.cross, x - ARM, y - ARM, 1.0, 0, height);
-  return next;
+  next
 }
 
 // Draws the message `text` on a black window of `width` by `height`
@@ -107,7 +107,7 @@ pub function (g: Gpu) message(width: i32, height: i32, text: string): Gpu {
   }
   next.canvas.clear(android.rgb(0, 0, 0));
   next.canvas.draw(next.note, 24, height / 2, 1.0, 0, height);
-  return next;
+  next
 }
 
 // The GPU that draws on the window `window`. `off` tells that the phone
@@ -115,7 +115,7 @@ pub function (g: Gpu) message(width: i32, height: i32, text: string): Gpu {
 pub struct Screen { gpu: Option[Gpu], window: usize, off: bool }
 
 pub function new_screen(): Cell[Screen] {
-  return cell_new(Screen { gpu: None, window: 0 as usize, off: false });
+  cell_new(Screen { gpu: None, window: 0 as usize, off: false })
 }
 
 // The canvas closes, and its textures go with it.
@@ -144,7 +144,7 @@ pub function attached(at: Cell[Screen], window: usize): Option[Gpu] {
     return None;
   };
   at.set(Screen { gpu: Some(on(c)), window: window, off: false });
-  return Some(on(c));
+  Some(on(c))
 }
 
 // Shows what `g` drew. A context that the phone lost closes the canvas,

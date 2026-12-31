@@ -33,11 +33,11 @@ function independent(): test.TestOutcome {
   let Ok((_, None())) = next.next_with(io.no_seek, io.no_read) else {
     return test.fail("source access after end");
   };
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("Indexed MP3 file interpreter smoke");
   runner = runner.it("independent scalar minimp3 PCM through an indexed file seek", independent);
-  return runner.finish();
+  runner.finish()
 }

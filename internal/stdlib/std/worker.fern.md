@@ -139,7 +139,7 @@ pub function spawn[T: Send](send body: () => T): Worker[T] {
   if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
     return __spawn_process(body);
   }
-  return __spawn_on(inline(), body);
+  __spawn_on(inline(), body)
 }
 ```
 
@@ -162,7 +162,7 @@ pub function parallel(): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 ```
 
@@ -228,7 +228,7 @@ function __fork_worker[T: Send](body: () => T): Option[Worker[T]] {
     }
   }
   __close_end(open);
-  return Some(Worker { sched: None, index: 0, pid: pid, region: region, size: size, ended: ended });
+  Some(Worker { sched: None, index: 0, pid: pid, region: region, size: size, ended: ended })
 }
 
 // The two descriptors of a new pipe, the read end first, or -1 for each
@@ -282,7 +282,7 @@ function __stat_pid(of_parent: bool): i32 {
     return 0;
   }
   // After the name: a space, the state letter and a space.
-  return __number_at(stat, close + 4);
+  __number_at(stat, close + 4)
 }
 
 // The decimal number that starts at `at`, or 0.
@@ -293,7 +293,7 @@ function __number_at(text: string, at: i32): i32 {
     n = n * 10 + (text[i] - b'0') as i32;
     i += 1;
   }
-  return n;
+  n
 }
 ```
 
@@ -394,7 +394,7 @@ pub function (own w: Worker[T: Send]) outcome(): Outcome[T] {
       return Joined(__join_process(w, status));
     }
   }
-  return Joined(w.join());
+  Joined(w.join())
 }
 ```
 
@@ -419,7 +419,7 @@ pub function (own w: Worker[T: Send]) poll(): Polled[T] {
       return Finished(__join_process(w, status));
     }
   }
-  return Finished(w.join());
+  Finished(w.join())
 }
 ```
 
@@ -436,7 +436,7 @@ An event loop that watches this descriptor needs no timer for the worker. The ke
 /// owns it: `join`, `outcome` and a `poll` that gives `Finished` close it.
 pub function (own w: Worker[T]) end_fd(): (Worker[T], i32) {
   let fd = w.ended;
-  return (w, fd);
+  (w, fd)
 }
 ```
 
@@ -448,7 +448,7 @@ pub function (own w: Worker[T]) end_fd(): (Worker[T], i32) {
 /// the process of the program.
 pub function (own w: Worker[T]) pid(): (Worker[T], Option[i32]) {
   let pid = if w.pid > 0 { Some(w.pid) } else { None };
-  return (w, pid);
+  (w, pid)
 }
 ```
 
@@ -497,14 +497,14 @@ pub function wait_any[T: Send](own ws: Worker[T][]): Waited[T] {
     }
     drv.close();
   }
-  return __join_first(rest);
+  __join_first(rest)
 }
 
 function __waited[T](found: i32, own value: Option[T], own rest: Worker[T][]): Waited[T] {
   let Some(v) = value else {
     exit(134);
   };
-  return Waited { index: found, value: v, rest: rest };
+  Waited { index: found, value: v, rest: rest }
 }
 
 // Scans, and waits for the signal between two scans, until one worker
@@ -515,7 +515,7 @@ function __wait_signal[T: Send](drv: async.RealDriver, own ws: Worker[T][]): (i3
     return (found, value, rest);
   }
   let _ = drv.wait(1, None);
-  return __wait_signal(drv, rest);
+  __wait_signal(drv, rest)
 }
 
 // Polls the workers in their order up to the first one that finished: its
@@ -541,7 +541,7 @@ function __scan[T: Send](own ws: Worker[T][]): (i32, Option[T], Worker[T][]) {
     }
     k += 1;
   }
-  return (found, value, rest);
+  (found, value, rest)
 }
 
 function __join_first[T: Send](own ws: Worker[T][]): Waited[T] {
@@ -557,7 +557,7 @@ function __join_first[T: Send](own ws: Worker[T][]): Waited[T] {
   let Some(v) = value else {
     exit(134);
   };
-  return Waited { index: 0, value: v, rest: rest };
+  Waited { index: 0, value: v, rest: rest }
 }
 ```
 
@@ -598,7 +598,7 @@ pub function pool(n: i32, send handler: (u8[]) => u8[]): Pool {
       }
     }
   }
-  return p;
+  p
 }
 
 struct __Slot { pid: i32, to: Writer, from: Reader }
@@ -689,7 +689,7 @@ pub function (p: Pool) idle(): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 /// The number of inputs that the pool has and that `wait_pool` has not
@@ -701,7 +701,7 @@ pub function (p: Pool) pending(): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 /// Gives `input` to an idle worker and returns the pool and the ticket of
@@ -754,7 +754,7 @@ pub function wait_pool(own p: Pool): (Pool, Ticket, u8[]) {
     eprint("worker: a worker of a pool ended");
     exit(134);
   };
-  return (Pool { ...p, busy: p.busy.with(k, None) }, ticket, out);
+  (Pool { ...p, busy: p.busy.with(k, None) }, ticket, out)
 }
 
 /// Ends the workers of the pool and waits for each of them.
@@ -791,7 +791,7 @@ function __pool_read(r: Reader): Option[u8[]] {
   if n < 0i64 {
     return None;
   }
-  return __pool_read_n(r, n as i32);
+  __pool_read_n(r, n as i32)
 }
 
 // A read asks for at most the 64 KiB of a pipe. A read allocates a box of the
@@ -801,7 +801,7 @@ function __pool_chunk(n: i32): i32 {
   if n > 65536 {
     return 65536;
   }
-  return n;
+  n
 }
 
 function __pool_read_n(r: Reader, n: i32): Option[u8[]] {
@@ -829,11 +829,11 @@ function __pool_read_n(r: Reader, n: i32): Option[u8[]] {
     out = __bytes_into(out, got, chunk, 0, chunk.len());
     got += chunk.len();
   }
-  return Some(out);
+  Some(out)
 }
 
 function __pool_write(w: Writer, bytes: u8[]): bool {
-  return __pool_head(w, bytes.len() as i64) && w.write_bytes(bytes).is_ok();
+  __pool_head(w, bytes.len() as i64) && w.write_bytes(bytes).is_ok()
 }
 
 // The length `n` of a message, or -1 for the end message.
@@ -842,7 +842,7 @@ function __pool_head(w: Writer, n: i64): bool {
   for k in 0..8 {
     head = head.append((n >> (8 * k) as i64 & 255i64) as u8);
   }
-  return w.write_bytes(head).is_ok();
+  w.write_bytes(head).is_ok()
 }
 ```
 
@@ -888,7 +888,7 @@ pub function (s: Share) next(): Option[i32] {
   let first = (ticket[0] as i32 | ticket[1] as i32 << 8) * s.step;
   s.at.set(first + 1);
   s.end.set((first + s.step).min(s.count));
-  return Some(first);
+  Some(first)
 }
 
 /// Gives `part` to a worker that has no items. Returns false when the caller
@@ -904,7 +904,7 @@ pub function (s: Share) offer(part: u8[]): bool {
   };
   let record = __bytes_into(__alloc_u8(__OFFER_RECORD), 2, part, 0, n);
   record = record.with(0, (n & 255) as u8).with(1, (n >> 8) as u8);
-  return l.to.write_bytes(record).is_ok();
+  l.to.write_bytes(record).is_ok()
 }
 
 /// The next part that a worker gave, or None when no part can come. It waits
@@ -922,7 +922,7 @@ pub function (s: Share) take(): Option[u8[]] {
     return None;
   }
   let n = record[0] as i32 | record[1] as i32 << 8;
-  return Some(__bytes_into(__alloc_u8(n), 0, record, 2, n));
+  Some(__bytes_into(__alloc_u8(n), 0, record, 2, n))
 }
 
 function (s: Share) __stop_offers(): () {
@@ -947,7 +947,7 @@ pub function divide[T: Send](threads: i32, count: i32, send body: (Share) => T):
       return __divide_from(n - 1, s, body);
     }
   }
-  return [body(Share { tickets: None, parts: None, step: 1, count: count, at: cell_new(0), end: cell_new(count), gives: cell_new(false) })];
+  [body(Share { tickets: None, parts: None, step: 1, count: count, at: cell_new(0), end: cell_new(count), gives: cell_new(false) })]
 }
 
 // The tickets of `count` items in a pipe, and a pipe for the offers. None
@@ -977,10 +977,10 @@ function __shared(count: i32): Option[Share] {
     let _ = parts.w.close();
     return None;
   }
-  return Some(Share {
+  Some(Share {
     tickets: Some(tickets.r), parts: Some(__Link { to: parts.w, from: parts.r }), step: step, count: count, at: cell_new(0), end: cell_new(0),
     gives: cell_new(true),
-  });
+  })
 }
 
 // Starts `more` workers and runs `body` in the caller after the last one.
@@ -1001,7 +1001,7 @@ function __divide_from[T: Send](more: i32, s: Share, body: (Share) => T): T[] {
       __fd_close(l.from.fd);
     }
   }
-  return [own_result];
+  [own_result]
 }
 ```
 
@@ -1069,7 +1069,7 @@ pub function (o: Outbox) cancelled(): bool {
   // The end message is the last one that the worker reads.
   o.last.set(__pool_read(l.from).is_none());
   o.stop.set(true);
-  return true;
+  true
 }
 
 /// One worker that keeps a state and serves one request at a time. The
@@ -1094,11 +1094,11 @@ pub function service[S](send start: () => own S, send handle: (own S, u8[], Outb
     }
   }
   let first = fns.start;
-  return Service { slot: None, busy: false, gone: None, inline: Some(__inline_of(first(), fns.handle)), ready: [] };
+  Service { slot: None, busy: false, gone: None, inline: Some(__inline_of(first(), fns.handle)), ready: [] }
 }
 
 function __inline_of[S](own state: S, handle: (own S, u8[], Outbox) => own S): __Inline {
-  return __Inline { run: once (input: u8[], box: Outbox): __Inline => __inline_of(handle(state, input, box), handle) };
+  __Inline { run: once (input: u8[], box: Outbox): __Inline => __inline_of(handle(state, input, box), handle) }
 }
 
 // The loop of the worker of a service, until the end message.
@@ -1124,26 +1124,26 @@ function __service_serve[S](from: Reader, to: Writer, start: () => own S, handle
 
 /// True from a request to the read of its `End`.
 pub function (s: Service) busy(): bool {
-  return s.busy;
+  s.busy
 }
 
 /// The number of the process of the worker. None on an engine with no
 /// processes, and after the worker ended.
 pub function (s: Service) pid(): Option[i32] {
-  return match s.slot {
+  match s.slot {
     Some(slot) => Some(slot.pid),
     None => None,
-  };
+  }
 }
 
 /// The descriptor that becomes readable when the service has an event, for
 /// a wait on many services. It is -1 on an engine with no processes, and
 /// after the worker ended.
 pub function (s: Service) event_fd(): i32 {
-  return match s.slot {
+  match s.slot {
     Some(slot) => slot.from.fd,
     None => -1,
-  };
+  }
 }
 
 /// Gives `input` to the worker as a request. The service must not be busy.
@@ -1163,7 +1163,7 @@ pub function (own s: Service) request(input: u8[]): Service {
   if !__pool_write(slot.to, one.concat(input)) {
     return __service_reaped(s);
   }
-  return Service { ...s, busy: true };
+  Service { ...s, busy: true }
 }
 
 // A request on an engine with no processes: the handler runs here, and
@@ -1181,7 +1181,7 @@ function __service_inline(own s: Service, input: u8[]): Service {
   for part in box.kept.get() {
     ready = ready.append(Part(part));
   }
-  return Service { slot: None, busy: true, gone: gone, inline: Some(after), ready: ready.append(End) };
+  Service { slot: None, busy: true, gone: gone, inline: Some(after), ready: ready.append(End) }
 }
 
 // The service after its worker ended: no pipes, and the status of the
@@ -1194,7 +1194,7 @@ function __service_reaped(own s: Service): Service {
   };
   let _ = slot.to.close();
   let _ = slot.from.close();
-  return Service { slot: None, busy: false, gone: Some(__wait_worker(slot.pid)), inline: None, ready: ready };
+  Service { slot: None, busy: false, gone: Some(__wait_worker(slot.pid)), inline: None, ready: ready }
 }
 
 /// Asks the handler to stop the request. The handler sees it at its next
@@ -1211,26 +1211,26 @@ pub function (own s: Service) cancel(): Service {
   if !__pool_write(slot.to, zero) {
     return __service_reaped(s);
   }
-  return s;
+  s
 }
 
 /// The next event of the service. The call does not wait: with no event to
 /// read, it returns `Nothing`.
 pub function (own s: Service) poll(): (Service, Event) {
-  return __service_event(s, 0);
+  __service_event(s, 0)
 }
 
 /// The next event of the service. The call waits for it. A service that is
 /// not busy has no event to wait for, and the call returns `Nothing`, or
 /// `Gone` when its worker ended.
 pub function (own s: Service) wait(): (Service, Event) {
-  return __service_event(s, -1);
+  __service_event(s, -1)
 }
 
 /// The next event of the service. The call waits `ms` milliseconds for it
 /// at most, and then returns `Nothing`. A signal can end the wait early.
 pub function (own s: Service) wait_for(ms: i32): (Service, Event) {
-  return __service_event(s, ms.max(0));
+  __service_event(s, ms.max(0))
 }
 
 // True when the pipe `fd` has a message or is at its end. A timeout below
@@ -1240,7 +1240,7 @@ function __service_readable(fd: i32, timeout: i32): bool {
   while hit < 0 && timeout < 0 {
     hit = poll([fd], timeout);
   }
-  return hit >= 0;
+  hit >= 0
 }
 
 function __service_event(own s: Service, timeout: i32): (Service, Event) {
@@ -1274,19 +1274,19 @@ function __service_event(own s: Service, timeout: i32): (Service, Event) {
   if message.len() > 0 && message[0] == 1 as u8 {
     return (s, Part(message.drop(1)));
   }
-  return (Service { ...s, busy: false }, End);
+  (Service { ...s, busy: false }, End)
 }
 
 /// Ends the worker after the request that it has, and waits for it.
 /// Returns the status of its process, or 0 on an engine with no processes.
 pub function (own s: Service) close(): i32 {
-  return __service_end(s, false);
+  __service_end(s, false)
 }
 
 /// Stops the worker at once, and waits for it. Use it for a worker that
 /// does not answer. Returns the status of its process.
 pub function (own s: Service) stop(): i32 {
-  return __service_end(s, true);
+  __service_end(s, true)
 }
 
 function __service_end(own s: Service, kill: bool): i32 {
@@ -1301,7 +1301,7 @@ function __service_end(own s: Service, kill: bool): i32 {
   }
   let _ = slot.to.close();
   let _ = slot.from.close();
-  return __wait_worker(slot.pid);
+  __wait_worker(slot.pid)
 }
 ```
 
@@ -1316,7 +1316,7 @@ function __wait_worker(pid: i32): i32 {
   while status == -4 {
     status = proc_waitpid(pid);
   }
-  return status;
+  status
 }
 ```
 
@@ -1371,7 +1371,7 @@ pub struct Inline { roots: Cell[i64[]] }
 
 pub function inline(): Inline {
   let none: i64[] = [];
-  return Inline { roots: cell_new(none) };
+  Inline { roots: cell_new(none) }
 }
 
 // exit_status gives the status that an `exit` ends the program with. The
@@ -1385,7 +1385,7 @@ pub function exit_status(code: i32): i32 {
     }
   }
   eprint("worker: the worker exited with status " + code.to_string() + " and no result");
-  return 134;
+  134
 }
 
 impl Scheduler for Inline {
@@ -1399,10 +1399,10 @@ impl Scheduler for Inline {
     }
     let roots: i64[] = self.roots.get();
     self.roots.set(roots.append(root as i64));
-    return roots.len();
+    roots.len()
   }
   function (self: Inline) finish(index: i32): usize {
-    return self.roots.get()[index] as usize;
+    self.roots.get()[index] as usize
   }
 }
 ```
@@ -1415,7 +1415,7 @@ Runs `body` as a worker of scheduler `s`. The thunk the scheduler gets wraps the
 <<11 pub function spawn_on[T: Send](s: Scheduler, send body: () => T): Worker[T]>>=
 /// Runs `body` as a worker of `s`, and returns the handle that `join` takes.
 pub function spawn_on[T: Send](s: dyn Scheduler, send body: () => T): Worker[T] {
-  return __spawn_on(s, body);
+  __spawn_on(s, body)
 }
 
 function __spawn_on[T: Send](s: dyn Scheduler, own body: () => T): Worker[T] {
@@ -1425,7 +1425,7 @@ function __spawn_on[T: Send](s: dyn Scheduler, own body: () => T): Worker[T] {
     }
   };
   let index = s.admit(run);
-  return Worker { sched: Some(s), index: index, pid: 0, region: 0i64, size: 0i64, ended: -1 };
+  Worker { sched: Some(s), index: index, pid: 0, region: 0i64, size: 0i64, ended: -1 }
 }
 ```
 

@@ -58,7 +58,7 @@ function say(r: Run, text: string): () {
 // complain(): a message, and exit code 1.
 function complain(r: Run, text: string): Run {
   say(r, text);
-  return Run { ...r, ret: 1 };
+  Run { ...r, ret: 1 }
 }
 
 // The text of strerror() for an I/O error.
@@ -89,7 +89,7 @@ function error_text(e: IoError): string {
 }
 
 function fatal(what: string, name: string, e: IoError): gz.Fail {
-  return gz.Fail { why: what + " error on " + name + " (" + error_text(e) + ")", code: errno.of(e) };
+  gz.Fail { why: what + " error on " + name + " (" + error_text(e) + ")", code: errno.of(e) }
 }
 
 // The processes of a compression: -p, or one for each CPU.
@@ -101,20 +101,20 @@ function procs(o: gz.Options): i32 {
   if n < 1 {
     return 8;
   }
-  return n;
+  n
 }
 
 // readn(): up to `n` bytes, fewer only at the end of the input.
 function readn(rd: Reader, n: i32, path: string): Result[u8[], gz.Fail] {
-  return match io.read_up_to(rd, n) {
+  match io.read_up_to(rd, n) {
     Ok(bytes) => Ok(bytes),
     Err(e) => Err(fatal("read", path, e)),
-  };
+  }
 }
 
 function settings(o: gz.Options): layout.Settings {
   let zopts = zopfli.Options { iterations: o.iterations, blocksplitting: o.blocksplitting, maxblocks: o.maxsplits };
-  return layout.Settings { level: o.level, strategy: o.strategy, block: o.block, rsync: o.rsync, setdict: o.setdict, zopts: zopts };
+  layout.Settings { level: o.level, strategy: o.strategy, block: o.block, rsync: o.rsync, setdict: o.setdict, zopts: zopts }
 }
 
 // The check of the input so far: CRC-32, or Adler-32 for zlib.
@@ -126,7 +126,7 @@ struct Check {
 }
 
 function new_check(zlib: bool): Check {
-  return Check { crc: 0u32, adler: 1u32, zlib: zlib, ulen: 0i64 };
+  Check { crc: 0u32, adler: 1u32, zlib: zlib, ulen: 0i64 }
 }
 
 // The check of one chunk of the input alone.
@@ -134,7 +134,7 @@ function chunk_check(zlib: bool, chunk: [u8]): u32 {
   if zlib {
     return zd.adler32_update(1u32, chunk);
   }
-  return crc32.new().update(chunk).finish();
+  crc32.new().update(chunk).finish()
 }
 
 // The check of the input so far, then `len` bytes whose own check is `value`.
@@ -142,7 +142,7 @@ function check_add(c: Check, value: u32, len: i32): Check {
   if c.zlib {
     return Check { ...c, adler: gz.crc_combine(c.adler, value, len as i64, true), ulen: c.ulen + len as i64 };
   }
-  return Check { ...c, crc: gz.crc_combine(c.crc, value, len as i64, false), ulen: c.ulen + len as i64 };
+  Check { ...c, crc: gz.crc_combine(c.crc, value, len as i64, false), ulen: c.ulen + len as i64 }
 }
 
 function check_of(c: Check, chunk: u8[]): Check {
@@ -152,7 +152,7 @@ function check_of(c: Check, chunk: u8[]): Check {
   // finish() complements the running IEEE register. Resume it for this chunk.
   let running = crc32.Crc32 { crc: c.crc ^ 0xffffffffu32, len: c.ulen as u64 };
   let next = running.update(chunk);
-  return Check { ...c, crc: next.finish(), ulen: next.byte_count() as i64 };
+  Check { ...c, crc: next.finish(), ulen: next.byte_count() as i64 }
 }
 
 function header(r: Run, name: Option[string], mtime: i64, dos: i64): (Run, u8[]) {
@@ -166,7 +166,7 @@ function header(r: Run, name: Option[string], mtime: i64, dos: i64): (Run, u8[])
   if o.form == 2 {
     return (r, gz.zip_header(zip_name(o, name), mtime, dos));
   }
-  return (r, gz.gzip_header(name, mtime, o.level, o.comment));
+  (r, gz.gzip_header(name, mtime, o.level, o.comment))
 }
 
 function trailer(r: Run, name: Option[string], mtime: i64, dos: i64, c: Check, clen: i64, head: i64): u8[] {
@@ -178,7 +178,7 @@ function trailer(r: Run, name: Option[string], mtime: i64, dos: i64, c: Check, c
   if o.form == 2 {
     return gz.zip_trailer(zip_name(o, name), mtime, dos, o.comment, crc, c.ulen, clen, head);
   }
-  return gz.gzip_trailer(crc, c.ulen);
+  gz.gzip_trailer(crc, c.ulen)
 }
 
 function put(w: Writer, bytes: u8[], outf: string): Result[(), gz.Fail] {
@@ -203,7 +203,7 @@ struct Written {
 // does not count the output of zopfli there, so the zip entry of -11 -p 1
 // has a compressed length of zero.
 function single_clen(s: layout.Settings, bytes: u8[]): i64 {
-  return if s.level > 9 { 0i64 } else { bytes.len() as i64 };
+  if s.level > 9 { 0i64 } else { bytes.len() as i64 }
 }
 
 // single_compress: one deflate stream, a block at a time.
@@ -225,7 +225,7 @@ function single_to(s: layout.Settings, rd: Reader, w: Writer, path: string, outf
     }
     cur = next;
   }
-  return Ok(Written { check: c, clen: clen });
+  Ok(Written { check: c, clen: clen })
 }
 
 // The input of parallel_compress that no job has yet: the next job, read
@@ -282,7 +282,7 @@ function take(own f: Feed, rd: Reader, size: i32, setdict: bool, path: string): 
     }
   }
   let feed = Feed { next: next, dict: dict, eof: next.len() < size, failed: failed };
-  return Taken { feed: feed, dict: f.dict, cur: cur, more: more };
+  Taken { feed: feed, dict: f.dict, cur: cur, more: more }
 }
 
 // A job as the bytes that a worker of the pool reads: the dictionary, the
@@ -296,7 +296,7 @@ function job_bytes(t: Taken): u8[] {
   packet = __bytes_into(packet, n, t.cur, 0, t.cur.len());
   packet = packet.with(end, n as u8).with(end + 1, (n >> 8) as u8);
   packet = packet.with(end + 2, (n >> 16) as u8).with(end + 3, (n >> 24) as u8);
-  return packet.with(end + 4, if t.more { 1 as u8 } else { 0 as u8 });
+  packet.with(end + 4, if t.more { 1 as u8 } else { 0 as u8 })
 }
 
 // A worker compresses the job and takes the check of its input, so the
@@ -310,7 +310,7 @@ function run_job(s: layout.Settings, zlib: bool, job: u8[]): u8[] {
   let out = layout.blocks(s, job, dlen, end, more);
   let len = end - dlen;
   let c = check as i64;
-  return out.concat([(c & 255i64) as u8, (c >> 8i64 & 255i64) as u8, (c >> 16i64 & 255i64) as u8, (c >> 24i64 & 255i64) as u8, (len & 255) as u8, (len >> 8 & 255) as u8, (len >> 16 & 255) as u8, (len >> 24 & 255) as u8]);
+  out.concat([(c & 255i64) as u8, (c >> 8i64 & 255i64) as u8, (c >> 16i64 & 255i64) as u8, (c >> 24i64 & 255i64) as u8, (len & 255) as u8, (len >> 8 & 255) as u8, (len >> 16 & 255) as u8, (len >> 24 & 255) as u8])
 }
 
 // The output of run_job as a JobOut.
@@ -318,7 +318,7 @@ function job_out(own raw: u8[]): JobOut {
   let end = raw.len() - 8;
   let check = gz.le32_of(raw, end);
   let len = gz.le32_of(raw, end + 4) as i32;
-  return JobOut { bytes: raw.truncate(end), len: len, check: check };
+  JobOut { bytes: raw.truncate(end), len: len, check: check }
 }
 
 function index_of(xs: i32[], x: i32): i32 {
@@ -327,13 +327,13 @@ function index_of(xs: i32[], x: i32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // Finished jobs are found by ticket, so their waiting order is immaterial.
 function remove_finished[T](own xs: T[], at: i32): T[] {
   let last = xs.len() - 1;
-  return xs.swap(at, last).truncate(last);
+  xs.swap(at, last).truncate(last)
 }
 
 // parallel_compress: a job for each `layout.job_size` bytes of the input, each with
@@ -415,7 +415,7 @@ function parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer, path
   if let Some(e) = feed.failed {
     return Err(e);
   }
-  return Ok(Written { check: check, clen: clen });
+  Ok(Written { check: check, clen: clen })
 }
 
 // The input of -R: the check of the input so far and the first read error.
@@ -459,12 +459,12 @@ function rsync_put(w: Writer, bytes: u8[], outf: string, s: layout.Settings, inp
     return false;
   }
   out.set(RsyncOut { ...o, clen: o.clen + single_clen(s, bytes) });
-  return true;
+  true
 }
 
 function rsync_input(c0: Check): RsyncIn {
   let none: Option[gz.Fail] = None;
-  return RsyncIn { err: cell_new(none), check: cell_new(c0) };
+  RsyncIn { err: cell_new(none), check: cell_new(c0) }
 }
 
 // single_compress with -R, which reads the input in blocks.
@@ -479,7 +479,7 @@ function rsync_single_to(s: layout.Settings, rd: Reader, w: Writer, path: string
   if let Some(e) = out.get().failed {
     return Err(e);
   }
-  return Ok(Written { check: inp.check.get(), clen: out.get().clen });
+  Ok(Written { check: inp.check.get(), clen: out.get().clen })
 }
 
 // A run of the jobs of -R for one worker of the pool: the input from the 32
@@ -494,7 +494,7 @@ struct RsyncGroup {
 
 function put32_at(own b: u8[], at: i32, v: i32): u8[] {
   b = b.with(at, (v & 255) as u8).with(at + 1, (v >> 8 & 255) as u8);
-  return b.with(at + 2, (v >> 16 & 255) as u8).with(at + 3, (v >> 24 & 255) as u8);
+  b.with(at + 2, (v >> 16 & 255) as u8).with(at + 3, (v >> 24 & 255) as u8)
 }
 
 // The jobs of -R up to `size` bytes, or to the last job.
@@ -538,7 +538,7 @@ function rsync_group(s: layout.Settings, own g0: layout.RsyncJobs, own l0: layou
   packet = put32_at(packet, at + 4, jobs.len());
   packet = packet.with(at + 8, if last { 0 as u8 } else { 1 as u8 });
   let keep = if g.ns > layout.DICT as i64 { g.ns - layout.DICT as i64 } else { 0i64 };
-  return (g, layout.lazy_forget(l, keep), RsyncGroup { packet: packet, last: last });
+  (g, layout.lazy_forget(l, keep), RsyncGroup { packet: packet, last: last })
 }
 
 // A worker of -R compresses the jobs of a packet of rsync_group. The jobs
@@ -561,7 +561,7 @@ function run_rsync_group(s: layout.Settings, packet: u8[]): u8[] {
     }
     jobs = jobs.append(layout.Job { from: from, len: len, lens: lens });
   }
-  return layout.run_group(s, packet, jobs, more);
+  layout.run_group(s, packet, jobs, more)
 }
 
 // parallel_compress with -R: the jobs end after the last hash hit in the
@@ -635,7 +635,7 @@ function rsync_parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer
   if let Some(e) = failed {
     return Err(e);
   }
-  return Ok(Written { check: inp.check.get(), clen: clen });
+  Ok(Written { check: inp.check.get(), clen: clen })
 }
 
 // The name in the header: the name of a file without its directory, for -N
@@ -644,7 +644,7 @@ function header_name(o: gz.Options, src: Source): Option[string] {
   if (o.headis & 1) != 0 && src.st.is_some() {
     return Some(gz.justname(src.path));
   }
-  return None;
+  None
 }
 
 // The compression of the input that `rd` streams: the header, the deflate
@@ -676,7 +676,7 @@ function compress_to(r0: Run, src: Source, rd: Reader, w: Writer, outf: string):
     single_to(s, rd, w, src.path, outf, c)?
   };
   put(w, trailer(r, name, src.mtime, dos, done.check, done.clen, head.len() as i64), outf)?;
-  return Ok(r);
+  Ok(r)
 }
 
 // A streamed compression to the standard output or to `outf`. A file that
@@ -742,7 +742,7 @@ function input_size(src: Source): i64 {
       return st.size;
     }
   }
-  return -1i64;
+  -1i64
 }
 
 // Listing rows are stdio output. A failed write leaves the input status alone.
@@ -758,7 +758,7 @@ function listing_writer(): ListingOutput {
       cap = st.blksize as i32;
     }
   }
-  return ListingOutput { h: buf_new(cap), cap: cap };
+  ListingOutput { h: buf_new(cap), cap: cap }
 }
 
 function write_listing(r: Run, bytes: u8[]): () {
@@ -781,7 +781,7 @@ function write_listing(r: Run, bytes: u8[]): () {
 
 function print_listing(r: Run): Run {
   write_listing(r, r.listing.text);
-  return Run { ...r, listing: gz.Listing { ...r.listing, text: [] } };
+  Run { ...r, listing: gz.Listing { ...r.listing, text: [] } }
 }
 
 // pigz seeks for zlib and LZW. For gzip it seeks only when the 32 KiB
@@ -799,7 +799,7 @@ function listing_tail(src: Source, own f: gz.Feed, h: gz.Header): Result[(i64, u
       }
     }
   }
-  return gz.tail_of(f, 8);
+  gz.tail_of(f, 8)
 }
 
 // list_info(): one line for the input from its header and trailer.
@@ -833,7 +833,7 @@ function list_info(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Ru
   let check = gz.le32_of(tail, 0);
   let len = gz.le32_of(tail, 4) as i64;
   r = Run { ...r, listing: gz.show_info(r.listing, o, src.path, h.name, h.stamp, r.clock, h.form, h.method, check, rest - 8i64, len, false, h.comment) };
-  return Ok(print_listing(r));
+  Ok(print_listing(r))
 }
 
 function list_refusal(method: i32, path: string): string {
@@ -843,7 +843,7 @@ function list_refusal(method: i32, path: string): string {
   if method == -1 {
     return path + " empty";
   }
-  return path + " unrecognized format";
+  path + " unrecognized format"
 }
 
 // The listing lines of a test with -l: one for each member, and a total
@@ -879,7 +879,7 @@ function list_members(r: Run, src: Source, h: gz.Header, d: gz.Decoded, method: 
   }
   let l = gz.Listing { first: first, text: buf_take_bytes(rows) };
   buf_free(rows);
-  return print_listing(Run { ...r, listing: l });
+  print_listing(Run { ...r, listing: l })
 }
 
 // The input of `path` and its status, or None after the message that skips
@@ -901,7 +901,7 @@ function open_stdin(r: Run): Result[Opened, gz.Fail] {
     }
   }
   let none: Option[FileStat] = None;
-  return Ok(File(r, Source { path: "<stdin>", reader: Some(stdin()), st: none, mtime: mtime }));
+  Ok(File(r, Source { path: "<stdin>", reader: Some(stdin()), st: none, mtime: mtime }))
 }
 
 // The name of the input and its lstat(). A decompression of a name that
@@ -920,7 +920,7 @@ function looked_up(o: gz.Options, path: string): (string, Result[FileStat, IoErr
       return (path, next);
     }
   }
-  return (path, looked);
+  (path, looked)
 }
 
 // The message that skips a file of the wrong kind, or "".
@@ -934,7 +934,7 @@ function wrong_kind(o: gz.Options, inf: string, kind: u32): string {
   if kind == S_IFDIR && !o.recurse {
     return "skipping: " + inf + " is a directory";
   }
-  return "";
+  ""
 }
 
 // It keeps the branches of process() of pigz in their order, to check against it.
@@ -1041,7 +1041,7 @@ function convert(r: Run, own src: Source): Result[Run, gz.Fail] {
       let _ = rd.close();
     }
   }
-  return done;
+  done
 }
 
 // It keeps the branches of process() of pigz in their order, to check against it.
@@ -1058,7 +1058,7 @@ function decode_convert(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
   if o.decode == 2 {
     return tested(r, src, f, h);
   }
-  return decode_output(r, src, f, h);
+  decode_output(r, src, f, h)
 }
 
 // A test, with the listing of -l.
@@ -1071,7 +1071,7 @@ function tested(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run,
   if d.warning.len() > 0 {
     r = complain(r, d.warning);
   }
-  return Ok(Run { ...r, o: gz.Options { ...r.o, keep: r.o.keep || d.keep } });
+  Ok(Run { ...r, o: gz.Options { ...r.o, keep: r.o.keep || d.keep } })
 }
 
 // The decompression of the input, with the output to `out` as it decodes.
@@ -1083,7 +1083,7 @@ function decoded(r: Run, own f: gz.Feed, h: gz.Header, path: string, out: (u8[])
     return gz.unlzw(gz.Feed { ...f, at: h.next }, path, out);
   }
   gz.copy_rest(f, out)?;
-  return Ok(gz.Decoded { members: [], error: "", warning: "", keep: false, comment: None });
+  Ok(gz.Decoded { members: [], error: "", warning: "", keep: false, comment: None })
 }
 
 // Where the output goes.
@@ -1105,7 +1105,7 @@ function destination(r: Run, src: Source, h: gz.Header): Result[Dest, gz.Fail] {
   if lstat(outf).is_ok() && !o.force && !overwrite(r, outf) {
     return Ok(Refused(complain(r, "skipping: " + outf + " exists")));
   }
-  return Ok(ToFile(outf));
+  Ok(ToFile(outf))
 }
 
 // The rest of process() for a compression: write the output to the
@@ -1137,12 +1137,12 @@ function output(r0: Run, own input: Source): Result[Run, gz.Fail] {
   if to_stdout {
     return Ok(r);
   }
-  return finish(r, src, h, outf);
+  finish(r, src, h, outf)
 }
 
 // The output of a decompression to `w`.
 function sink(w: Writer, outf: string): (u8[]) => Result[(), gz.Fail] {
-  return (b: u8[]): Result[(), gz.Fail] => put(w, b, outf);
+  (b: u8[]): Result[(), gz.Fail] => put(w, b, outf)
 }
 
 // The rest of process() for a decompression. The output goes to the
@@ -1212,7 +1212,7 @@ function decode_output(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
   if to_stdout {
     return Ok(r);
   }
-  return finish(r, src, h, outf);
+  finish(r, src, h, outf)
 }
 
 // The question of pigz when the output exists and the standard input is a
@@ -1238,7 +1238,7 @@ function overwrite(r: Run, outf: string): bool {
       first = false;
     }
   }
-  return accept;
+  accept
 }
 
 // The end of process() for an output file: copymeta(), then the removal of
@@ -1261,7 +1261,7 @@ function finish(r0: Run, src: Source, h: gz.Header, outf: string): Result[Run, g
   if o.decode != 0 && (o.headis & 2) != 0 && h.stamp != 0i64 {
     let _ = filetime.set_with(outf, h.stamp, 0i64, h.stamp, 0i64, 0);
   }
-  return Ok(r);
+  Ok(r)
 }
 
 // copymeta(): the mode, the owner and the times of a regular file `from`,
@@ -1289,7 +1289,7 @@ function recurse(r0: Run, dir: string): Result[Run, gz.Fail] {
     let name = unsafe { string_from_bytes_unchecked(bytes) };
     r = process(r, Some(base + name))?;
   }
-  return Ok(r);
+  Ok(r)
 }
 
 function run_all(r0: Run): Result[Run, gz.Fail] {
@@ -1306,7 +1306,7 @@ function run_all(r0: Run): Result[Run, gz.Fail] {
     r = process(r, path)?;
     done += 1;
   }
-  return Ok(r);
+  Ok(r)
 }
 
 // The options of GZIP and then of PIGZ in the environment, then those of
@@ -1322,7 +1322,7 @@ function environment(o0: gz.Options, prog: string): gz.Parsed {
       o = next;
     }
   }
-  return gz.Run(gz.by_name(o, prog));
+  gz.Run(gz.by_name(o, prog))
 }
 
 // What a parse that stops gives: the exit code after its message or text.
@@ -1400,5 +1400,5 @@ function main(): i32 {
     }
     buf_free(w.h);
   }
-  return status;
+  status
 }

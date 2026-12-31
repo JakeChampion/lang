@@ -14,7 +14,7 @@ function suffix_seconds(b: i32): i64 {
   if b == 100 {
     return 86400 as i64;
   }
-  return 0 as i64;
+  0 as i64
 }
 
 pub function parse(f: ld.Format, s: string): Option[ld.LD] {
@@ -45,7 +45,7 @@ pub function parse(f: ld.Format, s: string): Option[ld.LD] {
   if scale == 1 as i64 {
     return Some(r.v);
   }
-  return Some(f.mul(r.v, f.from_i64(scale)));
+  Some(f.mul(r.v, f.from_i64(scale)))
 }
 
 pub function nanos_ceil(f: ld.Format, seconds: ld.LD): Option[i64] {
@@ -53,7 +53,7 @@ pub function nanos_ceil(f: ld.Format, seconds: ld.LD): Option[i64] {
     return None;
   }
   let ns = f.mul(seconds, f.from_i64(1000000000 as i64));
-  return f.round_to_int(ns, ld.round_up()).as_i64();
+  f.round_to_int(ns, ld.round_up()).as_i64()
 }
 
 pub function sleep_seconds(f: ld.Format, seconds: ld.LD): () {

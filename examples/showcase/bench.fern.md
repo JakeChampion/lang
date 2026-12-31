@@ -37,7 +37,7 @@ import "std/clock";
 pub struct State { last: Cell[i64] }
 
 pub function state(): State {
-  return State { last: cell_new(0i64) };
+  State { last: cell_new(0i64) }
 }
 
 function admit(state: State): Result[i64, http.HttpError] {
@@ -47,11 +47,11 @@ function admit(state: State): Result[i64, http.HttpError] {
     return Err(http.fail(429, "Another benchmark ran a moment ago. Try again in two seconds."));
   }
   state.last.set(now);
-  return Ok(now);
+  Ok(now)
 }
 
 function rounds(budget: i32, size: i32, most: i32): i32 {
-  return (budget / size).max(1).min(most);
+  (budget / size).max(1).min(most)
 }
 ```
 
@@ -79,12 +79,12 @@ pub function json_bench(state: State, req: HttpRequest): Result[HttpResponse, ht
   let middle = clock.monotonic_nanos();
   let tape = measure.parse_tape(text, count);
   let ended = clock.monotonic_nanos();
-  return Ok(http.json_of(JsonResult {
+  Ok(http.json_of(JsonResult {
     bytes: text.len(),
     checksum: measure.checksum(text.bytes()),
     tree: Timing { rounds: count, ns: middle - started, values: tree },
     tape: Timing { rounds: count, ns: ended - middle, values: tape },
-  }).with_header("Cache-Control", "no-store"));
+  }).with_header("Cache-Control", "no-store"))
 }
 ```
 
@@ -118,7 +118,7 @@ pub function compress_bench(state: State, req: HttpRequest): Result[HttpResponse
     let ended = clock.monotonic_nanos();
     codecs = codecs.append(Codec { name: names[codec], bytes: packed.len(), rounds: count, encode_ns: middle - started, decode_ns: ended - middle, lossless: decoded == sum });
   }
-  return Ok(http.json_of(CompressResult { bytes: log.len(), checksum: sum, codecs: codecs }).with_header("Cache-Control", "no-store"));
+  Ok(http.json_of(CompressResult { bytes: log.len(), checksum: sum, codecs: codecs }).with_header("Cache-Control", "no-store"))
 }
 ```
 
@@ -147,14 +147,14 @@ pub function exchange(req: HttpRequest): Result[HttpResponse, http.HttpError] {
   };
   let text = "Hello from native Fern. Only the holder of this session key can read this message.".bytes();
   let answer = handshake.reply(ek, client_x, rand.bytes(32), rand.bytes(32), rand.bytes(12), text).map_err((e: string): http.HttpError => http.fail(400, e))?;
-  return Ok(http.json_of(Answer {
+  Ok(http.json_of(Answer {
     ciphertext: hex.encode(answer.ciphertext),
     x: hex.encode(answer.server_x),
     confirmation: hex.encode(answer.confirmation),
     nonce: hex.encode(answer.nonce),
     sealed: hex.encode(answer.sealed),
     server_us: (clock.monotonic_nanos() - started) / 1000,
-  }).with_header("Cache-Control", "no-store"));
+  }).with_header("Cache-Control", "no-store"))
 }
 ```
 
@@ -193,7 +193,7 @@ pub function image_bench(state: State, req: HttpRequest): Result[HttpResponse, h
   if png.len() == 0 {
     return Err(http.fail(500, "The image pipeline rejected its input."));
   }
-  return Ok(http.json_of(ImageResult {
+  Ok(http.json_of(ImageResult {
     width: target,
     height: out_height,
     png_bytes: png.len(),
@@ -202,6 +202,6 @@ pub function image_bench(state: State, req: HttpRequest): Result[HttpResponse, h
     resize_ns: resized - sampled,
     tone_ns: colored - resized,
     encode_ns: encoded - colored,
-  }).with_header("Cache-Control", "no-store"));
+  }).with_header("Cache-Control", "no-store"))
 }
 ```

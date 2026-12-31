@@ -34,7 +34,7 @@ const OPEN_MILLIS: i32 = 10000;
 function usage(): i32 {
   eprint("usage: remote_host ADDRESS PORT STORE [SESSIONS [INTERFACE]]");
   eprint("       remote_host forget STORE");
-  return 2;
+  2
 }
 
 // Prints the invite as a line of text and as a QR code.
@@ -118,5 +118,5 @@ function main(): i32 {
     }
   });
   capture.close(c);
-  return code;
+  code
 }

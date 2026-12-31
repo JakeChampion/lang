@@ -107,11 +107,11 @@ function help_text(): string {
   out += "  -x, --exit                 stop when a command line is too long\n";
   out += "      --help                 display this help and exit\n";
   out += "      --version              output version information and exit\n";
-  return out;
+  out
 }
 
 function options(): gnu.Opt[] {
-  return [
+  [
     gnu.flag("0", "null", OPT_NULL),
     gnu.valued("a", "arg-file", OPT_ARG_FILE),
     gnu.valued("d", "delimiter", OPT_DELIM),
@@ -131,7 +131,7 @@ function options(): gnu.Opt[] {
     gnu.flag("x", "exit", OPT_EXIT),
     gnu.valued("P", "max-procs", OPT_PROCS),
     gnu.valued("", "process-slot-var", OPT_SLOT_VAR),
-  ];
+  ]
 }
 
 struct Opts {
@@ -202,7 +202,7 @@ function parse_long(s: string): (i64, bool) {
   if neg {
     v = 0i64 - v;
   }
-  return (v, true);
+  (v, true)
 }
 
 // The value of a numeric option, at least `low`. `letter` names the option
@@ -215,7 +215,7 @@ function count_value(text: string, letter: string, low: i64): i64 {
   if v < low {
     usage_fail("value " + text + " for -" + letter + " option should be >= " + low.to_string());
   }
-  return v;
+  v
 }
 
 // The delimiter of -d: one byte, or an escape that names one.
@@ -248,7 +248,7 @@ function delimiter_of(spec: string): i32 {
     return escape_number(spec, 1, 8);
   }
   fail("Invalid escape sequence " + spec + " in input delimiter specification.", EXIT_USAGE);
-  return 0;
+  0
 }
 
 function digit_value(c: i32): i32 {
@@ -261,7 +261,7 @@ function digit_value(c: i32): i32 {
   if c >= 65 && c <= 70 {
     return c - 55;
   }
-  return 99;
+  99
 }
 
 // strtoul accepts leading whitespace, a sign and an optional hex prefix.
@@ -297,7 +297,7 @@ function escape_number(spec: string, from: i32, base: i32): i32 {
   if i < spec.len() {
     fail("Invalid escape sequence " + spec + " in input delimiter specification; trailing characters " + slice_unchecked(spec, i, spec.len()) + " not recognised.", EXIT_USAGE);
   }
-  return value as i32;
+  value as i32
 }
 
 // The group limit that the option sets, with GNU's warning when it ends
@@ -311,7 +311,7 @@ function set_limit(own o: Opts, kind: i32, name: string): Opts {
     };
     gnu.error("warning: options " + prev + " and " + name + " are mutually exclusive, ignoring previous " + prev + " value");
   }
-  return Opts { ...o, limit: kind };
+  Opts { ...o, limit: kind }
 }
 
 function apply_option(own o: Opts, m: gnu.OptMatch): Opts {
@@ -336,7 +336,7 @@ function apply_option(own o: Opts, m: gnu.OptMatch): Opts {
     let o2 = set_limit(o, LIMIT_REPLACE, "--replace/-I/-i");
     return Opts { ...o2, replace: r, has_replace: true, max_lines: 1i64, max_args: 0i64 };
   }
-  return apply_option2(o, m);
+  apply_option2(o, m)
 }
 
 function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
@@ -392,7 +392,7 @@ function apply_option2(own o: Opts, m: gnu.OptMatch): Opts {
     }
     return Opts { ...o, slot_var: m.value, env: cmdline.without_var(o.env, m.value) };
   }
-  return Opts { ...o, verbose: o.verbose || id == OPT_VERBOSE, interactive: o.interactive || id == OPT_INTERACTIVE, no_empty: o.no_empty || id == OPT_NO_EMPTY, exit_size: o.exit_size || id == OPT_EXIT, open_tty: o.open_tty || id == OPT_TTY, show_limits: o.show_limits || id == OPT_SHOW_LIMITS };
+  Opts { ...o, verbose: o.verbose || id == OPT_VERBOSE, interactive: o.interactive || id == OPT_INTERACTIVE, no_empty: o.no_empty || id == OPT_NO_EMPTY, exit_size: o.exit_size || id == OPT_EXIT, open_tty: o.open_tty || id == OPT_TTY, show_limits: o.show_limits || id == OPT_SHOW_LIMITS }
 }
 
 // ---------------------------------------------------------------------------
@@ -421,19 +421,19 @@ function read_more(own inp: Input): Input {
       return Input { ...inp, buf: [], pos: 0, eof: true, failed: true };
     }
   }
-  return inp;
+  inp
 }
 
 function take(h: usize): string {
   let b = buf_take_bytes(h);
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 // The start of an item that cannot fit. The caller stops the run.
 function long_item(h: usize): Item {
   let text = take(h);
   buf_free(h);
-  return Item { text: text, has: true, line_end: false, end: false, error: "" };
+  Item { text: text, has: true, line_end: false, end: false, error: "" }
 }
 
 // An item of -0 or -d: the bytes up to the delimiter.
@@ -473,17 +473,17 @@ function delimited_item(own inp: Input, delim: i32, cap: i64): (Item, Input) {
     inp = read_more(inp);
     at = if separator < 0 { -1 } else { __memchr_bytes(inp.buf, separator, inp.pos) };
   }
-  return (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp);
+  (Item { text: "", has: false, line_end: false, end: true, error: "" }, inp)
 }
 
 function is_space(c: i32): bool {
-  return c == 32 || c == 9;
+  c == 32 || c == 9
 }
 
 // Arguments passed to an external command end at the first NUL.
 function arg_text(text: string): string {
   let i = __memchr(text, 0, 0);
-  return if i < 0 { text } else { slice_unchecked(text, 0, i).to_owned() };
+  if i < 0 { text } else { slice_unchecked(text, 0, i).to_owned() }
 }
 
 // Read one quoted word, or a whole line when replacing. A blank-separated
@@ -553,7 +553,7 @@ function text_item(own inp: Input, o: Opts, cap: i64): (Item, Input) {
       return (long_item(h), Input { ...inp, pos: pos });
     }
   }
-  return (Item { text: "", has: false, line_end: false, end: true, error: "" }, Input { ...inp, pos: pos });
+  (Item { text: "", has: false, line_end: false, end: true, error: "" }, Input { ...inp, pos: pos })
 }
 
 function next_item(o: Opts, own inp: Input, cap: i64): (Item, Input) {
@@ -599,7 +599,7 @@ function next_item(o: Opts, own inp: Input, cap: i64): (Item, Input) {
       return (Item { text: text, has: !marker, line_end: line_end, end: marker, error: "" }, Input { ...inp, pos: stop + 1, continued: end != 10 });
     }
   }
-  return text_item(inp, o, cap);
+  text_item(inp, o, cap)
 }
 
 // ---------------------------------------------------------------------------
@@ -642,7 +642,7 @@ function shown(argv: string[], printable: [i32]): string {
   }
   let s = take(h);
   buf_free(h);
-  return s;
+  s
 }
 
 // A command may start only after its trace or prompt has been written.
@@ -651,7 +651,7 @@ function write_trace(own run: Run, text: string): Run {
   if let Err(e) = w.write(text) {
     stop(run, "Failed to write to stderr: " + gnu.io_error_text(e), 1);
   }
-  return run;
+  run
 }
 
 // Asks before a command, on the terminal.
@@ -684,7 +684,7 @@ function confirm(own run: Run, argv: string[]): (bool, Run) {
       }
     }
   }
-  return (yes, Run { ...run, tty: tty });
+  (yes, Run { ...run, tty: tty })
 }
 
 // GNU decides from the first byte only after reading the terminating newline.
@@ -708,7 +708,7 @@ function read_confirmation(t: Reader): Result[bool, string] {
       }
     }
   }
-  return Ok(false);
+  Ok(false)
 }
 
 // The status that ends xargs when a command ends with a signal or with
@@ -722,7 +722,7 @@ function abort_status(name: string, res: cmdline.Outcome): i32 {
     gnu.error(name + ": exited with status 255; aborting");
     return EXIT_CHILD_255;
   }
-  return 0;
+  0
 }
 
 // SIGUSR1 and SIGUSR2 add a command to -P and take one away, as in GNU
@@ -742,7 +742,7 @@ function take_usr_signals(own run: Run): (bool, Run) {
   if signal.taken(signals.number("USR2")) && procs > 1i64 {
     procs -= 1i64;
   }
-  return (more, Run { ...run, procs: procs });
+  (more, Run { ...run, procs: procs })
 }
 
 // Waits for the next command to end, and frees its slot. The result is the
@@ -778,7 +778,7 @@ function wait_child(own run0: Run, early: bool, block: bool): (i32, Run) {
       return (-2, run);
     }
   }
-  return (-1, run);
+  (-1, run)
 }
 
 // Children are identified by pid. Each child retains its assigned slot
@@ -793,7 +793,7 @@ function without(own children: Child[], pid: i32): Child[] {
       return children.truncate(last);
     }
   }
-  return children;
+  children
 }
 
 // Collect completed commands. At capacity, wait for the first completion.
@@ -819,7 +819,7 @@ function reap(own run0: Run, wait_first: bool): Run {
       run = Run { ...run, status: EXIT_CHILD_FAILED };
     }
   }
-  return run;
+  run
 }
 
 // GNU reports a pending stdin error at exit. An ordinary child failure exits
@@ -839,7 +839,7 @@ function stream_status(run: Run, code: i32): i32 {
       gnu.error("error closing file: " + gnu.io_error_text(e));
     }
   }
-  return EXIT_USAGE;
+  EXIT_USAGE
 }
 
 // The exit status of xargs, after the commands that still run end. This is
@@ -865,7 +865,7 @@ function finish(own run0: Run, code: i32): i32 {
   if run.status != 0 {
     return run.status;
   }
-  return stream_status(run, code);
+  stream_status(run, code)
 }
 
 // Reports an error and ends xargs after the commands that still run end.
@@ -897,7 +897,7 @@ function free_slot(children: Child[]): i32 {
       return i + j;
     }
   }
-  return n;
+  n
 }
 
 function stdin_mode(o: Opts): i32 {
@@ -907,7 +907,7 @@ function stdin_mode(o: Opts): i32 {
   if o.has_arg_file {
     return cmdline.STDIN_KEEP;
   }
-  return cmdline.STDIN_NULL;
+  cmdline.STDIN_NULL
 }
 
 // Runs one command line, with -t and -p before it.
@@ -945,7 +945,7 @@ function execute(o: Opts, own run0: Run, argv: string[]): Run {
     let code = if err == errno.ENOENT { EXIT_NOT_FOUND } else { EXIT_CANNOT_RUN };
     stop(run, argv[0] + ": " + errno.text(err), code);
   }
-  return Run { ...run, children: run.children.append(Child { pid: pid, slot: slot }) };
+  Run { ...run, children: run.children.append(Child { pid: pid, slot: slot }) }
 }
 
 function flush_args(o: Opts, own run: Run): Run {
@@ -957,7 +957,7 @@ function flush_args(o: Opts, own run: Run): Run {
     argv = argv.append(a);
   }
   let r2 = execute(o, run, argv);
-  return Run { ...r2, args: [], size: r2.base, lines: 0i64 };
+  Run { ...r2, args: [], size: r2.base, lines: 0i64 }
 }
 
 // Adds an item to the waiting command, and runs the command when the item
@@ -990,7 +990,7 @@ function add_item(o: Opts, own run0: Run, it: Item, text: string): Run {
       return flush_args(o, run);
     }
   }
-  return run;
+  run
 }
 
 // The bytes that one input item must stay below. With -I, the name of the
@@ -1002,7 +1002,7 @@ function item_cap(o: Opts, run: Run): i64 {
   if run.ran {
     return run.limit - cmdline.arg_size(run.cmd[0]);
   }
-  return run.limit;
+  run.limit
 }
 
 function run_replace(o: Opts, own run: Run, templates: i32[][], line: string, may_have_nul: bool): Run {
@@ -1034,7 +1034,7 @@ function run_replace(o: Opts, own run: Run, templates: i32[][], line: string, ma
     let filled = cmdline.fill_template(arg, offsets, o.replace.len(), line, length as i32);
     argv = argv.append(if has_nul && offsets.len() > 0 { arg_text(filled) } else { filled });
   }
-  return execute(o, run, argv);
+  execute(o, run, argv)
 }
 
 function show_limits(o: Opts, command: string): Result[(), IoError] {
@@ -1053,7 +1053,7 @@ function show_limits(o: Opts, command: string): Result[(), IoError] {
       out += "Warning: " + command + " will be run at least once.  If you do not want that to happen, then press the interrupt keystroke.\n";
     }
   }
-  return w.write(out);
+  w.write(out)
 }
 
 function open_input(o: Opts): Reader {
@@ -1068,11 +1068,11 @@ function open_input(o: Opts): Reader {
       fail("Cannot open input file " + gnu.quote(o.arg_file) + ": " + gnu.io_error_text(e), 1);
     }
   }
-  return stdin();
+  stdin()
 }
 
 function opts_new(): Opts {
-  return Opts { null: false, delim: -1, arg_file: "", has_arg_file: false, eof: "", has_eof: false, replace: "", has_replace: false, max_lines: 0i64, max_args: 0i64, limit: LIMIT_NONE, max_chars: 0i64, has_max_chars: false, verbose: false, interactive: false, no_empty: false, exit_size: false, procs: 1i64, slot_var: "", env: process.environment(), open_tty: false, show_limits: false };
+  Opts { null: false, delim: -1, arg_file: "", has_arg_file: false, eof: "", has_eof: false, replace: "", has_replace: false, max_lines: 0i64, max_args: 0i64, limit: LIMIT_NONE, max_chars: 0i64, has_max_chars: false, verbose: false, interactive: false, no_empty: false, exit_size: false, procs: 1i64, slot_var: "", env: process.environment(), open_tty: false, show_limits: false }
 }
 
 function main(): i32 {
@@ -1171,5 +1171,5 @@ function run_xargs(): i32 {
     run = execute(o, run, argv2);
   }
   let code = run.status;
-  return finish(run, code);
+  finish(run, code)
 }

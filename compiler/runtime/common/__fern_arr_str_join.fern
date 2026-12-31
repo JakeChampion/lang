@@ -25,5 +25,5 @@ function __fern_arr_str_join(xs: string[], sep: string): string {
     off += le;
     j += 1;
   }
-  return __raw_string(p, size);
+  __raw_string(p, size)
 }

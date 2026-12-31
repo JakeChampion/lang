@@ -49,7 +49,7 @@ struct CacheEntry { node: i32, y: i32, row: pixels.Image }
 struct RowCache { entries: CacheEntry[], bytes: i32, limit: i32, max_entries: i32, stats: RowStats, fused: bool }
 
 pub function default_limits(): Limits {
-  return Limits { max_pixels: 16777216, max_row_bytes: 65536, max_scratch_bytes: 1048576, max_nodes: 16, max_samples: 1048576 };
+  Limits { max_pixels: 16777216, max_row_bytes: 65536, max_scratch_bytes: 1048576, max_nodes: 16, max_samples: 1048576 }
 }
 
 function analyze(graph: Graph, limits: Limits): Result[Cost, PipelineError] {
@@ -135,25 +135,25 @@ function analyze(graph: Graph, limits: Limits): Result[Cost, PipelineError] {
     }
     costs = costs.append(cost);
   }
-  return Ok(costs[costs.len() - 1]);
+  Ok(costs[costs.len() - 1])
 }
 
 pub function solid(width: i32, height: i32, format: pixels.Format, pixel: pixels.Pixel, limits: Limits): Result[Graph, PipelineError] {
   let graph = Graph { nodes: [Node { width: width, height: height, format: format, operation: SolidSource(pixel) }] };
   analyze(graph, limits)?;
-  return Ok(graph);
+  Ok(graph)
 }
 
 pub function from_image(image: pixels.Image, limits: Limits): Result[Graph, PipelineError] {
   let graph = Graph { nodes: [Node { width: image.layout.width, height: image.layout.height, format: image.layout.format, operation: ImageSource(image) }] };
   analyze(graph, limits)?;
-  return Ok(graph);
+  Ok(graph)
 }
 
 pub function from_provider(width: i32, height: i32, format: pixels.Format, provider: ProviderSpec, limits: Limits): Result[Graph, PipelineError] {
   let graph = Graph { nodes: [Node { width: width, height: height, format: format, operation: ProviderSource(provider) }] };
   analyze(graph, limits)?;
-  return Ok(graph);
+  Ok(graph)
 }
 
 pub function nearest(graph: Graph, width: i32, height: i32, limits: Limits): Result[Graph, PipelineError] {
@@ -162,7 +162,7 @@ pub function nearest(graph: Graph, width: i32, height: i32, limits: Limits): Res
   let node = Node { width: width, height: height, format: graph.nodes[parent].format, operation: NearestSource(parent) };
   let output = Graph { nodes: graph.nodes.append(node) };
   analyze(output, limits)?;
-  return Ok(output);
+  Ok(output)
 }
 
 pub function bilinear(graph: Graph, width: i32, height: i32, limits: Limits): Result[Graph, PipelineError] {
@@ -171,55 +171,55 @@ pub function bilinear(graph: Graph, width: i32, height: i32, limits: Limits): Re
   let node = Node { width: width, height: height, format: graph.nodes[parent].format, operation: BilinearSource(parent) };
   let output = Graph { nodes: graph.nodes.append(node) };
   analyze(output, limits)?;
-  return Ok(output);
+  Ok(output)
 }
 
 function output_metadata(graph: Graph): Metadata {
   let node = graph.nodes[graph.nodes.len() - 1];
-  return Metadata { width: node.width, height: node.height, format: node.format };
+  Metadata { width: node.width, height: node.height, format: node.format }
 }
 
 pub function requirements(graph: Graph, limits: Limits): Result[Requirements, PipelineError] {
   let cost = analyze(graph, limits)?;
-  return Ok(Requirements {
+  Ok(Requirements {
     output: output_metadata(graph), row_scratch: cost.scratch as i32, row_samples: cost.samples as i32,
     setup_samples: cost.setup_samples as i32, min_cache: cost.min_cache as i32,
-  });
+  })
 }
 
 pub function metadata(graph: Graph, limits: Limits): Result[Metadata, PipelineError] {
   analyze(graph, limits)?;
-  return Ok(output_metadata(graph));
+  Ok(output_metadata(graph))
 }
 
 pub function required_scratch(graph: Graph, limits: Limits): Result[i32, PipelineError] {
   let cost = analyze(graph, limits)?;
-  return Ok(cost.scratch as i32);
+  Ok(cost.scratch as i32)
 }
 
 pub function required_samples(graph: Graph, limits: Limits): Result[i32, PipelineError] {
   let cost = analyze(graph, limits)?;
-  return Ok(cost.samples as i32);
+  Ok(cost.samples as i32)
 }
 
 pub function required_setup_samples(graph: Graph, limits: Limits): Result[i32, PipelineError] {
   let cost = analyze(graph, limits)?;
-  return Ok(cost.setup_samples as i32);
+  Ok(cost.setup_samples as i32)
 }
 
 pub function required_cache(graph: Graph, limits: Limits): Result[i32, PipelineError] {
   let cost = analyze(graph, limits)?;
-  return Ok(cost.min_cache as i32);
+  Ok(cost.min_cache as i32)
 }
 
 function packed_row(width: i32, format: pixels.Format, limits: Limits): Result[pixels.Image, PipelineError] {
   let row_limits = pixels.Limits { max_pixels: limits.max_pixels, max_bytes: limits.max_row_bytes };
-  return match pixels.create(width, 1, width * pixels.channels(format), format, row_limits) { Ok(v) => Ok(v), Err(e) => Err(Pixel(e)) };
+  match pixels.create(width, 1, width * pixels.channels(format), format, row_limits) { Ok(v) => Ok(v), Err(e) => Err(Pixel(e)) }
 }
 
 function put_pixel(own data: u8[], at: i32, channels: i32, pixel: pixels.Pixel): u8[] {
   data = data.with(at, pixel.r).with(at + 1, pixel.g).with(at + 2, pixel.b);
-  return if channels == 4 { data.with(at + 3, pixel.a) } else { data };
+  if channels == 4 { data.with(at + 3, pixel.a) } else { data }
 }
 
 // Graph analysis validates the source pixel, including opaque alpha for RGB.
@@ -234,7 +234,7 @@ function solid_row(node: Node, pixel: pixels.Pixel, limits: Limits, cancelled: (
     data = put_pixel(data, at, channels, pixel);
     at += channels;
   }
-  return Ok(pixels.Image { layout: layout, data: data });
+  Ok(pixels.Image { layout: layout, data: data })
 }
 
 function fill_row(node: Node, limits: Limits, cancelled: () => bool, sample: (i32) => Result[pixels.Pixel, PipelineError]): Result[pixels.Image, PipelineError] {
@@ -252,7 +252,7 @@ function fill_row(node: Node, limits: Limits, cancelled: () => bool, sample: (i3
     data = put_pixel(data, at, channels, pixel);
     at += channels;
   }
-  return Ok(pixels.Image { layout: layout, data: data });
+  Ok(pixels.Image { layout: layout, data: data })
 }
 
 // analyze checked the source layout and storage. Copy only the visible
@@ -271,14 +271,14 @@ function image_row(image: pixels.Image, y: i32, limits: Limits, cancelled: () =>
     data = __bytes_into(data, at, image.data, source + at, count);
     at += count;
   }
-  return Ok(pixels.Image { layout: layout, data: data });
+  Ok(pixels.Image { layout: layout, data: data })
 }
 
 // image_row, fill_row and provider_row give only packed rows with the width
 // and format of their node.
 function row_pixel(row: pixels.Image, x: i32): pixels.Pixel {
   let channels = pixels.channels(row.layout.format);
-  return pixels.packed_pixel(row.data, x * channels, channels);
+  pixels.packed_pixel(row.data, x * channels, channels)
 }
 
 function render_bilinear(graph: Graph, node: Node, parent: i32, y: i32, limits: Limits, provider: Option[ProviderSession], cache: Option[Cell[RowCache]], cancelled: () => bool): Result[pixels.Image, PipelineError] {
@@ -293,9 +293,9 @@ function render_bilinear(graph: Graph, node: Node, parent: i32, y: i32, limits: 
     let b = row_pixel(first, horizontal.second);
     let c = row_pixel(second, horizontal.first);
     let d = row_pixel(second, horizontal.second);
-    return match resize.interpolate(a, b, c, d, horizontal.weight, axis.weight) { Ok(v) => Ok(v), Err(e) => Err(Pixel(e)) };
+    match resize.interpolate(a, b, c, d, horizontal.weight, axis.weight) { Ok(v) => Ok(v), Err(e) => Err(Pixel(e)) }
   };
-  return fill_row(node, limits, cancelled, sample);
+  fill_row(node, limits, cancelled, sample)
 }
 
 function nearest_chain(graph: Graph, at: i32): NearestChain {
@@ -335,7 +335,7 @@ function nearest_coordinate(graph: Graph, at: i32, root: i32, index: i32, vertic
     mapped = match resize.nearest_index(mapped, from, to) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
     cursor = parent;
   }
-  return Ok(mapped);
+  Ok(mapped)
 }
 
 // The source row is already packed in the output format. Preserve the
@@ -346,7 +346,7 @@ function share_nearest_row(row: pixels.Image, cancelled: () => bool): Result[pix
       return Err(Cancelled);
     }
   }
-  return Ok(row);
+  Ok(row)
 }
 
 function render_nearest_chain(graph: Graph, at: i32, chain: NearestChain, y: i32, limits: Limits, provider: Option[ProviderSession], cache: Option[Cell[RowCache]], cancelled: () => bool): Result[pixels.Image, PipelineError] {
@@ -357,13 +357,13 @@ function render_nearest_chain(graph: Graph, at: i32, chain: NearestChain, y: i32
   }
   let sample = (x: i32): Result[pixels.Pixel, PipelineError] => {
     let source_x = nearest_coordinate(graph, at, chain.root, x, false, cancelled)?;
-    return Ok(row_pixel(row, source_x));
+    Ok(row_pixel(row, source_x))
   };
-  return fill_row(graph.nodes[at], limits, cancelled, sample);
+  fill_row(graph.nodes[at], limits, cancelled, sample)
 }
 
 function fusion_enabled(cache: Option[Cell[RowCache]]): bool {
-  return match cache { None => true, Some(cell) => cell.get().fused };
+  match cache { None => true, Some(cell) => cell.get().fused }
 }
 
 function render_uncached(graph: Graph, at: i32, y: i32, limits: Limits, provider: Option[ProviderSession], cache: Option[Cell[RowCache]], cancelled: () => bool): Result[pixels.Image, PipelineError] {
@@ -395,7 +395,7 @@ function render_uncached(graph: Graph, at: i32, y: i32, limits: Limits, provider
       }
       let sample = (x: i32): Result[pixels.Pixel, PipelineError] => {
         let source_x = match resize.nearest_index(x, input.width, node.width) { Ok(v) => v, Err(e) => { return Err(Pixel(e)); } };
-        return Ok(row_pixel(row, source_x));
+        Ok(row_pixel(row, source_x))
       };
       return fill_row(node, limits, cancelled, sample);
     },
@@ -416,7 +416,7 @@ function cache_get(cache: Option[Cell[RowCache]], at: i32, y: i32): Option[pixel
     }
     cell.set(RowCache { ...state, stats: RowStats { ...state.stats, misses: state.stats.misses + 1 } });
   }
-  return None;
+  None
 }
 
 // Keep the newest two rows per node. Make room under both FIFO limits
@@ -454,7 +454,7 @@ function cache_room(state: RowCache, node: i32, added: i32): RowCache {
       entries = entries.append(entry);
     }
   }
-  return RowCache { ...state, entries: entries, bytes: bytes };
+  RowCache { ...state, entries: entries, bytes: bytes }
 }
 
 function cache_put(cache: Option[Cell[RowCache]], at: i32, y: i32, row: pixels.Image): () {
@@ -512,7 +512,7 @@ function provider_row(row: SourceRow, node: Node, y: i32): Result[pixels.Image, 
   if let Err(e) = pixels.read_pixel(image, 0, 0) {
     return Err(Pixel(e));
   }
-  return Ok(image);
+  Ok(image)
 }
 
 function render_provider(provider: Option[ProviderSession], node: Node, at: i32, y: i32, access: SourceAccess, cancelled: () => bool): Result[pixels.Image, PipelineError] {
@@ -538,7 +538,7 @@ function render_provider(provider: Option[ProviderSession], node: Node, at: i32,
       return Ok(image);
     }
   }
-  return Err(InvalidGraph);
+  Err(InvalidGraph)
 }
 
 function render_node(graph: Graph, at: i32, y: i32, limits: Limits, provider: Option[ProviderSession], cache: Option[Cell[RowCache]], cancelled: () => bool): Result[pixels.Image, PipelineError] {
@@ -550,7 +550,7 @@ function render_node(graph: Graph, at: i32, y: i32, limits: Limits, provider: Op
   }
   let row = render_uncached(graph, at, y, limits, provider, cache, cancelled)?;
   cache_put(cache, at, y, row);
-  return Ok(row);
+  Ok(row)
 }
 
 pub function render_row(graph: Graph, y: i32, limits: Limits, cancelled: () => bool): Result[pixels.Image, PipelineError] {
@@ -566,7 +566,7 @@ pub function render_row(graph: Graph, y: i32, limits: Limits, cancelled: () => b
     return Err(AccessPattern);
   }
   let provider = if cost.providers > 0 { open_provider(graph, cancelled)? } else { None };
-  return render_node(graph, output, y, limits, provider, None, cancelled);
+  render_node(graph, output, y, limits, provider, None, cancelled)
 }
 
 pub function render_rows[E](graph: Graph, first: i32, count: i32, limits: Limits, cache_bytes: i32, cancelled: () => bool, consume: (pixels.Image) => Result[(), E]): Result[RowStats, RowFailure[E]] {
@@ -574,18 +574,18 @@ pub function render_rows[E](graph: Graph, first: i32, count: i32, limits: Limits
     graph, first, count, limits, cache_bytes, cancelled, 0,
     (_state: i32, row: pixels.Image): Result[i32, E] => {
       consume(row)?;
-      return Ok(0);
+      Ok(0)
     },
   )?;
-  return Ok(result.stats);
+  Ok(result.stats)
 }
 
 pub function fold_rows[S, E](graph: Graph, first: i32, count: i32, limits: Limits, cache_bytes: i32, cancelled: () => bool, value: S, consume: (S, pixels.Image) => Result[S, E]): Result[RowFold[S], RowFailure[E]] {
-  return fold_rows_mode(graph, first, count, limits, cache_bytes, false, cancelled, value, consume);
+  fold_rows_mode(graph, first, count, limits, cache_bytes, false, cancelled, value, consume)
 }
 
 pub function fold_rows_fused[S, E](graph: Graph, first: i32, count: i32, limits: Limits, cache_bytes: i32, cancelled: () => bool, value: S, consume: (S, pixels.Image) => Result[S, E]): Result[RowFold[S], RowFailure[E]] {
-  return fold_rows_mode(graph, first, count, limits, cache_bytes, true, cancelled, value, consume);
+  fold_rows_mode(graph, first, count, limits, cache_bytes, true, cancelled, value, consume)
 }
 
 function fold_rows_mode[S, E](graph: Graph, first: i32, count: i32, limits: Limits, cache_bytes: i32, fused: bool, cancelled: () => bool, value: S, consume: (S, pixels.Image) => Result[S, E]): Result[RowFold[S], RowFailure[E]] {
@@ -615,5 +615,5 @@ function fold_rows_mode[S, E](graph: Graph, first: i32, count: i32, limits: Limi
     let row = match render_node(graph, output, first + i, limits, provider, Some(cache), cancelled) { Ok(v) => v, Err(e) => { return Err(GraphFailure(e)); } };
     value = match consume(value, row) { Ok(next) => next, Err(e) => { return Err(ConsumerFailure(e)); } };
   }
-  return Ok(RowFold[S] { value: value, stats: RowStats { ...cache.get().stats, rows: count } });
+  Ok(RowFold[S] { value: value, stats: RowStats { ...cache.get().stats, rows: count } })
 }

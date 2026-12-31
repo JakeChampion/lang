@@ -2,7 +2,7 @@ import "../packages/codecs/png/palette";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function colors(count: i32): u8[] {
@@ -10,7 +10,7 @@ function colors(count: i32): u8[] {
   for i in 0..count {
     output = output.append(i as u8).append((255 - i) as u8).append((i * 37) as u8);
   }
-  return output;
+  output
 }
 
 function bytes(count: i32, value: u8): u8[] {
@@ -18,7 +18,7 @@ function bytes(count: i32, value: u8): u8[] {
   for i in 0..count {
     output = output.append(value);
   }
-  return output;
+  output
 }
 
 function samples(): test.TestOutcome {
@@ -58,7 +58,7 @@ function samples(): test.TestOutcome {
       return test.fail("padding changes output");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function all_entries(): test.TestOutcome {
@@ -85,14 +85,14 @@ function all_entries(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
   let calls = cell_new(0);
   let cancel = (): bool => {
     calls.set(calls.get() + 1);
-    return true;
+    true
   };
   for depth in [-1, 0, 3, 5, 16, 32] {
     if !match palette.prepare(colors(1), [], false, depth, cancel) { Err(palette.Depth) => true, _ => false } {
@@ -117,7 +117,7 @@ function malformed(): test.TestOutcome {
   if !match palette.prepare(colors(1), [0], false, 8, cancel) { Err(palette.Transparency) => true, _ => false } {
     return test.fail("alpha without chunk admission");
   }
-  return test.assert_true(calls.get() == 0);
+  test.assert_true(calls.get() == 0)
 }
 
 function row_errors(): test.TestOutcome {
@@ -132,7 +132,7 @@ function row_errors(): test.TestOutcome {
   let calls = cell_new(0);
   let cancel = (): bool => {
     calls.set(calls.get() + 1);
-    return true;
+    true
   };
   for width in [-2147483648, -1, 0, 2, 2147483647] {
     if !match palette.expand_row([0], width, table, 3, cancel) { Err(palette.Shape) => true, _ => false } {
@@ -148,7 +148,7 @@ function row_errors(): test.TestOutcome {
   if !match palette.expand_row([0], 1, forged, 3, cancel) { Err(palette.Palette) => true, _ => false } {
     return test.fail("forged palette");
   }
-  return test.assert_true(calls.get() == 0);
+  test.assert_true(calls.get() == 0)
 }
 
 function ownership(): test.TestOutcome {
@@ -179,7 +179,7 @@ function ownership(): test.TestOutcome {
       return test.fail("result alias");
     }
   }
-  return test.assert_true(saved_source[0] == 0 && saved_alpha[0] == 0 && saved_row[1] == 0x50 && fresh[0] == 0 && fresh[3] == 0);
+  test.assert_true(saved_source[0] == 0 && saved_alpha[0] == 0 && saved_row[1] == 0x50 && fresh[0] == 0 && fresh[3] == 0)
 }
 
 function cancellation(): test.TestOutcome {
@@ -188,7 +188,7 @@ function cancellation(): test.TestOutcome {
   let total = cell_new(0);
   let count = (): bool => {
     total.set(total.get() + 1);
-    return false;
+    false
   };
   let Ok(_) = palette.prepare(source, [], true, 8, count) else {
     return test.fail("count table polls");
@@ -197,7 +197,7 @@ function cancellation(): test.TestOutcome {
     let calls = cell_new(0);
     let cancel = (): bool => {
       calls.set(calls.get() + 1);
-      return calls.get() == stop;
+      calls.get() == stop
     };
     if !match palette.prepare(source, [], true, 8, cancel) { Err(palette.Cancelled) => true, _ => false } {
       return test.fail("every table cancellation poll");
@@ -214,7 +214,7 @@ function cancellation(): test.TestOutcome {
     let calls = cell_new(0);
     let cancel = (): bool => {
       calls.set(calls.get() + 1);
-      return calls.get() == stop;
+      calls.get() == stop
     };
     if !match palette.expand_row(row, 257, table, 1028, cancel) { Err(palette.Cancelled) => true, _ => false } {
       return test.fail("every row cancellation poll");
@@ -223,7 +223,7 @@ function cancellation(): test.TestOutcome {
       return test.fail("stop after cancellation");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -234,5 +234,5 @@ function main(): i32 {
   suite = suite.it("index and exact row admission", row_errors);
   suite = suite.it("borrowed rows and retained caller aliases", ownership);
   suite = suite.it("every cancellation checkpoint", cancellation);
-  return suite.finish();
+  suite.finish()
 }

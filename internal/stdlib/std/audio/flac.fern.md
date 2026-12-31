@@ -48,7 +48,7 @@ struct FrameHeader { bits: Bits, frames: i32, assignment: i32, number: u64, vari
 pub opaque struct Workspace { samples: i64[], coeff: i64[] }
 
 pub function workspace(): Workspace {
-  return Workspace { samples: [], coeff: [] };
+  Workspace { samples: [], coeff: [] }
 }
 
 // Storage for at least `n` values. Each decode writes a value before it reads it.
@@ -56,7 +56,7 @@ function grown(own values: i64[], n: i32): i64[] {
   if values.len() >= n {
     return values;
   }
-  return __alloc_i64(n);
+  __alloc_i64(n)
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -110,7 +110,7 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Header, pcm.AudioE
       break;
     }
   }
-  return Ok(Header { format: format, frames: packed & 68719476735u64, min_block: min_block, max_block: max_block, data_offset: at, md5: digest });
+  Ok(Header { format: format, frames: packed & 68719476735u64, min_block: min_block, max_block: max_block, data_offset: at, md5: digest })
 }
 
 function read(input: [u8], own b: Bits, n: i32): (Bits, u64) {
@@ -131,7 +131,7 @@ function read(input: [u8], own b: Bits, n: i32): (Bits, u64) {
     let bit = b.bit + take;
     b = Bits { at: b.at + bit / 8, bit: bit % 8, bad: false };
   }
-  return (b, value);
+  (b, value)
 }
 
 function signed(input: [u8], own b: Bits, n: i32): (Bits, i64) {
@@ -140,7 +140,7 @@ function signed(input: [u8], own b: Bits, n: i32): (Bits, i64) {
   }
   let (next, v) = read(input, b, n);
   let shift = (64 - n) as i64;
-  return (next, v as i64 << shift >> shift);
+  (next, v as i64 << shift >> shift)
 }
 
 function unary(input: [u8], own b: Bits, max: u64): (Bits, u64) {
@@ -167,7 +167,7 @@ function unary(input: [u8], own b: Bits, max: u64): (Bits, u64) {
       return (next, count);
     }
   }
-  return (b, 0u64);
+  (b, 0u64)
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -206,7 +206,7 @@ function number(input: [u8], own b: Bits, variable: bool): Result[(Bits, u64), p
   if b.bad {
     return Err(pcm.Truncated);
   }
-  return Ok((b, value));
+  Ok((b, value))
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -268,12 +268,12 @@ function header(input: [u8], at: i32, stream: Header, limits: pcm.Limits): Resul
   if checksum.crc(input[at:b.at], false) != input[b.at] as i32 {
     return Err(pcm.Checksum);
   }
-  return Ok(FrameHeader { bits: Bits { at: b.at + 1, bit: 0, bad: false }, frames: frames, assignment: assignment, number: num, variable: variable });
+  Ok(FrameHeader { bits: Bits { at: b.at + 1, bit: 0, bad: false }, frames: frames, assignment: assignment, number: num, variable: variable })
 }
 
 function fits(value: i64, bits: i32): bool {
   let bound = 1i64 << (bits - 1) as i64;
-  return value >= -bound && value < bound;
+  value >= -bound && value < bound
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -323,7 +323,7 @@ function residuals(input: [u8], own b: Bits, own samples: i64[], base: i32, coun
       return Err(pcm.Truncated);
     }
   }
-  return Ok((b, samples));
+  Ok((b, samples))
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -417,7 +417,7 @@ function subframe(input: [u8], own b: Bits, count: i32, bits: i32, own work: Wor
       samples = samples.with(i, samples[i] << wasted as i64);
     }
   }
-  return Ok((b, Workspace { samples: samples, coeff: coeff }));
+  Ok((b, Workspace { samples: samples, coeff: coeff }))
 }
 
 // Coefficient `j` of the fixed predictor of `order`: C(order, j + 1), negative for an odd `j`.
@@ -426,12 +426,12 @@ function fixed_coefficient(order: i32, j: i32): i64 {
   for k in 0..j + 1 {
     c = c * ((order - k) as i64) / ((k + 1) as i64);
   }
-  return if j % 2 == 0 { c } else { -c };
+  if j % 2 == 0 { c } else { -c }
 }
 
 pub function decode_frame_into(input: [u8], at: i32, stream: Header, own output: i32[], limits: pcm.Limits): Result[Frame, pcm.AudioError] {
   let (_, result) = decode_frame_with(input, at, stream, output, workspace(), limits);
-  return result;
+  result
 }
 
 pub function decode_frame_with(input: [u8], at: i32, stream: Header, own output: i32[], own work: Workspace, limits: pcm.Limits): (Workspace, Result[Frame, pcm.AudioError]) {
@@ -441,7 +441,7 @@ pub function decode_frame_with(input: [u8], at: i32, stream: Header, own output:
   }
   let Workspace { samples, coeff } = work;
   let ready = Workspace { samples: grown(samples, h.frames * stream.format.channels), coeff: coeff };
-  return match frame_body(input, at, stream, h, output, ready) { Ok((kept, frame)) => (kept, Ok(frame)), Err(e) => (workspace(), Err(e)) };
+  match frame_body(input, at, stream, h, output, ready) { Ok((kept, frame)) => (kept, Ok(frame)), Err(e) => (workspace(), Err(e)) }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -491,12 +491,12 @@ function frame_body(input: [u8], at: i32, stream: Header, h: FrameHeader, own ou
       output = output.with(i * cc + c, sample as i32);
     }
   }
-  return Ok((work, Frame { format: stream.format, frames: n, bytes_read: b.at + 2 - at, number: h.number, variable: h.variable, samples: output }));
+  Ok((work, Frame { format: stream.format, frames: n, bytes_read: b.at + 2 - at, number: h.number, variable: h.variable, samples: output }))
 }
 
 pub function decode_frame(input: [u8], at: i32, stream: Header, limits: pcm.Limits): Result[Frame, pcm.AudioError] {
   let h = header(input, at, stream, limits)?;
-  return decode_frame_into(input, at, stream, pcm.zeros(h.frames * stream.format.channels), limits);
+  decode_frame_into(input, at, stream, pcm.zeros(h.frames * stream.format.channels), limits)
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -574,10 +574,10 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[pcm.Block, pcm.Audi
       }
     }
   }
-  return Ok(pcm.Block { format: stream.format, samples: output });
+  Ok(pcm.Block { format: stream.format, samples: output })
 }
 
 pub function encode(samples: [i32], format: pcm.Format, limits: pcm.Limits): Result[u8[], pcm.AudioError] {
-  return encoder.encode(samples, format, encoder.default_options(), limits);
+  encoder.encode(samples, format, encoder.default_options(), limits)
 }
 ```

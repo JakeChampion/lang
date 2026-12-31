@@ -25,7 +25,7 @@ pub function now(): i64 {
   if let Some(text) = env("GIT_TEST_DATE_NOW") {
     return atoi(text);
   }
-  return clock.now().sec;
+  clock.now().sec
 }
 
 // The number at the start of `text`, as the C function `atoi` reads it.
@@ -43,7 +43,7 @@ function atoi(text: string): i64 {
     n = n * 10 + (text[i] - b'0') as i64;
     i += 1;
   }
-  return if negative { -n } else { n };
+  if negative { -n } else { n }
 }
 
 // The fields of the time `t` in UTC.
@@ -51,17 +51,17 @@ pub function gmtime(t: i64): Tm {
   let days = t.div_euclid(86400);
   let rem = t.rem_euclid(86400) as i32;
   let (year, month, day) = time.civil_from_days(days);
-  return Tm { year: year - 1900, mon: month - 1, mday: day, hour: rem / 3600, min: rem / 60 % 60, sec: rem % 60, wday: (days + 4).rem_euclid(7) as i32 };
+  Tm { year: year - 1900, mon: month - 1, mday: day, hour: rem / 3600, min: rem / 60 % 60, sec: rem % 60, wday: (days + 4).rem_euclid(7) as i32 }
 }
 
 // The fields of the time `t` in the local zone.
 pub function localtime(t: i64): Tm {
-  return gmtime(t + local_offset_seconds(t));
+  gmtime(t + local_offset_seconds(t))
 }
 
 // The offset of the local zone from UTC at the time `t`, in seconds.
 function local_offset_seconds(t: i64): i64 {
-  return tz.local_zone().offset_at(time.timestamp_from_unix(t)) as i64;
+  tz.local_zone().offset_at(time.timestamp_from_unix(t)) as i64
 }
 
 // The time of the fields of `tm` read as UTC, or -1 for a year out of
@@ -80,7 +80,7 @@ pub function tm_to_time_t(tm: Tm): i64 {
   if tm.hour < 0 || tm.min < 0 || tm.sec < 0 {
     return -1;
   }
-  return (year * 365 + (year + 1) / 4 + mdays[month] + day) * 86400 + tm.hour as i64 * 3600 + tm.min as i64 * 60 + tm.sec as i64;
+  (year * 365 + (year + 1) / 4 + mdays[month] + day) * 86400 + tm.hour as i64 * 3600 + tm.min as i64 * 60 + tm.sec as i64
 }
 
 // The time of the fields of `tm` in the local zone, as the C function
@@ -89,19 +89,19 @@ function mktime(tm: Tm): i64 {
   let days = time.days_from_civil(1900 + tm.year + tm.mon.div_euclid(12) as i64, tm.mon.rem_euclid(12) + 1, 1) + tm.mday as i64 - 1;
   let local = days * 86400 + tm.hour as i64 * 3600 + tm.min as i64 * 60 + tm.sec as i64;
   let guess = local - local_offset_seconds(local);
-  return local - local_offset_seconds(guess);
+  local - local_offset_seconds(guess)
 }
 
 // The zone of git for an offset of `seconds`: +0130 for 5400.
 function zone_of(seconds: i64): i32 {
   let minutes = seconds.abs() / 60;
   let z = (minutes / 60 * 100 + minutes % 60) as i32;
-  return if seconds < 0 { -z } else { z };
+  if seconds < 0 { -z } else { z }
 }
 
 // The zone of git that the local zone has at the time `t`.
 pub function local_zone_at(t: i64): i32 {
-  return zone_of(local_offset_seconds(t));
+  zone_of(local_offset_seconds(t))
 }
 
 // The zone of git for the text `+HHMM` or `-HHMM`.
@@ -112,26 +112,26 @@ pub function zone_number(text: string): i32 {
       n = n * 10 + (text[i] - b'0') as i32;
     }
   }
-  return if text.starts_with("-") { -n } else { n };
+  if text.starts_with("-") { -n } else { n }
 }
 
 function zone_seconds(zone: i32): i64 {
   let z = zone.abs();
   let minutes = (z / 100 * 60 + z % 100) as i64;
-  return if zone < 0 { -minutes * 60 } else { minutes * 60 };
+  if zone < 0 { -minutes * 60 } else { minutes * 60 }
 }
 
 function two(n: i32): string {
-  return n.to_string().pad_start_str(2, "0");
+  n.to_string().pad_start_str(2, "0")
 }
 
 function signed_zone(zone: i32): string {
   let text = zone.abs().to_string().pad_start_str(4, "0");
-  return if zone < 0 { "-" + text } else { "+" + text };
+  if zone < 0 { "-" + text } else { "+" + text }
 }
 
 function plural(n: i64, one: string, many: string): string {
-  return n.to_string() + (if n == 1 { one } else { many });
+  n.to_string() + (if n == 1 { one } else { many })
 }
 
 // The text of `--date=relative`: "3 days ago".
@@ -170,7 +170,7 @@ pub function relative(t: i64, at: i64): string {
     }
     return plural(years, " year ago", " years ago");
   }
-  return plural((diff + 183) / 365, " year ago", " years ago");
+  plural((diff + 183) / 365, " year ago", " years ago")
 }
 
 // The kinds of `--date=`.
@@ -199,7 +199,7 @@ pub const HUMAN: i32 = 9;
 pub struct Mode { kind: i32, local: bool, format: string }
 
 pub function normal_mode(): Mode {
-  return Mode { kind: NORMAL, local: false, format: "" };
+  Mode { kind: NORMAL, local: false, format: "" }
 }
 
 // The form of `--date=TEXT`, or the message of git.
@@ -232,7 +232,7 @@ pub function parse_mode(text: string): Result[Mode, string] {
       return Ok(Mode { kind: numbers[i], local: local, format: "" });
     }
   }
-  return Err("unknown date format " + format);
+  Err("unknown date format " + format)
 }
 
 // Reflog timestamps are unsigned. Check the UTC offset before converting
@@ -249,7 +249,7 @@ pub function reflog_rfc(t: u64, zone: i32): Result[string, string] {
   if adjusted > i64.MAX as u64 {
     return Err("Timestamp too large for this system: " + adjusted.to_string());
   }
-  return Ok(show(t as i64, zone, Mode { kind: RFC, local: false, format: "" }));
+  Ok(show(t as i64, zone, Mode { kind: RFC, local: false, format: "" }))
 }
 
 // The text of the time `t` with the zone `zone` in the form `m`.
@@ -289,7 +289,7 @@ pub function show(t: i64, zone: i32, m: Mode): string {
     let human_zone = local_zone_at(at);
     return normal(t, tm, z, localtime(at), human_zone, m.local, at);
   }
-  return normal(t, tm, z, Tm { year: 0, mon: 0, mday: 0, hour: 0, min: 0, sec: 0, wday: 0 }, -1, m.local, at);
+  normal(t, tm, z, Tm { year: 0, mon: 0, mday: 0, hour: 0, min: 0, sec: 0, wday: 0 }, -1, m.local, at)
 }
 
 // The default form, and the form of `human` that hides the fields that
@@ -339,7 +339,7 @@ function normal(t: i64, tm: Tm, zone: i32, human: Tm, human_zone: i32, local: bo
   if !hide_tz {
     out += " " + signed_zone(zone);
   }
-  return out;
+  out
 }
 
 // The text of `format:` with the conversions of `strftime`. `%z` is the
@@ -349,7 +349,7 @@ function strftime(format: string, t: i64, zone: i32, local: bool): string {
   if format.len() == 0 {
     return "";
   }
-  return timefmt.strftime(format, z, t, 0);
+  timefmt.strftime(format, z, t, 0)
 }
 
 // ---- Parsing ----
@@ -359,19 +359,19 @@ const ZONES: string[] = ["IDLW", "NT", "CAT", "HST", "HDT", "YST", "YDT", "PST",
 const ZONE_HOURS: i32[] = [-12, -11, -10, -10, -9, -9, -8, -8, -7, -7, -6, -6, -5, -5, -4, -3, -2, -1, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 1, 2, 2, 3, 7, 8, 8, 9, 10, 11, 10, 12, 12, 13, 12];
 
 function is_alpha(b: u8): bool {
-  return b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z';
+  b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z'
 }
 
 function is_digit(b: u8): bool {
-  return b >= b'0' && b <= b'9';
+  b >= b'0' && b <= b'9'
 }
 
 function upper(b: u8): u8 {
-  return if b >= b'a' && b <= b'z' { b - 32 } else { b };
+  if b >= b'a' && b <= b'z' { b - 32 } else { b }
 }
 
 function at(text: string, i: i32): u8 {
-  return if i < text.len() { text[i] } else { 0 };
+  if i < text.len() { text[i] } else { 0 }
 }
 
 // The count of bytes of `text` from `from` that match `word`, with no case,
@@ -391,7 +391,7 @@ function match_string(text: string, from: i32, word: string): i32 {
     }
     return 0;
   }
-  return i;
+  i
 }
 
 // A number at `from` in base 10, as `strtol` reads it with no sign, and
@@ -405,7 +405,7 @@ function number_at(text: string, from: i32): (i64, i32) {
     }
     i += 1;
   }
-  return (n, i);
+  (n, i)
 }
 
 // The state of a parse of a date: the fields, the zone in minutes (-1
@@ -413,7 +413,7 @@ function number_at(text: string, from: i32): (i64, i32) {
 struct Parse { tm: Tm, offset: i32, gmt: bool }
 
 function unset_tm(): Tm {
-  return Tm { year: -1, mon: -1, mday: -1, hour: -1, min: -1, sec: -1, wday: 0 };
+  Tm { year: -1, mon: -1, mday: -1, hour: -1, min: -1, sec: -1, wday: 0 }
 }
 
 function match_alpha(text: string, from: i32, p: Parse): (Parse, i32) {
@@ -449,7 +449,7 @@ function match_alpha(text: string, from: i32, p: Parse): (Parse, i32) {
   while is_alpha(at(text, from + i)) {
     i += 1;
   }
-  return (p, i);
+  (p, i)
 }
 
 // The fields with the date `year`-`month`-`day`, and true when the date
@@ -485,18 +485,18 @@ function set_date(year: i64, month: i64, day: i64, now_tm: Option[Tm], now: i64,
     return (tm, false);
   }
   let kept = Tm { ...tm, mon: r.mon, mday: r.mday };
-  return (if year != -1 { Tm { ...kept, year: r.year } } else { kept }, true);
+  (if year != -1 { Tm { ...kept, year: r.year } } else { kept }, true)
 }
 
 function set_time(hour: i64, minute: i64, second: i64, tm: Tm): Option[Tm] {
   if hour >= 0 && hour <= 24 && minute >= 0 && minute < 60 && second >= 0 && second <= 60 {
     return Some(Tm { ...tm, hour: hour as i32, min: minute as i32, sec: second as i32 });
   }
-  return None;
+  None
 }
 
 function date_known(tm: Tm): bool {
-  return tm.year != -1 && tm.mon != -1 && tm.mday != -1;
+  tm.year != -1 && tm.mon != -1 && tm.mday != -1
 }
 
 // The fields after `num`, the separator `c` and one or two more numbers
@@ -555,15 +555,15 @@ function match_multi(num: i64, c: u8, text: string, from: i32, after: i32, tm: T
       return (f, end - from);
     }
   }
-  return (t, 0);
+  (t, 0)
 }
 
 function no_date(tm: Tm): bool {
-  return tm.year < 0 && tm.mon < 0 && tm.mday < 0 && tm.hour < 0 && tm.min < 0 && tm.sec < 0;
+  tm.year < 0 && tm.mon < 0 && tm.mday < 0 && tm.hour < 0 && tm.min < 0 && tm.sec < 0
 }
 
 function maybe_iso(tm: Tm): bool {
-  return tm.hour == -1 && tm.min == 0 && tm.sec == 0;
+  tm.hour == -1 && tm.min == 0 && tm.sec == 0
 }
 
 function match_digit(text: string, from: i32, p: Parse): (Parse, i32) {
@@ -634,7 +634,7 @@ function match_digit(text: string, from: i32, p: Parse): (Parse, i32) {
   if num > 0 && num < 13 && tm.mon < 0 {
     tm = Tm { ...tm, mon: (num - 1) as i32 };
   }
-  return (Parse { ...p, tm: tm }, n);
+  (Parse { ...p, tm: tm }, n)
 }
 
 function match_tz(text: string, from: i32, p: Parse): (Parse, i32) {
@@ -660,7 +660,7 @@ function match_tz(text: string, from: i32, p: Parse): (Parse, i32) {
     let off = (hour * 60 + min) as i32;
     return (Parse { ...p, offset: if text[from] == b'-' { -off } else { off } }, end - from);
   }
-  return (p, end - from);
+  (p, end - from)
 }
 
 // The date of "@SECONDS +ZONE", as an object header holds it.
@@ -678,7 +678,7 @@ function header_date(text: string): Option[(i64, i32)] {
     return None;
   }
   let minutes = (z / 100 * 60 + z % 100) as i32;
-  return Some((stamp, if sign == b'-' { -minutes } else { minutes }));
+  Some((stamp, if sign == b'-' { -minutes } else { minutes }))
 }
 
 // The time and the zone in minutes of a date in one of the forms of
@@ -706,7 +706,7 @@ pub function parse_basic(text: string): Option[(i64, i32)] {
     let local = mktime(Tm { ...p.tm });
     offset = ((stamp - local) / 60) as i32;
   }
-  return Some((if p.gmt { stamp } else { stamp - offset as i64 * 60 }, offset));
+  Some((if p.gmt { stamp } else { stamp - offset as i64 * 60 }, offset))
 }
 
 // ---- approxidate ----
@@ -728,7 +728,7 @@ function update(tm_in: Tm, now: Tm, sec: i64): Tm {
   if tm.year < 0 {
     tm = Tm { ...tm, year: if tm.mon > now.mon { now.year - 1 } else { now.year } };
   }
-  return localtime(mktime(tm) - sec);
+  localtime(mktime(tm) - sec)
 }
 
 function pending(a: Approx): Approx {
@@ -750,16 +750,16 @@ function pending(a: Approx): Approx {
       tm = Tm { ...tm, year: 100 + n };
     }
   }
-  return Approx { ...a, tm: tm, num: 0 };
+  Approx { ...a, tm: tm, num: 0 }
 }
 
 function at_hour(a: Approx, hour: i32): Approx {
   let tm = if a.tm.hour < hour { update(a.tm, a.now, 86400) } else { a.tm };
-  return Approx { ...a, tm: Tm { ...tm, hour: hour, min: 0, sec: 0 } };
+  Approx { ...a, tm: Tm { ...tm, hour: hour, min: 0, sec: 0 } }
 }
 
 function special(a: Approx, name: string): Approx {
-  return match name {
+  match name {
     "yesterday" => Approx { ...a, num: 0, tm: update(a.tm, a.now, 86400) },
     "noon" => at_hour(pending(a), 12),
     "midnight" => at_hour(pending(a), 0),
@@ -776,7 +776,7 @@ function special(a: Approx, name: string): Approx {
     },
     "never" => Approx { ...a, num: 0, tm: localtime(0) },
     _ => Approx { ...a, num: 0, tm: update(a.tm, a.now, 0) },
-  };
+  }
 }
 
 const SPECIALS: string[] = ["yesterday", "noon", "midnight", "tea", "PM", "AM", "never", "now"];
@@ -843,7 +843,7 @@ function approx_alpha(text: string, from: i32, a_in: Approx): (Approx, i32) {
     let tm = update(a.tm, a.now, 0);
     return (Approx { ...a, tm: Tm { ...tm, year: tm.year - a.num }, num: 0, touched: true }, end);
   }
-  return (a, end);
+  (a, end)
 }
 
 function approx_digit(text: string, from: i32, a_in: Approx, now: i64): (Approx, i32) {
@@ -860,7 +860,7 @@ function approx_digit(text: string, from: i32, a_in: Approx, now: i64): (Approx,
   if text[from] != b'0' || end - from <= 2 {
     return (Approx { ...a, num: number }, end);
   }
-  return (a, end);
+  (a, end)
 }
 
 // The time that `text` names, as `approxidate_careful` of git reads it,
@@ -890,5 +890,5 @@ pub function approxidate(text: string): (i64, bool) {
   }
   a = pending(a);
   let tm = update(a.tm, a.now, 0);
-  return (mktime(tm), !a.touched);
+  (mktime(tm), !a.touched)
 }

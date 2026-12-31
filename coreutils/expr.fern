@@ -48,15 +48,15 @@ function help_text(): string {
   out += "\n";
   out += "Exit status is 0 if EXPRESSION is neither null nor 0, 1 if EXPRESSION is null\n";
   out += "or 0, 2 if EXPRESSION is syntactically invalid, and 3 if an error occurred.\n";
-  return out;
+  out
 }
 
 function invalid(): i32 {
-  return 2;
+  2
 }
 
 function failure(): i32 {
-  return 3;
+  3
 }
 
 function die(msg: string): () {
@@ -79,7 +79,7 @@ function is_integer(s: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function is_null(s: string): bool {
@@ -99,7 +99,7 @@ function is_null(s: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function to_int(s: string): bigint.BigInt {
@@ -117,7 +117,7 @@ function bool_value(b: bool): string {
   if b {
     return "1";
   }
-  return "0";
+  "0"
 }
 
 function str_cmp(a: string, b: string): i32 {
@@ -143,36 +143,36 @@ function str_cmp(a: string, b: string): i32 {
   if a.len() > b.len() {
     return 1;
   }
-  return 0;
+  0
 }
 
 function compare(l: string, r: string): i32 {
   if is_integer(l) && is_integer(r) {
     return to_int(l).cmp(to_int(r));
   }
-  return str_cmp(l, r);
+  str_cmp(l, r)
 }
 
 struct S { ops: string[], i: i32 }
 
 function has(s: S): bool {
-  return s.i < s.ops.len();
+  s.i < s.ops.len()
 }
 
 function peek(s: S): string {
-  return s.ops[s.i];
+  s.ops[s.i]
 }
 
 function is_tok(s: S, t: string): bool {
-  return has(s) && peek(s) == t;
+  has(s) && peek(s) == t
 }
 
 function advance(s: S): S {
-  return S { ...s, i: s.i + 1 };
+  S { ...s, i: s.i + 1 }
 }
 
 function prev(s: S): string {
-  return s.ops[s.i - 1];
+  s.ops[s.i - 1]
 }
 
 function require_arg(s: S): () {
@@ -182,7 +182,7 @@ function require_arg(s: S): () {
 }
 
 function do_length(s: string): string {
-  return (s.len() as i64).to_string();
+  (s.len() as i64).to_string()
 }
 
 function do_index(s: string, chars: string): string {
@@ -197,7 +197,7 @@ function do_index(s: string, chars: string): string {
     }
     i += 1;
   }
-  return "0";
+  "0"
 }
 
 function do_substr(s: string, pos: string, len: string): string {
@@ -217,7 +217,7 @@ function do_substr(s: string, pos: string, len: string): string {
   if n.cmp(avail) < 0 {
     end = start + n.low_u64() as i32;
   }
-  return slice_unchecked(s, start, end) + "";
+  slice_unchecked(s, start, end) + ""
 }
 
 function do_colon(l: string, r: string, ev: bool): string {
@@ -239,7 +239,7 @@ function do_colon(l: string, r: string, ev: bool): string {
   if !m.matched {
     return "0";
   }
-  return (m.end as i64).to_string();
+  (m.end as i64).to_string()
 }
 
 function arith(op: string, l: string, r: string, ev: bool): string {
@@ -269,7 +269,7 @@ function arith(op: string, l: string, r: string, ev: bool): string {
   if op == "/" {
     return qr.0.to_string();
   }
-  return qr.1.to_string();
+  qr.1.to_string()
 }
 
 function eval7(s0: S, ev: bool): (string, S) {
@@ -290,7 +290,7 @@ function eval7(s0: S, ev: bool): (string, S) {
     die("syntax error: unexpected ')'");
   }
   require_arg(s);
-  return (peek(s), advance(s));
+  (peek(s), advance(s))
 }
 
 function eval6(s0: S, ev: bool): (string, S) {
@@ -320,7 +320,7 @@ function eval6(s0: S, ev: bool): (string, S) {
     require_arg(s);
     return (peek(s), advance(s));
   }
-  return eval7(s, ev);
+  eval7(s, ev)
 }
 
 function eval5(s0: S, ev: bool): (string, S) {
@@ -332,7 +332,7 @@ function eval5(s0: S, ev: bool): (string, S) {
     l = do_colon(l, r2.0, ev);
     s = r2.1;
   }
-  return (l, s);
+  (l, s)
 }
 
 function eval4(s0: S, ev: bool): (string, S) {
@@ -345,7 +345,7 @@ function eval4(s0: S, ev: bool): (string, S) {
     l = arith(op, l, r2.0, ev);
     s = r2.1;
   }
-  return (l, s);
+  (l, s)
 }
 
 function eval3(s0: S, ev: bool): (string, S) {
@@ -358,11 +358,11 @@ function eval3(s0: S, ev: bool): (string, S) {
     l = arith(op, l, r2.0, ev);
     s = r2.1;
   }
-  return (l, s);
+  (l, s)
 }
 
 function is_relop(t: string): bool {
-  return t == "<" || t == "<=" || t == "=" || t == "==" || t == "!=" || t == ">=" || t == ">";
+  t == "<" || t == "<=" || t == "=" || t == "==" || t == "!=" || t == ">=" || t == ">"
 }
 
 function relate(op: string, c: i32): bool {
@@ -381,7 +381,7 @@ function relate(op: string, c: i32): bool {
   if op == ">=" {
     return c >= 0;
   }
-  return c > 0;
+  c > 0
 }
 
 function eval2(s0: S, ev: bool): (string, S) {
@@ -394,7 +394,7 @@ function eval2(s0: S, ev: bool): (string, S) {
     l = bool_value(relate(op, compare(l, r2.0)));
     s = r2.1;
   }
-  return (l, s);
+  (l, s)
 }
 
 function eval_and(s0: S, ev: bool): (string, S) {
@@ -408,7 +408,7 @@ function eval_and(s0: S, ev: bool): (string, S) {
       l = "0";
     }
   }
-  return (l, s);
+  (l, s)
 }
 
 function eval_or(s0: S, ev: bool): (string, S) {
@@ -425,7 +425,7 @@ function eval_or(s0: S, ev: bool): (string, S) {
       }
     }
   }
-  return (l, s);
+  (l, s)
 }
 
 function sole_option(argv: string[]): () {
@@ -474,5 +474,5 @@ pub function main(): i32 {
   if is_null(r.0) {
     return 1;
   }
-  return 0;
+  0
 }

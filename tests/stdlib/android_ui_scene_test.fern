@@ -12,42 +12,42 @@ function fonts(): text.Fonts {
   if let Some(f) = truetype.parse(image_vectors.font()) {
     return text.from_faces([f], [400]);
   }
-  return text.from_faces([], []);
+  text.from_faces([], [])
 }
 
 const WHITE: i32 = -1;
 
 function red(): i32 {
-  return draw.rgb(255, 0, 0);
+  draw.rgb(255, 0, 0)
 }
 
 function tapped(n: scene.Node, name: string, arg: i32): scene.Node {
-  return scene.Node { ...n, tap: scene.Action { name: name, arg: arg } };
+  scene.Node { ...n, tap: scene.Action { name: name, arg: arg } }
 }
 
 function name_at(ns: scene.Node[], x: i32, y: i32): string {
   if let Some(n) = scene.hit(ns, x, y) {
     return n.tap.name + n.tap.arg.to_string();
   }
-  return "none";
+  "none"
 }
 
 function test_hit_takes_the_top_node(): test.TestOutcome {
   let ns = [tapped(scene.node(0, 0, 100, 100, scene.Fill(WHITE, 0)), "under", 1), scene.node(10, 10, 20, 20, scene.Fill(red(), 0)), tapped(scene.node(40, 40, 20, 20, scene.Fill(red(), 0)), "over", 2)];
-  return test.assert_eq(name_at(ns, 15, 15) + " " + name_at(ns, 45, 45) + " " + name_at(ns, 100, 5), "under1 over2 none");
+  test.assert_eq(name_at(ns, 15, 15) + " " + name_at(ns, 45, 45) + " " + name_at(ns, 100, 5), "under1 over2 none")
 }
 
 function test_barrier_hides_the_nodes_below(): test.TestOutcome {
   let scrim = scene.Node { ...scene.node(0, 0, 100, 100, scene.Fill(red(), 0)), barrier: true };
   let ns = [tapped(scene.node(0, 0, 100, 100, scene.Blank), "under", 0), scrim, tapped(scene.node(40, 40, 20, 20, scene.Blank), "ok", 0)];
-  return test.assert_eq(name_at(ns, 5, 5) + " " + name_at(ns, 45, 45), "none ok0");
+  test.assert_eq(name_at(ns, 5, 5) + " " + name_at(ns, 45, 45), "none ok0")
 }
 
 function test_clip_limits_the_hit_and_the_group(): test.TestOutcome {
   let row = scene.Node { ...tapped(scene.node(0, 40, 100, 40, scene.Blank), "row", 0), group: "list", clip0: 50, clip1: 70 };
   let ns = [row];
   let got = name_at(ns, 5, 45) + " " + name_at(ns, 5, 55) + " " + name_at(ns, 5, 75) + " [" + scene.group_at(ns, 5, 45) + "] [" + scene.group_at(ns, 5, 60) + "]";
-  return test.assert_eq(got, "none row0 none [] [list]");
+  test.assert_eq(got, "none row0 none [] [list]")
 }
 
 function test_columns_limit_the_hit_and_the_drawing(): test.TestOutcome {
@@ -58,7 +58,7 @@ function test_columns_limit_the_hit_and_the_drawing(): test.TestOutcome {
   let c = scene.render(fr, fonts(), text.new_cache(), [cell]);
   let items = scene.access_items([cell]);
   let got = name_at([cell], 5, 5) + " " + name_at([cell], 15, 5) + " " + name_at([cell], 30, 5) + " " + count(fr, red()).to_string() + " " + items[0].x.to_string() + "," + items[0].w.to_string();
-  return test.assert_eq(got, "none cell0 none 800 10,20");
+  test.assert_eq(got, "none cell0 none 800 10,20")
 }
 
 function test_access_items(): test.TestOutcome {
@@ -76,7 +76,7 @@ function test_access_items(): test.TestOutcome {
   if let Some(n) = scene.access_node([button, label, lone, icon], items[1].id) {
     back = n.tap.name;
   }
-  return test.assert_eq(got + " " + back, "3 AA:16@10,10 Close:48@10,80 VA:0@10,60 close");
+  test.assert_eq(got + " " + back, "3 AA:16@10,10 Close:48@10,80 VA:0@10,60 close")
 }
 
 function test_access_ids_are_stable_and_differ(): test.TestOutcome {
@@ -84,7 +84,7 @@ function test_access_ids_are_stable_and_differ(): test.TestOutcome {
   let b = tapped(scene.node(0, 20, 10, 10, scene.Blank), "open", 2);
   let one = scene.access_items([a, b]);
   let two = scene.access_items([b, a]);
-  return test.assert_eq((one[0].id != one[1].id).to_string() + " " + (one[0].id == two[1].id).to_string(), "true true");
+  test.assert_eq((one[0].id != one[1].id).to_string() + " " + (one[0].id == two[1].id).to_string(), "true true")
 }
 
 function test_access_stops_at_a_barrier(): test.TestOutcome {
@@ -92,7 +92,7 @@ function test_access_stops_at_a_barrier(): test.TestOutcome {
   let scrim = scene.Node { ...tapped(scene.node(0, 0, 100, 100, scene.Fill(red(), 0)), "dismiss", 0), barrier: true };
   let ok = tapped(scene.node(40, 40, 20, 20, scene.Blank), "ok", 0);
   let items = scene.access_items([under, scrim, ok]);
-  return test.assert_eq(items.len().to_string() + " " + items[0].text, "1 ok");
+  test.assert_eq(items.len().to_string() + " " + items[0].text, "1 ok")
 }
 
 function test_a_description_is_a_text(): test.TestOutcome {
@@ -105,7 +105,7 @@ function test_a_description_is_a_text(): test.TestOutcome {
   for it in items {
     got = got + " " + it.text + ":" + it.actions.to_string();
   }
-  return test.assert_eq(got, "2 Ada:16 Inbox:0");
+  test.assert_eq(got, "2 Ada:16 Inbox:0")
 }
 
 function test_custom_margin(): test.TestOutcome {
@@ -113,7 +113,7 @@ function test_custom_margin(): test.TestOutcome {
   let fr = draw.offscreen(22, 22);
   defer draw.release(fr);
   let c = scene.raster(fr, fonts(), text.new_cache(), n, scene.margin(n));
-  return test.assert_eq(scene.margin(n).to_string() + " " + count(fr, WHITE).to_string(), "6 484");
+  test.assert_eq(scene.margin(n).to_string() + " " + count(fr, WHITE).to_string(), "6 484")
 }
 
 function count(f: draw.Frame, color: i32): i32 {
@@ -125,7 +125,7 @@ function count(f: draw.Frame, color: i32): i32 {
       }
     }
   }
-  return n;
+  n
 }
 
 function test_render_fill_and_clip(): test.TestOutcome {
@@ -134,7 +134,7 @@ function test_render_fill_and_clip(): test.TestOutcome {
   fr.fill(0, 0, 40, 40, draw.rgb(0, 0, 0));
   let n = scene.Node { ...scene.node(10, 10, 20, 20, scene.Fill(red(), 0)), clip0: 15, clip1: 25 };
   let c = scene.render(fr, fonts(), text.new_cache(), [n, scene.node(0, 0, 5, 5, scene.Fill(WHITE, 0))]);
-  return test.assert_eq(count(fr, red()).to_string() + " " + count(fr, WHITE).to_string() + " " + (fr.pixel(10, 14) == red()).to_string(), "200 25 false");
+  test.assert_eq(count(fr, red()).to_string() + " " + count(fr, WHITE).to_string() + " " + (fr.pixel(10, 14) == red()).to_string(), "200 25 false")
 }
 
 function test_render_label(): test.TestOutcome {
@@ -145,7 +145,7 @@ function test_render_label(): test.TestOutcome {
   fr.fill(0, 0, 40, 40, draw.rgb(0, 0, 0));
   let c = scene.render(fr, fonts(), text.new_cache(), [scene.node(5, 5, 12, 20, scene.Label("A", 20, 0, 0, WHITE))]);
   let got = count(fr, WHITE).to_string() + " " + (fr.pixel(5, 11) == WHITE).to_string() + " " + (fr.pixel(14, 20) == WHITE).to_string() + " " + (fr.pixel(15, 20) == WHITE).to_string() + " " + (fr.pixel(5, 21) == WHITE).to_string();
-  return test.assert_eq(got, "100 true true false false");
+  test.assert_eq(got, "100 true true false false")
 }
 
 function test_outline_is_a_ring(): test.TestOutcome {
@@ -155,7 +155,7 @@ function test_outline_is_a_ring(): test.TestOutcome {
   let c = scene.render(fr, fonts(), text.new_cache(), [scene.node(4, 4, 32, 32, scene.Outline(WHITE, 0, 2))]);
   // A square ring of 32 by 32 with a line of 2 pixels has 240 pixels.
   let got = count(fr, WHITE).to_string() + " " + (fr.pixel(20, 20) == WHITE).to_string() + " " + (fr.pixel(5, 20) == WHITE).to_string();
-  return test.assert_eq(got, "240 false true");
+  test.assert_eq(got, "240 false true")
 }
 
 function test_round_outline_leaves_the_corner(): test.TestOutcome {
@@ -164,7 +164,7 @@ function test_round_outline_leaves_the_corner(): test.TestOutcome {
   fr.fill(0, 0, 40, 40, draw.rgb(0, 0, 0));
   let c = scene.render(fr, fonts(), text.new_cache(), [scene.node(4, 4, 32, 32, scene.Outline(WHITE, 8, 2))]);
   let got = (fr.pixel(4, 4) == WHITE).to_string() + " " + (fr.pixel(20, 4) == WHITE).to_string() + " " + (fr.pixel(4, 20) == WHITE).to_string() + " " + (fr.pixel(20, 20) == WHITE).to_string();
-  return test.assert_eq(got, "false true true false");
+  test.assert_eq(got, "false true true false")
 }
 
 function test_raster_gives_a_transparent_image(): test.TestOutcome {
@@ -173,7 +173,7 @@ function test_raster_gives_a_transparent_image(): test.TestOutcome {
   let n = scene.node(100, 200, 16, 16, scene.Fill(red(), 8));
   let c = scene.raster(fr, fonts(), text.new_cache(), n, 4);
   let got = fr.pixel(0, 0).to_string() + " " + fr.pixel(4, 4).to_string() + " " + (fr.pixel(12, 12) == red()).to_string();
-  return test.assert_eq(got, "0 0 true");
+  test.assert_eq(got, "0 0 true")
 }
 
 function test_custom_paint_gets_its_box(): test.TestOutcome {
@@ -182,7 +182,7 @@ function test_custom_paint_gets_its_box(): test.TestOutcome {
   fr.fill(0, 0, 40, 40, draw.rgb(0, 0, 0));
   let n = scene.node(8, 6, 10, 12, scene.Custom("dot", 0, (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => f.fill(x + 1, y + 1, w - 2, h - 2, WHITE)));
   let c = scene.render(fr, fonts(), text.new_cache(), [n]);
-  return test.assert_eq(count(fr, WHITE).to_string() + " " + scene.paint_key(n), "80 custom|dot|10x12");
+  test.assert_eq(count(fr, WHITE).to_string() + " " + scene.paint_key(n), "80 custom|dot|10x12")
 }
 
 function test_picture_covers_its_box(): test.TestOutcome {
@@ -200,7 +200,7 @@ function test_picture_covers_its_box(): test.TestOutcome {
   let blue = draw.rgb(0, 0, 255);
   fr.fill(0, 0, 40, 40, blue);
   let d = scene.render(fr, fonts(), text.new_cache(), [scene.node(10, 10, 16, 16, scene.Picture("p", img, 8))]);
-  return test.assert_eq(got + " " + (fr.pixel(10, 10) == blue).to_string() + " " + (fr.pixel(25, 25) == blue).to_string(), "true true true true true");
+  test.assert_eq(got + " " + (fr.pixel(10, 10) == blue).to_string() + " " + (fr.pixel(25, 25) == blue).to_string(), "true true true true true")
 }
 
 // The key of a frame is the same for the same nodes. It changes with the
@@ -223,7 +223,7 @@ function test_frame_key(): test.TestOutcome {
   for o in others {
     got = got.append((scene.frame_key(scene.KEY_START, o) != key).to_string());
   }
-  return test.assert_eq(got.join(" "), "true true true true true true true");
+  test.assert_eq(got.join(" "), "true true true true true true true")
 }
 
 function main(): i32 {
@@ -245,5 +245,5 @@ function main(): i32 {
   r = r.it("a custom paint draws in its box", test_custom_paint_gets_its_box);
   r = r.it("a picture covers its box", test_picture_covers_its_box);
   r = r.it("the key of a frame follows what its nodes show, say and do", test_frame_key);
-  return r.finish();
+  r.finish()
 }

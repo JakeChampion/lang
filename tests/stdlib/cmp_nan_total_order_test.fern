@@ -5,17 +5,17 @@ import "core/cmp" as cmp;
 
 function nan64(): f64 {
   let z: f64 = 0.0;
-  return z / z;
+  z / z
 }
 
 function nan32(): f32 {
   let z: f32 = 0.0;
-  return z / z;
+  z / z
 }
 
 function inf64(): f64 {
   let z: f64 = 0.0;
-  return 1.0 / z;
+  1.0 / z
 }
 
 function test_nan_after_every_number(): test.TestOutcome {
@@ -28,11 +28,11 @@ function test_nan_after_every_number(): test.TestOutcome {
   if nan64().cmp(inf64()) != 1 {
     return test.fail("nan should sort after +Inf");
   }
-  return test.assert_eq(nan64().cmp(0.0 - inf64()), 1);
+  test.assert_eq(nan64().cmp(0.0 - inf64()), 1)
 }
 
 function test_nans_are_one_value(): test.TestOutcome {
-  return test.assert_eq(nan64().cmp(nan64()), 0);
+  test.assert_eq(nan64().cmp(nan64()), 0)
 }
 
 function test_eq_agrees_with_cmp(): test.TestOutcome {
@@ -45,7 +45,7 @@ function test_eq_agrees_with_cmp(): test.TestOutcome {
   if !0.0.eq(0.0 - 0.0) {
     return test.fail("-0.0 and 0.0 stay equal");
   }
-  return test.assert_eq(0.0.cmp(0.0 - 0.0), 0);
+  test.assert_eq(0.0.cmp(0.0 - 0.0), 0)
 }
 
 function test_operators_stay_ieee(): test.TestOutcome {
@@ -56,7 +56,7 @@ function test_operators_stay_ieee(): test.TestOutcome {
   if n < 1.0 {
     return test.fail("the < operator must stay IEEE (false for NaN)");
   }
-  return test.assert_true(n != n);
+  test.assert_true(n != n)
 }
 
 function test_sort_is_deterministic(): test.TestOutcome {
@@ -67,29 +67,29 @@ function test_sort_is_deterministic(): test.TestOutcome {
   if s[0] != 1.0 || s[1] != 2.0 || s[2] != 3.0 {
     return test.fail("the numbers must be in order ahead of the NaN");
   }
-  return test.assert_true(s[3].is_nan());
+  test.assert_true(s[3].is_nan())
 }
 
 function test_is_sorted_sees_the_inversion(): test.TestOutcome {
   if cmp.is_sorted([3.0, nan64(), 1.0]) {
     return test.fail("an array with a NaN in the middle is not sorted");
   }
-  return test.assert_true(cmp.is_sorted([1.0, 3.0, nan64()]));
+  test.assert_true(cmp.is_sorted([1.0, 3.0, nan64()]))
 }
 
 function test_min_max(): test.TestOutcome {
   if cmp.min(nan64(), 1.0) != 1.0 {
     return test.fail("min should pick the number");
   }
-  return test.assert_true(cmp.max(nan64(), 1.0).is_nan());
+  test.assert_true(cmp.max(nan64(), 1.0).is_nan())
 }
 
 function test_distinct_dedupes_nans(): test.TestOutcome {
-  return test.assert_eq(cmp.distinct([nan64(), 1.0, nan64()]).len(), 2);
+  test.assert_eq(cmp.distinct([nan64(), 1.0, nan64()]).len(), 2)
 }
 
 function test_contains_finds_a_nan(): test.TestOutcome {
-  return test.assert_true(cmp.contains([1.0, nan64()], nan64()));
+  test.assert_true(cmp.contains([1.0, nan64()], nan64()))
 }
 
 function test_f32_placement(): test.TestOutcome {
@@ -99,7 +99,7 @@ function test_f32_placement(): test.TestOutcome {
   if nan32().cmp(nan32()) != 0 {
     return test.fail("f32 nans are one value");
   }
-  return test.assert_true(nan32().eq(nan32()));
+  test.assert_true(nan32().eq(nan32()))
 }
 
 function test_f32_sort(): test.TestOutcome {
@@ -107,7 +107,7 @@ function test_f32_sort(): test.TestOutcome {
   if s[0] != 1.0 || s[1] != 2.0 {
     return test.fail("f32 numbers ahead of the NaN");
   }
-  return test.assert_true(s[2].is_nan());
+  test.assert_true(s[2].is_nan())
 }
 
 function main(): i32 {
@@ -123,5 +123,5 @@ function main(): i32 {
   r = r.it("contains finds a NaN", test_contains_finds_a_nan);
   r = r.it("f32 carries the same placement", test_f32_placement);
   r = r.it("f32 sorts the same way", test_f32_sort);
-  return r.finish();
+  r.finish()
 }

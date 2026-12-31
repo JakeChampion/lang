@@ -147,25 +147,25 @@ const FORMS: i32[] = [
 struct Insn { at: i32, op: i32, a: i32, b: i32, targets: i32[], keys: i32[], next: i32 }
 
 function u8_of(b: u8[], i: i32): i32 {
-  return if i >= 0 && i < b.len() { b[i] as i32 } else { 0 };
+  if i >= 0 && i < b.len() { b[i] as i32 } else { 0 }
 }
 
 function s8_of(b: u8[], i: i32): i32 {
   let v = u8_of(b, i);
-  return if v >= 128 { v - 256 } else { v };
+  if v >= 128 { v - 256 } else { v }
 }
 
 function u16_of(b: u8[], i: i32): i32 {
-  return u8_of(b, i) << 8 | u8_of(b, i + 1);
+  u8_of(b, i) << 8 | u8_of(b, i + 1)
 }
 
 function s16_of(b: u8[], i: i32): i32 {
   let v = u16_of(b, i);
-  return if v >= 32768 { v - 65536 } else { v };
+  if v >= 32768 { v - 65536 } else { v }
 }
 
 function s32_of(b: u8[], i: i32): i32 {
-  return u16_of(b, i) << 16 | u16_of(b, i + 2);
+  u16_of(b, i) << 16 | u16_of(b, i + 2)
 }
 
 // The operands `a` and `b` of the instruction at `at`, by the form of its
@@ -190,7 +190,7 @@ function operands(b: u8[], at: i32, op: i32): (i32, i32) {
   if f == 6 {
     return (at + s32_of(b, at + 1), 0);
   }
-  return if f == 7 { (u8_of(b, at + 1), s8_of(b, at + 2)) } else if f == 8 { (u16_of(b, at + 1), u8_of(b, at + 3)) } else { (0, 0) };
+  if f == 7 { (u8_of(b, at + 1), s8_of(b, at + 2)) } else if f == 8 { (u16_of(b, at + 1), u8_of(b, at + 3)) } else { (0, 0) }
 }
 
 // The instruction of the opcode `wide` at `at`: a load, a store, ret or
@@ -201,7 +201,7 @@ function wide_insn(b: u8[], at: i32): Insn {
   if op == 132 {
     return Insn { at: at, op: op, a: u16_of(b, at + 2), b: s16_of(b, at + 4), targets: none, keys: none, next: at + 6 };
   }
-  return Insn { at: at, op: op, a: u16_of(b, at + 2), b: 0, targets: none, keys: none, next: at + 4 };
+  Insn { at: at, op: op, a: u16_of(b, at + 2), b: 0, targets: none, keys: none, next: at + 4 }
 }
 
 // The tableswitch or the lookupswitch at `at`. Its table starts at the next
@@ -219,7 +219,7 @@ function switch_insn(b: u8[], at: i32, op: i32): Result[Insn, string] {
     keys = keys.append(if op == 170 { s32_of(b, p + 4) + k } else { s32_of(b, q) });
     targets = targets.append(at + s32_of(b, if op == 170 { q } else { q + 4 }));
   }
-  return Ok(Insn { at: at, op: op, a: 0, b: 0, targets: targets, keys: keys, next: first + step * count });
+  Ok(Insn { at: at, op: op, a: 0, b: 0, targets: targets, keys: keys, next: first + step * count })
 }
 
 function insn_at(b: u8[], at: i32): Result[Insn, string] {
@@ -234,7 +234,7 @@ function insn_at(b: u8[], at: i32): Result[Insn, string] {
     return Err("the opcode " + op.to_string() + " at " + at.to_string() + " is not a JVM opcode");
   }
   let (a, x) = operands(b, at, op);
-  return Ok(Insn { at: at, op: op, a: a, b: x, targets: [], keys: [], next: at + LENGTHS[op] });
+  Ok(Insn { at: at, op: op, a: a, b: x, targets: [], keys: [], next: at + LENGTHS[op] })
 }
 
 // The instructions of the bytecode `b`.
@@ -246,14 +246,14 @@ function decode(b: u8[]): Result[Insn[], string] {
     out = out.append(i);
     at = i.next;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The kind of the opcode `op`.
 // One arm for each kind of JVM instruction.
 // fern-lint: allow cyclomatic-complexity
 function kind_of(op: i32): Kind {
-  return match KINDS[op] {
+  match KINDS[op] {
     0 => Nop,
     1 => Const,
     2 => Push,
@@ -287,29 +287,29 @@ function kind_of(op: i32): Kind {
     30 => Monitor,
     31 => ObjectOf(MultiArray),
     _ => Refused(bad_text(op)),
-  };
+  }
 }
 
 // The local of a load, a store or iinc.
 function local_of(i: Insn): i32 {
   let k = kind_of(i.op);
-  return if (k == Load || k == Store) && DALVIK[i.op] >= 0 { DALVIK[i.op] } else { i.a };
+  if (k == Load || k == Store) && DALVIK[i.op] >= 0 { DALVIK[i.op] } else { i.a }
 }
 
 // The type of the number `n` in VALUE_TYPES, and in EXTRA for a unary
 // operation.
 function slot_of(n: i32): Slot {
   let types = [NoSlot, IntSlot, FloatSlot, LongSlot, DoubleSlot, RefSlot];
-  return types[n];
+  types[n]
 }
 
 function value_type(op: i32): Slot {
-  return slot_of(VALUE_TYPES[op]);
+  slot_of(VALUE_TYPES[op])
 }
 
 // The count of slots of a value of the type `t`.
 function slots(t: Slot): i32 {
-  return if t == LongSlot || t == DoubleSlot { 2 } else if t == NoSlot { 0 } else { 1 };
+  if t == LongSlot || t == DoubleSlot { 2 } else if t == NoSlot { 0 } else { 1 }
 }
 
 // The value of `values` at the index of the first letter of `d` in
@@ -320,18 +320,18 @@ function by_letter(d: string, letters: string, values: i32[], other: i32): i32 {
       return values[k];
     }
   }
-  return other;
+  other
 }
 
 // The type of a slot that holds a value of the descriptor `d`.
 function type_of(d: string): Slot {
-  return slot_of(by_letter(d, "JDFL[V", [3, 4, 2, 5, 5, 0], 1));
+  slot_of(by_letter(d, "JDFL[V", [3, 4, 2, 5, 5, 0], 1))
 }
 
 // The descriptor of the class `name` of the constant pool: an array keeps
 // its name, which is a descriptor.
 function class_desc(name: string): string {
-  return if name.starts_with("[") { name } else { "L" + name + ";" };
+  if name.starts_with("[") { name } else { "L" + name + ";" }
 }
 
 // The parameters and the result of the method descriptor `d`.
@@ -343,7 +343,7 @@ function params_of(d: string): Result[(string[], string), string] {
   for t in s.params {
     out = out.append(t.descriptor());
   }
-  return Ok((out, s.result.descriptor()));
+  Ok((out, s.result.descriptor()))
 }
 
 function param_slots(params: string[]): i32 {
@@ -351,7 +351,7 @@ function param_slots(params: string[]): i32 {
   for p in params {
     n += slots(type_of(p));
   }
-  return n;
+  n
 }
 
 // The types of the slots before an instruction, and the descriptor of each
@@ -362,12 +362,12 @@ function pushed(f: Frame, t: Slot, desc: string): Frame {
   if slots(t) == 2 {
     return Frame { ...f, stack: f.stack.append(t).append(HighSlot), sdesc: f.sdesc.append("").append("") };
   }
-  return if t == NoSlot { f } else { Frame { ...f, stack: f.stack.append(t), sdesc: f.sdesc.append(desc) } };
+  if t == NoSlot { f } else { Frame { ...f, stack: f.stack.append(t), sdesc: f.sdesc.append(desc) } }
 }
 
 function popped(f: Frame, n: i32): Frame {
   let keep = (f.stack.len() - n).max(0);
-  return Frame { ...f, stack: f.stack.take(keep), sdesc: f.sdesc.take(keep) };
+  Frame { ...f, stack: f.stack.take(keep), sdesc: f.sdesc.take(keep) }
 }
 
 // `f` with the local `i` set to a value of the type `t`. A long or a
@@ -386,7 +386,7 @@ function stored(f: Frame, i: i32, t: Slot, desc: string): Frame {
   if slots(t) == 2 {
     ls = ls.with(i + 1, HighSlot);
   }
-  return Frame { ...f, locals: ls, ldesc: ds };
+  Frame { ...f, locals: ls, ldesc: ds }
 }
 
 // The frame at the start of the method `m` of `c`.
@@ -406,7 +406,7 @@ function entry_frame(c: classfile.Class, m: classfile.Method, code: classfile.Co
     f = stored(f, at, type_of(p), p);
     at += slots(type_of(p));
   }
-  return Ok(f);
+  Ok(f)
 }
 
 // A constant that ldc pushes: the bits of an int or a float, the bits of
@@ -416,7 +416,7 @@ enum Loaded { Word(i32, Slot), Wide(i64, Slot), Text(string), Type(string) }
 // The constant `index` that ldc pushes.
 function loaded(c: classfile.Class, index: i32): Result[Loaded, string] {
   let no = "ldc of the constant " + index.to_string() + ", which is not a number, a string or a class";
-  return match c.pool[index] {
+  match c.pool[index] {
     Int(n) => Ok(Word(n, IntSlot)),
     Float(x) => Ok(Word(f32_bits(x), FloatSlot)),
     Long(n) => Ok(Wide(n, LongSlot)),
@@ -435,32 +435,32 @@ function loaded(c: classfile.Class, index: i32): Result[Loaded, string] {
     InvokeDynamic(_, _, _) => Err(no),
     ModuleOf(_) => Err(no),
     PackageOf(_) => Err(no),
-  };
+  }
 }
 
 // The type and the descriptor of the slot of the constant `l`.
 function ldc_type(l: Loaded): (Slot, string) {
-  return match l {
+  match l {
     Word(_, t) => (t, ""),
     Wide(_, t) => (t, ""),
     Text(_) => (RefSlot, "Ljava/lang/String;"),
     Type(_) => (RefSlot, "Ljava/lang/Class;"),
-  };
+  }
 }
 
 // The field or the method `index` of the constant pool.
 function ref_at(c: classfile.Class, index: i32): Result[classfile.Ref, string] {
-  return c.ref_at(index).ok_or("the constant " + index.to_string() + " is not a field or a method");
+  c.ref_at(index).ok_or("the constant " + index.to_string() + " is not a field or a method")
 }
 
 function class_at(c: classfile.Class, index: i32): Result[string, string] {
-  return c.class_at(index).ok_or("the constant " + index.to_string() + " is not a class");
+  c.class_at(index).ok_or("the constant " + index.to_string() + " is not a class")
 }
 
 // The descriptor of the arrays of the type `atype` of newarray.
 function primitive_array(atype: i32): string {
   let letters = ["Z", "C", "F", "D", "B", "S", "I", "J"];
-  return if atype >= 4 && atype <= 11 { "[" + letters[atype - 4] } else { "[I" };
+  if atype >= 4 && atype <= 11 { "[" + letters[atype - 4] } else { "[I" }
 }
 
 // The slots of the stack operation `shape` of EXTRA: the count that it
@@ -469,7 +469,7 @@ function primitive_array(atype: i32): string {
 function shape_of(shape: i32): (i32, i32[]) {
   let ins = [1, 2, 1, 2, 3, 2, 3, 4, 2];
   let outs = [[], [], [0, 0], [1, 0, 1], [2, 0, 1, 2], [0, 1, 0, 1], [1, 2, 0, 1, 2], [2, 3, 0, 1, 2, 3], [1, 0]];
-  return (ins[shape], outs[shape]);
+  (ins[shape], outs[shape])
 }
 
 function stack_effect(f: Frame, shape: i32): Frame {
@@ -479,46 +479,46 @@ function stack_effect(f: Frame, shape: i32): Frame {
   for k in out {
     g = Frame { ...g, stack: g.stack.append(f.stack[base + k]), sdesc: g.sdesc.append(f.sdesc[base + k]) };
   }
-  return g;
+  g
 }
 
 // The frame after the field instruction `k`.
 function field_effect(c: classfile.Class, f: Frame, i: Insn, k: FieldOp): Result[Frame, string] {
   let r = ref_at(c, i.a)?;
   let t = type_of(r.descriptor);
-  return Ok(match k {
+  Ok(match k {
     GetStatic => pushed(f, t, r.descriptor),
     PutStatic => popped(f, slots(t)),
     GetField => pushed(popped(f, 1), t, r.descriptor),
     PutField => popped(f, slots(t) + 1),
-  });
+  })
 }
 
 function invoke_effect(c: classfile.Class, f: Frame, i: Insn): Result[Frame, string] {
   let r = ref_at(c, i.a)?;
   let (params, ret) = params_of(r.descriptor)?;
   let receiver = if i.op == 184 { 0 } else { 1 };
-  return Ok(pushed(popped(f, param_slots(params) + receiver), type_of(ret), ret));
+  Ok(pushed(popped(f, param_slots(params) + receiver), type_of(ret), ret))
 }
 
 // The frame after an array load of `op`: the element of the array.
 function array_load(f: Frame, op: i32): Frame {
   let d = f.sdesc[f.stack.len() - 2];
   let elem = if d.starts_with("[") { slice_unchecked(d, 1, d.len()).to_owned() } else { "" };
-  return pushed(popped(f, 2), value_type(op), elem);
+  pushed(popped(f, 2), value_type(op), elem)
 }
 
 // The frame after the reference instruction `k`: new, the arrays,
 // checkcast and instanceof.
 function object_effect(c: classfile.Class, f: Frame, i: Insn, k: ObjectOp): Result[Frame, string] {
-  return Ok(match k {
+  Ok(match k {
     New => pushed(f, RefSlot, class_desc(class_at(c, i.a)?)),
     NewArray => pushed(popped(f, 1), RefSlot, primitive_array(i.a)),
     RefArray => pushed(popped(f, 1), RefSlot, "[" + class_desc(class_at(c, i.a)?)),
     CheckCast => pushed(popped(f, 1), RefSlot, class_desc(class_at(c, i.a)?)),
     InstanceOf => pushed(popped(f, 1), IntSlot, ""),
     MultiArray => pushed(popped(f, i.b), RefSlot, class_desc(class_at(c, i.a)?)),
-  });
+  })
 }
 
 // The frame after the binary operation `op`. A shift takes an int and a
@@ -526,7 +526,7 @@ function object_effect(c: classfile.Class, f: Frame, i: Insn, k: ObjectOp): Resu
 function binary_effect(f: Frame, op: i32): Frame {
   let t = value_type(op);
   let n = if EXTRA[op] == 1 { 3 } else { 2 * slots(t) };
-  return pushed(popped(f, n), t, "");
+  pushed(popped(f, n), t, "")
 }
 
 // The frame after the instruction `i` from `f`.
@@ -534,7 +534,7 @@ function binary_effect(f: Frame, op: i32): Frame {
 // fern-lint: allow cyclomatic-complexity
 function effect(c: classfile.Class, f: Frame, i: Insn): Result[Frame, string] {
   let t = value_type(i.op);
-  return match kind_of(i.op) {
+  match kind_of(i.op) {
     Nop => Ok(f),
     Const => Ok(pushed(f, t, "")),
     Push => Ok(pushed(f, IntSlot, "")),
@@ -563,7 +563,7 @@ function effect(c: classfile.Class, f: Frame, i: Insn): Result[Frame, string] {
     Throw => Ok(popped(f, 1)),
     Monitor => Ok(popped(f, 1)),
     Refused(why) => Err(why),
-  };
+  }
 }
 
 // Why the dexer does not take the opcode `op`.
@@ -578,7 +578,7 @@ function bad_text(op: i32): string {
       return names[k] + ", which the dexer does not take";
     }
   }
-  return "the opcode " + op.to_string() + ", which is not a JVM opcode";
+  "the opcode " + op.to_string() + ", which is not a JVM opcode"
 }
 
 // The offsets that the instruction `i` can go to, in this method.
@@ -593,7 +593,7 @@ function successors(i: Insn): i32[] {
   if k == Switch {
     return i.targets;
   }
-  return if k == Return || k == Throw { [] } else { [i.next] };
+  if k == Return || k == Throw { [] } else { [i.next] }
 }
 
 // The merge of two frames at the same offset, and whether `a` changed. A
@@ -605,7 +605,7 @@ function merged(a: Frame, b: Frame): Result[(Frame, bool), string] {
   }
   let (stack, sdesc, c1) = merged_slots(a.stack, a.sdesc, b.stack, b.sdesc);
   let (locals, ldesc, c2) = merged_slots(a.locals, a.ldesc, b.locals, b.ldesc);
-  return Ok((Frame { stack: stack, sdesc: sdesc, locals: locals, ldesc: ldesc }, c1 || c2));
+  Ok((Frame { stack: stack, sdesc: sdesc, locals: locals, ldesc: ldesc }, c1 || c2))
 }
 
 // The merge of the slots `at` and `ad` with `bt` and `bd`, and whether it
@@ -621,7 +621,7 @@ function merged_slots(at: Slot[], ad: string[], bt: Slot[], bd: string[]): (Slot
       changed = true;
     }
   }
-  return (ts, ds, changed);
+  (ts, ds, changed)
 }
 
 // The frames of a method, by the index of each instruction, and whether
@@ -637,7 +637,7 @@ function index_by_offset(insns: Insn[], size: i32): i32[] {
   for k in 0..insns.len() {
     out = out.with(insns[k].at, k);
   }
-  return out;
+  out
 }
 
 // The frame of each instruction, from the analysis of the types of the
@@ -657,7 +657,7 @@ function analyzed(c: classfile.Class, m: classfile.Method, code: classfile.Code,
     flow = next;
     work = work.concat(more);
   }
-  return Ok(flow);
+  Ok(flow)
 }
 
 // The flow after the instruction `k` gives its frame to the instructions
@@ -681,7 +681,7 @@ function step_flow(c: classfile.Class, code: classfile.Code, insns: Insn[], inde
       changed = changed.concat(more);
     }
   }
-  return Ok((flow, changed));
+  Ok((flow, changed))
 }
 
 // The flow with the frame `f` joined into the instruction at `target`, and
@@ -695,7 +695,7 @@ function joined(flow: Flow, index: i32[], target: i32, f: Frame): Result[(Flow, 
     return Ok((Flow { frames: flow.frames.with(j, f), reached: flow.reached.with(j, true) }, [j]));
   }
   let (g, changed) = merged(flow.frames[j], f)?;
-  return Ok(if changed { (Flow { ...flow, frames: flow.frames.with(j, g) }, [j]) } else { (flow, []) });
+  Ok(if changed { (Flow { ...flow, frames: flow.frames.with(j, g) }, [j]) } else { (flow, []) })
 }
 
 // A branch whose offset the generator writes when it knows the addresses:
@@ -716,28 +716,28 @@ struct Gen { units: i32[], fixups: dexfile.Fixup[], patches: Patch[], tables: Ta
 struct Regs { count: i32, ins: i32, lock: i32, stack: i32, max_stack: i32 }
 
 function reg_stack(r: Regs, k: i32): i32 {
-  return r.stack + k;
+  r.stack + k
 }
 
 function reg_local(r: Regs, i: i32): i32 {
-  return if i < r.ins { r.count - r.ins + i } else { r.stack + r.max_stack + i - r.ins };
+  if i < r.ins { r.count - r.ins + i } else { r.stack + r.max_stack + i - r.ins }
 }
 
 function emit(g: Gen, units: i32[]): Gen {
-  return Gen { ...g, units: g.units.concat(units) };
+  Gen { ...g, units: g.units.concat(units) }
 }
 
 // `g` with `units`, whose unit `rel` gets the index of a reference.
 function emit_ref(g: Gen, units: i32[], rel: i32, kind: dexfile.Index, text: string, name: string, ret: string, params: string[]): Gen {
   let f = dexfile.Fixup { at: g.units.len() + rel, kind: kind, text: text, name: name, ret: ret, params: params };
-  return Gen { ...g, units: g.units.concat(units), fixups: g.fixups.append(f) };
+  Gen { ...g, units: g.units.concat(units), fixups: g.fixups.append(f) }
 }
 
 // `g` with `units`, whose unit `rel` gets the offset to the instruction at
 // the JVM offset `target`.
 function emit_branch(g: Gen, units: i32[], rel: i32, target: i32, wide: bool): Gen {
   let p = Patch { at: g.units.len() + rel, base: g.units.len(), target: target, wide: wide };
-  return Gen { ...g, units: g.units.concat(units), patches: g.patches.append(p) };
+  Gen { ...g, units: g.units.concat(units), patches: g.patches.append(p) }
 }
 
 // The move of a value of the type `t` from `src` to `dst`.
@@ -749,7 +749,7 @@ function move(g: Gen, dst: i32, src: i32, t: Slot): Gen {
   if dst <= 15 && src <= 15 {
     return emit(g, [base | (src << 4 | dst) << 8]);
   }
-  return emit(g, [base + 1 | dst << 8, src]);
+  emit(g, [base + 1 | dst << 8, src])
 }
 
 function const_int(g: Gen, dst: i32, v: i32): Gen {
@@ -759,7 +759,7 @@ function const_int(g: Gen, dst: i32, v: i32): Gen {
   if v >= -32768 && v <= 32767 {
     return emit(g, [0x13 | dst << 8, v & 0xFFFF]);
   }
-  return emit(g, [0x14 | dst << 8, v & 0xFFFF, v >> 16 & 0xFFFF]);
+  emit(g, [0x14 | dst << 8, v & 0xFFFF, v >> 16 & 0xFFFF])
 }
 
 function const_wide(g: Gen, dst: i32, v: i64): Gen {
@@ -770,13 +770,13 @@ function const_wide(g: Gen, dst: i32, v: i64): Gen {
     return emit(g, [0x17 | dst << 8, (v & 0xFFFF as i64) as i32, (v >> 16 as i64 & 0xFFFF as i64) as i32]);
   }
   let w = (k: i64): i32 => (v >> 16 as i64 * k & 0xFFFF as i64) as i32;
-  return emit(g, [0x18 | dst << 8, w(0 as i64), w(1 as i64), w(2 as i64), w(3 as i64)]);
+  emit(g, [0x18 | dst << 8, w(0 as i64), w(1 as i64), w(2 as i64), w(3 as i64)])
 }
 
 // A low register for the operand `reg` of an instruction whose registers
 // have four bits: `reg`, or the temporary `temp` with the value moved in.
 function low_src(g: Gen, reg: i32, t: Slot, temp: i32): (Gen, i32) {
-  return if reg <= 15 { (g, reg) } else { (move(g, temp, reg, t), temp) };
+  if reg <= 15 { (g, reg) } else { (move(g, temp, reg, t), temp) }
 }
 
 // An instruction of the format 12x, such as neg-int or int-to-long, from
@@ -784,7 +784,7 @@ function low_src(g: Gen, reg: i32, t: Slot, temp: i32): (Gen, i32) {
 function op12x(g0: Gen, op: i32, dst: i32, dt: Slot, src: i32, st: Slot): Gen {
   let (g, s) = low_src(g0, src, st, 0);
   let d = if dst <= 15 { dst } else { 2 };
-  return move(emit(g, [op | (s << 4 | d) << 8]), dst, d, dt);
+  move(emit(g, [op | (s << 4 | d) << 8]), dst, d, dt)
 }
 
 // An instruction of the format 22c, 22s or 22t: the register `a` of the
@@ -795,26 +795,26 @@ function op22(g0: Gen, op: i32, a: i32, at: Slot, a_out: bool, b: i32, bt: Slot,
   let (g1, rb) = low_src(g0, b, bt, 0);
   let (g, ra) = if a <= 15 { (g1, a) } else if a_out { (g1, 2) } else { low_src(g1, a, at, 2) };
   let at_unit = g.units.len();
-  return (emit(g, [op | (rb << 4 | ra) << 8, extra]), at_unit);
+  (emit(g, [op | (rb << 4 | ra) << 8, extra]), at_unit)
 }
 
 // The move of the result of `op22` back to `a`, when it went to a
 // temporary.
 function op22_out(g: Gen, a: i32, at: Slot): Gen {
-  return if a <= 15 { g } else { move(g, a, 2, at) };
+  if a <= 15 { g } else { move(g, a, 2, at) }
 }
 
 // An instruction of the format 22c with a reference.
 function op22c(g0: Gen, op: i32, a: i32, at: Slot, a_out: bool, b: i32, bt: Slot, kind: dexfile.Index, text: string, name: string, ret: string): Gen {
   let (g, unit) = op22(g0, op, a, at, a_out, b, bt, 0);
   let f = dexfile.Fixup { at: unit + 1, kind: kind, text: text, name: name, ret: ret, params: [] };
-  return if a_out { op22_out(Gen { ...g, fixups: g.fixups.append(f) }, a, at) } else { Gen { ...g, fixups: g.fixups.append(f) } };
+  if a_out { op22_out(Gen { ...g, fixups: g.fixups.append(f) }, a, at) } else { Gen { ...g, fixups: g.fixups.append(f) } }
 }
 
 // The variant of a field instruction for the descriptor `d`: 0 for an int
 // or a float, then wide, object, boolean, byte, char and short.
 function variant(d: string): i32 {
-  return by_letter(d, "JDL[ZBCS", [1, 1, 2, 2, 3, 4, 5, 6], 0);
+  by_letter(d, "JDL[ZBCS", [1, 1, 2, 2, 3, 4, 5, 6], 0)
 }
 
 // The method that the generator translates.
@@ -830,16 +830,16 @@ function emit_const(g: Gen, r: i32, op: i32): Gen {
   if t == DoubleSlot {
     return const_wide(g, r, f64_bits(v as f64));
   }
-  return if t == LongSlot { const_wide(g, r, v as i64) } else { const_int(g, r, v) };
+  if t == LongSlot { const_wide(g, r, v as i64) } else { const_int(g, r, v) }
 }
 
 function emit_ldc(c: classfile.Class, g: Gen, r: i32, index: i32): Result[Gen, string] {
-  return Ok(match loaded(c, index)? {
+  Ok(match loaded(c, index)? {
     Word(n, _) => const_int(g, r, n),
     Wide(n, _) => const_wide(g, r, n),
     Text(s) => emit_ref(g, [0x1A | r << 8, 0], 1, dexfile.StringIndex, s, "", "", []),
     Type(d) => emit_ref(g, [0x1C | r << 8, 0], 1, dexfile.TypeIndex, d, "", "", []),
-  });
+  })
 }
 
 // An array load or store of `op` on the stack of the depth `d`. A byte
@@ -853,7 +853,7 @@ function emit_array(x: Ctx, g: Gen, f: Frame, op: i32, store: bool): Gen {
   let boolean_array = f.sdesc[array] == "[Z" && (op == 51 || op == 84);
   let dop = if boolean_array { DALVIK[op] - 1 } else { DALVIK[op] };
   let value = if store { reg_stack(x.regs, d - n) } else { reg_stack(x.regs, array) };
-  return emit(g, [dop | value << 8, reg_stack(x.regs, array) | reg_stack(x.regs, array + 1) << 8]);
+  emit(g, [dop | value << 8, reg_stack(x.regs, array) | reg_stack(x.regs, array + 1) << 8])
 }
 
 // The stack operation of `op`: each input goes to a temporary, then each
@@ -877,7 +877,7 @@ function emit_stack(x: Ctx, g0: Gen, f: Frame, op: i32): Gen {
     g = move(g, reg_stack(x.regs, base + p), out[p], t);
     p += slots(t).max(1);
   }
-  return g;
+  g
 }
 
 // A binary operation or a comparison of `op`: the result goes to the first
@@ -887,13 +887,13 @@ function emit_math(x: Ctx, g: Gen, f: Frame, op: i32): Gen {
   let t = value_type(op);
   let (a, b) = if kind_of(op) == Binary && EXTRA[op] == 1 { (d - 3, d - 1) } else { (d - 2 * slots(t), d - slots(t)) };
   let (ra, rb) = (reg_stack(x.regs, a), reg_stack(x.regs, b));
-  return emit(g, [DALVIK[op] | ra << 8, ra | rb << 8]);
+  emit(g, [DALVIK[op] | ra << 8, ra | rb << 8])
 }
 
 function emit_unop(x: Ctx, g: Gen, f: Frame, op: i32): Gen {
   let t = value_type(op);
   let r = reg_stack(x.regs, f.stack.len() - slots(t));
-  return op12x(g, DALVIK[op], r, slot_of(EXTRA[op]), r, t);
+  op12x(g, DALVIK[op], r, slot_of(EXTRA[op]), r, t)
 }
 
 // iinc: add-int/lit8, or a constant and add-int for a larger constant.
@@ -902,7 +902,7 @@ function emit_iinc(x: Ctx, g: Gen, i: Insn): Gen {
   if i.b >= -128 && i.b <= 127 {
     return emit(g, [0xD8 | r << 8, r | (i.b & 255) << 8]);
   }
-  return emit(const_int(g, 0, i.b), [0x90 | r << 8, r]);
+  emit(const_int(g, 0, i.b), [0x90 | r << 8, r])
 }
 
 function emit_if2(x: Ctx, g0: Gen, f: Frame, i: Insn): Gen {
@@ -910,7 +910,7 @@ function emit_if2(x: Ctx, g0: Gen, f: Frame, i: Insn): Gen {
   let t = value_type(i.op);
   let (g, unit) = op22(g0, DALVIK[i.op], reg_stack(x.regs, d - 2), t, false, reg_stack(x.regs, d - 1), t, 0);
   let p = Patch { at: unit + 1, base: unit, target: i.a, wide: false };
-  return Gen { ...g, patches: g.patches.append(p) };
+  Gen { ...g, patches: g.patches.append(p) }
 }
 
 // A switch: packed-switch or sparse-switch to its table, then a goto to its
@@ -919,13 +919,13 @@ function emit_switch(x: Ctx, g: Gen, f: Frame, i: Insn): Gen {
   let base = g.units.len();
   let table = Table { base: base, at: base + 1, packed: i.op == 170, keys: i.keys, targets: i.targets.drop(1) };
   let h = emit(Gen { ...g, tables: g.tables.append(table) }, [DALVIK[i.op] | reg_stack(x.regs, f.stack.len() - 1) << 8, 0, 0]);
-  return emit_branch(h, [0x2A, 0, 0], 1, i.targets[0], true);
+  emit_branch(h, [0x2A, 0, 0], 1, i.targets[0], true)
 }
 
 function emit_return(x: Ctx, g0: Gen, f: Frame, op: i32): Gen {
   let g = if x.regs.lock >= 0 { emit(g0, [0x1E | x.regs.lock << 8]) } else { g0 };
   let t = value_type(op);
-  return if t == NoSlot { emit(g, [0x0E]) } else { emit(g, [DALVIK[op] | reg_stack(x.regs, f.stack.len() - slots(t)) << 8]) };
+  if t == NoSlot { emit(g, [0x0E]) } else { emit(g, [DALVIK[op] | reg_stack(x.regs, f.stack.len() - slots(t)) << 8]) }
 }
 
 function emit_field(x: Ctx, g: Gen, f: Frame, i: Insn, k: FieldOp): Result[Gen, string] {
@@ -934,12 +934,12 @@ function emit_field(x: Ctx, g: Gen, f: Frame, i: Insn, k: FieldOp): Result[Gen, 
   let t = type_of(r.descriptor);
   let v = variant(r.descriptor);
   let cls = class_desc(r.class);
-  return Ok(match k {
+  Ok(match k {
     GetStatic => emit_ref(g, [0x60 + v | reg_stack(x.regs, d) << 8, 0], 1, dexfile.FieldIndex, cls, r.name, r.descriptor, []),
     PutStatic => emit_ref(g, [0x67 + v | reg_stack(x.regs, d - slots(t)) << 8, 0], 1, dexfile.FieldIndex, cls, r.name, r.descriptor, []),
     GetField => op22c(g, 0x52 + v, reg_stack(x.regs, d - 1), t, true, reg_stack(x.regs, d - 1), RefSlot, dexfile.FieldIndex, cls, r.name, r.descriptor),
     PutField => op22c(g, 0x59 + v, reg_stack(x.regs, d - slots(t)), t, false, reg_stack(x.regs, d - slots(t) - 1), RefSlot, dexfile.FieldIndex, cls, r.name, r.descriptor),
-  });
+  })
 }
 
 // Whether the class `c` has the private method `name` with the descriptor
@@ -950,7 +950,7 @@ function private_method(c: classfile.Class, name: string, desc: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The Dalvik opcode of an invoke of `op` on the method `r`.
@@ -959,7 +959,7 @@ function invoke_op(c: classfile.Class, op: i32, r: classfile.Ref): i32 {
   if op == 183 {
     return if r.name == "<init>" || own { 0x76 } else { 0x75 };
   }
-  return if op == 182 && own { 0x76 } else { DALVIK[op] };
+  if op == 182 && own { 0x76 } else { DALVIK[op] }
 }
 
 function emit_invoke(x: Ctx, g0: Gen, f: Frame, i: Insn): Result[Gen, string] {
@@ -978,7 +978,7 @@ function emit_invoke(x: Ctx, g0: Gen, f: Frame, i: Insn): Result[Gen, string] {
     return Ok(g);
   }
   let result = if slots(t) == 2 { 0x0B } else if t == RefSlot { 0x0C } else { 0x0A };
-  return Ok(emit(g, [result | reg_stack(x.regs, first) << 8]));
+  Ok(emit(g, [result | reg_stack(x.regs, first) << 8]))
 }
 
 // The class of `Array.newInstance` for the arrays of the descriptor `d`:
@@ -990,7 +990,7 @@ function emit_component(g: Gen, r: i32, d: string): Gen {
       return emit_ref(g, [0x62 | r << 8, 0], 1, dexfile.FieldIndex, boxes[2 * k + 1], "TYPE", "Ljava/lang/Class;", []);
     }
   }
-  return emit_ref(g, [0x1C | r << 8, 0], 1, dexfile.TypeIndex, d, "", "", []);
+  emit_ref(g, [0x1C | r << 8, 0], 1, dexfile.TypeIndex, d, "", "", [])
 }
 
 // multianewarray: an int[] of the dimensions in v1, the class of the
@@ -1007,21 +1007,21 @@ function emit_multi(x: Ctx, g0: Gen, f: Frame, i: Insn): Result[Gen, string] {
   g = emit_ref(g, [0x77 | 2 << 8, 0, 0], 1, dexfile.MethodIndex, "Ljava/lang/reflect/Array;", "newInstance", "Ljava/lang/Object;", ["Ljava/lang/Class;", "[I"]);
   let r = reg_stack(x.regs, first);
   g = emit(Gen { ...g, outs: g.outs.max(2) }, [0x0C | r << 8]);
-  return Ok(emit_ref(g, [0x1F | r << 8, 0], 1, dexfile.TypeIndex, desc, "", "", []));
+  Ok(emit_ref(g, [0x1F | r << 8, 0], 1, dexfile.TypeIndex, desc, "", "", []))
 }
 
 // The instructions of new, the arrays, checkcast and instanceof.
 function emit_object(x: Ctx, g: Gen, f: Frame, i: Insn, k: ObjectOp): Result[Gen, string] {
   let d = f.stack.len();
   let top = reg_stack(x.regs, d - 1);
-  return match k {
+  match k {
     New => Ok(emit_ref(g, [0x22 | reg_stack(x.regs, d) << 8, 0], 1, dexfile.TypeIndex, class_desc(class_at(x.class, i.a)?), "", "", [])),
     NewArray => Ok(op22c(g, 0x23, top, RefSlot, true, top, IntSlot, dexfile.TypeIndex, primitive_array(i.a), "", "")),
     RefArray => Ok(op22c(g, 0x23, top, RefSlot, true, top, IntSlot, dexfile.TypeIndex, "[" + class_desc(class_at(x.class, i.a)?), "", "")),
     CheckCast => Ok(emit_ref(g, [0x1F | top << 8, 0], 1, dexfile.TypeIndex, class_desc(class_at(x.class, i.a)?), "", "", [])),
     InstanceOf => Ok(op22c(g, 0x20, top, IntSlot, true, top, RefSlot, dexfile.TypeIndex, class_desc(class_at(x.class, i.a)?), "", "")),
     MultiArray => emit_multi(x, g, f, i),
-  };
+  }
 }
 
 // The Dalvik code of the instruction `i`, with the frame `f` before it.
@@ -1030,7 +1030,7 @@ function emit_object(x: Ctx, g: Gen, f: Frame, i: Insn, k: ObjectOp): Result[Gen
 function emit_insn(x: Ctx, g: Gen, f: Frame, i: Insn): Result[Gen, string] {
   let d = f.stack.len();
   let t = value_type(i.op);
-  return match kind_of(i.op) {
+  match kind_of(i.op) {
     Nop => Ok(g),
     Const => Ok(emit_const(g, reg_stack(x.regs, d), i.op)),
     Push => Ok(const_int(g, reg_stack(x.regs, d), i.a)),
@@ -1056,7 +1056,7 @@ function emit_insn(x: Ctx, g: Gen, f: Frame, i: Insn): Result[Gen, string] {
     Throw => Ok(emit(g, [0x27 | reg_stack(x.regs, d - 1) << 8])),
     Monitor => Ok(emit(g, [DALVIK[i.op] | reg_stack(x.regs, d - 1) << 8])),
     Refused(why) => Err(why),
-  };
+  }
 }
 
 // Whether the instruction at `at` starts a handler of `code`.
@@ -1066,7 +1066,7 @@ function handler_at(code: classfile.Code, at: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Whether an instruction other than a throw reaches the instruction at `at`
@@ -1077,7 +1077,7 @@ function reached_by_flow(insns: Insn[], flow: Flow, at: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The code of the instructions, the address of each one, and the address
@@ -1090,7 +1090,7 @@ function regs_of(m: classfile.Method, code: classfile.Code): Result[Regs, string
   let ins = param_slots(params) + (if classfile.has(m.access, classfile.STATIC) { 0 } else { 1 });
   let sync = classfile.has(m.access, 0x20);
   let stack = TEMPS + (if sync { 1 } else { 0 });
-  return Ok(Regs { count: stack + code.max_stack + code.max_locals.max(ins), ins: ins, lock: if sync { TEMPS } else { -1 }, stack: stack, max_stack: code.max_stack });
+  Ok(Regs { count: stack + code.max_stack + code.max_locals.max(ins), ins: ins, lock: if sync { TEMPS } else { -1 }, stack: stack, max_stack: code.max_stack })
 }
 
 // The start of a synchronized method: its object, or its class when it is
@@ -1101,7 +1101,7 @@ function prologue(x: Ctx, g: Gen): Gen {
   }
   let lock = x.regs.lock;
   let h = if classfile.has(x.method.access, classfile.STATIC) { emit_ref(g, [0x1C | lock << 8, 0], 1, dexfile.TypeIndex, class_desc(x.class.name), "", "", []) } else { move(g, lock, reg_local(x.regs, 0), RefSlot) };
-  return emit(h, [0x1D | lock << 8]);
+  emit(h, [0x1D | lock << 8])
 }
 
 function body_of(x: Ctx, code: classfile.Code, insns: Insn[], flow: Flow): Result[Body, string] {
@@ -1121,7 +1121,7 @@ function body_of(x: Ctx, code: classfile.Code, insns: Insn[], flow: Flow): Resul
     }
     g = emit_insn(x, lock_alias(x, g, insns, k, flow.frames[k]), flow.frames[k], i)?;
   }
-  return Ok(Body { gen: g, addrs: addrs, end: g.units.len() });
+  Ok(Body { gen: g, addrs: addrs, end: g.units.len() })
 }
 
 // Java compilers take a lock with dup, astore n and monitorenter. ART
@@ -1132,14 +1132,14 @@ function lock_alias(x: Ctx, g: Gen, insns: Insn[], k: i32, f: Frame): Gen {
   if insns[k].op != 0xC2 || k < 2 || insns[k - 2].op != 0x59 || kind_of(insns[k - 1].op) != Store {
     return g;
   }
-  return move(g, reg_local(x.regs, local_of(insns[k - 1])), reg_stack(x.regs, f.stack.len() - 1), RefSlot);
+  move(g, reg_local(x.regs, local_of(insns[k - 1])), reg_stack(x.regs, f.stack.len() - 1), RefSlot)
 }
 
 // The address of the JVM offset `at`: that of its instruction, or the end
 // of the body after the last instruction.
 function addr_of(b: Body, index: i32[], at: i32): i32 {
   let k = if at >= 0 && at < index.len() { index[at] } else { -1 };
-  return if k >= 0 { b.addrs[k] } else { b.end };
+  if k >= 0 { b.addrs[k] } else { b.end }
 }
 
 // The units with the offset of each branch in place.
@@ -1152,7 +1152,7 @@ function branches(b: Body, index: i32[], units0: i32[]): Result[i32[], string] {
     }
     units = if p.wide { units.with(p.at, off & 0xFFFF).with(p.at + 1, off >> 16 & 0xFFFF) } else { units.with(p.at, off & 0xFFFF) };
   }
-  return Ok(units);
+  Ok(units)
 }
 
 // The units with the table of each switch after them, at an even address.
@@ -1173,7 +1173,7 @@ function tables(b: Body, index: i32[], units0: i32[]): i32[] {
       units = units.append(rel & 0xFFFF).append(rel >> 16 & 0xFFFF);
     }
   }
-  return units;
+  units
 }
 
 // The handlers of the range of addresses from `p` to `q`: the JVM handlers
@@ -1191,7 +1191,7 @@ function catch_of(b: Body, code: classfile.Code, index: i32[], p: i32, q: i32, a
       }
     }
   }
-  return if out.all < 0 { dexfile.Catch { ...out, all: all } } else { out };
+  if out.all < 0 { dexfile.Catch { ...out, all: all } } else { out }
 }
 
 function catch_key(c: dexfile.Catch): string {
@@ -1199,7 +1199,7 @@ function catch_key(c: dexfile.Catch): string {
   for k in 0..c.types.len() {
     parts = parts.append(c.types[k] + "@" + c.addrs[k].to_string());
   }
-  return parts.join(",") + "/" + c.all.to_string();
+  parts.join(",") + "/" + c.all.to_string()
 }
 
 // The ranges of the code and their handlers, with no ranges that overlap,
@@ -1231,7 +1231,7 @@ function tries_of(b: Body, code: classfile.Code, index: i32[], sync: (i32, i32, 
     let ci = if at < 0 { catches.len() - 1 } else { at };
     tries = joined_try(tries, p, q, ci);
   }
-  return (tries, catches);
+  (tries, catches)
 }
 
 // `tries` with the range from `p` to `q` of the catch `ci`, joined to the
@@ -1249,7 +1249,7 @@ function joined_try(tries: dexfile.Try[], p: i32, q: i32, ci: i32): dexfile.Try[
     out = out.append(dexfile.Try { start: start, count: count, catch: ci });
     start += count;
   }
-  return out;
+  out
 }
 
 // The code of the method `m` of `c`, in Dalvik bytecode.
@@ -1267,7 +1267,7 @@ function code_of(c: classfile.Class, m: classfile.Method, code: classfile.Code):
   let g = if regs.lock >= 0 { emit(b.gen, [0x0D, 0x1E | regs.lock << 8, 0x27]) } else { b.gen };
   let units = tables(b, index, branches(Body { ...b, gen: g }, index, g.units)?);
   let (tries, catches) = tries_of(b, code, index, (start, b.end + 2, b.end));
-  return Ok(dexfile.Code { registers: regs.count, ins: regs.ins, outs: g.outs, units: units, fixups: g.fixups, tries: tries, catches: catches });
+  Ok(dexfile.Code { registers: regs.count, ins: regs.ins, outs: g.outs, units: units, fixups: g.fixups, tries: tries, catches: catches })
 }
 
 // The access flags of a method in a DEX file. A synchronized method that is
@@ -1277,7 +1277,7 @@ function method_access(m: classfile.Method): i32 {
   if classfile.has(a, 0x20) && !classfile.has(a, 0x100) {
     a = a & ~0x20 | dexfile.ACC_DECLARED_SYNCHRONIZED;
   }
-  return if m.name == "<init>" || m.name == "<clinit>" { a | dexfile.ACC_CONSTRUCTOR } else { a };
+  if m.name == "<init>" || m.name == "<clinit>" { a | dexfile.ACC_CONSTRUCTOR } else { a }
 }
 
 function method_of(c: classfile.Class, m: classfile.Method): Result[dexfile.Method, string] {
@@ -1294,7 +1294,7 @@ function method_of(c: classfile.Class, m: classfile.Method): Result[dexfile.Meth
     },
     None => None,
   };
-  return Ok(dexfile.Method { name: m.name, ret: ret, params: params, access: method_access(m), code: code });
+  Ok(dexfile.Method { name: m.name, ret: ret, params: params, access: method_access(m), code: code })
 }
 
 // The value of a static field from its attribute ConstantValue.
@@ -1305,13 +1305,13 @@ function field_value(f: classfile.Field): Option[dexfile.Value] {
   let Some(k) = f.constant else {
     return None;
   };
-  return Some(match k {
+  Some(match k {
     Int(n) => dexfile.int_value(f.descriptor, n),
     Long(n) => Long(n),
     Float(x) => Float(x),
     Double(x) => Double(x),
     Text(s) => Text(s),
-  });
+  })
 }
 
 // The class `c` of a class file as a class of a DEX file.
@@ -1325,7 +1325,7 @@ pub function class_of(c: classfile.Class): Result[dexfile.Class, string] {
     methods = methods.append(method_of(c, m)?);
   }
   let superclass = if c.parent == "" { "" } else { class_desc(c.parent) };
-  return Ok(dexfile.Class { desc: class_desc(c.name), access: c.access & ~0x8020, superclass: superclass, interfaces: c.interfaces.map((n: string): string => class_desc(n)), source: "", fields: fields, methods: methods });
+  Ok(dexfile.Class { desc: class_desc(c.name), access: c.access & ~0x8020, superclass: superclass, interfaces: c.interfaces.map((n: string): string => class_desc(n)), source: "", fields: fields, methods: methods })
 }
 
 // The version of the DEX file for `classes`: 037 when an interface has a
@@ -1341,7 +1341,7 @@ pub function version_of(classes: classfile.Class[]): string {
       }
     }
   }
-  return "035";
+  "035"
 }
 
 // The class files of the file `path` with the bytes `b`: the file itself
@@ -1371,7 +1371,7 @@ pub function class_files_of(path: string, b: u8[]): Result[u8[][], string] {
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The DEX file of the class files `files`.
@@ -1391,5 +1391,5 @@ pub function dex_of(files: u8[][]): Result[u8[], string] {
   for c in classes {
     out = out.append(class_of(c)?);
   }
-  return dexfile.write(out, version_of(classes));
+  dexfile.write(out, version_of(classes))
 }

@@ -2,7 +2,7 @@ import "std/deflate";
 import "std/hash/crc32";
 
 function le32(b: [u8], at: i32): i32 {
-  return b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24;
+  b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24
 }
 
 // differ FILE [reader]: a line for each raw DEFLATE stream of FILE, "ok",
@@ -34,7 +34,7 @@ function main(): i32 {
     at += 4 + n;
   }
   print(out);
-  return 0;
+  0
 }
 
 function __read_all(z: [u8]): string {
@@ -60,5 +60,5 @@ function __read_all(z: [u8]): string {
       }
     }
   }
-  return "err";
+  "err"
 }

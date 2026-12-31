@@ -142,27 +142,27 @@ impl error.Error for BarcodeError {}
 impl cmp.Display for BarcodeError {}
 
 pub function (e: BarcodeError) message(): string {
-  return match e {
+  match e {
     Length(n) => "barcode: the symbology does not permit a text of " + n.to_string() + " bytes",
     Character(i) => "barcode: the symbology does not permit the byte at index " + i.to_string(),
     Check => "barcode: the last digit is not the check digit",
-  };
+  }
 }
 
 pub function (e: BarcodeError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 // The usual name of the symbology, such as "EAN-13".
 pub function (k: Kind) name(): string {
-  return match k {
+  match k {
     Ean13 => "EAN-13",
     Ean8 => "EAN-8",
     UpcA => "UPC-A",
     UpcE => "UPC-E",
     Code128 => "Code 128",
     Code39 => "Code 39",
-  };
+  }
 }
 ```
 
@@ -230,14 +230,14 @@ const CODE39_STAR: i32 = 43;
 // has its widths in the opposite sequence.
 function width_at(p: i32, n: i32, i: i32, flipped: bool): i32 {
   let from_end = if flipped { i } else { n - 1 - i };
-  return p >> 4 * from_end & 15;
+  p >> 4 * from_end & 15
 }
 
 function with_pattern(own out: u8[], p: i32, n: i32, flipped: bool): u8[] {
   for i in 0..n {
     out = out.append(width_at(p, n, i, flipped) as u8);
   }
-  return out;
+  out
 }
 
 // One boolean for each module of a symbol with these widths. A module of a
@@ -250,7 +250,7 @@ pub function modules(widths: [u8]): bool[] {
       out = out.append(i % 2 == 0);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -266,7 +266,7 @@ function gtin_check(b: [u8], n: i32): i32 {
   for i in 0..n {
     sum += (b[i] as i32 - 48) * (if (n - i) % 2 == 1 { 3 } else { 1 });
   }
-  return (10 - sum % 10) % 10;
+  (10 - sum % 10) % 10
 }
 
 // The index of the first byte of `b` that is not a digit, or -1.
@@ -276,14 +276,14 @@ function not_digit(b: [u8]): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The check digit of a GTIN that does not have one. It is None when
 // `digits` is empty or has a byte that is not a digit.
 pub function check_digit(digits: string): Option[i32] {
   let b = digits.as_bytes();
-  return if b.len() == 0 || not_digit(b) >= 0 { None } else { Some(gtin_check(b, b.len())) };
+  if b.len() == 0 || not_digit(b) >= 0 { None } else { Some(gtin_check(b, b.len())) }
 }
 
 // The values of the `full` digits of a symbol. `text` has them all, or all
@@ -305,7 +305,7 @@ function with_check(text: string, full: i32): Result[u8[], BarcodeError] {
   for i in 0..full - 1 {
     out = out.append(b[i] - 48u8);
   }
-  return Ok(out.append(check as u8));
+  Ok(out.append(check as u8))
 }
 ```
 
@@ -327,22 +327,22 @@ function ean_widths(d: [u8], half: i32, sets: i32): u8[] {
   for i in half..2 * half {
     out = with_pattern(out, EAN_DIGITS[d[i] as i32], 4, false);
   }
-  return with_pattern(out, 0x111, 3, false);
+  with_pattern(out, 0x111, 3, false)
 }
 
 function ean13_widths(text: string): Result[u8[], BarcodeError] {
   let d = with_check(text, 13)?;
-  return Ok(ean_widths(d[1:13], 6, EAN_FIRST[d[0] as i32]));
+  Ok(ean_widths(d[1:13], 6, EAN_FIRST[d[0] as i32]))
 }
 
 function ean8_widths(text: string): Result[u8[], BarcodeError] {
   let d = with_check(text, 8)?;
-  return Ok(ean_widths(d, 4, 0));
+  Ok(ean_widths(d, 4, 0))
 }
 
 function upc_a_widths(text: string): Result[u8[], BarcodeError] {
   let d = with_check(text, 12)?;
-  return Ok(ean_widths(d, 6, 0));
+  Ok(ean_widths(d, 6, 0))
 }
 ```
 
@@ -374,7 +374,7 @@ function upc_e_wide(d: [u8]): u8[] {
   if last == 4 {
     return [d[0], d[1], d[2], d[3], d[4], z, z, z, z, z, d[5]];
   }
-  return [d[0], d[1], d[2], d[3], d[4], d[5], z, z, z, z, d[6]];
+  [d[0], d[1], d[2], d[3], d[4], d[5], z, z, z, z, d[6]]
 }
 
 // The 8 digits of a UPC-E symbol, as ASCII bytes. `text` has them all, or
@@ -399,14 +399,14 @@ function upc_e_digits(text: string): Result[u8[], BarcodeError] {
   for i in 0..7 {
     out = out.append(b[i]);
   }
-  return Ok(out.append((48 + check) as u8));
+  Ok(out.append((48 + check) as u8))
 }
 
 // The sets of the six digits of a UPC-E symbol with these 8 digits, as
 // UPC_E_SETS has them.
 function upc_e_sets(d: [u8]): i32 {
   let sets = UPC_E_SETS[d[7] as i32 - 48];
-  return if d[0] == 49u8 { sets ^ 63 } else { sets };
+  if d[0] == 49u8 { sets ^ 63 } else { sets }
 }
 
 function upc_e_widths(text: string): Result[u8[], BarcodeError] {
@@ -416,7 +416,7 @@ function upc_e_widths(text: string): Result[u8[], BarcodeError] {
   for i in 0..6 {
     out = with_pattern(out, EAN_DIGITS[d[i + 1] as i32 - 48], 4, (sets >> 5 - i & 1) == 1);
   }
-  return Ok(with_pattern(out, 0x111111, 6, false));
+  Ok(with_pattern(out, 0x111111, 6, false))
 }
 
 // The 12 digits of the UPC-A number of the UPC-E text `text`. `text` has
@@ -424,7 +424,7 @@ function upc_e_widths(text: string): Result[u8[], BarcodeError] {
 // text of a UPC-E symbol.
 pub function upc_e_to_upc_a(text: string): Option[string] {
   let d = upc_e_digits(text).ok()?;
-  return Some(utf8.from_bytes_lossy(upc_e_wide(d).append(d[7])));
+  Some(utf8.from_bytes_lossy(upc_e_wide(d).append(d[7])))
 }
 ```
 
@@ -450,7 +450,7 @@ function digits_from(b: [u8], i: i32): i32 {
   while i + n < b.len() && b[i + n] >= 48u8 && b[i + n] <= 57u8 {
     n += 1;
   }
-  return n;
+  n
 }
 
 // The set of the first byte from index `i` that only one of set A and set
@@ -464,12 +464,12 @@ function only_set(b: [u8], i: i32, otherwise: i32): i32 {
       return SET_B;
     }
   }
-  return otherwise;
+  otherwise
 }
 
 // The value of the byte `c` in a set that has it.
 function value_in(c: i32): i32 {
-  return if c < 32 { c + 64 } else { c - 32 };
+  if c < 32 { c + 64 } else { c - 32 }
 }
 
 // The character that changes from the set `from` to the set `to`.
@@ -477,7 +477,7 @@ function to_set(from: i32, to: i32): i32 {
   if to == SET_C {
     return TO_C;
   }
-  return if to == SET_A { 101 } else { 100 };
+  if to == SET_A { 101 } else { 100 }
 }
 
 struct Coder { codes: i32[], set: i32, at: i32 }
@@ -489,7 +489,7 @@ function step_c(own s: Coder, b: [u8]): Coder {
     return Coder { codes: s.codes.append(pair), set: SET_C, at: s.at + 2 };
   }
   let next = only_set(b, s.at, SET_B);
-  return Coder { codes: s.codes.append(to_set(SET_C, next)), set: next, at: s.at };
+  Coder { codes: s.codes.append(to_set(SET_C, next)), set: next, at: s.at }
 }
 
 // One step of the encoder in set A or set B.
@@ -506,7 +506,7 @@ function step_ab(own s: Coder, b: [u8]): Coder {
   if only_set(b, s.at + 1, here) == s.set {
     return Coder { codes: s.codes.append(SHIFT).append(value_in(c)), set: s.set, at: s.at + 1 };
   }
-  return Coder { codes: s.codes.append(to_set(s.set, here)), set: here, at: s.at };
+  Coder { codes: s.codes.append(to_set(s.set, here)), set: here, at: s.at }
 }
 
 // The characters of a symbol for the bytes `b`: the start character, the
@@ -518,7 +518,7 @@ function code128_codes(b: [u8]): i32[] {
   while s.at < b.len() {
     s = if s.set == SET_C { step_c(s, b) } else { step_ab(s, b) };
   }
-  return s.codes.append(code128_check(s.codes));
+  s.codes.append(code128_check(s.codes))
 }
 
 // The check character of the start character and the data in `codes`.
@@ -527,7 +527,7 @@ function code128_check(codes: [i32]): i32 {
   for i in 1..codes.len() {
     sum += i * codes[i];
   }
-  return sum % 103;
+  sum % 103
 }
 
 function code128_widths(text: string): Result[u8[], BarcodeError] {
@@ -544,7 +544,7 @@ function code128_widths(text: string): Result[u8[], BarcodeError] {
   for c in code128_codes(b) {
     out = with_pattern(out, CODE128[c], 6, false);
   }
-  return Ok(with_pattern(out, CODE128[STOP], 6, false).append(2u8));
+  Ok(with_pattern(out, CODE128[STOP], 6, false).append(2u8))
 }
 ```
 
@@ -558,7 +558,7 @@ function with_code39(own out: u8[], pattern: i32): u8[] {
   for i in 0..9 {
     out = out.append(if (pattern >> 8 - i & 1) == 1 { 3u8 } else { 1u8 });
   }
-  return out;
+  out
 }
 
 // The index of the byte `c` in CODE39_TEXT, or -1.
@@ -569,7 +569,7 @@ function code39_index(c: u8): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function code39_widths(text: string): Result[u8[], BarcodeError] {
@@ -585,7 +585,7 @@ function code39_widths(text: string): Result[u8[], BarcodeError] {
     }
     out = with_code39(out.append(1u8), CODE39[k]);
   }
-  return Ok(with_code39(out.append(1u8), CODE39[CODE39_STAR]));
+  Ok(with_code39(out.append(1u8), CODE39[CODE39_STAR]))
 }
 ```
 
@@ -621,12 +621,12 @@ const PLUS: i32 = 43;
 const SLASH: i32 = 47;
 
 function code39_shift(c: i32): bool {
-  return c == DOLLAR || c == PERCENT || c == PLUS || c == SLASH;
+  c == DOLLAR || c == PERCENT || c == PLUS || c == SLASH
 }
 
 // Whether the full ASCII form writes the character `c` as itself.
 function code39_plain(c: i32): bool {
-  return c != STAR && !code39_shift(c) && code39_index(c as u8) >= 0;
+  c != STAR && !code39_shift(c) && code39_index(c as u8) >= 0
 }
 
 // The character of the pair of `%` and the letter with the index `k`.
@@ -643,7 +643,7 @@ function code39_percent(k: i32): i32 {
   if k < 20 {
     return k + 108;
   }
-  return if k == 20 { 0 } else if k == 21 { 64 } else if k == 22 { 96 } else { 127 };
+  if k == 20 { 0 } else if k == 21 { 64 } else if k == 22 { 96 } else { 127 }
 }
 
 // The character of the pair of the shift character `shift` and the letter
@@ -661,7 +661,7 @@ function code39_pair(shift: i32, k: i32): i32 {
   if shift == SLASH {
     return if k < 15 { k + 33 } else if k == 25 { 58 } else { -1 };
   }
-  return code39_percent(k);
+  code39_percent(k)
 }
 
 // The ASCII text that the Code 39 text `text` has in the full ASCII form.
@@ -686,7 +686,7 @@ pub function code39_to_ascii(text: string): Option[string] {
     out = out.append(ch as u8);
     i += 1;
   }
-  return Some(utf8.from_bytes_lossy(out));
+  Some(utf8.from_bytes_lossy(out))
 }
 
 // The pair that the full ASCII form has for the character `c`: 256 times
@@ -710,7 +710,7 @@ function code39_pair_of(c: i32): i32 {
       return PERCENT * 256 + k + 65;
     }
   }
-  return PERCENT * 256 + 88;
+  PERCENT * 256 + 88
 }
 
 // The Code 39 text that has the ASCII text `text` in the full ASCII form.
@@ -729,7 +729,7 @@ pub function code39_from_ascii(text: string): Option[string] {
     let pair = code39_pair_of(c);
     out = out.append((pair / 256) as u8).append((pair % 256) as u8);
   }
-  return Some(utf8.from_bytes_lossy(out));
+  Some(utf8.from_bytes_lossy(out))
 }
 
 // The ASCII text of a Code 39 reading in the full ASCII form. None for a
@@ -747,7 +747,7 @@ pub function (r: Reading) full_ascii(): Option[string] {
       return code39_to_ascii(r.text);
     }
   }
-  return None;
+  None
 }
 ```
 
@@ -758,14 +758,14 @@ pub function (r: Reading) full_ascii(): Option[string] {
 // The widths, in modules, of the bars and the spaces of the symbol of
 // `text`. The first width is a bar, and the widths alternate.
 pub function encode(kind: Kind, text: string): Result[u8[], BarcodeError] {
-  return match kind {
+  match kind {
     Ean13 => ean13_widths(text),
     Ean8 => ean8_widths(text),
     UpcA => upc_a_widths(text),
     UpcE => upc_e_widths(text),
     Code128 => code128_widths(text),
     Code39 => code39_widths(text),
-  };
+  }
 }
 ```
 
@@ -786,7 +786,7 @@ function sum(runs: [f64], at: i32, n: i32): f64 {
   for i in at..at + n {
     total += runs[i];
   }
-  return total;
+  total
 }
 
 // The modules of the bars of the pattern `p` of `n` widths, whose first
@@ -798,7 +798,7 @@ function bars_of(p: i32, n: i32, flipped: bool, bar_first: bool): i32 {
       bars += width_at(p, n, i, flipped);
     }
   }
-  return bars;
+  bars
 }
 
 // The key of the `n` runs from `at`: one hexadecimal digit for each sum of
@@ -815,14 +815,14 @@ function key_of(runs: [f64], at: i32, n: i32, unit: f64, flipped: bool): i32 {
     }
     key += pair << 4 * (if flipped { i } else { n - 2 - i });
   }
-  return key;
+  key
 }
 
 // The distance from `bars`, which is the modules of the bars of some
 // runs, to the modules of the bars of the pattern `p`.
 function bars_off(bars: f64, p: i32, n: i32, flipped: bool, bar_first: bool): f64 {
   let d = bars - bars_of(p, n, flipped, bar_first) as f64;
-  return if d < 0.0 { -d } else { d };
+  if d < 0.0 { -d } else { d }
 }
 
 // The index in `patterns` of the pattern that the `n` runs from `at` have,
@@ -845,7 +845,7 @@ function nearest(runs: [f64], at: i32, n: i32, m: i32, patterns: [i32], flipped:
       }
     }
   }
-  return best;
+  best
 }
 
 // The pixels that each bar of the `n` runs from `at` is wider than its
@@ -860,7 +860,7 @@ function grow_of(runs: [f64], at: i32, n: i32, m: i32, patterns: [i32]): f64 {
       return (bars_at(runs, at, n) - bars_of(p, n, false, at % 2 == 1) as f64 * unit) / ((n / 2) as f64);
     }
   }
-  return 0.0;
+  0.0
 }
 
 // The sum of the dark runs among the `n` runs from `at`. A run with an odd
@@ -872,7 +872,7 @@ function bars_at(runs: [f64], at: i32, n: i32): f64 {
     total += runs[i];
     i += 2;
   }
-  return total;
+  total
 }
 
 // True when each sum of two adjacent runs of the `n` runs from `at` is 2
@@ -884,7 +884,7 @@ function guard(runs: [f64], at: i32, n: i32, unit: f64): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 ```
 
@@ -901,7 +901,7 @@ function ean_digit(runs: [f64], at: i32, sets: i32, grow: f64): i32 {
     return a;
   }
   let b = nearest(runs, at, 4, 7, EAN_DIGITS, true, grow);
-  return if b < 0 { -1 } else { b + 10 };
+  if b < 0 { -1 } else { b + 10 }
 }
 
 // The first digit of an EAN-13 symbol whose left half uses the sets of
@@ -912,7 +912,7 @@ function ean_first(sets: i32): i32 {
       return d;
     }
   }
-  return -1;
+  -1
 }
 
 // The digits of the `half` digits from the run `at`, as bytes, and the
@@ -928,7 +928,7 @@ function ean_half(runs: [f64], at: i32, half: i32, sets: i32, grow: f64): Option
     used = used * 2 + d / 10;
     digits = digits.append((48 + d % 10) as u8);
   }
-  return Some((digits, used));
+  Some((digits, used))
 }
 
 // True when the light run `i` is a quiet zone of `zone` pixels. A run at an
@@ -938,7 +938,7 @@ function quiet(runs: [f64], i: i32, zone: f64, unit: f64): bool {
   if i == 0 || i == runs.len() - 1 {
     return runs[i] >= unit;
   }
-  return runs[i] >= zone;
+  runs[i] >= zone
 }
 
 // True when the runs from `at` have the guards and the quiet zones of an
@@ -954,7 +954,7 @@ function ean_frame(runs: [f64], at: i32, half: i32): bool {
   }
   let end = at + count - 3;
   let last = sum(runs, end - 4, 4) / 7.0;
-  return last > 0.0 && quiet(runs, at + count, 3.0 * last, last) && guard(runs, at + 3 + 4 * half, 5, unit) && guard(runs, end, 3, last);
+  last > 0.0 && quiet(runs, at + count, 3.0 * last, last) && guard(runs, at + 3 + 4 * half, 5, unit) && guard(runs, end, 3, last)
 }
 
 // The pixels that each bar of an EAN symbol is wider than its modules. The
@@ -966,7 +966,7 @@ function ean_grow(runs: [f64], at: i32, half: i32): f64 {
   let end = at + 8 + 8 * half;
   let bars = runs[at] + runs[at + 2] + runs[mid + 1] + runs[mid + 3] + runs[end] + runs[end + 2];
   let spaces = runs[at + 1] + runs[mid] + runs[mid + 2] + runs[mid + 4] + runs[end + 1];
-  return (bars / 6.0 - spaces / 5.0) / 2.0;
+  (bars / 6.0 - spaces / 5.0) / 2.0
 }
 
 // The EAN symbol with `half` digits in each half whose first bar is the
@@ -992,7 +992,7 @@ function ean(runs: [f64], at: i32, half: i32): Option[Span] {
   if gtin_check(digits, n - 1) != digits[n - 1] as i32 - 48 {
     return None;
   }
-  return Some(Span { reading: Reading { kind: kind, text: utf8.from_bytes_lossy(digits) }, first: at, count: 11 + 8 * half, reversed: false });
+  Some(Span { reading: Reading { kind: kind, text: utf8.from_bytes_lossy(digits) }, first: at, count: 11 + 8 * half, reversed: false })
 }
 ```
 
@@ -1015,7 +1015,7 @@ function upc_e_frame(runs: [f64], at: i32): bool {
   let last = sum(runs, at + 23, 4) / 7.0;
   // An EAN-13 symbol that the line cuts after its middle guard has these
   // runs too. Thus an end of the line is not sufficient here.
-  return last > 0.0 && runs[at + 33] >= 6.0 * last && guard(runs, at + 27, 6, last);
+  last > 0.0 && runs[at + 33] >= 6.0 * last && guard(runs, at + 27, 6, last)
 }
 
 // The pixels that each bar of a UPC-E symbol is wider than its modules.
@@ -1024,7 +1024,7 @@ function upc_e_grow(runs: [f64], at: i32): f64 {
   let end = at + 27;
   let bars = runs[at] + runs[at + 2] + runs[end + 1] + runs[end + 3] + runs[end + 5];
   let spaces = runs[at + 1] + runs[end] + runs[end + 2] + runs[end + 4];
-  return (bars / 5.0 - spaces / 4.0) / 2.0;
+  (bars / 5.0 - spaces / 4.0) / 2.0
 }
 
 // 10 times the number system plus the check digit of a UPC-E symbol whose
@@ -1038,7 +1038,7 @@ function upc_e_first(sets: i32): i32 {
       return 10 + c;
     }
   }
-  return -1;
+  -1
 }
 
 // The UPC-E symbol whose first bar is the run `at`.
@@ -1055,7 +1055,7 @@ function upc_e(runs: [f64], at: i32): Option[Span] {
   if gtin_check(upc_e_wide(digits), 11) != first % 10 {
     return None;
   }
-  return Some(Span { reading: Reading { kind: UpcE, text: utf8.from_bytes_lossy(digits) }, first: at, count: 33, reversed: false });
+  Some(Span { reading: Reading { kind: UpcE, text: utf8.from_bytes_lossy(digits) }, first: at, count: 33, reversed: false })
 }
 ```
 
@@ -1072,14 +1072,14 @@ function with_latin(own out: u8[], c: i32): u8[] {
   if c < 128 {
     return out.append(c as u8);
   }
-  return out.append((192 + c / 64) as u8).append((128 + c % 64) as u8);
+  out.append((192 + c / 64) as u8).append((128 + c % 64) as u8)
 }
 
 function fnc4(own t: Text128): Text128 {
   if t.once {
     return Text128 { ...t, once: false, latch: !t.latch };
   }
-  return Text128 { ...t, once: true };
+  Text128 { ...t, once: true }
 }
 
 // The state after the function character `c` of set A or set B. `now` is
@@ -1098,7 +1098,7 @@ function control_ab(own t: Text128, c: i32, now: i32, first: bool): Text128 {
     let to = if c == 101 { SET_A } else { SET_B };
     return if to == now { fnc4(t) } else { Text128 { ...t, set: to } };
   }
-  return t;
+  t
 }
 
 // The state after the character `c` of set A or set B.
@@ -1108,7 +1108,7 @@ function text_ab(own t: Text128, c: i32, now: i32, first: bool): Text128 {
   }
   let ch = if now == SET_B || c < 64 { c + 32 } else { c - 64 };
   let high = if t.once != t.latch { 128 } else { 0 };
-  return Text128 { ...t, out: with_latin(t.out, ch + high), once: false };
+  Text128 { ...t, out: with_latin(t.out, ch + high), once: false }
 }
 
 // The state after the character `c` of set C.
@@ -1119,7 +1119,7 @@ function text_c(own t: Text128, c: i32, first: bool): Text128 {
   if c == 102 {
     return if first { t } else { Text128 { ...t, out: t.out.append(29u8) } };
   }
-  return Text128 { ...t, set: if c == 101 { SET_A } else { SET_B } };
+  Text128 { ...t, set: if c == 101 { SET_A } else { SET_B } }
 }
 
 // The text of the characters `codes`: the start character and the data.
@@ -1130,7 +1130,7 @@ function code128_text(codes: [i32]): string {
     t = Text128 { ...t, shift: false };
     t = if now == SET_C { text_c(t, codes[i], i == 1) } else { text_ab(t, codes[i], now, i == 1) };
   }
-  return utf8.from_bytes_lossy(t.out);
+  utf8.from_bytes_lossy(t.out)
 }
 ```
 
@@ -1159,7 +1159,7 @@ function code128_read(runs: [f64], at: i32, grow: f64): i32[] {
     codes = codes.append(c);
     pos += 6;
   }
-  return [];
+  []
 }
 
 // The Code 128 symbol whose first bar is the run `at`.
@@ -1187,7 +1187,7 @@ function code128(runs: [f64], at: i32): Option[Span] {
   if code128_check(codes[0:n - 1]) != codes[n - 1] {
     return None;
   }
-  return Some(Span { reading: Reading { kind: Code128, text: code128_text(codes[0:n - 1]) }, first: at, count: 6 * n + 7, reversed: false });
+  Some(Span { reading: Reading { kind: Code128, text: code128_text(codes[0:n - 1]) }, first: at, count: 6 * n + 7, reversed: false })
 }
 ```
 
@@ -1209,7 +1209,7 @@ function wide_from(runs: [f64], at: i32, n: i32): f64 {
     low = if r < low { r } else { low };
     high = if r > high { r } else { high };
   }
-  return if high < 1.5 * low { high } else { (low + high) / 2.0 };
+  if high < 1.5 * low { high } else { (low + high) / 2.0 }
 }
 
 // The pattern of the nine runs from `at`, as CODE39 has them.
@@ -1221,7 +1221,7 @@ function code39_pattern(runs: [f64], at: i32): i32 {
     let wide = runs[at + i] > (if (i & 1) == 0 { bar } else { space });
     pattern = pattern * 2 + (if wide { 1 } else { 0 });
   }
-  return pattern;
+  pattern
 }
 
 // The index in CODE39 of the character of the nine runs from `at`, or -1.
@@ -1232,7 +1232,7 @@ function code39_char(runs: [f64], at: i32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The Code 39 symbol whose first bar is the run `at`.
@@ -1261,7 +1261,7 @@ function code39(runs: [f64], at: i32): Option[Span] {
     text = text.append(all[k]);
     pos += 10;
   }
-  return None;
+  None
 }
 ```
 
@@ -1281,7 +1281,7 @@ function ean_upc_e_or_code39(runs: [f64], at: i32): Option[Span] {
   if let Some(s) = upc_e(runs, at) {
     return Some(s);
   }
-  return code39(runs, at);
+  code39(runs, at)
 }
 
 // The symbol whose first bar is the run `at`, in the direction of the
@@ -1299,7 +1299,7 @@ pub function read(runs: [f64], at: i32): Option[Span] {
       return Some(s);
     }
   }
-  return if quiet(runs, at - 1, 1.5 * bar, 0.5 * bar) { code128(runs, at) } else { None };
+  if quiet(runs, at - 1, 1.5 * bar, 0.5 * bar) { code128(runs, at) } else { None }
 }
 
 // The count of the runs of the shortest symbol, which is a Code 128
@@ -1318,7 +1318,7 @@ function forwards(runs: [f64]): Span[] {
       at += 2;
     }
   }
-  return out;
+  out
 }
 
 // Each symbol of a line across a picture. `runs` has the widths of the
@@ -1338,6 +1338,6 @@ pub function line(runs: [f64]): Span[] {
   for s in forwards(back) {
     out = out.append(Span { ...s, first: n - s.first - s.count + pad, reversed: true });
   }
-  return out;
+  out
 }
 ```

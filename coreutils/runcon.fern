@@ -4,27 +4,27 @@ import "./lib/gnu";
 import "./lib/selinux";
 
 function opt_role(): i32 {
-  return 1;
+  1
 }
 
 function opt_type(): i32 {
-  return 2;
+  2
 }
 
 function opt_user(): i32 {
-  return 3;
+  3
 }
 
 function opt_range(): i32 {
-  return 4;
+  4
 }
 
 function opt_compute(): i32 {
-  return 5;
+  5
 }
 
 function canceled(): i32 {
-  return 125;
+  125
 }
 
 function help_text(): string {
@@ -49,7 +49,7 @@ function help_text(): string {
   out += "  126  if COMMAND is found but cannot be invoked\n";
   out += "  127  if COMMAND cannot be found\n";
   out += "  -    the exit status of COMMAND otherwise\n";
-  return out;
+  out
 }
 
 function die(msg: string): () {
@@ -81,11 +81,11 @@ function note(seen: Seen, id: i32): Seen {
   if seen.range {
     die("multiple levelranges");
   }
-  return Seen { ...seen, range: true };
+  Seen { ...seen, range: true }
 }
 
 function any(seen: Seen): bool {
-  return seen.role || seen.type_ || seen.user || seen.range;
+  seen.role || seen.type_ || seen.user || seen.range
 }
 
 function print_current_context(): i32 {
@@ -98,7 +98,7 @@ function print_current_context(): i32 {
       die("failed to get current context: " + gnu.io_error_text(e));
     }
   }
-  return canceled();
+  canceled()
 }
 
 pub function main(): i32 {
@@ -146,5 +146,5 @@ pub function main(): i32 {
     die(gnu.prog() + " may be used only on a SELinux kernel");
   }
   die("running a command in a security context is not supported on this system");
-  return canceled();
+  canceled()
 }

@@ -20,11 +20,11 @@ const PATTERN: string = "{\"type\":\"Sequence\",\"pretokenizers\":[" + SPLIT + "
 
 // A tokenizer file with the vocabulary of the fixture.
 function file(normalizer: string, pre: string, post: string, decoder: string, model: string): string {
-  return "{\"version\":\"1.0\",\"normalizer\":" + normalizer + ",\"pre_tokenizer\":" + pre + ",\"post_processor\":" + post + ",\"decoder\":" + decoder + ",\"added_tokens\":" + ai_tokenizer_vectors.added() + ",\"model\":" + model + "}";
+  "{\"version\":\"1.0\",\"normalizer\":" + normalizer + ",\"pre_tokenizer\":" + pre + ",\"post_processor\":" + post + ",\"decoder\":" + decoder + ",\"added_tokens\":" + ai_tokenizer_vectors.added() + ",\"model\":" + model + "}"
 }
 
 function good(normalizer: string, pre: string): string {
-  return file(normalizer, pre, "null", "{\"type\":\"ByteLevel\"}", ai_tokenizer_vectors.model());
+  file(normalizer, pre, "null", "{\"type\":\"ByteLevel\"}", ai_tokenizer_vectors.model())
 }
 
 function numbers(ids: i32[]): string {
@@ -32,7 +32,7 @@ function numbers(ids: i32[]): string {
   for id in ids {
     parts = parts.append(id.to_string());
   }
-  return parts.join(" ");
+  parts.join(" ")
 }
 
 // The first case that is wrong, or the number of cases.
@@ -65,30 +65,30 @@ function compare(text: string, cases: ai_tokenizer_vectors.Case[]): string {
       return "the stream of the text " + c.text + " gives a wrong text";
     }
   }
-  return cases.len().to_string() + " cases";
+  cases.len().to_string() + " cases"
 }
 
 function test_digits(): test.TestOutcome {
-  return test.assert_eq(compare(good("null", DIGITS), ai_tokenizer_vectors.digits()), "240 cases");
+  test.assert_eq(compare(good("null", DIGITS), ai_tokenizer_vectors.digits()), "240 cases")
 }
 
 function test_bytes(): test.TestOutcome {
-  return test.assert_eq(compare(good("null", BYTE_LEVEL), ai_tokenizer_vectors.bytes()), "240 cases");
+  test.assert_eq(compare(good("null", BYTE_LEVEL), ai_tokenizer_vectors.bytes()), "240 cases")
 }
 
 function test_composed(): test.TestOutcome {
-  return test.assert_eq(compare(good("{\"type\":\"NFC\"}", BYTE_LEVEL), ai_tokenizer_vectors.composed()), "240 cases");
+  test.assert_eq(compare(good("{\"type\":\"NFC\"}", BYTE_LEVEL), ai_tokenizer_vectors.composed()), "240 cases")
 }
 
 function test_pattern(): test.TestOutcome {
-  return test.assert_eq(compare(good("{\"type\":\"NFC\"}", PATTERN), ai_tokenizer_vectors.pattern()), "240 cases");
+  test.assert_eq(compare(good("{\"type\":\"NFC\"}", PATTERN), ai_tokenizer_vectors.pattern()), "240 cases")
 }
 
 function test_tokens(): test.TestOutcome {
   let Ok(t) = tokenizer.parse(good("null", DIGITS)) else {
     return test.fail("the file does not parse");
   };
-  return test.assert_eq(t.len().to_string() + " " + t.id_of("<|im_start|>").unwrap_or(-1).to_string() + " " + t.id_of("<|im_end|>").unwrap_or(-1).to_string() + " " + t.id_of("no such piece").unwrap_or(-1).to_string(), "491 1 2 -1");
+  test.assert_eq(t.len().to_string() + " " + t.id_of("<|im_start|>").unwrap_or(-1).to_string() + " " + t.id_of("<|im_end|>").unwrap_or(-1).to_string() + " " + t.id_of("no such piece").unwrap_or(-1).to_string(), "491 1 2 -1")
 }
 
 // A stream gives a character only when its last byte is there.
@@ -110,7 +110,7 @@ function test_stream(): test.TestOutcome {
   }
   let (after, mark) = t.next(s, 1);
   let (last, cut) = t.next(after, ids[1]);
-  return test.assert_eq(parts.join("|") + "|" + mark + "|" + cut + "|" + hex.encode(last.rest().as_bytes()), "61|||e69687|||efbfbd");
+  test.assert_eq(parts.join("|") + "|" + mark + "|" + cut + "|" + hex.encode(last.rest().as_bytes()), "61|||e69687|||efbfbd")
 }
 
 function fault(text: string): string {
@@ -159,7 +159,7 @@ function test_unsupported_parts(): test.TestOutcome {
     "tokenizer: the model is BPE with end_of_word_suffix, which is not supported",
     "ok",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function test_bad_files(): test.TestOutcome {
@@ -190,7 +190,7 @@ function test_bad_files(): test.TestOutcome {
     "tokenizer: the file has no correct model.merges",
     "tokenizer: the added token x is one with single_word, lstrip, rstrip or normalized, which is not supported",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 // A byte with no piece gives no token, and a token outside the vocabulary
@@ -200,7 +200,7 @@ function test_unknown(): test.TestOutcome {
   let Ok(t) = tokenizer.parse(text) else {
     return test.fail(fault(text));
   };
-  return test.assert_eq(numbers(t.encode("abc ab?a")) + "|" + t.decode([2, 7, -1, 0], false), "2 2 0|aba");
+  test.assert_eq(numbers(t.encode("abc ab?a")) + "|" + t.decode([2, 7, -1, 0], false), "2 2 0|aba")
 }
 
 function main(): i32 {
@@ -214,5 +214,5 @@ function main(): i32 {
   r = r.it("a part that the module does not have is an error with its name", test_unsupported_parts);
   r = r.it("a file with a missing or wrong part is an error", test_bad_files);
   r = r.it("an unknown byte gives no token, and an unknown token gives no text", test_unknown);
-  return r.finish();
+  r.finish()
 }

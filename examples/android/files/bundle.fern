@@ -20,7 +20,7 @@ pub const NO_SESSION: i32 = 100;
 
 // What the app says for the result `status` of an installation.
 pub function result_text(status: i32): string {
-  return match status {
+  match status {
     0 => "The app is installed.",
     2 => "The phone does not let this app install apps.",
     3 => "The installation stopped.",
@@ -29,14 +29,14 @@ pub function result_text(status: i32): string {
     6 => "The phone does not have sufficient space for the app.",
     7 => "This phone cannot run the app of this bundle.",
     _ => "Android did not install the app.",
-  };
+  }
 }
 
 const ENDS: string[] = [".apks", ".xapk", ".apkm"];
 
 // True when the file `name` is a bundle of split APKs.
 pub function is_bundle(name: string): bool {
-  return name.to_lower().ends_with_any(ENDS);
+  name.to_lower().ends_with_any(ENDS)
 }
 
 // What the app installs from a bundle: the APKs for this phone, the count
@@ -56,7 +56,7 @@ pub function kind_of(name: string): string {
       return kind;
     }
   }
-  return "";
+  ""
 }
 
 // The folder of a set of bundletool that holds whole APKs.
@@ -100,7 +100,7 @@ pub function plan(members: archive.Member[], abis: string[]): Result[Plan, strin
   for p in parts {
     bytes += p.size;
   }
-  return Ok(Plan { parts: parts, skipped: apks.len() - parts.len(), data: files.filter((m: archive.Member): bool => m.name.starts_with(DATA_DIR)), bytes: bytes });
+  Ok(Plan { parts: parts, skipped: apks.len() - parts.len(), data: files.filter((m: archive.Member): bool => m.name.starts_with(DATA_DIR)), bytes: bytes })
 }
 
 // The part that has the code of the app. The other parts add to it.
@@ -111,7 +111,7 @@ function base_of(parts: archive.Member[]): archive.Member {
     }
   }
   let whole = parts.filter((m: archive.Member): bool => !store.base(m.name).starts_with("config.") && !store.base(m.name).starts_with("split_"));
-  return if whole.len() > 0 { whole[0] } else { parts[0] };
+  if whole.len() > 0 { whole[0] } else { parts[0] }
 }
 
 // What a bundle says about itself: what the app installs from it, and
@@ -123,7 +123,7 @@ const MOST_BASE: i32 = 100663296;
 
 // The processor kinds of this phone, the best first.
 pub function phone_abis(): string[] {
-  return property.get("ro.product.cpu.abilist").unwrap_or("").split(",").filter((a: string): bool => a.len() > 0);
+  property.get("ro.product.cpu.abilist").unwrap_or("").split(",").filter((a: string): bool => a.len() > 0)
 }
 
 pub function read(place: store.Place, path: string, abis: string[]): Result[Info, string] {
@@ -133,12 +133,12 @@ pub function read(place: store.Place, path: string, abis: string[]): Result[Info
     Ok(inner) => apkinfo.read(inner).ok(),
     Err(_) => None,
   };
-  return Ok(Info { plan: chosen, app: app });
+  Ok(Info { plan: chosen, app: app })
 }
 
 // The parts of the name of a data file that are safe below the storage.
 function safe_path(name: string): string {
-  return name.split("/").filter((p: string): bool => p.len() > 0 && p != "." && p != "..").join("/");
+  name.split("/").filter((p: string): bool => p.len() > 0 && p != "." && p != "..").join("/")
 }
 
 // Makes the folder `dir` of the phone and each folder above it.
@@ -147,7 +147,7 @@ function ensure(dir: string): Result[(), string] {
     return Ok(());
   }
   ensure(store.parent(dir))?;
-  return store.make_dir(store.Local, dir);
+  store.make_dir(store.Local, dir)
 }
 
 // Does the step `at` of the unpack of the bundle `path`, and gives the
@@ -171,5 +171,5 @@ pub function unpack_step(place: store.Place, path: string, abis: string[], into:
     ensure(store.parent(to))?;
     archive.extract(src, file, store.Local, to)?;
   }
-  return Ok(steps);
+  Ok(steps)
 }

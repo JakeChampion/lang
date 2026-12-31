@@ -55,7 +55,7 @@ pub struct State { directory: string, projects: Cell[Project[]], live: live.Stat
 pub struct Room { state: State, at: i32 }
 
 pub function state(): State {
-  return State { directory: env("FERN_LABS_DATA").unwrap_or(""), projects: cell_new([] as Project[]), live: live.state(), inputs: cell_new(0i64) };
+  State { directory: env("FERN_LABS_DATA").unwrap_or(""), projects: cell_new([] as Project[]), live: live.state(), inputs: cell_new(0i64) }
 }
 
 pub function room(state: State, app: string, name: string): Result[Room, http.HttpError] {
@@ -108,16 +108,16 @@ pub function room(state: State, app: string, name: string): Result[Room, http.Ht
   let initial = Project { name: key, revision: 0, cells: cells, history: [], factory: factory, updated: clock.monotonic_nanos(), running: true, packet: [], step_us: 0, epoch_ms: clock.unix_millis(), program: [17, 34, 35, 112, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128], delta: [], publication: 0i64, base_publication: 0i64, sent_cargo: [], sent_power: [] };
   let project = saved_project(state, app, name, initial)?;
   state.projects.set(state.projects.get().append(project));
-  return Ok(Room { state: state, at: at });
+  Ok(Room { state: state, at: at })
 }
 
 pub function snapshot(room: Room): Snapshot {
   let p = room.state.projects.get()[room.at];
-  return Snapshot { kind: "snapshot", revision: p.revision, cells: p.cells, persistent: room.state.directory != "", client_id: "", epoch_ms: p.epoch_ms, server_ms: clock.unix_millis(), program: p.program };
+  Snapshot { kind: "snapshot", revision: p.revision, cells: p.cells, persistent: room.state.directory != "", client_id: "", epoch_ms: p.epoch_ms, server_ms: clock.unix_millis(), program: p.program }
 }
 
 pub function edit(room: Room, points: i32[], values: i32[]): Result[i64, http.HttpError] {
-  return apply_edit(room, points, values, "");
+  apply_edit(room, points, values, "")
 }
 
 function apply_edit(room: Room, points: i32[], values: i32[], sender: string): Result[i64, http.HttpError] {
@@ -149,7 +149,7 @@ function apply_edit(room: Room, points: i32[], values: i32[], sender: string): R
   if p.factory.cargo.len() > 0 {
     p = Project { ...p, factory: foundry.configure(p.cells, foundry.clear(p.factory, changed), 256), packet: [] };
   }
-  return record(room, p, event);
+  record(room, p, event)
 }
 
 function record(room: Room, p: Project, event: Change): Result[i64, http.HttpError] {
@@ -160,7 +160,7 @@ function record(room: Room, p: Project, event: Change): Result[i64, http.HttpErr
   let next = Project { ...p, revision: event.revision, history: history };
   room.state.projects.set(room.state.projects.get().with(room.at, next));
   live.notify(room.state.live, next.name, "");
-  return Ok(next.revision);
+  Ok(next.revision)
 }
 
 function pending(room: Room, cursor: Cell[i64], connection: websocket.Conn, client_id: string): () {
@@ -304,7 +304,7 @@ function push_delay(room: Room, app: string): Option[time.Duration] {
   if !p.running {
     return None;
   }
-  return Some(time.duration_millis(((p.updated + foundry.PERIOD - clock.monotonic_nanos() + 999999) / 1000000).max(1i64).min(100i64)));
+  Some(time.duration_millis(((p.updated + foundry.PERIOD - clock.monotonic_nanos() + 999999) / 1000000).max(1i64).min(100i64)))
 }
 
 function put32(bytes: u8[], at: i32, value: i32): u8[] {
@@ -312,7 +312,7 @@ function put32(bytes: u8[], at: i32, value: i32): u8[] {
   for i in 0..4 {
     out = out.with(at + i, (value >> i * 8 & 255) as u8);
   }
-  return out;
+  out
 }
 
 function put64(bytes: u8[], at: i32, value: i64): u8[] {
@@ -320,7 +320,7 @@ function put64(bytes: u8[], at: i32, value: i64): u8[] {
   for i in 0..8 {
     out = out.with(at + i, (value >> i * 8 & 255i64) as u8);
   }
-  return out;
+  out
 }
 
 function header(bytes: u8[], p: Project, publication: i64, base: i64, count: i32, delta: bool): u8[] {
@@ -341,7 +341,7 @@ function header(bytes: u8[], p: Project, publication: i64, base: i64, count: i32
   out = put32(out, 76, p.factory.cargo.len());
   out = put32(out, 80, 256);
   out = put32(out, 84, count);
-  return out;
+  out
 }
 
 function packets(p: Project): Project {
@@ -369,7 +369,7 @@ function packets(p: Project): Project {
     }
     delta = header(delta, p, publication, p.publication, changed.len(), true);
   }
-  return Project { ...p, packet: full, delta: delta, publication: publication, base_publication: p.publication, sent_cargo: p.factory.cargo, sent_power: p.factory.powered };
+  Project { ...p, packet: full, delta: delta, publication: publication, base_publication: p.publication, sent_cargo: p.factory.cargo, sent_power: p.factory.powered }
 }
 
 function factory_pending(room: Room, cursor: Cell[i64], connection: websocket.Conn): () {
@@ -428,7 +428,7 @@ function control(room: Room, command: string): bool {
   }
   room.state.projects.set(room.state.projects.get().with(room.at, Project { ...p, packet: [] }));
   live.notify(room.state.live, p.name, "");
-  return true;
+  true
 }
 
 function valid_edit(name: string, point: i32, value: i32): bool {
@@ -483,7 +483,7 @@ pub function checkpoint(state: State, app: string, request: HttpRequest): Result
   let p = state.projects.get()[target.at];
   let saved = SavedProject { version: 1, application: app, revision: p.revision, cells: p.cells, factory: p.factory, running: p.running, program: p.program };
   store.save(state.directory, f"{app}-{common.query(request, "room", "commons")}", saved.to_json()).map_err((e: string): http.HttpError => http.fail(503, e))?;
-  return Ok(http.json_of(Checkpoint { revision: p.revision, persistent: true }));
+  Ok(http.json_of(Checkpoint { revision: p.revision, persistent: true }))
 }
 
 function saved_project(state: State, app: string, name: string, initial: Project): Result[Project, http.HttpError] {
@@ -513,7 +513,7 @@ function saved_project(state: State, app: string, name: string, initial: Project
     return Err(http.fail(503, "The saved factory contains invalid counters."));
   }
   let factory = if saved.factory.cargo.len() > 0 { foundry.configure(saved.cells, saved.factory, 256) } else { saved.factory };
-  return Ok(Project { ...initial, cells: saved.cells, revision: saved.revision, factory: factory, running: saved.running, program: saved.program });
+  Ok(Project { ...initial, cells: saved.cells, revision: saved.revision, factory: factory, running: saved.running, program: saved.program })
 }
 ```
 

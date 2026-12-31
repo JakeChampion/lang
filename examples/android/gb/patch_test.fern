@@ -21,7 +21,7 @@ function bytes(text: string): u8[] {
   let Ok(b) = hex.decode(text) else {
     exit(1);
   };
-  return b;
+  b
 }
 
 // The old ROM: 300 bytes.
@@ -30,15 +30,15 @@ function old(): u8[] {
   for k in 0..300 {
     out = out.append((k * 7 + 3) as u8);
   }
-  return out;
+  out
 }
 
 // The size and the checksum of the new ROM, or the error.
 function result(patched: [u8], rom: [u8]): string {
-  return match patch.applied(patched, rom) {
+  match patch.applied(patched, rom) {
     Ok(made) => made.len().to_string() + " " + crc32.of(made).to_string(),
     Err(why) => why,
-  };
+  }
 }
 
 function test_formats(): test.TestOutcome {
@@ -46,12 +46,12 @@ function test_formats(): test.TestOutcome {
   for text in [BPS, UPS, IPS, LONG] {
     got = got.append(patch.is_patch(bytes(text)).to_string() + " " + result(bytes(text), old()));
   }
-  return test.assert_eq(got.join(", ") + " " + patch.is_patch(old()).to_string(), "true 280 989285666, true 280 989285666, true 280 989285666, true 312 273920299 false");
+  test.assert_eq(got.join(", ") + " " + patch.is_patch(old()).to_string(), "true 280 989285666, true 280 989285666, true 280 989285666, true 312 273920299 false")
 }
 
 function test_other_rom(): test.TestOutcome {
   let other = old().with(9, 1u8);
-  return test.assert_eq(result(bytes(BPS), other) + " " + result(bytes(UPS), other), "This patch is for a different ROM. This patch is for a different ROM.");
+  test.assert_eq(result(bytes(BPS), other) + " " + result(bytes(UPS), other), "This patch is for a different ROM. This patch is for a different ROM.")
 }
 
 // The patch with a new checksum of its own, so only its changes are wrong.
@@ -61,7 +61,7 @@ function sealed(own b: u8[]): u8[] {
     let at = b.len() - 4 + k;
     b = b.with(at, (sum >> k as u32 * 8u32) as u8);
   }
-  return b;
+  b
 }
 
 // Each byte of each patch becomes a different one in turn. The reader must
@@ -88,7 +88,7 @@ function test_damage(): test.TestOutcome {
       wrong += 1;
     }
   }
-  return test.assert_eq(wrong.to_string() + " " + result(bytes(BPS).with(20, 1u8), rom), "0 This patch is damaged.");
+  test.assert_eq(wrong.to_string() + " " + result(bytes(BPS).with(20, 1u8), rom), "0 This patch is damaged.")
 }
 
 function picked(names: string[]): string {
@@ -99,15 +99,15 @@ function picked(names: string[]): string {
   let Ok(b) = zip.write(files) else {
     return "no archive";
   };
-  return match archive.taken(b, 20) {
+  match archive.taken(b, 20) {
     Ok((name, data)) => name + " " + data.len().to_string(),
     Err(why) => why,
-  };
+  }
 }
 
 function test_archive(): test.TestOutcome {
   let got = [picked(["read.txt", "a/__MACOSX/._Game.GB", "a/Game.GB"]), picked(["x.ips", "x.txt"]), picked(["x.txt"]), picked(["a long directory name/x.gba"])];
-  return test.assert_eq(got.join(", ") + " " + archive.is_archive(old()).to_string(), "Game.GB 9, x.ips 5, This zip file has no ROM., The ROM in this zip file is too large. false");
+  test.assert_eq(got.join(", ") + " " + archive.is_archive(old()).to_string(), "Game.GB 9, x.ips 5, This zip file has no ROM., The ROM in this zip file is too large. false")
 }
 
 function main(): i32 {
@@ -116,5 +116,5 @@ function main(): i32 {
   r = r.it("a patch for a different ROM", test_other_rom);
   r = r.it("a damaged patch", test_damage);
   r = r.it("a ROM in an archive", test_archive);
-  return r.finish();
+  r.finish()
 }

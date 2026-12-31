@@ -33,11 +33,11 @@ struct Tools { at: i64, frame_ids: i32, order: i32, large: bool, superres: bool,
 struct Color { at: i64, depth: i32, mono: bool, primaries: i32, transfer: i32, matrix: i32, full: bool, x: i32, y: i32, position: i32 }
 
 function read(input: [u8], at: i64, width: i32): Result[(i64, u32), frame.VideoError] {
-  return match bits.read(input, at, width) { Ok(value) => Ok(value), Err(pcm.Truncated) => Err(frame.Truncated), _ => Err(frame.Header) };
+  match bits.read(input, at, width) { Ok(value) => Ok(value), Err(pcm.Truncated) => Err(frame.Truncated), _ => Err(frame.Header) }
 }
 
 function skip(input: [u8], at: i64, count: i64): Result[i64, frame.VideoError] {
-  return match bits.skip(input, at, count) { Ok(value) => Ok(value), Err(pcm.Truncated) => Err(frame.Truncated), _ => Err(frame.Header) };
+  match bits.skip(input, at, count) { Ok(value) => Ok(value), Err(pcm.Truncated) => Err(frame.Truncated), _ => Err(frame.Header) }
 }
 
 // The timing uvlc value must be below UINT32_MAX, so 32 leading zeros are invalid.
@@ -49,7 +49,7 @@ function picture_ticks(input: [u8], at: i64): Result[i64, frame.VideoError] {
       return skip(input, at, zeros as i64);
     }
   }
-  return Err(frame.Header);
+  Err(frame.Header)
 }
 
 function timing(input: [u8], at: i64): Result[i64, frame.VideoError] {
@@ -59,7 +59,7 @@ function timing(input: [u8], at: i64): Result[i64, frame.VideoError] {
     return Err(frame.Header);
   }
   let (next2, equal) = read(input, next1, 1)?;
-  return if equal != 0u32 { picture_ticks(input, next2) } else { Ok(next2) };
+  if equal != 0u32 { picture_ticks(input, next2) } else { Ok(next2) }
 }
 
 function model(input: [u8], at: i64): Result[(i64, i32), frame.VideoError] {
@@ -78,19 +78,19 @@ function model(input: [u8], at: i64): Result[(i64, i32), frame.VideoError] {
       return Ok((skip(input, next3, 10i64)?, width as i32 + 1));
     }
   }
-  return Ok((at, 0));
+  Ok((at, 0))
 }
 
 function optional_skip(input: [u8], at: i64, count: i64): Result[i64, frame.VideoError] {
   let (next, present) = read(input, at, 1)?;
-  return if present == 0u32 { Ok(next) } else { skip(input, next, count) };
+  if present == 0u32 { Ok(next) } else { skip(input, next, count) }
 }
 
 function level_matches(level: u32, expected: Option[(i32, i32)]): bool {
-  return match expected {
+  match expected {
     Some((wanted, tier)) => level as i32 == wanted && (level > 7u32 || tier == 0),
     None => true,
-  };
+  }
 }
 
 function tier(input: [u8], at: i64, expected: Option[(i32, i32)]): Result[i64, frame.VideoError] {
@@ -98,7 +98,7 @@ function tier(input: [u8], at: i64, expected: Option[(i32, i32)]): Result[i64, f
     return skip(input, at, 1i64);
   };
   let (next, value) = read(input, at, 1)?;
-  return if value as i32 == wanted { Ok(next) } else { Err(frame.Header) };
+  if value as i32 == wanted { Ok(next) } else { Err(frame.Header) }
 }
 
 function point(input: [u8], at: i64, width: i32, display: bool, expected: Option[(i32, i32)]): Result[i64, frame.VideoError] {
@@ -117,7 +117,7 @@ function point(input: [u8], at: i64, width: i32, display: bool, expected: Option
   if display {
     at = optional_skip(input, at, 4i64)?;
   }
-  return Ok(at);
+  Ok(at)
 }
 
 function reduced_point(input: [u8], at: i64, expected: Option[(i32, i32)]): Result[(i64, i32), frame.VideoError] {
@@ -128,7 +128,7 @@ function reduced_point(input: [u8], at: i64, expected: Option[(i32, i32)]): Resu
   if level as i32 != wanted || tier != 0 {
     return Err(frame.Header);
   }
-  return Ok((next, 1));
+  Ok((next, 1))
 }
 
 function operating(input: [u8], at: i64, reduced: bool, expected: Option[(i32, i32)]): Result[(i64, i32), frame.VideoError] {
@@ -142,7 +142,7 @@ function operating(input: [u8], at: i64, reduced: bool, expected: Option[(i32, i
   for index in 0..count as i32 + 1 {
     at = point(input, at, width, display != 0u32, if index == 0 { expected } else { None })?;
   }
-  return Ok((at, count as i32 + 1));
+  Ok((at, count as i32 + 1))
 }
 
 function prefix(input: [u8], expected: Option[(i32, i32)]): Result[Prefix, frame.VideoError] {
@@ -156,7 +156,7 @@ function prefix(input: [u8], expected: Option[(i32, i32)]): Result[Prefix, frame
     return Err(frame.Header);
   }
   let (at, points) = operating(input, next2, reduced != 0u32, expected)?;
-  return Ok(Prefix { at: at, profile: profile as i32, still: still != 0u32, reduced: reduced != 0u32, points: points });
+  Ok(Prefix { at: at, profile: profile as i32, still: still != 0u32, reduced: reduced != 0u32, points: points })
 }
 
 function dimensions(input: [u8], at: i64): Result[(i64, frame.Format), frame.VideoError] {
@@ -164,7 +164,7 @@ function dimensions(input: [u8], at: i64): Result[(i64, frame.Format), frame.Vid
   let (next1, height_bits) = read(input, next0, 4)?;
   let (next2, width) = read(input, next1, width_bits as i32 + 1)?;
   let (next3, height) = read(input, next2, height_bits as i32 + 1)?;
-  return Ok((next3, frame.Format { width: width as i32 + 1, height: height as i32 + 1 }));
+  Ok((next3, frame.Format { width: width as i32 + 1, height: height as i32 + 1 }))
 }
 
 function frame_ids(input: [u8], at: i64, reduced: bool): Result[(i64, i32), frame.VideoError] {
@@ -181,7 +181,7 @@ function frame_ids(input: [u8], at: i64, reduced: bool): Result[(i64, i32), fram
   if width > 16 {
     return Err(frame.Header);
   }
-  return Ok((next2, width));
+  Ok((next2, width))
 }
 
 function screen_tools(input: [u8], at: i64): Result[i64, frame.VideoError] {
@@ -200,7 +200,7 @@ function screen_tools(input: [u8], at: i64): Result[i64, frame.VideoError] {
       at = skip(input, at, 1i64)?;
     }
   }
-  return Ok(at);
+  Ok(at)
 }
 
 function inter_tools(input: [u8], at: i64, reduced: bool): Result[(i64, i32), frame.VideoError] {
@@ -218,7 +218,7 @@ function inter_tools(input: [u8], at: i64, reduced: bool): Result[(i64, i32), fr
     return Ok((at, 0));
   }
   let (next1, width) = read(input, at, 3)?;
-  return Ok((next1, width as i32 + 1));
+  Ok((next1, width as i32 + 1))
 }
 
 function tools(input: [u8], at: i64, reduced: bool): Result[Tools, frame.VideoError] {
@@ -227,7 +227,7 @@ function tools(input: [u8], at: i64, reduced: bool): Result[Tools, frame.VideoEr
   let next2 = skip(input, next1, 2i64)?;
   let (next3, order) = inter_tools(input, next2, reduced)?;
   let (next4, flags) = read(input, next3, 3)?;
-  return Ok(Tools { at: next4, frame_ids: ids, order: order, large: large != 0u32, superres: (flags & 4u32) != 0u32, cdef: (flags & 2u32) != 0u32, restoration: (flags & 1u32) != 0u32 });
+  Ok(Tools { at: next4, frame_ids: ids, order: order, large: large != 0u32, superres: (flags & 4u32) != 0u32, cdef: (flags & 2u32) != 0u32, restoration: (flags & 1u32) != 0u32 })
 }
 
 function depth(input: [u8], at: i64, profile: i32): Result[(i64, i32), frame.VideoError] {
@@ -236,7 +236,7 @@ function depth(input: [u8], at: i64, profile: i32): Result[(i64, i32), frame.Vid
     return Ok((next0, if high == 0u32 { 8 } else { 10 }));
   }
   let (next1, twelve) = read(input, next0, 1)?;
-  return Ok((next1, if twelve == 0u32 { 10 } else { 12 }));
+  Ok((next1, if twelve == 0u32 { 10 } else { 12 }))
 }
 
 function description(input: [u8], at: i64): Result[(i64, i32, i32, i32), frame.VideoError] {
@@ -247,7 +247,7 @@ function description(input: [u8], at: i64): Result[(i64, i32, i32, i32), frame.V
   let (next1, primaries) = read(input, next0, 8)?;
   let (next2, transfer) = read(input, next1, 8)?;
   let (next3, matrix) = read(input, next2, 8)?;
-  return Ok((next3, primaries as i32, transfer as i32, matrix as i32));
+  Ok((next3, primaries as i32, transfer as i32, matrix as i32))
 }
 
 function subsample(input: [u8], at: i64, profile: i32, precision: i32): Result[(i64, i32, i32), frame.VideoError] {
@@ -265,7 +265,7 @@ function subsample(input: [u8], at: i64, profile: i32, precision: i32): Result[(
     return Ok((next0, 0, 0));
   }
   let (next1, y) = read(input, next0, 1)?;
-  return Ok((next1, 1, y as i32));
+  Ok((next1, 1, y as i32))
 }
 
 function sample_position(input: [u8], at: i64, x: i32, y: i32): Result[(i64, i32), frame.VideoError] {
@@ -276,7 +276,7 @@ function sample_position(input: [u8], at: i64, x: i32, y: i32): Result[(i64, i32
     }
     return Ok((next, sample as i32));
   }
-  return Ok((at, 0));
+  Ok((at, 0))
 }
 
 function regular_color(input: [u8], value: Color, profile: i32): Result[Color, frame.VideoError] {
@@ -286,7 +286,7 @@ function regular_color(input: [u8], value: Color, profile: i32): Result[Color, f
   if value.matrix == 0 && (x != 0 || y != 0) {
     return Err(frame.Header);
   }
-  return Ok(Color { ...value, at: skip(input, at, 1i64)?, full: full != 0u32, x: x, y: y, position: position });
+  Ok(Color { ...value, at: skip(input, at, 1i64)?, full: full != 0u32, x: x, y: y, position: position })
 }
 
 function sampling(input: [u8], value: Color, profile: i32): Result[Color, frame.VideoError] {
@@ -300,7 +300,7 @@ function sampling(input: [u8], value: Color, profile: i32): Result[Color, frame.
     }
     return Ok(Color { ...value, at: skip(input, value.at, 1i64)?, full: true });
   }
-  return regular_color(input, value, profile);
+  regular_color(input, value, profile)
 }
 
 function color(input: [u8], at: i64, profile: i32): Result[Color, frame.VideoError] {
@@ -313,7 +313,7 @@ function color(input: [u8], at: i64, profile: i32): Result[Color, frame.VideoErr
     mono = present != 0u32;
   }
   let (next2, primaries, transfer, matrix) = description(input, at)?;
-  return sampling(input, Color { at: next2, depth: precision, mono: mono, primaries: primaries, transfer: transfer, matrix: matrix, full: false, x: 0, y: 0, position: 0 }, profile);
+  sampling(input, Color { at: next2, depth: precision, mono: mono, primaries: primaries, transfer: transfer, matrix: matrix, full: false, x: 0, y: 0, position: 0 }, profile)
 }
 
 function trailing(input: [u8], at: i64): Result[(), frame.VideoError] {
@@ -334,7 +334,7 @@ function trailing(input: [u8], at: i64): Result[(), frame.VideoError] {
       return Err(frame.Header);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function payload(input: [u8], limits: frame.Limits, expected: Option[(i32, i32)]): Result[Header, frame.VideoError] {
@@ -345,7 +345,7 @@ function payload(input: [u8], limits: frame.Limits, expected: Option[(i32, i32)]
   let c = color(input, t.at, p.profile)?;
   let (end, grain) = read(input, c.at, 1)?;
   trailing(input, end)?;
-  return Ok(Header { profile: p.profile, maximum: maximum, bit_depth: c.depth, monochrome: c.mono, subsampling_x: c.x, subsampling_y: c.y, chroma_sample_position: c.position, color_primaries: c.primaries, transfer_characteristics: c.transfer, matrix_coefficients: c.matrix, full_range: c.full, still_picture: p.still, reduced_still_picture: p.reduced, operating_points: p.points, frame_id_bits: t.frame_ids, order_hint_bits: t.order, use_128x128_superblock: t.large, enable_superres: t.superres, enable_cdef: t.cdef, enable_restoration: t.restoration, film_grain: grain != 0u32 });
+  Ok(Header { profile: p.profile, maximum: maximum, bit_depth: c.depth, monochrome: c.mono, subsampling_x: c.x, subsampling_y: c.y, chroma_sample_position: c.position, color_primaries: c.primaries, transfer_characteristics: c.transfer, matrix_coefficients: c.matrix, full_range: c.full, still_picture: p.still, reduced_still_picture: p.reduced, operating_points: p.points, frame_id_bits: t.frame_ids, order_hint_bits: t.order, use_128x128_superblock: t.large, enable_superres: t.superres, enable_cdef: t.cdef, enable_restoration: t.restoration, film_grain: grain != 0u32 })
 }
 
 function inspect_impl(input: [u8], limits: frame.Limits, expected: Option[(i32, i32)]): Result[Header, frame.VideoError] {
@@ -361,14 +361,14 @@ function inspect_impl(input: [u8], limits: frame.Limits, expected: Option[(i32, 
   if unit.size > MAX_SEQUENCE_BYTES {
     return Err(frame.Limit);
   }
-  return payload(input[unit.offset:unit.next_offset], limits, expected);
+  payload(input[unit.offset:unit.next_offset], limits, expected)
 }
 
 pub function inspect(input: [u8], limits: frame.Limits): Result[Header, frame.VideoError] {
-  return inspect_impl(input, limits, None);
+  inspect_impl(input, limits, None)
 }
 
 pub(package) function inspect_record(input: [u8], limits: frame.Limits, level: i32, tier: i32): Result[Header, frame.VideoError] {
-  return inspect_impl(input, limits, Some((level, tier)));
+  inspect_impl(input, limits, Some((level, tier)))
 }
 ```

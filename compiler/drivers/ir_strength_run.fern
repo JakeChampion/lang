@@ -9,27 +9,27 @@ function render(ops: ir.Op[]): string {
     }
     s += ir.render_op(ops[i]);
   }
-  return s;
+  s
 }
 
 function bool_word(b: bool): string {
   if b {
     return "true";
   }
-  return "false";
+  "false"
 }
 
 function optimize(ops: ir.Op[]): ir.Op[] {
-  return ir.optimize_ops(ops, 0, 4).ops;
+  ir.optimize_ops(ops, 0, 4).ops
 }
 
 function base(): ir.Op {
-  return ir.op_load_local(0);
+  ir.op_load_local(0)
 }
 
 function case_bin(label: string, k: i32, kind: string, width: i32): string {
   let ops: ir.Op[] = [base(), ir.op_const_i32(k), ir.op_bin(kind, width, false)];
-  return label + ": " + render(ir.reduce_strength(ops)) + "\n";
+  label + ": " + render(ir.reduce_strength(ops)) + "\n"
 }
 
 function main(): i32 {
@@ -627,5 +627,5 @@ function main(): i32 {
 
   write(out);
 
-  return 1 - stable;
+  1 - stable
 }

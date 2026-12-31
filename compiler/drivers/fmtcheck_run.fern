@@ -13,7 +13,7 @@ function main(): i32 {
   r = r.it("accepts what the formatter can change", check_accepts);
   r = r.it("refuses a formatter fault", check_refuses);
   r = r.it("counts lines from an offset", check_shifted);
-  return r.finish();
+  r.finish()
 }
 
 function check_accepts(): test.TestOutcome {
@@ -38,7 +38,7 @@ function check_accepts(): test.TestOutcome {
       return test.fail(c.name + ": " + d.text());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_refuses(): test.TestOutcome {
@@ -69,7 +69,7 @@ function check_refuses(): test.TestOutcome {
       return test.fail(c.name + ": the check reported " + d.text() + ", want a report with " + c.want);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function check_shifted(): test.TestOutcome {
@@ -80,5 +80,5 @@ function check_shifted(): test.TestOutcome {
   if fmtcheck.same().shifted(10, 20).found() {
     return test.fail("a shift made a difference of no difference");
   }
-  return test.pass();
+  test.pass()
 }

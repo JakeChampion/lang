@@ -174,17 +174,17 @@ const LSF_STAGE_TWO_RATES_Q5: i32[] = [
 ];
 
 pub function history(): History {
-  return History { gain: 0, lag: 0, voiced: false, decoded: false, lsf: [] };
+  History { gain: 0, lag: 0, voiced: false, decoded: false, lsf: [] }
 }
 
 function symbol(own decoder: range.Decoder, table: [u8], offsets: [i32], row: i32): (range.Decoder, i32) {
-  return decoder.icdf(table[offsets[row]:offsets[row + 1]], 8);
+  decoder.icdf(table[offsets[row]:offsets[row + 1]], 8)
 }
 
 function frame_type(own decoder: range.Decoder, active: bool): (range.Decoder, i32, bool) {
   let table = if active { tables.ICDF_FRAME_TYPE_VAD_ACTIVE } else { tables.ICDF_FRAME_TYPE_VAD_INACTIVE };
   let (next, value) = decoder.icdf(table, 8);
-  return (next, if active { 2 + value / 2 } else { 1 }, value % 2 == 1);
+  (next, if active { 2 + value / 2 } else { 1 }, value % 2 == 1)
 }
 
 function gain_msb(signal: i32): u8[] {
@@ -194,7 +194,7 @@ function gain_msb(signal: i32): u8[] {
   if signal == 3 {
     return tables.ICDF_INDEPENDENT_QUANTIZATION_GAIN_MSB_VOICED;
   }
-  return tables.ICDF_INDEPENDENT_QUANTIZATION_GAIN_MSB_UNVOICED;
+  tables.ICDF_INDEPENDENT_QUANTIZATION_GAIN_MSB_UNVOICED
 }
 
 function gain_indices(own decoder: range.Decoder, signal: i32, count: i32, absolute: bool): (range.Decoder, i32[]) {
@@ -211,7 +211,7 @@ function gain_indices(own decoder: range.Decoder, signal: i32, count: i32, absol
       output = output.append(delta);
     }
   }
-  return (decoder, output);
+  (decoder, output)
 }
 
 // The gains in Q16 of gain indices, and the last gain index.
@@ -230,7 +230,7 @@ pub function dequantize_gains(indices: [i32], absolute: bool, decoded: bool, las
     }
     output = output.append(gain_q16(previous));
   }
-  return (previous, output);
+  (previous, output)
 }
 
 // The gain in Q16 of a gain index from 0 to 63.
@@ -238,7 +238,7 @@ function gain_q16(index: i32): i32 {
   let log = math.smulwb(GAIN_INV_SCALE_Q16, index) + GAIN_OFFSET;
   let exponent = 1 << (log >> 7);
   let fraction = log & 127;
-  return exponent + math.smlawb(fraction, fraction * (128 - fraction), -174) * (exponent >> 7);
+  exponent + math.smlawb(fraction, fraction * (128 - fraction), -174) * (exponent >> 7)
 }
 
 // Gives the gain indices of `gains_q16` in the form that `Indices.gains`
@@ -271,14 +271,14 @@ pub function quantize_gains(gains_q16: [i32], absolute: bool, last: i32): (i32, 
     indices = indices.append(index);
     output = output.append(gain_q16(previous));
   }
-  return (previous, indices, output);
+  (previous, indices, output)
 }
 
 function lsf_first(own decoder: range.Decoder, wide: bool, voiced: bool): (range.Decoder, i32) {
   if wide {
     return decoder.icdf(if voiced { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_WIDEBAND_VOICED } else { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_WIDEBAND_UNVOICED }, 8);
   }
-  return decoder.icdf(if voiced { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_NARROWBAND_OR_MEDIUMBAND_VOICED } else { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_NARROWBAND_OR_MEDIUMBAND_UNVOICED }, 8);
+  decoder.icdf(if voiced { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_NARROWBAND_OR_MEDIUMBAND_VOICED } else { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_NARROWBAND_OR_MEDIUMBAND_UNVOICED }, 8)
 }
 
 function lsf_indices(own decoder: range.Decoder, wide: bool, first: i32): (range.Decoder, i32[]) {
@@ -296,7 +296,7 @@ function lsf_indices(own decoder: range.Decoder, wide: bool, first: i32): (range
     }
     indices = indices.append(index);
   }
-  return (decoder, indices);
+  (decoder, indices)
 }
 
 // The weight in Q8 that predicts stage-two residual `k` of stage-one vector
@@ -307,7 +307,7 @@ function stage_two_predictor(wide: bool, first: i32, k: i32, order: i32): i32 {
   }
   let weights = if wide { tables.PREDICTION_WEIGHT_FOR_WIDEBAND_NORMALIZED_LSF } else { tables.PREDICTION_WEIGHT_FOR_NARROWBAND_AND_MEDIUMBAND_NORMALIZED_LSF };
   let selection = if wide { tables.PREDICTION_WEIGHT_SELECTION_FOR_WIDEBAND_NORMALIZED_LSF } else { tables.PREDICTION_WEIGHT_SELECTION_FOR_NARROWBAND_AND_MEDIUMBAND_NORMALIZED_LSF };
-  return weights[selection[first * (order - 1) + k] as i32 * (order - 1) + k] as i32;
+  weights[selection[first * (order - 1) + k] as i32 * (order - 1) + k] as i32
 }
 
 function lsf_residuals(indices: [i32], wide: bool, first: i32): i32[] {
@@ -325,11 +325,11 @@ function lsf_residuals(indices: [i32], wide: bool, first: i32): i32[] {
     residual = residual.with(k, math.s16(prediction + (((index << 10) - sign * LSF_LEVEL_ADJUST_Q10) * step >> 16)));
     k -= 1;
   }
-  return residual;
+  residual
 }
 
 function stage_one_codebook(wide: bool): u8[] {
-  return if wide { tables.CODEBOOK_NORMALIZED_LSF_STAGE_ONE_WIDEBAND } else { tables.CODEBOOK_NORMALIZED_LSF_STAGE_ONE_NARROWBAND_OR_MEDIUMBAND };
+  if wide { tables.CODEBOOK_NORMALIZED_LSF_STAGE_ONE_WIDEBAND } else { tables.CODEBOOK_NORMALIZED_LSF_STAGE_ONE_NARROWBAND_OR_MEDIUMBAND }
 }
 
 // The weight in Q9 of value `k` of stage-one vector `first`.
@@ -342,7 +342,7 @@ function stage_one_weight(codebook: [u8], first: i32, k: i32, order: i32): i32 {
   let bits = math.ilog(squared);
   let fraction = squared >> bits - 8 & 127;
   let y = (if (bits & 1) == 0 { 46214 } else { 32768 }) >> (32 - bits >> 1);
-  return math.s16(y + (213 * fraction * y >> 16));
+  math.s16(y + (213 * fraction * y >> 16))
 }
 
 function lsf_coefficients(residual: [i32], wide: bool, first: i32): Result[i32[], pcm.AudioError] {
@@ -354,7 +354,7 @@ function lsf_coefficients(residual: [i32], wide: bool, first: i32): Result[i32[]
     let weight = stage_one_weight(codebook, first, k, order);
     output = output.append(math.clamp(0, (current << 7) + (residual[k] << 14) / weight, 32767));
   }
-  return predict.stabilize(output, wide);
+  predict.stabilize(output, wide)
 }
 
 function lsf_interpolate(factor: i32, previous: [i32], current: [i32], decoded: bool): (i32, i32[]) {
@@ -365,7 +365,7 @@ function lsf_interpolate(factor: i32, previous: [i32], current: [i32], decoded: 
   for i in 0..current.len() {
     output = output.append(math.s16(previous[i] + (factor * (current[i] - previous[i]) >> 2)));
   }
-  return (factor, output);
+  (factor, output)
 }
 
 // The choice of the NLSF quantizer: the stage-one index, the stage-two
@@ -392,15 +392,15 @@ pub function lsf_weights(lsf: [i32]): Result[i32[], pcm.AudioError] {
     k += 2;
   }
   low = laroia(32768 - lsf[order - 1]);
-  return Ok(output.append(laroia_sum(low, high)));
+  Ok(output.append(laroia_sum(low, high)))
 }
 
 function laroia(gap: i32): i32 {
-  return (1 << 17) / (if gap < 1 { 1 } else { gap });
+  (1 << 17) / (if gap < 1 { 1 } else { gap })
 }
 
 function laroia_sum(low: i32, high: i32): i32 {
-  return if low + high > 32767 { 32767 } else { low + high };
+  if low + high > 32767 { 32767 } else { low + high }
 }
 
 // Quantizes the NLSFs `lsf` in Q15 with the weights `weights_q2`, as
@@ -426,7 +426,7 @@ pub function quantize_lsf(lsf: [i32], weights_q2: [i32], mu_q20: i32, survivors:
     }
   }
   let quantized = lsf_coefficients(lsf_residuals(best.indices, wide, best.first), wide, best.first)?;
-  return Ok(LsfChoice { ...best, lsf: quantized });
+  Ok(LsfChoice { ...best, lsf: quantized })
 }
 
 // The NLSF choice of a frame and its prediction filters in Q12. `first_lpc`
@@ -468,7 +468,7 @@ pub function process_lsf(lsf: [i32], previous: [i32], interpolation: i32, activi
   }
   let (_, first) = lsf_interpolate(interpolation, previous, choice.lsf, true);
   let first_lpc = predict.to_lpc(first, wide)?;
-  return Ok(LsfFrame { choice: choice, first_lpc: first_lpc, lpc: lpc });
+  Ok(LsfFrame { choice: choice, first_lpc: first_lpc, lpc: lpc })
 }
 
 function valid_lsf_request(lsf: [i32], weights_q2: [i32], mu_q20: i32, survivors: i32): bool {
@@ -481,7 +481,7 @@ function valid_lsf_request(lsf: [i32], weights_q2: [i32], mu_q20: i32, survivors
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The trellis result for stage-one vector `first`, with the rate of `first`
@@ -501,14 +501,14 @@ function lsf_candidate(stable: [i32], weights_q2: [i32], mu_q20: i32, voiced: bo
   let icdf = stage_one_icdf(wide, voiced);
   let probability = if first == 0 { 256 - icdf[0] as i32 } else { icdf[first - 1] as i32 - icdf[first] as i32 };
   let total = math.smlabb(distortion, (8 << 7) - math.lin2log(probability), mu_q20 >> 2);
-  return LsfChoice { first: first, indices: indices, lsf: [], distortion_q25: total };
+  LsfChoice { first: first, indices: indices, lsf: [], distortion_q25: total }
 }
 
 function stage_one_icdf(wide: bool, voiced: bool): u8[] {
   if wide {
     return if voiced { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_WIDEBAND_VOICED } else { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_WIDEBAND_UNVOICED };
   }
-  return if voiced { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_NARROWBAND_OR_MEDIUMBAND_VOICED } else { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_NARROWBAND_OR_MEDIUMBAND_UNVOICED };
+  if voiced { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_NARROWBAND_OR_MEDIUMBAND_VOICED } else { tables.ICDF_NORMALIZED_LSF_STAGE_ONE_INDEX_NARROWBAND_OR_MEDIUMBAND_UNVOICED }
 }
 
 // The weighted error of `lsf` against each stage-one vector, with each
@@ -528,7 +528,7 @@ function stage_one_errors(lsf: [i32], codebook: [u8]): i32[] {
     }
     errors = errors.append(sum);
   }
-  return errors;
+  errors
 }
 
 // The positions of the `count` smallest of `values`, smallest first. Of two
@@ -554,7 +554,7 @@ function smallest(values: [i32], count: i32): i32[] {
     sorted = sorted.with(j + 1, value);
     positions = positions.with(j + 1, i);
   }
-  return positions;
+  positions
 }
 
 // The rates in Q5 of stage-two index `index` and of `index + 1` in the
@@ -576,7 +576,7 @@ function lsf_rates(row: i32, index: i32): (i32, i32) {
   if index == -LSF_INDEX_LIMIT {
     return (LSF_EXTENSION_RATE_Q5, rates[row + index + 1 + LSF_INDEX_LIMIT]);
   }
-  return (rates[row + index + LSF_INDEX_LIMIT], rates[row + index + 1 + LSF_INDEX_LIMIT]);
+  (rates[row + index + LSF_INDEX_LIMIT], rates[row + index + 1 + LSF_INDEX_LIMIT])
 }
 
 // The output in Q10 of each stage-two index from -LSF_INDEX_EXTENSION, and of
@@ -601,7 +601,7 @@ function lsf_levels(step_q16: i32): (i32[], i32[]) {
     low = low.append(math.smulbb(below, step_q16) >> 16);
     high = high.append(math.smulbb(above, step_q16) >> 16);
   }
-  return (low, high);
+  (low, high)
 }
 
 // Quantizes the stage-two residuals in Q10 of stage-one vector `first` from
@@ -714,22 +714,22 @@ function lsf_trellis(residual: [i32], weights_q5: [i32], wide: bool, first: i32,
   for i in 0..order {
     indices = indices.append(paths[winner % states_max * order + i]);
   }
-  return (indices.with(0, indices[0] + winner / states_max), least);
+  (indices.with(0, indices[0] + winner / states_max), least)
 }
 
 function contour_table(rate: i32, duration: i32): u8[] {
   if rate == 8 {
     return if duration == 10 { tables.ICDF_SUBFRAME_PITCH_CONTOUR_NARROWBAND10_MS } else { tables.ICDF_SUBFRAME_PITCH_CONTOUR_NARROWBAND20_MS };
   }
-  return if duration == 10 { tables.ICDF_SUBFRAME_PITCH_CONTOUR_MEDIUMBAND_OR_WIDEBAND10_MS } else { tables.ICDF_SUBFRAME_PITCH_CONTOUR_MEDIUMBAND_OR_WIDEBAND20_MS };
+  if duration == 10 { tables.ICDF_SUBFRAME_PITCH_CONTOUR_MEDIUMBAND_OR_WIDEBAND10_MS } else { tables.ICDF_SUBFRAME_PITCH_CONTOUR_MEDIUMBAND_OR_WIDEBAND20_MS }
 }
 
 function lag_low_table(rate: i32): u8[] {
-  return if rate == 8 { tables.ICDF_PRIMARY_PITCH_LAG_LOW_PART_NARROWBAND } else if rate == 12 { tables.ICDF_PRIMARY_PITCH_LAG_LOW_PART_MEDIUMBAND } else { tables.ICDF_PRIMARY_PITCH_LAG_LOW_PART_WIDEBAND };
+  if rate == 8 { tables.ICDF_PRIMARY_PITCH_LAG_LOW_PART_NARROWBAND } else if rate == 12 { tables.ICDF_PRIMARY_PITCH_LAG_LOW_PART_MEDIUMBAND } else { tables.ICDF_PRIMARY_PITCH_LAG_LOW_PART_WIDEBAND }
 }
 
 function ltp_table(periodicity: i32): u8[] {
-  return if periodicity == 0 { tables.ICDF_LTP_FILTER_INDEX0 } else if periodicity == 1 { tables.ICDF_LTP_FILTER_INDEX1 } else { tables.ICDF_LTP_FILTER_INDEX2 };
+  if periodicity == 0 { tables.ICDF_LTP_FILTER_INDEX0 } else if periodicity == 1 { tables.ICDF_LTP_FILTER_INDEX1 } else { tables.ICDF_LTP_FILTER_INDEX2 }
 }
 
 function contour_value(rate: i32, duration: i32, at: i32): i32 {
@@ -742,13 +742,13 @@ function contour_value(rate: i32, duration: i32, at: i32): i32 {
   if duration == 10 {
     return tables.CODEBOOK_SUBFRAME_PITCH_COUNTER_MEDIUMBAND_OR_WIDEBAND10_MS[at];
   }
-  return tables.CODEBOOK_SUBFRAME_PITCH_COUNTER_MEDIUMBAND_OR_WIDEBAND20_MS[at];
+  tables.CODEBOOK_SUBFRAME_PITCH_COUNTER_MEDIUMBAND_OR_WIDEBAND20_MS[at]
 }
 
 // A voiced frame codes its lag as a change from the lag of the previous
 // frame when it can, and otherwise as an absolute value.
 function delta_lag(independent: bool, previous: History): bool {
-  return !independent && previous.voiced;
+  !independent && previous.voiced
 }
 
 function pitch_lag(own decoder: range.Decoder, rate: i32, independent: bool, previous: History): (range.Decoder, i32) {
@@ -766,7 +766,7 @@ function pitch_lag(own decoder: range.Decoder, rate: i32, independent: bool, pre
     decoder = last;
     lag = high * (rate / 2) + low + rate * 2;
   }
-  return (decoder, lag);
+  (decoder, lag)
 }
 
 function pitch(lag: i32, row: i32, rate: i32, duration: i32): i32[] {
@@ -775,7 +775,7 @@ function pitch(lag: i32, row: i32, rate: i32, duration: i32): i32[] {
   for i in 0..count {
     output = output.append(math.clamp(rate * 2, lag + contour_value(rate, duration, row * count + i), rate * 18));
   }
-  return output;
+  output
 }
 
 function ltp(periodicity: i32, rows: [i32]): i32[] {
@@ -786,13 +786,13 @@ function ltp(periodicity: i32, rows: [i32]): i32[] {
       output = output.append(codebook[index * 5 + i]);
     }
   }
-  return output;
+  output
 }
 
 // The pulse count row after `shifts` escapes. The row of the last shift
 // cannot code a further escape.
 function escape_row(shifts: i32): i32 {
-  return if shifts == MAX_SHIFTS { RATE_LEVELS + 1 } else { RATE_LEVELS };
+  if shifts == MAX_SHIFTS { RATE_LEVELS + 1 } else { RATE_LEVELS }
 }
 
 function pulse_counts(own decoder: range.Decoder, blocks: i32, voiced: bool): (range.Decoder, i32[], i32[]) {
@@ -814,7 +814,7 @@ function pulse_counts(own decoder: range.Decoder, blocks: i32, voiced: bool): (r
     pulses = pulses.append(count);
     shifts = shifts.append(bits);
   }
-  return (decoder, pulses, shifts);
+  (decoder, pulses, shifts)
 }
 
 function split(own decoder: range.Decoder, count: i32, size: i32): (range.Decoder, i32, i32) {
@@ -822,20 +822,20 @@ function split(own decoder: range.Decoder, count: i32, size: i32): (range.Decode
     return (decoder, 0, 0);
   }
   let (next, left) = symbol(decoder, split_table(size), split_offsets(size), count - 1);
-  return (next, left, count - left);
+  (next, left, count - left)
 }
 
 function split_table(size: i32): u8[] {
-  return if size == 16 { tables.ICDF_PULSE_COUNT_SPLIT16_SAMPLE_PARTITIONS } else if size == 8 { tables.ICDF_PULSE_COUNT_SPLIT8_SAMPLE_PARTITIONS } else if size == 4 { tables.ICDF_PULSE_COUNT_SPLIT4_SAMPLE_PARTITIONS } else { tables.ICDF_PULSE_COUNT_SPLIT2_SAMPLE_PARTITIONS };
+  if size == 16 { tables.ICDF_PULSE_COUNT_SPLIT16_SAMPLE_PARTITIONS } else if size == 8 { tables.ICDF_PULSE_COUNT_SPLIT8_SAMPLE_PARTITIONS } else if size == 4 { tables.ICDF_PULSE_COUNT_SPLIT4_SAMPLE_PARTITIONS } else { tables.ICDF_PULSE_COUNT_SPLIT2_SAMPLE_PARTITIONS }
 }
 
 function split_offsets(size: i32): i32[] {
-  return if size == 16 { tables.ICDF_PULSE_COUNT_SPLIT16_SAMPLE_PARTITIONS_OFFSETS } else if size == 8 { tables.ICDF_PULSE_COUNT_SPLIT8_SAMPLE_PARTITIONS_OFFSETS } else if size == 4 { tables.ICDF_PULSE_COUNT_SPLIT4_SAMPLE_PARTITIONS_OFFSETS } else { tables.ICDF_PULSE_COUNT_SPLIT2_SAMPLE_PARTITIONS_OFFSETS };
+  if size == 16 { tables.ICDF_PULSE_COUNT_SPLIT16_SAMPLE_PARTITIONS_OFFSETS } else if size == 8 { tables.ICDF_PULSE_COUNT_SPLIT8_SAMPLE_PARTITIONS_OFFSETS } else if size == 4 { tables.ICDF_PULSE_COUNT_SPLIT4_SAMPLE_PARTITIONS_OFFSETS } else { tables.ICDF_PULSE_COUNT_SPLIT2_SAMPLE_PARTITIONS_OFFSETS }
 }
 
 // The offset of the two-entry sign table in EXCITATION_SIGN_ICDFS.
 function sign_at(signal: i32, high: bool, count: i32): i32 {
-  return (((signal - 1) * 2 + (if high { 1 } else { 0 })) * 7 + (if count < 6 { count } else { 6 })) * 2;
+  (((signal - 1) * 2 + (if high { 1 } else { 0 })) * 7 + (if count < 6 { count } else { 6 })) * 2
 }
 
 function shell(own decoder: range.Decoder, counts: [i32]): (range.Decoder, i32[]) {
@@ -861,7 +861,7 @@ function shell(own decoder: range.Decoder, counts: [i32]): (range.Decoder, i32[]
       }
     }
   }
-  return (decoder, output);
+  (decoder, output)
 }
 
 function pulse_bits(own decoder: range.Decoder, own pulses: i32[], counts: [i32], shifts: [i32], signal: i32, high: bool): (range.Decoder, i32[]) {
@@ -883,7 +883,7 @@ function pulse_bits(own decoder: range.Decoder, own pulses: i32[], counts: [i32]
       pulses = pulses.with(i, -pulses[i]);
     }
   }
-  return (decoder, pulses);
+  (decoder, pulses)
 }
 
 function excitation(pulses: [i32], signal: i32, high: bool, own seed: i32): i32[] {
@@ -897,7 +897,7 @@ function excitation(pulses: [i32], signal: i32, high: bool, own seed: i32): i32[
     output = output.append((value ^ mask) - mask);
     seed += pulse;
   }
-  return output;
+  output
 }
 
 function voiced_indices(own decoder: range.Decoder, previous: History, rate: i32, duration: i32, independent: bool, skip_scale: bool): (range.Decoder, i32, i32, i32, i32[], i32) {
@@ -917,27 +917,27 @@ function voiced_indices(own decoder: range.Decoder, previous: History, rate: i32
     decoder = next;
     scale = index;
   }
-  return (decoder, lag, contour, periodicity, rows, scale);
+  (decoder, lag, contour, periodicity, rows, scale)
 }
 
 pub function valid_frame(rate: i32, duration: i32): bool {
-  return (rate == 8 || rate == 12 || rate == 16) && (duration == 10 || duration == 20);
+  (rate == 8 || rate == 12 || rate == 16) && (duration == 10 || duration == 20)
 }
 
 function valid_history(previous: History): bool {
-  return previous.gain >= 0 && previous.gain <= 63;
+  previous.gain >= 0 && previous.gain <= 63
 }
 
 function blocks(rate: i32, duration: i32): i32 {
-  return (rate * duration + 15) / 16;
+  (rate * duration + 15) / 16
 }
 
 function absolute_gain(independent: bool, previous: History): bool {
-  return independent || !previous.decoded;
+  independent || !previous.decoded
 }
 
 function in_range(v: i32, lo: i32, hi: i32): bool {
-  return v >= lo && v <= hi;
+  v >= lo && v <= hi
 }
 
 // A lag that the frame can code: as a change from the previous lag, or as
@@ -946,11 +946,11 @@ function codable_lag(lag: i32, rate: i32, independent: bool, previous: History):
   if delta_lag(independent, previous) && in_range(lag - previous.lag, -8, 11) {
     return true;
   }
-  return in_range(lag - rate * 2, 0, tables.ICDF_PRIMARY_PITCH_LAG_HIGH_PART.len() * (rate / 2) - 1);
+  in_range(lag - rate * 2, 0, tables.ICDF_PRIMARY_PITCH_LAG_HIGH_PART.len() * (rate / 2) - 1)
 }
 
 function unvoiced_indices(x: Indices): bool {
-  return x.lag == 0 && x.contour == 0 && x.periodicity == 0 && x.ltp.len() == 0 && x.ltp_scale == 0;
+  x.lag == 0 && x.contour == 0 && x.periodicity == 0 && x.ltp.len() == 0 && x.ltp_scale == 0
 }
 
 function valid_voicing(x: Indices, previous: History, rate: i32, duration: i32, independent: bool): bool {
@@ -960,7 +960,7 @@ function valid_voicing(x: Indices, previous: History, rate: i32, duration: i32, 
   if !codable_lag(x.lag, rate, independent, previous) || !in_range(x.contour, 0, contour_table(rate, duration).len() - 1) {
     return false;
   }
-  return in_range(x.periodicity, 0, 2) && x.ltp.len() == duration / 5 && in_range(x.ltp_scale, 0, 2) && valid_ltp(x.ltp, x.periodicity);
+  in_range(x.periodicity, 0, 2) && x.ltp.len() == duration / 5 && in_range(x.ltp_scale, 0, 2) && valid_ltp(x.ltp, x.periodicity)
 }
 
 function valid_ltp(rows: [i32], periodicity: i32): bool {
@@ -969,7 +969,7 @@ function valid_ltp(rows: [i32], periodicity: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function valid_gains(gains: [i32], absolute: bool): bool {
@@ -979,7 +979,7 @@ function valid_gains(gains: [i32], absolute: bool): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function valid_lsf(x: Indices): bool {
@@ -992,12 +992,12 @@ function valid_lsf(x: Indices): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function valid_lengths(x: Indices, rate: i32, duration: i32): bool {
   let order = if rate == 16 { 16 } else { 10 };
-  return in_range(x.signal, 1, 3) && x.gains.len() == duration / 5 && x.lsf.len() == order && x.pulses.len() == blocks(rate, duration) * 16;
+  in_range(x.signal, 1, 3) && x.gains.len() == duration / 5 && x.lsf.len() == order && x.pulses.len() == blocks(rate, duration) * 16
 }
 
 function valid_indices(x: Indices, previous: History, rate: i32, duration: i32, independent: bool): bool {
@@ -1008,7 +1008,7 @@ function valid_indices(x: Indices, previous: History, rate: i32, duration: i32, 
     return false;
   }
   let interpolation = if duration == 20 { in_range(x.interpolation, 0, 4) } else { x.interpolation == 4 };
-  return interpolation && in_range(x.seed, 0, 3) && valid_voicing(x, previous, rate, duration, independent);
+  interpolation && in_range(x.seed, 0, 3) && valid_voicing(x, previous, rate, duration, independent)
 }
 
 // Reads the coded symbols of one frame.
@@ -1060,7 +1060,7 @@ pub function decode_indices(own decoder: range.Decoder, previous: History, rate:
     interpolation: interpolation, lag: lag, contour: contour, periodicity: periodicity,
     ltp: rows, ltp_scale: scale, seed: seed, pulses: pulses,
   };
-  return Ok((k, indices));
+  Ok((k, indices))
 }
 
 // The LTP scales in Q14.
@@ -1071,7 +1071,7 @@ function voiced_parameters(x: Indices, rate: i32, duration: i32): (i32[], i32[],
   if x.signal != 3 {
     return ([], [], 0);
   }
-  return (pitch(x.lag, x.contour, rate, duration), ltp(x.periodicity, x.ltp), LTP_SCALES[x.ltp_scale]);
+  (pitch(x.lag, x.contour, rate, duration), ltp(x.periodicity, x.ltp), LTP_SCALES[x.ltp_scale])
 }
 
 // Gives the parameters of the frame that `indices` codes, and the history
@@ -1094,13 +1094,13 @@ pub function dequantize(x: Indices, previous: History, rate: i32, duration: i32,
     seed: x.seed, pulses: x.pulses, excitation: excitation(x.pulses, x.signal, x.high_offset, x.seed),
   };
   let next_history = History { gain: gain, lag: x.lag, voiced: x.signal == 3, decoded: true, lsf: lsf };
-  return Ok((next_history, control));
+  Ok((next_history, control))
 }
 
 pub function decode(own decoder: range.Decoder, previous: History, rate: i32, duration: i32, active: bool, independent: bool, skip_scale: bool): Result[(range.Decoder, History, Control), pcm.AudioError] {
   let (next, indices) = decode_indices(decoder, previous, rate, duration, active, independent, skip_scale)?;
   let (history, control) = dequantize(indices, previous, rate, duration, independent)?;
-  return Ok((next, history, control));
+  Ok((next, history, control))
 }
 
 // The partitions of the 16 magnitudes at `at` hold at most the sums of
@@ -1120,7 +1120,7 @@ function fits(magnitudes: [i32], at: i32): bool {
       start += size;
     }
   }
-  return true;
+  true
 }
 
 // The magnitudes after the shifts of each block, the shifts, and the sums.
@@ -1148,7 +1148,7 @@ function shift_blocks(pulses: [i32]): (i32[], i32[], i32[]) {
     shifts = shifts.append(if shift > MAX_SHIFTS { -1 } else { shift });
     sums = sums.append(sum);
   }
-  return (magnitudes, shifts, sums);
+  (magnitudes, shifts, sums)
 }
 
 // The rate level with the fewest bits for the pulse counts, as libopus
@@ -1166,12 +1166,12 @@ function rate_level(shifts: [i32], sums: [i32], voiced: bool): i32 {
       best = level;
     }
   }
-  return best;
+  best
 }
 
 function count_symbol(own e: range.Encoder, s: i32, row: i32): range.Encoder {
   let offsets = tables.ICDF_PULSE_COUNT_OFFSETS;
-  return e.icdf(s, tables.ICDF_PULSE_COUNT[offsets[row]:offsets[row + 1]], 8);
+  e.icdf(s, tables.ICDF_PULSE_COUNT[offsets[row]:offsets[row + 1]], 8)
 }
 
 function encode_split(own e: range.Encoder, left: i32, count: i32, size: i32): range.Encoder {
@@ -1179,7 +1179,7 @@ function encode_split(own e: range.Encoder, left: i32, count: i32, size: i32): r
     return e;
   }
   let offsets = split_offsets(size);
-  return e.icdf(left, split_table(size)[offsets[count - 1]:offsets[count]], 8);
+  e.icdf(left, split_table(size)[offsets[count - 1]:offsets[count]], 8)
 }
 
 function sum_of(values: [i32], at: i32, size: i32): i32 {
@@ -1187,7 +1187,7 @@ function sum_of(values: [i32], at: i32, size: i32): i32 {
   for k in 0..size {
     sum += values[at + k];
   }
-  return sum;
+  sum
 }
 
 // Codes the splits of one block in the order that `shell` reads them.
@@ -1198,7 +1198,7 @@ function encode_shell(own e: range.Encoder, magnitudes: [i32], at: i32, size: i3
   let half = size / 2;
   e = encode_split(e, sum_of(magnitudes, at, half), sum_of(magnitudes, at, size), size);
   e = encode_shell(e, magnitudes, at, half);
-  return encode_shell(e, magnitudes, at + half, half);
+  encode_shell(e, magnitudes, at + half, half)
 }
 
 function encode_pulses(own e: range.Encoder, pulses: [i32], signal: i32, high: bool): Result[range.Encoder, pcm.AudioError] {
@@ -1212,7 +1212,7 @@ function encode_pulses(own e: range.Encoder, pulses: [i32], signal: i32, high: b
   for i in 0..sums.len() {
     e = encode_shell(e, magnitudes, i * 16, 16);
   }
-  return Ok(encode_bits(e, pulses, shifts, sums, signal, high));
+  Ok(encode_bits(e, pulses, shifts, sums, signal, high))
 }
 
 function encode_counts(own e: range.Encoder, shifts: [i32], sums: [i32], voiced: bool): range.Encoder {
@@ -1229,7 +1229,7 @@ function encode_counts(own e: range.Encoder, shifts: [i32], sums: [i32], voiced:
     }
     e = count_symbol(e, sums[i], escape_row(shifts[i]));
   }
-  return e;
+  e
 }
 
 // Codes the bits that the shifts removed, and then the signs.
@@ -1248,7 +1248,7 @@ function encode_bits(own e: range.Encoder, pulses: [i32], shifts: [i32], sums: [
       e = e.icdf(if pulses[i] > 0 { 1 } else { 0 }, tables.EXCITATION_SIGN_ICDFS[at:at + 2], 8);
     }
   }
-  return e;
+  e
 }
 
 function encode_lag(own e: range.Encoder, lag: i32, rate: i32, independent: bool, previous: History): range.Encoder {
@@ -1262,7 +1262,7 @@ function encode_lag(own e: range.Encoder, lag: i32, rate: i32, independent: bool
   let index = lag - rate * 2;
   let high = index / (rate / 2);
   e = e.icdf(high, tables.ICDF_PRIMARY_PITCH_LAG_HIGH_PART, 8);
-  return e.icdf(index - high * (rate / 2), lag_low_table(rate), 8);
+  e.icdf(index - high * (rate / 2), lag_low_table(rate), 8)
 }
 
 function encode_lsf(own e: range.Encoder, x: Indices, wide: bool): range.Encoder {
@@ -1286,7 +1286,7 @@ function encode_lsf(own e: range.Encoder, x: Indices, wide: bool): range.Encoder
       e = e.icdf(-index - 4, tables.ICDF_NORMALIZED_LSF_STAGE_TWO_INDEX_EXTENSION, 8);
     }
   }
-  return e;
+  e
 }
 
 function encode_type(own e: range.Encoder, x: Indices): range.Encoder {
@@ -1294,7 +1294,7 @@ function encode_type(own e: range.Encoder, x: Indices): range.Encoder {
   if x.signal == 1 {
     return e.icdf(offset, tables.ICDF_FRAME_TYPE_VAD_INACTIVE, 8);
   }
-  return e.icdf((x.signal - 2) * 2 + offset, tables.ICDF_FRAME_TYPE_VAD_ACTIVE, 8);
+  e.icdf((x.signal - 2) * 2 + offset, tables.ICDF_FRAME_TYPE_VAD_ACTIVE, 8)
 }
 
 function encode_gains(own e: range.Encoder, x: Indices, absolute: bool): range.Encoder {
@@ -1306,7 +1306,7 @@ function encode_gains(own e: range.Encoder, x: Indices, absolute: bool): range.E
       e = e.icdf(x.gains[i], tables.ICDF_DELTA_QUANTIZATION_GAIN, 8);
     }
   }
-  return e;
+  e
 }
 
 function encode_voiced(own e: range.Encoder, x: Indices, previous: History, rate: i32, duration: i32, independent: bool, scaled: bool): range.Encoder {
@@ -1319,7 +1319,7 @@ function encode_voiced(own e: range.Encoder, x: Indices, previous: History, rate
   if scaled {
     e = e.icdf(x.ltp_scale, tables.ICDF_LTP_SCALING_PARAMETER, 8);
   }
-  return e;
+  e
 }
 
 // Writes the coded symbols of one frame. An inactive frame codes its type
@@ -1343,6 +1343,6 @@ pub function encode(own e: range.Encoder, x: Indices, previous: History, rate: i
     e = encode_voiced(e, x, previous, rate, duration, independent, scaled);
   }
   e = e.icdf(x.seed, tables.ICDF_LINEAR_CONGRUENTIAL_GENERATOR_SEED, 8);
-  return encode_pulses(e, x.pulses, x.signal, x.high_offset);
+  encode_pulses(e, x.pulses, x.signal, x.high_offset)
 }
 ```

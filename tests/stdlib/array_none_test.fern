@@ -2,32 +2,32 @@ import "std/test";
 import "std/array";
 
 function is_neg(x: i32): bool {
-  return x < 0;
+  x < 0
 }
 
 function is_even(x: i32): bool {
-  return x % 2 == 0;
+  x % 2 == 0
 }
 
 function test_none_true(): test.TestOutcome {
-  return test.assert_true([1, 2, 3, 4].none(is_neg));
+  test.assert_true([1, 2, 3, 4].none(is_neg))
 }
 
 function test_none_false(): test.TestOutcome {
-  return test.assert_true(![1, 2, 3, 4].none(is_even));
+  test.assert_true(![1, 2, 3, 4].none(is_even))
 }
 
 function test_free_fn(): test.TestOutcome {
-  return test.assert_true(array.none([1, 2, 3], is_neg));
+  test.assert_true(array.none([1, 2, 3], is_neg))
 }
 
 function test_empty_vacuous(): test.TestOutcome {
   let e: i32[] = [];
-  return test.assert_true(e.none(is_neg));
+  test.assert_true(e.none(is_neg))
 }
 
 function test_all_match(): test.TestOutcome {
-  return test.assert_true(![-1, -2, -3].none(is_neg));
+  test.assert_true(![-1, -2, -3].none(is_neg))
 }
 
 function main(): i32 {
@@ -37,5 +37,5 @@ function main(): i32 {
   r = r.it("free fn", test_free_fn);
   r = r.it("empty vacuous", test_empty_vacuous);
   r = r.it("all match", test_all_match);
-  return r.finish();
+  r.finish()
 }

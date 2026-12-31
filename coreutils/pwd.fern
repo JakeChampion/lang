@@ -14,15 +14,15 @@ function help_text(): string {
   out += "      --version     output version information and exit\n";
   out += "\n";
   out += "If no option is specified, -P is assumed.\n";
-  return out;
+  out
 }
 
 function opt_logical(): i32 {
-  return 1;
+  1
 }
 
 function opt_physical(): i32 {
-  return 2;
+  2
 }
 
 function has_dot_component(wd: string): bool {
@@ -42,7 +42,7 @@ function has_dot_component(wd: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function logical_cwd(): Option[string] {
@@ -74,16 +74,16 @@ function logical_cwd(): Option[string] {
     },
     Err(_) => {}
   }
-  return None;
+  None
 }
 
 function walk_message(e: canon.CwdError): string {
   let suffix = ": " + gnu.io_error_text(e.cause);
-  return match e.op {
+  match e.op {
     CwdRead => "cannot open directory " + gnu.quote(e.path) + suffix,
     CwdLookup => "couldn't find directory entry in " + gnu.quote(e.path) + " with matching i-node",
     CwdStat => if e.path == "/" { "failed to get attributes of " + gnu.quotea("/") + suffix } else if e.path == "." { "failed to stat " + gnu.quotea(".") + suffix } else { "failed to stat " + gnu.quote(e.path) + suffix },
-  };
+  }
 }
 
 function print_directory(wd: string): () {
@@ -149,5 +149,5 @@ pub function main(): i32 {
       }
     }
   }
-  return 0;
+  0
 }

@@ -4,15 +4,15 @@ import "std/u64";
 import "./gnu";
 
 function is_digit(c: i32): bool {
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 function is_blank(c: i32): bool {
-  return c == 32 || c == 9;
+  c == 32 || c == 9
 }
 
 function u64_max(): u64 {
-  return 18446744073709551615 as u64;
+  18446744073709551615 as u64
 }
 
 pub struct Ranges { los: u64[], his: u64[] }
@@ -119,33 +119,33 @@ pub function parse(spec: string, fields: bool, lone_dash: bool): Ranges {
       gnu.die_usage(bad_value_word(fields) + " " + gnu.quote(slice_unchecked(spec, i, spec.len()) + ""), 1);
     }
   }
-  return Ranges { los: los, his: his };
+  Ranges { los: los, his: his }
 }
 
 function from_one_word(fields: bool): string {
   if fields {
     return "fields are numbered from 1";
   }
-  return "byte/character positions are numbered from 1";
+  "byte/character positions are numbered from 1"
 }
 
 function range_word(fields: bool): string {
   if fields {
     return "invalid field range";
   }
-  return "invalid byte or character range";
+  "invalid byte or character range"
 }
 
 function too_large_word(fields: bool): string {
   if fields {
     return "field number";
   }
-  return "byte/character offset";
+  "byte/character offset"
 }
 
 function bad_value_word(fields: bool): string {
   if fields {
     return "invalid field value";
   }
-  return "invalid byte/character position";
+  "invalid byte/character position"
 }

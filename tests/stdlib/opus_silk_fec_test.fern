@@ -9,7 +9,7 @@ function decode(own state: output.State, bytes: [u8], duration: i32, fec: bool, 
   if fec {
     return output.decode_fec_into(state, range.decoder(bytes), duration, buffer);
   }
-  return output.decode_frame_into(state, range.decoder(bytes), duration, buffer);
+  output.decode_frame_into(state, range.decoder(bytes), duration, buffer)
 }
 
 function references(): test.TestOutcome {
@@ -76,11 +76,11 @@ function references(): test.TestOutcome {
     at += 20;
     step += 1;
   }
-  return test.assert_eq(step, 240);
+  test.assert_eq(step, 240)
 }
 
 function main(): i32 {
   let runner = test.new("SILK forward error correction against libopus");
   runner = runner.it("redundant frames, missing redundancy, and subsequent packets", references);
-  return runner.finish();
+  runner.finish()
 }

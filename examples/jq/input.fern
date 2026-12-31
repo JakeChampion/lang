@@ -28,14 +28,14 @@ pub function stream(s: string): Stream {
   for v in r.values {
     texts = texts.append(Text { value: v.value, line: lines_read(body, v.end) });
   }
-  return Stream { texts: texts, error: r.error };
+  Stream { texts: texts, error: r.error }
 }
 
 function bom_end(s: string): i32 {
   if s.len() >= 3 && s[0] == 0xef as u8 && s[1] == 0xbb as u8 && s[2] == 0xbf as u8 {
     return 3;
   }
-  return 0;
+  0
 }
 
 // The number of lines that jq has read when it reads the byte before `end`.
@@ -49,7 +49,7 @@ function lines_read(s: string, end: i32): i32 {
       }
     }
   }
-  return n;
+  n
 }
 
 // ---- A source of values ----
@@ -116,7 +116,7 @@ pub struct Source {
 
 // No input.
 pub function empty(): Source {
-  return of_files([], false, false);
+  of_files([], false, false)
 }
 
 // The values of the files `names`, or of stdin when there is none. With
@@ -130,16 +130,16 @@ pub function source(names: string[], raw: bool, seq: bool): Source {
   if files.len() == 0 {
     files = [File { name: "", text: "", loaded: false }];
   }
-  return of_files(files, raw, seq);
+  of_files(files, raw, seq)
 }
 
 function of_files(files: File[], raw: bool, seq: bool): Source {
-  return Source { files: files, at: -1, text: "", pos: 0, fast: true, slow: false, pending: [], next_pending: 0, base: 0, error: "", error_at: 0, raw: raw, seq: seq, end: 0, started: false, slurp: false, unreadable: false, gave: false, named_at_end: false, carry: "", open: -1, stopped: false, resume: -1, resumed: false, waiting: seq, carried: 0, lines_before: 0, column_before: 0 };
+  Source { files: files, at: -1, text: "", pos: 0, fast: true, slow: false, pending: [], next_pending: 0, base: 0, error: "", error_at: 0, raw: raw, seq: seq, end: 0, started: false, slurp: false, unreadable: false, gave: false, named_at_end: false, carry: "", open: -1, stopped: false, resume: -1, resumed: false, waiting: seq, carried: 0, lines_before: 0, column_before: 0 }
 }
 
 // The text of the C library for an error of the system, as jq prints it.
 pub function os_message(e: IoError): string {
-  return match errno.of(e) {
+  match errno.of(e) {
     1 => "Operation not permitted",
     2 => "No such file or directory",
     5 => "Input/output error",
@@ -148,7 +148,7 @@ pub function os_message(e: IoError): string {
     21 => "Is a directory",
     24 => "Too many open files",
     _ => e.message(),
-  };
+  }
 }
 
 // The file `at` with its text. A file that jq cannot read gives a message,
@@ -172,7 +172,7 @@ function (src: Source) loaded(at: i32): Source {
 }
 
 function next_of(kind: i32, v: json.JsonValue, message: string): Next {
-  return Next { kind: kind, value: v, message: message };
+  Next { kind: kind, value: v, message: message }
 }
 
 // The source at the start of the next file, or at its end when there is
@@ -190,13 +190,13 @@ function (src: Source) next_file(): Source {
   let carried = s.carry.len();
   let fast = !s.seq && utf8.is_valid(text) && !has_high_surrogate(text);
   let pos = if !s.raw && lines == 1 && column == 0 && carried == 0 { bom_end(text) } else { 0 };
-  return Source { ...s, at: at, text: text, pos: pos, fast: fast, slow: false, pending: [], next_pending: 0, base: 0, error: "", end: 0, started: true, gave: false, carry: "", open: -1, carried: carried, lines_before: lines - 1, column_before: column };
+  Source { ...s, at: at, text: text, pos: pos, fast: fast, slow: false, pending: [], next_pending: 0, base: 0, error: "", end: 0, started: true, gave: false, carry: "", open: -1, carried: carried, lines_before: lines - 1, column_before: column }
 }
 
 // The source at the next file, with the text of this one from `i` before
 // the text of the next.
 function (src: Source) carrying(i: i32): Source {
-  return Source { ...src, carry: slice_unchecked(src.text, i, src.text.len()).to_owned(), pos: src.text.len() }.next_file();
+  Source { ...src, carry: slice_unchecked(src.text, i, src.text.len()).to_owned(), pos: src.text.len() }.next_file()
 }
 
 // The line and the column in all the input of the offset `i` of `text`.
@@ -211,7 +211,7 @@ function (src: Source) place_at(i: i32): (i32, i32) {
       column += 1;
     }
   }
-  return (line, column);
+  (line, column)
 }
 
 // The offset of the text of the read of jq that meets the end of `text`, or
@@ -230,7 +230,7 @@ function last_read_start(text: string, from: i32): i32 {
   if size % 4095 == 0 {
     return n;
   }
-  return line + size / 4095 * 4095;
+  line + size / 4095 * 4095
 }
 
 // Whether `s` has a `\u` escape of a high surrogate.
@@ -245,11 +245,11 @@ function has_high_surrogate(s: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function is_space(b: u8): bool {
-  return b == b' ' || b == b'\t' || b == b'\n' || b == b'\r';
+  b == b' ' || b == b'\t' || b == b'\n' || b == b'\r'
 }
 
 // Whether a literal can end before the byte at `i`: jq ends a literal at
@@ -259,13 +259,13 @@ function literal_ends(s: string, i: i32): bool {
     return true;
   }
   let b = s[i];
-  return is_space(b) || b == b'"' || b == b'[' || b == b'{';
+  is_space(b) || b == b'"' || b == b'[' || b == b'{'
 }
 
 // The source of `-s`: one array of all the values, or with `-R` one string
 // of all the text.
 pub function slurped(src: Source): Source {
-  return Source { ...src, slurp: true };
+  Source { ...src, slurp: true }
 }
 
 // The value of `-s`, and the source at its end.
@@ -375,7 +375,7 @@ pub function (src: Source) next(): (Source, Next) {
     }
     s = s.read_slowly(i);
   }
-  return (s, next_of(END, json.JNull, ""));
+  (s, next_of(END, json.JNull, ""))
 }
 
 // `v` with each number literal in the form that jq writes. `std/json` keeps
@@ -383,7 +383,7 @@ pub function (src: Source) next(): (Source, Next) {
 // part with no other literal stays as it is.
 function literals(v: json.JsonValue): json.JsonValue {
   let (out, _) = canonical_literals(v);
-  return out;
+  out
 }
 
 // `v` with its literals in the form of jq, and whether one changed.
@@ -443,12 +443,12 @@ function canonical_literals(v: json.JsonValue): (json.JsonValue, bool) {
 }
 
 function is_scalar(v: json.JsonValue): bool {
-  return match v {
+  match v {
     json.JArray(_) => false,
     json.JObject(_) => false,
     json.JString(_) => false,
     _ => true,
-  };
+  }
 }
 
 // The reader of jq reads the rest of the file from the offset `i`.
@@ -459,7 +459,7 @@ function (src: Source) read_slowly(i: i32): Source {
   let r = reader.read_at(slice_unchecked(src.text, i, src.text.len()).to_owned(), line, column, last_read, src.seq);
   let open = if r.open >= 0 { i + r.open } else { -1 };
   let resume = if r.resume >= 0 { i + r.resume } else { -1 };
-  return Source { ...src, slow: true, pending: r.values, next_pending: 0, base: i, error: r.error, error_at: i + r.at, open: open, resume: resume, resumed: false };
+  Source { ...src, slow: true, pending: r.values, next_pending: 0, base: i, error: r.error, error_at: i + r.at, open: open, resume: resume, resumed: false }
 }
 
 // The source after the next record separator of `--seq`, with a `Next` of the
@@ -477,7 +477,7 @@ function (src: Source) resynced(): (Source, Next) {
   }
   let (line, column) = src.place_at(j);
   let message = "Unfinished abandoned text at EOF at line " + line.to_string() + ", column " + column.to_string();
-  return (Source { ...src, pos: j, stopped: true, end: j }, next_of(FAILED, json.JNull, message));
+  (Source { ...src, pos: j, stopped: true, end: j }, next_of(FAILED, json.JNull, message))
 }
 
 // The offset of the newline that ends the line at `pos` of `s`, or the
@@ -487,7 +487,7 @@ function line_end(s: string, pos: i32): i32 {
   while i < s.len() && s[i] != b'\n' {
     i += 1;
   }
-  return i;
+  i
 }
 
 // The line of the file at `pos` as a string, which ends at `i`. jq gives the
@@ -503,7 +503,7 @@ function (src: Source) raw_line(i: i32): (Source, Next) {
   if i < src.text.len() {
     next = i + 1;
   }
-  return (Source { ...src, pos: next, end: i, gave: true }, next_of(VALUE, json.JString(line), ""));
+  (Source { ...src, pos: next, end: i, gave: true }, next_of(VALUE, json.JString(line), ""))
 }
 
 // The number of lines that jq has read in the file when it gives the last
@@ -518,7 +518,7 @@ pub function (src: Source) line(): i32 {
   if src.carried == 0 {
     return lines_read(src.text, src.end);
   }
-  return lines_read(slice_unchecked(src.text, src.carried, src.text.len()).to_owned(), src.end - src.carried);
+  lines_read(slice_unchecked(src.text, src.carried, src.text.len()).to_owned(), src.end - src.carried)
 }
 
 // The name of the file of the last value, or null for stdin.
@@ -533,7 +533,7 @@ pub function (src: Source) filename(): json.JsonValue {
   if src.files[at].name.len() == 0 {
     return json.JString("<stdin>");
   }
-  return json.JString(src.files[at].name);
+  json.JString(src.files[at].name)
 }
 
 // The place of the last value in an error message: "<stdin>:N", or the name
@@ -552,7 +552,7 @@ pub function (src: Source) location(): string {
   if at >= 0 && src.files[at].name.len() > 0 {
     name = src.files[at].name;
   }
-  return name + ":" + src.line().to_string();
+  name + ":" + src.line().to_string()
 }
 
 // All the values of `s`, and the parse error after them. `fromjson` reads a

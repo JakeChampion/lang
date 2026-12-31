@@ -60,9 +60,9 @@ function help_text(): string {
   out += "\n";
   out += "Every FILE test except -h and -L follows symbolic links. The shell\n";
   out += "usually has its own [ and test, which take precedence over these.\n";
-  return out;
+  out
 }
 
 pub function main(): i32 {
-  return cond.run(true, "[", help_text());
+  cond.run(true, "[", help_text())
 }

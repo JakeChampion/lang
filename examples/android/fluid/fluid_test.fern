@@ -11,7 +11,7 @@ import "./fluid";
 import "./trail";
 
 function set(c: config.Config, key: string, raw: string): config.Config {
-  return config.set(c, key, raw).unwrap_or(c);
+  config.set(c, key, raw).unwrap_or(c)
 }
 
 function message(key: string, raw: string): string {
@@ -27,44 +27,44 @@ function message(key: string, raw: string): string {
 
 function test_settings_read_numbers_and_booleans(): test.TestOutcome {
   let c = set(set(set(config.defaults(), "curl", "12.5"), "sim_resolution", "64"), "bloom", "false");
-  return test.assert_true(c.curl == 12.5 && c.sim_resolution == 64 && !c.bloom && c.sunrays);
+  test.assert_true(c.curl == 12.5 && c.sim_resolution == 64 && !c.bloom && c.sunrays)
 }
 
 function test_settings_accept_other_forms_of_a_name(): test.TestOutcome {
   let c = set(set(config.defaults(), "SIM-RESOLUTION", "32"), " Dye_Resolution ", "256");
-  return test.assert_true(c.sim_resolution == 32 && c.dye_resolution == 256);
+  test.assert_true(c.sim_resolution == 32 && c.dye_resolution == 256)
 }
 
 function test_settings_read_the_words_of_a_boolean(): test.TestOutcome {
   let c = config.defaults();
   let off = set(set(set(set(c, "bloom", "0"), "sunrays", "no"), "shading", "OFF"), "colorful", "False");
   let on = set(set(set(set(off, "bloom", "1"), "sunrays", "yes"), "shading", "on"), "colorful", " true ");
-  return test.assert_true(!off.bloom && !off.sunrays && !off.shading && !off.colorful && on.bloom && on.sunrays && on.shading && on.colorful);
+  test.assert_true(!off.bloom && !off.sunrays && !off.shading && !off.colorful && on.bloom && on.sunrays && on.shading && on.colorful)
 }
 
 function test_settings_keep_numbers_in_their_range(): test.TestOutcome {
   let c = set(set(set(set(config.defaults(), "pressure_iterations", "5000"), "dye_resolution", "1"), "pressure", "7"), "sim_resolution", "99.6");
-  return test.assert_true(c.pressure_iterations == 60 && c.dye_resolution == 64 && c.pressure == 1.0 && c.sim_resolution == 100);
+  test.assert_true(c.pressure_iterations == 60 && c.dye_resolution == 64 && c.pressure == 1.0 && c.sim_resolution == 100)
 }
 
 function test_dithering_resolution_is_a_power_of_two(): test.TestOutcome {
   let a = set(config.defaults(), "dithering_resolution", "100");
   let b = set(config.defaults(), "dithering_resolution", "3");
   let c = set(config.defaults(), "dithering_resolution", "4096");
-  return test.assert_true(a.dithering_resolution == 128 && b.dithering_resolution == 8 && c.dithering_resolution == 512);
+  test.assert_true(a.dithering_resolution == 128 && b.dithering_resolution == 8 && c.dithering_resolution == 512)
 }
 
 function colour(raw: string): string {
   let c = set(config.defaults(), "back_color", raw).back_color;
-  return ((c.r * 255.0).round() as i32).to_string() + "," + ((c.g * 255.0).round() as i32).to_string() + "," + ((c.b * 255.0).round() as i32).to_string();
+  ((c.r * 255.0).round() as i32).to_string() + "," + ((c.g * 255.0).round() as i32).to_string() + "," + ((c.b * 255.0).round() as i32).to_string()
 }
 
 function test_settings_read_colours(): test.TestOutcome {
-  return test.assert_eq(colour("#102030") + " " + colour("ff8000") + " " + colour("#f80") + " " + colour("10, 20,30") + " " + colour("300,0,0") + " " + colour("#12345"), "16,32,48 255,128,0 255,136,0 10,20,30 0,0,0 0,0,0");
+  test.assert_eq(colour("#102030") + " " + colour("ff8000") + " " + colour("#f80") + " " + colour("10, 20,30") + " " + colour("300,0,0") + " " + colour("#12345"), "16,32,48 255,128,0 255,136,0 10,20,30 0,0,0 0,0,0")
 }
 
 function test_settings_report_what_they_cannot_read(): test.TestOutcome {
-  return test.assert_eq(message("nope", "1") + " " + message("curl", "fast") + " " + message("bloom", "maybe") + " " + message("back_color", "red"), "Unknown setting \"nope\" ignored. Could not read \"curl=fast\" as number; ignored. Could not read \"bloom=maybe\" as boolean; ignored. Could not read \"back_color=red\" as color; ignored.");
+  test.assert_eq(message("nope", "1") + " " + message("curl", "fast") + " " + message("bloom", "maybe") + " " + message("back_color", "red"), "Unknown setting \"nope\" ignored. Could not read \"curl=fast\" as number; ignored. Could not read \"bloom=maybe\" as boolean; ignored. Could not read \"back_color=red\" as color; ignored.")
 }
 
 function test_each_setting_has_a_reader(): test.TestOutcome {
@@ -72,14 +72,14 @@ function test_each_setting_has_a_reader(): test.TestOutcome {
   for key in config.keys() {
     ok = ok && !message(key, "x!").starts_with("Unknown");
   }
-  return test.assert_true(ok);
+  test.assert_true(ok)
 }
 
 function test_resolution_is_on_the_short_side(): test.TestOutcome {
   let (w, h) = config.resolution(1920, 1080, 128);
   let (tw, th) = config.resolution(1080, 1920, 128);
   let (sw, sh) = config.resolution(500, 500, 64);
-  return test.assert_true(w == 228 && h == 128 && tw == 128 && th == 228 && sw == 64 && sh == 64);
+  test.assert_true(w == 228 && h == 128 && tw == 128 && th == 228 && sw == 64 && sh == 64)
 }
 
 // The seconds of the simulation in one second of frames at `hz` frames in
@@ -95,7 +95,7 @@ function one_second(hz: i32): (f64, i32) {
     total += n as f64 * size;
     most = most.max(n);
   }
-  return (total, most);
+  (total, most)
 }
 
 function test_clock_has_the_same_rate_on_each_display(): test.TestOutcome {
@@ -104,7 +104,7 @@ function test_clock_has_the_same_rate_on_each_display(): test.TestOutcome {
   let (at_90, steps_90) = one_second(90);
   let (at_120, steps_120) = one_second(120);
   let same = (at_30 - 1.0).abs() < 0.000001 && (at_60 - 1.0).abs() < 0.000001 && (at_90 - 1.0).abs() < 0.000001 && (at_120 - 1.0).abs() < 0.000001;
-  return test.assert_true(same && steps_30 == 2 && steps_60 == 1 && steps_90 == 1 && steps_120 == 1);
+  test.assert_true(same && steps_30 == 2 && steps_60 == 1 && steps_90 == 1 && steps_120 == 1)
 }
 
 function test_clock_limits_a_long_frame(): test.TestOutcome {
@@ -112,7 +112,7 @@ function test_clock_limits_a_long_frame(): test.TestOutcome {
   let (after, long) = c.frame(9000000000i64);
   let (back, negative) = after.frame(0i64);
   let (steps, size) = clock.steps(long);
-  return test.assert_true(long == clock.MAX_FRAME_TIME && negative == 0.0 && steps == clock.MAX_SUBSTEPS && size == clock.MAX_STEP);
+  test.assert_true(long == clock.MAX_FRAME_TIME && negative == 0.0 && steps == clock.MAX_SUBSTEPS && size == clock.MAX_STEP)
 }
 
 function test_each_frame_has_a_step_of_its_own_time(): test.TestOutcome {
@@ -120,7 +120,7 @@ function test_each_frame_has_a_step_of_its_own_time(): test.TestOutcome {
   let (one, late) = clock.steps(0.018);
   let (two, half) = clock.steps(0.034);
   let (fast, short) = clock.steps(0.008333);
-  return test.assert_true(none == 0 && zero == 0.0 && one == 1 && late == 0.018 && two == 2 && half == 0.017 && fast == 1 && short == 0.008333);
+  test.assert_true(none == 0 && zero == 0.0 && one == 1 && late == 0.018 && two == 2 && half == 0.017 && fast == 1 && short == 0.008333)
 }
 
 function test_colours_go_around_the_wheel(): test.TestOutcome {
@@ -129,7 +129,7 @@ function test_colours_go_around_the_wheel(): test.TestOutcome {
   let grey = color.hsv(0.5, 0.0, 0.5);
   let (rng, c) = color.generate(1i64);
   let most = c.r.max(c.g).max(c.b);
-  return test.assert_true(red.r == 1.0 && red.g == 0.0 && red.b == 0.0 && green.g == 1.0 && green.r < 0.001 && grey.r == 0.5 && grey.g == 0.5 && grey.b == 0.5 && (most - 0.15).abs() < 0.000001);
+  test.assert_true(red.r == 1.0 && red.g == 0.0 && red.b == 0.0 && green.g == 1.0 && green.r < 0.001 && grey.r == 0.5 && grey.g == 0.5 && grey.b == 0.5 && (most - 0.15).abs() < 0.000001)
 }
 
 // A window of 1000 by 2000 pixels: the button in its top right corner, the
@@ -140,7 +140,7 @@ function layout(): fluid.Layout {
   for i in 0..8 {
     rows = rows.append(fluid.Rect { x: 0, y: i * 100, w: 800, h: 90 });
   }
-  return fluid.Layout {
+  fluid.Layout {
     width: 1000,
     height: 2000,
     button: fluid.Rect { x: 880, y: 20, w: 100, h: 100 },
@@ -151,7 +151,7 @@ function layout(): fluid.Layout {
     rows: rows,
     content: 790,
     slop: 20,
-  };
+  }
 }
 
 const SECOND: i64 = 1000000000i64;
@@ -160,18 +160,18 @@ const SECOND: i64 = 1000000000i64;
 const TICK: i64 = 17000000i64;
 
 function started(still: bool): fluid.Model {
-  return fluid.new(config.defaults(), still, 9i64, 0i64).laid_out(layout());
+  fluid.new(config.defaults(), still, 9i64, 0i64).laid_out(layout())
 }
 
 function tap(m: fluid.Model, x: f64, y: f64, ns: i64): fluid.Model {
-  return m.touched(0, x, y, ns).touched(1, x, y, ns);
+  m.touched(0, x, y, ns).touched(1, x, y, ns)
 }
 
 function test_app_starts_with_a_burst(): test.TestOutcome {
   let m = started(false);
   let (after, fr) = m.frame(TICK);
   let (later, second) = after.frame(2i64 * TICK);
-  return test.assert_true(!m.cfg.paused && fr.burst >= 5 && fr.burst <= 24 && fr.steps == 1 && fr.step == 0.017 && fr.draw && second.burst == 0 && second.draw && later.animating(40i64));
+  test.assert_true(!m.cfg.paused && fr.burst >= 5 && fr.burst <= 24 && fr.steps == 1 && fr.step == 0.017 && fr.draw && second.burst == 0 && second.draw && later.animating(40i64))
 }
 
 function test_no_animation_starts_still_until_a_touch(): test.TestOutcome {
@@ -180,13 +180,13 @@ function test_no_animation_starts_still_until_a_touch(): test.TestOutcome {
   let (idle, quiet) = after.frame(2i64 * SECOND);
   let touched = idle.touched(0, 500.0, 1000.0, 3i64 * SECOND);
   let (moving, next) = touched.frame(3i64 * SECOND + TICK);
-  return test.assert_true(m.cfg.paused && m.still && fr.burst == 0 && fr.steps == 0 && fr.draw && !quiet.draw && !idle.animating(2000i64) && !touched.cfg.paused && !touched.still && next.steps == 1);
+  test.assert_true(m.cfg.paused && m.still && fr.burst == 0 && fr.steps == 0 && fr.draw && !quiet.draw && !idle.animating(2000i64) && !touched.cfg.paused && !touched.still && next.steps == 1)
 }
 
 function test_a_pause_of_the_person_stays_after_a_touch(): test.TestOutcome {
   let m = started(true).act(fluid.Pause, SECOND).act(fluid.Pause, SECOND);
   let touched = m.touched(0, 500.0, 1000.0, 2i64 * SECOND);
-  return test.assert_true(m.cfg.paused && !m.still && touched.cfg.paused);
+  test.assert_true(m.cfg.paused && !m.still && touched.cfg.paused)
 }
 
 const MS: i64 = 1000000i64;
@@ -194,7 +194,7 @@ const MS: i64 = 1000000i64;
 // The app with no estimate of the place of the finger at the time of the
 // display: the dye goes to the place that the frame took.
 function exact(): fluid.Model {
-  return fluid.new(set(config.defaults(), "touch_prediction", "0"), false, 9i64, 0i64).laid_out(layout());
+  fluid.new(set(config.defaults(), "touch_prediction", "0"), false, 9i64, 0i64).laid_out(layout())
 }
 
 function test_a_frame_takes_the_place_of_the_finger_at_its_time(): test.TestOutcome {
@@ -217,7 +217,7 @@ function test_a_frame_takes_the_place_of_the_finger_at_its_time(): test.TestOutc
   let start = (first.splats[0].dy - 90.0).abs() < 0.001 && (first.splats[0].y - 0.515).abs() < 0.000001 && first.splats[0].dx == 0.0;
   let most = (second.splats[0].dy - 480.0).abs() < 0.001 && (second.splats[0].y - 0.595).abs() < 0.000001 && b.fingers.pending();
   let end = (third.splats[0].dy - 30.0).abs() < 0.001 && (third.splats[0].y - 0.6).abs() < 0.000001 && !c.fingers.pending();
-  return test.assert_true(none.splats.len() == 0 && start && most && end && fourth.splats.len() == 0);
+  test.assert_true(none.splats.len() == 0 && start && most && end && fourth.splats.len() == 0)
 }
 
 function test_a_finger_that_goes_up_gives_the_rest_of_its_path(): test.TestOutcome {
@@ -230,7 +230,7 @@ function test_a_finger_that_goes_up_gives_the_rest_of_its_path(): test.TestOutco
   let sp = first.splats[0];
   // 100 pixels are a tenth of the width, and the window is half as wide as
   // it is high, so a move across counts for half.
-  return test.assert_true((sp.dx - 300.0).abs() < 0.001 && sp.dy == 0.0 && sp.x == 0.6 && second.splats.len() == 0 && a.fingers.all.len() == 0);
+  test.assert_true((sp.dx - 300.0).abs() < 0.001 && sp.dy == 0.0 && sp.x == 0.6 && second.splats.len() == 0 && a.fingers.all.len() == 0)
 }
 
 function test_the_dye_goes_where_the_finger_is_at_the_time_of_the_display(): test.TestOutcome {
@@ -252,12 +252,12 @@ function test_the_dye_goes_where_the_finger_is_at_the_time_of_the_display(): tes
   // took the place of the finger at 43 ms. The push is the same.
   let there = (ahead.splats[0].y - (1.0 - 1717.0 / 2000.0)).abs() < 0.0001;
   let taken = (behind.splats[0].y - (1.0 - 1757.0 / 2000.0)).abs() < 0.0001;
-  return test.assert_true(there && taken && ahead.splats[0].dy == behind.splats[0].dy);
+  test.assert_true(there && taken && ahead.splats[0].dy == behind.splats[0].dy)
 }
 
 // The pointer `id` at one place, as Android gives it.
 function contact(id: i32, x: f64, y: f64, ns: i64): fluid.Contact {
-  return fluid.Contact { id: id, tool: 1, places: [trail.Sample { ns: ns, x: x, y: y }] };
+  fluid.Contact { id: id, tool: 1, places: [trail.Sample { ns: ns, x: x, y: y }] }
 }
 
 function test_two_fingers_push_the_fluid_at_the_same_time(): test.TestOutcome {
@@ -285,7 +285,7 @@ function test_two_fingers_push_the_fluid_at_the_same_time(): test.TestOutcome {
   // The frame after the last finger went up takes the rest of its path.
   let rest = alone.splats.len() == 1 && (alone.splats[0].x - 0.7).abs() < 0.000001 && alone.splats[0].dy > 0.0 && alone.splats[0].color.r == left.color.r;
   let flushed = last.splats.len() == 1 && (alone.splats[0].dy + last.splats[0].dy - 300.0).abs() < 0.001;
-  return test.assert_true(places && pushes && colours && two.fingers.all.len() == 2 && rest && b.fingers.all.len() == 1 && flushed && c.fingers.all.len() == 0);
+  test.assert_true(places && pushes && colours && two.fingers.all.len() == 2 && rest && b.fingers.all.len() == 1 && flushed && c.fingers.all.len() == 0)
 }
 
 function test_an_event_gives_each_place_of_each_finger(): test.TestOutcome {
@@ -297,7 +297,7 @@ function test_an_event_gives_each_place_of_each_finger(): test.TestOutcome {
     return test.fail("the frame after a move does not have one splat");
   }
   // The frame takes the place at 6 ms, between two places of the event.
-  return test.assert_true((fr.splats[0].y - 0.53).abs() < 0.000001 && a.fingers.pending());
+  test.assert_true((fr.splats[0].y - 0.53).abs() < 0.000001 && a.fingers.pending())
 }
 
 function test_a_finger_pushes_the_fluid_while_another_is_on_the_button(): test.TestOutcome {
@@ -311,7 +311,7 @@ function test_a_finger_pushes_the_fluid_while_another_is_on_the_button(): test.T
   let open = a.touch_event(6, 0, [contact(0, 900.0, 60.0, SECOND + 30i64 * MS), contact(1, 500.0, 900.0, SECOND + 30i64 * MS)]);
   // No finger reaches the fluid below the dialog.
   let below = open.touch_event(5, 1, [contact(1, 500.0, 900.0, SECOND + 40i64 * MS), contact(3, 500.0, 100.0, SECOND + 40i64 * MS)]);
-  return test.assert_true(on_button.pressed_button() && on_button.fingers.all.len() == 0 && two.fingers.all.len() == 1 && fr.splats.len() == 1 && three.fingers.all.len() == 2 && open.open && !below.fingers.has(3));
+  test.assert_true(on_button.pressed_button() && on_button.fingers.all.len() == 0 && two.fingers.all.len() == 1 && fr.splats.len() == 1 && three.fingers.all.len() == 2 && open.open && !below.fingers.has(3))
 }
 
 function test_a_cancel_takes_each_finger_off(): test.TestOutcome {
@@ -320,19 +320,19 @@ function test_a_cancel_takes_each_finger_off(): test.TestOutcome {
   let (a, fr) = moved.touch_event(3, 0, []).frame(SECOND + 24i64 * MS);
   let pressed = exact().touch_event(0, 0, [contact(0, 900.0, 60.0, SECOND)]).touch_event(3, 0, []);
   // The fluid keeps the moves that the fingers made before the cancel.
-  return test.assert_true(fr.splats.len() == 2 && a.fingers.all.len() == 0 && !pressed.pressed_button() && !pressed.open);
+  test.assert_true(fr.splats.len() == 2 && a.fingers.all.len() == 0 && !pressed.pressed_button() && !pressed.open)
 }
 
 function test_a_new_touch_takes_the_fingers_of_the_touch_before_it_off(): test.TestOutcome {
   // Android did not tell that the two fingers went up.
   let two = exact().touch_event(0, 0, [contact(0, 200.0, 1000.0, SECOND)]).touch_event(5, 1, [contact(0, 200.0, 1000.0, SECOND + 8i64 * MS), contact(1, 800.0, 400.0, SECOND + 8i64 * MS)]);
   let (a, first) = two.touch_event(0, 0, [contact(0, 500.0, 500.0, 2i64 * SECOND)]).frame(2i64 * SECOND + 8i64 * MS);
-  return test.assert_true(two.fingers.all.len() == 2 && a.fingers.all.len() == 1 && a.fingers.all[0].x == 0.5 && first.splats.len() == 0);
+  test.assert_true(two.fingers.all.len() == 2 && a.fingers.all.len() == 1 && a.fingers.all[0].x == 0.5 && first.splats.len() == 0)
 }
 
 // A mouse with no button down at one place, as Android gives it.
 function mouse(x: f64, y: f64, ns: i64): fluid.Contact[] {
-  return [fluid.Contact { id: 0, tool: fluid.MOUSE, places: [trail.Sample { ns: ns, x: x, y: y }] }];
+  [fluid.Contact { id: 0, tool: fluid.MOUSE, places: [trail.Sample { ns: ns, x: x, y: y }] }]
 }
 
 function test_a_mouse_that_moves_pushes_the_fluid(): test.TestOutcome {
@@ -350,7 +350,7 @@ function test_a_mouse_that_moves_pushes_the_fluid(): test.TestOutcome {
   let still = started(true).touch_event(7, 0, mouse(500.0, 1000.0, SECOND)).touch_event(7, 0, mouse(500.0, 900.0, SECOND + 8i64 * MS));
   let pen = exact().touch_event(7, 0, [fluid.Contact { id: 0, tool: 2, places: [trail.Sample { ns: SECOND, x: 500.0, y: 1000.0 }] }]);
   let pushed = first.splats.len() == 0 && second.splats.len() == 1 && (second.splats[0].dy - 300.0).abs() < 0.001;
-  return test.assert_true(pushed && came.fingers.has(fingers.HOVER) && gone.fingers.all.len() == 0 && down.fingers.has(0) && !down.fingers.has(fingers.HOVER) && on_button.fingers.all.len() == 0 && below.fingers.all.len() == 0 && still.fingers.all.len() == 0 && still.cfg.paused && pen.fingers.all.len() == 0);
+  test.assert_true(pushed && came.fingers.has(fingers.HOVER) && gone.fingers.all.len() == 0 && down.fingers.has(0) && !down.fingers.has(fingers.HOVER) && on_button.fingers.all.len() == 0 && below.fingers.all.len() == 0 && still.fingers.all.len() == 0 && still.cfg.paused && pen.fingers.all.len() == 0)
 }
 
 // What Android does with the places of a finger. BATCHED gives one event
@@ -428,7 +428,7 @@ function drag(hz: i32, how: i32, seed: i64): (f64[], f64) {
     sum += push;
     k += 1i64;
   }
-  return (pushes, sum);
+  (pushes, sum)
 }
 
 // The largest difference between two pushes of the middle of a drag, as a
@@ -441,7 +441,7 @@ function unevenness(pushes: f64[], hz: i32): f64 {
     low = low.min(pushes[i]);
     high = high.max(pushes[i]);
   }
-  return (high - want).abs().max((low - want).abs()) / want;
+  (high - want).abs().max((low - want).abs()) / want
 }
 
 function test_a_steady_drag_pushes_the_same_in_each_frame(): test.TestOutcome {
@@ -461,7 +461,7 @@ function test_a_steady_drag_pushes_the_same_in_each_frame(): test.TestOutcome {
   if worst > 0.0001 {
     return test.fail("a frame of a steady drag differs from the others by the part " + worst.to_string());
   }
-  return test.assert_true(lost < 0.001);
+  test.assert_true(lost < 0.001)
 }
 
 function test_the_button_opens_the_dialog_and_gives_no_splat(): test.TestOutcome {
@@ -470,7 +470,7 @@ function test_the_button_opens_the_dialog_and_gives_no_splat(): test.TestOutcome
   let open = m.touched(1, 910.0, 70.0, 0i64);
   let (after, fr) = open.frame(SECOND / 60i64);
   let slid = started(false).touched(0, 900.0, 60.0, 0i64).touched(1, 500.0, 600.0, 0i64);
-  return test.assert_true(pressed && open.open && fr.splats.len() == 0 && !slid.open);
+  test.assert_true(pressed && open.open && fr.splats.len() == 0 && !slid.open)
 }
 
 function test_the_dialog_closes(): test.TestOutcome {
@@ -480,14 +480,14 @@ function test_the_dialog_closes(): test.TestOutcome {
   let in_panel = tap(open, 500.0, 520.0, 0i64);
   let (by_back, quits) = open.back();
   let (closed, quits_closed) = by_back.back();
-  return test.assert_true(open.open && !by_close.open && !by_backdrop.open && in_panel.open && !by_back.open && !quits && quits_closed && !open.typed(63, 0i64).open);
+  test.assert_true(open.open && !by_close.open && !by_backdrop.open && in_panel.open && !by_back.open && !quits && quits_closed && !open.typed(63, 0i64).open)
 }
 
 function test_a_touch_on_the_dialog_does_not_reach_the_fluid(): test.TestOutcome {
   let open = started(false).toggle_dialog();
   let dragged = open.touched(0, 500.0, 100.0, 0i64).touched(2, 600.0, 300.0, 0i64);
   let (after, fr) = dragged.frame(SECOND / 60i64);
-  return test.assert_true(fr.splats.len() == 0);
+  test.assert_true(fr.splats.len() == 0)
 }
 
 function test_rows_do_their_actions(): test.TestOutcome {
@@ -497,7 +497,7 @@ function test_rows_do_their_actions(): test.TestOutcome {
   let down = open.touched(0, 500.0, 700.0, SECOND);
   let slid_off = down.touched(1, 500.0, 900.0, SECOND);
   let wants = no_bloom.wants.len();
-  return test.assert_true(paused.cfg.paused && paused.open && !no_bloom.cfg.bloom && wants == 1 && no_bloom.done().wants.len() == 0 && down.pressed_row() == 0 && !slid_off.cfg.paused && no_bloom.is_on(fluid.Sunrays) && !no_bloom.is_on(fluid.Bloom));
+  test.assert_true(paused.cfg.paused && paused.open && !no_bloom.cfg.bloom && wants == 1 && no_bloom.done().wants.len() == 0 && down.pressed_row() == 0 && !slid_off.cfg.paused && no_bloom.is_on(fluid.Sunrays) && !no_bloom.is_on(fluid.Bloom))
 }
 
 function test_a_drag_scrolls_the_list_and_does_no_action(): test.TestOutcome {
@@ -510,7 +510,7 @@ function test_a_drag_scrolls_the_list_and_does_no_action(): test.TestOutcome {
   let back = end.touched(0, 500.0, 700.0, 0i64).touched(2, 500.0, 1900.0, 0i64).touched(1, 500.0, 1900.0, 0i64);
   // After the scroll, the row under the finger is the one that moved there.
   let third = tap(up, 500.0, 760.0, SECOND);
-  return test.assert_true(near == 0 && far.scroll == 100 && far.pressed_row() == -1 && up.cfg.bloom && !up.cfg.paused && end.scroll == 190 && back.scroll == 0 && third.wants.len() == 1 && !third.cfg.paused);
+  test.assert_true(near == 0 && far.scroll == 100 && far.pressed_row() == -1 && up.cfg.bloom && !up.cfg.paused && end.scroll == 190 && back.scroll == 0 && third.wants.len() == 1 && !third.cfg.paused)
 }
 
 function wanted(m: fluid.Model): string {
@@ -534,7 +534,7 @@ function wanted(m: fluid.Model): string {
       }
     }
   }
-  return out;
+  out
 }
 
 function test_kid_mode_takes_the_controls_away(): test.TestOutcome {
@@ -545,7 +545,7 @@ function test_kid_mode_takes_the_controls_away(): test.TestOutcome {
   let tapped = tap(on, 900.0, 60.0, 2i64 * SECOND);
   let (after_back, quits) = on.back();
   let asked = on.typed(63, 0i64);
-  return test.assert_true(kid.kid && !kid.open && wants == "awake:true immersive:true pin:true " && on.note_at(1500i64) == fluid.KID_NOTE && on.note_at(6000i64) == "" && tapped.kid && !tapped.open && after_back.kid && !quits && !asked.open);
+  test.assert_true(kid.kid && !kid.open && wants == "awake:true immersive:true pin:true " && on.note_at(1500i64) == fluid.KID_NOTE && on.note_at(6000i64) == "" && tapped.kid && !tapped.open && after_back.kid && !quits && !asked.open)
 }
 
 function test_a_hold_of_three_seconds_leaves_kid_mode(): test.TestOutcome {
@@ -558,20 +558,20 @@ function test_a_hold_of_three_seconds_leaves_kid_mode(): test.TestOutcome {
   let (late, b) = moved.frame(4i64 * SECOND + 1000000i64);
   let let_go = down.touched(1, 900.0, 60.0, 2i64 * SECOND);
   let (short, c) = let_go.frame(5i64 * SECOND);
-  return test.assert_true(early.kid && a.draw && (part - 0.9666).abs() < 0.001 && b.splats.len() == 0 && !late.kid && wanted(late) == "pin:false awake:false immersive:false " && short.kid && short.held(5000i64) == 0.0);
+  test.assert_true(early.kid && a.draw && (part - 0.9666).abs() < 0.001 && b.splats.len() == 0 && !late.kid && wanted(late) == "pin:false awake:false immersive:false " && short.kid && short.held(5000i64) == 0.0)
 }
 
 function test_a_touch_in_kid_mode_pushes_the_fluid(): test.TestOutcome {
   let on = started(false).act(fluid.Kid, 0i64).done();
   let dragged = on.touched(0, 500.0, 1000.0, 0i64).touched(2, 500.0, 900.0, 0i64);
   let (after, fr) = dragged.frame(SECOND / 60i64);
-  return test.assert_true(fr.splats.len() > 0 && after.kid);
+  test.assert_true(fr.splats.len() > 0 && after.kid)
 }
 
 function test_a_keyboard_and_a_service_leave_kid_mode_at_once(): test.TestOutcome {
   let on = started(false).act(fluid.Kid, 0i64).done();
   let full = started(false).act(fluid.Full, 0i64).done().act(fluid.Kid, 0i64).done();
-  return test.assert_true(!on.typed(107, 0i64).kid && !on.leave_by_service().kid && wanted(full.typed(75, 0i64)) == "pin:false awake:false immersive:true " && !started(false).leave_by_service().kid);
+  test.assert_true(!on.typed(107, 0i64).kid && !on.leave_by_service().kid && wanted(full.typed(75, 0i64)) == "pin:false awake:false immersive:true " && !started(false).leave_by_service().kid)
 }
 
 function test_keys_do_the_actions(): test.TestOutcome {
@@ -579,7 +579,7 @@ function test_keys_do_the_actions(): test.TestOutcome {
   let (drained, first) = m.frame(SECOND / 60i64);
   let spaced = drained.typed(32, SECOND);
   let (after, fr) = spaced.frame(SECOND + SECOND / 60i64);
-  return test.assert_true(m.typed(112, 0i64).cfg.paused && m.typed(80, 0i64).cfg.paused && !m.typed(98, 0i64).cfg.bloom && !m.typed(82, 0i64).cfg.sunrays && !m.typed(99, 0i64).cfg.colorful && m.typed(102, 0i64).full && wanted(m.typed(115, 0i64)) == "save " && m.typed(63, 0i64).open && m.typed(107, 0i64).kid && fr.burst >= 5 && m.typed(120, 0i64).wants.len() == 0);
+  test.assert_true(m.typed(112, 0i64).cfg.paused && m.typed(80, 0i64).cfg.paused && !m.typed(98, 0i64).cfg.bloom && !m.typed(82, 0i64).cfg.sunrays && !m.typed(99, 0i64).cfg.colorful && m.typed(102, 0i64).full && wanted(m.typed(115, 0i64)) == "save " && m.typed(63, 0i64).open && m.typed(107, 0i64).kid && fr.burst >= 5 && m.typed(120, 0i64).wants.len() == 0)
 }
 
 function test_the_colour_of_the_finger_changes_with_the_time(): test.TestOutcome {
@@ -594,7 +594,7 @@ function test_the_colour_of_the_finger_changes_with_the_time(): test.TestOutcome
   let (c, f3) = fixed.frame(SECOND);
   let equal = same.r == first.r && same.g == first.g && same.b == first.b;
   let changed = next.r != first.r || next.g != first.g || next.b != first.b;
-  return test.assert_true(equal && changed && c.fingers.all[0].color.r == first.r && c.fingers.all[0].color.g == first.g);
+  test.assert_true(equal && changed && c.fingers.all[0].color.r == first.r && c.fingers.all[0].color.g == first.g)
 }
 
 function test_a_paused_app_draws_only_what_changes(): test.TestOutcome {
@@ -607,14 +607,14 @@ function test_a_paused_app_draws_only_what_changes(): test.TestOutcome {
   let (d, with_note) = noted.frame(3500000000i64);
   let (e, note_gone) = d.frame(4050000000i64);
   let (g, later) = e.frame(5i64 * SECOND);
-  return test.assert_true(first.draw && first.steps == 0 && !second.draw && !b.animating(2000i64) && third.draw && with_note.draw && d.animating(3600i64) && note_gone.draw && !later.draw && !g.animating(5000i64));
+  test.assert_true(first.draw && first.steps == 0 && !second.draw && !b.animating(2000i64) && third.draw && with_note.draw && d.animating(3600i64) && note_gone.draw && !later.draw && !g.animating(5000i64))
 }
 
 function test_the_time_away_is_not_time_of_the_fluid(): test.TestOutcome {
   let m = started(false);
   let (a, first) = m.frame(TICK);
   let (b, after) = a.woke(100i64 * SECOND).frame(100i64 * SECOND + TICK);
-  return test.assert_true(after.steps == 1);
+  test.assert_true(after.steps == 1)
 }
 
 function main(): i32 {
@@ -658,5 +658,5 @@ function main(): i32 {
   r = r.it("the colour of the finger changes with the time", test_the_colour_of_the_finger_changes_with_the_time);
   r = r.it("a paused app draws only what changes", test_a_paused_app_draws_only_what_changes);
   r = r.it("the time that the app does not show is not time of the fluid", test_the_time_away_is_not_time_of_the_fluid);
-  return r.finish();
+  r.finish()
 }

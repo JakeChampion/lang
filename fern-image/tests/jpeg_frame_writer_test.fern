@@ -4,7 +4,7 @@ import "../packages/codecs/jpeg/entropy";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function table(ac: bool): header.HuffmanTable {
@@ -18,7 +18,7 @@ function table(ac: bool): header.HuffmanTable {
   for i in 0..16 {
     counts = counts.append(if i == 7 { symbols.len() as u8 } else { 0 });
   }
-  return header.HuffmanTable { counts: counts, symbols: symbols };
+  header.HuffmanTable { counts: counts, symbols: symbols }
 }
 
 function tables(): frame_writer.Tables {
@@ -26,11 +26,11 @@ function tables(): frame_writer.Tables {
   for i in 0..64 {
     quantizers = quantizers.append((i + 1) as u8);
   }
-  return frame_writer.Tables { quantization: quantizers, dc: table(false), ac: table(true) };
+  frame_writer.Tables { quantization: quantizers, dc: table(false), ac: table(true) }
 }
 
 function options(width: i32, height: i32, restart: i32): frame_writer.Options {
-  return frame_writer.Options { width: width, height: height, restart_interval: restart, max_output_bytes: 65536 };
+  frame_writer.Options { width: width, height: height, restart_interval: restart, max_output_bytes: 65536 }
 }
 
 function coefficients(width: i32, height: i32): i32[] {
@@ -39,7 +39,7 @@ function coefficients(width: i32, height: i32): i32[] {
   for i in 0..count {
     values = values.append(if i % 64 == 0 { i / 64 * 3 - 20 } else if i % 7 == 0 { i % 33 - 16 } else { 0 });
   }
-  return values;
+  values
 }
 
 function roundtrip(): test.TestOutcome {
@@ -71,14 +71,14 @@ function roundtrip(): test.TestOutcome {
             return Err("coefficient mismatch");
           }
         }
-        return Ok(at + 1);
+        Ok(at + 1)
       });
       if !match result { Ok(v) => v.value * 64 == original.len(), _ => false } {
         return test.fail("baseline frame coefficients");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -93,7 +93,7 @@ function limits(): test.TestOutcome {
       return test.fail("exact frame byte limit");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -101,7 +101,7 @@ function cancellation(): test.TestOutcome {
   let total = cell_new(0);
   let count = (): bool => {
     total.set(total.get() + 1);
-    return false;
+    false
   };
   if let Err(_) = frame_writer.encode_blocks(values, tables(), options(17, 25, 1), count) {
     return test.fail("frame cancellation baseline");
@@ -110,13 +110,13 @@ function cancellation(): test.TestOutcome {
     let calls = cell_new(0);
     let cancel = (): bool => {
       calls.set(calls.get() + 1);
-      return calls.get() == stop;
+      calls.get() == stop
     };
     if !match frame_writer.encode_blocks(values, tables(), options(17, 25, 1), cancel) { Err(frame_writer.Cancelled) => true, _ => false } {
       return test.fail("every frame cancellation checkpoint");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
@@ -140,7 +140,7 @@ function malformed(): test.TestOutcome {
       return test.fail("frame restart range");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -150,7 +150,7 @@ function main(): i32 {
   suite = suite.it("every frame cancellation checkpoint", cancellation);
   suite = suite.it("malformed frame inputs reject", malformed);
   suite = suite.it("borrowed blocks and shared tables retain aliases", aliases);
-  return suite.finish();
+  suite.finish()
 }
 
 function aliases(): test.TestOutcome {
@@ -181,5 +181,5 @@ function aliases(): test.TestOutcome {
       return test.fail("frame input aliases");
     }
   }
-  return test.pass();
+  test.pass()
 }

@@ -116,7 +116,7 @@ pub const FONTS_XML: string = "/system/etc/fonts.xml";
 // The weight of the style `style` of a file name, or -1 for a style that
 // is not an upright weight.
 pub function style_weight(style: string): i32 {
-  return match style {
+  match style {
     "Thin" => 100,
     "ExtraLight" => 200,
     "Light" => 300,
@@ -127,7 +127,7 @@ pub function style_weight(style: string): i32 {
     "ExtraBold" => 800,
     "Black" => 900,
     _ => -1,
-  };
+  }
 }
 
 // The weight of the italic style `style` of a file name, or -1 for a style
@@ -139,7 +139,7 @@ pub function italic_weight(style: string): i32 {
   if let Some(upright) = style.strip_suffix("Italic") {
     return style_weight(upright);
   }
-  return -1;
+  -1
 }
 
 // The weight of the file `name` when it is a font of `family` that is
@@ -153,19 +153,19 @@ function file_weight(name: string, family: string, italic: bool): i32 {
       return if italic { italic_weight(style) } else { style_weight(style) };
     }
   }
-  return -1;
+  -1
 }
 
 // The file of `names` that is a font of `family` with the weight nearest
 // to `weight`, and its weight. Of two files at the same distance, the
 // heavier is nearer to a weight above 500 and the lighter to the others.
 pub function pick(names: string[], family: string, weight: i32): Option[(string, i32)] {
-  return pick_of(names, family, weight, false);
+  pick_of(names, family, weight, false)
 }
 
 // As `pick`, of the italic files of `family`.
 pub function pick_italic(names: string[], family: string, weight: i32): Option[(string, i32)] {
-  return pick_of(names, family, weight, true);
+  pick_of(names, family, weight, true)
 }
 
 function pick_of(names: string[], family: string, weight: i32, italic: bool): Option[(string, i32)] {
@@ -181,7 +181,7 @@ function pick_of(names: string[], family: string, weight: i32, italic: bool): Op
   if best_weight < 0 {
     return None;
   }
-  return Some((best, best_weight));
+  Some((best, best_weight))
 }
 
 // True when the weight `a` is nearer to `want` than the weight `b` is.
@@ -191,7 +191,7 @@ function nearer(a: i32, b: i32, want: i32): bool {
   if da != db {
     return da < db;
   }
-  return a > b == want > 500;
+  a > b == want > 500
 }
 
 // The font of `family` in the directory `dir` with the weight nearest to
@@ -206,7 +206,7 @@ pub function find_in(dir: string, family: string, weight: i32): Option[Found] {
       return Some(Found { path: dir + "/" + name, index: 0, weight: w, axes: [] });
     }
   }
-  return None;
+  None
 }
 
 // The font for italic text of `family` in the directory `dir` with the
@@ -223,7 +223,7 @@ pub function find_italic_in(dir: string, family: string, weight: i32): Option[(F
   if let Some(upright) = find_in(dir, family, weight) {
     return Some((upright, false));
   }
-  return None;
+  None
 }
 ```
 
@@ -247,12 +247,12 @@ pub function fallback_files(xml: string, dir: string, weight: i32): Found[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The attributes of the element that starts the text `s`.
 function attributes(s: string): string {
-  return " " + s.split(">")[0];
+  " " + s.split(">")[0]
 }
 
 // The value of the attribute `name` in `attrs`, or "".
@@ -261,14 +261,14 @@ function attribute(attrs: string, name: string): string {
   if parts.len() < 2 {
     return "";
   }
-  return parts[1].split("\"")[0];
+  parts[1].split("\"")[0]
 }
 
 function number(s: string, otherwise: i32): i32 {
   if let Ok(n) = s.parse[i32]() {
     return n;
   }
-  return otherwise;
+  otherwise
 }
 
 function nearest_font(family: string, dir: string, weight: i32): Option[Found] {
@@ -284,7 +284,7 @@ function nearest_font(family: string, dir: string, weight: i32): Option[Found] {
       best = Some(Found { path: dir + "/" + name, index: number(attribute(attrs, "index"), 0), weight: w, axes: [] });
     }
   }
-  return best;
+  best
 }
 ```
 
@@ -305,7 +305,7 @@ pub function styled(font: truetype.Font, found: Found, weight: i32): truetype.Fo
   if !weighted {
     out = out.at_axis("wght", weight as f64);
   }
-  return out;
+  out
 }
 
 // The part of its height that each point of an upright font moves to the
@@ -320,7 +320,7 @@ pub function italic(font: truetype.Font, found: Found, weight: i32, real: bool):
   if real {
     return out;
   }
-  return out.slanted(SLANT);
+  out.slanted(SLANT)
 }
 
 // The font of the system that is nearest to `family` and `weight`. `ctx`
@@ -332,7 +332,7 @@ pub function find(ctx: usize, family: string, weight: i32): Option[Found] {
   if let Some((found, _)) = matched(family, weight, false) {
     return Some(found);
   }
-  return None;
+  None
 }
 
 // The font of the system for italic text that is nearest to `family` and
@@ -342,7 +342,7 @@ pub function find_italic(ctx: usize, family: string, weight: i32): Option[(Found
   if android.sdk_version(ctx) < 29 {
     return find_italic_in(SYSTEM_DIR, family, weight);
   }
-  return matched(family, weight, true);
+  matched(family, weight, true)
 }
 
 // The font that the matcher of the system gives for `family`, `weight` and
@@ -367,7 +367,7 @@ function matched(family: string, weight: i32, italic: bool): Option[(Found, bool
   if found.path.len() == 0 {
     return None;
   }
-  return Some((found, real));
+  Some((found, real))
 }
 
 // The fonts to try for the code point `cp` in `family` and `weight`, in
@@ -395,7 +395,7 @@ pub function fallbacks(ctx: usize, family: string, weight: i32, cp: i32): Found[
   if found.path.len() == 0 {
     return [];
   }
-  return [found];
+  [found]
 }
 
 // The code point `cp` in UTF-16, in a buffer that `jni.free_buffer` frees.
@@ -409,7 +409,7 @@ function utf16_of(cp: i32): usize {
   unsafe {
     __store_i32(buf, units);
   }
-  return buf;
+  buf
 }
 
 // The text at the address `p`, to its NUL byte.
@@ -425,7 +425,7 @@ function text_at(p: usize): string {
       i += 1;
     }
   }
-  return utf8.from_bytes_lossy(bytes);
+  utf8.from_bytes_lossy(bytes)
 }
 
 // The four letters of the tag `tag` of an axis, first letter in the high
@@ -435,7 +435,7 @@ pub function tag_text(tag: u32): string {
   for shift in [24, 16, 8, 0] {
     bytes = bytes.append((tag >> shift as u32 & 255u32) as u8);
   }
-  return utf8.from_bytes_lossy(bytes);
+  utf8.from_bytes_lossy(bytes)
 }
 
 function axes_of(font: usize): Axis[] {
@@ -443,6 +443,6 @@ function axes_of(font: usize): Axis[] {
   for i in 0..c_font_axis_count(font) as i32 {
     out = out.append(Axis { tag: tag_text(c_font_axis_tag(font, i)), value: c_font_axis_value(font, i) as f64 });
   }
-  return out;
+  out
 }
 ```

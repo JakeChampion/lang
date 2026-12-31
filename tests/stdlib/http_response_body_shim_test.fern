@@ -2,40 +2,40 @@ import "std/test";
 import "std/http";
 
 function test_body_text_lossy_round_trips(): test.TestOutcome {
-  return test.assert_eq(http.ok("hello").body_text_lossy(), "hello");
+  test.assert_eq(http.ok("hello").body_text_lossy(), "hello")
 }
 
 function test_body_len_matches_string(): test.TestOutcome {
   let r = http.ok("hello");
-  return test.assert_eq(r.body_len(), r.body_text_lossy().len());
+  test.assert_eq(r.body_len(), r.body_text_lossy().len())
 }
 
 function test_body_bytes_matches_string_bytes(): test.TestOutcome {
   let r = http.text(201, "hi");
-  return test.assert_eq(r.body_bytes().len(), 2);
+  test.assert_eq(r.body_bytes().len(), 2)
 }
 
 function test_empty_body_is_zero_len(): test.TestOutcome {
-  return test.assert_eq(http.no_content().body_len(), 0);
+  test.assert_eq(http.no_content().body_len(), 0)
 }
 
 function test_bytes_constructor_agrees_with_text(): test.TestOutcome {
   let b = http.bytes(201, "hi".bytes());
-  return test.assert_eq(b.body_text_lossy(), http.text(201, "hi").body_text_lossy());
+  test.assert_eq(b.body_text_lossy(), http.text(201, "hi").body_text_lossy())
 }
 
 function test_bytes_constructor_keeps_status(): test.TestOutcome {
-  return test.assert_eq(http.bytes(503, "x".bytes()).status, 503);
+  test.assert_eq(http.bytes(503, "x".bytes()).status, 503)
 }
 
 function test_serialized_wire_length_matches_body(): test.TestOutcome {
   let wire = http.serialize_response(http.ok("hello"));
-  return test.assert_contains(wire, "Content-Length: 5");
+  test.assert_contains(wire, "Content-Length: 5")
 }
 
 function test_serialized_wire_ends_with_body(): test.TestOutcome {
   let wire = http.serialize_response(http.ok("hello"));
-  return test.assert_contains(wire, "\r\n\r\nhello");
+  test.assert_contains(wire, "\r\n\r\nhello")
 }
 
 function main(): i32 {
@@ -48,5 +48,5 @@ function main(): i32 {
   r = r.it("bytes constructor keeps the status", test_bytes_constructor_keeps_status);
   r = r.it("wire Content-Length matches the body", test_serialized_wire_length_matches_body);
   r = r.it("wire ends with the body", test_serialized_wire_ends_with_body);
-  return r.finish();
+  r.finish()
 }

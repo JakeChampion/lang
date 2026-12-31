@@ -32,5 +32,5 @@ function __fern_create_dir_all(path: string): Result[(), IoError] {
       return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
     }
   }
-  return Ok(());
+  Ok(())
 }

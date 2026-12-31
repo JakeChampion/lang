@@ -51,16 +51,16 @@ function family_of(chip: i32): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 function family(g: block.Block): i32 {
-  return block.get(g, state.FAMILY);
+  block.get(g, state.FAMILY)
 }
 
 // The file `rom` is a ROM of this console.
 pub function fits(rom: [u8]): bool {
-  return rom.len() >= 16 && rom[0] as i32 == 0x4E && rom[1] as i32 == 0x45 && rom[2] as i32 == 0x53 && rom[3] as i32 == 0x1A;
+  rom.len() >= 16 && rom[0] as i32 == 0x4E && rom[1] as i32 == 0x45 && rom[2] as i32 == 0x53 && rom[3] as i32 == 0x1A
 }
 
 // The size in bytes of a part of the ROM. `low` and `high` are its fields
@@ -69,7 +69,7 @@ function part_bytes(low: i32, high: i32, unit: i32): i32 {
   if high == 15 {
     return if low >> 2 > 24 { 0x7FFFFFFF } else { (1 << (low >> 2)) * ((low & 3) * 2 + 1) };
   }
-  return (high << 8 | low) * unit;
+  (high << 8 | low) * unit
 }
 
 // The header of the ROM `rom`, or why the machine cannot run the ROM. An
@@ -96,11 +96,11 @@ pub function header(rom: [u8]): Result[Header, string] {
     names: if (six & 8) != 0 { banks.FOUR } else { names },
     slow: if new { (rom[12] as i32 & 3) == 1 } else { clean && (rom[9] as i32 & 1) != 0 },
   };
-  return checked(h, rom.len());
+  checked(h, rom.len())
 }
 
 function first_byte(h: Header): i32 {
-  return if h.trainer { 528 } else { 16 };
+  if h.trainer { 528 } else { 16 }
 }
 
 // `h` if a file of `bytes` bytes has all of the ROM, and if the machine
@@ -112,12 +112,12 @@ function checked(h: Header, bytes: i32): Result[Header, string] {
   if family_of(h.chip) < 0 {
     return Err("Fern GB does not have the chip " + h.chip.to_string() + " of this NES game.");
   }
-  return Ok(h);
+  Ok(h)
 }
 
 // The bytes of the block for a ROM with the header `h`.
 pub function block_bytes(h: Header): i32 {
-  return state.ROM + prg_room(h) + h.chr;
+  state.ROM + prg_room(h) + h.chr
 }
 
 // The display reads the line of a tile at `a`.
@@ -152,7 +152,7 @@ pub function controlled(g: block.Block): () {
 // The offset in the block of the bank of 4 KB of the tile at `v`, when
 // each tile has its own bank.
 pub function extended(g: block.Block, v: i32): i32 {
-  return mmc5.extended(g, v);
+  mmc5.extended(g, v)
 }
 
 // One cycle of the processor passes on a chip that counts them.
@@ -223,7 +223,7 @@ pub function read(g: block.Block, a: i32): i32 {
   if chip == 5 {
     return mmc5.read(g, a);
   }
-  return if chip == 19 { counters.namco_read(g, a) } else { block.get(g, state.BUS) };
+  if chip == 19 { counters.namco_read(g, a) } else { block.get(g, state.BUS) }
 }
 
 // The banks at the start: the first of the program and of the tiles, and
@@ -254,7 +254,7 @@ function first_banks(g: block.Block): () {
 
 // The bytes of the program in the block.
 function prg_room(h: Header): i32 {
-  return if h.prg < 0x2000 { 0x2000 } else { h.prg };
+  if h.prg < 0x2000 { 0x2000 } else { h.prg }
 }
 
 // The bytes of the memory for tiles of the chip `chip`.
@@ -262,7 +262,7 @@ function chr_memory(chip: i32): i32 {
   if chip == 28 || chip == 30 {
     return 0x8000;
   }
-  return if chip == 13 { 0x4000 } else { 0x2000 };
+  if chip == 13 { 0x4000 } else { 0x2000 }
 }
 
 // The tiles of the cartridge are in its ROM after the program. A cartridge

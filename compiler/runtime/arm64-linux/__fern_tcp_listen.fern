@@ -32,5 +32,5 @@ function __fern_tcp_listen(port: i32): i32 {
     __syscall3(57, fd as i64, 0, 0);
     return rl;
   }
-  return fd;
+  fd
 }

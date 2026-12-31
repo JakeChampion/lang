@@ -82,5 +82,5 @@ function main(): i32 {
       }
     }
   }
-  return status;
+  status
 }

@@ -2,26 +2,26 @@ import "std/test";
 import "std/textwrap" as textwrap;
 
 function test_greedy_wrap(): test.TestOutcome {
-  return test.assert_eq(textwrap.word_wrap("the quick brown fox", 10), "the quick\nbrown fox");
+  test.assert_eq(textwrap.word_wrap("the quick brown fox", 10), "the quick\nbrown fox")
 }
 
 function test_fits_on_one_line(): test.TestOutcome {
-  return test.assert_eq(textwrap.word_wrap("the quick brown fox", 100), "the quick brown fox");
+  test.assert_eq(textwrap.word_wrap("the quick brown fox", 100), "the quick brown fox")
 }
 
 function test_boundary(): test.TestOutcome {
   if textwrap.word_wrap("aa bb", 5) != "aa bb" {
     return test.fail("width 5 should fit");
   }
-  return test.assert_eq(textwrap.word_wrap("aa bb", 4), "aa\nbb");
+  test.assert_eq(textwrap.word_wrap("aa bb", 4), "aa\nbb")
 }
 
 function test_long_word(): test.TestOutcome {
-  return test.assert_eq(textwrap.word_wrap("supercalifragilistic hi", 5), "supercalifragilistic\nhi");
+  test.assert_eq(textwrap.word_wrap("supercalifragilistic hi", 5), "supercalifragilistic\nhi")
 }
 
 function test_preserves_hard_newlines(): test.TestOutcome {
-  return test.assert_eq(textwrap.word_wrap("a b\n\nc d", 10), "a b\n\nc d");
+  test.assert_eq(textwrap.word_wrap("a b\n\nc d", 10), "a b\n\nc d")
 }
 
 function test_collapses_spaces_and_edges(): test.TestOutcome {
@@ -31,18 +31,18 @@ function test_collapses_spaces_and_edges(): test.TestOutcome {
   if textwrap.word_wrap("", 10) != "" {
     return test.fail("empty");
   }
-  return test.assert_eq(textwrap.word_wrap("a b c", 0), "a b c");
+  test.assert_eq(textwrap.word_wrap("a b c", 0), "a b c")
 }
 
 function test_tabs_and_carriage_returns(): test.TestOutcome {
   if textwrap.word_wrap("a\tb  c\r\nd e\r\n", 3) != "a b\nc\nd e\n" {
     return test.fail("a tab and a carriage return separate words");
   }
-  return test.assert_eq(textwrap.word_wrap("\t one\t\ttwo \t", 20), "one two");
+  test.assert_eq(textwrap.word_wrap("\t one\t\ttwo \t", 20), "one two")
 }
 
 function test_counts_code_points(): test.TestOutcome {
-  return test.assert_eq(textwrap.word_wrap("café au lait", 7), "café au\nlait");
+  test.assert_eq(textwrap.word_wrap("café au lait", 7), "café au\nlait")
 }
 
 function main(): i32 {
@@ -55,5 +55,5 @@ function main(): i32 {
   r = r.it("collapse + edges", test_collapses_spaces_and_edges);
   r = r.it("tabs + carriage returns", test_tabs_and_carriage_returns);
   r = r.it("code points", test_counts_code_points);
-  return r.finish();
+  r.finish()
 }

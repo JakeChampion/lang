@@ -45,7 +45,7 @@ The owned writer lets the compiler reuse its buffer and record across calls.
 ```fern
 <<Write bits>>=
 fip function write_byte(own bytes: u8[], at: i32, value: u8): u8[] {
-  return bytes.with(at, value);
+  bytes.with(at, value)
 }
 
 function put(own w: Writer, value: i32, bits: i32): Writer {
@@ -59,16 +59,16 @@ function put(own w: Writer, value: i32, bits: i32): Writer {
     acc >>= 8;
     used -= 8;
   }
-  return Writer { bytes: bytes, at: at, acc: acc, used: used };
+  Writer { bytes: bytes, at: at, acc: acc, used: used }
 }
 
 // The low `bits` bits of `value` in reverse order, for `bits` up to 16.
 pub fip function reverse(value: i32, bits: i32): i32 {
-  return (REVERSE_BYTE[value & 255] as i32 << 8 | REVERSE_BYTE[value >> 8 & 255] as i32) >> 16 - bits;
+  (REVERSE_BYTE[value & 255] as i32 << 8 | REVERSE_BYTE[value >> 8 & 255] as i32) >> 16 - bits
 }
 
 function code(own w: Writer, value: i32, bits: i32): Writer {
-  return put(w, reverse(value, bits), bits);
+  put(w, reverse(value, bits), bits)
 }
 
 function literals(own w: Writer, input: [u8], from: i32, to: i32): Writer {
@@ -85,7 +85,7 @@ function literals(own w: Writer, input: [u8], from: i32, to: i32): Writer {
     at += 1;
     position += 1;
   }
-  return Writer { bytes: bytes, at: at, acc: acc, used: used };
+  Writer { bytes: bytes, at: at, acc: acc, used: used }
 }
 
 function align(own w: Writer): Writer {
@@ -93,7 +93,7 @@ function align(own w: Writer): Writer {
     let padding = 8 - w.used;
     return put(w, 0, padding);
   }
-  return w;
+  w
 }
 
 // The written bytes, with the last byte padded. The buffer becomes the
@@ -120,7 +120,7 @@ Code-length symbol 16 repeats a previous length. Its base-four recurrence reduce
 ```fern
 <<Describe prefix trees>>=
 function code_length(own w: Writer, length: i32): Writer {
-  return put(w, [0, 7, 3, 2, 1, 15][length], [2, 4, 3, 2, 2, 4][length]);
+  put(w, [0, 7, 3, 2, 1, 15][length], [2, 4, 3, 2, 2, 4][length])
 }
 
 function uniform_tree(own w: Writer, length: i32): Writer {
@@ -132,7 +132,7 @@ function uniform_tree(own w: Writer, length: i32): Writer {
     }
     w = code_length(w, bits);
   }
-  return w;
+  w
 }
 
 function repeat_length(own w: Writer, count: i32): Writer {
@@ -149,7 +149,7 @@ function repeat_length(own w: Writer, count: i32): Writer {
     w = put(code(w, 3, 2), digits[at], 2);
     at -= 1;
   }
-  return w;
+  w
 }
 
 function command_tree(own w: Writer): Writer {
@@ -166,7 +166,7 @@ function command_tree(own w: Writer): Writer {
     w = code_length(w, length);
   }
   w = repeat_length(code(w, 0, 1), 319);
-  return repeat_length(code(w, 2, 2), 383);
+  repeat_length(code(w, 2, 2), 383)
 }
 ```
 
@@ -178,7 +178,7 @@ The final command can end after its literals. A repeated distance needs no extra
 ```fern
 <<Encode commands>>=
 function log2(x: i32): i32 {
-  return 31 - __clz32(x as u32);
+  31 - __clz32(x as u32)
 }
 
 // The insert length code: the last code whose base is not past `length`.
@@ -199,7 +199,7 @@ function insert_code(length: i32): i32 {
   if length < 22594 {
     return 22;
   }
-  return 23;
+  23
 }
 
 // The copy length code: the last code whose base is not past `length`.
@@ -214,7 +214,7 @@ function copy_code(length: i32): i32 {
   if length < 2118 {
     return log2(length - 70) + 12;
   }
-  return 23;
+  23
 }
 
 function command(own w: Writer, insert: i32, copy: i32): Writer {
@@ -228,7 +228,7 @@ function command(own w: Writer, insert: i32, copy: i32): Writer {
     w = code(w, symbol + 320, 10);
   }
   w = put(w, insert - INSERT_BASE[ic], INSERT_EXTRA[ic]);
-  return put(w, copy - COPY_BASE[cc], COPY_EXTRA[cc]);
+  put(w, copy - COPY_BASE[cc], COPY_EXTRA[cc])
 }
 
 function distance(own w: Writer, value: i32, last: Option[i32]): Writer {
@@ -243,7 +243,7 @@ function distance(own w: Writer, value: i32, last: Option[i32]): Writer {
   let n = log2(value + 3) - 1;
   let high: i32 = (value + 3 >> n) - 2;
   w = code(w, 16 + 2 * (n - 1) + high, 6);
-  return put(w, value + 3 - (2 + high << n), n);
+  put(w, value + 3 - (2 + high << n), n)
 }
 ```
 
@@ -257,7 +257,7 @@ Each meta-block starts a fresh match table. Earlier blocks remain valid decoder 
 <<Find matches>>=
 function hash(input: [u8], at: i32): i32 {
   let word = input[at] as u32 | input[at + 1] as u32 << 8 | input[at + 2] as u32 << 16 | input[at + 3] as u32 << 24;
-  return (word * (0x1e35a7bd as u32) >> 17) as i32;
+  (word * (0x1e35a7bd as u32) >> 17) as i32
 }
 
 function block(own w: Writer, input: u8[], start: i32, end: i32, last_block: bool): Writer {
@@ -308,7 +308,7 @@ function block(own w: Writer, input: u8[], start: i32, end: i32, last_block: boo
     w = command(w, end - anchor, 2);
     w = literals(w, input, anchor, end);
   }
-  return w;
+  w
 }
 ```
 
@@ -338,7 +338,7 @@ pub function compress(input: u8[]): u8[] {
   if encoded.len() > raw_size {
     return stored(input);
   }
-  return encoded;
+  encoded
 }
 ```
 
@@ -365,6 +365,6 @@ function stored(input: [u8]): u8[] {
       start += 1;
     }
   }
-  return finish(put(w, 3, 2));
+  finish(put(w, 3, 2))
 }
 ```

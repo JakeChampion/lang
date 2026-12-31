@@ -49,15 +49,15 @@ pub struct Output {
 }
 
 pub function empty(): State {
-  return State { revision: 0i64, card: "", title: "", queue: [], at: 0, phase: Idle, note: "", media: None, action: None, resume_ms: 0i64, elapsed: 0i64, duration: 0i64, rate: 100, standby: None, standby_at: -1, standby_ready: false, linked: false, gain: 1.0f32, preload_attempt: -1, stop_at_chapter: false, sleep_ended: false, wait_paused: false, paused_at: 0i64, starting_seek: false };
+  State { revision: 0i64, card: "", title: "", queue: [], at: 0, phase: Idle, note: "", media: None, action: None, resume_ms: 0i64, elapsed: 0i64, duration: 0i64, rate: 100, standby: None, standby_at: -1, standby_ready: false, linked: false, gain: 1.0f32, preload_attempt: -1, stop_at_chapter: false, sleep_ended: false, wait_paused: false, paused_at: 0i64, starting_seek: false }
 }
 
 pub function stop(s: State): State {
-  return State { ...empty(), revision: s.revision + 1i64, media: s.media, standby: s.standby, action: Some(Close), rate: s.rate };
+  State { ...empty(), revision: s.revision + 1i64, media: s.media, standby: s.standby, action: Some(Close), rate: s.rate }
 }
 
 pub function loading(s: State, card: string, title: string, resume_ms: i64): State {
-  return State { ...stop(s), card: card, title: title, phase: Loading, resume_ms: resume_ms, stop_at_chapter: s.stop_at_chapter };
+  State { ...stop(s), card: card, title: title, phase: Loading, resume_ms: resume_ms, stop_at_chapter: s.stop_at_chapter }
 }
 
 function prepare(s: State, at: i32): State {
@@ -67,16 +67,16 @@ function prepare(s: State, at: i32): State {
   if s.queue[at].url.len() == 0 {
     return State { ...stop(s), note: "Yoto did not provide playable audio for the next track." };
   }
-  return State { ...s, at: at, phase: Preparing, action: Some(Open), elapsed: 0i64, duration: 0i64, sleep_ended: false, wait_paused: false, paused_at: 0i64, starting_seek: false, preload_attempt: -1 };
+  State { ...s, at: at, phase: Preparing, action: Some(Open), elapsed: 0i64, duration: 0i64, sleep_ended: false, wait_paused: false, paused_at: 0i64, starting_seek: false, preload_attempt: -1 }
 }
 
 pub function chapter_timer(s: State, active: bool): State {
-  return State { ...s, stop_at_chapter: active, sleep_ended: false };
+  State { ...s, stop_at_chapter: active, sleep_ended: false }
 }
 
 function chapter_finished(s: State): bool {
   let next = s.at + 1;
-  return next >= s.queue.len() || s.queue[s.at].chapter.len() == 0 || s.queue[next].chapter != s.queue[s.at].chapter;
+  next >= s.queue.len() || s.queue[s.at].chapter.len() == 0 || s.queue[next].chapter != s.queue[s.at].chapter
 }
 
 function finished(s: State): State {
@@ -84,28 +84,28 @@ function finished(s: State): State {
   if s.stop_at_chapter && chapter_finished(s) {
     return State { ...upcoming, stop_at_chapter: false, sleep_ended: true, wait_paused: upcoming.card.len() > 0 };
   }
-  return upcoming;
+  upcoming
 }
 
 pub function next(s: State): State {
   if s.queue.len() > 0 {
     return prepare(s, s.at + 1);
   }
-  return s;
+  s
 }
 
 pub function previous(s: State): State {
   if s.queue.len() > 0 {
     return prepare(s, (s.at - 1).max(0));
   }
-  return s;
+  s
 }
 
 pub function seek(s: State, ms: i64): State {
   if let Playing | Paused = s.phase {
     return State { ...s, action: Some(Seek(ms.max(0i64))), elapsed: ms.max(0i64) };
   }
-  return s;
+  s
 }
 
 pub function set_rate(s: State, rate: i32): State {
@@ -113,7 +113,7 @@ pub function set_rate(s: State, rate: i32): State {
   if let Playing = s.phase {
     return State { ...s, rate: value, action: Some(Speed) };
   }
-  return State { ...s, rate: value };
+  State { ...s, rate: value }
 }
 
 pub function sample(s: State, output: Output): State {
@@ -122,7 +122,7 @@ pub function sample(s: State, output: Output): State {
       return State { ...s, elapsed: output.position(media).max(0i64), duration: output.duration(media).max(0i64) };
     }
   }
-  return s;
+  s
 }
 
 pub function received(s: State, revision: i64, result: Result[api.Stream[], api.Failure]): State {
@@ -140,7 +140,7 @@ pub function received(s: State, revision: i64, result: Result[api.Stream[], api.
 }
 
 pub function control(s: State, command: api.Command): State {
-  return control_at(s, command, clock.monotonic_nanos());
+  control_at(s, command, clock.monotonic_nanos())
 }
 
 // `now` is the monotonic clock in nanoseconds.
@@ -163,7 +163,7 @@ pub function control_at(s: State, command: api.Command, now: i64): State {
     },
     _ => {}
   }
-  return s;
+  s
 }
 
 pub function event(s: State, event: android.Event): State {
@@ -211,7 +211,7 @@ pub function event(s: State, event: android.Event): State {
     },
     _ => {}
   }
-  return s;
+  s
 }
 
 pub function close(s: State, output: Output): () {
@@ -230,11 +230,11 @@ function preload(s: State, output: Output): State {
       return State { ...s, standby: output.open(s.queue[at].url), standby_at: at, standby_ready: false, preload_attempt: s.at };
     }
   }
-  return s;
+  s
 }
 
 pub function prime(s: State, output: Output): State {
-  return preload(s, output);
+  preload(s, output)
 }
 
 pub function volume(s: State, gain: f32, output: Output): State {
@@ -245,7 +245,7 @@ pub function volume(s: State, gain: f32, output: Output): State {
       }
     }
   }
-  return s;
+  s
 }
 
 pub function link_gapless(s: State, output: Output): State {
@@ -261,7 +261,7 @@ pub function link_gapless(s: State, output: Output): State {
       return State { ...s, linked: eligible };
     }
   }
-  return s;
+  s
 }
 
 function unavailable(s: State): State {
@@ -269,7 +269,7 @@ function unavailable(s: State): State {
   if s.at < s.queue.len() && s.queue[s.at].url.starts_with("file://") {
     note = "Could not open the saved audio. Remove the download and save it again while online.";
   }
-  return State { ...stop(s), note: note };
+  State { ...stop(s), note: note }
 }
 
 pub function apply(s: State, output: Output): State {
@@ -355,5 +355,5 @@ pub function apply(s: State, output: Output): State {
     }
   }
   close(s, output);
-  return State { ...unavailable(next), media: None, standby: None, action: None };
+  State { ...unavailable(next), media: None, standby: None, action: None }
 }

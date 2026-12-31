@@ -6,5 +6,5 @@ function __fern_str_concat(a: string, b: string): string {
   if lb != 0 {
     __memcpy(p + la as usize, __raw_data(b), lb);
   }
-  return __raw_string(p, la + lb);
+  __raw_string(p, la + lb)
 }

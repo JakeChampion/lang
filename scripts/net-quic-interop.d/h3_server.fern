@@ -17,7 +17,7 @@ import "std/rand";
 struct Server { cfg: conn.Config, sock: Socket, current: Option[h3q.Conn], peer: Option[net.SocketAddr], answered: i32, retry_key: u8[] }
 
 function now(): time.Instant {
-  return clock.instant();
+  clock.instant()
 }
 
 // Whether a connection's next deadline has come.
@@ -25,7 +25,7 @@ function passed(deadline: Option[time.Instant]): bool {
   let Some(at) = deadline else {
     return false;
   };
-  return now().cmp(at) >= 0;
+  now().cmp(at) >= 0
 }
 
 // When to stop waiting for a datagram: at the deadline, but 1 to 100 ms from now.
@@ -41,13 +41,13 @@ function wait_until(deadline: Option[time.Instant]): Option[time.Instant] {
   if left.cmp(most) > 0 {
     return Some(now().add(most));
   }
-  return Some(now().add(left));
+  Some(now().add(left))
 }
 
 function answer(req: HttpRequest): HttpResponse {
   let body = f"{req.method} {req.path} {req.body.data.len()}";
   print("fern h3 server: answered " + body);
-  return HttpResponse { status: 200, body: BodyText(body), headers: headers.new().append("content-type", "text/plain"), trailers: headers.new().append("x-served-by", "fern"), background: None };
+  HttpResponse { status: 200, body: BodyText(body), headers: headers.new().append("content-type", "text/plain"), trailers: headers.new().append("x-served-by", "fern"), background: None }
 }
 
 function served(s: Server, c: h3q.Conn): Server {
@@ -66,7 +66,7 @@ function served(s: Server, c: h3q.Conn): Server {
       _ => {}
     }
   }
-  return Server { ...s, current: Some(cur), answered: answered };
+  Server { ...s, current: Some(cur), answered: answered }
 }
 
 function copied(buf: u8[], n: i32): u8[] {
@@ -74,14 +74,14 @@ function copied(buf: u8[], n: i32): u8[] {
   for i in 0..n {
     out = out.with(i, buf[i]);
   }
-  return out;
+  out
 }
 
 function wait_for(s: Server): Option[time.Instant] {
   let Some(c) = s.current else {
     return Some(now().add(time.duration_millis(100)));
   };
-  return wait_until(c.deadline());
+  wait_until(c.deadline())
 }
 
 function accepted(s: Server, d: u8[], from: net.SocketAddr): Server {
@@ -100,7 +100,7 @@ function accepted(s: Server, d: u8[], from: net.SocketAddr): Server {
   let Ok(q) = admitted(s, h, path, from) else {
     return s;
   };
-  return served(Server { ...s, peer: Some(from) }, h3q.server(q, h3.config()).receive(d, now()));
+  served(Server { ...s, peer: Some(from) }, h3q.server(q, h3.config()).receive(d, now()))
 }
 
 function admitted(s: Server, h: packet.Header, path: u8[], from: net.SocketAddr): Result[conn.Conn, string] {
@@ -112,14 +112,14 @@ function admitted(s: Server, h: packet.Header, path: u8[], from: net.SocketAddr)
     return Err("token refused");
   };
   print("fern h3 server: token accepted");
-  return conn.accept_validated(s.cfg, rand.bytes(conn.server_entropy(s.cfg)), h, odcid, now(), clock.now());
+  conn.accept_validated(s.cfg, rand.bytes(conn.server_entropy(s.cfg)), h, odcid, now(), clock.now())
 }
 
 function received(s: Server, d: u8[], from: net.SocketAddr): Server {
   let Some(c) = s.current else {
     return accepted(s, d, from);
   };
-  return served(s, c.receive(d, now()));
+  served(s, c.receive(d, now()))
 }
 
 function drained(s: Server, buf: u8[]): Server {
@@ -148,7 +148,7 @@ function sent(s: Server, c: h3q.Conn): Server {
       let _ = net.send_to(cur.sock, d, to);
     }
   }
-  return Server { ...cur, current: Some(next) };
+  Server { ...cur, current: Some(next) }
 }
 
 function bound(port: string, cert: string, key: string, retry: bool): Option[Server] {
@@ -174,7 +174,7 @@ function bound(port: string, cert: string, key: string, retry: bool): Option[Ser
   if retry {
     retry_key = rand.bytes(32);
   }
-  return Some(Server { cfg: cfg, sock: sock, current: None, peer: None, answered: 0, retry_key: retry_key });
+  Some(Server { cfg: cfg, sock: sock, current: None, peer: None, answered: 0, retry_key: retry_key })
 }
 
 function main(): i32 {
@@ -198,12 +198,12 @@ function main(): i32 {
       }
     }
   }
-  return 1;
+  1
 }
 
 function if_answered(s: Server): i32 {
   if s.answered > 0 {
     return 0;
   }
-  return 1;
+  1
 }

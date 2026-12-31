@@ -17,7 +17,7 @@ pub struct Invite { address: string, port: i32, key: u8[], secret: u8[] }
 const PREFIX: string = "fern-remote:";
 
 pub function (v: Invite) text(): string {
-  return PREFIX + protocol.VERSION.to_string() + "?host=" + v.address + "&port=" + v.port.to_string() + "&key=" + hex.encode(v.key) + "&secret=" + hex.encode(v.secret);
+  PREFIX + protocol.VERSION.to_string() + "?host=" + v.address + "&port=" + v.port.to_string() + "&key=" + hex.encode(v.key) + "&secret=" + hex.encode(v.secret)
 }
 
 // The value of the field `name` in `fields`, or "" when it is not there.
@@ -28,7 +28,7 @@ function field(fields: [string], name: string): string {
     };
     return value;
   }
-  return "";
+  ""
 }
 
 // The invite in `text`, or None when the text is not an invite of this
@@ -51,5 +51,5 @@ pub function parse(text: string): Option[Invite] {
   if address == "" || port < 1 || port > 65535 || key.len() != session.KEY_LEN || secret.len() != session.KEY_LEN {
     return None;
   }
-  return Some(Invite { address: address, port: port, key: key, secret: secret });
+  Some(Invite { address: address, port: port, key: key, secret: secret })
 }

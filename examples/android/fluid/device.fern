@@ -12,7 +12,7 @@ function c_setpriority(which: i32, who: i32, priority: i32): i32;
 // tells whether the phone allowed it. The priority is the nice value -4.
 pub function draw_priority(): bool {
   // PRIO_PROCESS with the id 0 is the thread that calls, on Linux.
-  return c_setpriority(0, 0, -4) == 0;
+  c_setpriority(0, 0, -4) == 0
 }
 
 // True when the last JNI call threw. It clears the exception.
@@ -21,7 +21,7 @@ function threw(e: jni.Env): bool {
     return false;
   }
   jni.exception_clear(e);
-  return true;
+  true
 }
 
 function drop_all(e: jni.Env, refs: jni.Local[]): () {
@@ -36,7 +36,7 @@ function call_static(e: jni.Env, class: jni.Class, name: string, sig: string, ar
   let values: usize = jni.jvalues(args);
   let out = jni.call_static_object_method_a(e, class, jni.get_static_method_id(e, class, name, sig), values);
   jni.free_buffer(values);
-  return out;
+  out
 }
 
 // The person turned the animations of the system off, with "Remove
@@ -59,7 +59,7 @@ pub function still(ctx: usize): bool {
   if let Ok(scale) = text.parse[f64]() {
     return scale == 0.0;
   }
-  return false;
+  false
 }
 
 // Pins the app to the screen, or takes the pin off. Android asks the

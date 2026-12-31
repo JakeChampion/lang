@@ -32,7 +32,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The bytes of the file `encoded`.
@@ -48,7 +48,7 @@ function file(encoded: string): u8[] {
 }
 
 function with_password(password: string): read.Options {
-  return read.Options { ...read.options(), password: password };
+  read.Options { ...read.options(), password: password }
 }
 
 // What a document shows: its permissions, the title and the author of its
@@ -64,7 +64,7 @@ function shown(d: read.Document): string {
     metadata = d.stream(n).map((data: read.Data): string => utf8.from_bytes_lossy(data.bytes[0:data.bytes.len().min(10)])).unwrap_or("no stream");
   }
   let info = d.info();
-  return d.permissions().to_string() + " " + info.title + " " + info.author + " " + content + " " + metadata;
+  d.permissions().to_string() + " " + info.title + " " + info.author + " " + content + " " + metadata
 }
 
 // What `open_with` gives for the bytes `bytes` and the password
@@ -84,7 +84,7 @@ function opened(bytes: u8[], password: string): string {
 const TEXT: string = " A secret title étoile BT /F1 12 Tf 20 50 Td (The page text) Tj ET <x:xmpmeta";
 
 function test_rc4(): test.TestOutcome {
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       opened(file(RC4_40), "user"),
       opened(file(RC4_40), "owner"),
@@ -103,14 +103,14 @@ function test_rc4(): test.TestOutcome {
       "-1" + TEXT,
       "!the password is not correct",
     ],
-  );
+  )
 }
 
 // The metadata stream of `RC4_FILTER` has the `Crypt` filter with the
 // name `Identity`. The file `AES_128` has an object stream and a
 // cross-reference stream.
 function test_crypt_filters(): test.TestOutcome {
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       opened(file(RC4_FILTER), "user"),
       opened(file(RC4_FILTER), "owner"),
@@ -131,14 +131,14 @@ function test_crypt_filters(): test.TestOutcome {
       "-1" + TEXT,
       "!the file needs a password",
     ],
-  );
+  )
 }
 
 // The user password of `AES_256` has a character that is not ASCII. The
 // key of that file takes much work, so the test opens it one time.
 // `TestSelfHostStdPDFReaderSeeds` opens it with each password.
 function test_aes_256(): test.TestOutcome {
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       opened(file(AES_256_REVISION_5), ""),
       opened(file(AES_256_REVISION_5), "owner"),
@@ -151,7 +151,7 @@ function test_aes_256(): test.TestOutcome {
       "!the password is not correct",
       "-1028" + TEXT,
     ],
-  );
+  )
 }
 
 // `open` reads a file with the empty user password, and a file with no
@@ -161,7 +161,7 @@ function test_open(): test.TestOutcome {
   let clear = read.open(plain).map((d: read.Document): string => d.is_encrypted().to_string() + " " + d.permissions().to_string()).unwrap_or("no file");
   let empty = read.open(file(AES_128)).map((d: read.Document): string => shown(d)).unwrap_or("no file");
   let needed = read.open(file(RC4_40)).map((d: read.Document): string => "opened").unwrap_or_else((e: read.ReadError): string => e.message());
-  return test.assert_eq_array([clear, empty, needed], ["false -1", "-1028" + TEXT, "pdf: the file needs a password at byte 0"]);
+  test.assert_eq_array([clear, empty, needed], ["false -1", "-1028" + TEXT, "pdf: the file needs a password at byte 0"])
 }
 
 // `bytes` with the first `from` replaced by `to`, which has the same
@@ -184,14 +184,14 @@ function replaced(bytes: u8[], from: string, to: string): u8[] {
       return out;
     }
   }
-  return [];
+  []
 }
 
 function test_damage(): test.TestOutcome {
   let old = file(RC4_FILTER);
   let unread = "the file has an encryption that the module does not read";
   let damaged = "the encryption dictionary is damaged";
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [
       opened(replaced(old, "/Filter /Standard", "/Filter /Standarx"), "user"),
       opened(replaced(old, "/V 4", "/V 3"), "user"),
@@ -236,7 +236,7 @@ function test_damage(): test.TestOutcome {
       "false",
       "true",
     ],
-  );
+  )
 }
 
 // What the test reads of a document that opens with the password
@@ -254,7 +254,7 @@ function read_all(bytes: u8[], password: string): i32 {
     }
     total += shown(d).len();
   }
-  return total;
+  total
 }
 
 // A file opens or gives an error.
@@ -262,7 +262,7 @@ function check_open(bytes: u8[]): test.TestOutcome {
   if read_all(bytes, "user") < 0 {
     return test.fail("a negative total");
   }
-  return test.pass();
+  test.pass()
 }
 
 // The file with 24 bytes cut out, for each place of the cut. The trailer
@@ -279,7 +279,7 @@ function test_cuts(): test.TestOutcome {
     }
     at += 24;
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -294,5 +294,5 @@ function main(): i32 {
   // longer.
   let seeds = [file(RC4_40), file(RC4_FILTER), file(AES_128_CLEAR_METADATA)];
   r = r.fuzz("open gives a result for any bytes", seeds, 96, check_open);
-  return r.finish();
+  r.finish()
 }

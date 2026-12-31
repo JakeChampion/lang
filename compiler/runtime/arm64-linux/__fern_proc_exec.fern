@@ -47,5 +47,5 @@ function __fern_proc_exec(path: string, args: string[]): i32 {
   let pathz_own = __raw_string(pathz, plen + 1);
   let argv_own = __raw_string(argv, (n + 2) * 8);
   let args_own = __raw_string(ab, total);
-  return rc;
+  rc
 }

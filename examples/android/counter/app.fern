@@ -17,5 +17,5 @@ function app_main_entry(): usize;
 function app_main(ctx: usize): usize {
   let last = app.run(ctx, counter.Model { count: 0 }, counter.program());
   log.info("counter: closed at " + last.count.to_string());
-  return 0 as usize;
+  0 as usize
 }

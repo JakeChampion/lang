@@ -8,83 +8,83 @@ import "./lib/fts";
 import "./lib/mode";
 
 function opt_changes(): i32 {
-  return 1;
+  1
 }
 
 function opt_silent(): i32 {
-  return 2;
+  2
 }
 
 function opt_verbose(): i32 {
-  return 3;
+  3
 }
 
 function opt_no_preserve_root(): i32 {
-  return 4;
+  4
 }
 
 function opt_preserve_root(): i32 {
-  return 5;
+  5
 }
 
 function opt_reference(): i32 {
-  return 6;
+  6
 }
 
 function opt_recursive(): i32 {
-  return 7;
+  7
 }
 
 function opt_mode(): i32 {
-  return 8;
+  8
 }
 
 function opt_dereference(): i32 {
-  return 9;
+  9
 }
 
 function opt_no_dereference(): i32 {
-  return 10;
+  10
 }
 
 function opt_comfollow(): i32 {
-  return 11;
+  11
 }
 
 function opt_logical(): i32 {
-  return 12;
+  12
 }
 
 function opt_physical(): i32 {
-  return 13;
+  13
 }
 
 function trav_command_line(): i32 {
-  return 0;
+  0
 }
 
 function trav_logical(): i32 {
-  return 1;
+  1
 }
 
 function trav_physical(): i32 {
-  return 2;
+  2
 }
 
 function deref_unset(): i32 {
-  return -1;
+  -1
 }
 
 function v_quiet(): i32 {
-  return 0;
+  0
 }
 
 function v_changes(): i32 {
-  return 1;
+  1
 }
 
 function v_all(): i32 {
-  return 2;
+  2
 }
 
 struct Settings { verbosity: i32, quiet: bool, recursive: bool, preserve_root: bool, deref: i32, traverse: i32 }
@@ -125,7 +125,7 @@ function help_text(): string {
   out += "  -P                     do not traverse any symbolic links\n";
   out += "\n";
   out += "Each MODE is of the form '[ugoa]*([-+=]([rwxXst]*|[ugo]))+|[-+=][0-7]+'.\n";
-  return out;
+  out
 }
 
 function option_table(): gnu.Opt[] {
@@ -149,7 +149,7 @@ function option_table(): gnu.Opt[] {
     opts = opts.append(gnu.optional(slice_unchecked(letters, i, i + 1) + "", "", opt_mode()));
     i += 1;
   }
-  return opts;
+  opts
 }
 
 struct Parsed { s: Settings, mode: string, has_mode: bool, reference: string, has_reference: bool, files: string[] }
@@ -206,30 +206,30 @@ function parse(argv: string[]): Parsed {
       }
     }
   }
-  return Parsed { s: s, mode: mode, has_mode: has_mode, reference: reference, has_reference: has_reference, files: g.operands() };
+  Parsed { s: s, mode: mode, has_mode: has_mode, reference: reference, has_reference: has_reference, files: g.operands() }
 }
 
 function fail_quiet(st: St, s: Settings, msg: string): St {
   if s.quiet {
     return St { ...st, status: 1 };
   }
-  return St { out: st.out.report(msg), status: 1 };
+  St { out: st.out.report(msg), status: 1 }
 }
 
 function fail_loud(st: St, msg: string): St {
-  return St { out: st.out.report(msg), status: 1 };
+  St { out: st.out.report(msg), status: 1 }
 }
 
 function say(st: St, s: Settings, line: string): St {
   if s.verbosity != v_all() {
     return st;
   }
-  return St { ...st, out: st.out.fwrite(line) };
+  St { ...st, out: st.out.fwrite(line) }
 }
 
 function unreachable(st0: St, s: Settings, path: string, msg: string): St {
   let st = fail_quiet(st0, s, msg);
-  return say(st, s, gnu.quotea(path) + " could not be accessed\n");
+  say(st, s, gnu.quotea(path) + " could not be accessed\n")
 }
 
 function is_root_dir(info: FileStat): bool {
@@ -249,7 +249,7 @@ function refuse_root(st0: St, path: string): St {
     same = " (same as '/')";
   }
   let st = fail_loud(st0, "it is dangerous to operate recursively on " + gnu.quotea(path) + same);
-  return fail_loud(st, "use --no-preserve-root to override this failsafe");
+  fail_loud(st, "use --no-preserve-root to override this failsafe")
 }
 
 function target_mode(t: Target, old: i32, is_dir: bool): (i32, i32, bool) {
@@ -261,7 +261,7 @@ function target_mode(t: Target, old: i32, is_dir: bool): (i32, i32, bool) {
     return (masked.mode, masked.mode, false);
   }
   let naive = t.changes.adjust(old, is_dir, 0);
-  return (masked.mode, naive.mode, (masked.mode & mode.complement(naive.mode)) != 0);
+  (masked.mode, naive.mode, (masked.mode & mode.complement(naive.mode)) != 0)
 }
 
 function change_one(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, link: Option[FileStat], follows: bool): St {
@@ -297,25 +297,25 @@ function change_one(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, l
   if r.2 {
     st = fail_loud(st, gnu.quotef(path) + ": new permissions are " + mode.symbolic(wanted) + ", not " + mode.symbolic(r.1));
   }
-  return st;
+  st
 }
 
 function link_has_no_mode(e: IoError): bool {
   let n = errno.of(e);
-  return n == errno.EOPNOTSUPP || n == errno.ENOSYS;
+  n == errno.EOPNOTSUPP || n == errno.ENOSYS
 }
 
 function describe(path: string, old: i32, wanted: i32): string {
   if old == wanted {
     return "mode of " + gnu.quotea(path) + " retained as " + mode.octal4(old) + " (" + mode.symbolic(old) + ")\n";
   }
-  return "mode of " + gnu.quotea(path) + " changed from " + mode.octal4(old) + " (" + mode.symbolic(old) + ") to " + mode.octal4(wanted) + " (" + mode.symbolic(wanted) + ")\n";
+  "mode of " + gnu.quotea(path) + " changed from " + mode.octal4(old) + " (" + mode.symbolic(old) + ") to " + mode.octal4(wanted) + " (" + mode.symbolic(wanted) + ")\n"
 }
 
 struct Ent { path: string, dir: Option[Dir], name: string }
 
 function operand(path: string): Ent {
-  return Ent { path: path, dir: None, name: path };
+  Ent { path: path, dir: None, name: path }
 }
 
 function ent_lstat(e: Ent): Result[FileStat, IoError] {
@@ -360,7 +360,7 @@ function ent_open(e: Ent, via_link: bool): Result[Dir, IoError] {
     },
     None => {}
   }
-  return filesystem.directory(e.path);
+  filesystem.directory(e.path)
 }
 
 function process(st0: St, s: Settings, t: Target, ent: Ent, top: bool): St {
@@ -464,12 +464,12 @@ function visit(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, link: 
       st = unreachable(st, s, path, "cannot read directory " + gnu.quotea(path) + ": " + gnu.io_error_text(e));
     }
   }
-  return st;
+  st
 }
 
 function current_umask(): i32 {
   let mask = filemode.mask();
-  return mask & mode.all_bits();
+  mask & mode.all_bits()
 }
 
 pub function main(): i32 {
@@ -530,5 +530,5 @@ pub function main(): i32 {
     i += 1;
   }
   st.out.close_stdout();
-  return st.status;
+  st.status
 }

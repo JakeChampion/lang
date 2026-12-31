@@ -45,25 +45,25 @@ pub function document_flags(path: string, dir: bool): i64 {
   if dir {
     return if path.len() == 0 { DIR_SUPPORTS_CREATE } else { DIR_SUPPORTS_CREATE | SUPPORTS_DELETE };
   }
-  return SUPPORTS_WRITE | SUPPORTS_DELETE;
+  SUPPORTS_WRITE | SUPPORTS_DELETE
 }
 
 // The path of a new document with the name `name` in the directory
 // `parent`, whose entries have the names `taken`.
 pub function created_path(parent: string, taken: string[], name: string): string {
-  return store.join(parent, store.free_name(taken, store.base(name)));
+  store.join(parent, store.free_name(taken, store.base(name)))
 }
 
 // How a mode of openDocument writes: None for a read, Some(true) when the
 // file keeps what it holds, and Some(false) when it starts empty. An
 // unknown mode is an error.
 pub function write_mode(mode: string): Result[Option[bool], string] {
-  return match mode {
+  match mode {
     "r" => Ok(None),
     "w" | "wt" | "rwt" => Ok(Some(false)),
     "wa" | "rw" => Ok(Some(true)),
     _ => Err("Fern Files does not know the mode " + mode + "."),
-  };
+  }
 }
 
 // A file that another app writes: the directory of the saved servers, the
@@ -72,7 +72,7 @@ pub struct Upload { saved_dir: string, server: i32, path: string, copy: string }
 
 // The text of the record of `u`, one value on each line.
 pub function upload_text(u: Upload): string {
-  return [u.saved_dir, u.server.to_string(), u.path, u.copy].join("\n");
+  [u.saved_dir, u.server.to_string(), u.path, u.copy].join("\n")
 }
 
 // The upload of the record `text`, or None for text that
@@ -85,14 +85,14 @@ pub function upload_of(text: string): Option[Upload] {
   let Ok(server) = lines[1].parse[i32]() else {
     return None;
   };
-  return Some(Upload { saved_dir: lines[0].to_owned(), server: server, path: lines[2].to_owned(), copy: lines[3].to_owned() });
+  Some(Upload { saved_dir: lines[0].to_owned(), server: server, path: lines[2].to_owned(), copy: lines[3].to_owned() })
 }
 
 // One cell of a row of a cursor.
 pub enum Value { Text(string), Number(i64), Empty }
 
 pub function document_id(server: i32, path: string): string {
-  return server.to_string() + ":" + path;
+  server.to_string() + ":" + path
 }
 
 // The index of the server and the path of the ID `id`.
@@ -103,12 +103,12 @@ pub function document_of(id: string): Option[(i32, string)] {
   let Ok(server) = head.parse[i32]() else {
     return None;
   };
-  return if server < 0 { None } else { Some((server, path)) };
+  if server < 0 { None } else { Some((server, path)) }
 }
 
 // The cell of `column` for the root of the server `at`.
 pub function root_value(column: string, at: i32, saved: files.Saved, icon: i32): Value {
-  return match column {
+  match column {
     "root_id" => Text(at.to_string()),
     "title" => Text(saved.name),
     "summary" => Text(store.link_text(saved.link)),
@@ -116,13 +116,13 @@ pub function root_value(column: string, at: i32, saved: files.Saved, icon: i32):
     "icon" => Number(icon as i64),
     "flags" => Number(ROOT_SUPPORTS_CREATE),
     _ => Empty,
-  };
+  }
 }
 
 // The cell of `column` for the entry `e`, whose path on the share of the
 // server `server` is `path`.
 pub function document_value(column: string, server: i32, path: string, e: smb.Entry): Value {
-  return match column {
+  match column {
     "document_id" => Text(document_id(server, path)),
     "_display_name" => Text(e.name),
     "mime_type" => Text(if e.dir { DIRECTORY } else { open.mime(e.name) }),
@@ -130,7 +130,7 @@ pub function document_value(column: string, server: i32, path: string, e: smb.En
     "_size" => if e.dir { Empty } else { Number(e.size) },
     "flags" => Number(document_flags(path, e.dir)),
     _ => Empty,
-  };
+  }
 }
 
 // The columns that the picker asks for, or `usual` when it names none.
@@ -144,7 +144,7 @@ function columns(e: jni.Env, projection: usize, usual: string[]): string[] {
     out = out.append(jni.string_of(e, item.ref));
     let item_ref = jni.delete_local_ref(e, item);
   }
-  return out;
+  out
 }
 
 // The Java object of a cell: a String, a Long, or null.
@@ -188,7 +188,7 @@ function cursor(e: jni.Env, names: string[], rows: Value[][]): jni.Local {
     let added = jni.call_void(e, out.ref, "addRow", "([Ljava/lang/Object;)V", [values.ref]);
     let values_ref = jni.delete_local_ref(e, values);
   }
-  return out;
+  out
 }
 
 // The path of the directory that the method `method` of the context of
@@ -197,11 +197,11 @@ function context_dir(e: jni.Env, provider: usize, method: string): string {
   let context = jni.call_object(e, provider, "getContext", "()Landroid/content/Context;", []);
   let file = jni.call_object(e, context.ref, method, "()Ljava/io/File;", []);
   let text = jni.call_object(e, file.ref, "getPath", "()Ljava/lang/String;", []);
-  return jni.string_of(e, text.ref);
+  jni.string_of(e, text.ref)
 }
 
 function servers(e: jni.Env, provider: usize): files.Saved[] {
-  return vault.load(context_dir(e, provider, "getNoBackupFilesDir"), e);
+  vault.load(context_dir(e, provider, "getNoBackupFilesDir"), e)
 }
 
 // Tells the picker that the document is not there: the Java method that
@@ -209,7 +209,7 @@ function servers(e: jni.Env, provider: usize): files.Saved[] {
 function missing(e: jni.Env, text: string): jni.Local {
   let class = jni.find_class(e, "java/io/FileNotFoundException");
   let thrown = jni.throw_new(e, class.borrow(), text);
-  return jni.Local { ref: 0 as usize };
+  jni.Local { ref: 0 as usize }
 }
 
 // The answer to queryRoots: one root for each saved server.
@@ -220,7 +220,7 @@ pub function roots(e: jni.Env, provider: usize, projection: usize, icon: i32): j
   for i in 0..saved.len() {
     rows = rows.append(names.map((column: string): Value => root_value(column, i, saved[i], icon)));
   }
-  return cursor(e, names, rows);
+  cursor(e, names, rows)
 }
 
 // The server and the path of the ID `id`, or None for an ID of no saved
@@ -231,7 +231,7 @@ function located(e: jni.Env, provider: usize, id: string): Option[(i32, files.Sa
   if at >= saved.len() {
     return None;
   }
-  return Some((at, saved[at], path));
+  Some((at, saved[at], path))
 }
 
 // The answer to queryDocument: one row for the document `id`.
@@ -250,7 +250,7 @@ pub function document(e: jni.Env, provider: usize, id: usize, projection: usize)
   let Some(entry) = beside.find((x: smb.Entry): bool => x.name == store.base(path)) else {
     return missing(e, "The server has no such document.");
   };
-  return cursor(e, names, [names.map((column: string): Value => document_value(column, at, path, entry))]);
+  cursor(e, names, [names.map((column: string): Value => document_value(column, at, path, entry))])
 }
 
 // The answer to queryChildDocuments: the entries of the folder `parent`.
@@ -266,7 +266,7 @@ pub function children(e: jni.Env, provider: usize, parent: usize, projection: us
   for entry in entries {
     rows = rows.append(names.map((column: string): Value => document_value(column, at, store.join(path, entry.name), entry)));
   }
-  return cursor(e, names, rows);
+  cursor(e, names, rows)
 }
 
 // The answer to openDocument. A read gets a copy of the file in the cache
@@ -297,7 +297,7 @@ pub function opened(e: jni.Env, provider: usize, id: usize, mode: usize): jni.Lo
     return open.descriptor_of(e, copy);
   };
   let record = Upload { saved_dir: context_dir(e, provider, "getNoBackupFilesDir"), server: at, path: path, copy: copy };
-  return writer(e, copy, jni.string_of(e, mode), record);
+  writer(e, copy, jni.string_of(e, mode), record)
 }
 
 // Copies the file `path` of the server `server` to `copy`. With `new_ok`,
@@ -355,7 +355,7 @@ function writer(e: jni.Env, copy: string, mode: string, record: Upload): jni.Loc
   let open_args = jni.jvalues([file.ref, bits as usize, handler.ref, listener.ref]);
   let out = jni.call_static_object_method_a(e, pfd.borrow(), jni.get_static_method_id(e, pfd.borrow(), "open", "(Ljava/io/File;ILandroid/os/Handler;Landroid/os/ParcelFileDescriptor$OnCloseListener;)Landroid/os/ParcelFileDescriptor;"), open_args);
   jni.free_buffer(open_args);
-  return out;
+  out
 }
 
 // The key of the record of an upload in its listener.
@@ -421,14 +421,14 @@ function sent_to_server(e: jni.Env, u: Upload): Result[(), string] {
   // An SFTP server does not rename a file to a name that is there, so the
   // old file goes first.
   let gone = store.remove(remote, u.path, false);
-  return store.rename_to(remote, part, u.path);
+  store.rename_to(remote, part, u.path)
 }
 
 // The name that a file has on the server while it goes there. A rename
 // to the name of the file ends the upload, so a lost connection leaves the
 // old file whole.
 pub function partial_path(path: string): string {
-  return store.join(store.parent(path), "." + store.base(path) + ".fern-upload");
+  store.join(store.parent(path), "." + store.base(path) + ".fern-upload")
 }
 
 // The answer to createDocument: a new file or directory with the name
@@ -446,7 +446,7 @@ pub function create(e: jni.Env, provider: usize, parent: usize, kind: usize, nam
   if result.is_err() {
     return missing(e, "The server did not make the document.");
   }
-  return jni.new_string(e, document_id(at, made));
+  jni.new_string(e, document_id(at, made))
 }
 
 // The answer to deleteDocument.

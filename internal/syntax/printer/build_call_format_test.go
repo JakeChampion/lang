@@ -30,7 +30,7 @@ function main(): i32 {
     return 1;
   }
   let ys = if true { Array.build((b: ArrayBuilder[i32]): () => { b.append(1); }) } else { xs };
-  return xs[0] + ys[0] + m.len();
+  xs[0] + ys[0] + m.len()
 }
 `
 	if got := formatSrc(t, source); got != source {

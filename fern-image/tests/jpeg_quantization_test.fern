@@ -4,7 +4,7 @@ import "../packages/codecs/jpeg/idct";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function coefficients(value: f64): f64[] {
@@ -12,7 +12,7 @@ function coefficients(value: f64): f64[] {
   for i in 0..64 {
     output = output.append(value);
   }
-  return output;
+  output
 }
 
 function quantizers(value: u8): u8[] {
@@ -20,7 +20,7 @@ function quantizers(value: u8): u8[] {
   for i in 0..64 {
     output = output.append(value);
   }
-  return output;
+  output
 }
 
 function rounded(): test.TestOutcome {
@@ -50,7 +50,7 @@ function rounded(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Enumerate image diagonals independently of the codec's permutation table.
@@ -67,7 +67,7 @@ function natural_index(wire: i32): i32 {
       index += 1;
     }
   }
-  return -1;
+  -1
 }
 
 function ordering(): test.TestOutcome {
@@ -89,7 +89,7 @@ function ordering(): test.TestOutcome {
       return test.fail("natural coefficient order");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
@@ -105,7 +105,7 @@ function malformed(): test.TestOutcome {
     let calls = cell_new(0);
     let cancel = (): bool => {
       calls.set(calls.get() + 1);
-      return true;
+      true
     };
     if !match quantization.quantize(bad, q, cancel) { Err(quantization.Shape) => true, _ => false } {
       return test.fail("coefficient shape");
@@ -140,7 +140,7 @@ function malformed(): test.TestOutcome {
       return test.fail("rounded domain boundary");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ownership(): test.TestOutcome {
@@ -173,7 +173,7 @@ function ownership(): test.TestOutcome {
       return test.fail("retained state");
     }
   }
-  return test.assert_true(c[0] == 9.0 && q[0] == 3 && result[0] == 42 && padded_c[1] == 2.5 && padded_q[1] == 1);
+  test.assert_true(c[0] == 9.0 && q[0] == 3 && result[0] == 42 && padded_c[1] == 2.5 && padded_q[1] == 1)
 }
 
 function cancellation(): test.TestOutcome {
@@ -182,7 +182,7 @@ function cancellation(): test.TestOutcome {
   let polls = cell_new(0);
   let counter = (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   };
   if let Err(_) = quantization.quantize(c, q, counter) {
     return test.fail("poll count");
@@ -194,13 +194,13 @@ function cancellation(): test.TestOutcome {
     let calls = cell_new(0);
     let cancel = (): bool => {
       calls.set(calls.get() + 1);
-      return calls.get() == stop;
+      calls.get() == stop
     };
     if !match quantization.quantize(c, q, cancel) { Err(quantization.Cancelled) => true, _ => false } {
       return test.fail("every cancellation checkpoint");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function uniform_roundtrip(): test.TestOutcome {
@@ -221,7 +221,7 @@ function uniform_roundtrip(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -232,5 +232,5 @@ function main(): i32 {
   suite = suite.it("borrowed windows and retained values", ownership);
   suite = suite.it("every cancellation checkpoint", cancellation);
   suite = suite.it("all uniform bytes round trip through both transforms", uniform_roundtrip);
-  return suite.finish();
+  suite.finish()
 }

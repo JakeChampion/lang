@@ -78,14 +78,14 @@ function warped_gain(coefficients: [f32], warping: f32): f32 {
     gain = lambda * gain + coefficients[i];
     i -= 1;
   }
-  return 1.0f32 / (1.0f32 - lambda * gain);
+  1.0f32 / (1.0f32 - lambda * gain)
 }
 
 function scaled(own coefficients: f32[], gain: f32): f32[] {
   for i in 0..coefficients.len() {
     coefficients = coefficients.with(i, coefficients[i] * gain);
   }
-  return coefficients;
+  coefficients
 }
 
 // The filter with a first tap of 1, and the gain that this needs.
@@ -96,7 +96,7 @@ function to_monic(own coefficients: f32[], lambda: f32): (f32[], f32) {
     i -= 1;
   }
   let gain = (1.0f32 - lambda * lambda) / (1.0f32 + lambda * coefficients[0]);
-  return (scaled(coefficients, gain), gain);
+  (scaled(coefficients, gain), gain)
 }
 
 function largest(coefficients: [f32]): (f32, i32) {
@@ -109,7 +109,7 @@ function largest(coefficients: [f32]): (f32, i32) {
       at = i;
     }
   }
-  return (top, at);
+  (top, at)
 }
 
 // The monic filter with each coefficient in the range of the quantizer.
@@ -129,7 +129,7 @@ function limited_monic(own coefficients: f32[], lambda: f32): f32[] {
     filter = next;
     gain = next_gain;
   }
-  return filter;
+  filter
 }
 ```
 
@@ -138,11 +138,11 @@ function limited_monic(own coefficients: f32[], lambda: f32): f32[] {
 ```fern
 <<levels>>=
 pub function sigmoid(x: f32): f32 {
-  return (1.0 / (1.0 + (-(x as f64)).exp())) as f32;
+  (1.0 / (1.0 + (-(x as f64)).exp())) as f32
 }
 
 function log2(x: f64): f32 {
-  return (3.32192809488736 * x.log10()) as f32;
+  (3.32192809488736 * x.log10()) as f32
 }
 
 // If the energy of the residual changes little in the frame. Such a frame
@@ -160,7 +160,7 @@ function steady(residual: [f32], at: i32, rate: i32, subframes: i32): bool {
     }
     previous = level;
   }
-  return !(variation > 0.6f32 * ((segments - 1) as f32));
+  !(variation > 0.6f32 * ((segments - 1) as f32))
 }
 
 const Q15: f32 = 1.0f32 / 32768.0f32;
@@ -177,7 +177,7 @@ function snr_db(r: Request, input_quality: f32, coding_quality: f32): f32 {
   if r.voiced {
     return snr + 2.0f32 * r.correlation;
   }
-  return snr + (-0.4f32 * (r.snr_db_q7 as f32) * (1.0f32 / 128.0f32) + 6.0f32) * (1.0f32 - input_quality);
+  snr + (-0.4f32 * (r.snr_db_q7 as f32) * (1.0f32 / 128.0f32) + 6.0f32) * (1.0f32 - input_quality)
 }
 ```
 
@@ -201,7 +201,7 @@ function low_frequencies(r: Request): Low {
     ar = ar.append(if r.voiced { 1.0f32 - b - b * strength } else { 1.0f32 - b - b * strength * 0.6f32 });
   }
   let tilt = if r.voiced { -0.25f32 - (1.0f32 - 0.25f32) * 0.35f32 * (r.activity_q8 as f32) * Q8 } else { -0.25f32 };
-  return Low { ma: ma, ar: ar, tilt: tilt };
+  Low { ma: ma, ar: ar, tilt: tilt }
 }
 
 function window(x: [f32], at: i32, rate: i32): f32[] {
@@ -211,7 +211,7 @@ function window(x: [f32], at: i32, rate: i32): f32[] {
   for i in at + slope..at + slope + flat {
     out = out.append(x[i]);
   }
-  return analysis.sine_window(out, x, at + slope + flat, slope, true);
+  analysis.sine_window(out, x, at + slope + flat, slope, true)
 }
 
 pub function analyse(state: State, r: Request, x: [f32], residual: [f32], residual_at: i32): Shape {
@@ -251,9 +251,9 @@ pub function analyse(state: State, r: Request, x: [f32], residual: [f32], residu
     harmonics = harmonics.append(smooth.harmonic);
     tilts = tilts.append(smooth.tilt);
   }
-  return Shape {
+  Shape {
     state: smooth, high_offset: high_offset, input_quality: input_quality, coding_quality: coding_quality,
     gains: gains, ar: ar, low_ma: low.ma, low_ar: low.ar, harmonic: harmonics, tilt: tilts,
-  };
+  }
 }
 ```

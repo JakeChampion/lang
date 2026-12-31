@@ -32,7 +32,7 @@ function find(rows: ssaprepare.Emitted[], name: string): i32 {
     i += 1;
   }
   require(at >= 0, 202);
-  return at;
+  at
 }
 
 // The kind of the instruction that defines `v`, or -1.
@@ -44,7 +44,7 @@ function kind_of(row: ssaprepare.Emitted, v: i32): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 // Whether `v` is a link loaded from a node, or a cell of the drop stack: a
@@ -60,7 +60,7 @@ function loaded_value(row: ssaprepare.Emitted, v: i32): bool {
       return false;
     }
   }
-  return loaded;
+  loaded
 }
 
 // `v` and each value that a phi among them reads.
@@ -74,7 +74,7 @@ function reached(row: ssaprepare.Emitted, v: i32, seen: i32[]): i32[] {
       out = reached(row, a, out);
     }
   }
-  return out;
+  out
 }
 
 function phi_args(row: ssaprepare.Emitted, v: i32): i32[] {
@@ -85,7 +85,7 @@ function phi_args(row: ssaprepare.Emitted, v: i32): i32[] {
       }
     }
   }
-  return [];
+  []
 }
 
 function loaded_link(row: ssaprepare.Emitted): () {

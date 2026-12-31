@@ -11,20 +11,20 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function at(spine: i32, block: i32, byte: i32): book.Mark {
-  return book.Mark { spine: spine, place: page.Place { block: block, at: byte } };
+  book.Mark { spine: spine, place: page.Place { block: block, at: byte } }
 }
 
 function marked(spine: i32, block: i32, byte: i32, label: string): shelf.Bookmark {
-  return shelf.Bookmark { mark: at(spine, block, byte), label: label };
+  shelf.Bookmark { mark: at(spine, block, byte), label: label }
 }
 
 function lighted(spine: i32, block: i32, from: i32, last: i32, to: i32, label: string): shelf.Light {
   let range = book.Range { from: page.Place { block: block, at: from }, to: page.Place { block: last, at: to } };
-  return shelf.Light { spine: spine, range: range, label: label, note: "" };
+  shelf.Light { spine: spine, range: range, label: label, note: "" }
 }
 
 function lights(ls: shelf.Light[]): string {
@@ -32,7 +32,7 @@ function lights(ls: shelf.Light[]): string {
   for l in ls {
     out += f"{l.spine}.{l.range.from.block}.{l.range.from.at}-{l.range.to.block}.{l.range.to.at} {l.label}" + (if l.note == "" { "" } else { " (" + l.note + ")" }) + "|";
   }
-  return out;
+  out
 }
 
 function labels(marks: shelf.Bookmark[]): string {
@@ -40,7 +40,7 @@ function labels(marks: shelf.Bookmark[]): string {
   for b in marks {
     out += b.label + "|";
   }
-  return out;
+  out
 }
 
 // A text that the module wrote gives the same shelf again.
@@ -53,14 +53,14 @@ function test_round_trip(): test.TestOutcome {
   let Some(v) = again.volume("urn:one") else {
     return test.fail("no document");
   };
-  return all_of([
+  all_of([
     test.assert_eq(text, "fern-read 1\nzoom 115\nbook urn:one\nat 2 7 789\nmark 0 3 0 The first words\nmark 2 0 5 mark 1 2 3\nlight 1 2 3 4 5 some words\nbook pdf 12 a b\nat 4 0 0\n"),
     test.assert_eq(again.text(), text),
     test.assert_eq(f"{again.zoom} {again.volumes.len()} {v.place.spine} {v.place.place.block} {v.place.place.at}", "115 2 2 7 789"),
     test.assert_eq(labels(v.marks), "The first words|mark 1 2 3|"),
     test.assert_eq(lights(v.lights), "1.2.3-4.5 some words|"),
     test.assert_true(again.volume("urn:two").is_none()),
-  ]);
+  ])
 }
 
 // A text that the module did not write is an empty shelf. A line that
@@ -70,13 +70,13 @@ function test_faults(): test.TestOutcome {
   let Some(v) = odd.volume("b") else {
     return test.fail("no document");
   };
-  return all_of([
+  all_of([
     test.assert_eq(shelf.parse("").text(), "fern-read 1\nzoom 100\n"),
     test.assert_eq(shelf.parse("100 2 7 789\nurn:one").volumes.len(), 0),
     test.assert_eq(shelf.parse("fern-read 2\nzoom 130\n").zoom, 100),
     test.assert_eq(f"{odd.zoom} {odd.volumes.len()} {v.place.spine} {v.place.place.at}", "100 1 9 9"),
     test.assert_eq(labels(v.marks), "one||"),
-  ]);
+  ])
 }
 
 // The bookmarks are in the order of the pages. A label is one line, and
@@ -88,11 +88,11 @@ function test_marks(): test.TestOutcome {
   for k in 0..shelf.MOST_MARKS + 5 {
     full = shelf.added(full, marked(k, 0, 0, "m"));
   }
-  return all_of([
+  all_of([
     test.assert_eq(labels(marks), "a b|b|c|"),
     test.assert_eq(labels(same), "a b|b|again|c|"),
     test.assert_eq(full.len(), shelf.MOST_MARKS),
-  ]);
+  ])
 }
 
 // The highlights are in the order of the pages. A line with too few
@@ -109,7 +109,7 @@ function test_lights(): test.TestOutcome {
   let notes = shelf.noted(shelf.noted(ls, lighted(1, 0, 2, 0, 4, ""), " a note\nof two lines "), lighted(3, 0, 2, 0, 4, ""), "none");
   let written = shelf.Shelf { zoom: 100, volumes: [shelf.Volume { id: "b", place: shelf.start(), marks: [], lights: notes }] }.text();
   let read = shelf.parse("fern-read 1\nbook b\nnote 0 0 0 0 9 early\nlight 0 0 0 0 9 words\nnote 0 0 0 0 8 other\nnote 0 0 0 0 9 the note\n");
-  return all_of([
+  all_of([
     test.assert_eq(lights(notes), "0.5.0-6.2 a b|1.0.2-0.4 b (a note of two lines)|1.0.9-0.12 c|"),
     test.assert_contains(written, "light 1 0 2 0 4 b\nnote 1 0 2 0 4 a note of two lines\nlight 1 0 9 0 12 c\n"),
     test.assert_eq(lights(shelf.parse(written).volumes[0].lights), lights(notes)),
@@ -117,7 +117,7 @@ function test_lights(): test.TestOutcome {
     test.assert_eq(lights(ls), "0.5.0-6.2 a b|1.0.2-0.4 b|1.0.9-0.12 c|"),
     test.assert_eq(lights(odd.volumes[0].lights), "0.0.0-0.9 some words|0.1.2-3.4 |"),
     test.assert_eq(full.len(), shelf.MOST_LIGHTS),
-  ]);
+  ])
 }
 
 // The document that the person read last is first, and the shelf has
@@ -131,12 +131,12 @@ function test_volumes(): test.TestOutcome {
   for k in 0..70 {
     full = full.with(shelf.Volume { id: f"book {k}", place: shelf.start(), marks: [], lights: [] });
   }
-  return all_of([
+  all_of([
     test.assert_eq(again.text(), "fern-read 1\nzoom 100\nbook a\nat 3 0 0\nmark 0 0 0 m\nbook b\nat 2 0 0\n"),
     test.assert_eq(none.text(), again.text()),
     test.assert_eq(f"{full.volumes.len()} {full.volumes[0].id} {full.volume("book 5").is_none()} {full.volume("book 6").is_some()}", "64 book 69 true true"),
     test.assert_eq(shelf.parse(full.text()).volumes.len(), 64),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -146,5 +146,5 @@ function main(): i32 {
   r = r.it("the order of the bookmarks", test_marks);
   r = r.it("the highlights of a document", test_lights);
   r = r.it("the documents of the shelf", test_volumes);
-  return r.finish();
+  r.finish()
 }

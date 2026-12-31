@@ -18,14 +18,14 @@ function start_info(version: i64): u8[] {
     b = binary.append_u32_le(b, 3 as u32);
     b = binary.append_u32_le(b, 0 as u32);
   }
-  return b;
+  b
 }
 
 function entry(own b: u8[], address: i64, size: i64, kind: i64): u8[] {
   b = binary.append_u64_le(b, address as u64);
   b = binary.append_u64_le(b, size as u64);
   b = binary.append_u32_le(b, kind as u32);
-  return binary.append_u32_le(b, 0 as u32);
+  binary.append_u32_le(b, 0 as u32)
 }
 
 function test_version1(): test.TestOutcome {
@@ -36,14 +36,14 @@ function test_version1(): test.TestOutcome {
     && info.modlist_address == 0x1000 as u64 && info.cmdline_address == 0x2000 as u64
     && info.rsdp_address == 0xf0000 as u64 && info.memmap_address == 0x123456789 as u64
     && info.memmap_entries == 3 as u32;
-  return test.assert_eq(fields, true);
+  test.assert_eq(fields, true)
 }
 
 function test_version0_has_no_memmap(): test.TestOutcome {
   let Ok(info) = pvh.parse(start_info(0)) else {
     return test.fail("parse refused a version 0 start info");
   };
-  return test.assert_eq(info.cmdline_address == 0x2000 as u64 && info.memmap_address == 0 as u64 && info.memmap_entries == 0 as u32, true);
+  test.assert_eq(info.cmdline_address == 0x2000 as u64 && info.memmap_address == 0 as u64 && info.memmap_entries == 0 as u32, true)
 }
 
 function test_later_version_reads_version1_fields(): test.TestOutcome {
@@ -52,7 +52,7 @@ function test_later_version_reads_version1_fields(): test.TestOutcome {
   let Ok(info) = pvh.parse(b) else {
     return test.fail("parse refused a version 2 start info");
   };
-  return test.assert_eq(info.version == 2 as u32 && info.memmap_entries == 3 as u32, true);
+  test.assert_eq(info.version == 2 as u32 && info.memmap_entries == 3 as u32, true)
 }
 
 function refusal(b: u8[]): string {
@@ -70,7 +70,7 @@ function test_refusals(): test.TestOutcome {
   let bad = start_info(1).with(0, 0 as u8);
   let short0 = start_info(0);
   let r = refusal(bad) + "; " + refusal(short0.take(36)) + "; " + refusal(start_info(1).take(51));
-  return test.assert_eq(r, "PVH start info: the magic is not 0x336ec578 at byte 0; PVH start info: the bytes end inside a field at byte 32; PVH start info: the bytes end inside a field at byte 48");
+  test.assert_eq(r, "PVH start info: the magic is not 0x336ec578 at byte 0; PVH start info: the bytes end inside a field at byte 32; PVH start info: the bytes end inside a field at byte 48")
 }
 
 function test_memmap(): test.TestOutcome {
@@ -80,7 +80,7 @@ function test_memmap(): test.TestOutcome {
   };
   let ok = regions.len() == 3 && regions[0].is_ram() && !regions[1].is_ram() && regions[1].kind == 2 as u32
     && regions[2].address == 0x100000 as u64 && regions[2].size == 0x7f00000 as u64;
-  return test.assert_eq(ok, true);
+  test.assert_eq(ok, true)
 }
 
 function test_memmap_refuses_short_bytes(): test.TestOutcome {
@@ -96,14 +96,14 @@ function test_memmap_refuses_short_bytes(): test.TestOutcome {
 }
 
 function test_memmap_refuses_a_huge_count(): test.TestOutcome {
-  return test.assert_eq(pvh.parse_memmap([], 4294967295 as u32).is_err(), true);
+  test.assert_eq(pvh.parse_memmap([], 4294967295 as u32).is_err(), true)
 }
 
 function module_entry(own b: u8[], address: i64, size: i64, cmdline: i64): u8[] {
   b = binary.append_u64_le(b, address as u64);
   b = binary.append_u64_le(b, size as u64);
   b = binary.append_u64_le(b, cmdline as u64);
-  return binary.append_u64_le(b, 0 as u64);
+  binary.append_u64_le(b, 0 as u64)
 }
 
 function test_modules(): test.TestOutcome {
@@ -113,7 +113,7 @@ function test_modules(): test.TestOutcome {
   };
   let ok = mods.len() == 2 && mods[0].address == 0x7ffe000 as u64 && mods[0].size == 5011 as u64 && mods[0].cmdline_address == 0 as u64
     && mods[1].address == 0x100000000 as u64 && mods[1].size == 0x2000 as u64 && mods[1].cmdline_address == 0x3000 as u64;
-  return test.assert_eq(ok, true);
+  test.assert_eq(ok, true)
 }
 
 function test_modules_refuse_short_bytes(): test.TestOutcome {
@@ -127,7 +127,7 @@ function test_modules_refuse_short_bytes(): test.TestOutcome {
       r = e.message();
     }
   }
-  return test.assert_eq(r + "; " + pvh.parse_modules([], 4294967295 as u32).is_err().to_string(), "PVH start info: the bytes end before the last module at byte 31; true");
+  test.assert_eq(r + "; " + pvh.parse_modules([], 4294967295 as u32).is_err().to_string(), "PVH start info: the bytes end before the last module at byte 31; true")
 }
 
 function line(b: u8[]): string {
@@ -144,20 +144,20 @@ function line(b: u8[]): string {
 function test_command_line(): test.TestOutcome {
   let text = [102 as u8, 101 as u8, 114 as u8, 110 as u8, 0 as u8, 120 as u8];
   let r = line(text) + "; " + line([0 as u8]) + "; " + line([102 as u8, 101 as u8]) + "; " + line([255 as u8, 0 as u8]);
-  return test.assert_eq(r, "fern; ; PVH start info: the command line has no NUL at byte 2; PVH start info: the command line is not UTF-8 at byte 0");
+  test.assert_eq(r, "fern; ; PVH start info: the command line has no NUL at byte 2; PVH start info: the command line is not UTF-8 at byte 0")
 }
 
 function display[T: cmp.Display](value: T): string {
-  return value.to_string();
+  value.to_string()
 }
 
 function error_message(value: dyn error.Error): string {
-  return value.message();
+  value.message()
 }
 
 function test_error_traits(): test.TestOutcome {
   let problem = pvh.PvhError { offset: 4, reason: "bad" };
-  return test.assert_eq(display(problem) + "; " + error_message(problem), "PVH start info: bad at byte 4; PVH start info: bad at byte 4");
+  test.assert_eq(display(problem) + "; " + error_message(problem), "PVH start info: bad at byte 4; PVH start info: bad at byte 4")
 }
 
 function main(): i32 {
@@ -173,5 +173,5 @@ function main(): i32 {
   r = r.it("parse_modules refuses bytes that end early", test_modules_refuse_short_bytes);
   r = r.it("command_line reads the text before the NUL", test_command_line);
   r = r.it("errors support Display and Error", test_error_traits);
-  return r.finish();
+  r.finish()
 }

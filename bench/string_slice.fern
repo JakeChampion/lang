@@ -6,7 +6,7 @@ function view_len(s: string): i64 {
     total += part.len() as i64;
     i += 4;
   }
-  return total;
+  total
 }
 
 function main(): i32 {
@@ -15,5 +15,5 @@ function main(): i32 {
   for _ in 0..60000 {
     total += view_len(src);
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

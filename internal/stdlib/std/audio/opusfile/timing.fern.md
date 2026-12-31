@@ -32,7 +32,7 @@ pub function create(pre_skip: i32): Result[Timing, pcm.AudioError] {
   if pre_skip < 0 || pre_skip > 65535 {
     return Err(pcm.Header);
   }
-  return Ok(Timing { pre_skip: pre_skip as i64, decoded: 0i64, initial: None, last_granule: -1i64, trim_at: None, page_end: 0i64 });
+  Ok(Timing { pre_skip: pre_skip as i64, decoded: 0i64, initial: None, last_granule: -1i64, trim_at: None, page_end: 0i64 })
 }
 
 function first(t: Timing, granule: i64, frames: i64, eos: bool): Result[i64, pcm.AudioError] {
@@ -43,7 +43,7 @@ function first(t: Timing, granule: i64, frames: i64, eos: bool): Result[i64, pcm
   } else if granule < frames {
     return Err(pcm.Header);
   }
-  return Ok(if granule > frames { granule - frames } else { 0i64 });
+  Ok(if granule > frames { granule - frames } else { 0i64 })
 }
 
 function subsequent(t: Timing, granule: i64, frames: i64, eos: bool): Result[(), pcm.AudioError] {
@@ -53,17 +53,17 @@ function subsequent(t: Timing, granule: i64, frames: i64, eos: bool): Result[(),
   if granule < t.last_granule || granule > expected || !eos && granule != expected {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 function page_initial(t: Timing, granule: i64, frames: i64, eos: bool): Result[i64, pcm.AudioError] {
-  return match t.initial {
+  match t.initial {
     None => first(t, granule, frames, eos),
     Some(value) => {
       subsequent(t, granule, frames, eos)?;
       Ok(value)
     },
-  };
+  }
 }
 
 pub function page(t: Timing, granule: i64, frames: i64, eos: bool): Result[Timing, pcm.AudioError] {
@@ -78,7 +78,7 @@ pub function page(t: Timing, granule: i64, frames: i64, eos: bool): Result[Timin
     return Err(pcm.Limit);
   };
   let trim = ending(t, granule, initial, eos)?;
-  return Ok(Timing { ...t, initial: Some(initial), last_granule: granule, trim_at: trim, page_end: end });
+  Ok(Timing { ...t, initial: Some(initial), last_granule: granule, trim_at: trim, page_end: end })
 }
 
 function ending(t: Timing, granule: i64, initial: i64, eos: bool): Result[Option[i64], pcm.AudioError] {
@@ -89,7 +89,7 @@ function ending(t: Timing, granule: i64, initial: i64, eos: bool): Result[Option
     }
     return Ok(Some(kept));
   }
-  return Ok(None);
+  Ok(None)
 }
 
 pub function advance(t: Timing, frames: i32): Result[(Timing, Range), pcm.AudioError] {
@@ -105,7 +105,7 @@ pub function advance(t: Timing, frames: i32): Result[(Timing, Range), pcm.AudioE
   if end > t.page_end {
     return Err(pcm.Header);
   }
-  return Ok((Timing { ...t, decoded: end }, samples(t, initial, end)?));
+  Ok((Timing { ...t, decoded: end }, samples(t, initial, end)?))
 }
 
 function samples(t: Timing, initial: i64, end: i64): Result[Range, pcm.AudioError] {
@@ -118,7 +118,7 @@ function samples(t: Timing, initial: i64, end: i64): Result[Range, pcm.AudioErro
     };
     range = Range { start: (start - t.decoded) as i32, end: (limit - t.decoded) as i32, position: start - t.pre_skip, granule: granule };
   }
-  return Ok(range);
+  Ok(range)
 }
 
 pub function finish(t: Timing): Result[i64, pcm.AudioError] {
@@ -129,6 +129,6 @@ pub function finish(t: Timing): Result[i64, pcm.AudioError] {
   if end < t.pre_skip {
     return Err(pcm.Header);
   }
-  return Ok(end - t.pre_skip);
+  Ok(end - t.pre_skip)
 }
 ```

@@ -90,7 +90,7 @@ pub function event(e: android.Event): Option[Event] {
   if kind == PLAY_FROM {
     return Some(PlayFrom(MediaId { held: jni.Global { ref: arg } }));
   }
-  return None;
+  None
 }
 
 // An item that a browser shows. A playable item plays, and an item that
@@ -118,7 +118,7 @@ function begin(e: jni.Env): bool {
   if !jni.push_local_frame(e, 64) {
     return false;
   }
-  return true;
+  true
 }
 
 function end(e: jni.Env): () {
@@ -141,7 +141,7 @@ pub function root(e: jni.Env, service: usize, thread_main: usize): usize {
   let Ok(r) = c.new(e, ROOT, jni.Object { ref: 0 as usize }) else {
     return 0 as usize;
   };
-  return r.ref;
+  r.ref
 }
 
 // The onLoadChildren of the service, with the id of the parent and the
@@ -212,7 +212,7 @@ pub function connect(ctx: usize, s: Service, token: jni.Global): bool {
     return false;
   };
   defer c.release(e);
-  return c.set_session_token(e, bindings.MediaBrowserService { ref: s.held.ref }, bindings.MediaSession_Token { ref: token.ref }).is_ok();
+  c.set_session_token(e, bindings.MediaBrowserService { ref: s.held.ref }, bindings.MediaSession_Token { ref: token.ref }).is_ok()
 }
 
 // The id of the item that the request `r` asks under.
@@ -226,7 +226,7 @@ pub function parent(ctx: usize, r: Request): string {
   if jni.check(e).is_err() {
     return "";
   }
-  return jni.string_of(e, id.ref);
+  jni.string_of(e, id.ref)
 }
 
 // Answers the request `r` with `items`. It is false when the browser did
@@ -237,7 +237,7 @@ pub function answer(ctx: usize, r: Request, items: Item[]): bool {
     return false;
   }
   defer end(e);
-  return send(e, r, items);
+  send(e, r, items)
 }
 
 function send(e: jni.Env, r: Request, items: Item[]): bool {
@@ -263,7 +263,7 @@ function sent_list(e: jni.Env, c: bindings.Classes, r: Request, items: Item[]): 
   let list = list_of(e, c, items)?;
   let result = jni.get_object_array_element(e, r.held.ref, 1);
   jni.check(e)?;
-  return c.media_browser_service_result.send_result(e, bindings.MediaBrowserService_Result { ref: result.ref }, list.object());
+  c.media_browser_service_result.send_result(e, bindings.MediaBrowserService_Result { ref: result.ref }, list.object())
 }
 
 function list_of(e: jni.Env, c: bindings.Classes, items: Item[]): Result[bindings.ArrayList, jni.JavaError] {
@@ -273,7 +273,7 @@ function list_of(e: jni.Env, c: bindings.Classes, items: Item[]): Result[binding
     let added = c.array_list.add(e, list, item.object())?;
     let dropped: usize = jni.delete_local_ref(e, item.local());
   }
-  return Ok(list);
+  Ok(list)
 }
 
 function media_item(e: jni.Env, c: bindings.Classes, it: Item): Result[bindings.MediaBrowser_MediaItem, jni.JavaError] {
@@ -283,13 +283,13 @@ function media_item(e: jni.Env, c: bindings.Classes, it: Item): Result[bindings.
   let with_subtitle = c.media_description_builder.set_subtitle(e, with_title, jni.Object { ref: jni.new_string(e, it.subtitle).ref })?;
   let d = c.media_description_builder.build(e, with_subtitle)?;
   let flags = if it.playable { PLAYABLE } else { BROWSABLE };
-  return c.media_browser_media_item.new(e, d, flags);
+  c.media_browser_media_item.new(e, d, flags)
 }
 
 // The id of the item to play, which deletes the reference.
 pub function media_id(ctx: usize, m: MediaId): string {
   let e = android.env(ctx);
   defer jni.delete_global_ref(e, m.held);
-  return jni.string_of(e, m.held.ref);
+  jni.string_of(e, m.held.ref)
 }
 ```

@@ -93,13 +93,13 @@ def main():
         vectors, _ = generate(Path(temporary))
     lines = ['// FFmpeg CBS references. Regenerate with scripts/gen-video-av1-fixtures.py.',
              'pub struct Vector { name: string, bytes: string, kinds: i32[], offsets: i32[], sizes: i32[], temporal: i32[], spatial: i32[] }',
-             '', 'pub function vectors(): Vector[] {', '  return [']
+             '', 'pub function vectors(): Vector[] {', '  [']
     for name, packet, units in vectors:
         fields = [f'name: "{name}"', f'bytes: "{packet.hex()}"']
         for field, column in [('kinds', 0), ('offsets', 1), ('sizes', 2), ('temporal', 3), ('spatial', 4)]:
             fields.append(field + ': [' + ', '.join(str(unit[column]) for unit in units) + ']')
         lines.append('    Vector { ' + ', '.join(fields) + ' },')
-    lines += ['  ];', '}', '']
+    lines += ['  ]', '}', '']
     (ROOT / 'tests/stdlib/video_av1_vectors.fern').write_text('\n'.join(lines))
 
 

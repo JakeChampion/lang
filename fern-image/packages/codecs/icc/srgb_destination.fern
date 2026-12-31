@@ -10,7 +10,7 @@ pub struct Srgb8 { r: u8, g: u8, b: u8 }
 
 // The raw s15Fixed16 colorant columns of the frozen sRGB profile, in row order.
 pub function matrix(): i32[] {
-  return [28576, 25239, 9375, 14581, 46983, 3972, 912, 6361, 46787];
+  [28576, 25239, 9375, 14581, 46983, 3972, 912, 6361, 46787]
 }
 
 // Relative D50 XYZ to encoded sRGB bytes, with a clip of each linear channel (decision 0003).
@@ -20,5 +20,5 @@ pub function encode(input: matrix_eval.XYZ, cancelled: () => bool): Result[Srgb8
     Err(matrix_solve.SolveError.Cancelled) => { return Err(DestinationError.Cancelled); },
     Err(error) => { return Err(DestinationError.Solve(error)); },
   };
-  return Ok(Srgb8 { r: color.linear_to_srgb_byte(linear.r), g: color.linear_to_srgb_byte(linear.g), b: color.linear_to_srgb_byte(linear.b) });
+  Ok(Srgb8 { r: color.linear_to_srgb_byte(linear.r), g: color.linear_to_srgb_byte(linear.g), b: color.linear_to_srgb_byte(linear.b) })
 }

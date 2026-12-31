@@ -119,7 +119,7 @@ func TestTablesAreStringsNotArrays(t *testing.T) {
 	}
 	for _, table := range tables {
 		name := table[1]
-		decl := "function " + name + "(): string {\n  return \""
+		decl := "function " + name + "(): string {\n  \""
 		if !strings.Contains(src, decl) {
 			t.Errorf("%s is not a string-literal-returning table", name)
 		}

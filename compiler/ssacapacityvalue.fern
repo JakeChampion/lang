@@ -5,48 +5,48 @@ pub use "./ssacondition".{Comparison};
 import "core/cmp";
 
 pub function valid_interval(r: affine.Interval): bool {
-  return r.low >= 1 && r.low <= r.high && r.high <= 65535;
+  r.low >= 1 && r.low <= r.high && r.high <= 65535
 }
 
 function bounded(n: i64): bool {
-  return n >= -(4294967295 as i64) && n <= 4294967295 as i64;
+  n >= -(4294967295 as i64) && n <= 4294967295 as i64
 }
 
 function endpoint(v: affine.Value, n: i64): i64 {
-  return v.factor as i64 * n + v.offset;
+  v.factor as i64 * n + v.offset
 }
 
 pub function valid(r: affine.Interval, v: affine.Value): bool {
   if !valid_interval(r) || v.residue != 0 || v.factor != 0 && v.factor != 1 || !bounded(v.offset) {
     return false;
   }
-  return bounded(endpoint(v, r.low)) && bounded(endpoint(v, r.high));
+  bounded(endpoint(v, r.low)) && bounded(endpoint(v, r.high))
 }
 
 function checked(r: affine.Interval, v: affine.Value): affine.Value {
-  return if valid(r, v) { v } else { affine.unknown() };
+  if valid(r, v) { v } else { affine.unknown() }
 }
 
 pub function number(r: affine.Interval, n: i64): affine.Value {
-  return checked(r, affine.Value { factor: 0, offset: n, residue: 0 });
+  checked(r, affine.Value { factor: 0, offset: n, residue: 0 })
 }
 
 pub function original(r: affine.Interval): affine.Value {
-  return checked(r, affine.Value { factor: 1, offset: 0 as i64, residue: 0 });
+  checked(r, affine.Value { factor: 1, offset: 0 as i64, residue: 0 })
 }
 
 pub function add(r: affine.Interval, v: affine.Value, delta: i64): affine.Value {
   if !valid(r, v) || !bounded(delta) {
     return affine.unknown();
   }
-  return checked(r, affine.Value { factor: v.factor, offset: v.offset + delta, residue: 0 });
+  checked(r, affine.Value { factor: v.factor, offset: v.offset + delta, residue: 0 })
 }
 
 pub function negate(r: affine.Interval, v: affine.Value): affine.Value {
   if !valid(r, v) || v.factor != 0 {
     return affine.unknown();
   }
-  return number(r, -v.offset);
+  number(r, -v.offset)
 }
 
 pub function zero32(r: affine.Interval, v: affine.Value): affine.Value {
@@ -59,7 +59,7 @@ pub function zero32(r: affine.Interval, v: affine.Value): affine.Value {
   if endpoint(v, r.high) < 0 {
     return checked(r, affine.Value { factor: v.factor, offset: v.offset + 4294967296 as i64, residue: 0 });
   }
-  return affine.unknown();
+  affine.unknown()
 }
 
 pub function power(bit: i32): i64 {
@@ -70,7 +70,7 @@ pub function power(bit: i32): i64 {
   for at in 0..bit {
     result *= 2 as i64;
   }
-  return result;
+  result
 }
 
 function highest(n: i64): i32 {
@@ -80,7 +80,7 @@ function highest(n: i64): i32 {
     rest /= 2 as i64;
     bit += 1;
   }
-  return bit;
+  bit
 }
 
 pub function bit_scan(r: affine.Interval, v: affine.Value): i32 {
@@ -88,7 +88,7 @@ pub function bit_scan(r: affine.Interval, v: affine.Value): i32 {
     return -1;
   }
   let bit = highest(endpoint(v, r.low));
-  return if bit == highest(endpoint(v, r.high)) { bit } else { -1 };
+  if bit == highest(endpoint(v, r.high)) { bit } else { -1 }
 }
 
 pub function mask(r: affine.Interval, v: affine.Value, m: affine.Value): affine.Value {
@@ -101,14 +101,14 @@ pub function mask(r: affine.Interval, v: affine.Value, m: affine.Value): affine.
   }
   let low = endpoint(v, r.low) / step;
   let high = endpoint(v, r.high) / step;
-  return if low == high { number(r, low * step) } else { affine.unknown() };
+  if low == high { number(r, low * step) } else { affine.unknown() }
 }
 
 pub function compare(r: affine.Interval, v: affine.Value, n: i64): condition.Comparison {
   if !valid(r, v) || !bounded(n) {
     return condition.unknown_order();
   }
-  return condition.compare_interval(endpoint(v, r.low), endpoint(v, r.high), n);
+  condition.compare_interval(endpoint(v, r.low), endpoint(v, r.high), n)
 }
 
 pub function intervals(): affine.Interval[] {
@@ -125,7 +125,7 @@ pub function intervals(): affine.Interval[] {
       low = end + 1;
     }
   }
-  return result;
+  result
 }
 
 pub function expected(r: affine.Interval): affine.Value {
@@ -145,5 +145,5 @@ pub function expected(r: affine.Interval): affine.Value {
   if low != high {
     return affine.unknown();
   }
-  return number(r, cmp.min(low, 65535 as i64));
+  number(r, cmp.min(low, 65535 as i64))
 }

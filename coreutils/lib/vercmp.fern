@@ -3,11 +3,11 @@ import "./gnu";
 import "./byte_input";
 
 function is_alnum_b(c: i32): bool {
-  return c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122;
+  c >= 48 && c <= 57 || c >= 65 && c <= 90 || c >= 97 && c <= 122
 }
 
 pub function compare(a: string, b: string): i32 {
-  return compare_texts(a, 0, a.len(), b, 0, b.len());
+  compare_texts(a, 0, a.len(), b, 0, b.len())
 }
 
 function ver_order(c: i32): i32 {
@@ -20,7 +20,7 @@ function ver_order(c: i32): i32 {
   if c == 126 {
     return -1;
   }
-  return c + 256;
+  c + 256
 }
 
 function verrevcmp[T: byte_input.Input](ta: T, a0: i32, a1: i32, tb: T, b0: i32, b1: i32): i32 {
@@ -66,7 +66,7 @@ function verrevcmp[T: byte_input.Input](ta: T, a0: i32, a1: i32, tb: T, b0: i32,
       return first_diff;
     }
   }
-  return 0;
+  0
 }
 
 function file_prefixlen[T: byte_input.Input](text: T, from: i32, end: i32): i32 {
@@ -79,7 +79,7 @@ function file_prefixlen[T: byte_input.Input](text: T, from: i32, end: i32): i32 
     }
     i += 1;
   }
-  return end;
+  end
 }
 
 function suffix_runs_to_end[T: byte_input.Input](text: T, at: i32, end: i32): bool {
@@ -105,23 +105,23 @@ function suffix_runs_to_end[T: byte_input.Input](text: T, at: i32, end: i32): bo
       i += 1;
     }
   }
-  return true;
+  true
 }
 
 function is_alpha_b(c: i32): bool {
-  return c >= 65 && c <= 90 || c >= 97 && c <= 122;
+  c >= 65 && c <= 90 || c >= 97 && c <= 122
 }
 
 function compare_inputs[T: byte_input.Input](ta: T, a0: i32, a1: i32, tb: T, b0: i32, b1: i32): i32 {
-  return compare_prefixes(ta, a0, a1, file_prefixlen(ta, a0, a1), tb, b0, b1, file_prefixlen(tb, b0, b1));
+  compare_prefixes(ta, a0, a1, file_prefixlen(ta, a0, a1), tb, b0, b1, file_prefixlen(tb, b0, b1))
 }
 
 pub function text_prefix(text: string): i32 {
-  return file_prefixlen(text, 0, text.len());
+  file_prefixlen(text, 0, text.len())
 }
 
 pub function compare_text_prefixes(a: string, ap: i32, b: string, bp: i32): i32 {
-  return compare_prefixes(a, 0, a.len(), ap, b, 0, b.len(), bp);
+  compare_prefixes(a, 0, a.len(), ap, b, 0, b.len(), bp)
 }
 
 function compare_prefixes[T: byte_input.Input](ta: T, a0: i32, a1: i32, ap: i32, tb: T, b0: i32, b1: i32, bp: i32): i32 {
@@ -168,21 +168,21 @@ function compare_prefixes[T: byte_input.Input](ta: T, a0: i32, a1: i32, ap: i32,
   if r != 0 || one_pass {
     return r;
   }
-  return verrevcmp(ta, a0, a1, tb, b0, b1);
+  verrevcmp(ta, a0, a1, tb, b0, b1)
 }
 
 pub function compare_texts(ta: string, a0: i32, a1: i32, tb: string, b0: i32, b1: i32): i32 {
-  return compare_inputs(ta, a0, a1, tb, b0, b1);
+  compare_inputs(ta, a0, a1, tb, b0, b1)
 }
 
 pub function compare_bytes(ta: [u8], a0: i32, a1: i32, tb: [u8], b0: i32, b1: i32): i32 {
-  return compare_inputs(byte_input.Bytes { data: ta }, a0, a1, byte_input.Bytes { data: tb }, b0, b1);
+  compare_inputs(byte_input.Bytes { data: ta }, a0, a1, byte_input.Bytes { data: tb }, b0, b1)
 }
 
 pub function compare_arrays(ta: u8[], a0: i32, a1: i32, tb: u8[], b0: i32, b1: i32): i32 {
-  return compare_inputs(byte_input.Array { data: ta }, a0, a1, byte_input.Array { data: tb }, b0, b1);
+  compare_inputs(byte_input.Array { data: ta }, a0, a1, byte_input.Array { data: tb }, b0, b1)
 }
 
 pub function compare_buffer(input: byte_input.Array, a0: i32, a1: i32, b0: i32, b1: i32): i32 {
-  return compare_inputs(input, a0, a1, input, b0, b1);
+  compare_inputs(input, a0, a1, input, b0, b1)
 }

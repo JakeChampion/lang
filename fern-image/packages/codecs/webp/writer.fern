@@ -11,7 +11,7 @@ struct Channel { first: u8, second: u8 }
 struct LiteralBit { component: i32, one: u8 }
 
 function channel(value: u8): Channel {
-  return Channel { first: value, second: value };
+  Channel { first: value, second: value }
 }
 
 function sample(image: pixels.Image, offset: i32, component: i32, subtract_green: bool): u8 {
@@ -19,11 +19,11 @@ function sample(image: pixels.Image, offset: i32, component: i32, subtract_green
   if subtract_green && (component == 0 || component == 2) {
     return value - image.data[offset + 1];
   }
-  return value;
+  value
 }
 
 function field(value: u64, width: i32): bits.Field {
-  return bits.Field { value: value, width: width };
+  bits.Field { value: value, width: width }
 }
 
 function literal_channels(image: pixels.Image, order: i32[], n: i32, subtract_green: bool, cancelled: () => bool): Result[Channel[], EncodeError] {
@@ -51,7 +51,7 @@ function literal_channels(image: pixels.Image, order: i32[], n: i32, subtract_gr
       }
     }
   }
-  return Ok(channels);
+  Ok(channels)
 }
 
 pub function encode_simple(image: pixels.Image, max_bytes: i32, cancelled: () => bool): Result[u8[], EncodeError] {
@@ -149,5 +149,5 @@ pub function encode_simple(image: pixels.Image, max_bytes: i32, cancelled: () =>
       output = output.with(byte, pending as u8);
     }
   }
-  return Ok(output);
+  Ok(output)
 }

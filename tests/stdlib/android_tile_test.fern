@@ -3,14 +3,14 @@ import "std/android/tile";
 import "std/test";
 
 function name_of(e: android.Event): string {
-  return match tile.event(e) {
+  match tile.event(e) {
     Some(tile.Added) => "added",
     Some(tile.Removed) => "removed",
     Some(tile.Listening(t)) => "listening " + (t.held.ref as u64).to_string(),
     Some(tile.Stopped) => "stopped",
     Some(tile.Clicked) => "clicked",
     None => "none",
-  };
+  }
 }
 
 function the_kinds(): test.TestOutcome {
@@ -18,7 +18,7 @@ function the_kinds(): test.TestOutcome {
   for kind in 54..59 {
     names = names.append(name_of(android.Posted(kind, 7 as usize)));
   }
-  return test.assert_eq(names.join(","), "added,removed,listening 7,stopped,clicked");
+  test.assert_eq(names.join(","), "added,removed,listening 7,stopped,clicked")
 }
 
 function other_events(): test.TestOutcome {
@@ -27,17 +27,17 @@ function other_events(): test.TestOutcome {
       return test.fail("an event of another kind is an event of the tile");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function the_state_codes(): test.TestOutcome {
   let codes = tile.state_code(tile.Unavailable) * 100 + tile.state_code(tile.Inactive) * 10 + tile.state_code(tile.Active);
-  return test.assert_eq(codes, 12);
+  test.assert_eq(codes, 12)
 }
 
 function a_click_toggles(): test.TestOutcome {
   let codes = tile.state_code(tile.toggled(tile.Inactive)) * 100 + tile.state_code(tile.toggled(tile.Active)) * 10 + tile.state_code(tile.toggled(tile.Unavailable));
-  return test.assert_eq(codes, 210);
+  test.assert_eq(codes, 210)
 }
 
 function main(): i32 {
@@ -46,5 +46,5 @@ function main(): i32 {
   suite = suite.it("other events are not", other_events);
   suite = suite.it("a state has the code of Tile", the_state_codes);
   suite = suite.it("a click changes on and off", a_click_toggles);
-  return suite.finish();
+  suite.finish()
 }

@@ -22,7 +22,7 @@ function bytes(h: string): u8[] {
 }
 
 function digest(b: [u8]): string {
-  return hex.encode(crypto.sha3_256(b));
+  hex.encode(crypto.sha3_256(b))
 }
 
 // A signature, or a refusal when want is empty.
@@ -43,7 +43,7 @@ function signed(r: Result[u8[], mldsa.MlDsaError], want: string, id: i32): strin
       }
     }
   }
-  return "";
+  ""
 }
 
 function verified(ok: bool, want: bool, id: i32): string {
@@ -54,7 +54,7 @@ function verified(ok: bool, want: bool, id: i32): string {
   if !want && ok {
     return tc + "invalid signature accepted";
   }
-  return "";
+  ""
 }
 
 function mu_of(pk: string, msg: string, ctx: string, want: string, id: i32): string {
@@ -69,7 +69,7 @@ function mu_of(pk: string, msg: string, ctx: string, want: string, id: i32): str
       return tc + "mu refused: " + e.message();
     }
   }
-  return "";
+  ""
 }
 
 function keys(seed: string, pk: string, sk: string, id: i32): string {
@@ -89,7 +89,7 @@ function keys(seed: string, pk: string, sk: string, id: i32): string {
   if sk != "" && digest(k.private_key) != sk {
     return tc + "private key differs";
   }
-  return "";
+  ""
 }
 
 function test_group_1(): test.TestOutcome {
@@ -194,7 +194,7 @@ function test_group_1(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_2(): test.TestOutcome {
@@ -219,7 +219,7 @@ function test_group_2(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_3(): test.TestOutcome {
@@ -244,7 +244,7 @@ function test_group_3(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_4(): test.TestOutcome {
@@ -269,7 +269,7 @@ function test_group_4(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_5(): test.TestOutcome {
@@ -294,7 +294,7 @@ function test_group_5(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_6(): test.TestOutcome {
@@ -319,7 +319,7 @@ function test_group_6(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_7(): test.TestOutcome {
@@ -344,7 +344,7 @@ function test_group_7(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_8(): test.TestOutcome {
@@ -409,7 +409,7 @@ function test_group_8(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_9(): test.TestOutcome {
@@ -474,7 +474,7 @@ function test_group_9(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_10(): test.TestOutcome {
@@ -539,7 +539,7 @@ function test_group_10(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -554,5 +554,5 @@ function main(): i32 {
   r = r.it("sigVer external", test_group_8);
   r = r.it("sigVer external mu", test_group_9);
   r = r.it("sigVer internal", test_group_10);
-  return r.finish();
+  r.finish()
 }

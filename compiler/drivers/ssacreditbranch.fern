@@ -21,7 +21,7 @@ function found(fs: ssa.SFunc[], name: string): ssa.SFunc {
     }
   }
   exit(93);
-  return fs[0];
+  fs[0]
 }
 
 function check(fs: ssa.SFunc[], f: ssa.SFunc, why: string): () {
@@ -43,7 +43,7 @@ function block(f: ssa.SFunc, id: i32): ssa.SBlock {
     }
   }
   exit(95);
-  return f.blocks[0];
+  f.blocks[0]
 }
 
 // The first branch whose true successor is entered only from it and defines a value.
@@ -57,7 +57,7 @@ function conditional(f: ssa.SFunc): ssa.SBlock {
     }
   }
   exit(95);
-  return f.blocks[0];
+  f.blocks[0]
 }
 
 function condition(f: ssa.SFunc, mode: i32): ssa.SFunc {
@@ -89,7 +89,7 @@ function condition(f: ssa.SFunc, mode: i32): ssa.SFunc {
     }
     blocks = blocks.append(changed);
   }
-  return ssa.SFunc { ...f, nvals: nvals, blocks: blocks };
+  ssa.SFunc { ...f, nvals: nvals, blocks: blocks }
 }
 
 function topology(f: ssa.SFunc, mode: i32): ssa.SFunc {
@@ -114,7 +114,7 @@ function topology(f: ssa.SFunc, mode: i32): ssa.SFunc {
     }
     blocks = blocks.append(changed);
   }
-  return ssa.SFunc { ...f, blocks: blocks, nvals: f.nvals + (if mode >= 2 { 1 } else { 0 }) };
+  ssa.SFunc { ...f, blocks: blocks, nvals: f.nvals + (if mode >= 2 { 1 } else { 0 }) }
 }
 
 // Routes the true edge through a block that branches on a false constant, so
@@ -143,7 +143,7 @@ function infeasible(f: ssa.SFunc, value: i32): ssa.SFunc {
     }
     blocks = blocks.append(changed);
   }
-  return ssa.SFunc { ...f, nvals: f.nvals + 2, blocks: blocks.append(guard).append(dead) };
+  ssa.SFunc { ...f, nvals: f.nvals + 2, blocks: blocks.append(guard).append(dead) }
 }
 
 // Sends both edges of the selected branch to its true successor.
@@ -165,7 +165,7 @@ function converged(f: ssa.SFunc): ssa.SFunc {
     }
     blocks = blocks.append(changed);
   }
-  return ssa.SFunc { ...f, blocks: blocks };
+  ssa.SFunc { ...f, blocks: blocks }
 }
 
 function credit(f: ssa.SFunc): ssa.SFunc {
@@ -184,7 +184,7 @@ function credit(f: ssa.SFunc): ssa.SFunc {
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
   }
   require(hits == 1, 96);
-  return ssa.SFunc { ...f, blocks: blocks };
+  ssa.SFunc { ...f, blocks: blocks }
 }
 
 pub function run(source: string, target: string): () {

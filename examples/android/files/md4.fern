@@ -11,11 +11,11 @@ const S3: i32[] = [3, 9, 11, 15];
 const ORDER3: i32[] = [0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15];
 
 function word(bs: u8[], at: i32): u32 {
-  return bs[at] as u32 | bs[at + 1] as u32 << 8 | bs[at + 2] as u32 << 16 | bs[at + 3] as u32 << 24;
+  bs[at] as u32 | bs[at + 1] as u32 << 8 | bs[at + 2] as u32 << 16 | bs[at + 3] as u32 << 24
 }
 
 function put(out: u8[], v: u32): u8[] {
-  return out.append((v & 0xffu32) as u8).append((v >> 8 & 0xffu32) as u8).append((v >> 16 & 0xffu32) as u8).append((v >> 24 & 0xffu32) as u8);
+  out.append((v & 0xffu32) as u8).append((v >> 8 & 0xffu32) as u8).append((v >> 16 & 0xffu32) as u8).append((v >> 24 & 0xffu32) as u8)
 }
 
 // The message with the padding of MD4: a 1 bit, zeros, and the length in
@@ -29,7 +29,7 @@ function padded(msg: u8[]): u8[] {
   for i in 0..8 {
     out = out.append((bits >> (8 * i) as i64 & 255i64) as u8);
   }
-  return out;
+  out
 }
 
 // The 16 bytes of the MD4 digest of `msg`.
@@ -68,5 +68,5 @@ pub function sum(msg: u8[]): u8[] {
     d += v[3];
     at += 64;
   }
-  return put(put(put(put([], a), b), c), d);
+  put(put(put(put([], a), b), c), d)
 }

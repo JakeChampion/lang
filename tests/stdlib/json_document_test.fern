@@ -83,7 +83,7 @@ function nested(n: i32): string {
     s += "]";
     i += 1;
   }
-  return s;
+  s
 }
 
 function test_to_value_matches_parse(): test.TestOutcome {
@@ -107,7 +107,7 @@ function test_to_value_matches_parse(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_errors_match_parse(): test.TestOutcome {
@@ -126,7 +126,7 @@ function test_errors_match_parse(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_walk_array(): test.TestOutcome {
@@ -145,7 +145,7 @@ function test_walk_array(): test.TestOutcome {
     }
     child = d.next(r, c);
   }
-  return test.assert_eq(seen + d.len(r).to_string(), "10 (2) (1) 40 4");
+  test.assert_eq(seen + d.len(r).to_string(), "10 (2) (1) 40 4")
 }
 
 function test_walk_object(): test.TestOutcome {
@@ -161,7 +161,7 @@ function test_walk_object(): test.TestOutcome {
     seen = seen + str(d.as_string(k)) + "=" + d.len(v).to_string() + " ";
     child = d.next(r, k);
   }
-  return test.assert_eq(seen, "a=2 b!=1 d=0 ");
+  test.assert_eq(seen, "a=2 b!=1 d=0 ")
 }
 
 function test_empty_containers(): test.TestOutcome {
@@ -175,7 +175,7 @@ function test_empty_containers(): test.TestOutcome {
   if d.first(scalar).is_some() || d.next(d.root(), scalar).is_some() {
     return test.fail("a scalar or the last array child has a successor");
   }
-  return test.assert_eq(idx(d.at(d.root(), 3)), -1);
+  test.assert_eq(idx(d.at(d.root(), 3)), -1)
 }
 
 function test_at_and_get(): test.TestOutcome {
@@ -186,7 +186,7 @@ function test_at_and_get(): test.TestOutcome {
   let k = str(d.number_text(idx(d.get(r, "k"))));
   let e = str(d.number_text(idx(d.get(r, "e\n"))));
   let missing = idx(d.get(r, "nope")) + idx(d.at(xs, 3)) + idx(d.at(xs, -1)) + idx(d.get(xs, "k")) + idx(d.at(r, 0));
-  return test.assert_eq(third + " " + k + " " + e + " " + missing.to_string(), "7 2 3 -5");
+  test.assert_eq(third + " " + k + " " + e + " " + missing.to_string(), "7 2 3 -5")
 }
 
 function test_scalars(): test.TestOutcome {
@@ -222,7 +222,7 @@ function test_scalars(): test.TestOutcome {
     }
   }
   out = out + " " + str(d.as_string(idx(d.at(r, 5)))) + " " + str(d.number_text(idx(d.at(r, 3))));
-  return test.assert_eq(out, "true false plain té\"x 25 <none> <none>");
+  test.assert_eq(out, "true false plain té\"x 25 <none> <none>")
 }
 
 function test_as_i64(): test.TestOutcome {
@@ -237,7 +237,7 @@ function test_as_i64(): test.TestOutcome {
     out = out + int(d.as_i64(c)) + " ";
     child = d.next(r, c);
   }
-  return test.assert_eq(out, "0 0 42 -42 9223372036854775807 -9223372036854775808 <none> <none> <none> <none> <none> ");
+  test.assert_eq(out, "0 0 42 -42 9223372036854775807 -9223372036854775808 <none> <none> <none> <none> <none> ")
 }
 
 function test_kinds(): test.TestOutcome {
@@ -271,7 +271,7 @@ function test_kinds(): test.TestOutcome {
     out = out + n.to_string() + " ";
     child = d.next(r, c);
   }
-  return test.assert_eq(out, "1 10 100 1000 10000 100000 ");
+  test.assert_eq(out, "1 10 100 1000 10000 100000 ")
 }
 
 function main(): i32 {
@@ -285,5 +285,5 @@ function main(): i32 {
   r = r.it("scalars", test_scalars);
   r = r.it("as_i64", test_as_i64);
   r = r.it("kinds", test_kinds);
-  return r.finish();
+  r.finish()
 }

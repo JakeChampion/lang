@@ -18,7 +18,7 @@ function same(audio: seek.Audio, full: pcm.Block, position: i64): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function read_tail(own cursor: seek.Cursor, bytes: [u8], full: pcm.Block, position: i64): Result[seek.Cursor, pcm.AudioError] {
@@ -51,7 +51,7 @@ function seek_positions(positions: [i64], total: i64): i64[] {
       probes = probes.append(at - 1i64);
     }
   }
-  return probes;
+  probes
 }
 
 function check_case(v: audio_vectors.Flac): Result[(), pcm.AudioError] {
@@ -69,7 +69,7 @@ function check_case(v: audio_vectors.Flac): Result[(), pcm.AudioError] {
     cursor = cursor.seek(position)?;
     cursor = read_tail(cursor, bytes, full, position)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 function references(): test.TestOutcome {
@@ -81,7 +81,7 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid(): test.TestOutcome {
@@ -96,7 +96,7 @@ function invalid(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -135,7 +135,7 @@ function limits(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -143,5 +143,5 @@ function main(): i32 {
   runner = runner.it("exact repeated seeks through fixed and variable frames", references);
   runner = runner.it("malformed frames and frame sequences", invalid);
   runner = runner.it("index and per-frame sample budgets", limits);
-  return runner.finish();
+  runner.finish()
 }

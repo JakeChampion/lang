@@ -5,15 +5,15 @@ import "std/jni";
 pub struct ContentResolver { ref: usize }
 
 pub function (x: ContentResolver) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ContentResolver) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ContentResolver) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.ContentResolver and the IDs of its members.
@@ -23,7 +23,7 @@ pub struct ContentResolverClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function content_resolver_class(e: jni.Env): Result[ContentResolverClass, jni.JavaError] {
   let held = jni.global_class(e, "android/content/ContentResolver")?;
-  return Ok(ContentResolverClass { class: held });
+  Ok(ContentResolverClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -35,15 +35,15 @@ pub function (c: ContentResolverClass) release(e: jni.Env): () {
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -58,7 +58,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_get_package_name = jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/String;");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_content_resolver: id_get_content_resolver, id_get_package_name: id_get_package_name });
+  Ok(ContextClass { class: held, id_get_content_resolver: id_get_content_resolver, id_get_package_name: id_get_package_name })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -72,7 +72,7 @@ pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): 
   let got = jni.invoke(e, 0, self.ref, c.id_get_content_resolver, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ContentResolver { ref: got });
+  Ok(ContentResolver { ref: got })
 }
 
 // android.content.Context.getPackageName()Ljava/lang/String;
@@ -83,22 +83,22 @@ pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Resu
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // A android.provider.Settings.Global.
 pub struct Settings_Global { ref: usize }
 
 pub function (x: Settings_Global) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Settings_Global) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Settings_Global) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub const SETTINGS_GLOBAL_BOOT_COUNT: string = "boot_count";
@@ -113,7 +113,7 @@ pub function settings_global_class(e: jni.Env): Result[Settings_GlobalClass, jni
   let class = held.borrow();
   let id_get_int = jni.get_static_method_id(e, class, "getInt", "(Landroid/content/ContentResolver;Ljava/lang/String;I)I");
   jni.check_lookup(e, held)?;
-  return Ok(Settings_GlobalClass { class: held, id_get_int: id_get_int });
+  Ok(Settings_GlobalClass { class: held, id_get_int: id_get_int })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -132,7 +132,7 @@ pub function (c: Settings_GlobalClass) get_int(e: jni.Env, a0: ContentResolver, 
   let got = jni.invoke_static(e, 5, c.class.borrow(), c.id_get_int, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // The struct of IDs of each class of this module.
@@ -145,7 +145,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -159,7 +159,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
   let settings_global = deleted_on_error(e, settings_global_class(e), made)?;
-  return Ok(Classes { content_resolver: content_resolver, context: context, settings_global: settings_global });
+  Ok(Classes { content_resolver: content_resolver, context: context, settings_global: settings_global })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

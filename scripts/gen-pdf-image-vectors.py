@@ -221,7 +221,7 @@ def main():
              '// script tells the form of a case.', '',
              'pub struct Case { name: string, page: string, resources: string, content: string, extra: string[], '
              'slack: i32, width: i32, height: i32, rgb: string }', '',
-             'pub function cases(): Case[] {', '  return [']
+             'pub function cases(): Case[] {', '  [']
     with tempfile.TemporaryDirectory() as tmp:
         for case in CASES:
             path = os.path.join(tmp, 'page.pdf')
@@ -233,7 +233,7 @@ def main():
                          'height: %d, rgb: %s },'
                          % (PAGES.quoted(name), PAGES.quoted(page), PAGES.quoted(resources), PAGES.quoted(content),
                             ', '.join(PAGES.quoted(body) for body in extra), slack, width, height, PAGES.quoted(rgb)))
-    lines += ['  ];', '}', '']
+    lines += ['  ]', '}', '']
     with open(os.path.join(root, 'tests', 'stdlib', 'pdf_render_image_vectors.fern'), 'w') as out:
         out.write('\n'.join(lines))
 

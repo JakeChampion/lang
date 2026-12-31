@@ -34,12 +34,12 @@ struct Model { count: i32 }
 enum Msg { Add, Reset }
 
 function view(m: Model, s: ui.Screen): ui.El[Msg] {
-  return ui.column(
+  ui.column(
     [
       ui.text(m.count.to_string()).sized(96.0).weighted(700),
       ui.row([ui.outlined_button("Reset", Reset), ui.button("Add one", Add)]).spaced(12.0),
     ],
-  ).spaced(16.0).centered();
+  ).spaced(16.0).centered()
 }
 
 function update(own m: Model, msg: Msg): own Model {
@@ -63,7 +63,7 @@ function app_main_entry(): usize;
 function app_main(ctx: usize): usize {
   let program = ui.program(view, update);
   let last = app.run(ctx, Model { count: 0 }, program);
-  return 0 as usize;
+  0 as usize
 }
 ```
 

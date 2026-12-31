@@ -23,7 +23,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let accepts: string[] = req.headers.get_list("accept");
     // Content negotiation: the best of what we offer, by the client's q-values.
     let coding: string = req.headers.preferred_coding(["zstd", "gzip"]).unwrap_or("identity");
-    return http.plain(agent + "\n" + accepts.len().to_string() + " accepted types\n" + coding + "\n");
+    http.plain(agent + "\n" + accepts.len().to_string() + " accepted types\n" + coding + "\n")
 }
 ```
 
@@ -51,7 +51,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let q: string = url.query_get(query, "q").unwrap_or("");
     let tags: string[] = url.query_get_all(query, "tag");
     let verbose: bool = url.query_has(query, "verbose");
-    return http.plain("q=" + q + " tags=" + tags.len().to_string() + " verbose=" + verbose.to_string() + "\n");
+    http.plain("q=" + q + " tags=" + tags.len().to_string() + " verbose=" + verbose.to_string() + "\n")
 }
 ```
 
@@ -76,7 +76,7 @@ struct Item { name: string, qty: i32, tags: string[] }
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, http.BodyError] {
     let item: Item = http.body_json[Item](req)?;
     let saved: Item = Item { ...item, qty: item.qty + 1 };
-    return Ok(http.json_status(201, saved.to_json()));
+    Ok(http.json_status(201, saved.to_json()))
 }
 ```
 
@@ -120,7 +120,7 @@ function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse,
     if name.len() > 64 {
         return Err(http.fail(413, "that name is too long"));
     }
-    return Ok(http.plain("hello, " + name + "\n"));
+    Ok(http.plain("hello, " + name + "\n"))
 }
 ```
 
@@ -156,12 +156,12 @@ function buy(item: string): Result[string, ShopError] {
     if item == "axe" {
         return Err(OutOfStock(item));
     }
-    return Ok(item);
+    Ok(item)
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, ShopError] {
     let bought: string = buy(req.path.drop(1))?;
-    return Ok(http.plain("bought " + bought + "\n"));
+    Ok(http.plain("bought " + bought + "\n"))
 }
 ```
 
@@ -189,7 +189,7 @@ function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse,
     let f: form.Form = form.parse(req)?;
     let who: string = f.get("name").unwrap_or("stranger");
     let picked: string[] = f.get_all("topping");
-    return Ok(http.plain(who + " picked " + picked.len().to_string() + " toppings\n"));
+    Ok(http.plain(who + " picked " + picked.len().to_string() + " toppings\n"))
 }
 ```
 
@@ -223,7 +223,7 @@ function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse,
         max_age: Some(time.duration_hours(1)),
         same_site: cookie.Strict,
     };
-    return http.plain("hello\n").with_cookie(c);
+    http.plain("hello\n").with_cookie(c)
 }
 ```
 

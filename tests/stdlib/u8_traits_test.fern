@@ -5,44 +5,44 @@ function test_display(): test.TestOutcome {
   let b: u8 = 65;
   let zero: u8 = 0;
   let high: u8 = 255;
-  return test.assert_true(
+  test.assert_true(
     b.to_string() == "65"
       && zero.to_string() == "0"
       && high.to_string() == "255",
-  );
+  )
 }
 
 function test_eq(): test.TestOutcome {
   let a: u8 = 7;
   let b: u8 = 7;
   let c: u8 = 8;
-  return test.assert_true(a.eq(b) && !a.eq(c));
+  test.assert_true(a.eq(b) && !a.eq(c))
 }
 
 function test_ord(): test.TestOutcome {
   let lo: u8 = 1;
   let hi: u8 = 255;
-  return test.assert_true(
+  test.assert_true(
     lo.cmp(hi) == -1
       && hi.cmp(lo) == 1
       && lo.cmp(lo) == 0,
-  );
+  )
 }
 
 function test_hash(): test.TestOutcome {
   let a: u8 = 42;
   let b: u8 = 43;
-  return test.assert_true(a.hash() != b.hash() && a.hash() == 42.hash());
+  test.assert_true(a.hash() != b.hash() && a.hash() == 42.hash())
 }
 
 function debug_of[T: cmp.Debug](x: T): string {
-  return x.to_debug();
+  x.to_debug()
 }
 
 function test_debug(): test.TestOutcome {
   let high: u8 = 200;
   let zero: u8 = 0;
-  return test.assert_true(debug_of(high) == "200" && debug_of(zero) == "0");
+  test.assert_true(debug_of(high) == "200" && debug_of(zero) == "0")
 }
 
 @derive(cmp.Debug)
@@ -50,7 +50,7 @@ struct Pixel { r: u8, a: i32 }
 
 function test_derive_debug(): test.TestOutcome {
   let p = Pixel { r: 200, a: 7 };
-  return test.assert_eq(p.to_debug(), "Pixel { r: 200, a: 7 }");
+  test.assert_eq(p.to_debug(), "Pixel { r: 200, a: 7 }")
 }
 
 @derive(cmp.Default)
@@ -58,12 +58,12 @@ struct Box[T] { v: T }
 
 function test_default(): test.TestOutcome {
   let b: Box[u8] = Box.default();
-  return test.assert_eq(b.v, 0 as u8);
+  test.assert_eq(b.v, 0 as u8)
 }
 
 function test_generic_bound(): test.TestOutcome {
   let b: u8 = 65;
-  return test.assert_eq(b, 65 as u8);
+  test.assert_eq(b, 65 as u8)
 }
 
 function main(): i32 {
@@ -76,5 +76,5 @@ function main(): i32 {
   r = r.it("derived Debug over a byte field", test_derive_debug);
   r = r.it("Default", test_default);
   r = r.it("generic Eq+Display bound", test_generic_bound);
-  return r.finish();
+  r.finish()
 }

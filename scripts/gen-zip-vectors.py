@@ -53,7 +53,7 @@ def main():
     parts = ['// The archives of zip_test.fern. scripts/gen-zip-vectors.py writes this\n// file. Do not edit it.\n']
     for fn, comment, data in [('mixed', 'A directory, a stored file, a compressed file, an empty file and a file\n// with a name that is not ASCII. The archive has a comment.', mixed()),
                               ('none', 'An archive with no entry.', none())]:
-        parts.append(f'// {comment}\npub function {fn}(): u8[] {{\n  return [\n{rows(data)}\n  ];\n}}\n')
+        parts.append(f'// {comment}\npub function {fn}(): u8[] {{\n  [\n{rows(data)}\n  ]\n}}\n')
     OUT.write_text('\n'.join(parts))
     m = mixed()
     print('len', len(m), 'eocd', m.rfind(b'PK\x05\x06', 0, len(m) - 30), 'cd', m.find(b'PK\x01\x02'), 'local2', m.find(b'PK\x03\x04', 1), 'packed data', m.find(b'dir/packed.txt') + 14)

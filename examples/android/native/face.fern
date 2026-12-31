@@ -7,7 +7,7 @@
 // the middle.
 pub function segments(digit: i32): i32 {
   let masks: i32[] = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111];
-  return masks[digit % 10];
+  masks[digit % 10]
 }
 
 // The four digits of mm:ss for `elapsed_ms`. The minutes stop at 99.
@@ -18,12 +18,12 @@ pub function digits(elapsed_ms: i64): i32[] {
     m = 99i64;
   }
   let sec = s % 60i64;
-  return [(m / 10i64) as i32, (m % 10i64) as i32, (sec / 10i64) as i32, (sec % 10i64) as i32];
+  [(m / 10i64) as i32, (m % 10i64) as i32, (sec / 10i64) as i32, (sec % 10i64) as i32]
 }
 
 // The milliseconds to the next change of the face.
 pub function next_change_ms(elapsed_ms: i64): i32 {
-  return (1000i64 - elapsed_ms % 1000i64) as i32;
+  (1000i64 - elapsed_ms % 1000i64) as i32
 }
 
 pub struct Rect { x: i32, y: i32, w: i32, h: i32 }
@@ -47,7 +47,7 @@ pub function digit_rects(digit: i32, x: i32, y: i32, len: i32, t: i32): Rect[] {
       out = out.append(all[i]);
     }
   }
-  return out;
+  out
 }
 
 // Every rectangle of the face for `elapsed_ms` in a window of the given
@@ -72,5 +72,5 @@ pub function face_rects(elapsed_ms: i64, width: i32, height: i32): Rect[] {
   let cx = x + 2 * cell + gap + gap;
   out = out.append(Rect { x: cx, y: y + len / 2 + t, w: t, h: t });
   out = out.append(Rect { x: cx, y: y + len + len / 2 + 2 * t, w: t, h: t });
-  return out;
+  out
 }

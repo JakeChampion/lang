@@ -98,11 +98,11 @@ pub struct Field { name: string, value: string, sensitive: bool }
 ```fern
 <<4 pub function field(name: string, value: string): Field>>=
 pub function field(name: string, value: string): Field {
-  return Field { name: name, value: value, sensitive: false };
+  Field { name: name, value: value, sensitive: false }
 }
 
 pub function sensitive(name: string, value: string): Field {
-  return Field { name: name, value: value, sensitive: true };
+  Field { name: name, value: value, sensitive: true }
 }
 ```
 
@@ -118,7 +118,7 @@ pub enum QpackError { DecompressionFailed(string), EncoderStreamError(string), D
 ```fern
 <<6 pub function (e: QpackError) to_string(): string>>=
 pub function (e: QpackError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -216,7 +216,7 @@ function __int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), i32] {
       return Ok((value, i));
     }
   }
-  return Err(SHORT);
+  Err(SHORT)
 }
 
 function __str(buf: [u8], at: i32, prefix: i32, room: i64): Result[(string, i32), i32] {
@@ -259,7 +259,7 @@ function __most_coded(room: i64, coded: bool): i64 {
   if room >= 1 << 56 {
     return 4611686018427387903 as i64;
   }
-  return (30 * room + 7) / 8;
+  (30 * room + 7) / 8
 }
 
 function __why(code: i32): string {
@@ -272,7 +272,7 @@ function __why(code: i32): string {
   if code == BAD_HUFFMAN {
     return "a bad Huffman string";
   }
-  return "a field section larger than allowed";
+  "a field section larger than allowed"
 }
 ```
 
@@ -288,11 +288,11 @@ struct Table { names: string[], values: string[], dropped: i64, size: i64, capac
 ```fern
 <<12 function (t: Table) __inserted(): i64>>=
 function (t: Table) __inserted(): i64 {
-  return t.dropped + t.names.len() as i64;
+  t.dropped + t.names.len() as i64
 }
 
 function __entry_size(name: string, value: string): i64 {
-  return (name.len() + value.len() + 32) as i64;
+  (name.len() + value.len() + 32) as i64
 }
 
 function (t: Table) __evicted(room: i64): Table {
@@ -303,7 +303,7 @@ function (t: Table) __evicted(room: i64): Table {
     size -= __entry_size(t.names[k], t.values[k]);
     k += 1;
   }
-  return Table { ...cur, names: __from(t.names, k), values: __from(t.values, k), dropped: t.dropped + k as i64, size: size };
+  Table { ...cur, names: __from(t.names, k), values: __from(t.values, k), dropped: t.dropped + k as i64, size: size }
 }
 
 function (t: Table) __insert(name: string, value: string): Result[Table, QpackError] {
@@ -312,7 +312,7 @@ function (t: Table) __insert(name: string, value: string): Result[Table, QpackEr
     return Err(EncoderStreamError(ENTRY_TOO_BIG));
   }
   let room = t.__evicted(n);
-  return Ok(Table { ...room, names: room.names.append(name), values: room.values.append(value), size: room.size + n });
+  Ok(Table { ...room, names: room.names.append(name), values: room.values.append(value), size: room.size + n })
 }
 
 function (t: Table) __entry(a: i64): Result[Field, QpackError] {
@@ -320,14 +320,14 @@ function (t: Table) __entry(a: i64): Result[Field, QpackError] {
     return Err(DecompressionFailed("a reference to a dynamic table entry that is not there"));
   }
   let k = (a - t.dropped) as i32;
-  return Ok(field(t.names[k], t.values[k]));
+  Ok(field(t.names[k], t.values[k]))
 }
 
 function __static(i: i64): Result[Field, QpackError] {
   if i < 0 || i >= STATIC.len() as i64 {
     return Err(DecompressionFailed("no static table entry " + i.to_string()));
   }
-  return Ok(STATIC[i as i32]);
+  Ok(STATIC[i as i32])
 }
 ```
 
@@ -344,19 +344,19 @@ pub struct Decoder { table: Table, max_blocked: i64, blocked: i64[], max_list: i
 <<14 pub function decoder(max_capacity: i64, max_blocked: i64, max_list: i64): Decoder>>=
 pub function decoder(max_capacity: i64, max_blocked: i64, max_list: i64): Decoder {
   let t = Table { names: [], values: [], dropped: 0 as i64, size: 0 as i64, capacity: 0 as i64, max_capacity: max_capacity };
-  return Decoder { table: t, max_blocked: max_blocked, blocked: [], max_list: max_list, pending: [], out: [], reported: 0 as i64, fields: [], waiting: false, failed: None };
+  Decoder { table: t, max_blocked: max_blocked, blocked: [], max_list: max_list, pending: [], out: [], reported: 0 as i64, fields: [], waiting: false, failed: None }
 }
 
 pub function (d: Decoder) insert_count(): i64 {
-  return d.table.__inserted();
+  d.table.__inserted()
 }
 
 pub function (d: Decoder) table_size(): i64 {
-  return d.table.size;
+  d.table.size
 }
 
 pub function (d: Decoder) instructions_taken(): Decoder {
-  return Decoder { ...d, out: [] };
+  Decoder { ...d, out: [] }
 }
 
 pub function (d: Decoder) on_encoder_stream(bytes: [u8]): Result[Decoder, QpackError] {
@@ -377,7 +377,7 @@ pub function (d: Decoder) on_encoder_stream(bytes: [u8]): Result[Decoder, QpackE
       }
     }
   }
-  return Ok(Decoder { ...d, table: t, pending: [] }.__increment());
+  Ok(Decoder { ...d, table: t, pending: [] }.__increment())
 }
 ```
 
@@ -390,7 +390,7 @@ function (d: Decoder) __increment(): Decoder {
   if n <= 0 {
     return d;
   }
-  return Decoder { ...d, out: __put_int(d.out, 0, 6, n), reported: d.table.__inserted() };
+  Decoder { ...d, out: __put_int(d.out, 0, 6, n), reported: d.table.__inserted() }
 }
 
 function __instruction(t: Table, buf: [u8], at: i32): Result[(Table, i32), Option[QpackError]] {
@@ -411,7 +411,7 @@ function __instruction(t: Table, buf: [u8], at: i32): Result[(Table, i32), Optio
   }
   let (rel, after) = __enc_int(buf, at, 5)?;
   let e = __enc_entry(t, t.__inserted() - 1 - rel)?;
-  return Ok((__enc_insert(t, e.name, e.value)?, after));
+  Ok((__enc_insert(t, e.name, e.value)?, after))
 }
 
 function __insert_named(t: Table, buf: [u8], at: i32): Result[(Table, i32), Option[QpackError]] {
@@ -424,17 +424,17 @@ function __insert_named(t: Table, buf: [u8], at: i32): Result[(Table, i32), Opti
     name = __enc_entry(t, t.__inserted() - 1 - i)?.name;
   }
   let (value, end) = __enc_str(buf, next, 7, t.__room(name))?;
-  return Ok((__enc_insert(t, name, value)?, end));
+  Ok((__enc_insert(t, name, value)?, end))
 }
 
 function __insert_literal(t: Table, buf: [u8], at: i32): Result[(Table, i32), Option[QpackError]] {
   let (name, next) = __enc_str(buf, at, 5, t.__room(""))?;
   let (value, end) = __enc_str(buf, next, 7, t.__room(name))?;
-  return Ok((__enc_insert(t, name, value)?, end));
+  Ok((__enc_insert(t, name, value)?, end))
 }
 
 function (t: Table) __room(name: string): i64 {
-  return t.capacity - __entry_size(name, "");
+  t.capacity - __entry_size(name, "")
 }
 
 function __enc_int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), Option[QpackError]] {
@@ -466,14 +466,14 @@ function __enc_error(code: i32): Option[QpackError] {
   if code == TOO_LONG {
     return Some(EncoderStreamError(ENTRY_TOO_BIG));
   }
-  return Some(EncoderStreamError(__why(code)));
+  Some(EncoderStreamError(__why(code)))
 }
 
 function __enc_static(i: i64): Result[Field, Option[QpackError]] {
   if i < 0 || i >= STATIC.len() as i64 {
     return Err(Some(EncoderStreamError("no static table entry " + i.to_string())));
   }
-  return Ok(field(STATIC[i as i32].name, ""));
+  Ok(field(STATIC[i as i32].name, ""))
 }
 
 function __enc_entry(t: Table, a: i64): Result[Field, Option[QpackError]] {
@@ -547,7 +547,7 @@ pub function (d: Decoder) cancel(stream: i64): Decoder {
   if d.table.max_capacity == 0 {
     return d;
   }
-  return Decoder { ...d, blocked: __without(d.blocked, stream), out: __put_int(d.out, 64, 6, stream) };
+  Decoder { ...d, blocked: __without(d.blocked, stream), out: __put_int(d.out, 64, 6, stream) }
 }
 ```
 
@@ -562,7 +562,7 @@ function (d: Decoder) __blocked_on(stream: i64): Decoder {
   if d.blocked.len() as i64 >= d.max_blocked {
     return Decoder { ...d, failed: Some(DecompressionFailed("more streams blocked than allowed")) };
   }
-  return Decoder { ...d, blocked: d.blocked.append(stream), waiting: true };
+  Decoder { ...d, blocked: d.blocked.append(stream), waiting: true }
 }
 
 function (d: Decoder) __prefix(section: [u8]): Result[(i64, i64, i32), QpackError] {
@@ -579,7 +579,7 @@ function (d: Decoder) __prefix(section: [u8]): Result[(i64, i64, i32), QpackErro
   if delta >= required {
     return Err(DecompressionFailed("a Base below zero"));
   }
-  return Ok((required, required - delta - 1, at));
+  Ok((required, required - delta - 1, at))
 }
 
 function (d: Decoder) __required(encoded: i64): Result[i64, QpackError] {
@@ -602,7 +602,7 @@ function (d: Decoder) __required(encoded: i64): Result[i64, QpackError] {
   if required == 0 {
     return Err(DecompressionFailed("a Required Insert Count out of range"));
   }
-  return Ok(required);
+  Ok(required)
 }
 
 function (d: Decoder) __lines(section: [u8], from: i32, required: i64, base: i64): Result[Field[], QpackError] {
@@ -618,7 +618,7 @@ function (d: Decoder) __lines(section: [u8], from: i32, required: i64, base: i64
     fields = fields.append(f);
     at = next;
   }
-  return Ok(fields);
+  Ok(fields)
 }
 
 function (d: Decoder) __line(section: [u8], at: i32, required: i64, base: i64, room: i64): Result[(Field, i32), QpackError] {
@@ -631,7 +631,7 @@ function (d: Decoder) __line(section: [u8], at: i32, required: i64, base: i64, r
     return __valued(name, (b & 16) != 0, section, next, room);
   }
   let (name, next) = d.__line_name(section, at, required, base)?;
-  return __valued(name, (b & 32) != 0 || b < 16 && (b & 8) != 0, section, next, room);
+  __valued(name, (b & 32) != 0 || b < 16 && (b & 8) != 0, section, next, room)
 }
 
 function (d: Decoder) __line_indexed(section: [u8], at: i32, required: i64, base: i64): Result[(Field, i32), QpackError] {
@@ -641,7 +641,7 @@ function (d: Decoder) __line_indexed(section: [u8], at: i32, required: i64, base
     return Ok((d.__indexed((b & 64) != 0, i, required, base)?, next));
   }
   let (i, next) = __sec_int(section, at, 4)?;
-  return Ok((d.__dynamic(base + i, required)?, next));
+  Ok((d.__dynamic(base + i, required)?, next))
 }
 
 function (d: Decoder) __line_name(section: [u8], at: i32, required: i64, base: i64): Result[(string, i32), QpackError] {
@@ -651,26 +651,26 @@ function (d: Decoder) __line_name(section: [u8], at: i32, required: i64, base: i
     return Ok((d.__indexed((b & 16) != 0, i, required, base)?.name, next));
   }
   let (i, next) = __sec_int(section, at, 3)?;
-  return Ok((d.__dynamic(base + i, required)?.name, next));
+  Ok((d.__dynamic(base + i, required)?.name, next))
 }
 
 function (d: Decoder) __indexed(is_static: bool, i: i64, required: i64, base: i64): Result[Field, QpackError] {
   if is_static {
     return __static(i);
   }
-  return d.__dynamic(base - 1 - i, required);
+  d.__dynamic(base - 1 - i, required)
 }
 
 function (d: Decoder) __dynamic(a: i64, required: i64): Result[Field, QpackError] {
   if a < 0 || a >= required {
     return Err(DecompressionFailed("a reference past the Required Insert Count"));
   }
-  return d.table.__entry(a);
+  d.table.__entry(a)
 }
 
 function __valued(name: string, never: bool, section: [u8], at: i32, room: i64): Result[(Field, i32), QpackError] {
   let (value, next) = __sec_str(section, at, 7, room - name.len() as i64)?;
-  return Ok((Field { name: name, value: value, sensitive: never }, next));
+  Ok((Field { name: name, value: value, sensitive: never }, next))
 }
 
 function __sec_int(buf: [u8], at: i32, prefix: i32): Result[(i64, i32), QpackError] {
@@ -713,11 +713,11 @@ pub struct Encoder { huffman: bool, pending: u8[] }
 ```fern
 <<22 pub function encoder(): Encoder>>=
 pub function encoder(): Encoder {
-  return Encoder { huffman: true, pending: [] };
+  Encoder { huffman: true, pending: [] }
 }
 
 pub function (e: Encoder) without_huffman(): Encoder {
-  return Encoder { ...e, huffman: false };
+  Encoder { ...e, huffman: false }
 }
 
 pub function (e: Encoder) encode(fields: Field[]): u8[] {
@@ -729,7 +729,7 @@ pub function (e: Encoder) encode(fields: Field[]): u8[] {
   for f in fields {
     out = e.__put_field(out, f);
   }
-  return out;
+  out
 }
 
 // section starts a field section that references no dynamic entry, with
@@ -744,7 +744,7 @@ pub function (e: Encoder) section(n: i32): u8[] {
 
 // put appends the field line for name and value.
 pub function (e: Encoder) put(own out: u8[], name: string, value: string): u8[] {
-  return e.__put_line(out, name, value, false);
+  e.__put_line(out, name, value, false)
 }
 
 // put_status appends the :status line for code, the static table's own
@@ -755,7 +755,7 @@ pub function (e: Encoder) put_status(own out: u8[], code: i32): u8[] {
       return __put_int(out, 192, 6, STATUS_AT[i] as i64);
     }
   }
-  return e.__put_line(out, ":status", code.to_string(), false);
+  e.__put_line(out, ":status", code.to_string(), false)
 }
 
 // put_length appends the content-length line for n >= 0, spelling n's
@@ -786,7 +786,7 @@ pub function (e: Encoder) put_length(own out: u8[], n: i64): u8[] {
     o = o.append((48 as i64 + n / p % 10) as u8);
     p /= 10;
   }
-  return o;
+  o
 }
 
 const STATUS_CODES: i32[] = [200, 204, 304, 404, 103, 503, 100, 206, 302, 400, 403, 421, 425, 500];
@@ -801,7 +801,7 @@ const CONTENT_LENGTH: i32 = 4;
 ```fern
 <<23 function (e: Encoder) __put_field(own out: u8[], f: Field): u8[]>>=
 function (e: Encoder) __put_field(own out: u8[], f: Field): u8[] {
-  return e.__put_line(out, f.name, f.value, f.sensitive);
+  e.__put_line(out, f.name, f.value, f.sensitive)
 }
 
 function (e: Encoder) __put_line(own out: u8[], name: string, value: string, sensitive: bool): u8[] {
@@ -817,7 +817,7 @@ function (e: Encoder) __put_line(own out: u8[], name: string, value: string, sen
     return e.__put_str(__put_int(out, 80 | never, 4, named as i64), 0, 7, value);
   }
   let o = e.__put_str(out, 32 | never / 2, 3, name);
-  return e.__put_str(o, 0, 7, value);
+  e.__put_str(o, 0, 7, value)
 }
 ```
 
@@ -848,7 +848,7 @@ pub function (e: Encoder) on_decoder_stream(bytes: [u8]): Result[Encoder, QpackE
       }
     }
   }
-  return Ok(Encoder { ...e, pending: [] });
+  Ok(Encoder { ...e, pending: [] })
 }
 ```
 
@@ -880,7 +880,7 @@ function __find_static(name: string, value: string): (i32, i32) {
     }
     g += 1;
   }
-  return (-1, named);
+  (-1, named)
 }
 
 function __put_int(out: u8[], pattern: i32, prefix: i32, value: i64): u8[] {
@@ -894,7 +894,7 @@ function __put_int(out: u8[], pattern: i32, prefix: i32, value: i64): u8[] {
     o = o.append((rest & 127 | 128) as u8);
     rest = rest >> 7;
   }
-  return o.append(rest as u8);
+  o.append(rest as u8)
 }
 
 function (e: Encoder) __put_str(out: u8[], pattern: i32, prefix: i32, s: string): u8[] {
@@ -905,7 +905,7 @@ function (e: Encoder) __put_str(out: u8[], pattern: i32, prefix: i32, s: string)
       return huffman.encode(__put_int(out, pattern | 1 << prefix, prefix, coded as i64), bytes);
     }
   }
-  return __put_int(out, pattern, prefix, bytes.len() as i64).concat(bytes);
+  __put_int(out, pattern, prefix, bytes.len() as i64).concat(bytes)
 }
 
 function __without(xs: i64[], x: i64): i64[] {
@@ -915,7 +915,7 @@ function __without(xs: i64[], x: i64): i64[] {
       out = out.append(y);
     }
   }
-  return out;
+  out
 }
 
 function __from(xs: string[], k: i32): string[] {
@@ -925,18 +925,18 @@ function __from(xs: string[], k: i32): string[] {
     out = out.append(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __max(a: i64, b: i64): i64 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 
 function __copy(b: [u8]): u8[] {
-  return __bytes_owned(b);
+  __bytes_owned(b)
 }
 ```
 

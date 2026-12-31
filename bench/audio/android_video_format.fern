@@ -16,7 +16,7 @@ function live(): i32;
 function matches(f: video.OutputFormat, profile: i32): bool {
   let width = if profile == 0 { 16 } else { 8 };
   let height = if profile == 0 { 8 } else { 16 };
-  return f.width == width && f.height == height && f.crop_left == (if profile == 0 { 2 } else { 0 }) && f.crop_top == 0 && f.crop_right == (if profile == 0 { 13 } else { 7 }) && f.crop_bottom == height - 1 && f.color_standard == 1 && f.color_range == 0 && f.color_transfer == 0 && f.stride == width && f.slice_height == height && f.color_format == 0;
+  f.width == width && f.height == height && f.crop_left == (if profile == 0 { 2 } else { 0 }) && f.crop_top == 0 && f.crop_right == (if profile == 0 { 13 } else { 7 }) && f.crop_bottom == height - 1 && f.color_standard == 1 && f.color_range == 0 && f.color_transfer == 0 && f.stride == width && f.slice_height == height && f.color_format == 0
 }
 
 function measure(d: video.Decoder, profile: i32, rounds: i32): () {
@@ -60,5 +60,5 @@ pub function main(): i32 {
       return 3;
     }
   }
-  return 0;
+  0
 }

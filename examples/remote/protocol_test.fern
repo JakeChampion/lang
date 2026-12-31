@@ -6,14 +6,14 @@ function same(m: protocol.Message): test.TestOutcome {
   let Ok(back) = protocol.decode(bytes) else {
     return test.fail("decode refused its own encoding");
   };
-  return test.assert_eq(protocol.encode(back) == bytes, true);
+  test.assert_eq(protocol.encode(back) == bytes, true)
 }
 
 function refusal(b: [u8]): string {
-  return match protocol.decode(b) {
+  match protocol.decode(b) {
     Ok(_) => "accepted",
     Err(e) => e.message(),
-  };
+  }
 }
 
 function test_hello(): test.TestOutcome {
@@ -22,7 +22,7 @@ function test_hello(): test.TestOutcome {
     return test.fail("not a Hello");
   };
   let fields = h.version == protocol.VERSION && h.role == protocol.ROLE_CLIENT && h.capabilities == 5u32;
-  return test.assert_eq(fields && bytes == [1u8, 0u8, 1u8, 2u8, 0u8, 0u8, 0u8, 5u8], true);
+  test.assert_eq(fields && bytes == [1u8, 0u8, 1u8, 2u8, 0u8, 0u8, 0u8, 5u8], true)
 }
 
 function test_each_message_round_trips(): test.TestOutcome {
@@ -48,7 +48,7 @@ function test_each_message_round_trips(): test.TestOutcome {
       return test.fail("type " + bytes[0].to_string() + " changed");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_scroll_keeps_its_sign(): test.TestOutcome {
@@ -56,7 +56,7 @@ function test_scroll_keeps_its_sign(): test.TestOutcome {
   let Ok(protocol.Pointer(p)) = protocol.decode(bytes) else {
     return test.fail("not a Pointer");
   };
-  return test.assert_eq(p.dx.to_string() + " " + p.dy.to_string() + " " + p.x.to_string(), "-3 32767 10");
+  test.assert_eq(p.dx.to_string() + " " + p.dy.to_string() + " " + p.x.to_string(), "-3 32767 10")
 }
 
 function test_frame_data_is_whole(): test.TestOutcome {
@@ -68,21 +68,21 @@ function test_frame_data_is_whole(): test.TestOutcome {
   let Ok(protocol.Frame(f, back)) = protocol.decode(bytes) else {
     return test.fail("not a Frame");
   };
-  return test.assert_eq(back == data && f.sequence == 1u32 && f.flags == 3u8, true);
+  test.assert_eq(back == data && f.sequence == 1u32 && f.flags == 3u8, true)
 }
 
 function test_bad_lengths_are_refused(): test.TestOutcome {
   let got = refusal([]) + "|" + refusal([1u8, 0u8]) + "|" + refusal([11u8, 0u8]) + "|" + refusal([3u8, 0u8, 0u8]) + "|" + refusal([7u8]) + "|" + refusal([7u8, 0u8, 0u8, 0u8, 97u8, 0u8]);
   let want = "remote: the message is empty|remote: wrong length for message type 1|remote: wrong length for message type 11|remote: wrong length for message type 3|remote: wrong length for message type 7|remote: wrong length for message type 7";
-  return test.assert_eq(got, want);
+  test.assert_eq(got, want)
 }
 
 function test_unknown_types_are_refused(): test.TestOutcome {
-  return test.assert_eq(refusal([0u8]) + "|" + refusal([12u8]) + "|" + refusal([255u8, 1u8]), "remote: unknown message type 0|remote: unknown message type 12|remote: unknown message type 255");
+  test.assert_eq(refusal([0u8]) + "|" + refusal([12u8]) + "|" + refusal([255u8, 1u8]), "remote: unknown message type 0|remote: unknown message type 12|remote: unknown message type 255")
 }
 
 function with_byte(m: protocol.Message, at: i32, v: u8): u8[] {
-  return protocol.encode(m).with(at, v);
+  protocol.encode(m).with(at, v)
 }
 
 function test_bad_values_are_refused(): test.TestOutcome {
@@ -111,7 +111,7 @@ function test_bad_values_are_refused(): test.TestOutcome {
       return test.fail("case " + k.to_string() + ": " + got[k]);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_text_has_a_limit(): test.TestOutcome {
@@ -121,7 +121,7 @@ function test_text_has_a_limit(): test.TestOutcome {
   }
   let most = refusal(protocol.encode(protocol.Text(scalars)));
   let over = refusal(protocol.encode(protocol.Text(scalars.append(0x61 as u32))));
-  return test.assert_eq(most + "|" + over, "accepted|remote: wrong length for message type 7");
+  test.assert_eq(most + "|" + over, "accepted|remote: wrong length for message type 7")
 }
 
 function main(): i32 {
@@ -134,5 +134,5 @@ function main(): i32 {
   r = r.it("an unknown type is refused", test_unknown_types_are_refused);
   r = r.it("a value that is not permitted is refused", test_bad_values_are_refused);
   r = r.it("typed text has a limit", test_text_has_a_limit);
-  return r.finish();
+  r.finish()
 }

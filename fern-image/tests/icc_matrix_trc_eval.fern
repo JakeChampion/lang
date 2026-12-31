@@ -9,12 +9,12 @@ import "std/i32";
 import "std/i64";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function signed(input: [u8], at: i32): i32 {
   let value = input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64;
-  return (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32;
+  (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32
 }
 
 function bits(input: [u8], at: i32): i64 {
@@ -22,7 +22,7 @@ function bits(input: [u8], at: i32): i64 {
   for index in 0..8 {
     value |= input[at + index] as i64 << (index * 8) as i64;
   }
-  return value;
+  value
 }
 
 function read_curve(input: [u8], at: i32): Result[(tag_data.CurveData, i32), i32] {
@@ -45,11 +45,11 @@ function read_curve(input: [u8], at: i32): Result[(tag_data.CurveData, i32), i32
   }
   at += count * 4;
   let value = match kind { 0 => tag_data.Identity, 1 => tag_data.Gamma(parameter), 2 => tag_data.Samples(values), _ => tag_data.Parametric(tag_data.ParametricData { function_type: parameter, coefficients: values }) };
-  return Ok((value, at));
+  Ok((value, at))
 }
 
 function error_name(error: matrix_trc_eval.EvalError): string {
-  return match error { matrix_trc_eval.EvalError.Limit => "Limit", matrix_trc_eval.EvalError.Intent => "Intent", matrix_trc_eval.EvalError.Shape => "Shape", matrix_trc_eval.EvalError.Input => "Input", matrix_trc_eval.EvalError.Cancelled => "Cancelled", matrix_trc_eval.EvalError.Curve(value) => "Curve." + match value { curv_eval.EvalError.Limit => "Limit", curv_eval.EvalError.Input => "Input", curv_eval.EvalError.Shape => "Shape", curv_eval.EvalError.Value => "Value", curv_eval.EvalError.Unsupported => "Unsupported", curv_eval.EvalError.Numeric => "Numeric", curv_eval.EvalError.Cancelled => "Cancelled" }, matrix_trc_eval.EvalError.Parametric(value) => "Parametric." + match value { parametric_eval.EvalError.Function => "Function", parametric_eval.EvalError.Shape => "Shape", parametric_eval.EvalError.Input => "Input", parametric_eval.EvalError.Domain => "Domain", parametric_eval.EvalError.Unsupported => "Unsupported", parametric_eval.EvalError.Numeric => "Numeric", parametric_eval.EvalError.Cancelled => "Cancelled" }, matrix_trc_eval.EvalError.Matrix(value) => "Matrix." + match value { matrix_eval.MatrixError.Shape => "Shape", matrix_eval.MatrixError.Input => "Input", matrix_eval.MatrixError.Numeric => "Numeric", matrix_eval.MatrixError.Cancelled => "Cancelled" } };
+  match error { matrix_trc_eval.EvalError.Limit => "Limit", matrix_trc_eval.EvalError.Intent => "Intent", matrix_trc_eval.EvalError.Shape => "Shape", matrix_trc_eval.EvalError.Input => "Input", matrix_trc_eval.EvalError.Cancelled => "Cancelled", matrix_trc_eval.EvalError.Curve(value) => "Curve." + match value { curv_eval.EvalError.Limit => "Limit", curv_eval.EvalError.Input => "Input", curv_eval.EvalError.Shape => "Shape", curv_eval.EvalError.Value => "Value", curv_eval.EvalError.Unsupported => "Unsupported", curv_eval.EvalError.Numeric => "Numeric", curv_eval.EvalError.Cancelled => "Cancelled" }, matrix_trc_eval.EvalError.Parametric(value) => "Parametric." + match value { parametric_eval.EvalError.Function => "Function", parametric_eval.EvalError.Shape => "Shape", parametric_eval.EvalError.Input => "Input", parametric_eval.EvalError.Domain => "Domain", parametric_eval.EvalError.Unsupported => "Unsupported", parametric_eval.EvalError.Numeric => "Numeric", parametric_eval.EvalError.Cancelled => "Cancelled" }, matrix_trc_eval.EvalError.Matrix(value) => "Matrix." + match value { matrix_eval.MatrixError.Shape => "Shape", matrix_eval.MatrixError.Input => "Input", matrix_eval.MatrixError.Numeric => "Numeric", matrix_eval.MatrixError.Cancelled => "Cancelled" } }
 }
 
 function emit(path: string, original: matrix_model.ForwardData): i32 {
@@ -94,7 +94,7 @@ function emit(path: string, original: matrix_model.ForwardData): i32 {
   let polls = cell_new(0);
   let result = matrix_trc_eval.evaluate(data, matrix_trc_eval.DeviceRGB { r: f64_from_bits(bits(input[:], 24)), g: f64_from_bits(bits(input[:], 32)), b: f64_from_bits(bits(input[:], 40)) }, matrix_trc_eval.EvalLimits { max_samples: maximum }, (): bool => {
     polls.set(polls.get() + 1);
-    return stop != 0 && polls.get() == stop;
+    stop != 0 && polls.get() == stop
   });
   match result {
     Ok(value) => {
@@ -104,7 +104,7 @@ function emit(path: string, original: matrix_model.ForwardData): i32 {
       print(f"composition {path} error {error_name(error)} {polls.get()}");
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -124,5 +124,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

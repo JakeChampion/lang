@@ -113,7 +113,7 @@ pub enum KeyError {
 ```fern
 <<4 pub function (e: KeyError) to_string(): string>>=
 pub function (e: KeyError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -209,7 +209,7 @@ function __curve(oid: string): Result[ecdsa.Curve, KeyError] {
   if oid == P384_OID {
     return Ok(ecdsa.P384);
   }
-  return Err(UnsupportedKey("curve " + oid));
+  Err(UnsupportedKey("curve " + oid))
 }
 
 function __scalar_size(c: ecdsa.Curve): i32 {
@@ -224,7 +224,7 @@ function __scalar_size(c: ecdsa.Curve): i32 {
 }
 
 function __same_curve(a: ecdsa.Curve, b: ecdsa.Curve): bool {
-  return __scalar_size(a) == __scalar_size(b);
+  __scalar_size(a) == __scalar_size(b)
 }
 ```
 
@@ -253,7 +253,7 @@ pub function private_key_from_pem(text: string): Result[PrivateKey, KeyError] {
       return Err(UnsupportedKey("RSA"));
     }
   }
-  return Err(NoKey);
+  Err(NoKey)
 }
 
 pub function pkcs8(b: [u8]): Result[PrivateKey, KeyError] {
@@ -274,7 +274,7 @@ pub function pkcs8(b: [u8]): Result[PrivateKey, KeyError] {
   if oid == RSA_OID {
     return Err(UnsupportedKey("RSA"));
   }
-  return Err(UnsupportedKey("algorithm " + oid));
+  Err(UnsupportedKey("algorithm " + oid))
 }
 ```
 
@@ -286,7 +286,7 @@ function __pkcs8_ec(b: [u8], alg: der.Element[], key: u8[]): Result[PrivateKey, 
   if alg.len() < 2 {
     return Err(BadKey("EC parameters"));
   }
-  return __ec_private_key(key, Some(__curve(__d(der.oid(b, alg[1]))?)?));
+  __ec_private_key(key, Some(__curve(__d(der.oid(b, alg[1]))?)?))
 }
 
 function __pkcs8_parts(b: [u8]): Result[der.Element[], KeyError] {
@@ -299,7 +299,7 @@ function __pkcs8_parts(b: [u8]): Result[der.Element[], KeyError] {
   if version != 0 && version != 1 {
     return Err(BadKey("PrivateKeyInfo version"));
   }
-  return Ok(parts);
+  Ok(parts)
 }
 ```
 
@@ -308,7 +308,7 @@ function __pkcs8_parts(b: [u8]): Result[der.Element[], KeyError] {
 ```fern
 <<12 pub function sec1(b: [u8]): Result[PrivateKey, KeyError]>>=
 pub function sec1(b: [u8]): Result[PrivateKey, KeyError] {
-  return __ec_private_key(b, None);
+  __ec_private_key(b, None)
 }
 ```
 
@@ -341,7 +341,7 @@ function __padded(d: u8[], size: i32): u8[] {
   while out.len() + d.len() < size {
     out = out.append(0 as u8);
   }
-  return out.concat(d);
+  out.concat(d)
 }
 
 function __ec_curve(b: [u8], parts: der.Element[], known: Option[ecdsa.Curve]): Result[ecdsa.Curve, KeyError] {
@@ -383,7 +383,7 @@ function __ec_params(b: [u8], parts: der.Element[]): Result[Option[ecdsa.Curve],
     }
     i += 1;
   }
-  return Ok(None);
+  Ok(None)
 }
 
 function __ed25519_seed(seed: u8[]): Result[PrivateKey, KeyError] {
@@ -416,7 +416,7 @@ pub function pair(chain: u8[][], key: PrivateKey): Result[Identity, KeyError] {
       return Err(Certificate(e));
     }
   }
-  return Ok(Identity { chain: chain, key: key });
+  Ok(Identity { chain: chain, key: key })
 }
 
 pub function from_pem(chain_text: string, key_text: string): Result[Identity, KeyError] {
@@ -539,7 +539,7 @@ function __same(a: [u8], b: [u8]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```
 
@@ -570,7 +570,7 @@ pub function rsa_private_key_from_pem(text: string): Result[rsa.PrivateKey, KeyE
       return rsa_pkcs8(b.bytes);
     }
   }
-  return Err(NoKey);
+  Err(NoKey)
 }
 
 // The RSA private key of a PKCS #1 RSAPrivateKey.
@@ -610,6 +610,6 @@ pub function rsa_pkcs8(b: [u8]): Result[rsa.PrivateKey, KeyError] {
   if oid != RSA_OID {
     return Err(UnsupportedKey("algorithm " + oid + " as an RSA key"));
   }
-  return rsa_pkcs1(der.bytes(b, parts[2]));
+  rsa_pkcs1(der.bytes(b, parts[2]))
 }
 ```

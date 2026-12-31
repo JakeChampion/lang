@@ -33,5 +33,5 @@ function __fern_profile_macho_command(im: usize, size: usize, kind: usize, name:
     at = at + len;
     i = i + 1;
   }
-  return 0;
+  0
 }

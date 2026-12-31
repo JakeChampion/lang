@@ -8,5 +8,5 @@ function main(): i32 {
     return 2;
   };
   print(rbtree.count_true(rbtree.make_tree(n)).to_string());
-  return 0;
+  0
 }

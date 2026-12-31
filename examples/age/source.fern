@@ -21,27 +21,27 @@ pub enum Fail {
 }
 
 pub function (f: Fail) message(): string {
-  return match f {
+  match f {
     Eof => "EOF",
     Short => "unexpected EOF",
     Io(m) => m,
     Armor(m) => "invalid armor: " + m,
-  };
+  }
 }
 
 pub function (f: Fail) is_eof(): bool {
-  return match f {
+  match f {
     Eof => true,
     _ => false,
-  };
+  }
 }
 
 // The input ends, after all of its bytes or in the middle of a read.
 pub function (f: Fail) is_end(): bool {
-  return match f {
+  match f {
     Eof | Short => true,
     _ => false,
-  };
+  }
 }
 
 // The bytes of a file. With no reader, the bytes in buf are all there is.
@@ -50,15 +50,15 @@ pub function (f: Fail) is_end(): bool {
 pub struct Raw { r: Option[Reader], name: string, buf: u8[], pos: i32, fail: Option[Fail], read: i64, tee: bool }
 
 pub function open_raw(r: Reader, name: string): Raw {
-  return Raw { r: Some(r), name: name, buf: [], pos: 0, fail: None, read: 0i64, tee: false };
+  Raw { r: Some(r), name: name, buf: [], pos: 0, fail: None, read: 0i64, tee: false }
 }
 
 pub function raw_bytes(b: u8[]): own Raw {
-  return Raw { r: None, name: "", buf: b, pos: 0, fail: None, read: b.len() as i64, tee: false };
+  Raw { r: None, name: "", buf: b, pos: 0, fail: None, read: b.len() as i64, tee: false }
 }
 
 pub function teed(own s: Raw): Raw {
-  return Raw { ...s, tee: true };
+  Raw { ...s, tee: true }
 }
 
 // One read of up to n bytes. An empty result is the end of the file.
@@ -105,7 +105,7 @@ pub function raw_peek(own s: Raw, n: i32): (Raw, u8[]) {
   }
   let end = if s.buf.len() - s.pos < n { s.buf.len() } else { s.pos + n };
   let got = array.slice(s.buf, s.pos, end);
-  return (s, got);
+  (s, got)
 }
 
 // Go's bufio ReadBytes('\n'): the line with its newline, or the rest of the
@@ -141,7 +141,7 @@ function raw_take(own s: Raw, n: i32): (Raw, u8[], Option[Fail]) {
       return (rest, got, f);
     }
   }
-  return (rest, got, None);
+  (rest, got, None)
 }
 
 // The input as age reads it. When armored, buf holds the decoded bytes.
@@ -150,7 +150,7 @@ pub struct Src { raw: Raw, armored: bool, started: bool, buf: u8[], pos: i32, fa
 // A plain input takes the bytes that a peek left in raw.
 pub function plain(raw: Raw): Src {
   let rest = array.slice(raw.buf, raw.pos, raw.buf.len());
-  return Src { raw: Raw { ...raw, buf: [], pos: 0 }, armored: false, started: true, buf: rest, pos: 0, fail: None };
+  Src { raw: Raw { ...raw, buf: [], pos: 0 }, armored: false, started: true, buf: rest, pos: 0, fail: None }
 }
 
 // Closes the reader of the input.
@@ -171,7 +171,7 @@ pub function start(own raw: Raw): Src {
   if after_space(head, ARMOR_HEADER) {
     return armored(t);
   }
-  return plain(t);
+  plain(t)
 }
 
 // The bytes that age peeks at to find the armor header after white space.
@@ -184,28 +184,28 @@ pub function after_space(head: [u8], p: string): bool {
   while at < n && text.blank(head[at:at + 1]) {
     at += 1;
   }
-  return text.has_prefix(head[at:n], p);
+  text.has_prefix(head[at:n], p)
 }
 
 pub function armored(own raw: Raw): Src {
-  return Src { raw: raw, armored: true, started: false, buf: [], pos: 0, fail: None };
+  Src { raw: raw, armored: true, started: false, buf: [], pos: 0, fail: None }
 }
 
 function add(own s: Src, b: [u8]): Src {
-  return Src { ...s, buf: array.slice(s.buf, s.pos, s.buf.len()).concat(b), pos: 0 };
+  Src { ...s, buf: array.slice(s.buf, s.pos, s.buf.len()).concat(b), pos: 0 }
 }
 
 function fail_with(own s: Src, f: Fail): Src {
-  return Src { ...s, fail: Some(f) };
+  Src { ...s, fail: Some(f) }
 }
 
 // The armor reader's error: io.EOF stays as it is, and each other error
 // gets the prefix "invalid armor: ".
 function armor_fail(own s: Src, f: Fail): Src {
-  return match f {
+  match f {
     Eof => fail_with(s, Eof),
     _ => fail_with(s, Armor(f.message())),
-  };
+  }
 }
 
 // The armor reader's getLine: a line without its "\n" and "\r".
@@ -227,7 +227,7 @@ function armor_line(own s: Src): (Src, u8[], Option[Fail]) {
   if n > 0 && line[n - 1] == b'\r' {
     n -= 1;
   }
-  return (t, array.slice(line, 0, n), None);
+  (t, array.slice(line, 0, n), None)
 }
 
 // The end of the armor: up to 1024 bytes of white space, then the end of the
@@ -244,7 +244,7 @@ function drain(own s: Src): Src {
   if rest.len() == 1024 {
     return armor_fail(t, Io("too much trailing whitespace"));
   }
-  return fail_with(t, Eof);
+  fail_with(t, Eof)
 }
 
 // One Read of age's armor reader: the bytes of one line of the armor.
@@ -280,7 +280,7 @@ function armor_end(own s: Src, decoded: [u8]): Src {
   if !text.equals(end, ARMOR_FOOTER) {
     return armor_fail(u, Io("invalid closing line: " + text.quote(end)));
   }
-  return drain(add(u, decoded));
+  drain(add(u, decoded))
 }
 
 // The checks of an armor line before its base64.
@@ -296,7 +296,7 @@ function bad_armor_line(line: [u8]): Option[string] {
       return Some("unexpected newline character");
     }
   }
-  return None;
+  None
 }
 
 function armor_more(own s: Src): Src {
@@ -316,14 +316,14 @@ function armor_more(own s: Src): Src {
   if let Some(why) = bad_armor_line(line) {
     return armor_fail(t, Io(why));
   }
-  return match text.b64_decode(line, true) {
+  match text.b64_decode(line, true) {
     Ok(decoded) => if decoded.len() == 48 {
       add(t, decoded)
     } else {
       armor_end(t, decoded)
     },
     Err(at) => armor_fail(t, Io(f"illegal base64 data at input byte {at}")),
-  };
+  }
 }
 
 // Adds at least one byte to the buffer, or sets the error.
@@ -351,7 +351,7 @@ function more(own s: Src): Src {
 }
 
 pub function avail(s: Src): i32 {
-  return s.buf.len() - s.pos;
+  s.buf.len() - s.pos
 }
 
 // Go's bufio ReadBytes('\n') on the input. A line longer than max bytes
@@ -388,11 +388,11 @@ pub function peek(own s: Src, n: i32): (Src, Option[Fail]) {
     }
     s = more(s);
   }
-  return (s, None);
+  (s, None)
 }
 
 pub function next_is(s: Src, p: string): bool {
-  return avail(s) >= p.len() && text.has_prefix(s.buf[s.pos:s.buf.len()], p);
+  avail(s) >= p.len() && text.has_prefix(s.buf[s.pos:s.buf.len()], p)
 }
 
 // Go's io.ReadFull for n bytes. A short read at the end of the file is
@@ -420,7 +420,7 @@ pub function read_full(own s: Src, n: i32): (Src, u8[], Option[Fail]) {
   if got == 0 {
     return (t, rest, Some(Eof));
   }
-  return (t, rest, Some(Short));
+  (t, rest, Some(Short))
 }
 
 // read_full on a plain input with an empty buffer: the reads go straight
@@ -441,12 +441,12 @@ function read_direct(own s: Src, n: i32): (Src, u8[], Option[Fail]) {
       }
     }
   }
-  return (s, out, None);
+  (s, out, None)
 }
 
 // One Read of one byte after the last chunk: None when a byte is there, else
 // the error that ends the input.
 pub function read_one(own s: Src): (Src, Option[Fail]) {
   let (t, f) = peek(s, 1);
-  return (t, f);
+  (t, f)
 }

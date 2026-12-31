@@ -3,18 +3,18 @@ import "../packages/codecs/jxl/tone_metadata";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function mapping(intensity: f32, minimum: f32, relative: bool, linear: f32): tone_metadata.Mapping {
-  return tone_metadata.Mapping { intensity_target: intensity, min_nits: minimum, relative_to_max_display: relative, linear_below: linear };
+  tone_metadata.Mapping { intensity_target: intensity, min_nits: minimum, relative_to_max_display: relative, linear_below: linear }
 }
 
 function raw(intensity: u64, minimum: u64, relative: u64, linear: u64): u8[] {
   let Ok(packed) = bits.pack([bits.Field { value: 0u64, width: 1 }, bits.Field { value: intensity, width: 16 }, bits.Field { value: minimum, width: 16 }, bits.Field { value: relative, width: 1 }, bits.Field { value: linear, width: 16 }], 7, never) else {
     return [];
   };
-  return packed.bytes;
+  packed.bytes
 }
 
 function goldens(): test.TestOutcome {
@@ -36,7 +36,7 @@ function goldens(): test.TestOutcome {
       return test.fail("exact original metadata values and next position");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid(): test.TestOutcome {
@@ -50,7 +50,7 @@ function invalid(): test.TestOutcome {
       return test.fail("malformed original field relations fail on input");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function precise_defaults(): test.TestOutcome {
@@ -84,7 +84,7 @@ function precise_defaults(): test.TestOutcome {
   if f32_bits(result.mapping.min_nits) as u32 != 0x80000000u32 || f32_bits(result.mapping.linear_below) as u32 != 0x80000000u32 {
     return test.fail("read preserves signed zeros");
   }
-  return test.pass();
+  test.pass()
 }
 
 function extents(): test.TestOutcome {
@@ -118,7 +118,7 @@ function extents(): test.TestOutcome {
       return test.fail("closed logical metadata bounds");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -127,5 +127,5 @@ function main(): i32 {
   suite = suite.it("field relations and malformed values", invalid);
   suite = suite.it("safe intensity and exact finite defaults", precise_defaults);
   suite = suite.it("borrowed input, unaligned fields and every cut", extents);
-  return suite.finish();
+  suite.finish()
 }

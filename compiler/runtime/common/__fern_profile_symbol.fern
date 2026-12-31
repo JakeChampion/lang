@@ -8,5 +8,5 @@ function __fern_profile_symbol(pc: usize, im: usize, size: usize): usize {
     q = q + 1;
   }
   __fern_profile_write(name, q - name);
-  return 1;
+  1
 }

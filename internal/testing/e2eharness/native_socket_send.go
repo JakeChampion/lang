@@ -18,7 +18,7 @@ func NativeSocketSendProbe(payload string, shut bool) string {
 	}
 	return "import \"std/signal\";\n" + BytesOf + fmt.Sprintf(`function main(): i32 {
     let sig: i32 = %d;
-    signal.default(sig);
+    let _ = signal.default(sig);
     if (signal.disposition(sig) != Some(signal.Default)) { return 92; }
     let data: u8[] = bytes_of(%q);
     // Descriptor 3 is the connected socket that the test passes in.

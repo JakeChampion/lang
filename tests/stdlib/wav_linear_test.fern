@@ -16,11 +16,11 @@ function references(): test.TestOutcome {
   if count != 36 {
     return test.fail("WAVE reference corpus is incomplete");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("WAVE integer and IEEE float independent references");
   runner = runner.it("all layouts, float widths, exact PCM, and reusable ranges", references);
-  return runner.finish();
+  runner.finish()
 }

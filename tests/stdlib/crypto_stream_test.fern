@@ -10,7 +10,7 @@ function vector(): test.TestOutcome {
   let Ok(plain) = stream.open_all(key, data) else {
     return test.fail("vector refused");
   };
-  return test.assert_eq_array(plain, [1u8, 2u8, 3u8]);
+  test.assert_eq_array(plain, [1u8, 2u8, 3u8])
 }
 
 function boundaries(): test.TestOutcome {
@@ -30,11 +30,11 @@ function boundaries(): test.TestOutcome {
       return test.fail("plaintext");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function refused(key: [u8], data: [u8]): bool {
-  return match stream.open_all(key, data) { Ok(_) => false, Err(_) => true };
+  match stream.open_all(key, data) { Ok(_) => false, Err(_) => true }
 }
 
 function damaged(): test.TestOutcome {
@@ -78,20 +78,20 @@ function damaged(): test.TestOutcome {
   if let Ok(_) = r.finish() {
     return test.fail("missing last frame");
   }
-  return test.pass();
+  test.pass()
 }
 
 // The test wrapper adds one marker byte. Changing the marker leaves the
 // unwrapped key unchanged and exercises authentication of the envelope header.
 function wrap(key: [u8]): Result[u8[], stream.StreamError] {
-  return Ok(__bytes_into(__alloc_u8(33), 1, key, 0, 32));
+  Ok(__bytes_into(__alloc_u8(33), 1, key, 0, 32))
 }
 
 function unwrap(bytes: [u8]): Result[u8[], stream.StreamError] {
   if bytes.len() != 33 {
     return Err(stream.Wrap);
   }
-  return Ok(__bytes_owned(bytes[1:]));
+  Ok(__bytes_owned(bytes[1:]))
 }
 
 function envelope(): test.TestOutcome {
@@ -110,7 +110,7 @@ function envelope(): test.TestOutcome {
   if let Ok(_) = stream.open_envelope(data.with(1, 255u8), unwrap) {
     return test.fail("length");
   }
-  return test.assert_eq_array(plain, [7u8]);
+  test.assert_eq_array(plain, [7u8])
 }
 
 function main(): i32 {
@@ -119,5 +119,5 @@ function main(): i32 {
   t = t.it("empty, partial, full and split final chunks", boundaries);
   t = t.it("chunk order, authentication and stream termination", damaged);
   t = t.it("wrapped keys and authenticated envelope metadata", envelope);
-  return t.finish();
+  t.finish()
 }

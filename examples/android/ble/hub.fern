@@ -75,7 +75,7 @@ pub function (s: Sensor) value_of(ch: queue.Characteristic): Option[Held] {
       return Some(h);
     }
   }
-  return None;
+  None
 }
 
 // The recorder gets each value of the sensors. It adds rows to its log
@@ -83,7 +83,7 @@ pub function (s: Sensor) value_of(ch: queue.Characteristic): Option[Held] {
 pub struct Hub { config: Config, scanning: bool, seen: Seen[], sensors: Sensor[], recorder: recorder.Recorder, recording: bool }
 
 pub function new(config: Config, now: i64): Hub {
-  return Hub { config: config, scanning: false, seen: [], sensors: [], recorder: recorder.new(config.recorder, 0, now), recording: false };
+  Hub { config: config, scanning: false, seen: [], sensors: [], recorder: recorder.new(config.recorder, 0, now), recording: false }
 }
 
 pub enum Input {
@@ -129,11 +129,11 @@ pub enum Effect {
 }
 
 pub function (e: Effect) to_string(): string {
-  return match e {
+  match e {
     StartScan => "scan",
     StopScan => "stop scan",
     Gatt { address, command } => address + " " + command.to_string(),
-  };
+  }
 }
 
 pub enum Notice {
@@ -149,12 +149,12 @@ pub enum Notice {
 }
 
 pub function (n: Notice) to_string(): string {
-  return match n {
+  match n {
     NoScan(code) => f"no scan {code}",
     State { address, state } => address + " " + state.to_string(),
     Removed(address) => f"{address} removed",
     Ran { address, part, outcome } => f"{address} ran {part} " + outcome.to_string(),
-  };
+  }
 }
 
 // The place of the sensor with this address in `sensors`.
@@ -164,7 +164,7 @@ pub function (h: Hub) find(address: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 // The time of the next step that the hub needs when no input comes before
@@ -182,7 +182,7 @@ pub function (h: Hub) deadline(): Option[i64] {
       at = Some(at.map((a: i64) => a.min(d)).unwrap_or(d));
     }
   }
-  return at;
+  at
 }
 
 // The time of the next reads of the sensor, or None when the sensor has no
@@ -195,12 +195,12 @@ function next_read(h: Hub, s: Sensor): Option[i64] {
       }
     }
   }
-  return None;
+  None
 }
 
 // True when the app uses the values of this characteristic.
 pub function known(id: uuid.Uuid): bool {
-  return id == uuid.HEART_RATE_MEASUREMENT || id == uuid.CSC_MEASUREMENT || id == uuid.RSC_MEASUREMENT || id == uuid.TEMPERATURE || id == uuid.BATTERY_LEVEL;
+  id == uuid.HEART_RATE_MEASUREMENT || id == uuid.CSC_MEASUREMENT || id == uuid.RSC_MEASUREMENT || id == uuid.TEMPERATURE || id == uuid.BATTERY_LEVEL
 }
 
 // How the sensor sends a new value of the characteristic, or Off when it
@@ -212,7 +212,7 @@ function sent_as(p: Part): queue.Mode {
   if (p.properties & PROPERTY_INDICATE) != 0 {
     return queue.Indicate;
   }
-  return queue.Off;
+  queue.Off
 }
 
 // The mode of the subscription that the hub makes to the characteristic.
@@ -220,14 +220,14 @@ function mode_of(p: Part): queue.Mode {
   if !known(p.ch.id) {
     return queue.Off;
   }
-  return sent_as(p);
+  sent_as(p)
 }
 
 // True for a characteristic that the hub reads on each new connection, and
 // then each `read_ms`. A sensor sends its battery level and its temperature
 // only when they change, and some sensors do not send them.
 function reads(p: Part): bool {
-  return (p.properties & PROPERTY_READ) != 0 && (p.ch.id == uuid.BATTERY_LEVEL || p.ch.id == uuid.TEMPERATURE);
+  (p.properties & PROPERTY_READ) != 0 && (p.ch.id == uuid.BATTERY_LEVEL || p.ch.id == uuid.TEMPERATURE)
 }
 
 // One step in progress: the state, and the output so far.
@@ -235,7 +235,7 @@ struct Turn { h: Hub, now: i64, effects: Effect[], notices: Notice[] }
 
 function with_sensor(own t: Turn, i: i32, s: Sensor): Turn {
   let h = t.h;
-  return Turn { now: t.now, effects: t.effects, notices: t.notices, h: Hub { ...h, sensors: h.sensors.with(i, s) } };
+  Turn { now: t.now, effects: t.effects, notices: t.notices, h: Hub { ...h, sensors: h.sensors.with(i, s) } }
 }
 
 // The sensor with `bytes` as the last value of the characteristic `ch`.
@@ -250,7 +250,7 @@ function holding(s: Sensor, ch: queue.Characteristic, bytes: [u8], now: i64): Se
   for b in bytes {
     value = value.append(b);
   }
-  return Sensor { ...s, held: held.append(Held { ch: ch, value: value, at: now }) };
+  Sensor { ...s, held: held.append(Held { ch: ch, value: value, at: now }) }
 }
 
 // The new value of a characteristic of the sensor `i`.
@@ -268,7 +268,7 @@ function value(own t: Turn, i: i32, ch: queue.Characteristic, bytes: [u8]): Turn
   let h = t.h;
   let r = h.recorder;
   let now = t.now;
-  return Turn { now: now, effects: t.effects, notices: t.notices, h: Hub { ...h, recorder: recorder.value(r, now, id, bytes) } };
+  Turn { now: now, effects: t.effects, notices: t.notices, h: Hub { ...h, recorder: recorder.value(r, now, id, bytes) } }
 }
 
 // The link of the sensor `i` came into `state`.
@@ -278,7 +278,7 @@ function entered(own t: Turn, i: i32, state: link.State): Turn {
   if let link.Ready = state {
     t = read_all(t, i);
   }
-  return t;
+  t
 }
 
 // Reads each value of the sensor `i` that `reads` gives.
@@ -291,7 +291,7 @@ function read_all(own t: Turn, i: i32): Turn {
       t = drive(t, i, link.Run { tag: k, op: queue.Read(s.parts[k].ch) });
     }
   }
-  return t;
+  t
 }
 
 // Reads the values of the sensor `i` again when `read_ms` passed after the
@@ -303,7 +303,7 @@ function read_again(own t: Turn, i: i32): Turn {
       return read_all(t, i);
     }
   }
-  return t;
+  t
 }
 
 // The read with the tag `tag` of the sensor `i` ended.
@@ -322,7 +322,7 @@ function done(own t: Turn, i: i32, tag: i32, outcome: queue.Outcome): Turn {
       return value(t, i, s.parts[part].ch, bytes);
     }
   }
-  return t;
+  t
 }
 
 // A subscription of the user that the sensor refused is an operation of
@@ -337,7 +337,7 @@ function subscribed(own t: Turn, i: i32, ch: queue.Characteristic, outcome: queu
       return Turn { ...t, notices: t.notices.append(Ran { address: s.address, part: k, outcome: outcome }) };
     }
   }
-  return t;
+  t
 }
 
 // The operation of the user for the characteristic `part` of a sensor.
@@ -354,14 +354,14 @@ function by_user(own t: Turn, address: string, part: i32, op: (Part) => Option[l
   let Some(input) = op(parts[part]) else {
     return t;
   };
-  return drive(t, i, input);
+  drive(t, i, input)
 }
 
 function read_by_user(p: Part, part: i32): Option[link.Input] {
   if (p.properties & PROPERTY_READ) == 0 {
     return None;
   }
-  return Some(link.Run { tag: BY_USER + part, op: queue.Read(p.ch) });
+  Some(link.Run { tag: BY_USER + part, op: queue.Read(p.ch) })
 }
 
 // A characteristic that has the two kinds of write gets the write with a
@@ -370,7 +370,7 @@ function write_by_user(p: Part, part: i32, value: u8[]): Option[link.Input] {
   if (p.properties & (PROPERTY_WRITE | PROPERTY_WRITE_NO_RESPONSE)) == 0 {
     return None;
   }
-  return Some(link.Run { tag: BY_USER + part, op: queue.Write { ch: p.ch, value: value, response: (p.properties & PROPERTY_WRITE) != 0 } });
+  Some(link.Run { tag: BY_USER + part, op: queue.Write { ch: p.ch, value: value, response: (p.properties & PROPERTY_WRITE) != 0 } })
 }
 
 // The hub keeps the subscriptions to the characteristics that it uses, so
@@ -380,7 +380,7 @@ function watch_by_user(p: Part, on: bool): Option[link.Input] {
   if known(p.ch.id) || mode == queue.Off {
     return None;
   }
-  return Some(link.Input.Subscribe { ch: p.ch, mode: if on { mode } else { queue.Off } });
+  Some(link.Input.Subscribe { ch: p.ch, mode: if on { mode } else { queue.Off } })
 }
 
 // Gives the link of the sensor `i` one input, and does what its notices
@@ -401,7 +401,7 @@ function drive(own t: Turn, i: i32, input: link.Input): Turn {
       link.Subscription { ch, outcome } => subscribed(t, i, ch, outcome),
     };
   }
-  return t;
+  t
 }
 
 function scan(own t: Turn, on: bool): Turn {
@@ -409,7 +409,7 @@ function scan(own t: Turn, on: bool): Turn {
     return t;
   }
   let effect = if on { StartScan } else { StopScan };
-  return Turn { ...t, h: Hub { ...t.h, scanning: on }, effects: t.effects.append(effect) };
+  Turn { ...t, h: Hub { ...t.h, scanning: on }, effects: t.effects.append(effect) }
 }
 
 // The list of the scan with this advertisement: a device has one entry.
@@ -420,7 +420,7 @@ function found(own t: Turn, a: Advert): Turn {
       seen = seen.append(s);
     }
   }
-  return Turn { ...t, h: Hub { ...t.h, seen: seen.append(Seen { advert: a, at: t.now }) } };
+  Turn { ...t, h: Hub { ...t.h, seen: seen.append(Seen { advert: a, at: t.now }) } }
 }
 
 function add(own t: Turn, address: string, name: string): Turn {
@@ -431,7 +431,7 @@ function add(own t: Turn, address: string, name: string): Turn {
   }
   let s = Sensor { address: address, name: name, link: link.new(t.h.config.link), parts: [], battery: None, leaving: false, read_at: 0, held: [] };
   let i = t.h.sensors.len();
-  return drive(Turn { ...t, h: Hub { ...t.h, sensors: t.h.sensors.append(s) } }, i, link.Start);
+  drive(Turn { ...t, h: Hub { ...t.h, sensors: t.h.sensors.append(s) } }, i, link.Start)
 }
 
 function remove(own t: Turn, address: string): Turn {
@@ -439,7 +439,7 @@ function remove(own t: Turn, address: string): Turn {
     let s = t.h.sensors[i];
     return drive(with_sensor(t, i, Sensor { ...s, leaving: true }), i, link.Stop);
   }
-  return t;
+  t
 }
 
 // The characteristics of a sensor are there. The link keeps each
@@ -458,21 +458,21 @@ function services(own t: Turn, address: string, status: i32, parts: Part[]): Tur
     }
     return drive(t, i, link.Gatt(queue.ServicesDiscovered(status)));
   }
-  return t;
+  t
 }
 
 function gatt(own t: Turn, address: string, event: queue.Event): Turn {
   if let Some(i) = t.h.find(address) {
     return drive(t, i, link.Gatt(event));
   }
-  return t;
+  t
 }
 
 function record(own t: Turn, start: i64): Turn {
   let h = t.h;
   let now = t.now;
   let r = recorder.tick(recorder.restart(h.recorder, start, now), now);
-  return Turn { now: now, effects: t.effects, notices: t.notices, h: Hub { ...h, recorder: r, recording: true } };
+  Turn { now: now, effects: t.effects, notices: t.notices, h: Hub { ...h, recorder: r, recording: true } }
 }
 
 function tick(own t: Turn): Turn {
@@ -492,7 +492,7 @@ function tick(own t: Turn): Turn {
   if recording {
     r = recorder.tick(r, now);
   }
-  return Turn { now: now, effects: t.effects, notices: t.notices, h: Hub { ...h, seen: seen, recorder: r } };
+  Turn { now: now, effects: t.effects, notices: t.notices, h: Hub { ...h, seen: seen, recorder: r } }
 }
 
 // Takes each sensor out of the list that the user removed and that has no
@@ -514,7 +514,7 @@ function sweep(own t: Turn): Turn {
   if kept.len() == t.h.sensors.len() {
     return t;
   }
-  return Turn { ...t, h: Hub { ...t.h, sensors: kept }, notices: notices };
+  Turn { ...t, h: Hub { ...t.h, sensors: kept }, notices: notices }
 }
 
 // The hub after the input at the time `now`, the effects for the radio,
@@ -540,5 +540,5 @@ pub function step(own h: Hub, now: i64, input: Input): (Hub, Effect[], Notice[])
     Tick => tick(t),
   };
   t = sweep(t);
-  return (t.h, t.effects, t.notices);
+  (t.h, t.effects, t.notices)
 }

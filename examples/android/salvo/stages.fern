@@ -73,7 +73,7 @@ function rough(h: i32, k: i32, stage: i32): i32 {
   if stage == 2 || stage == 4 {
     return h;
   }
-  return h / 4 * 4 + (k / 2 * 7919 >> 3 & 1) * 4;
+  h / 4 * 4 + (k / 2 * 7919 >> 3 & 1) * 4
 }
 
 // The ground of the stage `stage`.
@@ -94,7 +94,7 @@ pub function ground(stage: i32): Ground {
     f0 = f1;
     c0 = c1;
   }
-  return Ground { floor: floor, ceil: ceil };
+  Ground { floor: floor, ceil: ceil }
 }
 
 function height(rows: [i32], x: f64): f64 {
@@ -102,30 +102,30 @@ function height(rows: [i32], x: f64): f64 {
   if k < 0 || k >= rows.len() {
     return 0.0;
   }
-  return rows[k] as f64;
+  rows[k] as f64
 }
 
 // The y of the top of the floor at `x` of the stage.
 pub function floor_y(g: Ground, x: f64): f64 {
-  return FIELD_H - height(g.floor, x);
+  FIELD_H - height(g.floor, x)
 }
 
 // The y of the bottom of the ceiling at `x` of the stage.
 pub function ceil_y(g: Ground, x: f64): f64 {
-  return height(g.ceil, x);
+  height(g.ceil, x)
 }
 
 // True when the point at `x` of the stage and `y` is in the ground.
 pub function solid(g: Ground, x: f64, y: f64): bool {
-  return y >= floor_y(g, x) || y < ceil_y(g, x);
+  y >= floor_y(g, x) || y < ceil_y(g, x)
 }
 
 function wave(at: i32, kind: i32, n: i32, gap: i32, y: i32, up: bool): Wave {
-  return Wave { at: at as f64, kind: kind, n: n, gap: gap as f64, y: y as f64, up: up };
+  Wave { at: at as f64, kind: kind, n: n, gap: gap as f64, y: y as f64, up: up }
 }
 
 function first(): Wave[] {
-  return [
+  [
     wave(50, DART, 5, 14, 70, false),
     wave(130, CARRIER, 1, 0, 110, false),
     wave(190, DART, 5, 14, 140, false),
@@ -153,11 +153,11 @@ function first(): Wave[] {
     wave(2100, TURRET, 3, 40, 0, true),
     wave(2220, GUNSHIP, 1, 0, 100, false),
     wave(2320, DART, 6, 12, 100, false),
-  ];
+  ]
 }
 
 function second(): Wave[] {
-  return [
+  [
     wave(40, HOOK, 5, 12, 60, false),
     wave(110, CARRIER, 1, 0, 100, false),
     wave(160, HATCH, 2, 90, 0, true),
@@ -184,11 +184,11 @@ function second(): Wave[] {
     wave(2140, HATCH, 2, 60, 0, true),
     wave(2240, DART, 10, 9, 90, false),
     wave(2360, HOOK, 6, 11, 100, true),
-  ];
+  ]
 }
 
 function third(): Wave[] {
-  return [
+  [
     wave(40, DART, 8, 10, 60, false),
     wave(120, CARRIER, 1, 0, 90, false),
     wave(200, TURRET, 4, 40, 0, false),
@@ -216,11 +216,11 @@ function third(): Wave[] {
     wave(2120, DART, 12, 8, 80, false),
     wave(2240, HOOK, 8, 10, 130, true),
     wave(2360, MINE, 4, 26, 100, false),
-  ];
+  ]
 }
 
 function fourth(): Wave[] {
-  return [
+  [
     wave(40, HOOK, 6, 11, 70, false),
     wave(110, CARRIER, 1, 0, 100, false),
     wave(170, TURRET, 3, 44, 0, true),
@@ -247,11 +247,11 @@ function fourth(): Wave[] {
     wave(2090, MINE, 6, 24, 110, false),
     wave(2230, DART, 12, 8, 90, false),
     wave(2340, HOOK, 8, 10, 100, true),
-  ];
+  ]
 }
 
 function fifth(): Wave[] {
-  return [
+  [
     wave(40, DART, 10, 9, 100, false),
     wave(120, CARRIER, 1, 0, 80, false),
     wave(200, TURRET, 4, 36, 0, false),
@@ -279,7 +279,7 @@ function fifth(): Wave[] {
     wave(2220, HATCH, 2, 50, 0, false),
     wave(2300, HOOK, 10, 9, 100, false),
     wave(2420, MINE, 5, 22, 100, false),
-  ];
+  ]
 }
 
 // The foes of the stage `stage`.
@@ -296,15 +296,15 @@ pub function waves(stage: i32): Wave[] {
   if stage == 3 {
     return fourth();
   }
-  return fifth();
+  fifth()
 }
 
 pub function boss(stage: i32): i32 {
-  return WARDEN + stage;
+  WARDEN + stage
 }
 
 pub function name(stage: i32): string {
-  return ["THE SCRAP REEF", "THE LIVING CAVE", "THE IRON FLEET", "THE GLASS DEEP", "THE EMBER FORGE"][stage];
+  ["THE SCRAP REEF", "THE LIVING CAVE", "THE IRON FLEET", "THE GLASS DEEP", "THE EMBER FORGE"][stage]
 }
 
 // The places where a ship starts again.
@@ -318,5 +318,5 @@ pub function checkpoint(cam: f64): f64 {
       at = c;
     }
   }
-  return at;
+  at
 }

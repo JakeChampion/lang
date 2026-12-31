@@ -25,5 +25,5 @@ function main(): i32 {
     id += 1;
   }
   write(out + "registered=" + util.i32_to_string(registered) + " declined=" + util.i32_to_string(declined) + "\n");
-  return 0;
+  0
 }

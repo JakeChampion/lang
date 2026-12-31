@@ -7,7 +7,7 @@ function fnv1a(s: string): i32 {
     h = h ^ s[i] as i32;
     h *= 16777619;
   }
-  return h;
+  h
 }
 
 function bucket_of(flag_key: string, user_id: string): i32 {
@@ -16,7 +16,7 @@ function bucket_of(flag_key: string, user_id: string): i32 {
   if b < 0 {
     b += 10000;
   }
-  return b;
+  b
 }
 
 struct Rule { attr: string, want: string, variant: string }
@@ -38,7 +38,7 @@ function attr_of(u: User, k: string): Option[string] {
       return Some(u.attr_vals[i]);
     }
   }
-  return None;
+  None
 }
 
 function rule_matches(u: User, r: Rule): bool {
@@ -58,7 +58,7 @@ function has_str(xs: string[], s: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function evaluate(f: Flag, u: User): string {
@@ -79,22 +79,22 @@ function evaluate(f: Flag, u: User): string {
   if bucket_of(f.key, u.id) < f.rollout_bp {
     return "on";
   }
-  return "off";
+  "off"
 }
 
 function is_on(f: Flag, u: User): bool {
-  return evaluate(f, u) == "on";
+  evaluate(f, u) == "on"
 }
 
 function plain(key: string, rollout_bp: i32): Flag {
-  return Flag {
+  Flag {
     key: key, enabled: true, rollout_bp: rollout_bp,
     rules: [], force_on: [], force_off: [],
-  };
+  }
 }
 
 function user(id: string): User {
-  return User { id: id, attr_keys: [], attr_vals: [] };
+  User { id: id, attr_keys: [], attr_vals: [] }
 }
 
 function users(n: i32): User[] {
@@ -102,7 +102,7 @@ function users(n: i32): User[] {
   for i in 0..n {
     out = out.append(user("user-" + i.to_string()));
   }
-  return out;
+  out
 }
 
 function count_on(f: Flag, us: User[]): i32 {
@@ -112,7 +112,7 @@ function count_on(f: Flag, us: User[]): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function test_raising_a_rollout_only_ever_adds_users(): test.TestOutcome {
@@ -133,7 +133,7 @@ function test_raising_a_rollout_only_ever_adds_users(): test.TestOutcome {
         + steps[s - 1].to_string() + "bp and " + steps[s].to_string() + "bp");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_bucketing_is_stable(): test.TestOutcome {
@@ -158,7 +158,7 @@ function test_bucketing_is_stable(): test.TestOutcome {
       return test.fail("the bucket moved when the flag's settings changed");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_extremes_are_exact(): test.TestOutcome {
@@ -171,7 +171,7 @@ function test_the_extremes_are_exact(): test.TestOutcome {
     return test.fail("a 100% rollout left "
       + (us.len() - count_on(plain("f", 10000), us)).to_string() + " users out");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_rollout_is_roughly_uniform(): test.TestOutcome {
@@ -186,7 +186,7 @@ function test_the_rollout_is_roughly_uniform(): test.TestOutcome {
         + got.to_string() + "bp of 4000 users");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_flags_bucket_independently(): test.TestOutcome {
@@ -219,7 +219,7 @@ function test_flags_bucket_independently(): test.TestOutcome {
   if neither < 150 || neither > 350 {
     return test.fail(neither.to_string() + " of 1000 users are in neither");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_precedence(): test.TestOutcome {
@@ -285,7 +285,7 @@ function test_precedence(): test.TestOutcome {
   if evaluate(missing, bare) == "on" {
     return test.fail("an absent attribute matched a rule wanting the empty string");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_overrides_match_whole_ids(): test.TestOutcome {
@@ -302,7 +302,7 @@ function test_overrides_match_whole_ids(): test.TestOutcome {
       return test.fail(bleeders[i] + " was forced on by an override for user-1");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_hash_sees_the_whole_key(): test.TestOutcome {
@@ -324,7 +324,7 @@ function test_the_hash_sees_the_whole_key(): test.TestOutcome {
   if fnv1a("") == fnv1a("a") {
     return test.fail("the empty key collides with \"a\"");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -367,5 +367,5 @@ function main(): i32 {
   r = r.it("precedence", test_precedence);
   r = r.it("overrides match whole ids", test_overrides_match_whole_ids);
   r = r.it("the hash sees the whole key", test_the_hash_sees_the_whole_key);
-  return r.finish();
+  r.finish()
 }

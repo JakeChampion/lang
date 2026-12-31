@@ -32,11 +32,11 @@ function installed(dir: string): paper.Entry[] {
       out = out.append(paper.entry("test." + line.to_lower(), "Main", line.to_owned(), ""));
     }
   }
-  return out;
+  out
 }
 
 function base_apps(): paper.Entry[] {
-  return [
+  [
     paper.entry("com.android.chrome", "Main", "Chrome", ""),
     paper.entry("com.google.android.gm", "Main", "Gmail", ""),
     paper.entry("com.whatsapp", "Main", "WhatsApp", ""),
@@ -44,7 +44,7 @@ function base_apps(): paper.Entry[] {
     paper.entry("com.spotify.music", "Main", "Spotify", ""),
     paper.entry("com.google.android.apps.maps", "Main", "Maps", ""),
     paper.entry("com.instagram.android", "Main", "Instagram", ""),
-  ];
+  ]
 }
 
 function keys(dir: string): string[] {
@@ -52,7 +52,7 @@ function keys(dir: string): string[] {
   for a in installed(dir) {
     out = out.append(a.key);
   }
-  return out;
+  out
 }
 
 // The value of the property `name` in the file `props` of the test, which
@@ -63,7 +63,7 @@ function prop(dir: string, name: string): string {
       return line.drop(name.len() + 1).to_owned();
     }
   }
-  return "";
+  ""
 }
 
 // The GPU calls of the app go to a log of their own.
@@ -106,11 +106,11 @@ function frame_line(passes: scene.Pass[]): string {
   if top.dy > 0 {
     return "2 mid";
   }
-  return "2 mid, not moved";
+  "2 mid, not moved"
 }
 
 function fake(dir: string, now: i64): control.Device {
-  return control.Device {
+  control.Device {
     mono_ms: (): i64 => now,
     wall_ms: (): i64 => EPOCH + now,
     utc_offset_ms: (unix_ms: i64): i32 => 0,
@@ -124,17 +124,17 @@ function fake(dir: string, now: i64): control.Device {
       while testkit.read_text(dir + "/hold").len() > 0 {
         clock.sleep_millis(1i64);
       }
-      return ui_test.wallpaper(w);
+      ui_test.wallpaper(w)
     }),
     apps: (): paper.Entry[] => installed(dir),
     app_keys: (): string[] => keys(dir),
     launch: (key: string, x: i32, y: i32, w: i32, h: i32): bool => {
       log_line(dir, "launch " + key);
-      return true;
+      true
     },
     open: (what: string, arg: string): bool => {
       log_line(dir, "open " + what + " " + arg);
-      return true;
+      true
     },
     translucent: (on: bool): () => log_line(dir, "translucent " + on.to_string()),
     rotate: (on: bool): () => { let ok = write_file(dir + "/rotate", testkit.read_text(dir + "/rotate") + on.to_string() + " "); },
@@ -172,7 +172,7 @@ function fake(dir: string, now: i64): control.Device {
     location: (): Option[(f64, f64)] => Some((51.5, -0.1)),
     fetch: (url: string): worker.Worker[string] => {
       log_line(dir, "fetch");
-      return worker.spawn((): string => "");
+      worker.spawn((): string => "")
     },
     listener_on: (): bool => false,
     default_allowed: (): string[] => ["com.android.dialer"],
@@ -181,22 +181,22 @@ function fake(dir: string, now: i64): control.Device {
     property: (name: string): string => prop(dir, name),
     attach_gpu: (p: painter.Painter, window: usize): painter.Painter => {
       gpu_line(dir, "attach");
-      return p;
+      p
     },
     present: (own p: painter.Painter, passes: scene.Pass[], background: i32): painter.Painter => {
       let ok = write_file(dir + "/frames", testkit.read_text(dir + "/frames") + frame_line(passes) + "\n");
       let kept = write_file(dir + "/background", background.to_string());
-      return p;
+      p
     },
     detach_gpu: (p: painter.Painter): painter.Painter => {
       gpu_line(dir, "detach");
-      return p;
+      p
     },
     close_gpu: (p: painter.Painter): painter.Painter => {
       gpu_line(dir, "close");
-      return p;
+      p
     },
-  };
+  }
 }
 
 struct Run { s: control.App, dir: string, now: i64 }
@@ -206,24 +206,24 @@ struct Run { s: control.App, dir: string, now: i64 }
 function at(own r: Run, dt: i64, e: android.Event): Run {
   let now = r.now + dt;
   let s = testkit.step_at(control.App { ...r.s, dev: fake(r.dir, now) }, control.step, e, now);
-  return Run { s: s, dir: r.dir, now: now };
+  Run { s: s, dir: r.dir, now: now }
 }
 
 // Paper with its window shown, a status bar of 66 pixels and a navigation
 // bar of 132, and its files in a new directory.
 function shown(name: string): Run {
-  return shown_with(name, "");
+  shown_with(name, "")
 }
 
 // As `shown`, with the system properties in `props`, one "name=value" on
 // each line.
 function shown_with(name: string, props: string): Run {
-  return shown_apps(name, props, "");
+  shown_apps(name, props, "")
 }
 
 // As `shown_with`, with an app more for each line of `extra`.
 function shown_apps(name: string, props: string, extra: string): Run {
-  return opened(made_dir(name, props, extra));
+  opened(made_dir(name, props, extra))
 }
 
 // The directory of a fake device, with its files.
@@ -232,7 +232,7 @@ function made_dir(name: string, props: string, extra: string): string {
   let made = filesystem.make_directories(dir);
   let wrote = write_file(dir + "/props", props);
   let listed = write_file(dir + "/extra", extra);
-  return dir;
+  dir
 }
 
 // Paper on the fake device of `dir`, after its first events.
@@ -241,7 +241,7 @@ function opened(dir: string): Run {
   let r = Run { s: s, dir: dir, now: 0 };
   r = at(r, 0, android.Start);
   r = at(r, 0, android.WindowCreated(android.Window { ptr: 1 as usize }));
-  return at(r, 0, android.Insets(0, 66, 0, 132));
+  at(r, 0, android.Insets(0, 66, 0, 132))
 }
 
 function find(r: Run, act: string): scene.Node {
@@ -250,28 +250,28 @@ function find(r: Run, act: string): scene.Node {
       return n;
     }
   }
-  return scene.Node { ...scene.node(-100, -100, 0, 0, scene.Blank), clip1: 0 };
+  scene.Node { ...scene.node(-100, -100, 0, 0, scene.Blank), clip1: 0 }
 }
 
 function tap_at(own r: Run, x: i32, y: i32): Run {
   let t = at(r, 100, android.Touch(0, x as f32, y as f32));
-  return at(t, 50, android.Touch(1, x as f32, y as f32));
+  at(t, 50, android.Touch(1, x as f32, y as f32))
 }
 
 function tap(own r: Run, act: string): Run {
   let n = find(r, act);
-  return tap_at(r, n.x + n.w / 2, n.y + n.h / 2);
+  tap_at(r, n.x + n.w / 2, n.y + n.h / 2)
 }
 
 function long_at(own r: Run, x: i32, y: i32): Run {
   let t = at(r, 100, android.Touch(0, x as f32, y as f32));
   t = at(t, 500, android.Tick);
-  return at(t, 50, android.Touch(1, x as f32, y as f32));
+  at(t, 50, android.Touch(1, x as f32, y as f32))
 }
 
 function long(own r: Run, act: string): Run {
   let n = find(r, act);
-  return long_at(r, n.x + n.w / 2, n.y + n.h / 2);
+  long_at(r, n.x + n.w / 2, n.y + n.h / 2)
 }
 
 function swipe(own r: Run, y0: i32, y1: i32): Run {
@@ -281,7 +281,7 @@ function swipe(own r: Run, y0: i32, y1: i32): Run {
   t = at(t, 10, android.Touch(1, (W / 2) as f32, y1 as f32));
   // The app list slides for 180 ms.
   t = at(t, 100, android.Tick);
-  return at(t, 200, android.Tick);
+  at(t, 200, android.Tick)
 }
 
 function type_text(own r: Run, text: string): Run {
@@ -289,15 +289,15 @@ function type_text(own r: Run, text: string): Run {
   for c in text.chars() {
     t = at(t, 20, android.Char(c as i32));
   }
-  return t;
+  t
 }
 
 function fielded(r: Run): string {
-  return testkit.read_text(r.dir + "/field").trim().replace("\n", "; ");
+  testkit.read_text(r.dir + "/field").trim().replace("\n", "; ")
 }
 
 function logged(r: Run): string {
-  return testkit.read_text(r.dir + "/log").trim();
+  testkit.read_text(r.dir + "/log").trim()
 }
 
 const PAPER_KEY: string = "dev.fern.paper/dev.fern.paper.Home";
@@ -305,7 +305,7 @@ const PAPER_KEY: string = "dev.fern.paper/dev.fern.paper.Home";
 function test_swipe_up_opens_list_with_paper(): test.TestOutcome {
   let r = swipe(shown("swipe"), 2000, 900);
   let listed = find(r, "open:" + PAPER_KEY).y > 0;
-  return test.assert_eq(r.s.layer.to_string() + " " + listed.to_string(), "1 true");
+  test.assert_eq(r.s.layer.to_string() + " " + listed.to_string(), "1 true")
 }
 
 // A horizontal swipe on the home screen, left or right, opens the app list.
@@ -316,13 +316,13 @@ function side_swipe(own r: Run, x0: i32, x1: i32): Run {
   t = at(t, 30, android.Touch(2, x1 as f32, y as f32));
   t = at(t, 10, android.Touch(1, x1 as f32, y as f32));
   t = at(t, 100, android.Tick);
-  return at(t, 200, android.Tick);
+  at(t, 200, android.Tick)
 }
 
 function test_side_swipes_open_list(): test.TestOutcome {
   let left = side_swipe(shown("swipe-left"), W - 100, 100);
   let right = side_swipe(shown("swipe-right"), 100, W - 100);
-  return test.assert_eq(left.s.layer.to_string() + " " + right.s.layer.to_string(), "1 1");
+  test.assert_eq(left.s.layer.to_string() + " " + right.s.layer.to_string(), "1 1")
 }
 
 // A tap on a letter of the index puts its first app at the top of the list.
@@ -343,7 +343,7 @@ function test_letter_index_jumps(): test.TestOutcome {
   let apps = paper.search(t.s.apps, "", t.s.settings);
   let limit = ui.list_scroll_limit(mt, ui_test.fonts(), apps.len());
   let row = ui.list_row(mt, ui_test.fonts());
-  return test.assert_eq((w.x == 0 || w.x + w.w == W).to_string() + " " + (limit > 0).to_string() + " " + (at_w == (row * first_of(apps, "W")).min(limit)).to_string() + " " + (at_m == first_of(apps, "M") * row && at_m > 0).to_string() + " " + (t.s.list_scroll == at_m).to_string() + " " + logged(t), "true true true true true ");
+  test.assert_eq((w.x == 0 || w.x + w.w == W).to_string() + " " + (limit > 0).to_string() + " " + (at_w == (row * first_of(apps, "W")).min(limit)).to_string() + " " + (at_m == first_of(apps, "M") * row && at_m > 0).to_string() + " " + (t.s.list_scroll == at_m).to_string() + " " + logged(t), "true true true true true ")
 }
 
 // The place in `apps` of the first app of `letter`.
@@ -353,12 +353,12 @@ function first_of(apps: paper.Entry[], letter: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function test_search_opens_single_match(): test.TestOutcome {
   let r = type_text(swipe(shown("search"), 2000, 900), "pap");
-  return test.assert_eq(logged(r), "launch " + PAPER_KEY);
+  test.assert_eq(logged(r), "launch " + PAPER_KEY)
 }
 
 function test_enter_opens_first_match(): test.TestOutcome {
@@ -366,20 +366,20 @@ function test_enter_opens_first_match(): test.TestOutcome {
   r = control_off_auto(r);
   r = type_text(r, "m");
   r = at(r, 20, android.Key(66, 0));
-  return test.assert_eq(logged(r), "launch com.google.android.apps.maps/Main");
+  test.assert_eq(logged(r), "launch com.google.android.apps.maps/Main")
 }
 
 function settings_from_drawer(own r: Run): Run {
   let t = at(r, 20, android.Key(4, 1));
   t = at(t, 100, android.Tick);
   t = at(t, 200, android.Tick);
-  return long_at(t, W / 2, 1300);
+  long_at(t, W / 2, 1300)
 }
 
 // Turns off the opening of a single match, through the settings sheet.
 function control_off_auto(own r: Run): Run {
   let t = tap(settings_from_drawer(r), "auto");
-  return swipe(t, 2000, 900);
+  swipe(t, 2000, 900)
 }
 
 function test_search_hidden_apps_setting(): test.TestOutcome {
@@ -403,11 +403,11 @@ function test_search_hidden_apps_setting(): test.TestOutcome {
   }
   r = tap(r, "search-hidden");
   r = at(swipe(r, 2000, 900), 20, android.Text("spot"));
-  return test.assert_eq(logged(r), "open search spot\nlaunch " + key);
+  test.assert_eq(logged(r), "open search spot\nlaunch " + key)
 }
 
 function test_swipe_down_opens_notifications(): test.TestOutcome {
-  return test.assert_eq(logged(swipe(shown("shade"), 800, 1800)), "notifications");
+  test.assert_eq(logged(swipe(shown("shade"), 800, 1800)), "notifications")
 }
 
 function add_home(own r: Run, key: string): Run {
@@ -416,7 +416,7 @@ function add_home(own r: Run, key: string): Run {
   t = tap(t, "toggle-fav");
   t = at(t, 20, android.Key(4, 1));
   t = at(t, 100, android.Tick);
-  return at(t, 200, android.Tick);
+  at(t, 200, android.Tick)
 }
 
 function test_unlimited_home_apps(): test.TestOutcome {
@@ -430,12 +430,12 @@ function test_unlimited_home_apps(): test.TestOutcome {
       shown_all = false;
     }
   }
-  return test.assert_eq(r.s.settings.favourites.len().to_string() + " " + r.s.layer.to_string() + " " + shown_all.to_string(), "7 0 true");
+  test.assert_eq(r.s.settings.favourites.len().to_string() + " " + r.s.layer.to_string() + " " + shown_all.to_string(), "7 0 true")
 }
 
 function test_home_app_opens(): test.TestOutcome {
   let r = tap(add_home(shown("open"), "com.whatsapp/Main"), "open:com.whatsapp/Main");
-  return test.assert_eq(logged(r), "launch com.whatsapp/Main");
+  test.assert_eq(logged(r), "launch com.whatsapp/Main")
 }
 
 // The keyboard of the system types through the text field: each change
@@ -447,7 +447,7 @@ function test_text_field(): test.TestOutcome {
   let query = r.s.query;
   r = at(r, 20, android.Text("m"));
   r = at(r, 20, android.TextAction(android.ACTION_GO));
-  return test.assert_eq(query + " " + logged(r) + " | " + fielded(r), "ma launch com.google.android.apps.maps/Main | show 2 ; hide; hide; show 2 ; hide");
+  test.assert_eq(query + " " + logged(r) + " | " + fielded(r), "ma launch com.google.android.apps.maps/Main | show 2 ; hide; hide; show 2 ; hide")
 }
 
 // A hardware key edits the text, so the field gets the new text.
@@ -457,7 +457,7 @@ function test_hardware_keys_set_field(): test.TestOutcome {
   r = type_text(r, "zq");
   r = at(r, 20, android.Key(67, 0));
   r = at(r, 20, android.Key(4, 1));
-  return test.assert_eq(fielded(r), "show 2 ; hide; hide; show 2 ; set z; set zq; set z; hide");
+  test.assert_eq(fielded(r), "show 2 ; hide; hide; show 2 ; set z; set zq; set z; hide")
 }
 
 // The number that the digits of `s` write.
@@ -466,7 +466,7 @@ function int_of(s: string): i32 {
   for c in s.as_bytes() {
     v = v * 10 + (c - b'0') as i32;
   }
-  return v;
+  v
 }
 
 // The item for an accessibility service whose text starts with `text`,
@@ -478,7 +478,7 @@ function access_item(r: Run, text: string): (i32, i32) {
       return (int_of(parts[0]), int_of(parts[parts.len() - 1]));
     }
   }
-  return (-1, 0);
+  (-1, 0)
 }
 
 // An accessibility service reads the app list, and a double tap on an app
@@ -488,7 +488,7 @@ function test_access_opens_an_app(): test.TestOutcome {
   let (id, actions) = access_item(r, "Paper");
   let (search, _) = access_item(r, "Search");
   r = at(r, 20, android.Access(id, android.ACCESS_CLICK));
-  return test.assert_eq((id >= 0).to_string() + " " + actions.to_string() + " " + (search >= 0).to_string() + " " + logged(r), "true 48 true launch " + PAPER_KEY);
+  test.assert_eq((id >= 0).to_string() + " " + actions.to_string() + " " + (search >= 0).to_string() + " " + logged(r), "true 48 true launch " + PAPER_KEY)
 }
 
 // A long press of the service opens the menu of an app. The service then
@@ -499,7 +499,7 @@ function test_access_long_press_opens_the_menu(): test.TestOutcome {
   r = at(r, 20, android.Access(id, android.ACCESS_LONG_CLICK));
   let (search, _) = access_item(r, "Search");
   let (rename, actions) = access_item(r, "Rename");
-  return test.assert_eq(r.s.sheet.is_some().to_string() + " " + search.to_string() + " " + (rename >= 0).to_string() + " " + actions.to_string(), "true -1 true 16");
+  test.assert_eq(r.s.sheet.is_some().to_string() + " " + search.to_string() + " " + (rename >= 0).to_string() + " " + actions.to_string(), "true -1 true 16")
 }
 
 function test_rename(): test.TestOutcome {
@@ -517,7 +517,7 @@ function test_rename(): test.TestOutcome {
   r = control_off_auto(r);
   r = type_text(r, "chrome");
   let found = find(r, "open:com.android.chrome/Main").y > 0;
-  return test.assert_eq(name + " " + found.to_string(), "Web browser true");
+  test.assert_eq(name + " " + found.to_string(), "Web browser true")
 }
 
 function test_block(): test.TestOutcome {
@@ -528,7 +528,7 @@ function test_block(): test.TestOutcome {
   r = tap(r, "open:com.instagram.android/Main");
   let blocked = r.s.layer;
   r = tap(r, "pause-cancel");
-  return test.assert_eq(blocked.to_string() + " " + r.s.layer.to_string() + " [" + logged(r) + "]", "3 0 []");
+  test.assert_eq(blocked.to_string() + " " + r.s.layer.to_string() + " [" + logged(r) + "]", "3 0 []")
 }
 
 function test_mindful_pause(): test.TestOutcome {
@@ -541,7 +541,7 @@ function test_mindful_pause(): test.TestOutcome {
   let early = logged(r);
   r = at(r, 5000, android.Tick);
   r = tap(r, "pause-open");
-  return test.assert_eq(paused.to_string() + " [" + early + "] " + logged(r), "2 [] launch com.instagram.android/Main");
+  test.assert_eq(paused.to_string() + " [" + early + "] " + logged(r), "2 [] launch com.instagram.android/Main")
 }
 
 function test_back_and_home_key(): test.TestOutcome {
@@ -553,7 +553,7 @@ function test_back_and_home_key(): test.TestOutcome {
   let after_back = r.s.layer;
   r = swipe(r, 2000, 900);
   r = at(r, 20, android.Posted(control.KIND_HOME, 0 as usize));
-  return test.assert_eq(opened.to_string() + after_back.to_string() + r.s.layer.to_string(), "100");
+  test.assert_eq(opened.to_string() + after_back.to_string() + r.s.layer.to_string(), "100")
 }
 
 // The app list slides over home as a second pass, which shows from none of
@@ -564,7 +564,7 @@ function test_slide_passes(): test.TestOutcome {
   r = at(r, 20, android.Key(4, 1));
   r = at(r, 100, android.Tick);
   r = at(r, 200, android.Tick);
-  return test.assert_eq(testkit.runs(testkit.read_text(r.dir + "/frames").trim()), "1 2 none 2 mid 1 2 full 2 mid 1");
+  test.assert_eq(testkit.runs(testkit.read_text(r.dir + "/frames").trim()), "1 2 none 2 mid 1 2 full 2 mid 1")
 }
 
 // The painter leaves the window when the window goes, with its images
@@ -575,7 +575,7 @@ function test_gpu_kept_without_window(): test.TestOutcome {
   r = at(r, 500, android.WindowCreated(android.Window { ptr: 2 as usize }));
   let dir = r.dir;
   control.close(r.s);
-  return test.assert_eq(testkit.runs(testkit.read_text(dir + "/gpu").trim()), "attach detach attach close");
+  test.assert_eq(testkit.runs(testkit.read_text(dir + "/gpu").trim()), "attach detach attach close")
 }
 
 // With the property debug.fern.frames at 1, the frames of the slide record
@@ -592,7 +592,7 @@ function test_frame_overlay(): test.TestOutcome {
   }
   let last = testkit.read_text(r.dir + "/frames").trim().split("\n");
   let got = r.s.overlay.to_string() + " " + (sixty >= 8).to_string() + " " + last[last.len() - 1] + " " + plain.s.overlay.to_string() + " " + plain.s.frames.times.len().to_string();
-  return test.assert_eq(got, "true true 2 full false 0");
+  test.assert_eq(got, "true true 2 full false 0")
 }
 
 // A swipe up that opens the app list, and a frame every 16 ms while it
@@ -604,7 +604,7 @@ function slide_at_60hz(own r: Run): Run {
   for i in 0..12 {
     t = at(t, 16, android.Tick);
   }
-  return t;
+  t
 }
 
 function test_pick_home_apps(): test.TestOutcome {
@@ -613,7 +613,7 @@ function test_pick_home_apps(): test.TestOutcome {
   r = tap(r, "check:0");
   r = tap(r, "check:3");
   r = tap(r, "done");
-  return test.assert_eq(r.s.settings.favourites.len().to_string() + " " + r.s.sheet.is_none().to_string(), "2 true");
+  test.assert_eq(r.s.settings.favourites.len().to_string() + " " + r.s.sheet.is_none().to_string(), "2 true")
 }
 
 function test_held_notifications(): test.TestOutcome {
@@ -623,7 +623,7 @@ function test_held_notifications(): test.TestOutcome {
   r = at(r, 20, android.Posted(control.KIND_HELD, 0 as usize));
   r = tap(r, "held");
   r = tap(r, "held:0");
-  return test.assert_eq(logged(r) + " " + r.s.held.len().to_string(), "held 0|com.whatsapp|7 0");
+  test.assert_eq(logged(r) + " " + r.s.held.len().to_string(), "held 0|com.whatsapp|7 0")
 }
 
 // The wallpaper comes from a worker: the window shows the paper at once,
@@ -644,12 +644,12 @@ function test_wallpaper_from_worker(): test.TestOutcome {
   }
   let then = r.s.wall.width.to_string() + " " + (control.timeout(r.s, r.now) > 20).to_string();
   control.close(r.s);
-  return test.assert_eq(first + ", " + then, "0 true true, " + W.to_string() + " true");
+  test.assert_eq(first + ", " + then, "0 true true, " + W.to_string() + " true")
 }
 
 // The background of the last frame that the fake device presented.
 function background(r: Run): string {
-  return testkit.read_text(r.dir + "/background");
+  testkit.read_text(r.dir + "/background")
 }
 
 // The background setting makes the window translucent and draws home on the
@@ -681,19 +681,19 @@ function test_system_wallpaper_setting(): test.TestOutcome {
   let off = logged(again).replace("\n", "; ") + " " + again.s.wall_job.is_some().to_string();
   let released = write_file(dir + "/hold", "");
   control.close(again.s);
-  return test.assert_eq(
+  test.assert_eq(
     [before, on, row, picker, list, restart, off].join(" | "),
     "Background: Paper, true, true | true true translucent true | Background: system wallpaper | translucent true; open wallpaper | true | translucent true true true | translucent true; translucent false true",
-  );
+  )
 }
 
 function saved(r: Run): paper.Settings {
-  return paper.parse_settings(testkit.read_text(r.dir + "/" + control.SETTINGS_FILE));
+  paper.parse_settings(testkit.read_text(r.dir + "/" + control.SETTINGS_FILE))
 }
 
 // Whether the screen has a node with the action `act`.
 function has(r: Run, act: string): bool {
-  return find(r, act).y != -100;
+  find(r, act).y != -100
 }
 
 // The weather setting takes the weather off the home screen, with its
@@ -718,10 +718,10 @@ function test_feature_settings(): test.TestOutcome {
   r = tap(long_at(r, W / 2, 1300), "weather-on");
   let on = has(r, "weather").to_string() + " " + logged(r);
   control.close(r.s);
-  return test.assert_eq(
+  test.assert_eq(
     [home, rows, off, rows_off, quiet, on].join(" | "),
     "true true fetch | Weather: on, true, Music button: on, true | false false false false | Weather: off, false, Music button: off, false |  | true fetch",
-  );
+  )
 }
 
 // The app keeps the screen upright when it starts. The rotate setting lets
@@ -737,7 +737,7 @@ function test_rotate_setting(): test.TestOutcome {
   let again = long_at(opened(dir), W / 2, 1300);
   let restart = testkit.read_text(dir + "/rotate").trim() + ", " + find(again, "rotate").say;
   control.close(again.s);
-  return test.assert_eq([before, on, restart].join(" | "), "Rotate with the phone: off | true false true | true, Rotate with the phone: on");
+  test.assert_eq([before, on, restart].join(" | "), "Rotate with the phone: off | true false true | true, Rotate with the phone: on")
 }
 
 // The app after the worker of the wallpaper ends.
@@ -749,7 +749,7 @@ function walled(own r: Run): Run {
     t = at(t, 10, android.Tick);
     steps += 1;
   }
-  return t;
+  t
 }
 
 // While another app shows, Paper has no window: it asks for no vsync and
@@ -768,7 +768,7 @@ function test_hidden_app_sleeps(): test.TestOutcome {
   r = at(r, 16, android.WindowCreated(android.Window { ptr: 2 as usize }));
   let back = (testkit.read_text(r.dir + "/frames").len() > frames).to_string() + " " + (control.timeout(r.s, r.now) <= 60050).to_string();
   control.close(r.s);
-  return test.assert_eq([awake, asleep, back].join(" | "), "true | 0 3600000 | true true");
+  test.assert_eq([awake, asleep, back].join(" | "), "true | 0 3600000 | true true")
 }
 
 // Ticks at the rate of a run for `ms` milliseconds. The UI thread answers
@@ -786,7 +786,7 @@ function ticks(own r: Run, ms: i64): Run {
     }
     left -= 120i64;
   }
-  return t;
+  t
 }
 
 // With the accessibility service off, "Force stop other apps" opens the
@@ -814,10 +814,10 @@ function test_force_stop(): test.TestOutcome {
   r = ticks(r, 7200);
   let run = logged(r).replace("\n", "; ") + ", " + r.s.note + ", " + control.timeout(r.s, r.now).to_string();
   control.close(r.s);
-  return test.assert_eq(
+  test.assert_eq(
     [off, keep, poll, run].join(" | "),
     "open access-settings, Turn on Paper in the accessibility settings | com.android.chrome | 120 | open stop-info com.google.android.gm; open stop-info com.spotify.music; force com.spotify.music; ok com.spotify.music; open stop-info com.google.android.apps.maps; force com.google.android.apps.maps; ok com.google.android.apps.maps; open stop-info com.instagram.android; home, Stopped 2 apps, 3600000",
-  );
+  )
 }
 
 // The run asks the UI thread again only after the time of a poll, and not
@@ -832,7 +832,7 @@ function test_force_stop_pace(): test.TestOutcome {
   r = at(r, 120, android.Tick);
   let later = testkit.read_text(dir + "/answer").len();
   control.close(r.s);
-  return test.assert_eq(soon.to_string() + " " + (later > 0).to_string(), "0 true");
+  test.assert_eq(soon.to_string() + " " + (later > 0).to_string(), "0 true")
 }
 
 // A touch on Paper ends a run.
@@ -848,7 +848,7 @@ function test_force_stop_cancel(): test.TestOutcome {
   r = ticks(r, 6000);
   let got = started + ", " + note + ", " + logged(r) + ", " + (control.timeout(r.s, r.now) > 120).to_string();
   control.close(r.s);
-  return test.assert_eq(got, "open stop-info com.android.chrome 120, Stopped the run, , true");
+  test.assert_eq(got, "open stop-info com.android.chrome 120, Stopped the run, , true")
 }
 
 function main(): i32 {
@@ -883,5 +883,5 @@ function main(): i32 {
   r = r.it("force stop other apps presses the buttons of the settings app", test_force_stop);
   r = r.it("a force stop run asks again after the time of a poll", test_force_stop_pace);
   r = r.it("a touch on Paper ends a force stop run", test_force_stop_cancel);
-  return r.finish();
+  r.finish()
 }

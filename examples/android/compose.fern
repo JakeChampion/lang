@@ -47,5 +47,5 @@ pub function differ(f: draw.Frame, want: u8[], tolerance: i32): i32 {
       }
     }
   }
-  return n;
+  n
 }

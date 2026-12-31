@@ -31,25 +31,25 @@ pub enum Place { Local, Remote(Link), Web }
 pub const STEP: i32 = 8388608;
 
 pub function same_place(a: Place, b: Place): bool {
-  return match (a, b) {
+  match (a, b) {
     (Local(), Local()) => true,
     (Web(), Web()) => true,
     (Remote(x), Remote(y)) => same_link(x, y),
     _ => false,
-  };
+  }
 }
 
 // True when `place` can rename an item of the directory `from` into the
 // directory `to`. An SMB server does that in one share only.
 pub function renames(place: Place, from: string, to: string): bool {
-  return match place {
+  match place {
     Remote(Smb(s)) => smb.located(s, from).0 == smb.located(s, to).0,
     _ => true,
-  };
+  }
 }
 
 function same_link(a: Link, b: Link): bool {
-  return match (a, b) {
+  match (a, b) {
     (Smb(x), Smb(y)) => x.host == y.host && x.share == y.share && x.user == y.user && x.port == y.port,
     (Dav(x), Dav(y)) => x.url == y.url && x.user == y.user,
     (Sftp(x), Sftp(y)) => x.host == y.host && x.port == y.port && x.user == y.user && x.root == y.root,
@@ -57,20 +57,20 @@ function same_link(a: Link, b: Link): bool {
     (S3(x), S3(y)) => x.url == y.url && x.bucket == y.bucket && x.key == y.key,
     (Nfs(x), Nfs(y)) => x.host == y.host && x.port == y.port && x.export == y.export && x.uid == y.uid,
     _ => false,
-  };
+  }
 }
 
 // The text that names a server: smb://host/share, or the address of the
 // WebDAV folder.
 pub function link_text(link: Link): string {
-  return match link {
+  match link {
     Smb(s) => "smb://" + s.host + "/" + s.share,
     Dav(d) => d.url,
     Sftp(x) => "sftp://" + x.host + (if x.port > 0 && x.port != 22 { ":" + x.port.to_string() } else { "" }) + (if x.root.starts_with("/") { x.root } else { "/~/" + x.root }).trim_end_matches("/").to_owned(),
     Ftp(x) => (if x.secure { "ftps://" } else { "ftp://" }) + x.host + (if x.port > 0 && x.port != 21 { ":" + x.port.to_string() } else { "" }) + (if x.root.starts_with("/") { x.root } else { "/~/" + x.root }).trim_end_matches("/").to_owned(),
     S3(x) => "s3://" + x.bucket,
     Nfs(x) => "nfs://" + x.host + (if x.export.starts_with("/") { x.export } else { "/" + x.export }),
-  };
+  }
 }
 
 function io_text(e: IoError): string {
@@ -104,7 +104,7 @@ pub function join(dir: string, name: string): string {
   if dir.ends_with("/") {
     return dir + name;
   }
-  return dir + "/" + name;
+  dir + "/" + name
 }
 
 // The directory that holds `path`, or "" for a path with one part.
@@ -114,7 +114,7 @@ pub function parent(path: string): string {
     return if path.starts_with("/") { "/" } else { "" };
   }
   let up = parts.take(parts.len() - 1).join("/");
-  return if path.starts_with("/") { "/" + up } else { up };
+  if path.starts_with("/") { "/" + up } else { up }
 }
 
 // The last part of `path`.
@@ -123,7 +123,7 @@ pub function base(path: string): string {
   if parts.len() == 0 {
     return "";
   }
-  return parts[parts.len() - 1];
+  parts[parts.len() - 1]
 }
 
 function local_list(path: string): Result[smb.Entry[], string] {
@@ -420,7 +420,7 @@ function plan_one(src: Place, from: string, item: smb.Entry, to: string, name: s
   for child in below {
     out = out.concat(plan_one(src, source, child, target, child.name)?);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // A name that `taken` does not have: `name`, or `name` with a number.
@@ -435,7 +435,7 @@ pub function free_name(taken: string[], name: string): string {
   while taken.contains(stem + " (" + n.to_string() + ")" + rest) {
     n += 1;
   }
-  return stem + " (" + n.to_string() + ")" + rest;
+  stem + " (" + n.to_string() + ")" + rest
 }
 
 // The steps that copy `items` of the directory `from` of `src` into the
@@ -448,7 +448,7 @@ pub function plan(src: Place, from: string, items: smb.Entry[], dst: Place, to: 
     taken = taken.append(name);
     out = out.concat(plan_one(src, from, item, to, name)?);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The step that downloads the file at the address `url` into the
@@ -460,7 +460,7 @@ pub function plan_web(url: string, dir: string): Result[Step[], string] {
     return Err("The app could not make the folder for the download.");
   }
   let taken = list(Local, dir)?.map((e: smb.Entry): string => e.name);
-  return Ok([Step { from: url, to: join(dir, free_name(taken, web.name_of(url))), size: first.size, dir: false }]);
+  Ok([Step { from: url, to: join(dir, free_name(taken, web.name_of(url))), size: first.size, dir: false }])
 }
 
 // The steps that are left of a copy that stopped. `names` has the name
@@ -501,15 +501,15 @@ pub function plan_rest(src: Place, from: string, items: smb.Entry[], names: stri
     }
     out = out.append(step);
   }
-  return Ok((out, offset));
+  Ok((out, offset))
 }
 
 // True when `place` takes a file whole and not in parts.
 function takes_whole(place: Place): bool {
-  return match place {
+  match place {
     Remote(Dav(_)) | Remote(S3(_)) => true,
     _ => false,
-  };
+  }
 }
 
 // Does the step from its byte `offset`, and gives the bytes that it copied.
@@ -535,7 +535,7 @@ pub function advance(src: Place, dst: Place, step: Step, offset: i64): Result[i6
   if count > 0i64 || offset == 0i64 {
     write(dst, step.to, offset, part.data)?;
   }
-  return Ok(count);
+  Ok(count)
 }
 
 // Sends the file of `step` whole to a server that takes a file whole,
@@ -565,7 +565,7 @@ function put_whole(src: Place, step: Step, send: (string, string) => Result[(), 
     Err(text) => Err(text),
   };
   let removed = remove_dir_all(dir);
-  return sent;
+  sent
 }
 
 // Copies the file `from` of `src` to the file `to` of the phone, and gives
@@ -600,13 +600,13 @@ function total(place: Place, path: string): i64 {
     }
     read += 1;
   }
-  return sum;
+  sum
 }
 
 // `entries` of the directory `path`, each directory with the bytes of the
 // files below it as its size.
 pub function measured(place: Place, path: string, entries: smb.Entry[]): smb.Entry[] {
-  return entries.map((e: smb.Entry): smb.Entry => if e.dir { smb.Entry { ...e, size: total(place, join(path, e.name)) } } else { e });
+  entries.map((e: smb.Entry): smb.Entry => if e.dir { smb.Entry { ...e, size: total(place, join(path, e.name)) } } else { e })
 }
 
 // The SHA-256 sum of the file `path`, in hexadecimal.
@@ -631,7 +631,7 @@ pub const TRASH: string = ".FernTrash";
 // that it was in as base64, and its name. So two items of one name do not
 // meet, and the item can go back.
 pub function trash_name(now: i64, dir: string, name: string): string {
-  return now.to_string() + "~" + base64.encode_url(dir.bytes()) + "~" + name;
+  now.to_string() + "~" + base64.encode_url(dir.bytes()) + "~" + name
 }
 
 // The folder and the name that an item of the trash had, or None for a
@@ -644,7 +644,7 @@ pub function trashed(entry: string): Option[(string, string)] {
   let Ok(dir) = base64.decode_url(parts[1]) else {
     return None;
   };
-  return Some((utf8.from_bytes_lossy(dir), parts[2]));
+  Some((utf8.from_bytes_lossy(dir), parts[2]))
 }
 
 // Moves `items` of the folder `dir` to the trash of the storage `top`.
@@ -656,7 +656,7 @@ pub function to_trash(top: string, dir: string, items: smb.Entry[], now: i64): R
   for item in items {
     rename_to(Local, join(dir, item.name), join(trash, trash_name(now, dir, item.name)))?;
   }
-  return Ok(());
+  Ok(())
 }
 
 // Moves `items` of the trash `trash` back to the folders that they were
@@ -671,7 +671,7 @@ pub function restore(trash: string, items: smb.Entry[]): Result[(), string] {
       rename_to(Local, join(trash, item.name), join(dir, free_name(taken, name)))?;
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 // The trash keeps an item for this long.
@@ -682,15 +682,15 @@ pub const TRASH_DAYS: i64 = 30i64;
 // make stays.
 pub function stale(names: string[], now: i64): string[] {
   let limit = now - TRASH_DAYS * 86400000i64;
-  return names.filter((name: string): bool => {
+  names.filter((name: string): bool => {
     if trashed(name).is_none() {
       return false;
     }
     let Ok(at) = name.splitn("~", 2)[0].parse[i64]() else {
       return false;
     };
-    return at < limit;
-  });
+    at < limit
+  })
 }
 
 // Removes the old items of the trash of the storage `top`, and gives
@@ -707,7 +707,7 @@ pub function sweep(top: string, now: i64): Result[i32, string] {
       remove(Local, join(trash, e.name), e.dir)?;
     }
   }
-  return Ok(old.len());
+  Ok(old.len())
 }
 
 // The most items that a search gives, and the most directories that it
@@ -746,7 +746,7 @@ pub function search(place: Place, path: string, needle: string): Result[smb.Entr
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The total and the free bytes of the storage that holds `path`.
@@ -754,7 +754,7 @@ pub function space(path: string): Option[(i64, i64)] {
   if let Ok(fs) = filesystem.info(path) {
     return Some((fs.block_size * fs.blocks, fs.block_size * fs.blocks_avail));
   }
-  return None;
+  None
 }
 
 // A size for a person: "512 B", "1.4 MB".
@@ -771,7 +771,7 @@ pub function size_text(bytes: i64): string {
   if at == 0 || whole >= 100i64 {
     return whole.to_string() + " " + units[at];
   }
-  return whole.to_string() + "." + tenth.to_string() + " " + units[at];
+  whole.to_string() + "." + tenth.to_string() + " " + units[at]
 }
 
 // The day of `seconds` from 1970 in UTC, as 2026-11-22. It is the civil
@@ -789,5 +789,5 @@ pub function day_text(seconds: i64): string {
   let day = doy - (153i64 * mp + 2i64) / 5i64 + 1i64;
   let month = if mp < 10i64 { mp + 3i64 } else { mp - 9i64 };
   let year = yoe + era * 400i64 + (if month <= 2i64 { 1i64 } else { 0i64 });
-  return year.to_string() + "-" + month.to_string().pad_start(2, '0') + "-" + day.to_string().pad_start(2, '0');
+  year.to_string() + "-" + month.to_string().pad_start(2, '0') + "-" + day.to_string().pad_start(2, '0')
 }

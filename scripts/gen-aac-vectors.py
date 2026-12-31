@@ -164,7 +164,7 @@ def main():
     text += '// FFmpeg executable SHA-256: ' + hashlib.sha256(binary.read_bytes()).hexdigest() + '\n'
     text += 'pub struct Vector { name: string, rate: i32, channels: i32, count: i32, bytes: string, pcm: string }\n\n'
     smoke = text
-    text += 'pub function vectors(): Vector[] {\n  return [\n'
+    text += 'pub function vectors(): Vector[] {\n  [\n'
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
         def freeze(name, rate, channels, packet, access_units):
@@ -187,7 +187,7 @@ def main():
             row = f'    Vector {{ name: "{name}", rate: {rate}, channels: {channels}, count: {len(pcm) // 4}, bytes: "{encoded}", pcm: "{reference}" }}'
             text += row + ',\n'
             if name == 'codebook-1':
-                smoke += 'pub function vector(): Vector {\n  return ' + row.strip() + ';\n}\n'
+                smoke += 'pub function vector(): Vector {\n  ' + row.strip() + '\n}\n'
             print(name, 'input', len(packet), 'PCM samples', len(pcm) // 4)
             if args.keep:
                 args.keep.mkdir(parents=True, exist_ok=True)
@@ -208,7 +208,7 @@ def main():
             freeze(name, rate, channels, packet, 3)
         for name, packet in syntax_vectors(args.source_dir):
             freeze(name, 44100, 1, packet, 1)
-    text += '  ];\n}\n'
+    text += '  ]\n}\n'
     target = ROOT / 'tests/stdlib/aac_vectors.fern'
     if args.check:
         if not target.exists() or target.read_text() != text:

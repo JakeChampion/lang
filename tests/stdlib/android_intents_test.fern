@@ -3,7 +3,7 @@ import "std/android/intents";
 import "std/test";
 
 function the_kind(): test.TestOutcome {
-  return test.assert_true(intents.event(android.Posted(60, 0 as usize)));
+  test.assert_true(intents.event(android.Posted(60, 0 as usize)))
 }
 
 function other_events(): test.TestOutcome {
@@ -12,12 +12,12 @@ function other_events(): test.TestOutcome {
       return test.fail("an event of another kind tells that an intent arrived");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function main(): i32 {
   let suite = test.new("Android intents");
   suite = suite.it("kind 60 tells that an intent arrived", the_kind);
   suite = suite.it("other events do not", other_events);
-  return suite.finish();
+  suite.finish()
 }

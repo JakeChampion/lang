@@ -21,10 +21,10 @@ function short_writes(frames: i32, channels: i32, half_period: i32): bool {
       }
     }
     pos.set(pos.get() + n);
-    return n;
+    n
   };
   let total = tone.play(frames, channels, half_period, send);
-  return total == frames * channels * 25 && pos.get() == total;
+  total == frames * channels * 25 && pos.get() == total
 }
 
 function main(): i32 {
@@ -34,7 +34,7 @@ function main(): i32 {
   let calls = cell_new(0);
   let stalled = (samples: [i32], ms: i32): i32 => {
     calls.set(calls.get() + 1);
-    return if samples.len() == 4 { 2 } else { 0 };
+    if samples.len() == 4 { 2 } else { 0 }
   };
   if tone.block([10, 11, 20, 21], 2, stalled) != 2 || calls.get() != 3 {
     return 2;
@@ -45,5 +45,5 @@ function main(): i32 {
   if tone.block([10, 11], 2, (samples: [i32], ms: i32): i32 => 4) != 0 {
     return 4;
   }
-  return 0;
+  0
 }

@@ -106,7 +106,7 @@ pub function primitive(bits: i32, polynomial: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function field(bits: i32, polynomial: i32): Field {
@@ -123,14 +123,14 @@ pub function field(bits: i32, polynomial: i32): Field {
       x ^= polynomial;
     }
   }
-  return Field { order: order, exp: exp, log: log };
+  Field { order: order, exp: exp, log: log }
 }
 
 pub function (f: Field) mul(x: i32, y: i32): i32 {
   if x == 0 || y == 0 {
     return 0;
   }
-  return f.exp[f.log[x] + f.log[y]];
+  f.exp[f.log[x] + f.log[y]]
 }
 
 // `x` divided by `y`, which is not 0.
@@ -138,12 +138,12 @@ pub function (f: Field) div(x: i32, y: i32): i32 {
   if x == 0 {
     return 0;
   }
-  return f.exp[f.log[x] + f.order - f.log[y]];
+  f.exp[f.log[x] + f.order - f.log[y]]
 }
 
 // The power `i` of `a`, for an `i` that is not negative.
 pub function (f: Field) power(i: i32): i32 {
-  return f.exp[i % f.order];
+  f.exp[i % f.order]
 }
 ```
 
@@ -176,7 +176,7 @@ pub function code(f: Field, checks: i32, first: i32): Code {
       g = g.with(j, c);
     }
   }
-  return Code { field: f, first: first, generator: g };
+  Code { field: f, first: first, generator: g }
 }
 ```
 
@@ -194,7 +194,7 @@ function (c: Code) logs(): i32[] {
   for j in 0..n {
     out = out.with(j, if c.generator[j] == 0 { -1 } else { c.field.log[c.generator[j]] });
   }
-  return out;
+  out
 }
 
 pub function (c: Code) checks(data: [i32]): i32[] {
@@ -216,7 +216,7 @@ pub function (c: Code) checks(data: [i32]): i32[] {
       }
     }
   }
-  return r.slice(0, n);
+  r.slice(0, n)
 }
 ```
 
@@ -241,7 +241,7 @@ function (f: Field) eval(p: i32[], len: i32, x: i32): i32 {
     acc = f.mul(acc, x) ^ p[i];
     i -= 1;
   }
-  return acc;
+  acc
 }
 
 // The `n` syndromes of the block `b`, which has its highest power first.
@@ -259,7 +259,7 @@ function (c: Code) syndromes(b: [i32], n: i32): i32[] {
       root = if root + 1 == f.order { 0 } else { root + 1 };
     }
   }
-  return s;
+  s
 }
 
 function all_zero(s: i32[]): bool {
@@ -268,7 +268,7 @@ function all_zero(s: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The error locator polynomial of the syndromes `s`, lowest power first,
@@ -304,7 +304,7 @@ function locator(f: Field, s: i32[]): (i32[], i32) {
       c = next;
     }
   }
-  return (c, degree);
+  (c, degree)
 }
 
 // The value at `x` of the derivative of the locator `p` of degree
@@ -317,7 +317,7 @@ function (f: Field) slope(p: i32[], degree: i32, x: i32): i32 {
     acc = f.mul(acc, square) ^ p[i];
     i -= 2;
   }
-  return acc;
+  acc
 }
 
 // The error evaluator polynomial: the product of the syndromes and the
@@ -332,7 +332,7 @@ function evaluator(f: Field, s: i32[], lambda: i32[], degree: i32): i32[] {
     }
     omega = omega.with(i, acc);
   }
-  return omega;
+  omega
 }
 
 // The block `b` with its errors corrected. `b` has its highest power
@@ -374,7 +374,7 @@ pub function (c: Code) repair(b: [i32]): Option[Repair] {
   if found != degree {
     return None;
   }
-  return Some(Repair { block: out, errors: degree });
+  Some(Repair { block: out, errors: degree })
 }
 ```
 
@@ -412,7 +412,7 @@ pub function primitive_root(prime: i32, root: i32): bool {
     }
     x = x * root % prime;
   }
-  return x == 1;
+  x == 1
 }
 
 // The products of the integers modulo `prime`, as the powers and the
@@ -428,7 +428,7 @@ pub function prime_field(prime: i32, root: i32): Field {
     log = log.with(x, i);
     x = x * root % prime;
   }
-  return Field { order: order, exp: exp, log: log };
+  Field { order: order, exp: exp, log: log }
 }
 
 // A code over the integers modulo `prime`, with `generator.len()` check
@@ -456,7 +456,7 @@ pub function prime_code(prime: i32, root: i32, checks: i32, first: i32): PrimeCo
       g = g.with(j, c);
     }
   }
-  return PrimeCode { field: f, prime: prime, first: first, generator: g };
+  PrimeCode { field: f, prime: prime, first: first, generator: g }
 }
 
 pub function (c: PrimeCode) checks(data: [i32]): i32[] {
@@ -474,7 +474,7 @@ pub function (c: PrimeCode) checks(data: [i32]): i32[] {
   for j in 0..n {
     r = r.with(j, (p - r[j]) % p);
   }
-  return r.slice(0, n);
+  r.slice(0, n)
 }
 
 // The `n` syndromes of the block `b`, which has its highest power first.
@@ -490,7 +490,7 @@ function (c: PrimeCode) syndromes(b: [i32], n: i32): i32[] {
       root = if root + 1 == f.order { 0 } else { root + 1 };
     }
   }
-  return s;
+  s
 }
 
 // The error locator polynomial of the syndromes `s`, lowest power first,
@@ -528,7 +528,7 @@ function (c: PrimeCode) locator(s: i32[]): (i32[], i32) {
       lambda = next;
     }
   }
-  return (lambda, degree);
+  (lambda, degree)
 }
 
 // The value at `x` of the polynomial `q`, which has its lowest power first
@@ -540,7 +540,7 @@ function (c: PrimeCode) eval(q: i32[], len: i32, x: i32): i32 {
     acc = (c.field.mul(acc, x) + q[i]) % c.prime;
     i -= 1;
   }
-  return acc;
+  acc
 }
 
 // The value at `x` of the derivative of the locator `q` of degree
@@ -552,7 +552,7 @@ function (c: PrimeCode) slope(q: i32[], degree: i32, x: i32): i32 {
     acc = (c.field.mul(acc, x) + i % c.prime * q[i]) % c.prime;
     i -= 1;
   }
-  return acc;
+  acc
 }
 
 // The error evaluator polynomial: the product of the syndromes and the
@@ -567,7 +567,7 @@ function (c: PrimeCode) evaluator(s: i32[], lambda: i32[], degree: i32): i32[] {
     }
     omega = omega.with(i, acc);
   }
-  return omega;
+  omega
 }
 
 // The polynomial whose roots are `1 / X` for the place `X` of each entry
@@ -584,7 +584,7 @@ function (c: PrimeCode) erasure_locator(len: i32, erasures: [i32]): i32[] {
       i -= 1;
     }
   }
-  return gamma;
+  gamma
 }
 
 // The syndromes `s` without the effect of the erasures of the locator
@@ -601,7 +601,7 @@ function (c: PrimeCode) without_erasures(s: i32[], gamma: i32[]): i32[] {
     }
     t = t.with(r - e, acc);
   }
-  return t;
+  t
 }
 
 // The product of the polynomial `a` of degree `da` and the polynomial `b`
@@ -613,7 +613,7 @@ function (c: PrimeCode) product(a: i32[], da: i32, b: i32[], db: i32): i32[] {
       out = out.with(i + j, (out[i + j] + c.field.mul(a[i], b[j])) % c.prime);
     }
   }
-  return out;
+  out
 }
 
 // True when each entry of `erasures` is a place of a block of `len`
@@ -624,14 +624,14 @@ function places(erasures: [i32], len: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The block `b` with its errors corrected. `b` has its highest power
 // first, and its last symbols are the check symbols. None when the block
 // has more errors than half of the number of its check symbols.
 pub function (c: PrimeCode) repair(b: [i32]): Option[Repair] {
-  return c.repair_with(b, []);
+  c.repair_with(b, [])
 }
 
 // The block `b` with its errors and its erasures corrected. Each entry of
@@ -684,6 +684,6 @@ pub function (c: PrimeCode) repair_with(b: [i32], erasures: [i32]): Option[Repai
   if found != degree {
     return None;
   }
-  return Some(Repair { block: out, errors: count });
+  Some(Repair { block: out, errors: count })
 }
 ```

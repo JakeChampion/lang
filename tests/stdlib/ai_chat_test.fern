@@ -30,7 +30,7 @@ function message(role: string, text: string): chat.Message {
   if role == "tool" {
     return chat.tool(text);
   }
-  return chat.user(text);
+  chat.user(text)
 }
 
 function talk(c: ai_chat_vectors.Case): chat.Message[] {
@@ -38,7 +38,7 @@ function talk(c: ai_chat_vectors.Case): chat.Message[] {
   for i in 0..c.roles.len() {
     out = out.append(message(c.roles[i], text_of(c.texts[i])));
   }
-  return out;
+  out
 }
 
 function test_prompts(): test.TestOutcome {
@@ -51,7 +51,7 @@ function test_prompts(): test.TestOutcome {
     }
     count += 1;
   }
-  return test.assert_eq(count.to_string() + " prompts", "18 prompts");
+  test.assert_eq(count.to_string() + " prompts", "18 prompts")
 }
 
 function test_qwen_prompts(): test.TestOutcome {
@@ -71,11 +71,11 @@ function test_qwen_prompts(): test.TestOutcome {
     }
     count += 1;
   }
-  return test.assert_eq(count.to_string() + " prompts", "108 prompts");
+  test.assert_eq(count.to_string() + " prompts", "108 prompts")
 }
 
 function call_text(c: chat.Call): string {
-  return c.name + " " + c.arguments + " " + c.text("query").unwrap_or("no query");
+  c.name + " " + c.arguments + " " + c.text("query").unwrap_or("no query")
 }
 
 function test_calls(): test.TestOutcome {
@@ -104,7 +104,7 @@ function test_calls(): test.TestOutcome {
     "A thought with no | ",
     " | No thought.",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function numbers(ids: i32[]): string {
@@ -112,7 +112,7 @@ function numbers(ids: i32[]): string {
   for id in ids {
     parts = parts.append(id.to_string());
   }
-  return parts.join(" ");
+  parts.join(" ")
 }
 
 // The marks of the prompts are tokens 1 and 2 of the small tokenizer, as
@@ -132,7 +132,7 @@ function test_tokens(): test.TestOutcome {
       return test.fail("the prompt " + c.prompt + " gives the tokens " + got + ", not " + numbers(c.ids));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_templates(): test.TestOutcome {
@@ -152,7 +152,7 @@ function test_templates(): test.TestOutcome {
     "<|im_start|>system\nBe short.<|im_end|>\n<|im_start|>user\nHi<|im_end|>\n<|im_start|>assistant\n",
     "<|im_end|>",
   ];
-  return test.assert_eq(got.join("|"), want.join("|"));
+  test.assert_eq(got.join("|"), want.join("|"))
 }
 
 function stop_text(text: string): string {
@@ -185,7 +185,7 @@ function test_stops(): test.TestOutcome {
     "chat: the file has no correct eos_token_id",
     "chat: the file is not a JSON object",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function main(): i32 {
@@ -196,5 +196,5 @@ function main(): i32 {
   r = r.it("the tokens of the prompts", test_tokens);
   r = r.it("an empty conversation and other templates", test_templates);
   r = r.it("the stop tokens of a generation_config.json file", test_stops);
-  return r.finish();
+  r.finish()
 }

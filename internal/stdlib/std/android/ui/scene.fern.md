@@ -70,7 +70,7 @@ pub enum Paint {
 pub struct Action { name: string, arg: i32 }
 
 pub function no_action(): Action {
-  return Action { name: "", arg: 0 };
+  Action { name: "", arg: 0 }
 }
 
 pub const NO_CLIP: i32 = 1 << 30;
@@ -97,17 +97,17 @@ pub struct Node {
 }
 
 pub function node(x: i32, y: i32, w: i32, h: i32, paint: Paint): Node {
-  return Node { x: x, y: y, w: w, h: h, paint: paint, tap: no_action(), long: no_action(), group: "", clip0: 0, clip1: NO_CLIP, left: 0, right: NO_CLIP, barrier: false, say: "" };
+  Node { x: x, y: y, w: w, h: h, paint: paint, tap: no_action(), long: no_action(), group: "", clip0: 0, clip1: NO_CLIP, left: 0, right: NO_CLIP, barrier: false, say: "" }
 }
 
 // A node acts when it has an action for a tap or for a long press.
 pub function (n: Node) acts(): bool {
-  return n.tap.name.len() > 0 || n.long.name.len() > 0;
+  n.tap.name.len() > 0 || n.long.name.len() > 0
 }
 
 // The part of the node that shows holds the point x and y.
 pub function (n: Node) holds(x: i32, y: i32): bool {
-  return x >= n.x && x < n.x + n.w && y >= n.y && y < n.y + n.h && y >= n.clip0 && y < n.clip1 && x >= n.left && x < n.right;
+  x >= n.x && x < n.x + n.w && y >= n.y && y < n.y + n.h && y >= n.clip0 && y < n.clip1 && x >= n.left && x < n.right
 }
 
 // The nodes of one screen, moved down `dy` rows, with one alpha for all of
@@ -135,7 +135,7 @@ pub function hit_index(ns: Node[], x: i32, y: i32): i32 {
     }
     k -= 1;
   }
-  return -1;
+  -1
 }
 
 // The topmost node under x and y that acts.
@@ -144,7 +144,7 @@ pub function hit(ns: Node[], x: i32, y: i32): Option[Node] {
   if k < 0 {
     return None;
   }
-  return Some(ns[k]);
+  Some(ns[k])
 }
 
 // The list that scrolls under x and y, or "".
@@ -162,7 +162,7 @@ pub function group_at(ns: Node[], x: i32, y: i32): string {
     }
     k -= 1;
   }
-  return "";
+  ""
 }
 ```
 
@@ -195,7 +195,7 @@ function visible(n: Node): (i32, i32, i32, i32) {
   let y1 = (n.y + n.h).min(n.clip1);
   let x0 = n.x.max(n.left);
   let x1 = (n.x + n.w).min(n.right);
-  return (x0, y0, (x1 - x0).max(0), (y1 - y0).max(0));
+  (x0, y0, (x1 - x0).max(0), (y1 - y0).max(0))
 }
 
 // The middle of node `n` is in the box `r`.
@@ -203,7 +203,7 @@ function within(r: (i32, i32, i32, i32), n: Node): bool {
   let (x, y, w, h) = r;
   let cx = n.x + n.w / 2;
   let cy = n.y + n.h / 2;
-  return cx >= x && cx < x + w && cy >= y && cy < y + h;
+  cx >= x && cx < x + w && cy >= y && cy < y + h
 }
 
 // The nodes that a service can reach: those after the last barrier.
@@ -214,7 +214,7 @@ function reachable(ns: Node[]): Node[] {
       start = k + 1;
     }
   }
-  return ns.drop(start);
+  ns.drop(start)
 }
 
 // An id for the key `key`, which no id in `used` has.
@@ -223,7 +223,7 @@ function access_id(key: string, used: i32[]): i32 {
   while used.contains(id) {
     id = id + 1 & 1073741823;
   }
-  return id;
+  id
 }
 
 // What a service reads for the node `n` that acts, with the box `r`: its
@@ -248,7 +248,7 @@ function said(reach: Node[], n: Node, r: (i32, i32, i32, i32), own named: bool[]
   if n.tap.name.len() > 0 {
     return (n.tap.name, marks);
   }
-  return (n.long.name, marks);
+  (n.long.name, marks)
 }
 
 // The actions of the node `n`, as the bits of android.ACCESS_CLICK and
@@ -261,7 +261,7 @@ function actions_of(n: Node): i32 {
   if n.long.name.len() > 0 {
     actions |= android.ACCESS_LONG_CLICK;
   }
-  return actions;
+  actions
 }
 
 function access_pairs(ns: Node[]): (android.AccessItem, Node)[] {
@@ -295,7 +295,7 @@ function access_pairs(ns: Node[]): (android.AccessItem, Node)[] {
     used = used.append(id);
     out = out.append((android.AccessItem { id: id, x: x, y: y, w: w, h: h, text: t, actions: 0 }, n));
   }
-  return out;
+  out
 }
 
 // The items of the nodes `ns` for an accessibility service.
@@ -304,7 +304,7 @@ pub function access_items(ns: Node[]): android.AccessItem[] {
   for (item, _) in access_pairs(ns) {
     out = out.append(item);
   }
-  return out;
+  out
 }
 
 // The node of the item `id` of the nodes `ns`.
@@ -314,7 +314,7 @@ pub function access_node(ns: Node[], id: i32): Option[Node] {
       return Some(n);
     }
   }
-  return None;
+  None
 }
 ```
 
@@ -352,7 +352,7 @@ pub function paint_key(n: Node): string {
 pub const KEY_START: u64 = 0xCBF29CE484222325;
 
 function key_with(h: u64, v: i32): u64 {
-  return (h ^ (v as u32) as u64) * 0x100000001B3;
+  (h ^ (v as u32) as u64) * 0x100000001B3
 }
 
 function key_with_text(h: u64, s: string): u64 {
@@ -363,7 +363,7 @@ function key_with_text(h: u64, s: string): u64 {
     out = (out ^ s[i] as u64) * 0x100000001B3;
     i += 1;
   }
-  return out;
+  out
 }
 
 function key_with_paint(h: u64, p: Paint): u64 {
@@ -404,7 +404,7 @@ pub function frame_key(h: u64, ns: Node[]): u64 {
       out = key_with(out, 1);
     }
   }
-  return out;
+  out
 }
 
 // The pixels around node `n` that its image keeps, for the parts of glyphs
@@ -443,12 +443,12 @@ function inside(px: i32, py: i32, w: i32, h: i32, r: i32): i32 {
   let ox = qx.max(0.0);
   let oy = qy.max(0.0);
   let part = 0.5 - ((ox * ox + oy * oy).sqrt() + far - rad);
-  return (part.max(0.0).min(1.0) * 255.0) as i32;
+  (part.max(0.0).min(1.0) * 255.0) as i32
 }
 
 // The corner radius `r`, at most half of the shorter side of w by h.
 function radius_in(r: i32, w: i32, h: i32): i32 {
-  return r.min(w / 2).min(h / 2).max(0);
+  r.min(w / 2).min(h / 2).max(0)
 }
 
 // A rounded line of `width` pixels along the edge of the box of `n`.
@@ -472,7 +472,7 @@ function outline(fr: draw.Frame, n: Node, color: i32, r0: i32, width: i32): () {
 // The pixel at px and py of the box of `n` is in one of its four corner
 // squares of side `r`.
 function in_corner(n: Node, r: i32, px: i32, py: i32): bool {
-  return (py < r || py >= n.h - r) && (px < r || px >= n.w - r);
+  (py < r || py >= n.h - r) && (px < r || px >= n.w - r)
 }
 
 // The pixels of the corner squares of side `r` of the box of `n`, row by
@@ -486,13 +486,13 @@ function corner_pixels(fr: draw.Frame, n: Node, r: i32): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // One channel of a pixel that the shape covers by `a` of 255, over the
 // channel `under`.
 function mixed(over: i32, under: i32, a: i32): i32 {
-  return (over * a + under * (255 - a)) / 255;
+  (over * a + under * (255 - a)) / 255
 }
 
 // Puts the pixels `under` back outside the rounded corners of the box of
@@ -570,7 +570,7 @@ function paint(fr: draw.Frame, f: text.Fonts, own c: text.Cache, n: Node): text.
 // frame are then premultiplied.
 pub function raster(fr: draw.Frame, f: text.Fonts, own c: text.Cache, n: Node, m: i32): text.Cache {
   fr.store(0, 0, fr.width, fr.height, 0);
-  return paint(fr, f, c, Node { ...n, x: m, y: m, clip0: 0, clip1: NO_CLIP, left: 0, right: NO_CLIP });
+  paint(fr, f, c, Node { ...n, x: m, y: m, clip0: 0, clip1: NO_CLIP, left: 0, right: NO_CLIP })
 }
 
 // The rows of `fr` from y0 to y1 and its columns from x0 to x1, as a frame
@@ -583,7 +583,7 @@ function part(fr: draw.Frame, x0: i32, x1: i32, y0: i32, y1: i32): draw.Frame {
   if b <= a || r <= l {
     return draw.Frame { ...fr, width: 0, height: 0 };
   }
-  return draw.Frame { ...fr, bits: fr.bits + ((a * fr.stride + l) * 4) as usize, width: r - l, height: b - a };
+  draw.Frame { ...fr, bits: fr.bits + ((a * fr.stride + l) * 4) as usize, width: r - l, height: b - a }
 }
 
 // Draws the nodes on the frame, each one between its clip rows and
@@ -602,6 +602,6 @@ pub function render(fr: draw.Frame, f: text.Fonts, own c: text.Cache, ns: Node[]
       cache = paint(fr, f, cache, n);
     }
   }
-  return cache;
+  cache
 }
 ```

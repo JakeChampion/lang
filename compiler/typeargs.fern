@@ -68,11 +68,11 @@ pub function retag_type_arg_indexes(mod: ast.Module): ast.Module {
       ftypes = rta_type_names(fd.receiver_type, ftypes);
     }
     function rw(x: ast.Expr): ast.Expr {
-      return rta_call_of(x, generics, methods, const_firsts, ftypes, shadow);
+      rta_call_of(x, generics, methods, const_firsts, ftypes, shadow)
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, rw) });
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 function rta_has_index_call(stmts: ast.Stmt[]): bool {
@@ -80,11 +80,11 @@ function rta_has_index_call(stmts: ast.Stmt[]): bool {
   for st in stmts {
     found = astwalk.fold_stmt_nodes(st, found, rta_skip_stmt, rta_index_call_of, astwalk.descend_all);
   }
-  return found;
+  found
 }
 
 function rta_skip_stmt(st: ast.Stmt, own acc: bool): bool {
-  return acc;
+  acc
 }
 
 function rta_index_call_of(e: ast.Expr, own acc: bool): bool {
@@ -93,7 +93,7 @@ function rta_index_call_of(e: ast.Expr, own acc: bool): bool {
       return true;
     }
   }
-  return acc;
+  acc
 }
 
 function rta_type_names(ty: string, acc: string[]): string[] {
@@ -108,7 +108,7 @@ function rta_type_names(ty: string, acc: string[]): string[] {
       start = -1;
     }
   }
-  return acc;
+  acc
 }
 
 function rta_call_of(x: ast.Expr, generics: string[], methods: string[], const_firsts: string[], types: string[], shadow: string[]): ast.Expr {
@@ -132,7 +132,7 @@ function rta_call_of(x: ast.Expr, generics: string[], methods: string[], const_f
       }
     }
   }
-  return x;
+  x
 }
 
 function const_first_generics(funcs: ast.FuncDecl[]): string[] {
@@ -142,7 +142,7 @@ function const_first_generics(funcs: ast.FuncDecl[]): string[] {
       out = out.append(fd.name);
     }
   }
-  return out;
+  out
 }
 
 function const_bracket_spelling(e: ast.Expr): string {
@@ -154,7 +154,7 @@ function const_bracket_spelling(e: ast.Expr): string {
   if let ast.ExprIdent(id) = e {
     return id.name;
   }
-  return "";
+  ""
 }
 
 function rta_type_spelling(e: ast.Expr, types: string[], shadow: string[]): string {
@@ -187,7 +187,7 @@ function rta_type_spelling(e: ast.Expr, types: string[], shadow: string[]): stri
       return "(" + parts.join(", ") + ")";
     }
   }
-  return "";
+  ""
 }
 
 function rta_callee_name(callee: ast.Expr, shadow: string[]): string {
@@ -205,5 +205,5 @@ function rta_callee_name(callee: ast.Expr, shadow: string[]): string {
       return mid.name + "." + fa.field;
     }
   }
-  return "";
+  ""
 }

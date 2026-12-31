@@ -30,5 +30,5 @@ function main(): i32 {
     print(all[idx]);
     idx -= 1;
   }
-  return status;
+  status
 }

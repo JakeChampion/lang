@@ -92,27 +92,27 @@ pub struct WorkerSlot { id: i32, root: i64, set: i32[], until: Option[time.Insta
 <<4 pub function new(seed: i64): Sim>>=
 pub function new(seed: i64): Sim {
   let none: WorkerSlot[] = [];
-  return Sim { clock_ns: cell_new(0 as i64), rng: cell_new(rand.rng_seed(seed)), watched: cell_new(""), readiness: cell_new(""), workers: cell_new(none) };
+  Sim { clock_ns: cell_new(0 as i64), rng: cell_new(rand.rng_seed(seed)), watched: cell_new(""), readiness: cell_new(""), workers: cell_new(none) }
 }
 
 // The virtual instant `offset` after the simulation starts.
 pub function at(offset: time.Duration): time.Instant {
-  return time.Instant { sec: offset.sec, nsec: offset.nsec };
+  time.Instant { sec: offset.sec, nsec: offset.nsec }
 }
 
 // The virtual time since the simulation started.
 pub function (s: Sim) elapsed(): time.Duration {
-  return time.duration_nanos(s.clock_ns.get());
+  time.duration_nanos(s.clock_ns.get())
 }
 
 pub function (s: Sim) ready_at(fd: i32, at: time.Instant, bits: i32): i32 {
   s.readiness.set(s.readiness.get() + fd.to_string() + ":" + __ms_of(at).to_string() + ":" + bits.to_string() + ";");
-  return 0;
+  0
 }
 
 // Readiness tokens and table rows hold virtual times in whole milliseconds.
 function __ms_of(at: time.Instant): i32 {
-  return (time.instant_nanos(at) / 1000000) as i32;
+  (time.instant_nanos(at) / 1000000) as i32
 }
 ```
 
@@ -127,7 +127,7 @@ function __sim_rows(table: string): string[][] {
       rows = rows.append(entry.split(":"));
     }
   }
-  return rows;
+  rows
 }
 
 function __sim_field(row: string[], i: i32): i32 {
@@ -147,7 +147,7 @@ function __sim_interest(s: Sim, fd: i32): i32 {
       return __sim_field(row, 1);
     }
   }
-  return 0;
+  0
 }
 
 function __sim_rewatch(s: Sim, fd: i32, row: string): i32 {
@@ -158,13 +158,13 @@ function __sim_rewatch(s: Sim, fd: i32, row: string): i32 {
     }
   }
   s.watched.set(out + row);
-  return 0;
+  0
 }
 
 function __roll(drv: Sim, n: i32): i32 {
   let step = rand.rng_below(drv.rng.get(), n);
   drv.rng.set(step.0);
-  return step.1;
+  step.1
 }
 ```
 
@@ -175,11 +175,11 @@ function __roll(drv: Sim, n: i32): i32 {
 pub function (s: Sim) next_i32(): i32 {
   let step = rand.rng_next(s.rng.get());
   s.rng.set(step.0);
-  return step.1 as i32;
+  step.1 as i32
 }
 
 pub function (s: Sim) rng_state(): i64 {
-  return s.rng.get();
+  s.rng.get()
 }
 
 pub function sweep_seeds(n: i64, prop: (i64) => bool): i64 {
@@ -190,7 +190,7 @@ pub function sweep_seeds(n: i64, prop: (i64) => bool): i64 {
     }
     s += 1;
   }
-  return 0;
+  0
 }
 ```
 
@@ -200,12 +200,12 @@ pub function sweep_seeds(n: i64, prop: (i64) => bool): i64 {
 <<7 impl async.Driver for Sim>>=
 // The virtual instant the simulation is at.
 pub function (s: Sim) now(): time.Instant {
-  return time.instant_from_nanos(s.clock_ns.get());
+  time.instant_from_nanos(s.clock_ns.get())
 }
 
 impl async.Driver for Sim {
   function (self: Sim) watch(fd: i32, interest: i32): i32 {
-    return __sim_rewatch(self, fd, fd.to_string() + ":" + (interest & 3).to_string() + ";");
+    __sim_rewatch(self, fd, fd.to_string() + ":" + (interest & 3).to_string() + ";")
   }
   function (self: Sim) unwatch(fd: i32): i32 {
     __sim_rewatch(self, fd, "");
@@ -216,7 +216,7 @@ impl async.Driver for Sim {
       }
     }
     self.readiness.set(kept);
-    return 0;
+    0
   }
   function (self: Sim) wait_into(own events: i32[], timeout: Option[time.Duration]): i32[] {
     let timeout_ms = time.timeout_millis(timeout);
@@ -262,19 +262,19 @@ impl async.Driver for Sim {
       }
     }
     self.readiness.set(kept);
-    return async.end_pairs(events, n);
+    async.end_pairs(events, n)
   }
   function (self: Sim) watch_signal(sig: i32): i32 {
-    return self.watch(-sig, 1);
+    self.watch(-sig, 1)
   }
   function (self: Sim) unwatch_signal(sig: i32): i32 {
-    return self.unwatch(-sig);
+    self.unwatch(-sig)
   }
   function (self: Sim) watch_parent(): i32 {
-    return 0;
+    0
   }
   function (self: Sim) close(): i32 {
-    return 0;
+    0
   }
 }
 ```
@@ -300,7 +300,7 @@ pub function (s: Sim) advance_to(to: time.Instant): bool {
   if to_ns > s.clock_ns.get() {
     s.clock_ns.set(to_ns);
   }
-  return true;
+  true
 }
 
 // Task `i` is cancelled at `cancel_at[i]` when that is present.
@@ -317,7 +317,7 @@ pub function run_tasks[T](drv: Sim, entries: (() => T)[], cancel_at: Option[time
     out = out.with(next, __run_due(drv, tasks[next], out[next], __cancel_at(cancel_at, next)));
     next = __next_due(drv, out, cancel_at);
   }
-  return out;
+  out
 }
 
 // Drives `f` on the virtual clock, with no task. None when `f` ends cancelled
@@ -355,7 +355,7 @@ function __cancel_at(cancel_at: Option[time.Instant][], i: i32): Option[time.Ins
   if i < cancel_at.len() {
     return cancel_at[i];
   }
-  return None;
+  None
 }
 
 // The virtual nanosecond a wait is due at, never before the clock: -1 when
@@ -373,7 +373,7 @@ function __wait_due(w: async.Wait, now_ns: i64, cancel: Option[time.Instant]): i
   if due >= 0 && due < now_ns {
     return now_ns;
   }
-  return due;
+  due
 }
 
 function __next_due[T](drv: Sim, out: async.TaskStatus[T][], cancel_at: Option[time.Instant][]): i32 {
@@ -399,7 +399,7 @@ function __next_due[T](drv: Sim, out: async.TaskStatus[T][], cancel_at: Option[t
   if ties.len() == 1 {
     return ties[0];
   }
-  return ties[__roll(drv, ties.len())];
+  ties[__roll(drv, ties.len())]
 }
 
 // A cancellation due at the same instant as the deadline wins.
@@ -414,7 +414,7 @@ function __run_due[T](drv: Sim, t: async.Task[T], st: async.TaskStatus[T], cance
       return async.task_resume(t, async.Wake.Cancelled);
     }
   }
-  return async.task_resume(t, async.Wake.TimedOut);
+  async.task_resume(t, async.Wake.TimedOut)
 }
 ```
 
@@ -424,7 +424,7 @@ function __run_due[T](drv: Sim, t: async.Task[T], st: async.TaskStatus[T], cance
 <<10 pub function future_at[T](at: time.Instant, v: T): async.Future[T]>>=
 pub function future_at[T](at: time.Instant, v: T): async.Future[T] {
   let done = Ready(v);
-  return __pend(at, done);
+  __pend(at, done)
 }
 
 // Ready at `at`, after `resuspends` further waits `step` apart.
@@ -433,12 +433,12 @@ pub function future_chain[T](at: time.Instant, step: time.Duration, resuspends: 
   for back in 0..resuspends + 1 {
     f = __pend(at.add(step.mul(resuspends - back)), f);
   }
-  return f;
+  f
 }
 
 function __pend[T](at: time.Instant, next: async.Future[T]): async.Future[T] {
   let none: i32[] = [];
-  return Pending(async.Wait { set: none, until: Some(at) }, (wake: async.Wake): async.Future[T] => next);
+  Pending(async.Wait { set: none, until: Some(at) }, (wake: async.Wake): async.Future[T] => next)
 }
 ```
 
@@ -457,18 +457,18 @@ impl worker.Scheduler for Sim {
     let index: i32 = __slot_add(self, WorkerSlot { id: async.task_id(t), root: 0i64, set: [], until: None, done: false });
     __slot_set(self, index, __turned(t, async.task_start(t)));
     __worker_turns(self, 0 - 1);
-    return index;
+    index
   }
   function (self: Sim) finish(index: i32): usize {
     __worker_turns(self, index);
-    return self.workers.get()[index].root as usize;
+    self.workers.get()[index].root as usize
   }
 }
 
 function __slot_add(s: Sim, slot: WorkerSlot): i32 {
   let slots: WorkerSlot[] = s.workers.get();
   s.workers.set(slots.append(slot));
-  return slots.len();
+  slots.len()
 }
 
 function __slot_set(s: Sim, index: i32, slot: WorkerSlot): () {
@@ -548,7 +548,7 @@ function __next_slot(s: Sim): i32 {
   if ties.len() == 1 {
     return ties[0];
   }
-  return ties[__roll(s, ties.len())];
+  ties[__roll(s, ties.len())]
 }
 
 function __resume_slot(s: Sim, index: i32): () {

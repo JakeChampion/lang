@@ -9,7 +9,7 @@ function label_depth(labels: string[], name: string): i32 {
     }
     i -= 1;
   }
-  return -1;
+  -1
 }
 
 function resolve_labels_stmt(st: ast.Stmt, labels: string[]): ast.Stmt {
@@ -95,7 +95,7 @@ function rl_expr(e: ast.Expr, labels: string[]): ast.Expr {
 }
 
 function rl_expr_kids(e: ast.Expr, labels: string[]): ast.Expr {
-  return astwalk.map_expr_children(e, (k: ast.Expr): ast.Expr => rl_expr(k, labels));
+  astwalk.map_expr_children(e, (k: ast.Expr): ast.Expr => rl_expr(k, labels))
 }
 
 pub function resolve_labels_block(stmts: ast.Stmt[], labels: string[]): ast.Stmt[] {
@@ -103,7 +103,7 @@ pub function resolve_labels_block(stmts: ast.Stmt[], labels: string[]): ast.Stmt
   for i in 0..stmts.len() {
     out = out.append(resolve_labels_stmt(stmts[i], labels));
   }
-  return out;
+  out
 }
 
 pub function resolve_labels_module(mod: ast.Module): ast.Module {
@@ -116,7 +116,7 @@ pub function resolve_labels_module(mod: ast.Module): ast.Module {
     }
     funcs = funcs.append(fd);
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 pub function has_labeled_jump(stmts: ast.Stmt[]): bool {
@@ -124,7 +124,7 @@ pub function has_labeled_jump(stmts: ast.Stmt[]): bool {
   for st in stmts {
     found = astwalk.fold_stmt_nodes(st, found, labeled_jump_at, astwalk.keep_flag, astwalk.descend_all);
   }
-  return found;
+  found
 }
 
 function labeled_jump_at(st: ast.Stmt, own acc: bool): bool {
@@ -134,5 +134,5 @@ function labeled_jump_at(st: ast.Stmt, own acc: bool): bool {
   if let ast.StmtContinue(c) = st {
     return acc || c.label.len() > 0;
   }
-  return acc;
+  acc
 }

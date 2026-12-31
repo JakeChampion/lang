@@ -12,7 +12,7 @@ function admit(bytes: [u8], offset: i32, width: i32): Result[(), SampleError] {
   if offset < 0 || offset > bytes.len() - width {
     return Err(SampleError.Bounds);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Access raw sample bits without a color transform or numeric conversion.
@@ -23,7 +23,7 @@ pub function read_word(bytes: [u8], offset: i32, width: i32, order: ByteOrder): 
     let at = match order { Big => offset + i, Little => offset + width - i - 1 };
     value = value << 8 | bytes[at] as u64;
   }
-  return Ok(value);
+  Ok(value)
 }
 
 // Return owned bytes and preserve any existing aliases through copy-on-write.
@@ -37,5 +37,5 @@ pub function write_word(bytes: u8[], offset: i32, width: i32, order: ByteOrder, 
     let at = match order { Big => offset + width - i - 1, Little => offset + i };
     output = output.with(at, (value >> (i * 8) as u64) as u8);
   }
-  return Ok(output);
+  Ok(output)
 }

@@ -5,15 +5,15 @@ import "./fixtures/webp_prefix" as fixtures;
 import "std/test";
 
 function active(): bool {
-  return false;
+  false
 }
 
 function stop(): bool {
-  return true;
+  true
 }
 
 function error_name(error: vp8l.DecodeError): string {
-  return match error { vp8l.Header => "Header", vp8l.Truncated => "Truncated", vp8l.Unsupported => "Unsupported", vp8l.InvalidCode => "InvalidCode", vp8l.Trailing => "Trailing", vp8l.Limit => "Limit", vp8l.Cancelled => "Cancelled" };
+  match error { vp8l.Header => "Header", vp8l.Truncated => "Truncated", vp8l.Unsupported => "Unsupported", vp8l.InvalidCode => "InvalidCode", vp8l.Trailing => "Trailing", vp8l.Limit => "Limit", vp8l.Cancelled => "Cancelled" }
 }
 
 function references(): test.TestOutcome {
@@ -47,7 +47,7 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bounds(): test.TestOutcome {
@@ -72,12 +72,12 @@ function bounds(): test.TestOutcome {
       return test.fail("byte limit " + c.name);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let r = test.new("VP8L normal prefix codes");
   r = r.it("streams checked with libwebp", references);
   r = r.it("truncation, trailing data, cancellation and limits", bounds);
-  return r.finish();
+  r.finish()
 }

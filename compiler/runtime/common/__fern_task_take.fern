@@ -6,5 +6,5 @@ function __fern_task_take(n: i32): usize {
     __fern_oob_abort();
   }
   __raw_store_ptr(rec, 5, len as usize);
-  return __raw_load_ptr(rec, 4) + (len * 8) as usize;
+  __raw_load_ptr(rec, 4) + (len * 8) as usize
 }

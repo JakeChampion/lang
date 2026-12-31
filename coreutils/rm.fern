@@ -7,63 +7,63 @@ import "./lib/fts";
 import "./lib/gnu";
 
 function opt_force(): i32 {
-  return 1;
+  1
 }
 
 function opt_interactive_always(): i32 {
-  return 2;
+  2
 }
 
 function opt_interactive_once(): i32 {
-  return 3;
+  3
 }
 
 function opt_interactive(): i32 {
-  return 4;
+  4
 }
 
 function opt_one_file_system(): i32 {
-  return 5;
+  5
 }
 
 function opt_no_preserve_root(): i32 {
-  return 6;
+  6
 }
 
 function opt_preserve_root(): i32 {
-  return 7;
+  7
 }
 
 function opt_presume_tty(): i32 {
-  return 8;
+  8
 }
 
 function opt_recursive(): i32 {
-  return 9;
+  9
 }
 
 function opt_dir(): i32 {
-  return 10;
+  10
 }
 
 function opt_verbose(): i32 {
-  return 11;
+  11
 }
 
 function rmi_never(): i32 {
-  return 0;
+  0
 }
 
 function rmi_once(): i32 {
-  return 1;
+  1
 }
 
 function rmi_always(): i32 {
-  return 2;
+  2
 }
 
 function rmi_sometimes(): i32 {
-  return 3;
+  3
 }
 
 function when_names(): string[] {
@@ -74,7 +74,7 @@ function when_names(): string[] {
   out = out.append("once");
   out = out.append("always");
   out = out.append("yes");
-  return out;
+  out
 }
 
 function when_values(): i32[] {
@@ -85,19 +85,19 @@ function when_values(): i32[] {
   out = out.append(rmi_once());
   out = out.append(rmi_always());
   out = out.append(rmi_always());
-  return out;
+  out
 }
 
 function res_ok(): i32 {
-  return 0;
+  0
 }
 
 function res_keep(): i32 {
-  return 1;
+  1
 }
 
 function res_mark(): i32 {
-  return 2;
+  2
 }
 
 struct Settings { interactive: i32, ignore_missing: bool, one_file_system: bool, preserve_root: bool, preserve_all: bool, recursive: bool, dir: bool, verbose: bool, tty: bool }
@@ -134,7 +134,7 @@ function help_text(): string {
   out += "use one of these commands:\n";
   out = out + "  " + gnu.prog() + " -- -foo\n";
   out = out + "  " + gnu.prog() + " ./-foo\n";
-  return out;
+  out
 }
 
 function base_name(p: string): string {
@@ -146,7 +146,7 @@ function base_name(p: string): string {
   while start > 0 && p[start - 1] as i32 != 47 {
     start -= 1;
   }
-  return slice_unchecked(p, start, end) + "";
+  slice_unchecked(p, start, end) + ""
 }
 
 function parent_name(p: string): string {
@@ -163,22 +163,22 @@ function parent_name(p: string): string {
   if end == 0 {
     return ".";
   }
-  return slice_unchecked(p, 0, end) + "";
+  slice_unchecked(p, 0, end) + ""
 }
 
 function nonexistent_errno(e: IoError): bool {
   let n = errno.of(e);
-  return n == errno.ENOENT || n == errno.ENOTDIR;
+  n == errno.ENOENT || n == errno.ENOTDIR
 }
 
 function fail(st: St, msg: string): St {
-  return St { out: st.out.report(msg), status: 1 };
+  St { out: st.out.report(msg), status: 1 }
 }
 
 struct Ent { path: string, dir: Option[Dir], name: string }
 
 function operand(path: string): Ent {
-  return Ent { path: path, dir: None, name: path };
+  Ent { path: path, dir: None, name: path }
 }
 
 function ent_lstat(e: Ent): Result[FileStat, IoError] {
@@ -237,7 +237,7 @@ function ent_open(e: Ent): Result[Dir, IoError] {
 }
 
 function cannot_remove(st: St, path: string, e: IoError): St {
-  return fail(st, "cannot remove " + gnu.quotea(path) + ": " + gnu.io_error_text(e));
+  fail(st, "cannot remove " + gnu.quotea(path) + ": " + gnu.io_error_text(e))
 }
 
 function write_protected(e: Ent, mode: u32): bool {
@@ -258,7 +258,7 @@ function prompt_stats(s: Settings, top: bool): bool {
   if s.interactive == rmi_always() {
     return true;
   }
-  return s.interactive == rmi_sometimes() && s.tty && !top;
+  s.interactive == rmi_sometimes() && s.tty && !top
 }
 
 function confirm(s: Settings, e: Ent, mode: u32, verb: string, what: string): bool {
@@ -275,7 +275,7 @@ function confirm(s: Settings, e: Ent, mode: u32, verb: string, what: string): bo
   if wp {
     prefix = "write-protected ";
   }
-  return gnu.prompt(verb + " " + prefix + what + " " + gnu.quotea(e.path) + "? ");
+  gnu.prompt(verb + " " + prefix + what + " " + gnu.quotea(e.path) + "? ")
 }
 
 function verbose(st: St, s: Settings, path: string, is_dir: bool): St {
@@ -286,7 +286,7 @@ function verbose(st: St, s: Settings, path: string, is_dir: bool): St {
   if is_dir {
     what = "removed directory ";
   }
-  return St { ...st, out: st.out.fwrite(what + gnu.quotea(path) + "\n") };
+  St { ...st, out: st.out.fwrite(what + gnu.quotea(path) + "\n") }
 }
 
 function rm_entry(st0: St, s: Settings, ent: Ent, top: bool, cl_dev: i64): (St, i32) {
@@ -358,7 +358,7 @@ function refuse_dir(st: St, s: Settings, path: string, top: bool, cl_dev: i64, i
   } else if s.one_file_system && info.dev != cl_dev {
     return Some(fail(st, "skipping " + gnu.quotea(path) + ", since it's on a different device"));
   }
-  return None;
+  None
 }
 
 function is_root_dir(info: FileStat): bool {
@@ -486,7 +486,7 @@ function rm_children(st0: St, s: Settings, path: string, held: Option[Dir], name
     }
     i += 1;
   }
-  return (st, marked);
+  (st, marked)
 }
 
 function rm_unreadable_dir(st: St, s: Settings, ent: Ent, info: FileStat, why: IoError): (St, i32) {
@@ -503,7 +503,7 @@ function rm_unreadable_dir(st: St, s: Settings, ent: Ent, info: FileStat, why: I
       Err(_) => {}
     }
   }
-  return (cannot_remove(st, path, why), res_mark());
+  (cannot_remove(st, path, why), res_mark())
 }
 
 function removable_operand_hint(argv: string[]): string {
@@ -520,7 +520,7 @@ function removable_operand_hint(argv: string[]): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 function option_table(): gnu.Opt[] {
@@ -537,7 +537,7 @@ function option_table(): gnu.Opt[] {
   opts = opts.append(gnu.flag("R", "", opt_recursive()));
   opts = opts.append(gnu.flag("d", "dir", opt_dir()));
   opts = opts.append(gnu.flag("v", "verbose", opt_verbose()));
-  return opts;
+  opts
 }
 
 function parse(argv: string[]): (Settings, gnu.Getopt) {
@@ -595,7 +595,7 @@ function parse(argv: string[]): (Settings, gnu.Getopt) {
       }
     }
   }
-  return (Settings { ...s, tty: presume || terminal.is_terminal(0) }, g);
+  (Settings { ...s, tty: presume || terminal.is_terminal(0) }, g)
 }
 
 function prompt_once(s: Settings, n: i32): bool {
@@ -610,7 +610,7 @@ function prompt_once(s: Settings, n: i32): bool {
   if s.recursive {
     how = " recursively";
   }
-  return gnu.prompt("remove " + n.to_string() + noun + how + "? ");
+  gnu.prompt("remove " + n.to_string() + noun + how + "? ")
 }
 
 pub function main(): i32 {
@@ -638,5 +638,5 @@ pub function main(): i32 {
     i += 1;
   }
   st.out.close_stdout();
-  return st.status;
+  st.status
 }

@@ -14,7 +14,7 @@ import "./pack";
 pub struct Midx { ix: pack.Index, packs: string[], offsets: i32, large: i32, large_end: i32 }
 
 function be32(b: u8[], at: i32): i64 {
-  return b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64;
+  b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64
 }
 
 // The chunk `id` of the table of chunks: its start and its end, or -1.
@@ -30,7 +30,7 @@ function chunk(b: u8[], chunks: i32, id: string): (i32, i32) {
       return (start as i32, end as i32);
     }
   }
-  return (-1, -1);
+  (-1, -1)
 }
 
 // The multi-pack index in `bytes` for names of the algorithm `a`, or None
@@ -73,7 +73,7 @@ pub function parse(b: u8[], a: i32): Option[Midx] {
     return None;
   }
   let ix = pack.Index { bytes: b, version: 2, width: a, count: count as i32, fanout: fanout, names: lookup, stride: a, offsets: offsets, large: large };
-  return Some(Midx { ix: ix, packs: packs, offsets: offsets, large: large, large_end: large_end });
+  Some(Midx { ix: ix, packs: packs, offsets: offsets, large: large, large_end: large_end })
 }
 
 // The packfile and the offset of the object with the name `raw`, or
@@ -97,5 +97,5 @@ pub function locate(m: Midx, raw: u8[]): (i32, i64) {
   if id < 0 || id >= m.packs.len() {
     return (-1, -1);
   }
-  return (id, offset);
+  (id, offset)
 }

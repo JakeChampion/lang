@@ -15,7 +15,7 @@ function expand_set(s: string): u8[] {
       i += 1;
     }
   }
-  return out;
+  out
 }
 
 function transform(set1: u8[], set2: u8[], del: bool, squeeze: bool): i32 {
@@ -75,7 +75,7 @@ function transform(set1: u8[], set2: u8[], del: bool, squeeze: bool): i32 {
     }
   }
   buf_free(out);
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -108,5 +108,5 @@ function main(): i32 {
     return 2;
   }
   let set2: u8[] = if sets.len() >= 2 { expand_set(sets[1]) } else { [] };
-  return transform(expand_set(sets[0]), set2, del, squeeze);
+  transform(expand_set(sets[0]), set2, del, squeeze)
 }

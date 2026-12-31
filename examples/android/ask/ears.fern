@@ -34,7 +34,7 @@ pub struct Mic { open: () => i32, read: () => Option[i32[]], close: () => () }
 
 // A device with no microphone.
 pub function no_mic(): Mic {
-  return Mic { open: (): i32 => -1, read: (): Option[i32[]] => None, close: (): () => {} };
+  Mic { open: (): i32 => -1, read: (): Option[i32[]] => None, close: (): () => {} }
 }
 
 // What this module takes from the system: the downloads, the files of the
@@ -49,11 +49,11 @@ function offer(): engine.Offer {
       return o;
     }
   }
-  return all[all.len() - 1];
+  all[all.len() - 1]
 }
 
 pub function system(f: fetch.Fetch): System {
-  return System { fetch: f, files: offer().files, mic: no_mic() };
+  System { fetch: f, files: offer().files, mic: no_mic() }
 }
 
 // If the phone has the files of the model.
@@ -94,17 +94,17 @@ pub const FAILED: i32 = 2;
 // directory of the downloads `shared`.
 pub function start(dir: string, shared: string): State {
   let p = parcel.find(MODEL, dir, shared, PREFIX, NOTE_COPYING);
-  return State { dir: dir, parcel: p, have: UNKNOWN, want: NOTHING, wifi: true, rate: 0, ear: endpoint.start(engine.RATE), part: [], loud_ms: 0, todo: [], asked: false, said: "", ending: false, model: None };
+  State { dir: dir, parcel: p, have: UNKNOWN, want: NOTHING, wifi: true, rate: 0, ear: endpoint.start(engine.RATE), part: [], loud_ms: 0, todo: [], asked: false, said: "", ending: false, model: None }
 }
 
 // True when the phone has the model.
 pub function (s: State) ready(): bool {
-  return s.have == HAVE;
+  s.have == HAVE
 }
 
 // True from the start of the microphone to the last text.
 pub function (s: State) at_work(): bool {
-  return s.rate > 0 || s.ending;
+  s.rate > 0 || s.ending
 }
 
 // The time to the next step in milliseconds, or -1.
@@ -112,14 +112,14 @@ pub function (s: State) wait_ms(): i32 {
   if s.asked || s.ending || s.want != NOTHING || s.have == UNKNOWN {
     return POLL_MS;
   }
-  return if s.rate > 0 { LISTEN_MS } else { s.parcel.wait_ms() };
+  if s.rate > 0 { LISTEN_MS } else { s.parcel.wait_ms() }
 }
 
 pub function update(own s: State, msg: Msg): own State {
-  return match msg {
+  match msg {
     Download(wifi) => State { ...s, want: DOWNLOAD, wifi: wifi },
     Halt => State { ...s, want: HALT },
-  };
+  }
 }
 
 // Deletes the files of the model, when nothing uses them.
@@ -131,7 +131,7 @@ pub function dropped(own s: State): own State {
     m.stop();
   }
   let _ = remove_dir_all(s.dir);
-  return State { ...s, model: None, have: UNKNOWN };
+  State { ...s, model: None, have: UNKNOWN }
 }
 
 // Opens the microphone. The worker loads the model while the person
@@ -151,7 +151,7 @@ pub function listen(own s: State, sys: System): (State, i32) {
     Some(m) => m,
     None => listener.start(dir, engine.Parakeet, 0),
   };
-  return (State { ...s, rate: rate, ear: endpoint.start(rate), part: [], loud_ms: 0, todo: [], asked: false, said: "", ending: false, model: Some(model) }, STARTED);
+  (State { ...s, rate: rate, ear: endpoint.start(rate), part: [], loud_ms: 0, todo: [], asked: false, said: "", ending: false, model: Some(model) }, STARTED)
 }
 
 // Closes the microphone. The rest of the speech is the last part, and its
@@ -165,7 +165,7 @@ pub function stopped(own s: State, sys: System): own State {
   let keep = engine.last(s.part.len(), s.rate, s.ear.quiet_ms, s.ear.loud_ms - s.loud_ms);
   let rest = s.part.slice(0, keep.min(s.part.len()));
   let todo = if rest.len() == 0 { s.todo } else { s.todo.append(rest) };
-  return State { ...s, rate: 0, part: [], todo: todo, ending: true };
+  State { ...s, rate: 0, part: [], todo: todo, ending: true }
 }
 
 // Reads the microphone. A part of the speech ends at a pause, and the end
@@ -206,7 +206,7 @@ function answer(own s: State): (State, Option[listener.Done]) {
     return (State { ...s, model: None }, Some(listener.Done { ok: false, text: listener.STOPPED, parts: [] }));
   };
   let (after, done) = m.poll();
-  return (State { ...s, model: Some(after) }, done);
+  (State { ...s, model: Some(after) }, done)
 }
 
 // Gives the next part to the model.
@@ -218,7 +218,7 @@ function asked(own s: State): State {
     Some(m) => Some(m.ask(samples, rate)),
     None => None,
   };
-  return State { ...s, todo: todo, model: model, asked: true };
+  State { ...s, todo: todo, model: model, asked: true }
 }
 
 // The state with no worker, so that its memory goes back to the system.
@@ -226,14 +226,14 @@ function without_model(own s: State): State {
   if let Some(m) = s.model {
     m.stop();
   }
-  return State { ...s, model: None };
+  State { ...s, model: None }
 }
 
 function moved(own p: parcel.Parcel, sys: System, want: i32, wifi: bool): parcel.Parcel {
   if want == DOWNLOAD {
     return p.begin(sys.fetch, sys.files, (name: string): string => parcel.address_of(sys.files, name), wifi);
   }
-  return if want == HALT { p.halt(sys.fetch) } else { p.step(sys.fetch, sys.files) };
+  if want == HALT { p.halt(sys.fetch) } else { p.step(sys.fetch, sys.files) }
 }
 
 // Does what `update` asked for, and the next step of the download.
@@ -246,7 +246,7 @@ function carried(own s: State, sys: System): State {
   let have = s.have;
   let p = moved(s.parcel, sys, want, wifi);
   let came = if p.phase == parcel.IDLE { UNKNOWN } else { have };
-  return State { ...s, parcel: p, want: NOTHING, have: came };
+  State { ...s, parcel: p, want: NOTHING, have: came }
 }
 
 // Does the next step of the download, of the microphone and of the model.
@@ -283,10 +283,10 @@ pub function step(own s: State, sys: System, stay: bool): (State, Option[Said]) 
     return (if stay { done } else { without_model(done) }, Some(if said == "" { Deaf } else { Heard(said) }));
   }
   let told = if news { Some(Hearing(at.said)) } else { None };
-  return (at, told);
+  (at, told)
 }
 
 // Ends the worker and closes the microphone when the app closes.
 pub function closed(own s: State, sys: System): own State {
-  return without_model(stopped(s, sys));
+  without_model(stopped(s, sys))
 }

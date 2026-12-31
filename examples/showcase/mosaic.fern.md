@@ -70,7 +70,7 @@ Board indices remain stable because this example does not evict boards.
 ```fern
 <<Create a board>>=
 pub function state(): State {
-  return State { rooms: cell_new([] as Board[]), live: live.state() };
+  State { rooms: cell_new([] as Board[]), live: live.state() }
 }
 
 pub function room(state: State, name: string): Result[Room, http.HttpError] {
@@ -95,7 +95,7 @@ pub function room(state: State, name: string): Result[Room, http.HttpError] {
   }
   let at = state.rooms.get().len();
   state.rooms.set(state.rooms.get().append(Board { name: name, pixels: pixels, revision: 0, history: [] }));
-  return Ok(Room { state: state, at: at });
+  Ok(Room { state: state, at: at })
 }
 ```
 
@@ -109,7 +109,7 @@ The browser draws optimistically, then reconciles its pixels with server events.
 <<Commit a stroke>>=
 pub function snapshot(room: Room): Snapshot {
   let board = room.state.rooms.get()[room.at];
-  return Snapshot { revision: board.revision, width: WIDTH, height: HEIGHT, pixels: board.pixels, palette: COLORS };
+  Snapshot { revision: board.revision, width: WIDTH, height: HEIGHT, pixels: board.pixels, palette: COLORS }
 }
 
 pub function paint(room: Room, stroke: Stroke): Result[Change, http.HttpError] {
@@ -133,7 +133,7 @@ pub function paint(room: Room, stroke: Stroke): Result[Change, http.HttpError] {
   }
   room.state.rooms.set(room.state.rooms.get().with(room.at, Board { ...board, pixels: pixels, revision: change.revision, history: history }));
   live.notify(room.state.live, board.name, "");
-  return Ok(change);
+  Ok(change)
 }
 ```
 
@@ -158,12 +158,12 @@ pub function changes(room: Room, after: Option[i64]): Option[sse.Event] {
       return Some(sse.event(change.to_json()).with_name("paint").with_id(change.revision.to_string()));
     }
   }
-  return None;
+  None
 }
 
 pub function events(room: Room, req: HttpRequest): HttpResponse {
   let cursor = cell_new(sse.last_event_id(req).unwrap_or("").parse[i64]().ok());
-  return sse.respond_with(time.duration_seconds(15), (index: i32): Option[sse.Event] => {
+  sse.respond_with(time.duration_seconds(15), (index: i32): Option[sse.Event] => {
     while !async.task_cancelled() {
       if let Some(event) = changes(room, cursor.get()) {
         cursor.set(event.id.parse[i64]().ok());
@@ -171,8 +171,8 @@ pub function events(room: Room, req: HttpRequest): HttpResponse {
       }
       let ready = async.wait_any([], Some(clock.instant().add(time.duration_millis(100))));
     }
-    return None;
-  }).with_header("X-Accel-Buffering", "no");
+    None
+  }).with_header("X-Accel-Buffering", "no")
 }
 ```
 
@@ -191,7 +191,7 @@ pub function export_png(room: Room): Result[HttpResponse, http.HttpError] {
     rgb = rgb.with(at * 3, (color >> 16 & 255) as u8).with(at * 3 + 1, (color >> 8 & 255) as u8).with(at * 3 + 2, (color & 255) as u8);
   }
   let bytes = png.encode_rgb8(WIDTH, HEIGHT, rgb).map_err((e: png.EncodeError): http.HttpError => http.fail(500, "image encoder failed"))?;
-  return Ok(http.bytes(200, bytes).with_content_type("image/png").with_header("Content-Disposition", "attachment; filename=fern-mosaic.png").with_header("Cache-Control", "no-store"));
+  Ok(http.bytes(200, bytes).with_content_type("image/png").with_header("Content-Disposition", "attachment; filename=fern-mosaic.png").with_header("Cache-Control", "no-store"))
 }
 ```
 

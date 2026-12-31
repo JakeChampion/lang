@@ -43,18 +43,18 @@ pub struct EncodedFrame { frames: i32, number: u64, variable: bool, assignment: 
 struct Selection { assignment: i32, channels: plan.Channel[], bits: i64 }
 
 pub function default_options(): Options {
-  return Options { block_frames: 4096, max_fixed_order: 4, max_partition_order: 6, stereo: true, max_lpc_order: 0 };
+  Options { block_frames: 4096, max_fixed_order: 4, max_partition_order: 6, stereo: true, max_lpc_order: 0 }
 }
 
 function valid_format(format: pcm.Format): bool {
-  return pcm.valid(format) && format.bits_per_sample >= 4 && format.sample_rate <= 1048575;
+  pcm.valid(format) && format.bits_per_sample >= 4 && format.sample_rate <= 1048575
 }
 
 function valid_options(options: Options): bool {
-  return options.block_frames >= 16 && options.block_frames <= 65535
+  options.block_frames >= 16 && options.block_frames <= 65535
     && options.max_fixed_order >= 0 && options.max_fixed_order <= 4
     && options.max_partition_order >= 0 && options.max_partition_order <= 15
-    && options.max_lpc_order >= 0 && options.max_lpc_order <= 32;
+    && options.max_lpc_order >= 0 && options.max_lpc_order <= 32
 }
 
 pub function stream_header(info: StreamInfo, limits: pcm.Limits): Result[u8[], pcm.AudioError] {
@@ -76,7 +76,7 @@ pub function stream_header(info: StreamInfo, limits: pcm.Limits): Result[u8[], p
   for byte in info.md5 {
     output = output.append(byte);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 function append_number(own output: u8[], value: u64): u8[] {
@@ -92,7 +92,7 @@ function append_number(own output: u8[], value: u64): u8[] {
   for i in 1..count {
     output = output.append(128u8 | (value >> (6 * (count - 1 - i)) as u64) as u8 & 63u8);
   }
-  return output;
+  output
 }
 
 function block_code(frames: i32): i32 {
@@ -109,7 +109,7 @@ function block_code(frames: i32): i32 {
       return code;
     }
   }
-  return if frames <= 256 { 6 } else { 7 };
+  if frames <= 256 { 6 } else { 7 }
 }
 
 function frame_header(frames: i32, assignment: i32, number_value: u64, variable: bool): u8[] {
@@ -119,7 +119,7 @@ function frame_header(frames: i32, assignment: i32, number_value: u64, variable:
   if code == 6 || code == 7 {
     output = wire.put_be(output, (frames - 1) as u64, if code == 6 { 1 } else { 2 });
   }
-  return output.append(checksum.crc(output, false) as u8);
+  output.append(checksum.crc(output, false) as u8)
 }
 
 // Compare both predictor families across every bounded stereo assignment.
@@ -147,7 +147,7 @@ function select(input: [i32], format: pcm.Format, options: Options): Result[Sele
       return Ok(selected);
     }
   }
-  return Ok(selected);
+  Ok(selected)
 }
 
 function position(value: Position): Result[(u64, bool), pcm.AudioError] {
@@ -176,7 +176,7 @@ function input_frames(input: [i32], format: pcm.Format, options: Options, limits
   if frames < 1 {
     return Err(pcm.Header);
   }
-  return Ok(frames);
+  Ok(frames)
 }
 
 function numbered_header(frames: i32, assignment: i32, at: Position): Result[(u8[], u64, bool), pcm.AudioError] {
@@ -184,7 +184,7 @@ function numbered_header(frames: i32, assignment: i32, at: Position): Result[(u8
   if variable && frames as u64 > 68719476735u64 - number_value {
     return Err(pcm.Header);
   }
-  return Ok((frame_header(frames, assignment, number_value, variable), number_value, variable));
+  Ok((frame_header(frames, assignment, number_value, variable), number_value, variable))
 }
 
 pub function encode_frame(input: [i32], format: pcm.Format, at: Position, options: Options, limits: pcm.Limits): Result[EncodedFrame, pcm.AudioError] {
@@ -202,7 +202,7 @@ pub function encode_frame(input: [i32], format: pcm.Format, at: Position, option
   for channel in selected.channels {
     output = channel.write(input, output)?;
   }
-  return Ok(EncodedFrame { frames: frames, number: number_value, variable: variable, assignment: selected.assignment, bytes: output.finish()? });
+  Ok(EncodedFrame { frames: frames, number: number_value, variable: variable, assignment: selected.assignment, bytes: output.finish()? })
 }
 
 pub struct Writer { format: pcm.Format, options: Options, limits: pcm.Limits, pending: i32[], frames: u64, index: u32, written: i32, hash: crypto.Md5 }
@@ -217,7 +217,7 @@ pub function writer(format: pcm.Format, options: Options, limits: pcm.Limits): R
   }
   let header = stream_header(StreamInfo { format: format, frames: 0u64, min_block: options.block_frames, max_block: options.block_frames, md5: UNKNOWN_MD5 }, limits)?;
   let state = Writer { format: format, options: options, limits: limits, pending: [], frames: 0u64, index: 0u32, written: header.len(), hash: crypto.md5_new() };
-  return Ok((state, header));
+  Ok((state, header))
 }
 
 function (own state: Writer) emit(block: [i32], own output: u8[]): Result[(Writer, u8[]), pcm.AudioError] {
@@ -225,13 +225,13 @@ function (own state: Writer) emit(block: [i32], own output: u8[]): Result[(Write
   for byte in frame.bytes {
     output = output.append(byte);
   }
-  return Ok((Writer { ...state, index: state.index + 1u32, written: state.written + frame.bytes.len() }, output));
+  Ok((Writer { ...state, index: state.index + 1u32, written: state.written + frame.bytes.len() }, output))
 }
 
 // Append the frames of each complete block to `output`. The writer keeps less than one block.
 pub function (own state: Writer) push(samples: [i32], own output: u8[]): Result[(Writer, u8[]), pcm.AudioError] {
   let frames = pcm.validate(samples, state.format, state.limits)?;
-  return state.push_validated(samples, frames, output);
+  state.push_validated(samples, frames, output)
 }
 
 function (own state: Writer) push_validated(samples: [i32], frames: i32, own output: u8[]): Result[(Writer, u8[]), pcm.AudioError] {
@@ -265,7 +265,7 @@ function (own state: Writer) push_validated(samples: [i32], frames: i32, own out
   for i in at..samples.len() {
     pending = pending.append(samples[i]);
   }
-  return Ok((Writer { ...current, pending: pending }, bytes));
+  Ok((Writer { ...current, pending: pending }, bytes))
 }
 
 // Append the final short block to `output`, and return the STREAMINFO block with the total and digest.
@@ -273,7 +273,7 @@ pub function (own state: Writer) finish(own output: u8[]): Result[(u8[], u8[]), 
   let pending = state.pending;
   let (done, bytes) = if pending.len() > 0 { state.emit(pending, output)? } else { (state, output) };
   let header = stream_header(StreamInfo { format: done.format, frames: done.frames, min_block: done.options.block_frames, max_block: done.options.block_frames, md5: done.hash.finish() }, done.limits)?;
-  return Ok((bytes, header));
+  Ok((bytes, header))
 }
 
 pub function encode(input: [i32], format: pcm.Format, options: Options, limits: pcm.Limits): Result[u8[], pcm.AudioError] {
@@ -284,6 +284,6 @@ pub function encode(input: [i32], format: pcm.Format, options: Options, limits: 
   for i in 0..header.len() {
     complete = complete.with(i, header[i]);
   }
-  return Ok(complete);
+  Ok(complete)
 }
 ```

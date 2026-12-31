@@ -34,5 +34,5 @@ function __fern_random_bytes(n: i32): i32[] {
     i = i + 1;
   }
   let p_own: string = __raw_string(p, n);
-  return __raw_array(b);
+  __raw_array(b)
 }

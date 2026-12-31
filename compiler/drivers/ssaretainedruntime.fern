@@ -28,7 +28,7 @@ function change(text: string, old: string, replacement: string): string {
   for i in 1..parts.len() {
     out = out + replacement + parts[i];
   }
-  return out;
+  out
 }
 
 function fragment(text: string): string {
@@ -46,7 +46,7 @@ function fragment(text: string): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 function instructions(text: string, arm: bool): () {

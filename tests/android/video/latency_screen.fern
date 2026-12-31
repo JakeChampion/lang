@@ -23,7 +23,7 @@ function app_main_entry(): usize;
 function app_main(ctx: usize): usize {
   let p = ui.program(view, (own m: Model, msg: Msg): own Model => Model { lines: results(ctx), ran: true });
   let last = app.run(ctx, Model { lines: [], ran: false }, p);
-  return 0 as usize;
+  0 as usize
 }
 
 function view(m: Model, s: ui.Screen): ui.El[Msg] {
@@ -38,19 +38,19 @@ function view(m: Model, s: ui.Screen): ui.El[Msg] {
     kids = kids.append(ui.text("Take a screenshot of this screen.").colored(ui.MUTED));
   }
   kids = kids.append(ui.button(if m.ran { "Run again" } else { "Run the check" }, Run));
-  return ui.column(kids).spaced(12.0).padding_xy(20.0, 24.0).centered();
+  ui.column(kids).spaced(12.0).padding_xy(20.0, 24.0).centered()
 }
 
 function sizes(): frame.Format[] {
-  return [
+  [
     frame.Format { width: 320, height: 240 },
     frame.Format { width: 1280, height: 720 },
     frame.Format { width: 1920, height: 1080 },
-  ];
+  ]
 }
 
 function held(m: latency.Measurement): string {
-  return if m.held_all { "no frame" } else { m.inputs.to_string() };
+  if m.held_all { "no frame" } else { m.inputs.to_string() }
 }
 
 function results(ctx: usize): string[] {
@@ -74,5 +74,5 @@ function results(ctx: usize): string[] {
     }
   }
   log.warn("latency-device: done");
-  return out;
+  out
 }

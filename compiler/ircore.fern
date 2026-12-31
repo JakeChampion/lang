@@ -37,7 +37,7 @@ pub function release_entry(r: irtables.Lowered, architecture: string, debug: boo
       drop = candidate;
     }
   }
-  return ssaprepare.ReleaseEntry { counted: true, unique_drop: drop };
+  ssaprepare.ReleaseEntry { counted: true, unique_drop: drop }
 }
 
 pub function counted_release_body(r: irtables.Lowered): bool {
@@ -45,12 +45,12 @@ pub function counted_release_body(r: irtables.Lowered): bool {
   if r.n_params != 1 || n < 5 || !r.name.starts_with("__sem_release_") {
     return false;
   }
-  return r.ops[n - 5].kind_tag == ir.op_load_local(0).kind_tag && r.ops[n - 5].i32_imm == 0
+  r.ops[n - 5].kind_tag == ir.op_load_local(0).kind_tag && r.ops[n - 5].i32_imm == 0
     && r.ops[n - 4].kind_tag == ir.op_call_direct("", 1).kind_tag
     && r.ops[n - 4].str == "__fern_rc_dec" && r.ops[n - 4].i32_imm == 1
     && r.ops[n - 3].kind_tag == ir.op_drop().kind_tag
     && r.ops[n - 2].kind_tag == ir.op_const_i32(0).kind_tag && r.ops[n - 2].i32_imm == 0
-    && r.ops[n - 1].kind_tag == ir.op_return().kind_tag;
+    && r.ops[n - 1].kind_tag == ir.op_return().kind_tag
 }
 
 pub function nominal_release_drop(r: irtables.Lowered): string {
@@ -72,7 +72,7 @@ pub function nominal_release_drop(r: irtables.Lowered): string {
   if o[5].kind_tag != ir.op_drop().kind_tag || o[6].kind_tag != ir.op_end().kind_tag {
     return "";
   }
-  return o[4].str;
+  o[4].str
 }
 
 function is_array_type(t: string): bool {
@@ -80,39 +80,39 @@ function is_array_type(t: string): bool {
   if n < 2 {
     return false;
   }
-  return t.ends_with("[]");
+  t.ends_with("[]")
 }
 
 pub function is_task_runtime_fn(name: string): bool {
-  return name.starts_with("__fern_task_");
+  name.starts_with("__fern_task_")
 }
 
 pub function is_fern_helper(name: string): bool {
-  return name == "__fern_oob_abort" || name == "__fern_slice_abort" || name == "__fern_alloc_size_abort" || is_rc_helper(name)
+  name == "__fern_oob_abort" || name == "__fern_slice_abort" || name == "__fern_alloc_size_abort" || is_rc_helper(name)
     || is_release_helper(name)
-    || is_text_helper(name) || rtbytecopy.is_helper(name);
+    || is_text_helper(name) || rtbytecopy.is_helper(name)
 }
 
 // A helper name that the module defines itself is an ordinary call.
 pub function is_runtime_helper_call(name: string, s: asmcore.EmitState): bool {
-  return is_fern_helper(name) && asmcore.top_level_fn(name, s) < 0;
+  is_fern_helper(name) && asmcore.top_level_fn(name, s) < 0
 }
 
 // A compiled Fern helper that its callers enter with the arguments in
 // registers. It takes the arguments of its call in reverse order.
 pub function register_helper(name: string): bool {
-  return rtbytecopy.is_helper(name) || name == "__fern_arr_concat";
+  rtbytecopy.is_helper(name) || name == "__fern_arr_concat"
 }
 
 pub function helper_arg_index(name: string, nargs: i32, a: i32): i32 {
   if register_helper(name) {
     return nargs - 1 - a;
   }
-  return a;
+  a
 }
 
 function is_rc_helper(name: string): bool {
-  return name == "__fern_rc_inc"
+  name == "__fern_rc_inc"
     || name == "__fern_rc_dec"
     || name == "__fern_arr_share_inc"
     || name == "__fern_arr_share_dec"
@@ -128,17 +128,17 @@ function is_rc_helper(name: string): bool {
     || name == "__fern_alloc_reuse"
     || name == "__fern_rc_underflow_get"
     || name == "__fern_account_entry"
-    || name == "__fern_set_args";
+    || name == "__fern_set_args"
 }
 
 function is_release_helper(name: string): bool {
-  return name == "__fern_str_free"
+  name == "__fern_str_free"
     || name == "__fern_str_view_free"
-    || name == "__fern_str_arr_free";
+    || name == "__fern_str_arr_free"
 }
 
 function is_text_helper(name: string): bool {
-  return name == "__fern_i32_to_string"
+  name == "__fern_i32_to_string"
     || name == "__fern_u32_to_string"
     || name == "__fern_i64_to_string"
     || name == "__fern_u64_to_string"
@@ -146,7 +146,7 @@ function is_text_helper(name: string): bool {
     || name == "__fern_arr_concat"
     || name == "__fern_bytes_owned"
     || name == "__fern_bytes_range"
-    || name == "__fern_bytes_into";
+    || name == "__fern_bytes_into"
 }
 
 pub function is_c_call(name: string): bool {
@@ -164,7 +164,7 @@ pub function is_c_call(name: string): bool {
   }
   let builtin = locked_c_call(name);
   let rest = slice_unchecked(builtin, 9, builtin.len());
-  return rest == "" || rest == "_f32" || rest == "_f64";
+  rest == "" || rest == "_f32" || rest == "_f64"
 }
 
 // The suffix of a `__c_callN` shim that does not give the busy lock of a
@@ -177,7 +177,7 @@ pub function locked_c_call(name: string): string {
   if name.ends_with(UNLOCKED_C_CALL) {
     return slice_unchecked(name, 0, name.len() - UNLOCKED_C_CALL.len()).to_owned();
   }
-  return name;
+  name
 }
 
 // The shim of the C call `name` that gives no lock back. Any other name
@@ -186,7 +186,7 @@ pub function unlocked_c_call(name: string): string {
   if is_c_call(name) && name != "__c_callv" && !name.ends_with(UNLOCKED_C_CALL) {
     return name + UNLOCKED_C_CALL;
   }
-  return name;
+  name
 }
 
 // Each `__c_callN` shim, then each one with UNLOCKED_C_CALL, then `__c_callv`.
@@ -201,7 +201,7 @@ pub function c_call_shims(): string[] {
   for name in plain {
     out = out.append(name + UNLOCKED_C_CALL);
   }
-  return out.append("__c_callv");
+  out.append("__c_callv")
 }
 
 pub function ir_helper_symbol(name: string): string {
@@ -226,11 +226,11 @@ pub function ir_helper_symbol(name: string): string {
   if name == "__fern_rc_underflow_get" {
     return "__fn___fern_rc_underflow_count";
   }
-  return "__fn_" + name;
+  "__fn_" + name
 }
 
 pub function strict_ir_on(): bool {
-  return util.debug_flag("FERN_DEBUG_STRICT_IR", "FERN_STRICT_IR");
+  util.debug_flag("FERN_DEBUG_STRICT_IR", "FERN_STRICT_IR")
 }
 
 // The monotonic clock when a report needs it, and 0 otherwise.
@@ -238,13 +238,13 @@ pub function report_clock(on: bool): i64 {
   if on {
     return clock.monotonic_nanos();
   }
-  return 0i64;
+  0i64
 }
 
 pub function ssa_refuse(name: string, why: string): i32 {
   eprint("fern: error: internal: " + name + " did not lift to SSA: " + why + " — the register path is the only native emitter and every op the lowering produces must reach it");
   exit(3);
-  return 0;
+  0
 }
 
 // A search on the tag of an enum is correct only when the emitter gives the
@@ -260,19 +260,19 @@ pub function require_variant_order(name: string, ops: ir.Op[], structs: irtables
 pub function flat_arm_missing(o: ir.Op): i32 {
   eprint("fern: error: internal: emit_flat_op has no arm for op " + ir.kind_name(o.kind_tag));
   exit(3);
-  return 0;
+  0
 }
 
 pub function strict_ir_refuse(what: string): i32 {
   eprint("FERN_STRICT_IR: " + what + " — the IR path bailed here; strict mode reports the bail site rather than a whole-module refusal (#5646)");
   exit(3);
-  return 0;
+  0
 }
 
 pub function ssa_block_id_collision(name: string, id: i32): i32 {
   eprint("fern: error: internal: the SSA lift returned block " + util.i32_to_string(id) + " twice in " + name + " — one `.Lssa_` label would be written twice; this is a compiler bug (#9688)");
   exit(3);
-  return 0;
+  0
 }
 
 function defined_reg(mod: ast.Module, extra: irtables.LowerResult[]): irtables.SigReg {
@@ -286,11 +286,11 @@ function defined_reg(mod: ast.Module, extra: irtables.LowerResult[]): irtables.S
   for x in extra {
     rows = rows.append(x.name);
   }
-  return irtables.sig_reg_of(rows);
+  irtables.sig_reg_of(rows)
 }
 
 pub function flip_int_cmp_kind(id: i32): i32 {
-  return match id {
+  match id {
     37 => 39,
     39 => 37,
     38 => 40,
@@ -300,7 +300,7 @@ pub function flip_int_cmp_kind(id: i32): i32 {
     42 => 44,
     44 => 42,
     _ => id,
-  };
+  }
 }
 
 pub function scale_f64_maps_module(mod: ast.Module): ast.Module {
@@ -314,7 +314,7 @@ pub function scale_f64_maps_module(mod: ast.Module): ast.Module {
   for fd in mod.funcs {
     out = out.append(ast.FuncDecl { ...fd, body: astwalk.map_stmts(fd.body, rewrite) });
   }
-  return ast.Module { ...mod, funcs: out };
+  ast.Module { ...mod, funcs: out }
 }
 
 function stdlib_array_maps(funcs: ast.FuncDecl[]): string[] {
@@ -324,7 +324,7 @@ function stdlib_array_maps(funcs: ast.FuncDecl[]): string[] {
       names = names.append(fd.name);
     }
   }
-  return names;
+  names
 }
 
 function scale_map_call(e: ast.Expr, trusted: util.NameIndex): ast.Expr {
@@ -346,7 +346,7 @@ function scale_map_call(e: ast.Expr, trusted: util.NameIndex): ast.Expr {
       }
     }
   }
-  return e;
+  e
 }
 
 function scale_lambda_factor(lm: ast.ExprLambda): Option[ast.Expr] {
@@ -372,14 +372,14 @@ function scale_lambda_factor(lm: ast.ExprLambda): Option[ast.Expr] {
       }
     }
   }
-  return None;
+  None
 }
 
 function scale_is_param(e: ast.Expr, name: string): bool {
   if let ast.ExprIdent(id) = e {
     return id.name == name;
   }
-  return false;
+  false
 }
 
 function scale_is_f64_literal(e: ast.Expr): bool {
@@ -392,28 +392,28 @@ function scale_is_f64_literal(e: ast.Expr): bool {
     }
     return scale_is_f64_literal(u.operand);
   }
-  return false;
+  false
 }
 
 pub function lift_lambdas(mod: ast.Module): ast.Module {
-  return lift_lambdas_view(mod, []);
+  lift_lambdas_view(mod, [])
 }
 
 pub function lift_lambdas_view(mod: ast.Module, view: ast.FuncDecl[]): ast.Module {
-  return with_builtin_enums(lift.lift_lambdas_view(scale_f64_maps_module(mod), view));
+  with_builtin_enums(lift.lift_lambdas_view(scale_f64_maps_module(mod), view))
 }
 
 pub function lift_lambdas_typed(mod: ast.Module): ast.Module {
-  return with_builtin_enums(lift.lift_lambdas_typed(scale_f64_maps_module(mod)));
+  with_builtin_enums(lift.lift_lambdas_typed(scale_f64_maps_module(mod)))
 }
 
 function with_builtin_enums(lifted: ast.Module): ast.Module {
-  return ast.Module { funcs: lifted.funcs, structs: builtinenums.inject_builtin_enums(lifted.structs), imports: lifted.imports, faults: lifted.faults, enums: lifted.enums, resources: lifted.resources, exports: lifted.exports, marks: lifted.marks, impls: lifted.impls, trait_reqs: lifted.trait_reqs, trait_decls: lifted.trait_decls, substituted_consts: lifted.substituted_consts, todo_sites: lifted.todo_sites, sights: lifted.sights };
+  ast.Module { funcs: lifted.funcs, structs: builtinenums.inject_builtin_enums(lifted.structs), imports: lifted.imports, faults: lifted.faults, enums: lifted.enums, resources: lifted.resources, exports: lifted.exports, marks: lifted.marks, impls: lifted.impls, trait_reqs: lifted.trait_reqs, trait_decls: lifted.trait_decls, substituted_consts: lifted.substituted_consts, todo_sites: lifted.todo_sites, sights: lifted.sights }
 }
 
 // The fill and move kernels are needs by their own names (asmcore.need_array_helper).
 pub function all_runtime_need_roots(): string[] {
-  return util.append_all(rtbytecopy.KERNEL_NAMES, [
+  util.append_all(rtbytecopy.KERNEL_NAMES, [
     "alloc_u8", "alloc_bytes_uninit", "raw_alloc", "args", "set_args", "arr_push", "arr_push_owned", "arr_slice",
     "arr_str_join", "arr_concat", "bytes_owned", "bytes_range", "bytes_into", "byte_append", "byte_write", "byte_back", "arr_inc_elems", "arr_own_elems", "str_own", "str_borrow", "str_grow", "account", "env", "eprint", "heap", "heap_adopt", "box_free", "drop_state",
     "i32_to_string", "u32_to_string", "monotonic_ns", "now_ns", "now_unix_ms",
@@ -464,7 +464,7 @@ pub function all_runtime_need_roots(): string[] {
     "i64_to_string", "u64_to_string",
     "alloc_count", "relro_protect",
     "secondary_start",
-  ]);
+  ])
 }
 
 pub function eprint_ir_ineligible(): () {
@@ -473,20 +473,20 @@ pub function eprint_ir_ineligible(): () {
 
 // The host-call name of a cache or TLB op.
 pub function maintenance_op(name: string): bool {
-  return name.starts_with("dev_cache_") || name.starts_with("dev_tlb_");
+  name.starts_with("dev_cache_") || name.starts_with("dev_tlb_")
 }
 
 // A register that the checker knows, but that belongs to another ISA.
 pub function sysreg_refuse(name: string, isa: string): i32 {
   eprint("fern: error: the system register " + name + " does not exist on " + isa);
   exit(3);
-  return 0;
+  0
 }
 
 pub function unsupported_op_refuse(tag: i32, backend: string): string {
   eprint("fern: error: no instruction selection for IR op " + ir.kind_name(tag) + " (kind " + util.i32_to_string(tag) + ") on the " + backend + " backend — refusing to emit a silently dropped operation (#6917)");
   exit(3);
-  return "";
+  ""
 }
 
 pub function ssa_inst_refuse(kind: string, what: string, backend: string): () {
@@ -500,7 +500,7 @@ pub function lower_failed_refuse(name: string, r: irtables.LowerResult): i32 {
   }
   eprint("fern: error: " + name + " did not lower: " + r.why + " — the IR path bailed in this function and there is no AST emitter to fall back to (#8590)");
   exit(3);
-  return 0;
+  0
 }
 
 pub struct Sub {
@@ -524,21 +524,21 @@ pub struct Sub {
 
 pub function no_sub(): Sub {
   let none = ast.Module { funcs: [], structs: [], imports: [], faults: [], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
-  return Sub { bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: semrecords.no_enums(), physical_finalizers: [], physical_lent: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [] };
+  Sub { bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: semrecords.no_enums(), physical_finalizers: [], physical_lent: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [] }
 }
 
 pub function sub_lifted(sub: Sub, annotated: ast.Module): ast.Module {
   if sub.has_lifted {
     return viewerase.erase_view_module(sub.lifted);
   }
-  return lift_lambdas(annotated);
+  lift_lambdas(annotated)
 }
 
 pub function with_records(mod: ast.Module, sub: Sub): ast.Module {
   if sub.records.len() == 0 {
     return mod;
   }
-  return ast.Module { ...mod, structs: irtables.replaced_decls(mod.structs, sub.records) };
+  ast.Module { ...mod, structs: irtables.replaced_decls(mod.structs, sub.records) }
 }
 
 pub function produced(bodies: irtables.LowerResult[], i: i32, fd: ast.FuncDecl): irtables.LowerResult {
@@ -547,7 +547,7 @@ pub function produced(bodies: irtables.LowerResult[], i: i32, fd: ast.FuncDecl):
   }
   eprint("fern: error: internal: no typed body for " + parser.decl_key(fd) + " — every declaration the emit reads is produced by the typed lowering or refused before it");
   exit(3);
-  return bodies[0];
+  bodies[0]
 }
 
 pub struct Lowered {
@@ -590,7 +590,7 @@ pub function gate(mod: ast.Module, sub: Sub): Option[Lowered] {
     origins = origins.append(physicalbody.origin_at(sub.physical_origins.extra, i));
     i += 1;
   }
-  return Some(Lowered { cache: cache, physical: physicalbody.Collection { producers: sub.physical_origins.producers, rows: origins } });
+  Some(Lowered { cache: cache, physical: physicalbody.Collection { producers: sub.physical_origins.producers, rows: origins } })
 }
 
 pub struct Gated {
@@ -604,7 +604,7 @@ pub function gate_program(lifted: ast.Module, sub: Sub): Option[Gated] {
   let im = with_records(returninfer.infer_ret_types_module(lifted), sub);
   let stab = irtables.struct_tab(im.structs, im.enums);
   let g = match gate(im, sub) { Some(g) => g, None => { return None; } };
-  return Some(Gated { im: im, stab: stab, cache: g.cache, physical: g.physical });
+  Some(Gated { im: im, stab: stab, cache: g.cache, physical: g.physical })
 }
 
 pub struct Units { mods: ast.Module[], caches: irtables.LowerResult[][], loose: ast.FuncDecl[], physical: physicalbody.Collection[] }
@@ -645,7 +645,7 @@ pub function split_units(g: Gated, parts: ast.Module[], entry: i32): Units {
       loose = loose.append(g.im.funcs[i]);
     }
   }
-  return Units { mods: mods, caches: caches, loose: loose, physical: physical };
+  Units { mods: mods, caches: caches, loose: loose, physical: physical }
 }
 
 function declared_owners(g: Gated, parts: ast.Module[]): i32[] {
@@ -670,7 +670,7 @@ function declared_owners(g: Gated, parts: ast.Module[]): i32[] {
     }
     owner = owner.append(at - 1);
   }
-  return owner;
+  owner
 }
 
 function unit_owners(g: Gated, declared: i32[], entry: i32): i32[] {
@@ -716,13 +716,13 @@ function unit_owners(g: Gated, declared: i32[], entry: i32): i32[] {
     }
     i += 1;
   }
-  return owner;
+  owner
 }
 
 pub struct UnitKeys { sighashes: string[], facts: modloader.FactHashes, view: string }
 
 pub function no_unit_keys(): UnitKeys {
-  return UnitKeys { sighashes: [], facts: modloader.FactHashes { per_mod: [], global: "" }, view: "" };
+  UnitKeys { sighashes: [], facts: modloader.FactHashes { per_mod: [], global: "" }, view: "" }
 }
 
 pub function unit_keys(u: Units, stab: irtables.StructTab, contracts: string[]): UnitKeys {
@@ -732,7 +732,7 @@ pub function unit_keys(u: Units, stab: irtables.StructTab, contracts: string[]):
   }
   let fh = modloader.module_fact_hashes(sigmods, contracts);
   let loose = modloader.module_sig_string(ast.Module { ...sigmods[0], funcs: u.loose });
-  return UnitKeys { sighashes: modloader.fact_sig_hashes(sigmods, fh), facts: fh, view: util.hash_key(loose + struct_table_text(stab.decls)) };
+  UnitKeys { sighashes: modloader.fact_sig_hashes(sigmods, fh), facts: fh, view: util.hash_key(loose + struct_table_text(stab.decls)) }
 }
 
 pub function unit_cache_key(parts: flatten.PerModule[], u: Units, k: UnitKeys, idx: i32, src_hash: string, extra: string[], lo: i32, hi: i32): string {
@@ -747,7 +747,7 @@ pub function unit_cache_key(parts: flatten.PerModule[], u: Units, k: UnitKeys, i
   if key.len() == 0 {
     return "";
   }
-  return key + "|ir" + lowered_digest(u.caches[idx]) + ":" + k.view + "|runtime=counted-string-views-2,wasm-string-box-1,tagged-array-views-1,writer-byte-views-1,byte-consumer-ops-379-3,xattr-bytes-377-1,fsstat-type-name-1";
+  key + "|ir" + lowered_digest(u.caches[idx]) + ":" + k.view + "|runtime=counted-string-views-2,wasm-string-box-1,tagged-array-views-1,writer-byte-views-1,byte-consumer-ops-379-3,xattr-bytes-377-1,fsstat-type-name-1"
 }
 
 function struct_table_text(structs: ast.StructDecl[]): string {
@@ -767,7 +767,7 @@ function struct_table_text(structs: ast.StructDecl[]): string {
     }
     parts = parts.append("}");
   }
-  return util.str_join_chunks(parts);
+  util.str_join_chunks(parts)
 }
 
 function list_text(xs: string[]): string {
@@ -775,7 +775,7 @@ function list_text(xs: string[]): string {
   for x in xs {
     parts = parts.append(x + ",");
   }
-  return util.str_join_chunks(parts);
+  util.str_join_chunks(parts)
 }
 
 pub function lowered_digest(cache: irtables.LowerResult[]): string {
@@ -793,7 +793,7 @@ pub function lowered_digest(cache: irtables.LowerResult[]): string {
     d = util.roll_words(util.roll_words(util.roll_words(util.roll_words(util.roll_words(util.roll_words(d, r.arr_slots), r.i64_slots), r.f64_slots), r.v128_slots), r.f32_params), r.str_slots);
     d = source_digest(d, r.source_positions);
   }
-  return util.digest_text(d);
+  util.digest_text(d)
 }
 
 function source_digest(d: i64, source: sourcepos.SourceInfo): i64 {
@@ -810,7 +810,7 @@ function source_digest(d: i64, source: sourcepos.SourceInfo): i64 {
   for row in source.inlined {
     d = util.roll_text(util.roll_wide(d, sourcepos.pack(row.call)), row.name);
   }
-  return d;
+  d
 }
 
 function digest_flags(x: bool, y: bool): i32 {
@@ -821,11 +821,11 @@ function digest_flags(x: bool, y: bool): i32 {
   if y {
     v += 2;
   }
-  return v;
+  v
 }
 
 function inline_leaf_ops(): i32 {
-  return 16;
+  16
 }
 
 // A function that lends its result stays a call: the certifier reads the
@@ -871,7 +871,7 @@ pub function inline_tiny_leaves(mod: ast.Module, cache: irtables.LowerResult[], 
     }
     out = out.append(r);
   }
-  return cull_spliced_leaves(mod, out, names, at);
+  cull_spliced_leaves(mod, out, names, at)
 }
 
 function cull_spliced_leaves(mod: ast.Module, cache: irtables.LowerResult[], names: string[], at: i32[]): irtables.LowerResult[] {
@@ -906,12 +906,12 @@ function cull_spliced_leaves(mod: ast.Module, cache: irtables.LowerResult[], nam
       out = out.with(at[k], irtables.LowerResult { ...out[at[k]], superseded: true });
     }
   }
-  return out;
+  out
 }
 
 pub function body_for_emit(name: string, r: irtables.LowerResult): irtables.Lowered {
   lower_failed_refuse(name, r);
-  return match irtables.body_payload(r) { Some(body) => body, None => { eprint("fern: error: internal: superseded body reached emission: " + name); exit(3); } };
+  match irtables.body_payload(r) { Some(body) => body, None => { eprint("fern: error: internal: superseded body reached emission: " + name); exit(3); } }
 }
 
 function inline_leaf(fd: ast.FuncDecl, r: irtables.LowerResult): bool {
@@ -945,14 +945,14 @@ function inline_leaf(fd: ast.FuncDecl, r: irtables.LowerResult): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 struct Spliced { r: irtables.LowerResult, changed: bool, budget: i32 }
 
 // A direct call from `self` to a leaf of `reg`.
 function leaf_call(o: ir.Op, self: string, reg: irtables.SigReg): bool {
-  return o.kind_tag == ir.K_CALL_DIRECT && o.str != self && irtables.sig_reg_has_exact(reg, o.str);
+  o.kind_tag == ir.K_CALL_DIRECT && o.str != self && irtables.sig_reg_has_exact(reg, o.str)
 }
 
 function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigReg, at: i32[], cache: irtables.LowerResult[], budget: i32): Spliced {
@@ -1036,7 +1036,7 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
     changed = true;
     after_leaf = true;
   }
-  return Spliced { r: irtables.LowerResult { ...typed, ops: out, n_locals: n_locals, source_positions: source }, changed: changed, budget: budget };
+  Spliced { r: irtables.LowerResult { ...typed, ops: out, n_locals: n_locals, source_positions: source }, changed: changed, budget: budget }
 }
 
 // `r` with the classes of the locals of a leaf spliced at `base`, and of `ret`,
@@ -1052,7 +1052,7 @@ function with_leaf_slots(r: irtables.LowerResult, leaf: irtables.LowerResult, ba
   } else if leaf.result_kind == valueclass.Lane {
     v128s = v128s.append(ret);
   }
-  return irtables.LowerResult { ...r, i64_slots: i64s, f64_slots: f64s, v128_slots: v128s };
+  irtables.LowerResult { ...r, i64_slots: i64s, f64_slots: f64s, v128_slots: v128s }
 }
 
 function moved_slots(to: i32[], slots: i32[], base: i32): i32[] {
@@ -1060,7 +1060,7 @@ function moved_slots(to: i32[], slots: i32[], base: i32): i32[] {
   for s in slots {
     out = out.append(base + s);
   }
-  return out;
+  out
 }
 
 // The ops that push the zero of the class of local `z`.
@@ -1074,7 +1074,7 @@ function slot_zero(r: irtables.LowerResult, z: i32): ir.Op[] {
   if util.index_of_i32(r.v128_slots, z) >= 0 {
     return [ir.op_const_f64(0.0), ir.op_lane("vsplat", 64)];
   }
-  return [ir.op_const_i32(0)];
+  [ir.op_const_i32(0)]
 }
 
 // `out` with the body of the inlined call `scope`.
@@ -1082,7 +1082,7 @@ function with_scoped(own out: ir.Op[], body: ir.Op[], scope: i32): ir.Op[] {
   for op in body {
     out = out.append(if op.source == 0i64 { op } else { ir.Op { ...op, source: sourcepos.rescoped(op.source, scope) } });
   }
-  return out;
+  out
 }
 
 // A call_word after a spliced leaf reads the local that the leaf's ret_word
@@ -1092,12 +1092,12 @@ function leaf_word(o: ir.Op, captured: i32): ir.Op {
   if captured >= 0 {
     return ir.op_load_local(captured);
   }
-  return if o.width == 64 { ir.op_const_i64(0i64) } else { ir.op_const_i32(0) };
+  if o.width == 64 { ir.op_const_i64(0i64) } else { ir.op_const_i32(0) }
 }
 
 // A call whose result words the call_word ops after it read.
 function word_call(k: i32): bool {
-  return k == ir.K_CALL_DIRECT || k == ir.K_CALL_INDIRECT || k == ir.K_CALL_CLOSURE_DIRECT || k == ir.K_DYN_DISPATCH;
+  k == ir.K_CALL_DIRECT || k == ir.K_CALL_INDIRECT || k == ir.K_CALL_CLOSURE_DIRECT || k == ir.K_DYN_DISPATCH
 }
 
 function captured_leaf_word(o: ir.Op, words: i32[], scalar_words: i32[]): i32 {
@@ -1107,7 +1107,7 @@ function captured_leaf_word(o: ir.Op, words: i32[], scalar_words: i32[]): i32 {
   if o.width == 64 {
     return scalar_words[o.i32_imm];
   }
-  return words[o.i32_imm];
+  words[o.i32_imm]
 }
 
 function spliced_scope_depth(k: i32, depth: i32): i32 {
@@ -1117,7 +1117,7 @@ function spliced_scope_depth(k: i32, depth: i32): i32 {
   if k == ir.K_END {
     return depth - 1;
   }
-  return depth;
+  depth
 }
 
 struct SpliceBody { ops: ir.Op[], words: i32[], scalar_words: i32[] }
@@ -1150,7 +1150,7 @@ function splice_leaf_body(leaf: irtables.LowerResult, base: i32, ret: i32, words
       out = out.append(b);
     }
   }
-  return SpliceBody { ops: out, words: words, scalar_words: scalar_words };
+  SpliceBody { ops: out, words: words, scalar_words: scalar_words }
 }
 
 // refuse_claims stops an emit the typed lowering refused; the CLI reports
@@ -1171,7 +1171,7 @@ pub function fip_claim_diags(funcs: ast.FuncDecl[], bodies: irtables.LowerResult
     }
     i += 1;
   }
-  return diags;
+  diags
 }
 
 function fn_fip_claim_diags(fn: ast.FuncDecl, r: irtables.LowerResult, acc: util.Diag[]): util.Diag[] {
@@ -1183,5 +1183,5 @@ function fn_fip_claim_diags(fn: ast.FuncDecl, r: irtables.LowerResult, acc: util
   for p in res.problems {
     out = out.append(util.Diag { related: [], length: 0, code: p.kind, message: p.msg, line: fn.line, col: fn.col, fix: None });
   }
-  return out;
+  out
 }

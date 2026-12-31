@@ -25,11 +25,11 @@ function audio_elapsed(origin: i64, position: i64, rate: i32): Result[i64, frame
   if origin < 0i64 || position < origin || rate <= 0 {
     return Err(frame.Header);
   }
-  return match sample_time.rescale(position - origin, 1000000u32, rate as u32) {
+  match sample_time.rescale(position - origin, 1000000u32, rate as u32) {
     Ok(value) => Ok(value),
     Err(pcm.Limit) => Err(frame.Limit),
     _ => Err(frame.Header),
-  };
+  }
 }
 
 pub function from_audio(origin: AudioOrigin, frame_position: i64, sample_rate: i32, monotonic_ns: i64): Result[Clock, frame.VideoError] {
@@ -40,14 +40,14 @@ pub function from_audio(origin: AudioOrigin, frame_position: i64, sample_rate: i
   let Some(media) = origin.media_us +? elapsed else {
     return Err(frame.Limit);
   };
-  return start(media, monotonic_ns);
+  start(media, monotonic_ns)
 }
 
 pub function start(media_us: i64, monotonic_ns: i64): Result[Clock, frame.VideoError] {
   if media_us < 0i64 || monotonic_ns < 0i64 {
     return Err(frame.Header);
   }
-  return Ok(Clock { media_us: media_us, monotonic_ns: monotonic_ns, paused_ns: 0i64, paused: false });
+  Ok(Clock { media_us: media_us, monotonic_ns: monotonic_ns, paused_ns: 0i64, paused: false })
 }
 
 pub function (clock: Clock) deadline(media_us: i64): Result[i64, frame.VideoError] {
@@ -66,7 +66,7 @@ pub function (clock: Clock) deadline(media_us: i64): Result[i64, frame.VideoErro
   if result < 0i64 {
     return Err(frame.Limit);
   }
-  return Ok(result);
+  Ok(result)
 }
 
 pub function (clock: Clock) position(now_ns: i64): Result[i64, frame.VideoError] {
@@ -78,7 +78,7 @@ pub function (clock: Clock) position(now_ns: i64): Result[i64, frame.VideoError]
   let Some(result) = clock.media_us +? delta else {
     return Err(frame.Limit);
   };
-  return Ok(result);
+  Ok(result)
 }
 
 pub function (clock: Clock) pause(now_ns: i64): Result[Clock, frame.VideoError] {
@@ -88,7 +88,7 @@ pub function (clock: Clock) pause(now_ns: i64): Result[Clock, frame.VideoError] 
   if now_ns < clock.monotonic_ns {
     return Err(frame.Header);
   }
-  return Ok(Clock { ...clock, paused: true, paused_ns: now_ns });
+  Ok(Clock { ...clock, paused: true, paused_ns: now_ns })
 }
 
 pub function (clock: Clock) resume(now_ns: i64): Result[Clock, frame.VideoError] {
@@ -101,6 +101,6 @@ pub function (clock: Clock) resume(now_ns: i64): Result[Clock, frame.VideoError]
   let Some(anchor) = clock.monotonic_ns +? (now_ns - clock.paused_ns) else {
     return Err(frame.Limit);
   };
-  return Ok(Clock { ...clock, monotonic_ns: anchor, paused: false });
+  Ok(Clock { ...clock, monotonic_ns: anchor, paused: false })
 }
 ```

@@ -109,5 +109,5 @@ function main(): i32 {
   if variant >= 2 && allocations != 0i64 {
     return 1;
   }
-  return 0;
+  0
 }

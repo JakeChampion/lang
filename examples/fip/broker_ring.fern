@@ -29,7 +29,7 @@ pub struct Broker {
 
 @noinline
 function no_topic(): i32 {
-  return -1;
+  -1
 }
 
 pub function new_broker(topics: i32, subscribers: i32, pool: i32, queue_capacity: i32): Option[Broker] {
@@ -60,17 +60,17 @@ pub function new_broker(topics: i32, subscribers: i32, pool: i32, queue_capacity
   let Some(empty_queue) = bounded_ring.new_ring(1, -1) else {
     return None;
   };
-  return Some(Broker {
+  Some(Broker {
     topics: topics, subscribers: subscribers, queue_capacity: queue_capacity,
     slots: slots, empty: empty, free: free, free_count: pool,
     phase: __alloc_i32(pool), refs: __alloc_i32(pool),
     queues: queues, empty_queue: empty_queue, leases: leases, lease_slots: lease_slots,
     producer: empty, producer_slot: -1, serial: 0i64, status: 0, result_slot: -1,
-  });
+  })
 }
 
 pub fip function result(own b: Broker, status: i32, slot: i32): Broker {
-  return Broker { ...b, status: status, result_slot: slot };
+  Broker { ...b, status: status, result_slot: slot }
 }
 
 pub fip function recipients(b: Broker, topic: i32): i32 {
@@ -82,19 +82,19 @@ pub fip function recipients(b: Broker, topic: i32): i32 {
     }
     s += 1;
   }
-  return total;
+  total
 }
 
 pub fip function slot_message(b: Broker, slot: i32): Message {
-  return b.slots[slot];
+  b.slots[slot]
 }
 
 pub fip function producer_message(b: Broker): Message {
-  return b.producer;
+  b.producer
 }
 
 pub fip function subscriber_queue(b: Broker, subscriber: i32): bounded_ring.Ring[i32] {
-  return b.queues[subscriber];
+  b.queues[subscriber]
 }
 
 pub fip function reserve(own b: Broker, topic: i32, payload: i64): Broker {
@@ -120,10 +120,10 @@ pub fip function reserve(own b: Broker, topic: i32, payload: i64): Broker {
   message = Message { ...message, serial: b.serial + 1i64 };
   message = Message { ...message, payload: payload };
   b = Broker { ...b, phase: b.phase.with(slot, 1) };
-  return Broker {
+  Broker {
     ...b, producer: message, producer_slot: slot,
     serial: b.serial + 1i64, free_count: b.free_count - 1, status: 0, result_slot: slot,
-  };
+  }
 }
 
 pub fip function cancel(own b: Broker): Broker {
@@ -136,7 +136,7 @@ pub fip function cancel(own b: Broker): Broker {
   b = Broker { ...b, slots: b.slots.with(slot, message) };
   b = Broker { ...b, phase: b.phase.with(slot, 0) };
   b = Broker { ...b, free: b.free.with(b.free_count, slot) };
-  return Broker { ...b, free_count: b.free_count + 1, producer_slot: -1, status: 0, result_slot: slot };
+  Broker { ...b, free_count: b.free_count + 1, producer_slot: -1, status: 0, result_slot: slot }
 }
 
 pub fip function queues_fit(b: Broker, topic: i32): bool {
@@ -147,7 +147,7 @@ pub fip function queues_fit(b: Broker, topic: i32): bool {
     }
     s += 1;
   }
-  return true;
+  true
 }
 
 pub fip function enqueue(own b: Broker, slot: i32, topic: i32): Broker {
@@ -164,7 +164,7 @@ pub fip function enqueue(own b: Broker, slot: i32, topic: i32): Broker {
     s += 1;
   }
   b = Broker { ...b, refs: b.refs.with(slot, count) };
-  return b;
+  b
 }
 
 pub fip function publish(own b: Broker): Broker {
@@ -181,7 +181,7 @@ pub fip function publish(own b: Broker): Broker {
   b = Broker { ...b, slots: b.slots.with(slot, message) };
   b = enqueue(b, slot, topic);
   b = Broker { ...b, phase: b.phase.with(slot, 2) };
-  return Broker { ...b, producer_slot: -1, status: 0, result_slot: slot };
+  Broker { ...b, producer_slot: -1, status: 0, result_slot: slot }
 }
 
 pub fip function consume(own b: Broker, subscriber: i32): Broker {
@@ -201,14 +201,14 @@ pub fip function consume(own b: Broker, subscriber: i32): Broker {
   b = Broker { ...b, queues: b.queues.with(subscriber, q) };
   b = Broker { ...b, leases: b.leases.with(subscriber, b.slots[slot]) };
   b = Broker { ...b, lease_slots: b.lease_slots.with(subscriber, slot) };
-  return result(b, 0, slot);
+  result(b, 0, slot)
 }
 
 pub fip function message(b: Broker, subscriber: i32): Message {
   if subscriber < 0 || subscriber >= b.subscribers || b.lease_slots[subscriber] < 0 {
     return b.empty;
   }
-  return b.leases[subscriber];
+  b.leases[subscriber]
 }
 
 pub fip function acknowledge(own b: Broker, subscriber: i32, serial: i64): Broker {
@@ -231,5 +231,5 @@ pub fip function acknowledge(own b: Broker, subscriber: i32, serial: i64): Broke
     b = Broker { ...b, free: b.free.with(b.free_count, slot) };
     b = Broker { ...b, free_count: b.free_count + 1 };
   }
-  return result(b, 0, slot);
+  result(b, 0, slot)
 }

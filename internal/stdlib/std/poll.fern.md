@@ -59,7 +59,7 @@ function main(): i32 {
 // The index of the first ready token of `tokens`, or a negative number when
 // none is ready after `timeout_ms` milliseconds. A negative time has no end.
 pub function wait(tokens: i32[], timeout_ms: i32): i32 {
-  return poll(tokens, timeout_ms);
+  poll(tokens, timeout_ms)
 }
 ```
 
@@ -82,7 +82,7 @@ pub function timer(ms: i32): Source {
 
 // A source that is ready when the socket `fd` has data or a connection.
 pub function socket(fd: i32): Source {
-  return Source { token: tcp_pollable(fd), owned: target_os() == "wasi" || target_os() == "wasi-http" };
+  Source { token: tcp_pollable(fd), owned: target_os() == "wasi" || target_os() == "wasi-http" }
 }
 
 // Releases the token. True when there was nothing to release, or when the host

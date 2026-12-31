@@ -13,7 +13,7 @@ function canvas(width: i32, height: i32, light: i32): vision.Gray {
   for i in 0..width * height {
     pixels = pixels.with(i, light as u8);
   }
-  return vision.Gray { width: width, height: height, pixels: pixels };
+  vision.Gray { width: width, height: height, pixels: pixels }
 }
 
 // Where a symbol is in a picture. The middle of the symbol is at (cx, cy).
@@ -26,14 +26,14 @@ struct Place { cx: f64, cy: f64, degrees: f64, scale: f64, height: f64, dark: i3
 // pixels below the middle of a symbol at `p`.
 function point(p: Place, u: f64, v: f64): (f64, f64) {
   let a = p.degrees * 3.141592653589793 / 180.0;
-  return (p.cx + u * a.cos() - v * a.sin(), p.cy + u * a.sin() + v * a.cos());
+  (p.cx + u * a.cos() - v * a.sin(), p.cy + u * a.sin() + v * a.cos())
 }
 
 // The top left, top right, bottom right and bottom left corner of a symbol
 // of `modules` modules at `p`.
 function corners_of(p: Place, modules: i32): (f64, f64)[] {
   let half = modules as f64 * p.scale / 2.0;
-  return [point(p, -half, -p.height / 2.0), point(p, half, -p.height / 2.0), point(p, half, p.height / 2.0), point(p, -half, p.height / 2.0)];
+  [point(p, -half, -p.height / 2.0), point(p, half, -p.height / 2.0), point(p, half, p.height / 2.0), point(p, -half, p.height / 2.0)]
 }
 
 // The count of the 2 by 2 samples of a pixel that are in a bar. The middle
@@ -50,7 +50,7 @@ function covered(bars: [bool], p: Place, u: f64, v: f64, ca: f64, sa: f64): i32 
       count += 1;
     }
   }
-  return count;
+  count
 }
 
 // Draws the bars `bars` at `p`. Each pixel is the mean of 2 by 2 samples.
@@ -78,16 +78,16 @@ function draw(c: vision.Gray, bars: [bool], p: Place): vision.Gray {
       }
     }
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // The bars of the symbol of `text`. A text that does not encode gives no
 // bars, which no test reads.
 function bars_of(kind: barcode.Kind, text: string): bool[] {
-  return match barcode.encode(kind, text) {
+  match barcode.encode(kind, text) {
     Ok(w) => barcode.modules(w),
     Err(_) => [],
-  };
+  }
 }
 
 // Multiplies the brightness by a factor that goes from `from` percent in
@@ -101,7 +101,7 @@ function shade(c: vision.Gray, from: i32): vision.Gray {
       pixels = pixels.with(at, (pixels[at] as i32 * percent / 100) as u8);
     }
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // Adds noise in the range from -reach to reach, with more values near 0.
@@ -117,7 +117,7 @@ function noise(c: vision.Gray, reach: i32, seed: i64): vision.Gray {
     let value = pixels[at] as i32 + (sum - 2046) * reach / 2046;
     pixels = pixels.with(at, value.max(0).min(255) as u8);
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // Each pixel becomes the mean of the 3 by 3 pixels around it, with more
@@ -133,7 +133,7 @@ function blur(c: vision.Gray): vision.Gray {
   for at in c.width..c.width * (c.height - 1) {
     pixels = pixels.with(at, ((rows[at - c.width] as i32 + 2 * (rows[at] as i32) + rows[at + c.width] as i32 + 2) / 4) as u8);
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // The kind and the text of each symbol, with `|` between two symbols.
@@ -142,19 +142,19 @@ function texts(found: [scan.Symbol]): string {
   for s in found {
     out = out.append(f"{s.reading.kind.name()} {s.reading.text}");
   }
-  return out.join(" | ");
+  out.join(" | ")
 }
 
 // A symbol of each kind, with what the scanner gives for it.
 function samples(): (barcode.Kind, string, string)[] {
-  return [
+  [
     (barcode.Kind.Ean13, "590123412345", "EAN-13 5901234123457"),
     (barcode.Kind.Ean8, "9638507", "EAN-8 96385074"),
     (barcode.Kind.UpcA, "72527273070", "UPC-A 725272730706"),
     (barcode.Kind.UpcE, "0123456", "UPC-E 01234565"),
     (barcode.Kind.Code128, "Fern 128", "Code 128 Fern 128"),
     (barcode.Kind.Code39, "FERN-39", "Code 39 FERN-39"),
-  ];
+  ]
 }
 
 // The largest distance from a corner of `s` to the corner in `want`. A
@@ -175,7 +175,7 @@ function corner_error(s: scan.Symbol, want: [(f64, f64)], inside: f64): f64 {
     let off = if along < 0.0 { -along } else { (along - inside).max(0.0) };
     worst = worst.max(off).max(across.abs());
   }
-  return worst;
+  worst
 }
 
 // The level of each block of 32 samples is the middle of the darkest and
@@ -187,7 +187,7 @@ function line_of(parts: [(i32, i32)]): u8[] {
       out = out.append(light as u8);
     }
   }
-  return out;
+  out
 }
 
 function shown(runs: [f64]): string {
@@ -195,12 +195,12 @@ function shown(runs: [f64]): string {
   for r in runs {
     out = out.append(r.to_string());
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function test_runs(): test.TestOutcome {
   let v = line_of([(40, 200), (10, 20), (10, 200), (20, 20), (40, 200)]);
-  return test.assert_eq(shown(scan.runs(v, 24)), "39.5 10 10 20 39.5");
+  test.assert_eq(shown(scan.runs(v, 24)), "39.5 10 10 20 39.5")
 }
 
 // The level is 120. The edge is where a straight line from one sample to
@@ -208,13 +208,13 @@ function test_runs(): test.TestOutcome {
 // light, and the edge is on it.
 function test_runs_part_of_a_pixel(): test.TestOutcome {
   let v = line_of([(40, 220), (1, 60), (9, 20), (1, 120), (39, 220)]);
-  return test.assert_eq(shown(scan.runs(v, 24)), "39.625 10.375 39");
+  test.assert_eq(shown(scan.runs(v, 24)), "39.625 10.375 39")
 }
 
 function test_runs_dark_first(): test.TestOutcome {
   let v = line_of([(10, 20), (30, 200), (10, 20), (30, 200)]);
   let dark_last = line_of([(30, 200), (10, 20)]);
-  return test.assert_eq(f"{shown(scan.runs(v, 24))} / {shown(scan.runs(dark_last, 24))}", "0 9.5 30 10 29.5 / 29.5 9.5");
+  test.assert_eq(f"{shown(scan.runs(v, 24))} / {shown(scan.runs(dark_last, 24))}", "0 9.5 30 10 29.5 / 29.5 9.5")
 }
 
 // A bar at the start of the line that is wider than two blocks. Its first
@@ -223,14 +223,14 @@ function test_runs_dark_first(): test.TestOutcome {
 function test_runs_wide_first(): test.TestOutcome {
   let dark = line_of([(80, 20), (20, 200), (20, 20), (40, 200)]);
   let light = line_of([(80, 200), (20, 20), (20, 200), (40, 20)]);
-  return test.assert_eq(f"{shown(scan.runs(dark, 24))} / {shown(scan.runs(light, 24))}", "0 79.5 20 20 39.5 / 79.5 20 20 39.5");
+  test.assert_eq(f"{shown(scan.runs(dark, 24))} / {shown(scan.runs(light, 24))}", "0 79.5 20 20 39.5 / 79.5 20 20 39.5")
 }
 
 function test_runs_contrast(): test.TestOutcome {
   let flat = line_of([(100, 90)]);
   let low = line_of([(40, 120), (10, 100), (50, 120)]);
   let got = f"{shown(scan.runs(flat, 24))} / {shown(scan.runs(low, 24))} / {shown(scan.runs(low, 20))} / {shown(scan.runs(low, 21))} / {shown(scan.runs([], 24))} / {shown(scan.runs(line_of([(1, 7)]), 24))}";
-  return test.assert_eq(got, "99 / 99 / 39.5 10 49.5 / 99 / -1 / 0");
+  test.assert_eq(got, "99 / 99 / 39.5 10 49.5 / 99 / -1 / 0")
 }
 
 // The light changes along the line, so one level for the line does not
@@ -251,7 +251,7 @@ function test_runs_light(): test.TestOutcome {
   }
   // Each half has 10 bars and 9 spaces of 4 samples. The step of the light
   // in the middle makes one more dark run.
-  return test.assert_eq(f"{got.len()} {fours}", "43 38");
+  test.assert_eq(f"{got.len()} {fours}", "43 38")
 }
 
 // A line of many samples has an edge at the end of a group of 16 samples
@@ -266,7 +266,7 @@ function test_runs_long(): test.TestOutcome {
     want = want.append(if i == 0 || i == 39 { f"{count - 1}.5" } else { count.to_string() });
   }
   let got = shown(scan.runs(line_of(parts), 24));
-  return test.assert_eq(got, want.join(" "));
+  test.assert_eq(got, want.join(" "))
 }
 
 // Two blocks that are adjacent can have different levels. The sample 63 is
@@ -275,7 +275,7 @@ function test_runs_long(): test.TestOutcome {
 // middle of them.
 function test_runs_two_levels(): test.TestOutcome {
   let v = line_of([(32, 250), (32, 100), (32, 120), (16, 120), (16, 20), (32, 120)]);
-  return test.assert_eq(shown(scan.runs(v, 24)), "31.5 32 48 16 31.5");
+  test.assert_eq(shown(scan.runs(v, 24)), "31.5 32 48 16 31.5")
 }
 
 // A dark run stops where the line has no more contrast.
@@ -283,7 +283,7 @@ function test_runs_dark_to_flat(): test.TestOutcome {
   let even = line_of([(48, 250), (112, 20)]);
   // The edge is where the brightness crosses the last level, which is 135.
   let rise = line_of([(16, 250), (16, 20), (32, 130), (64, 150)]);
-  return test.assert_eq(f"{shown(scan.runs(even, 24))} / {shown(scan.runs(rise, 24))}", "47.5 48 63.5 / 15.5 47.75 63.75");
+  test.assert_eq(f"{shown(scan.runs(even, 24))} / {shown(scan.runs(rise, 24))}", "47.5 48 63.5 / 15.5 47.75 63.75")
 }
 
 // With no thin bar, the peaks and the valleys give the runs of the levels.
@@ -291,7 +291,7 @@ function test_fine_runs(): test.TestOutcome {
   let v = line_of([(40, 200), (10, 20), (10, 200), (20, 20), (40, 200)]);
   let dark_first = line_of([(10, 20), (30, 200), (10, 20), (30, 200)]);
   let got = f"{shown(scan.fine_runs(v, 24))} / {shown(scan.fine_runs(dark_first, 24))} / {shown(scan.fine_runs(line_of([(100, 90)]), 24))}";
-  return test.assert_eq(got, "39.5 10 10 20 39.5 / 0 9.5 30 10 29.5 / 99");
+  test.assert_eq(got, "39.5 10 10 20 39.5 / 0 9.5 30 10 29.5 / 99")
 }
 
 // A bar of one sample between two spaces is not as dark as a wide bar, and
@@ -299,13 +299,13 @@ function test_fine_runs(): test.TestOutcome {
 // One level for the block does not find them.
 function test_fine_runs_thin(): test.TestOutcome {
   let v = line_of([(40, 220), (1, 130), (3, 220), (10, 20), (1, 110), (10, 20), (40, 220)]);
-  return test.assert_eq(f"{shown(scan.runs(v, 24))} / {shown(scan.fine_runs(v, 24))}", "43.5 21 39.5 / 39.5 1 3 10 1 10 39.5");
+  test.assert_eq(f"{shown(scan.runs(v, 24))} / {shown(scan.fine_runs(v, 24))}", "43.5 21 39.5 / 39.5 1 3 10 1 10 39.5")
 }
 
 // A change of less than an eighth of the contrast is no peak and no valley.
 function test_fine_runs_noise(): test.TestOutcome {
   let v = line_of([(40, 220), (1, 200), (3, 220), (10, 20), (1, 40), (10, 20), (40, 220)]);
-  return test.assert_eq(shown(scan.fine_runs(v, 24)), "43.5 21 39.5");
+  test.assert_eq(shown(scan.fine_runs(v, 24)), "43.5 21 39.5")
 }
 
 // A grey label between two light surfaces. The label is light for its
@@ -314,13 +314,13 @@ function test_fine_runs_noise(): test.TestOutcome {
 function test_fine_runs_label(): test.TestOutcome {
   let label = line_of([(30, 220), (20, 150), (4, 100), (4, 150), (4, 100), (20, 150), (30, 220)]);
   let short = line_of([(45, 220), (5, 150), (4, 100), (4, 150), (4, 100), (5, 150), (45, 220)]);
-  return test.assert_eq(f"{shown(scan.fine_runs(label, 24))} / {shown(scan.fine_runs(short, 24))}", "49.5 4 4 4 49.5 / 44.857142857142854 8.642857142857146 4 8.642857142857139 44.85714285714286");
+  test.assert_eq(f"{shown(scan.fine_runs(label, 24))} / {shown(scan.fine_runs(short, 24))}", "49.5 4 4 4 49.5 / 44.857142857142854 8.642857142857146 4 8.642857142857139 44.85714285714286")
 }
 
 function test_contrast(): test.TestOutcome {
   let flat = canvas(200, 100, 128);
   let got = [scan.contrast(flat), scan.contrast(noise(flat, 12, 5i64)), scan.contrast(noise(flat, 25, 5i64)), scan.contrast(noise(flat, 60, 5i64)), scan.contrast(canvas(1, 1, 9)), scan.contrast(canvas(1, 300, 9))];
-  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "24 24 48 96 24 24");
+  test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "24 24 48 96 24 24")
 }
 
 function test_upright(): test.TestOutcome {
@@ -340,7 +340,7 @@ function test_upright(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_rotations(): test.TestOutcome {
@@ -360,7 +360,7 @@ function test_rotations(): test.TestOutcome {
       return test.fail(f"{want} at {degrees} degrees: a corner is {error} pixels away");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The first corner is the top left corner of the symbol, which is at the
@@ -374,7 +374,7 @@ function test_top_down(): test.TestOutcome {
   }
   let (x, y) = found[0].corners[0];
   let (far_x, far_y) = found[0].corners[2];
-  return test.assert_true(x > 270.0 && y > 90.0 && far_x < 50.0 && far_y < 50.0);
+  test.assert_true(x > 270.0 && y > 90.0 && far_x < 50.0 && far_y < 50.0)
 }
 
 function test_low_contrast(): test.TestOutcome {
@@ -382,7 +382,7 @@ function test_low_contrast(): test.TestOutcome {
   let p = Place { cx: 180.0, cy: 70.0, degrees: 0.0, scale: 3.0, height: 80.0, dark: 100 };
   let low = scan.symbols(draw(canvas(360, 140, 140), bars, p));
   let flat = scan.symbols(draw(canvas(360, 140, 120), bars, p));
-  return test.assert_eq(f"{texts(low)} / {texts(flat)}", "EAN-13 5901234123457 / ");
+  test.assert_eq(f"{texts(low)} / {texts(flat)}", "EAN-13 5901234123457 / ")
 }
 
 // `c` with the columns `from` to `to - 1` at the brightness `light`.
@@ -393,7 +393,7 @@ function with_label(c: vision.Gray, from: i32, to: i32, light: i32): vision.Gray
       pixels = pixels.with(y * c.width + x, light as u8);
     }
   }
-  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+  vision.Gray { width: c.width, height: c.height, pixels: pixels }
 }
 
 // A symbol on a grey label. The surface on each side of the label is much
@@ -409,7 +409,7 @@ function test_label(): test.TestOutcome {
       got = got.append(f"{want}: got [{texts(found)}]");
     }
   }
-  return test.assert_eq(got.join(", "), "");
+  test.assert_eq(got.join(", "), "")
 }
 
 function test_light(): test.TestOutcome {
@@ -420,7 +420,7 @@ function test_light(): test.TestOutcome {
       return test.fail(f"{want}: got {texts(found)}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_noise(): test.TestOutcome {
@@ -433,7 +433,7 @@ function test_noise(): test.TestOutcome {
       return test.fail(f"{want}: got {texts(found)}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_blur(): test.TestOutcome {
@@ -444,7 +444,7 @@ function test_blur(): test.TestOutcome {
       return test.fail(f"{want}: got {texts(found)}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A module of 1.4 pixels: a bar of one module is two pixels that are not
@@ -461,7 +461,7 @@ function test_small_modules(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_many_symbols(): test.TestOutcome {
@@ -476,7 +476,7 @@ function test_many_symbols(): test.TestOutcome {
     return test.fail(f"got {texts(found)}");
   }
   // The symbol on the right has the first line that reads a symbol.
-  return test.assert_eq(f"{found[0].corners[0].0.round()} {found[1].corners[0].0.round()}", "375 35");
+  test.assert_eq(f"{found[0].corners[0].0.round()} {found[1].corners[0].0.round()}", "375 35")
 }
 
 // Two symbols of one kind with different texts, one above the other, are
@@ -485,14 +485,14 @@ function test_two_texts(): test.TestOutcome {
   let c = canvas(280, 200, 230);
   c = draw(c, bars_of(barcode.Kind.Ean8, "9638507"), Place { cx: 140.0, cy: 55.0, degrees: 0.0, scale: 3.0, height: 60.0, dark: 20 });
   c = draw(c, bars_of(barcode.Kind.Ean8, "5512345"), Place { cx: 140.0, cy: 140.0, degrees: 0.0, scale: 3.0, height: 60.0, dark: 20 });
-  return test.assert_eq(texts(scan.symbols(c)), "EAN-8 96385074 | EAN-8 55123457");
+  test.assert_eq(texts(scan.symbols(c)), "EAN-8 96385074 | EAN-8 55123457")
 }
 
 // The lines of five directions read a symbol that is as high as it is
 // long, and they give one symbol.
 function test_high_symbol(): test.TestOutcome {
   let p = Place { cx: 110.0, cy: 110.0, degrees: 0.0, scale: 2.0, height: 150.0, dark: 20 };
-  return test.assert_eq(texts(scan.symbols(draw(canvas(220, 220, 230), bars_of(barcode.Kind.Ean8, "9638507"), p))), "EAN-8 96385074");
+  test.assert_eq(texts(scan.symbols(draw(canvas(220, 220, 230), bars_of(barcode.Kind.Ean8, "9638507"), p))), "EAN-8 96385074")
 }
 
 // One line reads a symbol that is 4 pixels high, and the scanner gives a
@@ -502,12 +502,12 @@ function test_two_lines(): test.TestOutcome {
   let thin = Place { cx: 180.0, cy: 60.0, degrees: 0.0, scale: 3.0, height: 4.0, dark: 20 };
   let wide = Place { cx: 180.0, cy: 60.0, degrees: 0.0, scale: 3.0, height: 9.0, dark: 20 };
   let got = f"{texts(scan.symbols(draw(canvas(360, 120, 235), bars, thin)))} / {texts(scan.symbols(draw(canvas(360, 120, 235), bars, wide)))}";
-  return test.assert_eq(got, " / EAN-13 5901234123457");
+  test.assert_eq(got, " / EAN-13 5901234123457")
 }
 
 function test_light_bars(): test.TestOutcome {
   let p = Place { cx: 180.0, cy: 60.0, degrees: 0.0, scale: 3.0, height: 80.0, dark: 230 };
-  return test.assert_eq(texts(scan.symbols(draw(canvas(360, 120, 20), bars_of(barcode.Kind.Ean13, "590123412345"), p))), "");
+  test.assert_eq(texts(scan.symbols(draw(canvas(360, 120, 20), bars_of(barcode.Kind.Ean13, "590123412345"), p))), "")
 }
 
 // A symbol at the edge of the picture has no quiet zone.
@@ -516,7 +516,7 @@ function test_no_quiet_zone(): test.TestOutcome {
   let at_edge = Place { cx: 120.0, cy: 60.0, degrees: 0.0, scale: 3.0, height: 80.0, dark: 20 };
   let near_edge = Place { cx: 140.0, cy: 60.0, degrees: 0.0, scale: 3.0, height: 80.0, dark: 20 };
   let got = f"{texts(scan.symbols(draw(canvas(300, 120, 235), bars, at_edge)))} / {texts(scan.symbols(draw(canvas(300, 120, 235), bars, near_edge)))}";
-  return test.assert_eq(got, " / Code 128 Fern");
+  test.assert_eq(got, " / Code 128 Fern")
 }
 
 function test_no_symbol(): test.TestOutcome {
@@ -529,13 +529,13 @@ function test_no_symbol(): test.TestOutcome {
   found += scan.symbols(canvas(320, 240, 0)).len();
   found += scan.symbols(draw(canvas(360, 160, 235), stripes, Place { cx: 180.0, cy: 80.0, degrees: 12.0, scale: 3.0, height: 80.0, dark: 20 })).len();
   found += scan.symbols(shade(canvas(320, 240, 250), 5)).len();
-  return test.assert_eq(found, 0);
+  test.assert_eq(found, 0)
 }
 
 function test_small_pictures(): test.TestOutcome {
   let found = scan.symbols(canvas(1, 1, 0)).len() + scan.symbols(canvas(39, 39, 200)).len() + scan.symbols(canvas(3, 500, 200)).len() + scan.symbols(canvas(500, 3, 200)).len();
   found += scan.symbols(noise(canvas(40, 40, 128), 100, 9i64)).len() + scan.symbols(noise(canvas(41, 700, 128), 100, 9i64)).len();
-  return test.assert_eq(found, 0);
+  test.assert_eq(found, 0)
 }
 
 function main(): i32 {
@@ -571,5 +571,5 @@ function main(): i32 {
   r = r.it("a symbol with no quiet zone", test_no_quiet_zone);
   r = r.it("pictures with no symbol", test_no_symbol);
   r = r.it("pictures that are too small", test_small_pictures);
-  return r.finish();
+  r.finish()
 }

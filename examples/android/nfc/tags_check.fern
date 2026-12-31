@@ -13,11 +13,11 @@ const LINK: usize = 9;
 
 // A tag with the technologies `techs` and no data.
 function seen(techs: string[]): nfc.Seen {
-  return nfc.Seen { tag: nfc.Tag { held: jni.Global { ref: TAG } }, id: [0x04, 0xa2, 0x1b, 0xc3], techs: techs, a: None, b: None, f: None, v: None, dep: None, ultralight: 0, stored: None };
+  nfc.Seen { tag: nfc.Tag { held: jni.Global { ref: TAG } }, id: [0x04, 0xa2, 0x1b, 0xc3], techs: techs, a: None, b: None, f: None, v: None, dep: None, ultralight: 0, stored: None }
 }
 
 function number(h: usize): string {
-  return (h as u64).to_string();
+  (h as u64).to_string()
 }
 
 function tag_lines(): bool {
@@ -38,7 +38,7 @@ function tag_lines(): bool {
   };
   let first = "Identifier 04:A2:1B:C3|NfcA, MifareUltralight, Ndef|NFC-A: ATQA 44:00, SAK 0|MIFARE Ultralight|NDEF: 3 bytes of 137, writable";
   let second = "Identifier 04:A2:1B:C3|NfcB, NfcF, NfcV, IsoDep|NFC-B: application data 01:02, protocol 03|NFC-F: manufacturer 0A, system code 88:B4|NFC-V: DSFID 2, flags 1|ISO-DEP: historical bytes none|MIFARE Ultralight C|NDEF: 0 bytes of 64, read-only";
-  return tags.tag_lines(sticker).join("|") == first && tags.tag_lines(all).join("|") == second && tags.tag_lines(seen([])).join("|") == "Identifier 04:A2:1B:C3|";
+  tags.tag_lines(sticker).join("|") == first && tags.tag_lines(all).join("|") == second && tags.tag_lines(seen([])).join("|") == "Identifier 04:A2:1B:C3|"
 }
 
 // Only a tag with ISO-DEP can be a card, and only a tag with NDEF has a
@@ -54,15 +54,15 @@ function tag_for_the_app(): bool {
   let Some(message) = sticker.message() else {
     return false;
   };
-  return card.card && card.message().is_none() && !sticker.card && message.len() == 2 && sticker.lines.len() == 3;
+  card.card && card.message().is_none() && !sticker.card && message.len() == 2 && sticker.lines.len() == 3
 }
 
 function store_text(s: tag.Store): string {
-  return match s {
+  match s {
     NoStore => "no store",
     Unformatted => "unformatted",
     Formatted { capacity, writable, lockable, message } => "formatted " + capacity.to_string() + " " + writable.to_string() + " " + lockable.to_string() + " " + message.len().to_string(),
-  };
+  }
 }
 
 // The room of a tag for a message comes from its NDEF data, or from the
@@ -74,30 +74,30 @@ function stores(): bool {
     store_text(tags.tag_of(seen(["NfcA", "NdefFormatable"])).store),
     store_text(tags.tag_of(nfc.Seen { ...seen(["NfcA", "Ndef"]), stored: Some(stored) }).store),
   ];
-  return texts.join("|") == "no store|unformatted|formatted 137 true false 1";
+  texts.join("|") == "no store|unformatted|formatted 137 true false 1"
 }
 
 function tech_text(t: tag.Tech): string {
-  return match t {
+  match t {
     Dep => "dep",
     Ndef => "ndef",
     Blank => "blank",
-  };
+  }
 }
 
 function link_text(l: tag.Link): string {
-  return number(l.held.ref) + " " + tech_text(l.tech);
+  number(l.held.ref) + " " + tech_text(l.tech)
 }
 
 function text(ev: nfc.Event): string {
-  return match tags.input(ev) {
+  match tags.input(ev) {
     Found(near) => "found " + number(near.held.ref) + " " + near.card.to_string(),
     Answer(l, bytes) => "answer " + link_text(l) + " " + reader.bytes_text(bytes),
     Wrote(l) => "wrote " + link_text(l),
     Locked(l) => "locked " + link_text(l),
     Lost(l) => "lost " + link_text(l),
     Refused(l, why) => "refused " + link_text(l) + " " + why,
-  };
+  }
 }
 
 function inputs(): bool {
@@ -113,7 +113,7 @@ function inputs(): bool {
     text(nfc.Done(blank, nfc.Formatted)),
     text(nfc.Done(ndef, nfc.Locked)),
   ];
-  return texts.join("|") == "found 7 true|answer 9 dep 90:00|lost 9 dep|refused 9 ndef Tag is read-only|wrote 9 ndef|wrote 9 blank|locked 9 ndef";
+  texts.join("|") == "found 7 true|answer 9 dep 90:00|lost 9 dep|refused 9 ndef Tag is read-only|wrote 9 ndef|wrote 9 blank|locked 9 ndef"
 }
 
 // A phone with no NFC starts no reader mode, gives no link, and does no
@@ -123,7 +123,7 @@ function no_adapter(): bool {
   let link = tag.Link { held: jni.Global { ref: LINK }, tech: tag.Ndef };
   d.stop();
   d.close(link);
-  return !d.listen() && d.link(jni.Global { ref: TAG }, tag.Dep).is_none() && !d.send(link, [0x00]) && !d.write(link, [0x00]) && !d.lock(link);
+  !d.listen() && d.link(jni.Global { ref: TAG }, tag.Dep).is_none() && !d.send(link, [0x00]) && !d.write(link, [0x00]) && !d.lock(link)
 }
 
 pub function check(): i32 {
@@ -131,5 +131,5 @@ pub function check(): i32 {
   for ok in [tag_lines(), tag_for_the_app(), stores(), inputs(), no_adapter()] {
     n = n * 10 + (if ok { 1 } else { 2 });
   }
-  return n;
+  n
 }

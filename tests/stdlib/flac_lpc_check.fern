@@ -43,7 +43,7 @@ pub function reference(vector: flac_lpc_vectors.Vector): test.TestOutcome {
       return test.fail("exact PCM or retained input");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Decode `encoded` frame by frame with `work` and compare each sample with `raw`.
@@ -71,7 +71,7 @@ function frames_with(encoded: [u8], raw: [u8], own work: flac.Workspace, own buf
     frames += 1;
     buffer = frame.samples;
   }
-  return (work, buffer, if sample * 4 == raw.len() { frames } else { -1 });
+  (work, buffer, if sample * 4 == raw.len() { frames } else { -1 })
 }
 
 // One workspace decodes every vector two times. Each stream reads storage that
@@ -95,5 +95,5 @@ pub function shared_workspace(vectors: [flac_lpc_vectors.Vector]): test.TestOutc
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
