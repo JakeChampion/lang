@@ -215,7 +215,19 @@ pub struct Frame { width: i32, height: i32, ns: i64, y: u8[], u: u8[], v: u8[] }
 // the size of the sensor in pixels.
 pub struct Lens { torch: bool, focus: bool, steady: bool, zoom: f64, width: i32, height: i32 }
 
-pub struct Camera { manager: usize, device: usize, reader: usize, container: usize, output: usize, target: usize, request: usize, session: usize, pipe: i32, block: usize, width: i32, height: i32, lens: Lens }
+pub opaque struct Camera { manager: usize, device: usize, reader: usize, container: usize, output: usize, target: usize, request: usize, session: usize, pipe: i32, block: usize, width: i32, height: i32, lens: Lens }
+
+// A `Camera` from its parts. The caller makes sure that each address is an
+// object of the camera library that is live, or 0, and that `block` is a
+// block of this module, or 0.
+pub unsafe function camera_from_raw(manager: usize, device: usize, reader: usize, container: usize, output: usize, target: usize, request: usize, session: usize, pipe: i32, block: usize, width: i32, height: i32, lens: Lens): Camera {
+  Camera { manager: manager, device: device, reader: reader, container: container, output: output, target: target, request: request, session: session, pipe: pipe, block: block, width: width, height: height, lens: lens }
+}
+
+// What the lens of the camera can do.
+pub function (c: Camera) lens(): Lens {
+  c.lens
+}
 
 const PERMISSION: string = "android.permission.CAMERA";
 

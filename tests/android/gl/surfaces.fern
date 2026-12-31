@@ -27,9 +27,9 @@ function frame(c: gl.Canvas, t: gl.Texture, bg: i32): bool {
     return false;
   }
   c.clear(bg);
-  c.draw(t, 4, 2, 1.0, 0, c.height);
+  c.draw(t, 4, 2, 1.0, 0, c.height());
   let l = c.begin_layer();
-  l.draw(t, 0, 0, 1.0, 0, l.height);
+  l.draw(t, 0, 0, 1.0, 0, l.height());
   l.end_layer();
   l.draw_layer(0, 5, 0.5);
   true
@@ -70,7 +70,7 @@ pub function check(): i32 {
   let spare = a.beside();
   let b = spare.attach_offscreen(40, 24);
   let n = 0;
-  if a.attached() && b.attached() && !spare.attached() && a.surface != b.surface && a.width == 16 && b.width == 40 {
+  if a.attached() && b.attached() && !spare.attached() && a.surface() != b.surface() && a.width() == 16 && b.width() == 40 {
     n += 1;
   }
   let drew = true;

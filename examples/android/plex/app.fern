@@ -396,7 +396,7 @@ function present(ctx: usize, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window
   let tex = g.texture;
   let under = (c: gl.Canvas): () => {
     if held {
-      c.draw_external(tex, matrix, gl.fit(vw, vh, gl.Part { x: 0, y: 0, w: c.width, h: c.height }));
+      c.draw_external(tex, matrix, gl.fit(vw, vh, gl.Part { x: 0, y: 0, w: c.width(), h: c.height() }));
     }
   };
   let pt = painter.present_over(painter.with_size(g.painter, ww, wh), passes, draw.rgb(0, 0, 0), under);

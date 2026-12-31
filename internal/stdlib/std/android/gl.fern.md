@@ -378,7 +378,40 @@ struct VideoPlaces { program: i32, screen: i32, dst: i32, matrix: i32, tex: i32 
 // `pbuffer` is the surface of one pixel that keeps the context current.
 // `surface` is the surface that the canvas draws on: a window, an image, or
 // `pbuffer` when the canvas is detached. `window` is 0 off a window.
-pub struct Canvas { display: usize, config: usize, context: usize, pbuffer: usize, surface: usize, window: usize, program: i32, places: Places, text: TextPlaces, video: VideoPlaces, quad: usize, width: i32, height: i32, layer: Texture, framebuffer: i32, left: i32, right: i32, frame_id: usize, frame_times: usize }
+pub opaque struct Canvas { display: usize, config: usize, context: usize, pbuffer: usize, surface: usize, window: usize, program: i32, places: Places, text: TextPlaces, video: VideoPlaces, quad: usize, width: i32, height: i32, layer: Texture, framebuffer: i32, left: i32, right: i32, frame_id: usize, frame_times: usize }
+
+// A copy of `c` that shows on another surface. The caller makes sure that
+// `window` is a live ANativeWindow, that `surface` is an EGL surface of it,
+// and that `frame_id` and `frame_times` are functions of the EGL library, or
+// that each one is 0.
+pub unsafe function (c: Canvas) with_surface(window: usize, surface: usize, frame_id: usize, frame_times: usize): Canvas {
+  Canvas { ...c, window: window, surface: surface, frame_id: frame_id, frame_times: frame_times }
+}
+
+// The width of the surface, in pixels.
+pub function (c: Canvas) width(): i32 {
+  c.width
+}
+
+// The height of the surface, in pixels.
+pub function (c: Canvas) height(): i32 {
+  c.height
+}
+
+// The EGL surface that the canvas shows on, or 0.
+pub function (c: Canvas) surface(): usize {
+  c.surface
+}
+
+// The ANativeWindow pointer of the surface, or 0.
+pub function (c: Canvas) window(): usize {
+  c.window
+}
+
+// The texture that a layer draws into.
+pub function (c: Canvas) layer(): Texture {
+  c.layer
+}
 
 // What `present` did: it showed the frame, the canvas has no window, or the
 // device lost the context.

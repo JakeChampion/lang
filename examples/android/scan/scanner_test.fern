@@ -201,7 +201,7 @@ function fake(allowed: bool): Fake {
 
 function no_camera(lens: camera.Lens): camera.Camera {
   let none = 0 as usize;
-  camera.Camera { manager: none, device: none, reader: none, container: none, output: none, target: none, request: none, session: none, pipe: -1, block: none, width: WIDTH, height: HEIGHT, lens: lens }
+  unsafe { camera.camera_from_raw(none, none, none, none, none, none, none, none, -1, none, WIDTH, HEIGHT, lens) }
 }
 
 function device(f: Fake): scanner.Device {

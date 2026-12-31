@@ -64,7 +64,7 @@ function (g: Gpu) loaded(pixels: [u32], width: i32, height: i32, shown: i64): Gp
 }
 
 function (g: Gpu) sized(width: i32, height: i32): Gpu {
-  if g.canvas.width == width && g.canvas.height == height {
+  if g.canvas.width() == width && g.canvas.height() == height {
     return g;
   }
   Gpu { ...g, canvas: g.canvas.sized(width, height) }

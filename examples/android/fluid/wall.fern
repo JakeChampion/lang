@@ -88,7 +88,7 @@ function attached(w: Walls, root: Option[gl.Canvas], en: wallpaper.Engine, windo
     log.warn("fluid: paper surface " + en.slot.to_string() + " takes no canvas");
     return rest;
   }
-  log.info("fluid: paper surface " + en.slot.to_string() + " " + c.width.to_string() + "x" + c.height.to_string());
+  log.info("fluid: paper surface " + en.slot.to_string() + " " + c.width().to_string() + "x" + c.height().to_string());
   Walls { ...rest, surfaces: rest.surfaces.append(Surface { slot: en.slot, canvas: c }) }
 }
 

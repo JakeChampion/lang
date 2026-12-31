@@ -240,7 +240,7 @@ pub function present_over(own p: Painter, passes: scene.Pass[], background: i32,
   match c.present() {
     gl.Lost => {
       gl.close(c);
-      return attach(forget(q), c.window);
+      return attach(forget(q), c.window());
     },
     _ => {
       return evict(Painter { ...q, frames: q.frames + 1i64 }, passes);
