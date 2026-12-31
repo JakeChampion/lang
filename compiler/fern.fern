@@ -8841,6 +8841,10 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return run_vendor(abs_dir(entry_path));
   }
 
+  if command == DoctestCommand && o.bad_target.len() > 0 {
+    eprint(o.bad_target);
+    return 2;
+  }
   if command == TangleCommand || command == WeaveCommand || command == DoctestCommand {
     return run_document_mode(entry_path, have_entry, embedded, prog_args, command, tf.html, root, target, embed_dir, out_path, chunk);
   }
