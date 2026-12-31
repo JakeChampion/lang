@@ -46,5 +46,13 @@ function main(): i32 {
   print([m, Some(5000000009)][1].unwrap_or(1));
   let n = Some(3);
   print(two(n, Some(4)).unwrap_or(1));
+  let o = [3];
+  let p: u8[] = [250];
+  print(two(o, p)[0] + 10);
+  let q: u8[] = o;
+  print(q[0]);
+  let r = [2.5];
+  let s: f32[] = [1.5];
+  print(two(s, r)[0]);
   return 0;
 }
