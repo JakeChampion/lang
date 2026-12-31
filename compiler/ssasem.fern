@@ -4632,14 +4632,20 @@ function view_roots(f: Func, parents: i32[][]): i32[][] {
   out
 }
 
-// The value that holds the storage a raw address points into: the argument
-// of the call that hands out the address, or the address an offset is added
-// to. -1 when ins computes no such address.
+// The builtins whose result is an address in the storage of their first
+// argument.
+function hands_out_address(name: string): bool {
+  name == "__raw_arr_ptr" || name == "__raw_data" || name == "__bytes_data" || name == "__str_bytes"
+}
+
+// The value that holds the storage a raw address points into: the first
+// argument of the call that hands out the address, or the address an offset
+// is added to. -1 when ins computes no such address.
 function address_base(ins: ssa.SInst, addresses: bool[]): i32 {
   if ins.result < 0 {
     return -1;
   }
-  if ins.kind_tag == ssa.CallSem && ins.args.len() == 1 && (ins.str == "__raw_arr_ptr" || ins.str == "__raw_data") {
+  if ins.kind_tag == ssa.CallSem && ins.args.len() > 0 && hands_out_address(ins.str) {
     return ins.args[0];
   }
   if ins.kind_tag == ssa.BinaryIns && ins.op == ast.AddOp {
