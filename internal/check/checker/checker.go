@@ -3005,7 +3005,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	}
 
 	for _, impl := range prog.Impls {
-		typeName, ok := methodTypeName(impl.Type)
+		typeName, ok := receiverNamespace(impl.Type)
 		if !ok {
 			continue
 		}
@@ -3016,14 +3016,22 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		if !ok {
 			continue
 		}
+		self := demangle(typeName)
+		if ast.Structural(impl.Type) {
+			self = impl.Type.String()
+		}
 		for _, requirement := range c.expandTraitRequirements([]string{impl.Trait}, [][]ast.Type{implTraitArgs(impl)}, impl.Type)[1:] {
 			sup := requirement.name
 			if !c.info.Impls[sup][typeName] {
 				c.errfCode(impl.P, "E021",
 					"impl %s for %s also requires `impl %s for %s` (supertrait of %s)",
-					demangle(impl.Trait), demangle(typeName), demangle(sup), demangle(typeName), demangle(impl.Trait))
+					demangle(impl.Trait), self, demangle(sup), self, demangle(impl.Trait))
 			} else if got := c.implTraitArgsFor(sup, typeName, impl.Type); !typeArgsEqual(got, requirement.args) {
-				c.errfCode(impl.P, "E021", "impl %s for %s requires supertrait %s%s, got %s%s", demangle(impl.Trait), demangle(typeName), demangle(sup), traitArgsStr(requirement.args), demangle(sup), traitArgsStr(got))
+				c.errfCode(impl.P, "E021", "impl %s for %s requires supertrait %s%s, got %s%s", demangle(impl.Trait), self, demangle(sup), traitArgsStr(requirement.args), demangle(sup), traitArgsStr(got))
+			} else if !c.implementsWithin(normalizeParamRefs(impl.Type, paramSet(impl.TypeParams)), sup, impl) {
+				c.errfCode(impl.P, "E021",
+					"impl %s for %s also requires `impl %s for %s` (supertrait of %s)",
+					demangle(impl.Trait), self, demangle(sup), self, demangle(impl.Trait))
 			}
 		}
 	}
@@ -5856,7 +5864,7 @@ func (c *checker) assocConstBase(name, field string, tps map[string]bool, inMeth
 	if name == "Self" {
 		return inMethod
 	}
-	if tps[name] || isPrimitiveTypeName(name) {
+	if tps[name] || ast.IsPrimitiveTypeName(name) {
 		return true
 	}
 	if _, ok := c.info.Structs[name]; ok {
@@ -8326,20 +8334,32 @@ func (c *checker) implementsNamed(t ast.Type, name string) bool {
 // impl[T: Eq] Eq for T[] covers t only when the parts of t bound to its type
 // parameters implement their bounds in turn.
 func (c *checker) implements(t ast.Type, trait string) bool {
+	return c.implementsWithin(t, trait, nil)
+}
+
+// implementsWithin is implements in the impl `in`, whose bounds give its type
+// parameters their traits. With no impl, a type parameter has each trait.
+func (c *checker) implementsWithin(t ast.Type, trait string, in *ast.ImplDecl) bool {
 	if trait == SendTrait {
 		return c.sendUnsafeReason(t, map[string]bool{}) == ""
 	}
-	if _, isParam := t.(ast.ParamType); isParam {
-		return true
+	if param, isParam := t.(ast.ParamType); isParam {
+		return in == nil || slices.ContainsFunc(c.expandTraitRequirements(in.Bounds[param.Name], in.BoundArgs[param.Name], t),
+			func(r traitRequirement) bool { return r.name == trait })
 	}
 	tn, ok := receiverNamespace(t)
-	return ok && c.info.Impls[trait][tn] && c.implBoundsHold(t, trait)
+	return ok && c.info.Impls[trait][tn] && c.implCovers(t, trait, in)
 }
 
 // implBoundsHold reports whether t's impl of trait covers t: the impl's type
 // binds to t, and the parts of t meet the bounds of the impl. impl Show for
 // Box[i32] does not cover Box[string]. An impl for str or string covers both.
 func (c *checker) implBoundsHold(t ast.Type, trait string) bool {
+	return c.implCovers(t, trait, nil)
+}
+
+// implCovers is implBoundsHold in the impl `in`: see implementsWithin.
+func (c *checker) implCovers(t ast.Type, trait string, in *ast.ImplDecl) bool {
 	tn, _ := receiverNamespace(t)
 	impl := c.info.ImplDecls[trait][tn]
 	if impl == nil {
@@ -8358,7 +8378,7 @@ func (c *checker) implBoundsHold(t ast.Type, trait string) bool {
 	for tp, traits := range impl.Bounds {
 		part, bound := sub[tp]
 		for _, bt := range traits {
-			if bound && !c.implements(part, bt) {
+			if bound && !c.implementsWithin(part, bt, in) {
 				return false
 			}
 		}
@@ -15537,7 +15557,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					}
 					_, isStruct := c.info.Structs[tid.Name]
 					_, isEnum := c.info.Enums[tid.Name]
-					isPrim := isPrimitiveTypeName(tid.Name)
+					isPrim := ast.IsPrimitiveTypeName(tid.Name)
 					structural := onSelf || n.Method != nil && n.Method.Assoc && ast.Structural(n.Method.Receiver)
 					if isStruct || isEnum || isPrim || structural {
 						var prefer []string
@@ -17900,17 +17920,6 @@ func (c *checker) refineCallTypeArgsFromDest(e ast.Expr, dst ast.Type) {
 	case *ast.TryOp:
 	}
 }
-
-// primitiveTypeNames are the names of the builtin types, as
-// is_primitive_type_name in compiler/typeinfo.fern names them.
-var primitiveTypeNames = map[string]bool{
-	"i32": true, "i64": true, "u8": true, "u16": true, "i16": true, "u32": true, "u64": true, "usize": true,
-	"f32": true, "f64": true, "f64x2": true, "f32x4": true,
-	"u8x16": true, "i8x16": true, "u16x8": true, "i16x8": true, "u32x4": true, "i32x4": true, "u64x2": true, "i64x2": true,
-	"bool": true, "string": true, "str": true, "char": true, "()": true,
-}
-
-func isPrimitiveTypeName(name string) bool { return primitiveTypeNames[name] }
 
 func (c *checker) refineSingleCallTypeArgs(call *ast.Call, dst ast.Type) {
 	id, ok := call.Callee.(*ast.Ident)

@@ -47720,32 +47720,96 @@ function e021_has_impl(mod: ast.Module, trait_name: string, impl_type: string): 
   false
 }
 
-function e021_supertrait_impl(mod: ast.Module, spelling: string, self: string): bool {
-  let idx = dynsigs.trait_index(util.base_type_name(spelling), mod.trait_reqs);
+// Whether the impls give the trait `want` to the type `self`. A type parameter
+// of `im` has the traits of its bounds and their supertraits. An impl gives its
+// trait to each type that its own type and its bounds cover.
+function e021_implements(mod: ast.Module, impls: ast.ImplInfo[], im: ast.ImplInfo, want: string, self: string): bool {
+  let idx = dynsigs.trait_index(util.base_type_name(want), mod.trait_reqs);
   if idx < 0 {
     return false;
   }
+  let param = util.index_of_str(im.type_params, self);
+  if param >= 0 {
+    return param < im.bounds.len() && typeref.split_plus_bounds(im.bounds[param]).any((b: string): bool => e021_reaches(mod.trait_reqs, b, want, idx, self, 0));
+  }
   let req = mod.trait_reqs[idx];
-  let want = typeref.parse_type_ref(spelling);
-  for imp in mod.impls {
-    if imp.trait_name != req.trait_name || imp.trait_module != req.module || imp.impl_type != self {
-      continue;
-    }
-    let got = typeref.parse_type_ref(imp.trait_ref);
-    if got.args.len() != want.args.len() {
-      continue;
-    }
-    let same = true;
-    for i in 0..want.args.len() {
-      if typeref.render_type_ref(got.args[i]) != typeref.render_type_ref(want.args[i]) {
-        same = false;
-      }
-    }
-    if same {
+  for imp in impls {
+    if imp.trait_name == req.trait_name && imp.trait_module == req.module && e021_covers(mod, impls, im, imp, want, self) {
       return true;
     }
   }
   false
+}
+
+// Whether the trait `have`, or a trait above it, is `want` with the same
+// arguments. `idx` is the index of `want`.
+function e021_reaches(reqs: ast.TraitReq[], have: string, want: string, idx: i32, self: string, depth: i32): bool {
+  let at = dynsigs.trait_index(util.base_type_name(have), reqs);
+  if at < 0 || depth > reqs.len() {
+    return false;
+  }
+  if at == idx && same_trait_args(have, want) {
+    return true;
+  }
+  let args = typeref.parse_type_ref(have).args.map((a: typeref.TypeRef): string => typeref.render_type_ref(a));
+  if args.len() != reqs[at].type_params.len() {
+    return false;
+  }
+  for parent in reqs[at].supertraits {
+    if e021_reaches(reqs, typesubst.subst_self(typeref.subst_ty(parent, reqs[at].type_params, args), self), want, idx, self, depth + 1) {
+      return true;
+    }
+  }
+  false
+}
+
+function same_trait_args(a: string, b: string): bool {
+  let (xs, ys) = (typeref.parse_type_ref(a).args, typeref.parse_type_ref(b).args);
+  if xs.len() != ys.len() {
+    return false;
+  }
+  for i in 0..xs.len() {
+    if typeref.render_type_ref(xs[i]) != typeref.render_type_ref(ys[i]) {
+      return false;
+    }
+  }
+  true
+}
+
+function e021_covers(mod: ast.Module, impls: ast.ImplInfo[], im: ast.ImplInfo, imp: ast.ImplInfo, want: string, self: string): bool {
+  let subject = typeref.parse_type_ref(self);
+  let pattern = typeref.parse_type_ref(imp.impl_type);
+  // A derive on a generic type names the bare type.
+  if imp.trait_ref.len() == 0 && imp.all_type_params.len() > 0 && imp.impl_type == subject.base && subject.array_depth == 0 {
+    return !subject.args.any((a: typeref.TypeRef): bool => !e021_implements(mod, impls, im, want, typeref.render_type_ref(a)));
+  }
+  // `impl Eq for T[]` takes i32[][] with T = i32[].
+  if pattern.array_depth > 0 && subject.array_depth >= pattern.array_depth {
+    subject = typeref.TypeRef { ...subject, array_depth: subject.array_depth - pattern.array_depth };
+    pattern = typeref.TypeRef { ...pattern, array_depth: 0 };
+  }
+  // With no names, ref_bind binds each type variable.
+  let (names, types) = parser.ref_bind(pattern, subject, imp.all_type_params.append(""), [], []);
+  let shown = typeref.render_type_ref(subject);
+  let text = ["str", "string"];
+  if typeref.render_type_ref(typeref.parse_type_ref(typeref.subst_ty(typeref.render_type_ref(pattern), names, types))) != shown && !(text.contains(imp.impl_type) && text.contains(self)) {
+    return false;
+  }
+  if !same_trait_args(typeref.subst_ty(imp.trait_ref, names, types), want) {
+    return false;
+  }
+  for i in 0..imp.type_params.len() {
+    let at = util.index_of_str(names, imp.type_params[i]);
+    if at < 0 || i >= imp.bounds.len() {
+      continue;
+    }
+    for entry in typeref.split_plus_bounds(imp.bounds[i]) {
+      if !e021_implements(mod, impls, im, typeref.subst_ty(entry, names, types), types[at]) {
+        return false;
+      }
+    }
+  }
+  true
 }
 
 // The trait of an impl takes one argument for each of its type and const
@@ -47803,6 +47867,7 @@ function e021_diags(mod: ast.Module): util.Diag[] {
   }
   let own_vec = parser.declares_vec(mod.structs, mod.enums, mod.trait_decls);
   let declared = impl_keys(mod.impls);
+  let impls = dyntraits.impls_with_derives(mod);
   for ii in 0..mod.impls.len() {
     let im = mod.impls[ii];
     if !e021_source_qualifier_visible(mod, im.module, im.trait_spelling) {
@@ -47834,7 +47899,7 @@ function e021_diags(mod: ast.Module): util.Diag[] {
         let sup = trait_req.supertraits;
         for parent in sup {
           let elem = e021_req_spelling(parent, im, trait_req.type_params, mod.impls);
-          if !e021_supertrait_impl(mod, elem, im.impl_type) {
+          if !e021_implements(mod, impls, im, elem, im.impl_type) {
             out = out.append(dg_at("E021", "impl " + im.trait_name + " for " + im.impl_type + " also requires `impl " + elem + " for " + im.impl_type + "` (supertrait of " + im.trait_name + ")", im.line, im.col));
           }
         }
