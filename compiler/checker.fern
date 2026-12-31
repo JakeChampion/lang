@@ -56210,30 +56210,31 @@ function any_ctor_literal(es: ast.Expr[], s: Scope): bool {
   return false;
 }
 
-// lit_payload_literal is true for a literal, a read of a literal, a
-// constructor call of them, or a value block that yields them. A generic call
-// that only literals bind in e makes it false.
-function lit_payload_literal(e: ast.Expr, s: Scope): bool {
-  if lit_holds_open_call(e, s) {
-    return false;
-  }
-  if literal_only(e) || lit_read_of_literals(e) || lit_ctor_literal(e, s) {
+// lit_payload_form is true for a literal, a read of a literal, a constructor
+// call of them, or a value block that yields them.
+function lit_payload_form(e: ast.Expr, s: Scope): bool {
+  if literal_only(e) || lit_read_of_literals(e) || lit_ctor_form(e, s) {
     return true;
   }
   let (leaves, ok) = scoped_leaves(e, s);
-  return ok && leaves.len() > 0 && leaves.all((v: ScopedLeaf) => lit_payload_literal(v.value, v.scope));
+  return ok && leaves.len() > 0 && leaves.all((v: ScopedLeaf) => lit_payload_form(v.value, v.scope));
 }
 
-// lit_ctor_literal is true for a variant constructor call whose payloads are
-// each lit_payload_literal, such as `Some(250)` or `Some([250][0])`.
-function lit_ctor_literal(e: ast.Expr, s: Scope): bool {
+// lit_ctor_form is true for a variant constructor call whose payloads are
+// each lit_payload_form.
+function lit_ctor_form(e: ast.Expr, s: Scope): bool {
   let ast.ExprCall(c) = e else {
     return false;
   };
-  if c.args.len() == 0 || !lit_variant_ctor(c, s) {
-    return false;
-  }
-  return c.args.all((arg: ast.Expr) => lit_payload_literal(arg, s));
+  return c.args.len() > 0 && lit_variant_ctor(c, s) && c.args.all((arg: ast.Expr) => lit_payload_form(arg, s));
+}
+
+// lit_ctor_literal is true for a lit_ctor_form, such as `Some(250)` or
+// `Some([250][0])`, that holds no generic call that only literals bind. The
+// walk of lit_holds_open_call must not call it: the time then multiplies with
+// each level.
+function lit_ctor_literal(e: ast.Expr, s: Scope): bool {
+  return lit_ctor_form(e, s) && !lit_holds_open_call(e, s);
 }
 
 // lit_read_of_literals is true for a read whose parts are each literal_only.
@@ -60396,7 +60397,7 @@ function lit_walked_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, whole
     return false;
   }
   let parts = lit_composite_read_parts(e);
-  if parts.len() == 0 && !lit_composite(e) && !struct_lit_without_base(e) && !lit_ctor_literal(e, s) {
+  if parts.len() == 0 && !lit_composite(e) && !struct_lit_without_base(e) && !lit_ctor_form(e, s) {
     return false;
   }
   let (bn, _) = gc_bind_param(sig_param_ref(sig, k), check_expr(e, s), [tp], s.type_names(), [], []);
