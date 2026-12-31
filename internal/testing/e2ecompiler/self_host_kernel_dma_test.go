@@ -287,7 +287,7 @@ function main(): i32 {
   let mapped = tables.map_normal(r.address as usize, r.size as usize) && tables.map_device(board.DEVICES, board.DEVICES_BYTES);
   print("mapped " + mapped.to_string() + " frames left " + (f.free_count() as i64).to_string());
   tables.activate();
-  print("active root is the new root " + (pagetable.active_root() == tables.root).to_string());
+  print("active root is the new root " + (pagetable.active_root() == tables.root()).to_string());
   let Some(buf) = dma.alloc(f, tables, 12000 as usize) else {
     print("no dma buffer");
     return 1;
@@ -295,13 +295,13 @@ function main(): i32 {
   // A pattern that the device would write, kept through the heap churn below.
   unsafe {
     let w = 0 as usize;
-    while (w < buf.bytes) {
-      __store_i64(buf.virtual + w, (w as i64) * 7i64 + 1i64);
+    while (w < buf.bytes()) {
+      __store_i64(buf.virtual() + w, (w as i64) * 7i64 + 1i64);
       w += 8 as usize;
     }
   }
   buf.sync();
-  print("dma bytes " + (buf.bytes as i64).to_string() + " physical is virtual " + (buf.physical == buf.virtual).to_string() + " outside the heap " + buf.outside(heap, heap_end).to_string() + " in the frames " + (buf.virtual >= f.base && buf.virtual + buf.bytes <= f.end()).to_string());
+  print("dma bytes " + (buf.bytes() as i64).to_string() + " physical is virtual " + (buf.physical() == buf.virtual()).to_string() + " outside the heap " + buf.outside(heap, heap_end).to_string() + " in the frames " + (buf.virtual() >= f.base() && buf.virtual() + buf.bytes() <= f.end()).to_string());
   unsafe {
     let stray = __mmio_load32(0x20000000 as usize);
   }
@@ -332,8 +332,8 @@ function main(): i32 {
   let intact = true;
   unsafe {
     let w = 0 as usize;
-    while (w < buf.bytes) {
-      if (__load_i64(buf.virtual + w) != (w as i64) * 7i64 + 1i64) {
+    while (w < buf.bytes()) {
+      if (__load_i64(buf.virtual() + w) != (w as i64) * 7i64 + 1i64) {
         intact = false;
       }
       w += 8 as usize;
@@ -588,7 +588,7 @@ function main(): i32 {
     print("no command line");
     return 1;
   };
-  print(ram(regions, f.base, f.end()));
+  print(ram(regions, f.base(), f.end()));
   print(exhaust(f));
   // The kernel heap moves onto a run of frames.
   let heap_frames = f.free_count() - 64 as usize;
@@ -613,7 +613,7 @@ function main(): i32 {
   let mapped = map_all(tables, regions);
   print("mapped " + mapped.to_string() + " frames left " + (f.free_count() as i64).to_string());
   tables.activate();
-  print("active root is the new root " + (pagetable.active_root() == tables.root).to_string());
+  print("active root is the new root " + (pagetable.active_root() == tables.root()).to_string());
   let Some(buf) = dma.alloc(f, tables, 12000 as usize) else {
     print("no dma buffer");
     return 1;
@@ -621,13 +621,13 @@ function main(): i32 {
   // A pattern that the device would write, kept through the heap churn below.
   unsafe {
     let w = 0 as usize;
-    while (w < buf.bytes) {
-      __store_i64(buf.virtual + w, (w as i64) * 7i64 + 1i64);
+    while (w < buf.bytes()) {
+      __store_i64(buf.virtual() + w, (w as i64) * 7i64 + 1i64);
       w += 8 as usize;
     }
   }
   buf.sync();
-  print("dma bytes " + (buf.bytes as i64).to_string() + " physical is virtual " + (buf.physical == buf.virtual).to_string() + " outside the heap " + buf.outside(heap, heap_end).to_string() + " in the frames " + (buf.virtual >= f.base && buf.virtual + buf.bytes <= f.end()).to_string());
+  print("dma bytes " + (buf.bytes() as i64).to_string() + " physical is virtual " + (buf.physical() == buf.virtual()).to_string() + " outside the heap " + buf.outside(heap, heap_end).to_string() + " in the frames " + (buf.virtual() >= f.base() && buf.virtual() + buf.bytes() <= f.end()).to_string());
   board.apic_init();
   __irq_unmask();
   let ticks = async.spawn((): i32 => {
@@ -653,8 +653,8 @@ function main(): i32 {
   let intact = true;
   unsafe {
     let w = 0 as usize;
-    while (w < buf.bytes) {
-      if (__load_i64(buf.virtual + w) != (w as i64) * 7i64 + 1i64) {
+    while (w < buf.bytes()) {
+      if (__load_i64(buf.virtual() + w) != (w as i64) * 7i64 + 1i64) {
         intact = false;
       }
       w += 8 as usize;

@@ -120,7 +120,7 @@ function find_blk(t: fdt.Tree): Option[virtio.Device] {
         };
         match (virtio.probe(r.address as usize)) {
           Some(d) => {
-            if (d.id == virtio.ID_BLOCK) {
+            if (d.id() == virtio.ID_BLOCK) {
               return Some(d);
             }
           },
@@ -228,7 +228,7 @@ function find_blk(): Option[virtio.Device] {
   for i in 0..8 {
     match (virtio.probe(board.VIRTIO + i as usize * 512 as usize)) {
       Some(d) => {
-        if (d.id == virtio.ID_BLOCK) {
+        if (d.id() == virtio.ID_BLOCK) {
           return Some(d);
         }
       },
