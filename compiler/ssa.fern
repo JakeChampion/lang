@@ -8,8 +8,8 @@ import "./ir";
 import "std/string";
 import "core/cmp";
 
-// `ir_kind` is the IR kind of a lifted binary or lane instruction. It is 0
-// when the instruction has no IR kind. `counted` marks a load that gives its
+// `ir_kind` is the IR kind of a lifted binary or lane instruction. It is
+// `ir.NoKind` when the instruction has no IR kind. `counted` marks a load that gives its
 // result a count, or a scalar lane call whose word holds a reference and its
 // count. `op` is the operator of a semantic binary instruction, and
 // `ast.NoOp` for each other instruction.

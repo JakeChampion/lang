@@ -401,44 +401,49 @@ function synth_enum_eq(ename: string, self_ty: string, variants: ast.StructDecl[
   return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "eq", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "bool", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Eq", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
-function synth_enum_ord(ename: string, self_ty: string, variants: ast.StructDecl[]): ast.FuncDecl {
+// `var` with the index in `variants` of the variant that `value` holds.
+function dv_rank_stmts(var: string, value: string, variants: ast.StructDecl[]): ast.Stmt[] {
   let arms: ast.MatchArm[] = [];
   for i in 0..variants.len() {
-    let vi = variants[i];
-    let inner: ast.MatchArm[] = [];
-    for j in 0..variants.len() {
-      let vj = variants[j];
-      let obn = vj.fields.len();
-      let ibody: ast.Stmt[] = [];
-      if j < i {
-        ibody = [astbuild.s_return(astbuild.e_number("1", "", false))];
-      } else {
-        if j > i {
-          ibody = [astbuild.s_return(astbuild.e_binary(ast.SubOp, astbuild.e_number("0", "", false), astbuild.e_number("1", "", false)))];
-        } else {
-          if vi.fields.len() > 0 {
-            let cstmts: ast.Stmt[] = [];
-            let emptyb: ast.Stmt[] = [];
-            for cj in 0..vi.fields.len() {
-              let cn = "__c" + util.i32_to_string(cj);
-              let cs1 = dv_cmp_stmts(cn, vi.fields[cj].type_name, astbuild.e_ident("__s" + util.i32_to_string(cj)), astbuild.e_ident("__o" + util.i32_to_string(cj)));
-              for ck in 0..cs1.len() {
-                cstmts = cstmts.append(cs1[ck]);
-              }
-              cstmts = cstmts.append(astbuild.s_if(astbuild.e_binary(ast.NeOp, astbuild.e_ident(cn), astbuild.e_number("0", "", false)), [astbuild.s_return(astbuild.e_ident(cn))], emptyb));
-            }
-            cstmts = cstmts.append(astbuild.s_return(astbuild.e_number("0", "", false)));
-            ibody = cstmts;
-          } else {
-            ibody = [astbuild.s_return(astbuild.e_number("0", "", false))];
-          }
-        }
-      }
-      inner = inner.append(ast.MatchArm { pattern: astbuild.p_variant_n(vj.name, "__o", obn), body: ibody, line: 0, col: 0, guard: None, alt_cont: false });
-    }
-    arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(vi.name, "__s", vi.fields.len()), body: [astbuild.s_match(astbuild.e_ident("other"), inner)], line: 0, col: 0, guard: None, alt_cont: false });
+    let v = variants[i];
+    let rank = astbuild.e_number(util.i32_to_string(i), "", false);
+    arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(v.name, "__r", v.fields.len()), body: [astbuild.s_assign(var, rank)], line: 0, col: 0, guard: None, alt_cont: false });
   }
-  let body: ast.Stmt[] = [astbuild.s_match(astbuild.e_ident("self"), arms), astbuild.s_return(astbuild.e_number("0", "", false))];
+  return [astbuild.s_var(var, "i32", astbuild.e_number("0", "", false)), astbuild.s_match(astbuild.e_ident(value), arms)];
+}
+
+// The arm for each variant with no payload to compare.
+function dv_equal_arm(): ast.MatchArm {
+  return ast.MatchArm { pattern: astbuild.p_wildcard(), body: [astbuild.s_return(astbuild.e_number("0", "", false))], line: 0, col: 0, guard: None, alt_cont: false };
+}
+
+// The payloads of `self` and `other`, which hold the same variant, in order.
+function dv_payload_cmp_arm(v: ast.StructDecl): ast.MatchArm {
+  let stmts: ast.Stmt[] = [];
+  let zero = astbuild.e_number("0", "", false);
+  for k in 0..v.fields.len() {
+    let n = util.i32_to_string(k);
+    stmts = stmts.concat(dv_cmp_stmts("__c" + n, v.fields[k].type_name, astbuild.e_ident("__s" + n), astbuild.e_ident("__o" + n)));
+    stmts = stmts.append(astbuild.s_if(astbuild.e_binary(ast.NeOp, astbuild.e_ident("__c" + n), zero), [astbuild.s_return(astbuild.e_ident("__c" + n))], []));
+  }
+  let same = ast.MatchArm { pattern: astbuild.p_variant_n(v.name, "__o", v.fields.len()), body: stmts.append(astbuild.s_return(zero)), line: 0, col: 0, guard: None, alt_cont: false };
+  return ast.MatchArm { pattern: astbuild.p_variant_n(v.name, "__s", v.fields.len()), body: [astbuild.s_match(astbuild.e_ident("other"), [same, dv_equal_arm()])], line: 0, col: 0, guard: None, alt_cont: false };
+}
+
+// The order of the variants comes first, then the order of the payloads. The
+// size of the body is linear in the count of the variants.
+function synth_enum_ord(ename: string, self_ty: string, variants: ast.StructDecl[]): ast.FuncDecl {
+  let zero = astbuild.e_number("0", "", false);
+  let one = astbuild.e_number("1", "", false);
+  let ranks = (op: ast.Operator): ast.Expr => astbuild.e_binary(op, astbuild.e_ident("__rs"), astbuild.e_ident("__ro"));
+  let body = dv_rank_stmts("__rs", "self", variants).concat(dv_rank_stmts("__ro", "other", variants));
+  body = body.append(astbuild.s_if(ranks(ast.LtOp), [astbuild.s_return(astbuild.e_binary(ast.SubOp, zero, one))], []));
+  body = body.append(astbuild.s_if(ranks(ast.GtOp), [astbuild.s_return(one)], []));
+  let payloads = variants.filter((v: ast.StructDecl): bool => v.fields.len() > 0).map(dv_payload_cmp_arm);
+  if payloads.len() > 0 {
+    body = body.append(astbuild.s_match(astbuild.e_ident("self"), if payloads.len() < variants.len() { payloads.append(dv_equal_arm()) } else { payloads }));
+  }
+  body = body.append(astbuild.s_return(zero));
   let notp: string[] = [];
   let params: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "other", type_name: self_ty, own: false, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
   return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "cmp", receiver_name: "self", receiver_type: ename, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: "i32", body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "Ord", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
