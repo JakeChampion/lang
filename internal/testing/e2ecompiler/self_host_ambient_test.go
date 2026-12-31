@@ -219,6 +219,49 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 			want: nil,
 		},
 		{
+			name: "a method reached on a typed receiver two calls from the handler",
+			src: `import "std/http";
+import "std/platform";
+struct Sink { n: i32 }
+function (s: Sink) log(msg: string): () { eprint(msg); }
+function inner(): () { let s: Sink = Sink { n: 1 }; s.log("hit"); }
+function outer(): () { inner(); }
+function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
+    outer();` + tail,
+			want: []string{"7:1 handle eprint log"},
+		},
+		{
+			name: "a same-named method on another type two calls from the handler",
+			src: `import "std/http";
+import "std/platform";
+struct Quiet { n: i32 }
+struct Loud { n: i32 }
+function (q: Quiet) say(m: string): () {}
+function (l: Loud) say(m: string): () { eprint(m); }
+function inner(): () { let q: Quiet = Quiet { n: 1 }; q.say("hit"); }
+function outer(): () { inner(); }
+function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
+    outer();` + tail,
+			want: nil,
+		},
+		{
+			name: "two handlers that share a helper with a typed receiver",
+			src: `import "std/http";
+import "std/platform";
+struct Quiet { n: i32 }
+struct Loud { n: i32 }
+function (q: Quiet) say(m: string): () {}
+function (l: Loud) say(m: string): () { eprint(m); }
+function shared(): () { let q: Quiet = Quiet { n: 1 }; q.say("hit"); }
+function first(req: HttpRequest, plat: platform.Platform): HttpResponse {
+    shared();
+    return http.ok("");
+}
+function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
+    shared();` + tail,
+			want: nil,
+		},
+		{
 			name: "a function without a bag",
 			src: `function helper(): i32 { eprint("hit"); return 0; }
 function main(): i32 { return helper(); }

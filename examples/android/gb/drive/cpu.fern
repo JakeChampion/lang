@@ -1,0 +1,1296 @@
+// The main processor of the Mega Drive console, a 68000. An operand is one of
+// 1, 2 or 4 bytes. The flags of an operation come from its operands with their
+// high bit at the bit 31, so one rule is right for each size.
+import "../block";
+import "./bus";
+import "./state";
+
+const CARRY: i32 = 1;
+
+const OVER: i32 = 2;
+
+const ZERO: i32 = 4;
+
+const MINUS: i32 = 8;
+
+const EXTRA: i32 = 16;
+
+// The bits of the high byte of the status.
+const SYSTEM: i32 = 0x20;
+
+const TRACE: i32 = 0x80;
+
+function get(g: block.Block, word: i32): i32 {
+  block.get(g, word)
+}
+
+function set(g: block.Block, word: i32, v: i32): () {
+  block.set(g, word, v);
+}
+
+function wait(g: block.Block, cycles: i32): () {
+  set(g, state.CYCLES, get(g, state.CYCLES) + cycles);
+}
+
+pub function reset(g: block.Block): () {
+  set(g, state.SYSTEM, SYSTEM | 7);
+  set(g, state.A + 7, bus.read(g, 0, 4));
+  set(g, state.PC, bus.read(g, 4, 4));
+}
+
+function fetch(g: block.Block): i32 {
+  let pc = get(g, state.PC);
+  set(g, state.PC, pc + 2);
+  bus.read16(g, pc)
+}
+
+function fetch32(g: block.Block): i32 {
+  let high = fetch(g);
+  high << 16 | fetch(g)
+}
+
+function near(v: i32): i32 {
+  v << 16 >> 16
+}
+
+function fetch_near(g: block.Block): i32 {
+  near(fetch(g))
+}
+
+// The bits to the left of an operand of `size` bytes.
+function room(size: i32): i32 {
+  32 - size * 8
+}
+
+function mask(size: i32): i32 {
+  if size == 4 { -1 } else { (1 << size * 8) - 1 }
+}
+
+// A value of `size` bytes with its sign.
+function signed(v: i32, size: i32): i32 {
+  v << room(size) >> room(size)
+}
+
+function set_d(g: block.Block, n: i32, size: i32, v: i32): () {
+  let m = mask(size);
+  set(g, state.D + n, get(g, state.D + n) & ~m | v & m);
+}
+
+// The bytes that a register moves for an operand. The stack stays even.
+function stride(n: i32, size: i32): i32 {
+  if n == 7 && size == 1 { 2 } else { size }
+}
+
+// An address with an index register and 8 bits of the program.
+function indexed(g: block.Block, base: i32): i32 {
+  let w = fetch(g);
+  let x = get(g, state.D + (w >> 12));
+  base + (w << 24 >> 24) + (if (w & 0x800) == 0 { near(x) } else { x })
+}
+
+// The address of the mode 7 with the number `n`.
+function fixed(g: block.Block, n: i32, size: i32): i32 {
+  let pc = get(g, state.PC);
+  match n {
+    0 => fetch_near(g),
+    1 => fetch32(g),
+    2 => pc + fetch_near(g),
+    3 => indexed(g, pc),
+    _ => {
+      set(g, state.PC, pc + (if size == 4 { 4 } else { 2 }));
+      if size == 1 { pc + 1 } else { pc }
+    },
+  }
+}
+
+// The cycles of an address, for its mode or for 7 plus the number of a mode 7.
+const ADDRESS_TIMES: i32[] = [0, 0, 4, 4, 6, 8, 10, 8, 12, 8, 10, 4];
+
+function kind(ea: i32): i32 {
+  let m = ea >> 3 & 7;
+  if m == 7 { 7 + (ea & 7) } else { m }
+}
+
+// The address of the operand `ea`, with no time.
+function address(g: block.Block, ea: i32, size: i32): i32 {
+  let n = ea & 7;
+  let r = state.A + n;
+  match ea >> 3 & 7 {
+    2 => get(g, r),
+    3 => {
+      let a = get(g, r);
+      set(g, r, a + stride(n, size));
+      a
+    },
+    4 => {
+      let a = get(g, r) - stride(n, size);
+      set(g, r, a);
+      a
+    },
+    5 => get(g, r) + fetch_near(g),
+    6 => indexed(g, get(g, r)),
+    _ => fixed(g, n, size),
+  }
+}
+
+// The address of the operand `ea`. The time is that of a read of it.
+function place(g: block.Block, ea: i32, size: i32): i32 {
+  wait(g, ADDRESS_TIMES[kind(ea)] + (if size == 4 { 4 } else { 0 }));
+  address(g, ea, size)
+}
+
+// The operand `ea` has no address: it is a register.
+function plain(ea: i32): bool {
+  (ea & 0x38) < 0x10
+}
+
+// The operand `ea` is a register or a part of the instruction. Then an
+// operation on 4 bytes needs 2 more cycles.
+function quick(ea: i32): bool {
+  plain(ea) || (ea & 0x3F) == 0x3C
+}
+
+function load(g: block.Block, ea: i32, size: i32): i32 {
+  if plain(ea) {
+    return get(g, state.D + (ea & 15)) & mask(size);
+  }
+  bus.read(g, place(g, ea, size), size)
+}
+
+// The flags of a result with its sign at the bit 31.
+function tested(r: i32): i32 {
+  r >> 31 & MINUS | (if r == 0 { ZERO } else { 0 })
+}
+
+// The flags of a result of an operation on bits. The flag X stays.
+function logic(g: block.Block, r: i32, size: i32): () {
+  set(g, state.FLAGS, get(g, state.FLAGS) & EXTRA | tested(r << room(size)));
+}
+
+function carry(g: block.Block): i32 {
+  get(g, state.FLAGS) >> 4 & 1
+}
+
+// The sum of two operands of `size` bytes and `x`.
+function added(g: block.Block, d: i32, s: i32, x: i32, size: i32): i32 {
+  let k = room(size);
+  let a = d << k;
+  let b = s << k;
+  let r = a + b + (x << k);
+  let c = (a & b | (a | b) & ~r) >> 31;
+  set(g, state.FLAGS, tested(r) | c & (CARRY | EXTRA) | ((a ^ r) & (b ^ r)) >> 31 & OVER);
+  d + s + x
+}
+
+// The flags of `d` less `s` and `x`.
+function less(d: i32, s: i32, x: i32, size: i32): i32 {
+  let k = room(size);
+  let a = d << k;
+  let b = s << k;
+  let r = a - b - (x << k);
+  let c = (~a & b | (~a | b) & r) >> 31;
+  tested(r) | c & (CARRY | EXTRA) | ((a ^ b) & (a ^ r)) >> 31 & OVER
+}
+
+function taken(g: block.Block, d: i32, s: i32, x: i32, size: i32): i32 {
+  set(g, state.FLAGS, less(d, s, x, size));
+  d - s - x
+}
+
+function compare(g: block.Block, d: i32, s: i32, size: i32): () {
+  set(g, state.FLAGS, get(g, state.FLAGS) & EXTRA | less(d, s, 0, size) & ~EXTRA);
+}
+
+// The flag Z of an operation with X tells of all the operations before it.
+function kept_zero(g: block.Block, before: i32): () {
+  let f = get(g, state.FLAGS);
+  set(g, state.FLAGS, if (before & ZERO) == 0 { f & ~ZERO } else { f });
+}
+
+// The operations of two operands.
+const OR: i32 = 0;
+
+const AND: i32 = 1;
+
+const SUB: i32 = 2;
+
+const ADD: i32 = 3;
+
+const EOR: i32 = 5;
+
+const COMPARE: i32 = 6;
+
+function combined(g: block.Block, what: i32, d: i32, s: i32, size: i32): i32 {
+  let r = match what {
+    OR => d | s,
+    AND => d & s,
+    SUB => {
+      return taken(g, d, s, 0, size);
+    },
+    ADD => {
+      return added(g, d, s, 0, size);
+    },
+    EOR => d ^ s,
+    _ => {
+      compare(g, d, s, size);
+      return d;
+    },
+  };
+  logic(g, r, size);
+  r
+}
+
+function push(g: block.Block, v: i32, size: i32): () {
+  let a = get(g, state.A + 7) - size;
+  set(g, state.A + 7, a);
+  bus.write(g, a, size, v);
+}
+
+function pop(g: block.Block, size: i32): i32 {
+  let a = get(g, state.A + 7);
+  set(g, state.A + 7, a + size);
+  bus.read(g, a, size)
+}
+
+function status(g: block.Block): i32 {
+  get(g, state.SYSTEM) << 8 | get(g, state.FLAGS)
+}
+
+function set_flags(g: block.Block, v: i32): () {
+  set(g, state.FLAGS, v & 31);
+}
+
+function set_status(g: block.Block, v: i32): () {
+  let old = get(g, state.SYSTEM);
+  let next = v >> 8 & (TRACE | SYSTEM | 7);
+  if ((old ^ next) & SYSTEM) != 0 {
+    let sp = get(g, state.A + 7);
+    set(g, state.A + 7, get(g, state.OTHER));
+    set(g, state.OTHER, sp);
+  }
+  set(g, state.SYSTEM, next);
+  set_flags(g, v);
+}
+
+// The processor goes to the program of the exception `n`, and `pc` is the
+// address that it comes back to.
+function except(g: block.Block, n: i32, pc: i32, cycles: i32): () {
+  let old = status(g);
+  set_status(g, (old | SYSTEM << 8) & ~(TRACE << 8));
+  push(g, pc, 4);
+  push(g, old, 2);
+  set(g, state.PC, bus.read(g, n * 4, 4));
+  wait(g, cycles);
+}
+
+// An instruction that the processor does not have, or that the program must
+// not use.
+function refused(g: block.Block, n: i32): () {
+  except(g, n, get(g, state.PC) - 2, 34);
+}
+
+// The program can use the instruction. If not, the result is false and the
+// exception started.
+function trusted(g: block.Block): bool {
+  let is = (get(g, state.SYSTEM) & SYSTEM) != 0;
+  if !is {
+    refused(g, 8);
+  }
+  is
+}
+
+function holds(g: block.Block, y: i32): bool {
+  let f = get(g, state.FLAGS);
+  let is = match y >> 1 {
+    0 => true,
+    1 => (f & (CARRY | ZERO)) == 0,
+    2 => (f & CARRY) == 0,
+    3 => (f & ZERO) == 0,
+    4 => (f & OVER) == 0,
+    5 => (f & MINUS) == 0,
+    6 => (f >> 3 & 1) == (f >> 1 & 1),
+    _ => (f & ZERO) == 0 && (f >> 3 & 1) == (f >> 1 & 1),
+  };
+  is == ((y & 1) == 0)
+}
+
+const BIT_TIMES: i32[] = [6, 8, 10, 8];
+
+function with_bit(what: i32, v: i32, bit: i32): i32 {
+  match what {
+    1 => v ^ bit,
+    2 => v & ~bit,
+    _ => v | bit,
+  }
+}
+
+// The operation `what` on the bit `n` of the operand `ea`: a test, or a test
+// and then the change, the clear or the set of the bit.
+function bit_op(g: block.Block, what: i32, ea: i32, n: i32, cycles: i32): () {
+  let whole = plain(ea);
+  let size = if whole { 4 } else { 1 };
+  let bit = 1 << (n & size * 8 - 1);
+  let a = if whole { 0 } else { place(g, ea, 1) };
+  let v = if whole { get(g, state.D + (ea & 7)) } else { bus.read(g, a, 1) };
+  let f = get(g, state.FLAGS) & ~ZERO;
+  set(g, state.FLAGS, if (v & bit) == 0 { f | ZERO } else { f });
+  wait(g, cycles + (if whole { BIT_TIMES[what] } else if what == 0 { 4 } else { 8 }));
+  if what == 0 {
+    return;
+  }
+  let r = with_bit(what, v, bit);
+  if whole {
+    set(g, state.D + (ea & 7), r);
+  } else {
+    bus.write(g, a, 1, r);
+  }
+}
+
+// Moves a register to or from each second byte of the memory.
+function spread(g: block.Block, op: i32): () {
+  let a = get(g, state.A + (op & 7)) + fetch_near(g);
+  let n = op >> 9 & 7;
+  let size = if (op & 0x40) == 0 { 2 } else { 4 };
+  wait(g, 8 + size * 4);
+  let v = get(g, state.D + n);
+  if (op & 0x80) != 0 {
+    for k in 0..size {
+      bus.write(g, a + k * 2, 1, v >> (size - 1 - k) * 8);
+    }
+    return;
+  }
+  v = 0;
+  for k in 0..size {
+    v = v << 8 | bus.read(g, a + k * 2, 1);
+  }
+  set_d(g, n, size, v);
+}
+
+const IMMEDIATE: i32[] = [OR, AND, SUB, ADD, 0, EOR, COMPARE, 0];
+
+// An operation on bits with the status or with its low byte.
+function on_status(g: block.Block, op: i32, what: i32): () {
+  let whole = (op & 0x40) != 0;
+  if whole && !trusted(g) {
+    return;
+  }
+  let s = fetch(g);
+  let old = status(g);
+  let r = match what {
+    OR => old | s,
+    AND => old & s,
+    _ => old ^ s,
+  };
+  wait(g, 20);
+  if whole {
+    set_status(g, r);
+  } else {
+    set_flags(g, r);
+  }
+}
+
+// The opcodes from 0: the operations with a number of the program, and those
+// on one bit.
+function numbers(g: block.Block, op: i32): () {
+  let y = op >> 9 & 7;
+  if (op & 0x100) != 0 {
+    if (op & 0x38) == 8 {
+      spread(g, op);
+    } else {
+      bit_op(g, op >> 6 & 3, op, get(g, state.D + y), 0);
+    }
+    return;
+  }
+  if y == 4 {
+    bit_op(g, op >> 6 & 3, op, fetch(g), 4);
+    return;
+  }
+  let code = op >> 6 & 3;
+  if code == 3 || y == 7 {
+    refused(g, 4);
+    return;
+  }
+  if (op & 0x3F) == 0x3C {
+    on_status(g, op, IMMEDIATE[y]);
+    return;
+  }
+  let size = 1 << code;
+  let s = if size == 4 { fetch32(g) } else { fetch(g) & mask(size) };
+  changed(g, IMMEDIATE[y], op, s, size, if y == 6 { [8, 14, 8, 12] } else if y == 1 { [8, 14, 12, 20] } else { [8, 16, 12, 20] });
+}
+
+// The operation `what` on the operand `ea` and `s`. The times are those for
+// a register and for memory, each for a small operand and for one of 4 bytes.
+function changed(g: block.Block, what: i32, ea: i32, s: i32, size: i32, times: [i32]): () {
+  let long = if size == 4 { 1 } else { 0 };
+  if plain(ea) {
+    wait(g, times[long]);
+    let r = combined(g, what, get(g, state.D + (ea & 7)) & mask(size), s, size);
+    set_d(g, ea & 7, size, r);
+    return;
+  }
+  wait(g, times[2 + long]);
+  let a = place(g, ea, size);
+  let r = combined(g, what, bus.read(g, a, size), s, size);
+  if what != COMPARE {
+    bus.write(g, a, size, r);
+  }
+}
+
+// Copies an operand. A register with an address takes 4 bytes, and no flag
+// changes.
+function move(g: block.Block, op: i32, size: i32): () {
+  let n = op >> 9 & 7;
+  let m = op >> 6 & 7;
+  if m == 7 && n > 1 {
+    refused(g, 4);
+    return;
+  }
+  let v = load(g, op, size);
+  wait(g, 4);
+  if m == 1 {
+    set(g, state.A + n, signed(v, size));
+    return;
+  }
+  logic(g, v, size);
+  if m == 0 {
+    set_d(g, n, size, v);
+    return;
+  }
+  let to = m << 3 | n;
+  wait(g, ADDRESS_TIMES[kind(to)] + (if size == 4 { 4 } else { 0 }) - (if m == 4 { 2 } else { 0 }));
+  bus.write(g, address(g, to, size), size, v);
+}
+
+// The operations with one operand: NEGX, CLR, NEG and NOT.
+function single(g: block.Block, op: i32, size: i32): () {
+  let long = if size == 4 { 1 } else { 0 };
+  let reg = plain(op);
+  let a = if reg { 0 } else { place(g, op, size) };
+  let v = if reg { get(g, state.D + (op & 7)) & mask(size) } else { bus.read(g, a, size) };
+  let r = match op >> 9 & 7 {
+    0 => {
+      let old = get(g, state.FLAGS);
+      let r = taken(g, 0, v, carry(g), size);
+      kept_zero(g, old);
+      r
+    },
+    1 => {
+      logic(g, 0, size);
+      0
+    },
+    2 => taken(g, 0, v, 0, size),
+    _ => {
+      logic(g, ~v, size);
+      ~v
+    },
+  };
+  if reg {
+    wait(g, 4 + long * 2);
+    set_d(g, op & 7, size, r);
+  } else {
+    wait(g, 8 + long * 4);
+    bus.write(g, a, size, r);
+  }
+}
+
+// Moves the registers of a set to or from the memory.
+function many(g: block.Block, op: i32): () {
+  let set_of = fetch(g);
+  let size = if (op & 0x40) == 0 { 2 } else { 4 };
+  let k = kind(op);
+  let from_memory = (op & 0x400) != 0;
+  if k == 4 {
+    many_down(g, op, set_of, size);
+    return;
+  }
+  let a = if k == 3 { get(g, state.A + (op & 7)) } else { address(g, op, size) };
+  wait(g, ADDRESS_TIMES[k] + (if from_memory { 8 } else { 4 }));
+  for n in 0..16 {
+    if (set_of >> n & 1) != 0 {
+      if from_memory {
+        set(g, state.D + n, signed(bus.read(g, a, size), size));
+      } else {
+        bus.write(g, a, size, get(g, state.D + n));
+      }
+      a += size;
+      wait(g, size * 2);
+    }
+  }
+  if k == 3 {
+    set(g, state.A + (op & 7), a);
+  }
+}
+
+// Puts the registers of a set under an address, the last one first.
+function many_down(g: block.Block, op: i32, set_of: i32, size: i32): () {
+  let r = state.A + (op & 7);
+  let a = get(g, r);
+  wait(g, 8);
+  for k in 0..16 {
+    if (set_of >> k & 1) != 0 {
+      a -= size;
+      bus.write(g, a, size, get(g, state.D + 15 - k));
+      wait(g, size * 2);
+    }
+  }
+  set(g, r, a);
+}
+
+// The cycles of a jump to an address, by the kind of the address.
+const JUMP_TIMES: i32[] = [0, 0, 8, 0, 0, 10, 14, 10, 12, 10, 14, 0];
+
+const LEA_TIMES: i32[] = [0, 0, 4, 0, 0, 8, 12, 8, 12, 8, 12, 0];
+
+function link(g: block.Block, op: i32): () {
+  let r = state.A + (op & 7);
+  push(g, if (op & 7) == 7 { get(g, r) - 4 } else { get(g, r) }, 4);
+  let sp = get(g, state.A + 7);
+  set(g, r, sp);
+  set(g, state.A + 7, sp + fetch_near(g));
+  wait(g, 16);
+}
+
+function unlink(g: block.Block, op: i32): () {
+  let r = state.A + (op & 7);
+  set(g, state.A + 7, get(g, r));
+  set(g, r, pop(g, 4));
+  wait(g, 12);
+}
+
+function stop(g: block.Block): () {
+  if trusted(g) {
+    set_status(g, fetch(g));
+    set(g, state.STOPPED, 1);
+    wait(g, 4);
+  }
+}
+
+// Goes back from an exception, or from a call that kept the flags.
+function back(g: block.Block, whole: bool): () {
+  if whole && !trusted(g) {
+    return;
+  }
+  let s = pop(g, 2);
+  set(g, state.PC, pop(g, 4));
+  if whole {
+    set_status(g, s);
+  } else {
+    set_flags(g, s);
+  }
+  wait(g, 20);
+}
+
+// The opcodes from 0x4E40 to 0x4E7F.
+// fern-lint: allow cyclomatic-complexity
+function control(g: block.Block, op: i32): () {
+  match op >> 3 & 7 {
+    0 | 1 => {
+      except(g, 32 + (op & 15), get(g, state.PC), 34);
+    },
+    2 => {
+      link(g, op);
+    },
+    3 => {
+      unlink(g, op);
+    },
+    4 => {
+      if trusted(g) {
+        set(g, state.OTHER, get(g, state.A + (op & 7)));
+        wait(g, 4);
+      }
+    },
+    5 => {
+      if trusted(g) {
+        set(g, state.A + (op & 7), get(g, state.OTHER));
+        wait(g, 4);
+      }
+    },
+    6 => {
+      ended(g, op & 7);
+    },
+    _ => {
+      refused(g, 4);
+    }
+  }
+}
+
+// fern-lint: allow cyclomatic-complexity
+function ended(g: block.Block, n: i32): () {
+  match n {
+    0 => {
+      if trusted(g) {
+        wait(g, 132);
+      }
+    },
+    1 => {
+      wait(g, 4);
+    },
+    2 => {
+      stop(g);
+    },
+    3 => {
+      back(g, true);
+    },
+    5 => {
+      set(g, state.PC, pop(g, 4));
+      wait(g, 16);
+    },
+    6 => {
+      wait(g, 4);
+      if (get(g, state.FLAGS) & OVER) != 0 {
+        except(g, 7, get(g, state.PC), 30);
+      }
+    },
+    7 => {
+      back(g, false);
+    },
+    _ => {
+      refused(g, 4);
+    }
+  }
+}
+
+// The exception for a number that is not between 0 and a limit.
+function check(g: block.Block, op: i32): () {
+  let limit = near(load(g, op, 2));
+  let v = near(get(g, state.D + (op >> 9 & 7)));
+  wait(g, 10);
+  if v < 0 || v > limit {
+    let f = get(g, state.FLAGS) & EXTRA;
+    set(g, state.FLAGS, if v < 0 { f | MINUS } else { f });
+    except(g, 6, get(g, state.PC), 30);
+  } else {
+    set(g, state.FLAGS, get(g, state.FLAGS) & (EXTRA | MINUS));
+  }
+}
+
+// Moves the status to an operand, or an operand to the status.
+function move_status(g: block.Block, op: i32): () {
+  let y = op >> 9 & 7;
+  if y == 0 {
+    if plain(op) {
+      set_d(g, op & 7, 2, status(g));
+      wait(g, 6);
+    } else {
+      let a = place(g, op, 2);
+      bus.write(g, a, 2, status(g));
+      wait(g, 8);
+    }
+    return;
+  }
+  if y == 2 {
+    set_flags(g, load(g, op, 2));
+    wait(g, 12);
+  } else if y == 3 && trusted(g) {
+    set_status(g, load(g, op, 2));
+    wait(g, 12);
+  } else if y == 1 {
+    refused(g, 4);
+  }
+}
+
+// Swaps the halves of a register, or makes 2 or 4 bytes from the lower half
+// of them.
+function widened(g: block.Block, op: i32): () {
+  let r = state.D + (op & 7);
+  let v = get(g, r);
+  wait(g, 4);
+  if (op & 0xFF8) == 0x840 {
+    v = v >> 16 & 0xFFFF | v << 16;
+    set(g, r, v);
+    logic(g, v, 4);
+  } else if (op & 0x40) == 0 {
+    set_d(g, op & 7, 2, v << 24 >> 24);
+    logic(g, v, 1);
+  } else {
+    set(g, r, near(v));
+    logic(g, near(v), 4);
+  }
+}
+
+// Subtracts a decimal number from 0.
+function negate_decimal(g: block.Block, op: i32): () {
+  if plain(op) {
+    set_d(g, op & 7, 1, decimal_less(g, 0, get(g, state.D + (op & 7)) & 255));
+    wait(g, 6);
+    return;
+  }
+  let a = place(g, op, 1);
+  bus.write(g, a, 1, decimal_less(g, 0, bus.read(g, a, 1)));
+  wait(g, 8);
+}
+
+// Tests a byte and sets its high bit. The console does not let the write
+// through to its memory.
+function test_and_set(g: block.Block, op: i32): () {
+  if plain(op) {
+    let v = get(g, state.D + (op & 7));
+    logic(g, v, 1);
+    set(g, state.D + (op & 7), v | 0x80);
+    wait(g, 4);
+    return;
+  }
+  logic(g, bus.read(g, place(g, op, 1), 1), 1);
+  wait(g, 10);
+}
+
+// The opcodes from 0x4800 to 0x4BFF: those with a size of 3 also test and
+// set.
+// fern-lint: allow cyclomatic-complexity
+function middle(g: block.Block, op: i32): () {
+  let code = op >> 6 & 3;
+  if (op & 0x200) != 0 {
+    if op == 0x4AFC {
+      refused(g, 4);
+    } else if code == 3 {
+      test_and_set(g, op);
+    } else {
+      logic(g, load(g, op, 1 << code), 1 << code);
+      wait(g, 4);
+    }
+  } else if code == 0 {
+    negate_decimal(g, op);
+  } else if (op & 0x38) == 0 || code == 1 && (op & 0x38) == 8 {
+    widened(g, op);
+  } else if code == 1 {
+    let k = kind(op);
+    push(g, address(g, op, 4), 4);
+    wait(g, LEA_TIMES[k] + 8);
+  } else {
+    many(g, op);
+  }
+}
+
+// The opcodes from 0x4000.
+// fern-lint: allow cyclomatic-complexity
+function others(g: block.Block, op: i32): () {
+  if (op & 0x1C0) == 0x1C0 {
+    let k = kind(op);
+    set(g, state.A + (op >> 9 & 7), address(g, op, 4));
+    wait(g, LEA_TIMES[k]);
+    return;
+  }
+  if (op & 0x100) != 0 {
+    if (op & 0x1C0) == 0x180 {
+      check(g, op);
+    } else {
+      refused(g, 4);
+    }
+    return;
+  }
+  match op >> 9 & 7 {
+    4 | 5 => {
+      middle(g, op);
+    },
+    6 => {
+      many(g, op);
+    },
+    7 => {
+      if (op & 0x80) != 0 {
+        let k = kind(op);
+        let to = address(g, op, 4);
+        wait(g, JUMP_TIMES[k]);
+        if (op & 0x40) == 0 {
+          push(g, get(g, state.PC), 4);
+          wait(g, 8);
+        }
+        set(g, state.PC, to);
+      } else if (op & 0x40) != 0 {
+        control(g, op);
+      } else {
+        refused(g, 4);
+      }
+    },
+    _ => {
+      if (op & 0xC0) == 0xC0 {
+        move_status(g, op);
+      } else {
+        single(g, op, 1 << (op >> 6 & 3));
+      }
+    }
+  }
+}
+
+// Counts a register down and jumps, until the condition holds or the count
+// ends.
+function count_down(g: block.Block, op: i32): () {
+  let from = get(g, state.PC);
+  let by = fetch_near(g);
+  if holds(g, op >> 8 & 15) {
+    wait(g, 12);
+    return;
+  }
+  let left = get(g, state.D + (op & 7)) - 1 & 0xFFFF;
+  set_d(g, op & 7, 2, left);
+  if left == 0xFFFF {
+    wait(g, 14);
+  } else {
+    set(g, state.PC, from + by);
+    wait(g, 10);
+  }
+}
+
+// The opcodes from 0x5000: a small number added or subtracted, and those for
+// a condition.
+function small(g: block.Block, op: i32): () {
+  let code = op >> 6 & 3;
+  if code == 3 {
+    if (op & 0x38) == 8 {
+      count_down(g, op);
+      return;
+    }
+    let is = holds(g, op >> 8 & 15);
+    if plain(op) {
+      set_d(g, op & 7, 1, if is { 0xFF } else { 0 });
+      wait(g, if is { 6 } else { 4 });
+    } else {
+      bus.write(g, place(g, op, 1), 1, if is { 0xFF } else { 0 });
+      wait(g, 8);
+    }
+    return;
+  }
+  let n = (op >> 9 & 7) - 1 & 7;
+  let down = (op & 0x100) != 0;
+  if (op & 0x38) == 8 {
+    let r = state.A + (op & 7);
+    set(g, r, get(g, r) + (if down { -1 - n } else { n + 1 }));
+    wait(g, 8);
+    return;
+  }
+  changed(g, if down { SUB } else { ADD }, op, n + 1, 1 << code, [4, 8, 8, 12]);
+}
+
+function branch(g: block.Block, op: i32): () {
+  let from = get(g, state.PC);
+  let by = op << 24 >> 24;
+  let long = by == 0;
+  if long {
+    by = fetch_near(g);
+  }
+  let y = op >> 8 & 15;
+  if y == 1 {
+    push(g, get(g, state.PC), 4);
+    wait(g, 8);
+  } else if !holds(g, y) {
+    wait(g, if long { 12 } else { 8 });
+    return;
+  }
+  wait(g, 10);
+  set(g, state.PC, from + by);
+}
+
+// Adds or subtracts two decimal bytes. The two corrections are 6 for each
+// digit that passed 9.
+function decimal_more(g: block.Block, d: i32, s: i32): i32 {
+  let sum = d + s + carry(g);
+  let digits = (s & d | ~sum & (s | d)) & 0x88 | (sum + 0x66 ^ sum) >> 1 & 0x88;
+  let r = sum + digits - (digits >> 2);
+  decimal_flags(g, r, digits | sum & ~r, ~sum & r)
+}
+
+function decimal_less(g: block.Block, d: i32, s: i32): i32 {
+  let left = d - s - carry(g);
+  let digits = (~d & s | left & (~d | s)) & 0x88;
+  let r = left - digits + (digits >> 2);
+  decimal_flags(g, r, digits | ~left & r, left & ~r)
+}
+
+function decimal_flags(g: block.Block, r: i32, c: i32, v: i32): i32 {
+  let zero = if (r & 255) == 0 { get(g, state.FLAGS) & ZERO } else { 0 };
+  let out = if (c & 0x80) != 0 { CARRY | EXTRA } else { 0 };
+  set(g, state.FLAGS, zero | out | v >> 6 & OVER | r >> 4 & MINUS);
+  r & 255
+}
+
+// What an operation does with two registers, or with two operands under
+// their addresses.
+const DECIMAL_LESS: i32 = 0;
+
+const DECIMAL_MORE: i32 = 1;
+
+const LESS: i32 = 2;
+
+const MORE: i32 = 3;
+
+function mixed(g: block.Block, what: i32, d: i32, s: i32, size: i32): i32 {
+  if what == DECIMAL_LESS {
+    return decimal_less(g, d, s);
+  }
+  if what == DECIMAL_MORE {
+    return decimal_more(g, d, s);
+  }
+  let old = get(g, state.FLAGS);
+  let r = if what == LESS { taken(g, d, s, carry(g), size) } else { added(g, d, s, carry(g), size) };
+  kept_zero(g, old);
+  r
+}
+
+function chained(g: block.Block, what: i32, op: i32, size: i32): () {
+  let x = op & 7;
+  let y = op >> 9 & 7;
+  let long = size == 4;
+  if (op & 8) == 0 {
+    wait(g, if what < LESS { 6 } else if long { 8 } else { 4 });
+    let m = mask(size);
+    set_d(g, y, size, mixed(g, what, get(g, state.D + y) & m, get(g, state.D + x) & m, size));
+    return;
+  }
+  wait(g, if long { 30 } else { 18 });
+  let s = bus.read(g, address(g, 0x20 | x, size), size);
+  let a = address(g, 0x20 | y, size);
+  bus.write(g, a, size, mixed(g, what, bus.read(g, a, size), s, size));
+}
+
+function ones(v: i32): i32 {
+  let n = 0;
+  for k in 0..17 {
+    n += v >> k & 1;
+  }
+  n
+}
+
+function multiply(g: block.Block, op: i32, with_sign: bool): () {
+  let s = load(g, op, 2);
+  let r = state.D + (op >> 9 & 7);
+  let d = get(g, r) & 0xFFFF;
+  let v = if with_sign { near(d) * near(s) } else { (d as u32 * (s as u32)) as i32 };
+  wait(g, 38 + 2 * ones(if with_sign { (s << 1 ^ s) & 0xFFFF } else { s }));
+  set(g, r, v);
+  logic(g, v, 4);
+}
+
+// The cycles of a division with no sign. The processor finds one bit of the
+// result at a time.
+function divide_time(d: u32, s: u32): i32 {
+  let n = 38;
+  let left = d;
+  let by = s << 16;
+  for _ in 0..15 {
+    let high = left >> 31 != 0u32;
+    left <<= 1;
+    if high {
+      left -= by;
+    } else if left >= by {
+      left -= by;
+      n += 1;
+    } else {
+      n += 2;
+    }
+  }
+  n * 2
+}
+
+function no_room(g: block.Block): () {
+  set(g, state.FLAGS, get(g, state.FLAGS) & EXTRA | OVER | MINUS);
+}
+
+// The result `q` of a division and what is left of it.
+function divided(g: block.Block, r: i32, q: i32, left: i32): () {
+  set(g, r, left << 16 | q & 0xFFFF);
+  logic(g, q, 2);
+}
+
+function divide(g: block.Block, op: i32): () {
+  let s = load(g, op, 2) as u32;
+  let r = state.D + (op >> 9 & 7);
+  let d = get(g, r) as u32;
+  if s == 0u32 {
+    except(g, 5, get(g, state.PC), 38);
+  } else if d >> 16 >= s {
+    no_room(g);
+    wait(g, 10);
+  } else {
+    wait(g, divide_time(d, s));
+    divided(g, r, (d / s) as i32, (d % s) as i32);
+  }
+}
+
+function magnitude(v: i32): u32 {
+  if v < 0 { 0u32 - v as u32 } else { v as u32 }
+}
+
+// The cycles of a division with signs whose result has the size `q`.
+function signed_time(d: i32, s: i32, q: i32): i32 {
+  let n = 61;
+  if d < 0 {
+    n += 1;
+  }
+  if s >= 0 {
+    n += if d >= 0 { -1 } else { 1 };
+  }
+  for k in 1..16 {
+    n += 1 - (q >> k & 1);
+  }
+  n * 2
+}
+
+function divide_signed(g: block.Block, op: i32): () {
+  let s = near(load(g, op, 2));
+  let r = state.D + (op >> 9 & 7);
+  let d = get(g, r);
+  if s == 0 {
+    except(g, 5, get(g, state.PC), 38);
+    return;
+  }
+  let a = magnitude(d);
+  let b = magnitude(s);
+  if a >> 16 >= b {
+    no_room(g);
+    wait(g, if d < 0 { 18 } else { 16 });
+    return;
+  }
+  let q = (a / b) as i32;
+  let left = (a % b) as i32;
+  wait(g, signed_time(d, s, q));
+  let v = if d < 0 == s < 0 { q } else { -q };
+  if v != near(v) {
+    no_room(g);
+    return;
+  }
+  divided(g, r, v, if d < 0 { -left } else { left });
+}
+
+// Swaps two registers.
+function exchange(g: block.Block, op: i32): () {
+  let y = op >> 9 & 7;
+  let one = if (op & 0xF8) == 0x48 { state.A + y } else { state.D + y };
+  let two = if (op & 0xF8) == 0x40 { state.D + (op & 7) } else { state.A + (op & 7) };
+  let v = get(g, one);
+  set(g, one, get(g, two));
+  set(g, two, v);
+  wait(g, 6);
+}
+
+// An operation of a data register and an operand. The bit 8 of the opcode
+// tells that the operand takes the result.
+function pairs(g: block.Block, op: i32, what: i32): () {
+  let size = 1 << (op >> 6 & 3);
+  let y = op >> 9 & 7;
+  if (op & 0x100) != 0 {
+    changed(g, what, op, get(g, state.D + y) & mask(size), size, [4, 8, 8, 12]);
+    return;
+  }
+  let s = load(g, op, size);
+  wait(g, if size != 4 { 4 } else if quick(op) && what != COMPARE { 8 } else { 6 });
+  let r = combined(g, what, get(g, state.D + y) & mask(size), s, size);
+  if what != COMPARE {
+    set_d(g, y, size, r);
+  }
+}
+
+// An operation of an address register and an operand.
+function pointers(g: block.Block, op: i32, what: i32): () {
+  let size = if (op & 0x100) == 0 { 2 } else { 4 };
+  let s = signed(load(g, op, size), size);
+  let r = state.A + (op >> 9 & 7);
+  let v = get(g, r);
+  if what == COMPARE {
+    wait(g, 6);
+    compare(g, v, s, 4);
+    return;
+  }
+  wait(g, if size == 2 || quick(op) { 8 } else { 6 });
+  set(g, r, if what == ADD { v + s } else { v - s });
+}
+
+// The opcodes from 0x8000 and from 0xC000.
+function bits(g: block.Block, op: i32, and: bool): () {
+  if (op & 0xC0) == 0xC0 {
+    let with_sign = (op & 0x100) != 0;
+    if and {
+      multiply(g, op, with_sign);
+    } else if with_sign {
+      divide_signed(g, op);
+    } else {
+      divide(g, op);
+    }
+  } else if (op & 0x130) != 0x100 {
+    pairs(g, op, if and { AND } else { OR });
+  } else if (op & 0xC0) == 0 {
+    chained(g, if and { DECIMAL_MORE } else { DECIMAL_LESS }, op, 1);
+  } else if and {
+    exchange(g, op);
+  } else {
+    refused(g, 4);
+  }
+}
+
+// The opcodes from 0x9000 and from 0xD000.
+function sums(g: block.Block, op: i32, more: bool): () {
+  let what = if more { ADD } else { SUB };
+  if (op & 0xC0) == 0xC0 {
+    pointers(g, op, what);
+  } else if (op & 0x130) == 0x100 {
+    chained(g, if more { MORE } else { LESS }, op, 1 << (op >> 6 & 3));
+  } else {
+    pairs(g, op, what);
+  }
+}
+
+// The opcodes from 0xB000.
+function compares(g: block.Block, op: i32): () {
+  if (op & 0xC0) == 0xC0 {
+    pointers(g, op, COMPARE);
+  } else if (op & 0x138) == 0x108 {
+    let size = 1 << (op >> 6 & 3);
+    let s = bus.read(g, address(g, 0x18 | op & 7, size), size);
+    let d = bus.read(g, address(g, 0x18 | op >> 9 & 7, size), size);
+    compare(g, d, s, size);
+    wait(g, if size == 4 { 20 } else { 12 });
+  } else {
+    pairs(g, op, if (op & 0x100) != 0 { EOR } else { COMPARE });
+  }
+}
+
+// The bit that comes in at the place that a move leaves: `end` is the bit at
+// that place before the move, `out` is the bit that went out, and `x` is X.
+function fills(what: i32, end: i32, x: i32, out: i32): i32 {
+  match what {
+    0 => end,
+    1 => 0,
+    2 => x,
+    _ => out,
+  }
+}
+
+// Moves the bits of `v` by one place, `n` times. `what` is 0 for a number
+// with a sign, 1 for one without, 2 for a turn through X and 3 for a turn.
+function shifted(g: block.Block, what: i32, left: bool, v: i32, n: i32, size: i32): i32 {
+  let k = room(size);
+  let r = v << k;
+  let low = 1 << k;
+  let x = carry(g);
+  let c = if what == 2 { x } else { 0 };
+  let over = 0;
+  for _ in 0..n {
+    if left {
+      c = r >> 31 & 1;
+      let next = r << 1;
+      over |= next ^ r;
+      r = next | fills(what, 0, x, c) * low;
+    } else {
+      c = r >> k & 1;
+      r = (r >> 1 & 0x7FFFFFFF | fills(what, r >> 31 & 1, x, c) << 31) & ~(low - 1);
+    }
+    if what != 3 {
+      x = c;
+    }
+  }
+  set(g, state.FLAGS, tested(r) | c | x << 4 | (if what == 0 && over < 0 { OVER } else { 0 }));
+  r >> k & mask(size)
+}
+
+// The opcodes from 0xE000.
+function shifts(g: block.Block, op: i32): () {
+  let left = (op & 0x100) != 0;
+  let code = op >> 6 & 3;
+  if code == 3 {
+    let a = place(g, op, 2);
+    wait(g, 8);
+    bus.write(g, a, 2, shifted(g, op >> 9 & 3, left, bus.read(g, a, 2), 1, 2));
+    return;
+  }
+  let y = op >> 9 & 7;
+  let n = if (op & 0x20) != 0 { get(g, state.D + y) & 63 } else { (y - 1 & 7) + 1 };
+  let size = 1 << code;
+  wait(g, 6 + n * 2 + (if size == 4 { 2 } else { 0 }));
+  set_d(g, op & 7, size, shifted(g, op >> 3 & 3, left, get(g, state.D + (op & 7)) & mask(size), n, size));
+}
+
+// The opcode has an operand with a mode that does not exist. The opcodes of
+// 0x4E40, 0x6000 and 0x7000 have no operand, and some of 0xE000 have none.
+function wrong(op: i32): bool {
+  if (op & 0x3F) < 0x3D {
+    return false;
+  }
+  let group = op >> 12;
+  if group == 14 {
+    return (op & 0xC0) == 0xC0;
+  }
+  group != 6 && group != 7 && (op & 0xFFC0) != 0x4E40
+}
+
+// Runs the instruction `op`.
+// fern-lint: allow cyclomatic-complexity
+function run(g: block.Block, op: i32): () {
+  if wrong(op) {
+    refused(g, 4);
+    return;
+  }
+  match op >> 12 {
+    0 => {
+      numbers(g, op);
+    },
+    1 => {
+      move(g, op, 1);
+    },
+    2 => {
+      move(g, op, 4);
+    },
+    3 => {
+      move(g, op, 2);
+    },
+    4 => {
+      others(g, op);
+    },
+    5 => {
+      small(g, op);
+    },
+    6 => {
+      branch(g, op);
+    },
+    7 => {
+      let v = op << 24 >> 24;
+      set(g, state.D + (op >> 9 & 7), v);
+      logic(g, v, 4);
+      wait(g, 4);
+    },
+    8 => {
+      bits(g, op, false);
+    },
+    9 => {
+      sums(g, op, false);
+    },
+    10 => {
+      refused(g, 10);
+    },
+    11 => {
+      compares(g, op);
+    },
+    12 => {
+      bits(g, op, true);
+    },
+    13 => {
+      sums(g, op, true);
+    },
+    14 => {
+      shifts(g, op);
+    },
+    _ => {
+      refused(g, 11);
+    }
+  }
+}
+
+// Runs one instruction, or takes an interrupt. A processor that waits goes to
+// the turn of the other parts.
+pub function step(g: block.Block): () {
+  let level = get(g, state.LEVEL);
+  let system = get(g, state.SYSTEM);
+  if level > (system & 7) {
+    set(g, state.STOPPED, 0);
+    except(g, 24 + level, get(g, state.PC), 44);
+    set(g, state.SYSTEM, get(g, state.SYSTEM) & ~7 | level);
+    bus.accepted(g, level);
+    return;
+  }
+  if get(g, state.STOPPED) != 0 {
+    set(g, state.CYCLES, get(g, state.UNTIL));
+    return;
+  }
+  run(g, fetch(g));
+  if (system & TRACE) != 0 {
+    except(g, 9, get(g, state.PC), 34);
+  }
+}

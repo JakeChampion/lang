@@ -53671,8 +53671,21 @@ struct Focus { funcs: bool[] }
 // The module with the function `k` annotated when `which[k]` is true. Each
 // other function stays as it is.
 pub function annotate_functions(raw: ast.Module, which: bool[]): ast.Module {
+  annotating(raw).functions(which)
+}
+
+// A module with its environment, for a caller that annotates the functions
+// of the module in more than one step.
+pub struct Annotating { mod: ast.Module, env: ModuleEnv }
+
+pub function annotating(raw: ast.Module): Annotating {
   let mod = typeargs.retag_type_arg_indexes(raw);
-  annotate_module_in(mod, module_env(mod), Focus { funcs: which })
+  Annotating { mod: mod, env: module_env(mod) }
+}
+
+// As annotate_functions.
+pub function (a: Annotating) functions(which: bool[]): ast.Module {
+  annotate_module_in(a.mod, a.env, Focus { funcs: which })
 }
 
 function whole_focus(mod: ast.Module): Focus {

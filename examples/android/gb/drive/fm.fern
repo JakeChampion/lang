@@ -1,0 +1,790 @@
+// The FM sound of the Mega Drive console, a YM2612: six channels of four sine
+// waves that change the phase of each other, and one channel of samples.
+import "std/f64";
+import "../block";
+import "../sega/state" as pair;
+import "./state";
+
+// The words of the parts, from the start of the memory of the sound: 24
+// waves, 6 channels, and those for the whole chip.
+const WAVES: i32 = state.FM / 4;
+
+const WAVE_WORDS: i32 = 20;
+
+const CHANNELS: i32 = WAVES + 24 * WAVE_WORDS;
+
+const CHANNEL_WORDS: i32 = 12;
+
+const CHIP: i32 = CHANNELS + 6 * CHANNEL_WORDS;
+
+// The words of a wave: its settings.
+const DETUNE: i32 = 0;
+
+const MULTIPLE: i32 = 1;
+
+const TOTAL: i32 = 2;
+
+const SCALE: i32 = 3;
+
+const ATTACK: i32 = 4;
+
+const DECAY: i32 = 5;
+
+const SUSTAIN: i32 = 6;
+
+const RELEASE: i32 = 7;
+
+const FLOOR: i32 = 8;
+
+const TREMBLES: i32 = 9;
+
+const SHAPE: i32 = 10;
+
+// Its phase, its step, the part of its envelope, its level and its key.
+const PHASE: i32 = 11;
+
+const STEP: i32 = 12;
+
+const PART: i32 = 13;
+
+const LEVEL: i32 = 14;
+
+const KEY: i32 = 15;
+
+const TURNED: i32 = 16;
+
+// The number of its tone, for the speed of its envelope.
+const TONE: i32 = 17;
+
+// The parts of an envelope.
+const RISES: i32 = 0;
+
+const FALLS: i32 = 1;
+
+const STAYS: i32 = 2;
+
+const ENDS: i32 = 3;
+
+// The words of a channel.
+const NUMBER: i32 = 0;
+
+const OCTAVE: i32 = 1;
+
+const FORM: i32 = 2;
+
+const FEEDBACK: i32 = 3;
+
+const SIDES: i32 = 4;
+
+const TREMOLO: i32 = 5;
+
+const VIBRATO: i32 = 6;
+
+const LAST: i32 = 7;
+
+const LAST2: i32 = 8;
+
+// The words of the chip: the register that the program chose, with the bit 8
+// for the second half of them, the high bits of the two kinds of tones that
+// wait, and the tones of three waves of channel 3.
+const CHOSEN: i32 = CHIP;
+
+const WAITS: i32 = CHIP + 1;
+
+const TONES: i32 = CHIP + 4;
+
+// The samples, and 1 while channel 6 plays them.
+const SAMPLE: i32 = CHIP + 10;
+
+const PLAYS: i32 = CHIP + 11;
+
+// The slow wave: 1 when it is on, its speed, its count and its place.
+const SLOW: i32 = CHIP + 12;
+
+const SPEED: i32 = CHIP + 13;
+
+const SLOW_COUNT: i32 = CHIP + 14;
+
+const SLOW_AT: i32 = CHIP + 15;
+
+// The two timers: their settings, their counts and their control.
+const TIMES: i32 = CHIP + 16;
+
+const COUNTS: i32 = CHIP + 18;
+
+const CONTROL: i32 = CHIP + 20;
+
+const FLAGS: i32 = CHIP + 21;
+
+// The count of the envelopes, and the samples to their next step.
+const CLOCK: i32 = CHIP + 22;
+
+const THIRD: i32 = CHIP + 23;
+
+// The cycle of the sound processor that the sound is at, and the fifths of a
+// cycle that are left over.
+const AT: i32 = CHIP + 24;
+
+const FIFTHS: i32 = CHIP + 3;
+
+const PART_OF: i32 = CHIP + 25;
+
+pub const RATE: i32 = CHIP + 26;
+
+pub const WAITING: i32 = CHIP + 27;
+
+// The last two samples of the two sides.
+const NOW: i32 = CHIP + 28;
+
+const BEFORE: i32 = CHIP + 30;
+
+// The tables, as byte offsets with 2 bytes a number: the curve of a wave in
+// steps of its level, and the curve of a level.
+const SINES: i32 = (CHIP + 32) * 4;
+
+const POWERS: i32 = SINES + 512;
+
+// The fifths of a cycle of the sound processor in one sample.
+const SAMPLE_TIME: i32 = 336;
+
+const PI: f64 = 3.141592653589793;
+
+const DETUNES: i32[] = [
+  0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 8, 8,
+  1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 9, 10, 11, 12, 13, 14, 16, 16, 16, 16,
+  2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 20, 22, 22, 22, 22,
+];
+
+// The steps of an envelope for the two low bits of its speed, with one bit
+// for each of 8 turns: a slow envelope takes a step or none, and a fast one
+// takes a step or a double one.
+const SLOW_TURNS: i32[] = [0xAA, 0xBA, 0xEE, 0xFE];
+
+const FAST_TURNS: i32[] = [0x00, 0x88, 0xAA, 0xEE];
+
+const SPEEDS: i32[] = [108, 77, 71, 67, 62, 44, 8, 5];
+
+// The change of a tone by the slow wave, for each of its 8 places and for
+// each depth.
+const BENDS: i32[] = [
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 1, 1, 1, 2, 2, 0, 0, 1, 1, 2, 2, 3, 3,
+  0, 0, 1, 2, 2, 2, 3, 4, 0, 0, 2, 3, 4, 4, 5, 6, 0, 0, 4, 6, 8, 8, 10, 12, 0, 0, 8, 12, 16, 16, 20, 24,
+];
+
+function get(g: block.Block, word: i32): i32 {
+  block.get(g, word)
+}
+
+function set(g: block.Block, word: i32, v: i32): () {
+  block.set(g, word, v);
+}
+
+function wave(ch: i32, k: i32): i32 {
+  WAVES + (ch * 4 + k) * WAVE_WORDS
+}
+
+function channel(ch: i32): i32 {
+  CHANNELS + ch * CHANNEL_WORDS
+}
+
+pub function start(g: block.Block, rate: i32): () {
+  for k in 0..256 {
+    let x = ((k as f64 + 0.5) * PI / 512.0).sin();
+    block.set_half(g, SINES + k * 2, (0.5 - x.log2() * 256.0) as i32);
+    block.set_half(g, POWERS + k * 2, (((255 - k) as f64 / 256.0).exp2() * 1024.0 + 0.5) as i32 * 4);
+  }
+  set(g, RATE, rate);
+  reset(g);
+}
+
+pub function reset(g: block.Block): () {
+  let rate = get(g, RATE);
+  let at = get(g, AT);
+  let part = get(g, PART_OF);
+  let waiting = get(g, WAITING);
+  let fifths = get(g, FIFTHS);
+  for word in WAVES..CHIP + 32 {
+    set(g, word, 0);
+  }
+  set(g, RATE, rate);
+  set(g, AT, at);
+  set(g, PART_OF, part);
+  set(g, WAITING, waiting);
+  set(g, FIFTHS, fifths);
+  for n in 0..24 {
+    let w = WAVES + n * WAVE_WORDS;
+    set(g, w + LEVEL, 0x3FF);
+    set(g, w + PART, ENDS);
+    set(g, w + MULTIPLE, 1);
+  }
+  for ch in 0..6 {
+    set(g, channel(ch) + SIDES, 3);
+  }
+}
+
+// The step of the phase of the wave `w` for a tone, and the number of its
+// tone. `twice` is the number of the tone in halves.
+function tuned(g: block.Block, w: i32, twice: i32, octave: i32): () {
+  let top = twice >> 8 & 15;
+  let note = top >> 3 << 1 | (if top > 8 || top == 7 { 1 } else { 0 });
+  let tone = octave << 2 | note;
+  let detune = get(g, w + DETUNE);
+  let step = twice << octave >> 2;
+  if (detune & 3) != 0 {
+    let by = DETUNES[((detune & 3) - 1) * 32 + tone];
+    step += if (detune & 4) != 0 { -by } else { by };
+  }
+  step &= 0x1FFFF;
+  let times = get(g, w + MULTIPLE);
+  set(g, w + STEP, if times == 0 { step >> 1 } else { step * times });
+  set(g, w + TONE, tone);
+}
+
+// Sets the steps of the four waves of the channel `ch`. `bend` is the place
+// of the slow wave, or -1.
+function tune(g: block.Block, ch: i32, bend: i32): () {
+  let c = channel(ch);
+  let depth = get(g, c + VIBRATO);
+  for k in 0..4 {
+    let from = if ch == 2 && k < 3 && (get(g, CONTROL) & 0xC0) != 0 { TONES + k * 2 } else { c };
+    let number = get(g, from);
+    let twice = number * 2;
+    if bend >= 0 && depth > 0 {
+      let place = if (bend & 8) != 0 { 7 - (bend & 7) } else { bend & 7 };
+      let by = (number >> 4) * BENDS[depth * 8 + place] >> 4;
+      twice = twice + (if (bend & 16) != 0 { -by } else { by }) & 0xFFF;
+    }
+    tuned(g, wave(ch, k), twice, get(g, from + 1));
+  }
+}
+
+// The speed of an envelope: twice the setting, and more for a high tone.
+function speed(g: block.Block, w: i32, setting: i32): i32 {
+  if setting == 0 {
+    return 0;
+  }
+  let v = setting * 2 + (get(g, w + TONE) >> 3 - get(g, w + SCALE));
+  if v > 63 { 63 } else { v }
+}
+
+// A key goes down or up. The wave starts again from its phase 0.
+function key(g: block.Block, w: i32, down: bool): () {
+  if down == (get(g, w + KEY) != 0) {
+    return;
+  }
+  set(g, w + KEY, if down { 1 } else { 0 });
+  if down {
+    set(g, w + PHASE, 0);
+    set(g, w + TURNED, 0);
+    set(g, w + PART, RISES);
+    rise_at_once(g, w);
+  } else if get(g, w + PART) != ENDS {
+    if (get(g, w + SHAPE) & 8) != 0 {
+      set(g, w + LEVEL, shaped(g, w));
+    }
+    set(g, w + PART, ENDS);
+  }
+}
+
+// The fastest envelope is at its top with no time.
+function rise_at_once(g: block.Block, w: i32): () {
+  if speed(g, w, get(g, w + ATTACK)) >= 62 {
+    set(g, w + LEVEL, 0);
+    set(g, w + PART, if get(g, w + FLOOR) == 0 { STAYS } else { FALLS });
+  }
+}
+
+// The level of a wave with one of the shapes that turn the envelope.
+function shaped(g: block.Block, w: i32): i32 {
+  let level = get(g, w + LEVEL);
+  let shape = get(g, w + SHAPE);
+  if (shape & 8) != 0 && get(g, w + PART) != ENDS && get(g, w + TURNED) != (shape >> 2 & 1) {
+    return 0x200 - level & 0x3FF;
+  }
+  level
+}
+
+// An envelope with a shape came to its end: it starts again, it turns, or it
+// stays.
+function reshape(g: block.Block, w: i32): () {
+  let shape = get(g, w + SHAPE);
+  let turned = get(g, w + TURNED);
+  if (shape & 1) != 0 {
+    if (shape & 2) != 0 {
+      set(g, w + TURNED, 1);
+      turned = 1;
+    }
+    if get(g, w + PART) != RISES && turned == (shape >> 2 & 1) {
+      set(g, w + LEVEL, 0x3FF);
+    }
+    return;
+  }
+  if (shape & 2) != 0 {
+    set(g, w + TURNED, 1 - turned);
+  } else {
+    set(g, w + PHASE, 0);
+  }
+  if get(g, w + PART) != RISES {
+    set(g, w + PART, RISES);
+    rise_at_once(g, w);
+  }
+}
+
+// The size of a step of an envelope of the speed `v` at the turn `turn`.
+function amount(v: i32, turn: i32): i32 {
+  if v < 48 {
+    SLOW_TURNS[v & 3] >> turn & 1
+  } else if v >= 60 {
+    8
+  } else {
+    1 << (v >> 2) - 12 + (FAST_TURNS[v & 3] >> turn & 1)
+  }
+}
+
+// The envelope of the wave `w` rises by a part of the way to the top.
+function rise(g: block.Block, w: i32, by: i32): () {
+  let level = get(g, w + LEVEL);
+  level += ~level * by >> 4;
+  if level <= 0 {
+    level = 0;
+    set(g, w + PART, if get(g, w + FLOOR) == 0 { STAYS } else { FALLS });
+  }
+  set(g, w + LEVEL, level);
+}
+
+// The envelope of the wave `w` falls. It falls faster when it has a shape.
+function fall(g: block.Block, w: i32, by: i32): () {
+  let level = get(g, w + LEVEL);
+  if (get(g, w + SHAPE) & 8) != 0 {
+    if level >= 0x200 {
+      return;
+    }
+    by *= 4;
+  }
+  level += by;
+  if get(g, w + PART) == FALLS && level >= get(g, w + FLOOR) {
+    set(g, w + PART, STAYS);
+  }
+  set(g, w + LEVEL, if level > 0x3FF { 0x3FF } else { level });
+}
+
+// One step of the envelope of the wave `w`.
+function envelope(g: block.Block, w: i32): () {
+  let part = get(g, w + PART);
+  let v = speed(g, w, get(g, w + ATTACK + part));
+  let slower = if v < 48 { 11 - (v >> 2) } else { 0 };
+  let clock = get(g, CLOCK);
+  if v < 2 || (clock & (1 << slower) - 1) != 0 {
+    return;
+  }
+  let by = amount(v, clock >> slower & 7);
+  if part == RISES {
+    // The fastest envelopes only rise at the moment of the key.
+    rise(g, w, if v < 62 { by } else { 0 });
+    return;
+  }
+  fall(g, w, by);
+}
+
+// The value of the wave `w` with its phase moved by `by`. `shake` is the
+// level that the slow wave adds.
+function value(g: block.Block, w: i32, by: i32, shake: i32): i32 {
+  let phase = get(g, w + PHASE);
+  set(g, w + PHASE, phase + get(g, w + STEP) & 0xFFFFF);
+  let level = shaped(g, w) + get(g, w + TOTAL) + (if get(g, w + TREMBLES) != 0 { shake } else { 0 });
+  if level >= 0x3FF {
+    return 0;
+  }
+  let at = (phase >> 10) + by;
+  let k = if (at & 0x100) != 0 { ~at & 0xFF } else { at & 0xFF };
+  let sum = block.half(g, SINES + k * 2) + level * 4;
+  let v = block.half(g, POWERS + (sum & 0xFF) * 2) >> (sum >> 8);
+  if (at & 0x200) != 0 { -v } else { v }
+}
+
+// The sum of the waves of the channel `ch` that a person hears. The other
+// waves change the phase of those.
+// fern-lint: allow cyclomatic-complexity
+function heard(g: block.Block, ch: i32): i32 {
+  let c = channel(ch);
+  let shake = match get(g, c + TREMOLO) {
+    0 => 0,
+    1 => slow_level(g) >> 3,
+    2 => slow_level(g) >> 1,
+    _ => slow_level(g),
+  };
+  let back = get(g, c + FEEDBACK);
+  let last = get(g, c + LAST);
+  let by = if back == 0 { 0 } else { last + get(g, c + LAST2) >> 10 - back };
+  let w = wave(ch, 0);
+  let one = value(g, w, by, shake);
+  set(g, c + LAST2, last);
+  set(g, c + LAST, one);
+  let w2 = w + 2 * WAVE_WORDS;
+  let w3 = w + WAVE_WORDS;
+  let w4 = w + 3 * WAVE_WORDS;
+  match get(g, c + FORM) {
+    0 => {
+      let two = value(g, w2, one >> 1, shake);
+      let three = value(g, w3, two >> 1, shake);
+      cut(value(g, w4, three >> 1, shake))
+    },
+    1 => {
+      let two = value(g, w2, 0, shake);
+      let three = value(g, w3, one + two >> 1, shake);
+      cut(value(g, w4, three >> 1, shake))
+    },
+    2 => {
+      let two = value(g, w2, 0, shake);
+      let three = value(g, w3, two >> 1, shake);
+      cut(value(g, w4, one + three >> 1, shake))
+    },
+    3 => {
+      let two = value(g, w2, one >> 1, shake);
+      let three = value(g, w3, 0, shake);
+      cut(value(g, w4, two + three >> 1, shake))
+    },
+    4 => {
+      let two = value(g, w2, one >> 1, shake);
+      let three = value(g, w3, 0, shake);
+      cut(two) + cut(value(g, w4, three >> 1, shake))
+    },
+    5 => cut(value(g, w2, one >> 1, shake)) + cut(value(g, w3, one >> 1, shake)) + cut(value(g, w4, one >> 1, shake)),
+    6 => cut(value(g, w2, one >> 1, shake)) + cut(value(g, w3, 0, shake)) + cut(value(g, w4, 0, shake)),
+    _ => cut(one) + cut(value(g, w2, 0, shake)) + cut(value(g, w3, 0, shake)) + cut(value(g, w4, 0, shake)),
+  }
+}
+
+// The chip has 9 bits for a sample.
+function cut(v: i32): i32 {
+  v & ~31
+}
+
+function limited(v: i32): i32 {
+  if v > 8160 { 8160 } else if v < -8192 { -8192 } else { v }
+}
+
+// The output of the first model of the console has a step where the sound of a
+// channel changes its sign. A quiet sound is thus a little rough.
+function stepped(v: i32): i32 {
+  if v < 0 { v - 96 } else { v + 96 }
+}
+
+// The level that the slow wave adds at its place now.
+function slow_level(g: block.Block): i32 {
+  if get(g, SLOW) == 0 {
+    return 0;
+  }
+  let at = get(g, SLOW_AT);
+  if at < 64 { (63 - at) * 2 } else { (at - 64) * 2 }
+}
+
+// One step of the slow wave. It changes the tones at each fourth step.
+function slow_step(g: block.Block): () {
+  let n = get(g, SLOW_COUNT) + 1;
+  if n < SPEEDS[get(g, SPEED)] {
+    set(g, SLOW_COUNT, n);
+    return;
+  }
+  set(g, SLOW_COUNT, 0);
+  let at = get(g, SLOW_AT) + 1 & 127;
+  set(g, SLOW_AT, at);
+  if (at & 3) == 0 {
+    for ch in 0..6 {
+      if get(g, channel(ch) + VIBRATO) != 0 {
+        tune(g, ch, at >> 2);
+      }
+    }
+  }
+}
+
+// The place of the slow wave for the tones, or -1 when it is off.
+function bend(g: block.Block): i32 {
+  if get(g, SLOW) == 0 { -1 } else { get(g, SLOW_AT) >> 2 }
+}
+
+// One step of the timer `n`, which counts `top` steps less its setting.
+function timed(g: block.Block, n: i32, top: i32): () {
+  if (get(g, CONTROL) >> n & 1) == 0 {
+    return;
+  }
+  let left = get(g, COUNTS + n) - 1;
+  if left > 0 {
+    set(g, COUNTS + n, left);
+    return;
+  }
+  set(g, COUNTS + n, top - get(g, TIMES + n));
+  if (get(g, CONTROL) >> n + 2 & 1) != 0 {
+    set(g, FLAGS, get(g, FLAGS) | 1 << n);
+  }
+  if n == 0 && (get(g, CONTROL) & 0xC0) == 0x80 {
+    // The timer pushes the keys of channel 3.
+    for k in 0..4 {
+      if get(g, wave(2, k) + KEY) == 0 {
+        key(g, wave(2, k), true);
+        key(g, wave(2, k), false);
+      }
+    }
+  }
+}
+
+function envelopes(g: block.Block): () {
+  let third = get(g, THIRD) + 1;
+  if third < 3 {
+    set(g, THIRD, third);
+    return;
+  }
+  set(g, THIRD, 0);
+  let clock = get(g, CLOCK) + 1 & 0xFFF;
+  set(g, CLOCK, if clock == 0 { 1 } else { clock });
+  for n in 0..24 {
+    let w = WAVES + n * WAVE_WORDS;
+    if get(g, w + PART) != ENDS || get(g, w + LEVEL) < 0x3FF {
+      envelope(g, w);
+    }
+  }
+}
+
+function shapes(g: block.Block): () {
+  for n in 0..24 {
+    let w = WAVES + n * WAVE_WORDS;
+    if (get(g, w + SHAPE) & 8) != 0 && get(g, w + PART) != ENDS && get(g, w + LEVEL) >= 0x200 {
+      reshape(g, w);
+    }
+  }
+}
+
+// The channel `ch` has no wave that a person can hear.
+function silent(g: block.Block, ch: i32): bool {
+  for k in 0..4 {
+    let w = wave(ch, k);
+    if get(g, w + LEVEL) < 0x3FF || get(g, w + PART) != ENDS {
+      return false;
+    }
+  }
+  true
+}
+
+// The chip makes one sample.
+function sample(g: block.Block): () {
+  let left = 0;
+  let right = 0;
+  if get(g, SLOW) != 0 {
+    slow_step(g);
+  }
+  shapes(g);
+  for ch in 0..6 {
+    let v = 0;
+    if ch == 5 && get(g, PLAYS) != 0 {
+      v = get(g, SAMPLE);
+    } else if !silent(g, ch) {
+      v = limited(heard(g, ch));
+    }
+    let sides = get(g, channel(ch) + SIDES);
+    left += stepped(v * (sides >> 1));
+    right += stepped(v * (sides & 1));
+  }
+  envelopes(g);
+  timed(g, 0, 1024);
+  timed(g, 1, 256 * 16);
+  framed(g, left, right);
+}
+
+// The samples of the chip become frames at the rate of the host. A frame is
+// between two samples.
+function framed(g: block.Block, left: i32, right: i32): () {
+  for k in 0..2 {
+    set(g, BEFORE + k, get(g, NOW + k));
+  }
+  set(g, NOW, left);
+  set(g, NOW + 1, right);
+  let by = get(g, RATE) * SAMPLE_TIME;
+  let whole = pair.CLOCK * 5;
+  let part = get(g, PART_OF) + by;
+  if part >= whole {
+    part -= whole;
+    let near = 256 - part / (by >> 8);
+    block.hear(g, state.SOUND, WAITING, between(g, 0, near), between(g, 1, near));
+  }
+  set(g, PART_OF, part);
+}
+
+function between(g: block.Block, k: i32, near: i32): i32 {
+  let a = get(g, BEFORE + k);
+  a + ((get(g, NOW + k) - a) * near >> 8)
+}
+
+// The sound goes on to the cycle of the sound processor.
+pub function sync(g: block.Block): () {
+  let now = get(g, pair.CYCLES);
+  let left = (now - get(g, AT)) * 5 + get(g, FIFTHS);
+  set(g, AT, now);
+  while left >= SAMPLE_TIME {
+    sample(g);
+    left -= SAMPLE_TIME;
+  }
+  set(g, FIFTHS, left);
+}
+
+// The bits of the two timers. The chip is never busy here.
+pub function status(g: block.Block): i32 {
+  sync(g);
+  get(g, FLAGS)
+}
+
+// The program chooses the register `v` of one of the two halves.
+pub function choose(g: block.Block, half: i32, v: i32): () {
+  set(g, CHOSEN, half << 8 | v);
+}
+
+// The program writes the byte `v` to the register that it chose.
+pub function write(g: block.Block, v: i32): () {
+  sync(g);
+  let r = get(g, CHOSEN);
+  if (r & 0xFF) >= 0x30 {
+    if (r & 3) != 3 {
+      let ch = (r >> 8) * 3 + (r & 3);
+      if (r & 0xFF) < 0xA0 {
+        set_wave(g, ch, r >> 4 & 15, r >> 2 & 3, v);
+      } else {
+        set_channel(g, ch, r, v);
+      }
+      tune(g, ch, bend(g));
+    }
+  } else if r < 0x100 {
+    set_chip(g, r, v);
+  }
+}
+
+// The registers of a wave, by the high digit of their number.
+// fern-lint: allow cyclomatic-complexity
+function set_wave(g: block.Block, ch: i32, digit: i32, k: i32, v: i32): () {
+  let w = wave(ch, k);
+  match digit {
+    3 => {
+      set(g, w + DETUNE, v >> 4 & 7);
+      set(g, w + MULTIPLE, v & 15);
+    },
+    4 => {
+      set(g, w + TOTAL, (v & 0x7F) << 3);
+    },
+    5 => {
+      set(g, w + SCALE, v >> 6);
+      set(g, w + ATTACK, v & 31);
+    },
+    6 => {
+      set(g, w + TREMBLES, v >> 7);
+      set(g, w + DECAY, v & 31);
+    },
+    7 => {
+      set(g, w + SUSTAIN, v & 31);
+    },
+    8 => {
+      set(g, w + FLOOR, if v >> 4 == 15 { 0x3E0 } else { v >> 4 << 5 });
+      set(g, w + RELEASE, (v & 15) * 2 + 1);
+    },
+    _ => {
+      set(g, w + SHAPE, v & 15);
+    }
+  }
+}
+
+// The place of a tone of channel 3 for each of its registers.
+const TONE_PLACES: i32[] = [1, 0, 2];
+
+// The registers of a channel.
+function set_channel(g: block.Block, ch: i32, r: i32, v: i32): () {
+  let c = channel(ch);
+  match r >> 2 & 7 {
+    0 => {
+      set(g, c + NUMBER, (get(g, WAITS) & 7) << 8 | v);
+      set(g, c + OCTAVE, get(g, WAITS) >> 3 & 7);
+    },
+    1 => {
+      set(g, WAITS, v);
+    },
+    2 => {
+      if ch < 3 {
+        let tone = TONES + TONE_PLACES[ch] * 2;
+        set(g, tone, (get(g, WAITS + 1) & 7) << 8 | v);
+        set(g, tone + 1, get(g, WAITS + 1) >> 3 & 7);
+        tune(g, 2, bend(g));
+      }
+    },
+    3 => {
+      set(g, WAITS + 1, v);
+    },
+    4 => {
+      set(g, c + FEEDBACK, v >> 3 & 7);
+      set(g, c + FORM, v & 7);
+    },
+    _ => {
+      set(g, c + SIDES, v >> 6);
+      set(g, c + TREMOLO, v >> 4 & 3);
+      set(g, c + VIBRATO, v & 7);
+    }
+  }
+}
+
+// The waves of a channel in the order of the bits of their keys.
+const KEYS: i32[] = [0, 2, 1, 3];
+
+// The registers of the whole chip.
+// fern-lint: allow cyclomatic-complexity
+function set_chip(g: block.Block, r: i32, v: i32): () {
+  match r {
+    0x22 => {
+      set(g, SLOW, v >> 3 & 1);
+      set(g, SPEED, v & 7);
+      if (v & 8) == 0 {
+        set(g, SLOW_AT, 0);
+        set(g, SLOW_COUNT, 0);
+        for ch in 0..6 {
+          tune(g, ch, -1);
+        }
+      }
+    },
+    0x24 => {
+      set(g, TIMES, v << 2 | get(g, TIMES) & 3);
+    },
+    0x25 => {
+      set(g, TIMES, get(g, TIMES) & 0x3FC | v & 3);
+    },
+    0x26 => {
+      set(g, TIMES + 1, v << 4);
+    },
+    0x27 => {
+      set_timers(g, v);
+    },
+    0x28 => {
+      if (v & 3) != 3 {
+        let ch = (v & 3) + (v >> 2 & 1) * 3;
+        for k in 0..4 {
+          key(g, wave(ch, KEYS[k]), (v >> 4 + k & 1) != 0);
+        }
+      }
+    },
+    0x2A => {
+      set(g, SAMPLE, (v - 128) * 64);
+    },
+    0x2B => {
+      set(g, PLAYS, v >> 7);
+    },
+    _ => {}
+  }
+}
+
+function set_timers(g: block.Block, v: i32): () {
+  let old = get(g, CONTROL);
+  if (v & ~old & 1) != 0 {
+    set(g, COUNTS, 1024 - get(g, TIMES));
+  }
+  if (v & ~old & 2) != 0 {
+    set(g, COUNTS + 1, 256 * 16 - get(g, TIMES + 1));
+  }
+  set(g, CONTROL, v);
+  set(g, FLAGS, get(g, FLAGS) & ~(v >> 4 & 3));
+  if ((v ^ old) & 0xC0) != 0 {
+    tune(g, 2, bend(g));
+  }
+}
