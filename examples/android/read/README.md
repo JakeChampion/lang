@@ -15,7 +15,7 @@ uses no WebView.
 | The lines and the pages, and the places of a text on a page | `std/epub/page`, with `std/typeset` and `std/paragraph` |
 | The hyphens | `std/hyphen` |
 | The glyphs | `std/truetype` |
-| The pictures | `std/png`, `std/jpeg`, `std/gif` and `std/webp` |
+| The pictures | `std/png`, `std/jpeg`, `std/gif`, `std/webp` and `std/svg` |
 | The objects, the pages and the outline of a PDF file | `std/pdf/read` |
 | The picture of a page of a PDF file | `std/pdf/render` |
 | The text of a page of a PDF file, for a voice and for a search | `std/pdf/text` |
@@ -323,8 +323,8 @@ documentation of `std/epub/page` has the time of each step.
   one weight in one file.
 - The patterns for hyphens of languages other than English.
 - A choice of the theme. The app follows the theme of the system.
-- SVG pictures. An animated GIF or WebP picture shows its first frame
-  only.
+- The text, the patterns and the filters of an SVG picture.
+- The frames of an animated GIF or WebP picture after the first frame.
 - The layout of fixed pages.
 - For a PDF file: the text of a composite font that the file does not
   hold and gives no characters for.
