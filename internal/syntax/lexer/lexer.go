@@ -396,12 +396,6 @@ func (l *lexer) next() (Token, error) {
 		kind := Ident
 		if keywords[text] {
 			kind = Keyword
-		} else if text == "boolean" {
-			// The old spelling of `bool`.
-			text = "bool"
-		} else if text == "void" {
-			// The old spelling of the unit type.
-			kind, text = Keyword, "()"
 		}
 		return Token{Kind: kind, Text: text, Pos: start}, nil
 	}

@@ -783,16 +783,8 @@ function ident_end(l: Lex): i32 {
 }
 
 function ident_or_keyword(name: string, start_line: i32, start_col: i32): Token {
-  if name == "void" {
-    // The old spelling of the unit type.
-    return keyword_tok("()", start_line, start_col);
-  }
   if is_keyword(name) {
     return keyword_tok(name, start_line, start_col);
-  }
-  if name == "boolean" {
-    // The old spelling of `bool`.
-    return ident_tok("bool", start_line, start_col);
   }
   ident_tok(name, start_line, start_col)
 }
