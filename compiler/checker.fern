@@ -51405,7 +51405,7 @@ function stamped_at_dest(e: ast.Expr, dest: typeinfo.Type, s: Scope): ast.Expr {
 // open_struct_lit is true for a literal of a generic struct whose fields give
 // a type argument with a bare `None`, such as `Box { v: None }`.
 function open_struct_lit(sl: ast.ExprStructLit, s: Scope): bool {
-  if sl.has_base {
+  if sl.base.is_some() {
     return false;
   }
   let Some(sig) = s.literal_struct(sl) else {
