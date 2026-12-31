@@ -45,7 +45,7 @@ function main(): i32 {
 }`
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()
-	copySelfHostDriver(t, dir, "semndprune.fern")
+	copySelfHostDriver(t, dir, "semndprune.fern", "parser.fern", "lexer.fern")
 	if err := os.WriteFile(filepath.Join(dir, "prune.fern"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}

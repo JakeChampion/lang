@@ -568,8 +568,18 @@ function local_types(fd: ast.FuncDecl): LocalTypes {
     }
     lt = lt_bind(lt, fd.params[pi].name, ty);
   }
-  for i in 0..fd.body.len() {
-    lt = astwalk.fold_stmt_spine(fd.body[i], lt, lt_stmt);
+  for st in fd.body {
+    lt = astwalk.fold_stmt_nodes(st, lt, lt_stmt, lt_lambda, astwalk.descend_all);
+  }
+  lt
+}
+
+// A name of a lambda can have a different type outside the lambda.
+function lt_lambda(e: ast.Expr, own lt: LocalTypes): LocalTypes {
+  if let ast.ExprLambda(l) = e {
+    for p in l.params {
+      lt = lt_bind(lt, p.name, p.type_name);
+    }
   }
   lt
 }
