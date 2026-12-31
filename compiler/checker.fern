@@ -2521,7 +2521,7 @@ struct ScopeSteps {
 // the type t, makes from s.
 function (s: Scope) step_id(step: ScopeStep, name: string, t: typeinfo.Type): i32 {
   let q = s.unions.queries;
-  let h = (s.id & 1048575) * 131 + scope_step_hash(step) * 31 + name.len();
+  let h = (s.id & 1048575) * 131 + scope_step_hash(step) * 31 + name.len() + type_name_hash(t, 3);
   let m = q.steps.get().unwrap_or(no_scope_steps());
   if m.head.len() > 0 {
     let i = m.head[h & m.head.len() - 1] - 1;
@@ -2537,6 +2537,36 @@ function (s: Scope) step_id(step: ScopeStep, name: string, t: typeinfo.Type): i3
   q.steps.set(None);
   q.steps.set(Some(steps_with(if m.made.len() < MEMO_LIMIT { m } else { no_scope_steps() }, h, s.id, step, name, t, id)));
   return id;
+}
+
+// type_name_hash is a hash of the names in the first `depth` levels of t. Each
+// arm of a chain of matches can bind one name at its own type, so a hash with
+// no type puts them all in one bucket.
+function type_name_hash(t: typeinfo.Type, depth: i32): i32 {
+  if depth == 0 {
+    return 0;
+  }
+  if let typeinfo.TypeStruct(st) = t {
+    return type_args_hash(st.name, st.args, depth);
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    return type_args_hash(u.name, u.args, depth);
+  }
+  if let typeinfo.TypeTuple(tt) = t {
+    return type_args_hash("", tt.elements, depth);
+  }
+  if let typeinfo.TypeArray(a) = t {
+    return type_name_hash(a.elem, depth - 1) * 31 + 1;
+  }
+  return 0;
+}
+
+function type_args_hash(name: string, args: typeinfo.Type[], depth: i32): i32 {
+  let h = __str_hash(name, 0) & 16777215;
+  for arg in args {
+    h = h * 31 + type_name_hash(arg, depth - 1) & 16777215;
+  }
+  return h;
 }
 
 function no_scope_steps(): ScopeSteps {
