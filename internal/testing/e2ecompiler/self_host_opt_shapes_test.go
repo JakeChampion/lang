@@ -346,6 +346,12 @@ function main(): i32 {
 	{name: "be_word_i32_sign_extends", fn: "bword32", exit: 125, src: signedWordSrc,
 		want:   map[string][]string{"x86-64-linux": {`\bbswapl %(e\w+|r\d+d)\n\s*movslq`}, "arm64-linux": {`\brev w\d+, w\d+\n\s*sxtw x\d+`}},
 		forbid: wordForbid},
+	{name: "inlined_reads_have_one_check", fn: "called", exit: 17, src: inlinedReadsSrc,
+		want:   oneCheck,
+		forbid: map[string][]string{"x86-64-linux": {twoChecks}, "arm64-linux": {twoChecks}}},
+	{name: "inlined_words_have_one_check", fn: "words", exit: 17, src: inlinedReadsSrc,
+		want:   oneCheck,
+		forbid: wordForbid},
 	{name: "le_word_view_u16", fn: "half", exit: 0, src: halfWordSrc,
 		want:   oneCheck,
 		forbid: wordForbid},
@@ -720,8 +726,8 @@ var bitTestOverJump = map[string]string{
 var oneCheck = map[string][]string{"x86-64-linux": {`__fern_(str_)?oob_abort`}, "arm64-linux": {`__fern_(str_)?oob_abort`}}
 
 var wordForbid = map[string][]string{
-	"x86-64-linux": {`\bshl`, `\bmovzb`, `(?s)__fern_(str_)?oob_abort.*__fern_(str_)?oob_abort`},
-	"arm64-linux":  {`\blsl\b`, `\bldrb\b`, `(?s)__fern_(str_)?oob_abort.*__fern_(str_)?oob_abort`},
+	"x86-64-linux": {`\bshl`, `\bmovzb`, twoChecks},
+	"arm64-linux":  {`\blsl\b`, `\bldrb\b`, twoChecks},
 }
 
 const wordLoadSrc = `
@@ -875,6 +881,29 @@ function run(own out: u8[], lits: u8[], lens: i32[]): u8[] {
 function main(): i32 {
   let lits: u8[] = [1, 2, 3, 4, 5, 6];
   return run([], lits, [2, 0, 4]).len() - 6;
+}
+`
+
+const twoChecks = `(?s)__fern_(str_)?oob_abort.*__fern_(str_)?oob_abort`
+
+const inlinedReadsSrc = `
+function next(b: [u8], at: i32): i32 {
+    return b[at] as i32 + b[at + 2] as i32;
+}
+function le32(b: [u8], at: i32): u32 {
+    return b[at] as u32 | b[at + 1] as u32 << 8 | b[at + 2] as u32 << 16 | b[at + 3] as u32 << 24;
+}
+@noinline function called(b: [u8], at: i32): i32 {
+    return b[at] as i32 + next(b, at + 1) + next(b, at + 4);
+}
+@noinline function words(b: [u8], at: i32): u32 {
+    return le32(b, at) ^ le32(b, at + 5);
+}
+function main(): i32 {
+    let b: u8[] = [];
+    for i in 0..10 { b = b.append((i + 1) as u8); }
+    if (words(b, 0) != (67305985u32 ^ 151521030u32)) { return 1; }
+    return called(b, 0) + called(b, 1) - 26;
 }
 `
 

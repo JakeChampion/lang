@@ -1994,7 +1994,7 @@ function pow2_divisor(g: Graph, ins: ssa.SInst): i32 {
 }
 
 pub function grouped_accesses(f: ssasem.Func): ssasem.Func {
-  if !any_checked_index(f) || !any_pair(f) {
+  if !any_pair(f) {
     return f;
   }
   let defs = ssa.inst_defs(f.graph);
@@ -2072,7 +2072,7 @@ function any_pair(f: ssasem.Func): bool {
   for blk in f.graph.blocks {
     let one = false;
     for ins in blk.insts {
-      if checked_index(f.values, ins) && element(f, ins.result) || scalar_write(f, ins) && ins.imm == 0 {
+      if checked_index(f.values, ins) && element(f, ins.result) || scalar_write(f, ins) && ins.imm == 0 || group_check(ins) {
         if one {
           return true;
         }
@@ -2103,13 +2103,25 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
   let reads: i32[] = [];
   let roots: i32[] = [];
   let offsets: Offset[] = [];
+  let highs: i32[] = [];
   for k in start..end {
     let ins = insts[k];
+    if group_check(ins) {
+      if let Some((low, high)) = group_range(f, defs, ins.args[1]) {
+        reads = reads.append(k);
+        roots = roots.append(written_root(f, defs, ins.args[0]));
+        offsets = offsets.append(low);
+        highs = highs.append(high);
+      }
+      continue;
+    }
     let read = checked_index(f.values, ins) && element(f, ins.result) && !accessed_before(before.g, before.seen, b, k, ins);
     if (read || scalar_write(f, ins) && ins.imm == 0) && ssasem.is_i32(f.values[ins.args[1]]) {
       reads = reads.append(k);
       roots = roots.append(written_root(f, defs, ins.args[0]));
-      offsets = offsets.append(index_offset(f, defs, ins.args[1]));
+      let o = index_offset(f, defs, ins.args[1]);
+      offsets = offsets.append(o);
+      highs = highs.append(o.add);
     }
   }
   let done = __alloc_bool(reads.len());
@@ -2122,27 +2134,27 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
     let first = insts[reads[i]];
     let x = offsets[i].root;
     let low = offsets[i].add;
-    let high = low;
+    let high = highs[i];
     let members: i32[] = [reads[i]];
     for j in i + 1..reads.len() {
-      let r = insts[reads[j]];
       if !done[j] && roots[j] == roots[i] && same_value(f, defs, offsets[j].root, x, 3) {
         done = done.with(j, true);
-        let c = offsets[j].add;
-        if c < low {
-          low = c;
+        if offsets[j].add < low {
+          low = offsets[j].add;
         }
-        if c > high {
-          high = c;
+        if highs[j] > high {
+          high = highs[j];
         }
         members = members.append(reads[j]);
       }
     }
     if members.len() >= 2 {
-      if high > low {
+      // The first member can cover the group on its own.
+      let covers = high == highs[i] && (low == offsets[i].add || x < 0 && low >= 0);
+      if !covers {
         out = Probes { ...out, at: out.at.append(reads[i]), x: out.x.append(x), lo: out.lo.append(low), span: out.span.append(high - low) };
       }
-      for m in if high > low { 0 } else { 1 }..members.len() {
+      for m in if covers { 1 } else { 0 }..members.len() {
         out = Probes { ...out, unchecked: out.unchecked.with(members[m], true), any: true };
       }
     }
@@ -2155,6 +2167,29 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
 // it when a later check stops the program.
 function scalar_write(f: ssasem.Func, ins: ssa.SInst): bool {
   ins.kind_tag == ssa.WithSem && ins.args.len() == 3 && ins.str != "lane_bytes" && scalar(f, ins.args[2])
+}
+
+// The offsets of the first and the last index that a group check covers. A
+// constant check covers the indices from 0.
+function group_range(f: ssasem.Func, defs: ssa.SInst[], idx: i32): Option[(Offset, i32)] {
+  let d = defs[idx];
+  if constant_index(f, defs, idx) {
+    let o = index_offset(f, defs, idx);
+    return Some((o, o.add));
+  }
+  if d.kind_tag != ssa.BinaryIns || d.op != ast.BitOrOp || !ssasem.is_i32(f.values[idx]) {
+    return None;
+  }
+  let sign = defs[d.args[1]];
+  if sign.kind_tag != ssa.BinaryIns || sign.op != ast.ShrOp || !constant_index(f, defs, sign.args[1]) || defs[sign.args[1]].imm != 31 {
+    return None;
+  }
+  let low = index_offset(f, defs, sign.args[0]);
+  let high = index_offset(f, defs, d.args[0]);
+  if low.root != high.root || high.add < low.add {
+    return None;
+  }
+  Some((low, high.add))
 }
 
 // The array that a chain of scalar writes started from. Each array of the
@@ -2252,6 +2287,9 @@ function silent(f: ssasem.Func, ins: ssa.SInst): bool {
   }
   if k == ssa.ArrayGetSem || k == ssa.StrIndexSem || k == ssa.LengthSem || scalar_write(f, ins) {
     return true;
+  }
+  if k == ssa.CallSem {
+    return ssabytes.word_read(ins.str);
   }
   if ins.result < 0 || ins.result >= f.values.len() {
     return false;

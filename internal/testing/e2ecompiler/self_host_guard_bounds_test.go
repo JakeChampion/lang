@@ -143,6 +143,10 @@ function main(): i32 { let xs: u8[] = [0, 0, 0, 0, 0, 0, 0, 0]; let ys: u8[] = p
 function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5, 6]; return le16(xs, 3, 2) - 5 - 6 * 256; }`},
 	{"grouped_index_in_steps", `@noinline function steps(bs: [u8], at: i32): i32 { let a = at + 1; let c = a + 1; return bs[at] as i32 + bs[a] as i32 * 2 + bs[a + 1] as i32 * 3 + bs[c + 1] as i32 * 5; }
 function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5]; return steps(xs, 0) + steps(xs, 1); }`},
+	{"grouped_checks_of_inlined_reads", `@inline function next(b: [u8], at: i32): i32 { return b[at] as i32 + b[at + 2] as i32; } @inline function be(b: [u8], at: i32): i32 { return b[at] as i32 << 24 | b[at + 1] as i32 << 16 | b[at + 2] as i32 << 8 | b[at + 3] as i32; } @noinline function both(b: [u8], at: i32): i32 { return b[at] as i32 + next(b, at + 1) + be(b, at + 2) + next(b, at + 4); }
+function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5, 6, 7, 8]; return (both(xs, 0) + both(xs, 1)) & 63; }`},
+	{"grouped_constant_checks_of_inlined_reads", `@inline function head(b: [u8]): i32 { return b[0] as i32 + b[2] as i32; } @noinline function both(b: [u8]): i32 { return head(b) + head(b) * 2 + b[4] as i32; }
+function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5]; return both(xs); }`},
 	{"grouped_base_read_again", `@noinline function word(bs: u8[], at: i32): i32 { let v = bs[at] as i32 | (bs[at + 1] as i32) << 8; return v + at * 1000 + bs[at + 2] as i32; }
 function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5, 6]; return word(xs, 1) - 2 - 3 * 256 - 1000 - 4; }`},
 	{"masked_by_length", `struct Ix { head: i32[] }
@@ -226,6 +230,12 @@ var guardBoundsTwins = []struct{ name, proven, unproven string }{
 }
 
 var guardBoundsUnsafe = []struct{ name, src string }{
+	{"inlined_reads_past_the_end", `@inline function next(b: [u8], at: i32): i32 { return b[at] as i32 + b[at + 2] as i32; } @inline function be(b: [u8], at: i32): i32 { return b[at] as i32 << 24 | b[at + 1] as i32 << 16 | b[at + 2] as i32 << 8 | b[at + 3] as i32; } @noinline function both(b: [u8], at: i32): i32 { return b[at] as i32 + next(b, at + 1) + be(b, at + 2) + next(b, at + 4); }
+function main(): i32 { let xs: u8[] = []; for v in 0..6 { xs = xs.append(v as u8); } return both(xs, 0) & 63; }`},
+	{"inlined_reads_before_the_start", `@inline function next(b: [u8], at: i32): i32 { return b[at] as i32 + b[at + 2] as i32; } @inline function be(b: [u8], at: i32): i32 { return b[at] as i32 << 24 | b[at + 1] as i32 << 16 | b[at + 2] as i32 << 8 | b[at + 3] as i32; } @noinline function both(b: [u8], at: i32): i32 { return b[at] as i32 + next(b, at + 1) + be(b, at + 2) + next(b, at + 4); }
+function main(): i32 { let xs: u8[] = []; for v in 0..9 { xs = xs.append(v as u8); } return both(xs, 0 - 1) & 63; }`},
+	{"inlined_constant_reads_past_the_end", `@inline function head(b: [u8]): i32 { return b[0] as i32 + b[2] as i32; } @noinline function both(b: [u8]): i32 { return head(b) + head(b) * 2 + b[4] as i32; }
+function main(): i32 { let xs: u8[] = []; for v in 0..4 { xs = xs.append(v as u8); } return both(xs); }`},
 	{"grouped_offsets_far_apart", `@noinline function three(b: u8[], x: i32): i32 { return b[x + -2147483640] as i32 + b[x + 2147483640] as i32 + b[x] as i32; }
 function main(): i32 { let xs: u8[] = []; for v in 0..64 { xs = xs.append(v as u8); } return three(xs, 0 - 2147483636); }`},
 	{"word_offsets_far_apart", `@noinline function word(b: u8[], x: i32): u32 { return b[x + -2147483640] as u32 | b[x + 2147483640] as u32 << 8 | b[x] as u32 << 16 | b[x + 1] as u32 << 24; }
