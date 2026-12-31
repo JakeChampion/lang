@@ -621,7 +621,7 @@ function paint(fr: draw.Frame, f: text.Fonts, own c: text.Cache, n: Node): text.
 // corner `m` pixels in from the corner of the frame. The pixels of the
 // frame are then premultiplied.
 pub function raster(fr: draw.Frame, f: text.Fonts, own c: text.Cache, n: Node, m: i32): text.Cache {
-  fr.store(0, 0, fr.width, fr.height, 0);
+  fr.store(0, 0, fr.width(), fr.height(), 0);
   paint(fr, f, c, Node { ...n, x: m, y: m, clip0: 0, clip1: NO_CLIP, left: 0, right: NO_CLIP })
 }
 
@@ -629,13 +629,13 @@ pub function raster(fr: draw.Frame, f: text.Fonts, own c: text.Cache, n: Node, m
 // of its own.
 function part(fr: draw.Frame, x0: i32, x1: i32, y0: i32, y1: i32): draw.Frame {
   let a = y0.max(0);
-  let b = y1.min(fr.height);
+  let b = y1.min(fr.height());
   let l = x0.max(0);
-  let r = x1.min(fr.width);
+  let r = x1.min(fr.width());
   if b <= a || r <= l {
-    return draw.Frame { ...fr, width: 0, height: 0 };
+    return unsafe { draw.frame_from_raw(fr.window(), fr.buffer(), fr.bits(), 0, 0, fr.stride()) };
   }
-  draw.Frame { ...fr, bits: fr.bits + ((a * fr.stride + l) * 4) as usize, width: r - l, height: b - a }
+  unsafe { draw.frame_from_raw(fr.window(), fr.buffer(), fr.bits() + ((a * fr.stride() + l) * 4) as usize, r - l, b - a, fr.stride()) }
 }
 
 // Draws the nodes on the frame, each one between its clip rows and
@@ -643,11 +643,11 @@ function part(fr: draw.Frame, x0: i32, x1: i32, y0: i32, y1: i32): draw.Frame {
 pub function render(fr: draw.Frame, f: text.Fonts, own c: text.Cache, ns: Node[]): text.Cache {
   let cache = c;
   for n in ns {
-    if n.clip0 > 0 || n.clip1 < fr.height || n.left > 0 || n.right < fr.width {
+    if n.clip0 > 0 || n.clip1 < fr.height() || n.left > 0 || n.right < fr.width() {
       let top = n.clip0.max(0);
       let left = n.left.max(0);
       let b = part(fr, left, n.right, top, n.clip1);
-      if b.height > 0 {
+      if b.height() > 0 {
         cache = paint(b, f, cache, Node { ...n, x: n.x - left, y: n.y - top });
       }
     } else {

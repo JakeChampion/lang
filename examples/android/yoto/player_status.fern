@@ -167,7 +167,7 @@ function next_packet(w: Wire, until: i64): Result[(Wire, Packet), string] {
       return Err("Yoto closed the player status channel.");
     }
     if f.code == 9 {
-      state = write(state, ws.frame(true, 10, f.data, rand.bytes(4)))?;
+      state = write(state, ws.frame(true, ws.PongFrame, f.data, rand.bytes(4)))?;
     }
     if f.code == 0 || f.code == 2 {
       let incoming = state.mqtt.concat(f.data);
@@ -191,7 +191,7 @@ function send(w: Wire, kind: u8, payload: u8[]): Result[Wire, string] {
     head = head.append((128 | length & 127) as u8);
     length = length >> 7;
   }
-  write(w, ws.frame(true, 2, head.append(length as u8).concat(payload), rand.bytes(4)))
+  write(w, ws.frame(true, ws.BinaryFrame, head.append(length as u8).concat(payload), rand.bytes(4)))
 }
 
 function listen[T](w: Wire, token: string, id: string, name: string, until: i64, parse: (u8[]) => Option[T]): Result[T, string] {

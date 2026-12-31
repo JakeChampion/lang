@@ -18,7 +18,18 @@ import "std/android/video";
 import "std/video/frame";
 import "core/cmp";
 
-pub struct Extractor { handle: usize, tracks: i32, max_packet_bytes: i32 }
+pub opaque struct Extractor { handle: usize, tracks: i32, max_packet_bytes: i32 }
+
+// An `Extractor` from its parts. The caller makes sure that `handle` is a live
+// AMediaExtractor, or 0.
+pub unsafe function extractor_from_raw(handle: usize, tracks: i32, max_packet_bytes: i32): Extractor {
+  Extractor { handle: handle, tracks: tracks, max_packet_bytes: max_packet_bytes }
+}
+
+// The count of the tracks of the source.
+pub function (x: Extractor) tracks(): i32 {
+  x.tracks
+}
 
 pub struct Sample { size: i32, presentation_time_us: i64, flags: u32, track: i32 }
 
@@ -105,7 +116,7 @@ pub function (extractor: Extractor) track_format(track: i32): Result[video.Codec
   if format == 0 as usize {
     return Err(frame.Platform);
   }
-  Ok(video.CodecFormat { handle: format })
+  Ok(unsafe { video.codec_format_from_raw(format) })
 }
 
 pub function (extractor: Extractor) select_track(track: i32): Result[(), frame.VideoError] {
@@ -119,7 +130,7 @@ pub function (extractor: Extractor) select_track(track: i32): Result[(), frame.V
 }
 
 pub function (extractor: Extractor) read_into(slot: video.InputBuffer): Result[Option[Sample], frame.VideoError] {
-  if slot.index < 0 || slot.data == 0 as usize || slot.capacity < 0 {
+  if slot.index() < 0 || slot.data() == 0 as usize || slot.capacity() < 0 {
     return Err(frame.Header);
   }
   let size = c_size(extractor.handle);
@@ -132,11 +143,11 @@ pub function (extractor: Extractor) read_into(slot: video.InputBuffer): Result[O
   if size > extractor.max_packet_bytes as i64 {
     return Err(frame.Limit);
   }
-  if size > slot.capacity as i64 {
+  if size > slot.capacity() as i64 {
     return Err(frame.Buffer);
   }
   let sample = sample_header(extractor, size as i32)?;
-  let copied = c_read(extractor.handle, slot.data, slot.capacity as usize);
+  let copied = c_read(extractor.handle, slot.data(), slot.capacity() as usize);
   if copied != size {
     return Err(frame.Platform);
   }

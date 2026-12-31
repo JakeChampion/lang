@@ -2782,21 +2782,11 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			c.argKinds(td.P, td.TypeParams, td.ConstParams, implTraitArgs(impl), impl.TraitPos)
 			c.resolvingConsts = nil
 		}
-		if impl.SourceModule != "" {
-			traitLocal := td.SourceModule == impl.SourceModule
-			typeLocal := false
-			if sd, ok := c.info.Structs[typeName]; ok && sd.SourceModule == impl.SourceModule {
-				typeLocal = true
-			}
-			if ed, ok := c.info.Enums[typeName]; ok && ed.SourceModule == impl.SourceModule {
-				typeLocal = true
-			}
-			if !traitLocal && !typeLocal {
-				c.report(impl.SourceModule, impl.P, "E021", fmt.Sprintf(
-					"orphan impl: `impl %s for %s` must be declared in the module that defines the trait or the type",
-					demangle(impl.Trait), demangle(typeName)))
-				continue
-			}
+		if c.orphanImpl(impl, td, typeName) {
+			c.report(impl.SourceModule, impl.P, "E021", fmt.Sprintf(
+				"orphan impl: `impl %s for %s` must be declared in the module that defines the trait or the type",
+				demangle(impl.Trait), demangle(typeName)))
+			continue
 		}
 		if c.info.Impls[impl.Trait] == nil {
 			c.info.Impls[impl.Trait] = map[string]bool{}
@@ -3174,7 +3164,9 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		c.checkFunction(fn)
+		if !c.orphanDefaults[fn] {
+			c.checkFunction(fn)
+		}
 	}
 	c.checkNoRCFunctions(prog)
 	c.checkInterruptFunctions(prog)
@@ -4848,12 +4840,27 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 	}
 }
 
+// orphanImpl is true when neither td nor the type typeName is declared in the
+// module of impl.
+func (c *checker) orphanImpl(impl *ast.ImplDecl, td *ast.TraitDecl, typeName string) bool {
+	if impl.SourceModule == "" || td.SourceModule == impl.SourceModule {
+		return false
+	}
+	if sd, ok := c.info.Structs[typeName]; ok && sd.SourceModule == impl.SourceModule {
+		return false
+	}
+	ed, ok := c.info.Enums[typeName]
+	return !ok || ed.SourceModule != impl.SourceModule
+}
+
 func (c *checker) synthesizeTraitDefaults(prog *ast.Program) {
 	for _, impl := range prog.Impls {
 		td, ok := c.info.Traits[impl.Trait]
 		if !ok {
 			continue
 		}
+		typeName, named := receiverNamespace(impl.Type)
+		orphan := named && c.orphanImpl(impl, td, typeName)
 		self := c.normalizeEnumKinds(impl.Type)
 		provided := map[string]bool{}
 		for _, mn := range impl.MethodNames {
@@ -4912,6 +4919,12 @@ func (c *checker) synthesizeTraitDefaults(prog *ast.Program) {
 				method.ConstParams = impl.ConstParams
 				method.Bounds = mergeBounds(impl.Bounds, m.Bounds, renamed)
 				method.BoundArgs = mergeBounds(impl.BoundArgs, m.BoundArgs, renamed)
+			}
+			if orphan {
+				if c.orphanDefaults == nil {
+					c.orphanDefaults = map[*ast.FuncDecl]bool{}
+				}
+				c.orphanDefaults[method] = true
 			}
 			prog.Funcs = append(prog.Funcs, method)
 			impl.MethodNames = append(impl.MethodNames, m.Name)
@@ -6397,6 +6410,9 @@ type checker struct {
 	// refusedPayloads holds each argument of a variant call that has the E036
 	// of its payload. It gives no type argument to the call.
 	refusedPayloads map[ast.Expr]bool
+	// orphanDefaults holds each default method that an orphan impl takes from
+	// its trait. The impl has its E021, so the body is not checked.
+	orphanDefaults map[*ast.FuncDecl]bool
 
 	// failedReturns holds each function without a return type that returns a
 	// value of failedExprs.
@@ -18119,6 +18135,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if got, _ := c.keptIntCallType(f.Value, want, c.polymorphicIntDefault()); got != nil {
 							c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s%s", f.Name, f64Floats(want), got, assignHint(want, got))
 							clashed = true
+						} else {
+							c.promoteIntLiterals(f.Value, want)
 						}
 					}
 				}
@@ -20203,11 +20221,29 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		case *ast.ArrayLit:
 			// A read of an array literal has the literals of its elements. An
 			// integer local in the array keeps the elements integers.
-			if ix, ok := x.(*ast.Index); ok && ix.Array == root && !slices.ContainsFunc(root.Elems, func(el ast.Expr) bool { return isInteger(c.numericTypes[el]) && c.readsLitLocal(el) }) {
+			if ix, ok := x.(*ast.Index); !ok || ix.Array != root {
+				c.promoteReadParts(x, t)
+			} else if !slices.ContainsFunc(root.Elems, func(el ast.Expr) bool { return isInteger(c.numericTypes[el]) && c.readsLitLocal(el) }) {
 				c.promoteIntLiterals(root, ast.ArrayType{Elem: t})
 			}
+		case *ast.TupleLit, *ast.StructLit:
+			c.promoteReadParts(x, t)
 		}
 	}
+}
+
+// promoteReadParts makes each integer literal that the read e of a composite
+// literal can yield a float literal, where the read has the float type t.
+func (c *checker) promoteReadParts(e ast.Expr, t ast.Type) {
+	parts := append(c.litReadParts(e), c.litReadSiblings(e)...)
+	if !isFloat(t) || slices.ContainsFunc(parts, func(p ast.Expr) bool { return !unsettledNumericShape(p) }) {
+		return
+	}
+	for _, p := range parts {
+		c.promoteIntLiterals(p, t)
+	}
+	c.retypeLitStructs(e)
+	c.noteSettledRead(e, t)
 }
 
 // readRoot is the value that a chain of field and element reads starts at.

@@ -101,6 +101,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/overlay/bindings":            "cabi",
 	"std/android/p2p":                         "atomics,cabi,now",
 	"std/android/p2p/bindings":                "cabi",
+	"std/android/photos":                      "atomics,cabi,now",
+	"std/android/photos/bindings":             "cabi",
 	"std/android/player":                      "atomics,cabi,now",
 	"std/android/player/bindings":             "cabi",
 	"std/android/property":                    "fs",

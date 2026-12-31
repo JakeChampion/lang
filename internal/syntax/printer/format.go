@@ -680,6 +680,10 @@ func (f *formatter) formatStructDecl(sd *ast.StructDecl) {
 		f.b.WriteString("}\n")
 		return
 	}
+	if len(sd.Fields) == 0 {
+		f.b.WriteString(" {}\n")
+		return
+	}
 	f.b.WriteString(" { ")
 	for i, fld := range sd.Fields {
 		if i > 0 {
@@ -2428,6 +2432,10 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 				f.b.WriteString(": ")
 				f.formatExpr(fld.Value, precLowest)
 			}, "}")
+			break
+		}
+		if x.Base == nil && len(x.Fields) == 0 {
+			f.b.WriteString(" {}")
 			break
 		}
 		f.b.WriteString(" { ")

@@ -149,7 +149,7 @@ pub function check(): i32 {
   k.clear(bg);
   k.draw(t, 0, 0, 1.0, 0, 8);
   let g = k.read();
-  if !off.attached() && k.attached() && g.width == 16 && near(g.pixel(1, 1), draw.rgb(0, 0, 255)) && near(g.pixel(5, 1), bg) && updated(k, bg) && smoothed(k, bg) {
+  if !off.attached() && k.attached() && g.width() == 16 && near(g.pixel(1, 1), draw.rgb(0, 0, 255)) && near(g.pixel(5, 1), bg) && updated(k, bg) && smoothed(k, bg) {
     n += 1000000;
   }
   draw.release(g);

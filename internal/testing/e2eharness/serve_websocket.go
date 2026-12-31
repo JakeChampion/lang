@@ -23,7 +23,7 @@ import "std/http/websocket";
 function echo(c: websocket.Conn, m: websocket.Message): () {
     match (m) {
         Text(s) => {
-            if (s == "close") { c.close(1001, "handler"); return; }
+            if (s == "close") { c.close(websocket.GoingAway, "handler"); return; }
             let r: websocket.SendResult = c.send_text(s);
         },
         Binary(b) => { let r: websocket.SendResult = c.send_binary(b); }

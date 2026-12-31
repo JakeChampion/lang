@@ -378,7 +378,40 @@ struct VideoPlaces { program: i32, screen: i32, dst: i32, matrix: i32, tex: i32 
 // `pbuffer` is the surface of one pixel that keeps the context current.
 // `surface` is the surface that the canvas draws on: a window, an image, or
 // `pbuffer` when the canvas is detached. `window` is 0 off a window.
-pub struct Canvas { display: usize, config: usize, context: usize, pbuffer: usize, surface: usize, window: usize, program: i32, places: Places, text: TextPlaces, video: VideoPlaces, quad: usize, width: i32, height: i32, layer: Texture, framebuffer: i32, left: i32, right: i32, frame_id: usize, frame_times: usize }
+pub opaque struct Canvas { display: usize, config: usize, context: usize, pbuffer: usize, surface: usize, window: usize, program: i32, places: Places, text: TextPlaces, video: VideoPlaces, quad: usize, width: i32, height: i32, layer: Texture, framebuffer: i32, left: i32, right: i32, frame_id: usize, frame_times: usize }
+
+// A copy of `c` that shows on another surface. The caller makes sure that
+// `window` is a live ANativeWindow, that `surface` is an EGL surface of it,
+// and that `frame_id` and `frame_times` are functions of the EGL library, or
+// that each one is 0.
+pub unsafe function (c: Canvas) with_surface(window: usize, surface: usize, frame_id: usize, frame_times: usize): Canvas {
+  Canvas { ...c, window: window, surface: surface, frame_id: frame_id, frame_times: frame_times }
+}
+
+// The width of the surface, in pixels.
+pub function (c: Canvas) width(): i32 {
+  c.width
+}
+
+// The height of the surface, in pixels.
+pub function (c: Canvas) height(): i32 {
+  c.height
+}
+
+// The EGL surface that the canvas shows on, or 0.
+pub function (c: Canvas) surface(): usize {
+  c.surface
+}
+
+// The ANativeWindow pointer of the surface, or 0.
+pub function (c: Canvas) window(): usize {
+  c.window
+}
+
+// The texture that a layer draws into.
+pub function (c: Canvas) layer(): Texture {
+  c.layer
+}
 
 // What `present` did: it showed the frame, the canvas has no window, or the
 // device lost the context.
@@ -491,15 +524,15 @@ pub function open_offscreen(width: i32, height: i32): Option[Canvas] {
 // the window takes no surface, the canvas comes back detached.
 pub function (c: Canvas) attach(w: android.Window): Canvas {
   let off = c.detach();
-  let set = c_window_set_geometry(w.ptr, 0, 0, visual_format(off.display, off.config));
-  let surface = egl_create_surface(off.display, off.config, w.ptr, 0 as usize);
+  let set = c_window_set_geometry(w.raw(), 0, 0, visual_format(off.display, off.config));
+  let surface = egl_create_surface(off.display, off.config, w.raw(), 0 as usize);
   let on = off.bind(surface, w.width(), w.height());
   if on.attached() {
     let interval = egl_swap_interval(on.display, 1);
     if on.frame_times != 0 as usize {
       let timed = egl_surface_attrib(on.display, on.surface, EGL_TIMESTAMPS_ANDROID, 1);
     }
-    return Canvas { ...on, window: w.ptr };
+    return Canvas { ...on, window: w.raw() };
   }
   on
 }
@@ -883,10 +916,10 @@ function blank(width: i32, height: i32): Texture {
 
 // A texture of the premultiplied pixels of the offscreen frame `f`.
 pub function texture(f: draw.Frame): Texture {
-  if f.width <= 0 || f.height <= 0 || f.stride != f.width {
+  if f.width() <= 0 || f.height() <= 0 || f.stride() != f.width() {
     return Texture { id: 0, width: 0, height: 0 };
   }
-  upload(f.bits, f.width, f.height)
+  upload(f.bits(), f.width(), f.height())
 }
 
 function upload(pixels: usize, width: i32, height: i32): Texture {
@@ -936,12 +969,12 @@ pub function most_side(): i32 {
 // Puts the pixels of the offscreen frame `f` in the texture `t`. The frame
 // must have the size of the texture. False when the texture did not change.
 pub function (t: Texture) update(f: draw.Frame): bool {
-  if t.id == 0 || f.width != t.width || f.height != t.height || f.stride != f.width {
+  if t.id == 0 || f.width() != t.width || f.height() != t.height || f.stride() != f.width() {
     return false;
   }
   gl_bind_texture(GL_TEXTURE_2D, t.id);
   gl_pixel_store(3317, 4);
-  gl_tex_sub_image(GL_TEXTURE_2D, 0, 0, 0, t.width, t.height, GL_RGBA, GL_UNSIGNED_BYTE, f.bits);
+  gl_tex_sub_image(GL_TEXTURE_2D, 0, 0, 0, t.width, t.height, GL_RGBA, GL_UNSIGNED_BYTE, f.bits());
   true
 }
 
@@ -961,15 +994,15 @@ pub function free(t: Texture): () {
 // top row first. Release the frame with `draw.release`.
 pub function (c: Canvas) read(): draw.Frame {
   let f = draw.offscreen(c.width, c.height);
-  if f.width == 0 {
+  if f.width() == 0 {
     return f;
   }
   gl_finish();
   let up = draw.offscreen(c.width, c.height);
-  gl_read_pixels(0, 0, c.width, c.height, GL_RGBA, GL_UNSIGNED_BYTE, up.bits);
+  gl_read_pixels(0, 0, c.width, c.height, GL_RGBA, GL_UNSIGNED_BYTE, up.bits());
   // OpenGL gives the bottom row first.
   for row in 0..c.height {
-    f.blit(draw.Frame { ...up, bits: up.bits + ((c.height - 1 - row) * c.width * 4) as usize, height: 1 }, 0, row);
+    f.blit(unsafe { draw.frame_from_raw(up.window(), up.buffer(), up.bits() + ((c.height - 1 - row) * c.width * 4) as usize, up.width(), 1, up.stride()) }, 0, row);
   }
   draw.release(up);
   f

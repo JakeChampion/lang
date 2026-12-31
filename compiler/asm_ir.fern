@@ -8267,8 +8267,8 @@ function ssa_cold_clobbers(cold: ssa.CallCost[], kernels: i32[]): i32[] {
       masks = masks.append(COLD_CLOBBERS);
     } else if kind == ssa.LightCall {
       masks = masks.append(LIGHT_CLOBBERS);
-    } else if kind == ssa.KernelCall {
-      masks = masks.append(kernels[pos]);
+    } else if kind == ssa.KernelCall || kind == ssa.FloatKernelCall {
+      masks = masks.append(kernels[pos] & ~ssa.KERNEL_FLOATS);
     } else {
       masks = masks.append(0);
     }
@@ -8312,9 +8312,10 @@ function ssa_kernel_mask(o: ir.Op, s: asmcore.EmitState): i32 {
   if mask < 0 { 0 } else { mask }
 }
 
-// The caller registers that the text names, as a mask over ssa_caller_reg.
-// The result is -1 when the text names a saved register, or has an
-// instruction that changes a register that it does not name.
+// The caller registers that the text names, as a mask over ssa_caller_reg,
+// with KERNEL_FLOATS when it names a float register of the allocator. The
+// result is -1 when the text names a saved register, or has an instruction
+// that changes a register that it does not name.
 function ssa_text_clobbers(text: string): i32 {
   let mask = 0;
   let at = 0;
@@ -8340,7 +8341,11 @@ function ssa_line_clobbers(line: string): i32 {
   let mask = 0;
   let at = util.index_of_byte(line, 37 as u8, 0);
   while at >= 0 {
-    let reg = ssa_caller_index(ssa_name_at(line, at + 1));
+    let name = ssa_name_at(line, at + 1);
+    if ssa_allocated_float(name) {
+      mask |= ssa.KERNEL_FLOATS;
+    }
+    let reg = ssa_caller_index(name);
     if reg == -2 {
       return -1;
     }
@@ -8370,6 +8375,12 @@ function ssa_implicit_operands(line: string): bool {
     }
   }
   util.has_str(["cqto", "cltd", "cpuid", "movsb", "movsw", "movsl", "movsq", "xgetbv", "rdtsc"], line)
+}
+
+// Whether `name` is a vector register other than the first three, which no
+// value holds.
+function ssa_allocated_float(name: string): bool {
+  (name.starts_with("xmm") || name.starts_with("ymm")) && !util.has_str(["0", "1", "2"], slice_unchecked(name, 3, name.len()).to_owned())
 }
 
 // The index in ssa_caller_reg of the register that `name` is a part of.

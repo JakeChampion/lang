@@ -19,13 +19,13 @@ const H: i32 = 2400;
 function frame(): draw.Frame {
   unsafe {
     let bits = __alloc(W * H * 4);
-    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: bits, width: W, height: H, stride: W };
+    return unsafe { draw.frame_from_raw(0 as usize, 0 as usize, bits, W, H, W) };
   }
 }
 
 function free_frame(own f: draw.Frame): () {
   unsafe {
-    __free(f.bits, f.stride * f.height * 4);
+    __free(f.bits(), f.stride() * f.height() * 4);
   }
 }
 
@@ -51,13 +51,13 @@ function colours(name: string, v: ui.View, points: i32[][]): i32[] {
 
 function save(f: draw.Frame, path: string): () {
   let rgb: u8[] = [];
-  for y in 0..f.height {
-    for x in 0..f.width {
+  for y in 0..f.height() {
+    for x in 0..f.width() {
       let c = f.pixel(x, y);
       rgb = rgb.append((c & 255) as u8).append((c >> 8 & 255) as u8).append((c >> 16 & 255) as u8);
     }
   }
-  if let Ok(bytes) = png.encode_rgb8(f.width, f.height, rgb) {
+  if let Ok(bytes) = png.encode_rgb8(f.width(), f.height(), rgb) {
     let written = write_file_bytes(path, bytes);
   }
 }
@@ -153,8 +153,8 @@ function test_long_peer_names(): test.TestOutcome {
   defer free_frame(expected);
   let width = 360;
   let height = 800;
-  let actual_frame = draw.Frame { ...f, width: width, height: height };
-  let expected_frame = draw.Frame { ...expected, width: width, height: height };
+  let actual_frame = unsafe { draw.frame_from_raw(f.window(), f.buffer(), f.bits(), width, height, f.stride()) };
+  let expected_frame = unsafe { draw.frame_from_raw(expected.window(), expected.buffer(), expected.bits(), width, height, expected.stride()) };
   let row = screen.peer_row(width, height, 0);
   let inset = row.h / 3;
   let pitch = look.label_pitch(row) * 3 / 4 + 1;

@@ -79,7 +79,7 @@ function operations(ctx: usize): i32 {
   if live() != 2 {
     return 202;
   }
-  if !player.open(ctx, p, "/mock.mp4") || !player.show(ctx, p, android.Window { ptr: window() }) {
+  if !player.open(ctx, p, "/mock.mp4") || !player.show(ctx, p, unsafe { android.window_from_raw(window()) }) {
     return 203;
   }
   if !player.start(ctx, p) || !player.playing(ctx, p) || !player.pause(ctx, p) {
@@ -152,7 +152,7 @@ function operations(ctx: usize): i32 {
     return 216;
   }
   mode(21);
-  if player.show(ctx, p, android.Window { ptr: window() }) || pending() != 0 || live() != 2 {
+  if player.show(ctx, p, unsafe { android.window_from_raw(window()) }) || pending() != 0 || live() != 2 {
     return 217;
   }
   mode(0);

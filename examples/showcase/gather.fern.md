@@ -395,21 +395,21 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
             Ok(seq) => {
               let result = connection.send_binary(acknowledgement(seq, started));
               if let websocket.Dropped = result {
-                connection.close(1013, "participant cannot receive acknowledgements");
+                connection.close(websocket.TryAgainLater, "participant cannot receive acknowledgements");
               }
             },
             Err(error) => {
-              connection.close(1008, error);
+              connection.close(websocket.PolicyViolation, error);
             }
           }
         },
         Text(_) => {
-          connection.close(1003, "send binary destinations");
+          connection.close(websocket.UnsupportedData, "send binary destinations");
         }
       }
     },
     drain: (connection: websocket.Conn): () => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): () => {
+    close: (connection: websocket.Conn, code: websocket.CloseCode, reason: string): () => {
       alive.set(false);
       release(state, seat);
     },
@@ -423,7 +423,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
       }
       let now = clock.monotonic_nanos();
       if !connected(state, seat, now) {
-        connection.close(1001, "participant inactive");
+        connection.close(websocket.GoingAway, "participant inactive");
         let result = connection.flush();
         break;
       }
@@ -431,7 +431,7 @@ pub function socket(state: State, request: HttpRequest): Result[HttpResponse, dy
       if state.tick.get() != sent.get() {
         let queued = connection.send_binary(state.packet.get());
         if let websocket.Dropped = queued {
-          connection.close(1013, "participant cannot receive snapshots");
+          connection.close(websocket.TryAgainLater, "participant cannot receive snapshots");
           break;
         }
         sent.set(state.tick.get());

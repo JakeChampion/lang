@@ -73,10 +73,10 @@ function step(own s: App, e: android.Event): App {
     }
   }
   if let android.WindowCreated(w) = e {
-    note(s.ctx, 7, w.ptr);
+    note(s.ctx, 7, w.raw());
   }
   if let android.WindowDestroyed(w) = e {
-    note(s.ctx, 10, w.ptr);
+    note(s.ctx, 10, w.raw());
   }
   if let android.Focus(on) = e {
     note(s.ctx, 6, if (on) { 1 as usize } else { 0 as usize });

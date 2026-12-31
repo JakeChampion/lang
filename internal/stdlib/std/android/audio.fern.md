@@ -55,7 +55,7 @@ It returns the number of accepted samples and accepts only complete channel fram
 Only the accepted prefix needs finite samples. A non-finite sample in this prefix returns `Sample` without publication.
 The method creates no intermediate PCM array. Effects and resampling remain with the caller.
 
-A stream with `ptr` 0 did not open. Close each other stream once.
+A stream whose `raw` is 0 did not open. Close each other stream once.
 
 The device of a stream changes when the person connects or removes a
 headset, or a Bluetooth device. Android then does one of two things. It
@@ -248,7 +248,28 @@ The AAudio constants: the direction is 0 for output and 1 for input, and the for
 
 ```fern
 <<streams>>=
-pub struct Stream { ptr: usize, rate: i32 }
+pub opaque struct Stream { ptr: usize, rate: i32 }
+
+// A `Stream` from its parts. The caller makes sure that `ptr` is a live
+// AAudioStream, or 0.
+pub unsafe function stream_from_raw(ptr: usize, rate: i32): Stream {
+  Stream { ptr: ptr, rate: rate }
+}
+
+// A stream that did not open. Each method of it does nothing.
+pub function no_stream(): Stream {
+  Stream { ptr: 0 as usize, rate: 0 }
+}
+
+// The AAudioStream pointer, or 0 for a stream that did not open.
+pub function (s: Stream) raw(): usize {
+  s.ptr
+}
+
+// The frames in one second.
+pub function (s: Stream) rate(): i32 {
+  s.rate
+}
 
 @derive(ffi.CLayout)
 pub struct Timestamp { frame_position: i64, monotonic_ns: i64 }
@@ -563,7 +584,28 @@ function write_frames(ptr: usize, samples: [i32], frames: i32, timeout_ms: i32):
 
 // A playback stream of music. `channels` is 1 or 2, and the samples of a
 // frame are one after the other.
-pub struct Music { ptr: usize, rate: i32, channels: i32 }
+pub opaque struct Music { ptr: usize, rate: i32, channels: i32 }
+
+// A `Music` from its parts. The caller makes sure that `ptr` is a live
+// AAudioStream, or 0.
+pub unsafe function music_from_raw(ptr: usize, rate: i32, channels: i32): Music {
+  Music { ptr: ptr, rate: rate, channels: channels }
+}
+
+// The AAudioStream pointer, or 0 for a stream that did not open.
+pub function (m: Music) raw(): usize {
+  m.ptr
+}
+
+// The frames in one second.
+pub function (m: Music) rate(): i32 {
+  m.rate
+}
+
+// The samples in one frame.
+pub function (m: Music) channels(): i32 {
+  m.channels
+}
 
 pub function (m: Music) disconnected(): bool {
   read_disconnected(m.ptr)
@@ -592,7 +634,7 @@ pub function (m: Music) timestamp(): Option[Timestamp] {
 
 // A playback stream of music at `rate` frames a second with `channels`
 // channels: 1 or 2. The device can choose another rate, which `rate` of the
-// stream gives. A stream with `ptr` 0 did not open. Its buffer holds a
+// stream gives. A stream whose `raw` is 0 did not open. Its buffer holds a
 // quarter of a second, so the sound goes on while the app is late.
 pub function music(rate: i32, channels: i32): Music {
   let count = channels.max(1).min(2);
@@ -663,7 +705,38 @@ A `Buffered` stream has the fields of a `Music` stream and the address of its ri
 // A music stream that the audio thread of the device takes its samples for
 // from `ring`. `channels` is 1 or 2, and the samples of a frame are one
 // after the other.
-pub struct Buffered { ptr: usize, rate: i32, channels: i32, ring: usize }
+pub opaque struct Buffered { ptr: usize, rate: i32, channels: i32, ring: usize }
+
+// A `Buffered` from its parts. The caller makes sure that `ptr` is a live
+// AAudioStream, or 0, and that `ring` is the ring of that stream, or 0.
+pub unsafe function buffered_from_raw(ptr: usize, rate: i32, channels: i32, ring: usize): Buffered {
+  Buffered { ptr: ptr, rate: rate, channels: channels, ring: ring }
+}
+
+// A stream that did not open. Each method of it does nothing.
+pub function no_buffered(): Buffered {
+  Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize }
+}
+
+// The AAudioStream pointer, or 0 for a stream that did not open.
+pub function (m: Buffered) raw(): usize {
+  m.ptr
+}
+
+// The frames in one second.
+pub function (m: Buffered) rate(): i32 {
+  m.rate
+}
+
+// The samples in one frame.
+pub function (m: Buffered) channels(): i32 {
+  m.channels
+}
+
+// The address of the ring of samples, or 0.
+pub function (m: Buffered) ring(): usize {
+  m.ring
+}
 
 pub function (m: Buffered) disconnected(): bool {
   read_disconnected(m.ptr)
@@ -816,7 +889,7 @@ function ring_next(ring: usize): i64 {
 
 // A playback stream of music at `rate` frames a second with `channels`
 // channels: 1 or 2. The device can choose another rate, which `rate` of the
-// stream gives. A stream with `ptr` 0 did not open.
+// stream gives. A stream whose `raw` is 0 did not open.
 pub function buffered(rate: i32, channels: i32): Buffered {
   let count = channels.max(1).min(2);
   let ring = new_ring((rate.max(8000) + HISTORY) * count, count);
@@ -831,7 +904,7 @@ pub function buffered(rate: i32, channels: i32): Buffered {
 // Closes the stream of the device and opens a stream on the device that
 // Android routes the sound to now. The ring stays, so the new stream plays
 // the samples that the old one did not. The new stream is not started. When
-// the device opens none, `ptr` is 0 and a later `reopen` can open one.
+// the device opens none, `raw` is 0 and a later `reopen` can open one.
 pub function (m: Buffered) reopen(): Buffered {
   if m.ring == 0 as usize {
     return m;
@@ -1019,7 +1092,33 @@ pub const STOP: i32 = 1;
 // `channels` is 1 or 2, and the samples of a frame are one after the other.
 // `burst` is the frames that the device takes in one step, and it is the
 // most frames of one call of the function on most devices.
-pub struct Driven { ptr: usize, rate: i32, channels: i32, burst: i32 }
+pub opaque struct Driven { ptr: usize, rate: i32, channels: i32, burst: i32 }
+
+// A `Driven` from its parts. The caller makes sure that `ptr` is a live
+// AAudioStream, or 0.
+pub unsafe function driven_from_raw(ptr: usize, rate: i32, channels: i32, burst: i32): Driven {
+  Driven { ptr: ptr, rate: rate, channels: channels, burst: burst }
+}
+
+// The AAudioStream pointer, or 0 for a stream that did not open.
+pub function (d: Driven) raw(): usize {
+  d.ptr
+}
+
+// The frames in one second.
+pub function (d: Driven) rate(): i32 {
+  d.rate
+}
+
+// The samples in one frame.
+pub function (d: Driven) channels(): i32 {
+  d.channels
+}
+
+// The frames that the device takes in one step.
+pub function (d: Driven) burst(): i32 {
+  d.burst
+}
 
 // The bursts that the buffer of a driven stream holds. Two is the least
 // that plays with no gap when one call is late.
@@ -1030,7 +1129,7 @@ const DRIVEN_BURSTS: i32 = 2;
 // so the device does not convert the sound. The device can choose another
 // rate, which `rate` of the stream gives. `entry` is the C entry of the
 // function of the app, from `@callback`, and the function gets `user`. A
-// stream with `ptr` 0 did not open.
+// stream whose `raw` is 0 did not open.
 pub function driven(rate: i32, channels: i32, entry: usize, user: usize): Driven {
   let count = channels.max(1).min(2);
   let none = Driven { ptr: 0 as usize, rate: 0, channels: count, burst: 0 };

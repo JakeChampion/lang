@@ -133,7 +133,7 @@ pub function main(): i32 {
   if !error(playback.write(stream, decoder, format, video.OutputBuffer { ...value, size: 4100 }, 0, 7), frame.Limit) {
     return 15;
   }
-  if !error(playback.write(audio.Music { ...stream, ptr: 0 as usize }, decoder, format, value, 0, 7), frame.State) || calls() != 0 {
+  if !error(playback.write(unsafe { audio.music_from_raw(0 as usize, stream.rate(), stream.channels()) }, decoder, format, value, 0, 7), frame.State) || calls() != 0 {
     return 16;
   }
   if playback.write(stream, decoder, codec.Format { ...format, channel_mask: 0 }, value, 0, 7).unwrap_or(-1) != 2 {

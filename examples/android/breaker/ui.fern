@@ -270,9 +270,9 @@ function field(f: draw.Frame, l: Layout, g: breaker.Game): () {
   let p = Pen { f: f, l: l, sx: (shake_x(g.time, g.shake) * l.scale) as i32, sy: (shake_y(g.time, g.shake) * l.scale) as i32 };
   let table = breaker.items();
   if l.x0 > 0 {
-    let line = arcade.at_least(arcade.dp(f.width, f.height, 1), 1);
-    f.fill(l.x0 - line, l.y0, line, f.height - l.y0, look.outline());
-    f.fill(l.x0 + (breaker.FIELD_W * l.scale) as i32, l.y0, line, f.height - l.y0, look.outline());
+    let line = arcade.at_least(arcade.dp(f.width(), f.height(), 1), 1);
+    f.fill(l.x0 - line, l.y0, line, f.height() - l.y0, look.outline());
+    f.fill(l.x0 + (breaker.FIELD_W * l.scale) as i32, l.y0, line, f.height() - l.y0, look.outline());
   }
   chain(p, g);
   walls(p, g);
@@ -314,8 +314,8 @@ const LIFE_DOTS: i32 = 9;
 // The bar above the field: the score, the level with the lives, and the
 // best score. The last life is red.
 function bar(f: draw.Frame, l: Layout, v: View): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let m = arcade.dp(w, h, 16);
   let small = arcade.at_least(arcade.dp(w, h, 2), 1);
   let big = arcade.at_least(arcade.dp(w, h, 3), 1);
@@ -353,8 +353,8 @@ function bar(f: draw.Frame, l: Layout, v: View): () {
 pub const NAME: string = "BREAKER";
 
 function title(f: draw.Frame, v: View): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let y = arcade.heading(f, v.top, NAME);
   let end = arcade.button(w, h).y - arcade.dp(w, h, 24);
   if w > h {
@@ -384,7 +384,7 @@ function title(f: draw.Frame, v: View): () {
 
 // Draws the view `v` on the whole frame.
 pub function render(f: draw.Frame, v: View): () {
-  f.fill(0, 0, f.width, f.height, look.bg());
+  f.fill(0, 0, f.width(), f.height(), look.bg());
   if v.page == arcade.TITLE {
     title(f, v);
     return;
@@ -397,9 +397,9 @@ pub function render(f: draw.Frame, v: View): () {
     arcade.settings(f, v.top, v.sound);
     return;
   }
-  let l = layout(f.width, f.height, v.top);
+  let l = layout(f.width(), f.height(), v.top);
   field(f, l, v.game);
-  f.fill(0, 0, f.width, l.bar_y + l.bar_h, look.bg());
+  f.fill(0, 0, f.width(), l.bar_y + l.bar_h, look.bg());
   bar(f, l, v);
   if v.page == arcade.PAUSED {
     arcade.paused(f);
@@ -409,7 +409,7 @@ pub function render(f: draw.Frame, v: View): () {
 // The launcher icon on a square frame: a wall, a red ball and a paddle on
 // a black disc, with transparent corners.
 pub function icon(f: draw.Frame): () {
-  let n = f.width;
+  let n = f.width();
   let c = n / 2;
   f.store(0, 0, n, n, 0);
   f.disc(c, c, c, look.bg());

@@ -4654,20 +4654,20 @@ function event(own s: App, e: android.Event): App {
       return s;
     },
     android.WindowCreated(w) => {
-      let (ww, wh) = s.dev.size(w.ptr);
-      let gpu = s.dev.attach(w.ptr);
-      return App { ...s, window: w.ptr, w: ww, h: wh, gpu: gpu, dirty: true };
+      let (ww, wh) = s.dev.size(w.raw());
+      let gpu = s.dev.attach(w.raw());
+      return App { ...s, window: w.raw(), w: ww, h: wh, gpu: gpu, dirty: true };
     },
     android.WindowResized(w) => {
-      let (ww, wh) = s.dev.size(w.ptr);
+      let (ww, wh) = s.dev.size(w.raw());
       let gpu = s.gpu;
-      if w.ptr != s.window {
-        gpu = s.dev.attach(w.ptr);
+      if w.raw() != s.window {
+        gpu = s.dev.attach(w.raw());
       }
-      return App { ...s, window: w.ptr, w: ww, h: wh, gpu: gpu, dirty: true };
+      return App { ...s, window: w.raw(), w: ww, h: wh, gpu: gpu, dirty: true };
     },
     android.WindowRedraw(w) => {
-      return App { ...s, window: w.ptr, dirty: true };
+      return App { ...s, window: w.raw(), dirty: true };
     },
     android.Insets(_, top, _, bottom) => {
       return App { ...s, top: top, bottom: bottom, dirty: true };
@@ -4775,7 +4775,7 @@ function draw_screen(own s: App): App {
   }
   if !t.play.video {
     let f = t.dev.lock(t.window);
-    if f.width > 0 {
+    if f.width() > 0 {
       let c = scene.render(f, text.from_faces([], []), text.new_cache(), t.nodes);
     }
     t.dev.post(f);

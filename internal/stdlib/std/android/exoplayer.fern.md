@@ -817,15 +817,6 @@ function box_of_cue(w: i32, h: i32, position: i32, line: i32, size: i32, tall: i
   (x, y, width, height)
 }
 
-// RGBA bytes of the ARGB pixels that Bitmap.getPixels gives.
-function rgba(argb: i32[]): u8[] {
-  let out: u8[] = [];
-  for v in argb {
-    out = out.append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8).append((v >> 24 & 255) as u8);
-  }
-  out
-}
-
 // The image subtitles that show now, on the loop thread.
 pub function image_cues(ctx: usize, p: Player): ImageCue[] {
   let out: ImageCue[] = [];
@@ -859,7 +850,7 @@ pub function image_cues(ctx: usize, p: Player): ImageCue[] {
       return out;
     }
     let (x, y, width, height) = box_of_cue(w, h, meta[at + 2], meta[at + 3], meta[at + 4], meta[at + 5]);
-    out = out.append(ImageCue { image: draw.Image { width: w, height: h, pixels: rgba(pixels) }, x: x, y: y, width: width, height: height });
+    out = out.append(ImageCue { image: draw.image_of_argb(w, h, pixels), x: x, y: y, width: width, height: height });
   }
   out
 }

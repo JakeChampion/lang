@@ -30,12 +30,12 @@ function write_text(path: string, text: string): () {
 }
 
 function window_size(window: usize): (i32, i32) {
-  let w = android.Window { ptr: window };
+  let w = unsafe { android.window_from_raw(window) };
   (w.width(), w.height())
 }
 
 function lock(window: usize): draw.Frame {
-  let w = android.Window { ptr: window };
+  let w = unsafe { android.window_from_raw(window) };
   w.lock()
 }
 
@@ -66,20 +66,20 @@ function play(stream: Cell[audio.Stream], s: i32): () {
     return;
   }
   let now = stream.get();
-  if now.ptr == 0 as usize || now.disconnected() {
+  if now.raw() == 0 as usize || now.disconnected() {
     now.close();
     now = audio.playback(48000);
     stream.set(now);
-    if now.ptr == 0 as usize || !now.start() {
+    if now.raw() == 0 as usize || !now.start() {
       return;
     }
   }
-  let wrote = now.write(sound.samples(s, now.rate), 0);
+  let wrote = now.write(sound.samples(s, now.rate()), 0);
 }
 
 function quiet(stream: Cell[audio.Stream]): () {
   stream.get().close();
-  stream.set(audio.Stream { ptr: 0 as usize, rate: 0 });
+  stream.set(audio.no_stream());
 }
 
 function device(ctx: usize, stream: Cell[audio.Stream]): control.Device {
@@ -102,7 +102,7 @@ function device(ctx: usize, stream: Cell[audio.Stream]): control.Device {
 
 function app_main(ctx: usize): usize {
   android.orientation(ctx, android.ORIENTATION_PORTRAIT);
-  let stream = cell_new(audio.Stream { ptr: 0 as usize, rate: 0 });
+  let stream = cell_new(audio.no_stream());
   let first = control.new(device(ctx, stream), android.data_dir(ctx));
   let last = android.run(ctx, first, (own s: control.App, e: android.Event): control.App => control.step(s, e), (s: control.App): i32 => -1);
   quiet(stream);

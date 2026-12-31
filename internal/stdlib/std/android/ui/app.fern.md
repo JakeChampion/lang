@@ -134,7 +134,7 @@ function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Op
   ui.Device {
     stays: (): bool => android.kept(ctx),
     size: (window: usize): (i32, i32) => {
-      let w = android.Window { ptr: window };
+      let w = unsafe { android.window_from_raw(window) };
       (w.width(), w.height())
     },
     density: (): f64 => android.density(ctx) as f64 / 160.0,
