@@ -461,7 +461,7 @@ function ts_recv_keys(fd: ast.FuncDecl): string[] {
     keys = keys.append(ts_qualified_root(base, fd.name));
   }
   // A receiver typed by a projection or an alias can hold an array.
-  if util.has_str(fd.type_params, parser.array_method_var(fd.receiver_type)) {
+  if util.has_str(fd.type_params, typeinfer.array_method_var(fd.receiver_type)) {
     keys = keys.append(ts_any_root(ts_arity_root(name, fd.params.len()))).append(ts_any_root(name));
   }
   keys
@@ -579,7 +579,7 @@ function ts_bound_type(bounds: string): string {
 }
 
 function ts_impl_tag(tr: string): string {
-  "impl " + parser.trait_simple_name(tr)
+  "impl " + typeref.trait_simple_name(tr)
 }
 
 function body_recv_tag(e: ast.Expr, lt: LocalTypes): string {

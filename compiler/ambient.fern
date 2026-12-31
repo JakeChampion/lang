@@ -1,6 +1,6 @@
 import "./ast";
 import "./astwalk";
-import "./parser";
+import "./typeref";
 import "./typeinfer";
 import "./platforms";
 import "./treeshake";
@@ -19,7 +19,7 @@ pub struct Violation {
 }
 
 pub function is_bag_method(fd: ast.FuncDecl): bool {
-  parser.trait_simple_name(fd.impl_trait) == "Platform"
+  typeref.trait_simple_name(fd.impl_trait) == "Platform"
 }
 
 pub function bag_param(fd: ast.FuncDecl): string {
@@ -27,7 +27,7 @@ pub function bag_param(fd: ast.FuncDecl): string {
     return "";
   }
   for i in 0..fd.params.len() {
-    if parser.is_platform_param(fd, i, "") {
+    if ast.is_platform_param(fd, i, "") {
       return fd.params[i].name;
     }
   }

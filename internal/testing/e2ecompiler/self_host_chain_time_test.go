@@ -107,6 +107,10 @@ func TestSelfHostChainChecksInLinearTime(t *testing.T) {
 		{"right-nested integer literals", 300, func(n int) string {
 			return inMain("let x: i32 = " + strings.Repeat("1 + (", n) + "1" + strings.Repeat(")", n) + ";")
 		}},
+		{"nested calls of a function that gives its argument", 100, func(n int) string {
+			return "function same(s: string): string { s }\n" +
+				inMain("let s = "+strings.Repeat("same(", n)+"\"a\""+strings.Repeat(")", n)+";")
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// The time above a program with no chain, so the start of the
@@ -120,6 +124,37 @@ func TestSelfHostChainChecksInLinearTime(t *testing.T) {
 			// power 1.5 and 16 for a square law.
 			if long > 8*short {
 				t.Errorf("%d links take %v and %d links take %v: the time grows faster than the length", tc.links, short, 4*tc.links, long)
+			}
+		})
+	}
+}
+
+// The ownership check reads the loans of each operand of a call one time. When
+// two reads of an operand each walk the calls below it, each call doubles the
+// time, and 26 calls take 25 seconds or more (#22170).
+func TestSelfHostNestedCallsCheckOneTime(t *testing.T) {
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	const calls = 26
+	for name, value := range map[string]string{
+		"chain of a method":    `wrap("a")` + strings.Repeat(".me()", calls),
+		"nest of a function":   strings.Repeat("ident(", calls) + `wrap("a")` + strings.Repeat(")", calls),
+		"chain of two methods": `wrap("a")` + strings.Repeat(".same().me()", calls/2),
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := filepath.Join(t.TempDir(), "calls.fern")
+			prog := `struct Box[T] { v: T }
+function (self: Box[T]) me(): Box[T] { self }
+function (self: Box[T]) same(): Box[T] { let Some(b) = Some(self) else { return self; }; b }
+function wrap[T](v: T): Box[T] { Box { v: v } }
+function ident[T](v: T): T { v }
+function main(): i32 { let b = ` + value + `; b.v.len() }
+`
+			if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if took := cpuTime(t, cli, "-check", src, stdlib); took > 5*time.Second {
+				t.Errorf("%d calls take %v", calls, took)
 			}
 		})
 	}

@@ -1762,7 +1762,7 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
       qualifiers = util.grown(qualifiers, qualifier);
     }
     let receiver = runtime_receiver_name(fd.receiver_type);
-    let name = if parser.has_trait_args_qualifier(fd) { typeref.derive_simple_name(fd.name) } else { fd.name };
+    let name = if has_trait_args_qualifier(fd) { typeref.derive_simple_name(fd.name) } else { fd.name };
     if name == "__iterator" {
       iterator_decls = iterator_decls.append(names.len());
       if receiver == "Map" {
@@ -9451,14 +9451,55 @@ function static_union_method(funcs: Funcs, name: string, recv: Value, recv_type:
   receiver_method_index(funcs, name, owner)
 }
 
-function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
+// The position of the method `name` of the impl that the call selects, among
+// the impls of the trait of the method at `at` for its receiver. `called` is
+// the name in the call: it names the impl, or it is `name` and the values of
+// the arguments select the impl. It is `at` when no impl matches.
+function method_impl_for(funcs: Funcs, at: i32, name: string, called: string, args: Value[]): i32 {
+  let first = funcs.decls[at];
+  let k = funcs.first_named(name);
+  while k >= 0 {
+    let fd = funcs.decls[k];
+    if fd.impl_trait == first.impl_trait && fd.receiver_name.len() > 0 && funcs.receivers[k] == funcs.receivers[at] {
+      if called != name {
+        if fd.name == called {
+          return k;
+        }
+      } else if params_take_values(fd, args) {
+        return k;
+      }
+    }
+    k = funcs.after_named(name, k);
+  }
+  at
+}
+
+function params_take_values(fd: ast.FuncDecl, args: Value[]): bool {
+  if fd.params.len() != args.len() {
+    return false;
+  }
+  for i in 0..args.len() {
+    if util.base_type_name(fd.params[i].type_name) != value_base_name(args[i]) {
+      return false;
+    }
+  }
+  true
+}
+
+function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: string, called: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
   let recv_type = dispatch_type_name(recv);
   if recv_type.len() == 0 {
-    return v_err("method `" + name + "`: receiver has no type name to dispatch on");
+    return v_err("method `" + called + "`: receiver has no type name to dispatch on");
   }
+  // The checker names the impl in the call when the arguments select an impl
+  // after the first of one trait. Each such method has its simple name here.
+  let name = if util.index_of_sub(called, "$") >= 0 { typeref.derive_simple_name(called) } else { called };
   let at = static_union_method(funcs, name, recv, recv_type, recv_static, owners);
   if at < 0 {
     at = method_target(funcs, name, recv, recv_type, owners);
+  }
+  if at >= 0 && funcs.decls[at].impl_args.len() > 0 {
+    at = method_impl_for(funcs, at, name, called, args);
   }
   if at >= 0 {
     let fd = funcs.decls[at];
@@ -13971,4 +14012,9 @@ function trait_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: s
     return method;
   };
   typeinfer.method_spelling(funcs[at])
+}
+
+// True for a method whose name has the qualifier of trait_args_qualifier.
+function has_trait_args_qualifier(fd: ast.FuncDecl): bool {
+  fd.impl_args.len() > 0 && fd.name.starts_with(fd.impl_trait + "$")
 }

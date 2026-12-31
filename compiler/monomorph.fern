@@ -1459,7 +1459,7 @@ function is_generic_array_method(fd: ast.FuncDecl): bool {
   if fd.receiver_name.len() == 0 {
     return false;
   }
-  parser.array_method_var(fd.receiver_type).len() > 0
+  typeinfer.array_method_var(fd.receiver_type).len() > 0
 }
 
 // The type var of the receiver leads, so the key of a folded call starts with its binding.
@@ -1502,7 +1502,7 @@ pub function register_array_method_generics(mod: ast.Module): ast.Module {
       }
       out = out.append(ast.FuncDecl { ...fd, name: typeinfer.concrete_array_method_name(fd.receiver_type, fd.name), receiver_name: "", receiver_type: "", params: params });
     } else if is_generic_array_method(fd) {
-      let (tps, bounds) = array_fold_type_params(fd, parser.array_method_var(fd.receiver_type));
+      let (tps, bounds) = array_fold_type_params(fd, typeinfer.array_method_var(fd.receiver_type));
       let nparams: ast.ParamDecl[] = [receiver_param(fd)];
       for j in 0..fd.params.len() {
         nparams = nparams.append(fd.params[j]);
@@ -2314,7 +2314,7 @@ function lane_bound_spellings(mod: ast.Module): string[] {
         want = "core/ops";
       }
       for imp in mod.imports {
-        if parser.library_path_is(imp.path, want) {
+        if ast.library_path_is(imp.path, want) {
           out = out.append(im.impl_type + " " + ast.import_qualifier(imp) + "." + im.trait_name);
         }
       }
@@ -4177,7 +4177,7 @@ function me_rewrite_ty(ty: string, enums: ast.EnumDecl[]): string {
 }
 
 function me_rewrite_ref(t: typeref.TypeRef, enums: ast.EnumDecl[]): typeref.TypeRef {
-  let gi = ge_inst_of(parser.me_ref_spelling(t), enums);
+  let gi = ge_inst_of(me_ref_spelling(t), enums);
   if gi.ok {
     let base = gi.mang;
     if typeref.spelling_is_own(t.base) {
@@ -4218,7 +4218,7 @@ function me_collect_anno(ty: string, enums: ast.EnumDecl[], ins: typeinfer.Insts
 }
 
 function me_collect_ref(t: typeref.TypeRef, enums: ast.EnumDecl[], ins: typeinfer.Insts): typeinfer.Insts {
-  let spelled = parser.me_ref_spelling(t);
+  let spelled = me_ref_spelling(t);
   let gi = ge_inst_of(spelled, enums);
   let cur = ins;
   if gi.ok {
@@ -5096,7 +5096,7 @@ function clone_enum_method(m: ast.FuncDecl, ed: ast.EnumDecl, cts: string[], mna
   cur = me_collect_anno(rt, mod.enums, cur);
   let rsig = typeref.map_sig(m.ret_sig, (t: string): string => enum_self_ty(typeref.subst_ty(t, tps, scts), ed.name, recv));
   cur = me_collect_slot("", rsig, mod.enums, cur);
-  let env = parser.me_env_from_params(nparams);
+  let env = typeinfer.me_env_from_params(nparams);
   if m.receiver_name.len() > 0 {
     env = env.ebind(m.receiver_name, recv);
   }
@@ -5225,7 +5225,7 @@ function me_clone_bg(fd: ast.FuncDecl, key: string, mod: ast.Module, efns: monof
   let ret = typeref.fn_tag_spelling(cl.ret_type, cl.ret_sig);
   let clfns = mfns_in(efns, cl);
   let mb = mono_body(cl.body, typeinfer.env_from_params(cl.params), clfns, ins, ret);
-  let rb = me_stmts(mb.rstmts, parser.me_env_from_params(cl.params), cl.ret_type, mod.enums, mod.structs, clfns, mb.rins3);
+  let rb = me_stmts(mb.rstmts, typeinfer.me_env_from_params(cl.params), cl.ret_type, mod.enums, mod.structs, clfns, mb.rins3);
   let cur = me_collect_anno(cl.ret_type, mod.enums, rb.rins3);
   for p in cl.params {
     cur = me_collect_slot(p.type_name, p.sig, mod.enums, cur);
@@ -5287,7 +5287,7 @@ function me_use_spelling(ty: string, own u: MeUses): MeUses {
 
 function me_use_ref(r: typeref.TypeRef, own u: MeUses): MeUses {
   if !r.is_tuple && !r.is_fn && r.args.len() > 0 {
-    let t = parser.me_ref_spelling(r);
+    let t = me_ref_spelling(r);
     let base = slice_unchecked(t, 0, typeref.first_bracket(t)).to_owned();
     let gi = typeinfer.genum_index(u.enums, base);
     let generic = typeinfer.mono_ty_mentions_var(t) || gi >= 0 && names_const_param(typeref.split_top_commas(slice_unchecked(t, typeref.first_bracket(t) + 1, t.len() - 1)), u.enums[gi]);
@@ -5391,7 +5391,7 @@ function me_pass(mod: ast.Module, on_call: string[]): MonoPass {
     if fn.receiver_type.len() > 0 && typeinfer.genum_index(menums, typeinfer.strip_struct_base(fn.receiver_type)) >= 0 {
       owner = typeinfer.strip_struct_base(fn.receiver_type);
     }
-    let env = parser.me_env_from_params(fn.params);
+    let env = typeinfer.me_env_from_params(fn.params);
     if fn.receiver_name.len() > 0 {
       env = env.ebind(fn.receiver_name, fn.receiver_type);
     }
@@ -5622,4 +5622,8 @@ function me_field_type_in(funcs: monofns.MFns, sname: string, fname: string): st
     i = funcs.snames.next[i];
   }
   ""
+}
+
+function me_ref_spelling(t: typeref.TypeRef): string {
+  typeref.spelling_without_own(typeref.render_type_ref(typeref.TypeRef { ...t, array_depth: 0 }))
 }

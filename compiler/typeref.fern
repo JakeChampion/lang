@@ -866,3 +866,18 @@ pub function trait_ref_args(trait_ref: string): string {
   }
   slice_unchecked(trait_ref, open, trait_ref.len()).to_owned()
 }
+
+pub function trait_simple_name(b: string): string {
+  let base = util.base_type_name(b);
+  let i = base.len();
+  while i > 0 {
+    if base[i - 1] == b'.' {
+      return slice_unchecked(base, i, base.len()).to_owned();
+    }
+    if i >= 2 && base[i - 1] == b'_' && base[i - 2] == b'_' {
+      return slice_unchecked(base, i, base.len()).to_owned();
+    }
+    i -= 1;
+  }
+  base
+}
