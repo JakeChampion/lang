@@ -1598,8 +1598,8 @@ func (c *checker) lookupLitDecl(name string, s *scope) *ast.Var {
 	return decl
 }
 
-// noteLitDefault notes that the default of a literal types the local or the
-// literal n, so that a recheck can give n no type again.
+// noteLitDefault notes that the default of a literal types the local, the
+// literal or the array literal n, so that a recheck can give n no type again.
 func (c *checker) noteLitDefault(n ast.Node) {
 	if !c.litDefaulting {
 		return
@@ -1607,6 +1607,9 @@ func (c *checker) noteLitDefault(n ast.Node) {
 	switch x := n.(type) {
 	case *ast.Var:
 		c.info.litDefaults = append(c.info.litDefaults, func() { x.Type = nil })
+	case *ast.ArrayLit:
+		was := x.ElemType
+		c.info.litDefaults = append(c.info.litDefaults, func() { x.ElemType = was })
 	case *ast.NumberLit:
 		was := *x
 		c.info.litDefaults = append(c.info.litDefaults, func() { *x = was })
