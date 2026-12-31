@@ -15076,7 +15076,7 @@ function lambda_body_diags(lm: ast.ExprLambda, lsc: Scope, rt: typeinfo.Type, un
   }
   if lm.ret_type.len() > 0 || lm.origin == ast.ORIGIN_USE && !is_unknown(rt) {
     let out = ret_diags(lm.body, lsc, rt, unions);
-    if lm.ret_type.len() > 0 && parser.is_written_lambda_origin(lm.origin) && !block_exits(lm.body, lsc) {
+    if lm.ret_type.len() > 0 && parser.is_written_lambda_origin(lm.origin) && !type_contains_unknown(rt) && !block_exits(lm.body, lsc) {
       out = out.append(lambda_missing_return(lm, self_name, lm.ret_type));
     }
     return out;
@@ -45957,6 +45957,12 @@ function unknown_type_hint(name: string, traits: string[]): string {
   if name == "String" {
     return " (did you mean `string`?)";
   }
+  if name == "boolean" {
+    return " (did you mean `bool`?)";
+  }
+  if name == "void" {
+    return " (did you mean `()`?)";
+  }
   if name == "Self" {
     return " (`Self` names a type only in a trait or an impl)";
   }
@@ -49552,16 +49558,18 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
     } else if mod.funcs[i].ret_type.len() > 0 {
       let rty = fsc.ret_type;
       // A return type that names an unknown type has its E064 only.
+      let runknown = false;
       let rspelling = typeref.fn_tag_spelling(mod.funcs[i].ret_type, mod.funcs[i].ret_fn_ret, mod.funcs[i].ret_fn_param_types);
       if e064_unknown_name(rspelling, e064_tn, e064_extra, e064_fn_tparams(mod.funcs[i], e064_owners)).len() > 0 {
         rty = t_unknown("an unknown return type");
+        runknown = true;
       }
       if mod.funcs[i].is_const && mod.funcs[i].receiver_type.len() == 0 {
         function_diags = util.append_diags(function_diags, const_value_diags(mod.funcs[i], dsc, rty, unions));
       } else {
         function_diags = util.append_diags(function_diags, ret_diags(dbody, dsc, rty, unions));
       }
-      if mod.funcs[i].import_iface.len() == 0 && !block_exits(mod.funcs[i].body, fsc) {
+      if !runknown && mod.funcs[i].import_iface.len() == 0 && !block_exits(mod.funcs[i].body, fsc) {
         function_diags = function_diags.append(dg_at("E052", "missing return: \"" + mod.funcs[i].name + "\" has return type " + mod.funcs[i].ret_type + " but can fall off the end without returning a value", mod.funcs[i].line, mod.funcs[i].col));
       }
     }

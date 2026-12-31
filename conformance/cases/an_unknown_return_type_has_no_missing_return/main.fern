@@ -1,0 +1,25 @@
+// A function whose return type names nothing has its E064 only, also when its
+// body has no value. `boolean` and `void` have a hint with the name in Fern.
+struct P { a: i32 }
+
+function f(x: boolean): void {
+  print("a");
+}
+
+function (p: P) g(): Undef[] {
+  print("a");
+}
+
+function h(): (i32) => Undef {
+  print("a");
+}
+
+function main(): i32 {
+  let l = (x: i32): Option[Undef] => {
+    print("a");
+  };
+  function n(): Undef {
+    print("b");
+  }
+  0
+}
