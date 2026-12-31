@@ -412,7 +412,9 @@ The derivable traits are **`cmp.Eq`, `cmp.Ord`, `cmp.Hash`,
 [`std/json`](../../stdlib/json/) **`json.Json`** (`to_json()`) and
 **`json.FromJson`** (`T.from_json(text)`). From [`std/ffi`](../../stdlib/ffi/),
 **`ffi.CLayout`** gives a struct the memory layout of the same struct in C
-(`T.c_load(p)`, `t.c_store(p)`). All but `CLayout` compose structurally:
+(`T.c_load(p)`, `t.c_store(p)`). From [`std/prop`](../../stdlib/prop/),
+**`prop.Arbitrary`** makes values of the type for a property test
+(`prop.any[T]()`). All but `CLayout` compose structurally:
 
 - **`Eq` / `Ord` / `Hash`** fold field-by-field (and, for enums, over the
   variant tag then its payload), so a type is comparable/hashable as soon

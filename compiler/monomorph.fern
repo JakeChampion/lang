@@ -5178,7 +5178,7 @@ function folds_method(name: string, verb: string): bool {
   if head == 7 && name.starts_with("__arrm_") || head == 8 && name.starts_with("__viewm_") || head == 7 && name.starts_with("__mapm_") {
     return true;
   }
-  head > 1 && name[head - 1] == b'_' && name.starts_with("__smm_")
+  head > 1 && (name[head - 1] == b'_' && name.starts_with("__smm_") || name[head - 1] == b'.' && name.starts_with("__assoc_"))
 }
 
 struct BgStep { funcs: ast.FuncDecl[], ins: typeinfer.Insts }

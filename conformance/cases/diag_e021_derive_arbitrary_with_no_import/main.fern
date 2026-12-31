@@ -1,0 +1,10 @@
+trait Arbitrary {
+  function arbitrary(): Self;
+}
+
+@derive(Arbitrary)
+struct Job { n: i32 }
+
+function main(): i32 {
+  0
+}

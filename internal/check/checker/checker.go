@@ -4313,7 +4313,7 @@ func deriveHint(tn, derive, trait string) string {
 
 // derivableTraits are the traits that @derive accepts, in the order that E021
 // names them.
-var derivableTraits = []string{"Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "CLayout"}
+var derivableTraits = []string{"Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "Arbitrary", "CLayout"}
 
 func deriveKind(name string) string {
 	if simple := SimpleTraitName(name); slices.Contains(derivableTraits, simple) {
@@ -4484,8 +4484,8 @@ type deriveGap struct {
 
 // typeGap finds the type in t that does not implement dn. The last result
 // says that no module can implement dn for that type. An array, an Option, a
-// Result and a tuple implement Eq, Ord, Hash and Debug when their parts do,
-// and no module can implement Display for them.
+// Result and a tuple implement each other trait by their parts, and no
+// module can implement Display for them.
 func (dc *deriveConf) typeGap(td *ast.TraitDecl, dn, kind string, t ast.Type, typeParams []string) (ast.Type, bool) {
 	if _, fn := t.(*ast.FuncType); fn {
 		return t, true
@@ -4494,7 +4494,7 @@ func (dc *deriveConf) typeGap(td *ast.TraitDecl, dn, kind string, t ast.Type, ty
 		switch kind {
 		case "Display":
 			return t, true
-		case "Eq", "Ord", "Hash", "Debug":
+		case "Eq", "Ord", "Hash", "Debug", "Arbitrary":
 			for _, part := range parts {
 				if bad, sealed := dc.typeGap(td, dn, kind, part, typeParams); bad != nil {
 					return bad, sealed
@@ -4620,6 +4620,10 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				c.deriveCLayout(prog, sd, dn, recvType)
 				continue
 			}
+			if kind == "Arbitrary" && !hasStdProp(prog) {
+				c.errfCode(sd.P, "E021", "cannot @derive(%s): the choices are std/prop's; import \"std/prop\"", demangle(dn))
+				continue
+			}
 			if kind == "FromJson" {
 				elems, ok := c.fromJsonDeriveTypes(prog, sd.P, dn, sd.Name, labels, types)
 				if !ok {
@@ -4651,6 +4655,8 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				text.ImplTrait = dn
 				bindDeriveTypeParams(text, implTypeParams, dn)
 				prog.Funcs = append(prog.Funcs, text)
+			case "Arbitrary":
+				method = synthStructArbitrary(sd, recvType)
 			case "Default":
 				m, badField, badType := synthDefault(sd, recvType)
 				if m == nil {
@@ -4696,6 +4702,10 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				c.errfCode(ed.P, "E021", "cannot @derive(%s) for %s: only a struct has a C layout", demangle(dn), demangle(ed.Name))
 				continue
 			}
+			if deriveKind(dn) == "Arbitrary" && !hasStdProp(prog) {
+				c.errfCode(ed.P, "E021", "cannot @derive(%s): the choices are std/prop's; import \"std/prop\"", demangle(dn))
+				continue
+			}
 			if deriveKind(dn) == "FromJson" {
 				elems, ok := c.fromJsonDeriveTypes(prog, ed.P, dn, ed.Name, labels, types)
 				if !ok {
@@ -4727,6 +4737,8 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				text.ImplTrait = dn
 				bindDeriveTypeParams(text, implTypeParams, dn)
 				prog.Funcs = append(prog.Funcs, text)
+			case "Arbitrary":
+				method = synthEnumArbitrary(ed, recvType)
 			case "Default":
 				m, badType := synthEnumDefault(ed, recvType)
 				if m == nil {
