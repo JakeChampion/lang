@@ -6794,11 +6794,9 @@ pub function builtin_method_sig(recv_name: string, name: string): typeinfo.Type 
   t_unknown("not a builtin method: " + recv_name + "." + name)
 }
 
-function undeclared_call_type(name: string, s: Scope, args: ast.Expr[]): typeinfo.Type {
+function undeclared_call_type(name: string, s: Scope): typeinfo.Type {
   if let typeinfo.TypeFunc(bf) = builtin_sig(name) {
-    if bf.param_types.len() == args.len() {
-      return bf.ret_type;
-    }
+    return bf.ret_type;
   }
   let body = parser.mkclo_body(name);
   let at: i32 = -1;
@@ -7790,7 +7788,7 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
     return whole_open_call(builtin_ctor_type(ctor_enum, name, c, payload_dests(c, dest, s), s));
   }
   if at < 0 {
-    return undeclared_call_type(name, s, c.args);
+    return undeclared_call_type(name, s);
   }
   sig_call_type(s.sigs.sigs[at], c, dest, s)
 }
