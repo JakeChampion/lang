@@ -36753,7 +36753,7 @@ function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: bool, label: strin
 // loop, or a call that does not return. A return in a lambda leaves only the
 // lambda.
 function lu_can_leave(st: ast.Stmt, noret: util.NameIndex): bool {
-  astwalk.fold_stmt_nodes(st, false, (part: ast.Stmt, own found: bool): bool => found || lu_leaves_here(part, noret), (e: ast.Expr, own found: bool): bool => found, not_lambda)
+  astwalk.fold_stmt_nodes(st, false, (part: ast.Stmt, own found: bool): bool => found || lu_leaves_here(part, noret), (e: ast.Expr, own found: bool): bool => found, not_lambda) || lu_jumps_anywhere(st)
 }
 
 function lu_leaves_here(st: ast.Stmt, noret: util.NameIndex): bool {
@@ -37136,6 +37136,23 @@ function lu_jumps(st: ast.Stmt): LuJumps {
   lu_jump_walk(st, false, inner, LuJumps { breaks: [], continues: [] })
 }
 
+// The jumps that leave `st` from the value blocks in its expressions, at any
+// depth. `nested` says that a loop inside the statement holds `st`.
+function lu_value_jumps(st: ast.Stmt, nested: bool, own j: LuJumps): LuJumps {
+  for body in lu_value_bodies(st) {
+    j = lu_jump_walk_all(body, nested, lu_loop_labels_all(body, []), j);
+    for inner in body {
+      j = lu_value_jumps(inner, nested, j);
+    }
+  }
+  for body in lu_bodies(st) {
+    for inner in body {
+      j = lu_value_jumps(inner, nested || lu_is_loop_stmt(st), j);
+    }
+  }
+  j
+}
+
 function lu_jump_walk(st: ast.Stmt, nested: bool, inner: string[], own j: LuJumps): LuJumps {
   match st {
     ast.StmtBreak(b) => {
@@ -37391,7 +37408,7 @@ function lu_stmts_settle(reach: LuReach, stmts: ast.Stmt[], name: string): LuPat
     if lu_reach_reads_stmt(reach, st, name) {
       return PathLive;
     }
-    if lu_jumps_live(reach.noret, reach.frames, reach.level, lu_jumps(st), name, reach.scope, reach.field) {
+    if lu_reach_jumps_live(reach, st, name) {
       return PathLive;
     }
     let one: ast.Stmt[] = [st];
@@ -37754,8 +37771,9 @@ function lu_call_never_returns(e: ast.Expr, noret: util.NameIndex, exit_bound: b
   false
 }
 
-// A whole assignment to name settles unless its value reads the taken value.
-// The value is read before the store. Another statement continues.
+// A whole assignment to name settles unless its value reads the taken value, or
+// jumps to a read of it. The value runs before the store. Another statement
+// continues.
 function lu_whole_assign(reach: LuReach, st: ast.Stmt, name: string): LuPath {
   let ast.StmtAssign(a) = st else {
     return PathContinues;
@@ -37763,10 +37781,17 @@ function lu_whole_assign(reach: LuReach, st: ast.Stmt, name: string): LuPath {
   if a.target != name {
     return PathContinues;
   }
-  if lu_reach_reads_expr(reach, a.value, name) {
+  if lu_reach_reads_expr(reach, a.value, name) || lu_reach_jumps_live(reach, st, name) {
     return PathLive;
   }
   PathSettled
+}
+
+// A break or a continue in the statement, inside an expression too, reaches a
+// read of the taken value.
+function lu_reach_jumps_live(reach: LuReach, st: ast.Stmt, name: string): bool {
+  let jumps = lu_value_jumps(st, false, lu_jumps(st));
+  lu_jumps_live(reach.noret, reach.frames, reach.level, jumps, name, reach.scope, reach.field)
 }
 
 function lu_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32, name: string, scope: i32): bool {
@@ -37860,6 +37885,23 @@ function lu_dies(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, 
   lu_dies_at(fx, call, aid, outer, has_outer, site, false)
 }
 
+// A break or a continue in a value block of the statement reaches a read of
+// the name, or of `field` of it when that is not empty. The interpreter then leaves the value in its slot, because it
+// moves the value before the block runs.
+function lu_left_live(fx: LuFn, site: LuSite, name: string, field: string): bool {
+  if site.frames.len() == 0 {
+    return false;
+  }
+  let level = site.frames.len() - 1;
+  let jumps = lu_value_jumps(site.frames[level].stmts[site.frames[level].idx], false, LuJumps { breaks: [], continues: [] });
+  if jumps.breaks.len() + jumps.continues.len() == 0 {
+    return false;
+  }
+  let life = lu_binding_life(site, name);
+  let scope = if life.scope >= 0 { life.scope } else { lu_binding_level(site.frames, name) };
+  lu_jumps_live(fx.noret, site.frames, level, jumps, name, scope, field)
+}
+
 // With `reread`, the call can mention the name again: the use is still its
 // last one, but the call itself reads it more than one time. The interpreter
 // moves a name at its key, so only the "~" key of lu_reread_receiver permits
@@ -37877,7 +37919,7 @@ function lu_dies_at(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Exp
   if site.in_defer {
     return !site.in_loop && once && !util.has_str(fx.facts.captured, name) && lu_decl_count(fx, name) == 1 && (lu_fresh_init(fx, name) || lu_unpack_init(fx, name));
   }
-  if lu_escapes_at(fx, name, aid) {
+  if lu_escapes_at(fx, name, aid) || fx.interp && lu_left_live(fx, site, name, "") {
     return false;
   }
   if lu_rebind_site(site, name) || lu_returns_after_reads(fx, site, call, aid) {
@@ -38436,7 +38478,7 @@ function lu_field_dies(fx: LuFn, call: ast.Expr, fa: ast.ExprFieldAccess, q: ast
   if site.in_defer {
     return true;
   }
-  if lu_deferred_mentions(fx, q.name, fa.field) {
+  if lu_deferred_mentions(fx, q.name, fa.field) || fx.interp && lu_left_live(fx, site, q.name, fa.field) {
     return false;
   }
   let base = lu_literal_base(site.stmts[site.idx], q.name, fa.field, call);
@@ -38951,11 +38993,11 @@ function lu_rebound_after(site: LuSite, name: string): bool {
   for j in site.idx + 1..site.stmts.len() {
     if let ast.StmtAssign(a) = site.stmts[j] {
       if a.target == name {
-        if astwalk.count_ident_expr(a.value, name) != 0 {
+        if astwalk.count_ident_expr(a.value, name) != 0 || lu_jumps_anywhere(site.stmts[j]) {
           return false;
         }
         for k in site.idx + 1..j {
-          if !lu_straight(site.stmts[k]) || lu_mentions(site.stmts[k], name) != 0 {
+          if !lu_straight(site.stmts[k]) || lu_jumps_anywhere(site.stmts[k]) || lu_mentions(site.stmts[k], name) != 0 {
             return false;
           }
         }

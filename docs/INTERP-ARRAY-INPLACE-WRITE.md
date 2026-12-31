@@ -285,6 +285,10 @@ ways:
 - The source of a `let` is a key: the name in `let a = b` and in a
   destructure of `b`, and the field in `let a = b.f`. The compiler gives the
   name a key with `=`, which the interpreter does not read.
+- A `break` or a `continue` in a value leaves the statement before its
+  write. A name, or a field of it, is not a key when such a jump reaches a
+  read (#22082). A jump in a later value counts also, because the write of
+  that statement does not run. The Go interpreter has the same rule.
 - A key that can read out of a borrowed structure moves. A slot holds its
   own reference.
 - The tag of a match is a key only when no arm reads the local again. The

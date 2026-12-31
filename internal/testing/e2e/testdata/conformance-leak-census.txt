@@ -86,6 +86,7 @@ a_float_value_block_takes_an_f32_destination 0
 a_generic_call_takes_i64_for_a_wide_literal_in_a_branch 0
 a_join_reads_a_part_of_a_local_as_a_float 0
 a_joined_slice_keeps_the_array_of_its_arm            0
+a_jump_out_of_a_value_keeps_the_locals               0
 a_lambda_in_a_condition_or_a_slice_writes_its_capture 0
 a_later_use_settles_an_integer_literal_local_in_array_branches 0
 a_later_use_settles_an_integer_literal_local_in_struct_literal_branches 0
