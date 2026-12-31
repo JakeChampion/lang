@@ -18,7 +18,7 @@ function emit(bytes: [u8], unit: annex_b.TemporalUnit, base: i64): () {
 }
 
 function packets(path: string): i32 {
-  let Ok(bytes) = read_file_bytes(path) else {
+  let Ok(bytes) = filesystem.read_bytes(path) else {
     return 2;
   };
   let at = 0;

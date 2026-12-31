@@ -23,6 +23,7 @@
 //
 // Output: the text of one Fern module, which std/jni/bind writes. Exits 1
 // with a message when a JAR, the SPEC or a request is not correct.
+import "std/filesystem";
 import "std/classfile";
 import "std/jni/bind";
 import "std/option";
@@ -63,7 +64,7 @@ function known(classes: classfile.Class[], name: string): bool {
 struct Jar { path: string, bytes: u8[], archive: zip.Archive }
 
 function open_jar(path: string): Result[Jar, string] {
-  let bytes = match read_file_bytes(path) {
+  let bytes = match filesystem.read_bytes(path) {
     Ok(b) => b,
     Err(e) => {
       return Err("cannot read " + path);
@@ -121,7 +122,7 @@ function run(jar_paths: string[], spec_path: string): Result[string, string] {
   for path in jar_paths {
     jars = jars.append(open_jar(path)?);
   }
-  let spec = match read_file(spec_path) {
+  let spec = match filesystem.read(spec_path) {
     Ok(s) => s,
     Err(e) => {
       return Err("cannot read " + spec_path);

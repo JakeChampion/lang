@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/rgb";
 import "../packages/codecs/jpeg/chroma";
 import "../packages/codecs/jpeg/planes";
@@ -8,7 +9,7 @@ function never(): bool {
 }
 
 function emit(path: string): i32 {
-  let Ok(input) = read_file_bytes(path) else {
+  let Ok(input) = filesystem.read_bytes(path) else {
     return 2;
   };
   let accepted = false;

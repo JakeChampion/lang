@@ -3,6 +3,7 @@
 // their selectors and declarations, and the least time in nanoseconds of
 // RUNS runs of `css.parse` on the text of the file.
 // scripts/bench-css runs it and compares the time with other parsers.
+import "std/filesystem";
 import "std/clock";
 import "std/css";
 import "std/result";
@@ -59,7 +60,7 @@ function main(): i32 {
     return 2;
   }
   for k in 2..argv.len() {
-    match read_file(argv[k]) {
+    match filesystem.read(argv[k]) {
       Ok(text) => {
         print(measured(text, count_of(argv[1])));
       },

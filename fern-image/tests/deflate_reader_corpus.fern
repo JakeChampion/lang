@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/deflate";
 import "std/i32";
 
@@ -45,7 +46,7 @@ function drain(input: u8[], chunk_size: i32): Result[Drained, deflate.InflateRea
 }
 
 function inspect(path: string, index: i32): i32 {
-  let Ok(data) = read_file_bytes(path) else {
+  let Ok(data) = filesystem.read_bytes(path) else {
     return 2;
   };
   let eager = deflate.inflate(data, 131072);

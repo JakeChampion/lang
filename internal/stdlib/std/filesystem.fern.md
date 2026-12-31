@@ -225,6 +225,16 @@ pub function write_program(path: string, text: string): Result[(), IoError] {
   write_file_exec(path, text)
 }
 
+// The text of the file at `path`. Bytes that are not UTF-8 give `InvalidUtf8`.
+pub function read(path: string): Result[string, IoError] {
+  read_file(path)
+}
+
+// The bytes of the file at `path`.
+pub function read_bytes(path: string): Result[u8[], IoError] {
+  read_file_bytes(path)
+}
+
 // Opens the file at `path` to read.
 pub function reader(path: string): Result[Reader, IoError] {
   open_reader(path)

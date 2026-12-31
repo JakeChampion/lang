@@ -21,6 +21,8 @@ pub const MODERN: string = "modern-form";
 
 pub const UNREACHABLE: string = "unreachable-code";
 
+pub const ADDRESS: string = "address-field";
+
 const DEFAULT_MAX: i32 = 10;
 
 const DEFAULT_RISK_MAX: i32 = 30;
@@ -47,14 +49,15 @@ pub struct Config {
   risk_configured: bool,
   modern: Severity,
   unreachable: Severity,
+  address: Severity,
 }
 
 pub function default_config(): Config {
-  Config { complexity: Warn, max: DEFAULT_MAX, risk: Warn, risk_max: DEFAULT_RISK_MAX, risk_configured: false, modern: Allow, unreachable: Warn }
+  Config { complexity: Warn, max: DEFAULT_MAX, risk: Warn, risk_max: DEFAULT_RISK_MAX, risk_configured: false, modern: Allow, unreachable: Warn, address: Allow }
 }
 
 pub function known_rules(): string {
-  "known rules: " + COMPLEXITY + ", " + RISK + ", " + MODERN + ", " + UNREACHABLE
+  "known rules: " + COMPLEXITY + ", " + RISK + ", " + MODERN + ", " + UNREACHABLE + ", " + ADDRESS
 }
 
 function parse_severity(v: string): Option[Severity] {
@@ -72,7 +75,7 @@ function severity_name(sev: Severity): string {
 
 // Why `rule` takes no `<rule>.<key>` option, or "".
 function option_rule_error(dotted: string, rule: string): string {
-  if rule == MODERN || rule == UNREACHABLE {
+  if rule == MODERN || rule == UNREACHABLE || rule == ADDRESS {
     return "lint option " + dotted + ": " + rule + " has no options";
   }
   if rule != COMPLEXITY && rule != RISK {
@@ -127,6 +130,9 @@ pub function set_pair(c: Config, key: string, value: string): (Config, string) {
   if key == UNREACHABLE {
     return (Config { ...c, unreachable: sev }, "");
   }
+  if key == ADDRESS {
+    return (Config { ...c, address: sev }, "");
+  }
   if key != COMPLEXITY {
     return (c, "unknown lint rule \"" + key + "\" (" + known_rules() + ")");
   }
@@ -144,6 +150,8 @@ pub function rules_listing(): string {
     + "    an annotation that the initializer already gives, `x = x op e` for `x op= e`, or `0 - e` for `-e`\n"
     + UNREACHABLE + "  [warn]\n"
     + "    a statement after a return, a break, a continue, or a branch, match or endless loop that leaves on every path\n"
+    + ADDRESS + "  [allow]\n"
+    + "    a public struct with a `usize` field that is not `opaque`, so another module can build it with a forged address\n"
 }
 
 pub function score(fd: ast.FuncDecl): i32 {
@@ -436,7 +444,7 @@ function collect_suppressions(src: string, comments: lexer.Comment[]): Suppressi
       continue;
     }
     for r in names {
-      if !util.has_str([COMPLEXITY, RISK, MODERN, UNREACHABLE], r) {
+      if !util.has_str([COMPLEXITY, RISK, MODERN, UNREACHABLE, ADDRESS], r) {
         sup = Suppressions { ...sup, bad: sup.bad.append(directive_finding(c, "`allow` names no such lint rule: \"" + r + "\"", known_rules())) };
         continue;
       }
@@ -579,6 +587,9 @@ pub function lint_file(c: Config, file: string, src: string, m: ast.Module, comm
   }
   if c.unreachable != Allow {
     out = unreachable_findings(c, file, m, sup, out);
+  }
+  if c.address != Allow {
+    out = address_findings(c, file, m, sup, out);
   }
   let cf = cover_of(cover, file);
   if c.risk != Allow && cf >= 0 {
@@ -737,6 +748,23 @@ function unreachable_stmt(c: Config, file: string, sup: Suppressions, noret: uti
 function unreachable_expr(c: Config, file: string, sup: Suppressions, noret: util.NameIndex, e: ast.Expr, own out: Finding[]): Finding[] {
   if let ast.ExprLambda(lm) = e {
     return unreachable_block(c, file, sup, noret, lm.body, out);
+  }
+  out
+}
+
+// One finding for each public struct that another module can build with a
+// `usize` field of its choice.
+function address_findings(c: Config, file: string, m: ast.Module, sup: Suppressions, own out: Finding[]): Finding[] {
+  for sd in m.structs {
+    if !sd.is_pub || sd.opaque || sd.enum_owner.len() > 0 || allows(sup, ADDRESS, sd.line) {
+      continue;
+    }
+    for f in sd.fields {
+      if f.type_name == "usize" {
+        out = out.append(Finding { rule: ADDRESS, severity: c.address, file: file, line: sd.line, col: sd.col, msg: "public struct " + sd.name + " has the `usize` field " + f.name + " and is not opaque: another module can build it with a forged address", help: "write `pub opaque struct`, and give it an `unsafe` function that builds it from the number", value: 0 });
+        break;
+      }
+    }
   }
   out
 }

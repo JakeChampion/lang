@@ -6,7 +6,7 @@
 # without a conflict. This comparison has no pinned count. Each change answers
 # only for the findings that it adds.
 #
-# Four ratchets:
+# Five ratchets:
 #
 #   modern-form   No new finding in compiler, coreutils, examples or
 #                 internal/stdlib.
@@ -16,6 +16,8 @@
 #                 the worst function of compiler and internal/stdlib/std.
 #   census        TestSelfHostFeatureCensusDelta: the wildcard match arms and
 #                 the increments by one of the compiler.
+#   address-field No new public struct in internal/stdlib that has a `usize`
+#                 field and is not opaque.
 #
 # FERN is the compiler to lint with (default bin/fern). One compiler reads
 # both trees, so a change to a lint rule does not look like new findings.
@@ -75,6 +77,24 @@ if [ -s "$tmp/new" ]; then
   echo "check-ratchets: this change adds $(wc -l < "$tmp/new" | tr -d ' ') modern-form finding(s):" >&2
   sed 's/^/  /' "$tmp/new" >&2
   echo "Write the new code in the modern form. \`fern -lint -lint-set modern-form=warn FILE\` shows each finding." >&2
+  status=1
+fi
+
+# addresses ROOT — one line per address-field finding: the file and the struct.
+addresses() {
+  (cd "$1" && "$fern" -lint -q -lint-set address-field=warn -lint-set modern-form=allow \
+    -lint-set unreachable-code=allow -lint-set cyclomatic-complexity=allow \
+    -lint-set change-risk=allow internal/stdlib) 2>&1 |
+    sed -n 's/^\([^ :]*\):[0-9]*:[0-9]*: warning\[address-field\]: public struct \([A-Za-z0-9_]*\) .*$/\1: \2/p' | sort
+}
+
+addresses "$FERN_RATCHET_BASE_TREE" > "$tmp/addr-before"
+addresses . | not_ignored > "$tmp/addr-after"
+comm -13 "$tmp/addr-before" "$tmp/addr-after" > "$tmp/addr-new"
+if [ -s "$tmp/addr-new" ]; then
+  echo "check-ratchets: this change adds $(wc -l < "$tmp/addr-new" | tr -d ' ') public struct(s) that another module can build with a forged address:" >&2
+  sed 's/^/  /' "$tmp/addr-new" >&2
+  echo "Write \`pub opaque struct\`, with an \`unsafe\` function that builds it from the number. For a number that is not an address, put \`// fern-lint: allow address-field\` on the struct." >&2
   status=1
 fi
 

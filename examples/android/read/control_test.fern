@@ -1,5 +1,6 @@
 // Checks the behaviour of the reader app on its events, on the host. A
 // device with a frame in memory writes the name of each call in a log.
+import "std/filesystem";
 import "std/android";
 import "std/android/draw";
 import "std/android/fonts";
@@ -30,7 +31,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -43,7 +44,7 @@ function ui_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 // The fonts of the book: the same faces.

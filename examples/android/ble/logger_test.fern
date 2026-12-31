@@ -2,6 +2,7 @@
 // the host. The device of the tests has a clock that the test moves, and
 // it keeps each call of the radio in a cell. With BLE_UI_PNG set to a
 // directory, the tests write the screens there as PNG files.
+import "std/filesystem";
 import "std/android";
 import "std/android/draw";
 import "std/android/fonts";
@@ -36,7 +37,7 @@ const LEVEL: queue.Characteristic = queue.Characteristic { service: uuid.BATTERY
 const WALL: i64 = 1798797600000;
 
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -48,7 +49,7 @@ function test_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {

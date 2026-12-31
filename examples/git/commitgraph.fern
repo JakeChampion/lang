@@ -11,6 +11,7 @@
 // merge, and BIDX and BDAT the Bloom filters. A file of a chain has BASE,
 // the names of the files below it, and a commit has the place of its
 // file plus the count of the commits below it.
+import "std/filesystem";
 import "std/hex";
 import "./objects";
 import "./pack";
@@ -125,16 +126,16 @@ function layer_of(b: u8[], a: i32, base: i32, bases: string[], bloom: i32): Opti
 pub function open(dir: string, a: i32, bloom_in: i32): Graph {
   let bloom = bloom_in;
   let layers: Layer[] = [];
-  if let Ok(b) = read_file_bytes(dir + "/info/commit-graph") {
+  if let Ok(b) = filesystem.read_bytes(dir + "/info/commit-graph") {
     if let Some(l) = layer_of(b, a, 0, [], bloom) {
       layers = [l];
     }
-  } else if let Ok(text) = read_file(dir + "/info/commit-graphs/commit-graph-chain") {
+  } else if let Ok(text) = filesystem.read(dir + "/info/commit-graphs/commit-graph-chain") {
     let names: string[] = [];
     let base = 0;
     for line in text.split("\n") {
       if line.len() == 2 * a && layers.len() == names.len() {
-        if let Ok(b) = read_file_bytes(dir + "/info/commit-graphs/graph-" + line + ".graph") {
+        if let Ok(b) = filesystem.read_bytes(dir + "/info/commit-graphs/graph-" + line + ".graph") {
           if let Some(l) = layer_of(b, a, base, names, bloom) {
             if bloom == -1 && l.bloom > 0 {
               bloom = l.bloom;

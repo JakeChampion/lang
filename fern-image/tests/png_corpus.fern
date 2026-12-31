@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/png/png";
 import "../packages/codecs/png/provider";
 import "../packages/pipeline/pipeline";
@@ -72,7 +73,7 @@ function graph_bytes(graph: pipeline.Graph, height: i32, cache: i32, fused: bool
 }
 
 function inspect(path: string, index: i32): i32 {
-  let Ok(data) = read_file_bytes(path) else {
+  let Ok(data) = filesystem.read_bytes(path) else {
     return 2;
   };
   let prefix = f"index={index}";

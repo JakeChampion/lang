@@ -74,7 +74,8 @@ func newProxyWorld(t *testing.T) proxyWorld {
 	return proxyWorld{src: src, pool: pool}
 }
 
-const proxyServeSource = `import "std/http";
+const proxyServeSource = `import "std/filesystem";
+import "std/http";
 import "std/platform";
 import "std/serve";
 import "std/time";
@@ -95,9 +96,9 @@ function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
 }
 
 function with_tls(cfg: serve.Config): Option[serve.Config] {
-  match (read_file("@CERT@")) {
+  match (filesystem.read("@CERT@")) {
     Ok(cert) => {
-      match (read_file("@KEY@")) {
+      match (filesystem.read("@KEY@")) {
         Ok(key) => {
           match (identity.from_pem(cert, key)) {
             Ok(id) => {

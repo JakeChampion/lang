@@ -1,4 +1,5 @@
 // Emit independently comparable AV1 configuration fields.
+import "std/filesystem";
 import "std/video/av1/configuration";
 import "std/video/frame";
 import "../../tests/stdlib/video_av1_configuration_fields" as fields;
@@ -8,7 +9,7 @@ function main(): i32 {
   if argv.len() != 2 {
     return 1;
   }
-  let Ok(bytes) = read_file_bytes(argv[1]) else {
+  let Ok(bytes) = filesystem.read_bytes(argv[1]) else {
     return 2;
   };
   let value = match configuration.inspect(bytes, frame.default_limits()) {

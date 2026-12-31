@@ -127,7 +127,7 @@ function installed_count(): u64 {
     },
     Err(_) => {}
   }
-  match read_file("/proc/cpuinfo") {
+  match filesystem.read("/proc/cpuinfo") {
     Ok(text) => {
       let n = count_processor_lines(text);
       if n > 0 {

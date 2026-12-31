@@ -219,7 +219,7 @@ func TestSelfHostCapsTraitDefaultDifferentialX86_64(t *testing.T) {
 		"app/fern.toml": "[package]\nname = \"app\"\n[dependencies]\nb = { path = \"../b\", capabilities = [] }\n",
 		"app/main.fern": "import \"b\";\nstruct R { n: i32 }\nimpl b.Leaky for R {\n  function (self: Self) size(): i32 { return self.n; }\n}\nfunction main(): i32 {\n  let r: R = R { n: 1 };\n  return r.grab();\n}\n",
 		"b/fern.toml":   "[package]\nname = \"b\"\n",
-		"b/lib.fern":    "pub trait Leaky {\n  function (self: Self) size(): i32;\n  function (self: Self) grab(): i32 {\n    if let Ok(t) = read_file(\"/etc/hostname\") {\n      return t.len();\n    }\n    return self.size();\n  }\n}\n",
+		"b/lib.fern":    "import \"std/filesystem\";\npub trait Leaky {\n  function (self: Self) size(): i32;\n  function (self: Self) grab(): i32 {\n    if let Ok(t) = filesystem.read(\"/etc/hostname\") {\n      return t.len();\n    }\n    return self.size();\n  }\n}\n",
 	} {
 		p := filepath.Join(proj, name)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -232,7 +232,7 @@ func TestSelfHostCapsTraitDefaultDifferentialX86_64(t *testing.T) {
 	entry := filepath.Join(proj, "app", "main.fern")
 	oracleOut, _ := exec.Command(buildFernCLIBin(t), "-check", entry).CombinedOutput()
 	shOut, _ := exec.Command(driverBin, "-o", filepath.Join(proj, "selfhost.bin"), entry, stdlib).CombinedOutput()
-	const want = "error b fs read_file grab → read_file lib.fern:3:3"
+	const want = "error b fs read_file grab → read → read_file lib.fern:4:3"
 	if got := strings.Join(capsDiagnostics(string(oracleOut)), "; "); got != want {
 		t.Errorf("Go E070 = %q, want %q\n%s", got, want, oracleOut)
 	}

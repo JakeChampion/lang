@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jxl/boxes";
 import "core/cmp";
 
@@ -10,7 +11,7 @@ function signature_code(value: boxes.Signature): i32 {
 }
 
 function inspect(path: string, index: i32): i32 {
-  let Ok(input) = read_file_bytes(path) else {
+  let Ok(input) = filesystem.read_bytes(path) else {
     return 1;
   };
   let signature = signature_code(boxes.signature(input));

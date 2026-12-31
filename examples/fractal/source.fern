@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/http";
 import "std/url";
 import "std/array";
@@ -26,9 +27,9 @@ pub function load(root: string): Result[Page[], string] {
 pub function load_files(root: string, files: string[]): Result[Page[], string] {
   let pages: Page[] = [];
   for name in files {
-    let file = read_file(root + "/" + name);
+    let file = filesystem.read(root + "/" + name);
     if file.is_err() && name.ends_with(".fern") {
-      file = read_file(root + "/" + name + ".md");
+      file = filesystem.read(root + "/" + name + ".md");
     }
     match file {
       Ok(text) => {

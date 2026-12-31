@@ -61,7 +61,7 @@ function files(): test.TestOutcome {
   let Ok(back) = kv.open(path) else {
     return test.fail("open after save");
   };
-  let tmp_left = match read_file(path + ".tmp") { Ok(_) => true, Err(_) => false };
+  let tmp_left = match filesystem.read(path + ".tmp") { Ok(_) => true, Err(_) => false };
   match back.set("volume", "8").save() {
     Ok(_) => {},
     Err(e) => {

@@ -15,8 +15,9 @@ func TestArm64ReadFilePathLengthSweep(t *testing.T) {
 			prefix := strings.Repeat("A", total-4)
 			path := prefix + ".txt"
 			content := "hello"
-			src := fmt.Sprintf(`function main(): i32 {
-    match (read_file("%s")) {
+			src := fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.read("%s")) {
         Ok(s) => { return s.len(); },
         Err(_) => { return 0 - 1; }
     }
@@ -42,10 +43,11 @@ func TestArm64WriteFilePathLengthSweep(t *testing.T) {
 			prefix := strings.Repeat("B", total-4)
 			path := prefix + ".txt"
 			content := "wrote"
-			src := fmt.Sprintf(`function main(): i32 {
+			src := fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
     match (write_file("%s", "%s")) {
         Ok(_) => {
-            match (read_file("%s")) {
+            match (filesystem.read("%s")) {
                 Ok(s) => { return s.len(); },
                 Err(_) => { return 0 - 3; }
             }

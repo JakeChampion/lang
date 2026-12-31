@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "./latency";
 import "std/audio/aac";
 import "std/audio/aac/config";
@@ -84,7 +85,7 @@ function dump(input: [u8], c: config.Config): Result[u8[], pcm.AudioError] {
 }
 
 function peak_rss(): i32 {
-  let Ok(status) = read_file("/proc/self/status") else {
+  let Ok(status) = filesystem.read("/proc/self/status") else {
     return 0;
   };
   for line in status.split("\n") {

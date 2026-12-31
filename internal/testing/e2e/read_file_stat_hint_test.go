@@ -59,11 +59,11 @@ function fail(step: string): i32 {
 }
 
 function whole(path: string): string {
-    return match (read_file(path)) { Ok(t) => t, Err(_) => "READ-ERR-SENTINEL" };
+    return match (filesystem.read(path)) { Ok(t) => t, Err(_) => "READ-ERR-SENTINEL" };
 }
 
 function readable(path: string): bool {
-    return match (read_file(path)) { Ok(_) => true, Err(_) => false };
+    return match (filesystem.read(path)) { Ok(_) => true, Err(_) => false };
 }
 
 function agrees(path: string): bool {
@@ -71,7 +71,7 @@ function agrees(path: string): bool {
     let got: string = whole(path);
     if (got.len() != want.len()) { return false; }
     if (sum_bytes(got) != sum_bytes(want)) { return false; }
-    let n: i32 = match (read_file_bytes(path)) { Ok(b) => b.len(), Err(_) => 0 - 1 };
+    let n: i32 = match (filesystem.read_bytes(path)) { Ok(b) => b.len(), Err(_) => 0 - 1 };
     return n == want.len();
 }
 
@@ -97,6 +97,7 @@ function main(): i32 {
 `
 
 const readFileSizesProgram = `
+import "std/filesystem";
 import "std/i32";
 import "std/array";
 
@@ -125,10 +126,10 @@ function round_trips(n: i32): bool {
     let want: string = body(n);
     if (want.len() != n) { return false; }
     match (write_file("size.bin", want)) { Ok(_) => {}, Err(_) => { return false; } }
-    let got: string = match (read_file("size.bin")) { Ok(t) => t, Err(_) => "READ-ERR-SENTINEL" };
+    let got: string = match (filesystem.read("size.bin")) { Ok(t) => t, Err(_) => "READ-ERR-SENTINEL" };
     if (got.len() != n) { return false; }
     if (sum_bytes(got) != sum_bytes(want)) { return false; }
-    let bn: i32 = match (read_file_bytes("size.bin")) { Ok(b) => b.len(), Err(_) => 0 - 1 };
+    let bn: i32 = match (filesystem.read_bytes("size.bin")) { Ok(b) => b.len(), Err(_) => 0 - 1 };
     return bn == n;
 }
 
@@ -147,10 +148,11 @@ function main(): i32 {
 const fifoBytes = 30000
 
 var readFileFifoProgram = fmt.Sprintf(`
+import "std/filesystem";
 import "std/i32";
 
 function main(): i32 {
-    match (read_file("pipe")) {
+    match (filesystem.read("pipe")) {
         Ok(t) => {
             if (t.len() != %d) {
                 write("FAIL fifo len=" + t.len().to_string() + "\n");
@@ -263,12 +265,13 @@ func TestInterpReadFileGrowsPastStatHint(t *testing.T) {
 
 func readFileCensusProgram(n int) string {
 	return fmt.Sprintf(`
+import "std/filesystem";
 function main(): i32 {
     let path: string = args()[1];
     let i: i32 = 0;
     let total: i32 = 0;
     while (i < %d) {
-        total = total + match (read_file(path)) { Ok(t) => t.len(), Err(_) => 0 - 1 };
+        total = total + match (filesystem.read(path)) { Ok(t) => t.len(), Err(_) => 0 - 1 };
         i = i + 1;
     }
     if (total < 0) { return 1; }

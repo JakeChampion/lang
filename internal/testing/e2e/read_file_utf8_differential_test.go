@@ -11,6 +11,7 @@ import (
 )
 
 const readFileUtf8Program = `
+import "std/filesystem";
 import "std/utf8" as utf8;
 
 // 1 when read_file accepts the bytes as text, 0 when it reports
@@ -19,7 +20,7 @@ function accepted(bytes: u8[]): i32 {
     let s: string = unsafe { string_from_bytes_unchecked(bytes) };
     let wrote: i32 = match (write_file("probe.bin", s)) { Ok(_) => 1, Err(_) => 0 };
     if (wrote == 0) { return fail(2); }
-    return match (read_file("probe.bin")) {
+    return match (filesystem.read("probe.bin")) {
         Ok(_) => 1,
         Err(e) => match (e) { InvalidUtf8(_) => 0, _ => 2 }
     };

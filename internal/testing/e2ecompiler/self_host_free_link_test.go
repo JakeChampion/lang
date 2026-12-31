@@ -114,7 +114,8 @@ func TestSelfHostHardenFreeListRoundTrip(t *testing.T) {
 // A string that read_file returns has its bytes in a block of their own, so
 // its release pushes the three-word box through the string free path. The
 // next allocation of that class must decode the box's link.
-const freeLinkStringBoxSrc = `import "std/i32";
+const freeLinkStringBoxSrc = `import "std/filesystem";
+import "std/i32";
 import "std/string";
 
 enum Kind { Circle(i32), Empty }
@@ -133,7 +134,7 @@ function main(): i32 {
     Kind.Empty => { print("empty"); }
   }
   let n: i32 = 0;
-  match (read_file("/proc/self/maps")) {
+  match (filesystem.read("/proc/self/maps")) {
     Ok(m) => {
       for line in m.split("\n") {
         n = n + line.split("-")[0].len();

@@ -2,6 +2,7 @@
 // device of the tests decodes with std/jpeg, and keeps the files that the
 // app saves and shares in cells. With PRESS_UI_PNG set to a directory, the
 // tests write the screens there as PNG files.
+import "std/filesystem";
 import "std/android";
 import "std/android/draw";
 import "std/android/fonts";
@@ -17,7 +18,7 @@ import "./pixels";
 import "./press";
 
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -29,7 +30,7 @@ function test_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 // A photo-like image of w by h: soft gradients, with fine detail in a band.

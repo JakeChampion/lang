@@ -2,6 +2,7 @@
 // holds its behaviour. This file gives it the device of the phone: the
 // files of the app, the window, the frames of the display, the audio
 // stream and the system calls of the activity.
+import "std/filesystem";
 import "std/android";
 import "std/android/audio";
 import "std/android/draw";
@@ -19,7 +20,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 function read_text(path: string): string {
-  if let Ok(b) = read_file_bytes(path) {
+  if let Ok(b) = filesystem.read_bytes(path) {
     return unsafe { string_from_bytes_unchecked(b) };
   }
   ""

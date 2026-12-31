@@ -314,7 +314,7 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
         Ok(_) => {}
       }
       let whole = replay([]);
-      match read_file_bytes(path) {
+      match filesystem.read_bytes(path) {
         Err(e) => {
           let _x = filesystem.remove_tree(d);
           return test.fail("could not read the log back");
@@ -335,7 +335,7 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
         unsafe { string_from_bytes_unchecked(take_bytes(log, cut)) },
       );
       let torn = replay([]);
-      match read_file_bytes(path) {
+      match filesystem.read_bytes(path) {
         Err(e) => {
           let _x = filesystem.remove_tree(d);
           return test.fail("could not read the truncated log");

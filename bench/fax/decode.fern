@@ -2,6 +2,7 @@
 // `ok`, the count of the rows, the count of the black pixels, and the least
 // time in nanoseconds of RUNS decodes. SCHEME is `g4`, `g3` or `g3_2d`.
 // scripts/bench-fax makes the files and runs libtiff on the same data.
+import "std/filesystem";
 import "std/clock";
 import "std/fax";
 import "std/i32";
@@ -34,7 +35,7 @@ function main(): i32 {
     eprint("usage: decode RUNS SCHEME COLUMNS FILE");
     return 2;
   }
-  let Ok(data) = read_file_bytes(a[4]) else {
+  let Ok(data) = filesystem.read_bytes(a[4]) else {
     eprint("decode: cannot read " + a[4]);
     return 1;
   };

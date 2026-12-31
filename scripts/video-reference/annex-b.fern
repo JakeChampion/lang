@@ -1,4 +1,5 @@
 // Emit native Annex B ranges and packet conversions for independent checks.
+import "std/filesystem";
 import "std/video/nal";
 import "std/video/frame";
 import "std/hex";
@@ -47,7 +48,7 @@ function main(): i32 {
   if argv.len() != 2 && !config {
     return 1;
   }
-  let Ok(bytes) = read_file_bytes(argv[if config { 2 } else { 1 }]) else {
+  let Ok(bytes) = filesystem.read_bytes(argv[if config { 2 } else { 1 }]) else {
     return 5;
   };
   if config { configuration(bytes, argv[1] == "--hevc-config") } else { emit(bytes) }

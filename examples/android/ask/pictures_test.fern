@@ -19,9 +19,9 @@ import "./pictures";
 import "./viewers";
 
 function test_fonts(): text.Fonts {
-  let dir = if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") { "examples/android/paper/testfonts" } else { "../paper/testfonts" };
+  let dir = if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") { "examples/android/paper/testfonts" } else { "../paper/testfonts" };
   let ws = [400, 500, 700];
-  text.load(ws.map((w: i32): Option[fonts.Found] => fonts.find_in(dir, "Roboto", w)), ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(ws.map((w: i32): Option[fonts.Found] => fonts.find_in(dir, "Roboto", w)), ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 function new_dir(name: string): string {
@@ -31,7 +31,7 @@ function new_dir(name: string): string {
 }
 
 function photo(): u8[] {
-  read_file_bytes(args()[2]).unwrap_or([])
+  filesystem.read_bytes(args()[2]).unwrap_or([])
 }
 
 // The memory of a phone that runs the small model, and of one that runs
@@ -151,7 +151,7 @@ function downloads(shared: string, asked: Cell[string], gone: Cell[i32]): fetch.
       asked.set(asked.get() + name + (if wifi { " " } else { "* " }));
       let file = name.drop(8);
       let from = if address.contains("/Qwen") { args()[3] } else { args()[1] };
-      let put = write_file_bytes(shared + "/" + name, read_file_bytes(from + "/" + file).unwrap_or([]));
+      let put = write_file_bytes(shared + "/" + name, filesystem.read_bytes(from + "/" + file).unwrap_or([]));
       asked.get().len() as i64
     },
     state: (id: i64): (i32, i64) => (fetch.FETCH_DONE, 1000i64),

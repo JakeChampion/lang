@@ -31,11 +31,12 @@ function main(): i32 {
 `
 
 // The program finds its own executable mapping and stores a byte into it.
-const codeWriteSrc = `import "std/string";
+const codeWriteSrc = `import "std/filesystem";
+import "std/string";
 
 function main(): i32 {
   unsafe {
-    match (read_file("/proc/self/maps")) {
+    match (filesystem.read("/proc/self/maps")) {
       Ok(maps) => {
         for line in maps.split("\n") {
           if (line.contains(" r-xp ") && line.contains("code-write")) {

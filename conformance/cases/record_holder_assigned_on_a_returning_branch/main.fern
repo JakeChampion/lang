@@ -58,7 +58,7 @@ function main(): i32 {
       report("closed", route(dir, false));
       report("added", rotate(dir, true));
       report("replaced", rotate(dir, false));
-      match (read_file(dir + "/a.txt")) {
+      match (filesystem.read(dir + "/a.txt")) {
         Ok(text) => {
           print("a.txt " + text);
         },

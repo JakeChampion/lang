@@ -27,7 +27,7 @@ function same(path: string): i32 {
       return 10;
     },
   };
-  let bytes = match (read_file_bytes(path)) {
+  let bytes = match (filesystem.read_bytes(path)) {
     Ok(b) => b,
     Err(_) => {
       return 11;

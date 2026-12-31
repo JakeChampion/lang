@@ -1,4 +1,5 @@
 // Measure allocations separately from the production timing executable.
+import "std/filesystem";
 import "./corpus";
 import "std/video/frame";
 import "std/video/qtrle";
@@ -30,7 +31,7 @@ function main(): i32 {
   if a.len() < 3 {
     return 1;
   }
-  let Ok(bytes) = read_file_bytes(a[2]) else {
+  let Ok(bytes) = filesystem.read_bytes(a[2]) else {
     eprint("cannot read corpus");
     return 2;
   };

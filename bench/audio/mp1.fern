@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/mp1";
 import "std/audio/pcm";
 import "std/audio/mp3/spectral";
@@ -40,7 +41,7 @@ function decode(input: [u8], frames: bool, previous: u32): Result[(u32, i64), pc
 }
 
 function peak_rss(): i32 {
-  let Ok(status) = read_file("/proc/self/status") else {
+  let Ok(status) = filesystem.read("/proc/self/status") else {
     return 0;
   };
   for line in status.split("\n") {

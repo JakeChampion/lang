@@ -3,8 +3,9 @@
 
 
 
+import "std/filesystem";
 function main(): i32 {
-  match (read_file(".")) {
+  match (filesystem.read(".")) {
     Ok(_) => { print("read a directory"); return 1; },
     Err(e) => {
       match (e) {

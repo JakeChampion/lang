@@ -14,12 +14,14 @@ computer, so it is static code.
 
 ## Read a file
 
-`read_file` returns a `Result`, so the failure path is a branch rather
+`filesystem.read` returns a `Result`, so the failure path is a branch rather
 than an exception.
 
 ```fern
+import "std/filesystem";
+
 function main(): i32 {
-    match read_file("notes.txt") {
+    match filesystem.read("notes.txt") {
         Ok(text) => { print(text); return 0; },
         Err(_)   => { eprint("cannot read notes.txt"); return 1; }
     }

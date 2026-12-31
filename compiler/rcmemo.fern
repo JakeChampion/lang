@@ -88,7 +88,7 @@ function build_stamp(dir: string): Option[string] {
       return Some(slice_unchecked(line, meta.len() + 1, line.len()).to_owned());
     }
   }
-  let Ok(raw) = read_file_bytes(path) else {
+  let Ok(raw) = filesystem.read_bytes(path) else {
     return None;
   };
   let d = util.roll_wide(util.digest_start(), raw.len() as i64);
@@ -171,7 +171,7 @@ function bucket_has(raw: [u8], k: Key): bool {
 }
 
 function lines_of(path: string): string[] {
-  match read_file(path) {
+  match filesystem.read(path) {
     Ok(text) => {
       return split_lines(text);
     },

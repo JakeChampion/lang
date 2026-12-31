@@ -92,7 +92,7 @@ pub function hits(text: string, needle: string): smb.Entry[] {
 // The hits for `needle` in the index of the cache `cache`. An error when
 // the app did not write the index yet.
 pub function find(cache: string, needle: string): Result[smb.Entry[], string] {
-  match read_file(store.join(cache, FILE)) {
+  match filesystem.read(store.join(cache, FILE)) {
     Ok(text) => Ok(hits(text, needle)),
     Err(_) => Err("The app still reads the storage. Try again in a moment."),
   }

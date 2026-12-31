@@ -157,18 +157,21 @@ function main(): i32 { let e: Expr = Add(Add { l: 40, r: 2 }); return eval(e); }
 		t.Fatalf("write rf data: %v", err)
 	}
 	runCase("read_file_ok",
-		`function main(): i32 { match (read_file("`+okPath+`")) { Ok(s) => { return s.len(); }, Err(e) => { return 99; } } }`,
+		`import "std/filesystem";
+function main(): i32 { match (filesystem.read("`+okPath+`")) { Ok(s) => { return s.len(); }, Err(e) => { return 99; } } }`,
 		len(rfContent))
 	runCase("read_file_missing",
-		`function main(): i32 { match (read_file("`+filepath.Join(dir, "no_such_file_zzz")+`")) { Ok(s) => { return s.len(); }, Err(e) => { return 99; } } }`,
+		`import "std/filesystem";
+function main(): i32 { match (filesystem.read("`+filepath.Join(dir, "no_such_file_zzz")+`")) { Ok(s) => { return s.len(); }, Err(e) => { return 99; } } }`,
 		99)
 
 	wfPath := filepath.Join(dir, "wf_data.txt")
 	runCase("write_file_trunc_roundtrip",
-		`function main(): i32 {
+		`import "std/filesystem";
+function main(): i32 {
   match (write_file("`+wfPath+`", "longcontent")) { Err(e) => { return 91; }, Ok(_) => {} }
   match (write_file("`+wfPath+`", "hi")) { Err(e) => { return 92; }, Ok(_) => {} }
-  match (read_file("`+wfPath+`")) { Ok(s) => { return s.len(); }, Err(e) => { return 93; } }
+  match (filesystem.read("`+wfPath+`")) { Ok(s) => { return s.len(); }, Err(e) => { return 93; } }
 }`,
 		2)
 

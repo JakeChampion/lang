@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../util";
 import "../lexer";
 import "../parser";
@@ -64,7 +65,7 @@ function run(): i32 {
   for sp in 0..sig_paths.len() {
     let ssrc = "";
     let sok = false;
-    match read_file(sig_paths[sp]) {
+    match filesystem.read(sig_paths[sp]) {
       Ok(s) => {
         ssrc = s;
         sok = true;

@@ -13,12 +13,12 @@ function why(e: IoError): string {
 }
 function main(): i32 {
     match (filesystem.reader("lf/")) { Ok(_) => { print("open_reader ok"); }, Err(e) => { print("open_reader " + why(e)); } }
-    match (read_file("lf/")) { Ok(_) => { print("read_file ok"); }, Err(e) => { print("read_file " + why(e)); } }
-    match (read_file_bytes("lf/")) { Ok(_) => { print("read_file_bytes ok"); }, Err(e) => { print("read_file_bytes " + why(e)); } }
+    match (filesystem.read("lf/")) { Ok(_) => { print("read_file ok"); }, Err(e) => { print("read_file " + why(e)); } }
+    match (filesystem.read_bytes("lf/")) { Ok(_) => { print("read_file_bytes ok"); }, Err(e) => { print("read_file_bytes " + why(e)); } }
     match (write_file("lf/", "x")) { Ok(_) => { print("write_file ok"); }, Err(e) => { print("write_file " + why(e)); } }
     match (filesystem.writer("lf/")) { Ok(_) => { print("open_writer ok"); }, Err(e) => { print("open_writer " + why(e)); } }
     match (filesystem.reader("d/")) { Ok(_) => { print("dir ok"); }, Err(e) => { print("dir " + why(e)); } }
-    match (read_file("f")) { Ok(s) => { print("f " + s); }, Err(e) => { print("f " + why(e)); } }
+    match (filesystem.read("f")) { Ok(s) => { print("f " + s); }, Err(e) => { print("f " + why(e)); } }
     return 0;
 }
 `

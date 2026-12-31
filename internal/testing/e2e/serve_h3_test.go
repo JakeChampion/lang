@@ -84,7 +84,8 @@ func newServeH3WorldWithConfig(t *testing.T, config string) *serveH3World {
 	return w
 }
 
-const serveH3Source = `import "std/number_parse";
+const serveH3Source = `import "std/filesystem";
+import "std/number_parse";
 import "std/result";
 import "std/http";
 import "std/headers";
@@ -149,10 +150,10 @@ function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
 }
 
 function main(): i32 {
-  let Ok(cert) = read_file("@CERT@") else {
+  let Ok(cert) = filesystem.read("@CERT@") else {
     return 2;
   };
-  let Ok(key) = read_file("@KEY@") else {
+  let Ok(key) = filesystem.read("@KEY@") else {
     return 3;
   };
   let Ok(id) = identity.from_pem(cert, key) else {

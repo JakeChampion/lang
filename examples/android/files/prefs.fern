@@ -1,6 +1,7 @@
 // The preferences of the app: the sort order, the hidden files, the pinned
 // folders, the recent files and the place in each of the last videos.
 // They hold no secret, so the file is plain.
+import "std/filesystem";
 import "std/base64";
 import "std/number_parse";
 import "std/option";
@@ -113,7 +114,7 @@ pub function decode(text: string): files.Prefs {
 }
 
 pub function load(dir: string): files.Prefs {
-  decode(read_file(dir + FILE).unwrap_or(""))
+  decode(filesystem.read(dir + FILE).unwrap_or(""))
 }
 
 pub function save(dir: string, p: files.Prefs): bool {

@@ -414,7 +414,7 @@ function main(): i32 {
                 Ok(_) => { },
                 Err(_) => { r = r.it("write", () => test.fail("write failed")); return r.finish(); }
             }
-            match (read_file(dir + "/x.txt")) {
+            match (filesystem.read(dir + "/x.txt")) {
                 Ok(s) => { r = r.it("roundtrip", () => test.assert_eq(s, "x")); },
                 Err(_) => { r = r.it("roundtrip", () => test.fail("read failed")); }
             }

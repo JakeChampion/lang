@@ -4125,26 +4125,6 @@ function final_text(text: string, numbers: PartNumbers): string {
   out
 }
 
-// The first function of each part, and the count of the functions at the end.
-// The parts have almost the same cost. A part below `part_cost` is not worth a
-// process, so a small program has one part.
-pub function part_bounds(costs: i32[], jobs: i32): i32[] {
-  let total = 0i64;
-  for c in costs {
-    total += c as i64;
-  }
-  let parts = (total / part_cost()).min(jobs as i64).max(1i64);
-  let out = [0];
-  let seen = 0i64;
-  for i in 0..costs.len() {
-    if out.len() as i64 < parts && seen * parts >= total * (out.len() as i64) && i > 0 {
-      out = out.append(i);
-    }
-    seen += costs[i] as i64;
-  }
-  out.append(costs.len())
-}
-
 // The bounds of the parts of the functions from `lo` to `hi`. One part holds
 // all of them when a report on each function needs one process, as
 // `reported` tells for the report of the verifiers.
@@ -4157,7 +4137,7 @@ pub function body_bounds(s: EmitState, cache: irtables.LowerResult[], lo: i32, h
     costs = costs.append(if i < cache.len() { cache[i].ops.len() } else { 0 });
   }
   let out: i32[] = [];
-  for at in part_bounds(costs, s.switches.jobs) {
+  for at in util.part_bounds(costs, s.switches.jobs, part_cost()) {
     out = out.append(lo + at);
   }
   out

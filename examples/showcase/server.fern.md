@@ -262,7 +262,7 @@ If the executable is unavailable, use a process token so cache keys do not incor
 ```fern
 <<Binary identity>>=
 function identity(): (i64, string) {
-  match read_file_bytes("/proc/self/exe").or_else((e: IoError): Result[u8[], IoError] => read_file_bytes(args()[0])) {
+  match filesystem.read_bytes("/proc/self/exe").or_else((e: IoError): Result[u8[], IoError] => filesystem.read_bytes(args()[0])) {
     Ok(bytes) => {
       return (bytes.len() as i64, hex.encode(crypto.sha256_new().update(bytes).finish()).take(24));
     },

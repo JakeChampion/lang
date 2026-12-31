@@ -29,7 +29,7 @@ function main(): i32 {
     // A hard link: the new name reaches the same inode, so reading it back
     // sees the content written through the old one.
     match (filesystem.hard_link(%[3]q, %[4]q)) { Ok(_) => {}, Err(_) => { return 5; } }
-    match (read_file(%[4]q)) {
+    match (filesystem.read(%[4]q)) {
         Ok(s) => { if (s != "hello\n") { return 6; } },
         Err(_) => { return 7; }
     }

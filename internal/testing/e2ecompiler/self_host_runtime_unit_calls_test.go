@@ -12,8 +12,9 @@ import (
 func TestSelfHostRuntimeUnitRegisterCalls(t *testing.T) {
 	cli := newStrictCLI(t)
 	path := strconv.Quote(filepath.Join(t.TempDir(), "missing"))
-	src := `function main(): i32 {
-  match (read_file(` + path + `)) {
+	src := `import "std/filesystem";
+function main(): i32 {
+  match (filesystem.read(` + path + `)) {
     Ok(_) => { return 1; },
     Err(e) => {
       match (e) {
