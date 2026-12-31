@@ -14398,6 +14398,16 @@ func (c *checker) indexAsType(e ast.Expr, params map[string]bool, s *scope) (ast
 			return nil, false
 		}
 		return ast.StructType{Name: st.Name, Args: append(st.Args, arg)}, true
+	case *ast.ArrayLit:
+		// `[T]` is the type of a view of T.
+		if len(x.Elems) != 1 || x.Const {
+			return nil, false
+		}
+		elem, ok := c.indexAsType(x.Elems[0], params, s)
+		if !ok {
+			return nil, false
+		}
+		return ast.SliceType{Elem: elem}, true
 	case *ast.TupleLit:
 		elems := make([]ast.Type, len(x.Elems))
 		for i, el := range x.Elems {

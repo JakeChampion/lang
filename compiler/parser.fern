@@ -1931,7 +1931,7 @@ function written_type_arg_list(scanned: string[], count: i32): string[] {
 
 function type_shaped_bracket(p: Par): bool {
   let named = p.peek_ident().len() > 0 || p.peek_const_arg().len() > 0;
-  if !named && p.peek_punct() != "(" {
+  if !named && p.peek_punct() != "(" && p.peek_punct() != "[" {
     return false;
   }
   let shaped = false;
@@ -1946,7 +1946,7 @@ function type_shaped_bracket(p: Par): bool {
     if pk == "[" {
       depth += 1;
       named_at = bracket_name_bit(p, j, depth, named_at);
-      if is_type_keyword_tok(p, j + 1) || p.peek_punct_at(j + 1) == "]" {
+      if is_type_keyword_tok(p, j + 1) || j > 0 && p.peek_punct_at(j + 1) == "]" {
         shaped = true;
       }
     } else if pk == "," && (is_type_keyword_tok(p, j + 1) || parens == 0 && (depth == 1 || (named_at >> depth & 1) == 1)) || pk == "=>" && depth == 1 {
