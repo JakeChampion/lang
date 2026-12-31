@@ -133,7 +133,7 @@ function test_open_writer_with_private_bit(): test.TestOutcome {
     return test.fail("temp_dir returned Err");
   };
   let path = root + "/private";
-  let Ok(w) = open_writer_with(path, 1029) else {
+  let Ok(w) = filesystem.writer_with(path, 1029) else {
     return test.fail("open_writer_with returned Err");
   };
   let closed = w.close();

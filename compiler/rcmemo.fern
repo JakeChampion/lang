@@ -316,7 +316,7 @@ function write(m: Memo, adds: [u8]): () {
   let Ok(_) = filesystem.make_directories(slice_unchecked(m.path, 0, cut).to_owned()) else {
     return;
   };
-  let Ok(out) = open_writer_with(m.path, 1) else {
+  let Ok(out) = filesystem.writer_with(m.path, 1) else {
     return;
   };
   if let Ok(table) = open_reader(m.path) {

@@ -197,22 +197,22 @@ function main(): i32 {
     },
     Err(e) => { print("open_writer: " + kind(e)); }
   }
-  match (open_appender(d + "/w.txt")) {
+  match (filesystem.appender(d + "/w.txt")) {
     Ok(w) => {
       done("append", w.write("five\n"));
       done("appender close", w.close());
     },
     Err(e) => { print("open_appender: " + kind(e)); }
   }
-  match (open_exclusive(d + "/w.txt")) {
+  match (filesystem.new_writer(d + "/w.txt")) {
     Ok(_) => { print("open_exclusive existing: ok"); },
     Err(e) => { print("open_exclusive existing: " + kind(e)); }
   }
-  match (open_exclusive(d + "/x.txt")) {
+  match (filesystem.new_writer(d + "/x.txt")) {
     Ok(w) => { done("open_exclusive new", w.close()); },
     Err(e) => { print("open_exclusive new: " + kind(e)); }
   }
-  match (open_writer_with(d + "/y.txt", 0)) {
+  match (filesystem.writer_with(d + "/y.txt", 0)) {
     Ok(w) => { done("open_writer_with", w.close()); },
     Err(e) => { print("open_writer_with: " + kind(e)); }
   }
@@ -263,7 +263,7 @@ function main(): i32 {
     },
     Err(e) => { print("open_reader: " + kind(e)); }
   }
-  match (open_reader_with(d + "/w.txt", 0)) {
+  match (filesystem.reader_with(d + "/w.txt", 0)) {
     Ok(r) => { done("open_reader_with", r.close()); },
     Err(e) => { print("open_reader_with: " + kind(e)); }
   }

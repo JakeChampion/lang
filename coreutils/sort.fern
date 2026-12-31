@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "./lib/ascii_fold";
 import "std/array";
@@ -1499,7 +1500,7 @@ struct Out { w: io_buffered.BufWriter, file: string, to_stdout: bool }
 // Acquire the output before reading inputs, without truncating an input alias.
 function open_output(a: Args): Result[Writer, IoError] {
   if a.have_out {
-    return open_writer_with(a.outfile, 1);
+    return filesystem.writer_with(a.outfile, 1);
   }
   Ok(stdout())
 }

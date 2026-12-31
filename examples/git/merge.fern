@@ -880,7 +880,7 @@ function merge_file(data: u8[]): string {
     for b in rand.bytes(6) {
       name += objects.part(letters, (b % 62u8) as i32, (b % 62u8) as i32 + 1);
     }
-    if let Ok(w) = open_exclusive(name) {
+    if let Ok(w) = filesystem.new_writer(name) {
       let wrote = w.write_bytes(data);
       let _ = w.close();
       return if wrote.is_ok() { name } else { "" };

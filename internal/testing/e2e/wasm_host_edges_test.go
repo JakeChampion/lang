@@ -56,9 +56,9 @@ function main(): i32 {
     match (filesystem.remove_tree("d")) { Ok(_) => { print("remove_dir_all ok"); }, Err(e) => { say("remove_dir_all", e); } }
     match (filesystem.hard_link("f", "g")) { Ok(_) => { print("create_link ok"); }, Err(e) => { say("create_link", e); } }
     match (filetime.set_with("f", 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0)) { Ok(_) => { print("set_file_times ok"); }, Err(e) => { say("set_file_times", e); } }
-    match (open_appender("f")) { Ok(_) => { print("open_appender ok"); }, Err(e) => { say("open_appender", e); } }
-    match (open_reader_with("f", 0)) { Ok(_) => { print("open_reader_with ok"); }, Err(e) => { say("open_reader_with", e); } }
-    match (open_writer_with("f", 1)) { Ok(_) => { print("open_writer_with ok"); }, Err(e) => { say("open_writer_with", e); } }
+    match (filesystem.appender("f")) { Ok(_) => { print("open_appender ok"); }, Err(e) => { say("open_appender", e); } }
+    match (filesystem.reader_with("f", 0)) { Ok(_) => { print("open_reader_with ok"); }, Err(e) => { say("open_reader_with", e); } }
+    match (filesystem.writer_with("f", 1)) { Ok(_) => { print("open_writer_with ok"); }, Err(e) => { say("open_writer_with", e); } }
     return 0;
 }`
 	stdout, stderr, ec := runCLIComponent(t, src, runOpts{})

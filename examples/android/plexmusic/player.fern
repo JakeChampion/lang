@@ -220,7 +220,7 @@ function informed(send: (plex.Request, i32) => plex.Reply, dir: string, c: plex.
 
 // The bytes `bytes` at the end of the file `path`.
 function appended(path: string, bytes: u8[]): bool {
-  let Ok(out) = open_appender(path) else {
+  let Ok(out) = filesystem.appender(path) else {
     return false;
   };
   let wrote = out.write_bytes(bytes);
