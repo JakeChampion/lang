@@ -472,15 +472,15 @@ function has_error(fs: Finding[]): bool {
   false
 }
 
-pub struct DiagStyle { color: bool, ascii: bool, terse: bool, json: bool }
+pub struct DiagStyle { color: bool, ascii: bool, terse: bool, json: bool, sources: Cell[SourceText[]] }
 
 pub function plain_style(): DiagStyle {
-  DiagStyle { color: false, ascii: true, terse: false, json: false }
+  DiagStyle { color: false, ascii: true, terse: false, json: false, sources: cell_new([]) }
 }
 
 function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle {
   if format != "full" {
-    return DiagStyle { color: false, ascii: true, terse: true, json: format == "json" };
+    return DiagStyle { color: false, ascii: true, terse: true, json: format == "json", sources: cell_new([]) };
   }
   let color = mode == "always";
   if mode == "auto" {
@@ -509,7 +509,7 @@ function diag_style(mode: string, force_ascii: bool, format: string): DiagStyle 
       }
     }
   }
-  DiagStyle { color: color, ascii: ascii, terse: false, json: false }
+  DiagStyle { color: color, ascii: ascii, terse: false, json: false, sources: cell_new([]) }
 }
 
 function diag_format_from_env(): string {
@@ -569,29 +569,43 @@ function paint(st: DiagStyle, sgr: string, text: string): string {
   "\x1b[" + sgr + "m" + text + "\x1b[0m"
 }
 
-function source_line(path: string, n: i32): string {
+// SourceText is a source file that a diagnostic quotes, with the offset of the
+// start of each line. The text is empty when the file cannot be read.
+struct SourceText { path: string, src: string, starts: i32[] }
+
+function read_source_text(path: string): SourceText {
+  let src = read_file(path).unwrap_or("");
+  let starts = [0];
+  for i in 0..src.len() {
+    if src[i] == b'\n' {
+      starts = starts.append(i + 1);
+    }
+  }
+  SourceText { path: path, src: src, starts: starts }
+}
+
+// source_text reads the file at path one time for all the diagnostics of st.
+function source_text(st: DiagStyle, path: string): SourceText {
+  for text in st.sources.get() {
+    if text.path == path {
+      return text;
+    }
+  }
+  let text = read_source_text(path);
+  st.sources.set(st.sources.get().append(text));
+  text
+}
+
+function source_line(st: DiagStyle, path: string, n: i32): string {
   if path.len() == 0 || path == "<stdin>" || n <= 0 {
     return "";
   }
-  match read_file(path) {
-    Ok(src) => {
-      let cur = 1;
-      let start = 0;
-      for i in 0..=src.len() {
-        if i == src.len() || src[i] == b'\n' {
-          if cur == n {
-            return slice_unchecked(src, start, i).replace("\t", " ");
-          }
-          cur += 1;
-          start = i + 1;
-        }
-      }
-      return "";
-    },
-    Err(_) => {
-      return "";
-    }
+  let text = source_text(st, path);
+  if n > text.starts.len() {
+    return "";
   }
+  let end = if n < text.starts.len() { text.starts[n] - 1 } else { text.src.len() };
+  slice_unchecked(text.src, text.starts[n - 1], end).replace("\t", " ")
 }
 
 function snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: string, length: i32): string {
@@ -599,7 +613,7 @@ function snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: string, 
 }
 
 function marked_snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: string, length: i32, related: bool): string {
-  let text = source_line(path, line);
+  let text = source_line(st, path, line);
   if text.len() == 0 {
     return "";
   }
@@ -4956,7 +4970,7 @@ function run_doctests(path: string, root: string, target: platforms.Target, embe
 }
 
 function run_doctest(path: string, tc: literate.Doctest, root: string, target: platforms.Target, embed_dir: string): string {
-  let st = DiagStyle { color: false, ascii: false, terse: false, json: false };
+  let st = DiagStyle { color: false, ascii: false, terse: false, json: false, sources: cell_new([]) };
   let srcs = Sources { paths: [path], srcs: [tc.code], maps: [util.LineMap { doc: path, lits: tc.lits, shifts: tc.shifts }], open: modloader.no_buffers() };
   let ld = load_checked(srcs, root, target, embed_dir);
   let fs = ld.refused;
