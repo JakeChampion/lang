@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/io_buffered";
 import "./gnu";
@@ -471,7 +472,7 @@ function open_input(has_file: bool, file: string): Reader {
   if !has_file || file == "-" {
     return stdin();
   }
-  match open_reader(file) {
+  match filesystem.reader(file) {
     Ok(f) => {
       return f;
     },

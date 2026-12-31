@@ -5,8 +5,9 @@
 // not make an earlier close safe.
 
 // The close comes after the update, with no new value between them.
+import "std/filesystem";
 function closed_after(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let ws: Writer[] = [];
   ws = ws.append(w);
   w.close()?;
@@ -15,10 +16,10 @@ function closed_after(path: string): Result[i32, IoError] {
 
 // The first update takes its value. The second update does not.
 function second_value_closed(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let ws: Writer[] = [];
   ws = ws.append(w);
-  w = open_writer(path)?;
+  w = filesystem.writer(path)?;
   ws = ws.append(w);
   w.close()?;
   return Ok(ws.len());
@@ -26,10 +27,10 @@ function second_value_closed(path: string): Result[i32, IoError] {
 
 // The same, with a first update that initializes the array.
 function second_value_closed_after_let(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let none: Writer[] = [];
   let ws = none.append(w);
-  w = open_writer(path)?;
+  w = filesystem.writer(path)?;
   ws = ws.append(w);
   w.close()?;
   return Ok(ws.len());
@@ -37,13 +38,13 @@ function second_value_closed_after_let(path: string): Result[i32, IoError] {
 
 // Each turn closes the value that it appended, and then replaces the local.
 function closed_on_each_turn(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let ws: Writer[] = [];
   let i = 0;
   while (i < 2) {
     ws = ws.append(w);
     w.close()?;
-    w = open_writer(path)?;
+    w = filesystem.writer(path)?;
     i += 1;
   }
   w.close()?;
@@ -53,7 +54,7 @@ function closed_on_each_turn(path: string): Result[i32, IoError] {
 // A `continue` can go to the next turn before the assignment that replaces
 // the local, so one value can be in the array two times.
 function replaced_on_some_turns(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let ws: Writer[] = [];
   let i = 0;
   while (i < 3) {
@@ -62,7 +63,7 @@ function replaced_on_some_turns(path: string): Result[i32, IoError] {
     if (i == 2) {
       continue;
     }
-    w = open_writer(path)?;
+    w = filesystem.writer(path)?;
   }
   w.close()?;
   return Ok(ws.len());

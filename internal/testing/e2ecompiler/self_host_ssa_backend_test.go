@@ -432,7 +432,8 @@ function main(): i32 {
     return 7;
 }
 `},
-	{name: "os_floor", src: `import "std/filemode";
+	{name: "os_floor", src: `import "std/filesystem";
+import "std/filemode";
 import "std/system";
 import "std/i32";
 import "std/identity";
@@ -450,7 +451,7 @@ function probe_ids(): i32 {
 }
 function probe_handle(path: string): i32 {
     let n: i32 = 0;
-    match (open_reader(path)) {
+    match (filesystem.reader(path)) {
         Ok(r) => {
             match (r.stat()) { Ok(st) => { n = n + 100; }, Err(e) => { n = n + 1000; } }
             match (r.flags()) { Ok(f) => { n = n + 200; }, Err(e) => { n = n + 2000; } }

@@ -6,7 +6,8 @@ import "testing"
 // in a field value before the literal takes it. The local then goes to an own
 // parameter. The struct holds counted strings, a string array, byte arrays
 // and, for odd i, an open Reader.
-const spreadSourceReadOwnedSrc = `import "std/array";
+const spreadSourceReadOwnedSrc = `import "std/filesystem";
+import "std/array";
 import "std/i32";
 import "std/option";
 
@@ -16,7 +17,7 @@ struct R { a: string[], s: string, w: string, n: i32, m: i32, bs: u8[], cs: u8[]
   if (i % 2 == 0) {
     return None;
   }
-  match (open_reader("/dev/null")) {
+  match (filesystem.reader("/dev/null")) {
     Ok(r) => { return Some(r); },
     Err(_) => { return None; },
   }

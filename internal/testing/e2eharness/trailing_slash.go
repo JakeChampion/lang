@@ -7,16 +7,17 @@ import (
 	"testing"
 )
 
-const TrailingSlashSource = `function why(e: IoError): string {
+const TrailingSlashSource = `import "std/filesystem";
+function why(e: IoError): string {
     match (e) { Other(_, m, _) => { return m; }, NotFound(_) => { return "NotFound"; }, _ => { return "other"; } }
 }
 function main(): i32 {
-    match (open_reader("lf/")) { Ok(_) => { print("open_reader ok"); }, Err(e) => { print("open_reader " + why(e)); } }
+    match (filesystem.reader("lf/")) { Ok(_) => { print("open_reader ok"); }, Err(e) => { print("open_reader " + why(e)); } }
     match (read_file("lf/")) { Ok(_) => { print("read_file ok"); }, Err(e) => { print("read_file " + why(e)); } }
     match (read_file_bytes("lf/")) { Ok(_) => { print("read_file_bytes ok"); }, Err(e) => { print("read_file_bytes " + why(e)); } }
     match (write_file("lf/", "x")) { Ok(_) => { print("write_file ok"); }, Err(e) => { print("write_file " + why(e)); } }
-    match (open_writer("lf/")) { Ok(_) => { print("open_writer ok"); }, Err(e) => { print("open_writer " + why(e)); } }
-    match (open_reader("d/")) { Ok(_) => { print("dir ok"); }, Err(e) => { print("dir " + why(e)); } }
+    match (filesystem.writer("lf/")) { Ok(_) => { print("open_writer ok"); }, Err(e) => { print("open_writer " + why(e)); } }
+    match (filesystem.reader("d/")) { Ok(_) => { print("dir ok"); }, Err(e) => { print("dir " + why(e)); } }
     match (read_file("f")) { Ok(s) => { print("f " + s); }, Err(e) => { print("f " + why(e)); } }
     return 0;
 }

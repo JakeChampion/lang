@@ -6,11 +6,11 @@ import "std/filesystem";
 struct Sinks { writers: Writer[] }
 
 function rotate_array(dir: string): Result[i32, IoError] {
-  let first: Writer = open_writer(dir + "/a.txt")?;
+  let first: Writer = filesystem.writer(dir + "/a.txt")?;
   let ws: Writer[] = [first];
   ws[0].write("a")?;
   first.close()?;
-  let second: Writer = open_writer(dir + "/b.txt")?;
+  let second: Writer = filesystem.writer(dir + "/b.txt")?;
   ws = [second];
   ws[0].write("b")?;
   let count = ws.len();
@@ -19,11 +19,11 @@ function rotate_array(dir: string): Result[i32, IoError] {
 }
 
 function rotate_record(dir: string): Result[i32, IoError] {
-  let first: Writer = open_writer(dir + "/c.txt")?;
+  let first: Writer = filesystem.writer(dir + "/c.txt")?;
   let sinks = Sinks { writers: [first] };
   sinks.writers[0].write("c")?;
   first.close()?;
-  let second: Writer = open_writer(dir + "/d.txt")?;
+  let second: Writer = filesystem.writer(dir + "/d.txt")?;
   sinks = Sinks { writers: [second] };
   sinks.writers[0].write("d")?;
   let count = sinks.writers.len();
@@ -32,7 +32,7 @@ function rotate_record(dir: string): Result[i32, IoError] {
 }
 
 function clear_on_each_branch(dir: string, early: bool): Result[i32, IoError] {
-  let w: Writer = open_writer(dir + "/e.txt")?;
+  let w: Writer = filesystem.writer(dir + "/e.txt")?;
   let ws: Writer[] = [w];
   w.close()?;
   if (early) {

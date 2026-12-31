@@ -163,7 +163,7 @@ function main(): i32 {
     },
     Err(e) => { print("open_dir: " + kind(e)); }
   }
-  match (open_writer(d + "/w.txt")) {
+  match (filesystem.writer(d + "/w.txt")) {
     Ok(w) => {
       done("write", w.write("one\n"));
       done("write_bytes", w.write_bytes([116u8, 119u8, 111u8, 10u8]));
@@ -216,7 +216,7 @@ function main(): i32 {
     Ok(w) => { done("open_writer_with", w.close()); },
     Err(e) => { print("open_writer_with: " + kind(e)); }
   }
-  match (open_reader(d + "/w.txt")) {
+  match (filesystem.reader(d + "/w.txt")) {
     Ok(r) => {
       match (io.read_line(r)) {
         Ok(Some(l)) => { print("read_line: " + l); },
@@ -245,7 +245,7 @@ function main(): i32 {
       done("reader fdatasync", r.fdatasync());
       done("reader syncfs", r.syncfs());
       done("reader drop_cache", r.drop_cache(0i64, 0i64));
-      match (open_writer(d + "/z.txt")) {
+      match (filesystem.writer(d + "/z.txt")) {
         Ok(w) => {
           match (r.splice_to(w, 100)) {
             Ok(n) => { print(f"splice_to: {n}"); },

@@ -9,8 +9,8 @@ function wrap(w: Writer): Result[Writer, IoError] {
 }
 
 function keep(dir: string): Result[i32, IoError] {
-  let w: Writer = open_writer(dir + "/a.txt")?;
-  let v: Writer = open_writer(dir + "/b.txt")?;
+  let w: Writer = filesystem.writer(dir + "/a.txt")?;
+  let v: Writer = filesystem.writer(dir + "/b.txt")?;
   let (a, n, other) = (w, 1, v);
   a.write("a")?;
   let b = wrap(w)?;

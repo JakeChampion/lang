@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/wavpack";
 import "std/audio/pcm";
 import "std/audio/wavpack/input";
@@ -56,7 +57,7 @@ function playback(path: string): i32 {
   let allocs = bench.alloc_count();
   let fresh = bench.bump_bytes();
   let started = clock.monotonic_nanos();
-  let Ok(reader) = open_reader(path) else {
+  let Ok(reader) = filesystem.reader(path) else {
     return 2;
   };
   defer reader.close();

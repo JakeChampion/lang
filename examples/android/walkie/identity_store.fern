@@ -42,7 +42,7 @@ function legacy(keys: string, old: string): Result[u8[], string] {
 }
 
 pub function sync_dir(dir: string): Result[(), string] {
-  let reader = open_reader(dir).map_err((e: IoError): string => e.message())?;
+  let reader = filesystem.reader(dir).map_err((e: IoError): string => e.message())?;
   let synced = reader.fsync();
   let closed = reader.close();
   synced.map_err((e: IoError): string => e.message())?;
@@ -51,7 +51,7 @@ pub function sync_dir(dir: string): Result[(), string] {
 
 pub function commit(path: string, bytes: [u8]): Result[(), string] {
   let temp = path + ".next";
-  let writer = open_writer(temp).map_err((e: IoError): string => e.message())?;
+  let writer = filesystem.writer(temp).map_err((e: IoError): string => e.message())?;
   if let Err(e) = writer.write_bytes(bytes) {
     let closed = writer.close();
     return Err(e.message());

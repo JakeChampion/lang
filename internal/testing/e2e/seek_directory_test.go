@@ -17,7 +17,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const seekDirProg = `import "std/i32";
+const seekDirProg = `import "std/filesystem";
+import "std/i32";
 import "std/i64";
 
 function seek(label: string, r: Reader, off: i64, whence: i32): () {
@@ -45,7 +46,7 @@ function read(label: string, r: Reader): () {
 }
 
 function main(): i32 {
-    match (open_reader("d")) {
+    match (filesystem.reader("d")) {
         Ok(r) => {
             seek("set 0", r, 0, 0);
             read("at 0", r);
@@ -64,7 +65,7 @@ function main(): i32 {
         },
         Err(_) => { print("open failed"); }
     }
-    match (open_reader("d")) {
+    match (filesystem.reader("d")) {
         Ok(r) => {
             seek("reopened cur 0", r, 0, 1);
             let _ = r.close();

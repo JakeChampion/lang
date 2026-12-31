@@ -8,6 +8,7 @@
 // or a match binder of that turn, or an element of an array that the loop
 // takes.
 
+import "std/filesystem";
 function closed(own w: Writer): i32 {
   match (w.close()) {
     Ok(_) => {
@@ -76,7 +77,7 @@ function borrowed_elements(source: Writer[]): i32 {
 }
 
 function local_with_later_use(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let ws = [w];
   let n = close_all(ws);
   w.close()?;
@@ -97,18 +98,18 @@ function own_parameter_in_tuple(own w: Writer): i32 {
 }
 
 function local_at_last_use(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   return Ok(close_all([w]));
 }
 
 function local_in_local(path: string): Result[i32, IoError] {
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let ws = [w];
   return Ok(close_all(ws));
 }
 
 function new_writers(path: string): Result[i32, IoError] {
-  return Ok(close_all([open_writer(path)?, open_writer(path)?]));
+  return Ok(close_all([filesystem.writer(path)?, filesystem.writer(path)?]));
 }
 
 struct Box { w: Writer }
@@ -120,10 +121,10 @@ function close_box(own b: Box): i32 {
 function locals_in_loop(path: string, turns: i32): Result[i32, IoError] {
   let n = 0;
   for i in 0..turns {
-    let w = open_writer(path)?;
+    let w = filesystem.writer(path)?;
     let ws = [w];
     n += close_all(ws);
-    let v = open_writer(path)?;
+    let v = filesystem.writer(path)?;
     let b = Box { w: v };
     n += close_box(b);
   }
@@ -133,7 +134,7 @@ function locals_in_loop(path: string, turns: i32): Result[i32, IoError] {
 function binder_in_loop(path: string, turns: i32): i32 {
   let n = 0;
   for i in 0..turns {
-    match (open_writer(path)) {
+    match (filesystem.writer(path)) {
       Ok(w) => {
         let ws = [w];
         n += close_all(ws);

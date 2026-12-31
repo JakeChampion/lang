@@ -11,7 +11,7 @@ import "core/map";
 struct Cup { w: Writer }
 
 function opened(path: string): Writer {
-  match (open_writer(path)) {
+  match (filesystem.writer(path)) {
     Ok(w) => {
       return w;
     },
@@ -64,27 +64,27 @@ function size(own m: Map[i32, Writer]): i32 {
 }
 
 function in_array(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/a.txt")?;
+  let w = filesystem.writer(dir + "/a.txt")?;
   let more = [w];
-  w = open_writer(dir + "/b.txt")?;
+  w = filesystem.writer(dir + "/b.txt")?;
   w.close()?;
   let held = more.len();
   return Ok(held + close_all(more));
 }
 
 function in_struct(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/c.txt")?;
+  let w = filesystem.writer(dir + "/c.txt")?;
   let cup = Cup { w: w };
-  w = open_writer(dir + "/d.txt")?;
+  w = filesystem.writer(dir + "/d.txt")?;
   w.close()?;
   cup.w.write("struct\n")?;
   return Ok(1 + shut(cup.w));
 }
 
 function in_tuple(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/e.txt")?;
+  let w = filesystem.writer(dir + "/e.txt")?;
   let pair = (w, 1);
-  w = open_writer(dir + "/f.txt")?;
+  w = filesystem.writer(dir + "/f.txt")?;
   w.close()?;
   pair.0.write("tuple\n")?;
   let (k, n) = pair;
@@ -93,9 +93,9 @@ function in_tuple(dir: string): Result[i32, IoError] {
 
 // A later match reads the payload.
 function in_variant(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/g.txt")?;
+  let w = filesystem.writer(dir + "/g.txt")?;
   let kept = Some(w);
-  w = open_writer(dir + "/h.txt")?;
+  w = filesystem.writer(dir + "/h.txt")?;
   w.close()?;
   match (kept) {
     Some(k) => {
@@ -111,18 +111,18 @@ function in_variant(dir: string): Result[i32, IoError] {
 
 // The variant goes to an `own` parameter.
 function variant_to_own(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/i.txt")?;
+  let w = filesystem.writer(dir + "/i.txt")?;
   let kept = Some(w);
-  w = open_writer(dir + "/j.txt")?;
+  w = filesystem.writer(dir + "/j.txt")?;
   w.close()?;
   return Ok(shut_option(kept));
 }
 
 // A match takes the payload of the variant.
 function variant_payload_taken(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/k.txt")?;
+  let w = filesystem.writer(dir + "/k.txt")?;
   let kept = Some(w);
-  w = open_writer(dir + "/l.txt")?;
+  w = filesystem.writer(dir + "/l.txt")?;
   w.close()?;
   match (kept) {
     Some(k) => {
@@ -135,9 +135,9 @@ function variant_payload_taken(dir: string): Result[i32, IoError] {
 }
 
 function in_cell(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/m.txt")?;
+  let w = filesystem.writer(dir + "/m.txt")?;
   let cell = cell_new(w);
-  w = open_writer(dir + "/n.txt")?;
+  w = filesystem.writer(dir + "/n.txt")?;
   w.close()?;
   cell.get().write("cell\n")?;
   return Ok(shut_cell(cell));
@@ -147,7 +147,7 @@ function in_cell(dir: string): Result[i32, IoError] {
 function parameter_appended(own p: Writer, dir: string): Result[i32, IoError] {
   let ws: Writer[] = [];
   ws = ws.append(p);
-  p = open_writer(dir + "/p.txt")?;
+  p = filesystem.writer(dir + "/p.txt")?;
   p.close()?;
   let held = ws.len();
   return Ok(held + close_all(ws));
@@ -157,7 +157,7 @@ function parameter_appended(own p: Writer, dir: string): Result[i32, IoError] {
 function parameter_appended_in_let(own p: Writer, dir: string): Result[i32, IoError] {
   let none: Writer[] = [];
   let ws = none.append(p);
-  p = open_writer(dir + "/r.txt")?;
+  p = filesystem.writer(dir + "/r.txt")?;
   p.close()?;
   let held = ws.len();
   return Ok(held + close_all(ws));
@@ -166,7 +166,7 @@ function parameter_appended_in_let(own p: Writer, dir: string): Result[i32, IoEr
 function parameter_in_map(own p: Writer, dir: string): Result[i32, IoError] {
   let m: Map[i32, Writer] = map_new(2);
   m = m.insert(1, p);
-  p = open_writer(dir + "/t.txt")?;
+  p = filesystem.writer(dir + "/t.txt")?;
   p.close()?;
   let held = m.len();
   return Ok(held + size(m));
@@ -174,7 +174,7 @@ function parameter_in_map(own p: Writer, dir: string): Result[i32, IoError] {
 
 function parameter_in_array(own p: Writer, dir: string): Result[i32, IoError] {
   let ws = [p];
-  p = open_writer(dir + "/v.txt")?;
+  p = filesystem.writer(dir + "/v.txt")?;
   p.close()?;
   let held = ws.len();
   return Ok(held + close_all(ws));
@@ -182,7 +182,7 @@ function parameter_in_array(own p: Writer, dir: string): Result[i32, IoError] {
 
 function parameter_in_variant(own p: Writer, dir: string): Result[i32, IoError] {
   let kept = Some(p);
-  p = open_writer(dir + "/x.txt")?;
+  p = filesystem.writer(dir + "/x.txt")?;
   p.close()?;
   return Ok(shut_option(kept));
 }
@@ -191,7 +191,7 @@ function parameter_in_variant(own p: Writer, dir: string): Result[i32, IoError] 
 // update then takes `w`. A use of `seen` is valid while `ws` holds the value.
 function alias_read_before_the_owner_ends(dir: string): Result[i32, IoError] {
   let ws: Writer[] = [];
-  let w = open_writer(dir + "/y.txt")?;
+  let w = filesystem.writer(dir + "/y.txt")?;
   let seen = [w];
   ws = ws.append(w);
   seen[0].write("alias\n")?;

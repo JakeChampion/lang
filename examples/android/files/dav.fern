@@ -2,6 +2,7 @@
 // Nextcloud or the WebDAV service of a NAS. A PROPFIND lists a folder, GET
 // with a range reads a part of a file, and PUT writes a file whole.
 // Each operation is one request, like each operation of the SMB client.
+import "std/filesystem";
 import "std/base64";
 import "std/fetch";
 import "std/http";
@@ -197,7 +198,7 @@ pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(),
 // Sends the file `local` of the phone as the file `path`, without reading
 // all of it into memory.
 pub function put_file(s: Server, path: string, local: string): Result[(), string] {
-  let Ok(r) = open_reader(local) else {
+  let Ok(r) = filesystem.reader(local) else {
     return Err("The file on the phone cannot be read.");
   };
   let _ = r.close();

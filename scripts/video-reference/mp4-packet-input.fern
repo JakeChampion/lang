@@ -1,4 +1,5 @@
 // Read common-codec packet references through bounded indexed file windows.
+import "std/filesystem";
 import "std/video/mp4";
 import "std/video/mp4/file" as mp4file;
 import "std/audio/file";
@@ -42,7 +43,7 @@ function from_reader(reader: Reader, expected: mp4.Codec): Result[(), string] {
 }
 
 pub function seekable(path: string, expected: mp4.Codec): Result[(), string] {
-  let Ok(reader) = open_reader(path) else {
+  let Ok(reader) = filesystem.reader(path) else {
     return Err("open");
   };
   let result = from_reader(reader, expected);

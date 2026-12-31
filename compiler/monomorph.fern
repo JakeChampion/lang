@@ -2935,8 +2935,36 @@ function variant_payload_spellings(name: string, dest: string, funcs: monofns.MF
   typeinfer.mono_variant_field_tys(dest, name, funcs)
 }
 
+// The callee of a call after the walk. `read` is the callee before it. When
+// the receiver is a method call, `receiver` is its type, `read` has a name in
+// its place, and `renv` binds the name to the type.
+struct MsCallee { rexpr: ast.Expr, rins: typeinfer.Insts, receiver: Option[string], read: ast.Expr, renv: typeinfer.MEnv }
+
+struct MsCall { call: RExpr, callee: MsCallee }
+
+function ms_callee(e: ast.Expr, env: typeinfer.MEnv, gstructs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): MsCallee {
+  if let ast.ExprFieldAccess(fa) = e {
+    if let ast.ExprCall(rc) = fa.obj {
+      if let ast.ExprFieldAccess(rfa) = rc.callee {
+        let walked = ms_call_walk(rc, [], env, gstructs, funcs, ins);
+        let ty = if let Some(t) = walked.callee.receiver { typeinfer.method_type_on(rc, rfa, t, env, funcs) } else { typeinfer.mono_infer(fa.obj, env, funcs) };
+        let read = typeinfer.named_receiver(fa);
+        let renv = env.with_receiver(ty);
+        let rexpr = ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: walked.call.rexpr });
+        return MsCallee { rexpr: rexpr, rins: on_call_request(read, renv, gstructs, funcs, walked.call.rins), receiver: Some(ty), read: ast.ExprFieldAccess(read), renv: renv };
+      }
+    }
+  }
+  let out = ms_expr(e, env, gstructs, funcs, ins);
+  MsCallee { rexpr: out.rexpr, rins: out.rins, receiver: None, read: e, renv: env }
+}
+
 function ms_call(c: ast.ExprCall, arg_dests: string[], env: typeinfer.MEnv, gstructs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): RExpr {
-  let rc = ms_expr(c.callee, env, gstructs, funcs, ins);
+  ms_call_walk(c, arg_dests, env, gstructs, funcs, ins).call
+}
+
+function ms_call_walk(c: ast.ExprCall, arg_dests: string[], env: typeinfer.MEnv, gstructs: ast.StructDecl[], funcs: monofns.MFns, ins: typeinfer.Insts): MsCall {
+  let rc = ms_callee(c.callee, env, gstructs, funcs, ins);
   let cur = rc.rins;
   let fname = "";
   if let ast.ExprIdent(cid) = c.callee {
@@ -2944,15 +2972,15 @@ function ms_call(c: ast.ExprCall, arg_dests: string[], env: typeinfer.MEnv, gstr
       fname = cid.name;
     }
   }
-  let mdecl = method_decl_at(c.callee, env, funcs);
+  let mdecl = method_decl_at(rc.read, rc.renv, funcs);
   if mdecl.is_none() {
-    cur = dyn_result_request(c.callee, env, gstructs, funcs, cur);
+    cur = dyn_result_request(rc.read, rc.renv, gstructs, funcs, cur);
   }
   let elem_dest = "";
   let elem_at: i32 = -1;
-  if let ast.ExprFieldAccess(fa) = c.callee {
+  if let ast.ExprFieldAccess(fa) = rc.read {
     if fa.field == "append" || fa.field == "with" {
-      let rt = typeinfer.mono_infer(fa.obj, env, funcs);
+      let rt = typeinfer.mono_infer(fa.obj, rc.renv, funcs);
       if typeref.type_ends_arr(rt) {
         let el = typeref.elem_spelling(rt);
         if !typeinfer.mono_ty_mentions_var(el) {
@@ -3003,7 +3031,8 @@ function ms_call(c: ast.ExprCall, arg_dests: string[], env: typeinfer.MEnv, gstr
       targs = targs.append(ta);
     }
   }
-  RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: rc.rexpr, args: nargs, line: c.line, col: c.col, type_args: targs, ty: c.ty }), rins: cur }
+  let out = ast.ExprCall(ast.ExprCall { callee: rc.rexpr, args: nargs, line: c.line, col: c.col, type_args: targs, ty: c.ty });
+  MsCall { call: RExpr { rexpr: out, rins: cur }, callee: rc }
 }
 
 // A call through `dyn` can be the only text that names the struct instance of

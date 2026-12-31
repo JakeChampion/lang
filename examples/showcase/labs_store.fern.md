@@ -64,7 +64,7 @@ pub function save(directory: string, name: string, payload: string): Result[(), 
   let path = f"{directory}/{name}.json";
   let digest = hex.encode(crypto.sha256_new().update(payload.as_bytes()).finish());
   let record = f"{digest}\n{payload}";
-  let writer = open_writer(path + ".next").map_err((e: IoError): string => e.message())?;
+  let writer = filesystem.writer(path + ".next").map_err((e: IoError): string => e.message())?;
   if let Err(error) = writer.write(record) {
     let closed = writer.close();
     return Err(error.message());
@@ -74,7 +74,7 @@ pub function save(directory: string, name: string, payload: string): Result[(), 
   synced.map_err((e: IoError): string => e.message())?;
   closed.map_err((e: IoError): string => e.message())?;
   filesystem.replace(path + ".next", path).map_err((e: IoError): string => e.message())?;
-  let reader = open_reader(directory).map_err((e: IoError): string => e.message())?;
+  let reader = filesystem.reader(directory).map_err((e: IoError): string => e.message())?;
   let directory_synced = reader.fsync();
   let directory_closed = reader.close();
   directory_synced.map_err((e: IoError): string => e.message())?;

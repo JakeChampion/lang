@@ -2,10 +2,11 @@
 // An assignment that gives a record a handle makes the record borrow the
 // handle, as a `let` does. A self-update after it keeps the loan, so a use
 // of the record after the close of the handle is refused.
+import "std/filesystem";
 struct Sinks { writers: Writer[], n: i32 }
 
 function keep(path: string): Result[(), IoError] {
-  let w: Writer = open_writer(path)?;
+  let w: Writer = filesystem.writer(path)?;
   let sinks = Sinks { writers: [], n: 0 };
   sinks = Sinks { ...sinks, writers: [w] };
   sinks = Sinks { ...sinks, n: 1 };

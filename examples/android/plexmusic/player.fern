@@ -233,7 +233,7 @@ function appended(path: string, bytes: u8[]): bool {
 function joined(head: string, tail: string, to: string): bool {
   let gone = filesystem.remove(to);
   for from in [head, tail] {
-    let Ok(reader) = open_reader(from) else {
+    let Ok(reader) = filesystem.reader(from) else {
       return false;
     };
     let more = true;

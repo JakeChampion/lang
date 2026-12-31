@@ -18,7 +18,7 @@ function round(i: i32): i32 {
     if (got != s.len()) { return 2; }
     let gotb: i32 = match (read_file_bytes("f.txt")) { Ok(b) => b.len(), Err(_) => 0 - 1 };
     if (gotb != s.len()) { return 3; }
-    match (open_writer("w.txt")) {
+    match (filesystem.writer("w.txt")) {
         Ok(w) => {
             match (w.write("x")) { Err(_) => { return 4; }, Ok(_) => {} }
             match (w.close()) { Err(_) => { return 4; }, Ok(_) => {} }
@@ -32,7 +32,7 @@ function round(i: i32): i32 {
         },
         Err(_) => { return 5; }
     }
-    match (open_reader("w.txt")) {
+    match (filesystem.reader("w.txt")) {
         Ok(r) => {
             match (io.read_line(r)) { Ok(Some(l)) => { if (l != "xy") { return 6; } }, _ => { return 6; } }
             match (r.close()) { Err(_) => { return 6; }, Ok(_) => {} }

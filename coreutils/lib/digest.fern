@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/utf8";
@@ -428,7 +429,7 @@ pub function digest_path(path: string, kind: i32, bits: i32): Sum {
   if path == "-" {
     return digest_reader(stdin(), kind, bits, false);
   }
-  match open_reader(path) {
+  match filesystem.reader(path) {
     Ok(r) => {
       return digest_reader(r, kind, bits, true);
     },
@@ -956,7 +957,7 @@ function check_file(a: Algo, s: Settings, file: string, o: io_buffered.BufWriter
     let st = check_lines(a, s, stdin(), "standard input", o, legacy);
     return report(s, st, "standard input");
   }
-  match open_reader(file) {
+  match filesystem.reader(file) {
     Ok(r) => {
       let st = check_lines(a, s, r, file, o, legacy);
       let _ = r.close();

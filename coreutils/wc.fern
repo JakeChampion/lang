@@ -556,7 +556,7 @@ function count_job(job: Job, cfg: ScanSettings, o: io_buffered.BufWriter, stdin_
   }
   let r = stdin();
   if job.path != "-" {
-    match open_reader(job.path) {
+    match filesystem.reader(job.path) {
       Ok(f) => {
         r = f;
       },
@@ -645,7 +645,7 @@ pub function main(): i32 {
       gnu.try_help(1);
     }
     if files0 != "-" {
-      match open_reader(files0) {
+      match filesystem.reader(files0) {
         Ok(r) => {
           list_reader = r;
         },

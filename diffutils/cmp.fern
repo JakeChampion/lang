@@ -254,7 +254,7 @@ function open_input(cfg: Cfg, name: string): Input {
   if name == "-" {
     return Input { name: name, r: stdin() };
   }
-  match open_reader(name) {
+  match filesystem.reader(name) {
     Ok(r) => {
       return Input { name: name, r: r };
     },

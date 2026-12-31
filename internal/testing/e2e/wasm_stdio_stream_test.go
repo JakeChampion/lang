@@ -120,10 +120,11 @@ func TestWASMPreview1StdinClose(t *testing.T) {
 
 const failureResourceCap = 20
 
-const failedWriteSource = `function main(): i32 {
+const failedWriteSource = `import "std/filesystem";
+function main(): i32 {
     let i: i32 = 0;
     while (i < 200) {
-        match (open_writer("full")) {
+        match (filesystem.writer("full")) {
             Err(_) => { return 1; },
             Ok(w) => {
                 match (w.write("x")) { Ok(_) => { return 2; }, Err(_) => {} }
@@ -134,7 +135,7 @@ const failedWriteSource = `function main(): i32 {
     }
     i = 0;
     while (i < 200) {
-        match (open_writer("full")) {
+        match (filesystem.writer("full")) {
             Err(_) => { return 3; },
             Ok(w) => {
                 match (w.write_some("x")) { Ok(_) => { return 4; }, Err(_) => {} }
@@ -147,12 +148,13 @@ const failedWriteSource = `function main(): i32 {
 }
 `
 
-const failedReadLineSource = `import "std/io";
+const failedReadLineSource = `import "std/filesystem";
+import "std/io";
 
 function main(): i32 {
     let i: i32 = 0;
     while (i < 200) {
-        match (open_reader("mem")) {
+        match (filesystem.reader("mem")) {
             Err(_) => { return 1; },
             Ok(r) => {
                 match (io.read_line(r)) { Ok(_) => { return 2; }, Err(_) => {} }

@@ -275,7 +275,7 @@ function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin:
   let _ = to_plugin.r.dup_onto(0);
   let _ = from_plugin.w.dup_onto(1);
   if !debug {
-    if let Ok(null) = open_writer("/dev/null") {
+    if let Ok(null) = filesystem.writer("/dev/null") {
       let _ = null.dup_onto(2);
     }
   }

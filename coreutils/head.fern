@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -487,7 +488,7 @@ function head_file(path: string, o: gnu.Stream, s: Settings, show: bool): gnu.St
   }
   let r = stdin();
   if !stdin_input {
-    match open_reader(path) {
+    match filesystem.reader(path) {
       Ok(f) => {
         r = f;
       },
