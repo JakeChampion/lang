@@ -1709,21 +1709,30 @@ function plus_fits(g: Graph, b: i32, d: ssa.SInst, base: i32, reach: i32): bool 
   if a == d.args[1] {
     k = small_max(g, d.args[0]);
   }
-  // `(x + k1) + k2` is below the length when `x + (k1 + k2)` is.
-  let inner = def_of(g, a);
-  while binary(inner, ast.AddOp) && g.i32s[ssa.copy_root(g.defs, a)] && k <= 65536 {
+  // `(x + k1) + k2` is below the length when `x + (k1 + k2)` is. A fact can
+  // be about `x + k1` or about `x`.
+  while !sum_fits(g, b, a, k, base, reach) {
+    let inner = def_of(g, a);
+    if !binary(inner, ast.AddOp) || !g.i32s[ssa.copy_root(g.defs, a)] || k > 65536 {
+      return false;
+    }
     let x = plus_base(g, inner);
     if x < 0 {
-      break;
+      return false;
     }
     let k1 = small_max(g, if x == inner.args[1] { inner.args[0] } else { inner.args[1] });
     if k1 < 0 || k1 > 65536 {
-      break;
+      return false;
     }
     k += k1;
     a = x;
-    inner = def_of(g, a);
   }
+  true
+}
+
+// Whether a dominating fact bounds `a` by a length minus more than `k`, as
+// plus_fits says.
+function sum_fits(g: Graph, b: i32, a: i32, k: i32, base: i32, reach: i32): bool {
   let c = g.up[b];
   while c >= 0 {
     for i in g.first[c]..g.first[c] + g.count[c] {

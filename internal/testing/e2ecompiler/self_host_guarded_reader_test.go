@@ -25,10 +25,14 @@ const guardedReaderSrc = `import "std/binary";
 @noinline function sum_le32(b: [u8], n: i32): u32 { match binary.read_u32_le(b, n + 1) { Ok(v) => v, Err(_) => 7 } }
 @noinline function sum_le64(b: [u8], n: i32): u64 { match binary.read_u64_le(b, n + 1) { Ok(v) => v, Err(_) => 7 } }
 @noinline function direct(b: [u8], n: i32): u32 { binary.u32_be_at(b, n) }
+@noinline function short(b: [u8], n: i32): u32 {
+  if n + 1 < 0 || b.len() < 4 || n + 1 > b.len() - 4 { return 7; }
+  binary.u32_be_at(b, n + 2)
+}
 function main(): i32 {
   let b: u8[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
   let n = args().len() - 2;
-  print(f"{be16(b, n)} {be32(b, n)} {be64(b, n)} {le16(b, n)} {le32(b, n)} {le64(b, n)} {direct(b, n + 2)}");
+  print(f"{be16(b, n)} {be32(b, n)} {be64(b, n)} {le16(b, n)} {le32(b, n)} {le64(b, n)} {direct(b, n + 2)} {short(b, n + 2)}");
   print(f"{sum_be16(b, n)} {sum_be32(b, n)} {sum_be64(b, n)} {sum_le16(b, n)} {sum_le32(b, n)} {sum_le64(b, n)}");
   0
 }
@@ -53,9 +57,11 @@ func TestSelfHostGuardRemovesTheCheckOfAnInlinedReader(t *testing.T) {
 					t.Errorf("%s has a bounds check or a call of the direct reader:\n%s", name, body)
 				}
 			}
-			// With no guard, the check stays.
-			if body := fmaSection(t, asm, "__fn_direct:", ".cfi_endproc"); !strings.Contains(body, "__fern_oob_abort") {
-				t.Errorf("direct has no bounds check:\n%s", body)
+			// The check stays with no guard, and with a guard that is one byte short.
+			for _, name := range []string{"direct", "short"} {
+				if body := fmaSection(t, asm, "__fn_"+name+":", ".cfi_endproc"); !strings.Contains(body, "__fern_oob_abort") {
+					t.Errorf("%s has no bounds check:\n%s", name, body)
+				}
 			}
 		})
 	}

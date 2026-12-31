@@ -152,6 +152,9 @@ function main(): i32 { let ix: Ix = Ix { head: [5, 6, 7, 8] }; return chain(ix, 
 }
 
 var guardBoundsTwins = []struct{ name, proven, unproven string }{
+	{"guard_on_a_sum",
+		`@inline function two(xs: i32[], k: i32): i32 { return xs[k] + xs[k + 1]; } @noinline function at(xs: i32[], k: i32): i32 { if (k + 1 < 0 || k + 1 > xs.len() - 2) { return 9; } return two(xs, k + 1); } function main(): i32 { return at([1, 2, 3, 4], 0); }`,
+		`@inline function two(xs: i32[], k: i32): i32 { return xs[k] + xs[k + 1]; } @noinline function at(xs: i32[], k: i32): i32 { if (k + 1 < 0 || k + 1 > 2) { return 9; } return two(xs, k + 1); } function main(): i32 { return at([1, 2, 3, 4], 0) + at([1, 2, 3], 5) * 0; }`},
 	{"guard_and",
 		`@noinline function pick(xs: i32[], k: i32): i32 { if (k >= 0 && k < xs.len()) { return xs[k]; } return 9; } function main(): i32 { return pick([1, 2, 3], 1); }`,
 		`@noinline function pick(xs: i32[], k: i32): i32 { if (k >= 0 && k < 3) { return xs[k]; } return 9; } function main(): i32 { return pick([1, 2, 3], 1) + pick([1, 2, 3], 5) * 0; }`},
@@ -221,6 +224,7 @@ var guardBoundsTwins = []struct{ name, proven, unproven string }{
 }
 
 var guardBoundsUnsafe = []struct{ name, src string }{
+	{"guard_on_a_sum_one_short", `@inline function two(xs: i32[], k: i32): i32 { return xs[k] + xs[k + 1]; } @noinline function at(xs: i32[], k: i32): i32 { if (k + 1 < 0 || k + 1 > xs.len() - 2) { return 9; } return two(xs, k + 2); } function main(): i32 { return at([1, 2, 3, 4], 1); }`},
 	{"guard_on_another_array", `function pick(xs: i32[], ys: i32[], k: i32): i32 { if (k >= 0 && k < ys.len()) { return xs[k]; } return 0; }
 function main(): i32 { return pick([1], [1, 2, 3], 2); }`},
 	{"no_lower_bound", `function pick(xs: i32[], k: i32): i32 { if (k < xs.len()) { return xs[k]; } return 0; }
