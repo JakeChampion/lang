@@ -9306,24 +9306,23 @@ function bound_arg_diags(sig: FuncSig, c: ast.ExprCall, bn: string[], bt: typein
 
 function bound_entry_diag(sig: FuncSig, tp: string, at: typeinfo.Type, bref: typeref.TypeRef, bn: string[], bt: typeinfo.Type[], c: ast.ExprCall, s: Scope): util.Diag[] {
   let none: util.Diag[] = [];
-  let iargs = impl_trait_args(bref, sig.module, at, s);
-  if iargs.len() == 0 || iargs.len() != bref.args.len() {
+  let sets = impl_trait_arg_sets(bref, sig.module, at, s);
+  if sets.len() == 0 || sets[0].len() != bref.args.len() {
     return none;
   }
+  let iargs = sets[0];
   let want: typeinfo.Type[] = [];
-  let clash = false;
   for k in 0..iargs.len() {
     let w = type_from_ref_subst(bref.args[k], bn, bt, s.type_names());
     if type_contains_unknown(w) {
       return none;
     }
-    if !type_eq(w, iargs[k]) {
-      clash = true;
-    }
     want = want.append(w);
   }
-  if !clash {
-    return none;
+  for set in sets {
+    if type_args_agree(set, want) {
+      return none;
+    }
   }
   let tr = bound_trait_display(bref.base, sig.module, s.trait_reqs);
   [dg_at("E021", "type argument " + tp + " = " + util.demangle(type_label(at)) + " implements " + tr + trait_args_label(iargs) + " but the bound requires " + tr + trait_args_label(want) + " (in " + util.demangle(sig.name) + ")", c.line, c.col)]
@@ -9502,10 +9501,11 @@ function bounds_bindings(tparams: string[], bounds: string[], module: string, s:
       if bounds[i].len() > 0 && bi >= 0 {
         for entry in typeref.split_plus_bounds(bounds[i]) {
           let bref = typeref.parse_type_ref(entry);
-          let iargs = impl_trait_args(bref, module, ts[bi], s);
-          if iargs.len() == bref.args.len() {
-            for k in 0..iargs.len() {
-              let (n2, t2) = gc_bind_param(bref.args[k], iargs[k], tparams, s.type_names(), ns, ts);
+          let sets = impl_trait_arg_sets(bref, module, ts[bi], s);
+          // Two impls of the trait do not tell which type arguments the call has.
+          if sets.len() == 1 && sets[0].len() == bref.args.len() {
+            for k in 0..sets[0].len() {
+              let (n2, t2) = gc_bind_param(bref.args[k], sets[0][k], tparams, s.type_names(), ns, ts);
               ns = n2;
               ts = t2;
             }
@@ -9518,30 +9518,37 @@ function bounds_bindings(tparams: string[], bounds: string[], module: string, s:
   (ns, ts)
 }
 
-function impl_trait_args(bound: typeref.TypeRef, module: string, at: typeinfo.Type, s: Scope): typeinfo.Type[] {
-  let none: typeinfo.Type[] = [];
+// The type arguments of each impl of the trait of `bound` for the type `at`. A
+// type can implement one trait more than once with different type arguments.
+function impl_trait_arg_sets(bound: typeref.TypeRef, module: string, at: typeinfo.Type, s: Scope): typeinfo.Type[][] {
+  let sets: typeinfo.Type[][] = [];
   if bound.args.len() == 0 || type_contains_unknown(at) {
-    return none;
+    return sets;
   }
   if let typeinfo.TypeDyn(d) = at {
-    return dyn_trait_args(bound, d.traits, s);
+    let dargs = dyn_trait_args(bound, d.traits, s);
+    if dargs.len() > 0 {
+      sets = sets.append(dargs);
+    }
+    return sets;
   }
   let base = receiver_namespace(util.base_type_name(type_label(at)));
   for imp in s.impls.list {
     if bound_names_trait(bound.base, module, imp.trait_name, imp.trait_module) && impl_receiver(imp) == base {
       let (in_, it_) = gc_bind_param(typeref.parse_type_ref(imp.impl_type), at, imp.all_type_params, s.type_names(), [], []);
       let out: typeinfo.Type[] = [];
+      let known = true;
       for targ in typeref.parse_type_ref(imp.trait_ref).args {
         let ty = type_from_ref_subst(targ, in_, it_, s.type_names());
-        if type_contains_unknown(ty) {
-          return none;
-        }
+        known = known && !type_contains_unknown(ty);
         out = out.append(ty);
       }
-      return out;
+      if known && out.len() > 0 {
+        sets = sets.append(out);
+      }
     }
   }
-  none
+  sets
 }
 
 function dyn_trait_args(bound: typeref.TypeRef, traits: string, s: Scope): typeinfo.Type[] {

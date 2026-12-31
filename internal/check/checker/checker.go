@@ -86,9 +86,12 @@ type Info struct {
 	// UnresolvedImpls holds, by simple trait name, each type with an impl or a
 	// derive whose trait is unknown. That impl or derive has its E021, so its
 	// uses report nothing more.
-	UnresolvedImpls     map[string]map[string]bool
-	ImplDecls           map[string]map[string]*ast.ImplDecl // the declaration of each Impls entry
-	ImplTraitArgs       map[string]map[string][]ast.Type
+	UnresolvedImpls map[string]map[string]bool
+	ImplDecls       map[string]map[string]*ast.ImplDecl // the declaration of each Impls entry
+	ImplTraitArgs   map[string]map[string][]ast.Type
+	// LaterImplTraitArgs has the type arguments of each impl after the first
+	// of one trait for one type.
+	LaterImplTraitArgs  map[string]map[string][][]ast.Type
 	ImplForPattern      map[string]map[string]ast.Type
 	AssocBindings       map[string]map[string]ast.Type
 	AssocConsts         map[string]bool
@@ -618,6 +621,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			Impls:               map[string]map[string]bool{},
 			ImplDecls:           map[string]map[string]*ast.ImplDecl{},
 			ImplTraitArgs:       map[string]map[string][]ast.Type{},
+			LaterImplTraitArgs:  map[string]map[string][][]ast.Type{},
 			ImplForPattern:      map[string]map[string]ast.Type{},
 			AssocBindings:       map[string]map[string]ast.Type{},
 			AssocConsts:         map[string]bool{},
@@ -2973,6 +2977,12 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 					}
 				}
 			}
+		}
+		if conforms && implKey != impl.Trait {
+			if c.info.LaterImplTraitArgs[impl.Trait] == nil {
+				c.info.LaterImplTraitArgs[impl.Trait] = map[string][][]ast.Type{}
+			}
+			c.info.LaterImplTraitArgs[impl.Trait][typeName] = append(c.info.LaterImplTraitArgs[impl.Trait][typeName], impl.TraitArgs)
 		}
 		// The tables below hold one impl of a trait for a type: the first.
 		if conforms && implKey == impl.Trait {
@@ -8403,7 +8413,10 @@ func (c *checker) checkTypeArgBounds(genericFn *ast.FuncDecl, args []ast.Type, s
 				} else {
 					implArgs = c.implTraitArgsFor(traitName, tn, args[i])
 				}
-				if !typeArgsEqual(implArgs, boundArgs) {
+				another := slices.ContainsFunc(c.info.LaterImplTraitArgs[traitName][tn], func(later []ast.Type) bool {
+					return typeArgsEqual(later, boundArgs)
+				})
+				if !another && !typeArgsEqual(implArgs, boundArgs) {
 					c.errfCode(pos, "E021",
 						"type argument %s = %s implements %s%s but the bound requires %s%s (in %s)",
 						tp, demangle(args[i].String()), demangle(traitName), traitArgsStr(implArgs),
@@ -15724,9 +15737,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if owner == "()" {
 							owner = ast.TupleNamespace(0)
 						}
-						if prefer == nil && len(n.Args) == 1 && len(c.info.MethodOwners[owner+"."+fa.Field]) > 1 {
+						if len(n.Args) == 1 && len(c.info.MethodOwners[owner+"."+fa.Field]) > 1 {
 							if impl, found := c.info.implForArgument(owner, fa.Field, c.checkExpr(n.Args[0], s)); found {
-								prefer = []string{impl}
+								// A bound names the trait, and the argument selects
+								// among the impls of that trait.
+								if base, _, _ := strings.Cut(impl, "$"); prefer == nil || prefer[0] == base {
+									prefer = []string{impl}
+								}
 							}
 						}
 						if mangled, _, tied, ok := c.info.ResolveMethodFrom(c.currentModule(), owner, fa.Field, prefer); ok {

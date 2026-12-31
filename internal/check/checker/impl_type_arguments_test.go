@@ -31,3 +31,24 @@ func TestArgumentOfNoImplIsRefused(t *testing.T) {
 		t.Fatalf("got %v, want one E038", errs)
 	}
 }
+
+const boundHead = twoImplsHead + `struct C { n: i32 }
+function to[S, T: Conv[S]](v: S): T { return T.conv(v); }
+`
+
+func TestBoundFindsEachImplOfOneTrait(t *testing.T) {
+	for _, arg := range []string{"A { n: 1 }", "B { n: 1 }"} {
+		src := boundHead + "function main(): i32 { let e: E = to(" + arg + "); match e { OfA(a) => { return a.n; }, OfB(b) => { return b.n; } } }\n"
+		if errs := checkErrors(t, src); len(errs) != 0 {
+			t.Fatalf("to(%s): got %v, want no error", arg, errs)
+		}
+	}
+}
+
+func TestBoundThatNoImplMeetsIsE021(t *testing.T) {
+	src := boundHead + "function main(): i32 { let e: E = to(C { n: 1 }); match e { OfA(a) => { return a.n; }, OfB(b) => { return b.n; } } }\n"
+	errs := checkErrors(t, src)
+	if len(errs) != 1 || errs[0].ErrCode != "E021" {
+		t.Fatalf("got %v, want one E021", errs)
+	}
+}
