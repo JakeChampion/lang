@@ -15,8 +15,8 @@ func TestVariantDoesNotOrderAnImportedConstAfterTheEntry(t *testing.T) {
 	dir := t.TempDir()
 	main := filepath.Join(dir, "main.fern")
 	for name, src := range map[string]string{
-		"lib.fern":  "pub enum Mark { Pop, Push }\nconst MARKS: Mark[] = [Push, Pop];\npub const TOP: i32 = 4;\npub function first(): Mark { return MARKS[0]; }\n",
-		"main.fern": "import \"./lib\";\nconst Pop: i32 = lib.TOP + 1;\nfunction main(): i32 { print(Pop.to_string()); return match lib.first() { lib.Push => 0, _ => 1 }; }\n",
+		"marks.fern": "pub enum Mark { Pop, Push }\nconst MARKS: Mark[] = [Push, Pop];\npub const TOP: i32 = 4;\npub function first(): Mark { return MARKS[0]; }\n",
+		"main.fern":  "import \"./marks\";\nconst Pop: i32 = marks.TOP + 1;\nfunction main(): i32 { print(Pop.to_string()); return match marks.first() { marks.Push => 0, _ => 1 }; }\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
 			t.Fatal(err)
