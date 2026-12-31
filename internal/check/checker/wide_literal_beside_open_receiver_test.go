@@ -9,7 +9,7 @@ import (
 // local (#21763).
 func TestWideLiteralArgumentDecidesAnOpenReceiver(t *testing.T) {
 	const decls = "struct Box[T] { v: T } " +
-		"function (self: Option[T]) or_value[T](d: T): T { return d; } "
+		"function (self: Option[T]) or_value(d: T): T { return d; } "
 	const locals = "let q: i32 = 4; let t = Some((3, 4)); let xs = Some([3]); let o = Some(Some(3)); let b = Some(Box { v: 3 }); "
 	accepted := []string{
 		"let r: i32 = t.or_value((5000000000, 2)).1;",

@@ -20155,7 +20155,7 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		return c.postSettleType(x.Operand, prior)
 	case *ast.ArrayLit:
 		if x.ElemType != nil && !c.failedExprs[x] {
-			return ast.ArrayType{Elem: x.ElemType}
+			return ast.ArrayType{Elem: c.settledElemType(x)}
 		}
 	case *ast.TupleLit:
 		if tt, ok := prior.(ast.TupleType); ok && len(tt.Elems) == len(x.Elems) {
