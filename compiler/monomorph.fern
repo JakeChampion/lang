@@ -3008,6 +3008,10 @@ function dyn_result_request(callee: ast.Expr, env: parser.MEnv, gstructs: ast.St
   let ast.ExprFieldAccess(fa) = callee else {
     return ins;
   };
+  // Most calls name no trait method, and the type of a long chain is slow to find.
+  if !funcs.traits.any((tr: ast.TraitReq) => dynsigs.trait_method(tr, fa.field).is_some()) {
+    return ins;
+  }
   let rt = parser.mono_infer(fa.obj, env, funcs);
   if !rt.starts_with("dyn ") {
     return ins;
