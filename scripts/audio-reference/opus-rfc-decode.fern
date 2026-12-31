@@ -1,4 +1,5 @@
 // Decode an Opus conformance bitstream to signed 16-bit PCM.
+import "std/filesystem";
 import "std/audio/wire";
 import "std/f32";
 import "std/i32";
@@ -20,7 +21,7 @@ function main(): i32 {
   let Ok(data) = read_file_bytes(argv[1]) else {
     return 2;
   };
-  let Ok(output) = open_writer(argv[2]) else {
+  let Ok(output) = filesystem.writer(argv[2]) else {
     return 2;
   };
   defer output.close();

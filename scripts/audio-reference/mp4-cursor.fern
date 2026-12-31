@@ -1,4 +1,5 @@
 // Emit presentation PCM for independent file-cursor and whole-track comparisons.
+import "std/filesystem";
 import "std/audio/mp4";
 import "std/audio/mp4/file";
 import "std/audio/mp4/cursor";
@@ -112,7 +113,7 @@ function main(): i32 {
     };
     track = Some(number);
   }
-  let Ok(reader) = open_reader(argv[1]) else {
+  let Ok(reader) = filesystem.reader(argv[1]) else {
     return 3;
   };
   let result = if argv[2] == "whole" { complete(argv[1], track) } else { stream(reader, argv[2], track) };

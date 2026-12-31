@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/io_buffered";
@@ -244,7 +245,7 @@ function open_input(name: string): Reader {
   if name == "-" {
     return stdin();
   }
-  match open_reader(name) {
+  match filesystem.reader(name) {
     Ok(f) => {
       return f;
     },

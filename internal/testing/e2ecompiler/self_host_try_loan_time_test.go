@@ -23,7 +23,7 @@ func TestSelfHostTryPayloadLoansStayBounded(t *testing.T) {
 		fmt.Fprintf(&decls, ", f%d: i32[]", i)
 		fmt.Fprintf(&inits, ", f%d: []", i)
 	}
-	src := "struct State { out: Writer, call: (i32) => i32" + decls.String() + " }\n" + `
+	src := "import \"std/filesystem\";\nstruct State { out: Writer, call: (i32) => i32" + decls.String() + " }\n" + `
 function step(s: State): Result[State, IoError] {
   s.out.write("x")?;
   return Ok(State { ...s, f0: s.f0.append(1) });
@@ -46,7 +46,7 @@ function refill(s: State): Result[State, IoError] {
 }
 
 function run(path: string): Result[i32, IoError] {
-  let w: Writer = open_writer(path)?;
+  let w: Writer = filesystem.writer(path)?;
   let s = State { out: w, call: (x: i32): i32 => x + 1` + inits.String() + ` };
   let done = refill(s)?;
   return Ok(done.f0.len());

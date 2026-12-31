@@ -2,8 +2,9 @@
 // A handle that a closure returns can be one that it captures, so the result
 // borrows from each capture. A use of the result after the close of the
 // captured handle is refused.
+import "std/filesystem";
 function keep(path: string): Result[(), IoError] {
-  let w: Writer = open_writer(path)?;
+  let w: Writer = filesystem.writer(path)?;
   let f = () => w;
   let g: Writer = f();
   w.close()?;

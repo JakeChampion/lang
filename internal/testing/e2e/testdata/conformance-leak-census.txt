@@ -480,6 +480,7 @@ an_io_error_pattern_beside_std_net                   0
 an_open_composite_local_joins_a_wide_literal        0
 an_open_composite_local_takes_the_type_of_the_other_operand 0
 an_open_literal_in_a_branch_value_takes_the_type_of_the_other_branch 0
+an_open_struct_local_takes_the_width_of_a_literal   0
 an_open_variant_local_settles_the_literal_variants_beside_it 0
 an_option_of_a_view_of_a_loop_body_local_outlives_the_loop 0
 an_open_argument_call_takes_a_type_parameter_of_the_enclosing_function 0
@@ -1272,6 +1273,7 @@ none_branch                                          0
 none_equal_none                                      0
 nul_byte_in_a_path_is_refused                        0
 nul_byte_in_a_program_or_argument_is_refused         0
+number_literals_in_a_struct_take_the_destination_through_generic_calls 0
 number_parsing                                       0
 numeric_lossless_widening                            0
 numeric_module_limits                                0

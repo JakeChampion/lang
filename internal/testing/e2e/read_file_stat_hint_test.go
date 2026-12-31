@@ -13,11 +13,12 @@ import (
 )
 
 const readFilePseudoProgram = `
+import "std/filesystem";
 import "std/i32";
 import "std/array";
 
 function drain(path: string): string {
-    match (open_reader(path)) {
+    match (filesystem.reader(path)) {
         Ok(r) => {
             let chunks: string[] = [];
             while (true) {

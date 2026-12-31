@@ -4,6 +4,7 @@
 // move, for an array, a tuple and a struct literal. The controls read the
 // literal before the move, or do not read it after the move.
 
+import "std/filesystem";
 function close_all(own ws: Writer[]): i32 {
   let n = 0;
   for w in ws {
@@ -21,7 +22,7 @@ struct Box { w: Writer }
 
 function array_read_after_close(path: string): Result[i32, IoError] {
   let ws: Writer[] = [];
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let seen = [w];
   ws = ws.append(w);
   let n = close_all(ws);
@@ -31,7 +32,7 @@ function array_read_after_close(path: string): Result[i32, IoError] {
 
 function tuple_read_after_close(path: string): Result[i32, IoError] {
   let ws: Writer[] = [];
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let seen = (w, 1);
   ws = ws.append(w);
   let n = close_all(ws);
@@ -41,7 +42,7 @@ function tuple_read_after_close(path: string): Result[i32, IoError] {
 
 function struct_read_after_close(path: string): Result[i32, IoError] {
   let ws: Writer[] = [];
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let seen = Box { w: w };
   ws = ws.append(w);
   let n = close_all(ws);
@@ -51,7 +52,7 @@ function struct_read_after_close(path: string): Result[i32, IoError] {
 
 function read_before_move(path: string): Result[i32, IoError] {
   let ws: Writer[] = [];
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let seen = [w];
   seen[0].write("early")?;
   ws = ws.append(w);
@@ -60,7 +61,7 @@ function read_before_move(path: string): Result[i32, IoError] {
 
 function not_read_after_move(path: string): Result[i32, IoError] {
   let ws: Writer[] = [];
-  let w = open_writer(path)?;
+  let w = filesystem.writer(path)?;
   let seen = [w];
   let k = seen.len();
   ws = ws.append(w);

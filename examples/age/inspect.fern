@@ -3,6 +3,7 @@
 //
 //   $ age-inspect file.age
 //   $ age-inspect --json file.age
+import "std/filesystem";
 import "std/array";
 import "./format";
 import "./goflag";
@@ -200,7 +201,7 @@ function run(json: bool, inputs: string[]): i32 {
   let raw = source.open_raw(stdin(), "/dev/stdin");
   let size = -1i64;
   if name != "" && name != "-" {
-    let r = match open_reader(name) {
+    let r = match filesystem.reader(name) {
       Ok(r) => r,
       Err(e) => {
         return fail(f"failed to open input file {q(name)}: open {name}: {text.errno_text(e)}");

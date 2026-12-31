@@ -106,7 +106,7 @@ function sync_close(own writer: Writer, result: Result[(), IoError]): Result[(),
 }
 
 function sync_directory(directory: string): Result[(), string] {
-  let reader = open_reader(directory).map_err((e: IoError): string => e.message())?;
+  let reader = filesystem.reader(directory).map_err((e: IoError): string => e.message())?;
   let synced = reader.fsync();
   let closed = reader.close();
   synced.map_err((e: IoError): string => e.message())?;
@@ -114,7 +114,7 @@ function sync_directory(directory: string): Result[(), string] {
 }
 
 function atomic(path: string, directory: string, value: string): Result[(), string] {
-  let writer = open_writer(path + ".tmp").map_err((e: IoError): string => e.message())?;
+  let writer = filesystem.writer(path + ".tmp").map_err((e: IoError): string => e.message())?;
   let written = writer.write(value);
   sync_close(writer, written)?;
   filesystem.replace(path + ".tmp", path).map_err((e: IoError): string => e.message())?;

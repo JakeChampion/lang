@@ -67,15 +67,15 @@ function main(): i32 {
     }
     match (write_file(%[1]q, data)) { Ok(_) => {}, Err(_) => { return 10; } }
 
-    let Ok(r) = open_reader(%[1]q) else { return 11; };
-    let Ok(w) = open_writer(%[2]q) else { return 12; };
+    let Ok(r) = filesystem.reader(%[1]q) else { return 11; };
+    let Ok(w) = filesystem.writer(%[2]q) else { return 12; };
     let how: i32 = copy(r, w);
     let _ = r.close();
     let _ = w.close();
     if (how < 0) { return 13; }
     if (how != %[3]d) { return 14; }
 
-    let Ok(r2) = open_reader(%[1]q) else { return 20; };
+    let Ok(r2) = filesystem.reader(%[1]q) else { return 20; };
     let Ok(a) = filesystem.appender(%[2]q) else { return 21; };
     match (r2.splice_to(a, 4096)) {
         Ok(_) => { return 22; },
@@ -93,7 +93,7 @@ function main(): i32 {
     let _ = r2.close();
     let _ = a.close();
 
-    let Ok(r3) = open_reader(%[1]q) else { return 30; };
+    let Ok(r3) = filesystem.reader(%[1]q) else { return 30; };
     let how3: i32 = copy(r3, stdout());
     let _ = r3.close();
     if (how3 < 0) { return 31; }

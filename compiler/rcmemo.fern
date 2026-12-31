@@ -71,7 +71,7 @@ function build_stamp(dir: string): Option[string] {
   if path == "" {
     return None;
   }
-  let Ok(r) = open_reader(path) else {
+  let Ok(r) = filesystem.reader(path) else {
     return None;
   };
   let measured = r.stat();
@@ -240,7 +240,7 @@ pub function hit(m: Memo, k: Key): bool {
   if !m.on {
     return false;
   }
-  if let Ok(table) = open_reader(m.path) {
+  if let Ok(table) = filesystem.reader(m.path) {
     let raw = bucket_of(table, k);
     let _ = table.close();
     if bucket_has(raw, k) {
@@ -319,7 +319,7 @@ function write(m: Memo, adds: [u8]): () {
   let Ok(out) = filesystem.writer_with(m.path, 1) else {
     return;
   };
-  if let Ok(table) = open_reader(m.path) {
+  if let Ok(table) = filesystem.reader(m.path) {
     for e in 0..adds.len() / entry_bytes() {
       let at = e * entry_bytes();
       let k = Key { a: word_at(adds, at), b: word_at(adds, at + 8) };

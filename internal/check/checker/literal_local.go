@@ -2506,7 +2506,8 @@ func (c *checker) openLiteralTree(e ast.Expr) bool {
 // from want only in number parts that literals and literal locals give. Each
 // argument of the type parameter tp must give each such part from a literal.
 func (c *checker) openCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp string, have, want ast.Type) bool {
-	if !isCompositeType(have) || ast.Equal(have, want) && !settlesOpenPart(have, want) {
+	// The default of a literal is no destination: a wide literal can still join.
+	if !isCompositeType(have) || ast.Equal(have, want) && (c.litDefaulting || !settlesOpenPart(have, want)) {
 		return false
 	}
 	parts, ok := typeParamArgParts(fn, call, tp)

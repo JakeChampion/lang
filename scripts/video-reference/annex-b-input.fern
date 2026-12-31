@@ -1,4 +1,5 @@
 // Emit streamed NAL ranges for independent Annex B and decoded-plane checks.
+import "std/filesystem";
 import "std/video/nal/input";
 import "std/audio/source";
 import "std/hex";
@@ -26,7 +27,7 @@ function main(): i32 {
   if argv.len() != 2 {
     return 1;
   }
-  let Ok(reader) = open_reader(argv[1]) else {
+  let Ok(reader) = filesystem.reader(argv[1]) else {
     return 2;
   };
   let result = emit(reader);

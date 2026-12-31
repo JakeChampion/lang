@@ -274,10 +274,12 @@ pub function dependencies_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): 
     return err;
   }
   let any = false;
-  // `mark[v]` is `value + 1` while `v` is a dependency of `value`.
+  // `mark[v]` is `value + 1` while `v` is a dependency of `value`, and the
+  // negative of that when the list of another dependency holds `v`.
   let mark: i32[] = [];
   for value in 0..f.nvals {
-    if dependencies[value].len() > 0 {
+    let deps = dependencies[value];
+    if deps.len() > 0 {
       if !any {
         mark = __alloc_i32(f.nvals);
       }
@@ -285,23 +287,34 @@ pub function dependencies_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): 
       if g.defs[value] < 0 {
         return "undefined dependency source";
       }
-      for dep in dependencies[value] {
-        mark = mark.with(dep, value + 1);
-      }
-    }
-    for dep in dependencies[value] {
-      if g.defs[dep] < 0 {
-        return "undefined dependency";
-      }
-      if dep == value {
-        return "cyclic dependency";
-      }
-      for transitive in dependencies[dep] {
-        if transitive == value {
+      let longest = deps[0];
+      for dep in deps {
+        if g.defs[dep] < 0 {
+          return "undefined dependency";
+        }
+        if dep == value {
           return "cyclic dependency";
         }
-        if mark[transitive] != value + 1 {
-          return "incomplete dependency closure";
+        mark = mark.with(dep, value + 1);
+        if dependencies[dep].len() > dependencies[longest].len() {
+          longest = dep;
+        }
+      }
+      // A closed list has the lists of its values. So a value in the list of
+      // `dep` needs no walk, and the longest list goes first.
+      for i in -1..deps.len() {
+        let dep = if i < 0 { longest } else { deps[i] };
+        if mark[dep] != value + 1 {
+          continue;
+        }
+        for transitive in dependencies[dep] {
+          if transitive == value {
+            return "cyclic dependency";
+          }
+          if mark[transitive] != value + 1 && mark[transitive] != -value - 1 {
+            return "incomplete dependency closure";
+          }
+          mark = mark.with(transitive, -value - 1);
         }
       }
     }

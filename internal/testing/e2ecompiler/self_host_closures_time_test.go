@@ -289,6 +289,39 @@ func TestSelfHostMapEntriesCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to check a literal of N value blocks with generic calls must grow
+// with N, not with the square of N. The walk of each block records a place, and
+// it must not copy the groups of the blocks before it (#22126).
+func TestSelfHostGenericValueBlocksCheckInLinearTime(t *testing.T) {
+	const blocks, limit = 3600, 7
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	src := filepath.Join(t.TempDir(), "blocks.fern")
+	for _, tc := range []struct{ name, block string }{
+		{"if", "if x > 1 { same(%d) } else { same(2) }"},
+		{"match", "match x { 1 => same(%d), _ => same(2) }"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base, short, long, over := growthTimes(limit, func(i int) time.Duration {
+				var b strings.Builder
+				b.WriteString("function same[T](a: T): T { return a; }\nfunction main(): i32 {\n  let x: u64 = 5;\n  let xs = [x")
+				for i := range []int{0, blocks, 4 * blocks}[i] {
+					fmt.Fprintf(&b, ",\n    "+tc.block, i)
+				}
+				b.WriteString("];\n  return xs.len();\n}\n")
+				if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				return cpuTime(t, cli, "-check", src, stdlib)
+			})
+			t.Logf("no blocks: %v, %d blocks: +%v, %d blocks: +%v", base, blocks, short, 4*blocks, long)
+			if over {
+				t.Errorf("%d blocks take %v and %d blocks take %v: the time grows faster than the count", blocks, short, 4*blocks, long)
+			}
+		})
+	}
+}
+
 // The time to report N errors must grow with N, not with the square of N. The
 // errors of a chain of calls go through each level, and each error quotes its
 // source line (#22131).
@@ -633,6 +666,67 @@ func TestSelfHostArrayMethodChainCompilesInPolynomialTime(t *testing.T) {
 			strings.Repeat(".map((x: i32): i32 => x ^ 5)", calls) + ".len(); }\n" +
 			"function main(): i32 { return f([1, 2, 3]) % 7; }\n"
 	}, 10, 8)
+}
+
+// The type of a call to a method that has the name of an array, a map or a cell
+// method, or its own type parameter, must read the type of its receiver one
+// time. With two reads the time doubles with each call.
+func TestSelfHostBuilderChainsCompileInPolynomialTime(t *testing.T) {
+	const head = "struct B[T] { v: T, n: i32 }\n@noinline\nfunction (self: B[T]) "
+	for _, tc := range []struct{ name, method, call string }{
+		{"with", "with(k: i32, v: i32): B[T] { B { v: self.v, n: self.n ^ k ^ v } }", ".with(1, 2)"},
+		{"append", "append(k: i32): B[T] { B { v: self.v, n: self.n ^ k } }", ".append(1)"},
+		{"get", "get(k: i32): B[T] { B { v: self.v, n: self.n ^ k } }", ".get(1)"},
+		{"insert", "insert(k: i32, v: i32): B[T] { B { v: self.v, n: self.n ^ k ^ v } }", ".insert(1, 2)"},
+		{"type parameter", "pick[U](u: U): B[U] { B { v: u, n: self.n + 1 } }", ".pick(\"x\")"},
+		{"append with a type parameter", "append[U](u: U): B[U] { B { v: u, n: self.n + 1 } }", ".append(\"x\")"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			compileGrowth(t, func(calls int) string {
+				return head + tc.method + "\nfunction main(): i32 { return B { v: \"a\", n: 1 }" + strings.Repeat(tc.call, calls) + ".n % 7; }\n"
+			}, 10, 8)
+		})
+	}
+}
+
+func methodChain(decl, receiver string, calls int) string {
+	return "struct " + decl + "\n@noinline\nfunction (self: " + receiver + ") me(): " + receiver + " { self }\n" +
+		"function main(): i32 { return Box { v: \"a\" }" + strings.Repeat(".me()", calls) + ".v.len(); }\n"
+}
+
+// The check of a chain of calls takes a small multiple of the time of the same
+// chain on a struct with no type parameter. The type of a receiver goes up the
+// chain, and is not found again from its start at each call (#22182).
+func TestSelfHostGenericMethodChainChecksFast(t *testing.T) {
+	const calls, limit = 1000, 8
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	path := filepath.Join(t.TempDir(), "chain.fern")
+	check := func(decl, receiver string) time.Duration {
+		if err := os.WriteFile(path, []byte(methodChain(decl, receiver, calls)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return cpuTime(t, cli, "-check", path, stdlib)
+	}
+	plain, generic := check("Box { v: string }", "Box"), check("Box[T] { v: T }", "Box[T]")
+	for range 4 {
+		plain, generic = min(plain, check("Box { v: string }", "Box")), min(generic, check("Box[T] { v: T }", "Box[T]"))
+	}
+	t.Logf("%d calls: plain %v, generic %v", calls, plain, generic)
+	if generic > limit*plain {
+		t.Errorf("%d calls take %v on a generic struct and %v on a plain one, over %d times", calls, generic, plain, limit)
+	}
+}
+
+// Each result of the chain borrows from all the results before it, so the
+// tables of the lifetimes have the square of N entries. The time to compile
+// the chain must not grow with the cube of N.
+func TestSelfHostBorrowedResultChainCompilesInSquareTime(t *testing.T) {
+	const calls = 500
+	short, long, over := compileGrowth(t, func(calls int) string { return methodChain("Box[T] { v: T }", "Box[T]", calls) }, calls, 24)
+	if over {
+		t.Errorf("%d calls take %v and %d calls take %v: the time grows faster than the square of the count", calls, short, 4*calls, long)
+	}
 }
 
 // The time to compile a chain of N method calls must not grow with the cube

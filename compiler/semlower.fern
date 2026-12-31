@@ -325,7 +325,7 @@ function lend_open(mod: ast.Module, built: semsource.Built, keys: string[], func
   }
   let closed_ix = util.name_index(closed);
   for k in 0..funcs.len() {
-    let outside = k < mod.funcs.len() && parser.named_outside(mod, mod.funcs[k].name);
+    let outside = k < mod.funcs.len() && ast.named_outside(mod, mod.funcs[k].name);
     out = out.with(k, running[k] && !outside && !closed_ix.has(keys[k]) && !keys[k].starts_with("__") && keys[k] != "main" && ssaunits.may_lend(funcs[k], modes[k]));
   }
   out

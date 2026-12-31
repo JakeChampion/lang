@@ -7,8 +7,9 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
 func dupOntoSource(dir string, wasm bool) string {
@@ -33,12 +34,13 @@ func dupOntoSource(dir string, wasm bool) string {
 		writerArm = `match (w.dup_onto(1))    { Ok(_) => { return 21; }, Err(_) => {} }`
 	}
 
-	return fmt.Sprintf(`function main(): i32 {
+	return fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
     match (write_file(%[1]q, "hello\n")) { Ok(_) => {}, Err(_) => { return 10; } }
 
     // The Reader half: the same op reached through the other method name, so
     // a backend that wired only the Writer is caught here.
-    match (open_reader(%[1]q)) {
+    match (filesystem.reader(%[1]q)) {
         Ok(r) => {
             %[2]s
             %[3]s
@@ -48,7 +50,7 @@ func dupOntoSource(dir string, wasm bool) string {
 
     // The Writer half, and the one assertion about the descriptor TABLE
     // rather than about an errno.
-    match (open_writer(%[4]q)) {
+    match (filesystem.writer(%[4]q)) {
         Ok(w) => {
             %[5]s
             let _ = w.close();
@@ -113,8 +115,9 @@ func TestWASMDupOntoUnsupported(t *testing.T) {
 }
 
 func TestWASMDupOntoNotCapabilityGated(t *testing.T) {
-	prog, err := parser.Parse(`function main(): i32 {
-    match (open_writer("x")) {
+	prog, _, err := modload.LoadSource(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.writer("x")) {
         Ok(w) => { match (w.dup_onto(1)) { Ok(_) => {}, Err(_) => {} } },
         Err(_) => {}
     }
@@ -124,9 +127,11 @@ func TestWASMDupOntoNotCapabilityGated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "x86-64-linux", "arm64-linux", "arm64-darwin"} {
 		if vs := platforms.Enforce(prog, target); len(vs) != 0 {
 			t.Errorf("%s: unexpected violations: %+v", target, vs)

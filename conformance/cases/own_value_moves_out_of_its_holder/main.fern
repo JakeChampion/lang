@@ -27,7 +27,7 @@ function shut_cell(own c: Cell[Writer]): i32 {
 }
 
 function tuple_destructured(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/a.txt")?;
+  let w = filesystem.writer(dir + "/a.txt")?;
   let pair = (w, 1);
   pair.0.write("tuple\n")?;
   let (k, n) = pair;
@@ -41,28 +41,28 @@ function tuple_of_a_parameter(own w: Writer): i32 {
 }
 
 function tuple_part_read(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/c.txt")?;
+  let w = filesystem.writer(dir + "/c.txt")?;
   let pair = (w, 1);
   let k = pair.0;
   return Ok(shut(k));
 }
 
 function tuple_part_as_argument(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/d.txt")?;
+  let w = filesystem.writer(dir + "/d.txt")?;
   let pair = (w, 1);
   return Ok(shut(pair.0));
 }
 
 function tuple_of_two(dir: string): Result[i32, IoError] {
-  let first = open_writer(dir + "/e.txt")?;
-  let second = open_writer(dir + "/f.txt")?;
+  let first = filesystem.writer(dir + "/e.txt")?;
+  let second = filesystem.writer(dir + "/f.txt")?;
   let pair = (first, second);
   let (a, b) = pair;
   return Ok(shut(a) + shut(b));
 }
 
 function tuple_renamed(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/g.txt")?;
+  let w = filesystem.writer(dir + "/g.txt")?;
   let pair = (w, 1);
   let other = pair;
   let (k, n) = other;
@@ -70,7 +70,7 @@ function tuple_renamed(dir: string): Result[i32, IoError] {
 }
 
 function struct_destructured(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/h.txt")?;
+  let w = filesystem.writer(dir + "/h.txt")?;
   let cup = Cup { w: w, n: 1 };
   let Cup { w: k, n } = cup;
   return Ok(n + shut(k));
@@ -78,7 +78,7 @@ function struct_destructured(dir: string): Result[i32, IoError] {
 
 // An older alias of the tuple is valid while the new names hold the value.
 function alias_read_before_the_value_ends(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/i.txt")?;
+  let w = filesystem.writer(dir + "/i.txt")?;
   let pair = (w, 1);
   let seen = [pair];
   let (k, n) = pair;
@@ -87,19 +87,19 @@ function alias_read_before_the_value_ends(dir: string): Result[i32, IoError] {
 }
 
 function cell_as_argument(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/j.txt")?;
+  let w = filesystem.writer(dir + "/j.txt")?;
   return Ok(shut_cell(cell_new(w)));
 }
 
 function cell_local(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/k.txt")?;
+  let w = filesystem.writer(dir + "/k.txt")?;
   let cell = cell_new(w);
   cell.get().write("cell\n")?;
   return Ok(shut_cell(cell));
 }
 
 function cell_of_a_new_value(dir: string): Result[i32, IoError] {
-  let cell = cell_new(open_writer(dir + "/l.txt")?);
+  let cell = cell_new(filesystem.writer(dir + "/l.txt")?);
   return Ok(shut_cell(cell));
 }
 
@@ -110,7 +110,7 @@ function cell_of_a_parameter(own w: Writer): i32 {
 
 // A snapshot is valid while the cell holds the value.
 function snapshot_read_before_the_cell_ends(dir: string): Result[i32, IoError] {
-  let w = open_writer(dir + "/n.txt")?;
+  let w = filesystem.writer(dir + "/n.txt")?;
   let cell = cell_new(w);
   let snap = cell.get();
   snap.write("snapshot\n")?;
@@ -118,7 +118,7 @@ function snapshot_read_before_the_cell_ends(dir: string): Result[i32, IoError] {
 }
 
 function opened(path: string): Writer {
-  match (open_writer(path)) {
+  match (filesystem.writer(path)) {
     Ok(w) => {
       return w;
     },

@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "./lib/colordb";
 import "./lib/fnmatch";
@@ -341,7 +342,7 @@ function read_input(path: string): Input {
   if path == "-" {
     return read_stream(stdin(), name);
   }
-  match open_reader(path) {
+  match filesystem.reader(path) {
     Ok(r) => {
       return read_stream(r, name);
     },

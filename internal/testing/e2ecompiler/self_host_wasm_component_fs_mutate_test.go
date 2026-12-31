@@ -168,8 +168,9 @@ func TestSelfHostWasmComponentDropCache(t *testing.T) {
 	requireWasmTools(t)
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
-	comp, printed := buildFsMutateComponent(t, cli, dir, `function main(): i32 {
-    match (open_writer("cached.txt")) {
+	comp, printed := buildFsMutateComponent(t, cli, dir, `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.writer("cached.txt")) {
         Ok(w) => {
             match (w.write("cached\n")) { Ok(_) => {}, Err(_) => { return 1; } }
             match (w.drop_cache(0i64, 0i64)) { Ok(_) => {}, Err(_) => { return 1; } }
@@ -177,7 +178,7 @@ func TestSelfHostWasmComponentDropCache(t *testing.T) {
         },
         Err(_) => { return 1; }
     }
-    match (open_reader("cached.txt")) {
+    match (filesystem.reader("cached.txt")) {
         Ok(r) => {
             match (r.drop_cache(2i64, 0i64)) { Ok(_) => {}, Err(_) => { return 1; } }
             match (r.read_chunk(6)) { Ok(c) => { if (c != "cached") { return 1; } }, Err(_) => { return 1; } }

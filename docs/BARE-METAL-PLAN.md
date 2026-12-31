@@ -376,7 +376,7 @@ On `arm64-kernel`:
   registers and returns with `eret`. The handler reads the cause from
   `esr_el1`, and it can step over the instruction with `elr_el1`.
 - A handler is a root of the tree shake and of the lowering, as an export is.
-  `parser.named_outside` is the one test for both.
+  `ast.named_outside` is the one test for both.
 - The qemu boot test reads an EL2 register from EL1. The read is undefined, so
   the sync handler runs, records the exception class and steps over the read.
 

@@ -47,7 +47,7 @@ var fsComponentCases = []struct {
 }{
 	{name: "readers and writers", src: `import "std/filesystem";
 function main(): i32 {
-    match (open_writer("f.txt")) {
+    match (filesystem.writer("f.txt")) {
         Err(e) => { print("open_writer " + kind(e)); },
         Ok(w) => {
             unit("write", w.write("one\ntwo\n"));
@@ -71,7 +71,7 @@ function main(): i32 {
         }
     }
     match (filesystem.new_writer("f.txt")) { Ok(_) => { print("open_exclusive ok"); }, Err(e) => { print("open_exclusive " + kind(e)); } }
-    match (open_reader("f.txt")) {
+    match (filesystem.reader("f.txt")) {
         Err(e) => { print("open_reader " + kind(e)); },
         Ok(r) => {
             match (r.flags()) { Ok(b) => { print(f"reader flags {b}"); }, Err(e) => { print("flags " + kind(e)); } }
@@ -102,7 +102,7 @@ function main(): i32 {
         Ok(r) => { match (r.read_chunk(100)) { Ok(c) => { print("g [" + c + "]"); }, Err(e) => { print("g " + kind(e)); } } }
     }
     match (filesystem.writer_with("h.txt", 0)) { Ok(_) => { print("open_writer_with no create ok"); }, Err(e) => { print("open_writer_with no create " + kind(e)); } }
-    match (open_reader("missing")) { Ok(_) => { print("missing ok"); }, Err(e) => { print("missing " + kind(e)); } }
+    match (filesystem.reader("missing")) { Ok(_) => { print("missing ok"); }, Err(e) => { print("missing " + kind(e)); } }
     return 0;
 }`, want: `write ok
 write_some 6
@@ -362,11 +362,12 @@ write in temp ok
 remove temp ok
 temp_dir slash Other(Invalid argument)
 `},
-	{name: "many open handles", src: `function main(): i32 {
+	{name: "many open handles", src: `import "std/filesystem";
+function main(): i32 {
     let ws: Writer[] = [];
     let i: i32 = 0;
     while (i < 20) {
-        match (open_writer(f"f{i}.txt")) { Ok(w) => { ws = ws.append(w); }, Err(e) => { print(f"open {i} " + kind(e)); return 1; } }
+        match (filesystem.writer(f"f{i}.txt")) { Ok(w) => { ws = ws.append(w); }, Err(e) => { print(f"open {i} " + kind(e)); return 1; } }
         i = i + 1;
     }
     i = 0;
@@ -386,7 +387,7 @@ temp_dir slash Other(Invalid argument)
         i = i + 1;
     }
     print(f"{intact} files intact");
-    match (open_reader("f3.txt")) {
+    match (filesystem.reader("f3.txt")) {
         Ok(r) => { line("reopened", "none", io.read_line(r)); },
         Err(e) => { print("reopen " + kind(e)); }
     }
@@ -397,8 +398,8 @@ reopened [file 3
 `},
 	{name: "no preopen", noPreopen: true, src: `import "std/filesystem";
 function main(): i32 {
-    match (open_reader("f")) { Ok(_) => { print("open_reader ok"); }, Err(e) => { print("open_reader " + kind(e)); } }
-    match (open_writer("f")) { Ok(_) => { print("open_writer ok"); }, Err(e) => { print("open_writer " + kind(e)); } }
+    match (filesystem.reader("f")) { Ok(_) => { print("open_reader ok"); }, Err(e) => { print("open_reader " + kind(e)); } }
+    match (filesystem.writer("f")) { Ok(_) => { print("open_writer ok"); }, Err(e) => { print("open_writer " + kind(e)); } }
     match (filesystem.appender("f")) { Ok(_) => { print("open_appender ok"); }, Err(e) => { print("open_appender " + kind(e)); } }
     match (filesystem.reader_with("f", 0)) { Ok(_) => { print("open_reader_with ok"); }, Err(e) => { print("open_reader_with " + kind(e)); } }
     match (filesystem.metadata("f")) { Ok(_) => { print("stat ok"); }, Err(e) => { print("stat " + kind(e)); } }

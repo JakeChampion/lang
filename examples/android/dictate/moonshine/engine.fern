@@ -96,7 +96,7 @@ pub function lend_words(others: string[], to: string, m: install.Manifest): () {
     return;
   }
   for dir in others {
-    if let Ok(r) = open_reader(dir + "/" + TOKENIZER) {
+    if let Ok(r) = filesystem.reader(dir + "/" + TOKENIZER) {
       let put = m.put(to, TOKENIZER, r);
       let closed = r.close();
       if put.is_ok() {

@@ -5,7 +5,8 @@ import (
 	"testing"
 )
 
-const ownedPayloadFamilySrc = `import "std/i32";
+const ownedPayloadFamilySrc = `import "std/filesystem";
+import "std/i32";
 import "std/i64";
 import "std/io";
 import "std/string";
@@ -14,7 +15,7 @@ function put(path: string, content: string): i32 {
     return 0;
 }
 function chunks(path: string, size: i32): i32 {
-    match (open_reader(path)) {
+    match (filesystem.reader(path)) {
         Ok(r) => {
             let acc: i32 = 0;
             while (true) {
@@ -31,7 +32,7 @@ function chunks(path: string, size: i32): i32 {
     return -2;
 }
 function lines(path: string): i32 {
-    match (open_reader(path)) {
+    match (filesystem.reader(path)) {
         Ok(r) => {
             let acc: i32 = 0;
             while (true) {

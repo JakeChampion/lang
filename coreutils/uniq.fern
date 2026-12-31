@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/simd";
 import "std/array";
@@ -732,7 +733,7 @@ pub function main(): i32 {
 
   let r = stdin();
   if files.in_name != "-" {
-    match open_reader(files.in_name) {
+    match filesystem.reader(files.in_name) {
       Ok(f) => {
         r = f;
       },
@@ -744,7 +745,7 @@ pub function main(): i32 {
   }
   let w = stdout();
   if files.out_name != "-" {
-    match open_writer(files.out_name) {
+    match filesystem.writer(files.out_name) {
       Ok(f) => {
         w = f;
       },

@@ -22,7 +22,7 @@ function id[T](x: T): T {
 }
 
 function keep(dir: string, c: bool): Result[i32, IoError] {
-  let w: Writer = open_writer(dir + "/a.txt")?;
+  let w: Writer = filesystem.writer(dir + "/a.txt")?;
   if let Some(a) = opt(w) {
     a.write("a")?;
   }

@@ -1,4 +1,5 @@
 // Emit native AAC file metadata and original packet bytes for independent checks.
+import "std/filesystem";
 import "std/audio/mp4";
 import "std/audio/mp4/file" as mp4file;
 import "std/audio/mp4/tables";
@@ -46,7 +47,7 @@ function main(): i32 {
   if argv.len() != 3 {
     return 2;
   }
-  let Ok(reader) = open_reader(argv[1]) else {
+  let Ok(reader) = filesystem.reader(argv[1]) else {
     return 3;
   };
   let result = emit(reader, argv[1], argv[2]);

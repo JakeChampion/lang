@@ -4,7 +4,7 @@
 // keeps it is usable after the close.
 import "std/filesystem";
 function keep(dir: string): Result[i32, IoError] {
-  let w: Writer = open_writer(dir + "/a.txt")?;
+  let w: Writer = filesystem.writer(dir + "/a.txt")?;
   let ws: Writer[] = [w];
   let last: Writer[] = [];
   for x in ws {

@@ -300,7 +300,7 @@ function audio_header(bytes: u8[]): bool {
 }
 
 function readable(path: string): bool {
-  let Ok(file) = open_reader(path) else {
+  let Ok(file) = filesystem.reader(path) else {
     return false;
   };
   defer file.close();

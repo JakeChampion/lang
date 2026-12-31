@@ -249,7 +249,7 @@ function rand_open(s: Settings): Option[Rand] {
   if !s.source_given {
     return Some(rand_none());
   }
-  match open_reader(s.source) {
+  match filesystem.reader(s.source) {
     Ok(r) => {
       return Some(Rand { choice: empty_choice(), from_file: true, r: r, name: s.source, st: cell_new(0 as i64), block: 0 as usize });
     },

@@ -27,7 +27,7 @@ func writerSetTimesSource(dir string, closed bool) string {
 import "std/clock";
 import "std/filetime";
 function main(): i32 {
-    match (open_writer(%[1]q)) {
+    match (filesystem.writer(%[1]q)) {
       Err(_) => { return 1; },
       Ok(w) => {
         match (w.write("kept")) { Err(_) => { return 2; }, Ok(_) => {} }

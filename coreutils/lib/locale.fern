@@ -352,7 +352,7 @@ function category_codeset(path: string, base: i64, length: i64, category: string
 }
 
 function category_string(path: string, base: i64, length: i64, magic: i64, item: i32): string {
-  let Ok(rd) = open_reader(path) else {
+  let Ok(rd) = filesystem.reader(path) else {
     return "";
   };
   let header = 8 + 4 * (item + 1);
@@ -379,7 +379,7 @@ const GLIBC_ARCHIVE: string = "/usr/lib/locale/locale-archive";
 struct ArchiveLocale { name: string, record: i64 }
 
 function archive_ctype_utf8(path: string, record: i64): bool {
-  let Ok(rd) = open_reader(path) else {
+  let Ok(rd) = filesystem.reader(path) else {
     return false;
   };
   // The reference count is followed by offset/length pairs, LC_CTYPE first.
@@ -474,7 +474,7 @@ function archived(name: string, category: string, archive: ArchiveLocale[]): Opt
 // Item 12 holds widths. Item 17 indexes the class tables. Space is class 5 and blank is class 8.
 function ctype_table(path: string, base: i64, length: i64, class_offset: i64): u8[] {
   let empty: u8[] = [];
-  let Ok(rd) = open_reader(path) else {
+  let Ok(rd) = filesystem.reader(path) else {
     return empty;
   };
   let head = read_at(rd, base, 80i64);
@@ -515,7 +515,7 @@ function glibc_category_file(category: string, index: i32): Option[CategoryFile]
     record = archive_record(name, entries);
   }
   if let Some(at) = record {
-    let Ok(rd) = open_reader(GLIBC_ARCHIVE) else {
+    let Ok(rd) = filesystem.reader(GLIBC_ARCHIVE) else {
       return None;
     };
     let pair = read_at(rd, at + 4i64 + 8i64 * (index as i64), 8i64);
@@ -715,7 +715,7 @@ pub function glibc_byte_classes(): Option[ByteClasses] {
   if codeset == "" {
     return None;
   }
-  let Ok(rd) = open_reader(f.path) else {
+  let Ok(rd) = filesystem.reader(f.path) else {
     return None;
   };
   let header = read_at(rd, f.base, 68i64);
@@ -1047,7 +1047,7 @@ function darwin_file(dirs: string[], file: string, ctype: bool): bool {
     if let Ok(st) = filesystem.metadata(path) {
       if !st.is_dir {
         if ctype {
-          let Ok(rd) = open_reader(path) else {
+          let Ok(rd) = filesystem.reader(path) else {
             continue;
           };
           let head = read_at(rd, 0i64, 40i64);
@@ -1121,7 +1121,7 @@ function read_at(rd: Reader, at: i64, n: i64): u8[] {
 // table holds the offset of its name in the file.
 function archive_locales(path: string): ArchiveLocale[] {
   let names: ArchiveLocale[] = [];
-  let Ok(rd) = open_reader(path) else {
+  let Ok(rd) = filesystem.reader(path) else {
     return names;
   };
   let head = read_at(rd, 0i64, 56i64);

@@ -225,6 +225,17 @@ pub function write_program(path: string, text: string): Result[(), IoError] {
   write_file_exec(path, text)
 }
 
+// Opens the file at `path` to read.
+pub function reader(path: string): Result[Reader, IoError] {
+  open_reader(path)
+}
+
+// Opens the file at `path` to write. A file that exists loses its bytes. A file
+// that does not exist starts empty.
+pub function writer(path: string): Result[Writer, IoError] {
+  open_writer(path)
+}
+
 // Opens the file at `path` to write after its end. A file that does not exist
 // starts empty.
 pub function appender(path: string): Result[Writer, IoError] {
