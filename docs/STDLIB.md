@@ -108,7 +108,8 @@ The `std/utf8` and `std/unicode` modules describe code-point and text operations
 `std/hyphen` finds the places where a word can break at the end of a line, from the hyphenation patterns of TeX.
 `hyphen.compile(patterns, exceptions)` and `hyphen.compile_tex(source)` make the patterns of a language.
 `p.breaks(word)` gives the byte offsets of the breaks, and `p.hyphenated(word, mark)` gives the word with a mark at each break.
-`std/hyphen/en_us` has the patterns of American English.
+`std/hyphen/en_us` has the patterns of American English, and `std/hyphen/en_gb` has those of British English.
+`da`, `de`, `es`, `fr`, `it`, `nl`, `pl`, `pt` and `uk` in the same directory have the patterns of nine more languages.
 
 `std/paragraph` breaks a paragraph into lines with the algorithm of TeX, which gives a cost to each possible line and finds the least total.
 A paragraph is a list of boxes, glue, penalties and hyphens, and `paragraph.lines(it, width, o)` gives the same lines as TeX.

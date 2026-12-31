@@ -1,5 +1,7 @@
-// Command hyphengen writes the hyphenation patterns of American English as
-// a Fern module, from the pattern file of Plain TeX.
+// Command hyphengen writes hyphenation patterns as Fern modules. With no
+// argument, it writes American English from the pattern file of Plain TeX.
+// With the path of the archive hyph-utf8.zip of CTAN, it writes the other
+// languages.
 package main
 
 import (
@@ -18,6 +20,13 @@ const (
 )
 
 func main() {
+	if len(os.Args) == 2 {
+		if err := writeLanguages(os.Args[1], "."); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	data, err := os.ReadFile(sourcePath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

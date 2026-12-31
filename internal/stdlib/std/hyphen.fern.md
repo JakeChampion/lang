@@ -1,6 +1,22 @@
 # Hyphenation
 
-This module finds the places where a word can break at the end of a line. It uses the patterns of TeX, which are available for many languages. `std/hyphen/en_us` has the patterns of American English.
+This module finds the places where a word can break at the end of a line. It uses the patterns of TeX, which are available for many languages. A module for each of these languages has its patterns:
+
+| Module | Language |
+|---|---|
+| `std/hyphen/da` | Danish |
+| `std/hyphen/de` | German |
+| `std/hyphen/en_gb` | British English |
+| `std/hyphen/en_us` | American English |
+| `std/hyphen/es` | Spanish |
+| `std/hyphen/fr` | French |
+| `std/hyphen/it` | Italian |
+| `std/hyphen/nl` | Dutch |
+| `std/hyphen/pl` | Polish |
+| `std/hyphen/pt` | Portuguese |
+| `std/hyphen/uk` | Ukrainian |
+
+The patterns are data of other authors. `licenses/hyphen/NOTICE.txt` has their names and their licences.
 
 ## Model
 
@@ -29,11 +45,11 @@ The module puts the patterns into a trie. Each node of the trie also has the lon
 - Two digits together in a pattern are an error. A pattern or an exception with no letter is an error.
 - A second pattern with the same letters replaces the first one, and a second exception replaces the first one.
 - A letter in upper case has the breaks of the letter in lower case. The module uses the case rules of Unicode that are the same for all languages.
-- A character that no pattern has is not a letter. A pattern is not found across such a character, so a digit, an apostrophe or a hyphen in a word stops the patterns. A program gives each part of a compound word to the module.
+- A character that no pattern has is not a letter. A pattern is not found across such a character, so a digit or a hyphen in a word stops the patterns. An apostrophe stops them also, but the patterns of French, Italian and Ukrainian have the apostrophe. A program gives each part of a compound word to the module.
 - An offset of a break is in bytes, and it is the start of a character.
 - A word that is not UTF-8 has no break.
 - `left` and `right` count characters, not bytes. A combining mark is one character.
-- `en_us.patterns()` compiles the patterns each time. Call it one time and keep the result.
+- The function `patterns()` of the module of a language compiles the patterns each time. Call it one time and keep the result. The least counts at the ends of a word are those of the language.
 - The module does not find the words of a text, and it does not know the language of a word.
 
 ## Executable example
