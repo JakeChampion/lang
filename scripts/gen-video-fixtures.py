@@ -64,7 +64,7 @@ def main():
     (ROOT / 'tests/stdlib/video_vectors.fern').write_text('\n'.join(out))
     configs = ['// Generated from FFmpeg AVC and HEVC records.',
                'pub struct Vector { hevc: bool, config: string, packet: string, argb: string }',
-               'pub function vectors(): Vector[] { return [']
+               'pub function vectors(): Vector[] {', '  [']
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         source = tmp / 'source.argb'
@@ -86,8 +86,8 @@ def main():
             packet = data[int(p['pos']):int(p['pos']) + int(p['size'])]
             argb = run('ffmpeg', '-v', 'error', '-i', str(output), '-f', 'rawvideo', '-pix_fmt', 'argb', '-')
             assert len(argb) == 16 * 16 * 4
-            configs.append(f'  Vector {{ hevc: {str(hevc).lower()}, config: "{config.hex()}", packet: "{packet.hex()}", argb: "{argb.hex()}" }},')
-    configs.extend([' ]; }', ''])
+            configs.append(f'    Vector {{ hevc: {str(hevc).lower()}, config: "{config.hex()}", packet: "{packet.hex()}", argb: "{argb.hex()}" }},')
+    configs.extend(['  ]', '}', ''])
     (ROOT / 'tests/stdlib/video_nal_vectors.fern').write_text('\n'.join(configs))
     compiler = os.environ.get('FERN') or run(str(ROOT / 'bootstrap/bootstrap.sh'), 'stage0').decode().strip()
     subprocess.run([compiler, '-fmt', '-w', str(ROOT / 'tests/stdlib/video_vectors.fern'),

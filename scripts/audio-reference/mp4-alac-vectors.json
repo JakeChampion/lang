@@ -1,5 +1,5 @@
 {
-  "ffmpeg": "ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers",
+  "ffmpeg": "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
   "pcm_reference": "Apple ALAC c38887c5c5e64a4b31108733bd79ca9b2496d987, frozen packet corpus",
   "clock_source": "Known packet counts, frame length, and independent decoded PCM extent",
   "channel_order": "Canonical ALAC WAVE order; FFmpeg back-surround order is normalized for 7 and 8 channels",

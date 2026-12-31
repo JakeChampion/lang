@@ -562,13 +562,13 @@ function int_constant(name: string, descriptor: string, n: i32): string {
 function object_struct(classes: classfile.Class[], c: classfile.Class, bound: string[]): string {
   let t = type_name(c.name);
   let out = "// A " + java_name(c.name) + ".\npub struct " + t + " { ref: usize }\n\n";
-  out += "pub function (x: " + t + ") is_null(): bool {\n  return x.ref == 0 as usize;\n}\n\n";
-  out += "pub function (x: " + t + ") object(): jni.Object {\n  return jni.Object { ref: x.ref };\n}\n\n";
-  out += "pub function (x: " + t + ") local(): jni.Local {\n  return jni.Local { ref: x.ref };\n}\n\n";
+  out += "pub function (x: " + t + ") is_null(): bool {\n  x.ref == 0 as usize\n}\n\n";
+  out += "pub function (x: " + t + ") object(): jni.Object {\n  jni.Object { ref: x.ref }\n}\n\n";
+  out += "pub function (x: " + t + ") local(): jni.Local {\n  jni.Local { ref: x.ref }\n}\n\n";
   for a in ancestors(classes, c) {
     if has(bound, a) {
       let p = type_name(a);
-      out += "pub function (x: " + t + ") as_" + snake(p) + "(): " + p + " {\n  return " + p + " { ref: x.ref };\n}\n\n";
+      out += "pub function (x: " + t + ") as_" + snake(p) + "(): " + p + " {\n  " + p + " { ref: x.ref }\n}\n\n";
     }
   }
   out
@@ -592,7 +592,7 @@ function class_struct(c: classfile.Class, members: Bound[]): string {
   if members.len() > 0 {
     out += "  let class = held.borrow();\n";
   }
-  out += finds + "  return Ok(" + t + "Class { " + values + " });\n}\n\n";
+  out += finds + "  Ok(" + t + "Class { " + values + " })\n}\n\n";
   out += "// Deletes the reference to the class. Do not use `c` after this call.\n";
   out + "pub function (c: " + t + "Class) release(e: jni.Env): () {\n  jni.delete_global_class(e, c.class);\n}\n\n"
 }
@@ -618,7 +618,7 @@ function has_function(t: string, m: Bound): string {
   if m.has.len() == 0 {
     return "";
   }
-  "// False when the device does not have the member of `" + m.name + "`.\npub function (c: " + t + "Class) " + m.has + "(): bool {\n  return c.id_" + m.name + ".is_some();\n}\n\n"
+  "// False when the device does not have the member of `" + m.name + "`.\npub function (c: " + t + "Class) " + m.has + "(): bool {\n  c.id_" + m.name + ".is_some()\n}\n\n"
 }
 
 function absent_lines(c: classfile.Class, m: Bound): string {
@@ -721,12 +721,12 @@ function call_start(m: Bound, t: classfile.Type): string {
 // The lines after the call: the check for an exception and the result.
 function ending(t: classfile.Type, bound: string[]): string {
   if t.dims == 0 && t.base == "V" {
-    return "  jni.check(e)?;\n  return Ok(());\n}\n\n";
+    return "  jni.check(e)?;\n  Ok(())\n}\n\n";
   }
   if is_string(t) {
-    return "  jni.check(e)?;\n  let text = jni.string_of(e, got);\n  jni.delete_local_ref(e, jni.Local { ref: got });\n  return Ok(text);\n}\n\n";
+    return "  jni.check(e)?;\n  let text = jni.string_of(e, got);\n  jni.delete_local_ref(e, jni.Local { ref: got });\n  Ok(text)\n}\n\n";
   }
-  "  jni.check(e)?;\n  return Ok(" + converted(t, bound) + ");\n}\n\n"
+  "  jni.check(e)?;\n  Ok(" + converted(t, bound) + ")\n}\n\n"
 }
 
 // The object or the class that the call of `m` is for.
@@ -808,7 +808,7 @@ function field_setter(c: classfile.Class, m: Bound, kind: classfile.Type, bound:
     let write = if m.is_static { "jni.write_static_field" } else { "jni.write_field" };
     out += "  " + write + "(e, " + slot.to_string() + ", " + dest + ", " + value + ");\n";
   }
-  out + "  return jni.check(e);\n}\n\n"
+  out + "  jni.check(e)\n}\n\n"
 }
 
 function field_function(c: classfile.Class, m: Bound, kind: classfile.Type, bound: string[]): string {
@@ -906,9 +906,9 @@ function all_classes(bound: string[]): string {
     names = names.append(name);
   }
   let out = "// The struct of IDs of each class of this module.\npub struct Classes { " + fields + " }\n\n";
-  out += "// `r`, after the deletion of the classes `made` if `r` is an error.\nfunction deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_class(e, class);\n    }\n  }\n  return r;\n}\n\n";
+  out += "// `r`, after the deletion of the classes `made` if `r` is an error.\nfunction deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_class(e, class);\n    }\n  }\n  r\n}\n\n";
   out += "// Makes the struct of IDs of each class. Call it one time, and call\n// `release` when the app does not call Java again. One lookup for each\n// class, and each one can fail.\n// fern-lint: allow cyclomatic-complexity\n";
-  out += "pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {\n  let made: jni.GlobalClass[] = [];\n" + makes + "  return Ok(Classes { " + values + " });\n}\n\n";
+  out += "pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {\n  let made: jni.GlobalClass[] = [];\n" + makes + "  Ok(Classes { " + values + " })\n}\n\n";
   out + "// Deletes the reference to each class. Do not use `c` after this call.\npub function (c: Classes) release(e: jni.Env): () {\n" + releases + "}\n\n"
 }
 
