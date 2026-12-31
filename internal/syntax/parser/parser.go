@@ -3859,7 +3859,7 @@ func (p *parser) peekTypeArgs(opener string) bool {
 		typeShaped = true
 	case next.Kind == lexer.Ident || isConstArgTok(next):
 		typeShaped = opener == "{"
-	case next.Kind == lexer.Punct && next.Text == "(":
+	case next.Kind == lexer.Punct && (next.Text == "(" || next.Text == "["):
 	default:
 		return false
 	}
@@ -3878,7 +3878,7 @@ func (p *parser) peekTypeArgs(opener string) bool {
 			named = append(named[:depth], p.tokens[j-1].Kind == lexer.Ident)
 			if j+1 < len(p.tokens) {
 				nt := p.tokens[j+1]
-				if (nt.Kind == lexer.Keyword && isTypeKeyword(nt.Text)) || (nt.Kind == lexer.Punct && nt.Text == "]") {
+				if (nt.Kind == lexer.Keyword && isTypeKeyword(nt.Text)) || (j > p.i+1 && nt.Kind == lexer.Punct && nt.Text == "]") {
 					typeShaped = true
 				}
 			}
