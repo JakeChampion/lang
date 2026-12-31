@@ -4,7 +4,9 @@ This module reads TrueType fonts and draws their glyphs as coverage maps.
 
 ## Model
 
-`parse` reads the tables of a font: the character map, the horizontal metrics, the outlines, the kerning of the GPOS table and of the `kern` table, and the GSUB and GDEF tables. A variable font holds one set of outlines and the changes that each axis, such as the weight, makes to them. `at_axis` gives the font at a value on one axis. `glyph` gives the glyph of a code point, and `advance` and `kerning` give the space between glyphs in font units. `render` scales the outline of a glyph to a size in pixels and gives the part of each pixel that the outline covers.
+`parse` reads the tables of a font: the character map, the horizontal metrics, the outlines, the kerning of the GPOS table and of the `kern` table, and the GSUB and GDEF tables. A variable font holds one set of outlines and the changes that each axis, such as the weight, makes to them. `at_axis` gives the font at a value on one axis.
+
+`glyph` gives the glyph of a code point. `only` gives the font with a part of its code points. `advance` and `kerning` give the space between glyphs in font units. `render` scales the outline of a glyph to a size in pixels and gives the part of each pixel that the outline covers.
 
 `render_color` draws a color glyph of the `COLR` table, with the colors of the `CPAL` table, as a color for each pixel. A glyph with no paint in `COLR` can have a color bitmap in the `CBDT` table or in the `sbix` table: a PNG image for one size or more. `render_color` draws that image.
 
@@ -568,6 +570,39 @@ pub function (f: Font) with_character_table(): Font {
     return Font { ...f, mapped: groups_table(b, f.cmap) };
   }
   Font { ...f, mapped: segments_table(b, f.cmap) }
+}
+
+// `f` with only the characters of `ranges` in its character map. A range
+// has its first and its last code point, and the ranges are in the order of
+// the code points with no overlap. A CSS font has such ranges in its
+// `unicode-range`. The new map is at the end of the bytes of the font.
+pub function (f: Font) only(ranges: (i32, i32)[]): Font {
+  let groups: u8[] = [];
+  let count = 0;
+  for (from, to) in ranges {
+    let start = -1;
+    let first = 0;
+    for cp in from..to + 2 {
+      let g = if cp <= to { f.glyph(cp) } else { 0 };
+      if start >= 0 && (g == 0 || g != first + cp - start) {
+        groups = with_u32(with_u32(with_u32(groups, start), cp - 1), first);
+        count += 1;
+        start = -1;
+      }
+      if start < 0 && g != 0 {
+        start = cp;
+        first = g;
+      }
+    }
+  }
+  // The header of a format 12 subtable: the format, the length, the
+  // language and the count of the groups.
+  let head = with_u32(with_u32(with_u32(with_u32([], 12 << 16), 16 + groups.len()), 0), count);
+  Font { ...f, data: f.data.concat(head).concat(groups), cmap: f.data.len(), cmap_format: 12, mapped: [] }
+}
+
+function with_u32(own b: u8[], v: i32): u8[] {
+  b.append((v >> 24) as u8).append((v >> 16) as u8).append((v >> 8) as u8).append(v as u8)
 }
 
 // The glyph of each code point below MAX_MAPPED in the groups of a format

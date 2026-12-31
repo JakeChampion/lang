@@ -647,6 +647,43 @@ function test_radial_shadings(): test.TestOutcome {
   ])
 }
 
+// The pattern with the shading `dict` in a fill of the page, and in 16 fills
+// that are one pixel wide. A row of pixels gets the same colours as the
+// pixels one at a time.
+function columns_agree(dict: string, state: string): test.TestOutcome {
+  let resources = "/Pattern << /P1 << /PatternType 2 /Shading " + dict + " >> >> /ExtGState << /G << /ca 0.5 >> >>";
+  let start = "1 0 0 rg 0 0 16 16 re f " + state + " /Pattern cs /P1 scn ";
+  let columns = "";
+  for x in 0..16 {
+    columns += f"{x} 0 1 16 re f ";
+  }
+  let Some(whole) = drawn(file_of(BOX, resources, start + "0 0 16 16 re f", []), 1.0, read.LIMIT) else {
+    return test.fail(dict + ": no picture");
+  };
+  let Some(parts) = drawn(file_of(BOX, resources, start + columns, []), 1.0, read.LIMIT) else {
+    return test.fail(dict + ": no picture of the columns");
+  };
+  let most = 0;
+  for i in 0..whole.rgba.len() {
+    most = most.max((whole.rgba[i] as i32 - parts.rgba[i] as i32).abs());
+  }
+  test.assert_true(most <= 2)
+}
+
+function test_shading_rows(): test.TestOutcome {
+  let outcomes: test.TestOutcome[] = [];
+  let shapes = ["2|/Coords [4 3 11 6]", "3|/Coords [8 8 0 8 8 7]", "3|/Coords [6 8 1 8 8 6]", "3|/Coords [4 8 1 12 8 3]"];
+  for shape in shapes {
+    let (kind, keys) = (if shape.starts_with("2") { 2 } else { 3 }, shape.split("|")[1]);
+    for ends in ["", " /Extend [true true]", " /Background [0.25]", " /Extend [true false] /Background [0.25]"] {
+      for state in ["", "/G gs"] {
+        outcomes = outcomes.append(columns_agree(shading(kind, keys + ends), state));
+      }
+    }
+  }
+  all_of(outcomes)
+}
+
 // A shading of a function of a point, the box and the background of a
 // shading, and a pattern with a shading.
 function test_shading_patterns(): test.TestOutcome {
@@ -2377,6 +2414,7 @@ function main(): i32 {
   r = r.it("colour spaces with inks", test_inks);
   r = r.it("shadings along a line", test_axial_shadings);
   r = r.it("shadings between two circles", test_radial_shadings);
+  r = r.it("rows of a shading", test_shading_rows);
   r = r.it("patterns with a shading", test_shading_patterns);
   r = r.it("shadings that paint nothing", test_bad_shadings);
   r = r.it("a mesh of triangles", test_mesh_triangles);

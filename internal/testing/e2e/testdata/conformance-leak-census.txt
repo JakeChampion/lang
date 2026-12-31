@@ -168,6 +168,7 @@ a_generic_function_takes_an_owned_callback_result 0
 a_generic_call_follows_the_literal_part_of_an_argument_local 0
 a_generic_call_in_a_composite_local_stays_open       0
 a_generic_call_in_a_part_follows_the_destination     0
+a_generic_call_of_a_literal_beside_a_float_takes_the_float 0
 a_generic_call_of_a_literal_variant_with_an_unbound_part_runs 0
 a_generic_call_of_an_open_method_result_follows_its_use 0
 a_generic_call_of_literals_takes_a_plain_parameter_type 0
@@ -847,6 +848,7 @@ fizzbuzz                                             0
 flat_array_of_usize_records                          0
 float_arith_ops                                      0
 float_bit_reinterpret                                0
+float_constants_fold_to_the_values_of_the_run        0
 float_negation_keeps_the_sign_of_zero                0
 float_pythagoras                                     0
 float_reduce_in_index_order                          0
