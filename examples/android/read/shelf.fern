@@ -1,11 +1,12 @@
-// The text that the app saves: the size of the text, and the place and
-// the bookmarks of each document that the person read.
+// The text that the app saves: the size of the text, the theme, and the
+// place and the bookmarks of each document that the person read.
 //
 // The text has one record on each line. The first word of a line tells
 // what the record is:
 //
 //   fern-read 1
 //   zoom 115
+//   theme dark
 //   book urn:uuid:1234
 //   at 2 7 789
 //   mark 2 7 789 The first words of the page
@@ -13,9 +14,12 @@
 //   note 2 7 789 7 812 The note of that highlight
 //
 // A `book` line starts a document, and the lines after it are for that
-// document. The document that the person read last is first.
+// document. The document that the person read last is first. The `theme`
+// line is `light` or `dark`, and a text with no such line is for the theme
+// of the system.
 //
 // The module has no Android code, so the host tests it.
+import "core/cmp";
 import "std/epub/page";
 import "std/option";
 import "std/result";
@@ -37,8 +41,26 @@ pub struct Light { spine: i32, range: book.Range, label: string, note: string }
 // order of the pages.
 pub struct Volume { id: string, place: book.Mark, marks: Bookmark[], lights: Light[] }
 
+// The colours that the person set: the theme of the system, or one theme
+// at all times.
+@derive(cmp.Eq)
+pub enum Look {
+  System,
+  Light,
+  Dark,
+}
+
+// The look after `k` when the person changes the theme.
+pub function next_look(k: Look): Look {
+  match k {
+    System => Light,
+    Light => Dark,
+    Dark => System,
+  }
+}
+
 // `zoom` is the size of the text in percent.
-pub struct Shelf { zoom: i32, volumes: Volume[] }
+pub struct Shelf { zoom: i32, look: Look, volumes: Volume[] }
 
 const HEAD: string = "fern-read 1";
 
@@ -55,7 +77,7 @@ pub function start(): book.Mark {
 }
 
 pub function empty(): Shelf {
-  Shelf { zoom: 100, volumes: [] }
+  Shelf { zoom: 100, look: System, volumes: [] }
 }
 
 // True when the place `a` is before the place `b` in a document.
@@ -161,6 +183,23 @@ function (v: Volume) with_line(kind: string, rest: string): Volume {
   v.with_light(kind, mark, label)
 }
 
+// The look that a `theme` line names.
+function look_of(name: string): Look {
+  if name == "light" {
+    return Light;
+  }
+  if name == "dark" { Dark } else { System }
+}
+
+// The `theme` line for the look, or "" for the theme of the system.
+function look_line(k: Look): string {
+  match k {
+    System => "",
+    Light => "theme light\n",
+    Dark => "theme dark\n",
+  }
+}
+
 // The shelf of a saved text. A text that this module did not write is an
 // empty shelf, and a line that the module does not know is left out.
 pub function parse(text: string): Shelf {
@@ -174,6 +213,8 @@ pub function parse(text: string): Shelf {
     let n = out.volumes.len();
     if kind == "zoom" {
       out = Shelf { ...out, zoom: rest.parse[i32]().unwrap_or(out.zoom) };
+    } else if kind == "theme" {
+      out = Shelf { ...out, look: look_of(rest) };
     } else if kind == "book" && rest != "" && n < MOST_VOLUMES {
       out = Shelf { ...out, volumes: out.volumes.append(Volume { id: rest.to_owned(), place: start(), marks: [], lights: [] }) };
     } else if n > 0 {
@@ -189,7 +230,7 @@ function numbers(m: book.Mark): string {
 
 // The text of the shelf, which `parse` reads.
 pub function (s: Shelf) text(): string {
-  let out = f"{HEAD}\nzoom {s.zoom}\n";
+  let out = f"{HEAD}\nzoom {s.zoom}\n{look_line(s.look)}";
   for v in s.volumes {
     out += "book " + v.id + "\nat " + numbers(v.place) + "\n";
     for b in v.marks {

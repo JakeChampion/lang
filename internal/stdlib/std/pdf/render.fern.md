@@ -3815,7 +3815,7 @@ struct Source {
 
 // A shading that the content named `name`, and its last ramp. `pattern`
 // is true for the name of a pattern.
-struct Kept { pattern: bool, name: string, source: Source, ramp: u8[] }
+struct Kept { pattern: bool, name: string, source: Source, ramp: i32[] }
 
 // A shading for a paint. The parts with no comment are those of its
 // source.
@@ -3831,9 +3831,10 @@ struct Shade {
   numbers: f64[],
   before: bool,
   after: bool,
-  // 3 bytes for each colour of a line or of two circles, and the index
-  // of the last colour. The ramp has that colour two times.
-  ramp: u8[],
+  // The colours of a line or of two circles as pixels, and the index of
+  // the last colour. The ramp has that colour two times, and then the
+  // pixel of the ground two times.
+  ramp: i32[],
   last: f64,
   functions: func.Function[],
   space: Space,
@@ -4044,14 +4045,22 @@ function colours_for(s: Source, to: vector.Matrix): i32 {
   length as i32 + 2
 }
 
+// The colour `c` as a pixel. The low byte is the red, and the green, the
+// blue and the alpha come after it. The alpha is 0 for no colour.
+function pixel_of(c: raster.Color): i32 {
+  if c.none { 0 } else { c.r | c.g << 8 | c.b << 16 | 255 << 24 }
+}
+
 // The ramp of `n` colours of the source `s`. The ramp has its last colour
-// two times, thus each colour has a colour after it.
-function ramp_of(s: Source, n: i32): u8[] {
-  let out = __alloc_u8(3 * n + 3);
+// two times, thus each colour has a colour after it. The last 2 pixels are
+// the ground.
+function ramp_of(s: Source, n: i32): i32[] {
+  let ground = pixel_of(s.ground);
+  let out = __alloc_i32(n + 3).with(n + 1, ground).with(n + 2, ground);
   let last = (n - 1) as f64;
   for i in 0..n + 1 {
     let c = color_in(s.space, values_of(s.functions, [s.from + (s.to - s.from) * (i.min(n - 1) as f64) / last]));
-    out = out.with(3 * i, c.r as u8).with(3 * i + 1, c.g as u8).with(3 * i + 2, c.b as u8);
+    out = out.with(i, pixel_of(c));
   }
   out
 }
@@ -4072,7 +4081,7 @@ function line_of(c: f64[], back: vector.Matrix): f64[] {
 // The shading of the source `s` with the ramp `ramp`, when `to` takes
 // the space of the shading to pixels. The result is empty for a matrix
 // with no inverse, and for a line with its two points at the same place.
-function placed(s: Source, to: vector.Matrix, ramp: u8[]): Shade[] {
+function placed(s: Source, to: vector.Matrix, ramp: i32[]): Shade[] {
   let whole = if s.kind == Plane { s.inner.then(to) } else { to };
   let Some(back) = whole.inverse() else {
     return [];
@@ -4089,7 +4098,7 @@ function placed(s: Source, to: vector.Matrix, ramp: u8[]): Shade[] {
     before: s.before,
     after: s.after,
     ramp: ramp,
-    last: (ramp.len() / 3 - 2) as f64,
+    last: (ramp.len() - 4) as f64,
     functions: s.functions,
     space: s.space,
     box: s.box,
@@ -4124,7 +4133,7 @@ function (s: Shade) circled(t: f64): f64 {
 
 // The parameter of the point (u, v) between the two circles of `s`.
 function (s: Shade) around(u: f64, v: f64): f64 {
-  let (first, second) = raster.circles(s.numbers, u, v);
+  let (first, second) = raster.rings(s.numbers).at(u, v);
   let large = s.circled(first);
   if large >= 0.0 { large } else { s.circled(second) }
 }
@@ -4137,13 +4146,14 @@ function (s: Shade) ramped(t: f64): raster.Color {
     return s.ground;
   }
   let place = (t * s.last * 256.0) as i32;
-  let i = 3 * (place >> 8);
+  let p = s.ramp[place >> 8];
+  let q = s.ramp[(place >> 8) + 1];
   let more = place & 255;
   let less = 256 - more;
   raster.Color {
-    r: s.ramp[i] as i32 * less + s.ramp[i + 3] as i32 * more + 128 >> 8,
-    g: s.ramp[i + 1] as i32 * less + s.ramp[i + 4] as i32 * more + 128 >> 8,
-    b: s.ramp[i + 2] as i32 * less + s.ramp[i + 5] as i32 * more + 128 >> 8,
+    r: (p & 255) * less + (q & 255) * more + 128 >> 8,
+    g: (p >> 8 & 255) * less + (q >> 8 & 255) * more + 128 >> 8,
+    b: (p >> 16 & 255) * less + (q >> 16 & 255) * more + 128 >> 8,
     none: false,
   }
 }
@@ -4193,10 +4203,98 @@ function field_pixels(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip, 
   out
 }
 
+// The pixels of a row of a shading. The count of the pixels is a multiple
+// of 4. A pixel is between a pixel of `low` and a pixel of `high`, and
+// each byte of `part` is the part of `high` from 0 to 255.
+struct Between { low: u8[], high: u8[], part: u8[] }
+
+// `b` with the 4 pixels of `s` for the parameters `t` from the pixel `col`.
+@inline
+function (own b: Between) four(s: Shade, col: i32, t: f32x4): Between {
+  let zero = __f32x4_splat(0.0f32);
+  let one = __f32x4_splat(1.0f32);
+  let outside = __f32x4_splat((256.0 * (s.last + 2.0)) as f32);
+  let at = __f32x4_min(__f32x4_max(t, zero), one) * __f32x4_splat((256.0 * s.last) as f32);
+  if !s.before {
+    at = __f32x4_select(outside, at, __f32x4_lt(t, zero));
+  }
+  if !s.after {
+    at = __f32x4_select(outside, at, __f32x4_lt(one, t));
+  }
+  let k = __f32x4_to_i32(at);
+  let i = __i32x4_shr(k, 8);
+  let (a, c, d, e) = (__i32x4_lane(i, 0), __i32x4_lane(i, 1), __i32x4_lane(i, 2), __i32x4_lane(i, 3));
+  let more = __i32x4_and(k, __i32x4_splat(255)) * __i32x4_splat(16843009);
+  let Between { low, high, part } = b;
+  Between {
+    low: __i32x4_with(low, 4 * col, __i32x4_of(s.ramp[a], s.ramp[c], s.ramp[d], s.ramp[e])),
+    high: __i32x4_with(high, 4 * col, __i32x4_of(s.ramp[a + 1], s.ramp[c + 1], s.ramp[d + 1], s.ramp[e + 1])),
+    part: __i32x4_with(part, 4 * col, more),
+  }
+}
+
+// `b` with the row of the pixels of the line `s` from the pixel (x, y).
+function (own b: Between) line_row(s: Shade, x: i32, y: i32): Between {
+  let step = s.numbers[1];
+  let start = s.numbers[0] + step * (x as f64 + 0.5) + s.numbers[2] * (y as f64 + 0.5);
+  let more = __f32x4_of(0.0f32, step as f32, (2.0 * step) as f32, (3.0 * step) as f32);
+  for i in 0..b.low.len() / 16 {
+    b = b.four(s, 4 * i, __f32x4_splat((start + step * ((4 * i) as f64)) as f32) + more);
+  }
+  b
+}
+
+// `b` with the row of the pixels of `s` from the pixel (x, y). The circles
+// `r` of `s` are nested.
+function (own b: Between) circle_row(s: Shade, r: raster.Rings, x: i32, y: i32): Between {
+  let m = s.back;
+  let (u, v) = m.apply(x as f64 + 0.5, y as f64 + 0.5);
+  for i in 0..b.low.len() / 16 {
+    let at = (4 * i) as f64;
+    b = b.four(s, 4 * i, r.four(u + m.a * at, v + m.b * at, m.a, m.b));
+  }
+  b
+}
+
+// `out` with the pixels of `b`.
+function (b: Between) mixed(own out: u8[]): u8[] {
+  let whole = __u16x8_splat(256);
+  let half = __u16x8_splat(128);
+  for i in 0..out.len() / 16 {
+    let low = __u8x16_load_view(b.low, 16 * i);
+    let high = __u8x16_load_view(b.high, 16 * i);
+    let part = __u8x16_load_view(b.part, 16 * i);
+    let p = __u8x16_widen_lo(part);
+    let q = __u8x16_widen_hi(part);
+    let one = __u16x8_shr(__u8x16_widen_lo(low) * (whole - p) + __u8x16_widen_lo(high) * p + half, 8);
+    let two = __u16x8_shr(__u8x16_widen_hi(low) * (whole - q) + __u8x16_widen_hi(high) * q + half, 8);
+    out = __u8x16_with(out, 16 * i, __u16x8_narrow(one, two));
+  }
+  out
+}
+
+// `out` with the shading `s`, a line or nested circles, over the pixels of
+// the mask `m`.
+function shaded_rows(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip, s: Shade, alpha: i32): u8[] {
+  let bytes = (4 * m.width + 15) / 16 * 16;
+  let b = Between { low: __alloc_u8(bytes), high: __alloc_u8(bytes), part: __alloc_u8(bytes) };
+  let colours = __alloc_u8(bytes);
+  for row in 0..m.height {
+    let y = m.top + row;
+    b = if s.kind == Axial { b.line_row(s, m.left, y) } else { b.circle_row(s, raster.rings(s.numbers), m.left, y) };
+    colours = b.mixed(colours);
+    out = raster.row_painted(out, w, m, row, colours, clip, alpha);
+  }
+  out
+}
+
 // `out` with the shading `s` over the pixels of the mask `m`, which is
 // in the rectangle of `clip`. The picture has `w` pixels in a row. The
 // shading is not a mesh.
 function shaded_pixels(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip, s: Shade, alpha: i32): u8[] {
+  if s.kind == Axial || s.kind == Radial && raster.rings(s.numbers).nested() {
+    return shaded_rows(out, w, m, clip, s, alpha);
+  }
   for row in 0..m.height {
     let y = m.top + row;
     for col in 0..m.width {
@@ -4319,8 +4417,8 @@ function (own r: Run) with_shade(d: read.Document, pattern: bool, name: string):
   let s = sources[0];
   let to = if pattern { s.outer.then(spent.scope.base) } else { spent.g.matrix };
   let n = colours_for(s, to);
-  let old: u8[] = if at >= 0 { spent.scope.kept[at].ramp } else { [] };
-  let fresh = n > 0 && old.len() != 3 * n + 3;
+  let old: i32[] = if at >= 0 { spent.scope.kept[at].ramp } else { [] };
+  let fresh = n > 0 && old.len() != n + 3;
   let work = if fresh { s.work * (n as i64) } else { 0i64 };
   if work > spent.budget {
     return (Run { ...spent, budget: spent.budget - work }, []);

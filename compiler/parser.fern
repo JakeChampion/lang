@@ -3720,6 +3720,15 @@ function finish_branch_body(leading: ast.Stmt[], have_tail: bool, tail: ast.Expr
   (leading.append(astbuild.s_return(dead)), true)
 }
 
+// The position of the value that the local st takes. The block that reads the
+// local has this position, because its outer block has the one of the `match`.
+function bound_value_position(st: ast.Stmt): (i32, i32) {
+  let ast.StmtVar(v) = st else {
+    return (0, 0);
+  };
+  (ast.expr_line(v.init), ast.expr_col(v.init))
+}
+
 function value_chain_expr(chain: IfChain, origin: ast.LambdaOrigin, line: i32, col: i32): ast.Expr {
   let params: ast.ParamDecl[] = [];
   let args: ast.Expr[] = [];
@@ -3728,7 +3737,8 @@ function value_chain_expr(chain: IfChain, origin: ast.LambdaOrigin, line: i32, c
     body = [astbuild.s_var(chain.value_local, "", value_placeholder()), chain.stmt, astbuild.s_return(astbuild.e_ident_at(chain.value_local, line, col))];
   }
   if chain.scrut_bind.len() > 0 {
-    let inner = astbuild.e_call(astbuild.e_lambda_origin(params, "", body, origin), args);
+    let (at_line, at_col) = bound_value_position(chain.scrut_bind[0]);
+    let inner = astbuild.e_call_at(astbuild.e_lambda_origin(params, "", body, origin), args, at_line, at_col);
     body = [chain.scrut_bind[0], astbuild.s_return(inner)];
   }
   astbuild.e_call_at(astbuild.e_lambda_origin(params, "", body, origin), args, line, col)

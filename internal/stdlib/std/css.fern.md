@@ -44,7 +44,7 @@ The style sheet keeps its text and three arrays of numbers. A rule, a declaratio
 - An `@namespace` rule gives a prefix to the selectors after it. A type selector without a prefix matches the elements of the default namespace. When the style sheet declares no default namespace, it matches the elements of each namespace.
 - An `@import` rule is a rule only before each other rule, and an `@namespace` rule only before each rule that is not `@import`. `@charset` is not a rule. The module does not open the file of an `@import` rule.
 - `rules` and `rules_in` give the rules in the blocks of `@media` and `@supports` rules, and they do not decide if their conditions are true. `active` does. The declarations of `@font-face` and `@page` rules are declarations as those of a style rule. The block of a different at-rule is not read.
-- `font_face` reads four descriptors of an `@font-face` rule. It does not read `unicode-range`, `font-stretch`, `font-display` and the descriptors of font features. The `tech()` hint of a source is not in the result.
+- `font_face` reads five descriptors of an `@font-face` rule. It does not read `font-stretch`, `font-display` and the descriptors of font features. The `tech()` hint of a source is not in the result.
 - In the argument of `:nth-child()` and the three pseudo-classes like it, a comment is white space.
 - A backslash before a line end is not an escape. A value keeps the line end after such a backslash, also at the end of the value. The value thus reads again as it is before other text, such as `!important`.
 - A media query follows Media Queries Level 4. It has the media types, `not` and `only`, and the conditions with `not`, `and` and `or`. A feature has a value or a range, such as `(400px <= width < 50em)`. A query that is not correct is false, and the other queries of its list keep their values.
@@ -4546,7 +4546,7 @@ pub function color(text: string): Option[Color] {
 }
 ```
 
-An `@font-face` rule gives a font file to a family name. `font_face` reads the descriptors that a program needs to find the file: `font-family`, `font-weight`, `font-style` and `src`.
+An `@font-face` rule gives a font file to a family name. `font_face` reads the descriptors that a program needs to find the file: `font-family`, `font-weight`, `font-style`, `src` and `unicode-range`.
 
 ```fern
 <<values>>=
@@ -4557,8 +4557,11 @@ pub struct FontSource { url: string, format: string, local: string }
 
 // The descriptors of an `@font-face` rule: the family, the lightest and
 // the heaviest weight, and the sources in the order of the rule.
-// `italic` is true for the styles `italic` and `oblique`.
-pub struct FontFace { family: string, lightest: i32, heaviest: i32, italic: bool, sources: FontSource[] }
+// `italic` is true for the styles `italic` and `oblique`. `ranges` has
+// the first and the last code point of each range of `unicode-range` in
+// the order of the code points, with no overlap. With no such descriptor
+// it is empty, and the font is for all characters.
+pub struct FontFace { family: string, lightest: i32, heaviest: i32, italic: bool, sources: FontSource[], ranges: (i32, i32)[] }
 
 // The family name that all of `value` is: the text of one string, or
 // names with one space between two names. "" for a different value.
@@ -4668,6 +4671,53 @@ function sources_of(value: string): FontSource[] {
   out
 }
 
+const LAST_CODE_POINT: i32 = 0x10FFFF;
+
+// The number of the one to six hexadecimal digits of `s`, with `digit`
+// for each `?` at its end. -1 for a different text.
+function code_point(s: string, digit: string): i32 {
+  let all = s.replace("?", digit);
+  if s.len() > 6 || s.trim_end_matches("?").contains("?") || !all.is_hex_string() {
+    return -1;
+  }
+  all.parse_radix[i32](16).unwrap_or(-1)
+}
+
+// The first and the last code point of one range of `unicode-range`, such
+// as U+26, U+0-7F and U+4??. None for a different text.
+function code_range(item: string): Option[(i32, i32)] {
+  let rest = item.trim().to_ascii_upper().strip_prefix("U+")?;
+  let (a, b) = rest.split_once("-").unwrap_or((rest, rest));
+  if a.len() != rest.len() && rest.contains("?") {
+    return None;
+  }
+  let (from, to) = (code_point(a, "0"), code_point(b, "F"));
+  if from < 0 || to < from || to > LAST_CODE_POINT { None } else { Some((from, to)) }
+}
+
+// The ranges of the `unicode-range` descriptor `value` in the order of
+// the code points, with no overlap. Empty for a value that is not
+// correct, as for no descriptor.
+function code_ranges(value: string): (i32, i32)[] {
+  let all: (i32, i32)[] = [];
+  for item in value.split(",") {
+    let Some(r) = code_range(item) else {
+      return [];
+    };
+    all = all.append(r);
+  }
+  let out: (i32, i32)[] = [];
+  for r in cmp.sort_by(all, (a: (i32, i32), b: (i32, i32)): i32 => a.0 - b.0) {
+    let n = out.len();
+    if n > 0 && r.0 <= out[n - 1].1 + 1 {
+      out = out.with(n - 1, (out[n - 1].0, out[n - 1].1.max(r.1)));
+    } else {
+      out = out.append(r);
+    }
+  }
+  out
+}
+
 // The descriptors of the `@font-face` rule `r`. None for a different
 // rule, and for a rule with no family or with no source, which gives no
 // font. A later descriptor replaces an earlier one with the same name. A
@@ -4676,7 +4726,7 @@ pub function (s: Stylesheet) font_face(r: i32): Option[FontFace] {
   if s.kind(r) != FontFace {
     return None;
   }
-  let face = FontFace { family: "", lightest: 400, heaviest: 400, italic: false, sources: [] };
+  let face = FontFace { family: "", lightest: 400, heaviest: 400, italic: false, sources: [], ranges: [] };
   for d in s.declarations(r) {
     if d.name == "font-family" {
       face = FontFace { ...face, family: family_name(d.value) };
@@ -4688,6 +4738,8 @@ pub function (s: Stylesheet) font_face(r: i32): Option[FontFace] {
       face = FontFace { ...face, italic: word == "italic" || word == "oblique" };
     } else if d.name == "src" {
       face = FontFace { ...face, sources: sources_of(d.value) };
+    } else if d.name == "unicode-range" {
+      face = FontFace { ...face, ranges: code_ranges(d.value) };
     }
   }
   if face.family == "" || face.sources.len() == 0 { None } else { Some(face) }

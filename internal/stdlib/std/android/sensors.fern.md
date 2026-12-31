@@ -152,7 +152,7 @@ function manager_of(ctx: usize): usize {
       return 0 as usize;
     };
     defer c.release(e);
-    let activity = bindings.Context { ref: android.activity_object(ctx) };
+    let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
     let Ok(name) = c.get_package_name(e, activity) else {
       return 0 as usize;
     };

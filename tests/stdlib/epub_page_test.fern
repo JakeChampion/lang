@@ -220,6 +220,33 @@ function test_weights(): test.TestOutcome {
   ])
 }
 
+// The family `s` has the plain font for a part of the characters, and the
+// rich font for a different part. A character that the two fonts have
+// gets the last one of the table. The font with the space gives the
+// height of the line.
+function split(plain_part: (i32, i32)[], rich_part: (i32, i32)[]): page.Fonts {
+  let f = page.fonts();
+  let Some(plain) = page_checks.font_of(typeset_vectors.plain_font()) else {
+    return f;
+  };
+  let Some(rich) = page_checks.font_of(typeset_vectors.rich_font()) else {
+    return f;
+  };
+  f.add("s", 400, false, plain.only(plain_part)).add("s", 400, false, rich.only(rich_part))
+}
+
+function test_split_family(): test.TestOutcome {
+  let half = split([(0, 97)], [(98, 200)]);
+  let both = split([(0, 200)], [(98, 98)]);
+  let none = split([(98, 98)], [(99, 99)]);
+  all_of([
+    test.assert_eq(ink_in(half, "", "<p>abab</p>", 0), "p0,16 r10,16 p20,16 r30,16 "),
+    test.assert_eq(ink_in(both, "", "<p>abc</p>", 0), "p0,16 r10,16 p20,16 "),
+    test.assert_eq(ink_in(none, "", "<p>ab</p>", 0), "r0,19 p10,19 "),
+    test.assert_eq(f"{half.outline("ab", "s", 400, false, 0.0, false).width}", "1"),
+  ])
+}
+
 // The width of a text in ems. A letter of the plain font has one half of an
 // em, and a space has one quarter.
 function outlined(text: string, family: string, spacing: f64, rtl: bool): string {
@@ -816,6 +843,7 @@ function main(): i32 {
   r = r.it("rows that stay on one page", test_kept);
   r = r.it("the family of a text", test_families);
   r = r.it("the weight and the slope of a font", test_weights);
+  r = r.it("a family with some fonts for its characters", test_split_family);
   r = r.it("the outline of a text", test_outline);
   r = r.it("the glyphs of a row", test_ink);
   r = r.it("the parts of a row", test_spans);

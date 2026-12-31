@@ -500,6 +500,20 @@ function test_character_table_of_groups(): test.TestOutcome {
   test.assert_eq(got + " " + table_report(font_of_cmap(true, far), 0, 300) + " " + glyphs_of(font_of_cmap(true, sub), [65, 70, 12290, 12291, 128513]), "0 12291 0 12291 0 12291 0 71 5,10,32,0,21")
 }
 
+// The font with a part of its characters keeps the glyph of each one, and
+// it has no glyph for the others. The other glyphs of the font stay.
+function test_only(): test.TestOutcome {
+  let fonts = [font_of_cmap(false, segments([65, 70, 65476, 0, 100, 102, 1, 4, 65535, 65535, 1, 0], [9, 0, 11])), font_of_cmap(true, groups([65, 70, 5, 100, 102, 10, 128512, 128513, 20]))];
+  let out = "";
+  for font in fonts {
+    let cps = [65, 66, 67, 69, 70, 100, 101, 102, 128512, 128513];
+    out += glyphs_of(font.map((f: truetype.Font) => f.only([(0, 65), (67, 69), (102, 200), (128513, 1114111)])), cps) + " ";
+    out += glyphs_of(font.map((f: truetype.Font) => f.only([])), cps) + " ";
+    out += table_report(font.map((f: truetype.Font) => f.only([(66, 69)])), 0, 300) + "|";
+  }
+  test.assert_eq(out, "5,0,7,9,0,0,0,12,0,0 0,0,0,0,0,0,0,0,0,0 0 70|5,0,7,9,0,0,0,12,0,21 0,0,0,0,0,0,0,0,0,0 0 70|")
+}
+
 // A character map that the search can read in two ways gives no table:
 // segments or groups that are not in order, a group whose glyphs are not in
 // 16 bits, and a group whose first glyph is not in 31 bits. The glyphs stay
@@ -759,6 +773,7 @@ function main(): i32 {
   r = r.it("a count of groups past the end of the font", test_group_count_past_the_font);
   r = r.it("the character table of a format 4 subtable gives the glyphs of the search", test_character_table_of_segments);
   r = r.it("the character table of a format 12 subtable gives the glyphs of the search", test_character_table_of_groups);
+  r = r.it("a font with a part of its characters", test_only);
   r = r.it("a character map with two readings gives no table", test_character_table_refuses);
   r = r.it("a shaper of a font with a glyph above 16 bits", test_shaper_of_a_glyph_above_16_bits);
   r = r.it("lines that cross the bitmap many times", test_lines_cross_the_bitmap);

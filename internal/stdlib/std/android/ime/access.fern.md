@@ -59,7 +59,7 @@ pub function publish(ctx: usize, class_name: string, items: android.AccessItem[]
 // The getAccessibilityNodeProvider of the view. It is 0, which is null,
 // before the first items.
 pub function provider(e: jni.Env, view: usize): usize {
-  android.tree_provider(ime.tree_of(e, view), e).ref
+  android.tree_provider(ime.tree_of(e, view), e).raw()
 }
 
 // The onHoverEvent of the view, with its MotionEvent.
@@ -76,12 +76,12 @@ The service calls these methods on the main thread.
 <<the nodes>>=
 @jni("dev.fern.android.KeyTree extends android.view.accessibility.AccessibilityNodeProvider", "android.view.accessibility.AccessibilityNodeInfo createAccessibilityNodeInfo(int)")
 pub function node(e: jni.Env, thiz: usize, id: i32): usize {
-  android.item_node(ime.tree_of(e, thiz), e, id).ref
+  android.item_node(ime.tree_of(e, thiz), e, id).raw()
 }
 
 @jni("dev.fern.android.KeyTree", "android.view.accessibility.AccessibilityNodeInfo findFocus(int)")
 pub function focus(e: jni.Env, thiz: usize, kind: i32): usize {
-  android.focused_node(ime.tree_of(e, thiz), e, kind).ref
+  android.focused_node(ime.tree_of(e, thiz), e, kind).raw()
 }
 
 @jni("dev.fern.android.KeyTree", "boolean performAction(int, int, android.os.Bundle)")

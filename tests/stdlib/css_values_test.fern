@@ -366,9 +366,9 @@ function check_value(input: u8[]): test.TestOutcome {
 // True when `text`, as the weight and as the sources of an `@font-face`
 // rule, gives a face that is not correct. A correct face has weights
 // from 1 to 1000 in order. Each of its sources has a URL or a local
-// name, and not the two.
+// name, and not the two. The ranges of its characters are in order.
 function wrong_face(text: string): bool {
-  let sheet = css.parse("@font-face { font-family: a; font-weight: " + text + "; src: " + text + " }");
+  let sheet = css.parse("@font-face { font-family: a; font-weight: " + text + "; src: " + text + "; unicode-range: " + text + " }");
   for r in sheet.rules() {
     let Some(f) = sheet.font_face(r) else {
       continue;
@@ -380,6 +380,13 @@ function wrong_face(text: string): bool {
       if s.url == "" == (s.local == "") {
         return true;
       }
+    }
+    let last = -2;
+    for (from, to) in f.ranges {
+      if from <= last + 1 || to < from || to > 0x10FFFF {
+        return true;
+      }
+      last = to;
     }
   }
   false
@@ -403,6 +410,40 @@ function faces(text: string): string {
     out += "|";
   }
   out
+}
+
+// The ranges of a face with the `unicode-range` descriptor `value`.
+function ranges(value: string): string {
+  let sheet = css.parse("@font-face { font-family: a; src: url(a.ttf); unicode-range: " + value + " }");
+  let out = "";
+  for r in sheet.rules() {
+    let Some(f) = sheet.font_face(r) else {
+      return "no face";
+    };
+    for (from, to) in f.ranges {
+      out += f"{from}-{to} ";
+    }
+  }
+  out
+}
+
+function test_unicode_range(): test.TestOutcome {
+  all_of([
+    test.assert_eq(ranges("U+26"), "38-38 "),
+    test.assert_eq(ranges("u+0-7f, U+0025-00FF"), "0-255 "),
+    test.assert_eq(ranges("U+4??, U+100-1ff ,U+0"), "0-0 256-511 1024-1279 "),
+    test.assert_eq(ranges("U+30-39, U+20-2f, U+22"), "32-57 "),
+    test.assert_eq(ranges("U+10FFFF, U+??"), "0-255 1114111-1114111 "),
+    test.assert_eq(ranges("U+110000"), ""),
+    test.assert_eq(ranges("U+20, U+30-20"), ""),
+    test.assert_eq(ranges("U+1234567"), ""),
+    test.assert_eq(ranges("U+4?1"), ""),
+    test.assert_eq(ranges("U+4??-5??"), ""),
+    test.assert_eq(ranges("U+"), ""),
+    test.assert_eq(ranges("U+-20"), ""),
+    test.assert_eq(ranges("41"), ""),
+    test.assert_eq(ranges(""), ""),
+  ])
 }
 
 function test_font_faces(): test.TestOutcome {
@@ -438,6 +479,7 @@ function main(): i32 {
   r = r.it("background", test_background);
   r = r.it("other declarations and wide values", test_other_declarations);
   r = r.it("the descriptors of a font face", test_font_faces);
+  r = r.it("the characters of a font face", test_unicode_range);
   let seeds = ["url(a.woff) format(\"woff\"), local(A B)".bytes(), "100 900".bytes(), "rgb(1, 2, 3)".bytes(), "hsla(120deg 100% 50% / .5)".bytes(), "#abcdef12".bytes(), "RebeccaPurple".bytes(), "-12.5e-3vmin".bytes(), "50%".bytes(), "1px solid rgb(1, 2, 3)".bytes(), "italic bold 12px/1.5 'A B', serif".bytes(), "url(a.png) no-repeat #fff left top".bytes(), "hsl(120 100% 50% / .5) -1.5e3em 50%".bytes(), "square inside none url(x) , / var(--x) calc(1px + 2em)".bytes()];
   r = r.fuzz("each text is a value", seeds, fuzz.DEFAULT_ITERATIONS, check_value);
   r.finish()

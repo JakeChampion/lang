@@ -47,14 +47,14 @@ function labels(marks: shelf.Bookmark[]): string {
 function test_round_trip(): test.TestOutcome {
   let first = shelf.Volume { id: "urn:one", place: at(2, 7, 789), marks: [marked(0, 3, 0, "The first words"), marked(2, 0, 5, "mark 1 2 3")], lights: [lighted(1, 2, 3, 4, 5, "some words")] };
   let second = shelf.Volume { id: "pdf 12 a b", place: at(4, 0, 0), marks: [], lights: [] };
-  let s = shelf.Shelf { zoom: 115, volumes: [first, second] };
+  let s = shelf.Shelf { zoom: 115, look: shelf.Dark, volumes: [first, second] };
   let text = s.text();
   let again = shelf.parse(text);
   let Some(v) = again.volume("urn:one") else {
     return test.fail("no document");
   };
   all_of([
-    test.assert_eq(text, "fern-read 1\nzoom 115\nbook urn:one\nat 2 7 789\nmark 0 3 0 The first words\nmark 2 0 5 mark 1 2 3\nlight 1 2 3 4 5 some words\nbook pdf 12 a b\nat 4 0 0\n"),
+    test.assert_eq(text, "fern-read 1\nzoom 115\ntheme dark\nbook urn:one\nat 2 7 789\nmark 0 3 0 The first words\nmark 2 0 5 mark 1 2 3\nlight 1 2 3 4 5 some words\nbook pdf 12 a b\nat 4 0 0\n"),
     test.assert_eq(again.text(), text),
     test.assert_eq(f"{again.zoom} {again.volumes.len()} {v.place.spine} {v.place.place.block} {v.place.place.at}", "115 2 2 7 789"),
     test.assert_eq(labels(v.marks), "The first words|mark 1 2 3|"),
@@ -66,7 +66,7 @@ function test_round_trip(): test.TestOutcome {
 // A text that the module did not write is an empty shelf. A line that
 // the module does not know is left out, and the other lines stay.
 function test_faults(): test.TestOutcome {
-  let odd = shelf.parse("fern-read 1\nzoom big\nat 1 2 3\nbook b\nat 1 x 3\nmark 1 2\nmark 3 4 5\nfuture 9\nmark 1 1 1 one\n\nbook \nat 9 9 9\n");
+  let odd = shelf.parse("fern-read 1\nzoom big\ntheme pink\nat 1 2 3\nbook b\nat 1 x 3\nmark 1 2\nmark 3 4 5\nfuture 9\nmark 1 1 1 one\n\nbook \nat 9 9 9\n");
   let Some(v) = odd.volume("b") else {
     return test.fail("no document");
   };
@@ -74,6 +74,8 @@ function test_faults(): test.TestOutcome {
     test.assert_eq(shelf.parse("").text(), "fern-read 1\nzoom 100\n"),
     test.assert_eq(shelf.parse("100 2 7 789\nurn:one").volumes.len(), 0),
     test.assert_eq(shelf.parse("fern-read 2\nzoom 130\n").zoom, 100),
+    test.assert_eq(shelf.parse("fern-read 1\ntheme light\n").text(), "fern-read 1\nzoom 100\ntheme light\n"),
+    test.assert_true(odd.look == shelf.System),
     test.assert_eq(f"{odd.zoom} {odd.volumes.len()} {v.place.spine} {v.place.place.at}", "100 1 9 9"),
     test.assert_eq(labels(v.marks), "one||"),
   ])
@@ -107,7 +109,7 @@ function test_lights(): test.TestOutcome {
     full = shelf.lit(full, lighted(k, 0, 0, 0, 1, "m"));
   }
   let notes = shelf.noted(shelf.noted(ls, lighted(1, 0, 2, 0, 4, ""), " a note\nof two lines "), lighted(3, 0, 2, 0, 4, ""), "none");
-  let written = shelf.Shelf { zoom: 100, volumes: [shelf.Volume { id: "b", place: shelf.start(), marks: [], lights: notes }] }.text();
+  let written = shelf.Shelf { zoom: 100, look: shelf.System, volumes: [shelf.Volume { id: "b", place: shelf.start(), marks: [], lights: notes }] }.text();
   let read = shelf.parse("fern-read 1\nbook b\nnote 0 0 0 0 9 early\nlight 0 0 0 0 9 words\nnote 0 0 0 0 8 other\nnote 0 0 0 0 9 the note\n");
   all_of([
     test.assert_eq(lights(notes), "0.5.0-6.2 a b|1.0.2-0.4 b (a note of two lines)|1.0.9-0.12 c|"),

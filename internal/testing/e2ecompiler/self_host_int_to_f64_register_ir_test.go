@@ -88,6 +88,8 @@ func TestSelfHostIntToF64Arm64IR(t *testing.T) {
 // of its result.
 const zeroExtendedToF64 = `movl %[a-z0-9]+, %[a-z0-9]+\n(\s+xorpd %xmm\d+, %xmm\d+\n)?\s+cvtsi2sd %[a-z0-9]+, %xmm\d+`
 
+// The number comes from the caller, because the conversion of a constant is
+// a constant.
 func intToF64Cases() []struct {
 	name      string
 	src       string
@@ -102,36 +104,37 @@ func intToF64Cases() []struct {
 		x86Avoid  []string
 		arm64Want []string
 	}{
-		{"u64-max-is-above-1e19", `function main(): i32 {
+		{"u64-max-is-above-1e19", `@noinline function wide(u: u64): f64 { return u as f64; }
+function main(): i32 {
     let i: i64 = 0 - 1i64;
-    let u: u64 = i as u64;
-    let f: f64 = u as f64;
+    let f: f64 = wide(i as u64);
     let threshold: f64 = 10000000000000000000.0f64;
     if (f > threshold) { return 0; }
     return 1;
 }`, []string{`shrq \$1, %rcx`, `addsd %xmm0, %xmm0`}, nil, []string{`ucvtf d\d+, x\d+\b`}},
-		{"u64-below-2p63", `function main(): i32 {
-    let u: u64 = 9223372036854775807i64 as u64;
-    let f: f64 = u as f64;
+		{"u64-below-2p63", `@noinline function wide(u: u64): f64 { return u as f64; }
+function main(): i32 {
+    let f: f64 = wide(9223372036854775807i64 as u64);
     if (f > 9000000000000000000.0f64) { return 0; }
     return 1;
 }`, []string{`cvtsi2sd`}, nil, []string{`ucvtf d\d+, x\d+\b`}},
-		{"u32-roundtrips-through-f64", `function main(): i32 {
+		{"u32-roundtrips-through-f64", `@noinline function wide(u: u32): f64 { return u as f64; }
+function main(): i32 {
     let u: u32 = 3000000000 as u32;
-    let f: f64 = u as f64;
+    let f: f64 = wide(u);
     let back: u32 = f as u32;
     if (back == u) { return 0; }
     return 1;
 }`, []string{zeroExtendedToF64}, nil, []string{`ucvtf d\d+, w\d+\b`}},
-		{"negative-i32-stays-signed", `function main(): i32 {
-    let n: i32 = 0 - 5;
-    let f: f64 = n as f64;
+		{"negative-i32-stays-signed", `@noinline function wide(n: i32): f64 { return n as f64; }
+function main(): i32 {
+    let f: f64 = wide(0 - 5);
     if (f < 0.0) { return 0; }
     return 1;
 }`, []string{`cvtsi2sd %[a-z0-9]+, %xmm\d+`}, []string{zeroExtendedToF64}, []string{`scvtf d\d+, x\d+\b`}},
-		{"negative-i64-stays-signed", `function main(): i32 {
-    let n: i64 = 0 - 5000000000;
-    let f: f64 = n as f64;
+		{"negative-i64-stays-signed", `@noinline function wide(n: i64): f64 { return n as f64; }
+function main(): i32 {
+    let f: f64 = wide(0 - 5000000000);
     if (f < 0.0) { return 0; }
     return 1;
 }`, []string{`cvtsi2sd %[a-z0-9]+, %xmm\d+`}, []string{`shrq \$1, %rcx`}, []string{`scvtf d\d+, x\d+\b`}},

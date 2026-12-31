@@ -74,7 +74,7 @@ func TestSelfHostIRStrengthPeephole(t *testing.T) {
 		"cp_two_tees: const_i32 7 ; tee_local 0 ; const_i32 8 ; tee_local 0\n" +
 		"cp_store_kept: const_i32 7 ; store_local 3\n" +
 		"cp_pipeline: const_i32 14 ; return\n" +
-		"kp_far: const_i32 7 ; store_local 0 ; call_direct side/0 ; drop ; const_i32 7 ; const_i32 3 ; add\n" +
+		"kp_far: const_i32 7 ; store_local 0 ; call_direct side/0 ; drop ; const_i32 10\n" +
 		"kp_if_untouched: const_i32 7 ; store_local 0 ; const_i32 1 ; if ; end ; const_i32 7\n" +
 		"kp_if_written: const_i32 7 ; store_local 0 ; const_i32 1 ; if ; call_direct side/0 ; store_local 0 ; end ; load_local 0\n" +
 		"kp_else_written: const_i32 7 ; store_local 0 ; const_i32 1 ; if ; const_i32 7 ; drop ; else ; call_direct side/0 ; store_local 0 ; end ; load_local 0\n" +
@@ -82,7 +82,7 @@ func TestSelfHostIRStrengthPeephole(t *testing.T) {
 		"kp_block_branched: block ; const_i32 1 ; brif 0 ; const_i32 7 ; store_local 0 ; end ; load_local 0\n" +
 		"kp_loop_invariant: const_i32 7 ; store_local 0 ; loop ; const_i32 7 ; drop ; end ; const_i32 7\n" +
 		"kp_loop_written: const_i32 7 ; store_local 0 ; loop ; load_local 0 ; drop ; call_direct side/0 ; store_local 0 ; end ; load_local 0\n" +
-		"kp_nested: const_i32 7 ; store_local 0 ; const_i32 1 ; if ; block ; const_i32 7 ; const_i32 3 ; add ; drop ; end ; end ; return\n" +
+		"kp_nested: const_i32 7 ; store_local 0 ; const_i32 1 ; if ; block ; const_i32 10 ; drop ; end ; end ; return\n" +
 		"kp_killed: const_i32 7 ; store_local 0 ; call_direct side/0 ; store_local 0 ; load_local 0\n" +
 		"kp_text: const_i32_text 7 ; store_local 0 ; call_direct side/0 ; drop ; const_i32_text 7\n" +
 		"kp_hex_refused: const_i32_text 0x10 ; store_local 0 ; call_direct side/0 ; drop ; load_local 0\n" +

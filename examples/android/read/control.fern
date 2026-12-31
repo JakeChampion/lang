@@ -81,6 +81,9 @@ const ENTRY: i32 = 48;
 // The width of the button for a bookmark, above the table of contents.
 const MARK: i32 = 176;
 
+// The width of the button for the theme, at the left of that button.
+const THEME: i32 = 64;
+
 // The least room for the title of the book in the bar. The bar of a
 // narrow window has no title.
 const TITLE: i32 = 96;
@@ -196,13 +199,23 @@ pub struct App {
   asked: bool,
 }
 
+// The colours for the look `k`, on the device `dev`.
+function theme_of(k: shelf.Look, dev: Device): paint.Theme {
+  let night = match k {
+    shelf.System => dev.night(),
+    shelf.Light => false,
+    shelf.Dark => true,
+  };
+  if night { paint.night() } else { paint.day() }
+}
+
 // The app with the book of `bytes`, which opens when the app has a
 // window. `density` is the count of the pixels of one density-independent
 // pixel.
 pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f64, bytes: u8[]): App {
   let saved = shelf.parse(dev.load());
   let zoom = if ZOOMS.contains(saved.zoom) { saved.zoom } else { 100 };
-  let theme = if dev.night() { paint.night() } else { paint.day() };
+  let theme = theme_of(saved.look, dev);
   App {
     dev: dev,
     ui: ui,
@@ -251,8 +264,8 @@ function (a: App) scale(): f64 {
   a.density * (a.zoom as f64) / 100.0
 }
 
-// Saves the size of the text, and the place, the bookmarks and the
-// highlights of the open document. The records of the other documents
+// Saves the size of the text, the theme, and the place, the bookmarks and
+// the highlights of the open document. The records of the other documents
 // stay.
 function kept(a: App): () {
   let Some(r) = a.reader else {
@@ -895,6 +908,29 @@ function (a: App) mark_left(w: i32): i32 {
   w - a.right - a.dp(MARK)
 }
 
+// The left edge of the button for the theme in a window `w` wide.
+function (a: App) theme_left(w: i32): i32 {
+  a.mark_left(w) - a.dp(THEME)
+}
+
+// The label of the button for the theme.
+function (a: App) theme_label(): string {
+  match a.shelf.look {
+    shelf.System => "Auto",
+    shelf.Light => "Light",
+    shelf.Dark => "Dark",
+  }
+}
+
+// What an accessibility service reads for the button for the theme.
+function (a: App) theme_name(): string {
+  match a.shelf.look {
+    shelf.System => "Theme of the system",
+    shelf.Light => "Light theme",
+    shelf.Dark => "Dark theme",
+  }
+}
+
 // The top of the first entry of the table of contents in the window.
 function (a: App) list_top(): i32 {
   a.top + a.dp(BAR)
@@ -935,7 +971,8 @@ function (a: App) row_sign(f: draw.Frame, k: i32, x: i32, top: i32): () {
 }
 
 // Draws the bookmarks, the highlights and the table of contents. A
-// title and the button for a bookmark of the open page are at the top.
+// title, the button for the theme and the button for a bookmark of the
+// open page are at the top.
 // Each bookmark, each highlight and each part of the book has a row.
 // The entry of the open page is bold.
 function with_contents(own a: App, f: draw.Frame): App {
@@ -963,8 +1000,11 @@ function with_contents(own a: App, f: draw.Frame): App {
   let base = a.top + a.dp(BAR) / 2 + a.dp(6);
   let label = a.mark_label();
   let middle = a.mark_left(f.width) + a.dp(MARK) / 2;
-  let room = a.mark_left(f.width) - x;
+  let theme = a.theme_label();
+  let theme_middle = a.theme_left(f.width) + a.dp(THEME) / 2;
+  let room = a.theme_left(f.width) - x;
   a = a.centred(f, label, 700, 15, middle, base, ink);
+  a = a.centred(f, theme, 700, 15, theme_middle, base, ink);
   a.written(f, "Contents", 700, 17, x, base, room, ink)
 }
 
@@ -1033,6 +1073,8 @@ const ITEM_NOTE_DONE: i32 = 21;
 const ITEM_PASSWORD_TEXT: i32 = 22;
 
 const ITEM_PASSWORD_DONE: i32 = 23;
+
+const ITEM_THEME: i32 = 24;
 
 const ITEM_TEXT: i32 = 100;
 
@@ -1154,17 +1196,18 @@ function (a: App) row_name(r: doc.Reading, k: i32): string {
   "Highlight: " + l.label + (if l.note == "" { "" } else { ". Note: " + l.note })
 }
 
-// The title, the button for a bookmark, and the bookmarks, the
-// highlights and the entries of the table of contents that show.
+// The title, the buttons for the theme and for a bookmark, and the
+// bookmarks, the highlights and the entries of the table of contents that show.
 function (a: App) entry_items(): android.AccessItem[] {
   let (w, h) = a.dev.size(a.window);
   let x = a.left + a.dp(SIDE);
   let wide = w - a.right - a.dp(SIDE) - x;
   let row = a.dp(ENTRY);
-  let out = [item(ITEM_HEADING, x, a.top, a.mark_left(w) - x, a.dp(BAR), "Contents", 0)];
+  let out = [item(ITEM_HEADING, x, a.top, a.theme_left(w) - x, a.dp(BAR), "Contents", 0)];
   let Some(r) = a.reader else {
     return out;
   };
+  out = out.append(item(ITEM_THEME, a.theme_left(w), a.top, a.dp(THEME), a.dp(BAR), a.theme_name(), android.ACCESS_CLICK));
   let action = if a.marked() { "Remove the bookmark of this page" } else { "Add a bookmark for this page" };
   out = out.append(item(ITEM_MARK, a.mark_left(w), a.top, a.dp(MARK), a.dp(BAR), action, android.ACCESS_CLICK));
   for k in 0..a.kept_rows() + r.entry_count() {
@@ -1320,12 +1363,15 @@ function bookmarked(own a: App): App {
 }
 
 // A touch of the list of the bookmarks and of the table of contents at
-// (x, y): the reader goes to the row there. A touch of the button above
-// the list sets the bookmark of the open page.
+// (x, y): the reader goes to the row there. The buttons above the list
+// change the theme and set the bookmark of the open page.
 function contents_tap(own a: App, x: i32, y: i32): App {
   let (w, _) = a.dev.size(a.window);
   if y < a.list_top() && y >= a.top && x >= a.mark_left(w) {
     return bookmarked(a);
+  }
+  if y < a.list_top() && y >= a.top && x >= a.theme_left(w) {
+    return with_next_look(a);
   }
   let k = if y < a.list_top() { -1 } else { (y - a.list_top() + a.scroll) / a.dp(ENTRY) };
   entered(a, k)
@@ -1514,6 +1560,9 @@ function accessed(own a: App, id: i32): App {
   }
   if id == ITEM_MARK {
     return if a.layer == Contents { bookmarked(a) } else { a };
+  }
+  if id == ITEM_THEME {
+    return if a.layer == Contents { with_next_look(a) } else { a };
   }
   if id == ITEM_BEFORE || id == ITEM_NEXT {
     return moved(a, id == ITEM_NEXT);
@@ -1754,19 +1803,27 @@ function key_down(own a: App, code: i32): App {
   if code == KEY_BACK { back(a) } else { a }
 }
 
-// The app with the colours of the theme of the system.
+// The app with the next look: the theme of the system, the light theme
+// and the dark theme, in a circle.
+function with_next_look(own a: App): App {
+  a = App { ...a, shelf: shelf.Shelf { ...a.shelf, look: shelf.next_look(a.shelf.look) } };
+  kept(a);
+  ask(themed(a))
+}
+
+// The app with the colours of its look, after a change of the look or of
+// the theme of the system.
 function themed(own a: App): App {
-  let night = a.dev.night();
-  if night == a.theme.night {
+  let theme = theme_of(a.shelf.look, a.dev);
+  if theme.night == a.theme.night {
     return a;
   }
-  let theme = if night { paint.night() } else { paint.day() };
   let scale = a.scale();
   ask(App { ...a, theme: theme, painter: paint.new(scale, theme) })
 }
 
-// The app when its activity comes to the front: with the theme of the
-// system, and with the book that a different app gave, if there is one.
+// The app when its activity comes to the front: with the colours of its
+// look, and with the book that a different app gave, if there is one.
 function received(own a: App): App {
   a = themed(a);
   let Some(bytes) = a.dev.given() else {

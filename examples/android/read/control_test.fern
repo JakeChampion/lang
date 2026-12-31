@@ -596,7 +596,7 @@ function test_access(): test.TestOutcome {
     test.assert_eq(again, first),
     test.assert_starts_with(bar, "Find*|Smaller text*|Larger text*|Contents*|The keeper|"),
     test.assert_eq(larger, 115),
-    test.assert_eq(contents, "Contents|Add a bookmark for this page*|The keeper*|The storm*|The morning*|The rules of the keeper*|"),
+    test.assert_eq(contents, "Contents|Theme of the system*|Add a bookmark for this page*|The keeper*|The storm*|The morning*|The rules of the keeper*|"),
     test.assert_true(listed),
     test.assert_starts_with(storm, "1:0/"),
     test.assert_starts_with(read(r), "The storm|"),
@@ -820,6 +820,39 @@ function test_night(): test.TestOutcome {
   ])
 }
 
+function theme_pressed(own r: Run): Run {
+  on(tap(r, 304, 56), android.Vsync(0i64))
+}
+
+// The button for the theme gives the light theme, the dark theme and
+// then the theme of the system again. The app saves the theme.
+function test_theme(): test.TestOutcome {
+  let r = on(listed(on(made_in(sample.book(), "", true, -1), android.WindowCreated(android.Window { ptr: 1 as usize }))), android.Vsync(0i64));
+  let seen: string[] = [];
+  let look = (r: Run): string => f"{colored(r, paint.night().paper, 0, H) > W * H / 2} {r.saved.get().contains("\ntheme ")} " + read(r).split("|")[1];
+  seen = seen.append(look(r));
+  for _ in 0..3 {
+    r = theme_pressed(r);
+    seen = seen.append(look(r));
+  }
+  r = theme_pressed(theme_pressed(r));
+  r.dark.set(false);
+  r = on(on(r, android.Resume), android.Vsync(0i64));
+  let kept = r.saved.get();
+  let again = shown(sample.book(), kept);
+  let dark = colored(again, paint.night().paper, 0, H);
+  draw.release(again.frame);
+  done(r, [
+    test.assert_eq(seen[0], "true false Theme of the system*"),
+    test.assert_eq(seen[1], "false true Light theme*"),
+    test.assert_eq(seen[2], "true true Dark theme*"),
+    test.assert_eq(seen[3], seen[0]),
+    test.assert_starts_with(kept, "fern-read 1\nzoom 100\ntheme dark\nbook "),
+    test.assert_gt(colored(r, paint.night().paper, 0, H), W * H / 2),
+    test.assert_gt(dark, W * H / 2),
+  ])
+}
+
 // The place of the page of a PDF file: the size of its picture, and the
 // pixel of the picture at the top left corner of the column.
 function corner(a: control.App): string {
@@ -1018,7 +1051,7 @@ function test_pdf_contents(): test.TestOutcome {
   done(r, [
     test.assert_gt(list, 1000),
     test.assert_eq(below, 0),
-    test.assert_eq(entries, "Contents|Add a bookmark for this page*|One*|Two*|Tall*|Web*|"),
+    test.assert_eq(entries, "Contents|Theme of the system*|Add a bookmark for this page*|One*|Two*|Tall*|Web*|"),
     test.assert_eq(tall, "0:2/4"),
     test.assert_eq(web, "0:2/4"),
     test.assert_eq(where(r.app), "0:1/4"),
@@ -1267,7 +1300,7 @@ function test_bookmarks(): test.TestOutcome {
   for x in 368..720 {
     button += if r.frame.pixel(x, 56) == paint.day().paper { 0 } else { 1 };
   }
-  let plain = f"{read(r).starts_with("Contents|Add a bookmark for this page*|The keeper*|")} {button > 20}";
+  let plain = f"{read(r).starts_with("Contents|Theme of the system*|Add a bookmark for this page*|The keeper*|")} {button > 20}";
   r = touched(r, 540, 50);
   let set = f"{where(r.app)} {r.frame.pixel(660, 5) == ink} {r.frame.pixel(666, 29) == ink} {read(r).contains("page 2 of 3, with a bookmark")}";
   let saved = r.saved.get();
@@ -1280,7 +1313,7 @@ function test_bookmarks(): test.TestOutcome {
   r = touched(r, 300, 112 + 40);
   let back = f"{where(r.app)} {r.frame.pixel(660, 5) == ink}";
   r = listed(r);
-  let held = read(r).starts_with("Contents|Remove the bookmark of this page*|Bookmark: ");
+  let held = read(r).starts_with("Contents|Theme of the system*|Remove the bookmark of this page*|Bookmark: ");
   r = on(click(r, "Remove the bookmark of this page"), android.Vsync(0i64));
   let removed = f"{where(r.app)} {r.frame.pixel(660, 5) == ink}";
   done(r, [
@@ -1288,7 +1321,7 @@ function test_bookmarks(): test.TestOutcome {
     test.assert_eq(set, "0:1/3 true false true"),
     test.assert_eq(saved, "fern-read 1\nzoom 100\nbook urn:fern:read:the-lighthouse-clock\nat 0 4 833\nmark 0 4 833 " + label + "\nbook urn:another:book\nat 2 0 0\nmark 1 0 0 x\n"),
     test.assert_eq(next, "0:2/3 false false"),
-    test.assert_starts_with(rows, "Contents|Add a bookmark for this page*|Bookmark: " + label + "*|The keeper*|The storm*|"),
+    test.assert_starts_with(rows, "Contents|Theme of the system*|Add a bookmark for this page*|Bookmark: " + label + "*|The keeper*|The storm*|"),
     test.assert_ends_with(places, " entry 360,256 step 96"),
     test.assert_true(ribbons),
     test.assert_eq(back, "0:1/3 true"),
@@ -1322,7 +1355,7 @@ function test_bookmarks_saved(): test.TestOutcome {
   control.closed(app);
   draw.release(f.frame);
   all_of([
-    test.assert_starts_with(rows, "Contents|Add a bookmark for this page*|Bookmark: first*|Bookmark: last*|The keeper*|"),
+    test.assert_starts_with(rows, "Contents|Theme of the system*|Add a bookmark for this page*|Bookmark: first*|Bookmark: last*|The keeper*|"),
     test.assert_eq(first, "0:1/3"),
     test.assert_eq(large, "130 true"),
     test.assert_eq(last, "true true"),
@@ -1583,6 +1616,7 @@ function main(): i32 {
   r = r.it("the size of the window", test_sizes);
   r = r.it("the links of a page", test_links);
   r = r.it("the night theme", test_night);
+  r = r.it("the button for the theme", test_theme);
   r = r.it("an accessibility service", test_access);
   r = r.it("a voice reads the book", test_aloud);
   r = r.it("the end of the book and a new book", test_aloud_ends);

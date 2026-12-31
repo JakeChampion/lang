@@ -281,7 +281,7 @@ function done(got: Result[(), jni.JavaError]): bool {
 }
 
 function java_player(p: Player): bindings.MediaPlayer {
-  bindings.MediaPlayer { ref: p.obj.ref }
+  unsafe { bindings.media_player_from_raw(p.obj.raw()) }
 }
 
 // A new object of the app's class `name`, which the class loader of
@@ -302,11 +302,11 @@ function attributes(e: jni.Env, c: bindings.Classes): Result[bindings.AudioAttri
 
 // Gives the player `mp` the listener and the audio attributes of a film.
 function wire(e: jni.Env, c: bindings.Classes, mp: bindings.MediaPlayer, listener: usize): Result[bool, jni.JavaError] {
-  c.media_player.set_on_prepared_listener(e, mp, bindings.MediaPlayer_OnPreparedListener { ref: listener })?;
-  c.media_player.set_on_completion_listener(e, mp, bindings.MediaPlayer_OnCompletionListener { ref: listener })?;
-  c.media_player.set_on_error_listener(e, mp, bindings.MediaPlayer_OnErrorListener { ref: listener })?;
-  c.media_player.set_on_info_listener(e, mp, bindings.MediaPlayer_OnInfoListener { ref: listener })?;
-  c.media_player.set_on_seek_complete_listener(e, mp, bindings.MediaPlayer_OnSeekCompleteListener { ref: listener })?;
+  c.media_player.set_on_prepared_listener(e, mp, unsafe { bindings.media_player_on_prepared_listener_from_raw(listener) })?;
+  c.media_player.set_on_completion_listener(e, mp, unsafe { bindings.media_player_on_completion_listener_from_raw(listener) })?;
+  c.media_player.set_on_error_listener(e, mp, unsafe { bindings.media_player_on_error_listener_from_raw(listener) })?;
+  c.media_player.set_on_info_listener(e, mp, unsafe { bindings.media_player_on_info_listener_from_raw(listener) })?;
+  c.media_player.set_on_seek_complete_listener(e, mp, unsafe { bindings.media_player_on_seek_complete_listener_from_raw(listener) })?;
   let attrs = attributes(e, c)?;
   if attrs.is_null() {
     return Ok(false);
@@ -328,7 +328,7 @@ pub function new(ctx: usize, class: string): Option[Player] {
     return None;
   };
   defer c.release(e);
-  let Ok(listener) = new_listener(e, c, bindings.Context { ref: android.activity_object(ctx) }, class) else {
+  let Ok(listener) = new_listener(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, class) else {
     return None;
   };
   if listener.is_null() {
@@ -340,18 +340,18 @@ pub function new(ctx: usize, class: string): Option[Player] {
   if mp.is_null() {
     return None;
   }
-  match wire(e, c, mp, listener.ref) {
+  match wire(e, c, mp, listener.raw()) {
     Ok(true) => {},
     _ => {
       let _ = c.media_player.release_(e, mp);
       return None;
     }
   }
-  retain(ctx, e, c.media_player, mp, listener.ref)
+  retain(ctx, e, c.media_player, mp, listener.raw())
 }
 
 function retain(ctx: usize, e: jni.Env, players: bindings.MediaPlayerClass, mp: bindings.MediaPlayer, listener: usize): Option[Player] {
-  let obj = jni.new_global_ref(e, mp.ref);
+  let obj = jni.new_global_ref(e, mp.raw());
   if cleared(e) || obj.is_null() {
     let _ = players.release_(e, mp);
     return None;
@@ -419,7 +419,7 @@ pub function open(ctx: usize, p: Player, uri: string): bool {
   if parsed.is_null() {
     return false;
   }
-  let activity = bindings.Context { ref: android.activity_object(ctx) };
+  let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
   done(players.set_data_source(e, java_player(p), activity, parsed)) && done(players.prepare_async(e, java_player(p)))
 }
 
@@ -429,7 +429,7 @@ function set_surface(e: jni.Env, p: Player, surface: usize): bool {
     return false;
   };
   defer players.release(e);
-  done(players.set_surface(e, java_player(p), bindings.Surface { ref: surface }))
+  done(players.set_surface(e, java_player(p), unsafe { bindings.surface_from_raw(surface) }))
 }
 
 // Shows the video on window `w`. It gives the window up as the target of
@@ -445,7 +445,7 @@ pub function show(ctx: usize, p: Player, w: android.Window): bool {
   if cleared(e) || surface.is_null() {
     return false;
   }
-  set_surface(e, p, surface.ref)
+  set_surface(e, p, surface.raw())
 }
 
 // A SurfaceTexture on an external GL texture and the Surface that feeds it,
@@ -497,23 +497,23 @@ pub function target(ctx: usize, texture_id: i32): Option[Target] {
     let _ = c.textures.release_(e, st);
     return None;
   }
-  let saved_st = jni.new_global_ref(e, st.ref);
+  let saved_st = jni.new_global_ref(e, st.raw());
   if cleared(e) || saved_st.is_null() {
-    release_target(e, c, st.ref, surface.ref);
+    release_target(e, c, st.raw(), surface.raw());
     return None;
   }
-  let saved_surface = jni.new_global_ref(e, surface.ref);
+  let saved_surface = jni.new_global_ref(e, surface.raw());
   if cleared(e) || saved_surface.is_null() {
     jni.delete_global_ref(e, saved_st);
-    release_target(e, c, st.ref, surface.ref);
+    release_target(e, c, st.raw(), surface.raw());
     return None;
   }
   Some(Target { texture: saved_st, surface: saved_surface })
 }
 
 function release_target(e: jni.Env, c: TargetClasses, st: usize, surface: usize): () {
-  let _ = c.surfaces.release_(e, bindings.Surface { ref: surface });
-  let _ = c.textures.release_(e, bindings.SurfaceTexture { ref: st });
+  let _ = c.surfaces.release_(e, unsafe { bindings.surface_from_raw(surface) });
+  let _ = c.textures.release_(e, unsafe { bindings.surface_texture_from_raw(st) });
 }
 
 // Shows the video on the target in place of the window.
@@ -523,7 +523,7 @@ pub function show_target(ctx: usize, p: Player, t: Target): bool {
     return false;
   }
   defer end(e);
-  set_surface(e, p, t.surface.ref)
+  set_surface(e, p, t.surface.raw())
 }
 
 // The newest frame of a target: the 16 numbers of its transform matrix,
@@ -560,7 +560,7 @@ pub function next_frame(ctx: usize, t: Target): Option[TargetFrame] {
     return None;
   };
   defer textures.release(e);
-  let texture = bindings.SurfaceTexture { ref: t.texture.ref };
+  let texture = unsafe { bindings.surface_texture_from_raw(t.texture.raw()) };
   if !done(textures.update_tex_image(e, texture)) {
     return None;
   }
@@ -568,10 +568,10 @@ pub function next_frame(ctx: usize, t: Target): Option[TargetFrame] {
   if cleared(e) || array.is_null() {
     return None;
   }
-  if !done(textures.get_transform_matrix(e, texture, jni.Object { ref: array.ref })) {
+  if !done(textures.get_transform_matrix(e, texture, unsafe { jni.object_from_raw(array.raw()) })) {
     return None;
   }
-  let matrix = jni.float_array_region(e, array.ref, 0, 16);
+  let matrix = jni.float_array_region(e, array.raw(), 0, 16);
   if cleared(e) {
     return None;
   }
@@ -589,7 +589,7 @@ pub function close_target(ctx: usize, t: Target): () {
   }
   defer end(e);
   if let Some(c) = target_classes(e) {
-    release_target(e, c, t.texture.ref, t.surface.ref);
+    release_target(e, c, t.texture.raw(), t.surface.raw());
     c.release(e);
   }
   jni.delete_global_ref(e, t.surface);
@@ -766,16 +766,16 @@ pub function has_audio(ctx: usize, p: Player): bool {
 // to the first one that Android does not give.
 function sound_tracks(e: jni.Env, tracks: bindings.MediaPlayer_TrackInfoClass, infos: jni.Object): i32[] {
   let out: i32[] = [];
-  let n = jni.get_array_length(e, infos.ref);
+  let n = jni.get_array_length(e, infos.raw());
   if cleared(e) {
     return out;
   }
   for i in 0..n {
-    let info = jni.get_object_array_element(e, infos.ref, i);
+    let info = jni.get_object_array_element(e, infos.raw(), i);
     if cleared(e) || info.is_null() {
       return out;
     }
-    if let Ok(kind) = tracks.get_track_type(e, bindings.MediaPlayer_TrackInfo { ref: info.ref }) {
+    if let Ok(kind) = tracks.get_track_type(e, unsafe { bindings.media_player_track_info_from_raw(info.raw()) }) {
       if kind == bindings.MEDIA_PLAYER_TRACK_INFO_MEDIA_TRACK_TYPE_AUDIO {
         out = out.append(i);
       }
@@ -883,7 +883,7 @@ pub function stop(ctx: usize, p: Player): () {
     return;
   };
   defer players.release(e);
-  let surface = players.set_surface(e, java_player(p), bindings.Surface { ref: 0 as usize });
+  let surface = players.set_surface(e, java_player(p), unsafe { bindings.surface_from_raw(0 as usize) });
   let reset = players.reset(e, java_player(p));
 }
 
@@ -911,13 +911,13 @@ pub function set_next(ctx: usize, p: Player, next: Option[Player]): bool {
   defer end(e);
   let obj = 0 as usize;
   if let Some(n) = next {
-    obj = n.obj.ref;
+    obj = n.obj.raw();
   }
   let Ok(players) = bindings.media_player_class(e) else {
     return false;
   };
   defer players.release(e);
-  done(players.set_next_media_player(e, java_player(p), bindings.MediaPlayer { ref: obj }))
+  done(players.set_next_media_player(e, java_player(p), unsafe { bindings.media_player_from_raw(obj) }))
 }
 
 // Stops the player and frees it and its listener.
@@ -952,7 +952,7 @@ function post(e: jni.Env, mp: usize, c: Change): () {
     return;
   };
   defer players.release(e);
-  let (kind, arg) = posted(c, android.sender_slot(e, session_of(e, players, bindings.MediaPlayer { ref: mp })));
+  let (kind, arg) = posted(c, android.sender_slot(e, session_of(e, players, unsafe { bindings.media_player_from_raw(mp) })));
   let sent = android.tell(e, kind, arg);
 }
 

@@ -69,3 +69,68 @@ struct Callable { Wrapped: (Box) => Box }
 		})
 	}
 }
+
+const ownedArmPrefix = `struct Look { names: string[] }
+struct Run { out: u8[], write: (i32) => i32 }
+struct Pair { run: Run, n: i32 }
+function (own r: Run) step(k: i32): Run {
+  let Run { out, write } = r;
+  Run { out: out.append(k as u8), write: write }
+}
+function (own r: Run) one(l: Look, other: Run, k: i32): Run {
+  match k {
+    2 => {
+`
+
+const ownedArmSuffix = `
+    },
+    _ => r.step(k),
+  }
+}
+function main(): i32 {
+  let s = Run { out: [], write: (n: i32) => n };
+  let t = Run { out: [], write: (n: i32) => n };
+  let x = s.one(Look { names: ["a", "b"] }, t, 2).step(5);
+  x.out.len() * 10 + x.out[0] as i32 + t.out.len()
+}
+`
+
+// A pattern and an assignment in the arm of a value match borrow only what
+// their values borrow.
+func TestSelfHostOwnedArmBindings(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, tc := range []struct {
+		name, arm string
+		want      int
+	}{
+		{"a tuple of copies", "let (b, n) = (k, 3);\nr.step(b + n)", 25},
+		{"a tuple with a borrowed part", "let (names, n) = (l.names, 1);\nr.step(names.len() + n)", 23},
+		{"a record pattern", "let Pair { run, n } = Pair { run: r, n: 4 };\nrun.step(n)", 24},
+		{"an assignment", "r = r.step(1);\nr.step(3)", 31},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, target := range []string{"x86-64-linux", "wasm32-wasi"} {
+				stderr, code := cli.exitOf(t, ownedArmPrefix+tc.arm+ownedArmSuffix, target)
+				if code != tc.want {
+					t.Errorf("%s: exit %d, want %d: %s", target, code, tc.want, stderr)
+				}
+			}
+		})
+	}
+	for _, tc := range []struct{ name, arm string }{
+		{"a part of a tuple", "let (b, n) = (other, 1);\nb"},
+		{"a part of a record", "let Pair { run, n } = Pair { run: other, n: 1 };\nrun"},
+		{"an assignment of a borrowed value", "let x = r.step(1);\nx = other;\nx"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "main.fern")
+			if err := os.WriteFile(path, []byte(ownedArmPrefix+tc.arm+ownedArmSuffix), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			output, err := cli.compileCmd("x86-64-linux", filepath.Join(t.TempDir(), "out"), path).CombinedOutput()
+			if err == nil || !strings.Contains(string(output), "error[E051]") {
+				t.Fatalf("want E051, got %v: %s", err, output)
+			}
+		})
+	}
+}

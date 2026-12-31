@@ -4744,6 +4744,16 @@ function arm_escapes_scope(ops: Op[], lo: i32, hi: i32): bool {
   false
 }
 
+// The constant that the conversion o to a float gives for the integer v.
+function fold_to_float(v: i64, o: Op): Op {
+  let wide = o.unsigned && o.width == 64;
+  if o.kind_tag == IntToF32Kind {
+    let single = if wide { (v as u64) as f32 } else { v as f32 };
+    return op_const_f64(single as f64);
+  }
+  op_const_f64(if wide { (v as u64) as f64 } else { v as f64 })
+}
+
 // The constant that the operator o gives for the constant v.
 function fold_unary(v: Op, o: Op): Option[Op] {
   if v.kind_tag == ConstF64Kind {
@@ -4760,6 +4770,9 @@ function fold_unary(v: Op, o: Op): Option[Op] {
     return None;
   }
   if const_i64_readable(v) {
+    if (o.kind_tag == I32ToF64Kind || o.kind_tag == IntToF32Kind) && o.width == 64 {
+      return Some(fold_to_float(const_i64_value(v), o));
+    }
     if o.kind_tag == IntWrapKind && o.width == 0 && (!o.unsigned || const_i64_value(v) as i32 >= 0) {
       return Some(op_const_i32(const_i64_value(v) as i32));
     }
@@ -4775,6 +4788,10 @@ function fold_unary(v: Op, o: Op): Option[Op] {
     }
     return Some(op_const_i64_text(util.i64_to_string(wide)));
   }
+  if (o.kind_tag == I32ToF64Kind || o.kind_tag == IntToF32Kind) && o.width == 32 {
+    let value = const_i32_value(v);
+    return Some(fold_to_float(if o.unsigned { (value as u32) as i64 } else { value as i64 }, o));
+  }
   if o.kind_tag == NotKind {
     return Some(op_const_i32(if const_i32_value(v) == 0 { 1 } else { 0 }));
   }
@@ -4782,6 +4799,25 @@ function fold_unary(v: Op, o: Op): Option[Op] {
     return Some(op_const_i32(value));
   }
   None
+}
+
+// The constant that the operator o gives for the f64 constants a and b. A
+// result that is not a number stays, because its sign is different on each
+// target.
+function fold_binary_f64(a: Op, b: Op, o: Op): Option[Op] {
+  let (x, y) = (f64_from_bits(const_f64_bits(a)), f64_from_bits(const_f64_bits(b)));
+  let value = if o.kind_tag == FaddKind {
+    x + y
+  } else if o.kind_tag == FsubKind {
+    x - y
+  } else if o.kind_tag == FmulKind {
+    x * y
+  } else if o.kind_tag == FdivKind {
+    x / y
+  } else {
+    0.0 / 0.0
+  };
+  if value == value { Some(op_const_f64(value)) } else { None }
 }
 
 // The constant that the operator o gives for the constants a and b.
@@ -4798,6 +4834,9 @@ function fold_binary(a: Op, b: Op, o: Op): Option[Op] {
     }
     return None;
   }
+  if a.kind_tag == ConstF64Kind && b.kind_tag == ConstF64Kind {
+    return fold_binary_f64(a, b, o);
+  }
   if a.kind_tag == ConstStrKind && b.kind_tag == ConstStrKind && o.kind_tag == StrEqKind {
     return Some(op_const_i32(if a.str == b.str { 1 } else { 0 }));
   }
@@ -4808,7 +4847,7 @@ function fold_binary(a: Op, b: Op, o: Op): Option[Op] {
 // store after it has a known value.
 function append_folded(own out: Op[], o: Op): Op[] {
   let n = out.len();
-  if n == 0 || !(const_i32_readable(out[n - 1]) || const_i64_readable(out[n - 1])) {
+  if n == 0 || !foldable_const(out[n - 1]) {
     return out.append(o);
   }
   if let Some(value) = fold_unary(out[n - 1], o) {
@@ -4946,6 +4985,11 @@ pub function const_i32_readable(o: Op): bool {
 
 pub function const_i64_readable(o: Op): bool {
   o.kind_tag == ConstI64Kind && util.is_decimal_i64(o.str)
+}
+
+// Whether o is a constant whose number the folds can read.
+function foldable_const(o: Op): bool {
+  const_i32_readable(o) || const_i64_readable(o) || o.kind_tag == ConstF64Kind
 }
 
 pub function const_i64_value(o: Op): i64 {
@@ -5408,6 +5452,18 @@ function strength_rewrite(k: i32, bop: Op): Option[Op[]] {
   strength_none()
 }
 
+// The factor that gives the same result as a division by the constant d,
+// which is a power of two. The factor is a normal number.
+function exact_reciprocal(d: Op): Option[Op] {
+  let bits = const_f64_bits(d);
+  let exponent = bits >> 52 & 2047i64;
+  if (bits & 4503599627370495i64) != 0i64 || exponent < 1i64 || exponent > 2045i64 {
+    return None;
+  }
+  let sign = bits & 1i64 << 63;
+  Some(op_const_f64(f64_from_bits(sign | 2046i64 - exponent << 52)))
+}
+
 pub function reduce_strength_ex(ops: Op[]): StrengthResult {
   let k_i32 = ConstI32Kind;
   let k_i32_text = ConstI32TextKind;
@@ -5438,6 +5494,17 @@ pub function reduce_strength_ex(ops: Op[]): StrengthResult {
       changed = true;
       i += 2;
       continue;
+    }
+    if kt == ConstF64Kind && i + 1 < ops.len() && ops[i + 1].kind_tag == FdivKind {
+      if let Some(factor) = exact_reciprocal(ops[i]) {
+        if !changed {
+          out = fold_prefixed(ops, i, []);
+        }
+        out = out.append(factor).append(Op { ...ops[i + 1], kind_tag: FmulKind });
+        changed = true;
+        i += 2;
+        continue;
+      }
     }
     if (kt == k_i32 || kt == k_i32_text) && i + 1 < ops.len() && const_i32_readable(ops[i]) && ops[i + 1].width == 0 {
       match strength_rewrite(const_i32_value(ops[i]), ops[i + 1]) {
@@ -6293,7 +6360,7 @@ pub function const_propagate(ops: Op[]): Op[] {
       if sl >= 0 && sl < nslots {
         writes = writes.wrote(sl);
         let prev = cp_prev(ops, out, copying, i);
-        if const_i32_readable(prev) || const_i64_readable(prev) {
+        if foldable_const(prev) {
           known = known.with(sl, prev);
           has = has.with(sl, true);
         } else if has[sl] {

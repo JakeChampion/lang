@@ -246,6 +246,146 @@ function test_gradients(): test.TestOutcome {
   ])
 }
 
+// The largest difference of a level of two pictures of the same size.
+function difference(a: svg.Picture, b: svg.Picture): i32 {
+  let (all, other) = (a.rgba, b.rgba);
+  let most = if all.len() == other.len() { 0 } else { 256 };
+  for i in 0..all.len().min(other.len()) {
+    most = most.max((all[i] as i32 - other[i] as i32).abs());
+  }
+  most
+}
+
+// The rectangle of 40 by 12 units from (1, 1) with the attributes `fill`: as
+// one shape, and as 40 shapes that are one pixel wide.
+function columns_agree(defs: string, fill: string, limit: i32): test.TestOutcome {
+  let columns = "";
+  for x in 1..41 {
+    columns += f"<rect x='{x}' y='1' width='1' height='12' {fill}/>";
+  }
+  let whole = drawing("width='44' height='14'", defs + f"<rect x='1' y='1' width='40' height='12' {fill}/>").render(44, 14, []);
+  let parts = drawing("width='44' height='14'", defs + columns).render(44, 14, []);
+  let d = difference(whole, parts);
+  if d <= limit {
+    return test.pass();
+  }
+  test.fail(f"{defs} {fill}: a level of the columns is {d} from the level of the rectangle")
+}
+
+// Patterns, with the pixels that Chromium gives.
+function test_patterns(): test.TestOutcome {
+  let u = "patternUnits='userSpaceOnUse'";
+  let p = "<rect width='4' height='4' fill='red'/><rect x='4' y='4' width='4' height='4' fill='blue'/>";
+  let r = "<rect width='20' height='20' fill='url(#p)'/>";
+  all_of([
+    has(drawn("<pattern id='p' width='8' height='8' " + u + ">" + p + "</pattern>" + r), [pixel(1, 1, "ff0000ff"), pixel(5, 5, "0000ffff"), pixel(5, 1, NONE), pixel(9, 1, "ff0000ff")]),
+    has(drawn("<pattern id='p' x='3' y='2' width='8' height='8' " + u + ">" + p + "</pattern>" + r), [pixel(1, 1, "0000ffff"), pixel(4, 3, "ff0000ff"), pixel(3, 2, "ff0000ff"), pixel(2, 1, "0000ffff"), pixel(8, 7, "0000ffff")]),
+    has(drawn("<pattern id='p' width='.5' height='.5'>" + p + "</pattern><rect x='2' y='2' width='16' height='16' fill='url(#p)'/>"), [pixel(2, 2, "ff0000ff"), pixel(7, 7, "0000ffff"), pixel(10, 10, "ff0000ff"), pixel(15, 15, "0000ffff")]),
+    has(drawn("<pattern id='p' width='.5' height='.5' patternContentUnits='objectBoundingBox'><rect width='.25' height='.25' fill='red'/></pattern><rect x='2' y='2' width='16' height='16' fill='url(#p)'/>"), [pixel(2, 2, "ff0000ff"), pixel(7, 7, NONE), pixel(10, 10, "ff0000ff"), pixel(15, 15, NONE)]),
+    has(drawn("<pattern id='p' width='8' height='8' " + u + " viewBox='0 0 2 2'><rect width='1' height='1' fill='red'/></pattern>" + r), [pixel(1, 1, "ff0000ff"), pixel(5, 5, NONE), pixel(9, 9, "ff0000ff")]),
+    has(drawn("<pattern id='p' width='8' height='8' " + u + " patternContentUnits='objectBoundingBox' viewBox='0 0 2 2'><rect width='1' height='1' fill='red'/></pattern>" + r), [pixel(1, 1, "ff0000ff"), pixel(5, 5, NONE), pixel(9, 9, "ff0000ff")]),
+    has(drawn("<pattern id='p' width='0' height='8' " + u + ">" + p + "</pattern><rect width='20' height='20' fill='url(#p) lime'/>"), [pixel(1, 1, "00ff00ff")]),
+    has(drawn("<pattern id='p' " + u + " width='8' height='8'/><rect width='20' height='20' fill='url(#p) lime'/>"), [pixel(1, 1, "00ff00ff")]),
+    has(drawn("<pattern id='q' width='8' height='8' " + u + " fill='lime'><rect width='4' height='4'/></pattern><pattern id='p' href='#q' patternTransform='translate(2)' fill='red'/>" + r), [pixel(1, 1, NONE), pixel(2, 1, "00ff00ff"), pixel(5, 1, "00ff00ff"), pixel(6, 1, NONE)]),
+    has(drawn("<pattern id='p' width='8' height='8' " + u + " overflow='visible'><circle r='4' fill='red'/></pattern>" + r), [pixel(1, 1, "ff0000ff"), pixel(7, 7, NONE), pixel(9, 9, "ff0000ff")]),
+    has(drawn("<pattern id='p' width='8' height='8' " + u + ">" + p + "</pattern><path d='M0 10H20' stroke-width='8' stroke='url(#p)'/>"), [pixel(1, 8, "ff0000ff"), pixel(5, 12, "0000ffff"), pixel(1, 5, NONE)]),
+    has(drawn("<pattern id='p' width='2.5' height='20' " + u + "><rect width='1.25' height='20' fill='red'/></pattern>" + r), [pixel(0, 1, "ff0000f2"), pixel(1, 1, "ff00005a"), pixel(2, 1, "ff000080"), pixel(3, 1, "ff0000a6"), pixel(4, 1, "ff00000d"), pixel(5, 1, "ff0000f2"), pixel(6, 1, "ff00005a"), pixel(7, 1, "ff000080")]),
+    has(drawn("<pattern id='p' width='8' height='8'>" + p + "</pattern><path d='M0 10H20' stroke-width='8' stroke='url(#p) lime'/>"), [pixel(1, 8, "00ff00ff")]),
+    has(drawn("<pattern id='p' width='8' height='8' " + u + " opacity='.5'>" + p + "</pattern><rect width='20' height='20' fill='url(#p)' fill-opacity='.5'/>"), [pixel(1, 1, "ff000080")]),
+    has(drawn("<pattern id='p' width='8' height='8' " + u + "><rect width='4' height='8' fill='url(#p) lime'/><rect x='4' width='4' height='8' fill='red'/></pattern>" + r), [pixel(1, 1, "00ff00ff"), pixel(5, 1, "ff0000ff")]),
+  ])
+}
+
+// Markers, with the pixels that Chromium gives. A line of no length at the
+// end of a path keeps the direction before it, as the SVG standard tells.
+function test_markers(): test.TestOutcome {
+  let u = "id='m' markerUnits='userSpaceOnUse' markerWidth='4' markerHeight='4'";
+  let m = f"<marker {u}><rect width='4' height='4' fill='red'/></marker>";
+  all_of([
+    has(drawn(m + "<path d='M4 4H14V14' fill='none' marker-start='url(#m)'/>"), [pixel(4, 4, "ff0000ff"), pixel(7, 7, "ff0000ff"), pixel(8, 8, NONE), pixel(14, 4, NONE), pixel(14, 14, NONE)]),
+    has(drawn(m + "<path d='M4 4H10V14' fill='none' marker-mid='url(#m)'/>"), [pixel(4, 4, NONE), pixel(10, 4, "ff0000ff"), pixel(13, 7, "ff0000ff"), pixel(10, 14, NONE)]),
+    has(drawn(m + "<path d='M4 4H10V14' fill='none' marker-end='url(#m)'/>"), [pixel(4, 4, NONE), pixel(10, 4, NONE), pixel(10, 14, "ff0000ff"), pixel(13, 17, "ff0000ff")]),
+    has(drawn(m + "<path d='M4 4H10V14' fill='none' style='marker:url(#m)'/>"), [pixel(4, 4, "ff0000ff"), pixel(10, 4, "ff0000ff"), pixel(10, 14, "ff0000ff")]),
+    has(drawn(m + "<path d='M4 4H10V14' fill='none' marker='url(#m)'/>"), [pixel(4, 4, NONE), pixel(10, 4, NONE), pixel(10, 14, NONE)]),
+    has(drawn(m + "<g marker-end='url(#m)'><path d='M4 4H10V14' fill='none'/></g>"), [pixel(10, 14, "ff0000ff")]),
+    has(drawn(m + "<rect x='4' y='4' width='8' height='8' fill='none' marker-start='url(#m)' marker-end='url(#m)' marker-mid='url(#m)'/>"), [pixel(5, 5, NONE), pixel(13, 5, NONE), pixel(13, 13, NONE)]),
+    has(drawn(m + "<polygon points='2,2 12,2 12,12' fill='none' marker-start='url(#m)' marker-end='url(#m)'/>"), [pixel(3, 3, "ff0000ff"), pixel(13, 3, NONE), pixel(13, 13, NONE)]),
+    has(drawn(m + "<polygon points='2,2 12,2 12,12' fill='none' marker-mid='url(#m)'/>"), [pixel(3, 3, NONE), pixel(13, 3, "ff0000ff"), pixel(13, 13, "ff0000ff")]),
+    has(drawn(m + "<line x1='2' y1='2' x2='12' y2='12' marker-end='url(#m)'/>"), [pixel(3, 3, NONE), pixel(13, 13, "ff0000ff")]),
+    has(drawn("<marker id='m' ><rect width='4' height='4' fill='red'/></marker><path d='M4 4H10' stroke='blue' stroke-width='2' marker-start='url(#m)'/>"), [pixel(4, 4, "ff0000ff"), pixel(9, 9, "ff0000ff"), pixel(10, 10, NONE), pixel(9, 4, "ff0000ff")]),
+    has(drawn("<marker " + u + " refX='2' refY='2'><rect width='4' height='4' fill='red'/></marker><path d='M4 4H10' marker-start='url(#m)'/>"), [pixel(2, 2, "ff0000ff"), pixel(5, 5, "ff0000ff"), pixel(6, 6, NONE)]),
+    has(drawn("<marker " + u + " viewBox='0 0 8 8' refX='4' refY='4'><rect width='8' height='8' fill='red'/></marker><path d='M6 6H10' marker-start='url(#m)'/>"), [pixel(4, 4, "ff0000ff"), pixel(7, 7, "ff0000ff"), pixel(8, 8, NONE), pixel(3, 3, NONE)]),
+    has(drawn("<marker " + u + " viewBox='0 0 8 8'><rect x='-8' width='32' height='32' fill='red'/></marker><path d='M6 6H10' marker-start='url(#m)'/>"), [pixel(5, 5, NONE), pixel(7, 7, "ff0000ff"), pixel(9, 9, "ff0000ff"), pixel(10, 10, NONE)]),
+    has(drawn("<marker " + u + " overflow='visible'><rect x='-2' y='-2' width='8' height='8' fill='red'/></marker><path d='M6 6H10' marker-start='url(#m)'/>"), [pixel(4, 4, "ff0000ff"), pixel(7, 7, "ff0000ff"), pixel(11, 11, "ff0000ff"), pixel(12, 12, NONE)]),
+    has(drawn("<marker " + u + " orient='auto'><rect width='4' height='2' fill='red'/></marker><path d='M10 2V10' fill='none' marker-end='url(#m)'/>"), [pixel(8, 11, "ff0000ff"), pixel(9, 13, "ff0000ff"), pixel(10, 11, NONE), pixel(7, 11, NONE)]),
+    has(drawn("<marker " + u + " orient='auto-start-reverse'><rect width='4' height='2' fill='red'/></marker><path d='M10 10V18' fill='none' marker-start='url(#m)'/>"), [pixel(10, 9, "ff0000ff"), pixel(11, 7, "ff0000ff"), pixel(9, 9, NONE), pixel(10, 11, NONE)]),
+    has(drawn("<marker " + u + " orient='auto-start-reverse'><rect width='4' height='2' fill='red'/></marker><path d='M10 2V10' fill='none' marker-end='url(#m)'/>"), [pixel(8, 11, "ff0000ff"), pixel(9, 13, "ff0000ff"), pixel(10, 11, NONE), pixel(7, 11, NONE)]),
+    has(drawn("<marker " + u + " orient='90'><rect width='4' height='2' fill='red'/></marker><path d='M10 10H18' fill='none' marker-start='url(#m)'/>"), [pixel(8, 11, "ff0000ff"), pixel(9, 13, "ff0000ff"), pixel(10, 11, NONE)]),
+    has(drawn("<marker " + u + " orient='1.5708rad'><rect width='4' height='2' fill='red'/></marker><path d='M10 10H18' fill='none' marker-start='url(#m)'/>"), [pixel(8, 11, "ff0000ff"), pixel(9, 13, "ff0000ff"), pixel(10, 11, NONE)]),
+    has(drawn("<marker " + u + " orient='auto'><rect width='4' height='1' fill='red'/></marker><path d='M2 10H10V18' fill='none' marker-mid='url(#m)'/>"), [pixel(11, 11, "ff000080"), pixel(10, 12, "ff000016"), pixel(12, 10, NONE), pixel(11, 10, NONE)]),
+    has(drawn("<marker " + u + " orient='auto'><rect width='4' height='1' fill='red'/></marker><path d='M4 4H14V14H4Z' fill='none' marker-start='url(#m)'/>"), [pixel(5, 4, "ff000016"), pixel(5, 3, "ff0000d3"), pixel(6, 2, "ff0000d3"), pixel(4, 5, NONE)]),
+    has(drawn("<marker " + u + " orient='auto'><rect width='4' height='1' fill='red'/></marker><path d='M4 4H14V14H4Z' fill='none' marker-end='url(#m)'/>"), [pixel(5, 4, "ff000016"), pixel(5, 3, "ff0000d3"), pixel(6, 2, "ff0000d3"), pixel(4, 5, NONE)]),
+    has(drawn(m + "<path d='M4 4H14V14H4Z' fill='none' marker-mid='url(#m)'/>"), [pixel(5, 5, NONE), pixel(15, 5, "ff0000ff"), pixel(15, 15, "ff0000ff"), pixel(5, 15, "ff0000ff")]),
+    has(drawn(m + "<path d='M2 2H6M12 12H16' fill='none' marker-mid='url(#m)'/>"), [pixel(3, 3, NONE), pixel(7, 3, "ff0000ff"), pixel(13, 13, "ff0000ff"), pixel(17, 13, NONE)]),
+    has(drawn(m + "<path d='M2 10A6 6 0 1 1 14 10' fill='none' marker-mid='url(#m)'/>"), [pixel(3, 11, NONE), pixel(9, 5, NONE), pixel(15, 11, NONE)]),
+    has(drawn("<marker " + u + " orient='auto'><rect width='4' height='1' fill='red'/></marker><path d='M2 2C2 2 10 2 10 10' fill='none' marker-start='url(#m)'/>"), [pixel(4, 2, "ff0000ff"), pixel(2, 4, NONE), pixel(5, 2, "ff0000ff")]),
+    has(drawn(m + "<path d='M4 4H14' opacity='.5' marker-start='url(#m)'/>"), [pixel(5, 5, "ff000080")]),
+    has(drawn("<marker " + u + " opacity='.5'><rect width='4' height='4' fill='red'/></marker><path d='M4 4H14' marker-start='url(#m)'/>"), [pixel(5, 5, "ff000080")]),
+    has(drawn("<marker " + u + "><rect width='4' height='4' fill='context-stroke'/></marker><path d='M4 4H14' stroke='lime' fill='blue' marker-start='url(#m)'/>"), [pixel(5, 6, "00ff00ff")]),
+    has(drawn("<marker " + u + "><rect width='4' height='4' fill='context-fill'/></marker><path d='M4 4H14' stroke='lime' fill='blue' marker-start='url(#m)'/>"), [pixel(5, 6, "0000ffff")]),
+    has(drawn("<g fill='lime'><marker " + u + "><rect width='4' height='4'/></marker></g><path d='M4 4H14' fill='blue' marker-start='url(#m)'/>"), [pixel(5, 6, "00ff00ff")]),
+    has(drawn("<marker " + u + " fill='lime'><rect width='4' height='4'/></marker><path d='M4 4H14' fill='blue' marker-start='url(#m)'/>"), [pixel(5, 6, "00ff00ff")]),
+    has(drawn(m + "<path d='M4 4H14' visibility='hidden' marker-start='url(#m)'/>"), [pixel(5, 5, NONE)]),
+    has(drawn(m + "<path d='M4 4' marker-start='url(#m)' marker-end='url(#m)'/>"), [pixel(5, 5, "ff0000ff")]),
+    has(drawn(m + "<path id='a' d='M4 4H14' marker-start='url(#m)'/><use href='#a' y='8'/>"), [pixel(5, 5, "ff0000ff"), pixel(5, 13, "ff0000ff")]),
+    has(drawn(m + "<g marker-end='url(#m)'><path d='M4 4H10V14' fill='none' marker-end='none'/></g>"), [pixel(10, 14, NONE)]),
+    has(drawn("<marker " + u + " orient='auto'><rect width='4' height='2' fill='red'/></marker><path d='M10 2V10V10' fill='none' marker-end='url(#m)'/>"), [pixel(8, 11, "ff0000ff"), pixel(9, 13, "ff0000ff"), pixel(10, 11, NONE), pixel(7, 11, NONE)]),
+    has(drawn("<marker " + u + "><path d='M0 0H4V4H0Z' fill='red' marker-start='url(#m)'/></marker><path d='M4 4H14' marker-start='url(#m)'/>"), [pixel(5, 5, "ff0000ff")]),
+    has(drawn(m + "<clipPath id='c'><rect width='6' height='20'/></clipPath><path d='M4 4H14' marker-start='url(#m)' clip-path='url(#c)'/>"), [pixel(5, 5, "ff0000ff"), pixel(7, 7, NONE)]),
+    has(drawn("<marker id='m' markerWidth='0'><rect width='4' height='4' fill='red'/></marker><path d='M4 4H14' marker-start='url(#m)'/>"), [pixel(5, 5, NONE)]),
+    has(drawn("<marker " + u + " viewBox='0 0 8 4'><rect width='8' height='4' fill='red'/></marker><path d='M4 4H14' marker-start='url(#m)'/>"), [pixel(5, 4, "ff0000ff"), pixel(5, 5, "ff0000ff"), pixel(5, 6, NONE), pixel(5, 7, NONE)]),
+    has(drawn("<marker " + u + " viewBox='0 0 8 4' refX='4' refY='2'><rect width='8' height='4' fill='red'/></marker><path d='M8 8H14' marker-start='url(#m)'/>"), [pixel(6, 6, NONE), pixel(6, 7, "ff0000ff"), pixel(6, 8, "ff0000ff"), pixel(6, 9, NONE), pixel(9, 7, "ff0000ff"), pixel(10, 7, NONE)]),
+    has(drawn("<marker " + u + " refX='center' refY='bottom'><rect width='4' height='4' fill='red'/></marker><path d='M8 8H14' marker-start='url(#m)'/>"), [pixel(6, 5, NONE), pixel(7, 7, NONE), pixel(9, 5, NONE), pixel(8, 8, "ff0000ff")]),
+    has(drawn("<marker id='m' markerUnits='userSpaceOnUse' markerWidth='8' markerHeight='8' orient='45'><rect x='-9' y='-9' width='40' height='40' fill='red'/></marker><path d='M10 4H12' marker-start='url(#m)'/>"), [pixel(8, 6, "ff0000ff"), pixel(7, 7, "ff0000ff"), pixel(12, 6, "ff0000ff"), pixel(11, 5, "ff0000ff")]),
+    has(drawn("<marker id='m' markerUnits='userSpaceOnUse' markerWidth='8' markerHeight='8'><rect x='-9' y='-9' width='40' height='40' fill='red'/></marker><path d='M4.25 4.25H12' marker-start='url(#m)'/>"), [pixel(4, 6, "ff0000ff"), pixel(4, 4, "ff0000ff"), pixel(12, 6, NONE)]),
+    has(drawn("<g id='a'><rect width='8' height='8' fill='context-fill'/></g><use href='#a' x='4' fill='lime'/>"), [pixel(5, 5, "00ff00ff")]),
+  ])
+}
+
+// The pixels of a layer are the same with a clip that has all the picture.
+function test_layers(): test.TestOutcome {
+  let content = "<g opacity='.6'><rect x='1.5' y='2' width='9' height='9.3' fill='#a40'/><rect x='6' y='5' width='12' height='11' fill='#08c' fill-opacity='.7'/></g>";
+  let clip = "<clipPath id='c'><rect width='20' height='20'/></clipPath>";
+  let d = difference(drawn(content), drawn(f"{clip}<g clip-path='url(#c)'>{content}</g>"));
+  test.assert_eq(d, 0)
+}
+
+// A row of pixels gets the same colours as the pixels one at a time.
+function test_rows(): test.TestOutcome {
+  let stops = "<stop stop-color='#103050'/><stop offset='.4' stop-color='#f08020' stop-opacity='.5'/><stop offset='1' stop-color='#20e0a0'/>";
+  let user = "id='g' gradientUnits='userSpaceOnUse'";
+  let shapes = [
+    "linearGradient|x1='8' y1='2' x2='23' y2='7'",
+    "radialGradient|cx='20' cy='7' r='9'",
+    "radialGradient|cx='20' cy='7' r='9' fx='14' fy='5'",
+    "radialGradient|cx='20' cy='7' r='9' fx='16' fy='7' fr='3'",
+    "radialGradient|cx='24' cy='7' r='3' fx='10' fy='7' fr='2'",
+  ];
+  let outcomes = [columns_agree("", "fill='#c30'", 0), columns_agree("", "fill='#c30' opacity='.5'", 0)];
+  for shape in shapes {
+    let (name, keys) = (shape.split("|")[0], shape.split("|")[1]);
+    for spread in ["pad", "repeat", "reflect"] {
+      let defs = f"<{name} {user} {keys} spreadMethod='{spread}'>{stops}</{name}>";
+      outcomes = outcomes.append(columns_agree(defs, "fill='url(#g)'", 2)).append(columns_agree(defs, "fill='url(#g)' fill-opacity='.6'", 2));
+    }
+  }
+  for tile in ["width='5' height='4'", "width='3' height='4'", "width='4.3' height='3.7'", "width='6' height='5' patternTransform='rotate(33)'", "width='60' height='9'"] {
+    let defs = f"<pattern id='g' patternUnits='userSpaceOnUse' {tile}><rect width='2' height='3' fill='#c30'/><circle cx='2' cy='2' r='1.5' fill='#08f' fill-opacity='.6'/></pattern>";
+    outcomes = outcomes.append(columns_agree(defs, "fill='url(#g)'", 1)).append(columns_agree(defs, "fill='url(#g)' fill-opacity='.6'", 1));
+  }
+  all_of(outcomes)
+}
+
 function test_clips(): test.TestOutcome {
   let r = "<rect width='20' height='20' clip-path='url(#c)'/>";
   all_of([
@@ -428,12 +568,17 @@ function test_cycles(): test.TestOutcome {
     + "<linearGradient id='g' href='#h'/><linearGradient id='h' href='#g'><stop/></linearGradient><rect width='9' height='9' fill='url(#g)'/>"
     + "<mask id='m' mask='url(#m)'><rect width='9' height='9' mask='url(#m)' fill='#fff'/></mask><rect width='9' height='9' mask='url(#m)'/>"
     + "<clipPath id='c' clip-path='url(#c)'><use href='#c'/><rect width='9' height='9'/></clipPath><rect width='9' height='9' clip-path='url(#c)'/>";
+  let tiles = "<pattern id='p' width='4' height='4' patternUnits='userSpaceOnUse'><rect width='4' height='4' fill='url(#q)'/></pattern><pattern id='q' href='#p' width='1'/><rect width='9' height='9' fill='url(#p) #0f0'/>"
+    + "<marker id='n' marker-start='url(#n)'><path d='M0 0H9' marker-start='url(#n)' marker-end='url(#o)'/></marker><marker id='o'><path d='M0 0H9' marker-start='url(#n)'/></marker><path d='M0 0H9V9' style='marker:url(#n)'/>"
+    + "<pattern id='h' width='1e300' height='1e-300' patternUnits='userSpaceOnUse' patternTransform='rotate(1e200) scale(1e9)'><rect width='1' height='1'/></pattern><rect width='9' height='9' fill='url(#h)'/>"
+    + "<marker id='i' markerWidth='1e300' refX='1e300' viewBox='1 1 1e-300 1'><rect width='1' height='1'/></marker><path d='M0 0L1e300 1e300L1 1' marker-mid='url(#i)' stroke-width='1e200'/>";
   let wild = "<rect x='-1e38' y='1e300' width='1e308' height='1e308' stroke='red' stroke-width='1e200'/><circle r='1e30'/>"
     + "<path d='M0 0L1e999 5 -1e999 1e20A1e300 1e-300 1e30 1 1 5 5C1e200 1e200 1e200 1e200 1 1z' stroke='#000'/>"
     + "<g transform='scale(1e200) scale(1e200) rotate(1e300)'><rect width='1' height='1'/></g>"
     + "<path d='M0 0L1e9 1e9M0 0H200' stroke='#000' stroke-dasharray='1e-9 1e-9'/><g transform='matrix(1,2)'><g transform='rotate()'><path d='z'/></g></g>";
   all_of([
     has(drawn(content), [pixel(3, 3, "000000ff")]),
+    test.assert_eq(drawn(tiles).width, 20),
     test.assert_eq(drawn(wild).width, 20),
   ])
 }
@@ -467,6 +612,10 @@ function main(): i32 {
   r = r.it("strokes", test_strokes);
   r = r.it("opacity", test_opacity);
   r = r.it("gradients", test_gradients);
+  r = r.it("patterns", test_patterns);
+  r = r.it("markers", test_markers);
+  r = r.it("rows of a paint", test_rows);
+  r = r.it("the pixels of a layer", test_layers);
   r = r.it("clips", test_clips);
   r = r.it("masks", test_masks);
   r = r.it("properties from the elements around", test_around);

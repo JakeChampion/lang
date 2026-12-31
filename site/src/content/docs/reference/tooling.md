@@ -494,6 +494,10 @@ the width of its Java type, and exports the function under its JNI symbol.
 The first parameter, the `JNIEnv*`, is a `jni.Env` of `std/jni` or a
 `usize`. A struct with one `usize` field, such as a type of the Java
 bindings, can stand for a reference to a Java object.
+The compiler builds such a struct from the value that the JVM gives. For an
+`opaque` struct of another module, such as `Context`, it calls the `unsafe`
+function of that module with the name of the type in snake case and
+`_from_raw`, such as `context_from_raw`. It reads a result with `raw`.
 `-jni-java DIR` writes the Java class of each bound class under `DIR`.
 
 Two functions can bind two methods of one class that have the same name and

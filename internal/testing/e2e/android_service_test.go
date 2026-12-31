@@ -18,10 +18,10 @@ function notice(): service.Notice {
 }
 
 pub function begin(ctx: usize): i32 {
-  if (!service.start_media(ctx, CLASS, jni.Global { ref: 77 as usize })) {
+  if (!service.start_media(ctx, CLASS, unsafe { jni.global_from_raw(77 as usize) })) {
     return 1;
   }
-  service.publish_media(ctx, CLASS, notice(), jni.Global { ref: 77 as usize }, [service.MediaButton { label: "Next", action: "dev.fern.app.NEXT", icon: 5 }]);
+  service.publish_media(ctx, CLASS, notice(), unsafe { jni.global_from_raw(77 as usize) }, [service.MediaButton { label: "Next", action: "dev.fern.app.NEXT", icon: 5 }]);
   let awake = service.stay_awake(ctx, "keep");
   if (awake.wake.is_null() || awake.wifi.is_null()) {
     return 2;
@@ -52,7 +52,7 @@ pub function halt(ctx: usize): () {
 }
 
 pub function on_command(e: usize, svc: usize, intent: usize): i32 {
-  return service.command_media(jni.Env { ptr: e }, svc, intent, notice(), []);
+  return service.command_media(unsafe { jni.env_from_raw(e) }, svc, intent, notice(), []);
 }
 `
 	const check = `#include <assert.h>

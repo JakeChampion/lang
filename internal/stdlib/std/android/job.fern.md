@@ -74,7 +74,7 @@ pub enum Event { Started(Job), Stopped }
 
 function job_of(text: string): Option[Event] {
   let (service, params) = text.split_once(" ")?;
-  Some(Started(Job { service: jni.Global { ref: service.parse[u64]().ok()? as usize }, params: jni.Global { ref: params.parse[u64]().ok()? as usize } }))
+  Some(Started(Job { service: unsafe { jni.global_from_raw(service.parse[u64]().ok()? as usize) }, params: unsafe { jni.global_from_raw(params.parse[u64]().ok()? as usize) } }))
 }
 
 // The event of this module in the event `e` of the loop, or None.
@@ -110,7 +110,7 @@ pub function started(e: jni.Env, service: usize, params: usize, thread_main: usi
   }
   android.start_alone(e, service, thread_main, android.HOLDER_JOB);
   let j = Job { service: jni.new_global_ref(e, service), params: jni.new_global_ref(e, params) };
-  if !android.tell_text(e, STARTED, (j.service.ref as u64).to_string() + " " + (j.params.ref as u64).to_string()) {
+  if !android.tell_text(e, STARTED, (j.service.raw() as u64).to_string() + " " + (j.params.raw() as u64).to_string()) {
     drop_refs(e, j);
     return 0u8;
   }
@@ -156,7 +156,7 @@ const TAKEN: i32 = 1;
 pub struct Plan { class: string, id: i32, delay_ms: i64, network: bool, persists: bool }
 
 function scheduler(e: jni.Env, c: bindings.Classes, context: bindings.Context): Result[bindings.JobScheduler, jni.JavaError] {
-  Ok(bindings.JobScheduler { ref: c.context.get_system_service(e, context, "jobscheduler")?.ref })
+  Ok(unsafe { bindings.job_scheduler_from_raw(c.context.get_system_service(e, context, "jobscheduler")?.raw()) })
 }
 
 function asked(e: jni.Env, c: bindings.Classes, context: bindings.Context, p: Plan): Result[bool, jni.JavaError] {
@@ -185,7 +185,7 @@ pub function schedule(ctx: usize, p: Plan): bool {
     return false;
   };
   defer c.release(e);
-  match asked(e, c, bindings.Context { ref: android.activity_object(ctx) }, p) {
+  match asked(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, p) {
     Ok(done) => {
       return done;
     },
@@ -216,7 +216,7 @@ pub function cancel(ctx: usize, id: i32): () {
     return;
   };
   defer c.release(e);
-  if let Err(why) = unasked(e, c, bindings.Context { ref: android.activity_object(ctx) }, id) {
+  if let Err(why) = unasked(e, c, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, id) {
     log.warn("job: not cancelled: " + why.message());
   }
 }
@@ -228,7 +228,7 @@ pub function id(ctx: usize, j: Job): i32 {
     return 0;
   };
   defer c.release(e);
-  c.get_job_id(e, bindings.JobParameters { ref: j.params.ref }).unwrap_or(0)
+  c.get_job_id(e, unsafe { bindings.job_parameters_from_raw(j.params.raw()) }).unwrap_or(0)
 }
 
 // Deletes the references of the job `j` that Android ended. Do not use `j`
@@ -242,7 +242,7 @@ pub function drop(ctx: usize, j: Job): () {
 pub function finish(ctx: usize, j: Job): () {
   let e = android.env(ctx);
   if let Ok(c) = bindings.job_service_class(e) {
-    if let Err(why) = c.job_finished(e, bindings.JobService { ref: j.service.ref }, bindings.JobParameters { ref: j.params.ref }, false) {
+    if let Err(why) = c.job_finished(e, unsafe { bindings.job_service_from_raw(j.service.raw()) }, unsafe { bindings.job_parameters_from_raw(j.params.raw()) }, false) {
       log.warn("job: not finished: " + why.message());
     }
     c.release(e);

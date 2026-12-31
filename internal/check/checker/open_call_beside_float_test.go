@@ -1,0 +1,61 @@
+package checker
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestOpenCallBesideAFloatTakesTheFloat(t *testing.T) {
+	const prelude = `struct P[T] { v: T, k: i64 }
+function idt[T](a: T): T { return a; }
+function pr[T](a: T, b: T): T { return a; }
+function half(x: f32): f32 { return x / 2.0; }
+`
+	good := []string{
+		`let b = pr(idt(2), 2.5) == 2.0;`,
+		`let b = pr(2.5, idt(2)) == 2.0;`,
+		`let b = 2.0 == pr(idt(2), 2.5);`,
+		`let b = pr(idt(2), 2.5) < 3.0;`,
+		`if pr(idt(2), 2.5) == 2.0 { return 1; }`,
+		`let z = idt(pr(idt(2), 2.5));`,
+		`let z = idt(idt(pr(idt(2), 2.5)));`,
+		`let z = pr(pr(idt(2), 2.5), 3.5);`,
+		`let z = idt(-pr(idt(2), 2.5));`,
+		`let p = P { v: pr([idt(2)], [2.5])[0], k: 1 };`,
+		`let z = idt((pr([idt(2)], [2.5])[0], 1));`,
+		`let z = idt((pr([2], [2.5])[0], 1));`,
+		`let z = idt(pr([idt(2)], [2.5])[0]);`,
+		`let x: f32 = 1.5; let b = pr(idt(2), 2.5) == x;`,
+		`let x: f32 = 1.5; let b = x == pr(idt(2), 2.5);`,
+		`let z = half(pr(idt(2), 2.5));`,
+		`let z = idt(pr(idt(2), 2.5)); let w: f32 = z;`,
+		`let p: P[f32] = P { v: pr(idt(2), 2.5), k: 1 };`,
+		`let b = [pr(idt(2), 2.5), 1.0][0] == 1.0;`,
+		`let b = [pr(idt(2), 2.5), 1.0][0] < 1.0;`,
+		`let b = 1.0 == [pr(idt(2), 2.5), 1.0][0];`,
+		`let b = (pr(idt(2), 2.5), 1).0 == 2.0;`,
+		`let x = 2.5; let b = [pr(idt(2), x), 1.0][0] == 1.0; let w: f32 = x;`,
+	}
+	for _, body := range good {
+		if err := checkSource(t, prelude+"function main(): i32 { "+body+" return 0; }"); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	bad := []struct{ body, want string }{
+		{`let b = pr(idt(2), 3) == 2.0;`, "cannot compare i32 with f64"},
+		{`let n = 2; let b = pr(idt(n), 2.5) == 2.0;`, `argument 2 to "pr": expected i32, got f64`},
+		{`let x: i32 = 1; let b = pr(idt(x), 2.5) == 2.0;`, `argument 2 to "pr": expected i32, got f64`},
+		{`let z = pr(2, 2.5) + 1;`, `operator "+" requires float, got i32`},
+		{`let b = [1, 2][0] == 2.0;`, "cannot compare i32 with f64"},
+	}
+	for _, c := range bad {
+		err := checkSource(t, prelude+"function main(): i32 { "+c.body+" return 0; }")
+		if err == nil {
+			t.Errorf("%s: accepted", c.body)
+			continue
+		}
+		if !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want %q", c.body, err, c.want)
+		}
+	}
+}

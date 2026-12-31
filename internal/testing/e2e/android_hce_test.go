@@ -16,13 +16,13 @@ func TestAndroidHce(t *testing.T) {
 import "std/android/hce";
 import "std/jni";
 pub function on_command(e: usize, service: usize, apdu: usize): usize {
-  return hce.command(jni.Env { ptr: e }, service, apdu, 0 as usize);
+  return hce.command(unsafe { jni.env_from_raw(e) }, service, apdu, 0 as usize);
 }
 pub function on_deactivated(e: usize, reason: i32): () {
-  hce.deactivated(jni.Env { ptr: e }, reason);
+  hce.deactivated(unsafe { jni.env_from_raw(e) }, reason);
 }
 pub function on_destroy(e: usize, service: usize): () {
-  hce.destroyed(jni.Env { ptr: e }, service);
+  hce.destroyed(unsafe { jni.env_from_raw(e) }, service);
 }
 // Answers the command of the message with its bytes in the opposite order
 // and the status 9000. It is the number of bytes of the command, or -1
