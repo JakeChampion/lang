@@ -1,0 +1,42 @@
+struct Pair[T] { value: T, count: i64 }
+
+function same[T](a: T): T {
+  a
+}
+
+function first[T](a: T, b: T): T {
+  a
+}
+
+// No use gives the outer call a type, so its float argument gives the type of
+// the inner call.
+function main(): i32 {
+  if first(same(2), 2.5) != 2.0 {
+    return 1;
+  }
+  if first(2.5, same(2)) != 2.5 {
+    return 2;
+  }
+  if first(first(same(2) + 1, 2.5), 1.5) != 3.0 {
+    return 3;
+  }
+  if same(first(-same(2), same(2.5))) != -2.0 {
+    return 4;
+  }
+  if same(first([same(2)], [2.5])[0]) != 2.0 {
+    return 5;
+  }
+  let pair = Pair { value: first([same(2)], [2.5])[0], count: 1 };
+  if pair.value != 2.0 {
+    return 6;
+  }
+  let tuple = same((first([same(2)], [2.5])[0], 1));
+  if tuple.0 != 2.0 {
+    return 7;
+  }
+  let wide = first((same(2), 5000000000), (2.5, 2));
+  if wide.0 != 2.0 || wide.1 != 5000000000 {
+    return 8;
+  }
+  42
+}
