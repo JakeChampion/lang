@@ -545,7 +545,9 @@ function function_names(f: ssasem.Func, ix: util.NameIndex): Names {
   let map_fns: i32[] = [];
   for t in f.values {
     if let typeinfo.TypeMap(m) = t {
-      map_fns = with_target(with_target(map_fns, ix, ssasem.keyed_map_key_fn(m.key, "hash")), ix, ssasem.keyed_map_key_fn(m.key, "eq"));
+      for name in ssasem.keyed_map_key_fns(m.key) {
+        map_fns = with_target(map_fns, ix, name);
+      }
     }
   }
   Names { first: first, count: count, targets: targets, map_fns: map_fns }
