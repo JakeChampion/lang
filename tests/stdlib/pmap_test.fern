@@ -184,6 +184,54 @@ function test_set_algebra(): test.TestOutcome {
   test.assert_true(a.len() == 500 && b.len() == 500)
 }
 
+// Each block of five letters has two texts that leave `hash()` in one state,
+// so each key from these blocks has the same `hash()`.
+function one_hash_keys(): string[] {
+  let a = ["glbvs", "mlbvs", "mlbvs", "mlbvs", "mlbvs", "mlbvs", "mlbvs", "mlbvs", "mlbvs", "mlbvs"];
+  let b = ["yacxa", "sacxa", "sacxa", "sacxa", "sacxa", "sacxa", "sacxa", "sacxa", "sacxa", "sacxa"];
+  let keys: string[] = [];
+  for i in 0..1024 {
+    let s = "";
+    for j in 0..10 {
+      s = s + (if (i >> j & 1) == 1 { b[j] } else { a[j] });
+    }
+    keys = keys.append(s);
+  }
+  keys
+}
+
+function test_keys_with_one_hash(): test.TestOutcome {
+  let keys = one_hash_keys();
+  for k in keys {
+    if k.hash() != keys[0].hash() {
+      return test.fail("the keys of this test must share one hash()");
+    }
+  }
+  for seed in [1, 2, 0 - 7, 123456789] {
+    let seen: Map[i32, bool] = map_new(1024);
+    for k in keys {
+      seen = seen.insert(k.hash_seeded(seed), true);
+    }
+    if seen.len() < 1000 {
+      return test.fail("hash_seeded gives " + seen.len().to_string() + " values for 1024 keys with seed " + seed.to_string());
+    }
+  }
+  let m: pmap.PMap[string, i32] = pmap.new();
+  for i in 0..keys.len() {
+    m = m.insert(keys[i], i);
+  }
+  if m.len() != 1024 || !m.is_valid() {
+    return test.fail("insert of 1024 keys with one hash()");
+  }
+  for i in 0..keys.len() {
+    if m.get_or(keys[i], -1) != i {
+      return test.fail("get of a key with a shared hash()");
+    }
+  }
+  m = m.remove(keys[5]);
+  test.assert_true(m.len() == 1023 && !m.contains(keys[5]) && m.contains(keys[6]) && m.is_valid())
+}
+
 function test_string_keys(): test.TestOutcome {
   let m: pmap.PMap[string, i32] = pmap.new();
   let i = 0;
@@ -303,6 +351,7 @@ function main(): i32 {
   r = r.it("update/map/filter", test_update_map_filter);
   r = r.it("set algebra", test_set_algebra);
   r = r.it("string keys", test_string_keys);
+  r = r.it("string keys with one hash()", test_keys_with_one_hash);
   r = r.it("collisions", test_collisions);
   r = r.it("a new hash beside a collision", test_new_hash_beside_a_collision);
   r = r.it("random steps agree with a Map", test_random_steps_agree_with_a_map);

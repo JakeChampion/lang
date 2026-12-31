@@ -51,7 +51,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<15 function __key_matches(public: x509.PublicKey, key: PrivateKey): bool>>
 
-<<16 pub function (key: PrivateKey) scheme(): i32>>
+<<16 pub function (key: PrivateKey) scheme(): sigscheme.SignatureScheme>>
 
 <<17 function __same(a: [u8], b: [u8]): bool>>
 
@@ -76,6 +76,7 @@ import "std/crypto/sha2";
 import "std/crypto/ed25519";
 import "std/tls/der";
 import "std/tls/pem";
+import "std/tls/sigscheme";
 import "std/tls/x509";
 import "core/error";
 import "core/cmp";
@@ -104,7 +105,7 @@ pub enum KeyError {
   UnsupportedKey(string),
   BadKey(string),
   Mismatch,
-  CannotSign(i32),
+  CannotSign(sigscheme.SignatureScheme),
 }
 ```
 
@@ -167,7 +168,7 @@ pub function (e: KeyError) message(): string {
       return "tls identity: the key is not the leaf certificate's";
     },
     CannotSign(scheme) => {
-      return "tls identity: the key does not make signature scheme " + scheme.to_string();
+      return "tls identity: the key does not make signature scheme " + scheme.name();
     }
   }
 }
@@ -469,36 +470,36 @@ function __key_matches(public: x509.PublicKey, key: PrivateKey): bool {
 }
 ```
 
-### `16 pub function (key: PrivateKey) scheme(): i32`
+### `16 pub function (key: PrivateKey) scheme(): sigscheme.SignatureScheme`
 
 ```fern
-<<16 pub function (key: PrivateKey) scheme(): i32>>=
-pub function (key: PrivateKey) scheme(): i32 {
+<<16 pub function (key: PrivateKey) scheme(): sigscheme.SignatureScheme>>=
+pub function (key: PrivateKey) scheme(): sigscheme.SignatureScheme {
   match key {
     EcdsaKey(k) => {
       match k.key.curve {
         ecdsa.P256 => {
-          return 0x0403;
+          return sigscheme.EcdsaSha256;
         },
         ecdsa.P384 => {
-          return 0x0503;
+          return sigscheme.EcdsaSha384;
         }
       }
     },
     Ed25519Seed(_) => {
-      return 0x0807;
+      return sigscheme.Ed25519;
     }
   }
 }
 
-pub function (key: PrivateKey) sign(scheme: i32, content: [u8]): Result[u8[], KeyError] {
+pub function (key: PrivateKey) sign(scheme: sigscheme.SignatureScheme, content: [u8]): Result[u8[], KeyError] {
   if scheme != key.scheme() {
     return Err(CannotSign(scheme));
   }
   match key {
     EcdsaKey(k) => {
       let h = sha2.Sha256;
-      if scheme == 0x0503 {
+      if scheme == sigscheme.EcdsaSha384 {
         h = sha2.Sha384;
       }
       match k.sign(h, content) {

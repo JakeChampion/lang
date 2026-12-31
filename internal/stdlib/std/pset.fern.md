@@ -10,6 +10,8 @@ A persistent set stores each value as a key in a persistent hash map. Updates pr
 
 Values require compatible hash and equality implementations. Set membership checks equality even when several values share a hash.
 
+The set uses the seed of `std/pmap`, so the order of its values can change from one run to the next.
+
 ## Executable example
 
 ```fern test name=std-pset-example
@@ -187,6 +189,10 @@ impl[T: cmp.Hash + cmp.Eq] cmp.Eq for PSet[T] {
 impl[T: cmp.Hash] cmp.Hash for PSet[T] {
   function (self: PSet[T]) hash(): i32 {
     self.fold(17, (h: i32, x: T) => h + x.hash())
+  }
+
+  function (self: PSet[T]) hash_seeded(seed: i32): i32 {
+    self.fold(seed, (h: i32, x: T) => h + x.hash_seeded(seed))
   }
 }
 

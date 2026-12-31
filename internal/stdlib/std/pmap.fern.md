@@ -10,6 +10,8 @@ A persistent map stores hash-directed branches, leaves, and collision nodes. Upd
 
 Keys require both hash and equality traits. Equal keys must have compatible hashes. Hash collisions still require key equality checks.
 
+The map calls `hash_seeded` of the key with a seed that the process draws at random. A person outside the process thus cannot select keys that share a hash. The order of `keys`, `values`, `entries`, `iter`, `fold` and `for_each` can change from one run to the next.
+
 ## Executable example
 
 ```fern test name=std-pmap-example
@@ -38,7 +40,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<4 pub function new[K, V](): PMap[K, V]>>
 
-<<5 function node_mix(x: i32): i32>>
+<<5 function key_hash[K: cmp.Hash](k: K): i32>>
 
 <<6 function node_insert[K: cmp.Hash + cmp.Eq, V](n: PMap[K, V], h: i32, shift: i32, k: K, v: V): PMap[K, V]>>
 
@@ -94,18 +96,13 @@ pub function from[K: cmp.Hash + cmp.Eq, V](pairs: (K, V)[]): PMap[K, V] {
 }
 ```
 
-### `5 function node_mix(x: i32): i32`
+### `5 function key_hash[K: cmp.Hash](k: K): i32`
 
 ```fern
-<<5 function node_mix(x: i32): i32>>=
-function node_mix(x: i32): i32 {
-  let h = x;
-  h = h ^ (h as u32 >> 16 as u32) as i32;
-  h = h * (0 - 2048144789);
-  h = h ^ (h as u32 >> 13 as u32) as i32;
-  h = h * (0 - 1028477387);
-  h = h ^ (h as u32 >> 16 as u32) as i32;
-  h
+<<5 function key_hash[K: cmp.Hash](k: K): i32>>=
+// The seed is one for the process. Keys that a person selects then do not share a hash.
+function key_hash[K: cmp.Hash](k: K): i32 {
+  k.hash_seeded(__map_hash_seed())
 }
 
 function node_frag(h: i32, shift: i32): i32 {
@@ -656,15 +653,15 @@ pub function (m: PMap[K, V]) is_empty(): bool {
 }
 
 pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) insert(k: K, v: V): PMap[K, V] {
-  node_insert(m, node_mix(k.hash()), 0, k, v)
+  node_insert(m, key_hash(k), 0, k, v)
 }
 
 pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) remove(k: K): PMap[K, V] {
-  node_remove(m, node_mix(k.hash()), 0, k)
+  node_remove(m, key_hash(k), 0, k)
 }
 
 pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) get(k: K): Option[V] {
-  match node_find(m, node_mix(k.hash()), k) {
+  match node_find(m, key_hash(k), k) {
     Leaf(h, lk, lv) => {
       return Some(lv);
     },
@@ -681,7 +678,7 @@ pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) get(k: K): Option[V] {
 }
 
 pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) get_or(k: K, fallback: V): V {
-  match node_find(m, node_mix(k.hash()), k) {
+  match node_find(m, key_hash(k), k) {
     Leaf(h, lk, lv) => {
       return lv;
     },
@@ -698,7 +695,7 @@ pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) get_or(k: K, fallback: V): V {
 }
 
 pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) contains(k: K): bool {
-  match node_find(m, node_mix(k.hash()), k) {
+  match node_find(m, key_hash(k), k) {
     Leaf(h, lk, lv) => {
       return true;
     },
@@ -715,7 +712,7 @@ pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) contains(k: K): bool {
 }
 
 pub function (m: PMap[K: cmp.Hash + cmp.Eq, V]) update(k: K, init: V, f: (V) => V): PMap[K, V] {
-  let h = node_mix(k.hash());
+  let h = key_hash(k);
   match node_find(m, h, k) {
     Leaf(lh, lk, lv) => {
       return node_insert(m, h, 0, k, f(lv));
@@ -864,6 +861,10 @@ impl[K: cmp.Hash + cmp.Eq, V: cmp.Eq] cmp.Eq for PMap[K, V] {
 impl[K: cmp.Hash, V: cmp.Hash] cmp.Hash for PMap[K, V] {
   function (self: PMap[K, V]) hash(): i32 {
     self.fold(17, (h: i32, k: K, v: V) => h + (k.hash() * 31 + v.hash()))
+  }
+
+  function (self: PMap[K, V]) hash_seeded(seed: i32): i32 {
+    self.fold(seed, (h: i32, k: K, v: V) => h + v.hash_seeded(k.hash_seeded(seed)))
   }
 }
 

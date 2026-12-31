@@ -1,0 +1,380 @@
+// The machine of Fern GB for the Sega consoles, on the host: the header and
+// the mark of a ROM, the processor on small programs, the display, the
+// buttons, the sound, the chips of the cartridges, and the state of the
+// machine.
+import "std/array";
+import "std/i32";
+import "std/test";
+import "./block";
+import "./console";
+import "./demo";
+import "./sega/bus";
+import "./sega/cpu";
+import "./sega/sega";
+import "./sega/state";
+import "./testrom";
+
+// A program that does nothing.
+const IDLE: string = "18 FE";
+
+// The end of an interrupt with no other work.
+const BACK: string = "FB ED 4D";
+
+// The end of the work of the pause button.
+const RESUMED: string = "ED 45";
+
+const PICTURE: f64 = 228.0 * 262.0 / 3579545.0;
+
+function started(rom: [u8]): sega.Machine {
+  match sega.load(rom, 48000) {
+    Ok(m) => {
+      return m;
+    },
+    Err(why) => {
+      print("the machine refused a ROM: " + why);
+      exit(1);
+    }
+  }
+}
+
+function machine(code: string): sega.Machine {
+  started(testrom.sega(4, 2, code, BACK, RESUMED))
+}
+
+// The byte at `a` of the memory.
+function memory(m: sega.Machine, a: i32): string {
+  sega.peek(m, a).to_string() + " "
+}
+
+// Puts `v` in the register `k` of the display.
+function register(m: sega.Machine, k: i32, v: i32): () {
+  bus.output(m.g, 0xBF, v);
+  bus.output(m.g, 0xBF, 0x80 | k);
+}
+
+// Puts `bytes` in the memory of the display at `at`, or in that of the
+// colours when `at` is C000 or more.
+function shown(m: sega.Machine, at: i32, bytes: [i32]): () {
+  bus.output(m.g, 0xBF, at & 255);
+  bus.output(m.g, 0xBF, if at >= 0xC000 { at >> 8 } else { at >> 8 | 0x40 });
+  for v in bytes {
+    bus.output(m.g, 0xBE, v);
+  }
+}
+
+// The 5 bits of red, green and blue of the pixel, one after the other.
+function color(m: sega.Machine, x: i32, y: i32): string {
+  let c = sega.pixel(m, x, y);
+  (c & 31).to_string() + "/" + (c >> 5 & 31).to_string() + "/" + (c >> 10 & 31).to_string() + " "
+}
+
+function describe(rom: [u8]): string {
+  match sega.load(rom, 48000) {
+    Err(why) => {
+      return why + " ";
+    },
+    Ok(m) => {
+      defer sega.release(m);
+      return sega.width(m).to_string() + "x" + sega.height(m).to_string() + "/" + block.get(m.g, state.KIND).to_string() + " ";
+    }
+  }
+}
+
+// The header tells the console. A name that tells a different console, or a
+// ROM with no header, gives the ROM a mark.
+function test_header(): test.TestOutcome {
+  let master = testrom.sega(4, 2, IDLE, BACK, RESUMED);
+  let gear = testrom.sega(7, 2, IDLE, BACK, RESUMED);
+  let bare: u8[] = master.with(0x7FF0, 0u8);
+  let got = describe(master) + describe(gear) + describe(bare) + sega.fits(demo.rom()).to_string() + " ";
+  got += describe(sega.marked("a.GG", bare)) + describe(sega.marked("a.sms", bare)) + describe(sega.marked("a.sg", bare)) + describe(sega.marked("a.sms", gear)) + describe(sega.marked("a.bin", bare));
+  let twice = sega.marked("a.sg", sega.marked("a.gg", bare));
+  got += (sega.marked("a.sms", master) == master).to_string() + " " + (twice.len() - bare.len()).to_string() + " " + sega.mark(twice).len().to_string() + describe(twice);
+  test.assert_eq(got, "256x192/0 160x144/1 This file is not a ROM. false 160x144/1 256x192/0 256x192/2 256x192/0 This file is not a ROM. true 16 16256x192/2 ")
+}
+
+// ld a, 15; add a, 27; daa; ld (C000), a; ld ix, C000; ld (ix+5), 7F; inc
+// (ix+5); push af; pop bc; ld a, c; ld (C001), a; then ldir copies 6 bytes to
+// C010, and stay
+function test_processor(): test.TestOutcome {
+  let m = machine("3E15 C627 27 3200C0 DD2100C0 DD36057F DD3405 F5 C1 79 3201C0 2100C0 1110C0 010600 EDB0 18FE");
+  defer sega.release(m);
+  sega.run(m, 0.001);
+  test.assert_eq(memory(m, 0xC000) + memory(m, 0xC001) + memory(m, 0xC010) + memory(m, 0xC015), "66 148 66 128 ")
+}
+
+// di; jp; ld a, (ix+0); set 0, (hl); djnz with a jump and then with none;
+// ex (sp), hl; xor a; cpir that finds nothing
+function test_time(): test.TestOutcome {
+  let m = machine("DD7E00 CBC6 0602 10FE E3 AF 010200 EDB1");
+  defer sega.release(m);
+  let got = "";
+  for k in 0..12 {
+    let from = block.get(m.g, state.CYCLES);
+    cpu.step(m.g);
+    got += (block.get(m.g, state.CYCLES) - from).to_string() + " ";
+  }
+  test.assert_eq(got, "4 10 19 15 7 13 8 19 4 10 21 16 ")
+}
+
+// The handler counts the ends of a picture at C020 and the other interrupts
+// at C021. Each 16 lines of a picture give one of the others, but not in the
+// first picture.
+function test_interrupts(): test.TestOutcome {
+  let m = started(testrom.sega(4, 2, "FB 76 18FD", "DBBF 07 2120C0 3801 2C 34 FB ED4D", "2122C0 34 ED45"));
+  defer sega.release(m);
+  register(m, 1, 0x60);
+  register(m, 0, 0x16);
+  register(m, 10, 15);
+  sega.run(m, 10.0 * PICTURE);
+  let got = sega.frames(m).to_string() + " " + memory(m, 0xC021) + memory(m, 0xC020);
+  sega.press(m, 0x40, 0);
+  sega.run(m, PICTURE);
+  sega.press(m, 0x40, 0);
+  sega.run(m, PICTURE);
+  test.assert_eq(got + memory(m, 0xC022), "10 108 10 1 ")
+}
+
+// A machine with a tile of the colour 1 at the top left of the background,
+// and the colours black, red, green and blue in each half.
+function drawing(country: i32): sega.Machine {
+  let m = started(testrom.sega(country, 2, IDLE, BACK, RESUMED));
+  register(m, 0, 0x06);
+  register(m, 1, 0x40);
+  register(m, 6, 0xFB);
+  shown(m, 32, [0xFF, 0, 0, 0, 0xFF, 0, 0, 0, 0xFF, 0, 0, 0, 0xFF, 0, 0, 0, 0xFF, 0, 0, 0, 0xFF, 0, 0, 0, 0xFF, 0, 0, 0, 0xFF, 0, 0, 0]);
+  shown(m, 0x3F00, [0xD0]);
+  m
+}
+
+const COLORS: i32[] = [0, 3, 12, 48];
+
+// The tile moves right with the scroll. The first of two objects is before
+// the other, and an object is behind a background that asks for that.
+function test_picture(): test.TestOutcome {
+  let m = drawing(4);
+  defer sega.release(m);
+  shown(m, 0xC000, COLORS);
+  shown(m, 0xC010, [0, 12, 48, 3]);
+  shown(m, 0x3800, [1, 0, 1, 0x10]);
+  sega.run(m, 2.0 * PICTURE);
+  let got = color(m, 0, 0) + color(m, 16, 0) + color(m, 7, 7) + color(m, 0, 8);
+  register(m, 8, 4);
+  shown(m, 0x3F00, [255, 255, 0xD0]);
+  shown(m, 0x3F80, [6, 1, 14, 1]);
+  sega.run(m, 2.0 * PICTURE);
+  got += color(m, 3, 0) + color(m, 4, 0) + color(m, 6, 0) + color(m, 13, 0) + color(m, 21, 0);
+  test.assert_eq(got, "31/0/0 0/0/0 31/0/0 0/0/0 0/0/0 31/0/0 0/31/0 31/0/0 0/31/0 ")
+}
+
+// A line has 8 objects at most. The status tells that a ninth is there, and
+// that two of them touch.
+function test_objects(): test.TestOutcome {
+  let m = drawing(4);
+  defer sega.release(m);
+  shown(m, 0xC010, [0, 12]);
+  let tops: i32[] = [];
+  let places: i32[] = [];
+  for k in 0..9 {
+    tops = tops.append(99);
+    places = places.append(k * 16).append(1);
+  }
+  shown(m, 0x3F00, tops.append(0xD0));
+  shown(m, 0x3F80, places);
+  sega.run(m, 2.0 * PICTURE);
+  let got = color(m, 112, 100) + color(m, 128, 100) + (bus.input(m.g, 0xBF) & 0x60).to_string() + " ";
+  shown(m, 0x3F00, [99, 99, 0xD0]);
+  shown(m, 0x3F80, [0, 1, 7, 1]);
+  sega.run(m, 2.0 * PICTURE);
+  test.assert_eq(got + (bus.input(m.g, 0xBF) & 0x60).to_string(), "0/31/0 0/0/0 64 32")
+}
+
+// The Game Gear shows the middle of the picture, and a colour has 12 bits.
+function test_gear(): test.TestOutcome {
+  let m = drawing(7);
+  defer sega.release(m);
+  shown(m, 0xC002, [0x2F, 0x08]);
+  shown(m, 0x3800 + (3 * 32 + 6) * 2, [1, 0]);
+  sega.run(m, 2.0 * PICTURE);
+  let got = color(m, 0, 0) + color(m, 8, 0);
+  sega.press(m, 0x41, 0);
+  got += bus.input(m.g, 0).to_string() + " " + bus.input(m.g, 0xDC).to_string() + " ";
+  let one = block.get(m.g, state.NMI);
+  test.assert_eq(got + one.to_string(), "31/4/17 0/0/0 64 254 0")
+}
+
+// The display of the first console: a tile with the colours of its row, a
+// character, and an object.
+function test_first_modes(): test.TestOutcome {
+  let m = started(sega.marked("a.sg", testrom.sega(4, 2, IDLE, BACK, RESUMED)));
+  defer sega.release(m);
+  register(m, 1, 0x40);
+  register(m, 2, 6);
+  register(m, 3, 0x80);
+  register(m, 5, 0x36);
+  register(m, 6, 7);
+  shown(m, 0x0008, [0xF0]);
+  shown(m, 0x1800, [1]);
+  shown(m, 0x2000, [0xF6]);
+  shown(m, 0x3808, [0x80]);
+  shown(m, 0x1B00, [255, 2, 1, 0x05, 0xD0]);
+  sega.run(m, 2.0 * PICTURE);
+  let got = color(m, 0, 0) + color(m, 2, 0) + color(m, 4, 0);
+  register(m, 1, 0x50);
+  register(m, 7, 0xF1);
+  sega.run(m, 2.0 * PICTURE);
+  test.assert_eq(got + color(m, 7, 0) + color(m, 8, 0) + color(m, 12, 0), "31/31/31 15/14/31 26/10/9 0/0/0 31/31/31 0/0/0 ")
+}
+
+// The buttons of the two pads.
+function test_buttons(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer sega.release(m);
+  sega.press(m, 0x21, 0x12);
+  let got = bus.input(m.g, 0xDC).to_string() + " " + bus.input(m.g, 0xDD).to_string() + " ";
+  bus.output(m.g, 0x3F, 0x55);
+  test.assert_eq(got + (bus.input(m.g, 0xDD) & 0xC0).to_string(), "94 251 0")
+}
+
+// The times that the left side goes up through its middle.
+function waves(sound: [i32]): i32 {
+  let n = 0;
+  for k in 1..sound.len() / 2 {
+    if sound[k * 2 - 2] < 0 && sound[k * 2] >= 0 {
+      n += 1;
+    }
+  }
+  n
+}
+
+// A wave of 440 turns a second, silence, and the noise. The Game Gear can
+// give a channel to one side only.
+function test_sound(): test.TestOutcome {
+  let m = started(testrom.sega(7, 2, IDLE, BACK, RESUMED));
+  defer sega.release(m);
+  for v in [0x8E, 0x0F, 0x90] {
+    bus.output(m.g, 0x7F, v);
+  }
+  sega.run(m, 0.05);
+  let first = sega.sound(m);
+  sega.run(m, 0.05);
+  let tone = waves(sega.sound(m));
+  bus.output(m.g, 6, 0x10);
+  sega.run(m, 0.05);
+  let unused = sega.sound(m);
+  sega.run(m, 0.05);
+  let left = sega.sound(m);
+  let right = 0;
+  for k in 0..left.len() / 2 {
+    if left[k * 2 + 1] > 100 || left[k * 2 + 1] < -100 {
+      right += 1;
+    }
+  }
+  for v in [0x9F, 0xE4, 0xF0] {
+    bus.output(m.g, 0x7F, v);
+  }
+  bus.output(m.g, 6, 0xFF);
+  sega.run(m, 0.05);
+  let noise = waves(sega.sound(m));
+  test.assert_eq((tone >= 21 && tone <= 23).to_string() + " " + (right < left.len() / 4).to_string() + " " + (noise > 60).to_string() + " " + ((first.len() / 2 + 50) / 100).to_string(), "true true true 24")
+}
+
+// The number of the bank in each of the three parts of the address space.
+function banks(m: sega.Machine): string {
+  bus.read(m.g, 0x3FE0).to_string() + bus.read(m.g, 0x7FE0).to_string() + bus.read(m.g, 0xBFE0).to_string() + " "
+}
+
+function test_banks(): test.TestOutcome {
+  let m = started(testrom.sega(4, 8, IDLE, BACK, RESUMED));
+  defer sega.release(m);
+  let got = banks(m);
+  for pair in [[0xFFFD, 3], [0xFFFE, 4], [0xFFFF, 13]] {
+    bus.write(m.g, pair[0], pair[1]);
+  }
+  got += banks(m) + bus.read(m.g, 0).to_string() + " ";
+  let rom = testrom.sega(4, 8, IDLE, BACK, RESUMED).with(0x7FE6, 0x34u8).with(0x7FE7, 0x12u8).with(0x7FE8, 0xCCu8).with(0x7FE9, 0xEDu8);
+  let other = started(rom);
+  defer sega.release(other);
+  got += banks(other);
+  for pair in [[0, 2], [0x4000, 5], [0x8000, 6]] {
+    bus.write(other.g, pair[0], pair[1]);
+  }
+  test.assert_eq(got + banks(other), "012 345 243 010 256 ")
+}
+
+// The memory of a cartridge has two banks. A file has 8 KB when the program
+// uses no more.
+function test_battery(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer sega.release(m);
+  let got = sega.unsaved(m).to_string() + " ";
+  bus.write(m.g, 0x8000, 5);
+  got += sega.unsaved(m).to_string() + " ";
+  bus.write(m.g, 0xFFFC, 8);
+  bus.write(m.g, 0x8000, 7);
+  got += sega.unsaved(m).to_string() + " ";
+  let small = sega.saved(m);
+  bus.write(m.g, 0xFFFC, 12);
+  bus.write(m.g, 0x8001, 9);
+  let large = sega.saved(m);
+  got += small.len().to_string() + " " + large.len().to_string() + " " + sega.unsaved(m).to_string() + " ";
+  let other = machine(IDLE);
+  defer sega.release(other);
+  got += sega.restore(other, large).to_string() + sega.restore(other, [1u8]).to_string() + " ";
+  bus.write(other.g, 0xFFFC, 12);
+  test.assert_eq(got + bus.read(other.g, 0x8001).to_string(), "false false true 8192 32768 false truefalse 9")
+}
+
+// The program counts at C000. The count goes on from a state, and a machine
+// of a different console refuses it.
+function test_state(): test.TestOutcome {
+  let m = machine("2100C0 34 18FD");
+  defer sega.release(m);
+  sega.run(m, 0.0001);
+  let kept = sega.snapshot(m);
+  let at = sega.peek(m, 0xC000);
+  sega.run(m, 0.0001);
+  let on = sega.sum(m);
+  let resumed = sega.resume(m, kept);
+  let got = resumed.to_string() + " " + (sega.peek(m, 0xC000) == at && at > 0).to_string() + " ";
+  sega.run(m, 0.0001);
+  got += (sega.sum(m) == on).to_string() + " ";
+  let gear = started(testrom.sega(7, 2, IDLE, BACK, RESUMED));
+  defer sega.release(gear);
+  test.assert_eq(got + sega.resume(gear, kept).to_string() + sega.resume(m, kept.take(99)).to_string(), "true true true falsefalse")
+}
+
+// The app gives the buttons to this machine, and only a console with two
+// pads has a second person.
+function test_console(): test.TestOutcome {
+  let got = "";
+  for country in [4, 7] {
+    let Ok(c) = console.load(testrom.sega(country, 2, "DBDC 3200C0 18F9", BACK, RESUMED), 48000) else {
+      return test.fail("the ROM does not start");
+    };
+    defer console.release(c);
+    console.press_two(c, console.A | console.LEFT, console.UP);
+    console.run(c, 0.001);
+    got += console.peek(c, 0xC000).to_string() + " " + console.two_pads(c).to_string() + console.soft(c).to_string() + " " + console.kind(c).to_string() + " ";
+  }
+  test.assert_eq(got, "155 truefalse 4 155 falsetrue 4 ")
+}
+
+function main(): i32 {
+  let r = test.new("android gb sega machine");
+  r = r.it("the header and the mark of a ROM", test_header);
+  r = r.it("the processor", test_processor);
+  r = r.it("the time of an instruction", test_time);
+  r = r.it("the interrupts", test_interrupts);
+  r = r.it("the background and the objects", test_picture);
+  r = r.it("the objects of a line", test_objects);
+  r = r.it("the display of the Game Gear", test_gear);
+  r = r.it("the modes of the first console", test_first_modes);
+  r = r.it("the buttons", test_buttons);
+  r = r.it("the sound", test_sound);
+  r = r.it("the banks of a cartridge", test_banks);
+  r = r.it("the memory of a cartridge", test_battery);
+  r = r.it("a state of the machine", test_state);
+  r = r.it("the machine in the app", test_console);
+  r.finish()
+}

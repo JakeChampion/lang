@@ -1,0 +1,39 @@
+// A read of a field of a field gives its width to the literals of the generic
+// call that it reads. An `f32` place then holds the `f32` nearest to 0.1.
+struct Box[T] {
+  v: T,
+}
+
+function last[T](a: T, b: T): T {
+  b
+}
+
+function main(): i32 {
+  let near: f32 = 0.1;
+  let ok = 0;
+  let a: f32 = last(Box { v: Box { v: 2 } }, Box { v: Box { v: 0.1 } }).v.v;
+  if a as f64 == near as f64 {
+    ok += 1;
+  }
+  let b: f32 = last(Box { v: (2, 1) }, Box { v: (0.1, 1) }).v.0;
+  if b as f64 == near as f64 {
+    ok += 1;
+  }
+  let c: f32 = last(Box { v: [2] }, Box { v: [0.1] }).v[0];
+  if c as f64 == near as f64 {
+    ok += 1;
+  }
+  let open = last(Box { v: Box { v: 2 } }, Box { v: Box { v: 0.1 } }).v.v;
+  let d: f32 = open;
+  if d as f64 == near as f64 {
+    ok += 1;
+  }
+  if last(Box { v: Box { v: 2 } }, Box { v: Box { v: 0.1 } }).v.v == 0.1 {
+    ok += 1;
+  }
+  if ok == 5 {
+    42
+  } else {
+    ok
+  }
+}

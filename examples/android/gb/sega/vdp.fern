@@ -1,0 +1,358 @@
+// The display of the Master System and Game Gear consoles. It draws a line
+// at the start of the line, and asks for an interrupt after a count of lines
+// and after the last line of a picture.
+import "../block";
+import "./classic";
+import "./state";
+
+// The cycles of the processor in a line, and the lines of a picture.
+pub const LINE_CYCLES: i32 = 228;
+
+const LAST_LINE: i32 = 262;
+
+// The place of the row in its bytes. A tile can start 8 pixels before the
+// row and end 8 pixels after it.
+const ROW: i32 = state.ROW + 16;
+
+const FRONT_BIT: i32 = 0x20;
+
+// The bits of a pixel of a line: its colour, and whether the background is
+// before the objects.
+const INKS: i32 = 0x1F;
+
+const DONE: i32 = 0x40;
+
+function reg(g: block.Block, k: i32): i32 {
+  block.get(g, state.VR + k)
+}
+
+pub function start(g: block.Block): () {
+  // Each pixel is black, with the bit that tells that it is a colour.
+  let dark = 0x8000 << 16 | 0x8000;
+  for k in 0..16 {
+    block.set(g, state.COLORS / 4 + k, dark);
+  }
+  for w in state.BACK / 4..state.SOUND / 4 {
+    block.set(g, w, dark);
+  }
+  if block.get(g, state.KIND) == state.FIRST {
+    block.set(g, state.NEXT, LINE_CYCLES);
+    block.set(g, state.SHOWN, 192);
+    return;
+  }
+  let first = [0x36, 0x80, 0xFF, 0xFF, 0xFF, 0xFF, 0xFB, 0, 0, 0, 0xFF];
+  for k in 0..first.len() {
+    block.set(g, state.VR + k, first[k]);
+  }
+  block.set(g, state.NEXT, LINE_CYCLES);
+  block.set(g, state.COUNT, 0xFF);
+  block.set(g, state.SHOWN, 192);
+}
+
+// The program uses one of the first modes of the display.
+function classic_mode(g: block.Block): bool {
+  (reg(g, 0) & 4) == 0 || block.get(g, state.KIND) == state.FIRST
+}
+
+// The lines of the picture that the program chose.
+function height(g: block.Block): i32 {
+  if (reg(g, 0) & 6) != 6 || block.get(g, state.KIND) == state.FIRST {
+    return 192;
+  }
+  match reg(g, 1) & 0x18 {
+    0x10 => 224,
+    0x08 => 240,
+    _ => 192,
+  }
+}
+
+function asked(g: block.Block): () {
+  let picture = (block.get(g, state.STATUS) & 0x80) != 0 && (reg(g, 1) & 0x20) != 0;
+  let line = block.get(g, state.LINE_IRQ) != 0 && (reg(g, 0) & 0x10) != 0;
+  block.set(g, state.IRQ, if picture || line { 1 } else { 0 });
+}
+
+// The number of the line, as the program reads it. It has 8 bits, so some
+// numbers come twice.
+pub function line_count(g: block.Block): i32 {
+  let line = block.get(g, state.LINE);
+  let last = if height(g) == 192 { 0xDA } else { 0xEA };
+  if line > last { line - 6 & 255 } else { line }
+}
+
+// The number of the pair of pixels in the line.
+pub function dot_count(g: block.Block): i32 {
+  let cycle = LINE_CYCLES - (block.get(g, state.NEXT) - block.get(g, state.CYCLES));
+  let at = cycle * 3 / 4;
+  if at > 0x93 { at + 0x55 & 255 } else { at }
+}
+
+pub function status(g: block.Block): i32 {
+  let v = block.get(g, state.STATUS);
+  block.set(g, state.STATUS, 0);
+  block.set(g, state.LINE_IRQ, 0);
+  block.set(g, state.SECOND, 0);
+  asked(g);
+  if classic_mode(g) { v } else { v | 0x1F }
+}
+
+function moved(g: block.Block): () {
+  block.set(g, state.AT, block.get(g, state.AT) + 1 & 0x3FFF);
+}
+
+pub function data(g: block.Block): i32 {
+  let v = block.get(g, state.BUFFER);
+  block.set(g, state.BUFFER, block.byte(g, state.VRAM + block.get(g, state.AT)));
+  block.set(g, state.SECOND, 0);
+  moved(g);
+  v
+}
+
+// The colour `k` has a new value in the memory of the colours.
+function colored(g: block.Block, k: i32): () {
+  let at = state.COLORS + k * 2;
+  if block.get(g, state.KIND) != state.GAME_GEAR {
+    block.set_half(g, at, classic.wide_color(block.byte(g, state.CRAM + k)) | 0x8000);
+    return;
+  }
+  let v = block.half(g, state.CRAM + k * 2);
+  let red = v & 15;
+  let green = v >> 4 & 15;
+  let blue = v >> 8 & 15;
+  block.set_half(g, at, red << 1 | red >> 3 | (green << 1 | green >> 3) << 5 | (blue << 1 | blue >> 3) << 10 | 0x8000);
+}
+
+// The program writes a byte of a colour. The Game Gear console takes the two
+// bytes of a colour at one time.
+function set_color(g: block.Block, at: i32, v: i32): () {
+  if block.get(g, state.KIND) != state.GAME_GEAR {
+    block.set_byte(g, state.CRAM + (at & 31), v);
+    colored(g, at & 31);
+  } else if (at & 1) == 0 {
+    block.set(g, state.HALF, v);
+  } else {
+    block.set_half(g, state.CRAM + (at & 62), block.get(g, state.HALF) | v << 8);
+    colored(g, at >> 1 & 31);
+  }
+}
+
+pub function set_data(g: block.Block, v: i32): () {
+  let at = block.get(g, state.AT);
+  if block.get(g, state.CODE) == 3 && block.get(g, state.KIND) != state.FIRST {
+    set_color(g, at, v);
+  } else {
+    block.set_byte(g, state.VRAM + at, v);
+  }
+  block.set(g, state.BUFFER, v);
+  block.set(g, state.SECOND, 0);
+  moved(g);
+}
+
+// The program writes a control byte. Two of them make an address and an
+// operation: a read, a write, a register, or a write of colours.
+pub function control(g: block.Block, v: i32): () {
+  let at = block.get(g, state.AT);
+  if block.get(g, state.SECOND) == 0 {
+    block.set(g, state.SECOND, 1);
+    block.set(g, state.AT, at & 0x3F00 | v);
+    return;
+  }
+  let whole = at & 0xFF | (v & 0x3F) << 8;
+  block.set(g, state.SECOND, 0);
+  block.set(g, state.AT, whole);
+  block.set(g, state.CODE, v >> 6);
+  if v >> 6 == 0 {
+    let unused = data(g);
+  } else if v >> 6 == 2 {
+    if (v & 15) < (if block.get(g, state.KIND) == state.FIRST { 8 } else { 11 }) {
+      block.set(g, state.VR + (v & 15), whole & 0xFF);
+    }
+    asked(g);
+  }
+}
+
+// The 4 bits of the pixel at the bit `bit` of the 4 bytes `tile`, one bit
+// from each byte.
+function ink(tile: i32, bit: i32): i32 {
+  let v = tile >> bit;
+  v & 1 | v >> 7 & 2 | v >> 14 & 4 | v >> 21 & 8
+}
+
+// Puts the 8 pixels of a row of a tile at `x` of the line.
+function tile_row(g: block.Block, x: i32, tile: i32, mirrored: bool, mark: i32): () {
+  let at = ROW + x;
+  if tile == 0 {
+    for k in 0..8 {
+      block.set_byte(g, at + k, mark & ~FRONT_BIT);
+    }
+    return;
+  }
+  for k in 0..8 {
+    let c = ink(tile, if mirrored { k } else { 7 - k });
+    block.set_byte(g, at + k, if c == 0 { mark & ~FRONT_BIT } else { mark | c });
+  }
+}
+
+// The entry of the background for the column `column` and the row `row` of
+// tiles.
+function entry(g: block.Block, tall: bool, row: i32, column: i32): i32 {
+  let names = if tall { (reg(g, 2) & 0x0C) << 10 | 0x700 } else { (reg(g, 2) & 0x0E) << 10 };
+  block.half(g, state.VRAM + (names + (row * 32 + column) * 2 & 0x3FFF))
+}
+
+// The background of the line `y`. Some parts of the picture can stay while
+// the rest moves.
+function background(g: block.Block, y: i32): () {
+  let tall = height(g) != 192;
+  let mode = reg(g, 0);
+  let across = if (mode & 0x40) != 0 && y < 16 { 0 } else { reg(g, 8) };
+  let fine = across & 7;
+  let first = 32 - (across >> 3);
+  for column in 0..32 {
+    let down = if (mode & 0x80) != 0 && column >= 24 { 0 } else { block.get(g, state.DOWN) };
+    let line = (y + down) % (if tall { 256 } else { 224 });
+    let e = entry(g, tall, line >> 3, first + column & 31);
+    let row = if (e & 0x400) != 0 { 7 - (line & 7) } else { line & 7 };
+    let tile = block.get(g, (state.VRAM + (e & 0x1FF) * 32 + row * 4) / 4);
+    tile_row(g, column * 8 + fine, tile, (e & 0x200) != 0, e >> 7 & 0x30);
+  }
+  // The colour before the first column is that of the border.
+  for x in 0..fine {
+    block.set_byte(g, ROW + x, 0);
+  }
+}
+
+// The objects of the line: their numbers go in the bytes from CRAM + 64 less
+// one, so the count is the result. A ninth object sets a bit of the status.
+function found(g: block.Block, y: i32, size: i32): i32 {
+  let table = state.VRAM + ((reg(g, 5) & 0x7E) << 7);
+  let short = height(g) == 192;
+  let n = 0;
+  for k in 0..64 {
+    let top = block.byte(g, table + k);
+    if top == 0xD0 && short {
+      return n;
+    }
+    let from = if top >= 240 { top - 255 } else { top + 1 };
+    if y >= from && y < from + size {
+      if n == 8 {
+        block.set(g, state.STATUS, block.get(g, state.STATUS) | 0x40);
+        return n;
+      }
+      block.set_byte(g, state.ROW + 288 + n, k);
+      n += 1;
+    }
+  }
+  n
+}
+
+// Puts one pixel of an object at `x`. The object that comes first is before
+// the others.
+function object_dot(g: block.Block, x: i32, c: i32): () {
+  if c == 0 || x < 0 || x > 255 {
+    return;
+  }
+  let at = ROW + x;
+  let old = block.byte(g, at);
+  if (old & DONE) != 0 {
+    block.set(g, state.STATUS, block.get(g, state.STATUS) | 0x20);
+    return;
+  }
+  block.set_byte(g, at, if (old & FRONT_BIT) != 0 { old | DONE } else { c | 0x10 | DONE });
+}
+
+function object(g: block.Block, y: i32, k: i32, zoom: i32): () {
+  let table = state.VRAM + ((reg(g, 5) & 0x7E) << 7);
+  let top = block.byte(g, table + k);
+  let from = if top >= 240 { top - 255 } else { top + 1 };
+  let x = block.byte(g, table + 128 + k * 2) - (reg(g, 0) & 8);
+  let number = block.byte(g, table + 129 + k * 2) | (reg(g, 6) & 4) << 6;
+  if (reg(g, 1) & 2) != 0 {
+    number &= ~1;
+  }
+  let tile = block.get(g, (state.VRAM + number * 32) / 4 + (y - from >> zoom));
+  if tile == 0 {
+    return;
+  }
+  for d in 0..8 << zoom {
+    object_dot(g, x + d, ink(tile, 7 - (d >> zoom)));
+  }
+}
+
+function objects(g: block.Block, y: i32): () {
+  let zoom = reg(g, 1) & 1;
+  let n = found(g, y, (if (reg(g, 1) & 2) != 0 { 16 } else { 8 }) << zoom);
+  for k in 0..n {
+    object(g, y, block.byte(g, state.ROW + 288 + k), zoom);
+  }
+}
+
+// The line `y` of the picture with one colour from the pixel `from` to `to`.
+function plain(g: block.Block, y: i32, from: i32, to: i32): () {
+  let color = block.half(g, state.COLORS + (16 | reg(g, 7) & 15) * 2);
+  for x in from..to {
+    block.set_half(g, state.BACK + (y * state.LCD_W + x) * 2, color);
+  }
+}
+
+function draw(g: block.Block, y: i32): () {
+  if classic_mode(g) {
+    classic.draw(g, y);
+    return;
+  }
+  if (reg(g, 1) & 0x40) == 0 {
+    plain(g, y, 0, 256);
+    return;
+  }
+  background(g, y);
+  objects(g, y);
+  let from = if (reg(g, 0) & 0x20) != 0 { 8 } else { 0 };
+  plain(g, y, 0, from);
+  let to = state.BACK + y * state.LCD_W * 2;
+  for x in from..256 {
+    block.set_half(g, to + x * 2, block.half(g, state.COLORS + (block.byte(g, ROW + x) & INKS) * 2));
+  }
+}
+
+// The interrupt of the lines. The count starts again after each interrupt,
+// and on each line that shows nothing.
+function counted(g: block.Block, y: i32): () {
+  if y > height(g) {
+    block.set(g, state.COUNT, reg(g, 10));
+    return;
+  }
+  let left = block.get(g, state.COUNT) - 1;
+  if left < 0 {
+    left = reg(g, 10);
+    block.set(g, state.LINE_IRQ, 1);
+    asked(g);
+  }
+  block.set(g, state.COUNT, left);
+}
+
+// A picture ends.
+function ended(g: block.Block, lines: i32): () {
+  block.copy(g, state.FRONT, state.BACK, state.LCD_W * lines * 2);
+  block.set(g, state.SHOWN, lines);
+  block.set(g, state.FRAMES, block.get(g, state.FRAMES) + 1);
+}
+
+// The next line starts.
+pub function next(g: block.Block): () {
+  block.set(g, state.NEXT, block.get(g, state.NEXT) + LINE_CYCLES);
+  let y = (block.get(g, state.LINE) + 1) % LAST_LINE;
+  block.set(g, state.LINE, y);
+  if y == 0 {
+    block.set(g, state.DOWN, reg(g, 9));
+  }
+  let last = height(g);
+  if y < last {
+    draw(g, y);
+  } else if y == last {
+    ended(g, last);
+  } else if y == last + 1 {
+    block.set(g, state.STATUS, block.get(g, state.STATUS) | 0x80);
+    asked(g);
+  }
+  counted(g, y);
+}

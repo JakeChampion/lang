@@ -12,6 +12,8 @@ func TestSelfHostCheckLocalPartFieldAgreesWithGo(t *testing.T) {
 		"let t = Two { a: [x][0], b: 2.5 };",
 		"let t = Two { a: (x, 1).0, b: 2.5 };",
 		"let t = Two { a: [x, 2][0], b: 2.5 };",
+		"let t = Two { a: [2, x][0], b: 2.5 };",
+		"let t = Two { a: 2.5, b: [x, 2][0] };",
 		"let t = Two { a: [(x, 1)][0].0, b: 2.5 };",
 		"let t = Two { a: Box { v: x }.v, b: 2.5 };",
 		"let t = Two { a: [x][0], b: [2.5][0] };",

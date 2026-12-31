@@ -1,0 +1,171 @@
+// The first modes of the display of the Sega consoles. They are those of the
+// console SG-1000, and the Master System has them too.
+import "../block";
+import "./state";
+
+// The colours of the console SG-1000, with 5 bits each of red, green and blue
+// from the bit 0.
+const COLORS: i32[] = [0, 0, 0x2324, 0x3F6B, 0x754A, 0x7DCF, 0x255A, 0x7BA8, 0x295F, 0x3DFF, 0x2B1A, 0x433C, 0x1EC4, 0x5D79, 0x6739, 0x7FFF];
+
+// The colours of the Master System in these modes, with 2 bits each.
+const MASTER_COLORS: i32[] = [0, 0, 0x08, 0x0C, 0x10, 0x30, 0x01, 0x3C, 0x02, 0x03, 0x05, 0x0F, 0x04, 0x33, 0x15, 0x3F];
+
+// The colour `v` of 6 bits as one of 15 bits.
+pub function wide_color(v: i32): i32 {
+  part(v) | part(v >> 2) << 5 | part(v >> 4) << 10
+}
+
+function part(v: i32): i32 {
+  let two = v & 3;
+  two << 3 | two << 1 | two >> 1
+}
+
+function reg(g: block.Block, k: i32): i32 {
+  block.get(g, state.VR + k)
+}
+
+function vram(g: block.Block, at: i32): i32 {
+  block.byte(g, state.VRAM + (at & 0x3FFF))
+}
+
+// The place in the picture of the first pixel of the line `y`.
+function line(y: i32): i32 {
+  state.BACK + y * state.LCD_W * 2
+}
+
+// Puts the colour `c` at `at`. The colour 0 is that of the border.
+function dot(g: block.Block, at: i32, c: i32): () {
+  let k = if c == 0 { reg(g, 7) & 15 } else { c };
+  let color = match block.get(g, state.KIND) {
+    state.GAME_GEAR => block.half(g, state.COLORS + 32 + k * 2),
+    state.FIRST => COLORS[k],
+    _ => wide_color(MASTER_COLORS[k]),
+  };
+  block.set_half(g, at, color | 0x8000);
+}
+
+// Puts the `n` high bits of `bits` at `at`. `pair` has the colour of the bits
+// of 1 and then that of the bits of 0.
+function row(g: block.Block, at: i32, n: i32, bits: i32, pair: i32): () {
+  for k in 0..n {
+    dot(g, at + k * 2, if (bits >> 7 - k & 1) != 0 { pair >> 4 } else { pair & 15 });
+  }
+}
+
+// The 40 columns of characters with 6 pixels each.
+function text(g: block.Block, y: i32): () {
+  let to = line(y);
+  row(g, to, 8, 0, reg(g, 7) & 15);
+  row(g, to + 248 * 2, 8, 0, reg(g, 7) & 15);
+  let names = (reg(g, 2) & 15) << 10;
+  for column in 0..40 {
+    let name = vram(g, names + (y >> 3) * 40 + column);
+    row(g, to + (8 + column * 6) * 2, 6, vram(g, (reg(g, 4) & 7) << 11 | name << 3 | y & 7), reg(g, 7));
+  }
+}
+
+// The 32 columns of tiles. `mode` is 0, 2 for tiles with two colours in each
+// row, or 8 for tiles of four squares.
+function tiles(g: block.Block, y: i32, mode: i32): () {
+  let to = line(y);
+  let names = (reg(g, 2) & 15) << 10 | y >> 3 << 5;
+  for column in 0..32 {
+    let name = vram(g, names + column);
+    let bits = 0;
+    let pair = 0;
+    if mode == 2 {
+      let at = (y & 0xC0) << 5 | name << 3 | y & 7;
+      bits = vram(g, (reg(g, 4) & 4) << 11 | at & ((reg(g, 4) & 3) << 11 | 0x7FF));
+      pair = vram(g, (reg(g, 3) & 0x80) << 6 | at & ((reg(g, 3) & 0x7F) << 6 | 0x3F));
+    } else if mode == 8 {
+      bits = 0xF0;
+      pair = vram(g, (reg(g, 4) & 7) << 11 | name << 3 | y >> 2 & 7);
+    } else {
+      bits = vram(g, (reg(g, 4) & 7) << 11 | name << 3 | y & 7);
+      pair = vram(g, reg(g, 3) << 6 | name >> 3);
+    }
+    row(g, to + column * 16, 8, bits, pair);
+  }
+}
+
+// The 16 pixels of a row of the object with the attributes at `at`, from the
+// bit 15. The row is `y` lines from its top.
+function pattern(g: block.Block, at: i32, y: i32): i32 {
+  let base = (reg(g, 6) & 7) << 11;
+  let name = vram(g, at + 2);
+  if (reg(g, 1) & 2) == 0 {
+    return vram(g, base | name << 3 | y) << 8;
+  }
+  let a = base | (name & 0xFC) << 3 | y;
+  vram(g, a) << 8 | vram(g, a + 16)
+}
+
+// One pixel of an object at `x`. The bytes of ROW tell where an object has a
+// pixel, and where one has a colour.
+function object_dot(g: block.Block, y: i32, x: i32, color: i32): () {
+  if x < 0 || x > 255 {
+    return;
+  }
+  let old = block.byte(g, state.ROW + x);
+  if old != 0 {
+    block.set(g, state.STATUS, block.get(g, state.STATUS) | 0x20);
+  }
+  if color != 0 && old < 2 {
+    dot(g, line(y) + x * 2, color);
+  }
+  block.set_byte(g, state.ROW + x, if color != 0 { 2 } else { old | 1 });
+}
+
+function object(g: block.Block, at: i32, y: i32, from: i32): () {
+  let zoom = reg(g, 1) & 1;
+  let bits = pattern(g, at, y - from >> zoom);
+  let last = vram(g, at + 3);
+  let x = vram(g, at + 1) - (last >> 7) * 32;
+  for k in 0..16 << zoom {
+    if (bits >> 15 - (k >> zoom) & 1) != 0 {
+      object_dot(g, y, x + k, last & 15);
+    }
+  }
+}
+
+// The objects of the line. A fifth object does not show, and the status has its
+// number.
+function objects(g: block.Block, y: i32): () {
+  for x in 0..256 / 4 {
+    block.set(g, state.ROW / 4 + x, 0);
+  }
+  let table = (reg(g, 5) & 0x7F) << 7;
+  let size = (if (reg(g, 1) & 2) != 0 { 16 } else { 8 }) << (reg(g, 1) & 1);
+  let n = 0;
+  for k in 0..32 {
+    let top = vram(g, table + k * 4);
+    if top == 0xD0 {
+      return;
+    }
+    let from = if top > 0xE0 { top - 255 } else { top + 1 };
+    if y >= from && y < from + size {
+      if n == 4 {
+        block.set(g, state.STATUS, block.get(g, state.STATUS) & 0xE0 | 0x40 | k);
+        return;
+      }
+      n += 1;
+      object(g, table + k * 4, y, from);
+    }
+  }
+}
+
+// Draws the line `y` of the picture.
+pub function draw(g: block.Block, y: i32): () {
+  if (reg(g, 1) & 0x40) == 0 {
+    for column in 0..32 {
+      row(g, line(y) + column * 16, 8, 0, 0);
+    }
+    return;
+  }
+  if (reg(g, 1) & 0x10) != 0 {
+    text(g, y);
+    return;
+  }
+  tiles(g, y, if (reg(g, 0) & 2) != 0 { 2 } else { reg(g, 1) & 8 });
+  objects(g, y);
+}

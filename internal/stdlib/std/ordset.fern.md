@@ -169,6 +169,10 @@ impl[T: cmp.Hash] cmp.Hash for OrdSet[T] {
   function (self: OrdSet[T]) hash(): i32 {
     self.fold(17, (h: i32, x: T) => h * 31 + x.hash())
   }
+
+  function (self: OrdSet[T]) hash_seeded(seed: i32): i32 {
+    self.fold(seed, (h: i32, x: T) => x.hash_seeded(h))
+  }
 }
 
 impl[T: cmp.Display] cmp.Display for OrdSet[T] {

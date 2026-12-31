@@ -191,27 +191,17 @@ int main(void){
 		host[fields[i]] = n
 	}
 
-	got := parseStatfsOffsets(t, "statfsoff_linux")
-	for _, c := range []struct{ field, member string }{
-		{"block_size", "bsize"},
-		{"blocks", "blocks"},
-		{"blocks_free", "bfree"},
-		{"blocks_avail", "bavail"},
-		{"files", "files"},
-		{"files_free", "ffree"},
-		{"name_max", "namelen"},
-		{"fs_type", "type"},
-		{"fsid", "fsid"},
-		{"frag_size", "frsize"},
-	} {
-		want, ok := host[c.member]
-		if !ok {
-			t.Fatalf("the probe reported no offset for f_%s", c.member)
-		}
-		if got[c.field] != want {
-			t.Errorf("asmcore reads FsStat.%s from offset %d; the host's struct statfs puts f_%s at %d",
-				c.field, got[c.field], c.member, want)
-		}
+	// The member of the struct of the host for each field that is one word.
+	members := map[string]string{
+		"block_size":   "bsize",
+		"blocks":       "blocks",
+		"blocks_free":  "bfree",
+		"blocks_avail": "bavail",
+		"files":        "files",
+		"files_free":   "ffree",
+		"name_max":     "namelen",
+		"fs_type":      "type",
+		"frag_size":    "frsize",
 	}
 	if n := host["size"]; n > int64(statfsBufSize(t)) {
 		t.Errorf("the host's struct statfs is %d bytes; the Linux helper hands the kernel a %d-byte buffer",
@@ -223,15 +213,10 @@ int main(void){
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
 			source, fields := runtimeStatfsFields(t, target)
-			for field, offset := range got {
-				if field == "fsid" {
-					checkStatfsLoads(t, fields, field, 32, offset, offset+4)
-				} else {
-					checkStatfsLoads(t, fields, field, 64, offset)
-				}
+			for field, member := range members {
+				checkStatfsLoads(t, fields, field, 64, host[member])
 			}
-			// fs_type is the table's zero-offset fallthrough.
-			checkStatfsLoads(t, fields, "fs_type", 64, host["type"])
+			checkStatfsLoads(t, fields, "fsid", 32, host["fsid"], host["fsid"]+4)
 			buf := regexp.MustCompile(`let buf(?:: usize)? = __raw_scratch\((\d+)\);`).FindStringSubmatch(source)
 			if buf == nil {
 				t.Fatal("runtime statfs helper has no scratch buffer declaration")
@@ -309,24 +294,6 @@ func checkStatfsLoads(t *testing.T, fields map[string]string, field string, bits
 			t.Errorf("%s load %d is %s at offset %d, want i%d at offset %d", field, i, load[1], n, bits, offsets[i])
 		}
 	}
-}
-
-func parseStatfsOffsets(t *testing.T, fn string) map[string]int64 {
-	t.Helper()
-	body := fernFunctionBody(t, fn)
-	row := regexp.MustCompile(`(?m)^\s*"([a-z_]+)" => "(\d+)",`)
-	out := map[string]int64{}
-	for _, m := range row.FindAllStringSubmatch(body, -1) {
-		n, err := strconv.ParseInt(m[2], 10, 64)
-		if err != nil {
-			t.Fatalf("parse %s row %q: %v", fn, m[0], err)
-		}
-		out[m[1]] = n
-	}
-	if len(out) == 0 {
-		t.Fatalf("no offset rows found in %s — has the table been reshaped?", fn)
-	}
-	return out
 }
 
 func fernFunctionBody(t *testing.T, fn string) string {

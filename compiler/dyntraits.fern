@@ -17,6 +17,21 @@ pub function derive_method_name(kind: string): string {
   }
 }
 
+// True when the derive d names `Hash` of core/cmp, the trait that has `hash_seeded`.
+pub function derives_std_hash(d: string, imports: ast.Import[]): bool {
+  let name = typeref.derive_simple_name(d);
+  if name != "Hash" || d.len() == name.len() {
+    return false;
+  }
+  let qualifier = slice_unchecked(d, 0, d.len() - name.len() - 1);
+  for im in imports {
+    if im.path == "core/cmp" && ast.import_qualifier(im) == qualifier {
+      return true;
+    }
+  }
+  false
+}
+
 // The impls of mod and one impl for each trait that a struct or an enum
 // derives, so that a lowering finds a derived method as it finds an
 // explicit one.
@@ -39,10 +54,28 @@ pub function impls_with_derives(mod: ast.Module): ast.ImplInfo[] {
       if d.len() > name.len() {
         module = slice_unchecked(d, 0, d.len() - name.len() - 1).to_owned();
       }
-      out = out.append(ast.ImplInfo { trait_name: name, impl_type: owner, type_params: [], all_type_params: sd.type_params, bounds: [], method_names: [method], trait_spelling: d, trait_ref: "", assoc_names: [], assoc_values: [], trait_module: module, module: sd.module, line: sd.line, col: sd.col, trait_line: sd.line, trait_col: sd.col });
+      out = out.append(ast.ImplInfo { trait_name: name, impl_type: owner, type_params: [], all_type_params: sd.type_params, bounds: [], method_names: if derives_std_hash(d, mod.imports) { [method, "hash_seeded"] } else { [method] }, trait_spelling: d, trait_ref: "", assoc_names: [], assoc_values: [], trait_module: module, module: sd.module, line: sd.line, col: sd.col, trait_line: sd.line, trait_col: sd.col });
     }
   }
   out
+}
+
+// The impl of a derive in the form of a written impl: the type has its
+// parameters, and each parameter has the derived trait as its bound.
+pub function applied_derive_impl(im: ast.ImplInfo): ast.ImplInfo {
+  if im.all_type_params.len() == 0 {
+    return im;
+  }
+  let args = "";
+  let bounds: string[] = [];
+  for tp in im.all_type_params {
+    if args.len() > 0 {
+      args += ", ";
+    }
+    args += tp;
+    bounds = bounds.append(im.trait_spelling);
+  }
+  ast.ImplInfo { ...im, impl_type: im.impl_type + "[" + args + "]", type_params: im.all_type_params, bounds: bounds }
 }
 
 pub function resolve_dyn_traits(mod: ast.Module): ast.Module {

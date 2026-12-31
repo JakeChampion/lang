@@ -271,7 +271,7 @@ function main(): i32 {
   let mapped = tables.map_normal(r.address as usize, r.size as usize) && tables.map_device(board.DEVICES, board.DEVICES_BYTES);
   print("mapped " + mapped.to_string() + " frames left " + (f.free_count() as i64).to_string());
   tables.activate();
-  print("active root is the new root " + (pagetable.active_root() == tables.root).to_string());
+  print("active root is the new root " + (pagetable.active_root() == tables.root()).to_string());
   unsafe {
     let stray = __mmio_load32(0x20000000 as usize);
   }
@@ -516,7 +516,7 @@ function main(): i32 {
     print("no command line");
     return 1;
   };
-  print(ram(regions, f.base, f.end()));
+  print(ram(regions, f.base(), f.end()));
   print(exhaust(f));
   // The kernel heap moves onto a run of frames.
   let heap_frames = f.free_count() - 64 as usize;
@@ -541,7 +541,7 @@ function main(): i32 {
   let mapped = map_all(tables, regions);
   print("mapped " + mapped.to_string() + " frames left " + (f.free_count() as i64).to_string());
   tables.activate();
-  print("active root is the new root " + (pagetable.active_root() == tables.root).to_string());
+  print("active root is the new root " + (pagetable.active_root() == tables.root()).to_string());
   board.apic_init();
   __irq_unmask();
   let ticks = async.spawn((): i32 => {

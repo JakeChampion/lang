@@ -28,6 +28,12 @@ pub function night(): Theme {
   Theme { paper: draw.rgb(0x12, 0x12, 0x12), ink: draw.rgb(0xd8, 0xd4, 0xcc), mark: draw.rgb(0x3e, 0x36, 0x1c), pick: draw.rgb(0x1f, 0x3a, 0x5c), light: draw.rgb(0x24, 0x40, 0x22), night: true }
 }
 
+// The colours of a page with a fixed layout: the paper is white, and the
+// text has the colours of the book.
+function plate(): Theme {
+  Theme { ...day(), paper: draw.rgb(0xff, 0xff, 0xff), ink: draw.rgb(0, 0, 0) }
+}
+
 // A painter of the pages of one chapter at one size. `scale` is the count
 // of the pixels of the frame for one CSS pixel. `glyphs` has each bitmap
 // that the painter made, and `pictures` has each picture at its size on
@@ -284,13 +290,75 @@ function (own p: Painter) row(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32
   }
 }
 
+// The place of the area `a` of `c` in pixels: its left edge, its top, its
+// width and its height.
+function (p: Painter) box(c: book.Chapter, a: i32): (i32, i32, i32, i32) {
+  let b = c.pages.areas[a];
+  let x = rounded(p.pixels(b.x));
+  let y = rounded(p.pixels(b.y));
+  (x, y, rounded(p.pixels(b.x + b.width)) - x, rounded(p.pixels(b.y + b.height)) - y)
+}
+
+function solid(c: css.Color): i32 {
+  draw.rgba(c.r as i32, c.g as i32, c.b as i32, c.a as i32)
+}
+
+// Draws the background and the borders of the area `a` of `c`.
+function (p: Painter) backdrop(fr: draw.Frame, c: book.Chapter, a: i32, x0: i32, y0: i32): () {
+  let area = c.shaped.source.areas[a];
+  let (left, top, w, h) = p.box(c, a);
+  let (x, y) = (x0 + left, y0 + top);
+  if area.color.a > 0u8 {
+    fr.fill(x, y, w, h, solid(area.color));
+  }
+  // A border that shows is not thinner than one pixel.
+  let sides = area.borders.map((v: f64): i32 => if v > 0.0 { rounded(v * p.scale).max(1) } else { 0 });
+  fr.fill(x, y, w, sides[0], solid(area.hues[0]));
+  fr.fill(x, y + h - sides[2], w, sides[2], solid(area.hues[2]));
+  let inner = h - sides[0] - sides[2];
+  fr.fill(x + w - sides[1], y + sides[0], sides[1], inner, solid(area.hues[1]));
+  fr.fill(x, y + sides[0], sides[3], inner, solid(area.hues[3]));
+}
+
+// Draws the page `c` with a fixed layout on `fr`, which has the top left
+// corner of the column at (x0, y0).
+function (own p: Painter) layers(fr: draw.Frame, c: book.Chapter, x0: i32, y0: i32): Painter {
+  for k in c.pages.painted(0) {
+    if k >= 0 {
+      p = p.row(fr, c, k, x0, y0);
+    } else {
+      p.backdrop(fr, c, -1 - k, x0, y0);
+    }
+  }
+  p
+}
+
+// Draws the page `c` with a fixed layout on white paper. A frame of the
+// size of the page cuts what goes past an edge.
+function (own p: Painter) plate_page(fr: draw.Frame, c: book.Chapter, x0: i32, y0: i32): Painter {
+  let (x, y, w, h) = p.box(c, 0);
+  if w <= 0 || h <= 0 || w > fr.width * 4 || h > fr.height * 4 {
+    return p;
+  }
+  let theme = p.theme;
+  let sheet = draw.offscreen(w, h);
+  sheet.fill(0, 0, w, h, plate().paper);
+  let q = Painter { ...p, theme: plate() }.layers(sheet, c, -x, -y);
+  fr.blit(sheet, x0 + x, y0 + y);
+  draw.release(sheet);
+  Painter { ...q, theme: theme }
+}
+
 // Draws the page `k` of `c` on `fr`. (x0, y0) is the top left corner of
-// the column of the page in the frame. The painter draws no paper: the
-// caller fills the frame first.
+// the column of the page in the frame. The painter draws paper only for a
+// page with a fixed layout: the caller fills the frame first.
 pub function (own p: Painter) page(fr: draw.Frame, c: book.Chapter, k: i32, x0: i32, y0: i32): Painter {
   p = p.of(c);
   if k < 0 || k >= c.pages.count() {
     return p;
+  }
+  if c.plate.is_some() {
+    return p.plate_page(fr, c, x0, y0);
   }
   for row in c.pages.starts[k]..c.pages.starts[k + 1] {
     p = p.row(fr, c, row, x0, y0);

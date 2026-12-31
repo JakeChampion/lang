@@ -539,6 +539,19 @@ pub struct Mark { said: i32, pad: i32, color: i32 }
 // page of a PDF file.
 const OVER: i32 = 112;
 
+// Draws the marks of the open page over its text, in the colours of the
+// day: the sentence of `mark`, the places `found` of the query of a
+// search, and the text of `tints`.
+function (d: Reading) over(f: draw.Frame, x: i32, y: i32, m: Room, mark: Mark, tints: Tints, found: Rect[]): () {
+  let day = paint.day();
+  let over = draw.with_alpha(day.mark, OVER);
+  filled(f, d.said(m, mark.said), x, y, over);
+  filled(f, found, x, y, over);
+  let pale = Tints { ...tints, light: draw.with_alpha(day.light, OVER), ink: day.ink, pick: draw.with_alpha(day.pick, OVER) };
+  d.lit(f, x, y, m, pale);
+  d.picked(f, x, y, m, pale);
+}
+
 // Draws the open page with the top left corner of the column at (x, y).
 // `painter` draws the page of a book, and `m` is the column. The sentence
 // of `mark` has the colour of the mark. The colour is behind the text of
@@ -551,6 +564,11 @@ const OVER: i32 = 112;
 pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32, y: i32, m: Room, mark: Mark, tints: Tints): paint.Painter {
   match d {
     Epub(r) => {
+      if r.chapter.plate.is_some() {
+        let after = painter.page(f, r.chapter, r.page, x, y);
+        d.over(f, x, y, m, mark, tints, rects_of(r.found(), m.scale()));
+        return after;
+      }
       d.lit(f, x, y, m, tints);
       for q in d.said(m, mark.said) {
         f.fill(x + q.x - mark.pad, y + q.y, q.width + mark.pad * 2, q.height, mark.color);
@@ -561,15 +579,7 @@ pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32
     },
     Pdf(r) => {
       r.draw(f, x, y);
-      let over = draw.with_alpha(paint.day().mark, OVER);
-      filled(f, d.said(m, mark.said), x, y, over);
-      for l in r.found() {
-        f.fill(x + l.x, y + l.y, l.width, l.height, over);
-      }
-      let day = paint.day();
-      let pale = Tints { ...tints, light: draw.with_alpha(day.light, OVER), ink: day.ink, pick: draw.with_alpha(day.pick, OVER) };
-      d.lit(f, x, y, m, pale);
-      d.picked(f, x, y, m, pale);
+      d.over(f, x, y, m, mark, tints, r.found().map((l: pdfbook.Line): Rect => Rect { x: l.x, y: l.y, width: l.width, height: l.height }));
       return painter;
     }
   }

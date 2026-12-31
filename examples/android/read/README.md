@@ -63,6 +63,10 @@ The bookmarks show above the table of contents with the first words of
 their pages, and a touch of a bookmark opens its page. On a page with a
 bookmark, the button is `Remove the bookmark`.
 
+A comic or a book for children can have pages with a fixed layout. The
+app shows such a page as the book gives it: on white paper, as large as
+the column permits. The size of the text and the theme do not change it.
+
 To select the text of a page, keep a finger on a word for half a second.
 Then move the finger to the last word of the text, and lift it. A bar
 shows with four buttons:
@@ -374,7 +378,8 @@ run of each target.
 - The patterns for hyphens of more languages.
 - The filters of an SVG picture, and its text on a path.
 - The frames of an animated GIF or WebP picture after the first frame.
-- The layout of fixed pages.
+- For a page with a fixed layout: a part that turns, a picture behind a
+  box, and two pages side by side.
 - For a PDF file: the text of a composite font that the file does not
   hold and gives no characters for.
   The parts of PDF that `std/pdf/render` does not draw are in its

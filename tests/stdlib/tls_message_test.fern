@@ -1,3 +1,4 @@
+import "std/tls/sigscheme";
 import "std/test";
 import "std/hex";
 import "std/codec";
@@ -274,7 +275,7 @@ function test_server_flight_fields(): test.TestOutcome {
   }
   match decoded(certificate_verify()) {
     message.CertificateVerifyMsg(v) => {
-      if v.scheme != 0x0804 || v.signature.len() != 128 {
+      if v.scheme != sigscheme.RsaPssSha256 || v.signature.len() != 128 {
         return test.fail("certificate verify");
       }
     },
@@ -312,7 +313,7 @@ function test_build_client_hello(): test.TestOutcome {
     message.Extension { kind: 0x0023, data: [] },
     message.ext_key_shares([share]),
     message.ext_supported_versions([message.TLS13]),
-    message.ext_signature_algorithms([0x0403, 0x0503, 0x0603, 0x0203, 0x0804, 0x0805, 0x0806, 0x0401, 0x0501, 0x0601, 0x0201, 0x0402, 0x0502, 0x0602, 0x0202]),
+    message.ext_signature_algorithms([sigscheme.EcdsaSha256, sigscheme.EcdsaSha384, sigscheme.EcdsaSha512, sigscheme.Unlisted(0x0203), sigscheme.RsaPssSha256, sigscheme.RsaPssSha384, sigscheme.RsaPssSha512, sigscheme.RsaPkcs1Sha256, sigscheme.RsaPkcs1Sha384, sigscheme.RsaPkcs1Sha512, sigscheme.Unlisted(0x0201), sigscheme.Unlisted(0x0402), sigscheme.Unlisted(0x0502), sigscheme.Unlisted(0x0602), sigscheme.Unlisted(0x0202)]),
     message.ext_psk_modes([1]),
     message.Extension { kind: 0x001c, data: [0x40 as u8, 0x01 as u8] },
   ];
@@ -480,6 +481,21 @@ function test_retry(): test.TestOutcome {
   test.fail("unreachable")
 }
 
+// Each code of a signature scheme gives a value that has the same code.
+function test_signature_schemes(): test.TestOutcome {
+  let names = "";
+  for n in 0..65536 {
+    let s = sigscheme.from_code(n);
+    if s.code() != n {
+      return test.fail(f"scheme {n} has the code {s.code()}");
+    }
+    if s != sigscheme.Unlisted(n) {
+      names += f"{n}={s.name()} ";
+    }
+  }
+  test.assert_eq(names, "1025=rsa_pkcs1_sha256 1027=ecdsa_secp256r1_sha256 1281=rsa_pkcs1_sha384 1283=ecdsa_secp384r1_sha384 1537=rsa_pkcs1_sha512 1539=ecdsa_secp521r1_sha512 2052=rsa_pss_rsae_sha256 2053=rsa_pss_rsae_sha384 2054=rsa_pss_rsae_sha512 2055=ed25519 ")
+}
+
 function main(): i32 {
   let r = test.new("std/tls/message");
   r = r.it("RFC 8448 messages round trip", test_round_trip);
@@ -493,6 +509,7 @@ function main(): i32 {
   r = r.it("split refusals", test_split_refusals);
   r = r.it("refusals", test_refusals);
   r = r.it("HelloRetryRequest", test_retry);
+  r = r.it("each signature scheme keeps its code", test_signature_schemes);
   r.finish()
 }
 

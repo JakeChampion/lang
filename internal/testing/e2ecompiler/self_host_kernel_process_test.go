@@ -75,7 +75,7 @@ function find_rng(t: fdt.Tree, f: frames.Frames, tables: pagetable.Tables): Opti
         };
         match (virtio.probe(r.address as usize)) {
           Some(d) => {
-            if (d.id == virtio.ID_ENTROPY) {
+            if (d.id() == virtio.ID_ENTROPY) {
               return virtio_rng.open(d, f, tables);
             }
           },

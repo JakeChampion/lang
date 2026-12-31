@@ -1,14 +1,17 @@
 # Fern GB
 
-Fern GB is an emulator of five game consoles for Android: the Game Boy,
-the Game Boy Color, the Game Boy Advance, the NES and the SNES. It runs the
-program of a ROM file. The header of the ROM tells which machine runs it.
+Fern GB is an emulator of eight game consoles for Android: the Game Boy,
+the Game Boy Color, the Game Boy Advance, the NES, the SNES, the Master
+System, the Game Gear and the SG-1000. It runs the program of a ROM file. The
+header of the ROM tells which machine runs it.
 
 The first machine is the Game Boy, with the display of four shades. It is
 the colour model for a ROM that asks for it. The second machine is the
 Game Boy Advance, the third machine is the NES, and the fourth machine is
-the SNES. Each machine has the processor, the display, the sound, the
-timers and the buttons of its console. Each part is Fern code.
+the SNES. The fifth machine is the three consoles of Sega.
+
+Each machine has the processor, the display, the sound, the timers and the
+buttons of its console. Each part is Fern code.
 
 The app is a NativeActivity, and its only Java method gets the file that
 the person chose. It has the dot-matrix look of the other Fern Android
@@ -34,6 +37,9 @@ run. Use only the ROM files that you have the right to use.
 - A game goes on from the moment that you left it.
 - Tap FREE GAMES to show the free games. Tap a game to get it.
 - Tap FIND to look for a game by a part of its name.
+
+Many ROMs of the consoles of Sega do not name their console. Thus the name of
+such a file must end in `.sms`, `.gg` or `.sg`.
 
 A different app, such as a file manager, can also give a ROM to Fern GB. Use
 the "open with" or the "share" of that app if the picker does not show the
@@ -115,6 +121,7 @@ on a cheat sets it on or off, and its cross deletes it.
 | Game Boy Advance | CodeBreaker, GameShark and Action Replay |
 | NES | Game Genie (6 or 8 letters), and `AAAA:VV` |
 | SNES | Action Replay (`AAAAAAVV`), Game Genie (`XXXX-XXXX`), and `AAAAAA:VV` |
+| Master System, Game Gear, SG-1000 | Action Replay (`00AAAAVV`), Game Genie (`XXX-XXX-XXX`), and `AAAA:VV` |
 
 A code of the Game Boy Advance must not need a key of its own for each game.
 The app does not have the kinds of codes that use a button of the device of
@@ -124,8 +131,9 @@ that time.
 
 Two persons can play together with two phones. A cable joins two Game Boy
 consoles, or two Game Boy Advance consoles, so games such as Pokémon can
-exchange and battle. On the NES and on the SNES, the two persons use one
-console, each with a pad.
+exchange and battle. On the NES, the SNES, the Master System and the SG-1000,
+the two persons use one console, each with a pad. The Game Gear has no game of
+two persons in this app.
 
 1. Connect both phones to the same Wi-Fi. The hotspot of one phone is good
    also.
@@ -143,8 +151,8 @@ the two games are Red and Blue, open both of them on both phones first.
 
 FAST, REW, SAVE, LOAD and the cheats do not work while two persons play.
 MENU stops both phones, and the page has GO ON and STOP. After the end, each
-person has the console with the save of that moment. On the NES and on the
-SNES, the person who used the console of the other phone goes back to the
+person has the console with the save of that moment. On a console with two
+pads, the person who used the console of the other phone goes back to the
 game of before.
 
 The messages are secret. Each phone makes new keys for each game, and the
@@ -204,7 +212,9 @@ The phone vibrates when a finger goes down on a button. VIBRATION in the setting
 stops that.
 
 The second machine and the fourth machine have the buttons L and R also.
-They are below the display. The fourth machine also has X and Y.
+They are below the display. The fourth machine also has X and Y. On the fifth
+machine, B is the button 1, A is the button 2, and START is the start button
+or the pause button.
 
 The ROM of the app shows a ball. The pad moves the ball, A makes a tone,
 and B turns the shades of the background over.
@@ -320,6 +330,30 @@ The fourth machine does not have these parts:
 - The first 7 lines and the last 8 lines of a picture of 239 lines.
 - The mouse and the light gun.
 
+## What the fifth machine has
+
+| Part | What it does |
+|---|---|
+| Processor | Each instruction of the Z80, with those that the maker did not document, their flags and their time. |
+| Display | The mode with tiles of 16 colours: the scroll, the parts that do not scroll, the pictures of 192, 224 and 240 lines, and the interrupts of a line and of the end of a picture. It has the limit of 8 objects on a line. It also has the four modes of the SG-1000, with 4 objects on a line. |
+| Game Gear | The colours of 12 bits, the middle part of the picture, the start button, and the sound of two sides. |
+| Sound | The three square waves and the noise. |
+| Cartridge | The chip of most cartridges with its memory, the chip of the maker Codemasters, and a ROM of the SG-1000 with a memory of 8 KB. |
+
+A ROM of these consoles does not always name its console. When only the
+name of the file tells it, the app puts a mark at the end of its copy of the
+ROM. The mark has 16 bytes.
+
+The fifth machine does not have these parts:
+
+- The sound chip YM2413, which was sold for the Master System in Japan.
+- The console of 50 pictures a second. A ROM does not tell that it needs it.
+- The chips of the cartridges from Korea, and the memory with a serial line of
+  a few cartridges of the Game Gear.
+- The cable between two Game Gear consoles.
+- The light gun, the wheel, the 3-D glasses and the cards.
+- A change of the scroll in the middle of a line.
+
 ## The settings
 
 The SETTINGS button on the list opens the page of the settings. A tap on
@@ -386,7 +420,7 @@ run of characters.
 | `advance/audio.fern` | The sound of the second machine. It uses `apu.fern` for the four channels. |
 | `advance/timer.fern`, `advance/dma.fern`, `advance/copies.fern`, `advance/devices.fern` | The timers, the copies of memory, and the step that moves the parts with the clock. |
 | `advance/save.fern`, `advance/rtc.fern` | The memory and the clock of a cartridge. |
-| `block.fern` | The block of memory of a machine, and the sound that waits in it. The third machine and the fourth machine use it. |
+| `block.fern` | The block of memory of a machine, and the sound that waits in it. The third, the fourth and the fifth machine use it. |
 | `nes/nes.fern` | The third machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
 | `nes/cpu.fern`, `nes/bus.fern`, `nes/state.fern` | The processor, the address space and the block of memory of the third machine. |
 | `nes/ppu.fern`, `nes/apu.fern`, `nes/extra.fern` | The display and the sound of the third machine, and the sound that a chip of a cartridge adds. |
@@ -398,6 +432,10 @@ run of characters.
 | `snes/solver.fern`, `snes/second.fern`, `snes/plotter.fern` | The chips DSP-1, SA-1 and Super FX of a cartridge. |
 | `snes/spc.fern`, `snes/boot.fern`, `snes/dsp.fern` | The sound processor, its start and the sound chip. |
 | `snes/cart.fern` | The header of a ROM of the fourth machine, and the places of its banks. |
+| `sega/sega.fern` | The fifth machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
+| `sega/cpu.fern`, `sega/bus.fern`, `sega/state.fern` | The processor, the address space with the ports, and the block of memory of the fifth machine. |
+| `sega/vdp.fern`, `sega/classic.fern`, `sega/psg.fern` | The display, its first modes, and the sound of the fifth machine. |
+| `sega/cart.fern` | The header and the mark of a ROM of the fifth machine, and the places of its banks. |
 | `patch.fern` | The patches in the formats IPS, BPS and UPS. |
 | `tape.fern` | The last states of the machine, to turn the game back. |
 | `meter.fern` | The times of the line of TIMES. |
@@ -532,6 +570,16 @@ A comparison by eye found no wrong picture. The sound of one program was
 compared with bsnes, one sample at a time. The samples were the same, but
 four notes started up to half a millisecond earlier. Those ROM files are
 not in the repository.
+
+The fifth machine ran the public test ROM ZEXALL of Frank Cringle, in its
+form for the Master System. The ROM tests the results and all the flags of
+the processor. Each group passed.
+
+The fifth machine also ran 96 homebrew programs from SMS Power for 1495
+frames, with the same buttons as the emulator Genesis Plus GX. For 64 of
+them, all six pictures were the same in each dot. The others were a frame
+apart, had numbers that the game takes at random, or do not start on that
+emulator. Those ROM files are not in the repository.
 
 Random codes of cheats changed the memory of small programs on this app and
 on a different emulator: Gambatte, mGBA, Nestopia and Snes9x. For three of

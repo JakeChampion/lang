@@ -49,6 +49,7 @@ import "std/crypto/chacha20poly1305";
 import "std/tls/keyschedule";
 import "std/tls/message";
 import "std/tls/record";
+import "std/tls/sigscheme";
 ```
 
 ### `suites`
@@ -85,10 +86,10 @@ pub function suite(code: i32): Option[keyschedule.CipherSuite] {
 
 // The authentication algorithm for ServerKeyExchange follows the negotiated
 // suite (RFC 8422 section 5.4). ECDHE_ECDSA also permits EdDSA.
-pub function allows_signature(code: i32, scheme: i32): bool {
+pub function allows_signature(code: i32, scheme: sigscheme.SignatureScheme): bool {
   match code {
-    0xc02f | 0xc030 | 0xcca8 => [0x0401, 0x0501, 0x0601, 0x0804, 0x0805, 0x0806].contains(scheme),
-    0xc02b | 0xc02c | 0xcca9 => [0x0403, 0x0503, 0x0603, 0x0807].contains(scheme),
+    0xc02f | 0xc030 | 0xcca8 => [sigscheme.RsaPkcs1Sha256, sigscheme.RsaPkcs1Sha384, sigscheme.RsaPkcs1Sha512, sigscheme.RsaPssSha256, sigscheme.RsaPssSha384, sigscheme.RsaPssSha512].contains(scheme),
+    0xc02b | 0xc02c | 0xcca9 => [sigscheme.EcdsaSha256, sigscheme.EcdsaSha384, sigscheme.EcdsaSha512, sigscheme.Ed25519].contains(scheme),
     _ => false,
   }
 }
@@ -309,7 +310,7 @@ Each parser takes a whole handshake message: the type, the 3-byte length and the
 ```fern
 <<messages>>=
 // The ECDHE parameters and their signature. params is the part that the signature covers after the two randoms.
-pub struct KeyExchange { group: i32, public: u8[], params: u8[], scheme: i32, signature: u8[] }
+pub struct KeyExchange { group: i32, public: u8[], params: u8[], scheme: sigscheme.SignatureScheme, signature: u8[] }
 
 function __u16(b: [u8], at: i32): i32 {
   b[at] as i32 << 8 | b[at + 1] as i32
@@ -372,7 +373,7 @@ pub function key_exchange(raw: [u8]): Result[KeyExchange, message.MsgError] {
   if end + 4 + sig_len != b.len() || sig_len == 0 {
     return Err(message.DecodeError("signature"));
   }
-  Ok(KeyExchange { group: __u16(b, 1), public: __bytes_owned(b[4:end]), params: __bytes_owned(b[0:end]), scheme: __u16(b, end), signature: __bytes_owned(b[end + 4:b.len()]) })
+  Ok(KeyExchange { group: __u16(b, 1), public: __bytes_owned(b[4:end]), params: __bytes_owned(b[0:end]), scheme: sigscheme.from_code(__u16(b, end)), signature: __bytes_owned(b[end + 4:b.len()]) })
 }
 
 // The 12 bytes of verify_data of a Finished message.
@@ -403,7 +404,7 @@ pub function client_key_exchange(public: [u8]): u8[] {
 // The signature schemes of a CertificateRequest: its certificate types, its
 // supported_signature_algorithms and its certificate authorities, as RFC
 // 5246 section 7.4.4 gives them.
-pub function request_schemes(raw: [u8]): Result[i32[], message.MsgError] {
+pub function request_schemes(raw: [u8]): Result[sigscheme.SignatureScheme[], message.MsgError] {
   let b = __body(raw, "certificate_request")?;
   let types = if b.len() > 0 { b[0] as i32 } else { 0 };
   let at = 1 + types;
@@ -417,9 +418,9 @@ pub function request_schemes(raw: [u8]): Result[i32[], message.MsgError] {
   if at + 4 + n + __u16(b, at + 2 + n) != b.len() {
     return Err(message.DecodeError("certificate_authorities"));
   }
-  let out: i32[] = [];
+  let out: sigscheme.SignatureScheme[] = [];
   for k in 0..n / 2 {
-    out = out.append(__u16(b, at + 2 + 2 * k));
+    out = out.append(sigscheme.from_code(__u16(b, at + 2 + 2 * k)));
   }
   Ok(out)
 }
@@ -435,9 +436,10 @@ pub function certificate(chain: u8[][]): u8[] {
 
 // A CertificateVerify message: the signature scheme and the signature over
 // the handshake messages before it.
-pub function certificate_verify(scheme: i32, signature: [u8]): u8[] {
+pub function certificate_verify(scheme: sigscheme.SignatureScheme, signature: [u8]): u8[] {
   let n = signature.len();
-  handshake_message(message.CERTIFICATE_VERIFY, [(scheme >> 8) as u8, (scheme & 255) as u8, (n >> 8) as u8, (n & 255) as u8].concat(__bytes_owned(signature)))
+  let code = scheme.code();
+  handshake_message(message.CERTIFICATE_VERIFY, [(code >> 8) as u8, (code & 255) as u8, (n >> 8) as u8, (n & 255) as u8].concat(__bytes_owned(signature)))
 }
 
 function __u24_bytes(n: i32): u8[] {

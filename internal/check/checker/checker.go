@@ -4695,7 +4695,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			if c.preCheckDeriveFields(dc, td, dn, kind, sd.Name, sd.P, labels, types, sd.TypeParams) {
 				continue
 			}
-			var method *ast.FuncDecl
+			var method, seeded *ast.FuncDecl
 			switch kind {
 			case "Eq":
 				method = synthEq(sd, recvType)
@@ -4707,6 +4707,9 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				method = synthOrd(sd, recvType)
 			case "Hash":
 				method = synthHash(sd, recvType)
+				if td.SourceModule == "core/cmp" {
+					seeded = synthHashSeeded(sd, recvType)
+				}
 			case "Json":
 				method = synthJson(sd, recvType)
 			case "FromJson":
@@ -4726,13 +4729,22 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				}
 				method = m
 			}
-			method.SourceModule = sd.SourceModule
-			method.ImplTrait = dn
-			bindDeriveTypeParams(method, implTypeParams, dn)
-			prog.Funcs = append(prog.Funcs, method)
+			names := []string{method.Name}
+			for _, m := range []*ast.FuncDecl{method, seeded} {
+				if m == nil {
+					continue
+				}
+				m.SourceModule = sd.SourceModule
+				m.ImplTrait = dn
+				bindDeriveTypeParams(m, implTypeParams, dn)
+				prog.Funcs = append(prog.Funcs, m)
+			}
+			if seeded != nil {
+				names = append(names, seeded.Name)
+			}
 			prog.Impls = append(prog.Impls, &ast.ImplDecl{
 				P: sd.P, Trait: dn, TraitPos: sd.P, Type: recvType, TypePos: sd.P,
-				MethodNames: []string{method.Name}, SourceModule: sd.SourceModule,
+				MethodNames: names, SourceModule: sd.SourceModule,
 				TypeParams: implTypeParams, Bounds: deriveBounds(implTypeParams, dn),
 			})
 		}
@@ -4777,7 +4789,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 			if c.preCheckDeriveFields(dc, td, dn, deriveKind(dn), ed.Name, ed.P, labels, types, ed.TypeParams) {
 				continue
 			}
-			var method *ast.FuncDecl
+			var method, seeded *ast.FuncDecl
 			switch deriveKind(dn) {
 			case "Eq":
 				method = synthEnumEq(ed, recvType)
@@ -4789,6 +4801,9 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				method = synthEnumOrd(ed, recvType)
 			case "Hash":
 				method = synthEnumHash(ed, recvType)
+				if td.SourceModule == "core/cmp" {
+					seeded = synthEnumHashSeeded(ed, recvType)
+				}
 			case "Json":
 				method = synthEnumJson(ed, recvType)
 			case "FromJson":
@@ -4811,13 +4826,22 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 				c.errfCode(ed.P, "E021", "%s", notDerivable(dn))
 				continue
 			}
-			method.SourceModule = ed.SourceModule
-			method.ImplTrait = dn
-			bindDeriveTypeParams(method, implTypeParams, dn)
-			prog.Funcs = append(prog.Funcs, method)
+			names := []string{method.Name}
+			for _, m := range []*ast.FuncDecl{method, seeded} {
+				if m == nil {
+					continue
+				}
+				m.SourceModule = ed.SourceModule
+				m.ImplTrait = dn
+				bindDeriveTypeParams(m, implTypeParams, dn)
+				prog.Funcs = append(prog.Funcs, m)
+			}
+			if seeded != nil {
+				names = append(names, seeded.Name)
+			}
 			prog.Impls = append(prog.Impls, &ast.ImplDecl{
 				P: ed.P, Trait: dn, TraitPos: ed.P, Type: recvType, TypePos: ed.P,
-				MethodNames: []string{method.Name}, SourceModule: ed.SourceModule,
+				MethodNames: names, SourceModule: ed.SourceModule,
 				TypeParams: implTypeParams, Bounds: deriveBounds(implTypeParams, dn),
 			})
 		}
@@ -5582,6 +5606,59 @@ func synthEnumHash(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {
 		Name: "hash", Receiver: &ast.Param{Name: "self", Type: recv},
 		ReturnType: ast.NumberType{}, Body: body,
 	}
+}
+
+// hashSeededFold makes the hash of one part the seed of the next part.
+func hashSeededFold(stmts []ast.Stmt, e ast.Expr) []ast.Stmt {
+	return append(stmts, &ast.ExprStmt{Expr: &ast.Assign{
+		Target: &ast.Ident{Name: "__h"},
+		Value:  methodCall(e, "hash_seeded", &ast.Ident{Name: "__h"}),
+	}})
+}
+
+func hashSeededDecl(recv ast.Type, body *ast.Block) *ast.FuncDecl {
+	return &ast.FuncDecl{
+		Name:       "hash_seeded",
+		Receiver:   &ast.Param{Name: "self", Type: recv},
+		Params:     []ast.Param{{Name: "seed", Type: ast.NumberType{}}},
+		ReturnType: ast.NumberType{},
+		Body:       body,
+	}
+}
+
+func synthHashSeeded(sd *ast.StructDecl, recv ast.StructType) *ast.FuncDecl {
+	stmts := []ast.Stmt{
+		&ast.Var{Name: "__h", Type: ast.NumberType{}, Init: &ast.Ident{Name: "seed"}},
+	}
+	for _, f := range sd.Fields {
+		stmts = hashSeededFold(stmts, selfField(f.Name))
+	}
+	stmts = append(stmts, &ast.Return{Value: &ast.Ident{Name: "__h"}})
+	return hashSeededDecl(recv, &ast.Block{Stmts: stmts})
+}
+
+func synthEnumHashSeeded(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {
+	arms := make([]*ast.MatchArm, 0, len(ed.Variants))
+	for i, v := range ed.Variants {
+		bind := make([]string, len(v.Payloads))
+		for k := range v.Payloads {
+			bind[k] = fmt.Sprintf("__p%d", k)
+		}
+		// The index of the variant is the first part.
+		stmts := []ast.Stmt{
+			&ast.Var{Name: "__v", Type: ast.NumberType{}, Init: &ast.NumberLit{Value: int64(i)}},
+			&ast.Var{Name: "__h", Type: ast.NumberType{}, Init: methodCall(&ast.Ident{Name: "__v"}, "hash_seeded", &ast.Ident{Name: "seed"})},
+		}
+		for k := range v.Payloads {
+			stmts = hashSeededFold(stmts, &ast.Ident{Name: bind[k]})
+		}
+		stmts = append(stmts, &ast.Return{Value: &ast.Ident{Name: "__h"}})
+		arms = append(arms, &ast.MatchArm{VariantName: v.Name, Bindings: bind, Body: &ast.Block{Stmts: stmts}})
+	}
+	return hashSeededDecl(recv, &ast.Block{Stmts: []ast.Stmt{
+		&ast.Match{Tag: &ast.Ident{Name: "self"}, Arms: arms},
+		&ast.Return{Value: &ast.Ident{Name: "seed"}},
+	}})
 }
 
 func defaultDeriveExpr(t ast.Type) (ast.Expr, bool) {
@@ -6421,7 +6498,9 @@ type checker struct {
 	openCallLet       *ast.Call
 	// openArgDepth counts the arguments being checked whose generic parameter
 	// is not yet bound. A hint there can still get its type from that call.
-	openArgDepth  int
+	openArgDepth int
+	// intArgCalls holds each call that is the argument of an integer parameter.
+	intArgCalls   map[*ast.Call]bool
 	openStructLet *ast.StructLit
 	// openArgLit is the struct literal argument of a generic call at a bare
 	// type parameter. Another argument can give the element type of an
@@ -16525,6 +16604,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					pt := c.argHint(ft.Params[i], genericFn, argSub)
 					call, isCall := n.Args[i].(*ast.Call)
 					_, isParam := pt.(ast.ParamType)
+					if isCall && isInteger(pt) {
+						if c.intArgCalls == nil {
+							c.intArgCalls = map[*ast.Call]bool{}
+						}
+						c.intArgCalls[call] = true
+					}
 					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call, s) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
 						c.expectedType = pt
@@ -16604,6 +16689,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			c.elemHint = nil
 			if recvTypeArgs && recvIsArg0 && i > 0 && at != nil {
+				if isCompositeType(at) {
+					// A literal that i32 does not hold decides its part of the receiver.
+					if w := c.widenCompositeByLiterals(at, n.Args[i]); w != nil {
+						at = w
+					}
+				}
 				if decided := c.decideLitReceiver(n, genericFn, declaredFt, ft, i, at, sub); decided != nil {
 					ft = decided
 				}
@@ -16772,7 +16863,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.settleNumeric(n.Args[i], want)
 						// No destination, outer call or later use settles this call, so an
 						// integer literal part of a composite takes the float now.
-						if c.givesNoWidth(callExpected) && c.openArgDepth == 0 && !c.mayStayOpen(n) && holdsUntypedFloat(want) {
+						if c.givesNoWidth(callExpected) && c.openArgDepth == 0 && !c.intArgCalls[n] && !c.mayStayOpen(n) && holdsUntypedFloat(want) {
 							c.promoteIntLiterals(n.Args[i], want)
 						}
 					}
@@ -18331,8 +18422,21 @@ func (c *checker) refineSingleCallTypeArgs(call *ast.Call, dst ast.Type) {
 	before := maps.Clone(sub)
 	refineParamSubFromDest(fn.ReturnType, dst, sub)
 	c.keepIntegerLocalParts(fn, call, before, sub)
+	given := make(map[string]ast.Type, len(fn.TypeParams))
+	refineParamSubFromDest(fn.ReturnType, dst, given)
 	for i, tp := range fn.TypeParams {
 		if v, ok := sub[tp]; ok {
+			// An open integer is equal to i32, so the destination settles the
+			// composite here. Its literals must fit.
+			if d := given[tp]; d != nil && isCompositeType(d) && ast.Equal(v, d) && holdsPolymorphicNumeric(v) && !holdsPolymorphicNumeric(d) {
+				c.settleCompositeTypeArg(fn, call, tp, d)
+				for j, p := range fn.Params {
+					if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp && j < len(call.Args) {
+						c.refineCallTypeArgsFromDest(call.Args[j], d)
+					}
+				}
+				v = d
+			}
 			call.TypeArgs[i] = v
 		}
 	}
@@ -19604,9 +19708,7 @@ func (c *checker) wholeWithReads(have ast.Type, reads []ast.Expr, want ast.Type)
 				part = at.Elem
 			}
 		case *ast.FieldAccess:
-			if tt, ok := have.(ast.TupleType); ok {
-				part = c.declaredFieldType(tt, x.Field)
-			}
+			part = c.declaredFieldType(have, x.Field)
 		}
 		if part == nil {
 			return nil
@@ -20054,8 +20156,9 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 				c.promoteCallArgs(root)
 			}
 		case *ast.ArrayLit:
-			// A read of an array literal has the literals of its elements.
-			if ix, ok := x.(*ast.Index); ok && ix.Array == root {
+			// A read of an array literal has the literals of its elements. An
+			// integer local in the array keeps the elements integers.
+			if ix, ok := x.(*ast.Index); ok && ix.Array == root && !slices.ContainsFunc(root.Elems, func(el ast.Expr) bool { return isInteger(c.numericTypes[el]) && c.readsLitLocal(el) }) {
 				c.promoteIntLiterals(root, ast.ArrayType{Elem: t})
 			}
 		}
@@ -20205,7 +20308,7 @@ func (c *checker) postSettleType(e ast.Expr, prior ast.Type) ast.Type {
 		return c.postSettleType(x.Operand, prior)
 	case *ast.ArrayLit:
 		if x.ElemType != nil && !c.failedExprs[x] {
-			return ast.ArrayType{Elem: x.ElemType}
+			return ast.ArrayType{Elem: c.settledElemType(x)}
 		}
 	case *ast.TupleLit:
 		if tt, ok := prior.(ast.TupleType); ok && len(tt.Elems) == len(x.Elems) {
@@ -20922,6 +21025,29 @@ func (c *checker) holdsBareEnum(t ast.Type) bool {
 	})
 }
 
+// openTypeArgBinders gives the arguments of call that bind the type parameter tp of
+// fn: those of a bare tp parameter, and the indexes of those whose parameter
+// type names tp in a part. It is false when an argument has a fixed type.
+func (c *checker) openTypeArgBinders(call *ast.Call, fn *ast.FuncDecl, tp string) (bound []ast.Expr, nested []int, open bool) {
+	for j, p := range fn.Params {
+		if j >= len(call.Args) {
+			break
+		}
+		if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp {
+			if !emptyMapLit(call.Args[j]) && !c.openNumericArg(call.Args[j]) {
+				return nil, nil, false
+			}
+			bound = append(bound, call.Args[j])
+		} else if typeMentionsParam(p.Type, tp) {
+			if !c.openParamParts(p.Type, tp, call.Args[j]) {
+				return nil, nil, false
+			}
+			nested = append(nested, j)
+		}
+	}
+	return bound, nested, true
+}
+
 func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	call, fn, declared := c.genericCallProjection(e)
 	if call == nil {
@@ -20962,26 +21088,8 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		if !ok || !isPolymorphicNumeric(call.TypeArgs[i]) && !bareMap(call.TypeArgs[i]) && !isFloat(call.TypeArgs[i]) {
 			continue
 		}
-		var bound []ast.Expr
-		var nested []int
-		pinned := false
-		for j, p := range fn.Params {
-			if j >= len(call.Args) {
-				break
-			}
-			if pt, ok := p.Type.(ast.ParamType); ok && pt.Name == tp {
-				if !emptyMapLit(call.Args[j]) && !c.openNumericArg(call.Args[j]) {
-					pinned = true
-				}
-				bound = append(bound, call.Args[j])
-			} else if typeMentionsParam(p.Type, tp) {
-				if !c.openParamParts(p.Type, tp, call.Args[j]) {
-					pinned = true
-				}
-				nested = append(nested, j)
-			}
-		}
-		if pinned {
+		bound, nested, open := c.openTypeArgBinders(call, fn, tp)
+		if !open {
 			continue
 		}
 		if !c.refuseFloatArgs(call, fn, tp, want, refused) {

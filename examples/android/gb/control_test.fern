@@ -591,6 +591,24 @@ function test_import_nes(): test.TestOutcome {
   test.assert_eq(s.page.to_string() + " " + s.name + " " + (pictures(s) > 0).to_string() + " " + lay.shoulders.to_string() + " " + (lay.lcd.w / lay.scale).to_string() + " " + (lay.lcd.h / lay.scale).to_string(), "1 SQUARE true false 256 240")
 }
 
+// The name of a file tells that a ROM with no header is for a Game Gear. The
+// new ROM from a patch is for the same console.
+function test_import_sega(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let rom: u8[] = testrom.sega(7, 2, "18 FE", "ED 4D", "ED 45").with(0x7FF0, 0u8);
+  let s = frames(control.imported(shown(f, l), "small.gg", rom), 0, 3);
+  save(f, "play-sega");
+  let got = s.name + " " + (pictures(s) > 0).to_string() + " " + file(l, "/data/SMALL.gb").len().to_string() + " ";
+  let patch: u8[] = [80u8, 65u8, 84u8, 67u8, 72u8, 0u8, 0x7Fu8, 0xF9u8, 0u8, 1u8, 0x5Au8, 69u8, 79u8, 70u8];
+  s = control.imported(s, "new.ips", patch);
+  s = tap_row(s, 4);
+  defer free_machine(s);
+  let lay = panel.layout_for(W, H, 0, panel.face(s.machine));
+  test.assert_eq(got + s.name + " " + file(l, "/data/NEW.gb").len().to_string() + " " + (lay.lcd.w / lay.scale).to_string() + " " + (lay.lcd.h / lay.scale).to_string(), "SMALL true 32784 NEW 32784 160 144")
+}
+
 // A ROM of the SNES console starts the machine of that console, and its
 // program gets X and L from the fingers.
 function test_import_snes(): test.TestOutcome {
@@ -1371,6 +1389,7 @@ function main(): i32 {
   r = r.it("a wide window", test_wide_window);
   r = r.it("a ROM of the NES console", test_import_nes);
   r = r.it("a ROM of the SNES console", test_import_snes);
+  r = r.it("a ROM of a Sega console", test_import_sega);
   r = r.it("a file that is not a ROM", test_refused);
   r = r.it("a ROM whose file is not there", test_lost_file);
   r = r.it("the file of a battery", test_battery_file);

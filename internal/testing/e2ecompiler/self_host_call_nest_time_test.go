@@ -19,7 +19,8 @@ import (
 func TestSelfHostCallNestChecksInPolynomialTime(t *testing.T) {
 	cli := e2eharness.SelfHostCLI(t)
 	stdlib := e2eharness.SelfHostStdlibRoot(t)
-	const header = `import "std/option";
+	const header = `import "core/cmp";
+import "std/option";
 struct El[M] { n: i32 }
 function column[M](kids: El[M][]): El[M] { return El { n: kids.len() as i32 }; }
 function text[M](s: string): El[M] { return El { n: 1 }; }
@@ -103,6 +104,12 @@ enum Msg { A, B }
 		}},
 		{"an element of a call of an if value that binds a name", 8, func(n int) string {
 			return "El { n: " + strings.Repeat("[same((if (c > 0) { let q = 1; ", n) + "Some(5000000000)" + strings.Repeat(" } else { Some(1) }))][0]", n) + ".unwrap_or(0i64) as i32 }"
+		}},
+		{"a comparison in a tuple that a comparison reads", 10, func(n int) string {
+			return "El { n: if " + strings.Repeat("((", n) + "c > 0" + strings.Repeat(", 2) == (true, 5000000000))", n) + " { 1 } else { 0 } }"
+		}},
+		{"a comparison in a tuple in an array that a comparison reads", 10, func(n int) string {
+			return "El { n: if " + strings.Repeat("([(", n) + "c > 0" + strings.Repeat(", 2)] == [(true, 5000000000)])", n) + " { 1 } else { 0 } }"
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

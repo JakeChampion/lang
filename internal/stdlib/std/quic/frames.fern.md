@@ -187,6 +187,41 @@ pub function (e: TransportError) code(): i64 {
   }
 }
 
+/// The name of the error, as RFC 9000 gives it.
+// A table with one row for each code.
+// fern-lint: allow cyclomatic-complexity
+pub function (e: TransportError) message(): string {
+  "quic: " + match e {
+    NoError => "no error",
+    InternalError => "internal error",
+    ConnectionRefused => "connection refused",
+    FlowControlError => "flow control error",
+    StreamLimitError => "stream limit error",
+    StreamStateError => "stream state error",
+    FinalSizeError => "final size error",
+    FrameEncodingError => "frame encoding error",
+    TransportParameterError => "transport parameter error",
+    ConnectionIdLimitError => "connection ID limit error",
+    ProtocolViolation => "protocol violation",
+    InvalidToken => "invalid token",
+    ApplicationError => "application error",
+    CryptoBufferExceeded => "crypto buffer exceeded",
+    KeyUpdateError => "key update error",
+    AeadLimitReached => "AEAD limit reached",
+    NoViablePath => "no viable path",
+    CryptoError(a) => "TLS alert " + a.code().to_string(),
+    Unlisted(n) => "error " + n.to_string(),
+  }
+}
+
+pub function (e: TransportError) to_string(): string {
+  e.message()
+}
+
+impl error.Error for TransportError {}
+
+impl cmp.Display for TransportError {}
+
 /// The error that has the number `n` in a frame.
 // A table with one row for each code.
 // fern-lint: allow cyclomatic-complexity
