@@ -1595,8 +1595,8 @@ function is_integer(t: typeinfo.Type): bool {
   }
 }
 
-function int_operands_agree(lt: typeinfo.Type, rt: typeinfo.Type, le: ast.Expr, re: ast.Expr): bool {
-  int_literal_tree(le) || int_literal_tree(re) || ints_share_a_type(lt, rt)
+function int_operands_agree(lt: typeinfo.Type, rt: typeinfo.Type, le: ast.Expr, re: ast.Expr, s: Scope): bool {
+  int_literal_side(le, s) || int_literal_side(re, s) || ints_share_a_type(lt, rt)
 }
 
 function ints_share_a_type(lt: typeinfo.Type, rt: typeinfo.Type): bool {
@@ -23336,7 +23336,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
     if !operand_open(pl) && !operand_open(pr) {
       let oks = typeinfo.is_text(pl) && typeinfo.is_text(pr);
       let both_int = is_integer(pl) && is_integer(pr);
-      let oki2 = both_int && int_operands_agree(pl, pr, b.left, b.right);
+      let oki2 = both_int && int_operands_agree(pl, pr, b.left, b.right, s);
       let okf2 = float_operands_agree(pl, pr);
       let okov2 = !is_unknown(s.binop_overload_ret(b.op, pl));
       if !oks && !oki2 && !okf2 && !okov2 {
@@ -23354,7 +23354,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
     let (alt, art) = settled_operands(b, blt, brt, s);
     if !operand_open(alt) && !operand_open(art) {
       let a_both_int = is_integer(alt) && is_integer(art);
-      let oki = a_both_int && int_operands_agree(alt, art, b.left, b.right);
+      let oki = a_both_int && int_operands_agree(alt, art, b.left, b.right, s);
       let okf = b.op != ast.RemOp && float_operands_agree(alt, art);
       let okov = !is_unknown(s.binop_overload_ret(b.op, alt));
       if !oki && !okf && !okov {
@@ -23372,7 +23372,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
         out = out.append(dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires matching integer operands, got " + type_label(blt) + " and " + type_label(brt), b.line, b.col));
       } else if is_usize(blt) || is_usize(brt) {
         out = out.append(dg_at("E009", "saturating operator \"" + ast.binary_text(b.op) + "\" is not supported on `usize` — its clamp bounds are target-width-dependent; cast to a fixed-width integer (`as u64`) first", b.line, b.col));
-      } else if !int_operands_agree(blt, brt, b.left, b.right) {
+      } else if !int_operands_agree(blt, brt, b.left, b.right, s) {
         out = out.append(mixed_int_diag(ast.binary_text(b.op), blt, brt, b.line, b.col));
       }
     }
@@ -23383,7 +23383,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
         out = out.append(dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires matching integer operands, got " + type_label(blt) + " and " + type_label(brt), b.line, b.col));
       } else if is_usize(blt) || is_usize(brt) {
         out = out.append(dg_at("E009", "checked operator \"" + ast.binary_text(b.op) + "\" is not supported on `usize` — its overflow bound is target-width-dependent; cast to a fixed-width integer (`as u64`) first", b.line, b.col));
-      } else if !int_operands_agree(blt, brt, b.left, b.right) {
+      } else if !int_operands_agree(blt, brt, b.left, b.right, s) {
         out = out.append(mixed_int_diag(ast.binary_text(b.op), blt, brt, b.line, b.col));
       }
     }
@@ -23394,7 +23394,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
       out = out.append(dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires an integer type, got " + type_label(blt), b.line, b.col));
     } else if !sov && !operand_open(brt) && !is_integer(brt) {
       out = out.append(dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires an integer type, got " + type_label(brt), b.line, b.col));
-    } else if !sov && !operand_open(blt) && !operand_open(brt) && !int_operands_agree(blt, brt, b.left, b.right) {
+    } else if !sov && !operand_open(blt) && !operand_open(brt) && !int_operands_agree(blt, brt, b.left, b.right, s) {
       out = out.append(mixed_int_diag(ast.binary_text(b.op), blt, brt, b.line, b.col));
     }
   }
@@ -23402,7 +23402,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
     let (olt, ort) = settled_operands(b, blt, brt, s);
     if !operand_open(olt) && !operand_open(ort) {
       let o_both_int = is_integer(olt) && is_integer(ort);
-      let oki_o = o_both_int && int_operands_agree(olt, ort, b.left, b.right);
+      let oki_o = o_both_int && int_operands_agree(olt, ort, b.left, b.right, s);
       let okf_o = float_operands_agree(olt, ort);
       let oks_o = typeinfo.is_text(olt) && typeinfo.is_text(ort);
       let okc_o = type_eq(olt, typeinfo.t_char()) && type_eq(ort, typeinfo.t_char());
@@ -52247,6 +52247,13 @@ function annotate_expr(e: ast.Expr, s: Scope): ast.Expr {
   annotate_typed(e, s).e
 }
 
+// annotated_int_side gives the integer literal side e the type t. annotated is
+// e after annotate_expr. A read takes the type before the annotation, which
+// would fix the type arguments of a struct literal in it.
+function annotated_int_side(e: ast.Expr, annotated: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if !int_literal_tree(e) && ast.read_side_tree(e) { annotate_expr(settle_int_side(e, t, s), s) } else { settle_int_side(annotated, t, s) }
+}
+
 function annotate_typed(e: ast.Expr, s: Scope): Typed {
   match e {
     ast.ExprIdent(id) => {
@@ -52262,11 +52269,11 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       let rt = typed_type(rta, b.right, s);
       if is_integer(lt) && is_integer(rt) {
         if int_literal_side(b.left, s) && !int_literal_side(b.right, s) {
-          left = settle_int_side(left, rt, s);
+          left = annotated_int_side(b.left, left, rt, s);
           lt = if int_literal_tree(b.left) { lt } else { rt };
         }
         if int_literal_side(b.right, s) && !int_literal_side(b.left, s) {
-          right = settle_int_side(right, lt, s);
+          right = annotated_int_side(b.right, right, lt, s);
           rt = if int_literal_tree(b.right) { rt } else { lt };
         }
       }
@@ -62993,7 +63000,7 @@ function lit_walked_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, whole
     return false;
   }
   let parts = lit_composite_read_parts(e);
-  if parts.len() == 0 && !lit_composite(e) && !struct_lit_without_base(e) && !lit_ctor_form(e, s) {
+  if parts.len() == 0 && !lit_composite(e) && !struct_lit_without_base(e) && !lit_ctor_form(e, s) && !lit_whole_read(e, s) {
     return false;
   }
   let (bn, _) = gc_bind_param(sig_param_ref(sig, k), check_expr(e, s), [tp], s.type_names(), [], []);
@@ -63112,6 +63119,12 @@ function lit_part_call_ids(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Sco
   (ids, next)
 }
 
+// ref_with_args is the type that spelling names, with args in place of the
+// type parameters tparams.
+function ref_with_args(spelling: string, tparams: string[], args: typeref.TypeRef[]): typeref.TypeRef {
+  typeref.parse_type_ref(typeref.subst_ty(spelling, tparams, args.map(typeref.render_type_ref)))
+}
+
 // lit_part_ids adds to ids the literal groups of the parts of e where the
 // type reference r names tp. It is false when such a part is not a literal
 // tree, which may hold float literals.
@@ -63164,6 +63177,9 @@ function lit_part_ids(r: typeref.TypeRef, e: ast.Expr, tp: string, s: Scope, ids
       }
     }
   }
+  if lit_whole_read(e, s) {
+    return lit_whole_part_ids(r, e, tp, s, ids);
+  }
   let parts: ast.Expr[] = [];
   let refs: typeref.TypeRef[] = [];
   if r.array_depth > 0 {
@@ -63197,7 +63213,11 @@ function lit_part_ids(r: typeref.TypeRef, e: ast.Expr, tp: string, s: Scope, ids
         parts = parts.append(cc.args[j]);
         refs = refs.append(r.args[ti]);
       } else if ctor_payload_generic(s, r.base, vname, j) {
-        return (false, ids);
+        let Some(us) = s.lookup_union(r.base) else {
+          return (false, ids);
+        };
+        parts = parts.append(cc.args[j]);
+        refs = refs.append(ref_with_args(payload_spelling(s, us, vname, j), us.type_params, r.args));
       }
     }
   } else {
@@ -63221,7 +63241,8 @@ function lit_part_ids(r: typeref.TypeRef, e: ast.Expr, tp: string, s: Scope, ids
         parts = parts.append(sl.field_values[i]);
         refs = refs.append(r.args[j]);
       } else if type_ref_names_any(typeref.parse_type_ref(ft), sig.type_params) {
-        return (false, ids);
+        parts = parts.append(sl.field_values[i]);
+        refs = refs.append(ref_with_args(ft, sig.type_params, r.args));
       }
     }
   }
@@ -63232,6 +63253,31 @@ function lit_part_ids(r: typeref.TypeRef, e: ast.Expr, tp: string, s: Scope, ids
       return (false, ids);
     }
     out = pids;
+  }
+  (true, out)
+}
+
+// lit_whole_part_ids is lit_part_ids for a generic call that gives an argument
+// as a whole, such as `id((2, 3))`. Each such argument has the type r.
+function lit_whole_part_ids(r: typeref.TypeRef, e: ast.Expr, tp: string, s: Scope, ids: i32[]): (bool, i32[]) {
+  let ast.ExprCall(written) = e else {
+    return (false, ids);
+  };
+  let c = gcall_view(written, s);
+  let Some(sig) = gcall_sig(c, s) else {
+    return (false, ids);
+  };
+  let out = ids;
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if sig.param_type_names[k] == sig.ret_type_name {
+      let (ok, pids) = lit_part_ids(r, c.args[k], tp, s, out);
+      if !ok {
+        return (false, ids);
+      }
+      out = pids;
+    } else if type_ref_names_any(sig_param_ref(sig, k), [sig.ret_type_name]) {
+      return (false, ids);
+    }
   }
   (true, out)
 }
