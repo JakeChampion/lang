@@ -45379,13 +45379,9 @@ function e049_for_scope(fr: ast.StmtFor, typed: Option[Scope]): Option[Scope] {
 
 // The spelling of the inferred type of v when the type is a reference type.
 function e049_inferred_ref_ty(v: ast.StmtVar, s: Scope): string {
-  let t = var_bind_type(v, s);
+  let t = named_tparams(var_bind_type(v, s));
   if is_unknown(t) || typeinfo.is_void(t) {
     return "";
-  }
-  // A type parameter can stand for a reference type.
-  if let typeinfo.TypeErased(tp) = t {
-    return tp.name;
   }
   let sp = typeinfo.spelling(t);
   if sp != "string" && sp != "str" && typeinfo.is_primitive_type_name(sp) {
@@ -45630,7 +45626,7 @@ function e049_body_stores(fn: ast.FuncDecl, mod: ast.Module, env: ModuleEnv): ut
     locals = e049_scope(fn.body, Some(sc));
   }
   let vars = e049_lambda_var_types(fn.body, locals);
-  e049_store_walk(fn.body, sc, vars, util.name_index(captured), fn.type_params, mod, [])
+  e049_store_walk(fn.body, sc, vars, util.name_index(captured), sc.tparams, mod, [])
 }
 
 function e049_lambda_at(n: ast.Expr, own acc: ast.ExprLambda[]): ast.ExprLambda[] {
@@ -45772,7 +45768,7 @@ function e049_store_walk(stmts: ast.Stmt[], sc: Scope, vars: NameTy[], captured:
 }
 
 function e049_value_type(v: ast.Expr, sc: Scope, declared: string): string {
-  let vt = check_expr(v, sc);
+  let vt = named_tparams(check_expr(v, sc));
   if is_unknown(vt) {
     return declared;
   }
@@ -46510,6 +46506,9 @@ function named_tparams(t: typeinfo.Type): typeinfo.Type {
       if v.declared && v.name.len() > 0 {
         return t_struct(v.name);
       }
+    },
+    typeinfo.TypeErased(e) => {
+      return t_struct(e.name);
     },
     typeinfo.TypeArray(a) => {
       return typeinfo.TypeArray(typeinfo.TypeArray { elem: named_tparams(a.elem), view: a.view });
