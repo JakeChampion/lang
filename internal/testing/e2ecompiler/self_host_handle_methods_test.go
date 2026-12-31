@@ -43,7 +43,7 @@ func selfHostHandleMethodSource(path string, out string, app string) string {
                 Err(_) => { return 12; },
                 Ok(s) => { if (s != "el") { return 13; } }
             }
-            r.close();
+            let _ = r.close();
         }
     }
     match (stdin().seek(0 as i64, 1)) {
@@ -73,7 +73,7 @@ func selfHostHandleMethodSource(path string, out string, app string) string {
                 Err(_) => { },
                 Ok(_) => { return 26; }
             }
-            w.close();
+            let _ = w.close();
         }
     }
     match (read_file(%[2]q)) {
@@ -105,7 +105,7 @@ func selfHostHandleMethodSource(path string, out string, app string) string {
                 Ok(_) => { return 51; },
                 Err(_) => {}
             }
-            w.close();
+            let _ = w.close();
         }
     }
     match (read_file(%[3]q)) {
@@ -245,7 +245,7 @@ func TestSelfHostHandleStatSeekWasmIR(t *testing.T) {
                 Ok(_) => { return 14; },
                 Err(_) => {}
             }
-            r.close();
+            let _ = r.close();
         }
     }
     match (open_writer("out.txt")) {
@@ -269,7 +269,7 @@ func TestSelfHostHandleStatSeekWasmIR(t *testing.T) {
                 Err(_) => { return 49; },
                 Ok(pos) => { if (pos != 10 as i64) { return 50; } }
             }
-            w.close();
+            let _ = w.close();
         }
     }
     match (read_file("out.txt")) {

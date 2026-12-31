@@ -196,7 +196,7 @@ function main(): i32 { let a: i64 = clock.unix_nanos(); if (a > (0 as i64)) { re
 		},
 		{
 			"reader_close",
-			`function main(): i32 { let r: Reader = stdin(); r.close(); return 7; }`,
+			`function main(): i32 { let r: Reader = stdin(); let _ = r.close(); return 7; }`,
 			"__fn___fern_reader_close",
 			[]string{"\n__fern_reader_close:"},
 		},

@@ -13,58 +13,58 @@ import (
 func selfHostOpenWithSource(dir string) string {
 	p := func(name string) string { return filepath.Join(dir, name) }
 	return fmt.Sprintf(`function main(): i32 {
-    match (open_writer_with(%[1]q, 1)) { Ok(w) => { w.write("abc"); w.close(); }, Err(_) => { return 1; } }
-    match (open_writer_with(%[1]q, 1)) { Ok(w) => { w.write("Z"); w.close(); }, Err(_) => { return 2; } }
+    match (open_writer_with(%[1]q, 1)) { Ok(w) => { let _ = w.write("abc"); let _ = w.close(); }, Err(_) => { return 1; } }
+    match (open_writer_with(%[1]q, 1)) { Ok(w) => { let _ = w.write("Z"); let _ = w.close(); }, Err(_) => { return 2; } }
     match (read_file(%[1]q)) { Ok(s) => { if (s != "Zbc") { return 3; } }, Err(_) => { return 4; } }
-    match (open_writer_with(%[2]q, 0)) { Ok(w) => { w.close(); return 5; }, Err(e) => { match (e) { NotFound(_) => {}, _ => { return 6; } } } }
-    match (open_reader_with(%[2]q, 2)) { Ok(r) => { r.close(); return 7; }, Err(e) => { match (e) { NotFound(_) => {}, _ => { return 8; } } } }
+    match (open_writer_with(%[2]q, 0)) { Ok(w) => { let _ = w.close(); return 5; }, Err(e) => { match (e) { NotFound(_) => {}, _ => { return 6; } } } }
+    match (open_reader_with(%[2]q, 2)) { Ok(r) => { let _ = r.close(); return 7; }, Err(e) => { match (e) { NotFound(_) => {}, _ => { return 8; } } } }
     match (open_reader_with(%[1]q, 0)) {
         Ok(r) => {
             match (r.read_chunk(3)) { Ok(s) => { if (s != "Zbc") { return 9; } }, Err(_) => { return 10; } }
-            r.close();
+            let _ = r.close();
         },
         Err(_) => { return 11; }
     }
     match (mknod(%[3]q, 4534, 0, 0)) { Ok(_) => {}, Err(_) => { return 12; } }
-    match (open_reader_with(%[3]q, 2)) { Ok(r) => { r.close(); }, Err(_) => { return 13; } }
-    match (open_writer_with(%[3]q, 2)) { Ok(w) => { w.close(); return 14; }, Err(e) => { match (e) { NotFound(_) => { return 15; }, _ => {} } } }
-    match (open_writer_with(%[4]q, 5)) { Ok(w) => { w.write("x"); w.close(); }, Err(_) => { return 16; } }
-    match (open_writer_with(%[4]q, 5)) { Ok(w) => { w.close(); return 17; }, Err(e) => { match (e) { AlreadyExists(_) => {}, _ => { return 18; } } } }
-    match (open_reader_with(%[1]q, 16)) { Ok(r) => { r.close(); return 19; }, Err(e) => { match (e) { Unsupported => { return 20; }, _ => {} } } }
-    match (open_reader_with(%[5]q, 16)) { Ok(r) => { r.close(); }, Err(_) => { return 21; } }
+    match (open_reader_with(%[3]q, 2)) { Ok(r) => { let _ = r.close(); }, Err(_) => { return 13; } }
+    match (open_writer_with(%[3]q, 2)) { Ok(w) => { let _ = w.close(); return 14; }, Err(e) => { match (e) { NotFound(_) => { return 15; }, _ => {} } } }
+    match (open_writer_with(%[4]q, 5)) { Ok(w) => { let _ = w.write("x"); let _ = w.close(); }, Err(_) => { return 16; } }
+    match (open_writer_with(%[4]q, 5)) { Ok(w) => { let _ = w.close(); return 17; }, Err(e) => { match (e) { AlreadyExists(_) => {}, _ => { return 18; } } } }
+    match (open_reader_with(%[1]q, 16)) { Ok(r) => { let _ = r.close(); return 19; }, Err(e) => { match (e) { Unsupported => { return 20; }, _ => {} } } }
+    match (open_reader_with(%[5]q, 16)) { Ok(r) => { let _ = r.close(); }, Err(_) => { return 21; } }
     match (create_symlink(%[1]q, %[6]q)) { Ok(_) => {}, Err(_) => { return 22; } }
-    match (open_reader_with(%[6]q, 512)) { Ok(r) => { r.close(); return 23; }, Err(e) => { match (e) { Unsupported => { return 24; }, _ => {} } } }
-    match (open_reader_with(%[6]q, 0)) { Ok(r) => { r.close(); }, Err(_) => { return 25; } }
-    match (open_writer_with(%[1]q, 32 | 64 | 256)) { Ok(w) => { w.write("Z"); w.close(); }, Err(_) => { return 26; } }
-    match (open_reader_with(%[1]q, 8)) { Ok(r) => { r.close(); }, Err(e) => { match (e) { Unsupported => { return 27; }, _ => {} } } }
-    match (open_reader_with(%[1]q, 128)) { Ok(r) => { r.close(); }, Err(_) => { return 28; } }
+    match (open_reader_with(%[6]q, 512)) { Ok(r) => { let _ = r.close(); return 23; }, Err(e) => { match (e) { Unsupported => { return 24; }, _ => {} } } }
+    match (open_reader_with(%[6]q, 0)) { Ok(r) => { let _ = r.close(); }, Err(_) => { return 25; } }
+    match (open_writer_with(%[1]q, 32 | 64 | 256)) { Ok(w) => { let _ = w.write("Z"); let _ = w.close(); }, Err(_) => { return 26; } }
+    match (open_reader_with(%[1]q, 8)) { Ok(r) => { let _ = r.close(); }, Err(e) => { match (e) { Unsupported => { return 27; }, _ => {} } } }
+    match (open_reader_with(%[1]q, 128)) { Ok(r) => { let _ = r.close(); }, Err(_) => { return 28; } }
     return 0;
 }
 `, p("w.txt"), p("missing.txt"), p("fifo"), p("excl.txt"), dir, p("lnk"))
 }
 
 const selfHostOpenWithWasmSource = `function main(): i32 {
-    match (open_writer_with("w.txt", 1)) { Ok(w) => { w.write("abc"); w.close(); }, Err(_) => { return 1; } }
-    match (open_writer_with("w.txt", 1)) { Ok(w) => { w.write("Z"); w.close(); }, Err(_) => { return 2; } }
+    match (open_writer_with("w.txt", 1)) { Ok(w) => { let _ = w.write("abc"); let _ = w.close(); }, Err(_) => { return 1; } }
+    match (open_writer_with("w.txt", 1)) { Ok(w) => { let _ = w.write("Z"); let _ = w.close(); }, Err(_) => { return 2; } }
     match (read_file("w.txt")) { Ok(s) => { if (s != "Zbc") { return 3; } }, Err(_) => { return 4; } }
-    match (open_writer_with("missing.txt", 0)) { Ok(w) => { w.close(); return 5; }, Err(e) => { match (e) { NotFound(_) => {}, _ => { return 6; } } } }
+    match (open_writer_with("missing.txt", 0)) { Ok(w) => { let _ = w.close(); return 5; }, Err(e) => { match (e) { NotFound(_) => {}, _ => { return 6; } } } }
     match (open_reader_with("w.txt", 2)) {
         Ok(r) => {
             match (r.read_chunk(3)) { Ok(s) => { if (s != "Zbc") { return 7; } }, Err(_) => { return 8; } }
-            r.close();
+            let _ = r.close();
         },
         Err(_) => { return 9; }
     }
-    match (open_writer_with("excl.txt", 5)) { Ok(w) => { w.write("x"); w.close(); }, Err(_) => { return 10; } }
-    match (open_writer_with("excl.txt", 5)) { Ok(w) => { w.close(); return 11; }, Err(e) => { match (e) { AlreadyExists(_) => {}, _ => { return 12; } } } }
-    match (open_reader_with("w.txt", 16)) { Ok(r) => { r.close(); return 13; }, Err(e) => { match (e) { Unsupported => { return 14; }, _ => {} } } }
+    match (open_writer_with("excl.txt", 5)) { Ok(w) => { let _ = w.write("x"); let _ = w.close(); }, Err(_) => { return 10; } }
+    match (open_writer_with("excl.txt", 5)) { Ok(w) => { let _ = w.close(); return 11; }, Err(e) => { match (e) { AlreadyExists(_) => {}, _ => { return 12; } } } }
+    match (open_reader_with("w.txt", 16)) { Ok(r) => { let _ = r.close(); return 13; }, Err(e) => { match (e) { Unsupported => { return 14; }, _ => {} } } }
     match (create_symlink("w.txt", "lnk")) { Ok(_) => {}, Err(_) => { return 15; } }
-    match (open_reader_with("lnk", 512)) { Ok(r) => { r.close(); return 16; }, Err(e) => { match (e) { Unsupported => { return 17; }, _ => {} } } }
-    match (open_reader_with("lnk", 0)) { Ok(r) => { r.close(); }, Err(_) => { return 18; } }
-    match (open_writer_with("w.txt", 32 | 64)) { Ok(w) => { w.close(); return 19; }, Err(e) => { match (e) { Other(_, _, n) => { if (n != 95) { return 27; } }, _ => { return 26; } } } }
-    match (open_reader_with("w.txt", 8)) { Ok(r) => { r.close(); return 20; }, Err(e) => { match (e) { Unsupported => {}, _ => { return 21; } } } }
-    match (open_reader_with("w.txt", 128)) { Ok(r) => { r.close(); return 22; }, Err(e) => { match (e) { Unsupported => {}, _ => { return 23; } } } }
-    match (open_reader_with("w.txt", 256)) { Ok(r) => { r.close(); return 24; }, Err(e) => { match (e) { Unsupported => {}, _ => { return 25; } } } }
+    match (open_reader_with("lnk", 512)) { Ok(r) => { let _ = r.close(); return 16; }, Err(e) => { match (e) { Unsupported => { return 17; }, _ => {} } } }
+    match (open_reader_with("lnk", 0)) { Ok(r) => { let _ = r.close(); }, Err(_) => { return 18; } }
+    match (open_writer_with("w.txt", 32 | 64)) { Ok(w) => { let _ = w.close(); return 19; }, Err(e) => { match (e) { Other(_, _, n) => { if (n != 95) { return 27; } }, _ => { return 26; } } } }
+    match (open_reader_with("w.txt", 8)) { Ok(r) => { let _ = r.close(); return 20; }, Err(e) => { match (e) { Unsupported => {}, _ => { return 21; } } } }
+    match (open_reader_with("w.txt", 128)) { Ok(r) => { let _ = r.close(); return 22; }, Err(e) => { match (e) { Unsupported => {}, _ => { return 23; } } } }
+    match (open_reader_with("w.txt", 256)) { Ok(r) => { let _ = r.close(); return 24; }, Err(e) => { match (e) { Unsupported => {}, _ => { return 25; } } } }
     return 0;
 }
 `

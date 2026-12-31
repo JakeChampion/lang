@@ -18,10 +18,10 @@ func writerSetTimesSource(dir string, closed bool) string {
 	}
 	shut := ""
 	if closed {
-		shut = `unsafe { w.close_unchecked(); }
+		shut = `unsafe { let _ = w.close_unchecked(); }
         match (w.set_times(1, 0, 1, 0, 0)) { Ok(_) => { return 20; }, Err(_) => {} }`
 	} else {
-		shut = `w.close();`
+		shut = `let _ = w.close();`
 	}
 	return fmt.Sprintf(`import "std/clock";
 import "std/filetime";

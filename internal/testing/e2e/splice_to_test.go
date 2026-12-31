@@ -69,8 +69,8 @@ function main(): i32 {
     let Ok(r) = open_reader(%[1]q) else { return 11; };
     let Ok(w) = open_writer(%[2]q) else { return 12; };
     let how: i32 = copy(r, w);
-    r.close();
-    w.close();
+    let _ = r.close();
+    let _ = w.close();
     if (how < 0) { return 13; }
     if (how != %[3]d) { return 14; }
 
@@ -89,12 +89,12 @@ function main(): i32 {
         Ok(c) => { if (c != "splice") { return 24; } },
         Err(_) => { return 25; }
     }
-    r2.close();
-    a.close();
+    let _ = r2.close();
+    let _ = a.close();
 
     let Ok(r3) = open_reader(%[1]q) else { return 30; };
     let how3: i32 = copy(r3, stdout());
-    r3.close();
+    let _ = r3.close();
     if (how3 < 0) { return 31; }
     if (how3 != %[3]d) { return 32; }
     return 0;

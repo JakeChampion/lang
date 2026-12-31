@@ -146,7 +146,7 @@ function test_the_clock_is_the_simulations(): test.TestOutcome {
   if p.now().unix_millis() != 0 as i64 {
     return test.fail("now before anything: " + p.now().unix_millis().to_string());
   }
-  p.http(fetch.get("http://example.test/"));
+  let _ = p.http(fetch.get("http://example.test/"));
   if p.now().unix_millis() != 25 as i64 {
     return test.fail("now after a 5 ms connect and a 20 ms answer: " + p.now().unix_millis().to_string());
   }
@@ -216,8 +216,8 @@ function test_http_goes_through_the_proxy_the_env_names(): test.TestOutcome {
 
 function test_http_keeps_the_connection_for_the_next_request(): test.TestOutcome {
   let p = __plat(1);
-  p.http(fetch.get("http://example.test/"));
-  p.http(fetch.get("http://example.test/"));
+  let _ = p.http(fetch.get("http://example.test/"));
+  let _ = p.http(fetch.get("http://example.test/"));
   return test.assert_eq(p.net.connects(), 1);
 }
 
@@ -330,13 +330,13 @@ function test_http_carries_the_span_upstream(): test.TestOutcome {
   let n = __net(d);
   let span = trace.Context { trace_id: "4bf92f3577b34da6a3ce929d0e0e4736", span_id: "00f067aa0ba902b7", flags: 1, state: "" };
   let p = sim_platform.new(d, n).with_trace(span);
-  p.http(fetch.get("http://example.test/"));
+  let _ = p.http(fetch.get("http://example.test/"));
   let sent = __sent_traceparent(n);
   if !sent.starts_with("00-4bf92f3577b34da6a3ce929d0e0e4736-") || sent.ends_with("-00f067aa0ba902b7-01") || !sent.ends_with("-01") {
     return test.fail("sent " + sent);
   }
   let own = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
-  p.http(fetch.get("http://example.test/").with_header("traceparent", own));
+  let _ = p.http(fetch.get("http://example.test/").with_header("traceparent", own));
   return test.assert_eq(__sent_traceparent(n), own);
 }
 

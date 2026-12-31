@@ -75,7 +75,7 @@ function build_stamp(dir: string): Option[string] {
     return None;
   };
   let measured = r.stat();
-  r.close();
+  let _ = r.close();
   let Ok(st) = measured else {
     return None;
   };
@@ -242,7 +242,7 @@ pub function hit(m: Memo, k: Key): bool {
   }
   if let Ok(table) = open_reader(m.path) {
     let raw = bucket_of(table, k);
-    table.close();
+    let _ = table.close();
     if bucket_has(raw, k) {
       buf_push_byte(m.hits, 1);
       return true;
@@ -332,7 +332,7 @@ function write(m: Memo, adds: [u8]): () {
         }
       }
     }
-    table.close();
+    let _ = table.close();
   }
   let closed = out.close();
 }

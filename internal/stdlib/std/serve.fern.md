@@ -602,7 +602,7 @@ function __after_range(own r: Reader, rest: __Spans): Option[__Tail] {
 
 function __range_tail(own r: Reader, sp: __Spans): Option[__Tail] {
   if sp.ranges.len() < 2 {
-    r.close();
+    let _ = r.close();
     return Some(NoTail);
   }
   let rest = __Spans { ranges: __from(sp.ranges, 2), seams: sp.seams };
@@ -614,7 +614,7 @@ function __range_tail(own r: Reader, sp: __Spans): Option[__Tail] {
       return Some(FileTail(r, sp.ranges[1], rest));
     },
     Err(e) => {
-      r.close();
+      let _ = r.close();
       return None;
     }
   }
@@ -715,12 +715,12 @@ function __wire_file(out: usize, method: string, version: string, resp: HttpResp
         Err(e) => {}
       }
       if ranges.len() == 0 {
-        r.close();
+        let _ = r.close();
         return __wire_missing_file(out, method, version, keep_alive, clk);
       }
       let framing = date + "Content-Length: " + http.file_ranges_len(ranges, body.seams).to_string() + "\r\n";
       if headless {
-        r.close();
+        let _ = r.close();
         http.serialize_response_head_into(out, version, resp, keep_alive, framing);
         return NoTail;
       }
@@ -851,10 +851,10 @@ function __tail_drop(own c: __Conns, at: i32): __Conns {
   let d = __Conns { ...c, tails: tails };
   match held {
     FileTail(r, left, rest) => {
-      r.close();
+      let _ = r.close();
     },
     SeamTail(r, seam, rest) => {
-      r.close();
+      let _ = r.close();
     },
     ZcTail(_, _, slot) => {
       d = __zc_settled(d, slot);
@@ -5376,7 +5376,7 @@ function __supervisor_fork(drv: async.RealDriver, own: __Listen, listener: i32, 
   let reader: Option[Reader] = None;
   match snap {
     Some(q) => {
-      q.w.close();
+      let _ = q.w.close();
       drv.watch(q.r.fd, 1);
       read_end = q.r.fd;
       reader = Some(q.r);
@@ -5401,8 +5401,8 @@ function __snapshot_pipe(opts: Config): Option[Pipe] {
           return Some(q);
         },
         Err(e) => {
-          q.r.close();
-          q.w.close();
+          let _ = q.r.close();
+          let _ = q.w.close();
           return None;
         }
       }
@@ -5416,7 +5416,7 @@ function __snapshot_pipe(opts: Config): Option[Pipe] {
 function __snapshot_writer(own snap: Option[Pipe]): Option[Writer] {
   match snap {
     Some(q) => {
-      q.r.close();
+      let _ = q.r.close();
       return Some(q.w);
     },
     None => {
@@ -5428,8 +5428,8 @@ function __snapshot_writer(own snap: Option[Pipe]): Option[Writer] {
 function __snapshot_pipe_close(own snap: Option[Pipe]): () {
   match snap {
     Some(q) => {
-      q.r.close();
-      q.w.close();
+      let _ = q.r.close();
+      let _ = q.w.close();
     },
     None => {}
   }
@@ -5449,7 +5449,7 @@ function __snapshot_timeout(snap: Option[Writer], timeout: i32): i32 {
 function __snapshot_send(snap: Option[Writer], m: metrics.ServerMetrics, opts: Config): () {
   match snap {
     Some(w) => {
-      w.write(__loop_exposition(m, opts) + metrics.EOF);
+      let _ = w.write(__loop_exposition(m, opts) + metrics.EOF);
     },
     None => {}
   }
@@ -5656,7 +5656,7 @@ function __supervisor_reap(sup: __Supervisor): __Supervisor {
     let lived_ms = now_unix_ms() - sup.spawned[i];
     if let Some(r) = sup.readers[i] {
       unsafe {
-        r.close_unchecked();
+        let _ = r.close_unchecked();
       }
     }
     let freed = sup.h3_free;

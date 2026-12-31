@@ -2766,6 +2766,9 @@ func formatType(t ast.Type) string {
 	case ast.ProjType:
 		return formatType(x.Base) + "::" + x.Name
 	case ast.DynTraitType:
+		if x.Written != nil {
+			return x.Written.String()
+		}
 		return x.String()
 	case ast.HandleType:
 		if x.Borrowed {

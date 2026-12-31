@@ -17,21 +17,21 @@ function main(): i32 {
         Err(_) => { return 1; },
         Ok(w) => {
             match (w.write_some("hello world")) {
-                Err(_) => { w.close(); return 2; },
-                Ok(n) => { if (n != 11 as i64) { w.close(); return 3; } }
+                Err(_) => { let _ = w.close(); return 2; },
+                Ok(n) => { if (n != 11 as i64) { let _ = w.close(); return 3; } }
             }
             // Nothing asked for is nothing written, and not an error.
             match (w.write_some("")) {
-                Err(_) => { w.close(); return 4; },
-                Ok(n) => { if (n != 0 as i64) { w.close(); return 5; } }
+                Err(_) => { let _ = w.close(); return 4; },
+                Ok(n) => { if (n != 0 as i64) { let _ = w.close(); return 5; } }
             }
             // The offset moved with the bytes, so the second write lands
             // after the first rather than over it.
             match (w.write_some("!")) {
-                Err(_) => { w.close(); return 6; },
-                Ok(n) => { if (n != 1 as i64) { w.close(); return 7; } }
+                Err(_) => { let _ = w.close(); return 6; },
+                Ok(n) => { if (n != 1 as i64) { let _ = w.close(); return 7; } }
             }
-            w.close();
+            let _ = w.close();
         }
     }
     match (read_file(%[1]q)) {
@@ -72,15 +72,15 @@ function main(): i32 {
         Err(_) => { return 1; },
         Ok(w) => {
             match (w.write_some(big)) {
-                Err(_) => { w.close(); return 2; },
+                Err(_) => { let _ = w.close(); return 2; },
                 Ok(n) => {
                     // Zero would be the standstill a full pipe gives, and
                     // the whole length would be an echo of what was asked.
-                    if (n <= 0 as i64) { w.close(); return 3; }
-                    if (n >= big.len() as i64) { w.close(); return 4; }
+                    if (n <= 0 as i64) { let _ = w.close(); return 3; }
+                    if (n >= big.len() as i64) { let _ = w.close(); return 4; }
                 }
             }
-            w.close();
+            let _ = w.close();
         }
     }
     return 0;

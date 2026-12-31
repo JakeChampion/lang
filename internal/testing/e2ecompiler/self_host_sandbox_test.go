@@ -38,8 +38,8 @@ function main(): i32 {
     if (!process.disable_dumps()) { return 3; }
     let Ok(q) = process.new_pipe() else { return 4; };
     let Ok(_) = q.w.set_nonblocking(true) else { return 5; };
-    q.r.close();
-    q.w.close();
+    let _ = q.r.close();
+    let _ = q.w.close();
     let pid: i32 = process.fork();
     if (pid == 0) { exit(0); }
     match (read_file("/proc/self/stat")) { Ok(_) => {}, Err(_) => { return 6; } }

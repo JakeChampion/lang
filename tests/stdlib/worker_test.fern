@@ -3,6 +3,7 @@ import "std/worker";
 import "core/map";
 import "std/clock";
 import "std/poll";
+import "std/signal";
 
 struct Report { total: i32, name: string }
 
@@ -401,7 +402,7 @@ function test_a_pool_reads_a_large_input_in_one_buffer(): test.TestOutcome {
 }
 
 // The events of one request, as text, read with `wait`.
-function events_of[S](own s: worker.Service[S], input: u8[]): (worker.Service[S], string) {
+function events_of(own s: worker.Service, input: u8[]): (worker.Service, string) {
   s = s.request(input);
   let seen: string[] = [];
   while true {
@@ -426,8 +427,8 @@ function events_of[S](own s: worker.Service[S], input: u8[]): (worker.Service[S]
 
 // A handler that gives one part for each byte of the request: the byte and
 // the state. The state counts the requests from 100.
-function echo_service(): worker.Service[i32] {
-  return worker.service((): i32 => 100, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
+function echo_service(): worker.Service {
+  return worker.service((): own i32 => 100, (own state: i32, input: u8[], out: worker.Outbox): own i32 => {
     for b in input {
       let _ = out.emit([b, state as u8]);
     }
@@ -484,7 +485,7 @@ function doubled(own t: Team, input: u8[], out: worker.Outbox): Team {
 }
 
 function test_a_service_keeps_a_pool_in_its_state(): test.TestOutcome {
-  let s = worker.service((): Team => Team { pool: worker.pool(2, (input: u8[]): u8[] => input.concat(input)), served: 0 }, (own t: Team, input: u8[], out: worker.Outbox): Team => doubled(t, input, out));
+  let s = worker.service((): own Team => Team { pool: worker.pool(2, (input: u8[]): u8[] => input.concat(input)), served: 0 }, (own t: Team, input: u8[], out: worker.Outbox): own Team => doubled(t, input, out));
   let (s1, first) = events_of(s, [5 as u8]);
   let (s2, second) = events_of(s1, [6 as u8, 7 as u8]);
   let status = s2.close();
@@ -493,7 +494,7 @@ function test_a_service_keeps_a_pool_in_its_state(): test.TestOutcome {
 
 // A part and a request that are larger than the buffer of a pipe.
 function test_a_service_carries_large_messages(): test.TestOutcome {
-  let s = worker.service((): i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
+  let s = worker.service((): own i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): own i32 => {
     let _ = out.emit(input.append(5 as u8));
     return state;
   });
@@ -520,8 +521,8 @@ function test_a_service_carries_large_messages(): test.TestOutcome {
 }
 
 // A handler that gives one part and then works until the parent cancels.
-function patient_service(): worker.Service[i32] {
-  return worker.service((): i32 => 100, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
+function patient_service(): worker.Service {
+  return worker.service((): own i32 => 100, (own state: i32, input: u8[], out: worker.Outbox): own i32 => {
     let _ = out.emit([input[0], state as u8]);
     while input[0] == 1 as u8 && !out.cancelled() {}
     return state + 1;
@@ -563,7 +564,7 @@ function test_a_service_waits_for_a_time(): test.TestOutcome {
   if !worker.parallel() {
     return test.pass();
   }
-  let s = worker.service((): i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
+  let s = worker.service((): own i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): own i32 => {
     while !out.cancelled() {}
     let _ = out.emit([7 as u8]);
     return state;
@@ -591,7 +592,7 @@ function test_a_service_whose_worker_ends_is_gone(): test.TestOutcome {
   if !worker.parallel() {
     return test.pass();
   }
-  let s = worker.service((): i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
+  let s = worker.service((): own i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): own i32 => {
     let _ = out.emit([1 as u8, 1 as u8]);
     exit(7);
   });
@@ -610,7 +611,7 @@ function test_stop_ends_a_service_that_does_not_answer(): test.TestOutcome {
   if !worker.parallel() {
     return test.pass();
   }
-  let s = worker.service((): i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
+  let s = worker.service((): own i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): own i32 => {
     let _ = out.emit([3 as u8, 3 as u8]);
     while true {}
     return state;
@@ -624,6 +625,62 @@ function test_stop_ends_a_service_that_does_not_answer(): test.TestOutcome {
     },
     _ => {
       return test.fail("no part before the stop");
+    }
+  }
+}
+
+// A worker that starts later inherits the pipes of an earlier one. The
+// close of the earlier service or pool must still end its worker.
+function test_an_earlier_service_closes_first(): test.TestOutcome {
+  let (a, first) = events_of(echo_service(), [1 as u8]);
+  let (b, second) = events_of(echo_service(), [2 as u8]);
+  let status = a.close();
+  let (b1, third) = events_of(b, [3 as u8]);
+  status += b1.close();
+  return test.assert_eq([first, second, third, status.to_string()].join(" | "), "part 1/100, end | part 2/100, end | part 3/101, end | 0");
+}
+
+function test_an_earlier_pool_closes_first(): test.TestOutcome {
+  let a = worker.pool(1, (input: u8[]): u8[] => input);
+  let b = worker.pool(1, (input: u8[]): u8[] => input);
+  worker.close(a);
+  let (b1, _) = worker.submit(b, [4 as u8]);
+  let (b2, _, out) = worker.wait_pool(b1);
+  worker.close(b2);
+  return test.assert_eq(out[0], 4 as u8);
+}
+
+// A close during a request lets the handler finish, and it does not block
+// on the parts that the parent did not read.
+function test_a_close_drops_the_parts_of_a_request(): test.TestOutcome {
+  let s = worker.service((): own i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): own i32 => {
+    let part = input;
+    while part.len() < 300000 {
+      part = part.concat(part);
+    }
+    let _ = out.emit(part);
+    return state;
+  });
+  return test.assert_eq(s.request([1 as u8]).close(), 0);
+}
+
+// `event_fd` becomes readable when an idle worker ends, and the next event
+// is `Gone`.
+function test_an_idle_service_whose_worker_ends_is_gone(): test.TestOutcome {
+  if !worker.parallel() {
+    return test.pass();
+  }
+  let s = echo_service();
+  let _ = signal.send(s.pid().unwrap_or(0), 9);
+  let _ = poll.wait([s.event_fd()], 60000);
+  let (s1, event) = s.poll();
+  let _ = s1.close();
+  match event {
+    worker.Gone(status) => {
+      return test.assert_eq(status, 137);
+    },
+    _ => {
+      return test.fail("the service is not gone");
     }
   }
 }
@@ -753,5 +810,9 @@ function main(): i32 {
   r = r.it("a service whose worker ends is gone", test_a_service_whose_worker_ends_is_gone);
   r = r.it("stop ends a service that does not answer", test_stop_ends_a_service_that_does_not_answer);
   r = r.it("a service tells the process of its worker", test_a_service_tells_its_process);
+  r = r.it("an earlier service closes first", test_an_earlier_service_closes_first);
+  r = r.it("an earlier pool closes first", test_an_earlier_pool_closes_first);
+  r = r.it("a close drops the parts of a request", test_a_close_drops_the_parts_of_a_request);
+  r = r.it("an idle service whose worker ends is gone", test_an_idle_service_whose_worker_ends_is_gone);
   return r.finish();
 }

@@ -67,7 +67,7 @@ function main(): i32 {
     match (open_reader("d")) {
         Ok(r) => {
             seek("reopened cur 0", r, 0, 1);
-            r.close();
+            let _ = r.close();
         },
         Err(_) => { print("reopen failed"); }
     }

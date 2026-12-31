@@ -1128,7 +1128,7 @@ function run(files: string[], st: Settings): i32 {
       }
       buf_free(carry);
       if !is_stdin {
-        r.close();
+        let _ = r.close();
       }
       s = flush_para(s);
       s = State { ...s, bytes: 0 };

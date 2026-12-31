@@ -69,7 +69,7 @@ function test_reader_lifetime(): test.TestOutcome {
     return test.fail("first probe");
   };
   let available = probe.fd;
-  probe.close();
+  let _ = probe.close();
   let Err(NotFound(_)) = process.run_with_reader("/no-such-fern-process-test-program", [], source) else {
     return test.fail("expected exec failure");
   };
@@ -118,7 +118,7 @@ function test_spawn_errors_and_descriptors(): test.TestOutcome {
     return test.fail("first probe");
   };
   let available = probe.fd;
-  probe.close();
+  let _ = probe.close();
   let missing = match process.spawn("no-such-program-of-the-test", []) {
     Ok(_) => "started",
     Err(NotFound(_)) => "not found",

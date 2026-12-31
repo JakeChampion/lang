@@ -411,14 +411,14 @@ function digest_chunks[D: crypto.Digest](own r: Reader, state: D, owned: bool): 
       },
       Err(e) => {
         if owned {
-          r.close();
+          let _ = r.close();
         }
         return Sum { bin: [], err: Some(e), failed: true };
       }
     }
   }
   if owned {
-    r.close();
+    let _ = r.close();
   }
   let bin = c.finish();
   return Sum { bin: bin, err: None, failed: false };
@@ -959,7 +959,7 @@ function check_file(a: Algo, s: Settings, file: string, o: io_buffered.BufWriter
   match open_reader(file) {
     Ok(r) => {
       let st = check_lines(a, s, r, file, o, legacy);
-      r.close();
+      let _ = r.close();
       return report(s, st, file);
     },
     Err(e) => {

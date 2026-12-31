@@ -16,15 +16,15 @@ var builtinMethodTypeCases = []struct {
 	body string
 }{
 	{"free-function-form", `let start = r.read_chunk_bytes(512);
-  r.close();
+  let _ = r.close();
   let Ok(file) = start else { return 9; };
   let b = array.slice(file, 2, file.len());`},
 	{"method-form", `let start = r.read_chunk_bytes(512);
-  r.close();
+  let _ = r.close();
   let Ok(file) = start else { return 9; };
   let b = file.slice(2, file.len());`},
 	{"match-binding", `let b: u8[] = match (r.read_chunk_bytes(512)) { Ok(file) => file.take_last(4), Err(_) => { return 9; } };
-  r.close();`},
+  let _ = r.close();`},
 }
 
 func TestSelfHostBuiltinMethodType(t *testing.T) {

@@ -8405,7 +8405,8 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
     p = Par { ...p, type_errs: kept };
   }
   if receiver_type.len() == 0 && (body_binds_bare_var(fbody, params, unbounded_tps, bounded_tps)
-    || body_feeds_user_parametric(fbody, erased_only(unbounded_tps, bounded_tps))) {
+    || body_feeds_user_parametric(fbody, erased_only(unbounded_tps, bounded_tps))
+    || all_fn_param_bound(params, erased_only(unbounded_tps, bounded_tps)) && holds_lambda(fbody)) {
     let all_bindable = true;
     for di in 0..unbounded_tps.len() {
       let dn = unbounded_tps[di];
@@ -9085,6 +9086,9 @@ pub function has_open_part(t: string, enums: ast.EnumDecl[]): bool {
 }
 
 function bind_argument_types(pattern: string, concrete: string, tparams: string[], binds: MEnv, structs: ast.StructDecl[], enums: ast.EnumDecl[]): MEnv {
+  if typeref.spelling_is_own(pattern) || typeref.spelling_is_own(concrete) {
+    return bind_argument_types(typeref.spelling_without_own(pattern), typeref.spelling_without_own(concrete), tparams, binds, structs, enums);
+  }
   if typeref.tp_index(pattern, tparams) >= 0 {
     let have = binds.elook(pattern);
     if concrete.len() > 0 && have.len() == 0 {
@@ -9847,6 +9851,10 @@ function mono_cell_read_type(field: ast.ExprFieldAccess, argc: i32, env: MEnv, f
 }
 
 function mono_named_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: monofns.MFns): string {
+  if util.has_str(env.mnames, name) {
+    let held = typeref.spelling_without_own(fn_spelling_ret(env.elook(name)));
+    return if held.len() > 0 { held } else { stamped_type(c.ty) };
+  }
   if name == "cell_new" && c.args.len() == 1 {
     let inner = mono_infer(c.args[0], env, funcs);
     if inner.len() > 0 {
@@ -9878,13 +9886,9 @@ function builtin_method_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: monofns
   return builtinsigs.builtin_method_result(mono_infer(cfa.obj, env, funcs), cfa.field);
 }
 
-// The result of a call of a name with no Fern signature: a function value,
-// a generic variant, or a builtin. The checker has not typed the call yet.
+// The result of a call of a name with no Fern signature: a generic variant or
+// a builtin. The checker has not typed the call yet.
 function unsigned_call_type(c: ast.ExprCall, name: string, env: MEnv, funcs: monofns.MFns): string {
-  let fn_value = typeref.spelling_without_own(fn_spelling_ret(env.elook(name)));
-  if fn_value.len() > 0 {
-    return fn_value;
-  }
   let variant = variant_call_type(c, name, env, funcs);
   if variant.len() > 0 {
     return variant;
@@ -10017,6 +10021,30 @@ function field_call_type(cfa: ast.ExprFieldAccess, env: MEnv, funcs: monofns.MFn
   return typeref.spelling_without_own(callable_ret_spelling(lit_field_spelling(funcs, owner, owner, cfa.field)));
 }
 
+// The type of a function that has no type parameter, when its name is a value.
+pub function function_value_spelling(funcs: monofns.MFns, name: string): string {
+  let at = funcs.free_at(name);
+  if at < 0 || funcs.decls[at].type_params.len() > 0 {
+    return "";
+  }
+  let fd = funcs.decls[at];
+  let params: string[] = [];
+  for p in fd.params {
+    params = params.append(param_spelling(p));
+  }
+  return "(" + params.join(", ") + ") => " + typeref.fn_tag_spelling(fd.ret_type, fd.ret_sig);
+}
+
+// The result of a call of a function value that an expression holds: an
+// element of an array or of a tuple, or the result of a call.
+function held_call_type(c: ast.ExprCall, env: MEnv, funcs: monofns.MFns): string {
+  let result = typeref.spelling_without_own(fn_spelling_ret(mono_infer(c.callee, env, funcs)));
+  if result.len() > 0 {
+    return result;
+  }
+  return stamped_type(c.ty);
+}
+
 pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
   match e {
     ast.ExprNumber(n) => {
@@ -10052,7 +10080,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
           }
         }
       }
-      return et + "[]";
+      return typeref.array_of_spelling(et);
     },
     ast.ExprIdent(id) => {
       let local = env.elook(id.name);
@@ -10060,8 +10088,11 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
         return local;
       }
       let held = const_type(id.name, funcs);
-      if held.len() > 0 || util.has_str(env.mnames, id.name) || funcs.pix.find(id.name) >= 0 {
+      if held.len() > 0 || util.has_str(env.mnames, id.name) {
         return held;
+      }
+      if funcs.pix.find(id.name) >= 0 {
+        return function_value_spelling(funcs, id.name);
       }
       return plain_variant_enum(funcs, id.name, "");
     },
@@ -10241,7 +10272,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
           if brt.len() > 0 {
             return brt;
           }
-          return stamped_type(c.ty);
+          return held_call_type(c, env, funcs);
         },
         ast.ExprLambda(lm) => {
           let ret = lambda_ret_of(c.callee, env, funcs);
@@ -10251,7 +10282,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: monofns.MFns): string {
           return "";
         },
         _ => {
-          return stamped_type(c.ty);
+          return held_call_type(c, env, funcs);
         }
       }
     },
@@ -11592,7 +11623,7 @@ pub function me_tuple_elem_type(ty: string, field: string): string {
         while s2 < seg.len() && seg[s2] == b' ' {
           s2 += 1;
         }
-        return slice_unchecked(seg, s2, seg.len()).to_owned();
+        return typeref.ungrouped_fn(slice_unchecked(seg, s2, seg.len()).to_owned());
       }
       cur += 1;
       start = i + 1;
@@ -13205,6 +13236,24 @@ function erased_only(tps: string[], bounded: string[]): string[] {
     }
   }
   return out;
+}
+
+// holds_lambda is true when stmts write a closure. A closure in a function
+// whose callbacks alone give its type variables can capture a value of such a
+// type, so the function has one clone for each type.
+function holds_lambda(stmts: ast.Stmt[]): bool {
+  let hit = false;
+  for st in stmts {
+    hit = astwalk.fold_stmt(st, hit, (e: ast.Expr, own acc: bool): bool => acc || is_written_lambda(e));
+  }
+  return hit;
+}
+
+function is_written_lambda(e: ast.Expr): bool {
+  return match e {
+    ast.ExprLambda(lm) => lm.origin == ast.WrittenLambda,
+    _ => false,
+  };
 }
 
 struct ParScan { vars: string[], hit: bool }
