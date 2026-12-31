@@ -242,7 +242,7 @@ func (w *lastUseWalk) simple(st ast.Stmt) {
 			return false
 		}
 		if target != nil && p.name == target.Name {
-			return !compound && p.field == "" && reads(value, p) == 1 && !updateChain(value, p.name, func(*ast.Call) bool { return false })
+			return !compound && reads(value, p) == 1 && !updateChain(value, p.name, func(*ast.Call) bool { return false })
 		}
 		return reads(st, p) == 1 && (returns || w.deadAfter(p))
 	}
