@@ -6817,11 +6817,9 @@ pub function builtin_method_sig(recv_name: string, name: string): typeinfo.Type 
   t_unknown("not a builtin method: " + recv_name + "." + name)
 }
 
-function undeclared_call_type(name: string, s: Scope, args: ast.Expr[]): typeinfo.Type {
+function undeclared_call_type(name: string, s: Scope): typeinfo.Type {
   if let typeinfo.TypeFunc(bf) = builtin_sig(name) {
-    if bf.param_types.len() == args.len() {
-      return bf.ret_type;
-    }
+    return bf.ret_type;
   }
   let body = parser.mkclo_body(name);
   let at: i32 = -1;
@@ -7818,7 +7816,7 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
     return whole_open_call(builtin_ctor_type(ctor_enum, name, c, payload_dests(c, dest, s), s));
   }
   if at < 0 {
-    return undeclared_call_type(name, s, c.args);
+    return undeclared_call_type(name, s);
   }
   sig_call_type(s.sigs.sigs[at], c, dest, s)
 }
@@ -8509,8 +8507,9 @@ function literal_takes(lit: typeinfo.Type, t: typeinfo.Type): bool {
 }
 
 // number_parts_only reports that have, the type that the arguments give a
-// type parameter, and want differ only in number parts. Only then can the
-// destination give the type parameter want.
+// type parameter, and want differ only in number parts and in the arguments of
+// an enum that have leaves open. Only then can the destination give the type
+// parameter want.
 function number_parts_only(have: typeinfo.Type, want: typeinfo.Type): bool {
   if undecided_part(have) || undecided_part(want) || typeinfo.spelling(have) == typeinfo.spelling(want) {
     return true;
@@ -8536,7 +8535,7 @@ function number_parts_only(have: typeinfo.Type, want: typeinfo.Type): bool {
     }
     return false;
   }
-  same_nominal(have, want) && number_parts_only_all(nominal_args(have), nominal_args(want))
+  same_nominal(have, want) && (bare_type(have) || number_parts_only_all(nominal_args(have), nominal_args(want)))
 }
 
 // undecided_part is true for a part that neither type decides: an unknown,
@@ -28709,7 +28708,7 @@ struct OclFactoryState { cache: Cell[OclFactoryCache], mod: ast.Module, env: Mod
 // closure gives. Such a loan counts at a use only where that assignment
 // reaches the use (ow_lent_key). lent_at holds the late lenders of each such
 // assignment, under ocl_assign_key. moves holds the last-use keys.
-struct OclFacts { moves: util.NameIndex, updates: util.NameIndex, names: util.NameIndex, rows: OclCapture[][], late: string[][], lent_keys: util.NameIndex, lent_at: string[][], factories: OclFactories, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], inlines: OclCapture[], types: string[], tparams: string[], summary: bool, methods: Option[OwnLenders] }
+struct OclFacts { moves: Option[Cell[LastUses]], updates: util.NameIndex, names: util.NameIndex, rows: OclCapture[][], late: string[][], lent_keys: util.NameIndex, lent_at: string[][], factories: OclFactories, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], inlines: OclCapture[], types: string[], tparams: string[], summary: bool, methods: Option[OwnLenders] }
 
 // `held` has the key of each loan of `captures`.
 struct OclInlineFacts { facts: OclFacts, captures: OclCapture[], held: util.NameIndex }
@@ -28956,7 +28955,9 @@ function ocl_builtin_environment(own out: OclCapture[], call: ast.ExprCall, fa: 
 // the last read of its value, moves into the owner.
 function ocl_moves(value: ast.Expr, facts: OclFacts): bool {
   if let ast.ExprIdent(id) = value {
-    return facts.moves.has(lu_key(id.line, id.col));
+    if let Some(uses) = facts.moves {
+      return lu_cell_keys(uses, facts.proofs).has(lu_key(id.line, id.col));
+    }
   }
   false
 }
@@ -29746,7 +29747,6 @@ function ocl_factories(mod: ast.Module, env: ModuleEnv, dx: OwnDecls, kinds: Cel
   for i in 0..funcs.len() {
     stale = stale.with(i, true);
   }
-  let no_moves: string[] = [];
   let changed = true;
   while changed {
     changed = false;
@@ -29755,7 +29755,7 @@ function ocl_factories(mod: ast.Module, env: ModuleEnv, dx: OwnDecls, kinds: Cel
         continue;
       }
       stale = stale.with(i, false);
-      let facts = ocl_facts(funcs[i], factories, proofs, kinds, true, None, util.name_index(no_moves));
+      let facts = ocl_facts(funcs[i], factories, proofs, kinds, true, None, None);
       let sources = ocl_factory_sources(funcs[i], facts, factories.rows[i]);
       if sources.len() > factories.rows[i].len() {
         factories = OclFactories { ...factories, rows: factories.rows.with(i, sources) };
@@ -29818,12 +29818,11 @@ function ocl_store_summaries(mod: ast.Module, env: ModuleEnv, proofs: Cell[OwnDa
     pairs = pairs.append([]);
   }
   factories = OclFactories { ...factories, stores: util.name_index(names), store_pairs: pairs };
-  let no_moves: string[] = [];
   let changed = true;
   while changed {
     changed = false;
     for i in 0..funcs.len() {
-      let found = ocl_stored_params(funcs[i], ocl_facts(funcs[i], factories, proofs, kinds, true, None, util.name_index(no_moves)));
+      let found = ocl_stored_params(funcs[i], ocl_facts(funcs[i], factories, proofs, kinds, true, None, None));
       if found.len() > factories.store_pairs[i].len() {
         factories = OclFactories { ...factories, store_pairs: factories.store_pairs.with(i, found) };
         changed = true;
@@ -30122,7 +30121,7 @@ function ocl_replaced_callback(v: ast.StmtVar, body: ast.Stmt[], start: i32): bo
   false
 }
 
-function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], summarize: bool, methods: Option[OwnLenders], moves: util.NameIndex): OclFacts {
+function ocl_facts(fn: ast.FuncDecl, factories: OclFactories, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], summarize: bool, methods: Option[OwnLenders], moves: Option[Cell[LastUses]]): OclFacts {
   let defs: OclDef[] = [];
   for param in fn.params {
     defs = defs.append(ocl_param(param));
@@ -30443,16 +30442,17 @@ function lu_pending(fn: ast.FuncDecl, typed_fn: ast.FuncDecl, ofuncs: OwnFuncs, 
 }
 
 function ow_callback_facts(ctx: OwnCtx): OclFacts {
-  let moves = lu_keys(ctx);
+  let moves = Some(ctx.last_use);
   let typed = lu_typed(ctx);
-  let lu = ctx.last_use.get();
   let state = ctx.factories.cache.get();
   if !state.known {
     state = OclFactoryCache { known: true, factories: ocl_factories(ctx.factories.mod, ctx.factories.env, ctx.decls, ctx.factories.kinds, ctx.value_proofs) };
     ctx.factories.cache.set(state);
   }
+  let lu = ctx.last_use.get();
   if !lu.captures_known {
     let facts = ocl_facts(typed, state.factories, ctx.value_proofs, ctx.factories.kinds, false, Some(lu.lenders), moves);
+    lu = ctx.last_use.get();
     lu = LastUses { ...lu, captures_known: true, capture_updates: facts.updates, capture_owners: ow_capture_owners(facts, ctx), capture_names: facts.names, capture_rows: facts.rows, capture_late: facts.late, capture_lent_keys: facts.lent_keys, capture_lent_at: facts.lent_at, capture_inlines: facts.inlines, capture_types: facts.types, capture_tparams: facts.tparams };
     ctx.last_use.set(lu);
   }
@@ -30797,22 +30797,30 @@ function ow_declared_before(decls: ast.StmtVar[], name: string, line: i32, col: 
 }
 
 function lu_keys(ctx: OwnCtx): util.NameIndex {
-  let lu = ctx.last_use.get();
+  lu_cell_keys(ctx.last_use, ctx.value_proofs)
+}
+
+function lu_cell_keys(uses: Cell[LastUses], proofs: Cell[OwnDataProofs]): util.NameIndex {
+  let lu = uses.get();
   if !lu.known {
-    let fn = lu_typed(ctx);
-    lu = ctx.last_use.get();
-    lu = LastUses { ...lu, known: true, keys: util.name_index(lu_last_use_args(fn, lu.ofuncs, lu.borrows, lu.lenders, lu.builtins, lu.noret, false, false, ctx.value_proofs)) };
-    ctx.last_use.set(lu);
+    let fn = lu_cell_typed(uses);
+    lu = uses.get();
+    lu = LastUses { ...lu, known: true, keys: util.name_index(lu_last_use_args(fn, lu.ofuncs, lu.borrows, lu.lenders, lu.builtins, lu.noret, false, false, proofs)) };
+    uses.set(lu);
   }
   lu.keys
 }
 
-// The typed form of the function, with each local resolved. The cell keeps it.
 function lu_typed(ctx: OwnCtx): ast.FuncDecl {
-  let lu = ctx.last_use.get();
+  lu_cell_typed(ctx.last_use)
+}
+
+// The typed form of the function, with each local resolved. The cell keeps it.
+function lu_cell_typed(uses: Cell[LastUses]): ast.FuncDecl {
+  let lu = uses.get();
   if !lu.typed_resolved {
     lu = LastUses { ...lu, typed_fn: lu_resolved(lu.typed_fn), typed_resolved: true };
-    ctx.last_use.set(lu);
+    uses.set(lu);
   }
   lu.typed_fn
 }
@@ -51134,46 +51142,15 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       return Typed { e: ast.ExprUnary(ast.rebuild_unary(u, oa.e, u.line, u.col, result_tag(ut, [ot]))), ty: ut, known: true };
     },
     ast.ExprCall(c) => {
-      let nargs: ast.Expr[] = [];
-      for arg in args_before_annotate(c, s) {
-        nargs = nargs.append(annotate_expr(arg, s));
-      }
-      if args_need_param_types(nargs) {
-        nargs = settle_args_at_params(nargs, call_param_types(c, s), s);
-      }
-      nargs = stamped_args(c, nargs, s);
-      nargs = display_rewrite(c, nargs, s);
-      nargs = settle_shared_literal_typevars(c, nargs, s);
-      let ct = check_expr(e, s);
       let joined = if mlit_generic_entry(e, s) { mlit_joined_dest(e, s) } else { t_unknown("no destination") };
-      if is_unknown(ct) && !is_unknown(joined) {
-        ct = joined;
-      }
-      let call = ast.ExprCall(ast.ExprCall { callee: annotate_callee(c, ct, s), args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
-      if ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s) {
-        call = stamped_at_dest(call, ct, s);
-      }
-      if ast.is_value_block(c) && settled_type(ct) && !is_primitive_type(ct) && lit_element_values(e).any((value: ast.Expr) => lit_composite_read_parts(value).len() > 0) {
-        call = settle_at(call, ct, s);
-      }
+      let out = annotate_call(c, joined, s);
       if let typeinfo.TypeMap(wm) = joined {
-        call = stamped_map_literal(call, wm, s);
+        return Typed { ...out, e: stamped_map_literal(out.e, wm, s) };
       }
-      return Typed { e: call, ty: ct, known: true };
+      return out;
     },
     ast.ExprFieldAccess(fa) => {
-      let oa = annotate_read(fa.obj, s);
-      let receiver = typed_type(oa, fa.obj, s);
-      let vqu = qual_variant_union(fa, s);
-      let ft = if vqu.len() > 0 { t_union(vqu) } else { field_access_result_type(fa.field, receiver, s) };
-      let member = fa.field;
-      if member == "iter" && s.has_method("__iterator", "Map") {
-        if let typeinfo.TypeMap(_) = receiver {
-          member = "__iterator";
-        }
-      }
-      member = s.resolved_member(member, receiver);
-      return Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft) }), ty: ft, known: true };
+      return annotate_field_access(fa, annotate_read(fa.obj, s), s);
     },
     ast.ExprIndex(x) => {
       let aa = annotate_read(x.array, s);
@@ -51239,11 +51216,80 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
   }
 }
 
+// annotate_call is annotate_typed for the call c. When c is an entry of a map
+// literal, joined is the type that the entries of the full literal give to its
+// open calls, or unknown.
+function annotate_call(c: ast.ExprCall, joined: typeinfo.Type, s: Scope): Typed {
+  let e = ast.ExprCall(c);
+  let nargs: ast.Expr[] = [];
+  for arg in args_before_annotate(c, s) {
+    nargs = nargs.append(annotate_expr(arg, s));
+  }
+  if args_need_param_types(nargs) {
+    nargs = settle_args_at_params(nargs, call_param_types(c, s), s);
+  }
+  nargs = stamped_args(c, nargs, s);
+  nargs = display_rewrite(c, nargs, s);
+  nargs = settle_shared_literal_typevars(c, nargs, s);
+  let ct = check_expr(e, s);
+  if is_unknown(ct) && !is_unknown(joined) {
+    ct = joined;
+  }
+  let callee = annotate_earlier_entries(c, joined, s).unwrap_or_else(() => annotate_callee(c, ct, s));
+  let call = ast.ExprCall(ast.ExprCall { callee: callee, args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
+  if ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s) {
+    call = stamped_at_dest(call, ct, s);
+  }
+  if ast.is_value_block(c) && settled_type(ct) && !is_primitive_type(ct) && lit_element_values(e).any((value: ast.Expr) => lit_composite_read_parts(value).len() > 0) {
+    call = settle_at(call, ct, s);
+  }
+  Typed { e: call, ty: ct, known: true }
+}
+
+// annotate_earlier_entries is the callee of c, an entry of a map literal after
+// the first one. It is None for each other call.
+function annotate_earlier_entries(c: ast.ExprCall, joined: typeinfo.Type, s: Scope): Option[ast.Expr] {
+  if !literal_insert(c) {
+    return None;
+  }
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return None;
+  };
+  let ast.ExprCall(before) = fa.obj else {
+    return None;
+  };
+  if !literal_insert(before) {
+    return None;
+  }
+  let entries = read_result(fa.obj, annotate_call(before, joined, s), s);
+  Some(annotate_field_access(fa, entries, s).e)
+}
+
+// annotate_field_access is annotate_typed for the field access fa, whose
+// annotated receiver is oa.
+function annotate_field_access(fa: ast.ExprFieldAccess, oa: Typed, s: Scope): Typed {
+  let receiver = typed_type(oa, fa.obj, s);
+  let vqu = qual_variant_union(fa, s);
+  let ft = if vqu.len() > 0 { t_union(vqu) } else { field_access_result_type(fa.field, receiver, s) };
+  let member = fa.field;
+  if member == "iter" && s.has_method("__iterator", "Map") {
+    if let typeinfo.TypeMap(_) = receiver {
+      member = "__iterator";
+    }
+  }
+  member = s.resolved_member(member, receiver);
+  Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft) }), ty: ft, known: true }
+}
+
 // annotate_read is annotate_typed for a value that no destination settles
 // later: one that a field, an element or a slice is read from, or a statement.
 // A generic call there takes the default of each literal width.
 function annotate_read(e: ast.Expr, s: Scope): Typed {
-  let out = annotate_typed(e, s);
+  read_result(e, annotate_typed(e, s), s)
+}
+
+// read_result is what annotate_read gives for e, where out is e annotated.
+function read_result(e: ast.Expr, out: Typed, s: Scope): Typed {
   if let ast.ExprCall(c) = out.e {
     if c.type_args.len() == 0 {
       if let ast.ExprCall(written) = e {
@@ -52334,11 +52380,61 @@ function annotate_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
   }
 }
 
-// settle_before_annotate gives two forms the types of the place t before
+// open_result_lambda is true for a lambda with no written result type.
+function open_result_lambda(e: ast.Expr): bool {
+  if let ast.ExprLambda(lm) = e {
+    return lm.ret_type.len() == 0 && !ast.is_value_block_origin(lm.origin);
+  }
+  false
+}
+
+// lambda_result_at gives lm the result type of the function type f when its
+// body leaves a part of the result open, as `Ok(x)` leaves the error type.
+function lambda_result_at(lm: ast.ExprLambda, f: typeinfo.TypeFunc, s: Scope): ast.Expr {
+  let e: ast.Expr = ast.ExprLambda(lm);
+  let typeinfo.TypeUnion(want) = f.ret_type else {
+    return e;
+  };
+  let typeinfo.TypeFunc(own_type) = check_expr(e, s) else {
+    return e;
+  };
+  let typeinfo.TypeUnion(got) = own_type.ret_type else {
+    return e;
+  };
+  if names_whole_type(own_type.ret_type, s) {
+    return e;
+  }
+  let whole = filled_union(want, got, s);
+  if !names_whole_type(whole, s) || spells_function(whole) {
+    return e;
+  }
+  ast.ExprLambda(ast.ExprLambda { ...lm, ret_type: typeinfo.spelling(whole) })
+}
+
+// filled_union is the place type want, with each argument that want leaves
+// open from got.
+function filled_union(want: typeinfo.TypeUnion, got: typeinfo.TypeUnion, s: Scope): typeinfo.Type {
+  if want.name != got.name || want.args.len() != got.args.len() {
+    return typeinfo.TypeUnion(want);
+  }
+  let args: typeinfo.Type[] = [];
+  for i in 0..want.args.len() {
+    if let typeinfo.TypeUnion(w) = want.args[i] {
+      if let typeinfo.TypeUnion(g) = got.args[i] {
+        args = args.append(filled_union(w, g, s));
+        continue;
+      }
+    }
+    args = args.append(if names_whole_type(want.args[i], s) { want.args[i] } else { got.args[i] });
+  }
+  t_union_g(want.name, args)
+}
+
+// settle_before_annotate gives three forms the types of the place t before
 // annotation: the array literals that a value block yields, at a float array
-// place, and the entries of a map literal, at a Map place. The place can be a
-// field of a struct literal. Annotation
-// otherwise gives them the types of their first element or entry.
+// place, the entries of a map literal, at a Map place, and the open result of
+// a lambda, at a function place. The place can be a field of a struct literal.
+// Annotation otherwise gives them the types of their first element or entry.
 function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   if let typeinfo.TypeMap(wm) = t {
     if mlit_is_desugared(e) {
@@ -52352,6 +52448,13 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
       fields = fields.append(if let Some(ft) = dests[i] { settle_before_annotate(sl.field_values[i], ft, s) } else { sl.field_values[i] });
     }
     return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: fields });
+  }
+  if open_result_lambda(e) {
+    if let ast.ExprLambda(lm) = e {
+      if let typeinfo.TypeFunc(f) = t {
+        return lambda_result_at(lm, f, s);
+      }
+    }
   }
   if !float_array_type(t) {
     return e;
@@ -52367,13 +52470,14 @@ function settle_before_annotate(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
 // args_before_annotate is the arguments of c, each given the type of its
 // parameter with settle_before_annotate.
 function args_before_annotate(c: ast.ExprCall, s: Scope): ast.Expr[] {
-  let blocks = false;
+  let settles = false;
   for arg in c.args {
+    settles = settles || open_result_lambda(arg);
     if let ast.ExprCall(ac) = arg {
-      blocks = blocks || ast.is_value_block(ac) || mlit_is_desugared(arg);
+      settles = settles || ast.is_value_block(ac) || mlit_is_desugared(arg);
     }
   }
-  if !blocks {
+  if !settles {
     return c.args;
   }
   let params = call_param_types(c, s);
@@ -61564,7 +61668,7 @@ function float_parts_kept(lit: typeinfo.Type, w: typeinfo.Type): (typeinfo.Type,
     let (elements, ok) = float_parts_kept_all(lt.elements, wt.elements);
     return (t_tuple(elements), ok);
   }
-  if unbound_enum_argument(lit) {
+  if unbound_enum_argument(lit) || bare_type(lit) && same_nominal(lit, w) {
     return (w, true);
   }
   if same_nominal(lit, w) {

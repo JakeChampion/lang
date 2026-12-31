@@ -109,6 +109,58 @@ func TestSelfHostLowBits(t *testing.T) {
 	}
 }
 
+// lowBitsSpillProgram has more live words than registers, and reads each word
+// on the two sides of a mask.
+func lowBitsSpillProgram() string {
+	const words = 26
+	var b strings.Builder
+	b.WriteString("import \"std/u64\";\n@noinline function held(a: u64, n: i32): u64 {\n  let r = 0u64;\n")
+	sum := "r"
+	for i := range words {
+		fmt.Fprintf(&b, "  let v%d = a * %du64 + %du64;\n", i, 2*i+3, i)
+		sum += fmt.Sprintf(" + v%d", i)
+	}
+	for i := range words {
+		fmt.Fprintf(&b, "  r = r * 31u64 + (v%d ^ r);\n  r = r & (1u64 << n as u64) - 1u64;\n  r = r + v%d * 5u64;\n", i, i)
+	}
+	b.WriteString("  " + sum + "\n}\nfunction main(): i32 {\n  for n in [0, 7, 31, 40, 63] { print(held(12345u64, n).to_string()); }\n  0\n}\n")
+	return b.String()
+}
+
+func lowBitsSpillExpected() string {
+	var out strings.Builder
+	for _, n := range []int{0, 7, 31, 40, 63} {
+		var r, sum uint64
+		for i := range uint64(26) {
+			v := 12345*(2*i+3) + i
+			r = (r*31 + (v ^ r)) & (1<<n - 1)
+			r += v * 5
+			sum += v
+		}
+		fmt.Fprintf(&out, "%d\n", r+sum)
+	}
+	return out.String()
+}
+
+// The scratch register of a mask can hold a spilled word before the mask.
+func TestSelfHostLowBitsBetweenReadsOfASpill(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(lowBitsSpillProgram()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, qemu := arm64Tooling(t)
+	for target, cmd := range map[string]*exec.Cmd{
+		"x86-64-linux": runX86_64Bin(cli.runner, cli.x86Binary(t, src)),
+		"arm64-linux":  runArm64Bin(qemu, cli.arm64Binary(t, src)),
+	} {
+		out, err := cmd.CombinedOutput()
+		if err != nil || string(out) != lowBitsSpillExpected() {
+			t.Errorf("%s: %v: %s, want %s", target, err, out, lowBitsSpillExpected())
+		}
+	}
+}
+
 const lowBitsSpilledProgram = `// Each table has four sizes and then four next states.
 @noinline function walk(a: i32[], b: i32[], c: i32[], bits: u64, steps: i32): i64 {
   let x = 0;
