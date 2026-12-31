@@ -1,0 +1,741 @@
+// The program of the photo gallery: the photos and the videos of the phone
+// by day and by album, one of them on the whole screen, and what the
+// person does with them. It does no Android call. Those are in `Device`, so
+// the host runs the program with a device of its own.
+import "core/cmp";
+import "core/iter";
+import "std/android";
+import "std/android/draw";
+import "std/android/photos";
+import "std/android/ui";
+import "std/array";
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/tz";
+import "std/worker";
+import "../look_ui";
+import "../zoom";
+import "./days";
+import "./picture";
+
+// What the program asks of the phone. `small` gives a picture of at most
+// some pixels each way, and `whole` gives one with at most some pixels.
+pub struct Device {
+  access: () => photos.Access,
+  ask: () => (),
+  open: () => bool,
+  read: (i32) => Option[photos.Item[]],
+  generation: () => i64,
+  small: (photos.Item, i32) => Option[draw.Image],
+  whole: (photos.Item, i32) => Option[draw.Image],
+  share: (photos.Item[]) => bool,
+  show: (photos.Item) => bool,
+  trash: (photos.Item[]) => bool,
+  today: () => i32,
+  zone: tz.Zone,
+}
+
+// How many rows of the MediaStore one step reads.
+const PART: i32 = 500;
+
+// How many workers make small pictures at a time, and how many pictures
+// each one makes.
+const WORKERS: i32 = 3;
+
+const BATCH: i32 = 4;
+
+// The most bytes of a photo file, and the most pixels of the photo on the
+// whole screen.
+const MOST_BYTES: i32 = 104857600;
+
+const MOST_PIXELS: i32 = 8388608;
+
+// The bytes of the small pictures that the program keeps.
+const SMALL_BYTES: i32 = 100663296;
+
+pub enum Page { Days, Albums, Album(string), One(i64) }
+
+pub struct Album { folder: string, name: string, count: i32, first: i32 }
+
+pub struct Shot { id: i64, image: draw.Image }
+
+// What the program asks of the device after an update.
+pub enum Want { Nothing, Ask, Share(photos.Item[]), Show(photos.Item), Trash(photos.Item[]) }
+
+// `items` and `days` are the photos that show, and `coming` has those of a
+// reading that did not end. `shown` has the indexes of the photos of the
+// page. `wait` has the small pictures that workers make.
+pub struct Model {
+  access: photos.Access,
+  look: bool,
+  reading: bool,
+  seen: i64,
+  today: i32,
+  items: photos.Item[],
+  days: i32[],
+  coming: photos.Item[],
+  albums: Album[],
+  pages: ui.Nav[Page],
+  shown: i32[],
+  shelf: days.Shelf,
+  cols: i32,
+  side: i32,
+  from: i32,
+  to: i32,
+  small: Shot[],
+  wait: i64[],
+  hard: i64[],
+  running: i32,
+  start: photos.Item[][],
+  whole: Option[Shot],
+  whole_start: Option[photos.Item],
+  whole_hard: Option[photos.Item],
+  zoomed: zoom.View,
+  picked: i64[],
+  want: Want,
+  note: string,
+}
+
+pub enum Msg {
+  Tick,
+  Resumed,
+  Cells(i32, i32),
+  Range(i32, i32),
+  Made(photos.Item[], Option[draw.Image][]),
+  MadeWhole(photos.Item, Option[draw.Image]),
+  Tab(i32),
+  OpenAlbum(string),
+  Tap(i32),
+  Hold(i32),
+  PickDay(i32, i32),
+  Touch(ui.Finger[]),
+  Back,
+  Ask,
+  Share,
+  Trash,
+  Play,
+}
+
+pub function start(): Model {
+  Model {
+    access: photos.Nothing,
+    look: true,
+    reading: false,
+    seen: -2i64,
+    today: 0,
+    items: [],
+    days: [],
+    coming: [],
+    albums: [],
+    pages: ui.nav(Days),
+    shown: [],
+    shelf: days.none(),
+    cols: 3,
+    side: 0,
+    from: 0,
+    to: 0,
+    small: [],
+    wait: [],
+    hard: [],
+    running: 0,
+    start: [],
+    whole: None,
+    whole_start: None,
+    whole_hard: None,
+    zoomed: zoom.whole(),
+    picked: [],
+    want: Nothing,
+    note: "",
+  }
+}
+
+// --- the photos
+
+// The albums of `items`, with the album of the newest photo first.
+function albums_of(items: photos.Item[]): Album[] {
+  let at: Map[string, i32] = Map { };
+  let out: Album[] = [];
+  for i in 0..items.len() {
+    let folder = items[i].folder();
+    match at.get(folder) {
+      Some(k) => {
+        out = out.with(k, Album { ...out[k], count: out[k].count + 1 });
+      },
+      None => {
+        at = at.insert(folder, out.len());
+        let parts = folder.split("/");
+        out = out.append(Album { folder: folder, name: parts[parts.len() - 1], count: 1, first: i });
+      }
+    }
+  }
+  out
+}
+
+function indexes(m: Model, page: Page): i32[] {
+  let all = (0..m.items.len()).collect();
+  match page {
+    Album(folder) => all.filter((i: i32): bool => m.items[i].folder() == folder),
+    Days | Albums | One(_) => all,
+  }
+}
+
+// `m` with the rows of its page. The page of one photo keeps the rows of
+// the page below it.
+function arranged(m: Model): Model {
+  if let One(_) = m.pages.top() {
+    return m;
+  }
+  let shown = indexes(m, m.pages.top());
+  Model { ...m, shown: shown, shelf: days.shelf(shown.map((i: i32): i32 => m.days[i]), m.cols), from: 0, to: 0 }
+}
+
+// `m` with the photos `items`, the newest first.
+function filled(m: Model, items: photos.Item[], zone: tz.Zone): Model {
+  let sorted = cmp.sort_by(items, (a: photos.Item, b: photos.Item): i32 => if a.taken > b.taken { -1 } else if a.taken < b.taken { 1 } else { 0 });
+  let next = Model { ...m, items: sorted, days: sorted.map((i: photos.Item): i32 => days.day_of(i.taken, zone)), albums: albums_of(sorted) };
+  still_there(m, next)
+}
+
+// `next` with no photo that is gone. The page of a photo that is gone shows
+// the one that took its place.
+function still_there(m: Model, next: Model): Model {
+  let has = (id: i64): bool => next.items.any((i: photos.Item): bool => i.id == id);
+  let kept = Model { ...next, picked: m.picked.filter(has) };
+  let One(id) = m.pages.top() else {
+    return arranged(kept);
+  };
+  let place = place_of(m, id);
+  let below = arranged(Model { ...kept, pages: kept.pages.pop() });
+  if below.shown.len() == 0 {
+    return below;
+  }
+  if has(id) {
+    return Model { ...below, pages: below.pages.push(One(id)) };
+  }
+  shown_one(below, place.min(below.shown.len() - 1))
+}
+
+// The place of the photo `id` on the page, or 0.
+function place_of(m: Model, id: i64): i32 {
+  for k in 0..m.shown.len() {
+    if m.items[m.shown[k]].id == id {
+      return k;
+    }
+  }
+  0
+}
+
+function one(m: Model): Option[photos.Item] {
+  let One(id) = m.pages.top() else {
+    return None;
+  };
+  m.items.find((i: photos.Item): bool => i.id == id)
+}
+
+// `m` with the photo at the place `k` of the page on the whole screen.
+function shown_one(m: Model, k: i32): Model {
+  let item = m.items[m.shown[k]];
+  let pages = if let One(_) = m.pages.top() { m.pages.pop() } else { m.pages };
+  let next = Model { ...m, pages: pages.push(One(item.id)), zoomed: zoom.whole(), whole: None, whole_start: None, whole_hard: None, note: "" };
+  if hard(m, item) { Model { ...next, whole_hard: Some(item) } } else { Model { ...next, whole_start: Some(item) } }
+}
+
+// --- the small pictures
+
+// Only the decoder of Android reads `i`.
+function hard(m: Model, i: photos.Item): bool {
+  i.is_video() || !["image/jpeg", "image/png", "image/webp", "image/gif"].contains(i.mime) || m.hard.contains(i.id)
+}
+
+pub function small_of(m: Model, id: i64): Option[draw.Image] {
+  for s in m.small {
+    if s.id == id {
+      return Some(s.image);
+    }
+  }
+  None
+}
+
+// The photos of the rows from `from` to `to` of the page.
+function in_rows(m: Model, from: i32, to: i32): photos.Item[] {
+  let out: photos.Item[] = [];
+  if let Albums = m.pages.top() {
+    for a in m.albums.drop(from * album_cols(m)).take((to - from) * album_cols(m)) {
+      out = out.append(m.items[a.first]);
+    }
+    return out;
+  }
+  for r in from.max(0)..to.min(m.shelf.rows.len()) {
+    if let days.Line(first, last) = m.shelf.rows[r] {
+      for k in first..last {
+        out = out.append(m.items[m.shown[k]]);
+      }
+    }
+  }
+  out
+}
+
+function missing(m: Model, items: photos.Item[]): photos.Item[] {
+  items.filter((i: photos.Item): bool => small_of(m, i.id).is_none() && !m.wait.contains(i.id))
+}
+
+// `m` with workers for the small pictures that it does not have: those that
+// show first, then those of the next screen.
+function supplied(m: Model): Model {
+  if m.side == 0 || m.to <= m.from {
+    return m;
+  }
+  let near = in_rows(m, m.from, m.to).concat(in_rows(m, m.to, 2 * m.to - m.from));
+  let need = missing(m, near).filter((i: photos.Item): bool => !hard(m, i));
+  let next = m;
+  while need.len() > 0 && next.running < WORKERS {
+    let batch = need.take(BATCH);
+    need = need.drop(BATCH);
+    next = Model { ...next, running: next.running + 1, start: next.start.append(batch), wait: next.wait.concat(batch.map((i: photos.Item): i64 => i.id)) };
+  }
+  next
+}
+
+// The next photo that shows and that Android must decode.
+function next_hard(m: Model): Option[photos.Item] {
+  if m.side == 0 {
+    return None;
+  }
+  let need = missing(m, in_rows(m, m.from, m.to)).filter((i: photos.Item): bool => hard(m, i));
+  if need.len() == 0 { None } else { Some(need[0]) }
+}
+
+// `m` with the small picture `shot`. Without room, the oldest pictures go,
+// but not those that show.
+function kept(m: Model, shot: Shot): Model {
+  let small = m.small.append(shot);
+  let most = SMALL_BYTES / (m.side * m.side * 4).max(1);
+  if small.len() > most {
+    let near = in_rows(m, m.from, m.to).map((i: photos.Item): i64 => i.id);
+    let many = small.len() - most / 2;
+    let old = small.take(many).filter((s: Shot): bool => near.contains(s.id));
+    small = old.concat(small.drop(many));
+  }
+  Model { ...m, small: small }
+}
+
+// A picture for a photo that no decoder reads.
+function empty(): draw.Image {
+  draw.Image { width: 1, height: 1, pixels: [90u8, 90u8, 90u8, 255u8] }
+}
+
+function made(m: Model, items: photos.Item[], images: Option[draw.Image][]): Model {
+  let ids = items.map((i: photos.Item): i64 => i.id);
+  let next = Model { ...m, running: m.running - 1, wait: m.wait.filter((id: i64): bool => !ids.contains(id)) };
+  for k in 0..items.len() {
+    next = match images[k] {
+      Some(img) => kept(next, Shot { id: ids[k], image: img }),
+      None => Model { ...next, hard: next.hard.append(ids[k]) },
+    };
+  }
+  next
+}
+
+// --- what each message does
+
+function picked_items(m: Model): photos.Item[] {
+  if let Some(item) = one(m) {
+    return [item];
+  }
+  m.items.filter((i: photos.Item): bool => m.picked.contains(i.id))
+}
+
+// `picked` with each of `ids`, or with none of them when it has them all.
+function toggled(picked: i64[], ids: i64[]): i64[] {
+  let without = picked.filter((id: i64): bool => !ids.contains(id));
+  if without.len() + ids.len() == picked.len() { without } else { without.concat(ids) }
+}
+
+function pick(m: Model, from: i32, to: i32): Model {
+  Model { ...m, picked: toggled(m.picked, m.shown.drop(from).take(to - from).map((i: i32): i64 => m.items[i].id)) }
+}
+
+function touched(m: Model, fingers: ui.Finger[]): Model {
+  let (view, step) = zoom.touched(m.zoomed, fingers);
+  let moved = Model { ...m, zoomed: view };
+  let One(id) = m.pages.top() else {
+    return m;
+  };
+  let to = place_of(m, id) + step;
+  if step == 0 || to < 0 || to >= m.shown.len() { moved } else { shown_one(moved, to) }
+}
+
+function gone_back(m: Model): Model {
+  if m.picked.len() > 0 {
+    return Model { ...m, picked: [] };
+  }
+  let popped = Model { ...m, pages: m.pages.pop(), whole: None, note: "" };
+  match m.pages.top() {
+    One(_) => popped,
+    Days | Albums | Album(_) => arranged(popped),
+  }
+}
+
+// `m` with the page `page` alone, or over the albums.
+function turned(m: Model, pages: ui.Nav[Page]): Model {
+  arranged(Model { ...m, pages: pages, picked: [], note: "" })
+}
+
+function whole_made(m: Model, item: photos.Item, image: Option[draw.Image]): Model {
+  let One(id) = m.pages.top() else {
+    return m;
+  };
+  if id != item.id {
+    return m;
+  }
+  match image {
+    Some(img) => Model { ...m, whole: Some(Shot { id: id, image: img }) },
+    None => Model { ...m, whole_hard: Some(item) },
+  }
+}
+
+function asked(m: Model, want: Want): Model {
+  Model { ...m, want: want, note: "" }
+}
+
+// fern-lint: allow cyclomatic-complexity
+function acted(m: Model, msg: Msg): Model {
+  match msg {
+    Tick => m,
+    Resumed => Model { ...m, look: true },
+    Cells(cols, side) => arranged(Model { ...m, cols: cols, side: side, small: if side == m.side { m.small } else { [] } }),
+    Range(from, to) => Model { ...m, from: from, to: to },
+    Made(items, images) => made(m, items, images),
+    MadeWhole(item, image) => whole_made(m, item, image),
+    Tab(i) => turned(m, ui.nav(if i == 0 { Days } else { Albums })),
+    OpenAlbum(folder) => turned(m, ui.nav(Albums).push(Album(folder))),
+    Tap(k) => if m.picked.len() > 0 { pick(m, k, k + 1) } else { shown_one(m, k) },
+    Hold(k) => pick(m, k, k + 1),
+    PickDay(from, to) => if m.picked.len() > 0 { pick(m, from, to) } else { m },
+    Touch(fingers) => touched(m, fingers),
+    Back => gone_back(m),
+    Ask => asked(m, Ask),
+    Share => asked(m, Share(picked_items(m))),
+    Trash => asked(m, Trash(picked_items(m))),
+    Play => if let Some(item) = one(m) { asked(m, Show(item)) } else { m },
+  }
+}
+
+pub function update(own m: Model, msg: Msg): own Model {
+  supplied(acted(Model { ...m, start: [], whole_start: None }, msg))
+}
+
+// --- the device
+
+function said(m: Model, ok: bool, note: string): Model {
+  if ok { m } else { Model { ...m, note: note } }
+}
+
+function performed(m: Model, d: Device): Model {
+  let next = Model { ...m, want: Nothing };
+  match m.want {
+    Nothing => m,
+    Ask => {
+      d.ask();
+      next
+    },
+    Share(items) => said(next, d.share(items), "No app can take these photos."),
+    Show(item) => said(next, d.show(item), "No app can play this video."),
+    Trash(items) => said(next, d.trash(items), "Android does not move these files to the trash."),
+  }
+}
+
+// Reads the photos when the access or the MediaStore changed.
+function looked(m: Model, d: Device): Model {
+  let access = d.access();
+  let seen = d.generation();
+  let next = Model { ...m, look: false, access: access, today: d.today() };
+  if seen == m.seen && same_access(access, m.access) {
+    return next;
+  }
+  let again = Model { ...next, seen: seen, coming: [], reading: d.open() };
+  if again.reading { again } else { filled(again, [], d.zone) }
+}
+
+function same_access(a: photos.Access, b: photos.Access): bool {
+  match (a, b) {
+    (photos.All, photos.All) => true,
+    (photos.Part, photos.Part) => true,
+    (photos.Nothing, photos.Nothing) => true,
+    _ => false,
+  }
+}
+
+// One part of the photos. The first part shows at once when no photo
+// shows. The others show when the reading ends.
+function read(m: Model, d: Device): Model {
+  let part = d.read(PART).unwrap_or([]);
+  if part.len() == 0 {
+    return filled(Model { ...m, reading: false, coming: [] }, m.coming, d.zone);
+  }
+  let coming = m.coming.concat(part);
+  let next = Model { ...m, coming: coming };
+  if m.items.len() == 0 { filled(next, coming, d.zone) } else { next }
+}
+
+// Does what the state asks of the device: one slow step for each message.
+pub function effects(own m: Model, d: Device): own Model {
+  let next = performed(m, d);
+  if next.look {
+    return looked(next, d);
+  }
+  if let Some(item) = next.whole_hard {
+    let image = d.whole(item, MOST_PIXELS).unwrap_or(empty());
+    return Model { ...next, whole_hard: None, whole: Some(Shot { id: item.id, image: image }) };
+  }
+  if next.reading {
+    return read(next, d);
+  }
+  if let Some(item) = next_hard(next) {
+    return kept(next, Shot { id: item.id, image: d.small(item, next.side).unwrap_or(empty()) });
+  }
+  next
+}
+
+// The loop runs again at once while the device has work.
+pub function wait(m: Model): i32 {
+  if m.look || m.reading || m.whole_hard.is_some() || next_hard(m).is_some() { 0 } else { -1 }
+}
+
+// --- the workers
+
+function file_of(i: photos.Item): u8[] {
+  if i.size > MOST_BYTES as i64 {
+    return [];
+  }
+  read_file_bytes(i.path).unwrap_or([])
+}
+
+pub function jobs(m: Model, msg: Msg): own worker.Worker[Msg][] {
+  let out: worker.Worker[Msg][] = [];
+  let side = m.side;
+  for batch in m.start {
+    out = out.append(worker.spawn((): Msg => Made(batch, batch.map((i: photos.Item): Option[draw.Image] => picture.square(file_of(i), side)))));
+  }
+  if let Some(item) = m.whole_start {
+    out = out.append(worker.spawn((): Msg => MadeWhole(item, picture.whole(file_of(item), MOST_PIXELS))));
+  }
+  out
+}
+
+// --- the screens
+
+const GAP: f64 = 2.0;
+
+const HEAD: f64 = 48.0;
+
+const BAR: f64 = 64.0;
+
+// The width in dp of the photos of the grid, and how many are in a row.
+function grid_of(screen: ui.Screen): (f64, i32) {
+  let cols = ((screen.width() / 112.0) as i32).max(3);
+  ((screen.width() + GAP) / (cols as f64) - GAP, cols)
+}
+
+function list_name(p: Page): string {
+  match p {
+    Days => "days",
+    Albums => "albums",
+    Album(folder) => "album:" + folder,
+    One(_) => "",
+  }
+}
+
+// The message for a change of the rows that show, or of their size.
+pub function visible(m: Model, screen: ui.Screen, layout: ui.Layout, input: ui.Input): Option[Msg] {
+  let (cell, cols) = grid_of(screen);
+  let side = (cell * screen.d).round() as i32;
+  if cols != m.cols || side != m.side {
+    return Some(Cells(cols, side));
+  }
+  for s in layout.scrollers {
+    if s.name == list_name(m.pages.top()) {
+      let (from, to) = s.visible_rows();
+      return if from == m.from && to == m.to { None } else { Some(Range(from, to)) };
+    }
+  }
+  None
+}
+
+function cover(m: Model, item: photos.Item, size: f64): ui.El[Msg] {
+  let place = match small_of(m, item.id) {
+    Some(img) => ui.picture[Msg]("small:" + item.id.to_string() + ":" + img.width.to_string(), img),
+    None => ui.box[Msg]().background(ui.Track),
+  };
+  place.width(size).height(size)
+}
+
+function words(m: Model, k: i32): string {
+  let item = m.items[m.shown[k]];
+  let day = days.words(m.days[m.shown[k]], m.today);
+  if item.is_video() { "Video, " + days.clock(item.length) + ", " + day } else { "Photo, " + day }
+}
+
+function cell(m: Model, k: i32, size: f64): ui.El[Msg] {
+  let item = m.items[m.shown[k]];
+  let on = m.picked.contains(item.id);
+  let layers = [cover(m, item, size)];
+  if item.is_video() {
+    let label = ui.text[Msg](days.clock(item.length)).sized(12.0).colored(ui.Pixel(draw.rgb(255, 255, 255)));
+    layers = layers.append(ui.column([ui.row([label]).padding_xy(5.0, 2.0).background(ui.Pixel(draw.rgba(0, 0, 0, 150))).rounded(4.0)]).width(size).height(size).padding(4.0).justified(ui.End).aligned(ui.End));
+  }
+  if on {
+    layers = layers.append(ui.box[Msg]().width(size).height(size).background(ui.Pixel(draw.rgba(0, 0, 0, 90))).border(ui.Primary, 4.0));
+  }
+  ui.stack(layers).width(size).height(size).on_tap(Tap(k)).on_long(Hold(k)).described(words(m, k) + (if on { ", selected" } else { "" }))
+}
+
+function grid_row(m: Model, r: i32, size: f64): ui.El[Msg] {
+  match m.shelf.rows[r] {
+    days.Day(from, to) => ui.row([ui.text[Msg](days.words(m.days[m.shown[from]], m.today)).weighted(500)]).aligned(ui.Center).wide().tall().padding_xy(16.0, 0.0).on_tap(PickDay(from, to)),
+    days.Line(from, to) => ui.row((from..to).collect().map((k: i32): ui.El[Msg] => cell(m, k, size))).spaced(GAP),
+  }
+}
+
+function grid(m: Model, screen: ui.Screen): ui.El[Msg] {
+  let (size, _) = grid_of(screen);
+  ui.list(list_name(m.pages.top()), m.shelf.rows.len(), size + GAP, (r: i32): ui.El[Msg] => grid_row(m, r, size)).headed(m.shelf.heads, HEAD).wide().grow(1.0)
+}
+
+function album_cols(m: Model): i32 {
+  m.cols.max(2) / 2 + m.cols % 2
+}
+
+function album_card(m: Model, a: Album, size: f64): ui.El[Msg] {
+  let texts = ui.column([ui.text[Msg](a.name).weighted(500).clamped(1), ui.text[Msg](a.count.to_string()).sized(12.0).colored(ui.Muted)]).width(size).spaced(2.0);
+  ui.column([cover(m, m.items[a.first], size).rounded(8.0), texts]).spaced(6.0).width(size).on_tap(OpenAlbum(a.folder)).described(a.name + ", " + a.count.to_string() + " items")
+}
+
+function album_list(m: Model, screen: ui.Screen): ui.El[Msg] {
+  let cols = album_cols(m);
+  let size = (screen.width() - 16.0) / (cols as f64) - 16.0;
+  ui.list("albums", (m.albums.len() + cols - 1) / cols, size + 60.0, (r: i32): ui.El[Msg] => ui.row(m.albums.drop(r * cols).take(cols).map((a: Album): ui.El[Msg] => album_card(m, a, size))).spaced(16.0).padding_xy(16.0, 8.0)).wide().grow(1.0)
+}
+
+function permission(m: Model): ui.El[Msg] {
+  ui.column([
+    look_ui.dots[Msg]("PHOTOS", 28.0, ui.Ink),
+    ui.text[Msg]("This app shows the photos and the videos of this phone. It has no internet permission, so they stay on the phone.").wrapped(),
+    ui.button("Allow access", Ask),
+  ]).spaced(20.0).padding(24.0).justified(ui.Center).wide().tall()
+}
+
+function tools(m: Model): ui.El[Msg][] {
+  [ui.text_button("Share", Share), ui.text_button("Delete", Trash)]
+}
+
+function top_bar(m: Model): ui.El[Msg] {
+  if m.picked.len() > 0 {
+    return ui.app_bar(m.picked.len().to_string() + " selected", Some(Back), tools(m));
+  }
+  match m.pages.top() {
+    Album(folder) => ui.app_bar(folder.split("/")[folder.split("/").len() - 1], Some(Back), []),
+    Albums => ui.tabs(["Photos", "Albums"], 1, (i: i32): Msg => Tab(i)),
+    Days | One(_) => ui.tabs(["Photos", "Albums"], 0, (i: i32): Msg => Tab(i)),
+  }
+}
+
+// The lines between the bar and the photos: a note, and the button for the
+// person who chose only some photos.
+function notices(m: Model): ui.El[Msg][] {
+  let out: ui.El[Msg][] = [];
+  if m.note.len() > 0 {
+    out = out.append(ui.text[Msg](m.note).colored(ui.Error).padding_xy(16.0, 8.0));
+  }
+  if let photos.Part = m.access {
+    out = out.append(ui.row([ui.text[Msg]("The app sees only some photos.").colored(ui.Muted).grow(1.0), ui.text_button("Change", Ask)]).aligned(ui.Center).padding_xy(16.0, 0.0).wide());
+  }
+  out
+}
+
+function pages_view(m: Model, screen: ui.Screen): ui.El[Msg] {
+  let body = if m.items.len() == 0 {
+    ui.column([ui.text[Msg](if m.reading || m.look { "Reading…" } else { "There are no photos." }).colored(ui.Muted)]).centered().wide().grow(1.0)
+  } else if let Albums = m.pages.top() {
+    album_list(m, screen)
+  } else {
+    grid(m, screen)
+  };
+  ui.column([top_bar(m)].concat(notices(m)).append(body)).wide().tall().background(ui.Background)
+}
+
+// The width and the height in dp of a picture of w by h pixels, as large as
+// a box of `wide` by `high` dp permits.
+function fitted(w: i32, h: i32, wide: f64, high: f64): (f64, f64) {
+  let scale = (wide / (w.max(1) as f64)).min(high / (h.max(1) as f64));
+  (w as f64 * scale, h as f64 * scale)
+}
+
+function details(i: photos.Item): string {
+  let tenths = (i.size + 50000i64) / 100000i64;
+  let size = (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string() + " MB";
+  if i.width > 0 { i.width.to_string() + " × " + i.height.to_string() + ", " + size } else { size }
+}
+
+// The first pixel and the number of pixels to show of `n` pixels, when the
+// part `part` of them has its middle at `at`.
+function window(n: i32, part: f64, at: f64): (i32, i32) {
+  let size = ((n as f64 * part).round() as i32).max(1).min(n);
+  let first = (at * (n as f64) - size as f64 / 2.0).round() as i32;
+  (first.max(0).min(n - size), size)
+}
+
+// The photo in a box of `wide` by `high` dp. A larger photo fills more of
+// the box. The fingers are in parts of the photo and not of the box, so the
+// photo stays under them.
+function photo(m: Model, item: photos.Item, wide: f64, high: f64): ui.El[Msg] {
+  let Some(shot) = m.whole.or(small_of(m, item.id).map((img: draw.Image): Shot => Shot { id: 0i64, image: img })) else {
+    return ui.text[Msg]("Reading…").colored(ui.Muted);
+  };
+  let img = shot.image;
+  let v = m.zoomed;
+  let (w, h) = fitted(img.width, img.height, wide, high);
+  let across = (w * v.zoom).min(wide);
+  let down = (h * v.zoom).min(high);
+  let (left, columns) = window(img.width, across / (w * v.zoom), v.x);
+  let (top, rows) = window(img.height, down / (h * v.zoom), v.y);
+  let key = "whole:" + item.id.to_string() + ":" + img.width.to_string();
+  let shown = ui.picture[Msg](key, img).part(left, top, columns, rows).width(across).height(down);
+  let fingers = (all: ui.Finger[]): Msg => Touch(all.map((f: ui.Finger): ui.Finger => ui.Finger { ...f, x: f.x * wide / w, y: f.y * high / h }));
+  ui.column([shown]).centered().width(wide).height(high).on_fingers("photo", fingers).described(item.name())
+}
+
+function photo_page(m: Model, item: photos.Item, screen: ui.Screen): ui.El[Msg] {
+  let k = place_of(m, item.id);
+  let actions = if item.is_video() { [ui.text_button("Play", Play)].concat(tools(m)) } else { tools(m) };
+  let bar = ui.app_bar(days.words(m.days[m.shown[k]], m.today), Some(Back), actions);
+  let info = ui.column([ui.text[Msg](if m.note.len() > 0 { m.note } else { item.name() }).clamped(1), ui.text[Msg](details(item)).sized(12.0).colored(ui.Muted)]).spaced(2.0).height(BAR).padding_xy(16.0, 10.0).wide();
+  let middle = ui.column([photo(m, item, screen.width(), screen.height() - 2.0 * BAR)]).centered().wide().grow(1.0);
+  ui.column([bar, middle, info]).wide().tall().background(ui.Background)
+}
+
+pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
+  if let photos.Nothing = m.access {
+    return if m.look { ui.box[Msg]().wide().tall() } else { permission(m) };
+  }
+  match one(m) {
+    Some(item) => photo_page(m, item, screen),
+    None => pages_view(m, screen),
+  }
+}
+
+function back(m: Model): Option[Msg] {
+  if m.picked.len() > 0 || m.pages.can_pop() { Some(Back) } else { None }
+}
+
+pub function program(d: Device): ui.Program[Model, Msg] {
+  let system = (e: android.Event): Option[Msg] => match e {
+    android.Resume => Some(Resumed),
+    _ => None,
+  };
+  ui.program(view, update).with_jobs(jobs).with_effects((own m: Model): own Model => effects(m, d)).with_tick(wait, Tick).with_back(back).with_visible(visible).with_system(system).with_theme(look_ui.theme)
+}

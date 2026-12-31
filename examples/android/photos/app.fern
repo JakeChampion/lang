@@ -1,0 +1,96 @@
+// The photo gallery with no Java code of its own. NativeActivity loads this
+// library and calls ANativeActivity_onCreate, and std/android/ui/app runs
+// the program of gallery.fern with the device below.
+import "std/android";
+import "std/android/draw";
+import "std/android/image";
+import "std/android/launch";
+import "std/android/photos";
+import "std/android/ui/app";
+import "std/clock";
+import "std/i32";
+import "std/log";
+import "std/option";
+import "std/result";
+import "std/tz";
+import "./days";
+import "./gallery";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): () {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+// The width and the height of the large picture of a video.
+const VIDEO_SIDE: i32 = 1280;
+
+// The picture of `i` for the whole screen, with at most `most` pixels. A
+// file that the decoder of images does not read gives the picture that
+// Android makes for lists.
+function whole(ctx: usize, i: photos.Item, most: i32): Option[draw.Image] {
+  if i.is_video() {
+    return photos.thumbnail(ctx, i, VIDEO_SIDE, VIDEO_SIDE);
+  }
+  let bytes = read_file_bytes(i.path).unwrap_or([]);
+  let (w, h) = image.size(bytes).unwrap_or((0, 0));
+  while w as i64 * (h as i64) > most as i64 {
+    w = w / 2;
+    h = h / 2;
+  }
+  let img = if w > 0 && h > 0 { image.decode_cover(bytes, w, h) } else { None };
+  img.or_else((): Option[draw.Image] => photos.thumbnail(ctx, i, VIDEO_SIDE, VIDEO_SIDE))
+}
+
+// Closes the reader of `reading`.
+function closed(ctx: usize, reading: Cell[Option[photos.Reader]]): () {
+  if let Some(r) = reading.get() {
+    photos.close(ctx, r);
+    reading.set(None);
+  }
+}
+
+function device(ctx: usize, reading: Cell[Option[photos.Reader]]): gallery.Device {
+  let zone = tz.local_zone();
+  gallery.Device {
+    access: (): photos.Access => photos.access(ctx),
+    ask: () => { photos.ask(ctx); },
+    open: (): bool => {
+      closed(ctx, reading);
+      reading.set(photos.open(ctx));
+      reading.get().is_some()
+    },
+    read: (most: i32): Option[photos.Item[]] => {
+      let part = photos.read(ctx, reading.get()?, most);
+      if part.unwrap_or([]).len() == 0 {
+        closed(ctx, reading);
+      }
+      part
+    },
+    generation: (): i64 => photos.generation(ctx),
+    small: (i: photos.Item, side: i32): Option[draw.Image] => {
+      let img = photos.thumbnail(ctx, i, side, side);
+      log.info("photos: Android gave " + (if img.is_some() { "a" } else { "no" }) + " picture of " + i.name());
+      img
+    },
+    whole: (i: photos.Item, most: i32): Option[draw.Image] => whole(ctx, i, most),
+    share: (items: photos.Item[]): bool => photos.share(ctx, items),
+    show: (i: photos.Item): bool => photos.show(ctx, i),
+    trash: (items: photos.Item[]): bool => photos.trash(ctx, items),
+    today: (): i32 => days.day_of(clock.unix_millis(), zone),
+    zone: zone,
+  }
+}
+
+function app_main(ctx: usize): usize {
+  let none: Option[photos.Reader] = None;
+  let reading = cell_new(none);
+  let p = gallery.program(device(ctx, reading)).with_close((own m: gallery.Model): own gallery.Model => {
+    closed(ctx, reading);
+    m
+  });
+  let last = app.run(ctx, gallery.start(), p);
+  log.info("photos: closed with " + last.items.len().to_string() + " items");
+  0 as usize
+}
