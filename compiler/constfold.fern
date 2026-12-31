@@ -8,29 +8,29 @@ function lit_int(v: i64, suffix: string): ast.Expr {
   if v >= 0 {
     return num_lit(s, suffix);
   }
-  return ast.unary(ast.NegOp, num_lit(slice_unchecked(s, 1, s.len()), suffix), 0, 0, "");
+  ast.unary(ast.NegOp, num_lit(slice_unchecked(s, 1, s.len()), suffix), 0, 0, "")
 }
 
 function num_lit(text: string, suffix: string): ast.Expr {
-  return astbuild.e_number(text, suffix, false);
+  astbuild.e_number(text, suffix, false)
 }
 
 function fits(v: i64, suffix: string, peak: i64): bool {
-  return match suffix {
+  match suffix {
     "" => v >= 0 && (v <= 255i64 || peak > 255i64 && v <= 2147483647i64),
     "i32" => v >= -2147483648i64 && v <= 2147483647i64,
     "u32" => v >= 0 && v <= 4294967295i64,
     "u8" => v >= 0 && v <= 255i64,
     _ => false,
-  };
+  }
 }
 
 function lit_bool(b: bool): ast.Expr {
-  return ast.ExprBool(ast.ExprBool { value: b, line: 0, col: 0 });
+  ast.ExprBool(ast.ExprBool { value: b, line: 0, col: 0 })
 }
 
 function lit_string(s: string): ast.Expr {
-  return ast.ExprString(ast.ExprString { value: s, line: 0, col: 0 });
+  ast.ExprString(ast.ExprString { value: s, line: 0, col: 0 })
 }
 
 struct IntLiteral { v: i64, suffix: string }
@@ -60,7 +60,7 @@ function as_int_lit(e: ast.Expr): Option[IntLiteral] {
 }
 
 pub function fold_expr(e: ast.Expr): ast.Expr {
-  return astwalk.map_expr(e, fold_node);
+  astwalk.map_expr(e, fold_node)
 }
 
 function fold_node(e: ast.Expr): ast.Expr {
@@ -151,7 +151,7 @@ function fold_binary(op: ast.Operator, lhs: ast.Expr, rhs: ast.Expr, unfolded: a
       }
     }
   }
-  return unfolded;
+  unfolded
 }
 
 // An unsuffixed literal can settle to a float later, so a fold must give the
@@ -166,27 +166,27 @@ function float_differs(op: ast.Operator, l: i64, r: i64, suffix: string): bool {
   if op == ast.MulOp {
     return l == 0 && r < 0 || r == 0 && l < 0;
   }
-  return false;
+  false
 }
 
 function float_negative_zero(v: i64, suffix: string): bool {
-  return v == 0 && suffix.len() == 0;
+  v == 0 && suffix.len() == 0
 }
 
 function int_arith(op: ast.Operator, l: i64, r: i64): Option[i64] {
-  return match op {
+  match op {
     ast.AddOp => Some(l + r),
     ast.SubOp => Some(l - r),
     ast.MulOp => Some(l * r),
     _ => None,
-  };
+  }
 }
 
 function fold_arith(v: i64, suffix: string, peak: i64, unfolded: ast.Expr): ast.Expr {
   if !fits(v, suffix, peak) {
     return unfolded;
   }
-  return lit_int(v, suffix);
+  lit_int(v, suffix)
 }
 
 function fold_unary(op: ast.UnaryOperator, operand: ast.Expr, unfolded: ast.Expr): ast.Expr {
@@ -202,15 +202,15 @@ function fold_unary(op: ast.UnaryOperator, operand: ast.Expr, unfolded: ast.Expr
       return lit_bool(!ob.value);
     }
   }
-  return unfolded;
+  unfolded
 }
 
 function fold_stmt(st: ast.Stmt): ast.Stmt {
-  return astwalk.map_stmt(st, fold_node);
+  astwalk.map_stmt(st, fold_node)
 }
 
 function fold_block(body: ast.Stmt[]): ast.Stmt[] {
-  return astwalk.map_stmts(body, fold_node);
+  astwalk.map_stmts(body, fold_node)
 }
 
 pub function fold_module(mod: ast.Module): ast.Module {
@@ -218,7 +218,7 @@ pub function fold_module(mod: ast.Module): ast.Module {
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(ast.FuncDecl { ...mod.funcs[i], body: fold_block(mod.funcs[i].body) });
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 pub function prune_literal_branches(mod: ast.Module): ast.Module {
@@ -226,12 +226,12 @@ pub function prune_literal_branches(mod: ast.Module): ast.Module {
   for fd in mod.funcs {
     funcs = funcs.append(ast.FuncDecl { ...fd, body: prune_block(fd.body) });
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 function prune_block(body: ast.Stmt[]): ast.Stmt[] {
   let (out, a) = astwalk.map_stmts_where(body, 0, prune_stmt, keep_expr, keep_applies);
-  return out;
+  out
 }
 
 // Only a lambda holds an arm to prune.
@@ -239,7 +239,7 @@ function keep_applies(e: ast.Expr): bool {
   if let ast.ExprLambda(_) = e {
     return true;
   }
-  return false;
+  false
 }
 
 function keep_expr(e: ast.Expr, a: i32): (ast.Expr, i32, bool) {
@@ -299,7 +299,7 @@ function pruned_if(f: ast.StmtIf): ast.Stmt {
     }
     return ast.StmtIf(ast.StmtIf { ...f, cond: lit_bool(true), then_body: prune_block(f.else_body), else_body: none, else_chained: false });
   }
-  return ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: prune_block(f.else_body) });
+  ast.StmtIf(ast.StmtIf { ...f, cond: cond, then_body: prune_block(f.then_body), else_body: prune_block(f.else_body) })
 }
 
 const TARGET_OS_BUILTIN: string = "target_os";
@@ -326,7 +326,7 @@ pub function fold_target_name(mod: ast.Module, env: string, arch: string): ast.M
     acc = a2;
     funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 // The bytes of a word on the ISA `arch`.
@@ -334,11 +334,11 @@ function ptr_width_of(arch: string): i64 {
   if arch == "wasm32" {
     return 4;
   }
-  return 8;
+  8
 }
 
 function to_keep_stmt(s: ast.Stmt, a: TargetAcc): (ast.Stmt, TargetAcc, bool) {
-  return (s, a, false);
+  (s, a, false)
 }
 
 // Only a call with no argument can be a target probe.
@@ -346,7 +346,7 @@ function to_applies(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
     return c.args.len() == 0;
   }
-  return false;
+  false
 }
 
 function to_expr(e: ast.Expr, a: TargetAcc): (ast.Expr, TargetAcc, bool) {
@@ -382,7 +382,7 @@ pub function elide_asserts(mod: ast.Module): ast.Module {
   for i in 0..mod.funcs.len() {
     funcs = funcs.append(ast.FuncDecl { ...mod.funcs[i], body: astwalk.splice_stmts_with_lambda(mod.funcs[i].body, drop_assert, elided_lambda_captures) });
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 function elided_lambda_captures(lm: ast.ExprLambda): ast.ExprLambda {
@@ -401,7 +401,7 @@ function elided_lambda_captures(lm: ast.ExprLambda): ast.ExprLambda {
       }
     }
   }
-  return ast.ExprLambda { ...lm, captures: captures };
+  ast.ExprLambda { ...lm, captures: captures }
 }
 
 function drop_assert(st: ast.Stmt): ast.Stmt[] {

@@ -7,10 +7,10 @@ import "std/utf8";
 // The widths of the symbol of `text` with one digit for each width, or the
 // message of the error.
 function widths(kind: barcode.Kind, text: string): string {
-  return match barcode.encode(kind, text) {
+  match barcode.encode(kind, text) {
     Ok(w) => w.map((x: u8): string => (x as i32).to_string()).join(""),
     Err(e) => e.to_string(),
-  };
+  }
 }
 
 // A line with one symbol: `quiet` modules of light, the widths `w`, and
@@ -23,12 +23,12 @@ function line_of(w: string, scale: f64, quiet: f64, spread: f64): f64[] {
     let width = (b[i] as i32 - 48) as f64;
     runs = runs.append((if i % 2 == 0 { width + spread } else { width - spread }) * scale);
   }
-  return runs.append(quiet * scale);
+  runs.append(quiet * scale)
 }
 
 // The bytes `from` to `to - 1` of the ASCII text `s`.
 function part(s: string, from: i32, to: i32): string {
-  return utf8.from_bytes_lossy(s.as_bytes()[from:to]);
+  utf8.from_bytes_lossy(s.as_bytes()[from:to])
 }
 
 function backwards(runs: [f64]): f64[] {
@@ -36,7 +36,7 @@ function backwards(runs: [f64]): f64[] {
   for i in 0..runs.len() {
     out = out.append(runs[runs.len() - 1 - i]);
   }
-  return out;
+  out
 }
 
 // Each symbol of a line as its kind, its text, its first run and its count
@@ -46,13 +46,13 @@ function shown(found: [barcode.Span]): string {
   for s in found {
     out = out.append(f"{s.reading.kind.name()} [{s.reading.text}] {s.first}+{s.count}{if s.reversed { " <" } else { "" }}");
   }
-  return out.join(" | ");
+  out.join(" | ")
 }
 
 // What a reader gives for the widths `w` with a quiet zone of 10 modules
 // and 3 pixels for each module.
 function reads(w: string): string {
-  return shown(barcode.line(line_of(w, 3.0, 10.0, 0.0)));
+  shown(barcode.line(line_of(w, 3.0, 10.0, 0.0)))
 }
 
 // The widths are those of python-barcode 0.16.1, and zxing-cpp 3.2.2 reads
@@ -72,7 +72,7 @@ function test_ean_widths(): test.TestOutcome {
       return test.fail(f"{kind.name()} {text}: got {widths(kind, text)}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The first digit of an EAN-13 symbol selects the sets of the left half.
@@ -94,7 +94,7 @@ function test_ean13_first_digit(): test.TestOutcome {
       return test.fail(f"{text}: got {widths(barcode.Kind.Ean13, text)}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The number system 0 and the number system 1, and a text with its check
@@ -111,7 +111,7 @@ function test_upc_e_widths(): test.TestOutcome {
       return test.fail(f"{text}: got {widths(barcode.Kind.UpcE, text)}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // One text for each row of the table of the zeros, and the two number
@@ -140,7 +140,7 @@ function test_upc_e_to_upc_a(): test.TestOutcome {
       return test.fail(f"{bad}: got {text}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_code128_widths(): test.TestOutcome {
@@ -156,7 +156,7 @@ function test_code128_widths(): test.TestOutcome {
       return test.fail(f"{text}: got {widths(barcode.Kind.Code128, text)}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_code39_widths(): test.TestOutcome {
@@ -169,16 +169,16 @@ function test_code39_widths(): test.TestOutcome {
       return test.fail(f"{text}: got {widths(barcode.Kind.Code39, text)}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function digit(d: Option[i32]): i32 {
-  return d.unwrap_or(-1);
+  d.unwrap_or(-1)
 }
 
 function test_check_digit(): test.TestOutcome {
   let got = f"{digit(barcode.check_digit("590123412345"))} {digit(barcode.check_digit("9638507"))} {digit(barcode.check_digit("03600029145"))} {digit(barcode.check_digit("0"))} {digit(barcode.check_digit("7"))} {digit(barcode.check_digit("12a4"))} {digit(barcode.check_digit(""))} {digit(barcode.check_digit("1 2"))}";
-  return test.assert_eq(got, "7 4 2 0 9 -1 -1 -1");
+  test.assert_eq(got, "7 4 2 0 9 -1 -1 -1")
 }
 
 function test_text_with_check_digit(): test.TestOutcome {
@@ -195,7 +195,7 @@ function test_text_with_check_digit(): test.TestOutcome {
       return test.fail(f"{kind.name()} {wrong}: got {widths(kind, wrong)}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_errors(): test.TestOutcome {
@@ -227,7 +227,7 @@ function test_errors(): test.TestOutcome {
       return test.fail(f"{kind.name()} [{text}]: got {widths(kind, text)}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_error_values(): test.TestOutcome {
@@ -243,7 +243,7 @@ function test_error_values(): test.TestOutcome {
     Err(Check()) => "check",
     _ => "other",
   };
-  return test.assert_eq(f"{got}, {bad}, {check}", "length 2, character 2, check");
+  test.assert_eq(f"{got}, {bad}, {check}", "length 2, character 2, check")
 }
 
 function test_modules(): test.TestOutcome {
@@ -264,17 +264,17 @@ function test_modules(): test.TestOutcome {
   // character of 13 modules. Code 39 has 15 modules for a character and one
   // module between two characters.
   let got = f"{small} {barcode.modules(ean13).len()} {barcode.modules(ean8).len()} {barcode.modules(code128).len()} {barcode.modules(code39).len()} {barcode.modules([]).len()}";
-  return test.assert_eq(got, "#..###. 95 67 79 63 0");
+  test.assert_eq(got, "#..###. 95 67 79 63 0")
 }
 
 function test_names(): test.TestOutcome {
   let got = f"{barcode.Kind.Ean13.name()}, {barcode.Kind.Ean8.name()}, {barcode.Kind.UpcA.name()}, {barcode.Kind.UpcE.name()}, {barcode.Kind.Code128.name()}, {barcode.Kind.Code39.name()}";
-  return test.assert_eq(got, "EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39");
+  test.assert_eq(got, "EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39")
 }
 
 // A symbol of each kind, with the text that a reader gives for it.
 function samples(): (barcode.Kind, string, string)[] {
-  return [
+  [
     (barcode.Kind.Ean13, "590123412345", "5901234123457"),
     (barcode.Kind.Ean13, "978020137962", "9780201379624"),
     (barcode.Kind.Ean8, "9638507", "96385074"),
@@ -285,7 +285,7 @@ function samples(): (barcode.Kind, string, string)[] {
     (barcode.Kind.Code128, "x12345678901y", "x12345678901y"),
     (barcode.Kind.Code39, "FERN-39", "FERN-39"),
     (barcode.Kind.Code39, "A1 $/+%.", "A1 $/+%."),
-  ];
+  ]
 }
 
 function test_module_widths(): test.TestOutcome {
@@ -298,7 +298,7 @@ function test_module_widths(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_backwards(): test.TestOutcome {
@@ -309,7 +309,7 @@ function test_backwards(): test.TestOutcome {
       return test.fail(f"{kind.name()} {text}: got {got}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Ink and a threshold make each bar wider or narrower, and each space the
@@ -326,7 +326,7 @@ function test_spread(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The text of `count` bytes from the byte `from`.
@@ -335,7 +335,7 @@ function bytes_from(from: i32, count: i32): string {
   for i in 0..count {
     out = out.append((from + i) as u8);
   }
-  return utf8.from_bytes_lossy(out);
+  utf8.from_bytes_lossy(out)
 }
 
 // Set B has the bytes 32 to 127, set A has the bytes 0 to 95, and set C has
@@ -371,7 +371,7 @@ function test_code128_values(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A pair of digits needs one character of set C, and a digit needs one
@@ -386,7 +386,7 @@ function test_code128_sets(): test.TestOutcome {
     // stop character, and the stop character has one more bar.
     lengths = lengths.append(((w.len() - 19) / 6).to_string());
   }
-  return test.assert_eq(lengths.join(" "), "2 3 4 3 5 6 8 6 3 2 6 7");
+  test.assert_eq(lengths.join(" "), "2 3 4 3 5 6 8 6 3 2 6 7")
 }
 
 // The symbols come from the table of python-barcode, and the texts are
@@ -410,14 +410,14 @@ function test_code128_functions(): test.TestOutcome {
       return test.fail(f"{what}: got {reads(w)}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // zxing-cpp reads neither of the two symbols.
 function test_code128_structure(): test.TestOutcome {
   let start_in_the_middle = "2112141113232112141311231313212331112";
   let no_data = "2112142221222331112";
-  return test.assert_eq(f"[{reads(start_in_the_middle)}] [{reads(no_data)}]", "[] []");
+  test.assert_eq(f"[{reads(start_in_the_middle)}] [{reads(no_data)}]", "[] []")
 }
 
 function test_code39_characters(): test.TestOutcome {
@@ -431,7 +431,7 @@ function test_code39_characters(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A wide element of Code 39 can be 2 to 3 times as wide as a narrow one.
@@ -460,7 +460,7 @@ function test_code39_full_ascii_pairs(): test.TestOutcome {
       return test.fail(f"{bad}: got {text}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_code39_full_ascii_round_trip(): test.TestOutcome {
@@ -485,7 +485,7 @@ function test_code39_full_ascii_round_trip(): test.TestOutcome {
   if let Some(code) = barcode.code39_from_ascii("café") {
     return test.fail(f"a character above U+007F: got {code}");
   }
-  return test.pass();
+  test.pass()
 }
 
 // A reader gives the characters of the symbol, and the reading gives the
@@ -507,7 +507,7 @@ function test_code39_full_ascii_reading(): test.TestOutcome {
   if plain.full_ascii() != None || other.full_ascii() != None || broken.full_ascii() != None {
     return test.fail("a reading that is not in the full ASCII form gives a text");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_code39_ratio(): test.TestOutcome {
@@ -522,7 +522,7 @@ function test_code39_ratio(): test.TestOutcome {
       return test.fail(f"a ratio of {wide}: got {got}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Each run is as much as 10 percent wider or narrower than its width. The
@@ -534,7 +534,7 @@ function test_code39_uneven(): test.TestOutcome {
   for i in 0..b.len() {
     runs = runs.append((b[i] as i32 - 48) as f64 * 2.0 * (1.0 + ((i * 37 % 21) as f64 - 10.0) / 100.0));
   }
-  return test.assert_eq(shown(barcode.line(runs.append(30.0))), f"Code 39 [A1 $/+%.] 1+{w.len()}");
+  test.assert_eq(shown(barcode.line(runs.append(30.0))), f"Code 39 [A1 $/+%.] 1+{w.len()}")
 }
 
 // The count of the symbols of a line whose symbol has `before` modules of
@@ -542,7 +542,7 @@ function test_code39_uneven(): test.TestOutcome {
 // of the line.
 function count_at_ends(w: string, before: f64, after: f64): i32 {
   let runs = line_of(w, 3.0, before, 0.0);
-  return barcode.line(runs.with(runs.len() - 1, after * 3.0)).len();
+  barcode.line(runs.with(runs.len() - 1, after * 3.0)).len()
 }
 
 // The count of the symbols of a line whose symbol has `before` modules of
@@ -554,7 +554,7 @@ function count_with(w: string, before: f64, after: f64): i32 {
     runs = runs.append(width);
   }
   runs = runs.with(runs.len() - 1, after * 3.0);
-  return barcode.line(runs.append(6.0).append(60.0)).len();
+  barcode.line(runs.append(6.0).append(60.0)).len()
 }
 
 function test_quiet_zones(): test.TestOutcome {
@@ -580,7 +580,7 @@ function test_quiet_zones(): test.TestOutcome {
     count_with(code39, 4.5, 5.5),
     count_with(code39, 5.5, 4.5),
   ];
-  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "100100100100100");
+  test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "100100100100100")
 }
 
 // The first 33 runs of this EAN-13 symbol are the runs of the UPC-E symbol
@@ -595,7 +595,7 @@ function test_upc_e_in_an_ean13(): test.TestOutcome {
     let runs = line_of(part(ean, 0, 33), 3.0, 10.0, 0.0);
     got = got.append(shown(barcode.line(runs.with(runs.len() - 1, after * 3.0))));
   }
-  return test.assert_eq(got.join(" / "), f"EAN-13 [2901234412349] 1+59 /  /  / UPC-E [19012342] 1+33");
+  test.assert_eq(got.join(" / "), f"EAN-13 [2901234412349] 1+59 /  /  / UPC-E [19012342] 1+33")
 }
 
 // A zone that an end of the line cuts needs one module.
@@ -607,7 +607,7 @@ function test_quiet_zones_at_the_ends(): test.TestOutcome {
   // The zone after a UPC-E symbol must be complete.
   let upc_e = widths(barcode.Kind.UpcE, "0123456");
   got = got.append(count_at_ends(upc_e, 1.5, 6.5)).append(count_at_ends(upc_e, 0.5, 6.5)).append(count_at_ends(upc_e, 1.5, 5.5));
-  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "10001100011000110001100");
+  test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "10001100011000110001100")
 }
 
 function test_two_symbols(): test.TestOutcome {
@@ -624,28 +624,28 @@ function test_two_symbols(): test.TestOutcome {
   let got = shown(barcode.line(runs));
   // The symbols that read from the start of the line come first.
   let want = f"EAN-8 [96385074] 1+{a.len()} | Code 128 [Fern] {a.len() + b.len() + 3}+{c.len()} | Code 39 [AB] {a.len() + 2}+{b.len()} <";
-  return test.assert_eq(got, want);
+  test.assert_eq(got, want)
 }
 
 function kind_at(runs: [f64], at: i32): string {
-  return match barcode.read(runs, at) {
+  match barcode.read(runs, at) {
     Some(s) => f"{s.reading.text} {s.first}+{s.count}",
     None => "none",
-  };
+  }
 }
 
 function test_read(): test.TestOutcome {
   let w = widths(barcode.Kind.Ean8, "9638507");
   let runs = line_of(w, 2.0, 10.0, 0.0);
   let got = [kind_at(runs, 1), kind_at(runs, 0), kind_at(runs, 2), kind_at(runs, 3), kind_at(runs, -1), kind_at(runs, runs.len() - 1), kind_at(runs, runs.len()), kind_at(runs, runs.len() + 7), kind_at([], 1), kind_at([10.0, 1.0, 10.0], 1)];
-  return test.assert_eq(got.join(", "), f"96385074 1+{w.len()}, none, none, none, none, none, none, none, none, none");
+  test.assert_eq(got.join(", "), f"96385074 1+{w.len()}, none, none, none, none, none, none, none, none, none")
 }
 
 // `read` gives the symbol in the direction of the runs only.
 function test_read_direction(): test.TestOutcome {
   let w = widths(barcode.Kind.Code128, "Fern");
   let runs = backwards(line_of(w, 2.0, 10.0, 0.0));
-  return test.assert_eq(f"{kind_at(runs, 1)}, {shown(barcode.line(runs))}", f"none, Code 128 [Fern] 1+{w.len()} <");
+  test.assert_eq(f"{kind_at(runs, 1)}, {shown(barcode.line(runs))}", f"none, Code 128 [Fern] 1+{w.len()} <")
 }
 
 // A light run is not the first bar of a symbol. The symbol of this line has
@@ -659,13 +659,13 @@ function test_read_light_bars(): test.TestOutcome {
     }
     got = got.append(kind_at(runs, 2) + shown(barcode.line(runs)));
   }
-  return test.assert_eq(got.join(" "), "none none none none none none none none none none");
+  test.assert_eq(got.join(" "), "none none none none none none none none none none")
 }
 
 // The widths `w` with the `count` widths from `at` of the widths `from` in
 // their position.
 function spliced(w: string, from: string, at: i32, count: i32): string {
-  return part(w, 0, at) + part(from, at, at + count) + part(w, at + count, w.len());
+  part(w, 0, at) + part(from, at, at + count) + part(w, at + count, w.len())
 }
 
 function test_wrong_check(): test.TestOutcome {
@@ -675,18 +675,18 @@ function test_wrong_check(): test.TestOutcome {
   // The check character of Code 128 is the 6 widths before the stop character.
   let a = widths(barcode.Kind.Code128, "Fern");
   let code128 = spliced(a, widths(barcode.Kind.Code128, "Ferm"), a.len() - 13, 6);
-  return test.assert_eq(f"[{reads(ean)}] [{reads(ean8)}] [{reads(code128)}]", "[] [] []");
+  test.assert_eq(f"[{reads(ean)}] [{reads(ean8)}] [{reads(code128)}]", "[] [] []")
 }
 
 // The widths `w` with the width at `at` set to 2 modules.
 function widened(w: string, at: i32): string {
-  return part(w, 0, at) + "2" + part(w, at + 1, w.len());
+  part(w, 0, at) + "2" + part(w, at + 1, w.len())
 }
 
 // The widths `w` with the 4 widths of the digit at `at` in the opposite
 // sequence, which is the pattern of that digit in set B.
 function flipped(w: string, at: i32): string {
-  return part(w, 0, at) + part(w, at + 3, at + 4) + part(w, at + 2, at + 3) + part(w, at + 1, at + 2) + part(w, at, at + 1) + part(w, at + 4, w.len());
+  part(w, 0, at) + part(w, at + 3, at + 4) + part(w, at + 2, at + 3) + part(w, at + 1, at + 2) + part(w, at, at + 1) + part(w, at + 4, w.len())
 }
 
 function test_guards(): test.TestOutcome {
@@ -695,7 +695,7 @@ function test_guards(): test.TestOutcome {
   // The first guard has the widths 0 to 2. The middle guard is after the
   // digits of the left half, which have 4 widths each.
   let got = [reads(widened(ean, 1)), reads(widened(ean, 29)), reads(widened(ean, 57)), reads(widened(ean8, 1)), reads(widened(ean8, 21)), reads(widened(ean8, 41))];
-  return test.assert_eq(got.join("|"), "|||||");
+  test.assert_eq(got.join("|"), "|||||")
 }
 
 // Only the left half of an EAN-13 symbol has digits of set B.
@@ -705,7 +705,7 @@ function test_sets(): test.TestOutcome {
   // The first digit of EAN-8 is at the width 3. The first digit of the
   // right half of EAN-13 is at the width 32.
   let got = [reads(flipped(ean8, 3)), reads(flipped(ean8, 24)), reads(flipped(ean, 32)), reads(ean8)];
-  return test.assert_eq(got.join("|"), "|||EAN-8 [96385074] 1+43");
+  test.assert_eq(got.join("|"), "|||EAN-8 [96385074] 1+43")
 }
 
 function test_damage(): test.TestOutcome {
@@ -719,7 +719,7 @@ function test_damage(): test.TestOutcome {
       return test.fail(f"{kind.name()} {want}: got [{cut}] [{wide}] [{less}]");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_upc_a_is_ean13(): test.TestOutcome {
@@ -728,12 +728,12 @@ function test_upc_a_is_ean13(): test.TestOutcome {
   if upc != ean {
     return test.fail("the widths are different");
   }
-  return test.assert_eq(f"{reads(ean)}, {reads(widths(barcode.Kind.Ean13, "103600029145"))}", f"UPC-A [036000291452] 1+59, EAN-13 [1036000291451] 1+59");
+  test.assert_eq(f"{reads(ean)}, {reads(widths(barcode.Kind.Ean13, "103600029145"))}", f"UPC-A [036000291452] 1+59, EAN-13 [1036000291451] 1+59")
 }
 
 // The next value of a sequence of numbers with no order.
 function next(state: i64): i64 {
-  return state * 48271i64 % 2147483647i64;
+  state * 48271i64 % 2147483647i64
 }
 
 function test_no_symbol(): test.TestOutcome {
@@ -753,7 +753,7 @@ function test_no_symbol(): test.TestOutcome {
     }
     found += barcode.line(runs).len();
   }
-  return test.assert_eq(found, 0);
+  test.assert_eq(found, 0)
 }
 
 function main(): i32 {
@@ -796,5 +796,5 @@ function main(): i32 {
   r = r.it("symbols with damage", test_damage);
   r = r.it("a UPC-A symbol is an EAN-13 symbol with a first 0", test_upc_a_is_ean13);
   r = r.it("lines with no symbol", test_no_symbol);
-  return r.finish();
+  r.finish()
 }

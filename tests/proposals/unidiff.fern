@@ -74,7 +74,7 @@ function lcs_table(a: string[], b: string[]): i32[] {
     }
     i -= 1;
   }
-  return t;
+  t
 }
 
 function diff(a: string[], b: string[]): Edit[] {
@@ -97,7 +97,7 @@ function diff(a: string[], b: string[]): Edit[] {
       j += 1;
     }
   }
-  return edits;
+  edits
 }
 
 function keep_count(edits: Edit[]): i32 {
@@ -107,11 +107,11 @@ function keep_count(edits: Edit[]): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function context(): i32 {
-  return 3;
+  3
 }
 
 struct Hunk {
@@ -160,7 +160,7 @@ function hunks_of(edits: Edit[], a: string[], b: string[]): Hunk[] {
     out = out.append(build_hunk(edits, a, b, start, stop));
     k = stop;
   }
-  return out;
+  out
 }
 
 function build_hunk(edits: Edit[], a: string[], b: string[], start: i32, stop: i32): Hunk {
@@ -202,15 +202,15 @@ function build_hunk(edits: Edit[], a: string[], b: string[], start: i32, stop: i
   if b_count > 0 {
     b_start = b_first + 1;
   }
-  return Hunk {
+  Hunk {
     a_start: a_start, a_count: a_count,
     b_start: b_start, b_count: b_count, lines: lines,
-  };
+  }
 }
 
 function hunk_header(h: Hunk): string {
-  return "@@ -" + h.a_start.to_string() + "," + h.a_count.to_string()
-    + " +" + h.b_start.to_string() + "," + h.b_count.to_string() + " @@";
+  "@@ -" + h.a_start.to_string() + "," + h.a_count.to_string()
+    + " +" + h.b_start.to_string() + "," + h.b_count.to_string() + " @@"
 }
 
 function render(a: string[], b: string[], a_name: string, b_name: string): string {
@@ -225,7 +225,7 @@ function render(a: string[], b: string[], a_name: string, b_name: string): strin
       out = out + hs[i].lines[k] + "\n";
     }
   }
-  return out;
+  out
 }
 
 function apply(a: string[], diff_text: string): Result[string[], string] {
@@ -323,7 +323,7 @@ function apply(a: string[], diff_text: string): Result[string[], string] {
     out = out.append(a[cursor]);
     cursor += 1;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function parse_header(h: string): Result[i32[], string] {
@@ -353,13 +353,13 @@ function parse_header(h: string): Result[i32[], string] {
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 struct Pair { name: string, a: string[], b: string[] }
 
 function corpus(): Pair[] {
-  return [
+  [
     Pair {
       name: "identical", a: ["one", "two", "three"],
       b: ["one", "two", "three"],
@@ -406,7 +406,7 @@ function corpus(): Pair[] {
       a: ["start", "end"],
       b: ["start", "i1", "i2", "i3", "i4", "i5", "end"],
     },
-  ];
+  ]
 }
 
 function test_the_diff_round_trips(): test.TestOutcome {
@@ -425,7 +425,7 @@ function test_the_diff_round_trips(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function same(x: string[], y: string[]): bool {
@@ -437,7 +437,7 @@ function same(x: string[], y: string[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function test_no_difference_prints_nothing(): test.TestOutcome {
@@ -455,7 +455,7 @@ function test_no_difference_prints_nothing(): test.TestOutcome {
         + cs[i].a.len().to_string() + " lines");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_hunk_headers_match_their_bodies(): test.TestOutcome {
@@ -496,7 +496,7 @@ function test_hunk_headers_match_their_bodies(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_edit_script_is_minimal(): test.TestOutcome {
@@ -513,7 +513,7 @@ function test_the_edit_script_is_minimal(): test.TestOutcome {
         + want.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function brute_force_lcs(a: string[], b: string[]): i32 {
@@ -534,7 +534,7 @@ function brute_force_lcs(a: string[], b: string[]): i32 {
       best = pick.len();
     }
   }
-  return best;
+  best
 }
 
 function is_subsequence(needle: string[], hay: string[]): bool {
@@ -544,7 +544,7 @@ function is_subsequence(needle: string[], hay: string[]): bool {
       j += 1;
     }
   }
-  return j == needle.len();
+  j == needle.len()
 }
 
 function test_reversing_the_files_swaps_the_signs(): test.TestOutcome {
@@ -570,7 +570,7 @@ function test_reversing_the_files_swaps_the_signs(): test.TestOutcome {
       return test.fail("\"" + cs[i].name + "\": kept + inserted != |b|");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function count_kind(edits: Edit[], kind: i32): i32 {
@@ -594,7 +594,7 @@ function count_kind(edits: Edit[], kind: i32): i32 {
       }
     }
   }
-  return n;
+  n
 }
 
 function test_a_mismatched_patch_is_refused(): test.TestOutcome {
@@ -629,7 +629,7 @@ function test_a_mismatched_patch_is_refused(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_context_is_bounded(): test.TestOutcome {
@@ -660,7 +660,7 @@ function test_context_is_bounded(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -702,5 +702,5 @@ function main(): i32 {
   r = r.it("reversing the files swaps the signs", test_reversing_the_files_swaps_the_signs);
   r = r.it("a mismatched patch is refused", test_a_mismatched_patch_is_refused);
   r = r.it("context is bounded", test_context_is_bounded);
-  return r.finish();
+  r.finish()
 }

@@ -38,8 +38,8 @@ function main(): i32 {
   };
   let result = emit(reader);
   let closed = reader.close();
-  return match result {
+  match result {
     Ok(_) => match closed { Ok(_) => 0, Err(error) => { eprint(error.message()); return 1; } },
     Err(message) => { eprint(message); return 1; },
-  };
+  }
 }

@@ -8,17 +8,17 @@ import "std/platform";
 import "core/int";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-  return http.ok("hello");
+  http.ok("hello")
 }
 
 function port(): i32 {
   let Some(p) = env("PORT") else {
     return 8080;
   };
-  return p.parse_radix[i32](10).unwrap_or(8080);
+  p.parse_radix[i32](10).unwrap_or(8080)
 }
 
 function main(): i32 {
   let opts = serve.Config { ...serve.config(), max_connections: 16384, max_connections_per_ip: 0 };
-  return serve.exit_code(serve.run(port(), opts, handle));
+  serve.exit_code(serve.run(port(), opts, handle))
 }

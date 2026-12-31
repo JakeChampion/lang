@@ -13,7 +13,7 @@ pub function samples(actual: [f32], count: i32, expected: [u8], at: i32): Result
       return Err("independent scalar PCM at " + (at + i).to_string());
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function decode(own state: mp2.Decoder, encoded: [u8], at: i32, own buffer: f32[], own work: mp2.Workspace, reuse: bool): (mp2.Decoder, mp2.Workspace, Result[mp2.Frame, pcm.AudioError]) {
@@ -21,7 +21,7 @@ function decode(own state: mp2.Decoder, encoded: [u8], at: i32, own buffer: f32[
     return state.decode_frame_with(encoded, at, buffer, work, pcm.default_limits());
   }
   let (decoder, result) = state.decode_frame_into(encoded, at, buffer, pcm.default_limits());
-  return (decoder, work, result);
+  (decoder, work, result)
 }
 
 function buffered(encoded: [u8], expected: [u8], rate: i32, channels: i32, reuse: bool): Result[(), string] {
@@ -54,7 +54,7 @@ function buffered(encoded: [u8], expected: [u8], rate: i32, channels: i32, reuse
   if position != expected.len() / 4 {
     return Err("buffered PCM count");
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function run(encoded: [u8], expected: [u8], rate: i32, channels: i32, frames: i32): Result[(), string] {
@@ -64,5 +64,5 @@ pub function run(encoded: [u8], expected: [u8], rate: i32, channels: i32, frames
   }
   samples(decoded.samples, decoded.samples.len(), expected, 0)?;
   buffered(encoded, expected, rate, channels, false)?;
-  return buffered(encoded, expected, rate, channels, true);
+  buffered(encoded, expected, rate, channels, true)
 }

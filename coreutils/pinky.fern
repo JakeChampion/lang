@@ -10,43 +10,43 @@ import "./lib/utmp";
 import "std/clock";
 
 function opt_long(): i32 {
-  return 1;
+  1
 }
 
 function opt_omit_home(): i32 {
-  return 2;
+  2
 }
 
 function opt_omit_project(): i32 {
-  return 3;
+  3
 }
 
 function opt_omit_plan(): i32 {
-  return 4;
+  4
 }
 
 function opt_short(): i32 {
-  return 5;
+  5
 }
 
 function opt_omit_heading(): i32 {
-  return 6;
+  6
 }
 
 function opt_omit_name(): i32 {
-  return 7;
+  7
 }
 
 function opt_omit_where(): i32 {
-  return 8;
+  8
 }
 
 function opt_omit_idle(): i32 {
-  return 9;
+  9
 }
 
 function opt_lookup(): i32 {
-  return 10;
+  10
 }
 
 function help_text(): string {
@@ -70,13 +70,13 @@ function help_text(): string {
   out += "\n";
   out += "A lightweight 'finger' program;  print user information.\n";
   out = out + "The utmp file will be " + utmp.default_path() + ".\n";
-  return out;
+  out
 }
 
 struct Mode { long_format: bool, home: bool, project: bool, plan: bool, heading: bool, name: bool, where: bool, idle: bool, lookup: bool, times: login_time.Format }
 
 function mode_new(): Mode {
-  return Mode { long_format: false, home: true, project: true, plan: true, heading: true, name: true, where: true, idle: true, lookup: false, times: login_time.Format { iso: false } };
+  Mode { long_format: false, home: true, project: true, plan: true, heading: true, name: true, where: true, idle: true, lookup: false, times: login_time.Format { iso: false } }
 }
 
 function apply(m: Mode, id: i32): Mode {
@@ -110,7 +110,7 @@ function apply(m: Mode, id: i32): Mode {
   if id == opt_lookup() {
     return Mode { ...m, lookup: true };
   }
-  return m;
+  m
 }
 
 function parse_mode(argv: string[]): (Mode, string[]) {
@@ -139,7 +139,7 @@ function parse_mode(argv: string[]): (Mode, string[]) {
       }
     }
   }
-  return (m, g.operands());
+  (m, g.operands())
 }
 
 function pad_right(s: string, w: i32): string {
@@ -149,7 +149,7 @@ function pad_right(s: string, w: i32): string {
     out += " ";
     n += 1;
   }
-  return out;
+  out
 }
 
 function pad_left(s: string, w: i32): string {
@@ -159,21 +159,21 @@ function pad_left(s: string, w: i32): string {
     out += " ";
     n += 1;
   }
-  return out + s;
+  out + s
 }
 
 function fit(s: string, w: i32): string {
   if s.len() > w {
     return slice_unchecked(s, 0, w) + "";
   }
-  return pad_right(s, w);
+  pad_right(s, w)
 }
 
 function two(v: i32): string {
   if v < 10 {
     return "0" + v.to_string();
   }
-  return v.to_string();
+  v.to_string()
 }
 
 function idle_string(now: i64, at: i64): string {
@@ -189,7 +189,7 @@ function idle_string(now: i64, at: i64): string {
     let mins = (secs % (3600 as i64) / (60 as i64)) as i32;
     return two(hours) + ":" + two(mins);
   }
-  return (secs / (86400 as i64)).to_string() + "d";
+  (secs / (86400 as i64)).to_string() + "d"
 }
 
 function heading(m: Mode): string {
@@ -205,7 +205,7 @@ function heading(m: Mode): string {
   if m.where {
     out = out + " " + "Where";
   }
-  return out + "\n";
+  out + "\n"
 }
 
 function entry_row(m: Mode, z: tz.Zone, now: i64, e: utmp.Entry): string {
@@ -236,7 +236,7 @@ function entry_row(m: Mode, z: tz.Zone, now: i64, e: utmp.Entry): string {
   if m.where && e.host.len() > 0 {
     out = out + " " + resolv.login_host(e.host, m.lookup);
   }
-  return out + "\n";
+  out + "\n"
 }
 
 function wanted(names: string[], user: string): bool {
@@ -250,7 +250,7 @@ function wanted(names: string[], user: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function short_format(options: Mode, names: string[]): string {
@@ -269,7 +269,7 @@ function short_format(options: Mode, names: string[]): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function dot_file(o: io_buffered.BufWriter, label: string, dir: string, name: string): io_buffered.BufWriter {
@@ -327,7 +327,7 @@ function long_format(o: io_buffered.BufWriter, m: Mode, names: string[]): io_buf
     out = long_entry(out, m, names[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function main(): i32 {
@@ -344,5 +344,5 @@ pub function main(): i32 {
     out = gnu.put(out, short_format(m, names));
   }
   gnu.finish(out);
-  return 0;
+  0
 }

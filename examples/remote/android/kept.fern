@@ -33,7 +33,7 @@ pub enum Opened {
 // A record with the private key `key` and no hosts.
 pub function fresh(key: [u8]): Kept {
   let own_key: u8[] = [];
-  return Kept { key: own_key.concat(key), hosts: [] };
+  Kept { key: own_key.concat(key), hosts: [] }
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -45,7 +45,7 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The bytes of the record, which the app seals.
@@ -55,7 +55,7 @@ pub function (k: Kept) encode(): u8[] {
     let h = k.hosts[n];
     s = s.set("host." + n.to_string(), h.address + " " + h.port.to_string() + " " + hex.encode(h.key));
   }
-  return s.encode().bytes();
+  s.encode().bytes()
 }
 
 function host(text: string): Option[Host] {
@@ -72,7 +72,7 @@ function host(text: string): Option[Host] {
   if port < 1 || port > 65535 || key.len() != session.KEY_LEN {
     return None;
   }
-  return Some(Host { address: fields[0], port: port, key: key });
+  Some(Host { address: fields[0], port: port, key: key })
 }
 
 // The record of the bytes that `encode` made. The error tells that the
@@ -99,7 +99,7 @@ pub function decode(bytes: [u8]): Result[Kept, string] {
     };
     hosts = hosts.append(h);
   }
-  return Ok(Kept { key: key, hosts: hosts });
+  Ok(Kept { key: key, hosts: hosts })
 }
 
 // The record with the host first. It has no other entry for the address
@@ -112,7 +112,7 @@ pub function (k: Kept) with_host(address: string, port: i32, key: [u8]): Kept {
       hosts = hosts.append(h);
     }
   }
-  return Kept { key: k.key, hosts: hosts };
+  Kept { key: k.key, hosts: hosts }
 }
 
 // The public key of the host of the settings, when the record has it. An
@@ -124,7 +124,7 @@ function host_key(k: Kept, s: settings.Settings): Option[u8[]] {
       return Some(h.key);
     }
   }
-  return None;
+  None
 }
 
 // How the app connects to the host of the settings: with no secret to a
@@ -136,7 +136,7 @@ pub function (k: Kept) plan(s: settings.Settings): Result[settings.Plan, string]
   if s.secret.len() == 0 {
     return Err("the app does not know the host, and has no pairing secret");
   }
-  return Ok(settings.Pair);
+  Ok(settings.Pair)
 }
 
 // The settings of the newest kept host in `found`, at the address and the
@@ -150,7 +150,7 @@ pub function (k: Kept) find(found: [discovery.Found]): Option[settings.Settings]
       }
     }
   }
-  return None;
+  None
 }
 
 // The decision when the session with the host of the settings opens.
@@ -163,5 +163,5 @@ pub function (k: Kept) opened(s: settings.Settings, remote: [u8]): Opened {
   if k.hosts.len() > 0 && k.hosts[0].address == address && k.hosts[0].port == s.port && same(k.hosts[0].key, remote) {
     return Same;
   }
-  return Keep(k.with_host(address, s.port, remote));
+  Keep(k.with_host(address, s.port, remote))
 }

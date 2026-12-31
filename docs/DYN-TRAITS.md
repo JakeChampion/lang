@@ -76,14 +76,14 @@ function total_area(shapes: dyn Shape[]): f64 {
     for s in shapes {
         sum = sum + s.area();   // runtime dispatch on each element
     }
-    return sum;
+    sum
 }
 
 function main(): i32 {
     let shapes: dyn Shape[] = [Circle { r: 1.0 }, Rect { w: 2.0, h: 3.0 }];
     //                          ^ Circle and Rect coerce to `dyn Shape`
     print(total_area(shapes).to_string());
-    return 0;
+    0
 }
 ```
 
@@ -130,13 +130,13 @@ impl Container[i32] for BoxI { function (self: Self) get(): i32 { return self.v;
 impl Container[i32] for Pair { function (self: Self) get(): i32 { return self.a + self.b; } }
 
 function sum(d: dyn Container[i32]): i32 {
-    return d.get();   // dispatched by concrete type; statically typed i32
+    d.get()   // dispatched by concrete type; statically typed i32
 }
 
 function main(): i32 {
     let x: dyn Container[i32] = BoxI { v: 40 };
     let y: dyn Container[i32] = Pair { a: 1, b: 1 };
-    return sum(x) + sum(y);   // 42
+    sum(x) + sum(y)   // 42
 }
 ```
 
@@ -187,7 +187,7 @@ struct IntBox { v: i32 }
 impl Producer for IntBox { type Item = i32; function (self: Self) get(): i32 { return self.v; } }
 
 function sum(d: dyn Producer[Item = i32]): i32 {
-    return d.get();   // Self::Item reads as i32
+    d.get()   // Self::Item reads as i32
 }
 ```
 
@@ -1314,7 +1314,7 @@ impl Show  for Apple { function (self: Self) show(): string { return "apple"; } 
 impl Weigh for Apple { function (self: Self) weight(): i32 { return self.g; } }
 
 function describe(d: dyn Show + Weigh): string {
-    return d.show() + "=" + d.weight().to_string();   // a method from EACH trait
+    d.show() + "=" + d.weight().to_string()   // a method from EACH trait
 }
 ```
 

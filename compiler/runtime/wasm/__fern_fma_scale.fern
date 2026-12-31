@@ -11,5 +11,5 @@ function __fern_fma_scale(r: f64, n: i32): f64 {
   if k < -1022 {
     k = -1022;
   }
-  return r * f64_from_bits(243194379878006784) * f64_from_bits((k + 1023) as i64 << 52);
+  r * f64_from_bits(243194379878006784) * f64_from_bits((k + 1023) as i64 << 52)
 }

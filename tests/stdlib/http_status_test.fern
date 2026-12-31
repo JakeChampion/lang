@@ -14,7 +14,7 @@ function test_status_text(): test.TestOutcome {
   if http.status_text(206) != "Partial Content" || http.status_text(412) != "Precondition Failed" || http.status_text(416) != "Range Not Satisfiable" {
     return test.fail("206, 412, 416");
   }
-  return test.assert_eq(http.status_text(299), "");
+  test.assert_eq(http.status_text(299), "")
 }
 
 function test_classes(): test.TestOutcome {
@@ -30,14 +30,14 @@ function test_classes(): test.TestOutcome {
   if !http.is_client_error(404) || http.is_client_error(500) {
     return test.fail("4xx");
   }
-  return test.assert_true(http.is_server_error(503) && !http.is_server_error(404));
+  test.assert_true(http.is_server_error(503) && !http.is_server_error(404))
 }
 
 function test_is_error(): test.TestOutcome {
   if !http.is_error(404) || !http.is_error(500) {
     return test.fail("error codes");
   }
-  return test.assert_true(!http.is_error(200) && !http.is_error(302));
+  test.assert_true(!http.is_error(200) && !http.is_error(302))
 }
 
 function test_boundaries_and_range(): test.TestOutcome {
@@ -47,7 +47,7 @@ function test_boundaries_and_range(): test.TestOutcome {
   if !http.is_client_error(400) || !http.is_client_error(499) {
     return test.fail("4xx boundary");
   }
-  return test.assert_true(!http.is_success(99) && !http.is_server_error(600));
+  test.assert_true(!http.is_success(99) && !http.is_server_error(600))
 }
 
 function main(): i32 {
@@ -56,5 +56,5 @@ function main(): i32 {
   r = r.it("class predicates", test_classes);
   r = r.it("is_error", test_is_error);
   r = r.it("boundaries + range", test_boundaries_and_range);
-  return r.finish();
+  r.finish()
 }

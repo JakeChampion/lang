@@ -12,41 +12,41 @@ function shown(r: Result[u8[], x25519.X25519Error]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 function alice(): u8[] {
-  return __codec_bytes(hex.decode("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"));
+  __codec_bytes(hex.decode("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"))
 }
 
 function bob(): u8[] {
-  return __codec_bytes(hex.decode("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"));
+  __codec_bytes(hex.decode("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"))
 }
 
 function test_vector_1(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     shown(x25519.x25519(__codec_bytes(hex.decode("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4")), __codec_bytes(hex.decode("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c")))),
     "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552",
-  );
+  )
 }
 
 function test_vector_2(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     shown(x25519.x25519(__codec_bytes(hex.decode("4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d")), __codec_bytes(hex.decode("e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493")))),
     "95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957",
-  );
+  )
 }
 
 function test_iterated_once(): test.TestOutcome {
   let nine = __codec_bytes(hex.decode("0900000000000000000000000000000000000000000000000000000000000000"));
-  return test.assert_eq(shown(x25519.x25519(nine, nine)), "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079");
+  test.assert_eq(shown(x25519.x25519(nine, nine)), "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079")
 }
 
 function test_public_keys(): test.TestOutcome {
   if shown(x25519.public_key(alice())) != "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a" {
     return test.fail("alice's public key");
   }
-  return test.assert_eq(shown(x25519.public_key(bob())), "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f");
+  test.assert_eq(shown(x25519.public_key(bob())), "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f")
 }
 
 function test_exchange(): test.TestOutcome {
@@ -54,14 +54,14 @@ function test_exchange(): test.TestOutcome {
   if shown(x25519.x25519(alice(), __codec_bytes(hex.decode("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f")))) != shared {
     return test.fail("alice's side");
   }
-  return test.assert_eq(shown(x25519.x25519(bob(), __codec_bytes(hex.decode("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")))), shared);
+  test.assert_eq(shown(x25519.x25519(bob(), __codec_bytes(hex.decode("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")))), shared)
 }
 
 function test_non_canonical(): test.TestOutcome {
-  return test.assert_eq(
+  test.assert_eq(
     shown(x25519.x25519(alice(), __codec_bytes(hex.decode("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")))),
     "359668d79a67267a57ffef8f0f4a9882a7c0e3122cb1999c5626346383f9f811",
-  );
+  )
 }
 
 function test_low_order(): test.TestOutcome {
@@ -69,14 +69,14 @@ function test_low_order(): test.TestOutcome {
   if shown(x25519.x25519(alice(), __codec_bytes(hex.decode("0000000000000000000000000000000000000000000000000000000000000000")))) != refused {
     return test.fail("u = 0 was not refused");
   }
-  return test.assert_eq(shown(x25519.x25519(alice(), __codec_bytes(hex.decode("0100000000000000000000000000000000000000000000000000000000000000")))), refused);
+  test.assert_eq(shown(x25519.x25519(alice(), __codec_bytes(hex.decode("0100000000000000000000000000000000000000000000000000000000000000")))), refused)
 }
 
 function test_lengths(): test.TestOutcome {
   if shown(x25519.x25519(__codec_bytes(hex.decode("00")), alice())) != "x25519: the scalar is 1 bytes, want 32" {
     return test.fail("a short scalar");
   }
-  return test.assert_eq(shown(x25519.x25519(alice(), __codec_bytes(hex.decode("0001")))), "x25519: the point is 2 bytes, want 32");
+  test.assert_eq(shown(x25519.x25519(alice(), __codec_bytes(hex.decode("0001")))), "x25519: the point is 2 bytes, want 32")
 }
 
 function test_public_key_matches_ladder(): test.TestOutcome {
@@ -108,7 +108,7 @@ function test_public_key_matches_ladder(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -122,7 +122,7 @@ function main(): i32 {
   r = r.it("low-order peer keys", test_low_order);
   r = r.it("scalar and point lengths", test_lengths);
   r = r.it("public_key agrees with the ladder", test_public_key_matches_ladder);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

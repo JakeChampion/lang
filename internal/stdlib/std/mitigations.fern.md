@@ -128,7 +128,7 @@ pub function (s: State) to_string(): string {
     },
     State.Unknown => {}
   }
-  return out;
+  out
 }
 
 impl cmp.Display for State {}
@@ -141,7 +141,7 @@ impl cmp.Display for State {}
 pub struct Support { name: string, cpu: State, kernel: State, process: State }
 
 pub function (s: Support) line(): string {
-  return s.name + " cpu=" + s.cpu.to_string() + " kernel=" + s.kernel.to_string() + " process=" + s.process.to_string();
+  s.name + " cpu=" + s.cpu.to_string() + " kernel=" + s.kernel.to_string() + " process=" + s.process.to_string()
 }
 ```
 
@@ -162,7 +162,7 @@ pub function report(): Support[] {
       rows = __arm64_rows(cpuinfo, __bytes("/proc/self/auxv"), __text("/proc/self/smaps"), prctl_query(61), prctl_query(56));
     }
   }
-  return rows;
+  rows
 }
 ```
 
@@ -190,7 +190,7 @@ function __x86_rows(cpuinfo: string, status: string): Support[] {
   let rows: Support[] = [];
   rows = rows.append(Support { name: "shstk", cpu: feature_listed(cpuinfo, "user_shstk"), kernel: kernel, process: shstk });
   rows = rows.append(Support { name: "ibt", cpu: feature_listed(cpuinfo, "ibt"), kernel: ibt, process: ibt });
-  return rows;
+  rows
 }
 ```
 
@@ -222,7 +222,7 @@ function __arm64_rows(cpuinfo: string, auxv: u8[], smaps: string, pac_keys: i64,
     kernel: __bits(hwcap2, 1i64 << 18),
     process: __answer(tag_ctl, 6i64),
   });
-  return rows;
+  rows
 }
 
 function __both(a: State, b: State): State {
@@ -232,7 +232,7 @@ function __both(a: State, b: State): State {
   if a.to_string() == "yes" && b.to_string() == "yes" {
     return State.Yes;
   }
-  return State.No;
+  State.No
 }
 
 function __bits(word: Option[i64], mask: i64): State {
@@ -246,7 +246,7 @@ function __bits(word: Option[i64], mask: i64): State {
     },
     None => {}
   }
-  return out;
+  out
 }
 
 // A kernel answer below zero is an errno. Otherwise the bits under the mask say whether the feature is active.
@@ -257,7 +257,7 @@ function __answer(answer: i64, mask: i64): State {
   if (answer & mask) != 0i64 {
     return State.Yes;
   }
-  return State.No;
+  State.No
 }
 ```
 
@@ -279,7 +279,7 @@ pub function auxv_value(auxv: [u8], key: i64): Option[i64] {
     }
     i += 16;
   }
-  return None;
+  None
 }
 
 function __word(bytes: [u8], at: i32): i64 {
@@ -289,7 +289,7 @@ function __word(bytes: [u8], at: i32): i64 {
     v = v << 8 | bytes[at + j] as i64;
     j -= 1;
   }
-  return v;
+  v
 }
 ```
 
@@ -305,7 +305,7 @@ pub function feature_listed(cpuinfo: string, flag: string): State {
       return __listed(__tokens(line), flag);
     }
   }
-  return State.Unknown;
+  State.Unknown
 }
 
 function __listed(tokens: string[], flag: string): State {
@@ -314,7 +314,7 @@ function __listed(tokens: string[], flag: string): State {
       return State.Yes;
     }
   }
-  return State.No;
+  State.No
 }
 ```
 
@@ -328,7 +328,7 @@ pub function thread_features(status: string): Option[string[]] {
       return Some(__tokens(line));
     }
   }
-  return None;
+  None
 }
 ```
 
@@ -349,7 +349,7 @@ pub function mapping_flag(smaps: string, flag: string): State {
   if seen {
     return State.No;
   }
-  return State.Unknown;
+  State.Unknown
 }
 ```
 
@@ -368,7 +368,7 @@ function __tokens(line: string): string[] {
       out = out.append(tok);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -386,7 +386,7 @@ function __text(path: string): string {
     },
     Err(_) => {}
   }
-  return out;
+  out
 }
 
 function __bytes(path: string): u8[] {
@@ -397,7 +397,7 @@ function __bytes(path: string): u8[] {
     },
     Err(_) => {}
   }
-  return out;
+  out
 }
 ```
 
@@ -441,13 +441,13 @@ pub function build_line(image: [u8]): Option[string] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 // A real manifest names its target and carries every field; a copy of the
 // magic in a literal pool is followed by other text.
 function __manifest_shape(line: string): bool {
-  return line.len() > 7 && line[7] != b' ' && line.contains(" profile=") && line.contains(" harden=") && line.contains(" heap_limit=");
+  line.len() > 7 && line[7] != b' ' && line.contains(" profile=") && line.contains(" harden=") && line.contains(" heap_limit=")
 }
 ```
 
@@ -465,11 +465,11 @@ impl error.Error for BuildLineError {}
 impl cmp.Display for BuildLineError {}
 
 pub function (e: BuildLineError) message(): string {
-  return "\"" + e.line + "\" is not a build manifest line";
+  "\"" + e.line + "\" is not a build manifest line"
 }
 
 pub function (e: BuildLineError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function parse_build(line: string): Result[Build, BuildLineError] {
@@ -526,7 +526,7 @@ function __parse_build(line: string): Option[Build] {
   if !seen {
     return None;
   }
-  return Some(b);
+  Some(b)
 }
 ```
 
@@ -537,7 +537,7 @@ function __parse_build(line: string): Option[Build] {
 pub struct Status { name: string, compiled: string, supported: string, requested: string, enabled: string, verified: string }
 
 pub function (s: Status) line(): string {
-  return s.name + " compiled=" + s.compiled + " supported=" + s.supported + " requested=" + s.requested + " enabled=" + s.enabled + " verified=" + s.verified;
+  s.name + " compiled=" + s.compiled + " supported=" + s.supported + " requested=" + s.requested + " enabled=" + s.enabled + " verified=" + s.verified
 }
 ```
 
@@ -555,7 +555,7 @@ pub function manifest(): Status[] {
       None => {}
     }
   }
-  return __status_rows(build, report());
+  __status_rows(build, report())
 }
 ```
 
@@ -601,14 +601,14 @@ function __status_rows(build: Option[Build], support: Support[]): Status[] {
       rows = rows.append(Status { name: "mte", compiled: harden, supported: have, requested: harden, enabled: process, verified: "emulated, a tag for each block (TestSelfHostMteFaults under QEMU)" });
     }
   }
-  return rows;
+  rows
 }
 
 function __flag(on: bool): string {
   if on {
     return "yes";
   }
-  return "no";
+  "no"
 }
 
 function __digits(text: string): i64 {
@@ -619,6 +619,6 @@ function __digits(text: string): i64 {
     }
     n = n * 10i64 + (c - b'0') as i64;
   }
-  return n;
+  n
 }
 ```

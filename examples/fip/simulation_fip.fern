@@ -43,7 +43,7 @@ pub function new_world(count: i32, clustered: bool): Option[World] {
     w = World { ...w, target: w.target.with(i, target) };
     w = World { ...w, mode: w.mode.with(i, simulation_rules.mode(0, 100, target)) };
   }
-  return Some(w);
+  Some(w)
 }
 
 pub fip function input_ai(own w: World): World {
@@ -66,7 +66,7 @@ pub fip function input_ai(own w: World): World {
     w = World { ...w, vy: w.vy.with(i, vy) };
     i += 1;
   }
-  return w;
+  w
 }
 
 pub fip function move(own w: World): World {
@@ -78,7 +78,7 @@ pub fip function move(own w: World): World {
     w = World { ...w, y: w.y.with(i, y) };
     i += 1;
   }
-  return w;
+  w
 }
 
 pub fip function rebuild(own w: World): World {
@@ -95,7 +95,7 @@ pub fip function rebuild(own w: World): World {
     w = World { ...w, heads: w.heads.with(cell, i) };
     i += 1;
   }
-  return w;
+  w
 }
 
 pub fip function proximity(own w: World): World {
@@ -128,7 +128,7 @@ pub fip function proximity(own w: World): World {
     w = World { ...w, neighbors: w.neighbors.with(i, neighbors) };
     i += 1;
   }
-  return World { ...w, candidates: candidates };
+  World { ...w, candidates: candidates }
 }
 
 pub fip function update(own w: World): World {
@@ -140,7 +140,7 @@ pub fip function update(own w: World): World {
     w = World { ...w, mode: w.mode.with(i, mode) };
     i += 1;
   }
-  return w;
+  w
 }
 
 pub fip function checksum(w: World): i64 {
@@ -158,7 +158,7 @@ pub fip function checksum(w: World): i64 {
     hash = simulation_rules.mix(hash, w.neighbors[i]);
     i += 1;
   }
-  return hash;
+  hash
 }
 
 pub fip function step(own w: World): World {
@@ -172,5 +172,5 @@ pub fip function step(own w: World): World {
   w = update(w);
   w = World { ...w, tick: w.tick + 1 };
   let hash = checksum(w);
-  return World { ...w, checksum: hash };
+  World { ...w, checksum: hash }
 }

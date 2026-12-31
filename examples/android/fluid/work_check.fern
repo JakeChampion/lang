@@ -21,19 +21,19 @@ const SECOND: i64 = 1000000000i64;
 // A count of work as one number: a pixel that a pass writes costs as much
 // as a texel that it reads.
 function units(w: sim.Work): i64 {
-  return w.pixels + w.texels;
+  w.pixels + w.texels
 }
 
 // The work of `make`, which draws with the fluid `f`.
 function cost(f: sim.Fluid, make: () => sim.Fluid): i64 {
   let before = units(f.work());
   let after = make();
-  return units(after.work()) - before;
+  units(after.work()) - before
 }
 
 function layout(): fluid.Layout {
   let none = fluid.Rect { x: 0, y: 0, w: 0, h: 0 };
-  return fluid.Layout { width: W, height: H, button: fluid.Rect { x: W - 160, y: 60, w: 120, h: 120 }, exit: none, panel: none, close: none, list: none, rows: [], content: 0, slop: 20 };
+  fluid.Layout { width: W, height: H, button: fluid.Rect { x: W - 160, y: 60, w: 120, h: 120 }, exit: none, panel: none, close: none, list: none, rows: [], content: 0, slop: 20 }
 }
 
 // What the app does on a display of `hz` refreshes in a second, in the
@@ -64,7 +64,7 @@ function planned(hz: i32): Plan {
     }
     k += 1i64;
   }
-  return plan;
+  plan
 }
 
 // The work of the app and of the page in one second at `hz`. The page
@@ -76,11 +76,11 @@ function second(f: sim.Fluid, cfg: config.Config, hz: i32): Second {
   let plan = planned(hz);
   let shown = cost(f, (): sim.Fluid => {
     f.show(cfg, true);
-    return f;
+    f
   });
   let kept = cost(f, (): sim.Fluid => {
     f.show(cfg, false);
-    return f;
+    f
   });
   let app = shown * (plan.effects as i64) + kept * (plan.plain as i64);
   let g = f;
@@ -88,7 +88,7 @@ function second(f: sim.Fluid, cfg: config.Config, hz: i32): Second {
     app += cost(g, (): sim.Fluid => g.step(cfg, dt));
   }
   let page = shown * (hz as i64) + 60i64 * cost(f, (): sim.Fluid => f.step(cfg, 1.0 / 60.0));
-  return Second { hz: hz, app: app, page: page };
+  Second { hz: hz, app: app, page: page }
 }
 
 // Each check is a digit of the result:
@@ -134,5 +134,5 @@ pub function check(): i32 {
   }
   sim.close(f);
   gl.close(c);
-  return n;
+  n
 }

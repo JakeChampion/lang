@@ -13,7 +13,7 @@ function mark(own m: Marked, at: i32): Marked {
   if at < 0 || m.live[at] {
     return m;
   }
-  return Marked { live: m.live.with(at, true), queue: m.queue.append(at) };
+  Marked { live: m.live.with(at, true), queue: m.queue.append(at) }
 }
 
 // The labels by their first `width` bytes. `width` is the length of the
@@ -38,7 +38,7 @@ function heads_of(labels: string[]): Heads {
       pairs = pairs.with(pair_at(label, 0, width), true);
     }
   }
-  return Heads { width: width, pairs: pairs, index: util.name_index(heads) };
+  Heads { width: width, pairs: pairs, index: util.name_index(heads) }
 }
 
 // The first two bytes at `at`, or one byte where the heads have one.
@@ -46,7 +46,7 @@ function pair_at(s: string, at: i32, width: i32): i32 {
   if width < 2 {
     return s[at] as i32;
   }
-  return s[at] as i32 << 8 | s[at + 1] as i32;
+  s[at] as i32 << 8 | s[at + 1] as i32
 }
 
 // Marks each label that `s` contains.
@@ -66,7 +66,7 @@ function mark_contained(own m: Marked, s: string, labels: string[], heads: Heads
       }
     }
   }
-  return m;
+  m
 }
 
 function references(body: irtables.LowerResult, names: util.NameIndex, labels: string[], heads: Heads, own m: Marked): Marked {
@@ -86,7 +86,7 @@ function references(body: irtables.LowerResult, names: util.NameIndex, labels: s
       m = mark_contained(m, op.str, labels, heads);
     }
   }
-  return m;
+  m
 }
 
 // A typed drop helper is a candidate. A declaration is a candidate when
@@ -115,7 +115,7 @@ pub function select(declarations: irtables.LowerResult[], late: string[], extra:
     m = references(body_at(declarations, extra, m.queue[at]), names, labels, heads, m);
     at += 1;
   }
-  return kept_of(m.live, first, extra);
+  kept_of(m.live, first, extra)
 }
 
 function kept_of(live: bool[], first: i32, extra: irtables.LowerResult[]): Kept {
@@ -128,18 +128,18 @@ function kept_of(live: bool[], first: i32, extra: irtables.LowerResult[]): Kept 
       kept = Kept { ...kept, bodies: kept.bodies.append(extra[i]), indices: kept.indices.append(i) };
     }
   }
-  return kept;
+  kept
 }
 
 function body_at(declarations: irtables.LowerResult[], extra: irtables.LowerResult[], i: i32): irtables.LowerResult {
   if i < declarations.len() {
     return declarations[i];
   }
-  return extra[i - declarations.len()];
+  extra[i - declarations.len()]
 }
 
 function usable(body: irtables.LowerResult): bool {
-  return body.ok && !body.superseded;
+  body.ok && !body.superseded
 }
 
 // `first` is the index of the first extra body. Of the bodies that have one
@@ -154,5 +154,5 @@ function candidate(labels: string[], names: util.NameIndex, i: i32, first: i32, 
   if i - first >= origins.len() {
     return false;
   }
-  return match origins[i - first].helper { Some(_) => true, None => false };
+  match origins[i - first].helper { Some(_) => true, None => false }
 }

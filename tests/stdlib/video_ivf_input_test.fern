@@ -31,11 +31,11 @@ function reference(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("bounded IVF packet input");
   runner = runner.it("VP8, VP9, and AV1 packets match independent references through short reads", reference);
-  return runner.finish();
+  runner.finish()
 }

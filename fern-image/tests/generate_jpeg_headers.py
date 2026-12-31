@@ -44,7 +44,7 @@ def main():
     root = Path(__file__).resolve().parent
     entries = []
     fixture = ['import "std/hex";\n',
-               'function bytes(text: string): u8[] {\n  return match (hex.decode(text)) { Ok(value) => value, Err(_) => [] };\n}\n']
+               'function bytes(text: string): u8[] {\n  match hex.decode(text) { Ok(value) => value, Err(_) => [] }\n}\n']
     configs = [("L", 0, "gray", False, False, (17, 9)),
                ("RGB", 0, "rgb444", False, False, (17, 9)),
                ("RGB", 1, "rgb422", False, False, (17, 9)),
@@ -70,8 +70,8 @@ def main():
                         "optimized": optimize, "progressive": progressive,
                         "accepted_header_profile": not progressive and mode != "CMYK",
                         "entropy_offset": entropy_offset(data)})
-        fixture.append(f'pub function {name}(): u8[] {{\n  return bytes("{data.hex()}");\n}}\n')
-    fixture.append(f'pub function synthetic_header(): u8[] {{\n  return bytes("{synthetic().hex()}");\n}}\n')
+        fixture.append(f'pub function {name}(): u8[] {{\n  bytes("{data.hex()}")\n}}\n')
+    fixture.append(f'pub function synthetic_header(): u8[] {{\n  bytes("{synthetic().hex()}")\n}}\n')
     manifest = {"Pillow": PIL.__version__, "jpeg_api_version": Image.core.jpeglib_version,
                 "libjpeg_turbo_version": features.version_feature("libjpeg_turbo"),
                 "generator_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),

@@ -90,11 +90,11 @@ pub struct Pad { hold: i32, x: f32, y: f32, scrolled: bool, modifiers: u8, typed
 pub struct Pinch { ratio: f32, x: f32, y: f32, dx: f32, dy: f32 }
 
 function still(): Pinch {
-  return Pinch { ratio: 0.0f32, x: 0.0f32, y: 0.0f32, dx: 0.0f32, dy: 0.0f32 };
+  Pinch { ratio: 0.0f32, x: 0.0f32, y: 0.0f32, dx: 0.0f32, dy: 0.0f32 }
 }
 
 pub function pad(): Pad {
-  return Pad { hold: FREE, x: 0.0f32, y: 0.0f32, scrolled: false, modifiers: 0u8, typed: false, field: "", asks: false, trackpad: false, px: 32767u16, py: 32767u16, spread: 0.0f32, mx: 0.0f32, my: 0.0f32, change: still(), tapped: -1i64 };
+  Pad { hold: FREE, x: 0.0f32, y: 0.0f32, scrolled: false, modifiers: 0u8, typed: false, field: "", asks: false, trackpad: false, px: 32767u16, py: 32767u16, spread: 0.0f32, mx: 0.0f32, my: 0.0f32, change: still(), tapped: -1i64 }
 }
 
 // The positions of the first two fingers. With one finger, the second
@@ -104,7 +104,7 @@ pub struct Fingers { x: f32, y: f32, x2: f32, y2: f32 }
 function gap(f: Fingers): f32 {
   let dx = f.x2 - f.x;
   let dy = f.y2 - f.y;
-  return (dx * dx + dy * dy).sqrt();
+  (dx * dx + dy * dy).sqrt()
 }
 
 function scale(at: f32, start: i32, size: i32): u16 {
@@ -118,15 +118,15 @@ function scale(at: f32, start: i32, size: i32): u16 {
   if part > 65535 {
     return 65535u16;
   }
-  return part as u16;
+  part as u16
 }
 
 function inside(place: screen.Place, x: f32, y: f32): bool {
-  return x >= place.x as f32 && x < (place.x + place.width) as f32 && y >= place.y as f32 && y < (place.y + place.height) as f32;
+  x >= place.x as f32 && x < (place.x + place.width) as f32 && y >= place.y as f32 && y < (place.y + place.height) as f32
 }
 
 function pointer(kind: u8, button: i32, place: screen.Place, x: f32, y: f32): u8[] {
-  return protocol.encode(protocol.Pointer(protocol.PointerInfo { kind: kind, button: button, x: scale(x, place.x, place.width), y: scale(y, place.y, place.height), dx: 0, dy: 0 }));
+  protocol.encode(protocol.Pointer(protocol.PointerInfo { kind: kind, button: button, x: scale(x, place.x, place.width), y: scale(y, place.y, place.height), dx: 0, dy: 0 }))
 }
 
 function distance(change: f32): i32 {
@@ -137,7 +137,7 @@ function distance(change: f32): i32 {
   if d > 32767 {
     return 32767;
   }
-  return d;
+  d
 }
 
 // Two fingers that move scroll the content with them, as on a touch screen.
@@ -151,19 +151,19 @@ function scroll(p: Pad, place: screen.Place, x: f32, y: f32): (Pad, u8[][]) {
   }
   let at = if p.trackpad { p } else { Pad { ...p, px: scale(x, place.x, place.width), py: scale(y, place.y, place.height) } };
   let info = protocol.PointerInfo { kind: protocol.POINTER_SCROLL, button: 0, x: at.px, y: at.py, dx: dx, dy: dy };
-  return (Pad { ...at, x: p.x + dx as f32, y: p.y + dy as f32, scrolled: true }, [protocol.encode(protocol.Pointer(info))]);
+  (Pad { ...at, x: p.x + dx as f32, y: p.y + dy as f32, scrolled: true }, [protocol.encode(protocol.Pointer(info))])
 }
 
 // The message of the pointer at its position.
 function here(p: Pad, kind: u8, button: i32): u8[] {
-  return protocol.encode(protocol.Pointer(protocol.PointerInfo { kind: kind, button: button, x: p.px, y: p.py, dx: 0, dy: 0 }));
+  protocol.encode(protocol.Pointer(protocol.PointerInfo { kind: kind, button: button, x: p.px, y: p.py, dx: 0, dy: 0 }))
 }
 
 // A tap of two fingers clicks the secondary button. In the trackpad mode
 // the click is at the pointer.
 function click(p: Pad, place: screen.Place, x: f32, y: f32): (Pad, u8[][]) {
   let at = if p.trackpad { p } else { Pad { ...p, px: scale(x, place.x, place.width), py: scale(y, place.y, place.height) } };
-  return (at, [here(at, protocol.POINTER_MOVE, 0), here(at, protocol.POINTER_DOWN, 1), here(at, protocol.POINTER_UP, 1)]);
+  (at, [here(at, protocol.POINTER_MOVE, 0), here(at, protocol.POINTER_DOWN, 1), here(at, protocol.POINTER_UP, 1)])
 }
 
 // A finger that is down with no press yet. A move past the slop presses
@@ -184,7 +184,7 @@ function pending(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad
   if action == POINTER_DOWN {
     return (Pad { ...p, hold: TWO, x: x, y: y, scrolled: false }, []);
   }
-  return (p, []);
+  (p, [])
 }
 
 // A finger that holds the primary button down. A second finger releases
@@ -199,7 +199,7 @@ function press(p: Pad, place: screen.Place, action: i32, x: f32, y: f32): (Pad, 
   if action == UP || action == CANCEL {
     return (Pad { ...p, hold: FREE }, [pointer(protocol.POINTER_MOVE, 0, place, x, y), pointer(protocol.POINTER_UP, 0, place, x, y)]);
   }
-  return (p, []);
+  (p, [])
 }
 
 // Two fingers that scroll, that change the view, or that tap to click the
@@ -236,7 +236,7 @@ function two(p: Pad, place: screen.Place, action: i32, f: Fingers): (Pad, u8[][]
   if action == POINTER_DOWN {
     return (Pad { ...p, hold: THREE }, []);
   }
-  return (p, []);
+  (p, [])
 }
 
 // Two fingers that change the view. The change of the distance between
@@ -249,7 +249,7 @@ function pinch(p: Pad, f: Fingers): (Pad, u8[][]) {
   if spread < 1.0f32 || p.spread < 1.0f32 {
     return (Pad { ...p, spread: spread, mx: mx, my: my }, []);
   }
-  return (Pad { ...p, spread: spread, mx: mx, my: my, change: Pinch { ratio: spread / p.spread, x: p.mx, y: p.my, dx: mx - p.mx, dy: my - p.my } }, []);
+  (Pad { ...p, spread: spread, mx: mx, my: my, change: Pinch { ratio: spread / p.spread, x: p.mx, y: p.my, dx: mx - p.mx, dy: my - p.my } }, [])
 }
 
 function pinching(p: Pad, action: i32, f: Fingers): (Pad, u8[][]) {
@@ -262,7 +262,7 @@ function pinching(p: Pad, action: i32, f: Fingers): (Pad, u8[][]) {
   if action == UP || action == CANCEL {
     return (Pad { ...p, hold: FREE }, []);
   }
-  return (p, []);
+  (p, [])
 }
 
 // Three fingers that tap ask for the keyboard of the phone, with an empty
@@ -286,7 +286,7 @@ function three(p: Pad, action: i32, x: f32, y: f32): (Pad, u8[][]) {
   if action == POINTER_DOWN {
     return (Pad { ...p, hold: FOUR }, []);
   }
-  return (p, []);
+  (p, [])
 }
 
 // Four fingers that tap change the mode of the pad. A move of the first
@@ -304,14 +304,14 @@ function four(p: Pad, action: i32, x: f32, y: f32): (Pad, u8[][]) {
   if action == CANCEL {
     return (Pad { ...p, hold: FREE }, []);
   }
-  return (p, []);
+  (p, [])
 }
 
 // The pointer after a finger moves `dx` and `dy` pixels of the window in
 // the trackpad mode. The pointer moves the same distance on the picture in
 // the window, so it moves less on a picture with more zoom.
 function glided(p: Pad, place: screen.Place, dx: f32, dy: f32): Pad {
-  return Pad { ...p, px: slid(p.px, dx, place.width), py: slid(p.py, dy, place.height) };
+  Pad { ...p, px: slid(p.px, dx, place.width), py: slid(p.py, dy, place.height) }
 }
 
 function slid(at: u16, change: f32, size: i32): u16 {
@@ -325,7 +325,7 @@ function slid(at: u16, change: f32, size: i32): u16 {
   if next > 65535 {
     return 65535u16;
   }
-  return next as u16;
+  next as u16
 }
 
 // One finger in the trackpad mode. A finger that moves, moves the pointer
@@ -371,7 +371,7 @@ function track(p: Pad, place: screen.Place, action: i32, ms: i64, x: f32, y: f32
   if action == UP || action == CANCEL {
     return (Pad { ...next, hold: FREE }, moved.concat(lift));
   }
-  return (p, []);
+  (p, [])
 }
 
 // The messages for one touch on the window. `place` is the box of the
@@ -383,7 +383,7 @@ function track(p: Pad, place: screen.Place, action: i32, ms: i64, x: f32, y: f32
 // secondary button. A tap of three fingers gives no message, and
 // `asks_keyboard` tells about it.
 pub function (p: Pad) touch(place: screen.Place, action: i32, x: f32, y: f32): (Pad, u8[][]) {
-  return p.touches(place, action, 0i64, Fingers { x: x, y: y, x2: x, y2: y });
+  p.touches(place, action, 0i64, Fingers { x: x, y: y, x2: x, y2: y })
 }
 
 // The messages for one touch of the fingers `f` at the time `ms`, in
@@ -403,7 +403,7 @@ pub function (p: Pad) touches(place: screen.Place, action: i32, ms: i64, f: Fing
   if !next.trackpad && (next.hold == PENDING || next.hold == PRESS) {
     return (Pad { ...next, px: scale(f.x, place.x, place.width), py: scale(f.y, place.y, place.height) }, out);
   }
-  return (next, out);
+  (next, out)
 }
 
 // The position of the finger that drags with the primary button in the
@@ -412,7 +412,7 @@ pub function (p: Pad) drag(): Option[(f32, f32)] {
   if p.trackpad || p.hold != PRESS {
     return None;
   }
-  return Some((p.x, p.y));
+  Some((p.x, p.y))
 }
 
 // The message that moves the pointer of the host to the finger that drags,
@@ -430,29 +430,29 @@ pub function (p: Pad) held(place: screen.Place): (Pad, u8[][]) {
 
 // The change of the view from the last touch.
 pub function (p: Pad) pinch(): Pinch {
-  return p.change;
+  p.change
 }
 
 // It is true when the pad is in the trackpad mode.
 pub function (p: Pad) is_trackpad(): bool {
-  return p.trackpad;
+  p.trackpad
 }
 
 // The pad in the trackpad mode, or in the touch mode. No finger is down.
 pub function (p: Pad) with_trackpad(on: bool): Pad {
-  return Pad { ...p, hold: FREE, trackpad: on, tapped: -1i64 };
+  Pad { ...p, hold: FREE, trackpad: on, tapped: -1i64 }
 }
 
 // The position of the pointer of the host, as parts of the width and the
 // height of the picture from 0 to 1.
 pub function (p: Pad) pointer(): (f32, f32) {
-  return (p.px as f32 / 65535.0f32, p.py as f32 / 65535.0f32);
+  (p.px as f32 / 65535.0f32, p.py as f32 / 65535.0f32)
 }
 
 // It is true when the last touch was a tap of three fingers. The app then
 // shows the keyboard of the phone with an empty field.
 pub function (p: Pad) asks_keyboard(): bool {
-  return p.asks;
+  p.asks
 }
 
 function touched(p: Pad, place: screen.Place, action: i32, ms: i64, f: Fingers): (Pad, u8[][]) {
@@ -473,7 +473,7 @@ function touched(p: Pad, place: screen.Place, action: i32, ms: i64, f: Fingers):
   if p.hold == PRESS {
     return press(p, place, action, x, y);
   }
-  return (p, []);
+  (p, [])
 }
 
 // A touch of more than one finger: TWO, PINCH, THREE, FOUR or REST.
@@ -493,7 +493,7 @@ function fingers(p: Pad, place: screen.Place, action: i32, f: Fingers): (Pad, u8
   if action == UP || action == CANCEL {
     return (Pad { ...p, hold: FREE }, []);
   }
-  return (p, []);
+  (p, [])
 }
 
 struct Row { first: i32, last: i32, usage: i32 }
@@ -501,7 +501,7 @@ struct Row { first: i32, last: i32, usage: i32 }
 // Each row gives a range of Android key codes and the HID usage ID of its
 // first code. The codes of a range have usage IDs in the same order.
 function rows(): Row[] {
-  return [
+  [
     Row { first: 29, last: 54, usage: 0x04 },
     Row { first: 8, last: 16, usage: 0x1E },
     Row { first: 7, last: 7, usage: 0x27 },
@@ -535,7 +535,7 @@ function rows(): Row[] {
     Row { first: 60, last: 60, usage: 0xE5 },
     Row { first: 58, last: 58, usage: 0xE6 },
     Row { first: 118, last: 118, usage: 0xE7 },
-  ];
+  ]
 }
 
 // The HID usage ID, on the keyboard page, of an Android key code, or 0 for
@@ -546,7 +546,7 @@ pub function usage(code: i32): i32 {
       return row.usage + code - row.first;
     }
   }
-  return 0;
+  0
 }
 
 // The messages for one key event: `action` is 0 for a press and 1 for a
@@ -563,7 +563,7 @@ pub function (p: Pad) key(code: i32, action: i32): (Pad, u8[][]) {
     modifiers = if action == DOWN { modifiers | bit } else { modifiers & ~bit };
   }
   let message = protocol.encode(protocol.Key(protocol.KeyInfo { down: action == DOWN, usage: (KEYBOARD | id) as u32, modifiers: modifiers }));
-  return (Pad { ...p, modifiers: modifiers, typed: action == DOWN }, [message]);
+  (Pad { ...p, modifiers: modifiers, typed: action == DOWN }, [message])
 }
 
 // The message for the character of a key press, as text. There is none for
@@ -573,20 +573,20 @@ pub function (p: Pad) char(c: i32): (Pad, u8[][]) {
   if p.typed || c < 32 || c == 127 || c > 0x10FFFF || c >= 0xD800 && c <= 0xDFFF {
     return (Pad { ...p, typed: false }, []);
   }
-  return (p, [protocol.encode(protocol.Text([c as u32]))]);
+  (p, [protocol.encode(protocol.Text([c as u32]))])
 }
 
 // A press and a release of the key `id`, with the modifier keys that are
 // down.
 function stroke(p: Pad, id: i32): u8[][] {
   let usage = (KEYBOARD | id) as u32;
-  return [protocol.encode(protocol.Key(protocol.KeyInfo { down: true, usage: usage, modifiers: p.modifiers })), protocol.encode(protocol.Key(protocol.KeyInfo { down: false, usage: usage, modifiers: p.modifiers }))];
+  [protocol.encode(protocol.Key(protocol.KeyInfo { down: true, usage: usage, modifiers: p.modifiers })), protocol.encode(protocol.Key(protocol.KeyInfo { down: false, usage: usage, modifiers: p.modifiers }))]
 }
 
 // It is true for a scalar of the field that goes to the host. A new line
 // and a tab go as keys. Other control characters do not go.
 function sent(c: i32): bool {
-  return c >= 32 && c != 127 || c == 10 || c == 9;
+  c >= 32 && c != 127 || c == 10 || c == 9
 }
 
 // `out` with a text message for `run`, if `run` is not empty.
@@ -594,7 +594,7 @@ function with_text(out: u8[][], run: u32[]): u8[][] {
   if run.len() == 0 {
     return out;
   }
-  return out.append(protocol.encode(protocol.Text(run)));
+  out.append(protocol.encode(protocol.Text(run)))
 }
 
 // The messages that type the scalars of `text` from the index `from`. The
@@ -617,7 +617,7 @@ function typing(p: Pad, text: i32[], from: i32): u8[][] {
       run = run.append(c as u32);
     }
   }
-  return with_text(out, run);
+  with_text(out, run)
 }
 
 function scalars(text: string): i32[] {
@@ -625,7 +625,7 @@ function scalars(text: string): i32[] {
   for c in text.chars() {
     out = out.append(c as i32);
   }
-  return out;
+  out
 }
 
 // The messages for a change of the text of the field of the keyboard of the
@@ -647,12 +647,12 @@ pub function (p: Pad) edit(text: string): (Pad, u8[][]) {
       out = out.concat(stroke(p, BACKSPACE));
     }
   }
-  return (Pad { ...p, typed: false, field: text }, out.concat(typing(p, after, same)));
+  (Pad { ...p, typed: false, field: text }, out.concat(typing(p, after, same)))
 }
 
 // The messages for the action key of the keyboard of the phone: Enter goes
 // down and up. The app then makes the field empty, so the next change
 // starts from an empty text.
 pub function (p: Pad) action(): (Pad, u8[][]) {
-  return (Pad { ...p, typed: false, field: "" }, stroke(p, ENTER));
+  (Pad { ...p, typed: false, field: "" }, stroke(p, ENTER))
 }

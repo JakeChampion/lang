@@ -53,42 +53,42 @@ import "std/time";
 ```fern
 <<2 pub function now(): time.Timestamp>>=
 pub function now(): time.Timestamp {
-  return time.timestamp_from_unix_millis(now_unix_ms());
+  time.timestamp_from_unix_millis(now_unix_ms())
 }
 
 pub function instant(): time.Instant {
   let d = time.duration_nanos(monotonic_ns());
-  return time.Instant { sec: d.sec, nsec: d.nsec };
+  time.Instant { sec: d.sec, nsec: d.nsec }
 }
 
 // The monotonic time since `start`.
 pub function elapsed(start: time.Instant): time.Duration {
-  return instant().since(start);
+  instant().since(start)
 }
 
 // The wall clock in nanoseconds since the Unix epoch.
 pub function unix_nanos(): i64 {
-  return now_ns();
+  now_ns()
 }
 
 // The wall clock in milliseconds since the Unix epoch.
 pub function unix_millis(): i64 {
-  return now_unix_ms();
+  now_unix_ms()
 }
 
 // The monotonic clock in nanoseconds from an unspecified origin.
 pub function monotonic_nanos(): i64 {
-  return monotonic_ns();
+  monotonic_ns()
 }
 
 // The resolution of the monotonic clock in nanoseconds.
 pub function resolution_nanos(): i64 {
-  return clock_resolution();
+  clock_resolution()
 }
 
 // Sets the wall clock to `sec` seconds and `nsec` nanoseconds since the Unix epoch.
 pub function set(sec: i64, nsec: i64): Result[(), IoError] {
-  return clock_set(sec, nsec);
+  clock_set(sec, nsec)
 }
 
 // Stops the caller for at least `ms` milliseconds.

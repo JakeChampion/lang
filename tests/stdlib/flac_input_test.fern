@@ -17,7 +17,7 @@ function reference(v: audio_vectors.Flac): Result[(), string] {
   for chunk in [1, 17, 16384] {
     flac_input_check.run(bytes, ref, chunk, chunk != 1, header.max_block * header.format.channels)?;
   }
-  return Ok(());
+  Ok(())
 }
 
 function references(): test.TestOutcome {
@@ -26,7 +26,7 @@ function references(): test.TestOutcome {
       return test.fail(v.name + ": " + message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function unknown(bytes: u8[]): u8[] {
@@ -34,7 +34,7 @@ function unknown(bytes: u8[]): u8[] {
   for i in 22..26 {
     result = result.with(i, 0u8);
   }
-  return result;
+  result
 }
 
 function metadata(bytes: u8[]): u8[] {
@@ -51,7 +51,7 @@ function metadata(bytes: u8[]): u8[] {
   for byte in bytes[42:] {
     out = out.append(byte);
   }
-  return out;
+  out
 }
 
 function unknown_and_metadata(): test.TestOutcome {
@@ -65,11 +65,11 @@ function unknown_and_metadata(): test.TestOutcome {
     return test.fail("reference header");
   };
   let tagged = metadata(unknown(bytes));
-  return match flac_input_check.run(tagged, ref, 4096, true, header.max_block * ref.format.channels) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
+  match flac_input_check.run(tagged, ref, 4096, true, header.max_block * ref.format.channels) { Ok(_) => test.pass(), Err(message) => test.fail(message) }
 }
 
 function matches(e: pcm.AudioError, expected: Option[pcm.AudioError]): bool {
-  return match expected { Some(want) => want == e, None => true };
+  match expected { Some(want) => want == e, None => true }
 }
 
 function rejected(bytes: u8[], limits: input.Limits, expected: Option[pcm.AudioError]): bool {
@@ -99,7 +99,7 @@ function malformed(): test.TestOutcome {
       return test.fail("malformed FLAC accepted");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bounds(): test.TestOutcome {
@@ -122,7 +122,7 @@ function bounds(): test.TestOutcome {
   if !rejected(short, limits, Some(pcm.Truncated)) {
     return test.fail("truncated frame");
   }
-  return test.pass();
+  test.pass()
 }
 
 function absent_digest_and_frame_budget(): test.TestOutcome {
@@ -148,7 +148,7 @@ function absent_digest_and_frame_budget(): test.TestOutcome {
   if !rejected(declared, limits, Some(pcm.Header)) {
     return test.fail("declared maximum frame length");
   }
-  return test.pass();
+  test.pass()
 }
 
 function late_checksum(): test.TestOutcome {
@@ -192,7 +192,7 @@ function late_io(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (_: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return if calls.get() == 1 { Ok(bytes) } else { Err(IoError.Interrupted) };
+    if calls.get() == 1 { Ok(bytes) } else { Err(IoError.Interrupted) }
   };
   let samples = 0;
   while true {
@@ -222,5 +222,5 @@ function main(): i32 {
   runner = runner.it("absent MD5, encoded frame budget, and declared frame sizes", absent_digest_and_frame_budget);
   runner = runner.it("a final MD5 error follows PCM and prevents End", late_checksum);
   runner = runner.it("a late source error remains distinct from EOF", late_io);
-  return runner.finish();
+  runner.finish()
 }

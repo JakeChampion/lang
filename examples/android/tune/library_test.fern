@@ -13,7 +13,7 @@ function test_other_files(): test.TestOutcome {
   for name in ["cover.JPG", "notes.txt", "film.mp4", "Mr. Bungle", "Vol. 2", "First Light", "a.wav"] {
     got = got + library.other_file(name).to_string() + " ";
   }
-  return test.assert_eq(got.trim(), "true true true false false false false");
+  test.assert_eq(got.trim(), "true true true false false false false")
 }
 
 function test_numbered(): test.TestOutcome {
@@ -22,14 +22,14 @@ function test_numbered(): test.TestOutcome {
     let (n, rest) = library.numbered(name);
     got = got + n.to_string() + ":" + rest + " ";
   }
-  return test.assert_eq(got.trim(), "3:Song 7:Song 12:Song 0:1999 0:Song 2 100:Years 0:1234 Song");
+  test.assert_eq(got.trim(), "3:Song 7:Song 12:Song 0:1999 0:Song 2 100:Years 0:1234 Song")
 }
 
 function show(t: Option[tune.Track]): string {
   if let Some(k) = t {
     return k.title + "," + k.artist + "," + k.album + "," + k.by + "," + k.number.to_string() + "," + k.format;
   }
-  return "none";
+  "none"
 }
 
 function test_a_file_with_no_tags_takes_its_path(): test.TestOutcome {
@@ -39,14 +39,14 @@ function test_a_file_with_no_tags_takes_its_path(): test.TestOutcome {
   let album = show(library.track(roots, "/sdcard/Music/Mixes/Slow Water.wav", file.len() as i64, library.parts_of(file)));
   let loose = show(library.track(roots, "/data/music/Slow Water.wav", file.len() as i64, library.parts_of(file)));
   let other = show(library.track(roots, "/sdcard/Music/notes.txt", file.len() as i64, library.parts_of(file))) + " " + show(library.track(roots, "/sdcard/Music/empty.wav", 0i64, library.parts_of([])));
-  return test.assert_eq(deep + " | " + album + " | " + loose + " | " + other, "Slow Water,Fern,First Light,Fern,2,WAV | Slow Water,Unknown artist,Mixes,Unknown artist,0,WAV | Slow Water,Unknown artist,Unknown album,Unknown artist,0,WAV | none none");
+  test.assert_eq(deep + " | " + album + " | " + loose + " | " + other, "Slow Water,Fern,First Light,Fern,2,WAV | Slow Water,Unknown artist,Mixes,Unknown artist,0,WAV | Slow Water,Unknown artist,Unknown album,Unknown artist,0,WAV | none none")
 }
 
 function of(name: string, file: u8[]): string {
   if let Some(t) = library.track(["m"], "m/" + name, file.len() as i64, library.parts_of(file)) {
     return t.title + " " + t.ms.to_string();
   }
-  return "none";
+  "none"
 }
 
 // 100 frames of 1152 samples at 44100 Hz are 2612 ms. The bytes of 100
@@ -56,19 +56,19 @@ function test_the_length_of_an_mp3_file(): test.TestOutcome {
   let rate = of("rate.mp3", fixture.silent_mp3(100, false));
   let old = of("old.mp3", fixture.joined(fixture.silent_mp3(100, false), fixture.id3v1("Old Tag")));
   let long = of("long.mp3", fixture.joined(fixture.id3v2("Long Tag", 300000), fixture.silent_mp3(100, true)));
-  return test.assert_eq(told + " | " + rate + " | " + old + " | " + long, "told 2612 | rate 2606 | Old Tag 2614 | Long Tag 2612");
+  test.assert_eq(told + " | " + rate + " | " + old + " | " + long, "told 2612 | rate 2606 | Old Tag 2614 | Long Tag 2612")
 }
 
 // A function that gives 131072 bytes of a file at most, as the device
 // does for a scan.
 function small_parts(file: u8[]): (i64, i32) => u8[] {
   let all = library.parts_of(file);
-  return (at: i64, n: i32): u8[] => {
+  (at: i64, n: i32): u8[] => {
     if n > 131072 {
       return [];
     }
-    return all(at, n);
-  };
+    all(at, n)
+  }
 }
 
 function test_a_scan_reads_parts_of_a_file(): test.TestOutcome {
@@ -84,14 +84,14 @@ function test_a_scan_reads_parts_of_a_file(): test.TestOutcome {
     };
     got = got + (file.len() > 262144).to_string() + " " + (whole.ms == part.ms && whole.ms > 1000i64).to_string() + " ";
   }
-  return test.assert_eq(got.trim(), "true true true true true true");
+  test.assert_eq(got.trim(), "true true true true true true")
 }
 
 function tagged(name: string, file: u8[]): string {
   if let Some(t) = library.track(["m"], "m/" + name, file.len() as i64, library.parts_of(file)) {
     return t.format + " " + t.title + "," + t.artist + "," + t.album + "," + t.number.to_string() + " " + (t.ms >= 940i64 && t.ms <= 1060i64).to_string();
   }
-  return "none";
+  "none"
 }
 
 // An M4A file with ALAC sound gives its tags and its length. A file with
@@ -101,11 +101,11 @@ function test_an_alac_file(): test.TestOutcome {
   if let Some(t) = library.track(["m"], "m/d.m4a", fixture.alac24().len() as i64, library.parts_of(fixture.alac24())) {
     short = t.format + " " + t.title + "," + t.artist + " " + (t.ms >= 230i64 && t.ms <= 270i64).to_string();
   }
-  return test.assert_eq(tagged("e.m4a", fixture.alac16()) + " | " + short, "M4A e,Unknown artist,Unknown album,0 true | M4A Lossless,Fixture true");
+  test.assert_eq(tagged("e.m4a", fixture.alac16()) + " | " + short, "M4A e,Unknown artist,Unknown album,0 true | M4A Lossless,Fixture true")
 }
 
 function test_m4a_ogg_and_opus_files(): test.TestOutcome {
-  return test.assert_eq(tagged("a.m4a", fixture.m4a()) + " | " + tagged("b.ogg", fixture.ogg()) + " | " + tagged("c.opus", fixture.opus()), "M4A Short m4a,Fixture,Formats,2 true | OGG Short ogg,Fixture,Formats,2 true | OPUS Short opus,Fixture,Formats,2 true");
+  test.assert_eq(tagged("a.m4a", fixture.m4a()) + " | " + tagged("b.ogg", fixture.ogg()) + " | " + tagged("c.opus", fixture.opus()), "M4A Short m4a,Fixture,Formats,2 true | OGG Short ogg,Fixture,Formats,2 true | OPUS Short opus,Fixture,Formats,2 true")
 }
 
 // A picture of 200 KB is before the title of the tag: the scan reads the
@@ -116,7 +116,7 @@ function test_a_picture_in_a_tag(): test.TestOutcome {
   let bare = fixture.silent_mp3(100, true);
   let got = of("p.mp3", file) + " " + library.picture(file.len() as i64, library.parts_of(file)).len().to_string() + " " + library.picture(small.len() as i64, library.parts_of(small)).len().to_string() + " " + library.picture(bare.len() as i64, library.parts_of(bare)).len().to_string();
   let names = library.picture_name("Cover.JPG").to_string() + " " + library.picture_name("folder.png").to_string() + " " + library.picture_name("back.jpg").to_string();
-  return test.assert_eq(got + " | " + names, "Painted 2612 200000 500 0 | true true false");
+  test.assert_eq(got + " | " + names, "Painted 2612 200000 500 0 | true true false")
 }
 
 function test_the_text_of_a_library(): test.TestOutcome {
@@ -124,7 +124,7 @@ function test_the_text_of_a_library(): test.TestOutcome {
   let text = library.to_text(tracks);
   let back = library.from_text(text + "\nnot a line\n");
   let got = back.len().to_string() + " " + back[0].path + "|" + back[0].title + "|" + back[0].by + "|" + back[0].number.to_string() + "|" + back[0].year.to_string() + "|" + back[0].ms.to_string() + "|" + back[0].genre + "|" + back[0].artists.join(",") + " " + back[1].title + "|" + back[1].artist + "|" + back[1].genre.len().to_string() + " " + library.from_text("").len().to_string();
-  return test.assert_eq(got, "2 /m/a b/01 x.mp3|A tab|By|3|1999|123456|Field Recording|Ar,Second,Third Y|Unknown artist|0 0");
+  test.assert_eq(got, "2 /m/a b/01 x.mp3|A tab|By|3|1999|123456|Field Recording|Ar,Second,Third Y|Unknown artist|0 0")
 }
 
 function test_playlist_texts(): test.TestOutcome {
@@ -135,14 +135,14 @@ function test_playlist_texts(): test.TestOutcome {
   let paths = ["/m/Fern/x/a.flac", "/other/b.mp3"];
   let text = library.m3u_text("/m/Fern", paths);
   let again = library.m3u_paths("/m/Fern", text).join("|");
-  return test.assert_eq(got + " / " + m3u + " / " + library.playlist_name("Mix.M3U8").to_string() + library.playlist_name("a.mp3").to_string() + " / " + text.replace("\n", ";") + " " + again, "2 Road:/m/a.mp3,/m/b c.flac Empty:0 / /m/Fern/First Light/01 a.flac|/m/b.mp3|/abs/c.wav|/m/Fern/win/d.mp3 / truefalse / #EXTM3U;x/a.flac;/other/b.mp3; /m/Fern/x/a.flac|/other/b.mp3");
+  test.assert_eq(got + " / " + m3u + " / " + library.playlist_name("Mix.M3U8").to_string() + library.playlist_name("a.mp3").to_string() + " / " + text.replace("\n", ";") + " " + again, "2 Road:/m/a.mp3,/m/b c.flac Empty:0 / /m/Fern/First Light/01 a.flac|/m/b.mp3|/abs/c.wav|/m/Fern/win/d.mp3 / truefalse / #EXTM3U;x/a.flac;/other/b.mp3; /m/Fern/x/a.flac|/other/b.mp3")
 }
 
 function test_the_lines_of_lyrics(): test.TestOutcome {
   let show = (lines: tune.Line[]): string => lines.map((l: tune.Line): string => l.ms.to_string() + "=" + l.text).join("|");
   let timed = library.lrc("[ar:Fern]\r\n[00:12.50]Second line\r\n[00:01]First\n[01:02.345][00:20.5] Twice \nno time\n\n");
   let plain = library.lrc("One\n\n  Two  \n[x] not a tag\n");
-  return test.assert_eq(show(timed) + " / " + show(plain) + " / " + library.lrc("").len().to_string() + " " + tune.line_at(timed, 12499i64).to_string() + tune.line_at(timed, 12500i64).to_string() + tune.line_at(timed, 0i64).to_string(), "1000=First|12500=Second line|20500=Twice|62345=Twice / -1=One|-1=Two|-1=[x] not a tag / 0 01-1");
+  test.assert_eq(show(timed) + " / " + show(plain) + " / " + library.lrc("").len().to_string() + " " + tune.line_at(timed, 12499i64).to_string() + tune.line_at(timed, 12500i64).to_string() + tune.line_at(timed, 0i64).to_string(), "1000=First|12500=Second line|20500=Twice|62345=Twice / -1=One|-1=Two|-1=[x] not a tag / 0 01-1")
 }
 
 // The place of the player is a text: its queue keeps the order of the
@@ -152,7 +152,7 @@ function test_the_text_of_the_place(): test.TestOutcome {
   let back = library.place_from(library.place_text(p) + "\nnot a line\ntrack \n");
   let none = library.place_from("");
   let got = [back.paths.join("|"), back.spot.to_string(), back.at_ms.to_string(), back.shuffle.to_string(), back.repeat.to_string(), none.paths.len().to_string() + " " + none.spot.to_string()];
-  return test.assert_eq(got.join(" / "), "/m/b c.flac|/m/a.mp3 / 1 / 61234 / true / " + tune.REPEAT_ALL.to_string() + " / 0 -1");
+  test.assert_eq(got.join(" / "), "/m/b c.flac|/m/a.mp3 / 1 / 61234 / true / " + tune.REPEAT_ALL.to_string() + " / 0 -1")
 }
 
 function test_the_text_of_the_settings(): test.TestOutcome {
@@ -160,7 +160,7 @@ function test_the_text_of_the_settings(): test.TestOutcome {
   let back = library.prefs_from(library.prefs_text(p) + "\nnot a line\nhidden \n");
   let none = library.prefs_from("");
   let got = [back.look.to_string(), back.sort.to_string(), back.hidden.join(","), back.off.map((t: i32): string => t.to_string()).join(","), none.look.to_string() + none.sort.to_string() + none.hidden.len().to_string() + none.off.len().to_string() + back.level.to_string() + none.level.to_string() + back.tint.to_string() + none.tint.to_string(), back.fade.to_string() + none.fade.to_string(), back.tone.map((db: i32): string => db.to_string()).join(",") + " " + none.tone.len().to_string()];
-  return test.assert_eq(got.join(" | "), "2 | 2 | /m/a b,/m/c | 4,5 | 000021truefalse | 60 | -3,0,12,0,5 5");
+  test.assert_eq(got.join(" | "), "2 | 2 | /m/a b,/m/c | 4,5 | 000021truefalse | 60 | -3,0,12,0,5 5")
 }
 
 function main(): i32 {
@@ -178,5 +178,5 @@ function main(): i32 {
   r = r.it("lyrics are lines with times or with none", test_the_lines_of_lyrics);
   r = r.it("the settings are a text", test_the_text_of_the_settings);
   r = r.it("the place of the player is a text", test_the_text_of_the_place);
-  return r.finish();
+  r.finish()
 }

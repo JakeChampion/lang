@@ -42,11 +42,11 @@ pub function decoder(output_rate: i32, channels: i32): Result[State, pcm.AudioEr
   if output_rate != filter.output_rate * 1000 {
     return Err(pcm.Header);
   }
-  return Ok(State {
+  Ok(State {
     decoder: silk.decoder(), filters: [filter, filter], input_rate: 0,
     output_rate: output_rate, output_channels: channels, stream_channels: 0,
     filter_channels: 0, input_buffer: pcm.zeros(960), output_buffer: pcm.zeros(2880),
-  });
+  })
 }
 
 function filter_count(previous: State, rate: i32, stream_channels: i32): i32 {
@@ -59,7 +59,7 @@ function filter_count(previous: State, rate: i32, stream_channels: i32): i32 {
   if rate == previous.input_rate && previous.stream_channels == 2 {
     return 2;
   }
-  return 1;
+  1
 }
 
 pub function begin_packet(own previous: State, rate: i32, stream_channels: i32): Result[State, pcm.AudioError] {
@@ -76,10 +76,10 @@ pub function begin_packet(own previous: State, rate: i32, stream_channels: i32):
       filters = filters.with(1, filters[0]);
     }
   }
-  return Ok(State {
+  Ok(State {
     ...previous, filters: filters, input_rate: rate,
     stream_channels: stream_channels, filter_channels: filter_channels,
-  });
+  })
 }
 
 function zeros(count: i32): f32[] {
@@ -87,7 +87,7 @@ function zeros(count: i32): f32[] {
   for _ in 0..count {
     output = output.append(0.0f32);
   }
-  return output;
+  output
 }
 
 function convert(own previous: State, input: [i32], duration: i32, decoded_channels: i32, own output: f32[]): Result[(State, f32[]), pcm.AudioError] {
@@ -119,14 +119,14 @@ function convert(own previous: State, input: [i32], duration: i32, decoded_chann
       }
     }
   }
-  return Ok((State { ...previous, filters: filters, input_buffer: input_buffer, output_buffer: output_buffer }, output));
+  Ok((State { ...previous, filters: filters, input_buffer: input_buffer, output_buffer: output_buffer }, output))
 }
 
 function packet_samples(own decoder: silk.Decoder, own range: range.Decoder, rate: i32, duration: i32, stream: i32, channels: i32, fec: bool): Result[(silk.Decoder, range.Decoder, i32[]), pcm.AudioError] {
   if fec {
     return silk.decode_fec(decoder, range, rate, duration, stream, channels);
   }
-  return silk.decode_range(decoder, range, rate, duration, stream, channels);
+  silk.decode_range(decoder, range, rate, duration, stream, channels)
 }
 
 function decode_packet(own previous: State, own range: range.Decoder, duration: i32, fec: bool, own output: f32[]): Result[(State, range.Decoder, f32[]), pcm.AudioError] {
@@ -139,27 +139,27 @@ function decode_packet(own previous: State, own range: range.Decoder, duration: 
     input_buffer: input_buffer, output_buffer: output_buffer,
   };
   let (state, output) = convert(current, samples, duration, decoded_channels, output)?;
-  return Ok((state, last, output));
+  Ok((state, last, output))
 }
 
 pub function decode_frame(own previous: State, own range: range.Decoder, duration: i32): Result[(State, range.Decoder, f32[]), pcm.AudioError] {
-  return decode_packet(previous, range, duration, false, []);
+  decode_packet(previous, range, duration, false, [])
 }
 
 pub function decode_frame_into(own previous: State, own range: range.Decoder, duration: i32, own output: f32[]): Result[(State, range.Decoder, f32[]), pcm.AudioError] {
-  return decode_packet(previous, range, duration, false, output);
+  decode_packet(previous, range, duration, false, output)
 }
 
 pub function decode_fec(own previous: State, own range: range.Decoder, duration: i32): Result[(State, range.Decoder, f32[]), pcm.AudioError] {
-  return decode_packet(previous, range, duration, true, []);
+  decode_packet(previous, range, duration, true, [])
 }
 
 pub function decode_fec_into(own previous: State, own range: range.Decoder, duration: i32, own output: f32[]): Result[(State, range.Decoder, f32[]), pcm.AudioError] {
-  return decode_packet(previous, range, duration, true, output);
+  decode_packet(previous, range, duration, true, output)
 }
 
 pub function decode_lost(own previous: State, duration: i32): Result[(State, f32[]), pcm.AudioError] {
-  return decode_lost_into(previous, duration, []);
+  decode_lost_into(previous, duration, [])
 }
 
 pub function decode_lost_into(own previous: State, duration: i32, own output: f32[]): Result[(State, f32[]), pcm.AudioError] {
@@ -174,6 +174,6 @@ pub function decode_lost_into(own previous: State, duration: i32, own output: f3
     output_channels: output_channels, stream_channels: stream_channels, filter_channels: filter_channels,
     input_buffer: input_buffer, output_buffer: output_buffer,
   };
-  return convert(current, samples, duration, decoded_channels, output);
+  convert(current, samples, duration, decoded_channels, output)
 }
 ```

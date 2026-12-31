@@ -18,7 +18,7 @@ pub function frame(data: [u8]): u8[] {
   for b in data {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 // The frames that came in full in `inbox`, and the bytes after them. A
@@ -38,7 +38,7 @@ pub function frames(inbox: [u8]): (u8[], u8[][], bool) {
     out = out.append(part(inbox, at + 2, at + 2 + n));
     at += 2 + n;
   }
-  return (part(inbox, at, inbox.len()), out, false);
+  (part(inbox, at, inbox.len()), out, false)
 }
 
 // The bytes of `b` from `from` up to `to`.
@@ -47,7 +47,7 @@ function part(b: [u8], from: i32, to: i32): u8[] {
   for k in from..to {
     out = out.append(b[k]);
   }
-  return out;
+  out
 }
 
 // The listening socket of the port `port`.
@@ -59,7 +59,7 @@ pub function listen(port: i32): Option[Socket] {
     let closed = net.close(s);
     return None;
   };
-  return Some(s);
+  Some(s)
 }
 
 // A phone that connected to this one, or None.
@@ -75,7 +75,7 @@ pub function accept(listener: Socket): Option[Stream] {
     let closed = net.close(s);
     return None;
   };
-  return Some(Stream { sock: s, peer: peer.ip, connected: true, pending: [], inbox: [], frames: [], lost: false });
+  Some(Stream { sock: s, peer: peer.ip, connected: true, pending: [], inbox: [], frames: [], lost: false })
 }
 
 // A connection to the phone at `to`. It is up after a later step.
@@ -83,12 +83,12 @@ pub function dial(to: net.IpAddr, port: i32): Option[Stream] {
   let Ok(s) = net.connect_start(net.socket_addr(to, port)) else {
     return None;
   };
-  return Some(Stream { sock: s, peer: to, connected: false, pending: [], inbox: [], frames: [], lost: false });
+  Some(Stream { sock: s, peer: to, connected: false, pending: [], inbox: [], frames: [], lost: false })
 }
 
 // The stream with `data` to send as one frame.
 pub function send(own st: Stream, data: [u8]): Stream {
-  return Stream { ...st, pending: st.pending.concat(frame(data)) };
+  Stream { ...st, pending: st.pending.concat(frame(data)) }
 }
 
 // Finishes the connection, sends what is pending, and reads what came.
@@ -105,7 +105,7 @@ pub function step(own st: Stream): Stream {
   let Ok(rest) = net.write_rest(s.sock, s.pending) else {
     return Stream { ...s, lost: true };
   };
-  return receive(Stream { ...s, connected: true, pending: rest });
+  receive(Stream { ...s, connected: true, pending: rest })
 }
 
 function receive(own st: Stream): Stream {
@@ -127,7 +127,7 @@ function receive(own st: Stream): Stream {
     }
   }
   let (rest, out, bad) = frames(inbox);
-  return Stream { ...st, inbox: if closed { [] } else { rest }, frames: out, lost: bad || closed };
+  Stream { ...st, inbox: if closed { [] } else { rest }, frames: out, lost: bad || closed }
 }
 
 // The step of a stream that may not be there.
@@ -170,7 +170,7 @@ pub function close_option(own o: Option[Stream]): Option[Stream] {
     },
     None => {}
   }
-  return None;
+  None
 }
 
 // Closes the listening socket when it is there, and gives None.
@@ -181,5 +181,5 @@ pub function close_listener(own o: Option[Socket]): Option[Socket] {
     },
     None => {}
   }
-  return None;
+  None
 }

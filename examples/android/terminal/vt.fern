@@ -154,11 +154,11 @@ function zeros(n: i32): i32[] {
   for _ in 0..n {
     out = out.append(0);
   }
-  return out;
+  out
 }
 
 pub function new(): Parser {
-  return Parser {
+  Parser {
     state: GROUND,
     need: 0,
     scalar: 0,
@@ -180,7 +180,7 @@ pub function new(): Parser {
     ops: zeros(OPS),
     nops: 0,
     next: 0,
-  };
+  }
 }
 
 // The number of a parameter, or `otherwise` when the sequence gave none.
@@ -188,40 +188,40 @@ pub function number(param: i32, otherwise: i32): i32 {
   if (param & OMITTED) != 0 {
     return otherwise;
   }
-  return param & MOST;
+  param & MOST
 }
 
 pub function is_sub(param: i32): bool {
-  return (param & SUB) != 0;
+  (param & SUB) != 0
 }
 
 pub function final_of(head: i32): u8 {
-  return (head & 0xff) as u8;
+  (head & 0xff) as u8
 }
 
 pub function marker_of(head: i32): u8 {
-  return (head >> 8 & 0xff) as u8;
+  (head >> 8 & 0xff) as u8
 }
 
 // The intermediate bytes: the first one in the low 8 bits, the second one
 // in the next 8 bits.
 pub function intermediates_of(head: i32): i32 {
-  return head >> 16 & 0xffff;
+  head >> 16 & 0xffff
 }
 
 function (own p: Parser) op2(op: i32, a: i32): Parser {
   let n = p.nops;
-  return Parser { ...p, ops: p.ops.with(n, op).with(n + 1, a), nops: n + 2 };
+  Parser { ...p, ops: p.ops.with(n, op).with(n + 1, a), nops: n + 2 }
 }
 
 function (own p: Parser) op3(op: i32, a: i32, b: i32): Parser {
   let n = p.nops;
-  return Parser { ...p, ops: p.ops.with(n, op).with(n + 1, a).with(n + 2, b), nops: n + 3 };
+  Parser { ...p, ops: p.ops.with(n, op).with(n + 1, a).with(n + 2, b), nops: n + 3 }
 }
 
 // Starts a control sequence or an escape sequence.
 function (own p: Parser) clear(): Parser {
-  return Parser { ...p, marker: 0, inter: 0, inter_count: 0, count: 0, value: -1, colon: false, started: false, stopped: 0 };
+  Parser { ...p, marker: 0, inter: 0, inter_count: 0, count: 0, value: -1, colon: false, started: false, stopped: 0 }
 }
 
 // Keeps the first two intermediate bytes. The count tells of the others.
@@ -229,12 +229,12 @@ function (own p: Parser) collect(b: i32): Parser {
   if p.inter_count >= 2 {
     return Parser { ...p, inter_count: 3 };
   }
-  return Parser { ...p, inter: p.inter | b << p.inter_count * 8, inter_count: p.inter_count + 1 };
+  Parser { ...p, inter: p.inter | b << p.inter_count * 8, inter_count: p.inter_count + 1 }
 }
 
 function (own p: Parser) digit(d: i32): Parser {
   let v = if p.value < 0 { d } else { p.value * 10 + d };
-  return Parser { ...p, value: if v > MOST { MOST } else { v }, started: true };
+  Parser { ...p, value: if v > MOST { MOST } else { v }, started: true }
 }
 
 // Ends the parameter in progress.
@@ -246,17 +246,17 @@ function (own p: Parser) push(): Parser {
   if p.colon {
     v |= SUB;
   }
-  return Parser { ...p, params: p.params.with(p.count, v), count: p.count + 1, value: -1 };
+  Parser { ...p, params: p.params.with(p.count, v), count: p.count + 1, value: -1 }
 }
 
 // A `;` or a `:` after a parameter.
 function (own p: Parser) separator(colon: bool): Parser {
   p = p.push();
-  return Parser { ...p, colon: colon, started: true };
+  Parser { ...p, colon: colon, started: true }
 }
 
 function (p: Parser) head(b: i32): i32 {
-  return b | p.marker << 8 | p.inter << 16;
+  b | p.marker << 8 | p.inter << 16
 }
 
 function (own p: Parser) esc_dispatch(b: i32): Parser {
@@ -264,7 +264,7 @@ function (own p: Parser) esc_dispatch(b: i32): Parser {
     return p;
   }
   let head = p.head(b);
-  return p.op2(OP_ESC, head);
+  p.op2(OP_ESC, head)
 }
 
 // Writes the head and the parameters of the sequence in progress.
@@ -277,31 +277,31 @@ function (own p: Parser) sequence(op: i32, b: i32): Parser {
   for k in 0..p.count {
     ops = ops.with(n + 3 + k, p.params[k]);
   }
-  return Parser { ...p, ops: ops, nops: n + 3 + p.count };
+  Parser { ...p, ops: ops, nops: n + 3 + p.count }
 }
 
 function (own p: Parser) csi_dispatch(b: i32): Parser {
   if p.inter_count > 2 {
     return p;
   }
-  return p.sequence(OP_CSI, b);
+  p.sequence(OP_CSI, b)
 }
 
 // Starts a string after the text that `ops` names.
 function (own p: Parser) string_start(): Parser {
-  return Parser { ...p, text_from: p.text.len(), too_long: false };
+  Parser { ...p, text_from: p.text.len(), too_long: false }
 }
 
 function (own p: Parser) string_byte(b: u8): Parser {
   if p.text.len() - p.text_from >= MAX_STRING {
     return Parser { ...p, too_long: true };
   }
-  return Parser { ...p, text: p.text.append(b) };
+  Parser { ...p, text: p.text.append(b) }
 }
 
 // Removes the string in progress.
 function (own p: Parser) string_drop(): Parser {
-  return Parser { ...p, text: p.text.truncate(p.text_from), stopped: 0 };
+  Parser { ...p, text: p.text.truncate(p.text_from), stopped: 0 }
 }
 
 // The end of the string of the state `state`, at BEL or ST.
@@ -319,7 +319,7 @@ function (own p: Parser) string_end(state: i32): Parser {
     let at = p.nops;
     p = Parser { ...p, ops: p.ops.with(at, from).with(at + 1, n), nops: at + 2 };
   }
-  return Parser { ...p, text_from: p.text.len(), stopped: 0 };
+  Parser { ...p, text_from: p.text.len(), stopped: 0 }
 }
 
 // Moves the string in progress to the start of `text`, and removes the
@@ -337,7 +337,7 @@ function (own p: Parser) text_kept(): Parser {
   for k in 0..n {
     text = text.with(k, text[from + k]);
   }
-  return Parser { ...p, text: text.truncate(n), text_from: 0 };
+  Parser { ...p, text: text.truncate(n), text_from: 0 }
 }
 
 // One byte of the parameters and the intermediate bytes of a CSI or of a
@@ -365,7 +365,7 @@ function (own p: Parser) control_byte(step: i32, b: i32): (Parser, i32) {
   if step == CSI_ENTRY {
     return (Parser { ...p, marker: b }, CSI_PARAM);
   }
-  return (p, CSI_IGNORE);
+  (p, CSI_IGNORE)
 }
 
 // A byte of an escape sequence. It gives the next state.
@@ -376,13 +376,13 @@ function (own p: Parser) escape_byte(state: i32, b: i32): (Parser, i32) {
   if state == ESCAPE_INTERMEDIATE {
     return (p.esc_dispatch(b), GROUND);
   }
-  return match b {
+  match b {
     0x5b => (p.clear(), CSI_ENTRY),
     0x50 => (p.clear(), DCS_ENTRY),
     0x5d => (p.string_start(), OSC_STRING),
     0x58 | 0x5e | 0x5f => (p, OTHER_STRING),
     _ => (p.esc_dispatch(b), GROUND),
-  };
+  }
 }
 
 // The first byte of a UTF-8 sequence. It gives the code point to print, or
@@ -401,7 +401,7 @@ function (own p: Parser) lead(b: i32): (Parser, i32) {
     let high = if b == 0xf4 { 0x8f } else { 0xbf };
     return (Parser { ...p, need: 3, scalar: b & 0x07, low: low, high: high }, -1);
   }
-  return (p, REPLACEMENT);
+  (p, REPLACEMENT)
 }
 
 // Prints a code point that the UTF-8 decoder gave. A C1 control does
@@ -410,7 +410,7 @@ function (own p: Parser) scalar_op(cp: i32): Parser {
   if cp >= 0x80 && cp <= 0x9f {
     return p;
   }
-  return p.op2(OP_PRINT, cp);
+  p.op2(OP_PRINT, cp)
 }
 
 // Reads `bytes` from `from`. It stops at the end of the chunk, or when
@@ -526,7 +526,7 @@ pub function (own p: Parser) parse(bytes: [u8], from: i32): Parser {
       state = GROUND;
     }
   }
-  return Parser { ...p, state: state, next: i };
+  Parser { ...p, state: state, next: i }
 }
 
 // The end of the input. A UTF-8 sequence in progress is not complete.
@@ -536,5 +536,5 @@ pub function (own p: Parser) finish(): Parser {
     p = Parser { ...p, need: 0 };
     p = p.op2(OP_PRINT, REPLACEMENT);
   }
-  return p;
+  p
 }

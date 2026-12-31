@@ -12,7 +12,7 @@ function skip_ws(s: string, pos: i32): i32 {
   while p < s.len() && (s[p] == b' ' || s[p] == b'\t') {
     p += 1;
   }
-  return p;
+  p
 }
 
 function parse_primary(s: string, pos: i32): Option[Eval] {
@@ -48,7 +48,7 @@ function parse_primary(s: string, pos: i32): Option[Eval] {
   if !saw_digit {
     return None;
   }
-  return Some(Eval { val: v, pos: p });
+  Some(Eval { val: v, pos: p })
 }
 
 function parse_unary(s: string, pos: i32): Option[Eval] {
@@ -60,7 +60,7 @@ function parse_unary(s: string, pos: i32): Option[Eval] {
   if p < s.len() && s[p] == b'+' {
     return parse_unary(s, p + 1);
   }
-  return parse_primary(s, p);
+  parse_primary(s, p)
 }
 
 function parse_power(s: string, pos: i32): Option[Eval] {
@@ -79,7 +79,7 @@ function parse_power(s: string, pos: i32): Option[Eval] {
     }
     return Some(Eval { val: result, pos: exp.pos });
   }
-  return Some(base);
+  Some(base)
 }
 
 function parse_term(s: string, pos: i32): Option[Eval] {
@@ -116,7 +116,7 @@ function parse_term(s: string, pos: i32): Option[Eval] {
     }
     p = rhs.pos;
   }
-  return Some(Eval { val: acc, pos: p });
+  Some(Eval { val: acc, pos: p })
 }
 
 function parse_expr(s: string, pos: i32): Option[Eval] {
@@ -140,7 +140,7 @@ function parse_expr(s: string, pos: i32): Option[Eval] {
     }
     p = rhs.pos;
   }
-  return Some(Eval { val: acc, pos: p });
+  Some(Eval { val: acc, pos: p })
 }
 
 function format_result(v: f64): string {
@@ -148,7 +148,7 @@ function format_result(v: f64): string {
   if t == v && v < 9e+15 && v > -9e+15 {
     return (v as i64).to_string();
   }
-  return v.to_string();
+  v.to_string()
 }
 
 function eval_line(line: string): bool {
@@ -163,7 +163,7 @@ function eval_line(line: string): bool {
     }
   }
   eprint("bc: invalid expression: " + line);
-  return false;
+  false
 }
 
 function main(): i32 {
@@ -194,5 +194,5 @@ function main(): i32 {
   if ok {
     return 0;
   }
-  return 1;
+  1
 }

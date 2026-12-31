@@ -12,13 +12,13 @@ enum Permits { ReadOnly, WriteOnly, ReadWrite }
 // __sysreg_read(name) and __sysreg_write(name, value), where the name is a
 // string literal.
 pub function intrinsic(name: string): bool {
-  return name == "__sysreg_read" || name == "__sysreg_write";
+  name == "__sysreg_read" || name == "__sysreg_write"
 }
 
 struct Arm64Reg { name: string, op0: i32, op1: i32, crn: i32, crm: i32, op2: i32, permits: Permits }
 
 function arm64_regs(): Arm64Reg[] {
-  return [
+  [
     Arm64Reg { name: "midr_el1", op0: 3, op1: 0, crn: 0, crm: 0, op2: 0, permits: ReadOnly },
     Arm64Reg { name: "mpidr_el1", op0: 3, op1: 0, crn: 0, crm: 0, op2: 5, permits: ReadOnly },
     Arm64Reg { name: "id_aa64pfr0_el1", op0: 3, op1: 0, crn: 0, crm: 4, op2: 0, permits: ReadOnly },
@@ -64,11 +64,11 @@ function arm64_regs(): Arm64Reg[] {
     Arm64Reg { name: "cntv_ctl_el0", op0: 3, op1: 3, crn: 14, crm: 3, op2: 1, permits: ReadWrite },
     Arm64Reg { name: "cntv_cval_el0", op0: 3, op1: 3, crn: 14, crm: 3, op2: 2, permits: ReadWrite },
     Arm64Reg { name: "mdscr_el1", op0: 2, op1: 0, crn: 0, crm: 2, op2: 2, permits: ReadWrite },
-  ];
+  ]
 }
 
 function arm64_pack(r: Arm64Reg): i32 {
-  return r.op0 - 2 << 14 | r.op1 << 11 | r.crn << 7 | r.crm << 3 | r.op2;
+  r.op0 - 2 << 14 | r.op1 << 11 | r.crn << 7 | r.crm << 3 | r.op2
 }
 
 // The 15-bit field that mrs and msr put at bit 5, for a register that permits
@@ -79,20 +79,20 @@ pub function arm64_encoding(name: string, access: Access): i32 {
       return if permitted(r.permits, access) { arm64_pack(r) } else { -1 };
     }
   }
-  return arm64_generic(name);
+  arm64_generic(name)
 }
 
 function permitted(p: Permits, access: Access): bool {
-  return match p {
+  match p {
     ReadOnly => match access { Read => true, Write => false },
     WriteOnly => match access { Read => false, Write => true },
     ReadWrite => true,
-  };
+  }
 }
 
 // Whether `name` is an arm64 system register.
 pub function arm64_register(name: string): bool {
-  return arm64_encoding(name, Read) >= 0 || arm64_encoding(name, Write) >= 0;
+  arm64_encoding(name, Read) >= 0 || arm64_encoding(name, Write) >= 0
 }
 
 function arm64_generic(name: string): i32 {
@@ -100,7 +100,7 @@ function arm64_generic(name: string): i32 {
   if parts.len() != 5 || !field(parts[0], "s", 2, 3) || !field(parts[1], "", 0, 7) || !field(parts[2], "c", 0, 15) || !field(parts[3], "c", 0, 15) || !field(parts[4], "", 0, 7) {
     return -1;
   }
-  return arm64_pack(Arm64Reg { name: name, op0: number(parts[0], 1), op1: number(parts[1], 0), crn: number(parts[2], 1), crm: number(parts[3], 1), op2: number(parts[4], 0), permits: ReadWrite });
+  arm64_pack(Arm64Reg { name: name, op0: number(parts[0], 1), op1: number(parts[1], 0), crn: number(parts[2], 1), crm: number(parts[3], 1), op2: number(parts[4], 0), permits: ReadWrite })
 }
 
 // Whether `part` is `prefix` and then a decimal number from lo to hi.
@@ -114,17 +114,17 @@ function field(part: string, prefix: string, lo: i32, hi: i32): bool {
     }
   }
   let n = number(part, prefix.len());
-  return n >= lo && n <= hi;
+  n >= lo && n <= hi
 }
 
 function number(part: string, from: i32): i32 {
-  return util.digits_to_i32(slice_unchecked(part, from, part.len()).to_owned());
+  util.digits_to_i32(slice_unchecked(part, from, part.len()).to_owned())
 }
 
 struct X86Msr { name: string, index: i64 }
 
 function x86_msrs(): X86Msr[] {
-  return [
+  [
     X86Msr { name: "tsc", index: 0x10i64 },
     X86Msr { name: "apic_base", index: 0x1bi64 },
     X86Msr { name: "misc_enable", index: 0x1a0i64 },
@@ -139,7 +139,7 @@ function x86_msrs(): X86Msr[] {
     X86Msr { name: "gs_base", index: 0xc0000101i64 },
     X86Msr { name: "kernel_gs_base", index: 0xc0000102i64 },
     X86Msr { name: "tsc_aux", index: 0xc0000103i64 },
-  ];
+  ]
 }
 
 // The number of an x86-64 control register, such as 3 for cr3, or -1.
@@ -147,7 +147,7 @@ pub function x86_control(name: string): i32 {
   if util.has_str(["cr0", "cr2", "cr3", "cr4", "cr8"], name) {
     return number(name, 2);
   }
-  return -1;
+  -1
 }
 
 // The index of an x86-64 model-specific register, or -1. A name of the form
@@ -169,7 +169,7 @@ pub function x86_msr(name: string): i64 {
     }
     index = index * 16i64 + d as i64;
   }
-  return index;
+  index
 }
 
 function hex_digit(b: u8): i32 {
@@ -179,11 +179,11 @@ function hex_digit(b: u8): i32 {
   if b >= b'a' && b <= b'f' {
     return (b - b'a') as i32 + 10;
   }
-  return -1;
+  -1
 }
 
 // Whether `name` is a system register of any ISA that permits `access`. The
 // backend of an ISA refuses a register of another ISA.
 pub function known(name: string, access: Access): bool {
-  return arm64_encoding(name, access) >= 0 || x86_control(name) >= 0 || x86_msr(name) >= 0i64;
+  arm64_encoding(name, access) >= 0 || x86_control(name) >= 0 || x86_msr(name) >= 0i64
 }

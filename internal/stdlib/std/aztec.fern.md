@@ -149,22 +149,22 @@ impl error.Error for AztecError {}
 impl cmp.Display for AztecError {}
 
 pub function (e: AztecError) message(): string {
-  return match e {
+  match e {
     TooLong(n) => "no symbol holds " + n.to_string() + " bytes",
     BadSize => "not the size of an Aztec Code symbol",
     Damaged => "too many errors",
     BadData => "data that the standard does not permit",
-  };
+  }
 }
 
 pub function (e: AztecError) to_string(): string {
-  return "aztec: " + e.message();
+  "aztec: " + e.message()
 }
 
 // The options of `encode`: each shape, and the error correction that the
 // standard recommends.
 pub function options(): Options {
-  return Options { shape: Any, checks: 23, reader_init: false };
+  Options { shape: Any, checks: 23, reader_init: false }
 }
 
 // The data of all the parts.
@@ -175,14 +175,14 @@ pub function (r: Reading) bytes(): u8[] {
       out = out.append(b);
     }
   }
-  return out;
+  out
 }
 
 pub function (c: Code) dark(x: i32, y: i32): bool {
   if x < 0 || y < 0 || x >= c.size || y >= c.size {
     return false;
   }
-  return c.modules[y * c.size + x];
+  c.modules[y * c.size + x]
 }
 ```
 
@@ -202,7 +202,7 @@ pub function size_of(compact: bool, layers: i32): i32 {
     return 11 + 4 * layers;
   }
   let base = 14 + 4 * layers;
-  return base + 1 + 2 * ((base / 2 - 1) / 15);
+  base + 1 + 2 * ((base / 2 - 1) / 15)
 }
 
 // The number of the layers of the symbol of `size` modules, or 0.
@@ -213,17 +213,17 @@ function layers_of(compact: bool, size: i32): i32 {
       return layers;
     }
   }
-  return 0;
+  0
 }
 
 // The number of the modules of the layers.
 function capacity(compact: bool, layers: i32): i32 {
-  return ((if compact { 88 } else { 112 }) + 16 * layers) * layers;
+  ((if compact { 88 } else { 112 }) + 16 * layers) * layers
 }
 
 // The number of the bits of a codeword.
 function word_bits(layers: i32): i32 {
-  return if layers <= 2 { 6 } else if layers <= 8 { 8 } else if layers <= 22 { 10 } else { 12 };
+  if layers <= 2 { 6 } else if layers <= 8 { 8 } else if layers <= 22 { 10 } else { 12 }
 }
 
 // The row or the column of the symbol for each row or column of the layers.
@@ -243,7 +243,7 @@ function coordinates(compact: bool, layers: i32): i32[] {
     out = out.with(half - i - 1, middle - offset - 1);
     out = out.with(half + i, middle + offset + 1);
   }
-  return out;
+  out
 }
 
 // The module of each bit of the layers.
@@ -267,7 +267,7 @@ function places(compact: bool, layers: i32): i32[] {
     }
     at += row * 8;
   }
-  return out;
+  out
 }
 
 // The module of each bit of the mode message. The message goes around the
@@ -285,7 +285,7 @@ function mode_places(compact: bool, size: i32): i32[] {
     out = out.with(3 * side - 1 - i, (c + r) * size + offset);
     out = out.with(4 * side - 1 - i, offset * size + c - r);
   }
-  return out;
+  out
 }
 
 // The modules of a symbol with no data: the finder, the orientation marks
@@ -318,7 +318,7 @@ function pattern(compact: bool, layers: i32): bool[] {
     }
     j += 16;
   }
-  return out;
+  out
 }
 ```
 
@@ -331,7 +331,7 @@ function put(own bits: bool[], value: i32, n: i32): bool[] {
   for i in 0..n {
     bits = bits.append((value >> n - 1 - i & 1) == 1);
   }
-  return bits;
+  bits
 }
 
 // The number that the `n` bits of `bits` from `at` make.
@@ -340,7 +340,7 @@ function take(bits: [bool], at: i32, n: i32): i32 {
   for i in 0..n {
     v = v << 1 | (if bits[at + i] { 1 } else { 0 });
   }
-  return v;
+  v
 }
 ```
 
@@ -355,7 +355,7 @@ Each field has the polynomial that the standard gives for it.
 // The polynomial of the field of the codewords of `w` bits. The field of
 // 4 bits is that of the mode message.
 function polynomial(w: i32): i32 {
-  return if w == 4 { 19 } else if w == 6 { 67 } else if w == 8 { 301 } else if w == 10 { 1033 } else { 4201 };
+  if w == 4 { 19 } else if w == 6 { 67 } else if w == 8 { 301 } else if w == 10 { 1033 } else { 4201 }
 }
 
 // The data codewords of `w` bits for the bits `bits`.
@@ -381,7 +381,7 @@ function words_of(bits: [bool], w: i32): i32[] {
       at += w;
     }
   }
-  return out;
+  out
 }
 
 // The bits of the first `count` codewords of `words`, or None when a
@@ -402,7 +402,7 @@ function bits_of(words: [i32], count: i32, w: i32): Option[bool[]] {
       out = put(out, word, w);
     }
   }
-  return Some(out);
+  Some(out)
 }
 ```
 
@@ -416,22 +416,22 @@ A compact symbol of 1 layer has 17 codewords at most, and a full symbol of 22 la
 <<mode message>>=
 // The number of the check symbols of a mode message.
 function mode_checks(compact: bool): i32 {
-  return if compact { 5 } else { 6 };
+  if compact { 5 } else { 6 }
 }
 
 function mode_code(compact: bool): reedsolomon.Code {
-  return reedsolomon.code(reedsolomon.field(4, polynomial(4)), mode_checks(compact), 1);
+  reedsolomon.code(reedsolomon.field(4, polynomial(4)), mode_checks(compact), 1)
 }
 
 // The most layers of a reader initialization symbol.
 function init_layers(compact: bool): i32 {
-  return if compact { 1 } else { 22 };
+  if compact { 1 } else { 22 }
 }
 
 // The bit of the number of data codewords that is 1 in the mode message of
 // a reader initialization symbol.
 function init_bit(compact: bool): i32 {
-  return if compact { 32 } else { 1024 };
+  if compact { 32 } else { 1024 }
 }
 
 // The bits of the mode message for a symbol with `data` data codewords.
@@ -447,7 +447,7 @@ function mode_bits(compact: bool, layers: i32, data: i32, init: bool): bool[] {
   for s in mode_code(compact).checks(symbols) {
     bits = put(bits, s, 4);
   }
-  return bits;
+  bits
 }
 
 // The number of layers and the number of data codewords that the mode
@@ -466,7 +466,7 @@ function mode_of(compact: bool, size: i32, modules: [bool]): Option[(i32, i32, b
   let b = good.block;
   let (layers, count) = if compact { ((b[0] >> 2) + 1, (b[0] & 3) << 4 | b[1]) } else { ((b[0] << 1 | b[1] >> 3) + 1, (b[1] & 7) << 8 | b[2] << 4 | b[3]) };
   let init = layers <= init_layers(compact) && (count & init_bit(compact)) != 0;
-  return Some((layers, (if init { count - init_bit(compact) } else { count }) + 1, init));
+  Some((layers, (if init { count - init_bit(compact) } else { count }) + 1, init))
 }
 
 // The number of the layers that the mode message of a symbol gives. `core`
@@ -478,7 +478,7 @@ pub function layers(compact: bool, core: [bool]): Option[i32] {
     return None;
   }
   let (count, _, _) = mode_of(compact, side, core)?;
-  return Some(count);
+  Some(count)
 }
 ```
 
@@ -515,7 +515,7 @@ const BINARY: i32 = 5;
 
 // The number of the bits of a code of the set `m`.
 function width(m: i32): i32 {
-  return if m == DIGIT { 4 } else { 5 };
+  if m == DIGIT { 4 } else { 5 }
 }
 
 // The characters of the codes 20 to 27 of the mixed set.
@@ -533,12 +533,12 @@ function mixed_code(c: i32): i32 {
       return 20 + i;
     }
   }
-  return -1;
+  -1
 }
 
 // The character of the code `code` of the mixed set, from 2 to 27.
 function mixed_char(code: i32): i32 {
-  return if code <= 14 { code - 1 } else if code <= 19 { code + 12 } else { MIXED_LAST[code - 20] as i32 };
+  if code <= 14 { code - 1 } else if code <= 19 { code + 12 } else { MIXED_LAST[code - 20] as i32 }
 }
 
 // The characters of the codes 27 to 30 of the punctuation set.
@@ -559,19 +559,19 @@ function punct_code(c: i32): i32 {
       return 27 + i;
     }
   }
-  return -1;
+  -1
 }
 
 function digit_code(c: i32): i32 {
   if c >= 48 && c <= 57 {
     return c - 46;
   }
-  return if c == 44 { 12 } else if c == 46 { 13 } else { -1 };
+  if c == 44 { 12 } else if c == 46 { 13 } else { -1 }
 }
 
 // The character of the code `code` of the digit set, from 2 to 13.
 function digit_char(code: i32): i32 {
-  return if code <= 11 { code + 46 } else if code == 12 { 44 } else { 46 };
+  if code <= 11 { code + 46 } else if code == 12 { 44 } else { 46 }
 }
 
 // The code of the character `c` in the set `m`, or -1.
@@ -586,7 +586,7 @@ function code_of(m: i32, c: i32): i32 {
     let first = if m == UPPER { 65 } else { 97 };
     return if c >= first && c < first + 26 { c - first + 2 } else { -1 };
   }
-  return if m == MIXED { mixed_code(c) } else { digit_code(c) };
+  if m == MIXED { mixed_code(c) } else { digit_code(c) }
 }
 
 // The code of the two characters at `i` in the punctuation set, or -1.
@@ -602,7 +602,7 @@ function pair_code(data: [u8], i: i32): i32 {
   if b != 32 {
     return -1;
   }
-  return if a == 46 { 3 } else if a == 44 { 4 } else if a == 58 { 5 } else { -1 };
+  if a == 46 { 3 } else if a == 44 { 4 } else if a == 58 { 5 } else { -1 }
 }
 
 // The sets that have a code for each byte: the bit `m` is for the set `m`.
@@ -668,7 +668,7 @@ function one(sets: i32, m: i32, after: i32): (i32, i32) {
   if (m == LOWER || m == DIGIT) && (sets >> UPPER & 1) == 1 {
     return (w + 5 + after, UPPER_SHIFT);
   }
-  return (NEVER, 0);
+  (NEVER, 0)
 }
 
 // The plan `t` with the position `i` for each set, with no latch and no
@@ -688,14 +688,14 @@ function characters(own t: i32[], i: i32, sets: i32, pair: bool): i32[] {
     }
     t = t.with(i * 10 + m, cost).with(i * 10 + 5 + m, pick);
   }
-  return t;
+  t
 }
 
 // The bits of the bytes before the position `k`, and the fewest bits from
 // `k` in the set `m`. A binary shift that ends at the position with the
 // smallest value has the fewest bits.
 function reach(t: [i32], k: i32, m: i32): i32 {
-  return 8 * k + t[k * 10 + m];
+  8 * k + t[k * 10 + m]
 }
 
 // The windows `w` with the position `k` for each set. `suffix` is the index
@@ -726,7 +726,7 @@ function slide(own w: i32[], t: [i32], suffix: i32, room: i32, k: i32, phase: i3
       w = w.with(suffix + (room + j) * 3 + m, at);
     }
   }
-  return w;
+  w
 }
 
 // The best position of the window that starts at `lo`, for the set `m`.
@@ -737,7 +737,7 @@ function end_of(w: [i32], t: [i32], suffix: i32, room: i32, lo: i32, m: i32, pha
     return a;
   }
   let b = w[suffix + (room + lo + span - 1) * 3 + m];
-  return if reach(t, a, m) <= reach(t, b, m) { a } else { b };
+  if reach(t, a, m) <= reach(t, b, m) { a } else { b }
 }
 
 // The plan `t` with the binary shifts at the position `i`, where they have
@@ -761,7 +761,7 @@ function shifts(own t: i32[], w: [i32], i: i32, sets: i32, near: i32, far: i32):
       }
     }
   }
-  return t;
+  t
 }
 
 // The plan `t` with the latches from the mixed set and from the upper set
@@ -803,7 +803,7 @@ function latches_from_upper(own t: i32[], i: i32): i32[] {
   if to_mixed >= 0 {
     t = t.with(r + MIXED, mixed).with(r + 5 + MIXED, LATCH + to_mixed);
   }
-  return t;
+  t
 }
 
 // The plan `t` with the latches from the other three sets at the position
@@ -823,7 +823,7 @@ function latches_to_upper(own t: i32[], i: i32): i32[] {
   if t[r + DIGIT] + 5 < t[r + LOWER] {
     t = t.with(r + LOWER, t[r + DIGIT] + 5).with(r + 5 + LOWER, LATCH + DIGIT);
   }
-  return t;
+  t
 }
 
 // The plan for the data: for each position and each set, the fewest bits
@@ -850,7 +850,7 @@ function plan(data: [u8]): i32[] {
     }
     i -= 1;
   }
-  return t;
+  t
 }
 
 // `bits` with a binary shift for the `len` bytes of `data` from `i`.
@@ -860,7 +860,7 @@ function put_bytes(own bits: bool[], data: [u8], i: i32, len: i32): bool[] {
   for k in 0..len {
     bits = put(bits, data[i + k] as i32, 8);
   }
-  return bits;
+  bits
 }
 
 // `bits` with the codes of the selection `p` for the characters at `i` in
@@ -877,7 +877,7 @@ function put_codes(own bits: bool[], data: [u8], i: i32, m: i32, p: i32): bool[]
   if p == UPPER_SHIFT {
     return put(put(bits, if m == LOWER { 28 } else { 15 }, w), code_of(UPPER, c), 5);
   }
-  return put(put(bits, 0, w), if p == PUNCT_SHIFT { punct_code(c) } else { pair_code(data, i) }, 5);
+  put(put(bits, 0, w), if p == PUNCT_SHIFT { punct_code(c) } else { pair_code(data, i) }, 5)
 }
 
 // The data bits of `data`: the codes with the fewest bits, from the upper
@@ -900,7 +900,7 @@ pub function data_bits(data: [u8]): bool[] {
       i += if p == PAIR || p == PUNCT_SHIFT_PAIR { 2 } else { 1 };
     }
   }
-  return bits;
+  bits
 }
 ```
 
@@ -922,7 +922,7 @@ function lay(own modules: bool[], at: [i32], from: i32, words: [i32], w: i32): b
       }
     }
   }
-  return modules;
+  modules
 }
 
 // The symbol with the data codewords `words` of `w` bits.
@@ -940,7 +940,7 @@ function symbol(compact: bool, layers: i32, words: i32[], w: i32, init: bool): C
       modules = modules.with(mode_at[i], true);
     }
   }
-  return Code { size: size, compact: compact, layers: layers, modules: modules };
+  Code { size: size, compact: compact, layers: layers, modules: modules }
 }
 
 // True when the symbol holds `data` data codewords of `w` bits with the
@@ -952,18 +952,18 @@ function holds(compact: bool, layers: i32, data: i32, w: i32, o: Options): bool 
   let total = capacity(compact, layers) / w;
   let checks = (total * o.checks.max(0) + 99) / 100 + 3;
   // The mode message of a compact symbol has 6 bits for this number.
-  return data + checks <= total && (!compact || data <= 64);
+  data + checks <= total && (!compact || data <= 64)
 }
 
 // The smallest symbol with the data `data`.
 pub function encode(data: [u8]): Result[Code, AztecError] {
-  return encode_with(data, options());
+  encode_with(data, options())
 }
 
 // The smallest symbol of the options `o` with the data `data`.
 pub function encode_with(data: [u8], o: Options): Result[Code, AztecError] {
   let made = encode_bits(data_bits(data), o);
-  return if made.is_err() { Err(TooLong(data.len())) } else { made };
+  if made.is_err() { Err(TooLong(data.len())) } else { made }
 }
 
 // The smallest symbol of the options `o` with the data bits `bits`, for a
@@ -993,7 +993,7 @@ pub function encode_bits(bits: [bool], o: Options): Result[Code, AztecError] {
       }
     }
   }
-  return Err(TooLong(bits.len()));
+  Err(TooLong(bits.len()))
 }
 ```
 
@@ -1025,26 +1025,26 @@ struct Stream {
 
 // The number of bits that stay.
 function (s: Stream) left(): i32 {
-  return s.bits.len() - s.at;
+  s.bits.len() - s.at
 }
 
 function (own s: Stream) put(c: i32): Stream {
-  return Stream { ...s, bytes: s.bytes.append(c as u8) };
+  Stream { ...s, bytes: s.bytes.append(c as u8) }
 }
 
 // The parts with the bytes that the stream has now.
 function (s: Stream) flushed(): Part[] {
-  return if s.bytes.len() > 0 { s.parts.append(Part { eci: s.eci, bytes: s.bytes }) } else { s.parts };
+  if s.bytes.len() > 0 { s.parts.append(Part { eci: s.eci, bytes: s.bytes }) } else { s.parts }
 }
 
 // The stream at its end.
 function (own s: Stream) ended(): Stream {
-  return Stream { ...s, at: s.bits.len() };
+  Stream { ...s, at: s.bits.len() }
 }
 
 // The next `n` bits as a number. The caller makes sure that they stay.
 function (s: Stream) peek(n: i32): i32 {
-  return take(s.bits, s.at, n);
+  take(s.bits, s.at, n)
 }
 
 // The stream after the bytes of a binary shift.
@@ -1068,7 +1068,7 @@ function binary(own s: Stream): Stream {
     let b = s.peek(8);
     s = Stream { ...s, at: s.at + 8 }.put(b);
   }
-  return Stream { ...s, set: s.latch };
+  Stream { ...s, set: s.latch }
 }
 
 // True when the bytes are an application indicator: one letter or two
@@ -1078,7 +1078,7 @@ function indicator(b: [u8]): bool {
     let c = b[0] as i32 | 32;
     return c >= 97 && c <= 122;
   }
-  return b.len() == 2 && b[0] >= 48u8 && b[0] <= 57u8 && b[1] >= 48u8 && b[1] <= 57u8;
+  b.len() == 2 && b[0] >= 48u8 && b[0] <= 57u8 && b[1] >= 48u8 && b[1] <= 57u8
 }
 
 // The stream after an FNC1 character.
@@ -1090,7 +1090,7 @@ function fnc1(own s: Stream): Stream {
   if first && indicator(s.bytes) {
     return Stream { ...s, fnc1: Application };
   }
-  return s.put(29);
+  s.put(29)
 }
 
 // The stream after the `n` digits of an ECI assignment.
@@ -1107,7 +1107,7 @@ function eci(own s: Stream, n: i32): Stream {
     }
     value = value * 10 + d - 2;
   }
-  return Stream { ...s, parts: s.flushed(), bytes: [], eci: value };
+  Stream { ...s, parts: s.flushed(), bytes: [], eci: value }
 }
 
 // The stream after the 3 bits of a flag and what follows them.
@@ -1120,7 +1120,7 @@ function flag(own s: Stream): Stream {
   if n == 7 {
     return Stream { ...s, bad: true };
   }
-  return if n == 0 { fnc1(s) } else { eci(s, n) };
+  if n == 0 { fnc1(s) } else { eci(s, n) }
 }
 
 // The sets that the codes 28 to 31 of the upper, the lower and the mixed
@@ -1146,7 +1146,7 @@ function control(m: i32, code: i32): i32 {
   if code < 28 {
     return -1;
   }
-  return (if m == UPPER { UPPER_CONTROL } else if m == LOWER { LOWER_CONTROL } else { MIXED_CONTROL })[code - 28];
+  (if m == UPPER { UPPER_CONTROL } else if m == LOWER { LOWER_CONTROL } else { MIXED_CONTROL })[code - 28]
 }
 
 // The stream with the characters of the code `code` of the punctuation
@@ -1161,7 +1161,7 @@ function punct(own s: Stream, code: i32): Stream {
   if code <= 20 {
     return s.put(code + 27);
   }
-  return s.put(if code <= 26 { code + 37 } else { PUNCT_LAST[code - 27] as i32 });
+  s.put(if code <= 26 { code + 37 } else { PUNCT_LAST[code - 27] as i32 })
 }
 
 // The stream with the character of the code `code` of the set `m`. The
@@ -1176,7 +1176,7 @@ function character(own s: Stream, m: i32, code: i32): Stream {
   if m == UPPER || m == LOWER {
     return s.put(code + (if m == UPPER { 63 } else { 95 }));
   }
-  return s.put(if m == DIGIT { digit_char(code) } else { mixed_char(code) });
+  s.put(if m == DIGIT { digit_char(code) } else { mixed_char(code) })
 }
 
 // The stream after one code of a character set.
@@ -1196,7 +1196,7 @@ function code(own s: Stream): Stream {
     let latch = s.latch;
     return Stream { ...character(s, m, value), set: latch };
   }
-  return Stream { ...s, latch: if to >= 8 { to - 8 } else { m }, set: to & 7 };
+  Stream { ...s, latch: if to >= 8 { to - 8 } else { m }, set: to & 7 }
 }
 
 // What the data bits `bits` hold.
@@ -1205,7 +1205,7 @@ function parse(bits: bool[]): Result[Stream, AztecError] {
   while s.left() > 0 && !s.bad {
     s = if s.set == BINARY { binary(s) } else { code(s) };
   }
-  return if s.bad { Err(BadData) } else { Ok(s) };
+  if s.bad { Err(BadData) } else { Ok(s) }
 }
 
 // The number of the bytes of the identification at the start of `b`, with
@@ -1218,12 +1218,12 @@ function id_len(b: [u8]): i32 {
   while at < b.len() && b[at] != 32u8 {
     at += 1;
   }
-  return at + 1;
+  at + 1
 }
 
 // The position in the alphabet of the upper letter at `at`, from 0, or -1.
 function letter(b: [u8], at: i32): i32 {
-  return if at < b.len() && b[at] >= 65u8 && b[at] <= 90u8 { b[at] as i32 - 65 } else { -1 };
+  if at < b.len() && b[at] >= 65u8 && b[at] <= 90u8 { b[at] as i32 - 65 } else { -1 }
 }
 
 // The header of a structured append sequence at the start of `b`, and the
@@ -1239,7 +1239,7 @@ function header(b: [u8]): Option[(Append, i32)] {
   for i in 1..at - 1 {
     id = id.append(b[i]);
   }
-  return Some((Append { index: index, total: total, id: id }, at + 2));
+  Some((Append { index: index, total: total, id: id }, at + 2))
 }
 
 // The parts `parts` with no structured append header, and the header.
@@ -1261,7 +1261,7 @@ function split(parts: Part[]): (Part[], Option[Append]) {
   for i in 1..parts.len() {
     out = out.append(parts[i]);
   }
-  return (out, Some(a));
+  (out, Some(a))
 }
 ```
 
@@ -1283,7 +1283,7 @@ function codewords(compact: bool, layers: i32, w: i32, modules: [bool]): i32[] {
     }
     words = words.with(i, word);
   }
-  return words;
+  words
 }
 
 // The reading of the symbol whose mode message gives `data` data codewords.
@@ -1304,7 +1304,7 @@ function read(compact: bool, layers: i32, data: i32, init: bool, modules: [bool]
   let s = parse(bits)?;
   let marked = bits.len() >= 10 && take(bits, 0, 5) == 29 && take(bits, 5, 5) == 29;
   let (parts, append) = if marked { split(s.flushed()) } else { (s.flushed(), None) };
-  return Ok(Reading { compact: compact, layers: layers, parts: parts, fnc1: s.fnc1, append: append, corrected: good.errors, reader_init: init });
+  Ok(Reading { compact: compact, layers: layers, parts: parts, fnc1: s.fnc1, append: append, corrected: good.errors, reader_init: init })
 }
 
 // The data of the symbol of `size` by `size` modules. `modules` holds the
@@ -1325,11 +1325,11 @@ pub function decode(size: i32, modules: [bool]): Result[Reading, AztecError] {
       }
     }
   }
-  return Err(if known { Damaged } else { BadSize });
+  Err(if known { Damaged } else { BadSize })
 }
 
 // The data of the symbol.
 pub function (c: Code) read(): Result[Reading, AztecError] {
-  return decode(c.size, c.modules);
+  decode(c.size, c.modules)
 }
 ```

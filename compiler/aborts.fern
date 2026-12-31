@@ -1,99 +1,99 @@
 pub function arr_oob(): string {
-  return "fern: array index out of range";
+  "fern: array index out of range"
 }
 
 pub function str_oob(): string {
-  return "fern: string index out of range";
+  "fern: string index out of range"
 }
 
 pub function slice_range(): string {
-  return "fern: slice range out of bounds";
+  "fern: slice range out of bounds"
 }
 
 pub function recursion_limit(): string {
-  return "fern: recursion limit";
+  "fern: recursion limit"
 }
 
 pub function stack_overflow(): string {
-  return "fern: stack overflow";
+  "fern: stack overflow"
 }
 
 pub function stack_map(): string {
-  return "fern: could not map the stack";
+  "fern: could not map the stack"
 }
 
 pub function stack_guard(): string {
-  return "fern: could not protect the stack guard";
+  "fern: could not protect the stack guard"
 }
 
 pub function signal_stack_map(): string {
-  return "fern: could not map the signal stack";
+  "fern: could not map the signal stack"
 }
 
 pub function signal_stack(): string {
-  return "fern: could not install the signal stack";
+  "fern: could not install the signal stack"
 }
 
 pub function illegal_instruction(): string {
-  return "fern: illegal instruction";
+  "fern: illegal instruction"
 }
 
 pub function bus_error(): string {
-  return "fern: bus error";
+  "fern: bus error"
 }
 
 pub function tag_mismatch(): string {
-  return "fern: memory tag mismatch";
+  "fern: memory tag mismatch"
 }
 
 pub function fault_handler(): string {
-  return "fern: could not install the fault handler";
+  "fern: could not install the fault handler"
 }
 
 pub function canary_read(): string {
-  return "fern: could not read the stack canary";
+  "fern: could not read the stack canary"
 }
 
 pub function canary(): string {
-  return "fern: stack canary mismatch";
+  "fern: stack canary mismatch"
 }
 
 pub function cfi(): string {
-  return "fern: indirect call to an address that is not a function";
+  "fern: indirect call to an address that is not a function"
 }
 
 pub function cfi_sig(): string {
-  return "fern: indirect call to a function of another signature";
+  "fern: indirect call to a function of another signature"
 }
 
 pub function relro(): string {
-  return "fern: protection of the constant data failed";
+  "fern: protection of the constant data failed"
 }
 
 pub function free_range(): string {
-  return "fern: release of memory outside the heap";
+  "fern: release of memory outside the heap"
 }
 
 pub function double_free(): string {
-  return "fern: release of memory that is already free";
+  "fern: release of memory that is already free"
 }
 
 pub function entropy(): string {
-  return "fern: entropy unavailable";
+  "fern: entropy unavailable"
 }
 
 pub function free_link(): string {
-  return "fern: corrupt free list link";
+  "fern: corrupt free list link"
 }
 
 pub function alloc_size(): string {
-  return "fern: allocation size out of range";
+  "fern: allocation size out of range"
 }
 
 pub function oom(): string {
-  return "fern: out of memory (heap arena exhausted)";
+  "fern: out of memory (heap arena exhausted)"
 }
 
 pub function map_fail(): string {
-  return "fern: could not map the heap arena (errno ";
+  "fern: could not map the heap arena (errno "
 }

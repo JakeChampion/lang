@@ -5,15 +5,15 @@ import "std/test";
 import "std/f64";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function encode(x: f64, y: f64, z: f64): Result[srgb_destination.Srgb8, srgb_destination.DestinationError] {
-  return srgb_destination.encode(matrix_eval.XYZ { x: x, y: y, z: z }, never);
+  srgb_destination.encode(matrix_eval.XYZ { x: x, y: y, z: z }, never)
 }
 
 function bytes(result: Result[srgb_destination.Srgb8, srgb_destination.DestinationError], r: i32, g: i32, b: i32): bool {
-  return match result { Ok(out) => out.r as i32 == r && out.g as i32 == g && out.b as i32 == b, _ => false };
+  match result { Ok(out) => out.r as i32 == r && out.g as i32 == g && out.b as i32 == b, _ => false }
 }
 
 // t times the sum of the selected columns, exact in binary64 for a dyadic t.
@@ -33,14 +33,14 @@ function columns(t: f64, red: bool, green: bool, blue: bool): Result[srgb_destin
     }
     xyz = xyz.with(row, t * (sum as f64) / 65536.0);
   }
-  return encode(xyz[0], xyz[1], xyz[2]);
+  encode(xyz[0], xyz[1], xyz[2])
 }
 
 function black_and_white(): test.TestOutcome {
   if !bytes(encode(0.0, 0.0, 0.0), 0, 0, 0) || !bytes(encode(-0.0, -0.0, -0.0), 0, 0, 0) {
     return test.fail("black encodes as zero bytes");
   }
-  return test.assert_true(bytes(columns(1.0, true, true, true), 255, 255, 255));
+  test.assert_true(bytes(columns(1.0, true, true, true), 255, 255, 255))
 }
 
 function gray_axis(): test.TestOutcome {
@@ -49,7 +49,7 @@ function gray_axis(): test.TestOutcome {
       return test.fail(f"gray axis at {t}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function primaries(): test.TestOutcome {
@@ -61,14 +61,14 @@ function primaries(): test.TestOutcome {
       return test.fail("secondaries map to two channels");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function clipping(): test.TestOutcome {
   if !bytes(columns(2.0, true, false, false), 255, 0, 0) || !bytes(columns(-0.5, false, true, false), 0, 0, 0) {
     return test.fail("each linear channel clips independently");
   }
-  return test.assert_true(bytes(encode(2.0, 2.0, 2.0), 255, 255, 255) && bytes(encode(-2.0, -2.0, -2.0), 0, 0, 0));
+  test.assert_true(bytes(encode(2.0, 2.0, 2.0), 255, 255, 255) && bytes(encode(-2.0, -2.0, -2.0), 0, 0, 0))
 }
 
 function admission(): test.TestOutcome {
@@ -77,13 +77,13 @@ function admission(): test.TestOutcome {
     let polls = cell_new(0);
     let result = srgb_destination.encode(matrix_eval.XYZ { x: 0.5, y: x, z: 0.5 }, (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     });
     if polls.get() != 0 || match result { Err(srgb_destination.DestinationError.Solve(actual)) => actual != error, _ => true } {
       return test.fail("input and domain errors before callbacks");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -91,13 +91,13 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let result = srgb_destination.encode(matrix_eval.XYZ { x: 0.25, y: 0.5, z: 0.75 }, (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() == stop;
+      polls.get() == stop
     });
     if polls.get() != stop || match result { Err(srgb_destination.DestinationError.Cancelled) => false, _ => true } {
       return test.fail("both cancellation polls");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 pub function main(): i32 {
@@ -108,5 +108,5 @@ pub function main(): i32 {
   runner = runner.it("ICC sRGB destination linear clip", clipping);
   runner = runner.it("ICC sRGB destination admission before callbacks", admission);
   runner = runner.it("ICC sRGB destination cooperative cancellation", cancellation);
-  return runner.finish();
+  runner.finish()
 }

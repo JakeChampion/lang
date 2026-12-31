@@ -2,16 +2,16 @@ import "std/test";
 import "./screen";
 
 function place(p: screen.Place): string {
-  return p.x.to_string() + "," + p.y.to_string() + " " + p.width.to_string() + "x" + p.height.to_string();
+  p.x.to_string() + "," + p.y.to_string() + " " + p.width.to_string() + "x" + p.height.to_string()
 }
 
 function test_fit(): test.TestOutcome {
   let got = place(screen.fit(320, 200, 1080, 2400)) + " | " + place(screen.fit(320, 200, 2400, 1080)) + " | " + place(screen.fit(320, 200, 320, 200)) + " | " + place(screen.fit(1000, 10, 50, 50)) + " | " + place(screen.fit(0, 200, 100, 100));
-  return test.assert_eq(got, "0,862 1080x675 | 336,0 1728x1080 | 0,0 320x200 | 0,24 50x1 | 0,0 0x0");
+  test.assert_eq(got, "0,862 1080x675 | 336,0 1728x1080 | 0,0 320x200 | 0,24 50x1 | 0,0 0x0")
 }
 
 function box(width: i32, height: i32): screen.Place {
-  return screen.Place { x: 0, y: 0, width: width, height: height };
+  screen.Place { x: 0, y: 0, width: width, height: height }
 }
 
 function bytes(list: [u8]): string {
@@ -19,7 +19,7 @@ function bytes(list: [u8]): string {
   for b in list {
     out += b.to_string() + " ";
   }
-  return out;
+  out
 }
 
 // Each pixel of a picture of 2 by 1 becomes 2 by 2 pixels. The bytes are
@@ -28,7 +28,7 @@ function test_a_picture_made_larger(): test.TestOutcome {
   let red = 0xFFFF0000 as u32;
   let blue = 0xFF0000FF as u32;
   let one = "255 0 0 255 255 0 0 255 0 0 255 255 0 0 255 255 ";
-  return test.assert_eq(bytes(screen.scaled([red, blue], 2, 1, box(4, 2), box(4, 2))), one + one);
+  test.assert_eq(bytes(screen.scaled([red, blue], 2, 1, box(4, 2), box(4, 2))), one + one)
 }
 
 // A picture of 4 by 2 at 2 by 1 takes one pixel of each 2 by 2 block.
@@ -37,22 +37,22 @@ function test_a_picture_made_smaller(): test.TestOutcome {
   for k in 0..8 {
     pixels = pixels.append(0xFF000000 as u32 | k as u32);
   }
-  return test.assert_eq(bytes(screen.scaled(pixels, 4, 2, box(2, 1), box(2, 1))), "0 0 5 255 0 0 7 255 ");
+  test.assert_eq(bytes(screen.scaled(pixels, 4, 2, box(2, 1), box(2, 1))), "0 0 5 255 0 0 7 255 ")
 }
 
 // The alpha of a pixel on the window is full, also for a pixel with no
 // alpha in the picture.
 function test_alpha_is_full(): test.TestOutcome {
-  return test.assert_eq(bytes(screen.scaled([0x00102030 as u32], 1, 1, box(1, 1), box(1, 1))), "16 32 48 255 ");
+  test.assert_eq(bytes(screen.scaled([0x00102030 as u32], 1, 1, box(1, 1), box(1, 1))), "16 32 48 255 ")
 }
 
 function test_a_picture_that_is_not_full(): test.TestOutcome {
   let got = screen.scaled([1u32, 2u32, 3u32], 2, 2, box(4, 4), box(4, 4)).len() + screen.scaled([1u32], 1, 1, box(0, 4), box(0, 4)).len();
-  return test.assert_eq(got, 0);
+  test.assert_eq(got, 0)
 }
 
 function view(v: screen.View): string {
-  return ((v.zoom * 100.0f32) as i32).to_string() + "% " + ((v.x * 1000.0f32) as i32).to_string() + "," + ((v.y * 1000.0f32) as i32).to_string();
+  ((v.zoom * 100.0f32) as i32).to_string() + "% " + ((v.x * 1000.0f32) as i32).to_string() + "," + ((v.y * 1000.0f32) as i32).to_string()
 }
 
 // A picture of 200 by 100 in a window of 400 by 400 is 400 by 200 at
@@ -66,7 +66,7 @@ function test_a_view_with_zoom(): test.TestOutcome {
   let large = screen.placed(200, 100, 400, 400, screen.View { zoom: 100.0f32, x: 0.5f32, y: 0.5f32 });
   let wide = screen.placed(200, 100, 400, 400, screen.View { zoom: 1.5f32, x: 0.25f32, y: 0.0f32 });
   let got = place(middle) + " | " + place(corner) + " | " + place(small) + " | " + place(large) + " | " + place(wide);
-  return test.assert_eq(got, "-200,0 800x400 | 0,0 800x400 | 0,100 400x200 | -1400,-600 3200x1600 | 0,50 600x300");
+  test.assert_eq(got, "-200,0 800x400 | 0,0 800x400 | 0,100 400x200 | -1400,-600 3200x1600 | 0,50 600x300")
 }
 
 // A pinch at the point 100, 150 of the window keeps the point of the
@@ -78,7 +78,7 @@ function test_a_pinch_keeps_its_point(): test.TestOutcome {
   let moved = twice.pinched(200, 100, 400, 400, 100.0f32, 150.0f32, 1.0f32, -50.0f32, 0.0f32);
   let back = moved.pinched(200, 100, 400, 400, 300.0f32, 300.0f32, 0.1f32, 0.0f32, 0.0f32);
   let got = place(screen.placed(200, 100, 400, 400, twice)) + " " + view(twice) + " | " + place(screen.placed(200, 100, 400, 400, moved)) + " | " + place(screen.placed(200, 100, 400, 400, back)) + " " + view(back);
-  return test.assert_eq(got, "-100,0 800x400 200% 375,500 | -150,0 800x400 | 0,100 400x200 100% 500,500");
+  test.assert_eq(got, "-100,0 800x400 200% 375,500 | -150,0 800x400 | 0,100 400x200 100% 500,500")
 }
 
 // A view that does not show the pointer moves to put it at the nearest
@@ -88,7 +88,7 @@ function test_a_view_shows_the_pointer(): test.TestOutcome {
   let same = left.showing(200, 100, 400, 400, 0.4f32, 0.5f32);
   let right = left.showing(200, 100, 400, 400, 0.75f32, 0.5f32);
   let got = place(screen.placed(200, 100, 400, 400, same)) + " | " + place(screen.placed(200, 100, 400, 400, right));
-  return test.assert_eq(got, "0,0 800x400 | -200,0 800x400");
+  test.assert_eq(got, "0,0 800x400 | -200,0 800x400")
 }
 
 // The window shows the part of a box that is in it. The bytes of a part
@@ -100,7 +100,7 @@ function test_a_part_of_a_picture(): test.TestOutcome {
   for k in 0..4 {
     pixels = pixels.append(0xFF000000 as u32 | k as u32);
   }
-  return test.assert_eq(place(part) + " | " + bytes(screen.scaled(pixels, 4, 1, p, part)), "0,1 3x1 | 0 0 1 255 0 0 1 255 0 0 2 255 ");
+  test.assert_eq(place(part) + " | " + bytes(screen.scaled(pixels, 4, 1, p, part)), "0,1 3x1 | 0 0 1 255 0 0 1 255 0 0 2 255 ")
 }
 
 // The keyboard covers the lower part of the window, and a cutout covers a
@@ -112,11 +112,11 @@ function test_the_room_of_a_window(): test.TestOutcome {
   let near = screen.placed(320, 200, r.width, r.height, screen.View { zoom: 4.0f32, x: 0.5f32, y: 0.5f32 }).in_window(r);
   let none = screen.room(100, 100, screen.Edges { left: 80, top: -5, right: 80, bottom: 200 });
   let got = place(r) + " | " + place(whole) + " | " + place(near) + " | " + place(screen.visible(near, r)) + " | " + place(none);
-  return test.assert_eq(got, "0,100 1080x1400 | 0,462 1080x675 | -1620,-550 4320x2700 | 0,100 1080x1400 | 80,0 0x0");
+  test.assert_eq(got, "0,100 1080x1400 | 0,462 1080x675 | -1620,-550 4320x2700 | 0,100 1080x1400 | 80,0 0x0")
 }
 
 function zoomed(v: screen.View): string {
-  return place(screen.placed(320, 200, 1000, 1000, v));
+  place(screen.placed(320, 200, 1000, 1000, v))
 }
 
 // A picture of 320 by 200 in a window of 1000 by 1000 with a zoom of 4 is
@@ -133,7 +133,7 @@ function test_a_push_at_the_edge(): test.TestOutcome {
   }
   let stays = if end.pushed(320, 200, 1000, 1000, 0.0f32, 500.0f32).same(end) && v.pushed(320, 200, 1000, 1000, 500.0f32, 500.0f32).same(v) { "same" } else { "moved" };
   let got = zoomed(v) + " | " + zoomed(left) + " | " + zoomed(corner) + " | " + zoomed(end) + " | " + stays;
-  return test.assert_eq(got, "-1500,-750 4000x2500 | -1476,-750 4000x2500 | -1523,-762 4000x2500 | 0,-750 4000x2500 | same");
+  test.assert_eq(got, "-1500,-750 4000x2500 | -1476,-750 4000x2500 | -1523,-762 4000x2500 | 0,-750 4000x2500 | same")
 }
 
 function main(): i32 {
@@ -149,5 +149,5 @@ function main(): i32 {
   r = r.it("a part of a picture", test_a_part_of_a_picture);
   r = r.it("the room of a window", test_the_room_of_a_window);
   r = r.it("a drag at the edge pushes the view", test_a_push_at_the_edge);
-  return r.finish();
+  r.finish()
 }

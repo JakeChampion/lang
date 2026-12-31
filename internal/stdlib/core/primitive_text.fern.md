@@ -52,7 +52,7 @@ import "core/utf8_scalar";
 ```fern
 <<1 pub(package) function __primitive_i32_to_string(n: i32): string>>=
 pub(package) function __primitive_i32_to_string(n: i32): string {
-  return int.int_to_string(n);
+  int.int_to_string(n)
 }
 ```
 
@@ -61,7 +61,7 @@ pub(package) function __primitive_i32_to_string(n: i32): string {
 ```fern
 <<2 pub(package) function __primitive_u8_to_string(n: u8): string>>=
 pub(package) function __primitive_u8_to_string(n: u8): string {
-  return int.int_to_string(n as i32);
+  int.int_to_string(n as i32)
 }
 ```
 
@@ -73,7 +73,7 @@ pub(package) function __primitive_i64_to_string(n: i64): string {
   if n < 0 as i64 {
     return int.__int_to_string_u64(0 as i64 - n, 1);
   }
-  return int.__int_to_string_u64(n, 0);
+  int.__int_to_string_u64(n, 0)
 }
 ```
 
@@ -82,7 +82,7 @@ pub(package) function __primitive_i64_to_string(n: i64): string {
 ```fern
 <<4 pub(package) function __primitive_u32_to_string(n: u32): string>>=
 pub(package) function __primitive_u32_to_string(n: u32): string {
-  return int.__int_to_string_u64(n as i64, 0);
+  int.__int_to_string_u64(n as i64, 0)
 }
 ```
 
@@ -91,7 +91,7 @@ pub(package) function __primitive_u32_to_string(n: u32): string {
 ```fern
 <<5 pub(package) function __primitive_u64_to_string(n: u64): string>>=
 pub(package) function __primitive_u64_to_string(n: u64): string {
-  return int.__int_to_string_u64(n as i64, 0);
+  int.__int_to_string_u64(n as i64, 0)
 }
 ```
 
@@ -100,7 +100,7 @@ pub(package) function __primitive_u64_to_string(n: u64): string {
 ```fern
 <<6 pub(package) function __primitive_usize_to_string(n: usize): string>>=
 pub(package) function __primitive_usize_to_string(n: usize): string {
-  return int.__int_to_string_u64(n as i64, 0);
+  int.__int_to_string_u64(n as i64, 0)
 }
 ```
 
@@ -109,7 +109,7 @@ pub(package) function __primitive_usize_to_string(n: usize): string {
 ```fern
 <<7 pub(package) function __primitive_char_to_string(c: char): string>>=
 pub(package) function __primitive_char_to_string(c: char): string {
-  return utf8_scalar.from_codepoint(c);
+  utf8_scalar.from_codepoint(c)
 }
 ```
 
@@ -118,6 +118,6 @@ pub(package) function __primitive_char_to_string(c: char): string {
 ```fern
 <<8 pub(package) function __primitive_string_to_string(s: string): string>>=
 pub(package) function __primitive_string_to_string(s: string): string {
-  return s;
+  s
 }
 ```

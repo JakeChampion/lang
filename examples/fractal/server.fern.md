@@ -76,7 +76,7 @@ struct StatsView {
 }
 
 pub function stats(instance: string, started_ms: i64, binary_bytes: i64, version: string): Stats {
-  return Stats {
+  Stats {
     instance: instance,
     started_ms: started_ms,
     binary_bytes: binary_bytes,
@@ -87,7 +87,7 @@ pub function stats(instance: string, started_ms: i64, binary_bytes: i64, version
     sockets: cell_new(0i64),
     active: cell_new(0i64),
     cancelled: cell_new([] as string[]),
-  };
+  }
 }
 ```
 
@@ -99,7 +99,7 @@ Track active work around the renderer call so cancellation and errors also relea
 ```fern
 <<Measure a render>>=
 function (state: Stats) view(now_ms: i64): StatsView {
-  return StatsView {
+  StatsView {
     instance: state.instance,
     binary_bytes: state.binary_bytes,
     render_version: state.render_version,
@@ -110,7 +110,7 @@ function (state: Stats) view(now_ms: i64): StatsView {
     sockets: state.sockets.get(),
     active: state.active.get(),
     max_zoom: fractal.MAX_ZOOM,
-  };
+  }
 }
 
 struct Rendered {
@@ -130,7 +130,7 @@ function (state: Stats) render(z: i32, x: i64, y: i64, key: Option[string]): Res
   state.tiles.set(state.tiles.get() + 1);
   state.iterations.set(state.iterations.get() + tile.iterations);
   state.render_ns.set(state.render_ns.get() + elapsed_ns);
-  return Ok(Rendered { tile: tile, elapsed_ns: elapsed_ns });
+  Ok(Rendered { tile: tile, elapsed_ns: elapsed_ns })
 }
 ```
 
@@ -156,7 +156,7 @@ pub function routes[P: platform.Platform](state: Stats, web: string, sources: so
       }
       state.cancelled.set(cancelled.append(key));
     }
-    return Ok(http.bytes(204, []).with_header("Cache-Control", "no-store"));
+    Ok(http.bytes(204, []).with_header("Cache-Control", "no-store"))
   });
   app = app.get("/ws/{version}/{session}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let version = params.param("version")?;
@@ -164,7 +164,7 @@ pub function routes[P: platform.Platform](state: Stats, web: string, sources: so
     if version != state.render_version || request_key(session_id, "1").is_err() {
       return Ok(http.not_found());
     }
-    return Ok(http.respond(websocket.accept(req, websocket.options(), session(state, session_id))));
+    Ok(http.respond(websocket.accept(req, websocket.options(), session(state, session_id))))
   });
   app = app.get("/api/config", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(http.json_of(state.view(plat.now().unix_millis())).with_header("Cache-Control", "no-store")));
   app = app.get("/api/stats", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(http.json_of(state.view(plat.now().unix_millis())).with_header("Cache-Control", "no-store")));
@@ -172,9 +172,9 @@ pub function routes[P: platform.Platform](state: Stats, web: string, sources: so
   app = app.get("/_src", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(http.redirect("/_src/")));
   app = app.get("/_src/{path...}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let path = params.param("path")?;
-    return Ok(source.serve(sources, path));
+    Ok(source.serve(sources, path))
   });
-  return app.get("/{path...}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(static.serve(req, static.dir(web), plat)));
+  app.get("/{path...}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(static.serve(req, static.dir(web), plat)))
 }
 
 function tile(state: Stats, req: HttpRequest, params: router.Params): Result[HttpResponse, dyn http.ToResponse] {
@@ -204,7 +204,7 @@ function tile(state: Stats, req: HttpRequest, params: router.Params): Result[Htt
   response = response.with_header("Server-Timing", timing(rendered));
   response = response.with_header("X-Fern-Instance", state.instance);
   response = response.with_header("X-Fern-Renderer", state.render_version);
-  return Ok(response.with_header("X-Fern-Iterations", rendered.tile.iterations.to_string()));
+  Ok(response.with_header("X-Fern-Iterations", rendered.tile.iterations.to_string()))
 }
 ```
 
@@ -216,7 +216,7 @@ Text requests carry an identifier and tile coordinates. Replies prefix PNG data 
 ```fern
 <<Handle socket requests>>=
 function session(state: Stats, session_id: string): websocket.Handlers {
-  return websocket.Handlers {
+  websocket.Handlers {
     open: (connection: websocket.Conn): () => {
       state.sockets.set(state.sockets.get() + 1);
       let sent = connection.send_text(state.view(clock.unix_millis()).to_json());
@@ -224,7 +224,7 @@ function session(state: Stats, session_id: string): websocket.Handlers {
     message: (connection: websocket.Conn, message: websocket.Message): () => on_message(state, session_id, connection, message),
     drain: (connection: websocket.Conn): () => {},
     close: (connection: websocket.Conn, code: i32, reason: string): () => { state.sockets.set(state.sockets.get() - 1); },
-  };
+  }
 }
 
 function on_message(state: Stats, session_id: string, connection: websocket.Conn, message: websocket.Message): () {
@@ -283,11 +283,11 @@ pub function parse_request(request: string): Result[TileRequest, RequestError] {
   if !request_range(id, z) || !fractal.valid(z as i32, x, y) {
     return Err(RequestError.OutOfRange);
   }
-  return Ok(TileRequest { id: id as u32, z: z as i32, x: x, y: y });
+  Ok(TileRequest { id: id as u32, z: z as i32, x: x, y: y })
 }
 
 fip function request_range(id: i64, z: i64): bool {
-  return id >= 1 && id <= 4294967295 && z >= 0 && z <= fractal.MAX_ZOOM as i64;
+  id >= 1 && id <= 4294967295 && z >= 0 && z <= fractal.MAX_ZOOM as i64
 }
 
 function answer(state: Stats, session_id: string, request: string): Result[u8[], RequestError] {
@@ -301,16 +301,16 @@ function answer(state: Stats, session_id: string, request: string): Result[u8[],
   response = binary.append_u32_be(response, (rendered.tile.compute_ns / 1000) as u32);
   response = binary.append_u32_be(response, (rendered.tile.color_ns / 1000) as u32);
   response = binary.append_u32_be(response, (rendered.tile.png_ns / 1000) as u32);
-  return Ok(binary.append_bytes(response, rendered.tile.png));
+  Ok(binary.append_bytes(response, rendered.tile.png))
 }
 
 function request_integer(text: string, field: string): Result[i64, RequestError] {
-  return text.parse[i64]().map_err((error: number_parse.ParseNumberError): RequestError => InvalidNumber(field, error));
+  text.parse[i64]().map_err((error: number_parse.ParseNumberError): RequestError => InvalidNumber(field, error))
 }
 
 function coordinate(params: router.Params, name: string): Result[i64, http.HttpError] {
   let text = params.param(name)?;
-  return text.parse[i64]().map_err((error: number_parse.ParseNumberError): http.HttpError => http.fail(400, f"path parameter {name} is not an integer"));
+  text.parse[i64]().map_err((error: number_parse.ParseNumberError): http.HttpError => http.fail(400, f"path parameter {name} is not an integer"))
 }
 
 pub enum TokenError { InvalidSession, InvalidID(number_parse.ParseNumberError), InvalidIDRange }
@@ -337,7 +337,7 @@ pub function request_key(session_id: string, id: string): Result[string, TokenEr
   if value < 1 || value > 4294967295 {
     return Err(InvalidIDRange);
   }
-  return Ok(f"{session_id}:{value}");
+  Ok(f"{session_id}:{value}")
 }
 
 function forget_cancel(state: Stats, key: Option[string]): () {
@@ -357,7 +357,7 @@ function request_stopped(state: Stats, key: Option[string], next_yield: Cell[i64
   if let Some(token) = key {
     return state.cancelled.get().contains(token);
   }
-  return false;
+  false
 }
 ```
 
@@ -369,17 +369,17 @@ The executable hash gives tile URLs a stable build identity.
 ```fern
 <<Report work and identify the binary>>=
 function render_http_error(error: fractal.RenderError): http.HttpError {
-  return match error { fractal.RenderError.Cancelled => http.fail(499, "tile request cancelled"), _ => http.fail(500, "tile renderer failed") };
+  match error { fractal.RenderError.Cancelled => http.fail(499, "tile request cancelled"), _ => http.fail(500, "tile renderer failed") }
 }
 
 function timing(rendered: Rendered): string {
-  return f"render;dur={millis(rendered.elapsed_ns)}, compute;dur={millis(rendered.tile.compute_ns)}, color;dur={millis(rendered.tile.color_ns)}, png;dur={millis(rendered.tile.png_ns)}";
+  f"render;dur={millis(rendered.elapsed_ns)}, compute;dur={millis(rendered.tile.compute_ns)}, color;dur={millis(rendered.tile.color_ns)}, png;dur={millis(rendered.tile.png_ns)}"
 }
 
 function millis(nanoseconds: i64): string {
   let microseconds = nanoseconds / 1000;
   let fraction = (1000 + microseconds % 1000).to_string();
-  return f"{microseconds / 1000}.{fraction.drop(1)}";
+  f"{microseconds / 1000}.{fraction.drop(1)}"
 }
 
 function hex6(value: i32): string {
@@ -389,7 +389,7 @@ function hex6(value: i32): string {
     let digit = value >> 20 - 4 * index & 15;
     result += digits.drop(digit).take(1);
   }
-  return result;
+  result
 }
 
 function own_binary(): (i64, string) {
@@ -408,7 +408,7 @@ function own_binary(): (i64, string) {
       text += source;
     }
   }
-  return (0, hex.encode(crypto.sha256(text.as_bytes())).take(24));
+  (0, hex.encode(crypto.sha256(text.as_bytes())).take(24))
 }
 
 // The standalone entry also mounts the app at the showcase path.
@@ -434,9 +434,9 @@ pub function mounted_routes[P: platform.Platform](state: Stats, web: string, sou
         response = response.with_header("Location", "/fractal" + location);
       }
     }
-    return Ok(response);
+    Ok(response)
   });
-  return app.route("/{path...}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(inner.handle(req, plat)));
+  app.route("/{path...}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(inner.handle(req, plat)))
 }
 
 function main(): i32 {

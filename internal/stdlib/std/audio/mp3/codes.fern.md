@@ -31,7 +31,7 @@ const CAPACITY: i32[] = [1, 2, 2, 3, 3, 5, 5, 5, 7, 7, 7, 15, 15];
 
 // Tables 16 through 23 share the tree of table 16, and tables 24 through 31 share the tree of table 24.
 function tree(table: i32): i32 {
-  return if table >= 24 { 24 } else if table >= 16 { 16 } else { table };
+  if table >= 24 { 24 } else if table >= 16 { 16 } else { table }
 }
 
 function walk(own c: Codes, table: i32, base: i32, width: i32, prefix: i32, size: i32): Codes {
@@ -48,7 +48,7 @@ function walk(own c: Codes, table: i32, base: i32, width: i32, prefix: i32, size
       }
     }
   }
-  return c;
+  c
 }
 
 pub function codes(): Codes {
@@ -71,13 +71,13 @@ pub function codes(): Codes {
       c = Codes { ...c, quad_code: c.quad_code.with(quad, s >> 8 - n), quad_length: c.quad_length.with(quad, n) };
     }
   }
-  return c;
+  c
 }
 
 function pair_cost(c: Codes, table: i32, x: i32, y: i32): i32 {
   let ex = if x > 15 { 15 } else { x };
   let ey = if y > 15 { 15 } else { y };
-  return c.length[tree(table) * 256 + ex * 16 + ey] + (if x != 0 { 1 } else { 0 }) + (if y != 0 { 1 } else { 0 });
+  c.length[tree(table) * 256 + ex * 16 + ey] + (if x != 0 { 1 } else { 0 }) + (if y != 0 { 1 } else { 0 })
 }
 
 function linbits_for(family: i32, largest: i32): i32 {
@@ -86,7 +86,7 @@ function linbits_for(family: i32, largest: i32): i32 {
       return t;
     }
   }
-  return 0;
+  0
 }
 
 // Segment s is band s of `bounds`, cut at the end of the big values.
@@ -101,7 +101,7 @@ function segment_cost(c: Codes, ix: [i32], table: i32, from: i32, stop: i32): i3
     sum += pair_cost(c, table, ix[i], ix[i + 1]);
     i += 2;
   }
-  return sum;
+  sum
 }
 
 // The largest magnitude of lines `from` through `stop - 1`, and the count of lines that need an escape.
@@ -116,7 +116,7 @@ function segment_range(ix: [i32], from: i32, stop: i32): (i32, i32) {
       escape += 1;
     }
   }
-  return (top, escape);
+  (top, escape)
 }
 
 function costs(c: Codes, ix: [i32], bounds: [i32], end: i32): Costs {
@@ -138,7 +138,7 @@ function costs(c: Codes, ix: [i32], bounds: [i32], end: i32): Costs {
       prefix = prefix.with(row * 23 + s + 1, prefix[row * 23 + s] + sum);
     }
   }
-  return Costs { prefix: prefix, escapes: escapes, largest: largest, segments: segments };
+  Costs { prefix: prefix, escapes: escapes, largest: largest, segments: segments }
 }
 
 function largest(k: Costs, a: i32, b: i32): i32 {
@@ -148,7 +148,7 @@ function largest(k: Costs, a: i32, b: i32): i32 {
       top = k.largest[s];
     }
   }
-  return top;
+  top
 }
 
 // The least cost of segments a through b - 1, and the table that gives it.
@@ -178,11 +178,11 @@ function region(k: Costs, a: i32, b: i32): (i32, i32) {
       }
     }
   }
-  return (best, table);
+  (best, table)
 }
 
 function smaller(a: i32, b: i32): i32 {
-  return if a < b { a } else { b };
+  if a < b { a } else { b }
 }
 
 // Each region split is a count of bands in region 0 and region 1 of the side info.
@@ -247,7 +247,7 @@ pub function plan(c: Codes, ix: [i32], bounds: [i32]): Plan {
       break;
     }
   }
-  return best;
+  best
 }
 
 pub struct Bits { data: u8[], pos: i32 }
@@ -263,7 +263,7 @@ pub function (own b: Bits) put(value: i32, count: i32): Bits {
     left -= take;
     pos += take;
   }
-  return Bits { data: data, pos: pos };
+  Bits { data: data, pos: pos }
 }
 
 function value(own b: Bits, magnitude: i32, negative: bool, linbits: i32): Bits {
@@ -273,7 +273,7 @@ function value(own b: Bits, magnitude: i32, negative: bool, linbits: i32): Bits 
   if magnitude != 0 {
     b = b.put(if negative { 1 } else { 0 }, 1);
   }
-  return b;
+  b
 }
 
 // `negative` holds one sign for each of the 576 lines.
@@ -306,6 +306,6 @@ pub function write(c: Codes, own b: Bits, ix: [i32], negative: [bool], p: Plan, 
     }
     i += 4;
   }
-  return b;
+  b
 }
 ```

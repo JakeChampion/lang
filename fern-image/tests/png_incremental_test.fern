@@ -9,7 +9,7 @@ import "./fixtures/png_incremental" as wide;
 import "std/test";
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -21,13 +21,13 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function collect(data: [u8], first: i32, count: i32): Result[png.RowFold[pixels.Image[]], png.RowError[string]] {
   let rows: pixels.Image[] = [];
   let consume = (value: pixels.Image[], row: pixels.Image): Result[pixels.Image[], string] => Ok(value.append(row));
-  return png.fold_incremental_rows(data, first, count, pixels.default_limits(), png.default_row_limits(), never_cancel, rows, consume);
+  png.fold_incremental_rows(data, first, count, pixels.default_limits(), png.default_row_limits(), never_cancel, rows, consume)
 }
 
 function goldens(): test.TestOutcome {
@@ -59,7 +59,7 @@ function goldens(): test.TestOutcome {
       return test.fail("golden bytes");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function admission(): test.TestOutcome {
@@ -89,7 +89,7 @@ function admission(): test.TestOutcome {
   }
   let consume = (n: i32, _row: pixels.Image): Result[i32, string] => Ok(n + 1);
   let selected = match png.fold_incremental_rows(data, 0, 1, pixels.default_limits(), png.RowLimits { ...limits, max_row_work: 106i64 }, never_cancel, 0, consume) { Ok(v) => v.value == 1 && v.plan.row_work == 106i64, _ => false };
-  return test.assert_true(good && selected);
+  test.assert_true(good && selected)
 }
 
 function history_budget(): test.TestOutcome {
@@ -112,15 +112,15 @@ function history_budget(): test.TestOutcome {
   };
   let short = png.RowLimits { ...exact, max_payload_bytes: plan.payload_bytes - 1i64 };
   let denied = match png.open_incremental_rows(small, pixels_limit, short, never_cancel) { Err(png.DecoderBudget) => true, _ => false };
-  return test.assert_true(denied && last.data.len() == 189 && small.len() == large.len()
-    && full.row_scratch_bytes == plan.row_scratch_bytes && full.payload_bytes - plan.payload_bytes == 32256i64);
+  test.assert_true(denied && last.data.len() == 189 && small.len() == large.len()
+    && full.row_scratch_bytes == plan.row_scratch_bytes && full.payload_bytes - plan.payload_bytes == 32256i64)
 }
 
 function malformed(): test.TestOutcome {
   let calls = cell_new(0);
   let consume = (n: i32, _row: pixels.Image): Result[i32, string] => {
     calls.set(calls.get() + 1);
-    return Ok(n + 1);
+    Ok(n + 1)
   };
   for data in [fixtures.bad_final_filter(), fixtures.bad_filter(), fixtures.short_scanline(), fixtures.compressed_trailing(), fixtures.unsupported(), fixtures.transparency(), wide.bad_filter_and_checksum()] {
     let expected = match png.decode(data, pixels.default_limits()) { Err(e) => e, _ => { return test.fail("negative fixture"); } };
@@ -130,7 +130,7 @@ function malformed(): test.TestOutcome {
     }
   }
   let priority = match png.open_incremental_rows(wide.bad_filter_and_checksum(), pixels.default_limits(), png.default_row_limits(), never_cancel) { Err(png.DecoderCodec(png.Compressed)) => true, _ => false };
-  return test.assert_true(priority && calls.get() == 0);
+  test.assert_true(priority && calls.get() == 0)
 }
 
 function graph_rows(graph: pipeline.Graph, cache: i32, fused: bool): Result[pixels.Image[], pipeline.RowFailure[string]] {
@@ -138,7 +138,7 @@ function graph_rows(graph: pipeline.Graph, cache: i32, fused: bool): Result[pixe
   let rows: pixels.Image[] = [];
   let consume = (value: pixels.Image[], row: pixels.Image): Result[pixels.Image[], string] => Ok(value.append(row));
   let folded = if fused { pipeline.fold_rows_fused(graph, 0, meta.height, pipeline.default_limits(), cache, never_cancel, rows, consume) } else { pipeline.fold_rows(graph, 0, meta.height, pipeline.default_limits(), cache, never_cancel, rows, consume) };
-  return match folded { Ok(v) => Ok(v.value), Err(e) => Err(e) };
+  match folded { Ok(v) => Ok(v.value), Err(e) => Err(e) }
 }
 
 function graph_goldens(): test.TestOutcome {
@@ -185,7 +185,7 @@ function graph_goldens(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function wide_rows(): test.TestOutcome {
@@ -205,7 +205,7 @@ function wide_rows(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function ownership_reentry(): test.TestOutcome {
@@ -224,7 +224,7 @@ function ownership_reentry(): test.TestOutcome {
       entered.set(true);
       denied.set(match decoder.read(0, never_cancel) { Err(png.DecoderAccess) => true, _ => false });
     }
-    return false;
+    false
   };
   let Ok(first) = decoder.read(0, cancel) else {
     return test.fail("outer read");
@@ -249,7 +249,7 @@ function ownership_reentry(): test.TestOutcome {
       return test.fail("captured input");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function cancellation(): test.TestOutcome {
@@ -257,7 +257,7 @@ function cancellation(): test.TestOutcome {
   let polls = cell_new(0);
   let count = (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   };
   let consume = (n: i32, _row: pixels.Image): Result[i32, string] => Ok(n + 1);
   let measured = match png.fold_incremental_rows(input, 0, 2, pixels.default_limits(), png.default_row_limits(), count, 0, consume) { Ok(v) => v.value == 2, _ => false };
@@ -269,7 +269,7 @@ function cancellation(): test.TestOutcome {
     polls.set(0);
     let cancel = (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() >= stop;
+      polls.get() >= stop
     };
     let rejected = match png.fold_incremental_rows(input, 0, 2, pixels.default_limits(), png.default_row_limits(), cancel, 0, consume) { Err(png.RowCancelled) => true, _ => false };
     if !rejected {
@@ -282,7 +282,7 @@ function cancellation(): test.TestOutcome {
   let cancel = (): bool => true;
   let initial = match decoder.read(0, cancel) { Err(png.DecoderCancelled) => true, _ => false };
   let terminal = match decoder.read(0, never_cancel) { Err(png.DecoderCancelled) => true, _ => false };
-  return test.assert_true(initial && terminal);
+  test.assert_true(initial && terminal)
 }
 
 function consumer_failure(): test.TestOutcome {
@@ -290,7 +290,7 @@ function consumer_failure(): test.TestOutcome {
   let consume = (value: string, _row: pixels.Image): Result[string, string] => Err(value + "-stop");
   let rejected = match png.fold_incremental_rows(input, 0, 2, pixels.default_limits(), png.default_row_limits(), never_cancel, "heap", consume) { Err(png.RowConsumer(e)) => e == "heap-stop", _ => false };
   let fresh = match collect(input, 0, 2) { Ok(v) => v.value.len() == 2, _ => false };
-  return test.assert_true(rejected && fresh);
+  test.assert_true(rejected && fresh)
 }
 
 function wide_cancellation(): test.TestOutcome {
@@ -298,7 +298,7 @@ function wide_cancellation(): test.TestOutcome {
   let polls = cell_new(0);
   let count = (): bool => {
     polls.set(polls.get() + 1);
-    return false;
+    false
   };
   let Ok(decoder) = png.open_incremental_rows(input, pixels.default_limits(), png.default_row_limits(), count) else {
     return test.fail("wide session");
@@ -317,14 +317,14 @@ function wide_cancellation(): test.TestOutcome {
     polls.set(0);
     let cancel = (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() >= setup + offset;
+      polls.get() >= setup + offset
     };
     let rejected = match png.fold_incremental_rows(input, 0, 1, pixels.default_limits(), png.default_row_limits(), cancel, 0, consume) { Err(png.RowCancelled) => true, _ => false };
     if !rejected {
       return test.fail("partial wide row cancellation");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function graph_admission(): test.TestOutcome {
@@ -347,7 +347,7 @@ function graph_admission(): test.TestOutcome {
   };
   let before_open = match pipeline.fold_rows(invalid, 0, 1, pipeline.default_limits(), 0, never_cancel, 0, consume) { Err(pipeline.GraphFailure(pipeline.Budget)) => true, _ => false };
   let after_open = match pipeline.fold_rows(invalid, 0, 1, pipeline.default_limits(), 12, never_cancel, 0, consume) { Err(pipeline.GraphFailure(pipeline.ProviderFailure(e))) => e == "PNG Scanline", _ => false };
-  return test.assert_true(scratch && setup && cache && exact && memory && work && short_cache && before_open && after_open);
+  test.assert_true(scratch && setup && cache && exact && memory && work && short_cache && before_open && after_open)
 }
 
 function main(): i32 {
@@ -363,5 +363,5 @@ function main(): i32 {
   r = r.it("consumer heap errors release the decoder", consumer_failure);
   r = r.it("cancellation during chunked wide row output", wide_cancellation);
   r = r.it("graph admission includes codec storage, scratch, setup, and cache", graph_admission);
-  return r.finish();
+  r.finish()
 }

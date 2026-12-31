@@ -7,7 +7,7 @@ import "video_ivf_vectors";
 import "video_ivf_input_check" as check;
 
 function fixture(): u8[] {
-  return match hex.decode(video_ivf_vectors.vectors()[0].bytes) { Ok(value) => value, _ => [] };
+  match hex.decode(video_ivf_vectors.vectors()[0].bytes) { Ok(value) => value, _ => [] }
 }
 
 function word(bytes: [u8], at: i32, value: u64, width: i32): u8[] {
@@ -15,11 +15,11 @@ function word(bytes: [u8], at: i32, value: u64, width: i32): u8[] {
   for i in 0..width {
     output = output.with(at + i, (value >> (8 * i) as u64) as u8);
   }
-  return output;
+  output
 }
 
 function truncated(bytes: [u8]): bool {
-  return match check.run(check.copy(bytes), 3, input.default_limits()) { Err(input.ReadVideo(frame.Truncated)) => true, _ => false };
+  match check.run(check.copy(bytes), 3, input.default_limits()) { Err(input.ReadVideo(frame.Truncated)) => true, _ => false }
 }
 
 function prefixes(): test.TestOutcome {
@@ -43,7 +43,7 @@ function prefixes(): test.TestOutcome {
   if empty.packets.len() != 0 {
     return test.fail("advisory frame count at EOF");
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
@@ -74,7 +74,7 @@ function malformed(): test.TestOutcome {
       return test.fail("invalid IVF header");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -96,7 +96,7 @@ function budgets(): test.TestOutcome {
       return test.fail("configured limit");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function exact_budgets(): test.TestOutcome {
@@ -118,7 +118,7 @@ function exact_budgets(): test.TestOutcome {
   if let Err(input.ReadVideo(frame.Limit)) = check.run(bytes, 3, input.Limits { ...limits, max_operations: first.calls - 1 }) {} else {
     return test.fail("one fewer source operation");
   }
-  return test.pass();
+  test.pass()
 }
 
 function callbacks(): test.TestOutcome {
@@ -137,17 +137,17 @@ function callbacks(): test.TestOutcome {
     for _ in 0..count + 1 {
       bytes = bytes.append(0);
     }
-    return Ok(bytes);
+    Ok(bytes)
   };
   if let Err(input.ReadVideo(frame.Limit)) = next.step_with(oversized) {} else {
     return test.fail("oversized callback result");
   }
-  return test.pass();
+  test.pass()
 }
 
 function shifted_step(own stream: input.Stream, offset: i64, read: (i32) => Result[u8[], IoError]): Result[input.Step, input.ReadError] {
   stream = input.Stream { ...stream, offset: offset };
-  return stream.step_with(read);
+  stream.step_with(read)
 }
 
 function large_offsets(): test.TestOutcome {
@@ -180,7 +180,7 @@ function large_offsets(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function advisory(): test.TestOutcome {
@@ -192,7 +192,7 @@ function advisory(): test.TestOutcome {
   if result.packets.len() != 6 || result.packets[0].timestamp != 18446744073709551615u64 || result.packets[1].timestamp != 1u64 {
     return test.fail("timestamp width and order");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -204,5 +204,5 @@ function main(): i32 {
   runner = runner.it("I/O errors and oversized callback results", callbacks);
   runner = runner.it("64-bit source offsets and extent overflow", large_offsets);
   runner = runner.it("advisory counts and unordered full-width timestamps", advisory);
-  return runner.finish();
+  runner.finish()
 }

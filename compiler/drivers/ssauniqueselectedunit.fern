@@ -29,7 +29,7 @@ function change(text: string, old: string, replacement: string): string {
   for i in 1..parts.len() {
     out = out + replacement + parts[i];
   }
-  return out;
+  out
 }
 
 function renamed(row: ssaprepare.Emitted, name: string): ssaprepare.Emitted {
@@ -38,7 +38,7 @@ function renamed(row: ssaprepare.Emitted, name: string): ssaprepare.Emitted {
   let new_label = asmcore.sanitize_label(name);
   let text = change(change(row.assembly, "__fn_" + old_label, "__fn_" + new_label), ".Lssa_" + old_label + "_", ".Lssa_" + new_label + "_");
   let formed = ssa.Formed { ...row.body.formed, f: ssa.SFunc { ...f, name: name } };
-  return ssaprepare.Emitted { ...row, label_name: name, assembly: text, body: ssaprepare.Body { ...row.body, formed: formed } };
+  ssaprepare.Emitted { ...row, label_name: name, assembly: text, body: ssaprepare.Body { ...row.body, formed: formed } }
 }
 
 function collection(out: ssaprepare.Output): () {

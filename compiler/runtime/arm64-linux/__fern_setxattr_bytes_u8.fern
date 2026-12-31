@@ -29,5 +29,5 @@ function __fern_setxattr_bytes_u8(path: string, name: string, value: i32[]): Res
   if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
-  return Ok(());
+  Ok(())
 }

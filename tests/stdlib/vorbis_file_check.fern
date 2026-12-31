@@ -7,7 +7,7 @@ import "aac_kernel_check" as ref;
 pub struct Progress { link: i32, position: i32, sample: i32, tags: i32, ended: i32 }
 
 pub function create(): Progress {
-  return Progress { link: -1, position: 0, sample: 0, tags: 0, ended: 0 };
+  Progress { link: -1, position: 0, sample: 0, tags: 0, ended: 0 }
 }
 
 pub function event(value: vorbisfile.Event, formats: [u8], expected: [u8], progress: Progress): Result[Progress, string] {
@@ -50,14 +50,14 @@ pub function event(value: vorbisfile.Event, formats: [u8], expected: [u8], progr
       ended += 1;
     }
   }
-  return Ok(Progress { link: link, position: position, sample: sample, tags: tags, ended: ended });
+  Ok(Progress { link: link, position: position, sample: sample, tags: tags, ended: ended })
 }
 
 pub function finish(progress: Progress, formats: [u8], expected: [u8]): Result[(), string] {
   if progress.tags != progress.ended || progress.ended != formats.len() / 12 || progress.sample * 4 != expected.len() {
     return Err("incomplete stream events");
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function run(encoded: [u8], formats: [u8], expected: [u8], chunk: i32): Result[(), string] {
@@ -93,5 +93,5 @@ pub function run(encoded: [u8], formats: [u8], expected: [u8], chunk: i32): Resu
       return Err(e.message());
     }
   }
-  return finish(progress, formats, expected);
+  finish(progress, formats, expected)
 }

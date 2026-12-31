@@ -45,7 +45,7 @@ function app_main_entry(): usize;
 // Handler gives it each command, and the ExoPlayer gives it each event.
 @jni("dev.fern.plex.Exo extends java.util.concurrent.atomic.AtomicReference implements android.os.Handler$Callback, androidx.media3.common.Player$Listener", "boolean handleMessage(android.os.Message)")
 pub function on_message(env: jni.Env, thiz: usize, msg: usize): u8 {
-  return exoplayer.handle(env, thiz, msg);
+  exoplayer.handle(env, thiz, msg)
 }
 
 @jni("dev.fern.plex.Exo", "void onEvents(androidx.media3.common.Player, androidx.media3.common.Player$Events)")
@@ -100,7 +100,7 @@ pub function controls_play_from(env: jni.Env, thiz: usize, id: usize, extras: us
 // app while no window shows.
 @jni("dev.fern.plex.Browse extends android.service.media.MediaBrowserService", "android.service.media.MediaBrowserService$BrowserRoot onGetRoot(java.lang.String, int, android.os.Bundle)")
 pub function browse_root(env: jni.Env, thiz: usize, client: usize, uid: i32, hints: usize): usize {
-  return browse.root(env, thiz, app_main_entry());
+  browse.root(env, thiz, app_main_entry())
 }
 
 @jni("dev.fern.plex.Browse", "void onLoadChildren(java.lang.String, android.service.media.MediaBrowserService$Result)")
@@ -122,12 +122,12 @@ pub function focus_change(env: jni.Env, thiz: usize, change: i32): () {
 
 @jni("dev.fern.plex.Playing extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
 pub function playing_bind(env: jni.Env, thiz: usize, intent: usize): usize {
-  return 0 as usize;
+  0 as usize
 }
 
 @jni("dev.fern.plex.Playing", "int onStartCommand(android.content.Intent, int, int)")
 pub function playing_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
-  return service.command(env, thiz, intent, service.Notice { channel: "plex", channel_name: "Playback", title: "Fern for Plex", text: "Music plays.", action: "", stop: "", unlock: false });
+  service.command(env, thiz, intent, service.Notice { channel: "plex", channel_name: "Playback", title: "Fern for Plex", text: "Music plays.", action: "", stop: "", unlock: false })
 }
 
 const SERVICE: string = "dev.fern.plex.Playing";
@@ -143,7 +143,7 @@ function take_focus(ctx: usize, media: Media): bool {
   let Some(f) = media.focus else {
     return true;
   };
-  return focus.request(ctx, f);
+  focus.request(ctx, f)
 }
 
 function drop_focus(ctx: usize, media: Media): () {
@@ -204,14 +204,14 @@ function ask_notifications(ctx: usize): () {
 }
 
 function mono_ms(): i64 {
-  return clock.monotonic_nanos() / 1000000i64;
+  clock.monotonic_nanos() / 1000000i64
 }
 
 function read_text(path: string): string {
   if let Ok(b) = read_file_bytes(path) {
     return unsafe { string_from_bytes_unchecked(b) };
   }
-  return "";
+  ""
 }
 
 function write_text(path: string, text: string): () {
@@ -246,18 +246,18 @@ function send_all(rs: plex.Request[]): plex.Reply[] {
   for r in rs {
     out = out.append(send_one(r));
   }
-  return out;
+  out
 }
 
 function fetch_all(rs: plex.Request[]): worker.Worker[plex.Reply[]] {
-  return worker.spawn((): plex.Reply[] => send_all(rs));
+  worker.spawn((): plex.Reply[] => send_all(rs))
 }
 
 // Sends the requests for images. An image that `dir` holds comes from
 // there, and a new one goes there. Android deletes the files of its cache
 // directory when storage runs low.
 function fetch_images(dir: string, rs: plex.Request[]): worker.Worker[plex.Reply[]] {
-  return worker.spawn((): plex.Reply[] => cached_all(dir, rs));
+  worker.spawn((): plex.Reply[] => cached_all(dir, rs))
 }
 
 function cached_all(dir: string, rs: plex.Request[]): plex.Reply[] {
@@ -281,17 +281,17 @@ function cached_all(dir: string, rs: plex.Request[]): plex.Reply[] {
       out = out.append(reply);
     }
   }
-  return out;
+  out
 }
 
 function window_size(window: usize): (i32, i32) {
   let w = android.Window { ptr: window };
-  return (w.width(), w.height());
+  (w.width(), w.height())
 }
 
 function lock(window: usize): draw.Frame {
   let w = android.Window { ptr: window };
-  return w.lock();
+  w.lock()
 }
 
 // The MIME types that the decoders of the phone take, and the types that
@@ -313,7 +313,7 @@ function decoders(ctx: usize): string[] {
   }
   let passthrough = exoplayer.passthrough_types(ctx).filter((t: string): bool => !types.contains(t));
   log.info("plex: decoders " + types.join(" ") + ", passthrough " + passthrough.join(" "));
-  return types.concat(passthrough);
+  types.concat(passthrough)
 }
 
 // The GPU side of the app: a painter on a GL context, which draws each
@@ -331,7 +331,7 @@ function new_gpu(): Option[Gpu] {
   };
   let (on, t) = c.external();
   let pt = painter.on_canvas(painter.new(text.from_faces([], [])), Some(on));
-  return Some(Gpu { painter: pt, texture: t, target: None, window: 0 as usize, shown_ns: -1i64, matrix: [], held: false, w: 0, h: 0, overlaid: false });
+  Some(Gpu { painter: pt, texture: t, target: None, window: 0 as usize, shown_ns: -1i64, matrix: [], held: false, w: 0, h: 0, overlaid: false })
 }
 
 // Puts the painter on the window. False when the phone has no OpenGL ES 2,
@@ -347,7 +347,7 @@ function attach_gpu(gpu: Cell[Option[Gpu]], window: usize): bool {
   };
   let on = painter.attach(g.painter, window);
   gpu.set(Some(Gpu { ...g, painter: on, window: window, w: 0, h: 0 }));
-  return painter.attached(on);
+  painter.attached(on)
 }
 
 function detach_gpu(gpu: Cell[Option[Gpu]]): () {
@@ -401,7 +401,7 @@ function present(ctx: usize, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window
   };
   let pt = painter.present_over(painter.with_size(g.painter, ww, wh), passes, draw.rgb(0, 0, 0), under);
   gpu.set(Some(Gpu { ...g, painter: pt, shown_ns: time, matrix: matrix, held: held, w: ww, h: wh, overlaid: nodes.len() > 0 }));
-  return true;
+  true
 }
 
 // Puts the video on the window. With external textures, the player draws
@@ -435,7 +435,7 @@ function show_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option
     gpu.set(Some(Gpu { ...g, painter: painter.detach(g.painter) }));
   }
   log.warn("plex: no video texture, so the video fills the window");
-  return exoplayer.show(ctx, p, android.Window { ptr: window });
+  exoplayer.show(ctx, p, android.Window { ptr: window })
 }
 
 // Pauses the video. On a texture the player keeps its surface: a player
@@ -494,7 +494,7 @@ function browse_connect(ctx: usize, media: Media, svc: browse.Service): () {
 
 function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Cell[Option[Gpu]], media: Media): control.Device {
   let posters = android.cache_dir(ctx) + "/posters";
-  return control.Device {
+  control.Device {
     mono_ms: (): i64 => mono_ms(),
     read: (path: string): string => read_text(path),
     write: (path: string, text: string): () => write_text(path, text),
@@ -540,7 +540,7 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
       if started {
         log.info("plex: requested voice search");
       }
-      return started;
+      started
     },
     voice_cancel: (): () => {
       if let Some(r) = rec {
@@ -601,7 +601,7 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
     browse_answer: (r: browse.Request, items: browse.Item[]): bool => browse.answer(ctx, r, items),
     media_id: (m: browse.MediaId): string => browse.media_id(ctx, m),
     languages: android.languages(ctx),
-  };
+  }
 }
 
 // The two players: the one that plays, and the one that prepares the next
@@ -614,21 +614,21 @@ function playing(ps: Players): exoplayer.Player {
   if ps.flipped.get() {
     return ps.second;
   }
-  return ps.first;
+  ps.first
 }
 
 function waiting(ps: Players): exoplayer.Player {
   if ps.flipped.get() {
     return ps.first;
   }
-  return ps.second;
+  ps.second
 }
 
 // The waiting player prepares the next item, so a stream that does not
 // play fails before the end of the item that plays.
 function queue_next(ctx: usize, ps: Players, uri: string): bool {
   ps.queued.set(uri);
-  return exoplayer.open(ctx, waiting(ps), uri);
+  exoplayer.open(ctx, waiting(ps), uri)
 }
 
 // Gives the player that plays the next item, which ExoPlayer plays with no
@@ -707,7 +707,7 @@ function program_kind(kind: string): i32 {
   if kind == "artist" {
     return watchnext.ARTIST;
   }
-  return watchnext.MOVIE;
+  watchnext.MOVIE
 }
 
 // Keeps the screen in the shape of the video: landscape for a wide one,
@@ -742,7 +742,7 @@ function made_player(ctx: usize): exoplayer.Player {
     return made;
   }
   log.warn("plex: no media player");
-  return exoplayer.none();
+  exoplayer.none()
 }
 
 function app_main(ctx: usize): usize {
@@ -771,5 +771,5 @@ function app_main(ctx: usize): usize {
     exoplayer.close(ctx, p);
   }
   log.info("plex: destroyed");
-  return 0 as usize;
+  0 as usize
 }

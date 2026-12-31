@@ -13,7 +13,7 @@ pub struct UnitObj {
 pub struct MaybeUnit { found: bool, obj: UnitObj }
 
 pub function empty_unit(): UnitObj {
-  return UnitObj { strs: [], caggs: [], fns: [], needs: [], fn_sigs: [], text: "" };
+  UnitObj { strs: [], caggs: [], fns: [], needs: [], fn_sigs: [], text: "" }
 }
 
 pub struct StrsAt { items: string[], pos: i32 }
@@ -25,28 +25,28 @@ function enc_strs(tag: string, xs: string[]): string {
   for i in 0..xs.len() {
     out = out + util.i32_to_string(xs[i].len()) + "\n" + xs[i];
   }
-  return out;
+  out
 }
 
 pub function magic(): string {
-  return "FERNWU4\n";
+  "FERNWU4\n"
 }
 
 pub function is_current(s: string): bool {
   if s.len() < magic().len() {
     return false;
   }
-  return s.starts_with(magic());
+  s.starts_with(magic())
 }
 
 pub function encode(u: UnitObj): string {
-  return magic()
+  magic()
     + enc_strs("S", u.strs)
     + enc_strs("K", u.caggs)
     + enc_strs("F", u.fns)
     + enc_strs("N", u.needs)
     + enc_strs("A", u.fn_sigs)
-    + "U" + util.i32_to_string(u.text.len()) + "\n" + u.text;
+    + "U" + util.i32_to_string(u.text.len()) + "\n" + u.text
 }
 
 function scan_int(s: string, pos: i32): IntsAt {
@@ -58,7 +58,7 @@ function scan_int(s: string, pos: i32): IntsAt {
     }
     p += 1;
   }
-  return IntsAt { items: [v], pos: p + 1 };
+  IntsAt { items: [v], pos: p + 1 }
 }
 
 function dec_strs(s: string, pos: i32): StrsAt {
@@ -72,7 +72,7 @@ function dec_strs(s: string, pos: i32): StrsAt {
     out = out.append(slice_unchecked(s, lh.pos, lh.pos + len).to_owned());
     p = lh.pos + len;
   }
-  return StrsAt { items: out, pos: p };
+  StrsAt { items: out, pos: p }
 }
 
 pub function decode(s: string): UnitObj {
@@ -83,12 +83,12 @@ pub function decode(s: string): UnitObj {
   let nd = dec_strs(s, fn.pos + 1);
   let ar = dec_strs(s, nd.pos + 1);
   let tl = scan_int(s, ar.pos + 1);
-  return UnitObj {
+  UnitObj {
     strs: st.items,
     caggs: kg.items,
     fns: fn.items,
     needs: nd.items,
     fn_sigs: ar.items,
     text: slice_unchecked(s, tl.pos, tl.pos + tl.items[0]).to_owned(),
-  };
+  }
 }

@@ -21,19 +21,19 @@ pub struct ManagedPlan { rgb: rgb.RgbPlan, exif: Option[exif.ExifInfo], source: 
 pub struct ManagedImage { image: pixels.Image, exif: Option[exif.ExifInfo], managed: bool }
 
 pub function default_limits(): ManagedLimits {
-  return ManagedLimits { rgb: rgb.default_limits(), exif: exif.default_limits(), app2: icc_app2.default_limits(), model: matrix_model.default_limits(), eval: matrix_trc_eval.default_limits(), max_table_bytes: srgb_image.table_bytes(), image: srgb_image.default_limits() };
+  ManagedLimits { rgb: rgb.default_limits(), exif: exif.default_limits(), app2: icc_app2.default_limits(), model: matrix_model.default_limits(), eval: matrix_trc_eval.default_limits(), max_table_bytes: srgb_image.table_bytes(), image: srgb_image.default_limits() }
 }
 
 function decode_error(error: rgb.RgbError): ManagedError {
-  return match error { rgb.RgbError.Cancelled => ManagedError.Cancelled, _ => ManagedError.Decode(error) };
+  match error { rgb.RgbError.Cancelled => ManagedError.Cancelled, _ => ManagedError.Decode(error) }
 }
 
 function model_error(error: matrix_model.ModelError): ManagedError {
-  return match error { matrix_model.ModelError.Cancelled => ManagedError.Cancelled, _ => ManagedError.Model(error) };
+  match error { matrix_model.ModelError.Cancelled => ManagedError.Cancelled, _ => ManagedError.Model(error) }
 }
 
 function transform_error(error: srgb_image.ImageError): ManagedError {
-  return match error { srgb_image.ImageError.Cancelled => ManagedError.Cancelled, _ => ManagedError.Transform(error) };
+  match error { srgb_image.ImageError.Cancelled => ManagedError.Cancelled, _ => ManagedError.Transform(error) }
 }
 
 // The decode plan and the transform plan are separate logical byte sums.
@@ -51,7 +51,7 @@ pub function inspect(input: [u8], intent: envelope.Intent, limits: ManagedLimits
     return Err(ManagedError.Transform(srgb_image.ImageError.Limit));
   }
   let transform = match srgb_image.plan(planned.plan.layout, limits.image) { Ok(v) => v, Err(e) => { return Err(transform_error(e)); } };
-  return Ok(ManagedPlan { rgb: planned.plan, exif: planned.exif, source: Some(source), transform: Some(transform) });
+  Ok(ManagedPlan { rgb: planned.plan, exif: planned.exif, source: Some(source), transform: Some(transform) })
 }
 
 // Decision 0003, steps 1 to 9. The pixels keep their stored orientation.
@@ -63,5 +63,5 @@ pub function decode(input: [u8], filter: chroma.Filter, intent: envelope.Intent,
   };
   let tables = match srgb_image.prepare(source, limits.eval, limits.max_table_bytes, cancelled) { Ok(v) => v, Err(e) => { return Err(transform_error(e)); } };
   let image = match srgb_image.apply(tables, decoded.image, limits.image, cancelled) { Ok(v) => v, Err(e) => { return Err(transform_error(e)); } };
-  return Ok(ManagedImage { image: image, exif: decoded.exif, managed: true });
+  Ok(ManagedImage { image: image, exif: decoded.exif, managed: true })
 }

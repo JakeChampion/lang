@@ -20,7 +20,7 @@ const MOST_OBJECTS: i32 = 32;
 const MOST_TILES: i32 = 34;
 
 function get(g: block.Block, word: i32): i32 {
-  return block.get(g, word);
+  block.get(g, word)
 }
 
 function set(g: block.Block, word: i32, v: i32): () {
@@ -42,25 +42,25 @@ const SIZES: i32[][] = [
 
 // The objects have two times the lines, one half in each field.
 function in_fields(g: block.Block): bool {
-  return (ppu.last(g, 0x33) & 2) != 0;
+  (ppu.last(g, 0x33) & 2) != 0
 }
 
 // The sizes of the objects now. With two fields, a small object of the last
 // two entries has 16 lines.
 function sizes_of(g: block.Block): i32[] {
   let sizes = SIZES[ppu.last(g, 1) >> 5];
-  return if in_fields(g) && sizes[1] > sizes[0] { sizes.with(1, 16) } else { sizes };
+  if in_fields(g) && sizes[1] > sizes[0] { sizes.with(1, 16) } else { sizes }
 }
 
 // The bit of the size and the high bit of the place of the object `k`.
 function object_high(g: block.Block, k: i32): i32 {
-  return block.byte(g, state.OAM + 0x200 + (k >> 2)) >> (k & 3) * 2 & 3;
+  block.byte(g, state.OAM + 0x200 + (k >> 2)) >> (k & 3) * 2 & 3
 }
 
 // The place of an object across, from -256 to 255.
 function object_x(g: block.Block, k: i32): i32 {
   let x = block.byte(g, state.OAM + k * 4) | (object_high(g, k) & 1) << 8;
-  return if x >= 256 { x - 512 } else { x };
+  if x >= 256 { x - 512 } else { x }
 }
 
 // Draws the 8 dots of an object at `x`, over the objects that are there.
@@ -78,7 +78,7 @@ function object_dots(g: block.Block, x: i32, dots: i32, turned: bool, base: i32,
 // It is not less than the height if the object does not show there.
 function object_line(g: block.Block, k: i32, line: i32): i32 {
   let y = line - 1 - block.byte(g, state.OAM + k * 4 + 1) & 0xFF;
-  return if in_fields(g) { y * 2 + get(g, state.FIELD) } else { y };
+  if in_fields(g) { y * 2 + get(g, state.FIELD) } else { y }
 }
 
 // The line of the tiles of an object for the line `y` of its square. `r`
@@ -87,7 +87,7 @@ function object_down(r: i32, width: i32, height: i32, y: i32): i32 {
   if (r & 0x80) == 0 {
     return y;
   }
-  return if width == height { height - 1 - y } else { y ^ width - 1 };
+  if width == height { height - 1 - y } else { y ^ width - 1 }
 }
 
 // Draws the line `line` of the object `k`. `count` is the count of tiles
@@ -124,7 +124,7 @@ function object(g: block.Block, k: i32, line: i32, count: i32): i32 {
       }
     }
   }
-  return tiles;
+  tiles
 }
 
 function object_flag(g: block.Block, bit: i32): () {
@@ -149,7 +149,7 @@ function objects_found(g: block.Block, line: i32): i32 {
       count += 1;
     }
   }
-  return count;
+  count
 }
 
 // The objects go in their row. The console draws the last object first,

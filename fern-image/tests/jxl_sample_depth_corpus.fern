@@ -4,7 +4,7 @@ import "std/hex";
 import "core/cmp";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function word(input: [u8], at: i32, width: i32): u64 {
@@ -12,7 +12,7 @@ function word(input: [u8], at: i32, width: i32): u64 {
   for i in 0..width {
     value |= input[at + i] as u64 << (i * 8) as u64;
   }
-  return value;
+  value
 }
 
 function emit(floating: bool, precision: u32, exponent: u32, budget: i32, prefix: i32, path: string, index: i32): i32 {
@@ -36,7 +36,7 @@ function emit(floating: bool, precision: u32, exponent: u32, budget: i32, prefix
       print(f"{index} pack error {error.to_debug()}");
     }
   }
-  return 0;
+  0
 }
 
 function inspect(path: string, index: i32): i32 {
@@ -77,7 +77,7 @@ function inspect(path: string, index: i32): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -91,5 +91,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

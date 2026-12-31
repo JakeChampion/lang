@@ -17,7 +17,7 @@ function context(fname: string, lname: string, args: ast.Expr[], bindings: ast.T
   for arg in args {
     injected = astwalk.collect_idents_expr(arg, injected);
   }
-  return Context { fname: fname, lname: lname, args: args, bindings: bindings, injected: injected, blocked: false, value: None };
+  Context { fname: fname, lname: lname, args: args, bindings: bindings, injected: injected, blocked: false, value: None }
 }
 
 function shadow(ctx: Context, names: string[]): Context {
@@ -26,7 +26,7 @@ function shadow(ctx: Context, names: string[]): Context {
       return Context { ...ctx, blocked: true };
     }
   }
-  return ctx;
+  ctx
 }
 
 function body(stmts: ast.Stmt[], ctx: Context): (ast.Stmt[], Context) {
@@ -44,14 +44,14 @@ function body(stmts: ast.Stmt[], ctx: Context): (ast.Stmt[], Context) {
       ctx = shadow(ctx, ast.append_var_names([], v));
     }
   }
-  return (out, ctx);
+  (out, ctx)
 }
 
 // Gives each call of fname in stmt the name lname and the arguments capargs
 // after its own, as in a body where no earlier statement shadows a name.
 pub function subst_fcall_one(stmt: ast.Stmt, fname: string, lname: string, capargs: ast.Expr[], bindings: ast.TypedBinding[]): ast.Stmt {
   let (one, _) = body([stmt], context(fname, lname, capargs, bindings));
-  return one[0];
+  one[0]
 }
 
 // The statements with each call of fname as subst_fcall_one gives it, and
@@ -61,12 +61,12 @@ pub function subst_fcall_one(stmt: ast.Stmt, fname: string, lname: string, capar
 pub function subst_fn(stmts: ast.Stmt[], fname: string, lname: string, capargs: ast.Expr[], bindings: ast.TypedBinding[], value: ast.Expr, shadowed: string[]): ast.Stmt[] {
   let plain = context(fname, lname, capargs, bindings);
   let (out, _) = body(stmts, shadow(Context { ...plain, value: Some(value) }, shadowed));
-  return out;
+  out
 }
 
 function expr(e: ast.Expr, ctx: Context): ast.Expr {
   let (out, a, h) = astwalk.map_expr_where(e, ctx, stmt_at, expr_at, astwalk.descend_all);
-  return out;
+  out
 }
 
 function lambda(lm: ast.ExprLambda, ctx: Context): ast.Expr {
@@ -104,7 +104,7 @@ function lambda(lm: ast.ExprLambda, ctx: Context): ast.Expr {
       }
     }
   }
-  return ast.ExprLambda(ast.ExprLambda { ...rewritten, captures: caps });
+  ast.ExprLambda(ast.ExprLambda { ...rewritten, captures: caps })
 }
 
 function expr_at(e: ast.Expr, ctx: Context): (ast.Expr, Context, bool) {

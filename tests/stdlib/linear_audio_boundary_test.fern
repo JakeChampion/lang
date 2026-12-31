@@ -9,11 +9,11 @@ function join(own first: u8[], second: [u8]): u8[] {
   for byte in second {
     first = first.append(byte);
   }
-  return first;
+  first
 }
 
 function tag(text: string): u8[] {
-  return join([], text.as_bytes());
+  join([], text.as_bytes())
 }
 
 function chunk(name: string, body: [u8]): u8[] {
@@ -22,7 +22,7 @@ function chunk(name: string, body: [u8]): u8[] {
   if body.len() % 2 != 0 {
     output = output.append(0u8);
   }
-  return output;
+  output
 }
 
 function aiff_file(extra: [u8], frames: i32, data: [u8]): u8[] {
@@ -34,7 +34,7 @@ function aiff_file(extra: [u8], frames: i32, data: [u8]): u8[] {
   body = join(body, extra);
   let sound = join([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8], data);
   body = join(body, chunk("SSND", sound));
-  return join(wire.put_be(tag("FORM"), body.len() as u64, 4), body);
+  join(wire.put_be(tag("FORM"), body.len() as u64, 4), body)
 }
 
 function au_file(code: u64, data: [u8]): u8[] {
@@ -43,7 +43,7 @@ function au_file(code: u64, data: [u8]): u8[] {
   out = wire.put_be(out, code, 4);
   out = wire.put_be(out, 44100u64, 4);
   out = wire.put_be(out, 1u64, 4);
-  return join(out, data);
+  join(out, data)
 }
 
 function aifc_file(codec: string): u8[] {
@@ -52,7 +52,7 @@ function aifc_file(codec: string): u8[] {
   let body = join(tag("AIFC"), chunk("FVER", [162u8, 128u8, 81u8, 64u8]));
   body = join(body, chunk("COMM", common));
   body = join(body, plain[38:]);
-  return join(wire.put_be(tag("FORM"), body.len() as u64, 4), body);
+  join(wire.put_be(tag("FORM"), body.len() as u64, 4), body)
 }
 
 function field(input: [u8], at: i32, bytes: i32, value: u64): u8[] {
@@ -60,7 +60,7 @@ function field(input: [u8], at: i32, bytes: i32, value: u64): u8[] {
   for i in 0..bytes {
     output = output.with(at + i, (value >> ((bytes - 1 - i) * 8) as u64) as u8);
   }
-  return output;
+  output
 }
 
 function prefixes(): test.TestOutcome {
@@ -76,7 +76,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("AU byte prefix");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function au_fields(): test.TestOutcome {
@@ -98,7 +98,7 @@ function au_fields(): test.TestOutcome {
   } else {
     return test.fail("AU unknown-size header");
   }
-  return test.pass();
+  test.pass()
 }
 
 function aiff_fields(): test.TestOutcome {
@@ -125,7 +125,7 @@ function aiff_fields(): test.TestOutcome {
   if let Err(_) = aiff.inspect(odd, aiff.default_limits()) {
     return test.fail("unknown odd-sized chunk");
   }
-  return test.pass();
+  test.pass()
 }
 
 function ranges(): test.TestOutcome {
@@ -167,7 +167,7 @@ function ranges(): test.TestOutcome {
     }
     output = block.samples;
   }
-  return test.pass();
+  test.pass()
 }
 
 function compression(): test.TestOutcome {
@@ -197,7 +197,7 @@ function compression(): test.TestOutcome {
   if let Err(pcm.Header) = aiff.inspect(duplicate, aiff.default_limits()) {} else {
     return test.fail("duplicate version");
   }
-  return test.pass();
+  test.pass()
 }
 
 function scalar_formats(): test.TestOutcome {
@@ -240,7 +240,7 @@ function scalar_formats(): test.TestOutcome {
   if let Err(pcm.Limit) = linear.create(input, 0, 3, format, pcm.Limits { max_input_bytes: 2, max_samples: 16 }) {} else {
     return test.fail("input byte budget");
   }
-  return test.pass();
+  test.pass()
 }
 
 function floats(): test.TestOutcome {
@@ -268,7 +268,7 @@ function floats(): test.TestOutcome {
   if f64_bits(block.samples[0]) != f64_bits(-0f64) || block.samples[1] != 1.5f64 {
     return test.fail("float sign or clipping");
   }
-  return test.pass();
+  test.pass()
 }
 
 function empty(): test.TestOutcome {
@@ -290,7 +290,7 @@ function empty(): test.TestOutcome {
   if values.frames != 0 || values.samples[0] != 9.5f64 {
     return test.fail("empty float storage");
   }
-  return test.pass();
+  test.pass()
 }
 
 function mutations(): test.TestOutcome {
@@ -305,7 +305,7 @@ function mutations(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -319,5 +319,5 @@ function main(): i32 {
   runner = runner.it("non-finite floats, signed zero, and unclipped finite values", floats);
   runner = runner.it("empty presentations preserve output storage", empty);
   runner = runner.it("every-byte mutations remain bounded", mutations);
-  return runner.finish();
+  runner.finish()
 }

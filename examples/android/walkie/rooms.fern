@@ -103,7 +103,7 @@ pub function empty(secret: [u8]): Rooms {
   for b in secret {
     key = key.append(b);
   }
-  return Rooms { rooms: [], hits: map_new(16), index: map_new(16), secret: key };
+  Rooms { rooms: [], hits: map_new(16), index: map_new(16), secret: key }
 }
 
 // The host of `ip` for the limits: the address, or the /64 of an IPv6
@@ -131,7 +131,7 @@ pub function member_id(token: [u8]): u8[] {
   for k in 0..ID_LEN {
     out = out.append(h[k]);
   }
-  return out;
+  out
 }
 
 function cat(a: [u8], b: [u8]): u8[] {
@@ -142,11 +142,11 @@ function cat(a: [u8], b: [u8]): u8[] {
   for x in b {
     out = out.append(x);
   }
-  return out;
+  out
 }
 
 function text(s: string): u8[] {
-  return cat(s.as_bytes(), []);
+  cat(s.as_bytes(), [])
 }
 
 function be64(v: i64): u8[] {
@@ -154,7 +154,7 @@ function be64(v: i64): u8[] {
   for k in 0..8 {
     out = out.append((v >> (56 - 8 * k) as i64 & 255i64) as u8);
   }
-  return out;
+  out
 }
 
 function read64(b: [u8], at: i32): i64 {
@@ -162,7 +162,7 @@ function read64(b: [u8], at: i32): i64 {
   for k in at..at + 8 {
     v = v << 8i64 | b[k] as i64;
   }
-  return v;
+  v
 }
 
 function bytes(b: [u8], from: i32, to: i32): u8[] {
@@ -170,12 +170,12 @@ function bytes(b: [u8], from: i32, to: i32): u8[] {
   for k in from..to {
     out = out.append(b[k]);
   }
-  return out;
+  out
 }
 
 // The MAC of `body` with the key `key`.
 function mac(key: [u8], body: [u8]): u8[] {
-  return bytes(crypto.hmac_sha256(key, body), 0, MAC_LEN);
+  bytes(crypto.hmac_sha256(key, body), 0, MAC_LEN)
 }
 
 // The code that 8 random bytes give. The modulo bias is below one part in
@@ -193,11 +193,11 @@ function code_of(random: [u8]): string {
     out = out.append(letters[(v % n) as i32]);
     v /= n;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 function member(token: u8[]): Member {
-  return Member { token: token, id: member_id(token), addr: None, high: -1i64 };
+  Member { token: token, id: member_id(token), addr: None, high: -1i64 }
 }
 
 function token_of(random: [u8]): u8[] {
@@ -205,7 +205,7 @@ function token_of(random: [u8]): u8[] {
   for k in 8..RANDOM_LEN {
     out = out.append(random[k]);
   }
-  return out;
+  out
 }
 
 // Compares two values in a time that does not depend on where they differ.
@@ -217,14 +217,14 @@ function same(a: [u8], b: [u8]): bool {
   for k in 0..a.len() {
     d = d | (a[k] ^ b[k]) as i32;
   }
-  return d == 0;
+  d == 0
 }
 
 function open(room: Room, now: i64): bool {
   if room.members.len() < 2 {
     return now - room.opened < OPEN_MS;
   }
-  return now - room.last < IDLE_MS;
+  now - room.last < IDLE_MS
 }
 
 // The table without its closed rooms and old requests.
@@ -247,7 +247,7 @@ pub function expire(r: Rooms, now: i64): Rooms {
       hits = hits.insert(ip, at);
     }
   }
-  return indexed(Rooms { ...r, rooms: rooms, hits: hits });
+  indexed(Rooms { ...r, rooms: rooms, hits: hits })
 }
 
 // The table with the room of each member ID.
@@ -258,7 +258,7 @@ function indexed(r: Rooms): Rooms {
       index = index.insert(hex.encode(m.id), i);
     }
   }
-  return Rooms { ...r, index: index };
+  Rooms { ...r, index: index }
 }
 
 // The table with one more request from `ip`, or None when `ip` sent too
@@ -274,7 +274,7 @@ function counted(r: Rooms, ip: string, now: i64): Option[Rooms] {
   if r.hits.len() >= MAX_HOSTS {
     return None;
   }
-  return Some(Rooms { ...r, hits: r.hits.insert(ip, [now]) });
+  Some(Rooms { ...r, hits: r.hits.insert(ip, [now]) })
 }
 
 function rooms_of(r: Rooms, ip: string): i32 {
@@ -284,7 +284,7 @@ function rooms_of(r: Rooms, ip: string): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function room_index(r: Rooms, code: string): i32 {
@@ -293,11 +293,11 @@ function room_index(r: Rooms, code: string): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function refused(r: Rooms, why: string): Answer {
-  return Answer { rooms: r, reply: Refused(why) };
+  Answer { rooms: r, reply: Refused(why) }
 }
 
 // Opens a room for `ip`. `random` holds RANDOM_LEN bytes.
@@ -317,7 +317,7 @@ pub function create(r0: Rooms, ip: string, now: i64, random: [u8]): Answer {
   }
   let token = token_of(random);
   let room = Room { code: code, host: ip, opened: now, last: now, members: [member(token)] };
-  return Answer { rooms: indexed(Rooms { ...r, rooms: r.rooms.append(room) }), reply: Created(code, token) };
+  Answer { rooms: indexed(Rooms { ...r, rooms: r.rooms.append(room) }), reply: Created(code, token) }
 }
 
 // Adds `ip` to the room of `code`. `random` holds RANDOM_LEN bytes.
@@ -335,7 +335,7 @@ pub function join(r0: Rooms, ip: string, code: string, now: i64, random: [u8]): 
   }
   let token = token_of(random);
   let joined = Room { ...room, last: now, members: room.members.append(member(token)) };
-  return Answer { rooms: indexed(Rooms { ...r, rooms: r.rooms.with(i, joined) }), reply: Joined(token) };
+  Answer { rooms: indexed(Rooms { ...r, rooms: r.rooms.with(i, joined) }), reply: Joined(token) }
 }
 
 // The text of a reply, as the server sends it.
@@ -359,7 +359,7 @@ function token_text(text: string): Option[u8[]] {
       return Some(token);
     }
   }
-  return None;
+  None
 }
 
 // The reply in a line from the server, without its newline.
@@ -378,7 +378,7 @@ pub function parse_reply(line: string): Reply {
   if let Some(why) = line.trim().strip_prefix("ERROR ") {
     return Refused(why);
   }
-  return Refused("the server sent an unknown reply");
+  Refused("the server sent an unknown reply")
 }
 
 // The answer to one request line from `ip`: `CREATE`, or `JOIN` and a code.
@@ -390,7 +390,7 @@ pub function answer(r: Rooms, ip: string, line: string, now: i64, random: [u8]):
   if words.len() == 2 && words[0] == "JOIN" && words[1].len() == CODE_LEN {
     return join(r, ip, words[1], now, random);
   }
-  return refused(r, "unknown request");
+  refused(r, "unknown request")
 }
 
 // The datagram that a phone with `token` sends to the relay for `packet`.
@@ -398,7 +398,7 @@ pub function answer(r: Rooms, ip: string, line: string, now: i64, random: [u8]):
 pub function wrap(token: [u8], counter: i64, packet: [u8]): u8[] {
   let head = cat(cat([MAGIC], member_id(token)), be64(counter));
   let body = cat(head, packet);
-  return cat(body, mac(token, body));
+  cat(body, mac(token, body))
 }
 
 // The answer of the phone with `token` to the challenge in the first `n`
@@ -412,16 +412,16 @@ pub function answer_challenge(token: [u8], counter: i64, data: [u8], n: i32): Op
     return None;
   }
   let body = cat(cat(cat([ANSWER], id), be64(counter)), bytes(data, 1 + ID_LEN, n));
-  return Some(cat(body, mac(token, body)));
+  Some(cat(body, mac(token, body)))
 }
 
 // The cookie of the member `id` at the address `to`, for period `period`.
 function cookie(r: Rooms, id: [u8], to: net.SocketAddr, period: i64): u8[] {
-  return bytes(crypto.hmac_sha256(r.secret, cat(cat(cat(text("walkie cookie"), id), be64(period)), to.to_string().as_bytes())), 0, COOKIE_LEN);
+  bytes(crypto.hmac_sha256(r.secret, cat(cat(cat(text("walkie cookie"), id), be64(period)), to.to_string().as_bytes())), 0, COOKIE_LEN)
 }
 
 function nothing(r: Rooms): Relayed {
-  return Relayed { rooms: r, out: None };
+  Relayed { rooms: r, out: None }
 }
 
 // The room and the member of the ID at `data[1:]`, when its room is open
@@ -438,12 +438,12 @@ function sender(r: Rooms, data: [u8], n: i32, now: i64): Option[(i32, i32)] {
       return Some((i, m));
     }
   }
-  return None;
+  None
 }
 
 function with_member(r: Rooms, i: i32, m: i32, mb: Member, now: i64): Rooms {
   let room = r.rooms[i];
-  return Rooms { ...r, rooms: r.rooms.with(i, Room { ...room, last: now, members: room.members.with(m, mb) }) };
+  Rooms { ...r, rooms: r.rooms.with(i, Room { ...room, last: now, members: room.members.with(m, mb) }) }
 }
 
 // Relays the first `n` bytes of `data`, which came from `from`. A datagram
@@ -479,7 +479,7 @@ pub function relay(r: Rooms, from: net.SocketAddr, data: [u8], n: i32, now: i64)
     return nothing(r);
   }
   let challenge = cat(cat([CHALLENGE], mb.id), cookie(r, mb.id, from, now / COOKIE_MS));
-  return Relayed { rooms: with_member(r, i, m, Member { ...mb, high: counter }, now), out: Some(Forward { to: from, data: challenge }) };
+  Relayed { rooms: with_member(r, i, m, Member { ...mb, high: counter }, now), out: Some(Forward { to: from, data: challenge }) }
 }
 
 // An answer to a challenge: the member moves to `from` when the cookie is
@@ -496,7 +496,7 @@ function answered(r: Rooms, from: net.SocketAddr, data: [u8], n: i32, now: i64):
   if counter <= mb.high || !same(got, cookie(r, mb.id, from, period)) && !same(got, cookie(r, mb.id, from, period - 1i64)) {
     return nothing(r);
   }
-  return nothing(with_member(r, i, m, Member { ...mb, addr: Some(from), high: counter }, now));
+  nothing(with_member(r, i, m, Member { ...mb, addr: Some(from), high: counter }, now))
 }
 
 function forward(members: Member[], other: i32, data: [u8], n: i32): Option[Forward] {
@@ -506,5 +506,5 @@ function forward(members: Member[], other: i32, data: [u8], n: i32): Option[Forw
   let Some(to) = members[other].addr else {
     return None;
   };
-  return Some(Forward { to: to, data: bytes(data, HEAD_LEN, n - MAC_LEN) });
+  Some(Forward { to: to, data: bytes(data, HEAD_LEN, n - MAC_LEN) })
 }

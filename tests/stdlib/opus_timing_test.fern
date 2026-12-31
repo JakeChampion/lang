@@ -3,11 +3,11 @@ import "std/audio/pcm";
 import "std/test";
 
 function same(r: timing.Range, start: i32, end: i32, position: i64, granule: i64): bool {
-  return r.start == start && r.end == end && r.position == position && r.granule == granule;
+  r.start == start && r.end == end && r.position == position && r.granule == granule
 }
 
 function valid_boundaries(one: timing.Range, two: timing.Range, three: timing.Range): bool {
-  return same(one, 312, 960, 0i64, 312i64) && same(two, 0, 960, 648i64, 960i64) && same(three, 0, 840, 1608i64, 1920i64);
+  same(one, 312, 960, 0i64, 312i64) && same(two, 0, 960, 648i64, 960i64) && same(three, 0, 840, 1608i64, 1920i64)
 }
 
 function boundaries(): test.TestOutcome {
@@ -35,7 +35,7 @@ function boundaries(): test.TestOutcome {
   let Ok(total) = timing.finish(done) else {
     return test.fail("complete sample count");
   };
-  return test.assert_eq(total, 2448i64);
+  test.assert_eq(total, 2448i64)
 }
 
 function offsets(): test.TestOutcome {
@@ -60,7 +60,7 @@ function offsets(): test.TestOutcome {
   let Ok(total) = timing.finish(done) else {
     return test.fail("cropped sample count");
   };
-  return test.assert_eq(total, 1488i64);
+  test.assert_eq(total, 1488i64)
 }
 
 function single_page(): test.TestOutcome {
@@ -82,7 +82,7 @@ function single_page(): test.TestOutcome {
       return test.fail("single page initial granule and final trim");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid_pages(): test.TestOutcome {
@@ -109,7 +109,7 @@ function invalid_pages(): test.TestOutcome {
       return test.fail("nonfinal granule must increase by the decoded duration");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function overflow(): test.TestOutcome {
@@ -128,7 +128,7 @@ function overflow(): test.TestOutcome {
   if let Err(pcm.Limit) = timing.page(next, 9223372036854775807i64, 960i64, false) {} else {
     return test.fail("granule addition overflow");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -138,5 +138,5 @@ function main(): i32 {
   runner = runner.it("one audio page with EOS", single_page);
   runner = runner.it("invalid and incomplete page timelines", invalid_pages);
   runner = runner.it("signed 64-bit granule boundaries", overflow);
-  return runner.finish();
+  runner.finish()
 }

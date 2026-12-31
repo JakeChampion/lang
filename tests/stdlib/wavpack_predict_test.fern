@@ -13,5 +13,5 @@ function main(): i32 {
   runner = runner.it("valid large predictor history file", (): test.TestOutcome => wavpack_check.reference(wavpack_predict_vectors.file()));
   runner = runner.it("large history through short source reads", (): test.TestOutcome => wavpack_input_check.reference(wavpack_predict_vectors.file()));
   runner = runner.it("large history through indexed source seeks", (): test.TestOutcome => wavpack_file_check.reference(wavpack_predict_vectors.file()));
-  return runner.finish();
+  runner.finish()
 }

@@ -17,7 +17,7 @@ function inspect(path: string, index: i32): i32 {
   let channels = pixels.channels(image.layout.format);
   let samples = hex.encode(image.data);
   print(f"{index} ok {width} {height} {channels} {samples}");
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -31,5 +31,5 @@ function main(): i32 {
       return status;
     }
   }
-  return 0;
+  0
 }

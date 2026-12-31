@@ -13,7 +13,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // `it` with the item of the kind `k`, as the vectors number the kinds.
@@ -33,7 +33,7 @@ function with_kind(own it: paragraph.Items, k: i32, a: i32, b: i32, c: i32): par
   if k == 4 {
     return it.hyphen(a, b);
   }
-  return if k == 5 { it.explicit_hyphen(a, b) } else { it.finish() };
+  if k == 5 { it.explicit_hyphen(a, b) } else { it.finish() }
 }
 
 // The items of a list of 4 numbers for each item.
@@ -44,11 +44,11 @@ function built(flat: i32[]): paragraph.Items {
     it = with_kind(it, flat[i], flat[i + 1], flat[i + 2], flat[i + 3]);
     i += 4;
   }
-  return it;
+  it
 }
 
 function options_of(o: i32[]): paragraph.Options {
-  return paragraph.Options { pretolerance: o[0], tolerance: o[1], line_penalty: o[2], double_hyphen: o[3], final_hyphen: o[4], adjacent: o[5], emergency_stretch: o[6], first_stretch: 0, active: 0 };
+  paragraph.Options { pretolerance: o[0], tolerance: o[1], line_penalty: o[2], double_hyphen: o[3], final_hyphen: o[4], adjacent: o[5], emergency_stretch: o[6], first_stretch: 0, active: 0 }
 }
 
 // The pass, the total of demerits and the break of each line.
@@ -57,7 +57,7 @@ function summary(p: paragraph.Paragraph): string {
   for l in p.lines {
     out = out + " " + l.to.to_string();
   }
-  return out;
+  out
 }
 
 function summary_of(pass: i32, demerits: i64, breaks: i32[]): string {
@@ -65,7 +65,7 @@ function summary_of(pass: i32, demerits: i64, breaks: i32[]): string {
   for b in breaks {
     out = out + " " + b.to_string();
   }
-  return out;
+  out
 }
 
 // The breaks of a paragraph, with a space between them.
@@ -74,7 +74,7 @@ function breaks_of(p: paragraph.Paragraph): string {
   for l in p.lines {
     out = if out == "" { l.to.to_string() } else { out + " " + l.to.to_string() };
   }
-  return out;
+  out
 }
 
 // Each paragraph of the vectors gets the pass, the total and the breaks of
@@ -85,7 +85,7 @@ function test_tex(): test.TestOutcome {
     let got = paragraph.lines_shaped(built(c.items), c.widths, options_of(c.options));
     outcomes = outcomes.append(test.assert_eq(summary(got), summary_of(c.pass, c.demerits, c.breaks)));
   }
-  return all_of([test.assert_eq(outcomes.len(), 96), all_of(outcomes)]);
+  all_of([test.assert_eq(outcomes.len(), 96), all_of(outcomes)])
 }
 
 // Six words of the width 10 with spaces of the width 3 that stretch by 2
@@ -95,7 +95,7 @@ function words(count: i32): paragraph.Items {
   for i in 0..count {
     it = it.box(10).glue(3, 2, 1);
   }
-  return it.finish();
+  it.finish()
 }
 
 // The glue of each line: the ratio, the fill of the last line, and the
@@ -111,7 +111,7 @@ function test_glue(): test.TestOutcome {
   let Some(last) = exact.lines.last() else {
     return test.fail("the paragraph has no line");
   };
-  return all_of([
+  all_of([
     test.assert_eq(breaks_of(exact), "5 13"),
     test.assert_eq(first.from, 0),
     test.assert_eq(first.ratio, 0.0),
@@ -128,7 +128,7 @@ function test_glue(): test.TestOutcome {
     test.assert_eq(tight.lines[0].ratio, -0.5),
     test.assert_eq(tight.lines[0].badness, 12),
     test.assert_eq(paragraph.lines(words(2), 100, o).lines[0].fill, 77),
-  ]);
+  ])
 }
 
 // A hyphen of the patterns is for the second pass, and an explicit hyphen
@@ -143,7 +143,7 @@ function test_hyphens(): test.TestOutcome {
   let second = paragraph.lines(plain, 23, paragraph.Options { ...o, pretolerance: -1 });
   let always = paragraph.lines(soft, 23, o);
   let narrow = paragraph.lines(plain, 22, o);
-  return all_of([
+  all_of([
     test.assert_eq(summary(first), "pass 2 demerits 2600 breaks 3 9"),
     test.assert_eq(summary(second), "pass 2 demerits 2600 breaks 3 9"),
     test.assert_eq(summary(always), "pass 1 demerits 7700 breaks 3 9"),
@@ -151,7 +151,7 @@ function test_hyphens(): test.TestOutcome {
     test.assert_eq(second.lines[1].from, 4),
     test.assert_eq(summary(narrow), "pass 2 demerits 14600 breaks 3 9"),
     test.assert_eq(narrow.lines[0].ratio, -1.0),
-  ]);
+  ])
 }
 
 // Two lines together that end at a hyphen cost `double_hyphen`, and a
@@ -161,10 +161,10 @@ function test_hyphen_costs(): test.TestOutcome {
   let it = paragraph.items().box(10).explicit_hyphen(2, 0).box(10).explicit_hyphen(2, 0).box(10).finish();
   let none = paragraph.lines(it, 12, paragraph.Options { ...o, double_hyphen: 0, final_hyphen: 0 });
   let both = paragraph.lines(it, 12, paragraph.Options { ...o, double_hyphen: 7, final_hyphen: 1000 });
-  return all_of([
+  all_of([
     test.assert_eq(summary(none), "pass 1 demerits 300 breaks 1 3 7"),
     test.assert_eq(both.demerits, 1307i64),
-  ]);
+  ])
 }
 
 // A penalty of -10000 or less forces a break, and a penalty of 10000 or
@@ -174,11 +174,11 @@ function test_penalties(): test.TestOutcome {
   let forced = paragraph.items().box(10).fil(0).penalty(-10000).box(10).glue(3, 2, 1).box(10).finish();
   let forbidden = paragraph.items().box(10).penalty(10000).glue(3, 2, 1).box(10).glue(3, 2, 1).box(10).finish();
   let costly = paragraph.items().box(10).penalty(30).glue(3, 2, 1).box(10).penalty(20).glue(3, 2, 1).box(10).penalty(30).glue(3, 2, 1).box(10).finish();
-  return all_of([
+  all_of([
     test.assert_eq(summary(paragraph.lines(forced, 100, o)), "pass 1 demerits 200 breaks 2 8"),
     test.assert_eq(breaks_of(paragraph.lines(forbidden, 23, o)), "4 8"),
     test.assert_eq(summary(paragraph.lines(costly, 23, o)), "pass 1 demerits 600 breaks 4 12"),
-  ]);
+  ])
 }
 
 // The line with the number `k` has the width `widths[k]`, and each later
@@ -186,14 +186,14 @@ function test_penalties(): test.TestOutcome {
 function test_shape(): test.TestOutcome {
   let o = paragraph.options();
   let it = words(9);
-  return all_of([
+  all_of([
     test.assert_eq(breaks_of(paragraph.lines_shaped(it, [10, 23, 36], o)), "1 5 11 19"),
     test.assert_eq(breaks_of(paragraph.lines_shaped(it, [36, 23, 10], o)), "5 9 11 13 15 19"),
     test.assert_eq(breaks_of(paragraph.lines_shaped(it, [49], o)), "7 15 19"),
     test.assert_eq(paragraph.lines_shaped(it, [], o).lines.len(), 0),
     test.assert_eq(paragraph.lines(paragraph.items(), 10, o).lines.len(), 0),
     test.assert_eq(paragraph.lines(paragraph.items(), 10, o).pass, 0),
-  ]);
+  ])
 }
 
 // A positive `first_stretch` that is less than `emergency_stretch` is the
@@ -204,7 +204,7 @@ function test_first_stretch(): test.TestOutcome {
   let stiff = paragraph.items().box(10).glue(3, 0, 0).box(10).glue(3, 0, 0).box(10).glue(3, 0, 0).box(10).finish();
   let small = paragraph.lines(stiff, 25, paragraph.Options { ...o, first_stretch: 1 });
   let enough = paragraph.lines(stiff, 25, paragraph.Options { ...o, first_stretch: 5 });
-  return all_of([
+  all_of([
     test.assert_eq(summary(paragraph.lines(stiff, 25, o)), "pass 3 demerits 200 breaks 3 9"),
     test.assert_eq(summary(small), "pass 4 demerits 200 breaks 3 9"),
     test.assert_eq(small.lines[0].badness, 0),
@@ -213,7 +213,7 @@ function test_first_stretch(): test.TestOutcome {
     test.assert_eq(summary(paragraph.lines(stiff, 25, paragraph.Options { ...o, first_stretch: 20 })), "pass 3 demerits 200 breaks 3 9"),
     test.assert_eq(summary(paragraph.lines(stiff, 25, paragraph.Options { ...o, first_stretch: 30 })), "pass 3 demerits 200 breaks 3 9"),
     test.assert_eq(summary(paragraph.lines(stiff, 25, paragraph.Options { ...o, emergency_stretch: 0, first_stretch: 5 })), "pass 2 demerits 0 breaks 5 9"),
-  ]);
+  ])
 }
 
 // The line from the break at the item 19 starts at the item 26, because
@@ -236,11 +236,11 @@ function test_discarded(): test.TestOutcome {
   ]);
   let o = paragraph.Options { ...paragraph.options(), pretolerance: -1, tolerance: 100, line_penalty: 50, emergency_stretch: 40 };
   let p = paragraph.lines(it, 69, o);
-  return all_of([
+  all_of([
     test.assert_eq(summary(p), "pass 2 demerits -99945001 breaks 19 20 38 51 64"),
     test.assert_eq(p.lines[1].from, 26),
     test.assert_eq(p.lines[1].fill, -88),
-  ]);
+  ])
 }
 
 // A paragraph that no pass can set in the tolerance still gets lines: the
@@ -254,7 +254,7 @@ function test_passes(): test.TestOutcome {
   let three = paragraph.lines(stiff, 25, paragraph.Options { ...o, emergency_stretch: 20 });
   let over = paragraph.lines(wide, 20, o);
   let short = paragraph.items().box(10).penalty(-10000).box(10).glue(3, 2, 1).box(10).finish();
-  return all_of([
+  all_of([
     test.assert_eq(summary(two), "pass 2 demerits 0 breaks 5 9"),
     test.assert_eq(two.lines[0].badness, 10001),
     test.assert_eq(two.lines[0].ratio, 0.0),
@@ -265,7 +265,7 @@ function test_passes(): test.TestOutcome {
     test.assert_eq(over.lines[0].ratio, 0.0),
     test.assert_eq(summary(paragraph.lines(short, 100, o)), "pass 2 demerits 0 breaks 1 7"),
     test.assert_eq(paragraph.lines(short, 100, o).lines[0].badness, 10000),
-  ]);
+  ])
 }
 
 // A paragraph with no end of TeX: the last line fills its place as each
@@ -275,14 +275,14 @@ function test_ends(): test.TestOutcome {
   let open = paragraph.items().box(10).glue(3, 2, 1).box(10).glue(3, 2, 1).box(10).glue(3, 2, 1).box(10);
   let glue_only = paragraph.items().glue(3, 2, 1).glue(3, 2, 1);
   let ends = paragraph.items().box(10).glue(3, 2, 1).box(10).glue(5, 5, 5).finish();
-  return all_of([
+  all_of([
     test.assert_eq(summary(paragraph.lines(open, 24, o)), "pass 1 demerits 968 breaks 3 7"),
     test.assert_eq(paragraph.lines(open, 24, o).lines[1].ratio, 0.5),
     test.assert_eq(breaks_of(paragraph.lines(glue_only, 24, o)), "2"),
     test.assert_eq(ends.len(), 5),
     test.assert_eq(breaks_of(paragraph.lines(ends, 100, o)), "5"),
     test.assert_eq(paragraph.items().finish().len(), 2),
-  ]);
+  ])
 }
 
 // 64 words whose each value is `big`.
@@ -291,7 +291,7 @@ function largest(big: i32): paragraph.Items {
   for i in 0..64 {
     it = it.box(big).glue(big, big, big).penalty(big).hyphen(big, -big);
   }
-  return it.finish();
+  it.finish()
 }
 
 // Large numbers: each sum has 64 bits, so no value of 32 bits makes a sum
@@ -303,7 +303,7 @@ function test_large(): test.TestOutcome {
   let big = 0x7fffffff;
   let p = paragraph.lines(largest(big), big, paragraph.Options { pretolerance: big, tolerance: big, line_penalty: big, double_hyphen: big, final_hyphen: -big, adjacent: -big, emergency_stretch: big, first_stretch: big, active: big });
   let small = paragraph.lines(largest(big), -big, paragraph.options());
-  return all_of([test.assert_eq(p.pass, 1), test.assert_eq(p.lines.len(), 64), test.assert_eq(small.pass, 2), test.assert_eq(small.lines.len(), 129)]);
+  all_of([test.assert_eq(p.pass, 1), test.assert_eq(p.lines.len(), 64), test.assert_eq(small.pass, 2), test.assert_eq(small.lines.len(), 129)])
 }
 
 // 5000 words in lines of 12 words.
@@ -312,7 +312,7 @@ function test_cost(): test.TestOutcome {
   let Some(last) = p.lines.last() else {
     return test.fail("the paragraph has no line");
   };
-  return all_of([test.assert_eq(p.lines.len(), 417), test.assert_eq(last.to, 10001), test.assert_eq(p.pass, 1)]);
+  all_of([test.assert_eq(p.lines.len(), 417), test.assert_eq(last.to, 10001), test.assert_eq(p.pass, 1)])
 }
 
 // `count` boxes of the width 1 with glue between them.
@@ -321,7 +321,7 @@ function narrow(count: i32): paragraph.Items {
   for i in 0..count {
     it = it.box(1).glue(1, 1, 1);
   }
-  return it.finish();
+  it.finish()
 }
 
 // A limit of the active breaks. A limit that the paragraph does not get to
@@ -339,7 +339,7 @@ function test_active(): test.TestOutcome {
   for l in low.lines {
     worst = worst.max(l.badness);
   }
-  return all_of([
+  all_of([
     test.assert_eq(summary(usual), summary(paragraph.lines(words(5000), 153, o))),
     test.assert_eq(summary(high), summary(free)),
     test.assert_eq(wrong_order(narrow(3000), low), ""),
@@ -349,7 +349,7 @@ function test_active(): test.TestOutcome {
     test.assert_eq(low.lines.len(), 10),
     test.assert_eq(worst, 0),
     test.assert_eq(one.lines.len(), 5),
-  ]);
+  ])
 }
 
 // The items of any bytes: 3 bytes for each item.
@@ -362,7 +362,7 @@ function items_of(input: u8[]): paragraph.Items {
     it = with_kind(it, input[i] as i32 % 7, a, b & 15, b >> 4);
     i += 3;
   }
-  return it;
+  it
 }
 
 // "" when the lines of `p` are in order: the first line starts at the
@@ -379,7 +379,7 @@ function wrong_order(it: paragraph.Items, p: paragraph.Paragraph): string {
     }
     at = l.to;
   }
-  return if at == it.len() { "" } else { "the last line ends at " + at.to_string() };
+  if at == it.len() { "" } else { "the last line ends at " + at.to_string() }
 }
 
 // Any items give lines in order, with a limit of the active breaks and
@@ -391,7 +391,7 @@ function check_any(input: u8[]): test.TestOutcome {
   let free = wrong_order(it, paragraph.lines_shaped(it, [width, 2 * width + 1], o));
   let limit = if input.len() > 1 { 1 + input[1] as i32 % 5 } else { 1 };
   let narrowed = wrong_order(it, paragraph.lines_shaped(it, [width, 2 * width + 1], paragraph.Options { ...o, active: limit }));
-  return all_of([test.assert_eq(free, ""), test.assert_eq(narrowed, "")]);
+  all_of([test.assert_eq(free, ""), test.assert_eq(narrowed, "")])
 }
 
 function main(): i32 {
@@ -411,5 +411,5 @@ function main(): i32 {
   r = r.it("a limit of the active breaks", test_active);
   let seeds = [[0u8, 10u8, 0u8, 1u8, 3u8, 0x12u8, 0u8, 10u8, 0u8, 4u8, 2u8, 0x35u8, 0u8, 9u8, 0u8, 6u8, 0u8, 0u8], [0u8, 200u8, 0u8, 3u8, 5u8, 0u8, 5u8, 1u8, 1u8, 2u8, 0u8, 0u8]];
   r = r.fuzz("any items give lines in order", seeds, fuzz.DEFAULT_ITERATIONS, check_any);
-  return r.finish();
+  r.finish()
 }

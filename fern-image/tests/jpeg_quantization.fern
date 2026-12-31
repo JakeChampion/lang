@@ -3,15 +3,15 @@ import "std/binary";
 import "std/i32";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function error_name(error: quantization.QuantizationError): string {
-  return match error {
+  match error {
     quantization.Shape => "Shape", quantization.Quantizer => "Quantizer",
     quantization.NonFinite => "NonFinite", quantization.Coefficient => "Coefficient",
     quantization.Cancelled => "Cancelled",
-  };
+  }
 }
 
 function emit_case(path: string): i32 {
@@ -43,7 +43,7 @@ function emit_case(path: string): i32 {
     }
   }
   print(line);
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -57,5 +57,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

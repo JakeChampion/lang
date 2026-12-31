@@ -62,11 +62,11 @@ function errors(e: jni.Env, ctx: usize): i32 {
   if clean() != 1 || closed() != 1 || descriptors() != before {
     return 402;
   }
-  return 0;
+  0
 }
 
 function read_failure(src: source.Source, offset: i64, count: i32, expected: frame.VideoError): bool {
-  return match src.read_at(offset, count) { Err(error) => error == expected, _ => false };
+  match src.read_at(offset, count) { Err(error) => error == expected, _ => false }
 }
 
 function read_bounds(src: source.Source): bool {
@@ -80,7 +80,7 @@ function read_bounds(src: source.Source): bool {
       return false;
     }
   }
-  return read_failure(source.Source { ...src, offset: 9223372036854775800i64, length: 16i64 }, 0i64, 1, frame.Limit);
+  read_failure(source.Source { ...src, offset: 9223372036854775800i64, length: 16i64 }, 0i64, 1, frame.Limit)
 }
 
 function read_bytes(src: source.Source): bool {
@@ -101,7 +101,7 @@ function read_bytes(src: source.Source): bool {
   if partial.len() != 3 || partial[0] as i64 != src.offset + src.length - 3i64 || partial[2] as i64 != src.offset + src.length - 1i64 {
     return false;
   }
-  return true;
+  true
 }
 
 function read_empty(src: source.Source): bool {
@@ -111,15 +111,15 @@ function read_empty(src: source.Source): bool {
   let Ok(empty) = src.read_at(0i64, 0) else {
     return false;
   };
-  return end.len() == 0 && empty.len() == 0;
+  end.len() == 0 && empty.len() == 0
 }
 
 function read_checks(src: source.Source): bool {
-  return read_bytes(src) && read_bounds(src) && read_empty(src) && verify(src.fd, src.offset, src.length) == 1;
+  read_bytes(src) && read_bounds(src) && read_empty(src) && verify(src.fd, src.offset, src.length) == 1
 }
 
 function opened(src: source.Source, before: i32): bool {
-  return clean() == 1 && closed() == 1 && descriptors() == before + 1 && verify(src.fd, src.offset, src.length) == 1;
+  clean() == 1 && closed() == 1 && descriptors() == before + 1 && verify(src.fd, src.offset, src.length) == 1
 }
 
 function success_case(e: jni.Env, ctx: usize, value: i32): i32 {
@@ -139,7 +139,7 @@ function success_case(e: jni.Env, ctx: usize, value: i32): i32 {
   if descriptors() != before {
     return 504;
   }
-  return 0;
+  0
 }
 
 function success(e: jni.Env, ctx: usize): i32 {
@@ -151,7 +151,7 @@ function success(e: jni.Env, ctx: usize): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 function preflight(e: jni.Env, ctx: usize): i32 {
@@ -173,7 +173,7 @@ function preflight(e: jni.Env, ctx: usize): i32 {
   if clean() != 1 || closed() != 0 {
     return 703;
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -191,5 +191,5 @@ function main(): i32 {
   if good != 0 {
     return good;
   }
-  return android_content_file_check.run(e, ctx);
+  android_content_file_check.run(e, ctx)
 }

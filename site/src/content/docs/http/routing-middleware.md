@@ -21,32 +21,32 @@ import "std/option";
 import "std/platform";
 
 function routes[P: platform.Platform](): router.Router[P] {
-    return router.new[P]()
+    router.new[P]()
         .get("/{$}", home)   // "/" alone would match every path
         .get("/users/{id}", show_user)
         .delete("/users/{id}", delete_user)
-        .get("/files/{path...}", show_file);
+        .get("/files/{path...}", show_file)
 }
 
 function home[P: platform.Platform](req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] {
-    return Ok(http.plain("home\n"));
+    Ok(http.plain("home\n"))
 }
 
 function show_user[P: platform.Platform](req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] {
     let id: i32 = params.int("id")?;
-    return Ok(http.plain("user " + id.to_string() + "\n"));
+    Ok(http.plain("user " + id.to_string() + "\n"))
 }
 
 function delete_user[P: platform.Platform](req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] {
-    return Ok(http.no_content());
+    Ok(http.no_content())
 }
 
 function show_file[P: platform.Platform](req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] {
-    return Ok(http.plain("file " + params.get("path").unwrap_or("") + "\n"));
+    Ok(http.plain("file " + params.get("path").unwrap_or("") + "\n"))
 }
 
 function main(): i32 {
-    return serve.exit_code(serve.supervise(8080, serve.config(), routes[platform.Host]().handler()));
+    serve.exit_code(serve.supervise(8080, serve.config(), routes[platform.Host]().handler()))
 }
 ```
 
@@ -116,7 +116,7 @@ function create[P: platform.Platform](req: HttpRequest, params: router.Params, p
     if n.id < 0 {
         return Err(http.fail(422, "a note's id is not negative"));
     }
-    return Ok(http.json_of_status(201, n));           // the struct, serialised
+    Ok(http.json_of_status(201, n))           // the struct, serialised
 }
 ```
 
@@ -142,7 +142,7 @@ function timed(req: HttpRequest, plat: platform.Host, next: (HttpRequest) => Res
     let started: time.Instant = plat.instant();
     let resp: HttpResponse = http.respond(next(req));
     plat.log(req.path + " took " + plat.instant().since(started).to_string());
-    return Ok(resp);
+    Ok(resp)
 }
 ```
 
@@ -163,7 +163,7 @@ import "std/platform";
 function stamped(req: HttpRequest, plat: platform.Host, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
     let id: string = plat.next_i32().to_string();
     let resp: HttpResponse = http.respond(next(req.with_header("x-request-id", id)));
-    return Ok(resp.with_header("x-request-id", id));
+    Ok(resp.with_header("x-request-id", id))
 }
 
 // A middleware that produces a value hands it to the rest of the handler.
@@ -176,18 +176,18 @@ function authed(req: HttpRequest, plat: platform.Host, next: (string) => Result[
         },
         None => {}
     }
-    return Ok(http.problem(401, "", "a bearer token is required")
-        .with_header("www-authenticate", "Bearer"));
+    Ok(http.problem(401, "", "a bearer token is required")
+        .with_header("www-authenticate", "Bearer"))
 }
 
 function whoami(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
     use req <- stamped(req, plat);
     use user <- authed(req, plat);
-    return Ok(http.plain("you are " + user + "\n"));
+    Ok(http.plain("you are " + user + "\n"))
 }
 
 function main(): i32 {
-    return serve.exit_code(serve.supervise(8080, serve.config(), router.new[platform.Host]().get("/me", whoami).handler()));
+    serve.exit_code(serve.supervise(8080, serve.config(), router.new[platform.Host]().get("/me", whoami).handler()))
 }
 ```
 
@@ -213,11 +213,11 @@ outermost: it sees the request first and the response last, and the
 
 ```fern
 function cross_origin(req: HttpRequest, plat: platform.Host, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
-    return cors.cors(req, cors.policy(["https://app.example.com"]).with_methods(["GET", "POST", "DELETE"]).with_headers(["Content-Type"]).with_credentials(), next);
+    cors.cors(req, cors.policy(["https://app.example.com"]).with_methods(["GET", "POST", "DELETE"]).with_headers(["Content-Type"]).with_credentials(), next)
 }
 
 function routes(): router.Router[platform.Host] {
-    return router.new[platform.Host]().wrap(cross_origin).get("/users", users).delete("/users/{id}", users_delete);
+    router.new[platform.Host]().wrap(cross_origin).get("/users", users).delete("/users/{id}", users_delete)
 }
 ```
 
@@ -248,12 +248,12 @@ function by_token(token: string): Option[string] {
     if auth.token_eq(token, "s3cret") {
         return Some("alice");
     }
-    return None;
+    None
 }
 
 function me(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
     use user <- auth.bearer(req, by_token);
-    return Ok(http.plain("you are " + user + "\n"));
+    Ok(http.plain("you are " + user + "\n"))
 }
 ```
 
@@ -267,7 +267,7 @@ call.
 function users(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
     use req <- requestid.stamped(req, plat);
     use req <- accesslog.logged(req, plat);
-    return Ok(http.json_of(list()));
+    Ok(http.json_of(list()))
 }
 ```
 
@@ -282,7 +282,7 @@ logged at `ERROR`, the rest at `INFO`.
 ```fern
 function show(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
     use req <- accesslog.logged(req, plat);
-    return Ok(http.plain("ok\n"));
+    Ok(http.plain("ok\n"))
 }
 ```
 
@@ -298,7 +298,7 @@ get smaller. A compressed response's `ETag` becomes weak.
 ```fern
 function page(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
     use req <- compress.compressed(req);
-    return Ok(http.html(render()));
+    Ok(http.html(render()))
 }
 ```
 
@@ -331,11 +331,11 @@ function assets(req: HttpRequest, params: router.Params, plat: platform.Host): R
         options: static.Options { ...static.options(), cache_control: Some(cc) },
     };
     let file: string = params.param("file")?;
-    return Ok(static.serve_path(req, d, file, plat));
+    Ok(static.serve_path(req, d, file, plat))
 }
 
 function main(): i32 {
-    return serve.exit_code(serve.supervise(8080, serve.config(), router.new[platform.Host]().get("/assets/{file...}", assets).handler()));
+    serve.exit_code(serve.supervise(8080, serve.config(), router.new[platform.Host]().get("/assets/{file...}", assets).handler()))
 }
 ```
 
@@ -365,7 +365,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
         last_modified: Some(time.timestamp_from_unix(1760000000 as i64)),
     };
     let cc: cache.CacheControl = cache.CacheControl { ...cache.cache_control(), max_age: Some(time.duration_seconds(60)) };
-    return cache.respond(req, v, now, http.html("<p>the page</p>")).with_cache_control(cc);
+    cache.respond(req, v, now, http.html("<p>the page</p>")).with_cache_control(cc)
 }
 ```
 

@@ -31,15 +31,15 @@ pub function desugar_prepass_module(raw: ast.Module): ast.Module {
     body = rangeloops.desugar_ranges_body(body);
     funcs = funcs.append(ast.FuncDecl { ...fd, body: body });
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 pub function module_with_builtins(mod: ast.Module): ast.Module {
-  return viewerase.erase_view_module(module_with_builtins_typed(mod));
+  viewerase.erase_view_module(module_with_builtins_typed(mod))
 }
 
 pub function module_with_builtins_typed(mod: ast.Module): ast.Module {
   let declared = dynbox.with_records(ast.Module { ...mod, structs: builtinenums.inject_builtin_enums(mod.structs) });
   let hoisted = localfuncs.hoist_local_funcs_module(desugar_prepass_module(declared), lift.box_recursive_captures);
-  return monomorph.monomorphize_all(monomorph.register_struct_method_generics(monomorph.register_map_method_generics(monomorph.register_array_method_generics(resourcedrops.lower_defers_prepass_module(hoisted, returninfer.infer_func_returns(hoisted, false))))));
+  monomorph.monomorphize_all(monomorph.register_struct_method_generics(monomorph.register_map_method_generics(monomorph.register_array_method_generics(resourcedrops.lower_defers_prepass_module(hoisted, returninfer.infer_func_returns(hoisted, false))))))
 }

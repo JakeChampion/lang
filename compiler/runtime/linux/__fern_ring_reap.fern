@@ -44,5 +44,5 @@ function __fern_ring_reap(blk: usize, nfds: i32): i32 {
     }
   }
   __store_i32(headp, head as i32);
-  return 0;
+  0
 }

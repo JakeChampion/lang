@@ -8,29 +8,29 @@ import "std/test";
 import "std/f64";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function rgb(r: f64, g: f64, b: f64): matrix_trc_eval.DeviceRGB {
-  return matrix_trc_eval.DeviceRGB { r: r, g: g, b: b };
+  matrix_trc_eval.DeviceRGB { r: r, g: g, b: b }
 }
 
 function frozen(): Result[matrix_model.ForwardData, matrix_model.ModelError] {
   let input = match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] };
-  return matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), never);
+  matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), never)
 }
 
 function identity(data: matrix_model.ForwardData): matrix_model.ForwardData {
-  return matrix_model.ForwardData { ...data, matrix: [65536, 0, 0, 0, 65536, 0, 0, 0, 65536], red: tag_data.Identity, green: tag_data.Identity, blue: tag_data.Identity };
+  matrix_model.ForwardData { ...data, matrix: [65536, 0, 0, 0, 65536, 0, 0, 0, 65536], red: tag_data.Identity, green: tag_data.Identity, blue: tag_data.Identity }
 }
 
 function eval(data: matrix_model.ForwardData, input: matrix_trc_eval.DeviceRGB): Result[matrix_trc_eval.Evaluation, matrix_trc_eval.EvalError] {
-  return matrix_trc_eval.evaluate(data, input, matrix_trc_eval.default_limits(), never);
+  matrix_trc_eval.evaluate(data, input, matrix_trc_eval.default_limits(), never)
 }
 
 function exact(out: matrix_trc_eval.Evaluation, r: f64, g: f64, b: f64, x: f64, y: f64, z: f64): bool {
-  return f64_bits(out.linear.r) == f64_bits(r) && f64_bits(out.linear.g) == f64_bits(g) && f64_bits(out.linear.b) == f64_bits(b)
-    && f64_bits(out.xyz.x) == f64_bits(x) && f64_bits(out.xyz.y) == f64_bits(y) && f64_bits(out.xyz.z) == f64_bits(z);
+  f64_bits(out.linear.r) == f64_bits(r) && f64_bits(out.linear.g) == f64_bits(g) && f64_bits(out.linear.b) == f64_bits(b)
+    && f64_bits(out.xyz.x) == f64_bits(x) && f64_bits(out.xyz.y) == f64_bits(y) && f64_bits(out.xyz.z) == f64_bits(z)
 }
 
 function projections(): test.TestOutcome {
@@ -50,7 +50,7 @@ function projections(): test.TestOutcome {
       return test.fail("every parametric identity branch");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function mixed(): test.TestOutcome {
@@ -58,7 +58,7 @@ function mixed(): test.TestOutcome {
     return test.fail("frozen profile fixture");
   };
   let data = matrix_model.ForwardData { ...identity(original), matrix: [131072, 0, 0, 0, -65536, 0, 0, 0, 196608], red: tag_data.Gamma(512), green: tag_data.Samples([65535, 0]), blue: tag_data.Parametric(tag_data.ParametricData { function_type: 4, coefficients: [65536, 65536, 0, 65536, 32768, 0, 0] }) };
-  return test.assert_true(match eval(data, rgb(0.25, 0.5, 0.75)) { Ok(out) => exact(out, 0.0625, 0.5, 0.75, 0.125, -0.5, 2.25), _ => false });
+  test.assert_true(match eval(data, rgb(0.25, 0.5, 0.75)) { Ok(out) => exact(out, 0.0625, 0.5, 0.75, 0.125, -0.5, 2.25), _ => false })
 }
 
 function admission(): test.TestOutcome {
@@ -76,7 +76,7 @@ function admission(): test.TestOutcome {
     let polls = cell_new(0);
     let result = matrix_trc_eval.evaluate(model, input, limits, (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     });
     if polls.get() != 0 || match result { Err(actual) => actual != error, _ => true } {
       return test.fail("cheap admission before callbacks");
@@ -87,7 +87,7 @@ function admission(): test.TestOutcome {
       let polls = cell_new(0);
       let result = matrix_trc_eval.evaluate(data, input, matrix_trc_eval.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
-        return false;
+        false
       });
       if polls.get() != 0 || match result { Err(matrix_trc_eval.EvalError.Input) => false, _ => true } {
         return test.fail("finite normalized RGB before callbacks");
@@ -105,7 +105,7 @@ function admission(): test.TestOutcome {
       return test.fail("public curve values receive fresh domain checks");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -120,7 +120,7 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let result = matrix_trc_eval.evaluate(data, rgb(0.25, 0.5, 0.75), matrix_trc_eval.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     });
     let total = polls.get();
     if total < 10 || match result { Ok(_) => false, _ => true } {
@@ -130,14 +130,14 @@ function cancellation(): test.TestOutcome {
       let count = cell_new(0);
       let result = matrix_trc_eval.evaluate(data, rgb(0.25, 0.5, 0.75), matrix_trc_eval.default_limits(), (): bool => {
         count.set(count.get() + 1);
-        return count.get() == stop;
+        count.get() == stop
       });
       if count.get() != stop || match result { Err(matrix_trc_eval.EvalError.Cancelled) => false, _ => true } {
         return test.fail("every layered cancellation point");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ownership(): test.TestOutcome {
@@ -152,13 +152,13 @@ function ownership(): test.TestOutcome {
   let result = matrix_trc_eval.evaluate(data, rgb(0.25, 0.5, 0.75), matrix_trc_eval.default_limits(), (): bool => {
     matrices.set(matrices.get().with(0, -65536));
     samples.set(samples.get().with(0, 65535));
-    return false;
+    false
   });
   if coefficients[0] != 65536 || values[0] != 0 || match result { Ok(out) => !exact(out, 0.25, 0.5, 0.75, 0.25, 0.5, 0.75), _ => true } {
     return test.fail("matrix and curve COW during callbacks");
   }
   let next = matrix_model.ForwardData { ...data, matrix: matrices.get(), red: tag_data.Samples(samples.get()) };
-  return test.assert_true(match eval(next, rgb(0.25, 0.5, 0.75)) { Ok(out) => exact(out, 1.0, 0.5, 0.75, -1.0, 0.5, 0.75), _ => false });
+  test.assert_true(match eval(next, rgb(0.25, 0.5, 0.75)) { Ok(out) => exact(out, 1.0, 0.5, 0.75, -1.0, 0.5, 0.75), _ => false })
 }
 
 function preferences(): test.TestOutcome {
@@ -174,7 +174,7 @@ function preferences(): test.TestOutcome {
       return test.fail("explicit relative request does not repeat adaptation or white scaling");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -185,5 +185,5 @@ function main(): i32 {
   runner = runner.it("ICC composition every cancellation point", cancellation);
   runner = runner.it("ICC composition COW and fresh calls", ownership);
   runner = runner.it("ICC composition explicit relative coordinate policy", preferences);
-  return runner.finish();
+  runner.finish()
 }

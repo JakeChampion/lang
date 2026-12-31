@@ -16,7 +16,7 @@ function naive_find(h: string, p: string): i32[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function kmp_table(p: string): i32[] {
@@ -37,7 +37,7 @@ function kmp_table(p: string): i32[] {
     f = f.append(k);
     i += 1;
   }
-  return f;
+  f
 }
 
 function all_positions(n: i32): i32[] {
@@ -47,7 +47,7 @@ function all_positions(n: i32): i32[] {
     out = out.append(i);
     i += 1;
   }
-  return out;
+  out
 }
 
 function kmp_find(h: string, p: string): i32[] {
@@ -75,7 +75,7 @@ function kmp_find(h: string, p: string): i32[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function bmh_table(p: string): i32[] {
@@ -91,7 +91,7 @@ function bmh_table(p: string): i32[] {
     bc = bc.with(p[j] as i32, m - 1 - j);
     j += 1;
   }
-  return bc;
+  bc
 }
 
 function bmh_find(h: string, p: string): i32[] {
@@ -117,11 +117,11 @@ function bmh_find(h: string, p: string): i32[] {
       i += bc[h[i + m - 1] as i32];
     }
   }
-  return out;
+  out
 }
 
 function count(h: string, p: string): i32 {
-  return kmp_find(h, p).len();
+  kmp_find(h, p).len()
 }
 
 function bin_strings(maxlen: i32): string[] {
@@ -144,17 +144,17 @@ function bin_strings(maxlen: i32): string[] {
     cur = next;
     len += 1;
   }
-  return out;
+  out
 }
 
 function pairs(): string[] {
-  return [
+  [
     "abracadabra|abra", "abracadabra|cad", "abracadabra|a",
     "hello world|world", "hello world|hello", "hello world|xyz",
     "mississippi|issi", "mississippi|ss", "aaaaa|aa", "aaaaa|aaaaa",
     "abc|abcd", "|a", "|", "a|", "the café is a café|café",
     "banana|ana", "aabaabaab|aabaab", "xxxxxxxx|x",
-  ];
+  ]
 }
 
 function positions_equal(a: i32[], b: i32[]): bool {
@@ -168,7 +168,7 @@ function positions_equal(a: i32[], b: i32[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function show(xs: i32[]): string {
@@ -181,7 +181,7 @@ function show(xs: i32[]): string {
     out += xs[i].to_string();
     i += 1;
   }
-  return out + "]";
+  out + "]"
 }
 
 function occurs_at(h: string, p: string, i: i32): bool {
@@ -195,7 +195,7 @@ function occurs_at(h: string, p: string, i: i32): bool {
     }
     j += 1;
   }
-  return true;
+  true
 }
 
 function contains_pos(xs: i32[], v: i32): bool {
@@ -206,7 +206,7 @@ function contains_pos(xs: i32[], v: i32): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function test_all_three_agree_exhaustively(): test.TestOutcome {
@@ -236,7 +236,7 @@ function test_all_three_agree_exhaustively(): test.TestOutcome {
   if checked < 7000 {
     return test.fail("sweep only compared " + checked.to_string() + " pairs");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_all_three_agree_on_the_text_pairs(): test.TestOutcome {
@@ -255,7 +255,7 @@ function test_all_three_agree_on_the_text_pairs(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_every_reported_position_really_matches(): test.TestOutcome {
@@ -278,7 +278,7 @@ function test_every_reported_position_really_matches(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_no_occurrence_is_missed(): test.TestOutcome {
@@ -308,7 +308,7 @@ function test_no_occurrence_is_missed(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_failure_table_matches_its_definition(): test.TestOutcome {
@@ -348,7 +348,7 @@ function test_the_failure_table_matches_its_definition(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_bad_character_table_matches_its_definition(): test.TestOutcome {
@@ -379,7 +379,7 @@ function test_the_bad_character_table_matches_its_definition(): test.TestOutcome
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_matches_overlap(): test.TestOutcome {
@@ -399,7 +399,7 @@ function test_matches_overlap(): test.TestOutcome {
   if !positions_equal(kmp_find("aaaa", "aa"), bmh_find("aaaa", "aa")) {
     return test.fail("the two searches disagree on overlapping matches");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_empty_needle(): test.TestOutcome {
@@ -423,7 +423,7 @@ function test_the_empty_needle(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_count_is_the_number_of_positions(): test.TestOutcome {
@@ -439,7 +439,7 @@ function test_the_count_is_the_number_of_positions(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -470,5 +470,5 @@ function main(): i32 {
   r = r.it("matches overlap", test_matches_overlap);
   r = r.it("the empty needle", test_the_empty_needle);
   r = r.it("the count is the number of positions", test_the_count_is_the_number_of_positions);
-  return r.finish();
+  r.finish()
 }

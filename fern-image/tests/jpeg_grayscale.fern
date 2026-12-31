@@ -3,11 +3,11 @@ import "../packages/pixels/pixels";
 import "std/i32";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function error_class(error: grayscale.DecodeError): string {
-  return match error { grayscale.DecodeEntropy(_) => "entropy", grayscale.DecodeTransform(_) => "transform", grayscale.DecodeStorage(_) => "storage", grayscale.DecodeUnsupported => "unsupported", grayscale.DecodeCancelled => "cancelled" };
+  match error { grayscale.DecodeEntropy(_) => "entropy", grayscale.DecodeTransform(_) => "transform", grayscale.DecodeStorage(_) => "storage", grayscale.DecodeUnsupported => "unsupported", grayscale.DecodeCancelled => "cancelled" }
 }
 
 function emit_case(path: string): i32 {
@@ -37,7 +37,7 @@ function emit_case(path: string): i32 {
       print(f"error {path} {error_class(error)}");
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -51,5 +51,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

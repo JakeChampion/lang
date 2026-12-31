@@ -8,5 +8,5 @@ function __fern_path_copy(z: string, n: i32): string {
     __raw_store8(b, i, z[i] as i32);
     i += 1;
   }
-  return __raw_string(b, n);
+  __raw_string(b, n)
 }

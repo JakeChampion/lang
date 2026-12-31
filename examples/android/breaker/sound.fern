@@ -12,12 +12,12 @@ pub function pick(sounds: i32): i32 {
       return s;
     }
   }
-  return 0;
+  0
 }
 
 // The sounds that have one tone each, and the tone of each.
 function tones(): (i32, tone.Tone)[] {
-  return [
+  [
     (breaker.S_PADDLE, tone.Tone { from: 220.0, to: 220.0, ms: 40, noise: 0.0 }),
     (breaker.S_STEEL, tone.Tone { from: 1500.0, to: 1400.0, ms: 25, noise: 0.0 }),
     (breaker.S_ITEM, tone.Tone { from: 600.0, to: 1300.0, ms: 120, noise: 0.0 }),
@@ -28,7 +28,7 @@ function tones(): (i32, tone.Tone)[] {
     (breaker.S_LAUNCH, tone.Tone { from: 300.0, to: 620.0, ms: 60, noise: 0.0 }),
     (breaker.S_SHIELD, tone.Tone { from: 900.0, to: 450.0, ms: 100, noise: 0.0 }),
     (breaker.S_OVER, tone.Tone { from: 440.0, to: 55.0, ms: 160, noise: 0.3 }),
-  ];
+  ]
 }
 
 // The tone of the sound `s`. A brick sounds higher with each step of the
@@ -40,11 +40,11 @@ function tone_of(s: i32, m: i32): tone.Tone {
     }
   }
   let f = 520.0 * 2.0.pow((m - 1) as f64 / 6.0);
-  return tone.Tone { from: f, to: f, ms: 45, noise: 0.0 };
+  tone.Tone { from: f, to: f, ms: 45, noise: 0.0 }
 }
 
 // The samples of the sound `s` at `rate` samples a second, with the
 // multiplier `m`.
 pub function samples(s: i32, m: i32, rate: i32): i32[] {
-  return tone.samples(tone_of(s, m), rate);
+  tone.samples(tone_of(s, m), rate)
 }

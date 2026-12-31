@@ -21,11 +21,11 @@ struct Entry { simple: Info, names: Map[string, Info] }
 pub struct Mailmap { entries: Map[string, Entry] }
 
 pub function empty(): Mailmap {
-  return Mailmap { entries: Map { } };
+  Mailmap { entries: Map { } }
 }
 
 pub function (m: Mailmap) is_empty(): bool {
-  return m.entries.len() == 0;
+  m.entries.len() == 0
 }
 
 function lower(s: string): string {
@@ -34,7 +34,7 @@ function lower(s: string): string {
       return s.to_ascii_lower();
     }
   }
-  return s;
+  s
 }
 
 // The name and the email of the part of `line` from `at`, and the place
@@ -63,7 +63,7 @@ function name_and_email(line: string, at: i32, allow_empty: bool): (string, stri
   while end > start && objects.is_space(line[end - 1]) {
     end -= 1;
   }
-  return (objects.part(line, start, end), objects.part(line, left + 1, right), right + 1);
+  (objects.part(line, start, end), objects.part(line, left + 1, right), right + 1)
 }
 
 // A file is read by fgets into Git's 1024-byte buffer. A NUL ends the
@@ -87,7 +87,7 @@ pub function add_bytes(m_in: Mailmap, bytes: u8[], file: bool): Mailmap {
     m = add_line(m, objects.part_bytes(bytes, start, end));
     start = if at < bytes.len() && bytes[at] == b'\n' { at + 1 } else { at };
   }
-  return m;
+  m
 }
 
 function add_line(m: Mailmap, line: string): Mailmap {
@@ -99,14 +99,14 @@ function add_line(m: Mailmap, line: string): Mailmap {
     return m;
   }
   let (name2, email2, end2) = name_and_email(line, end1, true);
-  return add(m, name1, email1, name2, end2 >= 0, email2);
+  add(m, name1, email1, name2, end2 >= 0, email2)
 }
 
 pub function add_file(m: Mailmap, path: string): Mailmap {
-  return match read_file_bytes(path) {
+  match read_file_bytes(path) {
     Ok(bytes) => add_bytes(m, bytes, true),
     Err(_) => m,
-  };
+  }
 }
 
 // Adds one mapping: `add_mapping` of git. With no old email, the email of
@@ -120,13 +120,13 @@ function add(m: Mailmap, new_name: string, new_email_in: string, old_name: strin
     let simple = Info { name: if new_name.len() > 0 { new_name } else { e.simple.name }, email: if new_email.len() > 0 { new_email } else { e.simple.email } };
     return Mailmap { entries: m.entries.insert(key, Entry { ...e, simple: simple }) };
   }
-  return Mailmap { entries: m.entries.insert(key, Entry { ...e, names: e.names.insert(lower(old_name), Info { name: new_name, email: new_email }) }) };
+  Mailmap { entries: m.entries.insert(key, Entry { ...e, names: e.names.insert(lower(old_name), Info { name: new_name, email: new_email }) }) }
 }
 
 // The proper name and email of the person with `name` and `email`:
 // `map_user` of git.
 pub function map_user(m: Mailmap, name: string, email: string): (string, string) {
-  return mapped_user(m, name, email).unwrap_or((name, email));
+  mapped_user(m, name, email).unwrap_or((name, email))
 }
 
 function mapped_user(m: Mailmap, name: string, email: string): Option[(string, string)] {
@@ -137,7 +137,7 @@ function mapped_user(m: Mailmap, name: string, email: string): Option[(string, s
   if info.name == "" && info.email == "" {
     return None;
   }
-  return Some((if info.name.len() > 0 { info.name } else { name }, if info.email.len() > 0 { info.email } else { email }));
+  Some((if info.name.len() > 0 { info.name } else { name }, if info.email.len() > 0 { info.email } else { email }))
 }
 
 // The byte range and replacement text for an identity header.
@@ -160,7 +160,7 @@ function replacement(m: Mailmap, line: string): Option[(i32, i32, string)] {
   let Some((name, email)) = mapped_user(m, objects.part(line, start, name_end), objects.part(line, left + 1, right)) else {
     return None;
   };
-  return Some((start, right + 1, name + " <" + email + ">"));
+  Some((start, right + 1, name + " <" + email + ">"))
 }
 
 // Rewrite identity lines using Git's raw object header walker.
@@ -199,5 +199,5 @@ pub function object_body(m: Mailmap, o: objects.Object): u8[] {
   buf_push_bytes_range(h, o.body, copied, o.body.len());
   let body = buf_take_bytes(h);
   buf_free(h);
-  return body;
+  body
 }

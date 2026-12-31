@@ -2,59 +2,59 @@ import "std/test";
 import "std/i64";
 
 function test_abs(): test.TestOutcome {
-  return test.assert_eq((0 as i64 - 5).abs(), 5 as i64);
+  test.assert_eq((0 as i64 - 5).abs(), 5 as i64)
 }
 
 function test_min(): test.TestOutcome {
-  return test.assert_eq((10 as i64).min(3 as i64), 3 as i64);
+  test.assert_eq((10 as i64).min(3 as i64), 3 as i64)
 }
 
 function test_max(): test.TestOutcome {
-  return test.assert_eq((10 as i64).max(3 as i64), 10 as i64);
+  test.assert_eq((10 as i64).max(3 as i64), 10 as i64)
 }
 
 function test_clamp_hi(): test.TestOutcome {
-  return test.assert_eq((15 as i64).clamp(0 as i64, 10 as i64), 10 as i64);
+  test.assert_eq((15 as i64).clamp(0 as i64, 10 as i64), 10 as i64)
 }
 
 function test_clamp_in(): test.TestOutcome {
-  return test.assert_eq((5 as i64).clamp(0 as i64, 10 as i64), 5 as i64);
+  test.assert_eq((5 as i64).clamp(0 as i64, 10 as i64), 5 as i64)
 }
 
 function test_pow(): test.TestOutcome {
-  return test.assert_eq((2 as i64).pow(10), 1024 as i64);
+  test.assert_eq((2 as i64).pow(10), 1024 as i64)
 }
 
 function test_pow_zero(): test.TestOutcome {
-  return test.assert_eq((3 as i64).pow(0), 1 as i64);
+  test.assert_eq((3 as i64).pow(0), 1 as i64)
 }
 
 function test_pow_wide(): test.TestOutcome {
-  return test.assert_eq((2 as i64).pow(40), 1099511627776 as i64);
+  test.assert_eq((2 as i64).pow(40), 1099511627776 as i64)
 }
 
 function test_gcd(): test.TestOutcome {
-  return test.assert_eq((12 as i64).gcd(18 as i64), 6 as i64);
+  test.assert_eq((12 as i64).gcd(18 as i64), 6 as i64)
 }
 
 function test_lcm(): test.TestOutcome {
-  return test.assert_eq((4 as i64).lcm(6 as i64), 12 as i64);
+  test.assert_eq((4 as i64).lcm(6 as i64), 12 as i64)
 }
 
 function test_to_string_wide(): test.TestOutcome {
-  return test.assert_eq((1234567890123 as i64).to_string(), "1234567890123");
+  test.assert_eq((1234567890123 as i64).to_string(), "1234567890123")
 }
 
 function test_to_string_neg(): test.TestOutcome {
-  return test.assert_eq((0 as i64 - 42).to_string(), "-42");
+  test.assert_eq((0 as i64 - 42).to_string(), "-42")
 }
 
 function test_is_even(): test.TestOutcome {
-  return test.assert_true((10 as i64).is_even() && !(7 as i64).is_even());
+  test.assert_true((10 as i64).is_even() && !(7 as i64).is_even())
 }
 
 function test_is_odd(): test.TestOutcome {
-  return test.assert_true((7 as i64).is_odd() && !(10 as i64).is_odd());
+  test.assert_true((7 as i64).is_odd() && !(10 as i64).is_odd())
 }
 
 function test_signum(): test.TestOutcome {
@@ -64,7 +64,7 @@ function test_signum(): test.TestOutcome {
   if (0 as i64 - 5).signum() != 0 as i64 - 1 {
     return test.fail("negative");
   }
-  return test.assert_eq((0 as i64).signum(), 0 as i64);
+  test.assert_eq((0 as i64).signum(), 0 as i64)
 }
 
 function test_sign_predicates(): test.TestOutcome {
@@ -74,7 +74,7 @@ function test_sign_predicates(): test.TestOutcome {
   if !(0 as i64 - 5).is_negative() {
     return test.fail("is_negative");
   }
-  return test.assert_true((0 as i64).is_zero() && !(1 as i64).is_zero());
+  test.assert_true((0 as i64).is_zero() && !(1 as i64).is_zero())
 }
 
 function test_saturating(): test.TestOutcome {
@@ -86,7 +86,7 @@ function test_saturating(): test.TestOutcome {
   if MIN.saturating_sub(1 as i64) != MIN {
     return test.fail("sub underflow");
   }
-  return test.assert_eq((10 as i64).saturating_add(5 as i64), 15 as i64);
+  test.assert_eq((10 as i64).saturating_add(5 as i64), 15 as i64)
 }
 
 function test_checked(): test.TestOutcome {
@@ -127,5 +127,5 @@ function main(): i32 {
   r = r.it("sign predicates", test_sign_predicates);
   r = r.it("saturating", test_saturating);
   r = r.it("checked", test_checked);
-  return r.finish();
+  r.finish()
 }

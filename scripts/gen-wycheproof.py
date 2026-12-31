@@ -24,7 +24,7 @@ function bytes(h: string): u8[] {
       return [];
     }
   }
-  return [];
+  []
 }
 """
 
@@ -53,7 +53,7 @@ def suite(name, src, data, imports, helpers, groups, title):
             lines.append("  if r != \"\" {")
             lines.append("    return test.fail(r);")
             lines.append("  }")
-        lines.append("  return test.pass();")
+        lines.append("  test.pass()")
         lines.append("}")
         lines.append("")
         its.append((label, fn))
@@ -61,7 +61,7 @@ def suite(name, src, data, imports, helpers, groups, title):
     lines.append("  let r = test.new(" + fern_str(title) + ");")
     for label, fn in its:
         lines.append("  r = r.it(" + fern_str(label) + ", " + fn + ");")
-    lines.append("  return r.finish();")
+    lines.append("  r.finish()")
     lines.append("}")
     path = os.path.join(OUT, name)
     with open(path, "w") as f:
@@ -98,7 +98,7 @@ function check(key: string, iv: string, aad: string, msg: string, sealed: string
       }
     }
   }
-  return "";
+  ""
 }
 """
 
@@ -137,7 +137,7 @@ function check(priv: string, pk: string, shared: string, want: i32, id: i32): st
       }
     }
   }
-  return "";
+  ""
 }
 """
 
@@ -169,7 +169,7 @@ function check(pk: string, msg: string, sig: string, want: i32, id: i32): string
   if want == 0 && ok {
     return tc + "invalid signature accepted";
   }
-  return "";
+  ""
 }
 """
 
@@ -197,7 +197,7 @@ function check(pk: string, msg: string, sig: string, want: i32, id: i32): string
   if want == 0 && ok {
     return tc + "invalid signature accepted";
   }
-  return "";
+  ""
 }
 """
 
@@ -291,7 +291,7 @@ def rsa_suite(file_groups, scheme):
       }
     }
   }
-  return "";
+  ""
 }"""
         else:
             helper = """function check_ID(msg: string, sig: string, want: i32, id: i32): string {
@@ -302,7 +302,7 @@ def rsa_suite(file_groups, scheme):
   if want == 0 && ok || want == 1 && !ok {
     return "signature tc " + id.to_string();
   }
-  return "";
+  ""
 }""".replace("VERIFY", "verify_pss" if scheme == "pss" else "verify_pkcs1v15")
         digest = g["sha"].replace("SHA-", "Sha")
         helpers.append(helper.replace("INIT", init).replace("check_ID", "check_" + str(i)).replace("sha2.HASH", "sha2." + digest))
@@ -342,7 +342,7 @@ function check(ikm: string, salt: string, info: string, size: i32, okm: string, 
       }
     }
   }
-  return "";
+  ""
 }""", lambda g, t: vector_call(t, t["ikm"], t["salt"], t["info"], t["size"], t["okm"]))
     emit("hmac_sha256", "hmac_sha256_test.json", ["std/crypto"], """
 function check(key: string, msg: string, tag: string, size: i32, want: i32, id: i32): string {
@@ -354,7 +354,7 @@ function check(key: string, msg: string, tag: string, size: i32, want: i32, id: 
   if want == 0 && ok || want == 1 && !ok {
     return "HMAC tc " + id.to_string();
   }
-  return "";
+  ""
 }""", lambda g, t: vector_call(t, t["key"], t["msg"], t["tag"], g["tagSize"] // 8))
     emit("ecdh_p256", "ecdh_secp256r1_ecpoint_test.json", ["std/crypto/ecdsa"], """
 function check(priv: string, point: string, shared: string, want: i32, id: i32): string {
@@ -373,7 +373,7 @@ function check(priv: string, point: string, shared: string, want: i32, id: i32):
       }
     }
   }
-  return "";
+  ""
 }""", lambda g, t: vector_call(t, unsigned(t["private"]).zfill(64), t["public"], t["shared"]))
     emit("mlkem768", "mlkem_768_test.json", ["std/crypto/mlkem768"], """
 function check(seed: string, ek: string, ct: string, secret: string, want: i32, id: i32): string {
@@ -400,7 +400,7 @@ function check(seed: string, ek: string, ct: string, secret: string, want: i32, 
       }
     }
   }
-  return "";
+  ""
 }""", lambda g, t: vector_call(t, t["seed"], t.get("ek", ""), t["c"], t["K"]))
     emit("mlkem768_encaps", "mlkem_768_encaps_test.json", ["std/crypto/mlkem768"], """
 function check(ek: string, randomness: string, ct: string, secret: string, want: i32, id: i32): string {
@@ -416,7 +416,7 @@ function check(ek: string, randomness: string, ct: string, secret: string, want:
       }
     }
   }
-  return "";
+  ""
 }""", lambda g, t: vector_call(t, t["ek"], t["m"], t["c"], t["K"]))
     emit("mlkem768_keygen", "mlkem_768_keygen_seed_test.json", ["std/crypto/mlkem768"], """
 function check(seed: string, ek: string, dk: string, want: i32, id: i32): string {
@@ -434,7 +434,7 @@ function check(seed: string, ek: string, dk: string, want: i32, id: i32): string
       }
     }
   }
-  return "";
+  ""
 }""", lambda g, t: vector_call(t, t["seed"], t["ek"], t["dk"]))
     emit("mlkem768_decaps", "mlkem_768_semi_expanded_decaps_test.json", ["std/crypto/mlkem768"], """
 function check(dk: string, ct: string, secret: string, want: i32, id: i32): string {
@@ -450,7 +450,7 @@ function check(dk: string, ct: string, secret: string, want: i32, id: i32): stri
       }
     }
   }
-  return "";
+  ""
 }""", lambda g, t: vector_call(t, t["dk"], t["c"], t.get("K", "")))
     for scheme, prefix, ok in RSA_SCHEMES:
         file_groups = rsa_groups(d, prefix, ok)

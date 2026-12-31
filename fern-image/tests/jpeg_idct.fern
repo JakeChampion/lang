@@ -3,7 +3,7 @@ import "std/f64";
 import "std/i32";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function emit_case(path: string): i32 {
@@ -38,7 +38,7 @@ function emit_case(path: string): i32 {
   print("begin " + path);
   print(samples);
   print(output);
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -52,5 +52,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

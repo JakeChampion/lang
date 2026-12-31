@@ -28,13 +28,13 @@ const MANY_TIMES: i32[] = [63427, 16241, 10998, 5755];
 
 // The mode of the port, or -1 when the program uses its pins one by one.
 function mode(g: state.Gba): i32 {
-  return if (state.io(g, RCNT) & 0x8000) != 0 { -1 } else { state.io(g, CONTROL) >> 12 & 3 };
+  if (state.io(g, RCNT) & 0x8000) != 0 { -1 } else { state.io(g, CONTROL) >> 12 & 3 }
 }
 
 // This port gives the clock of a transfer with the control `v`. With many
 // machines, that is the first one.
 function leads(g: state.Gba, m: i32, v: i32): bool {
-  return if m == MANY { state.get(g, state.CABLE) != 2 } else { (m == BITS_8 || m == BITS_32) && (v & 1) != 0 };
+  if m == MANY { state.get(g, state.CABLE) != 2 } else { (m == BITS_8 || m == BITS_32) && (v & 1) != 0 }
 }
 
 function time(m: i32, v: i32): i32 {
@@ -42,7 +42,7 @@ function time(m: i32, v: i32): i32 {
     return MANY_TIMES[v & 3];
   }
   let bit = if (v & 2) != 0 { 8 } else { 64 };
-  return bit * (if m == BITS_32 { 32 } else { 8 });
+  bit * (if m == BITS_32 { 32 } else { 8 })
 }
 
 // A write of `v` to the control of the port. A transfer with no cable ends
@@ -120,7 +120,7 @@ function many(g: state.Gba, first: state.Gba, id: i32): () {
 }
 
 function held(g: state.Gba, m: i32): i32 {
-  return if m == BITS_32 { state.word(g, state.IO + DATA) } else { state.io(g, SEND) & 0xFF };
+  if m == BITS_32 { state.word(g, state.IO + DATA) } else { state.io(g, SEND) & 0xFF }
 }
 
 // The port gets the 8 or 32 bits `bits`.

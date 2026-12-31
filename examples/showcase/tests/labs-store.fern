@@ -53,5 +53,5 @@ function main(): i32 {
     return 16;
   }
   let cleanup = remove_dir_all(directory);
-  return 0;
+  0
 }

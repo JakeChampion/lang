@@ -78,17 +78,17 @@ impl error.Error for HeaderValueError {}
 impl cmp.Display for HeaderValueError {}
 
 pub function (e: HeaderValueError) message(): string {
-  return "\"" + e.value + "\" is not a valid " + e.field + " value";
+  "\"" + e.value + "\" is not a valid " + e.field + " value"
 }
 
 pub function (e: HeaderValueError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 pub function new(): HeaderMap {
   let names: string[] = [];
   let values: string[] = [];
-  return HeaderMap { names: names, values: values };
+  HeaderMap { names: names, values: values }
 }
 
 pub function (h: HeaderMap) get(name: string): Option[string] {
@@ -99,7 +99,7 @@ pub function (h: HeaderMap) get(name: string): Option[string] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 pub function (h: HeaderMap) has(name: string): bool {
@@ -110,7 +110,7 @@ pub function (h: HeaderMap) has(name: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 pub function (h: HeaderMap) get_all(name: string): string[] {
@@ -122,7 +122,7 @@ pub function (h: HeaderMap) get_all(name: string): string[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (h: HeaderMap) get_list(name: string): string[] {
@@ -132,7 +132,7 @@ pub function (h: HeaderMap) get_list(name: string): string[] {
       out = out.append(m);
     }
   }
-  return out;
+  out
 }
 
 pub function split_list(value: string): string[] {
@@ -152,7 +152,7 @@ pub function split_list(value: string): string[] {
     }
     i += 1;
   }
-  return __list_member(out, value, start, value.len());
+  __list_member(out, value, start, value.len())
 }
 ```
 
@@ -165,7 +165,7 @@ function __list_member(out: string[], value: string, from: i32, to: i32): string
   if m.len() == 0 {
     return out;
   }
-  return out.append(m);
+  out.append(m)
 }
 ```
 
@@ -190,7 +190,7 @@ pub function unquote(s: string): string {
       i += 1;
     }
   }
-  return out + s.slice_snap(from, end);
+  out + s.slice_snap(from, end)
 }
 
 pub function (h: HeaderMap) preferred_coding(offers: string[]): Option[string] {
@@ -205,7 +205,7 @@ pub function (h: HeaderMap) preferred_coding(offers: string[]): Option[string] {
       best_q = q;
     }
   }
-  return best;
+  best
 }
 ```
 
@@ -224,21 +224,21 @@ function __coding_weight(members: string[], coding: string): i32 {
       star = weight(m);
     }
   }
-  return star;
+  star
 }
 
 function __member_token(m: string): string {
   let Some(semi) = m.index_of(";") else {
     return m;
   };
-  return m.slice_snap(0, semi).trim();
+  m.slice_snap(0, semi).trim()
 }
 
 function __same_coding(name: string, coding: string): bool {
   if name.eq_ignore_ascii_case(coding) {
     return true;
   }
-  return name.eq_ignore_ascii_case("x-gzip") && coding.eq_ignore_ascii_case("gzip");
+  name.eq_ignore_ascii_case("x-gzip") && coding.eq_ignore_ascii_case("gzip")
 }
 ```
 
@@ -256,7 +256,7 @@ pub function weight(member: string): i32 {
     }
     i += 1;
   }
-  return 1000;
+  1000
 }
 ```
 
@@ -275,7 +275,7 @@ function __qvalue(s: string): i32 {
   if q > 1000 {
     return 0;
   }
-  return q;
+  q
 }
 
 function __thousandths(s: string): i32 {
@@ -290,7 +290,7 @@ function __thousandths(s: string): i32 {
     scale /= 10;
     i += 1;
   }
-  return q;
+  q
 }
 ```
 
@@ -299,19 +299,19 @@ function __thousandths(s: string): i32 {
 ```fern
 <<9 pub function (h: HeaderMap) append(name: string, value: string): HeaderMap>>=
 pub function (h: HeaderMap) append(name: string, value: string): HeaderMap {
-  return HeaderMap {
+  HeaderMap {
     ...h,
     names: h.names.append(name),
     values: h.values.append(value),
-  };
+  }
 }
 
 pub function (h: HeaderMap) concat(other: HeaderMap): HeaderMap {
-  return HeaderMap {
+  HeaderMap {
     ...h,
     names: h.names.concat(other.names),
     values: h.values.concat(other.values),
-  };
+  }
 }
 
 pub function (h: HeaderMap) set(name: string, value: string): HeaderMap {
@@ -336,7 +336,7 @@ pub function (h: HeaderMap) set(name: string, value: string): HeaderMap {
     new_names = new_names.append(name);
     new_values = new_values.append(value);
   }
-  return HeaderMap { ...h, names: new_names, values: new_values };
+  HeaderMap { ...h, names: new_names, values: new_values }
 }
 
 pub function (h: HeaderMap) remove(name: string): HeaderMap {
@@ -350,10 +350,10 @@ pub function (h: HeaderMap) remove(name: string): HeaderMap {
     }
     i += 1;
   }
-  return HeaderMap { ...h, names: new_names, values: new_values };
+  HeaderMap { ...h, names: new_names, values: new_values }
 }
 
 pub function (h: HeaderMap) len(): i32 {
-  return h.names.len();
+  h.names.len()
 }
 ```

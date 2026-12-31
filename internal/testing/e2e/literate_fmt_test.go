@@ -50,7 +50,7 @@ func TestLiterateFmt(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("fmt exit %d:\n%s", code, got)
 	}
-	if !strings.Contains(got, "function greet(): i32 {\n  return 7;\n}") {
+	if !strings.Contains(got, "function greet(): i32 {\n  7\n}") {
 		t.Errorf("greet chunk not reformatted:\n%s", got)
 	}
 	if !strings.Contains(got, "<<setup>>=\nlet x = 1;") {

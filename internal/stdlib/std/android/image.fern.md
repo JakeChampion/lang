@@ -124,7 +124,7 @@ function close(d: Decoder): () {
 
 function header_size(d: Decoder): (i32, i32) {
   let info = c_header(d.handle);
-  return (c_width(info), c_height(info));
+  (c_width(info), c_height(info))
 }
 
 // The width and height of the image in `bytes`, or None when the platform
@@ -135,7 +135,7 @@ pub function size(bytes: [u8]): Option[(i32, i32)] {
   };
   let got = header_size(d);
   close(d);
-  return Some(got);
+  Some(got)
 }
 
 // Decodes at w by h. The pixels go to a C buffer, then to the image.
@@ -168,7 +168,7 @@ pub function decode(bytes: [u8]): Option[draw.Image] {
   let (w, h) = header_size(d);
   let img = decode_at(d, w, h);
   close(d);
-  return img;
+  img
 }
 
 // The image in `bytes`, scaled to cover a box of w by h with its shape kept.
@@ -180,7 +180,7 @@ pub function decode_cover(bytes: [u8], w: i32, h: i32): Option[draw.Image] {
   let (tw, th) = draw.cover_size(w0, h0, w, h);
   let img = decode_at(d, tw, th);
   close(d);
-  return img;
+  img
 }
 ```
 
@@ -237,7 +237,7 @@ pub function decode_frames(ctx: usize, bytes: [u8], most_bytes: i64): Option[Ani
   let (w, h) = header_size(d);
   let got = if c_is_animated(d.handle) != 0u8 && c_set_format(d.handle, RGBA_8888) == SUCCESS { frames_of(d, w, h, most_bytes) } else { None };
   close(d);
-  return got;
+  got
 }
 
 function frames_of(d: Decoder, w: i32, h: i32, most_bytes: i64): Option[Animation] {
@@ -271,7 +271,7 @@ function frames_of(d: Decoder, w: i32, h: i32, most_bytes: i64): Option[Animatio
   if frames.len() < 2 {
     return None;
   }
-  return Some(Animation { frames: frames, delays_ms: delays });
+  Some(Animation { frames: frames, delays_ms: delays })
 }
 
 // Sets the pixels of the rectangle `r` of the buffer to transparent.
@@ -342,7 +342,7 @@ function written(out: usize, data: usize, size: usize): u8 {
     __memcpy(at + len, data, size as i32);
     __store_ptr(out + 8 as usize, len + size);
   }
-  return 1u8;
+  1u8
 }
 
 // The file of `img` in the format `f` at `quality` from 0 to 100, or None

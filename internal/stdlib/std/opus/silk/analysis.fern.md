@@ -31,7 +31,7 @@ pub function zeros(count: i32): f32[] {
   for _ in 0..count {
     out = out.append(0.0f32);
   }
-  return out;
+  out
 }
 
 pub function part(x: [f32], at: i32, count: i32): f32[] {
@@ -39,12 +39,12 @@ pub function part(x: [f32], at: i32, count: i32): f32[] {
   for i in at..at + count {
     out = out.append(x[i]);
   }
-  return out;
+  out
 }
 
 // The nearest integer, with a half to the even one.
 pub function nearest(x: f32): i32 {
-  return (x as f64).rint() as i32;
+  (x as f64).rint() as i32
 }
 
 // Four products at a time, because the order of the additions sets the
@@ -60,11 +60,11 @@ pub function inner_product(x: [f32], xa: i32, y: [f32], ya: i32, count: i32): f6
     sum += x[xa + i] as f64 * (y[ya + i] as f64);
     i += 1;
   }
-  return sum;
+  sum
 }
 
 pub function energy(x: [f32], at: i32, count: i32): f64 {
-  return inner_product(x, at, x, at, count);
+  inner_product(x, at, x, at, count)
 }
 
 // The correlation of `count` values at the lags 0 to `order`.
@@ -73,7 +73,7 @@ pub function autocorrelation(x: [f32], count: i32, order: i32): f32[] {
   for lag in 0..order + 1 {
     out = out.append(inner_product(x, 0, x, lag, count - lag) as f32);
   }
-  return out;
+  out
 }
 
 // The correlation of `x` on a frequency axis that `warping` bends. `order`
@@ -105,7 +105,7 @@ pub function warped_autocorrelation(x: [f32], warping: f32, order: i32): f32[] {
   for sum in sums {
     out = out.append(sum as f32);
   }
-  return out;
+  out
 }
 ```
 
@@ -127,7 +127,7 @@ pub function sine_window(own out: f32[], x: [f32], at: i32, count: i32, falling:
     out = out.append(x[i + 2] * 0.5f32 * (s1 + s0)).append(x[i + 3] * s0);
     s1 = c * s0 - s1;
   }
-  return out;
+  out
 }
 
 // The prediction error of `count` values. The first values, which have no
@@ -155,7 +155,7 @@ pub function residual(x: [f32], at: i32, coefficients: [f32], count: i32): f32[]
     out = out.append(x[i] - prediction);
     i += 1;
   }
-  return out;
+  out
 }
 
 // Moves the poles of a filter towards the origin.
@@ -165,7 +165,7 @@ pub function expand_bandwidth(own coefficients: f32[], chirp: f32): f32[] {
     coefficients = coefficients.with(i, coefficients[i] * factor);
     factor *= chirp;
   }
-  return coefficients;
+  coefficients
 }
 ```
 
@@ -193,7 +193,7 @@ pub function schur(correlation: [f32], order: i32): (f32[], f32) {
       b = b.with(n, y + x * reflection);
     }
   }
-  return (out, b[0] as f32);
+  (out, b[0] as f32)
 }
 
 // The prediction filter for reflection coefficients.
@@ -208,7 +208,7 @@ pub function to_filter(reflection: [f32]): f32[] {
     }
     out = out.with(k, -r);
   }
-  return out;
+  out
 }
 ```
 
@@ -253,7 +253,7 @@ function next_rows(own rows: Rows, x: [f32], at: i32, length: i32, blocks: i32, 
     a += last[n - k - 1] * filter[k];
     b += first[n - k - 1] * filter[k];
   }
-  return Rows { first: first, last: last, forward: forward.append(a), backward: backward.append(b) };
+  Rows { first: first, last: last, forward: forward.append(a), backward: backward.append(b) }
 }
 
 // The reflection coefficient of order `n`, and the correlation that sets
@@ -267,7 +267,7 @@ function reflection_of(rows: Rows, n: i32, filter: [f64]): (f64, f64) {
     behind += rows.backward[k + 1] * filter[k];
     ahead += rows.forward[k + 1] * filter[k];
   }
-  return (-2.0 * cross / (ahead + behind), cross);
+  (-2.0 * cross / (ahead + behind), cross)
 }
 
 function raise_order(own filter: f64[], n: i32, reflection: f64): f64[] {
@@ -276,7 +276,7 @@ function raise_order(own filter: f64[], n: i32, reflection: f64): f64[] {
     let y = filter[n - k - 1];
     filter = filter.with(k, x + reflection * y).with(n - k - 1, y + reflection * x);
   }
-  return filter.append(reflection);
+  filter.append(reflection)
 }
 
 function negated(filter: [f64], order: i32): f32[] {
@@ -284,7 +284,7 @@ function negated(filter: [f64], order: i32): f32[] {
   for k in 0..order {
     out = out.append(if k < filter.len() { (-filter[k]) as f32 } else { -0.0f32 });
   }
-  return out;
+  out
 }
 
 pub function burg(x: [f32], at: i32, min_inverse_gain: f32, length: i32, blocks: i32, order: i32): (f32[], f32) {
@@ -334,6 +334,6 @@ pub function burg(x: [f32], at: i32, min_inverse_gain: f32, length: i32, blocks:
     squares += filter[k] * filter[k];
   }
   error -= conditioning * total * squares;
-  return (negated(filter, order), error as f32);
+  (negated(filter, order), error as f32)
 }
 ```

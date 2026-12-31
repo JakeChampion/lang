@@ -6,5 +6,5 @@ function __fern_str_bytes(s: string): i32[] {
     __raw_store_ptr(b, i + 1, s[i] as usize);
     i = i + 1;
   }
-  return __raw_array(b);
+  __raw_array(b)
 }

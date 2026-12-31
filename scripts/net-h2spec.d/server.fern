@@ -15,14 +15,14 @@ function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
   if req.method == "POST" {
     return http.text(200, f"took {req.body_bytes().len()} bytes");
   }
-  return http.ok("hello");
+  http.ok("hello")
 }
 
 function port(): i32 {
   let Some(p) = env("PORT") else {
     return 8080;
   };
-  return p.parse_radix[i32](10).unwrap_or(8080);
+  p.parse_radix[i32](10).unwrap_or(8080)
 }
 
 function tls_config(cfg: serve.Config): Result[serve.Config, string] {
@@ -40,7 +40,7 @@ function tls_config(cfg: serve.Config): Result[serve.Config, string] {
   };
   let id = identity.from_pem(cert, key).map_err((e: identity.KeyError): string => e.message())?;
   let tickets = server.config(id, rand.bytes(32)).map_err((e: tls.TlsError): string => e.message())?;
-  return cfg.with_tls(tickets).map_err((e: tls.TlsError): string => e.message());
+  cfg.with_tls(tickets).map_err((e: tls.TlsError): string => e.message())
 }
 
 function main(): i32 {

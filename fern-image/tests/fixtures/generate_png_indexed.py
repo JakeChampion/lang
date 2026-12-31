@@ -72,7 +72,7 @@ def main():
         rows.append((data, expected, 257, 8, channels, 256))
     invalid = [vector(depth, 17, 1, 1, entries=1, bad_index=True)[0] for depth in [1, 2, 4, 8]]
     lines = ['import "std/hex";', '', 'pub struct Case { encoded: u8[], expected: u8[], width: i32, depth: i32, channels: i32, entries: i32 }', '',
-             'pub function count(): i32 {', f'  return {len(rows)};', '}', '', 'pub function get(index: i32): Case {',
+             'pub function count(): i32 {', f'  {len(rows)}', '}', '', 'pub function get(index: i32): Case {',
              '  let (data, pixels, width, depth, channels, entries) = match index {']
     for index, (data, expected, width, depth, channels, entries) in enumerate(rows):
         lines.append(f'    {index} => ("{data.hex()}", "{expected.hex()}", {width}, {depth}, {channels}, {entries}),')
@@ -81,14 +81,14 @@ def main():
                   '    return Case { encoded: [], expected: [], width: 0, depth: 0, channels: 0, entries: 0 };', '  };',
                   '  let Ok(expected) = hex.decode(pixels) else {',
                   '    return Case { encoded: [], expected: [], width: 0, depth: 0, channels: 0, entries: 0 };', '  };',
-                  '  return Case { encoded: encoded, expected: expected, width: width, depth: depth, channels: channels, entries: entries };', '}', '',
+                  '  Case { encoded: encoded, expected: expected, width: width, depth: depth, channels: channels, entries: entries }', '}', '',
                   'pub function bad_index(index: i32): u8[] {', '  let text = match index {'])
     for index, data in enumerate(invalid):
         lines.append(f'    {index} => "{data.hex()}",')
-    lines.extend(['    _ => "",', '  };', '  return match hex.decode(text) { Ok(v) => v, Err(_) => [] };', '}', ''])
+    lines.extend(['    _ => "",', '  };', '  match hex.decode(text) { Ok(v) => v, Err(_) => [] }', '}', ''])
     wide, _, _ = vector(8, 32769, 1, 1, height=1)
     lines.extend(['pub function wide_row(): u8[] {',
-                  f'  return match hex.decode("{wide.hex()}") {{ Ok(v) => v, Err(_) => [] }};', '}', ''])
+                  f'  match hex.decode("{wide.hex()}") {{ Ok(v) => v, Err(_) => [] }}', '}', ''])
     source = '\n'.join(lines)
     if options.check:
         assert Path(__file__).with_name('png_indexed.fern').read_text() == source

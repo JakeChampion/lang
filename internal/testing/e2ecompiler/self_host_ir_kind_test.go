@@ -71,7 +71,7 @@ func TestSelfHostIROpConstructorTags(t *testing.T) {
 	for _, m := range regexp.MustCompile(`(?m)^pub const (K_\w+): i32 = (\d+);`).FindAllStringSubmatch(string(src), -1) {
 		consts[m[1]] = m[2]
 	}
-	ctor := regexp.MustCompile(`(?m)^(?:pub )?function op_(\w+)\([^)]*\): Op \{\s*return (?:Op \{\s*\.\.\.|counted\()?op0\((K_\w+)\)`)
+	ctor := regexp.MustCompile(`(?m)^(?:pub )?function op_(\w+)\([^)]*\): Op \{\s*(?:Op \{\s*\.\.\.|counted\()?op0\((K_\w+)\)`)
 	matches := ctor.FindAllStringSubmatch(string(src), -1)
 	if len(matches) < 200 {
 		t.Fatalf("found %d op0 constructors in ir.fern, want at least 200 — the pattern no longer matches", len(matches))

@@ -38,32 +38,32 @@ pub function layout(w: i32, h: i32, top: i32): Layout {
     field_h = breaker.MAX_FIELD_H;
     y0 += ((room - field_h * scale) / 2.0) as i32;
   }
-  return Layout { x0: x0, y0: y0, scale: scale, field_h: field_h, bar_y: bar_y, bar_h: bar_h };
+  Layout { x0: x0, y0: y0, scale: scale, field_h: field_h, bar_y: bar_y, bar_h: bar_h }
 }
 
 // The x on the field of the x `px` on the window.
 pub function field_x(l: Layout, px: f32): f64 {
-  return (px as f64 - l.x0 as f64) / l.scale;
+  (px as f64 - l.x0 as f64) / l.scale
 }
 
 // The field on a frame: the layout, and how far the field shakes.
 struct Pen { f: draw.Frame, l: Layout, sx: i32, sy: i32 }
 
 function px(p: Pen, x: f64): i32 {
-  return p.l.x0 + p.sx + (x * p.l.scale) as i32;
+  p.l.x0 + p.sx + (x * p.l.scale) as i32
 }
 
 function py(p: Pen, y: f64): i32 {
-  return p.l.y0 + p.sy + (y * p.l.scale) as i32;
+  p.l.y0 + p.sy + (y * p.l.scale) as i32
 }
 
 // `n` units in pixels, at least 1.
 function len(p: Pen, n: f64): i32 {
-  return arcade.at_least((n * p.l.scale) as i32, 1);
+  arcade.at_least((n * p.l.scale) as i32, 1)
 }
 
 function grey(v: i32): i32 {
-  return draw.rgb(v, v, v);
+  draw.rgb(v, v, v)
 }
 
 // The colour of a brick that breaks after `hits` hits.
@@ -74,7 +74,7 @@ pub function brick_color(hits: i32): i32 {
   if hits == 2 {
     return grey(165);
   }
-  return grey(100);
+  grey(100)
 }
 
 // The space between two bricks, in units.
@@ -131,7 +131,7 @@ function words(p: Pen, x: f64, y: f64, text: string, pitch: f64, color: i32): ()
 
 // The y of the middle of the room between the bricks and the paddle.
 function room_y(g: breaker.Game): f64 {
-  return (breaker.BRICKS_TOP + breaker.ROWS as f64 * breaker.BRICK_H + breaker.paddle_y(g)) / 2.0;
+  (breaker.BRICKS_TOP + breaker.ROWS as f64 * breaker.BRICK_H + breaker.paddle_y(g)) / 2.0
 }
 
 // The multiplier of the chain, in large faint red dots behind the balls.
@@ -258,11 +258,11 @@ function effects(p: Pen, g: breaker.Game, table: [breaker.Item]): () {
 
 // How far the field moves for a shake of `amount` at `time`, in units.
 function shake_x(time: f64, amount: f64): f64 {
-  return (time * 97.0).sin() * amount * 9.0;
+  (time * 97.0).sin() * amount * 9.0
 }
 
 function shake_y(time: f64, amount: f64): f64 {
-  return (time * 131.0).cos() * amount * 9.0;
+  (time * 131.0).cos() * amount * 9.0
 }
 
 // Draws the field of the game `g`.

@@ -80,11 +80,11 @@ func TestFerndocPrintableTableMatchesReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, literal, ok := strings.Cut(string(data), "return ")
+	_, literal, ok := strings.Cut(string(data), "{\n  ")
 	if !ok {
 		t.Fatal("missing generated ranges")
 	}
-	literal, _, _ = strings.Cut(literal, ";")
+	literal, _, _ = strings.Cut(literal, "\n")
 	ranges, err := strconv.Unquote(literal)
 	if err != nil || len(ranges)%12 != 0 {
 		t.Fatalf("invalid table: %v", err)

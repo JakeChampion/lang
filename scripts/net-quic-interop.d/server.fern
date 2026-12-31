@@ -19,7 +19,7 @@ struct Server {
 }
 
 function now(): time.Instant {
-  return clock.instant();
+  clock.instant()
 }
 
 // Whether a connection's next deadline has come.
@@ -27,7 +27,7 @@ function passed(deadline: Option[time.Instant]): bool {
   let Some(at) = deadline else {
     return false;
   };
-  return now().cmp(at) >= 0;
+  now().cmp(at) >= 0
 }
 
 // When to stop waiting for a datagram: at the deadline, but 1 to 100 ms from now.
@@ -43,7 +43,7 @@ function wait_until(deadline: Option[time.Instant]): Option[time.Instant] {
   if left.cmp(most) > 0 {
     return Some(now().add(most));
   }
-  return Some(now().add(left));
+  Some(now().add(left))
 }
 
 function shown(step: conn.Conn): conn.Conn {
@@ -63,7 +63,7 @@ function shown(step: conn.Conn): conn.Conn {
       cur = echo(cur, id);
     }
   }
-  return cur;
+  cur
 }
 
 function echo(c: conn.Conn, id: i64): conn.Conn {
@@ -76,7 +76,7 @@ function echo(c: conn.Conn, id: i64): conn.Conn {
   if r.2 {
     print(f"fern server: echoed stream {id} to its end");
   }
-  return w;
+  w
 }
 
 function copied(buf: u8[], n: i32): u8[] {
@@ -84,14 +84,14 @@ function copied(buf: u8[], n: i32): u8[] {
   for i in 0..n {
     out = out.with(i, buf[i]);
   }
-  return out;
+  out
 }
 
 function wait_for(s: Server): Option[time.Instant] {
   let Some(c) = s.current else {
     return Some(now().add(time.duration_millis(100)));
   };
-  return wait_until(c.deadline());
+  wait_until(c.deadline())
 }
 
 function accepted(s: Server, d: u8[], from: net.SocketAddr): Server {
@@ -105,7 +105,7 @@ function accepted(s: Server, d: u8[], from: net.SocketAddr): Server {
     return s;
   };
   let step = c.receive(d, now());
-  return Server { ...s, current: Some(shown(step)), peer: Some(from) };
+  Server { ...s, current: Some(shown(step)), peer: Some(from) }
 }
 
 function received(s: Server, d: u8[], from: net.SocketAddr): Server {
@@ -113,7 +113,7 @@ function received(s: Server, d: u8[], from: net.SocketAddr): Server {
     return accepted(s, d, from);
   };
   let step = c.receive(d, now());
-  return Server { ...s, current: Some(shown(step)) };
+  Server { ...s, current: Some(shown(step)) }
 }
 
 function drained(s: Server, buf: u8[]): Server {
@@ -140,7 +140,7 @@ function sent(s: Server, c: conn.Conn): Server {
       let _ = net.send_to(s.sock, d, to);
     }
   }
-  return Server { ...s, current: Some(next), connected: s.connected || next.connected() };
+  Server { ...s, current: Some(next), connected: s.connected || next.connected() }
 }
 
 function bound(port: string, cert: string, key: string): Option[Server] {
@@ -162,7 +162,7 @@ function bound(port: string, cert: string, key: string): Option[Server] {
     return None;
   };
   let _ = net.set_nonblocking(sock, true);
-  return Some(Server { cfg: cfg, sock: sock, current: None, peer: None, connected: false });
+  Some(Server { cfg: cfg, sock: sock, current: None, peer: None, connected: false })
 }
 
 function main(): i32 {
@@ -189,5 +189,5 @@ function main(): i32 {
       }
     }
   }
-  return 1;
+  1
 }

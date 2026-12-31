@@ -15,7 +15,7 @@ function unchanged(bodies: irtables.LowerResult[], extra: irtables.LowerResult[]
       indices = indices.append(i);
     }
   }
-  return MappedResult { result: Result { bodies: bodies, extra: extra }, extra_indices: indices };
+  MappedResult { result: Result { bodies: bodies, extra: extra }, extra_indices: indices }
 }
 
 function mentions(r: irtables.LowerResult, name: string): bool {
@@ -24,7 +24,7 @@ function mentions(r: irtables.LowerResult, name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function referenced(all: irtables.LowerResult[], at: i32): bool {
@@ -33,12 +33,12 @@ function referenced(all: irtables.LowerResult[], at: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function ordinary_candidate(mod: ast.Module, r: irtables.LowerResult): bool {
-  return r.ok && !r.superseded && r.name.starts_with("ndarray__")
-    && !util.contains(r.name, ".") && !parser.named_outside(mod, r.name);
+  r.ok && !r.superseded && r.name.starts_with("ndarray__")
+    && !util.contains(r.name, ".") && !parser.named_outside(mod, r.name)
 }
 
 function adapter_index(mod: ast.Module, declared: i32): Option[i32] {
@@ -47,15 +47,15 @@ function adapter_index(mod: ast.Module, declared: i32): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 pub function unused_adapter(mod: ast.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[]): Result {
-  return pruned_adapter(mod, bodies, extra, false).result;
+  pruned_adapter(mod, bodies, extra, false).result
 }
 
 pub function unused_adapter_mapped(mod: ast.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[]): MappedResult {
-  return pruned_adapter(mod, bodies, extra, true);
+  pruned_adapter(mod, bodies, extra, true)
 }
 
 function pruned_adapter(mod: ast.Module, bodies: irtables.LowerResult[], extra: irtables.LowerResult[], mapped: bool): MappedResult {
@@ -102,5 +102,5 @@ function pruned_adapter(mod: ast.Module, bodies: irtables.LowerResult[], extra: 
       }
     }
   }
-  return MappedResult { result: Result { bodies: bodies, extra: kept }, extra_indices: indices };
+  MappedResult { result: Result { bodies: bodies, extra: kept }, extra_indices: indices }
 }

@@ -3,12 +3,12 @@ import "../packages/codecs/jpeg/planes";
 import "std/i32";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function field(input: [u8], index: i32): i32 {
   let at = index * 4;
-  return input[at] as i32 << 24 | input[at + 1] as i32 << 16 | input[at + 2] as i32 << 8 | input[at + 3] as i32;
+  input[at] as i32 << 24 | input[at + 1] as i32 << 16 | input[at + 2] as i32 << 8 | input[at + 3] as i32
 }
 
 function emit(path: string): i32 {
@@ -37,7 +37,7 @@ function emit(path: string): i32 {
     return 7;
   }
   print(f"row {path} {grid.width}");
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -51,5 +51,5 @@ function main(): i32 {
       return result;
     }
   }
-  return 0;
+  0
 }

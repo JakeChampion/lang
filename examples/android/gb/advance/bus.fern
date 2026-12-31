@@ -16,7 +16,7 @@ const MASKS: i32[] = [0x3FFF, 0, 0x3FFFF, 0x7FFF, 0, 0x3FF, 0x1FFFF, 0x3FF, 0x1F
 
 // The region of the address `a`, from 0 to 255.
 pub function region(a: i32): i32 {
-  return a >> 24 & 0xFF;
+  a >> 24 & 0xFF
 }
 
 // The offset in the block of the byte at the address `a`, or -1 when the
@@ -37,7 +37,7 @@ pub function plain(g: state.Gba, a: i32): i32 {
   if r == 0 && (a & 0x00FFC000) != 0 {
     return -1;
   }
-  return BASES[r] + off;
+  BASES[r] + off
 }
 
 // The 16 bits at an address that is not in a plain memory. An address of
@@ -55,20 +55,20 @@ function other16(g: state.Gba, a: i32): i32 {
   if r >= 8 && r <= 13 {
     return a >> 1 & 0xFFFF;
   }
-  return 0;
+  0
 }
 
 // The memory of the cartridge has a bus of 8 bits: each byte of a read
 // is the byte at the address, and a write stores the byte of the value
 // that the low bits of the address choose.
 function saves(a: i32): bool {
-  return (region(a) & 0xFE) == 14;
+  (region(a) & 0xFE) == 14
 }
 
 // The address `a` is that of the small memory of a cartridge. A ROM of
 // more than 16 MB leaves only its last 256 bytes to that memory.
 function wired(g: state.Gba, a: i32): bool {
-  return region(a) == 13 && save.small(g) && (state.get(g, state.ROM_BYTES) <= 0x1000000 || (a & 0xFFFF00) == 0xFFFF00);
+  region(a) == 13 && save.small(g) && (state.get(g, state.ROM_BYTES) <= 0x1000000 || (a & 0xFFFF00) == 0xFFFF00)
 }
 
 pub function read16(g: state.Gba, a: i32): i32 {
@@ -83,7 +83,7 @@ pub function read16(g: state.Gba, a: i32): i32 {
   if at >= 0 {
     return state.half(g, at);
   }
-  return other16(g, a & ~1);
+  other16(g, a & ~1)
 }
 
 pub function read32(g: state.Gba, a: i32): i32 {
@@ -95,7 +95,7 @@ pub function read32(g: state.Gba, a: i32): i32 {
   if at >= 0 {
     return state.word(g, at);
   }
-  return other16(g, a & ~3) | other16(g, (a & ~3) + 2) << 16;
+  other16(g, a & ~3) | other16(g, (a & ~3) + 2) << 16
 }
 
 pub function read8(g: state.Gba, a: i32): i32 {
@@ -107,7 +107,7 @@ pub function read8(g: state.Gba, a: i32): i32 {
   if saves(a) {
     return save.read(g, a);
   }
-  return other16(g, a & ~1) >> (a & 1) * 8 & 0xFF;
+  other16(g, a & ~1) >> (a & 1) * 8 & 0xFF
 }
 
 // A write of 16 bits to an address that is not in a plain memory.
@@ -126,7 +126,7 @@ function other_write16(g: state.Gba, a: i32, v: i32): () {
 // cartridge.
 function writable(a: i32): bool {
   let r = region(a);
-  return r >= 2 && r <= 7;
+  r >= 2 && r <= 7
 }
 
 pub function write16(g: state.Gba, a: i32, v: i32): () {

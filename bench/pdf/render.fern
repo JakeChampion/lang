@@ -21,7 +21,7 @@ function count_of(digits: string): i32 {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return n.max(1);
+  n.max(1)
 }
 
 // The ink of `p`: the sum of 255 less each red, green and blue level.
@@ -30,7 +30,7 @@ function ink(p: render.Picture): i64 {
   for k in 0..p.width * p.height {
     n += (765 - p.rgba[4 * k] as i32 - p.rgba[4 * k + 1] as i32 - p.rgba[4 * k + 2] as i32) as i64;
   }
-  return n;
+  n
 }
 
 // What one run gives: the counts of the pages and of the pixels, the ink
@@ -63,7 +63,7 @@ function run(own bytes: u8[], scale: f64): Option[Run] {
       }
     }
   }
-  return Some(out);
+  Some(out)
 }
 
 // The line of the file at `path` for `runs` runs.
@@ -80,7 +80,7 @@ function line_of(path: string, runs: i32, scale: f64): string {
       least = got;
     }
   }
-  return ["ok", least.pages.to_string(), least.pixels.to_string(), least.ink.to_string(), least.nanos.to_string()].join(" ");
+  ["ok", least.pages.to_string(), least.pixels.to_string(), least.ink.to_string(), least.nanos.to_string()].join(" ")
 }
 
 function main(): i32 {
@@ -94,5 +94,5 @@ function main(): i32 {
   for i in 3..argv.len() {
     print(line_of(argv[i], runs, scale));
   }
-  return 0;
+  0
 }

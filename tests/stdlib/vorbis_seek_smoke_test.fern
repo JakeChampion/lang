@@ -22,11 +22,11 @@ function reference(): test.TestOutcome {
   if let Err(e) = vorbis_seek_check.positions(encoded, formats, expected, index) {
     return test.fail(e);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("Indexed Vorbis interpreter smoke");
   runner = runner.it("exact nonzero PCM through cold and repeated seeks", reference);
-  return runner.finish();
+  runner.finish()
 }

@@ -2,45 +2,45 @@ import "std/test";
 import "std/string";
 
 function triple_is(t: (string, string, string), a: string, b: string, c: string): bool {
-  return t.0 == a && t.1 == b && t.2 == c;
+  t.0 == a && t.1 == b && t.2 == c
 }
 
 function test_partition_found(): test.TestOutcome {
-  return test.assert_true(triple_is("a.b.c".partition("."), "a", ".", "b.c"));
+  test.assert_true(triple_is("a.b.c".partition("."), "a", ".", "b.c"))
 }
 
 function test_partition_absent(): test.TestOutcome {
-  return test.assert_true(triple_is("abc".partition("."), "abc", "", ""));
+  test.assert_true(triple_is("abc".partition("."), "abc", "", ""))
 }
 
 function test_rpartition_found(): test.TestOutcome {
-  return test.assert_true(triple_is("a.b.c".rpartition("."), "a.b", ".", "c"));
+  test.assert_true(triple_is("a.b.c".rpartition("."), "a.b", ".", "c"))
 }
 
 function test_rpartition_absent(): test.TestOutcome {
-  return test.assert_true(triple_is("abc".rpartition("."), "", "", "abc"));
+  test.assert_true(triple_is("abc".rpartition("."), "", "", "abc"))
 }
 
 function test_sep_at_start(): test.TestOutcome {
-  return test.assert_true(triple_is("=x".partition("="), "", "=", "x"));
+  test.assert_true(triple_is("=x".partition("="), "", "=", "x"))
 }
 
 function test_sep_at_end(): test.TestOutcome {
-  return test.assert_true(triple_is("x=".partition("="), "x", "=", ""));
+  test.assert_true(triple_is("x=".partition("="), "x", "=", ""))
 }
 
 function test_multichar(): test.TestOutcome {
   if !triple_is("a::b::c".partition("::"), "a", "::", "b::c") {
     return test.fail("partition ::");
   }
-  return test.assert_true(triple_is("a::b::c".rpartition("::"), "a::b", "::", "c"));
+  test.assert_true(triple_is("a::b::c".rpartition("::"), "a::b", "::", "c"))
 }
 
 function test_empty_sep(): test.TestOutcome {
   if !triple_is("abc".partition(""), "abc", "", "") {
     return test.fail("partition empty");
   }
-  return test.assert_true(triple_is("abc".rpartition(""), "", "", "abc"));
+  test.assert_true(triple_is("abc".rpartition(""), "", "", "abc"))
 }
 
 function main(): i32 {
@@ -53,5 +53,5 @@ function main(): i32 {
   r = r.it("sep at end", test_sep_at_end);
   r = r.it("multichar", test_multichar);
   r = r.it("empty sep", test_empty_sep);
-  return r.finish();
+  r.finish()
 }

@@ -22,7 +22,7 @@ pub function tag(value: string): u32 {
   if value.len() != 4 {
     return 0u32;
   }
-  return value[0] as u32 << 24 | value[1] as u32 << 16 | value[2] as u32 << 8 | value[3] as u32;
+  value[0] as u32 << 24 | value[1] as u32 << 16 | value[2] as u32 << 8 | value[3] as u32
 }
 
 // Check all three length encodings before converting extended sizes to indices.
@@ -58,7 +58,7 @@ pub function read(input: [u8], at: i32, end: i32): Result[Box, pcm.AudioError] {
   if size < header as u64 {
     return Err(pcm.Header);
   }
-  return Ok(Box { kind: kind, start: at, data: at + header, end: at + size as i32 });
+  Ok(Box { kind: kind, start: at, data: at + header, end: at + size as i32 })
 }
 
 pub function children(input: [u8], start: i32, end: i32, budget: Budget): Result[(Budget, Box[]), pcm.AudioError] {
@@ -76,7 +76,7 @@ pub function children(input: [u8], start: i32, end: i32, budget: Budget): Result
     budget = Budget { ...budget, boxes: budget.boxes + 1 };
     at = value.end;
   }
-  return Ok((budget, values));
+  Ok((budget, values))
 }
 
 pub function one(values: [Box], kind: string): Result[Option[Box], pcm.AudioError] {
@@ -90,12 +90,12 @@ pub function one(values: [Box], kind: string): Result[Option[Box], pcm.AudioErro
       found = Some(value);
     }
   }
-  return Ok(found);
+  Ok(found)
 }
 
 pub function required(values: [Box], kind: string): Result[Box, pcm.AudioError] {
   let value = one(values, kind)?;
-  return match value { Some(value) => Ok(value), None => Err(pcm.Header) };
+  match value { Some(value) => Ok(value), None => Err(pcm.Header) }
 }
 
 pub function full(input: [u8], value: Box, minimum: i32): Result[i32, pcm.AudioError] {
@@ -108,6 +108,6 @@ pub function full(input: [u8], value: Box, minimum: i32): Result[i32, pcm.AudioE
   if wire.be(input, value.data + 1, 3) != 0u64 {
     return Err(pcm.Unsupported);
   }
-  return Ok(input[value.data] as i32);
+  Ok(input[value.data] as i32)
 }
 ```

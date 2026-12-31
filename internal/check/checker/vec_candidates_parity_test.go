@@ -42,7 +42,7 @@ func TestVecCandidatesMatchCompiler(t *testing.T) {
 	for _, m := range regexp.MustCompile(`if elem == "([a-z0-9]+)" \{\s*return \[([^\]]*)\];\s*\}`).FindAllStringSubmatch(body, -1) {
 		compiler[m[1]] = spellings(m[2])
 	}
-	tail := regexp.MustCompile(`\n  return \[([^\]]*)\];$`).FindStringSubmatch(body)
+	tail := regexp.MustCompile(`\n  \[([^\]]*)\]$`).FindStringSubmatch(body)
 	if len(compiler) == 0 || tail == nil {
 		t.Fatal("vec_candidates has no element case or no default")
 	}

@@ -14,7 +14,7 @@ function test_levenshtein_basic(): test.TestOutcome {
   if strdist.levenshtein("", "abc") != 3 {
     return test.fail("empty/abc");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_levenshtein_reference(): test.TestOutcome {
@@ -24,14 +24,14 @@ function test_levenshtein_reference(): test.TestOutcome {
   if strdist.levenshtein("flaw", "lawn") != 2 {
     return test.fail("flaw/lawn");
   }
-  return test.assert_eq(strdist.levenshtein("book", "back"), 2);
+  test.assert_eq(strdist.levenshtein("book", "back"), 2)
 }
 
 function test_codepoint_aware(): test.TestOutcome {
   if strdist.levenshtein("café", "cafe") != 1 {
     return test.fail("café/cafe");
   }
-  return test.assert_eq(strdist.levenshtein("Ελλάδα", "Ελλάδα"), 0);
+  test.assert_eq(strdist.levenshtein("Ελλάδα", "Ελλάδα"), 0)
 }
 
 function test_similarity(): test.TestOutcome {
@@ -44,7 +44,7 @@ function test_similarity(): test.TestOutcome {
   if strdist.similarity("abc", "xyz") != 0.0 {
     return test.fail("disjoint != 0");
   }
-  return test.assert_eq_f64_near(strdist.similarity("kitten", "sitting"), 0.5714, 0.001);
+  test.assert_eq_f64_near(strdist.similarity("kitten", "sitting"), 0.5714, 0.001)
 }
 
 function main(): i32 {
@@ -53,5 +53,5 @@ function main(): i32 {
   r = r.it("levenshtein reference", test_levenshtein_reference);
   r = r.it("codepoint aware", test_codepoint_aware);
   r = r.it("similarity", test_similarity);
-  return r.finish();
+  r.finish()
 }

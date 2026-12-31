@@ -11,5 +11,5 @@ function main(): i32 {
   if let Ok(_) = read_file("build/does-not-exist") {
     return 4;
   }
-  return 0;
+  0
 }

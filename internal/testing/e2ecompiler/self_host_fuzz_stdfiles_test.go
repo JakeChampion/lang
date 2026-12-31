@@ -308,7 +308,7 @@ func truetypeSeeds(tb testing.TB) [][]byte {
 			seeds = append(seeds, moved)
 		}
 	}
-	seeds = append(seeds, vectorFonts(tb, "bitmap_vectors.fern", `return "([A-Za-z0-9+/=]+)";`)...)
+	seeds = append(seeds, vectorFonts(tb, "bitmap_vectors.fern", `\n  "([A-Za-z0-9+/=]+)"\n`)...)
 	return append(seeds, vectorFonts(tb, "shape_vertical_vectors.fern", `, "([A-Za-z0-9+/=]{100,})"\]`)...)
 }
 

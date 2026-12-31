@@ -11,7 +11,7 @@ These functions are implementation details of `std/audio/mp3`.
 pub struct Bits { pos: i32, limit: i32, bad: bool }
 
 pub function new(limit: i32): Bits {
-  return Bits { pos: 0, limit: limit, bad: false };
+  Bits { pos: 0, limit: limit, bad: false }
 }
 
 pub function peek(input: [u8], pos: i32, n: i32): u32 {
@@ -35,7 +35,7 @@ pub function peek(input: [u8], pos: i32, n: i32): u32 {
     at += take;
     left -= take;
   }
-  return value;
+  value
 }
 
 pub function read(input: [u8], b: Bits, n: i32): (Bits, i32) {
@@ -43,6 +43,6 @@ pub function read(input: [u8], b: Bits, n: i32): (Bits, i32) {
     return (Bits { ...b, bad: true }, 0);
   }
   let value = peek(input, b.pos, n) as i32;
-  return (Bits { ...b, pos: b.pos + n }, value);
+  (Bits { ...b, pos: b.pos + n }, value)
 }
 ```

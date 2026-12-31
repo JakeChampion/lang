@@ -7,7 +7,7 @@ import "std/test";
 import "core/cmp";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -19,7 +19,7 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function exact(): test.TestOutcome {
@@ -41,7 +41,7 @@ function exact(): test.TestOutcome {
       return test.fail("round trip samples and transparency");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
@@ -59,7 +59,7 @@ function malformed(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -77,7 +77,7 @@ function budgets(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function row_contracts(): test.TestOutcome {
@@ -98,7 +98,7 @@ function row_contracts(): test.TestOutcome {
       return test.fail("graph source retains explicit interlace rejection");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function aliases(): test.TestOutcome {
@@ -117,8 +117,8 @@ function aliases(): test.TestOutcome {
   let Ok(second) = png.decode(view, pixels.default_limits()) else {
     return test.fail("independent repeated decode");
   };
-  return test.assert_true(same(second.data, fixture.expected) && same(first.data, fixture.expected)
-    && changed.data[0] != first.data[0] && same(alias, source) && alias[0] == 99 && alias[alias.len() - 1] == 88);
+  test.assert_true(same(second.data, fixture.expected) && same(first.data, fixture.expected)
+    && changed.data[0] != first.data[0] && same(alias, source) && alias[0] == 99 && alias[alias.len() - 1] == 88)
 }
 
 function main(): i32 {
@@ -128,5 +128,5 @@ function main(): i32 {
   suite = suite.it("exact pixel, output and total pass limits", budgets);
   suite = suite.it("row and graph APIs preserve bounded-memory contracts", row_contracts);
   suite = suite.it("borrowed views, output aliases and independent calls", aliases);
-  return suite.finish();
+  suite.finish()
 }

@@ -18,7 +18,7 @@ const MOSAIC: i32 = 0x4C;
 // The size of the blocks of the mosaic effect from the bits at `shift` of
 // its register, or 1 when `on` is false.
 function block(g: state.Gba, shift: i32, on: bool): i32 {
-  return if on { (state.io(g, MOSAIC) >> shift & 15) + 1 } else { 1 };
+  if on { (state.io(g, MOSAIC) >> shift & 15) + 1 } else { 1 }
 }
 
 // The cycles of the part of a line that shows, and of a whole line.
@@ -63,17 +63,17 @@ const WIDTHS: i32[] = [8, 16, 32, 64, 16, 32, 32, 64, 8, 8, 16, 32, 8, 8, 8, 8];
 const HEIGHTS: i32[] = [8, 16, 32, 64, 8, 8, 16, 32, 16, 32, 32, 64, 8, 8, 8, 8];
 
 function layer(b: i32): i32 {
-  return state.LINE + b * 480;
+  state.LINE + b * 480
 }
 
 // The signed 16 bits `v`.
 function signed(v: i32): i32 {
-  return v << 16 >> 16;
+  v << 16 >> 16
 }
 
 // The colour `index` of the palettes at the offset `palette`.
 function color(g: state.Gba, palette: i32, index: i32): i32 {
-  return state.half(g, state.PALETTE + palette + index * 2) | 0x8000;
+  state.half(g, state.PALETTE + palette + index * 2) | 0x8000
 }
 
 // The pixel at `x` and `y` of the tile of the map entry `entry`, from the
@@ -87,7 +87,7 @@ function tile_pixel(g: state.Gba, tiles: i32, entry: i32, wide: bool, x: i32, y:
     return if index == 0 { 0 } else { color(g, 0, index) };
   }
   let index = state.byte(g, state.VRAM + tiles + tile * 32 + ty * 4 + tx / 2) >> (tx & 1) * 4 & 15;
-  return if index == 0 { 0 } else { color(g, 0, (entry >> 12) * 16 + index) };
+  if index == 0 { 0 } else { color(g, 0, (entry >> 12) * 16 + index) }
 }
 
 // Draws the line `y` of the background `b` of tiles. Its map has 1, 2 or
@@ -127,7 +127,7 @@ function bitmap_pixel(g: state.Gba, mode: i32, x: i32, y: i32): i32 {
   if x >= 160 || y >= 128 {
     return 0;
   }
-  return state.half(g, state.VRAM + frame + (y * 160 + x) * 2) | 0x8000;
+  state.half(g, state.VRAM + frame + (y * 160 + x) * 2) | 0x8000
 }
 
 // The pixel at `x` and `y` of the turned background of tiles with the
@@ -137,7 +137,7 @@ function turned_pixel(g: state.Gba, control: i32, side: i32, x: i32, y: i32): i3
   let map = state.VRAM + (control >> 8 & 31) * 0x800;
   let tile = state.byte(g, map + y / 8 * (side / 8) + x / 8);
   let index = state.byte(g, state.VRAM + (control >> 2 & 3) * 0x4000 + tile * 64 + (y & 7) * 8 + (x & 7));
-  return if index == 0 { 0 } else { color(g, 0, index) };
+  if index == 0 { 0 } else { color(g, 0, index) }
 }
 
 // The pixel at `x` and `y` of the picture of the mode `mode`, or 0 for a
@@ -146,7 +146,7 @@ function bitmap_at(g: state.Gba, mode: i32, x: i32, y: i32): i32 {
   if x < 0 || x >= 240 || y < 0 || y >= 160 {
     return 0;
   }
-  return bitmap_pixel(g, mode, x, y);
+  bitmap_pixel(g, mode, x, y)
 }
 
 // The pixel at `x` and `y` of the turned map of the register `control`.
@@ -159,7 +159,7 @@ function map_at(g: state.Gba, control: i32, x: i32, y: i32): i32 {
   if x < 0 || x >= side || y < 0 || y >= side {
     return 0;
   }
-  return turned_pixel(g, control, side, x, y);
+  turned_pixel(g, control, side, x, y)
 }
 
 // Draws the line of the background `b`, 2 or 3, that the registers of a
@@ -197,7 +197,7 @@ function object_index(g: state.Gba, a0: i32, a2: i32, w: i32, x: i32, y: i32): i
     return state.byte(g, at + (y & 7) * 8 + (x & 7));
   }
   let index = state.byte(g, at + (y & 7) * 4 + (x & 7) / 2) >> (x & 1) * 4 & 15;
-  return if index == 0 { 0 } else { (a2 >> 12) * 16 + index };
+  if index == 0 { 0 } else { (a2 >> 12) * 16 + index }
 }
 
 // Puts the pixel of the colour index `index` of an object at `x` of the
@@ -227,7 +227,7 @@ function object_pixel(g: state.Gba, x: i32, a0: i32, a2: i32, index: i32): () {
 // block of the screen.
 function first_of(col: i32, x: i32, wide: i32): i32 {
   let c = if x >= 0 { col - x % wide } else { col };
-  return if c < 0 { 0 } else { c };
+  if c < 0 { 0 } else { c }
 }
 
 // Draws the row `row` of an object that the registers of a turn place.
@@ -310,7 +310,7 @@ function inside(v: i32, from: i32, to: i32): bool {
   if from <= to {
     return v >= from && v < to;
   }
-  return v >= from || v < to;
+  v >= from || v < to
 }
 
 // The layers and the effects that the windows let through at `x` of the
@@ -330,22 +330,22 @@ function window_mask(g: state.Gba, x: i32, y: i32): i32 {
   if (on & 4) != 0 && state.byte(g, MASKED + x) != 0 {
     return state.io(g, 0x4A) >> 8 & 0x3F;
   }
-  return state.io(g, 0x4A) & 0x3F;
+  state.io(g, 0x4A) & 0x3F
 }
 
 // The mix of the parts `a` and `b` of 5 bits with the weights `ea` and
 // `eb` of 16ths.
 function mixed_part(a: i32, b: i32, ea: i32, eb: i32): i32 {
   let v = (a & 31) * ea + (b & 31) * eb >> 4;
-  return if v > 31 { 31 } else { v };
+  if v > 31 { 31 } else { v }
 }
 
 function mixed(a: i32, b: i32, ea: i32, eb: i32): i32 {
-  return mixed_part(a, b, ea, eb) | mixed_part(a >> 5, b >> 5, ea, eb) << 5 | mixed_part(a >> 10, b >> 10, ea, eb) << 10 | 0x8000;
+  mixed_part(a, b, ea, eb) | mixed_part(a >> 5, b >> 5, ea, eb) << 5 | mixed_part(a >> 10, b >> 10, ea, eb) << 10 | 0x8000
 }
 
 function weight(v: i32): i32 {
-  return if (v & 31) > 16 { 16 } else { v & 31 };
+  if (v & 31) > 16 { 16 } else { v & 31 }
 }
 
 // The colour of a pixel from the colour `top` of the layer `first` in
@@ -370,7 +370,7 @@ function effect(g: state.Gba, top: i32, first: i32, below: i32, second: i32, eff
   if kind == 2 {
     return mixed(top, 0x7FFF, 16 - y, y);
   }
-  return mixed(top, 0, 16 - y, 0);
+  mixed(top, 0, 16 - y, 0)
 }
 
 // A layer shows the colour `shown` at the pixel, or 0 for nothing.
@@ -416,7 +416,7 @@ function pixel(g: state.Gba, x: i32, y: i32, count: i32, windows: bool): () {
 // The backgrounds that show in the mode `mode`: a bit for each one.
 function backgrounds(g: state.Gba, mode: i32): i32 {
   let allowed = [0x0F, 0x07, 0x0C, 0x04, 0x04, 0x04, 0, 0];
-  return state.io(g, DISPCNT) >> 8 & allowed[mode];
+  state.io(g, DISPCNT) >> 8 & allowed[mode]
 }
 
 // Puts the backgrounds of the bits `shown` in ORDER, from the one in
@@ -433,7 +433,7 @@ function ordered(g: state.Gba, shown: i32): i32 {
       }
     }
   }
-  return count;
+  count
 }
 
 // The points of the two turned backgrounds go down by one line.
@@ -592,7 +592,7 @@ pub function until(g: state.Gba): i32 {
   if dot < SHOWN {
     return SHOWN - dot;
   }
-  return WHOLE - dot;
+  WHOLE - dot
 }
 
 // A write of `v` to the register of the display at `a`. The program

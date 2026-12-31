@@ -19,7 +19,7 @@ import "std/vision";
 import "./pgm";
 
 function line(kind: string, message: [u8]): string {
-  return kind + "\t" + hex.encode(message);
+  kind + "\t" + hex.encode(message)
 }
 
 // One line for each symbol of `kind` in `g`.
@@ -47,7 +47,7 @@ function read(kind: string, g: vision.Gray): string[] {
       out = out.append(line(s.reading.kind.name(), text.as_bytes()));
     }
   }
-  return out;
+  out
 }
 
 function main(): i32 {
@@ -76,5 +76,5 @@ function main(): i32 {
     }
     print(".");
   }
-  return 0;
+  0
 }

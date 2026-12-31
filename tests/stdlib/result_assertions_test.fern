@@ -12,10 +12,10 @@ function test_is_ok_string_pass(r: test.TestRunner): test.TestRunner {
     },
     Ok(_) => {}
   }
-  return rr.it(
+  rr.it(
     "is_ok_string after successful read",
     () => test.assert_is_ok(read_file(path)),
-  );
+  )
 }
 
 function test_is_ok_string_err_fails(): test.TestOutcome {
@@ -35,9 +35,9 @@ function test_is_ok_string_err_fails(): test.TestOutcome {
 }
 
 function test_is_err_pass(): test.TestOutcome {
-  return test.assert_is_err(read_file(
+  test.assert_is_err(read_file(
     "/tmp/lang-no-such-file-batch30-zztop",
-  ));
+  ))
 }
 
 function test_is_err_ok_fails(r: test.TestRunner): test.TestRunner {
@@ -80,10 +80,10 @@ function test_is_ok_eq_string_pass(r: test.TestRunner): test.TestRunner {
     },
     Ok(_) => {}
   }
-  return rr.it(
+  rr.it(
     "is_ok_eq_string matches",
     () => test.assert_is_ok_eq(read_file(path), "exact-value"),
-  );
+  )
 }
 
 function test_is_ok_eq_string_wrong_value(r: test.TestRunner): test.TestRunner {
@@ -142,16 +142,16 @@ function test_is_ok_string_array_pass(r: test.TestRunner): test.TestRunner {
   if dir == "" {
     return rr;
   }
-  return rr.it(
+  rr.it(
     "is_ok_string_array on empty dir",
     () => test.assert_is_ok(read_dir(dir)),
-  );
+  )
 }
 
 function test_is_err_array_pass(): test.TestOutcome {
-  return test.assert_is_err(read_dir(
+  test.assert_is_err(read_dir(
     "/tmp/lang-no-such-dir-batch30-zztop",
-  ));
+  ))
 }
 
 function test_is_err_array_ok_fails(r: test.TestRunner): test.TestRunner {
@@ -208,5 +208,5 @@ function main(): i32 {
     test_is_err_array_pass,
   );
   r = test_is_err_array_ok_fails(r);
-  return r.finish();
+  r.finish()
 }

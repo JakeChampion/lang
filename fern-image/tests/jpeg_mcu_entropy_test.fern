@@ -3,7 +3,7 @@ import "../packages/codecs/jpeg/header";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function table(ac: bool): header.HuffmanTable {
@@ -17,19 +17,19 @@ function table(ac: bool): header.HuffmanTable {
   for i in 0..16 {
     counts = counts.append(if i == 7 { symbols.len() as u8 } else { 0 });
   }
-  return header.HuffmanTable { counts: counts, symbols: symbols };
+  header.HuffmanTable { counts: counts, symbols: symbols }
 }
 
 function tables(): writer.ScanTables {
-  return writer.ScanTables { dc: [table(false)], ac: [table(true)] };
+  writer.ScanTables { dc: [table(false)], ac: [table(true)] }
 }
 
 function component(h: i32, v: i32): writer.ScanComponent {
-  return writer.ScanComponent { horizontal: h, vertical: v, dc: 0, ac: 0 };
+  writer.ScanComponent { horizontal: h, vertical: v, dc: 0, ac: 0 }
 }
 
 function options(mcus: i32, interval: i32, limit: i32): writer.ScanOptions {
-  return writer.ScanOptions { mcus: mcus, restart_interval: interval, max_output_bytes: limit };
+  writer.ScanOptions { mcus: mcus, restart_interval: interval, max_output_bytes: limit }
 }
 
 function values(count: i32): i32[] {
@@ -37,19 +37,19 @@ function values(count: i32): i32[] {
   for i in 0..count * 64 {
     result = result.append(if i % 64 == 0 { i / 64 % 3 + 1 } else { 0 });
   }
-  return result;
+  result
 }
 
 function produced(input: [i32], components: [writer.ScanComponent], config: writer.ScanOptions, cancelled: () => bool): Result[u8[], writer.ProducerError[writer.EncodeError]] {
-  return writer.encode_mcus_produced(
+  writer.encode_mcus_produced(
     input, components, tables(), config, cancelled,
     (source: [i32], emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), writer.EncodeError] => {
       for i in 0..source.len() / 64 {
         emit(source[i * 64:i * 64 + 64])?;
       }
-      return Ok(());
+      Ok(())
     },
-  );
+  )
 }
 
 function equal(a: [u8], b: [u8]): bool {
@@ -61,7 +61,7 @@ function equal(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function single(): test.TestOutcome {
@@ -79,7 +79,7 @@ function single(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function predictors_and_restarts(): test.TestOutcome {
@@ -110,14 +110,14 @@ function predictors_and_restarts(): test.TestOutcome {
     || !match produced(values(57), components, options(19, 1, result.len() - 1), never) { Err(writer.ProducerEncode(writer.Limit)) => true, _ => false } {
     return test.fail("exact MCU byte limit");
   }
-  return test.pass();
+  test.pass()
 }
 
 function admission(): test.TestOutcome {
   let calls = cell_new(0);
   let cancel = (): bool => {
     calls.set(calls.get() + 1);
-    return true;
+    true
   };
   for components in [
     [], [component(0, 1)], [component(1, 5)], [component(4, 2), component(3, 1)],
@@ -136,7 +136,7 @@ function admission(): test.TestOutcome {
   if !match produced([], [bad], options(1, 0, 1), cancel) { Err(writer.ProducerEncode(writer.Table)) => true, _ => false } {
     return test.fail("explicit table selector admission");
   }
-  return test.assert_true(calls.get() == 0);
+  test.assert_true(calls.get() == 0)
 }
 
 function counts_and_failures(): test.TestOutcome {
@@ -148,7 +148,7 @@ function counts_and_failures(): test.TestOutcome {
         for i in 0..supplied {
           let ignored = emit(input);
         }
-        return Ok(());
+        Ok(())
       },
     );
     if !match result { Ok(_) => supplied == 3, Err(writer.ProducerEncode(writer.Shape)) => supplied != 3, _ => false } {
@@ -162,7 +162,7 @@ function counts_and_failures(): test.TestOutcome {
       (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
         let ignored = emit(bad[:size]);
         let ignored_again = emit(input);
-        return Err("source");
+        Err("source")
       },
     );
     if !match result { Err(writer.ProducerEncode(writer.Shape)) => true, _ => false } {
@@ -174,14 +174,14 @@ function counts_and_failures(): test.TestOutcome {
       (), [component(1, 1)], tables(), options(1, 0, limit), never,
       (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), string] => {
         let ignored = emit(input);
-        return Err("source");
+        Err("source")
       },
     );
     if !match result { Err(writer.ProducerEncode(writer.Limit)) => limit == 0, Err(writer.ProducerSource(e)) => limit > 0 && e == "source", _ => false } {
       return test.fail("codec errors precede source errors");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function cancellation(): test.TestOutcome {
@@ -191,7 +191,7 @@ function cancellation(): test.TestOutcome {
   let total = cell_new(0);
   let count = (): bool => {
     total.set(total.get() + 1);
-    return false;
+    false
   };
   if let Err(_) = produced(input, components, config, count) {
     return test.fail("MCU cancellation baseline");
@@ -200,13 +200,13 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let cancel = (): bool => {
       polls.set(polls.get() + 1);
-      return polls.get() == stop;
+      polls.get() == stop
     };
     if !match produced(input, components, config, cancel) { Err(writer.ProducerEncode(writer.Cancelled)) => true, _ => false } {
       return test.fail("every MCU cancellation checkpoint");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function lifetime(): test.TestOutcome {
@@ -215,7 +215,7 @@ function lifetime(): test.TestOutcome {
     (), [component(1, 1)], tables(), options(1, 0, 8192), never,
     (context: (), emit: ([i32]) => Result[(), writer.EncodeError]): Result[(), ([i32]) => Result[(), writer.EncodeError]] => {
       let ignored = emit(input);
-      return Err(emit);
+      Err(emit)
     },
   );
   let Err(writer.ProducerSource(late)) = result else {
@@ -224,7 +224,7 @@ function lifetime(): test.TestOutcome {
   if !match late(input) { Err(writer.Shape) => true, _ => false } {
     return test.fail("MCU consumer closes before escape");
   }
-  return test.assert_true(match produced(input, [component(1, 1)], options(1, 0, 8192), never) { Ok(_) => true, _ => false });
+  test.assert_true(match produced(input, [component(1, 1)], options(1, 0, 8192), never) { Ok(_) => true, _ => false })
 }
 
 function aliases(): test.TestOutcome {
@@ -244,7 +244,7 @@ function aliases(): test.TestOutcome {
       return test.fail("MCU coefficient aliases remain unchanged");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ignored_cancel(): test.TestOutcome {
@@ -258,10 +258,10 @@ function ignored_cancel(): test.TestOutcome {
       let ignored = emit(input);
       stopped.set(false);
       let ignored_again = emit(input);
-      return Ok(());
+      Ok(())
     },
   );
-  return test.assert_true(match result { Err(writer.ProducerEncode(writer.Cancelled)) => true, _ => false });
+  test.assert_true(match result { Err(writer.ProducerEncode(writer.Cancelled)) => true, _ => false })
 }
 
 function main(): i32 {
@@ -274,5 +274,5 @@ function main(): i32 {
   suite = suite.it("escaped consumers close and fresh calls remain independent", lifetime);
   suite = suite.it("coefficient and output aliases remain independent", aliases);
   suite = suite.it("ignored cancellation retains the first failure", ignored_cancel);
-  return suite.finish();
+  suite.finish()
 }

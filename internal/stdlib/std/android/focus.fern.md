@@ -65,7 +65,7 @@ pub function event(e: android.Event): Option[Change] {
   if arg == 2 as usize {
     return Some(Loss);
   }
-  return Some(Duck);
+  Some(Duck)
 }
 
 // The argument of the event for an AUDIOFOCUS change: 1 is a gain, -1 and -2
@@ -77,7 +77,7 @@ function code_of(change: i32): usize {
   if change == -3 {
     return 3 as usize;
   }
-  return 2 as usize;
+  2 as usize
 }
 ```
 
@@ -109,7 +109,7 @@ function keep(e: jni.Env, obj: usize): Result[jni.Global, jni.JavaError] {
     jni.check(e)?;
     return Err(jni.JavaError { text: "audio focus reference is null" });
   }
-  return Ok(ref);
+  Ok(ref)
 }
 
 function make_focus(e: jni.Env, activity: bindings.Context, name: string, gain: i32, purpose: i32, kind: i32): Result[Focus, jni.JavaError] {
@@ -135,21 +135,21 @@ function make_focus(e: jni.Env, activity: bindings.Context, name: string, gain: 
   let r = keep(e, request.ref)?;
   errdefer jni.delete_global_ref(e, r);
   let l = keep(e, listener.ref)?;
-  return Ok(Focus { manager: m, request: r, listener: l });
+  Ok(Focus { manager: m, request: r, listener: l })
 }
 
 // A focus request with one listener of `class`, the Java name of the app's
 // @jni class that implements OnAudioFocusChangeListener. It is None when
 // the phone has no audio manager.
 pub function new(ctx: usize, class: string): Option[Focus] {
-  return made(ctx, class, GAIN_TRANSIENT, USAGE_VOICE_COMMUNICATION, CONTENT_SPEECH);
+  made(ctx, class, GAIN_TRANSIENT, USAGE_VOICE_COMMUNICATION, CONTENT_SPEECH)
 }
 
 // A focus request for music with one listener of `class`. The request is
 // not transient: a different app that plays stops until the person starts
 // it again.
 pub function music(ctx: usize, class: string): Option[Focus] {
-  return made(ctx, class, GAIN, USAGE_MEDIA, CONTENT_MUSIC);
+  made(ctx, class, GAIN, USAGE_MEDIA, CONTENT_MUSIC)
 }
 
 function made(ctx: usize, class: string, gain: i32, purpose: i32, kind: i32): Option[Focus] {
@@ -161,7 +161,7 @@ function made(ctx: usize, class: string, gain: i32, purpose: i32, kind: i32): Op
   let Ok(f) = make_focus(e, bindings.Context { ref: android.activity_object(ctx) }, class, gain, purpose, kind) else {
     return None;
   };
-  return Some(f);
+  Some(f)
 }
 
 // Asks for the focus. It is false when Android refuses, as during a call.
@@ -178,7 +178,7 @@ pub function request(ctx: usize, f: Focus): bool {
   let Ok(result) = c.request_audio_focus(e, bindings.AudioManager { ref: f.manager.ref }, bindings.AudioFocusRequest { ref: f.request.ref }) else {
     return false;
   };
-  return result == 1;
+  result == 1
 }
 
 // Gives the focus back.

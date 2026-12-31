@@ -73,5 +73,5 @@ function __fern_poll(fds: i32[], timeout_ms: i32): i32 {
     j += 1;
   }
   let buf_own = __raw_string(buf, count * 64);
-  return hit;
+  hit
 }

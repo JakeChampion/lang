@@ -14,7 +14,7 @@ const CHIP_KEY: u8[] = [0x0bu8, 0x4fu8, 0x80u8, 0x32u8, 0x3eu8, 0xb3u8, 0x19u8, 
 
 // The file of data group 1 with the zone `zone`.
 pub function data_group_1(zone: string): u8[] {
-  return tlv.encode([tlv.constructed(0x61, [tlv.primitive(0x5f1f, zone.as_bytes())])]);
+  tlv.encode([tlv.constructed(0x61, [tlv.primitive(0x5f1f, zone.as_bytes())])])
 }
 
 // A chip of an e-passport. `files` has the identifier and the
@@ -35,7 +35,7 @@ pub struct Chip {
 }
 
 pub function new(keys: bac.Keys, files: (i32, u8[])[]): Chip {
-  return Chip {
+  Chip {
     keys: keys,
     number: CHIP_NUMBER,
     key: CHIP_KEY,
@@ -46,7 +46,7 @@ pub function new(keys: bac.Keys, files: (i32, u8[])[]): Chip {
     answers: 0,
     spoil: -1,
     spoil_bit: 0,
-  };
+  }
 }
 
 // The answer of the chip to a command with no protection.
@@ -68,7 +68,7 @@ function (c: Chip) plain(command: apdu.Command): (Chip, u8[]) {
     };
   }
   // A file needs a session.
-  return (c, apdu.status(0x6982));
+  (c, apdu.status(0x6982))
 }
 
 // The chip after the selection of the file with the identifier `id`.
@@ -78,7 +78,7 @@ function (c: Chip) select(id: i32): (Chip, apdu.Response) {
       return (Chip { ...c, current: k }, apdu.Response { data: [], status: apdu.OK });
     }
   }
-  return (c, apdu.Response { data: [], status: apdu.NOT_FOUND });
+  (c, apdu.Response { data: [], status: apdu.NOT_FOUND })
 }
 
 // The bytes of the selected file from `offset`, `size` at most.
@@ -93,7 +93,7 @@ function (c: Chip) read(offset: i32, size: i32): apdu.Response {
       data = data.append(file[k]);
     }
   }
-  return apdu.Response { data: data, status: apdu.OK };
+  apdu.Response { data: data, status: apdu.OK }
 }
 
 // The answer with no protection to a command of a session.
@@ -104,7 +104,7 @@ function (c: Chip) served(command: apdu.Command): (Chip, apdu.Response) {
   if command.ins == 0xb0 && c.current >= 0 {
     return (c, c.read(command.p1 as i32 << 8 | command.p2 as i32, command.expects.unwrap_or(0)));
   }
-  return (c, apdu.Response { data: [], status: apdu.INSTRUCTION_NOT_SUPPORTED });
+  (c, apdu.Response { data: [], status: apdu.INSTRUCTION_NOT_SUPPORTED })
 }
 
 pub function (c: Chip) step(command_bytes: [u8]): (Chip, u8[]) {
@@ -126,5 +126,5 @@ pub function (c: Chip) step(command_bytes: [u8]): (Chip, u8[]) {
     let at = served.spoil_bit / 8 % (answer.len() - 2);
     answer = answer.with(at, answer[at] ^ (1 << served.spoil_bit % 8) as u8);
   }
-  return (Chip { ...served, session: Some(after_answer), answers: served.answers + 1 }, answer);
+  (Chip { ...served, session: Some(after_answer), answers: served.answers + 1 }, answer)
 }

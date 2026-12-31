@@ -9,10 +9,10 @@ function help_text(): string {
   out += "\n";
   out += "      --help     display this help and exit\n";
   out += "      --version  output version information and exit\n";
-  return out;
+  out
 }
 
 pub function main(): i32 {
   gnu.sole_help_version(args(), "false", help_text(), 1);
-  return 1;
+  1
 }

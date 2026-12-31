@@ -125,7 +125,7 @@ function taps_of(v: json.JsonObject, layers: i32): Result[i32[], picture.Error] 
     taps = taps.append(n);
     last = n;
   }
-  return Ok(taps);
+  Ok(taps)
 }
 
 // The side of the square grid of the learned places.
@@ -135,7 +135,7 @@ function side_of(v: json.JsonObject): Result[i32, picture.Error] {
   if side < 2 || side * side != count {
     return Err(picture.BadField("num_position_embeddings"));
   }
-  return Ok(side);
+  Ok(side)
 }
 
 // The number of the heads of a row of `hidden` values. A head has pairs
@@ -145,7 +145,7 @@ function heads_of(v: json.JsonObject, hidden: i32): Result[i32, picture.Error] {
   if hidden % heads != 0 || hidden / heads % 4 != 0 {
     return Err(picture.BadField("num_heads"));
   }
-  return Ok(heads);
+  Ok(heads)
 }
 
 // Only the value `want` of the field `name` has code.
@@ -153,13 +153,13 @@ function only(v: json.JsonObject, name: string, want: i32): Result[(), picture.E
   if picture.whole(v, name)? != want {
     return Err(picture.Unsupported(name, "that is not " + want.to_string()));
   }
-  return Ok(());
+  Ok(())
 }
 
 function sizes_in(v: json.JsonObject, mark: i32): Result[Config, picture.Error] {
   let hidden = picture.whole(v, "hidden_size")?;
   let layers = picture.whole(v, "depth")?;
-  return Ok(Config { hidden: hidden, layers: layers, heads: heads_of(v, hidden)?, mlp: picture.whole(v, "intermediate_size")?, patch: picture.whole(v, "patch_size")?, side: side_of(v)?, group: picture.whole(v, "spatial_merge_size")?, out: picture.whole(v, "out_hidden_size")?, taps: taps_of(v, layers)?, mark: mark });
+  Ok(Config { hidden: hidden, layers: layers, heads: heads_of(v, hidden)?, mlp: picture.whole(v, "intermediate_size")?, patch: picture.whole(v, "patch_size")?, side: side_of(v)?, group: picture.whole(v, "spatial_merge_size")?, out: picture.whole(v, "out_hidden_size")?, taps: taps_of(v, layers)?, mark: mark })
 }
 
 // The configuration of the `config.json` file `text` of a checkpoint
@@ -177,7 +177,7 @@ pub function config(text: string): Result[Config, picture.Error] {
   if c.out != picture.whole(picture.part(o, "text_config")?, "hidden_size")? {
     return Err(picture.BadField("out_hidden_size"));
   }
-  return Ok(c);
+  Ok(c)
 }
 ```
 
@@ -204,12 +204,12 @@ const AT: string = "model.visual.";
 function layer(c: Config, all: safetensors.Tensors, n: i32): Result[Layer, picture.Error] {
   let at = AT + "blocks." + n.to_string() + ".";
   let h = c.hidden;
-  return Ok(Layer { norm_in: picture.norm(all, at + "norm1.", h)?, qkv: picture.dense(all, at + "attn.qkv.", 3 * h, h)?, o: picture.dense(all, at + "attn.proj.", h, h)?, norm_mid: picture.norm(all, at + "norm2.", h)?, up: picture.dense(all, at + "mlp.linear_fc1.", c.mlp, h)?, down: picture.dense(all, at + "mlp.linear_fc2.", h, c.mlp)? });
+  Ok(Layer { norm_in: picture.norm(all, at + "norm1.", h)?, qkv: picture.dense(all, at + "attn.qkv.", 3 * h, h)?, o: picture.dense(all, at + "attn.proj.", h, h)?, norm_mid: picture.norm(all, at + "norm2.", h)?, up: picture.dense(all, at + "mlp.linear_fc1.", c.mlp, h)?, down: picture.dense(all, at + "mlp.linear_fc2.", h, c.mlp)? })
 }
 
 function merger(c: Config, all: safetensors.Tensors, at: string, norm: i32): Result[Merger, picture.Error] {
   let wide = c.hidden * c.group * c.group;
-  return Ok(Merger { norm: picture.norm(all, at + "norm.", norm)?, up: picture.dense(all, at + "linear_fc1.", wide, wide)?, down: picture.dense(all, at + "linear_fc2.", c.out, wide)? });
+  Ok(Merger { norm: picture.norm(all, at + "norm.", norm)?, up: picture.dense(all, at + "linear_fc1.", wide, wide)?, down: picture.dense(all, at + "linear_fc2.", c.out, wide)? })
 }
 
 // The merger of the block `Config.taps[n]`. A safetensors file names it by
@@ -217,7 +217,7 @@ function merger(c: Config, all: safetensors.Tensors, at: string, norm: i32): Res
 function tap(c: Config, all: safetensors.Tensors, n: i32): Result[Merger, picture.Error] {
   let by_block = AT + "deepstack." + c.taps[n].to_string() + ".";
   let at = if all.find(by_block + "norm.weight").is_some() { by_block } else { AT + "deepstack_merger_list." + n.to_string() + "." };
-  return merger(c, all, at, c.hidden * c.group * c.group);
+  merger(c, all, at, c.hidden * c.group * c.group)
 }
 
 // The sum of the two parts of the matrix of the squares, one for each
@@ -245,7 +245,7 @@ function patch_of(c: Config, all: safetensors.Tensors): Result[picture.Dense, pi
     let at = i / n * step * n + i % n;
     out = out.with(i, found.data[at] + second.data[at + (step - 1) * n]);
   }
-  return Ok(picture.Dense { w: tensor.of([c.hidden, 3 * n], out), bias: picture.vector(all, AT + "patch_embed.proj.bias", c.hidden)? });
+  Ok(picture.Dense { w: tensor.of([c.hidden, 3 * n], out), bias: picture.vector(all, AT + "patch_embed.proj.bias", c.hidden)? })
 }
 
 // The encoder of the configuration `c` with the tensors `all`.
@@ -264,7 +264,7 @@ pub function model(c: Config, all: safetensors.Tensors): Result[Model, picture.E
   for n in 0..c.taps.len() {
     taps = taps.append(tap(c, all, n)?);
   }
-  return Ok(Model { config: c, patch: patch, places: places, layers: layers, taps: taps, last: merger(c, all, AT + "merger.", c.hidden)? });
+  Ok(Model { config: c, patch: patch, places: places, layers: layers, taps: taps, last: merger(c, all, AT + "merger.", c.hidden)? })
 }
 ```
 
@@ -279,7 +279,7 @@ pub const LEAST: i32 = 65536;
 function nearest(x: f64): i32 {
   let low = x.floor() as i32;
   let rest = x - low as f64;
-  return if rest > 0.5 || rest == 0.5 && low % 2 == 1 { low + 1 } else { low };
+  if rest > 0.5 || rest == 0.5 && low % 2 == 1 { low + 1 } else { low }
 }
 
 // The width and the height that the encoder reads for a picture of `width`
@@ -300,13 +300,13 @@ pub function size(width: i32, height: i32, unit: i32, least: i32, most: i32): (i
     let by = (least as f64 / (w * h)).sqrt();
     return ((w * by / u).ceil() as i32 * unit, (h * by / u).ceil() as i32 * unit);
   }
-  return (wide, high);
+  (wide, high)
 }
 
 // The picture of the PNG or JPEG file `data` for `view`, upright and with
 // its shape kept. It has `most` pixels at most.
 pub function (c: Config) fitted(data: [u8], most: i32): Result[picture.Shaped, picture.Error] {
-  return picture.shaped(data, (width: i32, height: i32): (i32, i32) => size(width, height, c.patch * c.group, LEAST.min(most), most), picture.Cubic);
+  picture.shaped(data, (width: i32, height: i32): (i32, i32) => size(width, height, c.patch * c.group, LEAST.min(most), most), picture.Cubic)
 }
 ```
 
@@ -331,7 +331,7 @@ function (c: Config) order(high: i32, wide: i32): i32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The values of the squares of the picture `p`: the red values of a
@@ -353,7 +353,7 @@ function (c: Config) squares(p: picture.Shaped, order: [i32]): f32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The place on the grid of `side` places for the square `at` of `count`
@@ -362,7 +362,7 @@ function (c: Config) squares(p: picture.Shaped, order: [i32]): f32[] {
 function between(at: i32, count: i32, side: i32): (i32, i32, f32) {
   let place = at as f32 * ((side - 1) as f32) / ((count - 1).max(1) as f32);
   let first = place as i32;
-  return (first, (first + 1).min(side - 1), place - first as f32);
+  (first, (first + 1).min(side - 1), place - first as f32)
 }
 
 // The rows of the squares of the picture `p`, before the first block.
@@ -383,7 +383,7 @@ function (m: Model) placed(p: picture.Shaped, order: [i32]): Result[f32[], pictu
       x = x.with(n * h + i, x[n * h + i] + sum);
     }
   }
-  return Ok(x);
+  Ok(x)
 }
 ```
 
@@ -407,7 +407,7 @@ function (c: Config) angles(order: [i32]): f32[] {
       out = out.with(at, angle.cos() as f32).with(at + half, angle.sin() as f32);
     }
   }
-  return out;
+  out
 }
 
 // The part `n` of three parts of each of the `rows` rows `x`.
@@ -420,7 +420,7 @@ function third(x: [f32], rows: i32, n: i32): f32[] {
       out = out.with(row * width + i, x[from + i]);
     }
   }
-  return out;
+  out
 }
 
 // What the attention of the block `l` adds to the `rows` rows `x`. Each
@@ -435,7 +435,7 @@ function (m: Model) attention(l: Layer, x: [f32], rows: i32, turns: [f32]): Resu
   let keys = tensor.by_head(__alloc_f32(k.len()), 0, rows, 0, k, rows, c.heads, dim);
   let values = tensor.by_head(__alloc_f32(k.len()), 0, rows, 0, third(all, rows, 2), rows, c.heads, dim);
   let mixed = picture.checked(tensor.attend(q, c.heads, dim, keys, values, rows, rows, 0))?;
-  return picture.checked(tensor.linear(mixed, rows, l.o.w, l.o.bias));
+  picture.checked(tensor.linear(mixed, rows, l.o.w, l.o.bias))
 }
 
 // One block: the `rows` rows `x` after the attention and the MLP.
@@ -445,7 +445,7 @@ function (m: Model) block(l: Layer, own x: f32[], rows: i32, turns: [f32]): Resu
   let b = picture.normed(x, m.config.hidden, l.norm_mid, EPS)?;
   let up = tensor.gelu_tanhs(picture.checked(tensor.linear(b, rows, l.up.w, l.up.bias))?);
   let more = picture.checked(tensor.linear(up, rows, l.down.w, l.down.bias))?;
-  return picture.checked(tensor.add(x, more));
+  picture.checked(tensor.add(x, more))
 }
 ```
 
@@ -466,13 +466,13 @@ function (m: Model) merged(g: Merger, x: [f32], width: i32): Result[f32[], pictu
   let rows = x.len() / (c.hidden * c.group * c.group);
   let a = picture.normed(x, width, g.norm, EPS)?;
   let up = tensor.gelus(picture.checked(tensor.linear(a, rows, g.up.w, g.up.bias))?);
-  return picture.checked(tensor.linear(up, rows, g.down.w, g.down.bias));
+  picture.checked(tensor.linear(up, rows, g.down.w, g.down.bias))
 }
 
 // The picture `p` has groups of squares only, with all its pixels.
 function (c: Config) divides(p: picture.Shaped): bool {
   let unit = c.patch * c.group;
-  return p.width >= unit && p.height >= unit && p.width % unit == 0 && p.height % unit == 0 && p.rgb.len() == p.width * p.height * 3;
+  p.width >= unit && p.height >= unit && p.width % unit == 0 && p.height % unit == 0 && p.rgb.len() == p.width * p.height * 3
 }
 
 // What the language model reads for the picture `p`.
@@ -492,7 +492,7 @@ pub function (m: Model) view(p: picture.Shaped): Result[View, picture.Error] {
       more = more.append(m.merged(m.taps[more.len()], x, c.hidden * c.group * c.group)?);
     }
   }
-  return Ok(View { high: p.height / unit, wide: p.width / unit, rows: m.merged(m.last, x, c.hidden)?, more: more });
+  Ok(View { high: p.height / unit, wide: p.width / unit, rows: m.merged(m.last, x, c.hidden)?, more: more })
 }
 ```
 
@@ -508,7 +508,7 @@ pub function asked(earlier: [picture.Turn], question: string): string {
   for turn in earlier {
     out += "<|im_start|>user\n" + (if out == "" { picture.PLACE } else { "" }) + picture.plain(turn.question) + "<|im_end|>\n<|im_start|>assistant\n" + picture.plain(turn.answer) + "<|im_end|>\n";
   }
-  return out + "<|im_start|>user\n" + (if out == "" { picture.PLACE } else { "" }) + picture.plain(question) + "<|im_end|>\n<|im_start|>assistant\n";
+  out + "<|im_start|>user\n" + (if out == "" { picture.PLACE } else { "" }) + picture.plain(question) + "<|im_end|>\n<|im_start|>assistant\n"
 }
 
 // The text `text` of `asked` for a picture of `count` rows: one mark for
@@ -518,7 +518,7 @@ pub function shown(text: string, count: i32): string {
   for _ in 0..count {
     marks = marks.append("<|image_pad|>");
   }
-  return text.replace(picture.PLACE, "<|vision_start|>" + marks.join("") + "<|vision_end|>");
+  text.replace(picture.PLACE, "<|vision_start|>" + marks.join("") + "<|vision_end|>")
 }
 
 // The picture `v` for the cache of the language model that reads `tokens`.
@@ -528,6 +528,6 @@ pub function (v: View) placed(tokens: [i32], mark: i32): decoder.Picture {
   while first < tokens.len() && tokens[first] != mark {
     first += 1;
   }
-  return decoder.Picture { first: first, high: v.high, wide: v.wide, more: v.more };
+  decoder.Picture { first: first, high: v.high, wide: v.wide, more: v.more }
 }
 ```

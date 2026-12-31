@@ -7,11 +7,11 @@ function lookup(k: i32): Option[i32] {
   if k == 2 {
     return Some(200);
   }
-  return None;
+  None
 }
 
 function test_is_some_i32_pass(): test.TestOutcome {
-  return test.assert_is_some(lookup(1));
+  test.assert_is_some(lookup(1))
 }
 
 function test_is_some_i32_none_fails(): test.TestOutcome {
@@ -29,7 +29,7 @@ function test_is_some_i32_none_fails(): test.TestOutcome {
 }
 
 function test_is_none_i32_pass(): test.TestOutcome {
-  return test.assert_is_none(lookup(99));
+  test.assert_is_none(lookup(99))
 }
 
 function test_is_none_i32_some_fails_with_value(): test.TestOutcome {
@@ -47,7 +47,7 @@ function test_is_none_i32_some_fails_with_value(): test.TestOutcome {
 }
 
 function test_is_some_eq_i32_pass(): test.TestOutcome {
-  return test.assert_is_some_eq(lookup(1), 100);
+  test.assert_is_some_eq(lookup(1), 100)
 }
 
 function test_is_some_eq_i32_wrong_value(): test.TestOutcome {
@@ -82,19 +82,19 @@ function lookup_str(k: string): Option[string] {
   if k == "hi" {
     return Some("hello");
   }
-  return None;
+  None
 }
 
 function test_is_some_eq_string_pass(): test.TestOutcome {
-  return test.assert_is_some_eq(lookup_str("hi"), "hello");
+  test.assert_is_some_eq(lookup_str("hi"), "hello")
 }
 
 function test_is_some_string_pass(): test.TestOutcome {
-  return test.assert_is_some(lookup_str("hi"));
+  test.assert_is_some(lookup_str("hi"))
 }
 
 function test_is_none_string_pass(): test.TestOutcome {
-  return test.assert_is_none(lookup_str("nope"));
+  test.assert_is_none(lookup_str("nope"))
 }
 
 function test_is_none_string_some_quotes_value(): test.TestOutcome {
@@ -112,7 +112,7 @@ function test_is_none_string_some_quotes_value(): test.TestOutcome {
 }
 
 function test_intersects_i32_pass(): test.TestOutcome {
-  return test.assert_array_intersects([1, 2, 3], [3, 4, 5]);
+  test.assert_array_intersects([1, 2, 3], [3, 4, 5])
 }
 
 function test_intersects_i32_no_overlap_fails(): test.TestOutcome {
@@ -142,11 +142,11 @@ function test_intersects_i32_empty_fails(): test.TestOutcome {
 }
 
 function test_intersects_string_pass(): test.TestOutcome {
-  return test.assert_array_intersects(["a", "b"], ["b", "c"]);
+  test.assert_array_intersects(["a", "b"], ["b", "c"])
 }
 
 function test_disjoint_i32_pass(): test.TestOutcome {
-  return test.assert_array_disjoint([1, 2, 3], [4, 5, 6]);
+  test.assert_array_disjoint([1, 2, 3], [4, 5, 6])
 }
 
 function test_disjoint_i32_shared_fails(): test.TestOutcome {
@@ -165,11 +165,11 @@ function test_disjoint_i32_shared_fails(): test.TestOutcome {
 
 function test_disjoint_i32_empty_vacuous(): test.TestOutcome {
   let empty: i32[] = [];
-  return test.assert_array_disjoint(empty, [1, 2, 3]);
+  test.assert_array_disjoint(empty, [1, 2, 3])
 }
 
 function test_disjoint_string_pass(): test.TestOutcome {
-  return test.assert_array_disjoint(["a", "b"], ["c", "d"]);
+  test.assert_array_disjoint(["a", "b"], ["c", "d"])
 }
 
 function main(): i32 {
@@ -193,5 +193,5 @@ function main(): i32 {
   r = r.it("disjoint_i32 shared names value", test_disjoint_i32_shared_fails);
   r = r.it("disjoint_i32 empty vacuous", test_disjoint_i32_empty_vacuous);
   r = r.it("disjoint_string pass", test_disjoint_string_pass);
-  return r.finish();
+  r.finish()
 }

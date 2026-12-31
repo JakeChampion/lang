@@ -33,15 +33,15 @@ const PARENT_NONE: i64 = 1879048192;
 const EXTRA_EDGES: i64 = 2147483648;
 
 pub function none(): Graph {
-  return Graph { layers: [], width: 0, v2: false, hashes: 0, bloom: 0 };
+  Graph { layers: [], width: 0, v2: false, hashes: 0, bloom: 0 }
 }
 
 pub function (g: Graph) enabled(): bool {
-  return g.layers.len() > 0;
+  g.layers.len() > 0
 }
 
 function be32(b: u8[], at: i32): i64 {
-  return b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64;
+  b[at] as i64 << 24 | b[at + 1] as i64 << 16 | b[at + 2] as i64 << 8 | b[at + 3] as i64
 }
 
 // The chunk `id` of the table of chunks of `b`: its start and its end,
@@ -58,7 +58,7 @@ function chunk(b: u8[], chunks: i32, id: string): (i32, i32) {
       return (start as i32, end as i32);
     }
   }
-  return (-1, -1);
+  (-1, -1)
 }
 
 // The file in `b` with names of `a` bytes and `base` commits below it, or
@@ -113,7 +113,7 @@ function layer_of(b: u8[], a: i32, base: i32, bases: string[], bloom: i32): Opti
     bdat = -1;
   }
   let ix = pack.Index { bytes: b, version: 2, width: a, count: count as i32, fanout: fanout, names: lookup, stride: a, offsets: -1, large: -1 };
-  return Some(Layer { ix: ix, base: base, cdat: cdat, gda2: gda2, gdo2: gdo2, gdo2_end: gdo2_end, edge: edge, edge_end: edge_end, bidx: bidx, bdat: bdat, bdat_end: bdat_end, hashes: hashes, bloom: version });
+  Some(Layer { ix: ix, base: base, cdat: cdat, gda2: gda2, gdo2: gdo2, gdo2_end: gdo2_end, edge: edge, edge_end: edge_end, bidx: bidx, bdat: bdat, bdat_end: bdat_end, hashes: hashes, bloom: version })
 }
 
 // The graph of the directory of objects `dir` with names of `a` bytes:
@@ -158,7 +158,7 @@ pub function open(dir: string, a: i32, bloom_in: i32): Graph {
       hashes = l.hashes;
     }
   }
-  return Graph { layers: layers, width: a, v2: v2, hashes: hashes, bloom: if bloom > 0 { bloom } else { layers[0].bloom } };
+  Graph { layers: layers, width: a, v2: v2, hashes: hashes, bloom: if bloom > 0 { bloom } else { layers[0].bloom } }
 }
 
 // True when the graph has generation numbers: the first commit of the top
@@ -168,7 +168,7 @@ pub function generation_numbers(g: Graph): bool {
     return false;
   }
   let top = g.layers[g.layers.len() - 1];
-  return top.ix.count > 0 && be32(top.ix.bytes, top.cdat + g.width + 8) >> 2 != 0;
+  top.ix.count > 0 && be32(top.ix.bytes, top.cdat + g.width + 8) >> 2 != 0
 }
 
 // The place of the commit `hash` in the graph, or -1.
@@ -188,7 +188,7 @@ pub function position(g: Graph, hash: string): i32 {
     }
     k -= 1;
   }
-  return -1;
+  -1
 }
 
 function layer_at(g: Graph, pos: i32): Layer {
@@ -196,12 +196,12 @@ function layer_at(g: Graph, pos: i32): Layer {
   while k > 0 && g.layers[k].base > pos {
     k -= 1;
   }
-  return g.layers[k];
+  g.layers[k]
 }
 
 function name_at(g: Graph, pos: i32): string {
   let l = layer_at(g, pos);
-  return pack.hex_name_at(l.ix, pos - l.base);
+  pack.hex_name_at(l.ix, pos - l.base)
 }
 
 // The fields of one commit of the graph.
@@ -211,12 +211,12 @@ function parent_name(g: Graph, v: i64): string {
   if v as i32 >= 0 && v as i32 < total(g) {
     return name_at(g, v as i32);
   }
-  return "";
+  ""
 }
 
 function total(g: Graph): i32 {
   let top = g.layers[g.layers.len() - 1];
-  return top.base + top.ix.count;
+  top.base + top.ix.count
 }
 
 // The commit at the place `pos`.
@@ -260,7 +260,7 @@ pub function entry(g: Graph, pos: i32): Entry {
       generation = time + offset;
     }
   }
-  return Entry { tree: tree, parents: parents, time: time, generation: generation };
+  Entry { tree: tree, parents: parents, time: time, generation: generation }
 }
 
 function objects_part(b: u8[], from: i32, to: i32): u8[] {
@@ -268,7 +268,7 @@ function objects_part(b: u8[], from: i32, to: i32): u8[] {
   for k in from..to {
     out = out.with(k - from, b[k]);
   }
-  return out;
+  out
 }
 
 // ---- The Bloom filters (bloom.c) ----
@@ -276,11 +276,11 @@ function objects_part(b: u8[], from: i32, to: i32): u8[] {
 const MASK32: i64 = 4294967295;
 
 function rotl(k: i64, r: i64): i64 {
-  return (k << r | k >> 32 - r) & MASK32;
+  (k << r | k >> 32 - r) & MASK32
 }
 
 function mul32(a: i64, b: i64): i64 {
-  return a * b & MASK32;
+  a * b & MASK32
 }
 
 // The hash `murmur3_seeded` of git of the bytes `data`.
@@ -319,7 +319,7 @@ function murmur3(seed_in: i64, data: u8[]): i64 {
   seed ^= seed >> 13;
   seed = mul32(seed, 3266489909);
   seed ^= seed >> 16;
-  return seed;
+  seed
 }
 
 // The hashes of the key of one path in a filter (`fill_bloom_key`).
@@ -330,7 +330,7 @@ function key_of(g: Graph, path: u8[]): i64[] {
   for i in 0..g.hashes {
     out = out.append(h0 + i as i64 * h1 & MASK32);
   }
-  return out;
+  out
 }
 
 // The keys of the path `item` of a pathspec and of each directory above
@@ -357,7 +357,7 @@ pub function keys(g: Graph, item: string): i64[][] {
     }
     i -= 1;
   }
-  return out;
+  out
 }
 
 // What the filter of the commit at `pos` says of the keys: 0 when no path
@@ -386,5 +386,5 @@ pub function maybe_changed(g: Graph, pos: i32, keys: i64[][]): i32 {
       }
     }
   }
-  return 1;
+  1
 }

@@ -3,7 +3,7 @@ function narrow(): i32 {
   s = (s as u8) as i32 + 10;
   s = (s as u8) as i32 + 300;
   s = ((s * 200) as i16) as i32 - 7;
-  return s;
+  s
 }
 
 function wrapped(): i32 {
@@ -11,7 +11,7 @@ function wrapped(): i32 {
   s = s + 1;
   s = s - 1;
   s = s * 3;
-  return s;
+  s
 }
 
 function wide(): i64 {
@@ -19,14 +19,14 @@ function wide(): i64 {
   s = s * 3 + 1;
   let low = s as i32;
   let back = low as i64;
-  return s - back;
+  s - back
 }
 
 function unsigned(): u32 {
   let s: u32 = 4294967295;
   s = s / 2 + 1;
   s = s >> 3;
-  return s;
+  s
 }
 
 function tests(x: i32): i32 {
@@ -46,7 +46,7 @@ function tests(x: i32): i32 {
   } else {
     s -= 100;
   }
-  return s;
+  s
 }
 
 // The loop changes s, so a constant from before the loop does not go into it.
@@ -63,7 +63,7 @@ function looped(n: i32): i32 {
   if n > 100 {
     t = t + 1;
   }
-  return s * 2 + t;
+  s * 2 + t
 }
 
 function main(): i32 {
@@ -75,5 +75,5 @@ function main(): i32 {
   let zero = 0;
   let quiet = if zero == 0 { 0 } else { 5 / zero };
   print(quiet.to_string());
-  return 0;
+  0
 }

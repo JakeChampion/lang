@@ -10,26 +10,26 @@ const LOCKED: string = "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvTWV0YWRhdGEgMyAwIFIg
 // An encrypted file of one page with the text `The page text`. Its user
 // password is `user`, and its owner password is `owner`.
 pub function locked(): u8[] {
-  return base64.decode(LOCKED).unwrap_or([]);
+  base64.decode(LOCKED).unwrap_or([])
 }
 
 // The text of an object with the number `n` and the body `body`.
 function object(n: i32, body: string): string {
-  return n.to_string() + " 0 obj\n" + body + "\nendobj\n";
+  n.to_string() + " 0 obj\n" + body + "\nendobj\n"
 }
 
 // The text of a page with the parent 2, the box of `w` by `h` units, the
 // content stream `content`, and the keys `more`.
 function leaf_with(w: i32, h: i32, content: i32, more: string): string {
-  return "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + w.to_string() + " " + h.to_string() + "] /Contents " + content.to_string() + " 0 R /Resources << /Font << /F1 15 0 R >> >>" + more + " >>";
+  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + w.to_string() + " " + h.to_string() + "] /Contents " + content.to_string() + " 0 R /Resources << /Font << /F1 15 0 R >> >>" + more + " >>"
 }
 
 function leaf(w: i32, h: i32, content: i32): string {
-  return leaf_with(w, h, content, "");
+  leaf_with(w, h, content, "")
 }
 
 function stream(content: string): string {
-  return "<< /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream";
+  "<< /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream"
 }
 
 // The bodies of the objects 1 to 20 of the file. The file has four
@@ -43,7 +43,7 @@ function stream(content: string): string {
 // in its bottom right corner has an address that no app shows. No link
 // has a border, whose usual width is 1.
 function bodies(): string[] {
-  return [
+  [
     "<< /Type /Catalog /Pages 2 0 R /Outlines 11 0 R /Lang (en-GB) >>",
     "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 >>",
     leaf_with(200, 300, 7, " /Annots [18 0 R 19 0 R 20 0 R]"),
@@ -64,7 +64,7 @@ function bodies(): string[] {
     "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [20 96 120 112] /Dest [6 0 R /Fit] >>",
     "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [20 82 120 96] /A << /S /URI /URI (https://example.com/pdf) >> >>",
     "<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [150 0 200 20] /A << /S /URI /URI (javascript:run\\(\\)) >> >>",
-  ];
+  ]
 }
 
 // The bytes of a file with two pages of 200 by 300 units. The first page
@@ -78,7 +78,7 @@ pub function slow(fills: i32): u8[] {
   out += object(5, stream("0.5 g" + " 0 0 200 300 re f".repeat(fills) + " BT /F1 12 Tf 20 250 Td (The slow page.) Tj ET"));
   out += object(6, stream("0 1 0 rg 0 0 200 300 re f BT /F1 12 Tf 20 250 Td (The quick page.) Tj ET"));
   out += object(7, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-  return (out + "trailer\n<< /Root 1 0 R >>\n").bytes();
+  (out + "trailer\n<< /Root 1 0 R >>\n").bytes()
 }
 
 // The bytes of a file with one page of 100 by 150 units. One unit of the
@@ -87,7 +87,7 @@ pub function double(): u8[] {
   let out = "%PDF-1.7\n" + object(1, "<< /Type /Catalog /Pages 2 0 R >>") + object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
   out += object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 150] /UserUnit 2 /Contents 4 0 R /Resources << >> >>");
   out += object(4, stream("0 0 1 rg 50 0 50 150 re f"));
-  return (out + "trailer\n<< /Root 1 0 R >>\n").bytes();
+  (out + "trailer\n<< /Root 1 0 R >>\n").bytes()
 }
 
 // The bytes of the file.
@@ -101,5 +101,5 @@ pub function file(): u8[] {
   }
   let count = (all.len() + 1).to_string();
   let at = out.len().to_string();
-  return (out + "xref\n0 " + count + "\n" + table + "trailer\n<< /Size " + count + " /Root 1 0 R /Info 17 0 R >>\nstartxref\n" + at + "\n%%EOF\n").bytes();
+  (out + "xref\n0 " + count + "\n" + table + "trailer\n<< /Size " + count + " /Root 1 0 R /Info 17 0 R >>\nstartxref\n" + at + "\n%%EOF\n").bytes()
 }

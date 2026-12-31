@@ -28,7 +28,7 @@ function check(key: string, msg: string, tag: string, size: i32, want: i32, id: 
   if want == 0 && ok || want == 1 && !ok {
     return "HMAC tc " + id.to_string();
   }
-  return "";
+  ""
 }
 
 function test_group_1(): test.TestOutcome {
@@ -161,7 +161,7 @@ function test_group_1(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_2(): test.TestOutcome {
@@ -294,7 +294,7 @@ function test_group_2(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_3(): test.TestOutcome {
@@ -367,7 +367,7 @@ function test_group_3(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_4(): test.TestOutcome {
@@ -500,7 +500,7 @@ function test_group_4(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_5(): test.TestOutcome {
@@ -633,7 +633,7 @@ function test_group_5(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_6(): test.TestOutcome {
@@ -706,7 +706,7 @@ function test_group_6(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_7(): test.TestOutcome {
@@ -723,7 +723,7 @@ function test_group_7(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_8(): test.TestOutcome {
@@ -740,7 +740,7 @@ function test_group_8(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_9(): test.TestOutcome {
@@ -757,7 +757,7 @@ function test_group_9(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_10(): test.TestOutcome {
@@ -774,7 +774,7 @@ function test_group_10(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -789,5 +789,5 @@ function main(): i32 {
   r = r.it("vectors 166 to 168", test_group_8);
   r = r.it("vectors 169 to 171", test_group_9);
   r = r.it("vectors 172 to 174", test_group_10);
-  return r.finish();
+  r.finish()
 }

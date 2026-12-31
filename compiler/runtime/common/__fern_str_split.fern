@@ -28,5 +28,5 @@ function __fern_str_split(s: string, sep: string): string[] {
     }
   }
   out = out.append(slice_unchecked(s, start, lenS) + "");
-  return out;
+  out
 }

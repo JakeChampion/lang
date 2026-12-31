@@ -20,11 +20,11 @@ pub const FAMILY: string = "Roboto";
 
 // The weight of each constant, in the order of the constants.
 pub function weights(): i32[] {
-  return [400, 500, 600, 700, 800];
+  [400, 500, 600, 700, 800]
 }
 
 // The fonts of the files in `found`, one for each weight of `weights`.
 // `read` gives the bytes of a file.
 pub function load(found: Option[fonts.Found][], read: (string) => u8[]): text.Fonts {
-  return text.load(found, weights(), read);
+  text.load(found, weights(), read)
 }

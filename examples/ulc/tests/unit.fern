@@ -20,7 +20,7 @@ function require(ok: bool, message: string): () {
 }
 
 function near(a: f64, b: f64, tolerance: f64): bool {
-  return (a - b).abs() <= tolerance;
+  (a - b).abs() <= tolerance
 }
 
 function nybbles(codes: [i32]): u8[] {
@@ -34,7 +34,7 @@ function nybbles(codes: [i32]): u8[] {
     out = out.append(value as u8);
     i += 2;
   }
-  return out;
+  out
 }
 
 function get(codes: [i32], n: i32): codec.Coefficients {
@@ -442,7 +442,7 @@ function grid_bits_match(cosine: [f64], sine: [f64], offset: i32, count: i32, st
     t = t * dc + c * ds;
     c = next;
   }
-  return true;
+  true
 }
 
 function plan_grid_tests(): () {
@@ -1108,9 +1108,9 @@ pub function run_tests(): i32 {
   print("ok - transient encoder, rate control, and count-only passes");
   containers();
   print("ok - WAV and ULC2 roundtrips");
-  return 0;
+  0
 }
 
 function main(): i32 {
-  return run_tests();
+  run_tests()
 }

@@ -25,5 +25,5 @@ pub function samples(t: Tone, rate: i32): i32[] {
     let v = phase.sin() * (1.0 - t.noise) + hiss * t.noise;
     out = out.append((PEAK as f64 * gain * v) as i32);
   }
-  return out;
+  out
 }

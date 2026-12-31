@@ -16,7 +16,7 @@ function count_of(digits: string): i32 {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return n.max(1);
+  n.max(1)
 }
 
 struct Counts { rules: i32, parts: i32 }
@@ -36,7 +36,7 @@ function counted(sheet: css.Stylesheet): Counts {
     }
     level = next;
   }
-  return c;
+  c
 }
 
 function measured(text: string, runs: i32): string {
@@ -49,7 +49,7 @@ function measured(text: string, runs: i32): string {
     best = if run == 0 { took } else { best.min(took) };
     c = if run == 0 { counted(sheet) } else { c };
   }
-  return "ok " + c.rules.to_string() + " " + c.parts.to_string() + " " + best.to_string();
+  "ok " + c.rules.to_string() + " " + c.parts.to_string() + " " + best.to_string()
 }
 
 function main(): i32 {
@@ -68,5 +68,5 @@ function main(): i32 {
       }
     }
   }
-  return 0;
+  0
 }

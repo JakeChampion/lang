@@ -11,7 +11,7 @@ struct V[T] { x: T }
 
 impl ops.Add for V[i64] {
   function (self: V[i64]) add(o: V[i64]): V[i64] {
-    return V { x: self.x + o.x };
+    V { x: self.x + o.x }
   }
 }
 
@@ -43,5 +43,5 @@ function main(): i32 {
   let left = V { x: 1 } + v;
   let right = v + V { x: 2 };
   print(f"{left.x} {right.x}");
-  return 0;
+  0
 }

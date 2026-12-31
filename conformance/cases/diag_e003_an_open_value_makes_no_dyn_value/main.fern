@@ -4,11 +4,11 @@ trait C {
 
 impl C for Option[string] {
   function (self: Option[string]) g(): i32 {
-    return 1;
+    1
   }
 }
 
 function main(): i32 {
   let b: dyn C = None;
-  return b.g();
+  b.g()
 }

@@ -18,7 +18,7 @@ function noisy(w: i32, h: i32): u8[] {
       px = px.append(c as u8).append((255 - c) as u8).append((c / 2) as u8).append(255u8);
     }
   }
-  return px;
+  px
 }
 
 function encoded(w: i32, h: i32, px: u8[], quality: i32, sub: jpeg.Subsampling): u8[] {
@@ -33,10 +33,10 @@ function encoded(w: i32, h: i32, px: u8[], quality: i32, sub: jpeg.Subsampling):
 }
 
 function decodes(file: u8[]): bool {
-  return match jpeg.decode_image(file) {
+  match jpeg.decode_image(file) {
     Ok(img) => img.width == 256 && img.height == 256,
     Err(_) => false,
-  };
+  }
 }
 
 // The offset of the first segment with `marker`, or -1.
@@ -48,7 +48,7 @@ function segment_at(file: u8[], marker: i32): i32 {
     }
     i += 2 + (file[i + 2] as i32 << 8 | file[i + 3] as i32);
   }
-  return -1;
+  -1
 }
 
 // Each Huffman table has codes of at most 16 bits that leave a code free,
@@ -75,11 +75,11 @@ function test_encode_huffman_tables(): test.TestOutcome {
     p += 17 + n;
     tables += 1;
   }
-  return test.assert_eq(good && p == end && tables == 4 && decodes(file), true);
+  test.assert_eq(good && p == end && tables == 4 && decodes(file), true)
 }
 
 function main(): i32 {
   let r = test.new("std/jpeg Huffman tables");
   r = r.it("codes of at most 16 bits", test_encode_huffman_tables);
-  return r.finish();
+  r.finish()
 }

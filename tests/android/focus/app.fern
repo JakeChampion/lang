@@ -28,7 +28,7 @@ pub function focus_changed(env: jni.Env, thiz: usize, change: i32): () {
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, a: None, b: None, started: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
-  return 0 as usize;
+  0 as usize
 }
 
 function step(s: App, e: android.Event): App {
@@ -61,7 +61,7 @@ function start(s: App): App {
   };
   log.warn("focustest: a granted " + focus.request(s.ctx, a).to_string());
   log.warn("focustest: b granted " + focus.request(s.ctx, b).to_string());
-  return App { ...s, a: Some(a), b: Some(b) };
+  App { ...s, a: Some(a), b: Some(b) }
 }
 
 function changed(s: App, c: focus.Change): App {
@@ -80,7 +80,7 @@ function changed(s: App, c: focus.Change): App {
       log.warn("focustest: a ducks");
     }
   }
-  return s;
+  s
 }
 
 function finish(s: App): () {

@@ -17,7 +17,7 @@ function count_of(digits: string): i32 {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return n.max(1);
+  n.max(1)
 }
 
 // The count of the elements below the node `n`.
@@ -26,7 +26,7 @@ function elements(d: xml.Document, n: i32): i32 {
   for child in d.elements(n) {
     count += 1 + elements(d, child);
   }
-  return count;
+  count
 }
 
 function measured(text: string, runs: i32): string {
@@ -45,7 +45,7 @@ function measured(text: string, runs: i32): string {
       }
     }
   }
-  return "ok " + count.to_string() + " " + best.to_string();
+  "ok " + count.to_string() + " " + best.to_string()
 }
 
 function main(): i32 {
@@ -64,5 +64,5 @@ function main(): i32 {
       }
     }
   }
-  return 0;
+  0
 }

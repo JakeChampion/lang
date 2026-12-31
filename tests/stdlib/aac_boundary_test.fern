@@ -16,7 +16,7 @@ function adts(blocks: i32): u8[] {
       bytes = bytes.append(byte);
     }
   }
-  return bytes;
+  bytes
 }
 
 function silence(): test.TestOutcome {
@@ -40,7 +40,7 @@ function silence(): test.TestOutcome {
       return test.fail("MPEG-2 PCM");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function packet_and_buffer(): test.TestOutcome {
@@ -69,7 +69,7 @@ function packet_and_buffer(): test.TestOutcome {
   let Ok((done, again)) = next.decode_adts_into(adts(1), 0, frame.samples, limits) else {
     return test.fail("reused output storage");
   };
-  return test.assert_true(again.samples.len() == 1100 && done.configuration() == c);
+  test.assert_true(again.samples.len() == 1100 && done.configuration() == c)
 }
 
 function reset(): test.TestOutcome {
@@ -97,7 +97,7 @@ function reset(): test.TestOutcome {
       return test.assert_true(first.samples == restored.samples && first.samples != overlapped.samples && done.configuration() == header.config);
     }
   }
-  return test.fail("missing reset reference");
+  test.fail("missing reset reference")
 }
 
 function truncation(): test.TestOutcome {
@@ -119,7 +119,7 @@ function truncation(): test.TestOutcome {
       return test.fail("raw prefix " + cut.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -147,7 +147,7 @@ function limits(): test.TestOutcome {
   if let Err(pcm.Limit) = aac.decode(both, pcm.Limits { max_input_bytes: both.len(), max_samples: 2047 }) {} else {
     return test.fail("cumulative output budget");
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
@@ -172,14 +172,14 @@ function malformed(): test.TestOutcome {
       return test.fail("unsupported element, SBR, or trailing bytes");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function put(own out: bool[], value: i32, width: i32): bool[] {
   for i in 0..width {
     out = out.append((value >> width - 1 - i & 1) != 0);
   }
-  return out;
+  out
 }
 
 function packed(input: bool[]): u8[] {
@@ -193,7 +193,7 @@ function packed(input: bool[]): u8[] {
     bytes = bytes.append(byte as u8);
     at += 8;
   }
-  return bytes;
+  bytes
 }
 
 // A program configuration element with its identifier, for `(section * 4 + is_cpe) * 16 + tag` placements.
@@ -226,13 +226,13 @@ function pce(placed: i32[], rate_index: i32): u8[] {
   for byte in [2u8, 65u8, 66u8] {
     bytes = bytes.append(byte);
   }
-  return bytes;
+  bytes
 }
 
 // The placements of channel configuration 1 through 7, with the element tags that FFmpeg writes.
 function layout(channel_config: i32): i32[] {
   let all: i32[][] = [[0], [16], [0, 16], [0, 16, 129], [0, 16, 145], [0, 16, 145, 192], [0, 16, 17, 146, 192]];
-  return all[channel_config - 1];
+  all[channel_config - 1]
 }
 
 // Put `element` before the raw data block of each single-block, unprotected ADTS frame.
@@ -261,7 +261,7 @@ function with_element(input: u8[], element: u8[]): Result[u8[], string] {
     }
     at += bytes;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function program_config(): test.TestOutcome {
@@ -324,7 +324,7 @@ function program_config(): test.TestOutcome {
       return test.fail("program configuration prefix " + end.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function mutations(): test.TestOutcome {
@@ -351,7 +351,7 @@ function mutations(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The same-vector rule is ISO/IEC 14496-3 section 4.6.13.3.
@@ -389,7 +389,7 @@ function correlated_noise(): test.TestOutcome {
       different = true;
     }
   }
-  return test.assert_true(nonzero && different);
+  test.assert_true(nonzero && different)
 }
 
 function main(): i32 {
@@ -403,5 +403,5 @@ function main(): i32 {
   runner = runner.it("a program configuration of the declared layout and of another layout", program_config);
   runner = runner.it("correlated noise shares a vector and independent noise does not", correlated_noise);
   runner = runner.it("every bit mutation of escape, pulse, and TNS frames stays bounded", mutations);
-  return runner.finish();
+  runner.finish()
 }

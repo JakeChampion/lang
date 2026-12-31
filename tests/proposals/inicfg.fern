@@ -27,15 +27,15 @@ struct StrR { ok: bool, v: string, err: Fault }
 struct I64R { ok: bool, v: i64 }
 
 function no_fault(): Fault {
-  return Fault { line: 0, code: 0, msg: "" };
+  Fault { line: 0, code: 0, msg: "" }
 }
 
 function is_ws(c: u8): bool {
-  return c == 32 || c == 9 || c == 13;
+  c == 32 || c == 9 || c == 13
 }
 
 function is_digit(c: u8): bool {
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 function parse_i64(s: string): I64R {
@@ -63,7 +63,7 @@ function parse_i64(s: string): I64R {
   if neg {
     acc = -acc;
   }
-  return I64R { ok: true, v: acc };
+  I64R { ok: true, v: acc }
 }
 
 struct ValR { ok: bool, kind: i32, i: i64, b: bool, s: string, code: i32, msg: string }
@@ -91,7 +91,7 @@ function classify(v: string): ValR {
   if num.ok {
     return ValR { ok: true, kind: 0, i: num.v, b: false, s: "", code: 0, msg: "" };
   }
-  return ValR { ok: true, kind: 2, i: 0, b: false, s: v.to_owned(), code: 0, msg: "" };
+  ValR { ok: true, kind: 2, i: 0, b: false, s: v.to_owned(), code: 0, msg: "" }
 }
 
 function has_key(cfg: Config, section: string, key: string): bool {
@@ -103,7 +103,7 @@ function has_key(cfg: Config, section: string, key: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function parse(text: string): ParseR {
@@ -173,7 +173,7 @@ function parse(text: string): ParseR {
     };
     cfg = Config { entries: cfg.entries.append(e) };
   }
-  return ParseR { ok: true, cfg: cfg, err: no_fault() };
+  ParseR { ok: true, cfg: cfg, err: no_fault() }
 }
 
 function find(cfg: Config, section: string, key: string): i32 {
@@ -185,15 +185,15 @@ function find(cfg: Config, section: string, key: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function missing(section: string, key: string): Fault {
-  return Fault { line: 0, code: 10, msg: "no key `" + key + "` in section `" + section + "`" };
+  Fault { line: 0, code: 10, msg: "no key `" + key + "` in section `" + section + "`" }
 }
 
 function wrong_type(key: string, want: string): Fault {
-  return Fault { line: 0, code: 11, msg: "key `" + key + "` is not " + want };
+  Fault { line: 0, code: 11, msg: "key `" + key + "` is not " + want }
 }
 
 function get_int(cfg: Config, section: string, key: string): IntR {
@@ -205,7 +205,7 @@ function get_int(cfg: Config, section: string, key: string): IntR {
   if e.kind != 0 {
     return IntR { ok: false, v: 0, err: wrong_type(key, "an integer") };
   }
-  return IntR { ok: true, v: e.i, err: no_fault() };
+  IntR { ok: true, v: e.i, err: no_fault() }
 }
 
 function get_bool(cfg: Config, section: string, key: string): BoolR {
@@ -217,7 +217,7 @@ function get_bool(cfg: Config, section: string, key: string): BoolR {
   if e.kind != 1 {
     return BoolR { ok: false, v: false, err: wrong_type(key, "a boolean") };
   }
-  return BoolR { ok: true, v: e.b, err: no_fault() };
+  BoolR { ok: true, v: e.b, err: no_fault() }
 }
 
 function get_str(cfg: Config, section: string, key: string): StrR {
@@ -229,7 +229,7 @@ function get_str(cfg: Config, section: string, key: string): StrR {
   if e.kind != 2 {
     return StrR { ok: false, v: "", err: wrong_type(key, "a string") };
   }
-  return StrR { ok: true, v: e.s, err: no_fault() };
+  StrR { ok: true, v: e.s, err: no_fault() }
 }
 
 function render_value(e: Entry): string {
@@ -242,7 +242,7 @@ function render_value(e: Entry): string {
     }
     return "false";
   }
-  return "\"" + e.s + "\"";
+  "\"" + e.s + "\""
 }
 
 function render(cfg: Config): string {
@@ -280,7 +280,7 @@ function render(cfg: Config): string {
     }
     si += 1;
   }
-  return out;
+  out
 }
 
 function same_entries(a: Config, b: Config): bool {
@@ -309,7 +309,7 @@ function same_entries(a: Config, b: Config): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function join_lines(lines: string[]): string {
@@ -319,7 +319,7 @@ function join_lines(lines: string[]): string {
     out = out + lines[i] + "\n";
     i += 1;
   }
-  return out;
+  out
 }
 
 function valid_lines(pad: i32): string[] {
@@ -357,15 +357,15 @@ function valid_lines(pad: i32): string[] {
     }
     s += 1;
   }
-  return out;
+  out
 }
 
 function bad_lines(): string[] {
-  return ["this line has no equals sign", "[unclosed", "= 12", "k9 = \"open", "[]"];
+  ["this line has no equals sign", "[unclosed", "= 12", "k9 = \"open", "[]"]
 }
 
 function bad_codes(): i32[] {
-  return [1, 2, 3, 4, 2];
+  [1, 2, 3, 4, 2]
 }
 
 function splice(lines: string[], at: i32, replacement: string): string[] {
@@ -380,7 +380,7 @@ function splice(lines: string[], at: i32, replacement: string): string[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function test_the_reported_line_is_the_malformed_one(): test.TestOutcome {
@@ -410,7 +410,7 @@ function test_the_reported_line_is_the_malformed_one(): test.TestOutcome {
     }
     b += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_comments_and_blanks_do_not_shift_the_line(): test.TestOutcome {
@@ -430,7 +430,7 @@ function test_comments_and_blanks_do_not_shift_the_line(): test.TestOutcome {
     }
     pad += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_valid_document_parses_clean(): test.TestOutcome {
@@ -447,7 +447,7 @@ function test_a_valid_document_parses_clean(): test.TestOutcome {
     }
     pad += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_typed_lookups_agree_with_the_source(): test.TestOutcome {
@@ -481,7 +481,7 @@ function test_typed_lookups_agree_with_the_source(): test.TestOutcome {
     }
     s += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_wrong_type_lookup_is_an_error(): test.TestOutcome {
@@ -518,7 +518,7 @@ function test_a_wrong_type_lookup_is_an_error(): test.TestOutcome {
   if a.err.code != 11 || c.err.code != 11 || f.err.code != 11 {
     return test.fail("a wrong-type lookup reported a code other than 11");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_missing_key_is_an_error_not_a_default(): test.TestOutcome {
@@ -545,7 +545,7 @@ function test_a_missing_key_is_an_error_not_a_default(): test.TestOutcome {
   if d.ok {
     return test.fail("a missing string returned `" + d.v + "` instead of failing");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_render_round_trips_through_the_parser(): test.TestOutcome {
@@ -570,7 +570,7 @@ function test_render_round_trips_through_the_parser(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_duplicate_key_is_rejected(): test.TestOutcome {
@@ -588,7 +588,7 @@ function test_a_duplicate_key_is_rejected(): test.TestOutcome {
   if !ok.ok {
     return test.fail("the same key in two sections was rejected: " + ok.err.msg);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -614,5 +614,5 @@ function main(): i32 {
   t = t.it("a missing key is an error, not a default", test_a_missing_key_is_an_error_not_a_default);
   t = t.it("render round-trips through the parser", test_render_round_trips_through_the_parser);
   t = t.it("a duplicate key is rejected", test_a_duplicate_key_is_rejected);
-  return t.finish();
+  t.finish()
 }

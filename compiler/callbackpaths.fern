@@ -11,17 +11,17 @@ pub function path(base: string, part: string): string {
   if part.len() == 0 {
     return base;
   }
-  return base + "/" + part;
+  base + "/" + part
 }
 
 pub function path_head(projection: string): string {
   let at = util.index_of_sub(projection, "/");
-  return if at < 0 { projection } else { slice_unchecked(projection, 0, at).to_owned() };
+  if at < 0 { projection } else { slice_unchecked(projection, 0, at).to_owned() }
 }
 
 pub function path_tail(projection: string): string {
   let at = util.index_of_sub(projection, "/");
-  return if at < 0 { "" } else { slice_unchecked(projection, at + 1, projection.len()).to_owned() };
+  if at < 0 { "" } else { slice_unchecked(projection, at + 1, projection.len()).to_owned() }
 }
 
 // selectors_match for the head of `projection`. `grouped` tells that `part`
@@ -38,7 +38,7 @@ pub function head_matches(projection: string, part: string, grouped: bool): bool
   }
   let at = util.index_of_sub(projection, "/");
   let head = if at < 0 { projection } else { slice_unchecked(projection, 0, at).to_owned() };
-  return selectors_match(head, part);
+  selectors_match(head, part)
 }
 
 function head_has_bar(s: string): bool {
@@ -51,7 +51,7 @@ function head_has_bar(s: string): bool {
       return false;
     }
   }
-  return false;
+  false
 }
 
 pub function selectors_match(a: string, b: string): bool {
@@ -68,14 +68,14 @@ pub function selectors_match(a: string, b: string): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 pub function field(name: string): string {
   if name.len() > 0 && name[0] >= b'0' && name[0] <= b'9' {
     return "t:" + name;
   }
-  return "f:" + name;
+  "f:" + name
 }
 
 function type_name(ty: string): string {
@@ -83,7 +83,7 @@ function type_name(ty: string): string {
   if at > 0 {
     return slice_unchecked(ty, 0, at).to_owned();
   }
-  return ty;
+  ty
 }
 
 function type_args(ty: string): string[] {
@@ -91,7 +91,7 @@ function type_args(ty: string): string[] {
   if at > 0 && ty[ty.len() - 1] == b']' {
     return typeref.split_top_commas(slice_unchecked(ty, at + 1, ty.len() - 1).to_owned());
   }
-  return [];
+  []
 }
 
 // `keys` has the name of each struct, and `owner.name` for a struct of an
@@ -109,7 +109,7 @@ pub function struct_table(structs: ast.StructDecl[]): StructTable {
       rows = rows.append(i);
     }
   }
-  return StructTable { structs: structs, keys: util.name_index(keys), rows: rows };
+  StructTable { structs: structs, keys: util.name_index(keys), rows: rows }
 }
 
 // The first struct with the name.
@@ -118,7 +118,7 @@ function declaration(table: StructTable, name: string): Option[ast.StructDecl] {
   if at < 0 {
     return None;
   }
-  return Some(table.structs[table.rows[at]]);
+  Some(table.structs[table.rows[at]])
 }
 
 function projection_type_in(table: StructTable, ty: string, part: string): string {
@@ -159,7 +159,7 @@ function projection_type_in(table: StructTable, ty: string, part: string): strin
   if part.starts_with("v:") {
     return projection_variant_type(table, ty, args, part);
   }
-  return "";
+  ""
 }
 
 function projection_variant_type(table: StructTable, ty: string, args: string[], part: string): string {
@@ -181,7 +181,7 @@ function projection_variant_type(table: StructTable, ty: string, args: string[],
       }
     }
   }
-  return "";
+  ""
 }
 
 // Fold recursive descendants at the first repeated nominal type.
@@ -208,5 +208,5 @@ pub function bound_callback_path(table: StructTable, ty: string, projection: str
     current = projection_type_in(table, current, part);
     out = path(out, part);
   }
-  return (out, false);
+  (out, false)
 }

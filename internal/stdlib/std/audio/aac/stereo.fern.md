@@ -40,12 +40,12 @@ pub function read(input: [u8], reader: bits.Reader, info: ics.Info, grid: tables
     }
     bands = bands.append(used);
   }
-  return Ok((reader, Mask { kind: kind as i32, bands: bands }));
+  Ok((reader, Mask { kind: kind as i32, bands: bands }))
 }
 
 function intensity(scale: f32, book: i32, kind: i32, used: i32): f32 {
   let direction = if book == 15 { 1.0f32 } else { -1.0f32 };
-  return direction * (if kind == 1 && used != 0 { -1.0f32 } else { 1.0f32 }) * scale;
+  direction * (if kind == 1 && used != 0 { -1.0f32 } else { 1.0f32 }) * scale
 }
 
 // Apply stereo tools in one pass over the checked grouped spectral bands.
@@ -87,6 +87,6 @@ pub function apply(own left: ics.Channel, own right: ics.Channel, mask: Mask, gr
       }
     }
   }
-  return Ok((ics.Channel { info: li, books: lb, scales: ls, coefficients: lc, filters: lt }, ics.Channel { info: ri, books: rb, scales: rs, coefficients: rc, filters: rt }));
+  Ok((ics.Channel { info: li, books: lb, scales: ls, coefficients: lc, filters: lt }, ics.Channel { info: ri, books: rb, scales: rs, coefficients: rc, filters: rt }))
 }
 ```

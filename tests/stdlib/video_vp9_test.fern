@@ -11,7 +11,7 @@ function fixture(name: string): Result[u8[], string] {
       return match hex.decode(v.bytes) { Ok(value) => Ok(value), Err(_) => Err("hex") };
     }
   }
-  return Err("fixture");
+  Err("fixture")
 }
 
 function reference(): test.TestOutcome {
@@ -26,7 +26,7 @@ function reference(): test.TestOutcome {
       return test.fail("independent fields " + v.name);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefix_case(bytes: [u8], fields: i64[]): bool {
@@ -48,7 +48,7 @@ function prefix_case(bytes: [u8], fields: i64[]): bool {
       }
     }
   }
-  return true;
+  true
 }
 
 function prefixes(): test.TestOutcome {
@@ -60,7 +60,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("header and declared-range prefixes " + v.name);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
@@ -78,7 +78,7 @@ function malformed(): test.TestOutcome {
       return test.fail("marker, sync, reserved bits, or profile chroma");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function unsupported(): test.TestOutcome {
@@ -90,7 +90,7 @@ function unsupported(): test.TestOutcome {
       return test.fail("reference-dependent commands");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function budget_case(bytes: [u8], fields: [i64]): bool {
@@ -106,7 +106,7 @@ function budget_case(bytes: [u8], fields: [i64]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function budgets(): test.TestOutcome {
@@ -118,7 +118,7 @@ function budgets(): test.TestOutcome {
       return test.fail("exact or exceeded packet/coded/render budget " + v.name);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function overwrite(bytes: u8[], at: i32, width: i32, value: u32): u8[] {
@@ -128,7 +128,7 @@ function overwrite(bytes: u8[], at: i32, width: i32, value: u32): u8[] {
     let set = (value >> (width - 1 - i) as u32 & 1u32) != 0u32;
     bytes = bytes.with(bit / 8, if set { bytes[bit / 8] | mask } else { bytes[bit / 8] & (255u8 ^ mask) });
   }
-  return bytes;
+  bytes
 }
 
 function alignment_and_ranges(): test.TestOutcome {
@@ -148,7 +148,7 @@ function alignment_and_ranges(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -159,5 +159,5 @@ function main(): i32 {
   r = r.it("inter and show-existing frames require reference state", unsupported);
   r = r.it("packet and coded/render pixel budgets apply exactly", budgets);
   r = r.it("zero alignment and declared compressed ranges are bounded", alignment_and_ranges);
-  return r.finish();
+  r.finish()
 }

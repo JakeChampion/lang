@@ -17,15 +17,15 @@ enum Verdict {
 struct Report { verdict: Verdict, max_depth: i32, opens: i32 }
 
 function st_text(): i32 {
-  return 0;
+  0
 }
 
 function st_string(): i32 {
-  return 1;
+  1
 }
 
 function st_comment(): i32 {
-  return 2;
+  2
 }
 
 function kind_code(k: Kind): i32 {
@@ -75,7 +75,7 @@ function opener_of(b: i32): Option[Kind] {
   if b == 60 {
     return Some(Angle);
   }
-  return None;
+  None
 }
 
 function closer_of(b: i32): Option[Kind] {
@@ -91,7 +91,7 @@ function closer_of(b: i32): Option[Kind] {
   if b == 62 {
     return Some(Angle);
   }
-  return None;
+  None
 }
 
 function verdict_code(v: Verdict): i32 {
@@ -252,19 +252,19 @@ function analyze(src: string): Report {
       opens: opens,
     };
   }
-  return Report { verdict: Balanced, max_depth: max_depth, opens: opens };
+  Report { verdict: Balanced, max_depth: max_depth, opens: opens }
 }
 
 function check(src: string): Verdict {
-  return analyze(src).verdict;
+  analyze(src).verdict
 }
 
 function is_balanced(src: string): bool {
-  return verdict_code(check(src)) == 0;
+  verdict_code(check(src)) == 0
 }
 
 function balanced_corpus(): string[] {
-  return [
+  [
     "",
     "()",
     "[]",
@@ -276,17 +276,17 @@ function balanced_corpus(): string[] {
     "if (x[i] != n) { go(); }",
     "\")(\"",
     "// ) ] } >\n()",
-  ];
+  ]
 }
 
 function broken_corpus(): string[] {
-  return [
+  [
     ")",
     "(]",
     "(",
     "([)]",
     "{ \"unterminated",
-  ];
+  ]
 }
 
 function test_corpus_is_balanced(): test.TestOutcome {
@@ -298,7 +298,7 @@ function test_corpus_is_balanced(): test.TestOutcome {
         + ": " + verdict_text(r.verdict));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_concatenation_is_closed(): test.TestOutcome {
@@ -313,7 +313,7 @@ function test_concatenation_is_closed(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_wrapping_lifts_depth(): test.TestOutcome {
@@ -337,7 +337,7 @@ function test_wrapping_lifts_depth(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_broken_inputs_are_refused(): test.TestOutcome {
@@ -357,7 +357,7 @@ function test_broken_inputs_are_refused(): test.TestOutcome {
         + verdict_pos(v).to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_quoting_suppresses_brackets(): test.TestOutcome {
@@ -373,7 +373,7 @@ function test_quoting_suppresses_brackets(): test.TestOutcome {
   if !is_balanced("\"\\\"([\"") {
     return test.fail("an escaped quote must not end the literal");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_deep_nesting_reaches_depth(): test.TestOutcome {
@@ -397,7 +397,7 @@ function test_deep_nesting_reaches_depth(): test.TestOutcome {
     return test.fail("wanted " + depth.to_string() + " opens, got "
       + r.opens.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_counting_is_not_enough(): test.TestOutcome {
@@ -413,13 +413,13 @@ function test_counting_is_not_enough(): test.TestOutcome {
   if is_balanced("a < b") {
     return test.fail("a bare < must count as an unclosed opener");
   }
-  return test.pass();
+  test.pass()
 }
 
 function report_line(src: string, label: string): string {
   let r = analyze(src);
-  return label + ": " + verdict_text(r.verdict) + " (depth "
-    + r.max_depth.to_string() + ", " + r.opens.to_string() + " opens)";
+  label + ": " + verdict_text(r.verdict) + " (depth "
+    + r.max_depth.to_string() + ", " + r.opens.to_string() + " opens)"
 }
 
 function main(): i32 {
@@ -437,5 +437,5 @@ function main(): i32 {
   r = r.it("quoting suppresses brackets", test_quoting_suppresses_brackets);
   r = r.it("deep nesting reaches depth", test_deep_nesting_reaches_depth);
   r = r.it("counting is not enough", test_counting_is_not_enough);
-  return r.finish();
+  r.finish()
 }

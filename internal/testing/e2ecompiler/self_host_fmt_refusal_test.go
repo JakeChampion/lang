@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const fmtRefusalSource = "// The entry.\nfunction main(): i32 {\n  let a = (1 + 2) * 3; // nine\n  let b = a;\n  // then\n  return unsafe { b };\n}\n"
+const fmtRefusalSource = "// The entry.\nfunction main(): i32 {\n  let a = (1 + 2) * 3; // nine\n  let b = a;\n  // then\n  unsafe { b }\n}\n"
 
 const fmtRefusalDoc = "# A document\n\nProse.\n\n```fern file=main.fern\n// The entry.\nfunction   main( ):i32{return 0;}\n```\n"
 
@@ -19,13 +19,13 @@ var fmtRefusalFaults = []struct{ name, file, src, fault, want string }{
 		"a.fern: -fmt wrote nothing, because its output does not keep the program: line 1: the output loses the comment `// The entry.` (line 1 of the output)"},
 	{"a comment moves", "a.fern", fmtRefusalSource, "let b = a;\n  // then\n=>let b = a; // then\n",
 		"line 5: the output moves the comment `// then` to the end of a line of code (line 4 of the output)"},
-	{"a comment moves to a different statement", "a.fern", fmtRefusalSource, "  // then\n  return unsafe { b };=>  return unsafe { b };\n  // then",
+	{"a comment moves to a different statement", "a.fern", fmtRefusalSource, "  // then\n  unsafe { b }=>  unsafe { b }\n  // then",
 		"line 5: the output loses the comment `// then`"},
 	{"a keyword is lost", "a.fern", fmtRefusalSource, "unsafe { b }=>{ b }",
 		"line 6: the input has `unsafe` where the output has `b` (line 6 of the output)"},
 	{"parentheses are lost", "a.fern", fmtRefusalSource, "(1 + 2)=>1 + 2",
 		"line 3: the syntax tree has `binary *` in the input where it has `binary +` in the output (line 3 of the output)"},
-	{"the output does not parse", "a.fern", fmtRefusalSource, "return unsafe=>return (unsafe",
+	{"the output does not parse", "a.fern", fmtRefusalSource, "unsafe {=>(unsafe {",
 		"the output does not parse"},
 	{"the output is empty", "a.fern", fmtRefusalSource, strings.Replace(fmtRefusalSource, "; // nine", ";  // nine", 1) + "=>",
 		"line 1: the output loses the comment `// The entry.`"},
@@ -131,7 +131,7 @@ func TestSelfHostFmtKeepsABuildCall(t *testing.T) {
 		"    b.append(8);\n" +
 		"  });\n" +
 		"  let m: Map[string, i32] = Map.build((b: MapBuilder[string, i32]): () => { b.insert(\"a\", 1); });\n" +
-		"  return xs[0] + m.len();\n" +
+		"  xs[0] + m.len()\n" +
 		"}\n"
 	path := filepath.Join(t.TempDir(), "build.fern")
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {

@@ -106,5 +106,5 @@ function __fern_udp_sendmmsg(fd: i32, addrs: i32[], data: i32[], lens: i32[]): i
   }
   let rc = __syscall4(269, fd as i64, base as i64, n as i64, 16384) as i32;
   let table: i32[] = __raw_array(p);
-  return rc;
+  rc
 }

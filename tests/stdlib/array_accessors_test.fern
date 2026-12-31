@@ -14,19 +14,19 @@ function uw(o: Option[i32]): i32 {
 
 function test_is_empty_true(): test.TestOutcome {
   let e: i32[] = [];
-  return test.assert_true(e.is_empty());
+  test.assert_true(e.is_empty())
 }
 
 function test_is_empty_false(): test.TestOutcome {
-  return test.assert_true(![1, 2, 3].is_empty());
+  test.assert_true(![1, 2, 3].is_empty())
 }
 
 function test_first(): test.TestOutcome {
-  return test.assert_true(uw([10, 20, 30].first()) == 10);
+  test.assert_true(uw([10, 20, 30].first()) == 10)
 }
 
 function test_last(): test.TestOutcome {
-  return test.assert_true(uw([10, 20, 30].last()) == 30);
+  test.assert_true(uw([10, 20, 30].last()) == 30)
 }
 
 function test_first_empty_none(): test.TestOutcome {
@@ -54,7 +54,7 @@ function test_last_empty_none(): test.TestOutcome {
 }
 
 function test_get_in_range(): test.TestOutcome {
-  return test.assert_true(uw([10, 20, 30].get(1)) == 20);
+  test.assert_true(uw([10, 20, 30].get(1)) == 20)
 }
 
 function test_get_out_of_range(): test.TestOutcome {
@@ -90,5 +90,5 @@ function main(): i32 {
   r = r.it("get in range", test_get_in_range);
   r = r.it("get out of range", test_get_out_of_range);
   r = r.it("get negative", test_get_negative);
-  return r.finish();
+  r.finish()
 }

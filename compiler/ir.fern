@@ -15,157 +15,157 @@ pub struct Op {
 }
 
 pub function width_ptr(): i32 {
-  return -1;
+  -1
 }
 
 function op0(tag: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: tag, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: tag, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_const_i32(v: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CONST_I32, i32_imm: v, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_CONST_I32, i32_imm: v, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_const_i32_text(t: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CONST_I32_TEXT, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: t };
+  Op { source: 0, decl: -1, kind_tag: K_CONST_I32_TEXT, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: t }
 }
 
 pub function op_const_ptr_text(t: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CONST_I32_TEXT, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: t };
+  Op { source: 0, decl: -1, kind_tag: K_CONST_I32_TEXT, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: t }
 }
 
 pub function op_const_i64(v: i64): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CONST_I64, i32_imm: 0, i64_imm: v, f64_imm: 0.0, width: 64, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_CONST_I64, i32_imm: 0, i64_imm: v, f64_imm: 0.0, width: 64, unsigned: false, str: "" }
 }
 
 pub function op_int_extend(unsigned: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_INT_EXTEND, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: unsigned, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_INT_EXTEND, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: unsigned, str: "" }
 }
 
 pub function op_int_wrap(unsigned: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_INT_WRAP, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: unsigned, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_INT_WRAP, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: unsigned, str: "" }
 }
 
 // The decode of a lane of a scalar return. The encoder extended the word with
 // the same signedness, so on a native target the word is the wrapped value.
 pub function op_lane_wrap(unsigned: bool): Op {
-  return Op { ...op_int_wrap(unsigned), i32_imm: 1 };
+  Op { ...op_int_wrap(unsigned), i32_imm: 1 }
 }
 
 pub function lane_wrap(o: Op): bool {
-  return o.kind_tag == K_INT_WRAP && o.i32_imm == 1;
+  o.kind_tag == K_INT_WRAP && o.i32_imm == 1
 }
 
 pub function op_int_extend_ptr(): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_INT_EXTEND, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_INT_EXTEND, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" }
 }
 
 pub function op_int_wrap_ptr(): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_INT_WRAP, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_INT_WRAP, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" }
 }
 
 pub function op_const_i64_text(t: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CONST_I64, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: false, str: t };
+  Op { source: 0, decl: -1, kind_tag: K_CONST_I64, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: false, str: t }
 }
 
 pub function op_const_f64(v: f64): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CONST_F64, i32_imm: 0, i64_imm: 0, f64_imm: v, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_CONST_F64, i32_imm: 0, i64_imm: 0, f64_imm: v, width: 0, unsigned: false, str: "" }
 }
 
 pub function const_i64_text(o: Op): string {
   if o.str.len() > 0 {
     return o.str;
   }
-  return util.i64_to_string(o.i64_imm);
+  util.i64_to_string(o.i64_imm)
 }
 
 pub function const_f64_bits(o: Op): i64 {
   if o.str.len() > 0 {
     return util.parse_f64_bits(o.str);
   }
-  return f64_bits(o.f64_imm);
+  f64_bits(o.f64_imm)
 }
 
 pub function op_const_str(s: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CONST_STR, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: s };
+  Op { source: 0, decl: -1, kind_tag: K_CONST_STR, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: s }
 }
 
 // The address of function `name`, with `cfi` the signature word its stub
 // carries under -harden (`cfi_sig_hash`).
 pub function op_const_func(cfi: i32, name: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CONST_FUNC, i32_imm: cfi, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name };
+  Op { source: 0, decl: -1, kind_tag: K_CONST_FUNC, i32_imm: cfi, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name }
 }
 
 pub function op_load_local(idx: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_LOAD_LOCAL, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_LOAD_LOCAL, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_store_local(idx: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_STORE_LOCAL, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_STORE_LOCAL, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_tee_local(idx: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_TEE_LOCAL, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_TEE_LOCAL, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_bin(kind: string, width: i32, unsigned: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: kind_id(kind), i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: unsigned, str: "" };
+  Op { source: 0, decl: -1, kind_tag: kind_id(kind), i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: unsigned, str: "" }
 }
 
 pub function op_float(kind: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: kind_id(kind), i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: kind_id(kind), i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: false, str: "" }
 }
 
 pub function op_int_to_f64(width: i32, unsigned: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_I32_TO_F64, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: unsigned, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_I32_TO_F64, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: unsigned, str: "" }
 }
 
 pub function op_int_to_f32(width: i32, unsigned: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_INT_TO_F32, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: unsigned, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_INT_TO_F32, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: unsigned, str: "" }
 }
 
 pub function op_f64_to_i32(): Op {
-  return op0(K_F64_TO_I32);
+  op0(K_F64_TO_I32)
 }
 
 pub function op_f64_to_i64(): Op {
-  return op0(K_F64_TO_I64);
+  op0(K_F64_TO_I64)
 }
 
 pub function op_f64_to_u32(): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_F64_TO_I32, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_F64_TO_I32, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: true, str: "" }
 }
 
 pub function op_f64_to_u64(): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_F64_TO_I64, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_F64_TO_I64, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: true, str: "" }
 }
 
 pub function op_f64_to_ptr(): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_F64_TO_I64, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_F64_TO_I64, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" }
 }
 
 pub function op_ptr_to_f64(): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_I32_TO_F64, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_I32_TO_F64, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width_ptr(), unsigned: true, str: "" }
 }
 
 pub function op_f64_bits(): Op {
-  return op0(K_F64_BITS);
+  op0(K_F64_BITS)
 }
 
 pub function op_f64_from_bits(): Op {
-  return op0(K_F64_FROM_BITS);
+  op0(K_F64_FROM_BITS)
 }
 
 pub function op_f32_bits(): Op {
-  return op0(K_F32_BITS);
+  op0(K_F32_BITS)
 }
 
 pub function op_f32_from_bits(): Op {
-  return op0(K_F32_FROM_BITS);
+  op0(K_F32_FROM_BITS)
 }
 
 pub function op_f32_round(): Op {
-  return op0(K_F32_ROUND);
+  op0(K_F32_ROUND)
 }
 
 pub const K_VSPLAT: i32 = 447;
@@ -309,7 +309,7 @@ pub const LANE_INT_FIRST: i32 = K_VIADD;
 pub const LANE_INT_LAST: i32 = K_VISHRU;
 
 pub function is_lane_int_kind(id: i32): bool {
-  return id >= LANE_INT_FIRST && id <= LANE_INT_LAST;
+  id >= LANE_INT_FIRST && id <= LANE_INT_LAST
 }
 
 // The ops that change the shape of integer lanes. The four that widen
@@ -335,7 +335,7 @@ pub const LANE_SHAPE_FIRST: i32 = K_VIWIDENLOS;
 pub const LANE_SHAPE_LAST: i32 = K_VISWIZZLE;
 
 pub function is_lane_shape_kind(id: i32): bool {
-  return id >= LANE_SHAPE_FIRST && id <= LANE_SHAPE_LAST;
+  id >= LANE_SHAPE_FIRST && id <= LANE_SHAPE_LAST
 }
 
 pub function lane_kind_names(): string[] {
@@ -350,264 +350,264 @@ pub function lane_kind_names(): string[] {
   for id in LANE_SHAPE_FIRST..LANE_SHAPE_LAST + 1 {
     out = out.append(KIND_NAMES[id]);
   }
-  return out.append(KIND_NAMES[K_VFROMINT]).append(KIND_NAMES[K_VTOINT]);
+  out.append(KIND_NAMES[K_VFROMINT]).append(KIND_NAMES[K_VTOINT])
 }
 
 function lane_kind_pops(): i32[] {
-  return [1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 1, 2, 2, 3, 1];
+  [1, 1, 2, 2, 2, 2, 2, 2, 2, 3, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 1, 2, 2, 3, 1]
 }
 
 pub function lane_writes(id: i32): bool {
-  return id == K_VSTORE || id == K_VSET;
+  id == K_VSTORE || id == K_VSET
 }
 
 pub function is_int_cmp_kind(id: i32): bool {
-  return id >= K_EQ && id <= K_GE_U;
+  id >= K_EQ && id <= K_GE_U
 }
 
 pub function is_lane_kind(id: i32): bool {
-  return id >= LANE_KIND_FIRST && id <= LANE_KIND_LAST || id == K_VPACK || id == K_VPERMUTE || id == K_VEXTRACT_BITS || id == K_VLOAD_F32 || id == K_VFROMINT || id == K_VTOINT || is_lane_int_kind(id) || is_lane_shape_kind(id);
+  id >= LANE_KIND_FIRST && id <= LANE_KIND_LAST || id == K_VPACK || id == K_VPERMUTE || id == K_VEXTRACT_BITS || id == K_VLOAD_F32 || id == K_VFROMINT || id == K_VTOINT || is_lane_int_kind(id) || is_lane_shape_kind(id)
 }
 
 pub function op_lane(kind: string, width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: kind_id(kind), i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: kind_id(kind), i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_lane_at(kind: string, width: i32, lane: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: kind_id(kind), i32_imm: lane, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: kind_id(kind), i32_imm: lane, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_const_f64_text(t: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CONST_F64, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: false, str: t };
+  Op { source: 0, decl: -1, kind_tag: K_CONST_F64, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: false, str: t }
 }
 
 pub function op_load(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_LOAD, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_LOAD, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_store(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_STORE, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_STORE, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_alloc(): Op {
-  return op0(K_ALLOC);
+  op0(K_ALLOC)
 }
 
 pub function op_ptr_width(): Op {
-  return op0(K_PTR_WIDTH);
+  op0(K_PTR_WIDTH)
 }
 
 pub function op_arr_make(n: i32, width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_ARR_MAKE, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_ARR_MAKE, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_arr_get(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_ARR_GET, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_ARR_GET, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_arr_get_nc(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_ARR_GET, i32_imm: 1, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_ARR_GET, i32_imm: 1, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function check_only(op: Op): Op {
-  return Op { ...op, i32_imm: 2 };
+  Op { ...op, i32_imm: 2 }
 }
 
 pub function in_bounds(op: Op): Op {
-  return Op { ...op, i32_imm: 1 };
+  Op { ...op, i32_imm: 1 }
 }
 
 // The op reads nothing. It aborts when bit 31 of the index is set.
 pub function sign_only(op: Op): Op {
-  return Op { ...op, i32_imm: 3 };
+  Op { ...op, i32_imm: 3 }
 }
 
 pub function is_sign_only(op: Op): bool {
-  return (op.kind_tag == K_ARR_GET || op.kind_tag == K_STR_INDEX) && op.i32_imm == 3;
+  (op.kind_tag == K_ARR_GET || op.kind_tag == K_STR_INDEX) && op.i32_imm == 3
 }
 
 pub function counted(op: Op): Op {
-  return Op { ...op, i64_imm: 1 };
+  Op { ...op, i64_imm: 1 }
 }
 
 pub function is_counted(op: Op): bool {
-  return op.i64_imm == 1;
+  op.i64_imm == 1
 }
 
 pub function shell(op: Op): Op {
-  return Op { ...op, i64_imm: 2 };
+  Op { ...op, i64_imm: 2 }
 }
 
 pub function is_shell(op: Op): bool {
-  return op.i64_imm == 2;
+  op.i64_imm == 2
 }
 
 pub function lent(op: Op): Op {
-  return Op { ...op, i64_imm: 3 };
+  Op { ...op, i64_imm: 3 }
 }
 
 pub function is_lent(op: Op): bool {
-  return op.i64_imm == 3;
+  op.i64_imm == 3
 }
 
 pub function sole(op: Op): Op {
-  return Op { ...op, i64_imm: 5 };
+  Op { ...op, i64_imm: 5 }
 }
 
 pub function is_sole(op: Op): bool {
-  return op.i64_imm == 5;
+  op.i64_imm == 5
 }
 
 // The sole release of a box of 1 to 255 words that is not an array. The box
 // routines give its block to the free list with no test.
 pub function sole_box(op: Op): Op {
-  return Op { ...op, i64_imm: 9 };
+  Op { ...op, i64_imm: 9 }
 }
 
 pub function is_sole_box(op: Op): bool {
-  return op.i64_imm == 9;
+  op.i64_imm == 9
 }
 
 pub function lane_call(op: Op): Op {
-  return Op { ...op, i64_imm: 6 };
+  Op { ...op, i64_imm: 6 }
 }
 
 pub function is_lane_call(op: Op): bool {
-  return op.i64_imm == 6;
+  op.i64_imm == 6
 }
 
 // The release of a record or a variant through its helper. A box that
 // another value holds only loses a count, so the emitter can test the
 // count inline and call the helper for a unique box alone.
 pub function box_release(op: Op): Op {
-  return Op { ...op, i64_imm: 7 };
+  Op { ...op, i64_imm: 7 }
 }
 
 pub function is_box_release(op: Op): bool {
-  return op.i64_imm == 7;
+  op.i64_imm == 7
 }
 
 // The helper release of a record or a variant box that a uniqueness test
 // found shared, with no release of any count since the test. The count is
 // above one or static, so the emitter only takes one from it.
 pub function shared_dec(op: Op): Op {
-  return Op { ...op, i64_imm: 10 };
+  Op { ...op, i64_imm: 10 }
 }
 
 pub function is_shared_dec(op: Op): bool {
-  return op.i64_imm == 10;
+  op.i64_imm == 10
 }
 
 // The release of a variant with no field, which is a static box with an
 // immortal count. The native emitters write no code for it.
 pub function static_release(op: Op): Op {
-  return Op { ...op, i64_imm: 11 };
+  Op { ...op, i64_imm: 11 }
 }
 
 pub function is_static_release(op: Op): bool {
-  return op.i64_imm == 11;
+  op.i64_imm == 11
 }
 
 // The count or the uniqueness test of a value of a record or of an enum of
 // variant boxes. Such a value has no tag, so it is never an odd address: it is
 // a box, a static box, the index of a variant or null.
 pub function boxed_count(op: Op): Op {
-  return Op { ...op, i64_imm: 8 };
+  Op { ...op, i64_imm: 8 }
 }
 
 pub function op_arr_set(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_ARR_SET, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_ARR_SET, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_arr_make_i64(n: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_ARR_MAKE, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_ARR_MAKE, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" }
 }
 
 pub function op_arr_get_i64(): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_ARR_GET, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_ARR_GET, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" }
 }
 
 pub function op_arr_get_i64_nc(): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_ARR_GET, i32_imm: 1, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_ARR_GET, i32_imm: 1, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" }
 }
 
 pub function op_arr_set_i64(): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_ARR_SET, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_ARR_SET, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" }
 }
 
 pub function op_arr_len(): Op {
-  return op0(K_ARR_LEN);
+  op0(K_ARR_LEN)
 }
 
 pub function op_arr_push(): Op {
-  return op0(K_ARR_PUSH);
+  op0(K_ARR_PUSH)
 }
 
 pub function op_arr_push_owned(): Op {
-  return op0(K_ARR_PUSH_OWNED);
+  op0(K_ARR_PUSH_OWNED)
 }
 
 pub function op_arr_push_i64(): Op {
-  return op0(K_ARR_PUSH_I64);
+  op0(K_ARR_PUSH_I64)
 }
 
 pub function op_arr_push_f64(): Op {
-  return op0(K_ARR_PUSH_F64);
+  op0(K_ARR_PUSH_F64)
 }
 
 pub function op_arr_push_owned_i64(): Op {
-  return op0(K_ARR_PUSH_OWNED_I64);
+  op0(K_ARR_PUSH_OWNED_I64)
 }
 
 pub function op_arr_push_owned_f64(): Op {
-  return op0(K_ARR_PUSH_OWNED_F64);
+  op0(K_ARR_PUSH_OWNED_F64)
 }
 
 pub function op_alloc_u8(): Op {
-  return op0(K_ALLOC_U8);
+  op0(K_ALLOC_U8)
 }
 
 // An array whose elements hold no set value: `width` is the bits of an
 // element, as in op_alloc_slots.
 pub function op_alloc_uninit(width: i32): Op {
-  return Op { ...op0(K_ALLOC_UNINIT), width: width };
+  Op { ...op0(K_ALLOC_UNINIT), width: width }
 }
 
 pub function op_alloc_slots(width: i32): Op {
-  return Op { ...op_alloc_u8(), width: width };
+  Op { ...op_alloc_u8(), width: width }
 }
 
 pub function bytes_payload(o: Op): Op {
-  return Op { ...o, i32_imm: 1 };
+  Op { ...o, i32_imm: 1 }
 }
 
 // The variant of op_dir_entries that gives DirEntry records.
 pub function entry_payload(o: Op): Op {
-  return Op { ...o, i32_imm: 2 };
+  Op { ...o, i32_imm: 2 }
 }
 
 // The variant of op_dir_entries that gives DirEntryBytes records.
 pub function entry_bytes_payload(o: Op): Op {
-  return Op { ...o, i32_imm: 3 };
+  Op { ...o, i32_imm: 3 }
 }
 
 // The width of an array op is the width of its element: 8 for a byte, 16 for a
 // 2-byte integer, 32 for a 4-byte integer, 64 for an 8-byte scalar, and
 // width_ptr() for a pointer-width slot.
 pub function packed(o: Op): Op {
-  return Op { ...o, width: 8 };
+  Op { ...o, width: 8 }
 }
 
 pub function is_packed(o: Op): bool {
-  return o.width == 8;
+  o.width == 8
 }
 
 pub function compact(o: Op): Op {
-  return Op { ...o, width: 32 };
+  Op { ...o, width: 32 }
 }
 
 pub function is_compact(o: Op): bool {
-  return o.width == 32;
+  o.width == 32
 }
 
 // The log2 of the elements that one word holds for the array op `o`: 3 for
@@ -619,7 +619,7 @@ pub function elem_shift(o: Op): i32 {
   if is_half(o) {
     return 2;
   }
-  return if is_compact(o) { 1 } else { 0 };
+  if is_compact(o) { 1 } else { 0 }
 }
 
 // The suffix of the runtime names of an array of 2^shift elements to a word.
@@ -630,326 +630,326 @@ pub function shift_suffix(shift: i32): string {
   if shift == 2 {
     return "_u16";
   }
-  return if shift == 1 { "_u32" } else { "" };
+  if shift == 1 { "_u32" } else { "" }
 }
 
 pub function half(o: Op): Op {
-  return Op { ...o, width: 16 };
+  Op { ...o, width: 16 }
 }
 
 pub function is_half(o: Op): bool {
-  return o.width == 16;
+  o.width == 16
 }
 
 pub function op_str_from_bytes(): Op {
-  return op0(K_STR_FROM_BYTES);
+  op0(K_STR_FROM_BYTES)
 }
 
 pub function op_str_from_bytes_range(): Op {
-  return op0(K_STR_FROM_BYTES_RANGE);
+  op0(K_STR_FROM_BYTES_RANGE)
 }
 
 pub function op_memcpy(): Op {
-  return op0(K_MEMCPY);
+  op0(K_MEMCPY)
 }
 
 pub function op_memset(): Op {
-  return op0(K_MEMSET);
+  op0(K_MEMSET)
 }
 
 pub function op_free(): Op {
-  return op0(K_FREE);
+  op0(K_FREE)
 }
 
 // A two-byte load, zero-extended.
 pub function op_load_u16(): Op {
-  return op_load(16);
+  op_load(16)
 }
 
 pub function op_load_i32(): Op {
-  return op0(K_LOAD_I32);
+  op0(K_LOAD_I32)
 }
 
 pub function op_load_i64(): Op {
-  return op0(K_LOAD_I64);
+  op0(K_LOAD_I64)
 }
 
 pub function op_load_ptr(): Op {
-  return op0(K_LOAD_PTR);
+  op0(K_LOAD_PTR)
 }
 
 pub function op_store_i32(): Op {
-  return op0(K_STORE_I32);
+  op0(K_STORE_I32)
 }
 
 pub function op_store_i64(): Op {
-  return op0(K_STORE_I64);
+  op0(K_STORE_I64)
 }
 
 pub function op_store_ptr(): Op {
-  return op0(K_STORE_PTR);
+  op0(K_STORE_PTR)
 }
 
 pub function op_int_cast(ty: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_INT_CAST, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: ty };
+  Op { source: 0, decl: -1, kind_tag: K_INT_CAST, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: ty }
 }
 
 pub function op_u32_wrap(): Op {
-  return op0(K_U32_WRAP);
+  op0(K_U32_WRAP)
 }
 
 pub function op_str_len(): Op {
-  return op0(K_STR_LEN);
+  op0(K_STR_LEN)
 }
 
 pub function op_str_data(): Op {
-  return op0(K_STR_DATA);
+  op0(K_STR_DATA)
 }
 
 // A str_len or str_data read of a byte view's string arm. On wasm that
 // operand may be a frame window ({data, len}, tagged 1) rather than a string,
 // so the read must tell them apart; the native backends ignore the mark.
 pub function view_string(o: Op): Op {
-  return Op { ...o, i32_imm: 1 };
+  Op { ...o, i32_imm: 1 }
 }
 
 pub function is_view_string(o: Op): bool {
-  return (o.kind_tag == K_STR_LEN || o.kind_tag == K_STR_DATA) && o.i32_imm == 1;
+  (o.kind_tag == K_STR_LEN || o.kind_tag == K_STR_DATA) && o.i32_imm == 1
 }
 
 pub function op_str_concat(): Op {
-  return op0(K_STR_CONCAT);
+  op0(K_STR_CONCAT)
 }
 
 pub function op_str_eq(): Op {
-  return op0(K_STR_EQ);
+  op0(K_STR_EQ)
 }
 
 pub function op_str_cmp(): Op {
-  return op0(K_STR_CMP);
+  op0(K_STR_CMP)
 }
 
 pub function op_str_index(): Op {
-  return op0(K_STR_INDEX);
+  op0(K_STR_INDEX)
 }
 
 pub function op_str_slice(): Op {
-  return op0(K_STR_SLICE);
+  op0(K_STR_SLICE)
 }
 
 pub function op_str_slice_frame(base: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_STR_SLICE, i32_imm: base + 1, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_STR_SLICE, i32_imm: base + 1, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_arr_slice(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_ARR_SLICE, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_ARR_SLICE, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_array_literal_copy(width: i32): Op {
-  return Op { ...op_arr_slice(width), i32_imm: 2 };
+  Op { ...op_arr_slice(width), i32_imm: 2 }
 }
 
 pub function is_array_literal_copy(o: Op): bool {
-  return o.kind_tag == K_ARR_SLICE && o.i32_imm == 2;
+  o.kind_tag == K_ARR_SLICE && o.i32_imm == 2
 }
 
 pub function op_raw_alloc(): Op {
-  return op0(K_RAW_ALLOC);
+  op0(K_RAW_ALLOC)
 }
 
 pub function op_raw_store8(): Op {
-  return op0(K_RAW_STORE8);
+  op0(K_RAW_STORE8)
 }
 
 pub function op_raw_load8(): Op {
-  return op0(K_RAW_LOAD8);
+  op0(K_RAW_LOAD8)
 }
 
 pub function op_raw_store_ptr(): Op {
-  return op0(K_RAW_STORE_PTR);
+  op0(K_RAW_STORE_PTR)
 }
 
 // The count word of the array on the stack.
 pub function op_storage_bytes(): Op {
-  return op0(K_STORAGE_BYTES);
+  op0(K_STORAGE_BYTES)
 }
 
 pub function op_arr_rc(): Op {
-  return op0(K_ARR_RC);
+  op0(K_ARR_RC)
 }
 
 pub function op_raw_load_ptr(): Op {
-  return op0(K_RAW_LOAD_PTR);
+  op0(K_RAW_LOAD_PTR)
 }
 
 pub function op_raw_string(): Op {
-  return op0(K_RAW_STRING);
+  op0(K_RAW_STRING)
 }
 
 // A string box for a map of a file: its release unmaps the bytes.
 pub function op_raw_mapped_string(): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_RAW_STRING, i32_imm: -1, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_RAW_STRING, i32_imm: -1, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_raw_string_frame(base: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_RAW_STRING, i32_imm: base + 1, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_RAW_STRING, i32_imm: base + 1, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function frame_box_base(o: Op): i32 {
   if (o.kind_tag == K_STR_SLICE || o.kind_tag == K_RAW_STRING) && o.i32_imm > 0 {
     return o.i32_imm - 1;
   }
-  return -1;
+  -1
 }
 
 pub function placed_frame_box(o: Op, base: i32): Op {
-  return Op { ...o, i32_imm: base + 1 };
+  Op { ...o, i32_imm: base + 1 }
 }
 
 pub function op_syscall3(): Op {
-  return op0(K_SYSCALL3);
+  op0(K_SYSCALL3)
 }
 
 pub function op_raw_scratch(): Op {
-  return op0(K_RAW_SCRATCH);
+  op0(K_RAW_SCRATCH)
 }
 
 pub function op_syscall4(): Op {
-  return op0(K_SYSCALL4);
+  op0(K_SYSCALL4)
 }
 
 pub function op_raw_environ(): Op {
-  return op0(K_RAW_ENVIRON);
+  op0(K_RAW_ENVIRON)
 }
 
 pub function op_raw_splice_pipe(): Op {
-  return op0(K_RAW_SPLICE_PIPE);
+  op0(K_RAW_SPLICE_PIPE)
 }
 
 pub function op_raw_task_state(): Op {
-  return op0(K_RAW_TASK_STATE);
+  op0(K_RAW_TASK_STATE)
 }
 
 pub function op_drop_state(): Op {
-  return op0(K_DROP_STATE);
+  op0(K_DROP_STATE)
 }
 
 pub function op_raw_vdso(): Op {
-  return op0(K_RAW_VDSO);
+  op0(K_RAW_VDSO)
 }
 
 pub function op_raw_cover(): Op {
-  return op0(K_RAW_COVER);
+  op0(K_RAW_COVER)
 }
 
 pub function op_line(line: i32, col: i32): Op {
-  return Op { ...op0(K_LINE), i32_imm: line, i64_imm: col as i64 };
+  Op { ...op0(K_LINE), i32_imm: line, i64_imm: col as i64 }
 }
 
 pub function op_syscall5(): Op {
-  return op0(K_SYSCALL5);
+  op0(K_SYSCALL5)
 }
 
 pub function op_syscall6(): Op {
-  return op0(K_SYSCALL6);
+  op0(K_SYSCALL6)
 }
 
 pub function op_raw_addr(): Op {
-  return op0(K_RAW_ADDR);
+  op0(K_RAW_ADDR)
 }
 
 pub function op_raw_arr_box(): Op {
-  return op0(K_RAW_ARR_BOX);
+  op0(K_RAW_ARR_BOX)
 }
 
 pub function op_memchr(): Op {
-  return op0(K_MEMCHR);
+  op0(K_MEMCHR)
 }
 
 pub function op_count_byte_bytes(): Op {
-  return op0(K_COUNT_BYTE_BYTES);
+  op0(K_COUNT_BYTE_BYTES)
 }
 
 // The number of words of a u64 array below a word, in unsigned order.
 pub function op_count_below_u64(): Op {
-  return op0(K_COUNT_BELOW_U64);
+  op0(K_COUNT_BELOW_U64)
 }
 
 // A read-only prctl query: the kernel's answer, or the negated errno.
 pub function op_prctl_query(): Op {
-  return op0(K_PRCTL_QUERY);
+  op0(K_PRCTL_QUERY)
 }
 
 // `secret_map` takes [size] and pushes the address of fresh pages that a core
 // dump leaves out, or the negated errno.
 pub function op_secret_map(): Op {
-  return op0(K_SECRET_MAP);
+  op0(K_SECRET_MAP)
 }
 
 // `secret_lock` takes [address, size] and pushes 0 or the negated errno of mlock.
 pub function op_secret_lock(): Op {
-  return op0(K_SECRET_LOCK);
+  op0(K_SECRET_LOCK)
 }
 
 // `secret_unmap` takes [address, size], zeroes the pages and unmaps them.
 pub function op_secret_unmap(): Op {
-  return op0(K_SECRET_UNMAP);
+  op0(K_SECRET_UNMAP)
 }
 
 pub function op_sum_bytes_array(): Op {
-  return op0(K_SUM_BYTES_ARRAY);
+  op0(K_SUM_BYTES_ARRAY)
 }
 
 pub function op_bsd_sum_bytes(): Op {
-  return op0(K_BSD_SUM_BYTES);
+  op0(K_BSD_SUM_BYTES)
 }
 
 pub function op_crc32_cksum_array(): Op {
-  return op0(K_CRC32_CKSUM_ARRAY);
+  op0(K_CRC32_CKSUM_ARRAY)
 }
 
 pub function op_crc32_ieee_array(): Op {
-  return op0(K_CRC32_IEEE_ARRAY);
+  op0(K_CRC32_IEEE_ARRAY)
 }
 
 pub function op_memchr_bytes(): Op {
-  return op0(K_MEMCHR_BYTES);
+  op0(K_MEMCHR_BYTES)
 }
 
 pub function op_rmemchr_bytes(): Op {
-  return op0(K_RMEMCHR_BYTES);
+  op0(K_RMEMCHR_BYTES)
 }
 
 pub function op_count_runs_bytes(): Op {
-  return op0(K_COUNT_RUNS_BYTES);
+  op0(K_COUNT_RUNS_BYTES)
 }
 
 pub function op_scan_set_bytes(): Op {
-  return op0(K_SCAN_SET_BYTES);
+  op0(K_SCAN_SET_BYTES)
 }
 
 pub function op_mismatch_bytes(): Op {
-  return op0(K_MISMATCH_BYTES);
+  op0(K_MISMATCH_BYTES)
 }
 
 pub function op_mismatch_bytes_str(): Op {
-  return op0(K_MISMATCH_BYTES_STR);
+  op0(K_MISMATCH_BYTES_STR)
 }
 
 pub function op_rmemchr(): Op {
-  return op0(K_RMEMCHR);
+  op0(K_RMEMCHR)
 }
 
 pub function op_count_byte(): Op {
-  return op0(K_COUNT_BYTE);
+  op0(K_COUNT_BYTE)
 }
 
 pub function op_sum_bytes(): Op {
-  return op0(K_SUM_BYTES);
+  op0(K_SUM_BYTES)
 }
 
 pub function op_scan_set(): Op {
-  return op0(K_SCAN_SET);
+  op0(K_SCAN_SET)
 }
 
 // `__scan_masks` takes [text, from, masks] and pushes the first offset at or
@@ -958,630 +958,630 @@ pub function op_scan_set(): Op {
 // high half of the byte. The bits of the two entries are ANDed, and then
 // the results of the probes. A bit that is set in each result accepts.
 pub function op_scan_masks(): Op {
-  return op0(K_SCAN_MASKS);
+  op0(K_SCAN_MASKS)
 }
 
 // `__scan_masks_bytes` is `__scan_masks` over the bytes of a u8[].
 pub function op_scan_masks_bytes(): Op {
-  return op0(K_SCAN_MASKS_BYTES);
+  op0(K_SCAN_MASKS_BYTES)
 }
 
 pub function is_block_scan_set(o: Op): bool {
-  return (o.kind_tag == K_SCAN_SET || o.kind_tag == K_SCAN_SET_BYTES && is_packed(o)) && o.str.len() == 256;
+  (o.kind_tag == K_SCAN_SET || o.kind_tag == K_SCAN_SET_BYTES && is_packed(o)) && o.str.len() == 256
 }
 
 pub function op_count_runs(): Op {
-  return op0(K_COUNT_RUNS);
+  op0(K_COUNT_RUNS)
 }
 
 pub function op_bsd_sum(): Op {
-  return op0(K_BSD_SUM);
+  op0(K_BSD_SUM)
 }
 
 pub function op_str_hash(): Op {
-  return op0(K_STR_HASH);
+  op0(K_STR_HASH)
 }
 
 pub function op_scale_f64(): Op {
-  return op0(K_SCALE_F64);
+  op0(K_SCALE_F64)
 }
 
 pub function op_outer_mul_f64(): Op {
-  return op0(K_OUTER_MUL_F64);
+  op0(K_OUTER_MUL_F64)
 }
 
 pub function op_inner_mul_add_f64(): Op {
-  return op0(K_INNER_MUL_ADD_F64);
+  op0(K_INNER_MUL_ADD_F64)
 }
 
 pub function op_arr_reserve(width: i32): Op {
-  return Op { ...op0(K_ARR_RESERVE), width: width };
+  Op { ...op0(K_ARR_RESERVE), width: width }
 }
 
 pub function op_ret_word(): Op {
-  return op0(K_RET_WORD);
+  op0(K_RET_WORD)
 }
 
 pub function op_call_word(): Op {
-  return op0(K_CALL_WORD);
+  op0(K_CALL_WORD)
 }
 
 pub function op_ret_pair_word(slot: i32): Op {
-  return Op { ...op_ret_word(), i32_imm: slot };
+  Op { ...op_ret_word(), i32_imm: slot }
 }
 
 pub function op_call_pair_word(slot: i32): Op {
-  return Op { ...op_call_word(), i32_imm: slot };
+  Op { ...op_call_word(), i32_imm: slot }
 }
 
 pub function op_ret_scalar_word(slot: i32): Op {
-  return Op { ...op_ret_word(), width: 64, i32_imm: slot };
+  Op { ...op_ret_word(), width: 64, i32_imm: slot }
 }
 
 pub function op_call_scalar_word(slot: i32): Op {
-  return Op { ...op_call_word(), width: 64, i32_imm: slot };
+  Op { ...op_call_word(), width: 64, i32_imm: slot }
 }
 
 // A scalar word that moves a reference and its count.
 pub function op_ret_counted_word(slot: i32): Op {
-  return Op { ...op_ret_scalar_word(slot), i64_imm: 1 };
+  Op { ...op_ret_scalar_word(slot), i64_imm: 1 }
 }
 
 pub function op_call_counted_word(slot: i32): Op {
-  return Op { ...op_call_scalar_word(slot), i64_imm: 1 };
+  Op { ...op_call_scalar_word(slot), i64_imm: 1 }
 }
 
 pub function op_area(words: i32): Op {
-  return Op { ...op0(K_AREA), i32_imm: words };
+  Op { ...op0(K_AREA), i32_imm: words }
 }
 
 pub function op_area_set(slot: i32, counted: bool): Op {
-  return Op { ...op0(K_AREA_SET), i32_imm: slot, i64_imm: if counted { 1 } else { 0 } };
+  Op { ...op0(K_AREA_SET), i32_imm: slot, i64_imm: if counted { 1 } else { 0 } }
 }
 
 pub function op_area_get(slot: i32, counted: bool): Op {
-  return Op { ...op0(K_AREA_GET), i32_imm: slot, i64_imm: if counted { 1 } else { 0 } };
+  Op { ...op0(K_AREA_GET), i32_imm: slot, i64_imm: if counted { 1 } else { 0 } }
 }
 
 pub function counted_area(o: Op): bool {
-  return (o.kind_tag == K_AREA_SET || o.kind_tag == K_AREA_GET) && o.i64_imm == 1;
+  (o.kind_tag == K_AREA_SET || o.kind_tag == K_AREA_GET) && o.i64_imm == 1
 }
 
 pub function counted_word(o: Op): bool {
-  return (o.kind_tag == K_RET_WORD || o.kind_tag == K_CALL_WORD) && o.width == 64 && o.i64_imm == 1;
+  (o.kind_tag == K_RET_WORD || o.kind_tag == K_CALL_WORD) && o.width == 64 && o.i64_imm == 1
 }
 
 pub function op_scale_f64_in_place(): Op {
-  return Op { ...op_scale_f64(), i32_imm: 1 };
+  Op { ...op_scale_f64(), i32_imm: 1 }
 }
 
 pub function op_crc32_cksum(): Op {
-  return op0(K_CRC32_CKSUM);
+  op0(K_CRC32_CKSUM)
 }
 
 pub function op_crc32_ieee(): Op {
-  return op0(K_CRC32_IEEE);
+  op0(K_CRC32_IEEE)
 }
 
 pub function op_ascii_run(): Op {
-  return op0(K_ASCII_RUN);
+  op0(K_ASCII_RUN)
 }
 
 pub function op_mismatch(): Op {
-  return op0(K_MISMATCH);
+  op0(K_MISMATCH)
 }
 
 pub function op_random_bytes(): Op {
-  return op0(K_RANDOM_BYTES);
+  op0(K_RANDOM_BYTES)
 }
 
 pub function op_random_i32(): Op {
-  return op0(K_RANDOM_I32);
+  op0(K_RANDOM_I32)
 }
 
 pub function op_monotonic_ns(): Op {
-  return op0(K_MONOTONIC_NS);
+  op0(K_MONOTONIC_NS)
 }
 
 pub function op_now_unix_ms(): Op {
-  return op0(K_NOW_UNIX_MS);
+  op0(K_NOW_UNIX_MS)
 }
 
 pub function op_now_ns(): Op {
-  return op0(K_NOW_NS);
+  op0(K_NOW_NS)
 }
 
 pub function op_clock_resolution(): Op {
-  return op0(K_CLOCK_RESOLUTION);
+  op0(K_CLOCK_RESOLUTION)
 }
 
 pub function op_clock_set(): Op {
-  return op0(K_CLOCK_SET);
+  op0(K_CLOCK_SET)
 }
 
 pub function op_poll(): Op {
-  return op0(K_POLL);
+  op0(K_POLL)
 }
 
 pub function op_timer_fd(): Op {
-  return op0(K_TIMER_FD);
+  op0(K_TIMER_FD)
 }
 
 pub function op_isatty(): Op {
-  return op0(K_ISATTY);
+  op0(K_ISATTY)
 }
 
 pub function op_window_size(): Op {
-  return op0(K_WINDOW_SIZE);
+  op0(K_WINDOW_SIZE)
 }
 
 pub function op_pipe(): Op {
-  return op0(K_PIPE);
+  op0(K_PIPE)
 }
 
 pub function op_pty_open(): Op {
-  return op0(K_PTY_OPEN);
+  op0(K_PTY_OPEN)
 }
 
 pub const K_OPEN_DIR: i32 = 420;
 
 pub function op_open_dir(): Op {
-  return op0(K_OPEN_DIR);
+  op0(K_OPEN_DIR)
 }
 
 pub const K_DIR_OPEN: i32 = 421;
 
 pub function op_dir_open(): Op {
-  return op0(K_DIR_OPEN);
+  op0(K_DIR_OPEN)
 }
 
 pub const K_DIR_ENTRIES: i32 = 422;
 
 pub function op_dir_entries(): Op {
-  return op0(K_DIR_ENTRIES);
+  op0(K_DIR_ENTRIES)
 }
 
 pub function op_dir_stat(follow: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_DIR_STAT, i32_imm: follow, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_DIR_STAT, i32_imm: follow, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub const K_DIR_ACCESS: i32 = 424;
 
 pub function op_dir_access(): Op {
-  return op0(K_DIR_ACCESS);
+  op0(K_DIR_ACCESS)
 }
 
 pub function op_dir_unlink(dir: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_DIR_UNLINK, i32_imm: dir, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_DIR_UNLINK, i32_imm: dir, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub const K_DIR_CHMOD: i32 = 426;
 
 pub function op_dir_chmod(): Op {
-  return op0(K_DIR_CHMOD);
+  op0(K_DIR_CHMOD)
 }
 
 pub const K_DIR_CHOWN: i32 = 427;
 
 pub function op_dir_chown(): Op {
-  return op0(K_DIR_CHOWN);
+  op0(K_DIR_CHOWN)
 }
 
 pub function op_dir_open_file(write: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_DIR_OPEN_FILE, i32_imm: write, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_DIR_OPEN_FILE, i32_imm: write, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_termios_get(): Op {
-  return op0(K_TERMIOS_GET);
+  op0(K_TERMIOS_GET)
 }
 
 pub function op_termios_set(): Op {
-  return op0(K_TERMIOS_SET);
+  op0(K_TERMIOS_SET)
 }
 
 pub function op_set_window_size(): Op {
-  return op0(K_SET_WINDOW_SIZE);
+  op0(K_SET_WINDOW_SIZE)
 }
 
 pub function op_set_extproc(): Op {
-  return op0(K_SET_EXTPROC);
+  op0(K_SET_EXTPROC)
 }
 
 pub function op_access(): Op {
-  return op0(K_ACCESS);
+  op0(K_ACCESS)
 }
 
 pub function op_geteuid(): Op {
-  return op0(K_GETEUID);
+  op0(K_GETEUID)
 }
 
 pub function op_getegid(): Op {
-  return op0(K_GETEGID);
+  op0(K_GETEGID)
 }
 
 pub function op_getuid(): Op {
-  return op0(K_GETUID);
+  op0(K_GETUID)
 }
 
 pub function op_getgid(): Op {
-  return op0(K_GETGID);
+  op0(K_GETGID)
 }
 
 pub function op_getgroups(): Op {
-  return op0(K_GETGROUPS);
+  op0(K_GETGROUPS)
 }
 
 pub function op_environ(): Op {
-  return op0(K_ENVIRON);
+  op0(K_ENVIRON)
 }
 
 pub function op_create_dir(): Op {
-  return op0(K_CREATE_DIR);
+  op0(K_CREATE_DIR)
 }
 
 pub function op_remove_dir(): Op {
-  return op0(K_REMOVE_DIR);
+  op0(K_REMOVE_DIR)
 }
 
 pub function op_create_link(): Op {
-  return op0(K_CREATE_LINK);
+  op0(K_CREATE_LINK)
 }
 
 pub function op_create_symlink(): Op {
-  return op0(K_CREATE_SYMLINK);
+  op0(K_CREATE_SYMLINK)
 }
 
 pub function op_clone_file(): Op {
-  return op0(K_CLONE_FILE);
+  op0(K_CLONE_FILE)
 }
 
 pub function op_read_link(): Op {
-  return op0(K_READ_LINK);
+  op0(K_READ_LINK)
 }
 
 // `map_file_unchecked` takes [path] and pushes Result[string, IoError]: the
 // bytes of the file. A regular file with bytes is mapped read-only, and the
 // release of the string unmaps it. Another file is read.
 pub function op_map_file(): Op {
-  return op0(K_MAP_FILE);
+  op0(K_MAP_FILE)
 }
 
 pub function op_rename(): Op {
-  return op0(K_RENAME);
+  op0(K_RENAME)
 }
 
 pub function op_getxattr(): Op {
-  return op0(K_GETXATTR);
+  op0(K_GETXATTR)
 }
 
 pub function op_lgetxattr(): Op {
-  return op0(K_LGETXATTR);
+  op0(K_LGETXATTR)
 }
 
 pub function op_setxattr(): Op {
-  return op0(K_SETXATTR);
+  op0(K_SETXATTR)
 }
 
 pub function op_lsetxattr(): Op {
-  return op0(K_LSETXATTR);
+  op0(K_LSETXATTR)
 }
 
 pub function op_getxattr_bytes(): Op {
-  return op0(K_GETXATTR_BYTES);
+  op0(K_GETXATTR_BYTES)
 }
 
 pub function op_lgetxattr_bytes(): Op {
-  return op0(K_LGETXATTR_BYTES);
+  op0(K_LGETXATTR_BYTES)
 }
 
 pub function op_setxattr_bytes(): Op {
-  return op0(K_SETXATTR_BYTES);
+  op0(K_SETXATTR_BYTES)
 }
 
 pub function op_lsetxattr_bytes(): Op {
-  return op0(K_LSETXATTR_BYTES);
+  op0(K_LSETXATTR_BYTES)
 }
 
 pub function op_rename_noreplace(): Op {
-  return op0(K_RENAME_NOREPLACE);
+  op0(K_RENAME_NOREPLACE)
 }
 
 pub function op_rename_exchange(): Op {
-  return op0(K_RENAME_EXCHANGE);
+  op0(K_RENAME_EXCHANGE)
 }
 
 pub function op_umask(): Op {
-  return op0(K_UMASK);
+  op0(K_UMASK)
 }
 
 pub function op_priority(): Op {
-  return op0(K_PRIORITY);
+  op0(K_PRIORITY)
 }
 
 pub function op_set_priority(): Op {
-  return op0(K_SET_PRIORITY);
+  op0(K_SET_PRIORITY)
 }
 
 pub function op_chmod(): Op {
-  return op0(K_CHMOD);
+  op0(K_CHMOD)
 }
 
 pub function op_truncate(): Op {
-  return op0(K_TRUNCATE);
+  op0(K_TRUNCATE)
 }
 
 pub function op_mknod(): Op {
-  return op0(K_MKNOD);
+  op0(K_MKNOD)
 }
 
 pub function op_chown_at(): Op {
-  return op0(K_CHOWN_AT);
+  op0(K_CHOWN_AT)
 }
 
 pub function op_chmod_at(): Op {
-  return op0(K_CHMOD_AT);
+  op0(K_CHMOD_AT)
 }
 
 pub function op_set_file_times(): Op {
-  return op0(K_SET_FILE_TIMES);
+  op0(K_SET_FILE_TIMES)
 }
 
 pub function op_writer_set_times(): Op {
-  return op0(K_WRITER_SET_TIMES);
+  op0(K_WRITER_SET_TIMES)
 }
 
 pub function op_open_reader_with(): Op {
-  return op0(K_OPEN_READER_WITH);
+  op0(K_OPEN_READER_WITH)
 }
 
 pub function op_open_writer_with(): Op {
-  return op0(K_OPEN_WRITER_WITH);
+  op0(K_OPEN_WRITER_WITH)
 }
 
 pub function op_reader_from_fd(): Op {
-  return op0(K_READER_FROM_FD);
+  op0(K_READER_FROM_FD)
 }
 
 pub function op_hostname(): Op {
-  return op0(K_HOSTNAME);
+  op0(K_HOSTNAME)
 }
 
 pub function op_uname_field(): Op {
-  return op0(K_UNAME_FIELD);
+  op0(K_UNAME_FIELD)
 }
 
 pub function op_getcwd(): Op {
-  return op0(K_GETCWD);
+  op0(K_GETCWD)
 }
 
 pub function op_cpu_count(): Op {
-  return op0(K_CPU_COUNT);
+  op0(K_CPU_COUNT)
 }
 
 pub function op_process_alive(): Op {
-  return op0(K_PROCESS_ALIVE);
+  op0(K_PROCESS_ALIVE)
 }
 
 pub function op_signal_send(): Op {
-  return op0(K_SIGNAL_SEND);
+  op0(K_SIGNAL_SEND)
 }
 
 pub function op_set_process_group(): Op {
-  return op0(K_SET_PROCESS_GROUP);
+  op0(K_SET_PROCESS_GROUP)
 }
 
 pub function op_rlimit_nofile(): Op {
-  return op0(K_RLIMIT_NOFILE);
+  op0(K_RLIMIT_NOFILE)
 }
 
 pub const K_WASM_TIMER_POLLABLE: i32 = 148;
 
 pub function op_wasm_timer_pollable(): Op {
-  return op0(K_WASM_TIMER_POLLABLE);
+  op0(K_WASM_TIMER_POLLABLE)
 }
 
 pub function op_wasm_pollable_drop(): Op {
-  return op0(K_WASM_POLLABLE_DROP);
+  op0(K_WASM_POLLABLE_DROP)
 }
 
 pub function op_wasm_block(): Op {
-  return op0(K_WASM_BLOCK);
+  op0(K_WASM_BLOCK)
 }
 
 pub function op_wasm_poll(): Op {
-  return op0(K_WASM_POLL);
+  op0(K_WASM_POLL)
 }
 
 pub function op_tcp_send_bytes(): Op {
-  return op0(K_TCP_SEND_BYTES);
+  op0(K_TCP_SEND_BYTES)
 }
 
 pub function op_tcp_close(): Op {
-  return op0(K_TCP_CLOSE);
+  op0(K_TCP_CLOSE)
 }
 
 pub function op_tcp_pollable(): Op {
-  return op0(K_TCP_POLLABLE);
+  op0(K_TCP_POLLABLE)
 }
 
 pub function op_tcp_listen(): Op {
-  return op0(K_TCP_LISTEN);
+  op0(K_TCP_LISTEN)
 }
 
 pub function op_tcp_accept(): Op {
-  return op0(K_TCP_ACCEPT);
+  op0(K_TCP_ACCEPT)
 }
 
 pub function op_tcp_accept_with(): Op {
-  return op0(K_TCP_ACCEPT_WITH);
+  op0(K_TCP_ACCEPT_WITH)
 }
 
 pub function op_udp_sendmmsg(): Op {
-  return op0(K_UDP_SENDMMSG);
+  op0(K_UDP_SENDMMSG)
 }
 
 pub function op_udp_recvmmsg(): Op {
-  return op0(K_UDP_RECVMMSG);
+  op0(K_UDP_RECVMMSG)
 }
 
 pub function op_tcp_local_port(): Op {
-  return op0(K_TCP_LOCAL_PORT);
+  op0(K_TCP_LOCAL_PORT)
 }
 
 pub function op_tcp_listen_with(): Op {
-  return op0(K_TCP_LISTEN_WITH);
+  op0(K_TCP_LISTEN_WITH)
 }
 
 pub function op_tcp_socket_ctl(): Op {
-  return op0(K_TCP_SOCKET_CTL);
+  op0(K_TCP_SOCKET_CTL)
 }
 
 pub function op_udp_bind(): Op {
-  return op0(K_UDP_BIND);
+  op0(K_UDP_BIND)
 }
 
 pub function op_udp_bind_with(): Op {
-  return op0(K_UDP_BIND_WITH);
+  op0(K_UDP_BIND_WITH)
 }
 
 pub function op_udp_connect(): Op {
-  return op0(K_UDP_CONNECT);
+  op0(K_UDP_CONNECT)
 }
 
 pub function op_udp_sendto(): Op {
-  return op0(K_UDP_SENDTO);
+  op0(K_UDP_SENDTO)
 }
 
 pub function op_udp_sendto_bytes(): Op {
-  return op0(K_UDP_SENDTO_BYTES);
+  op0(K_UDP_SENDTO_BYTES)
 }
 
 pub function op_udp_recvfrom(): Op {
-  return op0(K_UDP_RECVFROM);
+  op0(K_UDP_RECVFROM)
 }
 
 pub function op_tcp_connect_with(): Op {
-  return op0(K_TCP_CONNECT_WITH);
+  op0(K_TCP_CONNECT_WITH)
 }
 
 pub function op_unix_listen(): Op {
-  return op0(K_UNIX_LISTEN);
+  op0(K_UNIX_LISTEN)
 }
 
 pub function op_unix_connect(): Op {
-  return op0(K_UNIX_CONNECT);
+  op0(K_UNIX_CONNECT)
 }
 
 pub function op_vsock_connect(): Op {
-  return op0(K_VSOCK_CONNECT);
+  op0(K_VSOCK_CONNECT)
 }
 
 // The socket builtins that x86-64 and arm64 call as the runtime function of the kind's name, with the
 // arguments in order.
 pub function is_socket_call(tag: i32): bool {
-  return tag == K_TCP_LISTEN_WITH || tag >= K_UDP_BIND && tag <= K_TCP_RECV_INTO || tag == K_TCP_SENDFILE || tag == K_TCP_SEND_BYTES
+  tag == K_TCP_LISTEN_WITH || tag >= K_UDP_BIND && tag <= K_TCP_RECV_INTO || tag == K_TCP_SENDFILE || tag == K_TCP_SEND_BYTES
     || tag == K_UDP_SENDTO_BYTES || tag == K_TCP_SEND_BUF || tag >= K_RING_NEW && tag <= K_RING_SEND_ZC || tag == K_UDP_BIND_WITH
     || tag == K_TCP_ADDR_INTO || tag == K_TCP_ACCEPT_WITH || tag == K_UDP_SENDMMSG || tag == K_UDP_RECVMMSG || tag == K_VSOCK_CONNECT || tag == K_UDP_MULTICAST
-    || tag == K_UDP_BIND_SHARED;
+    || tag == K_UDP_BIND_SHARED
 }
 
 pub function op_reactor_new(): Op {
-  return op0(K_REACTOR_NEW);
+  op0(K_REACTOR_NEW)
 }
 
 pub function op_reactor_ctl(): Op {
-  return op0(K_REACTOR_CTL);
+  op0(K_REACTOR_CTL)
 }
 
 pub function op_reactor_wait(): Op {
-  return op0(K_REACTOR_WAIT);
+  op0(K_REACTOR_WAIT)
 }
 
 pub function op_ring_new(): Op {
-  return op0(K_RING_NEW);
+  op0(K_RING_NEW)
 }
 
 pub function op_ring_ctl(): Op {
-  return op0(K_RING_CTL);
+  op0(K_RING_CTL)
 }
 
 pub function op_ring_wait(): Op {
-  return op0(K_RING_WAIT);
+  op0(K_RING_WAIT)
 }
 
 pub function op_ring_recv(): Op {
-  return op0(K_RING_RECV);
+  op0(K_RING_RECV)
 }
 
 pub function op_ring_send_zc(): Op {
-  return op0(K_RING_SEND_ZC);
+  op0(K_RING_SEND_ZC)
 }
 
 pub function op_tcp_recv_into(): Op {
-  return op0(K_TCP_RECV_INTO);
+  op0(K_TCP_RECV_INTO)
 }
 
 // `tcp_addr_into` [fd, peer, out] -> 19, or -errno: one getsockname, or
 // getpeername when peer, written into out as the 19-byte sender record
 // udp_recvfrom fills.
 pub function op_tcp_addr_into(): Op {
-  return op0(K_TCP_ADDR_INTO);
+  op0(K_TCP_ADDR_INTO)
 }
 
 pub function op_wasm_name_lookup(): Op {
-  return op0(K_WASM_NAME_LOOKUP);
+  op0(K_WASM_NAME_LOOKUP)
 }
 
 pub function op_tcp_ktls(): Op {
-  return op0(K_TCP_KTLS);
+  op0(K_TCP_KTLS)
 }
 
 pub function op_udp_multicast(): Op {
-  return op0(K_UDP_MULTICAST);
+  op0(K_UDP_MULTICAST)
 }
 
 pub function op_udp_bind_shared(): Op {
-  return op0(K_UDP_BIND_SHARED);
+  op0(K_UDP_BIND_SHARED)
 }
 
 pub function op_tcp_sendfile(): Op {
-  return op0(K_TCP_SENDFILE);
+  op0(K_TCP_SENDFILE)
 }
 
 pub function op_tcp_send_buf(): Op {
-  return op0(K_TCP_SEND_BUF);
+  op0(K_TCP_SEND_BUF)
 }
 
 pub function op_writer_write(): Op {
-  return op0(K_WRITER_WRITE);
+  op0(K_WRITER_WRITE)
 }
 
 pub function op_write_some(): Op {
-  return op0(K_WRITE_SOME);
+  op0(K_WRITE_SOME)
 }
 
 pub function op_open_file(flags: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_OPEN_FILE, i32_imm: flags, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_OPEN_FILE, i32_imm: flags, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_heap_bump_bytes(): Op {
-  return op0(K_HEAP_BUMP_BYTES);
+  op0(K_HEAP_BUMP_BYTES)
 }
 
 pub function op_stack_left(): Op {
-  return op0(K_STACK_LEFT);
+  op0(K_STACK_LEFT)
 }
 
 pub function op_heap_alloc_count(): Op {
-  return op0(K_HEAP_ALLOC_COUNT);
+  op0(K_HEAP_ALLOC_COUNT)
 }
 
 pub function op_heap_mark(): Op {
-  return op0(K_HEAP_MARK);
+  op0(K_HEAP_MARK)
 }
 
 pub function op_heap_release_to(): Op {
-  return op0(K_HEAP_RELEASE_TO);
+  op0(K_HEAP_RELEASE_TO)
 }
 
 // heap_adopt(start, end) makes [start, end) the heap: the cursor moves to
@@ -1591,7 +1591,7 @@ pub function op_heap_release_to(): Op {
 // under leak check it fixes the bounds of the process's census, so a free
 // outside them is not counted. A range inside the heap keeps both. Pushes 0.
 pub function op_heap_adopt(): Op {
-  return op0(K_HEAP_ADOPT);
+  op0(K_HEAP_ADOPT)
 }
 
 // A worker region is a shared anonymous mapping that a fork inherits at the
@@ -1605,29 +1605,29 @@ pub function op_heap_adopt(): Op {
 // worker_reap(region) adds the child's deltas to the counters and pushes
 // the root.
 pub function op_worker_region(): Op {
-  return op0(K_WORKER_REGION);
+  op0(K_WORKER_REGION)
 }
 
 pub function op_worker_exit(): Op {
-  return op0(K_WORKER_EXIT);
+  op0(K_WORKER_EXIT)
 }
 
 pub function op_worker_reap(): Op {
-  return op0(K_WORKER_REAP);
+  op0(K_WORKER_REAP)
 }
 
 // worker_unmap(region, size, reaped) removes the mapping and returns errno.
 // A reaped region carries child deltas. Its live boxes leave the census
 // only after the kernel removes the mapping. An unused region carries none.
 pub function op_worker_unmap(): Op {
-  return op0(K_WORKER_UNMAP);
+  op0(K_WORKER_UNMAP)
 }
 
 // send_adopt marks the word under it as a box this process now owns. It
 // emits nothing: the word is a root another process handed over through a
 // worker region, and the mark is what the certifier counts.
 pub function op_send_adopt(): Op {
-  return counted(op0(K_SEND_ADOPT));
+  counted(op0(K_SEND_ADOPT))
 }
 
 // send_root takes the box under it from its owner and leaves its address.
@@ -1636,65 +1636,65 @@ pub function op_send_adopt(): Op {
 pub const K_SEND_ROOT: i32 = 497;
 
 pub function op_send_root(): Op {
-  return op0(K_SEND_ROOT);
+  op0(K_SEND_ROOT)
 }
 
 // These operations give the native result the same word as their input.
 // Their IR tags keep their separate ownership and type meanings.
 pub function native_word_identity(t: i32): bool {
-  return t == K_TCP_POLLABLE || t == K_SEND_ADOPT || t == K_SEND_ROOT;
+  t == K_TCP_POLLABLE || t == K_SEND_ADOPT || t == K_SEND_ROOT
 }
 
 function worker_pops1(t: i32): bool {
-  return t == K_WORKER_REGION || t == K_WORKER_REAP || t == K_SEND_ADOPT || t == K_SEND_ROOT;
+  t == K_WORKER_REGION || t == K_WORKER_REAP || t == K_SEND_ADOPT || t == K_SEND_ROOT
 }
 
 function worker_pops2(t: i32): bool {
-  return t == K_HEAP_ADOPT || t == K_WORKER_EXIT;
+  t == K_HEAP_ADOPT || t == K_WORKER_EXIT
 }
 
 pub function op_clz(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CLZ, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_CLZ, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_ctz(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CTZ, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_CTZ, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_popcount(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_POPCOUNT, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_POPCOUNT, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_bswap(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_BSWAP, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_BSWAP, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 // A device register access of `width` bits. No pass removes, merges or moves
 // one, because a read or a write of the register has an effect on the device.
 pub function op_mmio_load(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_MMIO_LOAD, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_MMIO_LOAD, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_mmio_store(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_MMIO_STORE, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_MMIO_STORE, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 // A full barrier: every memory and device access before it completes before any
 // access after it starts.
 pub function op_fence(): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_FENCE, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_FENCE, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 // A privileged op that only a kernel environment grants: wait for an
 // interrupt, or call the hypervisor or the secure monitor with four arguments
 // in the SMC calling convention.
 pub function op_privileged(kind: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 // The privileged kinds are 415 to 417, 499 to 510, 518, 519, and 521 to 525.
 pub function is_privileged_kind(id: i32): bool {
-  return id >= K_WFI && id <= K_SMC || id >= K_BOOT_INFO && id <= K_IRQ_PENDING || id == K_USER_RUN || id == K_CACHE_SYNC_CODE || id >= K_ATOMIC_LOAD_ACQUIRE && id <= K_SECONDARY_ENTRY;
+  id >= K_WFI && id <= K_SMC || id >= K_BOOT_INFO && id <= K_IRQ_PENDING || id == K_USER_RUN || id == K_CACHE_SYNC_CODE || id >= K_ATOMIC_LOAD_ACQUIRE && id <= K_SECONDARY_ENTRY
 }
 
 // hvc and smc take the function and three arguments. wfi, boot_info,
@@ -1717,597 +1717,597 @@ function privileged_pops(id: i32): i32 {
   if id == K_WFI || id == K_BOOT_INFO || id == K_SYSREG_READ || id == K_TLB_FLUSH_ALL || id >= K_BREAKPOINT {
     return 0;
   }
-  return 1;
+  1
 }
 
 // A read or a write of the system register `name`. The name is part of the op,
 // because an instruction encodes the register.
 pub function op_sysreg(kind: i32, name: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name };
+  Op { source: 0, decl: -1, kind_tag: kind, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name }
 }
 
 // A port access of `width` bits: in reads the port, out writes it. Only x86-64
 // has an I/O port space.
 pub function op_port_in(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_PORT_IN, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_PORT_IN, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_port_out(width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_PORT_OUT, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_PORT_OUT, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function is_device_kind(id: i32): bool {
-  return id == K_MMIO_LOAD || id == K_MMIO_STORE || id == K_FENCE || id == K_PORT_IN || id == K_PORT_OUT || is_privileged_kind(id);
+  id == K_MMIO_LOAD || id == K_MMIO_STORE || id == K_FENCE || id == K_PORT_IN || id == K_PORT_OUT || is_privileged_kind(id)
 }
 
 pub function op_arr_push_shared_count(): Op {
-  return op0(K_ARR_PUSH_SHARED_COUNT);
+  op0(K_ARR_PUSH_SHARED_COUNT)
 }
 
 pub function op_arr_push_shared_bytes(): Op {
-  return op0(K_ARR_PUSH_SHARED_BYTES);
+  op0(K_ARR_PUSH_SHARED_BYTES)
 }
 
 pub function op_map_hash_seed(): Op {
-  return op0(K_MAP_HASH_SEED);
+  op0(K_MAP_HASH_SEED)
 }
 
 pub function op_str_bytes(): Op {
-  return op0(K_STR_BYTES);
+  op0(K_STR_BYTES)
 }
 
 pub function op_str_to_upper(): Op {
-  return op0(K_STR_TO_UPPER);
+  op0(K_STR_TO_UPPER)
 }
 
 pub function op_str_to_lower(): Op {
-  return op0(K_STR_TO_LOWER);
+  op0(K_STR_TO_LOWER)
 }
 
 pub function op_str_repeat(): Op {
-  return op0(K_STR_REPEAT);
+  op0(K_STR_REPEAT)
 }
 
 pub function op_str_trim(): Op {
-  return op0(K_STR_TRIM);
+  op0(K_STR_TRIM)
 }
 
 pub function op_str_replace(): Op {
-  return op0(K_STR_REPLACE);
+  op0(K_STR_REPLACE)
 }
 
 pub function op_str_lines(): Op {
-  return op0(K_STR_LINES);
+  op0(K_STR_LINES)
 }
 
 pub function op_str_split(): Op {
-  return op0(K_STR_SPLIT);
+  op0(K_STR_SPLIT)
 }
 
 pub function op_opt_make(tag: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_OPT_MAKE, i32_imm: tag, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_OPT_MAKE, i32_imm: tag, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_opt_make_w(tag: i32, width: i32, is_i64: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_OPT_MAKE, i32_imm: tag, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_OPT_MAKE, i32_imm: tag, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" }
 }
 
 pub const K_OPT_TAG: i32 = 122;
 
 pub function op_opt_tag(): Op {
-  return op0(K_OPT_TAG);
+  op0(K_OPT_TAG)
 }
 
 pub const K_OPT_PAYLOAD: i32 = 123;
 
 pub function op_opt_payload(): Op {
-  return op0(K_OPT_PAYLOAD);
+  op0(K_OPT_PAYLOAD)
 }
 
 pub function op_opt_payload_w(width: i32, is_i64: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_OPT_PAYLOAD, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_OPT_PAYLOAD, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" }
 }
 
 pub const K_OPT_SET_PAYLOAD: i32 = 124;
 
 pub function op_opt_set_payload(): Op {
-  return op0(K_OPT_SET_PAYLOAD);
+  op0(K_OPT_SET_PAYLOAD)
 }
 
 pub function op_opt_set_payload_w(width: i32, is_i64: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_OPT_SET_PAYLOAD, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_OPT_SET_PAYLOAD, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" }
 }
 
 pub function op_print_str(): Op {
-  return op0(K_PRINT_STR);
+  op0(K_PRINT_STR)
 }
 
 pub function op_eprint_str(): Op {
-  return op0(K_EPRINT_STR);
+  op0(K_EPRINT_STR)
 }
 
 pub function op_exit(): Op {
-  return op0(K_EXIT);
+  op0(K_EXIT)
 }
 
 pub function op_read_file(): Op {
-  return op0(K_READ_FILE);
+  op0(K_READ_FILE)
 }
 
 pub function op_read_file_bytes(): Op {
-  return op0(K_READ_FILE_BYTES);
+  op0(K_READ_FILE_BYTES)
 }
 
 pub function op_write_file(): Op {
-  return op0(K_WRITE_FILE);
+  op0(K_WRITE_FILE)
 }
 
 pub function op_write_file_bytes(): Op {
-  return op0(K_WRITE_FILE_BYTES);
+  op0(K_WRITE_FILE_BYTES)
 }
 
 pub function op_write_file_exec(): Op {
-  return op0(K_WRITE_FILE_EXEC);
+  op0(K_WRITE_FILE_EXEC)
 }
 
 pub function op_remove_dir_all(): Op {
-  return op0(K_REMOVE_DIR_ALL);
+  op0(K_REMOVE_DIR_ALL)
 }
 
 pub function op_remove_file(): Op {
-  return op0(K_REMOVE_FILE);
+  op0(K_REMOVE_FILE)
 }
 
 pub function op_temp_dir(): Op {
-  return op0(K_TEMP_DIR);
+  op0(K_TEMP_DIR)
 }
 
 pub function op_create_dir_all(): Op {
-  return op0(K_CREATE_DIR_ALL);
+  op0(K_CREATE_DIR_ALL)
 }
 
 pub function op_read_dir(): Op {
-  return op0(K_READ_DIR);
+  op0(K_READ_DIR)
 }
 
 pub function op_read_dir_all(): Op {
-  return op0(K_READ_DIR_ALL);
+  op0(K_READ_DIR_ALL)
 }
 
 pub function op_read_dir_ino(): Op {
-  return op0(K_READ_DIR_INO);
+  op0(K_READ_DIR_INO)
 }
 
 pub function op_read_dir_ino_all(): Op {
-  return op0(K_READ_DIR_INO_ALL);
+  op0(K_READ_DIR_INO_ALL)
 }
 
 pub function op_utf8_blocks(): Op {
-  return op0(K_UTF8_BLOCKS);
+  op0(K_UTF8_BLOCKS)
 }
 
 pub function op_env(): Op {
-  return op0(K_ENV);
+  op0(K_ENV)
 }
 
 pub function op_stat(): Op {
-  return op0(K_STAT);
+  op0(K_STAT)
 }
 
 pub function op_lstat(): Op {
-  return op0(K_LSTAT);
+  op0(K_LSTAT)
 }
 
 pub function op_statfs(): Op {
-  return op0(K_STATFS);
+  op0(K_STATFS)
 }
 
 pub function op_sysctl(): Op {
-  return op0(K_SYSCTL);
+  op0(K_SYSCTL)
 }
 
 pub function op_mounts(): Op {
-  return op0(K_MOUNTS);
+  op0(K_MOUNTS)
 }
 
 pub function op_subprocess(): Op {
-  return op0(K_SUBPROCESS);
+  op0(K_SUBPROCESS)
 }
 
 pub function op_read_chunk(): Op {
-  return op0(K_READ_CHUNK);
+  op0(K_READ_CHUNK)
 }
 
 pub function op_read_chunk_bytes(): Op {
-  return op0(K_READ_CHUNK_BYTES);
+  op0(K_READ_CHUNK_BYTES)
 }
 
 pub function op_write_bytes(): Op {
-  return op0(K_WRITE_BYTES);
+  op0(K_WRITE_BYTES)
 }
 
 pub function op_write_some_bytes(): Op {
-  return op0(K_WRITE_SOME_BYTES);
+  op0(K_WRITE_SOME_BYTES)
 }
 
 pub function op_fd_stat(): Op {
-  return op0(K_FD_STAT);
+  op0(K_FD_STAT)
 }
 
 pub function op_fd_fsync(): Op {
-  return op0(K_FD_FSYNC);
+  op0(K_FD_FSYNC)
 }
 
 pub function op_fd_fdatasync(): Op {
-  return op0(K_FD_FDATASYNC);
+  op0(K_FD_FDATASYNC)
 }
 
 pub function op_fd_syncfs(): Op {
-  return op0(K_FD_SYNCFS);
+  op0(K_FD_SYNCFS)
 }
 
 pub function op_fd_drop_cache(): Op {
-  return op0(K_FD_DROP_CACHE);
+  op0(K_FD_DROP_CACHE)
 }
 
 pub function op_fd_dup_onto(): Op {
-  return op0(K_FD_DUP_ONTO);
+  op0(K_FD_DUP_ONTO)
 }
 
 pub function op_writer_splice_forever(): Op {
-  return op0(K_WRITER_SPLICE_FOREVER);
+  op0(K_WRITER_SPLICE_FOREVER)
 }
 
 pub function op_sync(): Op {
-  return op0(K_SYNC);
+  op0(K_SYNC)
 }
 
 pub function op_reader_seek(): Op {
-  return op0(K_READER_SEEK);
+  op0(K_READER_SEEK)
 }
 
 pub function op_reader_splice(): Op {
-  return op0(K_READER_SPLICE);
+  op0(K_READER_SPLICE)
 }
 
 pub function op_reader_copy_range(): Op {
-  return op0(K_READER_COPY_RANGE);
+  op0(K_READER_COPY_RANGE)
 }
 
 pub function op_fd_flags(): Op {
-  return op0(K_FD_FLAGS);
+  op0(K_FD_FLAGS)
 }
 
 pub function op_writer_truncate(): Op {
-  return op0(K_WRITER_TRUNCATE);
+  op0(K_WRITER_TRUNCATE)
 }
 
 pub function op_writer_nonblocking(): Op {
-  return op0(K_WRITER_NONBLOCKING);
+  op0(K_WRITER_NONBLOCKING)
 }
 
 pub function op_reader_close(): Op {
-  return op0(K_READER_CLOSE);
+  op0(K_READER_CLOSE)
 }
 
 pub function op_args(): Op {
-  return op0(K_ARGS);
+  op0(K_ARGS)
 }
 
 pub function op_putchar(): Op {
-  return op0(K_PUTCHAR);
+  op0(K_PUTCHAR)
 }
 
 pub function op_chdir(): Op {
-  return op0(K_CHDIR);
+  op0(K_CHDIR)
 }
 
 pub function op_chroot(): Op {
-  return op0(K_CHROOT);
+  op0(K_CHROOT)
 }
 
 pub function op_setgroups(): Op {
-  return op0(K_SETGROUPS);
+  op0(K_SETGROUPS)
 }
 
 pub function op_setgid(): Op {
-  return op0(K_SETGID);
+  op0(K_SETGID)
 }
 
 pub function op_setuid(): Op {
-  return op0(K_SETUID);
+  op0(K_SETUID)
 }
 
 pub function op_signal_mask(): Op {
-  return op0(K_SIGNAL_MASK);
+  op0(K_SIGNAL_MASK)
 }
 
 pub function op_signal_disposition(): Op {
-  return op0(K_SIGNAL_DISPOSITION);
+  op0(K_SIGNAL_DISPOSITION)
 }
 
 pub function op_signal_ignore(): Op {
-  return op0(K_SIGNAL_IGNORE);
+  op0(K_SIGNAL_IGNORE)
 }
 
 pub function op_signal_default(): Op {
-  return op0(K_SIGNAL_DEFAULT);
+  op0(K_SIGNAL_DEFAULT)
 }
 
 pub function op_signal_catch(): Op {
-  return op0(K_SIGNAL_CATCH);
+  op0(K_SIGNAL_CATCH)
 }
 
 pub function op_signal_taken(): Op {
-  return op0(K_SIGNAL_TAKEN);
+  op0(K_SIGNAL_TAKEN)
 }
 
 pub function op_signal_catch_interrupting(): Op {
-  return op0(K_SIGNAL_CATCH_INTERRUPTING);
+  op0(K_SIGNAL_CATCH_INTERRUPTING)
 }
 
 pub function op_signal_raise(): Op {
-  return op0(K_SIGNAL_RAISE);
+  op0(K_SIGNAL_RAISE)
 }
 
 pub function op_buf_new(): Op {
-  return op0(K_BUF_NEW);
+  op0(K_BUF_NEW)
 }
 
 pub function op_buf_push(): Op {
-  return op0(K_BUF_PUSH);
+  op0(K_BUF_PUSH)
 }
 
 pub function op_buf_push_range(): Op {
-  return op0(K_BUF_PUSH_RANGE);
+  op0(K_BUF_PUSH_RANGE)
 }
 
 pub function op_buf_push_mapped(): Op {
-  return op0(K_BUF_PUSH_MAPPED);
+  op0(K_BUF_PUSH_MAPPED)
 }
 
 pub function op_buf_push_filtered(): Op {
-  return op0(K_BUF_PUSH_FILTERED);
+  op0(K_BUF_PUSH_FILTERED)
 }
 
 pub function op_buf_push_expanded(): Op {
-  return op0(K_BUF_PUSH_EXPANDED);
+  op0(K_BUF_PUSH_EXPANDED)
 }
 
 pub function op_buf_push_bytes_mapped(): Op {
-  return op0(K_BUF_PUSH_BYTES_MAPPED);
+  op0(K_BUF_PUSH_BYTES_MAPPED)
 }
 
 pub function op_buf_push_bytes_filtered(): Op {
-  return op0(K_BUF_PUSH_BYTES_FILTERED);
+  op0(K_BUF_PUSH_BYTES_FILTERED)
 }
 
 pub function op_buf_push_bytes_expanded(): Op {
-  return op0(K_BUF_PUSH_BYTES_EXPANDED);
+  op0(K_BUF_PUSH_BYTES_EXPANDED)
 }
 
 pub function op_buf_push_byte(): Op {
-  return op0(K_BUF_PUSH_BYTE);
+  op0(K_BUF_PUSH_BYTE)
 }
 
 pub function op_buf_push_u64(): Op {
-  return op0(K_BUF_PUSH_U64);
+  op0(K_BUF_PUSH_U64)
 }
 
 pub function op_buf_push_decimal(): Op {
-  return op0(K_BUF_PUSH_DECIMAL);
+  op0(K_BUF_PUSH_DECIMAL)
 }
 
 pub function op_buf_push_base64(): Op {
-  return op0(K_BUF_PUSH_BASE64);
+  op0(K_BUF_PUSH_BASE64)
 }
 
 pub function op_buf_push_base32(): Op {
-  return op0(K_BUF_PUSH_BASE32);
+  op0(K_BUF_PUSH_BASE32)
 }
 
 pub function op_buf_decode_base32(): Op {
-  return op0(K_BUF_DECODE_BASE32);
+  op0(K_BUF_DECODE_BASE32)
 }
 
 pub function op_buf_len(): Op {
-  return op0(K_BUF_LEN);
+  op0(K_BUF_LEN)
 }
 
 pub function op_buf_take(): Op {
-  return op0(K_BUF_TAKE);
+  op0(K_BUF_TAKE)
 }
 
 pub function op_buf_take_bytes(): Op {
-  return op0(K_BUF_TAKE_BYTES);
+  op0(K_BUF_TAKE_BYTES)
 }
 
 pub function op_buf_push_bytes_range(): Op {
-  return op0(K_BUF_PUSH_BYTES_RANGE);
+  op0(K_BUF_PUSH_BYTES_RANGE)
 }
 
 pub const K_BUF_FREE: i32 = 297;
 
 pub function op_buf_free(): Op {
-  return op0(K_BUF_FREE);
+  op0(K_BUF_FREE)
 }
 
 pub function op_buf_clear(): Op {
-  return op0(K_BUF_CLEAR);
+  op0(K_BUF_CLEAR)
 }
 
 pub function op_sleep_ms(): Op {
-  return op0(K_SLEEP_MS);
+  op0(K_SLEEP_MS)
 }
 
 pub function op_sleep_ns(): Op {
-  return op0(K_SLEEP_NS);
+  op0(K_SLEEP_NS)
 }
 
 pub function op_proc_fork(): Op {
-  return op0(K_PROC_FORK);
+  op0(K_PROC_FORK)
 }
 
 pub function op_proc_waitpid(): Op {
-  return op0(K_PROC_WAITPID);
+  op0(K_PROC_WAITPID)
 }
 
 pub function op_proc_waitpid_nohang(): Op {
-  return op0(K_PROC_WAITPID_NOHANG);
+  op0(K_PROC_WAITPID_NOHANG)
 }
 
 pub function op_proc_waitpid_status(): Op {
-  return op0(K_PROC_WAITPID_STATUS);
+  op0(K_PROC_WAITPID_STATUS)
 }
 
 pub function op_proc_new_session(): Op {
-  return op0(K_PROC_NEW_SESSION);
+  op0(K_PROC_NEW_SESSION)
 }
 
 pub function op_proc_wait_any_nohang(): Op {
-  return op0(K_PROC_WAIT_ANY_NOHANG);
+  op0(K_PROC_WAIT_ANY_NOHANG)
 }
 
 pub function op_proc_wait_any(): Op {
-  return op0(K_PROC_WAIT_ANY);
+  op0(K_PROC_WAIT_ANY)
 }
 
 // The process builtins that take no heap: the waits for a child, and the new session.
 // Each one has the kind and the runtime function of its name.
 pub function proc_leaf_names(): string[] {
-  return ["proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang", "proc_new_session"];
+  ["proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_wait_any", "proc_wait_any_nohang", "proc_new_session"]
 }
 
 pub function op_disable_core_dumps(): Op {
-  return op0(K_DISABLE_CORE_DUMPS);
+  op0(K_DISABLE_CORE_DUMPS)
 }
 
 pub function op_ct_mark(declassify: i32): Op {
-  return Op { ...op0(K_CT_MARK), i32_imm: declassify };
+  Op { ...op0(K_CT_MARK), i32_imm: declassify }
 }
 
 pub function op_vg_request(): Op {
-  return op0(K_VG_REQUEST);
+  op0(K_VG_REQUEST)
 }
 
 pub function op_aes_expand_key(): Op {
-  return op0(K_AES_EXPAND_KEY);
+  op0(K_AES_EXPAND_KEY)
 }
 
 pub function op_aes_ctr32(): Op {
-  return op0(K_AES_CTR32);
+  op0(K_AES_CTR32)
 }
 
 pub function op_aes_dec_blocks(): Op {
-  return op0(K_AES_DEC_BLOCKS);
+  op0(K_AES_DEC_BLOCKS)
 }
 
 pub function op_ghash(): Op {
-  return op0(K_GHASH);
+  op0(K_GHASH)
 }
 
 pub function op_aes_gcm_seal_into(): Op {
-  return op0(K_AES_GCM_SEAL_INTO);
+  op0(K_AES_GCM_SEAL_INTO)
 }
 
 pub function op_aes_gcm_open_into(): Op {
-  return op0(K_AES_GCM_OPEN_INTO);
+  op0(K_AES_GCM_OPEN_INTO)
 }
 
 pub function is_aes_gcm_op(tag: i32): bool {
-  return tag == K_AES_EXPAND_KEY || tag == K_AES_CTR32 || tag == K_AES_DEC_BLOCKS || tag == K_GHASH || tag == K_AES_GCM_SEAL_INTO || tag == K_AES_GCM_OPEN_INTO;
+  tag == K_AES_EXPAND_KEY || tag == K_AES_CTR32 || tag == K_AES_DEC_BLOCKS || tag == K_GHASH || tag == K_AES_GCM_SEAL_INTO || tag == K_AES_GCM_OPEN_INTO
 }
 
 pub function op_sha256_hw(): Op {
-  return op0(K_SHA256_HW);
+  op0(K_SHA256_HW)
 }
 
 pub function op_sha256_hw_digest_block(): Op {
-  return op0(K_SHA256_HW_DIGEST_BLOCK);
+  op0(K_SHA256_HW_DIGEST_BLOCK)
 }
 
 pub function op_sha256_hw_blocks(): Op {
-  return op0(K_SHA256_HW_BLOCKS);
+  op0(K_SHA256_HW_BLOCKS)
 }
 
 pub function op_sha1_hw(): Op {
-  return op0(K_SHA1_HW);
+  op0(K_SHA1_HW)
 }
 
 pub function op_sha1_hw_blocks(): Op {
-  return op0(K_SHA1_HW_BLOCKS);
+  op0(K_SHA1_HW_BLOCKS)
 }
 
 pub function op_sha1x8_hw(): Op {
-  return op0(K_SHA1X8_HW);
+  op0(K_SHA1X8_HW)
 }
 
 pub function op_sha1x8_hw_blocks(): Op {
-  return op0(K_SHA1X8_HW_BLOCKS);
+  op0(K_SHA1X8_HW_BLOCKS)
 }
 
 pub function op_sha256x8_hw(): Op {
-  return op0(K_SHA256X8_HW);
+  op0(K_SHA256X8_HW)
 }
 
 pub function op_sha256x8_hw_blocks(): Op {
-  return op0(K_SHA256X8_HW_BLOCKS);
+  op0(K_SHA256X8_HW_BLOCKS)
 }
 
 pub function op_chacha20_xor_into(): Op {
-  return op0(K_CHACHA20_XOR_INTO);
+  op0(K_CHACHA20_XOR_INTO)
 }
 
 pub function op_poly1305_blocks(): Op {
-  return op0(K_POLY1305_BLOCKS);
+  op0(K_POLY1305_BLOCKS)
 }
 
 pub function op_chacha20_poly1305_seal_into(): Op {
-  return op0(K_CHACHA20_POLY1305_SEAL_INTO);
+  op0(K_CHACHA20_POLY1305_SEAL_INTO)
 }
 
 pub function op_chacha20_poly1305_open_into(): Op {
-  return op0(K_CHACHA20_POLY1305_OPEN_INTO);
+  op0(K_CHACHA20_POLY1305_OPEN_INTO)
 }
 
 pub function is_chacha20_poly1305_op(tag: i32): bool {
-  return tag == K_CHACHA20_POLY1305_SEAL_INTO || tag == K_CHACHA20_POLY1305_OPEN_INTO;
+  tag == K_CHACHA20_POLY1305_SEAL_INTO || tag == K_CHACHA20_POLY1305_OPEN_INTO
 }
 
 pub function op_mont_mul(): Op {
-  return op0(K_MONT_MUL);
+  op0(K_MONT_MUL)
 }
 
 pub function op_scrypt_block_mix(): Op {
-  return op0(K_SCRYPT_BLOCK_MIX);
+  op0(K_SCRYPT_BLOCK_MIX)
 }
 
 pub function op_half_of(): Op {
-  return op0(K_HALF_OF);
+  op0(K_HALF_OF)
 }
 
 pub function op_half_rows(): Op {
-  return op0(K_HALF_ROWS);
+  op0(K_HALF_ROWS)
 }
 
 pub function op_block_rows(): Op {
-  return op0(K_BLOCK_ROWS);
+  op0(K_BLOCK_ROWS)
 }
 
 pub function op_nibble_rows(): Op {
-  return op0(K_NIBBLE_ROWS);
+  op0(K_NIBBLE_ROWS)
 }
 
 pub function op_bf16_rows(): Op {
-  return op0(K_BF16_ROWS);
+  op0(K_BF16_ROWS)
 }
 
 pub function op_attend_dots(): Op {
-  return op0(K_ATTEND_DOTS);
+  op0(K_ATTEND_DOTS)
 }
 
 pub function op_attend_sums(): Op {
-  return op0(K_ATTEND_SUMS);
+  op0(K_ATTEND_SUMS)
 }
 
 // The builtins that each backend runs in a hand-written kernel. kernel_builtin_ops gives the op of each.
@@ -2318,11 +2318,11 @@ const KERNEL_BUILTINS: string[] = [
 ];
 
 function kernel_builtin_ops(): Op[] {
-  return [
+  [
     op_aes_expand_key(), op_aes_ctr32(), op_ghash(), op_aes_gcm_seal_into(), op_aes_gcm_open_into(), op_chacha20_xor_into(), op_poly1305_blocks(),
     op_chacha20_poly1305_seal_into(), op_chacha20_poly1305_open_into(), op_mont_mul(), op_scrypt_block_mix(), op_aes_dec_blocks(), op_sha256_hw_digest_block(),
     op_half_of(), op_half_rows(), op_block_rows(), op_attend_dots(), op_attend_sums(), op_nibble_rows(), op_bf16_rows(),
-  ];
+  ]
 }
 
 // The packed op of a builtin in KERNEL_BUILTINS, or None.
@@ -2332,35 +2332,35 @@ pub function kernel_builtin_op(name: string): Option[Op] {
       return Some(packed(kernel_builtin_ops()[k]));
     }
   }
-  return None;
+  None
 }
 
 // An op that a hand-written kernel of each backend runs over byte arrays.
 pub function is_byte_kernel_op(tag: i32): bool {
-  return tag == K_SHA256_HW_DIGEST_BLOCK || is_aes_gcm_op(tag) || is_sha_blocks_op(tag) || tag == K_CHACHA20_XOR_INTO || tag == K_POLY1305_BLOCKS || is_chacha20_poly1305_op(tag) || tag == K_MONT_MUL || tag == K_SCRYPT_BLOCK_MIX || is_matrix_op(tag);
+  tag == K_SHA256_HW_DIGEST_BLOCK || is_aes_gcm_op(tag) || is_sha_blocks_op(tag) || tag == K_CHACHA20_XOR_INTO || tag == K_POLY1305_BLOCKS || is_chacha20_poly1305_op(tag) || tag == K_MONT_MUL || tag == K_SCRYPT_BLOCK_MIX || is_matrix_op(tag)
 }
 
 // A kernel over matrices of half-precision numbers or of blocks, or a kernel of the attention.
 pub function is_matrix_op(tag: i32): bool {
-  return tag == K_HALF_OF || tag == K_HALF_ROWS || tag == K_BLOCK_ROWS || tag == K_NIBBLE_ROWS || tag == K_BF16_ROWS || is_attend_op(tag);
+  tag == K_HALF_OF || tag == K_HALF_ROWS || tag == K_BLOCK_ROWS || tag == K_NIBBLE_ROWS || tag == K_BF16_ROWS || is_attend_op(tag)
 }
 
 pub function is_attend_op(tag: i32): bool {
-  return tag == K_ATTEND_DOTS || tag == K_ATTEND_SUMS;
+  tag == K_ATTEND_DOTS || tag == K_ATTEND_SUMS
 }
 
 pub function is_sha_hw_op(tag: i32): bool {
-  return tag == K_SHA256_HW || tag == K_SHA1_HW || tag == K_SHA1X8_HW || tag == K_SHA256X8_HW;
+  tag == K_SHA256_HW || tag == K_SHA1_HW || tag == K_SHA1X8_HW || tag == K_SHA256X8_HW
 }
 
 pub function is_sha_blocks_op(tag: i32): bool {
-  return tag == K_SHA256_HW_BLOCKS || tag == K_SHA1_HW_BLOCKS || tag == K_SHA1X8_HW_BLOCKS || tag == K_SHA256X8_HW_BLOCKS;
+  tag == K_SHA256_HW_BLOCKS || tag == K_SHA1_HW_BLOCKS || tag == K_SHA1X8_HW_BLOCKS || tag == K_SHA256X8_HW_BLOCKS
 }
 
 // The runtime need of a byte kernel that each native backend calls by
 // symbol with its arguments in registers. Other ops give "".
 pub function kernel_need(tag: i32): string {
-  return match tag {
+  match tag {
     410 => "sha256",
     441 => "sha1",
     579 => "sha256",
@@ -2380,7 +2380,7 @@ pub function kernel_need(tag: i32): string {
     630 => "nibble_rows",
     633 => "bf16_rows",
     _ => "",
-  };
+  }
 }
 
 pub function kernel_symbol(tag: i32): string {
@@ -2408,7 +2408,7 @@ pub function kernel_symbol(tag: i32): string {
   if is_matrix_op(tag) {
     return "__fern_" + kernel_need(tag);
   }
-  return "__fern_" + kernel_need(tag) + "_hw_blocks";
+  "__fern_" + kernel_need(tag) + "_hw_blocks"
 }
 
 pub function kernel_arity(tag: i32): i32 {
@@ -2433,16 +2433,16 @@ pub function kernel_arity(tag: i32): i32 {
   if tag == K_SCRYPT_BLOCK_MIX || is_attend_op(tag) {
     return 5;
   }
-  return 2;
+  2
 }
 
 // The cksum and IEEE CRC-32 updates, each in its string and its array form.
 pub function is_crc32_op(tag: i32): bool {
-  return tag == K_CRC32_CKSUM || tag == K_CRC32_CKSUM_ARRAY || tag == K_CRC32_IEEE || tag == K_CRC32_IEEE_ARRAY;
+  tag == K_CRC32_CKSUM || tag == K_CRC32_CKSUM_ARRAY || tag == K_CRC32_IEEE || tag == K_CRC32_IEEE_ARRAY
 }
 
 pub function sha_builtin_tag(name: string): i32 {
-  return match name {
+  match name {
     "__sha256_hw" => 409,
     "__sha256_hw_blocks" => 410,
     "__sha1_hw" => 440,
@@ -2452,11 +2452,11 @@ pub function sha_builtin_tag(name: string): i32 {
     "__sha256x8_hw" => 577,
     "__sha256x8_hw_blocks" => 578,
     _ => 0,
-  };
+  }
 }
 
 pub function sha_builtin_op(tag: i32): Op {
-  return match tag {
+  match tag {
     409 => op_sha256_hw(),
     440 => op_sha1_hw(),
     552 => op_sha1x8_hw(),
@@ -2465,23 +2465,23 @@ pub function sha_builtin_op(tag: i32): Op {
     553 => packed(op_sha1x8_hw_blocks()),
     578 => packed(op_sha256x8_hw_blocks()),
     _ => packed(op_sha1_hw_blocks()),
-  };
+  }
 }
 
 pub function op_proc_exec(): Op {
-  return op0(K_PROC_EXEC);
+  op0(K_PROC_EXEC)
 }
 
 pub function op_proc_exec_as(): Op {
-  return op0(K_PROC_EXEC_AS);
+  op0(K_PROC_EXEC_AS)
 }
 
 pub function op_struct_make(type_name: string, nfields: i32, decl_index: i32): Op {
-  return Op { source: 0, decl: decl_index, kind_tag: K_STRUCT_MAKE, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name };
+  Op { source: 0, decl: decl_index, kind_tag: K_STRUCT_MAKE, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name }
 }
 
 pub function op_const_struct(type_name: string, nfields: i32, values: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CONST_STRUCT, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name + "|" + values };
+  Op { source: 0, decl: -1, kind_tag: K_CONST_STRUCT, i32_imm: nfields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name + "|" + values }
 }
 
 pub function const_struct_type(packed: string): string {
@@ -2489,14 +2489,14 @@ pub function const_struct_type(packed: string): string {
   while i < packed.len() && packed[i] != 124 {
     i += 1;
   }
-  return slice_unchecked(packed, 0, i).to_owned();
+  slice_unchecked(packed, 0, i).to_owned()
 }
 
 // Whether the type name of packed is name, which holds no `|`. It makes no
 // copy of the name.
 pub function const_struct_type_is(packed: string, name: string): bool {
   let n = name.len();
-  return packed.len() >= n && (packed.len() == n || packed[n] == 124) && packed.starts_with(name);
+  packed.len() >= n && (packed.len() == n || packed[n] == 124) && packed.starts_with(name)
 }
 
 pub function const_struct_payload(packed: string): string {
@@ -2507,7 +2507,7 @@ pub function const_struct_payload(packed: string): string {
   if i == packed.len() {
     return "";
   }
-  return slice_unchecked(packed, i + 1, packed.len()).to_owned();
+  slice_unchecked(packed, i + 1, packed.len()).to_owned()
 }
 
 pub function const_struct_values(packed: string): string[] {
@@ -2533,11 +2533,11 @@ pub function const_struct_values(packed: string): string[] {
   if start < packed.len() {
     out = out.append(slice_unchecked(packed, start, packed.len()).to_owned());
   }
-  return out;
+  out
 }
 
 pub function const_str_word(text: string): string {
-  return "{&str|" + hex_text(text) + "}";
+  "{&str|" + hex_text(text) + "}"
 }
 
 function hex_text(text: string): string {
@@ -2551,7 +2551,7 @@ function hex_text(text: string): string {
 }
 
 pub function const_struct_is_str(packed: string): bool {
-  return const_struct_type_is(packed, "&str");
+  const_struct_type_is(packed, "&str")
 }
 
 pub function const_str_text(packed: string): string {
@@ -2575,55 +2575,55 @@ function hex_value(c: u8): i32 {
   if c >= b'a' {
     return c as i32 - 87;
   }
-  return c as i32 - 48;
+  c as i32 - 48
 }
 
 pub function const_struct_ref(word: string): string {
   if word.len() < 2 || word[0] != b'{' || word[word.len() - 1] != b'}' {
     return "";
   }
-  return slice_unchecked(word, 1, word.len() - 1).to_owned();
+  slice_unchecked(word, 1, word.len() - 1).to_owned()
 }
 
 // A constant closure whose stub carries the signature word `cfi` under -harden.
 pub function op_const_closure(body: string, cfi: i32): Op {
-  return op_const_struct("&fn:" + body + "#" + util.i32_to_string(cfi), 0, "");
+  op_const_struct("&fn:" + body + "#" + util.i32_to_string(cfi), 0, "")
 }
 
 pub function op_const_bytes(values: string): Op {
-  return op_const_struct("&bytes", 0, values);
+  op_const_struct("&bytes", 0, values)
 }
 
 pub function op_const_option(tag: i32): Op {
-  return op_const_struct("&opt", 0, util.i32_to_string(tag));
+  op_const_struct("&opt", 0, util.i32_to_string(tag))
 }
 
 pub function const_option_ref(tag: i32): string {
-  return "{" + op_const_option(tag).str + "}";
+  "{" + op_const_option(tag).str + "}"
 }
 
 pub function const_struct_is_option(packed: string): bool {
-  return const_struct_type_is(packed, "&opt");
+  const_struct_type_is(packed, "&opt")
 }
 
 pub function const_struct_is_bytes(packed: string): bool {
-  return const_struct_type_is(packed, "&bytes");
+  const_struct_type_is(packed, "&bytes")
 }
 
 pub function const_struct_is_array(packed: string): bool {
-  return const_struct_type_is(packed, "&arr") || const_struct_is_wide_array(packed) || const_struct_is_bytes(packed) || const_struct_is_compact_array(packed) || const_struct_is_half_array(packed);
+  const_struct_type_is(packed, "&arr") || const_struct_is_wide_array(packed) || const_struct_is_bytes(packed) || const_struct_is_compact_array(packed) || const_struct_is_half_array(packed)
 }
 
 pub function const_struct_is_compact_array(packed: string): bool {
-  return const_struct_type_is(packed, "&arr32");
+  const_struct_type_is(packed, "&arr32")
 }
 
 pub function const_struct_is_half_array(packed: string): bool {
-  return const_struct_type_is(packed, "&arr16");
+  const_struct_type_is(packed, "&arr16")
 }
 
 pub function const_struct_is_wide_array(packed: string): bool {
-  return const_struct_type_is(packed, "&arr64");
+  const_struct_type_is(packed, "&arr64")
 }
 
 pub function const_struct_fn_body(packed: string): string {
@@ -2634,7 +2634,7 @@ pub function const_struct_fn_body(packed: string): string {
   if t.len() <= 4 || !t.starts_with("&fn:") {
     return "";
   }
-  return slice_unchecked(t, 4, const_struct_fn_hash_at(t)).to_owned();
+  slice_unchecked(t, 4, const_struct_fn_hash_at(t)).to_owned()
 }
 
 // The signature word of a constant closure.
@@ -2644,7 +2644,7 @@ pub function const_struct_fn_sig(packed: string): i32 {
   if at >= t.len() {
     return 0;
   }
-  return util.lit_to_i32(slice_unchecked(t, at + 1, t.len()).to_owned());
+  util.lit_to_i32(slice_unchecked(t, at + 1, t.len()).to_owned())
 }
 
 function const_struct_fn_hash_at(t: string): i32 {
@@ -2655,70 +2655,70 @@ function const_struct_fn_hash_at(t: string): i32 {
   if i > 4 {
     return i - 1;
   }
-  return t.len();
+  t.len()
 }
 
 pub function op_struct_get(field_index: i32, width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_STRUCT_GET, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_STRUCT_GET, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_struct_set(field_index: i32, width: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_STRUCT_SET, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_STRUCT_SET, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: false, str: "" }
 }
 
 pub function op_struct_get_i64(field_index: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_STRUCT_GET, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_STRUCT_GET, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" }
 }
 
 pub function op_struct_set_i64(field_index: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_STRUCT_SET, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_STRUCT_SET, i32_imm: field_index, i64_imm: 0, f64_imm: 0.0, width: 64, unsigned: true, str: "" }
 }
 
 // `fields` is the number of fields of the record or the variant.
 pub function op_struct_set_shape(type_name: string, fields: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_STRUCT_SET_SHAPE, i32_imm: fields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name };
+  Op { source: 0, decl: -1, kind_tag: K_STRUCT_SET_SHAPE, i32_imm: fields, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name }
 }
 
 // The number of slots of a record of `fields` fields, for a reuse allocation.
 // A target that keeps the shape in a slot of the box takes the constant. A
 // native target keeps the shape in the header, and its lift takes one less.
 pub function op_record_slots(fields: i32): Op {
-  return Op { ...op_const_i32(fields + 1), str: "slots" };
+  Op { ...op_const_i32(fields + 1), str: "slots" }
 }
 
 pub function op_tuple_make(n: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_TUPLE_MAKE, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_TUPLE_MAKE, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_tuple_make_k(n: i32, kinds: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_TUPLE_MAKE, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: kinds };
+  Op { source: 0, decl: -1, kind_tag: K_TUPLE_MAKE, i32_imm: n, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: kinds }
 }
 
 pub function op_tuple_get(idx: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_TUPLE_GET, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_TUPLE_GET, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_tuple_set(idx: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_TUPLE_SET, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_TUPLE_SET, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_tuple_set_w(idx: i32, width: i32, is_i64: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_TUPLE_SET, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_TUPLE_SET, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" }
 }
 
 pub function op_tuple_get_w(idx: i32, width: i32, is_i64: bool): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_TUPLE_GET, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_TUPLE_GET, i32_imm: idx, i64_imm: 0, f64_imm: 0.0, width: width, unsigned: is_i64, str: "" }
 }
 
 pub function op_variant_is(name: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_VARIANT_IS, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name };
+  Op { source: 0, decl: -1, kind_tag: K_VARIANT_IS, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name }
 }
 
 // The test that the tag of a box is below the tag of the shape `name`. Tags
 // go up in the order of the struct table. `index` is the index of `name` in
 // the table of the lowering, and each emitter verifies the order with it.
 pub function op_variant_below(name: string, index: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_VARIANT_BELOW, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name };
+  Op { source: 0, decl: -1, kind_tag: K_VARIANT_BELOW, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: name }
 }
 
 // The index of the member of a box in `shapes`, which are the shapes of the
@@ -2730,46 +2730,46 @@ pub function op_variant_index(shapes: string[], index: i32): Op {
   for k in 0..shapes.len() {
     text = if k == 0 { shapes[k] } else { text + " " + shapes[k] };
   }
-  return Op { source: 0, decl: -1, kind_tag: K_VARIANT_INDEX, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: text };
+  Op { source: 0, decl: -1, kind_tag: K_VARIANT_INDEX, i32_imm: index, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: text }
 }
 
 // The high half of the header tag of a native box: the index of its shape in
 // the struct table, plus one.
 pub function tag_place(index: i32): i32 {
-  return index + 1;
+  index + 1
 }
 
 pub function variant_shapes(o: Op): string[] {
-  return o.str.split(" ");
+  o.str.split(" ")
 }
 
 // The shape of the member of index 0 of a `variant_index` op.
 pub function variant_first(o: Op): string {
-  return variant_shapes(o)[0];
+  variant_shapes(o)[0]
 }
 
 // The test of a variant with no field. Each value of such a variant is the one
 // static box of its shape, so a target can compare addresses and load no tag.
 pub function op_static_variant_is(name: string): Op {
-  return Op { ...op_variant_is(name), i32_imm: 1 };
+  Op { ...op_variant_is(name), i32_imm: 1 }
 }
 
 // The static test of a variant of an enum with one other inhabited variant.
 // A value that fails the test has the shape of that other variant.
 pub function op_paired_variant_is(name: string): Op {
-  return Op { ...op_variant_is(name), i32_imm: 2 };
+  Op { ...op_variant_is(name), i32_imm: 2 }
 }
 
 pub function is_static_variant_test(op: Op): bool {
-  return op.kind_tag == K_VARIANT_IS && op.i32_imm >= 1;
+  op.kind_tag == K_VARIANT_IS && op.i32_imm >= 1
 }
 
 pub function is_paired_variant_test(op: Op): bool {
-  return op.kind_tag == K_VARIANT_IS && op.i32_imm == 2;
+  op.kind_tag == K_VARIANT_IS && op.i32_imm == 2
 }
 
 pub function op_call_direct(callee: string, argc: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CALL_DIRECT, i32_imm: argc, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: callee };
+  Op { source: 0, decl: -1, kind_tag: K_CALL_DIRECT, i32_imm: argc, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: callee }
 }
 
 pub function op_dyn_dispatch(arms: string[], base_slot: i32, argc: i32): Op {
@@ -2780,7 +2780,7 @@ pub function op_dyn_dispatch(arms: string[], base_slot: i32, argc: i32): Op {
     }
     tag += arms[i];
   }
-  return Op { source: 0, decl: -1, kind_tag: K_DYN_DISPATCH, i32_imm: base_slot, i64_imm: 0, f64_imm: 0.0, width: argc, unsigned: false, str: tag };
+  Op { source: 0, decl: -1, kind_tag: K_DYN_DISPATCH, i32_imm: base_slot, i64_imm: 0, f64_imm: 0.0, width: argc, unsigned: false, str: tag }
 }
 
 pub function dyn_dispatch_arms(tag: string): string[] {
@@ -2794,15 +2794,15 @@ pub function dyn_dispatch_arms(tag: string): string[] {
       start = k + 1;
     }
   }
-  return out;
+  out
 }
 
 pub function op_dyn_box(type_name: string): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_DYN_BOX, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name };
+  Op { source: 0, decl: -1, kind_tag: K_DYN_BOX, i32_imm: 0, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: type_name }
 }
 
 pub function op_call_indirect(argc: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CALL_INDIRECT, i32_imm: argc, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_CALL_INDIRECT, i32_imm: argc, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 // The contract of a call through a function value, in the width of its op:
@@ -2810,24 +2810,24 @@ pub function op_call_indirect(argc: i32): Op {
 // one for each pair word of the result that holds a unit, and bit j that
 // operand j hands its unit to the callee. A raw call has none.
 pub function call_units_known(): i32 {
-  return 1 << 29;
+  1 << 29
 }
 
 pub function call_units_result(): i32 {
-  return 1 << 28;
+  1 << 28
 }
 
 pub function call_units_word(slot: i32): i32 {
-  return 1 << 27 - slot;
+  1 << 27 - slot
 }
 
 // The most operands whose units the contract can name.
 pub function call_units_operands(): i32 {
-  return 26;
+  26
 }
 
 pub function with_call_units(o: Op, units: i32): Op {
-  return Op { ...o, width: units | call_units_known() };
+  Op { ...o, width: units | call_units_known() }
 }
 
 // The contract of a call through a function value, or -1 when none is known.
@@ -2837,14 +2837,14 @@ pub function call_units(o: Op): i32 {
     return -1;
   }
   let below = call_units_known() - 1;
-  return o.width & below;
+  o.width & below
 }
 
 // `sig` is the width tag the wasm backend types the call with, and `cfi` is
 // the signature word a hardened native call compares with the callee's stub
 // (`cfi_sig_hash`). A raw call carries neither.
 pub function op_call_indirect_sig(argc: i32, sig: string, cfi: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_CALL_INDIRECT, i32_imm: argc, i64_imm: cfi as i64, f64_imm: 0.0, width: 0, unsigned: false, str: sig };
+  Op { source: 0, decl: -1, kind_tag: K_CALL_INDIRECT, i32_imm: argc, i64_imm: cfi as i64, f64_imm: 0.0, width: 0, unsigned: false, str: sig }
 }
 
 // The 32-bit FNV-1a hash of the key of a function's type, the word a hardened
@@ -2861,35 +2861,35 @@ pub function cfi_sig_hash(tag: string): i32 {
   if h == -721214369 || h == -98693133 || h == 1796276767 || h == 1796211231 {
     return h ^ 1;
   }
-  return h;
+  h
 }
 
 pub function op_block(blocktype: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_BLOCK, i32_imm: blocktype, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_BLOCK, i32_imm: blocktype, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_loop(blocktype: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_LOOP, i32_imm: blocktype, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_LOOP, i32_imm: blocktype, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_if(blocktype: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_IF, i32_imm: blocktype, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_IF, i32_imm: blocktype, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_else(): Op {
-  return op0(K_ELSE);
+  op0(K_ELSE)
 }
 
 pub function op_end(): Op {
-  return op0(K_END);
+  op0(K_END)
 }
 
 pub function op_br(depth: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_BR, i32_imm: depth, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_BR, i32_imm: depth, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 pub function op_brif(depth: i32): Op {
-  return Op { source: 0, decl: -1, kind_tag: K_BRIF, i32_imm: depth, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" };
+  Op { source: 0, decl: -1, kind_tag: K_BRIF, i32_imm: depth, i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: "" }
 }
 
 // A branch through a table: it pops an index k and branches to depths[k], or
@@ -2900,7 +2900,7 @@ pub function op_br_table(depths: i32[], other: i32): Op {
   for d in depths {
     text = text + util.i32_to_string(d) + " ";
   }
-  return Op { source: 0, decl: -1, kind_tag: K_BR_TABLE, i32_imm: depths.len(), i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: text + util.i32_to_string(other) };
+  Op { source: 0, decl: -1, kind_tag: K_BR_TABLE, i32_imm: depths.len(), i64_imm: 0, f64_imm: 0.0, width: 0, unsigned: false, str: text + util.i32_to_string(other) }
 }
 
 // The depths of a branch through a table, with the depth for any other index
@@ -2910,7 +2910,7 @@ pub function table_depths(o: Op): i32[] {
   for part in o.str.split(" ") {
     out = out.append(util.digits_to_i32(part));
   }
-  return out;
+  out
 }
 
 // The deepest scope that a branch op leaves: its depth, the largest depth of a
@@ -2928,15 +2928,15 @@ pub function branch_reach(o: Op): i32 {
       top = d;
     }
   }
-  return top;
+  top
 }
 
 pub function op_drop(): Op {
-  return op0(K_DROP);
+  op0(K_DROP)
 }
 
 pub function op_return(): Op {
-  return op0(K_RETURN);
+  op0(K_RETURN)
 }
 
 pub const K_CONST_I32: i32 = 1;
@@ -4646,7 +4646,7 @@ pub function kind_name(id: i32): string {
   if id <= 0 || id >= KIND_NAMES.len() || KIND_NAMES[id] == "" {
     return "invalid";
   }
-  return KIND_NAMES[id];
+  KIND_NAMES[id]
 }
 
 // The id of the kind name, or 0. KIND_ORDER lists the ids by name.
@@ -4664,19 +4664,19 @@ pub function kind_id(name: string): i32 {
       return KIND_ORDER[mid];
     }
   }
-  return 0;
+  0
 }
 
 pub function kind_count(): i32 {
-  return KIND_NAMES.len() - 1;
+  KIND_NAMES.len() - 1
 }
 
 pub function kind_retired(id: i32): bool {
-  return id > 0 && id < KIND_NAMES.len() && KIND_NAMES[id] == "";
+  id > 0 && id < KIND_NAMES.len() && KIND_NAMES[id] == ""
 }
 
 function pops0(t: i32): bool {
-  return t == K_CONST_I32 || t == K_CONST_I32_TEXT || t == K_CONST_I64 || t == K_CONST_F64 || t == K_CONST_STR || t == K_CONST_FUNC
+  t == K_CONST_I32 || t == K_CONST_I32_TEXT || t == K_CONST_I64 || t == K_CONST_F64 || t == K_CONST_STR || t == K_CONST_FUNC
     || t == K_LOAD_LOCAL
     || t == K_CALL_WORD || t == K_AREA
     || t == K_PTR_WIDTH || t == K_HEAP_BUMP_BYTES || t == K_HEAP_ALLOC_COUNT || t == K_STACK_LEFT
@@ -4703,29 +4703,29 @@ function pops0(t: i32): bool {
     || t == K_CLOCK_RESOLUTION
     || t == K_MOUNTS
     || process_pops0(t)
-    || t == K_SYNC;
+    || t == K_SYNC
 }
 
 function process_pops0(t: i32): bool {
-  return t == K_DISABLE_CORE_DUMPS || t == K_PROC_WAIT_ANY || t == K_PROC_WAIT_ANY_NOHANG;
+  t == K_DISABLE_CORE_DUMPS || t == K_PROC_WAIT_ANY || t == K_PROC_WAIT_ANY_NOHANG
 }
 
 pub function is_bit_count_or_swap(kt: i32): bool {
-  return kt == K_CLZ || kt == K_CTZ || kt == K_POPCOUNT || kt == K_BSWAP;
+  kt == K_CLZ || kt == K_CTZ || kt == K_POPCOUNT || kt == K_BSWAP
 }
 
 function pops1_conv(t: i32): bool {
-  return t == K_INT_EXTEND || t == K_INT_WRAP || t == K_INT_CAST || t == K_U32_WRAP || t == K_I32_TO_F64 || t == K_INT_TO_F32 || t == K_F64_TO_I32 || t == K_F64_TO_I64
+  t == K_INT_EXTEND || t == K_INT_WRAP || t == K_INT_CAST || t == K_U32_WRAP || t == K_I32_TO_F64 || t == K_INT_TO_F32 || t == K_F64_TO_I32 || t == K_F64_TO_I64
     || t == K_F32_BITS || t == K_F32_FROM_BITS || t == K_F64_BITS || t == K_F64_FROM_BITS
     || t == K_STORE_LOCAL || t == K_TEE_LOCAL
     || t == K_NOT
     || t >= K_FNEG && t <= K_FROUND || t == K_F32_ROUND
     || t >= K_FS_NARROW && t <= K_FS_BITS || t >= K_FS_NEG && t <= K_FS_FROM_INT
-    || is_bit_count_or_swap(t) || t == K_ROTR;
+    || is_bit_count_or_swap(t) || t == K_ROTR
 }
 
 function pops1_mem(t: i32): bool {
-  return t == K_LOAD || t == K_LOAD_I32 || t == K_LOAD_I64 || t == K_LOAD_PTR
+  t == K_LOAD || t == K_LOAD_I32 || t == K_LOAD_I64 || t == K_LOAD_PTR
     || t == K_ALLOC || t == K_ALLOC_U8
     || t == K_RAW_ALLOC || t == K_RAW_SCRATCH || t == K_RAW_ARR_BOX || t == K_ARR_RESERVE
     || t == K_ARR_LEN || t == K_ARR_RC || t == K_STORAGE_BYTES
@@ -4736,11 +4736,11 @@ function pops1_mem(t: i32): bool {
     || t == K_OPT_MAKE || t == K_OPT_TAG || t == K_OPT_PAYLOAD
     || t == K_STRUCT_GET || t == K_STRUCT_SET_SHAPE || t == K_TUPLE_GET || t == K_VARIANT_IS || t == K_VARIANT_BELOW
     || t == K_VARIANT_INDEX
-    || t == K_DYN_BOX || t == K_MMIO_LOAD || t == K_PORT_IN || t == K_AREA_GET || t == K_HALF_OF;
+    || t == K_DYN_BOX || t == K_MMIO_LOAD || t == K_PORT_IN || t == K_AREA_GET || t == K_HALF_OF
 }
 
 function pops1_io(t: i32): bool {
-  return t == K_IF || t == K_BRIF || t == K_BR_TABLE || t == K_DROP || t == K_RETURN || worker_pops1(t)
+  t == K_IF || t == K_BRIF || t == K_BR_TABLE || t == K_DROP || t == K_RETURN || worker_pops1(t)
     || t == K_RET_WORD
     || t == K_RING_NEW
     || t == K_PRINT_STR || t == K_EPRINT_STR || t == K_PUTCHAR || t == K_EXIT
@@ -4770,26 +4770,26 @@ function pops1_io(t: i32): bool {
     || t == K_TCP_CLOSE || t == K_TCP_POLLABLE || t == K_TCP_LISTEN || t == K_TCP_ACCEPT || t == K_OPEN_FILE
     || t == K_TCP_LOCAL_PORT
     || t == K_HEAP_RELEASE_TO
-    || t == K_CHROOT || t == K_SETUID || t == K_SETGID || t == K_SETGROUPS;
+    || t == K_CHROOT || t == K_SETUID || t == K_SETGID || t == K_SETGROUPS
 }
 
 function pops2_arith(t: i32): bool {
-  return t >= K_ADD && t <= K_SHR_U || t >= K_EQ && t <= K_FGE || t == K_MULHI_U || t == K_MULHI_S || t == K_AND_NOT || t == K_LOW_BITS
-    || t >= K_FS_ADD && t <= K_FS_DIV || t >= K_FS_EQ && t <= K_FS_GE || t >= K_FGT_PICK && t <= K_FS_LT_PICK;
+  t >= K_ADD && t <= K_SHR_U || t >= K_EQ && t <= K_FGE || t == K_MULHI_U || t == K_MULHI_S || t == K_AND_NOT || t == K_LOW_BITS
+    || t >= K_FS_ADD && t <= K_FS_DIV || t >= K_FS_EQ && t <= K_FS_GE || t >= K_FGT_PICK && t <= K_FS_LT_PICK
 }
 
 function pops2_kernel(t: i32): bool {
-  return t == K_ASCII_RUN || t == K_COUNT_BYTE
+  t == K_ASCII_RUN || t == K_COUNT_BYTE
     || t == K_BSD_SUM || t == K_BSD_SUM_BYTES
     || t == K_STR_HASH
     || t == K_AES_DEC_BLOCKS || t == K_SHA256_HW_DIGEST_BLOCK
     || is_crc32_op(t)
     || t == K_SCALE_F64 || t == K_OUTER_MUL_F64
-    || is_sha_blocks_op(t);
+    || is_sha_blocks_op(t)
 }
 
 function pops2_mem(t: i32): bool {
-  return t == K_COUNT_BYTE_BYTES || t == K_COUNT_BELOW_U64 || t == K_STORE_I32 || t == K_STORE_PTR || t == K_STORE_I64
+  t == K_COUNT_BYTE_BYTES || t == K_COUNT_BELOW_U64 || t == K_STORE_I32 || t == K_STORE_PTR || t == K_STORE_I64
     || t == K_FREE
     || t == K_RAW_LOAD8 || t == K_RAW_LOAD_PTR || t == K_RAW_STRING || t == K_RAW_ADDR || worker_pops2(t)
     || t == K_ARR_GET
@@ -4797,11 +4797,11 @@ function pops2_mem(t: i32): bool {
     || t == K_STR_CONCAT || t == K_STR_EQ || t == K_STR_CMP || t == K_STR_INDEX
     || t == K_STR_SPLIT || t == K_STR_REPEAT
     || pops2_kernel(t)
-    || t == K_OPT_SET_PAYLOAD || t == K_STRUCT_SET || t == K_TUPLE_SET || t == K_MMIO_STORE || t == K_PORT_OUT || t == K_AREA_SET;
+    || t == K_OPT_SET_PAYLOAD || t == K_STRUCT_SET || t == K_TUPLE_SET || t == K_MMIO_STORE || t == K_PORT_OUT || t == K_AREA_SET
 }
 
 function pops2_io(t: i32): bool {
-  return t == K_WRITE_FILE || t == K_WRITE_FILE_EXEC || t == K_WRITE_FILE_BYTES || t == K_TCP_ACCEPT_WITH
+  t == K_WRITE_FILE || t == K_WRITE_FILE_EXEC || t == K_WRITE_FILE_BYTES || t == K_TCP_ACCEPT_WITH
     || t == K_ACCESS
     || t == K_CREATE_DIR || t == K_CREATE_LINK || t == K_CREATE_SYMLINK || t == K_RENAME || t == K_CHMOD
     || t == K_RENAME_NOREPLACE || t == K_RENAME_EXCHANGE
@@ -4820,11 +4820,11 @@ function pops2_io(t: i32): bool {
     || t == K_TCP_RECV_INTO
     || t == K_WRITER_WRITE || t == K_PROC_EXEC || t == K_WRITE_SOME || t == K_WRITER_SPLICE_FOREVER
     || t == K_SIGNAL_MASK
-    || t == K_CLOCK_SET;
+    || t == K_CLOCK_SET
 }
 
 function pops3(t: i32): bool {
-  return t == K_WORKER_UNMAP || t == K_COUNT_RUNS_BYTES || t == K_SCAN_SET_BYTES || t == K_RMEMCHR_BYTES || t == K_MEMCHR_BYTES || t == K_MEMCPY || t == K_MEMSET
+  t == K_WORKER_UNMAP || t == K_COUNT_RUNS_BYTES || t == K_SCAN_SET_BYTES || t == K_RMEMCHR_BYTES || t == K_MEMCHR_BYTES || t == K_MEMCPY || t == K_MEMSET
     || t == K_RAW_STORE8 || t == K_RAW_STORE_PTR
     || t == K_ARR_SET || t == K_ARR_SLICE || t == K_STR_SLICE || t == K_STR_REPLACE
     || t == K_SUBPROCESS || t == K_MEMCHR || t == K_RMEMCHR
@@ -4845,7 +4845,7 @@ function pops3(t: i32): bool {
     || t == K_SETXATTR || t == K_LSETXATTR || t == K_SETXATTR_BYTES || t == K_LSETXATTR_BYTES
     || t == K_FD_DROP_CACHE || t == K_STR_FROM_BYTES_RANGE
     || t == K_AES_CTR32 || t == K_GHASH
-    || t == K_UTF8_BLOCKS;
+    || t == K_UTF8_BLOCKS
 }
 
 // All buffer operations consume at least one operand. Other kinds return zero.
@@ -4874,7 +4874,7 @@ pub function buf_arity(t: i32): i32 {
   if t == K_BUF_PUSH || t == K_BUF_PUSH_BYTE {
     return 2;
   }
-  return 1;
+  1
 }
 
 function pops_dir(t: i32): i32 {
@@ -4890,11 +4890,11 @@ function pops_dir(t: i32): i32 {
   if t == K_DIR_CHOWN {
     return 5;
   }
-  return 2;
+  2
 }
 
 pub function op_pops(o: Op): i32 {
-  return pops_of(kind_pops(o.kind_tag), o);
+  pops_of(kind_pops(o.kind_tag), o)
 }
 
 pub function op_pops_by(by_kind: i32[], o: Op): i32 {
@@ -4902,7 +4902,7 @@ pub function op_pops_by(by_kind: i32[], o: Op): i32 {
   if t < 0 || t >= by_kind.len() {
     return op_pops(o);
   }
-  return pops_of(by_kind[t], o);
+  pops_of(by_kind[t], o)
 }
 
 pub function pops_by_kind(): i32[] {
@@ -4910,7 +4910,7 @@ pub function pops_by_kind(): i32[] {
   for t in 0..1024 {
     out = out.append(kind_pops(t));
   }
-  return out;
+  out
 }
 
 function pops_of(fixed: i32, o: Op): i32 {
@@ -4924,7 +4924,7 @@ function pops_of(fixed: i32, o: Op): i32 {
   if t == K_CALL_INDIRECT {
     return o.i32_imm + 1;
   }
-  return -1;
+  -1
 }
 
 function kind_pops(t: i32): i32 {
@@ -5007,7 +5007,7 @@ function kind_pops(t: i32): i32 {
   if t == K_CHMOD_AT {
     return 3;
   }
-  return -1;
+  -1
 }
 
 pub function pure_value_op(o: Op): bool {
@@ -5021,7 +5021,7 @@ pub function pure_value_op(o: Op): bool {
   if t == K_STORE_LOCAL || t == K_TEE_LOCAL {
     return false;
   }
-  return pops2_arith(t) || pops1_conv(t);
+  pops2_arith(t) || pops1_conv(t)
 }
 
 pub function op_pushes(o: Op): i32 {
@@ -5041,27 +5041,27 @@ pub function op_pushes(o: Op): i32 {
   if t == K_BR || t == K_BRIF || t == K_BR_TABLE || t == K_RETURN {
     return 0;
   }
-  return 1;
+  1
 }
 
 pub function is_const_kind(id: i32): bool {
-  return id == K_CONST_I32 || id == K_CONST_I32_TEXT
+  id == K_CONST_I32 || id == K_CONST_I32_TEXT
     || id == K_CONST_I64 || id == K_CONST_F64
-    || id == K_CONST_STR || id == K_CONST_FUNC;
+    || id == K_CONST_STR || id == K_CONST_FUNC
 }
 
 pub function is_terminator_kind(id: i32): bool {
-  return id == K_RETURN || id == K_BR || id == K_BR_TABLE || id == K_EXIT;
+  id == K_RETURN || id == K_BR || id == K_BR_TABLE || id == K_EXIT
 }
 
 pub function is_foldable_binary_kind(id: i32): bool {
-  return id == K_ADD || id == K_SUB || id == K_MUL
+  id == K_ADD || id == K_SUB || id == K_MUL
     || id == K_DIV_S || id == K_REM_S
     || id == K_AND || id == K_OR || id == K_XOR
     || id == K_SHL || id == K_SHR_S
     || id == K_EQ || id == K_NE
     || id == K_LT_S || id == K_LE_S
-    || id == K_GT_S || id == K_GE_S;
+    || id == K_GT_S || id == K_GE_S
 }
 
 struct IfSpan {
@@ -5090,7 +5090,7 @@ function scan_if_block(ops: Op[], if_at: i32): IfSpan {
       else_at = i;
     }
   }
-  return IfSpan { else_at: else_at, end_at: -1 };
+  IfSpan { else_at: else_at, end_at: -1 }
 }
 
 function arm_escapes_scope(ops: Op[], lo: i32, hi: i32): bool {
@@ -5113,7 +5113,7 @@ function arm_escapes_scope(ops: Op[], lo: i32, hi: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The constant that the operator o gives for the constant v.
@@ -5153,7 +5153,7 @@ function fold_unary(v: Op, o: Op): Option[Op] {
   if let Some(value) = fold_width_op(o, const_i32_value(v)) {
     return Some(op_const_i32(value));
   }
-  return None;
+  None
 }
 
 // The constant that the operator o gives for the constants a and b.
@@ -5173,7 +5173,7 @@ function fold_binary(a: Op, b: Op, o: Op): Option[Op] {
   if a.kind_tag == K_CONST_STR && b.kind_tag == K_CONST_STR && o.kind_tag == K_STR_EQ {
     return Some(op_const_i32(if a.str == b.str { 1 } else { 0 }));
   }
-  return None;
+  None
 }
 
 // Appends o. An operator on the constants at the end of out folds, so that a
@@ -5191,7 +5191,7 @@ function append_folded(own out: Op[], o: Op): Op[] {
       return out.truncate(n - 1).with(n - 2, value);
     }
   }
-  return out.append(o);
+  out.append(o)
 }
 
 pub function fold_const_binaries(ops: Op[]): Op[] {
@@ -5290,7 +5290,7 @@ pub function fold_const_binaries(ops: Op[]): Op[] {
       cur = out;
     }
   }
-  return cur;
+  cur
 }
 
 function fold_prefixed(ops: Op[], at: i32, tail: Op[]): Op[] {
@@ -5303,7 +5303,7 @@ function fold_prefixed(ops: Op[], at: i32, tail: Op[]): Op[] {
   for j in 0..tail.len() {
     out = out.append(tail[j]);
   }
-  return out;
+  out
 }
 
 pub function const_i32_readable(o: Op): bool {
@@ -5313,22 +5313,22 @@ pub function const_i32_readable(o: Op): bool {
   if o.kind_tag != K_CONST_I32_TEXT {
     return false;
   }
-  return util.is_decimal_i32(o.str);
+  util.is_decimal_i32(o.str)
 }
 
 pub function const_i64_readable(o: Op): bool {
-  return o.kind_tag == K_CONST_I64 && util.is_decimal_i64(o.str);
+  o.kind_tag == K_CONST_I64 && util.is_decimal_i64(o.str)
 }
 
 pub function const_i64_value(o: Op): i64 {
-  return util.digits_to_i64(o.str);
+  util.digits_to_i64(o.str)
 }
 
 pub function const_i32_value(o: Op): i32 {
   if o.kind_tag == K_CONST_I32 {
     return o.i32_imm;
   }
-  return util.digits_to_i32(o.str);
+  util.digits_to_i32(o.str)
 }
 
 function fold_width_op(o: Op, v: i32): Option[i32] {
@@ -5356,14 +5356,14 @@ function fold_width_op(o: Op, v: i32): Option[i32] {
   if o.str == "u32" && v >= 0 {
     return Some(v);
   }
-  return None;
+  None
 }
 
 function fold_would_divide_by_zero(k: i32, rhs: i32): bool {
   if rhs != 0 {
     return false;
   }
-  return k == K_DIV_S || k == K_REM_S;
+  k == K_DIV_S || k == K_REM_S
 }
 
 function fold_binary_i32(k: i32, a: i32, b: i32): i32 {
@@ -5433,7 +5433,7 @@ function fold_binary_i32(k: i32, a: i32, b: i32): i32 {
     }
     return 0;
   }
-  return 0;
+  0
 }
 
 function fold_binary_i64(o: Op, a: i64, b: i64): Option[Op] {
@@ -5502,14 +5502,14 @@ function fold_binary_i64(o: Op, a: i64, b: i64): Option[Op] {
   if k == K_GE_S {
     return Some(op_const_i32(fold_bool64(a >= b) as i32));
   }
-  return None;
+  None
 }
 
 function fold_bool64(c: bool): i64 {
   if c {
     return 1i64;
   }
-  return 0i64;
+  0i64
 }
 
 pub struct StrengthResult {
@@ -5518,7 +5518,7 @@ pub struct StrengthResult {
 }
 
 function strength_none(): Option[Op[]] {
-  return None;
+  None
 }
 
 // Keep array payload constructors out of line.
@@ -5526,19 +5526,19 @@ function strength_none(): Option[Op[]] {
 @noinline
 function strength_del(): Option[Op[]] {
   let ops: Op[] = [];
-  return Some(ops);
+  Some(ops)
 }
 
 @noinline
 function strength_drop0(): Option[Op[]] {
   let o: Op[] = [op_drop(), op_const_i32(0)];
-  return Some(o);
+  Some(o)
 }
 
 @noinline
 function strength_pair(a: Op, b: Op): Option[Op[]] {
   let o: Op[] = [a, b];
-  return Some(o);
+  Some(o)
 }
 
 function log2_i32(n: i32): i32 {
@@ -5554,7 +5554,7 @@ function log2_i32(n: i32): i32 {
     r += 1;
     v >>= 1;
   }
-  return r;
+  r
 }
 
 pub struct MagicS {
@@ -5574,7 +5574,7 @@ function word_mask(w: i32): u64 {
   if w >= 64 {
     return 0u64 - 1u64;
   }
-  return (1u64 << w as u64) - 1u64;
+  (1u64 << w as u64) - 1u64
 }
 
 pub function derive_magic_s(d: i64): MagicS {
@@ -5615,7 +5615,7 @@ pub function derive_magic_s(d: i64): MagicS {
     mu = 0u64 - mu;
   }
   let m = mu as i64;
-  return MagicS { m: m, s: p - 64, add: d > 0i64 && m < 0i64, sub: d < 0i64 && m > 0i64 };
+  MagicS { m: m, s: p - 64, add: d > 0i64 && m < 0i64, sub: d < 0i64 && m > 0i64 }
 }
 
 // A signed 32-bit divisor d (|d| >= 3, not a power of two) as one 64-bit
@@ -5640,7 +5640,7 @@ pub function derive_magic_s32(d: i64): MagicS32 {
   if d < 0i64 {
     c = 0i64 - c;
   }
-  return MagicS32 { m: c, s: s };
+  MagicS32 { m: c, s: s }
 }
 
 // The divisor has already been extended to the width of the target operation.
@@ -5663,7 +5663,7 @@ pub function const_div_plan(d: i64, bits: i32, uns: bool, remainder: bool): Cons
   }
   let magnitude = if !uns && d < 0i64 { -d } else { d };
   let shift = pow2_shift_i64(magnitude);
-  return if shift >= 0 { DivShift(shift) } else { DivReciprocal };
+  if shift >= 0 { DivShift(shift) } else { DivReciprocal }
 }
 
 pub function pow2_shift_i64(mag: i64): i32 {
@@ -5674,11 +5674,11 @@ pub function pow2_shift_i64(mag: i64): i32 {
   while 1i64 << sh != mag {
     sh += 1;
   }
-  return sh;
+  sh
 }
 
 pub function derive_magic_u(d: u64, w: i32): MagicU {
-  return derive_magic_u_below(d, w, 0);
+  derive_magic_u_below(d, w, 0)
 }
 
 pub function derive_magic_u_below(d: u64, w: i32, lz: i32): MagicU {
@@ -5720,13 +5720,13 @@ pub function derive_magic_u_below(d: u64, w: i32, lz: i32): MagicU {
       searching = false;
     }
   }
-  return MagicU { m: q2 + 1u64 & mask, s: p - w, add: add };
+  MagicU { m: q2 + 1u64 & mask, s: p - w, add: add }
 }
 
 struct StrengthKinds { mul: i32, add: i32, sub: i32, or: i32, xor: i32, shl: i32, shr_s: i32, shr_u: i32, and: i32, div_s: i32, div_u: i32, rem_s: i32, rem_u: i32 }
 
 function strength_kinds(): StrengthKinds {
-  return StrengthKinds { mul: K_MUL, add: K_ADD, sub: K_SUB, or: K_OR, xor: K_XOR, shl: K_SHL, shr_s: K_SHR_S, shr_u: K_SHR_U, and: K_AND, div_s: K_DIV_S, div_u: K_DIV_U, rem_s: K_REM_S, rem_u: K_REM_U };
+  StrengthKinds { mul: K_MUL, add: K_ADD, sub: K_SUB, or: K_OR, xor: K_XOR, shl: K_SHL, shr_s: K_SHR_S, shr_u: K_SHR_U, and: K_AND, div_s: K_DIV_S, div_u: K_DIV_U, rem_s: K_REM_S, rem_u: K_REM_U }
 }
 
 function strength_rewrite(ks: StrengthKinds, k: i32, bop: Op): Option[Op[]] {
@@ -5783,7 +5783,7 @@ function strength_rewrite(ks: StrengthKinds, k: i32, bop: Op): Option[Op[]] {
       DivReciprocal => {}
     }
   }
-  return strength_none();
+  strength_none()
 }
 
 pub function reduce_strength_ex(ops: Op[]): StrengthResult {
@@ -5843,7 +5843,7 @@ pub function reduce_strength_ex(ops: Op[]): StrengthResult {
     tv_dump("strength", ops, out);
     return StrengthResult { ops: out, changed: true };
   }
-  return StrengthResult { ops: ops, changed: false };
+  StrengthResult { ops: ops, changed: false }
 }
 
 function tv_dump(pass: string, before: Op[], after: Op[]): () {
@@ -5867,11 +5867,11 @@ function tv_ops(side: string, ops: Op[]): string {
     }
     s = s + kind_name(o.kind_tag) + " " + util.i32_to_string(o.kind_tag) + " " + util.i32_to_string(o.i32_imm) + " " + util.i64_to_string(o.i64_imm) + " " + util.i64_to_string(f64_bits(o.f64_imm)) + " " + util.i32_to_string(o.width) + " " + u + " " + util.i32_to_string(o.decl) + " :" + hex_text(o.str) + "\n";
   }
-  return s;
+  s
 }
 
 pub function reduce_strength(ops: Op[]): Op[] {
-  return reduce_strength_ex(ops).ops;
+  reduce_strength_ex(ops).ops
 }
 
 pub function eliminate_dead_code(ops: Op[]): Op[] {
@@ -5914,7 +5914,7 @@ pub function eliminate_dead_code(ops: Op[]): Op[] {
   if copying {
     return out;
   }
-  return ops;
+  ops
 }
 
 pub function eliminate_dead_stores(ops: Op[]): Op[] {
@@ -5948,7 +5948,7 @@ function drop_dead_stores(ops: Op[], loads: i32[]): Op[] {
       out = out.append(o);
     }
   }
-  return out;
+  out
 }
 
 function writes_unread(ops: Op[], loads: i32[], k_store: i32, k_tee: i32): bool {
@@ -5957,7 +5957,7 @@ function writes_unread(ops: Op[], loads: i32[], k_store: i32, k_tee: i32): bool 
       return true;
     }
   }
-  return false;
+  false
 }
 
 function slot_reads(ops: Op[]): i32[] {
@@ -5975,7 +5975,7 @@ function slot_reads(ops: Op[]): i32[] {
       loads = slots_read(loads, o.i32_imm, o.width);
     }
   }
-  return loads;
+  loads
 }
 
 function slots_read(own loads: i32[], first: i32, n: i32): i32[] {
@@ -5984,7 +5984,7 @@ function slots_read(own loads: i32[], first: i32, n: i32): i32[] {
       loads = loads.with(s, loads[s] + 1);
     }
   }
-  return loads;
+  loads
 }
 
 struct Cancelled { ops: Op[], loads: i32[], emptied: bool }
@@ -5993,7 +5993,7 @@ struct Cancelled { ops: Op[], loads: i32[], emptied: bool }
 // read of an area gives a reference that its reader releases.
 function inert_unary(o: Op): bool {
   let t = o.kind_tag;
-  return t == K_F32_BITS || t == K_F32_FROM_BITS || t == K_F32_ROUND || t == K_F64_FROM_BITS || t == K_INT_WRAP || t == K_AREA_GET && !counted_area(o);
+  t == K_F32_BITS || t == K_F32_FROM_BITS || t == K_F32_ROUND || t == K_F64_FROM_BITS || t == K_INT_WRAP || t == K_AREA_GET && !counted_area(o)
 }
 
 function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
@@ -6046,7 +6046,7 @@ function cancel_dropped_pushes(ops: Op[], own loads: i32[]): Cancelled {
       out = out.append(ops[i]);
     }
   }
-  return Cancelled { ops: out, loads: loads, emptied: emptied };
+  Cancelled { ops: out, loads: loads, emptied: emptied }
 }
 
 function zg_mark(own first: i32[], sl: i32, at: i32): i32[] {
@@ -6056,7 +6056,7 @@ function zg_mark(own first: i32[], sl: i32, at: i32): i32[] {
   if first[sl] <= at {
     return first;
   }
-  return first.with(sl, at);
+  first.with(sl, at)
 }
 
 function zg_rezero(ops: Op[], i: i32): bool {
@@ -6066,7 +6066,7 @@ function zg_rezero(ops: Op[], i: i32): bool {
   if !const_i32_readable(ops[i - 1]) {
     return false;
   }
-  return const_i32_value(ops[i - 1]) == 0;
+  const_i32_value(ops[i - 1]) == 0
 }
 
 function zg_first_write(ops: Op[], nslots: i32): i32[] {
@@ -6086,7 +6086,7 @@ function zg_first_write(ops: Op[], nslots: i32): i32[] {
       }
     }
   }
-  return first;
+  first
 }
 
 function zg_zero_guard(ops: Op[], i: i32, n_params: i32, first: i32[], k_call: i32): bool {
@@ -6100,7 +6100,7 @@ function zg_zero_guard(ops: Op[], i: i32, n_params: i32, first: i32[], k_call: i
   if sl < n_params || sl >= first.len() {
     return false;
   }
-  return first[sl] > i;
+  first[sl] > i
 }
 
 pub function prune_zero_slot_guards(ops: Op[], n_params: i32): Op[] {
@@ -6149,7 +6149,7 @@ pub function prune_zero_slot_guards(ops: Op[], n_params: i32): Op[] {
   if copying {
     return out;
   }
-  return ops;
+  ops
 }
 
 pub struct OptimizedOps {
@@ -6163,11 +6163,11 @@ function finish_ops(cur: Op[], n_locals: i32): OptimizedOps {
   if again.changed {
     done = cleanup(strength_fixpoint(fold_const_binaries(again.ops)));
   }
-  return hoist_loop_invariants(done, n_locals);
+  hoist_loop_invariants(done, n_locals)
 }
 
 function cleanup(ops: Op[]): Op[] {
-  return eliminate_dead_code(eliminate_dead_stores(propagate_fold(ops)));
+  eliminate_dead_code(eliminate_dead_stores(propagate_fold(ops)))
 }
 
 function propagate_fold(ops: Op[]): Op[] {
@@ -6177,7 +6177,7 @@ function propagate_fold(ops: Op[]): Op[] {
     cur = next;
     next = fold_const_binaries(propagate_copies(const_propagate(cur)));
   }
-  return next;
+  next
 }
 
 function strength_fixpoint(ops: Op[]): Op[] {
@@ -6192,11 +6192,11 @@ function strength_fixpoint(ops: Op[]): Op[] {
     rounds += 1;
   }
   util.report_unsettled("ir.strength_fixpoint", rounds, "");
-  return cur;
+  cur
 }
 
 pub function optimize_ops(ops: Op[], n_params: i32, n_locals: i32): OptimizedOps {
-  return finish_ops(strength_fixpoint(fold_const_binaries(prune_zero_slot_guards(ops, n_params))), n_locals);
+  finish_ops(strength_fixpoint(fold_const_binaries(prune_zero_slot_guards(ops, n_params))), n_locals)
 }
 
 pub function hoist_loop_invariants(ops: Op[], n_locals: i32): OptimizedOps {
@@ -6227,7 +6227,7 @@ pub function hoist_loop_invariants(ops: Op[], n_locals: i32): OptimizedOps {
     }
     i -= 1;
   }
-  return cur;
+  cur
 }
 
 struct Hoisted { cur: OptimizedOps, stored: i32[] }
@@ -6288,7 +6288,7 @@ function licm_hoist_pure(ops: Op[], loop_idx: i32, nslots: i32): PureHoist {
       out = out.append(ops[k]);
     }
   }
-  return PureHoist { ops: out, at: loop_idx + pre.len() };
+  PureHoist { ops: out, at: loop_idx + pre.len() }
 }
 
 // The store that ends a pure sequence at j, or -1.
@@ -6303,23 +6303,23 @@ function licm_pure_store(ops: Op[], j: i32, end: i32, stored: bool[]): i32 {
   if k >= end || ops[k].kind_tag != K_STORE_LOCAL {
     return -1;
   }
-  return k;
+  k
 }
 
 // Slot t has its only store at k and its loads after k, before end.
 function licm_stored_once(uses: SlotUse, t: i32, k: i32, end: i32): bool {
-  return t >= 0 && t < uses.stores.len() && uses.stores[t] == 1 && uses.first_load[t] > k && uses.last_load[t] < end;
+  t >= 0 && t < uses.stores.len() && uses.stores[t] == 1 && uses.first_load[t] > k && uses.last_load[t] < end
 }
 
 function licm_invariant(o: Op, stored: bool[]): bool {
   if o.kind_tag == K_CONST_I32 || o.kind_tag == K_CONST_I64 {
     return true;
   }
-  return o.kind_tag == K_LOAD_LOCAL && o.i32_imm >= 0 && o.i32_imm < stored.len() && !stored[o.i32_imm];
+  o.kind_tag == K_LOAD_LOCAL && o.i32_imm >= 0 && o.i32_imm < stored.len() && !stored[o.i32_imm]
 }
 
 function licm_pure_binary(k: i32): bool {
-  return k == K_ADD || k == K_SUB || k == K_MUL || k == K_AND || k == K_OR || k == K_XOR || k == K_SHL || k == K_SHR_S || k == K_SHR_U;
+  k == K_ADD || k == K_SUB || k == K_MUL || k == K_AND || k == K_OR || k == K_XOR || k == K_SHL || k == K_SHR_S || k == K_SHR_U
 }
 
 // For each slot: its stores, and its first and last load (-1 when none).
@@ -6339,7 +6339,7 @@ function licm_slot_use(ops: Op[], n: i32): SlotUse {
       last = last.with(s, i);
     }
   }
-  return SlotUse { stores: stores, first_load: first, last_load: last };
+  SlotUse { stores: stores, first_load: first, last_load: last }
 }
 
 function licm_hoist_from_loop(cur: OptimizedOps, loop_idx: i32, maxs: i32, own stored: i32[]): Hoisted {
@@ -6406,7 +6406,7 @@ function licm_hoist_from_loop(cur: OptimizedOps, loop_idx: i32, maxs: i32, own s
       j += 1;
     }
   }
-  return Hoisted { cur: OptimizedOps { ops: out, n_locals: cur.n_locals + slots }, stored: stored };
+  Hoisted { cur: OptimizedOps { ops: out, n_locals: cur.n_locals + slots }, stored: stored }
 }
 
 function licm_data_slots(ops: Op[], loop_idx: i32, end: i32, slot_for: i32[], next: i32): i32[] {
@@ -6424,7 +6424,7 @@ function licm_data_slots(ops: Op[], loop_idx: i32, end: i32, slot_for: i32[], ne
     }
     j += 1;
   }
-  return out;
+  out
 }
 
 function licm_candidates(ops: Op[], loop_idx: i32, hdr_end: i32, stored: i32[], mark: i32): i32[] {
@@ -6441,7 +6441,7 @@ function licm_candidates(ops: Op[], loop_idx: i32, hdr_end: i32, stored: i32[], 
     }
     j += 1;
   }
-  return order;
+  order
 }
 
 function licm_listed(order: i32[], src: i32): bool {
@@ -6450,7 +6450,7 @@ function licm_listed(order: i32[], src: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function licm_header_end(ops: Op[], loop_idx: i32): i32 {
@@ -6471,7 +6471,7 @@ function licm_header_end(ops: Op[], loop_idx: i32): i32 {
     }
     j += 1;
   }
-  return j;
+  j
 }
 
 function licm_scope_end(ops: Op[], open: i32): Option[i32] {
@@ -6491,7 +6491,7 @@ function licm_scope_end(ops: Op[], open: i32): Option[i32] {
       }
     }
   }
-  return None;
+  None
 }
 
 function licm_stored_locals(ops: Op[], lo: i32, hi: i32, own stored: i32[], mark: i32): i32[] {
@@ -6503,7 +6503,7 @@ function licm_stored_locals(ops: Op[], lo: i32, hi: i32, own stored: i32[], mark
       stored = stored.with(ops[j].i32_imm, mark);
     }
   }
-  return stored;
+  stored
 }
 
 function cp_max_slot(ops: Op[]): i32 {
@@ -6519,7 +6519,7 @@ function cp_max_slot(ops: Op[]): i32 {
       }
     }
   }
-  return maxs;
+  maxs
 }
 
 // The slots that a scan wrote, in order. A frame that ends takes its own
@@ -6530,7 +6530,7 @@ function (own w: CpWrites) wrote(s: i32): CpWrites {
   if w.count < w.slots.len() {
     return CpWrites { slots: w.slots.with(w.count, s), count: w.count + 1 };
   }
-  return CpWrites { slots: w.slots.append(s), count: w.count + 1 };
+  CpWrites { slots: w.slots.append(s), count: w.count + 1 }
 }
 
 // has with no constant for the slots of w from the write first.
@@ -6538,7 +6538,7 @@ function cp_kill_from(own has: bool[], w: CpWrites, first: i32): bool[] {
   for k in first..w.count {
     has = has.with(w.slots[k], false);
   }
-  return has;
+  has
 }
 
 function cp_loop_body_kill(ops: Op[], at: i32, own has: bool[]): bool[] {
@@ -6572,7 +6572,7 @@ function cp_loop_body_kill(ops: Op[], at: i32, own has: bool[]): bool[] {
       }
     }
   }
-  return has;
+  has
 }
 
 pub function const_propagate(ops: Op[]): Op[] {
@@ -6686,7 +6686,7 @@ pub function const_propagate(ops: Op[]): Op[] {
   if copying {
     return out;
   }
-  return ops;
+  ops
 }
 
 function cp_prev(ops: Op[], out: Op[], copying: bool, i: i32): Op {
@@ -6696,7 +6696,7 @@ function cp_prev(ops: Op[], out: Op[], copying: bool, i: i32): Op {
   if copying {
     return out[out.len() - 1];
   }
-  return ops[i - 1];
+  ops[i - 1]
 }
 
 pub function propagate_copies(ops: Op[]): Op[] {
@@ -6755,7 +6755,7 @@ pub function propagate_copies(ops: Op[]): Op[] {
   if copying {
     return out;
   }
-  return ops;
+  ops
 }
 
 pub function fuse_tee(ops: Op[]): Op[] {
@@ -6785,13 +6785,13 @@ pub function fuse_tee(ops: Op[]): Op[] {
   if copying {
     return out;
   }
-  return ops;
+  ops
 }
 
 pub function is_commutative_kind(id: i32): bool {
-  return id == K_ADD || id == K_MUL
+  id == K_ADD || id == K_MUL
     || id == K_AND || id == K_OR || id == K_XOR
-    || id == K_EQ || id == K_NE;
+    || id == K_EQ || id == K_NE
 }
 
 pub function render_op(o: Op): string {
@@ -6822,7 +6822,7 @@ pub function render_op(o: Op): string {
   if o.kind_tag == K_TEE_LOCAL {
     return "tee_local " + util.i32_to_string(o.i32_imm);
   }
-  return render_op_part_1(o);
+  render_op_part_1(o)
 }
 
 function render_op_part_1(o: Op): string {
@@ -6856,7 +6856,7 @@ function render_op_part_1(o: Op): string {
   if o.kind_tag == K_STR_EQ {
     return "str_eq";
   }
-  return render_op_part_2(o);
+  render_op_part_2(o)
 }
 
 function render_op_part_2(o: Op): string {
@@ -6884,7 +6884,7 @@ function render_op_part_2(o: Op): string {
   if o.kind_tag == K_OPT_TAG {
     return "opt_tag";
   }
-  return render_op_part_3(o);
+  render_op_part_3(o)
 }
 
 function render_op_part_3(o: Op): string {
@@ -6925,14 +6925,14 @@ function render_op_part_3(o: Op): string {
   if o.kind_tag == K_TUPLE_MAKE {
     return "tuple_make " + util.i32_to_string(o.i32_imm);
   }
-  return render_op_part_4(o);
+  render_op_part_4(o)
 }
 
 function render_op_part_4(o: Op): string {
   if o.kind_tag == K_TUPLE_GET {
     return "tuple_get " + util.i32_to_string(o.i32_imm);
   }
-  return kind_name(o.kind_tag);
+  kind_name(o.kind_tag)
 }
 
 pub function call_needs_heap(name: string): bool {
@@ -6959,11 +6959,11 @@ pub function call_needs_heap(name: string): bool {
   if name == "__fern_set_args" {
     return true;
   }
-  return name == "__fern_str_free" || name == "__fern_str_view_free" || name == "__fern_str_arr_free";
+  name == "__fern_str_free" || name == "__fern_str_view_free" || name == "__fern_str_arr_free"
 }
 
 pub function op_needs_heap(o: Op): bool {
-  return op_allocates(o.kind_tag) || o.kind_tag == K_CALL_DIRECT && call_needs_heap(o.str);
+  op_allocates(o.kind_tag) || o.kind_tag == K_CALL_DIRECT && call_needs_heap(o.str)
 }
 
 pub function op_allocates(tag: i32): bool {
@@ -7084,17 +7084,17 @@ pub function op_allocates(tag: i32): bool {
   if tag == K_MAP_HASH_SEED {
     return true;
   }
-  return false;
+  false
 }
 
 // fern-lint: allow cyclomatic-complexity
 pub function is_str_op_kind(tag: i32): bool {
-  return tag == K_CALL_WORD || tag == K_RET_WORD || tag == K_AREA_SET || tag == K_AREA_GET || tag == K_ARR_RESERVE || tag == K_INNER_MUL_ADD_F64 || tag == K_OUTER_MUL_F64 || tag == K_STR_FROM_BYTES_RANGE || tag == K_CRC32_CKSUM_ARRAY || tag == K_SUM_BYTES_ARRAY || tag == K_BSD_SUM_BYTES || tag == K_SCAN_SET_BYTES || tag == K_SCAN_MASKS_BYTES || tag == K_COUNT_RUNS_BYTES || tag == K_MISMATCH_BYTES || tag == K_RMEMCHR_BYTES || tag == K_COUNT_BYTE_BYTES || tag == K_COUNT_BELOW_U64 || tag == K_MEMCHR_BYTES || tag == K_STR_LEN || tag == K_STR_INDEX || tag == K_STR_SLICE
+  tag == K_CALL_WORD || tag == K_RET_WORD || tag == K_AREA_SET || tag == K_AREA_GET || tag == K_ARR_RESERVE || tag == K_INNER_MUL_ADD_F64 || tag == K_OUTER_MUL_F64 || tag == K_STR_FROM_BYTES_RANGE || tag == K_CRC32_CKSUM_ARRAY || tag == K_SUM_BYTES_ARRAY || tag == K_BSD_SUM_BYTES || tag == K_SCAN_SET_BYTES || tag == K_SCAN_MASKS_BYTES || tag == K_COUNT_RUNS_BYTES || tag == K_MISMATCH_BYTES || tag == K_RMEMCHR_BYTES || tag == K_COUNT_BYTE_BYTES || tag == K_COUNT_BELOW_U64 || tag == K_MEMCHR_BYTES || tag == K_STR_LEN || tag == K_STR_INDEX || tag == K_STR_SLICE
     || tag == K_STR_BYTES || tag == K_STR_SPLIT || tag == K_STR_TO_UPPER
     || tag == K_STR_TO_LOWER || tag == K_STR_REPEAT || tag == K_STR_TRIM
     || tag == K_STR_REPLACE || tag == K_STR_LINES || tag == K_STR_CONCAT
     || tag == K_STR_EQ || tag == K_STR_CMP || tag == K_MEMCHR || tag == K_ASCII_RUN
     || tag == K_RMEMCHR || tag == K_COUNT_BYTE || tag == K_MISMATCH || tag == K_SUM_BYTES || tag == K_MISMATCH_BYTES_STR
     || tag == K_CRC32_CKSUM || tag == K_CRC32_IEEE || tag == K_CRC32_IEEE_ARRAY || tag == K_SCALE_F64 || tag == K_SCAN_SET || tag == K_SCAN_MASKS || tag == K_COUNT_RUNS || tag == K_BSD_SUM || tag == K_STR_HASH
-    || is_byte_kernel_op(tag) || tag == K_UTF8_BLOCKS;
+    || is_byte_kernel_op(tag) || tag == K_UTF8_BLOCKS
 }

@@ -114,7 +114,7 @@ function order(a: [u8], b: [u8]): i32 {
       return a[k] as i32 - b[k] as i32;
     }
   }
-  return a.len() - b.len();
+  a.len() - b.len()
 }
 
 // The code point of the glyph name `name` in `NAMES`, or -1.
@@ -133,7 +133,7 @@ function listed(name: [u8]): i32 {
       low = mid + 1;
     }
   }
-  return -1;
+  -1
 }
 
 // The value of the hexadecimal digit `c`, or -1.
@@ -144,7 +144,7 @@ function digit(c: u8): i32 {
   if c >= 65u8 && c <= 70u8 {
     return c as i32 - 55;
   }
-  return if c >= 97u8 && c <= 102u8 { c as i32 - 87 } else { -1 };
+  if c >= 97u8 && c <= 102u8 { c as i32 - 87 } else { -1 }
 }
 
 // The value of the hexadecimal digits of `b` from `from` to `to`, or -1
@@ -158,7 +158,7 @@ function digits(b: [u8], from: i32, to: i32): i32 {
     }
     value = value * 16 + d;
   }
-  return value;
+  value
 }
 
 // `out` and then the code points of the groups of four digits of `part`
@@ -173,7 +173,7 @@ function with_groups(own out: i32[], part: [u8]): i32[] {
     out = out.append(value);
     k += 4;
   }
-  return out;
+  out
 }
 
 // `out` and then the code points of one part of a glyph name.
@@ -192,7 +192,7 @@ function with_part(own out: i32[], part: [u8]): i32[] {
       return out.append(value);
     }
   }
-  return out;
+  out
 }
 
 // The code points of the glyph name `name`. A name that the module does
@@ -211,7 +211,7 @@ function glyph_points(name: string): i32[] {
       from = k + 1;
     }
   }
-  return out;
+  out
 }
 
 // The text of the code points `points`.
@@ -222,7 +222,7 @@ function points_text(points: [i32]): string {
       out = out.append(c);
     }
   }
-  return utf8.encode_all(out);
+  utf8.encode_all(out)
 }
 ```
 
@@ -259,12 +259,12 @@ pub function code_of(b: [u8]): i64 {
   for k in from..b.len() {
     value = value * 256i64 + b[k] as i64;
   }
-  return value;
+  value
 }
 
 // The key of the code `code` of `bytes` bytes.
 function key_of(bytes: i32, code: i64): i64 {
-  return bytes as i64 * 4294967296i64 + code;
+  bytes as i64 * 4294967296i64 + code
 }
 
 // The bytes of the string `o`, or no bytes.
@@ -272,7 +272,7 @@ function string_of(o: pdf.Object): u8[] {
   if let pdf.Text(bytes) = o {
     return bytes;
   }
-  return [];
+  []
 }
 
 // The code points of the UTF-16 bytes `bytes`.
@@ -282,7 +282,7 @@ function utf16_points(bytes: [u8]): i32[] {
   for c in read.text(marked.concat(bytes)).chars() {
     out = out.append(c as i32);
   }
-  return out;
+  out
 }
 
 // `maps` and then the text `text` for the keys from `low` to `high`.
@@ -292,7 +292,7 @@ function with_mapped(own maps: Mapped[], low: i64, high: i64, text: [u8]): Mappe
     return maps;
   }
   let last = points.len() - 1;
-  return maps.append(Mapped { low: low, high: high, before: points_text(points[0:last]), last: points[last] });
+  maps.append(Mapped { low: low, high: high, before: points_text(points[0:last]), last: points[last] })
 }
 
 // `maps` and then the pairs of a code and its text in `operands`.
@@ -304,7 +304,7 @@ function with_pairs(own maps: Mapped[], operands: [pdf.Object]): Mapped[] {
     maps = with_mapped(maps, key, key, string_of(operands[k + 1]));
     k += 2;
   }
-  return maps;
+  maps
 }
 
 // `maps` and then one range: the keys from `low` to `high`, and the text
@@ -319,7 +319,7 @@ function with_range(own maps: Mapped[], low: i64, high: i64, text: pdf.Object): 
     }
     return maps;
   }
-  return with_mapped(maps, low, high, string_of(text));
+  with_mapped(maps, low, high, string_of(text))
 }
 
 // `maps` and then the ranges in `operands`.
@@ -332,7 +332,7 @@ function with_ranges(own maps: Mapped[], operands: [pdf.Object]): Mapped[] {
     maps = with_range(maps, low, high, operands[k + 2]);
     k += 3;
   }
-  return maps;
+  maps
 }
 
 // `spaces` and then the ranges of codes in `operands`.
@@ -345,7 +345,7 @@ function with_spaces(own spaces: Codes[], operands: [pdf.Object]): Codes[] {
     }
     k += 2;
   }
-  return spaces;
+  spaces
 }
 
 // `maps` in the order of the first key of each.
@@ -356,13 +356,13 @@ function in_order(maps: Mapped[]): Mapped[] {
   }
   let sorted = cmp.sort_by_in_place(turns, (a: i32, b: i32): i32 => {
     let by_key = maps[a].low.cmp(maps[b].low);
-    return if by_key == 0 { a.cmp(b) } else { by_key };
+    if by_key == 0 { a.cmp(b) } else { by_key }
   });
   let out: Mapped[] = [];
   for k in sorted {
     out = out.append(maps[k]);
   }
-  return out;
+  out
 }
 
 // The character map in the bytes `stream`.
@@ -383,13 +383,13 @@ function chars_of(stream: [u8]): Chars {
       maps = with_ranges(maps, op.operands);
     }
   }
-  return Chars { spaces: spaces, maps: in_order(maps) };
+  Chars { spaces: spaces, maps: in_order(maps) }
 }
 
 // The last code point of the text that `m` gives to the code `code`.
 function (m: Mapped) at(code: i64): i32 {
   let point = m.last as i64 + code - (m.low & 4294967295i64);
-  return if point > 1114111i64 { UNKNOWN } else { point as i32 };
+  if point > 1114111i64 { UNKNOWN } else { point as i32 }
 }
 
 // The index in `maps` of the text of the code `code` of `n` bytes, or -1.
@@ -406,7 +406,7 @@ function found(maps: [Mapped], n: i32, code: i64): i32 {
       return next;
     }
   }
-  return -1;
+  -1
 }
 
 // The index in `maps` of the text of the key `key`, or -1.
@@ -421,7 +421,7 @@ function mapped(maps: [Mapped], key: i64): i32 {
       high = mid;
     }
   }
-  return if low > 0 && maps[low - 1].high >= key { low - 1 } else { -1 };
+  if low > 0 && maps[low - 1].high >= key { low - 1 } else { -1 }
 }
 ```
 
@@ -484,7 +484,7 @@ function family_named(lower: string): Option[Family] {
   if lower.starts_with("symbol") {
     return Some(Symbol);
   }
-  return if lower.starts_with("zapfdingbats") { Some(Dingbats) } else { None };
+  if lower.starts_with("zapfdingbats") { Some(Dingbats) } else { None }
 }
 
 // The family that the flags `flags` of a font descriptor tell.
@@ -492,17 +492,17 @@ function family_flagged(flags: i32): Family {
   if (flags & 1) != 0 {
     return Mono;
   }
-  return if (flags & 2) != 0 { Serif } else { Sans };
+  if (flags & 2) != 0 { Serif } else { Sans }
 }
 
 // The look of the font with the name `base` and the flags `flags`.
 function look_of(base: string, flags: i32): Look {
   let lower = base.to_ascii_lower();
-  return Look {
+  Look {
     family: family_named(lower).unwrap_or(family_flagged(flags)),
     bold: lower.contains("bold") || (flags & 262144) != 0,
     italic: lower.contains("italic") || lower.contains("oblique") || (flags & 64) != 0,
-  };
+  }
 }
 
 // The index of `point` in `LATIN`, or -1.
@@ -517,14 +517,14 @@ function latin_index(point: i32): i32 {
       high = mid;
     }
   }
-  return if low < LATIN.len() && LATIN[low] == point { low } else { -1 };
+  if low < LATIN.len() && LATIN[low] == point { low } else { -1 }
 }
 
 // The width of the character `point` in `wide`, which has the width of
 // each character of `LATIN`. A character that is not there gives -1.
 function latin_width(wide: [i32], point: i32): i32 {
   let k = latin_index(point);
-  return if k < 0 { -1 } else { wide[k] };
+  if k < 0 { -1 } else { wide[k] }
 }
 
 // The width of the character `point` of the code `code`. `points` has
@@ -542,7 +542,7 @@ function coded_width(points: [i32], wide: [i32], code: i32, point: i32): i32 {
       return wide[other];
     }
   }
-  return -1;
+  -1
 }
 
 // The table of the widths of the standard font of `l` with letters and
@@ -554,7 +554,7 @@ function (l: Look) latin(): i32[] {
   if l.bold {
     return if l.italic { SERIF_BOLD_ITALIC_WIDE } else { SERIF_BOLD_WIDE };
   }
-  return if l.italic { SERIF_ITALIC_WIDE } else { SERIF_WIDE };
+  if l.italic { SERIF_ITALIC_WIDE } else { SERIF_WIDE }
 }
 
 // The width of the character `point` of the code `code` in the standard
@@ -588,7 +588,7 @@ function (l: Look) standard_widths(encoded: [i32], other: f64): f64[] {
     let w = l.standard_width(code, encoded[code]);
     out = out.append(if w < 0 { other } else { w as f64 * 0.001 });
   }
-  return out;
+  out
 }
 ```
 
@@ -665,7 +665,7 @@ function family(name: string): string {
   if b.len() > 7 && b[6] == 43u8 {
     return utf8.from_bytes_lossy(b[7:b.len()]);
   }
-  return name;
+  name
 }
 
 // The table of the encoding with the name `name`. A font with no such
@@ -683,7 +683,7 @@ function table_of(name: string, base: string, usual: i32[]): i32[] {
   if base == "Symbol" {
     return SYMBOL;
   }
-  return if base == "ZapfDingbats" { DINGBATS } else { usual };
+  if base == "ZapfDingbats" { DINGBATS } else { usual }
 }
 
 // The code of the code point `point` in `MacRomanEncoding`, or 0.
@@ -693,7 +693,7 @@ pub function mac_code(point: i32): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }
 
 // The values of a table of code points: a code with no character has the
@@ -703,7 +703,7 @@ function values_of(table: [i32]): i32[] {
   for point in table {
     out = out.append(if point == 0 { UNKNOWN } else { point });
   }
-  return out;
+  out
 }
 
 // The values and the texts of a simple font, while its encoding is read.
@@ -722,7 +722,7 @@ function (own v: Values) with_points(code: i32, points: [i32]): Values {
     return Values { values: values.with(code, UNKNOWN), texts: texts };
   }
   let more = texts.append(points_text(points));
-  return Values { values: values.with(code, -more.len()), texts: more };
+  Values { values: values.with(code, -more.len()), texts: more }
 }
 
 // `v` with the glyph names of `differences`: an integer is the code of
@@ -740,7 +740,7 @@ function (own v: Values) with_differences(differences: pdf.Object): Values {
       code = read.int_of(item, code).max(0).min(256);
     }
   }
-  return v;
+  v
 }
 
 // The glyph name that `differences` gives to each of the 256 codes, or
@@ -762,7 +762,7 @@ function names_of(differences: pdf.Object): string[] {
       code = read.int_of(item, code).max(0).min(256);
     }
   }
-  return out;
+  out
 }
 
 // The code point of the glyph name `name`. A name that the module does
@@ -770,7 +770,7 @@ function names_of(differences: pdf.Object): string[] {
 // point.
 pub function name_point(name: string): i32 {
   let points = glyph_points(name);
-  return if points.len() == 1 { points[0] } else { UNKNOWN };
+  if points.len() == 1 { points[0] } else { UNKNOWN }
 }
 
 // `v` with the text that the character map `maps` gives to the codes of
@@ -787,7 +787,7 @@ function (own v: Values) with_maps(maps: [Mapped]): Values {
       v = v.with_points(code, points.append(m.at(code as i64)));
     }
   }
-  return v;
+  v
 }
 
 // The character map of the font `dict`, and `budget` less the cost of the
@@ -805,7 +805,7 @@ function chars_in(d: read.Document, dict: pdf.Object, budget: i64): (Chars, i64)
   if let Ok(data) = stream {
     return (chars_of(data.bytes), budget - cost - data.bytes.len() as i64);
   }
-  return (none, budget - cost);
+  (none, budget - cost)
 }
 
 // The widths of the simple font `dict` in units of the font size, and the
@@ -833,7 +833,7 @@ function widths_of(d: read.Document, dict: pdf.Object, base: string): (f64[], f6
   }
   let (descriptor, third) = d.get_with_cost(dict, "FontDescriptor");
   let (missing, fourth) = d.get_with_cost(descriptor, "MissingWidth");
-  return (out, read.real(missing) * unit, cost + third + fourth);
+  (out, read.real(missing) * unit, cost + third + fourth)
 }
 
 // The name of the encoding `encoding` of a simple font, or of its base
@@ -844,7 +844,7 @@ function encoding_name(d: read.Document, encoding: pdf.Object): (string, i64) {
     return (named, 0i64);
   }
   let (base, cost) = d.get_with_cost(encoding, "BaseEncoding");
-  return (read.name_of(base), cost);
+  (read.name_of(base), cost)
 }
 
 // The ascent and the descent of a font with no such number.
@@ -859,7 +859,7 @@ function height_of(x: f64, usual: f64): f64 {
   if !(part > 0.0) || part > 2.0 {
     return usual;
   }
-  return if usual < 0.0 { -part } else { part };
+  if usual < 0.0 { -part } else { part }
 }
 
 // What the font descriptor of a font gives, with the name of the font
@@ -876,7 +876,7 @@ function described(d: read.Document, dict: pdf.Object, holder: pdf.Object): (Des
   let (down, fifth) = d.get_with_cost(descriptor, "Descent");
   let base = family(read.name_of(name));
   let out = Described { base: base, look: look_of(base, read.int_of(flags, 0)), ascent: height_of(read.real(up), ASCENT), descent: height_of(read.real(down), DESCENT) };
-  return (out, first + second + third + fourth + fifth);
+  (out, first + second + third + fourth + fifth)
 }
 
 // The simple font `dict`, with the character map `chars`, and the cost of
@@ -920,12 +920,12 @@ function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
     ascent: about.ascent,
     descent: about.descent,
   };
-  return (font, first + second + third + fourth + fifth + sixth);
+  (font, first + second + third + fourth + fifth + sixth)
 }
 
 // The character identifier `o`, or `otherwise`: from 0 to 16777215.
 function identifier(o: pdf.Object, otherwise: i32): i32 {
-  return read.int_of(o, otherwise).max(0).min(16777215);
+  read.int_of(o, otherwise).max(0).min(16777215)
 }
 
 // `wides` and then the widths in `items` from `k` for the identifiers
@@ -941,7 +941,7 @@ function with_wides(own wides: Wide[], items: [pdf.Object], k: i32, first: i32):
   if k + 1 < items.len() {
     wides = wides.append(Wide { low: first, high: identifier(items[k], first), width: read.real(items[k + 1]) * 0.001 });
   }
-  return (wides, 2);
+  (wides, 2)
 }
 
 // The widths of the `W` array `o`, in the order of their identifiers.
@@ -956,7 +956,7 @@ function wides_of(o: pdf.Object): Wide[] {
     wides = next;
     k += 1 + used;
   }
-  return cmp.sort_by_in_place(wides, (a: Wide, b: Wide): i32 => a.low.cmp(b.low));
+  cmp.sort_by_in_place(wides, (a: Wide, b: Wide): i32 => a.low.cmp(b.low))
 }
 
 // The part of an em from the origin of a glyph for vertical text down to
@@ -971,13 +971,13 @@ function usual_tall(o: pdf.Object): (f64, f64) {
       return (read.real(two[0]) * 0.001, read.real(two[1]) * 0.001);
     }
   }
-  return (ABOVE, -1.0);
+  (ABOVE, -1.0)
 }
 
 // The three numbers of `items` from `k` as the metrics of the
 // identifiers from `low` to `high`.
 function tall_of(items: [pdf.Object], k: i32, low: i32, high: i32): Tall {
-  return Tall { low: low, high: high, fall: read.real(items[k]) * 0.001, x: read.real(items[k + 1]) * 0.001, y: read.real(items[k + 2]) * 0.001 };
+  Tall { low: low, high: high, fall: read.real(items[k]) * 0.001, x: read.real(items[k + 1]) * 0.001, y: read.real(items[k + 2]) * 0.001 }
 }
 
 // `talls` and then the metrics in `items` from `k` for the identifiers
@@ -994,7 +994,7 @@ function with_talls(own talls: Tall[], items: [pdf.Object], k: i32, first: i32):
   if k + 3 < items.len() {
     talls = talls.append(tall_of(items, k + 1, first, identifier(items[k], first)));
   }
-  return (talls, 4);
+  (talls, 4)
 }
 
 // The metrics of the `W2` array `o`, in the order of their identifiers.
@@ -1009,7 +1009,7 @@ function talls_of(o: pdf.Object): Tall[] {
     talls = next;
     k += 1 + used;
   }
-  return cmp.sort_by_in_place(talls, (a: Tall, b: Tall): i32 => a.low.cmp(b.low));
+  cmp.sort_by_in_place(talls, (a: Tall, b: Tall): i32 => a.low.cmp(b.low))
 }
 
 // The one length of the codes of `spaces`, or 0 when the lengths differ.
@@ -1022,7 +1022,7 @@ function fixed_of(spaces: [Codes]): i32 {
       return 0;
     }
   }
-  return spaces[0].bytes;
+  spaces[0].bytes
 }
 
 // The lengths of the codes of a composite font whose encoding is
@@ -1044,7 +1044,7 @@ function spaces_of(d: read.Document, encoding: pdf.Object, chars: Chars, budget:
   if name.starts_with("Identity") || name.contains("UCS2") || name.contains("UTF16") {
     return ([], cost + more);
   }
-  return (chars.spaces, cost + more);
+  (chars.spaces, cost + more)
 }
 
 // The width of a glyph with no width of its own, from the `DW` value
@@ -1053,7 +1053,7 @@ function usual_width(o: pdf.Object): f64 {
   if let pdf.Null = o {
     return 1.0;
   }
-  return read.real(o) * 0.001;
+  read.real(o) * 0.001
 }
 
 // The font below the composite font `dict`, and the cost of the read.
@@ -1065,7 +1065,7 @@ pub function below_of(d: read.Document, dict: pdf.Object): (pdf.Object, i64) {
       return (below, cost + more);
     }
   }
-  return (pdf.Null, cost);
+  (pdf.Null, cost)
 }
 
 // The composite font `dict`, with the character map `chars`, and the cost
@@ -1107,19 +1107,19 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
     ascent: about.ascent,
     descent: about.descent,
   };
-  return (font, first + second + third + fourth + fifth + sixth + seventh + eighth);
+  (font, first + second + third + fourth + fifth + sixth + seventh + eighth)
 }
 
 // The font of the dictionary `dict`, and `budget` less the work.
 pub function font_of(d: read.Document, dict: pdf.Object, budget: i64): (Font, i64) {
   let (chars, left) = chars_in(d, dict, budget - read.entry_count(dict));
   let (font, cost) = if read.name_of(read.get(dict, "Subtype")) == "Type0" { composite(d, dict, chars, left) } else { simple(d, dict, chars) };
-  return (font, left - cost);
+  (font, left - cost)
 }
 
 // The font for a string with no font.
 pub function plain(): Font {
-  return Font {
+  Font {
     composite: false,
     vertical: false,
     values: values_of(WIN),
@@ -1142,13 +1142,13 @@ pub function plain(): Font {
     talls: [],
     ascent: ASCENT,
     descent: DESCENT,
-  };
+  }
 }
 
 // The width of the glyph of the code `code` of the simple font `f`.
 pub function (f: Font) width(code: i32): f64 {
   let k = code - f.first;
-  return if k >= 0 && k < f.widths.len() { f.widths[k] } else { f.other };
+  if k >= 0 && k < f.widths.len() { f.widths[k] } else { f.other }
 }
 
 // The metrics for vertical text of the glyph of the code `code` of the
@@ -1168,7 +1168,7 @@ pub function (f: Font) tall(code: i64): Vertical {
     let t = f.talls[low - 1];
     return Vertical { fall: t.fall, x: t.x, y: t.y };
   }
-  return Vertical { fall: f.fall, x: 0.5 * f.wide(code), y: f.above };
+  Vertical { fall: f.fall, x: 0.5 * f.wide(code), y: f.above }
 }
 
 // The width of the glyph of the code `code` of the composite font `f`.
@@ -1186,7 +1186,7 @@ pub function (f: Font) wide(code: i64): f64 {
       high = mid;
     }
   }
-  return if low > 0 && f.wides[low - 1].high as i64 >= code { f.wides[low - 1].width } else { f.other };
+  if low > 0 && f.wides[low - 1].high as i64 >= code { f.wides[low - 1].width } else { f.other }
 }
 
 // The number of the bytes of the code of `f` at `at` in `b`. Two
@@ -1209,7 +1209,7 @@ pub function (f: Font) length_at(b: [u8], at: i32): i32 {
       }
     }
   }
-  return 1;
+  1
 }
 
 // The value of the code `code` of `n` bytes in the composite font `f`,
@@ -1222,6 +1222,6 @@ pub function (f: Font) value(n: i32, code: i64): (i32, string) {
   if f.direct && n == 4 {
     return (65536 + ((code >> 16i64) as i32 - 0xd800 << 10) + ((code & 65535i64) as i32 - 0xdc00), "");
   }
-  return (if f.direct && code > 0i64 && code < 65536i64 { code as i32 } else { UNKNOWN }, "");
+  (if f.direct && code > 0i64 && code < 65536i64 { code as i32 } else { UNKNOWN }, "")
 }
 ```

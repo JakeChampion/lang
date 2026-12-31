@@ -15,31 +15,31 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function b16(own out: u8[], v: i32): u8[] {
-  return out.append((v >> 8) as u8).append(v as u8);
+  out.append((v >> 8) as u8).append(v as u8)
 }
 
 function b32(own out: u8[], v: u32): u8[] {
-  return out.append((v >> 24) as u8).append((v >> 16) as u8).append((v >> 8) as u8).append(v as u8);
+  out.append((v >> 24) as u8).append((v >> 16) as u8).append((v >> 8) as u8).append(v as u8)
 }
 
 function r16(b: [u8], p: i32): i32 {
-  return b[p] as i32 << 8 | b[p + 1] as i32;
+  b[p] as i32 << 8 | b[p + 1] as i32
 }
 
 function s16(b: [u8], p: i32): i32 {
-  return (r16(b, p) ^ 0x8000) - 0x8000;
+  (r16(b, p) ^ 0x8000) - 0x8000
 }
 
 function r32(b: [u8], p: i32): u32 {
-  return b[p] as u32 << 24 | b[p + 1] as u32 << 16 | b[p + 2] as u32 << 8 | b[p + 3] as u32;
+  b[p] as u32 << 24 | b[p + 1] as u32 << 16 | b[p + 2] as u32 << 8 | b[p + 3] as u32
 }
 
 function tag_of(name: string): u32 {
-  return r32(name.bytes(), 0);
+  r32(name.bytes(), 0)
 }
 
 function zeros(count: i32): u8[] {
@@ -47,7 +47,7 @@ function zeros(count: i32): u8[] {
   for i in 0..count {
     out = out.append(0u8);
   }
-  return out;
+  out
 }
 
 // `count` bytes that have a pattern, from the seed `seed`.
@@ -56,7 +56,7 @@ function pattern(count: i32, seed: i32): u8[] {
   for i in 0..count {
     out = out.append((seed + i * 7 % 13) as u8);
   }
-  return out;
+  out
 }
 
 // The bytes `from` to `to` of `b`.
@@ -65,7 +65,7 @@ function part_of(b: [u8], from: i32, to: i32): u8[] {
   for i in from..to {
     out = out.append(b[i]);
   }
-  return out;
+  out
 }
 
 // A table of a font: its tag and its bytes.
@@ -97,18 +97,18 @@ function woff_file(flavor: u32, parts: Part[], level: i32): u8[] {
   for i in 0..5 {
     out = b32(out, 0u32);
   }
-  return out.concat(directory).concat(body);
+  out.concat(directory).concat(body)
 }
 
 // The tags that a WOFF2 directory names with a number, in the order of
 // their numbers.
 function known_tags(): string[] {
-  return [
+  [
     "cmap", "head", "hhea", "hmtx", "maxp", "name", "OS/2", "post", "cvt ", "fpgm", "glyf", "loca", "prep", "CFF ", "VORG", "EBDT",
     "EBLC", "gasp", "hdmx", "kern", "LTSH", "PCLT", "VDMX", "vhea", "vmtx", "BASE", "GDEF", "GPOS", "GSUB", "EBSC", "JSTF", "MATH",
     "CBDT", "CBLC", "COLR", "CPAL", "SVG ", "sbix", "acnt", "avar", "bdat", "bloc", "bsln", "cvar", "fdsc", "feat", "fmtx", "fvar",
     "gvar", "hsty", "just", "lcar", "mort", "morx", "opbd", "prop", "trak", "Zapf", "Silf", "Glat", "Gloc", "Feat", "Sill",
-  ];
+  ]
 }
 
 // The number of the tag `tag` in a WOFF2 directory, or 63.
@@ -119,7 +119,7 @@ function known(tag: string): i32 {
       return i;
     }
   }
-  return 63;
+  63
 }
 
 // `out` with the number `v` in the base 128 form.
@@ -133,7 +133,7 @@ function base128(own out: u8[], v: i32): u8[] {
       started = true;
     }
   }
-  return out;
+  out
 }
 
 // One table of a WOFF2 file. `data` is its bytes in the font data, `full`
@@ -143,12 +143,12 @@ struct Entry { tag: string, form: i32, full: i32, data: u8[] }
 
 // A table with no transform.
 function plain(tag: string, data: u8[]): Entry {
-  return Entry { tag: tag, form: if tag == "glyf" || tag == "loca" { 3 } else { 0 }, full: data.len(), data: data };
+  Entry { tag: tag, form: if tag == "glyf" || tag == "loca" { 3 } else { 0 }, full: data.len(), data: data }
 }
 
 // Does the directory give the table `e` a second length?
 function has_length(e: Entry): bool {
-  return if e.tag == "glyf" || e.tag == "loca" { e.form == 0 } else { e.form != 0 };
+  if e.tag == "glyf" || e.tag == "loca" { e.form == 0 } else { e.form != 0 }
 }
 
 function directory_of(entries: Entry[]): u8[] {
@@ -164,7 +164,7 @@ function directory_of(entries: Entry[]): u8[] {
       out = base128(out, e.data.len());
     }
   }
-  return out;
+  out
 }
 
 // The WOFF2 file with the directory `directory` of `count` tables, and the
@@ -177,7 +177,7 @@ function woff2_of(flavor: u32, directory: u8[], count: i32, packed: u8[]): u8[] 
   for i in 0..5 {
     out = b32(out, 0u32);
   }
-  return out.concat(directory).concat(packed);
+  out.concat(directory).concat(packed)
 }
 
 function woff2_file(flavor: u32, entries: Entry[]): u8[] {
@@ -185,7 +185,7 @@ function woff2_file(flavor: u32, entries: Entry[]): u8[] {
   for e in entries {
     data = data.concat(e.data);
   }
-  return woff2_of(flavor, directory_of(entries), entries.len(), brotli.compress(data));
+  woff2_of(flavor, directory_of(entries), entries.len(), brotli.compress(data))
 }
 
 // The bytes of the table `name` of the font `font`. Empty for a font with
@@ -199,7 +199,7 @@ function table(font: [u8], name: string): u8[] {
       return part_of(font, at, at + r32(font, p + 12) as i32);
     }
   }
-  return [];
+  []
 }
 
 // The sum of the 32-bit words of `b` from `from` to `to`.
@@ -210,7 +210,7 @@ function sum32(b: [u8], from: i32, to: i32): u32 {
     sum += r32(b, p);
     p += 4;
   }
-  return sum;
+  sum
 }
 
 // The defect of the record at `p` of the directory of `font`, or "".
@@ -225,7 +225,7 @@ function record_defect(font: [u8], p: i32, first: i32): string {
   if r32(font, p) == tag_of("head") {
     sum = sum - r32(font, at + 8);
   }
-  return if sum == r32(font, p + 4) { "" } else { "the sum of a table is not correct" };
+  if sum == r32(font, p + 4) { "" } else { "the sum of a table is not correct" }
 }
 
 // The defect of the structure of the font `font`, or "".
@@ -255,20 +255,20 @@ function defect(font: [u8]): string {
   if table(font, "head").len() > 0 && sum32(font, 0, font.len()) != 0xb1b0afbau32 {
     return "the sum of the font is not correct";
   }
-  return "";
+  ""
 }
 
 // The result of the file `file`: the length and the defect of its font, or
 // the message of the error.
 function result_of(file: [u8], limit: i32): string {
-  return match woff.decode_with_limit(file, limit) {
+  match woff.decode_with_limit(file, limit) {
     Ok(font) => "ok " + font.len().to_string() + " " + defect(font),
     Err(e) => e.message(),
-  };
+  }
 }
 
 function shown(file: [u8]): string {
-  return result_of(file, woff.LIMIT);
+  result_of(file, woff.LIMIT)
 }
 
 // The font of `file`, which is a correct file.
@@ -289,16 +289,16 @@ function head(long: bool): u8[] {
   let out: u8[] = [];
   out = b32(b32(b32(b32(out, 0x00010000u32), 0x00010000u32), 0x12345678u32), 0x5f0f3cf5u32);
   out = out.concat(pattern(34, 3));
-  return b16(b16(out, if long { 1 } else { 0 }), 0);
+  b16(b16(out, if long { 1 } else { 0 }), 0)
 }
 
 // `data` with zeros in the place of the checksum of the font.
 function no_sum(data: [u8]): string {
-  return hex.encode(part_of(data, 0, 8)) + "00000000" + hex.encode(part_of(data, 12, data.len()));
+  hex.encode(part_of(data, 0, 8)) + "00000000" + hex.encode(part_of(data, 12, data.len()))
 }
 
 function four_parts(): Part[] {
-  return [Part { tag: "name", data: "a name.".bytes() }, Part { tag: "head", data: head(false) }, Part { tag: "cmap", data: pattern(600, 1) }, Part { tag: "OS/2", data: pattern(5, 9) }];
+  [Part { tag: "name", data: "a name.".bytes() }, Part { tag: "head", data: head(false) }, Part { tag: "cmap", data: pattern(600, 1) }, Part { tag: "OS/2", data: pattern(5, 9) }]
 }
 
 function test_woff(): test.TestOutcome {
@@ -307,7 +307,7 @@ function test_woff(): test.TestOutcome {
   let packed = woff_file(0x4f54544fu32, parts, 6);
   let font = font_of(packed);
   let no_head = woff_file(0x00010000u32, [parts[0], parts[2]], 6);
-  return all_of([
+  all_of([
     test.assert_true(woff.is_woff(packed)),
     test.assert_false(woff.is_woff(font)),
     test.assert_lt(packed.len(), stored.len()),
@@ -319,7 +319,7 @@ function test_woff(): test.TestOutcome {
     test.assert_eq(hex.encode(table(font, "cmap")), hex.encode(parts[2].data)),
     test.assert_eq(hex.encode(table(font, "OS/2")), hex.encode(parts[3].data)),
     test.assert_eq(shown(no_head), "ok 652 "),
-  ]);
+  ])
 }
 
 function test_woff2(): test.TestOutcome {
@@ -329,7 +329,7 @@ function test_woff2(): test.TestOutcome {
   let other = pattern(9, 60);
   let file = woff2_file(0x00010000u32, [plain("name", parts[0].data), plain("head", parts[1].data), plain("glyf", glyf), plain("loca", loca), plain("cmap", parts[2].data), plain("TEST", other)]);
   let font = font_of(file);
-  return all_of([
+  all_of([
     test.assert_true(woff.is_woff(file)),
     test.assert_eq(defect(font), ""),
     test.assert_eq(hex.encode(part_of(font, 0, 12)), "000100000006004000020020"),
@@ -339,7 +339,7 @@ function test_woff2(): test.TestOutcome {
     test.assert_eq(hex.encode(table(font, "loca")), hex.encode(loca)),
     test.assert_eq(hex.encode(table(font, "cmap")), hex.encode(parts[2].data)),
     test.assert_eq(hex.encode(table(font, "TEST")), hex.encode(other)),
-  ]);
+  ])
 }
 
 // Each tag with a number gives its table. The table of the tag number `i`
@@ -356,7 +356,7 @@ function test_tags(): test.TestOutcome {
       return test.fail("the tag " + tags[i] + " does not give its table");
     }
   }
-  return all_of([test.assert_eq(tags.len(), 63), test.assert_eq(r16(font, 4), 63), test.assert_eq(defect(font), "")]);
+  all_of([test.assert_eq(tags.len(), 63), test.assert_eq(r16(font, 4), 63), test.assert_eq(defect(font), "")])
 }
 
 struct Pt { x: i32, y: i32, on: bool }
@@ -369,15 +369,15 @@ struct Pt { x: i32, y: i32, on: bool }
 struct Glyph { ends: i32[], points: Pt[], parts: u8[], code: u8[], box: i32[], overlap: bool, wide: i32 }
 
 function no_glyph(): Glyph {
-  return Glyph { ends: [], points: [], parts: [], code: [], box: [], overlap: false, wide: 0 };
+  Glyph { ends: [], points: [], parts: [], code: [], box: [], overlap: false, wide: 0 }
 }
 
 function simple(ends: i32[], points: Pt[], code: u8[]): Glyph {
-  return Glyph { ...no_glyph(), ends: ends, points: points, code: code };
+  Glyph { ...no_glyph(), ends: ends, points: points, code: code }
 }
 
 function composite(parts: u8[], code: u8[], box: i32[]): Glyph {
-  return Glyph { ...no_glyph(), parts: parts, code: code, box: box };
+  Glyph { ...no_glyph(), parts: parts, code: code, box: box }
 }
 
 // `out` with the number `v` in the 255UInt16 form.
@@ -391,11 +391,11 @@ function u255(own out: u8[], v: i32): u8[] {
   if v < 762 {
     return out.append(254u8).append((v - 506) as u8);
   }
-  return b16(out.append(253u8), v);
+  b16(out.append(253u8), v)
 }
 
 function abs(v: i32): i32 {
-  return if v < 0 { -v } else { v };
+  if v < 0 { -v } else { v }
 }
 
 // The flag of a point, and then the bytes of its coordinates.
@@ -424,12 +424,12 @@ function triplet(dx: i32, dy: i32, on: bool, wide: i32): u8[] {
   if ax < 769 && ay < 769 {
     return [(curve + 84 + 12 * ((ax - 1 & 0x300) >> 8) + ((ay - 1 & 0x300) >> 6) + signs) as u8, (ax - 1) as u8, (ay - 1) as u8];
   }
-  return [(curve + 120 + signs) as u8, (ax >> 4) as u8, ((ax & 15) << 4 | ay >> 8) as u8, ay as u8];
+  [(curve + 120 + signs) as u8, (ax >> 4) as u8, ((ax & 15) << 4 | ay >> 8) as u8, ay as u8]
 }
 
 // `bits` with the bit number `index` set.
 function with_bit(own bits: u8[], index: i32): u8[] {
-  return bits.with(index >> 3, bits[index >> 3] | (0x80 >> (index & 7)) as u8);
+  bits.with(index >> 3, bits[index >> 3] | (0x80 >> (index & 7)) as u8)
 }
 
 // The streams of a `glyf` table with the transform.
@@ -457,7 +457,7 @@ function with_simple(own s: Packed, g: Glyph): Packed {
     x = p.x;
     y = p.y;
   }
-  return Packed { contours: contours, counts: counts, flags: flags, data: u255(data, g.code.len()), composites: s.composites, boxes: s.boxes, code: s.code.concat(g.code) };
+  Packed { contours: contours, counts: counts, flags: flags, data: u255(data, g.code.len()), composites: s.composites, boxes: s.boxes, code: s.code.concat(g.code) }
 }
 
 // `s` with the composite glyph `g`.
@@ -466,7 +466,7 @@ function with_composite(own s: Packed, g: Glyph): Packed {
   if g.code.len() > 0 {
     data = u255(data, g.code.len());
   }
-  return Packed { contours: b16(s.contours, -1), counts: s.counts, flags: s.flags, data: data, composites: s.composites.concat(g.parts), boxes: s.boxes, code: s.code.concat(g.code) };
+  Packed { contours: b16(s.contours, -1), counts: s.counts, flags: s.flags, data: data, composites: s.composites.concat(g.parts), boxes: s.boxes, code: s.code.concat(g.code) }
 }
 
 // `s` with the glyph `g`.
@@ -482,7 +482,7 @@ function with_glyph(own s: Packed, g: Glyph): Packed {
   if g.ends.len() > 0 {
     return with_simple(next, g);
   }
-  return Packed { contours: b16(next.contours, 0), counts: next.counts, flags: next.flags, data: next.data, composites: next.composites, boxes: next.boxes, code: next.code };
+  Packed { contours: b16(next.contours, 0), counts: next.counts, flags: next.flags, data: next.data, composites: next.composites, boxes: next.boxes, code: next.code }
 }
 
 // The `glyf` table of `glyphs` with the transform.
@@ -508,20 +508,20 @@ function packed_glyphs(glyphs: Glyph[], long: bool): u8[] {
     out = b32(out, size as u32);
   }
   out = out.concat(s.contours).concat(s.counts).concat(s.flags).concat(s.data).concat(s.composites).concat(boxes).concat(s.code);
-  return if any { out.concat(overlap) } else { out };
+  if any { out.concat(overlap) } else { out }
 }
 
 // The entries of the two glyph tables of `glyphs` with the transform.
 function glyph_entries(glyphs: Glyph[], long: bool): Entry[] {
   let packed = packed_glyphs(glyphs, long);
   let width = if long { 4 } else { 2 };
-  return [Entry { tag: "glyf", form: 0, full: packed.len(), data: packed }, Entry { tag: "loca", form: 0, full: (glyphs.len() + 1) * width, data: [] }];
+  [Entry { tag: "glyf", form: 0, full: packed.len(), data: packed }, Entry { tag: "loca", form: 0, full: (glyphs.len() + 1) * width, data: [] }]
 }
 
 // The font of a WOFF2 file with the glyphs `glyphs`.
 function glyph_font(glyphs: Glyph[], long: bool): u8[] {
   let pair = glyph_entries(glyphs, long);
-  return font_of(woff2_file(0x00010000u32, [plain("head", head(long)), pair[0], pair[1]]));
+  font_of(woff2_file(0x00010000u32, [plain("head", head(long)), pair[0], pair[1]]))
 }
 
 // The bytes of the glyph number `index` of the font `font`.
@@ -531,7 +531,7 @@ function glyph_bytes(font: [u8], index: i32): u8[] {
   if r16(table(font, "head"), 50) != 0 {
     return part_of(glyf, r32(loca, 4 * index) as i32, r32(loca, 4 * index + 4) as i32);
   }
-  return part_of(glyf, 2 * r16(loca, 2 * index), 2 * r16(loca, 2 * index + 2));
+  part_of(glyf, 2 * r16(loca, 2 * index), 2 * r16(loca, 2 * index + 2))
 }
 
 // The flags of the `total` points of a simple glyph, from `p` of `g`. The
@@ -550,7 +550,7 @@ function read_flags(g: [u8], p: i32, total: i32): i32[] {
       at += 1;
     }
   }
-  return flags.append(at);
+  flags.append(at)
 }
 
 // The steps of the points with the flags `flags`, from `p` of `g`. `short`
@@ -571,7 +571,7 @@ function read_steps(g: [u8], p: i32, flags: i32[], total: i32, short: i32, same:
       at += 2;
     }
   }
-  return steps.append(at);
+  steps.append(at)
 }
 
 // The text of the simple glyph in `g`: its bounding box, the end of each
@@ -597,15 +597,15 @@ function simple_text(g: [u8]): string {
     y += ys[i];
     out = out + " " + x.to_string() + "," + y.to_string() + (if (flags[i] & 1) != 0 { "" } else { "c" }) + (if (flags[i] & 0x40) != 0 { "o" } else { "" });
   }
-  return out + " code " + hex.encode(code) + (if (ys[total] + 3 & -4) == g.len() { "" } else { " and bytes with no use" });
+  out + " code " + hex.encode(code) + (if (ys[total] + 3 & -4) == g.len() { "" } else { " and bytes with no use" })
 }
 
 function min_of(a: i32, b: i32): i32 {
-  return if a < b { a } else { b };
+  if a < b { a } else { b }
 }
 
 function max_of(a: i32, b: i32): i32 {
-  return if a > b { a } else { b };
+  if a > b { a } else { b }
 }
 
 // The bounding box of the simple glyph `g`.
@@ -617,7 +617,7 @@ function box_of(g: Glyph): i32[] {
   for p in g.points {
     box = [min_of(box[0], p.x), min_of(box[1], p.y), max_of(box[2], p.x), max_of(box[3], p.y)];
   }
-  return box;
+  box
 }
 
 // The text that `simple_text` gives for the glyph `g`.
@@ -632,7 +632,7 @@ function wanted_text(g: Glyph): string {
     let p = g.points[i];
     out = out + " " + p.x.to_string() + "," + p.y.to_string() + (if p.on { "" } else { "c" }) + (if g.overlap && i == 0 { "o" } else { "" });
   }
-  return out + " code " + hex.encode(g.code);
+  out + " code " + hex.encode(g.code)
 }
 
 // The bytes of the composite glyph `g` in a `glyf` table.
@@ -648,7 +648,7 @@ function composite_bytes(g: Glyph): u8[] {
   while (out.len() & 3) != 0 {
     out = out.append(0u8);
   }
-  return out;
+  out
 }
 
 // Does the glyph number `index` of `font` have the content of `g`?
@@ -660,7 +660,7 @@ function check_glyph(font: [u8], index: i32, g: Glyph): test.TestOutcome {
   if g.ends.len() == 0 {
     return test.assert_eq(bytes.len(), 0);
   }
-  return test.assert_eq(simple_text(bytes), wanted_text(g));
+  test.assert_eq(simple_text(bytes), wanted_text(g))
 }
 
 // Does the font of each form of the tables of `glyphs` have the glyphs?
@@ -677,15 +677,15 @@ function check_glyphs(glyphs: Glyph[]): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function on(x: i32, y: i32): Pt {
-  return Pt { x: x, y: y, on: true };
+  Pt { x: x, y: y, on: true }
 }
 
 function off(x: i32, y: i32): Pt {
-  return Pt { x: x, y: y, on: false };
+  Pt { x: x, y: y, on: false }
 }
 
 // The bytes of two glyphs, from the format of the `glyf` table.
@@ -693,13 +693,13 @@ function test_bytes(): test.TestOutcome {
   let first = simple([3], [on(10, 20), on(110, 20), off(110, 220), on(10, 220)], [0xb0u8, 0x01u8]);
   let second = simple([3], [on(1, 1), on(2, 2), on(3, 3), on(4, 4)], []);
   let font = glyph_font([no_glyph(), first, second], false);
-  return all_of([
+  all_of([
     test.assert_eq(defect(font), ""),
     test.assert_eq(hex.encode(glyph_bytes(font, 1)), "0001000a0014006e00dc00030002b001373334230a646414c8000000"),
     test.assert_eq(hex.encode(glyph_bytes(font, 2)), "000100010001000400040003" + "0000" + "3f03" + "01010101" + "01010101"),
     test.assert_eq(hex.encode(table(font, "loca")), "00000000000e001a"),
     test.assert_eq(table(font, "glyf").len(), 52),
-  ]);
+  ])
 }
 
 // Points that go from `from` with the steps `steps`: x and then y for each
@@ -713,7 +713,7 @@ function path(steps: i32[]): Pt[] {
     y += steps[2 * i + 1];
     points = points.append(Pt { x: x, y: y, on: i % 3 != 2 });
   }
-  return points;
+  points
 }
 
 // Each form of the coordinates of a point, with each sign.
@@ -725,7 +725,7 @@ function test_points(): test.TestOutcome {
     glyphs = glyphs.append(Glyph { ...simple([small.len() - 1], small, []), wide: wide });
     glyphs = glyphs.append(Glyph { ...simple([2, large.len() - 1], large, [1u8]), wide: wide });
   }
-  return check_glyphs(glyphs);
+  check_glyphs(glyphs)
 }
 
 // A contour with `count` points on a line.
@@ -734,12 +734,12 @@ function line(count: i32): Pt[] {
   for i in 0..count {
     points = points.append(on(i, 2 * i));
   }
-  return points;
+  points
 }
 
 // A component with the flags `flags` and `extra` more bytes.
 function component(flags: i32, extra: i32): u8[] {
-  return b16(b16([], flags), 7).concat(pattern(extra, flags));
+  b16(b16([], flags), 7).concat(pattern(extra, flags))
 }
 
 // Glyphs with no outline, bounding boxes, instructions, many points,
@@ -748,7 +748,7 @@ function test_shapes(): test.TestOutcome {
   let square = [on(0, 0), on(100, 0), off(100, 100), on(0, 100)];
   let parts = component(0x21, 4).concat(component(0x28, 4)).concat(component(0x60, 6)).concat(component(0xa1, 12)).concat(component(0x0100, 2));
   let two = line(300).concat(line(510));
-  return check_glyphs([
+  check_glyphs([
     no_glyph(),
     Glyph { ...simple([3], square, []), box: [-1, -2, 300, 400] },
     simple([0, 2, 3], square, pattern(300, 1)),
@@ -761,7 +761,7 @@ function test_shapes(): test.TestOutcome {
     simple([299, 809], two, []),
     simple([799], line(800), []),
     no_glyph(),
-  ]);
+  ])
 }
 
 // The `hmtx` table of the font of the glyphs `glyphs` and the `hmtx` table
@@ -770,34 +770,34 @@ function hmtx_of(glyphs: Glyph[], data: u8[]): string {
   let pair = glyph_entries(glyphs, false);
   let hhea = b16(zeros(34), 2);
   let file = woff2_file(0x00010000u32, [plain("head", head(false)), plain("hhea", hhea), Entry { tag: "hmtx", form: 1, full: 12, data: data }, pair[0], pair[1]]);
-  return match woff.decode(file) {
+  match woff.decode(file) {
     Ok(font) => hex.encode(table(font, "hmtx")) + defect(font),
     Err(e) => e.message(),
-  };
+  }
 }
 
 function test_hmtx(): test.TestOutcome {
   let glyphs = [no_glyph(), simple([1], [on(10, 0), on(20, 5)], []), simple([1], [on(3, 0), on(-7, 5)], []), simple([1], [on(3, 0), on(9, 5)], [])];
   let advances = b16(b16([], 500), 600);
-  return all_of([
+  all_of([
     test.assert_eq(hmtx_of(glyphs, [3u8].concat(advances)), "01f400000258000a" + "fff90003"),
     test.assert_eq(hmtx_of(glyphs, b16(b16([1u8].concat(advances), 11), 12)), "01f400000258000a" + "000b000c"),
     test.assert_eq(hmtx_of(glyphs, b16(b16([2u8].concat(advances), 21), 22)), "01f4001502580016" + "fff90003"),
     test.assert_eq(hmtx_of(glyphs, [0u8].concat(advances)), "woff: the hmtx table is not correct at byte 90"),
     test.assert_eq(hmtx_of(glyphs, [7u8].concat(advances)), "woff: the hmtx table is not correct at byte 90"),
     test.assert_eq(hmtx_of(glyphs, [3u8, 1u8, 244u8]), "woff: the hmtx table is not correct at byte 90"),
-  ]);
+  ])
 }
 
 // `file` with the byte `v` at `at`.
 function damaged(file: u8[], at: i32, v: i32): u8[] {
-  return file.with(at, v as u8);
+  file.with(at, v as u8)
 }
 
 // A WOFF2 file with the glyphs `glyphs`, and the other tables `more`.
 function glyph_file(glyphs: Glyph[], more: Entry[]): u8[] {
   let pair = glyph_entries(glyphs, false);
-  return woff2_file(0x00010000u32, [plain("head", head(false)), pair[0], pair[1]].concat(more));
+  woff2_file(0x00010000u32, [plain("head", head(false)), pair[0], pair[1]].concat(more))
 }
 
 function test_refusals(): test.TestOutcome {
@@ -805,7 +805,7 @@ function test_refusals(): test.TestOutcome {
   let file = woff_file(0x00010000u32, parts, 6);
   let twice = woff_file(0x00010000u32, [parts[0], parts[2], parts[0]], -1);
   let short_head = woff_file(0x00010000u32, [Part { tag: "head", data: pattern(8, 1) }], -1);
-  return all_of([
+  all_of([
     test.assert_eq(shown("not a font file".bytes()), "woff: the file is not a WOFF file at byte 0"),
     test.assert_eq(shown([]), "woff: the file is not a WOFF file at byte 0"),
     test.assert_eq(shown(part_of(file, 0, 40)), "woff: the file does not have the length of its header at byte 8"),
@@ -819,7 +819,7 @@ function test_refusals(): test.TestOutcome {
     test.assert_eq(shown(damaged(file, 135, 255)), "woff: the compressed data of a table is not correct at byte 132"),
     test.assert_eq(shown(twice), "woff: two tables have the same tag at byte 44"),
     test.assert_eq(shown(short_head), "woff: the head table is too short at byte 28"),
-  ]);
+  ])
 }
 
 function test_refusals2(): test.TestOutcome {
@@ -828,7 +828,7 @@ function test_refusals2(): test.TestOutcome {
   let file = woff2_file(0x00010000u32, entries);
   let data = parts[0].data.concat(parts[2].data);
   let two = directory_of(entries);
-  return all_of([
+  all_of([
     test.assert_eq(shown(file), "ok 652 "),
     test.assert_eq(shown(part_of(file, 0, 44)), "woff: the file does not have the length of its header at byte 8"),
     test.assert_eq(shown(woff2_file(0x74746366u32, entries)), "woff: the file is a font collection, which the module does not read at byte 4"),
@@ -848,12 +848,12 @@ function test_refusals2(): test.TestOutcome {
     test.assert_eq(shown(damaged(file, 23, 255)), "woff: the compressed data is not in the file at byte 20"),
     test.assert_eq(shown(woff2_file(0x00010000u32, [entries[0], entries[1], entries[0]])), "woff: two tables have the same tag at byte 48"),
     test.assert_eq(shown(woff2_file(0x00010000u32, [plain("head", pattern(8, 1))])), "woff: the head table is too short at byte 28"),
-  ]);
+  ])
 }
 
 // The result of a file with the two glyph tables `glyf` and `loca`.
 function pair_result(glyf: Entry, loca: Entry): string {
-  return shown(woff2_file(0x00010000u32, [plain("head", head(false)), glyf, loca]));
+  shown(woff2_file(0x00010000u32, [plain("head", head(false)), glyf, loca]))
 }
 
 // The `glyf` table with the transform that has `count` glyphs and the
@@ -866,11 +866,11 @@ function raw_glyphs(count: i32, streams: u8[][]): Entry {
   for s in streams {
     out = out.concat(s);
   }
-  return Entry { tag: "glyf", form: 0, full: out.len(), data: out };
+  Entry { tag: "glyf", form: 0, full: out.len(), data: out }
 }
 
 function loca_for(count: i32): Entry {
-  return Entry { tag: "loca", form: 0, full: 2 * count + 2, data: [] };
+  Entry { tag: "loca", form: 0, full: 2 * count + 2, data: [] }
 }
 
 function test_glyph_refusals(): test.TestOutcome {
@@ -880,7 +880,7 @@ function test_glyph_refusals(): test.TestOutcome {
   let one_box = [0x80u8, 0u8, 0u8, 0u8].concat(zeros(8));
   // One glyph with no outline.
   let none = raw_glyphs(1, [b16([], 0), [], [], [], [], no_box, []]);
-  return all_of([
+  all_of([
     test.assert_eq(pair_result(pair[0], pair[1]), "ok 148 "),
     test.assert_eq(shown(woff2_file(0x00010000u32, [pair[0]])), "woff: the glyf table and the loca table do not have the same transform at byte 0"),
     test.assert_eq(pair_result(pair[0], plain("loca", zeros(6))), "woff: the glyf table and the loca table do not have the same transform at byte 0"),
@@ -905,7 +905,7 @@ function test_glyph_refusals(): test.TestOutcome {
     test.assert_eq(pair_result(raw_glyphs(1, [b16([], 1), [2u8], [1u8, 1u8], [0u8, 0u8, 3u8], [], no_box, [1u8, 2u8]]), loca_for(1)), "woff: a stream of the glyph table has no end at byte 54"),
     test.assert_eq(pair_result(raw_glyphs(1, [b16([], 1), [2u8], [1u8, 1u8], [0u8, 0u8, 2u8], [], no_box, [1u8, 2u8]]), loca_for(1)), "ok 140 "),
     test.assert_eq(pair_result(raw_glyphs(1, [b16([], 2), [253u8, 255u8, 255u8, 1u8], [], [], [], no_box, []]), loca_for(1)), "woff: a glyph has more than 65535 points at byte 54"),
-  ]);
+  ])
 }
 
 // Files that are made to cost much give an error, and a limit stops a font
@@ -924,7 +924,7 @@ function test_hostile(): test.TestOutcome {
   // 64 KiB of zeros is a small file.
   let zero_file = woff_file(0x00010000u32, [Part { tag: "cmap", data: zeros(65536) }], 6);
   let zero_file2 = woff2_file(0x00010000u32, [plain("cmap", zeros(65536))]);
-  return all_of([
+  all_of([
     test.assert_eq(result_of(file, 748), "ok 748 "),
     test.assert_eq(result_of(file, 747), "woff: the font is larger than the limit at byte 104"),
     test.assert_eq(result_of(file, -1), "woff: the font is larger than the limit at byte 44"),
@@ -944,7 +944,7 @@ function test_hostile(): test.TestOutcome {
     test.assert_lt(amplified.len(), 300),
     test.assert_eq(shown(amplified), "ok 36120 "),
     test.assert_eq(result_of(amplified, 16000), "woff: the font is larger than the limit at byte 54"),
-  ]);
+  ])
 }
 
 // A file gives a font with a correct structure, or an error, for any bytes.
@@ -961,7 +961,7 @@ function check_any(input: u8[]): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -980,5 +980,5 @@ function main(): i32 {
   let square = simple([3], [on(0, 0), on(100, 0), off(100, 100), on(0, 100)], [1u8, 2u8]);
   let seeds = [woff_file(0x00010000u32, four_parts(), 6), glyph_file([no_glyph(), square, composite(component(0x02, 2), [], [1, 2, 3, 4])], [plain("name", "a name.".bytes())])];
   r = r.fuzz("a file gives a result for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_any);
-  return r.finish();
+  r.finish()
 }

@@ -2,7 +2,7 @@ import "core/map";
 
 trait Named {
   function (self: Self) name(): string {
-    return "no name";
+    "no name"
   }
 }
 
@@ -23,70 +23,70 @@ struct Holder { item: dyn Count }
 
 impl Count for (string, i32) {
   function (self: (string, i32)) count(by: i32): i32 {
-    return by + self.0.len() + self.1;
+    by + self.0.len() + self.1
   }
   function start(): i32 {
-    return 10;
+    10
   }
 }
 
 impl Count for i32[] {
   function (self: i32[]) count(by: i32): i32 {
-    return by + self.len();
+    by + self.len()
   }
   function start(): i32 {
-    return 20;
+    20
   }
 }
 
 impl Count for i32 {
   function (self: i32) count(by: i32): i32 {
-    return by * self;
+    by * self
   }
   function start(): i32 {
-    return 30;
+    30
   }
 }
 
 impl Count for () {
   function (self: ()) count(by: i32): i32 {
-    return by;
+    by
   }
   function start(): i32 {
-    return 40;
+    40
   }
 }
 
 impl Count for Option[string] {
   function (self: Option[string]) count(by: i32): i32 {
-    return match self { Some(s) => by + s.len(), None => 0 - by };
+    match self { Some(s) => by + s.len(), None => 0 - by }
   }
   function start(): i32 {
-    return 50;
+    50
   }
 }
 
 impl Count for Map[string, i32] {
   function (self: Map[string, i32]) count(by: i32): i32 {
-    return by * self.len();
+    by * self.len()
   }
   function start(): i32 {
-    return 60;
+    60
   }
 }
 
 impl Count for Result[i32, string] {
   function (self: Result[i32, string]) count(by: i32): i32 {
-    return match self { Ok(n) => by + n, Err(e) => by - e.len() };
+    match self { Ok(n) => by + n, Err(e) => by - e.len() }
   }
   function start(): i32 {
-    return 70;
+    70
   }
 }
 
 impl Named for (string, i32) {
   function (self: (string, i32)) name(): string {
-    return self.0;
+    self.0
   }
 }
 
@@ -94,19 +94,19 @@ impl Named for i32[] {}
 
 impl Into[string] for (string, i32) {
   function (self: (string, i32)) into(): string {
-    return self.0 + "!";
+    self.0 + "!"
   }
 }
 
 impl Eat for (string, i32) {
   function (own self: (string, i32)) eat(): string {
-    return self.0;
+    self.0
   }
 }
 
 impl Eat for string[] {
   function (own self: string[]) eat(): string {
-    return self[0];
+    self[0]
   }
 }
 
@@ -119,11 +119,11 @@ function both(d: dyn Named + Count): () {
 }
 
 function erased[T: Count](v: T): dyn Count {
-  return v;
+  v
 }
 
 function total[T: Count](v: T): i32 {
-  return v.count(1) + T.start();
+  v.count(1) + T.start()
 }
 
 function main(): i32 {
@@ -178,5 +178,5 @@ function main(): i32 {
   show(sizes);
 
   print(f"{total((word, 1))} {total([1])} {total(2)} {total(())}");
-  return 0;
+  0
 }

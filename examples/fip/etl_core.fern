@@ -21,12 +21,12 @@ pub struct State {
 }
 
 pub function new_state(capacity: i32): State {
-  return State {
+  State {
     capacity: capacity, seen: 0i64, invalid: 0i64, filtered: 0i64,
     accepted: 0i64, refused: 0i64, total: 0i64, low: 16501, high: -1,
     histogram: __alloc_i64(16), output: __alloc_u8(capacity * 8), output_count: 0,
     scratch: Record { sensor: 0, quality: 0, value: 0 },
-  };
+  }
 }
 
 pub fip function reset(own s: State): State {
@@ -35,15 +35,15 @@ pub fip function reset(own s: State): State {
     s = State { ...s, histogram: s.histogram.with(i, 0i64) };
     i += 1;
   }
-  return State {
+  State {
     ...s, seen: 0i64, invalid: 0i64, filtered: 0i64,
     accepted: 0i64, refused: 0i64, total: 0i64, low: 16501, high: -1,
     output_count: 0,
-  };
+  }
 }
 
 pub fip function read16(data: u8[], at: i32): i32 {
-  return data[at] as i32 | data[at + 1] as i32 << 8;
+  data[at] as i32 | data[at + 1] as i32 << 8
 }
 
 pub fip function reading(data: u8[], at: i32): i32 {
@@ -51,11 +51,11 @@ pub fip function reading(data: u8[], at: i32): i32 {
   if value >= 32768 {
     return value - 65536;
   }
-  return value;
+  value
 }
 
 pub fip function valid(sensor: i32, quality: i32, value: i32): bool {
-  return sensor < 16 && quality < 4 && value >= -4000 && value <= 12500;
+  sensor < 16 && quality < 4 && value >= -4000 && value <= 12500
 }
 
 pub fip function bucket(value: i32): i32 {
@@ -63,14 +63,14 @@ pub fip function bucket(value: i32): i32 {
   if bin > 15 {
     return 15;
   }
-  return bin;
+  bin
 }
 
 pub fip function write32(own out: u8[], at: i32, value: i32): u8[] {
   out = out.with(at, (value & 255) as u8);
   out = out.with(at + 1, (value >> 8 & 255) as u8);
   out = out.with(at + 2, (value >> 16 & 255) as u8);
-  return out.with(at + 3, (value >> 24 & 255) as u8);
+  out.with(at + 3, (value >> 24 & 255) as u8)
 }
 
 pub fip function encode(own out: u8[], pos: i32, normalized: i32, data: u8[], at: i32): u8[] {
@@ -80,7 +80,7 @@ pub fip function encode(own out: u8[], pos: i32, normalized: i32, data: u8[], at
     out = out.with(pos + 4 + i, data[at + 4 + i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function dataset(records: i32): u8[] {
@@ -96,18 +96,18 @@ pub function dataset(records: i32): u8[] {
     data = data.with(at + 3, (value >> 8 & 255) as u8);
     data = write32(data, at + 4, i);
   }
-  return data;
+  data
 }
 
 pub fip function fits(s: State, data: u8[], offset: i32, count: i32): bool {
   if count < 0 || count > s.capacity || offset < 0 || offset > data.len() {
     return false;
   }
-  return count <= (data.len() - offset) / 8;
+  count <= (data.len() - offset) / 8
 }
 
 pub fip function refuse(own s: State): State {
-  return State { ...s, refused: s.refused + 1i64, output_count: 0 };
+  State { ...s, refused: s.refused + 1i64, output_count: 0 }
 }
 
 pub fip function apply(own s: State, data: u8[], at: i32, sensor: i32, quality: i32, value: i32): State {
@@ -132,14 +132,14 @@ pub fip function apply(own s: State, data: u8[], at: i32, sensor: i32, quality: 
   let pos = s.output_count;
   s = State { ...s, histogram: s.histogram.with(bin, hits) };
   s = State { ...s, output: encode(s.output, pos * 8, normalized, data, at) };
-  return State {
+  State {
     ...s, accepted: s.accepted + 1i64, total: s.total + normalized as i64,
     low: low, high: high, output_count: pos + 1,
-  };
+  }
 }
 
 pub fip function record(own s: State, data: u8[], at: i32): State {
-  return apply(s, data, at, data[at] as i32, data[at + 1] as i32, reading(data, at));
+  apply(s, data, at, data[at] as i32, data[at + 1] as i32, reading(data, at))
 }
 
 pub fip function process(own s: State, data: u8[], offset: i32, count: i32): State {
@@ -152,5 +152,5 @@ pub fip function process(own s: State, data: u8[], offset: i32, count: i32): Sta
     s = record(s, data, offset + i * 8);
     i += 1;
   }
-  return s;
+  s
 }

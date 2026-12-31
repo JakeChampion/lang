@@ -22,7 +22,7 @@ enum PqKey {
 }
 
 function q(s: string): string {
-  return text.quote(s.as_bytes());
+  text.quote(s.as_bytes())
 }
 
 // age's errorf of age-plugin-pq: the error, and the line that tells the user
@@ -30,31 +30,31 @@ function q(s: string): string {
 function fail(msg: string): i32 {
   eprint("age-plugin-pq: error: " + msg);
   eprint("age-plugin-pq: report unexpected or unhelpful errors at https://filippo.io/age/report");
-  return 1;
+  1
 }
 
 function recipient(data: u8[]): Result[PqKey, string] {
-  return match keys.parse_recipient(plugin.encode_recipient("pq", data)) {
+  match keys.parse_recipient(plugin.encode_recipient("pq", data)) {
     Ok(keys.HybridTo(public)) => Ok(Public(public)),
     Ok(_) => Err("not a hybrid recipient"),
     Err(why) => Err(why),
-  };
+  }
 }
 
 function identity(data: u8[]): Result[PqKey, string] {
-  return match keys.hybrid_line(bech32.encode("AGE-SECRET-KEY-PQ-", data).as_bytes()) {
+  match keys.hybrid_line(bech32.encode("AGE-SECRET-KEY-PQ-", data).as_bytes()) {
     Ok(keys.HybridId(k)) => Ok(Secret(k)),
     Ok(_) => Err("not a hybrid identity"),
     Err(why) => Err(why),
-  };
+  }
 }
 
 function identity_as_recipient(data: u8[]): Result[PqKey, string] {
-  return match identity(data) {
+  match identity(data) {
     Ok(Secret(k)) => Ok(Public(k.public_key)),
     Ok(other) => Ok(other),
     Err(why) => Err(why),
-  };
+  }
 }
 
 function wrap(own s: pluginserver.Session, k: PqKey, file_key: u8[]): (pluginserver.Session, Result[pluginserver.Wrapped, string]) {
@@ -64,10 +64,10 @@ function wrap(own s: pluginserver.Session, k: PqKey, file_key: u8[]): (pluginser
   };
   let randomness = rand.bytes(64);
   __ct_secret(randomness);
-  return match format.wrap_hybrid(file_key, public, randomness) {
+  match format.wrap_hybrid(file_key, public, randomness) {
     Ok(st) => (s, Ok(pluginserver.Wrapped { stanzas: [st], labels: ["postquantum"] })),
     Err(why) => (s, Err(why)),
-  };
+  }
 }
 
 // age's HybridIdentity.Unwrap: the first stanza that the key opens.
@@ -84,7 +84,7 @@ function unwrap(own s: pluginserver.Session, k: PqKey, stanzas: format.Stanza[])
       }
     }
   }
-  return (s, format.Incorrect);
+  (s, format.Incorrect)
 }
 
 struct Opts { identity: bool, output: string }
@@ -97,7 +97,7 @@ function options(flags: goflag.Flag[]): Opts {
       goflag.ValueFlag(name, v) => if name == "o" || name == "output" { Opts { ...o, output: v } } else { o },
     };
   }
-  return o;
+  o
 }
 
 // age-plugin-pq's convert: an AGE-PLUGIN-PQ-1... line for each hybrid
@@ -129,7 +129,7 @@ function convert(content: [u8]): Result[string, string] {
     };
     out += plugin.encode_identity("pq", seed) + "\n";
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // age-plugin-pq -identity.
@@ -182,7 +182,7 @@ function identity_mode(o: Opts, rest: string[]): i32 {
   if o.output.len() > 0 {
     let _ = out.close();
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -208,5 +208,5 @@ function main(): i32 {
     return identity_mode(o, rest);
   }
   let h = pluginserver.Handlers { name: "pq", recipient: Some(recipient), identity_as_recipient: Some(identity_as_recipient), identity: Some(identity), wrap: wrap, unwrap: unwrap };
-  return pluginserver.serve(h, machine);
+  pluginserver.serve(h, machine)
 }

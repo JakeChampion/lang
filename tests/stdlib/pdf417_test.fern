@@ -15,7 +15,7 @@ import "std/test";
 struct Vector { name: string, width: i32, modules: string, data: string, exact: bool }
 
 function vectors(): Vector[] {
-  return [
+  [
     Vector { name: "text", width: 103, modules: "1ff547d5f350c1ed70f5787f453fea8fd477461363c9ea40fe8a7fd51d5f8870b54f03a8fdfd14ffaa35e7dc9bc8632579e3fa29ff5475c3269f99708f5ce7f453fea8f5e84e21a1ed9d7d0fe8a7fd51d3bef3ac626e34ef1fd14ffaa3e96105e4b47e57ee3fa29", data: "4665726e2032303236", exact: true },
     Vector { name: "text and punctuation", width: 103, modules: "ffaa3eaf9a830f64e7abc3fa29ff547a843d1b164fcf5207f453fea8eafc71f5a7da150f0fe8a7fd51af3ecec244282bcf1fd14ffaa35c114fdcb7c27ae73fa29ff547af43f5cdcbf6f5f67f453fea8e9df66902460da778fe8a7fd51fa5cedc27c85abf71fd14ffaa34df978d8d09f7d3a3fa29", data: "48656c6c6f2c20576f726c6421", exact: true },
     Vector { name: "punctuation shifts", width: 103, modules: "ffaa3eaf9a830af787abc3fa29ff547a843cd8902f2f5207f453fea8eafc513c3b8bd50f0fe8a7fd51af3ee18b65182bcf1fd14ffaa35c11eee4bf587ae73fa29ff547af43389d937ef5f67f453fea8e9df4e1d366c1a778fe8a7fd51fa5cec395dfa2bf71fd14ffaa34df939de8e6e7d3a3fa29", data: "412e422c433a442d452f46", exact: true },
@@ -30,11 +30,11 @@ function vectors(): Vector[] {
     Vector { name: "9 bytes", width: 120, modules: "1ff547d5f3ade18e328e747d5f3fa29ff547d4637eb9fab8b9bf7a903fa29ff5454f0289e1e9e8efca6a3e3fa29ff546bcfba8e1a860f53c6bcfbfa29ff546b842fd6147eecbe77ae73fa29ff547d7b2388d619e86877af0bfa29ff5474efb0c29f7acb30874efbfa29", data: "010203040506070804", exact: false },
     Vector { name: "long text", width: 137, modules: "3fea8f53c690c3851d6e60ef1a75383fa29ff547d46223edf498e10d62743f539fd14ffaa353e19ece8f446e13b3ed9a8f8fe8a7fd51f5fac3286177aee818298afbe7f453fea8d708641cba30982e8d71075c63fa29ff547af227da1897c874647a43d785fd14ffaa34e7913b8c4136b8f3082d4e70fe8a7fd51e940fab0771eb8269a1c8afce7f453fea8a67c5e63253c18f26c717531f3fa29ff5451dc2861920848c614630a8c19fd14ffaa34e2137c8bf585fac2fd61d398fe8a7fd51443c9e634847ac239bd0ca37c7f453fea8a0a069063ea7d1208bde850e3bfa29", data: "54686520717569636b2062726f776e20666f78204a554d5053206f766572203133206c617a7920646f67733b2031303025206f66207468656d20287265616c6c79292e", exact: false },
     Vector { name: "bytes and text, level 3", width: 171, modules: "1ff546a30342618e328e744108bd4f185b8fa9f7f453fea8f504609d2df418cf2fca74fa736f11f518fe8a7fd5151e0ccbc6c27bb7e931bcd33f4b3e2a0f1fd14ffaa3d2f171c2e4cf6c9032dc10c6486e674b83fa29ff546b81311d190e8d3cc790a3c2d9e890d7087f453fea8f5e24c43b9d3d38869c16657c2c2e1ebe6fe8a7fd51a71ec84374473acf108d899c3766729c71fd14ffaa3e931fadef9137882b41c99390f30d7a503fa29ff547e98afbdd0794e27d5ce7bd7a13c28a77e7f453fea8a39c611bb43712048f28f50c1b0c45a3bcfe8a7fd51a704bf586479be59dd0c2f43678c6b4e21fd14ffaa3f469e9f68f145c262ec71df92fc8d518fbfa29ff547417364219338d26041142c641a460d0587f453fea8e8d05d7c223ed43ec90f26bd83e59de888fe8a7fd51411e9eee484f27e75a8f89f9d751fb2be1fd14ffaa396f18684a30c6477a9ce1e726d73c65b83fa29ff5451f1bec91c674b7e35dbf340e57eb0a3c17f453fea8f2f463e4b1f25bc4cb6784e11a66f1e5f6fe8a7fd51da18f7d9666621b99cb3cd90449b036841fd14ffaa3d049be5e9fb77a213918543c2e87650fb3fa29", data: "02c98bd981f680e39487d1e281c394dac182d5eb9b302f242c2a332d2c382a0d34342c3d2d2c2f382b0d342639352636322f302d3d332d09382c30230d2a252536242638252a3dd08899484d4e44426f92c44f4d574852465846545a322f776f776d70373834383137323138534b42424c534a554947474f43424c485257554906076d64636a666364787a617a6c6d797a6c68737767", exact: false },
-  ];
+  ]
 }
 
 function nibble(c: u8): i32 {
-  return if c >= 97u8 { c as i32 - 87 } else { c as i32 - 48 };
+  if c >= 97u8 { c as i32 - 87 } else { c as i32 - 48 }
 }
 
 // The modules of a vector: the bits after the first bit that is 1.
@@ -51,7 +51,7 @@ function modules_of(v: Vector): bool[] {
       started = started || bit;
     }
   }
-  return out;
+  out
 }
 
 // What a symbol holds, as text: the data in hexadecimal, the ECI of each
@@ -73,20 +73,20 @@ function shown(got: Result[pdf417.Reading, pdf417.Pdf417Error]): string {
     }
     out += if a.last { " last" } else { "" };
   }
-  return out;
+  out
 }
 
 // What the symbol of the data codewords `words` holds.
 function of_words(words: i32[]): string {
-  return match pdf417.encode_codewords(words, pdf417.options()) {
+  match pdf417.encode_codewords(words, pdf417.options()) {
     Ok(c) => shown(c.read()),
     Err(e) => e.to_string(),
-  };
+  }
 }
 
 // The data codewords of the text `text`, with a space between them.
 function words_of(text: string): string {
-  return joined(pdf417.codewords(text.as_bytes()));
+  joined(pdf417.codewords(text.as_bytes()))
 }
 
 function joined(words: i32[]): string {
@@ -94,7 +94,7 @@ function joined(words: i32[]): string {
   for i in 0..words.len() {
     out += (if i > 0 { " " } else { "" }) + words[i].to_string();
   }
-  return out;
+  out
 }
 
 function all_of(got: string[], want: string[]): test.TestOutcome {
@@ -103,7 +103,7 @@ function all_of(got: string[], want: string[]): test.TestOutcome {
       return test.fail("case " + i.to_string() + ": got " + (if i < got.len() { got[i] } else { "nothing" }) + ", want " + want[i]);
     }
   }
-  return test.assert_eq(got.len(), want.len());
+  test.assert_eq(got.len(), want.len())
 }
 
 // `n` bytes with the value `b`.
@@ -112,7 +112,7 @@ function fill(n: i32, b: u8): u8[] {
   for i in 0..n {
     out = out.with(i, b);
   }
-  return out;
+  out
 }
 
 function digits(n: i32): u8[] {
@@ -120,16 +120,16 @@ function digits(n: i32): u8[] {
   for i in 0..n {
     out = out.with(i, (48 + i * 7 % 10) as u8);
   }
-  return out;
+  out
 }
 
 // The shape of the symbol of `data`, and "ok" when the symbol holds the
 // data.
 function symbol_of(data: [u8], o: pdf417.Options): string {
-  return match pdf417.encode_with(data, o) {
+  match pdf417.encode_with(data, o) {
     Ok(c) => f"{c.cols} by {c.rows}, level {c.level}, " + (if shown(c.read()) == hex.encode(data) { "ok" } else { shown(c.read()) }),
     Err(e) => e.to_string(),
-  };
+  }
 }
 
 function test_reference(): test.TestOutcome {
@@ -142,7 +142,7 @@ function test_reference(): test.TestOutcome {
       return test.fail(f"{v.name}: got {got}");
     }
   }
-  return test.assert_eq(vectors().len(), 14);
+  test.assert_eq(vectors().len(), 14)
 }
 
 // The symbol of `encode` has each module of the reference: the start
@@ -164,7 +164,7 @@ function test_writes_the_reference(): test.TestOutcome {
       count += 1;
     }
   }
-  return test.assert_eq(count, 5);
+  test.assert_eq(count, 5)
 }
 
 function test_each_symbol(): test.TestOutcome {
@@ -179,7 +179,7 @@ function test_each_symbol(): test.TestOutcome {
       return test.fail(f"{v.name}: got " + shown(c.read()));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The widths of the 4 bars and the 4 spaces of the pattern `bits`, or an
@@ -198,7 +198,7 @@ function runs(bits: i32): i32[] {
     }
     out = out.with(out.len() - 1, out[out.len() - 1] + 1);
   }
-  return out;
+  out
 }
 
 // Each pattern has 4 bars and 4 spaces of 1 to 6 modules. The widths of
@@ -225,7 +225,7 @@ function test_patterns(): test.TestOutcome {
       }
     }
   }
-  return all_of([pdf417.codeword_of(0, 0).to_string(), pdf417.codeword_of(2, 0x1ffff).to_string(), pdf417.codeword_of(1, pdf417.START).to_string()], ["-1", "-1", "-1"]);
+  all_of([pdf417.codeword_of(0, 0).to_string(), pdf417.codeword_of(2, 0x1ffff).to_string(), pdf417.codeword_of(1, pdf417.START).to_string()], ["-1", "-1", "-1"])
 }
 
 // The example of the standard: a symbol of 3 rows and 3 data columns at
@@ -238,7 +238,7 @@ function test_indicators(): test.TestOutcome {
   }
   let (left, right) = pdf417.indicators(89, 90, 10, 8);
   got = got.append(f"{left} {right}");
-  return all_of(got, ["0 2", "5 0", "2 5", "879 896"]);
+  all_of(got, ["0 2", "5 0", "2 5", "879 896"])
 }
 
 // The bits of the `count` modules of the row `row` from the column `x`.
@@ -247,7 +247,7 @@ function bits_at(c: pdf417.Code, row: i32, x: i32, count: i32): i32 {
   for i in 0..count {
     bits = bits << 1 | (if c.dark(x + i, row) { 1 } else { 0 });
   }
-  return bits;
+  bits
 }
 
 function test_layout(): test.TestOutcome {
@@ -267,7 +267,7 @@ function test_layout(): test.TestOutcome {
       return test.fail(f"an indicator of the row {row}");
     }
   }
-  return all_of([f"{c.rows}", f"{pdf417.width_of(1)}", f"{pdf417.width_of(30)}"], ["8", "86", "579"]);
+  all_of([f"{c.rows}", f"{pdf417.width_of(1)}", f"{pdf417.width_of(30)}"], ["8", "86", "579"])
 }
 
 function test_levels(): test.TestOutcome {
@@ -283,7 +283,7 @@ function test_levels(): test.TestOutcome {
   for rows in [3, 3, 3, 4, 6, 10, 18, 34, 66] {
     want = want.append(f"8 by {rows}, level {want.len() - 8}, ok");
   }
-  return all_of(got, want);
+  all_of(got, want)
 }
 
 function test_shapes(): test.TestOutcome {
@@ -306,7 +306,7 @@ function test_shapes(): test.TestOutcome {
     symbol_of(data, pdf417.Options { cols: 5, level: 8 }),
     symbol_of(data, pdf417.options()),
   ];
-  return all_of(got, [bad, bad, bad, bad, "pdf417: no symbol holds 51 bytes", "3 by 14, level 2, ok"]);
+  all_of(got, [bad, bad, bad, bad, "pdf417: no symbol holds 51 bytes", "3 by 14, level 2, ok"])
 }
 
 // A symbol holds 925 data codewords at the level 0.
@@ -323,7 +323,7 @@ function test_limits(): test.TestOutcome {
     symbol_of(fill(1500, 200u8), pdf417.Options { cols: 30, level: 0 }),
     symbol_of(none, pdf417.options()),
   ];
-  return all_of(got, [
+  all_of(got, [
     "16 by 58, level 0, ok",
     "pdf417: no symbol holds 1851 bytes",
     "16 by 58, level 0, ok",
@@ -332,7 +332,7 @@ function test_limits(): test.TestOutcome {
     "pdf417: no symbol holds 1109 bytes",
     "pdf417: no symbol holds 1500 bytes",
     "1 by 9, level 2, ok",
-  ]);
+  ])
 }
 
 // The examples of the standard.
@@ -344,7 +344,7 @@ function test_examples_of_the_standard(): test.TestOutcome {
     of_words([902, 1, 624, 434, 632, 282, 200]),
     of_words([901, 106, 6, 112, 113]),
   ];
-  return all_of(got, ["901 1 620 89 74 846 7 8 4", "924 1 620 89 74 846", "819 913 6 466", "303030323133323938313734303030", "6a067071"]);
+  all_of(got, ["901 1 620 89 74 846 7 8 4", "924 1 620 89 74 846", "819 913 6 466", "303030323133323938313734303030", "6a067071"])
 }
 
 // Each text has the fewest codewords that the sub-modes permit.
@@ -367,7 +367,7 @@ function test_text(): test.TestOutcome {
     words_of("AB CD"),
     words_of("12a"),
   ];
-  return all_of(got, ["1 89", "810 32", "27 59", "810 811", "27 57 63 814 179", "810 841", "28 57 29", "841 515", "29 29", "810 887 59", "865 1 63", "1 782 119", "841 87 29"]);
+  all_of(got, ["1 89", "810 32", "27 59", "810 811", "27 57 63 814 179", "810 841", "28 57 29", "841 515", "29 29", "810 887 59", "865 1 63", "1 782 119", "841 87 29"])
 }
 
 // 13 digits or more are numeric compaction. A group has 44 digits.
@@ -382,7 +382,7 @@ function test_digits(): test.TestOutcome {
       return test.fail(f"{n} digits");
     }
   }
-  return all_of(got, ["841 63 125 187 249 1 87 29", "902 17 110 836 811 223", "1", "2", "2", "16", "16", "17", "17", "31", "32"]);
+  all_of(got, ["841 63 125 187 249 1 87 29", "902 17 110 836 811 223", "1", "2", "2", "16", "16", "17", "17", "31", "32"])
 }
 
 // One byte is a shift. A multiple of 6 bytes has the latch 924.
@@ -402,7 +402,7 @@ function test_bytes(): test.TestOutcome {
       return test.fail(f"{n} bytes");
     }
   }
-  return all_of(got, want);
+  all_of(got, want)
 }
 
 // With the latch 901, the codewords after the last group of 5 are one
@@ -422,7 +422,7 @@ function test_byte_runs(): test.TestOutcome {
     of_words([810, 913, 255, 1]),
   ];
   let bad = "pdf417: data that the standard does not permit";
-  return all_of(got, ["0102030405", "01020304050607", "010203040506", "0102030405060102030405", bad, bad, bad, bad, "61ff6162"]);
+  all_of(got, ["0102030405", "01020304050607", "010203040506", "0102030405060102030405", bad, bad, bad, bad, "61ff6162"])
 }
 
 function test_each_byte(): test.TestOutcome {
@@ -433,7 +433,7 @@ function test_each_byte(): test.TestOutcome {
       return test.fail(f"the byte {b}");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The characters that have a value in one sub-mode or more.
@@ -449,12 +449,12 @@ function test_pairs_of_characters(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The number of codewords of byte compaction for `n` bytes.
 function byte_words(n: i32): i32 {
-  return 1 + n / 6 * 5 + n % 6;
+  1 + n / 6 * 5 + n % 6
 }
 
 // Data of runs of letters, digits, punctuation and bytes. The codewords
@@ -486,7 +486,7 @@ function test_mixed_data(): test.TestOutcome {
       return test.fail(f"round {round}: " + symbol_of(data, pdf417.options()));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_text_functions(): test.TestOutcome {
@@ -506,7 +506,7 @@ function test_text_functions(): test.TestOutcome {
     of_words([920, 1]),
   ];
   let bad = "pdf417: data that the standard does not permit";
-  return all_of(got, ["614142", "41", "4142", "3b4142", "4142", bad, bad]);
+  all_of(got, ["614142", "41", "4142", "3b4142", "4142", bad, bad])
 }
 
 function test_numeric_runs(): test.TestOutcome {
@@ -522,7 +522,7 @@ function test_numeric_runs(): test.TestOutcome {
   ];
   let bad = "pdf417: data that the standard does not permit";
   // 900 to the power 14 has 42 digits, and it starts with the digit 2.
-  return all_of(got, [bad, bad, "", bad, bad]);
+  all_of(got, [bad, bad, "", bad, bad])
 }
 
 function test_eci(): test.TestOutcome {
@@ -539,7 +539,7 @@ function test_eci(): test.TestOutcome {
     of_words([926, 5, 901]),
   ];
   let bad = "pdf417: data that the standard does not permit";
-  return all_of(got, ["4142 eci 26:2", "4142 eci 900:2", "4142 eci 810899:2", "4142 eci 810905:2", "41424142 eci -1:2 eci 3:2", bad, bad, bad, bad]);
+  all_of(got, ["4142 eci 26:2", "4142 eci 900:2", "4142 eci 810899:2", "4142 eci 810905:2", "41424142 eci -1:2 eci 3:2", bad, bad, bad, bad])
 }
 
 // A caller puts the codewords of an ECI before the data codewords.
@@ -548,7 +548,7 @@ function test_codewords_before_the_data(): test.TestOutcome {
   for w in pdf417.codewords("Fern".as_bytes()) {
     words = words.append(w);
   }
-  return test.assert_eq(of_words(words), "4665726e eci 26:4");
+  test.assert_eq(of_words(words), "4665726e eci 26:4")
 }
 
 function test_control_block(): test.TestOutcome {
@@ -565,7 +565,7 @@ function test_control_block(): test.TestOutcome {
     of_words([928, 111, 901]),
   ];
   let bad = "pdf417: data that the standard does not permit";
-  return all_of(got, ["4142 append 0 id 17 53 last", "4142 append 3 id 17 53", "4142 append 3 id 17 53 last", " append 99998 id", bad, bad, bad, bad]);
+  all_of(got, ["4142 append 0 id 17 53 last", "4142 append 3 id 17 53", "4142 append 3 id 17 53 last", " append 99998 id", bad, bad, bad, bad])
 }
 
 // `c` with each module of the symbol character `col` of the row `row`
@@ -578,7 +578,7 @@ function changed(c: pdf417.Code, at: [(i32, i32)]): bool[] {
       m = m.with(x, !m[x]);
     }
   }
-  return m;
+  m
 }
 
 // `modules` of `c` with a different codeword at each symbol character of
@@ -592,15 +592,15 @@ function wrong(c: pdf417.Code, modules: bool[], at: [(i32, i32)]): bool[] {
       m = m.with(x, c.modules[x + 3 * c.width]);
     }
   }
-  return m;
+  m
 }
 
 // The reading of `modules`, with its `corrected` and its `spare`.
 function repair_of(c: pdf417.Code, modules: bool[]): string {
-  return match pdf417.decode(c.width, modules) {
+  match pdf417.decode(c.width, modules) {
     Ok(r) => f"{hex.encode(r.bytes())} {r.corrected} {r.spare}",
     Err(e) => e.to_string(),
-  };
+  }
 }
 
 // The level 2 has 8 check codewords. An error is a different codeword, and
@@ -634,7 +634,7 @@ function test_error_correction(): test.TestOutcome {
     return test.fail(f"{r.cols} by {r.rows}, level {r.level}");
   }
   let want = hex.encode(text.as_bytes());
-  return all_of(got, [f"{want} 4 0", many, f"{want} 6 2", many, f"{want} 4 2", many, f"{want} 4 0", f"{want} 0 8"]);
+  all_of(got, [f"{want} 4 0", many, f"{want} 6 2", many, f"{want} 4 2", many, f"{want} 4 0", f"{want} 0 8"])
 }
 
 // The row indicators of the rows of the clusters 3 and 6 hold the level.
@@ -650,7 +650,7 @@ function test_level_of_a_symbol(): test.TestOutcome {
     shown(pdf417.decode(c.width, changed(c, [(2, 4)]))),
     shown(pdf417.decode(c.width, changed(c, [(1, 0), (2, 4)]))),
   ];
-  return all_of(got, ["3", want, want, "pdf417: too many errors"]);
+  all_of(got, ["3", want, want, "pdf417: too many errors"])
 }
 
 // The codewords of the data columns with the length descriptor `count`.
@@ -659,7 +659,7 @@ function with_count(count: i32): i32[] {
   for x in reedsolomon.prime_code(929, 3, 4, 1).checks(all) {
     all = all.append(x);
   }
-  return all;
+  all
 }
 
 function test_codewords_of_the_columns(): test.TestOutcome {
@@ -680,7 +680,7 @@ function test_codewords_of_the_columns(): test.TestOutcome {
   ];
   let bad = "pdf417: data that the standard does not permit";
   let size = "pdf417: not the size of a PDF417 symbol";
-  return all_of(got, ["4142", "4142", bad, bad, size, size, size, size]);
+  all_of(got, ["4142", "4142", bad, bad, size, size, size, size])
 }
 
 function test_bad_size(): test.TestOutcome {
@@ -701,7 +701,7 @@ function test_bad_size(): test.TestOutcome {
     shown(pdf417.decode(103, __alloc_bool(103 * 8))),
   ];
   let bad = "pdf417: not the size of a PDF417 symbol";
-  return all_of(got, [bad, bad, bad, bad, bad, bad, bad, bad, "pdf417: too many errors"]);
+  all_of(got, [bad, bad, bad, bad, bad, bad, bad, bad, "pdf417: too many errors"])
 }
 
 function test_no_data(): test.TestOutcome {
@@ -712,7 +712,7 @@ function test_no_data(): test.TestOutcome {
   let Ok(r) = c.read() else {
     return test.fail("no reading");
   };
-  return test.assert_true(r.parts.len() == 0 && r.bytes().len() == 0 && r.append.is_none() && c.rows == 9 && c.cols == 1);
+  test.assert_true(r.parts.len() == 0 && r.bytes().len() == 0 && r.append.is_none() && c.rows == 9 && c.cols == 1)
 }
 
 function test_dark(): test.TestOutcome {
@@ -735,12 +735,12 @@ function test_dark(): test.TestOutcome {
   for (x, y) in [(0, 0), (7, 0), (8, 0), (c.width - 1, c.rows - 1), (0, -1), (0, c.rows)] {
     got += if c.dark(x, y) { "1" } else { "0" };
   }
-  return test.assert_eq(got, "110100");
+  test.assert_eq(got, "110100")
 }
 
 function test_error_text(): test.TestOutcome {
   let got = [pdf417.Pdf417Error.TooLong(7).to_string(), pdf417.Pdf417Error.BadOptions.message(), pdf417.Pdf417Error.BadSize.message(), pdf417.Pdf417Error.Damaged.to_string(), pdf417.Pdf417Error.BadData.message()];
-  return all_of(got, ["pdf417: no symbol holds 7 bytes", "no symbol has these options", "not the size of a PDF417 symbol", "pdf417: too many errors", "data that the standard does not permit"]);
+  all_of(got, ["pdf417: no symbol holds 7 bytes", "no symbol has these options", "not the size of a PDF417 symbol", "pdf417: too many errors", "data that the standard does not permit"])
 }
 
 function main(): i32 {
@@ -774,5 +774,5 @@ function main(): i32 {
   r = r.it("a symbol with no data", test_no_data);
   r = r.it("the modules of a symbol", test_dark);
   r = r.it("the text of each error", test_error_text);
-  return r.finish();
+  r.finish()
 }

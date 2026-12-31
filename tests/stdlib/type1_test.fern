@@ -10,11 +10,11 @@ function bytes(data: string): u8[] {
   if let Ok(b) = base64.decode(data) {
     return b;
   }
-  return [];
+  []
 }
 
 function whole(x: f64): string {
-  return (x.round() as i32).to_string();
+  (x.round() as i32).to_string()
 }
 
 function numbers(ns: [i32]): string {
@@ -22,7 +22,7 @@ function numbers(ns: [i32]): string {
   for n in ns {
     out = out.append(n.to_string());
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 // The outline `p` as text: a letter for each verb, and its points.
@@ -37,7 +37,7 @@ function shape(p: vector.Path): string {
     }
     at += 2 * points;
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 // The name, the width and the outline of the glyph `g`. An outline of
@@ -46,7 +46,7 @@ function glyph_of(f: type1.Font, g: i32): string {
   let p = f.path(g);
   let drawn = if p.verbs.len() > 1000 { "many" } else { shape(p) };
   let head = f.names[g] + " " + whole(f.advance(g));
-  return if drawn == "" { head } else { head + " " + drawn };
+  if drawn == "" { head } else { head + " " + drawn }
 }
 
 // Each code of the encoding that has a glyph, with the glyph.
@@ -57,7 +57,7 @@ function codes_of(f: type1.Font): string {
       out = out.append(code.to_string() + ":" + f.encoding[code].to_string());
     }
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 // The first glyph of `f` that is not as `want` has it, or "".
@@ -71,7 +71,7 @@ function difference(f: type1.Font, want: [string]): string {
       return "got " + got + ", want " + want[g];
     }
   }
-  return "";
+  ""
 }
 
 function test_programs(): test.TestOutcome {
@@ -89,7 +89,7 @@ function test_programs(): test.TestOutcome {
       return test.fail(c.name + ": " + wrong);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A glyph by its name, and a glyph that the program does not have.
@@ -99,7 +99,7 @@ function test_glyphs(): test.TestOutcome {
   };
   let got = [f.glyph("space"), f.glyph("aacute"), f.glyph(".notdef"), f.glyph("missing"), f.glyph("")];
   let none = [f.path(-1).verbs.len(), f.path(f.glyphs).verbs.len(), f.advance(-1) as i32, f.advance(f.glyphs) as i32];
-  return test.assert_eq(numbers(got) + " | " + numbers(none), "1 10 0 0 0 | 0 0 0 0");
+  test.assert_eq(numbers(got) + " | " + numbers(none), "1 10 0 0 0 | 0 0 0 0")
 }
 
 // A charstring that a correct program does not have stops at a limit, or
@@ -112,7 +112,7 @@ function test_hostile(): test.TestOutcome {
   if many < 1000 || many > 65536 {
     return test.fail("the glyph with many lines has " + many.to_string() + " verbs");
   }
-  return test.assert_eq(difference(f, type1_vectors.hostile_outlines()), "");
+  test.assert_eq(difference(f, type1_vectors.hostile_outlines()), "")
 }
 
 function test_not_a_program(): test.TestOutcome {
@@ -122,7 +122,7 @@ function test_not_a_program(): test.TestOutcome {
       return test.fail("a font from the text \"" + text + "\"");
     }
   }
-  return test.assert_eq(type1.parse([128u8, 1u8, 255u8, 255u8, 255u8, 255u8, 1u8]).is_some(), false);
+  test.assert_eq(type1.parse([128u8, 1u8, 255u8, 255u8, 255u8, 255u8, 1u8]).is_some(), false)
 }
 
 // The count of the verbs of each glyph of the font of `data`, or -1 for
@@ -135,7 +135,7 @@ function verbs_of(data: u8[]): i32 {
   for g in 0..f.glyphs {
     n += f.path(g).verbs.len() + f.advance(g) as i32 * 0;
   }
-  return n;
+  n
 }
 
 // A program that stops early is not a font, or it is a font with fewer
@@ -152,7 +152,7 @@ function test_cut(): test.TestOutcome {
       n += 61;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A changed byte of the text or of the encrypted part does not make the
@@ -169,7 +169,7 @@ function test_changed(): test.TestOutcome {
     }
     at += 37;
   }
-  return test.assert_gt(fonts, 10);
+  test.assert_gt(fonts, 10)
 }
 
 function main(): i32 {
@@ -180,5 +180,5 @@ function main(): i32 {
   r = r.it("bytes that are not a program", test_not_a_program);
   r = r.it("a program that stops early", test_cut);
   r = r.it("a program with a changed byte", test_changed);
-  return r.finish();
+  r.finish()
 }

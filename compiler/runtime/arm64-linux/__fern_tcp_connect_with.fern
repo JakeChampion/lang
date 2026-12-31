@@ -49,5 +49,5 @@ function __fern_tcp_connect_with(addr: i32[], port: i32, nonblocking: bool): i32
     __syscall3(57, fd as i64, 0, 0);
     return rc;
   }
-  return fd;
+  fd
 }

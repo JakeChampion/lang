@@ -28,19 +28,19 @@ pub const EVENT: string = "add_event";
 pub struct Action { action: string, uri: string, extras: intents.Extra[] }
 
 function one(name: string, description: string, argument: string, about: string): chat.Tool {
-  return chat.Tool { name: name, description: description, parameters: "{\"type\": \"object\", \"properties\": {\"" + argument + "\": {\"type\": \"string\", \"description\": \"" + about + "\"}}, \"required\": [\"" + argument + "\"]}" };
+  chat.Tool { name: name, description: description, parameters: "{\"type\": \"object\", \"properties\": {\"" + argument + "\": {\"type\": \"string\", \"description\": \"" + about + "\"}}, \"required\": [\"" + argument + "\"]}" }
 }
 
 // The description of each function for the prompt.
 pub function list(): chat.Tool[] {
-  return [
+  [
     one(TIMER, "Start a timer on the phone.", "minutes", "The length in minutes, for example 10 or 0.5"),
     one(ALARM, "Set an alarm on the phone.", "time", "The time of the day as hours and minutes of 24 hours, for example 07:30"),
     one(MAP, "Show a place, or the way to it, on the map of the phone.", "place", "The name or the address of the place"),
     chat.Tool { name: MESSAGE, description: "Send a text message (SMS) to a telephone number. Use it when the person says text or message.", parameters: "{\"type\": \"object\", \"properties\": {\"number\": {\"type\": \"string\", \"description\": \"The telephone number\"}, \"text\": {\"type\": \"string\", \"description\": \"The message\"}}, \"required\": [\"text\"]}" },
     one(DIAL, "Make a voice call to a telephone number. Use it only when the person says call, phone or dial.", "number", "The telephone number"),
     chat.Tool { name: EVENT, description: "Add an event, an appointment or a meeting to the calendar of the person.", parameters: "{\"type\": \"object\", \"properties\": {\"title\": {\"type\": \"string\"}, \"day\": {\"type\": \"string\", \"description\": \"today, tomorrow, a day of the week, or a date such as 2026-12-31\"}, \"time\": {\"type\": \"string\", \"description\": \"The start as hours and minutes of 24 hours, for example 15:00\"}, \"place\": {\"type\": \"string\"}}, \"required\": [\"title\", \"day\"]}" },
-  ];
+  ]
 }
 
 // The part of the system message that tells the model when to call each
@@ -55,19 +55,19 @@ pub function argument_of(name: string): Option[string] {
       return Some(argument);
     }
   }
-  return None;
+  None
 }
 
 // The text of a use of `MESSAGE`: the number, a line break, and the
 // message.
 pub function message_text(number: string, text: string): string {
-  return number.replace("\n", " ") + "\n" + text;
+  number.replace("\n", " ") + "\n" + text
 }
 
 // The text of a use of `EVENT`: the title, the day, the time or "", and
 // the place or "", with a line break between them.
 pub function event_text(title: string, day: string, time: string, place: string): string {
-  return [title, day, time, place].map((part: string): string => part.replace("\n", " ")).join("\n");
+  [title, day, time, place].map((part: string): string => part.replace("\n", " ")).join("\n")
 }
 
 // A new event: `time` is None for an event of the whole day.
@@ -82,7 +82,7 @@ function planned(text: string): Option[Planned] {
   }
   let days = agenda.days_of(parts[1], agenda.today())?;
   let time = if parts[2] == "" { None } else { Some(time_of(parts[2])?) };
-  return Some(Planned { title: parts[0].to_owned(), day: days.from, time: time, place: parts[3].to_owned() });
+  Some(Planned { title: parts[0].to_owned(), day: days.from, time: time, place: parts[3].to_owned() })
 }
 
 // The intent that opens the calendar app with the event `p`. An event with
@@ -93,12 +93,12 @@ function event_of(p: Planned): Action {
   let begin = agenda.instant(if whole { tz.utc_zone() } else { tz.local_zone() }, p.day, hour, minute);
   let length = if whole { 86400000i64 } else { 3600000i64 };
   let place = if p.place == "" { [] } else { [intents.Text("eventLocation", p.place)] };
-  return Action { action: "android.intent.action.INSERT", uri: "content://com.android.calendar/events", extras: [intents.Text("title", p.title), intents.Long("beginTime", begin), intents.Long("endTime", begin + length), intents.Flag("allDay", whole)].concat(place) };
+  Action { action: "android.intent.action.INSERT", uri: "content://com.android.calendar/events", extras: [intents.Text("title", p.title), intents.Long("beginTime", begin), intents.Long("endTime", begin + length), intents.Flag("allDay", whole)].concat(place) }
 }
 
 // True for a function of this module.
 pub function has(name: string): bool {
-  return name == MESSAGE || name == EVENT || argument_of(name).is_some();
+  name == MESSAGE || name == EVENT || argument_of(name).is_some()
 }
 
 // The seconds of a timer of `text` minutes, such as "10", "0.5" or
@@ -110,7 +110,7 @@ pub function seconds_of(text: string): Option[i32] {
   if seconds < 1.0 || seconds > 86400.0 {
     return None;
   }
-  return Some(seconds as i32);
+  Some(seconds as i32)
 }
 
 // The hour and the minute of a time such as "07:30", "7:30", "7.30 pm",
@@ -141,7 +141,7 @@ pub function time_of(text: string): Option[(i32, i32)] {
   if hour < 0 || hour > 23 || minute < 0 || minute > 59 {
     return None;
   }
-  return Some((hour, minute));
+  Some((hour, minute))
 }
 
 // The telephone number of `text` with only its digits, `+`, `*` and `#`,
@@ -164,7 +164,7 @@ pub function number_of(text: string): Option[string] {
   if digits < 3 {
     return None;
   }
-  return Some(out);
+  Some(out)
 }
 
 // A length of `seconds` seconds as a person reads it.
@@ -172,15 +172,15 @@ function length(seconds: i32): string {
   if seconds % 60 != 0 {
     return if seconds < 60 { seconds.to_string() + " seconds" } else { (seconds / 60).to_string() + " minutes " + (seconds % 60).to_string() + " seconds" };
   }
-  return if seconds == 60 { "1 minute" } else { (seconds / 60).to_string() + " minutes" };
+  if seconds == 60 { "1 minute" } else { (seconds / 60).to_string() + " minutes" }
 }
 
 // The number and the message of the text of a use of `MESSAGE`.
 function message_of(text: string): (string, string) {
-  return match text.index_of("\n") {
+  match text.index_of("\n") {
     Some(at) => (text.slice_snap(0, at).to_owned(), text.slice_snap(at + 1, text.len()).to_owned()),
     None => ("", text),
-  };
+  }
 }
 
 // The intent for the function `name` with the argument `text`, when the
@@ -208,7 +208,7 @@ pub function of(name: string, text: string): Option[Action] {
     let to = if number.trim() == "" { "" } else { url.encode(number_of(number)?) };
     return Some(Action { action: "android.intent.action.SENDTO", uri: "smsto:" + to, extras: [intents.Text("sms_body", message)] });
   }
-  return None;
+  None
 }
 
 // The line that tells a person about the function `name` with the
@@ -239,7 +239,7 @@ pub function label(name: string, text: string): string {
     };
   }
   let (number, message) = message_of(text);
-  return if number.trim() == "" { "Message: " + message } else { "Message to " + number + ": " + message };
+  if number.trim() == "" { "Message: " + message } else { "Message to " + number + ": " + message }
 }
 
 pub const NO_APP: string = "No app of this phone can do this task. Tell the person.";
@@ -264,5 +264,5 @@ pub function done(name: string, text: string, start: (Action) => bool): string {
   if name == EVENT {
     return "The calendar app shows the new event: " + label(name, text).drop(7) + ". It is in the calendar when the person taps the save button. Tell the person in a few words.";
   }
-  return "The phone shows it: " + label(name, text) + ". Tell the person in a few words.";
+  "The phone shows it: " + label(name, text) + ". Tell the person in a few words."
 }

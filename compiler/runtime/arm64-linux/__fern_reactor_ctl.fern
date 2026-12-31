@@ -113,5 +113,5 @@ function __fern_reactor_ctl(r_fd: i32, op: i32, fd: i32, arg: i32): i32 {
       r = __syscall4(21, r_fd as i64, 3, fd as i64, ev as i64) as i32;
     }
   }
-  return r;
+  r
 }

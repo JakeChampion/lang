@@ -54,7 +54,7 @@ pub function config_fault(c: config.Config): (string, string) {
       return ("invalid value for '" + e.name + "': '" + e.value + "'", c.bad(e));
     }
   }
-  return ("", "");
+  ("", "")
 }
 
 // The trust of a key, as gpg gives it in a line `TRUST_...`.
@@ -78,7 +78,7 @@ pub function trust_of(text: string): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The result of the check of a signature (`struct signature_check`): the
@@ -91,7 +91,7 @@ pub function trust_of(text: string): i32 {
 pub struct Check { has_output: bool, signed: bool, result: u8, trust: i32, output: string, key: string, signer: string, fingerprint: string, primary: string, failed: bool, died: string }
 
 pub function unsigned(): Check {
-  return Check { has_output: false, signed: false, result: b'N', trust: TRUST_UNDEFINED, output: "", key: "", signer: "", fingerprint: "", primary: "", failed: true, died: "" };
+  Check { has_output: false, signed: false, result: b'N', trust: TRUST_UNDEFINED, output: "", key: "", signer: "", fingerprint: "", primary: "", failed: true, died: "" }
 }
 
 // The format of the signature `signature`, or -1 (`get_format_by_sig`).
@@ -101,7 +101,7 @@ pub function format_of(signature: u8[]): i32 {
       return FORMAT_OF_START[i];
     }
   }
-  return -1;
+  -1
 }
 
 // The payload and the signature of a signed tag: the text before the last
@@ -122,7 +122,7 @@ pub function split_tag(body: u8[], width: i32): (u8[], u8[], bool) {
     return ([], [], false);
   }
   let (payload, _, _) = split(array.slice(body, 0, found), width);
-  return (payload, array.slice(body, found, body.len()), true);
+  (payload, array.slice(body, found, body.len()), true)
 }
 
 // The payload and the signature of a commit: the commit without the lines
@@ -171,7 +171,7 @@ pub function split(body: u8[], width: i32): (u8[], u8[], bool) {
   let s = buf_take_bytes(signature);
   buf_free(payload);
   buf_free(signature);
-  return (p, s, saw);
+  (p, s, saw)
 }
 
 function starts(body: u8[], at: i32, text: string): bool {
@@ -183,7 +183,7 @@ function starts(body: u8[], at: i32, text: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The field of `line` from `at` to the next space or line end.
@@ -192,7 +192,7 @@ function field(line: string, at: i32): string {
   while end < line.len() && line[end] != b' ' && line[end] != b'\n' {
     end += 1;
   }
-  return objects.part(line, at, end);
+  objects.part(line, at, end)
 }
 
 // The check after gpg: the lines `[GNUPG:] ...` of `status`, and the text
@@ -246,7 +246,7 @@ pub function parse(status: string, output: string, ran_ok: bool): Check {
     }
   }
   let good = ran_ok && (status.contains("\n[GNUPG:] GOODSIG ") || status.contains("\n[GNUPG:] EXPKEYSIG "));
-  return Check { ...c, failed: !good };
+  Check { ...c, failed: !good }
 }
 
 // The check after ssh-keygen, from the first line of its output
@@ -286,7 +286,7 @@ pub function parse_ssh(output: string, ran_ok: bool): Check {
     return Check { ...c, result: b'B' };
   };
   let key = objects.part(rest, k + 4, rest.len());
-  return Check { ...c, key: key, fingerprint: key };
+  Check { ...c, key: key, fingerprint: key }
 }
 
 // The text with no white space at the end of each line, no empty lines at
@@ -314,7 +314,7 @@ pub function stripspace(text: string): string {
     }
     at = if nl < 0 { text.len() } else { nl + 1 };
   }
-  return out;
+  out
 }
 
 // The output of a program that a check runs, and false when it did not
@@ -322,7 +322,7 @@ pub function stripspace(text: string): string {
 struct Ran { started: bool, status: i32, out: string, err: string }
 
 function run_program(program: string, args: string[], input: string): Ran {
-  return match process.run(program, args, input) {
+  match process.run(program, args, input) {
     Ok(o) => Ran { started: true, status: o.status, out: unsafe { string_from_bytes_unchecked(o.stdout) }, err: unsafe { string_from_bytes_unchecked(o.stderr) } },
     Err(e) => {
       let why = match e {
@@ -332,7 +332,7 @@ function run_program(program: string, args: string[], input: string): Ran {
       eprint("error: cannot run " + program + ": " + why);
       Ran { started: false, status: -1, out: "", err: "" }
     },
-  };
+  }
 }
 
 // The time of the person of the header `name` in the payload, and false
@@ -368,7 +368,7 @@ function payload_time(payload: u8[], name: string): (bool, i64) {
     }
     at = end + 1;
   }
-  return (false, 0);
+  (false, 0)
 }
 
 // The check with ssh-keygen (`verify_ssh_signed_buffer` of git): the
@@ -419,7 +419,7 @@ function check_ssh(p: Programs, file: string, payload_file: string, time: i64): 
       line = next;
     }
   }
-  return parse_ssh(stripspace(last.out) + find.err + stripspace(last.err), good);
+  parse_ssh(stripspace(last.out) + find.err + stripspace(last.err), good)
 }
 
 // The check of `signature` over `payload` (`check_signature` of git). The
@@ -473,13 +473,13 @@ pub function check(p: Programs, payload: u8[], signature: u8[], signer: string):
   if c.failed && !c.has_output {
     return c;
   }
-  return Check { ...c, failed: c.failed || c.result != b'G' && c.result != b'Y' || c.trust < p.min_trust };
+  Check { ...c, failed: c.failed || c.result != b'G' && c.result != b'Y' || c.trust < p.min_trust }
 }
 
 // The text of the placeholder `%G` and `letter`, or None for a letter
 // that git does not know.
 pub function placeholder(c: Check, letter: u8): Option[string] {
-  return match letter {
+  match letter {
     b'G' => Some(c.output),
     b'?' => Some(if c.result == b'G' { if c.trust <= TRUST_NEVER { "U" } else { "G" } } else { unsafe { string_from_bytes_unchecked([c.result]) } }),
     b'S' => Some(c.signer),
@@ -488,5 +488,5 @@ pub function placeholder(c: Check, letter: u8): Option[string] {
     b'P' => Some(c.primary),
     b'T' => Some(TRUST_NAMES[c.trust].to_ascii_lower()),
     _ => None,
-  };
+  }
 }

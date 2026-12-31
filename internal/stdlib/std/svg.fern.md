@@ -33,7 +33,7 @@ The module does not paint `textPath`, the attributes `rotate` and `textLength`, 
 
 ## Contracts
 
-- A drawing with no `width` and no `height` has the size of its `viewBox`. With no `viewBox` also, its size is 300 by 150.
+- A drawing with no `width` and no `height` has the size of its `viewBox`, and `stretches` is true. A browser gives such a drawing the full width of its column. With no `viewBox` also, its size is 300 by 150.
 - A picture has `MAX_PIXELS` pixels at most. `render` gives a picture of 0 by 0 pixels for a larger one, and for a side less than 1.
 - The paint has a limit of work, and it stops at the limit. The picture then has the elements before that point. An element that refers to itself, and a small file that repeats an element very many times, thus come to an end.
 - The paint does not go into more than 64 elements, each in the one before it.
@@ -110,7 +110,7 @@ struct Found { v: f64, end: i32 }
 
 @inline
 function byte(b: [u8], i: i32): i32 {
-  return if i < b.len() { b[i] as i32 } else { -1 };
+  if i < b.len() { b[i] as i32 } else { -1 }
 }
 
 // The first index from `at` that has no white space and no comma.
@@ -119,7 +119,7 @@ function gap(b: [u8], at: i32): i32 {
   while i < b.len() && (b[i] == 32u8 || b[i] == 44u8 || b[i] >= 9u8 && b[i] <= 13u8) {
     i += 1;
   }
-  return i;
+  i
 }
 
 // The digits from `at`, after the digits of `m`. `count` is the count of
@@ -134,7 +134,7 @@ function digits(b: [u8], at: i32, m: i64, before: i32): Digits {
     }
     i += 1;
   }
-  return Digits { m: m, count: i - at, end: i };
+  Digits { m: m, count: i - at, end: i }
 }
 
 // The index after the exponent at `at`, or `at` for no exponent. The `e`
@@ -145,7 +145,7 @@ function exponent_end(b: [u8], at: i32): i32 {
   }
   let sign = byte(b, at + 1) == 43 || byte(b, at + 1) == 45;
   let d = digits(b, if sign { at + 2 } else { at + 1 }, 0i64, 0);
-  return if d.count == 0 { at } else { d.end };
+  if d.count == 0 { at } else { d.end }
 }
 
 const POWERS: f64[] = [1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0, 1000000.0, 10000000.0, 100000000.0, 1000000000.0, 10000000000.0, 100000000000.0, 1000000000000.0, 10000000000000.0, 100000000000000.0, 1000000000000000.0];
@@ -166,7 +166,7 @@ function number(text: string, b: [u8], at: i32): Found {
     return Found { v: slice_unchecked(text, at, end).parse[f64]().unwrap_or(0.0), end: end };
   }
   let v = part.m as f64 / POWERS[part.count];
-  return Found { v: if minus { 0.0 - v } else { v }, end: end };
+  Found { v: if minus { 0.0 - v } else { v }, end: end }
 }
 
 // The numbers of a list with white space or commas between them. The list
@@ -183,7 +183,7 @@ function numbers(text: string): f64[] {
     out = out.append(n.v);
     at = gap(b, n.end);
   }
-  return out;
+  out
 }
 ```
 
@@ -199,7 +199,7 @@ struct Place { x: f64, y: f64, sx: f64, sy: f64, cx: f64, cy: f64, last: i32 }
 // The count of the numbers of the command `kind`, a small letter, or -1
 // for a letter that is not a command.
 function count_of(kind: i32): i32 {
-  return match kind {
+  match kind {
     122 => 0,
     104 | 118 => 1,
     109 | 108 | 116 => 2,
@@ -207,7 +207,7 @@ function count_of(kind: i32): i32 {
     99 => 6,
     97 => 7,
     _ => -1,
-  };
+  }
 }
 
 // `v` with the `n` numbers of the command `kind` from `at`, and the index
@@ -232,7 +232,7 @@ function arguments(text: string, b: [u8], at: i32, kind: i32, n: i32, own v: f64
     v = v.with(k, f.v);
     at = f.end;
   }
-  return (v, at);
+  (v, at)
 }
 
 // The control point of a smooth curve: the last control point on the
@@ -242,13 +242,13 @@ function smooth(o: Place, a: i32, b: i32): (f64, f64) {
   if o.last != a && o.last != b {
     return (o.x, o.y);
   }
-  return (2.0 * o.x - o.cx, 2.0 * o.y - o.cy);
+  (2.0 * o.x - o.cx, 2.0 * o.y - o.cy)
 }
 
 // The place `o` after a curve to (x, y) with the last control point
 // (cx, cy).
 function curved(o: Place, cx: f64, cy: f64, x: f64, y: f64, kind: i32): Place {
-  return Place { x: x, y: y, sx: o.sx, sy: o.sy, cx: cx, cy: cy, last: kind };
+  Place { x: x, y: y, sx: o.sx, sy: o.sy, cx: cx, cy: cy, last: kind }
 }
 
 // `p` after the curve `kind` from `o`. (bx, by) is the point that the
@@ -265,7 +265,7 @@ function bent(own p: vector.Path, o: Place, kind: i32, bx: f64, by: f64, v: [f64
     return (p.quad_to(bx + v[0], by + v[1], bx + v[2], by + v[3]), curved(o, bx + v[0], by + v[1], bx + v[2], by + v[3], kind));
   }
   let (cx, cy) = smooth(o, 113, 116);
-  return (p.quad_to(cx, cy, bx + v[0], by + v[1]), curved(o, cx, cy, bx + v[0], by + v[1], kind));
+  (p.quad_to(cx, cy, bx + v[0], by + v[1]), curved(o, cx, cy, bx + v[0], by + v[1], kind))
 }
 
 // `p` after the command `kind`, a small letter, with the numbers `v`.
@@ -287,12 +287,12 @@ function stepped(own p: vector.Path, o: Place, kind: i32, relative: bool, v: [f6
     let y = if kind == 104 { o.y } else if kind == 118 { by + v[0] } else { by + v[1] };
     return (p.line_to(x, y), curved(o, x, y, x, y, kind));
   }
-  return bent(p, o, kind, bx, by, v);
+  bent(p, o, kind, bx, by, v)
 }
 
 // The angle from the vector (ux, uy) to the vector (vx, vy).
 function angle_between(ux: f64, uy: f64, vx: f64, vy: f64): f64 {
-  return (ux * vy - uy * vx).atan2(ux * vx + uy * vy);
+  (ux * vy - uy * vx).atan2(ux * vx + uy * vy)
 }
 
 // `p` with an arc of an ellipse from (x0, y0) to (x, y). `v` has the two
@@ -328,7 +328,7 @@ function arc(own p: vector.Path, x0: f64, y0: f64, v: [f64], x: f64, y: f64): ve
     sweep += 2.0 * math.PI;
   }
   let to = vector.Matrix { a: rx * cos, b: rx * sin, c: 0.0 - ry * sin, d: ry * cos, e: cx, f: cy };
-  return turned(p, to, first, sweep, x, y);
+  turned(p, to, first, sweep, x, y)
 }
 
 // `p` with the arc of the unit circle from the angle `first` for the
@@ -345,13 +345,13 @@ function turned(own p: vector.Path, to: vector.Matrix, first: f64, sweep: f64, x
     let (ex, ey) = if i + 1 == count { (x, y) } else { to.apply(b.cos(), b.sin()) };
     p = p.cubic_to(ax, ay, bx, by, ex, ey);
   }
-  return p;
+  p
 }
 
 // The letter of the command that numbers after the command `letter` have
 // with no letter of their own. A move has lines after its first point.
 function repeated(letter: i32): i32 {
-  return if letter == 109 || letter == 77 { letter - 1 } else if letter == 122 || letter == 90 { 0 } else { letter };
+  if letter == 109 || letter == 77 { letter - 1 } else if letter == 122 || letter == 90 { 0 } else { letter }
 }
 
 // The path of the text `data`, which is the `d` attribute of a `path`
@@ -386,7 +386,7 @@ pub function path(data: string): vector.Path {
     letter = repeated(letter);
     at = gap(b, end);
   }
-  return p;
+  p
 }
 ```
 
@@ -400,7 +400,7 @@ function degrees(text: string, at: i32): f64 {
   if rest.starts_with("rad") {
     return 180.0 / math.PI;
   }
-  return if rest.starts_with("turn") { 360.0 } else if rest.starts_with("grad") { 0.9 } else { 1.0 };
+  if rest.starts_with("turn") { 360.0 } else if rest.starts_with("grad") { 0.9 } else { 1.0 }
 }
 
 // The numbers of the arguments of a transform. An angle is in degrees,
@@ -421,23 +421,23 @@ function transform_numbers(text: string): f64[] {
     }
     at = gap(b, at);
   }
-  return out;
+  out
 }
 
 // The rotation of the numbers `v`: an angle in degrees, and the point
 // that does not move.
 function rotation_of(v: [f64]): Option[vector.Matrix] {
   let turn = vector.rotation(v[0] * math.PI / 180.0);
-  return match v.len() {
+  match v.len() {
     1 => Some(turn),
     3 => Some(vector.translation(0.0 - v[1], 0.0 - v[2]).then(turn).then(vector.translation(v[1], v[2]))),
     _ => None,
-  };
+  }
 }
 
 // The transform `name` with one number, or `None` for a different name.
 function transform_of_one(name: string, v: f64): Option[vector.Matrix] {
-  return match name {
+  match name {
     "translate" | "translateX" => Some(vector.translation(v, 0.0)),
     "translateY" => Some(vector.translation(0.0, v)),
     "scale" => Some(vector.scaling(v, v)),
@@ -446,7 +446,7 @@ function transform_of_one(name: string, v: f64): Option[vector.Matrix] {
     "skewX" => Some(vector.Matrix { ...vector.identity(), c: (v * math.PI / 180.0).tan() }),
     "skewY" => Some(vector.Matrix { ...vector.identity(), b: (v * math.PI / 180.0).tan() }),
     _ => None,
-  };
+  }
 }
 
 // The transform `name` with the numbers `v`, or `None` for a transform
@@ -455,13 +455,13 @@ function transform_of(name: string, v: f64[]): Option[vector.Matrix] {
   if name == "rotate" && v.len() > 0 {
     return rotation_of(v[:]);
   }
-  return match (name, v.len()) {
+  match (name, v.len()) {
     (_, 1) => transform_of_one(name, v[0]),
     ("translate", 2) => Some(vector.translation(v[0], v[1])),
     ("scale", 2) => Some(vector.scaling(v[0], v[1])),
     ("matrix", 6) => Some(vector.Matrix { a: v[0], b: v[1], c: v[2], d: v[3], e: v[4], f: v[5] }),
     _ => None,
-  };
+  }
 }
 
 // The transform of a `transform` attribute or property. A list with an
@@ -482,7 +482,7 @@ function transform(text: string): vector.Matrix {
     out = m.then(out);
     rest = after.trim_start_chars(", \t\r\n");
   }
-  return out;
+  out
 }
 
 // A rectangle in the coordinates of a user.
@@ -494,14 +494,14 @@ function view_box(text: string): Option[Box] {
   if v.len() != 4 || !(v[2] > 0.0 && v[3] > 0.0) {
     return None;
   }
-  return Some(Box { x: v[0], y: v[1], width: v[2], height: v[3] });
+  Some(Box { x: v[0], y: v[1], width: v[2], height: v[3] })
 }
 
 // The part of the free space that goes before the content: the text of
 // `preserveAspectRatio` has `Min`, `Mid` or `Max` after the letter of the
 // axis.
 function share(text: string, axis: string): f64 {
-  return if text.contains(axis + "Min") { 0.0 } else if text.contains(axis + "Max") { 1.0 } else { 0.5 };
+  if text.contains(axis + "Min") { 0.0 } else if text.contains(axis + "Max") { 1.0 } else { 0.5 }
 }
 
 // The transform that puts the rectangle `from` into the rectangle `to`.
@@ -515,7 +515,7 @@ function fitted(from: Box, to: Box, aspect: string): vector.Matrix {
   }
   let left = to.x + (to.width - from.width * x) * share(aspect, "x");
   let top = to.y + (to.height - from.height * y) * share(aspect, "Y");
-  return vector.Matrix { a: x, b: 0.0, c: 0.0, d: y, e: left - from.x * x, f: top - from.y * y };
+  vector.Matrix { a: x, b: 0.0, c: 0.0, d: y, e: left - from.x * x, f: top - from.y * y }
 }
 ```
 
@@ -561,7 +561,7 @@ const BLACK: css.Color = css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 };
 
 // The look of an element with no properties.
 function plain_look(): Look {
-  return Look {
+  Look {
     fill: Plain(BLACK),
     fill_alpha: 1.0,
     even: false,
@@ -578,7 +578,7 @@ function plain_look(): Look {
     seen: true,
     size: 16.0,
     letters: Lettering { family: "", weight: 400, italic: false, spacing: 0.0, part: 0.0, rtl: false, raise: 0.0, line: "", kept: false },
-  };
+  }
 }
 
 // The value of the property `name` in `own`, where the last declaration
@@ -592,7 +592,7 @@ function value(own_properties: [css.Declaration], name: string): Option[string] 
     }
     k -= 1;
   }
-  return None;
+  None
 }
 
 // The size of the viewport in the coordinates of the user.
@@ -601,7 +601,7 @@ struct Port { width: f64, height: f64 }
 // The length that a percentage of a length with no direction is a part
 // of.
 function (p: Port) across(): f64 {
-  return ((p.width * p.width + p.height * p.height) / 2.0).sqrt();
+  ((p.width * p.width + p.height * p.height) / 2.0).sqrt()
 }
 
 // The length `text` in the coordinates of the user. `size` is the size of
@@ -610,12 +610,12 @@ function length(text: string, size: f64, whole: f64): Option[f64] {
   let Some(l) = css.length(text.trim()) else {
     return None;
   };
-  return Some(l.pixels(size, 16.0, whole, css.screen(whole, whole)));
+  Some(l.pixels(size, 16.0, whole, css.screen(whole, whole)))
 }
 
 // The number from 0 to 1 of an opacity, which can be a percentage.
 function part(text: string, other: f64): f64 {
-  return length(text, 16.0, 1.0).unwrap_or(other).max(0.0).min(1.0);
+  length(text, 16.0, 1.0).unwrap_or(other).max(0.0).min(1.0)
 }
 
 // The identifier of a `url(#name)` value and the text after it, or
@@ -628,12 +628,12 @@ function reference(text: string): Option[(string, string)] {
   let Some(id) = name.drop(4).trim_chars(" \"'").strip_prefix("#") else {
     return None;
   };
-  return Some((id, shut.trim()));
+  Some((id, shut.trim()))
 }
 
 // The colour `text`. `color` is the `color` property of the element.
 function color_of(text: string, color: css.Color): Option[css.Color] {
-  return if text.eq_ignore_ascii_case("currentcolor") { Some(color) } else { css.color(text) };
+  if text.eq_ignore_ascii_case("currentcolor") { Some(color) } else { css.color(text) }
 }
 
 // The paint of the property `name`, or `other` when the element has no
@@ -651,7 +651,7 @@ function paint_of(own_properties: [css.Declaration], name: string, other: Paint,
   let Some(c) = color_of(text, color) else {
     return other;
   };
-  return Plain(c);
+  Plain(c)
 }
 
 // The opacity of the property `name`.
@@ -659,7 +659,7 @@ function opacity_of(own_properties: [css.Declaration], name: string, other: f64)
   let Some(text) = value(own_properties, name) else {
     return other;
   };
-  return part(text, other);
+  part(text, other)
 }
 
 // The lengths of a list. A list with a length that is not correct is
@@ -674,13 +674,13 @@ function lengths(text: string, size: f64, whole: f64): f64[] {
       out = out.append(l);
     }
   }
-  return out;
+  out
 }
 
 // The lengths of the dashes. A list with an odd count goes two times.
 function dashes_of(text: string, size: f64, whole: f64): f64[] {
   let out = lengths(text, size, whole);
-  return if out.len() % 2 == 1 { out.concat(out) } else { out };
+  if out.len() % 2 == 1 { out.concat(out) } else { out }
 }
 
 // Is the property `name` equal to `wanted`? `other` is the result when
@@ -689,7 +689,7 @@ function is_value(own_properties: [css.Declaration], name: string, wanted: strin
   let Some(text) = value(own_properties, name) else {
     return other;
   };
-  return text == wanted;
+  text == wanted
 }
 
 // The properties of the lines of `l` with those of an element.
@@ -708,7 +708,7 @@ function (l: Look) with_pen(own_properties: [css.Declaration], size: f64, port: 
     _ => l.join,
   };
   let dashes = if let Some(text) = value(own_properties, "stroke-dasharray") { dashes_of(text, size, whole) } else { l.dashes };
-  return Look {
+  Look {
     ...l,
     width: length(value(own_properties, "stroke-width").unwrap_or(""), size, whole).unwrap_or(l.width),
     cap: cap,
@@ -716,30 +716,30 @@ function (l: Look) with_pen(own_properties: [css.Declaration], size: f64, port: 
     miter: length(value(own_properties, "stroke-miterlimit").unwrap_or(""), size, whole).unwrap_or(l.miter),
     dashes: dashes,
     phase: length(value(own_properties, "stroke-dashoffset").unwrap_or(""), size, whole).unwrap_or(l.phase),
-  };
+  }
 }
 
 // The weight of the value `text` of `font-weight` in a text of the weight
 // `up`.
 function weight_of(text: string, up: i32): i32 {
-  return match text {
+  match text {
     "normal" => 400,
     "bold" => 700,
     "bolder" => if up < 350 { 400 } else if up < 550 { 700 } else { 900 },
     "lighter" => if up < 550 { 100 } else if up < 750 { 400 } else { 700 },
     _ => text.parse[i32]().unwrap_or(up).max(1).min(1000),
-  };
+  }
 }
 
 // The distance above the baseline of the value `text` of
 // `baseline-shift` for a font of `size`. A browser moves the text by one
 // half of the height of its font, which is about 1.16 ems.
 function raise_of(text: string, size: f64): f64 {
-  return match text {
+  match text {
     "super" => size * 0.58,
     "sub" => 0.0 - size * 0.58,
     _ => length(text, size, size).unwrap_or(0.0),
-  };
+  }
 }
 
 // `t` with the properties of an element whose font has the size `size`.
@@ -752,7 +752,7 @@ function (t: Lettering) with(own_properties: [css.Declaration], size: f64): Lett
     "end" => 1.0,
     _ => t.part,
   };
-  return Lettering {
+  Lettering {
     family: value(own_properties, "font-family").unwrap_or(t.family),
     weight: weight_of(value(own_properties, "font-weight").unwrap_or(""), t.weight),
     italic: slope.starts_with("italic") || slope.starts_with("oblique"),
@@ -762,7 +762,7 @@ function (t: Lettering) with(own_properties: [css.Declaration], size: f64): Lett
     raise: t.raise + raise_of(value(own_properties, "baseline-shift").unwrap_or(""), size),
     line: value(own_properties, "dominant-baseline").unwrap_or(t.line),
     kept: value(own_properties, "white-space").map((text: string) => text.starts_with("pre")).unwrap_or(t.kept),
-  };
+  }
 }
 
 // `l` with the properties of an element.
@@ -773,7 +773,7 @@ function (l: Look) with(own_properties: [css.Declaration], port: Port): Look {
   let color = color_of(value(own_properties, "color").unwrap_or(""), l.color).unwrap_or(l.color);
   let size = length(value(own_properties, "font-size").unwrap_or(""), l.size, l.size).unwrap_or(l.size);
   let next = l.with_pen(own_properties, size, port);
-  return Look {
+  Look {
     ...next,
     fill: paint_of(own_properties, "fill", l.fill, color),
     fill_alpha: opacity_of(own_properties, "fill-opacity", l.fill_alpha),
@@ -785,7 +785,7 @@ function (l: Look) with(own_properties: [css.Declaration], port: Port): Look {
     seen: is_value(own_properties, "visibility", "visible", l.seen),
     size: size,
     letters: l.letters.with(own_properties, size),
-  };
+  }
 }
 ```
 
@@ -820,12 +820,14 @@ pub struct Words { text: string, family: string, weight: i32, italic: bool, spac
 pub struct Written { path: vector.Path, width: f64, ascent: f64, descent: f64 }
 
 function unwritten(_w: Words): Written {
-  return Written { path: vector.path(), width: 0.0, ascent: 0.0, descent: 0.0 };
+  Written { path: vector.path(), width: 0.0, ascent: 0.0, descent: 0.0 }
 }
 
 // The drawing of the `svg` element `node` of `source`. `width` and
-// `height` are its size in CSS pixels.
-pub struct Drawing { source: Source, node: i32, width: f64, height: f64 }
+// `height` are its size in CSS pixels. `stretches` tells that the drawing
+// gives only the ratio of its sides. A page then gives it the full width
+// of its column.
+pub struct Drawing { source: Source, node: i32, width: f64, height: f64, stretches: bool }
 
 // The pixels of a drawing. Each pixel has its red, its green, its blue
 // and its alpha, and the three levels are multiplied by the alpha.
@@ -848,7 +850,7 @@ pub function (p: Picture) straight(): u8[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The text of each `style` element of `d`, the identifiers and the
@@ -878,7 +880,7 @@ function surveyed(d: xml.Document): Survey {
       open = open.append(child);
     }
   }
-  return Survey { styles: styles, ids: ids, above: above };
+  Survey { styles: styles, ids: ids, above: above }
 }
 
 // The drawings of the XML document `d`, for example an XHTML document
@@ -892,25 +894,25 @@ pub function source(d: xml.Document, sheets: css.Stylesheet[]): Source {
     rules += sheet.rules.len();
     styler = styler.add(sheet, css.Author);
   }
-  return Source { document: d, styler: styler, rules: rules as i64, ids: ids, above: above, write: unwritten };
+  Source { document: d, styler: styler, rules: rules as i64, ids: ids, above: above, write: unwritten }
 }
 
 // `s` with a program that writes its text. With no such program, a
 // drawing has no text.
 pub function (s: Source) with_writer(write: (Words) => Written): Source {
-  return Source { ...s, write: write };
+  Source { ...s, write: write }
 }
 
 // `g` with a program that writes its text.
 pub function (g: Drawing) with_writer(write: (Words) => Written): Drawing {
-  return Drawing { ...g, source: g.source.with_writer(write) };
+  Drawing { ...g, source: g.source.with_writer(write) }
 }
 
 // The length `name` of the element `n` in CSS pixels, or 0 for no length
 // and for a percentage.
 function (s: Source) own_size(n: i32, name: string): f64 {
   let text = value(s.properties(n), name).unwrap_or("");
-  return if text.contains("%") { 0.0 } else { length(text, 16.0, 0.0).unwrap_or(0.0).max(0.0) };
+  if text.contains("%") { 0.0 } else { length(text, 16.0, 0.0).unwrap_or(0.0).max(0.0) }
 }
 
 // The drawing of the `svg` element `n` of `s`.
@@ -919,13 +921,13 @@ pub function (s: Source) drawing(n: i32): Drawing {
   let shape = view_box(s.document.attribute(n, "viewBox").unwrap_or(""));
   let (w, h) = if let Some(b) = shape { (b.width, b.height) } else { (300.0, 150.0) };
   if width > 0.0 && height > 0.0 {
-    return Drawing { source: s, node: n, width: width, height: height };
+    return Drawing { source: s, node: n, width: width, height: height, stretches: false };
   }
   if shape.is_none() {
-    return Drawing { source: s, node: n, width: if width > 0.0 { width } else { w }, height: if height > 0.0 { height } else { h } };
+    return Drawing { source: s, node: n, width: if width > 0.0 { width } else { w }, height: if height > 0.0 { height } else { h }, stretches: false };
   }
   let scale = if width > 0.0 { width / w } else if height > 0.0 { height / h } else { 1.0 };
-  return Drawing { source: s, node: n, width: w * scale, height: h * scale };
+  Drawing { source: s, node: n, width: w * scale, height: h * scale, stretches: width <= 0.0 && height <= 0.0 }
 }
 
 // The drawing of the text of an SVG file.
@@ -934,7 +936,7 @@ pub function parse(text: string): Result[Drawing, string] {
   if !d.has_local(d.root(), "svg") {
     return Err("the document element is not svg");
   }
-  return Ok(source(d, []).drawing(d.root()));
+  Ok(source(d, []).drawing(d.root()))
 }
 
 // The reference of the `href` attribute of the element `n`, or "".
@@ -942,7 +944,7 @@ function href(d: xml.Document, n: i32): string {
   if let Some(text) = d.attribute(n, "href") {
     return text.trim();
   }
-  return d.attribute_in(n, XLINK, "href").unwrap_or(d.attribute(n, "xlink:href").unwrap_or("")).trim();
+  d.attribute_in(n, XLINK, "href").unwrap_or(d.attribute(n, "xlink:href").unwrap_or("")).trim()
 }
 
 // The element that the element `n` refers to, or -1.
@@ -950,7 +952,7 @@ function (s: Source) used(n: i32): i32 {
   let Some(id) = href(s.document, n).strip_prefix("#") else {
     return -1;
   };
-  return s.ids.get(id).unwrap_or(-1);
+  s.ids.get(id).unwrap_or(-1)
 }
 
 // The references of the `image` elements of the drawing, in the order of
@@ -974,7 +976,7 @@ pub function (g: Drawing) sources(): string[] {
       open = open.append(inside[inside.len() - 1 - i]);
     }
   }
-  return out;
+  out
 }
 
 // The elements from the element of the document down to `n`.
@@ -985,7 +987,7 @@ function (s: Source) way_to(n: i32): i32[] {
     at = s.above.get(at).unwrap_or(-1);
     up = up.append(at);
   }
-  return up.reverse();
+  up.reverse()
 }
 
 // The work to read the element `n` and to find its declarations.
@@ -994,7 +996,7 @@ function (s: Source) cost(n: i32): i64 {
   for a in s.document.attributes(n) {
     out += 8i64 * (a.value.len() as i64);
   }
-  return out;
+  out
 }
 
 // The declarations of the element `n` in the order of the cascade: its
@@ -1015,7 +1017,7 @@ function (s: Source) properties(n: i32): css.Declaration[] {
   if s.rules > 0i64 {
     return out.concat(with_font_parts(s.styler.declarations(s.document, s.way_to(n), style)));
   }
-  return if style == "" { out } else { out.concat(with_font_parts(css.parse_declarations(style))) };
+  if style == "" { out } else { out.concat(with_font_parts(css.parse_declarations(style))) }
 }
 
 // `all` with the parts of each `font` property in the place of that
@@ -1028,7 +1030,7 @@ function with_font_parts(all: css.Declaration[]): css.Declaration[] {
   for d in all {
     out = if d.name == "font" { out.concat(css.expand(d)) } else { out.append(d) };
   }
-  return out;
+  out
 }
 ```
 
@@ -1048,7 +1050,7 @@ function ellipse(cx: f64, cy: f64, rx: f64, ry: f64): vector.Path {
   let (kx, ky) = (QUARTER * rx, QUARTER * ry);
   let p = vector.path().move_to(cx + rx, cy).cubic_to(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry);
   p = p.cubic_to(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy).cubic_to(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry);
-  return p.cubic_to(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy).close();
+  p.cubic_to(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy).close()
 }
 
 // A rectangle whose corners are quarters of an ellipse with the radii
@@ -1065,7 +1067,7 @@ function rounded(b: Box, rx: f64, ry: f64): vector.Path {
   let p = vector.path().move_to(x + rx, y).line_to(right - rx, y).cubic_to(right - kx, y, right, y + ky, right, y + ry);
   p = p.line_to(right, low - ry).cubic_to(right, low - ky, right - kx, low, right - rx, low);
   p = p.line_to(x + rx, low).cubic_to(x + kx, low, x, low - ky, x, low - ry);
-  return p.line_to(x, y + ry).cubic_to(x, y + ky, x + kx, y, x + rx, y).close();
+  p.line_to(x, y + ry).cubic_to(x, y + ky, x + kx, y, x + rx, y).close()
 }
 
 // The lengths of the attributes of one element. `size` is the size of the
@@ -1074,15 +1076,15 @@ struct Lengths { own_properties: css.Declaration[], size: f64, port: Port }
 
 // The length `name`, where `whole` is the length for 100%.
 function (l: Lengths) at(name: string, whole: f64): Option[f64] {
-  return length(value(l.own_properties, name).unwrap_or(""), l.size, whole);
+  length(value(l.own_properties, name).unwrap_or(""), l.size, whole)
 }
 
 function (l: Lengths) x(name: string): f64 {
-  return l.at(name, l.port.width).unwrap_or(0.0);
+  l.at(name, l.port.width).unwrap_or(0.0)
 }
 
 function (l: Lengths) y(name: string): f64 {
-  return l.at(name, l.port.height).unwrap_or(0.0);
+  l.at(name, l.port.height).unwrap_or(0.0)
 }
 
 // The rectangle of a `rect` element. A radius with no value is that of
@@ -1092,7 +1094,7 @@ function (l: Lengths) rectangle(): vector.Path {
   let (rx, ry) = (l.at("rx", l.port.width), l.at("ry", l.port.height));
   let across = rx.unwrap_or(ry.unwrap_or(0.0));
   let down = ry.unwrap_or(rx.unwrap_or(0.0));
-  return rounded(b, across.min(b.width / 2.0), down.min(b.height / 2.0));
+  rounded(b, across.min(b.width / 2.0), down.min(b.height / 2.0))
 }
 
 // The lines between the points `v`.
@@ -1105,13 +1107,13 @@ function lines(v: f64[], shut: bool): vector.Path {
   for i in 1..v.len() / 2 {
     p = p.line_to(v[2 * i], v[2 * i + 1]);
   }
-  return if shut { p.close() } else { p };
+  if shut { p.close() } else { p }
 }
 
 // The path of the shape `name`, or `None` for an element that is not a
 // shape.
 function (l: Lengths) shape(name: string): Option[vector.Path] {
-  return match name {
+  match name {
     "path" => Some(path(value(l.own_properties, "d").unwrap_or(""))),
     "rect" => Some(l.rectangle()),
     "circle" => Some(ellipse(l.x("cx"), l.y("cy"), l.at("r", l.port.across()).unwrap_or(0.0), l.at("r", l.port.across()).unwrap_or(0.0))),
@@ -1120,20 +1122,20 @@ function (l: Lengths) shape(name: string): Option[vector.Path] {
     "polyline" => Some(lines(numbers(value(l.own_properties, "points").unwrap_or("")), false)),
     "polygon" => Some(lines(numbers(value(l.own_properties, "points").unwrap_or("")), true)),
     _ => None,
-  };
+  }
 }
 
 // The least and the greatest number of a coordinate of a path.
 struct Span { low: f64, high: f64 }
 
 function (s: Span) with(v: f64): Span {
-  return Span { low: s.low.min(v), high: s.high.max(v) };
+  Span { low: s.low.min(v), high: s.high.max(v) }
 }
 
 // The coordinate of a curve at the part `t`.
 function on_curve(a: f64, b: f64, c: f64, d: f64, t: f64): f64 {
   let u = 1.0 - t;
-  return u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d;
+  u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
 }
 
 // `s` with a coordinate of a cubic curve: its ends, and the places where
@@ -1152,7 +1154,7 @@ function (s: Span) with_curve(a: f64, b: f64, c: f64, d: f64): Span {
       out = out.with(on_curve(a, b, c, d, t));
     }
   }
-  return out;
+  out
 }
 
 // The span of the coordinate `k` of the points of `p`: 0 for x and 1 for
@@ -1178,7 +1180,7 @@ function span_of(p: vector.Path, k: i32): Span {
     last = p.points[at];
     at += 2;
   }
-  return s;
+  s
 }
 
 // The least rectangle that has the path `p`, without its stroke.
@@ -1187,7 +1189,7 @@ function box_of(p: vector.Path): Box {
   if !(x.high >= x.low && y.high >= y.low) {
     return Box { x: 0.0, y: 0.0, width: 0.0, height: 0.0 };
   }
-  return Box { x: x.low, y: y.low, width: x.high - x.low, height: y.high - y.low };
+  Box { x: x.low, y: y.low, width: x.high - x.low, height: y.high - y.low }
 }
 ```
 
@@ -1216,7 +1218,7 @@ struct Stop { at: f64, color: css.Color }
 
 @inline
 function level(a: u8, b: u8, t: f64): u8 {
-  return (a as f64 + (b as f64 - a as f64) * t + 0.5) as u8;
+  (a as f64 + (b as f64 - a as f64) * t + 0.5) as u8
 }
 
 // The colour of `stops` at the place `t`, where `k` is the last stop that
@@ -1228,7 +1230,7 @@ function color_at(stops: [Stop], k: i32, t: f64): css.Color {
   }
   let b = stops[k + 1].color;
   let part = (t - stops[k].at) / (stops[k + 1].at - stops[k].at);
-  return css.Color { r: level(a.r, b.r, part), g: level(a.g, b.g, part), b: level(a.b, b.b, part), a: level(a.a, b.a, part) };
+  css.Color { r: level(a.r, b.r, part), g: level(a.g, b.g, part), b: level(a.b, b.b, part), a: level(a.a, b.a, part) }
 }
 
 // The ramp of the colours `stops`, which has one stop or more.
@@ -1243,7 +1245,7 @@ function ramp_of(stops: [Stop]): u8[] {
     let c = color_at(stops, k, t);
     out = out.with(4 * i, c.r).with(4 * i + 1, c.g).with(4 * i + 2, c.b).with(4 * i + 3, c.a);
   }
-  return out;
+  out
 }
 
 // The gradient `n` and each gradient that it refers to.
@@ -1257,7 +1259,7 @@ function (s: Source) chain(n: i32): i32[] {
     }
     out = out.append(at);
   }
-  return out;
+  out
 }
 
 // The attribute `name` of the first gradient of `chain` that has it, or
@@ -1268,7 +1270,7 @@ function (s: Source) first(chain: [i32], name: string, other: string): string {
       return text.trim();
     }
   }
-  return other;
+  other
 }
 
 // The work to read the stops of the gradients of `chain`.
@@ -1279,7 +1281,7 @@ function (s: Source) stops_cost(chain: [i32]): i64 {
       out += s.cost(e);
     }
   }
-  return out;
+  out
 }
 
 // The stops of the first gradient of `chain` that has a stop.
@@ -1300,12 +1302,12 @@ function (s: Source) stops(chain: [i32], look: Look): Stop[] {
       return out;
     }
   }
-  return out;
+  out
 }
 
 // The length `name` of the gradient of `chain`, or the length `other`.
 function (s: Source) measured(chain: [i32], name: string, other: string, whole: f64): f64 {
-  return length(s.first(chain, name, other), 16.0, whole).unwrap_or(0.0);
+  length(s.first(chain, name, other), 16.0, whole).unwrap_or(0.0)
 }
 
 // The numbers of the gradient of `chain`. A percentage is a part of the
@@ -1317,26 +1319,26 @@ function (s: Source) gradient_numbers(chain: [i32], radial: bool, port: Port): f
   }
   let (cx, cy) = (s.first(chain, "cx", "50%"), s.first(chain, "cy", "50%"));
   let first = [s.measured(chain, "fx", cx, w), s.measured(chain, "fy", cy, h), s.measured(chain, "fr", "0%", both)];
-  return first.concat([s.measured(chain, "cx", cx, w), s.measured(chain, "cy", cy, h), s.measured(chain, "r", "50%", both)]);
+  first.concat([s.measured(chain, "cx", cx, w), s.measured(chain, "cy", cy, h), s.measured(chain, "r", "50%", both)])
 }
 
 function (s: Source) is_gradient(n: i32): bool {
-  return s.document.has_local(n, "linearGradient") || s.document.has_local(n, "radialGradient");
+  s.document.has_local(n, "linearGradient") || s.document.has_local(n, "radialGradient")
 }
 
 // The spread of the gradient of `chain`.
 function (s: Source) spread(chain: [i32]): Spread {
-  return match s.first(chain, "spreadMethod", "") {
+  match s.first(chain, "spreadMethod", "") {
     "reflect" => Reflect,
     "repeat" => Repeat,
     _ => Pad,
-  };
+  }
 }
 
 // A line of no length and a circle with no radius have no gradient. A
 // shape has the last colour of the stops there.
 function is_flat(radial: bool, numbers: [f64]): bool {
-  return if radial { !(numbers[5] > 0.0) } else { numbers[0] == numbers[2] && numbers[1] == numbers[3] };
+  if radial { !(numbers[5] > 0.0) } else { numbers[0] == numbers[2] && numbers[1] == numbers[3] }
 }
 
 // The gradient of the elements `chain` for a shape with the box `box`.
@@ -1359,7 +1361,7 @@ function (s: Source) shade(chain: [i32], box: Box, to: vector.Matrix, look: Look
   if is_flat(radial, numbers[:]) {
     return Some(Shade { radial: false, back: back, numbers: [0.0, 0.0, 1.0, 0.0], spread: Pad, ramp: ramp_of([stops[stops.len() - 1]]) });
   }
-  return Some(Shade { radial: radial, back: back, numbers: numbers, spread: s.spread(chain), ramp: ramp_of(stops) });
+  Some(Shade { radial: radial, back: back, numbers: numbers, spread: s.spread(chain), ramp: ramp_of(stops) })
 }
 
 // The place of the point (u, v) between the two circles of the gradient:
@@ -1372,7 +1374,7 @@ function (s: Shade) around(u: f64, v: f64): f64 {
   if c[2] + first * grow >= 0.0 {
     return first;
   }
-  return if c[2] + second * grow >= 0.0 { second } else { 0.0 / 0.0 };
+  if c[2] + second * grow >= 0.0 { second } else { 0.0 / 0.0 }
 }
 
 // The place of the point (u, v) on the line of the gradient.
@@ -1380,7 +1382,7 @@ function (s: Shade) around(u: f64, v: f64): f64 {
 function (s: Shade) along(u: f64, v: f64): f64 {
   let c = s.numbers;
   let (dx, dy) = (c[2] - c[0], c[3] - c[1]);
-  return ((u - c[0]) * dx + (v - c[1]) * dy) / (dx * dx + dy * dy);
+  ((u - c[0]) * dx + (v - c[1]) * dy) / (dx * dx + dy * dy)
 }
 
 // The index in the ramp of the place `t`, or -1 for a place that is not a
@@ -1397,7 +1399,7 @@ function (s: Shade) step(t: f64): i32 {
       if two > 1.0 { 2.0 - two } else { two }
     },
   };
-  return (at * (STEPS as f64) + 0.5) as i32;
+  (at * (STEPS as f64) + 0.5) as i32
 }
 
 // `out` with the gradient `s` over the pixels of the mask `m`.
@@ -1416,7 +1418,7 @@ function shaded(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip, s: Sha
       }
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -1447,12 +1449,12 @@ struct Given { from: i32, x: f64[], y: f64[], dx: f64[], dy: f64[] }
 
 function (l: Lengths) given(from: i32): Given {
   let of = (name: string, whole: f64): f64[] => lengths(value(l.own_properties, name).unwrap_or(""), l.size, whole);
-  return Given { from: from, x: of("x", l.port.width), y: of("y", l.port.height), dx: of("dx", l.port.width), dy: of("dy", l.port.height) };
+  Given { from: from, x: of("x", l.port.width), y: of("y", l.port.height), dx: of("dx", l.port.width), dy: of("dy", l.port.height) }
 }
 
 // The place after the last character that has a position.
 function (g: Given) end(): i32 {
-  return g.from + g.x.len().max(g.y.len()).max(g.dx.len()).max(g.dy.len());
+  g.from + g.x.len().max(g.y.len()).max(g.dx.len()).max(g.dy.len())
 }
 
 // The number for the character `at` in the list that `pick` gives. The
@@ -1467,7 +1469,7 @@ function given_at(given: Given[], at: i32, pick: (Given) => f64[]): Option[f64] 
     }
     k -= 1;
   }
-  return None;
+  None
 }
 
 // `t` with its last part moved for the property `text-anchor`. The pieces
@@ -1482,7 +1484,7 @@ function (own t: Typed) anchored(): Typed {
       pieces = pieces.with(k, Piece { path: one.path.transformed(vector.translation(to, 0.0)), box: Box { ...one.box, x: one.box.x + to }, look: one.look });
     }
   }
-  return Typed { ...t, pieces: pieces, first: pieces.len(), from: t.x };
+  Typed { ...t, pieces: pieces, first: pieces.len(), from: t.x }
 }
 
 // `t` with the pen at the position of its next character.
@@ -1496,20 +1498,20 @@ function (own t: Typed) placed(given: Given[], letters: Lettering): Typed {
   }
   let dx = given_at(given, t.count, (g: Given) => g.dx).unwrap_or(0.0);
   let dy = given_at(given, t.count, (g: Given) => g.dy).unwrap_or(0.0);
-  return Typed { ...t, x: t.x + dx, y: t.y + dy };
+  Typed { ...t, x: t.x + dx, y: t.y + dy }
 }
 
 // How far the baseline is below the position of the words `w` for the
 // value `line` of `dominant-baseline`, in ems.
 function (s: Source) below(w: Words, one: Written, line: string): f64 {
-  return match line {
+  match line {
     "middle" => box_of(s.write(Words { ...w, text: "x" }).path).height / 2.0,
     "central" => (one.ascent - one.descent) / 2.0,
     "hanging" => one.ascent * 0.8,
     "text-before-edge" | "text-top" => one.ascent,
     "text-after-edge" | "text-bottom" | "ideographic" => 0.0 - one.descent,
     _ => 0.0,
-  };
+  }
 }
 
 // `t` with the words `text` at the pen.
@@ -1525,16 +1527,16 @@ function (own t: Typed) with_words(s: Source, text: string, look: Look): Typed {
     let box = Box { x: t.x, y: y - size * one.ascent, width: next - t.x, height: size * (one.ascent + one.descent) };
     pieces = pieces.append(Piece { path: one.path.transformed(vector.Matrix { a: size, b: 0.0, c: 0.0, d: size, e: t.x, f: y }), box: box, look: look });
   }
-  return Typed { ...t, pieces: pieces, x: next, budget: t.budget - LETTER * (text.len() as i64) };
+  Typed { ...t, pieces: pieces, x: next, budget: t.budget - LETTER * (text.len() as i64) }
 }
 
 function is_space(c: u8): bool {
-  return c == 32u8 || c >= 9u8 && c <= 13u8;
+  c == 32u8 || c >= 9u8 && c <= 13u8
 }
 
 // `text` with a space for each tab and for each end of a line.
 function spaced(text: string): string {
-  return text.replace("\r\n", " ").replace("\n", " ").replace("\t", " ");
+  text.replace("\r\n", " ").replace("\n", " ").replace("\t", " ")
 }
 
 // `t` with the characters `rest` in a row. Each character with a position
@@ -1550,7 +1552,7 @@ function (own t: Typed) with_letters(s: Source, rest: string, given: Given[], lo
     t = Typed { ...t, gap: false, count: t.count + part.codepoint_count() };
     rest = rest.drop(end);
   }
-  return t;
+  t
 }
 
 // `t` with the text of one node. The spaces at the end wait for the next
@@ -1565,20 +1567,20 @@ function (own t: Typed) with_text(s: Source, text: string, given: Given[], look:
     t = t.with_gap();
   }
   t = t.with_letters(s, words, given, look);
-  return if words != "" && is_space(bytes[bytes.len() - 1]) { t.with_gap() } else { t };
+  if words != "" && is_space(bytes[bytes.len() - 1]) { t.with_gap() } else { t }
 }
 
 // `t` with a space before its next character. The first character of the
 // text and a character after a space get no space.
 function (own t: Typed) with_gap(): Typed {
-  return if t.gap || !t.begun { t } else { Typed { ...t, gap: true, count: t.count + 1 } };
+  if t.gap || !t.begun { t } else { Typed { ...t, gap: true, count: t.count + 1 } }
 }
 
 function is_text(d: xml.Document, n: i32): bool {
-  return match d.kind(n) {
+  match d.kind(n) {
     xml.Text | xml.CData => true,
     _ => false,
-  };
+  }
 }
 
 // `t` with the text in the element `n`, which has the look `look`.
@@ -1598,19 +1600,19 @@ function (own t: Typed) with_content(s: Source, n: i32, given: Given[], look: Lo
       }
     }
   }
-  return t;
+  t
 }
 
 // The text of the `text` element `n` with the look `look` and the lengths
 // `l`. `budget` is the work that is left.
 function (s: Source) typed(n: i32, look: Look, l: Lengths, budget: i64): Typed {
   let t = Typed { pieces: [], x: 0.0, y: 0.0, count: 0, first: 0, from: 0.0, part: 0.0, rtl: false, begun: false, gap: false, budget: budget };
-  return t.with_content(s, n, [l.given(0)], look, l.port).anchored();
+  t.with_content(s, n, [l.given(0)], look, l.port).anchored()
 }
 
 // The box of all the text.
 function (t: Typed) box(): Box {
-  return t.pieces.fold(Box { x: 0.0, y: 0.0, width: -1.0, height: -1.0 }, (b: Box, one: Piece) => joined(b, one.box));
+  t.pieces.fold(Box { x: 0.0, y: 0.0, width: -1.0, height: -1.0 }, (b: Box, one: Piece) => joined(b, one.box))
 }
 ```
 
@@ -1636,25 +1638,25 @@ struct Run { out: u8[], w: i32, h: i32, clip: raster.Clip, budget: i64 }
 struct View { to: vector.Matrix, port: Port, depth: i32 }
 
 function (v: View) moved(m: vector.Matrix): View {
-  return View { to: m.then(v.to), port: v.port, depth: v.depth };
+  View { to: m.then(v.to), port: v.port, depth: v.depth }
 }
 
 // The view of the elements in the element with the view `v`.
 function (v: View) deeper(): View {
-  return View { ...v, depth: v.depth + 1 };
+  View { ...v, depth: v.depth + 1 }
 }
 
 function (own r: Run) spent(work: i64): Run {
-  return Run { ...r, budget: r.budget - work };
+  Run { ...r, budget: r.budget - work }
 }
 
 function (own r: Run) with_clip(clip: raster.Clip): Run {
-  return Run { ...r, clip: clip };
+  Run { ...r, clip: clip }
 }
 
 // The alpha `a` as a number from 0 to 255.
 function level_of(a: f64): i32 {
-  return (a * 255.0 + 0.5) as i32;
+  (a * 255.0 + 0.5) as i32
 }
 
 // `r` with the colour `c` over the pixels of `m`.
@@ -1662,7 +1664,7 @@ function (own r: Run) coloured(m: vector.Mask, c: css.Color, alpha: f64): Run {
   let Run { out, w, h, clip, budget } = r;
   let color = raster.Color { r: c.r as i32, g: c.g as i32, b: c.b as i32, none: false };
   let next = raster.painted(out, w, m, clip, color, level_of(alpha * (c.a as f64) / 255.0));
-  return Run { out: next, w: w, h: h, clip: clip, budget: budget - m.width as i64 * (m.height as i64) };
+  Run { out: next, w: w, h: h, clip: clip, budget: budget - m.width as i64 * (m.height as i64) }
 }
 
 // What a paint needs besides its mask. `box` is the box of the shape.
@@ -1673,11 +1675,11 @@ function (own r: Run) inked(s: Source, m: vector.Mask, k: Ink): Run {
   if m.width <= 0 || m.height <= 0 {
     return r;
   }
-  return match k.paint {
+  match k.paint {
     Nothing => r,
     Plain(c) => r.coloured(m, c, k.alpha),
     Server(id, other) => r.served(s, m, k, id, other),
-  };
+  }
 }
 
 // `inked` for the gradient `id`, or for the colour `other` when the
@@ -1695,11 +1697,11 @@ function (own r: Run) served(s: Source, m: vector.Mask, k: Ink, id: string, othe
   };
   let Run { out, w, h, clip, budget } = r;
   let next = shaded(out, w, m, clip, g, level_of(k.alpha));
-  return Run { out: next, w: w, h: h, clip: clip, budget: budget - PIXEL * (m.width as i64) * (m.height as i64) };
+  Run { out: next, w: w, h: h, clip: clip, budget: budget - PIXEL * (m.width as i64) * (m.height as i64) }
 }
 
 function rule_of(even: bool): vector.Rule {
-  return if even { vector.EvenOdd } else { vector.NonZero };
+  if even { vector.EvenOdd } else { vector.NonZero }
 }
 
 // `r` with the fill of the path `p`.
@@ -1708,7 +1710,7 @@ function (own r: Run) filled(s: Source, p: vector.Path, box: Box, look: Look, v:
     return r;
   }
   let (m, work) = vector.fill_with(p.transformed(v.to), rule_of(look.even), raster.region_of(r.clip, r.w, r.h), r.budget.max(0i64));
-  return r.spent(work).inked(s, m, Ink { paint: look.fill, alpha: look.fill_alpha * alpha, box: box, look: look, view: v });
+  r.spent(work).inked(s, m, Ink { paint: look.fill, alpha: look.fill_alpha * alpha, box: box, look: look, view: v })
 }
 
 // `r` with the stroke of the path `p`.
@@ -1718,22 +1720,22 @@ function (own r: Run) stroked(s: Source, p: vector.Path, box: Box, look: Look, v
   }
   let pen = vector.Pen { width: look.width, cap: look.cap, join: look.join, miter_limit: look.miter, dashes: look.dashes, phase: look.phase };
   let (m, edges, work) = vector.stroke_with(p, pen, v.to, raster.region_of(r.clip, r.w, r.h), vector.MAX_EDGES, r.budget.max(0i64));
-  return r.spent(work + edges as i64).inked(s, m, Ink { paint: look.stroke, alpha: look.stroke_alpha * alpha, box: box, look: look, view: v });
+  r.spent(work + edges as i64).inked(s, m, Ink { paint: look.stroke, alpha: look.stroke_alpha * alpha, box: box, look: look, view: v })
 }
 
 // The transform of an element with the declarations `own_properties`.
 function transform_in(own_properties: [css.Declaration]): vector.Matrix {
-  return transform(value(own_properties, "transform").unwrap_or(""));
+  transform(value(own_properties, "transform").unwrap_or(""))
 }
 
 // The transform of the content of a `use` element, or of the content of
 // the units `objectBoundingBox`.
 function offset(l: Lengths): vector.Matrix {
-  return vector.translation(l.x("x"), l.y("y"));
+  vector.translation(l.x("x"), l.y("y"))
 }
 
 function unit_box(b: Box): vector.Matrix {
-  return vector.Matrix { a: b.width, b: 0.0, c: 0.0, d: b.height, e: b.x, f: b.y };
+  vector.Matrix { a: b.width, b: 0.0, c: 0.0, d: b.height, e: b.x, f: b.y }
 }
 
 // The coverage of a clip: the pixels of the shapes of a `clipPath`
@@ -1750,7 +1752,7 @@ function (own c: Cut) with(m: vector.Mask): Cut {
       coverage = coverage.with(to + col, (a + b - (a * b + 127) / 255) as u8);
     }
   }
-  return Cut { box: box, coverage: coverage };
+  Cut { box: box, coverage: coverage }
 }
 
 // `c` with the shape of the element `n` of a clip, and the work.
@@ -1785,7 +1787,7 @@ function (s: Source) cut(own c: Cut, n: i32, look: Look, v: View, budget: i64): 
     c = c.with(m);
     left -= work + m.width as i64 * (m.height as i64);
   }
-  return (c, left);
+  (c, left)
 }
 
 // The look that the element `n` gets from the elements that contain it,
@@ -1799,7 +1801,7 @@ function (s: Source) look_over(n: i32, port: Port, budget: i64): (Look, i64) {
       left -= s.cost(e);
     }
   }
-  return (look, left);
+  (look, left)
 }
 
 // `r` with the clip of the element `n`, a `clipPath`, on its own clip.
@@ -1824,7 +1826,7 @@ function (own r: Run) clipped(s: Source, n: i32, box: Box, v: View): Run {
   }
   let m = vector.Mask { left: area.left, top: area.top, width: area.width, height: area.height, coverage: c.coverage };
   let Run { out, w, h, clip, budget: _ } = r;
-  return Run { out: out, w: w, h: h, clip: raster.narrowed(clip, m), budget: left };
+  Run { out: out, w: w, h: h, clip: raster.narrowed(clip, m), budget: left }
 }
 
 // `r` with the clip that the `clip-path` property names.
@@ -1832,19 +1834,19 @@ function (own r: Run) referred(s: Source, own_properties: [css.Declaration], box
   let Some((id, _)) = reference(value(own_properties, "clip-path").unwrap_or("")) else {
     return r;
   };
-  return r.clipped(s, s.ids.get(id).unwrap_or(-1), box, v);
+  r.clipped(s, s.ids.get(id).unwrap_or(-1), box, v)
 }
 
 // `r` with a clip to the rectangle `b` of the user.
 function (own r: Run) boxed(b: Box, to: vector.Matrix): Run {
   let m = vector.fill(vector.path().rect(b.x, b.y, b.width, b.height).transformed(to), vector.NonZero, raster.region_of(r.clip, r.w, r.h));
   let Run { out, w, h, clip, budget } = r;
-  return Run { out: out, w: w, h: h, clip: raster.narrowed(clip, m), budget: budget - m.width as i64 * (m.height as i64) };
+  Run { out: out, w: w, h: h, clip: raster.narrowed(clip, m), budget: budget - m.width as i64 * (m.height as i64) }
 }
 
 // The path of the shape `name`, or the rectangle of an image.
 function (l: Lengths) outline(name: string): Option[vector.Path] {
-  return if name == "image" { Some(vector.path().rect(l.x("x"), l.y("y"), l.x("width"), l.y("height"))) } else { l.shape(name) };
+  if name == "image" { Some(vector.path().rect(l.x("x"), l.y("y"), l.x("width"), l.y("height"))) } else { l.shape(name) }
 }
 
 // The box of the element `n` and its content in the coordinates of its
@@ -1879,12 +1881,12 @@ function (s: Source) extent(n: i32, look: Look, v: View, budget: i64): (Box, i64
     around = joined(around, one);
     left = rest;
   }
-  return (around, left);
+  (around, left)
 }
 
 // The box of the box `b` after the transform `to`.
 function moved_box(b: Box, to: vector.Matrix): Box {
-  return if b.width < 0.0 { b } else { box_of(vector.path().rect(b.x, b.y, b.width, b.height).transformed(to)) };
+  if b.width < 0.0 { b } else { box_of(vector.path().rect(b.x, b.y, b.width, b.height).transformed(to)) }
 }
 
 // The least box that has the two boxes. A box with a width below 0 has no
@@ -1897,13 +1899,13 @@ function joined(a: Box, b: Box): Box {
     return a;
   }
   let (x, y) = (a.x.min(b.x), a.y.min(b.y));
-  return Box { x: x, y: y, width: (a.x + a.width).max(b.x + b.width) - x, height: (a.y + a.height).max(b.y + b.height) - y };
+  Box { x: x, y: y, width: (a.x + a.width).max(b.x + b.width) - x, height: (a.y + a.height).max(b.y + b.height) - y }
 }
 
 // `r` with no paint, and with the pixels of `r`.
 function (own r: Run) opened(): (u8[], Run) {
   let Run { out, w, h, clip, budget } = r;
-  return (out, Run { out: __alloc_u8(4 * w * h), w: w, h: h, clip: clip, budget: budget - (w * h) as i64 });
+  (out, Run { out: __alloc_u8(4 * w * h), w: w, h: h, clip: clip, budget: budget - (w * h) as i64 })
 }
 
 // `r` with its pixels over the pixels `below`. `values` has the part of
@@ -1911,7 +1913,7 @@ function (own r: Run) opened(): (u8[], Run) {
 function (own r: Run) closed(own below: u8[], values: raster.Clip, alpha: i32): Run {
   let Run { out: top, w, h, clip, budget } = r;
   let box = raster.region_of(clip, w, h);
-  return Run { out: raster.layered(below, top, w, box, values, alpha), w: w, h: h, clip: clip, budget: budget - PIXEL * (box.width as i64) * (box.height as i64) };
+  Run { out: raster.layered(below, top, w, box, values, alpha), w: w, h: h, clip: clip, budget: budget - PIXEL * (box.width as i64) * (box.height as i64) }
 }
 
 // The value of the pixels of a layer as a mask, for each pixel of `box`:
@@ -1925,7 +1927,7 @@ function values_of(layer: [u8], w: i32, box: vector.Region, alpha: bool): raster
       coverage = coverage.with(row * box.width + col, if alpha { layer[i + 3] } else { light as u8 });
     }
   }
-  return raster.Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } };
+  raster.Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } }
 }
 
 // The values of the `mask` element `n` for an element with the box `box`,
@@ -1943,7 +1945,7 @@ function (own r: Run) mask_values(s: Source, g: Pictures, n: i32, box: Box, v: V
   over = Run { ...over, budget: left }.contents(s, g, n, look.with(own_properties, v.port), inside);
   let Run { out: layer, w, h, clip, budget } = over;
   let values = values_of(layer, w, raster.region_of(clip, w, h), is_value(own_properties, "mask-type", "alpha", false));
-  return (values, Run { out: below, w: w, h: h, clip: kept, budget: budget });
+  (values, Run { out: below, w: w, h: h, clip: kept, budget: budget })
 }
 
 // The images of a drawing with the index of each source.
@@ -1960,7 +1962,7 @@ function samples_of(i: Image): raster.Samples {
     alpha = alpha.with(k, i.rgba[4 * k + 3]);
     full = full && i.rgba[4 * k + 3] == 255u8;
   }
-  return raster.Samples { width: i.width, height: i.height, parts: 3, data: data, alpha: if full { [] } else { alpha }, smooth: true };
+  raster.Samples { width: i.width, height: i.height, parts: 3, data: data, alpha: if full { [] } else { alpha }, smooth: true }
 }
 
 // `r` with the image of the `image` element `n`.
@@ -1992,7 +1994,7 @@ function (own r: Run) imaged(s: Source, g: Pictures, n: i32, l: Lengths, v: View
   let Run { out: pixels, w: across, h: down, clip, budget } = r;
   let (out, m) = raster.image(pixels, across, down, clip, samples_of(i), to, raster.black(), level_of(alpha));
   let work = PIXEL * (m.width as i64) * (m.height as i64) + PIXEL * (i.width as i64) * (i.height as i64);
-  return Run { out: out, w: across, h: down, clip: kept, budget: budget - work };
+  Run { out: out, w: across, h: down, clip: kept, budget: budget - work }
 }
 
 // `r` with the elements in the element `n`. A `switch` element has only
@@ -2008,7 +2010,7 @@ function (own r: Run) contents(s: Source, g: Pictures, n: i32, look: Look, v: Vi
       return r;
     }
   }
-  return r;
+  r
 }
 
 // `r` with the content of the element `n`, an `svg` or a `symbol`, in the
@@ -2026,7 +2028,7 @@ function (own r: Run) framed(s: Source, g: Pictures, n: i32, b: Box, look: Look,
   } else {
     View { to: vector.translation(b.x, b.y).then(v.to), port: Port { width: b.width, height: b.height }, depth: v.depth }
   };
-  return next.contents(s, g, n, look, inside).with_clip(kept);
+  next.contents(s, g, n, look, inside).with_clip(kept)
 }
 
 // `r` with the element that the `use` element with the lengths `l`
@@ -2044,7 +2046,7 @@ function (own r: Run) reused(s: Source, g: Pictures, n: i32, l: Lengths, look: L
   let inner = Lengths { own_properties: own_properties, size: l.size, port: l.port };
   let width = l.at("width", l.port.width).unwrap_or(inner.at("width", l.port.width).unwrap_or(l.port.width));
   let height = l.at("height", l.port.height).unwrap_or(inner.at("height", l.port.height).unwrap_or(l.port.height));
-  return r.framed(s, g, to, Box { x: 0.0, y: 0.0, width: width, height: height }, look.with(own_properties, l.port), at);
+  r.framed(s, g, to, Box { x: 0.0, y: 0.0, width: width, height: height }, look.with(own_properties, l.port), at)
 }
 
 // The element that a paint works on: its number, its name, its lengths
@@ -2062,13 +2064,13 @@ function (own r: Run) inside(s: Source, g: Pictures, e: Subject, p: Option[vecto
     let box = box_of(shape);
     return r.filled(s, shape, box, e.look, v, alpha).stroked(s, shape, box, e.look, v, alpha);
   }
-  return match e.name {
+  match e.name {
     "image" => if e.look.seen { r.imaged(s, g, e.node, l, v, alpha) } else { r },
     "text" => r.written(s, e, v),
     "use" => r.reused(s, g, e.node, l, e.look, v.deeper()),
     "svg" => r.framed(s, g, e.node, Box { x: l.x("x"), y: l.y("y"), width: l.at("width", v.port.width).unwrap_or(v.port.width), height: l.at("height", v.port.height).unwrap_or(v.port.height) }, e.look, v.deeper()),
     _ => r.contents(s, g, e.node, e.look, v.deeper()),
-  };
+  }
 }
 
 // `r` with the text of the subject `e`. A gradient goes over the box of
@@ -2080,7 +2082,7 @@ function (own r: Run) written(s: Source, e: Subject, v: View): Run {
   for one in t.pieces {
     r = r.filled(s, one.path, box, one.look, v, 1.0).stroked(s, one.path, box, one.look, v, 1.0);
   }
-  return r;
+  r
 }
 
 // The elements that the module paints and that are not shapes.
@@ -2096,7 +2098,7 @@ function (s: Source) box_in(e: Subject, p: Option[vector.Path], look: Look, v: V
     return (Box { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }, budget);
   };
   let (b, left) = s.extent(e.node, look, View { to: back, port: v.port, depth: v.depth }, budget);
-  return (Box { ...b, width: b.width.max(0.0), height: b.height.max(0.0) }, left);
+  (Box { ...b, width: b.width.max(0.0), height: b.height.max(0.0) }, left)
 }
 
 // Does the opacity of `e` need a layer? A shape with only a fill or only
@@ -2105,14 +2107,14 @@ function (e: Subject) is_layer(opacity: f64, shape: bool): bool {
   if opacity >= 1.0 || e.name == "image" {
     return false;
   }
-  return !shape || !is_nothing(e.look.fill) && !is_nothing(e.look.stroke);
+  !shape || !is_nothing(e.look.fill) && !is_nothing(e.look.stroke)
 }
 
 function is_nothing(p: Paint): bool {
-  return match p {
+  match p {
     Nothing => true,
     _ => false,
-  };
+  }
 }
 
 // `r` with the element `n` of the view `v`, whose parent has the look
@@ -2134,7 +2136,7 @@ function (own r: Run) drawn(s: Source, g: Pictures, n: i32, look: Look, v: View)
     return r;
   }
   let e = Subject { node: n, name: name, lengths: l, look: next };
-  return r.effected(s, g, e, shape, look, v.moved(transform_in(own_properties)));
+  r.effected(s, g, e, shape, look, v.moved(transform_in(own_properties)))
 }
 
 // `r` with the subject `e`, its clip, its mask and its opacity.
@@ -2163,7 +2165,7 @@ function (own r: Run) effected(s: Source, g: Pictures, e: Subject, p: Option[vec
     r = Run { out: out, w: w, h: h, clip: raster.within(clip, raster.region_of(found, w, h)), budget: budget };
   }
   let (below, over) = r.opened();
-  return over.inside(s, g, e, p, v, 1.0).closed(below, values, level_of(opacity)).with_clip(kept);
+  over.inside(s, g, e, p, v, 1.0).closed(below, values, level_of(opacity)).with_clip(kept)
 }
 
 // The picture of the drawing with `width` by `height` pixels. `images`
@@ -2192,6 +2194,6 @@ pub function (g: Drawing) render(width: i32, height: i32, images: Image[]): Pict
   let (over, left) = s.look_over(g.node, view.port, r.budget);
   let look = over.with(own_properties, view.port);
   let done = Run { ...r, budget: left }.contents(s, Pictures { images: images, names: names }, g.node, look, view);
-  return Picture { width: width, height: height, rgba: done.out };
+  Picture { width: width, height: height, rgba: done.out }
 }
 ```

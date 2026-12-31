@@ -36,12 +36,12 @@ pub struct Picked { name: string, bytes: i32, image: draw.Image, preview: draw.I
 
 // The image is an animation.
 pub function animated(p: Picked): bool {
-  return p.frames.len() > 1;
+  p.frames.len() > 1
 }
 
 // The formats that keep an animation: APNG, animated WebP and GIF.
 pub function animates(f: i32): bool {
-  return f == PNG || f == WEBP || f == GIF;
+  f == PNG || f == WEBP || f == GIF
 }
 
 // The frames that an encoding of `format` takes, and their delays.
@@ -49,7 +49,7 @@ function frames_for(p: Picked, format: i32): (draw.Image[], i32[]) {
   if animated(p) && animates(format) {
     return (p.frames, p.delays);
   }
-  return ([p.image], [0]);
+  ([p.image], [0])
 }
 
 // The choices of the person: the format, the quality from 1 to 100, the
@@ -58,7 +58,7 @@ function frames_for(p: Picked, format: i32): (draw.Image[], i32[]) {
 pub struct Settings { format: i32, quality: i32, scale: i32, full_chroma: bool, lossless: bool, colors: i32, dither: bool }
 
 pub function settings(): Settings {
-  return Settings { format: JPEG, quality: 75, scale: 100, full_chroma: false, lossless: false, colors: 256, dither: true };
+  Settings { format: JPEG, quality: 75, scale: 100, full_chroma: false, lossless: false, colors: 256, dither: true }
 }
 
 // A file that Press made in `format`, with the size and the frames of its
@@ -90,11 +90,11 @@ pub struct Model {
 }
 
 pub function start(): Model {
-  return Model { source: None, opaque: true, settings: settings(), output: None, shown: no_image(), shown_key: 0, split: 0.5, generation: 0, done: 0, quiet: 0, busy: false, job: None, want: Nothing, note: "" };
+  Model { source: None, opaque: true, settings: settings(), output: None, shown: no_image(), shown_key: 0, split: 0.5, generation: 0, done: 0, quiet: 0, busy: false, job: None, want: Nothing, note: "" }
 }
 
 function no_image(): draw.Image {
-  return draw.Image { width: 0, height: 0, pixels: [] };
+  draw.Image { width: 0, height: 0, pixels: [] }
 }
 
 pub enum Msg {
@@ -140,12 +140,12 @@ pub function wait(m: Model): i32 {
   if m.source.is_some() && m.done != m.generation && !m.busy {
     return TICK_MS;
   }
-  return -1;
+  -1
 }
 
 // The settings changed: the output of the settings before is old.
 function changed(own m: Model, s: Settings): Model {
-  return Model { ...m, settings: s, generation: m.generation + 1, quiet: 0 };
+  Model { ...m, settings: s, generation: m.generation + 1, quiet: 0 }
 }
 
 pub function update(own m0: Model, msg: Msg): own Model {
@@ -242,7 +242,7 @@ function ready(own m: Model, want: Want): Model {
   if m.busy || m.done != m.generation {
     return Model { ...m, note: "Press is still making the image. Try again when it is ready." };
   }
-  return Model { ...m, want: want };
+  Model { ...m, want: want }
 }
 
 // A tick while the settings change: after QUIET_TICKS ticks with no change,
@@ -263,14 +263,14 @@ function ticked(own m: Model): Model {
   if s.format == WEBP && s.scale == 100 {
     return Model { ...m, quiet: 0, busy: true, want: Webp(m.generation, frames, delays) };
   }
-  return Model { ...m, quiet: 0, busy: true, job: Some(Job { generation: m.generation, frames: frames, delays: delays, settings: s, opaque: m.opaque }) };
+  Model { ...m, quiet: 0, busy: true, job: Some(Job { generation: m.generation, frames: frames, delays: delays, settings: s, opaque: m.opaque }) }
 }
 
 pub function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
   let Some(job) = m.job else {
     return [];
   };
-  return [worker.spawn((): Msg => run_job(job))];
+  [worker.spawn((): Msg => run_job(job))]
 }
 
 // The work of a worker: it resizes the frames, then encodes them, or gives
@@ -289,7 +289,7 @@ pub function run_job(job: Job): Msg {
   if frames.len() > 1 {
     return Encoded(job.generation, animation(frames, job.delays, s), w, h, frames.len());
   }
-  return Encoded(job.generation, encoded(frames[0], s, job.opaque), w, h, 1);
+  Encoded(job.generation, encoded(frames[0], s, job.opaque), w, h, 1)
 }
 
 // The animated PNG or GIF file of the frames.
@@ -301,12 +301,12 @@ pub function animation(frames: [draw.Image], delays: [i32], s: Settings): u8[] {
   let w = frames[0].width;
   let h = frames[0].height;
   let made = if s.format == GIF { gif.encode_frames(w, h, straight, delays, gif.Options { colors: s.colors, dither: s.dither }).ok() } else { png.encode_animation_rgba8(w, h, straight, delays, png_options()).ok() };
-  return made.unwrap_or([]);
+  made.unwrap_or([])
 }
 
 // The rows of a PNG take the filter that makes them smallest.
 function png_options(): png.Options {
-  return png.Options { filter: png.Filter.Adaptive, compression: png.Compression.Balanced };
+  png.Options { filter: png.Filter.Adaptive, compression: png.Compression.Balanced }
 }
 
 // The file of `img` in a format that Fern encodes, or no bytes when the
@@ -338,10 +338,10 @@ pub function encoded(img: draw.Image, s: Settings, opaque: bool): u8[] {
     };
   }
   let made = if opaque { png.encode_rgb8_with_options(img.width, img.height, pixels.rgb(img), png_options()) } else { png.encode_rgba8_with_options(img.width, img.height, pixels.unpremultiplied(img), png_options()) };
-  return match made {
+  match made {
     Ok(bytes) => bytes,
     Err(_) => [],
-  };
+  }
 }
 
 // The picture of the compare view: the original, and the output right of
@@ -354,7 +354,7 @@ function show(own m: Model): Model {
     Some(out) => pixels.compared(p.preview, out.preview, m.split),
     None => p.preview,
   };
-  return Model { ...m, shown: shown, shown_key: m.shown_key + 1 };
+  Model { ...m, shown: shown, shown_key: m.shown_key + 1 }
 }
 
 // Does what the state asks of the phone, and gives the state after it.
@@ -414,21 +414,21 @@ function webp_file(frames: [draw.Image], delays: [i32], s: Settings, d: Device):
   if stills.len() == 1 {
     return Some(stills[0]);
   }
-  return webp.animate(frames[0].width, frames[0].height, stills, delays).ok();
+  webp.animate(frames[0].width, frames[0].height, stills, delays).ok()
 }
 
 pub function format_name(f: i32): string {
-  return ["JPEG", "WebP", "PNG", "QOI", "GIF", "JXL"][f];
+  ["JPEG", "WebP", "PNG", "QOI", "GIF", "JXL"][f]
 }
 
 pub function mime(f: i32): string {
-  return ["image/jpeg", "image/webp", "image/png", "image/qoi", "image/gif", "image/jxl"][f];
+  ["image/jpeg", "image/webp", "image/png", "image/qoi", "image/gif", "image/jxl"][f]
 }
 
 // The folder of a saved file: the gallery for a format that Android shows,
 // and the downloads for one that it does not.
 pub function folder(f: i32): string {
-  return if f == QOI || f == JXL { "Download/Press" } else { "Pictures/Press" };
+  if f == QOI || f == JXL { "Download/Press" } else { "Pictures/Press" }
 }
 
 // The name of a file of `format`: the name of the image that the person
@@ -445,7 +445,7 @@ pub function file_name(m: Model, format: i32): string {
   if stem.len() == 0 {
     stem = "image";
   }
-  return stem + "." + ["jpg", "webp", "png", "qoi", "gif", "jxl"][format];
+  stem + "." + ["jpg", "webp", "png", "qoi", "gif", "jxl"][format]
 }
 
 // A size of a file, in bytes, KB or MB of 1000.
@@ -463,7 +463,7 @@ pub function size_text(n: i32): string {
   let hundredths = (n + 5000) / 10000;
   let rest = hundredths % 100;
   let pad = if rest < 10 { "0" } else { "" };
-  return (hundredths / 100).to_string() + "." + pad + rest.to_string() + " MB";
+  (hundredths / 100).to_string() + "." + pad + rest.to_string() + " MB"
 }
 
 // How the size of the output compares with the size of the original.
@@ -478,11 +478,11 @@ pub function change_text(before: i32, after: i32): string {
   if pct > 0 {
     return pct.to_string() + "% bigger";
   }
-  return "the same size";
+  "the same size"
 }
 
 function dims(w: i32, h: i32): string {
-  return w.to_string() + " × " + h.to_string();
+  w.to_string() + " × " + h.to_string()
 }
 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
@@ -499,7 +499,7 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   if m.note.len() > 0 {
     page = page.append(ui.snackbar(m.note, "OK", Dismiss));
   }
-  return ui.column(page).wide().tall();
+  ui.column(page).wide().tall()
 }
 
 function welcome(m: Model): ui.El[Msg] {
@@ -511,7 +511,7 @@ function welcome(m: Model): ui.El[Msg] {
   if m.note.len() > 0 {
     kids = kids.append(ui.text(m.note).colored(ui.ERROR).wrapped());
   }
-  return ui.column([ui.app_bar("Press", None, []), ui.column(kids).spaced(20.0).padding(24.0).wide()]).wide().tall();
+  ui.column([ui.app_bar("Press", None, []), ui.column(kids).spaced(20.0).padding(24.0).wide()]).wide().tall()
 }
 
 // The picture that compares the original, left of the split, with the
@@ -527,11 +527,11 @@ function comparison(m: Model, p: Picked, s: ui.Screen): ui.El[Msg] {
   };
   let labels = ui.row([label("Original"), ui.space(), label(after)]).padding(8.0).wide();
   let picture: ui.El[Msg] = ui.picture("compare-" + m.shown_key.to_string(), m.shown).width(w).height(h).on_slide((part: f64): Msg => Split(part)).described("Comparison of the original and the " + format_name(m.settings.format) + " image");
-  return ui.row([ui.stack([picture, labels]).width(w).height(h)]).justified(ui.CENTER).wide();
+  ui.row([ui.stack([picture, labels]).width(w).height(h)]).justified(ui.CENTER).wide()
 }
 
 function label(t: string): ui.El[Msg] {
-  return ui.row([ui.text(t).sized(13.0).weighted(500)]).padding_xy(8.0, 4.0).background(ui.SURFACE).rounded(12.0);
+  ui.row([ui.text(t).sized(13.0).weighted(500)]).padding_xy(8.0, 4.0).background(ui.SURFACE).rounded(12.0)
 }
 
 function facts(m: Model, p: Picked): ui.El[Msg] {
@@ -547,7 +547,7 @@ function facts(m: Model, p: Picked): ui.El[Msg] {
       lines = lines.append(ui.text("The result is bigger than the original. " + smaller_hint(m.settings)).colored(ui.ERROR).wrapped());
     }
   }
-  return ui.column(lines).spaced(4.0).wide();
+  ui.column(lines).spaced(4.0).wide()
 }
 
 // What makes the output of the settings `s` smaller.
@@ -558,17 +558,17 @@ function smaller_hint(s: Settings): string {
   if s.format == GIF {
     return "Fewer colours or a smaller size make it smaller.";
   }
-  return "A smaller size, or JPEG or WebP, makes it smaller.";
+  "A smaller size, or JPEG or WebP, makes it smaller."
 }
 
 // The count of the frames of an animation, or nothing for a still image.
 pub function frames_text(n: i32): string {
-  return if n > 1 { " · " + n.to_string() + " frames" } else { "" };
+  if n > 1 { " · " + n.to_string() + " frames" } else { "" }
 }
 
 // The name of the format of an output: an animated PNG is an APNG.
 pub function output_name(out: Output): string {
-  return if out.format == PNG && out.frames > 1 { "APNG" } else { format_name(out.format) };
+  if out.format == PNG && out.frames > 1 { "APNG" } else { format_name(out.format) }
 }
 
 // The sliders and the boxes of the format.
@@ -603,12 +603,12 @@ function controls(m: Model, p: Picked): ui.El[Msg][] {
   }
   let (w, h) = pixels.scaled_size(p.image.width, p.image.height, s.scale);
   out = out.append(named_slider("Size", s.scale.to_string() + "% · " + dims(w, h), (s.scale - 5) as f64 / 95.0, (part: f64): Msg => Scale(part)));
-  return out;
+  out
 }
 
 function named_slider(name: string, value: string, part: f64, slide: (f64) => Msg): ui.El[Msg] {
   let head: ui.El[Msg] = ui.row([ui.text(name).weighted(500), ui.space().grow(1.0), ui.text(value).colored(ui.MUTED)]).wide();
-  return ui.column([head, ui.slider(part, slide).described(name)]).wide();
+  ui.column([head, ui.slider(part, slide).described(name)]).wide()
 }
 
 pub function back(m: Model): Option[Msg] {
@@ -618,9 +618,9 @@ pub function back(m: Model): Option[Msg] {
   if m.source.is_some() {
     return Some(Close);
   }
-  return None;
+  None
 }
 
 pub function program(d: Device): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_tick(wait, Msg.Tick).with_jobs(start_job).with_effects((own m: Model): own Model => effects(m, d)).with_back(back);
+  ui.program(view, update).with_tick(wait, Msg.Tick).with_jobs(start_job).with_effects((own m: Model): own Model => effects(m, d)).with_back(back)
 }

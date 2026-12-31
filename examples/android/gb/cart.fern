@@ -56,11 +56,11 @@ function mapper_of(kind: i32): i32 {
       return ranges[k * 3 + 2];
     }
   }
-  return -1;
+  -1
 }
 
 function has_battery(kind: i32): bool {
-  return kind == 0x03 || kind == 0x06 || kind == 0x09 || kind == 0x0F || kind == 0x10 || kind == 0x13 || kind == 0x1B || kind == 0x1E;
+  kind == 0x03 || kind == 0x06 || kind == 0x09 || kind == 0x0F || kind == 0x10 || kind == 0x13 || kind == 0x1B || kind == 0x1E
 }
 
 // The bytes of the memory of a cartridge with the size code `code`.
@@ -72,7 +72,7 @@ function ram_bytes(mapper: i32, code: i32): i32 {
   if code < 0 || code >= sizes.len() {
     return 0;
   }
-  return sizes[code];
+  sizes[code]
 }
 
 // The title in the header: its capital letters, digits and spaces.
@@ -87,7 +87,7 @@ function title_of(rom: [u8]): string {
       out = out.append(rom[at]);
     }
   }
-  return unsafe { string_from_bytes_unchecked(out) }.trim();
+  (unsafe { string_from_bytes_unchecked(out) }.trim())
 }
 
 // The sum of the header that the byte 014D holds.
@@ -96,14 +96,14 @@ function header_sum(rom: [u8]): i32 {
   for at in 0x134..0x14D {
     x = x - rom[at] as i32 - 1 & 255;
   }
-  return x;
+  x
 }
 
 // A ROM has the right sum in its header, or it starts with the usual jump.
 // Some free programs have only one of them.
 function is_rom(rom: [u8]): bool {
   let jump = rom[0x101] == 0xC3 && rom[0x103] < 0x80;
-  return jump || header_sum(rom) == rom[0x14D] as i32;
+  jump || header_sum(rom) == rom[0x14D] as i32
 }
 
 // The header of `rom`, or why the machine cannot run the ROM.
@@ -122,12 +122,12 @@ pub function header(rom: [u8]): Result[Header, string] {
   }
   let ram = ram_bytes(mapper, rom[0x149] as i32);
   let clock = kind == 0x0F || kind == 0x10;
-  return Ok(Header { title: title_of(rom), mapper: mapper, banks: banks, ram: ram, battery: has_battery(kind) && (ram > 0 || clock), color: (rom[0x143] as i32 & 0x80) != 0, clock: clock });
+  Ok(Header { title: title_of(rom), mapper: mapper, banks: banks, ram: ram, battery: has_battery(kind) && (ram > 0 || clock), color: (rom[0x143] as i32 & 0x80) != 0, clock: clock })
 }
 
 // The bytes of the ROM of `h` in the block: a whole count of banks.
 pub function rom_bytes(h: Header): i32 {
-  return h.banks * 0x4000;
+  h.banks * 0x4000
 }
 
 // Puts the cartridge of `h` and `rom` in the machine `g`.
@@ -179,7 +179,7 @@ pub function rom(g: mem.Gb, a: i32): i32 {
   if a < 0x4000 {
     return mem.peek(g, mem.ROM + mem.get(g, mem.ROM0_AT) + a);
   }
-  return mem.peek(g, mem.ROM + mem.get(g, mem.ROM1_AT) + a - 0x4000);
+  mem.peek(g, mem.ROM + mem.get(g, mem.ROM1_AT) + a - 0x4000)
 }
 
 // The low bits of the number of the bank at 4000 after a write of `v`. A
@@ -200,7 +200,7 @@ function low_bank(mapper: i32, a: i32, now: i32, v: i32): i32 {
   if bits == 0 {
     return 1;
   }
-  return bits;
+  bits
 }
 
 // The memory of the cartridge is on after a write of `v` to its register.
@@ -254,7 +254,7 @@ function clock_word(g: mem.Gb): i32 {
   if mem.get(g, HAS_CLOCK) == 1 && mem.get(g, mem.RAM_ON) == 1 && high >= 8 && high <= 12 {
     return high - 8;
   }
-  return -1;
+  -1
 }
 
 // The offset in the block of the byte of the memory of the cartridge at
@@ -267,7 +267,7 @@ pub function ram_at(g: mem.Gb, a: i32): i32 {
   if size == 0 || mem.get(g, mem.MAPPER) == MBC3 && mem.get(g, mem.BANK_HIGH) > 7 {
     return -1;
   }
-  return mem.ERAM + (mem.get(g, mem.RAM_AT) + (a - 0xA000) % size) % size;
+  mem.ERAM + (mem.get(g, mem.RAM_AT) + (a - 0xA000) % size) % size
 }
 
 // The byte of the memory of the cartridge at the address `a`.
@@ -283,7 +283,7 @@ pub function ram(g: mem.Gb, a: i32): i32 {
   if mem.get(g, mem.MAPPER) == MBC2 {
     return mem.peek(g, at) | 0xF0;
   }
-  return mem.peek(g, at);
+  mem.peek(g, at)
 }
 
 pub function set_ram(g: mem.Gb, a: i32, v: i32): () {
@@ -321,7 +321,7 @@ function passed(g: mem.Gb, seconds: i64): () {
 
 // The time of the last `told`.
 function time(g: mem.Gb): i64 {
-  return mem.get(g, TIME_LOW) as i64 | mem.get(g, TIME_HIGH) as i64 << 31i64;
+  mem.get(g, TIME_LOW) as i64 | mem.get(g, TIME_HIGH) as i64 << 31i64
 }
 
 // Tells the cartridge that the time of the world is `now` seconds from
@@ -353,7 +353,7 @@ pub function clock_bytes(g: mem.Gb): u8[] {
   for k in 0..8 {
     out = out.append((at >> (k * 8) as i64 & 0xFFi64) as u8);
   }
-  return out;
+  out
 }
 
 // Puts the bytes `bytes` of a file in the clock.

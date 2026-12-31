@@ -3,47 +3,47 @@ import "../ssasame";
 import "../util";
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-  return ssa.lifted_inst(kind, result, args, imm, str);
+  ssa.lifted_inst(kind, result, args, imm, str)
 }
 
 function param(i: i32): ssa.SInst {
-  return inst(ssa.PARAM, i, [], i, "");
+  inst(ssa.PARAM, i, [], i, "")
 }
 
 function zero(result: i32): ssa.SInst {
-  return inst(ssa.CONST_INT, result, [], 0, "");
+  inst(ssa.CONST_INT, result, [], 0, "")
 }
 
 function test(result: i32, op: string, value: i32, against: i32, width: i32): ssa.SInst {
-  return inst(ssa.BINARY, result, [value, against], width, op);
+  inst(ssa.BINARY, result, [value, against], width, op)
 }
 
 function call(result: i32, name: string, args: i32[]): ssa.SInst {
-  return inst(ssa.CALL, result, args, 0, name);
+  inst(ssa.CALL, result, args, 0, name)
 }
 
 function phi(result: i32, args: i32[]): ssa.SInst {
-  return inst(ssa.PHI, result, args, 0, "");
+  inst(ssa.PHI, result, args, 0, "")
 }
 
 function jump(to: i32): ssa.STerm {
-  return ssa.t_br(to);
+  ssa.t_br(to)
 }
 
 function branch(cond: i32, t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] }
 }
 
 function back(v: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] };
+  ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] }
 }
 
 function block(id: i32, preds: i32[], insts: ssa.SInst[], term: ssa.STerm): ssa.SBlock {
-  return ssa.SBlock { id: id, insts: insts, term: term, preds: preds };
+  ssa.SBlock { id: id, insts: insts, term: term, preds: preds }
 }
 
 function func(nvals: i32, blocks: ssa.SBlock[]): ssa.SFunc {
-  return ssa.SFunc { name: "same", nparams: 1, nvals: nvals, blocks: blocks, entry: 0, takes_env: false };
+  ssa.SFunc { name: "same", nparams: 1, nvals: nvals, blocks: blocks, entry: 0, takes_env: false }
 }
 
 function find(f: ssa.SFunc, id: i32): ssa.SBlock {
@@ -52,20 +52,20 @@ function find(f: ssa.SFunc, id: i32): ssa.SBlock {
       return b;
     }
   }
-  return block(-1, [], [], back(-1));
+  block(-1, [], [], back(-1))
 }
 
 function jumps_to(f: ssa.SFunc, id: i32, to: i32): bool {
   let b = find(f, id);
-  return b.id == id && b.term.kind_tag == ssa.BrTerm && b.term.target == to;
+  b.id == id && b.term.kind_tag == ssa.BrTerm && b.term.target == to
 }
 
 function branches(f: ssa.SFunc, id: i32): bool {
-  return find(f, id).term.kind_tag == ssa.BrIfTerm;
+  find(f, id).term.kind_tag == ssa.BrIfTerm
 }
 
 function gone(f: ssa.SFunc, id: i32): bool {
-  return find(f, id).id < 0;
+  find(f, id).id < 0
 }
 
 // The test of value 0 in block 0 goes to 1 or 2. Block 1 tests the value
@@ -76,7 +76,7 @@ function nested(first: string, op: string, width: i32): ssa.SFunc {
   let b2 = block(2, [0], [], back(0));
   let b3 = block(3, [1], [zero(5)], back(5));
   let b4 = block(4, [1], [], back(0));
-  return func(6, [b0, b1, b2, b3, b4]);
+  func(6, [b0, b1, b2, b3, b4])
 }
 
 // Block 1 is the zero side of the test in block 0. It tests again, and its
@@ -87,7 +87,7 @@ function reuse(): ssa.SFunc {
   let b2 = block(2, [0], [], back(0));
   let b3 = block(3, [1], [zero(5), call(6, "__fern_alloc_reuse", [0, 5])], back(6));
   let b4 = block(4, [1], [], back(0));
-  return func(7, [b0, b1, b2, b3, b4]);
+  func(7, [b0, b1, b2, b3, b4])
 }
 
 // The two sides of the test in block 0 meet in block 3, which tests again
@@ -104,7 +104,7 @@ function joined(op: string, extra: bool): ssa.SFunc {
   let b3 = block(3, [1, 2], join, if op == "ne" { branch(7, 5, 4) } else { branch(7, 4, 5) });
   let b4 = block(4, [3], [call(8, "__fern_rc_dec", [5])], jump(5));
   let b5 = block(5, [3, 4], [call(9, "print_i32", [5])], back(5));
-  return func(11, [b0, b1, b2, b3, b4, b5]);
+  func(11, [b0, b1, b2, b3, b4, b5])
 }
 
 function phi_args(f: ssa.SFunc, id: i32, result: i32): i32[] {
@@ -113,7 +113,7 @@ function phi_args(f: ssa.SFunc, id: i32, result: i32): i32[] {
       return ins.args;
     }
   }
-  return [];
+  []
 }
 
 function arg_of(f: ssa.SFunc, id: i32, result: i32, at: i32): i32 {
@@ -122,7 +122,7 @@ function arg_of(f: ssa.SFunc, id: i32, result: i32, at: i32): i32 {
       return ins.args[at];
     }
   }
-  return -1;
+  -1
 }
 
 function is_zero(f: ssa.SFunc, v: i32): bool {
@@ -133,7 +133,7 @@ function is_zero(f: ssa.SFunc, v: i32): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function check(cond: bool, what: string, failures: i32): i32 {
@@ -141,7 +141,7 @@ function check(cond: bool, what: string, failures: i32): i32 {
     return failures;
   }
   eprint("FAIL: " + what);
-  return failures + 1;
+  failures + 1
 }
 
 function main(): i32 {
@@ -173,5 +173,5 @@ function main(): i32 {
   let k = ssasame.decided(joined("ne", true));
   failures = check(branches(k, 3), "a join that holds a call stays", failures);
   print("failures=" + util.i32_to_string(failures));
-  return 0;
+  0
 }

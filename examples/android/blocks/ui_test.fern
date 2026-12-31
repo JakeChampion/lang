@@ -28,7 +28,7 @@ function free_frame(own f: draw.Frame): () {
 }
 
 function view(page: i32, g: blocks.Game): ui.View {
-  return ui.View { page: page, game: g, scores: [1840, 620, 90], place: -1, top: 0, sound: true };
+  ui.View { page: page, game: g, scores: [1840, 620, 90], place: -1, top: 0, sound: true }
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -44,17 +44,17 @@ function colours_at(name: string, w: i32, h: i32, v: ui.View, points: i32[][]): 
   for p in points {
     out = out.append(f.pixel(p[0], p[1]));
   }
-  return out;
+  out
 }
 
 function same(a: i32, b: i32): string {
-  return (a == b).to_string();
+  (a == b).to_string()
 }
 
 // The middle of the cell at column x of row y on a window of `w` by `h`.
 function at(w: i32, h: i32, x: i32, y: i32): i32[] {
   let p = ui.cell_point(ui.layout(w, h, 0, blocks.ROWS), x, y);
-  return [p.0, p.1];
+  [p.0, p.1]
 }
 
 // A game in play: blocks and a bomb at rest, and a piece that falls.
@@ -77,19 +77,19 @@ function busy(): blocks.Game {
   }
   let piece = blocks.Piece { kind: 2, rot: 0, x: 5, y: 6, bomb: -1 };
   let next = blocks.Piece { kind: 4, rot: 0, x: 3, y: 0, bomb: 1 };
-  return blocks.Game { ...blocks.new_game(3), well: well, piece: piece, next: next, score: 2740, lines: 23, time: 30.0 };
+  blocks.Game { ...blocks.new_game(3), well: well, piece: piece, next: next, score: 2740, lines: 23, time: 30.0 }
 }
 
 function test_layout_phone(): test.TestOutcome {
   let l = ui.layout(W, H, 0, blocks.ROWS);
   let got = (l.cell * blocks.COLS <= W).to_string() + " " + (l.x0 * 2 + l.cell * blocks.COLS == W).to_string() + " " + (l.info_y >= l.bar_y + l.bar_h).to_string() + " " + (l.y0 + l.cell * blocks.ROWS <= H).to_string() + " " + (l.cell > 90).to_string();
-  return test.assert_eq(got, "true true true true true");
+  test.assert_eq(got, "true true true true true")
 }
 
 function test_layout_wide(): test.TestOutcome {
   let l = ui.layout(2400, 1080, 0, blocks.ROWS);
   let got = (l.info_y >= l.bar_y + l.bar_h).to_string() + " " + (l.y0 + l.cell * blocks.ROWS <= 1080).to_string() + " " + (l.x0 > 0).to_string();
-  return test.assert_eq(got, "true true true");
+  test.assert_eq(got, "true true true")
 }
 
 function test_rows_fill_the_window(): test.TestOutcome {
@@ -105,17 +105,17 @@ function test_rows_fill_the_window(): test.TestOutcome {
     }
   }
   let got = bad + " " + ui.rows_for(1080, 1920, 0).to_string() + " " + ui.rows_for(900, 2000, 0).to_string() + " " + ui.rows_for(720, 3000, 0).to_string() + " " + ui.rows_for(2400, 1080, 0).to_string();
-  return test.assert_eq(got, " 16 20 24 14");
+  test.assert_eq(got, " 16 20 24 14")
 }
 
 function test_layout_top(): test.TestOutcome {
-  return test.assert_eq(ui.layout(W, H, 120, blocks.ROWS).bar_y, 120);
+  test.assert_eq(ui.layout(W, H, 120, blocks.ROWS).bar_y, 120)
 }
 
 function test_title(): test.TestOutcome {
   let b = arcade.button(W, H);
   let c = colours_at("title", W, H, view(arcade.TITLE, blocks.new_game(1)), [[5, 5], [b.x + b.h / 2, b.y + b.h / 2]]);
-  return test.assert_eq(same(c[0], look.bg()) + " " + same(c[1], look.ink()), "true true");
+  test.assert_eq(same(c[0], look.bg()) + " " + same(c[1], look.ink()), "true true")
 }
 
 function test_new_game(): test.TestOutcome {
@@ -125,7 +125,7 @@ function test_new_game(): test.TestOutcome {
   let l = ui.layout(W, H, 0, blocks.ROWS);
   let c = colours_at("start", W, H, view(arcade.PLAYING, g), [at(W, H, 4, 0), at(W, H, 0, 9), [l.x0 - 1, l.y0 + 50], [at(W, H, 0, 9)[0] + l.cell / 3, at(W, H, 0, 9)[1]]]);
   let got = same(c[0], look.ink()) + " " + same(c[1], ui.dot_color()) + " " + same(c[2], ui.wall_color()) + " " + same(c[3], look.bg());
-  return test.assert_eq(got, "true true true true");
+  test.assert_eq(got, "true true true true")
 }
 
 function test_play(): test.TestOutcome {
@@ -135,13 +135,13 @@ function test_play(): test.TestOutcome {
   let rest = at(W, H, 5, 14);
   let c = colours_at("busy", W, H, view(arcade.PLAYING, busy()), [at(W, H, 5, 6), at(W, H, 0, 17), at(W, H, 4, 16), rest, [rest[0] - l.cell / 2 + l.cell / 8, rest[1]]]);
   let got = same(c[0], look.ink()) + " " + same(c[1], ui.rest_color()) + " " + same(c[2], look.red()) + " " + same(c[3], look.bg()) + " " + same(c[4], look.outline());
-  return test.assert_eq(got, "true true true true true");
+  test.assert_eq(got, "true true true true true")
 }
 
 function test_paused(): test.TestOutcome {
   let r = arcade.pause_card(W, H);
   let c = colours_at("paused", W, H, view(arcade.PAUSED, busy()), [[r.x + r.w / 2, r.y + r.h - arcade.dp(W, H, 14)]]);
-  return test.assert_eq(same(c[0], look.surface()), "true");
+  test.assert_eq(same(c[0], look.surface()), "true")
 }
 
 function test_ended(): test.TestOutcome {
@@ -149,7 +149,7 @@ function test_ended(): test.TestOutcome {
   let b = arcade.button(W, H);
   let v = ui.View { ...view(arcade.ENDED, g), place: 0 };
   let c = colours_at("ended", W, H, v, [[b.x + b.h / 2, b.y + b.h / 2], [5, 5]]);
-  return test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.bg()), "true true");
+  test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.bg()), "true true")
 }
 
 function test_small_and_wide_windows(): test.TestOutcome {
@@ -163,7 +163,7 @@ function test_small_and_wide_windows(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(n, 15);
+  test.assert_eq(n, 15)
 }
 
 function test_icon(): test.TestOutcome {
@@ -177,7 +177,7 @@ function test_icon(): test.TestOutcome {
   let side = 192 * 12 / 100;
   let x0 = 96 - 5 * side / 2;
   let got = (f.pixel(2, 2) == 0).to_string() + " " + same(f.pixel(x0 + 2 * side + side / 2, x0 + side / 2), look.ink()) + " " + same(f.pixel(x0 + side + side / 2, x0 + 4 * side + side / 2), look.red());
-  return test.assert_eq(got, "true true true");
+  test.assert_eq(got, "true true true")
 }
 
 function main(): i32 {
@@ -193,5 +193,5 @@ function main(): i32 {
   r = r.it("the last page", test_ended);
   r = r.it("small and wide windows", test_small_and_wide_windows);
   r = r.it("the icon", test_icon);
-  return r.finish();
+  r.finish()
 }

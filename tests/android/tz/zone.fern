@@ -11,5 +11,5 @@ function main(): i32 {
   let z = tz.local_zone();
   print("property " + name);
   print("offset " + z.offset_at(time.timestamp_from_unix(1767225600i64)).to_string());
-  return 0;
+  0
 }

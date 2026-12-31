@@ -86,7 +86,7 @@ pub enum TlsError {
 ```fern
 <<4 pub function (e: TlsError) to_string(): string>>=
 pub function (e: TlsError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -199,6 +199,6 @@ pub struct Failure { error: TlsError, alert: u8[] }
 ```fern
 <<9 pub function (f: Failure) message(): string>>=
 pub function (f: Failure) message(): string {
-  return f.error.message();
+  f.error.message()
 }
 ```

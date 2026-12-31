@@ -44,7 +44,7 @@ pub const LINK: i32 = 11;
 
 // The page `page` has the keyboard.
 pub function writes(page: i32): bool {
-  return page == FIND || page == CODE;
+  page == FIND || page == CODE
 }
 
 // The buttons of the bar of the machine.
@@ -92,12 +92,12 @@ pub function shades(palette: i32): i32[] {
   if palette == 2 {
     return [draw.rgb(248, 232, 200), draw.rgb(208, 168, 112), draw.rgb(128, 88, 56), draw.rgb(40, 24, 16)];
   }
-  return [draw.rgb(255, 255, 255), draw.rgb(170, 170, 170), draw.rgb(85, 85, 85), draw.rgb(0, 0, 0)];
+  [draw.rgb(255, 255, 255), draw.rgb(170, 170, 170), draw.rgb(85, 85, 85), draw.rgb(0, 0, 0)]
 }
 
 // The 8 bits of a part of 5 bits of a colour.
 function wide(part: i32): i32 {
-  return (part & 31) << 3 | (part & 31) >> 2;
+  (part & 31) << 3 | (part & 31) >> 2
 }
 
 // The colour on the screen of the pixel `pixel` of the machine: one of the
@@ -106,7 +106,7 @@ pub function shown(colors: [i32], pixel: i32): i32 {
   if (pixel & console.COLOR_PIXEL) == 0 {
     return colors[pixel & 3];
   }
-  return draw.rgb(wide(pixel), wide(pixel >> 5), wide(pixel >> 10));
+  draw.rgb(wide(pixel), wide(pixel >> 5), wide(pixel >> 10))
 }
 
 // The colour `color` as the display of a handheld shows it: each part goes
@@ -115,22 +115,22 @@ pub function softened(color: i32): i32 {
   let r = color & 255;
   let g = color >> 8 & 255;
   let b = color >> 16 & 255;
-  return draw.rgb((r * 26 + g * 4 + b * 2) / 32, (g * 24 + b * 8) / 32, (r * 6 + g * 4 + b * 22) / 32);
+  draw.rgb((r * 26 + g * 4 + b * 2) / 32, (g * 24 + b * 8) / 32, (r * 6 + g * 4 + b * 22) / 32)
 }
 
 // The dark form of `color` between two pixels of the display.
 function darker(color: i32): i32 {
-  return (color >> 1 & 0x7F7F7F) + (color >> 3 & 0x1F1F1F) | color & ~0xFFFFFF;
+  (color >> 1 & 0x7F7F7F) + (color >> 3 & 0x1F1F1F) | color & ~0xFFFFFF
 }
 
 function within(f: draw.Frame, r: look.Rect): bool {
-  return r.x >= 0 && r.y >= 0 && r.x + r.w <= f.width && r.y + r.h <= f.height;
+  r.x >= 0 && r.y >= 0 && r.x + r.w <= f.width && r.y + r.h <= f.height
 }
 
 // The colour on the window of the pixel at (`x`, `y`) of the machine `m`.
 function pixel_color(m: console.Console, colors: [i32], soft: bool, x: i32, y: i32): i32 {
   let color = shown(colors, console.pixel(m, x, y));
-  return if soft { softened(color) } else { color };
+  if soft { softened(color) } else { color }
 }
 
 // Draws the last whole picture of the machine `m` on the display, with its
@@ -243,7 +243,7 @@ pub function lcd(w: i32, h: i32, v: View): look.Rect {
     return none;
   };
   let r = panel.tweaked(panel.layout_for(w, h, v.top, panel.face(v.machine)), v.tweaks, w, h).lcd;
-  return if r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h { r } else { none };
+  if r.x >= 0 && r.y >= 0 && r.x + r.w <= w && r.y + r.h <= h { r } else { none }
 }
 
 // A round button with its letter. A button that is down is white.
@@ -339,7 +339,7 @@ pub const NAME: string = "GB";
 
 // The height of a row of the list, and the gap below it.
 pub function row_pitch(w: i32, h: i32): i32 {
-  return arcade.dp(w, h, 60);
+  arcade.dp(w, h, 60)
 }
 
 // The part of the window that the list is in: `y` is its top and `end`
@@ -353,7 +353,7 @@ pub function list_box(w: i32, h: i32, top: i32): ListBox {
     return ListBox { x: edge, y: top + edge, w: main_button(w, h).x - 2 * edge, end: h - edge };
   }
   let lw = arcade.dp(w, h, 356);
-  return ListBox { x: (w - lw) / 2, y: arcade.heading_end(w, h, top, NAME), w: lw, end: main_button(w, h).y - arcade.dp(w, h, 56) };
+  ListBox { x: (w - lw) / 2, y: arcade.heading_end(w, h, top, NAME), w: lw, end: main_button(w, h).y - arcade.dp(w, h, 56) }
 }
 
 // The large button of a page.
@@ -363,7 +363,7 @@ pub function main_button(w: i32, h: i32): look.Rect {
     return r;
   }
   let edge = arcade.dp(w, h, 14);
-  return look.Rect { ...r, x: w - r.w - edge, y: h - r.h - edge };
+  look.Rect { ...r, x: w - r.w - edge, y: h - r.h - edge }
 }
 
 // The rectangle of the row `k` of a list that moved up by `scroll`.
@@ -371,13 +371,13 @@ pub function row_rect(w: i32, h: i32, top: i32, scroll: i32, k: i32): look.Rect 
   let box = list_box(w, h, top);
   let most = arcade.dp(w, h, 480);
   let rw = if w <= h { arcade.dp(w, h, 320) } else if box.w > most { most } else { box.w };
-  return look.Rect { x: box.x + (box.w - rw) / 2, y: box.y + k * row_pitch(w, h) - scroll, w: rw, h: arcade.dp(w, h, 52) };
+  look.Rect { x: box.x + (box.w - rw) / 2, y: box.y + k * row_pitch(w, h) - scroll, w: rw, h: arcade.dp(w, h, 52) }
 }
 
 // The most that a list of `rows` rows can move up.
 pub function max_scroll(w: i32, h: i32, top: i32, rows: i32): i32 {
   let box = list_box(w, h, top);
-  return arcade.at_least(rows * row_pitch(w, h) - (box.end - box.y), 0);
+  arcade.at_least(rows * row_pitch(w, h) - (box.end - box.y), 0)
 }
 
 // The row of the list at (`x`, `y`), or -1.
@@ -391,26 +391,26 @@ pub function row_at(w: i32, h: i32, top: i32, scroll: i32, rows: i32, x: f32, y:
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The part of the row `r` with the cross.
 pub function cross_rect(r: look.Rect): look.Rect {
-  return look.Rect { ...r, x: r.x + r.w - r.h, w: r.h };
+  look.Rect { ...r, x: r.x + r.w - r.h, w: r.h }
 }
 
 // The three small buttons of the list: next to each other below the large
 // one, or above it in a wide window.
 pub function settings_button(w: i32, h: i32): look.Rect {
-  return list_button(w, h, 0);
+  list_button(w, h, 0)
 }
 
 pub function find_button(w: i32, h: i32): look.Rect {
-  return list_button(w, h, 1);
+  list_button(w, h, 1)
 }
 
 pub function free_button(w: i32, h: i32): look.Rect {
-  return list_button(w, h, 2);
+  list_button(w, h, 2)
 }
 
 function list_button(w: i32, h: i32, k: i32): look.Rect {
@@ -420,12 +420,12 @@ function list_button(w: i32, h: i32, k: i32): look.Rect {
     return look.Rect { ...r, x: b.x + (b.w - r.w) / 2, y: b.y - (k + 1) * (r.h + arcade.dp(w, h, 12)) };
   }
   let wide = arcade.dp(w, h, 118);
-  return look.Rect { ...r, x: (w - wide) / 2 + (1 - k) * (wide + arcade.dp(w, h, 10)), w: wide };
+  look.Rect { ...r, x: (w - wide) / 2 + (1 - k) * (wide + arcade.dp(w, h, 10)), w: wide }
 }
 
 // The one small button of a page.
 pub function small_button(w: i32, h: i32): look.Rect {
-  return if w > h { settings_button(w, h) } else { arcade.settings_button(w, h) };
+  if w > h { settings_button(w, h) } else { arcade.settings_button(w, h) }
 }
 
 // The name of a page: at its top, or at the top of the right column.
@@ -485,13 +485,13 @@ function row_card(f: draw.Frame, r: look.Rect, left: i32, whole: i32, edge: i32,
 function value_rect(w: i32, h: i32, r: look.Rect, wide: i32): look.Rect {
   let vw = arcade.dp(w, h, wide);
   let vh = arcade.dp(w, h, 34);
-  return look.Rect { x: r.x + r.w - vw - arcade.dp(w, h, 10), y: r.y + (r.h - vh) / 2, w: vw, h: vh };
+  look.Rect { x: r.x + r.w - vw - arcade.dp(w, h, 10), y: r.y + (r.h - vh) / 2, w: vw, h: vh }
 }
 
 // The part of the row `r` with the picture of its game.
 function cover_rect(w: i32, h: i32, r: look.Rect): look.Rect {
   let gap = arcade.dp(w, h, 8);
-  return look.Rect { x: r.x + gap, y: r.y + gap, w: (r.h - 2 * gap) * 3 / 2, h: r.h - 2 * gap };
+  look.Rect { x: r.x + gap, y: r.y + gap, w: (r.h - 2 * gap) * 3 / 2, h: r.h - 2 * gap }
 }
 
 // The picture of the game of the row `k`. A game of the person that has no
@@ -581,7 +581,7 @@ function free_games(f: draw.Frame, v: View): () {
 
 // The line of the text of the search.
 pub function find_field(w: i32, h: i32, top: i32): look.Rect {
-  return typing.field(w, h, top, arcade.heading_end(w, h, top, FIND_NAME));
+  typing.field(w, h, top, arcade.heading_end(w, h, top, FIND_NAME))
 }
 
 const FIND_NAME: string = "FIND";
@@ -591,7 +591,7 @@ const CODE_NAME: string = "CODE";
 
 // The most games that the page of the search shows.
 pub function find_rows(w: i32, h: i32, top: i32): i32 {
-  return typing.rows(w, h, find_field(w, h, top), main_button(w, h).y);
+  typing.rows(w, h, find_field(w, h, top), main_button(w, h).y)
 }
 
 // A page with the keyboard: the search, with the games that have the text in
@@ -639,7 +639,7 @@ pub function slot_rect(w: i32, h: i32, top: i32, k: i32): look.Rect {
   let cw = if w > h { (box.w - 2 * gap) / 3 } else { arcade.dp(w, h, 172) };
   let ch = (box.end - box.y) / lines - gap;
   let left = box.x + (box.w - columns * cw - (columns - 1) * gap) / 2;
-  return look.Rect { x: left + k % columns * (cw + gap), y: box.y + k / columns * (ch + gap), w: cw, h: ch };
+  look.Rect { x: left + k % columns * (cw + gap), y: box.y + k / columns * (ch + gap), w: cw, h: ch }
 }
 
 // The slot at (`x`, `y`), or -1.
@@ -649,7 +649,7 @@ pub function slot_at(w: i32, h: i32, top: i32, x: f32, y: f32): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The picture of the slot `s` in the rectangle `r`, in its middle and as
@@ -719,7 +719,7 @@ pub function place_rect(l: panel.Layout, button: i32): look.Rect {
   let k = button - 1;
   let w = l.lcd.w * 40 / 100;
   let h = l.lcd.h * 16 / 100;
-  return look.Rect { x: l.lcd.x + l.lcd.w * (if k % 2 == 0 { 7 } else { 53 }) / 100, y: l.lcd.y + l.lcd.h * (if k < 2 { 50 } else { 74 }) / 100, w: w, h: h };
+  look.Rect { x: l.lcd.x + l.lcd.w * (if k % 2 == 0 { 7 } else { 53 }) / 100, y: l.lcd.y + l.lcd.h * (if k < 2 { 50 } else { 74 }) / 100, w: w, h: h }
 }
 
 // The button of the page of the places at (`x`, `y`), or 0.
@@ -729,7 +729,7 @@ pub function place_button(l: panel.Layout, x: f32, y: f32): i32 {
       return button;
     }
   }
-  return 0;
+  0
 }
 
 // The page of the places of the buttons. The group that the person moves
@@ -775,7 +775,7 @@ function page_buttons(v: View, w: i32, h: i32): look.Rect[] {
   for k in 0..typing.COUNT {
     out = out.append(typing.key_rect(w, h, main.y, k));
   }
-  return out;
+  out
 }
 
 // The parts of the page of `v` that take a tap, for a controller: the rows
@@ -795,7 +795,7 @@ pub function parts(v: View, w: i32, h: i32): look.Rect[] {
   for k in v.crossed..rows {
     out = out.append(cross_rect(row_rect(w, h, v.top, v.scroll, k)));
   }
-  return out.concat(page_buttons(v, w, h));
+  out.concat(page_buttons(v, w, h))
 }
 
 // A white line around the part that a controller is on.

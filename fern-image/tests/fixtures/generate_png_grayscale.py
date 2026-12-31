@@ -69,7 +69,7 @@ def main():
             source += '\n'
         source += (f'pub function {name}(): u8[] {{\n'
                    f'  let Ok(bytes) = hex.decode("{data.hex()}") else {{\n'
-                   '    return [];\n  };\n  return bytes;\n}\n')
+                   '    return [];\n  };\n  bytes\n}\n')
     if options.check:
         actual = Path(__file__).with_name("png_grayscale.fern").read_text()
         if actual != source:

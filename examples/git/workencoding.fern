@@ -9,20 +9,20 @@ import "./shiftjis";
 
 // Names for US-ASCII used by Git's iconv conversion.
 function ascii_encoding(name: string): bool {
-  return name == "ascii" || name == "us-ascii" || name == "ansi_x3.4-1968"
+  name == "ascii" || name == "us-ascii" || name == "ansi_x3.4-1968"
     || name == "ansi_x3.4-1986" || name == "iso_646.irv:1991" || name == "iso-ir-6"
-    || name == "iso646-us" || name == "us" || name == "ibm367" || name == "cp367" || name == "csascii";
+    || name == "iso646-us" || name == "us" || name == "ibm367" || name == "cp367" || name == "csascii"
 }
 
 function latin1_encoding(name: string): bool {
-  return name == "iso-8859-1" || name == "iso8859-1" || name == "latin1" || name == "l1"
+  name == "iso-8859-1" || name == "iso8859-1" || name == "latin1" || name == "l1"
     || name == "iso-ir-100" || name == "iso_8859-1" || name == "iso_8859-1:1987"
     || name == "ibm819" || name == "cp819" || name == "csisolatin1"
-    || name == "iso88591" || name == "8859_1" || name == "osf00010001";
+    || name == "iso88591" || name == "8859_1" || name == "osf00010001"
 }
 
 pub function is_single_byte(name: string): bool {
-  return ascii_encoding(name) || latin1_encoding(name) || table_page(name) != "";
+  ascii_encoding(name) || latin1_encoding(name) || table_page(name) != ""
 }
 
 // IBM864 maps byte 0x25 to the Arabic percent sign. Its other ASCII bytes are unchanged.
@@ -52,7 +52,7 @@ pub function single_byte_encoding(encoding: string, bytes: u8[], checkout: bool)
     }
     chars = chars.append(cp as char);
   }
-  return Some(utf8.encode_all(chars).bytes());
+  Some(utf8.encode_all(chars).bytes())
 }
 
 function to_worktree(bytes: u8[], table: i32[], latin1: bool, arabic_percent: bool): Option[u8[]] {
@@ -84,7 +84,7 @@ function to_worktree(bytes: u8[], table: i32[], latin1: bool, arabic_percent: bo
       out = out.append(b);
     }
   }
-  return Some(out);
+  Some(out)
 }
 
 // Read a complete UTF-16 or UTF-32 code unit in the selected byte order.
@@ -94,7 +94,7 @@ function unit(bytes: [u8], at: i32, width: i32, little: bool): i32 {
     let pos = if little { at + width - 1 - i } else { at + i };
     value = value << 8 | bytes[pos] as i32;
   }
-  return value;
+  value
 }
 
 function decode_wide(bytes: [u8], start: i32, width: i32, little: bool, surrogate_pairs: bool): Option[u8[]] {
@@ -122,13 +122,13 @@ function decode_wide(bytes: [u8], start: i32, width: i32, little: bool, surrogat
     };
     chars = chars.append(ch);
   }
-  return Some(utf8.encode_all(chars).bytes());
+  Some(utf8.encode_all(chars).bytes())
 }
 
 // Names of stateless worktree encodings backed by std/encoding. CP1255 and CP1258
 // need sequence composition beyond their single-byte mapping.
 function table_page(name: string): string {
-  return match name {
+  match name {
     "mac" | "macintosh" | "csmacintosh" => "macintosh",
     "mac-uk" | "macuk" | "macukrainian" | "mac-cyrillic" | "maccyrillic" => "mac-uk",
     "cp10007" | "ms-mac-cyrillic" | "msmaccyrillic" => "cp10007",
@@ -178,12 +178,12 @@ function table_page(name: string): string {
     "iso-8859-15" | "iso-ir-203" | "iso8859-15" | "iso885915" | "iso_8859-15" | "iso_8859-15:1998" | "latin-9" | "latin9" => "iso-8859-15",
     "iso-8859-16" | "iso-ir-226" | "iso8859-16" | "iso885916" | "iso_8859-16" | "iso_8859-16:2001" | "l10" | "latin10" => "iso-8859-16",
     _ => "",
-  };
+  }
 }
 
 // Upper-half Unicode mappings for the Baltic DOS pages used by Git via iconv.
 function baltic_dos_bytes(page: string): i32[] {
-  return match page {
+  match page {
     "cp770" => [
       0x010c, 0x00fc, 0x0117, 0x0101, 0x00e4, 0x0105, 0x013c, 0x010d,
       0x0113, 0x0112, 0x0119, 0x0118, 0x012b, 0x012f, 0x00c4, 0x0104,
@@ -293,7 +293,7 @@ function baltic_dos_bytes(page: string): i32[] {
       0x00b0, 0x2219, 0x00b7, 0x00b9, 0x00b3, 0x00b2, 0x25a0, 0x00a0,
     ],
     _ => [],
-  };
+  }
 }
 
 // Scalar values for bytes 0x80..0xff, with -1 for undefined entries.
@@ -546,27 +546,27 @@ function high_bytes(page: string): i32[] {
       }
     }
   }
-  return table;
+  table
 }
 
 enum Ucs2 { Little, Big, Marked }
 
 function ucs2_format(name: string): Option[Ucs2] {
-  return match name {
+  match name {
     "ucs-2" | "ucs2" | "ucs-2le" | "unicodelittle" | "iso-10646/ucs2" | "iso-10646/ucs2/" | "osf00010100" | "osf00010101" | "osf00010102" => Some(Little),
     "ucs-2be" | "unicodebig" => Some(Big),
     "unicode" | "csunicode" => Some(Marked),
     _ => None,
-  };
+  }
 }
 
 function ucs4_byte_order(name: string): Option[bool] {
-  return match name {
+  match name {
     // Native wchar_t uses four little-endian bytes on the supported Linux targets.
     "ucs-4le" | "wchar_t" => Some(true),
     "ucs-4" | "ucs4" | "ucs-4be" | "csucs4" | "iso-10646" | "10646-1:1993" | "iso-10646/ucs4" | "iso-10646/ucs4/" | "10646-1:1993/ucs4" | "10646-1:1993/ucs4/" | "osf00010104" | "osf00010105" | "osf00010106" => Some(false),
     _ => None,
-  };
+  }
 }
 
 // Git's UCS-4 conversion uses the historical 31-bit UTF-8 encoding.
@@ -595,11 +595,11 @@ function decode_ucs4(bytes: [u8], little: bool): Option[u8[]] {
       out = out.append((0x80 | cp >> bits & 0x3f) as u8);
     }
   }
-  return Some(out);
+  Some(out)
 }
 
 function ucs4_utf8_shape(cp: i32): (i32, i32) {
-  return if cp < 128 { (0, 0) } else if cp < 0x800 { (0xc0, 6) } else if cp < 0x10000 { (0xe0, 12) } else if cp < 0x200000 { (0xf0, 18) } else if cp < 0x4000000 { (0xf8, 24) } else { (0xfc, 30) };
+  if cp < 128 { (0, 0) } else if cp < 0x800 { (0xc0, 6) } else if cp < 0x10000 { (0xe0, 12) } else if cp < 0x200000 { (0xf0, 18) } else if cp < 0x4000000 { (0xf8, 24) } else { (0xfc, 30) }
 }
 
 // Read one character of iconv's historical UTF-8, including its five-
@@ -627,7 +627,7 @@ function iconv_utf8_char(bytes: [u8], at: i32): (i32, i32) {
   if ucs4_utf8_shape(cp).1 != extra * 6 || cp >= 0xd800 && cp <= 0xdfff {
     return (0, 0);
   }
-  return (cp, extra + 1);
+  (cp, extra + 1)
 }
 
 function encode_ucs4(bytes: [u8], little: bool): Option[u8[]] {
@@ -641,16 +641,16 @@ function encode_ucs4(bytes: [u8], little: bool): Option[u8[]] {
     out = append_unit(out, cp, 4, little);
     at += width;
   }
-  return Some(out);
+  Some(out)
 }
 
 function iconv_utf8_alias(name: string): bool {
   let bare = if name.ends_with("/") { name.trim_end_chars("/") } else { name };
-  return match bare {
+  match bare {
     "iso-ir-193" | "osf05010001" | "iso-10646/utf8" | "iso-10646/utf-8" => true,
     "utf8" | "utf-8" => bare != name,
     _ => false,
-  };
+  }
 }
 
 // Git special-cases UTF-8 and UTF8, but iconv validates their aliases.
@@ -663,7 +663,7 @@ function checked_iconv_utf8(bytes: u8[]): Option[u8[]] {
     }
     at += width;
   }
-  return Some(bytes);
+  Some(bytes)
 }
 
 function wide_format(name: string): string {
@@ -671,10 +671,10 @@ function wide_format(name: string): string {
     return "";
   }
   let tail = objects.part(name, if name.starts_with("utf-") { 4 } else { 3 }, name.len());
-  return match tail {
+  match tail {
     "16" | "16le" | "16be" | "16le-bom" | "32" | "32le" | "32be" => tail,
     _ => "",
-  };
+  }
 }
 
 // iconv accepts empty trailing modifiers. UTF-16LE-BOM is a Git-specific
@@ -684,17 +684,17 @@ function converter_name(label: string): string {
     return label;
   }
   let name = label.trim_end_chars("/");
-  return if wide_format(name) == "16le-bom" { label } else { name };
+  if wide_format(name) == "16le-bom" { label } else { name }
 }
 
 // Git recognizes this spelling only when writing the worktree.
 function marked_utf16be(label: string): bool {
-  return label == "utf-16be-bom" || label == "utf16be-bom";
+  label == "utf-16be-bom" || label == "utf16be-bom"
 }
 
 pub function can_renormalize(label: string): bool {
   let name = converter_name(label);
-  return marked_utf16be(label) || wide_format(name) != "" || is_single_byte(name) || shiftjis.recognizes(name) || iconv_utf8_alias(label) || ucs2_format(name).is_some() || ucs4_byte_order(name).is_some();
+  marked_utf16be(label) || wide_format(name) != "" || is_single_byte(name) || shiftjis.recognizes(name) || iconv_utf8_alias(label) || ucs2_format(name).is_some() || ucs4_byte_order(name).is_some()
 }
 
 function ucs2_encoding(format: Ucs2, bytes: u8[], checkout: bool): Option[u8[]] {
@@ -707,7 +707,7 @@ function ucs2_encoding(format: Ucs2, bytes: u8[], checkout: bool): Option[u8[]] 
     let bom = mark && bytes.len() >= 2 && unit(bytes, 0, 2, little) == 0xfeff;
     return decode_wide(bytes, if bom { 2 } else { 0 }, 2, little, false);
   }
-  return encode_wide(bytes, 2, little, mark, false);
+  encode_wide(bytes, 2, little, mark, false)
 }
 
 function append_unit(own out: u8[], cp: i32, width: i32, little: bool): u8[] {
@@ -715,7 +715,7 @@ function append_unit(own out: u8[], cp: i32, width: i32, little: bool): u8[] {
     let shift = if little { i } else { width - 1 - i };
     out = out.append((cp >> shift * 8) as u8);
   }
-  return out;
+  out
 }
 
 function encode_wide(bytes: u8[], width: i32, little: bool, mark: bool, full_unicode: bool): Option[u8[]] {
@@ -742,17 +742,17 @@ function encode_wide(bytes: u8[], width: i32, little: bool, mark: bool, full_uni
       out = append_unit(out, cp, width, little);
     }
   }
-  return Some(out);
+  Some(out)
 }
 
 function legacy_encoding(name: string, bytes: u8[], checkout: bool): Option[u8[]] {
   if shiftjis.recognizes(name) {
     return if checkout { shiftjis.encode(bytes, shiftjis.windows(name)) } else { shiftjis.decode(bytes, shiftjis.windows(name)) };
   }
-  return match ucs2_format(name) {
+  match ucs2_format(name) {
     Some(format) => ucs2_encoding(format, bytes, checkout),
     None => single_byte_encoding(name, bytes, checkout),
-  };
+  }
 }
 
 pub struct EncodingError { hint: string, message: string }
@@ -765,7 +765,7 @@ function iconv_label(label: string): string {
       return objects.part(label, 0, first + second + 2);
     }
   }
-  return label;
+  label
 }
 
 pub function to_worktree_encoding(encoding: string, bytes: u8[]): Option[u8[]] {
@@ -788,10 +788,10 @@ pub function to_worktree_encoding(encoding: string, bytes: u8[]): Option[u8[]] {
     }
     return legacy_encoding(name, bytes, true);
   }
-  return encode_wide(
+  encode_wide(
     bytes, if format.starts_with("16") { 2 } else { 4 }, !format.ends_with("be"),
     format == "16" || format == "32" || format == "16le-bom", true,
-  );
+  )
 }
 
 pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], EncodingError] {
@@ -833,8 +833,8 @@ pub function to_git(encoding: string, bytes: u8[], path: string): Result[u8[], E
   }
   let skip_mark = marked && !ordered;
   let little = if ordered { format.ends_with("le") } else if marked { le_bom } else { true };
-  return match decode_wide(bytes, if skip_mark { width } else { 0 }, width, little, width == 2) {
+  match decode_wide(bytes, if skip_mark { width } else { 0 }, width, little, width == 2) {
     Some(out) => Ok(out),
     None => Err(failed),
-  };
+  }
 }

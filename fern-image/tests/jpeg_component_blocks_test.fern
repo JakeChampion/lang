@@ -2,7 +2,7 @@ import "../packages/codecs/jpeg/component_blocks" as blocks;
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function input(layout: blocks.PlaneLayout): u8[] {
@@ -12,7 +12,7 @@ function input(layout: blocks.PlaneLayout): u8[] {
       bytes = bytes.append(if x < layout.width { (x * 37 + y * 17 + 11) as u8 } else { 221 });
     }
   }
-  return bytes;
+  bytes
 }
 
 function goldens(): test.TestOutcome {
@@ -50,14 +50,14 @@ function goldens(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
   let calls = cell_new(0);
   let cancel = (): bool => {
     calls.set(calls.get() + 1);
-    return true;
+    true
   };
   for layout in [
     blocks.PlaneLayout { width: 0, height: 1, stride: 1 }, blocks.PlaneLayout { width: 1, height: 0, stride: 1 },
@@ -84,7 +84,7 @@ function malformed(): test.TestOutcome {
       return test.fail("component block bounds before callbacks");
     }
   }
-  return test.assert_true(calls.get() == 0);
+  test.assert_true(calls.get() == 0)
 }
 
 function footprint(): test.TestOutcome {
@@ -106,7 +106,7 @@ function footprint(): test.TestOutcome {
     return test.fail("short component storage");
   }
   let unusual = blocks.PlaneLayout { width: 1, height: 1, stride: 2147483647 };
-  return test.assert_true(match blocks.block([17u8], unusual, 0, 0, blocks.Replicate, never) { Ok(v) => v[63] == 17, _ => false });
+  test.assert_true(match blocks.block([17u8], unusual, 0, 0, blocks.Replicate, never) { Ok(v) => v[63] == 17, _ => false })
 }
 
 function cancellation(): test.TestOutcome {
@@ -115,7 +115,7 @@ function cancellation(): test.TestOutcome {
   let total = cell_new(0);
   let count = (): bool => {
     total.set(total.get() + 1);
-    return false;
+    false
   };
   if let Err(_) = blocks.block(bytes, layout, 1, 1, blocks.Replicate, count) {
     return test.fail("component cancellation baseline");
@@ -124,13 +124,13 @@ function cancellation(): test.TestOutcome {
     let calls = cell_new(0);
     let cancel = (): bool => {
       calls.set(calls.get() + 1);
-      return calls.get() == stop;
+      calls.get() == stop
     };
     if !match blocks.block(bytes, layout, 1, 1, blocks.Replicate, cancel) { Err(blocks.Cancelled) => true, _ => false } {
       return test.fail("every component cancellation checkpoint");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function aliases(): test.TestOutcome {
@@ -154,7 +154,7 @@ function aliases(): test.TestOutcome {
       return test.fail("component input aliases");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -164,5 +164,5 @@ function main(): i32 {
   suite = suite.it("minimal footprint excludes final row padding", footprint);
   suite = suite.it("every component cancellation checkpoint", cancellation);
   suite = suite.it("borrowed windows and output aliases", aliases);
-  return suite.finish();
+  suite.finish()
 }

@@ -158,7 +158,7 @@ pub function (e: Error) message(): string {
 }
 
 pub function (e: Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for Error {}
@@ -186,7 +186,7 @@ function exactly(r: Reader, count: i32): Option[u8[]] {
     }
     out = if out.len() == 0 { more } else { out.concat(more) };
   }
-  return Some(out);
+  Some(out)
 }
 
 // The next `count` bytes of `r`, which are data of the tensor `name`.
@@ -194,7 +194,7 @@ function part(r: Reader, count: i32, name: string): Result[u8[], Error] {
   let Some(bytes) = exactly(r, count) else {
     return Err(Format(safetensors.Truncated(name)));
   };
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 // Reads and drops `count` bytes.
@@ -205,7 +205,7 @@ function skip(r: Reader, count: i32, name: string): Result[(), Error] {
     part(r, want, name)?;
     left -= want;
   }
-  return Ok(());
+  Ok(())
 }
 ```
 
@@ -234,7 +234,7 @@ function header_from(r: Reader): Result[(safetensors.Header, i32), Error] {
   let Some(head) = exactly(r, size) else {
     return Err(Format(safetensors.HeaderLength));
   };
-  return Ok((format(safetensors.header(head))?, 8 + size));
+  Ok((format(safetensors.header(head))?, 8 + size))
 }
 
 // The values of the tensor `e`, which starts where `r` is.
@@ -247,7 +247,7 @@ function values_from(r: Reader, e: safetensors.Entry): Result[f32[], Error] {
     out = safetensors.fill(out, done, bytes, 0, count, e.dtype);
     done += count;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The tensors that `r` gives, with no tensor that has a name of
@@ -274,7 +274,7 @@ function tensors_from(r: Reader, left_out: string[]): Result[safetensors.Tensors
       all = all.append(tensor.of(e.shape, values_from(r, e)?));
     }
   }
-  return Ok(safetensors.Tensors { places: places, tensors: all });
+  Ok(safetensors.Tensors { places: places, tensors: all })
 }
 
 // The tensors of the safetensors file at `path`, which the program maps.
@@ -285,12 +285,12 @@ pub function map(path: string): Result[safetensors.Tensors, Error] {
   let Ok(file) = mapped else {
     return Err(CannotOpen(path));
   };
-  return format(safetensors.tensors_in(file));
+  format(safetensors.tensors_in(file))
 }
 
 // The tensors of the safetensors file at `path`.
 pub function load(path: string): Result[safetensors.Tensors, Error] {
-  return load_without(path, []);
+  load_without(path, [])
 }
 
 // `load` with no tensor that has a name of `left_out`. The call does not
@@ -301,7 +301,7 @@ pub function load_without(path: string, left_out: string[]): Result[safetensors.
   };
   let out = tensors_from(r, left_out);
   let _ = r.close();
-  return out;
+  out
 }
 ```
 
@@ -345,7 +345,7 @@ function blocks_header(r: Reader): Result[gguf.Header, Error] {
       }
     }
   }
-  return Err(Blocks(gguf.Bad("length")));
+  Err(Blocks(gguf.Bad("length")))
 }
 
 // The next `count` bytes of `r`, which are data of the tensor `name`.
@@ -353,7 +353,7 @@ function block_part(r: Reader, count: i32, name: string): Result[u8[], Error] {
   let Some(bytes) = exactly(r, count) else {
     return Err(Blocks(gguf.Outside(name)));
   };
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 // Reads and drops `count` bytes before the tensor `name`.
@@ -364,7 +364,7 @@ function skip_far(r: Reader, count: i64, name: string): Result[(), Error] {
     block_part(r, want, name)?;
     left -= want as i64;
   }
-  return Ok(());
+  Ok(())
 }
 
 // The most values of a part of a tensor: a whole number of blocks of each
@@ -381,7 +381,7 @@ function block_values(r: Reader, e: gguf.Entry): Result[f32[], Error] {
     out = gguf.fill(out, done, bytes, 0, count, e.kind);
     done += count;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The blocks of 8 bits for the values of the tensor `e`, which starts
@@ -399,7 +399,7 @@ function made_blocks(r: Reader, e: gguf.Entry): Result[u8[], Error] {
     out = gguf.fill_blocks(out, done / 32 * 34, bytes, 0, count, e.kind);
     done += count;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The tensors of the header `h` that `r` gives from the start of the
@@ -425,7 +425,7 @@ function blocks_from(r: Reader, h: gguf.Header): Result[safetensors.Tensors, Err
       all = all.append(tensor.of(e.shape, block_values(r, e)?));
     }
   }
-  return Ok(safetensors.Tensors { places: places, tensors: all });
+  Ok(safetensors.Tensors { places: places, tensors: all })
 }
 
 // The tensors of the GGUF file at `path`, with the names of a checkpoint.
@@ -441,7 +441,7 @@ pub function load_blocks(path: string): Result[safetensors.Tensors, Error] {
   };
   let out = blocks_from(r, h);
   let _ = r.close();
-  return out;
+  out
 }
 ```
 
@@ -451,7 +451,7 @@ pub function load_blocks(path: string): Result[safetensors.Tensors, Error] {
 <<halve>>=
 // Whether `halve` writes the tensor `e` as F16.
 function halves(e: safetensors.Entry): bool {
-  return e.dtype.name() == "F32" && e.shape.len() == 2;
+  e.dtype.name() == "F32" && e.shape.len() == 2
 }
 
 // The header of the copy with the tensors `entries`, with its length.
@@ -472,7 +472,7 @@ function half_head(entries: safetensors.Entry[]): u8[] {
   text += " ".repeat((8 - text.len() % 8) % 8);
   let n = text.len();
   let out: u8[] = [n as u8, (n >> 8) as u8, (n >> 16) as u8, (n >> 24) as u8, 0u8, 0u8, 0u8, 0u8];
-  return out.concat(text.as_bytes());
+  out.concat(text.as_bytes())
 }
 
 // Writes the values of the tensor `e` of the file `bytes` to `w`. False
@@ -489,7 +489,7 @@ function wrote(w: Writer, bytes: [u8], e: safetensors.Entry): bool {
     }
     done += count;
   }
-  return true;
+  true
 }
 
 // Writes the safetensors file at `from` to the file `to` with each matrix
@@ -512,7 +512,7 @@ pub function halve(from: string, to: string): Result[(), Error] {
     let _ = remove_file(to);
     return Err(CannotWrite(to));
   }
-  return Ok(());
+  Ok(())
 }
 ```
 
@@ -529,7 +529,7 @@ function text_of(path: string): Result[string, Error] {
   let Ok(text) = read_file(path) else {
     return Err(CannotOpen(path));
   };
-  return Ok(text);
+  Ok(text)
 }
 
 function config_of(dir: string): Result[decoder.Config, Error] {
@@ -622,15 +622,15 @@ function start_mark(dir: string, m: decoder.Model): Option[i32[]] {
     return None;
   };
   let c = m.config;
-  return Some([START_KIND, c.layers * c.kv_heads, c.head_dim, w.size as i32, (w.size >> 32i64) as i32, w.mtime as i32, (w.mtime >> 32i64) as i32]);
+  Some([START_KIND, c.layers * c.kv_heads, c.head_dim, w.size as i32, (w.size >> 32i64) as i32, w.mtime as i32, (w.mtime >> 32i64) as i32])
 }
 
 function with_word(own out: u8[], n: i32): u8[] {
-  return out.append(n as u8).append((n >> 8) as u8).append((n >> 16) as u8).append((n >> 24) as u8);
+  out.append(n as u8).append((n >> 8) as u8).append((n >> 16) as u8).append((n >> 24) as u8)
 }
 
 function word_at(bytes: [u8], at: i32): i32 {
-  return bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24;
+  bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24
 }
 
 // Writes the first `count` places of each head of `values`.
@@ -645,7 +645,7 @@ function wrote_heads(w: Writer, values: [f32], heads: i32, limit: i32, dim: i32,
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Writes the first tokens of the cache `c` of the model of the directory
@@ -678,12 +678,12 @@ pub function save_start(dir: string, m: decoder.Model, c: decoder.Cache, tokens:
     let _ = remove_file(part);
     return false;
   }
-  return true;
+  true
 }
 
 function start_bytes(m: decoder.Model, count: i32): i64 {
   let c = m.config;
-  return START_HEAD as i64 + 4i64 * (count as i64) + 8i64 * (count as i64) * ((c.layers * c.kv_heads) as i64) * (c.head_dim as i64);
+  START_HEAD as i64 + 4i64 * (count as i64) + 8i64 * (count as i64) * ((c.layers * c.kv_heads) as i64) * (c.head_dim as i64)
 }
 
 // The file of `save_start`, which the program maps, and its tokens.
@@ -716,7 +716,7 @@ pub function saved_start(dir: string, m: decoder.Model): Option[Start] {
   for i in 0..count {
     tokens = tokens.append(word_at(bytes, START_HEAD + 4 * i));
   }
-  return Some(Start { file: file, tokens: tokens });
+  Some(Start { file: file, tokens: tokens })
 }
 
 // A cache of the model `m` for `limit` tokens at most that has the first
@@ -742,7 +742,7 @@ pub function (s: Start) cache(m: decoder.Model, limit: i32, keep: i32): Result[d
       values = values.with(at + i, f32_from_bits(word_at(bytes, second + from + 4 * i)));
     }
   }
-  return Ok(decoder.Cache { limit: limit, used: keep, keys: keys, values: values, shows: decoder.no_picture() });
+  Ok(decoder.Cache { limit: limit, used: keep, keys: keys, values: values, shows: decoder.no_picture() })
 }
 ```
 
@@ -762,18 +762,18 @@ pub const MOST_PIXELS: i32 = 262144;
 
 // The token that a row of a picture replaces.
 pub function (e: Eyes) mark(): i32 {
-  return match e {
+  match e {
     Square(m) => m.config.mark,
     Scene(m) => m.config.mark,
-  };
+  }
 }
 
 // The number of values in a row for the language model.
 function (e: Eyes) width(): i32 {
-  return match e {
+  match e {
     Square(m) => m.config.out,
     Scene(m) => m.config.out,
-  };
+  }
 }
 
 // What the language model reads for the picture of the PNG or JPEG file
@@ -793,19 +793,19 @@ pub function (e: Eyes) view(data: [u8]): Result[scene.View, picture.Error] {
 // The text of a conversation about one picture, for the model of the
 // encoder: the turns `earlier`, then `question`.
 pub function (e: Eyes) asked(earlier: [picture.Turn], question: string): string {
-  return match e {
+  match e {
     Square(_) => picture.asked(earlier, question),
     Scene(_) => scene.asked(earlier, question),
-  };
+  }
 }
 
 // The text `text` of `asked` with one mark for each row of `v`.
 pub function (e: Eyes) shown(text: string, v: scene.View): string {
   let count = v.rows.len() / e.width();
-  return match e {
+  match e {
     Square(_) => picture.shown(text, count),
     Scene(_) => scene.shown(text, count),
-  };
+  }
 }
 
 // A language model that reads pictures: `eyes` gives the rows of a
@@ -877,7 +877,7 @@ function weights_of(dir: string, sizes: Sizes, config: decoder.Config): Result[(
     Square(_) => "model.text_model.",
     Scene(_) => "model.language_model.",
   };
-  return Ok((eyes, decoder.model_at(config, all, from, "lm_head.weight")));
+  Ok((eyes, decoder.model_at(config, all, from, "lm_head.weight")))
 }
 
 // The viewer in the directory `dir`, which has the files of an Idefics3
@@ -889,6 +889,6 @@ pub function open_viewer(dir: string): Result[Viewer, Error] {
   let words = words_of(dir)?;
   let stops = stops_of(dir)?;
   let (eyes, model) = weights_of(dir, sizes, config)?;
-  return viewer_of(words, stops, model, eyes);
+  viewer_of(words, stops, model, eyes)
 }
 ```

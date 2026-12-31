@@ -79,7 +79,7 @@ pub function read_all_bytes(r: Reader): Result[u8[], IoError] {
   }
   let bytes = buf_take_bytes(b);
   buf_free(b);
-  return Ok(bytes);
+  Ok(bytes)
 }
 ```
 
@@ -93,14 +93,14 @@ pub function read_all_stdin_bytes(): Result[u8[], IoError] {
   let closed = r.close();
   let bytes = result?;
   closed?;
-  return Ok(bytes);
+  Ok(bytes)
 }
 
 pub function read_input_bytes(path: string): Result[u8[], IoError] {
   if path == "-" || path == "" {
     return read_all_stdin_bytes();
   }
-  return read_file_bytes(path);
+  read_file_bytes(path)
 }
 
 pub function read_line(r: Reader): Result[Option[string], IoError] {
@@ -140,17 +140,17 @@ pub function read_line(r: Reader): Result[Option[string], IoError] {
 
 pub function read_all_stdin(): Result[string, IoError] {
   let bytes = read_all_stdin_bytes()?;
-  return match utf8.from_bytes(bytes) {
+  match utf8.from_bytes(bytes) {
     Ok(text) => Ok(text),
     Err(_) => Err(InvalidUtf8("stdin")),
-  };
+  }
 }
 
 pub function read_input(path: string): Result[string, IoError] {
   if path == "-" || path == "" {
     return read_all_stdin();
   }
-  return read_file(path);
+  read_file(path)
 }
 ```
 
@@ -189,7 +189,7 @@ pub function read_up_to(r: Reader, n: i32): Result[u8[], IoError] {
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -207,7 +207,7 @@ function __has_separator(prefix: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // temp_file_in is temp_file with its directory given as a handle. The open is
@@ -237,7 +237,7 @@ pub function temp_file_in(dir: Dir, prefix: string): Result[TempFile, IoError] {
     }
     tries += 1;
   }
-  return Err(AlreadyExists(prefix));
+  Err(AlreadyExists(prefix))
 }
 
 pub function temp_file(prefix: string): Result[TempFile, IoError] {
@@ -262,7 +262,7 @@ pub function temp_file(prefix: string): Result[TempFile, IoError] {
     }
     tries += 1;
   }
-  return Err(AlreadyExists(prefix));
+  Err(AlreadyExists(prefix))
 }
 
 // The directory part of a temporary name, with its trailing separator: the
@@ -313,6 +313,6 @@ function __hex_digit(d: i32): u8 {
   if d < 10 {
     return (48 + d) as u8;
   }
-  return (87 + d) as u8;
+  (87 + d) as u8
 }
 ```

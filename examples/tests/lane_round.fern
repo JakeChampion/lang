@@ -8,7 +8,7 @@ function reference(x: f64): f64 {
   if (x - t).abs() >= 0.5 {
     return t + (if x < 0.0 { -1.0 } else { 1.0 });
   }
-  return t;
+  t
 }
 
 function check64_lane(x: f64, bits: i64): () {
@@ -111,5 +111,5 @@ function main(): i32 {
     check64(f64_from_bits(a as i64), f64_from_bits(b as i64));
     check32(f32_from_bits(a as i32), f32_from_bits((a >> 32u64) as i32), f32_from_bits(b as i32), f32_from_bits((b >> 32u64) as i32));
   }
-  return 0;
+  0
 }

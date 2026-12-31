@@ -14,5 +14,5 @@ function main(): i32 {
   let Ok(input) = io.read_input_bytes(a[2]) else {
     return 2;
   };
-  return packets.status(packets.complete(input, mp4.VP9));
+  packets.status(packets.complete(input, mp4.VP9))
 }

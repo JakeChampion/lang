@@ -29,7 +29,7 @@ pub function trim_context(text: string): string {
   while n > 0 && text[n - 1] as i32 == 0 {
     n -= 1;
   }
-  return slice_unchecked(text, 0, n) + "";
+  slice_unchecked(text, 0, n) + ""
 }
 
 pub function context(): Result[string, IoError] {
@@ -139,7 +139,7 @@ pub function merge_context(ctx: string, comps: string[], set: bool[]): Result[st
   if has_range {
     out = out + ":" + parts[3];
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function component_ok(v: string, is_range: bool): bool {
@@ -154,5 +154,5 @@ function component_ok(v: string, is_range: bool): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }

@@ -75,19 +75,19 @@ pub struct Event { data: string, name: string, id: string, retry: Option[time.Du
 ```fern
 <<4 pub function event(data: string): Event>>=
 pub function event(data: string): Event {
-  return Event { data: data, name: "", id: "", retry: None };
+  Event { data: data, name: "", id: "", retry: None }
 }
 
 pub function (e: Event) with_name(name: string): Event {
-  return Event { ...e, name: name };
+  Event { ...e, name: name }
 }
 
 pub function (e: Event) with_id(id: string): Event {
-  return Event { ...e, id: id };
+  Event { ...e, id: id }
 }
 
 pub function (e: Event) with_retry(delay: time.Duration): Event {
-  return Event { ...e, retry: Some(delay) };
+  Event { ...e, retry: Some(delay) }
 }
 
 pub function (e: Event) encode(): string {
@@ -104,23 +104,23 @@ pub function (e: Event) encode(): string {
   for line in __lines(e.data) {
     out = out + "data: " + line + "\n";
   }
-  return out + "\n";
+  out + "\n"
 }
 
 pub function comment(text: string): string {
-  return ": " + __one_line(text) + "\n\n";
+  ": " + __one_line(text) + "\n\n"
 }
 
 pub function respond(next: (i32) => Option[Event]): HttpResponse {
-  return __headed(http.chunks(200, (i: i32): Option[u8[]] => __encoded(next(i))));
+  __headed(http.chunks(200, (i: i32): Option[u8[]] => __encoded(next(i))))
 }
 
 pub function respond_with(keep_alive: time.Duration, next: (i32) => Option[Event]): HttpResponse {
-  return __headed(http.chunks_idle(200, (i: i32): Option[u8[]] => __encoded(next(i)), keep_alive, comment("keep-alive").bytes()));
+  __headed(http.chunks_idle(200, (i: i32): Option[u8[]] => __encoded(next(i)), keep_alive, comment("keep-alive").bytes()))
 }
 
 pub function last_event_id(req: HttpRequest): Option[string] {
-  return req.headers.get("last-event-id");
+  req.headers.get("last-event-id")
 }
 ```
 
@@ -129,7 +129,7 @@ pub function last_event_id(req: HttpRequest): Option[string] {
 ```fern
 <<5 function __headed(r: HttpResponse): HttpResponse>>=
 function __headed(r: HttpResponse): HttpResponse {
-  return r.with_header("Content-Type", "text/event-stream").with_header("Cache-Control", "no-cache");
+  r.with_header("Content-Type", "text/event-stream").with_header("Cache-Control", "no-cache")
 }
 
 function __encoded(e: Option[Event]): Option[u8[]] {
@@ -148,7 +148,7 @@ function __one_line(s: string): string {
   for line in __lines(s) {
     out += line;
   }
-  return out;
+  out
 }
 
 function __lines(s: string): string[] {
@@ -166,7 +166,7 @@ function __lines(s: string): string[] {
     }
     i += 1;
   }
-  return out.append(utf8.from_bytes_lossy(bs.slice(start, bs.len())));
+  out.append(utf8.from_bytes_lossy(bs.slice(start, bs.len())))
 }
 ```
 
@@ -183,7 +183,7 @@ pub struct Decoder { buf: u8[], data: string, name: string, last_id: string, ret
 <<7 pub function decoder(): Decoder>>=
 pub function decoder(): Decoder {
   let none: u8[] = [];
-  return Decoder { buf: none, data: "", name: "", last_id: "", retry: None, started: false };
+  Decoder { buf: none, data: "", name: "", last_id: "", retry: None, started: false }
 }
 
 pub function (d: Decoder) feed(bytes: u8[]): (Decoder, Event[]) {
@@ -212,7 +212,7 @@ pub function (d: Decoder) feed(bytes: u8[]): (Decoder, Event[]) {
     }
     i += 1;
   }
-  return (Decoder { ...d, buf: buf.slice(start, buf.len()) }, out);
+  (Decoder { ...d, buf: buf.slice(start, buf.len()) }, out)
 }
 ```
 
@@ -228,7 +228,7 @@ function __unmarked(d: Decoder, buf: u8[]): (Decoder, u8[]) {
   if buf[0] == 239 && buf[1] == 187 && buf[2] == 191 {
     return (d, buf.slice(3, buf.len()));
   }
-  return (d, buf);
+  (d, buf)
 }
 
 function __break_at(buf: u8[], i: i32): i32 {
@@ -244,7 +244,7 @@ function __break_at(buf: u8[], i: i32): i32 {
   if buf[i + 1] == 10 {
     return 2;
   }
-  return 1;
+  1
 }
 
 function __line(d: Decoder, line: string): (Decoder, Option[Event]) {
@@ -263,7 +263,7 @@ function __line(d: Decoder, line: string): (Decoder, Option[Event]) {
       value = value.slice_snap(1, value.len());
     }
   }
-  return (__field(d, field, value), None);
+  (__field(d, field, value), None)
 }
 
 function __field(d: Decoder, field: string, value: string): Decoder {
@@ -289,7 +289,7 @@ function __field(d: Decoder, field: string, value: string): Decoder {
       }
     }
   }
-  return d;
+  d
 }
 
 function __has_nul(s: string): bool {
@@ -298,7 +298,7 @@ function __has_nul(s: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __dispatch(d: Decoder): (Decoder, Option[Event]) {
@@ -307,6 +307,6 @@ function __dispatch(d: Decoder): (Decoder, Option[Event]) {
     return (cleared, None);
   }
   let data = d.data.slice_snap(0, d.data.len() - 1);
-  return (cleared, Some(Event { data: data, name: d.name, id: d.last_id, retry: None }));
+  (cleared, Some(Event { data: data, name: d.name, id: d.last_id, retry: None }))
 }
 ```

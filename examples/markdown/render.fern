@@ -23,7 +23,7 @@ pub function render(src: u8[], format: string, o: markdown.Options): u8[] {
   if format == "latex" {
     return latex.render(t, o);
   }
-  return commonmark.render(t, o);
+  commonmark.render(t, o)
 }
 
 // Writes the document `src` in the format `format` to `w`. The XML goes to
@@ -32,7 +32,7 @@ pub function write(w: io_buffered.BufWriter, src: u8[], format: string, o: markd
   if format == "xml" {
     return xml.write(w, tree(src, o), o, part);
   }
-  return w.write_bytes(render(src, format, o));
+  w.write_bytes(render(src, format, o))
 }
 
 // The node tree of the document `src`, as cmark parses it with the options
@@ -54,7 +54,7 @@ pub function tree(src: u8[], o: markdown.Options): nodes.Tree {
       w = w2;
     }
   }
-  return t.finish();
+  t.finish()
 }
 
 // Adds the record `r` of the kind `k`. The node of a container stays open
@@ -88,7 +88,7 @@ function block(t0: nodes.Tree, d: blocks.Doc, r: i32, k: i32, w: inlines.Work, p
   }
   let from = t.here();
   push_lines(t.bytes(), d, d.from(r), d.to(r));
-  return (t.set_lit(x, from, t.here()).leave(), w);
+  (t.set_lit(x, from, t.here()).leave(), w)
 }
 
 function list_flags(d: blocks.Doc, r: i32): i32 {
@@ -102,7 +102,7 @@ function list_flags(d: blocks.Doc, r: i32): i32 {
   if d.has_flag(r, blocks.F_TIGHT) {
     f |= nodes.TIGHT;
   }
-  return f;
+  f
 }
 
 // The content of a code block, and the info string of a fenced code block.
@@ -124,7 +124,7 @@ function code(t0: nodes.Tree, d: blocks.Doc, r: i32, x: i32, tables: inlines.Tab
   }
   let a = t.here();
   push_lines(t.bytes(), d, from, d.to(r));
-  return t.set_lit(x, a, t.here());
+  t.set_lit(x, a, t.here())
 }
 
 // The lines `from` to `to`, each with a line feed after it.

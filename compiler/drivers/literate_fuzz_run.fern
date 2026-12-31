@@ -12,7 +12,7 @@ function text_of(b: u8[]): string {
   unsafe {
     src = string_from_bytes_unchecked(b);
   }
-  return src;
+  src
 }
 
 function tangle_summary(src: string): string {
@@ -42,7 +42,7 @@ function tangle_summary(src: string): string {
     }
   }
   let unused = literate.unused_chunks(d).len();
-  return "tangle program " + util.i32_to_string(program) + " code " + util.i32_to_string(code) + " refused " + util.i32_to_string(refused) + " files " + util.i32_to_string(files) + " refused " + util.i32_to_string(files_refused) + " unused " + util.i32_to_string(unused);
+  "tangle program " + util.i32_to_string(program) + " code " + util.i32_to_string(code) + " refused " + util.i32_to_string(refused) + " files " + util.i32_to_string(files) + " refused " + util.i32_to_string(files_refused) + " unused " + util.i32_to_string(unused)
 }
 
 function main(): i32 {
@@ -73,5 +73,5 @@ function main(): i32 {
     return 0;
   }
   eprint("literate_fuzz_run: unknown reader " + av[1]);
-  return 2;
+  2
 }

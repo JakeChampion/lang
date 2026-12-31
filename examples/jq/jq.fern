@@ -58,7 +58,7 @@ const VERSION: string = "1.7";
 const BUILD_CONFIGURATION: string = "fern examples/jq";
 
 function new_options(progname: string): Options {
-  return Options {
+  Options {
     progname: progname,
     slurp: false,
     raw_input: false,
@@ -89,12 +89,12 @@ function new_options(progname: string): Options {
     exit: -1,
     run_tests: false,
     test_args: [],
-  };
+  }
 }
 
 // jq reads an argument as an option when it is `--...` or `-` and a letter.
 function optish(a: string): bool {
-  return a.len() > 1 && a[0] == b'-' && (a[1] == b'-' || a[1] >= b'a' && a[1] <= b'z' || a[1] >= b'A' && a[1] <= b'Z');
+  a.len() > 1 && a[0] == b'-' && (a[1] == b'-' || a[1] >= b'a' && a[1] <= b'z' || a[1] >= b'A' && a[1] <= b'Z')
 }
 
 // Whether `a` is the long option `name`, or a group of short options that
@@ -111,7 +111,7 @@ function is_option(a: string, short: u8, name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The help text of jq. The short form ends with a note on `--help`.
@@ -123,7 +123,7 @@ function usage(progname: string, short: bool): string {
   if short {
     return head + "For listing the command options, use " + progname + " --help.\n";
   }
-  return head + "Command options:\n"
+  head + "Command options:\n"
     + "  -n, --null-input          use `null` as the single input value;\n"
     + "  -R, --raw-input           read each line as string instead of JSON;\n"
     + "  -s, --slurp               read all inputs into an array and use it as\n                            the single input value;\n"
@@ -154,16 +154,16 @@ function usage(progname: string, short: bool): string {
     + "  --build-configuration     show jq's build configuration;\n"
     + "  -h, --help                show the help;\n"
     + "  --                        terminates argument processing;\n\n"
-    + "Named arguments are also available as $ARGS.named[], while\npositional arguments are available as $ARGS.positional[].\n";
+    + "Named arguments are also available as $ARGS.named[], while\npositional arguments are available as $ARGS.positional[].\n"
 }
 
 // The message that ends each error of an option.
 function die_text(progname: string): string {
-  return "Use " + progname + " --help for help with command-line options,\nor see the jq manpage, or online docs  at https://jqlang.github.io/jq\n";
+  "Use " + progname + " --help for help with command-line options,\nor see the jq manpage, or online docs  at https://jqlang.github.io/jq\n"
 }
 
 function (o: Options) failing(message: string): Options {
-  return Options { ...o, fail: message + "\n" + die_text(o.progname), exit: 2 };
+  Options { ...o, fail: message + "\n" + die_text(o.progname), exit: 2 }
 }
 
 // The argument `a` when it is not an option: the program, an argument after
@@ -182,7 +182,7 @@ function (o: Options) operand(a: string, mode: i32): Options {
     }
     return Options { ...o, positional: o.positional.append(parsed.texts[0].value) };
   }
-  return Options { ...o, files: o.files.append(a) };
+  Options { ...o, files: o.files.append(a) }
 }
 
 // A named argument. The first one of a name stays.
@@ -190,7 +190,7 @@ function (o: Options) with_named(name: string, v: json.JsonValue): Options {
   if o.names.contains(name) {
     return o;
   }
-  return Options { ...o, names: o.names.append(name), named: o.named.append(v) };
+  Options { ...o, names: o.names.append(name), named: o.named.append(v) }
 }
 
 function options(argv: string[]): Options {
@@ -233,7 +233,7 @@ function options(argv: string[]): Options {
     }
     i += 1;
   }
-  return o;
+  o
 }
 
 // The option at `argv[i]`, the number of short options in it (-1 for no long
@@ -280,7 +280,7 @@ function (o: Options) option(argv: string[], i: i32): (Options, i32, i32) {
   if a[1] == b'-' {
     return (r, -1, 0);
   }
-  return (r, n, 0);
+  (r, n, 0)
 }
 
 // The number at the start of `s`, as C `atoi` reads it.
@@ -299,11 +299,11 @@ function leading_int(s: string): i32 {
     n = n * 10 + (s[i] - b'0') as i32;
     i += 1;
   }
-  return if negative { -n } else { n };
+  if negative { -n } else { n }
 }
 
 function (o: Options) set_flag(name: string): Options {
-  return match name {
+  match name {
     "slurp" => Options { ...o, slurp: true },
     "raw-output" => Options { ...o, raw_output: true },
     "raw-output0" => Options { ...o, raw_output: true, join: true, raw_output0: true },
@@ -323,7 +323,7 @@ function (o: Options) set_flag(name: string): Options {
     "stream-errors" => Options { ...o, stream: true, stream_errors: true },
     "exit-status" => Options { ...o, exit_status: true },
     _ => o,
-  };
+  }
 }
 
 // `--arg`, `--argjson`, `--rawfile` and `--slurpfile`.
@@ -369,7 +369,7 @@ function (o: Options) named_option(argv: string[], i: i32): (Options, i32, i32) 
   for t in parsed.texts {
     all = all.append(t.value);
   }
-  return (o.with_named(name, json.JArray(all)), 0, 2);
+  (o.with_named(name, json.JArray(all)), 0, 2)
 }
 
 // The variables of the program: each named argument, `$ARGS`, `$ENV` and
@@ -385,7 +385,7 @@ function (o: Options) variables(): eval.Env {
   for i in 0..o.names.len() {
     e = e.with(o.names[i], o.named[i]);
   }
-  return e.with("ARGS", json.JObject(args));
+  e.with("ARGS", json.JObject(args))
 }
 
 function (o: Options) format(): output.Format {
@@ -401,7 +401,7 @@ function (o: Options) format(): output.Format {
       }
     }
   }
-  return output.Format { indent: o.indent, tab: o.tab, sort: o.sort, ascii: o.ascii, colors: colors };
+  output.Format { indent: o.indent, tab: o.tab, sort: o.sort, ascii: o.ascii, colors: colors }
 }
 
 // The text of the program: the argument, or the file of `-f` without a
@@ -410,16 +410,16 @@ function (o: Options) program_text(): Result[string, string] {
   if !o.from_file {
     return Ok(o.program);
   }
-  return match io.read_input_bytes(o.program) {
+  match io.read_input_bytes(o.program) {
     Ok(b) => Ok(unsafe { string_from_bytes_unchecked(b) }),
     Err(e) => Err(o.progname + ": Could not open " + o.program + ": " + input.os_message(e)),
-  };
+  }
 }
 
 // The sink of the command line: the text of each output in the buffer of the
 // state.
 function writer(o: Options, f: output.Format): (json.JsonValue, own eval.St) => own eval.St {
-  return (v: json.JsonValue, own s: eval.St): own eval.St => emit(v, o, f, s);
+  (v: json.JsonValue, own s: eval.St): own eval.St => emit(v, o, f, s)
 }
 
 function emit(v: json.JsonValue, o: Options, f: output.Format, own st: eval.St): own eval.St {
@@ -446,7 +446,7 @@ function emit(v: json.JsonValue, o: Options, f: output.Format, own st: eval.St):
     out += "\x1e";
   }
   out = output.write(out, v, f, 0);
-  return finish_output(out, kind, o, s);
+  finish_output(out, kind, o, s)
 }
 
 function finish_output(own out: string, kind: i32, o: Options, own s: eval.St): own eval.St {
@@ -461,14 +461,14 @@ function finish_output(own out: string, kind: i32, o: Options, own s: eval.St): 
     let _ = stdout().write(buf);
     buf = "";
   }
-  return eval.St { ...s, out: buf, last: kind };
+  eval.St { ...s, out: buf, last: kind }
 }
 
 function flush(own st: eval.St): own eval.St {
   if st.out.len() > 0 {
     let _ = stdout().write(st.out);
   }
-  return eval.St { ...st, out: "" };
+  eval.St { ...st, out: "" }
 }
 
 // The result of the filter on one input.
@@ -490,7 +490,7 @@ function apply(f: filter.Ast, v: json.JsonValue, e: eval.Env, k: (json.JsonValue
     eprint("jq: error (at " + at + ")" + message);
     return Ran { st: eval.St { ...s, sig: eval.OK, err: json.JNull }, code: 5, halted: false };
   }
-  return Ran { st: s, code: 0, halted: false };
+  Ran { st: s, code: 0, halted: false }
 }
 
 // The value that jq gives for `--stream`: the events of each input.
@@ -506,7 +506,7 @@ function streamed(v: json.JsonValue, k: (json.JsonValue, own eval.St) => own eva
       return r;
     }
   }
-  return Ran { st: s, code: code, halted: false };
+  Ran { st: s, code: code, halted: false }
 }
 
 function main(): i32 {
@@ -612,7 +612,7 @@ function main(): i32 {
     }
     return if last == 0 { 1 } else { 0 };
   }
-  return if code > 0 { code } else { 0 };
+  if code > 0 { code } else { 0 }
 }
 
 // The program after a first line `#!...` that a second line continues, as
@@ -633,7 +633,7 @@ function skip_shebang(text: string): string {
   if third < 0 {
     return text;
   }
-  return slice_unchecked(text, third + 1, text.len()).to_owned();
+  slice_unchecked(text, third + 1, text.len()).to_owned()
 }
 
 function line_end(s: string, from: i32): i32 {
@@ -644,7 +644,7 @@ function line_end(s: string, from: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function print_raw(s: string): () {

@@ -35,9 +35,9 @@ function timed(own h: session.Held, prompt: string, limit: i32): Timed {
     if part[0] == 3u8 {
       failed.set(utf8.from_bytes_lossy(part.slice(1, part.len())));
     }
-    return true;
+    true
   }, (): bool => true);
-  return Timed { h: after, text: text.get(), first: first.get(), tokens: count.get(), failed: failed.get() };
+  Timed { h: after, text: text.get(), first: first.get(), tokens: count.get(), failed: failed.get() }
 }
 
 function main(): i32 {
@@ -64,5 +64,5 @@ function main(): i32 {
     print("turn first_token_ms new=" + cold.first.to_string() + " kept=" + warm.first.to_string() + " prompt_read new=" + cold.h.read.to_string() + " kept=" + h.read.to_string() + " same_text=" + (cold.text == warm.text).to_string() + " tokens=" + warm.tokens.to_string());
     said = said.append(chat.assistant(warm.text));
   }
-  return 0;
+  0
 }

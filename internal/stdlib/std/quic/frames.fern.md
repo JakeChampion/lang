@@ -188,7 +188,7 @@ pub function varint_len(v: i64): i32 {
   if v < 1073741824 {
     return 4;
   }
-  return 8;
+  8
 }
 
 pub function put_varint(own out: u8[], v: i64): u8[] {
@@ -208,7 +208,7 @@ pub function put_varint(own out: u8[], v: i64): u8[] {
     i -= 1;
     out = out.append((v >> (i * 8) as i64 & 255) as u8);
   }
-  return out.append((v & 255) as u8);
+  out.append((v & 255) as u8)
 }
 
 pub function put_varint_n(own out: u8[], v: i64, n: i32): u8[] {
@@ -229,7 +229,7 @@ pub function put_varint_n(own out: u8[], v: i64, n: i32): u8[] {
     }
     out = out.append(b as u8);
   }
-  return out;
+  out
 }
 
 pub function varint_at(buf: [u8], at: i32): i64 {
@@ -247,11 +247,11 @@ pub function varint_at(buf: [u8], at: i32): i64 {
     v = v << 8 | buf[at + i] as i64;
     i += 1;
   }
-  return v;
+  v
 }
 
 pub function varint_end(buf: [u8], at: i32): i32 {
-  return at + (1 << (buf[at] as i32 >> 6));
+  at + (1 << (buf[at] as i32 >> 6))
 }
 ```
 
@@ -304,7 +304,7 @@ pub struct FrameError { code: i64, frame_type: i64, reason: string }
 ```fern
 <<6 pub function (e: FrameError) to_string(): string>>=
 pub function (e: FrameError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -322,7 +322,7 @@ impl cmp.Display for FrameError {}
 ```fern
 <<8 pub function (e: FrameError) message(): string>>=
 pub function (e: FrameError) message(): string {
-  return "quic frame: error " + e.code.to_string() + " in frame type " + e.frame_type.to_string() + ": " + e.reason;
+  "quic frame: error " + e.code.to_string() + " in frame type " + e.frame_type.to_string() + ": " + e.reason
 }
 ```
 
@@ -331,7 +331,7 @@ pub function (e: FrameError) message(): string {
 ```fern
 <<9 function __bad(kind: i64, reason: string): FrameError>>=
 function __bad(kind: i64, reason: string): FrameError {
-  return FrameError { code: FRAME_ENCODING_ERROR, frame_type: kind, reason: reason };
+  FrameError { code: FRAME_ENCODING_ERROR, frame_type: kind, reason: reason }
 }
 ```
 
@@ -368,37 +368,37 @@ pub struct Reader {
 ```fern
 <<11 pub function reader(): Reader>>=
 pub function reader(): Reader {
-  return __reader([], 0);
+  __reader([], 0)
 }
 
 function __reader(payload: u8[], at: i32): Reader {
-  return Reader { buf: payload, at: at, kind: 0, n: 0, bytes: [], frame: Ping, stream: 0, offset: 0, from: 0, to: 0, fin: false, ack: Ack { delay: 0, ranges: [], ecn: None }, elicited: false, ok: true, failed: None };
+  Reader { buf: payload, at: at, kind: 0, n: 0, bytes: [], frame: Ping, stream: 0, offset: 0, from: 0, to: 0, fin: false, ack: Ack { delay: 0, ranges: [], ecn: None }, elicited: false, ok: true, failed: None }
 }
 
 pub function (r: Reader) started(payload: u8[]): Reader {
-  return Reader { ...r, buf: payload, at: 0, kind: 0, elicited: false, ok: true, failed: None };
+  Reader { ...r, buf: payload, at: 0, kind: 0, elicited: false, ok: true, failed: None }
 }
 
 pub function (r: Reader) more(): bool {
-  return r.ok && r.at < r.buf.len();
+  r.ok && r.at < r.buf.len()
 }
 
 pub function (r: Reader) next(): Reader {
   r = __frame(r);
-  return Reader { ...r, elicited: r.elicited || r.ok && r.eliciting() };
+  Reader { ...r, elicited: r.elicited || r.ok && r.eliciting() }
 }
 
 // done lets go of the payload and of the last frame's bytes.
 pub function (r: Reader) done(): Reader {
-  return Reader { ...r, buf: [], bytes: [], frame: Ping };
+  Reader { ...r, buf: [], bytes: [], frame: Ping }
 }
 
 pub function (r: Reader) is_stream(): bool {
-  return r.ok && r.kind >= STREAM && r.kind <= 15;
+  r.ok && r.kind >= STREAM && r.kind <= 15
 }
 
 pub function (r: Reader) is_ack(): bool {
-  return r.ok && (r.kind == ACK || r.kind == ACK_ECN);
+  r.ok && (r.kind == ACK || r.kind == ACK_ECN)
 }
 
 // frame_read is the last frame read as a `Frame`.
@@ -409,7 +409,7 @@ pub function (r: Reader) frame_read(): Frame {
   if r.is_ack() {
     return AckFrame(r.ack);
   }
-  return r.frame;
+  r.frame
 }
 
 pub function (r: Reader) eliciting(): bool {
@@ -419,7 +419,7 @@ pub function (r: Reader) eliciting(): bool {
   if r.is_ack() {
     return false;
   }
-  return r.frame.ack_eliciting();
+  r.frame.ack_eliciting()
 }
 
 pub function (r: Reader) permitted(packet: PacketType): bool {
@@ -429,11 +429,11 @@ pub function (r: Reader) permitted(packet: PacketType): bool {
   if r.is_ack() {
     return packet != ZeroRttPacket;
   }
-  return r.frame.permitted(packet);
+  r.frame.permitted(packet)
 }
 
 function __fail(own r: Reader, reason: string): Reader {
-  return Reader { ...r, ok: false, failed: Some(__bad(r.kind, reason)) };
+  Reader { ...r, ok: false, failed: Some(__bad(r.kind, reason)) }
 }
 
 function __int(own r: Reader, what: string): Reader {
@@ -444,7 +444,7 @@ function __int(own r: Reader, what: string): Reader {
   if v < 0 {
     return __fail(r, what + " cut short");
   }
-  return Reader { ...r, at: varint_end(r.buf, r.at), n: v };
+  Reader { ...r, at: varint_end(r.buf, r.at), n: v }
 }
 
 function __take(own r: Reader, n: i64, what: string): Reader {
@@ -453,7 +453,7 @@ function __take(own r: Reader, n: i64, what: string): Reader {
     return r;
   }
   let k = n as i32;
-  return Reader { ...r, at: r.at + k, bytes: __slice(r.buf, r.at, r.at + k) };
+  Reader { ...r, at: r.at + k, bytes: __slice(r.buf, r.at, r.at + k) }
 }
 
 function __span(own r: Reader, n: i64, what: string): Reader {
@@ -463,11 +463,11 @@ function __span(own r: Reader, n: i64, what: string): Reader {
   if n < 0 || n > (r.buf.len() - r.at) as i64 {
     return __fail(r, what + " of " + n.to_string() + " bytes past the end of the packet");
   }
-  return r;
+  r
 }
 
 function __done(own r: Reader, f: Frame): Reader {
-  return Reader { ...r, frame: f };
+  Reader { ...r, frame: f }
 }
 ```
 
@@ -483,7 +483,7 @@ pub function read(payload: u8[], at: i32): Result[(Frame, i32), FrameError] {
     },
     None => {}
   }
-  return Ok((r.frame_read(), r.at));
+  Ok((r.frame_read(), r.at))
 }
 
 pub function read_all(payload: u8[]): Result[Frame[], FrameError] {
@@ -504,7 +504,7 @@ pub function read_all(payload: u8[]): Result[Frame[], FrameError] {
     },
     None => {}
   }
-  return Ok(fs);
+  Ok(fs)
 }
 ```
 
@@ -531,7 +531,7 @@ function __frame(own r: Reader): Reader {
   if r.kind == ACK || r.kind == ACK_ECN {
     return __ack(r);
   }
-  return __carrying(r);
+  __carrying(r)
 }
 
 function __padding(own r: Reader, start: i32): Reader {
@@ -539,7 +539,7 @@ function __padding(own r: Reader, start: i32): Reader {
   while end < r.buf.len() && r.buf[end] == 0 {
     end += 1;
   }
-  return __done(Reader { ...r, at: end }, Padding(end - start));
+  __done(Reader { ...r, at: end }, Padding(end - start))
 }
 
 function __carrying(own r: Reader): Reader {
@@ -555,7 +555,7 @@ function __carrying(own r: Reader): Reader {
   if r.kind <= STREAMS_BLOCKED_UNI {
     return __limits(r);
   }
-  return __rest(r);
+  __rest(r)
 }
 
 function __ack(own r: Reader): Reader {
@@ -574,7 +574,7 @@ function __ack(own r: Reader): Reader {
     return __fail(r, "first ack range below packet 0");
   }
   r = Reader { ...r, ack: r.ack.__first(delay, largest - first, largest) };
-  return __ecn(__ack_ranges(r, count));
+  __ecn(__ack_ranges(r, count))
 }
 
 // __first starts the ACK over at one range, kept in the list's one slot
@@ -583,11 +583,11 @@ function (a: Ack) __first(delay: i64, low: i64, high: i64): Ack {
   if a.ranges.len() == 1 {
     return Ack { ...a, delay: delay, ranges: a.ranges.with(0, __spanned(a.ranges[0], low, high)), ecn: None };
   }
-  return Ack { ...a, delay: delay, ranges: [AckRange { low: low, high: high }], ecn: None };
+  Ack { ...a, delay: delay, ranges: [AckRange { low: low, high: high }], ecn: None }
 }
 
 function __spanned(r: AckRange, low: i64, high: i64): AckRange {
-  return AckRange { ...r, low: low, high: high };
+  AckRange { ...r, low: low, high: high }
 }
 
 function __ecn(own r: Reader): Reader {
@@ -602,7 +602,7 @@ function __ecn(own r: Reader): Reader {
   if !r.ok {
     return r;
   }
-  return Reader { ...r, ack: Ack { ...r.ack, ecn: Some(Ecn { ect0: e0, ect1: e1, ce: r.n }) } };
+  Reader { ...r, ack: Ack { ...r.ack, ecn: Some(Ecn { ect0: e0, ect1: e1, ce: r.n }) } }
 }
 
 function __ack_ranges(own r: Reader, count: i64): Reader {
@@ -620,7 +620,7 @@ function __ack_ranges(own r: Reader, count: i64): Reader {
     }
     r = Reader { ...r, ack: Ack { ...r.ack, ranges: r.ack.ranges.append(AckRange { low: high - len, high: high }) } };
   }
-  return r;
+  r
 }
 
 function __stream(own r: Reader): Reader {
@@ -648,7 +648,7 @@ function __stream(own r: Reader): Reader {
     return r;
   }
   let to = r.at + len as i32;
-  return Reader { ...r, at: to, stream: id, offset: offset, from: r.at, to: to, fin: (kind & 1) != 0 };
+  Reader { ...r, at: to, stream: id, offset: offset, from: r.at, to: to, fin: (kind & 1) != 0 }
 }
 ```
 
@@ -672,7 +672,7 @@ function __stream_control(own r: Reader): Reader {
     return r;
   }
   let size = r.n;
-  return __done(r, ResetStreamFrame(ResetStream { stream: id, code: code, final_size: size }));
+  __done(r, ResetStreamFrame(ResetStream { stream: id, code: code, final_size: size }))
 }
 
 function __handshake_data(own r: Reader): Reader {
@@ -707,7 +707,7 @@ function __handshake_data(own r: Reader): Reader {
     return r;
   }
   let token = r.bytes;
-  return __done(r, NewToken(token));
+  __done(r, NewToken(token))
 }
 
 function __limits(own r: Reader): Reader {
@@ -725,7 +725,7 @@ function __limits(own r: Reader): Reader {
   if r.kind == MAX_STREAM_DATA || r.kind == STREAM_DATA_BLOCKED {
     return __stream_limit(r, v);
   }
-  return __stream_count(r, v);
+  __stream_count(r, v)
 }
 
 function __stream_limit(own r: Reader, id: i64): Reader {
@@ -737,7 +737,7 @@ function __stream_limit(own r: Reader, id: i64): Reader {
   if r.kind == MAX_STREAM_DATA {
     return __done(r, MaxStreamData(id, w));
   }
-  return __done(r, StreamDataBlocked(id, w));
+  __done(r, StreamDataBlocked(id, w))
 }
 
 function __stream_count(own r: Reader, v: i64): Reader {
@@ -748,7 +748,7 @@ function __stream_count(own r: Reader, v: i64): Reader {
   if r.kind == MAX_STREAMS_BIDI || r.kind == MAX_STREAMS_UNI {
     return __done(r, MaxStreams(bidi, v));
   }
-  return __done(r, StreamsBlocked(bidi, v));
+  __done(r, StreamsBlocked(bidi, v))
 }
 
 function __rest(own r: Reader): Reader {
@@ -769,7 +769,7 @@ function __rest(own r: Reader): Reader {
   if r.kind == CONNECTION_CLOSE || r.kind == CONNECTION_CLOSE_APP {
     return __close(r);
   }
-  return __fail(r, "unknown frame type");
+  __fail(r, "unknown frame type")
 }
 
 function __path(own r: Reader): Reader {
@@ -781,7 +781,7 @@ function __path(own r: Reader): Reader {
   if r.kind == PATH_CHALLENGE {
     return __done(r, PathChallenge(data));
   }
-  return __done(r, PathResponse(data));
+  __done(r, PathResponse(data))
 }
 ```
 
@@ -808,7 +808,7 @@ function __close(own r: Reader): Reader {
   }
   let reason = utf8.from_bytes_lossy(r.bytes);
   let app = r.kind == CONNECTION_CLOSE_APP;
-  return __done(r, ConnectionCloseFrame(ConnectionClose { code: code, frame_type: frame_type, reason: reason, app: app }));
+  __done(r, ConnectionCloseFrame(ConnectionClose { code: code, frame_type: frame_type, reason: reason, app: app }))
 }
 
 function __new_connection_id(own r: Reader): Reader {
@@ -836,7 +836,7 @@ function __new_connection_id(own r: Reader): Reader {
     return r;
   }
   let token = r.bytes;
-  return __done(r, NewConnectionIdFrame(NewConnectionId { sequence: seq, retire_prior_to: prior, id: id, reset_token: token }));
+  __done(r, NewConnectionIdFrame(NewConnectionId { sequence: seq, retire_prior_to: prior, id: id, reset_token: token }))
 }
 ```
 
@@ -845,7 +845,7 @@ function __new_connection_id(own r: Reader): Reader {
 ```fern
 <<16 pub function encode(f: Frame): u8[]>>=
 pub function encode(f: Frame): u8[] {
-  return put(__alloc_empty(), f);
+  put(__alloc_empty(), f)
 }
 
 pub function put(own out: u8[], f: Frame): u8[] {
@@ -964,7 +964,7 @@ pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, 
   if offset > 0 {
     out = put_varint(out, offset);
   }
-  return put_varint(out, len as i64);
+  put_varint(out, len as i64)
 }
 
 pub function stream_overhead(stream: i64, offset: i64, len: i32): i32 {
@@ -972,7 +972,7 @@ pub function stream_overhead(stream: i64, offset: i64, len: i32): i32 {
   if offset > 0 {
     n += varint_len(offset);
   }
-  return n;
+  n
 }
 ```
 
@@ -1004,14 +1004,14 @@ function __put_ack(own out: u8[], a: Ack): u8[] {
 // put_ack writes an ACK frame without ECN counts, as put would write
 // AckFrame(Ack { delay: delay, ranges: ranges, ecn: None }).
 pub function put_ack(own out: u8[], delay: i64, ranges: AckRange[]): u8[] {
-  return __put_ack_ranges(out, ACK, delay, ranges);
+  __put_ack_ranges(out, ACK, delay, ranges)
 }
 
 // put_ack_ecn writes an ACK_ECN frame, as put would write
 // AckFrame(Ack { delay: delay, ranges: ranges, ecn: Some(marks) }).
 pub function put_ack_ecn(own out: u8[], delay: i64, ranges: AckRange[], marks: Ecn): u8[] {
   out = __put_ack_ranges(out, ACK_ECN, delay, ranges);
-  return put_varint(put_varint(put_varint(out, marks.ect0), marks.ect1), marks.ce);
+  put_varint(put_varint(put_varint(out, marks.ect0), marks.ect1), marks.ce)
 }
 
 function __put_ack_ranges(own out: u8[], kind: i64, delay: i64, ranges: AckRange[]): u8[] {
@@ -1022,7 +1022,7 @@ function __put_ack_ranges(own out: u8[], kind: i64, delay: i64, ranges: AckRange
     out = put_varint(put_varint(out, ranges[i - 1].low - ranges[i].high - 2), ranges[i].high - ranges[i].low);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (f: Frame) ack_eliciting(): bool {
@@ -1097,7 +1097,7 @@ function __pick(cond: bool, a: i64, b: i64): i64 {
   if cond {
     return a;
   }
-  return b;
+  b
 }
 
 function __alloc_empty(): u8[] {
@@ -1109,6 +1109,6 @@ function __alloc_empty(): u8[] {
 }
 
 function __slice(buf: u8[], from: i32, to: i32): u8[] {
-  return __bytes_range(buf, from, to);
+  __bytes_range(buf, from, to)
 }
 ```

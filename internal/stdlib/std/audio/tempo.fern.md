@@ -91,18 +91,18 @@ function ratio(x: f64): f64 {
   if x > 4.0 {
     return 4.0;
   }
-  return x;
+  x
 }
 
 // A `Tempo` at the speed 1 for sound of `rate` frames for each second in
 // `channels` channels.
 pub function new(rate: i32, channels: i32): Tempo {
-  return Tempo { channels: channels.max(1), half: (rate * PART_MS / 1000).max(8), reach: (rate * REACH_MS / 1000).max(4), speed: 1.0, input: [], mono: [], next: 0, ideal: 0.0 };
+  Tempo { channels: channels.max(1), half: (rate * PART_MS / 1000).max(8), reach: (rate * REACH_MS / 1000).max(4), speed: 1.0, input: [], mono: [], next: 0, ideal: 0.0 }
 }
 
 // The `Tempo` at the speed `speed`: 2 is two times as fast.
 pub function (own t: Tempo) at(speed: f64): Tempo {
-  return Tempo { ...t, speed: ratio(speed) };
+  Tempo { ...t, speed: ratio(speed) }
 }
 
 // How much the part of `mono` at `at` is not the part at `want`: 0 for the
@@ -121,7 +121,7 @@ function apart(mono: [i32], at: i32, want: i32, n: i32, limit: i64): i64 {
     }
     i += SPARSE;
   }
-  return sum;
+  sum
 }
 
 // The place from `lo` to `hi`, near `ideal`, where the part of `mono` is
@@ -149,7 +149,7 @@ function best_place(mono: [i32], want: i32, n: i32, lo: i32, hi: i32, ideal: i32
     }
     at += 1;
   }
-  return best;
+  best
 }
 
 // The `Tempo` with no frame before the frame `drop` of its input.
@@ -166,7 +166,7 @@ function without(own t: Tempo, drop: i32): Tempo {
   for i in drop..mono.len() {
     sums = sums.append(mono[i]);
   }
-  return Tempo { channels: channels, half: half, reach: reach, speed: speed, input: kept, mono: sums, next: next - drop, ideal: ideal - drop as f64 };
+  Tempo { channels: channels, half: half, reach: reach, speed: speed, input: kept, mono: sums, next: next - drop, ideal: ideal - drop as f64 }
 }
 
 // The `Tempo` after one more part, and the samples of that part. The
@@ -187,7 +187,7 @@ function stepped(t: Tempo): (Tempo, i32[]) {
   }
   let ahead = t.ideal + n as f64 * t.speed;
   let drop = (best + n).min(ahead as i32 - t.reach);
-  return (without(Tempo { ...t, next: best + n, ideal: ahead }, drop), made);
+  (without(Tempo { ...t, next: best + n, ideal: ahead }, drop), made)
 }
 
 // The `Tempo` with the samples `samples` after its input, and the samples
@@ -215,7 +215,7 @@ pub function (own t: Tempo) push(samples: [i32]): (Tempo, i32[]) {
       out = out.append(v);
     }
   }
-  return (state, out);
+  (state, out)
 }
 
 // The `Tempo` with no input, and the samples that the sound goes on with.
@@ -224,7 +224,7 @@ pub function (own t: Tempo) flush(): (Tempo, i32[]) {
   for i in t.next.max(0) * t.channels..t.input.len() {
     out = out.append(t.input[i]);
   }
-  return (Tempo { ...t, input: [], mono: [], next: 0, ideal: 0.0 }, out);
+  (Tempo { ...t, input: [], mono: [], next: 0, ideal: 0.0 }, out)
 }
 ```
 
@@ -240,7 +240,7 @@ pub struct Resampler { channels: i32, held: i32[], at: i32, part: f64 }
 
 // A `Resampler` for sound in `channels` channels.
 pub function resampler(channels: i32): Resampler {
-  return Resampler { channels: channels.max(1), held: [], at: 1, part: 0.0 };
+  Resampler { channels: channels.max(1), held: [], at: 1, part: 0.0 }
 }
 
 // The sample at the part `t` of the way from `b` to `c`, on the curve
@@ -249,7 +249,7 @@ function between(a: i32, b: i32, c: i32, d: i32, t: f64): i32 {
   let (p0, p1, p2, p3) = (a as f64, b as f64, c as f64, d as f64);
   let y = p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)));
   let v = y.round() as i32;
-  return v.max(b.min(c)).min(b.max(c));
+  v.max(b.min(c)).min(b.max(c))
 }
 
 // The `Resampler` with the samples `samples` after its input, and the
@@ -286,6 +286,6 @@ pub function (own r: Resampler) push(samples: [i32], step: f64): (Resampler, i32
   for k in drop * c..all.len() {
     kept = kept.append(all[k]);
   }
-  return (Resampler { channels: c, held: kept, at: i - drop, part: t }, out);
+  (Resampler { channels: c, held: kept, at: i - drop, part: t }, out)
 }
 ```

@@ -57,7 +57,7 @@ function sample(input: [i32], channels: i32, frame: i32, channel: i32, assignmen
   if assignment == 9 {
     return if channel == 0 { left - right } else { right };
   }
-  return if channel == 0 { left + right >> 1i64 } else { left - right };
+  if channel == 0 { left + right >> 1i64 } else { left - right }
 }
 
 function residual(input: [i32], channels: i32, at: i32, channel: i32, assignment: i32, order: i32, wasted: i32): i64 {
@@ -78,11 +78,11 @@ function residual(input: [i32], channels: i32, at: i32, channel: i32, assignment
     return value - 3i64 * a + 3i64 * b - c;
   }
   let d = sample(input, channels, at - 4, channel, assignment) >> wasted as i64;
-  return value - 4i64 * a + 6i64 * b - 4i64 * c + d;
+  value - 4i64 * a + 6i64 * b - 4i64 * c + d
 }
 
 function folded(value: i64): u32 {
-  return (value << 1i64 ^ value >> 63i64) as u32;
+  (value << 1i64 ^ value >> 63i64) as u32
 }
 
 struct Quotients { lower: i64, center: i64, upper: i64, limited: i64 }
@@ -101,7 +101,7 @@ function quotients(values: [u32], start: i32, end: i32, k: i32): Quotients {
     upper += (q >> 1u32) as i64;
     limited += (value >> 14u32) as i64;
   }
-  return Quotients { lower: lower, center: center, upper: upper, limited: limited };
+  Quotients { lower: lower, center: center, upper: upper, limited: limited }
 }
 
 // Exact Rice minima lie within one bit of floor(log2(mean)). Ties select the lower parameter.
@@ -148,12 +148,12 @@ function rice(values: [u32], start: i32, end: i32, summary: i64): Rice {
       second = -1 - width;
     }
   }
-  return Rice { first_cost: first_cost, second_cost: second_cost, first: first, second: second };
+  Rice { first_cost: first_cost, second_cost: second_cost, first: first, second: second }
 }
 
 function predictor_cost(base: Channel, order: i32): i64 {
-  return 8i64 + base.wasted as i64 + order as i64 * ((base.bits - base.wasted) as i64)
-    + (if base.kind >= 32 { 9i64 + order as i64 * 15i64 } else { 0i64 });
+  8i64 + base.wasted as i64 + order as i64 * ((base.bits - base.wasted) as i64)
+    + (if base.kind >= 32 { 9i64 + order as i64 * 15i64 } else { 0i64 })
 }
 
 function partition_parameters(nodes: [i64], count: i32, wide: bool): i32[] {
@@ -162,7 +162,7 @@ function partition_parameters(nodes: [i64], count: i32, wide: bool): i32[] {
     let pair = nodes[count + part];
     output = output.append(if wide { (pair >> 32i64) as i32 } else { pair as i32 });
   }
-  return output;
+  output
 }
 
 function partition_capacity(frames: i32, order: i32, maximum: i32): i32 {
@@ -174,7 +174,7 @@ function partition_capacity(frames: i32, order: i32, maximum: i32): i32 {
   while frames / count < order {
     count >>= 1;
   }
-  return count * 2;
+  count * 2
 }
 
 // The sum needs at most 48 bits (65535 folded u32 residuals). The low
@@ -187,7 +187,7 @@ function summarize(values: [u32], start: i32, end: i32): i64 {
     sum += value as i64;
     used |= value;
   }
-  return sum << 6i64 | (32 - used.leading_zeros()) as i64;
+  sum << 6i64 | (32 - used.leading_zeros()) as i64
 }
 
 // All permitted orders split the same residuals into nested partitions.
@@ -209,7 +209,7 @@ function partition_summaries(values: [u32], frames: i32, order: i32, capacity: i
     sums = sums.with(node, left - lwidth + right - rwidth + (if lwidth > rwidth { lwidth } else { rwidth }));
     node -= 1;
   }
-  return sums;
+  sums
 }
 
 function partitions(values: [u32], base: Channel, order: i32, maximum: i32, own nodes: i64[]): (Channel, i64[]) {
@@ -238,7 +238,7 @@ function partitions(values: [u32], base: Channel, order: i32, maximum: i32, own 
     }
     p += 1;
   }
-  return (best, nodes);
+  (best, nodes)
 }
 
 function differences(own values: i64[], order: i32): i64[] {
@@ -247,7 +247,7 @@ function differences(own values: i64[], order: i32): i64[] {
     values = values.with(at, values[at] - values[at - 1]);
     at -= 1;
   }
-  return values;
+  values
 }
 
 function predictors(input: [i32], base: Channel, max_order: i32, max_partition: i32, own scratch: u32[]): (Channel, u32[]) {
@@ -280,7 +280,7 @@ function predictors(input: [i32], base: Channel, max_order: i32, max_partition: 
     }
     order += 1;
   }
-  return (best, scratch);
+  (best, scratch)
 }
 
 function linear(input: [i32], base: Channel, maximum: i32, max_partition: i32, own scratch: u32[]): (Channel, u32[]) {
@@ -314,7 +314,7 @@ function linear(input: [i32], base: Channel, maximum: i32, max_partition: i32, o
       }
     }
   }
-  return (best, scratch);
+  (best, scratch)
 }
 
 // Validate all source extents and predictor bounds before plan construction.
@@ -360,7 +360,7 @@ pub function choose(input: [i32], channels: i32, channel: i32, assignment: i32, 
       best = selected;
     }
   }
-  return Ok((best, scratch));
+  Ok((best, scratch))
 }
 
 // Preserve the fixed plan while LPC compares both valid wasted-bit widths.
@@ -390,15 +390,15 @@ pub function choose_lpc(input: [i32], channels: i32, channel: i32, assignment: i
       best = selected;
     }
   }
-  return Ok((best, scratch));
+  Ok((best, scratch))
 }
 
 pub function (plan: Channel) bit_count(): i64 {
-  return plan.cost;
+  plan.cost
 }
 
 pub function (plan: Channel) is_constant(): bool {
-  return plan.kind == 0;
+  plan.kind == 0
 }
 
 function planned_residual(input: [i32], plan: Channel, at: i32, order: i32): i64 {
@@ -409,7 +409,7 @@ function planned_residual(input: [i32], plan: Channel, at: i32, order: i32): i64
     }
     return (sample(input, plan.channels, at, plan.channel, plan.assignment) >> plan.wasted as i64) - (sum >> model.shift as i64);
   }
-  return residual(input, plan.channels, at, plan.channel, plan.assignment, order, plan.wasted);
+  residual(input, plan.channels, at, plan.channel, plan.assignment, order, plan.wasted)
 }
 
 // Emit the selected subframe, warm-up samples, and bounded residual partitions.
@@ -460,6 +460,6 @@ pub function (plan: Channel) write(input: [i32], own output: bitwriter.BitWriter
       }
     }
   }
-  return Ok(output);
+  Ok(output)
 }
 ```

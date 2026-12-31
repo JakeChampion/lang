@@ -102,7 +102,7 @@ func padGetopt(t *testing.T, gnu string, pad int) string {
 		fmt.Fprintf(&init, ", pad%d: 0", i)
 	}
 	out := insertBefore(t, gnu, "pub struct Getopt {", " }", decl.String())
-	return insertBefore(t, out, "return Getopt { argv: argv,", " };", init.String())
+	return insertBefore(t, out, "\n  Getopt { argv: argv,", " }\n", init.String())
 }
 
 func insertBefore(t *testing.T, src, head, tail, text string) string {

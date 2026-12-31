@@ -18,7 +18,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 const CONTAINER: string = "<?xml version=\"1.0\"?><container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\" version=\"1.0\"><rootfiles><rootfile full-path=\"OPS/book.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
@@ -26,7 +26,7 @@ const CONTAINER: string = "<?xml version=\"1.0\"?><container xmlns=\"urn:oasis:n
 const IDENTIFIER: string = "urn:uuid:01234567-89ab-cdef-0123-456789abcdef";
 
 function file(name: string, text: string): zip.File {
-  return zip.File { name: name, data: text.bytes() };
+  zip.File { name: name, data: text.bytes() }
 }
 
 // The bytes of the archive of `files`, after the `mimetype` file.
@@ -38,17 +38,17 @@ function archive(files: zip.File[]): u8[] {
   let Ok(bytes) = zip.write(all) else {
     exit(90);
   };
-  return bytes;
+  bytes
 }
 
 // The package document of an EPUB 3 book with the manifest `manifest` and
 // the spine `spine`.
 function package3(manifest: string, spine: string): string {
-  return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"pub-id\" dir=\"ltr\">\n"
+  "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"pub-id\" dir=\"ltr\">\n"
     + "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n<dc:identifier>isbn:other</dc:identifier>\n<dc:identifier id=\"pub-id\"> " + IDENTIFIER + "\n</dc:identifier>\n"
     + "<dc:title>The\n   Title &amp; more</dc:title><dc:title>Second title</dc:title>\n<dc:creator>First Author</dc:creator><dc:creator>Second  Author</dc:creator>\n"
     + "<dc:language>ar</dc:language><dc:publisher>A press</dc:publisher><dc:description>About the book.</dc:description><dc:date>2026-12-27</dc:date>\n"
-    + "<meta property=\"dcterms:modified\">2026-12-27T10:00:00Z</meta>\n</metadata>\n<manifest>" + manifest + "</manifest>\n" + spine + "</package>";
+    + "<meta property=\"dcterms:modified\">2026-12-27T10:00:00Z</meta>\n</metadata>\n<manifest>" + manifest + "</manifest>\n" + spine + "</package>"
 }
 
 const NAV: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Contents</title></head><body><nav epub:type=\"landmarks\"><ol><li><a href=\"text/one.xhtml\">Start</a></li></ol></nav><section><nav epub:type=\"toc\" id=\"toc\"><h1>Contents</h1><ol><li><a href=\"text/one.xhtml\">Chapter\n one</a><ol><li><a href=\"text/one.xhtml#s%201\">Section <em>1.1</em></a></li><li><span>No link</span><ol><li><a href=\"../OPS/text/two.xhtml?x=1#deep\">Deep</a></li></ol></li></ol></li><li><a href=\"text/two.xhtml\">Chapter two</a></li><li><a href=\"https://example.org/more\">More</a></li><li><a href=\"../../outside.xhtml\">Outside</a></li></ol></nav></section></body></html>";
@@ -63,7 +63,7 @@ function three(): u8[] {
     + "<item id=\"far\" href=\"https://example.org/video.mp4\" media-type=\"video/mp4\" fallback=\"c1\"/>"
     + "<item id=\"c1\" href=\"text/second-c1.xhtml\" media-type=\"application/xhtml+xml\"/>";
   let spine = "<spine page-progression-direction=\"rtl\"><itemref idref=\"c1\"/><itemref idref=\"note\" linear=\"no\"/><itemref idref=\"absent\"/><itemref idref=\"c2\" linear=\"yes\"/></spine>";
-  return archive([
+  archive([
     file("META-INF/container.xml", CONTAINER),
     file("OPS/book.opf", package3(manifest, spine)),
     file("OPS/nav.xhtml", NAV),
@@ -73,14 +73,14 @@ function three(): u8[] {
     file("OPS/images/cover.png", "not a real image"),
     file("styles/book.css", "p { margin: 0 }"),
     file("extra.txt", "a file that the manifest does not name"),
-  ]);
+  ])
 }
 
 function opened(bytes: u8[]): epub.Book {
   let Ok(book) = epub.open(bytes) else {
     exit(91);
   };
-  return book;
+  book
 }
 
 function shown_items(book: epub.Book): string {
@@ -88,7 +88,7 @@ function shown_items(book: epub.Book): string {
   for item in book.items {
     out = out.append(item.id + "=" + item.path + (if item.properties == "" { "" } else { " [" + item.properties + "]" }));
   }
-  return out.join("; ");
+  out.join("; ")
 }
 
 function shown_toc(book: epub.Book): string {
@@ -96,7 +96,7 @@ function shown_toc(book: epub.Book): string {
   for p in book.toc {
     out = out.append(p.depth.to_string() + " " + p.title + " -> " + p.path + (if p.fragment == "" { "" } else { "#" + p.fragment }) + " @" + p.item.to_string());
   }
-  return out.join("; ");
+  out.join("; ")
 }
 
 function shown_spine(book: epub.Book): string {
@@ -104,12 +104,12 @@ function shown_spine(book: epub.Book): string {
   for r in book.spine {
     out = out.append(book.items[r.item].id + (if r.linear { "" } else { " (not linear)" }));
   }
-  return out.join("; ");
+  out.join("; ")
 }
 
 function test_package(book: epub.Book): test.TestOutcome {
   let m = book.metadata;
-  return all_of([
+  all_of([
     test.assert_eq(book.package + " " + book.version + " " + book.direction, "OPS/book.opf 3.0 rtl"),
     test.assert_eq(m.title + "|" + m.creators.join(",") + "|" + m.language + "|" + m.publisher + "|" + m.description + "|" + m.date + "|" + m.modified, "The Title & more|First Author,Second Author|ar|A press|About the book.|2026-12-27|2026-12-27T10:00:00Z"),
     test.assert_eq(m.identifier + "|" + m.identifiers.join(","), IDENTIFIER + "|isbn:other," + IDENTIFIER),
@@ -121,18 +121,18 @@ function test_package(book: epub.Book): test.TestOutcome {
     test.assert_eq(book.cover, 4),
     test.assert_eq(book.find("OPS/text/two.xhtml").unwrap_or(-1), 2),
     test.assert_eq(book.find("extra.txt").unwrap_or(-1), -1),
-  ]);
+  ])
 }
 
 function test_nav(book: epub.Book): test.TestOutcome {
-  return test.assert_eq(shown_toc(book), "0 Chapter one -> OPS/text/one.xhtml @1; 1 Section 1.1 -> OPS/text/one.xhtml#s 1 @1; 1 No link ->  @-1; 2 Deep -> OPS/text/two.xhtml#deep @2; 0 Chapter two -> OPS/text/two.xhtml @2; 0 More ->  @-1; 0 Outside ->  @-1");
+  test.assert_eq(shown_toc(book), "0 Chapter one -> OPS/text/one.xhtml @1; 1 Section 1.1 -> OPS/text/one.xhtml#s 1 @1; 1 No link ->  @-1; 2 Deep -> OPS/text/two.xhtml#deep @2; 0 Chapter two -> OPS/text/two.xhtml @2; 0 More ->  @-1; 0 Outside ->  @-1")
 }
 
 function text_of(book: epub.Book, result: Result[u8[], epub.EpubError]): string {
-  return match result {
+  match result {
     Ok(data) => data.len().to_string() + " bytes",
     Err(e) => e.message(),
-  };
+  }
 }
 
 function test_read(book: epub.Book): test.TestOutcome {
@@ -143,7 +143,7 @@ function test_read(book: epub.Book): test.TestOutcome {
     Ok(_) => "ok",
     Err(e) => e.message(),
   };
-  return all_of([
+  all_of([
     test.assert_eq(d.text(d.root()), "OneText\u{00A0}— here."),
     test.assert_eq(bad, "epub: the end tag does not have the name of its start tag at line 1, column 58 in OPS/text/two.xhtml"),
     test.assert_eq(text_of(book, book.read(4)), "16 bytes"),
@@ -155,16 +155,16 @@ function test_read(book: epub.Book): test.TestOutcome {
     test.assert_eq(text_of(book, book.read(8)), "epub: the book has no such item"),
     test.assert_eq(text_of(book, book.read(-1)), "epub: the book has no such item"),
     test.assert_eq(text_of(book, book.read_path("absent")), "epub: the book does not have the file in absent"),
-  ]);
+  ])
 }
 
 function resolved(from: string, href: string): string {
   let (path, fragment) = epub.resolve(from, href);
-  return path + "|" + fragment;
+  path + "|" + fragment
 }
 
 function test_references(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(resolved("OPS/text/one.xhtml", "two.xhtml"), "OPS/text/two.xhtml|"),
     test.assert_eq(resolved("OPS/text/one.xhtml", "../images/a.png"), "OPS/images/a.png|"),
     test.assert_eq(resolved("OPS/text/one.xhtml", "./x/../y/./z.css#a%20b"), "OPS/text/y/z.css|a b"),
@@ -184,7 +184,7 @@ function test_references(): test.TestOutcome {
     test.assert_eq(resolved("book.opf", "a/b:c"), "a/b:c|"),
     test.assert_eq(resolved("book.opf", "1a:b"), "1a:b|"),
     test.assert_eq(resolved("", "x/y"), "x/y|"),
-  ]);
+  ])
 }
 
 const NCX: string = "<?xml version=\"1.0\"?><!DOCTYPE ncx PUBLIC \"-//NISO//DTD ncx 2005-1//EN\" \"http://www.daisy.org/z3986/2005/ncx-2005-1.dtd\"><ncx xmlns=\"http://www.daisy.org/z3986/2005/ncx/\" version=\"2005-1\"><head/><docTitle><text>Book</text></docTitle><navMap><navPoint id=\"p1\" playOrder=\"1\"><navLabel><text> Part  one </text></navLabel><content src=\"one.html\"/><navPoint id=\"p2\" playOrder=\"2\"><navLabel><text>Inside</text></navLabel><content src=\"one.html#in\"/></navPoint></navPoint><navPoint id=\"p3\" playOrder=\"3\"><navLabel><text>Part two</text></navLabel><content src=\"two.html\"/></navPoint><navPoint><content src=\"absent.html\"/></navPoint></navMap></ncx>";
@@ -195,26 +195,26 @@ function two(toc: string): u8[] {
   let package = "<package version=\"2.0\" unique-identifier=\"id\"><metadata><dc-metadata/><title>Old book</title><identifier id=\"id\">old-1</identifier><meta name=\"cover\" content=\"cover\"/></metadata>"
     + "<manifest><item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/><item id=\"one\" href=\"one.html\" media-type=\"application/xhtml+xml\"/><item id=\"two\" href=\"two.html\" media-type=\"application/xhtml+xml\"/><item id=\"cover\" href=\"cover.jpg\" media-type=\"image/jpeg\"/></manifest>"
     + "<spine" + toc + "><itemref idref=\"one\"/><itemref idref=\"two\"/></spine><guide><reference type=\"cover\" href=\"one.html\"/></guide></package>";
-  return archive([
+  archive([
     file("META-INF/container.xml", CONTAINER.replace("OPS/book.opf", "content.opf")),
     file("content.opf", package),
     file("toc.ncx", NCX),
     file("one.html", "<html><body><p>One</p></body></html>"),
     file("two.html", "<html><body><p>Two</p></body></html>"),
     file("cover.jpg", "not a real image"),
-  ]);
+  ])
 }
 
 function test_ncx(): test.TestOutcome {
   let want = "0 Part one -> one.html @1; 1 Inside -> one.html#in @1; 0 Part two -> two.html @2; 0  -> absent.html @-1";
   let book = opened(two(" toc=\"ncx\""));
-  return all_of([
+  all_of([
     test.assert_eq(shown_toc(book), want),
     // With no `toc` attribute, the media type finds the NCX file.
     test.assert_eq(shown_toc(opened(two(""))), want),
     test.assert_eq(book.metadata.title + "|" + book.metadata.identifier + "|" + book.version + "|" + book.direction + "|" + book.cover.to_string(), "Old book|old-1|2.0||3"),
     test.assert_eq(shown_spine(book), "one; two"),
-  ]);
+  ])
 }
 
 // `plain` with its first `count` bytes XORed with `key`.
@@ -223,11 +223,11 @@ function masked(plain: u8[], key: u8[], count: i32): u8[] {
   for i in 0..count.min(out.len()) {
     out = out.with(i, out[i] ^ key[i % key.len()]);
   }
-  return out;
+  out
 }
 
 function locked_entry(path: string, algorithm: string, extra: string): string {
-  return "<enc:EncryptedData><enc:EncryptionMethod Algorithm=\"" + algorithm + "\"/><enc:CipherData><enc:CipherReference URI=\"" + path + "\"/></enc:CipherData>" + extra + "</enc:EncryptedData>";
+  "<enc:EncryptedData><enc:EncryptionMethod Algorithm=\"" + algorithm + "\"/><enc:CipherData><enc:CipherReference URI=\"" + path + "\"/></enc:CipherData>" + extra + "</enc:EncryptedData>"
 }
 
 function font(): u8[] {
@@ -235,7 +235,7 @@ function font(): u8[] {
   for i in 0..3000 {
     out = out.append((i * 7 % 251) as u8);
   }
-  return out;
+  out
 }
 
 function test_fonts(): test.TestOutcome {
@@ -267,12 +267,12 @@ function test_fonts(): test.TestOutcome {
       Err(e) => e.message(),
     });
   }
-  return all_of([
+  all_of([
     test.assert_eq(got.join("; "), "plain; plain; plain; epub: the file is encrypted in OPS/text/drm.xhtml; plain"),
     test.assert_true(book.locked("OPS/text/drm.xhtml")),
     test.assert_false(book.locked("OPS/fonts/a.otf")),
     test.assert_false(book.locked("OPS/fonts/e.otf")),
-  ]);
+  ])
 }
 
 function same(a: u8[], b: u8[]): bool {
@@ -284,21 +284,21 @@ function same(a: u8[], b: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function refusal(bytes: u8[], o: epub.Options): string {
-  return match epub.open_with(bytes, o) {
+  match epub.open_with(bytes, o) {
     Ok(book) => "ok " + book.items.len().to_string() + " " + book.spine.len().to_string() + " " + book.toc.len().to_string(),
     Err(e) => e.message(),
-  };
+  }
 }
 
 function test_refusals(): test.TestOutcome {
   let o = epub.options();
   let package = package3("<item id=\"c1\" href=\"one.xhtml\" media-type=\"application/xhtml+xml\"/>", "<spine><itemref idref=\"c1\"/></spine>");
   let small = epub.Options { limit: 100 };
-  return all_of([
+  all_of([
     test.assert_eq(refusal("not an archive".bytes(), o), "epub: the archive has no central directory"),
     test.assert_eq(refusal(archive([]), o), "epub: the book has no package document"),
     test.assert_eq(refusal(archive([file("META-INF/container.xml", "<container><rootfiles/></container>")]), o), "epub: the container file names no package document in META-INF/container.xml"),
@@ -311,7 +311,7 @@ function test_refusals(): test.TestOutcome {
     test.assert_eq(refusal(archive([file("META-INF/container.xml", CONTAINER), file("OPS/book.opf", "<package/>")]), o), "ok 0 0 0"),
     test.assert_eq(refusal(archive([file("META-INF/container.xml", CONTAINER), file("OPS/book.opf", package), file("META-INF/encryption.xml", "<encryption>")]), o), "epub: an element has no end tag at line 1, column 13 in META-INF/encryption.xml"),
     test.assert_eq(refusal(archive([file("META-INF/container.xml", CONTAINER), file("OPS/book.opf", package)]), small), "epub: the file is larger than the limit in META-INF/container.xml"),
-  ]);
+  ])
 }
 
 // A navigation document and an NCX file with `count` levels.
@@ -319,7 +319,7 @@ function deep(count: i32): u8[] {
   let manifest = "<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/><item id=\"ncx\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>";
   let nav = "<html><body><nav>" + "<ol><li><a href=\"a\">t</a>".repeat(count) + "</li></ol>".repeat(count) + "</nav></body></html>";
   let ncx = "<ncx><navMap>" + "<navPoint><navLabel><text>t</text></navLabel><content src=\"a\"/>".repeat(count) + "</navPoint>".repeat(count) + "</navMap></ncx>";
-  return archive([file("META-INF/container.xml", CONTAINER), file("OPS/book.opf", package3(manifest, "<spine/>")), file("OPS/nav.xhtml", nav), file("OPS/toc.ncx", ncx)]);
+  archive([file("META-INF/container.xml", CONTAINER), file("OPS/book.opf", package3(manifest, "<spine/>")), file("OPS/nav.xhtml", nav), file("OPS/toc.ncx", ncx)])
 }
 
 function test_hostile(): test.TestOutcome {
@@ -345,7 +345,7 @@ function test_hostile(): test.TestOutcome {
     spine += "<itemref idref=\"i" + (499 - i).to_string() + "\"/>";
   }
   let large = opened(archive([file("META-INF/container.xml", CONTAINER), file("OPS/book.opf", package3(many, spine + "</spine>"))]));
-  return all_of([
+  all_of([
     test.assert_true(bomb.len() < 2000),
     test.assert_eq(text_of(book, book.read(0)), "epub: the file is larger than the limit in OPS/big.bin"),
     test.assert_eq(text_of(whole, whole.read(0)), "70000 bytes"),
@@ -355,7 +355,7 @@ function test_hostile(): test.TestOutcome {
     test.assert_eq(refusal(deep(40), o), "ok 2 0 40"),
     test.assert_eq(refusal(deep(200), o), "ok 2 0 0"),
     test.assert_eq(large.items.len().to_string() + " " + large.spine.len().to_string() + " " + large.items[large.spine[0].item].id, "500 500 i499"),
-  ]);
+  ])
 }
 
 // A book opens or gives an error for any bytes, and each list of an open
@@ -382,7 +382,7 @@ function check_any(input: u8[]): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -399,5 +399,5 @@ function main(): i32 {
   r = r.it("books that do not open", test_refusals);
   r = r.it("books that are made to cost much", test_hostile);
   r = r.fuzz("a book gives a result for any bytes", [bytes, two(""), deep(3)], fuzz.DEFAULT_ITERATIONS, check_any);
-  return r.finish();
+  r.finish()
 }

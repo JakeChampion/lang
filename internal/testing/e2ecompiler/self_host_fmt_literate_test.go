@@ -160,10 +160,10 @@ func checkLiterateKeepsProse(t *testing.T, runner []string, bin string) {
 		}
 	}
 	for _, formatted := range []string{
-		"<<greet>>=\n// Greets.\nfunction greet(): i32 {\n  return 7;\n}\n```",
+		"<<greet>>=\n// Greets.\nfunction greet(): i32 {\n  7\n}\n```",
 		"<<setup>>=\nlet x = 1;\nlet y = x + 1;\n```",
-		"<<helpers>>=\nfunction twice(n: i32): i32 {\n  return n * 2;\n}\n```",
-		"```fern file=lib.fern\npub function lib(): i32 {\n  return 2;\n}\n```",
+		"<<helpers>>=\nfunction twice(n: i32): i32 {\n  n * 2\n}\n```",
+		"```fern file=lib.fern\npub function lib(): i32 {\n  2\n}\n```",
 	} {
 		if !strings.Contains(got, formatted) {
 			t.Errorf("-fmt did not format a chunk: want %q\n%s", formatted, got)

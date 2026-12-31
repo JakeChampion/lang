@@ -184,7 +184,7 @@ def main():
                             ('shape', 'An interface with one constant and one method.'),
                             ('flow', 'A class with handlers, a lambda and the attribute Exceptions.')]:
             data = (out / 'dev/fern' / (fn.capitalize() + '.class')).read_bytes()
-            parts.append(f'// {comment}\npub function {fn}(): u8[] {{\n  return [\n{rows(data)}\n  ];\n}}\n')
+            parts.append(f'// {comment}\npub function {fn}(): u8[] {{\n  [\n{rows(data)}\n  ]\n}}\n')
         jar = io.BytesIO()
         with zipfile.ZipFile(jar, 'w', zipfile.ZIP_DEFLATED) as z:
             for name in sorted(n[:-5] + '.class' for n in SOURCES):

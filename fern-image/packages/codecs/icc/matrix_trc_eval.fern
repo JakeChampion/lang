@@ -17,11 +17,11 @@ pub struct DeviceRGB { r: f64, g: f64, b: f64 }
 pub struct Evaluation { linear: matrix_eval.LinearRGB, xyz: matrix_eval.XYZ }
 
 pub function default_limits(): EvalLimits {
-  return EvalLimits { max_samples: 4096 };
+  EvalLimits { max_samples: 4096 }
 }
 
 function admitted(value: f64): bool {
-  return value.is_finite() && value >= 0.0 && value <= 1.0;
+  value.is_finite() && value >= 0.0 && value <= 1.0
 }
 
 function curve(data: tag_data.CurveData, input: f64, limits: EvalLimits, cancelled: () => bool): Result[f64, EvalError] {
@@ -60,5 +60,5 @@ pub function evaluate(data: matrix_model.ForwardData, input: DeviceRGB, limits: 
   if cancelled() {
     return Err(EvalError.Cancelled);
   }
-  return Ok(Evaluation { linear: linear, xyz: xyz });
+  Ok(Evaluation { linear: linear, xyz: xyz })
 }

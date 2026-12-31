@@ -23,7 +23,7 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function tag_case(index: i32): Result[(), string] {
@@ -42,7 +42,7 @@ function tag_case(index: i32): Result[(), string] {
       mp3_input_check.run(tagged, ref, 4096, true)?;
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function tags(): test.TestOutcome {
@@ -51,7 +51,7 @@ function tags(): test.TestOutcome {
       return test.fail(message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ambiguous_ape(): test.TestOutcome {
@@ -70,7 +70,7 @@ function ambiguous_ape(): test.TestOutcome {
   let trailer = mp3_input_data.ape(bytes[track.data_offset:track.data_offset + header.bytes], false);
   let tagged = mp3_input_data.concat(bytes, trailer);
   let ref = mp3_input_check.Reference { sample_rate: full.sample_rate, channels: full.channels, frames: (full.samples.len() / full.channels) as i64, start: 0i64, samples: full.samples };
-  return match mp3_input_check.run(tagged, ref, 17, true) { Ok(_) => test.pass(), Err(message) => test.fail(message) };
+  match mp3_input_check.run(tagged, ref, 17, true) { Ok(_) => test.pass(), Err(message) => test.fail(message) }
 }
 
 function rejected(bytes: u8[], limits: input.Limits, expected: pcm.AudioError): bool {
@@ -125,7 +125,7 @@ function bad_input(): test.TestOutcome {
   if !rejected(tagged, bounded, pcm.Limit) || !rejected(tagged.with(prefix.len() - 1, 1u8), limits, pcm.Header) {
     return test.fail("metadata budget or footer validation");
   }
-  return test.pass();
+  test.pass()
 }
 
 function late_io_error(): test.TestOutcome {
@@ -138,7 +138,7 @@ function late_io_error(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (_: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return if calls.get() == 1 { Ok(bytes) } else { Err(IoError.Interrupted) };
+    if calls.get() == 1 { Ok(bytes) } else { Err(IoError.Interrupted) }
   };
   let events = 0;
   while true {
@@ -164,5 +164,5 @@ function main(): i32 {
   runner = runner.it("Xing frame counts separate encoded APE payloads from audio", ambiguous_ape);
   runner = runner.it("PCM and metadata budgets, checksums, and truncation", bad_input);
   runner = runner.it("a source error after PCM remains an I/O error", late_io_error);
-  return runner.finish();
+  runner.finish()
 }

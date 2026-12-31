@@ -13,7 +13,7 @@ function renamed_list(xs: string[], from: string[], to: string[]): string[] {
       out = out.append(x);
     }
   }
-  return out;
+  out
 }
 
 pub function inherit_default(m: ast.FuncDecl, trait_params: string[], trait_consts: string[], im: ast.ImplInfo): ast.FuncDecl {
@@ -54,7 +54,7 @@ pub function inherit_default(m: ast.FuncDecl, trait_params: string[], trait_cons
   for tp in im.type_params {
     modules = modules.append(im.module);
   }
-  return ast.FuncDecl { ...finalize_impl_method(sub, im.impl_type, im.type_params, im.bounds), bound_modules: modules };
+  ast.FuncDecl { ...finalize_impl_method(sub, im.impl_type, im.type_params, im.bounds), bound_modules: modules }
 }
 
 pub function finalize_impl_method(m0: ast.FuncDecl, impl_type: string, impl_tps: string[], impl_tbs: string[]): ast.FuncDecl {
@@ -95,5 +95,5 @@ pub function finalize_impl_method(m0: ast.FuncDecl, impl_type: string, impl_tps:
       newparams = newparams.append(ast.ParamDecl { ...m.params[i], type_name: pt });
     }
   }
-  return ast.FuncDecl { ...m, receiver_name: rname, receiver_type: impl_type, receiver_own: m.params[0].own, receiver_line: m.params[0].line, receiver_col: m.params[0].col, type_params: mtps, bound_traits: mtbs, params: newparams, ret_type: rt };
+  ast.FuncDecl { ...m, receiver_name: rname, receiver_type: impl_type, receiver_own: m.params[0].own, receiver_line: m.params[0].line, receiver_col: m.params[0].col, type_params: mtps, bound_traits: mtbs, params: newparams, ret_type: rt }
 }

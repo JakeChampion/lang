@@ -5,7 +5,7 @@ function open_output(path: string, append: bool): Result[Writer, IoError] {
   if append {
     return open_appender(path);
   }
-  return open_writer(path);
+  open_writer(path)
 }
 
 function write_output(path: string, append: bool, bytes: u8[]): Result[(), IoError] {
@@ -13,7 +13,7 @@ function write_output(path: string, append: bool, bytes: u8[]): Result[(), IoErr
   let written = w.write_bytes(bytes);
   let closed = w.close();
   written?;
-  return closed;
+  closed
 }
 
 function copy_outputs(data: u8[], files: string[], append: bool): i32 {
@@ -28,7 +28,7 @@ function copy_outputs(data: u8[], files: string[], append: bool): i32 {
       status = 1;
     }
   }
-  return status;
+  status
 }
 
 function main(): i32 {
@@ -51,5 +51,5 @@ function main(): i32 {
     eprint("tee: cannot read stdin");
     return 1;
   };
-  return copy_outputs(data, files, append);
+  copy_outputs(data, files, append)
 }

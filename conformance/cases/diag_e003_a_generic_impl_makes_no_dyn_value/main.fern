@@ -4,11 +4,11 @@ trait Count {
 
 impl[T] Count for T[] {
   function (self: T[]) count(): i32 {
-    return self.len();
+    self.len()
   }
 }
 
 function main(): i32 {
   let d: dyn Count = [1, 2];
-  return d.count();
+  d.count()
 }

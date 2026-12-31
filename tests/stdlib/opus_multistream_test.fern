@@ -17,11 +17,11 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function stereo(): multistream.Config {
-  return multistream.Config { sample_rate: 48000, channels: 2, streams: 1, coupled: 1, mapping: [0u8, 1u8] };
+  multistream.Config { sample_rate: 48000, channels: 2, streams: 1, coupled: 1, mapping: [0u8, 1u8] }
 }
 
 function configurations(): test.TestOutcome {
@@ -41,7 +41,7 @@ function configurations(): test.TestOutcome {
       return test.fail("unsupported output sample rate");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -63,7 +63,7 @@ function limits(): test.TestOutcome {
   if let Err(pcm.Limit) = sample_limited.decode([128u8]) {} else {
     return test.fail("output sample limit");
   }
-  return test.pass();
+  test.pass()
 }
 
 function packet_errors(): test.TestOutcome {
@@ -80,7 +80,7 @@ function packet_errors(): test.TestOutcome {
       return test.fail("truncated or mismatched stream durations");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function output_errors(): test.TestOutcome {
@@ -94,7 +94,7 @@ function output_errors(): test.TestOutcome {
   if let Err(pcm.Buffer) = state.decode_into([128u8], [0.0f32]) {} else {
     return test.fail("short output buffer");
   }
-  return test.pass();
+  test.pass()
 }
 
 function fec_bounds(): test.TestOutcome {
@@ -102,7 +102,7 @@ function fec_bounds(): test.TestOutcome {
   if let Err(pcm.Buffer) = state.decode_fec([0u8], 120) {} else {
     return test.fail("FEC duration shorter than the next multistream packet");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -113,5 +113,5 @@ function main(): i32 {
   runner = runner.it("invalid framing and mismatched stream durations", packet_errors);
   runner = runner.it("loss durations and short buffers", output_errors);
   runner = runner.it("FEC duration shorter than its input packet", fec_bounds);
-  return runner.finish();
+  runner.finish()
 }

@@ -44,12 +44,12 @@ function valid(format: Format): bool {
   if format.kind == MuLaw || format.kind == ALaw {
     return format.bits == 16 && format.storage_bits == 8;
   }
-  return format.bits >= 1 && format.bits <= 32 && format.storage_bits >= format.bits
-    && (format.storage_bits == 8 || format.storage_bits == 16 || format.storage_bits == 24 || format.storage_bits == 32);
+  format.bits >= 1 && format.bits <= 32 && format.storage_bits >= format.bits
+    && (format.storage_bits == 8 || format.storage_bits == 16 || format.storage_bits == 24 || format.storage_bits == 32)
 }
 
 pub function create(input: [u8], offset: i32, bytes: i32, format: Format, limits: pcm.Limits): Result[Index, pcm.AudioError] {
-  return create_extent(input.len(), offset, bytes, format, limits);
+  create_extent(input.len(), offset, bytes, format, limits)
 }
 
 pub function create_extent(input_bytes: i32, offset: i32, bytes: i32, format: Format, limits: pcm.Limits): Result[Index, pcm.AudioError] {
@@ -63,19 +63,19 @@ pub function create_extent(input_bytes: i32, offset: i32, bytes: i32, format: Fo
   if bytes % stride != 0 {
     return Err(pcm.Header);
   }
-  return Ok(Index { info: Info { format: format, frames: bytes / stride }, offset: offset, bytes: bytes, input_bytes: input_bytes });
+  Ok(Index { info: Info { format: format, frames: bytes / stride }, offset: offset, bytes: bytes, input_bytes: input_bytes })
 }
 
 pub function (index: Index) information(): Info {
-  return index.info;
+  index.info
 }
 
 pub function (index: Index) data_offset(): i32 {
-  return index.offset;
+  index.offset
 }
 
 pub function (index: Index) data_bytes(): i32 {
-  return index.bytes;
+  index.bytes
 }
 
 function range(input: [u8], index: Index, start: i32, frames: i32, capacity: i32, limits: pcm.Limits): Result[(i32, i32), pcm.AudioError] {
@@ -87,20 +87,20 @@ function range(input: [u8], index: Index, start: i32, frames: i32, capacity: i32
   if count > capacity {
     return Err(pcm.Buffer);
   }
-  return Ok((index.offset + start * index.info.format.channels * (index.info.format.storage_bits / 8), count));
+  Ok((index.offset + start * index.info.format.channels * (index.info.format.storage_bits / 8), count))
 }
 
 function word(input: [u8], at: i32, format: Format): u64 {
   if format.little_endian {
     return wire.le(input, at, format.storage_bits / 8);
   }
-  return wire.be(input, at, format.storage_bits / 8);
+  wire.be(input, at, format.storage_bits / 8)
 }
 
 function mulaw(value: u8): i32 {
   let raw = (value ^ 255u8) as i32;
   let magnitude = ((raw & 15) << 3) + 132 << (raw >> 4 & 7);
-  return if (raw & 128) != 0 { 132 - magnitude } else { magnitude - 132 };
+  if (raw & 128) != 0 { 132 - magnitude } else { magnitude - 132 }
 }
 
 function alaw(value: u8): i32 {
@@ -111,7 +111,7 @@ function alaw(value: u8): i32 {
   if segment > 1 {
     magnitude <<= segment - 1;
   }
-  return if (raw & 128) != 0 { magnitude } else { -magnitude };
+  if (raw & 128) != 0 { magnitude } else { -magnitude }
 }
 
 function integer(input: [u8], at: i32, format: Format): i32 {
@@ -128,7 +128,7 @@ function integer(input: [u8], at: i32, format: Format): i32 {
   if format.kind == Unsigned {
     return ((encoded >> (format.storage_bits - format.bits) as u64) as i64 - (1i64 << (format.bits - 1) as i64)) as i32;
   }
-  return sample;
+  sample
 }
 
 pub function (index: Index) read_integer_into(input: [u8], start: i32, frames: i32, own output: i32[], limits: pcm.Limits): Result[Integers, pcm.AudioError] {
@@ -141,7 +141,7 @@ pub function (index: Index) read_integer_into(input: [u8], start: i32, frames: i
   for i in 0..count {
     output = output.with(i, integer(input, at + i * stride, format));
   }
-  return Ok(Integers { format: pcm.Format { sample_rate: format.sample_rate, channels: format.channels, bits_per_sample: format.bits }, frames: frames, samples: output });
+  Ok(Integers { format: pcm.Format { sample_rate: format.sample_rate, channels: format.channels, bits_per_sample: format.bits }, frames: frames, samples: output })
 }
 
 pub function (index: Index) read_float_into(input: [u8], start: i32, frames: i32, own output: f64[], limits: pcm.Limits): Result[Floats, pcm.AudioError] {
@@ -162,7 +162,7 @@ pub function (index: Index) read_float_into(input: [u8], start: i32, frames: i32
     }
     output = output.with(i, value);
   }
-  return Ok(Floats { sample_rate: format.sample_rate, channels: format.channels, frames: frames, samples: output });
+  Ok(Floats { sample_rate: format.sample_rate, channels: format.channels, frames: frames, samples: output })
 }
 
 pub function (index: Index) read_integer(input: [u8], start: i32, frames: i32, limits: pcm.Limits): Result[pcm.Block, pcm.AudioError] {
@@ -171,7 +171,7 @@ pub function (index: Index) read_integer(input: [u8], start: i32, frames: i32, l
     return Err(pcm.Unsupported);
   }
   let out = index.read_integer_into(input, start, frames, pcm.zeros(count), limits)?;
-  return Ok(pcm.Block { format: out.format, samples: out.samples });
+  Ok(pcm.Block { format: out.format, samples: out.samples })
 }
 
 pub function (index: Index) read_float(input: [u8], start: i32, frames: i32, limits: pcm.Limits): Result[Floats, pcm.AudioError] {
@@ -180,6 +180,6 @@ pub function (index: Index) read_float(input: [u8], start: i32, frames: i32, lim
   for _ in 0..count {
     output = output.append(0f64);
   }
-  return index.read_float_into(input, start, frames, output, limits);
+  index.read_float_into(input, start, frames, output, limits)
 }
 ```

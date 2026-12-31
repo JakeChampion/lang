@@ -42,7 +42,7 @@ pub function event(bytes: u8[]): Option[Playback] {
   if state.len() == 0 {
     return None;
   }
-  return Some(Playback {
+  Some(Playback {
     state: state,
     card: json.get[string](value, "cardId").unwrap_or(""),
     chapter: json.get[string](value, "chapterTitle").unwrap_or(""),
@@ -53,14 +53,14 @@ pub function event(bytes: u8[]): Option[Playback] {
     duration: json.get[i32](value, "trackLength").unwrap_or(0),
     volume: json.get[i32](value, "volume").unwrap_or(-1),
     sleep: json.get[i32](value, "sleepTimerSeconds").unwrap_or(-1),
-  });
+  })
 }
 
 function write(w: Wire, data: u8[]): Result[Wire, string] {
   let Ok(conn) = w.conn.write(data) else {
     return Err("Could not send the player status request.");
   };
-  return Ok(Wire { ...w, conn: conn });
+  Ok(Wire { ...w, conn: conn })
 }
 
 function read(w: Wire, until: i64): Result[Wire, string] {
@@ -75,7 +75,7 @@ function read(w: Wire, until: i64): Result[Wire, string] {
   if got.data.len() == 0 || input.len() > LIMIT {
     return Err("The player did not report playback status.");
   }
-  return Ok(Wire { ...w, conn: got.conn, input: input });
+  Ok(Wire { ...w, conn: got.conn, input: input })
 }
 
 function upgrade(w: Wire, until: i64): Result[Wire, string] {
@@ -125,7 +125,7 @@ function frame(input: u8[]): Result[Option[Frame], string] {
   if end > input.len() {
     return Ok(None);
   }
-  return Ok(Some(Frame { code: input[0] as i32 & 15, data: input.drop(start).take(size), end: end }));
+  Ok(Some(Frame { code: input[0] as i32 & 15, data: input.drop(start).take(size), end: end }))
 }
 
 function packet(input: u8[]): Result[Option[Packet], string] {
@@ -149,7 +149,7 @@ function packet(input: u8[]): Result[Option[Packet], string] {
     }
     scale *= 128;
   }
-  return Err("Yoto returned an invalid player status packet.");
+  Err("Yoto returned an invalid player status packet.")
 }
 
 function next_packet(w: Wire, until: i64): Result[(Wire, Packet), string] {
@@ -177,11 +177,11 @@ function next_packet(w: Wire, until: i64): Result[(Wire, Packet), string] {
       state = Wire { ...state, mqtt: incoming };
     }
   }
-  return Err("The player did not report playback status.");
+  Err("The player did not report playback status.")
 }
 
 function text(s: string): u8[] {
-  return [(s.len() >> 8) as u8, s.len() as u8].concat(s.bytes());
+  [(s.len() >> 8) as u8, s.len() as u8].concat(s.bytes())
 }
 
 function send(w: Wire, kind: u8, payload: u8[]): Result[Wire, string] {
@@ -191,7 +191,7 @@ function send(w: Wire, kind: u8, payload: u8[]): Result[Wire, string] {
     head = head.append((128 | length & 127) as u8);
     length = length >> 7;
   }
-  return write(w, ws.frame(true, 2, head.append(length as u8).concat(payload), rand.bytes(4)));
+  write(w, ws.frame(true, 2, head.append(length as u8).concat(payload), rand.bytes(4)))
 }
 
 function listen[T](w: Wire, token: string, id: string, name: string, until: i64, parse: (u8[]) => Option[T]): Result[T, string] {
@@ -221,7 +221,7 @@ function listen[T](w: Wire, token: string, id: string, name: string, until: i64,
       return Ok(state);
     }
   }
-  return Err("The player did not report playback status.");
+  Err("The player did not report playback status.")
 }
 
 function report[T](token: string, id: string, name: string, parse: (u8[]) => Option[T]): Result[T, string] {
@@ -238,11 +238,11 @@ function report[T](token: string, id: string, name: string, parse: (u8[]) => Opt
   defer conn.close();
   let until = clock.monotonic_nanos() + 8000000000i64;
   let wire = upgrade(Wire { conn: conn, input: [], mqtt: [] }, until)?;
-  return listen(wire, token, id, name, until, parse);
+  listen(wire, token, id, name, until, parse)
 }
 
 pub function playback(token: string, id: string): Result[Playback, string] {
-  return report(token, id, "events", event);
+  report(token, id, "events", event)
 }
 
 pub function parse_status(bytes: u8[]): Option[api.DeviceStatus] {
@@ -254,11 +254,11 @@ pub function parse_status(bytes: u8[]): Option[api.DeviceStatus] {
   };
   let disk = json.get[i64](data, "freeDisk").unwrap_or(-1i64);
   let free = if disk >= 0i64 && disk < 1000000000i64 { disk * 1024i64 } else { -1i64 };
-  return Some(api.DeviceStatus {
+  Some(api.DeviceStatus {
     volume: json.get[i32](data, "userVolume").unwrap_or(json.get[i32](data, "volume").unwrap_or(-1)),
     battery: json.get[i32](data, "batteryLevel").unwrap_or(-1), free_bytes: free,
     syncing: json.get[bool](data, "isBackgroundDownloadActive"),
-  });
+  })
 }
 
 pub function device(token: string, id: string): Result[api.DeviceStatus, api.Failure] {
@@ -266,5 +266,5 @@ pub function device(token: string, id: string): Result[api.DeviceStatus, api.Fai
   if let Ok(status) = live {
     return Ok(status);
   }
-  return api.device_status(token, id);
+  api.device_status(token, id)
 }

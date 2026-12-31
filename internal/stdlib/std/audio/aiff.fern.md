@@ -25,7 +25,7 @@ pub struct Limits { audio: pcm.Limits, max_chunks: i32 }
 pub struct Common { format: linear.Format, frames: i32 }
 
 pub function default_limits(): Limits {
-  return Limits { audio: pcm.default_limits(), max_chunks: 65536 };
+  Limits { audio: pcm.default_limits(), max_chunks: 65536 }
 }
 
 function sample_rate(input: [u8], at: i32): Result[i32, pcm.AudioError] {
@@ -42,7 +42,7 @@ function sample_rate(input: [u8], at: i32): Result[i32, pcm.AudioError] {
   if rate < 1u64 || rate > 16777215u64 {
     return Err(pcm.Header);
   }
-  return Ok(rate as i32);
+  Ok(rate as i32)
 }
 
 // Each compression tag selects one complete scalar sample representation.
@@ -76,7 +76,7 @@ function encoding(input: [u8], at: i32): Result[(linear.Kind, i32, bool), pcm.Au
   if wire.tag(input, at, "alaw") || wire.tag(input, at, "ALAW") {
     return Ok((linear.ALaw, 16, false));
   }
-  return Err(pcm.Unsupported);
+  Err(pcm.Unsupported)
 }
 
 // Keep the Pascal compression name and its padding inside the common chunk.
@@ -116,7 +116,7 @@ pub function common_prefix(input: [u8], size: i32, compressed: bool): Result[Com
   if kind == linear.Signed && (bits < 1 || bits > 32) {
     return Err(pcm.Unsupported);
   }
-  return Ok(Common { format: linear.Format { sample_rate: rate, channels: channels, bits: depth, storage_bits: storage, little_endian: little, kind: kind }, frames: frames as i32 });
+  Ok(Common { format: linear.Format { sample_rate: rate, channels: channels, bits: depth, storage_bits: storage, little_endian: little, kind: kind }, frames: frames as i32 })
 }
 
 // A FORM with zero frames can omit SSND. Anchor its empty range at EOF.
@@ -139,7 +139,7 @@ pub function sound_index(size: i32, desc: Option[Common], sound: i32, sound_byte
   if index.information().frames != description.frames {
     return Err(pcm.Header);
   }
-  return Ok(index);
+  Ok(index)
 }
 
 // Chunk extents, singleton records, and sound offsets share one bounded scan.
@@ -217,16 +217,16 @@ pub function inspect(input: [u8], limits: Limits): Result[linear.Index, pcm.Audi
       at += 1;
     }
   }
-  return sound_index(input.len(), desc, sound, sound_bytes, compressed, version, limits.audio, block_aligned);
+  sound_index(input.len(), desc, sound, sound_bytes, compressed, version, limits.audio, block_aligned)
 }
 
 pub function decode(input: [u8], limits: Limits): Result[pcm.Block, pcm.AudioError] {
   let index = inspect(input, limits)?;
-  return index.read_integer(input, 0, index.information().frames, limits.audio);
+  index.read_integer(input, 0, index.information().frames, limits.audio)
 }
 
 pub function decode_float(input: [u8], limits: Limits): Result[linear.Floats, pcm.AudioError] {
   let index = inspect(input, limits)?;
-  return index.read_float(input, 0, index.information().frames, limits.audio);
+  index.read_float(input, 0, index.information().frames, limits.audio)
 }
 ```

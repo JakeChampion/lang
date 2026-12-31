@@ -31,25 +31,25 @@ A program reaches these builtins only through this module. They are reserved for
 <<read the ids>>=
 // The real user.
 pub function user(): u32 {
-  return getuid();
+  getuid()
 }
 
 // The real group.
 pub function group(): u32 {
-  return getgid();
+  getgid()
 }
 
 pub function effective_user(): u32 {
-  return geteuid();
+  geteuid()
 }
 
 pub function effective_group(): u32 {
-  return getegid();
+  getegid()
 }
 
 // The supplementary groups.
 pub function groups(): i64[] {
-  return getgroups();
+  getgroups()
 }
 ```
 
@@ -58,15 +58,15 @@ pub function groups(): i64[] {
 ```fern
 <<change the ids>>=
 pub function set_user(id: i64): Result[(), IoError] {
-  return setuid(id);
+  setuid(id)
 }
 
 pub function set_group(id: i64): Result[(), IoError] {
-  return setgid(id);
+  setgid(id)
 }
 
 // Replaces the supplementary groups with `ids`.
 pub function set_groups(ids: i64[]): Result[(), IoError] {
-  return setgroups(ids);
+  setgroups(ids)
 }
 ```

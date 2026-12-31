@@ -4,7 +4,7 @@ trait Count {
 
 impl Count for (i32, i32) {
   function (self: (i32, i32)) count(): i32 {
-    return self.0;
+    self.0
   }
 }
 
@@ -13,5 +13,5 @@ function main(): i32 {
   if let Some(t) = d as? (i32, i32) {
     return t.0;
   }
-  return 0;
+  0
 }

@@ -18,12 +18,12 @@ struct Gen { x: u32 }
 
 function rnd(own g: Gen): (Gen, i32) {
   let x = g.x * 1664525u32 + 1013904223u32;
-  return (Gen { x: x }, (x >> 8u32) as i32);
+  (Gen { x: x }, (x >> 8u32) as i32)
 }
 
 function frand(own g: Gen, lo: f32, hi: f32): (Gen, f32) {
   let (g1, r) = rnd(g);
-  return (g1, lo + (hi - lo) * ((r % 65536) as f32) / 65536.0f32);
+  (g1, lo + (hi - lo) * ((r % 65536) as f32) / 65536.0f32)
 }
 
 function reach(a: i32, b: i32): bool {
@@ -33,14 +33,14 @@ function reach(a: i32, b: i32): bool {
     mn = b;
     mx = a;
   }
-  return mn <= 14 && mx <= LAST[mn];
+  mn <= 14 && mx <= LAST[mn]
 }
 
 function fits(n: i32, k: i32): bool {
   if !reach(n, k) || !reach(n, k + 1) {
     return false;
   }
-  return pvq.u(n, k) as i64 + pvq.u(n, k + 1) as i64 < 4294967296i64;
+  pvq.u(n, k) as i64 + pvq.u(n, k + 1) as i64 < 4294967296i64
 }
 
 function all_bits(xs: [f32], n: i32): string {
@@ -48,11 +48,11 @@ function all_bits(xs: [f32], n: i32): string {
   for i in 0..n {
     s = s + " " + f32_bits(xs[i]).to_string();
   }
-  return s;
+  s
 }
 
 function line(own c: crc32.Crc32, s: string): crc32.Crc32 {
-  return c.update((s + "\n").as_bytes());
+  c.update((s + "\n").as_bytes())
 }
 
 function trace(seed: u32, cases: i32): u32 {
@@ -132,15 +132,15 @@ function trace(seed: u32, cases: i32): u32 {
     d = u.d;
     t = line(t, "u " + u.mask.to_string() + " |" + all_bits(u.x, ns[c]));
   }
-  return t.finish();
+  t.finish()
 }
 
 function test_short_script(): test.TestOutcome {
-  return test.assert_eq(trace(2u32, 300), opus_kernel_vectors.VQ_SHORT);
+  test.assert_eq(trace(2u32, 300), opus_kernel_vectors.VQ_SHORT)
 }
 
 function test_long_script(): test.TestOutcome {
-  return test.assert_eq(trace(3u32, 2000), opus_kernel_vectors.VQ_LONG);
+  test.assert_eq(trace(3u32, 2000), opus_kernel_vectors.VQ_LONG)
 }
 
 function ramp(): f32[] {
@@ -148,7 +148,7 @@ function ramp(): f32[] {
   for i in 0..48 {
     x = x.append((i % 7) as f32 - 3.0f32);
   }
-  return x;
+  x
 }
 
 // The rotation after the decode undoes the rotation before the search.
@@ -161,7 +161,7 @@ function test_rotation_round_trip(): test.TestOutcome {
       return test.fail("value " + i.to_string() + " moved by " + d.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -169,5 +169,5 @@ function main(): i32 {
   r = r.it("a short script gives the libopus trace", test_short_script);
   r = r.it("a long script gives the libopus trace", test_long_script);
   r = r.it("the inverse rotation undoes the rotation", test_rotation_round_trip);
-  return r.finish();
+  r.finish()
 }

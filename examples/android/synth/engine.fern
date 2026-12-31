@@ -146,38 +146,38 @@ const EV_SILENCE: i64 = 6i64;
 // chunk.
 @norc
 function params(block: usize): usize {
-  return Header.c_at(block, 1);
+  Header.c_at(block, 1)
 }
 
 @norc
 function ring(block: usize): usize {
-  return params(block) + PARAMS as usize * 4;
+  params(block) + PARAMS as usize * 4
 }
 
 @norc
 function voices(block: usize): usize {
-  return ring(block) + RING as usize * 8;
+  ring(block) + RING as usize * 8
 }
 
 @norc
 function voice_layers(block: usize): usize {
-  return Voice.c_at(voices(block), VOICES);
+  Voice.c_at(voices(block), VOICES)
 }
 
 @norc
 function scratch(block: usize): usize {
-  return Layer.c_at(voice_layers(block), VOICES * LAYERS);
+  Layer.c_at(voice_layers(block), VOICES * LAYERS)
 }
 
 @norc
 function mix(block: usize): usize {
-  return scratch(block) + CHUNK as usize * 4;
+  scratch(block) + CHUNK as usize * 4
 }
 
 // The bytes of a block.
 @norc
 pub function size(): usize {
-  return mix(0) + CHUNK as usize * 4;
+  mix(0) + CHUNK as usize * 4
 }
 
 @norc
@@ -196,24 +196,24 @@ function set_f32(p: usize, v: f32): () {
 
 @norc
 function param_at(block: usize, index: i32): usize {
-  return params(block) + index as usize * 4;
+  params(block) + index as usize * 4
 }
 
 // A parameter of the block.
 @norc
 pub function param(block: usize, index: i32): f32 {
-  return f32_at(param_at(block, index));
+  f32_at(param_at(block, index))
 }
 
 @norc
 function voice_at(block: usize, n: i32): usize {
-  return Voice.c_at(voices(block), n);
+  Voice.c_at(voices(block), n)
 }
 
 // A layer of voice `which`.
 @norc
 function layer_at(block: usize, which: i32, layer: i32): usize {
-  return Layer.c_at(voice_layers(block), which * LAYERS + layer);
+  Layer.c_at(voice_layers(block), which * LAYERS + layer)
 }
 
 // The state of voice `n`, and its note.
@@ -255,7 +255,7 @@ pub function sounding(block: usize): i32 {
       count += 1;
     }
   }
-  return count;
+  count
 }
 
 // The sine of the part `t` of a cycle, for `t` from 0 to 1. Each frame of a
@@ -264,7 +264,7 @@ pub function sounding(block: usize): i32 {
 pub function sine(t: f32): f32 {
   let z = if t < 0.25f32 { 4.0f32 * t } else if t < 0.75f32 { 2.0f32 - 4.0f32 * t } else { 4.0f32 * t - 4.0f32 };
   let z2 = z * z;
-  return z * (1.5707964f32 + z2 * (-0.6459641f32 + z2 * (0.07969263f32 + z2 * (-0.0046817541f32 + z2 * 0.00016044118f32))));
+  z * (1.5707964f32 + z2 * (-0.6459641f32 + z2 * (0.07969263f32 + z2 * (-0.0046817541f32 + z2 * 0.00016044118f32))))
 }
 
 // What makes a step of 2 at the start of a cycle have no frequency above
@@ -280,7 +280,7 @@ function blep(t: f32, dt: f32): f32 {
     let x = (t - 1.0f32) / dt;
     return x * x + x + x + 1.0f32;
   }
-  return 0.0f32;
+  0.0f32
 }
 
 // The same for a corner at the start of a cycle.
@@ -294,13 +294,13 @@ function blamp(t: f32, dt: f32): f32 {
     let x = 1.0f32 + (t - 1.0f32) / dt;
     return x * x * x;
   }
-  return 0.0f32;
+  0.0f32
 }
 
 // The part of a cycle a half cycle after `t`.
 @norc
 function half_on(t: f32): f32 {
-  return if t < 0.5f32 { t + 0.5f32 } else { t - 0.5f32 };
+  if t < 0.5f32 { t + 0.5f32 } else { t - 0.5f32 }
 }
 
 // One sample of a wave, from -1 to 1.
@@ -396,7 +396,7 @@ function low_pass(x: f32, ic1: f32, ic2: f32, a1: f32, a2: f32, a3: f32): (f32, 
   let v3 = x - ic2;
   let v1 = a1 * ic1 + a2 * v3;
   let v2 = ic2 + a2 * ic1 + a3 * v3;
-  return (v2, v1 + v1 - ic1, v2 + v2 - ic2);
+  (v2, v1 + v1 - ic1, v2 + v2 - ic2)
 }
 
 // Filters the scratch buffer of a voice and adds it to the mix. The level
@@ -469,7 +469,7 @@ function playing(block: usize, note: i32): i32 {
       return n;
     }
   }
-  return -1;
+  -1
 }
 
 // The first free voice, or -1.
@@ -480,7 +480,7 @@ function unused(block: usize): i32 {
       return n;
     }
   }
-  return -1;
+  -1
 }
 
 // The released voice with the lowest level, or -1.
@@ -492,7 +492,7 @@ function quietest(block: usize): i32 {
       found = n;
     }
   }
-  return found;
+  found
 }
 
 // The voice that started first.
@@ -523,7 +523,7 @@ function pick(block: usize, note: i32): i32 {
     return free;
   }
   let quiet = quietest(block);
-  return if quiet >= 0 { quiet } else { oldest(block) };
+  if quiet >= 0 { quiet } else { oldest(block) }
 }
 
 // Starts each oscillator of a voice at a different place in its cycle, so
@@ -541,7 +541,7 @@ function spread_phases(block: usize, which: i32): () {
 
 @norc
 function part_of_cycle(t: f32): f32 {
-  return t - t.floor();
+  t - t.floor()
 }
 
 @norc
@@ -704,41 +704,41 @@ pub function send(block: usize, event: i64): bool {
 
 @norc
 function event(kind: i64, a: i32, value: f32): i64 {
-  return kind | (a & 255) as i64 << 8i64 | f32_bits(value) as i64 << 32i64;
+  kind | (a & 255) as i64 << 8i64 | f32_bits(value) as i64 << 32i64
 }
 
 // The events. A velocity is from 0 to 1.
 @norc
 pub function note_on_event(note: i32, velocity: f32): i64 {
-  return event(EV_NOTE_ON, note, velocity);
+  event(EV_NOTE_ON, note, velocity)
 }
 
 @norc
 pub function note_off_event(note: i32): i64 {
-  return event(EV_NOTE_OFF, note, 0.0f32);
+  event(EV_NOTE_OFF, note, 0.0f32)
 }
 
 @norc
 pub function param_event(index: i32, value: f32): i64 {
-  return event(EV_PARAM, index, value);
+  event(EV_PARAM, index, value)
 }
 
 @norc
 pub function pedal_event(down: bool): i64 {
-  return event(EV_PEDAL, if down { 1 } else { 0 }, 0.0f32);
+  event(EV_PEDAL, if down { 1 } else { 0 }, 0.0f32)
 }
 
 // Releases each voice.
 @norc
 pub function all_off_event(): i64 {
-  return event(EV_ALL_OFF, 0, 0.0f32);
+  event(EV_ALL_OFF, 0, 0.0f32)
 }
 
 // Stops the sound of each voice at once. A voice does not play its
 // release.
 @norc
 pub function silence_event(): i64 {
-  return event(EV_SILENCE, 0, 0.0f32);
+  event(EV_SILENCE, 0, 0.0f32)
 }
 
 // Makes a block of `size()` bytes a silent engine. `tune` is the base 2

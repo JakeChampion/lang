@@ -480,16 +480,16 @@ func TestSelfHostLSPFormattingX86_64(t *testing.T) {
 		name, src string
 		want      []lspEdit
 	}{
-		{"tabs", "function main(): i32 {\n\t\treturn 0;\n}\n", []lspEdit{{span(0, 0, 3, 0), "function main(): i32 {\n  return 0;\n}\n"}}},
-		{"authored-diagnostic-marker", "// The parser prints /*unknown-stmt*/.\nfunction main(): i32 {return 0;}\n", []lspEdit{{span(0, 0, 2, 0), "// The parser prints /*unknown-stmt*/.\nfunction main(): i32 {\n  return 0;\n}\n"}}},
+		{"tabs", "function main(): i32 {\n\t\treturn 0;\n}\n", []lspEdit{{span(0, 0, 3, 0), "function main(): i32 {\n  0\n}\n"}}},
+		{"authored-diagnostic-marker", "// The parser prints /*unknown-stmt*/.\nfunction main(): i32 {return 0;}\n", []lspEdit{{span(0, 0, 2, 0), "// The parser prints /*unknown-stmt*/.\nfunction main(): i32 {\n  0\n}\n"}}},
 		{"comments", "// header\nfunction main(): i32 {\n  // inside\n  let x: i32 = 7;   // trailing\n  return x;\n}\n",
-			[]lspEdit{{span(0, 0, 6, 0), "// header\nfunction main(): i32 {\n  // inside\n  let x: i32 = 7;  // trailing\n  return x;\n}\n"}}},
+			[]lspEdit{{span(0, 0, 6, 0), "// header\nfunction main(): i32 {\n  // inside\n  let x: i32 = 7;  // trailing\n  x\n}\n"}}},
 		{"blank-lines", "function a(): i32 { return 1; }\n\n\n\nfunction main(): i32 {   return a(); }\n",
-			[]lspEdit{{span(0, 0, 5, 0), "function a(): i32 {\n  return 1;\n}\n\nfunction main(): i32 {\n  return a();\n}\n"}}},
+			[]lspEdit{{span(0, 0, 5, 0), "function a(): i32 {\n  1\n}\n\nfunction main(): i32 {\n  a()\n}\n"}}},
 		{"struct-and-match", "enum E { A, B(i32) }\nstruct P { x: i32 }\nfunction main(): i32 {\nlet p: P = P{x:1};\nlet e: E = B(2);\nmatch (e) { A => { return p.x; }, B(n) => { return n; } }\n}\n",
 			[]lspEdit{{span(0, 0, 7, 0), "enum E { A, B(i32) }\n\nstruct P { x: i32 }\n\nfunction main(): i32 {\n  let p: P = P { x: 1 };\n  let e: E = B(2);\n  match e {\n    A => {\n      return p.x;\n    },\n    B(n) => {\n      return n;\n    }\n  }\n}\n"}}},
-		{"non-ascii-last-line", "function main(): i32 {\n  return 0;\n}\n// café", []lspEdit{{span(0, 0, 3, 7), "function main(): i32 {\n  return 0;\n}\n// café\n"}}},
-		{"formatted", "function main(): i32 {\n  return 0;\n}\n", []lspEdit{}},
+		{"non-ascii-last-line", "function main(): i32 {\n  return 0;\n}\n// café", []lspEdit{{span(0, 0, 3, 7), "function main(): i32 {\n  0\n}\n// café\n"}}},
+		{"formatted", "function main(): i32 {\n  0\n}\n", []lspEdit{}},
 		{"does-not-parse", "function main(): i32 { return", []lspEdit{}},
 		{"missing-last-brace", "function main(): i32 {\n  return 0;\n", []lspEdit{}},
 		{"missing-semicolon", "function main(): i32 {\n  let x: i32 = 1\n  return x;\n}\n", []lspEdit{}},
@@ -518,7 +518,7 @@ func TestSelfHostLSPFormattingX86_64(t *testing.T) {
 func TestSelfHostLSPFormattingLiterateX86_64(t *testing.T) {
 	s := buildLSPServers(t)
 	src := "# Doc\n\nfunction   prose( ){}\n\n```fern\n<<*>>=\nfunction   main( ):i32{return 0;}\n```\n"
-	want := []lspEdit{{span(0, 0, 8, 0), "# Doc\n\nfunction   prose( ){}\n\n```fern\n<<*>>=\nfunction main(): i32 {\n  return 0;\n}\n```\n"}}
+	want := []lspEdit{{span(0, 0, 8, 0), "# Doc\n\nfunction   prose( ){}\n\n```fern\n<<*>>=\nfunction main(): i32 {\n  0\n}\n```\n"}}
 	path := filepath.Join(t.TempDir(), "doc.fern.md")
 	writeTree(t, filepath.Dir(path), map[string]string{"doc.fern.md": src})
 	sf, _ := runLSP(t, s.selfHost(), session(lspOpen(fileURI(path), src), lspFormat(2, fileURI(path))))

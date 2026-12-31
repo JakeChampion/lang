@@ -13,5 +13,5 @@ function __fern_fma_f32(x: f64, y: f64, z: f64): f64 {
   if e != 0.0 && (b & 1) as i32 == 0 {
     s = f64_from_bits(if e > 0.0 == s > 0.0 { b + 1 } else { b - 1 });
   }
-  return (s as f32) as f64;
+  (s as f32) as f64
 }

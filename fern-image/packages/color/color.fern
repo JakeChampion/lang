@@ -11,11 +11,11 @@ function unit(x: f64): f64 {
   if x > 1.0 {
     return 1.0;
   }
-  return x;
+  x
 }
 
 function byte(x: f64): u8 {
-  return (unit(x) * 255.0 + 0.5) as u8;
+  (unit(x) * 255.0 + 0.5) as u8
 }
 
 pub function srgb_to_linear(encoded: f64): f64 {
@@ -23,7 +23,7 @@ pub function srgb_to_linear(encoded: f64): f64 {
   if x <= 0.04045 {
     return x / 12.92;
   }
-  return ((x + 0.055) / 1.055).pow(2.4);
+  ((x + 0.055) / 1.055).pow(2.4)
 }
 
 // srgb_to_linear(i / 255.0) for each byte i.
@@ -95,7 +95,7 @@ const SRGB_BYTE_LINEAR: f64[] = [
 ];
 
 pub function srgb_byte_to_linear(encoded: u8): f64 {
-  return SRGB_BYTE_LINEAR[encoded as i32];
+  SRGB_BYTE_LINEAR[encoded as i32]
 }
 
 pub function linear_to_srgb(linear: f64): f64 {
@@ -103,7 +103,7 @@ pub function linear_to_srgb(linear: f64): f64 {
   if x <= 0.0031308 {
     return x * 12.92;
   }
-  return 1.055 * x.pow(1.0 / 2.4) - 0.055;
+  1.055 * x.pow(1.0 / 2.4) - 0.055
 }
 
 // SRGB_BYTE_THRESHOLDS[k] is the smallest linear value that encodes to byte k + 1.
@@ -211,23 +211,23 @@ pub function linear_to_srgb_byte(linear: f64): u8 {
   while SRGB_BYTE_THRESHOLDS[k] <= linear {
     k += 1;
   }
-  return k as u8;
+  k as u8
 }
 
 pub function rgb(r: u8, g: u8, b: u8): pixels.Pixel {
-  return pixels.Pixel { r: r, g: g, b: b, a: 255 };
+  pixels.Pixel { r: r, g: g, b: b, a: 255 }
 }
 
 pub function rgba(r: u8, g: u8, b: u8, a: u8): pixels.Pixel {
-  return pixels.Pixel { r: r, g: g, b: b, a: a };
+  pixels.Pixel { r: r, g: g, b: b, a: a }
 }
 
 pub function with_alpha(p: pixels.Pixel, alpha: u8): pixels.Pixel {
-  return pixels.Pixel { ...p, a: alpha };
+  pixels.Pixel { ...p, a: alpha }
 }
 
 pub function swap_rb(p: pixels.Pixel): pixels.Pixel {
-  return pixels.Pixel { r: p.b, g: p.g, b: p.r, a: p.a };
+  pixels.Pixel { r: p.b, g: p.g, b: p.r, a: p.a }
 }
 
 pub function grayscale(p: pixels.Pixel): pixels.Pixel {
@@ -235,15 +235,15 @@ pub function grayscale(p: pixels.Pixel): pixels.Pixel {
     + 0.7152 * srgb_byte_to_linear(p.g)
     + 0.0722 * srgb_byte_to_linear(p.b);
   let channel = linear_to_srgb_byte(y);
-  return pixels.Pixel { r: channel, g: channel, b: channel, a: p.a };
+  pixels.Pixel { r: channel, g: channel, b: channel, a: p.a }
 }
 
 function multiply(channel: u8, alpha: u8): u8 {
-  return ((channel as i32 * (alpha as i32) + 127) / 255) as u8;
+  ((channel as i32 * (alpha as i32) + 127) / 255) as u8
 }
 
 pub function premultiply(p: pixels.Pixel): Premultiplied {
-  return Premultiplied { r: multiply(p.r, p.a), g: multiply(p.g, p.a), b: multiply(p.b, p.a), a: p.a };
+  Premultiplied { r: multiply(p.r, p.a), g: multiply(p.g, p.a), b: multiply(p.b, p.a), a: p.a }
 }
 
 function divide(channel: u8, alpha: u8): u8 {
@@ -254,17 +254,17 @@ function divide(channel: u8, alpha: u8): u8 {
   if n > 255 {
     return 255;
   }
-  return n as u8;
+  n as u8
 }
 
 pub function unpremultiply(p: Premultiplied): pixels.Pixel {
-  return pixels.Pixel { r: divide(p.r, p.a), g: divide(p.g, p.a), b: divide(p.b, p.a), a: p.a };
+  pixels.Pixel { r: divide(p.r, p.a), g: divide(p.g, p.a), b: divide(p.b, p.a), a: p.a }
 }
 
 function over_channel(source: u8, background: u8, sa: f64, ba: f64, out_alpha: f64): u8 {
   let linear = (srgb_byte_to_linear(source) * sa
     + srgb_byte_to_linear(background) * ba * (1.0 - sa)) / out_alpha;
-  return linear_to_srgb_byte(linear);
+  linear_to_srgb_byte(linear)
 }
 
 // Composite straight pixels in linear light. Return straight encoded sRGB.
@@ -275,11 +275,11 @@ pub function source_over(source: pixels.Pixel, background: pixels.Pixel): pixels
   if alpha == 0.0 {
     return rgba(0, 0, 0, 0);
   }
-  return pixels.Pixel {
+  pixels.Pixel {
     r: over_channel(source.r, background.r, sa, ba, alpha),
     g: over_channel(source.g, background.g, sa, ba, alpha),
     b: over_channel(source.b, background.b, sa, ba, alpha), a: byte(alpha),
-  };
+  }
 }
 
 function convert_image(source: pixels.Image, format: pixels.Format, background: pixels.Pixel, limits: pixels.Limits): Result[pixels.Image, pixels.ImageError] {
@@ -314,16 +314,16 @@ function convert_image(source: pixels.Image, format: pixels.Format, background: 
       to += output_channels;
     }
   }
-  return Ok(pixels.Image { layout: layout, data: data });
+  Ok(pixels.Image { layout: layout, data: data })
 }
 
 pub function to_rgba(source: pixels.Image, limits: pixels.Limits): Result[pixels.Image, pixels.ImageError] {
-  return convert_image(source, pixels.RGBA8, rgb(0, 0, 0), limits);
+  convert_image(source, pixels.RGBA8, rgb(0, 0, 0), limits)
 }
 
 pub function flatten_rgb(source: pixels.Image, background: pixels.Pixel, limits: pixels.Limits): Result[pixels.Image, pixels.ImageError] {
   if background.a != 255 {
     return Err(pixels.Alpha);
   }
-  return convert_image(source, pixels.RGB8, background, limits);
+  convert_image(source, pixels.RGB8, background, limits)
 }

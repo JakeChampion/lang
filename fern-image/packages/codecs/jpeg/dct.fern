@@ -10,7 +10,7 @@ function uniform(samples: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function constant_block(sample: u8, cancelled: () => bool): Result[f64[], DctError] {
@@ -23,7 +23,7 @@ function constant_block(sample: u8, cancelled: () => bool): Result[f64[], DctErr
   if cancelled() {
     return Err(DctError.Cancelled);
   }
-  return Ok(output.with(0, ((sample as i32 - 128) * 8) as f64));
+  Ok(output.with(0, ((sample as i32 - 128) * 8) as f64))
 }
 
 function repeats_row(samples: [u8], start: i32): bool {
@@ -32,7 +32,7 @@ function repeats_row(samples: [u8], start: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function horizontal(samples: [u8], cancelled: () => bool): Result[f64[], DctError] {
@@ -56,7 +56,7 @@ function horizontal(samples: [u8], cancelled: () => bool): Result[f64[], DctErro
       rows = rows.with(start + u, sum);
     }
   }
-  return Ok(rows);
+  Ok(rows)
 }
 
 function vertical(rows: [f64], cancelled: () => bool): Result[f64[], DctError] {
@@ -73,7 +73,7 @@ function vertical(rows: [f64], cancelled: () => bool): Result[f64[], DctError] {
       output = output.with(v * 8 + u, sum);
     }
   }
-  return Ok(output);
+  Ok(output)
 }
 
 // T.81 A.3.1 and A.3.3: eight-bit level shift and natural-order coefficients.
@@ -98,5 +98,5 @@ pub function forward(samples: [u8], cancelled: () => bool): Result[f64[], DctErr
   if cancelled() {
     return Err(DctError.Cancelled);
   }
-  return Ok(output);
+  Ok(output)
 }

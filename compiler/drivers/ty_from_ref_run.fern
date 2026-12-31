@@ -20,5 +20,5 @@ function main(): i32 {
     out = out + corpus[i] + " => " + asmcore.ty_tag(asmcore.ty_from_name(corpus[i])) + "\n";
   }
   write(out);
-  return 0;
+  0
 }

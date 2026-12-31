@@ -5,15 +5,15 @@ import "std/jni";
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -28,7 +28,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader, id_get_system_service: id_get_system_service });
+  Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader, id_get_system_service: id_get_system_service })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -42,7 +42,7 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
   let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ClassLoader { ref: got });
+  Ok(ClassLoader { ref: got })
 }
 
 // android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
@@ -54,22 +54,22 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A android.bluetooth.BluetoothManager.
 pub struct BluetoothManager { ref: usize }
 
 pub function (x: BluetoothManager) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: BluetoothManager) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: BluetoothManager) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.BluetoothManager and the IDs of its members.
@@ -82,7 +82,7 @@ pub function bluetooth_manager_class(e: jni.Env): Result[BluetoothManagerClass, 
   let class = held.borrow();
   let id_get_adapter = jni.get_method_id(e, class, "getAdapter", "()Landroid/bluetooth/BluetoothAdapter;");
   jni.check_lookup(e, held)?;
-  return Ok(BluetoothManagerClass { class: held, id_get_adapter: id_get_adapter });
+  Ok(BluetoothManagerClass { class: held, id_get_adapter: id_get_adapter })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -96,22 +96,22 @@ pub function (c: BluetoothManagerClass) get_adapter(e: jni.Env, self: BluetoothM
   let got = jni.invoke(e, 0, self.ref, c.id_get_adapter, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(BluetoothAdapter { ref: got });
+  Ok(BluetoothAdapter { ref: got })
 }
 
 // A android.bluetooth.BluetoothAdapter.
 pub struct BluetoothAdapter { ref: usize }
 
 pub function (x: BluetoothAdapter) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: BluetoothAdapter) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: BluetoothAdapter) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.BluetoothAdapter and the IDs of its members.
@@ -128,7 +128,7 @@ pub function bluetooth_adapter_class(e: jni.Env): Result[BluetoothAdapterClass, 
   jni.check_lookup(e, held)?;
   let id_is_enabled = jni.get_method_id(e, class, "isEnabled", "()Z");
   jni.check_lookup(e, held)?;
-  return Ok(BluetoothAdapterClass { class: held, id_get_bluetooth_le_scanner: id_get_bluetooth_le_scanner, id_get_remote_device: id_get_remote_device, id_is_enabled: id_is_enabled });
+  Ok(BluetoothAdapterClass { class: held, id_get_bluetooth_le_scanner: id_get_bluetooth_le_scanner, id_get_remote_device: id_get_remote_device, id_is_enabled: id_is_enabled })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -142,7 +142,7 @@ pub function (c: BluetoothAdapterClass) get_bluetooth_le_scanner(e: jni.Env, sel
   let got = jni.invoke(e, 0, self.ref, c.id_get_bluetooth_le_scanner, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(BluetoothLeScanner { ref: got });
+  Ok(BluetoothLeScanner { ref: got })
 }
 
 // android.bluetooth.BluetoothAdapter.getRemoteDevice(Ljava/lang/String;)Landroid/bluetooth/BluetoothDevice;
@@ -154,7 +154,7 @@ pub function (c: BluetoothAdapterClass) get_remote_device(e: jni.Env, self: Blue
   let got = jni.invoke(e, 0, self.ref, c.id_get_remote_device, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(BluetoothDevice { ref: got });
+  Ok(BluetoothDevice { ref: got })
 }
 
 // android.bluetooth.BluetoothAdapter.isEnabled()Z
@@ -163,22 +163,22 @@ pub function (c: BluetoothAdapterClass) is_enabled(e: jni.Env, self: BluetoothAd
   let got = jni.invoke(e, 1, self.ref, c.id_is_enabled, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A android.bluetooth.le.BluetoothLeScanner.
 pub struct BluetoothLeScanner { ref: usize }
 
 pub function (x: BluetoothLeScanner) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: BluetoothLeScanner) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: BluetoothLeScanner) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.le.BluetoothLeScanner and the IDs of its members.
@@ -193,7 +193,7 @@ pub function bluetooth_le_scanner_class(e: jni.Env): Result[BluetoothLeScannerCl
   jni.check_lookup(e, held)?;
   let id_stop_scan = jni.get_method_id(e, class, "stopScan", "(Landroid/bluetooth/le/ScanCallback;)V");
   jni.check_lookup(e, held)?;
-  return Ok(BluetoothLeScannerClass { class: held, id_start_scan: id_start_scan, id_stop_scan: id_stop_scan });
+  Ok(BluetoothLeScannerClass { class: held, id_start_scan: id_start_scan, id_stop_scan: id_stop_scan })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -210,7 +210,7 @@ pub function (c: BluetoothLeScannerClass) start_scan(e: jni.Env, self: Bluetooth
   jni.invoke(e, 9, self.ref, c.id_start_scan, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.bluetooth.le.BluetoothLeScanner.stopScan(Landroid/bluetooth/le/ScanCallback;)V
@@ -220,22 +220,22 @@ pub function (c: BluetoothLeScannerClass) stop_scan(e: jni.Env, self: BluetoothL
   jni.invoke(e, 9, self.ref, c.id_stop_scan, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.bluetooth.le.ScanCallback.
 pub struct ScanCallback { ref: usize }
 
 pub function (x: ScanCallback) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ScanCallback) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ScanCallback) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.le.ScanCallback and the IDs of its members.
@@ -245,7 +245,7 @@ pub struct ScanCallbackClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function scan_callback_class(e: jni.Env): Result[ScanCallbackClass, jni.JavaError] {
   let held = jni.global_class(e, "android/bluetooth/le/ScanCallback")?;
-  return Ok(ScanCallbackClass { class: held });
+  Ok(ScanCallbackClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -257,15 +257,15 @@ pub function (c: ScanCallbackClass) release(e: jni.Env): () {
 pub struct ScanFilter { ref: usize }
 
 pub function (x: ScanFilter) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ScanFilter) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ScanFilter) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.le.ScanFilter and the IDs of its members.
@@ -275,7 +275,7 @@ pub struct ScanFilterClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function scan_filter_class(e: jni.Env): Result[ScanFilterClass, jni.JavaError] {
   let held = jni.global_class(e, "android/bluetooth/le/ScanFilter")?;
-  return Ok(ScanFilterClass { class: held });
+  Ok(ScanFilterClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -287,15 +287,15 @@ pub function (c: ScanFilterClass) release(e: jni.Env): () {
 pub struct ScanFilter_Builder { ref: usize }
 
 pub function (x: ScanFilter_Builder) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ScanFilter_Builder) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ScanFilter_Builder) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.le.ScanFilter.Builder and the IDs of its members.
@@ -312,7 +312,7 @@ pub function scan_filter_builder_class(e: jni.Env): Result[ScanFilter_BuilderCla
   jni.check_lookup(e, held)?;
   let id_set_service_uuid = jni.get_method_id(e, class, "setServiceUuid", "(Landroid/os/ParcelUuid;)Landroid/bluetooth/le/ScanFilter$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(ScanFilter_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_service_uuid: id_set_service_uuid });
+  Ok(ScanFilter_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_service_uuid: id_set_service_uuid })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -326,7 +326,7 @@ pub function (c: ScanFilter_BuilderClass) new(e: jni.Env): Result[ScanFilter_Bui
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ScanFilter_Builder { ref: got });
+  Ok(ScanFilter_Builder { ref: got })
 }
 
 // android.bluetooth.le.ScanFilter.Builder.build()Landroid/bluetooth/le/ScanFilter;
@@ -335,7 +335,7 @@ pub function (c: ScanFilter_BuilderClass) build(e: jni.Env, self: ScanFilter_Bui
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ScanFilter { ref: got });
+  Ok(ScanFilter { ref: got })
 }
 
 // android.bluetooth.le.ScanFilter.Builder.setServiceUuid(Landroid/os/ParcelUuid;)Landroid/bluetooth/le/ScanFilter$Builder;
@@ -345,22 +345,22 @@ pub function (c: ScanFilter_BuilderClass) set_service_uuid(e: jni.Env, self: Sca
   let got = jni.invoke(e, 0, self.ref, c.id_set_service_uuid, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ScanFilter_Builder { ref: got });
+  Ok(ScanFilter_Builder { ref: got })
 }
 
 // A android.bluetooth.le.ScanSettings.
 pub struct ScanSettings { ref: usize }
 
 pub function (x: ScanSettings) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ScanSettings) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ScanSettings) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.le.ScanSettings and the IDs of its members.
@@ -370,7 +370,7 @@ pub struct ScanSettingsClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function scan_settings_class(e: jni.Env): Result[ScanSettingsClass, jni.JavaError] {
   let held = jni.global_class(e, "android/bluetooth/le/ScanSettings")?;
-  return Ok(ScanSettingsClass { class: held });
+  Ok(ScanSettingsClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -382,15 +382,15 @@ pub function (c: ScanSettingsClass) release(e: jni.Env): () {
 pub struct ScanSettings_Builder { ref: usize }
 
 pub function (x: ScanSettings_Builder) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ScanSettings_Builder) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ScanSettings_Builder) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.le.ScanSettings.Builder and the IDs of its members.
@@ -407,7 +407,7 @@ pub function scan_settings_builder_class(e: jni.Env): Result[ScanSettings_Builde
   jni.check_lookup(e, held)?;
   let id_set_scan_mode = jni.get_method_id(e, class, "setScanMode", "(I)Landroid/bluetooth/le/ScanSettings$Builder;");
   jni.check_lookup(e, held)?;
-  return Ok(ScanSettings_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_scan_mode: id_set_scan_mode });
+  Ok(ScanSettings_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_scan_mode: id_set_scan_mode })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -421,7 +421,7 @@ pub function (c: ScanSettings_BuilderClass) new(e: jni.Env): Result[ScanSettings
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ScanSettings_Builder { ref: got });
+  Ok(ScanSettings_Builder { ref: got })
 }
 
 // android.bluetooth.le.ScanSettings.Builder.build()Landroid/bluetooth/le/ScanSettings;
@@ -430,7 +430,7 @@ pub function (c: ScanSettings_BuilderClass) build(e: jni.Env, self: ScanSettings
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ScanSettings { ref: got });
+  Ok(ScanSettings { ref: got })
 }
 
 // android.bluetooth.le.ScanSettings.Builder.setScanMode(I)Landroid/bluetooth/le/ScanSettings$Builder;
@@ -440,22 +440,22 @@ pub function (c: ScanSettings_BuilderClass) set_scan_mode(e: jni.Env, self: Scan
   let got = jni.invoke(e, 0, self.ref, c.id_set_scan_mode, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ScanSettings_Builder { ref: got });
+  Ok(ScanSettings_Builder { ref: got })
 }
 
 // A android.bluetooth.le.ScanResult.
 pub struct ScanResult { ref: usize }
 
 pub function (x: ScanResult) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ScanResult) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ScanResult) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.le.ScanResult and the IDs of its members.
@@ -472,7 +472,7 @@ pub function scan_result_class(e: jni.Env): Result[ScanResultClass, jni.JavaErro
   jni.check_lookup(e, held)?;
   let id_get_scan_record = jni.get_method_id(e, class, "getScanRecord", "()Landroid/bluetooth/le/ScanRecord;");
   jni.check_lookup(e, held)?;
-  return Ok(ScanResultClass { class: held, id_get_device: id_get_device, id_get_rssi: id_get_rssi, id_get_scan_record: id_get_scan_record });
+  Ok(ScanResultClass { class: held, id_get_device: id_get_device, id_get_rssi: id_get_rssi, id_get_scan_record: id_get_scan_record })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -486,7 +486,7 @@ pub function (c: ScanResultClass) get_device(e: jni.Env, self: ScanResult): Resu
   let got = jni.invoke(e, 0, self.ref, c.id_get_device, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(BluetoothDevice { ref: got });
+  Ok(BluetoothDevice { ref: got })
 }
 
 // android.bluetooth.le.ScanResult.getRssi()I
@@ -495,7 +495,7 @@ pub function (c: ScanResultClass) get_rssi(e: jni.Env, self: ScanResult): Result
   let got = jni.invoke(e, 5, self.ref, c.id_get_rssi, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // android.bluetooth.le.ScanResult.getScanRecord()Landroid/bluetooth/le/ScanRecord;
@@ -504,22 +504,22 @@ pub function (c: ScanResultClass) get_scan_record(e: jni.Env, self: ScanResult):
   let got = jni.invoke(e, 0, self.ref, c.id_get_scan_record, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ScanRecord { ref: got });
+  Ok(ScanRecord { ref: got })
 }
 
 // A android.bluetooth.le.ScanRecord.
 pub struct ScanRecord { ref: usize }
 
 pub function (x: ScanRecord) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ScanRecord) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ScanRecord) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.le.ScanRecord and the IDs of its members.
@@ -534,7 +534,7 @@ pub function scan_record_class(e: jni.Env): Result[ScanRecordClass, jni.JavaErro
   jni.check_lookup(e, held)?;
   let id_get_service_uuids = jni.get_method_id(e, class, "getServiceUuids", "()Ljava/util/List;");
   jni.check_lookup(e, held)?;
-  return Ok(ScanRecordClass { class: held, id_get_device_name: id_get_device_name, id_get_service_uuids: id_get_service_uuids });
+  Ok(ScanRecordClass { class: held, id_get_device_name: id_get_device_name, id_get_service_uuids: id_get_service_uuids })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -550,7 +550,7 @@ pub function (c: ScanRecordClass) get_device_name(e: jni.Env, self: ScanRecord):
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // android.bluetooth.le.ScanRecord.getServiceUuids()Ljava/util/List;
@@ -559,22 +559,22 @@ pub function (c: ScanRecordClass) get_service_uuids(e: jni.Env, self: ScanRecord
   let got = jni.invoke(e, 0, self.ref, c.id_get_service_uuids, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(List { ref: got });
+  Ok(List { ref: got })
 }
 
 // A android.os.ParcelUuid.
 pub struct ParcelUuid { ref: usize }
 
 pub function (x: ParcelUuid) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ParcelUuid) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ParcelUuid) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.os.ParcelUuid and the IDs of its members.
@@ -589,7 +589,7 @@ pub function parcel_uuid_class(e: jni.Env): Result[ParcelUuidClass, jni.JavaErro
   jni.check_lookup(e, held)?;
   let id_to_string = jni.get_method_id(e, class, "toString", "()Ljava/lang/String;");
   jni.check_lookup(e, held)?;
-  return Ok(ParcelUuidClass { class: held, id_from_string: id_from_string, id_to_string: id_to_string });
+  Ok(ParcelUuidClass { class: held, id_from_string: id_from_string, id_to_string: id_to_string })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -606,7 +606,7 @@ pub function (c: ParcelUuidClass) from_string(e: jni.Env, a0: string): Result[Pa
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_from_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ParcelUuid { ref: got });
+  Ok(ParcelUuid { ref: got })
 }
 
 // android.os.ParcelUuid.toString()Ljava/lang/String;
@@ -617,22 +617,22 @@ pub function (c: ParcelUuidClass) to_string(e: jni.Env, self: ParcelUuid): Resul
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // A android.bluetooth.BluetoothDevice.
 pub struct BluetoothDevice { ref: usize }
 
 pub function (x: BluetoothDevice) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: BluetoothDevice) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: BluetoothDevice) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.BluetoothDevice and the IDs of its members.
@@ -647,7 +647,7 @@ pub function bluetooth_device_class(e: jni.Env): Result[BluetoothDeviceClass, jn
   jni.check_lookup(e, held)?;
   let id_get_address = jni.get_method_id(e, class, "getAddress", "()Ljava/lang/String;");
   jni.check_lookup(e, held)?;
-  return Ok(BluetoothDeviceClass { class: held, id_connect_gatt: id_connect_gatt, id_get_address: id_get_address });
+  Ok(BluetoothDeviceClass { class: held, id_connect_gatt: id_connect_gatt, id_get_address: id_get_address })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -665,7 +665,7 @@ pub function (c: BluetoothDeviceClass) connect_gatt(e: jni.Env, self: BluetoothD
   let got = jni.invoke(e, 0, self.ref, c.id_connect_gatt, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(BluetoothGatt { ref: got });
+  Ok(BluetoothGatt { ref: got })
 }
 
 // android.bluetooth.BluetoothDevice.getAddress()Ljava/lang/String;
@@ -676,22 +676,22 @@ pub function (c: BluetoothDeviceClass) get_address(e: jni.Env, self: BluetoothDe
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // A android.bluetooth.BluetoothGattCallback.
 pub struct BluetoothGattCallback { ref: usize }
 
 pub function (x: BluetoothGattCallback) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: BluetoothGattCallback) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: BluetoothGattCallback) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.BluetoothGattCallback and the IDs of its members.
@@ -701,7 +701,7 @@ pub struct BluetoothGattCallbackClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function bluetooth_gatt_callback_class(e: jni.Env): Result[BluetoothGattCallbackClass, jni.JavaError] {
   let held = jni.global_class(e, "android/bluetooth/BluetoothGattCallback")?;
-  return Ok(BluetoothGattCallbackClass { class: held });
+  Ok(BluetoothGattCallbackClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -713,15 +713,15 @@ pub function (c: BluetoothGattCallbackClass) release(e: jni.Env): () {
 pub struct BluetoothGatt { ref: usize }
 
 pub function (x: BluetoothGatt) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: BluetoothGatt) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: BluetoothGatt) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.BluetoothGatt and the IDs of its members.
@@ -756,7 +756,7 @@ pub function bluetooth_gatt_class(e: jni.Env): Result[BluetoothGattClass, jni.Ja
   jni.check_lookup(e, held)?;
   let id_write_descriptor = jni.get_method_id(e, class, "writeDescriptor", "(Landroid/bluetooth/BluetoothGattDescriptor;)Z");
   jni.check_lookup(e, held)?;
-  return Ok(BluetoothGattClass { class: held, id_close: id_close, id_connect: id_connect, id_disconnect: id_disconnect, id_discover_services: id_discover_services, id_get_device: id_get_device, id_get_service: id_get_service, id_get_services: id_get_services, id_read_characteristic: id_read_characteristic, id_request_mtu: id_request_mtu, id_set_characteristic_notification: id_set_characteristic_notification, id_write_characteristic: id_write_characteristic, id_write_descriptor: id_write_descriptor });
+  Ok(BluetoothGattClass { class: held, id_close: id_close, id_connect: id_connect, id_disconnect: id_disconnect, id_discover_services: id_discover_services, id_get_device: id_get_device, id_get_service: id_get_service, id_get_services: id_get_services, id_read_characteristic: id_read_characteristic, id_request_mtu: id_request_mtu, id_set_characteristic_notification: id_set_characteristic_notification, id_write_characteristic: id_write_characteristic, id_write_descriptor: id_write_descriptor })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -770,7 +770,7 @@ pub function (c: BluetoothGattClass) close(e: jni.Env, self: BluetoothGatt): Res
   jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.bluetooth.BluetoothGatt.connect()Z
@@ -779,7 +779,7 @@ pub function (c: BluetoothGattClass) connect(e: jni.Env, self: BluetoothGatt): R
   let got = jni.invoke(e, 1, self.ref, c.id_connect, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.bluetooth.BluetoothGatt.disconnect()V
@@ -788,7 +788,7 @@ pub function (c: BluetoothGattClass) disconnect(e: jni.Env, self: BluetoothGatt)
   jni.invoke(e, 9, self.ref, c.id_disconnect, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // android.bluetooth.BluetoothGatt.discoverServices()Z
@@ -797,7 +797,7 @@ pub function (c: BluetoothGattClass) discover_services(e: jni.Env, self: Bluetoo
   let got = jni.invoke(e, 1, self.ref, c.id_discover_services, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.bluetooth.BluetoothGatt.getDevice()Landroid/bluetooth/BluetoothDevice;
@@ -806,7 +806,7 @@ pub function (c: BluetoothGattClass) get_device(e: jni.Env, self: BluetoothGatt)
   let got = jni.invoke(e, 0, self.ref, c.id_get_device, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(BluetoothDevice { ref: got });
+  Ok(BluetoothDevice { ref: got })
 }
 
 // android.bluetooth.BluetoothGatt.getService(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattService;
@@ -816,7 +816,7 @@ pub function (c: BluetoothGattClass) get_service(e: jni.Env, self: BluetoothGatt
   let got = jni.invoke(e, 0, self.ref, c.id_get_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(BluetoothGattService { ref: got });
+  Ok(BluetoothGattService { ref: got })
 }
 
 // android.bluetooth.BluetoothGatt.getServices()Ljava/util/List;
@@ -825,7 +825,7 @@ pub function (c: BluetoothGattClass) get_services(e: jni.Env, self: BluetoothGat
   let got = jni.invoke(e, 0, self.ref, c.id_get_services, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(List { ref: got });
+  Ok(List { ref: got })
 }
 
 // android.bluetooth.BluetoothGatt.readCharacteristic(Landroid/bluetooth/BluetoothGattCharacteristic;)Z
@@ -835,7 +835,7 @@ pub function (c: BluetoothGattClass) read_characteristic(e: jni.Env, self: Bluet
   let got = jni.invoke(e, 1, self.ref, c.id_read_characteristic, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.bluetooth.BluetoothGatt.requestMtu(I)Z
@@ -845,7 +845,7 @@ pub function (c: BluetoothGattClass) request_mtu(e: jni.Env, self: BluetoothGatt
   let got = jni.invoke(e, 1, self.ref, c.id_request_mtu, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.bluetooth.BluetoothGatt.setCharacteristicNotification(Landroid/bluetooth/BluetoothGattCharacteristic;Z)Z
@@ -856,7 +856,7 @@ pub function (c: BluetoothGattClass) set_characteristic_notification(e: jni.Env,
   let got = jni.invoke(e, 1, self.ref, c.id_set_characteristic_notification, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.bluetooth.BluetoothGatt.writeCharacteristic(Landroid/bluetooth/BluetoothGattCharacteristic;)Z
@@ -866,7 +866,7 @@ pub function (c: BluetoothGattClass) write_characteristic(e: jni.Env, self: Blue
   let got = jni.invoke(e, 1, self.ref, c.id_write_characteristic, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.bluetooth.BluetoothGatt.writeDescriptor(Landroid/bluetooth/BluetoothGattDescriptor;)Z
@@ -876,22 +876,22 @@ pub function (c: BluetoothGattClass) write_descriptor(e: jni.Env, self: Bluetoot
   let got = jni.invoke(e, 1, self.ref, c.id_write_descriptor, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A android.bluetooth.BluetoothGattService.
 pub struct BluetoothGattService { ref: usize }
 
 pub function (x: BluetoothGattService) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: BluetoothGattService) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: BluetoothGattService) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.BluetoothGattService and the IDs of its members.
@@ -908,7 +908,7 @@ pub function bluetooth_gatt_service_class(e: jni.Env): Result[BluetoothGattServi
   jni.check_lookup(e, held)?;
   let id_get_uuid = jni.get_method_id(e, class, "getUuid", "()Ljava/util/UUID;");
   jni.check_lookup(e, held)?;
-  return Ok(BluetoothGattServiceClass { class: held, id_get_characteristic: id_get_characteristic, id_get_characteristics: id_get_characteristics, id_get_uuid: id_get_uuid });
+  Ok(BluetoothGattServiceClass { class: held, id_get_characteristic: id_get_characteristic, id_get_characteristics: id_get_characteristics, id_get_uuid: id_get_uuid })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -923,7 +923,7 @@ pub function (c: BluetoothGattServiceClass) get_characteristic(e: jni.Env, self:
   let got = jni.invoke(e, 0, self.ref, c.id_get_characteristic, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(BluetoothGattCharacteristic { ref: got });
+  Ok(BluetoothGattCharacteristic { ref: got })
 }
 
 // android.bluetooth.BluetoothGattService.getCharacteristics()Ljava/util/List;
@@ -932,7 +932,7 @@ pub function (c: BluetoothGattServiceClass) get_characteristics(e: jni.Env, self
   let got = jni.invoke(e, 0, self.ref, c.id_get_characteristics, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(List { ref: got });
+  Ok(List { ref: got })
 }
 
 // android.bluetooth.BluetoothGattService.getUuid()Ljava/util/UUID;
@@ -941,22 +941,22 @@ pub function (c: BluetoothGattServiceClass) get_uuid(e: jni.Env, self: Bluetooth
   let got = jni.invoke(e, 0, self.ref, c.id_get_uuid, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(UUID { ref: got });
+  Ok(UUID { ref: got })
 }
 
 // A android.bluetooth.BluetoothGattCharacteristic.
 pub struct BluetoothGattCharacteristic { ref: usize }
 
 pub function (x: BluetoothGattCharacteristic) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: BluetoothGattCharacteristic) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: BluetoothGattCharacteristic) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.BluetoothGattCharacteristic and the IDs of its members.
@@ -983,7 +983,7 @@ pub function bluetooth_gatt_characteristic_class(e: jni.Env): Result[BluetoothGa
   jni.check_lookup(e, held)?;
   let id_set_write_type = jni.get_method_id(e, class, "setWriteType", "(I)V");
   jni.check_lookup(e, held)?;
-  return Ok(BluetoothGattCharacteristicClass { class: held, id_get_descriptor: id_get_descriptor, id_get_descriptors: id_get_descriptors, id_get_properties: id_get_properties, id_get_service: id_get_service, id_get_uuid: id_get_uuid, id_get_value: id_get_value, id_set_value: id_set_value, id_set_write_type: id_set_write_type });
+  Ok(BluetoothGattCharacteristicClass { class: held, id_get_descriptor: id_get_descriptor, id_get_descriptors: id_get_descriptors, id_get_properties: id_get_properties, id_get_service: id_get_service, id_get_uuid: id_get_uuid, id_get_value: id_get_value, id_set_value: id_set_value, id_set_write_type: id_set_write_type })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -998,7 +998,7 @@ pub function (c: BluetoothGattCharacteristicClass) get_descriptor(e: jni.Env, se
   let got = jni.invoke(e, 0, self.ref, c.id_get_descriptor, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(BluetoothGattDescriptor { ref: got });
+  Ok(BluetoothGattDescriptor { ref: got })
 }
 
 // android.bluetooth.BluetoothGattCharacteristic.getDescriptors()Ljava/util/List;
@@ -1007,7 +1007,7 @@ pub function (c: BluetoothGattCharacteristicClass) get_descriptors(e: jni.Env, s
   let got = jni.invoke(e, 0, self.ref, c.id_get_descriptors, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(List { ref: got });
+  Ok(List { ref: got })
 }
 
 // android.bluetooth.BluetoothGattCharacteristic.getProperties()I
@@ -1016,7 +1016,7 @@ pub function (c: BluetoothGattCharacteristicClass) get_properties(e: jni.Env, se
   let got = jni.invoke(e, 5, self.ref, c.id_get_properties, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // android.bluetooth.BluetoothGattCharacteristic.getService()Landroid/bluetooth/BluetoothGattService;
@@ -1025,7 +1025,7 @@ pub function (c: BluetoothGattCharacteristicClass) get_service(e: jni.Env, self:
   let got = jni.invoke(e, 0, self.ref, c.id_get_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(BluetoothGattService { ref: got });
+  Ok(BluetoothGattService { ref: got })
 }
 
 // android.bluetooth.BluetoothGattCharacteristic.getUuid()Ljava/util/UUID;
@@ -1034,7 +1034,7 @@ pub function (c: BluetoothGattCharacteristicClass) get_uuid(e: jni.Env, self: Bl
   let got = jni.invoke(e, 0, self.ref, c.id_get_uuid, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(UUID { ref: got });
+  Ok(UUID { ref: got })
 }
 
 // android.bluetooth.BluetoothGattCharacteristic.getValue()[B
@@ -1043,7 +1043,7 @@ pub function (c: BluetoothGattCharacteristicClass) get_value(e: jni.Env, self: B
   let got = jni.invoke(e, 0, self.ref, c.id_get_value, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // android.bluetooth.BluetoothGattCharacteristic.setValue([B)Z
@@ -1053,7 +1053,7 @@ pub function (c: BluetoothGattCharacteristicClass) set_value(e: jni.Env, self: B
   let got = jni.invoke(e, 1, self.ref, c.id_set_value, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // android.bluetooth.BluetoothGattCharacteristic.setWriteType(I)V
@@ -1063,22 +1063,22 @@ pub function (c: BluetoothGattCharacteristicClass) set_write_type(e: jni.Env, se
   jni.invoke(e, 9, self.ref, c.id_set_write_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.bluetooth.BluetoothGattDescriptor.
 pub struct BluetoothGattDescriptor { ref: usize }
 
 pub function (x: BluetoothGattDescriptor) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: BluetoothGattDescriptor) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: BluetoothGattDescriptor) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.bluetooth.BluetoothGattDescriptor and the IDs of its members.
@@ -1095,7 +1095,7 @@ pub function bluetooth_gatt_descriptor_class(e: jni.Env): Result[BluetoothGattDe
   jni.check_lookup(e, held)?;
   let id_set_value = jni.get_method_id(e, class, "setValue", "([B)Z");
   jni.check_lookup(e, held)?;
-  return Ok(BluetoothGattDescriptorClass { class: held, id_get_characteristic: id_get_characteristic, id_get_uuid: id_get_uuid, id_set_value: id_set_value });
+  Ok(BluetoothGattDescriptorClass { class: held, id_get_characteristic: id_get_characteristic, id_get_uuid: id_get_uuid, id_set_value: id_set_value })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1109,7 +1109,7 @@ pub function (c: BluetoothGattDescriptorClass) get_characteristic(e: jni.Env, se
   let got = jni.invoke(e, 0, self.ref, c.id_get_characteristic, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(BluetoothGattCharacteristic { ref: got });
+  Ok(BluetoothGattCharacteristic { ref: got })
 }
 
 // android.bluetooth.BluetoothGattDescriptor.getUuid()Ljava/util/UUID;
@@ -1118,7 +1118,7 @@ pub function (c: BluetoothGattDescriptorClass) get_uuid(e: jni.Env, self: Blueto
   let got = jni.invoke(e, 0, self.ref, c.id_get_uuid, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(UUID { ref: got });
+  Ok(UUID { ref: got })
 }
 
 // android.bluetooth.BluetoothGattDescriptor.setValue([B)Z
@@ -1128,22 +1128,22 @@ pub function (c: BluetoothGattDescriptorClass) set_value(e: jni.Env, self: Bluet
   let got = jni.invoke(e, 1, self.ref, c.id_set_value, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A java.util.UUID.
 pub struct UUID { ref: usize }
 
 pub function (x: UUID) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: UUID) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: UUID) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.util.UUID and the IDs of its members.
@@ -1158,7 +1158,7 @@ pub function uuid_class(e: jni.Env): Result[UUIDClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_to_string = jni.get_method_id(e, class, "toString", "()Ljava/lang/String;");
   jni.check_lookup(e, held)?;
-  return Ok(UUIDClass { class: held, id_from_string: id_from_string, id_to_string: id_to_string });
+  Ok(UUIDClass { class: held, id_from_string: id_from_string, id_to_string: id_to_string })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1175,7 +1175,7 @@ pub function (c: UUIDClass) from_string(e: jni.Env, a0: string): Result[UUID, jn
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_from_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(UUID { ref: got });
+  Ok(UUID { ref: got })
 }
 
 // java.util.UUID.toString()Ljava/lang/String;
@@ -1186,22 +1186,22 @@ pub function (c: UUIDClass) to_string(e: jni.Env, self: UUID): Result[string, jn
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, jni.Local { ref: got });
-  return Ok(text);
+  Ok(text)
 }
 
 // A java.util.List.
 pub struct List { ref: usize }
 
 pub function (x: List) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: List) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: List) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.util.List and the IDs of its members.
@@ -1216,7 +1216,7 @@ pub function list_class(e: jni.Env): Result[ListClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_size = jni.get_method_id(e, class, "size", "()I");
   jni.check_lookup(e, held)?;
-  return Ok(ListClass { class: held, id_get: id_get, id_size: id_size });
+  Ok(ListClass { class: held, id_get: id_get, id_size: id_size })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1231,7 +1231,7 @@ pub function (c: ListClass) get(e: jni.Env, self: List, a0: i32): Result[jni.Obj
   let got = jni.invoke(e, 0, self.ref, c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // java.util.List.size()I
@@ -1240,26 +1240,26 @@ pub function (c: ListClass) size(e: jni.Env, self: List): Result[i32, jni.JavaEr
   let got = jni.invoke(e, 5, self.ref, c.id_size, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(got as i32);
+  Ok(got as i32)
 }
 
 // A java.util.ArrayList.
 pub struct ArrayList { ref: usize }
 
 pub function (x: ArrayList) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ArrayList) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ArrayList) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 pub function (x: ArrayList) as_list(): List {
-  return List { ref: x.ref };
+  List { ref: x.ref }
 }
 
 // The class java.util.ArrayList and the IDs of its members.
@@ -1274,7 +1274,7 @@ pub function array_list_class(e: jni.Env): Result[ArrayListClass, jni.JavaError]
   jni.check_lookup(e, held)?;
   let id_add = jni.get_method_id(e, class, "add", "(Ljava/lang/Object;)Z");
   jni.check_lookup(e, held)?;
-  return Ok(ArrayListClass { class: held, id_new: id_new, id_add: id_add });
+  Ok(ArrayListClass { class: held, id_new: id_new, id_add: id_add })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1288,7 +1288,7 @@ pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaErro
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ArrayList { ref: got });
+  Ok(ArrayList { ref: got })
 }
 
 // java.util.ArrayList.add(Ljava/lang/Object;)Z
@@ -1298,22 +1298,22 @@ pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object
   let got = jni.invoke(e, 1, self.ref, c.id_add, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok((got & 255 as usize) != 0 as usize);
+  Ok((got & 255 as usize) != 0 as usize)
 }
 
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
 pub function (x: Class) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Class) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -1326,7 +1326,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
   let class = held.borrow();
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassClass { class: held, id_new_instance: id_new_instance });
+  Ok(ClassClass { class: held, id_new_instance: id_new_instance })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1340,22 +1340,22 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
 pub function (x: ClassLoader) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -1368,7 +1368,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
   let class = held.borrow();
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassLoaderClass { class: held, id_load_class: id_load_class });
+  Ok(ClassLoaderClass { class: held, id_load_class: id_load_class })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -1385,7 +1385,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Class { ref: got });
+  Ok(Class { ref: got })
 }
 
 // The struct of IDs of each class of this module.
@@ -1398,7 +1398,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -1452,7 +1452,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let class = deleted_on_error(e, class_class(e), made)?;
   made = made.append(class.class);
   let class_loader = deleted_on_error(e, class_loader_class(e), made)?;
-  return Ok(Classes { context: context, bluetooth_manager: bluetooth_manager, bluetooth_adapter: bluetooth_adapter, bluetooth_le_scanner: bluetooth_le_scanner, scan_callback: scan_callback, scan_filter: scan_filter, scan_filter_builder: scan_filter_builder, scan_settings: scan_settings, scan_settings_builder: scan_settings_builder, scan_result: scan_result, scan_record: scan_record, parcel_uuid: parcel_uuid, bluetooth_device: bluetooth_device, bluetooth_gatt_callback: bluetooth_gatt_callback, bluetooth_gatt: bluetooth_gatt, bluetooth_gatt_service: bluetooth_gatt_service, bluetooth_gatt_characteristic: bluetooth_gatt_characteristic, bluetooth_gatt_descriptor: bluetooth_gatt_descriptor, uuid: uuid, list: list, array_list: array_list, class: class, class_loader: class_loader });
+  Ok(Classes { context: context, bluetooth_manager: bluetooth_manager, bluetooth_adapter: bluetooth_adapter, bluetooth_le_scanner: bluetooth_le_scanner, scan_callback: scan_callback, scan_filter: scan_filter, scan_filter_builder: scan_filter_builder, scan_settings: scan_settings, scan_settings_builder: scan_settings_builder, scan_result: scan_result, scan_record: scan_record, parcel_uuid: parcel_uuid, bluetooth_device: bluetooth_device, bluetooth_gatt_callback: bluetooth_gatt_callback, bluetooth_gatt: bluetooth_gatt, bluetooth_gatt_service: bluetooth_gatt_service, bluetooth_gatt_characteristic: bluetooth_gatt_characteristic, bluetooth_gatt_descriptor: bluetooth_gatt_descriptor, uuid: uuid, list: list, array_list: array_list, class: class, class_loader: class_loader })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

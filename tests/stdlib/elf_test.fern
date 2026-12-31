@@ -6,7 +6,7 @@ import "std/string";
 import "std/test";
 
 function append_half(own b: u8[], v: i64): u8[] {
-  return b.append((v & 255) as u8).append((v >> 8 & 255) as u8);
+  b.append((v & 255) as u8).append((v >> 8 & 255) as u8)
 }
 
 // An ELF64 header for `machine` with `count` program headers right after it.
@@ -24,7 +24,7 @@ function header(machine: i64, count: i64, kind: i64): u8[] {
   b = append_half(b, count);
   b = append_half(b, 0);
   b = append_half(b, 0);
-  return append_half(b, 0);
+  append_half(b, 0)
 }
 
 function program_header(own b: u8[], kind: i64, flags: i64, offset: i64, address: i64, file_size: i64, memory_size: i64): u8[] {
@@ -35,7 +35,7 @@ function program_header(own b: u8[], kind: i64, flags: i64, offset: i64, address
   b = binary.append_u64_le(b, address as u64);
   b = binary.append_u64_le(b, file_size as u64);
   b = binary.append_u64_le(b, memory_size as u64);
-  return binary.append_u64_le(b, 4096 as u64);
+  binary.append_u64_le(b, 4096 as u64)
 }
 
 // A text segment of four bytes right after the three program headers, at
@@ -50,7 +50,7 @@ function image(): u8[] {
   for i in 0..8 {
     b = b.append((i + 1) as u8);
   }
-  return b;
+  b
 }
 
 function test_header(): test.TestOutcome {
@@ -63,7 +63,7 @@ function test_header(): test.TestOutcome {
   if img.entry != 0x401000 as u64 {
     return test.fail("entry " + img.entry.to_string());
   }
-  return test.assert_eq(img.segments.len(), 3);
+  test.assert_eq(img.segments.len(), 3)
 }
 
 function test_segments(): test.TestOutcome {
@@ -91,7 +91,7 @@ function test_segments(): test.TestOutcome {
   if img.segments[1].is_load() || img.segments[1].kind != elf.PT_NOTE {
     return test.fail("the note is not a note");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_bytes(): test.TestOutcome {
@@ -149,7 +149,7 @@ function test_file_bytes_above_memory(): test.TestOutcome {
   let Ok(note) = img.segments[1].bytes(b) else {
     return test.fail("the note bytes are refused");
   };
-  return test.assert_eq(note.len(), 8);
+  test.assert_eq(note.len(), 8)
 }
 
 // The image of `image` with its data segment at `address`, with `memory`
@@ -159,7 +159,7 @@ function laid_out(flags: i64, address: i64, memory: i64): u8[] {
   b = program_header(b, 1, flags, 232, 0x401000, 4, 4);
   b = program_header(b, 4, 4, 236, 0x401000, 4, 4);
   b = program_header(b, 1, 6, 236, address, 0, memory);
-  return b.append(0xd5u8).append(0x03u8).append(0x20u8).append(0x1fu8);
+  b.append(0xd5u8).append(0x03u8).append(0x20u8).append(0x1fu8)
 }
 
 // The offset of the layout fault of `b`, -1 for none, or -2 when it does not parse.
@@ -204,7 +204,7 @@ function test_layout(): test.TestOutcome {
     }
     n += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_refusals(): test.TestOutcome {
@@ -264,7 +264,7 @@ function test_no_program_headers(): test.TestOutcome {
   let Ok(img) = elf.parse(header(62, 0, 3)) else {
     return test.fail("an image with no program headers was refused");
   };
-  return test.assert_eq(img.kind == elf.ET_DYN && img.machine == elf.EM_X86_64 && img.segments.len() == 0, true);
+  test.assert_eq(img.kind == elf.ET_DYN && img.machine == elf.EM_X86_64 && img.segments.len() == 0, true)
 }
 
 function main(): i32 {
@@ -276,5 +276,5 @@ function main(): i32 {
   r = r.it("layout_fault refuses shared memory, a wrap and an entry outside the code", test_layout);
   r = r.it("parse refuses what is not a little-endian ELF64 image", test_refusals);
   r = r.it("an image with no program headers parses", test_no_program_headers);
-  return r.finish();
+  r.finish()
 }

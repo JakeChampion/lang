@@ -74,11 +74,11 @@ pub enum DecodeError { OutOfBounds }
 ```fern
 <<4 pub function (e: DecodeError) message(): string>>=
 pub function (e: DecodeError) message(): string {
-  return "integer field is outside the byte view";
+  "integer field is outside the byte view"
 }
 
 pub function (e: DecodeError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -96,27 +96,27 @@ impl cmp.Display for DecodeError {}
 ```fern
 <<6 pub function append_bytes(own output: u8[], bytes: [u8]): u8[]>>=
 pub function append_bytes(own output: u8[], bytes: [u8]): u8[] {
-  return output.concat(bytes);
+  output.concat(bytes)
 }
 
 pub function append_u32_be(own output: u8[], value: u32): u8[] {
   output = output.append((value >> 24) as u8);
   output = output.append((value >> 16 & 255) as u8);
   output = output.append((value >> 8 & 255) as u8);
-  return output.append((value & 255) as u8);
+  output.append((value & 255) as u8)
 }
 
 pub function append_u64_be(own output: u8[], value: u64): u8[] {
   output = append_u32_be(output, (value >> 32) as u32);
-  return append_u32_be(output, value as u32);
+  append_u32_be(output, value as u32)
 }
 
 pub function read_u32_be(input: [u8], offset: i32): Result[u32, DecodeError] {
   if offset < 0 || input.len() < 4 || offset > input.len() - 4 {
     return Err(OutOfBounds);
   }
-  return Ok(input[offset] as u32 << 24 | input[offset + 1] as u32 << 16
-    | input[offset + 2] as u32 << 8 | input[offset + 3] as u32);
+  Ok(input[offset] as u32 << 24 | input[offset + 1] as u32 << 16
+    | input[offset + 2] as u32 << 8 | input[offset + 3] as u32)
 }
 
 pub function read_u64_be(input: [u8], offset: i32): Result[u64, DecodeError] {
@@ -125,27 +125,27 @@ pub function read_u64_be(input: [u8], offset: i32): Result[u64, DecodeError] {
   }
   let high: u32 = read_u32_be(input, offset)?;
   let low: u32 = read_u32_be(input, offset + 4)?;
-  return Ok(high as u64 << 32 | low as u64);
+  Ok(high as u64 << 32 | low as u64)
 }
 
 pub function append_u32_le(own output: u8[], value: u32): u8[] {
   output = output.append((value & 255) as u8);
   output = output.append((value >> 8 & 255) as u8);
   output = output.append((value >> 16 & 255) as u8);
-  return output.append((value >> 24) as u8);
+  output.append((value >> 24) as u8)
 }
 
 pub function append_u64_le(own output: u8[], value: u64): u8[] {
   output = append_u32_le(output, value as u32);
-  return append_u32_le(output, (value >> 32) as u32);
+  append_u32_le(output, (value >> 32) as u32)
 }
 
 pub function read_u32_le(input: [u8], offset: i32): Result[u32, DecodeError] {
   if offset < 0 || input.len() < 4 || offset > input.len() - 4 {
     return Err(OutOfBounds);
   }
-  return Ok(input[offset + 3] as u32 << 24 | input[offset + 2] as u32 << 16
-    | input[offset + 1] as u32 << 8 | input[offset] as u32);
+  Ok(input[offset + 3] as u32 << 24 | input[offset + 2] as u32 << 16
+    | input[offset + 1] as u32 << 8 | input[offset] as u32)
 }
 
 pub function read_u64_le(input: [u8], offset: i32): Result[u64, DecodeError] {
@@ -154,30 +154,30 @@ pub function read_u64_le(input: [u8], offset: i32): Result[u64, DecodeError] {
   }
   let low: u32 = read_u32_le(input, offset)?;
   let high: u32 = read_u32_le(input, offset + 4)?;
-  return Ok(high as u64 << 32 | low as u64);
+  Ok(high as u64 << 32 | low as u64)
 }
 
 pub function append_u16_be(own output: u8[], value: u16): u8[] {
   output = output.append((value >> 8) as u8);
-  return output.append((value & 255) as u8);
+  output.append((value & 255) as u8)
 }
 
 pub function read_u16_be(input: [u8], offset: i32): Result[u16, DecodeError] {
   if offset < 0 || input.len() < 2 || offset > input.len() - 2 {
     return Err(OutOfBounds);
   }
-  return Ok(input[offset] as u16 << 8 | input[offset + 1] as u16);
+  Ok(input[offset] as u16 << 8 | input[offset + 1] as u16)
 }
 
 pub function append_u16_le(own output: u8[], value: u16): u8[] {
   output = output.append((value & 255) as u8);
-  return output.append((value >> 8) as u8);
+  output.append((value >> 8) as u8)
 }
 
 pub function read_u16_le(input: [u8], offset: i32): Result[u16, DecodeError] {
   if offset < 0 || input.len() < 2 || offset > input.len() - 2 {
     return Err(OutOfBounds);
   }
-  return Ok(input[offset + 1] as u16 << 8 | input[offset] as u16);
+  Ok(input[offset + 1] as u16 << 8 | input[offset] as u16)
 }
 ```

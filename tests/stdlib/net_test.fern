@@ -19,7 +19,7 @@ function kind(text: string): string {
       return "unparsed";
     }
   }
-  return "unparsed";
+  "unparsed"
 }
 
 function kinds(texts: string[]): string {
@@ -30,43 +30,43 @@ function kinds(texts: string[]): string {
     }
     out += kind(t);
   }
-  return out;
+  out
 }
 
 function test_public_addresses(): test.TestOutcome {
-  return test.assert_eq(kinds(["93.184.216.34", "8.8.8.8", "1.1.1.1", "2606:4700::1111", "2001:4860:4860::8888"]), "global global global global global");
+  test.assert_eq(kinds(["93.184.216.34", "8.8.8.8", "1.1.1.1", "2606:4700::1111", "2001:4860:4860::8888"]), "global global global global global")
 }
 
 function test_v4_loopback_private_and_link_local(): test.TestOutcome {
-  return test.assert_eq(kinds(["127.0.0.1", "127.255.255.255", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "169.254.0.1"]), "special special special special special special special special");
+  test.assert_eq(kinds(["127.0.0.1", "127.255.255.255", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "169.254.0.1"]), "special special special special special special special special")
 }
 
 function test_v4_other_special_blocks(): test.TestOutcome {
-  return test.assert_eq(kinds(["0.0.0.0", "0.1.2.3", "100.64.0.1", "100.127.255.255", "192.0.0.1", "192.0.2.1", "198.18.0.1", "198.19.255.255", "198.51.100.7", "203.0.113.9", "224.0.0.1", "240.0.0.1", "255.255.255.255"]), "special special special special special special special special special special special special special");
+  test.assert_eq(kinds(["0.0.0.0", "0.1.2.3", "100.64.0.1", "100.127.255.255", "192.0.0.1", "192.0.2.1", "198.18.0.1", "198.19.255.255", "198.51.100.7", "203.0.113.9", "224.0.0.1", "240.0.0.1", "255.255.255.255"]), "special special special special special special special special special special special special special")
 }
 
 function test_v4_just_past_each_edge(): test.TestOutcome {
-  return test.assert_eq(kinds(["126.255.255.255", "128.0.0.1", "11.0.0.1", "172.15.255.255", "172.32.0.1", "192.167.255.255", "192.169.0.1", "169.253.0.1", "169.255.0.1", "100.63.255.255", "100.128.0.1", "192.0.1.1", "192.0.3.1", "198.17.255.255", "198.20.0.1", "198.51.101.1", "203.0.112.1", "223.255.255.255"]), "global global global global global global global global global global global global global global global global global global");
+  test.assert_eq(kinds(["126.255.255.255", "128.0.0.1", "11.0.0.1", "172.15.255.255", "172.32.0.1", "192.167.255.255", "192.169.0.1", "169.253.0.1", "169.255.0.1", "100.63.255.255", "100.128.0.1", "192.0.1.1", "192.0.3.1", "198.17.255.255", "198.20.0.1", "198.51.101.1", "203.0.112.1", "223.255.255.255"]), "global global global global global global global global global global global global global global global global global global")
 }
 
 function test_v6_special_blocks(): test.TestOutcome {
-  return test.assert_eq(kinds(["::", "::1", "fc00::1", "fd00:ec2::254", "fdff::1", "fe80::1", "febf::1", "ff02::1", "2001:db8::1"]), "special special special special special special special special special");
+  test.assert_eq(kinds(["::", "::1", "fc00::1", "fd00:ec2::254", "fdff::1", "fe80::1", "febf::1", "ff02::1", "2001:db8::1"]), "special special special special special special special special special")
 }
 
 function test_v6_just_past_each_edge(): test.TestOutcome {
-  return test.assert_eq(kinds(["::2", "fbff::1", "fe00::1", "fe7f::1", "fec0::1", "2001:db7::1", "2001:db9::1"]), "global global global global global global global");
+  test.assert_eq(kinds(["::2", "fbff::1", "fe00::1", "fe7f::1", "fec0::1", "2001:db7::1", "2001:db9::1"]), "global global global global global global global")
 }
 
 function test_v6_carrying_a_v4_address(): test.TestOutcome {
-  return test.assert_eq(kinds(["::ffff:10.0.0.1", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "64:ff9b::7f00:1", "64:ff9b::a00:1", "2002:7f00:1::", "2002:a00:1::"]), "special special special special special special special");
+  test.assert_eq(kinds(["::ffff:10.0.0.1", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "64:ff9b::7f00:1", "64:ff9b::a00:1", "2002:7f00:1::", "2002:a00:1::"]), "special special special special special special special")
 }
 
 function test_v6_carrying_a_public_v4_address(): test.TestOutcome {
-  return test.assert_eq(kinds(["::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::"]), "global global global");
+  test.assert_eq(kinds(["::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::"]), "global global global")
 }
 
 function test_local_use_nat64(): test.TestOutcome {
-  return test.assert_eq(kinds(["64:ff9b:1:a9fe:a9:fe00::", "64:ff9b:1:0:a9:fea9:fe00:0", "64:ff9b:1::a9fe:a9fe", "64:ff9b:1:808:8:800::"]), "special special special global");
+  test.assert_eq(kinds(["64:ff9b:1:a9fe:a9:fe00::", "64:ff9b:1:0:a9:fea9:fe00:0", "64:ff9b:1::a9fe:a9fe", "64:ff9b:1:808:8:800::"]), "special special special global")
 }
 
 function carried(text: string, bits: i32): string {
@@ -85,11 +85,11 @@ function carried(text: string, bits: i32): string {
       return "unparsed";
     }
   }
-  return "unparsed";
+  "unparsed"
 }
 
 function test_embedded_v4(): test.TestOutcome {
-  return test.assert_eq(carried("64:ff9b::c000:201", 96) + " " + carried("2001:db8:1:2:c0:2:100:0", 64) + " " + carried("64:ff9b:1:a9fe:a9:fe00::", 48) + " " + carried("64:ff9b::c000:201", 50) + " " + carried("192.0.2.1", 96), "192.0.2.1 192.0.2.1 169.254.169.254 none none");
+  test.assert_eq(carried("64:ff9b::c000:201", 96) + " " + carried("2001:db8:1:2:c0:2:100:0", 64) + " " + carried("64:ff9b:1:a9fe:a9:fe00::", 48) + " " + carried("64:ff9b::c000:201", 50) + " " + carried("192.0.2.1", 96), "192.0.2.1 192.0.2.1 169.254.169.254 none none")
 }
 
 function quad(text: string): string {
@@ -110,7 +110,7 @@ function quad(text: string): string {
   if !parsed && net.is_global_ipv4(text) {
     return said + "!";
   }
-  return said;
+  said
 }
 
 function test_is_ipv4_agrees_with_the_parser(): test.TestOutcome {
@@ -121,7 +121,7 @@ function test_is_ipv4_agrees_with_the_parser(): test.TestOutcome {
     }
     out += quad(t);
   }
-  return test.assert_eq(out, "yes yes yes no no no no no no no no no no no no");
+  test.assert_eq(out, "yes yes yes no no no no no no no no no no no no")
 }
 
 function refused[T](r: Result[T, net.AddrParseError]): string {
@@ -133,13 +133,13 @@ function refused[T](r: Result[T, net.AddrParseError]): string {
       return e.message();
     }
   }
-  return "";
+  ""
 }
 
 // Each parser names the text it refused and what it was asked to read.
 function test_parse_errors(): test.TestOutcome {
   let got: string[] = [refused(net.ipv4_parse("1.2.3")), refused(net.ipv6_parse("1:::2")), refused(net.ip_parse("x")), refused(net.socket_addr_parse("1.2.3.4")), refused(net.prefix_parse("10.0.0.1/8")), refused(net.prefix_parse("10.0.0.0/8"))];
-  return test.assert_eq(got.join(" | "), "\"1.2.3\" is not an IPv4 address | \"1:::2\" is not an IPv6 address | \"x\" is not an IP address | \"1.2.3.4\" is not a socket address | \"10.0.0.1/8\" is not a network prefix with its host bits clear | accepted");
+  test.assert_eq(got.join(" | "), "\"1.2.3\" is not an IPv4 address | \"1:::2\" is not an IPv6 address | \"x\" is not an IP address | \"1.2.3.4\" is not a socket address | \"10.0.0.1/8\" is not a network prefix with its host bits clear | accepted")
 }
 
 function main(): i32 {
@@ -156,5 +156,5 @@ function main(): i32 {
   r = r.it("v6 carrying a public v4 address", test_v6_carrying_a_public_v4_address);
   r = r.it("local-use NAT64 under any prefix length", test_local_use_nat64);
   r = r.it("embedded_v4 under each layout", test_embedded_v4);
-  return r.finish();
+  r.finish()
 }

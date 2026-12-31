@@ -32,11 +32,11 @@ import "std/string";
 import "std/clock";
 
 fip function modulus(): i64 {
-  return 1000003 as i64;
+  1000003 as i64
 }
 
 fip function elem_f(x: i64): i64 {
-  return (x * (3 as i64) + 1 as i64) % modulus();
+  (x * (3 as i64) + 1 as i64) % modulus()
 }
 
 function build_input(n: i32): i64[] {
@@ -44,11 +44,11 @@ function build_input(n: i32): i64[] {
   for i in 0..n {
     xs = xs.append(i as i64 * 2654435761 % modulus());
   }
-  return xs;
+  xs
 }
 
 function via_map_own(own xs: i64[]): i64[] {
-  return xs.map((x: i64): i64 => elem_f(x));
+  xs.map((x: i64): i64 => elem_f(x))
 }
 
 fip function via_with_own(own xs: i64[], n: i32): i64[] {
@@ -57,7 +57,7 @@ fip function via_with_own(own xs: i64[], n: i32): i64[] {
     xs = xs.with(i, elem_f(xs[i]));
     i += 1;
   }
-  return xs;
+  xs
 }
 
 @noinline
@@ -68,7 +68,7 @@ function via_with_borrowed(xs: i64[], n: i32): i64[] {
     out = out.with(i, elem_f(out[i]));
     i += 1;
   }
-  return out;
+  out
 }
 
 function apply(variant: i32, own xs: i64[], n: i32): i64[] {
@@ -82,7 +82,7 @@ function apply(variant: i32, own xs: i64[], n: i32): i64[] {
   if out.len() != xs.len() {
     return xs;
   }
-  return out;
+  out
 }
 
 function digest(xs: i64[]): i64 {
@@ -90,7 +90,7 @@ function digest(xs: i64[]): i64 {
   for x in xs {
     d = (d * 31 + x) % modulus();
   }
-  return d;
+  d
 }
 
 function main(): i32 {
@@ -130,5 +130,5 @@ function main(): i32 {
   let rep = bench.Report { name: name, iterations: rounds, wall_ns: elapsed_ns, samples_ns: cmp.sort(samples), allocs: allocs, fresh_bytes: fresh };
   let elements = rounds as i64 * (n as i64);
   print("{\"program\":\"own_map_inplace\"" + ",\"variant\":\"" + name + "\"" + ",\"n\":" + n.to_string() + ",\"rounds\":" + rounds.to_string() + ",\"checksum\":" + checksum.to_string() + ",\"cold_allocs\":" + cold_allocs.to_string() + ",\"cold_fresh_bytes\":" + cold_fresh.to_string() + ",\"steady_allocs\":" + allocs.to_string() + ",\"steady_fresh_bytes\":" + fresh.to_string() + ",\"allocs_per_round_milli\":" + (allocs * (1000 as i64) / (rounds as i64)).to_string() + ",\"fresh_bytes_per_round\":" + (fresh / (rounds as i64)).to_string() + ",\"fresh_bytes_per_element_milli\":" + (fresh * (1000 as i64) / elements).to_string() + ",\"ns_per_round\":" + (elapsed_ns / (rounds as i64)).to_string() + ",\"ns_per_element_milli\":" + (elapsed_ns * (1000 as i64) / elements).to_string() + ",\"round_p50_ns\":" + rep.p50_ns().to_string() + ",\"round_p99_ns\":" + rep.p99_ns().to_string() + "}");
-  return 0;
+  0
 }

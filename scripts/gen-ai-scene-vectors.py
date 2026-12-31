@@ -72,12 +72,12 @@ def model_parts(rng):
     grid = torch.tensor([[1, HIGH, WIDE]])
     with torch.no_grad():
         view = model.model.visual(pixels, grid_thw=grid)
-    print("// The config.json file of the model.\npub function config(): string {\n  return " + quoted(json.dumps(config, separators=(",", ":"))) + ";\n}\n")
+    print("// The config.json file of the model.\npub function config(): string {\n  " + quoted(json.dumps(config, separators=(",", ":"))) + "\n}\n")
     state = {k: v.contiguous().clone() for k, v in model.state_dict().items() if k != "lm_head.weight"}
-    print("// The safetensors file of the model, in hexadecimal.\npub function weights(): string {\n  return \"" + save(state).hex() + "\";\n}\n")
-    print(f"// A picture of {WIDE * PATCH} by {HIGH * PATCH} pixels, three bytes for each pixel, in hexadecimal.\npub function picture(): string {{\n  return \"" + rgb.tobytes().hex() + "\";\n}\n")
-    print("// The rows of the last merger for the picture.\npub function rows(): f32[] {\n  return " + floats(view.pooler_output.flatten().tolist()) + ";\n}\n")
-    print("// The rows of each merger of a block for the picture.\npub function more(): f32[][] {\n  return [" + ", ".join(floats(m.flatten().tolist()) for m in view.deepstack_features) + "];\n}\n")
+    print("// The safetensors file of the model, in hexadecimal.\npub function weights(): string {\n  \"" + save(state).hex() + "\"\n}\n")
+    print(f"// A picture of {WIDE * PATCH} by {HIGH * PATCH} pixels, three bytes for each pixel, in hexadecimal.\npub function picture(): string {{\n  \"" + rgb.tobytes().hex() + "\"\n}\n")
+    print("// The rows of the last merger for the picture.\npub function rows(): f32[] {\n  " + floats(view.pooler_output.flatten().tolist()) + "\n}\n")
+    print("// The rows of each merger of a block for the picture.\npub function more(): f32[][] {\n  [" + ", ".join(floats(m.flatten().tolist()) for m in view.deepstack_features) + "]\n}\n")
     tokens = list(TOKENS)
     first = None
     with torch.no_grad():
@@ -96,21 +96,21 @@ def model_parts(rng):
                 break
             tokens.append(int(torch.argmax(row)))
     assert len(tokens) >= len(TOKENS) + 6, "the fixture has too few steps"
-    print(f"// The tokens of a question, with one mark for each row of the picture.\npub function tokens(): i32[] {{\n  return {TOKENS};\n}}\n")
-    print("// The scores after the tokens.\npub function scores(): f32[] {\n  return " + floats(first.tolist()) + ";\n}\n")
-    print(f"// The tokens with the largest score, one for each step.\npub function greedy(): i32[] {{\n  return {tokens[len(TOKENS):]};\n}}\n")
+    print(f"// The tokens of a question, with one mark for each row of the picture.\npub function tokens(): i32[] {{\n  {TOKENS}\n}}\n")
+    print("// The scores after the tokens.\npub function scores(): f32[] {\n  " + floats(first.tolist()) + "\n}\n")
+    print(f"// The tokens with the largest score, one for each step.\npub function greedy(): i32[] {{\n  {tokens[len(TOKENS):]}\n}}\n")
 
 
 def sizes(rng):
     print("// A picture of `width` by `height` pixels, and the picture of `wide` by\n// `high` pixels that Pillow makes from it with its cubic filter. The two\n// pictures are in hexadecimal.\npub struct Resized { width: i32, height: i32, wide: i32, high: i32, from: string, to: string }\n")
-    print("pub function resized(): Resized[] {\n  return [")
+    print("pub function resized(): Resized[] {\n  [")
     for width, height, wide, high in SIZES:
         y, x = np.mgrid[0:height, 0:width]
         base = np.stack([x * 255 / width, y * 255 / height, (x + y) * 255 / (width + height)], axis=-1)
         rgb = np.clip(base + rng.normal(0, 40, size=base.shape), 0, 255).astype(np.uint8)
         to = np.asarray(Image.fromarray(rgb, "RGB").resize((wide, high), Image.BICUBIC))
         print(f"    Resized {{ width: {width}, height: {height}, wide: {wide}, high: {high}, from: \"{rgb.tobytes().hex()}\", to: \"{to.tobytes().hex()}\" }},")
-    print("  ];\n}")
+    print("  ]\n}")
 
 
 def main():

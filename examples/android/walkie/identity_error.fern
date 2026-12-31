@@ -1,13 +1,13 @@
 import "std/android/ui";
 
 function view(reason: string, screen: ui.Screen): ui.El[bool] {
-  return ui.column([
+  ui.column([
     ui.text[bool]("Walkie could not start").sized(22.0),
     ui.text[bool](reason),
     ui.text[bool]("Press Back to close Walkie."),
-  ]).spaced(12.0).padding_xy(16.0, 24.0).wide().tall().scroll("identity-error");
+  ]).spaced(12.0).padding_xy(16.0, 24.0).wide().tall().scroll("identity-error")
 }
 
 pub function program(): ui.Program[string, bool] {
-  return ui.program[string, bool](view, (own reason: string, message: bool): own string => reason);
+  ui.program[string, bool](view, (own reason: string, message: bool): own string => reason)
 }

@@ -1,7 +1,7 @@
 import "./util";
 
 pub function key_hash(pass: string, name: string): i64 {
-  return util.roll_text(util.roll_text(util.digest_start(), pass), name) & 4294967295i64;
+  util.roll_text(util.roll_text(util.digest_start(), pass), name) & 4294967295i64
 }
 
 pub struct Switches { trace: bool, bisect: bool, floor: i64 }
@@ -19,7 +19,7 @@ pub function switches(): Switches {
 }
 
 pub function allowed(pass: string, name: string): bool {
-  return allowed_by(switches(), pass, name);
+  allowed_by(switches(), pass, name)
 }
 
 pub function allowed_by(sw: Switches, pass: string, name: string): bool {
@@ -30,9 +30,9 @@ pub function allowed_by(sw: Switches, pass: string, name: string): bool {
   if sw.trace {
     eprint(line(h, pass, name));
   }
-  return !sw.bisect || h >= sw.floor;
+  !sw.bisect || h >= sw.floor
 }
 
 function line(h: i64, pass: string, name: string): string {
-  return "opt-decision " + util.i64_to_string(h) + " " + pass + " " + name;
+  "opt-decision " + util.i64_to_string(h) + " " + pass + " " + name
 }

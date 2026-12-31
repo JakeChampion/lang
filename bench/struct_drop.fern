@@ -7,7 +7,7 @@ function mk(k: i32): Frame {
   t = t.append("tag_" + k.to_string());
   let s: i32[] = [];
   s = s.append(k);
-  return Frame { name: "frame_" + k.to_string(), tags: t, slots: s, depth: k };
+  Frame { name: "frame_" + k.to_string(), tags: t, slots: s, depth: k }
 }
 
 function pick(k: i32): i32 {
@@ -27,7 +27,7 @@ function pick(k: i32): i32 {
   if k == 4 {
     return c.depth + d.depth;
   }
-  return a.depth + b.depth + c.depth + d.depth;
+  a.depth + b.depth + c.depth + d.depth
 }
 
 function main(): i32 {
@@ -35,5 +35,5 @@ function main(): i32 {
   for i in 0..120000 {
     total += pick(i % 6) as i64;
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

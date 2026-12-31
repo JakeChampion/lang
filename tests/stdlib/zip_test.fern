@@ -10,7 +10,7 @@ function archive(): zip.Archive {
   let Ok(a) = zip.parse(zip_vectors.mixed()) else {
     exit(90);
   };
-  return a;
+  a
 }
 
 function test_entries(): test.TestOutcome {
@@ -18,7 +18,7 @@ function test_entries(): test.TestOutcome {
   for e in archive().entries {
     got = got.append(e.name + " " + e.method.to_string() + " " + e.size.to_string() + " " + e.is_dir().to_string());
   }
-  return test.assert_eq(got.join("; "), "dir/ 0 0 true; dir/stored.txt 0 13 false; dir/packed.txt 8 570 false; empty 0 0 false; café.txt 8 11 false");
+  test.assert_eq(got.join("; "), "dir/ 0 0 true; dir/stored.txt 0 13 false; dir/packed.txt 8 570 false; empty 0 0 false; café.txt 8 11 false")
 }
 
 function text_of(name: string): string {
@@ -26,14 +26,14 @@ function text_of(name: string): string {
   let Some(e) = archive().find(name) else {
     return "no entry";
   };
-  return match zip.read(bytes, e) {
+  match zip.read(bytes, e) {
     Ok(data) => utf8.from_bytes_lossy(data),
     Err(err) => err.message(),
-  };
+  }
 }
 
 function test_read_stored(): test.TestOutcome {
-  return test.assert_eq(text_of("dir/stored.txt") + text_of("empty") + text_of("café.txt") + text_of("absent"), "stored bytes\nutf-8 name\nno entry");
+  test.assert_eq(text_of("dir/stored.txt") + text_of("empty") + text_of("café.txt") + text_of("absent"), "stored bytes\nutf-8 name\nno entry")
 }
 
 function test_read_packed(): test.TestOutcome {
@@ -47,21 +47,21 @@ function test_read_packed(): test.TestOutcome {
   if e.packed >= e.size {
     return test.fail("the file is not compressed");
   }
-  return test.assert_eq(text_of("dir/packed.txt"), want);
+  test.assert_eq(text_of("dir/packed.txt"), want)
 }
 
 function test_empty_archive(): test.TestOutcome {
   let Ok(a) = zip.parse(zip_vectors.none()) else {
     return test.fail("the archive does not parse");
   };
-  return test.assert_eq(a.entries.len(), 0);
+  test.assert_eq(a.entries.len(), 0)
 }
 
 function refusal(bytes: [u8]): string {
-  return match zip.parse(bytes) {
+  match zip.parse(bytes) {
     Ok(a) => "ok " + a.entries.len().to_string(),
     Err(e) => e.reason,
-  };
+  }
 }
 
 // The offset of the first signature "PK" `c` `d` in `b`.
@@ -71,7 +71,7 @@ function signature_at(b: [u8], c: i32, d: i32): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 function test_parse_refusals(): test.TestOutcome {
@@ -80,7 +80,7 @@ function test_parse_refusals(): test.TestOutcome {
   // The last byte is in the comment, so the length of the comment is then
   // wrong for each record that the search finds.
   let got = refusal(good[0:0]) + "; " + refusal(good[0:good.len() - 1]) + "; " + refusal(good.with(directory, 0 as u8)) + "; " + refusal(good.with(directory + 46, 255 as u8).with(directory + 9, 8 as u8)) + "; " + refusal(good.with(directory + 23, 255 as u8));
-  return test.assert_eq(got, "the archive has no central directory; the archive has no central directory; the record of the central directory has a bad signature; the name is not UTF-8; the value is 2 GiB or more, or the archive is ZIP64");
+  test.assert_eq(got, "the archive has no central directory; the archive has no central directory; the record of the central directory has a bad signature; the name is not UTF-8; the value is 2 GiB or more, or the archive is ZIP64")
 }
 
 // A name that is not UTF-8 and has no mark is in the code page 437.
@@ -90,17 +90,17 @@ function test_old_name(): test.TestOutcome {
   let Ok(a) = zip.parse(good.with(at, 130 as u8).with(at + 1, 65 as u8).with(at + 2, 225 as u8)) else {
     return test.fail("the archive does not parse");
   };
-  return test.assert_eq(a.entries[0].name, "éAß/");
+  test.assert_eq(a.entries[0].name, "éAß/")
 }
 
 function read_refusal(bytes: [u8], name: string): string {
   let Some(e) = archive().find(name) else {
     return "no entry";
   };
-  return match zip.read(bytes, e) {
+  match zip.read(bytes, e) {
     Ok(data) => "ok " + data.len().to_string(),
     Err(err) => err.reason,
-  };
+  }
 }
 
 function test_read_refusals(): test.TestOutcome {
@@ -130,7 +130,7 @@ function test_read_refusals(): test.TestOutcome {
       Err(err) => err.reason,
     });
   }
-  return test.assert_eq(got.join("; "), "the checksum does not match the file; the local header has a bad signature; malformed compressed data: a distance before the start of the output; the compression method is not stored or DEFLATE; the file is encrypted; the size is not the size of the central directory; the decompressed data is past its limit; the record ends past the bytes");
+  test.assert_eq(got.join("; "), "the checksum does not match the file; the local header has a bad signature; malformed compressed data: a distance before the start of the output; the compression method is not stored or DEFLATE; the file is encrypted; the size is not the size of the central directory; the decompressed data is past its limit; the record ends past the bytes")
 }
 
 // No prefix of an archive makes parse read past its bytes.
@@ -142,7 +142,7 @@ function test_each_prefix(): test.TestOutcome {
       parsed += 1;
     }
   }
-  return test.assert_eq(parsed, 0);
+  test.assert_eq(parsed, 0)
 }
 
 // The names, the methods and the bytes of the files of the archive `bytes`.
@@ -157,7 +157,7 @@ function listed(bytes: [u8]): string {
       Err(err) => err.reason,
     });
   }
-  return got.join("; ");
+  got.join("; ")
 }
 
 function test_write(): test.TestOutcome {
@@ -188,7 +188,7 @@ function test_write(): test.TestOutcome {
   if listed(none) != "" || none.len() != 22 {
     return test.fail("the empty archive is " + none.len().to_string() + " bytes: " + listed(none));
   }
-  return test.assert_eq(listed(bytes), "mimetype 0 0 20 application/; dir/ 0 0 0 ; dir/packed.txt 8 0 3800 line 0 of th; café.txt 0 2048 11 utf-8 name\n; empty 0 0 0 ");
+  test.assert_eq(listed(bytes), "mimetype 0 0 20 application/; dir/ 0 0 0 ; dir/packed.txt 8 0 3800 line 0 of th; café.txt 0 2048 11 utf-8 name\n; empty 0 0 0 ")
 }
 
 // The bytes of a small archive are the bytes that this test keeps.
@@ -202,7 +202,7 @@ function test_write_bytes(): test.TestOutcome {
     0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 164, 129, 0, 0, 0, 0, 97, 46, 116, 120, 116, 80, 75, 5, 6, 0, 0, 0,
     0, 1, 0, 1, 0, 51, 0, 0, 0, 38, 0, 0, 0, 0, 0,
   ];
-  return test.assert_eq_array(bytes, want);
+  test.assert_eq_array(bytes, want)
 }
 
 function test_write_refusals(): test.TestOutcome {
@@ -217,7 +217,7 @@ function test_write_refusals(): test.TestOutcome {
       Err(err) => err.reason,
     });
   }
-  return test.assert_eq(got.join("; "), "the archive needs the ZIP64 format; the name has more than 65535 bytes");
+  test.assert_eq(got.join("; "), "the archive needs the ZIP64 format; the name has more than 65535 bytes")
 }
 
 function main(): i32 {
@@ -233,5 +233,5 @@ function main(): i32 {
   r = r.it("write gives an archive that parse and read accept", test_write);
   r = r.it("write gives the same bytes each time", test_write_bytes);
   r = r.it("write refuses files that need ZIP64", test_write_refusals);
-  return r.finish();
+  r.finish()
 }

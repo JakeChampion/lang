@@ -34,7 +34,7 @@ pub function mods(meta: i32): i32 {
   if (meta & META_CTRL) != 0 {
     m |= input.CTRL;
   }
-  return m;
+  m
 }
 
 // The key codes that type no character, and the key of input.fern for
@@ -42,7 +42,7 @@ pub function mods(meta: i32): i32 {
 const NAMED: i32[] = [19, 20, 21, 22, 61, 66, 67, 92, 93, 111, 112, 122, 123, 124];
 
 function named_keys(): input.Key[] {
-  return [
+  [
     input.Up,
     input.Down,
     input.Left,
@@ -57,7 +57,7 @@ function named_keys(): input.Key[] {
     input.Home,
     input.End,
     input.Insert,
-  ];
+  ]
 }
 
 // The key of input.fern for a key code that types no character.
@@ -70,7 +70,7 @@ function named(code: i32): Option[input.Key] {
       return Some(named_keys()[i]);
     }
   }
-  return None;
+  None
 }
 
 // The character of each key of the numeric keypad, from the key 0 to the
@@ -81,7 +81,7 @@ const KEYPAD: i32[] = [0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x3
 // from the key 0 to the key of the point. The key 5 and the keys of the
 // operators are no other key.
 function keypad_keys(): Option[input.Key][] {
-  return [
+  [
     Some(input.Insert),
     Some(input.End),
     Some(input.Down),
@@ -97,7 +97,7 @@ function keypad_keys(): Option[input.Key][] {
     None,
     None,
     Some(input.Delete),
-  ];
+  ]
 }
 
 // The key code of the point of the numeric keypad.
@@ -115,7 +115,7 @@ function keypad(code: i32, meta: i32, modes: i32): u8[] {
       return [];
     }
   }
-  return input.keypad(KEYPAD[code - NUMPAD_0], mods(meta), modes);
+  input.keypad(KEYPAD[code - NUMPAD_0], mods(meta), modes)
 }
 
 // The bytes that the terminal sends for the key `code` that goes down
@@ -133,7 +133,7 @@ pub function down(code: i32, meta: i32, typed: i32, modes: i32): u8[] {
   if typed <= 0 {
     return [];
   }
-  return input.character(typed, mods(meta));
+  input.character(typed, mods(meta))
 }
 
 // The bytes that the terminal sends when the text field of the keyboard
@@ -155,5 +155,5 @@ pub function edit(before: string, after: string, modes: i32): u8[] {
     let typed = if new[i] == '\n' { input.key(input.Enter, 0, modes) } else { input.character(new[i] as i32, 0) };
     out = out.concat(typed);
   }
-  return out;
+  out
 }

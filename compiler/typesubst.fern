@@ -147,7 +147,7 @@ pub function subst_stmts(stmts: ast.Stmt[], tparams: string[], cts: string[]): a
       }
     }
   }
-  return out;
+  out
 }
 
 pub function const_reads(fd: ast.FuncDecl, body: ast.Stmt[], tparams: string[], cts: string[]): ast.Stmt[] {
@@ -168,7 +168,7 @@ pub function const_reads(fd: ast.FuncDecl, body: ast.Stmt[], tparams: string[], 
   for pd in fd.params {
     values = astwalk.append_bound_name(values, pd.name);
   }
-  return typevars.tv_obj_body(body, typevars.TvScope { vars: vars, cts: lits, values: values, lits: true });
+  typevars.tv_obj_body(body, typevars.TvScope { vars: vars, cts: lits, values: values, lits: true })
 }
 
 pub function subst_self(ty: string, impl_type: string): string {
@@ -197,7 +197,7 @@ pub function subst_self(ty: string, impl_type: string): string {
     }
     i += 1;
   }
-  return out + slice_unchecked(ty, run, ty.len());
+  out + slice_unchecked(ty, run, ty.len())
 }
 
 // trait_const_reads puts in each read of a trait's const parameter the
@@ -219,7 +219,7 @@ pub function trait_const_reads(m: ast.FuncDecl, body: ast.Stmt[], consts: string
   for pd in m.params {
     values = astwalk.append_bound_name(values, pd.name);
   }
-  return typevars.tv_obj_body(body, typevars.TvScope { vars: vars, cts: cts, values: values, lits: true });
+  typevars.tv_obj_body(body, typevars.TvScope { vars: vars, cts: cts, values: values, lits: true })
 }
 
 // instantiate_func is the instance of fd at the type arguments cts. impls has
@@ -231,7 +231,7 @@ pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[],
     nparams = nparams.append(ast.ParamDecl { ...fd.params[i], type_name: assocproj.resolve_proj_in_type(typeref.subst_ty(fd.params[i].type_name, tparams, cts), impls), fn_ret: typeref.subst_ty(fd.params[i].fn_ret, tparams, cts), fn_param_types: typeref.subst_ty_each(fd.params[i].fn_param_types, tparams, cts) });
   }
   let notp: string[] = [];
-  return ast.FuncDecl {
+  ast.FuncDecl {
     ...fd,
     name: name,
     receiver_name: "",
@@ -245,7 +245,7 @@ pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[],
     ret_fn_ret: typeref.subst_ty(fd.ret_fn_ret, tparams, cts),
     ret_fn_param_types: typeref.subst_ty_each(fd.ret_fn_param_types, tparams, cts),
     body: const_reads(fd, subst_stmts(fd.body, pvars, pvals), tparams, cts),
-  };
+  }
 }
 
 // The substitutions of a body: each type parameter, then each associated type
@@ -267,5 +267,5 @@ function projection_args(tparams: string[], cts: string[], impls: ast.ImplInfo[]
       }
     }
   }
-  return (vars, vals);
+  (vars, vals)
 }

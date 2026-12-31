@@ -16,14 +16,14 @@ compiler.
 import "./util";
 
 function main(): i32 {
-    return util.run();
+    util.run()
 }
 ```
 
 ```fern
 // util.fern
 pub function run(): i32 {
-    return 42;
+    42
 }
 ```
 
@@ -34,7 +34,7 @@ The local name (`util.run`) is the path's basename without the
 import "./util" as u;
 
 function main(): i32 {
-    return u.run();
+    u.run()
 }
 ```
 
@@ -82,7 +82,7 @@ import "std/path";
 
 function main(): i32 {
     print(path.join(["docs", "tutorial", "modules.md"]));
-    return 0;
+    0
 }
 ```
 

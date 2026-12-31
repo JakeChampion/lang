@@ -17,7 +17,7 @@ function count_of(digits: string): i32 {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return n.max(1);
+  n.max(1)
 }
 
 struct Tally { colors: i32, sum: i64 }
@@ -32,7 +32,7 @@ function pass(lines: string[]): Tally {
       sum += (c.r as i32 + c.g as i32 + c.b as i32 + c.a as i32) as i64;
     }
   }
-  return Tally { colors: colors, sum: sum };
+  Tally { colors: colors, sum: sum }
 }
 
 function main(): i32 {
@@ -56,5 +56,5 @@ function main(): i32 {
     }
     print("ok " + t.colors.to_string() + " " + t.sum.to_string() + " " + best.to_string());
   }
-  return 0;
+  0
 }

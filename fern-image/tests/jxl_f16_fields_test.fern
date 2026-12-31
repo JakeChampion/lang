@@ -3,7 +3,7 @@ import "../packages/codecs/jxl/f16_fields";
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function all_words(): test.TestOutcome {
@@ -27,7 +27,7 @@ function all_words(): test.TestOutcome {
       return test.fail("exact finite round trip and negative-zero normalization");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function goldens(): test.TestOutcome {
@@ -39,7 +39,7 @@ function goldens(): test.TestOutcome {
       return test.fail("exact single-precision result and signed zero");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function truncation(): test.TestOutcome {
@@ -51,7 +51,7 @@ function truncation(): test.TestOutcome {
       return test.fail("metadata truncation differs from nearest-even sample conversion");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid(): test.TestOutcome {
@@ -60,7 +60,7 @@ function invalid(): test.TestOutcome {
       return test.fail("invalid samples fail before output preparation");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function extents(): test.TestOutcome {
@@ -89,7 +89,7 @@ function extents(): test.TestOutcome {
       return test.fail("closed bounds before input access");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -99,5 +99,5 @@ function main(): i32 {
   suite = suite.it("metadata truncation and tiny signed values", truncation);
   suite = suite.it("nonfinite and out-of-range output", invalid);
   suite = suite.it("borrowed unaligned input and every bit cut", extents);
-  return suite.finish();
+  suite.finish()
 }

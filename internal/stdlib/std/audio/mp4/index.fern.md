@@ -31,7 +31,7 @@ pub struct Index { movie: time.Clock, tracks: Track[], bytes: i64, budget: boxes
 struct Scan { budget: boxes.Budget, media: tables.Media[], limits: Limits, packets: i32, file_bytes: i64, fragmented: bool }
 
 pub function default_limits(): Limits {
-  return Limits { audio: pcm.default_limits(), max_boxes: 65536, max_tracks: 32, max_packets: 1048576, max_descriptions: 64, max_edits: 64 };
+  Limits { audio: pcm.default_limits(), max_boxes: 65536, max_tracks: 32, max_packets: 1048576, max_descriptions: 64, max_edits: 64 }
 }
 
 function descriptions(input: [u8], box: boxes.Box, budget: boxes.Budget, maximum: i32, kind: u32): Result[(boxes.Budget, boxes.Box[]), pcm.AudioError] {
@@ -52,7 +52,7 @@ function descriptions(input: [u8], box: boxes.Box, budget: boxes.Budget, maximum
   for value in values {
     let _ = entries.header(input, value, kind)?;
   }
-  return Ok((next, values));
+  Ok((next, values))
 }
 
 function exclusive(values: [boxes.Box], first: string, second: string): Result[boxes.Box, pcm.AudioError] {
@@ -105,7 +105,7 @@ function composition(input: [u8], values: [boxes.Box], maximum: i32): Result[(),
   if total != maximum as u64 {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Check the dependent sample tables before constructing packet ranges.
@@ -127,7 +127,7 @@ function sample_table(input: [u8], stbl: boxes.Box, own scan: Scan, kind: u32): 
     return Ok((Scan { ...scan, budget: b2 }, descriptions, []));
   }
   let packets = tables.packets(sizes, offsets, chunks, times, scan.media, descriptions.len())?;
-  return Ok((Scan { ...scan, budget: b2, packets: scan.packets + packets.len() }, descriptions, packets));
+  Ok((Scan { ...scan, budget: b2, packets: scan.packets + packets.len() }, descriptions, packets))
 }
 
 // Follow the fixed audio-track hierarchy with checked reads at each level.
@@ -151,7 +151,7 @@ function track(input: [u8], box: boxes.Box, own scan: Scan, kind: u32): Result[(
   let (next, configurations, packets) = sample_table(input, boxes.required(information, "stbl")?, Scan { ...scan, budget: b4 }, kind)?;
   let (b5, edits) = time.edits(input, children, next.budget, next.limits.max_edits)?;
   let value = Track { id: id.id, enabled: id.enabled, clock: clock, configurations: configurations, packets: packets, edits: edits };
-  return Ok((Scan { ...next, budget: b5 }, Some(value)));
+  Ok((Scan { ...next, budget: b5 }, Some(value)))
 }
 
 function packet_limits(sizes: [i32], maximum: i32): Result[(), pcm.AudioError] {
@@ -160,7 +160,7 @@ function packet_limits(sizes: [i32], maximum: i32): Result[(), pcm.AudioError] {
       return Err(pcm.Limit);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function file_type(input: [u8], top: [boxes.Box]): Result[(), pcm.AudioError] {
@@ -168,7 +168,7 @@ function file_type(input: [u8], top: [boxes.Box]): Result[(), pcm.AudioError] {
   if box.end - box.data < 8 || (box.end - box.data) % 4 != 0 {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub(package) function validate_limits(input: [u8], limits: Limits): Result[(), pcm.AudioError] {
@@ -176,7 +176,7 @@ pub(package) function validate_limits(input: [u8], limits: Limits): Result[(), p
   if limits.max_boxes < 1 || limits.max_tracks < 1 || limits.max_packets < 1 || limits.max_descriptions < 1 || limits.max_edits < 0 {
     return Err(pcm.Limit);
   }
-  return Ok(());
+  Ok(())
 }
 
 function media_ranges(top: [boxes.Box]): tables.Media[] {
@@ -186,7 +186,7 @@ function media_ranges(top: [boxes.Box]): tables.Media[] {
       media = media.append(tables.Media { start: box.data as i64, end: box.end as i64 });
     }
   }
-  return media;
+  media
 }
 
 function movie_fragments(top: [boxes.Box]): fragments.Fragment[] {
@@ -196,7 +196,7 @@ function movie_fragments(top: [boxes.Box]): fragments.Fragment[] {
       moofs = moofs.append(fragments.Fragment { box: box, at: box.start as i64 });
     }
   }
-  return moofs;
+  moofs
 }
 
 // The scanner retains each `moof` box in file order, with its file offset.
@@ -214,7 +214,7 @@ function retained_fragments(input: [u8], starts: [i64]): Result[fragments.Fragme
   if at != input.len() {
     return Err(pcm.Header);
   }
-  return Ok(moofs);
+  Ok(moofs)
 }
 
 function packets_end(packets: [tables.Packet]): i64 {
@@ -222,7 +222,7 @@ function packets_end(packets: [tables.Packet]): i64 {
     return 0i64;
   }
   let last = packets[packets.len() - 1];
-  return last.position + last.duration as i64;
+  last.position + last.duration as i64
 }
 
 // The media duration of a fragmented track can cover only its `moov` packets.
@@ -234,7 +234,7 @@ function check_duration(track: Track, initial: i64, fragmented: bool): Result[()
   if track.clock.duration != 0i64 && track.clock.duration != total && !(fragmented && track.clock.duration == initial) {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 function fragment_tracks(input: [u8], mvex: boxes.Box, moof_bytes: [u8], moofs: [fragments.Fragment], own tracks: Track[], own scan: Scan): Result[(Scan, Track[]), pcm.AudioError] {
@@ -248,7 +248,7 @@ function fragment_tracks(input: [u8], mvex: boxes.Box, moof_bytes: [u8], moofs: 
     let track = tracks[i];
     tracks = tracks.with(i, Track { ...track, packets: values[i].packets });
   }
-  return Ok((Scan { ...scan, budget: next.budget, packets: next.packets }, tracks));
+  Ok((Scan { ...scan, budget: next.budget, packets: next.packets }, tracks))
 }
 
 function add_track(input: [u8], box: boxes.Box, own scan: Scan, own tracks: Track[], kind: u32): Result[(Scan, Track[]), pcm.AudioError] {
@@ -261,7 +261,7 @@ function add_track(input: [u8], box: boxes.Box, own scan: Scan, own tracks: Trac
     }
     return Ok((next, tracks.append(value)));
   }
-  return Ok((next, tracks));
+  Ok((next, tracks))
 }
 
 function read_tracks(input: [u8], children: [boxes.Box], own scan: Scan, kind: u32): Result[(Scan, Track[]), pcm.AudioError] {
@@ -281,7 +281,7 @@ function read_tracks(input: [u8], children: [boxes.Box], own scan: Scan, kind: u
   if tracks.len() == 0 {
     return Err(pcm.Unsupported);
   }
-  return Ok((scan, tracks));
+  Ok((scan, tracks))
 }
 
 // Append the fragment packets, then check each media duration.
@@ -298,7 +298,7 @@ function complete_tracks(input: [u8], mvex: Option[boxes.Box], moof_bytes: [u8],
   for i in 0..tracks.len() {
     check_duration(tracks[i], initial[i], scan.fragmented)?;
   }
-  return Ok((scan, tracks));
+  Ok((scan, tracks))
 }
 
 function movie_tracks(input: [u8], children: [boxes.Box], moof_bytes: [u8], moofs: [fragments.Fragment], own scan: Scan, kind: u32): Result[Index, pcm.AudioError] {
@@ -310,7 +310,7 @@ function movie_tracks(input: [u8], children: [boxes.Box], moof_bytes: [u8], moof
   }
   let (read, tracks) = read_tracks(input, children, Scan { ...scan, fragmented: fragmented }, kind)?;
   let (next, complete) = complete_tracks(input, mvex, moof_bytes, moofs, tracks, read)?;
-  return Ok(Index { movie: movie, tracks: complete, bytes: next.file_bytes, budget: next.budget });
+  Ok(Index { movie: movie, tracks: complete, bytes: next.file_bytes, budget: next.budget })
 }
 
 pub function inspect(input: [u8], limits: Limits, kind: u32): Result[Index, pcm.AudioError] {
@@ -323,7 +323,7 @@ pub function inspect(input: [u8], limits: Limits, kind: u32): Result[Index, pcm.
   if media.len() == 0 {
     return Err(pcm.Header);
   }
-  return movie_tracks(input, children, input, movie_fragments(top), Scan { budget: next, media: media, limits: limits, packets: 0, file_bytes: input.len() as i64, fragmented: false }, kind);
+  movie_tracks(input, children, input, movie_fragments(top), Scan { budget: next, media: media, limits: limits, packets: 0, file_bytes: input.len() as i64, fragmented: false }, kind)
 }
 
 function source_ranges(media: [tables.Media], file_bytes: i64, top_boxes: i32, maximum: i32): Result[(), pcm.AudioError] {
@@ -337,7 +337,7 @@ function source_ranges(media: [tables.Media], file_bytes: i64, top_boxes: i32, m
     }
     end = range.end;
   }
-  return Ok(());
+  Ok(())
 }
 
 // The shared file scanner supplies one movie box, the `moof` boxes with their
@@ -354,6 +354,6 @@ pub(package) function inspect_movie(input: [u8], moof_bytes: [u8], moof_starts: 
   }
   let (next, children) = boxes.children(input, moov.data, moov.end, boxes.Budget { boxes: top_boxes, maximum: limits.max_boxes })?;
   let moofs = retained_fragments(moof_bytes, moof_starts)?;
-  return movie_tracks(input, children, moof_bytes, moofs, Scan { budget: next, media: media, limits: limits, packets: 0, file_bytes: file_bytes, fragmented: false }, kind);
+  movie_tracks(input, children, moof_bytes, moofs, Scan { budget: next, media: media, limits: limits, packets: 0, file_bytes: file_bytes, fragmented: false }, kind)
 }
 ```

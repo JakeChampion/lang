@@ -19,14 +19,14 @@ function shaken_program(typed: ast.Module, prune: bool): ast.Module {
   if !prune {
     return typed;
   }
-  return treeshake.treeshake(typed);
+  treeshake.treeshake(typed)
 }
 
 function lowered(typed: ast.Module, target: string, shaken: bool): semlower.Driven {
   if shaken {
     return semlower.driven_shaken(typed, target);
   }
-  return semlower.driven_annotated(typed, target);
+  semlower.driven_annotated(typed, target)
 }
 
 function part_mods(parts: flatten.PerModule[]): ast.Module[] {
@@ -34,7 +34,7 @@ function part_mods(parts: flatten.PerModule[]): ast.Module[] {
   for pt in parts {
     out = out.append(pt.mod);
   }
-  return out;
+  out
 }
 
 function entry_index(parts: flatten.PerModule[]): i32 {
@@ -43,12 +43,12 @@ function entry_index(parts: flatten.PerModule[]): i32 {
       return i;
     }
   }
-  return 0;
+  0
 }
 
 function targeted(merged: ast.Module, target: string): ast.Module {
   let md = platforms.for_target(target);
-  return constfold.prune_literal_branches(constfold.fold_target_name(merged, md.environment, md.isa));
+  constfold.prune_literal_branches(constfold.fold_target_name(merged, md.environment, md.isa))
 }
 
 function checked_or_exit(merged: ast.Module, prune: bool, target: string): ast.Module {
@@ -57,7 +57,7 @@ function checked_or_exit(merged: ast.Module, prune: bool, target: string): ast.M
     eprint(util.format_diags(gated));
     exit(1);
   }
-  return shaken_program(checker.annotate_module(targeted(merged, target)), prune);
+  shaken_program(checker.annotate_module(targeted(merged, target)), prune)
 }
 
 function decided(merged: ast.Module, prune: bool, target: string): semlower.Verdict {
@@ -65,7 +65,7 @@ function decided(merged: ast.Module, prune: bool, target: string): semlower.Verd
   if gated.len() > 0 {
     return semlower.Verdict { ok: false, errors: gated, rows: [] };
   }
-  return semlower.verdict_annotated(shaken_program(checker.annotate_module(targeted(merged, target)), prune), target);
+  semlower.verdict_annotated(shaken_program(checker.annotate_module(targeted(merged, target)), prune), target)
 }
 
 function main(): i32 {
@@ -233,5 +233,5 @@ function main(): i32 {
   }
   let d = lowered(merged, target, prune);
   write(asm_ir.emit_module_or_error_sub(d.full, d.sub, 0 as usize));
-  return 0;
+  0
 }

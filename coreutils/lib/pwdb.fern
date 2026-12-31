@@ -18,11 +18,11 @@ function slurp(path: string): string {
 }
 
 pub function passwd_path(): string {
-  return "/etc/passwd";
+  "/etc/passwd"
 }
 
 pub function group_path(): string {
-  return "/etc/group";
+  "/etc/group"
 }
 
 pub function parse_id(s: string): Option[i64] {
@@ -42,7 +42,7 @@ pub function parse_id(s: string): Option[i64] {
     }
     i += 1;
   }
-  return Some(v);
+  Some(v)
 }
 
 // The content end and next record offset, stripping CR and LF as string.lines() does.
@@ -50,12 +50,12 @@ function record_bounds(text: string, start: i32): (i32, i32) {
   let lf = __memchr(text, 10, start);
   let end = if lf < 0 { text.len() } else { lf };
   let stop = if end > start && text[end - 1] == 13u8 { end - 1 } else { end };
-  return (stop, if lf < 0 { end } else { lf + 1 });
+  (stop, if lf < 0 { end } else { lf + 1 })
 }
 
 function named_record(line: string, name: string): bool {
   let colon = __memchr(line, 58, 0);
-  return colon == name.len() && slice_unchecked(line, 0, colon) == name;
+  colon == name.len() && slice_unchecked(line, 0, colon) == name
 }
 
 function passwd_entry(line: string): Option[User] {
@@ -87,7 +87,7 @@ function field(f: string[], i: i32): string {
   if i < f.len() {
     return f[i];
   }
-  return "";
+  ""
 }
 
 pub function (u: User) full_name(): string {
@@ -113,7 +113,7 @@ pub function (u: User) full_name(): string {
   buf_push_range(out, u.gecos, start, end);
   let result = unsafe { string_from_bytes_unchecked(buf_take_bytes(out)) };
   buf_free(out);
-  return result;
+  result
 }
 
 function capitalised(name: string): string {
@@ -121,7 +121,7 @@ function capitalised(name: string): string {
     return name;
   }
   let first = slice_unchecked(name, 0, 1) + "";
-  return first.to_ascii_upper() + slice_unchecked(name, 1, name.len());
+  first.to_ascii_upper() + slice_unchecked(name, 1, name.len())
 }
 
 function group_entry(line: string): Option[(Group, string)] {
@@ -147,7 +147,7 @@ function group_entry(line: string): Option[(Group, string)] {
 }
 
 pub function user_by_name(name: string): Option[User] {
-  return user_by_name_in(slurp(passwd_path()), name);
+  user_by_name_in(slurp(passwd_path()), name)
 }
 
 pub function user_by_name_in(text: string, name: string): Option[User] {
@@ -168,11 +168,11 @@ pub function user_by_name_in(text: string, name: string): Option[User] {
       }
     }
   }
-  return None;
+  None
 }
 
 pub function group_by_name(name: string): Option[Group] {
-  return group_by_name_in(slurp(group_path()), name);
+  group_by_name_in(slurp(group_path()), name)
 }
 
 pub function group_by_name_in(text: string, name: string): Option[Group] {
@@ -193,11 +193,11 @@ pub function group_by_name_in(text: string, name: string): Option[Group] {
       }
     }
   }
-  return None;
+  None
 }
 
 pub function user_by_uid(uid: i64): Option[User] {
-  return user_by_uid_in(slurp(passwd_path()), uid);
+  user_by_uid_in(slurp(passwd_path()), uid)
 }
 
 pub function user_by_uid_in(text: string, uid: i64): Option[User] {
@@ -221,11 +221,11 @@ pub function user_by_uid_in(text: string, uid: i64): Option[User] {
       None => {}
     }
   }
-  return None;
+  None
 }
 
 pub function user_name(uid: i64): Option[string] {
-  return user_name_in(slurp(passwd_path()), uid);
+  user_name_in(slurp(passwd_path()), uid)
 }
 
 pub function user_name_in(text: string, uid: i64): Option[string] {
@@ -240,25 +240,25 @@ pub function user_name_in(text: string, uid: i64): Option[string] {
 }
 
 pub function passwd_text(): string {
-  return slurp(passwd_path());
+  slurp(passwd_path())
 }
 
 pub function group_text(): string {
-  return slurp(group_path());
+  slurp(group_path())
 }
 
 pub function group_name_in(text: string, gid: i64): Option[string] {
   let names = group_names_in(text, [gid]);
-  return names[0];
+  names[0]
 }
 
 pub function group_name(gid: i64): Option[string] {
   let names = group_names([gid]);
-  return names[0];
+  names[0]
 }
 
 pub function group_names(gids: i64[]): Option[string][] {
-  return group_names_in(slurp(group_path()), gids);
+  group_names_in(slurp(group_path()), gids)
 }
 
 pub function group_names_in(text: string, gids: i64[]): Option[string][] {
@@ -307,7 +307,7 @@ pub function group_names_in(text: string, gids: i64[]): Option[string][] {
       None => {}
     }
   }
-  return out;
+  out
 }
 
 function has_member(members: string, name: string): bool {
@@ -326,11 +326,11 @@ function has_member(members: string, name: string): bool {
     }
     start = comma + 1;
   }
-  return false;
+  false
 }
 
 pub function group_list(name: string, gid: i64): i64[] {
-  return group_list_in(slurp(group_path()), name, gid);
+  group_list_in(slurp(group_path()), name, gid)
 }
 
 pub function group_list_in(text: string, name: string, gid: i64): i64[] {
@@ -354,7 +354,7 @@ pub function group_list_in(text: string, name: string, gid: i64): i64[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function contains_gid(gids: i64[], gid: i64): bool {
@@ -365,7 +365,7 @@ pub function contains_gid(gids: i64[], gid: i64): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 pub function process_groups(): i64[] {
@@ -378,7 +378,7 @@ pub function process_groups(): i64[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub struct Names { want_user: bool, want_group: bool, passwd: string, group: string, uids: i64[], users: string[], gids: i64[], groups: string[] }
@@ -392,7 +392,7 @@ pub function names_new(want_user: bool, want_group: bool): Names {
   if want_group {
     group = group_text();
   }
-  return Names { want_user: want_user, want_group: want_group, passwd: passwd, group: group, uids: [], users: [], gids: [], groups: [] };
+  Names { want_user: want_user, want_group: want_group, passwd: passwd, group: group, uids: [], users: [], gids: [], groups: [] }
 }
 
 pub function (n: Names) user(uid: i64): (string, Names) {
@@ -438,7 +438,7 @@ pub function (n: Names) group(gid: i64): (string, Names) {
 }
 
 function darwin(): bool {
-  return target_os() == "darwin";
+  target_os() == "darwin"
 }
 
 pub function session_login(): Option[string] {

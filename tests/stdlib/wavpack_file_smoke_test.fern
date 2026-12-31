@@ -9,5 +9,5 @@ function main(): i32 {
       runner = runner.it(vector.name, (): test.TestOutcome => match wavpack_file_check.run(vector, [17i64, 35i64]) { Ok(_) => test.pass(), Err(message) => test.fail(message) });
     }
   }
-  return runner.finish();
+  runner.finish()
 }
