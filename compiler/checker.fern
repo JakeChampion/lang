@@ -10752,8 +10752,17 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
   let prefix = no_joined_prefix();
   // The number of elements at the start with an open type.
   let open_count = 0;
+  // The join before the last element that the loop joined in full.
+  let before = JoinState { known: false, first: first, lit: first_lit, expr: first_expr, open: first_open };
   for i in 1..a.elements.len() {
     let et = types[i];
+    // An element changes the join only through its type and its literal
+    // class. Thus an element like the one before it, which left the join as
+    // it was, leaves the join as it is.
+    if before.known && !first_open && like_small_ints(a.elements[i], et, a.elements[i - 1], types[i - 1]) && like_small_ints(first_expr, first, before.expr, before.first) && first_lit == before.lit && !before.open {
+      continue;
+    }
+    before = JoinState { known: true, first: first, lit: first_lit, expr: first_expr, open: first_open };
     // An element with an error leaves an empty array in the first element
     // without a type.
     if fault_part(et) && holds_empty_array(first) {
@@ -10884,6 +10893,27 @@ function joined_array_type(a: ast.ExprArray, types: typeinfo.Type[], s: Scope): 
   whole_open_call(t_array(first))
 }
 
+struct JoinState { known: bool, first: typeinfo.Type, lit: i32, expr: ast.Expr, open: bool }
+
+// like_small_ints is true for two small integer literals of one number type.
+function like_small_ints(a: ast.Expr, ta: typeinfo.Type, b: ast.Expr, tb: typeinfo.Type): bool {
+  same_number_type(ta, tb) && ast.small_int_literal(a) && ast.small_int_literal(b)
+}
+
+function same_number_type(a: typeinfo.Type, b: typeinfo.Type): bool {
+  if let typeinfo.TypeI32(x) = a {
+    if let typeinfo.TypeI32(y) = b {
+      return x.width == y.width && x.unsigned == y.unsigned && x.is_char == y.is_char && x.polymorphic == y.polymorphic;
+    }
+  }
+  if let typeinfo.TypeFloat(x) = a {
+    if let typeinfo.TypeFloat(y) = b {
+      return x.width == y.width && x.polymorphic == y.polymorphic;
+    }
+  }
+  false
+}
+
 // pins_no_argument_of is true when t, such as the type of `None`, is the
 // enum of open, the type of an open value, and pins none of its type
 // arguments. Such a value does not settle an open value such as
@@ -10916,6 +10946,10 @@ function open_elements_typed(a: ast.ExprArray, types: typeinfo.Type[], s: Scope)
   let enum_only = false;
   let literal = false;
   for i in 0..a.elements.len() {
+    if ast.small_int_literal(a.elements[i]) && is_primitive_type(types[i]) {
+      literal = true;
+      continue;
+    }
     if open_join_value(a.elements[i], types[i], s) {
       if !direct_open_call(a.elements[i], s) {
         return false;

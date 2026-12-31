@@ -479,6 +479,14 @@ function number_class(n: ExprNumber): i32 {
   LIT_OPERAND | LIT_INT | LIT_ARITH | LIT_I32 | LIT_READ | LIT_NUMBER
 }
 
+// A number literal with no suffix that fits `i32`.
+pub function small_int_literal(e: Expr): bool {
+  if let ExprNumber(n) = e {
+    return (number_class(n) & LIT_I32) != 0;
+  }
+  false
+}
+
 // An integer literal that the parser gave the float type of a destination.
 pub function float_settled_int(n: ExprNumber): bool {
   if !n.is_float || n.suffix.len() > 0 {
