@@ -1,5 +1,6 @@
 import "std/test";
 import "std/quic/frames";
+import "std/tls/alert";
 import "std/hex";
 import "std/codec";
 import "std/i64";
@@ -107,7 +108,7 @@ function describe_rest(f: frames.Frame): string {
       return "PATH_RESPONSE " + hex.encode(d);
     },
     frames.ConnectionCloseFrame(c) => {
-      return "CONNECTION_CLOSE" + flag(c.app, "app") + " code " + c.code.to_string() + " in " + c.frame_type.to_string() + " \"" + c.reason + "\"";
+      return "CONNECTION_CLOSE" + flag(c.code.from_app(), "app") + " code " + c.code.code().to_string() + " in " + c.frame_type.to_string() + " \"" + c.reason + "\"";
     },
     _ => {
       return "?";
@@ -160,8 +161,8 @@ function test_round_trips(): test.TestOutcome {
     frames.RetireConnectionId(1 as i64),
     frames.PathChallenge(__codec_bytes(hex.decode("0102030405060708"))),
     frames.PathResponse(__codec_bytes(hex.decode("0807060504030201"))),
-    frames.ConnectionCloseFrame(frames.ConnectionClose { code: frames.PROTOCOL_VIOLATION, frame_type: 6 as i64, reason: "bad", app: false }),
-    frames.ConnectionCloseFrame(frames.ConnectionClose { code: 256 as i64, frame_type: 0 as i64, reason: "", app: true }),
+    frames.ConnectionCloseFrame(frames.ConnectionClose { code: frames.TransportClose(frames.ProtocolViolation), frame_type: 6 as i64, reason: "bad" }),
+    frames.ConnectionCloseFrame(frames.ConnectionClose { code: frames.ApplicationClose(256), frame_type: 0 as i64, reason: "" }),
   ];
   let got = "";
   for f in cases {
@@ -254,7 +255,7 @@ function test_malformed(): test.TestOutcome {
 }
 
 function test_permitted(): test.TestOutcome {
-  let fs: frames.Frame[] = [frames.Padding(1), frames.Ping, frames.AckFrame(frames.Ack { delay: 0 as i64, ranges: [frames.AckRange { low: 0 as i64, high: 0 as i64 }], ecn: None }), frames.Crypto(0 as i64, []), frames.StreamFrame(frames.StreamData { stream: 0 as i64, offset: 0 as i64, data: [], fin: false }), frames.NewToken([1 as u8]), frames.HandshakeDone, frames.PathResponse([]), frames.ConnectionCloseFrame(frames.ConnectionClose { code: 0 as i64, frame_type: 0 as i64, reason: "", app: false }), frames.ConnectionCloseFrame(frames.ConnectionClose { code: 0 as i64, frame_type: 0 as i64, reason: "", app: true })];
+  let fs: frames.Frame[] = [frames.Padding(1), frames.Ping, frames.AckFrame(frames.Ack { delay: 0 as i64, ranges: [frames.AckRange { low: 0 as i64, high: 0 as i64 }], ecn: None }), frames.Crypto(0 as i64, []), frames.StreamFrame(frames.StreamData { stream: 0 as i64, offset: 0 as i64, data: [], fin: false }), frames.NewToken([1 as u8]), frames.HandshakeDone, frames.PathResponse([]), frames.ConnectionCloseFrame(frames.ConnectionClose { code: frames.TransportClose(frames.NoError), frame_type: 0 as i64, reason: "" }), frames.ConnectionCloseFrame(frames.ConnectionClose { code: frames.ApplicationClose(0), frame_type: 0 as i64, reason: "" })];
   let got = "";
   for f in fs {
     let row = "";
@@ -269,6 +270,20 @@ function test_permitted(): test.TestOutcome {
   test.assert_eq(got, "yyyy;yyyy e;ynyy;ynyy e;nyny e;nnny e;nnny e;nnny e;yyyy;nyny;")
 }
 
+// Each number of an error gives an error that has the same number.
+function test_error_codes(): test.TestOutcome {
+  for n in 0..600 {
+    let code = frames.transport_error(n as i64).code();
+    if code != n as i64 {
+      return test.Fail(f"error {n} has the code {code}");
+    }
+  }
+  if frames.transport_error(256 + 42) != frames.CryptoError(alert.BadCertificate) {
+    return test.Fail("0x12a is not the alert bad_certificate");
+  }
+  test.assert_eq(frames.transport_error(599).code().to_string() + " " + frames.ApplicationClose(10).from_app().to_string(), "599 true")
+}
+
 function main(): i32 {
   let r = test.new("std/quic/frames");
   r = r.it("variable-length integers (RFC 9000 A.1)", test_varints);
@@ -278,6 +293,7 @@ function main(): i32 {
   r = r.it("a payload's frames read in place", test_reader);
   r = r.it("malformed frames", test_malformed);
   r = r.it("which packets carry which frames", test_permitted);
+  r = r.it("each error keeps its number", test_error_codes);
   r.finish()
 }
 

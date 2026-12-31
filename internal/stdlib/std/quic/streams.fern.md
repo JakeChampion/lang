@@ -652,15 +652,15 @@ function (s: Streams) __on_connection_frame(f: frames.Frame): Streams {
 function (s: Streams) __stream_for(id: i64, recv: bool, kind: i64): (Streams, i32) {
   let local = s.__is_local(id);
   if __is_uni(id) && local == recv {
-    return (s.__fail(__error(frames.STREAM_STATE_ERROR, kind, "a frame for the half of a unidirectional stream that does not exist")), -1);
+    return (s.__fail(__error(frames.StreamStateError, kind, "a frame for the half of a unidirectional stream that does not exist")), -1);
   }
   let t = (id & 3) as i32;
   let n = id / 4;
   if local && n >= s.opened[t] {
-    return (s.__fail(__error(frames.STREAM_STATE_ERROR, kind, "a frame for a stream this side has not opened")), -1);
+    return (s.__fail(__error(frames.StreamStateError, kind, "a frame for a stream this side has not opened")), -1);
   }
   if !local && n >= s.limits[t] {
-    return (s.__fail(__error(frames.STREAM_LIMIT_ERROR, kind, "a stream past the limit advertised")), -1);
+    return (s.__fail(__error(frames.StreamLimitError, kind, "a stream past the limit advertised")), -1);
   }
   let cur = s;
   if !local && n >= s.opened[t] {
@@ -705,7 +705,7 @@ pub function (s: Streams) on_stream(id: i64, offset: i64, data: [u8], fin: bool)
   let fin_read = st.fin_read;
   next = Streams { ...next, list: next.list.with(i, next.list[i].__received(offset, data, fin, more, true)) };
   if next.list[i].data.overrun {
-    return next.__fail(__error(frames.INTERNAL_ERROR, frames.STREAM, "more ranges of stream data out of order than this side holds"));
+    return next.__fail(__error(frames.InternalError, frames.STREAM, "more ranges of stream data out of order than this side holds"));
   }
   next.__readable_after(id, i, before, fin && !fin_read)
 }
@@ -735,21 +735,21 @@ function (st: Stream) __received(offset: i64, data: [u8], fin: bool, more: i64, 
 
 function __final_error(r: Stream, end: i64, fin: bool, kind: i64): Option[frames.FrameError] {
   if r.final_size >= 0 && (end > r.final_size || fin && end != r.final_size) {
-    return Some(__error(frames.FINAL_SIZE_ERROR, kind, "data past the stream's final size, or a different final size"));
+    return Some(__error(frames.FinalSizeError, kind, "data past the stream's final size, or a different final size"));
   }
   if fin && end < r.highest {
-    return Some(__error(frames.FINAL_SIZE_ERROR, kind, "a final size below data already received"));
+    return Some(__error(frames.FinalSizeError, kind, "a final size below data already received"));
   }
   None
 }
 
 function (s: Streams) __credit_error(r: Stream, end: i64, kind: i64): Option[frames.FrameError] {
   if end > r.recv_max {
-    return Some(__error(frames.FLOW_CONTROL_ERROR, kind, "stream data past the stream's window"));
+    return Some(__error(frames.FlowControlError, kind, "stream data past the stream's window"));
   }
   let more = __max(0 as i64, end - r.highest);
   if s.recv_highest + more > s.recv_max {
-    return Some(__error(frames.FLOW_CONTROL_ERROR, kind, "stream data past the connection's window"));
+    return Some(__error(frames.FlowControlError, kind, "stream data past the connection's window"));
   }
   None
 }
@@ -801,7 +801,7 @@ function (s: Streams) __on_max_stream_data(id: i64, v: i64): Streams {
   cur.__put(i, Stream { ...st, send_max: __max(st.send_max, v) })
 }
 
-function __error(code: i64, kind: i64, reason: string): frames.FrameError {
+function __error(code: frames.TransportError, kind: i64, reason: string): frames.FrameError {
   frames.FrameError { code: code, frame_type: kind, reason: reason }
 }
 ```

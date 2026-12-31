@@ -207,7 +207,7 @@ function forged_token(cfg: conn.Config, sock: Socket, peer: net.SocketAddr): str
   if (why.remote) {
     side = "remote";
   }
-  return "bad token: closed " + side + " " + why.code.to_string() + " " + why.reason;
+  return "bad token: closed " + side + " " + why.code.code().to_string() + " " + why.reason;
 }
 
 function main(): i32 {

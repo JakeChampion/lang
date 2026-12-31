@@ -55,6 +55,7 @@ import "std/unicode";
 ```fern
 <<dependencies 2>>=
 import "std/quic/conn";
+import "std/quic/frames";
 import "std/quic/streams";
 import "std/http/h3";
 import "std/http/qpack";
@@ -72,7 +73,7 @@ import "std/time";
 ```fern
 <<3 pub enum Event>>=
 // `PastLimit`: this side reset a stream whose body passed `max_body`.
-pub enum Event { Requested(i64, HttpRequest), Responded(i64, HttpResponse), StreamDropped(i64, i64), PastLimit(i64), Ended(conn.Close) }
+pub enum Event { Requested(i64, HttpRequest), Responded(i64, HttpResponse), StreamDropped(i64, h3.ErrorCode), PastLimit(i64), Ended(conn.Close) }
 
 pub struct Step { conn: Conn, output: u8[][], events: Event[], tickets: conn.Ticket[], ecn: i32 }
 
@@ -229,7 +230,7 @@ pub function (c: Conn) shutdown(): Conn {
 }
 
 pub function (c: Conn) close(now: time.Instant): Conn {
-  Conn { ...c, quic: c.quic.close(h3.H3_NO_ERROR, "", true, now) }
+  Conn { ...c, quic: c.quic.close(frames.ApplicationClose(h3.NoError.code()), "", now) }
 }
 ```
 
@@ -273,10 +274,10 @@ function (c: Conn) __stream_event(n: streams.Event): Conn {
       return c.__readable(id);
     },
     streams.ResetByPeer(id, code) => {
-      return Conn { ...c, session: c.session.on_reset(id, code) };
+      return Conn { ...c, session: c.session.on_reset(id, h3.error_code(code)) };
     },
     streams.StopRequested(id, code) => {
-      return Conn { ...c, session: c.session.on_reset(id, code) };
+      return Conn { ...c, session: c.session.on_reset(id, h3.error_code(code)) };
     },
     streams.Opened(_) => {
       return c;
@@ -298,7 +299,7 @@ function (c: Conn) __started(): Conn {
 }
 
 function (c: Conn) __fatal(why: string): Conn {
-  Conn { ...c, quic: c.quic.close(h3.H3_GENERAL_PROTOCOL_ERROR, why, true, time.instant_from_nanos(0)) }
+  Conn { ...c, quic: c.quic.close(frames.ApplicationClose(h3.GeneralProtocolError.code()), why, time.instant_from_nanos(0)) }
 }
 
 function (c: Conn) __readable(id: i64): Conn {
@@ -394,13 +395,13 @@ function __act(q: conn.Conn, a: h3.Action, now: time.Instant): conn.Conn {
       return q.written(id, bytes, fin);
     },
     h3.Abort(id, code) => {
-      return q.stream_reset(id, code);
+      return q.stream_reset(id, code.code());
     },
     h3.Stop(id, code) => {
-      return q.sending_stopped(id, code);
+      return q.sending_stopped(id, code.code());
     },
     h3.CloseConnection(code, why) => {
-      return q.close(code, why, true, now);
+      return q.close(frames.ApplicationClose(code.code()), why, now);
     }
   }
 }
@@ -435,7 +436,7 @@ function (c: Conn) __session_event(e: h3.Event): Conn {
 
 function (c: Conn) __headers(id: i64, fields: qpack.Field[]): Conn {
   if c.__rejects(id) {
-    return Conn { ...c, session: c.session.abort(id, h3.H3_REQUEST_REJECTED) };
+    return Conn { ...c, session: c.session.abort(id, h3.RequestRejected) };
   }
   let kept = __without(c.partials, id);
   Conn { ...c, partials: kept.append(Partial { id: id, fields: fields, chunks: [], size: 0, trailers: [] }), next: c.__next_for(id) }
@@ -445,7 +446,7 @@ function (c: Conn) __headers(id: i64, fields: qpack.Field[]): Conn {
 // stream.
 function (c: Conn) __whole(id: i64, e: h3.Event): Conn {
   if c.__rejects(id) {
-    return Conn { ...c, session: c.session.abort(id, h3.H3_REQUEST_REJECTED) };
+    return Conn { ...c, session: c.session.abort(id, h3.RequestRejected) };
   }
   let none: qpack.Field[] = [];
   let next = c.__next_for(id);
@@ -486,7 +487,7 @@ function (c: Conn) __data(id: i64, data: u8[]): Conn {
   let p = c.partials[i];
   let size = p.size as i64 + data.len() as i64;
   if size > c.max_body || size > 2147483647 {
-    let s = c.session.abort(id, h3.H3_REQUEST_REJECTED);
+    let s = c.session.abort(id, h3.RequestRejected);
     return Conn { ...c, session: s, partials: __without(c.partials, id), events: c.events.append(PastLimit(id)) };
   }
   if data.len() == 0 {
@@ -700,7 +701,7 @@ pub function (c: Conn) end(id: i64, trailers: HeaderMap): Conn {
   Conn { ...c, session: c.session.send_data(id, [], true) }.__applied(time.instant_from_nanos(0))
 }
 
-pub function (c: Conn) abort(id: i64, code: i64): Conn {
+pub function (c: Conn) abort(id: i64, code: h3.ErrorCode): Conn {
   Conn { ...c, session: c.session.abort(id, code), partials: __without(c.partials, id) }.__applied(time.instant_from_nanos(0))
 }
 
