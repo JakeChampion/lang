@@ -15928,6 +15928,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 							tt = w
 						}
 					}
+					if w := c.wideBesideLitLocal(tt, valueExprs([]ast.Expr{fa.Target})); w != nil {
+						c.settleNumeric(fa.Target, w)
+						tt = w
+					}
 					step := litArrayStepArg(n, fa) >= 0
 					n.Method = &ast.MethodCallSite{
 						Field:      fa.Field,

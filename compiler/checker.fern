@@ -25167,11 +25167,17 @@ function lit_read_parts(e: ast.Expr): ast.Expr[] {
 }
 
 // lit_read_parts_of is lit_read_parts. When locals is true, an array element
-// may also be a read of a local.
+// may also be a read of a local. An outer read then yields the same read of
+// that local, such as `t[0]` for `[t, [4]][1][0]`.
 function lit_read_parts_of(e: ast.Expr, locals: bool): ast.Expr[] {
   if let ast.ExprIndex(ix) = e {
     let out: ast.Expr[] = [];
+    let inner = locals && lit_read_root(ix.array);
     for base in lit_read_parts_or_self(ix.array, locals) {
+      if inner && lit_element_path(base) {
+        out = out.append(ast.ExprIndex(ast.ExprIndex { ...ix, array: base }));
+        continue;
+      }
       let ast.ExprArray(a) = base else {
         return [];
       };
@@ -25194,7 +25200,12 @@ function lit_read_parts_of(e: ast.Expr, locals: bool): ast.Expr[] {
     return [];
   };
   let out: ast.Expr[] = [];
+  let inner = locals && lit_read_root(fa.obj);
   for base in lit_read_parts_or_self(fa.obj, locals) {
+    if inner && lit_element_path(base) {
+      out = out.append(ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: base }));
+      continue;
+    }
     if let ast.ExprTuple(et) = base {
       let k = digit_string_to_i32(fa.field);
       if k >= 0 && k < et.elements.len() {
@@ -55434,8 +55445,8 @@ function lit_local_read_side(e: ast.Expr, s: Scope): bool {
   }
   let local = false;
   for part in lit_read_parts_of(e, true).concat(lit_read_siblings(e, s)) {
-    if let ast.ExprIdent(id) = part {
-      if lit_id(s.lookup(id.name)) < 0 {
+    if lit_element_path(part) {
+      if lit_element_id(part, s) < 0 {
         return false;
       }
       local = true;
@@ -56963,18 +56974,18 @@ function lit_lambda_ids(lm: ast.ExprLambda, s: Scope, keys: LitBindingSite[]): i
 // lit_element_id is the literal id of a tuple part or an element of a literal
 // local, such as `t.0` or `a[0]`.
 function lit_element_id(e: ast.Expr, s: Scope): i32 {
-  if !lit_element_path(e, s) {
+  if !lit_element_path(e) {
     return -1;
   }
   return lit_id(lit_place_type(e, s));
 }
 
-function lit_element_path(e: ast.Expr, s: Scope): bool {
+function lit_element_path(e: ast.Expr): bool {
   if let ast.ExprIndex(ix) = e {
-    return lit_element_path(ix.array, s);
+    return lit_element_path(ix.array);
   }
   if let ast.ExprFieldAccess(fa) = e {
-    return lit_element_path(fa.obj, s);
+    return lit_element_path(fa.obj);
   }
   if let ast.ExprIdent(_) = e {
     return true;
@@ -59976,7 +59987,9 @@ function lit_beside(ids: i32[], other: ast.Expr, open: bool, s: Scope, st: LitIn
     return st;
   }
   if !open {
-    return lit_fix(st, ids, check_expr(other, s));
+    let t = check_expr(other, s);
+    let k = lit_id(t);
+    return if k >= 0 { lit_link(st, ids.append(k)) } else { lit_fix(st, ids, t) };
   }
   if open_wide(other, s) {
     return lit_fix(st, ids, typeinfo.t_i64());
@@ -60386,7 +60399,8 @@ function generic_method_of(field: string, t: typeinfo.Type, s: Scope): Option[Me
 // gcall_result_base is the generic type that the signature of the call e
 // returns, such as `Box` for `b.me()` with `me(): Box[T]`. A literal local
 // receiver has no checked type in the literal pass, so its signature names
-// the type.
+// the type. Where the result is a type parameter, such as that of `two(t, v)`,
+// an argument names the type.
 function gcall_result_base(e: ast.Expr, s: Scope): string {
   let ast.ExprCall(c) = e else {
     return "";
@@ -60398,6 +60412,13 @@ function gcall_result_base(e: ast.Expr, s: Scope): string {
     return "";
   };
   let r = sig_ret_ref(sig);
+  if util.has_str(sig.all_type_params, sig.ret_type_name) {
+    for k in 0..sig.param_type_names.len().min(c.args.len()) {
+      if sig.param_type_names[k] == sig.ret_type_name && lit_composite_place(c.args[k], s) {
+        return nominal_name(lit_place_type(c.args[k], s));
+      }
+    }
+  }
   if r.is_tuple || r.is_fn || r.array_depth > 0 || r.args.len() == 0 {
     return "";
   }
@@ -60517,13 +60538,28 @@ function lit_whole_variant_call(e: ast.Expr, s: Scope): bool {
   if !util.has_str(sig.all_type_params, tp) {
     return false;
   }
+  let found = false;
+  let places = true;
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     let whole = sig.param_type_names[k] == tp;
-    if (whole || lit_part_param(sig, k, tp)) && (lit_ctor_composite(c.args[k], s) || lit_whole_variant_call(c.args[k], s)) {
-      return lit_open_number_type(check_expr(e, s));
+    if whole || lit_part_param(sig, k, tp) {
+      let open = whole && lit_composite_place(c.args[k], s) || lit_ctor_composite(c.args[k], s) || lit_whole_variant_call(c.args[k], s);
+      found = found || open;
+      places = places && whole && open;
     }
   }
-  return false;
+  if !found {
+    return false;
+  }
+  let t = check_expr(e, s);
+  // Two locals have different groups, so their join has no type here.
+  return lit_open_number_type(t) || places && is_unknown(t);
+}
+
+// lit_composite_place is true for a composite local with an open number part.
+function lit_composite_place(e: ast.Expr, s: Scope): bool {
+  let place = lit_place_type(e, s);
+  return lit_id(place) < 0 && lit_marked(place);
 }
 
 // lit_nested_part is the type that the result of the open generic call e
@@ -60985,6 +61021,16 @@ function lit_part_ids(r: typeref.TypeRef, e: ast.Expr, tp: string, s: Scope, ids
     if !is_unknown(pt) {
       return lit_ref_part_ids(r, pt, tp, ids);
     }
+    let reads = if lit_read_root(e) { lit_read_parts_of(e, true) } else { [] };
+    let joined = ids;
+    for part in reads {
+      let (ok, part_ids) = lit_part_ids(r, part, tp, s, joined);
+      if !ok {
+        return (false, ids);
+      }
+      joined = part_ids;
+    }
+    return (reads.len() > 0, joined);
   }
   if let ast.ExprCall(block) = e {
     if let ast.ExprLambda(vb) = block.callee {
@@ -65498,6 +65544,13 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
   return out;
 }
 
+// lit_walk_read walks the value that a field or an index reads. Its
+// branches of literals join before each of them settles.
+function lit_walk_read(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  let (_, joined, found) = lit_literal_join(e, s, st);
+  return if found { joined } else { lit_arg(e, s, st) };
+}
+
 function lit_index(ix: ast.ExprIndex, s: Scope, st: LitInfer): LitInfer {
   let (seed, ids, at) = lit_tree_at(ix.index, s, st);
   if !seed {
@@ -65571,7 +65624,7 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       return out;
     },
     ast.ExprIndex(ix) => {
-      return lit_index(ix, s, lit_arg(ix.array, s, st));
+      return lit_index(ix, s, lit_walk_read(ix.array, s, st));
     },
     ast.ExprSlice(sx) => {
       let out2 = lit_arg(sx.array, s, st);
@@ -65584,8 +65637,7 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       return out2;
     },
     ast.ExprFieldAccess(fa) => {
-      let (_, joined, found) = lit_literal_join(fa.obj, s, st);
-      return if found { joined } else { lit_arg(fa.obj, s, st) };
+      return lit_walk_read(fa.obj, s, st);
     },
     ast.ExprMapLit(ml) => {
       let out3 = st;

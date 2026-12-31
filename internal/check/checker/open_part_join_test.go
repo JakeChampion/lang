@@ -41,12 +41,14 @@ function main(): i32 { `
 func TestWideLiteralWidensAnOpenCompositeLocalBesideIt(t *testing.T) {
 	const head = `function two[T](x: T, y: T): T { return y; }
 function take(o: Option[i32]): i32 { return 0; }
+function (o: Option[T]) or_give(d: T): T { return match o { Some(v) => v, None => d }; }
 function main(): i32 { `
 	for _, c := range []struct{ stmt, code string }{
 		{`let t = [3]; let n: i64 = two(t, [5000000000])[0];`, ""},
 		{`let t = [3]; let n: i64 = [t, [5000000000]][1][0];`, ""},
 		{`let t = (3, 1); let n: i64 = two((5000000000, 1), t).0;`, ""},
 		{`let t = Some(3); match two(t, Some(5000000000)) { Some(x) => { let n: i64 = x; }, None => {} }`, ""},
+		{`let t = Some(3); let n: i64 = (if true { t } else { Some(5000000000) }).or_give(1);`, ""},
 		{`let t: Option[i32] = Some(3); let u = two(t, Some(5000000000));`, "E047"},
 		{`let t = Some(3); let n = take(t); let u = two(t, Some(5000000000));`, "E047"},
 		{`let t = Some(3); let u = two(t, Some(5000000000)); let n = take(t);`, "E038"},
