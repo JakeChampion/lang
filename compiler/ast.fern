@@ -1417,3 +1417,37 @@ pub function registered_resources(mod: Module): ResourceDecl[] {
   }
   out
 }
+
+// The mark of a runtime function that only direct calls reach. Without it, a
+// name that starts with "__" may be called by name from emitted text.
+pub const DIRECT_MARK: string = "direct";
+
+// Whether code outside the program names the function: an export, or an
+// `@interrupt` handler, which the vector table calls.
+pub function named_outside(mod: Module, name: string): bool {
+  for x in mod.exports {
+    if x.func_name == name {
+      return true;
+    }
+  }
+  for m in mod.marks {
+    if (m.attr == "interrupt" || m.attr == "early" || m.attr == "secondary") && m.func_name == name {
+      return true;
+    }
+  }
+  false
+}
+
+pub function reached_directly(mod: Module, name: string): bool {
+  for m in mod.marks {
+    if m.attr == DIRECT_MARK && m.func_name == name {
+      return true;
+    }
+  }
+  false
+}
+
+// An async export is named outside too: its lift wrapper calls it.
+pub function decl_named_outside(mod: Module, fd: FuncDecl): bool {
+  fd.async && fd.import_iface == "" || named_outside(mod, fd.name)
+}
