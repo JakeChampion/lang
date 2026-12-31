@@ -297,14 +297,15 @@ func TestSelfHostGenericValueBlocksCheckInLinearTime(t *testing.T) {
 	cli := e2eharness.SelfHostCLI(t)
 	stdlib := e2eharness.SelfHostStdlibRoot(t)
 	src := filepath.Join(t.TempDir(), "blocks.fern")
-	for _, tc := range []struct{ name, block string }{
-		{"if", "if x > 1 { same(%d) } else { same(2) }"},
-		{"match", "match x { 1 => same(%d), _ => same(2) }"},
+	for _, tc := range []struct{ name, first, block string }{
+		{"if", "x", "if x > 1 { same(%d) } else { same(2) }"},
+		{"match", "x", "match x { 1 => same(%d), _ => same(2) }"},
+		{"tuple", "(x, 1)", "(if x > 1 { same(%d) } else { same(2) }, 1)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base, short, long, over := growthTimes(limit, func(i int) time.Duration {
 				var b strings.Builder
-				b.WriteString("function same[T](a: T): T { return a; }\nfunction main(): i32 {\n  let x: u64 = 5;\n  let xs = [x")
+				b.WriteString("function same[T](a: T): T { return a; }\nfunction main(): i32 {\n  let x: u64 = 5;\n  let xs = [" + tc.first)
 				for i := range []int{0, blocks, 4 * blocks}[i] {
 					fmt.Fprintf(&b, ",\n    "+tc.block, i)
 				}
