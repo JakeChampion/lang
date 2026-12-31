@@ -107,7 +107,7 @@ pub function scan(ctx: usize, r: Option[ble.Radio], on: bool): bool {
     return false;
   };
   if on {
-    return ble.scan(ctx, radio, wanted(), ble.SCAN_LOW_LATENCY);
+    return ble.scan(ctx, radio, wanted(), ble.LowLatency);
   }
   ble.stop_scan(ctx, radio);
   true

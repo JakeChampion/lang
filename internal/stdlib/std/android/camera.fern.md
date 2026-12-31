@@ -44,6 +44,7 @@ The callbacks of the camera run on threads of the camera. While the loop thread 
 ```fern
 <<module introduction>>=
 // This module reads the frames of a camera of the phone.
+import "core/cmp";
 import "std/android";
 import "std/android/draw";
 ```
@@ -191,11 +192,19 @@ The callbacks get the address of a block of 8 bytes: the write end of the pipe, 
 
 ```fern
 <<frames>>=
-pub const FRONT: i32 = 0;
+// The direction that a camera looks in. `External` is a camera that is not
+// a part of the phone.
+@derive(cmp.Eq)
+pub enum Facing { Front, Back, External }
 
-pub const BACK: i32 = 1;
-
-pub const EXTERNAL: i32 = 2;
+// The ACAMERA_LENS_FACING_ value of `f`.
+function facing_code(f: Facing): i32 {
+  match f {
+    Front => 0,
+    Back => 1,
+    External => 2,
+  }
+}
 
 pub struct Frame { width: i32, height: i32, ns: i64, y: u8[], u: u8[], v: u8[] }
 
@@ -475,7 +484,7 @@ function turn_of(manager: usize, id: usize): i32 {
   }
 }
 
-// The direction of the camera `id`, or -1.
+// The ACAMERA_LENS_FACING_ value of the camera `id`, or -1.
 function facing_of(manager: usize, id: usize): i32 {
   unsafe {
     let meta = facts(manager, id);
@@ -567,13 +576,14 @@ function lens_of(manager: usize, id: usize): Lens {
 
 // The ID of the first camera of `manager` that looks in the direction
 // `facing`, in the list `list`, or 0.
-function find(manager: usize, list: usize, facing: i32): usize {
+function find(manager: usize, list: usize, facing: Facing): usize {
   unsafe {
     let n: i32 = __load_i32(list);
     let ids: usize = __load_ptr(list + 8 as usize);
+    let wanted = facing_code(facing);
     for i in 0..n {
       let id: usize = __load_ptr(ids + (i * 8) as usize);
-      if facing_of(manager, id) == facing {
+      if facing_of(manager, id) == wanted {
         return id;
       }
     }
@@ -584,7 +594,7 @@ function find(manager: usize, list: usize, facing: i32): usize {
 // What `read` gives for the manager and the ID of the first camera that
 // looks in the direction `facing`. It is `none` when the phone has no such
 // camera.
-function of_camera[T](facing: i32, none: T, read: (usize, usize) => T): T {
+function of_camera[T](facing: Facing, none: T, read: (usize, usize) => T): T {
   let out = none;
   unsafe {
     let manager: usize = c_manager_create();
@@ -607,7 +617,7 @@ function of_camera[T](facing: i32, none: T, read: (usize, usize) => T): T {
 // The sizes of the YUV frames of the first camera that looks in the
 // direction `facing`, as pairs of width and height. It is empty when the
 // phone has no such camera.
-pub function sizes(facing: i32): (i32, i32)[] {
+pub function sizes(facing: Facing): (i32, i32)[] {
   let none: i32[] = [];
   let flat = of_camera(facing, none, (manager: usize, id: usize): i32[] => sizes_of(manager, id));
   let out: (i32, i32)[] = [];
@@ -622,18 +632,18 @@ pub function sizes(facing: i32): (i32, i32)[] {
 // The clockwise turn in degrees that shows a frame of the first camera that
 // looks in the direction `facing` upright, on a phone in its usual
 // position. It is 0 when the phone has no such camera.
-pub function orientation(facing: i32): i32 {
+pub function orientation(facing: Facing): i32 {
   of_camera(facing, 0, (manager: usize, id: usize): i32 => turn_of(manager, id))
 }
 
 // What the lens and the sensor of the first camera that looks in the
 // direction `facing` can do. A phone with no such camera gives a lens with
 // no torch, no focus and no zoom.
-pub function lens(facing: i32): Lens {
+pub function lens(facing: Facing): Lens {
   of_camera(facing, no_lens(), (manager: usize, id: usize): Lens => lens_of(manager, id))
 }
 
-pub function has(facing: i32): bool {
+pub function has(facing: Facing): bool {
   sizes(facing).len() > 0
 }
 
@@ -658,7 +668,7 @@ function callbacks(block: usize): () {
   }
 }
 
-pub function start(ctx: usize, facing: i32, width: i32, height: i32): Option[Camera] {
+pub function start(ctx: usize, facing: Facing, width: i32, height: i32): Option[Camera] {
   if !allowed(ctx) {
     return None;
   }

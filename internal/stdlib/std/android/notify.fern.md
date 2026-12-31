@@ -36,6 +36,7 @@ Call each function on the loop thread, with the context that `launch.start` gave
 ```fern
 <<module introduction>>=
 // This module shows the notifications of an app.
+import "core/cmp";
 import "std/android";
 import "std/jni";
 import "std/android/notify/bindings";
@@ -48,15 +49,20 @@ import "std/result";
 <<notes>>=
 // The importance of a channel: no icon in the status bar, no sound, the
 // default sound, and a pop-up with the sound.
-pub const MIN: i32 = 1;
+@derive(cmp.Eq)
+pub enum Importance { Min, Low, Default, High }
 
-pub const LOW: i32 = 2;
+// The IMPORTANCE_ value of `NotificationManager` for `i`.
+function importance_code(i: Importance): i32 {
+  match i {
+    Min => 1,
+    Low => 2,
+    Default => 3,
+    High => 4,
+  }
+}
 
-pub const DEFAULT: i32 = 3;
-
-pub const HIGH: i32 = 4;
-
-pub struct Channel { id: string, name: string, importance: i32 }
+pub struct Channel { id: string, name: string, importance: Importance }
 
 // A notification. `icon` is the resource ID of a drawable for the status
 // bar, or 0 for the icon of information of the system. `action` is the
@@ -102,7 +108,7 @@ function create_channel(e: jni.Env, obj: bindings.Context, channel: Channel): Re
   let c = bindings.notification_channel_class(e)?;
   defer c.release(e);
   let name = jni.checked_string(e, channel.name)?;
-  let made = c.new(e, channel.id, jni.Object { ref: name.ref }, channel.importance)?;
+  let made = c.new(e, channel.id, jni.Object { ref: name.ref }, importance_code(channel.importance))?;
   let m = bindings.notification_manager_class(e)?;
   defer m.release(e);
   m.create_notification_channel(e, service, made)

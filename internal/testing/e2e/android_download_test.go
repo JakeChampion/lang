@@ -16,7 +16,14 @@ pub function start_one(ctx: usize): i64 {
 pub function start_wifi(ctx: usize): i64 {
   return download.start_with_network(ctx, "https://den.example/file", [], "file", "Film", true);
 }
-pub function status_of(ctx: usize, id: i64): i32 { return download.progress(ctx, id).status; }
+pub function status_of(ctx: usize, id: i64): i32 { return download.progress(ctx, id).status.code(); }
+// Each status keeps its number, and a number with no name is Gone.
+pub function codes(): i32 {
+  for code in [0, 1, 2, 4, 8, 16] {
+    if (download.status_of(code).code() != code) { return code + 1; }
+  }
+  return if (download.status_of(3) == download.Gone && download.status_of(-1) == download.Gone) { 0 } else { 99 };
+}
 pub function done_of(ctx: usize, id: i64): i64 { return download.progress(ctx, id).done; }
 pub function total_of(ctx: usize, id: i64): i64 { return download.progress(ctx, id).total; }
 pub function remove_one(ctx: usize, id: i64): () { download.remove(ctx, id); }
@@ -186,6 +193,8 @@ int main(int argc, char **argv) {
   require(has("class android/app/DownloadManager$Query;") && has("setFilterById(") && has("moveToFirst();") && has("getColumnIndex('status');getInt(1);"), "the query of one id");
   require(done_of((uintptr_t)ctx, 42) == 1000 && total_of((uintptr_t)ctx, 42) == 4000 && closes == 3, "the bytes that came and the size");
 
+  int32_t (*codes)(void) = dlsym(lib, "codes");
+  require(codes && codes() == 0, "the number of each status");
   rows = 0;
   require(status_of((uintptr_t)ctx, 7) == 0 && total_of((uintptr_t)ctx, 7) == -1 && frames == 0, "an id with no row is gone");
   rows = 2;
@@ -201,5 +210,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "start_one,start_wifi,status_of,done_of,total_of,remove_one,dir_is", check)
+	androidJNIMockCheck(t, src, "start_one,start_wifi,status_of,done_of,total_of,remove_one,dir_is,codes", check)
 }

@@ -23,9 +23,18 @@ pub function central(ctx: usize): i32 {
   return done;
 }
 
+pub function scan_with(ctx: usize, k: i32): i32 {
+  let Some(r) = ble.open(ctx) else { return 0; };
+  let modes: ble.ScanMode[] = [ble.LowPower, ble.Balanced, ble.LowLatency];
+  let on = ble.scan(ctx, r, [HEART], modes[k]);
+  ble.stop_scan(ctx, r);
+  ble.shut(ctx, r);
+  return if (on) { 1 } else { 0 };
+}
+
 function operations(ctx: usize, r: ble.Radio): i32 {
   if (!ble.enabled(ctx, r)) { return 2; }
-  if (!ble.scan(ctx, r, [HEART, BATTERY], ble.SCAN_LOW_LATENCY)) { return 3; }
+  if (!ble.scan(ctx, r, [HEART, BATTERY], ble.LowLatency)) { return 3; }
   ble.stop_scan(ctx, r);
   let Some(l) = ble.connect(ctx, r, "02:00:00:00:00:01", false) else { return 4; };
   let done = link(ctx, l);
@@ -133,6 +142,7 @@ enum { ACTIVITY=100, MANAGER, ADAPTER, SCANNER, LOADER, SCAN_CLASS, GATT_CLASS, 
   EXCEPTION, DESCRIPTORS };
 enum { LIST_CLASS=500, FILTER_BUILDER_CLASS, SETTINGS_BUILDER_CLASS, PARCEL_UUID_CLASS, STRINGS=1000 };
 
+static int scan_mode = 2;
 static char log_[16384];
 static char *names[200];
 static char *strings[200];
@@ -201,7 +211,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uintptr_
   if (is(name, "newInstance")) { assert(obj == SCAN_CLASS || obj == GATT_CLASS); return obj == SCAN_CLASS ? ON_SCAN : ON_GATT; }
   if (is(name, "getBluetoothLeScanner")) { assert(obj == ADAPTER); return bluetooth_off ? 0 : SCANNER; }
   if (is(name, "setServiceUuid")) { assert(obj == FILTER_BUILDER && args[0] == PARCEL_UUID); return obj; }
-  if (is(name, "setScanMode")) { assert(obj == SETTINGS_BUILDER && args[0] == 2); return obj; }
+  if (is(name, "setScanMode")) { assert(obj == SETTINGS_BUILDER && args[0] == (uintptr_t)scan_mode); return obj; }
   if (is(name, "build")) return obj == FILTER_BUILDER ? FILTER : SETTINGS;
   if (is(name, "getRemoteDevice")) { assert(obj == ADAPTER); if (bad_address) { pending = 1; return 0; } return DEVICE; }
   if (is(name, "connectGatt")) { assert(obj == DEVICE && args[0] == ACTIVITY && args[1] == 0 && args[2] == ON_GATT && args[3] == 2); return GATT; }
@@ -429,10 +439,13 @@ int main(int argc, char **argv) {
   require(written_n == 2 && written[0] == 1 && written[1] == 0, "a characteristic that notifies gets the value 01 00 in its CCCD");
   require(has("connect@116;") && has("disconnect@116;") && has("close@116;"), "reconnect, disconnect and close");
   clean("the central role");
+  int (*scan_with)(uintptr_t, int) = symbol("scan_with");
+  for (scan_mode = 0; scan_mode < 3; scan_mode++) require(scan_with((uintptr_t)ctx, scan_mode) == 1, "the number of each scan mode");
+  clean("the scan modes");
 
   callbacks((uintptr_t)&env);
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "central,codec", check)
+	androidJNIMockCheck(t, src, "central,codec,scan_with", check)
 }

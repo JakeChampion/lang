@@ -30,7 +30,7 @@ function app_main(ctx: usize): usize {
 
 function central(ctx: usize, r: ble.Radio): () {
   let on = ble.enabled(ctx, r);
-  let scanning = ble.scan(ctx, r, [], ble.SCAN_LOW_LATENCY);
+  let scanning = ble.scan(ctx, r, [], ble.LowLatency);
   log.warn("bletest: enabled " + on.to_string() + " scan " + scanning.to_string());
   ble.stop_scan(ctx, r);
   match ble.connect(ctx, r, NOBODY, false) {
