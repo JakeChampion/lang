@@ -1,0 +1,39 @@
+import "core/map";
+
+function main(): i32 {
+  let n = 300;
+  let m: Map[(string, i32), i32] = map_new(16);
+  let a: Map[i32[], i32] = map_new(16);
+  let w: Map[(i64, bool, (i32, string)), i32] = map_new(16);
+  let ss: Map[string[], i32] = map_new(16);
+  for i in 0..n {
+    let s = "";
+    for j in 0..9 {
+      s = s + (if (i >> j & 1) == 1 { "BB" } else { "Aa" });
+    }
+    m = m.insert((s, 1), i);
+    a = a.insert([i, 0 - 31 * i], i);
+    w = w.insert((i as i64 << 32 as i64, i % 2 == 0, (i, s)), i);
+    ss = ss.insert([s, "x"], i);
+  }
+  print(m.len());
+  print(a.len());
+  print(w.len());
+  print(ss.len());
+  print(m.get_or(("AaAaAaAaAaAaAaAaAa", 1), -1));
+  print(m.get_or(("AaAaAaAaAaAaAaAaAa", 2), -1));
+  print(a.get_or([3, -93], -1));
+  print(a.get_or([3, -92], -1));
+  print(a.get_or([3], -1));
+  print(w.get_or((3 as i64 << 32 as i64, false, (3, "BBBBAaAaAaAaAaAaAa")), -1));
+  print(w.get_or((3 as i64 << 32 as i64, true, (3, "BBBBAaAaAaAaAaAaAa")), -1));
+  print(w.get_or((3 as i64, false, (3, "BBBBAaAaAaAaAaAaAa")), -1));
+  print(ss.get_or(["BBAaAaAaAaAaAaAaAa", "x"], -1));
+  print(ss.get_or(["BBAaAaAaAaAaAaAaAa"], -1));
+  let sum = 0;
+  for i in 0..n {
+    sum += a.get_or([i, 0 - 31 * i], 0);
+  }
+  print(sum);
+  0
+}

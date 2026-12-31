@@ -6,14 +6,23 @@ import "./typeinfo";
 import "./util";
 
 pub function module(keys: typeinfo.Type[]): ast.Module {
-  let templates = rtmodule.template("__fern_key_eq __fern_key_hash", [], []);
+  let templates = rtmodule.template("__fern_key_eq __fern_key_hash __fern_key_seed_i32 __fern_key_seed_i64 __fern_key_str", [], []);
   let funcs: ast.FuncDecl[] = [];
+  for kernel in templates.funcs {
+    if !prototype_name(kernel.name) {
+      funcs = funcs.append(kernel);
+    }
+  }
   for key in keys {
     for prototype in templates.funcs {
+      if !prototype_name(prototype.name) {
+        continue;
+      }
       let eq = prototype.name == "__fern_key_eq";
       let params: ast.ParamDecl[] = [];
       for param in prototype.params {
-        params = params.append(ast.ParamDecl { ...param, type_name: typeinfo.spelling(key), line: 0, col: 0 });
+        let type_name = if param.name == "h" { param.type_name } else { typeinfo.spelling(key) };
+        params = params.append(ast.ParamDecl { ...param, type_name: type_name, line: 0, col: 0 });
       }
       let body = if eq { eq_body(key) } else { hash_body(key) };
       let kind = if eq { "eq" } else { "hash" };
@@ -21,6 +30,10 @@ pub function module(keys: typeinfo.Type[]): ast.Module {
     }
   }
   ast.Module { ...templates, funcs: funcs }
+}
+
+function prototype_name(name: string): bool {
+  name == "__fern_key_eq" || name == "__fern_key_hash"
 }
 
 function number(n: i32): ast.Expr {
@@ -77,66 +90,38 @@ function eq_body(key: typeinfo.Type): ast.Stmt[] {
   [astbuild.s_return(result)]
 }
 
-function multiplied_hash(): ast.Expr {
-  astbuild.e_binary(ast.MulOp, ident("h"), number(31))
+// The hash of one part is the seed of the next part.
+function seeded(kernel: string, value: ast.Expr): ast.Stmt {
+  astbuild.s_assign("h", astbuild.e_call(ident(kernel), [value, ident("h")]))
 }
 
-function add_hash(value: ast.Expr): ast.Stmt {
-  astbuild.s_assign("h", astbuild.e_binary(ast.AddOp, multiplied_hash(), value))
-}
-
-function hash_element(ty: typeinfo.Type, value: ast.Expr, suffix: string): ast.Stmt[] {
+function hash_element(ty: typeinfo.Type, value: ast.Expr): ast.Stmt {
   if ssasem.structural_map_key(ty) {
-    return [add_hash(astbuild.e_call(ident(ssasem.keyed_map_key_fn(ty, "hash")), [value]))];
+    return astbuild.s_assign("h", astbuild.e_call(ident(ssasem.keyed_map_key_fn(ty, "hash")), [value, ident("h")]));
   }
   if ssasem.is_string(ty) {
-    let index = "j" + suffix;
-    return [
-      astbuild.s_assign("h", multiplied_hash()),
-      astbuild.s_var(index, "i32", number(0)),
-      astbuild.s_while(astbuild.e_binary(ast.LtOp, ident(index), length(value)), [
-        add_hash(astbuild.e_cast("i32", indexed(value, index))),
-        increment(index),
-      ]),
-    ];
-  }
-  if ssasem.is_bool(ty) {
-    return [astbuild.s_assign("h", multiplied_hash()), astbuild.s_if(value, [increment("h")], [])];
+    return seeded("__fern_key_str", value);
   }
   if ssasem.is_wide(ty) {
-    let high = astbuild.e_binary(ast.ShrOp, astbuild.e_cast("i64", value), astbuild.e_cast("i64", number(32)));
-    return [add_hash(astbuild.e_cast("i32", value)), add_hash(astbuild.e_cast("i32", high))];
+    return seeded("__fern_key_seed_i64", astbuild.e_cast("i64", value));
   }
-  [add_hash(astbuild.e_cast("i32", value))]
-}
-
-function hash_shift(n: i32): ast.Expr {
-  astbuild.e_cast("i32", astbuild.e_binary(ast.ShrOp, astbuild.e_cast("u32", ident("h")), astbuild.e_cast("u32", number(n))))
-}
-
-function hash_mix(): ast.Stmt[] {
-  [
-    astbuild.s_assign("h", astbuild.e_binary(ast.BitXorOp, ident("h"), number(61))),
-    astbuild.s_assign("h", astbuild.e_binary(ast.BitXorOp, ident("h"), hash_shift(16))),
-    astbuild.s_assign("h", astbuild.e_binary(ast.AddOp, ident("h"), astbuild.e_binary(ast.ShlOp, ident("h"), number(3)))),
-    astbuild.s_assign("h", astbuild.e_binary(ast.BitXorOp, ident("h"), hash_shift(4))),
-    astbuild.s_assign("h", astbuild.e_binary(ast.MulOp, ident("h"), number(668265261))),
-    astbuild.s_assign("h", astbuild.e_binary(ast.BitXorOp, ident("h"), hash_shift(15))),
-  ]
+  if ssasem.is_bool(ty) {
+    return astbuild.s_if(value, [seeded("__fern_key_seed_i32", number(1))], [seeded("__fern_key_seed_i32", number(0))]);
+  }
+  seeded("__fern_key_seed_i32", astbuild.e_cast("i32", value))
 }
 
 function hash_body(key: typeinfo.Type): ast.Stmt[] {
-  let body = [astbuild.s_var("h", "i32", number(17))];
+  let body: ast.Stmt[] = [];
   if let typeinfo.TypeArray(arr) = key {
-    let step = hash_element(arr.elem, indexed(ident("a"), "i"), "e");
+    body = body.append(seeded("__fern_key_seed_i32", length(ident("a"))));
     body = body.append(astbuild.s_var("i", "i32", number(0)));
-    body = body.append(astbuild.s_while(astbuild.e_binary(ast.LtOp, ident("i"), length(ident("a"))), step.append(increment("i"))));
+    body = body.append(astbuild.s_while(astbuild.e_binary(ast.LtOp, ident("i"), length(ident("a"))), [hash_element(arr.elem, indexed(ident("a"), "i")), increment("i")]));
   }
   if let typeinfo.TypeTuple(tup) = key {
     for i in 0..tup.elements.len() {
-      let field = util.i32_to_string(i);
-      body = util.append_all(body, hash_element(tup.elements[i], astbuild.e_field_access(ident("a"), field), "e" + field));
+      body = body.append(hash_element(tup.elements[i], astbuild.e_field_access(ident("a"), util.i32_to_string(i))));
     }
   }
-  util.append_all(body, hash_mix()).append(astbuild.s_return(ident("h")))
+  body.append(astbuild.s_return(ident("h")))
 }
