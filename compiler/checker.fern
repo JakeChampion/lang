@@ -51545,6 +51545,10 @@ function settle_struct_lit_wide(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Ex
   if is_float(t) {
     return settle_float_part(e, t);
   }
+  // A literal at i32 stays open, so a later use can still give it a width.
+  if is_integer(t) && !type_eq(t, typeinfo.t_i32()) && int_literal_tree(e) {
+    return settle_int_side(e, t, s);
+  }
   if let ast.ExprCall(c) = e {
     if ast.is_value_block(c) {
       return map_block_values(e, "", (tail: ast.Expr) => settle_at(if !is_primitive_type(t) && lit_composite_read_parts(tail).len() > 0 { tail } else { lit_settle_part_arg(tail, t) }, t, s)).unwrap_or(e);
