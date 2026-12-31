@@ -38,6 +38,7 @@ import "./semversion";
 import "./semwrites";
 import "./byteconst";
 import "./seminline";
+import "./sempair";
 import "./semspecial";
 import "./sourcepos";
 import "./semcallmerge";
@@ -71,11 +72,10 @@ pub struct Produced { ok: bool, why: string, func: ssasem.Func, modes: passing.M
 
 pub struct Request { key: string, name: string, binding: ssasem.Binding }
 
-// `laid` holds the records whose fields of scalar records and Options are laid
-// out as their parts, as `records` now has them.
+// `records` and `enums` have the fields that sempair laid out as their parts.
 // instance_contracts: each instance's contract, its declaration's with the
 // request's binding. The table holds the declarations only.
-pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], laid: semrecords.Record[], instance_contracts: ssasem.Contract[], builtins: Builtins }
+pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], instance_contracts: ssasem.Contract[], builtins: Builtins }
 
 struct Exit { block: i32, env: i32[] }
 
@@ -7693,16 +7693,6 @@ function packed_name(): string {
   "$packed"
 }
 
-// The narrow fields of the variant share one word of its box.
-pub function shares_word(v: semrecords.Variant): bool {
-  for fl in v.fields {
-    if fl.name == packed_name() {
-      return true;
-    }
-  }
-  false
-}
-
 function held_fields(declared: semrecords.Field[], p: Packing): semrecords.Field[] {
   if p.word < 0 {
     return declared;
@@ -10952,7 +10942,7 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     instance_contracts = instance_contracts.append(ssasem.Contract { name: anchored.names[h], params: f.params, modes: all[h].modes, result: f.result });
   }
   names = anchored.names;
-  let laid: semrecords.Record[] = [];
+  let laid = sempair.no_layout();
   if verify {
     let sp = specialize_calls(fuse_pipelines(unroll_loops(reach_module(all, names, mod, opts, false), names, opts.passes.range_proofs), names, mod.funcs, opts.array_report, opts.passes), names, table, mod, opts.passes, builtins.names);
     names = sp.names;
@@ -11003,8 +10993,9 @@ function produce_with(mod: ast.Module, verify: bool, opts: BuildOpts, impls: Imp
     }
     i += 1;
   }
-  let records = laid_records(memo.records, laid);
-  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: records, enums: memo.enums, finalizers: finalizers, laid: laid, instance_contracts: instance_contracts, builtins: builtins }
+  let records = sempair.laid_records(memo.records, laid).unwrap_or(memo.records);
+  let enums = sempair.laid_enums(memo.enums, laid).unwrap_or(memo.enums);
+  Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: records, enums: enums, finalizers: finalizers, instance_contracts: instance_contracts, builtins: builtins }
 }
 
 function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.Contract] {
@@ -11017,17 +11008,6 @@ function instance_contract(table: ssasem.Contracts, r: Request): Option[ssasem.C
     return None;
   }
   Some(ssasem.instantiate_named(c, r.binding, r.name))
-}
-
-function laid_records(records: semrecords.Records, laid: semrecords.Record[]): semrecords.Records {
-  let list = records.list;
-  for r in laid {
-    let at = semrecords.find(records, r.ty);
-    if at >= 0 {
-      list = list.with(at, r);
-    }
-  }
-  semrecords.Records { ...records, list: list }
 }
 
 pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
@@ -11163,7 +11143,7 @@ function dyn_dispatchers(own all: Produced[], own names: string[], own contracts
   Dispatched { all: all, names: names, contracts: contracts }
 }
 
-struct Spliced { all: Produced[], spliced: bool[], laid: semrecords.Record[] }
+struct Spliced { all: Produced[], spliced: bool[], laid: sempair.Layout }
 
 // A callee that takes a record parameter as its fields declares the fields.
 struct Flattened { all: Produced[], table: ssasem.Contracts, plan: semflat.Plan }
@@ -11455,7 +11435,7 @@ function merge_pure_calls(all: Produced[], names: string[]): Produced[] {
 
 function inline_leaves(all: Produced[], names: string[], mod: ast.Module, opts: BuildOpts, roots: i32[], lowered: util.NameIndex): Spliced {
   if !opts.passes.inline {
-    return Spliced { all: all, spliced: [], laid: [] };
+    return Spliced { all: all, spliced: [], laid: sempair.no_layout() };
   }
   let funcs: ssasem.Func[] = [];
   let modes: passing.Mode[][] = [];

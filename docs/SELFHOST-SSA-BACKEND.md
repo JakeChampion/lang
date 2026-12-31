@@ -534,7 +534,7 @@ array part keeps the bounds facts of its field: `ssabounds.caller_facts`
 gives each array parameter the length and the bound of the elements that its
 callers give it.
 
-## A record's field laid out as its parts
+## A field laid out as its parts
 
 The same shapes as fields: a record field that is a record of one to four
 scalars, or an Option of one or of a scalar, is laid out inside its record's
@@ -544,6 +544,14 @@ becomes a box of `task, set, timeout$0, timeout$1, timeout$2`, so building it
 builds no Option and no Duration. A construction takes each such operand apart
 the way a call takes an argument apart, on the same driver
 (`sempair.split_calls`), and a read of the field becomes one read per part.
+
+The fields of a variant of an enum get the same layout in the box of the
+variant (`sempair.variant_relays`). `Got(Id, string)` with
+`struct Id { n: i64 }` is one box, as `Got(i64, string)` is. An enum whose
+variants have one field at most can return in the pair words or in an area.
+In such an enum, a payload gets the layout only when it stays one word.
+`TestSelfHostLaidVariants` pins the variants, and an array of records of
+numbers in which one field is such a record.
 
 A field is laid out when every read of it takes it apart: a variant test, a
 payload read, a field read, or handing it to a field laid out the same way.

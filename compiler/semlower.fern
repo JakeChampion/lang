@@ -462,7 +462,7 @@ function inferred_rows(mod: ast.Module, built: semsource.Built, structs: irtable
 function produced_rows(mod: ast.Module, structs: irtables.StructTab, opts: semsource.BuildOpts, lend: bool): Inference {
   let built = with_dyn_drops(semsource.with_analyses(semsource.build_module_with(mod, opts)));
   util.arr_push_cliff_report("sem:built", 0);
-  let records = util.append_all(util.append_all(instance_records(built), laid_decls(structs, built)), packed_decls(structs, built));
+  let records = util.append_all(util.append_all(instance_records(built), laid_decls(structs, built)), relaid_variants(structs, built));
   if records.len() > 0 {
     structs = irtables.struct_tab(irtables.replaced_decls(structs.decls, records), mod.enums);
   }
@@ -524,7 +524,10 @@ function instance_records(built: semsource.Built): ast.StructDecl[] {
 // to stand in for the module's own.
 function laid_decls(structs: irtables.StructTab, built: semsource.Built): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
-  for rec in built.laid {
+  for rec in built.records.list {
+    if rec.declared.len() == 0 {
+      continue;
+    }
     let fields: ast.StructFieldDecl[] = [];
     for fl in rec.fields {
       fields = fields.append(astbuild.bare_field(fl.name, field_spelling(fl.ty)));
@@ -537,16 +540,17 @@ function laid_decls(structs: irtables.StructTab, built: semsource.Built): ast.St
   out
 }
 
-// The declarations of the variants whose narrow fields share one word, to
-// stand in for the module's own at the same index.
-function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.StructDecl[] {
+// The declarations of the variants whose narrow fields share one word, or with
+// a field laid out as its parts, to stand in for the module's own at the same
+// index.
+function relaid_variants(structs: irtables.StructTab, built: semsource.Built): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
   for e in built.enums.list {
     if e.layout != semrecords.OwnVariants {
       continue;
     }
     for v in e.variants {
-      if !semsource.shares_word(v) {
+      if !v.relaid() {
         continue;
       }
       let at = irtables.shape_index(structs, irtables.variant_shape(ssasem.type_key(e.ty), v.name));
