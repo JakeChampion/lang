@@ -3,8 +3,9 @@
 
 
 
+import "std/filesystem";
 function main(): i32 {
-  match (read_file("/dev/null/x")) {
+  match (filesystem.read("/dev/null/x")) {
     Ok(_) => { print("read through a device"); return 1; },
     Err(e) => {
       match (e) {

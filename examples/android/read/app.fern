@@ -5,6 +5,7 @@
 // and the files with that book and with the saved place. The app starts
 // with the last book that a different app sent, or with the book of
 // sample.fern.
+import "std/filesystem";
 import "std/android";
 import "std/android/access";
 import "std/android/clipboard";
@@ -176,7 +177,7 @@ function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
     copy: (words: string): () => copied(ctx, words),
     now: (): i64 => clock.monotonic_nanos() / 1000000i64,
     night: (): bool => android.night_mode(ctx),
-    load: (): string => read_file(android.data_dir(ctx) + PLACE).unwrap_or(""),
+    load: (): string => filesystem.read(android.data_dir(ctx) + PLACE).unwrap_or(""),
     save: (text: string): () => saved(ctx, text),
     finish: (): () => android.finish(ctx),
     patience: PATIENCE,
@@ -218,7 +219,7 @@ function app_main(ctx: usize): usize {
   android.volume_keys(ctx, true);
   let density = android.density(ctx) as f64 / 160.0;
   let ui = text.system(ctx, CONTROLS, WEIGHTS);
-  let first = read_file_bytes(android.data_dir(ctx) + BOOK).unwrap_or(sample.book());
+  let first = filesystem.read_bytes(android.data_dir(ctx) + BOOK).unwrap_or(sample.book());
   let mouth = voice.new(ctx);
   let app = control.new(device(ctx, mouth), ui, book_fonts(ctx), density, first);
   log.info(f"read: text at {control.zoom(app)} percent");

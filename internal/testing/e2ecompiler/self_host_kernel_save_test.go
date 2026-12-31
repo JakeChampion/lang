@@ -120,8 +120,9 @@ function main(): i32 {
 }
 `
 
-const saveReaderSrc = `function main(): i32 {
-  match (read_file("/data/note")) {
+const saveReaderSrc = `import "std/filesystem";
+function main(): i32 {
+  match (filesystem.read("/data/note")) {
     Ok(s) => {
       print("read /data/note: " + s);
       return 0;

@@ -1,6 +1,7 @@
 // Draws each screen of Paper on a frame in memory and checks its parts.
 // With PAPER_UI_PNG set to a directory, it writes each screen there as a
 // PNG file.
+import "std/filesystem";
 import "std/android/draw";
 import "std/android/fonts" as sysfonts;
 import "std/android/testkit";
@@ -21,13 +22,13 @@ pub function fonts(): face.Fonts {
   for w in face.weights() {
     found = found.append(sysfonts.find_in(dir() + "/testfonts", face.FAMILY, w));
   }
-  face.load(found, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  face.load(found, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 // The directory of this file: the tests run from the root of the repository
 // or from this directory.
 function dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/assets/wallpaper.jpg") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/assets/wallpaper.jpg") {
     return "examples/android/paper";
   }
   "."
@@ -35,7 +36,7 @@ function dir(): string {
 
 // The wallpaper of the app at the width `w`.
 pub function wallpaper(w: i32): draw.Image {
-  if let Ok(b) = read_file_bytes(dir() + "/assets/wallpaper.jpg") {
+  if let Ok(b) = filesystem.read_bytes(dir() + "/assets/wallpaper.jpg") {
     return ui.wallpaper(b, w);
   }
   draw.Image { width: 0, height: 0, pixels: [] }

@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "./lib/gnu";
@@ -15,7 +16,7 @@ function help_text(): string {
 }
 
 function login_uid(): Option[i64] {
-  match read_file("/proc/self/loginuid") {
+  match filesystem.read("/proc/self/loginuid") {
     Ok(text) => {
       match pwdb.parse_id(text.trim() + "") {
         Some(uid) => {

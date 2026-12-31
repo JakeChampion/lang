@@ -208,7 +208,7 @@ function mono_ms(): i64 {
 }
 
 function read_text(path: string): string {
-  if let Ok(b) = read_file_bytes(path) {
+  if let Ok(b) = filesystem.read_bytes(path) {
     return unsafe { string_from_bytes_unchecked(b) };
   }
   ""
@@ -267,7 +267,7 @@ function cached_all(dir: string, rs: plex.Request[]): plex.Reply[] {
     let path = dir + "/" + plex.cache_name(r.url);
     let kept: u8[] = [];
     if made {
-      if let Ok(b) = read_file_bytes(path) {
+      if let Ok(b) = filesystem.read_bytes(path) {
         kept = b;
       }
     }

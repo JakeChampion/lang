@@ -474,7 +474,7 @@ function join2(a: string, b: string): string {
 @noinline
 function build(how: string, n: i32): string {
   if (how == "file") {
-    match (read_file("KEYFILE")) {
+    match (filesystem.read("KEYFILE")) {
       Ok(s) => { return s; },
       Err(e) => { return ""; },
     }
@@ -534,7 +534,7 @@ function main(): i32 {
   let n: i32 = 54 + args().len();
   if (mode == "mapped") {
     let m = mapped();
-    match (read_file("KEYFILE")) {
+    match (filesystem.read("KEYFILE")) {
       Ok(s) => { print((m == 56 && s == "A".repeat(56)).to_string()); },
       Err(e) => { print("false"); },
     }

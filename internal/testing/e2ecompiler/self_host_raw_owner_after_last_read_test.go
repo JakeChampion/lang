@@ -19,12 +19,12 @@ func rawOwnerProbeSrc(work string, groups int) string {
 `, work, n, child)
 	}
 	for n := 1; n <= 80; n++ {
-		fmt.Fprintf(&sb, `    match (read_file_bytes("%[1]s/f%[2]d")) { Ok(b) => { if (b.len() != %[2]d) { eprint("f%[2]d: length\n"); bad = bad + 1; } let i: i32 = 0; while (i < b.len()) { if ((b[i] as i32) != 65 + (i %% 26)) { eprint("f%[2]d: byte\n"); bad = bad + 1; i = b.len(); } i = i + 1; } }, Err(e) => { return 10; } }
+		fmt.Fprintf(&sb, `    match (filesystem.read_bytes("%[1]s/f%[2]d")) { Ok(b) => { if (b.len() != %[2]d) { eprint("f%[2]d: length\n"); bad = bad + 1; } let i: i32 = 0; while (i < b.len()) { if ((b[i] as i32) != 65 + (i %% 26)) { eprint("f%[2]d: byte\n"); bad = bad + 1; i = b.len(); } i = i + 1; } }, Err(e) => { return 10; } }
 `, work, n)
 	}
 	for n := 1; n <= 40; n++ {
 		p := work + "/" + strings.Repeat("m", n)
-		for _, call := range []string{"read_file", "filesystem.reader", "filesystem.remove"} {
+		for _, call := range []string{"filesystem.read", "filesystem.reader", "filesystem.remove"} {
 			fmt.Fprintf(&sb, `    match (%[3]s("%[1]s")) { Ok(_) => { return 11; }, Err(e) => { match (e) { NotFound(p) => { if (p != "%[1]s") { eprint("%[3]s %[2]d: " + p + "\n"); bad = bad + 1; } }, _ => { return 12; } } } }
 `, p, n, call)
 		}

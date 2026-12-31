@@ -41,7 +41,7 @@ function test_temp_file_round_trip(): test.TestOutcome {
         }
       }
       let got = "";
-      match read_file(path) {
+      match filesystem.read(path) {
         Ok(text) => {
           got = text;
         },

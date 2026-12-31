@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/component_blocks" as blocks;
 import "std/binary";
 import "std/hex";
@@ -11,7 +12,7 @@ function name(error: blocks.BlockError): string {
 }
 
 function emit(path: string): i32 {
-  let Ok(data) = read_file_bytes(path) else {
+  let Ok(data) = filesystem.read_bytes(path) else {
     return 2;
   };
   if data.len() < 30 || data[28] > 1 {

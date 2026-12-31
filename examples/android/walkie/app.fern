@@ -6,6 +6,7 @@
 //
 // `node` holds the logic. This file does its input and output: the socket,
 // the microphone, the speaker, the touches and the screen.
+import "std/filesystem";
 import "std/android";
 import "std/android/launch";
 import "std/android/ui/app";
@@ -224,7 +225,7 @@ function load_mode(dir: string): modes.Mode {
   if dir.len() == 0 {
     return modes.Automatic;
   }
-  let Ok(b) = read_file_bytes(dir + "/mode") else {
+  let Ok(b) = filesystem.read_bytes(dir + "/mode") else {
     return modes.Automatic;
   };
   modes.of_bytes(b)
@@ -235,7 +236,7 @@ function load_server(dir: string): string {
   if dir.len() == 0 {
     return "";
   }
-  let Ok(b) = read_file_bytes(dir + "/server") else {
+  let Ok(b) = filesystem.read_bytes(dir + "/server") else {
     return "";
   };
   let name: string = unsafe { string_from_bytes_unchecked(b) };

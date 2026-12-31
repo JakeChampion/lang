@@ -2,6 +2,7 @@
 // and a row for each response. The tool writes the file format of SQLite 3
 // itself. It makes a new file, or adds the rows to a file that holds only
 // the table `oha`, such as a file that oha or the tool wrote before.
+import "std/filesystem";
 import "std/array";
 import "std/result";
 import "std/string";
@@ -31,14 +32,14 @@ pub enum Value { VNull, VInt(i64), VReal(f64), VText(string) }
 // the count of rows that it added.
 pub function store(path: string, rows: Row[]): Result[i64, string] {
   for journal in ["-wal", "-journal"] {
-    if let Ok(log) = read_file_bytes(path + journal) {
+    if let Ok(log) = filesystem.read_bytes(path + journal) {
       if log.len() > 0 {
         return Err(f"--db-url {path}: the file has a {journal.drop(1)} file, so the tool cannot add to it");
       }
     }
   }
   let before: Row[] = [];
-  if let Ok(data) = read_file_bytes(path) {
+  if let Ok(data) = filesystem.read_bytes(path) {
     if data.len() > 0 {
       match read_rows(data) {
         Ok(found) => {

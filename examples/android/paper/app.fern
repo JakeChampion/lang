@@ -6,6 +6,7 @@
 // which hears the home key, a task for the UI thread that sets the system
 // bars, the notification listener of the notification filter, and the
 // accessibility service that presses "Force stop" for the user.
+import "std/filesystem";
 import "std/android";
 import "std/android/launch";
 import "std/android/access";
@@ -574,7 +575,7 @@ function files_dir_of(e: jni.Env, j: bindings.Classes, context: usize): string {
 }
 
 function read_text(path: string): string {
-  if let Ok(b) = read_file_bytes(path) {
+  if let Ok(b) = filesystem.read_bytes(path) {
     return unsafe { string_from_bytes_unchecked(b) };
   }
   ""
@@ -1096,7 +1097,7 @@ function asset_bytes(ctx: usize, name: string): u8[] {
 }
 
 function file_bytes(path: string): u8[] {
-  if let Ok(b) = read_file_bytes(path) {
+  if let Ok(b) = filesystem.read_bytes(path) {
     return b;
   }
   log.info("paper: no font file " + path);

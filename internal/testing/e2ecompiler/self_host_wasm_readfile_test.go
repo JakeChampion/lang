@@ -7,7 +7,8 @@ import (
 	"testing"
 )
 
-const readFileLargeSrc = `import "std/string";
+const readFileLargeSrc = `import "std/filesystem";
+import "std/string";
 
 function main(): i32 {
     let a: string = "y".repeat(65530);
@@ -15,7 +16,7 @@ function main(): i32 {
     let b: string = "z".repeat(100);
     a = "";
     c = "";
-    match (read_file("big.txt")) {
+    match (filesystem.read("big.txt")) {
         Ok(s) => {
             if (s.len() != 1500000) { return 1; }
             let k: i32 = 0;

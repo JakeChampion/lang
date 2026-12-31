@@ -2,6 +2,7 @@
 // `md [OPTIONS] [FILE...]`. It reads the files one after the other, or stdin
 // when there is none, and writes the document in the format of `--to`. The
 // HTML goes to stdout a part at a time.
+import "std/filesystem";
 import "core/error";
 import "std/io";
 import "std/io_buffered";
@@ -222,13 +223,13 @@ function read_input(files: string[]): Result[u8[], string] {
     }
   }
   if files.len() == 1 {
-    if let Ok(b) = read_file_bytes(files[0]) {
+    if let Ok(b) = filesystem.read_bytes(files[0]) {
       return Ok(b);
     }
   }
   let all = buf_new(4096);
   for f in files {
-    match read_file_bytes(f) {
+    match filesystem.read_bytes(f) {
       Ok(b) => {
         buf_push_bytes_range(all, b, 0, b.len());
       },

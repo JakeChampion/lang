@@ -4,6 +4,7 @@
 // tests have two phones: the reader tab of one phone reads the card of the
 // other phone. The tests of the write tab give the app the signals of a
 // tag.
+import "std/filesystem";
 import "std/android";
 import "std/android/draw";
 import "std/android/fonts";
@@ -24,7 +25,7 @@ import "./writer";
 // The directory of the Roboto files of the Paper tests: the tests run from
 // the root of the repository or from the directory of this file.
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -36,7 +37,7 @@ function test_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 const NUMBER: u8[] = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0];

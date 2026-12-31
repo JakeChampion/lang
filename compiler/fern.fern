@@ -318,7 +318,7 @@ function read_source_file(path: string, stdin_allowed: bool): Result[string, lex
   if path == "-" && stdin_allowed {
     return decode_source_read(io.read_all_stdin_bytes());
   }
-  decode_source_read(read_file_bytes(path))
+  decode_source_read(filesystem.read_bytes(path))
 }
 
 function decode_source_read(input: Result[u8[], IoError]): Result[string, lexer.TokError] {
@@ -574,7 +574,7 @@ function paint(st: DiagStyle, sgr: string, text: string): string {
 struct SourceText { path: string, src: string, starts: i32[] }
 
 function read_source_text(path: string): SourceText {
-  let src = read_file(path).unwrap_or("");
+  let src = filesystem.read(path).unwrap_or("");
   let starts = [0];
   for i in 0..src.len() {
     if src[i] == b'\n' {
@@ -2832,7 +2832,7 @@ function run_stack_report(text: string, target: platforms.Target, limit_text: st
   }
   let given: stackuse.Bound[] = [];
   if bounds_path.len() > 0 {
-    match read_file(bounds_path) {
+    match filesystem.read(bounds_path) {
       Ok(file) => {
         match stackuse.bounds(file) {
           Ok(rows) => {
@@ -3293,7 +3293,7 @@ function help(embedded: bool): i32 {
 // Prints the build manifest a native or wasm image carries, one field per line.
 function run_manifest(path: string): i32 {
   let image: u8[] = [];
-  match read_file_bytes(path) {
+  match filesystem.read_bytes(path) {
     Ok(b) => {
       image = b;
     },
@@ -3527,7 +3527,7 @@ function index_signature_error(ipath: string, isrc: string, key: string): string
   let pubkey: u8[] = match hex.decode(pub_hex) { Ok(bytes) => bytes, Err(e) => [] };
   let pk: ed25519.PublicKey = match ed25519.public_key(pubkey) { Ok(k) => k, Err(e) => { return "index " + ipath + ": index_key is not an ed25519 public key"; } };
   let stext = "";
-  match read_file(spath) {
+  match filesystem.read(spath) {
     Ok(s) => {
       stext = s;
     },
@@ -3550,7 +3550,7 @@ function index_signature_error(ipath: string, isrc: string, key: string): string
 function index_serial_error(ipath: string, serial: string, mdir: string): string {
   let lock = mdir + "/fern.lock";
   let recorded = "";
-  match read_file(lock) {
+  match filesystem.read(lock) {
     Ok(src) => {
       recorded = match fern_toml.parse_lock(src) { Ok(l) => l.index_serial, Err(message) => { return mdir + "/" + message; } };
     },
@@ -3582,7 +3582,7 @@ function strip_lines(s: string): string {
 }
 
 function read_manifest(dir_slash: string): fern_toml.Manifest {
-  match read_file(dir_slash + "fern.toml") {
+  match filesystem.read(dir_slash + "fern.toml") {
     Ok(src) => {
       return fern_toml.parse(src);
     },
@@ -3687,7 +3687,7 @@ function find_manifest_dir(dir: string): string {
 
 function run_resolve(start: string, fetcher: Fetcher): i32 {
   let dir = start;
-  match read_file(start) {
+  match filesystem.read(start) {
     Ok(s) => {
       dir = util.dir_of(start);
     },
@@ -3719,7 +3719,7 @@ function run_resolve(start: string, fetcher: Fetcher): i32 {
   }
   let isrc = "";
   let iok = false;
-  match read_file(ipath) {
+  match filesystem.read(ipath) {
     Ok(s) => {
       isrc = s;
       iok = true;
@@ -3764,7 +3764,7 @@ function run_resolve(start: string, fetcher: Fetcher): i32 {
     if st.err.len() == 0 {
       let dsrc = "";
       let dok = false;
-      match read_file(src.path + "/fern.toml") {
+      match filesystem.read(src.path + "/fern.toml") {
         Ok(s) => {
           dsrc = s;
           dok = true;
@@ -3838,7 +3838,7 @@ function run_add(pos: string[], grant: string, fetcher: Fetcher): i32 {
 
   let orig = "";
   let ok = false;
-  match read_file(mpath) {
+  match filesystem.read(mpath) {
     Ok(s) => {
       orig = s;
       ok = true;
@@ -4058,7 +4058,7 @@ function fetch_walk(fetcher: Fetcher, w: FetchWalk, mdir: string): FetchWalk {
 
 function fetch_locked(fetcher: Fetcher, w: FetchWalk, mdir: string): FetchWalk {
   let lsrc = "";
-  match read_file(mdir + "/fern.lock") {
+  match filesystem.read(mdir + "/fern.lock") {
     Ok(s) => {
       lsrc = s;
     },
@@ -4085,7 +4085,7 @@ function run_vendor(start: string): i32 {
   let dir = start;
   if !util.is_dir(start) {
     let readable = false;
-    match read_file(start) {
+    match filesystem.read(start) {
       Ok(s) => {
         readable = true;
       },
@@ -4227,7 +4227,7 @@ function vendor_dep_dir(mdir: string, d: fern_toml.Dep): VendorSrc {
 function vendor_locked_dir(mdir: string, name: string): VendorSrc {
   let lsrc = "";
   let have = false;
-  match read_file(mdir + "/fern.lock") {
+  match filesystem.read(mdir + "/fern.lock") {
     Ok(s) => {
       lsrc = s;
       have = true;
@@ -4283,7 +4283,7 @@ function dir_or_empty(p: string): string {
 }
 
 function has_manifest(dir: string): bool {
-  match read_file(dir + "/fern.toml") {
+  match filesystem.read(dir + "/fern.toml") {
     Ok(s) => {
       return true;
     },
@@ -4337,7 +4337,7 @@ function copy_package(src: string, dst: string): string {
         continue;
       }
       let body = "";
-      match read_file(child) {
+      match filesystem.read(child) {
         Ok(s) => {
           body = s;
         },
@@ -4821,7 +4821,7 @@ function package_entry(dir: string): string {
 }
 
 function file_readable(path: string): bool {
-  match read_file(path) {
+  match filesystem.read(path) {
     Ok(s) => {
       return true;
     },
@@ -5033,7 +5033,7 @@ function run_doctest(path: string, tc: literate.Doctest, root: string, target: p
 }
 
 function read_document(path: string): (string, bool) {
-  match read_file(path) {
+  match filesystem.read(path) {
     Ok(s) => {
       return (s, true);
     },
@@ -5157,7 +5157,7 @@ function run_doc(path: string, out_path: string, links: string): i32 {
   }
   let src = "";
   let read_ok = false;
-  match read_file(path) {
+  match filesystem.read(path) {
     Ok(s) => {
       src = s;
       read_ok = true;
@@ -5249,7 +5249,7 @@ function doc_tree(dir: string, out_dir: string, links: string): i32 {
       }
       let src = "";
       let read_ok = false;
-      match read_file(child) {
+      match filesystem.read(child) {
         Ok(s) => {
           src = s;
           read_ok = true;
@@ -5919,7 +5919,7 @@ function lsp_doc_text(s: Server, path: string): string {
   if si >= 0 {
     return s.stdlib.srcs[si];
   }
-  match read_file(path) {
+  match filesystem.read(path) {
     Ok(text) => {
       return text;
     },
@@ -6113,7 +6113,7 @@ function run_built(target: platforms.Target, out: string, prog_args: string[], q
 function print_version(root: string): i32 {
   let commit = "(unknown build)";
   if root.len() > 0 {
-    if let Ok(v) = read_file(root + "/VERSION") {
+    if let Ok(v) = filesystem.read(root + "/VERSION") {
       commit = v.trim();
     }
   }
@@ -6165,7 +6165,7 @@ function explain(dir: string, code: string): i32 {
     return 0;
   }
   let canonical = code.trim().to_upper();
-  match read_file(dir + "/" + canonical + ".md") {
+  match filesystem.read(dir + "/" + canonical + ".md") {
     Ok(body) => {
       write(explain_text(canonical, body));
       return 0;
@@ -6223,7 +6223,7 @@ function cover_report(path: string, have_path: bool, as_lcov: bool): i32 {
       }
     }
   } else {
-    match read_file(path) {
+    match filesystem.read(path) {
       Ok(t) => {
         text = t;
       },
@@ -6390,7 +6390,7 @@ function component_world(wit_path: string, target: platforms.Target, emit: emitf
   if emit != emitforms.DefaultForm {
     return (fern_world, "fern: -wit gives the world of a component; -emit " + emitforms.form_name(emit) + " writes no component");
   }
-  match read_file_bytes(wit_path) {
+  match filesystem.read_bytes(wit_path) {
     Ok(b) => {
       let file: i32[] = [];
       for x in b {
@@ -6520,7 +6520,7 @@ function source_files(paths: string[]): (string[], bool[], string) {
     if p != "-" && !p.ends_with(".fern") && !is_literate(p) {
       let no: string[] = [];
       let none: bool[] = [];
-      if let Err(e) = read_file(p) {
+      if let Err(e) = filesystem.read(p) {
         return (no, none, p + ": " + e.message());
       }
       return (no, none, p + ": not a .fern source");
@@ -6717,7 +6717,7 @@ function lint_cover(cfg: lint.Config, cover_path: string): (coverreport.File[], 
     }
     return (none, "");
   }
-  match read_file(cover_path) {
+  match filesystem.read(cover_path) {
     Ok(t) => {
       let folded = coverreport.fold(t);
       if folded.err.len() > 0 {
@@ -6985,7 +6985,7 @@ function run_dex(out: string, inputs: string[]): i32 {
   }
   let files: u8[][] = [];
   for path in inputs {
-    let Ok(b) = read_file_bytes(path) else {
+    let Ok(b) = filesystem.read_bytes(path) else {
       eprint("fern: -dex: cannot read " + path);
       return 1;
     };
@@ -7074,7 +7074,7 @@ function entry_lib_name(entry_path: string): string {
 
 // The signing scalar from `path`, or a new one, which it writes there.
 function apk_key(path: string): (u8[], string) {
-  match read_file(path) {
+  match filesystem.read(path) {
     Ok(pem) => {
       let d = apk.key_scalar(pem);
       if d.len() != 32 {
@@ -7126,7 +7126,7 @@ function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: 
       status = run_with_gate(util.append_all(util.append_all([fern, "-target", abi.1, "-shared", "-export", "ANativeActivity_onCreate", "-o", so], flags), rest), embedded_root, fetcher, gate);
     }
     flags = [];
-    match read_file_bytes(so) {
+    match filesystem.read_bytes(so) {
       Ok(image) => {
         libs = libs.append(apk.Lib { abi: abi.0, name: lib, image: image });
       },
@@ -7139,7 +7139,7 @@ function apk_libs(fern: string, rest: string[], dir: string, lib: string, abis: 
     }
   }
   let classes: u8[] = [];
-  match read_file_bytes(dex_path) {
+  match filesystem.read_bytes(dex_path) {
     Ok(b) => {
       classes = b;
     },
@@ -7212,7 +7212,7 @@ function apk_program_libs(fern: string, rest: string[], entry_path: string, dir:
       }
       status = run_with_gate(args, embedded_root, fetcher, gate);
       if status == 0 {
-        match read_file_bytes(exe) {
+        match filesystem.read_bytes(exe) {
           Ok(image) => {
             libs = libs.append(apk.Lib { abi: abi.0, name: p.name, image: image });
           },
@@ -7868,7 +7868,7 @@ function apk_dex(list: string): (u8[][], string) {
   }
   for item in list.split(",") {
     let path = item.trim();
-    match read_file_bytes(path) {
+    match filesystem.read_bytes(path) {
       Ok(data) => {
         if data.len() < 8 || data[0] != b'd' || data[1] != b'e' || data[2] != b'x' || data[3] != 10u8 {
           return (out, "fern: the -apk-dex file " + path + " is not a DEX file");
@@ -7901,7 +7901,7 @@ function named_files(list: string, flag: string): (apk.Asset[], string) {
     if name.len() == 0 || util.has_str(names, name) {
       return (out, "fern: " + flag + " takes files with different names, and " + path + " is not one");
     }
-    match read_file_bytes(path) {
+    match filesystem.read_bytes(path) {
       Ok(data) => {
         out = out.append(apk.Asset { name: name, data: data });
         names = names.append(name);
@@ -7921,7 +7921,7 @@ function apk_png(path: string, flag: string): (u8[], string) {
   if path.len() == 0 {
     return ([], "");
   }
-  match read_file_bytes(path) {
+  match filesystem.read_bytes(path) {
     Ok(b) => {
       let magic: i32[] = [137, 80, 78, 71, 13, 10, 26, 10];
       let png = b.len() >= 8;
@@ -8228,10 +8228,10 @@ function app_identity(o: AppOpts): (Option[macsign.Identity], string) {
   if o.cert.len() == 0 || o.key.len() == 0 {
     return (None, "fern: -app-cert and -app-key go together: give both or neither");
   }
-  let Ok(chain) = read_file(o.cert) else {
+  let Ok(chain) = filesystem.read(o.cert) else {
     return (None, "fern: cannot read the -app-cert file " + o.cert);
   };
-  let Ok(key) = read_file(o.key) else {
+  let Ok(key) = filesystem.read(o.key) else {
     return (None, "fern: cannot read the -app-key file " + o.key);
   };
   match macsign.identity_of(chain, key) {
@@ -8322,7 +8322,7 @@ function run_app(av: string[], flags: AppOpts, entry_path: string, embedded_root
       return 1;
     }
   }
-  let Ok(image) = read_file_bytes(exe) else {
+  let Ok(image) = filesystem.read_bytes(exe) else {
     eprint("fern: cannot read " + exe);
     return 1;
   };

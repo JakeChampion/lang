@@ -237,8 +237,10 @@ value — the **unit value**. Write `()` when a generic needs a type
 argument but there is nothing to carry:
 
 ```fern
+import "std/filesystem";
+
 function ensure_readable(path: string): Result[(), IoError] {
-    read_file(path)?;   // the contents don't matter, only that it worked
+    filesystem.read(path)?;   // the contents don't matter, only that it worked
     Ok(())
 }
 ```

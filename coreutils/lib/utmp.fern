@@ -160,7 +160,7 @@ pub function read_all(path: string): Entry[] {
 
 pub function read_all_result(path: string): Result[Entry[], IoError] {
   let out: Entry[] = [];
-  match read_file_bytes(opened_path(path)) {
+  match filesystem.read_bytes(opened_path(path)) {
     Ok(bs) => {
       let off = 0;
       if darwin() {

@@ -1,6 +1,7 @@
 // Runs the counter on the simulator of std/android/ui/sim, on the host.
 // With COUNTER_UI_PNG set to a directory, it writes the screen there as a
 // PNG file, in the light theme and in the dark theme.
+import "std/filesystem";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
@@ -13,7 +14,7 @@ import "./counter";
 // The directory of the Roboto files of the Paper tests: the tests run from
 // the root of the repository or from the directory of this file.
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -25,7 +26,7 @@ function test_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 // A phone of 1080 by 2400 pixels at 2.75 pixels to the dp.

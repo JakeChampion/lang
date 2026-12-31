@@ -41,7 +41,7 @@ function audio(): f32[] {
 }
 
 function golden(file: string, name: string): Result[f32[], string] {
-  let Ok(text) = read_file("moonshine/testdata/" + file) else {
+  let Ok(text) = filesystem.read("moonshine/testdata/" + file) else {
     return Err("no golden file");
   };
   let Ok(json.JObject(all)) = json.parse(text) else {
@@ -387,7 +387,7 @@ function test_take_file(): test.TestOutcome {
 // model has no words, so its vocabulary gives each token a letter.
 function model_dir(): Result[string, string] {
   let dir = temp("model");
-  let Ok(bytes) = read_file_bytes("moonshine/testdata/tiny.safetensors") else {
+  let Ok(bytes) = filesystem.read_bytes("moonshine/testdata/tiny.safetensors") else {
     return Err("no file of weights");
   };
   let pieces: string[] = [];

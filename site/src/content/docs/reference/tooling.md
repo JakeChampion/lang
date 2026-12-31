@@ -326,8 +326,8 @@ has one thread.
 ## Embedding assets
 
 `-embed DIR` compiles every file under `DIR` into the binary. `NAME` is
-a file's path relative to `DIR` with `/` separators. Like `read_file` and
-`read_file_bytes`, each asset builtin has a text form and a bytes form:
+a file's path relative to `DIR` with `/` separators. Like `filesystem.read` and
+`filesystem.read_bytes`, each asset builtin has a text form and a bytes form:
 
 | Builtin | Yields |
 | --- | --- |

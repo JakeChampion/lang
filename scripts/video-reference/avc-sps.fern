@@ -1,4 +1,5 @@
 // Emit native AVC sequence metadata for independent syntax checks.
+import "std/filesystem";
 import "std/video/avc";
 import "std/video/frame";
 import "../../tests/stdlib/video_avc_check" as check;
@@ -8,7 +9,7 @@ function main(): i32 {
   if argv.len() != 2 {
     return 1;
   }
-  let Ok(bytes) = read_file_bytes(argv[1]) else {
+  let Ok(bytes) = filesystem.read_bytes(argv[1]) else {
     return 2;
   };
   let sequence = match avc.inspect_sps(bytes, frame.default_limits()) {

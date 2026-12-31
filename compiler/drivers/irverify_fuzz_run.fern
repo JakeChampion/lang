@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../ir";
 import "../irverify";
 import "../irverifyclass";
@@ -69,7 +70,7 @@ function main(): i32 {
     return 2;
   }
   let bytes: u8[] = [];
-  match read_file_bytes(av[2]) {
+  match filesystem.read_bytes(av[2]) {
     Ok(b) => {
       bytes = b;
     },

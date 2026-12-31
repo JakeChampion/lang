@@ -2,6 +2,7 @@
 // memory and counts the pixels of a colour in a cell. With
 // TERMINAL_PAINT_PNG set to a directory, a test also writes its frame
 // there as a PNG file.
+import "std/filesystem";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
@@ -25,7 +26,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -41,7 +42,7 @@ function painter(): paint.Painter {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  let fs = text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  let fs = text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]));
   paint.new(fs, PX, (weight: i32, cp: i32): fonts.Found[] => [])
 }
 

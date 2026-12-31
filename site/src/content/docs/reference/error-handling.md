@@ -54,7 +54,7 @@ function parse_int(s: string): Result[i32, ParseError] {
 }
 ```
 
-The built-in I/O functions (`read_file`, `filesystem.reader`, …) fail with
+The I/O functions (`filesystem.read`, `filesystem.reader`, …) fail with
 `IoError`, a built-in enum: `NotFound(path)`, `PermissionDenied(path)`,
 `AlreadyExists(path)`, `InvalidUtf8(…)`, `Interrupted`, `Unsupported`, and
 `Other(…)` for the rest.
@@ -65,8 +65,10 @@ E]`, built with `Ok(())`. That keeps every fallible operation the same
 shape, so `?` works on all of them.
 
 ```fern
+import "std/filesystem";
+
 function ensure_readable(path: string): Result[(), IoError] {
-    read_file(path)?;   // nothing to bind — just propagate the failure
+    filesystem.read(path)?;   // nothing to bind — just propagate the failure
     Ok(())
 }
 ```

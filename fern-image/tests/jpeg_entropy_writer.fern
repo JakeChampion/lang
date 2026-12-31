@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/entropy_writer";
 import "../packages/codecs/jpeg/header";
 import "std/binary";
@@ -52,7 +53,7 @@ function equal(left: Result[u8[], entropy_writer.EncodeError], right: Result[u8[
 }
 
 function emit_case(path: string): i32 {
-  let Ok(data) = read_file_bytes(path) else {
+  let Ok(data) = filesystem.read_bytes(path) else {
     return 2;
   };
   if data.len() < 44 {

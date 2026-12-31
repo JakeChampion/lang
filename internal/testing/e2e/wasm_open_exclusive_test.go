@@ -25,7 +25,7 @@ function main(): i32 {
             }
         }
     }
-    match (read_file("ex.txt")) {
+    match (filesystem.read("ex.txt")) {
         Ok(s) => { write(":" + s); return 0; },
         Err(_) => { return 6; }
     }

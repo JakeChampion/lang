@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../util";
 import "../lexer";
 import "../parser";
@@ -129,7 +130,7 @@ function main(): i32 {
 
   let esrc = "";
   let eok = false;
-  match read_file(entry_path) {
+  match filesystem.read(entry_path) {
     Ok(s) => {
       esrc = s;
       eok = true;

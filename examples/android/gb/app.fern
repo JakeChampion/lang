@@ -64,7 +64,7 @@ pub function new_intent(env: jni.Env, thiz: usize, intent: usize): () {
 function app_main_entry(): usize;
 
 function read_text(path: string): string {
-  if let Ok(b) = read_file_bytes(path) {
+  if let Ok(b) = filesystem.read_bytes(path) {
     return unsafe { string_from_bytes_unchecked(b) };
   }
   ""
@@ -211,7 +211,7 @@ function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[gpu.Scree
   control.Device {
     read: (path: string): string => read_text(path),
     write: (path: string, text: string): () => write_text(path, text),
-    read_bytes: (path: string): u8[] => read_file_bytes(path).unwrap_or([]),
+    read_bytes: (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]),
     write_bytes: (path: string, bytes: u8[]): () => write_bytes(path, bytes),
     remove: (path: string): () => remove(path),
     size: (window: usize): (i32, i32) => window_size(window),
@@ -239,7 +239,7 @@ function device(ctx: usize, stream: Cell[audio.Buffered], screen: Cell[gpu.Scree
     now: (): i64 => clock.monotonic_nanos(),
     fetch: (url: string, name: string, title: string): i64 => fetch(ctx, url, name, title),
     progress: (id: i64): download.Progress => download.progress(ctx, id),
-    fetched: (name: string): u8[] => read_file_bytes(download.dir(ctx) + "/" + name).unwrap_or([]),
+    fetched: (name: string): u8[] => filesystem.read_bytes(download.dir(ctx) + "/" + name).unwrap_or([]),
     forget: (id: i64): () => download.remove(ctx, id),
     phone: (): string => property.get("ro.product.model").unwrap_or("PHONE"),
   }

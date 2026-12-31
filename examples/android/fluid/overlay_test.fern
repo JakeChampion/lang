@@ -1,6 +1,7 @@
 // Checks the places of the controls and their pictures, on the host. With
 // FLUID_PNG set to a directory, it writes the pictures there as PNG files,
 // over a dark background.
+import "std/filesystem";
 import "std/android";
 import "std/android/draw";
 import "std/android/fonts";
@@ -14,7 +15,7 @@ import "./overlay";
 // The directory of the Roboto files of the Paper tests: the tests run from
 // the root of the repository or from the directory of this file.
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -25,7 +26,7 @@ pub function test_fonts(): text.Fonts {
   for w in overlay.weights() {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  text.load(found, overlay.weights(), (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, overlay.weights(), (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 // A phone of 1080 by 2400 pixels at 2.75 pixels to the dp, with a status

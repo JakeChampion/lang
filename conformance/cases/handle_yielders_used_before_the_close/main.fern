@@ -67,7 +67,7 @@ function main(): i32 {
           print("keep failed");
         }
       }
-      match (read_file(dir + "/a.txt")) {
+      match (filesystem.read(dir + "/a.txt")) {
         Ok(text) => {
           print("a.txt " + text);
         },

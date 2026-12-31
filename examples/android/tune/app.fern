@@ -188,7 +188,7 @@ function wake(ctx: usize): tune.Awake {
 }
 
 function read(path: string): u8[] {
-  read_file_bytes(path).unwrap_or([])
+  filesystem.read_bytes(path).unwrap_or([])
 }
 
 function size(path: string): i64 {
@@ -454,12 +454,12 @@ function app_main(ctx: usize): usize {
   log.info("tune: starts");
   // The player looks for its files after the screen shows, and asks for
   // the permission only when the person taps Scan.
-  let folder = read_file(android.data_dir(ctx) + "/folder.txt").unwrap_or("");
-  let first = tune.start_with("/storage/emulated/0", folder, library.from_text(read_file(android.data_dir(ctx) + "/library.tsv").unwrap_or("")), library.lists_from(read_file(android.data_dir(ctx) + "/playlists.txt").unwrap_or("")), library.prefs_from(read_file(android.data_dir(ctx) + "/settings.txt").unwrap_or("")));
+  let folder = filesystem.read(android.data_dir(ctx) + "/folder.txt").unwrap_or("");
+  let first = tune.start_with("/storage/emulated/0", folder, library.from_text(filesystem.read(android.data_dir(ctx) + "/library.tsv").unwrap_or("")), library.lists_from(filesystem.read(android.data_dir(ctx) + "/playlists.txt").unwrap_or("")), library.prefs_from(filesystem.read(android.data_dir(ctx) + "/settings.txt").unwrap_or("")));
   if !shortcuts.set(ctx, [shortcuts.Shortcut { id: "shuffle", label: "Shuffle all", action: SHUFFLE }, shortcuts.Shortcut { id: "favorites", label: "Favorites", action: FAVORITES }]) {
     log.info("tune: the launcher took no shortcuts");
   }
-  first = tune.update(first, tune.Restore(library.place_from(read_file(android.data_dir(ctx) + "/place.txt").unwrap_or(""))));
+  first = tune.update(first, tune.Restore(library.place_from(filesystem.read(android.data_dir(ctx) + "/place.txt").unwrap_or(""))));
   for msg in of_action(intents.take_action(ctx), dev.now()) {
     first = tune.update(first, msg);
   }

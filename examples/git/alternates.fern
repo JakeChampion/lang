@@ -82,7 +82,7 @@ function paths(text: string, separator: u8, base: string): string[] {
 }
 
 function linked(dir: string): string[] {
-  if let Ok(bytes) = read_file_bytes(dir + "/info/alternates") {
+  if let Ok(bytes) = filesystem.read_bytes(dir + "/info/alternates") {
     return paths(unsafe { string_from_bytes_unchecked(bytes) }, 10u8, dir);
   }
   []

@@ -137,12 +137,12 @@ function test_exact_track(): test.TestOutcome {
 
 function test_fonts(): text.Fonts {
   let dir = "examples/android/paper/testfonts";
-  if read_file_bytes(dir + "/Roboto-Regular.ttf").is_err() {
+  if filesystem.read_bytes(dir + "/Roboto-Regular.ttf").is_err() {
     dir = "../paper/testfonts";
   }
   let weights = [400, 500, 700];
   let found = weights.map((weight: i32): Option[fonts.Found] => fonts.find_in(dir, "Roboto", weight));
-  text.load(found, weights, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, weights, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 function preview(s: sim.Sim[deck.Model, deck.Msg], name: string): () {
@@ -1920,15 +1920,15 @@ function test_audio_editor_trims_splits_and_matches(): test.TestOutcome {
   if parts.len() != 2 || parts[0].path == input {
     return test.fail("save edits as separate files");
   }
-  let Ok(first) = wav.decode(read_file_bytes(parts[0].path).unwrap_or([]), pcm.default_limits()) else {
+  let Ok(first) = wav.decode(filesystem.read_bytes(parts[0].path).unwrap_or([]), pcm.default_limits()) else {
     return test.fail("read the first edited chapter");
   };
-  let Ok(second) = wav.decode(read_file_bytes(parts[1].path).unwrap_or([]), pcm.default_limits()) else {
+  let Ok(second) = wav.decode(filesystem.read_bytes(parts[1].path).unwrap_or([]), pcm.default_limits()) else {
     return test.fail("read the second edited chapter");
   };
   test.assert_eq(
     first.samples.len() == 6000 && second.samples.len() == 6000 && first.samples[0] == second.samples[0]
-      && first.samples[0] > 3000 && read_file_bytes(input).unwrap_or([]) == original,
+      && first.samples[0] > 3000 && filesystem.read_bytes(input).unwrap_or([]) == original,
     true,
   )
 }

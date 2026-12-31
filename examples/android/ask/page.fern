@@ -1,6 +1,7 @@
 // A page that asks a language model on the device: its state, its screen
 // and its messages. It has no Android code, so page_test.fern runs it on
 // the host. The model is in a worker of std/ai/session.
+import "std/filesystem";
 import "std/ai/chat";
 import "std/ai/files";
 import "std/ai/generate";
@@ -499,7 +500,7 @@ pub const READ_LABEL: string = "Read aloud";
 pub const READ_STOP_LABEL: string = "Stop reading";
 
 pub function start(dirs: Dirs): Page {
-  start_with(dirs, library.memory_of(read_file("/proc/meminfo").unwrap_or("")))
+  start_with(dirs, library.memory_of(filesystem.read("/proc/meminfo").unwrap_or("")))
 }
 
 // The directory with the texts of the files of the person.

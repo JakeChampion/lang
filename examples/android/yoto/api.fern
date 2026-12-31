@@ -780,7 +780,7 @@ function uploaded_audio(token: string, audio: LocalAudio): Result[json.JsonValue
   if info.size <= 0i64 || info.size > MAX_CHAPTER_BYTES {
     return Err(failure("Each audio track must be between 1 byte and 100 MB."));
   }
-  let Ok(data) = read_file_bytes(audio.path) else {
+  let Ok(data) = filesystem.read_bytes(audio.path) else {
     return Err(failure("Could not open " + audio.title + ". Add the audio to the playlist again."));
   };
   let reply = send(request(token, "GET", "/media/transcode/audio/uploadUrl"))?;

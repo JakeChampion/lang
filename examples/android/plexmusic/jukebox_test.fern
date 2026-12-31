@@ -37,7 +37,7 @@ const BASE: string = "http://10.0.0.5:32400";
 const FAR: string = "https://far.example:32400";
 
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -49,7 +49,7 @@ function test_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 // --- the server
@@ -128,7 +128,7 @@ function whole(text: string): i32 {
 
 // The bytes of the file `path` that the Range header of `r` asks for.
 function ranged(r: plex.Request, path: string): plex.Reply {
-  let all = read_file_bytes(path).unwrap_or([]);
+  let all = filesystem.read_bytes(path).unwrap_or([]);
   let range = header(r, "Range");
   if !range.starts_with("bytes=") {
     return plex.Reply { status: 200, body: all, error: "" };
@@ -242,7 +242,7 @@ function answered_at(r: plex.Request, path: string, near: bool): plex.Reply {
     }
   }
   if path.starts_with("/music/:/transcode/universal/start.mp3?") {
-    return plex.Reply { status: 200, body: read_file_bytes(ROOT + "/srv/906").unwrap_or([]), error: "" };
+    return plex.Reply { status: 200, body: filesystem.read_bytes(ROOT + "/srv/906").unwrap_or([]), error: "" };
   }
   if path.starts_with("/photo/:/transcode") {
     return plex.Reply { status: 200, body: [255u8, 216u8, 7u8], error: "" };
@@ -285,7 +285,7 @@ function flow(r: plex.Request, seconds: i32): player.Flow {
 }
 
 function requests(): string[] {
-  read_file(ROOT + "/log.txt").unwrap_or("").split("\n")
+  filesystem.read(ROOT + "/log.txt").unwrap_or("").split("\n")
 }
 
 // The requests of the log whose text has `part`.
@@ -407,7 +407,7 @@ function device(r: Rig): player.Device {
     sleep: (a: tune.Awake): () => r.wakes.set(r.wakes.get().append("sleep")),
     size: (path: string): i64 => file_len(path),
     part: (path: string, at: i64, n: i32): u8[] => part(path, at, n),
-    read: (path: string): u8[] => read_file_bytes(path).unwrap_or([]),
+    read: (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]),
     open: (rate: i32, channels: i32): tune.Sound => {
       r.sounds.set(r.sounds.get().append(rate));
       tune.Sound { ptr: r.sounds.get().len() as usize, rate: rate, channels: channels, ring: 0 as usize }
@@ -543,7 +543,7 @@ function test_a_track_plays(): test.TestOutcome {
   // The workers got the file of the track and the file of the next one.
   let files = file_len(r.dir + "/301.flac") == file_len(ROOT + "/srv/901") && file_len(r.dir + "/302.wav") == file_len(ROOT + "/srv/902") && file_len(r.dir + "/302.wav.part") == 0i64;
   let state = flags([m.playing, !m.waiting, m.at_ms > 200i64 && m.at_ms < 600i64, m.length_ms == 7499i64, files, sim.says(s, "Now playing, Morning Fern")]);
-  let sound = m.detail.gain.to_string() + " " + m.detail.album_gain.to_string() + " " + m.lyrics.len().to_string() + " " + read_file(r.dir + "/want.txt").unwrap_or("");
+  let sound = m.detail.gain.to_string() + " " + m.detail.album_gain.to_string() + " " + m.lyrics.len().to_string() + " " + filesystem.read(r.dir + "/want.txt").unwrap_or("");
   s = wait(r, sim.tap(s, "Now playing, Morning Fern"), 40i64);
   saved(s, "track");
   let open = sim.shows(s, "First Light") && sim.says(s, "Pause") && sim.says(s, "Lyrics off");
@@ -589,7 +589,7 @@ function test_a_track_plays_while_its_file_comes(): test.TestOutcome {
   let before = flags([none.playing, none.waiting, none.at_ms == 0i64]);
   // The phone has the first 600000 bytes of the file: the track plays
   // them, and then waits.
-  let all = read_file_bytes(ROOT + "/srv/902").unwrap_or([]);
+  let all = filesystem.read_bytes(ROOT + "/srv/902").unwrap_or([]);
   let head: u8[] = [];
   for i in 0..600000 {
     head = head.append(all[i]);
@@ -632,7 +632,7 @@ function test_the_file_gets_its_name_while_the_player_reads(): test.TestOutcome 
   };
   let s = open_album(r, settle(r, begin(r, dev, session(), jukebox.no_prefs())), "First Light");
   s = wait(r, settle(r, sim.tap(s, "2. Slow Water")), 200i64);
-  let wrote = write_file_bytes(dir + "/302.wav.part", read_file_bytes(ROOT + "/srv/902").unwrap_or([]));
+  let wrote = write_file_bytes(dir + "/302.wav.part", filesystem.read_bytes(ROOT + "/srv/902").unwrap_or([]));
   s = wait(r, s, 200i64);
   let from = s.shell.app.model.at_ms;
   armed.set(true);
@@ -666,14 +666,14 @@ function test_a_seek_past_the_bytes_of_the_phone(): test.TestOutcome {
   let dev = player.Device { ...device(r), spawn: (job: jukebox.Job): own worker.Worker[jukebox.Msg] => spawn_no_files(dir, job) };
   let s = open_album(r, settle(r, begin(r, dev, session(), jukebox.no_prefs())), "First Light");
   s = wait(r, settle(r, sim.tap(s, "2. Slow Water")), 200i64);
-  let all = read_file_bytes(ROOT + "/srv/902").unwrap_or([]);
+  let all = filesystem.read_bytes(ROOT + "/srv/902").unwrap_or([]);
   let wrote = write_file_bytes(dir + "/302.wav.part", array.slice(all, 0, 600000));
   s = wait(r, s, 400i64);
-  let start = read_file(dir + "/jump.txt").unwrap_or("");
+  let start = filesystem.read(dir + "/jump.txt").unwrap_or("");
   s = wait(r, sim.send(s, jukebox.SeekMs(6500i64)), 200i64);
   let held = s.shell.app.model;
   // The samples of 6500 ms start at the byte 1146644 of the file.
-  let asked = flags([start == "302 -1 0", read_file(dir + "/jump.txt").unwrap_or("") == "302 1146644 1146644", held.at_ms < 1000i64]);
+  let asked = flags([start == "302 -1 0", filesystem.read(dir + "/jump.txt").unwrap_or("") == "302 1146644 1146644", held.at_ms < 1000i64]);
   let far = write_file_bytes(dir + "/302.wav.part.1146644", rest_of(all, 1146644));
   s = wait(r, s, 300i64);
   let there = s.shell.app.model;
@@ -681,7 +681,7 @@ function test_a_seek_past_the_bytes_of_the_phone(): test.TestOutcome {
   // A seek back to the bytes of the start tells the worker to go on there.
   s = wait(r, sim.send(s, jukebox.SeekMs(1000i64)), 200i64);
   let back = s.shell.app.model;
-  test.assert_eq(asked + " / " + jumped + " / " + flags([back.at_ms >= 1000i64 && back.at_ms < 1500i64, read_file(dir + "/jump.txt").unwrap_or("") == "302 1146644 176444"]), "true true true / true true true true / true true")
+  test.assert_eq(asked + " / " + jumped + " / " + flags([back.at_ms >= 1000i64 && back.at_ms < 1500i64, filesystem.read(dir + "/jump.txt").unwrap_or("") == "302 1146644 176444"]), "true true true / true true true true / true true")
 }
 
 // The worker gets first the bytes that jump.txt asks for, then those
@@ -698,7 +698,7 @@ function test_the_worker_gets_the_bytes_of_a_seek_first(): test.TestOutcome {
     }
   }
   let m = s.shell.app.model;
-  let whole = same(read_file_bytes(r.dir + "/302.wav").unwrap_or([]), read_file_bytes(ROOT + "/srv/902").unwrap_or([]));
+  let whole = same(filesystem.read_bytes(r.dir + "/302.wav").unwrap_or([]), filesystem.read_bytes(ROOT + "/srv/902").unwrap_or([]));
   let clean = file_len(r.dir + "/302.wav.part") == 0i64 && file_len(r.dir + "/302.wav.part.800000") == 0i64 && file_len(r.dir + "/302.wav.all") == 0i64;
   test.assert_eq(order.join(" ") + " / " + flags([whole, clean, m.playing, m.error.len() == 0]), "800000-1324287 1324288-1411243 0-524287 524288-799999 / true true true true")
 }
@@ -711,7 +711,7 @@ function test_a_file_that_the_server_makes_plays_while_it_comes(): test.TestOutc
   let dev = player.Device { ...device(r), spawn: (job: jukebox.Job): own worker.Worker[jukebox.Msg] => spawn_no_files(dir, job) };
   let s = open_album(r, settle(r, begin(r, dev, session(), jukebox.no_prefs())), "Second Light");
   s = wait(r, settle(r, sim.tap(s, "3. Old Tape")), 200i64);
-  let all = read_file_bytes(ROOT + "/srv/906").unwrap_or([]);
+  let all = filesystem.read_bytes(ROOT + "/srv/906").unwrap_or([]);
   let wrote = write_file_bytes(dir + "/305.mp3.part", array.slice(all, 0, 150000));
   s = wait(r, s, 200i64);
   let more = write_file_bytes(dir + "/305.mp3.part", array.slice(all, 0, 300000));
@@ -805,7 +805,7 @@ function test_the_downloads(): test.TestOutcome {
   s = settle(r, wait(r, s, 200i64));
   saved(s, "downloaded");
   let m = s.shell.app.model;
-  let kept = jukebox.pin_keys(read_file(player.pins_path(r.dir)).unwrap_or("")).join(",");
+  let kept = jukebox.pin_keys(filesystem.read(player.pins_path(r.dir)).unwrap_or("")).join(",");
   let got = flags([before, file_len(r.dir + "/301.flac") > 0i64, file_len(r.dir + "/302.wav") > 0i64, m.spot < 0, sim.shows(s, "2 songs · On the phone"), sim.says(s, "Remove download")]);
   // A new start with no server: the lobby has the downloads.
   let down = write_file(ROOT + "/down", "1");
@@ -820,7 +820,7 @@ function test_the_downloads(): test.TestOutcome {
   let played = flags([lobby, off.playing, !off.waiting, off.at_ms > 100i64, queue(off) == "301,302 at 1", off.error.len() == 0]);
   // The person removes the download: the list is empty.
   again = settle(r, sim.tap(again, "Remove download"));
-  test.assert_eq(kept + " / " + got + " / " + played + " / " + again.shell.app.model.pins.len().to_string() + jukebox.pin_keys(read_file(player.pins_path(r.dir)).unwrap_or("")).join(","), "301,302 / true true true true true true / true true true true true true / 0")
+  test.assert_eq(kept + " / " + got + " / " + played + " / " + again.shell.app.model.pins.len().to_string() + jukebox.pin_keys(filesystem.read(player.pins_path(r.dir)).unwrap_or("")).join(","), "301,302 / true true true true true true / true true true true true true / 0")
 }
 
 // The menu of a track puts it in a playlist or in a new one. In a

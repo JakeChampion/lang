@@ -12,14 +12,15 @@ import (
 // The program reaches string literals, a constant aggregate, a runtime
 // module with its own literals, and the clock, so every data table the
 // writer lays out is present.
-const reproSrc = `import "std/clock";
+const reproSrc = `import "std/filesystem";
+import "std/clock";
 import "std/string";
 struct P { a: i32, b: i32 }
 @noinline function mk(): P { return P { a: 5, b: 9 }; }
 function main(): i32 {
   let p: P = mk();
   let s: string = "hello, " + "world!";
-  match (read_file("/nonexistent/fern-repro")) {
+  match (filesystem.read("/nonexistent/fern-repro")) {
     Ok(_) => { print("read?"); },
     Err(e) => { print("err " + e.message()); }
   }

@@ -95,12 +95,13 @@ func readFileUTF8Program(t *testing.T) (string, string) {
 			want.WriteString("0")
 		}
 	}
-	src := fmt.Sprintf(`import "std/i32";
+	src := fmt.Sprintf(`import "std/filesystem";
+import "std/i32";
 function main(): i32 {
   let i: i32 = 0;
   let out: string = "";
   while (i < %d) {
-    match (read_file(%q + i.to_string())) {
+    match (filesystem.read(%q + i.to_string())) {
       Ok(_) => { out = out + "1"; },
       Err(e) => { match (e) { InvalidUtf8(_) => { out = out + "0"; }, _ => { out = out + "E"; } } }
     }

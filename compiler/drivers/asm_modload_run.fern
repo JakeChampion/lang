@@ -187,7 +187,7 @@ function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: f
   }
   let outpath = out_dir + "/" + unit_file_name(unit_spec);
   if cachefile.len() > 0 {
-    match read_file(cachefile) {
+    match filesystem.read(cachefile) {
       Ok(cached) => {
         eprint("cache-hit " + shard_ns);
         match write_file(outpath, cached) {
@@ -307,7 +307,7 @@ function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: 
   for ri in 0..units.len() {
     let rpath = tmp + "/" + unit_file_name(units[ri]);
     let read_ok = false;
-    match read_file(rpath) {
+    match filesystem.read(rpath) {
       Ok(text) => {
         let h = buf_new(text.len());
         seen = asmcore.dedupe_weak_into(text, seen, h);
@@ -504,7 +504,7 @@ function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.L
     let src_hash = modloader.module_src_hash(modloader.no_overlay(), entry_path, parts, pm_index);
     cachefile = unit_cache_file(cache_dir, parts, v, view_keys(v, cache_dir), src_hash, pm_index, extra, pm_lo, pm_hi);
     if cachefile.len() > 0 {
-      match read_file(cachefile) {
+      match filesystem.read(cachefile) {
         Ok(cached) => {
           eprint("cache-hit " + parts[pm_index].ns);
           write(cached);
@@ -643,7 +643,7 @@ function main(): i32 {
     eprint("usage: asm_modload_run <entry.fern> [-verifyprovided | -provided-audit | -ir-probe | -per-module-count | -per-module-needs | -per-module-func-counts | -per-module-shape | -per-module-manifest | -per-module-emit N [-func-range LO:HI] | -per-module-emit-all -out-dir DIR [-func-budget N] [-unit-range LO:HI]] [-cache-dir DIR]");
     return 2;
   }
-  match read_file(entry_path) {
+  match filesystem.read(entry_path) {
     Ok(src) => {
       let entry = parser.parse_module(lexer.tokenize(src));
       let g = modloader.load_graph(modloader.no_overlay(), entry_path, entry, "");

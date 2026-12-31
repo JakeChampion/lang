@@ -7,6 +7,7 @@
 // TOKEN:SCORE parts with one space between them, the largest score first.
 // scripts/gen-ai-logits.py makes the file.
 
+import "std/filesystem";
 import "std/ai/files";
 import "std/number_parse";
 
@@ -87,7 +88,7 @@ function compared(l: files.Checkpoint, text: string): Result[f64, string] {
 }
 
 function run(dir: string, reference: string, within: f64): Result[string, string] {
-  let Ok(text) = read_file(reference) else {
+  let Ok(text) = filesystem.read(reference) else {
     return Err("the program cannot read " + reference);
   };
   let l = match files.open(dir) {

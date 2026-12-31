@@ -99,7 +99,7 @@ pub struct Shallow { present: bool, boundaries: string[], error: string }
 // the leading object ID. A readable empty file still marks a shallow repo.
 function shallow_file(path: string, width: i32): Shallow {
   let boundaries: string[] = [];
-  let Ok(bytes) = read_file_bytes(path) else {
+  let Ok(bytes) = filesystem.read_bytes(path) else {
     return Shallow { present: false, boundaries: boundaries, error: "" };
   };
   let start = 0;
@@ -160,7 +160,7 @@ function scan_packs(dir: string, a: i32, packs: Packed[]): Packed[] {
       if known.contains(path) {
         continue;
       }
-      if let Ok(bytes) = read_file_bytes(dir + "/pack/" + n) {
+      if let Ok(bytes) = filesystem.read_bytes(dir + "/pack/" + n) {
         if let Ok(ix) = pack.index_of(bytes, a, path) {
           packs = packs.append(Packed { index_by_offset: Map { }, path: path, ix: ix, verified: cell_new(false), observed_size: cell_new(0i64), data: "", loaded: false, cache: cell_new(pack.cache_new()), order: [], reads: 0, file: [], size: 0 });
         }
@@ -194,7 +194,7 @@ pub function open(dir: string, a: i32, multi: bool, shallow_path: string): Store
   if !multi {
     return s;
   }
-  let Ok(bytes) = read_file_bytes(dir + "/pack/multi-pack-index") else {
+  let Ok(bytes) = filesystem.read_bytes(dir + "/pack/multi-pack-index") else {
     return s;
   };
   let Some(m) = midx.parse(bytes, a) else {
@@ -297,7 +297,7 @@ function offsets_in_order(p: Packed): i64[] {
   let n = p.ix.count;
   let offsets: i64[] = [];
   let rev_path = objects.part(p.path, 0, p.path.len() - 5) + ".rev";
-  if let Ok(rev) = read_file_bytes(rev_path) {
+  if let Ok(rev) = filesystem.read_bytes(rev_path) {
     if rev.len() == 12 + 4 * n + 2 * p.ix.width && rev[0] == b'R' && rev[1] == b'I' && rev[2] == b'D' && rev[3] == b'X' && rev[7] == 1 {
       let last: i64 = -1;
       let ok = true;

@@ -45,7 +45,7 @@ pub function load(directory: string, name: string): Result[Option[string], strin
       return Err(error.message());
     }
   }
-  let record = read_file(path).map_err((e: IoError): string => e.message())?;
+  let record = filesystem.read(path).map_err((e: IoError): string => e.message())?;
   let fields = record.splitn("\n", 2);
   if fields.len() != 2 || fields[0] != hex.encode(crypto.sha256_new().update(fields[1].as_bytes()).finish()) {
     return Err("Saved project checksum does not match.");

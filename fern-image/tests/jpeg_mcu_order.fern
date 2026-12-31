@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/mcu_order" as order;
 
 function number(bytes: [u8], at: i32): i32 {
@@ -61,7 +62,7 @@ function main(): i32 {
   if paths.len() != 2 {
     return 1;
   }
-  let Ok(bytes) = read_file_bytes(paths[1]) else {
+  let Ok(bytes) = filesystem.read_bytes(paths[1]) else {
     return 2;
   };
   if bytes.len() == 0 || bytes.len() % 28 != 0 {

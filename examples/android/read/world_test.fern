@@ -1,6 +1,7 @@
 // Tests of the pages of books in five languages: a picture of each page,
 // as text. The first book is that of the app, which has a picture. The
 // other four are those of world.fern, with the fonts of world_fonts.fern.
+import "std/filesystem";
 import "std/android/draw";
 import "std/base64";
 import "std/epub/page";
@@ -31,7 +32,7 @@ function font_of(bytes: u8[]): truetype.Font {
 
 function roboto(): truetype.Font {
   let name = "paper/testfonts/Roboto-Regular.ttf";
-  font_of(read_file_bytes("examples/android/" + name).unwrap_or(read_file_bytes("../" + name).unwrap_or([])))
+  font_of(filesystem.read_bytes("examples/android/" + name).unwrap_or(filesystem.read_bytes("../" + name).unwrap_or([])))
 }
 
 function opened(bytes: u8[], fonts: page.Fonts): book.Reading {

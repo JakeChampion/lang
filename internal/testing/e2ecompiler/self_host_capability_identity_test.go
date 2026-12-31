@@ -178,7 +178,7 @@ func TestSelfHostCapabilityPackageBoundaries(t *testing.T) {
 			"a/lib.fern":    "import \"c\"; pub function one(): i32 { return 0; }\n",
 			"b/lib.fern":    "import \"c\"; pub function one(): i32 { return 0; }\n",
 			"c/fern.toml":   "[package]\nname = \"c\"\n",
-			"c/lib.fern":    "pub function latent(): i32 { let x = env(\"FERN_CAP_REPRO\"); let y = read_file(\"unused\"); return 0; }\n",
+			"c/lib.fern":    "import \"std/filesystem\";\npub function latent(): i32 { let x = env(\"FERN_CAP_REPRO\"); let y = filesystem.read(\"unused\"); return 0; }\n",
 		})
 		prog, _, err := modload.Load(entry)
 		if err != nil {

@@ -13,6 +13,7 @@
 // dev.fern.fluid.Palette changes its palette. The activity
 // dev.fern.fluid.Settings, which fern.toml declares, shows each setting, and
 // sheet.fern holds its screen. The loop of this file serves them also.
+import "std/filesystem";
 import "std/android";
 import "std/android/intents";
 import "std/android/launch";
@@ -226,7 +227,7 @@ function app_main(ctx: usize): usize {
   let still = device.still(ctx);
   log.info("fluid: still " + still.to_string());
   let prefs_path = android.data_dir(ctx) + PREFS_FILE;
-  let prefs = paper.prefs_from(read_file(prefs_path).unwrap_or(""));
+  let prefs = paper.prefs_from(filesystem.read(prefs_path).unwrap_or(""));
   log.info("fluid: prefs " + prefs_line(prefs));
   let sheet_first = android.activity_name(ctx) == SETTINGS;
   let first = App {

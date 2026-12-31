@@ -164,7 +164,7 @@ function file_size(path: string): i64 {
 }
 
 function wanted(dir: string, key: string): bool {
-  read_file(want_path(dir)).unwrap_or("").split(" ").contains(key)
+  filesystem.read(want_path(dir)).unwrap_or("").split(" ").contains(key)
 }
 
 // Removes the oldest files of the tracks until the directory has at most
@@ -172,7 +172,7 @@ function wanted(dir: string, key: string): bool {
 // and those of the downloads.
 function trimmed(dir: string): () {
   let names = filesystem.entries(dir).unwrap_or([]);
-  let keys = read_file(want_path(dir)).unwrap_or("").split(" ").concat(jukebox.pin_keys(read_file(pins_path(dir)).unwrap_or("")));
+  let keys = filesystem.read(want_path(dir)).unwrap_or("").split(" ").concat(jukebox.pin_keys(filesystem.read(pins_path(dir)).unwrap_or("")));
   let total = 0i64;
   let files: (i64, i64, string)[] = [];
   for name in names {
@@ -353,7 +353,7 @@ function fetched(send: (plex.Request, i32) => plex.Reply, open: (plex.Request, i
     if !wanted(dir, t.key) {
       return jukebox.Fetched(t.key, false, "");
     }
-    let aim = aim_of(read_file(jump_path(dir)).unwrap_or(""), t.key);
+    let aim = aim_of(filesystem.read(jump_path(dir)).unwrap_or(""), t.key);
     if aim.from != jump {
       if jump >= 0i64 {
         let gone = filesystem.remove(jumped_path(dir, t, jump));
@@ -420,7 +420,7 @@ function pictured(send: (plex.Request, i32) => plex.Reply, dir: string, pictures
   let out: jukebox.Raw[] = [];
   for p in pictures {
     let path = dir + "/art/" + plex.cache_name(p.url);
-    let bytes = read_file_bytes(path).unwrap_or([]);
+    let bytes = filesystem.read_bytes(path).unwrap_or([]);
     if bytes.len() == 0 {
       let reply = send(plex.Request { method: "GET", url: p.url, headers: [], body: "" }, 20);
       if reply.ok() {

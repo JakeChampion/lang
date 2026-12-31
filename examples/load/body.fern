@@ -1,5 +1,6 @@
 // The bodies of -F and -Z: a multipart form as curl and oha build it, and
 // the lines of a file, one body for each line.
+import "std/filesystem";
 import "std/array";
 import "std/hex";
 import "std/rand";
@@ -26,7 +27,7 @@ pub function part(raw: string): Result[Part, string] {
   let data = value.bytes();
   if value.starts_with("@") || value.starts_with("<") {
     let path = value.drop(1);
-    match read_file_bytes(path) {
+    match filesystem.read_bytes(path) {
       Ok(b) => {
         data = b;
       },

@@ -9,7 +9,7 @@ import "std/result";
 import "std/clock";
 
 function rss(): i32 {
-  let Ok(status) = read_file("/proc/self/status") else {
+  let Ok(status) = filesystem.read("/proc/self/status") else {
     return 0;
   };
   for line in status.split("\n") {
@@ -50,7 +50,7 @@ function hash(audio: caf.Audio): u32 {
 }
 
 function view(path: string, started: i64, allocations: i64, fresh: i64): Result[u32, string] {
-  let input = match read_file_bytes(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
+  let input = match filesystem.read_bytes(path) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   let index = match caf.inspect(input, caf.default_limits()) { Ok(value) => value, Err(e) => { return Err(e.message()); } };
   report(started, allocations, fresh, index.information(), index.packet_count());
   let cursor = match caf.cursor(index) { Ok(value) => value, Err(e) => { return Err(e.message()); } };

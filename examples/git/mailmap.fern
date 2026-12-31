@@ -5,6 +5,7 @@
 // A line maps an email, or an email and a name, to a new name, a new
 // email or both. git compares the emails and the names with no regard
 // to the case of ASCII letters.
+import "std/filesystem";
 import "core/map";
 import "std/option";
 import "std/string";
@@ -103,7 +104,7 @@ function add_line(m: Mailmap, line: string): Mailmap {
 }
 
 pub function add_file(m: Mailmap, path: string): Mailmap {
-  match read_file_bytes(path) {
+  match filesystem.read_bytes(path) {
     Ok(bytes) => add_bytes(m, bytes, true),
     Err(_) => m,
   }

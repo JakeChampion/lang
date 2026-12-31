@@ -2,6 +2,7 @@
 // device of the tests has a camera whose frames the test makes, a clock
 // that the test moves, and a clipboard, a browser and a store of files in
 // cells.
+import "std/filesystem";
 import "std/android";
 import "std/android/camera";
 import "std/android/draw";
@@ -22,7 +23,7 @@ import "./document";
 import "./scanner";
 
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -34,7 +35,7 @@ function test_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 const WIDTH: i32 = 320;

@@ -400,14 +400,14 @@ function test_lock_round_trip(): test.TestOutcome {
   let line = "A line that the archive must not show. ";
   let wrote = filesystem.make_directories(dir + "/in/sub").is_ok() && write_file(dir + "/in/a.txt", line.repeat(40)).is_ok() && write_file(dir + "/in/sub/b.bin", "\x01").is_ok();
   let packed = pack.pack(store.Local, dir, [smb.Entry { name: "in", dir: true, size: 0i64, modified: 0i64 }], dir + "/locked.zip", "pässword").unwrap_or(-1);
-  let raw = read_file_bytes(dir + "/locked.zip").unwrap_or([]);
+  let raw = filesystem.read_bytes(dir + "/locked.zip").unwrap_or([]);
   let members = archive.members(archive.memory(raw)).unwrap_or([]);
   let kinds = members.map((m: archive.Member): string => m.name + ":" + m.lock.to_string()).join(" ");
   let none = unpack.extract(store.Local, dir + "/locked.zip", store.Local, dir + "/none", "").err().unwrap_or("");
   let wrong = unpack.extract(store.Local, dir + "/locked.zip", store.Local, dir + "/wrong", "password").err().unwrap_or("");
   let no_folder = store.list(store.Local, dir + "/none").is_err() && store.list(store.Local, dir + "/wrong").is_err();
   let count = unpack.extract(store.Local, dir + "/locked.zip", store.Local, dir + "/out", "pässword").unwrap_or(-1);
-  let same = read_file(dir + "/out/in/a.txt").unwrap_or("") == line.repeat(40) && read_file(dir + "/out/in/sub/b.bin").unwrap_or("") == "\x01";
+  let same = filesystem.read(dir + "/out/in/a.txt").unwrap_or("") == line.repeat(40) && filesystem.read(dir + "/out/in/sub/b.bin").unwrap_or("") == "\x01";
   let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq(wrote, true),
@@ -467,11 +467,11 @@ function seven_text(dir: string, name: string, packed: string, secret: string): 
   let one = "";
   for m in members {
     if m.name == "in/sub/tiny.txt" && unpack.extract_one(store.Local, path, m, dir + "/one.txt", secret).is_ok() {
-      one = read_file(dir + "/one.txt").unwrap_or("");
+      one = filesystem.read(dir + "/one.txt").unwrap_or("");
     }
   }
   let hollow = store.list(store.Local, into + "/in/hollow").map((es: smb.Entry[]): i32 => es.len()).unwrap_or(-1);
-  names + " | " + count.unwrap_or(-1).to_string() + " " + read_file(into + "/in/notes.txt").unwrap_or("").len().to_string() + " " + read_file(into + "/in/sub/tiny.txt").unwrap_or("?") + one + " " + read_file(into + "/in/empty.txt").unwrap_or("?").len().to_string() + hollow.to_string()
+  names + " | " + count.unwrap_or(-1).to_string() + " " + filesystem.read(into + "/in/notes.txt").unwrap_or("").len().to_string() + " " + filesystem.read(into + "/in/sub/tiny.txt").unwrap_or("?") + one + " " + filesystem.read(into + "/in/empty.txt").unwrap_or("?").len().to_string() + hollow.to_string()
 }
 
 function test_seven(): test.TestOutcome {
@@ -644,8 +644,8 @@ function test_copy(): test.TestOutcome {
       }
     }
   }
-  let copy = read_file_bytes(dir + "/dst/in/big.bin").unwrap_or([]);
-  let empty = read_file_bytes(dir + "/dst/in/empty");
+  let copy = filesystem.read_bytes(dir + "/dst/in/big.bin").unwrap_or([]);
+  let empty = filesystem.read_bytes(dir + "/dst/in/empty");
   let removed = filesystem.remove_tree(dir);
   all([
     holds(made && wrote, "the files of the test are not there"),
@@ -666,11 +666,11 @@ function test_short_copy(): test.TestOutcome {
   let step = store.Step { from: src, to: dst, size: 47i64, dir: false };
   let wrote = write_file_bytes(src, []).is_ok() && write_file_bytes(dst, [42u8]).is_ok();
   let first = store.advance(store.Local, store.Local, step, 0i64);
-  let kept = read_file_bytes(dst).unwrap_or([]);
+  let kept = filesystem.read_bytes(dst).unwrap_or([]);
   let data = __alloc_u8(47);
   let restored = write_file_bytes(src, data).is_ok();
   let retry = store.advance(store.Local, store.Local, step, 0i64);
-  let copied = read_file_bytes(dst).unwrap_or([]);
+  let copied = filesystem.read_bytes(dst).unwrap_or([]);
   let removed = filesystem.remove_tree(dir);
   all([
     holds(wrote && restored, "the test files were not written"),
@@ -809,7 +809,7 @@ function test_folder_server(): test.TestOutcome {
   };
   let reads = ask("GET", "/tok/in.txt", false) + " " + ask("GET", "/tok/../secret.txt", false) + " " + ask("GET", "/tok/sub/../../secret.txt", false) + " " + ask("GET", "/tok/sub/%2e%2e/%2e%2e/secret.txt", false) + " " + ask("GET", "/other/in.txt", false);
   let writes = ask("PUT", "/tok/sub/%2e%2e/%2e%2e/up.txt", true) + " " + ask("PUT", "/tok/../up.txt", true) + " " + ask("PUT", "/tok/sub%5c..%5cup.txt", true) + " " + ask("PUT", "/tok/sub/", true) + " " + ask("PUT", "/tok/sub/ok.txt", false) + " " + ask("PUT", "/tok/sub/ok.txt", true) + " " + ask("PUT", "/tok/sub/ok.txt", true);
-  let kept = read_file(top + "/sub/ok.txt").unwrap_or("") + " " + filesystem.metadata(dir + "/up.txt").is_err().to_string() + " " + read_file(dir + "/secret.txt").unwrap_or("");
+  let kept = filesystem.read(top + "/sub/ok.txt").unwrap_or("") + " " + filesystem.metadata(dir + "/up.txt").is_err().to_string() + " " + filesystem.read(dir + "/secret.txt").unwrap_or("");
   let form = stream.page("", [], true).contains("type=\"file\"") && !stream.page("", [], false).contains("<script");
   let removed = filesystem.remove_tree(dir);
   all([
@@ -835,7 +835,7 @@ function test_folder_server_dav(): test.TestOutcome {
   let alone = dav.entries(ask("PROPFIND", "/tok/", "0", false).body_text().unwrap_or(""), "/tok/").len();
   let file = ask("PROPFIND", "/tok/a%20%26%20b.txt", "0", false);
   let codes = [ask("OPTIONS", "/tok/", "", false).status, root.status, ask("PROPFIND", "/tok/none", "0", false).status, ask("PROPFIND", "/tok/../", "1", false).status, ask("MKCOL", "/tok/new", "", false).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/none/new", "", true).status, ask("DELETE", "/tok/a%20%26%20b.txt", "", true).status, ask("MOVE", "/tok/a%20%26%20b.txt", "", true).status].map((c: i32): string => c.to_string()).join(" ");
-  let kept = filesystem.metadata(top + "/new").map((st: FileStat): bool => st.is_dir).unwrap_or(false) && read_file(top + "/a & b.txt").unwrap_or("") == "inside";
+  let kept = filesystem.metadata(top + "/new").map((st: FileStat): bool => st.is_dir).unwrap_or(false) && filesystem.read(top + "/a & b.txt").unwrap_or("") == "inside";
   let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq(made, true),
@@ -1048,13 +1048,13 @@ function test_retouch(): test.TestOutcome {
   let photo = write_file_bytes(dir + "/b.JPG", jpeg.encode_rgba8(16, 8, grey, jpeg.options()).unwrap_or([])).is_ok() && write_file(dir + "/c.jpg", "not a picture").is_ok();
   let first = retouch.save(store.Local, dir, "a.png", [retouch.Left], 1000000).unwrap_or("");
   let second = retouch.save(store.Local, dir, "a.png", [retouch.Crop(0.5, 0.0, 0.5, 1.0)], 1000000).unwrap_or("");
-  let read = (name: string): string => match png.decode_rgba8(read_file_bytes(dir + "/" + name).unwrap_or([]), 1000) {
+  let read = (name: string): string => match png.decode_rgba8(filesystem.read_bytes(dir + "/" + name).unwrap_or([]), 1000) {
     Ok(img) => reds(retouch.Pixels { width: img.width, height: img.height, rgba: img.rgba }),
     Err(e) => e.message(),
   };
   let copies = first + " " + read(first) + " / " + second + " " + read(second);
   let third = retouch.save(store.Local, dir, "b.JPG", [retouch.Right], 1000000).unwrap_or("");
-  let turned = match jpeg.decode_image(read_file_bytes(dir + "/" + third).unwrap_or([])) {
+  let turned = match jpeg.decode_image(filesystem.read_bytes(dir + "/" + third).unwrap_or([])) {
     Ok(img) => img.width.to_string() + "x" + img.height.to_string() + " " + (img.pixels[0] > 190u8 && img.pixels[0] < 210u8).to_string(),
     Err(e) => e.message(),
   };
@@ -1099,7 +1099,7 @@ function test_guard(): test.TestOutcome {
 function test_apk_signer(): test.TestOutcome {
   let dir = filesystem.make_temporary_directory("fern-files-signer-").unwrap_or("");
   let wrote = apk_fixture.write(dir, "plain.apk");
-  let apk = read_file_bytes(dir + "/plain.apk").unwrap_or([]);
+  let apk = filesystem.read_bytes(dir + "/plain.apk").unwrap_or([]);
   let cert = "the first certificate".bytes();
   let other = "a different certificate".bytes();
   let sum = hex.encode(crypto.sha256(cert));
@@ -1190,7 +1190,7 @@ function test_plan_rest(): test.TestOutcome {
     }
     at = 0i64;
   }
-  let same = read_file_bytes(dir + "/dst/film.bin").unwrap_or([]) == big && read_file(dir + "/dst/zoo/c.txt").unwrap_or("") == "four" && read_file(dir + "/dst/last.txt").unwrap_or("") == "three" && store.list(store.Local, dir + "/dst/album").unwrap_or([]).len() == 0;
+  let same = filesystem.read_bytes(dir + "/dst/film.bin").unwrap_or([]) == big && filesystem.read(dir + "/dst/zoo/c.txt").unwrap_or("") == "four" && filesystem.read(dir + "/dst/last.txt").unwrap_or("") == "three" && store.list(store.Local, dir + "/dst/album").unwrap_or([]).len() == 0;
   // A target that has each item needs no step.
   let none = store.plan_rest(store.Local, dir + "/src", items, ["album (2)", "film.bin", "last.txt", "zoo"], store.Local, dir + "/dst").map((r: (store.Step[], i64)): i32 => r.0.len()).unwrap_or(-1);
   let removed = filesystem.remove_tree(dir);
@@ -1509,8 +1509,8 @@ function test_bundle(): test.TestOutcome {
     let done = bundle.unpack_step(store.Local, path, ["x86_64"], dir + "/out/parts", dir + "/phone", at);
   }
   let parts = filesystem.entries(dir + "/out/parts").unwrap_or([]);
-  let same = steps == 4 && read_file_bytes(dir + "/out/parts/0.apk").unwrap_or([]) == read_file_bytes(dir + "/.bundle-parts/base.apk").unwrap_or([1u8]);
-  let data = read_file(dir + "/phone/Android/obb/dev.fern.sample/main.obb").unwrap_or("");
+  let same = steps == 4 && filesystem.read_bytes(dir + "/out/parts/0.apk").unwrap_or([]) == filesystem.read_bytes(dir + "/.bundle-parts/base.apk").unwrap_or([1u8]);
+  let data = filesystem.read(dir + "/phone/Android/obb/dev.fern.sample/main.obb").unwrap_or("");
   let removed = filesystem.remove_tree(dir);
   all([
     test.assert_eq(wrote, true),
@@ -1560,10 +1560,10 @@ function test_tar(): test.TestOutcome {
   let names = (name: string): string => unpack.list(store.Local, dir + "/" + name, "").map((ms: archive.Member[]): string => ms.map((m: archive.Member): string => m.name).join(" ")).unwrap_or_else((e: string): string => e);
   let plain = unpack.extract(store.Local, dir + "/a.tar", store.Local, dir + "/plain", "").unwrap_or(-1);
   let packed = unpack.extract(store.Local, dir + "/a.tar.gz", store.Local, dir + "/packed", "").unwrap_or(-1);
-  let same = read_file(dir + "/packed/notes/a.txt").unwrap_or("") == "alpha" && read_file(dir + "/packed/" + long).unwrap_or("") == "long" && read_file_bytes(dir + "/packed/big.bin").unwrap_or([]) == big && read_file_bytes(dir + "/plain/big.bin").unwrap_or([]) == big;
+  let same = filesystem.read(dir + "/packed/notes/a.txt").unwrap_or("") == "alpha" && filesystem.read(dir + "/packed/" + long).unwrap_or("") == "long" && filesystem.read_bytes(dir + "/packed/big.bin").unwrap_or([]) == big && filesystem.read_bytes(dir + "/plain/big.bin").unwrap_or([]) == big;
   let members = unpack.list(store.Local, dir + "/a.tar.gz", "").unwrap_or([]);
-  let one = members.len() == 4 && unpack.extract_one(store.Local, dir + "/a.tar.gz", members[2], dir + "/one.out", "").is_ok() && read_file(dir + "/one.out").unwrap_or("") == "long";
-  let single = unpack.extract(store.Local, dir + "/one.txt.gz", store.Local, dir + "/one.txt", "").unwrap_or(-1) == 1 && read_file(dir + "/one.txt").unwrap_or("") == "one file";
+  let one = members.len() == 4 && unpack.extract_one(store.Local, dir + "/a.tar.gz", members[2], dir + "/one.out", "").is_ok() && filesystem.read(dir + "/one.out").unwrap_or("") == "long";
+  let single = unpack.extract(store.Local, dir + "/one.txt.gz", store.Local, dir + "/one.txt", "").unwrap_or(-1) == 1 && filesystem.read(dir + "/one.txt").unwrap_or("") == "one file";
   let bad = write_file(dir + "/bad.tar.gz", "not gzip at all, only text").is_ok() && unpack.list(store.Local, dir + "/bad.tar.gz", "").is_err();
   let listed = [names("a.tar"), names("a.tar.gz"), names("one.txt.gz")];
   let removed = filesystem.remove_tree(dir);

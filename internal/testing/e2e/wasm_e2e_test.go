@@ -4737,8 +4737,9 @@ func runWasmInDirOpts(t *testing.T, src string, seed map[string]string, opts run
 }
 
 func TestWASMReadFileOk(t *testing.T) {
-	src := `function main(): i32 {
-		match (read_file("greeting.txt")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+		match (filesystem.read("greeting.txt")) {
 			Ok(s) => { write(s); return 0; },
 			Err(_) => { return 1; }
 		}
@@ -4753,8 +4754,9 @@ func TestWASMReadFileOk(t *testing.T) {
 }
 
 func TestWASMReadFileNotFound(t *testing.T) {
-	src := `function main(): i32 {
-		match (read_file("does_not_exist.txt")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+		match (filesystem.read("does_not_exist.txt")) {
 			Ok(_) => { return 0; },
 			Err(err) => {
 				match (err) {
@@ -4772,8 +4774,9 @@ func TestWASMReadFileNotFound(t *testing.T) {
 }
 
 func TestWASMReadFileBytesOk(t *testing.T) {
-	src := `function main(): i32 {
-		match (read_file_bytes("blob.bin")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+		match (filesystem.read_bytes("blob.bin")) {
 			Ok(b) => {
 				if (b.len() != 4) { write("FAIL len"); return 1; }
 				if ((b[0] as i32) != 0) { write("FAIL b0"); return 2; }
@@ -4796,8 +4799,9 @@ func TestWASMReadFileBytesOk(t *testing.T) {
 }
 
 func TestWASMReadFileBytesNotFound(t *testing.T) {
-	src := `function main(): i32 {
-		match (read_file_bytes("does_not_exist.bin")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+		match (filesystem.read_bytes("does_not_exist.bin")) {
 			Ok(_) => { return 0; },
 			Err(err) => {
 				match (err) {
@@ -4815,12 +4819,13 @@ func TestWASMReadFileBytesNotFound(t *testing.T) {
 }
 
 func TestWASMReadFileInvalidUtf8(t *testing.T) {
-	src := `function main(): i32 {
-		match (read_file("valid.txt")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+		match (filesystem.read("valid.txt")) {
 			Ok(s) => { if (s.len() != 15) { write("FAIL valid-len"); return 10; } },
 			Err(_) => { write("FAIL valid-err"); return 11; }
 		}
-		match (read_file("bad.bin")) {
+		match (filesystem.read("bad.bin")) {
 			Ok(_) => { write("FAIL accepted"); return 1; },
 			Err(e) => {
 				match (e) {
@@ -4829,7 +4834,7 @@ func TestWASMReadFileInvalidUtf8(t *testing.T) {
 				}
 			}
 		}
-		match (read_file_bytes("bad.bin")) {
+		match (filesystem.read_bytes("bad.bin")) {
 			Ok(b) => { if (b.len() != 2) { write("FAIL bytes-len"); return 4; } },
 			Err(_) => { write("FAIL bytes-err"); return 5; }
 		}
@@ -4864,12 +4869,13 @@ func TestWASMWriteFileOk(t *testing.T) {
 }
 
 func TestWASMReadWriteFileRoundtrip(t *testing.T) {
-	src := `function main(): i32 {
+	src := `import "std/filesystem";
+function main(): i32 {
 		match (write_file("rt.txt", "round trip")) {
 			Err(_) => { return 1; },
 			Ok(_) => {}
 		}
-		match (read_file("rt.txt")) {
+		match (filesystem.read("rt.txt")) {
 			Ok(s) => { return s.len(); },
 			Err(_) => { return 2; }
 		}
@@ -4982,7 +4988,7 @@ function main(): i32 {
 			},
 			Err(_) => { return 6; }
 		}
-		match (read_file("ap.txt")) {
+		match (filesystem.read("ap.txt")) {
 			Ok(s) => { write(s); return 0; },
 			Err(_) => { return 7; }
 		}
@@ -8596,8 +8602,9 @@ func TestCmdLangComponentWrapCliComposedFileRead(t *testing.T) {
 		return compPath
 	}
 
-	rfp := build("rfp", `function main(): i32 {
-    match (read_file("data.txt")) {
+	rfp := build("rfp", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.read("data.txt")) {
         Ok(s) => { print(s); return 0; },
         Err(e) => { return 1; }
     }
@@ -8613,8 +8620,9 @@ func TestCmdLangComponentWrapCliComposedFileRead(t *testing.T) {
 		t.Errorf("read_file+print stdout = %q, want %q", out.String(), "hello\n\n")
 	}
 
-	rfe := build("rfe", `function main(): i32 {
-    match (read_file("data.txt")) {
+	rfe := build("rfe", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.read("data.txt")) {
         Ok(s) => { if (s.len() == 6) { exit(0); return 0; } exit(2); return 2; },
         Err(e) => { exit(1); return 1; }
     }
@@ -8623,8 +8631,9 @@ func TestCmdLangComponentWrapCliComposedFileRead(t *testing.T) {
 	if err := exec.Command("wasmtime", "run", "--dir", dir, rfe).Run(); err != nil {
 		t.Errorf("read_file+exit (6 bytes): want exit 0, got %v", err)
 	}
-	miss := build("rfmiss", `function main(): i32 {
-    match (read_file("nope.txt")) {
+	miss := build("rfmiss", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.read("nope.txt")) {
         Ok(s) => { exit(0); return 0; },
         Err(e) => { exit(1); return 1; }
     }
@@ -8853,8 +8862,9 @@ func TestCmdLangComponentWrapCliWithReadFile(t *testing.T) {
 		t.Fatalf("write data: %v", err)
 	}
 	srcPath := filepath.Join(dir, "rf.fern")
-	src := []byte(`function main(): i32 {
-    match (read_file("data.txt")) {
+	src := []byte(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.read("data.txt")) {
         Ok(s) => { if (s.len() == 10000) { return 0; } return 1; },
         Err(e) => { return 1; }
     }
@@ -8890,8 +8900,9 @@ func TestCmdLangComponentWrapCliWithReadFile(t *testing.T) {
 		t.Errorf("read_file present: wasmtime run failed (want exit 0): %v", err)
 	}
 	miss := filepath.Join(dir, "rfmiss.fern")
-	if err := os.WriteFile(miss, []byte(`function main(): i32 {
-    match (read_file("nope.txt")) { Ok(s) => { return 0; }, Err(e) => { return 1; } }
+	if err := os.WriteFile(miss, []byte(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.read("nope.txt")) { Ok(s) => { return 0; }, Err(e) => { return 1; } }
     return 1;
 }`), 0o644); err != nil {
 		t.Fatalf("write miss src: %v", err)

@@ -16015,6 +16015,12 @@ function stdlib_only_wrapper(name: string): string {
   if name == "map_file_unchecked" {
     return "filesystem.map_unchecked from \"std/filesystem\"";
   }
+  if name == "read_file" {
+    return "filesystem.read from \"std/filesystem\"";
+  }
+  if name == "read_file_bytes" {
+    return "filesystem.read_bytes from \"std/filesystem\"";
+  }
   if name == "open_reader" {
     return "filesystem.reader from \"std/filesystem\"";
   }

@@ -59,7 +59,8 @@ func TLSAllocsCert(t *testing.T) (certPEM, keyPEM []byte, pool *x509.CertPool) {
 }
 
 func ServeAllocsTLSServerSource(port, rounds int, certPath, keyPath string) string {
-	return fmt.Sprintf(`import "std/http";
+	return fmt.Sprintf(`import "std/filesystem";
+import "std/http";
 import "std/serve";
 import "std/platform";
 import "std/tls/identity";
@@ -74,11 +75,11 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 function identity_of(): Result[identity.Identity, string] {
     let cert: string = "";
     let key: string = "";
-    match (read_file(%q)) {
+    match (filesystem.read(%q)) {
         Ok(text) => { cert = text; },
         Err(_) => { return Err("cannot read the certificate"); }
     }
-    match (read_file(%q)) {
+    match (filesystem.read(%q)) {
         Ok(text) => { key = text; },
         Err(_) => { return Err("cannot read the key"); }
     }

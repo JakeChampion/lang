@@ -73,7 +73,8 @@ func TestComposeFsFromWorld(t *testing.T) {
 	}
 	dir := t.TempDir()
 	progPath := filepath.Join(dir, "prog.fern")
-	src := `function main(): i32 { match (read_file("in.txt")) { Ok(s) => { write(s); return 0; }, Err(e) => { return 1; } } return 2; }`
+	src := `import "std/filesystem";
+function main(): i32 { match (filesystem.read("in.txt")) { Ok(s) => { write(s); return 0; }, Err(e) => { return 1; } } return 2; }`
 	if err := os.WriteFile(progPath, []byte(src), 0o644); err != nil {
 		t.Fatalf("write prog: %v", err)
 	}

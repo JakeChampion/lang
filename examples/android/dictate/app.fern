@@ -277,7 +277,7 @@ function prefs_path(ctx: usize): string {
 }
 
 function read_prefs(ctx: usize): settings.Settings {
-  settings.parse(read_file(prefs_path(ctx)).unwrap_or(""))
+  settings.parse(filesystem.read(prefs_path(ctx)).unwrap_or(""))
 }
 
 // Reads the settings again, because the page of the app can change them.
@@ -365,12 +365,12 @@ function kept_path(ctx: usize): string {
 // The state of the keyboard at the start, with what its files keep.
 function first_model(ctx: usize): board.Model {
   let (m, _) = board.update(board.start(), board.Recents(read_recent(ctx)));
-  board.update(m, board.Kept(pins.parse(read_file(kept_path(ctx)).unwrap_or(""), keys.KEPT))).0
+  board.update(m, board.Kept(pins.parse(filesystem.read(kept_path(ctx)).unwrap_or(""), keys.KEPT))).0
 }
 
 function read_recent(ctx: usize): string[] {
   let out: string[] = [];
-  for e in read_file(recent_path(ctx)).unwrap_or("").split(" ") {
+  for e in filesystem.read(recent_path(ctx)).unwrap_or("").split(" ") {
     if e.len() > 0 {
       out = out.append(e.to_owned());
     }
@@ -446,7 +446,7 @@ function with_emoji(own t: App): App {
 }
 
 function read_learned(ctx: usize, l: language.Language): learned.Learned {
-  learned.parse(read_file(learned_path(ctx, l)).unwrap_or(""))
+  learned.parse(filesystem.read(learned_path(ctx, l)).unwrap_or(""))
 }
 
 // Writes the learned words when the file does not have each of them.
@@ -882,7 +882,7 @@ function emoji_font_note(ctx: usize): string {
   for f in found {
     let name = f.path.split("/").last().unwrap_or("").to_owned();
     if name.to_ascii_lower().contains("moji") {
-      let bytes = read_file_bytes(f.path).unwrap_or([]);
+      let bytes = filesystem.read_bytes(f.path).unwrap_or([]);
       let kind = emoji.font_kind(bytes);
       return "EMOJI FONT " + name.to_ascii_upper() + " " + kind + " " + emoji.picture(bytes, f.index, 0x1F600);
     }

@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/io";
 import "../util";
 import "../lexer";
@@ -201,7 +202,7 @@ function main(): i32 {
   }
   let entry_path = av[1];
   let dir = modloader.dirname(entry_path);
-  match read_file(entry_path) {
+  match filesystem.read(entry_path) {
     Ok(src) => {
       let entry = parser.parse_module(lexer.tokenize(src));
       let ov = embedded_stdlib();

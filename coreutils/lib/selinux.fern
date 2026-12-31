@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/errno";
@@ -5,7 +6,7 @@ import "std/xattr";
 import "./gnu";
 
 pub function enabled(): bool {
-  match read_file("/proc/self/mounts") {
+  match filesystem.read("/proc/self/mounts") {
     Ok(text) => {
       let lines = text.lines();
       let i = 0;
@@ -36,7 +37,7 @@ pub function context(): Result[string, IoError] {
   if target_os() == "darwin" {
     return Err(Unsupported);
   }
-  match read_file("/proc/self/attr/current") {
+  match filesystem.read("/proc/self/attr/current") {
     Ok(text) => {
       return Ok(trim_context(text));
     },

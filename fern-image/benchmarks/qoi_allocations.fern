@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/qoi/qoi";
 import "std/i32";
 import "std/i64";
@@ -22,8 +23,8 @@ function prepare(paths: [string]): Result[(u8[], u8[], qoi.Decoded), i32] {
   if paths.len() != 3 {
     return Err(1);
   }
-  let input = match read_file_bytes(paths[1]) { Ok(v) => v, Err(_) => { return Err(2); } };
-  let raw = match read_file_bytes(paths[2]) { Ok(v) => v, Err(_) => { return Err(2); } };
+  let input = match filesystem.read_bytes(paths[1]) { Ok(v) => v, Err(_) => { return Err(2); } };
+  let raw = match filesystem.read_bytes(paths[2]) { Ok(v) => v, Err(_) => { return Err(2); } };
   let prepared = match qoi.decode(input, qoi.default_limits(), never) { Ok(v) => v, Err(_) => { return Err(3); } };
   if !same(prepared.image.data, raw) {
     return Err(4);

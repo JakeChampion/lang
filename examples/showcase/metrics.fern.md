@@ -24,6 +24,7 @@ All byte fields use bytes. The UI chooses readable units.
 ```fern
 <<Metric types>>=
 // Real process measurements. Missing OS fields remain absent, rather than zero.
+import "std/filesystem";
 import "std/http";
 import "std/http/sse";
 import "std/json";
@@ -186,7 +187,7 @@ Cache OS samples for half a second so many viewers do not multiply procfs work.
 ```fern
 <<Sample and cache>>=
 function file_number(primary: string, fallback: string): Option[i64] {
-  let text = read_file(primary).unwrap_or_else((e: IoError): string => read_file(fallback).unwrap_or(""));
+  let text = filesystem.read(primary).unwrap_or_else((e: IoError): string => filesystem.read(fallback).unwrap_or(""));
   let value = text.trim().parse[i64]().ok()?;
   if value < 0 || value > 1152921504606846976 {
     return None;
@@ -201,8 +202,8 @@ function measure(state: State): Memory {
       return memory;
     }
   }
-  let status = read_file("/proc/self/status").unwrap_or("");
-  let ticks = cpu_ticks(read_file("/proc/self/stat").unwrap_or(""));
+  let status = filesystem.read("/proc/self/status").unwrap_or("");
+  let ticks = cpu_ticks(filesystem.read("/proc/self/stat").unwrap_or(""));
   let cpu: Option[f64] = None;
   if let Some(current) = ticks {
     if let Some(previous) = state.ticks.get() {
