@@ -1,5 +1,6 @@
 import "./ast";
 import "./parser";
+import "./typeinfer";
 import "./typeinfo";
 import "./typeref";
 import "./astbuild";
@@ -29,7 +30,7 @@ function irt_collect_returns(stmts: ast.Stmt[], params: ast.ParamDecl[], mod: as
       if ast.destructures(v) {
         params = irt_mask_bindings(params, ast.append_var_names([], v));
       } else {
-        let ty = if v.type_name != "" { v.type_name } else { parser.irt_guess(v.init, params, mod.funcs, mod.structs, mod.enums) };
+        let ty = if v.type_name != "" { v.type_name } else { typeinfer.irt_guess(v.init, params, mod.funcs, mod.structs, mod.enums) };
         let sig = v.sig;
         if typeref.is_fn_contract_tag(ty) && v.type_name == "" {
           if let ast.ExprIdent(id) = v.init {
@@ -53,7 +54,7 @@ function irt_collect_returns(stmts: ast.Stmt[], params: ast.ParamDecl[], mod: as
 function irt_collect_stmt(st: ast.Stmt, params: ast.ParamDecl[], mod: ast.Module, acc: string[]): string[] {
   match st {
     ast.StmtReturn(r) => {
-      return acc.append(parser.irt_guess(r.value, params, mod.funcs, mod.structs, mod.enums));
+      return acc.append(typeinfer.irt_guess(r.value, params, mod.funcs, mod.structs, mod.enums));
     },
     ast.StmtIf(f) => {
       let a = irt_collect_returns(f.then_body, params, mod, acc);
@@ -68,7 +69,7 @@ function irt_collect_stmt(st: ast.Stmt, params: ast.ParamDecl[], mod: ast.Module
     },
     ast.StmtMatch(m) => {
       let a = acc;
-      let scrut_ty = parser.irt_guess(m.scrutinee, params, mod.funcs, mod.structs, mod.enums);
+      let scrut_ty = typeinfer.irt_guess(m.scrutinee, params, mod.funcs, mod.structs, mod.enums);
       for arm in m.arms {
         let scope = irt_arm_scope(arm.pattern, scrut_ty, params, mod);
         a = irt_collect_returns(arm.body, scope, mod, a);
@@ -88,7 +89,7 @@ function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.Param
     }
     let types: string[] = [];
     if scrut_ty.starts_with("Option[") || scrut_ty.starts_with("Result[") {
-      types = [parser.builtin_variant_payload_type(scrut_ty, pv.type_name)];
+      types = [typeinfer.builtin_variant_payload_type(scrut_ty, pv.type_name)];
     } else if typeinfo.is_scalar_type_name(scrut_ty) {
       types = [scrut_ty];
     } else {

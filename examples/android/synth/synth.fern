@@ -262,7 +262,7 @@ function keyboard(m: Model, s: ui.Screen): ui.El[Msg] {
   let down = notes_of(m.touches);
   let high = keys.white_note(b, b.whites - 1);
   let height = if s.height() < 480.0 { 150.0 } else { 220.0 };
-  let picture: ui.El[Msg] = ui.tinted(keys_name(b, down), ui.PRIMARY, (accent: i32) => paint_keys(b, down, accent));
+  let picture: ui.El[Msg] = ui.tinted(keys_name(b, down), ui.Primary, (accent: i32) => paint_keys(b, down, accent));
   picture.wide().height(height).on_fingers("keys", (fingers: ui.Finger[]): Msg => Keys(played(b, fingers))).described("Keyboard from " + keys.name(b.low) + " to " + keys.name(high))
 }
 
@@ -295,11 +295,11 @@ function pad_label(m: Model): string {
 }
 
 function pad(m: Model, s: ui.Screen): ui.El[Msg] {
-  let line = s.theme.color(ui.OUTLINE);
-  let picture: ui.El[Msg] = ui.tinted(pad_name(m.point) + ":" + line.to_string(), ui.PRIMARY, (accent: i32) => paint_pad(m.point, accent, line));
+  let line = s.theme.color(ui.Outline);
+  let picture: ui.El[Msg] = ui.tinted(pad_name(m.point) + ":" + line.to_string(), ui.Primary, (accent: i32) => paint_pad(m.point, accent, line));
   let surface = picture.wide().tall().on_fingers("pad", (fingers: ui.Finger[]): Msg => Pad(fingers)).described("Filter pad");
-  let label: ui.El[Msg] = ui.text(pad_label(m)).sized(12.0).colored(ui.MUTED).padding(8.0);
-  ui.stack([surface, label]).wide().grow(1.0).background(ui.SURFACE).rounded(12.0)
+  let label: ui.El[Msg] = ui.text(pad_label(m)).sized(12.0).colored(ui.Muted).padding(8.0);
+  ui.stack([surface, label]).wide().grow(1.0).background(ui.Surface).rounded(12.0)
 }
 
 function sound_names(): string[] {
@@ -316,13 +316,13 @@ function controls(m: Model, s: ui.Screen): ui.El[Msg] {
   let lower: ui.El[Msg] = ui.text_button("Lower", Octave(-1)).described("One octave lower");
   let higher: ui.El[Msg] = ui.text_button("Higher", Octave(1)).described("One octave higher");
   let hold: ui.El[Msg] = ui.text("Hold").sized(14.0);
-  ui.row([lower, range, higher, ui.space(), hold, ui.toggle(m.hold, "Hold each note", Hold)]).wide().aligned(ui.CENTER).spaced(8.0).padding_xy(12.0, 0.0)
+  ui.row([lower, range, higher, ui.space(), hold, ui.toggle(m.hold, "Hold each note", Hold)]).wide().aligned(ui.Center).spaced(8.0).padding_xy(12.0, 0.0)
 }
 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   let sounds: ui.El[Msg] = ui.tabs(sound_names(), m.preset, (i: i32): Msg => Sound(i));
   let middle: ui.El[Msg] = ui.column([pad(m, s)]).wide().grow(1.0).padding_xy(12.0, 8.0);
-  ui.column([sounds, controls(m, s), middle, keyboard(m, s)]).wide().tall().background(ui.BACKGROUND)
+  ui.column([sounds, controls(m, s), middle, keyboard(m, s)]).wide().tall().background(ui.Background)
 }
 
 // The milliseconds between two looks at the stream.

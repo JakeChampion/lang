@@ -3,6 +3,7 @@
 import "./ast";
 import "./astwalk";
 import "./parser";
+import "./typeinfer";
 import "./astbuild";
 import "./util";
 import "std/option";
@@ -121,7 +122,7 @@ function value_block(e: ast.Expr): Option[ast.Expr] {
   let ast.ExprIdent(id) = r.value else {
     return None;
   };
-  if id.name != v.name || !parser.is_value_local_name(v.name) || !sugared_match {
+  if id.name != v.name || !typeinfer.is_value_local_name(v.name) || !sugared_match {
     return None;
   }
   let valued = valued_arms(written, v.name);

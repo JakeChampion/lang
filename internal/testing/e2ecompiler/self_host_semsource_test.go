@@ -3245,7 +3245,7 @@ function (p: Pt2) show(): () { print(p.tag + "!"); }
 }
 @noinline function lstat_seen(path: string): i32 {
     let n: i32 = 0 - 1;
-    match (lstat(path)) {
+    match (filesystem.link_metadata(path)) {
         Ok(st) => { n = 1; },
         Err(e) => { n = 0; }
     }

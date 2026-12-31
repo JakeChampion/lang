@@ -3340,7 +3340,7 @@ function write_output(out_path: string, text: string, image: u8[], t: platforms.
   if !target_writes_binary(t, emit) {
     return write_file_bytes(out_path, image);
   }
-  if let Ok(link) = lstat(out_path) {
+  if let Ok(link) = filesystem.link_metadata(out_path) {
     if !link.is_file {
       if let Ok(st) = stat(out_path) {
         if !st.is_file {

@@ -2846,7 +2846,7 @@ function files(dir: string): i32 {
     let sub: string = dir + "/d";
     match (filesystem.make_directory(sub, 448)) { Ok(u) => { n = n + 1; }, Err(e) => { n = n + 1000; } }
     match (filemode.check_access(sub, 0)) { Ok(u) => { n = n + 2; }, Err(e) => { n = n + 2000; } }
-    match (rename(sub, dir + "/e")) { Ok(u) => { n = n + 4; }, Err(e) => { n = n + 4000; } }
+    match (filesystem.replace(sub, dir + "/e")) { Ok(u) => { n = n + 4; }, Err(e) => { n = n + 4000; } }
     match (filesystem.symlink(dir + "/e", dir + "/l")) { Ok(u) => { n = n + 8; }, Err(e) => { n = n + 8000; } }
     match (filesystem.link_target(dir + "/l")) { Ok(t) => { if (t.len() > 0) { n = n + 16; } }, Err(e) => { n = n + 16000; } }
     match (filemode.set(dir + "/e", 493)) { Ok(u) => { n = n + 32; }, Err(e) => { n = n + 32000; } }
@@ -2857,7 +2857,7 @@ function files(dir: string): i32 {
 }
 function main(): i32 {
     let n: i32 = 0;
-    match (temp_dir("fernsem")) {
+    match (filesystem.make_temporary_directory("fernsem")) {
         Ok(d) => { n = files(d); match (filesystem.remove_directory(d)) { Ok(u) => { }, Err(e) => { n = n + 7; } } },
         Err(e) => { n = 5; },
     }
@@ -3088,7 +3088,7 @@ function terminal(): i32 {
 }
 function main(): i32 {
     let n: i32 = 0;
-    match (temp_dir("fernsem")) {
+    match (filesystem.make_temporary_directory("fernsem")) {
         Ok(d) => {
             n = n + files(d);
             match (filesystem.remove_directory(d)) {
@@ -3177,7 +3177,7 @@ function leaves(dir: string, p: string): i32 {
     match (filesystem.make_directory(p + ".d", 493)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filesystem.remove_directory(p + ".d")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filesystem.hard_link(p, p + ".h")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
-    match (rename(p + ".h", p + ".r")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
+    match (filesystem.replace(p + ".h", p + ".r")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (remove_file(p + ".r")) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filemode.set(p, 420)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (filemode.set_at(p, 420, true)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
@@ -3238,7 +3238,7 @@ function each(dir: string): i32 {
 }
 function main(): i32 {
     let n: i32 = 0;
-    match (temp_dir("fernfresh")) {
+    match (filesystem.make_temporary_directory("fernfresh")) {
         Ok(d) => {
             let i: i32 = 0;
             while (i < 3) { n = n + each(d); i = i + 1; }
@@ -4817,7 +4817,7 @@ function main(): i32 {
     n = n + ok(filesystem.make_directory(d, 493));
     n = n + ok(filemode.set(d, 448));
     n = n + ok(filesystem.symlink("nowhere", d + "/s"));
-    n = n + ok(rename(d + "/s", d + "/t"));
+    n = n + ok(filesystem.replace(d + "/s", d + "/t"));
     n = n + ok(remove_file(d + "/t"));
     n = n + ok(filesystem.remove_directory(d));
     n = n + ok(process.set_niceness(process.niceness()));

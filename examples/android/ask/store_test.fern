@@ -1,5 +1,6 @@
 // Tests of store.fern, in a new directory of the system for temporary
 // files.
+import "std/filesystem";
 import "std/test";
 import "./assistants";
 import "./daily";
@@ -8,7 +9,7 @@ import "./talk";
 import "./tools";
 
 function dir(name: string): string {
-  temp_dir("ask-store").unwrap_or("/tmp") + "/" + name
+  filesystem.make_temporary_directory("ask-store").unwrap_or("/tmp") + "/" + name
 }
 
 function turn(q: string, a: string): talk.Turn {

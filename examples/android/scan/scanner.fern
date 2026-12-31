@@ -918,7 +918,7 @@ function camera_picture(m: Model, s: ui.Screen): ui.El[Msg] {
   } else if can_focus(m) || can_zoom(m) {
     pic = pic.on_fingers("camera", (fingers: ui.Finger[]): Msg => Touch(fingers));
   }
-  ui.row([pic]).justified(ui.CENTER).wide()
+  ui.row([pic]).justified(ui.Center).wide()
 }
 
 function can_focus(m: Model): bool {
@@ -943,24 +943,24 @@ function controls(m: Model): ui.El[Msg][] {
     let zoom: ui.El[Msg] = ui.slider((m.zoom - 1.0) / (zoom_limit(c) - 1.0), (part: f64): Msg => Zoom(part)).described("Zoom").grow(1.0);
     kids = kids.append(ui.text("Zoom")).append(zoom);
   }
-  if kids.len() > 0 { [ui.row(kids).spaced(12.0).aligned(ui.CENTER).padding_xy(16.0, 0.0).wide()] } else { [] }
+  if kids.len() > 0 { [ui.row(kids).spaced(12.0).aligned(ui.Center).padding_xy(16.0, 0.0).wide()] } else { [] }
 }
 
 function entry_row(m: Model, i: i32): ui.El[Msg] {
   let e = m.history.entries[i];
-  let mark: ui.El[Msg] = if m.history.live(i) { ui.box().width(10.0).height(10.0).rounded(5.0).background(ui.ERROR).described("In the picture") } else { ui.box().width(10.0).height(10.0) };
-  let message: ui.El[Msg] = ui.column([ui.text(e.kind).sized(12.0).colored(ui.MUTED), ui.text(e.text).clamped(3)]).grow(1.0);
+  let mark: ui.El[Msg] = if m.history.live(i) { ui.box().width(10.0).height(10.0).rounded(5.0).background(ui.Error).described("In the picture") } else { ui.box().width(10.0).height(10.0) };
+  let message: ui.El[Msg] = ui.column([ui.text(e.kind).sized(12.0).colored(ui.Muted), ui.text(e.text).clamped(3)]).grow(1.0);
   let kids: ui.El[Msg][] = [mark, message];
   if rules.link(e.text) {
     kids = kids.append(ui.text_button("Open", Open(i)).described("Open " + e.text));
   }
   kids = kids.append(ui.text_button("Copy", Copy(i)).described("Copy " + e.text));
-  ui.row(kids).spaced(12.0).aligned(ui.CENTER).padding_xy(16.0, 4.0).wide()
+  ui.row(kids).spaced(12.0).aligned(ui.Center).padding_xy(16.0, 4.0).wide()
 }
 
 function messages(m: Model): ui.El[Msg] {
   if m.history.entries.len() == 0 {
-    return ui.column([ui.text("Point the camera at a barcode or a 2D code.").colored(ui.MUTED).wrapped()]).padding(24.0).wide().grow(1.0);
+    return ui.column([ui.text("Point the camera at a barcode or a 2D code.").colored(ui.Muted).wrapped()]).padding(24.0).wide().grow(1.0);
   }
   let rows: ui.El[Msg][] = [];
   for i in 0..m.history.entries.len() {
@@ -970,7 +970,7 @@ function messages(m: Model): ui.El[Msg] {
 }
 
 function notice(title: string, body: string, allow: bool): ui.El[Msg] {
-  let kids: ui.El[Msg][] = [ui.text(title).sized(22.0).weighted(500).wrapped(), ui.text(body).colored(ui.MUTED).wrapped()];
+  let kids: ui.El[Msg][] = [ui.text(title).sized(22.0).weighted(500).wrapped(), ui.text(body).colored(ui.Muted).wrapped()];
   if allow {
     kids = kids.append(ui.button("Allow the camera", Allow));
   }
@@ -1004,15 +1004,15 @@ function page_row(m: Model, i: i32): ui.El[Msg] {
   let name = "Page " + (i + 1).to_string();
   let width = SMALL_HEIGHT * (img.width as f64) / (img.height as f64);
   let pic: ui.El[Msg] = ui.picture("page-" + sheet.key.to_string(), img).width(width).height(SMALL_HEIGHT).described("Picture of " + name);
-  let size: ui.El[Msg] = ui.text(sheet.page.gray.width.to_string() + " by " + sheet.page.gray.height.to_string() + " pixels").sized(12.0).colored(ui.MUTED);
+  let size: ui.El[Msg] = ui.text(sheet.page.gray.width.to_string() + " by " + sheet.page.gray.height.to_string() + " pixels").sized(12.0).colored(ui.Muted);
   let label: ui.El[Msg] = ui.column([ui.text(name), size]).padding_xy(12.0, 0.0);
-  ui.row([pic, ui.column([label, page_buttons(m, i)]).grow(1.0)]).aligned(ui.CENTER).padding_xy(16.0, 4.0).wide()
+  ui.row([pic, ui.column([label, page_buttons(m, i)]).grow(1.0)]).aligned(ui.Center).padding_xy(16.0, 4.0).wide()
 }
 
 // The buttons of the corners of a page, and what a person does with them.
 function corner_buttons(): ui.El[Msg] {
   let buttons: ui.El[Msg][] = [ui.button("Use page", Use), ui.outlined_button("Cancel", Cancel)];
-  let help: ui.El[Msg] = ui.column([ui.text("Move each corner of the green outline to a corner of the page.").colored(ui.MUTED).wrapped()]).padding(24.0).wide();
+  let help: ui.El[Msg] = ui.column([ui.text("Move each corner of the green outline to a corner of the page.").colored(ui.Muted).wrapped()]).padding(24.0).wide();
   ui.column([ui.row(buttons).spaced(8.0).padding_xy(16.0, 8.0).wide(), help]).wide().grow(1.0)
 }
 
@@ -1027,7 +1027,7 @@ function pages(m: Model): ui.El[Msg] {
   }
   let rows: ui.El[Msg][] = [ui.row(buttons).spaced(8.0).padding_xy(16.0, 8.0).wide()];
   if m.sheets.len() == 0 {
-    rows = rows.append(ui.column([ui.text("Point the camera at a page. The green outline shows the page that the app found.").colored(ui.MUTED).wrapped()]).padding(24.0).wide());
+    rows = rows.append(ui.column([ui.text("Point the camera at a page. The green outline shows the page that the app found.").colored(ui.Muted).wrapped()]).padding(24.0).wide());
   } else {
     rows = rows.append(ui.tabs(["Color", "Grey", "Black and white"], ink_at(m), (i: i32): Msg => Ink(i)));
   }
@@ -1053,7 +1053,7 @@ pub const HOT: string = "The phone is hot. Fern Scan reads fewer frames.";
 function below_picture(m: Model): ui.El[Msg][] {
   let rows: ui.El[Msg][] = if m.fix.is_some() { [] } else { controls(m) };
   if m.heat >= thermal.Moderate && m.cam.is_some() {
-    rows = rows.append(ui.text(HOT).sized(12.0).colored(ui.MUTED).wrapped().padding_xy(16.0, 4.0));
+    rows = rows.append(ui.text(HOT).sized(12.0).colored(ui.Muted).wrapped().padding_xy(16.0, 4.0));
   }
   rows
 }

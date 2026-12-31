@@ -229,7 +229,7 @@ function settled(root: string): bool {
   if stat(to).is_ok() && remove_dir_all(to).is_err() {
     return false;
   }
-  rename(root, to).is_ok()
+  filesystem.replace(root, to).is_ok()
 }
 
 // The names of the models on the phone, the smallest first.
@@ -275,7 +275,7 @@ function selection(root: string): string {
 // Keeps `name` as the model that the app loads.
 pub function select(root: string, name: string): bool {
   let part = selection(root) + ".part";
-  write_file(part, name).is_ok() && rename(part, selection(root)).is_ok()
+  write_file(part, name).is_ok() && filesystem.replace(part, selection(root)).is_ok()
 }
 
 // The name of the model that the app loads: the selection of the person,

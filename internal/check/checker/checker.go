@@ -2827,8 +2827,18 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 				continue
 			}
 			if !ok {
+				other, declared := "__assoc_", "a method"
+				if m.Assoc {
+					other, declared = "__method_", "an associated function"
+				}
 				if m.Const {
 					c.errfCode(impl.P, "E021", "%s does not implement %s: missing associated constant %q", demangle(typeName), demangle(impl.Trait), m.Name)
+				} else if _, swapped := c.info.FuncSigs[other+typeName+"_"+m.Name]; swapped && slices.Contains(impl.MethodNames, m.Name) {
+					written := "an associated function"
+					if m.Assoc {
+						written = "a method"
+					}
+					c.errfCode(impl.P, "E021", "%s.%s is %s, but trait %s declares %q as %s", demangle(typeName), m.Name, written, demangle(impl.Trait), m.Name, declared)
 				} else {
 					c.errfCode(impl.P, "E021", "%s does not implement %s: missing method %q", demangle(typeName), demangle(impl.Trait), m.Name)
 				}
@@ -7178,6 +7188,12 @@ func (c *checker) holdsUnknownType(t ast.Type) bool {
 	return slices.ContainsFunc(typeChildren(t), c.holdsUnknownType)
 }
 
+// missesReturn reports whether a body that must give a result can end without
+// one. A result with an unknown type has its E064 only.
+func (c *checker) missesReturn(result ast.Type, body *ast.Block) bool {
+	return body != nil && !isVoidReturn(result) && !c.holdsUnknownType(result) && !c.funcBodyExits(body)
+}
+
 // fillUnknownParts is t with each unknown part replaced by the part of
 // other at its place.
 func (c *checker) fillUnknownParts(t, other ast.Type) ast.Type {
@@ -7240,6 +7256,10 @@ func (c *checker) unknownTypeHint(name string) string {
 		return " (did you mean `f64`?)"
 	case "String":
 		return " (did you mean `string`?)"
+	case "boolean":
+		return " (did you mean `bool`?)"
+	case "void":
+		return " (did you mean `()`?)"
 	case "Self":
 		return " (`Self` names a type only in a trait or an impl)"
 	}
@@ -10587,6 +10607,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"set_priority":         "process.set_niceness from \"std/process\"",
 	"rename_noreplace":     "filesystem.rename_new from \"std/filesystem\"",
 	"rename_exchange":      "filesystem.exchange from \"std/filesystem\"",
+	"lstat":                "filesystem.link_metadata from \"std/filesystem\"",
+	"rename":               "filesystem.replace from \"std/filesystem\"",
+	"temp_dir":             "filesystem.make_temporary_directory from \"std/filesystem\"",
 	"create_dir":           "filesystem.make_directory from \"std/filesystem\"",
 	"create_dir_all":       "filesystem.make_directories from \"std/filesystem\"",
 	"remove_dir":           "filesystem.remove_directory from \"std/filesystem\"",
@@ -10784,7 +10807,7 @@ func (c *checker) checkFunction(fn *ast.FuncDecl) {
 	if infer {
 		c.inferReturnType(fn, rets)
 	}
-	if fn.Body != nil && !isVoidReturn(fn.ReturnType) && !c.funcBodyExits(fn.Body) {
+	if c.missesReturn(fn.ReturnType, fn.Body) {
 		c.errfCode(fn.P, "E052", "missing return: %q has return type %s but can fall off the end without returning a value", c.funcDisplayName(fn), fn.ReturnType.String())
 	}
 }
@@ -14378,6 +14401,16 @@ func (c *checker) indexAsType(e ast.Expr, params map[string]bool, s *scope) (ast
 			return nil, false
 		}
 		return ast.StructType{Name: st.Name, Args: append(st.Args, arg)}, true
+	case *ast.ArrayLit:
+		// `[T]` is the type of a view of T.
+		if len(x.Elems) != 1 || x.Const {
+			return nil, false
+		}
+		elem, ok := c.indexAsType(x.Elems[0], params, s)
+		if !ok {
+			return nil, false
+		}
+		return ast.SliceType{Elem: elem}, true
 	case *ast.TupleLit:
 		elems := make([]ast.Type, len(x.Elems))
 		for i, el := range x.Elems {
@@ -14657,7 +14690,7 @@ func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
 	}()
 
 	c.checkBlock(fn.Body, root)
-	if fn.Body != nil && !isVoidReturn(fn.ReturnType) && !c.funcBodyExits(fn.Body) {
+	if c.missesReturn(fn.ReturnType, fn.Body) {
 		c.errfCode(fn.P, "E052", "missing return: %q has return type %s but can fall off the end without returning a value", c.funcDisplayName(fn), fn.ReturnType.String())
 	}
 
@@ -15042,7 +15075,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			return sig
 		}
-		if cd, ok := c.consts[n.Name]; ok && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
+		if cd, ok := c.consts[n.Name]; ok && bindable && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
 			return c.constType(cd)
 		}
 		if n.EnumName == "" && n.VariantModule != "" {
@@ -17170,7 +17203,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			n.ReturnType = synth.ReturnType
 		}
-		if n.Body != nil && !isVoidReturn(n.ReturnType) && !c.funcBodyExits(n.Body) {
+		if c.missesReturn(n.ReturnType, n.Body) {
 			c.errfCode(n.P, "E052", "missing return: this lambda has return type %s but can fall off the end without returning a value", n.ReturnType.String())
 		}
 		c.current = prev

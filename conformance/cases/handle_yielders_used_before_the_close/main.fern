@@ -53,7 +53,7 @@ function keep(dir: string, c: bool): Result[i32, IoError] {
 }
 
 function main(): i32 {
-  match (temp_dir("fern-handle-yielders")) {
+  match (filesystem.make_temporary_directory("fern-handle-yielders")) {
     Err(_) => {
       print("temp_dir failed");
       return 1;

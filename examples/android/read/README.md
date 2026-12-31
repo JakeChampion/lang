@@ -130,9 +130,15 @@ starts at its place. A bookmark of a book is a place in the text, so it
 stays with its words when the size of the text changes. A highlight is a
 range of the text in the same way.
 
-The app breaks a word at the end of a line with a hyphen, for text in
-English. The language of a document that gives none is the language of
-the book. The style of a book can stop the hyphens.
+The app breaks a word at the end of a line with a hyphen. It has the
+patterns of ten languages: Danish, Dutch, English, French, German,
+Italian, Polish, Portuguese, Spanish and Ukrainian. English has the
+patterns of the United States, and those of Great Britain for a region
+that uses them. The app reads the patterns of a language when a document
+of the book has text in it.
+
+The language of a document that gives none is the language of the book.
+The style of a book can stop the hyphens.
 
 ### A PDF file
 
@@ -359,7 +365,7 @@ run of each target.
 
 - The `unicode-range` of a font of a book, and a font with more than
   one weight in one file.
-- The patterns for hyphens of languages other than English.
+- The patterns for hyphens of more languages.
 - A choice of the theme. The app follows the theme of the system.
 - The patterns, the markers and the filters of an SVG picture, and its
   text on a path.

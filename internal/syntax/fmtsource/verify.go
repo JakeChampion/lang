@@ -174,8 +174,7 @@ func tokenItem(t lexer.Token) item {
 	case lexer.Ident, lexer.Keyword:
 		it.key = "w" + t.Text
 		it.show = "`" + t.Text + "`"
-		switch t.Text {
-		case "return", "()":
+		if t.Text == "return" {
 			it.class = separator
 		}
 	default:
