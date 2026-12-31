@@ -17,7 +17,7 @@ import "std/http/grpc";
 
 function main(): i32 {
   let bytes = grpc.frame([1 as u8, 2 as u8]);
-  if (bytes.len() != 7 || grpc.NOT_FOUND != 5) { return 1; }
+  if (bytes.len() != 7 || grpc.number(grpc.NotFound) != 5) { return 1; }
   return 0;
 }
 ```
@@ -32,7 +32,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<dependencies 2>>
 
-<<3 pub const OK: i32>>
+<<3 pub enum Code>>
 
 <<4 pub function is_grpc(req: HttpRequest): bool>>
 
@@ -42,7 +42,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<7 function __percent(message: string): string>>
 
-<<8 pub function response(messages: u8[][], code: i32, message: string): HttpResponse>>
+<<8 pub function response(messages: u8[][], code: Code, message: string): HttpResponse>>
 ```
 
 ### `module introduction`
@@ -59,49 +59,84 @@ import "std/unicode";
 
 ```fern
 <<dependencies 2>>=
+import "core/cmp";
 import "std/headers";
 import "std/http";
 import "std/string";
 import "std/time";
 ```
 
-### `3 pub const OK: i32`
+### `3 pub enum Code`
 
 ```fern
-<<3 pub const OK: i32>>=
-pub const OK: i32 = 0;
+<<3 pub enum Code>>=
+@derive(cmp.Eq)
+pub enum Code {
+  OK,
+  Cancelled,
+  Unknown,
+  InvalidArgument,
+  DeadlineExceeded,
+  NotFound,
+  AlreadyExists,
+  PermissionDenied,
+  ResourceExhausted,
+  FailedPrecondition,
+  Aborted,
+  OutOfRange,
+  Unimplemented,
+  Internal,
+  Unavailable,
+  DataLoss,
+  Unauthenticated,
+}
 
-pub const CANCELLED: i32 = 1;
+// The number of `code` in the `Grpc-Status` header.
+pub function number(code: Code): i32 {
+  return match code {
+    OK => 0,
+    Cancelled => 1,
+    Unknown => 2,
+    InvalidArgument => 3,
+    DeadlineExceeded => 4,
+    NotFound => 5,
+    AlreadyExists => 6,
+    PermissionDenied => 7,
+    ResourceExhausted => 8,
+    FailedPrecondition => 9,
+    Aborted => 10,
+    OutOfRange => 11,
+    Unimplemented => 12,
+    Internal => 13,
+    Unavailable => 14,
+    DataLoss => 15,
+    Unauthenticated => 16,
+  };
+}
 
-pub const UNKNOWN: i32 = 2;
-
-pub const INVALID_ARGUMENT: i32 = 3;
-
-pub const DEADLINE_EXCEEDED: i32 = 4;
-
-pub const NOT_FOUND: i32 = 5;
-
-pub const ALREADY_EXISTS: i32 = 6;
-
-pub const PERMISSION_DENIED: i32 = 7;
-
-pub const RESOURCE_EXHAUSTED: i32 = 8;
-
-pub const FAILED_PRECONDITION: i32 = 9;
-
-pub const ABORTED: i32 = 10;
-
-pub const OUT_OF_RANGE: i32 = 11;
-
-pub const UNIMPLEMENTED: i32 = 12;
-
-pub const INTERNAL: i32 = 13;
-
-pub const UNAVAILABLE: i32 = 14;
-
-pub const DATA_LOSS: i32 = 15;
-
-pub const UNAUTHENTICATED: i32 = 16;
+// The code with the number `n`. gRPC reads each number that it does not know
+// as Unknown.
+pub function code_of(n: i32): Code {
+  return match n {
+    0 => OK,
+    1 => Cancelled,
+    3 => InvalidArgument,
+    4 => DeadlineExceeded,
+    5 => NotFound,
+    6 => AlreadyExists,
+    7 => PermissionDenied,
+    8 => ResourceExhausted,
+    9 => FailedPrecondition,
+    10 => Aborted,
+    11 => OutOfRange,
+    12 => Unimplemented,
+    13 => Internal,
+    14 => Unavailable,
+    15 => DataLoss,
+    16 => Unauthenticated,
+    _ => Unknown,
+  };
+}
 ```
 
 ### `4 pub function is_grpc(req: HttpRequest): bool`
@@ -218,8 +253,8 @@ pub function headers(): HeaderMap {
   return headers.new().append("Content-Type", "application/grpc");
 }
 
-pub function status(code: i32, message: string): HeaderMap {
-  let out = headers.new().append("Grpc-Status", code.to_string());
+pub function status(code: Code, message: string): HeaderMap {
+  let out = headers.new().append("Grpc-Status", number(code).to_string());
   if message.len() == 0 {
     return out;
   }
@@ -250,11 +285,11 @@ function __hex_byte(c: i32): string {
 }
 ```
 
-### `8 pub function response(messages: u8[][], code: i32, message: string): HttpResponse`
+### `8 pub function response(messages: u8[][], code: Code, message: string): HttpResponse`
 
 ```fern
-<<8 pub function response(messages: u8[][], code: i32, message: string): HttpResponse>>=
-pub function response(messages: u8[][], code: i32, message: string): HttpResponse {
+<<8 pub function response(messages: u8[][], code: Code, message: string): HttpResponse>>=
+pub function response(messages: u8[][], code: Code, message: string): HttpResponse {
   let body: u8[] = [];
   for m in messages {
     body = body.concat(frame(m));
@@ -262,7 +297,7 @@ pub function response(messages: u8[][], code: i32, message: string): HttpRespons
   return HttpResponse { status: 200, body: BodyBytes(body), headers: headers(), trailers: status(code, message), background: None };
 }
 
-pub function error(code: i32, message: string): HttpResponse {
+pub function error(code: Code, message: string): HttpResponse {
   return response([], code, message);
 }
 ```

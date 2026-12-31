@@ -525,7 +525,7 @@ function run_font(fs: Fonts, w: i32, cs: char[], i: i32): (i32, string) {
 // letter that joins, the tag of block_script for a character that is not a
 // mark, or "".
 function letter_script(c: char): string {
-  if arabic(c) && unicode.joining_type(c) != JT_T {
+  if arabic(c) && unicode.joining_type(c) != unicode.Transparent {
     return "arab";
   }
   return if c.is_mark() { "" } else { block_script(c) };
@@ -550,12 +550,6 @@ function mark_face(fs: Fonts, w: i32, c: char, prev: i32): i32 {
   return face_of(fs, w, c as i32);
 }
 
-// The joining types of std/unicode that a run can hold with no Arabic
-// letter: join causing, such as the zero width joiner, and transparent.
-const JT_C: i32 = 1;
-
-const JT_T: i32 = 5;
-
 // Whether `c` can be in a run of the script `script`. An Arabic run holds
 // the Arabic letters that join, and the characters that join with no
 // script, such as a mark. A run of another script holds the characters of
@@ -565,8 +559,11 @@ function in_run(c: char, script: string): bool {
     let n = c as i32;
     return block_script(c) == script || c.is_mark() || n == 0x200C || n == 0x200D;
   }
-  let t = unicode.joining_type(c);
-  return t == JT_C || t == JT_T || t != 0 && arabic(c);
+  return match unicode.joining_type(c) {
+    unicode.JoinCausing | unicode.Transparent => true,
+    unicode.NonJoining => false,
+    _ => arabic(c),
+  };
 }
 
 // The blocks of the scripts that std/shape shapes in a run of their own,

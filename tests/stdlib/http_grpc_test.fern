@@ -1,3 +1,4 @@
+import "core/iter";
 import "std/test";
 import "std/http";
 import "std/http/grpc";
@@ -101,15 +102,21 @@ function test_is_grpc(): test.TestOutcome {
 }
 
 function test_status_and_responses(): test.TestOutcome {
-  let t = grpc.status(grpc.DEADLINE_EXCEEDED, "deadline exceeded 100% sure\n");
+  let t = grpc.status(grpc.DeadlineExceeded, "deadline exceeded 100% sure\n");
   let resp = grpc.response(["ab".bytes(), "c".bytes()], grpc.OK, "");
-  let err = grpc.error(grpc.UNIMPLEMENTED, "no such method");
+  let err = grpc.error(grpc.Unimplemented, "no such method");
   let got: string = t.names.join(",") + " " + t.values.join("|") + " " + resp.status.to_string() + " " + hex.encode(resp.body_bytes()) + " " + resp.trailers.values.join("|") + " " + err.body_bytes().len().to_string() + " " + err.trailers.values.join("|");
   return test.assert_eq(got, "Grpc-Status,Grpc-Message 4|deadline exceeded 100%25 sure%0A 200 00000000026162000000000163 0 0 12|no such method");
 }
 
+function test_codes(): test.TestOutcome {
+  let numbers = (0..18).collect().map((n: i32): string => grpc.number(grpc.code_of(n)).to_string());
+  return test.assert_eq(numbers.join(" "), "0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 2");
+}
+
 function main(): i32 {
   let r = test.new("std/http/grpc");
+  r = r.it("each status code has its number", test_codes);
   r = r.it("message framing", test_framing);
   r = r.it("partial and refused messages", test_partial_and_refused);
   r = r.it("grpc-timeout", test_timeout);

@@ -78,7 +78,7 @@ function test_history_limit_with_new_messages(): test.TestOutcome {
 
 function test_pace(): test.TestOutcome {
   let p = rules.paced(1000i64, 1300i64);
-  let cool = thermal.NONE;
+  let cool = thermal.Normal;
   let got = [rules.idle().due(0i64, cool), p.due(1599i64, cool), p.due(1600i64, cool), rules.paced(500i64, 500i64).due(500i64, cool)];
   return test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true false true true");
 }
@@ -87,8 +87,8 @@ function test_pace(): test.TestOutcome {
 // phone that the system slows after eight times.
 function test_pace_of_a_hot_phone(): test.TestOutcome {
   let p = rules.paced(1000i64, 1300i64);
-  let spacings = [thermal.NONE, thermal.LIGHT, thermal.MODERATE, thermal.SEVERE, thermal.SHUTDOWN].map((heat: i32): string => rules.spacing(heat).to_string());
-  let got = [p.due(1600i64, thermal.LIGHT), p.due(2199i64, thermal.MODERATE), p.due(2200i64, thermal.MODERATE), p.due(3399i64, thermal.SEVERE), p.due(3400i64, thermal.CRITICAL), rules.idle().due(0i64, thermal.SHUTDOWN)];
+  let spacings = [thermal.Normal, thermal.Light, thermal.Moderate, thermal.Severe, thermal.Shutdown].map((heat: thermal.Level): string => rules.spacing(heat).to_string());
+  let got = [p.due(1600i64, thermal.Light), p.due(2199i64, thermal.Moderate), p.due(2200i64, thermal.Moderate), p.due(3399i64, thermal.Severe), p.due(3400i64, thermal.Critical), rules.idle().due(0i64, thermal.Shutdown)];
   return test.assert_eq(spacings.join(" ") + ", " + got.map((b: bool): string => b.to_string()).join(" "), "2 2 4 8 8, true false true false true true");
 }
 

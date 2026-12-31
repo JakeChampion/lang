@@ -148,7 +148,7 @@ pub struct Pcre {
   nslots: i32,
   utf: bool,
   fold: bool,
-  nl: i32,
+  nl: PNewline,
   anchored: bool,
   first: u8[],
   first_byte: i32,
@@ -297,17 +297,8 @@ const V_THEN: i32 = 5;
 const V_MARK: i32 = 6;
 
 // The newline conventions.
-const NL_LF: i32 = 0;
-
-const NL_ANYCRLF: i32 = 1;
-
-const NL_CR: i32 = 2;
-
-const NL_CRLF: i32 = 3;
-
-const NL_ANY: i32 = 4;
-
-const NL_NUL: i32 = 5;
+@derive(cmp.Eq)
+enum PNewline { NewlineLf, NewlineAnyCrlf, NewlineCr, NewlineCrlf, NewlineAny, NewlineNul }
 
 // The assertions.
 const A_BOL: i32 = 1;
@@ -498,7 +489,7 @@ struct PStart {
   err: i32,
   utf: bool,
   ucp: bool,
-  nl: i32,
+  nl: PNewline,
   bsr_crlf: bool,
   notempty: i32,
   no_start: bool,
@@ -518,7 +509,7 @@ const START_NAMES: string[] = [
 // One arm for each option.
 // fern-lint: allow cyclomatic-complexity
 function __pc_start_options(p: string, o: Options): PStart {
-  let nl = if o.crlf { NL_ANYCRLF } else { NL_LF };
+  let nl = if o.crlf { NewlineAnyCrlf } else { NewlineLf };
   let s = PStart {
     at: 0, err: -1, utf: o.utf, ucp: o.utf, nl: nl, bsr_crlf: false, notempty: 0, no_start: false, limit: o.match_limit, depth: -1,
     heap: -1,
@@ -557,12 +548,12 @@ function __pc_start_options(p: string, o: Options): PStart {
       9 => PStart { ...s, at: at, heap: n },
       10 => PStart { ...s, at: at, limit: if n < s.limit { n } else { s.limit } },
       11 | 12 => PStart { ...s, at: at, depth: n },
-      13 => PStart { ...s, at: at, nl: NL_CR },
-      14 => PStart { ...s, at: at, nl: NL_LF },
-      15 => PStart { ...s, at: at, nl: NL_CRLF },
-      16 => PStart { ...s, at: at, nl: NL_ANY },
-      17 => PStart { ...s, at: at, nl: NL_NUL },
-      18 => PStart { ...s, at: at, nl: NL_ANYCRLF },
+      13 => PStart { ...s, at: at, nl: NewlineCr },
+      14 => PStart { ...s, at: at, nl: NewlineLf },
+      15 => PStart { ...s, at: at, nl: NewlineCrlf },
+      16 => PStart { ...s, at: at, nl: NewlineAny },
+      17 => PStart { ...s, at: at, nl: NewlineNul },
+      18 => PStart { ...s, at: at, nl: NewlineAnyCrlf },
       19 => PStart { ...s, at: at, bsr_crlf: true },
       20 => PStart { ...s, at: at, bsr_crlf: false },
       _ => PStart { ...s, at: at },
@@ -3725,7 +3716,7 @@ function __pc_after(re: Pcre, text: string, at: i32, origin: i32): i32 {
 // Whether a newline can be CRLF and the pattern has no CR or LF of its
 // own.
 function __pc_crlf_skips(re: Pcre): bool {
-  return !re.crlf_lit && (re.nl == NL_ANYCRLF || re.nl == NL_ANY || re.nl == NL_CRLF);
+  return !re.crlf_lit && (re.nl == NewlineAnyCrlf || re.nl == NewlineAny || re.nl == NewlineCrlf);
 }
 
 // The offset of an attempt that the search moves to at `next`, or -1. An
@@ -3782,7 +3773,7 @@ function __pc_plain_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32
       pc += 1;
     } else if op == OP_ANY {
       let (c, n) = __pc_char_at(re, text, pos);
-      ok = c >= 0 && (a == 1 || (if re.nl == NL_LF { c != 10 } else { __pc_nl_at(re, text, pos) == 0 }));
+      ok = c >= 0 && (a == 1 || (if re.nl == NewlineLf { c != 10 } else { __pc_nl_at(re, text, pos) == 0 }));
       pos += n;
       pc += 1;
     } else if op == OP_SPLIT {
@@ -4031,7 +4022,7 @@ function __pc_run(r: PRun, pc0: i32, pos0: i32, slots0: i32[], target: i32, fram
       pc += 1;
     } else if op == OP_ANY {
       let (c, n) = __pc_char_at(re, text, pos);
-      ok = c >= 0 && (a == 1 || (if re.nl == NL_LF { c != 10 } else { __pc_nl_at(re, text, pos) == 0 }));
+      ok = c >= 0 && (a == 1 || (if re.nl == NewlineLf { c != 10 } else { __pc_nl_at(re, text, pos) == 0 }));
       pos += n;
       pc += 1;
     } else if op == OP_SPLIT {
@@ -4665,19 +4656,19 @@ function __pc_nl_at(re: Pcre, text: string, pos: i32): i32 {
   }
   let c = text[pos] as i32;
   let nl = re.nl;
-  if nl == NL_LF || nl == NL_CR || nl == NL_NUL {
-    return if c == (if nl == NL_LF { 10 } else if nl == NL_CR { 13 } else { 0 }) { 1 } else { 0 };
+  if nl == NewlineLf || nl == NewlineCr || nl == NewlineNul {
+    return if c == (if nl == NewlineLf { 10 } else if nl == NewlineCr { 13 } else { 0 }) { 1 } else { 0 };
   }
   if c == 13 && pos + 1 < text.len() && text[pos + 1] == 10u8 {
     return 2;
   }
-  if nl == NL_CRLF {
+  if nl == NewlineCrlf {
     return 0;
   }
-  if c == 10 || c == 13 || nl == NL_ANY && (c == 11 || c == 12) {
+  if c == 10 || c == 13 || nl == NewlineAny && (c == 11 || c == 12) {
     return 1;
   }
-  if nl == NL_ANYCRLF || c < 128 {
+  if nl == NewlineAnyCrlf || c < 128 {
     return 0;
   }
   let (cp, n) = __pc_char_at(re, text, pos);
@@ -4693,16 +4684,16 @@ function __pc_nl_before(re: Pcre, text: string, pos: i32): bool {
   }
   let c = text[pos - 1] as i32;
   let nl = re.nl;
-  if nl == NL_LF || nl == NL_CR || nl == NL_NUL {
-    return c == (if nl == NL_LF { 10 } else if nl == NL_CR { 13 } else { 0 });
+  if nl == NewlineLf || nl == NewlineCr || nl == NewlineNul {
+    return c == (if nl == NewlineLf { 10 } else if nl == NewlineCr { 13 } else { 0 });
   }
-  if nl == NL_CRLF {
+  if nl == NewlineCrlf {
     return c == 10 && pos >= 2 && text[pos - 2] == 13u8;
   }
-  if c == 10 || c == 13 || nl == NL_ANY && (c == 11 || c == 12) {
+  if c == 10 || c == 13 || nl == NewlineAny && (c == 11 || c == 12) {
     return true;
   }
-  if nl == NL_ANYCRLF || c < 128 && re.utf {
+  if nl == NewlineAnyCrlf || c < 128 && re.utf {
     return false;
   }
   let b = __pc_char_before(re, text, pos);
@@ -4725,7 +4716,7 @@ function __pc_assert(r: PRun, kind: i32, pos: i32): bool {
     return pos == 0;
   }
   if kind == A_MBOL {
-    return pos == 0 || pos < n && (if r.re.nl == NL_LF { text[pos - 1] == 10u8 } else { __pc_nl_before(r.re, text, pos) });
+    return pos == 0 || pos < n && (if r.re.nl == NewlineLf { text[pos - 1] == 10u8 } else { __pc_nl_before(r.re, text, pos) });
   }
   if kind == A_END {
     return pos == n;
@@ -4734,7 +4725,7 @@ function __pc_assert(r: PRun, kind: i32, pos: i32): bool {
     return pos == n || pos + __pc_nl_at(r.re, text, pos) == n && pos < n;
   }
   if kind == A_MEOL {
-    return pos == n || (if r.re.nl == NL_LF { text[pos] == 10u8 } else { __pc_nl_at(r.re, text, pos) > 0 });
+    return pos == n || (if r.re.nl == NewlineLf { text[pos] == 10u8 } else { __pc_nl_at(r.re, text, pos) > 0 });
   }
   if kind == A_G {
     return pos == r.start;

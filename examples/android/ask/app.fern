@@ -475,7 +475,7 @@ function app_main(ctx: usize): usize {
     ears: ears.System { ...base.ears, mic: microphone(ctx) },
     pictures: pictures.System { ...base.pictures, pick: (): bool => photo.pick(ctx) },
     copy: (text: string): bool => clipboard.set_text(ctx, "Fern Ask", text),
-    spare: (): bool => thermal.status(ctx) < thermal.MODERATE,
+    spare: (): bool => thermal.status(ctx) < thermal.Moderate,
     browse: (link: string): bool => intents.browse(ctx, link),
     act: (a: actions.Action): bool => intents.start(ctx, a.action, a.uri, a.extras),
     events: (from: i64, to: i64): agenda.Reply => events(ctx, from, to),

@@ -939,36 +939,23 @@ The joining type of each character comes from `std/unicode`. A letter joins the 
 
 ```fern
 <<joining>>=
-// The joining types of std/unicode.
-const JT_U: i32 = 0;
-
-const JT_C: i32 = 1;
-
-const JT_D: i32 = 2;
-
-const JT_R: i32 = 3;
-
-const JT_L: i32 = 4;
-
-const JT_T: i32 = 5;
-
 // The form of each character of `cps`: ISOL, FINA, MEDI or INIT, or 0.
 function forms(cps: char[]): i32[] {
   let out: i32[] = [];
   let prev = -1;
-  let prev_type = JT_U;
+  let prev_type = unicode.NonJoining;
   for i in 0..cps.len() {
     let t = unicode.joining_type(cps[i]);
     out = out.append(0);
-    if t == JT_T {
+    if t == unicode.Transparent {
       continue;
     }
-    if t == JT_U {
+    if t == unicode.NonJoining {
       prev = -1;
       continue;
     }
-    let joins_left = prev_type == JT_D || prev_type == JT_L || prev_type == JT_C;
-    if prev >= 0 && joins_left && t != JT_L {
+    let joins_left = prev_type == unicode.DualJoining || prev_type == unicode.LeftJoining || prev_type == unicode.JoinCausing;
+    if prev >= 0 && joins_left && t != unicode.LeftJoining {
       out = out.with(i, FINA).with(prev, if out[prev] == FINA { MEDI } else { INIT });
     } else {
       out = out.with(i, ISOL);
@@ -1527,12 +1514,14 @@ pub function vertical_shaper(f: truetype.Font, script: string): Shaper {
 // in a text for the vertical shaper `shaper`. Each other character turns by
 // 90 degrees clockwise, and goes in a text for a usual shaper.
 pub function (shaper: Shaper) stays_upright(c: char): bool {
-  let turn = unicode.vertical_orientation(c);
-  if turn != unicode.VO_FORM_OR_ROTATED {
-    return turn != unicode.VO_ROTATED;
-  }
-  let glyphs = shaper.shape(c.to_string()).glyphs;
-  return glyphs.len() != 1 || glyphs[0] != shaper.font.glyph(c as i32);
+  return match unicode.vertical_orientation(c) {
+    unicode.Rotated => false,
+    unicode.Upright | unicode.FormOrUpright => true,
+    unicode.FormOrRotated => {
+      let glyphs = shaper.shape(c.to_string()).glyphs;
+      glyphs.len() != 1 || glyphs[0] != shaper.font.glyph(c as i32)
+    },
+  };
 }
 
 // The shaper of `script` in `font`. With `prepare`, it keeps the tables that

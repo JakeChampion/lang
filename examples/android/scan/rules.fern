@@ -101,16 +101,16 @@ pub function idle(): Pace {
 // `std/android/thermal`. The detector uses at most half of the time on a
 // phone that is not hot, a quarter on a hot phone, and an eighth from the
 // level at which the system slows the phone.
-pub function spacing(heat: i32): i64 {
-  if heat >= thermal.SEVERE {
+pub function spacing(heat: thermal.Level): i64 {
+  if heat >= thermal.Severe {
     return 8i64;
   }
-  return if heat >= thermal.MODERATE { 4i64 } else { 2i64 };
+  return if heat >= thermal.Moderate { 4i64 } else { 2i64 };
 }
 
 // True when the detector reads a frame that comes at `now`, on a phone
 // with the thermal level `heat`.
-pub function (p: Pace) due(now: i64, heat: i32): bool {
+pub function (p: Pace) due(now: i64, heat: thermal.Level): bool {
   return now - p.at >= spacing(heat) * p.took;
 }
 

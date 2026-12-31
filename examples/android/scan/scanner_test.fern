@@ -156,7 +156,7 @@ struct Fake {
   // The last point of the focus, in parts of 1/100 of the frame.
   pointed: Cell[i32[]],
   // The thermal level of the phone.
-  heat: Cell[i32],
+  heat: Cell[thermal.Level],
 }
 
 function plain_lens(): camera.Lens {
@@ -195,7 +195,7 @@ function fake(allowed: bool): Fake {
     controls: cell_new(true),
     controlled: cell_new(no_texts),
     pointed: cell_new([-1, -1]),
-    heat: cell_new(thermal.NONE),
+    heat: cell_new(thermal.Normal),
   };
 }
 
@@ -260,7 +260,7 @@ function device(f: Fake): scanner.Device {
       f.file.set(bytes);
       return f.shares.get();
     },
-    heat: (): i32 => f.heat.get(),
+    heat: (): thermal.Level => f.heat.get(),
     awake: (on: bool): () => { f.awake.set(f.awake.get().append(on.to_string())); },
   };
 }
@@ -496,7 +496,7 @@ function test_slow_detector(): test.TestOutcome {
 function test_hot_phone(): test.TestOutcome {
   let f = fake(true);
   f.step.set(100i64);
-  f.heat.set(thermal.MODERATE);
+  f.heat.set(thermal.Moderate);
   let s = shown(resumed(f), f, frame("one"));
   f.clock.set(200i64);
   s = shown(s, f, frame("two"));
@@ -504,17 +504,17 @@ function test_hot_phone(): test.TestOutcome {
   f.clock.set(400i64);
   s = shown(s, f, frame("two"));
   let read = messages(s) + " " + s.shell.app.history.frames.to_string();
-  f.heat.set(thermal.NONE);
+  f.heat.set(thermal.Normal);
   f.clock.set(1000i64);
   s = shown(s, f, frame("two"));
-  let kept = s.shell.app.heat.to_string() + " " + sim.shows(s, scanner.HOT).to_string();
+  let kept = thermal.name(s.shell.app.heat) + " " + sim.shows(s, scanner.HOT).to_string();
   s = sim.event(s, android.Pause);
   let off = sim.shows(s, scanner.HOT).to_string();
   s = sim.event(s, android.Resume);
   f.clock.set(2000000000i64);
   s = shown(s, f, frame("two"));
-  let cool = s.shell.app.heat.to_string() + " " + sim.shows(s, scanner.HOT).to_string();
-  return test.assert_eq([skipped, read, kept, off, cool].join(", "), "one 1 true, two|one 2, 2 true, false, 0 false");
+  let cool = thermal.name(s.shell.app.heat) + " " + sim.shows(s, scanner.HOT).to_string();
+  return test.assert_eq([skipped, read, kept, off, cool].join(", "), "one 1 true, two|one 2, moderate true, false, none false");
 }
 
 function test_pause_closes_the_camera(): test.TestOutcome {
