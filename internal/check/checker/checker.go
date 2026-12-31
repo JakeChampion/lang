@@ -20346,6 +20346,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		c.settleMapColumnCall(e, hint)
 		return
 	}
+	refused := map[int]map[string]ast.Type{}
 	for i, tp := range fn.TypeParams {
 		if whole, ok := c.compositeResultBinding(declared, hint, tp); ok && c.openCompositeTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
 			// A float literal does not fit an integer literal part of the
@@ -20353,7 +20354,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			if len(c.floatArgs(call, fn, tp, settledLiteralParts(whole))) > len(c.floatArgs(call, fn, tp, whole)) {
 				continue
 			}
-			if !c.errFloatArgs(call, fn, tp, whole) {
+			if !c.refuseFloatArgs(call, fn, tp, whole, refused) {
 				c.settleCompositeTypeArg(fn, call, tp, whole)
 				if c.argsRefuseTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
 					call.TypeArgs[i] = c.literalPartsAt(fn, call, tp, call.TypeArgs[i], whole)
@@ -20391,7 +20392,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		if pinned {
 			continue
 		}
-		if !c.errFloatArgs(call, fn, tp, want) {
+		if !c.refuseFloatArgs(call, fn, tp, want, refused) {
 			for _, a := range bound {
 				c.settleNumeric(a, want)
 			}
@@ -20407,6 +20408,7 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		}
 		call.TypeArgs[i] = want
 	}
+	c.errRefusedArgs(call, fn, refused)
 }
 
 // mapColumn is the index of the type argument of the map that the call
@@ -20800,21 +20802,35 @@ func (c *checker) floatLitTree(e ast.Expr) bool {
 	return isFloat && !isInt
 }
 
-// errFloatArgs reports each argument of call that gives a float literal where
-// the destination of the call gives the type parameter tp of fn an integer
-// type, as want does. It is true when it reports one.
-func (c *checker) errFloatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type) bool {
+// refuseFloatArgs adds to refused each argument of call that gives a float
+// literal where the destination of the call gives the type parameter tp of fn an
+// integer type, as want does. refused gives the label of tp for the argument.
+// It is true when there is such an argument.
+func (c *checker) refuseFloatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want ast.Type, refused map[int]map[string]ast.Type) bool {
 	args := c.floatArgs(call, fn, tp, want)
 	for _, a := range args {
-		p := fn.Params[a.j]
 		// The destination refuses the float literals of a nested open call at that call.
-		if inner := signedOperand(call.Args[a.j]); isBareParam(p.Type) && c.openGenericCall(inner) {
+		if inner := signedOperand(call.Args[a.j]); isBareParam(fn.Params[a.j].Type) && c.openGenericCall(inner) {
 			c.settleGenericCallByHint(inner, want)
 			continue
 		}
-		c.errArgMismatch(call, a.j, false, substituteType(p.Type, map[string]ast.Type{tp: want}), substituteType(p.Type, map[string]ast.Type{tp: a.label}))
+		if refused[a.j] == nil {
+			refused[a.j] = map[string]ast.Type{}
+		}
+		refused[a.j][tp] = a.label
 	}
 	return len(args) > 0
+}
+
+// errRefusedArgs reports each argument in refused one time, with the type
+// arguments of call for the type parameters of fn.
+func (c *checker) errRefusedArgs(call *ast.Call, fn *ast.FuncDecl, refused map[int]map[string]ast.Type) {
+	want := declArgs(fn.TypeParams, call.TypeArgs)
+	for _, j := range slices.Sorted(maps.Keys(refused)) {
+		got := maps.Clone(want)
+		maps.Copy(got, refused[j])
+		c.errArgMismatch(call, j, false, substituteType(fn.Params[j].Type, want), substituteType(fn.Params[j].Type, got))
+	}
 }
 
 // floatArg is an argument j that gives a float literal where an integer
