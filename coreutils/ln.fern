@@ -121,7 +121,7 @@ function stat_info(path: string, follow: bool): StatInfo {
       }
     }
   }
-  match lstat(path) {
+  match filesystem.link_metadata(path) {
     Ok(st) => {
       return StatInfo { ok: true, is_dir: st.is_dir, dev: st.dev, ino: st.ino, err: "" };
     },
@@ -248,7 +248,7 @@ function replace_existing(cfg: Cfg, target: string, src: string, text: string, s
   let backup = "";
   if cfg.backups {
     backup = gnu.backup_name(dest, cfg.control, cfg.suffix);
-    match rename(dest, backup) {
+    match filesystem.replace(dest, backup) {
       Ok(_) => {},
       Err(e) => {
         drop_temp(tmp_path);
@@ -263,7 +263,7 @@ function replace_existing(cfg: Cfg, target: string, src: string, text: string, s
   } else {
     drop_temp(dest);
   }
-  match rename(tmp_path, dest) {
+  match filesystem.replace(tmp_path, dest) {
     Ok(_) => {},
     Err(e) => {
       drop_temp(tmp_path);

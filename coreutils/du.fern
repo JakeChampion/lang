@@ -342,7 +342,7 @@ function lstat_child(top: Frame, path: string, name: string): Result[FileStat, I
       return d.lstat(name);
     },
     None => {
-      return lstat(path);
+      return filesystem.link_metadata(path);
     }
   }
 }
@@ -428,7 +428,7 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
     }
     let st = zero_stat();
     let got = false;
-    match lstat(stat_name) {
+    match filesystem.link_metadata(stat_name) {
       Ok(s) => {
         st = s;
         got = true;

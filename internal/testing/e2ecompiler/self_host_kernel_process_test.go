@@ -416,7 +416,7 @@ function ok(label: string, r: Result[(), IoError]): () {
 function main(): i32 {
   ok("mkdir", filesystem.make_directories("/home/user/.cache/fern"));
   ok("write", write_file("/home/user/.cache/fern/tmp-key", "key 1"));
-  ok("rename", rename("/home/user/.cache/fern/tmp-key", "/home/user/.cache/fern/key.txt"));
+  ok("rename", filesystem.replace("/home/user/.cache/fern/tmp-key", "/home/user/.cache/fern/key.txt"));
   ok("chmod", filemode.set("/home/user/.cache/fern/key.txt", 384));
   match (read_file("/home/user/.cache/fern/key.txt")) {
     Ok(s) => {
@@ -445,7 +445,7 @@ function main(): i32 {
     }
   }
   ok("write over the initrd", write_file("/etc/motd", "no"));
-  ok("rename the initrd", rename("/etc/motd", "/etc/gone"));
+  ok("rename the initrd", filesystem.replace("/etc/motd", "/etc/gone"));
   ok("mkdir in a missing parent", filesystem.make_directories("/etc/motd/x"));
   ok("dir a", filesystem.make_directories("/tmp/a"));
   ok("dir b", filesystem.make_directories("/tmp/b"));

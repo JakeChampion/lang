@@ -65,7 +65,7 @@ pub function keep_paper(dir: string, id: i32, p: Paper): bool {
     return id > 0;
   }
   let part = dir + "/part";
-  write_file(part, p.name.replace("\n", " ") + "\n" + p.text).is_ok() && rename(part, paper_path(dir, id)).is_ok()
+  write_file(part, p.name.replace("\n", " ") + "\n" + p.text).is_ok() && filesystem.replace(part, paper_path(dir, id)).is_ok()
 }
 
 // The numbers of the conversations in `dir`, with the largest first.
@@ -161,7 +161,7 @@ pub function load(dir: string, id: i32): Option[talk.Turn[]] {
 // file.
 function put(dir: string, id: i32, k: Kept): bool {
   let part = dir + "/part";
-  write_file(part, json.encode(conversation(k))).is_ok() && rename(part, path(dir, id)).is_ok()
+  write_file(part, json.encode(conversation(k))).is_ok() && filesystem.replace(part, path(dir, id)).is_ok()
 }
 
 // The most characters of a title that the person gives.
@@ -354,7 +354,7 @@ pub function keep_person(dir: string, who: tools.Person): bool {
     return false;
   }
   let part = dir + "/person.part";
-  write_file(part, json.encode(person_value(who))).is_ok() && rename(part, person_path(dir)).is_ok()
+  write_file(part, json.encode(person_value(who))).is_ok() && filesystem.replace(part, person_path(dir)).is_ok()
 }
 
 // Keeps `id` as the conversation of the last summary of the day.
@@ -399,7 +399,7 @@ pub function save(dir: string, id: i32, turns: talk.Turn[], assistant: string): 
     return 0;
   }
   if id > 0 && id != next {
-    let moved = rename(paper_path(dir, id), paper_path(dir, next));
+    let moved = filesystem.replace(paper_path(dir, id), paper_path(dir, next));
     let gone = delete(dir, id);
   }
   next

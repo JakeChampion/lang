@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/test";
 import "std/io_buffered" as io;
 import "std/result";
@@ -245,7 +246,7 @@ function lines_of(path: string, term: i32, chunk: i32): string[] {
 }
 
 function with_file(content: string, term: i32, chunk: i32): string[] {
-  match temp_dir("io_buffered_test") {
+  match filesystem.make_temporary_directory("io_buffered_test") {
     Ok(dir) => {
       let path = dir + "/input";
       match write_file(path, content) {
@@ -265,7 +266,7 @@ function with_file(content: string, term: i32, chunk: i32): string[] {
 }
 
 function test_buf_writer_close_writes(): test.TestOutcome {
-  let Ok(dir) = temp_dir("fern-io-buffered") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-io-buffered") else {
     return test.fail("temp_dir failed");
   };
   let path = dir + "/close_test.txt";
@@ -358,7 +359,7 @@ function is_read_failure[T](r: Result[T, IoError]): bool {
 }
 
 function test_readers_answer_read_failure(): test.TestOutcome {
-  match temp_dir("io_buffered_test") {
+  match filesystem.make_temporary_directory("io_buffered_test") {
     Ok(dir) => {
       let ok = true;
       for step in [0, 1, 2, 3, 4] {
@@ -405,7 +406,7 @@ function is_invalid_text(r: Result[(Option[string], io.LineReader), IoError]): b
 }
 
 function test_line_reader_answers_invalid_text(): test.TestOutcome {
-  match temp_dir("io_buffered_test") {
+  match filesystem.make_temporary_directory("io_buffered_test") {
     Ok(dir) => {
       let path = dir + "/invalid";
       let bad: u8[] = [111, 107, 10, 255, 10];

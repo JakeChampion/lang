@@ -33,7 +33,7 @@ function proc_name(want: i64): Option[string] {
 
 function dev_stat(path: string): Result[FileStat, IoError] {
   if target_os() == "darwin" {
-    return lstat(path);
+    return filesystem.link_metadata(path);
   }
   stat(path)
 }

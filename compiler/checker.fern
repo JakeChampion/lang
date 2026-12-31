@@ -15451,6 +15451,15 @@ function stdlib_only_wrapper(name: string): string {
   if name == "rename_exchange" {
     return "filesystem.exchange from \"std/filesystem\"";
   }
+  if name == "lstat" {
+    return "filesystem.link_metadata from \"std/filesystem\"";
+  }
+  if name == "rename" {
+    return "filesystem.replace from \"std/filesystem\"";
+  }
+  if name == "temp_dir" {
+    return "filesystem.make_temporary_directory from \"std/filesystem\"";
+  }
   if name == "create_dir" {
     return "filesystem.make_directory from \"std/filesystem\"";
   }

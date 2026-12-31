@@ -26,15 +26,15 @@ function main(): i32 {
     // A rename moves the entry: the bytes arrive under the new name and the
     // old one stops resolving. Nothing is copied.
     match (write_file(%[1]q, "one\n")) { Ok(_) => {}, Err(_) => { return 1; } }
-    match (rename(%[1]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 2; } }
+    match (filesystem.replace(%[1]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 2; } }
     match (read_file(%[2]q)) { Ok(s) => { if (s != "one\n") { return 3; } }, Err(_) => { return 4; } }
     match (read_file(%[1]q)) { Ok(_) => { return 5; }, Err(_) => {} }
     // A missing source is an error rather than a created destination.
-    match (rename(%[3]q, %[4]q)) { Ok(_) => { return 6; }, Err(_) => {} }
+    match (filesystem.replace(%[3]q, %[4]q)) { Ok(_) => { return 6; }, Err(_) => {} }
     // An existing destination is REPLACED, not refused: that is what makes
     // mv over an existing file one step rather than two.
     match (write_file(%[4]q, "two\n")) { Ok(_) => {}, Err(_) => { return 7; } }
-    match (rename(%[4]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 8; } }
+    match (filesystem.replace(%[4]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 8; } }
     match (read_file(%[2]q)) { Ok(s) => { if (s != "two\n") { return 9; } }, Err(_) => { return 10; } }
     match (read_file(%[4]q)) { Ok(_) => { return 11; }, Err(_) => {} }
 
@@ -93,9 +93,9 @@ function main(): i32 {
     match (filesystem.symlink("b.txt", %[1]q)) { Ok(_) => {}, Err(_) => { return 38; } }
     // lstat has to describe the LINK, or the check below is vacuous: both
     // paths would name the same file and the flag would prove nothing.
-    match (lstat(%[1]q)) { Ok(st) => { if (st.is_file) { return 44; } }, Err(_) => { return 45; } }
+    match (filesystem.link_metadata(%[1]q)) { Ok(st) => { if (st.is_file) { return 44; } }, Err(_) => { return 45; } }
     match (filetime.set_with(%[1]q, 100000000, 0, 200000000, 0, 1)) { Ok(_) => {}, Err(_) => { return 39; } }
-    match (lstat(%[1]q)) { Ok(st) => { if (st.mtime != 200000000) { return 40; } }, Err(_) => { return 41; } }
+    match (filesystem.link_metadata(%[1]q)) { Ok(st) => { if (st.mtime != 200000000) { return 40; } }, Err(_) => { return 41; } }
     match (stat(%[2]q)) { Ok(st) => { if (st.mtime != 1500000000) { return 42; } }, Err(_) => { return 43; } }
 `, p("link"), p("b.txt"))
 	}

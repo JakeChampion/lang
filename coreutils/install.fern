@@ -314,7 +314,7 @@ struct DirOut { status: i32, out: io_buffered.BufWriter }
 
 function make_one_dir(s: Scan, path: string, want: i32, ids: Ids, ancestor: bool, o: io_buffered.BufWriter): DirOut {
   let w = o;
-  match lstat(path) {
+  match filesystem.link_metadata(path) {
     Ok(info) => {
       if info.is_dir {
         return DirOut { status: 0, out: w };

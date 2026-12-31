@@ -93,11 +93,11 @@ function main(): i32 {
     Ok(s) => { print("read_link: " + s); },
     Err(e) => { print("read_link: " + kind(e)); }
   }
-  show_stat("lstat link", lstat(d + "/link"));
+  show_stat("lstat link", filesystem.link_metadata(d + "/link"));
   show_stat("stat link", stat(d + "/link"));
   done("create_link", filesystem.hard_link(d + "/a.txt", d + "/hard"));
   show_stat("stat hard", stat(d + "/hard"));
-  done("rename", rename(d + "/hard", d + "/hard2"));
+  done("rename", filesystem.replace(d + "/hard", d + "/hard2"));
   done("rename_noreplace", filesystem.rename_new(d + "/hard2", d + "/a.txt"));
   done("rename_exchange", filesystem.exchange(d + "/b.bin", d + "/hard2"));
   show_stat("stat exchanged", stat(d + "/b.bin"));
@@ -267,7 +267,7 @@ function main(): i32 {
     Ok(r) => { done("open_reader_with", r.close()); },
     Err(e) => { print("open_reader_with: " + kind(e)); }
   }
-  match (temp_dir("fernt")) {
+  match (filesystem.make_temporary_directory("fernt")) {
     Ok(t) => {
       print(f"temp_dir: {t.len() > 0}");
       done("remove temp", filesystem.remove_directory(t));

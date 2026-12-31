@@ -1,5 +1,6 @@
 // The directory walk of the rg port: the files that ripgrep 14.1.0 searches
 // for the paths of a command line, in its order with one thread.
+import "std/filesystem";
 import "core/cmp";
 import "./ignore";
 import "./logs";
@@ -76,7 +77,7 @@ function decision_log(w: Walk, stack: ignore.Stack, path: string, is_dir: bool, 
 // The log of an entry that is not a file or a directory, such as a link,
 // with its metadata as Rust writes it with {:?}.
 function filtered_log(path: string): Item {
-  let Ok(st) = lstat(path) else {
+  let Ok(st) = filesystem.link_metadata(path) else {
     return message("", false);
   };
   let mode = (st.mode as i64).to_string();
@@ -132,7 +133,7 @@ function kind_of(path: string, e: DirEntry): u32 {
   if e.kind != DT_UNKNOWN {
     return e.kind;
   }
-  let Ok(st) = lstat(path) else {
+  let Ok(st) = filesystem.link_metadata(path) else {
     return DT_UNKNOWN;
   };
   if st.is_dir {

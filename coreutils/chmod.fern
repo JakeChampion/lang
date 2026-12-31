@@ -324,7 +324,7 @@ function ent_lstat(e: Ent): Result[FileStat, IoError] {
       return d.lstat(e.name);
     },
     None => {
-      return lstat(e.path);
+      return filesystem.link_metadata(e.path);
     }
   }
 }
