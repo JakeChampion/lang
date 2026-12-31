@@ -24,7 +24,7 @@ This module keeps a group of services at work.
 import "std/supervisor";
 import "std/worker";
 
-function counter(): worker.Service {
+function counter(): own worker.Service {
   return worker.service((): own i32 => 0, (own n: i32, input: u8[], out: worker.Outbox): own i32 => {
     let _ = out.emit([(n + 1) as u8]);
     return n + 1;
