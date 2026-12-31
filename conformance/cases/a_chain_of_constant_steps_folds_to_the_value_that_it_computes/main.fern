@@ -1,0 +1,79 @@
+function narrow(): i32 {
+  let s = 250;
+  s = (s as u8) as i32 + 10;
+  s = (s as u8) as i32 + 300;
+  s = ((s * 200) as i16) as i32 - 7;
+  return s;
+}
+
+function wrapped(): i32 {
+  let s = 2147483647;
+  s = s + 1;
+  s = s - 1;
+  s = s * 3;
+  return s;
+}
+
+function wide(): i64 {
+  let s: i64 = 4000000000;
+  s = s * 3 + 1;
+  let low = s as i32;
+  let back = low as i64;
+  return s - back;
+}
+
+function unsigned(): u32 {
+  let s: u32 = 4294967295;
+  s = s / 2 + 1;
+  s = s >> 3;
+  return s;
+}
+
+function tests(x: i32): i32 {
+  let s = 0;
+  if x > 0 {
+    s += 1;
+  } else {
+    s -= 1;
+  }
+  if x > 1 {
+    s += 10;
+  } else {
+    s -= 10;
+  }
+  if x > 2 {
+    s += 100;
+  } else {
+    s -= 100;
+  }
+  return s;
+}
+
+// The loop changes s, so a constant from before the loop does not go into it.
+function looped(n: i32): i32 {
+  let s = 2;
+  s = s * 3;
+  for i in 0..n {
+    s = s + 1;
+    let k = 4;
+    k = k * 5;
+    s = s + k;
+  }
+  let t = 7;
+  if n > 100 {
+    t = t + 1;
+  }
+  return s * 2 + t;
+}
+
+function main(): i32 {
+  print(f"{narrow()} {wrapped()} {wide()} {unsigned()}");
+  print(f"{tests(0)} {tests(1)} {tests(2)} {tests(3)}");
+  let same = !("a" == "b");
+  same = !same;
+  print(f"{looped(args().len())} {same}");
+  let zero = 0;
+  let quiet = if zero == 0 { 0 } else { 5 / zero };
+  print(quiet.to_string());
+  return 0;
+}

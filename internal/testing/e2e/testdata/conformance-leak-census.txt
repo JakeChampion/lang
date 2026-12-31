@@ -41,6 +41,7 @@ a_call_passes_the_type_of_an_argument_to_its_literals 0
 a_call_result_with_a_function_value_or_a_data_cell_is_owned 0
 a_called_lambda_makes_an_enum_value                  0
 a_cast_follows_its_float_literal_local               0
+a_chain_of_constant_steps_folds_to_the_value_that_it_computes 0
 a_closure_in_a_generic_function_captures_a_function_of_its_type_parameter 0
 a_cast_of_a_literal_expression_computes_at_its_own_type 0
 a_comparison_gives_its_type_to_an_open_operand       0
