@@ -1,6 +1,7 @@
 import "./ast";
 import "./util";
 import "./parser";
+import "./builtinenums";
 import "./defaultargs";
 import "./typeinfer";
 import "./implmethods";
@@ -178,7 +179,7 @@ function match_ivar(name: string, ctx: RewriteCtx): IvarMatch {
     }
     i = ctx.ivars.names.next[i];
   }
-  IvarMatch { mangled: first, ambiguous: first.len() > 0 && parser.builtin_enum_of(name).len() > 0 }
+  IvarMatch { mangled: first, ambiguous: first.len() > 0 && builtinenums.builtin_enum_of(name).len() > 0 }
 }
 
 function ivar_visible(mangled: string, name: string, ctx: RewriteCtx): bool {
@@ -425,7 +426,7 @@ function with_handler_main(entry: ast.Module, target: platforms.Target): ast.Mod
   let init_args: ast.Expr[] = [];
   let qual = ast.std_qualifier(entry, "serve");
   if let Some(ii) = init_index {
-    init_kind = parser.init_return_kind(entry.funcs[ii].ret_type, qual);
+    init_kind = typeref.init_return_kind(entry.funcs[ii].ret_type, qual);
     if entry.funcs[ii].params.len() > 1 {
       return entry;
     }

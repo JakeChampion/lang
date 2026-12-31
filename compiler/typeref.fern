@@ -881,3 +881,25 @@ pub function trait_simple_name(b: string): string {
   }
   base
 }
+
+function is_serve_config_type(t: string, qual: string): bool {
+  let s = strip_type_spaces(t);
+  s == "serve__Config" || qual.len() > 0 && s == qual + ".Config"
+}
+
+pub function init_return_kind(rt: string, qual: string): i32 {
+  let s = strip_type_spaces(rt);
+  if s.len() == 0 || s == "()" {
+    return 0;
+  }
+  if is_serve_config_type(s, qual) {
+    return 2;
+  }
+  if s.len() > 2 && s[0] == b'(' && s[s.len() - 1] == b')' {
+    let parts = split_top_commas(slice_unchecked(s, 1, s.len() - 1).to_owned());
+    if parts.len() == 2 && is_serve_config_type(parts[0], qual) {
+      return 3;
+    }
+  }
+  1
+}

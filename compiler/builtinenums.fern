@@ -204,3 +204,22 @@ function add_builtin_stream(structs: ast.StructDecl[]): ast.StructDecl[] {
   }
   structs
 }
+
+pub function builtin_enum_of(name: string): string {
+  if name == "Some" || name == "None" {
+    return "Option";
+  }
+  if name == "Ok" || name == "Err" {
+    return "Result";
+  }
+  if name == "NotFound" || name == "PermissionDenied" || name == "AlreadyExists" || name == "InvalidUtf8" || name == "Interrupted" || name == "Unsupported" || name == "Other" {
+    return "IoError";
+  }
+  if name == "BodyText" || name == "BodyBytes" || name == "BodyStream" || name == "BodyFile" || name == "BodyChunks" || name == "BodyFileRanges" {
+    return "Body";
+  }
+  if name == "StreamTooLarge" || name == "StreamFramingTooLarge" || name == "StreamTimeout" || name == "StreamMalformed" || name == "StreamCutShort" || name == "StreamCancelled" {
+    return "StreamFault";
+  }
+  ""
+}
