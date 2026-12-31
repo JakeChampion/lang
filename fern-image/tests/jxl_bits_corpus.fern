@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jxl/bits";
 import "std/hex";
 import "core/cmp";
@@ -15,7 +16,7 @@ function word(input: [u8], at: i32, width: i32): u64 {
 }
 
 function inspect(path: string, index: i32): i32 {
-  let Ok(packet) = read_file_bytes(path) else {
+  let Ok(packet) = filesystem.read_bytes(path) else {
     return 1;
   };
   if packet.len() < 16 {

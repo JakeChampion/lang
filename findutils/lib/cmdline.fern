@@ -130,7 +130,7 @@ pub function arg_max(): i64 {
   if target_os() == "darwin" {
     return 1048576i64;
   }
-  match read_file("/proc/self/limits") {
+  match filesystem.read("/proc/self/limits") {
     Ok(text) => {
       let stack = stack_limit(text);
       if stack > 0i64 {

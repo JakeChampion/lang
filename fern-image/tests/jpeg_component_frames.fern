@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/frame_writer" as frame;
 import "../packages/codecs/jpeg/entropy_writer" as writer;
 import "../packages/codecs/jpeg/header";
@@ -21,7 +22,7 @@ function name(error: frame.FrameError): string {
 }
 
 function emit(path: string): i32 {
-  let Ok(data) = read_file_bytes(path) else {
+  let Ok(data) = filesystem.read_bytes(path) else {
     return 2;
   };
   if data.len() < 32 {

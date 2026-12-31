@@ -66,8 +66,7 @@ pub struct Module {
   export_names: string[],
   export_kinds: u8[],
   export_idxs: u32[],
-  has_start: bool,
-  start_funcidx: u32,
+  start_funcidx: Option[u32],
   elem_offsets: i32[],
   elem_funcidxs: u32[][],
   code_bodies: u8[][],
@@ -102,8 +101,7 @@ pub function new(): Module {
     export_names: [],
     export_kinds: [],
     export_idxs: [],
-    has_start: false,
-    start_funcidx: 0u32,
+    start_funcidx: None,
     elem_offsets: [],
     elem_funcidxs: [],
     code_bodies: [],
@@ -141,7 +139,7 @@ pub function (m: Module) with_exports(names: string[], kinds: u8[], idxs: u32[])
 }
 
 pub function (m: Module) with_start(funcidx: u32): Module {
-  Module { ...m, has_start: true, start_funcidx: funcidx }
+  Module { ...m, start_funcidx: Some(funcidx) }
 }
 
 pub function (m: Module) with_elements(offsets: i32[], funcidxs: u32[][]): Module {
@@ -187,8 +185,8 @@ pub function build(m: Module): u8[] {
     bytes = sections.encode_export_section(bytes, m.export_names, m.export_kinds, m.export_idxs);
   }
 
-  if m.has_start {
-    bytes = sections.encode_start_section(bytes, m.start_funcidx);
+  if let Some(funcidx) = m.start_funcidx {
+    bytes = sections.encode_start_section(bytes, funcidx);
   }
 
   if m.elem_offsets.len() > 0 {

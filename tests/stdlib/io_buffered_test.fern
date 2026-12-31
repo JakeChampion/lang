@@ -279,7 +279,7 @@ function test_buf_writer_close_writes(): test.TestOutcome {
         return test.fail("close failed");
       }
       let got = "";
-      match read_file(path) {
+      match filesystem.read(path) {
         Ok(s) => {
           got = s;
         },

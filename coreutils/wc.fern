@@ -500,7 +500,7 @@ function page_aligned(size: i64): bool {
   if target_os() == "darwin" {
     return size % 16384i64 == 0;
   }
-  if let Ok(auxv) = read_file_bytes("/proc/self/auxv") {
+  if let Ok(auxv) = filesystem.read_bytes("/proc/self/auxv") {
     if let Some(page) = mitigations.auxv_value(auxv, 6i64) {
       if page > 0 {
         return size % page == 0;

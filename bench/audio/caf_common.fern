@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/caf";
 import "std/bench";
 import "std/io";
@@ -32,7 +33,7 @@ pub function hash(samples: [i32], first: i32, count: i32, value: u32): u32 {
 }
 
 function peak_rss(): i32 {
-  let Ok(status) = read_file("/proc/self/status") else {
+  let Ok(status) = filesystem.read("/proc/self/status") else {
     return 0;
   };
   for line in status.split("\n") {

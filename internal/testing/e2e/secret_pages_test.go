@@ -20,7 +20,8 @@ import (
 // The program prints the lock state of two pages, the VmLck line before their
 // last use and after their drop, the number of dontdump mappings they add, and
 // PR_GET_DUMPABLE after process.disable_dumps.
-const secretPagesSrc = `import "std/system";
+const secretPagesSrc = `import "std/filesystem";
+import "std/system";
 import "core/cmp";
 import "std/crypto/secret";
 import "std/process";
@@ -28,7 +29,7 @@ import "std/result";
 import "std/string";
 
 function vm_lck(): string {
-  let Ok(status) = read_file("/proc/self/status") else { return "none"; };
+  let Ok(status) = filesystem.read("/proc/self/status") else { return "none"; };
   for line in status.split("\n") {
     if (line.starts_with("VmLck:")) {
       return line.replace("\t", " ");
@@ -38,7 +39,7 @@ function vm_lck(): string {
 }
 
 function dontdump_mappings(): i32 {
-  let Ok(smaps) = read_file("/proc/self/smaps") else { return -1; };
+  let Ok(smaps) = filesystem.read("/proc/self/smaps") else { return -1; };
   let n = 0;
   for line in smaps.split("\n") {
     if (line.starts_with("VmFlags:") && (line + " ").contains(" dd ")) {

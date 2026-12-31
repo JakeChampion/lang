@@ -1,6 +1,7 @@
 // The check of the device procedure of std/android/keystore (README.md).
 // One run opens the envelopes of the run before, and makes a key and an
 // envelope for each alias that has none.
+import "std/filesystem";
 import "core/error";
 import "std/android";
 import "std/android/keystore";
@@ -43,7 +44,7 @@ function report(e: jni.Env, a: Alias, path: string): string {
     Err(err) => "error " + err.message(),
   };
   let line = "key " + had;
-  let saved = read_file_bytes(path);
+  let saved = filesystem.read_bytes(path);
   match saved {
     Ok(envelope) => {
       return line + " open " + opened(e, a, envelope);

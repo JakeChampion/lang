@@ -85,8 +85,16 @@ function test_rule_time_negative(): test.TestOutcome {
 }
 
 function test_rule_time_past_167_hours_refused(): test.TestOutcome {
-  let r = tz.parse_posix("IST-2IDT,M3.4.4/168,M10.5.0");
-  test.assert_eq(r.start.week, 2)
+  let Some(r) = tz.parse_posix("IST-2IDT,M3.4.4/168,M10.5.0") else {
+    return test.fail("no rule");
+  };
+  let Some(d) = r.dst else {
+    return test.fail("no daylight time");
+  };
+  let tz.MonthWeekDay(_, week, _) = d.start.day else {
+    return test.fail("the start is not a month, a week and a day");
+  };
+  test.assert_eq(week, 2)
 }
 
 function test_iana_zone_london(): test.TestOutcome {
@@ -354,8 +362,7 @@ function test_not_tzif_is_refused(): test.TestOutcome {
 }
 
 function test_posix_rule_rejected(): test.TestOutcome {
-  let r = tz.parse_posix("12");
-  test.assert_eq(r.valid, false)
+  test.assert_true(tz.parse_posix("12").is_none())
 }
 
 function main(): i32 {

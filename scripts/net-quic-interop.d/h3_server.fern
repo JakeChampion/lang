@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/net";
 import "std/quic/conn";
 import "std/quic/packet";
@@ -152,10 +153,10 @@ function sent(s: Server, c: h3q.Conn): Server {
 }
 
 function bound(port: string, cert: string, key: string, retry: bool): Option[Server] {
-  let Ok(chain) = read_file(cert) else {
+  let Ok(chain) = filesystem.read(cert) else {
     return None;
   };
-  let Ok(pem) = read_file(key) else {
+  let Ok(pem) = filesystem.read(key) else {
     return None;
   };
   let Ok(id) = identity.from_pem(chain, pem) else {

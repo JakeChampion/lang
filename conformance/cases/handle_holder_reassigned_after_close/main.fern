@@ -71,7 +71,7 @@ function main(): i32 {
       report("array", rotate_array(dir));
       report("record", rotate_record(dir));
       report("branches", clear_on_each_branch(dir, true));
-      match (read_file(dir + "/b.txt")) {
+      match (filesystem.read(dir + "/b.txt")) {
         Ok(text) => {
           print("b.txt " + text);
         },

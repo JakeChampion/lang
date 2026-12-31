@@ -1,6 +1,7 @@
 // The public keys of the clients that completed a pairing with a host, as
 // one sequence of bytes: each key is `session.KEY_LEN` bytes. The host for
 // Linux keeps the sequence in a file. A public key is not a secret.
+import "std/filesystem";
 import "./session";
 
 // The keys of the sequence `all`. A last part that is shorter than one key
@@ -21,7 +22,7 @@ pub function split(all: [u8]): u8[][] {
 
 // The bytes of the file `path`. A file that is not there has no bytes.
 function bytes(path: string): Result[u8[], string] {
-  match read_file_bytes(path) {
+  match filesystem.read_bytes(path) {
     Ok(all) => Ok(all),
     Err(e) => match e {
       NotFound(_) => Ok([]),

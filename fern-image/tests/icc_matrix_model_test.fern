@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/icc/matrix_model";
 import "../packages/codecs/icc/envelope";
 import "../packages/codecs/icc/tag_data";
@@ -26,7 +27,7 @@ function number(output: u8[], value: i64, bytes: i32): u8[] {
 }
 
 function frozen(): u8[] {
-  match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] }
+  match filesystem.read_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] }
 }
 
 function entry(input: [u8], signature: i64): i32 {

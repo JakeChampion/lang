@@ -21,8 +21,8 @@ function msg(e: IoError): string {
 }
 
 function main(): i32 {
-    match (read_file("d")) { Ok(_) => { print("read_file ok"); }, Err(e) => { print("read_file " + msg(e)); } }
-    match (read_file_bytes("d")) { Ok(_) => { print("read_file_bytes ok"); }, Err(e) => { print("read_file_bytes " + msg(e)); } }
+    match (filesystem.read("d")) { Ok(_) => { print("read_file ok"); }, Err(e) => { print("read_file " + msg(e)); } }
+    match (filesystem.read_bytes("d")) { Ok(_) => { print("read_file_bytes ok"); }, Err(e) => { print("read_file_bytes " + msg(e)); } }
     match (filesystem.reader("d")) {
         Ok(r) => {
             match (r.read_chunk(16)) { Ok(_) => { print("read_chunk ok"); }, Err(e) => { print("read_chunk " + msg(e)); } }

@@ -52,7 +52,7 @@ function form_for(f: talk.Form, c: score.Case): talk.Form {
 function shelve(shelf: string, from: string): bool {
   let x = archive.Index { address: from, items: [] };
   for name in filesystem.entries(from).unwrap_or([]) {
-    let text = read_file(path.join([from, name])).unwrap_or("");
+    let text = filesystem.read(path.join([from, name])).unwrap_or("");
     x = archive.put(shelf, x, folder.File { id: name, name: name, mime: "text/plain", size: text.len() as i64, changed: 1i64 }, text);
   }
   archive.words(x) > 0
@@ -76,7 +76,7 @@ function result_of(dir: string, shelf: string, c: score.Case, u: tools.Use): str
   if c.results == "" {
     return websearch.FAILED;
   }
-  read_file(path.join([dir, c.results])).unwrap_or(websearch.FAILED)
+  filesystem.read(path.join([dir, c.results])).unwrap_or(websearch.FAILED)
 }
 
 // The question of the case `c`, with the part of a file that fits it.
@@ -180,7 +180,7 @@ function main(): i32 {
     eprint(USAGE);
     return 2;
   };
-  let Ok(text) = read_file(q.cases) else {
+  let Ok(text) = filesystem.read(q.cases) else {
     eprint("measure: cannot read " + q.cases);
     return 2;
   };

@@ -46,7 +46,7 @@ function main(): i32 {
         }
     }
     // open_writer truncated the file, and nothing written after close landed.
-    match (read_file("closed.txt")) {
+    match (filesystem.read("closed.txt")) {
         Err(_) => { return 40; },
         Ok(s) => { if (s != "") { return 41; } }
     }

@@ -6,6 +6,7 @@
 // for `pages`. The fourth time is for a new size of the page: the flow,
 // `shape_again` and `pages`. REGULAR and BOLD are font files.
 // scripts/bench-css runs it.
+import "std/filesystem";
 import "std/clock";
 import "std/css";
 import "std/epub/flow";
@@ -31,7 +32,7 @@ function least(run: i32, old: i64, new: i64): i64 {
 }
 
 function font_of(path: string): Option[truetype.Font] {
-  let Ok(data) = read_file_bytes(path) else {
+  let Ok(data) = filesystem.read_bytes(path) else {
     return None;
   };
   truetype.parse(data)
@@ -43,10 +44,10 @@ function main(): i32 {
     print("usage: pages RUNS SHEET DOCUMENT REGULAR BOLD");
     return 2;
   }
-  let Ok(text) = read_file(argv[2]) else {
+  let Ok(text) = filesystem.read(argv[2]) else {
     return 3;
   };
-  let Ok(document) = read_file(argv[3]) else {
+  let Ok(document) = filesystem.read(argv[3]) else {
     return 3;
   };
   let Some(regular) = font_of(argv[4]) else {

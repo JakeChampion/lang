@@ -83,7 +83,7 @@ function text(path: string): Result[Option[string], string] {
       if info.size > 33554432 {
         return Err("World file exceeds its recovery limit.");
       }
-      return read_file(path).map((value: string): Option[string] => Some(value)).map_err((e: IoError): string => e.message());
+      return filesystem.read(path).map((value: string): Option[string] => Some(value)).map_err((e: IoError): string => e.message());
     },
     Err(error) => {
       if let NotFound(_) = error {

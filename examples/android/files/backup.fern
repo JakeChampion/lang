@@ -2,6 +2,7 @@
 // saved servers, sealed with a password. The file moves the settings to a
 // different phone.
 
+import "std/filesystem";
 import "std/base64";
 import "std/crypto";
 import "std/crypto/aead";
@@ -83,7 +84,7 @@ pub function write(p: files.Prefs, servers: files.Saved[], password: string, sal
 
 // The preferences and the servers of the backup file at `path`.
 pub function read(path: string, password: string): Result[(files.Prefs, files.Saved[]), string] {
-  let Ok(text) = read_file(path) else {
+  let Ok(text) = filesystem.read(path) else {
     return Err("The app could not read the file.");
   };
   open(text, password)

@@ -4,6 +4,7 @@
 //   $ regex_bench find PATTERN FILE    # matches in the whole text, as rg -co
 //
 // The program writes the count and the milliseconds of the search.
+import "std/filesystem";
 import "std/regex";
 import "std/clock";
 
@@ -34,7 +35,7 @@ function main(): i32 {
     eprint("regex_bench: the pattern does not compile");
     return 2;
   };
-  let Ok(bytes) = read_file_bytes(argv[3]) else {
+  let Ok(bytes) = filesystem.read_bytes(argv[3]) else {
     eprint("regex_bench: cannot read " + argv[3]);
     return 2;
   };

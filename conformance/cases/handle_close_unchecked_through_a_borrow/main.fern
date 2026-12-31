@@ -12,7 +12,7 @@ function save(path: string): Result[(), IoError] {
   let w: Writer = filesystem.writer(path)?;
   w.write("kept")?;
   close_shared(w)?;
-  print("read back " + read_file(path)?);
+  print("read back " + filesystem.read(path)?);
   let r: Reader = filesystem.reader(path)?;
   unsafe {
     r.close_unchecked()?;

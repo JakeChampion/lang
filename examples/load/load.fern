@@ -262,10 +262,10 @@ function client_pem(o: options.Options): Result[(string, string), string] {
   if o.cert.len() == 0 {
     return Ok(("", ""));
   }
-  let Ok(chain) = read_file(o.cert) else {
+  let Ok(chain) = filesystem.read(o.cert) else {
     return Err(f"--cert {o.cert}: the tool cannot read the file");
   };
-  let Ok(key) = read_file(o.key) else {
+  let Ok(key) = filesystem.read(o.key) else {
     return Err(f"--key {o.key}: the tool cannot read the file");
   };
   let _ = identity_of(chain, key)?;
@@ -324,7 +324,7 @@ function share(total: i64, j: i32, n: i32): i64 {
 // makes a GET a POST, as in oha.
 function with_body(o: options.Options): Result[options.Options, string] {
   if o.body_file.len() > 0 {
-    match read_file_bytes(o.body_file) {
+    match filesystem.read_bytes(o.body_file) {
       Ok(b) => {
         return Ok(options.Options { ...o, body: b });
       },
@@ -334,7 +334,7 @@ function with_body(o: options.Options): Result[options.Options, string] {
     }
   }
   if o.lines_file.len() > 0 {
-    match read_file_bytes(o.lines_file) {
+    match filesystem.read_bytes(o.lines_file) {
       Ok(b) => {
         return Ok(options.Options { ...o, lines: body.lines(b) });
       },
@@ -1154,7 +1154,7 @@ function opened(own r: Run, i: i32): Run {
 // writes the text of the panic and aborts in the same way. Its thread
 // number is the process id of the tool.
 function http09_abort(): () {
-  let id = match read_file_bytes("/proc/self/stat") {
+  let id = match filesystem.read_bytes("/proc/self/stat") {
     Ok(b) => unsafe { string_from_bytes_unchecked(b) }.split(" ")[0],
     Err(_) => "0",
   };

@@ -935,7 +935,7 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
       now = State { ...now, warnings: now.warnings.append(filterproc.cannot_start(line, e)) };
     }
   }
-  let result = read_file_bytes(files[1]);
+  let result = filesystem.read_bytes(files[1]);
   for f in files {
     let _ = filesystem.remove(f);
   }

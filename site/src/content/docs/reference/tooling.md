@@ -65,7 +65,7 @@ to compile with E066 instead of failing at run time.
 | `-cover` | off | Instrument for line and branch coverage; see [Coverage](#coverage). |
 | `-phase-report` | off | Print a table on stderr with one row for each phase of the compile: `load`, `check`, `prepare`, `plan`, `emit`, `link`, `write`, then `total`. A row gives the wall time, the processor time, the peak resident memory at the end of the phase, and the growth of the heap. The last line gives the source lines, the lines for each second, and the MB of peak memory for each 1000 lines. On a host with no `/proc`, the processor time and the peak memory are `-`. With `-check`, the rows are `load`, `check` and `total`. |
 | `-quick` | off | A quick compile for a debug build. It skips the passes that only make the program faster, and the checks that the compiler makes on its own output. The program does the same work and is as safe, but it is slower. Not with `-O` or `-size`. `FERN_QUICK=1` makes it the default. |
-| `-jobs N` | processors, 4 at most | The largest number of processes that make the code of a native target, from 1 to 64. The output does not depend on it. |
+| `-jobs N` | processors, 4 at most | The largest number of processes that check the program and make the code of a native target, from 1 to 64. The output does not depend on it. |
 | `-stack-report` | off | Print the largest stack that the program can use, and write no output. Each root has a part: the start of the program, each exported function and each interrupt handler. A part has the bytes of the root and its deepest path of calls. For the native targets only. |
 | `-stack-limit SIZE` | none | With `-stack-report`: exit 1 when a root needs more than `SIZE` bytes or has no bound. |
 | `-stack-bounds FILE` | none | With `-stack-report`: the bounds of the recursions. Each line has the largest number of calls at one time and the names of the functions that call each other. A `#` starts a comment. |
@@ -113,7 +113,7 @@ an empty value.
 | `FERN_DEBUG_SSA_ALLOC` | Dump register allocation for the named native function, or for every function with `*`. |
 | `FERN_DEBUG_SSA_DENY` | Exclude registers selected by the numeric mask from native register allocation. |
 | `FERN_DEBUG_NO_SHA_EXT` | On x86-64, run SHA-256 and SHA-1 on the rounds of std/crypto and not on the SHA extensions. The constant-time gate uses it, because valgrind cannot decode the SHA extensions. |
-| `FERN_DEBUG_SEM_INLINE`, `FERN_DEBUG_SEM_REUSE` | Set to zero or an empty value to disable semantic inlining or reuse of previously lowered rows. Both passes run by default. |
+| `FERN_DEBUG_SEM_INLINE` | Set to zero or an empty value to disable semantic inlining. The pass runs by default. |
 | `FERN_DEBUG_NO_SEM_REACH`, `FERN_DEBUG_NO_SCALE_KERNEL`, `FERN_DEBUG_NO_PRODUCT_KERNEL`, `FERN_DEBUG_NO_ARRAY_FUSION` | Disable the named pass when enabled. |
 | `FERN_DEBUG_NO_LEND` | Return each counted result with a count. With it unset, a function whose result is a part of a borrowed parameter returns it with no count. |
 | `FERN_DEBUG_NO_FLAT_ARRAYS` | Keep each element of an array of a record of integer fields in a box of its own, and not as slots in the buffer of the array. |
@@ -326,8 +326,8 @@ has one thread.
 ## Embedding assets
 
 `-embed DIR` compiles every file under `DIR` into the binary. `NAME` is
-a file's path relative to `DIR` with `/` separators. Like `read_file` and
-`read_file_bytes`, each asset builtin has a text form and a bytes form:
+a file's path relative to `DIR` with `/` separators. Like `filesystem.read` and
+`filesystem.read_bytes`, each asset builtin has a text form and a bytes form:
 
 | Builtin | Yields |
 | --- | --- |

@@ -9,7 +9,7 @@ import "std/string";
 import "std/clock";
 
 function peak_rss(): i32 {
-  let Ok(status) = read_file("/proc/self/status") else {
+  let Ok(status) = filesystem.read("/proc/self/status") else {
     return 0;
   };
   for line in status.split("\n") {

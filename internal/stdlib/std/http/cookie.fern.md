@@ -483,7 +483,7 @@ pub function (j: Jar) set(request_url: string, set_cookie: string, now: time.Tim
       return Err(SecureKept);
     }
   }
-  __prefixes_ok(c, parsed.has_path)?;
+  __prefixes_ok(c, parsed.path.is_some())?;
   j.rows.set(__joined(__evicted(__replaced(j.all(now), c), j, c.domain)));
   Ok(c)
 }
@@ -551,7 +551,7 @@ pub function (j: Jar) clear(): () {
 
 ```fern
 <<17 struct __Parsed>>=
-struct __Parsed { name: string, value: string, domain: string, path: string, has_path: bool, secure: bool, http_only: bool, partitioned: bool, expires: i64, max_age_set: bool }
+struct __Parsed { name: string, value: string, domain: string, path: Option[string], secure: bool, http_only: bool, partitioned: bool, expires: Option[i64], max_age_set: bool }
 ```
 
 ### `18 function __url(request_url: string): Result[url.Url, Ignored]`
@@ -587,7 +587,7 @@ function __parse(s: string, now: i64): Result[__Parsed, Ignored] {
   if name.len() + value.len() == 0 || name.len() + value.len() > PAIR_CAP {
     return Err(NotACookie);
   }
-  let p = __Parsed { name: name, value: value, domain: "", path: "", has_path: false, secure: false, http_only: false, partitioned: false, expires: 0 - 1 as i64, max_age_set: false };
+  let p = __Parsed { name: name, value: value, domain: "", path: None, secure: false, http_only: false, partitioned: false, expires: None, max_age_set: false };
   let i = 1;
   while i < parts.len() {
     p = __attribute(p, parts[i], now);
@@ -626,7 +626,7 @@ function __attribute(p: __Parsed, raw: string, now: i64): __Parsed {
     return __Parsed { ...p, domain: value.trim_start_chars(".").to_lower() };
   }
   if key == "path" {
-    return __Parsed { ...p, path: value, has_path: value.starts_with("/") };
+    return __Parsed { ...p, path: if value.starts_with("/") { Some(value) } else { None } };
   }
   __flag(p, key)
 }
@@ -649,11 +649,8 @@ function __lifetime(p: __Parsed, key: string, value: string, now: i64): __Parsed
   if key == "max-age" {
     match __max_age(value) {
       Some(n) => {
-        let at = now + n as i64 * (1000 as i64);
-        if n <= 0 {
-          at = 0 as i64;
-        }
-        return __Parsed { ...p, expires: __min(at, cap), max_age_set: true };
+        let at = if n <= 0 { 0i64 } else { now + n as i64 * (1000 as i64) };
+        return __Parsed { ...p, expires: Some(__min(at, cap)), max_age_set: true };
       },
       None => {
         return p;
@@ -665,7 +662,9 @@ function __lifetime(p: __Parsed, key: string, value: string, now: i64): __Parsed
   }
   match __parse_date(value) {
     Some(at) => {
-      return __Parsed { ...p, expires: __min(at.unix_millis(), cap) };
+      // A jar writes a session cookie as a negative time, so a date before 1970 becomes 0.
+      let ms = at.unix_millis();
+      return __Parsed { ...p, expires: Some(__min(if ms < 0i64 { 0i64 } else { ms }, cap)) };
     },
     None => {
       return p;
@@ -890,14 +889,11 @@ function __place(j: Jar, u: url.Url, p: __Parsed, now: time.Timestamp): Result[C
     domain = p.domain;
     host_only = false;
   }
-  let path = p.path;
-  if !p.has_path {
-    path = __default_path(u);
-  }
-  Ok(Cookie { name: p.name, value: p.value, domain: domain, path: path, host_only: host_only, secure: p.secure, http_only: p.http_only, expires: __expiry(p.expires), created: now, accessed: now, partitioned: p.partitioned })
+  let path = p.path.unwrap_or_else((): string => __default_path(u));
+  Ok(Cookie { name: p.name, value: p.value, domain: domain, path: path, host_only: host_only, secure: p.secure, http_only: p.http_only, expires: p.expires.map((ms: i64): time.Timestamp => time.timestamp_from_unix_millis(ms)), created: now, accessed: now, partitioned: p.partitioned })
 }
 
-// The parser's expiry in milliseconds, where -1 marks a session cookie.
+// The expiry of a row of the jar in milliseconds, where a negative one marks a session cookie.
 function __expiry(ms: i64): Option[time.Timestamp] {
   if ms < 0 {
     return None;

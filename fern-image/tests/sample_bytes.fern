@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/pixels/sample_bytes";
 import "std/i32";
 import "std/u64";
@@ -15,7 +16,7 @@ function error_name(error: sample_bytes.SampleError): string {
 }
 
 function emit(path: string): i32 {
-  let Ok(requests) = read_file_bytes(path) else {
+  let Ok(requests) = filesystem.read_bytes(path) else {
     return 2;
   };
   if requests.len() == 0 || requests.len() % 16 != 0 {

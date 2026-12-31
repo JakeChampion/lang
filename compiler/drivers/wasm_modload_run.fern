@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../util";
 import "../lexer";
 import "../parser";
@@ -104,7 +105,7 @@ function write_cached(cf: string, ns: string, obj: wasm_objfile.UnitObj): () {
 
 function read_cached(cf: string, ns: string): wasm_objfile.MaybeUnit {
   if cf.len() > 0 {
-    match read_file(cf) {
+    match filesystem.read(cf) {
       Ok(cached) => {
         if !wasm_objfile.is_current(cached) {
           eprint("cache-stale " + ns);
@@ -123,7 +124,7 @@ function read_plan(plan_file: string, nmods: i32): ShardRef[] {
   if plan_file.len() == 0 {
     return whole_module_plan(nmods);
   }
-  match read_file(plan_file) {
+  match filesystem.read(plan_file) {
     Ok(ptxt) => {
       return parse_plan(ptxt);
     },
@@ -350,7 +351,7 @@ function main(): i32 {
     eprint("wasm_modload_run: -per-module-emit-all writes the cache, so it needs -cache-dir");
     return 2;
   }
-  match read_file(entry_path) {
+  match filesystem.read(entry_path) {
     Ok(src) => {
       let entry = parser.parse_module(lexer.tokenize(src));
       let g = modloader.load_graph(modloader.no_overlay(), entry_path, entry, "");

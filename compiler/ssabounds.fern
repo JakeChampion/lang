@@ -2125,16 +2125,14 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
     let high = low;
     let members: i32[] = [reads[i]];
     for j in i + 1..reads.len() {
-      let r = insts[reads[j]];
-      if !done[j] && roots[j] == roots[i] && same_value(f, defs, offsets[j].root, x, 3) {
+      let c = offsets[j].add;
+      let lo = if c < low { c } else { low };
+      let hi = if c > high { c } else { high };
+      // A distance that wraps lets both ends be in range with a member outside.
+      if !done[j] && hi - lo >= 0 && roots[j] == roots[i] && same_value(f, defs, offsets[j].root, x, 3) {
         done = done.with(j, true);
-        let c = offsets[j].add;
-        if c < low {
-          low = c;
-        }
-        if c > high {
-          high = c;
-        }
+        low = lo;
+        high = hi;
         members = members.append(reads[j]);
       }
     }
@@ -2691,7 +2689,7 @@ function word_write(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], chain
       return none;
     };
     let at = index_offset(f, defs, ins.args[1]).add - lo;
-    if b.src != b0.src || at >= n || seen[at] {
+    if b.src != b0.src || at < 0 || at >= n || seen[at] {
       return none;
     }
     le = le && b.shift == at * 8;
@@ -2847,7 +2845,7 @@ function word_of(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): Option[Word
   let be = true;
   for p in parts {
     let at = p.off - lo;
-    if at >= n || seen[at] {
+    if at < 0 || at >= n || seen[at] {
       return None;
     }
     le = le && p.shift == at * 8;

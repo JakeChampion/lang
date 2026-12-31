@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/number_parse";
 import "std/result";
 import "std/string";
@@ -12,7 +13,7 @@ import "./predict/lexicon";
 import "./predict/swipe";
 
 function small(): lexicon.Lexicon {
-  lexicon.parse(read_file_bytes("predict/testdata/lexicon.bin").unwrap_or([]))
+  lexicon.parse(filesystem.read_bytes("predict/testdata/lexicon.bin").unwrap_or([]))
 }
 
 function bytes_of(text: string): u8[] {
@@ -143,7 +144,7 @@ function test_names_with_accents(): test.TestOutcome {
 
 // Bytes that are not a model give no words.
 function test_bad_bytes(): test.TestOutcome {
-  let good = read_file_bytes("predict/testdata/lexicon.bin").unwrap_or([]);
+  let good = filesystem.read_bytes("predict/testdata/lexicon.bin").unwrap_or([]);
   let got = [lexicon.parse([]).keys.len(), lexicon.parse(good.slice(0, 40)).keys.len(), lexicon.parse(good.slice(0, good.len() - 1)).keys.len(), lexicon.parse(good.with(0, 0u8)).keys.len(), lexicon.parse(good.with(15, 255u8)).keys.len(), lexicon.parse(good).keys.len()];
   let none = shown(lexicon.empty(), learned.empty(), ["a|", "|a", "|^"]);
   let text: string[] = [];
@@ -283,7 +284,7 @@ const KEY_W: f32 = 108.0f32;
 
 // The words for the path of `word` on the keys of `lang`, the best first.
 function swiped_in(lang: language.Language, l: lexicon.Lexicon, mine: learned.Learned, before: string, word: string, off: f32, most: i32): string {
-  let Some(net) = finger.net(read_file_bytes("predict/swipe.safetensors").unwrap_or([])) else {
+  let Some(net) = finger.net(filesystem.read_bytes("predict/swipe.safetensors").unwrap_or([])) else {
     return "no network";
   };
   swipe.decode(lang, net, l, mine, before, rows(lang), drawn(lang, word, off), most).join(" ")
@@ -294,7 +295,7 @@ function swiped(l: lexicon.Lexicon, mine: learned.Learned, before: string, word:
 }
 
 function german(): lexicon.Lexicon {
-  lexicon.parse(read_file_bytes("predict/testdata/lexicon-de.bin").unwrap_or([]))
+  lexicon.parse(filesystem.read_bytes("predict/testdata/lexicon-de.bin").unwrap_or([]))
 }
 
 // The keys of German have y and z in the other places, longer rows, and keys
@@ -378,18 +379,18 @@ function test_swipe_context(): test.TestOutcome {
 // of the 40.
 function test_real_swipes(): test.TestOutcome {
   let words: (string, i32)[] = [];
-  for w in read_file("predict/testdata/words.txt").unwrap_or("").split("\n") {
+  for w in filesystem.read("predict/testdata/words.txt").unwrap_or("").split("\n") {
     if w.len() > 0 {
       words = words.append((w.to_owned(), 80));
     }
   }
   let l = built(words, []);
-  let Some(net) = finger.net(read_file_bytes("predict/swipe.safetensors").unwrap_or([])) else {
+  let Some(net) = finger.net(filesystem.read_bytes("predict/swipe.safetensors").unwrap_or([])) else {
     return test.fail("the network does not load");
   };
   let right = 0;
   let wrong = "";
-  for line in read_file("predict/testdata/swipes.tsv").unwrap_or("").split("\n") {
+  for line in filesystem.read("predict/testdata/swipes.tsv").unwrap_or("").split("\n") {
     let parts = line.split("\t");
     if parts.len() != 3 {
       continue;
@@ -416,7 +417,7 @@ function test_real_swipes(): test.TestOutcome {
 
 // Bytes that are not a network, and a path or keys that cannot be read.
 function test_bad_net(): test.TestOutcome {
-  let bytes = read_file_bytes("predict/swipe.safetensors").unwrap_or([]);
+  let bytes = filesystem.read_bytes("predict/swipe.safetensors").unwrap_or([]);
   let Some(net) = finger.net(bytes) else {
     return test.fail("the network does not load");
   };

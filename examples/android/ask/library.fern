@@ -285,7 +285,7 @@ pub function current(root: string): string {
     return "";
   }
   let _ = settled(root);
-  let mine = read_file(selection(root)).unwrap_or("");
+  let mine = filesystem.read(selection(root)).unwrap_or("");
   for m in known() {
     if m.name == mine && m.files.adopt(home(root, m.name)) {
       return m.name;

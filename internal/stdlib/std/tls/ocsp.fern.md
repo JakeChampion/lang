@@ -168,7 +168,7 @@ function __explicit(b: [u8], e: der.Element, what: string): Result[der.Element, 
 // The ResponderID: the raw Name for byName, or the SHA-1 hash of the key for byKey.
 struct Responder { by_name: bool, id: u8[] }
 
-struct Single { status: Status, this_update: i64, next_update: i64, has_next: bool }
+struct Single { status: Status, this_update: i64, next_update: Option[i64] }
 
 struct Basic { tbs: u8[], responder: Responder, singles: der.Element[], body: u8[], algorithm: x509.Algorithm, signature: u8[], certs: x509.Certificate[] }
 
@@ -191,10 +191,7 @@ pub function check(response: [u8], cert: x509.Certificate, issuer: x509.Certific
   if now.sec < single.this_update {
     return Err(NotYetValid);
   }
-  let until = single.this_update + NO_NEXT_UPDATE_SECONDS;
-  if single.has_next {
-    until = single.next_update;
-  }
+  let until = single.next_update.unwrap_or(single.this_update + NO_NEXT_UPDATE_SECONDS);
   if now.sec > until {
     return Err(Expired);
   }
@@ -451,9 +448,9 @@ function __single(b: [u8], parts: der.Element[]): Result[Single, OcspError] {
   if parts[2].tag != der.GENERALIZED_TIME {
     return Err(Malformed("thisUpdate"));
   }
-  let single = Single { status: status, this_update: __d(der.time(b, parts[2]))?, next_update: 0i64, has_next: false };
+  let single = Single { status: status, this_update: __d(der.time(b, parts[2]))?, next_update: None };
   if parts.len() > 3 && parts[3].tag == der.context(0, true) {
-    single = Single { ...single, next_update: __next_update(b, parts[3])?, has_next: true };
+    single = Single { ...single, next_update: Some(__next_update(b, parts[3])?) };
   }
   __single_end(parts, single)
 }
@@ -461,10 +458,13 @@ function __single(b: [u8], parts: der.Element[]): Result[Single, OcspError] {
 // Only singleExtensions can follow nextUpdate, and nextUpdate is not before thisUpdate.
 function __single_end(parts: der.Element[], single: Single): Result[Single, OcspError] {
   let at = 3;
-  if single.has_next {
+  if let Some(next) = single.next_update {
+    if next < single.this_update {
+      return Err(Malformed("SingleResponse"));
+    }
     at = 4;
   }
-  if parts.len() > at + 1 || parts.len() == at + 1 && parts[at].tag != der.context(1, true) || single.has_next && single.next_update < single.this_update {
+  if parts.len() > at + 1 || parts.len() == at + 1 && parts[at].tag != der.context(1, true) {
     return Err(Malformed("SingleResponse"));
   }
   Ok(single)

@@ -447,7 +447,7 @@ test("a fern code block that is a whole program links to the playground", async 
   const hrefs = await page.locator(".fern-run-link a").evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
   const programs = hrefs.map((h) => Buffer.from(h.split("#src=")[1], "base64url").toString());
   expect(hrefs.every((h) => /^\/playground\/#src=[A-Za-z0-9_-]+$/.test(h))).toBe(true);
-  expect(programs.some((p) => p.includes('read_file("notes.txt")'))).toBe(true);
+  expect(programs.some((p) => p.includes('filesystem.read("notes.txt")'))).toBe(true);
   await expect(page.locator(".fern-run-link a").first()).toHaveText("Open in playground →");
 });
 

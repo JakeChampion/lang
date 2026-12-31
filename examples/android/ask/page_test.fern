@@ -51,7 +51,7 @@ function fixture_dir(): string {
 }
 
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -70,7 +70,7 @@ function test_fonts(): text.Fonts {
   for w in italic_ws {
     italics = italics.append(fonts.find_italic_in(font_dir(), "Roboto", w));
   }
-  text.load_with_italics(found, ws, italics, italic_ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load_with_italics(found, ws, italics, italic_ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 // A phone of 1080 by 2400 pixels at 2.75 pixels to the dp.
@@ -93,7 +93,7 @@ function phone(dirs: page.Dirs, sys: page.System, memory: i64): sim.Sim[page.Pag
 
 // Waits while the file `hold` has text, until the page asks for a stop.
 function wait_at(hold: string, out: worker.Outbox): () {
-  while read_file_bytes(hold).unwrap_or([]).len() > 0 && !out.cancelled() {
+  while filesystem.read_bytes(hold).unwrap_or([]).len() > 0 && !out.cancelled() {
     clock.sleep_millis(1i64);
   }
 }
@@ -259,7 +259,7 @@ function test_stop_and_ask_again(): test.TestOutcome {
 function test_a_wrong_file(): test.TestOutcome {
   let shared = new_dir("shared");
   for f in library.fixture().files {
-    let bytes = read_file_bytes(fixture_dir() + "/" + f.name).unwrap_or([]);
+    let bytes = filesystem.read_bytes(fixture_dir() + "/" + f.name).unwrap_or([]);
     if f.name == library.WEIGHTS {
       bytes = bytes.with(bytes.len() - 1, bytes[bytes.len() - 1] ^ 1 as u8);
     }
@@ -287,9 +287,9 @@ function downloads(shared: string, looks: Cell[i32]): page.Fetch {
         return -1i64;
       }
       let file = if name == library.BLOCKS { library.WEIGHTS } else { name };
-      let wrote = write_file_bytes(shared + "/" + file, read_file_bytes(fixture_dir() + "/" + file).unwrap_or([]));
+      let wrote = write_file_bytes(shared + "/" + file, filesystem.read_bytes(fixture_dir() + "/" + file).unwrap_or([]));
       let noted = write_file(shared + "/.wifi", wifi.to_string());
-      let asked = write_file(shared + "/.asked", read_file(shared + "/.asked").unwrap_or("") + address + "\n");
+      let asked = write_file(shared + "/.asked", filesystem.read(shared + "/.asked").unwrap_or("") + address + "\n");
       7i64
     },
     remove: (id: i64): () => {
@@ -316,14 +316,14 @@ function test_download(): test.TestOutcome {
   s = sim.tap(s, page.DOWNLOAD_LABEL);
   let first = s.shell.app.phase;
   let note = s.shell.app.note;
-  let wifi = read_file(shared + "/.wifi").unwrap_or("");
-  let there = read_file_bytes(shared + "/config.json").is_ok();
+  let wifi = filesystem.read(shared + "/.wifi").unwrap_or("");
+  let there = filesystem.read_bytes(shared + "/config.json").is_ok();
   s = until(s, page.READY);
-  let got = [none.shell.app.note, first.to_string(), note.starts_with(page.NOTE_DOWNLOADING + ": 0% of ").to_string(), s.shell.app.note, sim.shows(s, page.DOWNLOAD_LABEL).to_string(), wifi, there.to_string(), read_file_bytes(shared + "/config.json").is_ok().to_string()];
+  let got = [none.shell.app.note, first.to_string(), note.starts_with(page.NOTE_DOWNLOADING + ": 0% of ").to_string(), s.shell.app.note, sim.shows(s, page.DOWNLOAD_LABEL).to_string(), wifi, there.to_string(), filesystem.read_bytes(shared + "/config.json").is_ok().to_string()];
   s = sim.event(s, android.Destroy);
   let other = new_dir("shared");
   let any = sim.tap(sim.after(started_with(page.Dirs { model: new_dir("private"), shared: other, talks: "" }, downloads(other, cell_new(0))), 30i64), page.DOWNLOAD_ANY_LABEL);
-  got = got.append(read_file(other + "/.wifi").unwrap_or(""));
+  got = got.append(filesystem.read(other + "/.wifi").unwrap_or(""));
   any = sim.event(any, android.Destroy);
   test.assert_eq(got.join("|"), page.NOTE_NO_DOWNLOAD + "|" + page.DOWNLOADING.to_string() + "|true|" + page.NOTE_READY + "|false|true|true|false|false")
 }
@@ -343,7 +343,7 @@ function asked_on(memory: i64, taps: string[]): string {
     s = sim.tap(s, label);
   }
   s = sim.tap(s, page.DOWNLOAD_LABEL);
-  let asked = read_file(shared + "/.asked").unwrap_or("");
+  let asked = filesystem.read(shared + "/.asked").unwrap_or("");
   s = sim.event(s, android.Destroy);
   asked
 }
@@ -404,7 +404,7 @@ function test_the_model_of_an_earlier_build(): test.TestOutcome {
   let put = library.fixture().copy(fixture_dir(), private);
   let _ = write_file(private + "/mark", "1");
   let s = until(started(page.Dirs { model: private, shared: "", talks: "" }), page.READY);
-  let got = [s.shell.app.loaded, filesystem.metadata(private).is_ok().to_string(), read_file(home_of(private) + "/mark").unwrap_or(""), library.names(private).join(",")];
+  let got = [s.shell.app.loaded, filesystem.metadata(private).is_ok().to_string(), filesystem.read(home_of(private) + "/mark").unwrap_or(""), library.names(private).join(",")];
   s = sim.event(s, android.Destroy);
   test.assert_eq(got.join("|"), CHECKPOINT + "|false|1|" + CHECKPOINT)
 }
@@ -802,7 +802,7 @@ function test_the_list_of_conversations(): test.TestOutcome {
   s = sim.tap(sim.type_in(s, "title", "Capitals"), page.SAVE_LABEL);
   let named = shown_list(s) + " " + sim.shows(s, "Capitals").to_string();
   s = sim.frame(sim.tap(sim.tap_nth(s, page.MORE_LABEL, 0), page.SHARE_LABEL));
-  let text = read_file(offer).unwrap_or("");
+  let text = filesystem.read(offer).unwrap_or("");
   let shared = [text.starts_with("# Capitals\n\n**Question:** What is the capital of France?\n\nParis.").to_string(), text.contains("<think>").to_string()].join(" ");
   s = sim.event(s, android.Destroy);
   s = sim.tap(ready_in(talks, sys), page.TALKS_LABEL);
@@ -845,9 +845,9 @@ function test_copy_again_and_edit(): test.TestOutcome {
   let question = "What is the capital of France?";
   let s = until(ask(ready_on(sys), question), page.READY);
   s = sim.frame(sim.tap(s, page.COPY_LABEL));
-  let copied = read_file(clip).unwrap_or("") + " " + s.shell.app.note;
+  let copied = filesystem.read(clip).unwrap_or("") + " " + s.shell.app.note;
   s = sim.frame(sim.tap(s, page.SHARE_LABEL));
-  let offered = read_file(offer).unwrap_or("") + "|" + s.shell.app.offer;
+  let offered = filesystem.read(offer).unwrap_or("") + "|" + s.shell.app.offer;
   s = sim.tap(s, page.AGAIN_LABEL);
   let asking = s.shell.app.prompt + " " + s.shell.app.past.len().to_string();
   s = until(s, page.READY);
@@ -858,7 +858,7 @@ function test_copy_again_and_edit(): test.TestOutcome {
   s = until(ask(s, "And of France again?"), page.READY);
   let wrote = write_file(clip, "");
   s = sim.frame(sim.hold(s, "Paris."));
-  let held = read_file(clip).unwrap_or("") + " " + s.shell.app.past.len().to_string();
+  let held = filesystem.read(clip).unwrap_or("") + " " + s.shell.app.past.len().to_string();
   s = sim.event(s, android.Destroy);
   let want = ["Paris. " + page.NOTE_COPIED, "Paris.|", question + " 0", "Paris. 0 2", question + "||false", "Paris. 1"];
   test.assert_eq([copied, offered, asking, again, edit, held].join("\n"), want.join("\n"))
@@ -1020,7 +1020,7 @@ function searches(hold: string): page.System {
     model: (dir: string): own session.Session => session.scripted(lines),
     form: (dir: string, who: tools.Person): talk.Form => talk.form(true, tools.context(DATE, "", who), 0i64).remembering(tools.memory_of(who)),
     run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => {
-      while read_file_bytes(hold).unwrap_or([]).len() > 0 {
+      while filesystem.read_bytes(hold).unwrap_or([]).len() > 0 {
         clock.sleep_millis(1i64);
       }
       if u.name == tools.READ {
@@ -1236,7 +1236,7 @@ function test_copy(): test.TestOutcome {
   let kept = sim.shows(s, page.NOTE_KEPT).to_string();
   s = sim.event(s, android.Destroy);
   let to = new_dir("copy to");
-  let text = read_file(file).unwrap_or("");
+  let text = filesystem.read(file).unwrap_or("");
   let t = sim.send(ready_in(to, searches("")), page.Incoming(text.take(text.len() / 2).to_owned()));
   let damaged = sim.texts(t).join(" ").contains(store.NOT_COPY).to_string() + sim.shows(t, page.ADD_LABEL).to_string();
   t = sim.send(t, page.Incoming(text));
@@ -1259,7 +1259,7 @@ function test_actions(): test.TestOutcome {
   let sys = page.System { ...searches(""), act: (a: actions.Action): bool => write_file(asked, a.action + " " + a.extras.len().to_string()).is_ok() };
   let s = until(ask(ready_in(new_dir("actions"), sys), "Set a timer for ten minutes."), page.READY);
   let p = s.shell.app;
-  let done = [p.answer, lines(p), read_file(asked).unwrap_or(""), sim.shows(s, "Timer: 10 minutes").to_string()];
+  let done = [p.answer, lines(p), filesystem.read(asked).unwrap_or(""), sim.shows(s, "Timer: 10 minutes").to_string()];
   s = sim.event(s, android.Destroy);
   let none = until(ask(ready_in(new_dir("no clock"), searches("")), "Set a timer for ten minutes."), page.READY);
   let refused = none.shell.app.answer;
@@ -1457,7 +1457,7 @@ function test_sources(): test.TestOutcome {
   s = until(until(s, page.WRITING), page.READY);
   let shown = [sim.shows(s, page.SOURCES_LABEL).to_string(), sim.shows(s, "1. Storm").to_string(), s.shell.app.sources.len().to_string()];
   s = sim.after(sim.tap(s, "1. Storm"), 30i64);
-  let link = read_file(opened).unwrap_or("");
+  let link = filesystem.read(opened).unwrap_or("");
   let searched = calls.get();
   calls.set(0);
   s = until(ask(s, "What is the capital of France?"), page.READY);
@@ -1728,24 +1728,24 @@ function test_voice(): test.TestOutcome {
   s = sim.after(sim.send(s, page.CanSpeak), 30i64);
   let can = sim.shows(s, page.READ_LABEL).to_string();
   s = sim.after(sim.tap(s, page.READ_LABEL), 30i64);
-  let said = read_file(log).unwrap_or("");
+  let said = filesystem.read(log).unwrap_or("");
   let reads = [(said.starts_with("say ") && said.len() > 4).to_string(), sim.shows(s, page.READ_STOP_LABEL).to_string(), (s.shell.app.voice == page.VOICE_SPEAKING).to_string()];
   s = sim.after(sim.tap(s, page.READ_STOP_LABEL), 30i64);
-  let stopped = [read_file(log).unwrap_or(""), sim.shows(s, page.READ_LABEL).to_string(), (s.shell.app.voice == page.VOICE_QUIET).to_string()];
+  let stopped = [filesystem.read(log).unwrap_or(""), sim.shows(s, page.READ_LABEL).to_string(), (s.shell.app.voice == page.VOICE_QUIET).to_string()];
   s = sim.after(sim.tap(s, page.READ_LABEL), 30i64);
   s = sim.after(sim.send(s, page.Spoken), 30i64);
   let ended = [sim.shows(s, page.READ_LABEL).to_string(), (s.shell.app.voice == page.VOICE_QUIET).to_string()];
   s = sim.after(sim.tap(s, page.READ_LABEL), 30i64);
-  let again = read_file(log).unwrap_or("").starts_with("say ").to_string();
+  let again = filesystem.read(log).unwrap_or("").starts_with("say ").to_string();
   s = until(ask(s, "Why?"), page.READY);
-  let asked = [read_file(log).unwrap_or(""), (s.shell.app.voice == page.VOICE_QUIET).to_string()];
+  let asked = [filesystem.read(log).unwrap_or(""), (s.shell.app.voice == page.VOICE_QUIET).to_string()];
   s = sim.event(s, android.Destroy);
   test.assert_eq([none, can, reads.join(" "), stopped.join(" "), ended.join(" "), again, asked.join(" ")].join("|"), "false|true|true true true|hush true true|true true|true|hush true")
 }
 
 // Adds `line` to the file `log`.
 function logged(log: string, line: string): bool {
-  write_file(log, read_file(log).unwrap_or("") + line + "\n").is_ok()
+  write_file(log, filesystem.read(log).unwrap_or("") + line + "\n").is_ok()
 }
 
 // The page of `s` after some steps of the loop.
@@ -1804,7 +1804,7 @@ function test_a_conversation_by_voice(): test.TestOutcome {
   s = stepped(sim.send(s, page.Away), 3);
   let away = [heard.to_string(), s.shell.app.hands.to_string(), s.shell.app.note];
   s = sim.event(s, android.Destroy);
-  let all = read_file(log).unwrap_or("");
+  let all = filesystem.read(log).unwrap_or("");
   let calls = [all.split("say Fast Paris.").len().to_string(), all.contains("hush").to_string(), all.starts_with("listen\n").to_string()];
   let got = [on.join("|"), first.join("|"), echo, barged.join("|"), second.join("|"), third.join("|"), once.join("|"), quiet.join("|"), bye.join("|"), tapped.join("|"), calls.join("|"), away.join("|")];
   let want = [
@@ -1831,7 +1831,7 @@ function test_speech(): test.TestOutcome {
   let sys = page.System {
     ...page.system(page.no_fetch()),
     hears: true,
-    listen: (): i32 => read_file(answer).unwrap_or("").parse[i32]().unwrap_or(page.LISTEN_STARTED),
+    listen: (): i32 => filesystem.read(answer).unwrap_or("").parse[i32]().unwrap_or(page.LISTEN_STARTED),
     deafen: (): bool => write_file(log, "stop").is_ok(),
   };
   let s = sim.after(sim.type_in(ready_on(sys), "prompt", "What is"), 30i64);
@@ -1846,7 +1846,7 @@ function test_speech(): test.TestOutcome {
   let partial = s.shell.app.draft;
   s = sim.send(s, page.Hearing("a fern"));
   s = sim.after(sim.tap(s, page.HEAR_STOP_LABEL), 30i64);
-  let stopped = [s.shell.app.draft, read_file(log).unwrap_or(""), (s.shell.app.ear == page.EAR_LISTENING).to_string()];
+  let stopped = [s.shell.app.draft, filesystem.read(log).unwrap_or(""), (s.shell.app.ear == page.EAR_LISTENING).to_string()];
   s = sim.send(s, page.Heard("a fern?"));
   let heard = [s.shell.app.draft, s.shell.app.note, sim.shows(s, page.SPEAK_LABEL).to_string()];
   // Words that come when the microphone is off change nothing.
@@ -1883,7 +1883,7 @@ function sound(ms: i32, loud: f64): i32[] {
 // takes the model away.
 function test_speech_model(): test.TestOutcome {
   let shared = new_dir("speech-shared");
-  let tiny = read_file_bytes("../dictate/parakeet/testdata/tiny.gguf").unwrap_or([]);
+  let tiny = filesystem.read_bytes("../dictate/parakeet/testdata/tiny.gguf").unwrap_or([]);
   let f = page.Fetch {
     start: (address: string, name: string, wifi: bool): i64 => {
       let put = write_file_bytes(shared + "/" + name, if name.ends_with(engine.TOKENIZER) { SPEECH_WORDS.bytes() } else { tiny });

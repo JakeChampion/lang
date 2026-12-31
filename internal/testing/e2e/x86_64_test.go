@@ -1280,8 +1280,9 @@ func compileX86_64InDir(t *testing.T, src string, seed map[string]string) (stdou
 }
 
 func TestX86_64ReadFileOk(t *testing.T) {
-	src := `function main(): i32 {
-    match (read_file("greeting.txt")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.read("greeting.txt")) {
         Ok(s) => { return s.len(); },
         Err(_) => { return 0 - 1; }
     }
@@ -1296,8 +1297,9 @@ func TestX86_64ReadFileOk(t *testing.T) {
 }
 
 func TestX86_64ReadFileNotFound(t *testing.T) {
-	src := `function main(): i32 {
-    match (read_file("does_not_exist.txt")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.read("does_not_exist.txt")) {
         Ok(_) => { return 0; },
         Err(err) => {
             match (err) {
@@ -1315,8 +1317,9 @@ func TestX86_64ReadFileNotFound(t *testing.T) {
 }
 
 func TestX86_64ReadFileBytesOk(t *testing.T) {
-	src := `function main(): i32 {
-    match (read_file_bytes("blob.bin")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.read_bytes("blob.bin")) {
         Ok(b) => {
             if (b.len() != 4) { return 1; }
             if ((b[0] as i32) != 0) { return 2; }
@@ -1338,8 +1341,9 @@ func TestX86_64ReadFileBytesOk(t *testing.T) {
 }
 
 func TestX86_64ReadFileBytesNotFound(t *testing.T) {
-	src := `function main(): i32 {
-    match (read_file_bytes("does_not_exist.bin")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.read_bytes("does_not_exist.bin")) {
         Ok(_) => { return 0; },
         Err(err) => {
             match (err) {
@@ -1357,8 +1361,9 @@ func TestX86_64ReadFileBytesNotFound(t *testing.T) {
 }
 
 func TestX86_64ReadFileInvalidUtf8(t *testing.T) {
-	src := `function bad(path: string): i32 {
-    match (read_file(path)) {
+	src := `import "std/filesystem";
+function bad(path: string): i32 {
+    match (filesystem.read(path)) {
         Ok(_) => { return 1; },
         Err(e) => {
             match (e) {
@@ -1370,7 +1375,7 @@ func TestX86_64ReadFileInvalidUtf8(t *testing.T) {
     return 4;
 }
 function main(): i32 {
-    match (read_file("valid.txt")) {
+    match (filesystem.read("valid.txt")) {
         Ok(s) => { if (s.len() != 15) { return 10; } },
         Err(_) => { return 11; }
     }
@@ -1380,7 +1385,7 @@ function main(): i32 {
     if (bad("toobig.bin") != 0) { return 50 + bad("toobig.bin"); }
     if (bad("truncated.bin") != 0) { return 60 + bad("truncated.bin"); }
     if (bad("stray.bin") != 0) { return 70 + bad("stray.bin"); }
-    match (read_file_bytes("bad.bin")) {
+    match (filesystem.read_bytes("bad.bin")) {
         Ok(b) => { if (b.len() != 2) { return 80; } },
         Err(_) => { return 81; }
     }
@@ -1422,12 +1427,13 @@ func TestX86_64WriteFileOk(t *testing.T) {
 }
 
 func TestX86_64ReadWriteFileRoundtrip(t *testing.T) {
-	src := `function main(): i32 {
+	src := `import "std/filesystem";
+function main(): i32 {
     match (write_file("rt.txt", "round trip")) {
         Err(_) => { return 1; },
         Ok(_) => {}
     }
-    match (read_file("rt.txt")) {
+    match (filesystem.read("rt.txt")) {
         Ok(s) => { return s.len(); },
         Err(_) => { return 2; }
     }
@@ -1565,7 +1571,7 @@ function main(): i32 {
         },
         Err(_) => { return 6; }
     }
-    match (read_file("ap.txt")) {
+    match (filesystem.read("ap.txt")) {
         Ok(s) => { write(s); return 0; },
         Err(_) => { return 7; }
     }
@@ -1654,7 +1660,7 @@ function main(): i32 {
             }
         }
     }
-    match (read_file("ex.txt")) {
+    match (filesystem.read("ex.txt")) {
         Ok(s) => { write(":" + s); return 0; },
         Err(_) => { return 6; }
     }

@@ -41,7 +41,7 @@ function main(): i32 {
   if next.unwrap_or("") != "checkpoint two" {
     return 12;
   }
-  let Ok(data) = read_file(directory + "/book.json") else {
+  let Ok(data) = filesystem.read(directory + "/book.json") else {
     return 13;
   };
   if write_file(directory + "/book.json", data + "corruption").is_err() {

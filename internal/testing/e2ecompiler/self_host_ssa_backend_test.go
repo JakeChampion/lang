@@ -414,7 +414,7 @@ function probe_env(): i32 {
 }
 function probe_fs(path: string): i32 {
     let n: i32 = 0;
-    match (read_file(path)) { Ok(s) => { n = n + 300; }, Err(e) => { n = n + 4; } }
+    match (filesystem.read(path)) { Ok(s) => { n = n + 300; }, Err(e) => { n = n + 4; } }
     match (filesystem.metadata("/")) { Ok(st) => { n = n + 8; }, Err(e) => { n = n + 400; } }
     match (filesystem.metadata(path)) { Ok(st) => { n = n + 500; }, Err(e) => { n = n + 16; } }
     return n;

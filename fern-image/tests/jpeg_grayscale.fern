@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/grayscale";
 import "../packages/pixels/pixels";
 import "std/i32";
@@ -11,7 +12,7 @@ function error_class(error: grayscale.DecodeError): string {
 }
 
 function emit_case(path: string): i32 {
-  let Ok(input) = read_file_bytes(path) else {
+  let Ok(input) = filesystem.read_bytes(path) else {
     return 2;
   };
   match grayscale.decode(input, grayscale.default_limits(), never) {

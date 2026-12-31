@@ -1,6 +1,7 @@
 // Checks the reader of a PDF file on the host: the picture of each page
 // for the size of the column, the turns, the outline, the search, and
 // the fonts of the reader.
+import "std/filesystem";
 import "std/android/draw";
 import "std/option";
 import "std/pdf/font";
@@ -150,7 +151,7 @@ function test_words(): Result[test.TestOutcome, string] {
 }
 
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
@@ -173,7 +174,7 @@ function inked(r: pdfbook.Reading, top: i32, bottom: i32): i32 {
 // line is 24 pixels high, above the row 400 of the picture. The text of
 // the second page is above the row 100.
 function test_spares(): Result[test.TestOutcome, string] {
-  let Some(program) = truetype.parse(read_file_bytes(font_dir() + "/Roboto-Regular.ttf").unwrap_or([])) else {
+  let Some(program) = truetype.parse(filesystem.read_bytes(font_dir() + "/Roboto-Regular.ttf").unwrap_or([])) else {
     return Err("the test font did not load");
   };
   let room = pdfbook.Room { width: W, height: H, zoom: 100 };

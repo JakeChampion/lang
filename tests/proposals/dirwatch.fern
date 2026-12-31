@@ -109,7 +109,7 @@ function snapshot(dir: string): Entry[] {
           Ok(st) => {
             if !st.is_dir {
               let sum = 0;
-              match read_file(path) {
+              match filesystem.read(path) {
                 Err(e) => {},
                 Ok(body) => {
                   sum = checksum(body);

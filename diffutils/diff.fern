@@ -595,7 +595,7 @@ function add_exclude(cfg: Cfg, pattern: string): Cfg {
 
 // -X FILE: each line of FILE is a pattern.
 function exclude_from(cfg: Cfg, name: string): Cfg {
-  let patterns = if name == "-" { io.read_all_bytes(stdin()) } else { read_file_bytes(name) };
+  let patterns = if name == "-" { io.read_all_bytes(stdin()) } else { filesystem.read_bytes(name) };
   let bytes = match patterns {
     Ok(b) => b,
     Err(e) => {

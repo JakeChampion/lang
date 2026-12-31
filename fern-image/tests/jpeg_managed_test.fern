@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/managed";
 import "../packages/codecs/jpeg/rgb";
 import "../packages/codecs/jpeg/chroma";
@@ -35,7 +36,7 @@ function insert(input: [u8], at: i32, data: [u8]): u8[] {
 }
 
 function frozen(): u8[] {
-  match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] }
+  match filesystem.read_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] }
 }
 
 function be32(input: u8[], at: i32, value: i32): u8[] {

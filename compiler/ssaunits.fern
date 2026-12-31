@@ -90,27 +90,6 @@ function has_row(rows: GrowRow[], callee: string, param: i32, field: i32): bool 
   false
 }
 
-pub function grow_rows_agree(a: GrowTable, b: GrowTable, callees: string[]): bool {
-  for callee in callees {
-    if !rows_within(a, b, callee) || !rows_within(b, a, callee) {
-      return false;
-    }
-  }
-  true
-}
-
-function rows_within(a: GrowTable, b: GrowTable, callee: string): bool {
-  let i = a.by_callee.chain(callee);
-  while i >= 0 {
-    let row = a.rows[i];
-    if row.callee == callee && !has_row_at(b.rows, b.by_callee, callee, row.param, row.field) {
-      return false;
-    }
-    i = a.by_callee.next[i];
-  }
-  true
-}
-
 function with_row(rows: GrowRow[], callee: string, param: i32, field: i32): GrowRow[] {
   if has_row(rows, callee, param, field) {
     return rows;
@@ -378,18 +357,6 @@ pub function grow_table(g: GrowParts, funcs: ssasem.Func[], plans: Plan[]): Grow
 
 pub function indirect_callee(): string {
   "&"
-}
-
-pub function grow_callees(f: ssasem.Func): string[] {
-  let out = ssasem.called_names(f);
-  for b in f.graph.blocks {
-    for ins in b.insts {
-      if ins.kind_tag == ssa.CallValueSem {
-        return out.append(indirect_callee());
-      }
-    }
-  }
-  out
 }
 
 function dispatched_rows(parts: GrowPart[], table: GrowRow[], tix: util.NameIndex): GrowRow[] {
@@ -1685,51 +1652,6 @@ function written_params(f: ssasem.Func, defs: ssa.SInst[], reached: i32[]): bool
     }
   }
   out
-}
-
-// The cells and results of two write tables agree. It holds for every function at once.
-pub function write_tables_agree(a: WriteRows, b: WriteRows): bool {
-  if a.cells.names.len() != b.cells.names.len() {
-    return false;
-  }
-  for cell in a.cells.names {
-    if !b.cells.has(cell) {
-      return false;
-    }
-  }
-  if a.results.names.len() != b.results.names.len() {
-    return false;
-  }
-  for name in a.results.names {
-    if !b.results.has(name) {
-      return false;
-    }
-  }
-  true
-}
-
-pub function written_rows_agree(a: WriteRows, b: WriteRows, callees: string[]): bool {
-  for callee in callees {
-    let left = written_row(a, callee);
-    let right = written_row(b, callee);
-    if left.len() != right.len() {
-      return false;
-    }
-    for i in 0..left.len() {
-      if left[i] != right[i] {
-        return false;
-      }
-    }
-  }
-  true
-}
-
-function written_row(rows: WriteRows, name: string): bool[] {
-  let i = rows.rows.find(name);
-  if i < 0 {
-    return [];
-  }
-  rows.params[i]
 }
 
 struct Construction { ok: bool, fields: semrecords.Field[] }
@@ -3848,15 +3770,6 @@ function calls_any(f: ssasem.Func, names: util.NameIndex): bool {
   false
 }
 
-pub function fresh_rows_agree(a: FreshRows, b: FreshRows, callees: string[]): bool {
-  for callee in callees {
-    if fresh_through(a, callee) != fresh_through(b, callee) {
-      return false;
-    }
-  }
-  true
-}
-
 function unique_check(ins: ssa.SInst): bool {
   ins.kind_tag == ssa.CallSem && ssasem.is_unique_check(ins.str)
 }
@@ -4274,22 +4187,6 @@ function carries_any(carried: bool[], args: i32[]): bool {
   false
 }
 
-pub function loan_rows_agree(a: LoanRows, b: LoanRows, callees: string[]): bool {
-  for callee in callees {
-    let left = loan_row(a, callee);
-    let right = loan_row(b, callee);
-    if left.len() != right.len() || !same_rows(read_rows(a, callee), read_rows(b, callee)) {
-      return false;
-    }
-    for i in 0..left.len() {
-      if left[i] != right[i] {
-        return false;
-      }
-    }
-  }
-  true
-}
-
 // The source of the values that a function returns when it is not a
 // parameter: a string constant, a call whose lending is not known yet, or
 // a value that cannot lend.
@@ -4532,32 +4429,17 @@ function lends_unowned(f: ssasem.Func, p: Plan): bool {
   true
 }
 
-pub function lend_rows_agree(a: ssasem.Lenders, b: ssasem.Lenders, names: string[]): bool {
+// Whether `a` and `b` have the same rows for the functions that `f` calls.
+pub function lend_rows_agree(a: ssasem.Lenders, b: ssasem.Lenders, f: ssasem.Func): bool {
   if a.params.len() == 0 && b.params.len() == 0 {
     return true;
   }
-  for n in names {
+  for n in ssasem.called_names(f) {
     if ssasem.lent_param(a, n) != ssasem.lent_param(b, n) || !util.same_i32s(ssasem.lent_row_slots(a, n), ssasem.lent_row_slots(b, n)) {
       return false;
     }
   }
   true
-}
-
-function read_rows(t: LoanRows, name: string): i32[][] {
-  let i = t.rows.find(name);
-  if i < 0 || i >= t.reads.len() {
-    return [];
-  }
-  t.reads[i]
-}
-
-function loan_row(t: LoanRows, name: string): bool[] {
-  let i = t.rows.find(name);
-  if i < 0 {
-    return [];
-  }
-  t.keeps[i]
 }
 
 // Whether `ins` only reads its operand at `i` and keeps no reference to it,

@@ -510,7 +510,7 @@ function hash_failure(write: bool, path: Option[string]): string {
 function hash_file(a: HashArgs, repo: refs.Repo[], path: string, shown: string): i32 {
   let source = if a.stdin_paths { shown } else { shown_path(repo, a.path.unwrap_or(shown)) };
   let filter_path = if a.no_filters { None } else { Some(source) };
-  let body = match read_file_bytes(path) {
+  let body = match filesystem.read_bytes(path) {
     Ok(bytes) => bytes,
     Err(e) => {
       let name = switch_text(if a.stdin_paths { shown } else { shown_path(repo, shown) });
@@ -2122,7 +2122,7 @@ function bisect_terms(r: refs.Repo): Result[string[], string] {
   let file = "/BISECT_TERMS";
   let displayed = if r.prefix != "" && r.dir == r.top + "/.git" { ".git" } else { r.shown };
   let path = displayed + file;
-  match read_file_bytes(r.dir + file) {
+  match filesystem.read_bytes(r.dir + file) {
     Ok(data) => {
       return parse_bisect_terms(data, path);
     },
@@ -2196,7 +2196,7 @@ function index_read_error(name: string, e: IoError): i32 {
 function shared_index_path(r: refs.Repo): Result[string, i32] {
   let dir = if r.prefix != "" && r.dir == r.top + "/.git" && env("GIT_DIR").is_none() { ".git" } else { r.shown };
   let name = env("GIT_INDEX_FILE").unwrap_or(dir + "/index");
-  let b = match read_file_bytes(r.index_path()) {
+  let b = match filesystem.read_bytes(r.index_path()) {
     Ok(bytes) => bytes,
     Err(e) => { return if errno.of(e) == errno.ENOENT { Ok("") } else { Err(index_read_error(name, e)) }; },
   };
@@ -2211,7 +2211,7 @@ function shared_index_path(r: refs.Repo): Result[string, i32] {
   let suffix = "/sharedindex." + hash;
   let path = r.dir + suffix;
   let shown = dir + suffix;
-  let shared = match read_file_bytes(path) {
+  let shared = match filesystem.read_bytes(path) {
     Ok(bytes) => bytes,
     Err(e) => { return Err(index_read_error(shown, e)); },
   };
@@ -6346,7 +6346,7 @@ function build_index_pack(a: PackArgs, repo: refs.Repo[], level: i32, algo: i32,
     if let Err(_) = filesystem.metadata(pack_path) {
       return fatal("Cannot open existing pack file '" + checked_name + "'");
     }
-    let Ok(old) = read_file_bytes(checked_name) else {
+    let Ok(old) = filesystem.read_bytes(checked_name) else {
       return fatal("Cannot open existing pack idx file for '" + checked_name + "'");
     };
     match pack.index_of(old, algo, checked_name) {
@@ -6406,7 +6406,7 @@ function build_index_pack(a: PackArgs, repo: refs.Repo[], level: i32, algo: i32,
       return fatal(failure);
     }
     if a.rev && rev_name.len() > 0 {
-      if let Ok(old_rev) = read_file_bytes(rev_name) {
+      if let Ok(old_rev) = filesystem.read_bytes(rev_name) {
         let rev_failure = verified(rev_name, old_rev, built.rev);
         if rev_failure.len() > 0 {
           return fatal(rev_failure);
@@ -6738,7 +6738,7 @@ function verify_one(a: i32, file: string, verbose: bool, stats: bool): bool {
     eprint("fatal: Cannot open existing pack file '" + idx_path + "'");
     return false;
   };
-  let Ok(idx) = read_file_bytes(idx_path) else {
+  let Ok(idx) = filesystem.read_bytes(idx_path) else {
     eprint("fatal: Cannot open existing pack idx file for '" + idx_path + "'");
     return false;
   };

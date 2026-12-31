@@ -4,6 +4,7 @@
 // internal/testing/e2e loads it with Mesa's OpenGL ES 2 on the host, from
 // the root of the repository. With UI_CHECK_PNG set to a directory, it
 // writes the GPU frame and the CPU frame of each check there as PNG files.
+import "std/filesystem";
 import "core/map";
 import "std/android/draw";
 import "std/android/fonts";
@@ -29,7 +30,7 @@ function test_fonts(): text.Fonts {
   for w in ws {
     found = found.append(fonts.find_in("examples/android/paper/testfonts", "Roboto", w));
   }
-  text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
+  text.load(found, ws, (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]))
 }
 
 function screen(dark: bool): ui.Screen {

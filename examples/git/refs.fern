@@ -116,7 +116,7 @@ function is_file(path: string): bool {
 
 // Git metadata can contain byte-valued paths, ref names and reflog messages.
 function read_git_bytes(path: string): Result[string, IoError] {
-  let bytes = read_file_bytes(path)?;
+  let bytes = filesystem.read_bytes(path)?;
   Ok(unsafe { string_from_bytes_unchecked(bytes) })
 }
 

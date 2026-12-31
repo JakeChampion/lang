@@ -14,9 +14,9 @@ function round(i: i32): i32 {
     let s: string = "line " + i.to_string() + "\n";
     let wrote: i32 = match (write_file("f.txt", s)) { Ok(_) => 1, Err(_) => 0 };
     if (wrote == 0) { return 1; }
-    let got: i32 = match (read_file("f.txt")) { Ok(t) => t.len(), Err(_) => 0 - 1 };
+    let got: i32 = match (filesystem.read("f.txt")) { Ok(t) => t.len(), Err(_) => 0 - 1 };
     if (got != s.len()) { return 2; }
-    let gotb: i32 = match (read_file_bytes("f.txt")) { Ok(b) => b.len(), Err(_) => 0 - 1 };
+    let gotb: i32 = match (filesystem.read_bytes("f.txt")) { Ok(b) => b.len(), Err(_) => 0 - 1 };
     if (gotb != s.len()) { return 3; }
     match (filesystem.writer("w.txt")) {
         Ok(w) => {

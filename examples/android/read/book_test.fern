@@ -1,5 +1,6 @@
 // Tests of the pages of a book: the sample book of the app at the size of
 // a phone, with the Roboto fonts of the paper app.
+import "std/filesystem";
 import "std/epub/flow";
 import "std/epub/page";
 import "std/gif";
@@ -25,14 +26,14 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 }
 
 function font_dir(): string {
-  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+  if let Ok(_) = filesystem.read_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
   "../paper/testfonts"
 }
 
 function font_of(name: string): truetype.Font {
-  let Some(f) = truetype.parse(read_file_bytes(font_dir() + "/" + name).unwrap_or([])) else {
+  let Some(f) = truetype.parse(filesystem.read_bytes(font_dir() + "/" + name).unwrap_or([])) else {
     exit(90);
   };
   f
@@ -536,7 +537,7 @@ function widths(r: book.Reading): string {
 // is the bold font of the book. Thus the row of the class `b` has one
 // width in the two books.
 function test_fonts(): test.TestOutcome {
-  let bold = read_file_bytes(font_dir() + "/Roboto-Bold.ttf").unwrap_or([]);
+  let bold = filesystem.read_bytes(font_dir() + "/Roboto-Bold.ttf").unwrap_or([]);
   let first = "<html xmlns=\"http://www.w3.org/1999/xhtml\">" + FACE_TEXT;
   let more = [file("css/book.css", FACES), zip.File { name: "fonts/b.woff", data: woff_of(bold) }, zip.File { name: "fonts/b.ttf", data: bold }, file("fonts/bad.ttf", "not a font")];
   let Ok(r) = book.open(packed_with(ENGLISH, first, INLINE, more), fonts(), PHONE) else {
@@ -574,8 +575,8 @@ const PART_TEXT: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><l
 // A family can have one font file for each part of the characters, with
 // `unicode-range`. One font file can have all the weights of a family.
 function test_font_parts(): test.TestOutcome {
-  let bold = read_file_bytes(font_dir() + "/Roboto-Bold.ttf").unwrap_or([]);
-  let regular = read_file_bytes(font_dir() + "/Roboto-Regular.ttf").unwrap_or([]);
+  let bold = filesystem.read_bytes(font_dir() + "/Roboto-Bold.ttf").unwrap_or([]);
+  let regular = filesystem.read_bytes(font_dir() + "/Roboto-Regular.ttf").unwrap_or([]);
   let more = [file("css/book.css", PARTS), zip.File { name: "fonts/b.ttf", data: bold }, zip.File { name: "fonts/r.ttf", data: regular }, zip.File { name: "fonts/v.ttf", data: truetype_var_vectors.variable() }];
   let Ok(r) = book.open(packed_with(ENGLISH, PART_TEXT, INLINE, more), fonts(), PHONE) else {
     return test.fail("no book");

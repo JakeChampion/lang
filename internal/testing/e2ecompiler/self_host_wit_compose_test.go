@@ -86,8 +86,9 @@ func TestSelfHostComposeFromWorld(t *testing.T) {
 }
 
 const selfHostComposeWorldDriver = `
+import "std/filesystem";
 function main(): i32 {
-    match (read_file_bytes("core.bin")) {
+    match (filesystem.read_bytes("core.bin")) {
         Ok(s) => {
             let core: i32[] = [];
             let i: i32 = 0;
@@ -193,8 +194,9 @@ func TestSelfHostComposeFromUserWorld(t *testing.T) {
 }
 
 const selfHostComposeUserDriver = `
+import "std/filesystem";
 function main(): i32 {
-    match (read_file_bytes("core.bin")) {
+    match (filesystem.read_bytes("core.bin")) {
         Ok(s) => {
             let core: i32[] = [];
             let i: i32 = 0;

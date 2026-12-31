@@ -6,6 +6,7 @@
 // least time of RUNS scans of the picture in nanoseconds, and a line with
 // a dot. A file that is not such a picture gives only the dot.
 // scripts/bench-scan runs it on the test pictures of ZXing.
+import "std/filesystem";
 import "std/aztec/scan" as az_scan;
 import "std/barcode/scan" as bar_scan;
 import "std/clock";
@@ -58,7 +59,7 @@ function main(): i32 {
   }
   let (runs, _) = pgm.number(argv[2].as_bytes(), 0);
   for i in 3..argv.len() {
-    if let Ok(b) = read_file_bytes(argv[i]) {
+    if let Ok(b) = filesystem.read_bytes(argv[i]) {
       if let Some(g) = pgm.picture(b) {
         let found: string[] = [];
         let best = 0i64;

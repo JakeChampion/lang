@@ -182,7 +182,7 @@ pub function read(ctx: usize, uri: usize, scratch: string, most: i64): Option[(s
     let removed = filesystem.remove(scratch);
     return None;
   }
-  let bytes = read_file_bytes(scratch);
+  let bytes = filesystem.read_bytes(scratch);
   let removed = filesystem.remove(scratch);
   match bytes {
     Ok(b) => Some((name.get(), b)),
