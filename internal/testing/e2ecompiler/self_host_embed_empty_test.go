@@ -45,6 +45,9 @@ var embedEmptyCases = []struct{ name, body, want string }{
 		`5:55 E003 variable "c": expected i32[], got (string, string)[]`},
 	{"a generic struct", "function main(): i32 { let b = Box { xs: __fern_assets() }; let d: Box[i32] = b; 0 }\n",
 		`5:61 E003 variable "d": expected Box[i32], got Box[(string, string)]`},
+	{"a const", "const FILES: i32[] = __fern_assets();\nfunction main(): i32 { FILES.len() }\n",
+		`5:1 E002 const FILES: expected i32[], got (string, string)[]`},
+	{"a const of the type of the assets", "const FILES: (string, string)[] = __fern_assets();\nfunction main(): i32 { FILES.len() }\n", ""},
 	{"the types of the assets", "function main(): i32 { let xs: (string, string)[] = __fern_assets(); let ys: (string, u8[])[] = __fern_assets_bytes(); let a = wrap(__fern_assets()); let b = [__fern_assets(), []]; let c = [[], __fern_assets()]; xs.len() + ys.len() + a.len() + b.len() + c.len() }\n",
 		""},
 }
