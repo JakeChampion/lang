@@ -934,7 +934,9 @@ number is not a read, because the callee can use the number alone. Only the
 sanitizer finds an access in that callee. A read where the frame released each
 unit is a finding. A phi that
 holds no unit lends the boxes of its inputs. Thus each input that such a phi
-reads must hold a unit on its edge (`read_phis`). A release of the last unit
+reads must hold a unit on its edge (`read_phis`). A phi that pays for
+each unit that it spends holds no unit: in each block, a retain of it comes
+before each spend, and the two are equal in number (`less_paid_phis`). A release of the last unit
 of an input is also a finding when a read through the phi follows it
 (`lent_after`). A box that the frame moves into a callee, a box or a phi is
 not checked, because its new holder can keep it alive (`shares`). A value that
