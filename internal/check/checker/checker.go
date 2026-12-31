@@ -6982,6 +6982,9 @@ func stampLambdaResult(init ast.Expr, declared ast.Type) {
 // result with an open type parameter leaves the lambda as it is.
 func (c *checker) stampLambdaAt(e ast.Expr, place ast.Type, fn *ast.FuncDecl, sub map[string]ast.Type) {
 	lam, ok := e.(*ast.Lambda)
+	if !ok && fn == nil {
+		c.stampLambdaParts(e, place)
+	}
 	if !ok || !lam.ReturnUnannotated {
 		return
 	}
@@ -7009,6 +7012,33 @@ func (c *checker) stampLambdaAt(e ast.Expr, place ast.Type, fn *ast.FuncDecl, su
 		return
 	}
 	stampLambdaResult(e, &ast.FuncType{Params: ft.Params, Result: result, ResultOwn: ft.ResultOwn})
+}
+
+// stampLambdaParts does stampLambdaAt on each element of an array literal or a
+// tuple literal e, and on each key and value of a map literal e, at the type
+// that place gives the part.
+func (c *checker) stampLambdaParts(e ast.Expr, place ast.Type) {
+	switch lit := e.(type) {
+	case *ast.ArrayLit:
+		if at, ok := place.(ast.ArrayType); ok {
+			for _, el := range lit.Elems {
+				c.stampLambdaAt(el, at.Elem, nil, nil)
+			}
+		}
+	case *ast.TupleLit:
+		if tt, ok := place.(ast.TupleType); ok && len(tt.Elems) == len(lit.Elems) {
+			for i, el := range lit.Elems {
+				c.stampLambdaAt(el, tt.Elems[i], nil, nil)
+			}
+		}
+	case *ast.MapLit:
+		if mt, ok := place.(ast.StructType); ok && mt.Name == "Map" && len(mt.Args) == 2 {
+			for _, ent := range lit.Entries {
+				c.stampLambdaAt(ent.Key, mt.Args[0], nil, nil)
+				c.stampLambdaAt(ent.Value, mt.Args[1], nil, nil)
+			}
+		}
+	}
 }
 
 func isVoidReturn(t ast.Type) bool {
@@ -12213,6 +12243,7 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 		unannotated := n.Type == nil
 		stampLambdaResult(n.Init, n.Type)
+		c.stampLambdaParts(n.Init, n.Type)
 		c.setElemHintFor(n.Init, n.Type)
 		c.expectedType = n.Type
 		var openRoot *ast.Call
@@ -16101,6 +16132,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if hint := substituteType(vr.payloads[i], sub); !containsParamType(hint) || c.expectedEnumName(hint) != "" {
 							c.expectedType = hint
 						}
+					}
+					if c.expectedType != nil && !containsParamType(c.expectedType) {
+						c.stampLambdaAt(a, c.expectedType, nil, nil)
 					}
 					at := c.checkExpr(a, s)
 					c.expectedType = nil
