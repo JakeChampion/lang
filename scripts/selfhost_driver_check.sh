@@ -47,12 +47,12 @@ needs_embed() {
 check_driver() {
   driver=$1
   if needs_embed "$driver"; then
-    out=$("$fern" -check -embed internal/stdlib "$driver" 2>&1) || {
+    out=$("$fern" -check -jobs 1 -embed internal/stdlib "$driver" 2>&1) || {
       printf 'selfhost_driver_check: %s\n%s\n' "$driver" "$out" >&2
       return 1
     }
   else
-    out=$("$fern" -check "$driver" 2>&1) || {
+    out=$("$fern" -check -jobs 1 "$driver" 2>&1) || {
       printf 'selfhost_driver_check: %s\n%s\n' "$driver" "$out" >&2
       return 1
     }
