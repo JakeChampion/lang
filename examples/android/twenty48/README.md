@@ -1,0 +1,77 @@
+# Fern 2048
+
+Fern 2048 is the number game 2048 for Android. It is a NativeActivity with
+no Java code. It has the dot-matrix look of the other Fern Android apps: a
+larger tile is brighter, and a tile of 2048 or more is red.
+
+## How to play
+
+- Tap PLAY on the title.
+- Swipe up, down, left or right. Each tile goes as far as it can.
+- Make the tile 2048. Then tap to go on to larger tiles.
+- Tap UNDO to go back one move. The app keeps the last 10 moves.
+- Tap NEW two times to start a new game.
+
+The arrow keys of a keyboard also move the tiles.
+
+Two equal tiles that meet become one tile of their sum, and the sum is
+added to the score. A tile merges one time at most in a move. Each move
+adds a new tile: one of 10 is a 4, and each other one is a 2. The game ends
+when no tile can move. UNDO also works then.
+
+An undo gives the same board, and the same move then gives the same new
+tile.
+
+## What the app keeps
+
+The app writes these files to its private directory:
+
+| File | What it has |
+|---|---|
+| `game` | The board, the score and the last 10 moves. The app writes it after each move, and the next start continues the game. |
+| `scores` | The 5 best scores. |
+| `settings` | The setting of the sound. |
+
+The back key shows the title. The game stays, and CONTINUE shows it again.
+
+## Where the code is
+
+| File | What it does |
+|---|---|
+| `board.fern` | The rules: the moves, the merges, the new tiles, undo, and the text of the file of a game. Every function is pure. |
+| `ui.fern` | The layout and the look of the board and the title, the tiles that move, and the launcher icon. It draws on a frame and does no other I/O. |
+| `sound.fern` | The samples of each sound. |
+| `control.fern` | The behavior of the app on its events. Each input and output goes through a `Device`. |
+| `app.fern` | The NativeActivity. It gives `control.fern` the device of the phone. |
+
+The Fern games share `../arcade.fern`, `../scores.fern` and `../tone.fern`.
+
+## Build
+
+```
+fern -apk fern-2048.apk examples/android/twenty48/app.fern
+```
+
+The APK has the library for `arm64-v8a` and for `x86_64` emulators. It needs
+Android 8 (API 26) or later, and it asks for no permission.
+
+To write `icon.png` again after a change to `ui.icon`, run `ui_test.fern`
+with `TWENTY48_ICON` set to the path of `icon.png`. With `TWENTY48_UI_PNG`
+set to a directory, the test also writes each page there.
+
+## Tests
+
+`internal/testing/e2e/android_twenty48_test.go` runs each test file on the
+host, and it builds the APK. It requires that `icon.png` is the icon that
+`ui.icon` draws.
+
+The Android CI lane runs the APK on an x86-64 emulator with
+`emulator_check.py`. The check reads the log lines of the app and the colors
+of the screen. It requires these results:
+
+- The title shows its PLAY button, and a tap starts a game.
+- Swipes move the tiles, and UNDO goes back.
+- The game continues with the same score after Android stops the app.
+- NEW asks for a second tap, and then starts a new game.
+- The back key shows the title, and then closes the app.
+- logcat shows no crash.

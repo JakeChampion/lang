@@ -284,6 +284,7 @@ jobs:
           ./bin/fern -apk dist/apk/fern-breaker.apk -apk-key "$key" examples/android/breaker/app.fern
           ./bin/fern -apk dist/apk/fern-pinball.apk -apk-key "$key" examples/android/pinball/app.fern
           ./bin/fern -apk dist/apk/fern-snake.apk -apk-key "$key" examples/android/snake/app.fern
+          ./bin/fern -apk dist/apk/fern-2048.apk -apk-key "$key" examples/android/twenty48/app.fern
           ./bin/fern -apk dist/apk/fern-blocks.apk -apk-key "$key" examples/android/blocks/app.fern
           ./bin/fern -apk dist/apk/fern-shooter.apk -apk-key "$key" examples/android/shooter/app.fern
           ./bin/fern -apk dist/apk/fern-salvo.apk -apk-key "$key" examples/android/salvo/app.fern
@@ -440,6 +441,7 @@ jobs:
             | Breaker, a game of bricks           | `fern-breaker.apk`     |
             | Pinball, a table with two flippers  | `fern-pinball.apk`     |
             | Snake, a game on a grid             | `fern-snake.apk`       |
+            | 2048, a game of number tiles        | `fern-2048.apk`        |
             | Blocks, a puzzle of falling pieces  | `fern-blocks.apk`      |
             | Shooter, a ship and waves of foes   | `fern-shooter.apk`     |
             | Salvo, a ship and its pod           | `fern-salvo.apk`       |

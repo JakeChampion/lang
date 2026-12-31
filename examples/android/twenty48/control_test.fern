@@ -1,0 +1,347 @@
+// The behavior of Fern 2048 on a sequence of events, on the host. A fake
+// device gives a window of W by H and a frame in memory, and it keeps what
+// the app did.
+import "std/android";
+import "std/android/draw";
+import "std/string";
+import "std/test";
+import "../arcade";
+import "../look";
+import "./board";
+import "./control";
+import "./ui";
+
+const W: i32 = 540;
+
+const H: i32 = 1200;
+
+// The nanoseconds of one frame of a display of 60 Hz.
+const FRAME_NS: i64 = 16666667;
+
+function frame(): draw.Frame {
+  unsafe {
+    let bits = __alloc(W * H * 4);
+    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: bits, width: W, height: H, stride: W };
+  }
+}
+
+function free_frame(own f: draw.Frame): () {
+  unsafe {
+    __free(f.bits, f.stride * f.height * 4);
+  }
+}
+
+// What the app did with its device: the texts of its three files, the
+// frames that it asked for, the pictures that it drew, the sounds, and
+// whether it closed.
+struct Log { game: Cell[string], scores: Cell[string], prefs: Cell[string], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], closed: Cell[bool], quiet: Cell[i32] }
+
+function new_log(game: string, scores: string): Log {
+  Log { game: cell_new(game), scores: cell_new(scores), prefs: cell_new(""), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), closed: cell_new(false), quiet: cell_new(0) }
+}
+
+function file(l: Log, path: string): Cell[string] {
+  if path == "/data/settings" {
+    return l.prefs;
+  }
+  if path == "/data/scores" {
+    return l.scores;
+  }
+  l.game
+}
+
+function fake(f: draw.Frame, l: Log): control.Device {
+  control.Device {
+    read: (path: string): string => file(l, path).get(),
+    write: (path: string, text: string): () => file(l, path).set(text),
+    size: (window: usize): (i32, i32) => (W, H),
+    lock: (window: usize): draw.Frame => f,
+    post: (g: draw.Frame): () => l.posted.set(l.posted.get() + 1),
+    immersive: (on: bool): () => {},
+    finish: (): () => l.closed.set(true),
+    request_frame: (): () => l.asked.set(l.asked.get() + 1),
+    sound: (s: i32, power: i32): () => l.sounds.set(l.sounds.get() + 1),
+    quiet: (): () => l.quiet.set(l.quiet.get() + 1),
+    random: (): i32 => 11,
+  }
+}
+
+// The app `s` after event `e`. The test can use `s` again.
+function at(s: control.App, e: android.Event): control.App {
+  control.step(control.App { ...s, dirty: s.dirty }, e)
+}
+
+// The app after its window shows.
+function shown(f: draw.Frame, l: Log): control.App {
+  let s = at(control.new(fake(f, l), "/data"), android.Start);
+  at(s, android.WindowCreated(android.Window { ptr: 1 as usize }))
+}
+
+function tap(s: control.App, x: i32, y: i32): control.App {
+  let t = at(s, android.Touch(0, x as f32, y as f32));
+  at(t, android.Touch(1, x as f32, y as f32))
+}
+
+// A tap in the middle of the rectangle `r`.
+function tap_in(s: control.App, r: look.Rect): control.App {
+  tap(s, r.x + r.w / 2, r.y + r.h / 2)
+}
+
+// The app after a swipe from the middle of the window by (dx, dy).
+function swipe(s: control.App, dx: i32, dy: i32): control.App {
+  let x = (W / 2 + dx) as f32;
+  let y = (H / 2 + dy) as f32;
+  let t = at(s, android.Touch(0, (W / 2) as f32, (H / 2) as f32));
+  t = at(t, android.Touch(2, x, y));
+  at(t, android.Touch(1, x, y))
+}
+
+function back(s: control.App): control.App {
+  at(at(s, android.Key(4, 0)), android.Key(4, 1))
+}
+
+// The app after `n` frames of the display.
+function frames(s: control.App, n: i32): control.App {
+  let t = s;
+  for k in 0..n {
+    t = at(t, android.Vsync((k + 1) as i64 * FRAME_NS));
+  }
+  t
+}
+
+// The text of the file of a game with the powers `cells` and `score`.
+function saved(cells: string, score: i32): string {
+  f"{score} 5 77 {cells}\n"
+}
+
+// A tile 2 and a tile 4 in the middle of the board: each move changes the board.
+const MIDDLE: string = "0 0 0 0 0 1 0 0 0 0 2 0 0 0 0 0";
+
+// One move to the left makes the tile 2048.
+const NEAR_GOAL: string = "10 10 0 0 0 0 0 0 0 0 0 0 0 0 0 0";
+
+// One move to the left ends the game.
+const NEAR_END: string = "0 5 6 7 6 7 8 9 5 6 7 8 6 7 8 9";
+
+function test_title_shows(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "700\n90\n");
+  let s = shown(f, l);
+  let b = arcade.button(W, H);
+  test.assert_eq(f"{s.page} {f.pixel(b.x + b.h / 2, b.y + b.h / 2) == look.ink()} {s.scores.len()} {l.asked.get()}", "0 true 2 0")
+}
+
+function test_tap_starts_a_game(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "");
+  let s = tap(shown(f, l), W / 2, H / 2);
+  test.assert_eq(f"{s.page} {s.live} {l.game.get() == board.text(s.game)} {l.asked.get()}", "1 true true 1")
+}
+
+function test_saved_game_continues(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(MIDDLE, 44), "");
+  let s = shown(f, l);
+  let bad = shown(f, new_log("not a game", ""));
+  test.assert_eq(f"{s.page} {s.game.now.score} {s.game.now.cells[10]} {bad.page} {bad.live}", "1 44 2 0 false")
+}
+
+function test_swipes(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let out = "";
+  for d in [[100, 9], [9, 100], [-100, 9], [9, -100]] {
+    let s = swipe(shown(f, new_log(saved(MIDDLE, 0), "")), d[0], d[1]);
+    // The cell of the tile 4 tells the direction.
+    for c in 0..board.CELLS {
+      if s.game.now.cells[c] == 2 && c != s.game.fresh[0] {
+        out += c.to_string() + " ";
+      }
+    }
+  }
+  let short = swipe(shown(f, new_log(saved(MIDDLE, 0), "")), 10, 0);
+  test.assert_eq(out + short.game.now.moves.to_string(), "11 14 8 2 5")
+}
+
+function test_one_finger_is_one_move(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let s = at(shown(f, new_log(saved(MIDDLE, 0), "")), android.Touch(0, 200.0, 600.0));
+  s = at(s, android.Touch(2, 300.0, 600.0));
+  s = at(s, android.Touch(2, 300.0, 800.0));
+  s = at(s, android.Touch(1, 300.0, 900.0));
+  // A fast swipe has no move event before its lift.
+  let quick = at(at(s, android.Touch(0, 200.0, 600.0)), android.Touch(1, 200.0, 800.0));
+  test.assert_eq(f"{s.game.now.moves} {quick.game.now.moves}", "6 7")
+}
+
+function test_canceled_touch_is_no_tap(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "");
+  let s = at(shown(f, l), android.Touch(0, 200.0, 600.0));
+  s = at(s, android.Touch(3, 200.0, 600.0));
+  s = at(s, android.Touch(1, 200.0, 600.0));
+  test.assert_eq(s.page, arcade.TITLE)
+}
+
+function test_keys(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let s = shown(f, new_log(saved(MIDDLE, 0), ""));
+  let left = at(s, android.Key(21, 0));
+  let up = at(s, android.Key(19, 0));
+  test.assert_eq(f"{left.game.now.cells[8]} {up.game.now.cells[2]} {at(s, android.Key(21, 1)).game.now.moves}", "2 2 5")
+}
+
+function test_tiles_move_with_the_frames(): test.TestOutcome {
+  // The app asks for frames until the tiles are at rest, and then for none.
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(MIDDLE, 0), "");
+  let s = shown(f, l);
+  let before = l.asked.get();
+  s = frames(swipe(s, 100, 0), 60);
+  let asked = l.asked.get() - before;
+  let posted = l.posted.get();
+  let still = frames(s, 10);
+  let c = ui.cell_corner(ui.layout(W, H, 0), 11);
+  let cell = ui.layout(W, H, 0).cell;
+  let drawn = f.pixel(c.0 + cell / 20, c.1 + cell / 2) == ui.tile_color(2);
+  test.assert_eq(f"{before} {asked >= 12 && asked <= 14} {l.posted.get() - posted} {drawn} {ui.moves(still.game, still.time)}", "0 true 0 true false")
+}
+
+function test_undo(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(MIDDLE, 0), "");
+  let s = shown(f, l);
+  let first = l.game.get();
+  let t = swipe(s, 100, 0);
+  let r = ui.layout(W, H, 0).undo;
+  let u = tap_in(t, r);
+  test.assert_eq(f"{t.game.past.len()} {u.game.now.cells == s.game.now.cells} {l.game.get() == first} {tap_in(u, r).game.now.moves}", "1 true true 5")
+}
+
+function test_new_asks_first(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(MIDDLE, 320), "");
+  let r = ui.layout(W, H, 0).fresh;
+  let once = tap_in(shown(f, l), r);
+  let not = tap(once, W / 2, H / 2);
+  let moved = swipe(once, 100, 0);
+  let twice = tap_in(once, r);
+  test.assert_eq(f"{once.sure} {once.game.now.score} {not.sure} {moved.sure} {twice.game.now.score} {twice.sure} {l.scores.get().trim()}", "true 320 false false 0 false 320")
+}
+
+function test_goal(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let s = swipe(shown(f, new_log(saved(NEAR_GOAL, 0), "")), -100, 0);
+  let on = tap(s, W / 2, H / 2);
+  let more = swipe(on, 100, 0);
+  test.assert_eq(f"{s.game.state} {swipe(s, 100, 0).game.now.moves} {on.game.state} {more.game.now.moves}", "1 6 0 7")
+}
+
+function test_end(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(NEAR_END, 900), "1200\n40\n");
+  let s = swipe(shown(f, l), -100, 0);
+  let undone = tap_in(s, ui.layout(W, H, 0).undo);
+  let early = l.scores.get() == "1200\n40\n";
+  let over = tap(s, W / 2, H / 2);
+  let again = tap(over, W / 2, H / 2);
+  let title = back(over);
+  let new = tap(title, W / 2, H / 2);
+  let out = f"{s.page} {s.game.state} {undone.game.state} {early} {over.page} {over.place} {over.live}";
+  test.assert_eq(f"{out} {again.page} {again.game.now.score} {title.page} {new.game.now.score} {over.scores.len()}", "1 2 0 true 3 1 false 1 0 0 0 3")
+}
+
+function test_end_clears_the_file(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(NEAR_END, 900), "");
+  let over = tap(swipe(shown(f, l), -100, 0), W / 2, H / 2);
+  let next = shown(f, l);
+  test.assert_eq(f"[{l.game.get()}] {l.scores.get().trim()} {next.page}", "[] 900 0")
+}
+
+function test_back(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved(MIDDLE, 60), "");
+  let title = back(shown(f, l));
+  let open = l.closed.get();
+  let on = tap_in(title, arcade.button(W, H));
+  let gone = back(title);
+  test.assert_eq(f"{title.page} {open} {on.page} {on.game.now.score} {l.closed.get()}", "0 false 1 60 true")
+}
+
+function test_settings(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "");
+  let s = tap_in(shown(f, l), arcade.settings_button(W, H));
+  let off = tap_in(s, arcade.sound_row(W, H));
+  let text = l.prefs.get().trim();
+  let on = tap_in(off, arcade.sound_row(W, H));
+  let done = tap_in(off, arcade.button(W, H));
+  test.assert_eq(f"{s.page} {off.sound} {text} {on.sound} {done.page} {back(s).page} {l.closed.get()}", "4 false sound off true 0 0 false")
+}
+
+function test_sound(): test.TestOutcome {
+  // A swipe that changes no tile has no sound.
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log(saved("1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0", 0), "");
+  let still = swipe(shown(f, l), -100, 0);
+  let none = l.sounds.get();
+  let s = swipe(still, 100, 0);
+  let m = new_log(saved(MIDDLE, 0), "");
+  m.prefs.set("sound off\n");
+  let t = swipe(shown(f, m), 100, 0);
+  test.assert_eq(f"{none} {l.sounds.get()} {t.game.now.moves} {m.sounds.get()}", "0 1 6 0")
+}
+
+function test_stop_and_start(): test.TestOutcome {
+  // The app keeps its game when it comes back, and it draws nothing while
+  // it does not show.
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("", "");
+  let s = tap(shown(f, l), W / 2, H / 2);
+  let gone = at(at(s, android.WindowDestroyed(android.Window { ptr: 1 as usize })), android.Stop);
+  let posted = l.posted.get();
+  let hidden = swipe(frames(gone, 3), 100, 0);
+  let same = l.posted.get() == posted;
+  l.game.set("not a game");
+  let here = at(at(hidden, android.Start), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  test.assert_eq(f"{same} {here.page} {here.game.now.cells == s.game.now.cells} {l.posted.get() > posted} {l.quiet.get()}", "true 1 true true 1")
+}
+
+function main(): i32 {
+  let r = test.new("android 2048 control");
+  r = r.it("the title shows", test_title_shows);
+  r = r.it("a tap starts a game", test_tap_starts_a_game);
+  r = r.it("a saved game continues", test_saved_game_continues);
+  r = r.it("the swipes", test_swipes);
+  r = r.it("one finger is one move", test_one_finger_is_one_move);
+  r = r.it("a canceled touch is no tap", test_canceled_touch_is_no_tap);
+  r = r.it("the arrow keys", test_keys);
+  r = r.it("the tiles move with the frames", test_tiles_move_with_the_frames);
+  r = r.it("undo", test_undo);
+  r = r.it("NEW asks first", test_new_asks_first);
+  r = r.it("the tile 2048", test_goal);
+  r = r.it("the end of a game", test_end);
+  r = r.it("the end clears the file", test_end_clears_the_file);
+  r = r.it("the back key", test_back);
+  r = r.it("the settings", test_settings);
+  r = r.it("the sound", test_sound);
+  r = r.it("stop and start", test_stop_and_start);
+  r.finish()
+}

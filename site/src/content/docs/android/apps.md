@@ -29,6 +29,7 @@ phones and on x86-64 emulators.
 | Breaker | A game: break a wall of bricks with a ball, and catch the items that fall | [`fern-breaker.apk`][breaker] | [`breaker`][breaker-src] |
 | Pinball | A game: a pinball table with two flippers, bumpers, targets, lanes and more than one ball | [`fern-pinball.apk`][pinball] | [`pinball`][pinball-src] |
 | Snake | A game: a snake that eats, grows and becomes faster, with a chain multiplier, red foods and rocks | [`fern-snake.apk`][snake] | [`snake`][snake-src] |
+| 2048 | A game: a swipe moves the tiles, and two equal tiles become one, with undo and a game that continues after a restart | [`fern-2048.apk`][twenty48] | [`twenty48`][twenty48-src] |
 | Blocks | A game: pieces of 3 to 5 blocks fall into a well, a full row goes away, and a bomb takes the rows next to it | [`fern-blocks.apk`][blocks] | [`blocks`][blocks-src] |
 | Shooter | A game: a ship shoots waves of foes, with drops for its gun, shields, bombs, a chain multiplier and a boss | [`fern-shooter.apk`][shooter] | [`shooter`][shooter-src] |
 | Salvo | A game in 16-bit pixels: a ship flies through five stages with a beam that charges, a pod that it sends away, three lasers and a boss at each end | [`fern-salvo.apk`][salvo] | [`salvo`][salvo-src] |
@@ -90,6 +91,7 @@ APKs.
 [breaker]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-breaker.apk
 [pinball]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-pinball.apk
 [snake]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-snake.apk
+[twenty48]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-2048.apk
 [blocks]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-blocks.apk
 [shooter]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-shooter.apk
 [salvo]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-salvo.apk
@@ -119,6 +121,7 @@ APKs.
 [breaker-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/breaker
 [pinball-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/pinball
 [snake-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/snake
+[twenty48-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/twenty48
 [blocks-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/blocks
 [shooter-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/shooter
 [salvo-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/salvo

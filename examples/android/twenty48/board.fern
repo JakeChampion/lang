@@ -1,0 +1,303 @@
+// The rules of Fern 2048: a swipe moves each tile of a board of 4 by 4, and
+// two equal tiles that meet become one. Every function is pure: a game and
+// a direction give the next game, so the host runs each rule with no phone.
+import "std/number_parse";
+import "std/string";
+
+// The columns and the rows of the board.
+pub const SIDE: i32 = 4;
+
+pub const CELLS: i32 = 16;
+
+// The directions.
+pub const RIGHT: i32 = 0;
+
+pub const DOWN: i32 = 1;
+
+pub const LEFT: i32 = 2;
+
+pub const UP: i32 = 3;
+
+// The tile 2048 is 2 to the power GOAL.
+pub const GOAL: i32 = 11;
+
+// The largest tile that a board can have is 2 to the power MOST.
+pub const MOST: i32 = 17;
+
+// The count of the moves that the player can undo.
+pub const UNDOS: i32 = 10;
+
+// The states of a game. WON lasts until the player goes on.
+pub const PLAY: i32 = 0;
+
+pub const WON: i32 = 1;
+
+pub const OVER: i32 = 2;
+
+// The sounds of one move, one bit each.
+pub const S_SLIDE: i32 = 1;
+
+pub const S_MERGE: i32 = 2;
+
+pub const S_WON: i32 = 4;
+
+pub const S_OVER: i32 = 8;
+
+// One position. `cells` has the power of 2 of each tile, row after row, and
+// 0 for an empty cell. `seed` gives the place of the next new tile.
+pub struct Position { cells: i32[], score: i32, moves: i32, seed: i64 }
+
+// A tile of the power `power` that went from the cell `from` to the cell
+// `to` in the last move.
+pub struct Slide { from: i32, to: i32, power: i32 }
+
+// `past` has the positions before the last moves, the newest first.
+// `slides` has each tile of the last move, `merged` the cells in which two
+// tiles became one, and `fresh` the cells of the new tiles. `sounds` has
+// the sounds of the last move.
+pub struct Game { now: Position, past: Position[], slides: Slide[], merged: i32[], fresh: i32[], state: i32, sounds: i32 }
+
+function next_seed(seed: i64): i64 {
+  seed * 1103515245 + 12345 & 2147483647
+}
+
+// The position with a new tile in an empty cell, and the cell. One new tile
+// of 10 is a 4, and each other one is a 2.
+function added(p: Position): (Position, i32) {
+  let free: i32[] = [];
+  for c in 0..CELLS {
+    if p.cells[c] == 0 {
+      free = free.append(c);
+    }
+  }
+  if free.len() == 0 {
+    return (p, -1);
+  }
+  let place = next_seed(p.seed);
+  let kind = next_seed(place);
+  let c = free[((place >> 8) % (free.len() as i64)) as i32];
+  let power = 1;
+  if (kind >> 8) % 10 == 0 {
+    power = 2;
+  }
+  (Position { ...p, cells: p.cells.with(c, power), seed: kind }, c)
+}
+
+// The game at the position `p`, with no last move.
+function placed(p: Position, past: Position[]): Game {
+  let state = PLAY;
+  if !can_move(p.cells) {
+    state = OVER;
+  }
+  Game { now: p, past: past, slides: [], merged: [], fresh: [], state: state, sounds: 0 }
+}
+
+// A new game with two tiles.
+pub function new_game(seed: i64): Game {
+  let cells: i32[] = [];
+  for _ in 0..CELLS {
+    cells = cells.append(0);
+  }
+  let (one, a) = added(Position { cells: cells, score: 0, moves: 0, seed: seed });
+  let (two, b) = added(one);
+  Game { ...placed(two, []), fresh: [a, b] }
+}
+
+// The largest power on the board.
+pub function best(cells: [i32]): i32 {
+  let most = 0;
+  for v in cells {
+    if v > most {
+      most = v;
+    }
+  }
+  most
+}
+
+// Tells that a move can change the board: a cell is empty, or two equal
+// tiles are neighbors.
+pub function can_move(cells: [i32]): bool {
+  for c in 0..CELLS {
+    let v = cells[c];
+    if v == 0 || c % SIDE < SIDE - 1 && cells[c + 1] == v || c + SIDE < CELLS && cells[c + SIDE] == v {
+      return true;
+    }
+  }
+  false
+}
+
+// The cell at place `k` of the line `line`, from the side to which the
+// tiles go.
+function line_cell(dir: i32, line: i32, k: i32): i32 {
+  if dir == LEFT {
+    return line * SIDE + k;
+  }
+  if dir == RIGHT {
+    return line * SIDE + SIDE - 1 - k;
+  }
+  if dir == UP {
+    return k * SIDE + line;
+  }
+  (SIDE - 1 - k) * SIDE + line
+}
+
+// The board after its tiles went in one direction, with no new tile. `gain`
+// is the sum of the merged tiles. `changed` tells that a tile left its cell.
+struct Push { cells: i32[], slides: Slide[], merged: i32[], gain: i32, changed: bool }
+
+// The tiles of `before` after they go in the direction `dir`. A tile merges
+// one time at most.
+function pushed(before: i32[], dir: i32): Push {
+  let cells = before.map((v: i32): i32 => 0);
+  let slides: Slide[] = [];
+  let merged: i32[] = [];
+  let gain = 0;
+  let changed = false;
+  for line in 0..SIDE {
+    let count = 0;
+    // The power of the last tile of the line, or 0 when it cannot merge.
+    let last = 0;
+    for k in 0..SIDE {
+      let from = line_cell(dir, line, k);
+      let v = before[from];
+      if v == 0 {
+        continue;
+      }
+      let to = from;
+      if v == last {
+        to = line_cell(dir, line, count - 1);
+        cells = cells.with(to, v + 1);
+        merged = merged.append(to);
+        gain += 1 << v + 1;
+        last = 0;
+      } else {
+        to = line_cell(dir, line, count);
+        cells = cells.with(to, v);
+        count += 1;
+        last = v;
+      }
+      slides = slides.append(Slide { from: from, to: to, power: v });
+      changed = changed || from != to;
+    }
+  }
+  Push { cells: cells, slides: slides, merged: merged, gain: gain, changed: changed }
+}
+
+// The game after a move in the direction `dir`. A move that changes no tile
+// gives the same position.
+pub function moved(g: Game, dir: i32): Game {
+  if g.state != PLAY {
+    return Game { ...g, sounds: 0 };
+  }
+  let p = pushed(g.now.cells, dir);
+  if !p.changed {
+    return Game { ...g, sounds: 0 };
+  }
+  let (now, c) = added(Position { ...g.now, cells: p.cells, score: g.now.score + p.gain, moves: g.now.moves + 1 });
+  let state = PLAY;
+  let sounds = S_SLIDE;
+  if p.merged.len() > 0 {
+    sounds |= S_MERGE;
+  }
+  if best(g.now.cells) < GOAL && best(p.cells) >= GOAL {
+    state = WON;
+    sounds |= S_WON;
+  } else if !can_move(now.cells) {
+    state = OVER;
+    sounds |= S_OVER;
+  }
+  Game { now: now, past: [g.now].concat(g.past).take(UNDOS), slides: p.slides, merged: p.merged, fresh: [c], state: state, sounds: sounds }
+}
+
+// The game goes on after the tile 2048.
+pub function gone_on(g: Game): Game {
+  if g.state != WON {
+    return g;
+  }
+  placed(g.now, g.past)
+}
+
+// The game before its last move. The seed goes back also, so the same move
+// gives the same new tile.
+pub function undone(g: Game): Game {
+  if g.past.len() == 0 {
+    return g;
+  }
+  placed(g.past[0], g.past.slice(1, g.past.len()))
+}
+
+// The largest power that a merge of the last move made, or 0.
+pub function largest_merge(g: Game): i32 {
+  let most = 0;
+  for c in g.merged {
+    if g.now.cells[c] > most {
+      most = g.now.cells[c];
+    }
+  }
+  most
+}
+
+// The text of the file of the game `g`: one position on each line, the
+// position now first.
+pub function text(g: Game): string {
+  let out = "";
+  for p in [g.now].concat(g.past) {
+    out += p.score.to_string() + " " + p.moves.to_string() + " " + p.seed.to_string();
+    for v in p.cells {
+      out += " " + v.to_string();
+    }
+    out += "\n";
+  }
+  out
+}
+
+function number(word: string): i32 {
+  if let Ok(n) = word.parse[i32]() {
+    return n;
+  }
+  -1
+}
+
+function parse_position(line: string): Option[Position] {
+  let words = line.split(" ");
+  if words.len() != CELLS + 3 {
+    return None;
+  }
+  let score = number(words[0]);
+  let moves = number(words[1]);
+  let seed = number(words[2]);
+  if score < 0 || moves < 0 || seed < 0 {
+    return None;
+  }
+  let cells: i32[] = [];
+  for k in 0..CELLS {
+    let v = number(words[k + 3]);
+    if v < 0 || v > MOST {
+      return None;
+    }
+    cells = cells.append(v);
+  }
+  if best(cells) == 0 {
+    return None;
+  }
+  Some(Position { cells: cells, score: score, moves: moves, seed: seed as i64 })
+}
+
+// The game in the text of its file, or None for a text that is not a game.
+pub function parse(text: string): Option[Game] {
+  let all: Position[] = [];
+  for line in text.split("\n") {
+    if line == "" {
+      continue;
+    }
+    if let Some(p) = parse_position(line) {
+      all = all.append(p);
+    } else {
+      return None;
+    }
+  }
+  if all.len() == 0 {
+    return None;
+  }
+  Some(placed(all[0], all.slice(1, all.len()).take(UNDOS)))
+}
