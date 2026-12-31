@@ -1,5 +1,6 @@
 // The options, the names, the formats, the decoders and the deflate of the
 // pigz port. The expected deflate data comes from zlib 1.3 and pigz 2.8.
+import "core/cmp";
 import "std/test";
 import "std/hex" as hex;
 import "std/array";
@@ -17,6 +18,25 @@ function strategy_digit(s: zd.Strategy): string {
     zd.Filtered => "1",
     zd.HuffmanOnly => "2",
     zd.Rle => "3",
+  }
+}
+
+// 0 for gzip, 1 for zlib and 2 for zip, as the variable `form` of pigz.
+function format_digit(f: gz.Format): string {
+  match f {
+    gz.Gzip => "0",
+    gz.Zlib => "1",
+    gz.Zip => "2",
+  }
+}
+
+function container_name(c: gz.Container): string {
+  match c {
+    gz.GzipMember => "gzip",
+    gz.ZlibStream => "zlib",
+    gz.ZipEntry => "zip",
+    gz.ZipStreamed => "zip with a descriptor",
+    gz.LzwFile => "lzw",
   }
 }
 
@@ -61,7 +81,7 @@ function describe(p: gz.Parsed): string {
         Some(c) => " C=" + c,
         None => "",
       };
-      return flags + " " + o.level.to_string() + " s" + strategy_digit(o.strategy) + " b" + (o.block / 1024).to_string() + " p" + o.procs.to_string() + " v" + o.verbosity.to_string() + " h" + o.headis.to_string() + " f" + o.form.to_string() + " " + o.sufx + comment + " [" + o.files.map((file: Option[string]): string => file.unwrap_or("<stdin>")).join(",") + "]";
+      return flags + " " + o.level.to_string() + " s" + strategy_digit(o.strategy) + " b" + (o.block / 1024).to_string() + " p" + o.procs.to_string() + " v" + o.verbosity.to_string() + " h" + o.headis.to_string() + " f" + format_digit(o.form) + " " + o.sufx + comment + " [" + o.files.map((file: Option[string]): string => file.unwrap_or("<stdin>")).join(",") + "]";
     },
     gz.Abort(why, verbosity) => {
       return "abort(" + verbosity.to_string() + "): " + why;
@@ -497,21 +517,21 @@ function test_zopfli(): test.TestOutcome {
 // The output of the decoder for `data`, as it gives it to its sink, and the
 // error or the members after it.
 function decode(data: u8[]): string {
-  let h = gz.get_header(data, 0, true, 0, 0i64);
-  if h.method < 0 {
-    return "refused " + gz.header_refusal(h.method, "f");
+  let h = gz.get_header(data, 0, true, gz.GzipMember, 0i64);
+  if let Err(why) = h.method {
+    return "refused " + gz.refusal_text(why, "f");
   }
   let empty: u8[] = [];
   let got = cell_new(empty);
   let out = (b: u8[]): Result[(), gz.Fail] => collect(got, b);
   let feed = gz.memory_feed(data);
-  let r = if h.method == 257 { gz.unlzw(gz.Feed { ...feed, at: h.next }, "f", out) } else { gz.infchk(feed, h, "f", gz.defaults(), 0i64, out) };
+  let r = if h.method == Ok(gz.LzwCodes) { gz.unlzw(gz.Feed { ...feed, at: h.next }, "f", out) } else { gz.infchk(feed, h, "f", gz.defaults(), 0i64, out) };
   match r {
     Ok(d) => {
       if d.error.len() > 0 {
         return "skipping: " + d.error + " after " + hex.encode(got.get());
       }
-      return "ok " + h.form.to_string() + " " + d.members.len().to_string() + " " + hex.encode(got.get()) + (if d.warning.len() > 0 { " " + d.warning } else { "" });
+      return "ok " + container_name(h.form) + " " + d.members.len().to_string() + " " + hex.encode(got.get()) + (if d.warning.len() > 0 { " " + d.warning } else { "" });
     },
     Err(e) => {
       return "abort: " + e.why;
@@ -556,11 +576,11 @@ function test_decode(): test.TestOutcome {
   ];
   let text = "68656c6c6f2068656c6c6f2068656c6c6f2068656c6c6f0a";
   test.assert_eq_array(got, [
-    "ok 0 1 " + text,
-    "ok 0 2 " + text + text,
-    "ok 1 1 " + text,
-    "ok 1 1 " + text + " warning: f: trailing junk was ignored",
-    "ok -1 1 " + text,
+    "ok gzip 1 " + text,
+    "ok gzip 2 " + text + text,
+    "ok zlib 1 " + text,
+    "ok zlib 1 " + text + " warning: f: trailing junk was ignored",
+    "ok lzw 1 " + text,
     "skipping: f: corrupted -- crc32 mismatch after " + text,
     "skipping: f: corrupted -- length mismatch after " + text,
     "skipping: f: corrupted -- adler32 mismatch after " + text,
@@ -570,7 +590,7 @@ function test_decode(): test.TestOutcome {
     "refused f unrecognized format",
     "refused f unrecognized format",
     "skipping: f: unknown lzw flags set after ",
-    "ok -1 1 ",
+    "ok lzw 1 ",
   ])
 }
 
@@ -589,10 +609,10 @@ function test_header_windows(): test.TestOutcome {
       reads.set(at + 1);
       Ok(match at { 0 => [121u8, 0u8], 1 => [0u8, crc as u8], 2 => [(crc >> 8u32) as u8, 42u8], _ => [] })
     });
-    let Ok((f, h)) = gz.read_header(gz.Feed { ...stream, buf: head }, save, 0, 0i64) else {
+    let Ok((f, h)) = gz.read_header(gz.Feed { ...stream, buf: head }, save, gz.GzipMember, 0i64) else {
       return test.fail("header read");
     };
-    if h.method != 8 || f.start + h.next as i64 != gz.HEADER_NEED as i64 + 5i64 || f.buf[h.next] != 42u8 || reads.get() != 3 {
+    if h.method != Ok(gz.Deflate) || f.start + h.next as i64 != gz.HEADER_NEED as i64 + 5i64 || f.buf[h.next] != 42u8 || reads.get() != 3 {
       return test.fail("header extent or CRC");
     }
     if save {
@@ -640,17 +660,17 @@ function test_list(): test.TestOutcome {
   let clock = gz.listing_time(0i64);
   let first = gz.Listing { first: true, text: [] };
   let later = gz.Listing { first: false, text: [] };
-  let a = gz.show_info(first, o, "dir/archive.tgz", None, 0i64, clock, 0, 8, 190416896u32, 43i64, 24i64, false, None);
-  let b = gz.show_info(first, v, "f.gz", Some("a-rather-long-name.txt".bytes()), 0i64, clock, 1, 8, 190416896u32, 1000i64, 0i64, false, Some("note".bytes()));
+  let a = gz.show_info(first, o, "dir/archive.tgz", None, 0i64, clock, gz.GzipMember, gz.Deflate, 190416896u32, 43i64, 24i64, false, None);
+  let b = gz.show_info(first, v, "f.gz", Some("a-rather-long-name.txt".bytes()), 0i64, clock, gz.ZlibStream, gz.Deflate, 190416896u32, 1000i64, 0i64, false, Some("note".bytes()));
   let c = gz.show_total(later, o, 0u32, 10i64, 0i64);
   // A name and a comment that are not UTF-8 keep their bytes.
-  let d = gz.show_info(later, v, "f.gz", Some(bytes_of("e1")), 0i64, clock, 0, 8, 0u32, 12i64, 20i64, false, Some(bytes_of("ef")));
+  let d = gz.show_info(later, v, "f.gz", Some(bytes_of("e1")), 0i64, clock, gz.GzipMember, gz.Deflate, 0u32, 12i64, 20i64, false, Some(bytes_of("ef")));
   // A compressed length below zero is unsigned, so it is too long.
-  let e = gz.show_info(later, o, "f.zz", None, 0i64, clock, 1, 8, 0u32, -4i64, 0i64, false, None);
+  let e = gz.show_info(later, o, "f.zz", None, 0i64, clock, gz.ZlibStream, gz.Deflate, 0u32, -4i64, 0i64, false, None);
   // 100 * (16 - 17) / 16 is -6.25, a tie that glibc rounds to even.
-  let f = gz.show_info(later, o, "f.Z", None, 0i64, clock, -1, 257, 0u32, 17i64, 16i64, false, None);
+  let f = gz.show_info(later, o, "f.Z", None, 0i64, clock, gz.LzwFile, gz.LzwCodes, 0u32, 17i64, 16i64, false, None);
   // 100 * (400 - 397) / 400 is 0.75, and 0.8 is the even digit.
-  let g = gz.show_info(later, o, "f.Z", None, 0i64, clock, -1, 257, 0u32, 397i64, 400i64, false, None);
+  let g = gz.show_info(later, o, "f.Z", None, 0i64, clock, gz.LzwFile, gz.LzwCodes, 0u32, 397i64, 400i64, false, None);
   let got = [a.text, b.text, c.text, d.text, e.text, f.text, g.text];
   let shown: string[] = [];
   for t in got {
@@ -671,7 +691,7 @@ function test_list(): test.TestOutcome {
 // 15 carries into the year, as mktime() carries it.
 function test_zip_header(): test.TestOutcome {
   let zip = bytes_of("504b03041400080008000000000000000000000000000000000003000000610062");
-  let h = gz.get_header(zip, 0, true, 0, 0i64);
+  let h = gz.get_header(zip, 0, true, gz.GzipMember, 0i64);
   let name = "none";
   if let Some(n) = h.name {
     name = hex.encode(n);
