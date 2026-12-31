@@ -21,12 +21,14 @@ const paperApp = "examples/android/paper"
 var paperAssets = []string{"wallpaper.jpg"}
 
 // The last line of a program that the compiler built with FERN_LEAKCHECK.
-var leakCensus = regexp.MustCompile(`leakcheck: allocs=(\d+) frees=(\d+) live_bytes=(\d+)`)
+var leakCensus = regexp.MustCompile(`leakcheck: allocs=(\d+) frees=(\d+) live_bytes=(\d+)\n`)
 
-// runAppSuite builds one std/test suite of the app in the directory app
-// for the host, runs it from that directory, and requires that it passes
-// and that it frees each block that it allocates.
-func runAppSuite(t *testing.T, app, file string) {
+// runAppProgram builds the program file of the app in the directory app for
+// the host, and runs it from that directory with env added to the
+// environment. The program must end with status 0 and must free each block
+// that it allocates. runAppProgram returns the output of the run without
+// the line of the leak census.
+func runAppProgram(t *testing.T, app, file string, env []string, args ...string) []byte {
 	t.Helper()
 	host := e2eharness.HostSelfHostTarget()
 	if host == "" {
@@ -39,10 +41,11 @@ func runAppSuite(t *testing.T, app, file string) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build %s: %v\n%s", file, err, out)
 	}
-	run := exec.Command(bin)
+	run := exec.Command(bin, args...)
 	run.Dir = e2eharness.RepoPath(app)
+	run.Env = append(os.Environ(), env...)
 	out, err := run.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "# fail 0") {
+	if err != nil {
 		t.Fatalf("%s: %v\n%s", file, err, out)
 	}
 	census := leakCensus.FindSubmatch(out)
@@ -51,6 +54,36 @@ func runAppSuite(t *testing.T, app, file string) {
 	}
 	if !bytes.Equal(census[1], census[2]) || string(census[3]) != "0" {
 		t.Fatalf("%s leaves memory live: %s", file, census[0])
+	}
+	return bytes.Replace(out, census[0], nil, 1)
+}
+
+// runAppSuite runs one std/test suite of an app with runAppProgram, and
+// requires that each test passes.
+func runAppSuite(t *testing.T, app, file string, env ...string) {
+	t.Helper()
+	if out := runAppProgram(t, app, file, env); !bytes.Contains(out, []byte("# fail 0")) {
+		t.Fatalf("%s:\n%s", file, out)
+	}
+}
+
+// runAppIconSuite runs ui_test.fern of an app. The suite writes the icon
+// that ui.icon draws to the file that the variable env names. The launcher
+// icon in the repository must be that icon.
+func runAppIconSuite(t *testing.T, app, env string) {
+	t.Helper()
+	icon := filepath.Join(t.TempDir(), "icon.png")
+	runAppSuite(t, app, "ui_test.fern", env+"="+icon)
+	got, err := os.ReadFile(icon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(e2eharness.RepoPath(app, "icon.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("icon.png is not the icon that ui.icon draws; write it again with %s=%s", env, e2eharness.RepoPath(app, "icon.png"))
 	}
 }
 
