@@ -123,6 +123,45 @@ function main(): i32 {
 }
 `
 
+// The drop of Blk changes the byte at its address. The load must come first.
+const inlineRawLoadOwnerProgram = `import "core/mem";
+struct Blk { h: usize }
+impl mem.Drop for Blk { function (self: Blk) drop(): () { unsafe { __store_u8(self.h, 9); } } }
+function first(b: Blk): i32 { unsafe { return __load_u8(b.h) as i32; } }
+@noinline function make(h: usize): Blk { return Blk { h: h }; }
+function main(): i32 {
+  unsafe {
+    let h: usize = __alloc(8);
+    __store_u8(h, 1);
+    let b: Blk = make(h);
+    let n: i32 = first(b);
+    if (n != 1) { return n; }
+  }
+  print("ok");
+  return 0;
+}
+`
+
+// The drop of Blk reads the byte at its address. The store must come first.
+const inlineRawStoreOwnerProgram = `import "core/mem";
+struct Blk { h: usize }
+impl mem.Drop for Blk { function (self: Blk) drop(): () { unsafe { __store_u8(self.h + 1 as usize, __load_u8(self.h) as i32); } } }
+function put(b: Blk, v: i32): () { unsafe { __store_u8(b.h, v); } }
+@noinline function make(h: usize): Blk { return Blk { h: h }; }
+@noinline function filled(h: usize): () { put(make(h), 7); }
+function main(): i32 {
+  unsafe {
+    let h: usize = __alloc(8);
+    __store_u8(h, 1);
+    filled(h);
+    let n: i32 = __load_u8(h + 1 as usize) as i32;
+    if (n != 7) { return n; }
+  }
+  print("ok");
+  return 0;
+}
+`
+
 const inlineOpaqueConsumerProgram = `import "core/mem";
 struct Blk { h: usize }
 impl mem.Drop for Blk { function (self: Blk) drop(): () { buf_push_byte(self.h, 9); } }
@@ -177,6 +216,8 @@ func TestSelfHostInlineKeepsReadWordOwner(t *testing.T) {
 		{"cast-word", inlineCastWordProgram},
 		{"opaque-consumer", inlineOpaqueConsumerProgram},
 		{"wrapped-getter", inlineWrappedWordProgram},
+		{"raw-load", inlineRawLoadOwnerProgram},
+		{"raw-store", inlineRawStoreOwnerProgram},
 		{"u64-field", inlineU64FieldProgram},
 		{"u64-getter", inlineU64GetterProgram},
 		{"nested-forced", strings.Replace(inlineReadWordProgram, "function (w: W) count()", "@inline function (w: W) count()", 1)},
@@ -555,8 +596,8 @@ pub function test_word_flow_checks(): i32 {
   let first = word_flow_probe_block(10, [0], [word_flow_probe_op(ssa.CopyIns, 2, [1], "")], word_flow_probe_jump(20));
   let chain = word_flow_probe_func([entry, tail, middle, first, dead]);
   let cycle = word_flow_probe_func([entry, word_flow_probe_block(20, [10], [word_flow_probe_op(ssa.CopyIns, 3, [2], "")], word_flow_probe_jump(10)), word_flow_probe_block(10, [0, 20], [word_flow_probe_op(ssa.PhiIns, 2, [1, 3], ""), word_flow_probe_op(ssa.CopyIns, 4, [2], "")], word_flow_probe_jump(20)), dead]);
-  let addresses = managed_addresses(chain);
-  let cyclic = managed_addresses(cycle);
+  let addresses = managed_addresses(chain, false);
+  let cyclic = managed_addresses(cycle, false);
   for v in 0..addresses.len() {
     if ((addresses[v] != 0u8) != (v >= 1 && v <= 4)) { print("managed address chain"); return 101; }
     if ((cyclic[v] != 0u8) != (v == 1)) { print("managed address cycle"); return 102; }

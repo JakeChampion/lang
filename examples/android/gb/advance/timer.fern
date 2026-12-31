@@ -53,8 +53,16 @@ function counted(g: state.Gba, n: i32, ticks: i32): i32 {
   times
 }
 
+// A timer is on.
+function any(g: state.Gba): bool {
+  ((control(g, 0) | control(g, 1) | control(g, 2) | control(g, 3)) & 0x80) != 0
+}
+
 // The timers go on by `cycles` cycles of the clock.
 pub function tick(g: state.Gba, cycles: i32): () {
+  if !any(g) {
+    return;
+  }
   let passed = 0;
   for n in 0..4 {
     let ticks = 0;
@@ -73,6 +81,9 @@ pub function tick(g: state.Gba, cycles: i32): () {
 // The cycles until a timer passes its end.
 pub function until(g: state.Gba): i32 {
   let least = 1 << 20;
+  if !any(g) {
+    return least;
+  }
   for n in 0..4 {
     if runs(g, n) {
       let w = words(n);

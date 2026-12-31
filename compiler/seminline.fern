@@ -555,8 +555,11 @@ function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameInd
         bodies = closure_bodies(f, ix);
       }
       if numeric_load(ins, f) {
+        if ins.str == "__load_u8" {
+          continue;
+        }
         if managed.len() == 0 {
-          managed = managed_addresses(f);
+          managed = managed_addresses(f, false);
         }
         if marked_address(managed, ins.args[0]) {
           continue;
@@ -607,7 +610,7 @@ function may_have_word_seed(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameI
 }
 
 function numeric_load(ins: ssa.SInst, f: ssasem.Func): bool {
-  ins.kind_tag == ssa.CallSem && (ins.str == "__load_u16" || ins.str == "__load_i32" || ins.str == "__load_i64") && !util.has_str(f.shadows, ins.str)
+  ins.kind_tag == ssa.CallSem && (ins.str == "__load_u8" || ins.str == "__load_u16" || ins.str == "__load_i32" || ins.str == "__load_i64") && !util.has_str(f.shadows, ins.str)
     && ins.args.len() > 0 && !ssasem.is_usize(f.values[ins.result])
 }
 
@@ -616,20 +619,21 @@ function marked_address(managed: u8[], value: i32): bool {
 }
 
 function numeric_store(ins: ssa.SInst, f: ssasem.Func): bool {
-  ins.kind_tag == ssa.CallSem && (ins.str == "__store_i32" || ins.str == "__store_i64") && !util.has_str(f.shadows, ins.str)
+  ins.kind_tag == ssa.CallSem && (ins.str == "__store_u8" || ins.str == "__store_i32" || ins.str == "__store_i64") && !util.has_str(f.shadows, ins.str)
     && ins.args.len() == 2
 }
 
-// Start from addresses in managed storage. A phi needs proof for every
-// input, so a cycle alone cannot establish that its address is managed.
-function managed_addresses(f: ssasem.Func): u8[] {
+// Start from addresses in managed storage, and with `plain` also from those in
+// a plain_address_field. A phi needs proof for every input, so a cycle alone
+// cannot establish that its address is managed.
+function managed_addresses(f: ssasem.Func, plain: bool): u8[] {
   let managed = __alloc_u8(f.values.len());
   let changed = true;
   while changed {
     changed = false;
     for b in f.graph.blocks {
       for ins in b.insts {
-        if ins.result >= 0 && managed[ins.result] == 0u8 && makes_managed_address(ins, f, managed) {
+        if ins.result >= 0 && managed[ins.result] == 0u8 && (makes_managed_address(ins, f, managed) || plain && plain_address_field(ins, f)) {
           managed = managed.with(ins.result, 1u8);
           changed = true;
         }
@@ -637,6 +641,21 @@ function managed_addresses(f: ssasem.Func): u8[] {
     }
   }
   managed
+}
+
+// An address in a record parameter that holds only numbers and has no
+// finalizer. The end of such a record frees nothing at the address, and
+// sempair.scalar_params passes its fields as numbers in the same way.
+function plain_address_field(ins: ssa.SInst, f: ssasem.Func): bool {
+  if ins.kind_tag != ssa.RecordGetSem || !ssasem.is_usize(f.values[ins.result]) || !scalar_record(f, f.values[ins.args[0]]) {
+    return false;
+  }
+  for d in f.graph.blocks[f.graph.entry].insts {
+    if d.result == ins.args[0] {
+      return d.kind_tag == ssa.ParamIns;
+    }
+  }
+  false
 }
 
 function makes_managed_address(ins: ssa.SInst, f: ssasem.Func, managed: u8[]): bool {
@@ -945,15 +964,17 @@ function calls_with_read_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.Nam
       if !(ins.kind_tag == ssa.CallSem && (!ssasem.scalar_primitive(ins.str) || util.has_str(f.shadows, ins.str)) || ins.kind_tag == ssa.CallValueSem) || !reads_any(ins.args, read) {
         continue;
       }
-      // A number loaded from managed storage reads its owner at once, as an
-      // element read does, and keeps no word.
-      // A store of a number through the address of its owner is as short.
-      let stores = numeric_store(ins, f) && !reads_any([ins.args[1]], read);
-      if !numeric_load(ins, f) && !stores {
+      // A load or a store of a number uses the memory at its address at once,
+      // as an element read does, and keeps no word. It does not use the memory
+      // that the stored number can name.
+      if !numeric_load(ins, f) && !numeric_store(ins, f) {
         return true;
       }
+      if !reads_any([ins.args[0]], read) {
+        continue;
+      }
       if managed.len() == 0 {
-        managed = managed_addresses(f);
+        managed = managed_addresses(f, true);
       }
       if !marked_address(managed, ins.args[0]) {
         return true;
@@ -1987,7 +2008,7 @@ function narrowings(f: ssasem.Func): ssa.SInst[] {
 // Kernel loops keep a call boundary so their expansion does not displace
 // a larger splice that removes a box.
 function leaf_call(f: ssasem.Func, ins: ssa.SInst): bool {
-  ins.kind_tag == ssa.CallSem && ssasem.scalar_primitive(ins.str) || lane_arithmetic(f, ins) || kernel_read(f, ins) && !loops(f.graph)
+  ins.kind_tag == ssa.CallSem && ssasem.scalar_primitive(ins.str) || lane_arithmetic(f, ins) || numeric_load(ins, f) || numeric_store(ins, f) || kernel_read(f, ins) && !loops(f.graph)
 }
 
 // A value of an enum with no payload is the index of its variant, so it is a
@@ -2393,7 +2414,7 @@ function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): bool {
     }
   }
   // The tests of the types come last: a test of a dyn type reads each concrete type.
-  returns && leaf_word(f, f.result) && leaf_value_records(f, ignored) == record_sources
+  returns && (typeinfo.is_void(f.result) || leaf_word(f, f.result)) && leaf_value_records(f, ignored) == record_sources
 }
 
 function ready_callee(f: ssasem.Func, ins: ssa.SInst, ix: util.NameIndex, ready: bool[], closures: bool): i32 {
