@@ -51948,7 +51948,16 @@ function settle_float_block(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   if block_arithmetic_settles(e, t, s) {
     return settle_float_side(e, t, s);
   }
-  map_block_values(e, "", (value: ast.Expr) => if numeric_literal_kind(value) == 1 { settle_float_side(value, t, s) } else { value }).unwrap_or(e)
+  map_block_values(e, "", (value: ast.Expr) => if numeric_literal_kind(value) == 1 { settle_block_int(value, t, s) } else { value }).unwrap_or(e)
+}
+
+// settle_block_int gives the integer literal e the float type t. Where t has an
+// open width, e becomes a float literal of open width, as its siblings are.
+function settle_block_int(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if int_literal_tree(e) && !settled_number(t) {
+    return lit_float_scalar(e, "");
+  }
+  settle_float_side(e, t, s)
 }
 
 // annotate_earlier_entries is the callee of c, an entry of a map literal after
