@@ -58,7 +58,7 @@ pub const CHUNK_BYTES: usize = 4096;
 pub struct Rng { dev: virtio.Device, q: virtio.Queue, buf: dma.Buffer }
 
 pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables): Option[Rng] {
-  if dev.id != virtio.ID_ENTROPY {
+  if dev.id() != virtio.ID_ENTROPY {
     return None;
   }
   let Some(features) = dev.negotiate(0 as u32, virtio.FEATURE_VERSION_1_HIGH) else {
@@ -80,7 +80,7 @@ pub function open(dev: virtio.Device, f: frames.Frames, tables: pagetable.Tables
 // The bytes of one request, of at most CHUNK_BYTES.
 function (r: Rng) fill(): u8[] {
   r.buf.sync();
-  r.q.set(0, r.buf.physical, CHUNK_BYTES as i32, virtio.DESC_WRITE, 0);
+  r.q.set(0, r.buf.physical(), CHUNK_BYTES as i32, virtio.DESC_WRITE, 0);
   r.q.submit(0);
   while r.q.pending() == 0 {}
   let Some(done) = r.q.used() else {
@@ -91,7 +91,7 @@ function (r: Rng) fill(): u8[] {
   let out: u8[] = [];
   let i = 0;
   while i < done.len && i < CHUNK_BYTES as i32 {
-    out = out.append(raw.load_u8(r.buf.virtual + i as usize));
+    out = out.append(raw.load_u8(r.buf.virtual() + i as usize));
     i += 1;
   }
   out

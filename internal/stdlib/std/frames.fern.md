@@ -259,9 +259,11 @@ pub function free_run(base: usize, frame: usize, n: usize): () {
 
 `Frames` holds the base of a region that `init` prepared. Its methods refuse a frame outside the region, a frame that is not in use, and a frame address inside a frame.
 
+`Frames` is opaque, so only `new` builds one. `base` reads the address of its first frame.
+
 ```fern
 <<pub struct Frames>>=
-pub struct Frames { base: usize }
+pub opaque struct Frames { base: usize }
 
 // The frames of the region at `base` of `len` bytes, or None when the region
 // holds no frame after the header and the bitmap.
@@ -271,6 +273,11 @@ pub function new(base: usize, len: usize): Option[Frames] {
     return None;
   }
   Some(Frames { base: start })
+}
+
+// The address of the first frame of the region.
+pub function (f: Frames) base(): usize {
+  f.base
 }
 
 pub function (f: Frames) count(): usize {
