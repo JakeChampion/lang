@@ -6,11 +6,12 @@ import (
 )
 
 func voidResultLoopSrc(rounds int) string {
-	return fmt.Sprintf(`function main(): i32 {
+	return fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
     let i: i32 = 0;
     while (i < %d) {
         match (write_file("/tmp/fern_void_result_probe.txt", "x")) { Ok(_) => { }, Err(_) => { return 1; } }
-        match (remove_file("/tmp/fern_void_result_probe.txt")) { Ok(_) => { }, Err(_) => { return 2; } }
+        match (filesystem.remove("/tmp/fern_void_result_probe.txt")) { Ok(_) => { }, Err(_) => { return 2; } }
         i = i + 1;
     }
     return 0;

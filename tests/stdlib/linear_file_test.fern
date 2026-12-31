@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/audio/aiff";
 import "std/audio/caf/linear" as caf_linear;
 import "std/audio/linear";
@@ -60,7 +61,7 @@ function file_ranges(): test.TestOutcome {
   let Ok(writer) = open_exclusive(path) else {
     return test.fail("create fixture");
   };
-  defer { let _ = remove_file(path); }
+  defer { let _ = filesystem.remove(path); }
   // AU, four annotation bytes, unknown data size, mono 16-bit PCM at 8 kHz.
   let bytes: u8[] = [46, 115, 110, 100, 0, 0, 0, 28, 255, 255, 255, 255, 0, 0, 0, 3, 0, 0, 31, 64, 0, 0, 0, 1, 65, 85, 0, 0, 64, 0, 0, 0, 128, 0];
   let wrote = writer.write_bytes(bytes);
@@ -132,7 +133,7 @@ function reference_file(v: linear_audio_vectors.Vector, damaged: bool): Result[(
   let Ok(writer) = open_exclusive(path) else {
     return Err("create fixture");
   };
-  defer { let _ = remove_file(path); }
+  defer { let _ = filesystem.remove(path); }
   let wrote = writer.write_bytes(encoded);
   let closed = writer.close();
   if wrote.is_err() || closed.is_err() {
@@ -185,7 +186,7 @@ function sound_extent(compressed: bool, frames: u8, aligned: bool): test.TestOut
   let Ok(writer) = open_exclusive(path) else {
     return test.fail("create AIFF");
   };
-  defer { let _ = remove_file(path); }
+  defer { let _ = filesystem.remove(path); }
   let wrote = writer.write_bytes(bytes);
   let closed = writer.close();
   if wrote.is_err() || closed.is_err() {

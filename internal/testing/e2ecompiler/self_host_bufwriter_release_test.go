@@ -2,7 +2,8 @@ package e2ecompiler
 
 import "testing"
 
-const bufWriterReleaseSrc = `import "std/io_buffered" as io;
+const bufWriterReleaseSrc = `import "std/filesystem";
+import "std/io_buffered" as io;
 
 function more(b: io.BufWriter, s: string): Result[io.BufWriter, IoError] { return b.write_string(s); }
 
@@ -36,7 +37,7 @@ function run(): Result[i32, IoError] {
     }
     match (read_file(path)) {
         Ok(s) => {
-            let _ = remove_file(path);
+            let _ = filesystem.remove(path);
             if (s != "abcdefgh") { return Ok(6); }
         },
         Err(_) => { return Ok(7); }

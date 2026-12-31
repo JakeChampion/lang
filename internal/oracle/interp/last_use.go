@@ -23,12 +23,13 @@ func (i *Interp) analyse(fn *ast.FuncDecl) {
 	}
 }
 
-// moveOut ends the holds of the local name on the array arr, which a read at
-// the last use of the local gives away. The local is empty after the read.
-func (i *Interp) moveOut(name string, arr Array, e *env) {
+// moveOut ends the holds of the local name on v, an array or a struct, which
+// a read at the last use of the local gives away. The local is empty after
+// the read.
+func (i *Interp) moveOut(name string, v Value, e *env) {
 	if e.vacate(name) {
-		release(arr)
-		arrDisown(arr)
+		release(v)
+		arrDisown(v)
 	}
 }
 
@@ -343,6 +344,20 @@ func reads(n ast.Node, p usePath) int {
 				return 1
 			}
 			return 0
+		}
+	case *ast.StructLit:
+		// A literal does not read a field of its base that it writes.
+		if id, ok := x.Base.(*ast.Ident); ok && id.Name == p.name && p.field != "" {
+			total := 2
+			for _, f := range x.Fields {
+				if f.Name == p.field {
+					total = 0
+				}
+			}
+			for _, f := range x.Fields {
+				total += reads(f.Value, p)
+			}
+			return total
 		}
 	case *ast.IfExpr:
 		return reads(x.Cond, p) + max(readsOf(x.Then, p), readsOf(x.Else, p))

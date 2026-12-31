@@ -308,7 +308,7 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
       let path = d + "/log.bin";
       match write_file(path, unsafe { string_from_bytes_unchecked(log) }) {
         Err(e) => {
-          let _x = remove_dir_all(d);
+          let _x = filesystem.remove_tree(d);
           return test.fail("could not write the log");
         },
         Ok(_) => {}
@@ -316,7 +316,7 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
       let whole = replay([]);
       match read_file_bytes(path) {
         Err(e) => {
-          let _x = remove_dir_all(d);
+          let _x = filesystem.remove_tree(d);
           return test.fail("could not read the log back");
         },
         Ok(body) => {
@@ -324,7 +324,7 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
         }
       }
       if whole.torn || whole.records.len() != recs.len() {
-        let _x = remove_dir_all(d);
+        let _x = filesystem.remove_tree(d);
         return test.fail("the log read from disk replayed as torn="
           + whole.torn.to_string() + " with "
           + whole.records.len().to_string() + " records");
@@ -337,14 +337,14 @@ function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
       let torn = replay([]);
       match read_file_bytes(path) {
         Err(e) => {
-          let _x = remove_dir_all(d);
+          let _x = filesystem.remove_tree(d);
           return test.fail("could not read the truncated log");
         },
         Ok(body) => {
           torn = replay(body);
         }
       }
-      let _x2 = remove_dir_all(d);
+      let _x2 = filesystem.remove_tree(d);
       if !torn.torn {
         return test.fail("a log cut mid-record replayed as intact");
       }

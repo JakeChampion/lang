@@ -447,6 +447,65 @@ function test_parks_agrees(): test.TestOutcome {
   test.assert_eq(async.parks(), parked)
 }
 
+function slept(n: i64): i64 {
+  clock.sleep_millis(n);
+  n
+}
+
+function slept_nanos(n: i64): i64 {
+  clock.sleep_nanos(n * 1000000);
+  n
+}
+
+// `clock.sleep_millis` and `clock.sleep_nanos` park a task, so a race does
+// not wait for the long sleep.
+function test_clock_sleep_parks_a_task(): test.TestOutcome {
+  if !async.parks() {
+    return test.pass();
+  }
+  let start = clock.instant();
+  let by_millis = async.block_on(async.race([async.spawn((): i64 => slept(5)), async.spawn((): i64 => slept(3000))]));
+  let by_nanos = async.block_on(async.race([async.spawn((): i64 => slept_nanos(3000)), async.spawn((): i64 => slept_nanos(5))]));
+  if by_millis != Some((0, 5)) {
+    return test.fail("the race of sleep_millis did not answer the short sleep");
+  }
+  if by_nanos != Some((1, 5)) {
+    return test.fail("the race of sleep_nanos did not answer the short sleep");
+  }
+  test.assert_elapsed_lt(start, ms(2000))
+}
+
+// A cancelled task does not wait in `clock.sleep_millis`, so a deadline ends
+// a task that sleeps.
+function test_cancelled_task_does_not_sleep(): test.TestOutcome {
+  if !async.parks() {
+    return test.pass();
+  }
+  let start = clock.instant();
+  let naps = cell_new(0);
+  let slow: async.Future[i32] = async.spawn((): i32 => {
+    clock.sleep_millis(3000);
+    naps.set(naps.get() + 1);
+    clock.sleep_millis(3000);
+    naps.set(naps.get() + 1);
+    7
+  });
+  match async.block_on(async.with_deadline(clock.instant().add(ms(20)), [slow])) {
+    Some(slots) => {
+      if slots[0].is_some() {
+        return test.fail("the task that sleeps beat the deadline");
+      }
+    },
+    None => {
+      return test.fail("with_deadline ended cancelled");
+    }
+  }
+  if naps.get() != 2 {
+    return test.fail("the cancelled task did not run to its end");
+  }
+  test.assert_elapsed_lt(start, ms(2000))
+}
+
 function main(): i32 {
   let r = test.new("async combinators");
   r = r.it("gather of ready futures", test_gather_ready);
@@ -468,5 +527,7 @@ function main(): i32 {
   r = r.it("race of many answers the lowest ready index", test_race_of_many_answers_the_lowest_ready_index);
   r = r.it("sim: gather and race", test_sim_gather_and_race);
   r = r.it("parks agrees with a parked task", test_parks_agrees);
+  r = r.it("clock.sleep parks a task", test_clock_sleep_parks_a_task);
+  r = r.it("a cancelled task does not sleep", test_cancelled_task_does_not_sleep);
   r.finish()
 }

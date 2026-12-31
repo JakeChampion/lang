@@ -8,6 +8,8 @@ This module reads the clocks.
 
 `unix_nanos`, `unix_millis` and `monotonic_nanos` give the same readings as one `i64`. `resolution_nanos` gives the resolution of the monotonic clock. `set` sets the wall clock. `sleep_millis` and `sleep_nanos` stop the caller for a time.
 
+In a task, `sleep_millis` and `sleep_nanos` park the task. The other tasks of its scheduler run during the wait. A cancelled task does not wait: `async.task_cancelled` tells the task that it is cancelled.
+
 A program reaches the host clock only through this module. The `now_ns`, `now_unix_ms`, `monotonic_ns`, `clock_resolution`, `clock_set`, `sleep_ms` and `sleep_ns` builtins are reserved for the standard library (E097).
 
 ## Contracts
@@ -45,6 +47,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 1>>=
 // This module reads the wall clock and the monotonic clock.
+import "std/async";
 import "std/time";
 ```
 
@@ -91,13 +94,27 @@ pub function set(sec: i64, nsec: i64): Result[(), IoError] {
   clock_set(sec, nsec)
 }
 
-// Stops the caller for at least `ms` milliseconds.
+// Stops the caller for at least `ms` milliseconds. A task parks, so the other
+// tasks of its scheduler run during the wait.
 pub function sleep_millis(ms: i64): () {
+  if async.in_task() {
+    park_for(time.duration_millis(ms));
+    return;
+  }
   sleep_ms(ms);
 }
 
-// Stops the caller for at least `ns` nanoseconds.
+// Stops the caller for at least `ns` nanoseconds. A task parks, as for
+// `sleep_millis`.
 pub function sleep_nanos(ns: i64): () {
+  if async.in_task() {
+    park_for(time.duration_nanos(ns));
+    return;
+  }
   sleep_ns(ns);
+}
+
+function park_for(d: time.Duration): () {
+  let woke = async.park_until(instant().add(d));
 }
 ```

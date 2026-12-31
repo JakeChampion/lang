@@ -17,7 +17,7 @@ pub struct Catalog { dir: string, entries: Entry[], cleanup: i64[], note: string
 
 pub struct Output {
   start: (string, string, string) => i64,
-  status: (i64) => i32,
+  status: (i64) => download.Status,
   remove: (i64[]) => bool,
   save: (Entry[], i64[]) => bool,
 }
@@ -636,13 +636,13 @@ function checked(s: State, output: Output): State {
   let limit = (n + BATCH).min(entry.tracks.len());
   for i in n..limit {
     let status = output.status(entry.tracks[i].id);
-    if status == download.FAILED || status == download.GONE {
+    if status == download.Failed || status == download.Gone {
       let blocked = Entry { ...entry, failed_at: i };
       let entries = s.catalog.entries.map((item: Entry): Entry => if item.id == entry.id { blocked } else { item });
       let saved = with_catalog(s, entries, cleanup, output).unwrap_or(s);
       return State { ...saved, checked: 0, failed: s.failed + 1, note: "Could not download " + entry.tracks[i].title + "." };
     }
-    if status != download.DONE {
+    if status != download.Done {
       return State { ...s, checked: i };
     }
   }

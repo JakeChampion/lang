@@ -115,8 +115,6 @@ pub const ROM_BYTES: i32 = 141;
 // The cycles until the timers or the display need the processor to stop.
 pub const UNTIL: i32 = 142;
 
-// video.fern names the words from 144 to 148.
-
 // The cycles that the accesses to slow memory added to an instruction.
 pub const PENALTY: i32 = 153;
 
@@ -134,9 +132,12 @@ pub const SEND_LEFT: i32 = 163;
 // The 16 bits that each of the two machines sends.
 pub const SENT: i32 = 164;
 
+// spin.fern names the words from 170 to 192.
+
 // The byte offset of the cycles of an access to each region of the
 // address space: 16 bytes for an access that follows the one before it,
-// and 16 for an access that follows none. waits.fern sets them.
+// and 16 for an access that follows none. The bytes from 32 and from 64 have
+// the cycles of an instruction of 2 and of 4 bytes. waits.fern sets them.
 pub const COSTS: i32 = 0x400;
 
 // The filter of the sound. audio.fern names the words from 154 to 160.

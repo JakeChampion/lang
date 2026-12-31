@@ -3,6 +3,7 @@
 // std/ai/session. The screen has its own conversation, which goes when the
 // person closes it. It has no Android code, so pictures_test.fern runs it
 // on the host.
+import "std/filesystem";
 import "std/ai/install";
 import "std/ai/picture";
 import "std/ai/sample";
@@ -216,7 +217,7 @@ function dropped(own s: State, name: string): State {
   if home == "" || s.model.is_some() || s.parcel.phase != parcel.IDLE && s.parcel.name == name {
     return s;
   }
-  let _ = remove_dir_all(home);
+  let _ = filesystem.remove_tree(home);
   State { ...s, counted: false, note: "" }
 }
 

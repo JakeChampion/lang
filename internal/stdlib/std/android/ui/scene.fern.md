@@ -454,6 +454,44 @@ function inside(px: i32, py: i32, w: i32, h: i32, r: i32): i32 {
   (part.max(0.0).min(1.0) * 255.0) as i32
 }
 
+// The count of pixels from each side of node `n` that hold its round
+// corners and its line. The pixels between them are the same along each
+// side, and the same in the middle. It is 0 for a node with no round fill
+// and no outline.
+pub function edge(n: Node): i32 {
+  match n.paint {
+    Fill(_, r) => {
+      return radius_in(r, n.w, n.h);
+    },
+    Outline(_, r, width) => {
+      return width.max(radius_in(r, n.w, n.h));
+    },
+    _ => {
+      return 0;
+    }
+  }
+}
+
+// The key of the corners and the sides of node `n`, which is the same for
+// each size of the node, or "" for a node with no `edge`.
+pub function edge_key(n: Node): string {
+  match n.paint {
+    Fill(color, r) => {
+      let round = radius_in(r, n.w, n.h);
+      if round > 0 {
+        return "edge|fill|" + color.to_string() + "|" + round.to_string();
+      }
+      return "";
+    },
+    Outline(color, r, width) => {
+      return "edge|outline|" + color.to_string() + "|" + radius_in(r, n.w, n.h).to_string() + "|" + width.to_string();
+    },
+    _ => {
+      return "";
+    }
+  }
+}
+
 // The corner radius `r`, at most half of the shorter side of w by h.
 function radius_in(r: i32, w: i32, h: i32): i32 {
   r.min(w / 2).min(h / 2).max(0)

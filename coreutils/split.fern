@@ -682,7 +682,7 @@ function spool(s: Src, first: u8[]): (Src, i64) {
 }
 
 function drop_spool(path: string): () {
-  match remove_file(path) {
+  match filesystem.remove(path) {
     Ok(_) => {},
     Err(_) => {}
   }

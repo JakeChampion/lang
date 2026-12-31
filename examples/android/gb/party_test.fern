@@ -70,7 +70,7 @@ function fake(l: Log, name: string): control.Device {
     waiting: (): i32 => 2880,
     now: (): i64 => l.now.get(),
     fetch: (url: string, title: string, text: string): i64 => -1i64,
-    progress: (id: i64): download.Progress => download.Progress { status: download.PENDING, done: 0i64, total: -1i64 },
+    progress: (id: i64): download.Progress => download.Progress { status: download.Pending, done: 0i64, total: -1i64 },
     fetched: (title: string): u8[] => [],
     forget: (id: i64): () => {},
     phone: (): string => name,

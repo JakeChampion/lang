@@ -198,7 +198,8 @@ func TestAndroidSalvoGPU(t *testing.T) {
 // over another, as the CPU draws them. A frame that stays the same draws
 // one time. A painter that gave its images back draws the page again. Over
 // its budget, the painter frees the images of nodes that left the window.
-// Two parts of one picture draw from one texture.
+// Two parts of one picture draw from one texture. Round fills and outlines
+// of each size draw from one small image.
 func TestAndroidUIPainter(t *testing.T) {
-	runGLCheck(t, "tests/android/ui/check.fern", "11111111")
+	runGLCheck(t, "tests/android/ui/check.fern", "111111111")
 }

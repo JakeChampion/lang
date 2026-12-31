@@ -6,6 +6,18 @@ import "./typevars";
 import "./util";
 
 pub function retag_type_arg_indexes(mod: ast.Module): ast.Module {
+  let sites: bool[] = [];
+  for fd in mod.funcs {
+    sites = sites.append(rta_has_index_call(fd.body));
+  }
+  retag_type_arg_sites(mod, sites)
+}
+
+// `sites` marks each function whose body calls an index expression.
+pub function retag_type_arg_sites(mod: ast.Module, sites: bool[]): ast.Module {
+  if !any_true(sites) {
+    return mod;
+  }
   let generics: string[] = [];
   let methods: string[] = [];
   let types: string[] = [];
@@ -19,16 +31,6 @@ pub function retag_type_arg_indexes(mod: ast.Module): ast.Module {
   }
   let const_firsts = const_first_generics(mod.funcs);
   if generics.len() == 0 && methods.len() == 0 {
-    return mod;
-  }
-  let sites: bool[] = [];
-  let any_site = false;
-  for fd in mod.funcs {
-    let site = rta_has_index_call(fd.body);
-    sites = sites.append(site);
-    any_site = any_site || site;
-  }
-  if !any_site {
     return mod;
   }
   for sd in mod.structs {
@@ -75,12 +77,22 @@ pub function retag_type_arg_indexes(mod: ast.Module): ast.Module {
   ast.Module { ...mod, funcs: funcs }
 }
 
-function rta_has_index_call(stmts: ast.Stmt[]): bool {
-  let found = false;
-  for st in stmts {
-    found = astwalk.fold_stmt_nodes(st, found, rta_skip_stmt, rta_index_call_of, astwalk.descend_all);
+function any_true(marks: bool[]): bool {
+  for mark in marks {
+    if mark {
+      return true;
+    }
   }
-  found
+  false
+}
+
+function rta_has_index_call(stmts: ast.Stmt[]): bool {
+  for st in stmts {
+    if astwalk.fold_stmt_nodes(st, false, rta_skip_stmt, rta_index_call_of, astwalk.descend_all) {
+      return true;
+    }
+  }
+  false
 }
 
 function rta_skip_stmt(st: ast.Stmt, own acc: bool): bool {
@@ -89,11 +101,16 @@ function rta_skip_stmt(st: ast.Stmt, own acc: bool): bool {
 
 function rta_index_call_of(e: ast.Expr, own acc: bool): bool {
   if let ast.ExprCall(c) = e {
-    if let ast.ExprIndex(_) = c.callee {
-      return true;
-    }
+    return acc || calls_index(c);
   }
   acc
+}
+
+pub function calls_index(c: ast.ExprCall): bool {
+  if let ast.ExprIndex(_) = c.callee {
+    return true;
+  }
+  false
 }
 
 function rta_type_names(ty: string, acc: string[]): string[] {

@@ -66,6 +66,9 @@ func TestSelfHostCheckOpenArrayLaterUseAgreesWithGo(t *testing.T) {
 		// A later use settles an open call that is a whole argument.
 		"let a = idt(mk0()); let b: u8 = a;",
 		"let a = idt(Some(mk0())); let b: Option[u8] = a;",
+		"let a = idt(Box { v: mk0() }); let b: Box[u8] = a;",
+		"let a = idt(idt(Some(mk0()))); let b: Option[u8] = a;",
+		"let a: Option[u8] = idt(idt(Some(mk0())));",
 		"let a = idt((mk0(), 1)); let b: (u8, u8) = a;",
 		// A later use does not settle an open call that is a part of a literal.
 		"let a = idt(Box { v: mk0() }); let b: Box[u8] = a;",

@@ -183,15 +183,15 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     if req.path == "/helloworld.Greeter/SayHello" {
         return say_hello(req.body_bytes());
     }
-    grpc.error(grpc.UNIMPLEMENTED, "no such method " + req.path)
+    grpc.error(grpc.Unimplemented, "no such method " + req.path)
 }
 
 function say_hello(body: u8[]): HttpResponse {
     let Ok(Some(found)) = grpc.next_message(body) else {
-        return grpc.error(grpc.INVALID_ARGUMENT, "expected one request message");
+        return grpc.error(grpc.InvalidArgument, "expected one request message");
     };
     let Ok(fields) = protobuf.decode(found.0) else {
-        return grpc.error(grpc.INVALID_ARGUMENT, "malformed HelloRequest");
+        return grpc.error(grpc.InvalidArgument, "malformed HelloRequest");
     };
     let name: string = "stranger";
     if let Some(b) = protobuf.bytes(fields, 1) {

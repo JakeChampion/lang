@@ -2961,7 +2961,7 @@ pub function update(own m: Model, msg: Msg): own Model {
       if index >= 0 && index < parts.len() {
         if let Some(audio) = parts[index].audio {
           if audio.temporary {
-            let removed = remove_file(audio.path);
+            let removed = filesystem.remove(audio.path);
           }
         }
         let chapters = array.slice(parts, 0, index).concat(array.slice(parts, index + 1, parts.len()));

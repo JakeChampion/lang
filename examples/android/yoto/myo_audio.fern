@@ -100,7 +100,7 @@ function segment(audio: Samples, first: i32, last: i32, match_volume: bool): Res
 pub function discard(parts: api.LocalAudio[]): () {
   for part in parts {
     if part.temporary {
-      let removed = remove_file(part.path);
+      let removed = filesystem.remove(part.path);
     }
   }
 }
@@ -125,7 +125,7 @@ pub function render(source: api.LocalAudio, title: string, dir: string, edit: Ed
     };
     let path = dir + "/story-edit-" + base64.encode_url(rand.bytes(12)) + ".wav";
     if write_file_bytes(path, bytes).is_err() {
-      let removed = remove_file(path);
+      let removed = filesystem.remove(path);
       discard(clip);
       return Err("Could not save the edited audio.");
     }

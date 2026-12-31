@@ -57,7 +57,7 @@ function free_frame(own f: draw.Frame): () {
 struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[bool], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[bool], urls: Cell[string[]], far: Cell[download.Progress], came: Cell[u8[]], gone: Cell[i32], taps: Cell[i32], turned: Cell[i32], axes: Cell[f32[]], wide: Cell[bool], now: Cell[i64], layers: Cell[bool], shows: Cell[i32], redrawn: Cell[i32] }
 
 function new_log(): Log {
-  Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.PENDING, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0), taps: cell_new(0), turned: cell_new(-1), axes: cell_new([]), wide: cell_new(false), now: cell_new(0i64), layers: cell_new(false), shows: cell_new(0), redrawn: cell_new(0) }
+  Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false), urls: cell_new([]), far: cell_new(download.Progress { status: download.Pending, done: 0i64, total: -1i64 }), came: cell_new([]), gone: cell_new(0), taps: cell_new(0), turned: cell_new(-1), axes: cell_new([]), wide: cell_new(false), now: cell_new(0i64), layers: cell_new(false), shows: cell_new(0), redrawn: cell_new(0) }
 }
 
 // The bytes of the file `path`, or no byte.
@@ -1247,7 +1247,7 @@ function looked(s: control.App, l: Log): control.App {
   at(s, android.Tick)
 }
 
-function far(l: Log, status: i32, done: i64, total: i64): () {
+function far(l: Log, status: download.Status, done: i64, total: i64): () {
   l.far.set(download.Progress { status: status, done: done, total: total });
 }
 
@@ -1262,11 +1262,11 @@ function test_free_game(): test.TestOutcome {
   let s = tap_row(in_free(f, l), 1);
   save(f, "free-started");
   let got = s.page.to_string() + " " + (l.urls.get()[0] == free.url(free.GAMES[1])).to_string() + f" {l.asked.get()} {control.timeout(s) > 300} ";
-  far(l, download.RUNNING, 45i64, 100i64);
+  far(l, download.Running, 45i64, 100i64);
   s = looked(s, l);
   save(f, "free-running");
   got += s.line + " ";
-  far(l, download.DONE, 100i64, 100i64);
+  far(l, download.Done, 100i64, 100i64);
   l.came.set(saving_rom());
   s = looked(s, l);
   got += s.page.to_string() + " " + s.name + " " + s.library.join(",") + " " + l.gone.get().to_string() + " [" + text(l, "/data/download") + "] ";
@@ -1284,7 +1284,7 @@ function test_free_behind_a_game(): test.TestOutcome {
   let l = new_log();
   let s = tap_row(back(tap_row(in_free(f, l), 4)), 0);
   defer free_machine(s);
-  far(l, download.DONE, 9i64, 9i64);
+  far(l, download.Done, 9i64, 9i64);
   l.came.set(saving_rom());
   s = looked(s, l);
   test.assert_eq(s.page.to_string() + " [" + s.name + "] " + s.library.join(",") + " " + s.note, "1 [] UCITY-ADVANCE uCity Advance is in the list.")
@@ -1298,14 +1298,14 @@ function test_free_stops(): test.TestOutcome {
   let l = new_log();
   let s = tap_row(tap_row(in_free(f, l), 0), 2);
   let got = s.note + " " + l.urls.get().len().to_string() + " ";
-  far(l, download.RUNNING, 1i64, 100i64);
+  far(l, download.Running, 1i64, 100i64);
   s = tap_row(looked(s, l), 0);
   got += s.job.to_string() + " " + l.gone.get().to_string() + " ";
   s = tap_row(s, 2);
-  far(l, download.FAILED, 0i64, -1i64);
+  far(l, download.Failed, 0i64, -1i64);
   s = looked(s, l);
   got += s.job.to_string() + " " + s.note + " ";
-  far(l, download.DONE, 9i64, 9i64);
+  far(l, download.Done, 9i64, 9i64);
   l.came.set(bytes_of("not found"));
   s = looked(tap_row(s, 2), l);
   test.assert_eq(got + s.page.to_string() + " " + s.note + " " + s.library.len().to_string(), "One download at a time. 1 -1 1 -1 Grimlight did not download. 3 This file is not a ROM. 0")
@@ -1317,7 +1317,7 @@ function test_free_after_a_stop(): test.TestOutcome {
   defer free_frame(f);
   let l = new_log();
   let first = tap_row(in_free(f, l), 5);
-  far(l, download.DONE, 9i64, 9i64);
+  far(l, download.Done, 9i64, 9i64);
   l.came.set(saving_rom());
   let hidden = control.timeout(at(first, android.Stop));
   let again = shown(f, l);

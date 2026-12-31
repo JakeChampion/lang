@@ -31,7 +31,7 @@ function main(): i32 {
         Err(_) => { return 7; },
         Ok(_) => {}
     }
-    match (remove_dir_all("d")) {
+    match (filesystem.remove_tree("d")) {
         Err(_) => { return 8; },
         Ok(_) => {}
     }

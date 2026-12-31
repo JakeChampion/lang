@@ -7,7 +7,12 @@ import "testing"
 func TestAndroidSensorManager(t *testing.T) {
 	const src = `import "std/android/sensors";
 pub function has_light(ctx: usize): i32 {
-  return if (sensors.has(ctx, sensors.LIGHT)) { 1 } else { 0 };
+  return if (sensors.has(ctx, sensors.Light)) { 1 } else { 0 };
+}
+// The number that the NDK gets for each kind.
+pub function has_kind(ctx: usize, k: i32): i32 {
+  let kinds: sensors.Kind[] = [sensors.Accelerometer, sensors.MagneticField, sensors.Gyroscope, sensors.Light, sensors.Pressure, sensors.Proximity, sensors.Gravity, sensors.LinearAcceleration, sensors.RotationVector, sensors.StepCounter];
+  return if (sensors.has(ctx, kinds[k])) { 1 } else { 0 };
 }
 `
 	const ndk = `
@@ -16,7 +21,9 @@ void *ASensorManager_getInstance(void) { return (void *)1; }
 void *ASensorManager_getInstanceForPackage(const char *name) {
   return strcmp(name, "dev.fern.sensors") == 0 ? (void *)2 : 0;
 }
+int asked_kind;
 void *ASensorManager_getDefaultSensor(void *manager, int kind) {
+  asked_kind = kind;
   return kind == 5 ? manager : 0;
 }
 `
@@ -59,6 +66,10 @@ int main(int argc, char **argv) {
   uintptr_t activity[10] = {[3]=1234}, env=(uintptr_t)table;
   uintptr_t ctx[40] = {[2]=(uintptr_t)activity, [4]=(uintptr_t)&env, [23]=25};
   assert(has((uintptr_t)ctx) && calls == 0);
+  int (*has_kind)(uintptr_t, int) = dlsym(lib, "has_kind"), *asked = dlsym(lib, "asked_kind");
+  assert(has_kind && asked);
+  static const int types[10] = {1, 2, 4, 5, 6, 8, 9, 10, 11, 19};
+  for (int k = 0; k < 10; k++) { has_kind((uintptr_t)ctx, k); assert(*asked == types[k]); }
   ctx[23] = 26;
   for (int i = 1; i <= 3; i++) {
     assert(has((uintptr_t)ctx) && calls == i && !frames && !globals && !strings);
@@ -68,5 +79,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "has_light", check, ndk)
+	androidMockCheck(t, src, "has_light,has_kind", check, ndk)
 }

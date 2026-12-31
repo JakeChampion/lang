@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/hex";
 import "std/rand";
 import "std/io/traits";
@@ -45,7 +46,7 @@ function test_handles(): test.TestOutcome {
   let Ok(file) = open_exclusive(path) else {
     return test.fail("temp file");
   };
-  defer { let _ = remove_file(path); }
+  defer { let _ = filesystem.remove(path); }
   let Ok(w) = put(file, "abcd".bytes()) else {
     return test.fail("file write");
   };

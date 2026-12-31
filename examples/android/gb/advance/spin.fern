@@ -1,0 +1,97 @@
+// The loops in which a program of the Game Boy Advance machine waits. Such a
+// loop reads the same memory again until an interrupt changes it. When one
+// turn of a loop changes nothing, each next turn changes nothing too, until
+// a part of the console goes on. The machine then counts the cycles of those
+// turns and does not run them.
+import "./state";
+
+// The words of this module.
+// 1 when the program jumped back a short way with the last instruction.
+const JUMPED: i32 = 170;
+
+// 1 when nothing changed the memory or the console after the registers were
+// kept.
+const QUIET: i32 = 171;
+
+// The jumps back that go by before the machine looks at a loop again.
+const PAUSE: i32 = 172;
+
+const LAG_THEN: i32 = 173;
+
+const AHEAD_THEN: i32 = 174;
+
+// The registers and the flags at the last look: 17 words.
+const KEPT: i32 = 176;
+
+const WORDS: i32 = 17;
+
+// The jumps back to let by after a loop that changed something. A look costs
+// more than a turn of a small loop.
+const LET_BY: i32 = 7;
+
+// The longest jump back, in bytes, of a loop that waits.
+const SHORT: i32 = 64;
+
+// The program jumps by `distance` bytes.
+pub function jumps(g: state.Gba, distance: i32): () {
+  if distance < 0 && distance >= -SHORT {
+    state.set(g, JUMPED, 1);
+  }
+}
+
+pub function jumped(g: state.Gba): i32 {
+  state.get(g, JUMPED)
+}
+
+// The memory or a part of the console changed, or a read gave a value that
+// changes with the time.
+pub function changed(g: state.Gba): () {
+  state.set(g, QUIET, 0);
+}
+
+function same(g: state.Gba): bool {
+  if state.get(g, QUIET) == 0 || state.get(g, state.AHEAD) != state.get(g, AHEAD_THEN) {
+    return false;
+  }
+  for k in 0..WORDS {
+    if state.get(g, k) != state.get(g, KEPT + k) {
+      return false;
+    }
+  }
+  true
+}
+
+function keep(g: state.Gba): () {
+  for k in 0..WORDS {
+    state.set(g, KEPT + k, state.get(g, k));
+  }
+  state.set(g, AHEAD_THEN, state.get(g, state.AHEAD));
+  state.set(g, LAG_THEN, state.get(g, state.LAG));
+  state.set(g, QUIET, 1);
+}
+
+// The program jumped back. The result is the cycles of the turns of the loop
+// that change nothing, less than `most` and to before the next change of a
+// part of the console.
+pub function skipped(g: state.Gba, most: i32): i32 {
+  state.set(g, JUMPED, 0);
+  let pause = state.get(g, PAUSE);
+  if pause > 0 {
+    state.set(g, PAUSE, pause - 1);
+    if pause == 1 {
+      keep(g);
+    }
+    return 0;
+  }
+  if !same(g) {
+    state.set(g, PAUSE, LET_BY);
+    return 0;
+  }
+  let lag = state.get(g, state.LAG);
+  let turn = lag - state.get(g, LAG_THEN);
+  let left = state.get(g, state.UNTIL) - lag;
+  if left > most {
+    left = most;
+  }
+  if turn < 1 || left < 1 { 0 } else { (left - 1) / turn * turn }
+}

@@ -4,6 +4,7 @@
 import "./io";
 import "./rtc";
 import "./save";
+import "./spin";
 import "./state";
 import "./waits";
 
@@ -50,6 +51,7 @@ function other16(g: state.Gba, a: i32): i32 {
     return io.read(g, a & 0x00FFFFFE);
   }
   if rtc.shown(g, a) {
+    spin.changed(g);
     return rtc.read(g, a);
   }
   if r >= 8 && r <= 13 {
@@ -71,12 +73,42 @@ function wired(g: state.Gba, a: i32): bool {
   region(a) == 13 && save.small(g) && (state.get(g, state.ROM_BYTES) <= 0x1000000 || (a & 0xFFFF00) == 0xFFFF00)
 }
 
+// The first bytes of the ROM, in which the pins of a clock are.
+const HEAD: i32 = 0x200;
+
+// The offset in the block of an instruction at `pc` in the fast memory of the
+// console or in the ROM, or -1 for a different place.
+function code(g: state.Gba, pc: i32): i32 {
+  let r = region(pc);
+  if r == 3 {
+    return state.IWRAM + (pc & 0x7FFF);
+  }
+  let off = pc & 0x1FFFFFF;
+  if r >= 8 && r < 13 && off >= HEAD && off < state.get(g, state.ROM_BYTES) { state.ROM + off } else { -1 }
+}
+
+// The instruction of 16 bits at `pc`, with no waits.
+pub function code16(g: state.Gba, pc: i32): i32 {
+  let at = code(g, pc & ~1);
+  if at >= 0 { state.half(g, at) } else { read16(g, pc) }
+}
+
+// The instruction of 32 bits at `pc`, with no waits.
+pub function code32(g: state.Gba, pc: i32): i32 {
+  let at = code(g, pc & ~3);
+  if at >= 0 { state.word(g, at) } else { read32(g, pc) }
+}
+
 pub function read16(g: state.Gba, a: i32): i32 {
+  if region(a) == 3 {
+    return state.half(g, state.IWRAM + (a & 0x7FFE));
+  }
   waits.data(g, a, 2);
   if saves(a) {
     return save.read(g, a) * 0x0101;
   }
   if wired(g, a) {
+    spin.changed(g);
     return save.bit_out(g);
   }
   let at = plain(g, a & ~1);
@@ -87,6 +119,9 @@ pub function read16(g: state.Gba, a: i32): i32 {
 }
 
 pub function read32(g: state.Gba, a: i32): i32 {
+  if region(a) == 3 {
+    return state.word(g, state.IWRAM + (a & 0x7FFC));
+  }
   waits.data(g, a, 4);
   if saves(a) {
     return save.read(g, a) * 0x01010101;
@@ -99,6 +134,9 @@ pub function read32(g: state.Gba, a: i32): i32 {
 }
 
 pub function read8(g: state.Gba, a: i32): i32 {
+  if region(a) == 3 {
+    return state.byte(g, state.IWRAM + (a & 0x7FFF));
+  }
   waits.data(g, a, 1);
   let at = plain(g, a);
   if at >= 0 {
@@ -130,6 +168,11 @@ function writable(a: i32): bool {
 }
 
 pub function write16(g: state.Gba, a: i32, v: i32): () {
+  spin.changed(g);
+  if region(a) == 3 {
+    state.set_half(g, state.IWRAM + (a & 0x7FFE), v);
+    return;
+  }
   waits.data(g, a, 2);
   let at = plain(g, a & ~1);
   if saves(a) {
@@ -142,6 +185,11 @@ pub function write16(g: state.Gba, a: i32, v: i32): () {
 }
 
 pub function write32(g: state.Gba, a: i32, v: i32): () {
+  spin.changed(g);
+  if region(a) == 3 {
+    state.set_word(g, state.IWRAM + (a & 0x7FFC), v);
+    return;
+  }
   waits.data(g, a, 4);
   let at = plain(g, a & ~3);
   if saves(a) {
@@ -157,6 +205,7 @@ pub function write32(g: state.Gba, a: i32, v: i32): () {
 // A write of a byte. A byte for a palette or for a background goes in the
 // two bytes of its word. A byte for the memory of the objects is lost.
 pub function write8(g: state.Gba, a: i32, v: i32): () {
+  spin.changed(g);
   waits.data(g, a, 1);
   let r = region(a);
   let at = plain(g, a);

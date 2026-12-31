@@ -43,7 +43,7 @@ function main(): i32 {
     match (read_file("f")) { Ok(_) => { print("read_file ok"); }, Err(e) => { say("read_file", e); } }
     match (write_file("f", "x")) { Ok(_) => { print("write_file ok"); }, Err(e) => { say("write_file", e); } }
     match (filesystem.metadata("f")) { Ok(_) => { print("stat ok"); }, Err(e) => { say("stat", e); } }
-    match (remove_file("f")) { Ok(_) => { print("remove_file ok"); }, Err(e) => { say("remove_file", e); } }
+    match (filesystem.remove("f")) { Ok(_) => { print("remove_file ok"); }, Err(e) => { say("remove_file", e); } }
     match (filesystem.make_directory("d", 493)) { Ok(_) => { print("create_dir ok"); }, Err(e) => { say("create_dir", e); } }
     match (filesystem.entries(".")) { Ok(_) => { print("read_dir ok"); }, Err(e) => { say("read_dir", e); } }
     match (filesystem.remove_directory("d")) { Ok(_) => { print("remove_dir ok"); }, Err(e) => { say("remove_dir", e); } }
@@ -53,7 +53,7 @@ function main(): i32 {
     match (filesystem.resize("f", 0 as i64)) { Ok(_) => { print("truncate ok"); }, Err(e) => { say("truncate", e); } }
     match (filesystem.make_directories("d/e")) { Ok(_) => { print("create_dir_all ok"); }, Err(e) => { say("create_dir_all", e); } }
     match (filesystem.make_temporary_directory("t")) { Ok(_) => { print("temp_dir ok"); }, Err(e) => { say("temp_dir", e); } }
-    match (remove_dir_all("d")) { Ok(_) => { print("remove_dir_all ok"); }, Err(e) => { say("remove_dir_all", e); } }
+    match (filesystem.remove_tree("d")) { Ok(_) => { print("remove_dir_all ok"); }, Err(e) => { say("remove_dir_all", e); } }
     match (filesystem.hard_link("f", "g")) { Ok(_) => { print("create_link ok"); }, Err(e) => { say("create_link", e); } }
     match (filetime.set_with("f", 0 as i64, 0 as i64, 0 as i64, 0 as i64, 0)) { Ok(_) => { print("set_file_times ok"); }, Err(e) => { say("set_file_times", e); } }
     match (open_appender("f")) { Ok(_) => { print("open_appender ok"); }, Err(e) => { say("open_appender", e); } }

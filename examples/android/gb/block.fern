@@ -77,6 +77,13 @@ pub function set_half(g: Block, at: i32, v: i32): () {
   }
 }
 
+// Puts 8 bytes at the offset `at` of the block, the lowest byte first.
+pub function set_long(g: Block, at: i32, v: i64): () {
+  unsafe {
+    __store_i64(g.p + at as usize, v);
+  }
+}
+
 // Copies `bytes` to the offset `at` of the block.
 pub function put(g: Block, at: i32, bytes: [u8]): () {
   unsafe {

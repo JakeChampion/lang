@@ -10,6 +10,7 @@ import "std/android/download";
 import "std/android/draw";
 import "std/android/player";
 import "std/android/ui/scene";
+import "std/android/watchnext";
 import "std/jni";
 import "std/png";
 import "std/test";
@@ -282,7 +283,7 @@ function none_access(): android.AccessItem[] {
 
 function new_log(): Log {
   let none: string[] = [];
-  Log { voice: cell_new(false), urls: cell_new(none), calls: cell_new(none), files: cell_new(none), decoders: cell_new(["video/avc", "audio/mp4a-latm"]), sound: cell_new(true), gpu: cell_new(false), languages: cell_new(["en-US"]), pip: cell_new(false), access: cell_new(none_access()), progress: cell_new(download.Progress { status: download.PENDING, done: 0i64, total: -1i64 }), ids: cell_new(42i64), focus: cell_new(true), parent: cell_new(""), media: cell_new("") }
+  Log { voice: cell_new(false), urls: cell_new(none), calls: cell_new(none), files: cell_new(none), decoders: cell_new(["video/avc", "audio/mp4a-latm"]), sound: cell_new(true), gpu: cell_new(false), languages: cell_new(["en-US"]), pip: cell_new(false), access: cell_new(none_access()), progress: cell_new(download.Progress { status: download.Pending, done: 0i64, total: -1i64 }), ids: cell_new(42i64), focus: cell_new(true), parent: cell_new(""), media: cell_new("") }
 }
 
 function note(c: Cell[string[]], s: string): () {
@@ -392,7 +393,7 @@ function fake(log: Log, now: i64, f: draw.Frame): control.Device {
     pip: (on: bool): () => note(log.calls, "pip " + on.to_string()),
     turn: (on: bool): () => note(log.calls, "turn " + on.to_string()),
     in_pip: (): bool => log.pip.get(),
-    watch_next: (key: string, title: string, kind: i32, at: i64, length: i64, poster: string): () => note(log.calls, "watch next " + key + " " + title + " kind=" + kind.to_string() + " at=" + at.to_string() + " poster=" + poster),
+    watch_next: (key: string, title: string, kind: watchnext.Kind, at: i64, length: i64, poster: string): () => note(log.calls, "watch next " + key + " " + title + " kind=" + (if kind == watchnext.Movie { "movie" } else { "other" }) + " at=" + at.to_string() + " poster=" + poster),
     watch_next_drop: (key: string): () => note(log.calls, "watch next drop " + key),
     channel: (cards: control.Card[]): () => note(log.calls, "channel " + cards.map((c: control.Card): string => c.key + ":" + c.kind + ":" + c.title + ":" + c.poster).join(" ")),
     access: (items: android.AccessItem[]): () => log.access.set(items),
@@ -1462,7 +1463,7 @@ function test_watch_next(): test.TestOutcome {
   defer free_frame(f);
   let playing = video_drawn(log, f);
   let back = tap(tap(playing, log, 400i64, f, "overlay"), log, 500i64, f, "back");
-  if !has_call(log, "watch next 501 Inception kind=0 at=") || !has_call(log, "poster=https://up.example:32400/photo/:/transcode?") {
+  if !has_call(log, "watch next 501 Inception kind=movie at=") || !has_call(log, "poster=https://up.example:32400/photo/:/transcode?") {
     return test.fail("a video that stopped part of the way is not on Watch Next: " + log.calls.get().join(" | "));
   }
   let again = settle(at(tap(back, log, 600i64, f, "play"), log, 700i64, f, android.Posted(19, 0 as usize)), log, 700i64, f);
@@ -1577,12 +1578,12 @@ function test_downloads(): test.TestOutcome {
   if control.timeout(asked, 1700i64) > 1000 {
     return test.fail("no wake-up for the progress");
   }
-  log.progress.set(download.Progress { status: download.RUNNING, done: 500i64, total: 1000i64 });
+  log.progress.set(download.Progress { status: download.Running, done: 500i64, total: 1000i64 });
   let running = hold(at(asked, log, 3000i64, f, android.Tick), log, 3100i64, f, film);
   if !says(running, "Stop download (50%)") {
     return test.fail("no progress in the menu");
   }
-  log.progress.set(download.Progress { status: download.DONE, done: 1000i64, total: 1000i64 });
+  log.progress.set(download.Progress { status: download.Done, done: 1000i64, total: 1000i64 });
   let done = at(tap(running, log, 3800i64, f, "menu:close"), log, 5000i64, f, android.Tick);
   let rows = control.view(done).hubs;
   let last = rows[rows.len() - 1];
@@ -1649,7 +1650,7 @@ function test_downloaded_tracks(): test.TestOutcome {
   if file_of(log, "/data/download-501-33.sub").len() == 0 {
     return test.fail("the download did not keep the text of its subtitle");
   }
-  log.progress.set(download.Progress { status: download.DONE, done: 1000i64, total: 1000i64 });
+  log.progress.set(download.Progress { status: download.Done, done: 1000i64, total: 1000i64 });
   let done = at(saved, log, 5000i64, f, android.Tick);
   let done_poster = poster_of(done, "501");
   let played = tap(hold(done, log, 5100i64, f, done_poster), log, 5800i64, f, "menu:play");
@@ -1716,7 +1717,7 @@ function test_download_all_and_the_screen(): test.TestOutcome {
   if list.screen != ui.DOWNLOADS || !says(list, "Waiting") || !says(list, "S1 E1 · Pilot") || !says(list, "2010") || node(list, "unsave:1").is_none() || node(list, "hub:0:0").is_some() {
     return test.fail("the rows of the downloads that are not done: " + list.nodes.map((n: scene.Node): string => n.say).filter((t: string): bool => t.len() > 0).join(" | "));
   }
-  log.progress.set(download.Progress { status: download.DONE, done: 1000i64, total: 1000i64 });
+  log.progress.set(download.Progress { status: download.Done, done: 1000i64, total: 1000i64 });
   let ticked = at(list, log, 5000i64, f, android.Tick);
   let counted = settle(tap(tap(ticked, log, 5010i64, f, "back"), log, 5020i64, f, "tab:3"), log, 5030i64, f);
   if !says(counted, "2 of 2 done") {

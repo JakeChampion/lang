@@ -66,9 +66,9 @@ function main(): i32 {
         Err(e) => { return 1; },
         Ok(s) => { if (s != "hello") { return 1; } }
     }
-    match (remove_file(d + "/a.txt")) { Err(e) => { return 1; }, Ok(_) => {} }
+    match (filesystem.remove(d + "/a.txt")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (read_file(d + "/a.txt")) { Ok(s) => { return 1; }, Err(e) => {} }
-    match (remove_file(d + "/a.txt")) { Ok(_) => { return 1; }, Err(e) => {} }
+    match (filesystem.remove(d + "/a.txt")) { Ok(_) => { return 1; }, Err(e) => {} }
     return 0;
 }`)
 	checkDeclares(t, printed,

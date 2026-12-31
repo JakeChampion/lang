@@ -1307,3 +1307,31 @@ pub function import_qualifier(im: Import): string {
   }
   slice_unchecked(p, start, p.len()).to_owned()
 }
+
+pub function import_paths(mod: Module): string[] {
+  let out: string[] = [];
+  for im in mod.imports {
+    out = out.append(im.path);
+  }
+  out
+}
+
+pub function param_names(params: ParamDecl[]): string[] {
+  let out: string[] = [];
+  for p in params {
+    out = out.append(p.name);
+  }
+  out
+}
+
+// A pattern that is a name and no more: it has no payload and no fields.
+pub function is_name_pattern(pv: PatVariant): bool {
+  pv.binding.len() == 0 && !pv.record_syntax && pv.lit_cond.is_none() && pv.elems.len() == 0
+}
+
+pub function decl_key(fd: FuncDecl): string {
+  if fd.receiver_type.len() == 0 {
+    return fd.name;
+  }
+  typeref.receiver_base(fd.receiver_type) + "." + fd.name
+}

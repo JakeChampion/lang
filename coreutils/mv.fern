@@ -382,7 +382,7 @@ function clear_target(dest: string): Option[string] {
       }
     }
   }
-  match remove_file(dest) {
+  match filesystem.remove(dest) {
     Ok(_) => {
       return None;
     },
@@ -433,7 +433,7 @@ function drop_source(cfg: Cfg, path: string, o: io_buffered.BufWriter): MoveOut 
       }
     }
   }
-  match remove_file(path) {
+  match filesystem.remove(path) {
     Ok(_) => {
       return removed_line(cfg, path, false, w);
     },

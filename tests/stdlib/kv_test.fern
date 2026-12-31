@@ -71,7 +71,7 @@ function files(): test.TestOutcome {
   let Ok(again) = kv.open(path) else {
     return test.fail("open after the second save");
   };
-  let _ = remove_dir_all(dir);
+  let _ = filesystem.remove_tree(dir);
   if tmp_left {
     return test.fail("save left the temporary file");
   }
@@ -86,7 +86,7 @@ function bad_file(): test.TestOutcome {
   let _ = write_file(path, "not a store\n");
   let got = kv.open(path);
   let saved = kv.empty(dir + "/no/such/dir/settings.kv").save();
-  let _ = remove_dir_all(dir);
+  let _ = filesystem.remove_tree(dir);
   match got {
     Err(kv.Corrupt(1)) => {},
     _ => {

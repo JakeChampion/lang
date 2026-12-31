@@ -13,6 +13,7 @@ import "./devices";
 import "./dma";
 import "./rtc";
 import "./save";
+import "./spin";
 import "./state";
 import "./waits";
 
@@ -114,9 +115,11 @@ pub function press(m: Machine, keys: i32): () {
 // The processor takes an interrupt that the program lets through. A
 // request for an interrupt also ends the wait of the processor.
 function interrupts(g: state.Gba): () {
-  if (state.io(g, 0x200) & state.io(g, 0x202) & 0x3FFF) == 0 {
+  let both = state.word(g, state.IO + 0x200);
+  if (both & both >> 16 & 0x3FFF) == 0 {
     return;
   }
+  spin.changed(g);
   state.set(g, state.HALTED, 0);
   if (state.io(g, 0x208) & 1) != 0 && (state.get(g, state.CPSR) & arm.NO_IRQ) == 0 {
     arm.interrupt(g);
@@ -148,9 +151,13 @@ function paid(g: state.Gba): i32 {
 // of the processor to the next change of a timer or of the display, the
 // time of a call of the system, or one instruction. The result is the
 // cycles that it took.
-function step(g: state.Gba): i32 {
+function step(g: state.Gba, most: i32): i32 {
+  if (state.get(g, state.COPY_REQUESTS) | state.get(g, state.HALTED) | state.get(g, state.OWED) | spin.jumped(g)) == 0 {
+    return cpu.step(g);
+  }
   let cycles = 0;
   if state.get(g, state.COPY_REQUESTS) != 0 {
+    spin.changed(g);
     cycles = dma.run(g);
   }
   if cycles == 0 && state.get(g, state.HALTED) != 0 {
@@ -158,6 +165,9 @@ function step(g: state.Gba): i32 {
   }
   if cycles == 0 {
     cycles = paid(g);
+  }
+  if cycles == 0 && spin.jumped(g) != 0 {
+    cycles = spin.skipped(g, most);
   }
   if cycles == 0 { cpu.step(g) } else { cycles }
 }
@@ -167,8 +177,9 @@ function step(g: state.Gba): i32 {
 pub function run(m: Machine, cycles: i32): i32 {
   let g = m.g;
   let spent = 0;
+  spin.changed(g);
   while spent < cycles {
-    let took = step(g);
+    let took = step(g, cycles - spent);
     spent += took;
     state.set(g, state.LAG, state.get(g, state.LAG) + took);
     if state.get(g, state.LAG) >= state.get(g, state.UNTIL) {
@@ -294,6 +305,8 @@ pub function resume(m: Machine, bytes: [u8]): bool {
   let block = audio.block(m.g);
   state.put(m.g, 0, head);
   audio.resume(m.g, block, bytes[state.ROM:bytes.len()]);
+  // A state of an older version does not have each of the cycles.
+  waits.set(m.g);
   save.changed(m.g);
   part(m);
   true

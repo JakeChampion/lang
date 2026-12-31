@@ -219,7 +219,7 @@ function write_text(path: string, text: string): () {
 }
 
 function remove_text(path: string): () {
-  let removed = remove_file(path);
+  let removed = filesystem.remove(path);
 }
 
 // Sends one request. It runs in a worker, so it can wait for the network.
@@ -582,7 +582,7 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
     pip: (on: bool): () => pip(ctx, playing(ps), on),
     turn: (on: bool): () => turn(ctx, playing(ps), on),
     in_pip: (): bool => android.in_pip(ctx),
-    watch_next: (key: string, title: string, kind: i32, at: i64, length: i64, poster: string): () => watch_next(ctx, key, title, kind, at, length, poster),
+    watch_next: (key: string, title: string, kind: watchnext.Kind, at: i64, length: i64, poster: string): () => watch_next(ctx, key, title, kind, at, length, poster),
     watch_next_drop: (key: string): () => watchnext.drop(ctx, key),
     channel: (cards: control.Card[]): () => fill_channel(ctx, android.data_dir(ctx) + "/channel", cards),
     access: (items: android.AccessItem[]): () => access.publish(ctx, items),
@@ -658,7 +658,7 @@ function swap(ctx: usize, ps: Players): () {
 
 // Puts the video on the Watch Next row of Android TV. On a phone there is
 // no such row, and this changes nothing.
-function watch_next(ctx: usize, key: string, title: string, kind: i32, at: i64, length: i64, poster: string): () {
+function watch_next(ctx: usize, key: string, title: string, kind: watchnext.Kind, at: i64, length: i64, poster: string): () {
   let link = watchnext.app_link(ctx, "play", key);
   if watchnext.keep(ctx, watchnext.Program { id: key, title: title, kind: kind, position_ms: at, duration_ms: length, poster: poster, link: link }) {
     log.info("plex: published Watch Next");
@@ -688,26 +688,26 @@ function fill_channel(ctx: usize, path: string, cards: control.Card[]): () {
 }
 
 // The kind of a program of the channel for the kind of a Plex item.
-function program_kind(kind: string): i32 {
+function program_kind(kind: string): watchnext.Kind {
   if kind == "show" {
-    return watchnext.SERIES;
+    return watchnext.Series;
   }
   if kind == "season" {
-    return watchnext.SEASON;
+    return watchnext.Season;
   }
   if kind == "episode" {
-    return watchnext.EPISODE;
+    return watchnext.Episode;
   }
   if kind == "track" {
-    return watchnext.TRACK;
+    return watchnext.Track;
   }
   if kind == "album" {
-    return watchnext.ALBUM;
+    return watchnext.Album;
   }
   if kind == "artist" {
-    return watchnext.ARTIST;
+    return watchnext.Artist;
   }
-  watchnext.MOVIE
+  watchnext.Movie
 }
 
 // Keeps the screen in the shape of the video: landscape for a wide one,
