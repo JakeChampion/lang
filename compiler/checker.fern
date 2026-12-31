@@ -3061,6 +3061,9 @@ pub struct MethodTable {
   bases: string[],
   takers: util.NameIndex,
   taker_of: i32[],
+  // The simple name of each method of an impl after the first of one trait
+  // for one type.
+  later: util.NameIndex,
 }
 
 function method_table(methods: MethodSig[]): MethodTable {
@@ -3074,7 +3077,11 @@ function method_table(methods: MethodSig[]): MethodTable {
   }
   let takers: string[] = [];
   let taker_of: i32[] = [];
+  let later: string[] = [];
   for k in 0..methods.len() {
+    if of_later_impl(methods[k]) {
+      later = later.append(simple[k]);
+    }
     takers = takers.append(taker_key(simple[k], methods[k].receiver_type));
     taker_of = taker_of.append(k);
     if bases[k] != methods[k].receiver_type {
@@ -3082,7 +3089,13 @@ function method_table(methods: MethodSig[]): MethodTable {
       taker_of = taker_of.append(k);
     }
   }
-  MethodTable { methods: methods, names: util.name_index(names), simple: util.name_index(simple), bases: bases, takers: util.name_index(takers), taker_of: taker_of }
+  MethodTable { methods: methods, names: util.name_index(names), simple: util.name_index(simple), bases: bases, takers: util.name_index(takers), taker_of: taker_of, later: util.name_index(later) }
+}
+
+// True for a method of an impl after the first of one trait for one type. The
+// parser gives such a method a name that has the type arguments of the trait.
+function of_later_impl(m: MethodSig): bool {
+  m.impl_trait.len() > 0 && m.name.starts_with(m.impl_trait + "$")
 }
 
 function taker_key(simple: string, receiver: string): string {
@@ -3128,6 +3141,77 @@ function trait_req_visible(tr: ast.TraitReq, from: string): bool {
   tr.module.len() == 0 || tr.module == from || util.has_str(tr.visible_from, from)
 }
 
+struct ImplChoice { several: bool, accepted: MethodSig[] }
+
+// The impls whose method `fa.field` takes the arguments of the call `c` on
+// `recv`, when the type implements one trait more than once with different
+// type arguments. `several` is false when it does not.
+function (s: Scope) method_impl_choice(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: typeinfo.Type, recv_name: string): ImplChoice {
+  let accepted: MethodSig[] = [];
+  let simple = last_name_segment(fa.field);
+  if !s.methods.later.has(simple) || util.index_of_sub(fa.field, "$") >= 0 {
+    return ImplChoice { several: false, accepted: accepted };
+  }
+  // A call `x.Trait.m()` names the trait, and only its impls can take the call.
+  let named = if simple.len() < fa.field.len() { slice_unchecked(fa.field, 0, fa.field.len() - simple.len() - 1).to_owned() } else { "" };
+  let cands = s.trait_providers(simple, recv_name);
+  let tr = "";
+  for m in cands {
+    if of_later_impl(m) && (named.len() == 0 || last_name_segment(m.impl_trait) == last_name_segment(named)) {
+      tr = m.impl_trait;
+    }
+  }
+  if tr.len() == 0 {
+    return ImplChoice { several: false, accepted: accepted };
+  }
+  for m in cands {
+    if m.impl_trait == tr && method_takes_args(c, m, recv, s) {
+      accepted = accepted.append(m);
+    }
+  }
+  ImplChoice { several: true, accepted: accepted }
+}
+
+function method_takes_args(c: ast.ExprCall, m: MethodSig, recv: typeinfo.Type, s: Scope): bool {
+  if m.param_types.len() != c.args.len() {
+    return false;
+  }
+  let rmb = method_binding(c, m, recv, s);
+  for mi in 0..c.args.len() {
+    if method_arg_refused(c, mi, m, rmb, s) {
+      return false;
+    }
+  }
+  true
+}
+
+// The call `c` with the method name of the impl that its arguments select,
+// when that impl is not the first of its trait for the type of the receiver.
+pub function (s: Scope) impl_selected_call(c: ast.ExprCall): ast.ExprCall {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return c;
+  };
+  if !s.methods.later.has(last_name_segment(fa.field)) {
+    return c;
+  }
+  let recv = member_type(check_expr(fa.obj, s));
+  let recv_name = "";
+  if let typeinfo.TypeStruct(sn) = recv {
+    recv_name = sn.name;
+  }
+  if let typeinfo.TypeUnion(un) = recv {
+    recv_name = un.name;
+  }
+  if recv_name.len() == 0 {
+    return c;
+  }
+  let choice = s.method_impl_choice(c, fa, recv, recv_name);
+  if choice.accepted.len() != 1 || !of_later_impl(choice.accepted[0]) {
+    return c;
+  }
+  ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, field: choice.accepted[0].name }) }
+}
+
 // A trait that gives a method or an associated function to a type, and its
 // text in a diagnostic.
 struct Provider { trait_name: string, shown: string }
@@ -3136,7 +3220,7 @@ function provider(trait_name: string, file: string, line: i32, col: i32): Provid
   Provider { trait_name: trait_name, shown: "trait " + util.demangle(trait_name) + " (declared at " + file + util.i32_to_string(util.pos_line(line)) + ":" + util.i32_to_string(col) + ")" }
 }
 
-function ambiguous_call_diags(fa: ast.ExprFieldAccess, recv: typeinfo.Type, s: Scope): util.Diag[] {
+function ambiguous_call_diags(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: typeinfo.Type, s: Scope): util.Diag[] {
   if util.index_of_sub(fa.field, ".") >= 0 {
     return [];
   }
@@ -3145,6 +3229,10 @@ function ambiguous_call_diags(fa: ast.ExprFieldAccess, recv: typeinfo.Type, s: S
     return [];
   }
   let declared = if ns == "Array" || ns == "slice" { s.array_trait_providers(fa.field, ns == "slice") } else { s.trait_providers(fa.field, ns) };
+  let choice = s.method_impl_choice(c, fa, member_type(recv), ns);
+  if choice.several && choice.accepted.len() < 2 {
+    declared = declared.filter((m: MethodSig): bool => !of_later_impl(m));
+  }
   ambiguity_diags(fa, ns, declared.map((m: MethodSig): Provider => provider(m.impl_trait, m.file, m.line, m.col)), s)
 }
 
@@ -7032,7 +7120,7 @@ function check_call_expr(c: ast.ExprCall, s: Scope): typeinfo.Type {
 // call_type_at is the type of the call c where the destination has the type
 // dest. The destination can give a type parameter that the call leaves open.
 function call_type_at(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
-  bounded_type(call_result_type(c, dest, s))
+  bounded_type(call_result_type(s.impl_selected_call(c), dest, s))
 }
 
 const OPEN_CALL: string = "open call";
@@ -9306,24 +9394,23 @@ function bound_arg_diags(sig: FuncSig, c: ast.ExprCall, bn: string[], bt: typein
 
 function bound_entry_diag(sig: FuncSig, tp: string, at: typeinfo.Type, bref: typeref.TypeRef, bn: string[], bt: typeinfo.Type[], c: ast.ExprCall, s: Scope): util.Diag[] {
   let none: util.Diag[] = [];
-  let iargs = impl_trait_args(bref, sig.module, at, s);
-  if iargs.len() == 0 || iargs.len() != bref.args.len() {
+  let sets = impl_trait_arg_sets(bref, sig.module, at, s);
+  if sets.len() == 0 || sets[0].len() != bref.args.len() {
     return none;
   }
+  let iargs = sets[0];
   let want: typeinfo.Type[] = [];
-  let clash = false;
   for k in 0..iargs.len() {
     let w = type_from_ref_subst(bref.args[k], bn, bt, s.type_names());
     if type_contains_unknown(w) {
       return none;
     }
-    if !type_eq(w, iargs[k]) {
-      clash = true;
-    }
     want = want.append(w);
   }
-  if !clash {
-    return none;
+  for set in sets {
+    if type_args_agree(set, want) {
+      return none;
+    }
   }
   let tr = bound_trait_display(bref.base, sig.module, s.trait_reqs);
   [dg_at("E021", "type argument " + tp + " = " + util.demangle(type_label(at)) + " implements " + tr + trait_args_label(iargs) + " but the bound requires " + tr + trait_args_label(want) + " (in " + util.demangle(sig.name) + ")", c.line, c.col)]
@@ -9502,10 +9589,11 @@ function bounds_bindings(tparams: string[], bounds: string[], module: string, s:
       if bounds[i].len() > 0 && bi >= 0 {
         for entry in typeref.split_plus_bounds(bounds[i]) {
           let bref = typeref.parse_type_ref(entry);
-          let iargs = impl_trait_args(bref, module, ts[bi], s);
-          if iargs.len() == bref.args.len() {
-            for k in 0..iargs.len() {
-              let (n2, t2) = gc_bind_param(bref.args[k], iargs[k], tparams, s.type_names(), ns, ts);
+          let sets = impl_trait_arg_sets(bref, module, ts[bi], s);
+          // Two impls of the trait do not tell which type arguments the call has.
+          if sets.len() == 1 && sets[0].len() == bref.args.len() {
+            for k in 0..sets[0].len() {
+              let (n2, t2) = gc_bind_param(bref.args[k], sets[0][k], tparams, s.type_names(), ns, ts);
               ns = n2;
               ts = t2;
             }
@@ -9518,30 +9606,37 @@ function bounds_bindings(tparams: string[], bounds: string[], module: string, s:
   (ns, ts)
 }
 
-function impl_trait_args(bound: typeref.TypeRef, module: string, at: typeinfo.Type, s: Scope): typeinfo.Type[] {
-  let none: typeinfo.Type[] = [];
+// The type arguments of each impl of the trait of `bound` for the type `at`. A
+// type can implement one trait more than once with different type arguments.
+function impl_trait_arg_sets(bound: typeref.TypeRef, module: string, at: typeinfo.Type, s: Scope): typeinfo.Type[][] {
+  let sets: typeinfo.Type[][] = [];
   if bound.args.len() == 0 || type_contains_unknown(at) {
-    return none;
+    return sets;
   }
   if let typeinfo.TypeDyn(d) = at {
-    return dyn_trait_args(bound, d.traits, s);
+    let dargs = dyn_trait_args(bound, d.traits, s);
+    if dargs.len() > 0 {
+      sets = sets.append(dargs);
+    }
+    return sets;
   }
   let base = receiver_namespace(util.base_type_name(type_label(at)));
   for imp in s.impls.list {
     if bound_names_trait(bound.base, module, imp.trait_name, imp.trait_module) && impl_receiver(imp) == base {
       let (in_, it_) = gc_bind_param(typeref.parse_type_ref(imp.impl_type), at, imp.all_type_params, s.type_names(), [], []);
       let out: typeinfo.Type[] = [];
+      let known = true;
       for targ in typeref.parse_type_ref(imp.trait_ref).args {
         let ty = type_from_ref_subst(targ, in_, it_, s.type_names());
-        if type_contains_unknown(ty) {
-          return none;
-        }
+        known = known && !type_contains_unknown(ty);
         out = out.append(ty);
       }
-      return out;
+      if known && out.len() > 0 {
+        sets = sets.append(out);
+      }
     }
   }
-  none
+  sets
 }
 
 function dyn_trait_args(bound: typeref.TypeRef, traits: string, s: Scope): typeinfo.Type[] {
@@ -22008,7 +22103,8 @@ function array_builtin_arity(method: string, view: bool): i32 {
   -1
 }
 
-function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest: typeinfo.Type): util.Diag[] {
+function call_diags_call(c0: ast.ExprCall, s: Scope, result: typeinfo.Type, dest: typeinfo.Type): util.Diag[] {
+  let c = s.impl_selected_call(c0);
   let out: util.Diag[] = [];
   if callee_too_large(c, s) {
     return out;
@@ -22336,7 +22432,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       return util.append_diags(out, fault);
     }
   }
-  out = util.append_diags(out, ambiguous_call_diags(mfa, recv, s));
+  out = util.append_diags(out, ambiguous_call_diags(c, mfa, recv, s));
   match member_type(recv) {
     typeinfo.TypeTuple(tup) => {
       if tuple_element_field(recv, mfa.field) {
@@ -51604,7 +51700,7 @@ function annotate_call(c: ast.ExprCall, joined: typeinfo.Type, s: Scope): Typed 
   if is_unknown(ct) && !is_unknown(joined) {
     ct = joined;
   }
-  let callee = annotate_earlier_entries(c, joined, s).unwrap_or_else(() => annotate_callee(c, ct, s));
+  let callee = annotate_earlier_entries(c, joined, s).unwrap_or_else(() => annotate_callee(s.impl_selected_call(c), ct, s));
   let call = ast.ExprCall(ast.ExprCall { callee: callee, args: nargs, line: c.line, col: c.col, type_args: stamped_type_args(c, s), ty: type_to_irtag(ct) });
   if ast.is_value_block(c) && generic_call_value(e, s) || open_call_receiver(c, s) {
     call = stamped_at_dest(call, ct, s);
