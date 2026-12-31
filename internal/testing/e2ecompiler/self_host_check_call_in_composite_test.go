@@ -77,3 +77,18 @@ func TestSelfHostCheckCallPartInCompositeLocalAgreesWithGo(t *testing.T) {
 		"let a = Box { v: ident((2.5, 1)).0 }; let r = a.v + f;",
 	})
 }
+
+// A wide literal in the receiver of a method call gives its width to the
+// method before the call reads its type arguments.
+func TestSelfHostCheckWideReceiverAgreesWithGo(t *testing.T) {
+	before := "import \"std/option\";\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function last[T](a: T, b: T): T {\n  return b;\n}\n" +
+		"function main(): i32 {\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"print(Some(Some(5000000000)).unwrap_or(None).unwrap_or(2));",
+		"print(ident(Some(Some(5000000000))).unwrap_or(None).unwrap_or(2));",
+		"print(last(None, Some(5000000000)).unwrap_or(2));",
+		"print(ident(Some([5000000000])).unwrap_or([1])[0] + 1);",
+	})
+}
