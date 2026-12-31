@@ -285,12 +285,12 @@ function cached_all(dir: string, rs: plex.Request[]): plex.Reply[] {
 }
 
 function window_size(window: usize): (i32, i32) {
-  let w = android.Window { ptr: window };
+  let w = unsafe { android.window_from_raw(window) };
   (w.width(), w.height())
 }
 
 function lock(window: usize): draw.Frame {
-  let w = android.Window { ptr: window };
+  let w = unsafe { android.window_from_raw(window) };
   w.lock()
 }
 
@@ -368,7 +368,7 @@ function present(ctx: usize, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window
   if !painter.attached(g.painter) {
     return false;
   }
-  let w = android.Window { ptr: window };
+  let w = unsafe { android.window_from_raw(window) };
   let ww = w.width();
   let wh = w.height();
   let passes = [scene.Pass { nodes: nodes, dy: 0, alpha: 1.0 }];
@@ -396,7 +396,7 @@ function present(ctx: usize, p: exoplayer.Player, gpu: Cell[Option[Gpu]], window
   let tex = g.texture;
   let under = (c: gl.Canvas): () => {
     if held {
-      c.draw_external(tex, matrix, gl.fit(vw, vh, gl.Part { x: 0, y: 0, w: c.width, h: c.height }));
+      c.draw_external(tex, matrix, gl.fit(vw, vh, gl.Part { x: 0, y: 0, w: c.width(), h: c.height() }));
     }
   };
   let pt = painter.present_over(painter.with_size(g.painter, ww, wh), passes, draw.rgb(0, 0, 0), under);
@@ -435,7 +435,7 @@ function show_video(ctx: usize, p: exoplayer.Player, has: bool, gpu: Cell[Option
     gpu.set(Some(Gpu { ...g, painter: painter.detach(g.painter) }));
   }
   log.warn("plex: no video texture, so the video fills the window");
-  exoplayer.show(ctx, p, android.Window { ptr: window })
+  exoplayer.show(ctx, p, unsafe { android.window_from_raw(window) })
 }
 
 // Pauses the video. On a texture the player keeps its surface: a player
@@ -563,7 +563,7 @@ function device(rec: Option[speech.Recognizer], ctx: usize, ps: Players, gpu: Ce
     image_cues: (): ui.Picture[] => exoplayer.image_cues(ctx, playing(ps)).map((c: exoplayer.ImageCue): ui.Picture => ui.Picture { image: c.image, key: "", x: c.x, y: c.y, w: c.width, h: c.height }),
     video_size: (): (i32, i32) => exoplayer.video_size(ctx, playing(ps)),
     frame_rate: (window: usize, fps: f32): () => {
-      if window != 0 as usize && !exoplayer.match_frame_rate(ctx, android.Window { ptr: window }, fps) {
+      if window != 0 as usize && !exoplayer.match_frame_rate(ctx, unsafe { android.window_from_raw(window) }, fps) {
         log.info("plex: the display took no frame rate");
       }
     },

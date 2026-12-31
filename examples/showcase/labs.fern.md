@@ -233,18 +233,18 @@ pub function socket(state: State, application: string, req: HttpRequest): Result
     open: (connection: websocket.Conn): () => {},
     message: (connection: websocket.Conn, message: websocket.Message): () => {
       let Text(text) = message else {
-        connection.close(1003, "Send JSON commands.");
+        connection.close(websocket.UnsupportedData, "Send JSON commands.");
         return;
       };
       let Ok(input) = Command.from_json(text) else {
-        connection.close(1008, "Invalid command.");
+        connection.close(websocket.PolicyViolation, "Invalid command.");
         return;
       };
       let now = clock.monotonic_nanos();
       let refill = (now - last.get()) / 5000000;
       let available = (credits.get() + refill).min(32i64);
       if input.seq <= sequence.get() || available <= 0 || input.path.len() > 16384 || input.body.len() > 16384 {
-        connection.close(1008, "Command exceeds this connection limit.");
+        connection.close(websocket.PolicyViolation, "Command exceeds this connection limit.");
         return;
       }
       sequence.set(input.seq);
@@ -256,7 +256,7 @@ pub function socket(state: State, application: string, req: HttpRequest): Result
       let request = http.request(method, input.path).with_json(input.body);
       let prefix = f"/{application}/";
       if !common.path(request).starts_with(prefix) || common.query(request, "room", "commons") != name {
-        connection.close(1008, "Command belongs to another application or room.");
+        connection.close(websocket.PolicyViolation, "Command belongs to another application or room.");
         return;
       }
       state.inputs.set(state.inputs.get() + 1);
@@ -265,11 +265,11 @@ pub function socket(state: State, application: string, req: HttpRequest): Result
       let response = if input.post == mutates { http.respond(handle(state, application, action, request)) } else { http.text(405, "Use the operation method.") };
       let reply = Reply { seq: input.seq, status: response.status, body: response.body_text_lossy() };
       if let websocket.Dropped = connection.send_text(reply.to_json()) {
-        connection.close(1013, "Command receiver is too slow.");
+        connection.close(websocket.TryAgainLater, "Command receiver is too slow.");
       }
     },
     drain: (connection: websocket.Conn): () => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): () => state.connections.set(state.connections.get() - 1),
+    close: (connection: websocket.Conn, code: websocket.CloseCode, reason: string): () => state.connections.set(state.connections.get() - 1),
   };
   state.connections.set(state.connections.get() + 1);
   let options = websocket.Options { ...websocket.options(), max_message: 65536, backpressure: 16777216, max_backpressure: 33554432 };

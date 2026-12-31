@@ -1,0 +1,122 @@
+// A read of a literal, such as `[2, 3][0]`, takes the float beside it in a
+// struct literal, an array literal, or the arguments of a generic call.
+struct Two[T] { a: T, b: T }
+
+struct Box[T] { v: T }
+
+function pick[T](a: T, b: T): T {
+  a
+}
+
+function above(n: i32, low: i32): bool {
+  n > low
+}
+
+function half32(x: f32): f32 {
+  x / 2.0
+}
+
+function main(): i32 {
+  let on = above(2, 1);
+  let ok = 0;
+  let index = Two { a: [3, 2][0], b: 2.5 };
+  if index.a / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let second = Two { a: 2.5, b: [3, 2][0] };
+  if second.b / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let part = Two { a: (3, 2).0, b: 2.5 };
+  if part.a / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let field = Two { a: Box { v: 3 }.v, b: 2.5 };
+  if field.a / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let sum = Two { a: [3, 2][0] + 2, b: 2.5 };
+  if sum.a / 2.0 == 2.5 {
+    ok += 1;
+  }
+  let block = Two { a: if on { [3, 2][0] } else { 4 }, b: 2.5 };
+  if block.a / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let inner = Two { a: { let at = 0; [3, 2][at] }, b: 2.5 };
+  if inner.a / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let q = 2.5;
+  let local = Two { a: [3, 2][0], b: q };
+  if local.a / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let f: f32 = 2.5;
+  let narrow = Two { a: [3, 2][0], b: f };
+  if half32(narrow.a) == 1.5 {
+    ok += 1;
+  }
+  let pairs = Two { a: (3, 1), b: (2.5, 1) };
+  if pairs.a.0 / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let parts = Two { a: (if on { [3, 2][0] } else { 4 }, 1), b: (2.5, 1) };
+  if parts.a.0 / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let nested = Two { a: [(4, 3)][0].1, b: 2.5 };
+  if nested.a / 2.0 == 1.5 {
+    ok += 1;
+  }
+  if (Two { a: (3, 2).0, b: 2.5 }.a / 2.0 == 1.5) {
+    ok += 1;
+  }
+  let arrays = Two { a: [[3, 2][0]], b: [2.5] };
+  if arrays.a[0] / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let items = [[3, 2][0], 2.5];
+  if items[0] / 2.0 == 1.5 {
+    ok += 1;
+  }
+  if pick([3, 2][0] + 2, 2.5) / 2.0 == 2.5 {
+    ok += 1;
+  }
+  if pick(if on { [3, 2][0] } else { 4 }, 2.5) / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let u: u8 = 4;
+  let byte = Two { a: (3, 1), b: (u, 1) };
+  let low: u8 = byte.a.0;
+  if low == 3 {
+    ok += 1;
+  }
+  let open = Two { a: 2.5, b: [3, 2][0] };
+  let later: f32 = open.b;
+  if half32(later) == 1.5 {
+    ok += 1;
+  }
+  let whole = Two { a: [3, 2][0], b: 4 };
+  if whole.a + 5000000000 == 5000000003 {
+    ok += 1;
+  }
+  let small = Two { a: [3, 2][0] + 1, b: 4 };
+  let tiny: u8 = small.b;
+  if tiny + small.a == 8 {
+    ok += 1;
+  }
+  let arms = if on { [3, 2][0] } else { 2.5 };
+  if arms / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let mixed = [if on { [3, 2][0] } else { 4 }, 2.5];
+  if mixed[0] / 2.0 == 1.5 {
+    ok += 1;
+  }
+  let declared: f64[] = [if on { [3, 2][0] } else { 4 }];
+  if declared[0] / 2.0 == 1.5 {
+    ok += 1;
+  }
+  ok + 18
+}

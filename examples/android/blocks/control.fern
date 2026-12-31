@@ -109,13 +109,13 @@ function event(own s: App, e: android.Event): App {
       return held(s);
     },
     android.WindowCreated(w) => {
-      return fitted(App { ...s, window: w.ptr });
+      return fitted(App { ...s, window: w.raw() });
     },
     android.WindowResized(w) => {
-      return fitted(App { ...s, window: w.ptr });
+      return fitted(App { ...s, window: w.raw() });
     },
     android.WindowRedraw(w) => {
-      return App { ...s, window: w.ptr, dirty: true };
+      return App { ...s, window: w.raw(), dirty: true };
     },
     android.WindowDestroyed(_) => {
       return App { ...s, window: 0 as usize };
@@ -359,7 +359,7 @@ function drawn(own s: App): App {
     return s;
   }
   let f = s.dev.lock(s.window);
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
   ui.render(f, view(s));

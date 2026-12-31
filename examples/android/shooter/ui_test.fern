@@ -17,13 +17,13 @@ const H: i32 = 2400;
 function frame(w: i32, h: i32): draw.Frame {
   unsafe {
     let bits = __alloc(w * h * 4);
-    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: bits, width: w, height: h, stride: w };
+    return unsafe { draw.frame_from_raw(0 as usize, 0 as usize, bits, w, h, w) };
   }
 }
 
 function free_frame(own f: draw.Frame): () {
   unsafe {
-    __free(f.bits, f.stride * f.height * 4);
+    __free(f.bits(), f.stride() * f.height() * 4);
   }
 }
 

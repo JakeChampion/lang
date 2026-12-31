@@ -619,13 +619,11 @@ pub function desugar_nested_arms(arms: ast.MatchArm[], depth: i32, tag: string):
   if !seen_nested {
     return arms;
   }
-  let fall: ast.Stmt[] = [];
-  let has_fall = false;
+  let fall: Option[ast.Stmt[]] = None;
   if arms.len() > 0 {
     let last = arms[arms.len() - 1];
     if pattern_is_wildcard(last.pattern) && last.guard.is_none() {
-      fall = last.body;
-      has_fall = true;
+      fall = Some(last.body);
     }
   }
   let out: ast.MatchArm[] = [];
@@ -651,7 +649,7 @@ pub function desugar_nested_arms(arms: ast.MatchArm[], depth: i32, tag: string):
           out = out.append(arms[c]);
         }
       } else {
-        out = out.append(build_merged_arm(vn, arms, i, j, fall, has_fall, depth, tag));
+        out = out.append(build_merged_arm(vn, arms, i, j, fall, depth, tag));
       }
       i = j;
     }
@@ -691,7 +689,7 @@ pub function tuple_elems_irrefutable(elems: ast.PatElem[]): bool {
   true
 }
 
-pub function build_merged_arm(vn: string, arms: ast.MatchArm[], lo: i32, hi: i32, fall: ast.Stmt[], has_fall: bool, depth: i32, tag: string): ast.MatchArm {
+pub function build_merged_arm(vn: string, arms: ast.MatchArm[], lo: i32, hi: i32, fall: Option[ast.Stmt[]], depth: i32, tag: string): ast.MatchArm {
   let gp_line = arms[lo].line;
   let gp_col = arms[lo].col;
   let tmp = "__nest_" + util.i32_to_string(gp_line) + "_" + util.i32_to_string(gp_col) + "_" + util.i32_to_string(depth) + tag;
@@ -714,8 +712,10 @@ pub function build_merged_arm(vn: string, arms: ast.MatchArm[], lo: i32, hi: i32
     let (fn_pat, fn_g) = fold_lit_cond(inner_pat, g.guard);
     inner = inner.append(ast.MatchArm { pattern: fn_pat, body: inner_body, line: g.line, col: g.col, guard: fn_g, alt_cont: false });
   }
-  if !has_inner_wild && has_fall {
-    inner = inner.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: fall, line: gp_line, col: gp_col, guard: None, alt_cont: false });
+  if !has_inner_wild {
+    if let Some(body) = fall {
+      inner = inner.append(ast.MatchArm { pattern: astbuild.p_wildcard(), body: body, line: gp_line, col: gp_col, guard: None, alt_cont: false });
+    }
   }
   if group_has_tuple(arms, lo, hi) {
     let tarms: ast.TupArm[] = [];
@@ -740,8 +740,10 @@ pub function build_merged_arm(vn: string, arms: ast.MatchArm[], lo: i32, hi: i32
         }
       }
     }
-    if !tuple_covers && has_fall {
-      tarms = tarms.append(ast.TupArm { is_wild: true, elems: [], at_binding: "", guard: None, body: fall, line: gp_line, col: gp_col, alt_cont: false });
+    if !tuple_covers {
+      if let Some(body) = fall {
+        tarms = tarms.append(ast.TupArm { is_wild: true, elems: [], at_binding: "", guard: None, body: body, line: gp_line, col: gp_col, alt_cont: false });
+      }
     }
     let tmatch = with_sugar_origin(build_tuple_match(astbuild.e_ident(tmp), tarms, gp_line, gp_col), ast.ProbeMatch, false);
     let t_no_extra: string[] = [];

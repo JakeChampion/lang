@@ -6,9 +6,9 @@ function name_of(e: android.Event): string {
   match ime.event(e) {
     Some(ime.Started(ed)) => "started " + ed.input_type.to_string() + " " + ed.options.to_string() + " " + ed.restarting.to_string(),
     Some(ime.Finished) => "finished",
-    Some(ime.SurfaceCreated(w)) => "surface " + (w.ptr as u64).to_string(),
-    Some(ime.SurfaceChanged(w, width, height)) => "changed " + (w.ptr as u64).to_string() + " " + width.to_string() + "x" + height.to_string(),
-    Some(ime.SurfaceDestroyed(w)) => "gone " + (w.ptr as u64).to_string(),
+    Some(ime.SurfaceCreated(w)) => "surface " + (w.raw() as u64).to_string(),
+    Some(ime.SurfaceChanged(w, width, height)) => "changed " + (w.raw() as u64).to_string() + " " + width.to_string() + "x" + height.to_string(),
+    Some(ime.SurfaceDestroyed(w)) => "gone " + (w.raw() as u64).to_string(),
     Some(ime.Touched(action, index, pointers)) => "touched " + action.to_string() + " " + index.to_string() + " " + pointers.len().to_string() + " " + pointers[pointers.len() - 1].id.to_string() + " " + (pointers[0].samples[0].x as i32).to_string(),
     Some(ime.Before(text)) => "before " + text,
     Some(ime.Destroyed) => "destroyed",
@@ -28,7 +28,7 @@ function carried(ev: ime.Event): string {
 }
 
 function the_events(): test.TestOutcome {
-  let w = android.Window { ptr: 4096 as usize };
+  let w = unsafe { android.window_from_raw(4096 as usize) };
   let finger = android.TouchPointer { id: 0, tool: 1, samples: [android.TouchSample { ns: 5i64, x: 12.0 as f32, y: 3.0 as f32 }] };
   let second = android.TouchPointer { id: 7, tool: 1, samples: [android.TouchSample { ns: 5i64, x: 40.0 as f32, y: 9.0 as f32 }] };
   let names = [

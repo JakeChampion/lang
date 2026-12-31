@@ -53,11 +53,13 @@ The numbers are instructions for each decode on x86-64, with the call and one us
 
 | Form | DNS header | QUIC first byte, version and length |
 | --- | --- | --- |
-| Shifts by hand | 83 | 59 |
-| `binary.u16_be_at` and `binary.u32_be_at` | 86 | 64 |
-| `binary.read_u16_be` and `binary.read_u32_be`, with `?` | 115 | 64 |
+| Shifts by hand | 83 | 51 |
+| `binary.u16_be_at` and `binary.u32_be_at` | 83 | 51 |
+| `binary.read_u16_be` and `binary.read_u32_be`, with `?` | 111 | 59 |
 
-The compiler already changes the shifts of adjacent bytes into one load. A bit pattern lowers to the same shifts, so the first row is its limit. The direct readers are three to five instructions from that limit.
+The compiler already changes the shifts of adjacent bytes into one load. A bit pattern lowers to the same shifts, so the first row is its limit. The direct readers are at that limit.
+
+The guard of the QUIC decoder is `d.len() < 6 || at > d.len() - 6`. The form `at + 6 > d.len()` keeps bounds checks, because the sum can wrap to a negative number ([ARRAY-BOUNDS.md](ARRAY-BOUNDS.md)).
 
 ## The decision
 

@@ -256,10 +256,10 @@ pub struct Shown { t: theme.Theme, m: board.Model, hints: string[], trail: i32[]
 // `trail` has the x and the y of each point of a swipe. `popup` has the
 // cells above the key that a finger is on.
 pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, m: board.Model, hints: string[], trail: i32[], popup: keys.Popup, below: i32): text.Cache {
-  f.fill(0, 0, f.width, f.height, t.back);
-  let h = f.height - below;
-  let strip = keys.strip(f.width, h);
-  let shape = m.shape(f.width, h);
+  f.fill(0, 0, f.width(), f.height(), t.back);
+  let h = f.height() - below;
+  let strip = keys.strip(f.width(), h);
+  let shape = m.shape(f.width(), h);
   let color = t.dim;
   if m.dictating() {
     color = t.live;
@@ -288,7 +288,7 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Th
       }
     }
   }
-  for b in m.buttons(f.width, h) {
+  for b in m.buttons(f.width(), h) {
     at = key(at, f, fs, t, b, m);
   }
   let dot = (h / 60).max(2);
@@ -363,23 +363,23 @@ function button(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, 
 // forgets them. `dialog` draws the question that the button opens.
 // `note` is a line for the top of the page, about the font for emoji.
 pub function page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, allowed: bool, model: string, learned: i32, note: string): text.Cache {
-  f.fill(0, 0, f.width, f.height, look.bg());
-  let row = page_row(f.height);
+  f.fill(0, 0, f.width(), f.height(), look.bg());
+  let row = page_row(f.height());
   let lines = page_lines(allowed, model);
-  let title = line_rect(f.width, f.height, 0);
+  let title = line_rect(f.width(), f.height(), 0);
   let at = line_in(c, f, fs, title, lines[0], fitted(fs, [lines[0]], title.h * 4 / 5, title.w), look.ink());
   let px = fitted(fs, lines.slice(1, lines.len()), row * 3 / 4, title.w);
   for k in 1..lines.len() {
     let color = if k == 1 && !allowed { look.red() } else { look.ink() };
-    at = line_in(at, f, fs, line_rect(f.width, f.height, k), lines[k], px, color);
+    at = line_in(at, f, fs, line_rect(f.width(), f.height(), k), lines[k], px, color);
   }
-  at = button(at, f, fs, settings_button(f.width, f.height), "Settings", look.ink());
+  at = button(at, f, fs, settings_button(f.width(), f.height()), "Settings", look.ink());
   at = list(at, f, fs);
   if learned > 0 {
-    at = button(at, f, fs, forget_rect(f.width, f.height), forget_line(learned), look.ink());
+    at = button(at, f, fs, forget_rect(f.width(), f.height()), forget_line(learned), look.ink());
   }
   if note.len() > 0 {
-    let top = look.Rect { x: f.width / 14, y: row / 2, w: f.width - f.width / 7, h: row };
+    let top = look.Rect { x: f.width() / 14, y: row / 2, w: f.width() - f.width() / 7, h: row };
     at = line_in(at, f, fs, top, sentence(note), fitted(fs, [note], row / 2, top.w), look.muted());
   }
   at
@@ -433,7 +433,7 @@ pub function features_rect(w: i32, h: i32): look.Rect {
 
 // Draws the list of the functions on the page.
 function list(own c: text.Cache, f: draw.Frame, fs: text.Fonts): text.Cache {
-  let r = features_rect(f.width, f.height);
+  let r = features_rect(f.width(), f.height());
   let lines = features();
   let row = r.h / lines.len();
   let px = fitted(fs, lines, row * 7 / 10, r.w);
@@ -486,9 +486,9 @@ pub const MODEL_QUESTION: string = "REMOVE THE SPEECH MODEL?";
 // name and size, its state, its licence, language and version, three
 // lines at most about a download or a test, and its buttons. The state of the model in use has the color of a value.
 pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, cards: models.Card[], hint: string): text.Cache {
-  f.fill(0, 0, f.width, f.height, look.bg());
-  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 20, w: f.width, h: f.height / 14 }, "Speech models", look.ink());
-  let first = models.card_rect(f.width, f.height, 0);
+  f.fill(0, 0, f.width(), f.height(), look.bg());
+  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height() / 20, w: f.width(), h: f.height() / 14 }, "Speech models", look.ink());
+  let first = models.card_rect(f.width(), f.height(), 0);
   let row = first.h / 4;
   let room = first.w - row;
   let heads: string[] = [];
@@ -501,7 +501,7 @@ pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, car
   let small = fitted(fs, notes, models.line_rect(first, 0).h * 9 / 10, room);
   for k in 0..cards.len() {
     let card = cards[k];
-    let r = models.card_rect(f.width, f.height, k);
+    let r = models.card_rect(f.width(), f.height(), k);
     f.round_rect(r.x, r.y, r.w, r.h, r.h / 10, look.surface());
     let top = look.Rect { x: r.x + row / 2, y: r.y + row / 6, w: room, h: row };
     at = line_in(at, f, fs, top, models.title(card), px, look.ink());
@@ -515,15 +515,15 @@ pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, car
     for n in 0..lines.len() {
       at = line_in(at, f, fs, models.line_rect(r, n), lines[n], small, look.muted());
     }
-    let (test, change) = models.card_buttons(f.width, f.height, k);
+    let (test, change) = models.card_buttons(f.width(), f.height(), k);
     if card.there {
       at = button(at, f, fs, test, "Test", look.ink());
     }
     at = button(at, f, fs, change, if card.there { "Remove" } else { "Get" }, look.ink());
   }
-  let last = models.card_rect(f.width, f.height, cards.len());
+  let last = models.card_rect(f.width(), f.height(), cards.len());
   at = line_in(at, f, fs, look.Rect { x: last.x + row / 2, y: last.y, w: room, h: row }, hint, small, look.muted());
-  button(at, f, fs, models.back_rect(f.width, f.height), "Back", look.ink())
+  button(at, f, fs, models.back_rect(f.width(), f.height()), "Back", look.ink())
 }
 
 pub const MODELS_HINT: string = "Tap a model that is on the phone to use it";
@@ -535,9 +535,9 @@ pub const NO_WORDS: string = "The keyboard has no learned word";
 // starts at `from`. `typing` is the word that the person types now, or
 // `None`. The line above the list then shows that word.
 pub function words_page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, listed: string[], from: i32, typing: Option[string]): text.Cache {
-  f.fill(0, 0, f.width, f.height, look.bg());
-  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Learned words", look.ink());
-  let top = words.add_rect(f.width, f.height);
+  f.fill(0, 0, f.width(), f.height(), look.bg());
+  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height() / 16, w: f.width(), h: f.height() / 10 }, "Learned words", look.ink());
+  let top = words.add_rect(f.width(), f.height());
   let shown = listed.slice(from, (from + words.ROWS).min(listed.len()));
   let px = fitted(fs, shown.append(NO_WORDS), top.h * 2 / 5, top.w * 2 / 3);
   match typing {
@@ -551,21 +551,21 @@ pub function words_page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, listed
     }
   }
   if shown.len() == 0 {
-    at = line_in(at, f, fs, words.row_rect(f.width, f.height, 0), NO_WORDS, px, look.muted());
+    at = line_in(at, f, fs, words.row_rect(f.width(), f.height(), 0), NO_WORDS, px, look.muted());
   }
   for k in 0..shown.len() {
-    let r = words.row_rect(f.width, f.height, k);
+    let r = words.row_rect(f.width(), f.height(), k);
     f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
     at = line_in(at, f, fs, look.Rect { ...r, x: r.x + r.h / 3 }, shown[k], px, look.ink());
-    at = button(at, f, fs, words.remove_rect(f.width, f.height, k), "Remove", look.ink());
+    at = button(at, f, fs, words.remove_rect(f.width(), f.height(), k), "Remove", look.ink());
   }
   if from > 0 {
-    at = button(at, f, fs, words.foot_rect(f.width, f.height, 0), "Before", look.ink());
+    at = button(at, f, fs, words.foot_rect(f.width(), f.height(), 0), "Before", look.ink());
   }
   if from + words.ROWS < listed.len() {
-    at = button(at, f, fs, words.foot_rect(f.width, f.height, 2), "Next", look.ink());
+    at = button(at, f, fs, words.foot_rect(f.width(), f.height(), 2), "Next", look.ink());
   }
-  button(at, f, fs, words.foot_rect(f.width, f.height, 1), "Back", look.ink())
+  button(at, f, fs, words.foot_rect(f.width(), f.height(), 1), "Back", look.ink())
 }
 
 // The setting at x and y on the page of the settings, or -1.
@@ -584,9 +584,9 @@ pub function setting_at(w: i32, h: i32, x: f32, y: f32): i32 {
 // One button shows the page of the speech models, and one shows the page of
 // the learned words.
 pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings.Settings): text.Cache {
-  f.fill(0, 0, f.width, f.height, look.bg());
-  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Settings", look.ink());
-  let first = setting_rect(f.width, f.height, 0);
+  f.fill(0, 0, f.width(), f.height(), look.bg());
+  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height() / 16, w: f.width(), h: f.height() / 10 }, "Settings", look.ink());
+  let first = setting_rect(f.width(), f.height(), 0);
   let px = (first.h * 2 / 5).max(8);
   for k in 0..settings.COUNT {
     while px > 8 && text.width(fs, 0, px, settings.name(k)) > first.w * 2 / 3 {
@@ -594,7 +594,7 @@ pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings
     }
   }
   for k in 0..settings.COUNT {
-    let r = setting_rect(f.width, f.height, k);
+    let r = setting_rect(f.width(), f.height(), k);
     f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
     let value = s.value(k);
     let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
@@ -606,9 +606,9 @@ pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings
     let wide = text.width(fs, 0, px, value);
     at = text.text(at, f, fs, 0, px, 0, r.x + r.w - r.h / 3 - wide, base, value, if value == "off" { look.muted() } else { look.red() });
   }
-  at = button(at, f, fs, models_button(f.width, f.height), "Speech models", look.ink());
-  at = button(at, f, fs, words_button(f.width, f.height), "Learned words", look.ink());
-  button(at, f, fs, settings_back(f.width, f.height), "Back", look.ink())
+  at = button(at, f, fs, models_button(f.width(), f.height()), "Speech models", look.ink());
+  at = button(at, f, fs, words_button(f.width(), f.height()), "Learned words", look.ink());
+  button(at, f, fs, settings_back(f.width(), f.height()), "Back", look.ink())
 }
 
 // The question of the dialog that forgets the learned words.
@@ -658,11 +658,11 @@ pub function forget_tap(open: bool, known: bool, w: i32, h: i32, x: f32, y: f32)
 // Draws the dialog that asks before the keyboard forgets `learned`
 // words: a card with the question and the two buttons.
 pub function dialog(own c: text.Cache, f: draw.Frame, fs: text.Fonts, question: string, action: string): text.Cache {
-  let card = dialog_rect(f.width, f.height);
-  let edge = (f.width / 240).max(2);
+  let card = dialog_rect(f.width(), f.height());
+  let edge = (f.width() / 240).max(2);
   f.round_rect(card.x - edge, card.y - edge, card.w + 2 * edge, card.h + 2 * edge, card.h / 8, look.outline());
   f.round_rect(card.x, card.y, card.w, card.h, card.h / 8, look.surface());
-  let (leave, forget) = dialog_buttons(f.width, f.height);
+  let (leave, forget) = dialog_buttons(f.width(), f.height());
   let top = look.Rect { x: card.x + card.w / 16, y: card.y, w: card.w - card.w / 8, h: leave.y - card.y };
   let at = label_in(c, f, fs, look.Rect { x: top.x, y: top.y + top.h / 4, w: top.w, h: top.h / 2 }, question, look.ink());
   look.outlined(f, leave, "CANCEL", look.muted());

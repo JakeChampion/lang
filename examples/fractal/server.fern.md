@@ -223,7 +223,7 @@ function session(state: Stats, session_id: string): websocket.Handlers {
     },
     message: (connection: websocket.Conn, message: websocket.Message): () => on_message(state, session_id, connection, message),
     drain: (connection: websocket.Conn): () => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): () => { state.sockets.set(state.sockets.get() - 1); },
+    close: (connection: websocket.Conn, code: websocket.CloseCode, reason: string): () => { state.sockets.set(state.sockets.get() - 1); },
   }
 }
 
@@ -240,15 +240,15 @@ function on_message(state: Stats, session_id: string, connection: websocket.Conn
           }
         },
         Err(Rendering(_)) => {
-          connection.close(1011, "tile renderer failed");
+          connection.close(websocket.ServerFailure, "tile renderer failed");
         },
         Err(_) => {
-          connection.close(1008, "invalid tile request");
+          connection.close(websocket.PolicyViolation, "invalid tile request");
         }
       }
     },
     Binary(bytes) => {
-      connection.close(1003, "send tile requests as text");
+      connection.close(websocket.UnsupportedData, "send tile requests as text");
     }
   }
 }

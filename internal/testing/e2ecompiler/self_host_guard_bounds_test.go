@@ -141,6 +141,8 @@ function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13
 function main(): i32 { let xs: u8[] = [0, 0, 0, 0, 0, 0, 0, 0]; let ys: u8[] = put(xs, 100); return ys[0] as i32 + ys[7] as i32 * 3 + ys.len(); }`},
 	{"grouped_sum_in_range", `@noinline function le16(win: u8[], cur: i32, best: i32): i32 { let at = cur + best - 1; return win[at] as i32 | (win[at + 1] as i32) << 8; }
 function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5, 6]; return le16(xs, 3, 2) - 5 - 6 * 256; }`},
+	{"grouped_index_in_steps", `@noinline function steps(bs: [u8], at: i32): i32 { let a = at + 1; let c = a + 1; return bs[at] as i32 + bs[a] as i32 * 2 + bs[a + 1] as i32 * 3 + bs[c + 1] as i32 * 5; }
+function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5]; return steps(xs, 0) + steps(xs, 1); }`},
 	{"grouped_base_read_again", `@noinline function word(bs: u8[], at: i32): i32 { let v = bs[at] as i32 | (bs[at + 1] as i32) << 8; return v + at * 1000 + bs[at + 2] as i32; }
 function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5, 6]; return word(xs, 1) - 2 - 3 * 256 - 1000 - 4; }`},
 	{"masked_by_length", `struct Ix { head: i32[] }
@@ -197,6 +199,9 @@ var guardBoundsTwins = []struct{ name, proven, unproven string }{
 	{"grouped_nested_offset",
 		`@inline function le32(bs: [u8], at: i32): u32 { return bs[at] as u32 | bs[at + 1] as u32 << 8 | bs[at + 2] as u32 << 16 | bs[at + 3] as u32 << 24; } @noinline function mix(bs: [u8]): u32 { let t: u32 = 0; let i: i32 = 0; let last: i32 = bs.len() - 8; while (i <= last) { t = t ^ le32(bs, i + 4); i = i + 3; } return t; } function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5, 6, 7, 8, 9]; return (mix(xs) & 63u32) as i32; }`,
 		`@inline function le32(bs: [u8], at: i32): u32 { return bs[at] as u32 | bs[at + 1] as u32 << 8 | bs[at + 2] as u32 << 16 | bs[at + 3] as u32 << 24; } @noinline function mix(bs: [u8]): u32 { let t: u32 = 0; let i: i32 = 0; let last: i32 = bs.len() - 7; while (i <= last) { t = t ^ le32(bs, i + 4); i = i + 3; } return t; } function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5, 6, 7, 8, 9]; return (mix(xs) & 63u32) as i32; }`},
+	{"guard_on_a_sum_and_a_sum_of_it",
+		`function word(b: [u8], at: i32): i32 { return b[at] as i32 + b[at + 1] as i32 * 2 + b[at + 2] as i32 * 3 + b[at + 3] as i32 * 5; } function read(b: [u8], at: i32): i32 { if (at < 0 || b.len() < 4 || at > b.len() - 4) { return 0; } return word(b, at); } @noinline function next(b: [u8], at: i32): i32 { return read(b, at + 1); } function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5]; return next(xs, 0); }`,
+		`function word(b: [u8], at: i32): i32 { return b[at] as i32 + b[at + 1] as i32 * 2 + b[at + 2] as i32 * 3 + b[at + 3] as i32 * 5; } function read(b: [u8], at: i32): i32 { if (at < 0 || b.len() < 4 || at > b.len() - 3) { return 0; } return word(b, at); } @noinline function next(b: [u8], at: i32): i32 { return read(b, at + 1); } function main(): i32 { let xs: u8[] = [1, 2, 3, 4, 5]; return next(xs, 0); }`},
 	{"grouped_writes",
 		`@noinline function put4(xs: i32[], at: i32, d: i32): i32[] { return xs.with(at, 1).with(at + 1, 2).with(at + 2, 3).with(at + 3, 4); } function main(): i32 { let xs: i32[] = __alloc_i32(8); let ys: i32[] = put4(xs, 4, 1); return ys[4] + ys[5] * 3 + ys[6] * 9 + ys[7] * 2 + xs[5]; }`,
 		`@noinline function put4(xs: i32[], at: i32, d: i32): i32[] { return xs.with(at, 1 / d).with(at + 1, 2 / d).with(at + 2, 3 / d).with(at + 3, 4 / d); } function main(): i32 { let xs: i32[] = []; for v in 0..8 { xs = xs.append(v * 0); } let ys: i32[] = put4(xs, 4, 1); return ys[4] + ys[5] * 3 + ys[6] * 9 + ys[7] * 2 + xs[5]; }`},

@@ -104,13 +104,13 @@ function word(state: usize, at: usize): i64 {
 function needs_a_function(): bool {
   let before = mock_opened();
   let d = audio.driven(48000, 2, 0 as usize, 0 as usize);
-  d.ptr == 0 as usize && !d.start() && d.buffer_frames() == 0 && d.grow() == 0 && d.xrun_count().is_none() && mock_opened() == before
+  d.raw() == 0 as usize && !d.start() && d.buffer_frames() == 0 && d.grow() == 0 && d.xrun_count().is_none() && mock_opened() == before
 }
 
 // The stream asks for f32 samples and the low-latency mode, and its buffer
 // holds two bursts.
 function opens_for_low_latency(d: audio.Driven): bool {
-  d.ptr != 0 as usize && d.rate == 48000 && d.channels == 2 && d.burst == 48 && mock_format() == 2 && mock_mode() == 12 && mock_buffer_size() == 96 && d.buffer_frames() == 96
+  d.raw() != 0 as usize && d.rate() == 48000 && d.channels() == 2 && d.burst() == 48 && mock_format() == 2 && mock_mode() == 12 && mock_buffer_size() == 96 && d.buffer_frames() == 96
 }
 
 // The audio thread calls the function for each burst, and the function
@@ -142,7 +142,7 @@ function reports_its_device(d: audio.Driven): bool {
 // channels.
 function takes_the_device_rate(state: usize): bool {
   let d = audio.driven(0, 5, render_entry(), state);
-  let ok = d.rate == 48000 && d.channels == 2;
+  let ok = d.rate() == 48000 && d.channels() == 2;
   d.close();
   ok && mock_closed() == 1
 }

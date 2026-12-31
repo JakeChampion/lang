@@ -104,7 +104,7 @@ pub function export_file(env: jni.Env, api: i32, path: string, surface: bool): R
   defer close_muxer(writer);
   let ctx: Option[egl.Context] = None;
   if surface {
-    ctx = Some(egl.open(encoder.input_surface)?);
+    ctx = Some(egl.open(encoder.input_surface())?);
   }
   defer close_gl(ctx);
   let started = clock.monotonic_nanos();

@@ -1,0 +1,70 @@
+// The rows of the grid: a heading for each day, and the photos of the day
+// in rows below it. The rows have only numbers, so a long list is small.
+import "std/array";
+import "std/i32";
+import "std/i64";
+import "std/string";
+import "std/time";
+import "std/tz";
+
+// `Day` has the first photo and the photo after the last one of a day.
+// `Line` has the same for one row of photos.
+pub enum Row { Day(i32, i32), Line(i32, i32) }
+
+pub struct Shelf { rows: Row[], heads: i32[] }
+
+pub function none(): Shelf {
+  Shelf { rows: [], heads: [] }
+}
+
+// The day of a time in milliseconds, as a number of days after 1970-01-01.
+pub function day_of(ms: i64, zone: tz.Zone): i32 {
+  let offset = zone.offset_at(time.timestamp_from_unix_millis(ms)) as i64;
+  (ms.div_euclid(1000i64) + offset).div_euclid(86400i64) as i32
+}
+
+// The rows for photos of the days `days`, with `cols` photos in a row.
+pub function shelf(days: [i32], cols: i32): Shelf {
+  let rows: Row[] = [];
+  let heads: i32[] = [];
+  let from = 0;
+  while from < days.len() {
+    let to = from + 1;
+    while to < days.len() && days[to] == days[from] {
+      to += 1;
+    }
+    heads = heads.append(rows.len());
+    rows = rows.append(Day(from, to));
+    for line in 0..(to - from + cols - 1) / cols {
+      let first = from + line * cols;
+      rows = rows.append(Line(first, (first + cols).min(to)));
+    }
+    from = to;
+  }
+  Shelf { rows: rows, heads: heads }
+}
+
+// The words for the day `day` when today is the day `today`.
+pub function words(day: i32, today: i32): string {
+  if day == today {
+    return "Today";
+  }
+  if day == today - 1 {
+    return "Yesterday";
+  }
+  let (year, month, date) = time.civil_from_days(day as i64);
+  let (this_year, _, _) = time.civil_from_days(today as i64);
+  let d = time.date_of(year as i32, month, date);
+  let short = d.weekday_name().take(3) + " " + date.to_string() + " " + time.month_name(month);
+  if year == this_year { short } else { short + " " + year.to_string() }
+}
+
+// `ms` milliseconds as minutes and seconds, or with hours.
+pub function clock(ms: i64): string {
+  let s = (ms + 500i64) / 1000i64;
+  let two = (n: i64): string => n.to_string().pad_start(2, '0');
+  if s < 3600i64 {
+    return (s / 60i64).to_string() + ":" + two(s % 60i64);
+  }
+  (s / 3600i64).to_string() + ":" + two(s / 60i64 % 60i64) + ":" + two(s % 60i64)
+}

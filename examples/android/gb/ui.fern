@@ -124,7 +124,7 @@ function darker(color: i32): i32 {
 }
 
 function within(f: draw.Frame, r: look.Rect): bool {
-  r.x >= 0 && r.y >= 0 && r.x + r.w <= f.width && r.y + r.h <= f.height
+  r.x >= 0 && r.y >= 0 && r.x + r.w <= f.width() && r.y + r.h <= f.height()
 }
 
 // The colour on the window of the pixel at (`x`, `y`) of the machine `m`.
@@ -145,7 +145,7 @@ function screen(f: draw.Frame, l: panel.Layout, m: console.Console, v: View): ()
   let grid = v.look == GRID && l.scale > 2;
   unsafe {
     for y in 0..console.height(m) {
-      let row = f.bits + (((r.y + y * l.scale) * f.stride + r.x) * 4) as usize;
+      let row = f.bits() + (((r.y + y * l.scale) * f.stride() + r.x) * 4) as usize;
       for x in 0..console.width(m) {
         let color = pixel_color(m, colors, soft, x, y);
         for k in 0..l.scale {
@@ -165,10 +165,10 @@ function screen(f: draw.Frame, l: panel.Layout, m: console.Console, v: View): ()
 function copied(f: draw.Frame, l: panel.Layout, row: usize, lines: i32): () {
   unsafe {
     for k in 1..lines {
-      __memcpy(row + (k * f.stride * 4) as usize, row, l.lcd.w * 4);
+      __memcpy(row + (k * f.stride() * 4) as usize, row, l.lcd.w * 4);
     }
     for k in lines..l.scale {
-      let last = row + (k * f.stride * 4) as usize;
+      let last = row + (k * f.stride() * 4) as usize;
       for x in 0..l.lcd.w {
         __store_i32(last + (x * 4) as usize, darker(__load_i32(row + (x * 4) as usize)));
       }
@@ -197,9 +197,9 @@ function opening(f: draw.Frame, l: panel.Layout, v: View): () {
   let grid = v.look == GRID;
   let line = draw.rgba(0, 0, 0, LINE);
   let cross = draw.rgba(0, 0, 0, CROSS);
-  let pitch = (f.stride * 4) as usize;
+  let pitch = (f.stride() * 4) as usize;
   unsafe {
-    let first = f.bits + ((r.y * f.stride + r.x) * 4) as usize;
+    let first = f.bits() + ((r.y * f.stride() + r.x) * 4) as usize;
     let last = first + (l.scale - 1) as usize * pitch;
     for x in 0..r.w {
       let dark = grid && x % l.scale == l.scale - 1;
@@ -212,7 +212,7 @@ function opening(f: draw.Frame, l: panel.Layout, v: View): () {
       __memcpy(first + k as usize * pitch, first, r.w * 4);
     }
     for y in 1..r.h / l.scale {
-      __memcpy(first + (y * l.scale) as usize * pitch, first, (l.scale - 1) * f.stride * 4 + r.w * 4);
+      __memcpy(first + (y * l.scale) as usize * pitch, first, (l.scale - 1) * f.stride() * 4 + r.w * 4);
     }
   }
 }
@@ -223,9 +223,9 @@ pub function picture(small: draw.Frame, m: console.Console, v: View): () {
   let colors = shades(v.palette);
   let soft = v.soft && console.soft(m);
   unsafe {
-    for y in 0..small.height {
-      let row = small.bits + (y * small.stride * 4) as usize;
-      for x in 0..small.width {
+    for y in 0..small.height() {
+      let row = small.bits() + (y * small.stride() * 4) as usize;
+      for x in 0..small.width() {
         __store_i32(row + (x * 4) as usize, pixel_color(m, colors, soft, x, y));
       }
     }
@@ -298,8 +298,8 @@ function controls(f: draw.Frame, l: panel.Layout, keys: i32): () {
 
 // The page of the machine.
 function play(f: draw.Frame, v: View, open: bool): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let l = panel.tweaked(panel.layout_for(w, h, v.top, panel.face(v.machine)), v.tweaks, w, h);
   look.outlined(f, l.menu, "MENU", look.muted());
   pill_button(f, l.rewind, "REW", v.rewound);
@@ -325,11 +325,11 @@ function times(f: draw.Frame, l: panel.Layout, text: string): () {
   if text.len() == 0 {
     return;
   }
-  let gap = arcade.dp(f.width, f.height, 3);
-  let pitch = matrix.fit_pitch(text, l.lcd.w, arcade.at_least(arcade.dp(f.width, f.height, 2), 1));
+  let gap = arcade.dp(f.width(), f.height(), 3);
+  let pitch = matrix.fit_pitch(text, l.lcd.w, arcade.at_least(arcade.dp(f.width(), f.height(), 2), 1));
   let high = matrix.height(pitch) + 2 * gap;
-  let below = l.lcd.y + l.lcd.h + arcade.dp(f.width, f.height, 6);
-  let y = if below + high <= f.height { below } else { l.lcd.y + l.lcd.h - high };
+  let below = l.lcd.y + l.lcd.h + arcade.dp(f.width(), f.height(), 6);
+  let y = if below + high <= f.height() { below } else { l.lcd.y + l.lcd.h - high };
   f.fill(l.lcd.x, y, l.lcd.w, high, look.bg());
   arcade.centred(f, l.lcd.x + l.lcd.w / 2, y + gap, text, pitch, look.ink());
 }
@@ -430,8 +430,8 @@ pub function small_button(w: i32, h: i32): look.Rect {
 
 // The name of a page: at its top, or at the top of the right column.
 function heading(f: draw.Frame, top: i32, name: string): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   if w <= h {
     let below = arcade.heading(f, top, name);
     return;
@@ -449,8 +449,8 @@ function noted(f: draw.Frame, v: View, text: string): () {
   if text.len() == 0 {
     return;
   }
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let tiny = arcade.at_least(arcade.dp(w, h, 2), 1);
   if w > h {
     let b = main_button(w, h);
@@ -464,8 +464,8 @@ function noted(f: draw.Frame, v: View, text: string): () {
 // text has the width `room`, and the outline the colour `edge`. `left` is
 // the space that a picture takes before the text.
 function row_card(f: draw.Frame, r: look.Rect, left: i32, whole: i32, edge: i32, text: string, detail: string): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let side = left + arcade.dp(w, h, if left > 0 { 10 } else { 20 });
   let room = whole - left;
   let pitch = matrix.fit_pitch(text, room, arcade.at_least(arcade.dp(w, h, 3), 1));
@@ -500,7 +500,7 @@ function row_picture(f: draw.Frame, v: View, k: i32, r: look.Rect): () {
   if k >= v.covers.len() || v.covers[k].w == 0 && k < v.crossed {
     return;
   }
-  let c = cover_rect(f.width, f.height, r);
+  let c = cover_rect(f.width(), f.height(), r);
   f.fill(c.x, c.y, c.w, c.h, look.bg());
   if v.covers[k].w > 0 {
     slot_picture(f, c, v.covers[k], shades(v.palette));
@@ -518,20 +518,20 @@ function row_value(f: draw.Frame, b: look.Rect, value: string): () {
 
 // The row `k` of the list at `r`, with its cross or its setting.
 function list_row(f: draw.Frame, v: View, k: i32, r: look.Rect): () {
-  let side = arcade.dp(f.width, f.height, 20);
+  let side = arcade.dp(f.width(), f.height(), 20);
   let edge = if k == v.doomed { look.red() } else { look.outline() };
   let detail = if k < v.details.len() { v.details[k] } else { "" };
-  let left = if k < v.covers.len() { cover_rect(f.width, f.height, r).w + arcade.dp(f.width, f.height, 8) } else { 0 };
+  let left = if k < v.covers.len() { cover_rect(f.width(), f.height(), r).w + arcade.dp(f.width(), f.height(), 8) } else { 0 };
   let value = if k < v.values.len() { v.values[k] } else { "" };
   if k < v.crossed {
-    let b = value_rect(f.width, f.height, r, 92);
+    let b = value_rect(f.width(), f.height(), r, 92);
     row_card(f, r, left, if value.len() > 0 { b.x - r.x - 2 * side } else { r.w - 2 * side }, edge, v.rows[k], detail);
     row_picture(f, v, k, r);
     row_value(f, b, value);
     return;
   }
   let c = cross_rect(r);
-  let b = value_rect(f.width, f.height, look.Rect { ...r, w: r.w - c.w + arcade.dp(f.width, f.height, 10) }, 56);
+  let b = value_rect(f.width(), f.height(), look.Rect { ...r, w: r.w - c.w + arcade.dp(f.width(), f.height(), 10) }, 56);
   row_card(f, r, left, (if value.len() > 0 { b.x - r.x - side } else { r.w - side - c.w }) - side / 2, edge, v.rows[k], detail);
   row_picture(f, v, k, r);
   row_value(f, b, value);
@@ -541,8 +541,8 @@ function list_row(f: draw.Frame, v: View, k: i32, r: look.Rect): () {
 // The head `name`, each row that is whole in the box of the list, and the
 // note.
 function list(f: draw.Frame, v: View, name: string): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   heading(f, v.top, name);
   let box = list_box(w, h, v.top);
   for k in 0..v.rows.len() {
@@ -557,10 +557,10 @@ function list(f: draw.Frame, v: View, name: string): () {
 // The page of the list of the ROMs, with its three buttons.
 function library(f: draw.Frame, v: View): () {
   list(f, v, NAME);
-  look.pill(f, main_button(f.width, f.height), "OPEN A ROM", look.ink(), look.bg());
-  look.outlined(f, free_button(f.width, f.height), "FREE GAMES", look.muted());
-  look.outlined(f, find_button(f.width, f.height), "FIND", look.muted());
-  look.outlined(f, settings_button(f.width, f.height), "SETTINGS", look.muted());
+  look.pill(f, main_button(f.width(), f.height()), "OPEN A ROM", look.ink(), look.bg());
+  look.outlined(f, free_button(f.width(), f.height()), "FREE GAMES", look.muted());
+  look.outlined(f, find_button(f.width(), f.height()), "FIND", look.muted());
+  look.outlined(f, settings_button(f.width(), f.height()), "SETTINGS", look.muted());
 }
 
 // The head of the page of the free games. It is as high as NAME, so the
@@ -569,8 +569,8 @@ pub const FREE_NAME: string = "FREE";
 
 // The page of the free games, with the place that they come from.
 function free_games(f: draw.Frame, v: View): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   list(f, v, FREE_NAME);
   let b = main_button(w, h);
   look.pill(f, b, "BACK", look.ink(), look.bg());
@@ -597,8 +597,8 @@ pub function find_rows(w: i32, h: i32, top: i32): i32 {
 // A page with the keyboard: the search, with the games that have the text in
 // their name, or the page for a code.
 function writing(f: draw.Frame, v: View, name: string, hint: string, button: string): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let line = find_field(w, h, v.top);
   if typing.headed(w, h) {
     heading(f, v.top, name);
@@ -613,20 +613,20 @@ function writing(f: draw.Frame, v: View, name: string, hint: string, button: str
 // The page of the cheats of the game.
 function cheat_list(f: draw.Frame, v: View): () {
   list(f, v, "CHEATS");
-  look.pill(f, main_button(f.width, f.height), "DONE", look.ink(), look.bg());
-  look.outlined(f, small_button(f.width, f.height), "ADD A CHEAT", look.muted());
+  look.pill(f, main_button(f.width(), f.height()), "DONE", look.ink(), look.bg());
+  look.outlined(f, small_button(f.width(), f.height()), "ADD A CHEAT", look.muted());
 }
 
 // The page of the game of two persons.
 function link(f: draw.Frame, v: View): () {
   list(f, v, "2 PLAYERS");
-  look.pill(f, main_button(f.width, f.height), "BACK", look.ink(), look.bg());
+  look.pill(f, main_button(f.width(), f.height()), "BACK", look.ink(), look.bg());
 }
 
 // The page of the settings: a row for each one.
 function settings(f: draw.Frame, v: View): () {
   list(f, v, "SETTINGS");
-  look.pill(f, main_button(f.width, f.height), "DONE", look.ink(), look.bg());
+  look.pill(f, main_button(f.width(), f.height()), "DONE", look.ink(), look.bg());
 }
 
 // The rectangle of the slot `k`. The slots have two columns, or three in a
@@ -673,8 +673,8 @@ function slot_picture(f: draw.Frame, r: look.Rect, s: slots.Slot, colors: [i32])
 // The page of the slots with the head `name`. The slot `doomed` asks before
 // a new state goes in it.
 function slot_page(f: draw.Frame, v: View, name: string): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   heading(f, v.top, name);
   let tiny = arcade.at_least(arcade.dp(w, h, 2), 1);
   let pad = arcade.dp(w, h, 13);
@@ -698,8 +698,8 @@ function slot_page(f: draw.Frame, v: View, name: string): () {
 // The page of the keys: a row for each button with its key.
 function key_page(f: draw.Frame, v: View): () {
   list(f, v, "KEYS");
-  look.pill(f, main_button(f.width, f.height), "DONE", look.ink(), look.bg());
-  look.outlined(f, small_button(f.width, f.height), "RESET", look.muted());
+  look.pill(f, main_button(f.width(), f.height()), "DONE", look.ink(), look.bg());
+  look.outlined(f, small_button(f.width(), f.height()), "RESET", look.muted());
 }
 
 // The buttons on the display of the page of the places.
@@ -735,8 +735,8 @@ pub function place_button(l: panel.Layout, x: f32, y: f32): i32 {
 // The page of the places of the buttons. The group that the person moves
 // has a red outline.
 function places(f: draw.Frame, v: View): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let l = panel.tweaked(panel.layout_for(w, h, v.top, panel.face(v.machine)), v.tweaks, w, h);
   let tiny = arcade.at_least(arcade.dp(w, h, 2), 1);
   let middle = l.lcd.x + l.lcd.w / 2;
@@ -800,12 +800,12 @@ pub function parts(v: View, w: i32, h: i32): look.Rect[] {
 
 // A white line around the part that a controller is on.
 function marked(f: draw.Frame, v: View): () {
-  let all = parts(v, f.width, f.height);
+  let all = parts(v, f.width(), f.height());
   if v.cursor < 0 || v.cursor >= all.len() {
     return;
   }
-  let gap = arcade.at_least(arcade.dp(f.width, f.height, 3), 1);
-  let thick = arcade.at_least(arcade.dp(f.width, f.height, 2), 1);
+  let gap = arcade.at_least(arcade.dp(f.width(), f.height(), 3), 1);
+  let thick = arcade.at_least(arcade.dp(f.width(), f.height(), 2), 1);
   let r = panel.grown(all[v.cursor], gap);
   f.fill(r.x, r.y, r.w, thick, look.ink());
   f.fill(r.x, r.y + r.h - thick, r.w, thick, look.ink());
@@ -829,7 +829,7 @@ pub function render_over(f: draw.Frame, v: View): () {
 
 // fern-lint: allow cyclomatic-complexity
 function drawn(f: draw.Frame, v: View, open: bool): () {
-  f.fill(0, 0, f.width, f.height, look.bg());
+  f.fill(0, 0, f.width(), f.height(), look.bg());
   match v.page {
     PLAY => {
       play(f, v, open);
@@ -873,7 +873,7 @@ function drawn(f: draw.Frame, v: View, open: bool): () {
 // The launcher icon on a square frame: a display with a ball on it, a pad
 // and two buttons on a black disc, with transparent corners.
 pub function icon(f: draw.Frame): () {
-  let n = f.width;
+  let n = f.width();
   f.store(0, 0, n, n, 0);
   f.disc(n / 2, n / 2, n / 2, look.bg());
   let sw = n * 46 / 100;

@@ -84,12 +84,12 @@ function write_bytes(path: string, bytes: u8[]): () {
 }
 
 function window_size(window: usize): (i32, i32) {
-  let w = android.Window { ptr: window };
+  let w = unsafe { android.window_from_raw(window) };
   (w.width(), w.height())
 }
 
 function lock(window: usize): draw.Frame {
-  let w = android.Window { ptr: window };
+  let w = unsafe { android.window_from_raw(window) };
   w.lock()
 }
 
@@ -140,16 +140,16 @@ function now_at(ctx: usize, axis: i32): f32 {
 // with no sound.
 function rate(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
   let now = stream.get();
-  if now.ptr == 0 as usize || now.disconnected() {
+  if now.raw() == 0 as usize || now.disconnected() {
     now.close();
     now = audio.buffered(48000, 2);
     stream.set(now);
     floor.set(now.queued());
-    if now.ptr == 0 as usize || !now.start() {
+    if now.raw() == 0 as usize || !now.start() {
       return 48000;
     }
   }
-  now.rate
+  now.rate()
 }
 
 // The frames that the app wrote and the device did not take yet. The
@@ -158,7 +158,7 @@ function rate(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
 // that the stream gave: the count with no frame of the app.
 function waiting(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
   let now = stream.get();
-  if now.ptr == 0 as usize {
+  if now.raw() == 0 as usize {
     return 0;
   }
   let held = now.queued();
@@ -172,7 +172,7 @@ function waiting(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
 // holds more than a fifth of a second, so the sound stays with the picture.
 function play(stream: Cell[audio.Buffered], floor: Cell[i32], frames: i32[]): () {
   let now = stream.get();
-  if now.ptr == 0 as usize || waiting(stream, floor) > now.rate / 5 {
+  if now.raw() == 0 as usize || waiting(stream, floor) > now.rate() / 5 {
     return;
   }
   let wrote = now.write(frames);
@@ -180,7 +180,7 @@ function play(stream: Cell[audio.Buffered], floor: Cell[i32], frames: i32[]): ()
 
 function quiet(stream: Cell[audio.Buffered]): () {
   stream.get().close();
-  stream.set(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize });
+  stream.set(audio.no_buffered());
 }
 
 // Android gets the file at `url` for the app, with the name `name`. A file
@@ -363,7 +363,7 @@ function ordered(own s: Shell): Shell {
 
 function app_main(ctx: usize): usize {
   android.joystick_events(ctx, true);
-  let stream = cell_new(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize });
+  let stream = cell_new(audio.no_buffered());
   let screen = gpu.screen();
   let first = Shell { app: control.new(device(ctx, stream, screen), android.data_dir(ctx)), net: wire.new(wire.PORT, wire.PORT) };
   let last = android.run(ctx, first, (own s: Shell, e: android.Event): Shell => shell_step(ctx, screen, s, e), (s: Shell): i32 => control.timeout(s.app));

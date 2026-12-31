@@ -34,7 +34,7 @@ The shell lays out as for a layout that is left to right. Then `on_screen` mirro
 
 `on_fingers` gives an element each finger that is down on it, as the keyboard of a musical instrument needs. A finger that goes down on the element stays a finger of the element until it lifts. Each change gives the message that the function of the element makes from the fingers that are down. A finger has its place as parts of the box. The other elements share the first finger that goes down on one of them.
 
-`scroll` makes a column a list that scrolls down, and a row a list that scrolls across. Each list has the fling of an Android list and a spring at each end. `list` is a list that makes only the rows that show, so a list of many rows costs as much as a short one. Each list has a name, which keeps its position from frame to frame. `scroll_at_end` makes a column a list that starts at its end and stays there while its elements grow, until a person scrolls away from the end.
+`scroll` makes a column a list that scrolls down, and a row a list that scrolls across. Each list has the fling of an Android list and a spring at each end. `list` is a list that makes only the rows that show, so a list of many rows costs as much as a short one. `headed` gives some of its rows the height of a heading. Each list has a name, which keeps its position from frame to frame. `scroll_at_end` makes a column a list that starts at its end and stays there while its elements grow, until a person scrolls away from the end.
 
 `on_move` lets a person move the rows of a `list`: a long press lifts a row, and the row goes with the finger. `on_swipe` lets a person drag a row across the list to take it out.
 
@@ -303,6 +303,9 @@ pub struct El[M] {
   count: i32,
   row: f64,
   build: Option[(i32) => El[M]],
+  // The rows of `headed`, in ascending order, and their height in dp.
+  heads: i32[],
+  head: f64,
   start_pinned: bool,
   // A list that stays at its end while its elements grow.
   follows: bool,
@@ -340,7 +343,7 @@ pub struct El[M] {
 }
 
 function element[M](kind: Kind, kids: El[M][]): El[M] {
-  El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: Start, stretch: false, justify: Start, spread: false, bg: Clear, radius: 0.0, edge: Clear, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: Ink, lines: 0, key: "", image: None, cut: (0, 0, 0, 0), paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", ask: 0, secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false }
+  El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: Start, stretch: false, justify: Start, spread: false, bg: Clear, radius: 0.0, edge: Clear, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: Ink, lines: 0, key: "", image: None, cut: (0, 0, 0, 0), paint: None, tint: None, tint_rtl: None, heads: [], head: 0.0, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", ask: 0, secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false }
 }
 
 // The elements one below the other.
@@ -409,6 +412,13 @@ pub function (e: El[M]) mirrored(paint: (i32) => (draw.Frame, i32, i32, i32, i32
 // show.
 pub function list[M](name: string, count: i32, row: f64, build: (i32) => El[M]): El[M] {
   El { ...element(List, []), list: name, count: count, row: row, build: Some(build), w: Grow(1.0), h: Grow(1.0) }
+}
+
+// The rows of the list with the indexes `heads` have the height `height` dp,
+// for the headings between the rows of `list`. The indexes are in ascending
+// order. Do not use `on_move` or `on_swipe` on this list.
+pub function (e: El[M]) headed(heads: i32[], height: f64): El[M] {
+  El { ...e, heads: heads, head: height }
 }
 
 // The list with content before and after a header that stays at the top.
@@ -1239,7 +1249,7 @@ function content[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
   }
   if e.kind == List {
     let (before, header, after) = header_heights(env, e, iw, ih);
-    return (0, before + header + after + e.count * px(env, e.row));
+    return (0, before + header + after + row_heights(env, e).top_of(e.count));
   }
   if e.kind == Field {
     return (0, e.lines.max(1) * text.line(env.fonts, face_of(env, e), sp(env, e.size)));
@@ -1314,11 +1324,14 @@ The elements of a list get the name of the list as their group, and the rows of 
 // A list that scrolls: its name, its box, and how far it can scroll. It
 // scrolls across when `across` is true, and down when it is false.
 // `parent` is the name of the list that it is in, or "". A `list` has
-// `count` rows of `row` pixels, and other lists have a `row` of 0.
+// `count` rows of `row` pixels, and other lists have a `row` of 0. The rows
+// `heads` have `head` pixels.
 // `moves` and `swipes` are the indexes of the functions of `on_move` and
 // `on_swipe` in `Messages`, or -1.
 pub struct Scroller {
   name: string,
+  heads: i32[],
+  head: i32,
   x: i32,
   y: i32,
   w: i32,
@@ -1340,12 +1353,64 @@ pub struct Scroller {
 // The first row that shows and the index after the last row that shows.
 pub function (s: Scroller) visible_rows(): (i32, i32) {
   let (top, bottom) = s.rows_clip;
-  if s.row == 0 || bottom <= top {
+  if s.row == 0 || bottom <= top || bottom <= s.rows_y {
     return (0, 0);
   }
-  let first = ((top - s.rows_y) / s.row).max(0).min(s.count);
-  let last = ((bottom - s.rows_y + s.row - 1) / s.row).max(first).min(s.count);
+  let rows = s.heights();
+  let first = rows.row_at(top - s.rows_y).min(s.count);
+  let last = (rows.row_at(bottom - s.rows_y - 1) + 1).max(first).min(s.count);
   (first, last)
+}
+
+function (s: Scroller) heights(): Heights {
+  Heights { row: s.row, heads: s.heads, head: s.head }
+}
+
+// The heights of the rows of a list in pixels.
+struct Heights { row: i32, heads: i32[], head: i32 }
+
+function row_heights[M](env: Env, e: El[M]): Heights {
+  Heights { row: px(env, e.row).max(1), heads: e.heads, head: px(env, e.head).max(1) }
+}
+
+// The number of the headings before the row `i`.
+function (h: Heights) heads_before(i: i32): i32 {
+  let low = 0;
+  let high = h.heads.len();
+  while low < high {
+    let mid = (low + high) / 2;
+    if h.heads[mid] < i {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  low
+}
+
+// The top of the row `i`, from the top of the first row.
+function (h: Heights) top_of(i: i32): i32 {
+  i * h.row + h.heads_before(i) * (h.head - h.row)
+}
+
+// The row that has the pixel `y` below the top of the first row, or 0.
+function (h: Heights) row_at(y: i32): i32 {
+  let low = 0;
+  let high = h.heads.len();
+  while low < high {
+    let mid = (low + high) / 2;
+    if h.top_of(h.heads[mid]) <= y {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  if low == 0 {
+    return (y / h.row).max(0);
+  }
+  let at = h.heads[low - 1];
+  let below = y - h.top_of(at) - h.head;
+  if below < 0 { at } else { at + 1 + below / h.row }
 }
 
 // The nodes of a screen, and its lists.
@@ -1776,9 +1841,9 @@ function place_list_item[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, 
 
 // The rows of a list that show, each in its box.
 function place_rows[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: Clip, own out: Built[M]): Built[M] {
-  let row = px(env, e.row).max(1);
+  let rows = row_heights(env, e);
   let (before, header, after) = header_heights(env, e, w, h);
-  let limit = (before + header + after + e.count * row - h).max(before);
+  let limit = (before + header + after + rows.top_of(e.count) - h).max(before);
   let initial = if e.start_pinned { before } else { 0 };
   let at = offset_of(env, e.list, limit, h, initial);
   let inner = Clip { ...clip, group: e.list, c0: clip.c0.max(y), c1: clip.c1.min(y + h) };
@@ -1787,7 +1852,7 @@ function place_rows[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip:
   let rows_y = y + before + header + after - at;
   let moves = index_of_some(out.moves.len(), e.moves.is_some());
   let swipes = index_of_some(out.swipes.len(), e.swipes.is_some());
-  let list = Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: false, parent: clip.group, row: row, count: e.count, moves: moves, swipes: swipes, rows_y: rows_y, rows_clip: (body.c0, body.c1), initial: initial, pinned: header > 0 && at >= before, follows: false };
+  let list = Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: false, parent: clip.group, row: rows.row, heads: rows.heads, head: rows.head, count: e.count, moves: moves, swipes: swipes, rows_y: rows_y, rows_clip: (body.c0, body.c1), initial: initial, pinned: header > 0 && at >= before, follows: false };
   let o = Built { nodes: out.nodes, scrollers: out.scrollers.append(list), taps: out.taps, fields: out.fields, slides: out.slides, fingers: out.fingers, moves: with_some(out.moves, e.moves), swipes: with_some(out.swipes, e.swipes) };
   if e.kids.len() == 3 {
     let zone = clipped(scene.node(x, y, w, h, scene.Blank), inner);
@@ -1808,9 +1873,11 @@ function place_virtual_rows[M](env: Env, e: El[M], list: Scroller, clip: Clip, o
   if g.list == e.list && g.row >= 0 && g.row < e.count {
     return held_rows(env, build, g, e.count, list.x, list.rows_y, list.w, list.row, (first, last), clip, out);
   }
+  let rows = list.heights();
   let o = out;
   for i in first..last {
-    o = place(env, build(i), list.x, list.rows_y + i * list.row, list.w, list.row, clip, o);
+    let top = rows.top_of(i);
+    o = place(env, build(i), list.x, list.rows_y + top, list.w, rows.top_of(i + 1) - top, clip, o);
   }
   o
 }
@@ -1964,7 +2031,7 @@ function place_row[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: 
   if scrolls {
     let limit = (total - w).max(0);
     let inner = Clip { ...clip, group: e.list, left: clip.left.max(x), right: clip.right.min(x + w) };
-    return place_along(env, e, ss, x - offset_of(env, e.list, limit, w, 0), y, h, gap, inner, Built { ...out, scrollers: out.scrollers.append(Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: true, parent: clip.group, row: 0, count: 0, moves: -1, swipes: -1, rows_y: 0, rows_clip: (0, 0), initial: 0, pinned: false, follows: false }) });
+    return place_along(env, e, ss, x - offset_of(env, e.list, limit, w, 0), y, h, gap, inner, Built { ...out, scrollers: out.scrollers.append(Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: true, parent: clip.group, row: 0, heads: [], head: 0, count: 0, moves: -1, swipes: -1, rows_y: 0, rows_clip: (0, 0), initial: 0, pinned: false, follows: false }) });
   }
   if e.spread && n > 1 {
     return place_along(env, e, ss, x, y, h, gap + (w - total).max(0) / (n - 1), clip, out);
@@ -2010,7 +2077,7 @@ function place_column[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, cli
     let limit = (total - h).max(0);
     let inner = Clip { ...clip, group: e.list, c0: clip.c0.max(y), c1: clip.c1.min(y + h) };
     let at = if e.follows && env.offsets.get(e.list).unwrap_or(AT_END) >= limit { limit } else { offset_of(env, e.list, limit, h, 0) };
-    return place_down(env, e, ss, x, y - at, w, gap, inner, Built { ...out, scrollers: out.scrollers.append(Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: false, parent: clip.group, row: 0, count: 0, moves: -1, swipes: -1, rows_y: 0, rows_clip: (0, 0), initial: 0, pinned: false, follows: e.follows }) });
+    return place_down(env, e, ss, x, y - at, w, gap, inner, Built { ...out, scrollers: out.scrollers.append(Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: false, parent: clip.group, row: 0, heads: [], head: 0, count: 0, moves: -1, swipes: -1, rows_y: 0, rows_clip: (0, 0), initial: 0, pinned: false, follows: e.follows }) });
   }
   if e.spread && n > 1 {
     return place_down(env, e, ss, x, y, w, gap + (h - total).max(0) / (n - 1), clip, out);
@@ -3803,13 +3870,13 @@ function arranged[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event):
   let h = s.host;
   match e {
     android.WindowCreated(w) => {
-      return Shell { app: s.app, host: on_window(h, w.ptr), said: s.said, jobs: s.jobs };
+      return Shell { app: s.app, host: on_window(h, w.raw()), said: s.said, jobs: s.jobs };
     },
     android.WindowResized(w) => {
-      return Shell { app: s.app, host: on_window(h, w.ptr), said: s.said, jobs: s.jobs };
+      return Shell { app: s.app, host: on_window(h, w.raw()), said: s.said, jobs: s.jobs };
     },
     android.WindowRedraw(w) => {
-      return Shell { app: s.app, host: on_window(h, w.ptr), said: s.said, jobs: s.jobs };
+      return Shell { app: s.app, host: on_window(h, w.raw()), said: s.said, jobs: s.jobs };
     },
     android.WindowDestroyed(_) => {
       return Shell { app: s.app, host: Host { ...h, paint: h.dev.detach(h.paint), window: 0 as usize }, said: s.said, jobs: s.jobs };

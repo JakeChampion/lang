@@ -2782,21 +2782,11 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			c.argKinds(td.P, td.TypeParams, td.ConstParams, implTraitArgs(impl), impl.TraitPos)
 			c.resolvingConsts = nil
 		}
-		if impl.SourceModule != "" {
-			traitLocal := td.SourceModule == impl.SourceModule
-			typeLocal := false
-			if sd, ok := c.info.Structs[typeName]; ok && sd.SourceModule == impl.SourceModule {
-				typeLocal = true
-			}
-			if ed, ok := c.info.Enums[typeName]; ok && ed.SourceModule == impl.SourceModule {
-				typeLocal = true
-			}
-			if !traitLocal && !typeLocal {
-				c.report(impl.SourceModule, impl.P, "E021", fmt.Sprintf(
-					"orphan impl: `impl %s for %s` must be declared in the module that defines the trait or the type",
-					demangle(impl.Trait), demangle(typeName)))
-				continue
-			}
+		if c.orphanImpl(impl, td, typeName) {
+			c.report(impl.SourceModule, impl.P, "E021", fmt.Sprintf(
+				"orphan impl: `impl %s for %s` must be declared in the module that defines the trait or the type",
+				demangle(impl.Trait), demangle(typeName)))
+			continue
 		}
 		if c.info.Impls[impl.Trait] == nil {
 			c.info.Impls[impl.Trait] = map[string]bool{}
@@ -3174,7 +3164,9 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		c.checkFunction(fn)
+		if !c.orphanDefaults[fn] {
+			c.checkFunction(fn)
+		}
 	}
 	c.checkNoRCFunctions(prog)
 	c.checkInterruptFunctions(prog)
@@ -4848,12 +4840,27 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 	}
 }
 
+// orphanImpl is true when neither td nor the type typeName is declared in the
+// module of impl.
+func (c *checker) orphanImpl(impl *ast.ImplDecl, td *ast.TraitDecl, typeName string) bool {
+	if impl.SourceModule == "" || td.SourceModule == impl.SourceModule {
+		return false
+	}
+	if sd, ok := c.info.Structs[typeName]; ok && sd.SourceModule == impl.SourceModule {
+		return false
+	}
+	ed, ok := c.info.Enums[typeName]
+	return !ok || ed.SourceModule != impl.SourceModule
+}
+
 func (c *checker) synthesizeTraitDefaults(prog *ast.Program) {
 	for _, impl := range prog.Impls {
 		td, ok := c.info.Traits[impl.Trait]
 		if !ok {
 			continue
 		}
+		typeName, named := receiverNamespace(impl.Type)
+		orphan := named && c.orphanImpl(impl, td, typeName)
 		self := c.normalizeEnumKinds(impl.Type)
 		provided := map[string]bool{}
 		for _, mn := range impl.MethodNames {
@@ -4912,6 +4919,12 @@ func (c *checker) synthesizeTraitDefaults(prog *ast.Program) {
 				method.ConstParams = impl.ConstParams
 				method.Bounds = mergeBounds(impl.Bounds, m.Bounds, renamed)
 				method.BoundArgs = mergeBounds(impl.BoundArgs, m.BoundArgs, renamed)
+			}
+			if orphan {
+				if c.orphanDefaults == nil {
+					c.orphanDefaults = map[*ast.FuncDecl]bool{}
+				}
+				c.orphanDefaults[method] = true
 			}
 			prog.Funcs = append(prog.Funcs, method)
 			impl.MethodNames = append(impl.MethodNames, m.Name)
@@ -6397,6 +6410,9 @@ type checker struct {
 	// refusedPayloads holds each argument of a variant call that has the E036
 	// of its payload. It gives no type argument to the call.
 	refusedPayloads map[ast.Expr]bool
+	// orphanDefaults holds each default method that an orphan impl takes from
+	// its trait. The impl has its E021, so the body is not checked.
+	orphanDefaults map[*ast.FuncDecl]bool
 
 	// failedReturns holds each function without a return type that returns a
 	// value of failedExprs.
@@ -11397,10 +11413,26 @@ func (c *checker) settleLiteralResult(fn *ast.FuncDecl) {
 
 // defaultLiteralParts gives each open number in t its default type.
 func defaultLiteralParts(t ast.Type) ast.Type {
+	return mapNumberParts(t, settledLiteralType)
+}
+
+// defaultIntegerParts gives each open integer part of t its default type. An
+// open float part stays open, so that a later use can still settle it.
+func defaultIntegerParts(t ast.Type) ast.Type {
+	return mapNumberParts(t, func(part ast.Type) ast.Type {
+		if isFloat(part) {
+			return part
+		}
+		return settledLiteralType(part)
+	})
+}
+
+// mapNumberParts is t with number applied to each part that has no parts.
+func mapNumberParts(t ast.Type, number func(ast.Type) ast.Type) ast.Type {
 	parts := func(ts []ast.Type) []ast.Type {
 		out := make([]ast.Type, len(ts))
 		for i, p := range ts {
-			out[i] = defaultLiteralParts(p)
+			out[i] = mapNumberParts(p, number)
 		}
 		return out
 	}
@@ -11408,9 +11440,9 @@ func defaultLiteralParts(t ast.Type) ast.Type {
 	case ast.TupleType:
 		return ast.TupleType{Elems: parts(tt.Elems)}
 	case ast.ArrayType:
-		return ast.ArrayType{Elem: defaultLiteralParts(tt.Elem)}
+		return ast.ArrayType{Elem: mapNumberParts(tt.Elem, number)}
 	case ast.SliceType:
-		return ast.SliceType{Elem: defaultLiteralParts(tt.Elem)}
+		return ast.SliceType{Elem: mapNumberParts(tt.Elem, number)}
 	case ast.StructType:
 		tt.Args = parts(tt.Args)
 		return tt
@@ -11418,7 +11450,7 @@ func defaultLiteralParts(t ast.Type) ast.Type {
 		tt.Args = parts(tt.Args)
 		return tt
 	}
-	return settledLiteralType(t)
+	return number(t)
 }
 
 // fillOpenNumbers gives each open number in t the settled number type that is
@@ -18103,6 +18135,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						if got, _ := c.keptIntCallType(f.Value, want, c.polymorphicIntDefault()); got != nil {
 							c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s%s", f.Name, f64Floats(want), got, assignHint(want, got))
 							clashed = true
+						} else {
+							c.promoteIntLiterals(f.Value, want)
 						}
 					}
 				}
@@ -18800,7 +18834,8 @@ func openEnumJoin(a, b ast.Type) ast.Type {
 // when its own type t leaves a type argument open, as `None` in `None == o`.
 // It gives the types of e and from.
 func (c *checker) fillOpenOperand(e ast.Expr, t ast.Type, from ast.Expr, other ast.Type, s *scope) (ast.Type, ast.Type) {
-	if composedLiteral(e) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) &&
+	call, _, _ := c.genericCallProjection(e)
+	if (composedLiteral(e) || call == e && isCompositeType(t) && !c.readsLitLocal(call)) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) &&
 		!c.floatLiteralAtInteger(from, other, t, s) && !c.floatLiteralAtInteger(e, t, other, s) {
 		// The numbers in the literal take the widths of the other operand.
 		given := other
@@ -18811,7 +18846,8 @@ func (c *checker) fillOpenOperand(e ast.Expr, t ast.Type, from ast.Expr, other a
 			c.settleNumeric(from, wide)
 			given = c.postSettleType(from, given)
 		}
-		other = defaultLiteralParts(other)
+		other = defaultIntegerParts(other)
+		c.promoteIntLiterals(e, other)
 		c.expectedType = other
 		c.setElemHintFor(e, other)
 		took := c.checkExpr(e, s)
@@ -18909,8 +18945,8 @@ func (c *checker) floatLiteralAtInteger(e ast.Expr, t, want ast.Type, s *scope) 
 	if ast.Equal(t, want) {
 		return false
 	}
-	if isInteger(want) && isFloat(t) {
-		return bareFloatLiteral(e)
+	if isInteger(want) && isFloat(t) && bareFloatLiteral(e) {
+		return true
 	}
 	each := func(es []ast.Expr, ts, wants []ast.Type) bool {
 		if len(es) != len(ts) || len(ts) != len(wants) {
@@ -18963,9 +18999,6 @@ func (c *checker) floatLiteralAtInteger(e ast.Expr, t, want ast.Type, s *scope) 
 				return true
 			}
 		}
-	case *ast.Ident:
-		decl := s.lookupVarDecl(x.Name)
-		return decl != nil && !decl.WasAnnotated && decl.Init != nil && composedLiteral(decl.Init) && c.floatLiteralAtInteger(decl.Init, t, want, s)
 	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
 		return slices.ContainsFunc(valueLeaves(x), func(leaf ast.Expr) bool {
 			return leaf != e && c.floatLiteralAtInteger(leaf, t, want, s)
@@ -20089,8 +20122,14 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 	case *ast.Call:
 		// A float payload of an enum local takes the width of its first use.
 		if construction, ok := c.info.EnumConstructions[x]; ok && len(construction.Payloads) == len(x.Args) {
+			payloads := construction.Payloads
+			if et, isEnum := t.(ast.EnumType); isEnum {
+				if ps, found := c.variantPayloadsAt(et, x.Callee.(*ast.Ident).Name); found {
+					payloads = ps
+				}
+			}
 			for i, a := range x.Args {
-				c.promoteIntLiterals(a, construction.Payloads[i])
+				c.promoteIntLiterals(a, payloads[i])
 			}
 			return
 		}
@@ -20182,11 +20221,29 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		case *ast.ArrayLit:
 			// A read of an array literal has the literals of its elements. An
 			// integer local in the array keeps the elements integers.
-			if ix, ok := x.(*ast.Index); ok && ix.Array == root && !slices.ContainsFunc(root.Elems, func(el ast.Expr) bool { return isInteger(c.numericTypes[el]) && c.readsLitLocal(el) }) {
+			if ix, ok := x.(*ast.Index); !ok || ix.Array != root {
+				c.promoteReadParts(x, t)
+			} else if !slices.ContainsFunc(root.Elems, func(el ast.Expr) bool { return isInteger(c.numericTypes[el]) && c.readsLitLocal(el) }) {
 				c.promoteIntLiterals(root, ast.ArrayType{Elem: t})
 			}
+		case *ast.TupleLit, *ast.StructLit:
+			c.promoteReadParts(x, t)
 		}
 	}
+}
+
+// promoteReadParts makes each integer literal that the read e of a composite
+// literal can yield a float literal, where the read has the float type t.
+func (c *checker) promoteReadParts(e ast.Expr, t ast.Type) {
+	parts := append(c.litReadParts(e), c.litReadSiblings(e)...)
+	if !isFloat(t) || slices.ContainsFunc(parts, func(p ast.Expr) bool { return !unsettledNumericShape(p) }) {
+		return
+	}
+	for _, p := range parts {
+		c.promoteIntLiterals(p, t)
+	}
+	c.retypeLitStructs(e)
+	c.noteSettledRead(e, t)
 }
 
 // readRoot is the value that a chain of field and element reads starts at.

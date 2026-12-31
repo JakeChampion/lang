@@ -152,7 +152,12 @@ pub function transport_checksum(source: u8[], destination: u8[], proto: i32, seg
 
 ```fern
 <<pub struct Interface>>=
-pub struct Interface { net: virtio_net.Net, mac: u8[], address: u8[], gateway: u8[], state: usize }
+pub opaque struct Interface { net: virtio_net.Net, mac: u8[], address: u8[], gateway: u8[], state: usize }
+
+// The address of the interface.
+pub function (i: Interface) address(): u8[] {
+  i.address
+}
 
 // A UDP datagram the interface received: the sender, the ports and the data.
 pub struct Datagram { source: u8[], source_port: i32, port: i32, payload: u8[] }

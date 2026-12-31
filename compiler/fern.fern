@@ -2146,9 +2146,10 @@ function shared_exports(merged: ast.Module, shared: bool, export_list: string, j
 }
 
 function export_func_index(merged: ast.Module, name: string): Option[i32] {
+  let shadow = util.ENTRY_SHADOW_PREFIX + name;
   for i in 0..merged.funcs.len() {
     let f = merged.funcs[i];
-    if (f.name == name || f.name == util.ENTRY_SHADOW_PREFIX + name) && f.receiver_name == "" && f.import_iface == "" && f.import_wit == "" {
+    if (f.name == name || f.name == shadow) && f.receiver_name == "" && f.import_iface == "" && f.import_wit == "" {
       return Some(i);
     }
   }

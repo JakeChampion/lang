@@ -78,7 +78,13 @@ function kind_of(code: i32): Option[Kind] {
 
 pub struct Reading { kind: Kind, values: f32[], ns: i64 }
 
-pub struct Sensors { manager: usize, queue: usize, events: usize }
+pub opaque struct Sensors { manager: usize, queue: usize, events: usize }
+
+// A `Sensors` from its parts. The caller makes sure that each address is an
+// object of the sensor library that is live, or 0.
+pub unsafe function sensors_from_raw(manager: usize, queue: usize, events: usize): Sensors {
+  Sensors { manager: manager, queue: queue, events: events }
+}
 ```
 
 ### `C functions`

@@ -267,7 +267,7 @@ function on_message(c: websocket.Conn, m: websocket.Message): () {
     match m {
         Text(s) => {
             if s == "bye" {
-                c.close(1000, "see you");
+                c.close(websocket.NormalClosure, "see you");
                 return;
             }
             let r: websocket.SendResult = c.send_text("echo: " + s);

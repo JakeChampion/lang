@@ -9,6 +9,7 @@ import "./platforms";
 import "./typeref";
 import "./ast";
 import "./derive";
+import "./dyntraits";
 import "core/cmp";
 
 // A struct with the layout of C: the type and the offset of each field, and
@@ -46,7 +47,7 @@ function is_scalar(t: string): bool {
 
 function derives_clayout(sd: ast.StructDecl): bool {
   for d in sd.derives {
-    if typeref.derive_simple_name(d) == "CLayout" {
+    if let Some(dyntraits.CLayoutDerive) = dyntraits.derivable(d) {
       return true;
     }
   }

@@ -503,14 +503,14 @@ function sheeted(own s: App): App {
 // Shows the settings screen on the pixels of the window, for a device with
 // no OpenGL ES.
 function plain_sheet(own s: App): App {
-  let w = android.Window { ptr: s.window };
+  let w = unsafe { android.window_from_raw(s.window) };
   let f = w.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
   // The picture is premultiplied, so its copy with no blend is the picture
   // over black.
-  f.fill(0, 0, f.width, f.height, draw.rgb(0, 0, 0));
+  f.fill(0, 0, f.width(), f.height(), draw.rgb(0, 0, 0));
   let l = s.sheet.layout;
   let rows = sheet.frame(s.fs, s.mt, l, s.walls.paper.prefs, s.sheet.pressed);
   f.blit(rows, l.x, l.y);
@@ -721,7 +721,7 @@ function windowed(own s: App, w: android.Window): App {
     canvas = Some(c.attach(w));
   }
   let mt = overlay.Metrics { ...s.mt, width: w.width(), height: w.height(), scale: scale, font: scale * android.font_scale(s.ctx) };
-  App { ...s, window: w.ptr, canvas: canvas, mt: mt }
+  App { ...s, window: w.raw(), canvas: canvas, mt: mt }
 }
 
 // The app on the window `w`: the canvas draws on it, and the fluid has its
@@ -890,9 +890,9 @@ function lost(own s: App): App {
     return rewalled(with_context(bare));
   }
   if bare.settings {
-    return rewalled(sheet_window(bare, android.Window { ptr: window }));
+    return rewalled(sheet_window(bare, unsafe { android.window_from_raw(window) }));
   }
-  rewalled(on_window(bare, android.Window { ptr: window }))
+  rewalled(on_window(bare, unsafe { android.window_from_raw(window) }))
 }
 
 // The app with a canvas on the window of each engine of the wallpaper
@@ -903,14 +903,14 @@ function rewalled(own s: App): App {
 
 // Shows the text of a device with no OpenGL ES, on the pixels of the window.
 function plain(own s: App): App {
-  let w = android.Window { ptr: s.window };
+  let w = unsafe { android.window_from_raw(s.window) };
   let f = w.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return s;
   }
-  f.fill(0, 0, f.width, f.height, draw.rgb(0, 0, 0));
+  f.fill(0, 0, f.width(), f.height(), draw.rgb(0, 0, 0));
   let note = overlay.note_frame(s.fs, s.mt, screen.UNFIT);
-  f.blit(note, (f.width - note.width) / 2, (f.height - note.height) / 2);
+  f.blit(note, (f.width() - note.width()) / 2, (f.height() - note.height()) / 2);
   draw.release(note);
   android.post(f);
   s

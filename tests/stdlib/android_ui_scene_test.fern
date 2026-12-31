@@ -118,8 +118,8 @@ function test_custom_margin(): test.TestOutcome {
 
 function count(f: draw.Frame, color: i32): i32 {
   let n = 0;
-  for y in 0..f.height {
-    for x in 0..f.width {
+  for y in 0..f.height() {
+    for x in 0..f.width() {
       if f.pixel(x, y) == color {
         n += 1;
       }
