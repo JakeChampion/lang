@@ -2,18 +2,27 @@
 import "std/jni";
 
 // A android.content.Context.
-pub struct Context { ref: usize }
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
 
 pub function (x: Context) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Context) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -65,18 +74,18 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.content.Context.registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;
 pub function (c: ContextClass) register_receiver(e: jni.Env, self: Context, a0: BroadcastReceiver, a1: IntentFilter): Result[Intent, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_register_receiver, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -86,7 +95,7 @@ pub function (c: ContextClass) register_receiver(e: jni.Env, self: Context, a0: 
 // android.content.Context.unregisterReceiver(Landroid/content/BroadcastReceiver;)V
 pub function (c: ContextClass) unregister_receiver(e: jni.Env, self: Context, a0: BroadcastReceiver): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_unregister_receiver, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -94,18 +103,27 @@ pub function (c: ContextClass) unregister_receiver(e: jni.Env, self: Context, a0
 }
 
 // A android.content.BroadcastReceiver.
-pub struct BroadcastReceiver { ref: usize }
+pub opaque struct BroadcastReceiver { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function broadcast_receiver_from_raw(ref: usize): BroadcastReceiver {
+  BroadcastReceiver { ref: ref }
+}
+
+pub function (x: BroadcastReceiver) raw(): usize {
+  x.ref
+}
 
 pub function (x: BroadcastReceiver) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: BroadcastReceiver) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: BroadcastReceiver) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.BroadcastReceiver and the IDs of its members.
@@ -124,18 +142,27 @@ pub function (c: BroadcastReceiverClass) release(e: jni.Env): () {
 }
 
 // A android.content.Intent.
-pub struct Intent { ref: usize }
+pub opaque struct Intent { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function intent_from_raw(ref: usize): Intent {
+  Intent { ref: ref }
+}
+
+pub function (x: Intent) raw(): usize {
+  x.ref
+}
 
 pub function (x: Intent) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Intent) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Intent) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: Intent) as_parcelable(): Parcelable {
@@ -171,7 +198,7 @@ pub function (c: IntentClass) get_action(e: jni.Env, self: Intent): Result[strin
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
@@ -180,7 +207,7 @@ pub function (c: IntentClass) get_int_extra(e: jni.Env, self: Intent, a0: string
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   jni.jvalue_set_int(args, 1, a1 as usize);
   let got = jni.invoke(e, 5, self.ref, c.id_get_int_extra, args);
   jni.free_buffer(args);
@@ -193,7 +220,7 @@ pub function (c: IntentClass) get_parcelable_extra(e: jni.Env, self: Intent, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_parcelable_extra, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -201,18 +228,27 @@ pub function (c: IntentClass) get_parcelable_extra(e: jni.Env, self: Intent, a0:
 }
 
 // A android.content.IntentFilter.
-pub struct IntentFilter { ref: usize }
+pub opaque struct IntentFilter { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function intent_filter_from_raw(ref: usize): IntentFilter {
+  IntentFilter { ref: ref }
+}
+
+pub function (x: IntentFilter) raw(): usize {
+  x.ref
+}
 
 pub function (x: IntentFilter) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: IntentFilter) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: IntentFilter) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: IntentFilter) as_parcelable(): Parcelable {
@@ -242,7 +278,7 @@ pub function (c: IntentFilterClass) release(e: jni.Env): () {
 // android.content.IntentFilter.<init>()V
 pub function (c: IntentFilterClass) new(e: jni.Env): Result[IntentFilter, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(IntentFilter { ref: got })
@@ -253,7 +289,7 @@ pub function (c: IntentFilterClass) add_action(e: jni.Env, self: IntentFilter, a
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   jni.invoke(e, 9, self.ref, c.id_add_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -261,18 +297,27 @@ pub function (c: IntentFilterClass) add_action(e: jni.Env, self: IntentFilter, a
 }
 
 // A android.os.Looper.
-pub struct Looper { ref: usize }
+pub opaque struct Looper { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function looper_from_raw(ref: usize): Looper {
+  Looper { ref: ref }
+}
+
+pub function (x: Looper) raw(): usize {
+  x.ref
+}
 
 pub function (x: Looper) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Looper) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Looper) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.os.Looper and the IDs of its members.
@@ -291,18 +336,27 @@ pub function (c: LooperClass) release(e: jni.Env): () {
 }
 
 // A android.os.Parcelable.
-pub struct Parcelable { ref: usize }
+pub opaque struct Parcelable { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function parcelable_from_raw(ref: usize): Parcelable {
+  Parcelable { ref: ref }
+}
+
+pub function (x: Parcelable) raw(): usize {
+  x.ref
+}
 
 pub function (x: Parcelable) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Parcelable) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Parcelable) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.os.Parcelable and the IDs of its members.
@@ -321,18 +375,27 @@ pub function (c: ParcelableClass) release(e: jni.Env): () {
 }
 
 // A android.net.wifi.p2p.WifiP2pManager.
-pub struct WifiP2pManager { ref: usize }
+pub opaque struct WifiP2pManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function wifi_p2p_manager_from_raw(ref: usize): WifiP2pManager {
+  WifiP2pManager { ref: ref }
+}
+
+pub function (x: WifiP2pManager) raw(): usize {
+  x.ref
+}
 
 pub function (x: WifiP2pManager) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: WifiP2pManager) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: WifiP2pManager) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.net.wifi.p2p.WifiP2pManager and the IDs of its members.
@@ -366,8 +429,8 @@ pub function (c: WifiP2pManagerClass) release(e: jni.Env): () {
 // android.net.wifi.p2p.WifiP2pManager.cancelConnect(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
 pub function (c: WifiP2pManagerClass) cancel_connect(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.invoke(e, 9, self.ref, c.id_cancel_connect, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -377,9 +440,9 @@ pub function (c: WifiP2pManagerClass) cancel_connect(e: jni.Env, self: WifiP2pMa
 // android.net.wifi.p2p.WifiP2pManager.connect(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pConfig;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
 pub function (c: WifiP2pManagerClass) connect(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pConfig, a2: WifiP2pManager_ActionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(3);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
-  jni.jvalue_set_int(args, 2, a2.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_int(args, 2, a2.raw());
   jni.invoke(e, 9, self.ref, c.id_connect, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -389,8 +452,8 @@ pub function (c: WifiP2pManagerClass) connect(e: jni.Env, self: WifiP2pManager, 
 // android.net.wifi.p2p.WifiP2pManager.discoverPeers(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
 pub function (c: WifiP2pManagerClass) discover_peers(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.invoke(e, 9, self.ref, c.id_discover_peers, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -400,9 +463,9 @@ pub function (c: WifiP2pManagerClass) discover_peers(e: jni.Env, self: WifiP2pMa
 // android.net.wifi.p2p.WifiP2pManager.initialize(Landroid/content/Context;Landroid/os/Looper;Landroid/net/wifi/p2p/WifiP2pManager$ChannelListener;)Landroid/net/wifi/p2p/WifiP2pManager$Channel;
 pub function (c: WifiP2pManagerClass) initialize(e: jni.Env, self: WifiP2pManager, a0: Context, a1: Looper, a2: WifiP2pManager_ChannelListener): Result[WifiP2pManager_Channel, jni.JavaError] {
   let args = jni.jvalue_alloc(3);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
-  jni.jvalue_set_int(args, 2, a2.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_int(args, 2, a2.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_initialize, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -412,8 +475,8 @@ pub function (c: WifiP2pManagerClass) initialize(e: jni.Env, self: WifiP2pManage
 // android.net.wifi.p2p.WifiP2pManager.removeGroup(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
 pub function (c: WifiP2pManagerClass) remove_group(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.invoke(e, 9, self.ref, c.id_remove_group, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -423,8 +486,8 @@ pub function (c: WifiP2pManagerClass) remove_group(e: jni.Env, self: WifiP2pMana
 // android.net.wifi.p2p.WifiP2pManager.stopPeerDiscovery(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
 pub function (c: WifiP2pManagerClass) stop_peer_discovery(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.invoke(e, 9, self.ref, c.id_stop_peer_discovery, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -432,18 +495,27 @@ pub function (c: WifiP2pManagerClass) stop_peer_discovery(e: jni.Env, self: Wifi
 }
 
 // A android.net.wifi.p2p.WifiP2pManager.Channel.
-pub struct WifiP2pManager_Channel { ref: usize }
+pub opaque struct WifiP2pManager_Channel { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function wifi_p2p_manager_channel_from_raw(ref: usize): WifiP2pManager_Channel {
+  WifiP2pManager_Channel { ref: ref }
+}
+
+pub function (x: WifiP2pManager_Channel) raw(): usize {
+  x.ref
+}
 
 pub function (x: WifiP2pManager_Channel) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: WifiP2pManager_Channel) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: WifiP2pManager_Channel) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.net.wifi.p2p.WifiP2pManager.Channel and the IDs of its members.
@@ -462,18 +534,27 @@ pub function (c: WifiP2pManager_ChannelClass) release(e: jni.Env): () {
 }
 
 // A android.net.wifi.p2p.WifiP2pManager.ChannelListener.
-pub struct WifiP2pManager_ChannelListener { ref: usize }
+pub opaque struct WifiP2pManager_ChannelListener { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function wifi_p2p_manager_channel_listener_from_raw(ref: usize): WifiP2pManager_ChannelListener {
+  WifiP2pManager_ChannelListener { ref: ref }
+}
+
+pub function (x: WifiP2pManager_ChannelListener) raw(): usize {
+  x.ref
+}
 
 pub function (x: WifiP2pManager_ChannelListener) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: WifiP2pManager_ChannelListener) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: WifiP2pManager_ChannelListener) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.net.wifi.p2p.WifiP2pManager.ChannelListener and the IDs of its members.
@@ -492,18 +573,27 @@ pub function (c: WifiP2pManager_ChannelListenerClass) release(e: jni.Env): () {
 }
 
 // A android.net.wifi.p2p.WifiP2pManager.ActionListener.
-pub struct WifiP2pManager_ActionListener { ref: usize }
+pub opaque struct WifiP2pManager_ActionListener { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function wifi_p2p_manager_action_listener_from_raw(ref: usize): WifiP2pManager_ActionListener {
+  WifiP2pManager_ActionListener { ref: ref }
+}
+
+pub function (x: WifiP2pManager_ActionListener) raw(): usize {
+  x.ref
+}
 
 pub function (x: WifiP2pManager_ActionListener) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: WifiP2pManager_ActionListener) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: WifiP2pManager_ActionListener) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.net.wifi.p2p.WifiP2pManager.ActionListener and the IDs of its members.
@@ -522,18 +612,27 @@ pub function (c: WifiP2pManager_ActionListenerClass) release(e: jni.Env): () {
 }
 
 // A android.net.wifi.p2p.WifiP2pConfig.
-pub struct WifiP2pConfig { ref: usize }
+pub opaque struct WifiP2pConfig { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function wifi_p2p_config_from_raw(ref: usize): WifiP2pConfig {
+  WifiP2pConfig { ref: ref }
+}
+
+pub function (x: WifiP2pConfig) raw(): usize {
+  x.ref
+}
 
 pub function (x: WifiP2pConfig) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: WifiP2pConfig) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: WifiP2pConfig) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: WifiP2pConfig) as_parcelable(): Parcelable {
@@ -563,7 +662,7 @@ pub function (c: WifiP2pConfigClass) release(e: jni.Env): () {
 // android.net.wifi.p2p.WifiP2pConfig.<init>()V
 pub function (c: WifiP2pConfigClass) new(e: jni.Env): Result[WifiP2pConfig, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(WifiP2pConfig { ref: got })
@@ -574,30 +673,39 @@ pub function (c: WifiP2pConfigClass) device_address(e: jni.Env, self: WifiP2pCon
   let got = jni.read_field(e, 0, self.ref, c.id_device_address);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
 pub function (c: WifiP2pConfigClass) set_device_address(e: jni.Env, self: WifiP2pConfig, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.ref, c.id_device_address, text.ref);
+  jni.write_field(e, 0, self.ref, c.id_device_address, text.raw());
   jni.check(e)
 }
 
 // A android.net.wifi.p2p.WifiP2pDeviceList.
-pub struct WifiP2pDeviceList { ref: usize }
+pub opaque struct WifiP2pDeviceList { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function wifi_p2p_device_list_from_raw(ref: usize): WifiP2pDeviceList {
+  WifiP2pDeviceList { ref: ref }
+}
+
+pub function (x: WifiP2pDeviceList) raw(): usize {
+  x.ref
+}
 
 pub function (x: WifiP2pDeviceList) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: WifiP2pDeviceList) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: WifiP2pDeviceList) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: WifiP2pDeviceList) as_parcelable(): Parcelable {
@@ -632,18 +740,27 @@ pub function (c: WifiP2pDeviceListClass) get_device_list(e: jni.Env, self: WifiP
 }
 
 // A android.net.wifi.p2p.WifiP2pDevice.
-pub struct WifiP2pDevice { ref: usize }
+pub opaque struct WifiP2pDevice { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function wifi_p2p_device_from_raw(ref: usize): WifiP2pDevice {
+  WifiP2pDevice { ref: ref }
+}
+
+pub function (x: WifiP2pDevice) raw(): usize {
+  x.ref
+}
 
 pub function (x: WifiP2pDevice) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: WifiP2pDevice) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: WifiP2pDevice) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: WifiP2pDevice) as_parcelable(): Parcelable {
@@ -677,14 +794,14 @@ pub function (c: WifiP2pDeviceClass) device_address(e: jni.Env, self: WifiP2pDev
   let got = jni.read_field(e, 0, self.ref, c.id_device_address);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
 pub function (c: WifiP2pDeviceClass) set_device_address(e: jni.Env, self: WifiP2pDevice, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.ref, c.id_device_address, text.ref);
+  jni.write_field(e, 0, self.ref, c.id_device_address, text.raw());
   jni.check(e)
 }
 
@@ -693,14 +810,14 @@ pub function (c: WifiP2pDeviceClass) device_name(e: jni.Env, self: WifiP2pDevice
   let got = jni.read_field(e, 0, self.ref, c.id_device_name);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
 pub function (c: WifiP2pDeviceClass) set_device_name(e: jni.Env, self: WifiP2pDevice, value: string): Result[(), jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.ref, c.id_device_name, text.ref);
+  jni.write_field(e, 0, self.ref, c.id_device_name, text.raw());
   jni.check(e)
 }
 
@@ -717,18 +834,27 @@ pub function (c: WifiP2pDeviceClass) set_status(e: jni.Env, self: WifiP2pDevice,
 }
 
 // A android.net.wifi.p2p.WifiP2pInfo.
-pub struct WifiP2pInfo { ref: usize }
+pub opaque struct WifiP2pInfo { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function wifi_p2p_info_from_raw(ref: usize): WifiP2pInfo {
+  WifiP2pInfo { ref: ref }
+}
+
+pub function (x: WifiP2pInfo) raw(): usize {
+  x.ref
+}
 
 pub function (x: WifiP2pInfo) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: WifiP2pInfo) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: WifiP2pInfo) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: WifiP2pInfo) as_parcelable(): Parcelable {
@@ -777,7 +903,7 @@ pub function (c: WifiP2pInfoClass) group_owner_address(e: jni.Env, self: WifiP2p
 }
 
 pub function (c: WifiP2pInfoClass) set_group_owner_address(e: jni.Env, self: WifiP2pInfo, value: InetAddress): Result[(), jni.JavaError] {
-  jni.write_field(e, 0, self.ref, c.id_group_owner_address, value.ref);
+  jni.write_field(e, 0, self.ref, c.id_group_owner_address, value.raw());
   jni.check(e)
 }
 
@@ -794,18 +920,27 @@ pub function (c: WifiP2pInfoClass) set_is_group_owner(e: jni.Env, self: WifiP2pI
 }
 
 // A java.net.InetAddress.
-pub struct InetAddress { ref: usize }
+pub opaque struct InetAddress { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function inet_address_from_raw(ref: usize): InetAddress {
+  InetAddress { ref: ref }
+}
+
+pub function (x: InetAddress) raw(): usize {
+  x.ref
+}
 
 pub function (x: InetAddress) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: InetAddress) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: InetAddress) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.net.InetAddress and the IDs of its members.
@@ -833,23 +968,32 @@ pub function (c: InetAddressClass) get_host_address(e: jni.Env, self: InetAddres
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
 // A java.util.Collection.
-pub struct Collection { ref: usize }
+pub opaque struct Collection { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function collection_from_raw(ref: usize): Collection {
+  Collection { ref: ref }
+}
+
+pub function (x: Collection) raw(): usize {
+  x.ref
+}
 
 pub function (x: Collection) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Collection) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Collection) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.util.Collection and the IDs of its members.
@@ -876,22 +1020,31 @@ pub function (c: CollectionClass) to_array(e: jni.Env, self: Collection): Result
   let got = jni.invoke(e, 0, self.ref, c.id_to_array, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A java.lang.Class.
-pub struct Class { ref: usize }
+pub opaque struct Class { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_from_raw(ref: usize): Class {
+  Class { ref: ref }
+}
+
+pub function (x: Class) raw(): usize {
+  x.ref
+}
 
 pub function (x: Class) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Class) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -918,22 +1071,31 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A java.lang.ClassLoader.
-pub struct ClassLoader { ref: usize }
+pub opaque struct ClassLoader { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_loader_from_raw(ref: usize): ClassLoader {
+  ClassLoader { ref: ref }
+}
+
+pub function (x: ClassLoader) raw(): usize {
+  x.ref
+}
 
 pub function (x: ClassLoader) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -959,7 +1121,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;

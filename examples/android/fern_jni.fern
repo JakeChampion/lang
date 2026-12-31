@@ -12,7 +12,7 @@ pub function jni_version(env: jni.Env, thiz: usize): i32 {
 
 @jni("dev.fern.demo.Native", "String greeting()")
 pub function greeting(env: jni.Env, thiz: usize): usize {
-  jni.new_string(env, "Hello from Fern!").ref
+  jni.new_string(env, "Hello from Fern!").raw()
 }
 
 @jni("dev.fern.demo.Native", "int utf8Length(String)")

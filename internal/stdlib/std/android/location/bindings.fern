@@ -2,18 +2,27 @@
 import "std/jni";
 
 // A android.content.Context.
-pub struct Context { ref: usize }
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
 
 pub function (x: Context) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Context) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -53,7 +62,7 @@ pub function (c: ContextClass) get_main_looper(e: jni.Env, self: Context): Resul
   let got = jni.invoke(e, 0, self.ref, c.id_get_main_looper, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
@@ -61,26 +70,35 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.location.LocationManager.
-pub struct LocationManager { ref: usize }
+pub opaque struct LocationManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function location_manager_from_raw(ref: usize): LocationManager {
+  LocationManager { ref: ref }
+}
+
+pub function (x: LocationManager) raw(): usize {
+  x.ref
+}
 
 pub function (x: LocationManager) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: LocationManager) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: LocationManager) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.location.LocationManager and the IDs of its members.
@@ -110,7 +128,7 @@ pub function (c: LocationManagerClass) get_last_known_location(e: jni.Env, self:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_last_known_location, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -120,7 +138,7 @@ pub function (c: LocationManagerClass) get_last_known_location(e: jni.Env, self:
 // android.location.LocationManager.removeUpdates(Landroid/location/LocationListener;)V
 pub function (c: LocationManagerClass) remove_updates(e: jni.Env, self: LocationManager, a0: LocationListener): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_remove_updates, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -132,11 +150,11 @@ pub function (c: LocationManagerClass) request_location_updates(e: jni.Env, self
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(5);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   jni.jvalue_set_long(args, 1, a1);
   jni.jvalue_set_f32(args, 2, a2);
-  jni.jvalue_set_int(args, 3, a3.ref);
-  jni.jvalue_set_int(args, 4, a4.ref);
+  jni.jvalue_set_int(args, 3, a3.raw());
+  jni.jvalue_set_int(args, 4, a4.raw());
   jni.invoke(e, 9, self.ref, c.id_request_location_updates, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -144,18 +162,27 @@ pub function (c: LocationManagerClass) request_location_updates(e: jni.Env, self
 }
 
 // A android.location.LocationListener.
-pub struct LocationListener { ref: usize }
+pub opaque struct LocationListener { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function location_listener_from_raw(ref: usize): LocationListener {
+  LocationListener { ref: ref }
+}
+
+pub function (x: LocationListener) raw(): usize {
+  x.ref
+}
 
 pub function (x: LocationListener) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: LocationListener) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: LocationListener) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.location.LocationListener and the IDs of its members.
@@ -174,18 +201,27 @@ pub function (c: LocationListenerClass) release(e: jni.Env): () {
 }
 
 // A android.location.Location.
-pub struct Location { ref: usize }
+pub opaque struct Location { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function location_from_raw(ref: usize): Location {
+  Location { ref: ref }
+}
+
+pub function (x: Location) raw(): usize {
+  x.ref
+}
 
 pub function (x: Location) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Location) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Location) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.location.Location and the IDs of its members.
@@ -282,18 +318,27 @@ pub function (c: LocationClass) get_time(e: jni.Env, self: Location): Result[i64
 }
 
 // A java.lang.Class.
-pub struct Class { ref: usize }
+pub opaque struct Class { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_from_raw(ref: usize): Class {
+  Class { ref: ref }
+}
+
+pub function (x: Class) raw(): usize {
+  x.ref
+}
 
 pub function (x: Class) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Class) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -320,22 +365,31 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A java.lang.ClassLoader.
-pub struct ClassLoader { ref: usize }
+pub opaque struct ClassLoader { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_loader_from_raw(ref: usize): ClassLoader {
+  ClassLoader { ref: ref }
+}
+
+pub function (x: ClassLoader) raw(): usize {
+  x.ref
+}
 
 pub function (x: ClassLoader) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -361,7 +415,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;

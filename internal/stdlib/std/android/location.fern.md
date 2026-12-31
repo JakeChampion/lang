@@ -157,7 +157,7 @@ function new_listener(e: jni.Env, c: bindings.Classes, activity: bindings.Contex
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, name)?;
   let instance = c.class.new_instance(e, class)?;
-  Ok(bindings.LocationListener { ref: instance.ref })
+  Ok(unsafe { bindings.location_listener_from_raw(instance.raw()) })
 }
 
 // Fixes about each period_ms milliseconds for the app's LocationListener.
@@ -174,26 +174,26 @@ pub function start(ctx: usize, class: string, precise: bool, period_ms: i64): Op
     return None;
   };
   defer c.release(e);
-  let activity = bindings.Context { ref: android.activity_object(ctx) };
+  let activity = unsafe { bindings.context_from_raw(android.activity_object(ctx)) };
   let Ok(service) = c.context.get_system_service(e, activity, "location") else {
     return None;
   };
-  if service.ref == 0 as usize {
+  if service.raw() == 0 as usize {
     return None;
   }
-  let manager = bindings.LocationManager { ref: service.ref };
+  let manager = unsafe { bindings.location_manager_from_raw(service.raw()) };
   let Ok(listener) = new_listener(e, c, activity, class) else {
     return None;
   };
   let Ok(looper) = c.context.get_main_looper(e, activity) else {
     return None;
   };
-  let kept = jni.new_global_ref(e, manager.ref);
+  let kept = jni.new_global_ref(e, manager.raw());
   if kept.is_null() {
     let cleared = jni.exception_clear(e);
     return None;
   }
-  let receiver = jni.new_global_ref(e, listener.ref);
+  let receiver = jni.new_global_ref(e, listener.raw());
   if receiver.is_null() {
     let cleared = jni.exception_clear(e);
     jni.delete_global_ref(e, kept);
@@ -220,7 +220,7 @@ pub function stop(ctx: usize, l: Location): () {
     return;
   };
   defer c.release(e);
-  let removed = c.remove_updates(e, bindings.LocationManager { ref: l.manager.ref }, bindings.LocationListener { ref: l.listener.ref });
+  let removed = c.remove_updates(e, unsafe { bindings.location_manager_from_raw(l.manager.raw()) }, unsafe { bindings.location_listener_from_raw(l.listener.raw()) });
 }
 
 pub function last(ctx: usize, precise: bool): Option[Fix] {
@@ -236,17 +236,17 @@ pub function last(ctx: usize, precise: bool): Option[Fix] {
     return None;
   };
   defer context.release(e);
-  let Ok(service) = context.get_system_service(e, bindings.Context { ref: android.activity_object(ctx) }, "location") else {
+  let Ok(service) = context.get_system_service(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }, "location") else {
     return None;
   };
-  if service.ref == 0 as usize {
+  if service.raw() == 0 as usize {
     return None;
   }
   let Ok(manager) = bindings.location_manager_class(e) else {
     return None;
   };
   defer manager.release(e);
-  let Ok(loc) = manager.get_last_known_location(e, bindings.LocationManager { ref: service.ref }, provider(ctx, precise)) else {
+  let Ok(loc) = manager.get_last_known_location(e, unsafe { bindings.location_manager_from_raw(service.raw()) }, provider(ctx, precise)) else {
     return None;
   };
   if loc.is_null() {
@@ -291,7 +291,7 @@ pub function changed(e: jni.Env, listener: usize, location: usize): () {
     return;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  let Some(fix) = fix_of(e, bindings.Location { ref: location }) else {
+  let Some(fix) = fix_of(e, unsafe { bindings.location_from_raw(location) }) else {
     return;
   };
   let buf = fix_buffer(fix);

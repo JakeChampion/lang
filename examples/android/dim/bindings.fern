@@ -2,18 +2,27 @@
 import "std/jni";
 
 // A android.content.ContentResolver.
-pub struct ContentResolver { ref: usize }
+pub opaque struct ContentResolver { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function content_resolver_from_raw(ref: usize): ContentResolver {
+  ContentResolver { ref: ref }
+}
+
+pub function (x: ContentResolver) raw(): usize {
+  x.ref
+}
 
 pub function (x: ContentResolver) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ContentResolver) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ContentResolver) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.ContentResolver and the IDs of its members.
@@ -32,18 +41,27 @@ pub function (c: ContentResolverClass) release(e: jni.Env): () {
 }
 
 // A android.content.Context.
-pub struct Context { ref: usize }
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
 
 pub function (x: Context) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Context) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -82,23 +100,32 @@ pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Resu
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
 // A android.provider.Settings.Global.
-pub struct Settings_Global { ref: usize }
+pub opaque struct Settings_Global { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function settings_global_from_raw(ref: usize): Settings_Global {
+  Settings_Global { ref: ref }
+}
+
+pub function (x: Settings_Global) raw(): usize {
+  x.ref
+}
 
 pub function (x: Settings_Global) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Settings_Global) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Settings_Global) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub const SETTINGS_GLOBAL_BOOT_COUNT: string = "boot_count";
@@ -126,8 +153,8 @@ pub function (c: Settings_GlobalClass) get_int(e: jni.Env, a0: ContentResolver, 
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(3);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, s1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, s1.raw());
   jni.jvalue_set_int(args, 2, a2 as usize);
   let got = jni.invoke_static(e, 5, c.class.borrow(), c.id_get_int, args);
   jni.free_buffer(args);

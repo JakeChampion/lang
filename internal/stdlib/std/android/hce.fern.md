@@ -90,7 +90,7 @@ function command_of(text: string): Option[Event] {
   let Ok(bytes) = hex.decode(parts[1].to_owned()) else {
     return None;
   };
-  Some(Command(Card { held: jni.Global { ref: held } }, bytes))
+  Some(Command(Card { held: unsafe { jni.global_from_raw(held) } }, bytes))
 }
 
 // The event of this module in the event `e` of the loop, or None.
@@ -149,7 +149,7 @@ pub function command(e: jni.Env, service: usize, apdu: usize, thread_main: usize
     return 0 as usize;
   }
   let held = jni.new_global_ref(e, service);
-  if !android.tell_text(e, COMMAND, (held.ref as u64).to_string() + " " + hex.encode(bytes)) {
+  if !android.tell_text(e, COMMAND, (held.raw() as u64).to_string() + " " + hex.encode(bytes)) {
     jni.delete_global_ref(e, held);
   }
   0 as usize
@@ -184,9 +184,9 @@ function sent(e: jni.Env, c: Card, response: [u8]): Result[(), jni.JavaError] {
   defer class.release(e);
   let array = jni.new_byte_array(e, response.len());
   jni.check(e)?;
-  jni.set_byte_array_region(e, array.ref, 0, response);
+  jni.set_byte_array_region(e, array.raw(), 0, response);
   jni.check(e)?;
-  class.send_response_apdu(e, bindings.HostApduService { ref: c.held.ref }, jni.Object { ref: array.ref })
+  class.send_response_apdu(e, unsafe { bindings.host_apdu_service_from_raw(c.held.raw()) }, unsafe { jni.object_from_raw(array.raw()) })
 }
 
 // Gives the bytes `response` to the reader as the response to the command

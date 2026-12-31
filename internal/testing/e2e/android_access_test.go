@@ -273,24 +273,24 @@ import "std/android/ime/access";
 import "std/jni";
 const KEYS: string = "dev.fern.imetest.Keys";
 pub function make(e: usize, service: usize): usize {
-  return ime.input_view(jni.Env { ptr: e }, service, "dev.fern.imetest.Board", 240, 0 as usize);
+  return ime.input_view(unsafe { jni.env_from_raw(e) }, service, "dev.fern.imetest.Board", 240, 0 as usize);
 }
 pub function on_destroy(e: usize, service: usize): () {
-  ime.destroyed(jni.Env { ptr: e }, service);
+  ime.destroyed(unsafe { jni.env_from_raw(e) }, service);
 }
 pub function on_message(e: usize, service: usize, msg: usize): i32 {
-  return ime.message(jni.Env { ptr: e }, service, msg) as i32;
+  return ime.message(unsafe { jni.env_from_raw(e) }, service, msg) as i32;
 }
 pub function publish(ctx: usize, more: i32): i32 {
   let key = android.AccessItem { id: 0, x: 0, y: 100, w: 90, h: 80, text: "e", actions: android.ACCESS_CLICK + android.ACCESS_KEY + android.ACCESS_LONG_CLICK };
   let menu = android.AccessItem { ...key, id: 1, x: 100, text: "Menu", actions: android.ACCESS_CLICK };
   return if (access.publish(ctx, KEYS, if (more != 0) { [key, menu] } else { [key] })) { 1 } else { 0 };
 }
-pub function provider(e: usize, view: usize): usize { return access.provider(jni.Env { ptr: e }, view); }
-pub function hovered(e: usize, view: usize, motion: usize): i32 { return access.hovered(jni.Env { ptr: e }, view, motion) as i32; }
-pub function node(e: usize, nodes: usize, id: i32): usize { return access.node(jni.Env { ptr: e }, nodes, id); }
-pub function focus(e: usize, nodes: usize, kind: i32): usize { return access.focus(jni.Env { ptr: e }, nodes, kind); }
-pub function act(e: usize, nodes: usize, id: i32, action: i32): i32 { return access.action(jni.Env { ptr: e }, nodes, id, action, 0 as usize) as i32; }
+pub function provider(e: usize, view: usize): usize { return access.provider(unsafe { jni.env_from_raw(e) }, view); }
+pub function hovered(e: usize, view: usize, motion: usize): i32 { return access.hovered(unsafe { jni.env_from_raw(e) }, view, motion) as i32; }
+pub function node(e: usize, nodes: usize, id: i32): usize { return access.node(unsafe { jni.env_from_raw(e) }, nodes, id); }
+pub function focus(e: usize, nodes: usize, kind: i32): usize { return access.focus(unsafe { jni.env_from_raw(e) }, nodes, kind); }
+pub function act(e: usize, nodes: usize, id: i32, action: i32): i32 { return access.action(unsafe { jni.env_from_raw(e) }, nodes, id, action, 0 as usize) as i32; }
 // The id and the action of an event of the loop, or -1.
 pub function acted(kind: i32, arg: usize): i32 {
   return match (ime.event(android.Posted(kind, arg))) {

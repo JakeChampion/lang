@@ -3,18 +3,27 @@ import "std/jni";
 import "std/option";
 
 // A java.security.KeyStore.
-pub struct KeyStore { ref: usize }
+pub opaque struct KeyStore { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function key_store_from_raw(ref: usize): KeyStore {
+  KeyStore { ref: ref }
+}
+
+pub function (x: KeyStore) raw(): usize {
+  x.ref
+}
 
 pub function (x: KeyStore) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: KeyStore) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: KeyStore) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.security.KeyStore and the IDs of its members.
@@ -48,7 +57,7 @@ pub function (c: KeyStoreClass) delete_entry(e: jni.Env, self: KeyStore, a0: str
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   jni.invoke(e, 9, self.ref, c.id_delete_entry, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -60,11 +69,11 @@ pub function (c: KeyStoreClass) get_certificate_chain(e: jni.Env, self: KeyStore
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_certificate_chain, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // java.security.KeyStore.getInstance(Ljava/lang/String;)Ljava/security/KeyStore;
@@ -72,7 +81,7 @@ pub function (c: KeyStoreClass) get_instance(e: jni.Env, a0: string): Result[Key
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -84,18 +93,18 @@ pub function (c: KeyStoreClass) get_key(e: jni.Env, self: KeyStore, a0: string, 
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_key, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // java.security.KeyStore.load(Ljava/security/KeyStore$LoadStoreParameter;)V
 pub function (c: KeyStoreClass) load(e: jni.Env, self: KeyStore, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_load, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -103,18 +112,27 @@ pub function (c: KeyStoreClass) load(e: jni.Env, self: KeyStore, a0: jni.Object)
 }
 
 // A javax.crypto.KeyGenerator.
-pub struct KeyGenerator { ref: usize }
+pub opaque struct KeyGenerator { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function key_generator_from_raw(ref: usize): KeyGenerator {
+  KeyGenerator { ref: ref }
+}
+
+pub function (x: KeyGenerator) raw(): usize {
+  x.ref
+}
 
 pub function (x: KeyGenerator) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: KeyGenerator) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: KeyGenerator) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class javax.crypto.KeyGenerator and the IDs of its members.
@@ -145,7 +163,7 @@ pub function (c: KeyGeneratorClass) generate_key(e: jni.Env, self: KeyGenerator)
   let got = jni.invoke(e, 0, self.ref, c.id_generate_key, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // javax.crypto.KeyGenerator.getInstance(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyGenerator;
@@ -155,8 +173,8 @@ pub function (c: KeyGeneratorClass) get_instance(e: jni.Env, a0: string, a1: str
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
-  jni.jvalue_set_int(args, 1, s1.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
+  jni.jvalue_set_int(args, 1, s1.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -166,7 +184,7 @@ pub function (c: KeyGeneratorClass) get_instance(e: jni.Env, a0: string, a1: str
 // javax.crypto.KeyGenerator.init(Ljava/security/spec/AlgorithmParameterSpec;)V
 pub function (c: KeyGeneratorClass) init(e: jni.Env, self: KeyGenerator, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_init, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -174,18 +192,27 @@ pub function (c: KeyGeneratorClass) init(e: jni.Env, self: KeyGenerator, a0: jni
 }
 
 // A java.security.KeyPairGenerator.
-pub struct KeyPairGenerator { ref: usize }
+pub opaque struct KeyPairGenerator { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function key_pair_generator_from_raw(ref: usize): KeyPairGenerator {
+  KeyPairGenerator { ref: ref }
+}
+
+pub function (x: KeyPairGenerator) raw(): usize {
+  x.ref
+}
 
 pub function (x: KeyPairGenerator) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: KeyPairGenerator) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: KeyPairGenerator) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.security.KeyPairGenerator and the IDs of its members.
@@ -216,7 +243,7 @@ pub function (c: KeyPairGeneratorClass) generate_key_pair(e: jni.Env, self: KeyP
   let got = jni.invoke(e, 0, self.ref, c.id_generate_key_pair, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // java.security.KeyPairGenerator.getInstance(Ljava/lang/String;Ljava/lang/String;)Ljava/security/KeyPairGenerator;
@@ -226,8 +253,8 @@ pub function (c: KeyPairGeneratorClass) get_instance(e: jni.Env, a0: string, a1:
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
-  jni.jvalue_set_int(args, 1, s1.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
+  jni.jvalue_set_int(args, 1, s1.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -237,7 +264,7 @@ pub function (c: KeyPairGeneratorClass) get_instance(e: jni.Env, a0: string, a1:
 // java.security.KeyPairGenerator.initialize(Ljava/security/spec/AlgorithmParameterSpec;)V
 pub function (c: KeyPairGeneratorClass) initialize(e: jni.Env, self: KeyPairGenerator, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_initialize, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -245,18 +272,27 @@ pub function (c: KeyPairGeneratorClass) initialize(e: jni.Env, self: KeyPairGene
 }
 
 // A android.security.keystore.KeyGenParameterSpec.Builder.
-pub struct KeyGenParameterSpec_Builder { ref: usize }
+pub opaque struct KeyGenParameterSpec_Builder { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function key_gen_parameter_spec_builder_from_raw(ref: usize): KeyGenParameterSpec_Builder {
+  KeyGenParameterSpec_Builder { ref: ref }
+}
+
+pub function (x: KeyGenParameterSpec_Builder) raw(): usize {
+  x.ref
+}
 
 pub function (x: KeyGenParameterSpec_Builder) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: KeyGenParameterSpec_Builder) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: KeyGenParameterSpec_Builder) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.security.keystore.KeyGenParameterSpec.Builder and the IDs of its members.
@@ -297,9 +333,9 @@ pub function (c: KeyGenParameterSpec_BuilderClass) new(e: jni.Env, a0: string, a
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(KeyGenParameterSpec_Builder { ref: got })
@@ -311,7 +347,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) build(e: jni.Env, self: KeyGe
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // False when the device does not have the member of `set_attestation_challenge`.
@@ -325,7 +361,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_attestation_challenge(e: 
     return Err(jni.absent("android.security.keystore.KeyGenParameterSpec.Builder.setAttestationChallenge"));
   };
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -335,7 +371,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_attestation_challenge(e: 
 // android.security.keystore.KeyGenParameterSpec.Builder.setBlockModes([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;
 pub function (c: KeyGenParameterSpec_BuilderClass) set_block_modes(e: jni.Env, self: KeyGenParameterSpec_Builder, a0: jni.Object): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_block_modes, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -345,7 +381,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_block_modes(e: jni.Env, s
 // android.security.keystore.KeyGenParameterSpec.Builder.setDigests([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;
 pub function (c: KeyGenParameterSpec_BuilderClass) set_digests(e: jni.Env, self: KeyGenParameterSpec_Builder, a0: jni.Object): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_digests, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -355,7 +391,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_digests(e: jni.Env, self:
 // android.security.keystore.KeyGenParameterSpec.Builder.setEncryptionPaddings([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;
 pub function (c: KeyGenParameterSpec_BuilderClass) set_encryption_paddings(e: jni.Env, self: KeyGenParameterSpec_Builder, a0: jni.Object): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_encryption_paddings, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -419,18 +455,27 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_user_authentication_requi
 }
 
 // A javax.crypto.Cipher.
-pub struct Cipher { ref: usize }
+pub opaque struct Cipher { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function cipher_from_raw(ref: usize): Cipher {
+  Cipher { ref: ref }
+}
+
+pub function (x: Cipher) raw(): usize {
+  x.ref
+}
 
 pub function (x: Cipher) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Cipher) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Cipher) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class javax.crypto.Cipher and the IDs of its members.
@@ -464,11 +509,11 @@ pub function (c: CipherClass) release(e: jni.Env): () {
 // javax.crypto.Cipher.doFinal([B)[B
 pub function (c: CipherClass) do_final(e: jni.Env, self: Cipher, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_do_final, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // javax.crypto.Cipher.getIV()[B
@@ -477,7 +522,7 @@ pub function (c: CipherClass) get_iv(e: jni.Env, self: Cipher): Result[jni.Objec
   let got = jni.invoke(e, 0, self.ref, c.id_get_iv, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // javax.crypto.Cipher.getInstance(Ljava/lang/String;)Ljavax/crypto/Cipher;
@@ -485,7 +530,7 @@ pub function (c: CipherClass) get_instance(e: jni.Env, a0: string): Result[Ciphe
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -496,7 +541,7 @@ pub function (c: CipherClass) get_instance(e: jni.Env, a0: string): Result[Ciphe
 pub function (c: CipherClass) init_int_key(e: jni.Env, self: Cipher, a0: i32, a1: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.invoke(e, 9, self.ref, c.id_init_int_key, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -507,8 +552,8 @@ pub function (c: CipherClass) init_int_key(e: jni.Env, self: Cipher, a0: i32, a1
 pub function (c: CipherClass) init_int_key_algorithm_parameter_spec(e: jni.Env, self: Cipher, a0: i32, a1: jni.Object, a2: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.jvalue_set_int(args, 1, a1.ref);
-  jni.jvalue_set_int(args, 2, a2.ref);
+  jni.jvalue_set_int(args, 1, a1.raw());
+  jni.jvalue_set_int(args, 2, a2.raw());
   jni.invoke(e, 9, self.ref, c.id_init_int_key_algorithm_parameter_spec, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -518,7 +563,7 @@ pub function (c: CipherClass) init_int_key_algorithm_parameter_spec(e: jni.Env, 
 // javax.crypto.Cipher.updateAAD([B)V
 pub function (c: CipherClass) update_aad(e: jni.Env, self: Cipher, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_update_aad, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -526,18 +571,27 @@ pub function (c: CipherClass) update_aad(e: jni.Env, self: Cipher, a0: jni.Objec
 }
 
 // A java.security.Signature.
-pub struct Signature { ref: usize }
+pub opaque struct Signature { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function signature_from_raw(ref: usize): Signature {
+  Signature { ref: ref }
+}
+
+pub function (x: Signature) raw(): usize {
+  x.ref
+}
 
 pub function (x: Signature) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Signature) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Signature) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.security.Signature and the IDs of its members.
@@ -569,7 +623,7 @@ pub function (c: SignatureClass) get_instance(e: jni.Env, a0: string): Result[Si
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -579,7 +633,7 @@ pub function (c: SignatureClass) get_instance(e: jni.Env, a0: string): Result[Si
 // java.security.Signature.initSign(Ljava/security/PrivateKey;)V
 pub function (c: SignatureClass) init_sign(e: jni.Env, self: Signature, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_init_sign, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -592,13 +646,13 @@ pub function (c: SignatureClass) sign(e: jni.Env, self: Signature): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_sign, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // java.security.Signature.update([B)V
 pub function (c: SignatureClass) update(e: jni.Env, self: Signature, a0: jni.Object): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_update, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -606,18 +660,27 @@ pub function (c: SignatureClass) update(e: jni.Env, self: Signature, a0: jni.Obj
 }
 
 // A java.security.cert.Certificate.
-pub struct Certificate { ref: usize }
+pub opaque struct Certificate { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function certificate_from_raw(ref: usize): Certificate {
+  Certificate { ref: ref }
+}
+
+pub function (x: Certificate) raw(): usize {
+  x.ref
+}
 
 pub function (x: Certificate) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Certificate) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Certificate) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.security.cert.Certificate and the IDs of its members.
@@ -644,22 +707,31 @@ pub function (c: CertificateClass) get_encoded(e: jni.Env, self: Certificate): R
   let got = jni.invoke(e, 0, self.ref, c.id_get_encoded, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A javax.crypto.spec.GCMParameterSpec.
-pub struct GCMParameterSpec { ref: usize }
+pub opaque struct GCMParameterSpec { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function gcmparameter_spec_from_raw(ref: usize): GCMParameterSpec {
+  GCMParameterSpec { ref: ref }
+}
+
+pub function (x: GCMParameterSpec) raw(): usize {
+  x.ref
+}
 
 pub function (x: GCMParameterSpec) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: GCMParameterSpec) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: GCMParameterSpec) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class javax.crypto.spec.GCMParameterSpec and the IDs of its members.
@@ -684,26 +756,35 @@ pub function (c: GCMParameterSpecClass) release(e: jni.Env): () {
 pub function (c: GCMParameterSpecClass) new(e: jni.Env, a0: i32, a1: jni.Object): Result[GCMParameterSpec, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  jni.jvalue_set_int(args, 1, a1.raw());
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(GCMParameterSpec { ref: got })
 }
 
 // A java.util.Arrays.
-pub struct Arrays { ref: usize }
+pub opaque struct Arrays { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function arrays_from_raw(ref: usize): Arrays {
+  Arrays { ref: ref }
+}
+
+pub function (x: Arrays) raw(): usize {
+  x.ref
+}
 
 pub function (x: Arrays) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Arrays) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Arrays) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.util.Arrays and the IDs of its members.
@@ -727,7 +808,7 @@ pub function (c: ArraysClass) release(e: jni.Env): () {
 // java.util.Arrays.fill([BB)V
 pub function (c: ArraysClass) fill(e: jni.Env, a0: jni.Object, a1: i32): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.invoke_static(e, 9, c.class.borrow(), c.id_fill, args);
   jni.free_buffer(args);

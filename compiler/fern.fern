@@ -1782,6 +1782,40 @@ function jni_overload_symbols(methods: JniMethod[], short: string[]): (JniMethod
   (out, "")
 }
 
+// True when `t` is an opaque struct of a module other than `from`. Only the
+// module of such a handle can build it, with its unsafe function
+// `<name>_from_raw`, and its function `raw` reads the value.
+function foreign_handle(structs: ast.StructDecl[], t: string, from: string): bool {
+  structs.any((sd: ast.StructDecl): bool => sd.name == t && sd.opaque && sd.module != from)
+}
+
+// The name of the function that builds the handle type `t`: the name of the
+// type in snake case, as std/jni/bind writes it, and then `_from_raw`.
+function handle_maker(t: string): string {
+  let start = 0;
+  let cut = util.index_of_sub(t, util.NAME_SEP);
+  while cut >= 0 {
+    start = cut + util.NAME_SEP.len();
+    cut = util.index_of_sub_from(t, util.NAME_SEP, start);
+  }
+  let b = t.as_bytes();
+  let out = slice_unchecked(t, 0, start).to_owned();
+  for i in start..b.len() {
+    let c = b[i];
+    if c >= 65 as u8 && c <= 90 as u8 {
+      let before = if i > start { b[i - 1] } else { 0 as u8 };
+      if before >= 97 as u8 && before <= 122 as u8 || before >= 48 as u8 && before <= 57 as u8 {
+        out += "_";
+      }
+      let at = (c - 65 as u8) as i32;
+      out += slice_unchecked("abcdefghijklmnopqrstuvwxyz", at, at + 1);
+    } else {
+      out += slice_unchecked(t, i, i + 1);
+    }
+  }
+  out + "_from_raw"
+}
+
 // The call of the Fern function of `jm`, with each Java argument extended,
 // and each handle made from its usize or read back to it.
 function jni_call(jm: JniMethod, structs: ast.StructDecl[]): string {
@@ -1792,7 +1826,9 @@ function jni_call(jm: JniMethod, structs: ast.StructDecl[]): string {
     if k > 0 {
       args += ", ";
     }
-    if let Some(field) = handle_field(structs, p.type_name) {
+    if foreign_handle(structs, p.type_name, f.module) {
+      args = args + "unsafe { " + handle_maker(p.type_name) + "(" + p.name + ") }";
+    } else if let Some(field) = handle_field(structs, p.type_name) {
       args = args + p.type_name + " { " + field + ": " + p.name + " }";
     } else if k < 2 {
       args += p.name;
@@ -1801,6 +1837,9 @@ function jni_call(jm: JniMethod, structs: ast.StructDecl[]): string {
     }
   }
   let call = f.name + "(" + args + ")";
+  if foreign_handle(structs, f.ret_type, f.module) {
+    return call + ".raw()";
+  }
   if let Some(field) = handle_field(structs, f.ret_type) {
     return call + "." + field;
   }

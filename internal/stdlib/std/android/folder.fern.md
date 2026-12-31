@@ -89,13 +89,13 @@ pub function pick(ctx: usize, request: i32): bool {
   within(e, 16, (c: bindings.Classes): Result[bool, jni.JavaError] => {
     let intent = c.intent.new(e, "android.intent.action.OPEN_DOCUMENT_TREE")?;
     c.intent.add_flags(e, intent, READ_AND_KEEP)?;
-    c.activity.start_activity_for_result(e, bindings.Activity { ref: android.activity_object(ctx) }, intent, request)?;
+    c.activity.start_activity_for_result(e, unsafe { bindings.activity_from_raw(android.activity_object(ctx)) }, intent, request)?;
     Ok(true)
   }).unwrap_or(false)
 }
 
 function resolver_of(e: jni.Env, c: bindings.Classes, context: usize): Result[bindings.ContentResolver, jni.JavaError] {
-  c.context.get_content_resolver(e, bindings.Context { ref: context })
+  c.context.get_content_resolver(e, unsafe { bindings.context_from_raw(context) })
 }
 
 // The result `result` with the Intent `data` that onActivityResult of
@@ -107,7 +107,7 @@ pub function picked(e: jni.Env, activity: usize, result: i32, data: usize): () {
     return;
   }
   let address = within(e, 16, (c: bindings.Classes): Result[string, jni.JavaError] => {
-    let uri = c.intent.get_data(e, bindings.Intent { ref: data })?;
+    let uri = c.intent.get_data(e, unsafe { bindings.intent_from_raw(data) })?;
     if uri.is_null() {
       return Ok("");
     }
@@ -174,9 +174,9 @@ function children(ctx: usize, folder: string, id: string, before: string, most: 
     let tree = c.uri.parse(e, folder)?;
     let from = if id == "" { c.documents_contract.get_tree_document_id(e, tree)? } else { id };
     let list = c.documents_contract.build_child_documents_uri_using_tree(e, tree, from)?;
-    let columns = jni.Object { ref: jni.string_array(e, COLUMNS).ref };
+    let columns = unsafe { jni.object_from_raw(jni.string_array(e, COLUMNS).raw()) };
     jni.check(e)?;
-    let none = jni.Object { ref: 0 as usize };
+    let none = unsafe { jni.object_from_raw(0 as usize) };
     let cursor = c.content_resolver.query(e, resolver, list, columns, None, none, None)?;
     if cursor.is_null() {
       return Ok(None);
