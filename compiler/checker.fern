@@ -20071,16 +20071,15 @@ function number_variant_literal(e: ast.Expr): bool {
   variant_shaped_callee(c.callee) && literal_only(e) && any_number_part(c.args)
 }
 
-// element_literal_kind is numeric_literal_kind for an array element. When gives is true, an integer literal that a float destination reads stays an integer literal.
 // array_literal_kind is element_literal_kind for the element e of a. A
 // literal local whose type a settles is an integer literal.
-function array_literal_kind(a: ast.ExprArray, e: ast.Expr, gives: bool): i32 {
+function array_literal_kind(a: ast.ExprArray, e: ast.Expr, gives: bool, s: Scope): i32 {
   if let ast.ExprIdent(id) = e {
     if util.has_str(a.lit_reads, id.name) {
       return 1;
     }
   }
-  element_literal_kind(e, gives)
+  element_literal_kind(e, gives, s)
 }
 
 // join_literal_kind is element_literal_kind for an element of a join. A
@@ -20090,7 +20089,7 @@ function join_literal_kind(e: ast.Expr, gives: bool, s: Scope): i32 {
   if open_literal_call(e, s) && is_integer(check_expr(e, s)) {
     return 1;
   }
-  element_literal_kind(e, gives)
+  element_literal_kind(e, gives, s)
 }
 
 // open_literal_call is true for a generic call that only literals bind, and
@@ -20111,11 +20110,22 @@ function open_literal_call(e: ast.Expr, s: Scope): bool {
   gcall_open(operand, s) && gcall_yields_typevar(operand, s)
 }
 
-function element_literal_kind(e: ast.Expr, gives: bool): i32 {
+// element_literal_kind is numeric_literal_kind for an array element. When gives
+// is true, an integer literal that a float destination reads stays an integer
+// literal. A read of a composite literal, such as `[3][0]`, is the literal that
+// it reads.
+function element_literal_kind(e: ast.Expr, gives: bool, s: Scope): i32 {
   if float_read_int_tree(e) {
     return if gives { 1 } else { 2 };
   }
-  numeric_literal_kind(e)
+  let kind = numeric_literal_kind(e);
+  if kind != 0 || !ast.read_side_tree(e) {
+    return kind;
+  }
+  if int_literal_side(e, s) {
+    return 1;
+  }
+  if float_literal_side(e, s) { 2 } else { 0 }
 }
 
 // reads_lit_local is true when a part of e reads an integer literal local. Such a local does not become a float, so the literals beside it keep the type of the destination.
@@ -23690,7 +23700,7 @@ function prior_elements_take(a: ast.ExprArray, types: typeinfo.Type[], k: i32, t
 function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typeinfo.Type, bound: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
   let gives = !reads_lit_local(ast.ExprArray(a), s);
   let first = anchor;
-  let anchor_lit = array_literal_kind(a, a.elements[0], gives);
+  let anchor_lit = array_literal_kind(a, a.elements[0], gives, s);
   // A typed destination settles the literals before a typed element. The
   // element type of the literal comes first.
   if a.elem_ty.len() > 0 && literal_gives_way(anchor_lit, s.resolve_type(a.elem_ty)) {
@@ -23705,13 +23715,13 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
   while k < a.elements.len() {
     let etk = types[k];
     let scalar = scalar_numeric_join(anchor, etk);
-    if !is_unknown(scalar) && anchor_lit == 0 && array_literal_kind(a, a.elements[k], gives) == 0 {
+    if !is_unknown(scalar) && anchor_lit == 0 && array_literal_kind(a, a.elements[k], gives, s) == 0 {
       anchor = scalar;
       anchor_lit = 0;
       k += 1;
       continue;
     }
-    let lit = array_literal_kind(a, a.elements[k], gives);
+    let lit = array_literal_kind(a, a.elements[k], gives, s);
     if array_of_elemless(etk) && !type_contains_unknown(anchor) && !typeinfo.is_array(anchor) {
       out = out.append(dg_at("E034", "array element: expected " + type_label(anchor) + ", got " + type_label(etk), expr_line(a.elements[k]), expr_col(a.elements[k])));
     } else if !type_contains_unknown(etk) && !literal_gives_way(lit, anchor) {
@@ -24052,7 +24062,9 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
     }
     return ctor_parts_take(vc, from, to, s) || open_call_parts_take(e, from, to, s);
   }
-  false
+  // A read takes the type that each part it can yield takes.
+  let parts = lit_composite_read_parts(e);
+  parts.len() > 0 && parts.all((part: ast.Expr): bool => literal_parts_take(part, from, to, s)) && lit_read_settles(e, to, s)
 }
 
 // open_call_parts_take is literal_parts_take for a generic call whose result
@@ -25638,10 +25650,10 @@ function int_literal_side(e: ast.Expr, s: Scope): bool {
 }
 
 // float_read_side is true for a read of a composite literal whose parts are
-// all float literal trees.
+// all number literal trees, with a float literal tree among them.
 function float_read_side(e: ast.Expr, s: Scope): bool {
   let parts = lit_read_parts(e);
-  parts.len() > 0 && parts.all(float_literal_tree) && lit_read_settles(e, typeinfo.t_f64(), s)
+  parts.any(float_literal_tree) && parts.all((part: ast.Expr): bool => float_literal_tree(part) || int_literal_tree(part)) && lit_read_settles(e, typeinfo.t_f64(), s)
 }
 
 // float_literal_side is true for a float literal tree whose leaves may also
@@ -51364,9 +51376,8 @@ function open_floats_as_f64(t: typeinfo.Type): typeinfo.Type {
 
 // settle_float_literals gives the number literals of e the float type of t.
 function settle_float_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
-  // An integer literal at a float part of open width is an f64.
-  if is_float(t) && (int_literal_tree(e) || settled_number(t) && float_literal_tree(e)) {
-    return lit_float_scalar(e, typeinfo.spelling(t));
+  if is_float(t) {
+    return settle_float_part(e, t);
   }
   if let typeinfo.TypeArray(at) = t {
     if let ast.ExprArray(ea) = e {
@@ -51437,15 +51448,12 @@ function settle_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   settle_struct_lit_wide(stamped_at_dest(e, t, s), t, s)
 }
 
-// settle_float_part gives a literal part the float type of its place. An
-// integer literal takes f64 when the place leaves the width open.
+// settle_float_part gives a literal part the float type of its place. When the
+// place leaves the width open, an integer literal becomes a float literal
+// whose width stays open.
 function settle_float_part(e: ast.Expr, t: typeinfo.Type): ast.Expr {
   if int_literal_tree(e) {
-    let width = "f64";
-    if settled_number(t) {
-      width = typeinfo.spelling(t);
-    }
-    return lit_float_scalar(e, width);
+    return lit_float_scalar(e, if settled_number(t) { typeinfo.spelling(t) } else { "" });
   }
   if float_literal_tree(e) && settled_number(t) {
     return lit_float_scalar(e, typeinfo.spelling(t));
@@ -51543,7 +51551,7 @@ function settle_array_literals(a: ast.ExprArray, s: Scope): ast.Expr {
   let tag_t = t_unknown("no element type");
   for element in a.elements {
     let et = check_expr(element, s);
-    if tag.len() == 0 && numeric_literal_kind(element) == 0 && !int_literal_side(element, s) && (is_integer(et) || is_float(et)) {
+    if tag.len() == 0 && element_literal_kind(element, false, s) == 0 && (is_integer(et) || is_float(et)) {
       tag = type_to_irtag(et);
       tag_t = et;
     }
@@ -51563,7 +51571,7 @@ function settle_array_literals(a: ast.ExprArray, s: Scope): ast.Expr {
       els = els.append(literals.settle_int_tree(element, tag));
     } else if int_literal_side(element, s) && !util.has_str(["f32", "f64"], tag) {
       els = els.append(settle_int_side(element, tag_t, s));
-    } else if is_float(tag_t) && numeric_literal_kind(element) != 0 {
+    } else if is_float(tag_t) && element_literal_kind(element, false, s) != 0 {
       els = els.append(settle_float_side(element, tag_t, s));
     } else {
       els = els.append(element);
@@ -69212,8 +69220,8 @@ function literal_array_yields(first_expr: ast.Expr, e: ast.Expr, t: typeinfo.Typ
 }
 
 // int_literal_array is true when e is an array literal of integer literals,
-// down to the innermost element type of to. An array literal does not take a
-// view.
+// down to the innermost element type of to, or a read that yields only such
+// arrays. An array literal does not take a view.
 function int_literal_array(e: ast.Expr, to: typeinfo.Type): bool {
   if let ast.ExprArray(a) = e {
     if let typeinfo.TypeArray(ta) = to {
@@ -69228,6 +69236,10 @@ function int_literal_array(e: ast.Expr, to: typeinfo.Type): bool {
       return a.elements.len() > 0;
     }
     return false;
+  }
+  let parts = lit_composite_read_parts(e);
+  if parts.len() > 0 {
+    return parts.all((part: ast.Expr): bool => int_literal_array(part, to));
   }
   numeric_literal_kind(e) == 1 && is_integer(to)
 }
