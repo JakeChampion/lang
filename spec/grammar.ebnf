@@ -184,7 +184,6 @@ Stmt        = Block
             | ForStmt
             | MatchStmt
             | LetStmt
-            | UseStmt
             | ReturnStmt
             | BreakStmt
             | ContinueStmt
@@ -264,9 +263,6 @@ QualifiedPatternName
 LetNoSemi   = 'let' BindPattern '=' Expr
             | 'let' IDENT [ ':' Type ] '=' Expr
             ;
-
-# Callback-flattening bind. `<-` lexes as two punctuation tokens.
-UseStmt     = 'use' IDENT [ ':' Type ] '<' '-' Expr ';' ;
 
 ReturnStmt  = 'return' [ Expr ] ';' ;
 BreakStmt   = 'break' [ IDENT ] ';' ;

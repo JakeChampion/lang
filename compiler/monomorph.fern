@@ -2724,7 +2724,7 @@ function ms_lambda(lm: ast.ExprLambda, dest: string, env: parser.MEnv, gstructs:
   for cap in lm.captures {
     caps = caps.append(ast.TypedBinding { name: cap.name, ty: typeinfo.renamed_nominals(cap.ty, struct_clone) });
   }
-  RExpr { rexpr: ast.ExprLambda(ast.ExprLambda { ...lm, params: nparams, ret_type: rt.ty, ret_fn_ret: lrr.ty, ret_fn_param_types: lrl.tys, body: bodyr.rstmts, use_infer: false, captures: caps }), rins: pcur }
+  RExpr { rexpr: ast.ExprLambda(ast.ExprLambda { ...lm, params: nparams, ret_type: rt.ty, ret_fn_ret: lrr.ty, ret_fn_param_types: lrl.tys, body: bodyr.rstmts, captures: caps }), rins: pcur }
 }
 
 // member_lit_dest is the type of a literal of the struct `name` whose

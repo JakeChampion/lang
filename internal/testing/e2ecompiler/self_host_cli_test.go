@@ -721,18 +721,6 @@ function main(): i32 {
 		}
 	})
 
-	t.Run("check-refuses-use-with-unbound-callback-parameter", func(t *testing.T) {
-		srcPath := filepath.Join(dir, "use_unbound.fern")
-		src := "function apply[T, I](it: I, cb: (T) => i32): i32 { return 0; }\nfunction main(): i32 {\n    use n <- apply(5);\n    return 1;\n}\n"
-		if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
-			t.Fatalf("write src: %v", err)
-		}
-		out, err := exec.Command(fernBin, "-check", srcPath).CombinedOutput()
-		if err == nil || !strings.Contains(string(out), "E032") || !strings.Contains(string(out), "E038") {
-			t.Errorf("-check (err %v) did not report E032 and E038, the refusals native reports:\n%s", err, out)
-		}
-	})
-
 	t.Run("check-warns-about-todo-stubs", func(t *testing.T) {
 		sub := filepath.Join(dir, "todo_check")
 		writeTree(t, sub, map[string]string{

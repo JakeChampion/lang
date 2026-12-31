@@ -14129,85 +14129,6 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 	return result
 }
 
-func (c *checker) inferUseParam(fn *ast.FuncDecl, outer *scope) {
-	if len(fn.Params) == 0 || fn.UseSource == nil {
-		return
-	}
-	untyped := fn.Params[0].Type == nil
-	cbSig := c.useCallbackSlot(fn, outer, untyped)
-	if cbSig == nil {
-		return
-	}
-	if untyped {
-		if containsParamType(cbSig.Params[0]) {
-			id := fn.UseSource.Callee.(*ast.Ident)
-			c.errfCode(fn.P, "E032", "use: could not infer binding type for %q from its arguments — add an explicit `: TYPE` annotation", id.Name)
-			return
-		}
-		fn.Params[0].Type = cbSig.Params[0]
-	}
-	if cbSig.Result != nil && !containsParamType(cbSig.Result) {
-		fn.ReturnType = cbSig.Result
-		fn.ReturnOwn = cbSig.ResultOwn
-	}
-}
-
-func (c *checker) useCallbackSlot(fn *ast.FuncDecl, outer *scope, report bool) *ast.FuncType {
-	src := fn.UseSource
-	id, ok := src.Callee.(*ast.Ident)
-	if !ok {
-		if report {
-			c.errfCode(fn.P, "E032", "use: cannot infer binding type for non-identifier source — add an explicit `: TYPE` annotation")
-		}
-		return nil
-	}
-	var sig *ast.FuncType
-	if t, isValue := c.identValueBinding(id.Name, outer); isValue {
-		sig, _ = t.(*ast.FuncType)
-	} else if f, visible := c.visibleFuncSig(id.Name); visible {
-		sig = f
-	}
-	if sig == nil || len(sig.Params) == 0 {
-		if report {
-			c.errfCode(fn.P, "E032", "use: callee %q has no signature; add an explicit `: TYPE` annotation", id.Name)
-		}
-		return nil
-	}
-	last := sig.Params[len(sig.Params)-1]
-	cbSig, isFunc := last.(*ast.FuncType)
-	if !isFunc {
-		if report {
-			c.errfCode(fn.P, "E032", "use: callee %q's last parameter isn't a function — add an explicit `: TYPE` annotation", id.Name)
-		}
-		return nil
-	}
-	if len(cbSig.Params) == 0 {
-		if report {
-			c.errfCode(fn.P, "E032", "use: callee %q's callback takes no arguments — there's nothing to bind", id.Name)
-		}
-		return nil
-	}
-	if _, isGen := c.info.GenericFuncs[id.Name]; !isGen {
-		return cbSig
-	}
-	sub := map[string]ast.Type{}
-	for i, arg := range src.Args {
-		if i >= len(sig.Params)-1 {
-			break
-		}
-		argType := c.checkExpr(arg, outer)
-		if argType == nil {
-			continue
-		}
-		c.unifyType(sig.Params[i], argType, sub)
-	}
-	resolved, _ := substituteType(cbSig, sub).(*ast.FuncType)
-	if resolved == nil {
-		return cbSig
-	}
-	return resolved
-}
-
 func (c *checker) calleeIsGenericFunc(id *ast.Ident, s *scope) bool {
 	if _, isGen := c.info.GenericFuncs[id.Name]; !isGen || !c.funcVisibleHere(id.Name) {
 		return false
@@ -14610,9 +14531,6 @@ func paramTypeNotIn(t ast.Type, inScope map[string]bool) (string, bool) {
 }
 
 func (c *checker) checkLocalFunc(fn *ast.FuncDecl, outer *scope) {
-	if fn.UseSource != nil {
-		c.inferUseParam(fn, outer)
-	}
 	sig := paramSig(fn.Params, fn.ReturnType, fn.ReturnOwn)
 	outer.set(fn.Name, sig)
 	prevInfer := c.inferReturns

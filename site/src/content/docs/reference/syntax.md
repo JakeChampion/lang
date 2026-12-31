@@ -234,8 +234,8 @@ combinator, given `import "core/iter"`. In a `for … in` head it compiles
 to a counted loop instead, with no iterator allocated.
 
 See [Language features](../language-features/) for the iteration forms,
-`defer` / `errdefer`, `let … else`, `loop`, closures, the pipe operator,
-`use`, and modules.
+`defer` / `errdefer`, `let … else`, `loop`, closures, the pipe operator
+and modules.
 
 ## Functions
 

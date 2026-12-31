@@ -1652,60 +1652,6 @@ func TestFormatKeepsAssertSugar(t *testing.T) {
 	}
 }
 
-func TestFormatKeepsUseSugar(t *testing.T) {
-	const prelude = "function maybe_double(n: i32, cb: (i32) => Option[i32]): Option[i32] {\n  cb(n + n)\n}\n\n"
-	cases := []struct{ name, src string }{
-		{"unannotated", prelude +
-			"function chain(start: i32): Option[i32] {\n" +
-			"  use a <- maybe_double(start);\n" +
-			"  Some(a + 1)\n" +
-			"}\n"},
-		{"annotated", prelude +
-			"function chain(start: i32): Option[i32] {\n" +
-			"  use a: i32 <- maybe_double(start);\n" +
-			"  Some(a + 1)\n" +
-			"}\n"},
-		{"nested-two-deep", prelude +
-			"function chain(start: i32): Option[i32] {\n" +
-			"  use a <- maybe_double(start);\n" +
-			"  use b: i32 <- maybe_double(a);\n" +
-			"  Some(b + 1)\n" +
-			"}\n"},
-		{"comments-and-blank-lines", prelude +
-			"function chain(start: i32): Option[i32] {\n" +
-			"  // bind the doubled value\n" +
-			"  use a <- maybe_double(start);  // trailing\n" +
-			"\n" +
-			"  let k: i32 = a * 2;\n" +
-			"  use b <- maybe_double(k);\n" +
-			"  Some(b + 1)\n" +
-			"}\n"},
-		{"in-lambda-body", prelude +
-			"function chain(start: i32): Option[i32] {\n" +
-			"  let f = (n: i32): Option[i32] => {\n" +
-			"    use a <- maybe_double(n);\n" +
-			"    Some(a)\n" +
-			"  };\n" +
-			"  f(start)\n" +
-			"}\n"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := formatSrc(t, tc.src)
-			if got != tc.src {
-				t.Errorf("formatting rewrote the source:\n--- want ---\n%s\n--- got ---\n%s", tc.src, got)
-			}
-			if strings.Contains(got, "__use_") {
-				t.Errorf("formatted output leaks the desugar's synthesised callback:\n%s", got)
-			}
-			again := formatSrc(t, got)
-			if again != got {
-				t.Errorf("formatter is not idempotent on use:\n--- first ---\n%s\n--- second ---\n%s", got, again)
-			}
-		})
-	}
-}
-
 func TestFormatKeepsTraitAndImplMemberCommentsAndBlanks(t *testing.T) {
 	src := `trait Shape {
   // The area, in whatever unit the shape was measured in.
@@ -1812,22 +1758,6 @@ function h(o: Option[i32]): i32 {
 
     let Some(v) = o else { return 0; }; let w = v + a; w
 }
-
-function with_file(path: string, f: (i32) => i32): i32 { return f(1); }
-
-function u(): i32 {
-    let a = 1;
-
-    use fd <- with_file("x"); let b = fd + a; return b;
-}
-
-function u2(): i32 {
-    use fd <- with_file("x");
-
-    let b = fd;
-
-    return b;
-}
 `
 	want := `function main(): i32 {
   let a = 1;
@@ -1874,26 +1804,6 @@ function h(o: Option[i32]): i32 {
   };
   let w = v + a;
   w
-}
-
-function with_file(path: string, f: (i32) => i32): i32 {
-  f(1)
-}
-
-function u(): i32 {
-  let a = 1;
-
-  use fd <- with_file("x");
-  let b = fd + a;
-  b
-}
-
-function u2(): i32 {
-  use fd <- with_file("x");
-
-  let b = fd;
-
-  b
 }
 `
 	prog, err := parser.Parse(src)

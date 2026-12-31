@@ -1801,10 +1801,10 @@ function print_block(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
   print_body(body, false, depth, f)
 }
 
-// Whether st is `return e;`. A `use` is a return of a call with no `return`.
+// Whether st is `return e;`.
 function is_value_return(st: ast.Stmt): bool {
   if let ast.StmtReturn(r) = st {
-    return !expr_is_missing(r.value) && match as_use(r.value) { Some(_) => false, None => true };
+    return !expr_is_missing(r.value);
   }
   false
 }
@@ -1819,8 +1819,8 @@ function print_body_lines(body: ast.Stmt[], tail: bool, prev: i32, depth: i32, f
   print_block_lines(body, n, tail_expr(last), shown, tail, prev, depth, f)
 }
 
-// print_rest prints the statements that follow a let-else or a `use` on the
-// line prev, each after a line break.
+// print_rest prints the statements that follow a let-else on the line
+// prev, each after a line break.
 function print_rest(rest: ast.Stmt[], prev: i32, tail: bool, depth: i32, f: Fmt): (string, Fmt) {
   if rest.len() == 0 {
     return ("", f);
@@ -2420,46 +2420,6 @@ function print_let_else(m: ast.StmtMatch, tail: bool, depth: i32, f: Fmt): (stri
   (out + rest, gr)
 }
 
-struct UseSugar { name: string, type_name: string, call: ast.Expr, body: ast.Stmt[] }
-
-function as_use(e: ast.Expr): Option[UseSugar] {
-  if let ast.ExprCall(c) = e {
-    if c.args.len() == 0 {
-      return None;
-    }
-    if let ast.ExprLambda(lm) = c.args[c.args.len() - 1] {
-      if lm.origin != ast.ORIGIN_USE || lm.params.len() != 1 {
-        return None;
-      }
-      let written: ast.Expr[] = [];
-      let i = 0;
-      while i + 1 < c.args.len() {
-        written = written.append(c.args[i]);
-        i += 1;
-      }
-      let call: ast.Expr = ast.ExprCall(ast.ExprCall { ...c, args: written });
-      return Some(UseSugar { name: lm.params[0].name, type_name: lm.params[0].type_name, call: call, body: lm.body });
-    }
-  }
-  None
-}
-
-function print_use(us: UseSugar, line: i32, tail: bool, depth: i32, f: Fmt): (string, Fmt) {
-  let out = "use " + parser.written_name(us.name);
-  if us.type_name.len() > 0 {
-    out = out + ": " + us.type_name;
-  }
-  let (call, g) = print_expr_c(us.call, prec_lowest(), depth, f);
-  out = out + " <- " + call + ";";
-  if line > 0 {
-    let (tr, g0) = emit_trailing(g, line);
-    out += tr;
-    g = g0;
-  }
-  let (rest, gr) = print_rest(us.body, line, tail, depth, g);
-  (out + rest, gr)
-}
-
 function expr_is_missing(e: ast.Expr): bool {
   match e {
     ast.ExprUnknown(u) => {
@@ -2473,10 +2433,7 @@ function expr_is_missing(e: ast.Expr): bool {
 
 function stmt_is_single_line(st: ast.Stmt): bool {
   match st {
-    ast.StmtReturn(r) => {
-      return match as_use(r.value) { Some(_) => false, None => true };
-    },
-    ast.StmtVar(_) => {
+    ast.StmtReturn(_) | ast.StmtVar(_) => {
       return true;
     },
     ast.StmtExpr(_) => {
@@ -2903,12 +2860,6 @@ function print_stmt_body(st: ast.Stmt, tail: bool, depth: i32, f: Fmt): (string,
     ast.StmtReturn(r) => {
       if expr_is_missing(r.value) {
         return ("return;", f);
-      }
-      match as_use(r.value) {
-        Some(us) => {
-          return print_use(us, r.line, tail, depth, f);
-        },
-        None => {}
       }
       let (rv, rf) = print_expr_c(r.value, prec_lowest(), depth, f);
       return ("return " + rv + ";", rf);

@@ -517,7 +517,7 @@ function maybe_desugar_array_build(base: ast.Expr): ast.Expr {
                     stmts = stmts.append(rewritten[ri]);
                   }
                   stmts = stmts.append(astbuild.s_return(astbuild.e_ident(bname)));
-                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: arrty, body: stmts, use_infer: false, origin: ast.ORIGIN_ARR_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
+                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: arrty, body: stmts, origin: ast.ORIGIN_ARR_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
                   return ast.ExprCall(ast.ExprCall { callee: iife, args: [], line: call.line, col: call.col, type_args: [], ty: "" });
                 },
                 _ => {
@@ -594,7 +594,7 @@ function maybe_desugar_map_build(base: ast.Expr): ast.Expr {
                     stmts = stmts.append(rewritten[ri]);
                   }
                   stmts = stmts.append(astbuild.s_return(astbuild.e_ident(bname)));
-                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: mapty, body: stmts, use_infer: false, origin: ast.ORIGIN_MAP_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
+                  let iife: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: [], ret_own: false, ret_type: mapty, body: stmts, origin: ast.ORIGIN_MAP_COMP, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
                   return ast.ExprCall(ast.ExprCall { callee: iife, args: [], line: call.line, col: call.col, type_args: [], ty: "" });
                 },
                 _ => {
@@ -4568,71 +4568,9 @@ function parse_lambda_body(p: Par, void_branches: bool): (ast.Stmt[], Par) {
   (lb_body, p)
 }
 
-// parse_use_stmt reads a `use` and the statements after it, which are the body
-// of its callback. That body ends as the block around it does.
-function parse_use_stmt(p: Par, body: ast.Stmt[], tail_value: bool, discard_tail: bool, void_branches: bool): (ast.Stmt[], Par) {
-  let ustart = p.pos;
-  let uline = p.peek_line();
-  let ucol = p.peek_col();
-  p = p.advance();
-  let ubad: ast.Stmt[] = [];
-  let uname = p.peek_ident();
-  if uname.len() > 0 {
-    p = p.advance();
-  } else {
-    ubad = [s_unknown(p, parse_fault("expected a name, got " + tok_desc(p.peek())))];
-  }
-  let utype = "";
-  if p.peek_punct() == ":" {
-    p = p.advance();
-    let (utn_name, utn_fn_ret, utn_p) = parse_type_name(p);
-    p = utn_p;
-    utype = utn_name;
-  }
-  if p.peek_punct() == "<" {
-    p = p.advance();
-  } else if ubad.len() == 0 {
-    ubad = [s_unknown(p, parse_fault("expected \"<\", got " + tok_desc(p.peek())))];
-  }
-  if p.peek_punct() == "-" {
-    p = p.advance();
-  } else if ubad.len() == 0 {
-    ubad = [s_unknown(p, parse_fault("expected \"-\", got " + tok_desc(p.peek())))];
-  }
-  if ubad.len() > 0 {
-    let (after_body, after_p) = parse_block_body(sync_to_stmt(p, ustart, true), false);
-    let all = body.append(ubad[0]);
-    for st in after_body {
-      all = all.append(st);
-    }
-    return (all, after_p);
-  }
-  let (usrc_expr, usrc_p) = parse_expr(p);
-  p = usrc_p;
-  p = p.end_of(usrc_expr);
-  let (rest_body, rest_p) = parse_block_body_mode(p, tail_value, discard_tail, void_branches);
-  p = rest_p;
-  let cbparam = ast.ParamDecl { recv: false, name: uname, type_name: utype, own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
-  let cbparams: ast.ParamDecl[] = [cbparam];
-  let cb: ast.Expr = ast.ExprLambda(ast.ExprLambda { params: cbparams, ret_own: false, ret_type: "", body: rest_body, use_infer: utype.len() == 0, origin: ast.ORIGIN_USE, line: uline, col: ucol, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false });
-  match usrc_expr {
-    ast.ExprCall(c) => {
-      let newargs = c.args.append(cb);
-      body = body.append(astbuild.s_return_at(ast.ExprCall(ast.ExprCall { ...c, args: newargs }), uline, ucol));
-    },
-    _ => {
-      body = body.append(s_unknown_at(parse_fault("use expression must be a function call (so the callback can be appended as the last arg)"), uline, ucol));
-    }
-  }
-  return (body, p);
-}
-
 function parse_block_body_nested(p: Par, tail_value: bool, discard_tail: bool, void_branches: bool): (ast.Stmt[], Par) {
   let body: ast.Stmt[] = [];
   while p.peek_punct() != "}" && !p.at_end() {
-    if p.peek_keyword() == "use" {
-      return parse_use_stmt(p, body, tail_value, discard_tail, void_branches);
-    }
     if (discard_tail || void_branches) && (p.peek_keyword() == "if" || p.peek_keyword() == "match") {
       let (stmt, next) = parse_stmt(p);
       if next.type_errs.len() == p.type_errs.len() && !stmts_have_parse_error([stmt]) {
@@ -11925,7 +11863,7 @@ pub function mkclo_body(name: string): string {
 }
 
 pub function is_written_lambda_origin(origin: string): bool {
-  origin.len() == 0 || origin == ast.ORIGIN_NESTED_FN || origin == ast.ORIGIN_USE
+  origin.len() == 0 || origin == ast.ORIGIN_NESTED_FN
 }
 
 pub function param_names(params: ast.ParamDecl[]): string[] {

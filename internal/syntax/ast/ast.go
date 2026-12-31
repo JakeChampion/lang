@@ -2244,7 +2244,6 @@ type FuncDecl struct {
 	InlineHint               InlineHint
 	IsSynthesisedHandlerMain bool
 	Captures                 []Param
-	UseSource                *Call
 	SourceModule             string
 	SourceFile               string
 	DeclName                 string

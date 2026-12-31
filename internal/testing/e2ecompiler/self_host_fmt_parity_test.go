@@ -257,22 +257,6 @@ function h(o: Option[i32]): i32 {
 
     let Some(v) = o else { return 0; }; let w = v + a; return w;
 }
-
-function with_file(path: string, f: (i32) => i32): i32 { return f(1); }
-
-function u(): i32 {
-    let a = 1;
-
-    use fd <- with_file("x"); let b = fd + a; return b;
-}
-
-function u2(): i32 {
-    use fd <- with_file("x");
-
-    let b = fd;
-
-    return b;
-}
 `},
 	{"comment-in-a-destructuring-let-and-in-a-match-guard", `struct H { value: i32 }
 struct Inner { xs: H[], n: i32 }
@@ -2254,24 +2238,6 @@ function main(): i32 {
 		"return s.len() + f.len();\n" +
 		"}\n"},
 
-	{"use-sugar", `function maybe_double(n: i32, cb: (i32) => Option[i32]): Option[i32] {
-return cb(n + n);
-}
-function chain(start: i32): Option[i32] {
-// bind the doubled value
-use a <- maybe_double(start);  // trailing
-
-let k: i32 = a * 2;
-use b: i32 <- maybe_double(k);
-return Some(b + 1);
-}
-function main(): i32 {
-match (chain(1)) {
-Some(v) => { return v; },
-None => { return 0; }
-}
-}
-`},
 	{"lambda-arrow-depth", `struct P { x: i32, y: i32 }
 function chain(start: i32): i32 {
 let f = (n: i32): i32 => {

@@ -8853,9 +8853,6 @@ function binds_nothing(e: ast.Expr, s: Scope): bool {
       }
       return false;
     },
-    ast.ExprLambda(_) => {
-      return is_use_infer(e);
-    },
     ast.ExprCall(c) => {
       return ctor_pins_nothing(c, s);
     },
@@ -8988,13 +8985,6 @@ function ctor_pins_nothing(c: ast.ExprCall, s: Scope): bool {
   }
   if let typeinfo.TypeUnion(u) = check_expr(ast.ExprCall(c), s) {
     return u.args.len() > 0 && !settles_any_argument(u.args);
-  }
-  false
-}
-
-function use_untyped_call(e: ast.Expr): bool {
-  if let ast.ExprCall(c) = e {
-    return use_untyped(c);
   }
   false
 }
@@ -11265,9 +11255,6 @@ const INFERRED_RESULT: string = "inferred lambda result";
 
 function lambda_ret_type(lm: ast.ExprLambda, s: Scope): typeinfo.Type {
   if lm.ret_type.len() == 0 {
-    if lm.origin == ast.ORIGIN_USE && !is_unknown(s.ret_type) {
-      return s.ret_type;
-    }
     return t_unknown(INFERRED_RESULT);
   }
   if lm.ret_fn_ret.len() > 0 && typeref.is_fn_contract_tag(lm.ret_type) {
@@ -12727,7 +12714,7 @@ function value_dest_diags(value: ast.Expr, cur: Scope, ty: typeinfo.Type, unions
   let out = dest_value_diags(value, ty, cur);
   let bound = dest_bound_diags(value, ty, cur);
   out = util.append_diags(out, bound);
-  if !use_untyped_call(value) && bound.len() == 0 && !is_unknown(t) && !settles_to_dest(value, ty, cur) && !(type_assignable(t, ty, unions) && dyn_conforms(t, ty, cur)) {
+  if bound.len() == 0 && !is_unknown(t) && !settles_to_dest(value, ty, cur) && !(type_assignable(t, ty, unions) && dyn_conforms(t, ty, cur)) {
     out = out.append(dg_at("E002", what + ": expected " + type_label(ty) + ", got " + value_label(value, t, ty, cur) + str_copy_hint(t, ty), line, col));
   }
   out
@@ -15074,9 +15061,9 @@ function lambda_body_diags(lm: ast.ExprLambda, lsc: Scope, rt: typeinfo.Type, un
   if lm.ret_type.len() > 0 && is_void(rt) {
     return void_ret_diags(lm.body, lsc, unions);
   }
-  if lm.ret_type.len() > 0 || lm.origin == ast.ORIGIN_USE && !is_unknown(rt) {
+  if lm.ret_type.len() > 0 {
     let out = ret_diags(lm.body, lsc, rt, unions);
-    if lm.ret_type.len() > 0 && parser.is_written_lambda_origin(lm.origin) && !type_contains_unknown(rt) && !block_exits(lm.body, lsc) {
+    if parser.is_written_lambda_origin(lm.origin) && !type_contains_unknown(rt) && !block_exits(lm.body, lsc) {
       out = out.append(lambda_missing_return(lm, self_name, lm.ret_type));
     }
     return out;
@@ -21672,7 +21659,6 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
   if found {
     return large;
   }
-  out = util.append_diags(out, e032_call_check(c, s));
   let (recv, stored, step) = array_step(c);
   if let ast.ExprFieldAccess(efa) = c.callee {
     if let ast.ExprArray(root) = array_step_root(efa.obj) {
@@ -21908,8 +21894,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
         out = joined_element_diags(aa, array_elem_type_of(dests[ai]), array_elem_type_of(dests[ai]), s, out);
       }
     }
-    let use_refused = ai == c.args.len() - 1 && use_callback_refused(c, sig, s);
-    if ai < sig.param_type_names.len() && (use_refused || has_code_from(out, before, "E038") || unbound_struct_lit(c.args[ai], s) || join_failed_arg(sig, c, ai, s)) {
+    if ai < sig.param_type_names.len() && (has_code_from(out, before, "E038") || unbound_struct_lit(c.args[ai], s) || join_failed_arg(sig, c, ai, s)) {
       refused = typeref.type_str_vars(sig.param_type_names[ai], refused);
     }
   }
@@ -34646,9 +34631,9 @@ function lu_lends(row: OwnLend, i: i32): bool {
 struct LuCellScan { idents: LuOcc[], recv: i64[], made: ast.ExprCall[], kept: i64[], captured: LuOcc[] }
 
 // A lambda that the parser made for a value block: its body runs one time,
-// in the frame of the function. The continuation of a `use` is a callback.
+// in the frame of the function.
 function lu_value_block(lm: ast.ExprLambda): bool {
-  lm.origin.len() > 0 && lm.origin != ast.ORIGIN_USE
+  lm.origin.len() > 0
 }
 
 function lu_cell_scan_descend(e: ast.Expr): bool {
@@ -47226,105 +47211,9 @@ function e065_diags(efn: ast.FuncDecl, str_ret_names: string[], sums: ViewSum[],
   e065_stmts(efn.body, efn.name, e065_params(efn), str_ret_names, none, sums, vix, s, efn.ret_type == "str")
 }
 
-function e032_call_check(c: ast.ExprCall, cur: Scope): util.Diag[] {
-  let out: util.Diag[] = [];
-  if c.args.len() == 0 {
-    return out;
-  }
-  let last_arg = c.args[c.args.len() - 1];
-  if !is_use_infer(last_arg) {
-    return out;
-  }
-  let line = expr_line(last_arg);
-  let col = expr_col(last_arg);
-  let ast.ExprIdent(cid) = c.callee else {
-    return out.append(dg_at("E032", "use: cannot infer binding type for non-identifier source — add an explicit `: TYPE` annotation", line, col));
-  };
-  let callee_name = cid.name;
-  if let Some(sig) = cur.ident_sig(cid) {
-    if sig.param_types.len() == 0 {
-      out = out.append(dg_at("E032", "use: callee \"" + callee_name + "\" has no signature; add an explicit `: TYPE` annotation", line, col));
-      return out;
-    }
-    let last = sig.param_types.len() - 1;
-    let lf = is_func_type(sig.param_types[last]);
-    if !lf {
-      out = out.append(dg_at("E032", "use: callee \"" + callee_name + "\"'s last parameter isn't a function — add an explicit `: TYPE` annotation", line, col));
-    } else if use_callback_empty(sig) {
-      out = out.append(dg_at("E032", "use: callee \"" + callee_name + "\"'s callback takes no arguments — there's nothing to bind", line, col));
-    } else if use_binding_open(c, sig, cur) {
-      out = out.append(dg_at("E032", "use: could not infer binding type for \"" + callee_name + "\" from its arguments — add an explicit `: TYPE` annotation", line, col));
-      let expected = "fn";
-      if last < sig.param_type_names.len() {
-        expected = sig.param_type_names[last];
-      }
-      out = out.append(dg_at("E038", arg_subject(c, c.args.len()) + ": expected " + expected + ", got " + use_callback_label(c.args[c.args.len() - 1], cur), line, col));
-    }
-    return out;
-  }
-  let bound_at = cur.binding_index(callee_name);
-  if bound_at >= 0 {
-    if let typeinfo.TypeFunc(ft) = cur.bound_type(bound_at) {
-      if ft.param_types.len() == 0 {
-        out = out.append(dg_at("E032", "use: callee \"" + callee_name + "\" has no signature; add an explicit `: TYPE` annotation", line, col));
-        return out;
-      }
-      match ft.param_types[ft.param_types.len() - 1] {
-        typeinfo.TypeFunc(cb) => {
-          if cb.param_types.len() == 0 {
-            out = out.append(dg_at("E032", "use: callee \"" + callee_name + "\"'s callback takes no arguments — there's nothing to bind", line, col));
-          }
-        },
-        _ => {
-          out = out.append(dg_at("E032", "use: callee \"" + callee_name + "\"'s last parameter isn't a function — add an explicit `: TYPE` annotation", line, col));
-        }
-      }
-      return out;
-    }
-  }
-  out = out.append(dg_at("E032", "use: callee \"" + callee_name + "\" has no signature; add an explicit `: TYPE` annotation", line, col));
-  out
-}
-
-// is_use_infer is true for the callback of a `use` statement whose binding
-// has no written type.
-function is_use_infer(e: ast.Expr): bool {
-  if let ast.ExprLambda(lm) = e {
-    return lm.use_infer && lm.params.len() > 0 && lm.params[0].type_name.len() == 0;
-  }
-  false
-}
-
-// use_binding_open is true when a generic callee leaves the binding type of a
-// `use` callback open.
-function use_binding_open(c: ast.ExprCall, sig: FuncSig, s: Scope): bool {
-  sig.all_type_params.len() > 0 && is_unknown(use_binding_type(c, s))
-}
-
-// use_callback_refused is true when e032_call_check refuses the callback of
-// this `use` call with E038.
-function use_callback_refused(c: ast.ExprCall, sig: FuncSig, s: Scope): bool {
-  if c.args.len() == 0 || !is_use_infer(c.args[c.args.len() - 1]) || sig.param_types.len() == 0 {
-    return false;
-  }
-  is_func_type(sig.param_types[sig.param_types.len() - 1]) && !use_callback_empty(sig) && use_binding_open(c, sig, s)
-}
-
-function use_callback_empty(sig: FuncSig): bool {
-  if sig.param_types.len() > 0 {
-    if let typeinfo.TypeFunc(f) = sig.param_types[sig.param_types.len() - 1] {
-      return f.params_known && f.param_types.len() == 0;
-    }
-  }
-  false
-}
-
 // The label of the type t of the argument e of a parameter of the type dest.
 // A generic function has the type of the instance that dest binds.
 function argument_type_label(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type, s: Scope): string {
-  if is_use_infer(e) {
-    return use_callback_label(e, s);
-  }
   if generic_fn_value_arg(e, s) {
     if let typeinfo.TypeFunc(inst) = type_at(e, dest, s) {
       return type_label(typeinfo.TypeFunc(inst));
@@ -47477,23 +47366,6 @@ function all_dest_type_parts(ts: typeinfo.Type[], dests: typeinfo.Type[]): typei
     out = out.append(dest_type_parts(ts[i], dests[i]));
   }
   out
-}
-
-function use_callback_label(e: ast.Expr, s: Scope): string {
-  let params = "";
-  if let ast.ExprLambda(lm) = e {
-    for i in 0..lm.params.len() {
-      if i > 0 {
-        params += ", ";
-      }
-      params += "<unknown>";
-    }
-  }
-  let ret = "unknown";
-  if let typeinfo.TypeFunc(ft) = check_expr(e, s) {
-    ret = type_label(ft.ret_type);
-  }
-  "(" + params + ") => " + ret
 }
 
 function e021_const_kind_diags(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: ast.ImplInfo): util.Diag[] {
@@ -53198,14 +53070,6 @@ function pretype_at_stmt(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, bool) {
 function pretype_at_expr(x: ast.Expr, s: Scope): (ast.Expr, Scope, bool) {
   match x {
     ast.ExprCall(c) => {
-      if use_untyped(c) {
-        let uc = use_typed(c, s);
-        let nargs: ast.Expr[] = [];
-        for arg in uc.args {
-          nargs = nargs.append(pretype_expr(arg, s));
-        }
-        return (ast.ExprCall(ast.ExprCall { ...uc, callee: pretype_expr(uc.callee, s), args: nargs }), s, true);
-      }
       if !ast.is_value_block(c) {
         if any_value_block(c.args) {
           return (pretype_value_block_args(c, s), s, true);
@@ -53349,9 +53213,6 @@ function pretype_at(x: ast.Expr, own acc: bool): bool {
   }
   match x {
     ast.ExprCall(c) => {
-      if use_untyped(c) {
-        return true;
-      }
       if !ast.is_value_block(c) {
         return false;
       }
@@ -53541,134 +53402,6 @@ function pretype_needed_stmt(st: ast.Stmt, own found: bool): bool {
     return f.sugar.origin == "" && f.sugar.tup.len() > 0;
   }
   false
-}
-
-function use_untyped(c: ast.ExprCall): bool {
-  if c.args.len() == 0 {
-    return false;
-  }
-  if let ast.ExprLambda(lm) = c.args[c.args.len() - 1] {
-    if lm.origin != ast.ORIGIN_USE || lm.params.len() == 0 {
-      return false;
-    }
-    return lm.ret_type.len() == 0 || lm.use_infer && lm.params[0].type_name.len() == 0;
-  }
-  false
-}
-
-function use_callback_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
-  if let ast.ExprIdent(id) = c.callee {
-    let last = t_unknown("use: callee has no signature");
-    if let typeinfo.TypeFunc(ft) = s.lookup(id.name) {
-      if ft.param_types.len() > 0 {
-        last = ft.param_types[ft.param_types.len() - 1];
-      }
-    } else {
-      if let Some(sig) = s.ident_sig(id) {
-        if sig.param_types.len() > 0 {
-          last = use_callback_slot(sig, c, s);
-        }
-      }
-    }
-    if let typeinfo.TypeFunc(cb) = last {
-      if cb.params_known && cb.param_types.len() > 0 {
-        return last;
-      }
-    }
-  }
-  t_unknown("use: callee has no signature")
-}
-
-function use_binding_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
-  if let typeinfo.TypeFunc(cb) = use_callback_type(c, s) {
-    return cb.param_types[0];
-  }
-  t_unknown("use: callee has no signature")
-}
-
-function use_callback_slot(sig: FuncSig, c: ast.ExprCall, s: Scope): typeinfo.Type {
-  let at = sig.param_types.len() - 1;
-  if sig.all_type_params.len() == 0 || at >= sig.param_type_names.len() {
-    return sig.param_types[at];
-  }
-  let written: ast.Expr[] = [];
-  let i = 0;
-  while i + 1 < c.args.len() {
-    written = written.append(c.args[i]);
-    i += 1;
-  }
-  let (bn, bt) = arg_bindings(sig, ast.ExprCall { ...c, args: written }, s);
-  let slot = sig_param_ref(sig, at);
-  let f = typeref.ref_ungroup(slot);
-  if !typeref.ref_is_fn_value(slot) || f.args.len() < 2 {
-    return sig.param_types[at];
-  }
-  let unbound: string[] = [];
-  for tp in sig.all_type_params {
-    if !util.has_str(bn, tp) {
-      unbound = unbound.append(tp);
-    }
-  }
-  if type_ref_names_any(f.args[0], unbound) {
-    return t_unknown("use: callback parameter names an unbound type parameter");
-  }
-  let whole = type_from_ref_subst(slot, bn, bt, s.type_names());
-  if type_ref_names_any(typeref.ref_fn_result(slot), unbound) {
-    if let typeinfo.TypeFunc(cb) = whole {
-      return typeinfo.TypeFunc(typeinfo.TypeFunc { ...cb, ret_type: t_unknown("use: callback result names an unbound type parameter") });
-    }
-  }
-  whole
-}
-
-function use_typed(c: ast.ExprCall, s: Scope): ast.ExprCall {
-  let cbt = use_callback_type(c, s);
-  let t = t_unknown("use: callee has no signature");
-  if let typeinfo.TypeFunc(cb) = cbt {
-    t = cb.param_types[0];
-  }
-  let at = c.args.len() - 1;
-  if let ast.ExprLambda(lm) = c.args[at] {
-    let p = lm.params[0];
-    if p.type_name.len() == 0 {
-      p = decltypes.fn_param_from_type(p.name, t);
-    }
-    if p.type_name.len() == 0 {
-      let sp = typeinfo.spelling(t);
-      if sp.len() == 0 {
-        return c;
-      }
-      p = ast.ParamDecl { ...lm.params[0], type_name: sp };
-    }
-    let nparams: ast.ParamDecl[] = [p];
-    for i in 1..lm.params.len() {
-      nparams = nparams.append(lm.params[i]);
-    }
-    let nargs: ast.Expr[] = [];
-    for j in 0..at {
-      nargs = nargs.append(c.args[j]);
-    }
-    nargs = nargs.append(ast.ExprLambda(use_ret_typed(ast.ExprLambda { ...lm, params: nparams }, cbt)));
-    return ast.ExprCall { ...c, args: nargs };
-  }
-  c
-}
-
-function use_ret_typed(lm: ast.ExprLambda, cbt: typeinfo.Type): ast.ExprLambda {
-  if lm.ret_type.len() > 0 {
-    return lm;
-  }
-  if let typeinfo.TypeFunc(cb) = cbt {
-    if is_unknown(cb.ret_type) {
-      return lm;
-    }
-    let d = decltypes.param_from_type("", cb.ret_type);
-    if d.type_name.len() == 0 {
-      return lm;
-    }
-    return ast.ExprLambda { ...lm, ret_type: d.type_name, ret_fn_ret: d.fn_ret, ret_fn_param_types: d.fn_param_types };
-  }
-  lm
 }
 
 // The bodies a rewrite pass changes: hits.funcs[k] for mod.funcs[k].

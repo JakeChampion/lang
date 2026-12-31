@@ -1320,14 +1320,6 @@ slice:
   `e065_diags` reads it off `FuncDecl.ret_type` / `StmtVar.type_name` and
   mirrors the native chase: local owned `string` = backing storage, local
   `str` binding = view of its init, params/literals safe.
-- **E032** — the `use` desugar marks its synthesised callback
-  (`ExprLambda.use_infer`) when the binding is un-annotated;
-  `e032_stmts` ports inferUseParam's non-identifier-source /
-  no-signature / last-param-not-a-function arms. The
-  callback-takes-no-arguments arity arm is NOT decidable (a
-  function-type param coarses to the arity-less `"fn"` tag) and the
-  generic-unification arm needs unification the self-host doesn't model —
-  both stay native-only and out of the corpus.
 
 Corpus cases: `e023-*`, `e044-*`, `e053-*`, `e065-*`, `e032-*` in
 TestSelfHostCheckerCodesX86_64. E039 turned out to be a dead catalogue

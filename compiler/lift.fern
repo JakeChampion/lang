@@ -4000,7 +4000,7 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, otargets: string[],
   let btypes = acc.types;
   for i in 0..stmts.len() {
     let lam_ok = false;
-    let lam = ast.ExprLambda { params: [], ret_own: false, ret_type: "", body: [], use_infer: false, origin: "", line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false };
+    let lam = ast.ExprLambda { params: [], ret_own: false, ret_type: "", body: [], origin: "", line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false };
     let nested: ast.ExprLambda[] = [];
     match stmts[i] {
       ast.StmtVar(v) => {

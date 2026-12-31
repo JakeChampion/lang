@@ -795,19 +795,21 @@ function main(): i32 {
     match (b) { Sm(p) => { x = x + p.0 + p.1; }, Nn => { } }
     return x;
 }`},
-	{name: "use-binding-takes-the-callee-parameter-type", atLeast: 5, want: "13|", src: `
+	{name: "callback-binding-takes-the-callee-parameter-type", atLeast: 5, want: "13|", src: `
 import "core/cmp";
 
 function with_name(n: i32, k: (string) => i32): i32 { return k("name-" + n.to_string()); }
 
 function plain(i: i32): i32 {
-    use s <- with_name(i);
-    return s.len() * 2;
+    with_name(i, (s: string) => {
+      return s.len() * 2;
+    })
 }
 
 function capturing(i: i32): i32 {
-    use s <- with_name(i);
-    return s.len() + i % 3;
+    with_name(i, (s: string) => {
+      return s.len() + i % 3;
+    })
 }
 
 function main(): i32 {
@@ -847,13 +849,14 @@ function main(): i32 {
     return t % 97;
 }
 `},
-	{name: "block-bodied-lambda-with-a-use-binding", atLeast: 4, want: "50|", src: `
+	{name: "block-bodied-lambda-with-a-callback", atLeast: 4, want: "50|", src: `
 function give(x: i32, cb: (i32) => i32): i32 { return cb(x); }
 
 function main(): i32 {
     let bound = (): i32 => {
-        use n <- give(41);
-        return n + 1;
+        give(41, (n: i32) => {
+          return n + 1;
+        })
     };
     let tail = (x: i32) => { let y: i32 = x + 1; y * 2 };
     return bound() + tail(3);
@@ -3428,29 +3431,32 @@ function main(): i32 {
     if ((w as f32) != 200.0) { return 7; }
     return acc;
 }`},
-	{name: "use-binding-typed-from-its-callee", atLeast: 3, want: "42|", src: `
+	{name: "callback-binding-typed-from-its-callee", atLeast: 3, want: "42|", src: `
 function with_doubled(n: i32, k: (i32) => i32): i32 { return k(n * 2); }
 
 function main(): i32 {
-    use v <- with_doubled(21);
-    return v;
+    with_doubled(21, (v: i32) => {
+      return v;
+    })
 }
 `},
-	{name: "use-binding-is-a-string", atLeast: 3, want: "25|", src: `
+	{name: "callback-binding-is-a-string", atLeast: 3, want: "25|", src: `
 function taker(f: (string) => i32): i32 { return f("hi"); }
 
 function main(): i32 {
-    use x <- taker();
-    return x.len() + 23;
+    taker((x: string) => {
+      return x.len() + 23;
+    })
 }
 `},
-	{name: "use-binding-inside-a-lambda", atLeast: 4, want: "42|", src: `
+	{name: "callback-binding-inside-a-lambda", atLeast: 4, want: "42|", src: `
 function give(x: i32, cb: (i32) => i32): i32 { return cb(x); }
 
 function main(): i32 {
     let bound = (): i32 => {
-        use n <- give(41);
-        return n + 1;
+        give(41, (n: i32) => {
+          return n + 1;
+        })
     };
     return bound();
 }
@@ -5423,9 +5429,10 @@ function through_local(i: i32): i32 {
 function taker(f: (string) => i32): i32 { return f("hi"); }
 function use_through_local(): i32 {
     let t = taker;
-    use x <- t();
-    if (x == "hi") { return 5; }
-    return 0;
+    t((x: string) => {
+      if (x == "hi") { return 5; }
+      return 0;
+    })
 }
 function runner(k: (i32) => i32, v: i32): i32 { return k(v) + 1; }
 function apply2(h: ((i32) => i32, i32) => i32, v: i32): i32 { return h((z: i32): i32 => z * 3, v); }

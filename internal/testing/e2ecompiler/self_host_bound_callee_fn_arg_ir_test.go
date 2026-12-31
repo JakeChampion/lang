@@ -31,12 +31,13 @@ function main(): i32 { return g(); }`, 23},
 function len_of(s: string): i32 { return s.len() + 22; }
 function g(): i32 { let t = taker; let u = t; return u(len_of); }
 function main(): i32 { return g(); }`, 24},
-	{"use-through-local", `function taker(f: (string) => i32): i32 { return f("hi"); }
+	{"lambda-body-through-local", `function taker(f: (string) => i32): i32 { return f("hi"); }
 function g(): i32 {
     let t = taker;
-    use x <- t();
-    if (x == "hi") { return 25; }
-    return 0;
+    t((x: string) => {
+      if (x == "hi") { return 25; }
+      return 0;
+    })
 }
 function main(): i32 { return g(); }`, 25},
 	{"arg-via-local-control", `function taker(f: (string) => i32): i32 { return f("hi"); }
