@@ -328,7 +328,7 @@ function strong_row(own px: f32[], r: Rows, rows: [i32], edges: [f32], first: i3
         sad = __f32x4_mul_add(one + two + three, __f32x4_splat(f.scale[c]), sad);
       }
       let w = weight(sad, by);
-      all = all + w;
+      all += w;
       sum_x = __f32x4_mul_add(__f32x4_load(px, rows[row] + dx), w, sum_x);
       sum_y = __f32x4_mul_add(__f32x4_load(px, rows[row] + dx + r.plane), w, sum_y);
       sum_b = __f32x4_mul_add(__f32x4_load(px, rows[row] + dx + 2 * r.plane), w, sum_b);
@@ -372,7 +372,7 @@ function weak_row(own px: f32[], r: Rows, edges: [f32], first: i32, f: header.Fi
       let near_b = __f32x4_load(px, at + 2 * r.plane);
       let sad = apart(near_x, mid_x) * __f32x4_splat(f.scale[0]) + apart(near_y, mid_y) * __f32x4_splat(f.scale[1]) + apart(near_b, mid_b) * __f32x4_splat(f.scale[2]);
       let w = weight(sad, by);
-      all = all + w;
+      all += w;
       sum_x = __f32x4_mul_add(near_x, w, sum_x);
       sum_y = __f32x4_mul_add(near_y, w, sum_y);
       sum_b = __f32x4_mul_add(near_b, w, sum_b);

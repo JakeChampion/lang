@@ -180,9 +180,9 @@ function xyb_row(own px: f32[], by: Change, r: Rows): f32[] {
     let blue = row_of(m, 6, a, b, c);
     if by.high {
       let less = dimmed(__f32x4_max(__f32x4_max(red, green), blue), by.most);
-      red = red * less;
-      green = green * less;
-      blue = blue * less;
+      red *= less;
+      green *= less;
+      blue *= less;
     }
     px = __f32x4_with(px, r.a + i, shown(red));
     px = __f32x4_with(px, r.b + i, shown(green));
@@ -379,9 +379,9 @@ function space_row(own px: f32[], by: Change, r: Rows): f32[] {
     if by.high {
       let more = if by.scene { on_screen(row_of(BRIGHT, 0, red, green, blue), by.most) } else { __f32x4_splat(1.0f32) };
       let less = more * dimmed(more * __f32x4_max(__f32x4_max(red, green), blue), by.most);
-      red = red * less;
-      green = green * less;
-      blue = blue * less;
+      red *= less;
+      green *= less;
+      blue *= less;
     }
     px = __f32x4_with(px, r.a + i, shown(red));
     px = __f32x4_with(px, r.b + i, shown(green));
