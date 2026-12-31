@@ -6617,6 +6617,9 @@ type checker struct {
 	typedRecvType ast.Type
 
 	expectedType ast.Type
+	// openRecvCall is set for a call that is the receiver of a call with an
+	// expected type. Its open numbers wait for that type.
+	openRecvCall bool
 
 	requireMapImport bool
 	mapErrReported   bool
@@ -15833,8 +15836,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.laneIndexArg(n)
 		c.sysregNameArg(n)
 		delete(c.info.IntrinsicCalls, n)
-		callExpected := c.expectedType
-		c.expectedType = nil
+		callExpected, openRecvCall := c.expectedType, c.openRecvCall
+		c.expectedType, c.openRecvCall = nil, false
 		var writtenTypeArgs []ast.Type
 		recvTypeArgs := false
 		c.retagIndexAsTypeArgs(n, s)
@@ -16253,8 +16256,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			} else if want := c.receiverExpected(n, fa, callExpected, s); want != nil {
 				c.expectedType = want
 			}
+			_, isRecvCall := fa.Target.(*ast.Call)
+			c.openRecvCall = isRecvCall && (callExpected != nil || openRecvCall)
 			tt := c.receiverType(fa.Target, s)
-			c.expectedType = nil
+			c.expectedType, c.openRecvCall = nil, false
 			if recvHint != nil {
 				c.expectedType = nil
 				c.elemHint = nil
@@ -16337,7 +16342,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				return c.checkDynMethodCall(n, fa, dt, s)
 			}
 			// The widths of the numbers in a receiver decide which method it has.
-			if holdsPolymorphicNumeric(tt) {
+			if isPolymorphicNumeric(tt) || holdsPolymorphicNumeric(tt) && !openRecvCall && !c.resultBindsReceiver(tt, fa, callExpected) {
+				if isRecvCall && callExpected != nil {
+					tt = c.receiverType(fa.Target, s)
+				}
 				if w := c.widenGenericValue(fa.Target, tt); w != nil {
 					tt = w
 				}
@@ -16683,6 +16691,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.expectedType = pt
 					} else if isCall && isParam && c.mayStayOpen(n) && c.leavesTypeParamOpen(call, s) {
 						// An open call takes the hint of a bare type parameter of a call that can stay open. A use of the local settles the two calls.
+						c.expectedType = pt
+					} else if _, isNumber := ft.Params[i].(ast.NumberType); isNumber {
 						c.expectedType = pt
 					} else if _, isEnum := pt.(ast.EnumType); isEnum {
 						c.expectedType = pt
@@ -17056,8 +17066,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		c.noteLitCall(n, ft)
 		return ft.Result
 	case *ast.Binary:
-		// A destination settles both operands after the check. It is no hint for the left operand alone.
-		c.expectedType = nil
+		// A number destination is the type of each operand of an arithmetic
+		// operator. Another destination settles both operands after the check.
+		var operand ast.Type
+		if _, isNumber := c.expectedType.(ast.NumberType); isNumber && operandsShareType(n.Op) {
+			operand = c.expectedType
+		}
+		c.expectedType = operand
 		lt := c.checkExpr(n.Left, s)
 		var rt ast.Type
 		if (n.Op == "==" || n.Op == "!=") && lt != nil {
@@ -17072,7 +17087,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 		} else {
+			c.expectedType = operand
 			rt = c.checkExpr(n.Right, s)
+			c.expectedType = nil
 		}
 		if lt == nil || rt == nil {
 			return nil

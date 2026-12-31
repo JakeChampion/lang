@@ -612,6 +612,26 @@ func (c *checker) receiverExpected(call *ast.Call, fa *ast.FieldAccess, expected
 	return nil
 }
 
+// resultBindsReceiver reports whether the type that the context expects from
+// a method call gives each type parameter of the receiver type recv.
+func (c *checker) resultBindsReceiver(recv ast.Type, fa *ast.FieldAccess, expected ast.Type) bool {
+	name, _, _ := nominalParts(recv)
+	ft := c.info.FuncSigs[c.info.Methods[name+"."+fa.Field]]
+	if name == "" || expected == nil || ft == nil || len(ft.Params) == 0 {
+		return false
+	}
+	_, args, _ := nominalParts(ft.Params[0])
+	tpSet := map[string]bool{}
+	for _, a := range args {
+		if p, ok := a.(ast.ParamType); ok {
+			tpSet[p.Name] = true
+		}
+	}
+	sub := map[string]ast.Type{}
+	bindOpenParams(ft.Result, expected, tpSet, sub)
+	return len(tpSet) > 0 && len(sub) == len(tpSet)
+}
+
 // bindMapEntry gives each type parameter that sub does not bind the type of
 // the key or the value of the first entry of lit. The receiver type of a map
 // method has the arguments params.

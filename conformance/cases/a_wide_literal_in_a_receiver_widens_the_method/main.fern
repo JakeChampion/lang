@@ -1,7 +1,8 @@
 import "std/option";
 
 // A wide literal in the receiver of a method call gives its width to the
-// method, and to the next method of a chain.
+// method, and to the next method of a chain. A type that the result must have
+// comes first.
 
 function ident[T](a: T): T {
   a
@@ -11,11 +12,24 @@ function last[T](a: T, b: T): T {
   b
 }
 
+function show(n: u64): () {
+  print(n);
+}
+
 function main(): i32 {
   print(Some(Some(5000000000)).unwrap_or(None).unwrap_or(2));
   print(ident(Some(Some(5000000000))).unwrap_or(None).unwrap_or(2));
   print(last(None, Some(5000000000)).unwrap_or(2));
   print(ident(Some([5000000000])).unwrap_or([1])[0] + 1);
   print(ident(Some((5000000000, 1))).unwrap_or((1, 1)).0 + 1);
+  show(ident(Some(5000000000)).unwrap_or(2));
+  show(ident(Some(5000000000)).unwrap_or(2) + 1);
+  show(ident(Some(Some(5000000000))).unwrap_or(None).unwrap_or(2));
+  let a: u64 = ident(Some(Some(5000000000))).unwrap_or(None).unwrap_or(2) + 1;
+  print(a);
+  let b: u32 = ident(Some(3000000000)).unwrap_or(2);
+  print(b);
+  let n: i32 = ident(Some([5000000000])).unwrap_or([1]).len();
+  print(n);
   0
 }
