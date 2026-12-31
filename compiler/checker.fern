@@ -4226,9 +4226,9 @@ struct FirstEntries {
   hashes: i32[],
   entries: ast.ExprCall[],
   firsts: ast.Expr[],
-  // The number of a scope where no entry from the first to this one has a
-  // generic call for its value, or -1.
-  plain: i32[],
+  // The number of a scope where the entries from the first to this one have no
+  // join for a generic call, or -1.
+  unjoined: i32[],
 }
 
 const FIRST_ENTRIES_LIMIT: i32 = 65536;
@@ -4237,7 +4237,7 @@ const FIRST_ENTRIES_LIMIT: i32 = 65536;
 const SHORT_LITERAL: i32 = 16;
 
 function no_first_entries(): FirstEntries {
-  FirstEntries { head: [], next: [], hashes: [], entries: [], firsts: [], plain: [] }
+  FirstEntries { head: [], next: [], hashes: [], entries: [], firsts: [], unjoined: [] }
 }
 
 function call_address(c: ast.ExprCall): usize {
@@ -4274,7 +4274,7 @@ function (m: FirstEntries) find(c: ast.ExprCall): Option[ast.Expr] {
 function first_entries_with(own m: FirstEntries, c: ast.ExprCall, first: ast.Expr): FirstEntries {
   let h = first_entry_hash(call_address(c));
   let (head, next) = with_bucket_entry(m.head, m.next, m.hashes, h);
-  FirstEntries { head: head, next: next, hashes: m.hashes.append(h), entries: m.entries.append(c), firsts: m.firsts.append(first), plain: m.plain.append(-1) }
+  FirstEntries { head: head, next: next, hashes: m.hashes.append(h), entries: m.entries.append(c), firsts: m.firsts.append(first), unjoined: m.unjoined.append(-1) }
 }
 
 // first_entry_of is the call of the first entry of the map literal whose last
@@ -16437,6 +16437,9 @@ function literal_insert_params(c: ast.ExprCall, receiver: typeinfo.Type, dest: t
 // literal e give to an open call in the same column. It is unknown when no
 // column has both.
 function mlit_joined_dest(e: ast.Expr, s: Scope): typeinfo.Type {
+  if !mlit_generic_entry(e, s) {
+    return t_unknown("no destination");
+  }
   let keys = mlit_column(e, 0);
   let values = mlit_column(e, 1);
   if keys.len() == 0 {
@@ -16447,6 +16450,7 @@ function mlit_joined_dest(e: ast.Expr, s: Scope): typeinfo.Type {
   let key = sibling_dest(key_types, keys, t_unknown("no destination"), [s]);
   let value = sibling_dest(value_types, values, t_unknown("no destination"), [s]);
   if is_unknown(key) && is_unknown(value) {
+    mark_unjoined(e, s);
     return key;
   }
   if is_unknown(key) {
@@ -51138,7 +51142,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       return Typed { e: ast.ExprUnary(ast.rebuild_unary(u, oa.e, u.line, u.col, result_tag(ut, [ot]))), ty: ut, known: true };
     },
     ast.ExprCall(c) => {
-      let joined = if mlit_generic_entry(e, s) { mlit_joined_dest(e, s) } else { t_unknown("no destination") };
+      let joined = mlit_joined_dest(e, s);
       let out = annotate_call(c, joined, s);
       if let typeinfo.TypeMap(wm) = joined {
         return Typed { ...out, e: stamped_map_literal(out.e, wm, s) };
@@ -51594,7 +51598,8 @@ function variant_ctor_call(c: ast.ExprCall, s: Scope): bool {
 }
 
 // mlit_generic_entry is true when e is a map literal with an entry that is a
-// call of a generic function with no type arguments.
+// call of a generic function with no type arguments. It is false when scope s
+// knows that the entries have no join.
 function mlit_generic_entry(e: ast.Expr, s: Scope): bool {
   let table = s.unions.queries.firsts;
   let at = e;
@@ -51605,7 +51610,7 @@ function mlit_generic_entry(e: ast.Expr, s: Scope): bool {
     let ast.ExprFieldAccess(fa) = c.callee else {
       break;
     };
-    if !literal_insert(c) || known_plain(table.get(), c, s) {
+    if !literal_insert(c) || known_unjoined(table.get(), c, s) {
       break;
     }
     if any_generic_call_value(c.args, s) {
@@ -51613,24 +51618,24 @@ function mlit_generic_entry(e: ast.Expr, s: Scope): bool {
     }
     at = fa.obj;
   }
-  mark_plain(e, s);
+  mark_unjoined(e, s);
   false
 }
 
-// Whether scope s knows that no entry from c down to the first is a generic
-// call.
-function known_plain(m: FirstEntries, c: ast.ExprCall, s: Scope): bool {
+// Whether scope s knows that the entries from c down to the first have no join
+// for a generic call.
+function known_unjoined(m: FirstEntries, c: ast.ExprCall, s: Scope): bool {
   let i = m.index_of(c);
-  i >= 0 && m.plain[i] == s.id
+  i >= 0 && m.unjoined[i] == s.id
 }
 
-// Records in the table that no entry of the map literal e is a generic call.
-function mark_plain(e: ast.Expr, s: Scope): () {
+// Records in the table that the map literal e has no join for a generic call.
+function mark_unjoined(e: ast.Expr, s: Scope): () {
   let table = s.unions.queries.firsts;
   let m = table.get();
   // The cell gives up the table, so the array of the table changes in place.
   table.set(no_first_entries());
-  let plain = m.plain;
+  let unjoined = m.unjoined;
   let at = e;
   while true {
     let ast.ExprCall(c) = at else {
@@ -51640,15 +51645,15 @@ function mark_plain(e: ast.Expr, s: Scope): () {
       break;
     };
     let i = m.index_of(c);
-    if !literal_insert(c) || i >= 0 && plain[i] == s.id {
+    if !literal_insert(c) || i >= 0 && unjoined[i] == s.id {
       break;
     }
     if i >= 0 {
-      plain = plain.with(i, s.id);
+      unjoined = unjoined.with(i, s.id);
     }
     at = fa.obj;
   }
-  table.set(FirstEntries { ...m, plain: plain });
+  table.set(FirstEntries { ...m, unjoined: unjoined });
 }
 
 // stamped_map_literal is the map literal e with each entry stamped at the
