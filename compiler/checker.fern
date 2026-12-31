@@ -59717,8 +59717,12 @@ function lit_open_composite_place(e: ast.Expr, s: Scope, st: LitInfer): bool {
 }
 
 // lit_joins_args is true for a call whose arguments must join before each of
-// them settles, and for a method call on one.
+// them settles, and for a method call on one. The chain of a map literal starts
+// at a call of `map_new`, whose one argument is a small number.
 function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
+  if literal_insert(c) {
+    return false;
+  }
   if let ast.ExprFieldAccess(fa) = c.callee {
     if let ast.ExprCall(rc) = fa.obj {
       return c.args.len() > 0 && lit_joins_args(rc, s, st);
