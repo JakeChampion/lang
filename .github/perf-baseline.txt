@@ -137,7 +137,7 @@ aarch64/call_overhead.ir	7275522
 aarch64/closure_call.text	1373
 aarch64/closure_call.ir	36426191
 aarch64/deflate_decode.ir	21703510
-aarch64/deflate_decode.text	14419
+aarch64/deflate_decode.text	14590
 aarch64/deflate_encode.ir	35811384
 aarch64/deflate_encode.text	7548
 aarch64/enum_match.text	1332

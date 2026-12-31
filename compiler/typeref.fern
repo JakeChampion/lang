@@ -856,3 +856,13 @@ pub function const_arg_text(text: string): string {
   }
   util.i64_to_string(util.lit_to_i64(text))
 }
+
+// The type arguments of the trait reference `trait_ref`, with their brackets,
+// or "" when it has none.
+pub function trait_ref_args(trait_ref: string): string {
+  let open = __memchr(trait_ref, 91, 0);
+  if open < 0 {
+    return "";
+  }
+  slice_unchecked(trait_ref, open, trait_ref.len()).to_owned()
+}

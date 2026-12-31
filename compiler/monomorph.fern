@@ -1518,7 +1518,7 @@ pub function register_array_method_generics(mod: ast.Module): ast.Module {
         body: fd.body, line: fd.line, col: fd.col,
         import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: tps, bound_traits: bounds, fip: false, fbip: false, fip_allowance: 0, async: false,
         is_pub: true,
-        is_const: false, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
+        is_const: false, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_args: fd.impl_args, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
       });
     } else {
       out = out.append(fd);
@@ -1591,7 +1591,7 @@ pub function register_map_method_generics(mod: ast.Module): ast.Module {
         body: fd.body, line: fd.line, col: fd.col,
         import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: tps, bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false,
         is_pub: true,
-        is_const: false, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
+        is_const: false, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_args: fd.impl_args, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
       });
     } else {
       out = out.append(fd);
@@ -1818,7 +1818,7 @@ pub function register_struct_method_generics(mod: ast.Module): ast.Module {
         body: fd.body, line: fd.line, col: fd.col,
         import_iface: fd.import_iface, import_wit: fd.import_wit, import_form: fd.import_form, all_type_params: tps, bound_traits: bnames, fip: false, fbip: false, fip_allowance: 0, async: fd.async,
         is_pub: true,
-        is_const: fd.is_const, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
+        is_const: fd.is_const, ret_sig: fd.ret_sig, is_package: false, module: fd.module, impl_args: fd.impl_args, impl_trait: fd.impl_trait, dyn_traits: fd.dyn_traits, streams: fd.streams, receiver_line: 0, receiver_col: 0, instance: false,
       });
     } else {
       out = out.append(fd);
@@ -2469,7 +2469,7 @@ function lane_map_decl(key: string): ast.FuncDecl {
     astbuild.s_return(out),
   ];
   let param = ast.ParamDecl { recv: false, name: "xs", type_name: arr, own: false, send: false, default_value: None, sig: None, line: 0, col: 0 };
-  ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "__lanes_map__" + instkey.sanitize_key(key), receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: [param], ret_own: false, ret_type: arr, body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_sig: None, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }
+  ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "__lanes_map__" + instkey.sanitize_key(key), receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: [param], ret_own: false, ret_type: arr, body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }
 }
 
 function generic_structs(structs: ast.StructDecl[]): ast.StructDecl[] {
