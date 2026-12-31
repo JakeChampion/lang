@@ -59892,13 +59892,14 @@ function lit_marked_field(obj: typeinfo.Type, field: string, s: Scope): typeinfo
 
 // lit_read_object is the type of the object of a field read or an index. The
 // object is a block of literals, a composite literal, or what
-// lit_call_or_field_local takes.
+// lit_call_or_field_local takes. A literal that reads an open local is not
+// one of them, because a literal beside that local gives it no type.
 function lit_read_object(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   let (joined, next, found) = lit_literal_join(e, s, st);
   if found {
     return (joined, next, true);
   }
-  if lit_composite(e) || struct_lit_without_base(e) {
+  if (lit_composite(e) || struct_lit_without_base(e)) && !any_reads_open([e], s) {
     return lit_composite_part(e, s, st);
   }
   lit_call_or_field_local(e, s, st)
