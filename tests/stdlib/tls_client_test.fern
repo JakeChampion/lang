@@ -224,9 +224,9 @@ function test_trusted(): test.TestOutcome {
 function server_name(first: client.Step): string {
   match record.deframe(first.output) {
     Ok(d) => {
-      match message.decode(message.Raw { kind: message.CLIENT_HELLO, bytes: d.records[0].fragment }) {
+      match message.decode(message.Raw { kind: message.KindClientHello, bytes: d.records[0].fragment }) {
         Ok(message.ClientHelloMsg(h)) => {
-          match message.find(h.extensions, message.EXT_SERVER_NAME) {
+          match message.find(h.extensions, message.ExtServerName) {
             Some(data) => {
               match message.server_name(data) {
                 Ok(n) => {
