@@ -16272,7 +16272,8 @@ pub function emit_module_or_error_sub(mod: ast.Module, darwin: bool, sub: ircore
       return "";
     }
   }
-  let tm = checker.ensure_annotated(mod);
+  // Only the entry check and the lift read the annotation.
+  let tm = if sub.checked && sub.has_lifted { mod } else { checker.ensure_annotated(mod) };
   if !sub.checked {
     let check_errs = asmcore.parsed_entry_errors(tm);
     if check_errs.len() > 0 {
