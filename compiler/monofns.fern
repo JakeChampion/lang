@@ -169,3 +169,37 @@ pub function is_bg_template(fd: ast.FuncDecl): bool {
 pub function template_name(fd: ast.FuncDecl): string {
   if fd.receiver_type.len() > 0 { fd.receiver_type + "." + fd.name } else { fd.name }
 }
+
+// variant_struct_index for the structs of `fns`, or -1.
+pub function (fns: MFns) variant_struct(vname: string, owner: string): i32 {
+  let i = fns.snames.chain(vname);
+  while i >= 0 {
+    if fns.structs[i].name == vname && fns.structs[i].enum_owner == owner {
+      return i;
+    }
+    i = fns.snames.next[i];
+  }
+  -1
+}
+
+// The first generic enum named `name`.
+pub function (funcs: MFns) genum_at(name: string): i32 {
+  let k = funcs.eix.chain(name);
+  while k >= 0 {
+    if funcs.eix.names[k] == name {
+      return funcs.eat[k];
+    }
+    k = funcs.eix.next[k];
+  }
+  -1
+}
+
+// free_at is the position in `decls` of the first free function named
+// `name`, -1 for none.
+pub function (funcs: MFns) free_at(name: string): i32 {
+  let k = funcs.pix.find(name);
+  if k < 0 {
+    return -1;
+  }
+  funcs.pat[k]
+}

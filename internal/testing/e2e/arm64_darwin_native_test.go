@@ -72,13 +72,13 @@ function main(): i32 {
 		{"lstat_nofollow_flag", `import "std/filesystem";
 function main(): i32 {
   let d: string = "";
-  match (temp_dir("lst")) { Ok(p) => { d = p; }, Err(_) => { return 1; } }
+  match (filesystem.make_temporary_directory("lst")) { Ok(p) => { d = p; }, Err(_) => { return 1; } }
   let f: string = d + "/f";
   match (write_file(f, "x")) { Ok(_) => {}, Err(_) => { return 2; } }
   let l: string = d + "/l";
   match (filesystem.symlink(f, l)) { Ok(_) => {}, Err(_) => { return 3; } }
-  match (lstat(f)) { Ok(s) => { if (!s.is_file) { return 4; } }, Err(_) => { return 5; } }
-  match (lstat(l)) {
+  match (filesystem.link_metadata(f)) { Ok(s) => { if (!s.is_file) { return 4; } }, Err(_) => { return 5; } }
+  match (filesystem.link_metadata(l)) {
     Ok(s) => { if (s.is_file) { return 6; } if (s.is_dir) { return 7; } },
     Err(_) => { return 8; }
   }

@@ -381,7 +381,7 @@ pub function rename_to(place: Place, from: string, to: string): Result[(), strin
       return Err(READ_ONLY);
     },
     Local => {
-      return done(rename(from, to));
+      return done(filesystem.replace(from, to));
     },
     Remote(Smb(server)) => {
       return smb.rename(server, from, to);
@@ -553,7 +553,7 @@ function put_whole(src: Place, step: Step, send: (string, string) => Result[(), 
     send(step.to, step.from)?;
     return Ok(size);
   }
-  let dir = match temp_dir("fern-files-up") {
+  let dir = match filesystem.make_temporary_directory("fern-files-up") {
     Ok(d) => d,
     Err(_) => {
       return Err("The phone has no room for the file.");

@@ -44,14 +44,14 @@ function dot(f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () {
 enum Msg { Save, Cancel, Switch(i32) }
 
 function row(i: i32): ui.El[Msg] {
-  ui.row([ui.text("Row " + i.to_string()), ui.space(), ui.toggle(i % 2 == 0, "switch", Switch(i))]).aligned(ui.CENTER).padding_xy(16.0, 0.0)
+  ui.row([ui.text("Row " + i.to_string()), ui.space(), ui.toggle(i % 2 == 0, "switch", Switch(i))]).aligned(ui.Center).padding_xy(16.0, 0.0)
 }
 
 // A row of chips that is wider than the screen.
 function chips(): ui.El[Msg][] {
   let out: ui.El[Msg][] = [];
   for i in 0..12 {
-    let chip: ui.El[Msg] = ui.row([ui.text("Chip " + i.to_string()).colored(ui.ON_PRIMARY)]).centered().padding_xy(14.0, 0.0).height(32.0).background(ui.PRIMARY).rounded(16.0);
+    let chip: ui.El[Msg] = ui.row([ui.text("Chip " + i.to_string()).colored(ui.OnPrimary)]).centered().padding_xy(14.0, 0.0).height(32.0).background(ui.Primary).rounded(16.0);
     out = out.append(chip);
   }
   out
@@ -64,13 +64,13 @@ function page(): ui.El[Msg] {
   ui.column(
     [
       ui.text("Title").sized(28.0).weighted(700),
-      ui.text("A longer text that wraps onto the next line of the card.").colored(ui.MUTED),
-      ui.card([ui.row([ui.button("Save", Save), ui.outlined_button("Cancel", Cancel), ui.canvas("dot", (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => dot(f, x, y, w, h)).width(24.0).height(24.0)]).spaced(8.0).aligned(ui.CENTER), ui.progress(0.4)]).spaced(12.0),
+      ui.text("A longer text that wraps onto the next line of the card.").colored(ui.Muted),
+      ui.card([ui.row([ui.button("Save", Save), ui.outlined_button("Cancel", Cancel), ui.canvas("dot", (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => dot(f, x, y, w, h)).width(24.0).height(24.0)]).spaced(8.0).aligned(ui.Center), ui.progress(0.4)]).spaced(12.0),
       ui.row(chips()).spaced(8.0).scroll("chips"),
       ui.divider(),
       ui.list("rows", 40, 48.0, (i: i32): ui.El[Msg] => row(i)),
     ],
-  ).spaced(12.0).padding(16.0).aligned(ui.STRETCH)
+  ).spaced(12.0).padding(16.0).stretched()
 }
 
 function nodes_of(s: ui.Screen, scrolled: i32): scene.Node[] {

@@ -476,6 +476,11 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				sub[tp] = args[i]
 			}
 			fc := instantiateFunc(info, gen, fk.mang, sub)
+			for bk, bargs := range boundImplMethods(prog, info, gen, args) {
+				if _, seen := instantiations[bk]; !seen {
+					instantiations[bk] = bargs
+				}
+			}
 			collectCalls(fc.Body)
 			mangleBodyStructLits(fc.Body)
 			prog.Funcs = append(prog.Funcs, fc)

@@ -14,8 +14,9 @@ func TestSelfHostWasmTempDirName(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "main.fern")
-	if err := os.WriteFile(src, []byte(`function main(): i32 {
-    match (temp_dir("probe")) {
+	if err := os.WriteFile(src, []byte(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.make_temporary_directory("probe")) {
         Ok(p) => { print(p); return 0; },
         Err(e) => { return 1; }
     }
@@ -57,14 +58,15 @@ func TestSelfHostTempDirErrorNamesPrefix(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "main.fern")
-	if err := os.WriteFile(src, []byte(`function main(): i32 {
+	if err := os.WriteFile(src, []byte(`import "std/filesystem";
+function main(): i32 {
     let prefix: string = "";
     let i: i32 = 0;
     while (i < 300) {
         prefix = prefix + "a";
         i = i + 1;
     }
-    match (temp_dir(prefix)) {
+    match (filesystem.make_temporary_directory(prefix)) {
         Ok(d) => { print("ok"); },
         Err(e) => {
             match (e) {

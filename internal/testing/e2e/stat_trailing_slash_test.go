@@ -10,7 +10,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const statSlashSource = `import "std/errno";
+const statSlashSource = `import "std/filesystem";
+import "std/errno";
 
 function notdir(r: Result[FileStat, IoError]): bool {
   match (r) {
@@ -41,16 +42,16 @@ function main(): i32 {
   if (!notdir(stat("lf/"))) {
     return 2;
   }
-  if (!notdir(lstat("lf/"))) {
+  if (!notdir(filesystem.link_metadata("lf/"))) {
     return 3;
   }
   if (!dir(stat("ld/"))) {
     return 4;
   }
-  if (!dir(lstat("ld/"))) {
+  if (!dir(filesystem.link_metadata("ld/"))) {
     return 5;
   }
-  if (!dir(lstat("d/"))) {
+  if (!dir(filesystem.link_metadata("d/"))) {
     return 6;
   }
   return 0;

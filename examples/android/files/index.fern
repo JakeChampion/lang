@@ -51,7 +51,7 @@ pub function build(roots: string[], cache: string): Result[i32, string] {
   let (text, count) = text_of(roots);
   let to = store.join(cache, FILE);
   let made = filesystem.make_directories(cache);
-  if write_file(to + ".new", text).is_err() || rename(to + ".new", to).is_err() {
+  if write_file(to + ".new", text).is_err() || filesystem.replace(to + ".new", to).is_err() {
     return Err("The app could not write the index.");
   }
   Ok(count)

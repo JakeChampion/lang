@@ -5,6 +5,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./typeinfer";
 import "./builtinenums";
 import "./astbuild";
 import "./assocproj";
@@ -269,7 +270,7 @@ function box_i64(n: i64): Value {
 
 function zero_value_of(heap: interpheap.Heap, type_name: string): Value {
   if typeref.spelling_is_view(type_name) {
-    return v_view_of(heap, [], parser.array_method_element(type_name));
+    return v_view_of(heap, [], typeinfer.array_method_element(type_name));
   }
   if type_name.ends_with("[]") {
     return v_arr_of(heap, [], slice_unchecked(type_name, 0, type_name.len() - 2).to_owned());
@@ -4569,7 +4570,7 @@ function call_host_fs_paths(name: string, from: string, to: string): Value {
     "create_link" => void_result_value(filesystem.hard_link(from, to)),
     "clone_file" => void_result_value(filesystem.clone(from, to)),
     "create_symlink" => void_result_value(filesystem.symlink(from, to)),
-    _ => void_result_value(rename(from, to)),
+    _ => void_result_value(filesystem.replace(from, to)),
   }
 }
 
@@ -4603,9 +4604,9 @@ function call_host_fs_read(heap: interpheap.Heap, name: string, path: string): V
     "read_link" => string_result_value(filesystem.link_target(path)),
     "map_file_unchecked" => unchecked_result_value(read_file_bytes(path)),
     "read_link_bytes" => bytes_result_value(heap, filesystem.link_target_bytes(path)),
-    "temp_dir" => string_result_value(temp_dir(path)),
+    "temp_dir" => string_result_value(filesystem.make_temporary_directory(path)),
     "stat" => stat_result_value(stat(path)),
-    "lstat" => stat_result_value(lstat(path)),
+    "lstat" => stat_result_value(filesystem.link_metadata(path)),
     _ => call_host_fs_list(heap, name, path),
   }
 }

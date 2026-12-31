@@ -43,7 +43,7 @@ function report(label: string, r: Result[(), IoError]): () {
 }
 
 function main(): i32 {
-  match (temp_dir("fern-void-results")) {
+  match (filesystem.make_temporary_directory("fern-void-results")) {
     Err(e) => {
       print("temp_dir " + kind(e));
       return 1;

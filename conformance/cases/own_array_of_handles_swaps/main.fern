@@ -34,7 +34,7 @@ function handles(dir: string): Result[i32, IoError] {
 }
 
 function main(): i32 {
-  match (temp_dir("fern-array-swap")) {
+  match (filesystem.make_temporary_directory("fern-array-swap")) {
     Err(_) => {
       print("temp_dir failed");
       return 1;

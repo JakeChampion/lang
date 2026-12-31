@@ -1,4 +1,4 @@
-import "../parser";
+import "../typeinfer";
 import "../instkey";
 import "../util";
 
@@ -26,7 +26,7 @@ function main(): i32 {
       + " reserved=" + flag(util.is_reserved_name(name))
       + " head=" + flag(util.has_mangled_head(name, "json"))
       + " tail=" + flag(util.has_mangled_tail(name, "parse"))
-      + " clone=" + flag(parser.is_clone_of(name, "json"))
+      + " clone=" + flag(typeinfer.is_clone_of(name, "json"))
       + " base=" + util.mangled_base(name)
       + " unqualified=" + util.unqualified(name, "json")
       + " no-head=" + util.unqualified(name, "") + "\n";

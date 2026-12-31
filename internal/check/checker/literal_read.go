@@ -161,13 +161,63 @@ func (c *checker) noteSettledRead(e ast.Expr, want ast.Type) {
 	c.settledReads[e] = want
 }
 
-// litCompositeReadParts gives the composite literals that the read e of a
-// composite literal can yield, such as `[1, 2]` for `[[1, 2]][0]`. It is
-// empty when a part is not a composite literal.
+// readTakes reports whether a read of the type have takes the type want: the
+// two differ only in parts that have leaves open, or in a number that widens.
+func readTakes(have, want ast.Type) bool {
+	if have == nil || openPartsTake(have, want) {
+		return true
+	}
+	switch h := have.(type) {
+	case ast.NumberType, ast.FloatType:
+		return losslessNumericWiden(have, want)
+	case ast.ArrayType:
+		w, ok := want.(ast.ArrayType)
+		return ok && readTakes(h.Elem, w.Elem)
+	case ast.TupleType:
+		w, ok := want.(ast.TupleType)
+		return ok && readsTake(h.Elems, w.Elems)
+	case ast.StructType:
+		w, ok := want.(ast.StructType)
+		return ok && w.Name == h.Name && readsTake(h.Args, w.Args)
+	case ast.EnumType:
+		w, ok := want.(ast.EnumType)
+		return ok && w.Name == h.Name && (len(h.Args) == 0 || readsTake(h.Args, w.Args))
+	case ast.UnboundType:
+		return true
+	}
+	return false
+}
+
+func readsTake(have, want []ast.Type) bool {
+	if len(have) != len(want) {
+		return false
+	}
+	for i, h := range have {
+		if !readTakes(h, want[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// openCallPart reports a call of a generic function that leaves a number of
+// its result open, such as `wrap(5)`.
+func (c *checker) openCallPart(e ast.Expr) bool {
+	call, isCall := e.(*ast.Call)
+	if !isCall {
+		return false
+	}
+	_, fn, _ := c.genericCallProjection(call)
+	return fn != nil && slices.ContainsFunc(call.TypeArgs, holdsPolymorphicNumeric)
+}
+
+// litCompositeReadParts gives the composite literals and the open generic
+// calls that the read e of a composite literal can yield, such as `[1, 2]`
+// for `[[1, 2]][0]`. It is empty when a part is another expression.
 func (c *checker) litCompositeReadParts(e ast.Expr) []ast.Expr {
 	parts := c.litReadParts(e)
 	for _, p := range parts {
-		if _, ok := c.info.EnumConstructions[p]; ok {
+		if _, ok := c.info.EnumConstructions[p]; ok || c.openCallPart(p) {
 			continue
 		}
 		switch x := p.(type) {
@@ -356,10 +406,10 @@ func (c *checker) litReadPartsOrSelf(e ast.Expr) []ast.Expr {
 }
 
 // litReadRoot is true for a composite literal, or a read of one, that a read
-// can settle. A variant construction, such as `Ok(300)` or `None`, is a
+// can settle. An open generic call is one too. A variant construction, such as `Ok(300)` or `None`, is a
 // composite literal.
 func (c *checker) litReadRoot(e ast.Expr) bool {
-	if _, ok := c.info.EnumConstructions[e]; ok {
+	if _, ok := c.info.EnumConstructions[e]; ok || c.openCallPart(e) {
 		return true
 	}
 	switch x := e.(type) {

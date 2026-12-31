@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/android/download";
 import "std/base64";
 import "std/crypto";
@@ -183,7 +184,7 @@ pub function picture_until(dir: string, address: string, online: bool, cancel: i
   if data.len() > 0 {
     let temp = path + ".tmp";
     if write_file_bytes(temp, data).is_ok() {
-      let moved = rename(temp, path);
+      let moved = filesystem.replace(temp, path);
     }
   }
   data

@@ -148,7 +148,8 @@ function main(): i32 { let a: i64 = clock.unix_nanos(); if (a > (0 as i64)) { re
 		},
 		{
 			"temp_dir",
-			`function main(): i32 { match (temp_dir("ferntest")) { Ok(p) => { return 0; }, Err(e) => { return 1; } } }`,
+			`import "std/filesystem";
+function main(): i32 { match (filesystem.make_temporary_directory("ferntest")) { Ok(p) => { return 0; }, Err(e) => { return 1; } } }`,
 			"__fn___fern_temp_dir",
 			[]string{"\n__fern_temp_dir:"},
 		},
@@ -225,13 +226,14 @@ function main(): i32 { let a: i64 = clock.unix_nanos(); if (a > (0 as i64)) { re
 	}
 
 	t.Run("io_error_shared", func(t *testing.T) {
-		const prog = `function main(): i32 {
+		const prog = `import "std/filesystem";
+function main(): i32 {
     let r: i32 = 0;
     match (stat("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
     match (read_file("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
     match (remove_file("/nope")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
     match (write_file("/nope-dir/x", "y")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
-    match (temp_dir("/nope-parent/p")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
+    match (filesystem.make_temporary_directory("/nope-parent/p")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
     match (read_dir("/nope")) { Ok(_) => {}, Err(_) => { r = r + 1; } }
     match (remove_dir_all("/nope-parent/deep/tree")) { Err(_) => { r = r + 1; }, Ok(_) => {} }
     return r;

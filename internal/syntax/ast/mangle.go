@@ -1,6 +1,10 @@
 package ast
 
-import "strings"
+import (
+	"slices"
+	"strconv"
+	"strings"
+)
 
 func MangleInst(base string, args []Type) string {
 	var b strings.Builder
@@ -12,6 +16,9 @@ func MangleInst(base string, args []Type) string {
 	return b.String()
 }
 
+// MangleArg names t with the head of the type first, and with the count of the
+// parts of a tuple or a function type. So `Option[i32][]` and `Option[i32[]]`
+// have different names, and so do `((A, B), C, D)` and `((A, B, C), D)`.
 func MangleArg(t Type) string {
 	switch x := t.(type) {
 	case StructType:
@@ -23,19 +30,34 @@ func MangleArg(t Type) string {
 			return MangleInst(x.Name, x.Args)
 		}
 	case ArrayType:
-		return MangleArg(x.Elem) + "_arr"
+		return "arr_" + MangleArg(x.Elem)
 	case SliceType:
-		return MangleArg(x.Elem) + "_slice"
+		return "slice_" + MangleArg(x.Elem)
 	case TupleType:
-		var b strings.Builder
-		b.WriteString("tup")
-		for _, e := range x.Elems {
-			b.WriteString("_")
-			b.WriteString(MangleArg(e))
+		return mangleParts("tup", x.Elems)
+	case *FuncType:
+		if x.Result == nil || slices.Contains(x.Params, nil) {
+			break
 		}
-		return b.String()
+		head := "fn"
+		if x.Once {
+			head = "once_fn"
+		}
+		for i := range x.Params {
+			if x.OwnAt(i) {
+				head += "_own" + strconv.Itoa(i)
+			}
+		}
+		if x.ResultOwn {
+			head += "_own_result"
+		}
+		return mangleParts(head+"_", append(slices.Clone(x.Params), x.Result))
 	}
 	return SanitizeName(t.String())
+}
+
+func mangleParts(head string, parts []Type) string {
+	return MangleInst(head+strconv.Itoa(len(parts)), parts)
 }
 
 func SanitizeName(s string) string {

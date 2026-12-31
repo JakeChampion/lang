@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/test";
 import "std/i32";
 import "std/i64";
@@ -347,7 +348,7 @@ function test_a_rename_is_a_creation_and_a_deletion(): test.TestOutcome {
 }
 
 function test_a_real_directory_reports_its_real_changes(): test.TestOutcome {
-  match temp_dir("dirwatch") {
+  match filesystem.make_temporary_directory("dirwatch") {
     Err(e) => {
       return test.fail("could not create a temp directory");
     },
@@ -389,7 +390,7 @@ function test_a_real_directory_reports_its_real_changes(): test.TestOutcome {
 }
 
 function test_polling_an_unchanged_directory_is_silent(): test.TestOutcome {
-  match temp_dir("dirwatch2") {
+  match filesystem.make_temporary_directory("dirwatch2") {
     Err(e) => {
       return test.fail("could not create a temp directory");
     },
@@ -426,7 +427,7 @@ function show(label: string, xs: string[]): string {
 
 function main(): i32 {
   eprint("dirwatch — created, modified and deleted, by content not clock");
-  match temp_dir("dirwatch-demo") {
+  match filesystem.make_temporary_directory("dirwatch-demo") {
     Err(e) => {
       eprint("  (no temp directory available)");
     },
