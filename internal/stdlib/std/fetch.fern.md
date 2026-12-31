@@ -192,6 +192,7 @@ import "std/zstd";
 import "std/wasi_http";
 import "std/tls";
 import "std/tls/client";
+import "std/tls/alert";
 import "std/tls/ktls";
 import "std/tls/verify";
 import "std/crypto";
@@ -3965,7 +3966,7 @@ function __kernel_record(sock: Socket, s: client.Session, now: time.Timestamp): 
     },
     ktls.ReadFailed(code) => {
       if code == 74 {
-        ktls.alert(sock, 20);
+        ktls.send_alert(sock, alert.BadRecordMac);
       }
       return RecordFailed(Tls(tls.KernelReadFailed(code)));
     },
