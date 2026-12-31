@@ -57,3 +57,18 @@ function main(): i32 { `
 		}
 	}
 }
+
+func TestWideLiteralInNestedCallsWidensTheResultOfALambda(t *testing.T) {
+	const head = `function ident[T](x: T): T { return x; }
+function call[T, U](x: T, f: (T) => U): U { return f(x); }
+function main(): i32 { `
+	for _, stmt := range []string{
+		`let n: bool = call(1, (x: i32) => ident(ident((5000000000, "b")))).0 == 5000000000;`,
+		`let r = call(1, (x: i32) => ident(ident([5000000000]))); let n: i64 = r[0];`,
+		`let f = (x: i32) => ident(ident((5000000000, 1))); let n: i64 = f(1).0;`,
+	} {
+		if err := checkSource(t, head+stmt+` return 0; }`); err != nil {
+			t.Errorf("%s: %v", stmt, err)
+		}
+	}
+}

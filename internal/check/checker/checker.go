@@ -20008,7 +20008,7 @@ func (c *checker) widenGenericCallByLiterals(call *ast.Call, wideParts bool) ast
 		if !holdsPolymorphicNumeric(call.TypeArgs[i]) {
 			continue
 		}
-		if w := c.widenBareGenericArgs(call, fn, tp); w != nil {
+		if w := c.widenBareGenericArgs(call, fn, tp, wideParts); w != nil {
 			call.TypeArgs[i] = w
 			changed = true
 			continue
@@ -20104,14 +20104,18 @@ func (c *checker) widenCompositeTypeArg(call *ast.Call, fn *ast.FuncDecl, tp str
 // call, such as `twice(4294967296)` in `twice(twice(4294967296))`. The widened
 // type is the type argument, and the open literals of the other bare tp
 // arguments settle to it. It is nil when no bare tp argument widens.
-func (c *checker) widenBareGenericArgs(call *ast.Call, fn *ast.FuncDecl, tp string) ast.Type {
+func (c *checker) widenBareGenericArgs(call *ast.Call, fn *ast.FuncDecl, tp string, wideParts bool) ast.Type {
+	widen := c.widenGenericValue
+	if wideParts {
+		widen = c.widenGenericBinding
+	}
 	var widened ast.Type
 	for j, p := range fn.Params {
 		if j >= len(call.Args) {
 			break
 		}
 		if pt, bare := p.Type.(ast.ParamType); bare && pt.Name == tp {
-			if w := c.widenGenericValue(call.Args[j], nil); w != nil && widened == nil {
+			if w := widen(call.Args[j], nil); w != nil && widened == nil {
 				widened = w
 			}
 		}
