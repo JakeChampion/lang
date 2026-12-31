@@ -2032,3 +2032,4 @@ a_unit_result_before_a_lambda_body                   0
 a_step_on_an_open_array_takes_the_declared_type      0
 a_wide_literal_argument_widens_a_literal_payload 0
 a_wide_literal_beside_a_literal_local_in_a_call_in_place 0
+two_instances_of_a_generic_function_have_two_names  0

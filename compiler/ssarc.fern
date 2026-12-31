@@ -7809,15 +7809,15 @@ function signature_word(sig: typeinfo.Type): i32 {
 // The signature words of the helper closures, for the function types the map
 // runtime declares its release, hash and equality parameters with.
 function release_signature(): i32 {
-  return ir.cfi_sig_hash("$fn$usize$usize");
+  return ir.cfi_sig_hash("$fn2$usize$usize");
 }
 
 function key_hash_signature(): i32 {
-  return ir.cfi_sig_hash("$fn$usize$i32");
+  return ir.cfi_sig_hash("$fn2$usize$i32");
 }
 
 function key_eq_signature(): i32 {
-  return ir.cfi_sig_hash("$fn$usize$usize$bool");
+  return ir.cfi_sig_hash("$fn3$usize$usize$bool");
 }
 
 function full_signature_tag(sig: typeinfo.Type, result: typeinfo.Type): string {

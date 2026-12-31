@@ -1,0 +1,28 @@
+// The name of an instance shows where each part of a type ends, so two types
+// with the same parts in a different shape do not share an instance.
+function ident[T](x: T): T {
+  return x;
+}
+
+function first(f: (i32) => i32, k: i32): i32 {
+  return f(k);
+}
+
+function second(f: (i32, i32) => i32): i32 {
+  return f(4, 5);
+}
+
+function main(): i32 {
+  let a = ident(((1, 2), 3, 4));
+  let b = ident(((5, 6, 7), 8));
+  print(a.0.1 + a.2);
+  print(b.0.2 + b.1);
+  let c = ident([Some(1)]);
+  let d = ident(Some([1, 2]));
+  print(c.len());
+  print(match d { Some(xs) => xs.len(), None => 0 });
+  let f = ident(first);
+  let g = ident(second);
+  print(f((x: i32) => x * 2, 3) + g((x: i32, y: i32) => x + y));
+  return 0;
+}
