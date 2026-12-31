@@ -143,7 +143,7 @@ function touch_one(file: string, t: Times, change: i32, no_create: bool, no_dere
   let open_failed = false;
   let eisdir = false;
   if !(no_create || no_deref) {
-    match open_writer_with(file, 3) {
+    match filesystem.writer_with(file, 3) {
       Ok(w) => {
         let ok = touch_handle(w, file, t, flags, false);
         let _ = w.close();

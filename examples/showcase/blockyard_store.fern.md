@@ -122,7 +122,7 @@ function atomic(path: string, directory: string, value: string): Result[(), stri
 }
 
 function trim_journal(path: string, length: i64): Result[(), string] {
-  let writer = open_appender(path).map_err((e: IoError): string => e.message())?;
+  let writer = filesystem.appender(path).map_err((e: IoError): string => e.message())?;
   let truncated = writer.truncate(length);
   sync_close(writer, truncated)
 }
@@ -221,7 +221,7 @@ pub function commit(store: Store, blocks: Map[i32, i32], changes: model.Change[]
   }
   let base = f"{store.directory}/{store.name}";
   let record = envelope(Batch { version: 1, revision: revision, changes: changes }.to_json());
-  let writer = open_appender(base + ".journal").map_err((e: IoError): string => e.message())?;
+  let writer = filesystem.appender(base + ".journal").map_err((e: IoError): string => e.message())?;
   let written = writer.write(record);
   sync_close(writer, written)?;
   if store.bytes.get() == 0 {

@@ -71,12 +71,12 @@ function report(name: string, flushed: Result[(), IoError], closed: Result[(), I
 }
 
 function sync_arg(name: string, mode: i32): bool {
-  match open_reader_with(name, 2) {
+  match filesystem.reader_with(name, 2) {
     Ok(r) => {
       return report(name, flush_reader(r, mode), r.close());
     },
     Err(e) => {
-      match open_writer_with(name, 2) {
+      match filesystem.writer_with(name, 2) {
         Ok(w) => {
           return report(name, flush_writer(w, mode), w.close());
         },

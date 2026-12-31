@@ -232,7 +232,7 @@ function try_once(s: Settings, name: string): (Attempt, bool) {
       }
     }
   }
-  match open_exclusive(name) {
+  match filesystem.new_writer(name) {
     Ok(w) => {
       let _ = w.close();
       return (Attempt { name: name, ok: true, text: "" }, false);

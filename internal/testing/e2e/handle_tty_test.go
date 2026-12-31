@@ -12,10 +12,11 @@ import (
 	"github.com/jakechampion/lang/internal/tools/tty"
 )
 
-const handleTtySource = `function main(): i32 {
+const handleTtySource = `import "std/filesystem";
+function main(): i32 {
     let a: string[] = args();
     if (a.len() < 2) { return 9; }
-    match (open_reader_with(a[1], 2)) {
+    match (filesystem.reader_with(a[1], 2)) {
         Err(_) => { return 10; },
         Ok(r) => {
             match (r.window_size()) {

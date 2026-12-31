@@ -22,7 +22,7 @@ function main(): i32 {
   if first.revision != 1 || first.blocks.get(model.key(256, 14, 256)).unwrap_or(0) != 7 {
     return 4;
   }
-  let Ok(writer) = open_appender(directory + "/test.journal") else {
+  let Ok(writer) = filesystem.appender(directory + "/test.journal") else {
     return 5;
   };
   let written = writer.write("interrupted batch");

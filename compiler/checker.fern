@@ -15716,6 +15716,18 @@ function stdlib_only_wrapper(name: string): string {
   if name == "map_file_unchecked" {
     return "filesystem.map_unchecked from \"std/filesystem\"";
   }
+  if name == "open_appender" {
+    return "filesystem.appender from \"std/filesystem\"";
+  }
+  if name == "open_exclusive" {
+    return "filesystem.new_writer from \"std/filesystem\"";
+  }
+  if name == "open_reader_with" {
+    return "filesystem.reader_with from \"std/filesystem\"";
+  }
+  if name == "open_writer_with" {
+    return "filesystem.writer_with from \"std/filesystem\"";
+  }
   if name == "open_dir" {
     return "filesystem.directory from \"std/filesystem\"";
   }

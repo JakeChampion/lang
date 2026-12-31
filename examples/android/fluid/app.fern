@@ -577,10 +577,13 @@ function papered(own s: App, e: android.Event): App {
 function on_event(own s: App, e: android.Event): App {
   match e {
     android.WindowCreated(w) => {
-      // Android gives each place of a finger at once, and the display
-      // runs at its fastest rate, while the window shows.
+      // Android gives each place of a finger at once, while the window
+      // shows. The display runs at its fastest rate unless the battery
+      // saver is on.
       android.unbatched_touch(s.ctx, true);
-      android.prefer_fast_display(s.ctx);
+      if !android.battery_saver(s.ctx) {
+        android.prefer_fast_display(s.ctx);
+      }
       return on_window(configured(s), w);
     },
     android.WindowResized(w) => {
