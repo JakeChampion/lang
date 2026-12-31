@@ -50,3 +50,39 @@ func selfHostExitsZeroOnEveryTarget(t *testing.T, src string) {
 		})
 	}
 }
+
+// An integer literal beside a generic call takes the type of the composite
+// literal that holds the arithmetic. A float call does not change it.
+func TestSelfHostOperandBesideOpenCallAgreesWithGo(t *testing.T) {
+	before := "struct Box[T] {\n  v: T,\n}\n" +
+		"function one[T](a: T): T {\n  return a;\n}\n" +
+		"function hr[T](a: T, c: T): T {\n  return a;\n}\n" +
+		"function main(): i32 {\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let q = [one(2) + 1, 2.5]; let g: bool = q;",
+		"let q = [-(one(2) + 1), 2.5]; let g: bool = q;",
+		"let q = [[one(2) + 1], [2.5]]; let g: bool = q;",
+		"let q = hr((one(2) + 1, 1), (2.5, 1)); let g: bool = q;",
+		"let q = hr(Box { v: one(2) + 1 }, Box { v: 2.5 }).v; let g: bool = q;",
+		"let q = [-(one(2) + 1), 9999999999]; let g: bool = q;",
+		"let q = [one(2) + 1, 3]; let g: bool = q;",
+		"let q = [one(2.5) + 1, 2.5];",
+		"let q = hr([one(2.5) + 1], [2.5]);",
+	})
+}
+
+func TestSelfHostOperandBesideOpenCallRuns(t *testing.T) {
+	selfHostExitsZeroOnEveryTarget(t, "struct Box[T] {\n  v: T,\n}\n"+
+		"function one[T](a: T): T {\n  return a;\n}\n"+
+		"function hr[T](a: T, c: T): T {\n  return a;\n}\n"+
+		"function main(): i32 {\n"+
+		"  let a = [(2 + 3) * one(2) - 1, 2.5];\n"+
+		"  if (a[0] != 9.0) {\n    return 1;\n  }\n"+
+		"  let b = hr(Box { v: -(one(2) + 1) }, Box { v: 2.5 }).v;\n"+
+		"  if (b != -3.0) {\n    return 2;\n  }\n"+
+		"  let c: f32[] = [one(2) + 1, 2.5];\n"+
+		"  if (c[0] != 3.0f32) {\n    return 3;\n  }\n"+
+		"  let d = [-(one(2) + 1), 9999999999];\n"+
+		"  if (d[0] != -3) {\n    return 4;\n  }\n"+
+		"  return 0;\n}\n")
+}
