@@ -1,0 +1,32 @@
+import "std/option";
+
+function ident[T](x: T): T {
+  x
+}
+
+function none_of[T](): Option[T] {
+  None
+}
+
+function main(): () {
+  print(ident(Some(5000000000)).unwrap_or(1));
+  print(ident([5000000000])[0]);
+  print(ident((5000000000, 1)).0 == 5);
+  print(ident([5000000000])[0].to_string());
+  print(f"{ident([5000000000])[0]}");
+  print(ident([5000000000])[0] + 1);
+  print(ident([[5000000000]])[0][0] + 2);
+  print(ident(((5000000000, 1), 2)).0.0);
+
+  // Each call below makes the i32 instance of the same shape.
+  let no = ident(none_of[i32]());
+  print(no.is_none());
+  let narrow = [3i32];
+  print(ident(narrow)[0]);
+  let pair: (i32, i32) = (3, 1);
+  print(ident(pair).0);
+  let nested = [[4i32]];
+  print(ident(nested)[0][0]);
+  let deep: ((i32, i32), i32) = ((5, 1), 2);
+  print(ident(deep).0.0);
+}
