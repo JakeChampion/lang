@@ -43217,9 +43217,6 @@ function ow_if_let_block(body: ast.Stmt[]): bool {
 // The parser lowers a value match to `[match]`, to `[match, return zero]`,
 // or to `[let t = scrutinee, return inner()]` around one of those.
 function ow_match_block_borrows(body: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
-  if body.len() == 3 {
-    return ow_nested_match_borrows(body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
-  }
   if body.len() == 0 || body.len() > 2 {
     return true;
   }
@@ -43247,64 +43244,15 @@ function ow_match_block_borrows(body: ast.Stmt[], ofuncs: OwnFuncs, borrowed: st
   }
   return match body[0] {
     ast.StmtMatch(m) => ow_value_match_borrows(m, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only),
-    ast.StmtIf(f) => ow_value_lits_borrows(f.sugar, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only),
+    ast.StmtIf(_) => ow_value_arm_borrows([body[0]], ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only),
     _ => true,
   };
 }
 
-// A match with a nested pattern lowers to `[let r = zero, match, return r]`.
-// Its arms assign to `r`, and the sugar of the match keeps them as written.
-// The match is an `if` with that sugar when an arm can go on to the next arm.
-function ow_nested_match_borrows(body: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
-  let ast.StmtVar(v) = body[0] else {
-    return true;
-  };
-  let ast.StmtReturn(r) = body[2] else {
-    return true;
-  };
-  let ast.ExprIdent(id) = r.value else {
-    return true;
-  };
-  if id.name != v.name {
-    return true;
-  }
-  if let ast.StmtIf(f) = body[1] {
-    return f.sugar.arms.len() == 0 || ow_value_arms_borrow(f.sugar.scrut, f.sugar.arms, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
-  }
-  let ast.StmtMatch(m) = body[1] else {
-    return true;
-  };
-  return m.sugar.len() == 0 || ow_value_arms_borrow(m.scrutinee, m.sugar, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
-}
-
-// A match on literals lowers to an if chain that keeps its arms in the sugar.
-function ow_value_lits_borrows(sugar: ast.MatchSugar, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
-  if sugar.origin.len() > 0 && sugar.origin != "if_let" || sugar.lits.len() == 0 || sugar.tup.len() > 0 || sugar.strct.len() > 0 || sugar.arms.len() > 0 {
-    return true;
-  }
-  let lends = ow_expr_borrows(sugar.scrut, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
-  for arm in sugar.lits {
-    let names: string[] = [];
-    if arm.at_binding.len() > 0 {
-      names = [arm.at_binding];
-    }
-    if ow_value_binder_arm_borrows(arm.body, names, lends, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // A value match borrows when an arm's value borrows.
 function ow_value_match_borrows(m: ast.StmtMatch, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
-  // A nested pattern lowers its arms, and the sugar keeps them as written.
-  let arms = if m.sugar.len() > 0 { m.sugar } else { m.arms };
-  return ow_value_arms_borrow(m.scrutinee, arms, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
-}
-
-function ow_value_arms_borrow(scrutinee: ast.Expr, arms: ast.MatchArm[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
-  let lends = ow_expr_borrows(scrutinee, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
-  for arm in arms {
+  let lends = ow_expr_borrows(m.scrutinee, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
+  for arm in m.arms {
     if ow_value_binder_arm_borrows(arm.body, astwalk.pattern_binders(arm.pattern, []), lends, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only) {
       return true;
     }
@@ -43337,18 +43285,16 @@ function ow_value_arm_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: strin
     return false;
   }
   if arm.len() != 1 {
-    if let Some(lent) = ow_let_tail_borrows(arm, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only) {
-      return lent;
-    }
-    return true;
+    return ow_let_tail_borrows(arm, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
   }
   match arm[0] {
     ast.StmtReturn(r) => {
       return ow_expr_borrows(r.value, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
     },
     ast.StmtIf(f) => {
-      if !ow_value_if_origin(f.origin) || f.sugar.origin.len() > 0 {
-        return true;
+      // The block that the parser makes for a match on a value with no name.
+      if f.else_body.len() == 0 && ow_always(f.cond) {
+        return ow_value_arm_borrows(f.then_body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
       }
       return ow_value_arm_borrows(f.then_body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only) || ow_value_arm_borrows(f.else_body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
     },
@@ -43364,24 +43310,28 @@ function ow_value_arm_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: strin
   }
 }
 
-// ow_let_tail_borrows tests an arm of `let` statements and a final value.
-// The arm borrows when the value borrows. A name borrows when its
-// initializer borrows. It gives None for an arm of another shape.
-function ow_let_tail_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): Option[bool] {
-  if arm.len() < 2 {
-    return None;
+function ow_always(cond: ast.Expr): bool {
+  if let ast.ExprBool(b) = cond {
+    return b.value;
   }
-  let ast.StmtReturn(r) = arm[arm.len() - 1] else {
-    return None;
-  };
+  return false;
+}
+
+// ow_let_tail_borrows tests an arm of `let` statements and a final
+// statement. A name borrows when its initializer borrows. An arm of another
+// shape borrows.
+function ow_let_tail_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
+  if arm.len() < 2 {
+    return true;
+  }
   let inner = borrowed;
   let inner_locals = locals;
   for k in 0..arm.len() - 1 {
     let ast.StmtVar(v) = arm[k] else {
-      return None;
+      return true;
     };
     if v.destr.binds.len() > 1 {
-      return None;
+      return true;
     }
     let lends = ow_expr_borrows(v.init, ofuncs, inner, inner_locals, values, borrows, builtins, lenders, handles_only);
     inner = ow_without_names(inner, [v.name]);
@@ -43390,7 +43340,7 @@ function ow_let_tail_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string
       inner = inner.append(v.name);
     }
   }
-  return Some(ow_expr_borrows(r.value, ofuncs, inner, inner_locals, values, borrows, builtins, lenders, handles_only));
+  return ow_value_arm_borrows([arm[arm.len() - 1]], ofuncs, inner, inner_locals, values, borrows, builtins, lenders, handles_only);
 }
 
 function ow_borrow_value_copy(spelling: string, lenders: BorrowContext): bool {
@@ -44822,7 +44772,7 @@ function ow_fresh_methods(mod: ast.Module, ofuncs: OwnFuncs, builtins: util.Name
 
 // Use the typed receiver when analysing method results. This temporary
 // module is only for the result summaries; the checked program stays intact.
-function ow_result_module(mod: ast.Module, dx: OwnDecls, typed: ast.FuncDecl[], instances: ast.FuncDecl[]): ast.Module {
+function ow_result_module(mod: ast.Module, dx: OwnDecls, bodies: ast.Stmt[][]): ast.Module {
   let names: string[] = [];
   for fn in mod.funcs {
     if fn.receiver_name.len() > 0 {
@@ -44843,7 +44793,7 @@ function ow_result_module(mod: ast.Module, dx: OwnDecls, typed: ast.FuncDecl[], 
     }
     let fn = ast.FuncDecl { ...raw, all_type_params: all };
     if ow_decl_type_is_pointer(fn, fn.ret_type, ofuncs) {
-      fn = ast.FuncDecl { ...fn, body: own_typed_body(typed, instances, i) };
+      fn = ast.FuncDecl { ...fn, body: bodies[i] };
       if ow_result_has_methods(fn.body) {
         let (body, _) = astwalk.map_stmts_where(fn.body, mapping, ow_result_map_stmt, ow_result_map_expr, ow_result_is_method);
         fn = ast.FuncDecl { ...fn, body: body };
@@ -44925,32 +44875,34 @@ function ow_result_call(e: ast.Expr, methods: util.NameIndex, dx: OwnDecls): ast
   return e;
 }
 
-// The typed body of function i of a module: the checker's for one of
-// the first typed.len(), and the annotated instance for the rest.
-function own_typed_body(typed: ast.FuncDecl[], instances: ast.FuncDecl[], i: i32): ast.Stmt[] {
-  if i < typed.len() {
-    return typed[i].body;
+// The annotated body of each function of mod, with each match in the form that
+// it was written in. typed holds the annotated form of the first functions.
+// The written form of a match has no types, so it gets them here.
+function own_bodies(mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[]): ast.Stmt[][] {
+  let out: ast.Stmt[][] = [];
+  for i in 0..mod.funcs.len() {
+    let fn = if i < typed.len() { ast.FuncDecl { ...mod.funcs[i], body: typed[i].body } } else { mod.funcs[i] };
+    if i >= typed.len() || ownmatch.sugared(fn.body) {
+      fn = annotate_func(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }, env);
+    }
+    out = out.append(fn.body);
   }
-  return instances[i - typed.len()].body;
+  return out;
 }
 
 // The facts of a module that the ownership pass reads in each function.
-// instances holds the annotated form of each function after the typed ones.
-struct OwnSetup { factories: OclFactoryState, instances: ast.FuncDecl[], ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, kinds: Cell[OwnKindProofs], result_mod: ast.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs] }
+// bodies holds the body of each function, as own_bodies gives it.
+struct OwnSetup { factories: OclFactoryState, bodies: ast.Stmt[][], ofuncs: OwnFuncs, builtins: util.NameIndex, snames: util.NameIndex, decls: OwnDecls, kinds: Cell[OwnKindProofs], result_mod: ast.Module, fresh: util.NameIndex, fresh_methods: util.NameIndex, noret: util.NameIndex, fresh_scrut: util.NameIndex, handle_borrows: util.NameIndex, lenders: OwnLenders, proofs: Cell[OwnDataProofs] }
 
 function own_setup(mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[]): OwnSetup {
   let ofuncs = collect_own_funcs(mod);
-  let instances: ast.FuncDecl[] = [];
-  for i in typed.len()..mod.funcs.len() {
-    let fn = mod.funcs[i];
-    instances = instances.append(annotate_func(ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) }, env));
-  }
+  let bodies = own_bodies(mod, env, typed);
   let builtins = util.name_index(ow_fresh_builtins());
   let snames = util.name_index(ow_struct_names(mod.structs));
   let decls = ow_decls(mod, snames);
   let proofs = cell_new(ow_no_data_proofs());
   decls = OwnDecls { ...decls, copy_results: ow_copy_results(typed, decls, proofs) };
-  let result_mod = ow_result_module(mod, decls, typed, instances);
+  let result_mod = ow_result_module(mod, decls, bodies);
   let result_funcs = collect_own_funcs(result_mod);
   let kinds = ow_no_kind_proofs();
   let result_lenders = ow_lenders(result_mod, result_funcs, decls, kinds);
@@ -44959,7 +44911,7 @@ function own_setup(mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[]): OwnS
   let fresh_methods = ow_fresh_methods(mod, ofuncs, builtins, borrows);
   let empty_names: string[] = [];
   let factories = OclFactoryState { mod: result_mod, env: env, kinds: kinds, cache: cell_new(OclFactoryCache { known: false, factories: OclFactories { names: util.name_index(empty_names), funcs: [], rows: [], decls: decls, containers: OclContainers { names: util.name_index(empty_names), holds: [] }, stores: util.name_index(empty_names), store_pairs: [] } }) };
-  return OwnSetup { factories: factories, instances: instances, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, kinds: kinds, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls, kinds), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods }, proofs: proofs };
+  return OwnSetup { factories: factories, bodies: bodies, ofuncs: ofuncs, builtins: builtins, snames: snames, decls: decls, kinds: kinds, result_mod: result_mod, fresh: ow_fresh_owners(mod, ofuncs, builtins, borrows), fresh_methods: fresh_methods, noret: lu_no_return_funcs(mod), fresh_scrut: ow_signature_fresh_owners(result_mod, collect_own_funcs(result_mod), builtins, decls, kinds), handle_borrows: ow_handle_borrows(mod, borrows, decls), lenders: OwnLenders { ...ow_lenders_within(ow_lenders(mod, ofuncs, decls, kinds), body_lenders), fresh_methods: fresh_methods }, proofs: proofs };
 }
 
 // The facts for the last-use keys of the interpreter in mod. mod is
@@ -44998,23 +44950,14 @@ pub function (lu: InterpLastUses) keys_of(i: i32): util.NameIndex {
 }
 
 // The ownership diagnostics of the functions from..to of mod. s is the setup
-// of mod, and typed holds the annotated form of the first functions of mod.
-function own_diags(s: OwnSetup, mod: ast.Module, env: ModuleEnv, typed: ast.FuncDecl[], from: i32, to: i32): util.Diag[] {
+// of mod.
+function own_diags(s: OwnSetup, mod: ast.Module, env: ModuleEnv, from: i32, to: i32): util.Diag[] {
   let out: util.Diag[] = ow_value_diags(s.decls, s.proofs);
   let factories = s.factories;
   for i in from..to {
     let fn = mod.funcs[i];
     fn = ast.FuncDecl { ...fn, body: ownmatch.source(fn.body) };
-    let lu_fn = fn;
-    if i < typed.len() {
-      lu_fn = ast.FuncDecl { ...fn, body: typed[i].body };
-      // The written form of a match has no types, so it gets them here.
-      if ownmatch.sugared(typed[i].body) {
-        lu_fn = annotate_func(ast.FuncDecl { ...fn, body: ownmatch.source(typed[i].body) }, env);
-      }
-    } else {
-      lu_fn = ast.FuncDecl { ...fn, body: s.instances[i - typed.len()].body };
-    }
+    let lu_fn = ast.FuncDecl { ...fn, body: s.bodies[i] };
     let resolved = lexical.resolve_func(fn);
     fn = resolved.func;
     let owned: string[] = [];
@@ -49372,7 +49315,7 @@ function checked_module(raw_mod: ast.Module, entry_file: string, raw_floor: bool
   if !pass_clean(parts) {
     let ownership: util.Diag[] = [];
     if parts.owned {
-      ownership = own_diags(own_setup(mod, env, typed.funcs), mod, env, typed.funcs, 0, mod.funcs.len());
+      ownership = own_diags(own_setup(mod, env, typed.funcs), mod, env, 0, mod.funcs.len());
     }
     return pass_types(parts, ownership, typed);
   }
@@ -49393,7 +49336,7 @@ function checked_module(raw_mod: ast.Module, entry_file: string, raw_floor: bool
     cenv = admission_env(cmod, entry_file, raw_floor);
   }
   let setup = own_setup(cmod, cenv, typed.funcs);
-  let mt = pass_types(parts, own_diags(setup, cmod, env, typed.funcs, 0, mod.funcs.len()), typed);
+  let mt = pass_types(parts, own_diags(setup, cmod, env, 0, mod.funcs.len()), typed);
   if mt.diags.len() > 0 {
     return mt;
   }
@@ -49402,7 +49345,7 @@ function checked_module(raw_mod: ast.Module, entry_file: string, raw_floor: bool
     let cparts = check_module_pass(cmod, cenv, made.written, names, []);
     let ownership: util.Diag[] = [];
     if cparts.owned {
-      ownership = own_diags(setup, cmod, cenv, typed.funcs, mod.funcs.len(), cmod.funcs.len());
+      ownership = own_diags(setup, cmod, cenv, mod.funcs.len(), cmod.funcs.len());
     }
     found = pass_types(cparts, ownership, typed).diags;
   }

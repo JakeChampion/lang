@@ -15,7 +15,7 @@ uses no WebView.
 | The lines and the pages, and the places of a text on a page | `std/epub/page`, with `std/typeset` and `std/paragraph` |
 | The hyphens | `std/hyphen` |
 | The glyphs | `std/truetype` |
-| The pictures | `std/png`, `std/jpeg`, `std/gif` and `std/webp` |
+| The pictures | `std/png`, `std/jpeg`, `std/gif`, `std/webp` and `std/svg` |
 | The objects, the pages and the outline of a PDF file | `std/pdf/read` |
 | The picture of a page of a PDF file | `std/pdf/render` |
 | The text of a page of a PDF file, for a voice and for a search | `std/pdf/text` |
@@ -192,6 +192,8 @@ the widths of the 14 standard fonts of PDF.
 | `app.fern` | The activity. It gives `control.fern` the device of the phone: the window, the fonts of the system, the intent and the files. |
 | `sample.fern` | The book that the app starts with: three chapters, a style sheet, a table of contents and a picture. |
 | `fixture.fern` | A PDF file of four pages with an outline and links, a file with a page of much work, and a file whose page has a unit of two points, for the tests. |
+| `world.fern` | Four short books for the tests: in Arabic, in Hebrew, in Hindi, and in Japanese with vertical lines. |
+| `world_fonts.fern` | A part of a Noto font for each of those books. `scripts/gen-read-world-fonts.py` writes this file. The fonts have the SIL Open Font License 1.1, and each part keeps the notice and the license of its font. |
 
 `book.fern` reads one document of the spine at a time. `book.open` gives
 a `Reading` at the first page. `next` and `previous` turn the page. At the
@@ -295,7 +297,8 @@ page. `boxes_of` gives the rectangles of a range on the page, and
 `text_of` gives its text. A `book.Range` is in one document of the
 spine, and it can go across pages.
 
-The tests of each part run on the host. `control_test.fern` runs the app
+The tests of each part run on the host. `world_test.fern` compares a page
+of a book in five languages with a picture of the page, as text. `control_test.fern` runs the app
 on a device with a frame in memory. `emulator_check.py` runs the APK on
 an emulator.
 
@@ -320,8 +323,8 @@ documentation of `std/epub/page` has the time of each step.
   one weight in one file.
 - The patterns for hyphens of languages other than English.
 - A choice of the theme. The app follows the theme of the system.
-- SVG pictures. An animated GIF or WebP picture shows its first frame
-  only.
+- The patterns and the filters of an SVG picture, and its text on a path.
+- The frames of an animated GIF or WebP picture after the first frame.
 - The layout of fixed pages.
 - For a PDF file: the text of a composite font that the file does not
   hold and gives no characters for.
