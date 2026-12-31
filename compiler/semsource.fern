@@ -4135,6 +4135,11 @@ function call(e: ast.Expr, c: ast.ExprCall, s: State, statement: bool, expected:
     if head.len() > 0 {
       return qualified_call(e, head, mfa.field, c, s, statement, expected);
     }
+    // An instance of a generic function knows the impl only now.
+    let selected = s.scope.impl_selected_call(c);
+    if let ast.ExprFieldAccess(sfa) = selected.callee {
+      return method_call(selected, sfa, s, statement, expected);
+    }
     return method_call(c, mfa, s, statement, expected);
   }
   let name = "";

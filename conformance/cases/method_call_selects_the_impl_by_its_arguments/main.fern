@@ -1,0 +1,48 @@
+trait Scale[T] {
+  function (self: Self) scale(by: T): i32;
+}
+
+struct Meters {
+  n: i32,
+}
+
+struct Percent {
+  n: i32,
+}
+
+impl Scale[i32] for Meters {
+  function (self: Self) scale(by: i32): i32 {
+    self.n * by
+  }
+}
+
+impl Scale[Percent] for Meters {
+  function (self: Self) scale(by: Percent): i32 {
+    self.n * by.n / 100
+  }
+}
+
+impl Scale[string] for Meters {
+  function (self: Self) scale(by: string): i32 {
+    self.n * by.len()
+  }
+}
+
+// The bound names the trait, and the instance selects the impl that takes `S`.
+function scaled[S, T: Scale[S]](x: T, by: S): i32 {
+  x.scale(by)
+}
+
+function main(): i32 {
+  let m = Meters { n: 200 };
+  // The types of the arguments select the impl.
+  print(m.scale(3));
+  print(m.scale(Percent { n: 50 }));
+  print(m.scale("ab"));
+  let by: i32 = 2;
+  print(m.scale(by));
+  print(scaled(m, 4));
+  print(scaled(m, Percent { n: 25 }));
+  print(scaled(m, "abc"));
+  0
+}

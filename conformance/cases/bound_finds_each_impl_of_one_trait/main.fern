@@ -18,25 +18,25 @@ struct Length {
 
 impl convert.From[Inches] for Length {
   function from(v: Inches): Self {
-    return Length { inches: v.n };
+    Length { inches: v.n }
   }
 }
 
 impl convert.From[Feet] for Length {
   function from(v: Feet): Self {
-    return Length { inches: v.n * 12 };
+    Length { inches: v.n * 12 }
   }
 }
 
 impl convert.From[Yards] for Length {
   function from(v: Yards): Self {
-    return Length { inches: v.n * 36 };
+    Length { inches: v.n * 36 }
   }
 }
 
 // The bound `T: convert.From[S]` finds the impl that takes `S`.
 function convert_to[S, T: convert.From[S]](v: S): T {
-  return T.from(v);
+  T.from(v)
 }
 
 function main(): i32 {
@@ -46,5 +46,5 @@ function main(): i32 {
   print(a.inches);
   print(b.inches);
   print(c.inches);
-  return 0;
+  0
 }
