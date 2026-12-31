@@ -57,6 +57,7 @@ pub struct Coding { mode: i32, extra: f32[], bands: f32[], more: f32[] }
 
 ```fern
 <<usual codings>>=
+// fern-lint: allow cyclomatic-complexity
 function usual(index: i32): Coding {
   match index {
     0 => Coding { mode: 6, extra: [], bands: [3150.0f32, 0.0f32, -0.4f32, -0.4f32, -0.4f32, -2.0f32, 560.0f32, 0.0f32, -0.3f32, -0.3f32, -0.3f32, -0.3f32, 512.0f32, -2.0f32, -1.0f32, 0.0f32, -1.0f32, -2.0f32], more: [] },
@@ -132,7 +133,7 @@ function read_integers(own s: entropy.In, data: [u8], index: i32, stream: i32, s
   for c in 0..3 {
     for v in done.list[c].px {
       good = good && v > 0;
-      out = out.append(1.0f32 / (step * v as f32));
+      out = out.append(1.0f32 / (step * (v as f32)));
     }
   }
   (Coding { ...not_given(), mode: 7, extra: out }, if good { e } else { entropy.spoiled(e) })
@@ -228,9 +229,9 @@ function spread(bands: [f32], c: i32, rows: i32, cols: i32): f32[] {
   let scale = (n - 1) as f32 / 1.4142145f32;
   let out = __alloc_f32(rows * cols);
   for y in 0..rows {
-    let dy = y as f32 * (scale / (rows - 1) as f32);
+    let dy = y as f32 * (scale / ((rows - 1) as f32));
     for x in 0..cols {
-      let dx = x as f32 * (scale / (cols - 1) as f32);
+      let dx = x as f32 * (scale / ((cols - 1) as f32));
       out = out.with(y * cols + x, between(weights, (dx * dx + dy * dy).sqrt()));
     }
   }
@@ -259,7 +260,7 @@ function pairs_form(e: [f32], c: i32): f32[] {
     let far = x.max(y);
     let step = if far < 2 { 0 } else if far < 4 { 1 } else { 2 };
     let inside = x.min(y) >= (if step == 0 { 1 } else { 2 * step });
-    out = out.with(i, e[6 * c + 2 * step + if inside { 1 } else { 0 }]);
+    out = out.with(i, e[6 * c + 2 * step + (if inside { 1 } else { 0 })]);
   }
   out
 }

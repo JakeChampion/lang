@@ -225,7 +225,7 @@ var interpSlowStdTests = map[string]bool{
 	"shape_indic": true, "shape_script": true,
 	"brotli": true, "deflate": true,
 	"http_h3q": true,
-	"hpke":     true, "jpeg2000": true, "mitigations": true, "noise": true, "mldsa": true, "mp3": true, "mp3_input": true, "mp3_file": true, "mp3_seek": true, "opus": true, "opus_band_analysis": true, "opus_encoder": true,
+	"hpke":     true, "jpeg2000": true, "jxl_decode": true, "mitigations": true, "noise": true, "mldsa": true, "mp3": true, "mp3_input": true, "mp3_file": true, "mp3_seek": true, "opus": true, "opus_band_analysis": true, "opus_encoder": true,
 	// Full free-format PCM and seek controls use compiled gates. Independent smoke stays here.
 	"mp3_freeformat": true,
 	"opus_bands":     true, "opus_celt_encoder": true,
@@ -768,6 +768,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"png_animation", langSrcAbs(t, "tests/stdlib/png_animation_test.fern"), ""},
 		{"png_decode", langSrcAbs(t, "tests/stdlib/png_decode_test.fern"), ""},
 		{"jxl", langSrcAbs(t, "tests/stdlib/jxl_test.fern"), ""},
+		{"jxl_decode", langSrcAbs(t, "tests/stdlib/jxl_decode_test.fern"), ""},
 		{"truetype", langSrcAbs(t, "tests/stdlib/truetype_test.fern"), ""},
 		{"vector", langSrcAbs(t, "tests/stdlib/vector_test.fern"), ""},
 		{"truetype_var", langSrcAbs(t, "tests/stdlib/truetype_var_test.fern"), ""},

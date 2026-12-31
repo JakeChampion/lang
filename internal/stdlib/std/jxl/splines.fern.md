@@ -136,25 +136,30 @@ pub function read(own s: entropy.In, data: [u8], z: header.Sizes): (Spline[], en
   if entropy.failed(c) {
     return (out, entropy.spoiled(c));
   }
-  let most = (z.w as i64 * z.h as i64 / 2i64).min(1048576i64) as i32;
+  let most = (z.w as i64 * (z.h as i64) / 2i64).min(1048576i64) as i32;
   let cur = entropy.read_in(entropy.start(c, data, codes, 0), data, codes, 2);
   let n = cur.v;
   if n < 0 || n >= most {
     return (out, entropy.spoiled(cur));
   }
-  n += 1;
-  let left = most - n;
-  let (starts, r) = read_starts(cur, data, codes, n);
-  cur = entropy.read_in(r, data, codes, 0);
+  read_lines(cur, data, codes, n + 1, most - n - 1)
+}
+
+// Reads `n` splines with up to `most` points after the first ones.
+function read_lines(own s: entropy.In, data: [u8], codes: entropy.Codes, n: i32, most: i32): (Spline[], entropy.In) {
+  let out: Spline[] = [];
+  let left = most;
+  let (starts, r) = read_starts(s, data, codes, n);
+  let cur = entropy.read_in(r, data, codes, 0);
   let fine = entropy.signed(cur.v) as f32 * 0.125f32;
   let by = if fine >= 0.0f32 { 1.0f32 / (1.0f32 + fine) } else { 1.0f32 - fine };
   for i in 0..n {
     cur = entropy.read_in(cur, data, codes, 3);
     let points = cur.v;
-    left = if points < 0 || points > left { -1 } else { left - points };
-    if left < 0 || entropy.failed(cur) {
+    if points < 0 || points > left || entropy.failed(cur) {
       return ([], entropy.spoiled(cur));
     }
+    left -= points;
     let (p, e) = read_points(cur, data, codes, points, starts[2 * i], starts[2 * i + 1]);
     let (full, k) = read_colors(e, data, codes, p, by);
     cur = k;
@@ -266,7 +271,7 @@ struct Dot { x: f32, y: f32, color: f32[], width: f32, strength: f32, reach: f32
 function wave(c: [f32], first: i32, at: f32): f32 {
   let sum = 0.0f32;
   for i in 0..32 {
-    sum += c[first + i] * (0.09817477f32 * i as f32 * (31.0f32 * at + 0.5f32)).cos();
+    sum += c[first + i] * (0.09817477f32 * (i as f32) * (31.0f32 * at + 0.5f32)).cos();
   }
   sum * 1.4142135f32
 }
@@ -346,7 +351,9 @@ function cost(d: Dot): i64 {
 }
 
 function draw_spline(own px: f32[], shape: canvas.Canvas, s: Spline, left: i64): Option[(f32[], i64)] {
-  let Some(line) = dots(curve(s), left) else { return None; };
+  let Some(line) = dots(curve(s), left) else {
+    return None;
+  };
   let n = line.xs.len();
   let long = (n - 2) as f32 + line.rest;
   if long <= 0.0f32 {
@@ -364,7 +371,7 @@ function draw_spline(own px: f32[], shape: canvas.Canvas, s: Spline, left: i64):
       },
       None => {
         left -= 4i64;
-      },
+      }
     }
   }
   Some((px, left))
@@ -387,9 +394,11 @@ function tinted(own s: Spline, x_part: f32, b_part: f32): Spline {
 pub function draw(own v: canvas.Canvas, list: [Spline], x_part: f32, b_part: f32): Option[canvas.Canvas] {
   let px = v.px;
   v = canvas.Canvas { ...v, px: [] };
-  let left = (16i64 * v.w as i64 * v.h as i64 + 65536i64).min(1073741824i64);
+  let left = (16i64 * (v.w as i64) * (v.h as i64) + 65536i64).min(1073741824i64);
   for s in list {
-    let Some((next, rest)) = draw_spline(px, v, tinted(s, x_part, b_part), left) else { return None; };
+    let Some((next, rest)) = draw_spline(px, v, tinted(s, x_part, b_part), left) else {
+      return None;
+    };
     px = next;
     left = rest;
   }

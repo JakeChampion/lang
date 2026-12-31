@@ -95,32 +95,44 @@ function is_container(file: [u8]): bool {
 }
 
 // The frames of a container, without the boxes.
+// One box of a container, with the places where its data starts and ends. The
+// next box starts at `ends`.
+struct Box { kind: i64, from: i32, ends: i32 }
+
+function box_at(file: [u8], at: i32): Option[Box] {
+  if at + 8 > file.len() {
+    return None;
+  }
+  let size = big(file, at, 4);
+  let from = at + 8;
+  if size == 1i64 {
+    from = at + 16;
+    if from > file.len() {
+      return None;
+    }
+    size = big(file, at + 8, 8);
+  }
+  let to_end = size <= 0i64 || size > (file.len() - at) as i64;
+  Some(Box { kind: big(file, at + 4, 4), from: from, ends: if to_end { file.len() } else { at + size as i32 } })
+}
+
 function unpacked(file: [u8]): u8[] {
   let out: u8[] = [];
   let at = 12;
-  while at + 8 <= file.len() {
-    let size = big(file, at, 4);
-    let kind = big(file, at + 4, 4);
-    let from = at + 8;
-    if size == 1i64 {
-      if at + 16 > file.len() {
-        break;
-      }
-      size = big(file, at + 8, 8);
-      from = at + 16;
-    }
-    let ends = if size == 0i64 || size > (file.len() - at) as i64 || size < 0i64 { file.len() } else { at + size as i32 };
-    if kind == JXLC || kind == JXLP {
-      for i in from + (if kind == JXLP { 4 } else { 0 })..ends {
+  loop {
+    let Some(b) = box_at(file, at) else {
+      return out;
+    };
+    if b.kind == JXLC || b.kind == JXLP {
+      for i in b.from + (if b.kind == JXLP { 4 } else { 0 })..b.ends {
         out = out.append(file[i]);
       }
     }
-    if ends <= at || kind == JXLC {
-      break;
+    if b.ends <= at || b.kind == JXLC {
+      return out;
     }
-    at = ends;
+    at = b.ends;
   }
-  out
 }
 ```
 
@@ -131,8 +143,13 @@ A lossless picture of one frame with 8 bits needs no floats.
 ```fern
 <<integer pictures>>=
 function is_plain(p: header.Picture, f: header.Frame): bool {
-  let simple = !p.xyb && !f.ycc && f.up == 1 && f.flags & ~header.NO_SMOOTHING == 0 && !f.filter.smooth && f.filter.edges == 0;
-  simple && is_alone(p, f) && are_integers(p.samples) && !p.colors.profile && is_srgb(p.colors) && plain_extras(p, f)
+  let same = !p.xyb && !f.ycc && are_integers(p.samples) && !p.colors.profile && is_srgb(p.colors);
+  same && is_alone(p, f) && is_simple(f) && plain_extras(p, f)
+}
+
+// True when nothing changes the samples of the frame.
+function is_simple(f: header.Frame): bool {
+  f.up == 1 && (f.flags & ~header.NO_SMOOTHING) == 0 && !f.filter.smooth && f.filter.edges == 0
 }
 
 // True when the frame is all of the picture.
@@ -172,7 +189,7 @@ function is_srgb(c: header.Colors): bool {
 
 function byte_of(v: i32, most: i32): u8 {
   let c = v.max(0).min(most);
-  if most == 255 { c as u8 } else { ((c as i64 * 510i64 + most as i64) / (2i64 * most as i64)) as u8 }
+  if most == 255 { c as u8 } else { ((c as i64 * 510i64 + most as i64) / (2i64 * (most as i64))) as u8 }
 }
 
 // `n` white pixels without transparency.
@@ -273,23 +290,35 @@ function replaces_all(p: header.Picture, f: header.Frame): bool {
   true
 }
 
+// The kind of a mix for each mode when no plane has an alpha.
+const WITHOUT_ALPHA: i32[] = [0, 1, 0, 1, 4];
+
+function fits(v: canvas.Canvas, p: header.Picture): bool {
+  v.count == 0 || v.w == p.w && v.h == p.h
+}
+
+function blend_of(f: header.Frame, c: i32): header.Blend {
+  if c < 3 { f.blend } else { f.extra_blends[c - 3] }
+}
+
 // The whole picture after the frame `v`. It is `None` when the frame below
 // does not have the size of the picture. A blend of the colors also blends
 // their alpha.
 function mixed(v: canvas.Canvas, p: header.Picture, f: header.Frame, slots: [layer.Layer]): Option[canvas.Canvas] {
   let n = p.extras.len();
+  let mixed_alpha = if n > 0 && f.blend.mode == 2 { 3 + f.blend.alpha } else { -1 };
   let out = canvas.canvas(p.w, p.h, header.over(p.w, 8), header.over(p.h, 8), 3 + n);
   for c in 0..3 + n {
-    let plane = if c < 3 { f.blend } else { f.extra_blends[c - 3] };
-    let b = if n > 0 && f.blend.mode == 2 && c == 3 + f.blend.alpha { f.blend } else { plane };
+    let plane = blend_of(f, c);
+    let b = if c == mixed_alpha { f.blend } else { plane };
     let below = slots[plane.source];
-    if below.v.count > 0 && (below.raw || below.v.w != p.w || below.v.h != p.h) {
+    if below.raw || !fits(below.v, p) {
       return None;
     }
     let a = 3 + b.alpha;
-    let kind = if n == 0 && b.mode == 2 { 0 } else if n == 0 && b.mode == 3 { 1 } else { b.mode };
-    let way = layer.Way { kind: kind, clamp: b.clamp, alpha: a == c, premultiplied: b.alpha < n && p.extras[b.alpha].premultiplied };
-    out = mixed_plane(with_plane(out, c, below.v), c, way, a, p, f, v, if b.alpha < n { slots[f.extra_blends[b.alpha].source].v } else { below.v });
+    let has_alpha = b.alpha < n;
+    let way = layer.Way { kind: if has_alpha { b.mode } else { WITHOUT_ALPHA[b.mode] }, clamp: b.clamp, alpha: a == c, premultiplied: has_alpha && p.extras[b.alpha].premultiplied };
+    out = mixed_plane(with_plane(out, c, below.v), c, way, a, p, f, v, if has_alpha { slots[f.extra_blends[b.alpha].source].v } else { below.v });
   }
   Some(out)
 }
@@ -301,6 +330,12 @@ The turn has the numbers of EXIF: 2 to 4 are mirrors and a half turn, and 5 to 8
 
 ```fern
 <<turns>>=
+// The turns that read the columns from the last one, and the rows from the
+// last one. Bit `k` is for turn `k`.
+const BACK: i32 = 396;
+
+const UP: i32 = 216;
+
 function turned(own i: Image, turn: i32): Image {
   if turn == 1 {
     return i;
@@ -311,13 +346,17 @@ function turned(own i: Image, turn: i32): Image {
   let out_w = if swap { h } else { w };
   let out_h = if swap { w } else { h };
   let out = __alloc_u8(4 * w * h);
-  let back = turn == 2 || turn == 3 || turn == 7 || turn == 8;
-  let up = turn == 3 || turn == 4 || turn == 6 || turn == 7;
+  // The place of the first pixel, and the steps to the next column and row.
+  let back = BACK >> turn & 1;
+  let up = UP >> turn & 1;
+  let first = up * (h - 1) * w + back * (w - 1);
+  let across = 1 - 2 * back;
+  let down = w - 2 * up * w;
+  let step = if swap { down } else { across };
+  let next = if swap { across } else { down };
   for y in 0..out_h {
     for x in 0..out_w {
-      let a = if swap { y } else { x };
-      let b = if swap { x } else { y };
-      let from = 4 * ((if up { h - 1 - b } else { b }) * w + if back { w - 1 - a } else { a });
+      let from = 4 * (first + y * next + x * step);
       let to = 4 * (y * out_w + x);
       for c in 0..4 {
         out = out.with(to + c, i.pixels[from + c]);
@@ -350,7 +389,9 @@ pub function size_of(file: [u8]): Option[(i32, i32)] {
   if is_stream(file, 0) {
     return size_in(file);
   }
-  let Some(data) = stream_of(file) else { return None; };
+  let Some(data) = stream_of(file) else {
+    return None;
+  };
   size_in(data)
 }
 
@@ -377,7 +418,7 @@ pub function decode(file: [u8], max_pixels: i64): Result[Image, DecodeError] {
 const WORK: i64 = 16i64;
 
 function too_large(w: i32, h: i32, max_pixels: i64): bool {
-  w < 1 || h < 1 || w as i64 * h as i64 > max_pixels.min(500000000i64)
+  w < 1 || h < 1 || w as i64 * (h as i64) > max_pixels.min(500000000i64)
 }
 
 function decode_stream(data: [u8], max_pixels: i64): Result[Image, DecodeError] {
@@ -390,7 +431,9 @@ function decode_stream(data: [u8], max_pixels: i64): Result[Image, DecodeError] 
   }
   let at = (entropy.place(s) >> 3i64) as i32;
   if p.preview_w > 0 {
-    let Some((_, all)) = frame_at(data, at, header.Picture { ...p, w: p.preview_w, h: p.preview_h }) else { return Err(Damaged); };
+    let Some((_, all)) = frame_at(data, at, header.Picture { ...p, w: p.preview_w, h: p.preview_h }) else {
+      return Err(Damaged);
+    };
     at = all.ends;
   }
   frames(data, at, p, profile, max_pixels)
@@ -409,6 +452,26 @@ function frame_at(data: [u8], at: i32, p: header.Picture): Option[(header.Frame,
   if e.bad { None } else { Some((f, all)) }
 }
 
+// The size of a frame must be under the limit that is left. `None` is for a
+// frame that is too large.
+function rest(left: i64, f: header.Frame): Option[i64] {
+  let area = f.w as i64 * (f.h as i64);
+  let out = left - area - 65536i64;
+  if out < 0i64 || area > 500000000i64 { None } else { Some(out) }
+}
+
+// The changes of the colors before the mix of the layers, and after it.
+struct Colors { first: color.Change[], next: color.Change[] }
+
+function colors_of(p: header.Picture, f: header.Frame, profile: [u8]): Colors {
+  let first = if p.xyb { [color.from_xyb(p)] } else if f.ycc { [color.from_ycc()] } else { [] };
+  let other = !p.xyb && (p.colors.profile || !is_srgb(p.colors));
+  Colors { first: first, next: if other { [color.from_space(p, profile)] } else { [] } }
+}
+
+// A frame that ends the work, or what the later frames need.
+enum Step { Shown(Image), Kept(frame.Before) }
+
 function frames(data: [u8], from: i32, p: header.Picture, profile: [u8], max_pixels: i64): Result[Image, DecodeError] {
   let at = from;
   let none = canvas.no_canvas();
@@ -416,49 +479,78 @@ function frames(data: [u8], from: i32, p: header.Picture, profile: [u8], max_pix
   let before = frame.Before { lows: [none, none, none, none], slots: [empty, empty, empty, empty], number: 0 };
   let left = WORK * max_pixels.min(500000000i64);
   loop {
-    let Some((f, all)) = frame_at(data, at, p) else { return Err(Damaged); };
-    left -= f.w as i64 * f.h as i64 + 65536i64;
-    if left < 0i64 || f.w as i64 * f.h as i64 > 500000000i64 {
+    let Some((f, all)) = frame_at(data, at, p) else {
+      return Err(Damaged);
+    };
+    let Some(now) = rest(left, f) else {
       return Err(TooLarge);
-    }
+    };
+    left = now;
     at = all.ends;
-    if is_plain(p, f) {
-      let Some(m) = frame.decode_plain(data, p, f, all) else { return Err(Damaged); };
-      return Ok(turned(Image { width: p.w, height: p.h, pixels: plain_pixels(m, p) }, p.turn));
-    }
-    let shown = f.last || f.duration > 0;
-    before = frame.Before { ...before, number: if shown { 65536 } else { before.number + 1 & 65535 } };
-    let Some((v, todo)) = frame.decode(data, p, f, all, before) else { return Err(Damaged); };
-    let first = if p.xyb { [color.from_xyb(p)] } else if f.ycc { [color.from_ycc()] } else { [] };
-    let other = !p.xyb && (p.colors.profile || !is_srgb(p.colors));
-    let next = if other { [color.from_space(p, profile)] } else { [] };
-    if shown && replaces_all(p, f) {
-      return Ok(turned(Image { width: p.w, height: p.h, pixels: color.pixels(v, todo, first.concat(next), p) }, p.turn));
-    }
-    v = canvas.filtered(v, todo);
-    if f.kind == 1 {
-      before = frame.Before { ...before, lows: before.lows.with(f.level - 1, v) };
-      continue;
-    }
-    if f.kept() && f.early {
-      before = frame.Before { ...before, slots: before.slots.with(f.slot, layer.Layer { v: v, raw: true }) };
-    }
-    if f.kind == 2 && f.early {
-      continue;
-    }
-    for by in first {
-      v = color.change(v, by);
-    }
-    if !replaces_all(p, f) {
-      let Some(whole) = mixed(v, p, f, before.slots) else { return Err(Damaged); };
-      v = whole;
-    }
-    if shown {
-      return Ok(turned(Image { width: p.w, height: p.h, pixels: color.pixels(v, canvas.no_filters(), next, p) }, p.turn));
-    }
-    if f.kept() && !f.early {
-      before = frame.Before { ...before, slots: before.slots.with(f.slot, layer.Layer { v: v, raw: false }) };
+    match one_frame(data, p, f, all, profile, before) {
+      Some(Shown(i)) => {
+        return Ok(turned(i, p.turn));
+      },
+      Some(Kept(b)) => {
+        before = b;
+      },
+      None => {
+        return Err(Damaged);
+      }
     }
   }
+}
+
+function one_frame(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, profile: [u8], own before: frame.Before): Option[Step] {
+  if is_plain(p, f) {
+    return match frame.decode_plain(data, p, f, all) {
+      Some(m) => Some(Shown(Image { width: p.w, height: p.h, pixels: plain_pixels(m, p) })),
+      None => None,
+    };
+  }
+  let shown = f.last || f.duration > 0;
+  before = frame.Before { ...before, number: if shown { 65536 } else { before.number + 1 & 65535 } };
+  let Some((v, todo)) = frame.decode(data, p, f, all, before) else {
+    return None;
+  };
+  let colors = colors_of(p, f, profile);
+  if shown && replaces_all(p, f) {
+    return Some(Shown(Image { width: p.w, height: p.h, pixels: color.pixels(v, todo, colors.first.concat(colors.next), p) }));
+  }
+  on_frames(canvas.filtered(v, todo), p, f, colors, shown, before)
+}
+
+// Keeps a frame that later frames use, or puts it on the layers below it.
+function on_frames(own whole: canvas.Canvas, p: header.Picture, f: header.Frame, colors: Colors, shown: bool, own before: frame.Before): Option[Step] {
+  if f.kind == 1 {
+    return Some(Kept(frame.Before { ...before, lows: before.lows.with(f.level - 1, whole) }));
+  }
+  if f.kept() && f.early {
+    before = with_slot(before, f.slot, whole, true);
+  }
+  if f.kind == 2 && f.early { Some(Kept(before)) } else { on_layers(whole, p, f, colors, shown, before) }
+}
+
+// Puts a frame on the layers below it.
+function on_layers(own v: canvas.Canvas, p: header.Picture, f: header.Frame, colors: Colors, shown: bool, own before: frame.Before): Option[Step] {
+  let Some(whole) = layered(v, p, f, colors.first, before.slots) else {
+    return None;
+  };
+  if shown {
+    return Some(Shown(Image { width: p.w, height: p.h, pixels: color.pixels(whole, canvas.no_filters(), colors.next, p) }));
+  }
+  Some(Kept(if f.kept() && !f.early { with_slot(before, f.slot, whole, false) } else { before }))
+}
+
+function with_slot(own b: frame.Before, slot: i32, v: canvas.Canvas, raw: bool): frame.Before {
+  frame.Before { ...b, slots: b.slots.with(slot, layer.Layer { v: v, raw: raw }) }
+}
+
+// Changes the colors of a frame, and mixes it with the frame below.
+function layered(own v: canvas.Canvas, p: header.Picture, f: header.Frame, first: [color.Change], slots: [layer.Layer]): Option[canvas.Canvas] {
+  for by in first {
+    v = color.change(v, by);
+  }
+  if replaces_all(p, f) { Some(v) } else { mixed(v, p, f, slots) }
 }
 ```

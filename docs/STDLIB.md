@@ -254,6 +254,13 @@ A sample has 1 to 16 bits, with a sign or without one.
 `decode_in_budget(data, max_pixels, reduce, work)` takes the budget of the work from the caller, and it gives the work that the decoder did.
 The module does not read the code-blocks of Part 15 (HTJ2K) or the extensions of Part 2.
 
+`std/jxl.decode(file, max_pixels)` gives the pixels of a JPEG XL picture in sRGB with alpha, 8 bits each.
+It reads lossless and lossy pictures, JPEG files in JPEG XL, layers, patches, splines, noise and smaller frames that it makes larger.
+It changes the colours of a different space, or of a profile with a matrix, to sRGB. A picture with a high range of brightness keeps its usual colours, and only its bright light gets darker.
+
+Of an animation, it gives the first picture. `size_of(file)` gives the size from the start of the file.
+`encode_rgb8` and `encode_rgba8` write a lossless file.
+
 `std/mq` is the MQ arithmetic decoder that `std/jbig2` and `std/jpeg2000` share: the table of the states and the decode of one bit.
 
 `std/icc.parse(data)` reads an ICC profile with a matrix and a curve for each channel: a gray profile or an RGB profile.

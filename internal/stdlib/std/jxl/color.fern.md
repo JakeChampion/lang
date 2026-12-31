@@ -307,7 +307,9 @@ function space_of(c: header.Colors): Option[Change] {
   }
   let at = c.points;
   let white: f64[] = [at[0] / at[1], 1.0, (1.0 - at[0] - at[1]) / at[1]];
-  let Some(p) = icc.calibrated(white, [1.0, 1.0, 1.0], to_xyz(at)) else { return None; };
+  let Some(p) = icc.calibrated(white, [1.0, 1.0, 1.0], to_xyz(at)) else {
+    return None;
+  };
   Some(space(thrice(curve), narrow(p.light)))
 }
 
@@ -338,7 +340,7 @@ function profiled(profile: [u8]): Option[Change] {
 
 @inline
 function bent(curves: [f32], first: i32, v: f32): f32 {
-  let at = v.max(0.0f32).min(1.0f32) * STEPS as f32;
+  let at = v.max(0.0f32).min(1.0f32) * (STEPS as f32);
   let i = at as i32;
   let k = first + i;
   if i >= STEPS {
@@ -357,8 +359,8 @@ function bent_row(own px: f32[], curves: [f32], c: i32, at: i32, w: i32): f32[] 
 
 // The light that a screen gives for the light of a scene.
 function on_screen(y: f32x4, most: f32): f32x4 {
-  let v = __f32x4_with(__alloc_f32(4), 0, __f32x4_max(y, __f32x4_splat(0.000001f32)));
-  __f32x4_splat(most) * __f32x4_of(v[0].pow(0.2f32), v[1].pow(0.2f32), v[2].pow(0.2f32), v[3].pow(0.2f32))
+  let v = __f32x4_max(y, __f32x4_splat(0.000001f32));
+  __f32x4_splat(most) * __f32x4_of(__f32x4_lane(v, 0).pow(0.2f32), __f32x4_lane(v, 1).pow(0.2f32), __f32x4_lane(v, 2).pow(0.2f32), __f32x4_lane(v, 3).pow(0.2f32))
 }
 
 function space_row(own px: f32[], by: Change, r: Rows): f32[] {
@@ -395,7 +397,9 @@ const BRIGHT: f32[] = [0.2126f32, 0.7152f32, 0.0722f32];
 // From red, green and blue of a different space to sRGB.
 pub function from_space(p: header.Picture, profile: [u8]): Change {
   let found = if p.colors.profile { profiled(profile) } else { space_of(p.colors) };
-  let Some(s) = found else { return NONE; };
+  let Some(s) = found else {
+    return NONE;
+  };
   Change { ...s, high: is_high(p.colors), scene: p.colors.transfer == HLG, white: 203.0f32, most: p.nits / 203.0f32 }
 }
 ```

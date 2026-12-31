@@ -67,11 +67,11 @@ const PI: f64 = 3.141592653589793;
 function low_table(n: i32): f32[] {
   let out = __alloc_f32(n * n);
   for k in 0..n {
-    let a = k as f64 * PI / (16 * n) as f64;
+    let a = k as f64 * PI / ((16 * n) as f64);
     let size = a.cos() * (2.0 * a).cos() * (4.0 * a).cos();
     let each = (if k == 0 { 1.0 } else { 1.4142135623730951 }) / (n as f64 * size);
     for i in 0..n {
-      out = out.with(k * n + i, (each * (k as f64 * (2 * i + 1) as f64 * PI / (2 * n) as f64).cos()) as f32);
+      out = out.with(k * n + i, (each * (k as f64 * ((2 * i + 1) as f64) * PI / ((2 * n) as f64)).cos()) as f32);
     }
   }
   out
@@ -82,7 +82,7 @@ pub function tables(): Tables {
   let n = 4;
   while n <= 256 {
     for i in 0..n / 2 {
-      halves = halves.with(n / 2 + i, (0.5 / ((2 * i + 1) as f64 * PI / (2 * n) as f64).cos()) as f32);
+      halves = halves.with(n / 2 + i, (0.5 / ((2 * i + 1) as f64 * PI / ((2 * n) as f64)).cos()) as f32);
     }
     n *= 2;
   }

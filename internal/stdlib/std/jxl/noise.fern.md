@@ -80,7 +80,7 @@ struct Dice { a: u64[], b: u64[] }
 struct Part { x: i32, y: i32, w: i32, h: i32, stride: i32 }
 
 function sample(v: u64): f32 {
-  1.0f32 + (v >> 9u64 & 8388607u64) as i32 as f32 / 8388608.0f32
+  1.0f32 + ((v >> 9u64 & 8388607u64) as i32) as f32 / 8388608.0f32
 }
 
 function filled(own px: f32[], own d: Dice, p: Part): (f32[], Dice) {

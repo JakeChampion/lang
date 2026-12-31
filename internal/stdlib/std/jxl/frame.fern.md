@@ -267,11 +267,11 @@ function low_quant(own s: entropy.In, data: [u8]): (f32[], entropy.In) {
 }
 
 pub function count_of(f: header.Frame, z: header.Sizes): i64 {
-  let groups = z.columns as i64 * z.rows as i64;
+  let groups = z.columns as i64 * (z.rows as i64);
   if groups == 1i64 && f.passes == 1 {
     return 1i64;
   }
-  2i64 + z.low_columns as i64 * z.low_rows as i64 + groups * f.passes as i64
+  2i64 + z.low_columns as i64 * (z.low_rows as i64) + groups * (f.passes as i64)
 }
 
 // What the frame draws over its samples.
@@ -319,7 +319,7 @@ function read_start(own s: entropy.In, data: [u8], p: header.Picture, f: header.
   let t = entropy.bits(n, data, 1);
   let has_tree = t.v == 1;
   let list = channels_of(p, f, z);
-  let limit = (1024i64 + z.w as i64 * z.h as i64 * list.len() as i64 / 16i64).min(4194304i64) as i32;
+  let limit = (1024i64 + z.w as i64 * (z.h as i64) * (list.len() as i64) / 16i64).min(4194304i64) as i32;
   let (shared, r) = if has_tree { modular.read_shared(t, data, limit) } else { (modular.nothing_shared(), t) };
   if entropy.failed(r) {
     return (none, entropy.spoiled(r));
@@ -331,7 +331,9 @@ function read_start(own s: entropy.In, data: [u8], p: header.Picture, f: header.
 
 // The planes of a picture that is one frame of integers.
 pub function decode_plain(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections): Option[modular.Image] {
-  let Some((m, _)) = decode_modular(data, p, f, all, Before { lows: [], slots: [], number: 0 }) else { return None; };
+  let Some((m, _)) = decode_modular(data, p, f, all, Before { lows: [], slots: [], number: 0 }) else {
+    return None;
+  };
   Some(m)
 }
 
@@ -378,72 +380,66 @@ function square(f: header.Frame, z: header.Sizes, g: i32, pass: i32): Square {
   Square { x: g % z.columns * z.side, y: g / z.columns * z.side, side: z.side, low: low, high: high }
 }
 
-// The planes of a frame of blocks.
-function decode_blocks(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, before: Before): Option[(canvas.Canvas, canvas.Filters)] {
-  let z = f.sizes();
-  let (start, cur) = read_start(entropy.open(all.start[0], all.start[0] + all.size[0]), data, p, f, z, before);
-  if entropy.failed(cur) {
+// The low frequencies from an earlier frame, when the frame has none.
+function low_planes(own q: blocks.Squares, z: header.Sizes, below: canvas.Canvas): Option[blocks.Squares] {
+  if below.w != z.across || below.h != z.down {
     return None;
   }
-  let shared = start.shared;
-  let first = start.first;
-  let numbers = start.numbers;
-  let m = start.image;
-  let lows = z.low_columns * z.low_rows;
-  let q = blocks.squares(f, z);
-  let separate = f.flags & header.LOW_FRAME != 0;
-  if separate {
-    let below = before.lows[f.level];
-    if below.w != z.across || below.h != z.down {
-      return None;
-    }
-    let planes: blocks.Plane[] = [];
-    for c in 0..3 {
-      planes = planes.append(blocks.Plane { w: below.w, h: below.h, px: cut(below, c) });
-    }
-    q = blocks.Squares { ...q, lows: planes };
+  let planes: blocks.Plane[] = [];
+  for c in 0..3 {
+    planes = planes.append(blocks.Plane { w: below.w, h: below.h, px: cut(below, c) });
   }
+  Some(blocks.Squares { ...q, lows: planes })
+}
+
+// The planes of integers, what the blocks have for each 8 by 8 samples, and
+// the place in the data.
+struct Parts { m: modular.Image, q: blocks.Squares, cur: entropy.In }
+
+// Reads the sections with the low frequencies.
+function read_low_sections(own l: Parts, data: [u8], f: header.Frame, z: header.Sizes, all: header.Sections, start: Start): Option[Parts] {
+  let lows = z.low_columns * z.low_rows;
+  let m = l.m;
+  let q = l.q;
+  let cur = l.cur;
   for g in 0..lows {
     cur = part(cur, all, 1 + g);
-    if !separate {
-      let (a, r) = blocks.read_lows(q, cur, data, f, z, numbers, start.quant, g, shared);
+    if (f.flags & header.LOW_FRAME) == 0 {
+      let (a, r) = blocks.read_lows(q, cur, data, f, z, start.numbers, start.quant, g, start.shared);
       q = a;
       cur = r;
       if cur.bad {
         return None;
       }
     }
-    let (next, e) = read_group(m, cur, data, first, low_square(z, g), 1 + lows + g, shared);
+    let (next, e) = read_group(m, cur, data, start.first, low_square(z, g), 1 + lows + g, start.shared);
     m = next;
     if e.bad {
       return None;
     }
-    let (b, k) = blocks.read_kinds(q, e, data, f, z, numbers, g, shared);
+    let (b, k) = blocks.read_kinds(q, e, data, f, z, start.numbers, g, start.shared);
     q = b;
     cur = k;
     if entropy.failed(cur) {
       return None;
     }
   }
-  if !separate && f.flags & header.NO_SMOOTHING == 0 {
-    q = blocks.smoothed(q, numbers, start.quant);
-  }
-  let (high, r) = blocks.read_high(part(cur, all, 1 + lows), data, f, z, numbers, q, shared);
-  cur = r;
-  if entropy.failed(cur) {
-    return None;
-  }
-  let w = blocks.work(f, z, q, 3 + p.extras.len());
+  Some(Parts { m: m, q: q, cur: cur })
+}
+
+// Reads the sections with the high frequencies, and makes the samples.
+function read_high_sections(own w: blocks.Work, own m: modular.Image, own cur: entropy.In, data: [u8], p: header.Picture, f: header.Frame, z: header.Sizes, all: header.Sections, start: Start, q: blocks.Squares, high: blocks.High): Option[(blocks.Work, modular.Image)] {
+  let lows = z.low_columns * z.low_rows;
   let groups = z.columns * z.rows;
   for g in 0..groups {
     for pass in 0..f.passes {
       let k = pass * groups + g;
-      let (drawn, e) = blocks.read_group(w, part(cur, all, 2 + lows + k), data, p, f, z, numbers, q, high, g, pass);
+      let (drawn, e) = blocks.read_group(w, part(cur, all, 2 + lows + k), data, p, f, z, start.numbers, q, high, g, pass);
       w = drawn;
       if e.bad {
         return None;
       }
-      let (next, t) = read_group(m, e, data, first, square(f, z, g, pass), 18 + 3 * lows + k, shared);
+      let (next, t) = read_group(m, e, data, start.first, square(f, z, g, pass), 18 + 3 * lows + k, start.shared);
       m = next;
       cur = t;
       if entropy.failed(cur) {
@@ -451,7 +447,33 @@ function decode_blocks(data: [u8], p: header.Picture, f: header.Frame, all: head
       }
     }
   }
-  finished(canvas.full(w.canvas, f), canvas.filters(f.filter, q.edges, q.across), modular.undone(m), p, f, start, before)
+  Some((w, m))
+}
+
+// The planes of a frame of blocks.
+function decode_blocks(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, before: Before): Option[(canvas.Canvas, canvas.Filters)] {
+  let z = f.sizes();
+  let (start, cur) = read_start(entropy.open(all.start[0], all.start[0] + all.size[0]), data, p, f, z, before);
+  if entropy.failed(cur) {
+    return None;
+  }
+  let separate = (f.flags & header.LOW_FRAME) != 0;
+  let Some(squares) = if separate { low_planes(blocks.squares(f, z), z, before.lows[f.level]) } else { Some(blocks.squares(f, z)) } else {
+    return None;
+  };
+  let Some(low) = read_low_sections(Parts { m: start.image, q: squares, cur: cur }, data, f, z, all, start) else {
+    return None;
+  };
+  let q = if separate || (f.flags & header.NO_SMOOTHING) != 0 { low.q } else { blocks.smoothed(low.q, start.numbers, start.quant) };
+  let (high, r) = blocks.read_high(part(low.cur, all, 1 + z.low_columns * z.low_rows), data, f, z, start.numbers, q, start.shared);
+  if entropy.failed(r) {
+    return None;
+  }
+  let w = blocks.work(f, z, q, 3 + p.extras.len());
+  let Some((drawn, m)) = read_high_sections(w, low.m, r, data, p, f, z, all, start, q, high) else {
+    return None;
+  };
+  finished(canvas.full(drawn.canvas, f), canvas.filters(f.filter, q.edges, q.across), modular.undone(m), p, f, start, before)
 }
 
 // The part of the canvas that is in the frame.
@@ -480,7 +502,9 @@ function pasted_plane(own v: canvas.Canvas, c: i32, w: i32, from: [f32]): canvas
 }
 
 function decode_integers(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, before: Before): Option[(canvas.Canvas, canvas.Filters)] {
-  let Some((m, start)) = decode_modular(data, p, f, all, before) else { return None; };
+  let Some((m, start)) = decode_modular(data, p, f, all, before) else {
+    return None;
+  };
   let z = f.sizes();
   let v = canvas.canvas(z.w, z.h, z.across, z.down, 3 + p.extras.len());
   let planes = colors_of(m, p, f, start.quant);
@@ -545,7 +569,9 @@ function finished(own v: canvas.Canvas, todo: canvas.Filters, m: modular.Image, 
   }
   v = patches.draw(canvas.filtered(v, todo), p, over.patches, before.slots);
   if over.splines.len() > 0 {
-    let Some(drawn) = splines.draw(v, over.splines, tints.x, tints.b) else { return None; };
+    let Some(drawn) = splines.draw(v, over.splines, tints.x, tints.b) else {
+      return None;
+    };
     v = drawn;
   }
   if f.up > 1 {

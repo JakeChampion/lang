@@ -99,11 +99,11 @@ pub function bits(own s: In, data: [u8], n: i32): In {
 
 // The place of the next bit.
 pub function place(s: In): i64 {
-  8i64 * s.at as i64 - s.n as i64
+  8i64 * (s.at as i64) - s.n as i64
 }
 
 pub function ended(s: In): bool {
-  place(s) > 8i64 * s.end as i64
+  place(s) > 8i64 * (s.end as i64)
 }
 
 pub function failed(s: In): bool {
@@ -197,7 +197,7 @@ function read_config(own s: In, data: [u8], alpha: i32): In {
 
 The state of the decoder has 32 bits. Its low 12 bits select one of the 4096 parts of the distribution, and an alias table gives the symbol of the part. The table has one row for each group of parts. A row holds two symbols: its own, for the parts before the cutoff, and the alias.
 
-A row is one number of 64 bits: the cutoff in 8 bits, the alias in 8 bits, the frequency of the own symbol in 16 bits, the offset of the alias in 16 bits, and the frequency of the alias XOR the frequency of the own symbol in 16 bits.
+A row is one number of 64 bits. Its low 16 bits have the cutoff and the alias, with 8 bits each. Then come the frequency of the own symbol and the offset of the alias, with 16 bits each. The last 16 bits have the XOR of the two frequencies.
 
 ```fern
 <<ANS>>=
@@ -607,6 +607,16 @@ function simple_lengths(own s: In, data: [u8], size: i32): (i32[], In) {
   (lens, cur)
 }
 
+// The count of the bits of a length at the start of `w`, and the length.
+function short_length(w: i32): (i32, i32) {
+  match w & 3 {
+    0 => (2, 0),
+    1 => (2, 4),
+    2 => (2, 3),
+    _ => if (w & 4) == 0 { (3, 2) } else if (w & 8) == 0 { (4, 1) } else { (4, 5) },
+  }
+}
+
 // The code of the lengths: each length is in 2 to 4 bits.
 function length_code(own s: In, data: [u8], skip: i32): (Codes, In) {
   let order: i32[] = [1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15];
@@ -617,13 +627,7 @@ function length_code(own s: In, data: [u8], skip: i32): (Codes, In) {
   let r = s;
   while i < 18 && space > 0 {
     r = refill(r, data);
-    let w = (r.word & 15u64) as i32;
-    let (n, l) = match w & 3 {
-      0 => (2, 0),
-      1 => (2, 4),
-      2 => (2, 3),
-      _ => if (w & 4) == 0 { (3, 2) } else if (w & 8) == 0 { (4, 1) } else { (4, 5) },
-    };
+    let (n, l) = short_length((r.word & 15u64) as i32);
     r = bits(r, data, n);
     lens = lens.with(order[i], l);
     if l > 0 {
@@ -755,7 +759,7 @@ pub function start(own s: In, data: [u8], c: Codes, wide: i32): In {
     return In { ...r, state: FINAL_STATE };
   }
   let e = bits(r, data, 32);
-  In { ...e, state: e.v as u32 as i64 }
+  In { ...e, state: (e.v as u32) as i64 }
 }
 
 // The state at the end of a stream shows that its data is correct.
@@ -850,7 +854,7 @@ pub function constant(s: In, c: Codes, cluster: i32): Option[i32] {
   }
   let e = c.table[cluster << c.alpha];
   let v = (e >> 8i64) as i32 & 255;
-  if e >> 48i64 != 4096i64 || (e & 16777215i64) != (v as i64 << 8i64) || v >= 1 << (c.config[cluster] & 255) {
+  if e >> 48i64 != 4096i64 || (e & 16777215i64) != v as i64 << 8i64 || v >= 1 << (c.config[cluster] & 255) {
     return None;
   }
   Some(v)
@@ -960,6 +964,21 @@ function read_copies(own s: In, data: [u8]): (Copies, In) {
   (Copies { on: true, min: min, len: len, config: c.v }, c)
 }
 
+// Reads the form and the code of each cluster.
+function read_clusters(own c: Codes, own s: In, data: [u8]): (Codes, In) {
+  let p = bits(s, data, 1);
+  let prefix = p.v == 1;
+  let cur = if prefix { p } else { bits(p, data, 2) };
+  let alpha = if prefix { 15 } else { cur.v + 5 };
+  let config: i32[] = [];
+  for _ in 0..c.clusters {
+    cur = read_config(cur, data, alpha);
+    config = config.append(cur.v);
+  }
+  c = Codes { ...c, prefix: prefix, alpha: alpha, config: config };
+  if prefix { prefix_codes(c, cur, data) } else { distributions(c, cur, data) }
+}
+
 // The codes for numbers with `contexts` contexts. LZ77 can be on only when
 // `copies` is true.
 pub function codes(own s: In, data: [u8], contexts: i32, copies: bool): (Codes, In) {
@@ -973,19 +992,8 @@ pub function codes(own s: In, data: [u8], contexts: i32, copies: bool): (Codes, 
   if m.bad || clusters == 0 {
     return (no_codes(), spoiled(m));
   }
-  let p = bits(m, data, 1);
-  let prefix = p.v == 1;
-  let a = if prefix { p } else { bits(p, data, 2) };
-  let alpha = if prefix { 15 } else { a.v + 5 };
-  let cur = a;
-  let config: i32[] = [];
-  for _ in 0..clusters {
-    cur = read_config(cur, data, alpha);
-    config = config.append(cur.v);
-  }
   let last = map[n - 1];
-  let c = Codes { ...no_codes(), map: map, clusters: clusters, prefix: prefix, alpha: alpha, config: config, lz: lz.on, lz_min: lz.min, lz_len: lz.len, lz_config: lz.config, lz_cluster: last };
-  if prefix { prefix_codes(c, cur, data) } else { distributions(c, cur, data) }
+  read_clusters(Codes { ...no_codes(), map: map, clusters: clusters, lz: lz.on, lz_min: lz.min, lz_len: lz.len, lz_config: lz.config, lz_cluster: last }, m, data)
 }
 
 function prefix_codes(own c: Codes, own s: In, data: [u8]): (Codes, In) {

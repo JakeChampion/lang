@@ -255,7 +255,7 @@ function wide(xs: [i32]): i64[] {
 function weighted(h: Weights, width: i32): Weighted {
   let inverse: i64[] = [];
   for i in 0..64 {
-    inverse = inverse.append(16777216i64 / (i + 1) as i64);
+    inverse = inverse.append(16777216i64 / ((i + 1) as i64));
   }
   Weighted { errors: __alloc_i32(10 * (width + 2)), inverse: inverse, p: wide(h.p), w: wide(h.w), width: width, a: 0i64, b: 0i64, c: 0i64, d: 0i64, sum: 0i64, worst: 0 }
 }
@@ -267,7 +267,7 @@ function log2(v: i64): i32 {
 
 @inline
 function weight(s: Weighted, k: i32, n: i32, ne: i32, nw: i32): i64 {
-  let e = (s.errors[n + k] as i64) + (s.errors[ne + k] as i64) + (s.errors[nw + k] as i64) & 4294967295i64;
+  let e = s.errors[n + k] as i64 + s.errors[ne + k] as i64 + s.errors[nw + k] as i64 & 4294967295i64;
   let shift = (log2(e + 1i64) - 5).max(0) as i64;
   4i64 + (s.w[k] * s.inverse[(e >> shift) as i32] >> shift)
 }
@@ -299,11 +299,11 @@ function weigh(own s: Weighted, x: i32, y: i32, top: i32, left: i32, topright: i
   let en = s.errors[n + 4];
   let enw = s.errors[nw + 4];
   let ene = s.errors[ne + 4];
-  let both = (en as i64) + ew as i64;
+  let both = en as i64 + ew as i64;
   let a = west + east - north;
   let b = north - ((both + ene as i64) * s.p[0] >> 5i64);
   let c = west - ((both + enw as i64) * s.p[1] >> 5i64);
-  let d = north - ((enw as i64) * s.p[2] + (en as i64) * s.p[3] + (ene as i64) * s.p[4] + (far - north) * s.p[5] + (corner - west) * s.p[6] >> 5i64);
+  let d = north - (enw as i64 * s.p[2] + en as i64 * s.p[3] + ene as i64 * s.p[4] + (far - north) * s.p[5] + (corner - west) * s.p[6] >> 5i64);
   let shift = (log2(w0 + w1 + w2 + w3) - 4) as i64;
   let v0 = w0 >> shift;
   let v1 = w1 >> shift;
@@ -311,7 +311,7 @@ function weigh(own s: Weighted, x: i32, y: i32, top: i32, left: i32, topright: i
   let v3 = w3 >> shift;
   let all = v0 + v1 + v2 + v3;
   let mean = ((all >> 1i64) - 1i64 + a * v0 + b * v1 + c * v2 + d * v3) * s.inverse[all as i32 - 1] >> 24i64;
-  let sum = if ((en ^ ew) | (en ^ enw)) > 0 { mean } else { mean.min(west.max(east).max(north)).max(west.min(east).min(north)) };
+  let sum = if (en ^ ew | en ^ enw) > 0 { mean } else { mean.min(west.max(east).max(north)).max(west.min(east).min(north)) };
   Weighted { ...s, a: a, b: b, c: c, d: d, sum: sum, worst: farther(farther(farther(ew, en), enw), ene) }
 }
 
@@ -483,9 +483,7 @@ function found(nodes: [i32], props: [i32]): i32 {
 }
 
 function with_near(own p: i32[], n: Near, x: i32, before: i32): i32[] {
-  p.with(3, x).with(4, n.top.abs()).with(5, n.left.abs()).with(6, n.top).with(7, n.left).with(8, n.left - before)
-    .with(9, n.left + n.top - n.topleft).with(10, n.left - n.topleft).with(11, n.topleft - n.top)
-    .with(12, n.top - n.topright).with(13, n.top - n.toptop).with(14, n.left - n.leftleft)
+  p.with(3, x).with(4, n.top.abs()).with(5, n.left.abs()).with(6, n.top).with(7, n.left).with(8, n.left - before).with(9, n.left + n.top - n.topleft).with(10, n.left - n.topleft).with(11, n.topleft - n.top).with(12, n.top - n.topright).with(13, n.top - n.toptop).with(14, n.left - n.leftleft)
 }
 
 function samples(own s: entropy.In, data: [u8], c: entropy.Codes, tree: Tree, header: Weights, list: [Channel], k: i32, group: i32): (i32[], entropy.In) {
@@ -496,6 +494,13 @@ function samples(own s: entropy.In, data: [u8], c: entropy.Codes, tree: Tree, he
   if nodes.len() == 4 && !f.weighted {
     return plain_samples(s, data, c, nodes, w, h);
   }
+  tree_samples(s, data, c, f, header, list, k, group)
+}
+
+function tree_samples(own s: entropy.In, data: [u8], c: entropy.Codes, f: Flat, header: Weights, list: [Channel], k: i32, group: i32): (i32[], entropy.In) {
+  let w = list[k].w;
+  let h = list[k].h;
+  let nodes = f.nodes;
   let px = __alloc_i32(w * h);
   let props = __alloc_i32(f.most.max(15) + 4).with(0, k).with(1, group);
   let extra = if f.most > 15 { (f.most - 16) / 4 * 4 + 4 } else { 0 };
@@ -628,7 +633,9 @@ function planned(own m: Image, t: Transform): Option[Image] {
       let steps = if given.len() == 0 { default_steps(m) } else { given };
       let cur = m;
       for s in steps {
-        let Some(next) = squeezed(cur, s) else { return None; };
+        let Some(next) = squeezed(cur, s) else {
+          return None;
+        };
         cur = next;
       }
       Some(noted(cur, Squeeze(steps)))
@@ -738,7 +745,7 @@ function fixed_change(index: i32, c: i32, bits: i32): i32 {
 }
 
 function scaled(v: i32, bits: i32): i32 {
-  ((v as i64) * ((1i64 << bits as i64) - 1i64) >> 2i64) as i32
+  (v as i64 * ((1i64 << bits as i64) - 1i64) >> 2i64) as i32
 }
 
 function cube_color(index: i32, c: i32, bits: i32): i32 {
@@ -829,6 +836,15 @@ A step of the squeeze transform halves channels in one direction. The first chan
 
 ```fern
 <<squeeze>>=
+// The two steps for the second and the third color, when their size is the
+// size of the first one.
+function color_steps(m: Image, first: i32, n: i32): Step[] {
+  if n < 3 || m.list[first + 1].w != m.list[first].w || m.list[first + 1].h != m.list[first].h {
+    return [];
+  }
+  [Step { across: true, beside: false, first: first + 1, count: 2 }, Step { across: false, beside: false, first: first + 1, count: 2 }]
+}
+
 function default_steps(m: Image): Step[] {
   let first = m.metas;
   let n = m.list.len() - first;
@@ -837,25 +853,30 @@ function default_steps(m: Image): Step[] {
   }
   let w = m.list[first].w;
   let h = m.list[first].h;
-  let out: Step[] = [];
-  if n > 2 && m.list[first + 1].w == w && m.list[first + 1].h == h {
-    out = out.append(Step { across: true, beside: false, first: first + 1, count: 2 }).append(Step { across: false, beside: false, first: first + 1, count: 2 });
-  }
-  if w <= h && h > 8 {
-    out = out.append(Step { across: false, beside: true, first: first, count: n });
-    h = (h + 1) / 2;
-  }
+  let out = color_steps(m, first, n);
+  // A picture that is not wider than high starts with its height.
+  let across = w > h;
   while w > 8 || h > 8 {
-    if w > 8 {
+    if across && w > 8 {
       out = out.append(Step { across: true, beside: true, first: first, count: n });
       w = (w + 1) / 2;
-    }
-    if h > 8 {
+    } else if !across && h > 8 {
       out = out.append(Step { across: false, beside: true, first: first, count: n });
       h = (h + 1) / 2;
     }
+    across = !across;
   }
   out
+}
+
+// The planes of the means and of the differences of `c`.
+function halves(c: Channel, across: bool): (Channel, Channel) {
+  if across {
+    let w = (c.w + 1) / 2;
+    return (plane(w, c.h, c.hs + 1, c.vs), plane(c.w - w, c.h, c.hs + 1, c.vs));
+  }
+  let h = (c.h + 1) / 2;
+  (plane(c.w, h, c.hs, c.vs + 1), plane(c.w, c.h - h, c.hs, c.vs + 1))
 }
 
 function squeezed(own m: Image, s: Step): Option[Image] {
@@ -871,12 +892,8 @@ function squeezed(own m: Image, s: Step): Option[Image] {
     if c.hs > 30 || c.vs > 30 {
       return None;
     }
-    let w = if s.across { (c.w + 1) / 2 } else { c.w };
-    let h = if s.across { c.h } else { (c.h + 1) / 2 };
-    let hs = if s.across { c.hs + 1 } else { c.hs };
-    let vs = if s.across { c.vs } else { c.vs + 1 };
-    list = list.with(s.first + k, plane(w, h, hs, vs));
-    list = inserted(list, to + k, if s.across { plane(c.w - w, h, hs, vs) } else { plane(w, c.h - h, hs, vs) });
+    let (low, high) = halves(c, s.across);
+    list = inserted(list.with(s.first + k, low), to + k, high);
   }
   Some(Image { ...m, list: list, metas: metas })
 }
@@ -1002,7 +1019,9 @@ function read_transforms(own m: Image, own s: entropy.In, data: [u8]): (Image, e
     if cur.bad {
       return (out, cur);
     }
-    let Some(next) = planned(out, t) else { return (image([], 0), entropy.spoiled(cur)); };
+    let Some(next) = planned(out, t) else {
+      return (image([], 0), entropy.spoiled(cur));
+    };
     out = next;
   }
   (out, cur)

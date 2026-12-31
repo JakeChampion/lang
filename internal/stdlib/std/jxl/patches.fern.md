@@ -116,18 +116,25 @@ pub function read(own s: entropy.In, data: [u8], extras: i32, z: header.Sizes, s
   }
   let cur = entropy.read_in(entropy.start(c, data, codes, 0), data, codes, 0);
   let n = cur.v;
-  let most = 1024i64 + z.w as i64 * z.h as i64 / 4i64;
+  let most = 1024i64 + z.w as i64 * (z.h as i64) / 4i64;
   if n < 0 || n as i64 > most {
     return (out, entropy.spoiled(cur));
   }
-  let left = (4i64 * most).min(4194304i64) as i32;
+  read_all(cur, data, codes, n, (4i64 * most).min(4194304i64) as i32, extras, z, slots)
+}
+
+// Reads `n` patches with up to `most` places.
+function read_all(own s: entropy.In, data: [u8], codes: entropy.Codes, n: i32, most: i32, extras: i32, z: header.Sizes, slots: [layer.Layer]): (Patch[], entropy.In) {
+  let out: Patch[] = [];
+  let cur = s;
+  let left = most;
   for _ in 0..n {
     let (p, count, r) = read_patch(cur, data, codes);
     cur = r;
-    left = if count < 1 || count > left { -1 } else { left - count };
-    if left < 0 || !is_good(p, slots) || entropy.failed(cur) {
+    if count < 1 || count > left || !is_good(p, slots) || entropy.failed(cur) {
       return ([], entropy.spoiled(cur));
     }
+    left -= count;
     let (full, e) = read_spots(cur, data, codes, extras, p, count, z);
     cur = e;
     if cur.bad {
@@ -159,7 +166,7 @@ function rows_of(px: [f32], r: Rect): f32[] {
   out
 }
 
-const KINDS: i32[] = [0, 0, 1, 4, 2, 2, 3, 3];
+const REPLACE: layer.Way = layer.Way { kind: 0, clamp: false, alpha: false, premultiplied: false };
 
 function mixed(own px: f32[], r: Rect, way: layer.Way, below: bool, over: [f32], a: [f32], under_a: [f32]): f32[] {
   for y in 0..r.h {
@@ -195,31 +202,44 @@ function rect(v: canvas.Canvas, c: i32, x: i32, y: i32, q: Patch): Rect {
   Rect { at: canvas.at(v, c, y) + x, w: q.w, h: q.h, stride: v.stride }
 }
 
+// The rows of the alpha of a mode, or none when the mode has no alpha.
+function alpha_rows(v: canvas.Canvas, px: [f32], m: Mode, x: i32, y: i32, q: Patch): f32[] {
+  if m.mode < 4 || 3 + m.alpha >= v.count { [] } else { rows_of(px, rect(v, 3 + m.alpha, x, y, q)) }
+}
+
+// The mode for each plane. A blend of the colors also blends their alpha.
+function modes_of(s: Spot, p: header.Picture): Mode[] {
+  let out: Mode[] = [];
+  for m in s.modes {
+    out = out.append(plain_mode(m, p));
+  }
+  let first = out[0];
+  if first.mode == 4 || first.mode == 5 { out.with(1 + first.alpha, first) } else { out }
+}
+
 function draw_spot(own v: canvas.Canvas, p: header.Picture, q: Patch, s: Spot, from: canvas.Canvas): canvas.Canvas {
   let px = v.px;
   v = canvas.Canvas { ...v, px: [] };
+  let modes = modes_of(s, p);
   let alphas: f32[][] = [];
-  for m in s.modes {
-    alphas = alphas.append(if m.mode >= 4 && 3 + m.alpha < v.count { rows_of(px, rect(v, 3 + m.alpha, s.x, s.y, q)) } else { [] });
+  for m in modes {
+    alphas = alphas.append(alpha_rows(v, px, m, s.x, s.y, q));
   }
   for c in 0..v.count.min(from.count) {
-    // A blend of the colors also blends their alpha.
-    let first = plain_mode(s.modes[0], p);
-    let k = if (first.mode == 4 || first.mode == 5) && c == 3 + first.alpha { 0 } else { (c - 2).max(0) };
-    let m = plain_mode(s.modes[k], p);
-    if m.mode == 0 {
-      continue;
-    }
+    let k = (c - 2).max(0);
+    let m = modes[k];
     let to = rect(v, c, s.x, s.y, q);
     let over = rows_of(from.px, rect(from, c, q.x, q.y, q));
-    if m.mode == 2 {
-      px = added(px, to, over);
-      continue;
-    }
-    let way = layer.Way { kind: KINDS[m.mode], clamp: m.clamp, alpha: c == 3 + m.alpha, premultiplied: m.mode >= 4 && p.extras[m.alpha].premultiplied };
-    let a = if m.mode >= 4 { rows_of(from.px, rect(from, 3 + m.alpha, q.x, q.y, q)) } else { over };
-    let under_a = if m.mode >= 4 { alphas[k] } else { over };
-    px = mixed(px, to, way, m.mode == 5 || m.mode == 7, over, a, under_a);
+    px = match m.mode {
+      0 => px,
+      1 => mixed(px, to, REPLACE, false, over, over, over),
+      2 => added(px, to, over),
+      3 => mixed(px, to, layer.Way { kind: 4, clamp: m.clamp, alpha: false, premultiplied: false }, false, over, over, over),
+      _ => {
+        let way = layer.Way { kind: if m.mode < 6 { 2 } else { 3 }, clamp: m.clamp, alpha: c == 3 + m.alpha, premultiplied: p.extras[m.alpha].premultiplied };
+        mixed(px, to, way, m.mode % 2 == 1, over, alpha_rows(from, from.px, m, q.x, q.y, q), alphas[k])
+      },
+    };
   }
   canvas.Canvas { ...v, px: px }
 }

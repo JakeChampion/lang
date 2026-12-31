@@ -106,7 +106,7 @@ function read_tints(own s: entropy.In, data: [u8], xyb: bool): (Tints, entropy.I
     return (Tints { unit: 1.0f32 / 84.0f32, x: 0.0f32, b: base, low_x: 0.0f32, low_b: base }, r);
   }
   let t = entropy.choice(r, data, [84, 256, 2, 258], [0, 0, 8, 16]);
-  let unit = 1.0f32 / t.v as f32;
+  let unit = 1.0f32 / (t.v as f32);
   let (v, e) = header.halves(t, data, 2);
   let a = entropy.bits(e, data, 8);
   let x = (a.v - 128) as f32;
@@ -229,7 +229,7 @@ function low_places(own places: i32[], across: i32, a: Area, list: [modular.Chan
 }
 
 function unscaled(v: i32, low: f32, g: Global): f32 {
-  low * 65536.0f32 / g.scale as f32 / g.low as f32 / (1 << v) as f32
+  low * 65536.0f32 / (g.scale as f32) / (g.low as f32) / ((1 << v) as f32)
 }
 
 // Reads the low image of low group `n`.
@@ -382,7 +382,7 @@ function edges_of(own out: f32[], strengths: [i32], across: i32, a: Area, sharp:
   for y in 0..a.h {
     for x in 0..a.w {
       let at = (a.y + y) * across + a.x + x;
-      let all = f.filter.quant * 65536.0f32 / g.scale as f32 / (strengths[at] as f32 * -1.1715729f32);
+      let all = f.filter.quant * 65536.0f32 / (g.scale as f32) / (strengths[at] as f32 * -1.1715729f32);
       let sigma = (all * f.filter.sharp[sharp.px[y * a.w + x]]).min(-0.0001f32);
       out = out.with(at, 1.0f32 / sigma);
     }
@@ -459,7 +459,7 @@ function zigzag(kind: i32): i32[] {
   let out = __alloc_i32(64 * long * short);
   let next = long * short;
   for i in 0..2 * side - 1 {
-    for j in 0..(if i < side { i + 1 } else { 2 * side - 1 - i }) {
+    for j in 0..if i < side { i + 1 } else { 2 * side - 1 - i } {
       let far = if i < side { i - j } else { side - 1 - j };
       let near = i - far;
       let x = if i % 2 == 1 { far } else { near };
@@ -486,17 +486,23 @@ function permuted(order: [i32], by: [i32]): i32[] {
   out
 }
 
+// The classes of the kinds of blocks in `used`.
+function classes_of(used: i32): i32 {
+  let out = 0;
+  for k in 0..27 {
+    if (used >> k & 1) == 1 {
+      out |= 1 << CLASS[k];
+    }
+  }
+  out
+}
+
 // Reads the orders of one pass: three for each class. `used` has a bit for
 // each kind.
 function read_orders(own s: entropy.In, data: [u8], used: i32, own out: i32[][]): (i32[][], entropy.In) {
   let cur = entropy.choice(s, data, [95, 19, 0, 0], [0, 0, 0, 13]);
   let given = cur.v;
-  let classes = 0;
-  for k in 0..27 {
-    if (used >> k & 1) == 1 {
-      classes |= 1 << CLASS[k];
-    }
-  }
+  let needed = given | classes_of(used);
   let codes = entropy.no_codes();
   if given != 0 {
     let (c, r) = entropy.codes(cur, data, 8, true);
@@ -507,18 +513,18 @@ function read_orders(own s: entropy.In, data: [u8], used: i32, own out: i32[][])
     cur = entropy.start(r, data, codes, 0);
   }
   for k in 0..13 {
-    let usual = if (classes >> k & 1) == 1 || (given >> k & 1) == 1 { zigzag(FIRST[k]) } else { [] };
+    let usual = if (needed >> k & 1) == 1 { zigzag(FIRST[k]) } else { [] };
+    if (given >> k & 1) == 0 {
+      out = out.append(usual).append(usual).append(usual);
+      continue;
+    }
     for _ in 0..3 {
-      if (given >> k & 1) == 1 {
-        let (by, e) = header.read_order(cur, data, codes, usual.len() / 64, usual.len());
-        cur = e;
-        if entropy.failed(cur) {
-          return (out, entropy.spoiled(cur));
-        }
-        out = out.append(permuted(usual, by));
-      } else {
-        out = out.append(usual);
+      let (by, e) = header.read_order(cur, data, codes, usual.len() / 64, usual.len());
+      cur = e;
+      if entropy.failed(cur) {
+        return (out, entropy.spoiled(cur));
       }
+      out = out.append(permuted(usual, by));
     }
   }
   (out, if given != 0 { entropy.finished(cur) } else { cur })
@@ -551,7 +557,9 @@ function read_factors(own s: entropy.In, data: [u8], used: i32, stream: i32, sha
   }
   for i in 0..51 {
     if (forms >> i / 3 & 1) == 1 {
-      let Some(t) = weights.table(codings[i / 3], i / 3, i % 3) else { return (out, entropy.spoiled(r)); };
+      let Some(t) = weights.table(codings[i / 3], i / 3, i % 3) else {
+        return (out, entropy.spoiled(r));
+      };
       out = out.append(t);
     } else {
       out = out.append([]);
@@ -780,7 +788,7 @@ function power(by: f32, n: i32): f32 {
 }
 
 function scales(f: header.Frame, g: Global, o: header.Opsin): Scales {
-  let all = 65536.0f32 / g.scale as f32;
+  let all = 65536.0f32 / (g.scale as f32);
   Scales { by: [all * power(0.8f32, f.x_scale - 2), all, all * power(0.8f32, f.b_scale - 2)], ones: [o.quant[0], o.quant[1], o.quant[2]], rest: o.quant[3] }
 }
 
@@ -810,7 +818,7 @@ function draw(own w: Work, f: header.Frame, q: Squares, g: Global, h: High, u: S
   for c in [1, 0, 2] {
     if has_channel(f, c, x, y) {
       let l = if c == 1 { y_live } else { live(kind, seen[1] | seen[c]) };
-      t = weighed(t, coefficients, at + c * gap, l, h.factors[form + c], u.by[c] / q.strengths[square] as f32, u.ones[c], u.rest);
+      t = weighed(t, coefficients, at + c * gap, l, h.factors[form + c], u.by[c] / (q.strengths[square] as f32), u.ones[c], u.rest);
       if c == 1 {
         luma = copied(luma, t, l);
       } else {
@@ -828,62 +836,62 @@ function draw(own w: Work, f: header.Frame, q: Squares, g: Global, h: High, u: S
   Work { canvas: canvas.Canvas { ...v, px: px }, coefficients: coefficients, t: t, luma: luma }
 }
 
+// Where a group is in the frame, and the state of its numbers. `at` is the
+// start of the numbers of the next block, and `gap` the distance between two
+// channels. `counts` has the counts that `expected` uses.
+struct Group { left: i32, top: i32, base: i32, pass: i32, at: i32, gap: i32, many: bool, counts: i32[] }
+
+// Reads the numbers of channel `c` of a block. The bits of the places with a
+// number come with them.
+function read_channel(own w: Work, own s: entropy.In, data: [u8], f: header.Frame, g: Global, q: Squares, h: High, own r: Group, c: i32, x: i32, y: i32): (Work, i32, Group, entropy.In) {
+  let codes = h.codes[r.pass];
+  let square = y * q.across + x;
+  let kind = q.kinds[square] - 1;
+  let wide = transform.WIDE[kind];
+  let tall = transform.TALL[kind];
+  let log = 31 - (wide * tall).leading_zeros();
+  let place = 1024 * c + 32 * (y - r.top >> f.vs[c]) + (x - r.left >> f.hs[c]);
+  let context = block_context(g.contexts, c, kind, q.strengths[square], q.places[square]);
+  let guess = expected(r.counts, place).min(64);
+  let base = r.base;
+  let cur = entropy.read_in(s, data, codes, base + (if guess < 8 { guess } else { 4 + guess / 2 }) * g.contexts.count + context);
+  let count = cur.v;
+  if count < 0 || count > 63 * wide * tall || cur.bad {
+    return (w, 0, r, entropy.spoiled(cur));
+  }
+  let at = r.at + c * r.gap;
+  let order = h.orders[39 * r.pass + 3 * CLASS[kind] + c];
+  let shift = f.shifts[r.pass];
+  r = Group { ...r, counts: marked(r.counts, place, wide, tall, count + wide * tall - 1 >> log) };
+  if count == 0 {
+    return (w, 0, r, cur);
+  }
+  let numbers = w.coefficients;
+  w = Work { ...w, coefficients: [] };
+  let (next, places, e) = read_coefficients(numbers, cur, data, codes, order, at, log, base + g.contexts.count * 37 + 458 * context, count, shift);
+  (Work { ...w, coefficients: next }, places, r, e)
+}
+
 // Reads one pass of group `n`. The last pass makes the samples.
 pub function read_group(own w: Work, own s: entropy.In, data: [u8], p: header.Picture, f: header.Frame, z: header.Sizes, g: Global, q: Squares, h: High, n: i32, pass: i32): (Work, entropy.In) {
-  let codes = h.codes[pass];
   let cur = entropy.bits(s, data, entropy.ceil_log2(h.sets));
   if cur.v >= h.sets {
     return (w, entropy.spoiled(cur));
   }
-  let base = cur.v * contexts_of(g.contexts);
-  cur = entropy.start(cur, data, codes, 0);
   let left = n % z.columns * 32;
   let top = n / z.columns * 32;
-  let u = scales(f, g, p.opsin);
-  let counts = __alloc_i32(3072);
-  let last = pass == f.passes - 1;
   let many = f.passes > 1;
-  let at = 0;
+  let r = Group { left: left, top: top, base: cur.v * contexts_of(g.contexts), pass: pass, at: 0, gap: 65536, many: many, counts: __alloc_i32(3072) };
+  cur = entropy.start(cur, data, h.codes[pass], 0);
+  let u = scales(f, g, p.opsin);
   for y in top..(top + 32).min(q.down) {
     for x in left..(left + 32).min(q.across) {
-      let square = y * q.across + x;
-      let kind = q.kinds[square] - 1;
-      if kind < 0 {
-        continue;
-      }
-      let wide = transform.WIDE[kind];
-      let tall = transform.TALL[kind];
-      let log = 31 - (wide * tall).leading_zeros();
-      let size = 64 * wide * tall;
-      let gap = if many { 65536 } else { size };
-      // More than one pass can write to a block, so all of it is live then.
-      let seen: i32[] = if many { [size - 1, size - 1, size - 1] } else { [0, 0, 0] };
-      for c in [1, 0, 2] {
-        if has_channel(f, c, x, y) {
-          let place = 1024 * c + 32 * (y - top >> f.vs[c]) + (x - left >> f.hs[c]);
-          let context = block_context(g.contexts, c, kind, q.strengths[square], q.places[square]);
-          let guess = expected(counts, place).min(64);
-          cur = entropy.read_in(cur, data, codes, base + (if guess < 8 { guess } else { 4 + guess / 2 }) * g.contexts.count + context);
-          let count = cur.v;
-          if count < 0 || count > size - wide * tall || cur.bad {
-            return (w, entropy.spoiled(cur));
-          }
-          counts = marked(counts, place, wide, tall, count + wide * tall - 1 >> log);
-          if count > 0 {
-            let numbers = w.coefficients;
-            w = Work { ...w, coefficients: [] };
-            let (next, places, e) = read_coefficients(numbers, cur, data, codes, h.orders[39 * pass + 3 * CLASS[kind] + c], at + c * gap, log, base + g.contexts.count * 37 + 458 * context, count, f.shifts[pass]);
-            w = Work { ...w, coefficients: next };
-            seen = seen.with(c, seen[c] | places);
-            cur = e;
-          }
-        }
-      }
-      if last {
-        w = draw(w, f, q, g, h, u, x, y, at, gap, seen);
-      }
-      if many {
-        at += size;
+      let kind = q.kinds[y * q.across + x] - 1;
+      if kind >= 0 {
+        let (drawn, next, e) = read_block(w, cur, data, f, g, q, h, r, u, x, y);
+        w = drawn;
+        r = next;
+        cur = e;
       }
     }
     if entropy.failed(cur) {
@@ -891,5 +899,37 @@ pub function read_group(own w: Work, own s: entropy.In, data: [u8], p: header.Pi
     }
   }
   (w, entropy.finished(cur))
+}
+
+function read_block(own w: Work, own s: entropy.In, data: [u8], f: header.Frame, g: Global, q: Squares, h: High, own r: Group, u: Scales, x: i32, y: i32): (Work, Group, entropy.In) {
+  if s.bad {
+    return (w, r, s);
+  }
+  let kind = q.kinds[y * q.across + x] - 1;
+  let size = 64 * transform.WIDE[kind] * transform.TALL[kind];
+  let cur = s;
+  // More than one pass can write to a block, so all of it can have numbers.
+  let seen: i32[] = if r.many { [size - 1, size - 1, size - 1] } else { [0, 0, 0] };
+  if !r.many {
+    r = Group { ...r, gap: size };
+  }
+  for c in [1, 0, 2] {
+    if !has_channel(f, c, x, y) {
+      continue;
+    }
+    let (next, places, more, e) = read_channel(w, cur, data, f, g, q, h, r, c, x, y);
+    w = next;
+    r = more;
+    cur = e;
+    if cur.bad {
+      return (w, r, cur);
+    }
+    seen = seen.with(c, seen[c] | places);
+  }
+  if r.pass == f.passes - 1 {
+    w = draw(w, f, q, g, h, u, x, y, r.at, r.gap, seen);
+  }
+  let at = if r.many { r.at + size } else { 0 };
+  (w, Group { ...r, at: at }, cur)
 }
 ```

@@ -52,7 +52,7 @@ pub function half(own s: entropy.In, data: [u8]): (f32, entropy.In) {
   let r = entropy.bits(s, data, 16);
   let e = r.v >> 10 & 31;
   let m = r.v & 1023;
-  let size = if e == 0 { m as f32 / 16777216.0f32 } else { (1024 + m) as f32 * (1 << e) as f32 / 33554432.0f32 };
+  let size = if e == 0 { m as f32 / 16777216.0f32 } else { (1024 + m) as f32 * ((1 << e) as f32) / 33554432.0f32 };
   let v = if r.v >= 32768 { 0.0f32 - size } else { size };
   (v, if e == 31 { entropy.spoiled(r) } else { r })
 }
@@ -172,7 +172,7 @@ pub function (p: Picture) alpha(): i32 {
 function wide_of(ratio: i32, h: i32): i32 {
   let top: i32[] = [1, 12, 4, 3, 16, 5, 2];
   let bottom: i32[] = [1, 10, 3, 2, 9, 4, 1];
-  (h as i64 * top[ratio - 1] as i64 / bottom[ratio - 1] as i64).min(2147483647i64) as i32
+  (h as i64 * (top[ratio - 1] as i64) / (bottom[ratio - 1] as i64)).min(2147483647i64) as i32
 }
 
 function read_size(own s: entropy.In, data: [u8]): (i32, i32, entropy.In) {
@@ -265,7 +265,7 @@ function read_extra(own s: entropy.In, data: [u8]): (Extra, entropy.In) {
   } else if kind == 5 {
     cur = entropy.choice(cur, data, [1, 0, 3, 19], [0, 2, 4, 8]);
   }
-  (Extra { kind: kind, samples: samples, shift: shift, premultiplied: premultiplied, spot: spot }, if shift > 3 || kind >= 7 && kind <= 15 { entropy.spoiled(cur) } else { cur })
+  return (Extra { kind: kind, samples: samples, shift: shift, premultiplied: premultiplied, spot: spot }, if shift > 3 || kind >= 7 && kind <= 15 { entropy.spoiled(cur) } else { cur });
 }
 
 function skip_name(own s: entropy.In, data: [u8]): entropy.In {
@@ -425,6 +425,9 @@ function read_primaries(own s: entropy.In, data: [u8]): (f64[], entropy.In) {
   }
 }
 
+// Bit `k` is for curve `k`: 1, 8, 13, 16, 17 and 18.
+const KNOWN_CURVES: i32 = 467202;
+
 function read_curve(own s: entropy.In, data: [u8]): (i32, f64, entropy.In) {
   let r = entropy.bits(s, data, 1);
   if r.v == 1 {
@@ -433,10 +436,7 @@ function read_curve(own s: entropy.In, data: [u8]): (i32, f64, entropy.In) {
     return (0, gamma, if gamma > 1.0 || gamma < 0.0001220703125 { entropy.spoiled(g) } else { g });
   }
   let t = choose(r, data);
-  let good = match t.v {
-    1 | 8 | 13 | 16 | 17 | 18 => true,
-    _ => false,
-  };
+  let good = t.v < 19 && (KNOWN_CURVES >> t.v & 1) == 1;
   (t.v, 0.0, if good { t } else { entropy.spoiled(t) })
 }
 
@@ -680,6 +680,15 @@ function has_fixed_size(name: i32): bool {
 }
 
 // The list of the tags. Gives the output and the places after the list.
+// The two entries that come with the first one for code 2 and code 3.
+function put_more(own out: u8[], code: i32, start: i32, size: i32): u8[] {
+  match code {
+    2 => put_entry(put_entry(out, name_at(TAGS, 8), start, size), name_at(TAGS, 9), start, size),
+    3 => put_entry(put_entry(out, name_at(TAGS, 4), start + size, size), name_at(TAGS, 5), start + 2 * size, size),
+    _ => out,
+  }
+}
+
 function tag_list(enc: [u8], ends: i32, own out: u8[], from: Two): Option[(u8[], Two)] {
   let (count, next) = number(enc, from.at);
   if count < 0 || next > ends {
@@ -699,17 +708,16 @@ function tag_list(enc: [u8], ends: i32, own out: u8[], from: Two): Option[(u8[],
     if code == 0 {
       break;
     }
-    let Some((name, q)) = tag_name(enc, code, p) else { return None; };
-    let Some((a, b, e)) = tag_place(enc, command, q, start + size, if has_fixed_size(name) { 20 } else { size }) else { return None; };
+    let Some((name, q)) = tag_name(enc, code, p) else {
+      return None;
+    };
+    let Some((a, b, e)) = tag_place(enc, command, q, start + size, if has_fixed_size(name) { 20 } else { size }) else {
+      return None;
+    };
     start = a;
     size = b;
     p = e;
-    out = put_entry(out, name, start, size);
-    if code == 2 {
-      out = put_entry(put_entry(out, name_at(TAGS, 8), start, size), name_at(TAGS, 9), start, size);
-    } else if code == 3 {
-      out = put_entry(put_entry(out, name_at(TAGS, 4), start + size, size), name_at(TAGS, 5), start + 2 * size, size);
-    }
+    out = put_more(put_entry(out, name, start, size), code, start, size);
   }
   Some((out, p))
 }
@@ -774,38 +782,38 @@ function unshuffled(enc: [u8], at: i32, n: i32, width: i32): u8[] {
   out
 }
 
-function lists(enc: [u8], own out: u8[], p: Two, command: i32): Option[(u8[], Two)] {
-  let width = if command == 1 { 1 } else if command == 2 { 2 } else { 4 };
-  let at = p.at;
-  let order = -1;
-  let stride = 0;
-  if command == 4 {
-    if at >= enc.len() {
-      return None;
-    }
-    let flags = enc[at] as i32;
-    at += 1;
-    width = (flags & 3) + 1;
-    order = flags >> 2 & 3;
-    stride = width;
-    if (flags & 16) != 0 {
-      let (v, next) = number(enc, at);
-      stride = v;
-      at = next;
-    }
-    if width == 3 || order == 3 || stride < width || out.len() - 1 >> 2 < stride {
-      return None;
-    }
+// How a list of numbers is in the data. `order` is -1 when the numbers are
+// not relative to the ones before them. The data goes on at `at`.
+struct Plan { width: i32, order: i32, stride: i32, at: i32 }
+
+function plan(enc: [u8], at: i32, size: i32): Option[Plan] {
+  if at >= enc.len() {
+    return None;
   }
-  let (n, next) = number(enc, at);
+  let flags = enc[at] as i32;
+  let width = (flags & 3) + 1;
+  let order = flags >> 2 & 3;
+  let (stride, next) = if (flags & 16) != 0 { number(enc, at + 1) } else { (width, at + 1) };
+  if width == 3 || order == 3 || stride < width || size - 1 >> 2 < stride {
+    return None;
+  }
+  Some(Plan { width: width, order: order, stride: stride, at: next })
+}
+
+function lists(enc: [u8], own out: u8[], p: Two, command: i32): Option[(u8[], Two)] {
+  let plain = Plan { width: if command < 3 { command } else { 4 }, order: -1, stride: 0, at: p.at };
+  let Some(l) = if command == 4 { plan(enc, p.at, out.len()) } else { Some(plain) } else {
+    return None;
+  };
+  let (n, next) = number(enc, l.at);
   if n < 0 || n > enc.len() - p.data || out.len() > MOST_PROFILE {
     return None;
   }
   let from = out.len();
-  let bytes = unshuffled(enc, p.data, n, width);
+  let bytes = unshuffled(enc, p.data, n, l.width);
   for i in 0..n {
     let v = bytes[i] as i32;
-    let g = if order < 0 { 0 } else { predicted(out, from, i, stride, width, order) };
+    let g = if l.order < 0 { 0 } else { predicted(out, from, i, l.stride, l.width, l.order) };
     out = out.append((v + g) as u8);
   }
   Some((out, Two { ...p, at: next, data: p.data + n }))
@@ -831,30 +839,37 @@ function one_command(enc: [u8], own out: u8[], p: Two, command: i32): Option[(u8
   Some((put32(put32(out, name_at(TYPES, command - 16)), 0), p))
 }
 
+// The first `n` bytes of a profile, which are the difference from a guess.
+function first_bytes(enc: [u8], at: i32, size: i32, n: i32): u8[] {
+  let guess = first_guess(size);
+  let out: u8[] = [];
+  for i in 0..n {
+    guess = guess_at(guess, out, i);
+    out = out.append((enc[at + i] as i32 + guess[i] as i32) as u8);
+  }
+  out
+}
+
 function rebuilt(enc: [u8]): Option[u8[]] {
   let (size, a) = number(enc, 0);
   let (commands, b) = number(enc, a);
   let ends = b + commands;
-  if size < 0 || size > MOST_PROFILE || commands < 0 || ends > enc.len() {
-    return None;
-  }
-  let guess = first_guess(size);
-  let out: u8[] = [];
   let n = size.min(128);
-  if ends + n > enc.len() {
+  if size < 0 || size > MOST_PROFILE || commands < 0 || ends + n > enc.len() {
     return None;
   }
-  for i in 0..n {
-    guess = guess_at(guess, out, i);
-    out = out.append((enc[ends + i] as i32 + guess[i] as i32) as u8);
-  }
+  let out = first_bytes(enc, ends, size, n);
   if size <= 128 {
     return Some(out);
   }
-  let Some((tagged, p)) = tag_list(enc, ends, out, Two { at: b, data: ends + n, v: 0 }) else { return None; };
+  let Some((tagged, p)) = tag_list(enc, ends, out, Two { at: b, data: ends + n, v: 0 }) else {
+    return None;
+  };
   out = tagged;
   while p.at < ends {
-    let Some((more, next)) = one_command(enc, out, Two { ...p, at: p.at + 1 }, enc[p.at] as i32) else { return None; };
+    let Some((more, next)) = one_command(enc, out, Two { ...p, at: p.at + 1 }, enc[p.at] as i32) else {
+      return None;
+    };
     out = more;
     p = next;
   }
@@ -864,7 +879,7 @@ function rebuilt(enc: [u8]): Option[u8[]] {
 
 ### `frame`
 
-`kind` is 0 for a frame that is part of the picture, 1 for the low frequencies of a later frame, 2 for a frame that others use, and 3 for a frame of a picture that is not complete.
+`kind` is 0 for a frame that is part of the picture, and 1 for the low frequencies of a later frame. It is 2 for a frame that others use, and 3 for a frame of a picture that is not complete.
 
 ```fern
 <<frame>>=
@@ -1030,23 +1045,25 @@ function read_filter(own s: entropy.In, data: [u8], modular: bool): (Filter, ent
 function read_blend(own s: entropy.In, data: [u8], extras: i32, partial: bool): (Blend, entropy.In) {
   let cur = entropy.choice(s, data, [0, 1, 2, 3], [0, 0, 0, 2]);
   let mode = cur.v;
-  let alpha = 0;
-  let clamp = false;
-  let source = 0;
   let mixed = extras > 0 && (mode == 2 || mode == 3);
-  if mixed {
-    cur = entropy.choice(cur, data, [0, 1, 2, 3], [0, 0, 0, 3]);
-    alpha = cur.v;
-  }
-  if mixed || mode == 4 {
-    cur = entropy.bits(cur, data, 1);
-    clamp = cur.v == 1;
-  }
-  if mode != 0 || partial {
-    cur = entropy.bits(cur, data, 2);
-    source = cur.v;
-  }
-  (Blend { mode: mode, alpha: alpha, clamp: clamp, source: source }, if mode > 4 || mixed && alpha >= extras { entropy.spoiled(cur) } else { cur })
+  cur = if mixed { entropy.choice(cur, data, [0, 1, 2, 3], [0, 0, 0, 3]) } else { unread(cur) };
+  let alpha = cur.v;
+  let good = mode <= 4 && alpha < extras.max(1);
+  cur = optional(cur, data, mixed || mode == 4, 1);
+  let clamp = cur.v == 1;
+  cur = optional(cur, data, mode != 0 || partial, 2);
+  let source = cur.v;
+  (Blend { mode: mode, alpha: alpha, clamp: clamp, source: source }, if good { cur } else { entropy.spoiled(cur) })
+}
+
+// A field of `n` bits, or zero when the file does not have it.
+function optional(own s: entropy.In, data: [u8], given: bool, n: i32): entropy.In {
+  if given { entropy.bits(s, data, n) } else { unread(s) }
+}
+
+// The zero of a field that the file does not have.
+function unread(own s: entropy.In): entropy.In {
+  entropy.In { ...s, v: 0 }
 }
 
 function read_passes(own s: entropy.In, data: [u8], own f: Frame): (Frame, entropy.In) {
@@ -1064,21 +1081,26 @@ function read_passes(own s: entropy.In, data: [u8], own f: Frame): (Frame, entro
     cur = entropy.bits(cur, data, 2);
     shifts = shifts.append(cur.v);
   }
-  for i in 0..n {
+  for _ in 0..n {
     cur = entropy.bits(cur, data, 2);
     shrink = shrink.append(1 << cur.v);
-    if i > 0 && shrink[i] >= shrink[i - 1] {
-      return (f, entropy.spoiled(cur));
-    }
   }
-  for i in 0..n {
+  for _ in 0..n {
     cur = entropy.choice(cur, data, [0, 1, 2, 0], [0, 0, 0, 3]);
     ends = ends.append(cur.v);
-    if cur.v >= passes || i > 0 && ends[i] <= ends[i - 1] {
-      return (f, entropy.spoiled(cur));
+  }
+  let good = n <= passes && are_steps(shrink, ends, passes);
+  (Frame { ...f, passes: passes, shifts: shifts.append(0), shrink: shrink, ends: ends }, if good { cur } else { entropy.spoiled(cur) })
+}
+
+// Each step must be larger than the one before it, and must end later.
+function are_steps(shrink: [i32], ends: [i32], passes: i32): bool {
+  for i in 0..ends.len() {
+    if ends[i] >= passes || i > 0 && (shrink[i] >= shrink[i - 1] || ends[i] <= ends[i - 1]) {
+      return false;
     }
   }
-  (Frame { ...f, passes: passes, shifts: shifts.append(0), shrink: shrink, ends: ends }, if n > passes { entropy.spoiled(cur) } else { cur })
+  true
 }
 
 // The size of each channel of Y, Cb and Cr.
@@ -1184,7 +1206,7 @@ function read_slot(own s: entropy.In, data: [u8], p: Picture, own f: Frame): (Fr
     cur = entropy.bits(cur, data, 1);
     early = cur.v == 1;
   }
-  (Frame { ...f, early: early }, cur)
+  return (Frame { ...f, early: early }, cur);
 }
 
 function read_scales(own s: entropy.In, data: [u8], p: Picture, own f: Frame): (Frame, entropy.In) {
@@ -1206,6 +1228,25 @@ function (f: Frame) small_colors(): bool {
   f.hs[0] + f.hs[1] + f.hs[2] + f.vs[0] + f.vs[1] + f.vs[2] > 0
 }
 
+// Reads how the samples are in the file: the kind of code, the flags, the
+// sizes of the channels and the passes.
+function read_shape(own s: entropy.In, data: [u8], p: Picture, own f: Frame): (Frame, entropy.In) {
+  let cur = entropy.bits(s, data, 1);
+  let modular = cur.v == 1;
+  cur = long(cur, data);
+  let flags = cur.v;
+  cur = if p.xyb { unread(cur) } else { entropy.bits(cur, data, 1) };
+  f = Frame { ...f, modular: modular, flags: flags, ycc: cur.v == 1 };
+  if (flags & LOW_FRAME) == 0 {
+    let (next, r) = if f.ycc { read_chroma(cur, data, f) } else { (f, cur) };
+    let (sized, e) = read_ups(r, data, p, next);
+    f = sized;
+    cur = e;
+  }
+  let (scaled, r) = read_scales(cur, data, p, f);
+  if scaled.kind == 2 { (scaled, r) } else { read_passes(r, data, scaled) }
+}
+
 pub function read_frame(own s: entropy.In, data: [u8], p: Picture): (Frame, entropy.In) {
   let f = plain_frame(p);
   let (plain, cur) = flag(s, data);
@@ -1214,36 +1255,9 @@ pub function read_frame(own s: entropy.In, data: [u8], p: Picture): (Frame, entr
   }
   cur = entropy.bits(cur, data, 2);
   f = Frame { ...f, kind: cur.v };
-  let modular = false;
-  cur = entropy.bits(cur, data, 1);
-  modular = cur.v == 1;
-  cur = long(cur, data);
-  f = Frame { ...f, modular: modular, flags: cur.v };
-  if !p.xyb {
-    let ycc = false;
-    cur = entropy.bits(cur, data, 1);
-    ycc = cur.v == 1;
-    f = Frame { ...f, ycc: ycc };
-  }
-  let low = (f.flags & LOW_FRAME) != 0;
-  if f.ycc && !low {
-    let (next, r) = read_chroma(cur, data, f);
-    f = next;
-    cur = r;
-  }
-  if !low {
-    let (next, r) = read_ups(cur, data, p, f);
-    f = next;
-    cur = r;
-  }
-  let (next, r) = read_scales(cur, data, p, f);
-  f = next;
-  cur = r;
-  if f.kind != 2 {
-    let (next, r) = read_passes(cur, data, f);
-    f = next;
-    cur = r;
-  }
+  let (sized, more) = read_shape(cur, data, p, f);
+  f = sized;
+  cur = more;
   if f.kind == 1 {
     cur = entropy.bits(cur, data, 2);
     f = Frame { ...f, level: cur.v + 1 };
@@ -1260,8 +1274,8 @@ pub function read_frame(own s: entropy.In, data: [u8], p: Picture): (Frame, entr
     f = Frame { ...f, last: false };
   }
   let (slotted, k) = read_slot(cur, data, p, f);
-  let (filter, e) = read_filter(skip_name(k, data), data, modular);
-  if !modular && slotted.flags & NO_SMOOTHING == 0 && slotted.small_colors() {
+  let (filter, e) = read_filter(skip_name(k, data), data, slotted.modular);
+  if !slotted.modular && (slotted.flags & NO_SMOOTHING) == 0 && slotted.small_colors() {
     return (slotted, entropy.spoiled(e));
   }
   (Frame { ...slotted, filter: filter }, extensions(e, data))
@@ -1380,8 +1394,8 @@ pub struct Sections { start: i32[], size: i32[], ends: i32 }
 
 pub function read_sections(own s: entropy.In, data: [u8], count: i32): (Sections, entropy.In) {
   let none = Sections { start: [], size: [], ends: 0 };
-  let left = 8i64 * s.end as i64 - entropy.place(s);
-  if 12i64 * count as i64 > left {
+  let left = 8i64 * (s.end as i64) - entropy.place(s);
+  if 12i64 * (count as i64) > left {
     return (none, entropy.spoiled(s));
   }
   let (moved, cur) = flag(s, data);

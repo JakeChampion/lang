@@ -26,6 +26,7 @@ import "std/icc";
 import "std/jbig2";
 import "std/jpeg";
 import "std/jpeg2000";
+import "std/jxl";
 import "std/png";
 import "std/http/h2";
 import "std/http/h2/frame";
@@ -1153,6 +1154,18 @@ function jbig2_summary(raw: u8[]): string {
     Err(e) => {
       return "jbig2 refused " + e.message();
     }
+  }
+}
+
+const JXL_LIMIT: i64 = 262144i64;
+
+// The size from the start of the file, then the size, the count of the bytes
+// and the digest of the pixels.
+function jxl_summary(raw: u8[]): string {
+  let (w, h) = jxl.size_of(raw).unwrap_or((0, 0));
+  match jxl.decode(raw, JXL_LIMIT) {
+    Ok(i) => f"jxl ok {w} {h} {i.width} {i.height} {i.pixels.len()} {digest(i.pixels)}",
+    Err(e) => "jxl refused " + e.message(),
   }
 }
 
@@ -2503,7 +2516,7 @@ function svg_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if av.len() < 3 {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|jpeg2000|icc|json|xml|css|flow|page|svg|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|gif|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|jbig2|jpeg2000|jxl|icc|json|xml|css|flow|page|svg|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -2630,6 +2643,10 @@ function main(): i32 {
   }
   if av[1] == "jbig2" {
     print(jbig2_summary(raw));
+    return 0;
+  }
+  if av[1] == "jxl" {
+    print(jxl_summary(raw));
     return 0;
   }
   if av[1] == "jpeg2000" {

@@ -1,0 +1,140 @@
+// Tests of the decoder of std/jxl: the pixels of the files of the vectors,
+// the files of the encoder, the errors, the limits, and damaged files.
+import "std/base64";
+import "std/i32";
+import "std/jxl";
+import "std/option";
+import "std/result";
+import "std/test";
+import "./jxl_vectors";
+
+const LIMIT: i64 = 100000i64;
+
+const PLACES: i32 = 96;
+
+// Compares the pixels at the places of the script. The result is empty when
+// each sample is within `most` of the correct one.
+function difference(i: jxl.Image, c: jxl_vectors.Case): string {
+  if i.width != c.width || i.height != c.height {
+    return f"{i.width}x{i.height}";
+  }
+  let want = base64.decode(c.pixels).unwrap_or([]);
+  let count = i.width * i.height;
+  let most = 0;
+  for k in 0..PLACES {
+    let at = (k * 7919 + k * k * 31) % count;
+    for p in 0..4 {
+      most = most.max((i.pixels[4 * at + p] as i32 - want[4 * k + p] as i32).abs());
+    }
+  }
+  if most > c.most { f"a difference of {most}" } else { "" }
+}
+
+function result(c: jxl_vectors.Case): string {
+  let file = base64.decode(c.data).unwrap_or([]);
+  let text = match jxl.decode(file, LIMIT) {
+    Ok(i) => difference(i, c),
+    Err(e) => e.message(),
+  };
+  if text == "" { "" } else { c.name + ": " + text }
+}
+
+function test_pixels(): test.TestOutcome {
+  let bad: string[] = [];
+  for c in jxl_vectors.cases() {
+    let text = result(c);
+    if text != "" {
+      bad = bad.append(text);
+    }
+  }
+  test.assert_eq(bad.join("\n"), "")
+}
+
+function vector(name: string): u8[] {
+  for c in jxl_vectors.cases() {
+    if c.name == name {
+      return base64.decode(c.data).unwrap_or([]);
+    }
+  }
+  []
+}
+
+// The encoder and the decoder give the pixels again, with one group and with
+// two.
+function test_encoder(): test.TestOutcome {
+  let good = true;
+  for (w, h) in [(1, 9), (21, 13), (290, 3)] {
+    let px: u8[] = [];
+    for i in 0..w * h {
+      px = px.append((i * 7 % 251) as u8).append((i / 9 % 256) as u8).append((i * i >> 5 & 255) as u8).append((255 - i % 3) as u8);
+    }
+    let file = jxl.encode_rgba8(w, h, px).ok().unwrap_or([]);
+    good = good && match jxl.decode(file, LIMIT) {
+      Ok(i) => i.width == w && i.height == h && i.pixels == px,
+      Err(_) => false,
+    };
+  }
+  test.assert_true(good)
+}
+
+function size_text(file: [u8]): string {
+  match jxl.size_of(file) {
+    Some((w, h)) => f"{jxl.is_jxl(file)} {w}x{h}",
+    None => f"{jxl.is_jxl(file)} none",
+  }
+}
+
+function test_sizes(): test.TestOutcome {
+  let got = [
+    size_text(vector("blocks at distance 1")),
+    size_text(vector("lossless in a container")),
+    size_text(vector("turn 6")),
+    size_text([]),
+    size_text([255u8, 10u8]),
+    size_text([137u8, 80u8, 78u8, 71u8]),
+  ];
+  test.assert_eq(got.join(", "), "true 72x56, true 72x56, true 24x32, false none, true none, false none")
+}
+
+function outcome(file: [u8], most: i64): string {
+  match jxl.decode(file, most) {
+    Ok(_) => "ok",
+    Err(e) => e.message(),
+  }
+}
+
+function test_errors(): test.TestOutcome {
+  let file = vector("large blocks");
+  let got = [outcome(file, 7199i64), outcome(file, 7200i64), outcome([], 100i64), outcome([255u8, 10u8], 100i64)];
+  test.assert_eq(got.join(", "), "the JPEG XL picture has too many pixels, ok, the data is not a JPEG XL file, the JPEG XL header is damaged or not supported")
+}
+
+// A cut file and a file with one changed bit must not stop the program.
+function test_damage(): test.TestOutcome {
+  let seen = 0;
+  for name in ["large blocks", "lossless with few colors", "enlarged by 4", "patches: blend above, no alpha"] {
+    let file = vector(name);
+    let n = file.len();
+    for k in 0..8 {
+      let cut: u8[] = [];
+      for b in 0..n * k / 8 {
+        cut = cut.append(file[b]);
+      }
+      seen += if outcome(cut, LIMIT) == "ok" { 0 } else { 1 };
+      let at = 2 + (n - 2) * k / 8;
+      let changed = outcome(file.with(at, file[at] ^ (1 << k) as u8), LIMIT);
+      seen += if changed == "" { 1000 } else { 0 };
+    }
+  }
+  test.assert_eq(seen, 32)
+}
+
+function main(): i32 {
+  let r = test.new("std/jxl decoder");
+  r = r.it("the pixels that libjxl gives", test_pixels);
+  r = r.it("the files of the encoder", test_encoder);
+  r = r.it("sizes", test_sizes);
+  r = r.it("errors", test_errors);
+  r = r.it("damaged files", test_damage);
+  r.finish()
+}
