@@ -693,9 +693,26 @@ function with_place(file: u8[], latitude: f64, longitude: f64): u8[] {
   file.take(2).concat([255u8, 225u8]).concat(bytes_of(data.len() + 2, 2)).concat(data).concat(file.drop(2))
 }
 
-// A phone with four photos in Paris, two in Sydney and one on the Pacific.
+function box(name: string, content: u8[]): u8[] {
+  bytes_of(content.len() + 8, 4).concat(name.bytes()).concat(content)
+}
+
+// The boxes of a HEIC file with the EXIF data `data` at the offset 100000.
+// The file has no picture.
+function heic_with(data: u8[]): u8[] {
+  let item = bytes_of(6, 4).concat(data);
+  let infe = box("infe", bytes_of(0x02000000, 4).concat(bytes_of(1, 2)).concat(bytes_of(0, 2)).concat("Exif".bytes()).concat([0u8]));
+  let iloc = box("iloc", bytes_of(0, 4).concat([68u8, 0u8]).concat(bytes_of(1, 2)).concat(bytes_of(1, 2)).concat(bytes_of(0, 2)).concat(bytes_of(1, 2)).concat(bytes_of(100000, 4)).concat(bytes_of(item.len(), 4)));
+  let meta = box("meta", bytes_of(0, 4).concat(iloc).concat(box("iinf", bytes_of(0, 4).concat(bytes_of(1, 2)).concat(infe))));
+  meta.concat(__alloc_u8(100000 - meta.len())).concat(item)
+}
+
+// A phone with five photos in Paris, two in Sydney and one on the Pacific.
+// One of the photos in Paris is a HEIC file.
 function abroad(): Phone {
   let p = phone();
+  let made = filesystem.make_directories(p.dir + "/other");
+  let heic = write_file_bytes(p.dir + "/other/a.heic", heic_with(with_place([], 48.858, 2.294).drop(4)));
   let there: (f64, f64)[] = [(48.858, 2.294), (48.861, 2.336), (48.853, 2.349), (48.887, 2.343), (-33.857, 151.215), (-33.852, 151.211), (0.5, -140.25)];
   for k in 0..there.len() {
     let path = p.items.get()[k + 3].path;
@@ -723,12 +740,12 @@ function test_map(): test.TestOutcome {
   s = resumed(s);
   saved(s, "map");
   let groups = groups_of(s);
-  let shows = sim.shows(s, "France, 4 photos") && sim.shows(s, "Australia, 2 photos") && sim.shows(s, "1 photo");
-  s = settled(sim.tap(s, "Paris, 4 photos"));
+  let shows = sim.shows(s, "France, 5 photos") && sim.shows(s, "Australia, 2 photos") && sim.shows(s, "1 photo");
+  s = settled(sim.tap(s, "Paris, 5 photos"));
   saved(s, "place");
   let ids = shelf_ids(s.shell.app);
   s = settled(sim.back(s));
-  test.assert_eq(f"{asked} {calls} {groups} {shows} {ids} {groups_of(s) == groups}", "true true Paris 4|Sydney 2|Far from a city 1 true 97,96,95,94 true")
+  test.assert_eq(f"{asked} {calls} {groups} {shows} {ids} {groups_of(s) == groups}", "true true Paris 5|Sydney 2|Far from a city 1 true 97,96,95,94,52 true")
 }
 
 // Two fingers on Europe leave only Paris on the map, and then a picture with
@@ -754,7 +771,7 @@ function test_map_zoom(): test.TestOutcome {
   saved(s, "map-near");
   let map = s.shell.app.map;
   let near = map.near.map((d: places.Drawn): bool => d.region.w < 0.2 && d.region.holds(map.region())).unwrap_or(false);
-  test.assert_eq(f"{groups_of(s)} {map.view.zoom > 10.0} {moving} {near}", "Paris 4 true true true")
+  test.assert_eq(f"{groups_of(s)} {map.view.zoom > 10.0} {moving} {near}", "Paris 5 true true true")
 }
 
 // The files of the photos are gone at the next start, so the places come
@@ -769,7 +786,7 @@ function test_map_again(): test.TestOutcome {
     }
   }
   let next = groups_of(settled(sim.tap(started(p), "Map")));
-  test.assert_eq(f"{first == next} {next}", "true Paris 4|Sydney 2|Far from a city 1")
+  test.assert_eq(f"{first == next} {next}", "true Paris 5|Sydney 2|Far from a city 1")
 }
 
 function test_icon(): test.TestOutcome {

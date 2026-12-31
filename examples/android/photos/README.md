@@ -80,7 +80,7 @@ words say.
 
 ## Map
 
-A JPEG photo of a phone can have its place in its EXIF data (`std/exif`).
+A JPEG, HEIC or AVIF photo can have its place in its EXIF data (`std/exif`).
 Android gives that place to an app only with the permission
 `ACCESS_MEDIA_LOCATION`, and the Map tab asks for it. The places stay on the
 phone.
@@ -90,8 +90,8 @@ each photo in a file (`rows.fern`), so the next start reads only new photos.
 Then it puts each photo in the group of its nearest city. A photo with more
 than 1.5 degrees to each city is in the group "Far from a city".
 
-The app does not read the place of a HEIC, WebP, PNG or JPEG XL photo, nor
-of a video.
+The app does not read the place of a WebP, PNG or JPEG XL photo, nor of a
+video.
 
 The app has the map in it, because it has no internet permission. The file
 `assets/world.bin` has 244 KB: the land, the lakes, the borders and 7,342

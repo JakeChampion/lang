@@ -1134,6 +1134,10 @@ const JPEG_LIMIT: i64 = 1048576i64;
 
 function jpeg_summary(raw: u8[]): string {
   let turn = jpeg.orientation(raw);
+  let part = exif.in_heif(raw).unwrap_or(exif.Part { offset: 0i64, len: 4i64 });
+  if part.offset < 0i64 || part.len < 4i64 {
+    return "jpeg gives a HEIF item that is not in a file";
+  }
   let out = exif.place(jpeg.exif_of(raw)).map((p: exif.Place): bool => p.latitude.abs() > 90.0 || p.longitude.abs() > 180.0).unwrap_or(false);
   if out || turn < 1 || turn > 8 {
     return f"jpeg gives the turn {turn} or a place that is not on the earth";

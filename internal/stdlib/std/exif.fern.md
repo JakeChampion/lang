@@ -10,6 +10,8 @@ The first directory has the orientation. It also has the offset of a second dire
 
 A JPEG file has EXIF data in a segment, and `std/jpeg` finds it. `exif` of that module gives the data without the name `Exif` in front of it.
 
+A HEIC file and an AVIF file are HEIF files. A HEIF file is a list of boxes, and the box `meta` near its start describes its items. EXIF data is one item, and its bytes can be at any offset of the file.
+
 ## Contracts
 
 `orientation` gives a number from 1 to 8, and 1 is an upright picture. Data that the function cannot read gives 1.
@@ -17,6 +19,8 @@ A JPEG file has EXIF data in a segment, and `std/jpeg` finds it. `exif` of that 
 `place` gives `None` when the data has no latitude or no longitude. It also gives `None` when one of them is out of its range, and when both are 0. Many cameras write zeros when they do not know the place. Minutes or seconds with the divisor 0 are 0.
 
 `upright` changes only bytes of the data, and not its length. The offsets in it stay correct.
+
+`in_heif` reads the start of a HEIF file. It gives the part of the file that has the EXIF item, and `of_item` gives the EXIF data in the bytes of that part. The result is `None` when the start does not have the whole box `meta`, or when the item is in more than one part. A HEIF file has its turn in a different box, so a caller must not use the orientation of its EXIF data.
 
 No function reads outside the data. An entry or an offset that points outside it is not there.
 
@@ -46,6 +50,8 @@ function main(): i32 {
 <<orientation>>
 
 <<place>>
+
+<<HEIF files>>
 ```
 
 ### `module introduction`
@@ -56,6 +62,7 @@ function main(): i32 {
 // data.
 import "std/f64";
 import "std/i32";
+import "std/i64";
 import "std/option";
 ```
 
@@ -184,5 +191,103 @@ pub function place(data: [u8]): Option[Place] {
   let latitude = angle(data, offset, 2, 83u8, 90.0)?;
   let longitude = angle(data, offset, 4, 87u8, 180.0)?;
   if latitude == 0.0 && longitude == 0.0 { None } else { Some(Place { latitude: latitude, longitude: longitude }) }
+}
+```
+
+### `HEIF files`
+
+A box has its size in four bytes and its name in four bytes, and then its content. The size 1 tells that eight more bytes have the size. The box `iinf` has the number and the name of each item. The box `iloc` has the offset and the length of each item, and the box says how many bytes each number has.
+
+```fern
+<<HEIF files>>=
+// A part of a file.
+pub struct Part { offset: i64, len: i64 }
+
+// The number of `size` bytes at `at`, the highest byte first. A byte that
+// the data does not have is 0.
+function number(data: [u8], at: i32, size: i32): i64 {
+  let n = 0i64;
+  for k in at..at + size {
+    n = n << 8 | (if k < data.len() { data[k] as i64 } else { 0i64 });
+  }
+  n
+}
+
+function name(a: u8, b: u8, c: u8, d: u8): i64 {
+  number([a, b, c, d], 0, 4)
+}
+
+// The content of the first box `kind` between `from` and `to`, as its two
+// ends. A box that ends after `to` is not there.
+function box(data: [u8], from: i32, to: i32, kind: i64): Option[(i32, i32)] {
+  let at = from;
+  while at + 8 <= to {
+    let (size, head) = if number(data, at, 4) == 1i64 { (number(data, at + 8, 8), 16) } else { (number(data, at, 4), 8) };
+    if size < head as i64 || size > (to - at) as i64 {
+      return None;
+    }
+    if number(data, at + 4, 4) == kind {
+      return Some((at + head, at + size as i32));
+    }
+    at += size as i32;
+  }
+  None
+}
+
+// The number of the item with the EXIF data. `from` and `to` are the ends of
+// the box `iinf`. Each item is a box `infe`, and its version 3 has a longer
+// number.
+function exif_item(data: [u8], from: i32, to: i32): Option[i64] {
+  let at = from + (if number(data, from, 1) == 0i64 { 6 } else { 8 });
+  loop {
+    let (start, end) = box(data, at, to, name(105u8, 110u8, 102u8, 101u8))?;
+    let long = if number(data, start, 1) == 3i64 { 4 } else { 2 };
+    if start + 4 + long + 6 <= end && number(data, start + 6 + long, 4) == name(69u8, 120u8, 105u8, 102u8) {
+      return Some(number(data, start + 4, long));
+    }
+    at = end;
+  }
+}
+
+// The place of the item `id`. `from` and `to` are the ends of the box
+// `iloc`.
+function located(data: [u8], from: i32, to: i32, id: i64): Option[Part] {
+  let version = number(data, from, 1);
+  let sizes = number(data, from + 4, 2) as i32;
+  let (offset, length, base) = (sizes >> 12, sizes >> 8 & 15, sizes >> 4 & 15);
+  let index = if version == 0i64 { 0 } else { sizes & 15 };
+  let wide = if version == 2i64 { 4 } else { 2 };
+  let method = if version == 0i64 { 0 } else { 2 };
+  let at = from + 6 + wide;
+  while at + wide + method + 4 + base <= to {
+    let start = at + wide + method + 2 + base;
+    let parts = number(data, start, 2) as i32;
+    if number(data, at, wide) == id {
+      let first = start + 2 + index;
+      if parts != 1 || first + offset + length > to || number(data, at + wide, method) != 0i64 {
+        return None;
+      }
+      return Some(Part { offset: number(data, start - base, base) + number(data, first, offset), len: number(data, first + offset, length) });
+    }
+    at = start + 2 + parts * (index + offset + length);
+  }
+  None
+}
+
+// The part of a HEIF file, such as HEIC or AVIF, that has its EXIF item.
+// `head` is the start of the file.
+pub function in_heif(head: [u8]): Option[Part] {
+  let (meta, end) = box(head, 0, head.len(), name(109u8, 101u8, 116u8, 97u8))?;
+  let (items, items_end) = box(head, meta + 4, end, name(105u8, 105u8, 110u8, 102u8))?;
+  let (places, places_end) = box(head, meta + 4, end, name(105u8, 108u8, 111u8, 99u8))?;
+  let part = located(head, places, places_end, exif_item(head, items, items_end)?)?;
+  if part.offset < 0i64 || part.len < 4i64 { None } else { Some(part) }
+}
+
+// The EXIF data in the bytes of an EXIF item. The first four bytes tell how
+// many bytes are before it.
+pub function of_item(item: [u8]): [u8] {
+  let at = (4i64 + number(item, 0, 4)).min(item.len() as i64) as i32;
+  item[at:item.len()]
 }
 ```

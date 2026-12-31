@@ -264,6 +264,7 @@ Of an animation, it gives the first picture. `size_of(file)` gives the size from
 
 `std/exif.orientation(data)` and `exif.place(data)` read the turn and the place of a photo from its EXIF data.
 `jpeg.exif_of(file)` finds that data in a JPEG file.
+`exif.in_heif(start)` gives the part of a HEIC or AVIF file that has that data.
 
 `std/mq` is the MQ arithmetic decoder that `std/jbig2` and `std/jpeg2000` share: the table of the states and the decode of one bit.
 

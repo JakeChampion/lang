@@ -29,17 +29,32 @@ const PARTS: f64 = 100000.0;
 // Both parts of a row for a photo with no place.
 const NOWHERE: i32 = 2147483647;
 
-// The bytes at the start of a file that can have its EXIF data.
+// The bytes at the start of a file that can have its EXIF data, and the most
+// bytes of an EXIF item.
 const HEAD: i32 = 65536;
 
 function place_of(i: photos.Item): Option[exif.Place] {
-  if i.mime != "image/jpeg" {
+  let heif = ["image/heic", "image/heif", "image/avif"].contains(i.mime);
+  if i.mime != "image/jpeg" && !heif {
     return None;
   }
   let r = filesystem.reader(i.path).ok()?;
   let head = r.read_chunk_bytes(HEAD).unwrap_or([]);
+  let place = exif.place(if heif { exif.of_item(item_of(r, head)) } else { jpeg.exif_of(head) });
   let closed = r.close();
-  exif.place(jpeg.exif_of(head))
+  place
+}
+
+// The EXIF item of the file of `r`, which starts with `head`.
+function item_of(r: Reader, head: u8[]): u8[] {
+  let Some(part) = exif.in_heif(head) else {
+    return [];
+  };
+  let size = part.len.min(HEAD as i64) as i32;
+  match r.seek(part.offset, 0) {
+    Ok(_) => r.read_chunk_bytes(size).unwrap_or([]),
+    Err(_) => [],
+  }
 }
 
 function four(n: i32): u8[] {

@@ -2,10 +2,12 @@
 // earth, and data that is damaged.
 import "core/cmp";
 import "std/array";
+import "std/base64";
 import "std/exif";
 import "std/f64";
 import "std/i32";
 import "std/option";
+import "std/result";
 import "std/test";
 
 function two(n: i32, little: bool): u8[] {
@@ -125,6 +127,72 @@ function test_damage(): test.TestOutcome {
   test.assert_eq(read, 6 * data.len())
 }
 
+// An AVIF file of 8 by 8 pixels with the place 48.858 north and 2.294 east,
+// from the encoder of libavif.
+function avif(): u8[] {
+  base64.decode("AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAEsbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcG" + "l0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAHeAAAAJwACAAAAAQAAAVQAAACKAAAAQWlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAA" + "YXYwMUNvbG9yAAAAABlpbmZlAgAAAAACAABFeGlmRXhpZgAAAAAaaXJlZgAAAAAAAAAOY2RzYwACAAEAAQAAAGppcHJwAAAAS2lwY28AAAAUaX" + "NwZQAAAAAAAAAIAAAACAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAQANAAaAAAAAF2lwbWEAAAAAAAAAAQABBAEC" + "gwQAAAC5bWRhdAAAAAZFeGlmAABNTQAqAAAACAABiCUABAAAAAEAAAAaAAAAAAAEAAEAAgAAAAJOAAAAAAIABQAAAAMAAABQAAMAAgAAAAJFAA" + "AAAAQABQAAAAMAAABoAAAAAAAAADAAAAABAAAAMwAAAAEAAACQAAAABQAAAAIAAAABAAAAEQAAAAEAAADAAAAABRIACggYCL9ogIaDQjIZGUeH" + "hiGHnnnmgAAAkEDJHGFKCcGOBM0RjA==").unwrap_or([])
+}
+
+// The place in the item of the HEIF file `file`.
+function placed(file: u8[]): string {
+  let Some(p) = exif.in_heif(file) else {
+    return "no item";
+  };
+  let from = p.offset.max(0i64).min(file.len() as i64) as i32;
+  let to = (p.offset + p.len).max(from as i64).min(file.len() as i64) as i32;
+  said(exif.place(exif.of_item(file[from:to])))
+}
+
+function big(n: i32, count: i32): u8[] {
+  let out: u8[] = [];
+  for k in 0..count {
+    out = out.append(if count - 1 - k < 4 { (n >> 8 * (count - 1 - k) & 255) as u8 } else { 0u8 });
+  }
+  out
+}
+
+function box(name: string, content: u8[]): u8[] {
+  big(content.len() + 8, 4).concat(name.bytes()).concat(content)
+}
+
+// A HEIF file whose item 70000 is EXIF data. The numbers of its items have
+// four bytes, its offsets eight, and `method` and `parts` are of its item.
+// The box before `meta` has its size in eight bytes.
+function heif(method: i32, parts: i32): u8[] {
+  let item = big(6, 4).concat("Exif".bytes()).concat([0u8, 0u8]).concat(photo(N, [48, 1, 51, 1, 2976, 100], E, [2, 1, 17, 1, 4020, 100], true));
+  let first = big(1, 4).concat("free".bytes()).concat(big(20, 8)).concat(big(0, 4));
+  let infe = (id: i32, kind: string): u8[] => box("infe", big(0x03000000, 4).concat(big(id, 4)).concat(big(0, 2)).concat(kind.bytes()).concat([0u8]));
+  let iinf = box("iinf", big(0x01000000, 4).concat(big(2, 4)).concat(infe(5, "hvc1")).concat(infe(70000, "Exif")));
+  let place = (id: i32, method: i32, parts: i32, at: i32, len: i32): u8[] => {
+    let out = big(id, 4).concat(big(method, 2)).concat(big(0, 2)).concat(big(100, 4)).concat(big(parts, 2));
+    for k in 0..parts {
+      out = out.concat(big(k, 4)).concat(big(at - 100, 8)).concat(big(len, 4));
+    }
+    out
+  };
+  let meta = (at: i32): u8[] => box("meta", big(0, 4).concat(box("iloc", big(0x02000000, 4).concat([0x84u8, 0x44u8]).concat(big(2, 4)).concat(place(5, 0, 3, 100, 0)).concat(place(70000, method, parts, at, item.len())))).concat(iinf));
+  let start = first.len() + meta(0).len() + 8;
+  first.concat(meta(start)).concat(box("mdat", item))
+}
+
+function test_heif(): test.TestOutcome {
+  let lines = [placed(avif()), placed(heif(0, 1)), placed(heif(1, 1)), placed(heif(0, 2)), placed([]), placed(avif().take(200))];
+  test.assert_eq(lines.join("|"), "4885800 229400|4885827 229450|no item|no item|no item|no item")
+}
+
+function test_damaged_heif(): test.TestOutcome {
+  let read = 0;
+  for file in [avif(), heif(0, 1)] {
+    for i in 0..file.len() {
+      let short = placed(file.take(i)).len();
+      for v in [0u8, 1u8, 127u8, 255u8] {
+        read += (placed(file.with(i, v)).len() + short).min(1);
+      }
+    }
+  }
+  test.assert_eq(read, 4 * (avif().len() + heif(0, 1).len()))
+}
+
 function main(): i32 {
   let r = test.new("std/exif");
   r = r.it("the place in the two byte orders and the four halves", test_place);
@@ -132,5 +200,7 @@ function main(): i32 {
   r = r.it("an upright picture", test_upright);
   r = r.it("the orientation", test_orientation);
   r = r.it("damaged data", test_damage);
+  r = r.it("the item of a HEIF file", test_heif);
+  r = r.it("damaged HEIF files", test_damaged_heif);
   r.finish()
 }
