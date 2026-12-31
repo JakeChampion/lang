@@ -73,7 +73,7 @@ const REPEAT_MS: i64 = 60i64;
 const ERASING: string = "delete";
 
 // The command of the editor for each key of `keys.EDITS`.
-const EDITS: i32[] = [ime.EDIT_SELECT_ALL, ime.EDIT_COPY, ime.EDIT_CUT, ime.EDIT_PASTE, ime.EDIT_UNDO, ime.EDIT_REDO];
+const EDITS: ime.Edit[] = [ime.SelectAll, ime.Copy, ime.Cut, ime.Paste, ime.Undo, ime.Redo];
 
 // The time that a finger stays on a suggestion before the keyboard
 // forgets the learned word.
@@ -1546,6 +1546,14 @@ function start_recognizer(own s: App): App {
   App { ...at, by_system: true }
 }
 
+// The line for the person after the recognizer of the device failed.
+function failure_line(fault: speech.Fault): string {
+  match fault {
+    speech.Permissions => board.NO_PERMISSION,
+    _ => fault.message().to_upper(),
+  }
+}
+
 // A change of the recognizer of the device. After the words of one
 // phrase, the recognizer starts again for the next phrase.
 function on_speech(own s: App, change: speech.Change): App {
@@ -1566,11 +1574,11 @@ function on_speech(own s: App, change: speech.Change): App {
       }
       return at;
     },
-    speech.Failed(code) => {
-      if let Some(why) = recognizer.system_failure(code) {
-        return send(s, board.Heard(recognizer.Failed(why)));
+    speech.Failed(fault) => {
+      if fault.no_words() {
+        return send(s, board.Quiet);
       }
-      return send(s, board.Quiet);
+      return send(s, board.Heard(recognizer.Failed(failure_line(fault))));
     }
   }
 }
@@ -1692,7 +1700,7 @@ function letter_rows(s: App, l: language.Language): swipe.Board {
   let shape = shape_now(s);
   let left: f32[] = [];
   let y: f32[] = [];
-  for b in keys.typing(shape.w, w.height() - s.below, keys.Small, 0, s.prefs.digits, l, false) {
+  for b in keys.typing(shape.w, w.height() - s.below, keys.Small, None, s.prefs.digits, l, false) {
     match b.key {
       keys.Letter(c) => {
         if left.len() < 3 && c == l.row(left.len())[0] {
@@ -1768,17 +1776,17 @@ function end_hint(own s: App): App {
 }
 
 // The vibration and the sound of a key, when their settings are on.
-function feel(s: App, sound: i32): () {
+function feel(s: App, sound: ime.Sound): () {
   let felt = s.prefs.vibrate && ime.tap(s.ctx, KEYS);
   let heard = s.prefs.sound && !s.model.dictating() && ime.sound(s.ctx, KEYS, sound);
 }
 
-function sound_of(key: keys.Key): i32 {
+function sound_of(key: keys.Key): ime.Sound {
   match key {
-    keys.Space => ime.SOUND_SPACE,
-    keys.Delete => ime.SOUND_DELETE,
-    keys.Enter => ime.SOUND_ENTER,
-    _ => ime.SOUND_KEY,
+    keys.Space => ime.SpaceSound,
+    keys.Delete => ime.DeleteSound,
+    keys.Enter => ime.EnterSound,
+    _ => ime.KeySound,
   }
 }
 
@@ -1788,7 +1796,7 @@ function sound_of(key: keys.Key): i32 {
 function hold_hint(own s: App): App {
   if s.clip_at >= 0 && now_ms() >= s.hint_ms + FORGET_MS {
     let index = s.clip_at;
-    feel(s, ime.SOUND_KEY);
+    feel(s, ime.KeySound);
     return draw_keys(send(App { ...s, clip_at: -1, hint_id: -1 }, board.Held(index)));
   }
   if s.hint_at < 0 || now_ms() < s.hint_ms + FORGET_MS {
@@ -1981,7 +1989,7 @@ function touched(own t: App, index: i32, pointers: android.TouchPointer[]): App 
         let clip = s.model.new_clip();
         return draw_keys(send(s, board.Pressed(clip)));
       }
-      feel(s, ime.SOUND_KEY);
+      feel(s, ime.KeySound);
       return App { ...s, hint_at: index, hint_id: id, hint_ms: now_ms() };
     }
   }
@@ -2032,7 +2040,7 @@ function acted(own s: App, id: i32, long: bool): App {
         let clip = at.model.new_clip();
         return end_acted(at, Some(clip));
       }
-      feel(at, ime.SOUND_KEY);
+      feel(at, ime.KeySound);
       let held = App { ...at, hint_at: k, hint_ms: 0i64 };
       return if long { hold_hint(held) } else { end_hint(held) };
     },
@@ -2045,7 +2053,7 @@ function acted(own s: App, id: i32, long: bool): App {
         return end_acted(at, Some(b.key));
       }
       if let keys.Clip(index) = b.key {
-        feel(at, ime.SOUND_KEY);
+        feel(at, ime.KeySound);
         return draw_keys(send(at, board.Held(index)));
       }
       let w = android.Window { ptr: at.keys };

@@ -1,0 +1,77 @@
+// The x86-64 instructions that the runtime routine proofs read.
+import "core/cmp";
+
+@derive(cmp.Eq)
+pub enum Instruction {
+  // No decoder reads this line, thus no proof can pass it.
+  UnknownIns,
+  LabelIns,
+  MoveIns,
+  LoadIns,
+  StoreIns,
+  MoveImmediateIns,
+  PushIns,
+  PopIns,
+  BitScanIns,
+  SubtractIns,
+  AddIns,
+  AndIns,
+  NegateIns,
+  ShiftLeftByClIns,
+  ShiftRightByClIns,
+  LeaIns,
+  CompareImmediateIns,
+  BranchIns,
+  RetIns,
+  // `lea symbol(%rip)`.
+  SymbolAddressIns,
+  ShiftLeftIns,
+  ShiftRightIns,
+  StoreImmediateIns,
+  // A register tested against itself.
+  Test32Ins,
+  // The increment of `__fern_rc_underflow`.
+  CountUnderflowIns,
+  CallIns,
+  // The low byte of a register tested against an immediate.
+  Test8Ins,
+  Test64Ins,
+  CompareIns,
+  LoadGlobalIns,
+  CompareGlobalIns,
+  CfiIns,
+  PushMemoryIns,
+  PopMemoryIns,
+  StoreGlobalIns,
+  // A branch to a label that is not in the routine.
+  ExitBranchIns,
+  // `movabs`, with the literal in `symbol`.
+  MoveAbsoluteIns,
+  SyscallIns,
+  // `xor` of a register with itself.
+  ZeroRegisterIns,
+  CompareMemoryIns,
+  SubtractMemoryIns,
+  // An immediate move that needs the 64-bit immediate of a `WideOp`.
+  MoveWideIns,
+  // The low 16 bits of %rdi compared with those of %rax.
+  Compare16Ins,
+  // A pointer compared with 65536, the lowest heap address.
+  ComparePointerIns,
+}
+
+// Does the instruction only move data between registers, memory and the stack?
+pub function moves_data(kind: Instruction): bool {
+  if let MoveIns | LoadIns | StoreIns | MoveImmediateIns | PushIns | PopIns = kind {
+    return true;
+  }
+  false
+}
+
+// Does the instruction calculate a register from registers and immediates?
+pub function computes(kind: Instruction): bool {
+  if let BitScanIns | SubtractIns | AddIns | AndIns | NegateIns | ShiftLeftByClIns | ShiftRightByClIns = kind {
+    return true;
+  }
+  false
+}

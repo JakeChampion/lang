@@ -9,6 +9,7 @@ import (
 
 func TestSelfHostArrayReserveAdmission(t *testing.T) {
 	const src = `import "./ast";
+import "./ir";
 import "./ssa";
 import "./ssasem";
 import "./sourcepos";
@@ -28,12 +29,12 @@ function main(): i32 {
     let result: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: row == 4 });
     if (row == 6) { result = word; }
     let capacity = word;
-    let kind: i32 = 1;
-    if (row == 2) { capacity = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }); kind = 2; }
+    let kind = ssa.ConstIntIns;
+    if (row == 2) { capacity = typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }); kind = ssa.ConstBoolIns; }
     let args = [0];
     if (row == 3) { args = []; }
-    let ops = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: 0, args: [], imm: 0, str: "", counted: false },
-      ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.array_reserve(), result: 1, args: args, imm: 0, str: "", counted: false }];
+    let ops = [ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: 0, args: [], imm: 0, str: "", counted: false },
+      ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrayReserveSem, result: 1, args: args, imm: 0, str: "", counted: false }];
     let block = ssa.SBlock { id: 0, preds: [], insts: ops,
       term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 1, targets: [] } };
     let graph = ssa.SFunc { name: "reserve", nparams: 0, nvals: 2, entry: 0, takes_env: false, blocks: [block] };
@@ -46,14 +47,14 @@ function main(): i32 {
   }
   return 0;
 }`
-	for _, operation := range []string{"array_reserve", "array_zero"} {
+	for _, operation := range []string{"ArrayReserveSem", "ArrayZeroSem"} {
 		t.Run(operation, func(t *testing.T) {
 			gcc, runner := x86_64Tooling(t)
 			dir := t.TempDir()
 			copySelfHostDriver(t, dir, "ssasem.fern")
 			// Both admit counted elements: a reservation makes an empty array, and a
 			// fill kernel writes each element of a zeroed array.
-			program := strings.ReplaceAll(src, "ssasem.array_reserve()", "ssasem."+operation+"()")
+			program := strings.ReplaceAll(src, "ssa.ArrayReserveSem", "ssa."+operation)
 			if err := os.WriteFile(filepath.Join(dir, "reserve-admission.fern"), []byte(program), 0o644); err != nil {
 				t.Fatal(err)
 			}

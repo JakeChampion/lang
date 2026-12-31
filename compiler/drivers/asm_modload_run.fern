@@ -22,12 +22,13 @@ import "../ircore";
 import "../constfold";
 import "../defaultargs";
 import "../platforms";
+import "./rundriver";
 import "../semlower";
 import "../rtmodule";
 import "std/string";
 import "std/process";
 
-function verify_provided_module(merged: ast.Module, target: string): i32 {
+function verify_provided_module(merged: ast.Module, target: platforms.Target): i32 {
   let d = semlower.driven_shaken(merged_emitted(merged), target);
   let names: string[] = [];
   let bodies: ir.Op[][] = [];
@@ -52,7 +53,7 @@ function verify_provided_module(merged: ast.Module, target: string): i32 {
   let probs: irverify.Problem[] = [];
   let calls = 0;
   let cov = irverifystack.coverage_new();
-  let stack_tab = irverifystack.stack_table(ir.pops_by_kind());
+  let stack_tab = irverifyclass.shape_table();
   for k in 0..names.len() {
     let r = irverifyprovided.verify_provided_fn(names[k], bodies[k], ix);
     calls += r.calls;
@@ -76,7 +77,7 @@ function verify_provided_module(merged: ast.Module, target: string): i32 {
 
 function provided_audit(): i32 {
   let names = irverifyprovided.provided_names();
-  let runtime = rtmodule.load("x86-64-linux", asmcore.task_runtime_roots());
+  let runtime = rtmodule.load(platforms.X86LinuxTarget, asmcore.task_runtime_roots());
   let runtime_names: string[] = [];
   for fd in runtime.funcs {
     runtime_names = runtime_names.append(fd.name);
@@ -110,7 +111,7 @@ struct View {
   refused: util.Diag[],
 }
 
-function per_module_view(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], parts: flatten.PerModule[], target: string): View {
+function per_module_view(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], parts: flatten.PerModule[], target: platforms.Target): View {
   let d = semlower.driven_units(modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, target, ""), target);
   let g = semlower.program(d);
   let raw: ast.Module[] = [];
@@ -124,10 +125,9 @@ function per_module_view(entry_path: string, entry: ast.Module, loaded: flatten.
   View { u: ircore.split_units(g, raw, entry_at), all_funcs: g.im.funcs, stab: g.stab, contracts: d.sub.contracts, rt: d.sub.rt_lower, refused: d.sub.refused }
 }
 
-function merged_program(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: string): ast.Module {
+function merged_program(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: platforms.Target): ast.Module {
   let merged = modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, target, "");
-  let md = platforms.for_target(target);
-  merged = constfold.fold_target_name(merged, md.environment, md.isa);
+  merged = constfold.fold_target_name(merged, target);
   constfold.prune_literal_branches(merged)
 }
 
@@ -150,9 +150,9 @@ function view_keys(v: View, cache_dir: string): ircore.UnitKeys {
   ircore.unit_keys(v.u, v.stab, v.contracts)
 }
 
-function emit_unit(v: View, idx: i32, is_entry: bool, ns: string, extra: string[], lo: i32, hi: i32, target: string): string {
+function emit_unit(v: View, idx: i32, is_entry: bool, ns: string, extra: string[], lo: i32, hi: i32, target: platforms.Target): string {
   ircore.refuse_claims(v.refused);
-  if target == "arm64-linux" {
+  if target == platforms.Arm64LinuxTarget {
     return asm_arm64_ir.emit_module_ir_unit_arm64_flat(v.u.mods[idx], is_entry, true, ns, extra, v.all_funcs, v.stab, lo, hi, v.u.caches[idx], v.u.physical[idx], v.rt, asmcore.env_switches());
   }
   asm_ir.emit_module_ir_unit_flat(v.u.mods[idx], is_entry, true, ns, extra, v.all_funcs, v.stab, lo, hi, v.u.caches[idx], v.u.physical[idx], v.rt, 0 as usize, asmcore.env_switches())
@@ -173,7 +173,7 @@ function unit_cache_file(cache_dir: string, parts: flatten.PerModule[], v: View,
   cache_dir + "/" + parts[midx].ns + shard_tag + "__" + util.hash_key(key) + ".s"
 }
 
-function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: flatten.PerModule[], midx: i32, needs: string[], target: string, cachefile: string): bool {
+function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: flatten.PerModule[], midx: i32, needs: string[], target: platforms.Target, cachefile: string): bool {
   let wlo = nth_field_i32(unit_spec, 1);
   let whi = nth_field_i32(unit_spec, 2);
   let is_entry = parts[midx].is_entry;
@@ -222,7 +222,7 @@ function emit_unit_to_file(out_dir: string, unit_spec: string, v: View, parts: f
   true
 }
 
-function spawn_batch(self_exe: string, entry_path: string, tmp: string, lo: i32, hi: i32, target: string, cache_dir: string): i32 {
+function spawn_batch(self_exe: string, entry_path: string, tmp: string, lo: i32, hi: i32, target: platforms.Target, cache_dir: string): i32 {
   let pid = process.fork();
   if pid < 0 {
     return -1;
@@ -231,7 +231,7 @@ function spawn_batch(self_exe: string, entry_path: string, tmp: string, lo: i32,
     let argv: string[] = [
       entry_path, "-per-module-emit-all", "-out-dir", tmp,
       "-unit-range", util.i32_to_string(lo) + ":" + util.i32_to_string(hi),
-      "-target", target,
+      "-target", platforms.name(target),
     ];
     if cache_dir.len() > 0 {
       argv = argv.append("-cache-dir");
@@ -243,7 +243,7 @@ function spawn_batch(self_exe: string, entry_path: string, tmp: string, lo: i32,
   process.wait_code(pid)
 }
 
-function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: string, func_budget: i32, batch: i32, self_exe: string, cache_dir: string): i32 {
+function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], target: platforms.Target, func_budget: i32, batch: i32, self_exe: string, cache_dir: string): i32 {
   if self_exe.len() == 0 {
     return 1;
   }
@@ -410,7 +410,7 @@ function emit_window_size(funcs: i32, bytes: i32, func_budget: i32): i32 {
   window
 }
 
-function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], pm_mode: string, pm_index: i32, pm_extra: string[], cache_dir: string, pm_lo: i32, pm_hi: i32, target: string, out_dir: string, func_budget: i32, unit_lo: i32, unit_hi: i32): i32 {
+function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.LoadedModule[], pm_mode: string, pm_index: i32, pm_extra: string[], cache_dir: string, pm_lo: i32, pm_hi: i32, target: platforms.Target, out_dir: string, func_budget: i32, unit_lo: i32, unit_hi: i32): i32 {
   let parts = flatten.bundle_per_module(entry, loaded, target);
   if pm_mode == "count" {
     print(util.i32_to_string(parts.len()) + "\n");
@@ -532,12 +532,11 @@ function run_per_module(entry_path: string, entry: ast.Module, loaded: flatten.L
   0
 }
 
-function fold_target_calls(entry: ast.Module, loaded: flatten.LoadedModule[], target: string): (ast.Module, flatten.LoadedModule[]) {
-  let d = platforms.for_target(target);
-  let e2 = constfold.fold_target_name(entry, d.environment, d.isa);
+function fold_target_calls(entry: ast.Module, loaded: flatten.LoadedModule[], target: platforms.Target): (ast.Module, flatten.LoadedModule[]) {
+  let e2 = constfold.fold_target_name(entry, target);
   let out: flatten.LoadedModule[] = [];
   for lm in loaded {
-    out = out.append(flatten.LoadedModule { name: lm.name, ident: lm.ident, mod: constfold.fold_target_name(lm.mod, d.environment, d.isa) });
+    out = out.append(flatten.LoadedModule { name: lm.name, ident: lm.ident, mod: constfold.fold_target_name(lm.mod, target) });
   }
   (e2, out)
 }
@@ -554,7 +553,7 @@ function main(): i32 {
   let cache_dir = "";
   let pm_lo = 0;
   let pm_hi: i32 = -1;
-  let target = "x86-64-linux";
+  let target_name = "x86-64-linux";
   let out_dir = "";
   let func_budget = 100;
   let unit_lo = 0;
@@ -616,7 +615,7 @@ function main(): i32 {
       cache_dir = a[ai + 1];
       ai += 1;
     } else if a[ai] == "-target" && ai + 1 < a.len() {
-      target = a[ai + 1];
+      target_name = a[ai + 1];
       ai += 1;
     } else if a[ai] == "-func-range" && ai + 1 < a.len() {
       let rng = a[ai + 1];
@@ -634,10 +633,9 @@ function main(): i32 {
     }
     ai += 1;
   }
-  if target != "x86-64-linux" && target != "arm64-linux" {
-    eprint("asm_modload_run: unknown -target: " + target + " (want x86-64-linux, arm64-linux)");
+  let Some(target) = rundriver.target("asm_modload_run", target_name, [platforms.X86LinuxTarget, platforms.Arm64LinuxTarget]) else {
     return 2;
-  }
+  };
   if paudit {
     return provided_audit();
   }
@@ -687,7 +685,7 @@ function main(): i32 {
           return 1;
         }
       }
-      if target == "arm64-linux" {
+      if target == platforms.Arm64LinuxTarget {
         let d64 = semlower.driven_shaken(merged_emitted(merged), target);
         write(asm_arm64_ir.emit_module_or_error_sub(d64.full, false, d64.sub, 0 as usize));
         return 0;

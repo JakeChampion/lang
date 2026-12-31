@@ -189,7 +189,7 @@ func TestStdErrnoTextMatches(t *testing.T) {
 
 func TestSelfHostUnknownPrefixMatches(t *testing.T) {
 	src := readSelfHost(t)
-	m := regexp.MustCompile(`(?s)pub function strerror_unknown_prefix\(t: string\): string \{.*?if t == "arm64-darwin" \{\s*return "([^"]*)";\s*\}\s*"([^"]*)"\n`).FindStringSubmatch(src)
+	m := regexp.MustCompile(`(?s)pub function strerror_unknown_prefix\(k: Kernel\): string \{.*?if k == Arm64DarwinKernel \{\s*return "([^"]*)";\s*\}\s*"([^"]*)"\n`).FindStringSubmatch(src)
 	if m == nil {
 		t.Fatalf("no strerror_unknown_prefix() found in %s — the extraction pattern has gone stale, which would make this test vacuous", selfHostSrc)
 	}

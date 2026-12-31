@@ -78,11 +78,11 @@ function references(body: irtables.LowerResult, names: util.NameIndex, labels: s
       continue;
     }
     m = mark(m, names.find(op.str));
-    if op.kind_tag == ir.K_CONST_STRUCT {
+    if op.kind_tag == ir.ConstStructKind {
       m = mark(m, names.find(ir.const_struct_fn_body(op.str)));
     }
     // Constants can nest function values. Dynamic dispatch stores several names.
-    if op.kind_tag == ir.K_CONST_STRUCT || op.kind_tag == ir.K_DYN_DISPATCH {
+    if op.kind_tag == ir.ConstStructKind || op.kind_tag == ir.DynDispatchKind {
       m = mark_contained(m, op.str, labels, heads);
     }
   }

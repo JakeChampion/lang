@@ -4,6 +4,7 @@
 
 import "./util";
 import "std/string";
+import "./cfikind";
 
 pub function escape(line: string, i: i32): (i32, i32) {
   let e = line[i + 1] as i32;
@@ -352,39 +353,39 @@ pub function cfi_directive(own s: CfiState, line: string, off: i32): CfiState {
   cfi_reg_directive(s, d, ops, rest, off)
 }
 
-pub function cfi_record(own s: CfiState, kind: i32, r: i32, n: i32, off: i32): CfiState {
-  if kind == 1 {
+pub function cfi_record(own s: CfiState, byte: i32, r: i32, n: i32, off: i32): CfiState {
+  let Some(kind) = cfikind.of_byte(byte) else {
+    return cfi_bad(s, "a cfi record of an unknown kind");
+  };
+  if kind == cfikind.StartProcCfi {
     return cfi_proc_directive(s, ".cfi_startproc", [], off);
   }
-  if kind == 2 {
+  if kind == cfikind.EndProcCfi {
     return cfi_proc_directive(s, ".cfi_endproc", [], off);
   }
   if !s.open {
     return cfi_bad(s, "a cfi record outside .cfi_startproc/.cfi_endproc");
   }
-  if kind == 3 {
+  if kind == cfikind.DefCfaOffsetCfi {
     return cfi_add_rule(s, off, cfi_uleb([cfi_op_def_cfa_offset()], n));
   }
-  if kind == 4 {
+  if kind == cfikind.DefCfaRegisterCfi {
     return cfi_add_rule(s, off, cfi_uleb([cfi_op_def_cfa_register()], r));
   }
-  if kind == 5 {
+  if kind == cfikind.DefCfaCfi {
     return cfi_add_rule(s, off, cfi_uleb(cfi_uleb([cfi_op_def_cfa()], r), n));
   }
-  if kind == 6 {
+  if kind == cfikind.OffsetCfi {
     let reg = cfi_reg_label(s.profile, r);
     return cfi_offset_rule(s, reg, r, n, off);
   }
-  if kind == 7 {
+  if kind == cfikind.RememberStateCfi {
     return cfi_add_rule(s, off, [cfi_op_remember_state()]);
   }
-  if kind == 8 {
+  if kind == cfikind.RestoreStateCfi {
     return cfi_add_rule(s, off, [cfi_op_restore_state()]);
   }
-  if kind == 9 {
-    return cfi_add_rule(s, off, [cfi_op_negate_ra_state()]);
-  }
-  cfi_bad(s, "a cfi record of an unknown kind")
+  cfi_add_rule(s, off, [cfi_op_negate_ra_state()])
 }
 
 function cfi_reg_label(p: CfiProfile, r: i32): string {

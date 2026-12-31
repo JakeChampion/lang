@@ -17,7 +17,7 @@ The listeners send each change to the live loop of the app with `android.tell`. 
 
 - `Ready` comes one time after `new`, when the engine can speak. A `say` before it speaks nothing.
 - `Done` comes when the engine spoke all the text of a `say`. It does not come after a `stop`, or after a newer `say`.
-- `Failed` has an `ERROR_` code of `TextToSpeech`. After `new`, it tells that the device has no engine that the app can use. After `say`, it tells that the engine did not speak the text.
+- `Failed` has a `Fault`, which tells the cause. `message` gives it in words. After `new`, it tells that the device has no engine that the app can use. After `say`, it tells that the engine did not speak the text.
 
 `say` speaks in the language of the device, or in the language of the last `set_language`. It stops the text of an earlier `say`. The engine takes 4000 characters at most in one call, so `say` sends a long text in pieces. `pieces` cuts the text at the end of a sentence where it can.
 
@@ -55,6 +55,7 @@ Give each `Posted` event to `event` one time.
 ```fern
 <<module introduction>>=
 // This module reads a text aloud with the TextToSpeech of Android.
+import "core/cmp";
 import "std/android";
 import "std/android/handler";
 import "std/android/voice/bindings";
@@ -69,28 +70,48 @@ The listeners send each change as a `Posted` event of the kind 98 or 99. The arg
 
 ```fern
 <<events>>=
-pub enum Change { Ready, Done, Failed(i32) }
+pub enum Change { Ready, Done, Failed(Fault) }
 
 const STARTED: i32 = 98;
 
 const ENDED: i32 = 99;
 
-// The ERROR_ codes of android.speech.tts.TextToSpeech.
-pub const ERROR: i32 = -1;
+// Why the engine failed: the ERROR_ codes of
+// android.speech.tts.TextToSpeech. `Unknown` is its ERROR, which gives no
+// cause. `Other` has a code that this module does not name.
+@derive(cmp.Eq)
+pub enum Fault { Unknown, Synthesis, Service, Output, Network, NetworkTimeout, InvalidRequest, NotInstalledYet, Other(i32) }
 
-pub const ERROR_SYNTHESIS: i32 = -3;
+const ERROR: i32 = -1;
 
-pub const ERROR_SERVICE: i32 = -4;
+function fault_of(code: i32): Fault {
+  match code {
+    ERROR => Unknown,
+    -3 => Synthesis,
+    -4 => Service,
+    -5 => Output,
+    -6 => Network,
+    -7 => NetworkTimeout,
+    -8 => InvalidRequest,
+    -9 => NotInstalledYet,
+    _ => Other(code),
+  }
+}
 
-pub const ERROR_OUTPUT: i32 = -5;
-
-pub const ERROR_NETWORK: i32 = -6;
-
-pub const ERROR_NETWORK_TIMEOUT: i32 = -7;
-
-pub const ERROR_INVALID_REQUEST: i32 = -8;
-
-pub const ERROR_NOT_INSTALLED_YET: i32 = -9;
+// The cause in words, for a log or for the person.
+pub function (f: Fault) message(): string {
+  match f {
+    Unknown => "no cause given",
+    Synthesis => "the engine cannot speak the text",
+    Service => "the speech service failed",
+    Output => "the audio output failed",
+    Network => "the network failed",
+    NetworkTimeout => "the network is too slow",
+    InvalidRequest => "the request is not valid",
+    NotInstalledYet => "the voice is not installed yet",
+    Other(code) => "error " + code.to_string(),
+  }
+}
 
 // The change of a Posted event of this module, or None for each other
 // event.
@@ -103,7 +124,7 @@ pub function event(e: android.Event): Option[Change] {
   }
   let code = arg as i32;
   if code != 0 {
-    return Some(Failed(code));
+    return Some(Failed(fault_of(code)));
   }
   Some(if kind == STARTED { Ready } else { Done })
 }
@@ -428,7 +449,7 @@ function last(e: jni.Env, id: usize): bool {
 
 ### `the listeners`
 
-The system calls `onInit` on the main thread, and the methods of `VoiceEnd` on a thread of the `TextToSpeech`. An error of a piece is `Failed`, and the engine speaks no more pieces of that text.
+The system calls `onInit` on the main thread, and the methods of `VoiceEnd` on a thread of the `TextToSpeech`. An error of a piece is `Failed`, and the engine speaks no more pieces of that text. The system calls `onError` with an error code. `UtteranceProgressListener` also has an abstract `onError` with no code, so the class declares both.
 
 ```fern
 <<the listeners>>=
@@ -455,5 +476,10 @@ pub function on_done(env: jni.Env, thiz: usize, id: usize): () {
 @jni("dev.fern.android.VoiceEnd", "void onError(java.lang.String)")
 pub function on_error(env: jni.Env, thiz: usize, id: usize): () {
   let sent = android.tell(env, ENDED, ERROR as usize);
+}
+
+@jni("dev.fern.android.VoiceEnd", "void onError(java.lang.String, int)")
+pub function on_error_code(env: jni.Env, thiz: usize, id: usize, code: i32): () {
+  let sent = android.tell(env, ENDED, code as usize);
 }
 ```

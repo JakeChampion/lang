@@ -160,7 +160,7 @@ func TestSelfHostSSALifetimeInvalidMetadata(t *testing.T) {
 		{"terminator", "let b = f.blocks[0]; b = ssa.SBlock { ...b, term: ssa.STerm { ...b.term, kind_tag: ssa.NoTerm } }; f = ssa.SFunc { ...f, blocks: f.blocks.with(0, b) };", "invalid terminator"},
 		{"negative-successor", "let b = f.blocks[0]; b = ssa.SBlock { ...b, term: ssa.STerm { ...b.term, target: 0 - 1 } }; f = ssa.SFunc { ...f, blocks: f.blocks.with(0, b) };", "negative successor"},
 		{"missing-successor", "let b = f.blocks[0]; b = ssa.SBlock { ...b, term: ssa.STerm { ...b.term, target: 999 } }; f = ssa.SFunc { ...f, blocks: f.blocks.with(0, b) };", "missing successor"},
-		{"phi-arity", "let b = f.blocks[0]; let ins = ssa.SInst { ...b.insts[2], kind_tag: 8 }; b = ssa.SBlock { ...b, insts: b.insts.with(2, ins) }; f = ssa.SFunc { ...f, blocks: f.blocks.with(0, b) };", "phi predecessor arity"},
+		{"phi-arity", "let b = f.blocks[0]; let ins = ssa.SInst { ...b.insts[2], kind_tag: ssa.PhiIns }; b = ssa.SBlock { ...b, insts: b.insts.with(2, ins) }; f = ssa.SFunc { ...f, blocks: f.blocks.with(0, b) };", "phi predecessor arity"},
 		{"operand-id", "let b = f.blocks[0]; let ins = ssa.SInst { ...b.insts[2], args: [f.nvals] }; b = ssa.SBlock { ...b, insts: b.insts.with(2, ins) }; f = ssa.SFunc { ...f, blocks: f.blocks.with(0, b) };", "operand value out of range"},
 		{"result-id", "let b = f.blocks[0]; let ins = ssa.SInst { ...b.insts[2], result: f.nvals }; b = ssa.SBlock { ...b, insts: b.insts.with(2, ins) }; f = ssa.SFunc { ...f, blocks: f.blocks.with(0, b) };", "result value out of range"},
 		{"return-id", "let b = f.blocks[2]; b = ssa.SBlock { ...b, term: ssa.STerm { ...b.term, value: f.nvals } }; f = ssa.SFunc { ...f, blocks: f.blocks.with(2, b) };", "return value out of range"},

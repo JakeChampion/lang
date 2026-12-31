@@ -1,5 +1,6 @@
 import "core/cmp";
 import "./typeinfo";
+import "./typeref";
 import "./util";
 import "std/string";
 
@@ -31,8 +32,6 @@ pub struct ExprBytes { value: u8[], line: i32, col: i32 }
 
 pub struct TypedBinding { name: string, ty: typeinfo.Type }
 
-pub const ORIGIN_BLOCK: string = "block";
-
 // The callees of a range `for` header. `$` is not an identifier character, so
 // no declaration takes these names.
 pub const RANGE_CALLEE: string = "__$range";
@@ -54,7 +53,7 @@ pub function range_call_name(iter: Expr): string {
   ""
 }
 
-pub struct ExprLambda { params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], origin: string, line: i32, col: i32, captures: TypedBinding[], captures_known: bool, ret_fn_ret: string, ret_fn_param_types: string[], once: bool }
+pub struct ExprLambda { params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], origin: LambdaOrigin, line: i32, col: i32, captures: TypedBinding[], captures_known: bool, ret_sig: Option[typeref.FnSig], once: bool }
 
 pub struct ExprTuple { elements: Expr[], line: i32, col: i32 }
 
@@ -62,7 +61,7 @@ pub struct ExprIndex { array: Expr, index: Expr, unchecked: bool, ty: string, li
 
 pub struct ExprSlice { array: Expr, start: Expr, end: Expr, ty: string, open_end: bool, open_start: bool, line: i32, col: i32 }
 
-pub struct ExprStructLit { type_name: string, field_names: string[], field_lines: i32[], field_cols: i32[], field_values: Expr[], has_base: bool, base: Expr, line: i32, col: i32, written: string, enum_owner: string }
+pub struct ExprStructLit { type_name: string, field_names: string[], field_lines: i32[], field_cols: i32[], field_values: Expr[], base: Option[Expr], line: i32, col: i32, written: string, enum_owner: string }
 
 // display marks a `to_string` callee that binds through `cmp.Display`: an
 // f-string part, or the argument of `print`, `write` or `eprint`.
@@ -114,10 +113,41 @@ pub enum Expr {
   ExprBytes(ExprBytes),
 }
 
-pub const ORIGIN_NESTED_FN: string = "nested_fn";
+// What the source has for a lambda. The parser makes a lambda for each block,
+// `if`, `match` and comprehension that gives a value.
+@derive(cmp.Eq)
+pub enum LambdaOrigin {
+  WrittenLambda,
+  NestedFnLambda,
+  BlockLambda,
+  MatchLambda,
+  IfLambda,
+  ArrayCompLambda,
+  MapCompLambda,
+  ScopedLambda,
+}
 
-// The origin of an `if` that the parser makes for the guard of a match arm.
-pub const ORIGIN_GUARD: string = "guard";
+// What the source has for an `if`. A GuardIf is the guard of a match arm. A
+// ValueIf is an `if` expression, and in a Dead one the named branches do not
+// complete.
+@derive(cmp.Eq)
+pub enum IfOrigin {
+  WrittenIf,
+  BlockIf,
+  UnsafeIf,
+  ChainAssignIf,
+  AssertIf,
+  TodoIf,
+  GuardIf,
+  ValueIf,
+  DeadThenIf,
+  DeadElseIf,
+  DeadBothIf,
+}
+
+// What the source has for a `match`. A ProbeMatch tests a nested pattern.
+@derive(cmp.Eq)
+pub enum MatchOrigin { WrittenMatch, IfLetMatch, LetElseMatch, ProbeMatch }
 
 // A literal class is a set of these bits. Each bit is a shape of literal tree.
 
@@ -593,7 +623,7 @@ pub function literal_is_i64(text: string): bool {
 
 pub function var_binds_itself(v: StmtVar): bool {
   if let ExprLambda(lm) = v.init {
-    return lm.origin == ORIGIN_NESTED_FN;
+    return lm.origin == NestedFnLambda;
   }
   false
 }
@@ -955,7 +985,7 @@ pub function destr_names(d: Destr): string[] {
 // position for each part of the type: a read before that position reads the
 // part as a literal. A part that is no literal has -1. One position stands
 // for each part. It is empty otherwise.
-pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, fn_ret: string, fn_param_types: string[], destr: Destr, is_const: bool, header: bool, lit_until: i64[] }
+pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, sig: Option[typeref.FnSig], destr: Destr, is_const: bool, header: bool, lit_until: i64[] }
 
 pub function destructures(v: StmtVar): bool {
   v.destr.binds.len() > 0
@@ -1036,27 +1066,43 @@ pub struct StmtReturn { value: Expr, line: i32, col: i32 }
 pub struct StmtExpr { value: Expr, line: i32, op: Operator }
 
 // arms_open is the line of the brace that opens the arms of a value match.
-pub struct MatchSugar { scrut: Expr, tup: TupArm[], strct: StructArm[], lits: LitArm[], arms: MatchArm[], line: i32, col: i32, origin: string, else_chained: bool, arms_open: i32 }
+pub struct MatchSugar { scrut: Expr, tup: TupArm[], strct: StructArm[], lits: LitArm[], arms: MatchArm[], line: i32, col: i32, origin: MatchOrigin, else_chained: bool, arms_open: i32 }
 
 // kw_line and kw_col are the position of the `if` keyword of an if chain. line
 // is the statement line, and is 0 for an `if` in value position.
-pub struct StmtIf { cond: Expr, then_body: Stmt[], else_body: Stmt[], line: i32, kw_line: i32, kw_col: i32, else_chained: bool, sugar: MatchSugar, origin: string }
+pub struct StmtIf { cond: Expr, then_body: Stmt[], else_body: Stmt[], line: i32, kw_line: i32, kw_col: i32, else_chained: bool, sugar: MatchSugar, origin: IfOrigin }
 
 pub struct StmtWhile { cond: Expr, body: Stmt[], label: string, line: i32, is_loop: bool }
 
 // `op` is the operator of a compound assignment as written, `+` for `x += e`, and empty for `=`.
 pub struct StmtAssign { target: string, value: Expr, line: i32, col: i32, target_line: i32, target_col: i32, op: Operator }
 
-pub struct PatVariant { type_name: string, binding: string, extra_bindings: string[], nested: Pattern[], at_binding: string, field_names: string[], lit_cond: Expr, has_lit_cond: bool, tup_kinds: i32[], tup_binds: string[], tup_lits: Expr[], tup_pats: Pattern[], record_syntax: bool, rest_written: bool, bare_name: bool, scalar_binding: bool, scalar_cells: string[] }
+pub struct PatVariant { type_name: string, binding: string, extra_bindings: string[], nested: Pattern[], at_binding: string, field_names: string[], lit_cond: Option[Expr], elems: PatElem[], record_syntax: bool, rest_written: bool, bare_name: bool, scalar_binding: bool, scalar_cells: string[] }
 
-pub struct PatLiteral { lit: Expr, range_hi: Expr, has_range: bool, range_inclusive: bool, at_binding: string, scalar_cells: string[] }
+// The upper bound of a range pattern.
+pub struct RangeEnd { hi: Expr, inclusive: bool }
+
+pub struct PatLiteral { lit: Expr, range: Option[RangeEnd], at_binding: string, scalar_cells: string[] }
 
 pub enum Pattern { PatVariant(PatVariant), PatWildcard, PatLiteral(PatLiteral) }
 
-pub struct MatchArm { pattern: Pattern, body: Stmt[], line: i32, col: i32, guard: Expr, has_guard: bool, alt_cont: bool }
+// An element of a tuple pattern. A PatternElem is never a tuple pattern.
+pub enum PatElem {
+  NameElem(string),
+  DiscardElem,
+  LiteralElem(Expr),
+  PatternElem(Pattern),
+  TupleElem(PatElem[]),
+}
+
+// What a field of a struct pattern must match. The arm holds the name that the
+// field binds.
+pub enum FieldTest { NoTest, LiteralTest(Expr), PatternTest(Pattern) }
+
+pub struct MatchArm { pattern: Pattern, body: Stmt[], line: i32, col: i32, guard: Option[Expr], alt_cont: bool }
 
 // arms_open is the line of the brace that opens the arms of a value match.
-pub struct StmtMatch { scrutinee: Expr, arms: MatchArm[], line: i32, col: i32, origin: string, sugar: MatchArm[], else_chained: bool, arms_open: i32 }
+pub struct StmtMatch { scrutinee: Expr, arms: MatchArm[], line: i32, col: i32, origin: MatchOrigin, sugar: MatchArm[], else_chained: bool, arms_open: i32 }
 
 // A parsed for loop shares the declaration counter with ordinary let declarations.
 // A generated loop has ID zero.
@@ -1085,13 +1131,13 @@ pub enum Stmt {
   StmtDefer(StmtDefer),
 }
 
-pub struct ParamDecl { name: string, type_name: string, own: bool, recv: bool, send: bool, has_default: bool, default_value: Expr, fn_ret: string, fn_param_types: string[], line: i32, col: i32 }
+pub struct ParamDecl { name: string, type_name: string, own: bool, recv: bool, send: bool, default_value: Option[Expr], sig: Option[typeref.FnSig], line: i32, col: i32 }
 
-pub struct LitArm { is_wild: bool, lit: Expr, guard: Expr, has_guard: bool, body: Stmt[], line: i32, col: i32, range_hi: Expr, has_range: bool, range_inclusive: bool, alt_cont: bool, at_binding: string }
+pub struct LitArm { is_wild: bool, lit: Expr, guard: Option[Expr], body: Stmt[], line: i32, col: i32, range: Option[RangeEnd], alt_cont: bool, at_binding: string }
 
-pub struct TupArm { is_wild: bool, elem_kinds: i32[], binds: string[], lits: Expr[], elem_pats: Pattern[], at_binding: string, guard: Expr, has_guard: bool, body: Stmt[], line: i32, col: i32, alt_cont: bool }
+pub struct TupArm { is_wild: bool, elems: PatElem[], at_binding: string, guard: Option[Expr], body: Stmt[], line: i32, col: i32, alt_cont: bool }
 
-pub struct StructArm { is_wild: bool, type_name: string, binds: string[], fields: string[], field_kinds: i32[], field_lits: Expr[], field_pats: Pattern[], at_binding: string, rest_written: bool, guard: Expr, has_guard: bool, body: Stmt[], line: i32, col: i32 }
+pub struct StructArm { is_wild: bool, type_name: string, binds: string[], fields: string[], tests: FieldTest[], at_binding: string, rest_written: bool, guard: Option[Expr], body: Stmt[], line: i32, col: i32 }
 
 pub function operator_method(op: Operator): string {
   match op {
@@ -1133,9 +1179,9 @@ pub function plain_import(): ImportForm {
 
 // `instance` marks a function that the checker made from a generic function
 // for one set of type arguments.
-pub struct FuncDecl { stdlib: string, no_inline: bool, always_inline: bool, name: string, receiver_name: string, receiver_type: string, receiver_own: bool, receiver_line: i32, receiver_col: i32, type_params: string[], params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], line: i32, col: i32, import_iface: string, import_wit: string, import_form: ImportForm, all_type_params: string[], bound_traits: string[], bound_modules: string[], fip: bool, fbip: bool, fip_allowance: i32, async: bool, is_const: bool, is_pub: bool, is_package: bool, ret_fn_ret: string, ret_fn_param_types: string[], module: string, impl_trait: string, dyn_traits: string[], streams: i32[], is_unsafe: bool, instance: bool }
+pub struct FuncDecl { stdlib: string, no_inline: bool, always_inline: bool, name: string, receiver_name: string, receiver_type: string, receiver_own: bool, receiver_line: i32, receiver_col: i32, type_params: string[], params: ParamDecl[], ret_own: bool, ret_type: string, body: Stmt[], line: i32, col: i32, import_iface: string, import_wit: string, import_form: ImportForm, all_type_params: string[], bound_traits: string[], bound_modules: string[], fip: bool, fbip: bool, fip_allowance: i32, async: bool, is_const: bool, is_pub: bool, is_package: bool, ret_sig: Option[typeref.FnSig], module: string, impl_trait: string, dyn_traits: string[], streams: i32[], is_unsafe: bool, instance: bool }
 
-pub struct StructFieldDecl { name: string, type_name: string, fn_ret: string, fn_param_types: string[], line: i32, col: i32 }
+pub struct StructFieldDecl { name: string, type_name: string, sig: Option[typeref.FnSig], line: i32, col: i32 }
 
 pub struct StructDecl { name: string, fields: StructFieldDecl[], type_params: string[], const_params: string[], derives: string[], line: i32, col: i32, enum_owner: string, must_consume: bool, secret: bool, value_type: bool, variant_field_names: string[], is_pub: bool, is_package: bool, opaque: bool, module: string }
 
@@ -1191,28 +1237,6 @@ pub function is_record_pattern(pv: PatVariant): bool {
   pv.record_syntax
 }
 
-pub const ORIGIN_ASSERT: string = "assert";
-
-pub const ORIGIN_TODO: string = "todo";
-
-pub const ORIGIN_MATCH_EXPR: string = "match_expr";
-
-pub const ORIGIN_PATTERN_PROBE: string = "pattern_probe";
-
-pub const ORIGIN_IF_EXPR: string = "if_expr";
-
-pub const ORIGIN_IF_DEAD_THEN: string = "if_expr_dead_then";
-
-pub const ORIGIN_IF_DEAD_ELSE: string = "if_expr_dead_else";
-
-pub const ORIGIN_IF_DEAD_BOTH: string = "if_expr_dead_both";
-
-pub const ORIGIN_ARR_COMP: string = "arr_comp";
-
-pub const ORIGIN_MAP_COMP: string = "map_comp";
-
-pub const ORIGIN_IIFE_SCOPED: string = "iife_scoped";
-
 pub function is_value_block(c: ExprCall): bool {
   if c.args.len() != 0 {
     return false;
@@ -1230,23 +1254,11 @@ pub function is_value_block(c: ExprCall): bool {
   }
 }
 
-pub function is_value_block_origin(origin: string): bool {
-  if origin == ORIGIN_BLOCK {
-    return true;
+pub function is_value_block_origin(origin: LambdaOrigin): bool {
+  match origin {
+    BlockLambda | MatchLambda | IfLambda | ArrayCompLambda | MapCompLambda => true,
+    WrittenLambda | NestedFnLambda | ScopedLambda => false,
   }
-  if origin == ORIGIN_MATCH_EXPR {
-    return true;
-  }
-  if origin == ORIGIN_IF_EXPR {
-    return true;
-  }
-  if origin == ORIGIN_ARR_COMP {
-    return true;
-  }
-  if origin == ORIGIN_MAP_COMP {
-    return true;
-  }
-  false
 }
 
 pub function dl_vb_rebuild(c: ExprCall, body: Stmt[]): Expr {

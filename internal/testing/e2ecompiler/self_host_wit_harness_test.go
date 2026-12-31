@@ -25,8 +25,13 @@ func witPubNames(t *testing.T, module string) []string {
 		t.Fatal(err)
 	}
 	var names []string
-	for _, m := range regexp.MustCompile(`(?m)^pub (?:function|struct) (\w+)`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`(?m)^pub (?:function|struct|enum) (\w+)`).FindAllStringSubmatch(string(src), -1) {
 		names = append(names, m[1])
+	}
+	for _, m := range regexp.MustCompile(`(?ms)^pub enum \w+ \{(.*?)^\}`).FindAllStringSubmatch(string(src), -1) {
+		for _, v := range regexp.MustCompile(`(?m)^\s+([A-Z]\w*)`).FindAllStringSubmatch(m[1], -1) {
+			names = append(names, v[1])
+		}
 	}
 	return names
 }

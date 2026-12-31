@@ -215,13 +215,14 @@ func TestSelfHostVerdictBoolean(t *testing.T) {
 	const src = `import "../ast";
 import "./rundriver";
 import "../semlower";
+import "../platforms";
 function main(): i32 {
   let mod: ast.Module = rundriver.parse_stdin("verdict_boolean");
-  for target in ["x86-64-linux", "arm64-linux", "arm64-darwin", "wasm32-wasi"] {
+  for target in [platforms.X86LinuxTarget, platforms.Arm64LinuxTarget, platforms.Arm64DarwinTarget, platforms.Wasm32WasiTarget] {
     let detailed: semlower.Verdict = semlower.verdict(mod, target);
     let ok: bool = semlower.verdict_ok(mod, target);
     if (ok != detailed.ok) {
-      eprint(target + ": verdict mismatch\n" + semlower.verdict_text(detailed));
+      eprint(platforms.name(target) + ": verdict mismatch\n" + semlower.verdict_text(detailed));
       return 1;
     }
     if (ok) { write("ir\n"); } else { write("refused\n"); }

@@ -4,8 +4,8 @@ import "../ssa";
 import "../ssafixed";
 import "../util";
 
-function inst(kind: i32, v: i32, args: i32[]): ssa.SInst {
-  ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: v, args: args, imm: 7, str: "clz", counted: false }
+function inst(kind: ssa.InstKind, v: i32, args: i32[]): ssa.SInst {
+  ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: v, args: args, imm: 7, str: "clz", counted: false }
 }
 
 function probe(reads: i32): ssa.Alloc {
@@ -13,16 +13,16 @@ function probe(reads: i32): ssa.Alloc {
 }
 
 function probe_func(reads: i32, rhs: bool): ssa.SFunc {
-  let ops: ssa.SInst[] = [inst(ssa.CONST_INT, 0, []), inst(ssa.CONST_INT, 1, []), inst(ssa.CONST_INT, 2, []), inst(ssa.CONST_INT, 3, []), inst(ssa.UNARY, 4, [1])];
+  let ops: ssa.SInst[] = [inst(ssa.ConstIntIns, 0, []), inst(ssa.ConstIntIns, 1, []), inst(ssa.ConstIntIns, 2, []), inst(ssa.ConstIntIns, 3, []), inst(ssa.UnaryIns, 4, [1])];
   for i in 5..100 {
     if i < 5 + reads {
       if rhs {
-        ops = ops.append(ssa.binary_inst(i, [2, 0], 0, ir.K_ADD));
+        ops = ops.append(ssa.binary_inst(i, [2, 0], 0, ir.AddKind));
       } else {
-        ops = ops.append(inst(ssa.UNARY, i, [0]));
+        ops = ops.append(inst(ssa.UnaryIns, i, [0]));
       }
     } else {
-      ops = ops.append(inst(ssa.CONST_INT, i, []));
+      ops = ops.append(inst(ssa.ConstIntIns, i, []));
     }
   }
   ssa.SFunc { name: "spill", nparams: 0, nvals: 100, entry: 0, takes_env: false, blocks: [ssa.SBlock { id: 0, insts: ops, preds: [], term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } }] }
@@ -46,7 +46,7 @@ function compare_cost(regs: i32[]): i32 {
   let term = ssa.STerm { kind_tag: ssa.BrIfTerm, cond: 2, target: 0, t: 1, f: 2, value: -1, targets: [] };
   let ret = ssa.STerm { ...term, kind_tag: ssa.RetTerm, value: -1 };
   let end = ssa.SBlock { id: 1, insts: [], preds: [0], term: ret };
-  let entry = ssa.SBlock { id: 0, insts: [ssa.binary_inst(2, [0, 1], 0, ir.K_LT_S)], preds: [], term: term };
+  let entry = ssa.SBlock { id: 0, insts: [ssa.binary_inst(2, [0, 1], 0, ir.LtSKind)], preds: [], term: term };
   let f = ssa.SFunc { name: "cmp", nparams: 2, nvals: 3, entry: 0, takes_env: false, blocks: [entry, end, ssa.SBlock { ...end, id: 2 }] };
   ssa.spill_cost(f, regs, ssa.SpillCosts { fold_alu_rhs: true, two_address: true, spilled: ssa.slotted_values(regs), stack_params: -1 })
 }
@@ -59,11 +59,11 @@ function ret_of(v: i32): ssa.STerm {
 // by one plain read. With one register, the factor takes the slot when the
 // reads of a product cost nothing.
 function factor_probe(fold: bool): ssa.Alloc {
-  let ops: ssa.SInst[] = [inst(ssa.CONST_INT, 0, []), inst(ssa.CONST_INT, 1, []), inst(ssa.UNARY, 2, [1])];
+  let ops: ssa.SInst[] = [inst(ssa.ConstIntIns, 0, []), inst(ssa.ConstIntIns, 1, []), inst(ssa.UnaryIns, 2, [1])];
   for i in 0..4 {
-    ops = ops.append(ssa.binary_inst(3 + 2 * i, [0, 0], 64, ir.K_MUL)).append(ssa.binary_inst(4 + 2 * i, [0, 0], 64, ir.K_MULHI_U));
+    ops = ops.append(ssa.binary_inst(3 + 2 * i, [0, 0], 64, ir.MulKind)).append(ssa.binary_inst(4 + 2 * i, [0, 0], 64, ir.MulhiUKind));
   }
-  ops = ops.append(inst(ssa.UNARY, 11, [1])).append(inst(ssa.UNARY, 12, [0]));
+  ops = ops.append(inst(ssa.UnaryIns, 11, [1])).append(inst(ssa.UnaryIns, 12, [0]));
   let f = ssa.SFunc { name: "factor", nparams: 0, nvals: 13, entry: 0, takes_env: false, blocks: [ssa.SBlock { id: 0, insts: ops, preds: [], term: ret_of(12) }] };
   let no_home: bool[] = [false, false];
   for i in 2..13 {
@@ -75,7 +75,7 @@ function factor_probe(fold: bool): ssa.Alloc {
 // Parameter 1 is read once, as the right operand of an add. When it arrives
 // on the stack, it keeps no register and takes the last slot.
 function stack_probe(stack_params: i32): ssa.Alloc {
-  let ops: ssa.SInst[] = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 1, args: [], imm: 1, str: "", counted: false }, inst(ssa.UNARY, 2, [0]), inst(ssa.UNARY, 3, [0]), ssa.binary_inst(4, [0, 1], 0, ir.K_ADD), ssa.binary_inst(5, [4, 2], 0, ir.K_MUL), ssa.binary_inst(6, [5, 3], 0, ir.K_MUL)];
+  let ops: ssa.SInst[] = [ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ParamIns, result: 0, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ParamIns, result: 1, args: [], imm: 1, str: "", counted: false }, inst(ssa.UnaryIns, 2, [0]), inst(ssa.UnaryIns, 3, [0]), ssa.binary_inst(4, [0, 1], 0, ir.AddKind), ssa.binary_inst(5, [4, 2], 0, ir.MulKind), ssa.binary_inst(6, [5, 3], 0, ir.MulKind)];
   let f = ssa.SFunc { name: "stack", nparams: 2, nvals: 7, entry: 0, takes_env: false, blocks: [ssa.SBlock { id: 0, insts: ops, preds: [], term: ret_of(6) }] };
   ssa.regalloc_linear_fixed_costs(f, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: true, two_address: false, spilled: [], stack_params: stack_params })
 }
@@ -83,10 +83,10 @@ function stack_probe(stack_params: i32): ssa.Alloc {
 // A loop with an arm that some turns go around. The arm reads value 0 three
 // times, and each turn reads value 1 two times.
 function arm_func(): ssa.SFunc {
-  let entry = ssa.SBlock { id: 0, insts: [inst(ssa.CONST_INT, 0, []), inst(ssa.CONST_INT, 1, []), inst(ssa.CONST_INT, 2, [])], preds: [], term: ssa.t_br(1) };
+  let entry = ssa.SBlock { id: 0, insts: [inst(ssa.ConstIntIns, 0, []), inst(ssa.ConstIntIns, 1, []), inst(ssa.ConstIntIns, 2, [])], preds: [], term: ssa.t_br(1) };
   let head = ssa.SBlock { id: 1, insts: [], preds: [0, 3], term: ssa.t_brif(2, 2, 3) };
-  let arm = ssa.SBlock { id: 2, insts: [inst(ssa.UNARY, 3, [0]), inst(ssa.UNARY, 4, [0]), inst(ssa.UNARY, 5, [0])], preds: [1], term: ssa.t_br(3) };
-  let latch = ssa.SBlock { id: 3, insts: [inst(ssa.UNARY, 6, [1]), inst(ssa.UNARY, 7, [1])], preds: [1, 2], term: ssa.t_brif(2, 1, 4) };
+  let arm = ssa.SBlock { id: 2, insts: [inst(ssa.UnaryIns, 3, [0]), inst(ssa.UnaryIns, 4, [0]), inst(ssa.UnaryIns, 5, [0])], preds: [1], term: ssa.t_br(3) };
+  let latch = ssa.SBlock { id: 3, insts: [inst(ssa.UnaryIns, 6, [1]), inst(ssa.UnaryIns, 7, [1])], preds: [1, 2], term: ssa.t_brif(2, 1, 4) };
   let end = ssa.SBlock { id: 4, insts: [], preds: [3], term: ssa.t_ret(2) };
   ssa.SFunc { name: "arm", nparams: 0, nvals: 8, entry: 0, takes_env: false, blocks: [entry, head, arm, latch, end] }
 }

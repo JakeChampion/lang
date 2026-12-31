@@ -3,6 +3,7 @@ import "./ssaproofnames" as names;
 import "std/string";
 import "./ssacredithelper" as helper;
 import "./ssaruntimeuniqueflow" as flow;
+import "./platforms";
 
 function verdict(ok: bool, message: string): helper.Proof {
   helper.Proof { ok: ok, function_name: "__fn___fern_rc_is_unique", message: message }
@@ -83,17 +84,17 @@ function program(all: names.Names, code: string[], arm: bool): Program {
       if line != name + ":" || !line.starts_with(".L") || names.unique_position(all, name) < 0 {
         return Program { ops: [], error: "ambiguous uniqueness branch label" };
       }
-      ops = ops.append(flow.Op { kind: 30, target: -1 });
+      ops = ops.append(flow.Op { kind: flow.RoutineLabel, target: -1 });
     } else {
       let decoded = flow.decode(line, arm);
       let target = -1;
-      if decoded.kind >= 20 {
+      if flow.is_branch(decoded.kind) {
         target = names.unique_position(local, decoded.target);
         if target < 0 || !decoded.target.starts_with(".L") {
           return Program { ops: [], error: "missing or ambiguous uniqueness branch target" };
         }
       }
-      if decoded.kind < 1 {
+      if decoded.kind == flow.UnreadRoutine {
         return Program { ops: [], error: "unsupported uniqueness instruction" };
       }
       ops = ops.append(flow.Op { kind: decoded.kind, target: target });
@@ -102,8 +103,8 @@ function program(all: names.Names, code: string[], arm: bool): Program {
   Program { ops: ops, error: "" }
 }
 
-pub function check(text: string, architecture: string): helper.Proof {
-  if architecture != "x86-64" && architecture != "arm64" {
+pub function check(text: string, architecture: platforms.Isa): helper.Proof {
+  if architecture != platforms.X86Isa && architecture != platforms.Arm64Isa {
     return verdict(false, "unsupported uniqueness architecture");
   }
   let all = lines(text);
@@ -115,11 +116,11 @@ pub function check(text: string, architecture: string): helper.Proof {
   if all[start] != "__fn___fern_rc_is_unique:" {
     return verdict(false, "unsupported uniqueness entry definition");
   }
-  let p = program(ix, body(all, start), architecture == "arm64");
+  let p = program(ix, body(all, start), architecture == platforms.Arm64Isa);
   if p.error != "" {
     return verdict(false, p.error);
   }
-  paths(p.ops, architecture == "arm64")
+  paths(p.ops, architecture == platforms.Arm64Isa)
 }
 
 function paths(ops: flow.Op[], arm: bool): helper.Proof {

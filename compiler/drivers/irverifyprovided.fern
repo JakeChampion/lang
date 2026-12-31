@@ -102,7 +102,7 @@ pub struct ProvidedResult { problems: irverify.Problem[], calls: i32 }
 pub function verify_provided_fn(fn_name: string, ops: ir.Op[], declared: irverify.NameIndex): ProvidedResult {
   let out: irverify.Problem[] = [];
   let calls = 0;
-  let k_calld = ir.kind_id("call_direct");
+  let k_calld = ir.CallDirectKind;
   for i in 0..ops.len() {
     if ops[i].kind_tag == k_calld && ops[i].str.len() > 0 {
       calls += 1;

@@ -13,16 +13,17 @@ import "./irtables";
 import "./ircore";
 import "./lexer";
 import "./parser";
-import "./semlower";
+import "./semlower"; import "./platforms";
 import "./asmcore";
 import "./asm_ir";
 import "./asm_arm64_ir";
 import "./wasm_ir";
+import "./wasmframing";
 
 // The error exit releases the units the frame holds first: the compile
 // runs the emitted-RC certifier, and a path that leaks is a finding.
 function check(own ops: ir.Op[], expected: i32, error: i32, held: i32): ir.Op[] {
-  ops = ops.append(ir.op_const_i32(expected)).append(ir.op_bin("ne", 0, false)).append(ir.op_if(0));
+  ops = ops.append(ir.op_const_i32(expected)).append(ir.op_bin(ir.NeKind, 0, false)).append(ir.op_if(0));
   let i: i32 = 0;
   while (i < held) {
     ops = ops.append(ir.op_load_local(0)).append(ir.op_call_direct("__fern_rc_dec", 1)).append(ir.op_drop());
@@ -55,8 +56,9 @@ function main(): i32 {
   main = main.append(ir.op_load_local(0)).append(ir.op_call_direct("__fern_rc_dec", 1)).append(ir.op_drop());
   main = main.append(ir.op_call_direct("__fern_rc_underflow_get", 0)).append(ir.op_return());
   let mod = parser.parse_module(lexer.tokenize("@noinline function probe(p: usize): i32 { return 0; } function main(): i32 { return probe(0 as usize); }"));
-  let d = semlower.driven(mod, av[1]);
-  let g = if (av[1] == "wasm32-wasi") {
+  let Some(target) = platforms.named(av[1]) else { return 2; };
+  let d = semlower.driven(mod, target);
+  let g = if (target == platforms.Wasm32WasiTarget) {
     let wm = ircore.with_records(wasm_ir.route_normalized(d.full), d.sub);
     let l = match (ircore.gate(wm, d.sub)) { Some(g) => g, None => { return 3; } };
     ircore.Gated { im: wm, stab: irtables.struct_tab(wm.structs, wm.enums), cache: l.cache, physical: l.physical }
@@ -74,15 +76,15 @@ function main(): i32 {
     cache = cache.append(out);
     i = i + 1;
   }
-  if (av[1] == "x86-64-linux") {
+  if (target == platforms.X86LinuxTarget) {
     print(asm_ir.emit_module_ir_unit_flat(g.im, true, false, "", [], g.im.funcs, g.stab, 0, 0 - 1, cache, g.physical, d.sub.rt_lower, 0 as usize, asmcore.env_switches()));
-  } else if (av[1] == "arm64-linux") {
+  } else if (target == platforms.Arm64LinuxTarget) {
     let state = asmcore.new_state();
     state = asmcore.EmitState { ...state, struct_decls: g.stab, funcs: g.im.funcs, rt_lower: d.sub.rt_lower };
     state = asm_arm64_ir.emit_body(g.im, state, false, cache, g.physical);
     state = asm_arm64_ir.emit_ir_runtime(state, false);
     print(state.take_text());
-  } else { print(wasm_ir.emit_ir_module_mode(g.im, cache, 0, asmcore.env_switches(), g.physical, d.sub.rt_lower)); }
+  } else { print(wasm_ir.emit_ir_module_mode(g.im, cache, wasmframing.CoreFraming, asmcore.env_switches(), g.physical, d.sub.rt_lower)); }
   return 0;
 }
 `

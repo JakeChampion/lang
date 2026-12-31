@@ -21,7 +21,7 @@ pub function writers(funcs: ssasem.Func[], names: string[], usable: bool[]): Wri
     let writes = !usable[i];
     for b in f.graph.blocks {
       for ins in b.insts {
-        let callee = if ins.kind_tag == ssasem.call() { rows.find(ins.str) } else { -1 };
+        let callee = if ins.kind_tag == ssa.CallSem { rows.find(ins.str) } else { -1 };
         if callee >= 0 {
           callers = callers.with(callee, callers[callee].append(i));
         } else {
@@ -35,7 +35,7 @@ pub function writers(funcs: ssasem.Func[], names: string[], usable: bool[]): Wri
 }
 
 pub function (w: Writers) write(f: ssasem.Func, ins: ssa.SInst): bool {
-  if ins.kind_tag == ssasem.call() {
+  if ins.kind_tag == ssa.CallSem {
     let callee = w.rows.find(ins.str);
     if callee >= 0 {
       return w.writes[callee];
@@ -48,10 +48,10 @@ pub function (w: Writers) write(f: ssasem.Func, ins: ssa.SInst): bool {
 // call of a function value can reach each function, and a builtin that takes a
 // function value can call it.
 function unnamed_write(f: ssasem.Func, ins: ssa.SInst): bool {
-  if ins.kind_tag == ssasem.call_value() {
+  if ins.kind_tag == ssa.CallValueSem {
     return true;
   }
-  if ins.kind_tag != ssasem.call() {
+  if ins.kind_tag != ssa.CallSem {
     return false;
   }
   if ssasem.is_dyn_call(ins.str) || writing_builtin(ins.str) {

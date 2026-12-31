@@ -841,7 +841,7 @@ function (d: Document) indirect_in_file(offset: i32, number: i32): (Option[Indir
       if found.number != number {
         return (None, span(offset, found.reached));
       }
-      return (Some(if d.crypt.strings == CLEAR { found } else { d.crypt.cleared(found) }), span(offset, found.reached));
+      return (Some(if d.crypt.strings == Clear { found } else { d.crypt.cleared(found) }), span(offset, found.reached));
     },
     Err(e) => {
       // A header that is not correct can have two numbers.
@@ -1756,10 +1756,10 @@ function (d: Document) decoded(dict: [pdf.Entry], input: [u8], from: i32, limit:
 // file is encrypted.
 function (d: Document) deciphered_stream(number: i32, generation: i32, dict: [pdf.Entry], from: i32, to: i32, limit: i32, images: bool): (Result[Data, ReadError], i64) {
   let cipher = d.stream_cipher(dict);
-  if cipher == CLEAR {
+  if cipher == Clear {
     return d.decoded(dict, d.bytes[from:to], from, limit, images);
   }
-  if cipher == UNKNOWN {
+  if cipher == UnknownCipher {
     return (Err(bad(from, "the stream has an encryption that the module does not read")), 0i64);
   }
   let key = d.crypt.object_key(cipher, number, generation);
@@ -1843,18 +1843,11 @@ The cipher of the strings and the cipher of the streams are RC4, or AES in the C
 
 ```fern
 <<encryption>>=
-// The ciphers of the strings and of the streams of a file. `AES` has a key
-// for each object, and `AES_FILE` has the key of the file for each object.
-const CLEAR: i32 = 0;
-
-const RC4: i32 = 1;
-
-const AES: i32 = 2;
-
-const AES_FILE: i32 = 3;
-
-// A crypt filter that the module does not read.
-const UNKNOWN: i32 = -1;
+// The ciphers of the strings and of the streams of a file. `Aes` has a key
+// for each object, and `AesFile` has the key of the file for each object.
+// The module does not read a crypt filter with `UnknownCipher`.
+@derive(cmp.Eq)
+enum Cipher { Clear, Rc4, Aes, AesFile, UnknownCipher }
 
 // How a file is encrypted. `key` is the key of the file, and it is empty
 // for a file with no encryption. `strings` and `streams` are the ciphers.
@@ -1862,11 +1855,11 @@ const UNKNOWN: i32 = -1;
 // of each: a file has them from the algorithm 4. `metadata` is false when
 // the metadata streams are not encrypted. `dictionary` is the number of
 // the object of the encryption dictionary, or 0.
-struct Crypt { key: u8[], strings: i32, streams: i32, filters: bool, names: string[], ciphers: i32[], metadata: bool, dictionary: i32, permissions: i32 }
+struct Crypt { key: u8[], strings: Cipher, streams: Cipher, filters: bool, names: string[], ciphers: Cipher[], metadata: bool, dictionary: i32, permissions: i32 }
 
 // The values of a file with no encryption.
 function clear(): Crypt {
-  Crypt { key: [], strings: CLEAR, streams: CLEAR, filters: false, names: [], ciphers: [], metadata: true, dictionary: 0, permissions: -1 }
+  Crypt { key: [], strings: Clear, streams: Clear, filters: false, names: [], ciphers: [], metadata: true, dictionary: 0, permissions: -1 }
 }
 
 // The values of the encryption dictionary that the key comes from.
@@ -2118,24 +2111,21 @@ function (d: Document) first_id(): u8[] {
 }
 
 // The cipher of the crypt filter method `method`.
-function cipher_of(method: string): i32 {
-  if method == "V2" {
-    return RC4;
+function cipher_of(method: string): Cipher {
+  match method {
+    "V2" => Rc4,
+    "AESV2" => Aes,
+    "AESV3" => AesFile,
+    "None" | "" => Clear,
+    _ => UnknownCipher,
   }
-  if method == "AESV2" {
-    return AES;
-  }
-  if method == "AESV3" {
-    return AES_FILE;
-  }
-  if method == "None" || method == "" { CLEAR } else { UNKNOWN }
 }
 
 // The names of the crypt filters of the encryption dictionary `e`, and
 // the cipher of each.
-function (d: Document) crypt_filters(e: pdf.Object): (string[], i32[]) {
+function (d: Document) crypt_filters(e: pdf.Object): (string[], Cipher[]) {
   let names: string[] = [];
-  let ciphers: i32[] = [];
+  let ciphers: Cipher[] = [];
   if let pdf.Dict(entries) = d.get(e, "CF") {
     for f in entries[0:entries.len().min(NAMED_FILTERS)] {
       names = names.append(f.key);
@@ -2149,14 +2139,14 @@ function (d: Document) crypt_filters(e: pdf.Object): (string[], i32[]) {
 const NAMED_FILTERS: i32 = 16;
 
 // The cipher of the crypt filter with the name `name`. The name
-// `Identity` and a name with no filter give `CLEAR`.
-function (c: Crypt) named(name: string): i32 {
+// `Identity` and a name with no filter give `Clear`.
+function (c: Crypt) named(name: string): Cipher {
   for k in 0..c.names.len() {
     if c.names[k] == name && name != "Identity" {
       return c.ciphers[k];
     }
   }
-  CLEAR
+  Clear
 }
 
 // The length in bytes of the key of the encryption dictionary `e` with
@@ -2213,7 +2203,7 @@ function locked(password: string): ReadError {
 // dictionary `e` with the algorithm `v`.
 function (d: Document) ciphers(e: pdf.Object, v: i32, own c: Crypt): Crypt {
   if v < 4 {
-    return Crypt { ...c, strings: RC4, streams: RC4 };
+    return Crypt { ...c, strings: Rc4, streams: Rc4 };
   }
   let (names, ciphers) = d.crypt_filters(e);
   let all = Crypt { ...c, filters: true, names: names, ciphers: ciphers };
@@ -2246,7 +2236,7 @@ function (own d: Document) unlocked(password: string): Result[Document, ReadErro
     number = n;
   }
   let c = d.ciphers(e, v, Crypt { ...clear(), key: key, metadata: l.metadata, dictionary: number, permissions: if owner { -1 } else { l.permissions } });
-  if c.strings == UNKNOWN || c.streams == UNKNOWN {
+  if c.strings == UnknownCipher || c.streams == UnknownCipher {
     return Err(bad(0, "the file has an encryption that the module does not read"));
   }
   Ok(Document { ...d, crypt: c })
@@ -2254,13 +2244,13 @@ function (own d: Document) unlocked(password: string): Result[Document, ReadErro
 
 // The key of the object `number` with the generation `generation`, for
 // the cipher `cipher`: Algorithm 1.
-function (c: Crypt) object_key(cipher: i32, number: i32, generation: i32): u8[] {
-  if cipher == AES_FILE {
+function (c: Crypt) object_key(cipher: Cipher, number: i32, generation: i32): u8[] {
+  if cipher == AesFile {
     return c.key;
   }
   let input = copied(c.key).append((number & 255) as u8).append((number >> 8 & 255) as u8).append((number >> 16 & 255) as u8);
   input = input.append((generation & 255) as u8).append((generation >> 8 & 255) as u8);
-  if cipher == AES {
+  if cipher == Aes {
     input = input.concat("sAlT".as_bytes());
   }
   copied(crypto.md5(input)[0:(c.key.len() + 5).min(16)])
@@ -2269,8 +2259,8 @@ function (c: Crypt) object_key(cipher: i32, number: i32, generation: i32): u8[] 
 // `data` after the cipher `cipher` with the key `key`. AES data with no
 // whole block gives no bytes, and bytes after the last whole block are
 // not read. Padding that is not correct stays.
-function deciphered(cipher: i32, key: [u8], data: [u8]): u8[] {
-  if cipher == RC4 {
+function deciphered(cipher: Cipher, key: [u8], data: [u8]): u8[] {
+  if cipher == Rc4 {
     return arcfour(key, data);
   }
   let blocks = data.len() / 16 - 1;
@@ -2313,7 +2303,7 @@ function has_string(o: pdf.Object): bool {
 }
 
 // `o` with each string after the cipher `cipher` with the key `key`.
-function plain(o: pdf.Object, cipher: i32, key: [u8]): pdf.Object {
+function plain(o: pdf.Object, cipher: Cipher, key: [u8]): pdf.Object {
   match o {
     pdf.Text(bytes) => {
       return pdf.Text(deciphered(cipher, key, bytes));
@@ -2341,7 +2331,7 @@ function plain(o: pdf.Object, cipher: i32, key: [u8]): pdf.Object {
 // `found` with its strings decrypted. The strings of the encryption
 // dictionary and of a cross-reference stream are not encrypted.
 function (c: Crypt) cleared(found: Indirect): Indirect {
-  if c.strings == CLEAR || found.number == c.dictionary || !has_string(found.object) {
+  if c.strings == Clear || found.number == c.dictionary || !has_string(found.object) {
     return found;
   }
   if found.data >= 0 && name_of(get(found.object, "Type")) == "XRef" {
@@ -2355,10 +2345,10 @@ function (c: Crypt) cleared(found: Indirect): Indirect {
 // `dict`. A cross-reference stream is not encrypted. In a file with crypt
 // filters, a stream whose first filter is `Crypt` has the cipher of the
 // crypt filter that its parameters name.
-function (d: Document) stream_cipher(dict: [pdf.Entry]): i32 {
+function (d: Document) stream_cipher(dict: [pdf.Entry]): Cipher {
   let kind = name_of(value(dict, "Type"));
   if kind == "XRef" || kind == "Metadata" && !d.crypt.metadata {
-    return CLEAR;
+    return Clear;
   }
   let (names, parms, _) = d.filters(dict);
   if d.crypt.filters && names.len() > 0 && names[0] == "Crypt" {

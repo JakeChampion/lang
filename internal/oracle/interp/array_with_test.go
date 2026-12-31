@@ -445,6 +445,11 @@ func TestLaneWithWritesInPlace(t *testing.T) {
 		floats.Elems()[k] = Float{V: 0, Width: 32}
 	}
 	u8 := call("__u8x16_splat", Number(7))
+	words := newArray(8)
+	for k := range words.Elems() {
+		words.Elems()[k] = Number(0)
+	}
+	i32 := call("__i32x4_splat", Number(-9))
 	f32 := call("__f32x4_splat", Float{V: 1, Width: 32})
 	for _, tc := range []struct {
 		name string
@@ -455,6 +460,7 @@ func TestLaneWithWritesInPlace(t *testing.T) {
 		{"__u8x16_with", bytes(32), u8, Number(7)},
 		{"__f32x4_with", floats, f32, Float{V: 1, Width: 32}},
 		{"__f32x4_with_bytes", bytes(32), f32, Number(0x3f)},
+		{"__i32x4_with_elems", words, i32, Number(-9)},
 	} {
 		out, ok := call(tc.name, tc.arr, Number(4), tc.lane).(Array)
 		if !ok {

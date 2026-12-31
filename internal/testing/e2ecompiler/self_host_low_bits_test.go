@@ -161,6 +161,62 @@ func TestSelfHostLowBitsBetweenReadsOfASpill(t *testing.T) {
 	}
 }
 
+const lowBitsSpilledProgram = `// Each table has four sizes and then four next states.
+@noinline function walk(a: i32[], b: i32[], c: i32[], bits: u64, steps: i32): i64 {
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  let sum = 0i64;
+  for k in 0..steps {
+    let word = (bits >> (k & 15) as u64) as i64;
+    let lx = word & (1i64 << a[x] as i64) - 1i64;
+    x = a[4 + (x + lx as i32 & 3)];
+    let ly = word & (1i64 << b[y] as i64) - 1i64;
+    y = b[4 + (y + ly as i32 & 3)];
+    let lz = word & (1i64 << c[z] as i64) - 1i64;
+    z = c[4 + (z + lz as i32 & 3)];
+    sum = sum * 7i64 + lx + ly * 3i64 + lz * 5i64 + (x + y + z) as i64;
+  }
+  return sum;
+}
+function main(): i32 {
+  print(walk([1, 2, 3, 1, 2, 0, 3, 1], [2, 1, 1, 3, 1, 3, 0, 2], [3, 3, 2, 1, 3, 2, 1, 0], 0x123456789abcdefu64, 20).to_string());
+  return 0;
+}
+`
+
+// The mask changes a scratch register. With few registers the tables are in
+// frame slots, and a read after the mask must load its table again.
+func TestSelfHostLowBitsSpilledTables(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(lowBitsSpilledProgram), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const want = "608585385677478606\n"
+	for target, all := range map[string]int{"x86-64-linux": 14, "arm64-linux": 23} {
+		for _, free := range []int{0, 1, 4, 6, 8, 10, 12} {
+			t.Run(fmt.Sprintf("%s/%d", target, free), func(t *testing.T) {
+				deny := fmt.Sprintf("FERN_DEBUG_SSA_DENY=%d", 1<<all-1<<free)
+				bin := filepath.Join(t.TempDir(), "main")
+				build := runX86_64Bin(cli.runner, cli.bin, "-target", target, "-o", bin, src, cli.stdlib)
+				build.Env = append(childEnv(), deny)
+				if out, err := build.CombinedOutput(); err != nil {
+					t.Fatalf("compile: %v\n%s", err, out)
+				}
+				cmd := runX86_64Bin(cli.runner, bin)
+				if target == "arm64-linux" {
+					_, qemu := arm64Tooling(t)
+					cmd = runArm64Bin(qemu, bin)
+				}
+				if out, err := cmd.CombinedOutput(); err != nil || string(out) != want {
+					t.Errorf("%v: %q, want %q", err, out, want)
+				}
+			})
+		}
+	}
+}
+
 const lowMaskMoveProgram = `@noinline function bytes(x: i64, y: i64): i64 {
  let b = x & 255;
  let w = x & 65535;
