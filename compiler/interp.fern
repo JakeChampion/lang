@@ -4633,13 +4633,13 @@ function call_host_fs_read(heap: interpheap.Heap, name: string, path: string): V
 
 function call_host_fs_list(heap: interpheap.Heap, name: string, path: string): Value {
   match name {
-    "read_dir_bytes" => byte_arrays_result_value(heap, read_dir_bytes(path)),
-    "read_dir" => strings_result_value(heap, read_dir(path)),
-    "read_dir_all" => strings_result_value(heap, read_dir_all(path)),
-    "read_dir_ino" => dir_entries_result_value(heap, read_dir_ino(path)),
-    "read_dir_ino_all" => dir_entries_result_value(heap, read_dir_ino_all(path)),
-    "read_dir_ino_bytes" => byte_entries_result_value(heap, read_dir_ino_bytes(path)),
-    "read_dir_ino_all_bytes" => byte_entries_result_value(heap, read_dir_ino_all_bytes(path)),
+    "read_dir_bytes" => byte_arrays_result_value(heap, filesystem.entries_bytes(path)),
+    "read_dir" => strings_result_value(heap, filesystem.entries(path)),
+    "read_dir_all" => strings_result_value(heap, filesystem.all_entries(path)),
+    "read_dir_ino" => dir_entries_result_value(heap, filesystem.entries_ino(path)),
+    "read_dir_ino_all" => dir_entries_result_value(heap, filesystem.all_entries_ino(path)),
+    "read_dir_ino_bytes" => byte_entries_result_value(heap, filesystem.entries_ino_bytes(path)),
+    "read_dir_ino_all_bytes" => byte_entries_result_value(heap, filesystem.all_entries_ino_bytes(path)),
     _ => v_err("undefined function: " + name),
   }
 }

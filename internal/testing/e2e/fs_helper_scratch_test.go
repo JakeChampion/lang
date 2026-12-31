@@ -16,7 +16,7 @@ function step(): i32 {
   match (filesystem.symlink("/tmp/fern_fs_scratch_gate/d/sub/f.txt", "/tmp/fern_fs_scratch_gate/d/lnk")) { Ok(_) => {}, Err(_) => { return 17; } }
   match (filesystem.link_target("/tmp/fern_fs_scratch_gate/d/lnk")) { Ok(t) => { if (t.len() == 0) { return 20; } }, Err(_) => { return 21; } }
   match (filesystem.hard_link("/tmp/fern_fs_scratch_gate/d/sub/f.txt", "/tmp/fern_fs_scratch_gate/d/hard")) { Ok(_) => {}, Err(_) => { return 22; } }
-  match (read_dir("/tmp/fern_fs_scratch_gate/d")) { Ok(names) => { if (names.len() != 3) { return 23; } }, Err(_) => { return 24; } }
+  match (filesystem.entries("/tmp/fern_fs_scratch_gate/d")) { Ok(names) => { if (names.len() != 3) { return 23; } }, Err(_) => { return 24; } }
   match (remove_file("/tmp/fern_fs_scratch_gate/d/lnk")) { Ok(_) => {}, Err(_) => { return 25; } }
   match (remove_file("/tmp/fern_fs_scratch_gate/d/hard")) { Ok(_) => {}, Err(_) => { return 26; } }
   match (remove_dir_all("/tmp/fern_fs_scratch_gate/d")) { Ok(_) => {}, Err(_) => { return 27; } }

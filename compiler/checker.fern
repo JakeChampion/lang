@@ -15547,6 +15547,27 @@ function stdlib_only_wrapper(name: string): string {
   if name == "rename_exchange" {
     return "filesystem.exchange from \"std/filesystem\"";
   }
+  if name == "read_dir" {
+    return "filesystem.entries from \"std/filesystem\"";
+  }
+  if name == "read_dir_bytes" {
+    return "filesystem.entries_bytes from \"std/filesystem\"";
+  }
+  if name == "read_dir_ino" {
+    return "filesystem.entries_ino from \"std/filesystem\"";
+  }
+  if name == "read_dir_ino_bytes" {
+    return "filesystem.entries_ino_bytes from \"std/filesystem\"";
+  }
+  if name == "read_dir_all" {
+    return "filesystem.all_entries from \"std/filesystem\"";
+  }
+  if name == "read_dir_ino_all" {
+    return "filesystem.all_entries_ino from \"std/filesystem\"";
+  }
+  if name == "read_dir_ino_all_bytes" {
+    return "filesystem.all_entries_ino_bytes from \"std/filesystem\"";
+  }
   if name == "stat" {
     return "filesystem.metadata from \"std/filesystem\"";
   }

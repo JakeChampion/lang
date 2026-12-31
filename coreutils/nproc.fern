@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/system";
 import "std/u64";
 import "./lib/gnu";
@@ -110,7 +111,7 @@ function is_cpu_dir(name: string): bool {
 }
 
 function installed_count(): u64 {
-  match read_dir("/sys/devices/system/cpu") {
+  match filesystem.entries("/sys/devices/system/cpu") {
     Ok(entries) => {
       let n = 0;
       let i = 0;

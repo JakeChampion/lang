@@ -310,7 +310,7 @@ function process(st0: St, s: Settings, path: string, shown: string, top: bool): 
       if !s.recursive {
         return change_one(st, s, path, shown);
       }
-      match read_dir(path) {
+      match filesystem.entries(path) {
         Ok(names) => {
           let i = 0;
           while i < names.len() {

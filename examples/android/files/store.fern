@@ -127,7 +127,7 @@ pub function base(path: string): string {
 }
 
 function local_list(path: string): Result[smb.Entry[], string] {
-  match read_dir(path) {
+  match filesystem.entries(path) {
     Ok(names) => {
       let out: smb.Entry[] = [];
       for name in names {

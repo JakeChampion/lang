@@ -67,29 +67,29 @@ function main(): i32 {
     if (BAD) {
         match (write_file("d/" + unsafe { string_from_bytes_unchecked(bad_name()) }, "y")) { Err(_) => { return 4; }, Ok(_) => {} }
         want = 103;
-        match (read_dir_ino("d")) { Err(InvalidUtf8(_)) => {}, _ => { return 5; } }
+        match (filesystem.entries_ino("d")) { Err(InvalidUtf8(_)) => {}, _ => { return 5; } }
     }
-    match (read_dir_ino_bytes("d")) {
+    match (filesystem.entries_ino_bytes("d")) {
         Err(_) => { return 6; },
         Ok(es) => {
             let got: i32 = check(es);
             if (got != want) { print(got.to_string()); return 7; }
         },
     }
-    match (read_dir_ino_bytes("missing")) {
+    match (filesystem.entries_ino_bytes("missing")) {
         Err(NotFound(p)) => { if (p != "missing") { return 8; } },
         _ => { return 9; },
     }
     let all: i32 = want;
     if (DOTS) { all = all + 2000; }
-    match (read_dir_ino_all_bytes("d")) {
+    match (filesystem.all_entries_ino_bytes("d")) {
         Err(_) => { return 13; },
         Ok(es) => {
             let got: i32 = check(es);
             if (got != all) { print(got.to_string()); return 14; }
         },
     }
-    match (read_dir_ino_all_bytes("missing")) {
+    match (filesystem.all_entries_ino_bytes("missing")) {
         Err(NotFound(p)) => { if (p != "missing") { return 15; } },
         _ => { return 16; },
     }

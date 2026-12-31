@@ -1116,7 +1116,7 @@ function directory_match(cfg: Cfg, dir: string, base: string): string {
   if !cfg.name_case {
     return base;
   }
-  let Ok(names) = canon.byte_dir_names(read_dir_bytes(dir)) else {
+  let Ok(names) = canon.byte_dir_names(filesystem.entries_bytes(dir)) else {
     return base;
   };
   let found = base;
@@ -1374,7 +1374,7 @@ function diff_dirs(run: Run, parent: Option[Parent], sides: Side[]): i32 {
     let none: string[] = [];
     let names = none;
     if sides[f].kind != K_NONEXISTENT {
-      match canon.byte_dir_names(read_dir_bytes(sides[f].name)) {
+      match canon.byte_dir_names(filesystem.entries_bytes(sides[f].name)) {
         Ok(ns) => {
           names = dir_names(run.cfg, ns, parent);
         },

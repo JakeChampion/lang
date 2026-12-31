@@ -71,7 +71,7 @@ pub function keep_paper(dir: string, id: i32, p: Paper): bool {
 // The numbers of the conversations in `dir`, with the largest first.
 function ids(dir: string): i32[] {
   let out: i32[] = [];
-  for name in read_dir(dir).unwrap_or([]) {
+  for name in filesystem.entries(dir).unwrap_or([]) {
     if name.ends_with(".json") {
       if let Ok(id) = name.take(name.len() - 5).parse[i32]() {
         out = out.append(id);
