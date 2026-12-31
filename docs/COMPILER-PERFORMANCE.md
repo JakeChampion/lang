@@ -52,6 +52,34 @@ The compiler of that commit runs on one core, so the processor time is almost eq
 `plan` is 45% of the self-build, and the peak RSS grows by 1.8 GB in it.
 In `hello`, `emit` is 32 of the 36 ms: the fixed cost of one compile is the code of the runtime.
 
+## Repeated work in the self-build
+
+This comparison is for the changes that remove repeated work from the `check`, `prepare`, `plan` and `emit` phases.
+The base is main at `30937e06`, and the input is `compiler/fern.fern` of that commit for `x86-64-linux`.
+The two compilers ran at the same time on a 4-core x86-64 Linux container, with `-jobs 1` and the certifier memo off.
+The table shows one run of each compiler.
+
+| Phase | Base CPU ms | Candidate CPU ms |
+| --- | --: | --: |
+| `load` | 1,870 | 1,660 |
+| `check` | 8,700 | 8,000 |
+| `prepare` | 5,880 | 4,190 |
+| `plan` | 31,540 | 27,220 |
+| `emit` | 19,260 | 18,560 |
+| `link` | 1,330 | 1,360 |
+| total | 68,580 | 60,990 |
+
+The output bytes are the same, and the peak RSS does not change.
+Callgrind counts fewer instructions for two smaller programs:
+
+| Program | Base | Candidate |
+| --- | --: | --: |
+| 60 units of the `generated` workload | 571,238,220 | 559,414,217 |
+| `compiler/drivers/lexer_check_run.fern` | 3,853,878,783 | 3,761,512,588 |
+
+The small programs gain about 2%, and the self-build gains 11%.
+Most of the removed work is in passes that read each instruction of the program again, and that cost grows with the program.
+
 ## Parallel code generation
 
 On a native target, more than one process makes the code of a large module.
