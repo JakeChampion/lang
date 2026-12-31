@@ -31980,16 +31980,20 @@ function ow_fresh_method_result(c: ast.ExprCall, ctx: OwnCtx): bool {
   if let ast.ExprFieldAccess(mfa) = c.callee {
     for ns in ow_type_namespaces(check_expr(mfa.obj, ctx.scope), ctx.scope) {
       let name = ns + "." + mfa.field;
-      if util.has_str(ow_fresh_builtin_methods(), name) || ctx.fresh_scrut.has(name) {
+      if ctx.fresh_scrut.has(name) {
         return true;
       }
     }
   }
-  false
+  ow_opens_handle(c, ctx.scope)
 }
 
-function ow_fresh_builtin_methods(): string[] {
-  ["Dir.open_dir", "Dir.open_reader", "Dir.open_writer", "Dir.open_reader_with", "Dir.open_writer_with"]
+// The call is a method of `Dir` that opens a new handle.
+function ow_opens_handle(c: ast.ExprCall, scope: Scope): bool {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return util.has_str(ow_fresh_builtin_method_names(), fa.field) && typeinfo.spelling(check_expr(fa.obj, scope)) == "Dir";
+  }
+  false
 }
 
 function ow_qualified_ctor(callee: ast.Expr, ctx: OwnCtx): bool {
@@ -32424,7 +32428,7 @@ function ow_owned_shape(e: ast.Expr, ctx: OwnCtx): bool {
               return true;
             }
           }
-          return ow_method_args_fresh(c, mfa, ctx);
+          return ow_opens_handle(c, ctx.scope) || ow_method_args_fresh(c, mfa, ctx);
         },
         _ => {
           return false;
@@ -44081,7 +44085,7 @@ function ow_expr_borrows(e: ast.Expr, ofuncs: OwnFuncs, borrowed: string[], loca
         if ast.is_value_block(c) {
           return ow_call_borrows(c, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
         }
-        if ow_call_checked_result(c, scope) {
+        if ow_call_checked_result(c, scope) || ow_opens_handle(c, scope) {
           return false;
         }
         let flags: bool[] = [];
