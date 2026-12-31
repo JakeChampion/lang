@@ -155,7 +155,7 @@ function boot_count(ctx: usize): Result[i32, jni.JavaError] {
   let e = android.env(ctx);
   let c = bindings.classes(e)?;
   defer c.release(e);
-  let resolver = c.context.get_content_resolver(e, bindings.Context { ref: android.activity_object(ctx) })?;
+  let resolver = c.context.get_content_resolver(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) })?;
   defer jni.delete_local_ref(e, resolver.local());
   c.settings_global.get_int(e, resolver, bindings.SETTINGS_GLOBAL_BOOT_COUNT, 0)
 }
@@ -166,7 +166,7 @@ function package_name(ctx: usize): string {
     return "";
   };
   defer c.release(e);
-  c.context.get_package_name(e, bindings.Context { ref: android.activity_object(ctx) }).unwrap_or("")
+  c.context.get_package_name(e, unsafe { bindings.context_from_raw(android.activity_object(ctx)) }).unwrap_or("")
 }
 
 function minute(ctx: usize): i64 {
