@@ -1,0 +1,93 @@
+struct S { x: i32 }
+
+trait A {
+  function f(): i32;
+  function (self: Self) g(): i32;
+}
+
+trait B {
+  function f(): i32;
+  function (self: Self) g(): i32;
+}
+
+impl A for S {
+  function f(): i32 {
+    1
+  }
+  function (self: S) g(): i32 {
+    1
+  }
+}
+
+impl B for S {
+  function f(): i32 {
+    2
+  }
+  function (self: S) g(): i32 {
+    2
+  }
+}
+
+impl[T] A for T[] {
+  function f(): i32 {
+    3
+  }
+  function (self: T[]) g(): i32 {
+    3
+  }
+}
+
+impl[T] B for T[] {
+  function f(): i32 {
+    4
+  }
+  function (self: T[]) g(): i32 {
+    4
+  }
+}
+
+impl[T] A for (T, T) {
+  function f(): i32 {
+    5
+  }
+  function (self: (T, T)) g(): i32 {
+    5
+  }
+}
+
+impl[T] B for (T, T) {
+  function f(): i32 {
+    6
+  }
+  function (self: (T, T)) g(): i32 {
+    6
+  }
+}
+
+impl A for i32 {
+  function f(): i32 {
+    7
+  }
+  function (self: i32) g(): i32 {
+    7
+  }
+}
+
+impl B for i32 {
+  function f(): i32 {
+    8
+  }
+  function (self: i32) g(): i32 {
+    8
+  }
+}
+
+function main(): i32 {
+  let n = 1;
+  print(S.f().to_string());
+  print(i32.f().to_string());
+  print([n].g().to_string());
+  print((n, n).g().to_string());
+  print(n.g().to_string());
+  0
+}

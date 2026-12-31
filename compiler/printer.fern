@@ -890,7 +890,7 @@ function arm_expr_value(body: ast.Stmt[], v: string, bare: bool, depth: i32, f: 
   if v.len() > 0 {
     return local_arm_value(body, v, bare, depth, f);
   }
-  if body.len() > 1 && parser.branch_stmts_diverge([body[body.len() - 2]]) {
+  if body.len() > 1 && parser.branch_stmts_diverge([body[body.len() - 2]]) && is_made_tail(body) {
     return print_value_block(body, tail_expr(last), false, depth, f);
   }
   if !is_value_return(last) {

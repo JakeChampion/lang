@@ -1,0 +1,47 @@
+// The body of a generic impl can put a value of its type parameter into a dyn type.
+
+trait Show {
+  function (self: Self) show(): string;
+}
+
+impl Show for i32 {
+  function (self: i32) show(): string {
+    self.to_string()
+  }
+}
+
+impl Show for i64 {
+  function (self: i64) show(): string {
+    self.to_string() + "L"
+  }
+}
+
+impl[T: Show] Show for T[] {
+  function (self: T[]) show(): string {
+    let f = (x: T): string => x.show();
+    let out = "[";
+    for x in self {
+      out += f(x) + ";";
+    }
+    out + "]"
+  }
+}
+
+impl[T: Show] Show for Option[T] {
+  function (self: Option[T]) show(): string {
+    if let Some(v) = self {
+      let d: dyn Show = v;
+      return "S" + v.show() + d.show();
+    }
+    "N"
+  }
+}
+
+function main(): i32 {
+  let big: i64 = 5;
+  let a: dyn Show = Some(big);
+  let b: dyn Show = [Some([big])];
+  print(a.show());
+  print(b.show());
+  0
+}

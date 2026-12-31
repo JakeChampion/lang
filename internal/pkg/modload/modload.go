@@ -114,6 +114,47 @@ type module struct {
 	pubUses          []pubUseEntry
 	packageScoped    map[string]bool
 	packageVariants  map[string][]string
+	// The associated functions and constants of the builtin type that has the
+	// name of the module, without the names that the module declares.
+	typeMembers map[string]bool
+}
+
+// builtinTypeMembers gives the typeMembers of m, from the impls in loaded.
+func builtinTypeMembers(m *module, loaded map[string]*module) map[string]bool {
+	if !ast.IsPrimitiveTypeName(m.name) {
+		return nil
+	}
+	out := map[string]bool{}
+	traits := map[string]bool{}
+	for _, mod := range loaded {
+		for _, fn := range mod.prog.Funcs {
+			if fn.AssocType == m.name {
+				out[fn.DeclName] = true
+			}
+		}
+		for _, impl := range mod.prog.Impls {
+			if impl.Type.String() == m.name {
+				traits[impl.Trait[strings.LastIndex(impl.Trait, ".")+1:]] = true
+			}
+		}
+	}
+	for _, mod := range loaded {
+		for _, td := range mod.prog.Traits {
+			for _, tm := range td.Methods {
+				if traits[td.Name] && tm.Assoc && tm.Body != nil {
+					out[tm.Name] = true
+				}
+			}
+		}
+	}
+	for name := range out {
+		_, fn := m.reexports[name]
+		_, ty := m.reexportTypes[name]
+		if fn || ty || m.allDecls[name] && !m.publicMethods[name] {
+			delete(out, name)
+		}
+	}
+	return out
 }
 
 // packageIdentity uses the manifest already read by the loader. The embedded
@@ -831,6 +872,9 @@ func combine(loaded map[string]*module, entryPath string) (*ast.Program, error) 
 		return nil, err
 	}
 	combined.ModuleReexports = reexportedTypes(loaded)
+	for _, mod := range loaded {
+		mod.typeMembers = builtinTypeMembers(mod, loaded)
+	}
 	var firstErr error
 	for _, p := range sortedPaths(loaded) {
 		errs := loaded[p].rewriteAll(loaded[p].manglePrefix)
@@ -1681,7 +1725,7 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 		}
 		if fa, ok := x.Callee.(*ast.FieldAccess); ok {
 			if id, ok := fa.Target.(*ast.Ident); ok && !r.localVars[id.Name] && !r.typeParams[id.Name] {
-				if mod, prefix, ok := r.importedModule(id.Name); ok {
+				if mod, prefix, ok := r.importedModule(id.Name); ok && !mod.typeMembers[fa.Field] {
 					if en, shared, handled := r.qualifiedVariant(mod, prefix, fa.Field, fa.P); handled {
 						if en != "" || shared != "" {
 							x.Callee = &ast.Ident{P: id.P, Name: fa.Field, EnumName: en, VariantModule: shared}
@@ -1748,7 +1792,7 @@ func (r *rewriter) rewriteExpr(slot *ast.Expr) {
 				id.Name = r.selfPrefix + id.Name
 				return
 			}
-			if mod, prefix, ok := r.importedModule(id.Name); ok && !r.localVars[id.Name] && !r.typeParams[id.Name] {
+			if mod, prefix, ok := r.importedModule(id.Name); ok && !mod.typeMembers[x.Field] && !r.localVars[id.Name] && !r.typeParams[id.Name] {
 				if en, shared, handled := r.qualifiedVariant(mod, prefix, x.Field, x.P); handled {
 					if en != "" || shared != "" {
 						*slot = &ast.Ident{P: id.P, Name: x.Field, EnumName: en, VariantModule: shared}

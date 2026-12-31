@@ -210,12 +210,13 @@ func Run(prog *ast.Program, info *checker.Info) error {
 		clonedStructs = append(clonedStructs, cloneStruct(gen, k.mang, sub))
 	}
 
-	keptEnumMethods := map[string]bool{}
+	keptMethods := map[string]bool{}
 	for _, impl := range prog.Impls {
-		if len(impl.TypeParams) > 0 && forKeptGenericEnum(impl, info) {
+		if len(impl.TypeParams) > 0 && forKeptGenericType(impl, info) {
+			recv, _ := ast.ReceiverNamespace(impl.Type)
 			for _, mn := range impl.MethodNames {
-				name, _, _ := info.ResolveMethod(impl.Type.(ast.EnumType).Name, mn, []string{impl.Trait})
-				keptEnumMethods[name] = true
+				name, _, _ := info.ResolveMethod(recv, mn, []string{impl.Trait})
+				keptMethods[name] = true
 			}
 		}
 	}
@@ -223,10 +224,10 @@ func Run(prog *ast.Program, info *checker.Info) error {
 	// re-check reads its arguments.
 	if len(refused) > 0 {
 		for name := range generics {
-			keptEnumMethods[name] = true
+			keptMethods[name] = true
 		}
 	}
-	keptGenerics := genericsReachedFrom(prog, info, keptEnumMethods)
+	keptGenerics := genericsReachedFrom(prog, info, keptMethods)
 	keep := prog.Funcs[:0]
 	for _, fn := range prog.Funcs {
 		if _, isGen := info.Generics[fn.Name]; isGen && !keptGenerics[fn.Name] {
@@ -360,6 +361,12 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				if _, isEnum := impl.Type.(ast.EnumType); isEnum {
 					inst = ast.EnumType{Name: baseName, Args: structInsts[sk]}
 				}
+				// An impl method can wrap its receiver, and each instance
+				// then gives a larger one. The instance at the type limit
+				// gets no methods, so the instances end.
+				if checker.TypeOverLimit(ast.ArrayType{Elem: inst}) {
+					continue
+				}
 				psub := map[string]ast.Type{}
 				if !checker.UnifyImplType(impl.Type, inst, pset, psub) || !implBoundsHold(info, impl, psub) {
 					continue
@@ -425,7 +432,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 					if wrapsReceiver(gen.ReturnType, impl.Type) && !called[sk.mang+"."+mn] {
 						continue
 					}
-					mk := instKey{name: genName, mang: prefix + sk.mang + "_" + mn}
+					mk := instKey{name: genName, mang: prefix + sk.mang + strings.TrimPrefix(genName, prefix+baseName)}
 					if methodDone[mk] {
 						continue
 					}
@@ -550,7 +557,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 
 	keepImpls := prog.Impls[:0]
 	for _, impl := range prog.Impls {
-		if len(impl.TypeParams) > 0 && !forKeptGenericEnum(impl, info) {
+		if len(impl.TypeParams) > 0 && !forKeptGenericType(impl, info) {
 			continue
 		}
 		keepImpls = append(keepImpls, impl)
@@ -847,13 +854,19 @@ func dedupeErrors(errs []error) []error {
 	return out
 }
 
-func forKeptGenericEnum(impl *ast.ImplDecl, info *checker.Info) bool {
-	et, ok := impl.Type.(ast.EnumType)
-	if !ok {
-		return false
+// forKeptGenericType reports whether the type of a generic impl keeps its
+// type arguments, so that no instance of the impl takes its place.
+func forKeptGenericType(impl *ast.ImplDecl, info *checker.Info) bool {
+	switch t := impl.Type.(type) {
+	case ast.ArrayType, ast.SliceType, ast.TupleType:
+		return true
+	case ast.StructType:
+		return t.Name == "Map" || t.Name == "Cell"
+	case ast.EnumType:
+		ed := genericEnum(info, t.Name)
+		return ed != nil && !enumNeedsClone(ed, info)
 	}
-	ed := genericEnum(info, et.Name)
-	return ed != nil && !enumNeedsClone(ed, info)
+	return false
 }
 
 func genericEnum(info *checker.Info, name string) *ast.EnumDecl {

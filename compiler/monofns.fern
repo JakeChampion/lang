@@ -136,14 +136,22 @@ pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: as
 function renamed_receivers(decls: ast.FuncDecl[]): string[] {
   let out: string[] = [];
   for fd in decls {
-    if fd.receiver_type.len() > 0 && typeref.derive_simple_name(fd.name) != fd.name {
-      let base = util.base_type_name(fd.receiver_type);
+    let receiver = if is_array_fold(fd) { fd.params[0].type_name } else { fd.receiver_type };
+    if receiver.len() > 0 && typeref.derive_simple_name(fd.name) != fd.name {
+      let base = typeref.receiver_namespace(receiver);
       if !util.has_str(out, base) {
         out = out.append(base);
       }
     }
   }
   out
+}
+
+// is_array_fold is true for the free function of an array or slice method. Its
+// first parameter is the receiver.
+pub function is_array_fold(fd: ast.FuncDecl): bool {
+  is_concrete_array_fold(fd)
+    || fd.receiver_name.len() == 0 && (fd.name.starts_with("__arrm_") || fd.name.starts_with("__viewm_"))
 }
 
 pub function is_concrete_array_fold(fd: ast.FuncDecl): bool {

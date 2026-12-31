@@ -1,0 +1,27 @@
+// The brackets in the type of a tuple are not the arguments of a named type.
+
+trait C {
+  function (self: Self) g(): i32;
+}
+
+impl C for (Option[i32], i32) {
+  function (self: (Option[i32], i32)) g(): i32 {
+    1
+  }
+}
+
+impl C for i32[] {
+  function (self: i32[]) g(): i32 {
+    2
+  }
+}
+
+function main(): i32 {
+  let q: (Option[i32], i32) = (Some(1), 2);
+  let z: dyn C = q;
+  print(z.g().to_string());
+  let o = (Some(1), 2);
+  let y: dyn C = o;
+  print(y.g().to_string());
+  0
+}

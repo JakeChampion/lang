@@ -1,0 +1,1 @@
+impl Size for T[] also requires `impl Named for T[]` (supertrait of Size)

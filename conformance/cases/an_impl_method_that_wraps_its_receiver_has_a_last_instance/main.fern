@@ -1,0 +1,61 @@
+// A method of an impl makes a larger instance of its own type in its body. The
+// compiler gives the method to a limited number of instances.
+trait Size {
+  function (self: Self) size(): i32;
+  function (self: Self) twice(): i32;
+}
+
+struct Holder[T] { value: T }
+
+impl[T] Size for Holder[T] {
+  function (self: Holder[T]) size(): i32 {
+    let outer = Holder { value: self };
+    outer.value.twice() + 1
+  }
+  function (self: Holder[T]) twice(): i32 {
+    2
+  }
+}
+
+enum Tree[T] {
+  Leaf(T),
+  Empty,
+}
+
+impl[T] Size for Tree[T] {
+  function (self: Tree[T]) size(): i32 {
+    let outer = Tree.Leaf((self, self));
+    match outer {
+      Tree.Leaf(pair) => {
+        return pair.0.twice();
+      },
+      Tree.Empty => {
+        return 0;
+      }
+    }
+  }
+  function (self: Tree[T]) twice(): i32 {
+    20
+  }
+}
+
+struct Pair[A, B] { first: A, second: B }
+
+impl[A, B] Size for Pair[A, B] {
+  function (self: Pair[A, B]) size(): i32 {
+    let outer = Pair { first: self, second: self };
+    outer.second.twice()
+  }
+  function (self: Pair[A, B]) twice(): i32 {
+    200
+  }
+}
+
+function main(): i32 {
+  print(Holder { value: 1 }.size().to_string());
+  let held: dyn Size = Holder { value: "one" };
+  print(held.size().to_string());
+  print(Tree.Leaf(1).size().to_string());
+  print(Pair { first: 1, second: "b" }.size().to_string());
+  0
+}
