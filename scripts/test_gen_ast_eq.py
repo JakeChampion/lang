@@ -129,7 +129,7 @@ class AstEqGeneratorTest(unittest.TestCase):
                       "  match (a, b) {\n"
                       "    (Some(x), Some(y)) => {\n      return expr_left(x, y, left);\n    },\n"
                       "    (None(), None()) => {\n      return left;\n    },\n"
-                      "    _ => {\n      return -1;\n    }\n  }\n}\n", out)
+                      "    (Some(_), None()) | (None(), Some(_)) => {\n      return -1;\n    }\n  }\n}\n", out)
 
     def test_a_written_arm_is_compared_without_its_body(self):
         out = render(ast=MATCH)
