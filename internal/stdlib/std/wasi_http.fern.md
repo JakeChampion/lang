@@ -917,7 +917,7 @@ pub function outgoing(o: http.Outgoing, limits: Limits): Result[HttpResponse, Ou
       fut = h as i32;
     },
     Err(e) => {
-      body_finish_out(body, None);
+      let _ = body_finish_out(body, None);
       return Err(Code(error_code((e & 255 as i64) as i32)));
     }
   }

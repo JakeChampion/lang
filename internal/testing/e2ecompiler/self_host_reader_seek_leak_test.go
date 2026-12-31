@@ -25,7 +25,7 @@ func TestSelfHostWasmReaderSeekReleasesScratch(t *testing.T) {
         match (r.seek(0 as i64, 3)) { Ok(_) => { return 6; }, Err(_) => {} }
         i = i + 1;
       }
-      r.close();
+      let _ = r.close();
     },
     Err(_) => { return 7; }
   }

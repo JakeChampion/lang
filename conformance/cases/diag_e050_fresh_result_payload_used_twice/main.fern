@@ -2,8 +2,8 @@
 function main(): i32 {
     match (open_reader("conformance.txt")) {
         Ok(r) => {
-            r.close();
-            r.close();
+            let _ = r.close();
+            let _ = r.close();
             return 0;
         },
         Err(_) => { return 0; }

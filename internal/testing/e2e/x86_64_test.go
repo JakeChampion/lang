@@ -1581,7 +1581,7 @@ function main(): i32 {
     match (open_reader(p)) {
         Ok(r) => {
             match (r.read_chunk(8)) {
-                Ok(s) => { write(s); r.close(); return 0; },
+                Ok(s) => { write(s); let _ = r.close(); return 0; },
                 Err(e) => { return 4; }
             }
         },

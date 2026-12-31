@@ -36,7 +36,7 @@ function run(): Result[i32, IoError] {
     }
     match (read_file(path)) {
         Ok(s) => {
-            remove_file(path);
+            let _ = remove_file(path);
             if (s != "abcdefgh") { return Ok(6); }
         },
         Err(_) => { return Ok(7); }

@@ -27,7 +27,7 @@ func TestWriterSetTimesOracle(t *testing.T) {
               if (s.atime != 1650000000i64 || s.atime_nsec != 123456789i64 || s.mtime != 1700000000i64 || s.mtime_nsec != 333444555i64) { return 7; }
             }
           }
-          unsafe { w.close_unchecked(); }
+          unsafe { let _ = w.close_unchecked(); }
           match (w.set_times(1, 2, 1, 2, 0)) { Ok(_) => { return 8; }, Err(_) => {} }
         }
       }

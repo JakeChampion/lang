@@ -30,7 +30,7 @@ function main(): i32 {
   let mode: string = argv[1];
   let size: i32 = gnu.parse_number(argv[2]).0 as i32;
   if (mode == "closed-empty" || mode == "closed-flush") {
-    stdout().close();
+    let _ = stdout().close();
   }
   let out: gnu.Stdio = gnu.stdio_new();
   if (mode == "unicode") {
@@ -81,10 +81,10 @@ function main(): i32 {
         if (chunk.len() == 0) { break; }
         buf_push_bytes_range(h, chunk, 0, chunk.len());
       },
-      Err(_) => { buf_free(h); input.close(); return 3; }
+      Err(_) => { buf_free(h); let _ = input.close(); return 3; }
     }
   }
-  input.close();
+  let _ = input.close();
   let data: u8[] = buf_take_bytes(h);
   buf_free(h);
   let at: i32 = 0;

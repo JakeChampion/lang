@@ -19,7 +19,7 @@ const selfHostFdSaferSrc = `function main(): i32 {
                 Err(e) => { return 4; },
                 Ok(_) => { }
             }
-            w.close();
+            let _ = w.close();
             if (!refused) { return 2; }
             return 0;
         },

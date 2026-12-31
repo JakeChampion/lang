@@ -293,7 +293,7 @@ function main(): i32 {
 
 func TestWASMSignalCatchInterruptingCapability(t *testing.T) {
 	prog, _, err := modload.LoadSource(`import "std/signal";
-function main(): i32 { signal.catch_interrupting(2); return 0; }`)
+function main(): i32 { let _ = signal.catch_interrupting(2); return 0; }`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}

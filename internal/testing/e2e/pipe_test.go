@@ -25,16 +25,16 @@ func pipeSource(forks bool) string {
         process.exec("/bin/sh", ["-c", "c=$(cat); [ \"$c\" = piped ] && exit 7; exit 9"]);
         exit(23);
     }
-    q.r.close();
+    let _ = q.r.close();
     match (q.w.write("piped\n")) { Ok(_) => {}, Err(_) => { return 24; } }
-    q.w.close();
+    let _ = q.w.close();
     return process.wait_code(pid);`
 	}
 	return `import "std/process";
 function main(): i32 {
     let Ok(p) = process.new_pipe() else { return 10; };
     match (p.w.write("through\n")) { Ok(_) => {}, Err(_) => { return 11; } }
-    p.w.close();
+    let _ = p.w.close();
     match (p.r.read_chunk(64)) {
         Ok(got) => { if (got != "through\n") { return 12; } },
         Err(_) => { return 13; },
@@ -43,7 +43,7 @@ function main(): i32 {
         Ok(got) => { if (got.len() != 0) { return 14; } },
         Err(_) => { return 15; },
     }
-    p.r.close();` + child + `
+    let _ = p.r.close();` + child + `
     return 7;
 }
 `
