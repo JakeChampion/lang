@@ -4428,7 +4428,7 @@ function main(): i32 { return 0; }
 		{"another-argument-gives-the-lambda-result", "function second[T, U](x: U, k: (T) => Option[U]): i32 { return 0; }\nfunction main(): i32 { let a = second(1i64, (x: i32) => None); return 0; }\n", nil},
 		{"let-fn-type-gives-lambda-result-refused-value", "function main(): i32 { let f: (i32) => string = (x: i32) => x; return 0; }\n", []string{"E002"}},
 		{"let-fn-type-gives-lambda-result-void", "function main(): i32 { let f: (i32) => () = (x: i32) => x; return 0; }\n", []string{"E002"}},
-		{"let-fn-type-gives-lambda-result-not-nested", "function main(): i32 { let f: (i32) => (i32) => i64 = (x: i32) => (y: i32) => y; return 0; }\n", []string{"E002"}},
+		{"let-fn-type-gives-nested-lambda-result", "function main(): i32 { let f: (i32) => (i32) => i64 = (x: i32) => (y: i32) => y; return 0; }\n", nil},
 		{"let-fn-type-gives-lambda-result-missing-return", "function main(): i32 { let f: (i32) => i64 = (x: i32) => { print(\"a\"); }; return 0; }\n", []string{"E052"}},
 		{"let-fn-type-keeps-written-lambda-result", "function main(): i32 { let f: (i32) => i64 = (x: i32): i32 => x; return 0; }\n", []string{"E003"}},
 		{"let-fn-type-array-element-keeps-own-result", "function main(): i32 { let fs: ((i32) => i64)[] = [(x: i32) => x]; return 0; }\n", []string{"E003"}},
