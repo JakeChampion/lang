@@ -528,6 +528,25 @@ function builds_scalar_payloads(f: ssasem.Func): bool {
   true
 }
 
+// The last read of a caller by taken_apart, once known: its own flags, and for each call of
+// a paired callee the callee, whether the caller keeps the result, and the
+// split flag of the callee.
+struct CallerRead { known: bool, ok: bool, split: bool, sites: i32[], kept: bool[], halves: bool[] }
+
+// Whether a new read of caller j gives the same answer. The flags in ok only
+// go from true to false, so a callee that was not paired stays so.
+function still_read(r: CallerRead, j: i32, ok: bool[], split: bool[]): bool {
+  if !r.known || r.sites.len() > 0 && (r.ok != ok[j] || r.split != split[j]) {
+    return false;
+  }
+  for n in 0..r.sites.len() {
+    if !ok[r.sites[n]] || r.halves[n] != split[r.sites[n]] {
+      return false;
+    }
+  }
+  true
+}
+
 // A kept value needs its original box unless the callee builds a fresh value
 // that the caller can rebuild. Apply that check separately to split payloads.
 function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool[]): Pairing {
@@ -542,6 +561,10 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
   // 0 not read yet. They do not change while ok and split do.
   let rebuilds = __alloc_i32(funcs.len());
   let builds = __alloc_i32(funcs.len());
+  let reads: CallerRead[] = [];
+  for i in 0..funcs.len() {
+    reads = reads.append(CallerRead { known: false, ok: false, split: false, sites: [], kept: [], halves: [] });
+  }
   let changed = true;
   while changed {
     changed = false;
@@ -556,6 +579,18 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
         j += 1;
         continue;
       }
+      if still_read(reads[j], j, ok, split) {
+        for n in 0..reads[j].sites.len() {
+          let at = reads[j].sites[n];
+          if rebuilds[at] == 1 {
+            held = held.with(at, held[at] || reads[j].kept[n]);
+            taken = taken.with(at, taken[at] || !reads[j].kept[n]);
+          }
+        }
+        j += 1;
+        continue;
+      }
+      let read = CallerRead { known: true, ok: ok[j], split: split[j], sites: [], kept: [], halves: [] };
       let whole: bool[] = [];
       let scalar_whole: bool[] = [];
       let inner: bool[] = [];
@@ -580,6 +615,9 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
           }
           let rebuilt = at >= 0 && rebuilds[at] == 1;
           let keeps = at >= 0 && keeps_result(funcs[at], pg0.wide[at], builds[at] == 1, ins.result, whole, scalar_whole);
+          if at >= 0 {
+            read = CallerRead { ...read, sites: read.sites.append(at), kept: read.kept.append(keeps), halves: read.halves.append(split[at]) };
+          }
           if rebuilt {
             held = held.with(at, held[at] || keeps);
             taken = taken.with(at, taken[at] || !keeps);
@@ -594,6 +632,7 @@ function taken_apart(funcs: ssasem.Func[], ix: Callees, pg0: Pairing, dead: bool
           }
         }
       }
+      reads = reads.with(j, read);
       j += 1;
     }
     for at in 0..funcs.len() {
