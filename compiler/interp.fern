@@ -1762,7 +1762,7 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
       qualifiers = util.grown(qualifiers, qualifier);
     }
     let receiver = runtime_receiver_name(fd.receiver_type);
-    let name = if parser.has_trait_args_qualifier(fd) { typeref.derive_simple_name(fd.name) } else { fd.name };
+    let name = if has_trait_args_qualifier(fd) { typeref.derive_simple_name(fd.name) } else { fd.name };
     if name == "__iterator" {
       iterator_decls = iterator_decls.append(names.len());
       if receiver == "Map" {
@@ -13971,4 +13971,9 @@ function trait_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: s
     return method;
   };
   typeinfer.method_spelling(funcs[at])
+}
+
+// True for a method whose name has the qualifier of trait_args_qualifier.
+function has_trait_args_qualifier(fd: ast.FuncDecl): bool {
+  fd.impl_args.len() > 0 && fd.name.starts_with(fd.impl_trait + "$")
 }

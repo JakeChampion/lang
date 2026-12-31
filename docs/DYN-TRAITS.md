@@ -596,7 +596,7 @@ chain runs over exactly them (`irtables.dyn_arm_matches`). A type with a
 same-named method outside the dyn's traits — an `Add` impl's `add` beside a
 `dyn Adder` — is never an arm; wasm validates every arm, so one there was a
 module wasmtime rejected (#11122). The reading of the claim table itself is
-`parser.dyn_arm_matches` / `interp.dyn_provider_name`, beside the renaming
+`semsource.dyn_arm_matches` / `interp.dyn_provider_name`, beside the renaming
 it undoes, so both dispatch models share one rule.
 
 The self-host's AST **interpreter** (`interp.fern`) makes the same

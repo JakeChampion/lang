@@ -414,7 +414,7 @@ pub const DIRECT_C_IMPORT: string = "direct_c_import";
 // returns a scalar or nothing, and is not variadic. Its call moves registers only: it makes no
 // argument block, so it touches no heap.
 pub function direct_c_import(fd: ast.FuncDecl): bool {
-  if !parser.is_c_library(fd.import_iface) || fd.params.len() > 6 || fd.import_form.fixed >= 0 {
+  if !platforms.is_c_library(fd.import_iface) || fd.params.len() > 6 || fd.import_form.fixed >= 0 {
     return false;
   }
   for p in fd.params {
