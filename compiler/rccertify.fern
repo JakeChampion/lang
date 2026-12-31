@@ -1313,12 +1313,10 @@ function scalar_phis(w: Walk, own out: Origin[], pair_tag: i32[], pair_mask: i32
   let changed = true;
   while changed {
     changed = false;
-    for b in f.blocks {
-      for ins in b.insts {
-        if ins.kind_tag == ssa.PhiIns && ins.result >= 0 && !holds[ins.result] && phi_holds(w, out, holds, b, ins, pair_tag, pair_mask) {
-          holds = holds.with(ins.result, true);
-          changed = true;
-        }
+    for p in w.phis {
+      if !holds[p] && phi_holds(w, out, holds, f.blocks[w.defs.block[p]], w.insts[p], pair_tag, pair_mask) {
+        holds = holds.with(p, true);
+        changed = true;
       }
     }
   }
@@ -4720,18 +4718,23 @@ function token_box(w: Walk, ins: ssa.SInst): i32 {
 // The box of each phi that is a token, by value, or -1. A token inside a
 // token counts to a depth of 8. The pass for depth d reads the table of
 // depth d + 1, so each phi is read one time for each depth, not one time for
-// each path through the phis that feed it.
+// each path through the phis that feed it. A pass that changes nothing gives
+// the table of each lower depth.
 function token_boxes(w: Walk): i32[] {
   let deeper: i32[] = [];
   for step in 0..9 {
     let depth = 8 - step;
     let at = util.minus_ones(w.insts.len());
-    for b in w.f.blocks {
-      for ins in b.insts {
-        if ins.kind_tag == ssa.PhiIns && ins.result >= 0 && ins.result < at.len() {
-          at = at.with(ins.result, token_box_at(w, ins, depth, deeper));
-        }
+    let same = step > 0;
+    for p in w.phis {
+      if p < at.len() {
+        let box = token_box_at(w, w.insts[p], depth, deeper);
+        same = same && box == deeper[p];
+        at = at.with(p, box);
       }
+    }
+    if same {
+      break;
     }
     deeper = at;
   }
