@@ -1079,8 +1079,9 @@ func TestWasmPreview2TcpFileWriteAdapterFree(t *testing.T) {
     return 0;
 }`, "access.log", "GET / 200\n")
 
-	run("asrv", `function main(): i32 {
-    match (open_appender("a.log")) {
+	run("asrv", `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.appender("a.log")) {
         Ok(w) => { let _ = w.write("entry\n"); let _ = w.close(); },
         Err(e) => { return 3; }
     }

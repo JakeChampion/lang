@@ -45,7 +45,8 @@ var fsComponentCases = []struct {
 	name, src, want string
 	noPreopen       bool
 }{
-	{name: "readers and writers", src: `function main(): i32 {
+	{name: "readers and writers", src: `import "std/filesystem";
+function main(): i32 {
     match (open_writer("f.txt")) {
         Err(e) => { print("open_writer " + kind(e)); },
         Ok(w) => {
@@ -61,7 +62,7 @@ var fsComponentCases = []struct {
             unit("write after close", w.write("x"));
         }
     }
-    match (open_appender("f.txt")) {
+    match (filesystem.appender("f.txt")) {
         Err(e) => { print("open_appender " + kind(e)); },
         Ok(a) => {
             match (a.flags()) { Ok(b) => { print(f"appender flags {b}"); }, Err(e) => { print("flags " + kind(e)); } }
@@ -69,7 +70,7 @@ var fsComponentCases = []struct {
             unit("close", a.close());
         }
     }
-    match (open_exclusive("f.txt")) { Ok(_) => { print("open_exclusive ok"); }, Err(e) => { print("open_exclusive " + kind(e)); } }
+    match (filesystem.new_writer("f.txt")) { Ok(_) => { print("open_exclusive ok"); }, Err(e) => { print("open_exclusive " + kind(e)); } }
     match (open_reader("f.txt")) {
         Err(e) => { print("open_reader " + kind(e)); },
         Ok(r) => {
@@ -88,7 +89,7 @@ var fsComponentCases = []struct {
             match (r.read_chunk(10)) { Ok(c) => { print("read after close [" + c + "]"); }, Err(e) => { print("read after close " + kind(e)); } }
         }
     }
-    match (open_writer_with("g.txt", 1)) {
+    match (filesystem.writer_with("g.txt", 1)) {
         Err(e) => { print("open_writer_with " + kind(e)); },
         Ok(w) => {
             unit("write g", w.write("abcdef"));
@@ -96,11 +97,11 @@ var fsComponentCases = []struct {
             unit("close g", w.close());
         }
     }
-    match (open_reader_with("g.txt", 0)) {
+    match (filesystem.reader_with("g.txt", 0)) {
         Err(e) => { print("open_reader_with " + kind(e)); },
         Ok(r) => { match (r.read_chunk(100)) { Ok(c) => { print("g [" + c + "]"); }, Err(e) => { print("g " + kind(e)); } } }
     }
-    match (open_writer_with("h.txt", 0)) { Ok(_) => { print("open_writer_with no create ok"); }, Err(e) => { print("open_writer_with no create " + kind(e)); } }
+    match (filesystem.writer_with("h.txt", 0)) { Ok(_) => { print("open_writer_with no create ok"); }, Err(e) => { print("open_writer_with no create " + kind(e)); } }
     match (open_reader("missing")) { Ok(_) => { print("missing ok"); }, Err(e) => { print("missing " + kind(e)); } }
     return 0;
 }`, want: `write ok
@@ -398,8 +399,8 @@ reopened [file 3
 function main(): i32 {
     match (open_reader("f")) { Ok(_) => { print("open_reader ok"); }, Err(e) => { print("open_reader " + kind(e)); } }
     match (open_writer("f")) { Ok(_) => { print("open_writer ok"); }, Err(e) => { print("open_writer " + kind(e)); } }
-    match (open_appender("f")) { Ok(_) => { print("open_appender ok"); }, Err(e) => { print("open_appender " + kind(e)); } }
-    match (open_reader_with("f", 0)) { Ok(_) => { print("open_reader_with ok"); }, Err(e) => { print("open_reader_with " + kind(e)); } }
+    match (filesystem.appender("f")) { Ok(_) => { print("open_appender ok"); }, Err(e) => { print("open_appender " + kind(e)); } }
+    match (filesystem.reader_with("f", 0)) { Ok(_) => { print("open_reader_with ok"); }, Err(e) => { print("open_reader_with " + kind(e)); } }
     match (filesystem.metadata("f")) { Ok(_) => { print("stat ok"); }, Err(e) => { print("stat " + kind(e)); } }
     match (filesystem.link_metadata("f")) { Ok(_) => { print("lstat ok"); }, Err(e) => { print("lstat " + kind(e)); } }
     match (filesystem.entries(".")) { Ok(_) => { print("read_dir ok"); }, Err(e) => { print("read_dir " + kind(e)); } }

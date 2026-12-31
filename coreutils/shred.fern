@@ -651,7 +651,7 @@ function dash_remove(w: Writer, s: Settings): bool {
 }
 
 function open_for_shred(path: string, s: Settings): Result[Writer, IoError] {
-  let first = open_writer_with(path, 0);
+  let first = filesystem.writer_with(path, 0);
   match first {
     Ok(_) => {
       return first;
@@ -672,7 +672,7 @@ function open_for_shred(path: string, s: Settings): Result[Writer, IoError] {
         },
         Ok(_) => {}
       }
-      return open_writer_with(path, 0);
+      return filesystem.writer_with(path, 0);
     }
   }
 }

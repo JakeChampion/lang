@@ -48,7 +48,8 @@ function main(): i32 {
 // The directory holds a link to a file, a dangling link, and the file.
 // An exclusive open must refuse both links, a no-follow read must refuse
 // the link to the file, and a plain read follows it, which is the control.
-const symlinkSrc = `function kind(own r: Result[Reader, IoError]): string {
+const symlinkSrc = `import "std/filesystem";
+function kind(own r: Result[Reader, IoError]): string {
   match (r) {
     Ok(reader) => { match (reader.close()) { Ok(_) => { }, Err(_) => { } } return "ok"; },
     Err(e) => {
@@ -76,11 +77,11 @@ function wkind(own r: Result[Writer, IoError]): string {
 }
 function main(): i32 {
   let d: string = args()[1];
-  print("exclusive link " + wkind(open_exclusive(d + "/link")));
-  print("exclusive dangling " + wkind(open_exclusive(d + "/dangle")));
-  print("nofollow link " + kind(open_reader_with(d + "/link", 512)));
+  print("exclusive link " + wkind(filesystem.new_writer(d + "/link")));
+  print("exclusive dangling " + wkind(filesystem.new_writer(d + "/dangle")));
+  print("nofollow link " + kind(filesystem.reader_with(d + "/link", 512)));
   print("follow link " + kind(open_reader(d + "/link")));
-  print("nofollow file " + kind(open_reader_with(d + "/target", 512)));
+  print("nofollow file " + kind(filesystem.reader_with(d + "/target", 512)));
   return 0;
 }
 `

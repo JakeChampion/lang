@@ -386,7 +386,9 @@ builtins (`getxattr`, `setxattr` and their forms), the file system builtins
 `create_dir`, `create_dir_all`, `remove_dir`, `rename`, `stat`, `lstat`,
 `temp_dir`, `remove_file`, `remove_dir_all`, `read_dir` and its other forms,
 `create_link`, `create_symlink`, `read_link`, `read_link_bytes`, `clone_file`,
-`truncate`, `write_file_exec`, `map_file_unchecked`, `open_dir`), the file times builtin
+`truncate`, `write_file_exec`, `map_file_unchecked`, `open_dir`,
+`open_appender`, `open_exclusive`, `open_reader_with`, `open_writer_with`), the
+file times builtin
 (`set_file_times`), the configuration builtin (`config_get`), the kernel TLS
 builtin (`tcp_ktls`), the builtins that wait for a source (`poll`, `timer_fd`,
 `tcp_pollable`, `wasm_poll`, `wasm_block`, `wasm_timer_pollable`,

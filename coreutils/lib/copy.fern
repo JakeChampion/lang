@@ -896,7 +896,7 @@ function dangling_symlink(path: string): bool {
 struct DestOpen { w: Option[Writer], err: Option[string] }
 
 function create_new(dest: string): Result[Writer, IoError] {
-  open_writer_with(dest, 5)
+  filesystem.writer_with(dest, 5)
 }
 
 function open_existing_or_new(dest: string, existed: bool): Result[Writer, IoError] {

@@ -443,7 +443,7 @@ function sink_open(own k: Sink): Sink {
     Err(_) => false,
   };
   let temp = if direct { "" } else { directory_of(k.path) + ".age-" + hex.encode(rand.bytes(8)) + ".tmp" };
-  let opened = if direct { open_writer(k.path) } else { open_exclusive(temp) };
+  let opened = if direct { open_writer(k.path) } else { filesystem.new_writer(temp) };
   let path = k.path;
   match opened {
     Ok(w) => Sink { ...k, w: Some(w), temp: temp },

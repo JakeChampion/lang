@@ -43,7 +43,7 @@ function test_fault(): test.TestOutcome {
 
 function test_handles(): test.TestOutcome {
   let path = "fern-io-traits-" + hex.encode(rand.bytes(8));
-  let Ok(file) = open_exclusive(path) else {
+  let Ok(file) = filesystem.new_writer(path) else {
     return test.fail("temp file");
   };
   defer { let _ = filesystem.remove(path); }

@@ -225,6 +225,43 @@ pub function write_program(path: string, text: string): Result[(), IoError] {
   write_file_exec(path, text)
 }
 
+// Opens the file at `path` to write after its end. A file that does not exist
+// starts empty.
+pub function appender(path: string): Result[Writer, IoError] {
+  open_appender(path)
+}
+
+// Makes the file `path` and opens it to write. Only its owner can use it. If
+// `path` exists, the result is `AlreadyExists` and nothing changes.
+pub function new_writer(path: string): Result[Writer, IoError] {
+  open_exclusive(path)
+}
+
+// Opens the file at `path` to read, with a sum of these flags. A target that
+// has no direct access, no access times or no terminals refuses the flags 8,
+// 128 and 256 with `Unsupported`.
+//
+// - 1: make the file if it does not exist
+// - 2: do not wait
+// - 4: with 1, a file that exists is an error
+// - 8: do not use the cache of the system
+// - 16: the path must be a directory
+// - 32: each write waits until the data is on the disk
+// - 64: each write waits until the data and the facts of the file are there
+// - 128: do not change the time of the last access
+// - 256: a terminal does not become the terminal of the process
+// - 512: the last part of the path must not be a symbolic link
+// - 1024: only its owner can use a file that this makes
+pub function reader_with(path: string, flags: i32): Result[Reader, IoError] {
+  open_reader_with(path, flags)
+}
+
+// Opens the file at `path` to write from its start, with the flags of
+// `reader_with`. The bytes that are there stay, so the file can keep an old end.
+pub function writer_with(path: string, flags: i32): Result[Writer, IoError] {
+  open_writer_with(path, flags)
+}
+
 // Opens the directory at `path`. Each method of a `Dir` starts from the open
 // directory, so a different entry at `path` does not change where it works.
 // The last part of `path` must not be a symbolic link.

@@ -4964,7 +4964,8 @@ func TestWASMReaderReadChunk(t *testing.T) {
 }
 
 func TestWASMOpenAppender(t *testing.T) {
-	src := `function main(): i32 {
+	src := `import "std/filesystem";
+function main(): i32 {
 		match (open_writer("ap.txt")) {
 			Ok(w) => {
 				match (w.write("first")) { Err(_) => { return 1; }, Ok(_) => {} }
@@ -4972,7 +4973,7 @@ func TestWASMOpenAppender(t *testing.T) {
 			},
 			Err(_) => { return 3; }
 		}
-		match (open_appender("ap.txt")) {
+		match (filesystem.appender("ap.txt")) {
 			Ok(w) => {
 				match (w.write("-second")) { Err(_) => { return 4; }, Ok(_) => {} }
 				match (w.close()) { Err(_) => { return 5; }, Ok(_) => {} }
@@ -9137,8 +9138,9 @@ func TestCmdLangComponentWrapCliWithOpenAppender(t *testing.T) {
 		t.Fatalf("write seed: %v", err)
 	}
 	srcPath := filepath.Join(dir, "ap.fern")
-	src := []byte(`function main(): i32 {
-    match (open_appender("log.txt")) {
+	src := []byte(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.appender("log.txt")) {
         Ok(w) => {
             match (w.write("line2\n")) {
                 Err(e) => { return 2; },

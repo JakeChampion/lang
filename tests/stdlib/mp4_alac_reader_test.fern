@@ -54,7 +54,7 @@ function packets(reader: Reader, bytes: [u8]): Result[(), string] {
 function fixture(encoded: string, check: (Reader, [u8]) => Result[(), string]): Result[(), string] {
   let bytes = ref.unpack(encoded)?;
   let path = "fern-alac-" + hex.encode(rand.bytes(8));
-  let Ok(writer) = open_exclusive(path) else {
+  let Ok(writer) = filesystem.new_writer(path) else {
     return Err("create fixture");
   };
   defer { let _ = filesystem.remove(path); }

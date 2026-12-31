@@ -106,8 +106,8 @@ func TestArm64DarwinOpenAppenderAppends(t *testing.T) {
 	if err := os.WriteFile(path, []byte(existing), 0o644); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	prog := "function main(): i32 {\n" +
-		"  match (open_appender(\"" + path + "\")) {\n" +
+	prog := "import \"std/filesystem\";\nfunction main(): i32 {\n" +
+		"  match (filesystem.appender(\"" + path + "\")) {\n" +
 		"    Ok(w) => {\n" +
 		"      match (w.write(\"" + added + "\")) {\n" +
 		"        Err(e) => { return 1; },\n" +
