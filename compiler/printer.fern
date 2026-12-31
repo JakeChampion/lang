@@ -1,6 +1,7 @@
 import "./ast";
 import "./lexer";
 import "./parser";
+import "./matchdesugar";
 import "./blockspans";
 import "./contracts";
 import "./typevars";
@@ -2021,7 +2022,7 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
           if ni > 0 {
             np += ", ";
           }
-          if parser.pattern_needs_probe(pv.nested[ni]) {
+          if matchdesugar.pattern_needs_probe(pv.nested[ni]) {
             np += print_pattern_ctx(pv.nested[ni], true);
           } else {
             np += payload_slot(pv, ast.payload_binder(pv, ni));
@@ -2202,7 +2203,7 @@ function print_record_fields(pv: ast.PatVariant): string {
     }
     let field = pv.field_names[i];
     let slot = payload_slot(pv, ast.payload_binder(pv, i));
-    if i < pv.nested.len() && parser.pattern_needs_probe(pv.nested[i]) {
+    if i < pv.nested.len() && matchdesugar.pattern_needs_probe(pv.nested[i]) {
       slot = print_pattern_ctx(pv.nested[i], true);
     }
     out += field;
