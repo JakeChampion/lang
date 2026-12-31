@@ -4,6 +4,7 @@ import "std/codec";
 import "std/crypto/ed25519";
 import "std/crypto/rsa";
 import "std/crypto/sha2";
+import "std/tls/alert";
 import "std/tls/handshake";
 import "std/tls/keyschedule";
 import "std/tls/keyshare";
@@ -749,13 +750,21 @@ function test_defaults_and_alpn(): test.TestOutcome {
   test.fail("unreachable")
 }
 
+// The number of the alert that the error sends, or 0 for no alert.
+function alert_code(e: handshake.HandshakeError): string {
+  match e.alert() {
+    Some(a) => a.code().to_string(),
+    None => "0",
+  }
+}
+
 function refused(r: Result[Pair, handshake.HandshakeError]): string {
   match r {
     Ok(p) => {
       return "connected";
     },
     Err(e) => {
-      return e.alert().to_string() + " " + e.message();
+      return alert_code(e) + " " + e.message();
     }
   }
   ""
@@ -897,7 +906,7 @@ function client_outcome(r: Result[handshake.ClientStep, handshake.HandshakeError
       return "accepted" + event_names(step.events);
     },
     Err(e) => {
-      return e.alert().to_string() + " " + e.message();
+      return alert_code(e) + " " + e.message();
     }
   }
   ""
@@ -975,7 +984,7 @@ function test_refused_certificate(): test.TestOutcome {
             },
             Err(e) => {
               let rec = step.client.alert(e);
-              return test.assert_eq(e.alert().to_string() + " " + rec.len().to_string() + " " + (rec[0] as i32).to_string(), "42 24 23");
+              return test.assert_eq(alert_code(e) + " " + rec.len().to_string() + " " + (rec[0] as i32).to_string(), "42 24 23");
             }
           }
         },
@@ -999,7 +1008,7 @@ function client_refusal(input: u8[]): string {
           return "accepted" + event_names(step.events);
         },
         Err(e) => {
-          return e.alert().to_string() + " " + e.message();
+          return alert_code(e) + " " + e.message();
         }
       }
     },
@@ -1048,7 +1057,7 @@ function server_refusal(input: u8[]): string {
           return "accepted" + event_names(step.events);
         },
         Err(e) => {
-          return e.alert().to_string() + " " + e.message();
+          return alert_code(e) + " " + e.message();
         }
       }
     },
@@ -1179,7 +1188,7 @@ function resumed_pair(cc: handshake.ClientConfig, sc: handshake.ServerConfig, an
       return how + " " + p.server.server_name + " " + p.server.alpn + " " + exchange(p);
     },
     Err(e) => {
-      return e.alert().to_string() + " " + e.message();
+      return alert_code(e) + " " + e.message();
     }
   }
   ""
@@ -1255,7 +1264,7 @@ function hello_refusal(exts: message.Extension[]): string {
           return "accepted";
         },
         Err(e) => {
-          return e.alert().to_string() + " " + e.message();
+          return alert_code(e) + " " + e.message();
         }
       }
     },
@@ -1326,7 +1335,7 @@ function client_auth_outcome(cc: handshake.ClientConfig, sc: handshake.ServerCon
       return t.report + " " + exchange(t.pair);
     },
     Err(e) => {
-      return e.alert().to_string() + " " + e.message();
+      return alert_code(e) + " " + e.message();
     }
   }
   ""
@@ -1625,7 +1634,7 @@ function refused_quic(cc: handshake.ClientConfig, sc: handshake.ServerConfig): s
       return "connected";
     },
     Err(e) => {
-      return e.alert().to_string() + " " + e.message();
+      return alert_code(e) + " " + e.message();
     }
   }
   ""
@@ -1637,7 +1646,7 @@ function refused_step(r: Result[handshake.ClientStep, handshake.HandshakeError])
       return "accepted";
     },
     Err(e) => {
-      if e.alert() == 10 {
+      if alert_code(e) == "10" {
         return "10 " + e.message();
       }
       return e.message();
@@ -1652,10 +1661,25 @@ function refused_server(r: Result[handshake.ServerStep, handshake.HandshakeError
       return "accepted";
     },
     Err(e) => {
-      return e.alert().to_string() + " " + e.message();
+      return alert_code(e) + " " + e.message();
     }
   }
   ""
+}
+
+// Each code of a record gives an alert that has the same code.
+function test_alert_codes(): test.TestOutcome {
+  let unlisted = 0;
+  for n in 0..256 {
+    let a = alert.from_code(n);
+    if a.code() != n {
+      return test.Fail(f"alert {n} has the code {a.code()}");
+    }
+    if a == alert.Unlisted(n) {
+      unlisted += 1;
+    }
+  }
+  test.assert_eq(unlisted, 228)
 }
 
 function main(): i32 {
@@ -1693,6 +1717,7 @@ function main(): i32 {
   r = r.it("QUIC refusals", test_quic_refusals);
   r = r.it("a server takes no close_notify before the handshake ends", test_a_server_takes_no_close_before_the_handshake_ends);
   r = r.it("no change_cipher_spec after the handshake", test_no_change_cipher_spec_after_the_handshake);
+  r = r.it("each alert keeps its code", test_alert_codes);
   r.finish()
 }
 

@@ -28,9 +28,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<5 impl error.Error for HandshakeError>>
 
-<<6 function __record_alert(e: record.RecordError): i32>>
+<<6 function __record_alert(e: record.RecordError): alert.Alert>>
 
-<<7 pub function (e: HandshakeError) alert(): i32>>
+<<7 pub function (e: HandshakeError) alert(): Option[alert.Alert]>>
 
 <<8 pub enum Event>>
 
@@ -165,6 +165,7 @@ import "std/net";
 import "std/tls/keyschedule";
 import "std/tls/keyshare";
 import "std/tls/message";
+import "std/tls/alert";
 import "std/tls/record";
 import "std/tls/tls12";
 import "std/utf8";
@@ -182,7 +183,7 @@ pub enum HandshakeError {
   Message(message.MsgError),
   KeyShare(keyshare.KeyShareError),
   OutOfOrder(i32),
-  UnexpectedRecord(i32),
+  UnexpectedRecord(record.ContentType),
   Level(KeyEpoch),
   Illegal(string),
   MissingExtension(string),
@@ -195,7 +196,7 @@ pub enum HandshakeError {
   BadCertificateStatus,
   CertificateRequired,
   DecryptError,
-  PeerAlert(i32),
+  PeerAlert(alert.Alert),
   Entropy(i32, i32),
   BadConfig(string),
   Misuse(string),
@@ -220,117 +221,118 @@ impl error.Error for HandshakeError {}
 impl cmp.Display for HandshakeError {}
 ```
 
-### `6 function __record_alert(e: record.RecordError): i32`
+### `6 function __record_alert(e: record.RecordError): alert.Alert`
 
 ```fern
-<<6 function __record_alert(e: record.RecordError): i32>>=
-function __record_alert(e: record.RecordError): i32 {
+<<6 function __record_alert(e: record.RecordError): alert.Alert>>=
+function __record_alert(e: record.RecordError): alert.Alert {
   match e {
     record.RecordOverflow(n) => {
-      return 22;
+      return alert.RecordOverflow;
     },
     record.BadRecordMac => {
-      return 20;
+      return alert.BadRecordMac;
     },
     record.SequenceExhausted => {
-      return 80;
+      return alert.InternalError;
     },
     record.BadKeys(k, iv) => {
-      return 80;
+      return alert.InternalError;
     },
     _ => {
-      return 10;
+      return alert.UnexpectedMessage;
     }
   }
 }
 
-function __message_alert(e: message.MsgError): i32 {
+function __message_alert(e: message.MsgError): alert.Alert {
   match e {
     message.DecodeError(w) => {
-      return 50;
+      return alert.DecodeError;
     },
     message.IllegalParameter(w) => {
-      return 47;
+      return alert.IllegalParameter;
     },
     message.ProtocolVersion(v) => {
-      return 70;
+      return alert.ProtocolVersion;
     },
     _ => {
-      return 10;
+      return alert.UnexpectedMessage;
     }
   }
 }
 ```
 
-### `7 pub function (e: HandshakeError) alert(): i32`
+### `7 pub function (e: HandshakeError) alert(): Option[alert.Alert]`
 
 ```fern
-<<7 pub function (e: HandshakeError) alert(): i32>>=
+<<7 pub function (e: HandshakeError) alert(): Option[alert.Alert]>>=
+/// The alert that tells the peer of the error, or `None` for an error that sends no alert.
 // fern-lint: allow cyclomatic-complexity
-pub function (e: HandshakeError) alert(): i32 {
+pub function (e: HandshakeError) alert(): Option[alert.Alert] {
   match e {
     Record(r) => {
-      return __record_alert(r);
+      return Some(__record_alert(r));
     },
     Message(m) => {
-      return __message_alert(m);
+      return Some(__message_alert(m));
     },
     KeyShare(k) => {
-      return 47;
+      return Some(alert.IllegalParameter);
     },
     Level(l) => {
-      return 10;
+      return Some(alert.UnexpectedMessage);
     },
     OutOfOrder(t) => {
-      return 10;
+      return Some(alert.UnexpectedMessage);
     },
     UnexpectedRecord(t) => {
-      return 10;
+      return Some(alert.UnexpectedMessage);
     },
     Illegal(w) => {
-      return 47;
+      return Some(alert.IllegalParameter);
     },
     MissingExtension(w) => {
-      return 109;
+      return Some(alert.MissingExtension);
     },
     UnsupportedExtension(k) => {
-      return 110;
+      return Some(alert.UnsupportedExtension);
     },
     NotTls13 => {
-      return 70;
+      return Some(alert.ProtocolVersion);
     },
     HandshakeFailure(w) => {
-      return 40;
+      return Some(alert.HandshakeFailure);
     },
     NoApplicationProtocol => {
-      return 120;
+      return Some(alert.NoApplicationProtocol);
     },
     BadCertificate => {
-      return 42;
+      return Some(alert.BadCertificate);
     },
     CertificateRevoked => {
-      return 44;
+      return Some(alert.CertificateRevoked);
     },
     BadCertificateStatus => {
-      return 113;
+      return Some(alert.BadCertificateStatusResponse);
     },
     CertificateRequired => {
-      return 116;
+      return Some(alert.CertificateRequired);
     },
     DecryptError => {
-      return 51;
+      return Some(alert.DecryptError);
     },
     PeerAlert(d) => {
-      return 0;
+      return None;
     },
     Entropy(n, want) => {
-      return 80;
+      return Some(alert.InternalError);
     },
     BadConfig(w) => {
-      return 80;
+      return Some(alert.InternalError);
     },
     Misuse(w) => {
-      return 80;
+      return Some(alert.InternalError);
     }
   }
 }
@@ -354,7 +356,7 @@ pub function (e: HandshakeError) message(): string {
       return "tls handshake: unexpected handshake message " + t.to_string();
     },
     UnexpectedRecord(t) => {
-      return "tls handshake: unexpected record of type " + t.to_string();
+      return "tls handshake: unexpected record of type " + t.code().to_string();
     },
     Illegal(w) => {
       return "tls handshake: illegal " + w;
@@ -390,7 +392,7 @@ pub function (e: HandshakeError) message(): string {
       return "tls handshake: the peer's Finished does not verify";
     },
     PeerAlert(d) => {
-      return "tls handshake: the peer sent alert " + d.to_string();
+      return "tls handshake: the peer sent alert " + d.code().to_string();
     },
     Entropy(n, want) => {
       return "tls handshake: " + n.to_string() + " bytes of entropy, want " + want.to_string();
@@ -750,18 +752,18 @@ function __absorb(c: Conn, own r: record.Record, ccs: bool, app: bool, out: Out)
   if c.tls12 {
     return __absorb12(c, r, app, out);
   }
-  if r.content_type.code() == 20 {
+  if r.content_type == record.ChangeCipherSpec {
     // RFC 8446 section 5.1: no record comes between the parts of one handshake message.
     if ccs && c.pending.len() == 0 && r.fragment.len() == 1 && r.fragment[0] == 1 {
       return Ok(Absorbed { conn: c, out: out });
     }
-    return Err(UnexpectedRecord(20));
+    return Err(UnexpectedRecord(record.ChangeCipherSpec));
   }
   if c.reading == InitialKeys || c.kernel {
-    return __content(c, r.content_type.code(), r.fragment, app, out);
+    return __content(c, r.content_type, r.fragment, app, out);
   }
-  if r.content_type.code() != 23 {
-    return Err(UnexpectedRecord(r.content_type.code()));
+  if r.content_type != record.ApplicationData {
+    return Err(UnexpectedRecord(r.content_type));
   }
   match c.read.open(r) {
     Ok(o) => {
@@ -776,20 +778,20 @@ function __absorb(c: Conn, own r: record.Record, ccs: bool, app: bool, out: Out)
 // A TLS 1.2 record. The server's ChangeCipherSpec turns on the read protection that the client's flight armed,
 // and each record after it is protected whatever its type.
 function __absorb12(c: Conn, own r: record.Record, app: bool, out: Out): Result[Absorbed, HandshakeError] {
-  if r.content_type.code() == 20 {
+  if r.content_type == record.ChangeCipherSpec {
     let Some(p) = c.next_read else {
-      return Err(UnexpectedRecord(20));
+      return Err(UnexpectedRecord(record.ChangeCipherSpec));
     };
     if r.fragment.len() != 1 || r.fragment[0] != 1 {
       return Err(Message(message.DecodeError("change_cipher_spec")));
     }
     if c.pending.len() != 0 {
-      return Err(UnexpectedRecord(20));
+      return Err(UnexpectedRecord(record.ChangeCipherSpec));
     }
     return Ok(Absorbed { conn: Conn { ...c, read: p, reading: HandshakeKeys, next_read: None }, out: out });
   }
   if c.reading == InitialKeys {
-    return __content(c, r.content_type.code(), r.fragment, app, out);
+    return __content(c, r.content_type, r.fragment, app, out);
   }
   match tls12.open(c.read, r) {
     Ok(o) => {
@@ -802,39 +804,38 @@ function __absorb12(c: Conn, own r: record.Record, app: bool, out: Out): Result[
 }
 
 function __opened(c: Conn, o: record.Opened, app: bool, out: Out): Result[Absorbed, HandshakeError] {
-  if o.content_type.code() == 23 && app && c.reading == ApplicationKeys {
+  if o.content_type == record.ApplicationData && app && c.reading == ApplicationKeys {
     if out.data.len() == 0 {
       return Ok(Absorbed { conn: c, out: Out { ...out, data: o.content } });
     }
     return Ok(Absorbed { conn: c, out: Out { ...out, data: __join(out.data, o.content) } });
   }
-  __content(c, o.content_type.code(), o.content, app, out)
+  __content(c, o.content_type, o.content, app, out)
 }
 
-function __content(c: Conn, code: i32, content: u8[], app: bool, out: Out): Result[Absorbed, HandshakeError] {
-  if code == 22 {
+function __content(c: Conn, t: record.ContentType, content: u8[], app: bool, out: Out): Result[Absorbed, HandshakeError] {
+  if t == record.Handshake {
     return Ok(Absorbed { conn: Conn { ...c, pending: __join(c.pending, content) }, out: out });
   }
-  if code == 21 {
+  if t == record.Alert {
     return __peer_alert(c, content, out);
   }
-  if code == 23 && app && c.reading == ApplicationKeys {
+  if t == record.ApplicationData && app && c.reading == ApplicationKeys {
     return Ok(Absorbed { conn: c, out: Out { ...out, data: __join(out.data, content) } });
   }
-  Err(UnexpectedRecord(code))
+  Err(UnexpectedRecord(t))
 }
 
 function __peer_alert(c: Conn, content: u8[], out: Out): Result[Absorbed, HandshakeError] {
   if content.len() != 2 {
     return Err(Message(message.DecodeError("alert")));
   }
-  if content[1] == 0 {
-    return Ok(Absorbed { conn: c, out: Out { ...out, events: out.events.append(PeerClosed), closed: true } });
+  let a = alert.from_code(content[1] as i32);
+  match a {
+    alert.CloseNotify => Ok(Absorbed { conn: c, out: Out { ...out, events: out.events.append(PeerClosed), closed: true } }),
+    alert.UserCanceled => Ok(Absorbed { conn: c, out: out }),
+    _ => Err(PeerAlert(a)),
   }
-  if content[1] == 90 {
-    return Ok(Absorbed { conn: c, out: out });
-  }
-  Err(PeerAlert(content[1] as i32))
 }
 ```
 
@@ -972,14 +973,17 @@ function __alert_record(c: Conn, e: HandshakeError): u8[] {
 }
 
 function __sealed_alert(p: record.Protection, plain: bool, quic: bool, legacy: bool, e: HandshakeError): u8[] {
-  if e.alert() == 0 || quic {
+  let Some(a) = e.alert() else {
+    return [];
+  };
+  if quic {
     return [];
   }
-  let alert = [2 as u8, e.alert() as u8];
+  let body = [2 as u8, a.code() as u8];
   if plain {
-    return record.frame(record.Alert, 0x0303, alert);
+    return record.frame(record.Alert, 0x0303, body);
   }
-  match __seal(legacy, p, record.Alert, alert) {
+  match __seal(legacy, p, record.Alert, body) {
     Ok(s) => {
       return s.record;
     },
@@ -2251,7 +2255,7 @@ function __client_run(c: Client, wire: [u8], out: Out): Result[ClientStep, Hands
     if a.out.closed {
       // Before the handshake ends, a close_notify is an error.
       if state != ClientConnected {
-        return Err(PeerAlert(0));
+        return Err(PeerAlert(alert.CloseNotify));
       }
       state = ClientClosed;
     }
@@ -3235,7 +3239,7 @@ function __server_run(s: Server, wire: [u8], out: Out): Result[ServerStep, Hands
     if a.out.closed {
       // Before the handshake ends, a close_notify is an error.
       if state != ServerConnected {
-        return Err(PeerAlert(0));
+        return Err(PeerAlert(alert.CloseNotify));
       }
       state = ServerClosed;
     }
@@ -3266,8 +3270,7 @@ pub function (s: Server) read_alerting(input: [u8]): Result[ServerStep, Refusal]
       return Ok(step);
     },
     Err(e) => {
-      let alert = __sealed_alert(keys, plain, quic, false, e);
-      return Err(Refusal { error: e, alert: alert });
+      return Err(Refusal { error: e, alert: __sealed_alert(keys, plain, quic, false, e) });
     }
   }
 }

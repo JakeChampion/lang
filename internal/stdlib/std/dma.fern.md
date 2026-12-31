@@ -35,9 +35,26 @@ import "std/pagetable";
 
 `alloc` rounds `bytes` up to whole frames and takes a run of them. It maps the run as device memory in the active tables and flushes the translations. `free` maps the run back as ordinary memory and returns the frames. `sync` orders the core's writes to a buffer before the write that tells the device about them.
 
+`Buffer` is opaque, so only this module builds one. `virtual`, `physical` and `bytes` read its addresses and its size.
+
 ```fern
 <<pub struct Buffer>>=
-pub struct Buffer { virtual: usize, physical: usize, bytes: usize }
+pub opaque struct Buffer { virtual: usize, physical: usize, bytes: usize }
+
+// The address of the buffer in the address space of the kernel.
+pub function (b: Buffer) virtual(): usize {
+  b.virtual
+}
+
+// The address that a device uses for the buffer.
+pub function (b: Buffer) physical(): usize {
+  b.physical
+}
+
+// The size of the buffer, in whole frames.
+pub function (b: Buffer) bytes(): usize {
+  b.bytes
+}
 
 pub function alloc(f: frames.Frames, tables: pagetable.Tables, bytes: usize): Option[Buffer] {
   let n = (bytes + frames.FRAME_BYTES - 1 as usize) / frames.FRAME_BYTES;

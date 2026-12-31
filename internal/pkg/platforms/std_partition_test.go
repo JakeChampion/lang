@@ -539,6 +539,7 @@ var stdlibModuleReach = map[string]string{
 	"std/textwrap":                            "",
 	"std/time":                                "",
 	"std/tls":                                 "env,fs,host,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
+	"std/tls/alert":                           "",
 	"std/tls/client":                          "env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
 	"std/tls/der":                             "",
 	"std/tls/handshake":                       "log,mmio,mmsg,multicast,now,pollable,privileged,random,reactor,tcp,unix,uring,vsock",
