@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/quantization";
 import "std/binary";
 import "std/i32";
@@ -15,7 +16,7 @@ function error_name(error: quantization.QuantizationError): string {
 }
 
 function emit_case(path: string): i32 {
-  let Ok(data) = read_file_bytes(path) else {
+  let Ok(data) = filesystem.read_bytes(path) else {
     return 2;
   };
   if data.len() != 576 {

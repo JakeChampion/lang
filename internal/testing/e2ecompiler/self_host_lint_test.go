@@ -314,7 +314,9 @@ func TestSelfHostLintRules(t *testing.T) {
 		"modern-form  [allow]\n" +
 		"    an annotation that the initializer already gives, `x = x op e` for `x op= e`, or `0 - e` for `-e`\n" +
 		"unreachable-code  [warn]\n" +
-		"    a statement after a return, a break, a continue, or a branch, match or endless loop that leaves on every path\n"
+		"    a statement after a return, a break, a continue, or a branch, match or endless loop that leaves on every path\n" +
+		"address-field  [allow]\n" +
+		"    a public struct with a `usize` field that is not `opaque`, so another module can build it with a forged address\n"
 	if err != nil || string(out) != want {
 		t.Errorf("-lint-rules: %v\n--- got ---\n%s--- want ---\n%s", err, out, want)
 	}
@@ -596,5 +598,53 @@ func TestSelfHostLintChangeRiskRefusals(t *testing.T) {
 		if out, code := lintRun(t, tc.files, tc.args...); code != 0 || out != "" {
 			t.Errorf("%v with the rule allowed: exit %d, stderr %q", tc.args, code, out)
 		}
+	}
+}
+
+// address-field finds a public struct that another module can build with a
+// `usize` field of its choice. An opaque struct, a private struct, a struct
+// with no `usize` field and the payload of an enum variant get no finding.
+func TestSelfHostLintAddressField(t *testing.T) {
+	files := map[string]string{"t.fern": `pub struct Handle { ptr: usize }
+
+pub struct View { len: i32, data: usize, cap: usize }
+
+pub opaque struct Sealed { ptr: usize }
+
+struct Private { ptr: usize }
+
+pub struct Plain { len: i32, name: string }
+
+pub enum Slot { Empty, Full(usize) }
+
+// fern-lint: allow address-field
+pub struct Counted { bytes: usize }
+
+function main(): i32 {
+  return 0;
+}
+`}
+	out, code := lintRun(t, files, "-lint-set", "address-field=warn", "t.fern")
+	for _, want := range []string{
+		"t.fern:1:5: warning[address-field]: public struct Handle has the `usize` field ptr and is not opaque: another module can build it with a forged address\n",
+		"t.fern:3:5: warning[address-field]: public struct View has the `usize` field data and is not opaque: another module can build it with a forged address\n",
+		"help: write `pub opaque struct`, and give it an `unsafe` function that builds it from the number\n",
+		"2 warnings generated\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the output lacks %q\n%s", want, out)
+		}
+	}
+	if code != 0 {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	if out, code := lintRun(t, files, "t.fern"); code != 0 || out != "" {
+		t.Errorf("default: exit %d, output %q", code, out)
+	}
+	if out, code := lintRun(t, files, "-q", "-lint-set", "address-field=deny", "t.fern"); code != 1 || !strings.Contains(out, "error[address-field]") {
+		t.Errorf("deny: exit %d\n%s", code, out)
+	}
+	if out, code := lintRun(t, files, "-lint-opt", "address-field.max=3", "t.fern"); code != 2 || !strings.Contains(out, "address-field has no options") {
+		t.Errorf("option: exit %d, output %q", code, out)
 	}
 }

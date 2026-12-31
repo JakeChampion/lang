@@ -235,7 +235,7 @@ function parse_header(data: u8[]): Header {
 // The loose object `name` of the store `objects`. The error is "missing"
 // when the store has no such file.
 pub function read_loose(objects: string, name: string): Result[Object, string] {
-  match read_file_bytes(loose_path(objects, name)) {
+  match filesystem.read_bytes(loose_path(objects, name)) {
     Ok(bytes) => decode(bytes, name),
     Err(_) => Err("missing"),
   }

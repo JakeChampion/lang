@@ -2,6 +2,7 @@
 // in the worktree, of `$GIT_DIR/info/attributes` and of the file of
 // `core.attributesFile`, and the value of an attribute for a path, with
 // the macros.
+import "std/filesystem";
 import "std/array";
 import "std/string";
 import "core/map";
@@ -155,7 +156,7 @@ function parse(text: string, base: string, macros: bool): Line[] {
 }
 
 function read_lines(path: string, base: string, macros: bool): Line[] {
-  match read_file_bytes(path) {
+  match filesystem.read_bytes(path) {
     Ok(bytes) => parse(unsafe { string_from_bytes_unchecked(bytes) }, base, macros),
     Err(_) => [],
   }

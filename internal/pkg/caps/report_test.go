@@ -57,8 +57,9 @@ function main(): i32 {
   util.read_it();
   return 0;
 }`,
-		"util.fern": `pub function read_it(): () {
-  let _ = read_file("/etc/hostname");
+		"util.fern": `import "std/filesystem";
+pub function read_it(): () {
+  let _ = filesystem.read("/etc/hostname");
 }`,
 	})
 	prog := loadChecked(t, filepath.Join(root, "main.fern"))
@@ -79,11 +80,11 @@ function main(): i32 {
 	if len(rows[0].Uses) != 1 || rows[0].Uses[0].Capability != "fs" {
 		t.Fatalf("want fs only on (root), got %+v", rows[0].Uses)
 	}
-	wantChain := []string{"main", "util__read_it", "read_file"}
+	wantChain := []string{"main", "util__read_it", "filesystem__read", "read_file"}
 	if got := rows[0].Uses[0].Chain; strings.Join(got, "|") != strings.Join(wantChain, "|") {
 		t.Fatalf("(root) chain: got %v, want %v", got, wantChain)
 	}
-	if len(rows[1].Uses) != 1 || strings.Join(rows[1].Uses[0].Chain, "|") != "util__read_it|read_file" {
+	if len(rows[1].Uses) != 1 || strings.Join(rows[1].Uses[0].Chain, "|") != "util__read_it|filesystem__read|read_file" {
 		t.Fatalf("util chain: got %+v", rows[1].Uses)
 	}
 }

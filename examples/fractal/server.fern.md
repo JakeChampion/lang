@@ -26,6 +26,7 @@ A render version identifies the binary so immutable tile URLs remain safe across
 
 ```fern
 <<Renderer state>>=
+import "std/filesystem";
 import "std/time";
 import "std/http";
 import "std/http/router";
@@ -398,13 +399,13 @@ function own_binary(): (i64, string) {
     paths = paths.append(args()[0]);
   }
   for path in paths {
-    if let Ok(bytes) = read_file_bytes(path) {
+    if let Ok(bytes) = filesystem.read_bytes(path) {
       return (bytes.len() as i64, hex.encode(crypto.sha256_new().update(bytes).finish()).take(24));
     }
   }
   let text = "";
   for name in ["fractal.fern", "kernel.fern", "linear.fern", "series.fern"] {
-    if let Ok(source) = read_file(name) {
+    if let Ok(source) = filesystem.read(name) {
       text += source;
     }
   }

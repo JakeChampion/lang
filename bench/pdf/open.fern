@@ -5,6 +5,7 @@
 // `open`, a read of each page, and a read of each stream. A file that does
 // not open gives `bad`. scripts/bench-pdf runs it and compares the times
 // with MuPDF and qpdf.
+import "std/filesystem";
 import "std/clock";
 import "std/option";
 import "std/pdf/read";
@@ -63,7 +64,7 @@ function main(): i32 {
   }
   let runs = count_of(argv[1]);
   for i in 2..argv.len() {
-    let Ok(bytes) = read_file_bytes(argv[i]) else {
+    let Ok(bytes) = filesystem.read_bytes(argv[i]) else {
       print("bad");
       continue;
     };

@@ -1,4 +1,5 @@
 // The table of -phase-report: one row on stderr for each phase of a compile.
+import "std/filesystem";
 import "./util";
 import "std/clock";
 
@@ -106,7 +107,7 @@ function ticks_between(from: i64, to: i64): i64 {
 }
 
 function cpu_ticks(): i64 {
-  match read_file("/proc/self/stat") {
+  match filesystem.read("/proc/self/stat") {
     Ok(stat) => {
       return stat_ticks(stat);
     },
@@ -117,7 +118,7 @@ function cpu_ticks(): i64 {
 }
 
 function peak_rss_kb(): i64 {
-  match read_file("/proc/self/status") {
+  match filesystem.read("/proc/self/status") {
     Ok(status) => {
       return status_peak_kb(status);
     },

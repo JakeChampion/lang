@@ -7,6 +7,7 @@
 // nanoseconds. A picture with no page gives `none` and that time. A file
 // that is not such a picture gives `bad`. scripts/bench-find runs it on
 // the frames of the SmartDoc competition.
+import "std/filesystem";
 import "std/clock";
 import "std/option";
 import "std/result";
@@ -15,7 +16,7 @@ import "std/vision/page";
 import "../scan/pgm";
 
 function plane(path: string): Option[vision.Gray] {
-  read_file_bytes(path).ok().and_then((b: u8[]): Option[vision.Gray] => pgm.picture(b))
+  filesystem.read_bytes(path).ok().and_then((b: u8[]): Option[vision.Gray] => pgm.picture(b))
 }
 
 // The line of the picture with the planes `planes`: one plane for a grey

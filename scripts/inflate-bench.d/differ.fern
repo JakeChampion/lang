@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/deflate";
 import "std/hash/crc32";
 
@@ -10,7 +11,7 @@ function le32(b: [u8], at: i32): i32 {
 // "reader", the resumable reader decodes each stream.
 function main(): i32 {
   let argv = args();
-  let Ok(data) = read_file_bytes(argv[1]) else {
+  let Ok(data) = filesystem.read_bytes(argv[1]) else {
     return 2;
   };
   let reader = argv.len() > 2;

@@ -8,11 +8,12 @@ import (
 )
 
 func TestArm64ArgvStringsRcSafe(t *testing.T) {
-	bin, qemu := compileArm64Bin(t, `function main(): i32 {
+	bin, qemu := compileArm64Bin(t, `import "std/filesystem";
+function main(): i32 {
     let av: string[] = args();
     if (av.len() < 2) { return 2; }
     let entry: string = av[1];
-    match (read_file(entry)) {
+    match (filesystem.read(entry)) {
         Ok(src) => { return 0; },
         Err(e) => { return 1; }
     }

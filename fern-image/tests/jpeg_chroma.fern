@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/chroma";
 import "../packages/codecs/jpeg/planes";
 import "std/i32";
@@ -12,7 +13,7 @@ function field(input: [u8], index: i32): i32 {
 }
 
 function emit(path: string): i32 {
-  let Ok(input) = read_file_bytes(path) else {
+  let Ok(input) = filesystem.read_bytes(path) else {
     return 2;
   };
   if input.len() < 52 || field(input, 12) != input.len() - 52 {

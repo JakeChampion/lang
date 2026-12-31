@@ -98,7 +98,7 @@ selfhost/wasm32-wasi/ordmap_insert.emit	7322
 selfhost/wasm32-wasi/pmap_insert.emit	4010
 selfhost/wasm32-wasi/pvec_with.emit	2724
 selfhost/wasm32-wasi/record_update.emit	603
-selfhost/wasm32-wasi/sort_inplace.emit	976
+selfhost/wasm32-wasi/sort_inplace.emit	987
 selfhost/wasm32-wasi/sort_ints.emit	2194
 selfhost/wasm32-wasi/sort_strings.emit	3276
 selfhost/wasm32-wasi/string_build.emit	1199

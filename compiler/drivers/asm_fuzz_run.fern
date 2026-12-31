@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../x86_native";
 import "../arm64_native";
 import "../elf";
@@ -21,7 +22,7 @@ function main(): i32 {
     return 2;
   }
   let src = "";
-  match read_file_bytes(av[2]) {
+  match filesystem.read_bytes(av[2]) {
     Ok(b) => {
       unsafe {
         src = string_from_bytes_unchecked(b);

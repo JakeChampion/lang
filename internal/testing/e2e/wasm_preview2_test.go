@@ -234,8 +234,9 @@ func TestWasmPreview2FileReadWriteAdapterFree(t *testing.T) {
 		t.Fatalf("write in: %v", err)
 	}
 	srcPath := filepath.Join(dir, "rw.fern")
-	src := `function main(): i32 {
-    match (read_file("in.txt")) {
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.read("in.txt")) {
         Ok(content) => {
             match (write_file("out.txt", content)) { Err(e) => { return 2; }, Ok(_) => {} }
             return 0;
@@ -368,7 +369,8 @@ func TestWasmPreview2ReadWriteFile(t *testing.T) {
 
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "rwf.fern")
-	if err := os.WriteFile(srcPath, []byte(`function main(): i32 {
+	if err := os.WriteFile(srcPath, []byte(`import "std/filesystem";
+function main(): i32 {
     let content = "";
     let i = 0;
     while (i < 600) {
@@ -379,7 +381,7 @@ func TestWasmPreview2ReadWriteFile(t *testing.T) {
         Err(_) => { return 1; },
         Ok(_) => {}
     }
-    match (read_file("rwf.txt")) {
+    match (filesystem.read("rwf.txt")) {
         Ok(s) => {
             if (s.len() == content.len()) { print("match"); }
             else { print("mismatch"); }
@@ -883,8 +885,9 @@ func TestWasmPreview2UdpFileAdapterFree(t *testing.T) {
 		t.Fatalf("write payload: %v", err)
 	}
 	srcPath := filepath.Join(dir, "ship.fern")
-	src := fernUDPSend + `function main(): i32 {
-    match (read_file("payload.txt")) {
+	src := `import "std/filesystem";
+` + fernUDPSend + `function main(): i32 {
+    match (filesystem.read("payload.txt")) {
         Ok(content) => {
             if (!send_datagram(net.ipv4_loopback(), ` + itoa(port) + `, content)) { return 2; }
         },
@@ -954,13 +957,14 @@ func TestWasmPreview2TcpFileServerAdapterFree(t *testing.T) {
 		t.Fatalf("write file: %v", err)
 	}
 	srcPath := filepath.Join(dir, "srv.fern")
-	src := `function main(): i32 {
+	src := `import "std/filesystem";
+function main(): i32 {
     let s: Socket = tcp_listen(` + itoa(port) + `);
     if (s.fd < 0) { return 1; }
     print("file server up");
     let c: Socket = tcp_accept(s);
     if (c.fd < 0) { return 2; }
-    match (read_file_bytes("index.html")) {
+    match (filesystem.read_bytes("index.html")) {
         Ok(content) => { tcp_send_bytes(c, content); },
         Err(e) => { tcp_send_bytes(c, [69u8, 82u8, 82u8]); }
     }

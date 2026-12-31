@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/plane_coefficients" as plane;
 import "../packages/codecs/jpeg/component_blocks" as blocks;
 import "../packages/codecs/jpeg/frame_writer";
@@ -33,7 +34,7 @@ function name(error: plane.PrepareError): string {
 }
 
 function emit(path: string): i32 {
-  let Ok(data) = read_file_bytes(path) else {
+  let Ok(data) = filesystem.read_bytes(path) else {
     return 2;
   };
   if data.len() < 20 || data[16] > 1 {

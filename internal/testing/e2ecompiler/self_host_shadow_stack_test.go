@@ -14,7 +14,8 @@ import (
 // startup. Where the kernel grants it, an overwritten return address
 // faults; where it refuses, the program runs as before and the hijack
 // control succeeds.
-const shadowStackSrc = `import "std/i32";
+const shadowStackSrc = `import "std/filesystem";
+import "std/i32";
 import "std/string";
 
 @noinline
@@ -29,7 +30,7 @@ function twice(x: i32): i32 {
 
 function main(): i32 {
   let features: string = "";
-  match (read_file("/proc/self/status")) {
+  match (filesystem.read("/proc/self/status")) {
     Ok(status) => {
       for line in status.split("\n") {
         if (line.starts_with("x86_Thread_features:")) { features = line; }

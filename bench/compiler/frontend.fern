@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../../compiler/lexer";
 import "../../compiler/parser";
 import "std/i64";
@@ -9,7 +10,7 @@ function main(): i32 {
   }
   let sources: string[] = [];
   for i in 2..a.len() {
-    match read_file(a[i]) {
+    match filesystem.read(a[i]) {
       Ok(src) => {
         sources = sources.append(src);
       },

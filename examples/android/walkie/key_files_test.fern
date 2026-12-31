@@ -96,7 +96,7 @@ function main(): i32 {
     test.assert_true(saved.is_ok() && list.len() == 0)
   });
   r2 = r2.it("peer list must authenticate before opening", () => {
-    let Ok(envelope) = read_file_bytes(keys + "/peers.sealed") else {
+    let Ok(envelope) = filesystem.read_bytes(keys + "/peers.sealed") else {
       return test.fail("read peer list");
     };
     let last = envelope.len() - 1;

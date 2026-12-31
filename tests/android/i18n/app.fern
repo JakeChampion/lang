@@ -7,6 +7,7 @@
 // logs whether the fatha of an Arabic letter is above the middle of the
 // letter. Then it logs the file of the emoji font and the tags of its
 // tables, and finishes.
+import "std/filesystem";
 import "std/android";
 import "std/android/fonts";
 import "std/android/launch";
@@ -91,7 +92,7 @@ function mark_on_base(fs: text.Fonts, s: string): string {
 // The tags of the tables of the font file at `path`, or of the first font
 // of a collection, joined with commas.
 function table_tags(path: string): string {
-  let b = read_file_bytes(path).unwrap_or([]);
+  let b = filesystem.read_bytes(path).unwrap_or([]);
   let base = if b.len() > 16 && b[0] == 116u8 && b[1] == 116u8 && b[2] == 99u8 && b[3] == 102u8 { b[12] as i32 << 24 | b[13] as i32 << 16 | b[14] as i32 << 8 | b[15] as i32 } else { 0 };
   if b.len() < base + 12 {
     return "unread";

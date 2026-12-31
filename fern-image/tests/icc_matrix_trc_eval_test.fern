@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/icc/matrix_trc_eval";
 import "../packages/codecs/icc/matrix_model";
 import "../packages/codecs/icc/envelope";
@@ -16,7 +17,7 @@ function rgb(r: f64, g: f64, b: f64): matrix_trc_eval.DeviceRGB {
 }
 
 function frozen(): Result[matrix_model.ForwardData, matrix_model.ModelError] {
-  let input = match read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] };
+  let input = match filesystem.read_bytes("tests/fixtures/icc-feasibility-srgb.icc") { Ok(value) => value, Err(_) => [] };
   matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), never)
 }
 

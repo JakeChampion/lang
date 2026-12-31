@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/jpeg/chroma";
 import "../packages/codecs/jpeg/rgb";
 import "std/clock";
@@ -33,7 +34,7 @@ function work(av: string[]): Result[(), i32] {
     };
     numbers = numbers.append(value);
   }
-  let Ok(input) = read_file_bytes(av[2]) else {
+  let Ok(input) = filesystem.read_bytes(av[2]) else {
     return Err(2);
   };
   let first = run(av[1], input, numbers[0], numbers[1], numbers[2])?;

@@ -15,11 +15,12 @@ import (
 
 // Each worker touches a private one-MiB array. VmSize also detects a region
 // that remains mapped after all its reference counts reach zero.
-const workerRegionGrowthProg = `import "std/worker";
+const workerRegionGrowthProg = `import "std/filesystem";
+import "std/worker";
 import "std/string";
 
 function report(tag: string): () {
-  match (read_file("/proc/self/status")) {
+  match (filesystem.read("/proc/self/status")) {
     Ok(text) => {
       for line in text.split("\n") {
         if (line.starts_with("VmSize:")) { print(tag + line); }

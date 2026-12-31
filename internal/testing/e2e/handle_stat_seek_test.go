@@ -95,7 +95,7 @@ function main(): i32 {
             let _ = w.close();
         }
     }
-    match (read_file(%[2]q)) {
+    match (filesystem.read(%[2]q)) {
         Err(_) => { return 52; },
         Ok(s) => { if (s != "0123ab6789") { return 53; } }
     }
@@ -126,7 +126,7 @@ function main(): i32 {
             let _ = a.close();
         }
     }
-    match (read_file(%[3]q)) {
+    match (filesystem.read(%[3]q)) {
         Err(_) => { return 71; },
         Ok(s) => { if (s != "helloXYZ") { return 72; } }
     }
@@ -370,7 +370,7 @@ function main(): i32 {
             let _ = w.close();
         }
     }
-    match (read_file("out.txt")) {
+    match (filesystem.read("out.txt")) {
         Err(_) => { return 52; },
         Ok(s) => { if (s != "0123ab6789") { return 53; } }
     }
@@ -398,7 +398,7 @@ function main(): i32 {
             let _ = a.close();
         }
     }
-    match (read_file("app.txt")) {
+    match (filesystem.read("app.txt")) {
         Err(_) => { return 71; },
         Ok(s) => { if (s != "helloXYZ") { return 72; } }
     }

@@ -20,7 +20,7 @@ type traitDefaultCase struct {
 var traitDefaultCases = []traitDefaultCase{
 	{"env", "env", `env("HOME");`, "", nil},
 	{"env", "hostname", `system.host_name();`, "import \"std/system\";\n", []string{"system__host_name"}},
-	{"fs", "read_file", `let _ = read_file("/etc/hostname");`, "", nil},
+	{"fs", "read_file", `let _ = filesystem.read("/etc/hostname");`, "import \"std/filesystem\";\n", []string{"filesystem__read"}},
 	{"net", "tcp_listen", `let s = tcp_listen(1);`, "", nil},
 	{"random", "random_i32", `rand.next_i32();`, "import \"std/rand\";\n", []string{"rand__next_i32"}},
 	{"subprocess", "subprocess", `process.run_text("/bin/true", [], "");`, "import \"std/process\";\n", []string{"process__run_text"}},
@@ -104,10 +104,11 @@ pub function run(): i32 {
   return r.grab();
 }`,
 		"b/fern.toml": "[package]\nname = \"b\"\n",
-		"b/lib.fern": `pub trait Leaky {
+		"b/lib.fern": `import "std/filesystem";
+pub trait Leaky {
   function (self: Self) tag(): i32;
   function (self: Self) grab(): i32 {
-    let _ = read_file("/etc/hostname");
+    let _ = filesystem.read("/etc/hostname");
     return 0;
   }
 }`,
@@ -119,7 +120,7 @@ pub function run(): i32 {
 	if len(uses) != 1 || uses[0].Capability != "fs" {
 		t.Fatalf("b declared the trait, so fs is b's, got %+v", uses)
 	}
-	if chain := uses[0].Chain; len(chain) != 2 || !strings.Contains(chain[0], "grab") || chain[1] != "read_file" {
+	if chain := uses[0].Chain; len(chain) != 3 || !strings.Contains(chain[0], "grab") || chain[2] != "read_file" {
 		t.Errorf("b's chain must be the synthesised default reaching read_file, got %v", chain)
 	}
 

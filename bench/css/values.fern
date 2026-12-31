@@ -3,6 +3,7 @@
 // sum of the four bytes of the colours, and the least time in nanoseconds
 // of RUNS passes. A pass reads each line of the file one time.
 // scripts/bench-css runs it and compares the time with two Rust parsers.
+import "std/filesystem";
 import "std/clock";
 import "std/css";
 import "std/option";
@@ -42,7 +43,7 @@ function main(): i32 {
     return 2;
   }
   for k in 2..argv.len() {
-    let Ok(text) = read_file(argv[k]) else {
+    let Ok(text) = filesystem.read(argv[k]) else {
       return 3;
     };
     let lines = text.trim().split("\n");

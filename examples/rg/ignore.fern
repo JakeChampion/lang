@@ -212,7 +212,7 @@ function add_text(l: Loaded, text: string, ci: bool, file: string): Loaded {
 // The rules of the ignore file `file`, matched from `root`. As in the
 // ignore crate, a file that cannot be read has no rules and no message.
 pub function load(root: string, file: string, ci: bool): Loaded {
-  let Ok(bytes) = read_file_bytes(file) else {
+  let Ok(bytes) = filesystem.read_bytes(file) else {
     return parse(root, "", ci, file);
   };
   parse_file_bytes(root, bytes, ci, file)
@@ -1037,7 +1037,7 @@ pub function global_path(): string {
     configs = configs.append(join(dir, "git/config"));
   }
   for c in configs {
-    if let Ok(bytes) = read_file_bytes(c) {
+    if let Ok(bytes) = filesystem.read_bytes(c) {
       let p = excludes_file(bytes);
       if p != "" {
         return match home { Some(dir) => p.replace("~", dir), None => p };

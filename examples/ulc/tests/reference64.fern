@@ -1,4 +1,5 @@
 // Accuracy oracle with a double-precision FFT and double-precision overlap.
+import "std/filesystem";
 import "std/io";
 import "std/array";
 import "std/result";
@@ -6,7 +7,7 @@ import "../audio";
 import "../codec";
 
 function decode(path: string): Result[audio.Audio, string] {
-  let data = read_file_bytes(path).map_err((e: IoError): string => e.message())?;
+  let data = filesystem.read_bytes(path).map_err((e: IoError): string => e.message())?;
   let h = audio.header(data)?;
   let count = h.blocks as u64 * (h.block_size as u64) * (h.channels as u64);
   if count > 134217728u64 {

@@ -19,11 +19,11 @@ function main(): i32 {
     match (filesystem.rename_new(%[1]q, %[2]q)) { Ok(_) => { return 3; }, Err(AlreadyExists(_)) => {}, Err(_) => { return 4; } }
     // The exchange swaps what the two names point at.
     match (filesystem.exchange(%[1]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 5; } }
-    match (read_file(%[1]q)) { Ok(s) => { if (s != "B") { return 6; } }, Err(_) => { return 7; } }
-    match (read_file(%[2]q)) { Ok(s) => { if (s != "A") { return 8; } }, Err(_) => { return 9; } }
+    match (filesystem.read(%[1]q)) { Ok(s) => { if (s != "B") { return 6; } }, Err(_) => { return 7; } }
+    match (filesystem.read(%[2]q)) { Ok(s) => { if (s != "A") { return 8; } }, Err(_) => { return 9; } }
     // A free destination is an ordinary rename.
     match (filesystem.rename_new(%[1]q, %[3]q)) { Ok(_) => {}, Err(_) => { return 10; } }
-    match (read_file(%[1]q)) { Ok(_) => { return 11; }, Err(_) => {} }
+    match (filesystem.read(%[1]q)) { Ok(_) => { return 11; }, Err(_) => {} }
     // An exchange needs both names to exist.
     match (filesystem.exchange(%[3]q, %[4]q)) { Ok(_) => { return 12; }, Err(NotFound(_)) => {}, Err(_) => { return 13; } }
     return 0;

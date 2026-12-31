@@ -164,8 +164,9 @@ function main(): i32 {
 }
 
 func TestEnforceFsByTarget(t *testing.T) {
-	src := `function main(): i32 {
-    let r = read_file("/etc/config");
+	src := `import "std/filesystem";
+function main(): i32 {
+    let r = filesystem.read("/etc/config");
     return 0;
 }`
 	for _, target := range []string{"x86-64-linux", "wasm32-wasi", "arm64-linux"} {
@@ -194,8 +195,9 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 }
 
 func TestEnforceTransitiveReach(t *testing.T) {
-	src := `function helper(): string {
-    let r = read_file("/etc/x");
+	src := `import "std/filesystem";
+function helper(): string {
+    let r = filesystem.read("/etc/x");
     return "y";
 }
 function main(): i32 {
@@ -206,8 +208,8 @@ function main(): i32 {
 	if len(vs) != 1 {
 		t.Fatalf("violations = %d, want 1: %+v", len(vs), vs)
 	}
-	if vs[0].FuncName != "helper" || vs[0].Builtin != "read_file" {
-		t.Errorf("violation = %+v, want read_file in helper", vs[0])
+	if vs[0].FuncName != "filesystem__read" || vs[0].Builtin != "read_file" {
+		t.Errorf("violation = %+v, want read_file in filesystem.read, which helper calls", vs[0])
 	}
 }
 
@@ -451,7 +453,7 @@ function main(): i32 { return (clock.unix_millis() as i32); }`,
 		"env":    `function main(): i32 { let v = env("HOME"); return 0; }`,
 		"args":   `function main(): i32 { let a: string[] = args(); return 0; }`,
 		"random": "import \"std/rand\";\nfunction main(): i32 { return rand.next_i32(); }",
-		"fs":     `function main(): i32 { let r = read_file("/etc/x"); return 0; }`,
+		"fs":     "import \"std/filesystem\";\nfunction main(): i32 { let r = filesystem.read(\"/etc/x\"); return 0; }",
 		"poll":   "import \"std/poll\";\nfunction main(): i32 { return poll.wait([], 10); }",
 	}
 	for name, src := range srcs {

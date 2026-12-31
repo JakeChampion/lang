@@ -141,14 +141,14 @@ function main(): i32 {
 func TestEnforceCapabilitiesTraitDefaultChain(t *testing.T) {
 	root := writeCapsTree(t, capsTraitDefaultTree)
 	err, _ := runEnforce(t, filepath.Join(root, "app", "main.fern"))
-	want := `package "b" reaches 'fs' (read_file) without a capability grant: grab → read_file;`
+	want := `package "b" reaches 'fs' (read_file) without a capability grant: grab → read → read_file;`
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("error = %v, want substring %q", err, want)
 	}
 	var ce *checker.Error
 	if errs, ok := err.(diag.Errors); !ok || len(errs) != 1 || !errors.As(errs[0], &ce) ||
-		!strings.HasSuffix(ce.Path, filepath.Join("b", "lib.fern")) || ce.Pos.Line != 3 || ce.Pos.Col != 3 {
-		t.Errorf("E070 should sit at b/lib.fern:3:3, got %+v", ce)
+		!strings.HasSuffix(ce.Path, filepath.Join("b", "lib.fern")) || ce.Pos.Line != 4 || ce.Pos.Col != 3 {
+		t.Errorf("E070 should sit at b/lib.fern:4:3, got %+v", ce)
 	}
 }
 
@@ -164,10 +164,11 @@ function main(): i32 {
   return r.grab();
 }`,
 	"b/fern.toml": "[package]\nname = \"b\"\n",
-	"b/lib.fern": `pub trait Leaky {
+	"b/lib.fern": `import "std/filesystem";
+pub trait Leaky {
   function (self: Self) size(): i32;
   function (self: Self) grab(): i32 {
-    if let Ok(t) = read_file("/etc/hostname") {
+    if let Ok(t) = filesystem.read("/etc/hostname") {
       return t.len();
     }
     return self.size();

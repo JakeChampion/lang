@@ -109,7 +109,7 @@ x86_64/tokenize.ir	27500112
 x86_64/utf8_ingest_unchecked.text	9755
 x86_64/utf8_ingest_unchecked.ir	1446537
 x86_64/utf8_ingest_validated.text	10420
-x86_64/utf8_ingest_validated.ir	2888941
+x86_64/utf8_ingest_validated.ir	2838975
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
 # Perf workflow's own perf-aarch64 job, because no aarch64 host is available to
 # the dev container — paste its block in verbatim. The `.text` half needs no
@@ -236,7 +236,7 @@ aarch64/hex_decode.ir	81269930
 aarch64/utf8_validate.text	2771
 aarch64/utf8_validate.ir	197031027
 x86_64/utf8_validate.text	2402
-x86_64/utf8_validate.ir	143657096
+x86_64/utf8_validate.ir	139496873
 aarch64/array_append.dr	1601015
 aarch64/array_index.dr	2040138
 aarch64/array_scale_f64.dr	8332522
@@ -287,7 +287,7 @@ x86_64/array_append.dr	1601176
 x86_64/array_index.dr	4040143
 x86_64/array_scale_f64.dr	4248333
 x86_64/array_with.dr	1246
-x86_64/ascii_scan.dr	5156859
+x86_64/ascii_scan.dr	4474360
 x86_64/base64_decode.dr	48376947
 x86_64/base64_encode.dr	13649716
 x86_64/byte_copy_append.dr	1708438
@@ -314,7 +314,7 @@ x86_64/perceus_rbtree_ck.dr	7628323
 x86_64/pmap_insert.dr	11278716 2
 x86_64/pvec_with.dr	10176286
 x86_64/record_update.dr	1246
-x86_64/sort_inplace.dr	5742534
+x86_64/sort_inplace.dr	5259951
 x86_64/sort_ints.dr	3182894
 x86_64/sort_strings.dr	20990115
 x86_64/string_build.dr	9576923
@@ -326,8 +326,8 @@ x86_64/string_slice.dr	2580009
 x86_64/struct_drop.dr	44460036
 x86_64/tokenize.dr	5590008
 x86_64/utf8_ingest_unchecked.dr	388840
-x86_64/utf8_ingest_validated.dr	642240
-x86_64/utf8_validate.dr	30723316
+x86_64/utf8_ingest_validated.dr	542840
+x86_64/utf8_validate.dr	16254703
 x86_64/video_qtrle.dr	197003000
 aarch64/draw_blend.text	2006
 aarch64/draw_blend.ir	75941209

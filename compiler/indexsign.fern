@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/crypto";
 import "std/crypto/ed25519";
 import "std/hex";
@@ -78,14 +79,14 @@ pub function run(index_path: string, key_path: string): i32 {
     eprint("fern: -sign-index needs -key FILE, the ed25519 private key in PKCS#8 PEM");
     return 1;
   }
-  let key_text = match read_file(key_path) {
+  let key_text = match filesystem.read(key_path) {
     Ok(s) => s,
     Err(e) => {
       eprint("fern: cannot read the key " + key_path + ": " + e.message());
       return 1;
     },
   };
-  let index = match read_file_bytes(index_path) {
+  let index = match filesystem.read_bytes(index_path) {
     Ok(b) => b,
     Err(e) => {
       eprint("fern: cannot read the index " + index_path + ": " + e.message());

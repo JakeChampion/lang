@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../platforms";
 import "../lexer";
 import "../parser";
@@ -12,7 +13,7 @@ function main(): i32 {
     return 2;
   }
   let entry_path = a[1];
-  match read_file(entry_path) {
+  match filesystem.read(entry_path) {
     Ok(src) => {
       let entry = parser.parse_module(lexer.tokenize(src));
       let g = modloader.load_graph(modloader.no_overlay(), entry_path, entry, "");

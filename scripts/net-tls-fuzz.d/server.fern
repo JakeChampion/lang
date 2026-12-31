@@ -3,6 +3,7 @@
 // MODE=echo, until it ends. TLS_CERT and TLS_KEY are its identity,
 // TLS_CLIENT_CA the roots a client certificate must reach, when it is to
 // require one, and PORT where it listens on the loopback.
+import "std/filesystem";
 import "std/net";
 import "std/number_parse";
 import "std/time";
@@ -15,10 +16,10 @@ import "core/int";
 import "std/rand";
 
 function identity_of(cert_path: string, key_path: string): Result[identity.Identity, string] {
-  let Ok(cert) = read_file(cert_path) else {
+  let Ok(cert) = filesystem.read(cert_path) else {
     return Err("cannot read " + cert_path);
   };
-  let Ok(key) = read_file(key_path) else {
+  let Ok(key) = filesystem.read(key_path) else {
     return Err("cannot read " + key_path);
   };
   match identity.from_pem(cert, key) { Ok(id) => Ok(id), Err(e) => Err(e.message()) }

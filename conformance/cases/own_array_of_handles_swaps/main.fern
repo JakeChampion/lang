@@ -48,7 +48,7 @@ function main(): i32 {
           print("handles failed");
         }
       }
-      match (read_file(dir + "/b.txt")) {
+      match (filesystem.read(dir + "/b.txt")) {
         Ok(text) => {
           print(text);
         },

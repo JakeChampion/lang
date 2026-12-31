@@ -7,6 +7,7 @@
 // only. The third time is for the whole work with the style pass in the
 // place of the declarations, and the fourth time is for the style pass
 // only. scripts/bench-css runs it and compares the times with css-inline.
+import "std/filesystem";
 import "std/clock";
 import "std/css";
 import "std/option";
@@ -48,10 +49,10 @@ function main(): i32 {
     print("usage: cascade RUNS SHEET DOCUMENT");
     return 2;
   }
-  let Ok(text) = read_file(argv[2]) else {
+  let Ok(text) = filesystem.read(argv[2]) else {
     return 3;
   };
-  let Ok(page) = read_file(argv[3]) else {
+  let Ok(page) = filesystem.read(argv[3]) else {
     return 3;
   };
   let whole = 0i64;

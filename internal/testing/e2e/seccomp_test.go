@@ -355,7 +355,8 @@ func injectSyscall(nr int, args ...uint64) func(string) string {
 // and setsockopt through tcp_listen, ioctl through isatty, prctl through
 // disable_core_dumps, fcntl through a pipe's non-blocking flag, openat through
 // read_file, and clone through proc_fork.
-const sandboxArgProg = `import "std/process";
+const sandboxArgProg = `import "std/filesystem";
+import "std/process";
 import "std/terminal";
 function main(): i32 {
     let fd: Socket = tcp_listen(0);
@@ -369,7 +370,7 @@ function main(): i32 {
     let _ = q.w.close();
     let pid: i32 = process.fork();
     if (pid == 0) { exit(0); }
-    match (read_file("/proc/self/stat")) { Ok(_) => {}, Err(_) => { return 6; } }
+    match (filesystem.read("/proc/self/stat")) { Ok(_) => {}, Err(_) => { return 6; } }
     return 0;
 }`
 

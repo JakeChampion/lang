@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../packages/codecs/icc/envelope";
 import "std/test";
 import "std/i32";
@@ -46,7 +47,7 @@ function rejects(input: [u8], error: envelope.IccError): bool {
 }
 
 function profiles(): test.TestOutcome {
-  let Ok(real) = read_file_bytes("tests/fixtures/icc-feasibility-srgb.icc") else {
+  let Ok(real) = filesystem.read_bytes("tests/fixtures/icc-feasibility-srgb.icc") else {
     return test.fail("frozen offline profile");
   };
   let Ok(info) = envelope.inspect(real, envelope.default_limits(), never) else {

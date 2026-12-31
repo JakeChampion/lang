@@ -1,8 +1,10 @@
-# Lossless JPEG XL images
+# JPEG XL images
 
-This module encodes lossless JPEG XL images with 8 bits for each sample.
+This module decodes JPEG XL images, and encodes lossless ones with 8 bits for each sample.
 
 ## Model
+
+`std/jxl/decode` has the decoder. The other text here is about the encoder.
 
 The encoder writes one modular frame. The YCoCg transform of JPEG XL (RCT type 6) changes red, green and blue to Y, Co and Cg. The gradient predictor gives a residual for each sample. The decoder undoes the transform, so the pixels come back exactly.
 
@@ -14,6 +16,8 @@ A prefix code needs one bit or more for each symbol. Thus a flat area costs one 
 
 ## Contracts
 
+`decode(file, max_pixels)` gives the pixels of a file as red, green, blue and alpha in sRGB, with 8 bits each and with no premultiplied alpha. Of an animation, it gives the first picture. A picture with more than `max_pixels` pixels gives `TooLarge`. `size_of` gives the size and reads only the start of the file.
+
 `encode_rgb8` and `encode_rgba8` accept a width and a height from 1 to 1073741824, and pixels with three or four bytes each. Other dimensions give `InvalidDimensions`, and pixels of a different length give `InvalidBufferLength`. The file has the color space sRGB. An RGBA image has an alpha channel, which is not premultiplied.
 
 ## Executable example
@@ -24,7 +28,8 @@ import "std/jxl";
 function main(): i32 {
   let px: u8[] = [255, 0, 0, 0, 255, 0];
   let Ok(file) = jxl.encode_rgb8(2, 1, px) else { return 1; };
-  if (file[0] != 255u8 || file[1] != 10u8) { return 2; }
+  let Ok(image) = jxl.decode(file, 100i64) else { return 2; };
+  if (image.width != 2 || image.pixels[0] != 255u8 || image.pixels[7] != 255u8) { return 3; }
   return 0;
 }
 ```
@@ -33,10 +38,11 @@ function main(): i32 {
 
 ```fern
 <<*>>=
-// This module encodes lossless JPEG XL images.
+// This module decodes JPEG XL images and encodes lossless ones.
 import "core/cmp";
 import "core/error";
 import "std/i32";
+pub use "std/jxl/decode".{decode, size_of, is_jxl, Image, DecodeError};
 
 <<errors>>
 

@@ -314,10 +314,10 @@ function show(label: string, r: Result[string, IoError]): () {
 }
 
 function main(): i32 {
-  show("motd", read_file("/etc/motd"));
-  show("hostname", read_file("bin/../etc/hostname"));
-  show("issue", read_file("/etc/issue"));
-  show("missing", read_file("/etc/missing"));
+  show("motd", filesystem.read("/etc/motd"));
+  show("hostname", filesystem.read("bin/../etc/hostname"));
+  show("issue", filesystem.read("/etc/issue"));
+  show("missing", filesystem.read("/etc/missing"));
   match (filesystem.entries("/etc")) {
     Ok(names) => {
       print("etc: " + names.join(","));
@@ -373,7 +373,7 @@ function main(): i32 {
       print("exe link failed");
     }
   }
-  match (read_file_bytes("/proc/self/exe")) {
+  match (filesystem.read_bytes("/proc/self/exe")) {
     Ok(b) => {
       print("image is ELF " + (b.len() > 4 && b[1] == 69 as u8 && b[2] == 76 as u8).to_string());
     },
@@ -419,7 +419,7 @@ function main(): i32 {
   ok("write", write_file("/home/user/.cache/fern/tmp-key", "key 1"));
   ok("rename", filesystem.replace("/home/user/.cache/fern/tmp-key", "/home/user/.cache/fern/key.txt"));
   ok("chmod", filemode.set("/home/user/.cache/fern/key.txt", 384));
-  match (read_file("/home/user/.cache/fern/key.txt")) {
+  match (filesystem.read("/home/user/.cache/fern/key.txt")) {
     Ok(s) => {
       print("read back " + s);
     },

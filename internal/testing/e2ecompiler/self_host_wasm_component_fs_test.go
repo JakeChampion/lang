@@ -294,12 +294,12 @@ function main(): i32 {
     unit("hard link exists", filesystem.hard_link("a.txt", "h"));
     unit("hard link missing", filesystem.hard_link("nope", "h2"));
     unit("rename", filesystem.replace("h", "moved"));
-    match (read_file("moved")) { Ok(s) => { print("moved [" + s + "]"); }, Err(e) => { print("moved " + kind(e)); } }
+    match (filesystem.read("moved")) { Ok(s) => { print("moved [" + s + "]"); }, Err(e) => { print("moved " + kind(e)); } }
     unit("rename missing", filesystem.replace("h", "x"));
     unit("write b", write_file("b.txt", "bye"));
     unit("rename over", filesystem.replace("moved", "b.txt"));
     match (filesystem.metadata("moved")) { Ok(_) => { print("moved still there"); }, Err(e) => { print("moved " + kind(e)); } }
-    match (read_file("b.txt")) { Ok(s) => { print("b [" + s + "]"); }, Err(e) => { print("b " + kind(e)); } }
+    match (filesystem.read("b.txt")) { Ok(s) => { print("b [" + s + "]"); }, Err(e) => { print("b " + kind(e)); } }
     return 0;
 }`, want: `write ok
 symlink ok
@@ -325,7 +325,7 @@ b [hello]
 function main(): i32 {
     unit("write", write_file("a.txt", "hello world"));
     unit("truncate", filesystem.resize("a.txt", 5 as i64));
-    match (read_file("a.txt")) { Ok(s) => { print("after truncate [" + s + "]"); }, Err(e) => { print("read " + kind(e)); } }
+    match (filesystem.read("a.txt")) { Ok(s) => { print("after truncate [" + s + "]"); }, Err(e) => { print("read " + kind(e)); } }
     unit("truncate grow", filesystem.resize("a.txt", 7 as i64));
     match (filesystem.metadata("a.txt")) { Ok(s) => { print(f"size {s.size}"); }, Err(e) => { print("stat " + kind(e)); } }
     unit("truncate missing", filesystem.resize("nope", 0 as i64));
@@ -383,7 +383,7 @@ function main(): i32 {
     let intact: i32 = 0;
     i = 0;
     while (i < 20) {
-        match (read_file(f"f{i}.txt")) { Ok(s) => { if (s == f"file {i}\n") { intact = intact + 1; } }, Err(_) => {} }
+        match (filesystem.read(f"f{i}.txt")) { Ok(s) => { if (s == f"file {i}\n") { intact = intact + 1; } }, Err(_) => {} }
         i = i + 1;
     }
     print(f"{intact} files intact");
@@ -442,11 +442,12 @@ truncate NotFound
 set_file_times NotFound
 temp_dir NotFound
 `},
-	{name: "preopen fetched once", src: `function main(): i32 {
+	{name: "preopen fetched once", src: `import "std/filesystem";
+function main(): i32 {
     unit("write", write_file("x.txt", "hello"));
     let i: i32 = 0;
     while (i < 1100000) {
-        match (read_file("x.txt")) { Ok(_) => {}, Err(e) => { print("read " + kind(e)); return 1; } }
+        match (filesystem.read("x.txt")) { Ok(_) => {}, Err(e) => { print("read " + kind(e)); return 1; } }
         i = i + 1;
     }
     print("read loop ok");

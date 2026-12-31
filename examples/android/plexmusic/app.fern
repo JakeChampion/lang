@@ -372,7 +372,7 @@ function device(ctx: usize, home: string, dir: string, media: Media, asks: Cell[
     sleep: (a: tune.Awake): () => service.release_awake(ctx, service.Awake { wake: a.wake, wifi: a.wifi }),
     size: (path: string): i64 => size(path),
     part: (path: string, at: i64, n: i32): u8[] => part(path, at, n),
-    read: (path: string): u8[] => read_file_bytes(path).unwrap_or([]),
+    read: (path: string): u8[] => filesystem.read_bytes(path).unwrap_or([]),
     open: (rate: i32, channels: i32): tune.Sound => open(rate, channels),
     rerouted: (s: tune.Sound): tune.Sound => rerouted(s),
     start: (s: tune.Sound): () => { let started = stream(s).start(); },
@@ -483,7 +483,7 @@ function new_id(): string {
 // adb shell am start -n dev.fern.plexmusic/android.app.NativeActivity
 // --es server http://10.0.2.2:32400 --es token TOKEN
 function kept_session(ctx: usize, home: string): jukebox.Session {
-  let s = jukebox.session_from(read_file(home + "/session.txt").unwrap_or(""));
+  let s = jukebox.session_from(filesystem.read(home + "/session.txt").unwrap_or(""));
   let server = intents.current_extra(ctx, "server");
   if server.len() > 0 {
     return jukebox.Session { ...jukebox.no_session(), id: s.id, uri: server, server_token: intents.current_extra(ctx, "token") };
@@ -505,8 +505,8 @@ function app_main(ctx: usize): usize {
   let asks = cell_new(none);
   let dev = device(ctx, home, dir, media, asks);
   log.info("plexmusic: starts");
-  let first = jukebox.start(new_id(), "Android", kept_session(ctx, home), jukebox.prefs_from(read_file(home + "/settings.txt").unwrap_or("")));
-  first = player.with_pins(dev, jukebox.placed(first, read_file(home + "/place.txt").unwrap_or("")));
+  let first = jukebox.start(new_id(), "Android", kept_session(ctx, home), jukebox.prefs_from(filesystem.read(home + "/settings.txt").unwrap_or("")));
+  first = player.with_pins(dev, jukebox.placed(first, filesystem.read(home + "/place.txt").unwrap_or("")));
   first = jukebox.Model { ...first, early: of_action(intents.take_action(ctx)) };
   let ran = app.run(ctx, player.wrap(first), player.program(dev).with_system((e: android.Event): Option[jukebox.Msg] => system(ctx, media, asks, e)));
   let last = ran.model;

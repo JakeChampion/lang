@@ -23,7 +23,7 @@ function main(): i32 {
     match (write_file(%[1]q, "hello world\n")) { Ok(_) => {}, Err(_) => { return 1; } }
     match (filesystem.resize(%[1]q, 5)) { Ok(_) => {}, Err(_) => { return 2; } }
     match (filesystem.metadata(%[1]q)) { Ok(st) => { if (st.size != 5) { return 3; } }, Err(_) => { return 4; } }
-    match (read_file(%[1]q)) { Ok(s) => { if (s != "hello") { return 5; } }, Err(_) => { return 6; } }
+    match (filesystem.read(%[1]q)) { Ok(s) => { if (s != "hello") { return 5; } }, Err(_) => { return 6; } }
 
     // GROW: the file extends with a hole that reads as zeros, and the bytes
     // already there keep their values. This is the direction an fd-based
@@ -31,7 +31,7 @@ function main(): i32 {
     // for writing empties it first.
     match (filesystem.resize(%[1]q, 20)) { Ok(_) => {}, Err(_) => { return 7; } }
     match (filesystem.metadata(%[1]q)) { Ok(st) => { if (st.size != 20) { return 8; } }, Err(_) => { return 9; } }
-    match (read_file_bytes(%[1]q)) {
+    match (filesystem.read_bytes(%[1]q)) {
         Ok(b) => {
             if (b.len() != 20) { return 10; }
             if (b[0] != 104) { return 11; }

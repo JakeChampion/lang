@@ -36,7 +36,6 @@ import "./rtmodule";
 import "./keyhelpers";
 import "./passing";
 import "./valueclass";
-import "std/envflag";
 import "std/string";
 
 struct Rows {
@@ -57,17 +56,6 @@ struct Rows {
 
 pub function sem_report_on(): bool {
   util.debug_flag("FERN_DEBUG_SEM_IR_REPORT", "FERN_SEM_IR_REPORT")
-}
-
-function sem_reuse_on(): bool {
-  match util.debug_env("FERN_DEBUG_SEM_REUSE", "FERN_SEM_REUSE") {
-    Some(v) => {
-      return envflag.value_on(v);
-    },
-    None => {
-      return true;
-    }
-  }
 }
 
 function report(what: string, why: string): i32 {
@@ -186,23 +174,15 @@ function produced_at(built: semsource.Built, mod: ast.Module, i: i32): semsource
   built.instances[i - mod.funcs.len()]
 }
 
-function no_reuse(): Rows {
+function empty_rows(): Rows {
   let no_names: string[] = [];
   Rows { body: [], n1: [], n2: [], keep: [], grows: ssaunits.no_grows(), writes: ssaunits.no_writes(), fresh: ssaunits.no_fresh(), loans: ssaunits.no_loans(), lenders: ssasem.no_lenders(), pure: util.name_index(no_names), susp: suspend.none(), plans: [], why: [] }
 }
 
-function plan_reusable(prev: Rows, changed: bool[], i: i32): bool {
-  if i >= prev.plans.len() || i >= changed.len() {
-    return false;
-  }
-  !changed[i]
-}
+struct Planned { r: Rows, views: ssaunits.SchemaView[] }
 
-// callees[k] names the callees of function k (`ssaunits.grow_callees`).
-struct Planned { r: Rows, views: ssaunits.SchemaView[], callees: string[][] }
-
-function rows_planned(mod: ast.Module, built: semsource.Built, prev: Rows, changed: bool[], lend: bool): Planned {
-  let r = no_reuse();
+function rows_planned(mod: ast.Module, built: semsource.Built, lend: bool): Planned {
+  let r = empty_rows();
   let keys: string[] = [];
   let funcs: ssasem.Func[] = [];
   let modes: passing.Mode[][] = [];
@@ -228,13 +208,11 @@ function rows_planned(mod: ast.Module, built: semsource.Built, prev: Rows, chang
   let writes = ssaunits.write_rows(keys, funcs);
   let loans = ssaunits.loan_rows(funcs, running, writes);
   let schema = ssarc.schema_views(keys, funcs, writes, loans);
-  let tables_agree = ssaunits.write_tables_agree(prev.writes, writes);
   let dump = util.debug_env("FERN_DEBUG_SEM_DUMP", "FERN_SEM_DUMP");
   let open = lend_open(mod, built, keys, funcs, modes, running, lend);
   // A lender whose plan holds a unit in its result is closed, and the rows
   // are made again. Only a plan whose lend rows changed is made again.
-  let callees = funcs.map((f: ssasem.Func): string[] => ssaunits.grow_callees(f));
-  let out = Planned { r: r, views: schema, callees: callees };
+  let out = Planned { r: r, views: schema };
   let bases: ssaunits.Plan[] = [];
   let planned_for = ssasem.no_lenders();
   let settled = false;
@@ -244,14 +222,19 @@ function rows_planned(mod: ast.Module, built: semsource.Built, prev: Rows, chang
     let plans: ssaunits.Plan[] = [];
     for k in 0..funcs.len() {
       let p = produced_at(built, mod, k);
-      if k < bases.len() && ssasem.lent_at(planned_for, k) == ssasem.lent_at(lenders, k) && ssaunits.lend_rows_agree(planned_for, lenders, callees[k]) {
+      if k < bases.len() && ssasem.lent_at(planned_for, k) == ssasem.lent_at(lenders, k) && ssaunits.lend_rows_agree(planned_for, lenders, funcs[k]) {
         plans = plans.append(bases[k]);
       } else {
-        plans = plans.append(base_plan(prev, changed, k, p, callees[k], views[k], tables_agree, dump));
+        plans = plans.append(produced_plan(p, views[k], dump));
       }
     }
     bases = plans;
     planned_for = lenders;
+    let still = without_refused(open, bases);
+    if still != open {
+      open = still;
+      continue;
+    }
     let fresh = ssaunits.fresh_rows(keys, funcs, plans, loans);
     for k in 0..funcs.len() {
       plans = plans.with(k, ssaunits.with_fresh(plans[k], funcs[k], fresh, loans));
@@ -267,22 +250,27 @@ function rows_planned(mod: ast.Module, built: semsource.Built, prev: Rows, chang
         held = true;
       }
     }
-    let refused = false;
-    for k in 0..plans.len() {
-      if !plans[k].ok && plans[k].why == ssaunits.lent_refusal() {
-        open = open.with(k, false);
-        refused = true;
-      }
-    }
-    if !refused {
+    still = without_refused(open, plans);
+    if still == open {
       if held {
         grows = ssaunits.grow_table(parts, funcs, plans);
       }
-      out = Planned { r: Rows { ...r, grows: grows, writes: writes, fresh: fresh, loans: loans, lenders: lenders, pure: pure_rows(keys, funcs), susp: suspend.classify(keys, funcs), plans: plans }, views: views, callees: callees };
+      out = Planned { r: Rows { ...r, grows: grows, writes: writes, fresh: fresh, loans: loans, lenders: lenders, pure: pure_rows(keys, funcs), susp: suspend.classify(keys, funcs), plans: plans }, views: views };
       settled = true;
     }
+    open = still;
   }
   out
+}
+
+// `open` without each lender whose plan holds a unit in its result.
+function without_refused(open: bool[], plans: ssaunits.Plan[]): bool[] {
+  for k in 0..plans.len() {
+    if !plans[k].ok && plans[k].why == ssaunits.lent_refusal() {
+      open = open.with(k, false);
+    }
+  }
+  open
 }
 
 function lent_names(lenders: ssasem.Lenders): string[] {
@@ -351,37 +339,12 @@ function held_plan(p: semsource.Produced, view: ssaunits.SchemaView, forced: boo
   }
 }
 
-function base_plan(prev: Rows, changed: bool[], i: i32, p: semsource.Produced, callees: string[], view: ssaunits.SchemaView, tables_agree: bool, dump: Option[string]): ssaunits.Plan {
-  if plan_reusable(prev, changed, i) && tables_agree && ssaunits.written_rows_agree(prev.writes, view.writes, callees) && ssaunits.loan_rows_agree(prev.loans, view.loans, callees)
-    && prev.plans[i].lent == view.lent && ssaunits.lend_rows_agree(prev.lenders, view.lenders, callees) {
-    return prev.plans[i];
-  }
-  produced_plan(p, view, dump)
-}
-
-function relowered(inferred: Planned, prev: Rows, changed: bool[]): bool[] {
-  let out: bool[] = [];
-  let tables_agree = ssaunits.write_tables_agree(prev.writes, inferred.r.writes);
-  for i in 0..inferred.r.plans.len() {
-    let callees = inferred.callees[i];
-    out = out.append(!plan_reusable(prev, changed, i) || prev.plans[i].lent != inferred.r.plans[i].lent || !ssaunits.lend_rows_agree(prev.lenders, inferred.r.lenders, callees)
-      || !ssaunits.grow_rows_agree(prev.grows, inferred.r.grows, callees) || !ssaunits.fresh_rows_agree(prev.fresh, inferred.r.fresh, callees)
-      || !tables_agree || !ssaunits.written_rows_agree(prev.writes, inferred.r.writes, callees) || !ssaunits.loan_rows_agree(prev.loans, inferred.r.loans, callees));
-  }
-  out
-}
-
-function rows_lowered(mod: ast.Module, structs: irtables.StructTab, a_built: semsource.Built, a: Planned, b_built: semsource.Built, b: Planned, take_b: bool[]): Rows {
-  let r = b.r;
+function rows_lowered(mod: ast.Module, structs: irtables.StructTab, built: semsource.Built, planned: Planned): Rows {
+  let r = planned.r;
   let sw = ssaunits.reuse_switches();
-  for i in 0..b.r.plans.len() {
-    let p = produced_at(a_built, mod, i);
-    let pl = a;
-    if i < take_b.len() && take_b[i] {
-      p = produced_at(b_built, mod, i);
-      pl = b;
-    }
-    let body = produced_body(p, pl.r.plans[i], structs, pl.r.grows, pl.r.pure, pl.views[i], pl.r.susp, sw);
+  for i in 0..r.plans.len() {
+    let p = produced_at(built, mod, i);
+    let body = produced_body(p, r.plans[i], structs, r.grows, r.pure, planned.views[i], r.susp, sw);
     let keep = match body { Ok(_) => true, Err(_) => false };
     r = Rows { ...r, body: r.body.append(body), keep: r.keep.append(keep), why: r.why.append(refusal(p, body)) };
   }
@@ -479,27 +442,19 @@ function plans_ok(plans: ssaunits.Plan[]): bool[] {
   out
 }
 
-function inferred_rows(mod: ast.Module, built: semsource.Built, declared: Planned, structs: irtables.StructTab, lend: bool): Inference {
-  let resunk = semsource.with_lent_rereads(semsource.with_inferred_modes(built));
-  let widened = resunk.built;
-  let changed = semsource.changed_rows(built, widened);
-  for i in 0..changed.len() {
-    if i < resunk.moved.len() && resunk.moved[i] {
-      changed = changed.with(i, true);
-    }
+// The module lowered with the inferred modes, or None when they do not lower
+// the whole module.
+function inferred_rows(mod: ast.Module, built: semsource.Built, structs: irtables.StructTab, records: ast.StructDecl[], lend: bool): Option[Inference] {
+  let widened = semsource.with_lent_rereads(semsource.with_inferred_modes(built));
+  let planned = rows_planned(mod, widened, lend);
+  if !lowers_whole_module(widened, plans_ok(planned.r.plans)) {
+    return None;
   }
-  if semsource.any_row_changed(changed) {
-    let prev = declared.r;
-    if !sem_reuse_on() {
-      prev = no_reuse();
-    }
-    let inferred = rows_planned(mod, widened, prev, changed, lend);
-    let r = rows_lowered(mod, structs, built, declared, widened, inferred, relowered(inferred, prev, changed));
-    if lowers_whole_module(widened, r.keep) {
-      return Inference { built: widened, rows: r, records: [], structs: structs };
-    }
+  let rows = rows_lowered(mod, structs, widened, planned);
+  if !lowers_whole_module(widened, rows.keep) {
+    return None;
   }
-  Inference { built: built, rows: rows_lowered(mod, structs, built, declared, built, declared, []), records: [], structs: structs }
+  Some(Inference { built: widened, rows: rows, records: records, structs: structs })
 }
 
 // lend says the module is a whole program, so that a function may lend its
@@ -511,15 +466,15 @@ function produced_rows(mod: ast.Module, structs: irtables.StructTab, opts: semso
   if records.len() > 0 {
     structs = irtables.struct_tab(irtables.replaced_decls(structs.decls, records), mod.enums);
   }
-  let declared = rows_planned(mod, built, no_reuse(), [], lend);
-  let inf = Inference { built: built, rows: no_reuse(), records: records, structs: structs };
-  if lowers_whole_module(built, plans_ok(declared.r.plans)) {
-    inf = Inference { ...inferred_rows(mod, built, declared, structs, lend), records: records };
-  } else {
-    inf = Inference { ...inf, rows: rows_lowered(mod, structs, built, declared, built, declared, []) };
+  if lowers_whole_module(built, util.append_all(built.decls, built.instances).map((p: semsource.Produced): bool => p.ok)) {
+    if let Some(inf) = inferred_rows(mod, built, structs, records, lend) {
+      util.arr_push_cliff_report("sem:lowered", 0);
+      return inf;
+    }
   }
+  let rows = rows_lowered(mod, structs, built, rows_planned(mod, built, lend));
   util.arr_push_cliff_report("sem:lowered", 0);
-  inf
+  Inference { built: built, rows: rows, records: records, structs: structs }
 }
 
 // The module with the `drops` of each `dyn` type. One answer serves all bodies.

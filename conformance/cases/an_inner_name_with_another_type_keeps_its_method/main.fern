@@ -1,0 +1,74 @@
+// An inner name can shadow an outer name of another type. The call reaches the
+// method of the inner type, and the compiler keeps that method.
+struct Acc { v: i32 }
+
+function (a: Acc) bump(d: i32): i32 {
+  a.v + d
+}
+
+struct Param { n: i32 }
+
+function (p: Param) bump(d: i32): i32 {
+  p.n + d
+}
+
+struct Local { n: i32 }
+
+function (l: Local) bump(d: i32): i32 {
+  l.n * d
+}
+
+struct Block { n: i32 }
+
+function (b: Block) bump(d: i32): i32 {
+  b.n - d
+}
+
+struct Payload { n: i32 }
+
+function (p: Payload) bump(d: i32): i32 {
+  p.n * 10 + d
+}
+
+struct Bound { n: i32 }
+
+function (b: Bound) bump(d: i32): i32 {
+  b.n * 100 + d
+}
+
+function run(f: (Param) => i32): i32 {
+  f(Param { n: 40 })
+}
+
+function payload(): Option[Payload] {
+  Some(Payload { n: 4 })
+}
+
+function bound(): Option[Bound] {
+  Some(Bound { n: 4 })
+}
+
+function main(): i32 {
+  let acc = Acc { v: 1 };
+  print(run((acc: Param): i32 => acc.bump(2)).to_string());
+  print(run((p: Param): i32 => {
+    let acc: Local = Local { n: p.n };
+    acc.bump(2)
+  }).to_string());
+  let block = if acc.v == 1 {
+    let acc: Block = Block { n: 40 };
+    acc.bump(2)
+  } else {
+    0
+  };
+  print(block.to_string());
+  let matched = match payload() {
+    Some(acc) => acc.bump(2),
+    None => 0,
+  };
+  print(matched.to_string());
+  let taken = if let Some(acc) = bound() { acc.bump(2) } else { 0 };
+  print(taken.to_string());
+  print(acc.bump(2).to_string());
+  0
+}

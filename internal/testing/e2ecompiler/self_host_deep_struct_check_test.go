@@ -150,6 +150,9 @@ func TestSelfHostCheckOfNestedPayloadCallsIsFast(t *testing.T) {
 		{"two calls around a variant", "ident(ident(Some(", "3", ")))"},
 		{"a closure in a variant", "ident(Some(ident(", "f", ")))"},
 		{"a closure in an array", "ident([ident(", "f", ")])"},
+		{"a string in an array", "ident([ident(", "\"a\"", ")])"},
+		{"a call of a number local in an array", "ident([ident(", "n", ")])"},
+		{"a number local in arrays", "ident([", "n", "])"},
 		{"a closure in a tuple", "ident((f, ", "f", "))"},
 		{"an unwrapped string", "Some(", "\"a\"", ").unwrap_or(\"b\")"},
 		{"a method of a struct literal", "ident(Box { v: ", "\"a\"", " }.get())"},
@@ -163,7 +166,7 @@ func TestSelfHostCheckOfNestedPayloadCallsIsFast(t *testing.T) {
 			nest := strings.Repeat(tc.open, depth) + tc.inner + strings.Repeat(tc.end, depth)
 			src := filepath.Join(t.TempDir(), "main.fern")
 			body := "import \"std/option\";\nfunction ident[T](x: T): T { x }\nstruct Box[T] { v: T }\nfunction (self: Box[T]) me(): Box[T] { self }\nfunction (self: Box[T]) get(): T { self.v }\nenum Wrap[T] { One(T), Pair(T, i32) }\n" +
-				"function main(): i32 {\n  let k = [1, 2];\n  let f = () => k.len();\n  let x = " + nest + ";\n  f()\n}\n"
+				"function main(): i32 {\n  let k = [1, 2];\n  let f = () => k.len();\n  let n: i64 = 2;\n  let x = " + nest + ";\n  f()\n}\n"
 			if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 				t.Fatal(err)
 			}

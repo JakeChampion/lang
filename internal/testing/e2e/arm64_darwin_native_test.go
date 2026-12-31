@@ -164,7 +164,7 @@ func TestArm64DarwinNativeReadFileRelative(t *testing.T) {
 		t.Fatalf("write data: %v", err)
 	}
 	src := filepath.Join(dir, "prog.fern")
-	prog := "function main(): i32 {\n  match (read_file(\"data.txt\")) {\n    Ok(s) => { return s.len(); },\n    Err(e) => { return 99; }\n  }\n}\n"
+	prog := "import \"std/filesystem\";\nfunction main(): i32 {\n  match (filesystem.read(\"data.txt\")) {\n    Ok(s) => { return s.len(); },\n    Err(e) => { return 99; }\n  }\n}\n"
 	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 		t.Fatalf("write src: %v", err)
 	}
@@ -196,7 +196,7 @@ func TestArm64DarwinNativeReadFile(t *testing.T) {
 		t.Fatalf("write data: %v", err)
 	}
 	src := filepath.Join(dir, "prog.fern")
-	prog := "function main(): i32 {\n  match (read_file(\"" + dataPath + "\")) {\n    Ok(s) => { return s.len(); },\n    Err(e) => { return 99; }\n  }\n}\n"
+	prog := "import \"std/filesystem\";\nfunction main(): i32 {\n  match (filesystem.read(\"" + dataPath + "\")) {\n    Ok(s) => { return s.len(); },\n    Err(e) => { return 99; }\n  }\n}\n"
 	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 		t.Fatalf("write src: %v", err)
 	}

@@ -9,7 +9,8 @@ import (
 	"testing"
 )
 
-const wordsDriver = `import "./parser"; import "./lexer"; import "./checker"; import "./asm_arm64_ir"; import "./arm64_native";
+const wordsDriver = `import "std/filesystem";
+import "./parser"; import "./lexer"; import "./checker"; import "./asm_arm64_ir"; import "./arm64_native";
 import "./asm_ir"; import "./x86_native"; import "./util";
 import "./modloader"; import "./flatten"; import "./treeshake"; import "./semlower"; import "./platforms";
 function first_diff(a: i32[], b: i32[]): i32 {
@@ -92,7 +93,7 @@ function main(): i32 {
     let av = args();
     let Some(target) = platforms.named(av[1]) else { return 2; };
     let src: string = "";
-    match (read_file(av[2])) { Ok(text) => { src = text; }, Err(_) => { return 2; } }
+    match (filesystem.read(av[2])) { Ok(text) => { src = text; }, Err(_) => { return 2; } }
     let entry = parser.parse_module(lexer.tokenize(src));
     let g: modloader.Graph = modloader.load_graph(modloader.no_overlay(), av[2], entry, "");
     entry = g.entry;

@@ -5,6 +5,7 @@
 // The command must print a line that starts with "stats: " and has
 // KEY=NUMBER parts. docs/AI-BENCHMARKS.md has the format of the record.
 
+import "std/filesystem";
 import "core/cmp";
 import "std/json";
 import "std/number_parse";
@@ -137,7 +138,7 @@ function measures(runs: Part[][]): Result[string, string] {
 
 // The first line of the file at `path`, or "" when the file is not there.
 function line_of(path: string): string {
-  let Ok(text) = read_file(path) else {
+  let Ok(text) = filesystem.read(path) else {
     return "";
   };
   text.split("\n")[0].trim()
@@ -161,7 +162,7 @@ function field(text: string, key: string): string {
 function machine(): (string, string)[] {
   let out: (string, string)[] = [];
   let pairs = [("arch", line_of("/proc/sys/kernel/arch")), ("kernel", line_of("/proc/sys/kernel/osrelease"))];
-  let Ok(cpu) = read_file("/proc/cpuinfo") else {
+  let Ok(cpu) = filesystem.read("/proc/cpuinfo") else {
     return out;
   };
   let name = field(cpu, "model name");
@@ -177,7 +178,7 @@ function machine(): (string, string)[] {
     }
   }
   pairs = pairs.append(("cores", cores.to_string()));
-  let Ok(memory) = read_file("/proc/meminfo") else {
+  let Ok(memory) = filesystem.read("/proc/meminfo") else {
     return out;
   };
   pairs = pairs.append(("ram", field(memory, "MemTotal")));

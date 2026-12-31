@@ -25,9 +25,10 @@ func TestSelfHostArm64NativeLinuxElfRuns(t *testing.T) {
 
 	joined := joinedSource(t, "arm64_native.fern", "elf.fern")
 	const driverMain = `
+import "std/filesystem";
 function main(): i32 {
     let asm: string = ""; let ok: bool = false;
-    match (read_file("in.s")) { Ok(s) => { asm = s; ok = true; }, Err(e) => { ok = false; } }
+    match (filesystem.read("in.s")) { Ok(s) => { asm = s; ok = true; }, Err(e) => { ok = false; } }
     if (!ok) { write("ERR"); return 1; }
     let p: Arm64GasProg = arm64_gas_program(asm);
     if (p.unknown.len() > 0) {
@@ -58,9 +59,10 @@ function main(): i32 {
 	drvBin := buildSelfHostBin(t, gcc, edir, "drv.fern", "drv")
 
 	const pieDriverMain = `
+import "std/filesystem";
 function main(): i32 {
     let asm: string = ""; let ok: bool = false;
-    match (read_file("in.s")) { Ok(s) => { asm = s; ok = true; }, Err(e) => { ok = false; } }
+    match (filesystem.read("in.s")) { Ok(s) => { asm = s; ok = true; }, Err(e) => { ok = false; } }
     if (!ok) { write("ERR"); return 1; }
     let p: Arm64GasProg = arm64_gas_program(asm);
     if (p.unknown.len() > 0) { write("UNKNOWN:"); return 0; }

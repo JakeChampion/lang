@@ -7,6 +7,7 @@
 // as it arrives through a producer reading the body stream, which is how
 // ping_pong flows. An unknown method or service is UNIMPLEMENTED, and a
 // request's EchoStatus is echoed as the call's status.
+import "std/filesystem";
 import "std/number_parse";
 import "std/result";
 import "std/headers";
@@ -238,10 +239,10 @@ function tls_config(cfg: serve.Config): Result[serve.Config, string] {
   let Some(key_path) = env("TLS_KEY") else {
     return Err("TLS_CERT without TLS_KEY");
   };
-  let Ok(cert) = read_file(cert_path) else {
+  let Ok(cert) = filesystem.read(cert_path) else {
     return Err("TLS_CERT could not be read");
   };
-  let Ok(key) = read_file(key_path) else {
+  let Ok(key) = filesystem.read(key_path) else {
     return Err("TLS_KEY could not be read");
   };
   let id = identity.from_pem(cert, key).map_err((e: identity.KeyError): string => e.message())?;

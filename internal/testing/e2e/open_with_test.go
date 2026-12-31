@@ -16,7 +16,7 @@ function main(): i32 {
     // appends: the second write lands on the first byte.
     match (filesystem.writer_with(%[1]q, 1)) { Ok(w) => { let _ = w.write("abc"); let _ = w.close(); }, Err(_) => { return 1; } }
     match (filesystem.writer_with(%[1]q, 1)) { Ok(w) => { let _ = w.write("Z"); let _ = w.close(); }, Err(_) => { return 2; } }
-    match (read_file(%[1]q)) { Ok(s) => { if (s != "Zbc") { return 3; } }, Err(_) => { return 4; } }
+    match (filesystem.read(%[1]q)) { Ok(s) => { if (s != "Zbc") { return 3; } }, Err(_) => { return 4; } }
     // Without it a missing name is NotFound, for the writer and the
     // reader alike.
     match (filesystem.writer_with(%[2]q, 0)) { Ok(w) => { let _ = w.close(); return 5; }, Err(e) => { match (e) { NotFound(_) => {}, _ => { return 6; } } } }
@@ -138,7 +138,7 @@ const openWithWasmSrc = `import "std/filesystem";
 function main(): i32 {
     match (filesystem.writer_with("w.txt", 1)) { Ok(w) => { let _ = w.write("abc"); let _ = w.close(); }, Err(_) => { return 1; } }
     match (filesystem.writer_with("w.txt", 1)) { Ok(w) => { let _ = w.write("Z"); let _ = w.close(); }, Err(_) => { return 2; } }
-    match (read_file("w.txt")) { Ok(s) => { if (s != "Zbc") { return 3; } }, Err(_) => { return 4; } }
+    match (filesystem.read("w.txt")) { Ok(s) => { if (s != "Zbc") { return 3; } }, Err(_) => { return 4; } }
     match (filesystem.writer_with("missing.txt", 0)) { Ok(w) => { let _ = w.close(); return 5; }, Err(e) => { match (e) { NotFound(_) => {}, _ => { return 6; } } } }
     match (filesystem.reader_with("w.txt", 2)) {
         Ok(r) => {

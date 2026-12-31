@@ -203,7 +203,8 @@ func ktlsPattern(n int) []byte {
 	return b
 }
 
-const ktlsConnSource = `import "std/number_parse";
+const ktlsConnSource = `import "std/filesystem";
+import "std/number_parse";
 import "std/net";
 import "std/string";
 import "std/time";
@@ -223,7 +224,7 @@ import "std/rand";
 // and checks both answers, waits for the tickets, and reports.
 
 function read_text(path: string): Result[string, string] {
-  match (read_file(path)) {
+  match (filesystem.read(path)) {
     Ok(text) => {
       return Ok(text);
     },

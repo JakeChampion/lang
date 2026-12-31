@@ -138,9 +138,10 @@ func TestSelfHostStringAdoptsUniqueBytes(t *testing.T) {
 		map[string]string{"arm64-linux": want, "x86-64-linux": want, "x86-64-sanitize": want, "wasm32-wasi": want})
 }
 
-const stringAdoptsFileBytesSrc = `function same(path: string): i32 {
-  if let Ok(text) = read_file(path) {
-    if let Ok(b) = read_file_bytes(path) {
+const stringAdoptsFileBytesSrc = `import "std/filesystem";
+function same(path: string): i32 {
+  if let Ok(text) = filesystem.read(path) {
+    if let Ok(b) = filesystem.read_bytes(path) {
       let before: i64 = __heap_alloc_count();
       let s: string = unsafe { string_from_bytes_unchecked(b) };
       if (__heap_alloc_count() != before) {
