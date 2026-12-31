@@ -195,11 +195,11 @@ def fern(cases, encoded):
         "}",
         "",
         "pub function file(): wavpack_check.Vector {",
-        '  return wavpack_check.Vector { name: "large-predictor-history", encoded: "'
+        '  wavpack_check.Vector { name: "large-predictor-history", encoded: "'
         + compressed(encoded)
         + '", pcm: "'
         + compressed(struct.pack("<i", -8388608))
-        + '", depth: 24, channels: 1, rate: 48000, frames: 1, floating: false, mask: 4u32 };',
+        + '", depth: 24, channels: 1, rate: 48000, frames: 1, floating: false, mask: 4u32 }',
         "}",
         "",
     ]
