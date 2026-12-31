@@ -41,3 +41,20 @@ func TestSelfHostCheckStructCallBesideOpenLocalAgreesWithGo(t *testing.T) {
 		"let a = Box { v: 2 }; let r = a == ident(Box { v: 3 }); let w: i32 = a.v;",
 	})
 }
+
+// A derived method on a receiver with an open type parameter gets E040, as a
+// written method does. The body of the derived method of a recursive type gets
+// no diagnostic (#22342).
+func TestSelfHostCheckDerivedMethodOnOpenReceiverAgreesWithGo(t *testing.T) {
+	before := "import \"core/cmp\";\n@derive(cmp.Eq, cmp.Debug, cmp.Ord)\nenum Tree[T] {\n  Node(Tree[T], T),\n  Leaf,\n}\n" +
+		"function main(): i32 {\n  let q: i64 = 7;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let r = Leaf.to_debug();",
+		"let a = Leaf; let r = a.to_debug();",
+		"let a = Leaf; let r = a.eq(Leaf);",
+		"let a = Leaf; let r = a.cmp(Leaf);",
+		"let a: Tree[i32] = Leaf; let r = a.to_debug();",
+		"let a = Node(Leaf, q); let r = a.to_debug();",
+		"let a = Leaf; let r = a.eq(Node(Leaf, q));",
+	})
+}

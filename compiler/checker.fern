@@ -9219,7 +9219,10 @@ function map_method_arg_diags(c: ast.ExprCall, recv_ty: typeinfo.Type, method: s
 
 function uninferred_recv_diags(c: ast.ExprCall, recv: string, method: string, msig: MethodSig, args: typeinfo.Type[], s: Scope, dest: typeinfo.Type): util.Diag[] {
   let out: util.Diag[] = [];
-  if c.type_args.len() > 0 || c.args.len() != msig.param_type_names.len() {
+  // The body of a derived method has no position, and its receiver has no type
+  // arguments.
+  let derived = c.line == 0 && c.col == 0;
+  if derived || c.type_args.len() > 0 || c.args.len() != msig.param_type_names.len() {
     return out;
   }
   let rref = typeref.parse_type_ref(msig.receiver_type);
