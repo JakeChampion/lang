@@ -98,6 +98,9 @@ func FoldWith(prog *ast.Program, in Inputs) error {
 	var errs []error
 
 	variants := newUnitVariants(prog)
+	for _, cd := range prog.Consts {
+		variants.name(&cd.Value, cd.Type, cd.SourceModule)
+	}
 	for _, cd := range foldOrder(prog.Consts) {
 		if earlier[cd.Name] {
 			errs = append(errs, &Error{Pos: cd.P, Path: cd.SourceModule, Msg: fmt.Sprintf("const %q redeclared", sourceName(cd)), ErrCode: "E006"})
@@ -107,7 +110,6 @@ func FoldWith(prog *ast.Program, in Inputs) error {
 			errs = append(errs, rangeErrs...)
 			continue
 		}
-		variants.name(&cd.Value, cd.Type, cd.SourceModule)
 		if msg := constExprErr(cd.Value, earlier, cd.Type != nil); msg != "" {
 			errs = append(errs, constError(cd, errors.New(msg)))
 			continue
@@ -212,7 +214,7 @@ func foldOrder(consts []*ast.ConstDecl) []*ast.ConstDecl {
 	ready := func(cd *ast.ConstDecl) bool {
 		ok := true
 		ast.Walk(cd.Value, func(n ast.Node) bool {
-			if id, isID := n.(*ast.Ident); isID {
+			if id, isID := n.(*ast.Ident); isID && id.EnumName == "" {
 				if m, isConst := moduleOf[id.Name]; isConst && m != cd.SourceModule && !done[id.Name] {
 					ok = false
 				}

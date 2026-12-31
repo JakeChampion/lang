@@ -17,17 +17,23 @@ var builtinUnitVariants = map[string]string{
 }
 
 // unitVariants resolves the variants with no payload that the initializer of a
-// const names. A const of the program takes a bare name first.
+// const names. A const that the module can read takes a bare name first.
 type unitVariants struct {
 	consts  map[string]bool
+	entry   string
+	inEntry map[string]bool
 	owners  map[string][]*ast.EnumDecl
 	structs map[string]*ast.StructDecl
 }
 
 func newUnitVariants(prog *ast.Program) *unitVariants {
-	u := &unitVariants{consts: map[string]bool{}, owners: map[string][]*ast.EnumDecl{}, structs: map[string]*ast.StructDecl{}}
+	u := &unitVariants{consts: map[string]bool{}, entry: prog.EntryModule, inEntry: map[string]bool{}, owners: map[string][]*ast.EnumDecl{}, structs: map[string]*ast.StructDecl{}}
 	for _, cd := range prog.Consts {
-		u.consts[cd.Name] = true
+		if prog.EntryModule != "" && cd.SourceModule == prog.EntryModule {
+			u.inEntry[cd.Name] = true
+		} else {
+			u.consts[cd.Name] = true
+		}
 	}
 	for _, ed := range prog.Enums {
 		for _, v := range ed.Variants {
@@ -45,12 +51,19 @@ func newUnitVariants(prog *ast.Program) *unitVariants {
 	return u
 }
 
+// readsConst reports whether a bare name in module is a const. A const of the
+// entry module has no prefix, so its name can be the name of a variant in
+// another module, which cannot read that const.
+func (u *unitVariants) readsConst(name, module string) bool {
+	return u.consts[name] || module == u.entry && u.inEntry[name]
+}
+
 // name gives each variant in the initializer the name of its enum, so no
 // binding in the scope of a read can capture it.
 func (u *unitVariants) name(slot *ast.Expr, want ast.Type, module string) {
 	switch n := (*slot).(type) {
 	case *ast.Ident:
-		if n.EnumName == "" && !u.consts[n.Name] {
+		if n.EnumName == "" && !u.readsConst(n.Name, module) {
 			n.EnumName = u.owner(n.Name, want, module)
 		}
 	case *ast.FieldAccess:
