@@ -38,5 +38,5 @@ function __fern_reactor_wait(r_fd: i32, events: i32[], timeout_ms: i32): i32 {
     __store_i32(b + (12 + i * 8) as usize, ready);
     i += 1;
   }
-  return n;
+  n
 }

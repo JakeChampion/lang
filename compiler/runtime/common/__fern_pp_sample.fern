@@ -29,5 +29,5 @@ function __fern_pp_sample(base: usize, out: usize, buf: usize, i: usize, first: 
   n = __fern_pp_field(buf, n, 18, vallen);
   n = __fern_pp_copy(buf, n, vals, vallen);
   __fern_pp_message(out, 18, buf, n);
-  return first + depth;
+  first + depth
 }

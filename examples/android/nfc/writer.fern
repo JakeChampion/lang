@@ -67,7 +67,7 @@ pub enum Msg {
 }
 
 pub function start(): Model {
-  return Model { kind: AsText, draft: "", lock: false, stage: Idle, job: None, todo: [] };
+  Model { kind: AsText, draft: "", lock: false, stage: Idle, job: None, todo: [] }
 }
 
 // The link that the app writes. A text with no scheme gets `https://`.
@@ -76,7 +76,7 @@ pub function link_of(draft: string): string {
   if text.contains(":") {
     return text;
   }
-  return "https://" + text;
+  "https://" + text
 }
 
 // The bytes of the NDEF message for the text of the field. A text of only
@@ -86,10 +86,10 @@ pub function message(m: Model): Option[u8[]] {
     return None;
   }
   let record = if m.kind == AsLink { ndef.uri(link_of(m.draft)) } else { ndef.text(LANGUAGE, m.draft) };
-  return match ndef.encode([record]) {
+  match ndef.encode([record]) {
     Ok(bytes) => Some(bytes),
     Err(_) => None,
-  };
+  }
 }
 
 // The model after the phone lets go of its tag and its link.
@@ -97,12 +97,12 @@ function let_go(own m: Model): own Model {
   let Some(job) = m.job else {
     return m;
   };
-  return Model { ...m, job: None, todo: m.todo.append(Close(job.link)).append(Release(job.held)) };
+  Model { ...m, job: None, todo: m.todo.append(Close(job.link)).append(Release(job.held)) }
 }
 
 function ended(own m: Model, stage: Stage): own Model {
   let free = let_go(m);
-  return Model { ...free, stage: stage };
+  Model { ...free, stage: stage }
 }
 
 // Why the phone cannot write `size` bytes to a tag with this room, or "".
@@ -149,7 +149,7 @@ function found(own m: Model, near: tag.Tag): own Model {
     Unformatted => tag.Blank,
     _ => tag.Ndef,
   };
-  return Model { ...m, stage: Writing, todo: m.todo.append(Open(near.held, tech, bytes)) };
+  Model { ...m, stage: Writing, todo: m.todo.append(Open(near.held, tech, bytes)) }
 }
 
 // The job of the model, when `link` is its link.
@@ -160,7 +160,7 @@ function (m: Model) job_of(link: tag.Link): Option[Job] {
   if job.link.held.ref != link.held.ref {
     return None;
   }
-  return Some(job);
+  Some(job)
 }
 
 function wrote(own m: Model, link: tag.Link): own Model {
@@ -170,21 +170,21 @@ function wrote(own m: Model, link: tag.Link): own Model {
   if m.lock {
     return Model { ...m, stage: Locking, todo: m.todo.append(Lock(job.link)) };
   }
-  return ended(m, Done("The tag has the message now: " + reader.size_text(job.size) + "."));
+  ended(m, Done("The tag has the message now: " + reader.size_text(job.size) + "."))
 }
 
 function locked(own m: Model, link: tag.Link): own Model {
   let Some(job) = m.job_of(link) else {
     return m;
   };
-  return ended(m, Done("The tag has the message now: " + reader.size_text(job.size) + ". The tag is read-only."));
+  ended(m, Done("The tag has the message now: " + reader.size_text(job.size) + ". The tag is read-only."))
 }
 
 function failed(own m: Model, link: tag.Link, why: string): own Model {
   if m.job_of(link).is_none() {
     return m;
   }
-  return ended(m, Failed(why));
+  ended(m, Failed(why))
 }
 
 function heard(own m: Model, signal: tag.Signal): own Model {
@@ -218,7 +218,7 @@ function asked(own m: Model): own Model {
   if message(m).is_none() {
     return Model { ...m, stage: Failed("Type the message first.") };
   }
-  return Model { ...m, stage: Waiting };
+  Model { ...m, stage: Waiting }
 }
 
 // The writer with no tag, when the phone does not wait for one.
@@ -228,7 +228,7 @@ function quiet(own m: Model): own Model {
     Failed(text) => Failed(text),
     _ => Idle,
   };
-  return ended(m, stage);
+  ended(m, stage)
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
@@ -270,7 +270,7 @@ function opened(own m: Model, d: tag.Device, held: jni.Global, tech: tag.Tech, b
     d.release(held);
     return Model { ...m, stage: Failed(lost) };
   }
-  return Model { ...m, job: Some(Job { held: held, link: l, size: bytes.len() }) };
+  Model { ...m, job: Some(Job { held: held, link: l, size: bytes.len() }) }
 }
 
 function done(own m: Model, d: tag.Device, w: Work): own Model {
@@ -306,30 +306,30 @@ pub function effects(own m: Model, d: tag.Device): own Model {
       next = done(next, d, w);
     }
   }
-  return next;
+  next
 }
 
 pub function stage_text(s: Stage): string {
-  return match s {
+  match s {
     Idle => "",
     Waiting => "Hold a tag near the back of the phone.",
     Writing => "The phone writes the tag. Keep the tag near.",
     Locking => "The phone makes the tag read-only. Keep the tag near.",
     Done(text) => text,
     Failed(text) => text,
-  };
+  }
 }
 
 // A row with the text `say` and a switch.
 function option[M](say: string, on: bool, m: M): ui.El[M] {
-  return ui.row([ui.text(say).wide().grow(1.0), ui.toggle(on, say, m)]).spaced(12.0).wide();
+  ui.row([ui.text(say).wide().grow(1.0), ui.toggle(on, say, m)]).spaced(12.0).wide()
 }
 
 function size_line(m: Model): string {
-  return match message(m) {
+  match message(m) {
     Some(bytes) => "The message has " + reader.size_text(bytes.len()) + ".",
     None => "The message is empty.",
-  };
+  }
 }
 
 // The button of the screen: a write, or the end of the wait for a tag.
@@ -337,7 +337,7 @@ function action[M](m: Model, lift: (Msg) => M): ui.El[M] {
   if m.stage == Waiting {
     return ui.outlined_button("Do not write", lift(Cancel));
   }
-  return ui.button("Write to a tag", lift(Write));
+  ui.button("Write to a tag", lift(Write))
 }
 
 // The screen of the writer. `ready` is true while the reader mode of the
@@ -364,5 +364,5 @@ pub function view[M](m: Model, ready: bool, lift: (Msg) => M): ui.El[M] {
   if state.len() > 0 {
     rows = rows.append(ui.text(state).wrapped());
   }
-  return ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("writer");
+  ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("writer")
 }

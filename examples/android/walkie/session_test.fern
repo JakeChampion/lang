@@ -18,7 +18,7 @@ function sim(delay: i32): Sim {
   s = event(s, true, session.TransportUp(true, 1, 2, 77 as i64));
   s = event(s, false, session.TransportUp(false, 2, 1, 77 as i64));
   s = event(s, true, session.Authenticated);
-  return hellos(event(s, false, session.Authenticated));
+  hellos(event(s, false, session.Authenticated))
 }
 
 // Delivers the Hello of each side, so that each knows the other confirmed.
@@ -27,7 +27,7 @@ function hellos(s: Sim): Sim {
     let f = s.wire[s.head];
     s = event(Sim { ...s, head: s.head + 1 }, !f.to_b, session.Received(f.m));
   }
-  return s;
+  s
 }
 
 // Applies one event to side A (`to_a`) or B, then the resulting actions.
@@ -59,7 +59,7 @@ function event(s: Sim, to_a: bool, e: session.Event): Sim {
       }
     }
   }
-  return check(s);
+  check(s)
 }
 
 // Counts the moments with two transmitters, and with a capture flag that does
@@ -71,7 +71,7 @@ function check(s: Sim): Sim {
   if s.cap_a != session.transmitting(s.a) || s.cap_b != session.transmitting(s.b) {
     s = Sim { ...s, mismatch: s.mismatch + 1 };
   }
-  return s;
+  s
 }
 
 // Moves time forward by `ms`, delivers what arrives on the way, and ticks
@@ -85,7 +85,7 @@ function run(s: Sim, ms: i32): Sim {
       s = event(event(s, true, session.Tick), false, session.Tick);
     }
   }
-  return s;
+  s
 }
 
 function deliver(s: Sim): Sim {
@@ -94,11 +94,11 @@ function deliver(s: Sim): Sim {
     s = Sim { ...s, head: s.head + 1 };
     s = event(s, !f.to_b, session.Received(f.m));
   }
-  return s;
+  s
 }
 
 function state_of(x: session.Session): string {
-  return session.state_name(x.state);
+  session.state_name(x.state)
 }
 
 // A public key of 32 bytes for the rekey messages.
@@ -107,7 +107,7 @@ function key_bytes(k: i32): u8[] {
   for i in 0..protocol.KEY_LEN {
     out = out.append(((i * 13 + k * 7) % 256) as u8);
   }
-  return out;
+  out
 }
 
 // A rekey message needs a whole public key.
@@ -121,7 +121,7 @@ function test_codec_rejects_a_short_key(): test.TestOutcome {
   if let Some(_) = protocol.decode(cut) {
     none = false;
   }
-  return test.assert_eq(b.len().to_string() + " " + none.to_string(), "37 true");
+  test.assert_eq(b.len().to_string() + " " + none.to_string(), "37 true")
 }
 
 // An identity message has a whole key, a whole signature and known flags.
@@ -133,7 +133,7 @@ function test_codec_rejects_a_bad_identity(): test.TestOutcome {
       bad += 1;
     }
   }
-  return test.assert_eq(b.len().to_string() + " " + bad.to_string(), "98 2");
+  test.assert_eq(b.len().to_string() + " " + bad.to_string(), "98 2")
 }
 
 function test_codec_round_trip(): test.TestOutcome {
@@ -150,7 +150,7 @@ function test_codec_round_trip(): test.TestOutcome {
       None => {}
     }
   }
-  return test.assert_eq(ok, ms.len());
+  test.assert_eq(ok, ms.len())
 }
 
 function test_codec_rejects_bad_bytes(): test.TestOutcome {
@@ -170,51 +170,51 @@ function test_codec_rejects_bad_bytes(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(bad, 4);
+  test.assert_eq(bad, 4)
 }
 
 function test_connects_and_listens(): test.TestOutcome {
   let s = run(sim(20), 100);
-  return test.assert_eq(state_of(s.a) + " " + state_of(s.b), "CONNECTED_LISTENING CONNECTED_LISTENING");
+  test.assert_eq(state_of(s.a) + " " + state_of(s.b), "CONNECTED_LISTENING CONNECTED_LISTENING")
 }
 
 function test_peer_talks_after_grant(): test.TestOutcome {
   let s = event(run(sim(20), 100), false, session.PttDown);
   let requesting = state_of(s.b);
   s = run(s, 100);
-  return test.assert_eq(requesting + " " + state_of(s.b) + " " + s.cap_b.to_string() + " " + s.a.receiving.to_string(), "REQUESTING_FLOOR TRANSMITTING true true");
+  test.assert_eq(requesting + " " + state_of(s.b) + " " + s.cap_b.to_string() + " " + s.a.receiving.to_string(), "REQUESTING_FLOOR TRANSMITTING true true")
 }
 
 function test_release_stops_capture_at_once(): test.TestOutcome {
   let s = event(run(event(run(sim(20), 100), false, session.PttDown), 100), false, session.PttUp);
   let at_once = state_of(s.b) + " " + s.cap_b.to_string();
   s = run(s, 100);
-  return test.assert_eq(at_once + " " + s.a.receiving.to_string(), "CONNECTED_LISTENING false false");
+  test.assert_eq(at_once + " " + s.a.receiving.to_string(), "CONNECTED_LISTENING false false")
 }
 
 function test_controller_talks_at_once(): test.TestOutcome {
   let s = event(run(sim(20), 100), true, session.PttDown);
   let at_once = state_of(s.a) + " " + s.cap_a.to_string();
   s = run(s, 100);
-  return test.assert_eq(at_once + " " + s.b.receiving.to_string(), "TRANSMITTING true true");
+  test.assert_eq(at_once + " " + s.b.receiving.to_string(), "TRANSMITTING true true")
 }
 
 function test_busy_floor_is_denied(): test.TestOutcome {
   let s = run(event(run(sim(20), 100), true, session.PttDown), 100);
   s = run(event(s, false, session.PttDown), 100);
-  return test.assert_eq(state_of(s.a) + " " + state_of(s.b) + " " + s.cap_b.to_string(), "TRANSMITTING CONNECTED_LISTENING false");
+  test.assert_eq(state_of(s.a) + " " + state_of(s.b) + " " + s.cap_b.to_string(), "TRANSMITTING CONNECTED_LISTENING false")
 }
 
 function test_simultaneous_presses_give_one_speaker(): test.TestOutcome {
   let s = run(sim(40), 100);
   s = event(event(s, true, session.PttDown), false, session.PttDown);
   s = run(s, 300);
-  return test.assert_eq(state_of(s.a) + " " + state_of(s.b) + " " + s.both.to_string(), "TRANSMITTING CONNECTED_LISTENING 0");
+  test.assert_eq(state_of(s.a) + " " + state_of(s.b) + " " + s.both.to_string(), "TRANSMITTING CONNECTED_LISTENING 0")
 }
 
 function test_held_button_keeps_the_floor(): test.TestOutcome {
   let s = run(event(run(sim(20), 100), false, session.PttDown), 10000);
-  return test.assert_eq(state_of(s.b) + " " + s.cap_b.to_string(), "TRANSMITTING true");
+  test.assert_eq(state_of(s.b) + " " + s.cap_b.to_string(), "TRANSMITTING true")
 }
 
 function test_late_grant_cannot_start_a_second_speaker(): test.TestOutcome {
@@ -224,7 +224,7 @@ function test_late_grant_cannot_start_a_second_speaker(): test.TestOutcome {
   let (a1, _) = session.step(a, session.Tick, 3020 as i64);
   let (a2, _) = session.step(a1, session.PttDown, 3030 as i64);
   let (b1, acts) = session.step(b, session.Received(protocol.PttGrant(b.request, s.b.me, session.LEASE_MS)), 4000 as i64);
-  return test.assert_eq(state_of(a2) + " " + state_of(b1) + " " + captures(acts, true).to_string(), "TRANSMITTING CONNECTED_LISTENING false");
+  test.assert_eq(state_of(a2) + " " + state_of(b1) + " " + captures(acts, true).to_string(), "TRANSMITTING CONNECTED_LISTENING false")
 }
 
 function captures(acts: session.Action[], on: bool): bool {
@@ -238,7 +238,7 @@ function captures(acts: session.Action[], on: bool): bool {
       _ => {}
     }
   }
-  return false;
+  false
 }
 
 function releases(acts: session.Action[], request: i32): bool {
@@ -252,7 +252,7 @@ function releases(acts: session.Action[], request: i32): bool {
       _ => {}
     }
   }
-  return false;
+  false
 }
 
 function renewing_peer(s: Sim): (session.Session, i32) {
@@ -260,21 +260,21 @@ function renewing_peer(s: Sim): (session.Session, i32) {
   let request = b.request;
   let (b1, _) = session.step(b, session.Received(protocol.PttGrant(request, s.b.me, session.LEASE_MS)), 40 as i64);
   let (b2, _) = session.step(b1, session.Tick, 1040 as i64);
-  return (b2, request);
+  (b2, request)
 }
 
 function test_old_reply_cannot_extend_or_release_a_renewal(): test.TestOutcome {
   let s = sim(0);
   let (b, request) = renewing_peer(s);
   let (b1, acts) = session.step(b, session.Received(protocol.PttGrant(request, s.b.me, session.LEASE_MS)), 1500 as i64);
-  return test.assert_eq((b.request != request && b1.lease_until == b.lease_until && !releases(acts, request) && !captures(acts, false)).to_string(), "true");
+  test.assert_eq((b.request != request && b1.lease_until == b.lease_until && !releases(acts, request) && !captures(acts, false)).to_string(), "true")
 }
 
 function test_renewal_uses_its_own_send_time(): test.TestOutcome {
   let s = sim(0);
   let (b, _) = renewing_peer(s);
   let (b1, _) = session.step(b, session.Received(protocol.PttGrant(b.request, s.b.me, session.LEASE_MS)), 1500 as i64);
-  return test.assert_eq(b1.lease_until, (1040 + session.LEASE_MS) as i64);
+  test.assert_eq(b1.lease_until, (1040 + session.LEASE_MS) as i64)
 }
 
 function test_late_renewal_cannot_start_a_second_speaker(): test.TestOutcome {
@@ -284,7 +284,7 @@ function test_late_renewal_cannot_start_a_second_speaker(): test.TestOutcome {
   let (a1, _) = session.step(a, session.Tick, 4050 as i64);
   let (a2, _) = session.step(a1, session.PttDown, 4060 as i64);
   let (b1, acts) = session.step(b, session.Received(protocol.PttGrant(b.request, s.b.me, session.LEASE_MS)), 4500 as i64);
-  return test.assert_eq(state_of(a2) + " " + state_of(b1) + " " + captures(acts, false).to_string(), "TRANSMITTING CONNECTED_LISTENING true");
+  test.assert_eq(state_of(a2) + " " + state_of(b1) + " " + captures(acts, false).to_string(), "TRANSMITTING CONNECTED_LISTENING true")
 }
 
 function test_lost_speaker_loses_the_floor(): test.TestOutcome {
@@ -298,7 +298,7 @@ function test_lost_speaker_loses_the_floor(): test.TestOutcome {
     s = Sim { ...s, now: s.now + 100 as i64, head: s.wire.len() };
     s = event(s, true, session.Tick);
   }
-  return test.assert_eq(s.a.owner.to_string() + " " + s.a.receiving.to_string(), "0 false");
+  test.assert_eq(s.a.owner.to_string() + " " + s.a.receiving.to_string(), "0 false")
 }
 
 function test_silent_peer_is_lost(): test.TestOutcome {
@@ -312,25 +312,25 @@ function test_silent_peer_is_lost(): test.TestOutcome {
     a = next;
     acts = out;
   }
-  return test.assert_eq(state_of(a), "RECONNECTING");
+  test.assert_eq(state_of(a), "RECONNECTING")
 }
 
 function test_transmitter_stops_when_link_drops(): test.TestOutcome {
   let s = run(event(run(sim(20), 100), true, session.PttDown), 100);
   s = event(s, true, session.TransportLost);
-  return test.assert_eq(state_of(s.a) + " " + s.cap_a.to_string(), "RECONNECTING false");
+  test.assert_eq(state_of(s.a) + " " + s.cap_a.to_string(), "RECONNECTING false")
 }
 
 function test_mic_loss_releases_the_floor(): test.TestOutcome {
   let s = run(event(run(sim(20), 100), false, session.PttDown), 100);
   s = run(event(s, false, session.MicLost), 100);
-  return test.assert_eq(state_of(s.b) + " " + s.cap_b.to_string() + " " + s.a.owner.to_string(), "CONNECTED_LISTENING false 0");
+  test.assert_eq(state_of(s.b) + " " + s.cap_b.to_string() + " " + s.a.owner.to_string(), "CONNECTED_LISTENING false 0")
 }
 
 function test_version_mismatch_fails(): test.TestOutcome {
   let s = run(sim(20), 100);
   let (a, _) = session.step(s.a, session.Received(protocol.Hello(9, 77 as i64, 1, 0)), s.now);
-  return test.assert_eq(state_of(a), "ERROR");
+  test.assert_eq(state_of(a), "ERROR")
 }
 
 // A codec that no build of the app sends.
@@ -340,7 +340,7 @@ function test_codec_mismatch_fails(): test.TestOutcome {
   let s = run(sim(20), 100);
   let (a, acts) = session.step(session.with_codec(s.a, OTHER_CODEC), session.Received(protocol.Hello(protocol.VERSION, 77 as i64, protocol.CODEC_OPUS, 0)), s.now);
   let (b, _) = session.step(s.b, session.Received(protocol.Hello(protocol.VERSION, 77 as i64, protocol.CODEC_OPUS, 0)), s.now);
-  return test.assert_eq(state_of(a) + " " + state_of(b), "ERROR CONNECTED_LISTENING");
+  test.assert_eq(state_of(a) + " " + state_of(b), "ERROR CONNECTED_LISTENING")
 }
 
 // A restart keeps the codec, so the Hello names it.
@@ -358,7 +358,7 @@ function test_start_keeps_the_codec(): test.TestOutcome {
       _ => {}
     }
   }
-  return test.assert_eq(codec, OTHER_CODEC);
+  test.assert_eq(codec, OTHER_CODEC)
 }
 
 // A transport lost during the key exchange ends the search, so that the
@@ -368,13 +368,13 @@ function test_transport_lost_while_connecting(): test.TestOutcome {
   let (s2, _) = session.step(s1, session.PeerFound, 10i64);
   let (s3, _) = session.step(s2, session.TransportLost, 20i64);
   let (idle, _) = session.step(session.new(), session.TransportLost, 30i64);
-  return test.assert_eq(state_of(s1) + " " + state_of(s2) + " " + state_of(s3) + " " + state_of(idle), "JOINING CONNECTING RECONNECTING IDLE");
+  test.assert_eq(state_of(s1) + " " + state_of(s2) + " " + state_of(s3) + " " + state_of(idle), "JOINING CONNECTING RECONNECTING IDLE")
 }
 
 // The peer that gets the bye ends the session. It does not reconnect.
 function test_leave_says_bye(): test.TestOutcome {
   let s = run(event(run(sim(20), 100), false, session.Leave), 100);
-  return test.assert_eq(state_of(s.b) + " " + state_of(s.a), "IDLE IDLE");
+  test.assert_eq(state_of(s.b) + " " + state_of(s.a), "IDLE IDLE")
 }
 
 // A long run of random presses and releases on both sides, with a random
@@ -407,7 +407,7 @@ function test_random_presses_never_overlap(): test.TestOutcome {
     total_both += s.both;
     total_mismatch += s.mismatch;
   }
-  return test.assert_eq(total_both.to_string() + " " + total_mismatch.to_string() + " " + (talks > 100).to_string(), "0 0 true");
+  test.assert_eq(total_both.to_string() + " " + total_mismatch.to_string() + " " + (talks > 100).to_string(), "0 0 true")
 }
 
 function main(): i32 {
@@ -437,5 +437,5 @@ function main(): i32 {
   r = r.it("leave says bye", test_leave_says_bye);
   r = r.it("a transport lost while connecting ends the search", test_transport_lost_while_connecting);
   r = r.it("random presses never overlap", test_random_presses_never_overlap);
-  return r.finish();
+  r.finish()
 }

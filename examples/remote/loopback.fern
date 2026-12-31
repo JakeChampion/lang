@@ -10,7 +10,7 @@ pub function fill(v: i32): u8[] {
   for k in 0..session.KEY_LEN {
     out = out.append((v + k & 255) as u8);
   }
-  return out;
+  out
 }
 
 pub function id(v: i32): session.Identity {
@@ -18,7 +18,7 @@ pub function id(v: i32): session.Identity {
     eprint("no identity");
     exit(1);
   };
-  return made;
+  made
 }
 
 pub struct Wire { client: link.Link, host: link.Link, listener: Socket }

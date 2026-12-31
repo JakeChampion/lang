@@ -70,7 +70,7 @@ pub function parse_pattern(req: HttpRequest): Result[Pattern, http.HttpError] {
     }
     notes = notes.append(note as i32);
   }
-  return Ok(Pattern { notes: notes, bpm: bpm, voice: voice });
+  Ok(Pattern { notes: notes, bpm: bpm, voice: voice })
 }
 ```
 
@@ -82,17 +82,17 @@ Four oscillator formulas generate the waveform. An attack and release envelope r
 ```fern
 <<Write PCM samples>>=
 function little16(own bytes: u8[], at: i32, value: i32): u8[] {
-  return bytes.with(at, (value & 255) as u8).with(at + 1, (value >> 8 & 255) as u8);
+  bytes.with(at, (value & 255) as u8).with(at + 1, (value >> 8 & 255) as u8)
 }
 
 function little32(own bytes: u8[], at: i32, value: i32): u8[] {
   bytes = little16(bytes, at, value & 65535);
-  return little16(bytes, at + 2, value >> 16);
+  little16(bytes, at + 2, value >> 16)
 }
 
 function oscillator(phase: f64, voice: string): f64 {
   let p = phase - phase.floor();
-  return match voice { "square" => if p < 0.5 { 0.7 } else { -0.7 }, "saw" => (p * 2.0 - 1.0) * 0.7, "triangle" => (1.0 - 4.0 * (p - 0.5).abs()) * 0.9, _ => (p * 6.283185307179586).sin() };
+  match voice { "square" => if p < 0.5 { 0.7 } else { -0.7 }, "saw" => (p * 2.0 - 1.0) * 0.7, "triangle" => (1.0 - 4.0 * (p - 0.5).abs()) * 0.9, _ => (p * 6.283185307179586).sin() }
 }
 ```
 
@@ -135,7 +135,7 @@ pub function render(pattern: Pattern): u8[] {
       let ready = async.wait_any([], Some(clock.instant().add(time.duration_millis(1))));
     }
   }
-  return bytes;
+  bytes
 }
 ```
 
@@ -160,7 +160,7 @@ pub function audio(req: HttpRequest): Result[HttpResponse, http.HttpError] {
   if common.query(req, "download", "0") == "1" {
     response = response.with_header("Content-Disposition", "attachment; filename=fern-loop.wav");
   }
-  return Ok(response);
+  Ok(response)
 }
 ```
 

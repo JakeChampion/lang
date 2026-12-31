@@ -78,7 +78,7 @@ impl cmp.Display for ParseError {}
 ```fern
 <<3 pub function (e: ParseError) message(): string>>=
 pub function (e: ParseError) message(): string {
-  return e.to_string();
+  e.to_string()
 }
 
 pub function (e: ParseError) to_string(): string {
@@ -92,7 +92,7 @@ pub function (e: ParseError) to_string(): string {
       reason = "invalid hexadecimal byte " + (byte as i32).to_string();
     }
   }
-  return "uuid byte " + e.offset.to_string() + ": " + reason;
+  "uuid byte " + e.offset.to_string() + ": " + reason
 }
 ```
 
@@ -102,8 +102,8 @@ pub function (e: ParseError) to_string(): string {
 <<4 function canonical(b: u8[]): string>>=
 function canonical(b: u8[]): string {
   let h = hex.encode(b);
-  return slice_unchecked(h, 0, 8) + "-" + slice_unchecked(h, 8, 12) + "-" + slice_unchecked(h, 12, 16)
-    + "-" + slice_unchecked(h, 16, 20) + "-" + slice_unchecked(h, 20, 32);
+  slice_unchecked(h, 0, 8) + "-" + slice_unchecked(h, 8, 12) + "-" + slice_unchecked(h, 12, 16)
+    + "-" + slice_unchecked(h, 16, 20) + "-" + slice_unchecked(h, 20, 32)
 }
 ```
 
@@ -115,7 +115,7 @@ pub function v4(): string {
   let b = random_bytes(16);
   b = b.with(6, b[6] & 15 | 64);
   b = b.with(8, b[8] & 63 | 128);
-  return canonical(b);
+  canonical(b)
 }
 
 pub function v7(): string {
@@ -135,7 +135,7 @@ pub function v7(): string {
     b = b.append(r[i]);
     i += 1;
   }
-  return canonical(b);
+  canonical(b)
 }
 ```
 
@@ -151,7 +151,7 @@ pub const NIL: string = "00000000-0000-0000-0000-000000000000";
 ```fern
 <<7 pub function is_nil(s: string): bool>>=
 pub function is_nil(s: string): bool {
-  return s == NIL;
+  s == NIL
 }
 
 pub function is_valid(s: string): bool {
@@ -184,7 +184,7 @@ function __problem(s: string): Option[ParseError] {
       return Some(ParseError { offset: i, kind: ParseErrorKind.InvalidByte(s[i]) });
     }
   }
-  return None;
+  None
 }
 ```
 
@@ -205,6 +205,6 @@ pub function version(s: string): Result[i32, ParseError] {
   if byte <= 70 {
     return Ok(byte - 55);
   }
-  return Ok(byte - 87);
+  Ok(byte - 87)
 }
 ```

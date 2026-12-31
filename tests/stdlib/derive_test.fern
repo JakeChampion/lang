@@ -23,7 +23,7 @@ function test_eq_reflexive(): test.TestOutcome {
   if a.eq(b) {
     return test.pass();
   }
-  return test.fail("equal points should be eq");
+  test.fail("equal points should be eq")
 }
 
 function test_eq_distinguishes(): test.TestOutcome {
@@ -32,17 +32,17 @@ function test_eq_distinguishes(): test.TestOutcome {
   if !a.eq(c) {
     return test.pass();
   }
-  return test.fail("differing points should not be eq");
+  test.fail("differing points should not be eq")
 }
 
 function test_display(): test.TestOutcome {
   let a = Point { x: 3, y: 7 };
-  return test.assert_eq(a.to_string(), "Point { x: 3, y: 7 }");
+  test.assert_eq(a.to_string(), "Point { x: 3, y: 7 }")
 }
 
 function test_display_nested(): test.TestOutcome {
   let p = Outer { a: Inner { n: 5 }, tag: "hi" };
-  return test.assert_eq(p.to_string(), "Outer { a: Inner { n: 5 }, tag: hi }");
+  test.assert_eq(p.to_string(), "Outer { a: Inner { n: 5 }, tag: hi }")
 }
 
 function test_eq_nested(): test.TestOutcome {
@@ -51,7 +51,7 @@ function test_eq_nested(): test.TestOutcome {
   if p.eq(q) {
     return test.pass();
   }
-  return test.fail("nested equal structs should be eq");
+  test.fail("nested equal structs should be eq")
 }
 
 function sign(n: i32): string {
@@ -61,35 +61,35 @@ function sign(n: i32): string {
   if n > 0 {
     return "gt";
   }
-  return "eq";
+  "eq"
 }
 
 function test_ord_first_field(): test.TestOutcome {
   let a = Point { x: 1, y: 9 };
   let b = Point { x: 2, y: 0 };
-  return test.assert_eq(sign(a.cmp(b)), "lt");
+  test.assert_eq(sign(a.cmp(b)), "lt")
 }
 
 function test_ord_second_field(): test.TestOutcome {
   let a = Point { x: 3, y: 7 };
   let c = Point { x: 3, y: 9 };
-  return test.assert_eq(sign(a.cmp(c)), "lt");
+  test.assert_eq(sign(a.cmp(c)), "lt")
 }
 
 function test_ord_equal(): test.TestOutcome {
   let a = Point { x: 3, y: 7 };
   let b = Point { x: 3, y: 7 };
-  return test.assert_eq(sign(a.cmp(b)), "eq");
+  test.assert_eq(sign(a.cmp(b)), "eq")
 }
 
 function test_enum_display_payload(): test.TestOutcome {
   let c = Circle(5);
-  return test.assert_eq(c.to_string(), "Circle(5)");
+  test.assert_eq(c.to_string(), "Circle(5)")
 }
 
 function test_enum_display_unit(): test.TestOutcome {
   let e = Empty;
-  return test.assert_eq(e.to_string(), "Empty");
+  test.assert_eq(e.to_string(), "Empty")
 }
 
 function test_enum_eq_same_variant(): test.TestOutcome {
@@ -97,7 +97,7 @@ function test_enum_eq_same_variant(): test.TestOutcome {
   if a.eq(Circle(5)) {
     return test.pass();
   }
-  return test.fail("same variant + payload should be eq");
+  test.fail("same variant + payload should be eq")
 }
 
 function test_enum_eq_diff_variant(): test.TestOutcome {
@@ -106,7 +106,7 @@ function test_enum_eq_diff_variant(): test.TestOutcome {
   if !a.eq(b) {
     return test.pass();
   }
-  return test.fail("different variants should not be eq");
+  test.fail("different variants should not be eq")
 }
 
 function test_enum_eq_diff_payload(): test.TestOutcome {
@@ -115,11 +115,11 @@ function test_enum_eq_diff_payload(): test.TestOutcome {
   if !a.eq(c) {
     return test.pass();
   }
-  return test.fail("same variant, differing payload should not be eq");
+  test.fail("same variant, differing payload should not be eq")
 }
 
 function test_enum_ord_within_variant(): test.TestOutcome {
-  return test.assert_eq(sign(Circle(1).cmp(Circle(2))), "lt");
+  test.assert_eq(sign(Circle(1).cmp(Circle(2))), "lt")
 }
 
 function test_enum_ord_across_variants(): test.TestOutcome {
@@ -130,7 +130,7 @@ function test_enum_ord_across_variants(): test.TestOutcome {
     },
     Pass => {}
   }
-  return test.assert_eq(sign(Empty.cmp(Circle(0))), "gt");
+  test.assert_eq(sign(Empty.cmp(Circle(0))), "gt")
 }
 
 function test_hash_law(): test.TestOutcome {
@@ -139,32 +139,32 @@ function test_hash_law(): test.TestOutcome {
   if a.hash() == b.hash() {
     return test.pass();
   }
-  return test.fail("equal points should hash equal");
+  test.fail("equal points should hash equal")
 }
 
 function test_enum_hash_law(): test.TestOutcome {
   if Circle(5).hash() == Circle(5).hash() {
     return test.pass();
   }
-  return test.fail("same variant + payload should hash equal");
+  test.fail("same variant + payload should hash equal")
 }
 
 function test_json_struct(): test.TestOutcome {
   let p = Point { x: 3, y: 7 };
-  return test.assert_eq(p.to_json(), "{\"x\":3,\"y\":7}");
+  test.assert_eq(p.to_json(), "{\"x\":3,\"y\":7}")
 }
 
 function test_json_enum_payload(): test.TestOutcome {
-  return test.assert_eq(Circle(5).to_json(), "{\"Circle\":5}");
+  test.assert_eq(Circle(5).to_json(), "{\"Circle\":5}")
 }
 
 function test_json_enum_unit(): test.TestOutcome {
-  return test.assert_eq(Empty.to_json(), "\"Empty\"");
+  test.assert_eq(Empty.to_json(), "\"Empty\"")
 }
 
 function test_json_array_struct(): test.TestOutcome {
   let pts: Point[] = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }];
-  return test.assert_eq(pts.to_json(), "[{\"x\":1,\"y\":2},{\"x\":3,\"y\":4}]");
+  test.assert_eq(pts.to_json(), "[{\"x\":1,\"y\":2},{\"x\":3,\"y\":4}]")
 }
 
 function test_json_array_scalar(): test.TestOutcome {
@@ -173,12 +173,12 @@ function test_json_array_scalar(): test.TestOutcome {
     return test.fail("i32 array: " + ns.to_json());
   }
   let empty: i32[] = [];
-  return test.assert_eq(empty.to_json(), "[]");
+  test.assert_eq(empty.to_json(), "[]")
 }
 
 function test_default_usize(): test.TestOutcome {
   let want = Sizes { at: 0 as usize, len: 0 as usize, half: 0 };
-  return test.assert_eq(Sizes.default(), want);
+  test.assert_eq(Sizes.default(), want)
 }
 
 function main(): i32 {
@@ -206,5 +206,5 @@ function main(): i32 {
   r = r.it("json array struct", test_json_array_struct);
   r = r.it("json array scalar", test_json_array_scalar);
   r = r.it("default usize", test_default_usize);
-  return r.finish();
+  r.finish()
 }

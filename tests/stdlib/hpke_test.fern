@@ -40,11 +40,11 @@ function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {
 }
 
 function b(s: string): u8[] {
-  return __codec_bytes(hex.decode(s));
+  __codec_bytes(hex.decode(s))
 }
 
 function __h(x: [u8]): string {
-  return hex.encode(crypto.sha3_256(x));
+  hex.encode(crypto.sha3_256(x))
 }
 
 function key(): hpke.HybridKey {
@@ -57,7 +57,7 @@ function key(): hpke.HybridKey {
       exit(97);
     }
   }
-  return hpke.HybridKey { public_key: [], decapsulation_key: [], scalar: [] };
+  hpke.HybridKey { public_key: [], decapsulation_key: [], scalar: [] }
 }
 
 function sender(): hpke.Sender {
@@ -70,24 +70,24 @@ function sender(): hpke.Sender {
       exit(96);
     }
   }
-  return hpke.Sender { enc: [], context: hpke.key_schedule(0, [], []) };
+  hpke.Sender { enc: [], context: hpke.key_schedule(0, [], []) }
 }
 
 function context_of(own s: hpke.Sender): hpke.Context {
   let hpke.Sender { enc: _, context: c } = s;
-  return c;
+  c
 }
 
 function refusal[T](r: Result[T, hpke.HpkeError]): string {
-  return match r {
+  match r {
     Ok(_) => "accepted",
     Err(e) => e.message(),
-  };
+  }
 }
 
 function test_key(): test.TestOutcome {
   let k = key();
-  return test.assert_eq(__h(k.public_key), PUBLIC_KEY_HASH);
+  test.assert_eq(__h(k.public_key), PUBLIC_KEY_HASH)
 }
 
 function test_encap(): test.TestOutcome {
@@ -98,18 +98,18 @@ function test_encap(): test.TestOutcome {
   if __h(e.enc) != ENC_HASH {
     return test.fail("enc");
   }
-  return test.assert_eq(hex.encode(e.shared_secret), SHARED_SECRET);
+  test.assert_eq(hex.encode(e.shared_secret), SHARED_SECRET)
 }
 
 function test_decap(): test.TestOutcome {
   let enc = sender().enc;
-  return test.assert_eq(
+  test.assert_eq(
     match hpke.mlkem768x25519_decap(key(), enc) {
       Ok(ss) => hex.encode(ss),
       Err(e) => e.message(),
     },
     SHARED_SECRET,
-  );
+  )
 }
 
 // The key, the base nonce and the exporter secret of the vector show in the
@@ -125,13 +125,13 @@ function test_key_schedule(): test.TestOutcome {
   let Ok((ct0, _)) = c.seal(b("436f756e742d30"), b(PT)) else {
     return test.fail("seal refused");
   };
-  return test.assert_eq(hex.encode(ct0), CT0);
+  test.assert_eq(hex.encode(ct0), CT0)
 }
 
 function test_export_lengths(): test.TestOutcome {
   let c = hpke.key_schedule(hpke.KEM_MLKEM768_X25519, b(SHARED_SECRET), b(INFO));
   let got = [refusal(c.export([], 0)), refusal(c.export([], 0 - 1)), refusal(c.export([], 8161)), refusal(c.export([], 8160)), refusal(c.export([], 1))];
-  return test.assert_eq_array(got, ["hpke: the export length is 0, want 1 to 8160", "hpke: the export length is -1, want 1 to 8160", "hpke: the export length is 8161, want 1 to 8160", "accepted", "accepted"]);
+  test.assert_eq_array(got, ["hpke: the export length is 0, want 1 to 8160", "hpke: the export length is -1, want 1 to 8160", "hpke: the export length is 8161, want 1 to 8160", "accepted", "accepted"])
 }
 
 function test_seal_sequence(): test.TestOutcome {
@@ -144,7 +144,7 @@ function test_seal_sequence(): test.TestOutcome {
   let Ok((ct1, _)) = c.seal(b("436f756e742d31"), b(PT)) else {
     return test.fail("seal 1 refused");
   };
-  return test.assert_eq(hex.encode(ct1), CT1);
+  test.assert_eq(hex.encode(ct1), CT1)
 }
 
 // The recipient after it opened the first message of the vector.
@@ -158,7 +158,7 @@ function after_first(): Result[hpke.Context, string] {
   if hex.encode(plain) != PT {
     return Err("plaintext 0");
   }
-  return Ok(next);
+  Ok(next)
 }
 
 function test_open_sequence(): test.TestOutcome {
@@ -171,13 +171,13 @@ function test_open_sequence(): test.TestOutcome {
   let Ok(second) = after_first() else {
     return test.fail("first open");
   };
-  return test.assert_eq(
+  test.assert_eq(
     match second.open(b("436f756e742d31"), b(CT1)) {
       Ok(r) => hex.encode(r.0),
       Err(e) => e.message(),
     },
     PT,
-  );
+  )
 }
 
 function test_refusals(): test.TestOutcome {
@@ -207,7 +207,7 @@ function test_refusals(): test.TestOutcome {
   if refusal(hpke.setup_recipient(k, low, b(INFO))) != "hpke: the X25519 shared secret is all zeros" {
     return test.fail("zero share");
   }
-  return test.assert_eq(refusal(hpke.setup_recipient(k, enc[0:1119], b(INFO))), "hpke: the encapsulated key is 1119 bytes, want 1120");
+  test.assert_eq(refusal(hpke.setup_recipient(k, enc[0:1119], b(INFO))), "hpke: the encapsulated key is 1119 bytes, want 1120")
 }
 
 function test_lengths(): test.TestOutcome {
@@ -235,7 +235,7 @@ function test_lengths(): test.TestOutcome {
   if refusal(hpke.mlkem768x25519_check_public_key(zero)) != "accepted" {
     return test.fail("check of a low-order X25519 part");
   }
-  return test.assert_eq(refusal(hpke.mlkem768x25519_encap_derand(zero, b(IKM_E))), "hpke: the X25519 shared secret is all zeros");
+  test.assert_eq(refusal(hpke.mlkem768x25519_encap_derand(zero, b(IKM_E))), "hpke: the X25519 shared secret is all zeros")
 }
 
 // RFC 9180 appendix A.5.1: DHKEM(P-256, HKDF-SHA256), HKDF-SHA256 and
@@ -285,7 +285,7 @@ function p256_key(ikm: string): hpke.P256Key {
       exit(95);
     }
   }
-  return hpke.P256Key { scalar: [], public_key: [] };
+  hpke.P256Key { scalar: [], public_key: [] }
 }
 
 function test_p256_derive(): test.TestOutcome {
@@ -297,7 +297,7 @@ function test_p256_derive(): test.TestOutcome {
   if hex.encode(e.scalar) != A51_SK_E {
     return test.fail("the scalar of ikmE");
   }
-  return test.assert_eq(hex.encode(e.public_key), A51_ENC);
+  test.assert_eq(hex.encode(e.public_key), A51_ENC)
 }
 
 function test_p256_encap_decap(): test.TestOutcome {
@@ -307,13 +307,13 @@ function test_p256_encap_decap(): test.TestOutcome {
   if hex.encode(e.enc) != A51_ENC || hex.encode(e.shared_secret) != A51_SHARED_SECRET {
     return test.fail("encap");
   }
-  return test.assert_eq(
+  test.assert_eq(
     match hpke.p256_decap(p256_key(A51_IKM_R), b(A51_ENC)) {
       Ok(ss) => hex.encode(ss),
       Err(e) => e.message(),
     },
     A51_SHARED_SECRET,
-  );
+  )
 }
 
 function test_p256_context(): test.TestOutcome {
@@ -322,7 +322,7 @@ function test_p256_context(): test.TestOutcome {
   };
   let c = context_of(hpke.sender_of(hpke.KEM_P256, e, b(A51_INFO)));
   let r = hpke.key_schedule(hpke.KEM_P256, b(A51_SHARED_SECRET), b(A51_INFO));
-  return check_p256_messages(c, r);
+  check_p256_messages(c, r)
 }
 
 function check_p256_messages(own c: hpke.Context, own r: hpke.Context): test.TestOutcome {
@@ -351,11 +351,11 @@ function check_p256_messages(own c: hpke.Context, own r: hpke.Context): test.Tes
     };
     exports = exports.append(hex.encode(x));
   }
-  return test.assert_eq_array(exports, [
+  test.assert_eq_array(exports, [
     "9b13c510416ac977b553bf1741018809c246a695f45eff6d3b0356dbefe1e660",
     "6c8b7be3a20a5684edecb4253619d9051ce8583baf850e0cb53c402bdcaf8ebb",
     "477a50d804c7c51941f69b8e32fe8288386ee1a84905fe4938d58972f24ac938",
-  ]);
+  ])
 }
 
 // RFC 9180 Appendix A.5 uses DHKEM(P-256), HKDF-SHA256 and ChaCha20Poly1305.
@@ -376,7 +376,7 @@ function check_mode_vector(own sender: hpke.Context, own recipient: hpke.Context
   let Ok((plain, _)) = recipient.open(aad, sealed) else {
     return test.fail("open");
   };
-  return test.assert_eq(hex.encode(plain), A51_PT);
+  test.assert_eq(hex.encode(plain), A51_PT)
 }
 
 function test_p256_psk_mode(): test.TestOutcome {
@@ -397,7 +397,7 @@ function test_p256_psk_mode(): test.TestOutcome {
   let Ok(recipient) = hpke.psk_key_schedule(hpke.KEM_P256, ss, b(A51_INFO), psk, id) else {
     return test.fail("recipient");
   };
-  return check_mode_vector(sender, recipient, "21433eaff24d7706f3ed5b9b2e709b07230e2b11df1f2b1fe07b3c70d5948a53d6fa5c8bed194020bd9df0877b", "530bbc2f68f078dccc89cc371b4f4ade372c9472bafe4601a8432cbb934f528d");
+  check_mode_vector(sender, recipient, "21433eaff24d7706f3ed5b9b2e709b07230e2b11df1f2b1fe07b3c70d5948a53d6fa5c8bed194020bd9df0877b", "530bbc2f68f078dccc89cc371b4f4ade372c9472bafe4601a8432cbb934f528d")
 }
 
 function test_p256_auth_mode(): test.TestOutcome {
@@ -425,7 +425,7 @@ function test_p256_auth_mode(): test.TestOutcome {
     return test.fail("accepted another sender");
   }
   let sender = context_of(pair);
-  return check_mode_vector(sender, recipient, ciphertext, "56c4d6c1d3a46c70fd8f4ecda5d27c70886e348efb51bd5edeaa39ff6ce34389");
+  check_mode_vector(sender, recipient, ciphertext, "56c4d6c1d3a46c70fd8f4ecda5d27c70886e348efb51bd5edeaa39ff6ce34389")
 }
 
 function test_p256_auth_psk_mode(): test.TestOutcome {
@@ -453,7 +453,7 @@ function test_p256_auth_psk_mode(): test.TestOutcome {
   if wrong.open("Count-0".as_bytes(), b(ciphertext)).is_ok() {
     return test.fail("accepted another PSK");
   }
-  return check_mode_vector(context_of(pair), recipient, ciphertext, "c52b4592cd33dd38b2a3613108ddda28dcf7f03d30f2a09703f758bfa8029c9a");
+  check_mode_vector(context_of(pair), recipient, ciphertext, "c52b4592cd33dd38b2a3613108ddda28dcf7f03d30f2a09703f758bfa8029c9a")
 }
 
 function test_psk_inputs(): test.TestOutcome {
@@ -470,7 +470,7 @@ function test_psk_inputs(): test.TestOutcome {
   if hpke.psk_key_schedule(hpke.KEM_P256, ss, [], __alloc_u8(31), [1u8]).is_ok() {
     return test.fail("31-byte PSK");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_p256_refusals(): test.TestOutcome {
@@ -487,7 +487,7 @@ function test_p256_refusals(): test.TestOutcome {
     refusal(hpke.p256_key(b(n))),
     refusal(hpke.p256_check_public_key(pk)),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "hpke: the P-256 point is not on the curve",
     "hpke: the public key is 64 bytes, want 65",
     "hpke: the P-256 scalar is zero or not below n",
@@ -496,7 +496,7 @@ function test_p256_refusals(): test.TestOutcome {
     "hpke: the encapsulated key is 64 bytes, want 65",
     "hpke: the P-256 scalar is zero or not below n",
     "accepted",
-  ]);
+  ])
 }
 
 function pq256_key(): hpke.HybridP256Key {
@@ -509,7 +509,7 @@ function pq256_key(): hpke.HybridP256Key {
       exit(94);
     }
   }
-  return hpke.HybridP256Key { public_key: [], decapsulation_key: [], scalar: [] };
+  hpke.HybridP256Key { public_key: [], decapsulation_key: [], scalar: [] }
 }
 
 function test_pq256_vector(): test.TestOutcome {
@@ -517,13 +517,13 @@ function test_pq256_vector(): test.TestOutcome {
   if __h(k.public_key) != PQ256_PUBLIC_KEY_HASH {
     return test.fail("public key");
   }
-  return test.assert_eq(
+  test.assert_eq(
     match hpke.mlkem768p256_decap(k, b(PQ256_ENC)) {
       Ok(ss) => hex.encode(ss),
       Err(e) => e.message(),
     },
     PQ256_SHARED_SECRET,
-  );
+  )
 }
 
 // The keys of age-plugin-tagtest: DeriveKeyPair of "age-plugin-tagtest" for
@@ -539,7 +539,7 @@ function test_derive_tagtest(): test.TestOutcome {
   let Ok(h) = hpke.mlkem768p256_derive_key_pair(ikm) else {
     return test.fail("MLKEM768-P256 refused");
   };
-  return test.assert_eq(__h(h.public_key), "8d67f829ef6168560fdbebebba1762b998682c872ac87e47f5424f61aa34c4d3");
+  test.assert_eq(__h(h.public_key), "8d67f829ef6168560fdbebebba1762b998682c872ac87e47f5424f61aa34c4d3")
 }
 
 function test_pq256_round_trip(): test.TestOutcome {
@@ -555,13 +555,13 @@ function test_pq256_round_trip(): test.TestOutcome {
     return test.fail("decap refused");
   };
   let r = hpke.key_schedule(hpke.KEM_MLKEM768_P256, ss, b(INFO));
-  return test.assert_eq(
+  test.assert_eq(
     match r.open([], sealed) {
       Ok(o) => hex.encode(o.0),
       Err(e) => e.message(),
     },
     PT,
-  );
+  )
 }
 
 function test_pq256_refusals(): test.TestOutcome {
@@ -581,7 +581,7 @@ function test_pq256_refusals(): test.TestOutcome {
     refusal(hpke.mlkem768p256_decap(k, enc.with(1152, enc[1152] ^ 1u8))),
     refusal(hpke.mlkem768p256_key(b(PQ256_SEED)[0:31])),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "accepted",
     "hpke: the public key is 1248 bytes, want 1249",
     "hpke: the P-256 point is not on the curve",
@@ -591,7 +591,7 @@ function test_pq256_refusals(): test.TestOutcome {
     "hpke: the encapsulated key is 1152 bytes, want 1153",
     "hpke: the P-256 point is not on the curve",
     "hpke: the seed is 31 bytes, want 32",
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -617,5 +617,5 @@ function main(): i32 {
   r = r.it("MLKEM768-P256 seal and open", test_pq256_round_trip);
   r = r.it("DeriveKeyPair of the keys of age-plugin-tagtest", test_derive_tagtest);
   r = r.it("MLKEM768-P256 refusals", test_pq256_refusals);
-  return r.finish();
+  r.finish()
 }

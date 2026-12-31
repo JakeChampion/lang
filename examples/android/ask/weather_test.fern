@@ -11,13 +11,13 @@ const WEATHER: string = "{\"latitude\":51.5,\"longitude\":-0.12,\"utc_offset_sec
 function test_place(): test.TestOutcome {
   let p = weather.place_of(PLACE).unwrap_or(weather.Place { name: "", latitude: "", longitude: "" });
   let got = [p.name, p.latitude, p.longitude, weather.place_of("{\"generationtime_ms\":0.1}").is_none().to_string(), weather.place_of("not json").is_none().to_string(), weather.place_address("New York"), weather.address(p).starts_with("https://api.open-meteo.com/v1/forecast?latitude=51.50853&longitude=-0.12574&current=").to_string()];
-  return test.assert_eq(got.join("|"), "London, England, United Kingdom|51.50853|-0.12574|true|true|https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=New+York|true");
+  test.assert_eq(got.join("|"), "London, England, United Kingdom|51.50853|-0.12574|true|true|https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=New+York|true")
 }
 
 function test_told(): test.TestOutcome {
   let want = "Weather in London now: rain, 5 C, feels like 2 C, wind 19 km/h, humidity 87%.\nToday (Friday 2026-12-25): rain, high 6 C, low 1 C, chance of rain or snow 85%.\nTomorrow (Saturday 2026-12-26): overcast, high 8 C, low 2 C, chance of rain or snow 20%.\nThe day after (Sunday 2026-12-27): snow, high 0 C, low -4 C, chance of rain or snow 60%.";
   let got = [weather.told("London", WEATHER).unwrap_or(""), weather.told("London", "{\"error\":true,\"reason\":\"Daily API request limit exceeded.\"}").is_none().to_string()];
-  return test.assert_eq(got.join("\n--\n"), want + "\n--\ntrue");
+  test.assert_eq(got.join("\n--\n"), want + "\n--\ntrue")
 }
 
 function test_sky(): test.TestOutcome {
@@ -25,7 +25,7 @@ function test_sky(): test.TestOutcome {
   for code in ["0", "1", "2", "3", "45", "51", "63", "66", "71", "77", "80", "85", "95", "99", "100", "", "x"] {
     got = got.append(weather.sky(code));
   }
-  return test.assert_eq(got.join(","), "clear sky,partly cloudy,partly cloudy,overcast,fog,drizzle,rain,rain,snow,snow,rain showers,snow showers,thunderstorm,thunderstorm,unknown,unknown,unknown");
+  test.assert_eq(got.join(","), "clear sky,partly cloudy,partly cloudy,overcast,fog,drizzle,rain,rain,snow,snow,rain showers,snow showers,thunderstorm,thunderstorm,unknown,unknown,unknown")
 }
 
 function main(): i32 {
@@ -33,5 +33,5 @@ function main(): i32 {
   r = r.it("the place of an answer", test_place);
   r = r.it("the text for the model", test_told);
   r = r.it("the words of a weather code", test_sky);
-  return r.finish();
+  r.finish()
 }

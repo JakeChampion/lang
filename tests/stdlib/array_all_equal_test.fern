@@ -2,32 +2,32 @@ import "std/test";
 import "std/array";
 
 function test_all_equal(): test.TestOutcome {
-  return test.assert_true([7, 7, 7].all_equal());
+  test.assert_true([7, 7, 7].all_equal())
 }
 
 function test_distinct(): test.TestOutcome {
-  return test.assert_true(![1, 2, 3].all_equal());
+  test.assert_true(![1, 2, 3].all_equal())
 }
 
 function test_last_differs(): test.TestOutcome {
-  return test.assert_true(![1, 1, 2].all_equal());
+  test.assert_true(![1, 1, 2].all_equal())
 }
 
 function test_first_differs(): test.TestOutcome {
-  return test.assert_true(![2, 1, 1].all_equal());
+  test.assert_true(![2, 1, 1].all_equal())
 }
 
 function test_empty_vacuous(): test.TestOutcome {
   let e: i32[] = [];
-  return test.assert_true(e.all_equal());
+  test.assert_true(e.all_equal())
 }
 
 function test_single(): test.TestOutcome {
-  return test.assert_true([5].all_equal());
+  test.assert_true([5].all_equal())
 }
 
 function test_free_fn(): test.TestOutcome {
-  return test.assert_true(array.all_equal([9, 9]));
+  test.assert_true(array.all_equal([9, 9]))
 }
 
 function main(): i32 {
@@ -39,5 +39,5 @@ function main(): i32 {
   r = r.it("empty vacuous", test_empty_vacuous);
   r = r.it("single", test_single);
   r = r.it("free fn", test_free_fn);
-  return r.finish();
+  r.finish()
 }

@@ -5,11 +5,11 @@ import "../ssafixed";
 import "../util";
 
 function inst(kind: i32, v: i32, args: i32[]): ssa.SInst {
-  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: v, args: args, imm: 7, str: "clz", counted: false };
+  ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: v, args: args, imm: 7, str: "clz", counted: false }
 }
 
 function probe(reads: i32): ssa.Alloc {
-  return probe_costs(reads, false, false, []);
+  probe_costs(reads, false, false, [])
 }
 
 function probe_func(reads: i32, rhs: bool): ssa.SFunc {
@@ -25,7 +25,7 @@ function probe_func(reads: i32, rhs: bool): ssa.SFunc {
       ops = ops.append(inst(ssa.CONST_INT, i, []));
     }
   }
-  return ssa.SFunc { name: "spill", nparams: 0, nvals: 100, entry: 0, takes_env: false, blocks: [ssa.SBlock { id: 0, insts: ops, preds: [], term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } }] };
+  ssa.SFunc { name: "spill", nparams: 0, nvals: 100, entry: 0, takes_env: false, blocks: [ssa.SBlock { id: 0, insts: ops, preds: [], term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] } }] }
 }
 
 // spilled names the values of an earlier allocation in frame slots.
@@ -38,7 +38,7 @@ function probe_costs(reads: i32, folded: bool, rhs: bool, spilled: bool[]): ssa.
   if folded {
     return ssa.regalloc_linear_fixed_costs(f, 1, 0, -1, false, no_home, [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: true, two_address: false, spilled: spilled, stack_params: -1 });
   }
-  return ssa.regalloc_linear(f, 1, 0, -1, false, no_home, [], [], 0, 0);
+  ssa.regalloc_linear(f, 1, 0, -1, false, no_home, [], [], 0, 0)
 }
 
 // Neither a loop bound in a slot nor a register index needs a move for cmp.
@@ -48,11 +48,11 @@ function compare_cost(regs: i32[]): i32 {
   let end = ssa.SBlock { id: 1, insts: [], preds: [0], term: ret };
   let entry = ssa.SBlock { id: 0, insts: [ssa.binary_inst(2, [0, 1], 0, ir.K_LT_S)], preds: [], term: term };
   let f = ssa.SFunc { name: "cmp", nparams: 2, nvals: 3, entry: 0, takes_env: false, blocks: [entry, end, ssa.SBlock { ...end, id: 2 }] };
-  return ssa.spill_cost(f, regs, ssa.SpillCosts { fold_alu_rhs: true, two_address: true, spilled: ssa.slotted_values(regs), stack_params: -1 });
+  ssa.spill_cost(f, regs, ssa.SpillCosts { fold_alu_rhs: true, two_address: true, spilled: ssa.slotted_values(regs), stack_params: -1 })
 }
 
 function ret_of(v: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] };
+  ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] }
 }
 
 // Value 0 is read only as a factor of a product and its high half, and value 1
@@ -69,7 +69,7 @@ function factor_probe(fold: bool): ssa.Alloc {
   for i in 2..13 {
     no_home = no_home.append(true);
   }
-  return ssa.regalloc_linear_fixed_costs(f, 1, 0, -1, false, no_home, [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: fold, two_address: false, spilled: [], stack_params: -1 });
+  ssa.regalloc_linear_fixed_costs(f, 1, 0, -1, false, no_home, [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: fold, two_address: false, spilled: [], stack_params: -1 })
 }
 
 // Parameter 1 is read once, as the right operand of an add. When it arrives
@@ -77,7 +77,7 @@ function factor_probe(fold: bool): ssa.Alloc {
 function stack_probe(stack_params: i32): ssa.Alloc {
   let ops: ssa.SInst[] = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false }, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 1, args: [], imm: 1, str: "", counted: false }, inst(ssa.UNARY, 2, [0]), inst(ssa.UNARY, 3, [0]), ssa.binary_inst(4, [0, 1], 0, ir.K_ADD), ssa.binary_inst(5, [4, 2], 0, ir.K_MUL), ssa.binary_inst(6, [5, 3], 0, ir.K_MUL)];
   let f = ssa.SFunc { name: "stack", nparams: 2, nvals: 7, entry: 0, takes_env: false, blocks: [ssa.SBlock { id: 0, insts: ops, preds: [], term: ret_of(6) }] };
-  return ssa.regalloc_linear_fixed_costs(f, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: true, two_address: false, spilled: [], stack_params: stack_params });
+  ssa.regalloc_linear_fixed_costs(f, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: true, two_address: false, spilled: [], stack_params: stack_params })
 }
 
 // A loop with an arm that some turns go around. The arm reads value 0 three
@@ -88,7 +88,7 @@ function arm_func(): ssa.SFunc {
   let arm = ssa.SBlock { id: 2, insts: [inst(ssa.UNARY, 3, [0]), inst(ssa.UNARY, 4, [0]), inst(ssa.UNARY, 5, [0])], preds: [1], term: ssa.t_br(3) };
   let latch = ssa.SBlock { id: 3, insts: [inst(ssa.UNARY, 6, [1]), inst(ssa.UNARY, 7, [1])], preds: [1, 2], term: ssa.t_brif(2, 1, 4) };
   let end = ssa.SBlock { id: 4, insts: [], preds: [3], term: ssa.t_ret(2) };
-  return ssa.SFunc { name: "arm", nparams: 0, nvals: 8, entry: 0, takes_env: false, blocks: [entry, head, arm, latch, end] };
+  ssa.SFunc { name: "arm", nparams: 0, nvals: 8, entry: 0, takes_env: false, blocks: [entry, head, arm, latch, end] }
 }
 
 // With one register, the value that each turn reads keeps it.
@@ -96,7 +96,7 @@ function arm_ok(): bool {
   let f = arm_func();
   let a = ssa.regalloc_linear(f, 1, 0, -1, false, [false, false, true, true, true, true, true, true], [], [], 0, 0);
   let w = ssa.block_loop_weights(f);
-  return a.reg_of[0] < 0 && a.reg_of[1] >= 0 && w[1] == w[3] && 2 * w[2] == w[1] && w[1] == 8 * w[0] && w[4] == w[0];
+  a.reg_of[0] < 0 && a.reg_of[1] >= 0 && w[1] == w[3] && 2 * w[2] == w[1] && w[1] == 8 * w[0] && w[4] == w[0]
 }
 
 function main(): i32 {
@@ -144,5 +144,5 @@ function main(): i32 {
     failures += 1;
   }
   print("failures=" + util.i32_to_string(failures));
-  return failures;
+  failures
 }

@@ -7,11 +7,11 @@ import "std/option";
 import "std/i64";
 
 function limits(bidi: i64, uni: i64, stream_window: i64, conn_window: i64): params.Params {
-  return params.Params { ...params.defaults(), initial_max_streams_bidi: bidi, initial_max_streams_uni: uni, initial_max_stream_data_bidi_local: stream_window, initial_max_stream_data_bidi_remote: stream_window, initial_max_stream_data_uni: stream_window, initial_max_data: conn_window };
+  params.Params { ...params.defaults(), initial_max_streams_bidi: bidi, initial_max_streams_uni: uni, initial_max_stream_data_bidi_local: stream_window, initial_max_stream_data_bidi_remote: stream_window, initial_max_stream_data_uni: stream_window, initial_max_data: conn_window }
 }
 
 function server(bidi: i64): streams.Streams {
-  return streams.table(true, limits(bidi, 1 as i64, 100 as i64, 150 as i64)).with_peer(limits(2 as i64, 2 as i64, 50 as i64, 80 as i64));
+  streams.table(true, limits(bidi, 1 as i64, 100 as i64, 150 as i64)).with_peer(limits(2 as i64, 2 as i64, 50 as i64, 80 as i64))
 }
 
 function bytes(n: i32, seed: i32): u8[] {
@@ -21,11 +21,11 @@ function bytes(n: i32, seed: i32): u8[] {
     out = out.append((seed + i) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function data(id: i64, offset: i64, n: i32, fin: bool): frames.Frame {
-  return frames.StreamFrame(frames.StreamData { stream: id, offset: offset, data: bytes(n, offset as i32), fin: fin });
+  frames.StreamFrame(frames.StreamData { stream: id, offset: offset, data: bytes(n, offset as i32), fin: fin })
 }
 
 function fed(s: streams.Streams, fs: frames.Frame[]): Result[streams.Streams, string] {
@@ -36,7 +36,7 @@ function fed(s: streams.Streams, fs: frames.Frame[]): Result[streams.Streams, st
       return Err(e.code.to_string() + "/" + e.frame_type.to_string());
     }
   }
-  return Ok(cur);
+  Ok(cur)
 }
 
 function open_on(s: streams.Streams, uni: bool): Result[(streams.Streams, i64), string] {
@@ -45,7 +45,7 @@ function open_on(s: streams.Streams, uni: bool): Result[(streams.Streams, i64), 
     return Err(t.refused);
   }
   let id = t.last_opened;
-  return Ok((t, id));
+  Ok((t, id))
 }
 
 function write_on(s: streams.Streams, id: i64, data: u8[], fin: bool): Result[streams.Streams, string] {
@@ -53,7 +53,7 @@ function write_on(s: streams.Streams, id: i64, data: u8[], fin: bool): Result[st
   if t.refused != "" {
     return Err(t.refused);
   }
-  return Ok(t);
+  Ok(t)
 }
 
 function read_on(s: streams.Streams, id: i64): Result[(streams.Streams, u8[], bool), string] {
@@ -63,7 +63,7 @@ function read_on(s: streams.Streams, id: i64): Result[(streams.Streams, u8[], bo
   }
   let data = t.read_data;
   let fin = t.read_fin;
-  return Ok((t, data, fin));
+  Ok((t, data, fin))
 }
 
 function stop_on(s: streams.Streams, id: i64, code: i64): Result[streams.Streams, string] {
@@ -71,7 +71,7 @@ function stop_on(s: streams.Streams, id: i64, code: i64): Result[streams.Streams
   if t.refused != "" {
     return Err(t.refused);
   }
-  return Ok(t);
+  Ok(t)
 }
 
 function outcome(r: Result[streams.Streams, string]): string {
@@ -105,7 +105,7 @@ function events(s: streams.Streams): string {
       }
     }
   }
-  return out;
+  out
 }
 
 function sent(out: u8[]): string {
@@ -199,7 +199,7 @@ function test_reassembly_mixed_order(): test.TestOutcome {
     ordered = got[i] == i as u8;
     i += 1;
   }
-  return test.assert_eq(ordered.to_string() + " " + last.held_bytes.to_string() + " " + last.overrun.to_string(), "true 0 false");
+  test.assert_eq(ordered.to_string() + " " + last.held_bytes.to_string() + " " + last.overrun.to_string(), "true 0 false")
 }
 
 // One-byte fragments with a gap between each two. The count of ranges has a
@@ -227,7 +227,7 @@ function test_reassembly_gap_limit(): test.TestOutcome {
   if let Some(e) = s.failed {
     failed = e.code.to_string() + "/" + e.frame_type.to_string();
   }
-  return test.assert_eq(full + " | " + joined + " | " + r.overrun.to_string() + " | " + failed, "false 1000 | false 1001 | true | 1/8");
+  test.assert_eq(full + " | " + joined + " | " + r.overrun.to_string() + " | " + failed, "false 1000 | false 1001 | true | 1/8")
 }
 
 function test_reassembly(): test.TestOutcome {
@@ -241,7 +241,7 @@ function test_reassembly(): test.TestOutcome {
     ordered = ordered && out[i] == i as u8;
     i += 1;
   }
-  return test.assert_eq(held + " " + out.len().to_string() + " " + ordered.to_string() + " " + r2.held_bytes.to_string() + " " + r2.delivered().to_string(), "15 25 true 0 25");
+  test.assert_eq(held + " " + out.len().to_string() + " " + ordered.to_string() + " " + r2.held_bytes.to_string() + " " + r2.delivered().to_string(), "15 25 true 0 25")
 }
 
 function test_peer_opens(): test.TestOutcome {
@@ -255,7 +255,7 @@ function test_peer_opens(): test.TestOutcome {
     }
   }
   let two = outcome(fed(server(2 as i64), [data(8 as i64, 0 as i64, 5, false)]));
-  return test.assert_eq(three + " | " + two, "open 0,open 4,open 8,read 8, | 4/8");
+  test.assert_eq(three + " | " + two, "open 0,open 4,open 8,read 8, | 4/8")
 }
 
 function test_directions(): test.TestOutcome {
@@ -274,7 +274,7 @@ function test_directions(): test.TestOutcome {
   let max_on_theirs = outcome(fed(s, [frames.MaxStreamData(2 as i64, 10 as i64)]));
   let stop_on_theirs = outcome(fed(s, [frames.StopSending(2 as i64, 0 as i64)]));
   let unopened = outcome(fed(s, [frames.MaxStreamData(1 as i64, 10 as i64)]));
-  return test.assert_eq(mine.to_string() + " " + on_mine + " " + max_on_theirs + " " + stop_on_theirs + " " + unopened, "3 5/8 5/17 5/5 5/17");
+  test.assert_eq(mine.to_string() + " " + on_mine + " " + max_on_theirs + " " + stop_on_theirs + " " + unopened, "3 5/8 5/17 5/5 5/17")
 }
 
 function test_limits(): test.TestOutcome {
@@ -285,7 +285,7 @@ function test_limits(): test.TestOutcome {
   let past = outcome(fed(s, [data(0 as i64, 0 as i64, 10, true), data(0 as i64, 10 as i64, 1, false)]));
   let below = outcome(fed(s, [data(0 as i64, 0 as i64, 10, false), data(0 as i64, 0 as i64, 5, true)]));
   let same = outcome(fed(s, [data(0 as i64, 0 as i64, 10, true), data(0 as i64, 5 as i64, 5, true)]));
-  return test.assert_eq(stream_window + " " + conn_window + " " + moved + " " + past + " " + below + " " + same, "3/8 3/8 6/8 6/8 6/8 ok");
+  test.assert_eq(stream_window + " " + conn_window + " " + moved + " " + past + " " + below + " " + same, "3/8 3/8 6/8 6/8 6/8 ok")
 }
 
 function test_send_windows(): test.TestOutcome {
@@ -341,7 +341,7 @@ function test_send_windows(): test.TestOutcome {
   }
   let t3 = s3.fill([], 1200);
   let out3 = t3.filled;
-  return test.assert_eq(sent(out1) + "| " + sent(out2) + "| " + sent(out3), "STREAM 1@0+50 STREAM 5@0+30 STREAM_DATA_BLOCKED 1 50 DATA_BLOCKED 80 | | STREAM 1@50+10 fin STREAM 5@30+10 ");
+  test.assert_eq(sent(out1) + "| " + sent(out2) + "| " + sent(out3), "STREAM 1@0+50 STREAM 5@0+30 STREAM_DATA_BLOCKED 1 50 DATA_BLOCKED 80 | | STREAM 1@50+10 fin STREAM 5@30+10 ")
 }
 
 function test_window_updates(): test.TestOutcome {
@@ -380,7 +380,7 @@ function served(s: streams.Streams, id: i64): Result[streams.Streams, string] {
   for item in resend {
     cur = cur.acked(item);
   }
-  return Ok(cur);
+  Ok(cur)
 }
 
 function test_limit_steps(): test.TestOutcome {
@@ -400,7 +400,7 @@ function test_limit_steps(): test.TestOutcome {
     }
     k += 1;
   }
-  return test.assert_eq(log, "0: | 1: MAX_STREAMS true 18 | 2: | 3: MAX_STREAMS true 20 | 4: | ");
+  test.assert_eq(log, "0: | 1: MAX_STREAMS true 18 | 2: | 3: MAX_STREAMS true 20 | 4: | ")
 }
 
 function test_stream_credit(): test.TestOutcome {
@@ -478,7 +478,7 @@ function test_loss(): test.TestOutcome {
   for item in third {
     s3 = s3.acked(item);
   }
-  return test.assert_eq(held + " " + sent(again) + "| " + s3.buffered(1 as i64).to_string(), "30 STREAM 1@0+22 | 0");
+  test.assert_eq(held + " " + sent(again) + "| " + s3.buffered(1 as i64).to_string(), "30 STREAM 1@0+22 | 0")
 }
 
 function test_resets(): test.TestOutcome {
@@ -626,7 +626,7 @@ function test_blocked_open(): test.TestOutcome {
   }
   let t18 = s.blocked_open(false).fill([], 1200);
   let second = t18.filled;
-  return test.assert_eq(sent(first) + "| " + sent(quiet) + "| " + sent(second), "STREAMS_BLOCKED true 0 STREAMS_BLOCKED false 0 | | STREAMS_BLOCKED true 1 ");
+  test.assert_eq(sent(first) + "| " + sent(quiet) + "| " + sent(second), "STREAMS_BLOCKED true 0 STREAMS_BLOCKED false 0 | | STREAMS_BLOCKED true 1 ")
 }
 
 function test_consumed_fin_replay(): test.TestOutcome {
@@ -646,7 +646,7 @@ function test_consumed_fin_replay(): test.TestOutcome {
   };
   let moved = outcome(fed(replayed, [data(0 as i64, 0 as i64, 4, true)]));
   let past = outcome(fed(replayed, [data(0 as i64, 3 as i64, 1, false)]));
-  return test.assert_eq("[" + events(replayed) + "] " + read.1.len().to_string() + " " + read.2.to_string() + " " + again.1.len().to_string() + " " + again.2.to_string() + " " + old.recv_taken.to_string() + " " + replayed.recv_taken.to_string() + " " + old.list[0].data.taken.to_string() + " " + moved + " " + past, "[] 3 true 0 true 3 3 3 6/8 6/8");
+  test.assert_eq("[" + events(replayed) + "] " + read.1.len().to_string() + " " + read.2.to_string() + " " + again.1.len().to_string() + " " + again.2.to_string() + " " + old.recv_taken.to_string() + " " + replayed.recv_taken.to_string() + " " + old.list[0].data.taken.to_string() + " " + moved + " " + past, "[] 3 true 0 true 3 3 3 6/8 6/8")
 }
 
 function test_late_fin_once(): test.TestOutcome {
@@ -668,7 +668,7 @@ function test_late_fin_once(): test.TestOutcome {
   let Ok(replayed) = fed(fin.0, [data(0 as i64, 3 as i64, 0, true)]) else {
     return test.fail("replayed late FIN");
   };
-  return test.assert_eq(read.2.to_string() + " " + first + " " + fin.1.len().to_string() + " " + fin.2.to_string() + " [" + events(replayed) + "] " + replayed.recv_taken.to_string(), "false read 0, 0 true [] 3");
+  test.assert_eq(read.2.to_string() + " " + first + " " + fin.1.len().to_string() + " " + fin.2.to_string() + " [" + events(replayed) + "] " + replayed.recv_taken.to_string(), "false read 0, 0 true [] 3")
 }
 
 function main(): i32 {
@@ -689,5 +689,5 @@ function main(): i32 {
   r = r.it("explicit STREAMS_BLOCKED in each direction", test_blocked_open);
   r = r.it("a consumed FIN retransmission does not wake the application", test_consumed_fin_replay);
   r = r.it("a late FIN wakes the application once", test_late_fin_once);
-  return r.finish();
+  r.finish()
 }

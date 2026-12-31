@@ -15,26 +15,26 @@ import "std/time";
 pub struct Schedule { start: i64, rate: Option[f64], burst: i64, delay: i64, first: i64, stride: i64 }
 
 pub function closed(start: i64): Schedule {
-  return Schedule { start: start, rate: None, burst: 0, delay: 0, first: 0, stride: 1 };
+  Schedule { start: start, rate: None, burst: 0, delay: 0, first: 0, stride: 1 }
 }
 
 pub function fixed(start: i64, rate: f64): Schedule {
-  return Schedule { ...closed(start), rate: Some(rate) };
+  Schedule { ...closed(start), rate: Some(rate) }
 }
 
 pub function bursts(start: i64, burst: i64, delay: time.Duration): Schedule {
-  return Schedule { ...closed(start), burst: burst, delay: delay.as_nanos() };
+  Schedule { ...closed(start), burst: burst, delay: delay.as_nanos() }
 }
 
 // The part of the timetable that holds requests `first`, `first + stride`,
 // and so on.
 pub function (s: Schedule) part(first: i64, stride: i64): Schedule {
-  return Schedule { ...s, first: first, stride: stride };
+  Schedule { ...s, first: first, stride: stride }
 }
 
 // Whether the requests have times at which they are due.
 pub function (s: Schedule) timed(): bool {
-  return s.rate.is_some() || s.burst > 0;
+  s.rate.is_some() || s.burst > 0
 }
 
 pub function (s: Schedule) due(k: i64): i64 {
@@ -45,7 +45,7 @@ pub function (s: Schedule) due(k: i64): i64 {
   if s.burst > 0 {
     return s.start + n / s.burst * s.delay;
   }
-  return s.start;
+  s.start
 }
 
 // The time from which the corrected latency of request `k` counts, when a
@@ -59,7 +59,7 @@ pub function (s: Schedule) starts(k: i64, now: i64): Option[i64] {
   if due > now {
     return None;
   }
-  return Some(due);
+  Some(due)
 }
 
 // How long the reactor can wait at `now` for request `k`. The wait of the
@@ -70,5 +70,5 @@ pub function (s: Schedule) wait(k: i64, now: i64): time.Duration {
   if ns < 1000000 {
     return time.DURATION_ZERO;
   }
-  return time.duration_nanos(ns / 1000000 * 1000000);
+  time.duration_nanos(ns / 1000000 * 1000000)
 }

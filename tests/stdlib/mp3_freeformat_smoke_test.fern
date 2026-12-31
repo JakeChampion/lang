@@ -10,7 +10,7 @@ import "std/hex";
 import "mp3_freeformat_smoke_vectors" as ref;
 
 function encoded(): u8[] {
-  return match hex.decode(ref.INPUT) { Ok(value) => value, Err(_) => [] };
+  match hex.decode(ref.INPUT) { Ok(value) => value, Err(_) => [] }
 }
 
 function same(samples: [f32], start: i32): bool {
@@ -22,11 +22,11 @@ function same(samples: [f32], start: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function read(bytes: u8[], position: Cell[i64], calls: Cell[i32], width: i32): (i32) => Result[u8[], IoError] {
-  return (requested: i32): Result[u8[], IoError] => {
+  (requested: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
     let count = if requested < width { requested } else { width };
     let left = bytes.len() as i64 - position.get();
@@ -38,12 +38,12 @@ function read(bytes: u8[], position: Cell[i64], calls: Cell[i32], width: i32): (
       out = out.append(bytes[position.get() as i32 + i]);
     }
     position.set(position.get() + count as i64);
-    return Ok(out);
-  };
+    Ok(out)
+  }
 }
 
 function limits(): input.Limits {
-  return input.Limits { ...input.default_limits(), input: source.Limits { chunk_size: 17, max_buffer_bytes: 2048 } };
+  input.Limits { ...input.default_limits(), input: source.Limits { chunk_size: 17, max_buffer_bytes: 2048 } }
 }
 
 function reference(): test.TestOutcome {
@@ -58,7 +58,7 @@ function reference(): test.TestOutcome {
   if !same(audio.samples[:576], ref.POSITION as i32) {
     return test.fail("independent minimp3 PCM bits");
   }
-  return test.pass();
+  test.pass()
 }
 
 function streaming(): test.TestOutcome {
@@ -97,7 +97,7 @@ function streaming(): test.TestOutcome {
       }
     }
   }
-  return test.fail("source did not advance");
+  test.fail("source did not advance")
 }
 
 function seeking(): test.TestOutcome {
@@ -122,7 +122,7 @@ function seeking(): test.TestOutcome {
       return Err(IoError.Interrupted);
     }
     position.set(offset);
-    return Ok(offset);
+    Ok(offset)
   };
   let Ok(file_index) = file.inspect_with(seeker, reader, bytes.len() as i64, file.Limits { ...file.default_limits(), input: limits() }) else {
     return test.fail("source-backed index");
@@ -136,7 +136,7 @@ function seeking(): test.TestOutcome {
   if file_audio.position != ref.POSITION || !same(file_audio.samples, 0) {
     return test.fail("independent source-backed seek bits");
   }
-  return test.pass();
+  test.pass()
 }
 
 function eof_context(): test.TestOutcome {
@@ -183,7 +183,7 @@ function eof_context(): test.TestOutcome {
       }
     }
   }
-  return test.fail("EOF discovery did not advance");
+  test.fail("EOF discovery did not advance")
 }
 
 function main(): i32 {
@@ -192,5 +192,5 @@ function main(): i32 {
   runner = runner.it("one-byte source PCM and cooperative bounds", streaming);
   runner = runner.it("sample-exact memory and source-backed seeks", seeking);
   runner = runner.it("two-frame EOF, trailing metadata, and missing context", eof_context);
-  return runner.finish();
+  runner.finish()
 }

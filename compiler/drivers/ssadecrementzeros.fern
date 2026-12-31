@@ -15,7 +15,7 @@ function change(s: string, from: string, to: string): string {
     print("missing zero mutation source: " + from);
   }
   require(parts.len() > 1);
-  return parts.join(to);
+  parts.join(to)
 }
 
 function check(s: string, entry: string, ok: bool): () {
@@ -27,7 +27,7 @@ function check(s: string, entry: string, ok: bool): () {
 }
 
 function prefix(s: string, entry: string, lines: string): string {
-  return change(s, entry + ".r:\n", entry + ".r:\n" + lines + "\n");
+  change(s, entry + ".r:\n", entry + ".r:\n" + lines + "\n")
 }
 
 function effects(s: string, entry: string, local: string): () {
@@ -78,7 +78,7 @@ function increment(s: string, entry: string, to: string): string {
   for i in 2..pieces.len() {
     tail = tail + inc + pieces[i];
   }
-  return bodies[0] + marker + tail;
+  bodies[0] + marker + tail
 }
 
 function counter_flags(s: string, entry: string): () {

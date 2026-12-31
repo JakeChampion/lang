@@ -9,5 +9,5 @@ function __fern_setuid(id: i64): Result[(), IoError] {
   if rc < 0 {
     return Err(__fern_io_error(-rc, ""));
   }
-  return Ok(());
+  Ok(())
 }

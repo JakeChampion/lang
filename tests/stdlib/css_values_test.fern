@@ -16,7 +16,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The red, the green, the blue and the alpha of the colour `text`, or
@@ -25,7 +25,7 @@ function col(text: string): string {
   let Some(c) = css.color(text) else {
     return "none";
   };
-  return (c.r as i32).to_string() + "," + (c.g as i32).to_string() + "," + (c.b as i32).to_string() + "," + (c.a as i32).to_string();
+  (c.r as i32).to_string() + "," + (c.g as i32).to_string() + "," + (c.b as i32).to_string() + "," + (c.a as i32).to_string()
 }
 
 // The colour of each text of `texts`.
@@ -34,7 +34,7 @@ function cols(texts: string[]): string {
   for text in texts {
     out = out.append(col(text));
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 // The CSS pixels of the length `text`, or "none". The font size is 20
@@ -44,7 +44,7 @@ function px(text: string): string {
   let Some(l) = css.length(text) else {
     return "none";
   };
-  return l.pixels(20.0, 16.0, 400.0, css.screen(800.0, 600.0)).to_string();
+  l.pixels(20.0, 16.0, 400.0, css.screen(800.0, 600.0)).to_string()
 }
 
 // The pixels of each text of `texts`.
@@ -53,7 +53,7 @@ function pxs(texts: string[]): string {
   for text in texts {
     out = out.append(px(text));
   }
-  return out.join(" ");
+  out.join(" ")
 }
 
 function shown(list: css.Declaration[]): string {
@@ -61,12 +61,12 @@ function shown(list: css.Declaration[]): string {
   for d in list {
     out += d.name + ":" + d.value + (if d.important { "!" } else { "" }) + ";";
   }
-  return out;
+  out
 }
 
 // The longhand declarations of the declaration of `name` with `value`.
 function ex(name: string, value: string): string {
-  return shown(css.expand(css.Declaration { name: name, value: value, important: false }));
+  shown(css.expand(css.Declaration { name: name, value: value, important: false }))
 }
 
 // The values of the longhand declarations of `name` with `value`, with a
@@ -76,39 +76,39 @@ function vals(name: string, value: string): string {
   for d in css.expand(css.Declaration { name: name, value: value, important: false }) {
     out = out.append(d.value);
   }
-  return out.join("|");
+  out.join("|")
 }
 
 function test_emphasis(): test.TestOutcome {
   let e = "text-emphasis";
-  return all_of([
+  all_of([
     test.assert_eq(ex(e, "open dot red"), "text-emphasis-style:open dot;text-emphasis-color:red;"),
     test.assert_eq(ex("-epub-text-emphasis", "red Sesame FILLED"), "text-emphasis-style:FILLED Sesame;text-emphasis-color:red;"),
     test.assert_eq(vals("-webkit-text-emphasis", "none") + " " + vals(e, "'x' #fff") + " " + vals(e, "currentcolor"), "none|currentcolor 'x'|#fff none|currentcolor"),
     test.assert_eq(vals(e, "inherit") + " " + vals(e, "none dot") + vals(e, "dot 'x'") + vals(e, "dot circle") + vals(e, "red red") + vals(e, "1px") + vals(e, ""), "inherit|inherit "),
     test.assert_eq(css.quoted(" 'a\\41 b' ").unwrap_or("none"), "aAb"),
     test.assert_eq(css.quoted("'a' b").unwrap_or("none") + css.quoted("a").unwrap_or("none") + css.quoted("").unwrap_or("none"), "nonenonenone"),
-  ]);
+  ])
 }
 
 function test_parts(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(css.parts("1px  solid/**/rgb(1, 2, 3) , url(a b) / x").join("|"), "1px|solid|rgb(1, 2, 3)|,|url(a b)|/|x"),
     test.assert_eq(css.parts("").len(), 0),
     test.assert_eq(css.parts(" \t/* c */\n").len(), 0),
     test.assert_eq(css.parts("'a b' \"c;d\" [x y] {z} 50% #fff -1.5e3em").join("|"), "'a b'|\"c;d\"|[x y]|{z}|50%|#fff|-1.5e3em"),
     test.assert_eq(css.parts("calc(1px + (2 * 3em)) rgb(1").join("|"), "calc(1px + (2 * 3em))|rgb(1"),
     test.assert_eq(css.parts("a,b/c").join("|"), "a|,|b|/|c"),
-  ]);
+  ])
 }
 
 function test_lengths(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(pxs(["12px", "1in", "2.54cm", "25.4mm", "101.6q", "72pt", "6pc"]), "12 96 96 96 96 96 96"),
     test.assert_eq(pxs(["2em", "1.5rem", "1ex", "1ch", "50%", "10vw", "10vh", "5vmin", "5vmax"]), "40 24 10 10 200 80 60 30 40"),
     test.assert_eq(pxs(["0", "3", "-2pc", "+.5e1px", "1PX", " 4px ", "/* c */4px", "1E1Px"]), "0 3 -32 5 1 4 4 10"),
     test.assert_eq(pxs(["", "px", "1dpi", "1dppx", "1px 2px", "calc(1px)", "1 px", "red", "1deg", "1e", "--1px", "1px;"]), "none none none none none none none none none none none none"),
-  ]);
+  ])
 }
 
 function test_units(): test.TestOutcome {
@@ -124,12 +124,12 @@ function test_units(): test.TestOutcome {
   let Some(d) = css.length("3rem") else {
     return test.fail("3rem is a length");
   };
-  return all_of([
+  all_of([
     test.assert_true(a.unit == css.Px && a.number == 16.0),
     test.assert_true(b.unit == css.Percent && b.number == 120.0),
     test.assert_true(c.unit == css.Unitless && c.number == 1.2),
     test.assert_true(d.unit == css.Rem && d.number == 3.0),
-  ]);
+  ])
 }
 
 const NAMES: string = "aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen";
@@ -139,35 +139,35 @@ function test_color_names(): test.TestOutcome {
   for name in NAMES.split(" ") {
     all += name + "=" + col(name) + ";";
   }
-  return all_of([
+  all_of([
     test.assert_eq(crc32.of(all.as_bytes()), 255331453u32),
     test.assert_eq(cols(["red", "RED", "Red", " red ", "rebeccapurple", "gray", "grey", "aliceblue", "yellowgreen", "transparent", "TRANSPARENT"]), "255,0,0,255 255,0,0,255 255,0,0,255 255,0,0,255 102,51,153,255 128,128,128,255 128,128,128,255 240,248,255,255 154,205,50,255 0,0,0,0 0,0,0,0"),
     test.assert_eq(cols(["", "re", "redd", "currentcolor", "canvas", "red blue", "a", "zzz", "inherit"]), "none none none none none none none none none"),
-  ]);
+  ])
 }
 
 function test_hex_colors(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(cols(["#abc", "#ABC", "#abcd", "#aabbcc", "#11223344", "#000", "#FfFfFf", "#00000000"]), "170,187,204,255 170,187,204,255 170,187,204,221 170,187,204,255 17,34,51,68 0,0,0,255 255,255,255,255 0,0,0,0"),
     test.assert_eq(cols(["#", "#a", "#ab", "#abcde", "#abcdefa", "#abcdefabc", "#ggg", "#abg", "# abc", "#abc def", "abc", "#\\61 bc"]), "none none none none none none none none none none none none"),
-  ]);
+  ])
 }
 
 function test_rgb(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(cols(["rgb(255, 0, 10)", "RGB(1,2,3)", "rgb( 1 , 2 , 3 )", "rgb(1 2 3)", "rgb(100%, 0%, 50%)", "rgb(10% 20% 30%)", "rgb(300, -5, 127.5)", "rgb(1.4, 1.5, 1.6)"]), "255,0,10,255 1,2,3,255 1,2,3,255 1,2,3,255 255,0,128,255 26,51,77,255 255,0,128,255 1,2,2,255"),
     test.assert_eq(cols(["rgba(1, 2, 3, 0.5)", "rgba(1, 2, 3, 50%)", "rgb(1 2 3 / 0.5)", "rgb(1 2 3 / 50%)", "rgb(1, 2, 3, 0)", "rgba(1 2 3 / 2)", "rgba(1, 2, 3)", "rgb(none 2 3 / none)", "rgb(1 2 3/1)"]), "1,2,3,128 1,2,3,128 1,2,3,128 1,2,3,128 1,2,3,0 1,2,3,255 1,2,3,255 0,2,3,0 1,2,3,255"),
     test.assert_eq(cols(["rgb()", "rgb(1)", "rgb(1, 2)", "rgb(1, 2, 3, 4, 5)", "rgb(1, 2 3)", "rgb(1 2 3 4)", "rgb(1, 2, 3 / 4)", "rgb(1 2 / 3)", "rgb(1px, 2, 3)", "rgb(a, b, c)", "rgb(1, 2, 3", "rgb(1,,2,3)", "rgb (1, 2, 3)", "rgb(1 2 3) x", "rgb(calc(1) 2 3)", "rgb(1 2 3 / 1 / 1)"]), "none none none none none none none none none none none none none none none none"),
-  ]);
+  ])
 }
 
 function test_hsl(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(cols(["hsl(0, 100%, 50%)", "hsl(120, 100%, 25%)", "hsl(210, 50%, 40%)", "hsl(-120, 100%, 50%)", "hsl(480, 100%, 50%)", "hsl(30, 100%, 50%)", "hsl(300, 25%, 75%)"]), "255,0,0,255 0,128,0,255 51,102,153,255 0,0,255,255 0,255,0,255 255,128,0,255 207,175,207,255"),
     test.assert_eq(cols(["hsl(60, 0%, 50%)", "hsl(199, 89%, 48%)", "hsl(359, 1%, 1%)", "hsl(45, 100%, 100%)", "hsl(180, 50%, 0%)", "hsl(90, 100%, 50%)"]), "128,128,128,255 13,162,231,255 3,3,3,255 255,255,255,255 0,0,0,255 128,255,0,255"),
     test.assert_eq(cols(["hsla(240, 100%, 50%, 0.5)", "hsl(240deg 100% 50% / 50%)", "HSL(240 100 50)", "hsl(240, 200%, 50%)", "hsl(240, 100%, 150%)", "hsl(none 100% 50%)"]), "0,0,255,128 0,0,255,128 0,0,255,255 0,0,255,255 255,255,255,255 255,0,0,255"),
     test.assert_eq(cols(["hsl()", "hsl(1, 2%)", "hsl(1rad, 2%, 3%)", "hsl(a, 2%, 3%)", "hwb(0 0% 0%)", "lab(50% 0 0)", "color(srgb 1 0 0)", "var(--c)"]), "none none none none none none none none"),
-  ]);
+  ])
 }
 
 // Texts that `color` and `length` read from their bytes, and the same
@@ -182,15 +182,15 @@ function test_bytes_and_tokens(): test.TestOutcome {
   for text in texts {
     unlike += if steady(text) { "" } else { "[" + text + "]" };
   }
-  return all_of([
+  all_of([
     test.assert_eq(unlike, ""),
     test.assert_eq(cols(["r\\65 d", "red/**/", "/**/#abc", "rgb(1,/**/2, 3)", "\\72gb(1, 2, 3)", "rgb(1 2 3)/**/", "RGB(none 2 3)"]), "255,0,0,255 255,0,0,255 170,187,204,255 1,2,3,255 1,2,3,255 1,2,3,255 0,2,3,255"),
     test.assert_eq(pxs(["1p\\78", "1px/**/", "/**/ 2px", "1\\70 x", "1e2px", "0.1px", "123456789012345px", "1234567890123456px", "0.30000000000000004px"]), "1 1 2 1 100 0.1 123456789012345 1234567890123456 0.30000000000000004"),
-  ]);
+  ])
 }
 
 function test_box_shorthands(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(ex("margin", "1px"), "margin-top:1px;margin-right:1px;margin-bottom:1px;margin-left:1px;"),
     test.assert_eq(vals("margin", "1px 2em"), "1px|2em|1px|2em"),
     test.assert_eq(vals("margin", "1px 2em 3%"), "1px|2em|3%|2em"),
@@ -201,11 +201,11 @@ function test_box_shorthands(): test.TestOutcome {
     test.assert_eq(vals("padding", "0 5%"), "0|5%|0|5%"),
     test.assert_eq(ex("margin", "") + ex("margin", "1px 2px 3px 4px 5px") + ex("margin", "3") + ex("margin", "red") + ex("margin", "1px, 2px") + ex("margin", "1px / 2px"), ""),
     test.assert_eq(ex("padding", "-1px") + ex("padding", "auto") + ex("padding", "1") + ex("padding", "calc(1px)"), ""),
-  ]);
+  ])
 }
 
 function test_border_shorthands(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(ex("border-left", "1px solid red"), "border-left-width:1px;border-left-style:solid;border-left-color:red;"),
     test.assert_eq(vals("border-top", "red solid 1px"), "1px|solid|red"),
     test.assert_eq(vals("border-right", "dashed"), "medium|dashed|currentcolor"),
@@ -219,11 +219,11 @@ function test_border_shorthands(): test.TestOutcome {
     test.assert_eq(ex("border-color", "red blue green black"), "border-top-color:red;border-right-color:blue;border-bottom-color:green;border-left-color:black;"),
     test.assert_eq(ex("border", "") + ex("border", "1px 2px") + ex("border", "solid dashed") + ex("border", "red blue") + ex("border", "1px solid red 2px") + ex("border", "5") + ex("border", "-1px") + ex("border", "10%") + ex("border", "wavy"), ""),
     test.assert_eq(ex("border-width", "5%") + ex("border-width", "solid") + ex("border-style", "1px") + ex("border-color", "1px") + ex("border-color", "notacolor"), ""),
-  ]);
+  ])
 }
 
 function test_font(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(ex("font", "italic bold 12px/1.5 Georgia, serif"), "font-style:italic;font-variant:normal;font-weight:bold;font-stretch:normal;font-size:12px;line-height:1.5;font-family:Georgia, serif;"),
     test.assert_eq(vals("font", "12px serif"), "normal|normal|normal|normal|12px|normal|serif"),
     test.assert_eq(vals("font", "small-caps 700 condensed oblique large 'A B', x"), "oblique|small-caps|700|condensed|large|normal|'A B', x"),
@@ -232,22 +232,22 @@ function test_font(): test.TestOutcome {
     test.assert_eq(vals("font", "0 serif") + " " + vals("font", "400 1em/2em b") + " " + vals("font", "ITALIC X-SMALL C"), "normal|normal|normal|normal|0|normal|serif normal|normal|400|normal|1em|2em|b ITALIC|normal|normal|normal|X-SMALL|normal|C"),
     test.assert_eq(ex("font", "caption") + ex("font", "STATUS-BAR"), "font:caption;font:STATUS-BAR;"),
     test.assert_eq(ex("font", "") + ex("font", "12px") + ex("font", "serif") + ex("font", "bold serif") + ex("font", "bold bold 12px serif") + ex("font", "italic oblique 12px serif") + ex("font", "12px/ serif") + ex("font", "12px/-1 serif") + ex("font", "500 serif") + ex("font", "1001 12px serif") + ex("font", "-1px serif") + ex("font", "12px / 1.5") + ex("font", "caption serif"), ""),
-  ]);
+  ])
 }
 
 function test_list_style(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(ex("list-style", "square inside"), "list-style-type:square;list-style-position:inside;list-style-image:none;"),
     test.assert_eq(vals("list-style", "none"), "none|outside|none"),
     test.assert_eq(vals("list-style", "url(a.png)"), "disc|outside|url(a.png)"),
     test.assert_eq(vals("list-style", "none url(a.png)") + " " + vals("list-style", "url(a.png) none") + " " + vals("list-style", "none none"), "none|outside|url(a.png) none|outside|url(a.png) none|outside|none"),
     test.assert_eq(vals("list-style", "OUTSIDE lower-roman url('a b')") + " " + vals("list-style", "'-' inside"), "lower-roman|OUTSIDE|url('a b') '-'|inside|none"),
     test.assert_eq(ex("list-style", "") + ex("list-style", "12px") + ex("list-style", "inside outside") + ex("list-style", "disc circle") + ex("list-style", "url(a) url(b)") + ex("list-style", "none none none") + ex("list-style", "disc, circle"), ""),
-  ]);
+  ])
 }
 
 function test_background(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(ex("background", "url(a.png) no-repeat #fff"), "background-color:#fff;background-image:url(a.png);background-repeat:no-repeat;background-attachment:scroll;background-position:0% 0%;"),
     test.assert_eq(vals("background", "red"), "red|none|repeat|scroll|0% 0%"),
     test.assert_eq(vals("background", "none"), "transparent|none|repeat|scroll|0% 0%"),
@@ -257,23 +257,23 @@ function test_background(): test.TestOutcome {
     test.assert_eq(ex("background", "url(a) center / cover") + ex("background", "url(a), url(b) red"), "background:url(a) center / cover;background:url(a), url(b) red;"),
     test.assert_eq(ex("background", "") + ex("background", "red blue") + ex("background", "url(a) url(b)") + ex("background", "scroll fixed") + ex("background", "wavy") + ex("background", "'a'"), ""),
     test.assert_eq(ex("background", "repeat repeat repeat") + ex("background", "left top center") + ex("background", "left red top") + ex("background", "repeat red space"), ""),
-  ]);
+  ])
 }
 
 function test_other_declarations(): test.TestOutcome {
   let urgent = css.expand(css.Declaration { name: "margin", value: "1px 2px", important: true });
-  return all_of([
+  all_of([
     test.assert_eq(ex("color", "red") + ex("margin-top", "1px 2px 3px") + ex("unknown", "") + ex("--margin", "1 2 3 4 5"), "color:red;margin-top:1px 2px 3px;unknown:;--margin:1 2 3 4 5;"),
     test.assert_eq(shown(urgent), "margin-top:1px!;margin-right:2px!;margin-bottom:1px!;margin-left:2px!;"),
     test.assert_eq(vals("margin", "inherit") + " " + vals("border", "INITIAL") + " " + vals("font", "unset") + " " + vals("list-style", "revert") + " " + vals("background", "inherit"), "inherit|inherit|inherit|inherit INITIAL|INITIAL|INITIAL|INITIAL|INITIAL|INITIAL|INITIAL|INITIAL|INITIAL|INITIAL|INITIAL|INITIAL unset|unset|unset|unset|unset|unset|unset revert|revert|revert inherit|inherit|inherit|inherit|inherit"),
     test.assert_eq(ex("margin", "inherit 1px") + ex("border", "inherit solid"), ""),
     test.assert_eq(ex("margin", "var(--m)") + ex("border", "1px solid VAR(--c)") + ex("font", "12px var(--f)") + ex("padding", "calc(var(--p) * 2)"), "margin:var(--m);border:1px solid VAR(--c);font:12px var(--f);padding:calc(var(--p) * 2);"),
-  ]);
+  ])
 }
 
 // Is `b` a byte of the white space of CSS?
 function blank(b: u8): bool {
-  return b == 32u8 || b == 9u8 || b == 10u8 || b == 12u8 || b == 13u8;
+  b == 32u8 || b == 9u8 || b == 10u8 || b == 12u8 || b == 13u8
 }
 
 // Does `part` have a byte that opens a block, a function, a string or an
@@ -284,7 +284,7 @@ function opens(part: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Is `part` empty, or a part with white space at an end? A block, a
@@ -293,7 +293,7 @@ function loose(part: string): bool {
   if part.len() == 0 {
     return true;
   }
-  return blank(part[0]) || blank(part[part.len() - 1]) && !opens(part);
+  blank(part[0]) || blank(part[part.len() - 1]) && !opens(part)
 }
 
 // The colour `text` as one number, or -1.
@@ -301,7 +301,7 @@ function ink(text: string): i64 {
   let Some(c) = css.color(text) else {
     return -1;
   };
-  return c.r as i64 << 24i64 | c.g as i64 << 16i64 | c.b as i64 << 8i64 | c.a as i64;
+  c.r as i64 << 24i64 | c.g as i64 << 16i64 | c.b as i64 << 8i64 | c.a as i64
 }
 
 // Is the result of `color` and of `length` the same for `text` after a
@@ -318,7 +318,7 @@ function steady(text: string): bool {
   let Some(b) = css.length(late) else {
     return false;
   };
-  return a.unit == b.unit && (a.number == b.number || a.number != a.number && b.number != b.number);
+  a.unit == b.unit && (a.number == b.number || a.number != a.number && b.number != b.number)
 }
 
 // The first longhand declaration of `name` with `value` that is a
@@ -334,7 +334,7 @@ function deep(name: string, value: string): string {
       return x.name + ": " + x.value;
     }
   }
-  return "";
+  ""
 }
 
 // The parts of a value have no white space at their ends, no text is a
@@ -360,7 +360,7 @@ function check_value(input: u8[]): test.TestOutcome {
   for name in ["margin", "padding", "border", "border-top", "border-color", "font", "list-style", "background", "color"] {
     found += deep(name, text);
   }
-  return test.assert_eq(found, "");
+  test.assert_eq(found, "")
 }
 
 // True when `text`, as the weight and as the sources of an `@font-face`
@@ -382,7 +382,7 @@ function wrong_face(text: string): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // The descriptors of each `@font-face` rule of the style sheet `text`:
@@ -402,11 +402,11 @@ function faces(text: string): string {
     }
     out += "|";
   }
-  return out;
+  out
 }
 
 function test_font_faces(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(faces("@font-face { font-family: \"Old Book\"; src: url(fonts/a.woff2) format(\"woff2\"), url('fonts/a.ttf') format(truetype) }"), "Old Book 400..400 fonts/a.woff2(woff2) fonts/a.ttf(truetype)|"),
     test.assert_eq(faces("@FONT-FACE { FONT-FAMILY: Old  Book; FONT-WEIGHT: BOLD; FONT-STYLE: Italic; SRC: URL(a.otf) }"), "Old Book 700..700 i a.otf()|"),
     test.assert_eq(faces("@font-face { font-family: a; font-weight: 700 200; font-style: oblique 10deg; src: local(Gentium Book), local('X Y'), url(\"b c.woff\") tech(variations) FORMAT('WOFF') }"), "a 200..700 i [Gentium Book] [X Y] b c.woff(woff)|"),
@@ -417,7 +417,7 @@ function test_font_faces(): test.TestOutcome {
     test.assert_eq(faces("@font-face { font-family: \\41 b; font-weight: 400 bold normal; src: url( a\\29 .ttf ) }"), "Ab 400..400 a).ttf()|"),
     test.assert_eq(faces("@media print { @font-face { font-family: a; src: url(a.ttf) } }"), "-|"),
     test.assert_eq(faces("@font-face { font-family: a; src: url(), url(''), url( ) format('woff') }"), "-|"),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -440,5 +440,5 @@ function main(): i32 {
   r = r.it("the descriptors of a font face", test_font_faces);
   let seeds = ["url(a.woff) format(\"woff\"), local(A B)".bytes(), "100 900".bytes(), "rgb(1, 2, 3)".bytes(), "hsla(120deg 100% 50% / .5)".bytes(), "#abcdef12".bytes(), "RebeccaPurple".bytes(), "-12.5e-3vmin".bytes(), "50%".bytes(), "1px solid rgb(1, 2, 3)".bytes(), "italic bold 12px/1.5 'A B', serif".bytes(), "url(a.png) no-repeat #fff left top".bytes(), "hsl(120 100% 50% / .5) -1.5e3em 50%".bytes(), "square inside none url(x) , / var(--x) calc(1px + 2em)".bytes()];
   r = r.fuzz("each text is a value", seeds, fuzz.DEFAULT_ITERATIONS, check_value);
-  return r.finish();
+  r.finish()
 }

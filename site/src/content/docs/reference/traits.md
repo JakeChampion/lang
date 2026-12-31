@@ -55,7 +55,7 @@ struct Point { x: i32, y: i32 }
 
 impl Display for Point {
     function (self: Self) to_string(): string {
-        return "(" + self.x.to_string() + ", " + self.y.to_string() + ")";
+        "(" + self.x.to_string() + ", " + self.y.to_string() + ")"
     }
 }
 ```
@@ -111,12 +111,12 @@ impl Loud for Ash {
 }
 
 function both[T: Loud](t: T): string {
-    return t.greet() + " / " + t.shout();
+    t.greet() + " / " + t.shout()
 }
 
 function main(): i32 {
     print(both(Ash { }));   // hello, ash / ASH
-    return 0;
+    0
 }
 ```
 
@@ -155,7 +155,7 @@ impl[T: Describe] Describe for Boxed[T] {
 function main(): i32 {
     let b: Boxed[Boxed[i32]] = Boxed { inner: Boxed { inner: 7 } };
     print(b.describe());   // a box holding a box holding the number 7
-    return 0;
+    0
 }
 ```
 
@@ -191,12 +191,12 @@ impl Container for Ints {
 }
 
 function head[C: Container](c: C): C::Item {
-    return c.first();
+    c.first()
 }
 
 function main(): i32 {
     print(head(Ints { xs: [7, 8] }).to_string());   // 7
-    return 0;
+    0
 }
 ```
 
@@ -230,7 +230,7 @@ impl Container for One {
 function main(): i32 {
     let cs: dyn Container[Item = i32][] = [Ints { xs: [7, 8] }, One { x: 3 }];
     for c in cs { print(c.first().to_string()); }   // 7, then 3
-    return 0;
+    0
 }
 ```
 
@@ -254,13 +254,13 @@ impl Lanes for Pair { const LANES: i32 = 2; }
 impl Lanes for f64 { const LANES: i32 = 1; }
 
 function chunks[T: Lanes](n: i32): i32 {
-    return n / T.LANES;
+    n / T.LANES
 }
 
 function main(): i32 {
     print(chunks[Pair](8).to_string());   // 4
     print(Pair.NAME);                    // lanes
-    return 0;
+    0
 }
 ```
 
@@ -288,13 +288,13 @@ import "core/cmp";
 // Works for any T that is both orderable and printable.
 function max[T: cmp.Ord + cmp.Display](a: T, b: T): T {
     if a.cmp(b) >= 0 { return a; }
-    return b;
+    b
 }
 
 function main(): i32 {
     print(max(3, 9).to_string());          // 9
     print(max("apple", "pear"));           // pear
-    return 0;
+    0
 }
 ```
 
@@ -330,13 +330,13 @@ import "core/cmp";
 
 // The same as `describe[T: cmp.Display](s: T): string`.
 function describe(s: cmp.Display): string {
-    return "<" + s.to_string() + ">";
+    "<" + s.to_string() + ">"
 }
 
 function main(): i32 {
     print(describe(42));        // <42>
     print(describe("pear"));    // <pear>
-    return 0;
+    0
 }
 ```
 
@@ -366,7 +366,7 @@ function main(): i32 {
     print(apply(show, 42));                 // 42: `show` at T = i32
     let g: (string) => string = show;       // `show` at T = string
     print(g("pear"));
-    return 0;
+    0
 }
 ```
 
@@ -455,7 +455,7 @@ function origin(): Point { return Point { x: 0, y: 0 }; }
 function (p: Point) sum(): i32 { return p.x + p.y; }
 
 function (p: Point) scaled(k: i32): Point {
-    return Point { x: p.x * k, y: p.y * k };
+    Point { x: p.x * k, y: p.y * k }
 }
 
 function main(): i32 {
@@ -463,7 +463,7 @@ function main(): i32 {
     print(p.sum().to_string());               // 7
     print(p.scaled(2).sum().to_string());     // 14
     print(origin().sum().to_string());        // 0
-    return 0;
+    0
 }
 ```
 
@@ -515,7 +515,7 @@ function main(): i32 {
     let p: V2 = V2 { x: 1, y: 2 } + V2 { x: 3, y: 4 };
     print(p.x.to_string());                     // 4
     print((p == V2 { x: 4, y: 6 }).to_string()); // true
-    return 0;
+    0
 }
 ```
 
@@ -600,7 +600,7 @@ function main(): i32 {
             None    => { print(s.area().to_string()); },  // 3, for the Circle
         }
     }
-    return 0;
+    0
 }
 ```
 

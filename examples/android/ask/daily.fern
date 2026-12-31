@@ -22,17 +22,17 @@ const DAY_MINUTES: i32 = 1440;
 
 // No summary, with the time 07:30 for the first start.
 pub function off(): Daily {
-  return Daily { on: false, at: 450, city: "" };
+  Daily { on: false, at: 450, city: "" }
 }
 
 // `d` with its time `minutes` later. The time stays in one day.
 pub function moved(d: Daily, minutes: i32): Daily {
-  return Daily { ...d, at: (d.at + minutes + DAY_MINUTES) % DAY_MINUTES };
+  Daily { ...d, at: (d.at + minutes + DAY_MINUTES) % DAY_MINUTES }
 }
 
 // The time of `d` such as 07:30.
 pub function time_of(d: Daily): string {
-  return agenda.hours(d.at / 60, d.at % 60);
+  agenda.hours(d.at / 60, d.at % 60)
 }
 
 // The milliseconds from the time `now` in the zone `zone` to the next
@@ -44,14 +44,14 @@ pub function delay(zone: tz.Zone, now: time.Timestamp, d: Daily, gap: i64): i64 
     day = day.add_days(1);
     wait = agenda.instant(zone, day, d.at / 60, d.at % 60) - now.unix_millis();
   }
-  return wait;
+  wait
 }
 
 // The weather of today in the text `weather`, whose lines have the weather
 // now, and then each day.
 function today_of(weather: string): string {
   let lines = weather.split("\n");
-  return lines.slice(0, lines.len().min(2)).join("\n");
+  lines.slice(0, lines.len().min(2)).join("\n")
 }
 
 // The text that the model reads: the weather, the events and the news. A
@@ -75,5 +75,5 @@ pub function told(weather: string, events: string, news: websearch.Found[]): str
   if parts.len() == 0 {
     return "The app could not read the weather, the calendar or the news. Tell the person that there is no summary today.";
   }
-  return ["The app read the texts below for the summary. Do not call a function. " + wants.join(" ") + " Write about nothing else."].concat(parts).join("\n\n");
+  ["The app read the texts below for the summary. Do not call a function. " + wants.join(" ") + " Write about nothing else."].concat(parts).join("\n\n")
 }

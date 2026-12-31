@@ -80,22 +80,22 @@ pub function suite(code: i32): Option[keyschedule.CipherSuite] {
   if code == 0xcca9 || code == 0xcca8 {
     return Some(keyschedule.ChaCha20Poly1305Sha256);
   }
-  return None;
+  None
 }
 
 // The authentication algorithm for ServerKeyExchange follows the negotiated
 // suite (RFC 8422 section 5.4). ECDHE_ECDSA also permits EdDSA.
 pub function allows_signature(code: i32, scheme: i32): bool {
-  return match code {
+  match code {
     0xc02f | 0xc030 | 0xcca8 => [0x0401, 0x0501, 0x0601, 0x0804, 0x0805, 0x0806].contains(scheme),
     0xc02b | 0xc02c | 0xcca9 => [0x0403, 0x0503, 0x0603, 0x0807].contains(scheme),
     _ => false,
-  };
+  }
 }
 
 // The extensions that offer TLS 1.2: uncompressed points, the extended master secret and an empty renegotiation_info.
 pub function hello_extensions(): message.Extension[] {
-  return [message.Extension { kind: EXT_EC_POINT_FORMATS, data: [1 as u8, 0 as u8] }, message.Extension { kind: EXT_EXTENDED_MASTER_SECRET, data: [] }, message.Extension { kind: EXT_RENEGOTIATION_INFO, data: [0 as u8] }];
+  [message.Extension { kind: EXT_EC_POINT_FORMATS, data: [1 as u8, 0 as u8] }, message.Extension { kind: EXT_EXTENDED_MASTER_SECRET, data: [] }, message.Extension { kind: EXT_RENEGOTIATION_INFO, data: [0 as u8] }]
 }
 
 // True when the last 8 bytes of a TLS 1.2 server random are the sentinel of a server that speaks TLS 1.3 (RFC 8446 §4.1.3).
@@ -111,7 +111,7 @@ pub function downgraded(server_random: [u8]): bool {
     }
     i += 1;
   }
-  return server_random[31] == 0x01 as u8 || server_random[31] == 0x00 as u8;
+  server_random[31] == 0x01 as u8 || server_random[31] == 0x00 as u8
 }
 ```
 
@@ -141,7 +141,7 @@ pub function prf(h: keyschedule.Hash, secret: [u8], label: string, seed: [u8], l
     out = out.concat(__hmac(h, secret, __bytes_owned(a).concat(__bytes_owned(labeled))));
     a = __hmac(h, secret, a);
   }
-  return __bytes_owned(out[0:length]);
+  __bytes_owned(out[0:length])
 }
 
 // The 48-byte master secret: extended over the session hash, or over the two randoms.
@@ -149,12 +149,12 @@ pub function master_secret(h: keyschedule.Hash, pre_master: [u8], extended: bool
   if extended {
     return prf(h, pre_master, "extended master secret", session_hash, 48);
   }
-  return prf(h, pre_master, "master secret", __bytes_owned(client_random).concat(__bytes_owned(server_random)), 48);
+  prf(h, pre_master, "master secret", __bytes_owned(client_random).concat(__bytes_owned(server_random)), 48)
 }
 
 // The 12 bytes of a Finished message. label is "client finished" or "server finished".
 pub function verify_data(h: keyschedule.Hash, master: [u8], label: string, transcript_hash: [u8]): u8[] {
-  return prf(h, master, label, transcript_hash, 12);
+  prf(h, master, label, transcript_hash, 12)
 }
 
 pub struct Keys { client: record.Protection, server: record.Protection }
@@ -166,7 +166,7 @@ pub function keys(suite: keyschedule.CipherSuite, master: [u8], client_random: [
   let block = prf(suite.hash(), master, "key expansion", __bytes_owned(server_random).concat(__bytes_owned(client_random)), 2 * kl + 2 * ivl);
   let client = protection(suite, block[0:kl], block[2 * kl:2 * kl + ivl]);
   let server = protection(suite, block[kl:2 * kl], block[2 * kl + ivl:2 * kl + 2 * ivl]);
-  return Keys { client: client, server: server };
+  Keys { client: client, server: server }
 }
 
 function __iv_len(suite: keyschedule.CipherSuite): i32 {
@@ -176,7 +176,7 @@ function __iv_len(suite: keyschedule.CipherSuite): i32 {
     },
     _ => {}
   }
-  return 4;
+  4
 }
 ```
 
@@ -217,11 +217,11 @@ function __seq_bytes(seq: u64): u8[] {
     out = out.append((seq >> shift as u64 & 255 as u64) as u8);
     shift -= 8;
   }
-  return out;
+  out
 }
 
 function __aad(seq: u64, t: i32, n: i32): u8[] {
-  return __seq_bytes(seq).append(t as u8).append(3 as u8).append(3 as u8).append((n >> 8) as u8).append((n & 255) as u8);
+  __seq_bytes(seq).append(t as u8).append(3 as u8).append(3 as u8).append((n >> 8) as u8).append((n & 255) as u8)
 }
 
 // The ChaCha20-Poly1305 nonce: the IV XOR the sequence number in its last 8 bytes.
@@ -233,7 +233,7 @@ function __chacha_nonce(iv: [u8], seq: u64): u8[] {
     out = out.with(4 + i, out[4 + i] ^ s[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __ready(p: record.Protection): Result[(), record.RecordError] {
@@ -243,7 +243,7 @@ function __ready(p: record.Protection): Result[(), record.RecordError] {
   if p.seq == 0xffffffffffffffff as u64 {
     return Err(record.SequenceExhausted);
   }
-  return Ok(());
+  Ok(())
 }
 
 // One record of content of type t, framed with the explicit nonce of AES-GCM in front of the sealed bytes.
@@ -267,7 +267,7 @@ pub function seal(p: record.Protection, t: record.ContentType, content: [u8]): R
   } else {
     return Err(record.BadKeys(p.key.len(), p.iv.len()));
   }
-  return Ok(record.Sealed { record: record.frame(t, VERSION, fragment), next: record.Protection { ...p, seq: p.seq + 1 as u64 } });
+  Ok(record.Sealed { record: record.frame(t, VERSION, fragment), next: record.Protection { ...p, seq: p.seq + 1 as u64 } })
 }
 
 // The content of a protected record. The content type is the one in the record header.
@@ -298,7 +298,7 @@ pub function open(p: record.Protection, own r: record.Record): Result[record.Ope
   if content.len() > 16384 {
     return Err(record.RecordOverflow(content.len()));
   }
-  return Ok(record.Opened { content_type: r.content_type, content: content, next: record.Protection { ...p, seq: p.seq + 1 as u64 } });
+  Ok(record.Opened { content_type: r.content_type, content: content, next: record.Protection { ...p, seq: p.seq + 1 as u64 } })
 }
 ```
 
@@ -312,11 +312,11 @@ Each parser takes a whole handshake message: the type, the 3-byte length and the
 pub struct KeyExchange { group: i32, public: u8[], params: u8[], scheme: i32, signature: u8[] }
 
 function __u16(b: [u8], at: i32): i32 {
-  return b[at] as i32 << 8 | b[at + 1] as i32;
+  b[at] as i32 << 8 | b[at + 1] as i32
 }
 
 function __u24(b: [u8], at: i32): i32 {
-  return b[at] as i32 << 16 | b[at + 1] as i32 << 8 | b[at + 2] as i32;
+  b[at] as i32 << 16 | b[at + 1] as i32 << 8 | b[at + 2] as i32
 }
 
 // The body of a whole handshake message whose length field matches.
@@ -324,12 +324,12 @@ function __body(raw: [u8], what: string): Result[u8[], message.MsgError] {
   if raw.len() < 4 || __u24(raw, 1) != raw.len() - 4 {
     return Err(message.DecodeError(what));
   }
-  return Ok(__bytes_owned(raw[4:raw.len()]));
+  Ok(__bytes_owned(raw[4:raw.len()]))
 }
 
 // The DER OCSP response of a TLS 1.2 CertificateStatus message.
 pub function certificate_status(raw: [u8]): Result[u8[], message.MsgError] {
-  return message.ocsp_response(__body(raw, "certificate_status")?);
+  message.ocsp_response(__body(raw, "certificate_status")?)
 }
 
 // The DER certificates of a TLS 1.2 Certificate message, leaf first.
@@ -354,7 +354,7 @@ pub function certificate_chain(raw: [u8]): Result[u8[][], message.MsgError] {
   if chain.len() == 0 {
     return Err(message.DecodeError("certificate_list"));
   }
-  return Ok(chain);
+  Ok(chain)
 }
 
 // The named-curve ECDHE parameters and the signature of a ServerKeyExchange.
@@ -372,7 +372,7 @@ pub function key_exchange(raw: [u8]): Result[KeyExchange, message.MsgError] {
   if end + 4 + sig_len != b.len() || sig_len == 0 {
     return Err(message.DecodeError("signature"));
   }
-  return Ok(KeyExchange { group: __u16(b, 1), public: __bytes_owned(b[4:end]), params: __bytes_owned(b[0:end]), scheme: __u16(b, end), signature: __bytes_owned(b[end + 4:b.len()]) });
+  Ok(KeyExchange { group: __u16(b, 1), public: __bytes_owned(b[4:end]), params: __bytes_owned(b[0:end]), scheme: __u16(b, end), signature: __bytes_owned(b[end + 4:b.len()]) })
 }
 
 // The 12 bytes of verify_data of a Finished message.
@@ -381,23 +381,23 @@ pub function finished(raw: [u8]): Result[u8[], message.MsgError] {
   if b.len() != 12 {
     return Err(message.DecodeError("verify_data"));
   }
-  return Ok(b);
+  Ok(b)
 }
 
 // True when a handshake message has an empty body, as a ServerHelloDone and a HelloRequest have.
 pub function empty(raw: [u8]): bool {
-  return raw.len() == 4 && __u24(raw, 1) == 0;
+  raw.len() == 4 && __u24(raw, 1) == 0
 }
 
 // A whole handshake message of type kind with body.
 pub function handshake_message(kind: i32, body: [u8]): u8[] {
   let n = body.len();
-  return [kind as u8, (n >> 16) as u8, (n >> 8 & 255) as u8, (n & 255) as u8].concat(__bytes_owned(body));
+  [kind as u8, (n >> 16) as u8, (n >> 8 & 255) as u8, (n & 255) as u8].concat(__bytes_owned(body))
 }
 
 // A ClientKeyExchange with the client's ECDHE public point.
 pub function client_key_exchange(public: [u8]): u8[] {
-  return handshake_message(message.CLIENT_KEY_EXCHANGE, [public.len() as u8].concat(__bytes_owned(public)));
+  handshake_message(message.CLIENT_KEY_EXCHANGE, [public.len() as u8].concat(__bytes_owned(public)))
 }
 
 // The signature schemes of a CertificateRequest: its certificate types, its
@@ -421,7 +421,7 @@ pub function request_schemes(raw: [u8]): Result[i32[], message.MsgError] {
   for k in 0..n / 2 {
     out = out.append(__u16(b, at + 2 + 2 * k));
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // A Certificate message with the DER certificates of `chain`, leaf first.
@@ -430,17 +430,17 @@ pub function certificate(chain: u8[][]): u8[] {
   for d in chain {
     list = list.concat(__u24_bytes(d.len())).concat(d);
   }
-  return handshake_message(message.CERTIFICATE, __u24_bytes(list.len()).concat(list));
+  handshake_message(message.CERTIFICATE, __u24_bytes(list.len()).concat(list))
 }
 
 // A CertificateVerify message: the signature scheme and the signature over
 // the handshake messages before it.
 pub function certificate_verify(scheme: i32, signature: [u8]): u8[] {
   let n = signature.len();
-  return handshake_message(message.CERTIFICATE_VERIFY, [(scheme >> 8) as u8, (scheme & 255) as u8, (n >> 8) as u8, (n & 255) as u8].concat(__bytes_owned(signature)));
+  handshake_message(message.CERTIFICATE_VERIFY, [(scheme >> 8) as u8, (scheme & 255) as u8, (n >> 8) as u8, (n & 255) as u8].concat(__bytes_owned(signature)))
 }
 
 function __u24_bytes(n: i32): u8[] {
-  return [(n >> 16) as u8, (n >> 8 & 255) as u8, (n & 255) as u8];
+  [(n >> 16) as u8, (n >> 8 & 255) as u8, (n & 255) as u8]
 }
 ```

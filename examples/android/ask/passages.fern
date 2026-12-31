@@ -47,7 +47,7 @@ pub function split(text: string): string[] {
   if lines.len() > 0 {
     out = out.append(lines.join("\n"));
   }
-  return out;
+  out
 }
 
 // The number of the words of `text`.
@@ -58,7 +58,7 @@ pub function count(text: string): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // The words of `text` that tell about its subject: in small letters, with
@@ -82,7 +82,7 @@ function terms(text: string): string[] {
       out = out.append(word);
     }
   }
-  return out;
+  out
 }
 
 // The natural logarithm of `x`, for `x` of 1 or more.
@@ -101,7 +101,7 @@ function ln(x: f64): f64 {
     sum += power / ((2 * k + 1) as f64);
     power *= square;
   }
-  return twos * 0.6931471805599453 + 2.0 * sum;
+  twos * 0.6931471805599453 + 2.0 * sum
 }
 
 // How well a part fits a question. `score` is that of BM25, and 0 for a
@@ -161,7 +161,7 @@ pub function fits(parts: [string], question: string): Fits {
       }
     }
   }
-  return Fits { parts: out, asked: seen.len(), weight: all };
+  Fits { parts: out, asked: seen.len(), weight: all }
 }
 
 // `some` numbers from 0 to `all` - 1 at equal distances, with the first
@@ -177,7 +177,7 @@ function spread(all: i32, some: i32): i32[] {
       out = out.append(at);
     }
   }
-  return out;
+  out
 }
 
 // The parts of `parts` for the model to read with `question`, in the
@@ -222,14 +222,14 @@ pub function pick(parts: [string], question: string, had: [bool], most: i32): i3
     out = out.append(i);
     words += size;
   }
-  return cmp.sort_by(out, (a: i32, b: i32): i32 => a - b);
+  cmp.sort_by(out, (a: i32, b: i32): i32 => a - b)
 }
 
 // True when `question` asks about the whole of a text, and not about a
 // part of it.
 pub function wants_all(question: string): bool {
   let low = question.to_ascii_lower();
-  return low.contains("summar") || low.contains("overview") || low.contains("main points") || low.contains("key points");
+  low.contains("summar") || low.contains("overview") || low.contains("main points") || low.contains("key points")
 }
 
 // The most sections of a text that the model reads for a summary.
@@ -254,7 +254,7 @@ pub function sections(parts: [string], most: i32): string[] {
   if lines.len() > 0 {
     out = out.append(lines.join("\n"));
   }
-  return out;
+  out
 }
 
 // The sections of `all` that the model reads for a summary: `SECTIONS`
@@ -264,7 +264,7 @@ pub function sampled(all: [string]): string[] {
   for i in spread(all.len(), SECTIONS.min(all.len())) {
     out = out.append(all[i]);
   }
-  return out;
+  out
 }
 
 // The text of the parts `picked` of `parts` for the model. A line with
@@ -282,7 +282,7 @@ pub function joined(parts: [string], picked: [i32]): string {
   if picked.len() > 0 && last != parts.len() - 1 {
     out = out.append("[...]");
   }
-  return out.join("\n");
+  out.join("\n")
 }
 
 // The parts `picked` for the person, such as "parts 2, 5 of 40". The
@@ -295,5 +295,5 @@ pub function told(picked: [i32], all: i32): string {
   for i in picked {
     names = names.append((i + 1).to_string());
   }
-  return (if names.len() == 1 { "part " } else { "parts " }) + names.join(", ") + " of " + all.to_string();
+  (if names.len() == 1 { "part " } else { "parts " }) + names.join(", ") + " of " + all.to_string()
 }

@@ -64,7 +64,7 @@ pub function new(iface: ip.Interface, iss: u32): Net {
     flags = flags.append(true);
     gen = gen.append(0);
   }
-  return Net { iface: iface, iss: iss, listener: None, queue: [], rx: rx, ended: flags, gone: flags, gen: gen, closed: 0 };
+  Net { iface: iface, iss: iss, listener: None, queue: [], rx: rx, ended: flags, gone: flags, gen: gen, closed: 0 }
 }
 
 // Listens on port, or None when the process already listens.
@@ -72,7 +72,7 @@ pub function (n: Net) listen(port: i32): Option[Net] {
   if n.listener.is_some() {
     return None;
   }
-  return Some(Net { ...n, listener: Some(tcp.listen(n.iface, port, n.iss)) });
+  Some(Net { ...n, listener: Some(tcp.listen(n.iface, port, n.iss)) })
 }
 
 // Stops the listener. Each connection is then gone.
@@ -81,12 +81,12 @@ pub function (n: Net) unlisten(): Net {
   for i in 0..gone.len() {
     gone = gone.with(i, true);
   }
-  return Net { ...n, listener: None, queue: [], gone: gone };
+  Net { ...n, listener: None, queue: [], gone: gone }
 }
 
 // The connections that closed since the process started to listen.
 pub function (n: Net) closed_count(): i32 {
-  return n.closed;
+  n.closed
 }
 ```
 
@@ -103,7 +103,7 @@ pub function (n: Net) pump(now: i64): Net {
   for e in events {
     next = next.record(e);
   }
-  return next;
+  next
 }
 
 function (n: Net) record(e: tcp.Event): Net {
@@ -130,7 +130,7 @@ function without(ids: tcp.ConnectionId[], id: tcp.ConnectionId): tcp.ConnectionI
       out = out.append(i);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -140,7 +140,7 @@ function without(ids: tcp.ConnectionId[], id: tcp.ConnectionId): tcp.ConnectionI
 <<the connections>>=
 // True when a connection waits for accept.
 pub function (n: Net) pending(): bool {
-  return n.queue.len() > 0;
+  n.queue.len() > 0
 }
 
 // The oldest connection that waits.
@@ -153,16 +153,16 @@ pub function (n: Net) accept(): (Net, Option[Socket]) {
   for i in 1..n.queue.len() {
     rest = rest.append(n.queue[i]);
   }
-  return (Net { ...n, queue: rest }, Some(Socket { id: id, generation: n.gen[id.slot] }));
+  (Net { ...n, queue: rest }, Some(Socket { id: id, generation: n.gen[id.slot] }))
 }
 
 pub function (n: Net) live(s: Socket): bool {
-  return n.gen[s.id.slot] == s.generation && !n.gone[s.id.slot];
+  n.gen[s.id.slot] == s.generation && !n.gone[s.id.slot]
 }
 
 // True when read gives bytes or the end without a wait.
 pub function (n: Net) readable(s: Socket): bool {
-  return !n.live(s) || n.rx[s.id.slot].len() > 0 || n.ended[s.id.slot];
+  !n.live(s) || n.rx[s.id.slot].len() > 0 || n.ended[s.id.slot]
 }
 
 // At most max of the bytes that the connection received.
@@ -181,7 +181,7 @@ pub function (n: Net) read(s: Socket, max: i32): (Net, Option[u8[]]) {
   if have.len() <= max {
     return (Net { ...n, rx: n.rx.with(slot, []) }, Some(have));
   }
-  return (Net { ...n, rx: n.rx.with(slot, have.slice(max, have.len())) }, Some(have.slice(0, max)));
+  (Net { ...n, rx: n.rx.with(slot, have.slice(max, have.len())) }, Some(have.slice(0, max)))
 }
 
 pub function (n: Net) write(s: Socket, data: u8[]): (Net, bool) {
@@ -191,7 +191,7 @@ pub function (n: Net) write(s: Socket, data: u8[]): (Net, bool) {
   if !n.live(s) {
     return (n, false);
   }
-  return (Net { ...n, listener: Some(l.write(s.id, data)) }, true);
+  (Net { ...n, listener: Some(l.write(s.id, data)) }, true)
 }
 
 // Ends the stream of the process. The connection closes when the peer ends too.
@@ -202,7 +202,7 @@ pub function (n: Net) close(s: Socket): Net {
   if !n.live(s) {
     return n;
   }
-  return Net { ...n, listener: Some(l.close(s.id)) };
+  Net { ...n, listener: Some(l.close(s.id)) }
 }
 
 // The address and the port of the peer of a connection.
@@ -211,7 +211,7 @@ pub function (n: Net) peer(s: Socket): (u8[], i32) {
     return ([0u8, 0u8, 0u8, 0u8], 0);
   };
   let c = l.connections[s.id.slot];
-  return (c.remote, c.remote_port);
+  (c.remote, c.remote_port)
 }
 
 // The port that the process listens on, or 0.
@@ -219,6 +219,6 @@ pub function (n: Net) port(): i32 {
   let Some(l) = n.listener else {
     return 0;
   };
-  return l.port;
+  l.port
 }
 ```

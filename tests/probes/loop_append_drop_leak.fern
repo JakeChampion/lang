@@ -5,7 +5,7 @@ function build(n: i32): i32 {
     xs = xs.append(i);
     i += 1;
   }
-  return xs.len() % 7;
+  xs.len() % 7
 }
 
 function main(): i32 {
@@ -15,5 +15,5 @@ function main(): i32 {
     acc += build(1000);
     r += 1;
   }
-  return acc % 5;
+  acc % 5
 }

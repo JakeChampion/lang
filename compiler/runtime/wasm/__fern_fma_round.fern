@@ -19,5 +19,5 @@ function __fern_fma_round(m: u64, e: i32, neg: bool): f64 {
   // removes that bit again.
   let c = if neg { -9223372036854775808.0 } else { 9223372036854775808.0 };
   let j = m >> 1 as u64 | m & 1 as u64 | 4611686018427387904 as u64;
-  return __fern_fma_scale(2.0 * __fern_fma_signed(j, neg) - c, e);
+  __fern_fma_scale(2.0 * __fern_fma_signed(j, neg) - c, e)
 }

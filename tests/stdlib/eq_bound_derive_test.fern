@@ -7,33 +7,33 @@ import "std/test";
 struct Point { x: i32, y: i32 }
 
 function p(x: i32, y: i32): Point {
-  return Point { x: x, y: y };
+  Point { x: x, y: y }
 }
 
 function test_all_equal(): test.TestOutcome {
   let same: Point[] = [p(1, 2), p(1, 2)];
   let mixed: Point[] = [p(1, 2), p(3, 4)];
-  return test.assert_true(same.all_equal() && !mixed.all_equal());
+  test.assert_true(same.all_equal() && !mixed.all_equal())
 }
 
 function test_dedup(): test.TestOutcome {
   let runs: Point[] = [p(1, 2), p(1, 2), p(3, 4), p(1, 2)];
-  return test.assert_eq_array(runs.dedup(), [p(1, 2), p(3, 4), p(1, 2)]);
+  test.assert_eq_array(runs.dedup(), [p(1, 2), p(3, 4), p(1, 2)])
 }
 
 function test_distinct(): test.TestOutcome {
   let runs: Point[] = [p(3, 4), p(1, 2), p(3, 4)];
-  return test.assert_eq_array(cmp.distinct(runs), [p(3, 4), p(1, 2)]);
+  test.assert_eq_array(cmp.distinct(runs), [p(3, 4), p(1, 2)])
 }
 
 function test_distinct_method(): test.TestOutcome {
   let runs: Point[] = [p(3, 4), p(1, 2), p(3, 4)];
-  return test.assert_eq_array(runs.distinct(), [p(3, 4), p(1, 2)]);
+  test.assert_eq_array(runs.distinct(), [p(3, 4), p(1, 2)])
 }
 
 function test_count(): test.TestOutcome {
   let runs: Point[] = [p(1, 2), p(3, 4), p(1, 2)];
-  return test.assert_eq(array.count(runs, p(1, 2)), 2);
+  test.assert_eq(array.count(runs, p(1, 2)), 2)
 }
 
 function test_index_of_last(): test.TestOutcome {
@@ -46,17 +46,17 @@ function test_index_of_last(): test.TestOutcome {
       return test.fail("index_of_last found no match");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_starts_with(): test.TestOutcome {
   let xs: Point[] = [p(1, 2), p(3, 4), p(5, 6)];
-  return test.assert_true(xs.starts_with([p(1, 2), p(3, 4)]) && !xs.starts_with([p(3, 4)]));
+  test.assert_true(xs.starts_with([p(1, 2), p(3, 4)]) && !xs.starts_with([p(3, 4)]))
 }
 
 function test_ends_with(): test.TestOutcome {
   let xs: Point[] = [p(1, 2), p(3, 4), p(5, 6)];
-  return test.assert_true(xs.ends_with([p(3, 4), p(5, 6)]) && !xs.ends_with([p(3, 4)]));
+  test.assert_true(xs.ends_with([p(3, 4), p(5, 6)]) && !xs.ends_with([p(3, 4)]))
 }
 
 function test_set_membership(): test.TestOutcome {
@@ -64,12 +64,12 @@ function test_set_membership(): test.TestOutcome {
   if s.len() != 2 {
     return test.fail("pset.of kept a duplicate");
   }
-  return test.assert_true(s.contains(p(1, 2)) && !s.contains(p(9, 9)));
+  test.assert_true(s.contains(p(1, 2)) && !s.contains(p(9, 9)))
 }
 
 function test_set_remove(): test.TestOutcome {
   let s = pset.of([p(1, 2), p(3, 4)]);
-  return test.assert_eq_array(s.remove(p(1, 2)).to_array(), [p(3, 4)]);
+  test.assert_eq_array(s.remove(p(1, 2)).to_array(), [p(3, 4)])
 }
 
 function main(): i32 {
@@ -84,5 +84,5 @@ function main(): i32 {
   r = r.it("ends_with", test_ends_with);
   r = r.it("set membership", test_set_membership);
   r = r.it("set remove", test_set_remove);
-  return r.finish();
+  r.finish()
 }

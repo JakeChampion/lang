@@ -29,11 +29,11 @@ import "std/number_parse";
 import "std/utf8";
 
 function main(): i32 {
-  return util.rc_underflow_guard("playground_run", run());
+  util.rc_underflow_guard("playground_run", run())
 }
 
 function embedded_stdlib(): modloader.Overlay {
-  return modloader.embedded_sources(__fern_assets(), true);
+  modloader.embedded_sources(__fern_assets(), true)
 }
 
 function embedded_stdlib_files(root: string): modloader.Buffers {
@@ -41,7 +41,7 @@ function embedded_stdlib_files(root: string): modloader.Buffers {
   for a in __fern_assets() {
     b = modloader.Buffers { paths: b.paths.append(root + "/" + a.0), srcs: b.srcs.append(a.1 + "") };
   }
-  return b;
+  b
 }
 
 const LSP_FLAG: string = "-lsp";
@@ -74,7 +74,7 @@ function report_diags(diags: util.Diag[], files: string[]): bool {
       eprint(tag + d.message);
     }
   }
-  return diags.len() > 0;
+  diags.len() > 0
 }
 
 function check(merged: ast.Module, files: string[], target: string, target_given: bool): i32 {
@@ -88,7 +88,7 @@ function check(merged: ast.Module, files: string[], target: string, target_given
   if report_diags(util.append_diags(diags, fern.annotated_diags(merged)), files) {
     return 1;
   }
-  return 0;
+  0
 }
 
 function interpret(merged: ast.Module, prog_args: string[]): i32 {
@@ -139,7 +139,7 @@ function parse_argv(av: string[]): Argv {
     }
     ai += 1;
   }
-  return o;
+  o
 }
 
 function args_after(av: string[], at: i32): string[] {
@@ -147,11 +147,11 @@ function args_after(av: string[], at: i32): string[] {
   for i in at + 1..av.len() {
     rest = rest.append(av[i]);
   }
-  return rest;
+  rest
 }
 
 function takes_value(flag: string): bool {
-  return flag == TARGET_FLAG || flag == EMIT_FLAG || flag == SOURCE_BYTES_FLAG;
+  flag == TARGET_FLAG || flag == EMIT_FLAG || flag == SOURCE_BYTES_FLAG
 }
 
 function with_value(o: Argv, flag: string, v: string): Argv {
@@ -161,7 +161,7 @@ function with_value(o: Argv, flag: string, v: string): Argv {
   if flag == EMIT_FLAG {
     return Argv { ...o, form: v };
   }
-  return Argv { ...o, source_bytes: byte_count(v) };
+  Argv { ...o, source_bytes: byte_count(v) }
 }
 
 function with_switch(o: Argv, flag: string): Argv {
@@ -174,7 +174,7 @@ function with_switch(o: Argv, flag: string): Argv {
   if flag == LSP_FLAG {
     return Argv { ...o, lsp: true };
   }
-  return o;
+  o
 }
 
 function byte_count(v: string): i32 {
@@ -242,7 +242,7 @@ function read_stdin_bytes(n: i32): Result[u8[], string] {
       }
     }
   }
-  return Ok(got);
+  Ok(got)
 }
 
 function run(): i32 {
@@ -313,7 +313,7 @@ function run(): i32 {
     }
     return interpret(merged, o.prog_args);
   }
-  return emit(merged, files, target, form);
+  emit(merged, files, target, form)
 }
 
 function native_output(full: ast.Module, sub: ircore.Sub, target: string): string {
@@ -323,7 +323,7 @@ function native_output(full: ast.Module, sub: ircore.Sub, target: string): strin
   if target == "arm64-darwin" {
     return asm_arm64_ir.darwinize(asm_arm64_ir.emit_module_or_error_sub(full, true, sub, 0 as usize));
   }
-  return asm_arm64_ir.emit_module_or_error_sub(full, false, sub, 0 as usize);
+  asm_arm64_ir.emit_module_or_error_sub(full, false, sub, 0 as usize)
 }
 
 function emit(merged: ast.Module, files: string[], target: string, form: string): i32 {
@@ -419,5 +419,5 @@ function emit(merged: ast.Module, files: string[], target: string, form: string)
     out = fern.freestanding_exports(merged, roots, desc.isa == "arm64") + out;
   }
   write(out);
-  return 0;
+  0
 }

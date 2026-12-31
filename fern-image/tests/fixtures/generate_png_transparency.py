@@ -104,7 +104,7 @@ def main():
     rows = list(cases())
     lines = ['import "std/hex";', '',
              'pub struct Case { encoded: u8[], expected: u8[], width: i32, depth: i32, color_type: i32 }', '',
-             'pub function count(): i32 {', f'  return {len(rows)};', '}', '',
+             'pub function count(): i32 {', f'  {len(rows)}', '}', '',
              'pub function get(index: i32): Case {',
              '  let (data, pixels, width, depth, color_type) = match index {']
     for index, (data, expected, _, width, depth, color_type) in enumerate(rows):
@@ -112,15 +112,15 @@ def main():
     lines.extend(['    _ => ("", "", 0, 0, 0),', '  };',
                   '  let encoded = match hex.decode(data) { Ok(v) => v, Err(_) => [] };',
                   '  let expected = match hex.decode(pixels) { Ok(v) => v, Err(_) => [] };',
-                  '  return Case { encoded: encoded, expected: expected, width: width, depth: depth, color_type: color_type };', '}', ''])
+                  '  Case { encoded: encoded, expected: expected, width: width, depth: depth, color_type: color_type }', '}', ''])
     bad = list(invalid())
-    lines.extend(['pub function invalid_count(): i32 {', f'  return {len(bad)};', '}', '',
+    lines.extend(['pub function invalid_count(): i32 {', f'  {len(bad)}', '}', '',
                   'pub function invalid(index: i32): (u8[], i32) {', '  let (text, error) = match index {'])
     for index, (parts, error) in enumerate(bad):
         data = b'\x89PNG\r\n\x1a\n' + b''.join(chunk(kind, payload) for kind, payload in parts)
         lines.append(f'    {index} => ("{data.hex()}", {error}),')
     lines.extend(['    _ => ("", 0),', '  };',
-                  '  return (match hex.decode(text) { Ok(v) => v, Err(_) => [] }, error);', '}', ''])
+                  '  (match hex.decode(text) { Ok(v) => v, Err(_) => [] }, error)', '}', ''])
     source = '\n'.join(lines)
     if options.check:
         assert Path(__file__).with_name('png_transparency.fern').read_text() == source

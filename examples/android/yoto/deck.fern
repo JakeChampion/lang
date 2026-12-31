@@ -151,7 +151,7 @@ struct TripDraft { original: string, title: string, items: listening.Item[], add
 struct ParentGate { open: bool, code: string, first: string, busy: bool, note: string }
 
 function closed_gate(): ParentGate {
-  return ParentGate { open: false, code: "", first: "", busy: false, note: "" };
+  ParentGate { open: false, code: "", first: "", busy: false, note: "" }
 }
 
 pub enum TravelPage { CarMode, ListenTime, StorageBudget, Bedtime, NfcTags, ChapterDownloads }
@@ -176,10 +176,10 @@ struct TravelPanel {
 }
 
 function travel_panel(): TravelPanel {
-  return TravelPanel {
+  TravelPanel {
     page: None, duration: 20, query: "", card: "", choice: 0, selected_tag: "", nfc_routine: false,
     tap_to_play: false, scan_uid: "", last_tag: "", last_tag_at: 0i64, storage_confirm: "", bedtime_sound: None, bedtime_story: "", bedtime_sleeping: "", single_listen: "",
-  };
+  }
 }
 
 struct AudioEditor {
@@ -501,23 +501,23 @@ pub enum Msg {
 }
 
 function empty_shelf(): Shelf {
-  return Shelf {
+  Shelf {
     hits: [], query: "", filter: 0, group: "", groups: [], groups_note: "", by_title: false, pinned: false, downloaded_only: false, search_scope: search.ALL, search_revision: 0i64, search_serial: 0i64, search_due: 0i64, search_busy: false,
     search_at: 0, search_matches: [], search_cache: map_new(8), background_search: false, search_keys: [], sections: [], personal: "", filters_open: false, opened: "", first_art: 0, last_art: 0, next: 0, paused: "", attempted: map_new(64), note: "", covers: map_new(48), cover_order: [], received: None,
-  };
+  }
 }
 
 function panel(revision: i64): ConfigPanel {
-  return ConfigPanel { revision: revision, device: None, config: None, draft: map_new(24), working: false, note: "", picker: None, query: "" };
+  ConfigPanel { revision: revision, device: None, config: None, draft: map_new(24), working: false, note: "", picker: None, query: "" }
 }
 
 function tools(saved: listening.Saved): PlaybackTools {
-  return PlaybackTools { saved: saved, dirty: false, sample: false, bookmark_now: false, bookmark_name: "", naming_bookmark: false, sample_at: 0i64, sleep_at: 0i64, trip_running: false, history_open: false, history_filter: 0, profile_open: false, profile_name: "", profile_target: "", trip_focus: "", trip_test_until: 0i64, draft: None, trip: [], note: "" };
+  PlaybackTools { saved: saved, dirty: false, sample: false, bookmark_now: false, bookmark_name: "", naming_bookmark: false, sample_at: 0i64, sleep_at: 0i64, trip_running: false, history_open: false, history_filter: 0, profile_open: false, profile_name: "", profile_target: "", trip_focus: "", trip_test_until: 0i64, draft: None, trip: [], note: "" }
 }
 
 pub function start(): Model {
   let downloads = offline.empty(offline.Catalog { dir: "", entries: [], cleanup: [], note: "" });
-  return Model { client: "", token: "", refresh: "", reconnect: false, auth: [], storage: None, session_note: "", load_after_auth: false, players: [], cards: [], shelf: empty_shelf(), generation: 0i64, background_busy: false, cover_busy: false, cover_active: "", cover_stop: -1, cover_pipe: (): (i32, i32) => (-1, -1), art_dir: "", warmed: map_new(64), trip_select: false, trip_cards: map_new(32), selected: "", on_phone: false, phone: phone.empty(), playback_tools: tools(listening.empty()), travel_panel: travel_panel(), now_playing: NowPlaying { revision: 0i64, requested: false, due: 0i64, running: false, playback: None, note: "" }, now_open: false, expanded_art: None, target_open: false, tools_page: panel_tools.empty(), audio_revision: 0i64, audio_editor: None, editing_group: None, device_status: None, device_note: "", volume: 50, config_panel: panel(0i64), downloads: downloads, offline_open: "", tab: 0, tab_history: [], note: "", fault: "", confirm: "", volume_due: 0i64, dimming: None, dim_revision: 0i64, library_loaded: false, cache_dir: "", cache_available: false, changed_index: 0i64, stored_index: 0i64, index_saving: false, wifi: false, retry_download_at: 0i64, shown: true, wifi_requeue: "", parent: closed_gate(), shortcut: "", launch_action: "", transfer_from: "", transfer_revision: 0i64, transfer_target: "", transfer_note: "", enrich_downloads: false, busy: false, open_login: false, flow: None, job: None };
+  Model { client: "", token: "", refresh: "", reconnect: false, auth: [], storage: None, session_note: "", load_after_auth: false, players: [], cards: [], shelf: empty_shelf(), generation: 0i64, background_busy: false, cover_busy: false, cover_active: "", cover_stop: -1, cover_pipe: (): (i32, i32) => (-1, -1), art_dir: "", warmed: map_new(64), trip_select: false, trip_cards: map_new(32), selected: "", on_phone: false, phone: phone.empty(), playback_tools: tools(listening.empty()), travel_panel: travel_panel(), now_playing: NowPlaying { revision: 0i64, requested: false, due: 0i64, running: false, playback: None, note: "" }, now_open: false, expanded_art: None, target_open: false, tools_page: panel_tools.empty(), audio_revision: 0i64, audio_editor: None, editing_group: None, device_status: None, device_note: "", volume: 50, config_panel: panel(0i64), downloads: downloads, offline_open: "", tab: 0, tab_history: [], note: "", fault: "", confirm: "", volume_due: 0i64, dimming: None, dim_revision: 0i64, library_loaded: false, cache_dir: "", cache_available: false, changed_index: 0i64, stored_index: 0i64, index_saving: false, wifi: false, retry_download_at: 0i64, shown: true, wifi_requeue: "", parent: closed_gate(), shortcut: "", launch_action: "", transfer_from: "", transfer_revision: 0i64, transfer_target: "", transfer_note: "", enrich_downloads: false, busy: false, open_login: false, flow: None, job: None }
 }
 
 function signed_out(m: Model, note: string): Model {
@@ -525,7 +525,7 @@ function signed_out(m: Model, note: string): Model {
   if !m.tools_page.busy {
     panel_tools.clear_audio(m.tools_page.draft);
   }
-  return Model { ...first, client: m.client, generation: m.generation + 1i64, background_busy: m.background_busy, cover_busy: m.cover_busy, cover_active: m.cover_active, cover_stop: m.cover_stop, cover_pipe: m.cover_pipe, art_dir: m.art_dir, cache_dir: m.cache_dir, phone: phone.stop(m.phone), playback_tools: PlaybackTools { ...first.playback_tools, dirty: true }, now_playing: NowPlaying { ...first.now_playing, running: m.now_playing.running }, config_panel: panel(m.config_panel.revision + 1i64), tools_page: panel_tools.State { ...first.tools_page, import_id: m.tools_page.import_id }, downloads: offline.clear(m.downloads), note: note };
+  Model { ...first, client: m.client, generation: m.generation + 1i64, background_busy: m.background_busy, cover_busy: m.cover_busy, cover_active: m.cover_active, cover_stop: m.cover_stop, cover_pipe: m.cover_pipe, art_dir: m.art_dir, cache_dir: m.cache_dir, phone: phone.stop(m.phone), playback_tools: PlaybackTools { ...first.playback_tools, dirty: true }, now_playing: NowPlaying { ...first.now_playing, running: m.now_playing.running }, config_panel: panel(m.config_panel.revision + 1i64), tools_page: panel_tools.State { ...first.tools_page, import_id: m.tools_page.import_id }, downloads: offline.clear(m.downloads), note: note }
 }
 
 pub function with_downloads(m: Model, catalog: offline.Catalog): Model {
@@ -534,15 +534,15 @@ pub function with_downloads(m: Model, catalog: offline.Catalog): Model {
     let cards = offline.saved_cards(downloads);
     return found(Model { ...m, downloads: downloads, cards: cards, tab: if catalog.entries.len() > 0 { 2 } else { m.tab } });
   }
-  return Model { ...m, downloads: downloads };
+  Model { ...m, downloads: downloads }
 }
 
 pub function with_art(m: Model, dir: string): Model {
-  return Model { ...m, art_dir: dir };
+  Model { ...m, art_dir: dir }
 }
 
 pub function with_cover_pipe(m: Model, open_pipe: () => (i32, i32)): Model {
-  return Model { ...m, cover_pipe: open_pipe };
+  Model { ...m, cover_pipe: open_pipe }
 }
 
 function close_pipe(fd: i32): () {
@@ -554,27 +554,27 @@ function close_pipe(fd: i32): () {
 }
 
 pub function with_listening(m: Model, saved: listening.Saved): Model {
-  return Model { ...m, playback_tools: tools(saved), downloads: offline.restore_pending(offline.restore_held(m.downloads, saved.held_downloads), saved.downloads) };
+  Model { ...m, playback_tools: tools(saved), downloads: offline.restore_pending(offline.restore_held(m.downloads, saved.held_downloads), saved.downloads) }
 }
 
 pub function with_index(m: Model, dir: string, cards: api.Card[]): Model {
-  return found(Model { ...m, cache_dir: dir, cache_available: cards.len() > 0, cards: api.merge_cards(cards, m.cards) });
+  found(Model { ...m, cache_dir: dir, cache_available: cards.len() > 0, cards: api.merge_cards(cards, m.cards) })
 }
 
 pub function with_wifi(m: Model, ready: bool): Model {
-  return Model { ...m, wifi: ready, retry_download_at: if ready && !m.wifi { 0i64 } else { m.retry_download_at } };
+  Model { ...m, wifi: ready, retry_download_at: if ready && !m.wifi { 0i64 } else { m.retry_download_at } }
 }
 
 pub function shortcut_received(m: Model, action: string): Model {
   if action.starts_with("dev.fern.storydeck.") {
     return Model { ...m, launch_action: action };
   }
-  return m;
+  m
 }
 
 pub function shortcut_result_notice(m: Model, accepted: bool): Model {
   let note = if accepted { "Confirm the shortcut on your home screen." } else { "This launcher could not add the shortcut." };
-  return Model { ...m, shortcut: "", note: note, playback_tools: PlaybackTools { ...m.playback_tools, note: note } };
+  Model { ...m, shortcut: "", note: note, playback_tools: PlaybackTools { ...m.playback_tools, note: note } }
 }
 
 pub function restored(saved: Result[Option[api.Session], string]): Model {
@@ -596,13 +596,13 @@ function forget(m: Model, note: string): Model {
   if m.refresh.len() > 0 {
     return Model { ...m, reconnect: false, note: note, storage: Some(ClearSession) };
   }
-  return signed_out(m, note);
+  signed_out(m, note)
 }
 
 function renew(m: Model): Model {
   let session = api.Session { client: m.client, refresh: m.refresh };
   let works = [worker.spawn((): Result[api.Tokens, api.Failure] => api.renew(session))];
-  return Model { ...m, token: "", reconnect: false, auth: works, generation: m.generation + 1i64, busy: true, note: "Reconnecting to Yoto…" };
+  Model { ...m, token: "", reconnect: false, auth: works, generation: m.generation + 1i64, busy: true, note: "Reconnecting to Yoto…" }
 }
 
 function accept_auth(m: Model, result: Result[api.Tokens, api.Failure]): Model {
@@ -635,7 +635,7 @@ function poll_auth(own m: Model): Model {
       }
     }
   }
-  return next;
+  next
 }
 
 function save_session(m: Model, persist: (Option[api.Session]) => bool): Model {
@@ -664,7 +664,7 @@ function save_session(m: Model, persist: (Option[api.Session]) => bool): Model {
   if !persist(remembered) {
     return Model { ...next, session_note: "Could not save this sign-in on your device." };
   }
-  return next;
+  next
 }
 
 function close_app(own m: Model, persist: (Option[api.Session]) => bool): Model {
@@ -675,11 +675,11 @@ function close_app(own m: Model, persist: (Option[api.Session]) => bool): Model 
     let done = save_session(accept_auth(next, work.join()), persist);
     return Model { ...done, load_after_auth: false, busy: false };
   }
-  return next;
+  next
 }
 
 pub function tools_update(m: Model, state: panel_tools.State): Model {
-  return Model { ...m, tools_page: state };
+  Model { ...m, tools_page: state }
 }
 
 function scan_card(own m: Model, raw: string): Model {
@@ -698,7 +698,7 @@ function scan_card(own m: Model, raw: string): Model {
   if m.token.len() == 0 {
     return tools_update(m, panel_tools.State { ...entered, note: "Connect your account to look up this card." });
   }
-  return Model { ...m, tools_page: panel_tools.State { ...entered, busy: true, note: "Looking up the card…" }, job: Some(LookUpCard(m.generation, m.token, id)) };
+  Model { ...m, tools_page: panel_tools.State { ...entered, busy: true, note: "Looking up the card…" }, job: Some(LookUpCard(m.generation, m.token, id)) }
 }
 
 function change_chapter(s: panel_tools.State, index: i32, title: string): panel_tools.State {
@@ -706,11 +706,11 @@ function change_chapter(s: panel_tools.State, index: i32, title: string): panel_
     return s;
   }
   let parts = s.draft.chapters;
-  return panel_tools.State { ...s, draft: api.Playlist { ...s.draft, chapters: parts.with(index, api.Chapter { ...parts[index], title: title }) } };
+  panel_tools.State { ...s, draft: api.Playlist { ...s.draft, chapters: parts.with(index, api.Chapter { ...parts[index], title: title }) } }
 }
 
 function move_chapter(s: panel_tools.State, from: i32, to: i32): panel_tools.State {
-  return panel_tools.State { ...s, draft: api.Playlist { ...s.draft, chapters: array.moved(s.draft.chapters, from, to) } };
+  panel_tools.State { ...s, draft: api.Playlist { ...s.draft, chapters: array.moved(s.draft.chapters, from, to) } }
 }
 
 function save_draft(own m: Model): Model {
@@ -723,7 +723,7 @@ function save_draft(own m: Model): Model {
     return tools_update(m, panel_tools.State { ...tool, note: "A playlist can have up to 100 chapters." });
   }
   let draft = api.Playlist { ...tool.draft, title: name };
-  return Model { ...m, tools_page: panel_tools.State { ...tool, busy: true, note: "Saving your playlist to Yoto…" }, job: Some(WritePlaylist(m.generation, m.token, draft)) };
+  Model { ...m, tools_page: panel_tools.State { ...tool, busy: true, note: "Saving your playlist to Yoto…" }, job: Some(WritePlaylist(m.generation, m.token, draft)) }
 }
 
 function open_group(m: Model, id: string): Model {
@@ -732,11 +732,11 @@ function open_group(m: Model, id: string): Model {
   }
   let blank = GroupEdit { local: false, id: "", name: "", members: [], image: "", query: "", confirm: false, busy: false, note: "" };
   let editor = m.shelf.groups.find((g: api.Group): bool => g.id == id).map((g: api.Group): GroupEdit => GroupEdit { ...blank, id: g.id, name: g.name, members: g.members, image: g.image }).unwrap_or(blank);
-  return Model { ...m, editing_group: Some(editor) };
+  Model { ...m, editing_group: Some(editor) }
 }
 
 function personal_collection(m: Model, name: string): Option[listening.Collection] {
-  return m.playback_tools.saved.collections.find((item: listening.Collection): bool => item.name == name);
+  m.playback_tools.saved.collections.find((item: listening.Collection): bool => item.name == name)
 }
 
 function use_personal(m: Model, name: string): Model {
@@ -747,7 +747,7 @@ function use_personal(m: Model, name: string): Model {
   if let Some(item) = personal_collection(m, name) {
     shelf = Shelf { ...shelf, downloaded_only: item.available, filter: item.category, search_scope: item.scope };
   }
-  return found(Model { ...m, shelf: reset_grid(shelf), editing_group: None });
+  found(Model { ...m, shelf: reset_grid(shelf), editing_group: None })
 }
 
 function edit_personal(m: Model, name: string): Model {
@@ -755,7 +755,7 @@ function edit_personal(m: Model, name: string): Model {
   if let Some(item) = personal_collection(m, name) {
     blank = GroupEdit { ...blank, members: item.cards };
   }
-  return Model { ...m, editing_group: Some(blank) };
+  Model { ...m, editing_group: Some(blank) }
 }
 
 function save_personal(m: Model, edit: GroupEdit): Model {
@@ -770,29 +770,29 @@ function save_personal(m: Model, edit: GroupEdit): Model {
   let keep = saved.collections.filter((item: listening.Collection): bool => item.name != edit.id);
   let shelf = m.shelf;
   let collection = listening.Collection { name: title, cards: edit.members, available: shelf.downloaded_only, category: shelf.filter, scope: shelf.search_scope };
-  return use_personal(set_saved(m, listening.Saved { ...saved, collections: keep.append(collection) }), title);
+  use_personal(set_saved(m, listening.Saved { ...saved, collections: keep.append(collection) }), title)
 }
 
 function changed_groups(m: Model, groups: api.Group[], selected: string): Model {
-  return found(Model { ...m, editing_group: None, shelf: reset_grid(Shelf { ...m.shelf, groups: groups, group: selected }) });
+  found(Model { ...m, editing_group: None, shelf: reset_grid(Shelf { ...m.shelf, groups: groups, group: selected }) })
 }
 
 function group_problem(m: Model, message: string): Model {
   if let Some(edit) = m.editing_group {
     return Model { ...m, fault: message, editing_group: Some(GroupEdit { ...edit, busy: false, confirm: false, note: message }) };
   }
-  return m;
+  m
 }
 
 function selected_group(shelf: Shelf): Option[api.Group] {
   if shelf.group.len() > 0 {
     return shelf.groups.find((group: api.Group): bool => group.id == shelf.group);
   }
-  return None;
+  None
 }
 
 function reset_grid(shelf: Shelf): Shelf {
-  return Shelf { ...shelf, search_revision: shelf.search_revision + 1i64, first_art: 0, last_art: 0 };
+  Shelf { ...shelf, search_revision: shelf.search_revision + 1i64, first_art: 0, last_art: 0 }
 }
 
 function search_work(m: Model, first: i32, last: i32): SearchWork {
@@ -824,10 +824,10 @@ function search_work(m: Model, first: i32, last: i32): SearchWork {
       }
     }
   }
-  return SearchWork {
+  SearchWork {
     serial: shelf.search_serial, cards: slice, query: shelf.query, category: shelf.filter, scope: shelf.search_scope,
     restricted: restricted, allowed: allowed, first: first,
-  };
+  }
 }
 
 function search_part(work: SearchWork): search.Hit[] {
@@ -838,7 +838,7 @@ function search_part(work: SearchWork): search.Hit[] {
   if work.first == 0 {
     return hits;
   }
-  return hits.map((hit: search.Hit): search.Hit => search.Hit { card: hit.card + work.first, track: hit.track });
+  hits.map((hit: search.Hit): search.Hit => search.Hit { card: hit.card + work.first, track: hit.track })
 }
 
 function make_matches(cards: api.Card[], hits: search.Hit[], title: bool, grouped: bool): Matches {
@@ -862,11 +862,11 @@ function make_matches(cards: api.Card[], hits: search.Hit[], title: bool, groupe
     }
     sections = [title_count, track_count, radio_count];
   }
-  return Matches { hits: search.order(hits, cards, title, grouped), sections: sections };
+  Matches { hits: search.order(hits, cards, title, grouped), sections: sections }
 }
 
 function show_hits(m: Model, result: Matches): Model {
-  return Model { ...m, shelf: Shelf { ...m.shelf, hits: result.hits, sections: result.sections, search_due: 0i64, search_at: 0, search_matches: [] } };
+  Model { ...m, shelf: Shelf { ...m.shelf, hits: result.hits, sections: result.sections, search_due: 0i64, search_at: 0, search_matches: [] } }
 }
 
 function edit_search(m: Model, query: string, clear_cache: bool): Model {
@@ -885,7 +885,7 @@ function edit_search(m: Model, query: string, clear_cache: bool): Model {
     return Model { ...next, shelf: Shelf { ...ready, hits: [], sections: [], search_due: at } };
   }
   let work = search_work(next, 0, m.cards.len());
-  return show_hits(next, make_matches(m.cards, search_part(work), shelf.by_title, key.len() > 0));
+  show_hits(next, make_matches(m.cards, search_part(work), shelf.by_title, key.len() > 0))
 }
 
 function large_search(cards: api.Card[]): bool {
@@ -899,12 +899,12 @@ function large_search(cards: api.Card[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function found(m: Model): Model {
   let shelf = Shelf { ...m.shelf, background_search: large_search(m.cards) };
-  return edit_search(Model { ...m, shelf: shelf }, shelf.query, true);
+  edit_search(Model { ...m, shelf: shelf }, shelf.query, true)
 }
 
 function collected_search(m: Model, serial: i64, next_at: i32, hits: search.Hit[]): Model {
@@ -912,7 +912,7 @@ function collected_search(m: Model, serial: i64, next_at: i32, hits: search.Hit[
   if serial != shelf.search_serial {
     return Model { ...m, shelf: shelf };
   }
-  return Model { ...m, shelf: Shelf { ...shelf, search_at: next_at, search_matches: shelf.search_matches.concat(hits), search_due: clock.monotonic_nanos() } };
+  Model { ...m, shelf: Shelf { ...shelf, search_at: next_at, search_matches: shelf.search_matches.concat(hits), search_due: clock.monotonic_nanos() } }
 }
 
 function finished_search(m: Model, serial: i64, hits: Matches): Model {
@@ -927,7 +927,7 @@ function finished_search(m: Model, serial: i64, hits: Matches): Model {
     cache = cache.remove(keys[0]);
     keys = keys.drop(1);
   }
-  return show_hits(Model { ...m, shelf: Shelf { ...shelf, search_cache: cache.insert(key, hits), search_keys: keys.append(key) } }, hits);
+  show_hits(Model { ...m, shelf: Shelf { ...shelf, search_cache: cache.insert(key, hits), search_keys: keys.append(key) } }, hits)
 }
 
 function card_index(m: Model, id: string): i32 {
@@ -938,11 +938,11 @@ function card_index(m: Model, id: string): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 function opened_index(m: Model): i32 {
-  return card_index(m, m.shelf.opened);
+  card_index(m, m.shelf.opened)
 }
 
 function opened_card(m: Model): Option[api.Card] {
@@ -950,17 +950,17 @@ function opened_card(m: Model): Option[api.Card] {
   if i >= 0 {
     return Some(m.cards[i]);
   }
-  return None;
+  None
 }
 
 function needs_tracks(shelf: Shelf, card: api.Card): bool {
-  return !card.indexed && !shelf.attempted.contains(card.id);
+  !card.indexed && !shelf.attempted.contains(card.id)
 }
 
 function load_tracks(m: Model, index: i32, next: i32): Model {
   let card = m.cards[index];
   let attempted = m.shelf.attempted.insert(card.id, true);
-  return Model { ...m, background_busy: true, shelf: Shelf { ...m.shelf, next: next, attempted: attempted }, job: Some(Tracks(m.generation, index, m.token, card)) };
+  Model { ...m, background_busy: true, shelf: Shelf { ...m.shelf, next: next, attempted: attempted }, job: Some(Tracks(m.generation, index, m.token, card)) }
 }
 
 function artwork(shelf: Shelf, address: string, fallback: string): string {
@@ -970,14 +970,14 @@ function artwork(shelf: Shelf, address: string, fallback: string): string {
   if let Some(None()) = shelf.covers.get(address) {
     return fallback;
   }
-  return address;
+  address
 }
 
 function thumbnail(m: Model, card: api.Card): string {
   if m.token.len() == 0 {
     return card.cover;
   }
-  return artwork(m.shelf, card.thumb, card.cover);
+  artwork(m.shelf, card.thumb, card.cover)
 }
 
 function hit_art(m: Model, hit: search.Hit): string {
@@ -988,7 +988,7 @@ function hit_art(m: Model, hit: search.Hit): string {
     let address = if m.shelf.search_scope == search.CHAPTERS { track.chapter_art } else { track.art };
     return artwork(m.shelf, address, thumb);
   }
-  return thumb;
+  thumb
 }
 
 function keyed_art(m: Model, id: string, chapter: string, key: string, address: string): string {
@@ -1006,7 +1006,7 @@ function keyed_art(m: Model, id: string, chapter: string, key: string, address: 
       }
     }
   }
-  return artwork(m.shelf, preferred, card.cover);
+  artwork(m.shelf, preferred, card.cover)
 }
 
 function phone_art(m: Model): string {
@@ -1016,7 +1016,7 @@ function phone_art(m: Model): string {
     return keyed_art(m, s.card, track.chapter, track.key, track.art);
   }
   let i = card_index(m, s.card);
-  return if i >= 0 { m.cards[i].cover } else { "" };
+  if i >= 0 { m.cards[i].cover } else { "" }
 }
 
 function player_art(m: Model, playback: player_status.Playback): string {
@@ -1030,11 +1030,11 @@ function player_art(m: Model, playback: player_status.Playback): string {
       return artwork(m.shelf, track.art, card.cover);
     }
   }
-  return card.cover;
+  card.cover
 }
 
 function needs_cover(shelf: Shelf, address: string): bool {
-  return address.len() > 0 && !shelf.covers.contains(address);
+  address.len() > 0 && !shelf.covers.contains(address)
 }
 
 function playback_art(m: Model): string {
@@ -1048,7 +1048,7 @@ function playback_art(m: Model): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 function phone_cover(m: Model): string {
@@ -1057,7 +1057,7 @@ function phone_cover(m: Model): string {
   if i >= 0 && m.cards[i].cover.len() > 0 {
     return m.cards[i].cover;
   }
-  return offline.saved(m.downloads, id).map((entry: offline.Entry): string => offline.card(entry).cover).unwrap_or("");
+  offline.saved(m.downloads, id).map((entry: offline.Entry): string => offline.card(entry).cover).unwrap_or("")
 }
 
 function playback_pictures(m: Model): string[] {
@@ -1065,7 +1065,7 @@ function playback_pictures(m: Model): string[] {
   if m.on_phone && m.phone.card.len() > 0 {
     return [phone_cover(m), current];
   }
-  return [current];
+  [current]
 }
 
 pub function media_artwork(m: Model): (string, Option[draw.Image]) {
@@ -1074,7 +1074,7 @@ pub function media_artwork(m: Model): (string, Option[draw.Image]) {
       return (address, Some(art.image));
     }
   }
-  return ("", None);
+  ("", None)
 }
 
 function featured_art(shelf: Shelf, cover: string, detail: string): (string, string) {
@@ -1087,7 +1087,7 @@ function featured_art(shelf: Shelf, cover: string, detail: string): (string, str
       return (detail, "");
     }
   }
-  return (poster, artwork(shelf, detail, ""));
+  (poster, artwork(shelf, detail, ""))
 }
 
 function visible_covers(m: Model): string[] {
@@ -1096,7 +1096,7 @@ function visible_covers(m: Model): string[] {
     let liked = m.playback_tools.saved.favourites;
     return array.slice(liked, shelf.first_art, shelf.last_art).map((item: listening.Item): string => {
       let at = card_index(m, item.id);
-      return if at >= 0 { m.cards[at].cover } else { "" };
+      if at >= 0 { m.cards[at].cover } else { "" }
     });
   }
   if m.tab == 1 {
@@ -1120,7 +1120,7 @@ function visible_covers(m: Model): string[] {
       return visible.map((track: offline.Track): string => keyed_art(m, entry.id, track.chapter, track.key, track.art));
     }
   }
-  return [];
+  []
 }
 
 function next_cover(m: Model): string {
@@ -1134,11 +1134,11 @@ function next_cover(m: Model): string {
       return address;
     }
   }
-  return "";
+  ""
 }
 
 function grid_name(shelf: Shelf): string {
-  return "library:" + shelf.search_revision.to_string();
+  "library:" + shelf.search_revision.to_string()
 }
 
 pub function visible_posters(m: Model, screen: ui.Screen, layout: ui.Layout, input: ui.Input): Option[Msg] {
@@ -1178,7 +1178,7 @@ pub function visible_posters(m: Model, screen: ui.Screen, layout: ui.Layout, inp
       }
     }
   }
-  return None;
+  None
 }
 
 function warm_art(m: Model): string {
@@ -1198,14 +1198,14 @@ function warm_art(m: Model): string {
       }
     }
   }
-  return "";
+  ""
 }
 
 function needs_index_save(m: Model): bool {
   if !m.library_loaded || m.token.len() == 0 || m.cache_dir.len() == 0 || m.index_saving || m.changed_index <= m.stored_index {
     return false;
   }
-  return m.stored_index == 0i64 || m.changed_index - m.stored_index >= 50i64 || !m.background_busy && (m.shelf.next >= m.cards.len() || m.shelf.paused.len() > 0);
+  m.stored_index == 0i64 || m.changed_index - m.stored_index >= 50i64 || !m.background_busy && (m.shelf.next >= m.cards.len() || m.shelf.paused.len() > 0)
 }
 
 function prepare_background(own m: Model): Model {
@@ -1246,7 +1246,7 @@ function prepare_background(own m: Model): Model {
   if i == m.cards.len() {
     return Model { ...m, shelf: Shelf { ...shelf, next: i } };
   }
-  return load_tracks(m, i, i + 1);
+  load_tracks(m, i, i + 1)
 }
 
 function track_result(own m: Model, generation: i64, index: i32, result: Result[api.Card, api.Failure]): Model {
@@ -1276,7 +1276,7 @@ function cover_result(own m: Model, generation: i64, address: string, data: u8[]
   if generation == next.generation && (!m.cover_busy || m.cover_active == address) {
     return Model { ...next, shelf: Shelf { ...next.shelf, received: Some((address, data)) } };
   }
-  return next;
+  next
 }
 
 function prepare_artwork(image: draw.Image): Artwork {
@@ -1297,7 +1297,7 @@ function prepare_artwork(image: draw.Image): Artwork {
       pixels = pixels.append(image.pixels[at]).append(image.pixels[at + 1]).append(image.pixels[at + 2]).append(image.pixels[at + 3]);
     }
   }
-  return Artwork { image: draw.Image { width: width, height: height, pixels: pixels }, source_size: source_size };
+  Artwork { image: draw.Image { width: width, height: height, pixels: pixels }, source_size: source_size }
 }
 
 function enlarged_icon(image: draw.Image, side: i32): draw.Image {
@@ -1314,7 +1314,7 @@ function enlarged_icon(image: draw.Image, side: i32): draw.Image {
   }
   let bytes = buf_take_bytes(pixels);
   buf_free(pixels);
-  return draw.Image { width: side, height: side, pixels: bytes };
+  draw.Image { width: side, height: side, pixels: bytes }
 }
 
 function visible_expansion(m: Model): Option[ExpandedArtwork] {
@@ -1325,7 +1325,7 @@ function visible_expansion(m: Model): Option[ExpandedArtwork] {
       }
     }
   }
-  return None;
+  None
 }
 
 function store_cover(m: Model, decode: (u8[], i32) => Option[draw.Image]): Model {
@@ -1341,7 +1341,7 @@ function store_cover(m: Model, decode: (u8[], i32) => Option[draw.Image]): Model
     cache = cache.remove(order[0]);
     order = order.drop(1);
   }
-  return Model { ...m, shelf: Shelf { ...shelf, covers: cache, cover_order: order, received: None } };
+  Model { ...m, shelf: Shelf { ...shelf, covers: cache, cover_order: order, received: None } }
 }
 
 function selected(m: Model): Option[api.Player] {
@@ -1353,7 +1353,7 @@ function selected(m: Model): Option[api.Player] {
       return Some(player);
     }
   }
-  return None;
+  None
 }
 
 function request_playback(m: Model): Model {
@@ -1362,7 +1362,7 @@ function request_playback(m: Model): Model {
     return Model { ...m, now_playing: NowPlaying { ...now, revision: now.revision + 1i64, requested: false, due: 0i64, playback: None, note: "" } };
   };
   let note = if player.online { "Checking playback…" } else { "" };
-  return Model { ...m, now_playing: NowPlaying { ...now, revision: now.revision + 1i64, requested: player.online, due: 0i64, playback: None, note: note } };
+  Model { ...m, now_playing: NowPlaying { ...now, revision: now.revision + 1i64, requested: player.online, due: 0i64, playback: None, note: note } }
 }
 
 function should_read_playback(m: Model): bool {
@@ -1373,7 +1373,7 @@ function should_read_playback(m: Model): bool {
   if now.requested {
     return true;
   }
-  return m.shown && now.due > 0i64 && clock.monotonic_nanos() >= now.due && selected(m).map((player: api.Player): bool => player.online).unwrap_or(false);
+  m.shown && now.due > 0i64 && clock.monotonic_nanos() >= now.due && selected(m).map((player: api.Player): bool => player.online).unwrap_or(false)
 }
 
 // The app on the screen, or off it. An app that comes back reads the
@@ -1381,7 +1381,7 @@ function should_read_playback(m: Model): bool {
 function shown_app(m: Model, on: bool): Model {
   let now = m.now_playing;
   let stale = on && !m.shown && now.due > 0i64;
-  return Model { ...m, shown: on, now_playing: NowPlaying { ...now, requested: now.requested || stale } };
+  Model { ...m, shown: on, now_playing: NowPlaying { ...now, requested: now.requested || stale } }
 }
 
 function read_playback(m: Model): Model {
@@ -1389,7 +1389,7 @@ function read_playback(m: Model): Model {
   if !should_read_playback(m) {
     return m;
   }
-  return Model { ...m, now_playing: NowPlaying { ...now, requested: false, due: 0i64, running: true }, job: Some(ReadPlayback(m.generation, now.revision, m.token, m.selected)) };
+  Model { ...m, now_playing: NowPlaying { ...now, requested: false, due: 0i64, running: true }, job: Some(ReadPlayback(m.generation, now.revision, m.token, m.selected)) }
 }
 
 function playback_result(m: Model, generation: i64, revision: i64, result: Result[player_status.Playback, string]): Model {
@@ -1418,11 +1418,11 @@ function can_control(m: Model): bool {
   if let Some(player) = selected(m) {
     return player.online && !m.busy;
   }
-  return false;
+  false
 }
 
 function can_play_card(m: Model, id: string): bool {
-  return can_control(m) || (m.token.len() == 0 || m.on_phone || m.selected.len() == 0) && offline.saved(m.downloads, id).is_some();
+  can_control(m) || (m.token.len() == 0 || m.on_phone || m.selected.len() == 0) && offline.saved(m.downloads, id).is_some()
 }
 
 function connect(own m: Model): Model {
@@ -1430,14 +1430,14 @@ function connect(own m: Model): Model {
   if client.len() == 0 {
     return Model { ...m, note: "Enter a public client ID from the Yoto developer dashboard." };
   }
-  return Model { ...m, client: client, note: "Continue sign-in in your browser.", open_login: true, busy: true };
+  Model { ...m, client: client, note: "Continue sign-in in your browser.", open_login: true, busy: true }
 }
 
 function cancel(own m: Model): Model {
   if let Some(flow) = m.flow {
     oauth.close(flow);
   }
-  return Model { ...m, flow: None, open_login: false, busy: false, note: "" };
+  Model { ...m, flow: None, open_login: false, busy: false, note: "" }
 }
 
 function poll_login(own m: Model): Model {
@@ -1470,11 +1470,11 @@ function failed(own m: Model, err: api.Failure): Model {
     }
     return Model { ...m, token: "", busy: false, note: "Yoto could not restore access to your library. Try again." };
   }
-  return Model { ...m, busy: false, note: err.message, fault: err.message };
+  Model { ...m, busy: false, note: err.message, fault: err.message }
 }
 
 function reload(own m: Model): Model {
-  return Model { ...m, generation: m.generation + 1i64, busy: true, note: "Loading players and library…", job: Some(Load(m.token)) };
+  Model { ...m, generation: m.generation + 1i64, busy: true, note: "Loading players and library…", job: Some(Load(m.token)) }
 }
 
 function loaded(own m: Model, result: Result[api.Library, api.Failure]): Model {
@@ -1504,7 +1504,7 @@ function loaded(own m: Model, result: Result[api.Library, api.Failure]): Model {
             return api.Card { ...card, tracks: cached.tracks };
           }
         }
-        return card;
+        card
       });
       let t = found(Model { ...m, players: library.players, cards: cards, shelf: shelf, library_loaded: true, cache_available: true, changed_index: m.changed_index + 1i64, enrich_downloads: true, busy: false, note: "" });
       if !t.on_phone && selected(t).is_none() {
@@ -1540,7 +1540,7 @@ function control(own m: Model, command: api.Command): Model {
   if !can_control(m) {
     return m;
   }
-  return Model { ...m, busy: true, note: "Sending playback request…", job: Some(Send(m.generation, m.token, m.selected, command)) };
+  Model { ...m, busy: true, note: "Sending playback request…", job: Some(Send(m.generation, m.token, m.selected, command)) }
 }
 
 function stream_card(m: Model, id: string, chapter: string, track: string): Model {
@@ -1552,7 +1552,7 @@ function stream_card(m: Model, id: string, chapter: string, track: string): Mode
       }
     }
   }
-  return stream_at(m, id, chapter, track, 0i64);
+  stream_at(m, id, chapter, track, 0i64)
 }
 
 function stream_at(m: Model, id: string, chapter: string, track: string, position: i64): Model {
@@ -1577,11 +1577,11 @@ function stream_at(m: Model, id: string, chapter: string, track: string, positio
       }
     }
   }
-  return m;
+  m
 }
 
 function play_download(m: Model, entry: offline.Entry, from: i32): Model {
-  return play_download_at(m, entry, from, 0i64);
+  play_download_at(m, entry, from, 0i64)
 }
 
 function play_download_at(m: Model, entry: offline.Entry, from: i32, position: i64): Model {
@@ -1591,11 +1591,11 @@ function play_download_at(m: Model, entry: offline.Entry, from: i32, position: i
   }
   let state = phone.loading(m.phone, entry.id, entry.title, position);
   let ready = phone.received(state, state.revision, Ok(tracks));
-  return request_playback(Model { ...m, selected: "", on_phone: true, phone: ready });
+  request_playback(Model { ...m, selected: "", on_phone: true, phone: ready })
 }
 
 function phone_target(m: Model): Model {
-  return Model { ...m, selected: "", on_phone: true };
+  Model { ...m, selected: "", on_phone: true }
 }
 
 function queue_item(m: Model, id: string): Option[listening.Item] {
@@ -1606,7 +1606,7 @@ function queue_item(m: Model, id: string): Option[listening.Item] {
   if index >= 0 {
     return Some(listening.Item { id: id, title: m.cards[index].title });
   }
-  return None;
+  None
 }
 
 function play_queued(m: Model): Model {
@@ -1620,7 +1620,7 @@ function play_queued(m: Model): Model {
     return Model { ...m, playback_tools: PlaybackTools { ...tools, note: "Connect to play " + first.title + " or save it before the trip." } };
   }
   let saved = listening.Saved { ...tools.saved, queue: tools.saved.queue.drop(1) };
-  return Model { ...next, playback_tools: PlaybackTools { ...tools, saved: saved, dirty: true, note: "" } };
+  Model { ...next, playback_tools: PlaybackTools { ...tools, saved: saved, dirty: true, note: "" } }
 }
 
 function start_routine(m: Model): Model {
@@ -1633,7 +1633,7 @@ function start_routine(m: Model): Model {
     return Model { ...m, playback_tools: PlaybackTools { ...m.playback_tools, note: "Save this story for offline use or connect to play it." } };
   }
   let panel = TravelPanel { ...next.travel_panel, bedtime_story: next.phone.card, bedtime_sound: Some(routine), bedtime_sleeping: "", single_listen: "" };
-  return Model { ...next, travel_panel: panel, playback_tools: PlaybackTools { ...next.playback_tools, sleep_at: 0i64, note: "Bedtime routine started." }, phone: phone.chapter_timer(next.phone, false) };
+  Model { ...next, travel_panel: panel, playback_tools: PlaybackTools { ...next.playback_tools, sleep_at: 0i64, note: "Bedtime routine started." }, phone: phone.chapter_timer(next.phone, false) }
 }
 
 function continue_bedtime(m: Model, stopped: phone.State, routine: listening.Routine): Model {
@@ -1643,7 +1643,7 @@ function continue_bedtime(m: Model, stopped: phone.State, routine: listening.Rou
     return Model { ...quiet, playback_tools: PlaybackTools { ...quiet.playback_tools, note: "Could not open the sleep sound." } };
   }
   let end = clock.monotonic_nanos() + routine.minutes as i64 * 60000000000i64;
-  return Model { ...next, travel_panel: TravelPanel { ...next.travel_panel, bedtime_sleeping: next.phone.card }, playback_tools: PlaybackTools { ...next.playback_tools, sleep_at: end, note: "Sleep sounds are playing." } };
+  Model { ...next, travel_panel: TravelPanel { ...next.travel_panel, bedtime_sleeping: next.phone.card }, playback_tools: PlaybackTools { ...next.playback_tools, sleep_at: end, note: "Sleep sounds are playing." } }
 }
 
 function finished_phone(m: Model, next: phone.State): Model {
@@ -1681,7 +1681,7 @@ function finished_phone(m: Model, next: phone.State): Model {
   if next.sleep_ended && !m.phone.sleep_ended {
     return Model { ...m, phone: next, playback_tools: PlaybackTools { ...m.playback_tools, note: "Sleep timer ended." } };
   }
-  return Model { ...m, phone: next };
+  Model { ...m, phone: next }
 }
 
 pub function playback_tick(m: Model, now: i64): Model {
@@ -1703,11 +1703,11 @@ pub function playback_tick(m: Model, now: i64): Model {
       return Model { ...m, playback_tools: PlaybackTools { ...tools, sample: true, sample_at: now } };
     }
   }
-  return m;
+  m
 }
 
 function set_saved(m: Model, saved: listening.Saved): Model {
-  return Model { ...m, playback_tools: PlaybackTools { ...m.playback_tools, saved: saved, dirty: true } };
+  Model { ...m, playback_tools: PlaybackTools { ...m.playback_tools, saved: saved, dirty: true } }
 }
 
 function queue_check(m: Model, items: listening.Item[]): Model {
@@ -1715,11 +1715,11 @@ function queue_check(m: Model, items: listening.Item[]): Model {
   if tools.trip_running {
     return m;
   }
-  return Model { ...m, playback_tools: PlaybackTools { ...tools, trip_running: true, trip: [], note: "" }, job: Some(TripCheck(m.downloads.catalog, items)) };
+  Model { ...m, playback_tools: PlaybackTools { ...tools, trip_running: true, trip: [], note: "" }, job: Some(TripCheck(m.downloads.catalog, items)) }
 }
 
 function lineup_by_name(m: Model, title: string): Option[listening.Lineup] {
-  return m.playback_tools.saved.lineups.find((item: listening.Lineup): bool => item.name == title);
+  m.playback_tools.saved.lineups.find((item: listening.Lineup): bool => item.name == title)
 }
 
 function save_lineup(m: Model, draft: TripDraft): Model {
@@ -1732,12 +1732,12 @@ function save_lineup(m: Model, draft: TripDraft): Model {
     return Model { ...m, playback_tools: PlaybackTools { ...tools, note: "A trip already uses that name." } };
   }
   let saved = listening.keep_lineup(tools.saved, draft.original, title, draft.items);
-  return Model { ...m, playback_tools: PlaybackTools { ...tools, saved: saved, draft: None, dirty: true, note: "Trip saved." } };
+  Model { ...m, playback_tools: PlaybackTools { ...tools, saved: saved, draft: None, dirty: true, note: "Trip saved." } }
 }
 
 function start_lineup(m: Model, line: listening.Lineup): Model {
   let ready = set_saved(m, listening.Saved { ...m.playback_tools.saved, queue: line.cards });
-  return play_queued(ready);
+  play_queued(ready)
 }
 
 function prime_lineup(m: Model, line: listening.Lineup): Model {
@@ -1760,13 +1760,13 @@ function prime_lineup(m: Model, line: listening.Lineup): Model {
       }
     }
   }
-  return Model { ...m, downloads: offline.repair(offline.enqueue(downloads, cards), missing) };
+  Model { ...m, downloads: offline.repair(offline.enqueue(downloads, cards), missing) }
 }
 
 function kids_mode(m: Model, saved: listening.Saved): Model {
   let audio = if listening.favourite(saved, m.phone.card) { m.phone } else { phone.stop(m.phone) };
   let ready = set_saved(m, listening.Saved { ...saved, kids: true });
-  return Model { ...ready, phone: audio, parent: closed_gate() };
+  Model { ...ready, phone: audio, parent: closed_gate() }
 }
 
 function parent_result(m: Model, key: string, accepted: bool): Model {
@@ -1783,7 +1783,7 @@ function parent_result(m: Model, key: string, accepted: bool): Model {
   let pause = attempts >= 5;
   let ready = set_saved(m, listening.Saved { ...saved, attempts: if pause { 0 } else { attempts }, retry_pin_at: if pause { clock.unix_millis() + 30000i64 } else { 0i64 } });
   let note = if pause { "Try again in 30 seconds." } else { "That PIN did not match." };
-  return Model { ...ready, parent: ParentGate { ...parent, code: "", first: "", busy: false, note: note } };
+  Model { ...ready, parent: ParentGate { ...parent, code: "", first: "", busy: false, note: note } }
 }
 
 function apply_shortcut(own m: Model, action: string): Model {
@@ -1806,11 +1806,11 @@ function apply_shortcut(own m: Model, action: string): Model {
       return start_lineup(m, line);
     }
   }
-  return m;
+  m
 }
 
 function send_transfer(m: Model, id: string, command: api.Command, to_player: bool): Model {
-  return Model { ...m, transfer_from: "", transfer_note: "Switching playback…", job: Some(TransferPlayback(m.generation, m.phone.revision, m.token, id, command, to_player)) };
+  Model { ...m, transfer_from: "", transfer_note: "Switching playback…", job: Some(TransferPlayback(m.generation, m.phone.revision, m.token, id, command, to_player)) }
 }
 
 function move_to_player(m: Model, id: string): Model {
@@ -1822,7 +1822,7 @@ function move_to_player(m: Model, id: string): Model {
   if track.chapter.len() == 0 || track.key.len() == 0 || !m.players.any((player: api.Player): bool => player.id == id && player.online) {
     return m;
   }
-  return send_transfer(m, id, api.PlayAt(phone.card, track.chapter, track.key, (phone.elapsed / 1000i64) as i32), true);
+  send_transfer(m, id, api.PlayAt(phone.card, track.chapter, track.key, (phone.elapsed / 1000i64) as i32), true)
 }
 
 function move_to_phone(m: Model): Model {
@@ -1837,14 +1837,14 @@ function move_to_phone(m: Model): Model {
   if next.phone.revision == m.phone.revision {
     return Model { ...m, transfer_note: "This title could not open on the phone." };
   }
-  return Model { ...next, transfer_from: source, transfer_revision: next.phone.revision, transfer_note: "Opening on the phone…" };
+  Model { ...next, transfer_from: source, transfer_revision: next.phone.revision, transfer_note: "Opening on the phone…" }
 }
 
 function pending_download(m: Model): Option[api.Card] {
   if !m.busy && m.token.len() > 0 && (!m.playback_tools.saved.wifi_only || m.wifi) {
     return offline.next(m.downloads);
   }
-  return None;
+  None
 }
 
 function show_settings(m: Model, player: api.Player): Model {
@@ -1852,7 +1852,7 @@ function show_settings(m: Model, player: api.Player): Model {
     return m;
   }
   let p = panel(m.config_panel.revision + 1i64);
-  return Model { ...m, config_panel: ConfigPanel { ...p, device: Some(player), working: true }, job: Some(ReadConfig(p.revision, m.token, player)) };
+  Model { ...m, config_panel: ConfigPanel { ...p, device: Some(player), working: true }, job: Some(ReadConfig(p.revision, m.token, player)) }
 }
 
 function save_settings(m: Model): Model {
@@ -1873,7 +1873,7 @@ function save_settings(m: Model): Model {
       }
     }
   }
-  return m;
+  m
 }
 
 function config_result(own m: Model, revision: i64, saved: bool, result: Result[api.PlayerConfig, api.Failure]): Model {
@@ -1903,7 +1903,7 @@ function config_result(own m: Model, revision: i64, saved: bool, result: Result[
 
 function picked_setting(m: Model, key: string, value: string): Model {
   let p = m.config_panel;
-  return Model { ...m, config_panel: ConfigPanel { ...p, picker: None, query: "", working: false, draft: p.draft.insert(key, value), note: "" } };
+  Model { ...m, config_panel: ConfigPanel { ...p, picker: None, query: "", working: false, draft: p.draft.insert(key, value), note: "" } }
 }
 
 function prepare_shortcut(m: Model, key: string, card: api.Card): Model {
@@ -1913,7 +1913,7 @@ function prepare_shortcut(m: Model, key: string, card: api.Card): Model {
   if card.indexed {
     return Model { ...m, config_panel: state };
   }
-  return Model { ...m, config_panel: state, job: Some(ReadShortcutTracks(revision, m.token, card)) };
+  Model { ...m, config_panel: state, job: Some(ReadShortcutTracks(revision, m.token, card)) }
 }
 
 function shortcut_result(own m: Model, revision: i64, result: Result[api.Card, api.Failure]): Model {
@@ -1951,7 +1951,7 @@ function back_from_picker(m: Model): Model {
     },
     _ => {}
   }
-  return Model { ...m, config_panel: ConfigPanel { ...p, picker: picker, working: false, note: "" } };
+  Model { ...m, config_panel: ConfigPanel { ...p, picker: picker, working: false, note: "" } }
 }
 
 const CONFIRM_SIGN_OUT: string = "sign-out";
@@ -1961,17 +1961,17 @@ const CONFIRM_SIGN_OUT: string = "sign-out";
 const VOLUME_WAIT_NS: i64 = 400000000i64;
 
 function remove_key(id: string): string {
-  return "download:" + id;
+  "download:" + id
 }
 
 // The brightness setting `from` after `step` steps down to DIM_TARGET.
 function dim_level(from: string, step: i32): string {
-  return settings.dimmed(from, step, DIM_TARGET);
+  settings.dimmed(from, step, DIM_TARGET)
 }
 
 // The percent that the night display of the player has now, for the person.
 function dim_percent(d: Dimming): string {
-  return dim_level(d.night, d.sent);
+  dim_level(d.night, d.sent)
 }
 
 // The milliseconds to the next step of the display that goes dim at the
@@ -1984,7 +1984,7 @@ function dim_wait(m: Model, now: i64): i32 {
     return -1;
   }
   let due = d.started + (d.sent + 1) as i64 * DIM_NS / (d.steps as i64);
-  return (((due - now) / 1000000i64) as i32).max(0);
+  (((due - now) / 1000000i64) as i32).max(0)
 }
 
 // Sends the brightness of the step that is due at the time `now`.
@@ -2005,7 +2005,7 @@ pub function dim_step(own m: Model, now: i64): Model {
   if edits.len() == 0 {
     return Model { ...m, dimming: Some(Dimming { ...d, sent: step }) };
   }
-  return Model { ...m, dimming: Some(Dimming { ...d, working: true }), job: Some(WriteDim(m.dim_revision, m.token, d.player, config, edits)) };
+  Model { ...m, dimming: Some(Dimming { ...d, working: true }), job: Some(WriteDim(m.dim_revision, m.token, d.player, config, edits)) }
 }
 
 // Starts to make the night display of the selected player dim, or stops and puts
@@ -2032,11 +2032,11 @@ function toggle_dim(own m: Model): Model {
   }
   let revision = m.dim_revision + 1i64;
   let waiting = Dimming { player: player, config: None, night: "", started: 0i64, steps: 0, sent: 0, working: true };
-  return Model { ...m, dimming: Some(waiting), dim_revision: revision, job: Some(ReadDim(revision, m.token, player)) };
+  Model { ...m, dimming: Some(waiting), dim_revision: revision, job: Some(ReadDim(revision, m.token, player)) }
 }
 
 function dim_failed(own m: Model, err: api.Failure): Model {
-  return Model { ...m, dimming: None, dim_revision: m.dim_revision + 1i64, note: err.message, fault: err.message };
+  Model { ...m, dimming: None, dim_revision: m.dim_revision + 1i64, note: err.message, fault: err.message }
 }
 
 function dim_loaded(own m: Model, revision: i64, result: Result[api.PlayerConfig, api.Failure]): Model {
@@ -2080,7 +2080,7 @@ function dim_saved(own m: Model, revision: i64, result: Result[api.PlayerConfig,
 }
 
 function switch_tab(m: Model, tab: i32, history: i32[]): Model {
-  return Model { ...m, tab: tab, tab_history: history, confirm: "", shelf: Shelf { ...m.shelf, first_art: 0, last_art: 0 } };
+  Model { ...m, tab: tab, tab_history: history, confirm: "", shelf: Shelf { ...m.shelf, first_art: 0, last_art: 0 } }
 }
 
 function select_tab(m: Model, tab: i32): Model {
@@ -2088,7 +2088,7 @@ function select_tab(m: Model, tab: i32): Model {
     return m;
   }
   let history = m.tab_history.filter((item: i32): bool => item != tab).append(m.tab);
-  return switch_tab(m, tab, history);
+  switch_tab(m, tab, history)
 }
 
 function library_request(m: Model, msg: Msg): Model {
@@ -2200,31 +2200,31 @@ function travel_request(m: Model, msg: Msg): Model {
 }
 
 function travel_note(m: Model, text: string): Model {
-  return Model { ...m, playback_tools: PlaybackTools { ...m.playback_tools, note: text } };
+  Model { ...m, playback_tools: PlaybackTools { ...m.playback_tools, note: text } }
 }
 
 function downloaded_items(m: Model): listening.Item[] {
-  return m.downloads.catalog.entries.filter((entry: offline.Entry): bool => entry.ready).map((entry: offline.Entry): listening.Item => listening.Item { id: entry.id, title: entry.title });
+  m.downloads.catalog.entries.filter((entry: offline.Entry): bool => entry.ready).map((entry: offline.Entry): listening.Item => listening.Item { id: entry.id, title: entry.title })
 }
 
 function scan_finished(m: Model): Model {
   let tool = m.tools_page;
   let action = if tool.scanning { Some(panel_tools.ScanStop) } else { None };
-  return tools_update(m, panel_tools.State { ...tool, scanning: false, action: action });
+  tools_update(m, panel_tools.State { ...tool, scanning: false, action: action })
 }
 
 function save_tag(m: Model, uid: string, card: listening.Item, routine: bool): Model {
   let s = m.playback_tools.saved;
   let rest = s.tags.filter((link: listening.TagLink): bool => link.uid != uid);
   let link = listening.TagLink { uid: uid, card: card, routine: routine, profile: s.profile };
-  return set_saved(m, listening.Saved { ...s, tags: rest.append(link) });
+  set_saved(m, listening.Saved { ...s, tags: rest.append(link) })
 }
 
 function tag_playback(m: Model, id: string): Model {
   if offline.saved(m.downloads, id).is_none() {
     return travel_note(m, "Save this card offline before you use tap to play.");
   }
-  return stream_card(phone_target(m), id, "", "");
+  stream_card(phone_target(m), id, "", "")
 }
 
 function physical_tag(own m: Model, payload: string): Model {
@@ -2262,17 +2262,17 @@ function physical_tag(own m: Model, payload: string): Model {
     return travel_note(scan_finished(m), "This sticker is not linked. Select a card or routine first.");
   }
   let next = Model { ...m, travel_panel: TravelPanel { ...panel, scan_uid: if panel.tap_to_play { uid } else { "" } } };
-  return scan_card(next, address);
+  scan_card(next, address)
 }
 
 function edit_routine(m: Model, routine: listening.Routine): Model {
   let s = m.playback_tools.saved;
   let rest = s.routines.filter((item: listening.Routine): bool => item.profile != routine.profile);
-  return set_saved(m, listening.Saved { ...s, routines: rest.append(routine) });
+  set_saved(m, listening.Saved { ...s, routines: rest.append(routine) })
 }
 
 function view_chapters(m: Model, id: string): Model {
-  return Model { ...m, travel_panel: TravelPanel { ...m.travel_panel, page: Some(ChapterDownloads), card: id } };
+  Model { ...m, travel_panel: TravelPanel { ...m.travel_panel, page: Some(ChapterDownloads), card: id } }
 }
 
 function update_travel(own m: Model, msg: Msg): Model {
@@ -2505,7 +2505,7 @@ function audio_editor_update(own m: Model, msg: Msg): Model {
     },
     _ => {}
   }
-  return m;
+  m
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
@@ -3527,7 +3527,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
   let Some(job) = m.job else {
     return [];
   };
-  return [worker.spawn((): Msg => {
+  [worker.spawn((): Msg => {
     match job {
       Find(work) => {
         return SearchChunk(work.serial, work.first + work.cards.len(), search_part(work));
@@ -3619,7 +3619,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         return PlaybackMoved(generation, revision, player, to_player, api.send_command(token, player, command));
       }
     }
-  })];
+  })]
 }
 
 function save_listening(m: Model, output: phone.Output, store: (listening.Saved) => bool, force: bool): Model {
@@ -3654,7 +3654,7 @@ function save_listening(m: Model, output: phone.Output, store: (listening.Saved)
     let note = if state.bookmark_now { "Bookmark saved." } else { state.note };
     state = PlaybackTools { ...state, dirty: false, note: note };
   }
-  return Model { ...m, playback_tools: PlaybackTools { ...state, sample: false, bookmark_now: false } };
+  Model { ...m, playback_tools: PlaybackTools { ...state, sample: false, bookmark_now: false } }
 }
 
 function effects(m: Model, open_browser: (string) => bool, decode: (u8[], i32) => Option[draw.Image], persist: (Option[api.Session]) => bool, output: phone.Output, disk: offline.Output, store: (listening.Saved) => bool): Model {
@@ -3732,34 +3732,34 @@ function effects(m: Model, open_browser: (string) => bool, decode: (u8[], i32) =
 }
 
 function ready_downloads(s: offline.State): i32 {
-  return s.catalog.entries.filter((entry: offline.Entry): bool => entry.ready).len();
+  s.catalog.entries.filter((entry: offline.Entry): bool => entry.ready).len()
 }
 
 // A note of the app. A note that tells of a fault has the color of an
 // error.
 function notice(m: Model, note: string): ui.El[Msg] {
-  return ui.text[Msg](note).colored(if note == m.fault { ui.Error } else { ui.Muted });
+  ui.text[Msg](note).colored(if note == m.fault { ui.Error } else { ui.Muted })
 }
 
 // Buttons side by side. The buttons that do not fit go on the next line.
 function actions_row(buttons: ui.El[Msg][]): ui.El[Msg] {
-  return ui.row(buttons).spaced(4.0).aligned(ui.Center).wrapped().wide();
+  ui.row(buttons).spaced(4.0).aligned(ui.Center).wrapped().wide()
 }
 
 function heading(title: string): ui.El[Msg] {
-  return look_ui.heading(title);
+  look_ui.heading(title)
 }
 
 // The bar at the top of a tab, with the name of the tab.
 function title_bar(title: string, actions: ui.El[Msg][]): ui.El[Msg] {
-  return ui.row([look_ui.title[Msg](title, 21.0, 165.0)].concat(actions)).aligned(ui.Center).spaced(4.0).height(56.0).wide();
+  ui.row([look_ui.title[Msg](title, 21.0, 165.0)].concat(actions)).aligned(ui.Center).spaced(4.0).height(56.0).wide()
 }
 
 // The bar at the top of a screen that a back arrow leaves.
 function back_bar(title: string, back: Msg, actions: ui.El[Msg][]): ui.El[Msg] {
   let room = if actions.len() > 0 { 150.0 } else { 270.0 };
   let arrow: ui.El[Msg] = ui.tinted("back", ui.Ink, icons.back).mirrored(icons.forward).width(48.0).height(48.0).on_tap(back).described("Back");
-  return ui.row([arrow, look_ui.title[Msg](title, 21.0, room)].concat(actions)).aligned(ui.Center).spaced(4.0).padding_xy(4.0, 0.0).height(64.0).wide();
+  ui.row([arrow, look_ui.title[Msg](title, 21.0, room)].concat(actions)).aligned(ui.Center).spaced(4.0).padding_xy(4.0, 0.0).height(64.0).wide()
 }
 
 // A screen over the tabs: a bar with a back arrow, then `rows`. The rows
@@ -3773,15 +3773,15 @@ function page(title: string, back: Msg, actions: ui.El[Msg][], rows: ui.El[Msg][
   if actions.len() > 0 {
     bar = ui.row([bar, ui.box[Msg]().width(8.0)]).wide();
   }
-  return ui.column([bar, body]).wide().tall();
+  ui.column([bar, body]).wide().tall()
 }
 
 function sign_out_label(m: Model): string {
-  return if m.confirm == CONFIRM_SIGN_OUT { "Confirm sign out" } else { "Sign out" };
+  if m.confirm == CONFIRM_SIGN_OUT { "Confirm sign out" } else { "Sign out" }
 }
 
 function remove_label(m: Model, id: string, label: string): string {
-  return if m.confirm == remove_key(id) { "Confirm removal" } else { label };
+  if m.confirm == remove_key(id) { "Confirm removal" } else { label }
 }
 
 function sign_in(m: Model): ui.El[Msg] {
@@ -3808,7 +3808,7 @@ function sign_in(m: Model): ui.El[Msg] {
   if m.note.len() > 0 {
     items = items.append(notice(m, m.note));
   }
-  return ui.card(items).spaced(14.0).wide();
+  ui.card(items).spaced(14.0).wide()
 }
 
 function player_row(player: api.Player, active: bool): ui.El[Msg] {
@@ -3828,7 +3828,7 @@ function player_row(player: api.Player, active: bool): ui.El[Msg] {
   if active {
     row = row.border(ui.Primary, 1.0);
   }
-  return ui.column([row]).padding_xy(0.0, 4.0).wide();
+  ui.column([row]).padding_xy(0.0, 4.0).wide()
 }
 
 function playing_info(m: Model): ui.El[Msg][] {
@@ -3863,7 +3863,7 @@ function playing_info(m: Model): ui.El[Msg][] {
   if address.len() > 0 {
     return [ui.row([art(m.shelf, address, 52.0), details]).aligned(ui.Center).spaced(12.0)];
   }
-  return [details];
+  [details]
 }
 
 // What the selected player plays, with its controls, below the list of
@@ -3887,7 +3887,7 @@ function dim_control(m: Model): ui.El[Msg][] {
   if d.config.is_some() {
     state = if d.sent >= d.steps { "Night display at " + dim_percent(d) + "%. Clear the box to restore it." } else { "Night display at " + dim_percent(d) + "%, going to " + DIM_TARGET.to_string() + "%" };
   }
-  return [ui.labelled_checkbox(true, "Dim night display to 5% over 2 minutes", ToggleDim), ui.text[Msg](state).colored(ui.Muted)];
+  [ui.labelled_checkbox(true, "Dim night display to 5% over 2 minutes", ToggleDim), ui.text[Msg](state).colored(ui.Muted)]
 }
 
 function player_controls(m: Model): ui.El[Msg][] {
@@ -3906,7 +3906,7 @@ function player_controls(m: Model): ui.El[Msg][] {
     buttons = buttons.append(ui.text_button("Stop", Control(api.Stop)));
   }
   buttons = buttons.append(ui.outlined_button("Now playing", OpenNowPlaying));
-  return [ui.card(playing_info(m).append(actions_row(buttons)).concat(dim_control(m))).spaced(8.0).wide()];
+  [ui.card(playing_info(m).append(actions_row(buttons)).concat(dim_control(m))).spaced(8.0).wide()]
 }
 
 function player_list(m: Model): ui.El[Msg] {
@@ -3927,7 +3927,7 @@ function player_list(m: Model): ui.El[Msg] {
   } else if m.library_loaded {
     picker = ui.text[Msg]("No players linked to this account.").colored(ui.Muted);
   }
-  return ui.column([handset, picker].concat(player_controls(m))).spaced(10.0).wide().tall();
+  ui.column([handset, picker].concat(player_controls(m))).spaced(10.0).wide().tall()
 }
 
 function settings_card_picker(m: Model, heading: string): ui.El[Msg] {
@@ -3938,10 +3938,10 @@ function settings_card_picker(m: Model, heading: string): ui.El[Msg] {
     ui.field[Msg]("settings-card-search", query, "Search your library").on_edit((text: string): Msg => FilterSettingCards(text)),
     ui.list("settings-cards:" + heading + ":" + query, cards.len(), 60.0, (at: i32): ui.El[Msg] => {
       let card = cards[at];
-      return ui.row([ui.text[Msg](card.title).clamped(2).wide()]).padding_xy(12.0, 8.0).wide().on_tap(PickSettingCard(card.id)).described(card.title);
+      ui.row([ui.text[Msg](card.title).clamped(2).wide()]).padding_xy(12.0, 8.0).wide().on_tap(PickSettingCard(card.id)).described(card.title)
     }),
   ];
-  return page(heading, BackToSettings, [], inputs, "");
+  page(heading, BackToSettings, [], inputs, "")
 }
 
 function setting_choices(m: Model, key: string): ui.El[Msg] {
@@ -3959,7 +3959,7 @@ function setting_choices(m: Model, key: string): ui.El[Msg] {
   if settings.is_shortcut(key) {
     rows = rows.append(ui.outlined_button("Choose from library", ChooseShortcutLibrary));
   }
-  return page(settings.label(key), BackToSettings, [], rows, "setting-choices:" + key);
+  page(settings.label(key), BackToSettings, [], rows, "setting-choices:" + key)
 }
 
 function shortcut_tracks(m: Model, id: string): ui.El[Msg] {
@@ -3984,7 +3984,7 @@ function shortcut_tracks(m: Model, id: string): ui.El[Msg] {
         if track.chapter.len() > 0 && track.chapter != track.title {
           labels = labels.append(ui.text[Msg](track.chapter).clamped(1).colored(ui.Muted));
         }
-        return ui.column(labels).padding_xy(12.0, 6.0).wide().on_tap(PickShortcutTrack(i)).described(track.title);
+        ui.column(labels).padding_xy(12.0, 6.0).wide().on_tap(PickShortcutTrack(i)).described(track.title)
       }));
     } else if p.working {
       rows = rows.append(ui.text[Msg]("Loading tracks…").colored(ui.Muted));
@@ -3994,7 +3994,7 @@ function shortcut_tracks(m: Model, id: string): ui.El[Msg] {
       rows = rows.append(ui.text[Msg]("Yoto did not provide tracks for a shortcut on this card.").colored(ui.Muted));
     }
   }
-  return page("Shortcut start", BackToSettings, [], rows, "");
+  page("Shortcut start", BackToSettings, [], rows, "")
 }
 
 function alarm_card_title(m: Model, id: string): string {
@@ -4003,7 +4003,7 @@ function alarm_card_title(m: Model, id: string): string {
       return card.title;
     }
   }
-  return id;
+  id
 }
 
 function alarm_controls(m: Model, config: api.PlayerConfig): ui.El[Msg][] {
@@ -4041,7 +4041,7 @@ function alarm_controls(m: Model, config: api.PlayerConfig): ui.El[Msg][] {
       actions_row([ui.outlined_button(choose, ChooseAlarmCard), ui.button("Add alarm", EditAlarm(settings.Add))]),
     ]);
   }
-  return [ui.card(rows).spaced(8.0).wide()];
+  [ui.card(rows).spaced(8.0).wide()]
 }
 
 function settings_panel(m: Model, player: api.Player, screen: ui.Screen): ui.El[Msg] {
@@ -4096,7 +4096,7 @@ function settings_panel(m: Model, player: api.Player, screen: ui.Screen): ui.El[
   } else if !p.working && !m.busy {
     items = items.append(ui.text_button("Reload settings", OpenSettings(player)));
   }
-  return page(player.name + " settings", CloseSettings, actions, items, "");
+  page(player.name + " settings", CloseSettings, actions, items, "")
 }
 
 function phone_controls(m: Model): ui.El[Msg][] {
@@ -4127,7 +4127,7 @@ function phone_controls(m: Model): ui.El[Msg][] {
     target_button(m),
   ]).wide();
   let leading = if address.len() > 0 { [art(m.shelf, address, 44.0).on_tap(OpenNowPlaying).described("Artwork for " + title), link] } else { [link] };
-  return [ui.row(leading.concat(buttons)).aligned(ui.Center).spaced(6.0)];
+  [ui.row(leading.concat(buttons)).aligned(ui.Center).spaced(6.0)]
 }
 
 function playback_bar(m: Model): ui.El[Msg][] {
@@ -4143,15 +4143,15 @@ function playback_bar(m: Model): ui.El[Msg][] {
   let paused = state.state == "paused";
   let label = if state.track.len() > 0 { state.track } else { state.chapter };
   let title = if label.len() > 0 { label } else { if paused { "Paused" } else { "Playing" } };
-  return [ui.card([ui.row([
+  [ui.card([ui.row([
     ui.column([ui.text[Msg](title).wide().clamped(2).on_tap(OpenNowPlaying).described("Open now playing"), target_button(m)]).wide(),
     ui.outlined_button(if paused { "Resume" } else { "Pause" }, Control(if paused { api.Resume } else { api.Pause })),
-  ]).spaced(8.0).aligned(ui.Center)]).wide()];
+  ]).spaced(8.0).aligned(ui.Center)]).wide()]
 }
 
 function playback_time(ms: i64): string {
   let seconds = (ms / 1000i64).max(0i64);
-  return (seconds / 60i64).to_string() + ":" + (seconds % 60i64).to_string().pad_start(2, '0');
+  (seconds / 60i64).to_string() + ":" + (seconds % 60i64).to_string().pad_start(2, '0')
 }
 
 function phone_now_playing(m: Model, screen: ui.Screen): ui.El[Msg][] {
@@ -4213,7 +4213,7 @@ function phone_now_playing(m: Model, screen: ui.Screen): ui.El[Msg][] {
   rows = rows.append(actions_row(more));
   let index = [75, 100, 125, 150, 200].position((rate: i32): bool => rate == s.rate).unwrap_or(1);
   rows = rows.append(ui.text[Msg]("Playback speed").colored(ui.Muted));
-  return rows.append(ui.tabs(["0.75×", "1×", "1.25×", "1.5×", "2×"], index, (i: i32): Msg => PhoneRate([75, 100, 125, 150, 200][i])));
+  rows.append(ui.tabs(["0.75×", "1×", "1.25×", "1.5×", "2×"], index, (i: i32): Msg => PhoneRate([75, 100, 125, 150, 200][i])))
 }
 
 function device_transport(m: Model, state: player_status.Playback, play: ui.El[Msg]): ui.El[Msg][] {
@@ -4236,11 +4236,11 @@ function device_transport(m: Model, state: player_status.Playback, play: ui.El[M
       tracks = tracks.append(ui.text_button("Next", Control(api.PlayTrack(state.card, next.chapter_key, next.track_key))));
     }
   }
-  return [
+  [
     ui.text[Msg](playback_time(state.position as i64 * 1000i64) + " / " + playback_time(state.duration as i64 * 1000i64)).colored(ui.Muted),
     ui.row(tracks).spaced(6.0).centered().wide(),
     ui.row([ui.text_button("Back 15 s", Control(rewind)), ui.text_button("Forward 30 s", Control(forward))]).spaced(6.0).centered().wide(),
-  ];
+  ]
 }
 
 function device_controls(m: Model): ui.El[Msg][] {
@@ -4294,7 +4294,7 @@ function device_controls(m: Model): ui.El[Msg][] {
   if can_control(m) {
     rows = rows.append(ui.text_button("Refresh player status", OpenNowPlaying));
   }
-  return rows;
+  rows
 }
 
 function now_playing_screen(m: Model, screen: ui.Screen): ui.El[Msg] {
@@ -4304,25 +4304,25 @@ function now_playing_screen(m: Model, screen: ui.Screen): ui.El[Msg] {
   if m.transfer_note.len() > 0 {
     rows = rows.append(notice(m, m.transfer_note));
   }
-  return page(heading, CloseNowPlaying, [], rows.concat(controls), "now-playing");
+  page(heading, CloseNowPlaying, [], rows.concat(controls), "now-playing")
 }
 
 function art(shelf: Shelf, address: string, size: f64): ui.El[Msg] {
   if let Some(Some(image)) = shelf.covers.get(address) {
     return ui.picture(address, image.image).width(size).height(size).rounded(8.0);
   }
-  return ui.box[Msg]().width(size).height(size).rounded(8.0).background(ui.Track);
+  ui.box[Msg]().width(size).height(size).rounded(8.0).background(ui.Track)
 }
 
 function play_button(title: string, command: api.Command): ui.El[Msg] {
-  return ui.text_button("Play", Control(command)).described("Play " + title);
+  ui.text_button("Play", Control(command)).described("Play " + title)
 }
 
 function poster_columns(m: Model, screen: ui.Screen): i32 {
   if m.playback_tools.saved.compact && screen.font < 1.4 {
     return (((screen.width() - 32.0) / 104.0) as i32).max(3).min(7);
   }
-  return (((screen.width() - 32.0) / (170.0 * screen.font.max(1.0))) as i32).max(2).min(6);
+  (((screen.width() - 32.0) / (170.0 * screen.font.max(1.0))) as i32).max(2).min(6)
 }
 
 function grid_rows(shelf: Shelf, cols: i32): i32 {
@@ -4333,7 +4333,7 @@ function grid_rows(shelf: Shelf, cols: i32): i32 {
   for items in shelf.sections {
     count += (items + cols - 1) / cols;
   }
-  return count;
+  count
 }
 
 function row_hits(shelf: Shelf, row: i32, cols: i32): (i32, i32, string) {
@@ -4353,7 +4353,7 @@ function row_hits(shelf: Shelf, row: i32, cols: i32): (i32, i32, string) {
     current -= rows;
     start += count;
   }
-  return (start, start, "");
+  (start, start, "")
 }
 
 function poster(m: Model, hit: search.Hit, size: f64, caption_height: f64): ui.El[Msg] {
@@ -4426,7 +4426,7 @@ function poster(m: Model, hit: search.Hit, size: f64, caption_height: f64): ui.E
   if actions.len() > 0 {
     items = items.append(ui.row(actions).aligned(ui.Center).spaced(2.0).wide());
   }
-  return ui.column(items).width(size).background(ui.Surface).rounded(10.0);
+  ui.column(items).width(size).background(ui.Surface).rounded(10.0)
 }
 
 function poster_grid(m: Model, screen: ui.Screen, before: ui.El[Msg], pinned: ui.El[Msg], after: ui.El[Msg]): ui.El[Msg] {
@@ -4438,7 +4438,7 @@ function poster_grid(m: Model, screen: ui.Screen, before: ui.El[Msg], pinned: ui
   let actions = if can_control(m) || m.downloads.catalog.dir.len() > 0 { 48.0 * screen.font.max(1.0) } else { 0.0 };
   let searching = m.shelf.sections.len() > 0;
   let heading = if searching { 30.0 * screen.font.max(1.0) } else { 0.0 };
-  return ui.list(grid_name(m.shelf), grid_rows(m.shelf, cols), size + caption + actions + gap + heading, (i: i32): ui.El[Msg] => {
+  ui.list(grid_name(m.shelf), grid_rows(m.shelf, cols), size + caption + actions + gap + heading, (i: i32): ui.El[Msg] => {
     let (first, last, label) = row_hits(m.shelf, i, cols);
     let tiles: ui.El[Msg][] = [];
     for j in first..last {
@@ -4448,15 +4448,15 @@ function poster_grid(m: Model, screen: ui.Screen, before: ui.El[Msg], pinned: ui
     if label.len() > 0 {
       return ui.column([ui.text[Msg](label).sized(17.0).weighted(700).height(heading).clamped(1), row]).wide();
     }
-    return row;
-  }).sticky_header(before, pinned, after, m.shelf.pinned);
+    row
+  }).sticky_header(before, pinned, after, m.shelf.pinned)
 }
 
 function track_command(id: string, track: api.Track): Option[api.Command] {
   if track.chapter_key.len() > 0 {
     return Some(api.PlayTrack(id, track.chapter_key, track.track_key));
   }
-  return None;
+  None
 }
 
 function track_row(shelf: Shelf, card: api.Card, track: api.Track, ready: bool): ui.El[Msg] {
@@ -4466,7 +4466,7 @@ function track_row(shelf: Shelf, card: api.Card, track: api.Track, ready: bool):
       items = items.append(play_button(track.title, command));
     }
   }
-  return ui.row(items).padding_xy(8.0, 2.0).aligned(ui.Center).spaced(10.0);
+  ui.row(items).padding_xy(8.0, 2.0).aligned(ui.Center).spaced(10.0)
 }
 
 function card_details(m: Model, card: api.Card, screen: ui.Screen): ui.El[Msg] {
@@ -4513,7 +4513,7 @@ function card_details(m: Model, card: api.Card, screen: ui.Screen): ui.El[Msg] {
   let id = card.id;
   let shelf = m.shelf;
   let list = ui.list("tracks:" + id, tracks.len(), 56.0, (i: i32): ui.El[Msg] => track_row(shelf, card, tracks[i], ready));
-  return ui.column(items.append(list)).spaced(8.0).wide().tall();
+  ui.column(items.append(list)).spaced(8.0).wide().tall()
 }
 
 function download_row(m: Model, entry: offline.Entry): ui.El[Msg] {
@@ -4526,7 +4526,7 @@ function download_row(m: Model, entry: offline.Entry): ui.El[Msg] {
   }
   let title = ui.column(label).wide().on_tap(OpenDownload(entry.id)).described("Tracks for " + entry.title);
   let play = ui.text_button("Play", ResumeCard(entry.id)).described("Play " + entry.title);
-  return ui.column([ui.card([ui.row([title, play]).aligned(ui.Center).spaced(8.0)]).wide()]).padding_xy(0.0, 4.0).wide();
+  ui.column([ui.card([ui.row([title, play]).aligned(ui.Center).spaced(8.0)]).wide()]).padding_xy(0.0, 4.0).wide()
 }
 
 function batch_downloads(m: Model): ui.El[Msg] {
@@ -4554,9 +4554,9 @@ function batch_downloads(m: Model): ui.El[Msg] {
   let rows = ui.list("download-selection", cards.len(), 52.0, (at: i32): ui.El[Msg] => {
     let card = cards[at];
     let selected = m.trip_cards.get(card.id).unwrap_or(false);
-    return ui.row([ui.checkbox(selected, card.title, PickDownload(card.id)), ui.text[Msg](card.title).clamped(2).wide().on_tap(PickDownload(card.id))]).aligned(ui.Center);
+    ui.row([ui.checkbox(selected, card.title, PickDownload(card.id)), ui.text[Msg](card.title).clamped(2).wide().on_tap(PickDownload(card.id))]).aligned(ui.Center)
   });
-  return ui.column(intro.append(rows)).spaced(8.0).wide().tall();
+  ui.column(intro.append(rows)).spaced(8.0).wide().tall()
 }
 
 function download_controls(m: Model): ui.El[Msg][] {
@@ -4576,12 +4576,12 @@ function download_controls(m: Model): ui.El[Msg][] {
       ui.text_button(remove_label(m, item.id, "Remove"), RemoveDownload(item.id)).described("Remove " + item.title + " from downloads"),
     ]).aligned(ui.Center));
   }
-  return rows;
+  rows
 }
 
 function pending_downloads(m: Model): ui.El[Msg] {
   let queue = m.downloads.queue;
-  return ui.list("download-queue", queue.len(), 60.0, (i: i32): ui.El[Msg] => {
+  ui.list("download-queue", queue.len(), 60.0, (i: i32): ui.El[Msg] => {
     let item = queue[i];
     let actions = [
       ui.text[Msg](item.title).clamped(2).wide(),
@@ -4590,8 +4590,8 @@ function pending_downloads(m: Model): ui.El[Msg] {
     if i > 0 {
       actions = actions.append(ui.text_button("Move first", FirstDownload(item.id)).described("Move " + item.title + " to the front of the downloads"));
     }
-    return ui.row(actions).aligned(ui.Center).wide();
-  });
+    ui.row(actions).aligned(ui.Center).wide()
+  })
 }
 
 function download_list(m: Model): ui.El[Msg] {
@@ -4613,7 +4613,7 @@ function download_list(m: Model): ui.El[Msg] {
       let track = entry.tracks[at];
       let address = keyed_art(m, entry.id, track.chapter, track.key, track.art);
       let play = ui.text_button("Play", PlayDownload(entry.id, at)).described("Play " + track.title);
-      return ui.row([art(m.shelf, address, 44.0), ui.text[Msg](track.title).clamped(2).wide(), play]).aligned(ui.Center).spaced(10.0);
+      ui.row([art(m.shelf, address, 44.0), ui.text[Msg](track.title).clamped(2).wide(), play]).aligned(ui.Center).spaced(10.0)
     });
     return ui.column([title, tools].concat(fields).append(tracks)).spaced(8.0).wide().tall();
   }
@@ -4656,7 +4656,7 @@ function download_list(m: Model): ui.El[Msg] {
   if entries.len() > 0 {
     fields = fields.append(ui.list("downloads", entries.len(), 110.0, (at: i32): ui.El[Msg] => download_row(m, entries[at])));
   }
-  return ui.column(fields).spaced(8.0).wide().tall();
+  ui.column(fields).spaced(8.0).wide().tall()
 }
 
 function playback_queue(m: Model): ui.El[Msg] {
@@ -4738,12 +4738,12 @@ function playback_queue(m: Model): ui.El[Msg] {
     }
     rows = rows.append(ui.row([ui.text[Msg](item.title).wide().clamped(2), ui.text[Msg](status).colored(ui.Muted).clamped(2)]).aligned(ui.Center).spaced(8.0));
   }
-  return ui.column(rows).spaced(10.0).wide().tall().scroll("playback-queue");
+  ui.column(rows).spaced(10.0).wide().tall().scroll("playback-queue")
 }
 
 function menu_row(label: string, detail: string, message: Msg): ui.El[Msg] {
   let texts = ui.column([ui.text[Msg](label).sized(16.0).weighted(500), ui.text[Msg](detail).colored(ui.Muted)]).spaced(2.0).wide();
-  return ui.row([texts]).aligned(ui.Center).padding_xy(4.0, 10.0).wide().on_tap(message).described(label);
+  ui.row([texts]).aligned(ui.Center).padding_xy(4.0, 10.0).wide().on_tap(message).described(label)
 }
 
 // The tab More: each tool of the app, and the account.
@@ -4771,7 +4771,7 @@ function more_view(m: Model): ui.El[Msg] {
       menu_row(sign_out_label(m), "Remove this account from the phone", SignOut),
     ]);
   }
-  return ui.column(rows).spaced(4.0).wide().tall().scroll("more");
+  ui.column(rows).spaced(4.0).wide().tall().scroll("more")
 }
 
 function library_status(m: Model, has_matches: bool): string {
@@ -4792,16 +4792,16 @@ function library_status(m: Model, has_matches: bool): string {
   if ready < total && !has_matches {
     return "Track information is unavailable for " + (total - ready).to_string() + " titles.";
   }
-  return "";
+  ""
 }
 
 function menu_icon(color: i32): (draw.Frame, i32, i32, i32, i32) => () {
-  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
+  (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): () => {
     let gap = h / 7;
     for i in -1..2 {
       f.disc(x + w / 2, y + h / 2 + i * gap, (w / 23).max(1), color);
     }
-  };
+  }
 }
 
 function collection_chip(label: string, selected: bool, message: Msg): ui.El[Msg] {
@@ -4811,13 +4811,13 @@ function collection_chip(label: string, selected: bool, message: Msg): ui.El[Msg
   if selected {
     return chip.background(ui.Primary);
   }
-  return chip.border(ui.Outline, 1.0);
+  chip.border(ui.Outline, 1.0)
 }
 
 function collection_filters(shelf: Shelf): ui.El[Msg] {
   let choices = [("All", 0), ("My Cards", 1), ("Playlists", 2), ("Club Collection", search.CLUB), ("Sleep Sounds", search.SLEEP), ("Podcasts", 3), ("Radio", 4)];
   let chips = choices.map((choice: (string, i32)): ui.El[Msg] => collection_chip(choice.0, shelf.filter == choice.1, Filter(choice.1)));
-  return ui.row(chips).spaced(8.0).wide().scroll("library-collections");
+  ui.row(chips).spaced(8.0).wide().scroll("library-collections")
 }
 
 function group_filters(shelf: Shelf, online: bool): ui.El[Msg][] {
@@ -4841,7 +4841,7 @@ function group_filters(shelf: Shelf, online: bool): ui.El[Msg][] {
   } else if shelf.groups_note.len() == 0 {
     items = items.append(ui.text("No family groups.").colored(ui.Muted));
   }
-  return items;
+  items
 }
 
 function target_button(m: Model): ui.El[Msg] {
@@ -4852,7 +4852,7 @@ function target_button(m: Model): ui.El[Msg] {
   if let Some(player) = selected(m) {
     target = if player.online { "On " + player.name } else { player.name + " is offline." };
   }
-  return ui.text_button(target, PlaybackTarget).described("Playback device · " + target);
+  ui.text_button(target, PlaybackTarget).described("Playback device · " + target)
 }
 
 function library_filters(m: Model): ui.El[Msg] {
@@ -4866,7 +4866,7 @@ function library_filters(m: Model): ui.El[Msg] {
     ]),
     ui.labelled_checkbox(shelf.downloaded_only, "Downloaded only", DownloadedOnly),
   ];
-  return ui.card(rows.concat(group_filters(shelf, m.token.len() > 0)).concat(personal_filters(m))).spaced(4.0).wide();
+  ui.card(rows.concat(group_filters(shelf, m.token.len() > 0)).concat(personal_filters(m))).spaced(4.0).wide()
 }
 
 function library_controls(m: Model): ui.El[Msg] {
@@ -4891,7 +4891,7 @@ function library_controls(m: Model): ui.El[Msg] {
     let hint = if shelf.downloaded_only { "No downloaded cards in this view." } else if searching { if shelf.search_due > 0i64 { "Searching…" } else { "No matches in the current index." } } else { "No titles in this view." };
     fields = fields.append(ui.text(hint).colored(ui.Muted));
   }
-  return ui.column(fields).spaced(8.0).padding_xy(0.0, 8.0).wide();
+  ui.column(fields).spaced(8.0).padding_xy(0.0, 8.0).wide()
 }
 
 function personal_filters(m: Model): ui.El[Msg][] {
@@ -4910,7 +4910,7 @@ function personal_filters(m: Model): ui.El[Msg][] {
     }
     rows = rows.append(ui.row(chips).spaced(8.0).wide().scroll("personal-collections"));
   }
-  return rows;
+  rows
 }
 
 function card_list(m: Model, screen: ui.Screen): ui.El[Msg] {
@@ -4924,7 +4924,7 @@ function card_list(m: Model, screen: ui.Screen): ui.El[Msg] {
   let field = ui.field[Msg]("library-search", m.shelf.query, "Search library").rounded(12.0).on_edit((text: string): Msg => Search(text));
   let filters = ui.text_button(if m.shelf.filters_open { "Hide filters" } else { "Filters" }, ToggleFilters);
   let pinned = ui.row([field, filters]).aligned(ui.Center).spaced(4.0).padding_xy(0.0, 4.0).background(ui.Background).wide();
-  return poster_grid(m, screen, before, pinned, library_controls(m));
+  poster_grid(m, screen, before, pinned, library_controls(m))
 }
 
 function group_editor(m: Model, edit: GroupEdit): ui.El[Msg] {
@@ -4956,9 +4956,9 @@ function group_editor(m: Model, edit: GroupEdit): ui.El[Msg] {
   let list = ui.list("group-editor:" + query, cards.len(), 56.0, (i: i32): ui.El[Msg] => {
     let card = cards[i];
     let tap = GroupMember(card.id);
-    return ui.row([ui.checkbox(edit.members.contains(card.id), card.title, tap), ui.text[Msg](card.title).wide().clamped(2).on_tap(tap)]).aligned(ui.Center);
+    ui.row([ui.checkbox(edit.members.contains(card.id), card.title, tap), ui.text[Msg](card.title).wide().clamped(2).on_tap(tap)]).aligned(ui.Center)
   });
-  return page(title, CloseGroup, [], rows.append(list), "");
+  page(title, CloseGroup, [], rows.append(list), "")
 }
 
 function scan_view(m: Model): ui.El[Msg][] {
@@ -4981,7 +4981,7 @@ function scan_view(m: Model): ui.El[Msg][] {
   if api.scan_code(tool.address).len() > 0 {
     rows = rows.append(ui.text_button("Add or open in Yoto", OpenLink(if tool.address.starts_with("https://yoto.io/") { tool.address } else { "https://yoto.io/" + api.scan_code(tool.address) })));
   }
-  return rows;
+  rows
 }
 
 function create_chapter(part: api.Chapter, n: i32, count: i32): ui.El[Msg] {
@@ -4995,10 +4995,10 @@ function create_chapter(part: api.Chapter, n: i32, count: i32): ui.El[Msg] {
   if part.audio.is_some() {
     actions = [ui.text_button("Edit audio", EditAudio(n))].concat(actions);
   }
-  return ui.card([
+  ui.card([
     ui.field[Msg]("chapter-title-" + n.to_string(), part.title, "Chapter title").on_edit((name: string): Msg => ChapterTitle(n, name)),
     actions_row(actions),
-  ]).wide();
+  ]).wide()
 }
 
 function audio_editor_view(e: AudioEditor): ui.El[Msg][] {
@@ -5038,10 +5038,10 @@ function audio_editor_view(e: AudioEditor): ui.El[Msg][] {
       ui.text_button("Remove marker", DropAudioMarker(time)),
     ]).aligned(ui.Center));
   }
-  return rows.concat([
+  rows.concat([
     ui.labelled_checkbox(edit.match_volume, "Match chapter volume", ToggleMatchAudio),
     ui.button("Use audio edits", RenderAudio),
-  ]);
+  ])
 }
 
 function create_view(m: Model): ui.El[Msg][] {
@@ -5060,7 +5060,7 @@ function create_view(m: Model): ui.El[Msg][] {
     }
     return rows.append(ui.list("playlist-covers", cards.len(), 52.0, (i: i32): ui.El[Msg] => {
       let card = cards[i];
-      return ui.text_button(card.title, DraftCover(card.cover)).wide();
+      ui.text_button(card.title, DraftCover(card.cover)).wide()
     }).height((cards.len() * 52).min(572) as f64));
   }
   let draft = tool.draft;
@@ -5081,7 +5081,7 @@ function create_view(m: Model): ui.El[Msg][] {
     rows = rows.append(create_chapter(draft.chapters[i], i, draft.chapters.len()));
   }
   rows = rows.append(ui.text_button("Link a Make Your Own card in Yoto", OpenYoto));
-  return rows;
+  rows
 }
 
 function discover_view(m: Model): ui.El[Msg][] {
@@ -5094,7 +5094,7 @@ function discover_view(m: Model): ui.El[Msg][] {
     let titles = tool.shop;
     return rows.append(ui.list("store-cards", titles.len(), 56.0, (i: i32): ui.El[Msg] => {
       let title = titles[i];
-      return ui.text_button(title.title, OpenLink(title.address)).wide();
+      ui.text_button(title.title, OpenLink(title.address)).wide()
     }).height((titles.len() * 56).min(672) as f64));
   }
   let filters = [search.CLUB, 3, 4, search.SLEEP];
@@ -5113,15 +5113,15 @@ function discover_view(m: Model): ui.El[Msg][] {
   if result.len() == 0 {
     return rows.append(ui.text("No titles in this collection in your library.").colored(ui.Muted));
   }
-  return rows.append(ui.list("discover:" + group.to_string(), result.len(), 72.0, (i: i32): ui.El[Msg] => {
+  rows.append(ui.list("discover:" + group.to_string(), result.len(), 72.0, (i: i32): ui.El[Msg] => {
     let card = result[i];
     let title = ui.text[Msg](card.title).wide().clamped(2).on_tap(OpenScanned(card.id)).described(card.title);
     let items = [art(m.shelf, card.cover, 40.0), title];
     if card.preview.len() > 0 {
       items = items.append(ui.text_button("Preview", PlayPreview(card)));
     }
-    return ui.row(items).aligned(ui.Center).spaced(8.0);
-  }).height((result.len() * 72).min(648) as f64));
+    ui.row(items).aligned(ui.Center).spaced(8.0)
+  }).height((result.len() * 72).min(648) as f64))
 }
 
 function tools_view(m: Model, page_of: panel_tools.Page): ui.El[Msg] {
@@ -5152,11 +5152,11 @@ function tools_view(m: Model, page_of: panel_tools.Page): ui.El[Msg] {
   if m.audio_editor.is_some() {
     return page("Edit audio", CloseAudioEditor, [], rows.concat(body), "tools:audio");
   }
-  return page(title, CloseTools, [], rows.concat(body), "tools:" + title);
+  page(title, CloseTools, [], rows.concat(body), "tools:" + title)
 }
 
 function size_text(bytes: i64): string {
-  return if bytes >= 1048576i64 { (bytes / 1048576i64).to_string() + " MB" } else { ((bytes + 1023i64) / 1024i64).to_string() + " KB" };
+  if bytes >= 1048576i64 { (bytes / 1048576i64).to_string() + " MB" } else { ((bytes + 1023i64) / 1024i64).to_string() + " KB" }
 }
 
 function lineup_summary(m: Model, cards: listening.Item[]): string {
@@ -5177,7 +5177,7 @@ function lineup_summary(m: Model, cards: listening.Item[]): string {
   let minutes = ((seconds + 59i64) / 60i64).to_string() + " min";
   let time = if seconds >= 3600i64 { (seconds / 3600i64).to_string() + " h " + (seconds / 60i64 % 60i64).to_string() + " min" } else { minutes };
   let suffix = if unknown > 0 { " · " + unknown.to_string() + " with unknown duration" } else { "" };
-  return count + " · " + time + suffix;
+  count + " · " + time + suffix
 }
 
 function trip_editor(m: Model, draft: TripDraft): ui.El[Msg] {
@@ -5186,7 +5186,7 @@ function trip_editor(m: Model, draft: TripDraft): ui.El[Msg] {
     let cards = m.cards.filter((c: api.Card): bool => c.search.contains(query));
     let list = ui.list("trip-card-picker:" + query, cards.len(), 52.0, (i: i32): ui.El[Msg] => {
       let card = cards[i];
-      return ui.text_button(card.title, AddLineupCard(card.id)).described("Add " + card.title).wide();
+      ui.text_button(card.title, AddLineupCard(card.id)).described("Add " + card.title).wide()
     });
     let finder = ui.field[Msg]("find-trip-cards", draft.query, "Find cards").on_edit((text: string): Msg => FindLineupCards(text));
     return page("Add cards", CloseLineup, [], [finder, ui.text[Msg](lineup_summary(m, draft.items)).colored(ui.Muted), list], "");
@@ -5211,7 +5211,7 @@ function trip_editor(m: Model, draft: TripDraft): ui.El[Msg] {
     ui.text_button("Remove", DropLineupCard(i)),
   ]).aligned(ui.Center).wide()).on_move((from: i32, to: i32): Msg => MoveLineupCard(from, to));
   let title = if draft.original.len() > 0 { "Edit trip" } else { "New trip" };
-  return page(title, CloseLineup, [ui.button("Save trip", SaveLineup)], rows.append(list), "");
+  page(title, CloseLineup, [ui.button("Save trip", SaveLineup)], rows.append(list), "")
 }
 
 function history_view(m: Model): ui.El[Msg] {
@@ -5226,17 +5226,17 @@ function history_view(m: Model): ui.El[Msg] {
   let list = ui.list("history:" + filter.to_string(), history.len(), 62.0, (i: i32): ui.El[Msg] => {
     let item = history[i];
     let label = if item.done { "Finished" } else { "In progress" };
-    return ui.row([
+    ui.row([
       ui.column([ui.text[Msg](item.card.title).clamped(1), ui.text(label).colored(ui.Muted)]).wide(),
       ui.text_button(if item.done { "Play again" } else { "Resume" }, ResumeCard(item.card.id)),
-    ]).aligned(ui.Center).wide();
+    ]).aligned(ui.Center).wide()
   });
-  return page("Listening history", ShowHistory, [], rows.append(list), "");
+  page("Listening history", ShowHistory, [], rows.append(list), "")
 }
 
 function pin_key(digit: i32, height: f64): ui.El[Msg] {
   let label = ui.text[Msg](digit.to_string()).sized(20.0).weighted(600);
-  return ui.row([label]).centered().background(ui.Surface).rounded(16.0).wide().height(height).on_tap(ParentCode(digit)).described(digit.to_string());
+  ui.row([label]).centered().background(ui.Surface).rounded(16.0).wide().height(height).on_tap(ParentCode(digit)).described(digit.to_string())
 }
 
 function parent_view(m: Model, screen: ui.Screen): ui.El[Msg] {
@@ -5279,7 +5279,7 @@ function parent_view(m: Model, screen: ui.Screen): ui.El[Msg] {
   }
   let width = (screen.width() - 36.0).min(360.0).max(1.0);
   let keys = ui.column([ui.column(rows).spaced(10.0).width(width)]).aligned(ui.Center).padding(18.0).wide().tall().scroll("parent-pin");
-  return ui.column([back_bar(title, CloseParent, []), keys]).wide().tall();
+  ui.column([back_bar(title, CloseParent, []), keys]).wide().tall()
 }
 
 function kids_view(m: Model, screen: ui.Screen): ui.El[Msg] {
@@ -5310,9 +5310,9 @@ function kids_view(m: Model, screen: ui.Screen): ui.El[Msg] {
       let ready = at >= 0 && (m.token.len() > 0 || offline.saved(m.downloads, item.id).is_some());
       cards = cards.append(if ready { tile.on_tap(ResumeCard(item.id)).described("Play " + item.title) } else { tile });
     }
-    return ui.row(cards).spaced(10.0).wide();
+    ui.row(cards).spaced(10.0).wide()
   });
-  return ui.column(rows.append(tiles)).spaced(8.0).padding(16.0).wide().tall();
+  ui.column(rows.append(tiles)).spaced(8.0).padding(16.0).wide().tall()
 }
 
 function destination_view(m: Model): ui.El[Msg] {
@@ -5325,7 +5325,7 @@ function destination_view(m: Model): ui.El[Msg] {
       rows = rows.append(ui.text(name).colored(ui.Muted).clamped(2));
     }
   }
-  return page("Playback device", CloseTarget, [], rows, "playback-target");
+  page("Playback device", CloseTarget, [], rows, "playback-target")
 }
 
 function profile_view(m: Model): ui.El[Msg] {
@@ -5339,7 +5339,7 @@ function profile_view(m: Model): ui.El[Msg] {
   if tools.note.len() > 0 {
     rows = rows.append(notice(m, tools.note));
   }
-  return page("Listening profiles", ShowProfiles, [], rows, "profiles");
+  page("Listening profiles", ShowProfiles, [], rows, "profiles")
 }
 
 function trip_dashboard(m: Model, line: listening.Lineup): ui.El[Msg] {
@@ -5393,7 +5393,7 @@ function trip_dashboard(m: Model, line: listening.Lineup): ui.El[Msg] {
   if tools.note.len() > 0 {
     rows = rows.append(notice(m, tools.note));
   }
-  return page(line.name, OpenTripDashboard(""), [], rows.concat(checklist).concat(playback_bar(m)), "trip-dashboard:" + line.id);
+  page(line.name, OpenTripDashboard(""), [], rows.concat(checklist).concat(playback_bar(m)), "trip-dashboard:" + line.id)
 }
 
 function car_view(m: Model): ui.El[Msg][] {
@@ -5421,7 +5421,7 @@ function car_view(m: Model): ui.El[Msg][] {
       rows = rows.append(ui.outlined_button(line.name + " · " + count.to_string() + " saved", PlayCarTrip(line.id)).height(60.0).wide());
     }
   }
-  return rows;
+  rows
 }
 
 function time_view(m: Model): ui.El[Msg][] {
@@ -5438,7 +5438,7 @@ function time_view(m: Model): ui.El[Msg][] {
     let time = if item.seconds < 60i64 { item.seconds.to_string() + " s" } else { ((item.seconds + 59i64) / 60i64).to_string() + " min" };
     rows = rows.append(ui.card([ui.row([ui.text[Msg](label).wide().clamped(2), ui.text(time).colored(ui.Muted), ui.text_button("Play", PlayFit(item)).described("Play " + label)]).spaced(8.0).aligned(ui.Center)]).wide());
   }
-  return rows;
+  rows
 }
 
 function storage_view(m: Model): ui.El[Msg][] {
@@ -5471,7 +5471,7 @@ function storage_view(m: Model): ui.El[Msg][] {
       rows = rows.append(ui.row([ui.text[Msg](item.title).wide().clamped(2), ui.text(size_text(item.bytes)).colored(ui.Muted), action]).aligned(ui.Center).spaced(6.0));
     }
   }
-  return rows;
+  rows
 }
 
 function card_picker_for_travel(m: Model, choice: i32): ui.El[Msg][] {
@@ -5484,15 +5484,15 @@ function card_picker_for_travel(m: Model, choice: i32): ui.El[Msg][] {
       return offline.saved(m.downloads, card.id).is_some();
     }
     let sound = card.sleep_sounds || search.category(card.kind) == 4;
-    return sound == (choice == 2) && (m.token.len() > 0 || offline.saved(m.downloads, card.id).is_some());
+    sound == (choice == 2) && (m.token.len() > 0 || offline.saved(m.downloads, card.id).is_some())
   });
   let field = ui.field[Msg]("travel-search", m.travel_panel.query, "Find cards").on_edit((text: string): Msg => TravelQuery(text));
   let list = ui.list("travel-card-results:" + choice.to_string() + ":" + m.travel_panel.query, selected.len(), 56.0, (i: i32): ui.El[Msg] => {
     let item = selected[i];
     let action = if choice == 3 { PlayTagCard(item.id) } else { SetRoutineCard(item.id) };
-    return ui.text_button(item.title, action).wide().height(52.0);
+    ui.text_button(item.title, action).wide().height(52.0)
   }).height((selected.len() * 56).min(560) as f64);
-  return [field, list];
+  [field, list]
 }
 
 function bedtime_view(m: Model): ui.El[Msg][] {
@@ -5505,7 +5505,7 @@ function bedtime_view(m: Model): ui.El[Msg][] {
   let sound = if r.sound.id.len() > 0 { r.sound.title } else { "Choose sleep sound" };
   let choices = [15, 30, 60];
   let index = choices.position((minutes: i32): bool => minutes == r.minutes).unwrap_or(1);
-  return [
+  [
     ui.text[Msg](s.profile).colored(ui.Muted),
     ui.row([ui.text[Msg]("Story").wide(), ui.text_button(story, SetRoutineChoice(1))]).aligned(ui.Center),
     ui.row([ui.text[Msg]("Sleep sound").wide(), ui.text_button(sound, SetRoutineChoice(2))]).aligned(ui.Center),
@@ -5513,7 +5513,7 @@ function bedtime_view(m: Model): ui.El[Msg][] {
     ui.tabs(["15 min", "30 min", "60 min"], index, (i: i32): Msg => SetRoutineTime(choices[i])),
     ui.labelled_checkbox(s.fade, "Fade out at the end", ToggleSleepFade),
     ui.button("Start bedtime", StartRoutine),
-  ];
+  ]
 }
 
 function tag_view(m: Model): ui.El[Msg][] {
@@ -5539,7 +5539,7 @@ function tag_view(m: Model): ui.El[Msg][] {
     let title = if link.routine { link.profile + " · Bedtime routine" } else { link.card.title };
     rows = rows.append(ui.row([ui.text[Msg](title).wide().clamped(2), ui.text_button("Unlink", RemoveTag(link.uid))]).aligned(ui.Center));
   }
-  return rows;
+  rows
 }
 
 function chapter_download_view(m: Model): ui.El[Msg][] {
@@ -5580,12 +5580,12 @@ function chapter_download_view(m: Model): ui.El[Msg][] {
   if rows.len() == 1 {
     rows = rows.append(ui.text[Msg]("Yoto gave no chapters for this card.").colored(ui.Muted));
   }
-  return rows;
+  rows
 }
 
 // Where the back arrow of a travel page goes: to its first step, or out.
 function travel_back(m: Model): Msg {
-  return if m.travel_panel.choice > 0 { SetRoutineChoice(0) } else { CloseTravel };
+  if m.travel_panel.choice > 0 { SetRoutineChoice(0) } else { CloseTravel }
 }
 
 function travel_view(m: Model, page_of: TravelPage): ui.El[Msg] {
@@ -5602,16 +5602,16 @@ function travel_view(m: Model, page_of: TravelPage): ui.El[Msg] {
   if note.len() > 0 {
     rows = rows.append(notice(m, note));
   }
-  return page(title, travel_back(m), [], rows.concat(body), "travel:" + title);
+  page(title, travel_back(m), [], rows.concat(body), "travel:" + title)
 }
 
 function main_tabs(m: Model): ui.El[Msg] {
   let first = if m.token.len() > 0 { "Players" } else { "Sign in" };
-  return ui.tabs([first, "Library", "Downloads", "Queue", "More"], m.tab, (tab: i32): Msg => SelectTab(tab));
+  ui.tabs([first, "Library", "Downloads", "Queue", "More"], m.tab, (tab: i32): Msg => SelectTab(tab))
 }
 
 function tab_bar(title: string): ui.El[Msg] {
-  return title_bar(title, []).padding_xy(16.0, 0.0);
+  title_bar(title, []).padding_xy(16.0, 0.0)
 }
 
 // A tab: its bar, the notes of the app, `body`, what plays, and the tabs.
@@ -5624,7 +5624,7 @@ function tab_page(m: Model, bar: ui.El[Msg], body: ui.El[Msg]): ui.El[Msg] {
   }
   let inner = ui.column(rows.append(body)).spaced(12.0).padding_xy(16.0, 0.0).wide().tall();
   let playing = ui.column(playback_bar(m)).padding_xy(16.0, 4.0).wide();
-  return ui.column([bar, inner, playing, main_tabs(m)]).wide().tall();
+  ui.column([bar, inner, playing, main_tabs(m)]).wide().tall()
 }
 
 pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
@@ -5708,7 +5708,7 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
   if m.tab == 4 {
     return tab_page(m, tab_bar("More"), more_view(m));
   }
-  return tab_page(m, tab_bar("Players"), player_list(m));
+  tab_page(m, tab_bar("Players"), player_list(m))
 }
 
 function wait(m: Model): i32 {
@@ -5757,7 +5757,7 @@ function wait(m: Model): i32 {
   if m.shown && m.selected.len() > 0 && m.token.len() > 0 && !m.on_phone && m.now_playing.due > 0i64 {
     return 1000;
   }
-  return -1;
+  -1
 }
 
 function system(event: android.Event): Option[Msg] {
@@ -5835,20 +5835,20 @@ function back_message(m: Model): Option[Msg] {
   if m.tab_history.len() > 0 {
     return Some(BackTab);
   }
-  return None;
+  None
 }
 
 pub function program(open_browser: (string) => bool, decode: (u8[], i32) => Option[draw.Image], persist: (Option[api.Session]) => bool, output: phone.Output, disk: offline.Output, store: (listening.Saved) => bool): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_visible(visible_posters).with_system(system).with_effects((own m: Model): own Model => effects(m, open_browser, decode, persist, output, disk, store)).with_jobs(start_job).with_tick(wait, Msg.Tick).with_back(back_message).with_close((own m: Model): own Model => {
+  ui.program(view, update).with_visible(visible_posters).with_system(system).with_effects((own m: Model): own Model => effects(m, open_browser, decode, persist, output, disk, store)).with_jobs(start_job).with_tick(wait, Msg.Tick).with_back(back_message).with_close((own m: Model): own Model => {
     close_pipe(m.cover_stop);
     if !m.tools_page.busy {
       panel_tools.clear_audio(m.tools_page.draft);
     }
     let saved = save_listening(m, output, store, true);
     phone.close(saved.phone, output);
-    return close_app(Model { ...saved }, persist);
+    close_app(Model { ...saved }, persist)
   }).with_state(
     (m: Model, k: kv.Store): kv.Store => k.set("client_id", m.client),
     (own m: Model, k: kv.Store): own Model => Model { ...m, client: if m.refresh.len() > 0 { m.client } else { k.get("client_id").unwrap_or(m.client) } },
-  ).with_theme(look_ui.theme);
+  ).with_theme(look_ui.theme)
 }

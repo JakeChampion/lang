@@ -39,11 +39,11 @@ import "std/jni";
 
 function test_pkce(): test.TestOutcome {
   let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-  return test.assert_eq(oauth.challenge(verifier), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+  test.assert_eq(oauth.challenge(verifier), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
 }
 
 function callback(target: string): oauth.Callback {
-  return oauth.callback("GET " + target + " HTTP/1.1\r\nHost: 127.0.0.1:8787\r\n\r\n", "expected");
+  oauth.callback("GET " + target + " HTTP/1.1\r\nHost: 127.0.0.1:8787\r\n\r\n", "expected")
 }
 
 function test_callback_matches_state(): test.TestOutcome {
@@ -62,7 +62,7 @@ function test_callback_matches_state(): test.TestOutcome {
   let oauth.Code(code) = callback("/callback?state=expected&code=A%2BB") else {
     return test.fail("the callback missed the authorization code");
   };
-  return test.assert_eq(code, "A+B");
+  test.assert_eq(code, "A+B")
 }
 
 function test_service_responses(): test.TestOutcome {
@@ -77,14 +77,14 @@ function test_service_responses(): test.TestOutcome {
   if players.len() != 1 || cards.len() != 1 {
     return test.fail("the lists must omit incomplete and deleted entries");
   }
-  return test.assert_eq(players[0].name + "|" + players[0].online.to_string() + "|" + cards[0].title, "Bedroom|true|Woodland Walk");
+  test.assert_eq(players[0].name + "|" + players[0].online.to_string() + "|" + cards[0].title, "Bedroom|true|Woodland Walk")
 }
 
 function test_playback_requests(): test.TestOutcome {
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [api.command_name(api.Play("card")), api.command_body(api.Play("card")), api.command_name(api.Pause), api.command_name(api.Resume), api.command_name(api.Stop)],
     ["card/start", "{\"uri\":\"https://yoto.io/card\"}", "card/pause", "card/resume", "card/stop"],
-  );
+  )
 }
 
 // These fixtures use invented titles and the same keys as the Yoto responses.
@@ -97,7 +97,7 @@ function fixture_cards(): api.Card[] {
   let mine = "{\"cards\":[{\"cardId\":\"book\",\"title\":\"Duplicate\"},{\"cardId\":\"myo\",\"title\":\"My stories\"}]}";
   let f = api.parse_cards(json.parse(family).unwrap_or(json.JNull), false).unwrap_or([]);
   let m = api.parse_cards(json.parse(mine).unwrap_or(json.JNull), true).unwrap_or([]);
-  return api.merge_cards(f, m);
+  api.merge_cards(f, m)
 }
 
 function test_family_library(): test.TestOutcome {
@@ -105,10 +105,10 @@ function test_family_library(): test.TestOutcome {
   if cards.len() != 4 || cards[0].tracks.len() != 1 {
     return test.fail("family and Make Your Own cards must merge by ID");
   }
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [cards[0].title, cards[0].cover, search.category(cards[1].kind).to_string(), search.category(cards[2].kind).to_string(), search.category(cards[3].kind).to_string()],
     ["Woodland Walk", "https://example.com/cover.jpg", "3", "4", "2"],
-  );
+  )
 }
 
 function test_search(): test.TestOutcome {
@@ -120,19 +120,19 @@ function test_search(): test.TestOutcome {
   if track.len() != 1 || podcast.len() != 1 || station.len() != 1 || narrator.len() != 1 {
     return test.fail("track, episode, station and narrator queries must each return one match");
   }
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [track[0].card, track[0].track, podcast[0].card, podcast[0].track, station[0].card, station[0].track, narrator[0].card, narrator[0].track],
     [0, 0, 1, 0, 2, -1, 0, -1],
-  );
+  )
 }
 
 function test_exact_track(): test.TestOutcome {
   let command = api.PlayTrack("book", "01", "03");
   let payload = json.parse(api.command_body(command)).unwrap_or(json.JNull);
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [api.command_name(command), json.get[string](payload, "uri").unwrap_or(""), json.get[string](payload, "chapterKey").unwrap_or(""), json.get[string](payload, "trackKey").unwrap_or("")],
     ["card/start", "https://yoto.io/book", "01", "03"],
-  );
+  )
 }
 
 function test_fonts(): text.Fonts {
@@ -142,7 +142,7 @@ function test_fonts(): text.Fonts {
   }
   let weights = [400, 500, 700];
   let found = weights.map((weight: i32): Option[fonts.Found] => fonts.find_in(dir, "Roboto", weight));
-  return text.load(found, weights, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  text.load(found, weights, (path: string): u8[] => read_file_bytes(path).unwrap_or([]))
 }
 
 function preview(s: sim.Sim[deck.Model, deck.Msg], name: string): () {
@@ -154,7 +154,7 @@ function preview(s: sim.Sim[deck.Model, deck.Msg], name: string): () {
 }
 
 function no_audio(): phone.Output {
-  return phone.Output {
+  phone.Output {
     open: (address: string): Option[player.Player] => None,
     start: (media: player.Player): bool => false,
     pause: (media: player.Player): bool => false,
@@ -165,22 +165,22 @@ function no_audio(): phone.Output {
     speed: (media: player.Player, rate: f32): bool => true,
     volume: (media: player.Player, gain: f32): bool => true,
     link: (media: player.Player, adjacent: Option[player.Player]): bool => true,
-  };
+  }
 }
 
 function no_downloads(): offline.Output {
-  return offline.Output {
+  offline.Output {
     start: (address: string, name: string, title: string): i64 => -1i64,
     status: (id: i64): i32 => 0,
     remove: (ids: i64[]): bool => true,
     save: (entries: offline.Entry[], cleanup: i64[]): bool => true,
-  };
+  }
 }
 
 function simulator(own model: deck.Model): sim.Sim[deck.Model, deck.Msg] {
   let real = deck.program((address: string): bool => false, (data: u8[], limit: i32): Option[draw.Image] => None, (saved: Option[api.Session]): bool => true, no_audio(), no_downloads(), (state: listening.Saved): bool => true);
   let dry = ui.program(deck.view, deck.update).with_theme_of(real.theme).with_visible(deck.visible_posters).with_back(real.back);
-  return sim.start(model, dry, test_fonts(), 720, 1600, 2.0);
+  sim.start(model, dry, test_fonts(), 720, 1600, 2.0)
 }
 
 function test_player_selection(): test.TestOutcome {
@@ -207,7 +207,7 @@ function test_player_selection(): test.TestOutcome {
     return test.fail("the card must offer playback for the selected online player");
   }
   s = sim.tap(s, "Play Woodland Walk");
-  return test.assert_eq(s.shell.app.busy && s.shell.app.job.is_some() && s.shell.app.selected == "second", true);
+  test.assert_eq(s.shell.app.busy && s.shell.app.job.is_some() && s.shell.app.selected == "second", true)
 }
 
 function test_search_in_ui(): test.TestOutcome {
@@ -220,7 +220,7 @@ function test_search_in_ui(): test.TestOutcome {
     return test.fail("the search result must show the matching track and its card");
   }
   s = sim.tap(s, "Tracks for Fox at dusk");
-  return test.assert_eq(sim.says(s, "Back") && sim.shows(s, "Fox at dusk"), true);
+  test.assert_eq(sim.says(s, "Back") && sim.shows(s, "Fox at dusk"), true)
 }
 
 function test_saved_session(): test.TestOutcome {
@@ -231,7 +231,7 @@ function test_saved_session(): test.TestOutcome {
     (data: u8[], limit: i32): Option[draw.Image] => None,
     (current: Option[api.Session]): bool => {
       saved.set(current);
-      return true;
+      true
     },
     no_audio(),
     no_downloads(),
@@ -248,7 +248,7 @@ function test_saved_session(): test.TestOutcome {
     return test.fail("the new refresh token must be saved during close");
   };
   let signed_out = p.effects(deck.update(deck.update(deck.restored(Ok(Some(token))), deck.SignOut), deck.SignOut));
-  return test.assert_eq(token.refresh == "second" && saved.get().is_none() && signed_out.refresh.len() == 0, true);
+  test.assert_eq(token.refresh == "second" && saved.get().is_none() && signed_out.refresh.len() == 0, true)
 }
 
 function test_token_errors(): test.TestOutcome {
@@ -259,14 +259,14 @@ function test_token_errors(): test.TestOutcome {
   let Err(temporary) = api.token_reply(503, json.JNull) else {
     return test.fail("a server failure must report a retryable sign-in");
   };
-  return test.assert_eq(expired.expired && !temporary.expired, true);
+  test.assert_eq(expired.expired && !temporary.expired, true)
 }
 
 function library_sim(): sim.Sim[deck.Model, deck.Msg] {
   let players = [api.Player { id: "one", name: "Bedroom", online: true }, api.Player { id: "two", name: "Living room", online: true }];
   let m = deck.Model { ...deck.start(), token: "test session" };
   let library = api.Library { players: players, cards: fixture_cards(), groups: Ok([]), note: "" };
-  return simulator(deck.update(m, deck.LibraryLoaded(Ok(library))));
+  simulator(deck.update(m, deck.LibraryLoaded(Ok(library))))
 }
 
 function test_held_backspace(): test.TestOutcome {
@@ -277,7 +277,7 @@ function test_held_backspace(): test.TestOutcome {
   let remaining = s.shell.app.shelf.query;
   s = sim.event(s, android.Key(67, 1));
   s = sim.after(s, 800i64);
-  return test.assert_eq(remaining == "wood" && s.shell.app.shelf.query == remaining, true);
+  test.assert_eq(remaining == "wood" && s.shell.app.shelf.query == remaining, true)
 }
 
 function test_successful_search_hides_sync_error(): test.TestOutcome {
@@ -290,7 +290,7 @@ function test_successful_search_hides_sync_error(): test.TestOutcome {
     return test.fail("a search with matches must show the results without the sync error");
   }
   s = sim.type_in(s, "library-search", "no result");
-  return test.assert_eq(sim.shows(s, "Track search is incomplete. Network unavailable."), true);
+  test.assert_eq(sim.shows(s, "Track search is incomplete. Network unavailable."), true)
 }
 
 function test_player_playback(): test.TestOutcome {
@@ -306,7 +306,7 @@ function test_player_playback(): test.TestOutcome {
   }
   let state = s.shell.app;
   s = sim.send(s, deck.PlaybackLoaded(state.generation, state.now_playing.revision, Ok(player_status.Playback { ...playing, state: "paused" })));
-  return test.assert_eq(sim.shows(s, "Paused") && sim.shows(s, "Woodland Walk") && sim.shows(s, "Fox at dusk"), true);
+  test.assert_eq(sim.shows(s, "Paused") && sim.shows(s, "Woodland Walk") && sim.shows(s, "Fox at dusk"), true)
 }
 
 // Only the screen shows the status of a remote player. An app that is not
@@ -331,7 +331,7 @@ function test_hidden_app_does_not_read_playback(): test.TestOutcome {
     return test.fail("the program must take the Start event");
   };
   m = deck.update(m, start);
-  return test.assert_eq(f"{shown} {hidden} {real.wait(m)}", "1000 -1 0");
+  test.assert_eq(f"{shown} {hidden} {real.wait(m)}", "1000 -1 0")
 }
 
 function search_position(s: sim.Sim[deck.Model, deck.Msg]): i32 {
@@ -340,7 +340,7 @@ function search_position(s: sim.Sim[deck.Model, deck.Msg]): i32 {
       return node.y;
     }
   }
-  return -1;
+  -1
 }
 
 function test_continuous_posters(): test.TestOutcome {
@@ -396,7 +396,7 @@ function test_continuous_posters(): test.TestOutcome {
     return test.fail("search from the pinned field and return to the first result");
   }
   s = sim.settle(sim.drag(s, 160, 200, 160, 800, 450i64));
-  return test.assert_eq(sim.says(s, "Playlists") && !s.shell.app.shelf.pinned && search_position(s) == search_at_top, true);
+  test.assert_eq(sim.says(s, "Playlists") && !s.shell.app.shelf.pinned && search_position(s) == search_at_top, true)
 }
 
 function test_signed_streams(): test.TestOutcome {
@@ -407,10 +407,10 @@ function test_signed_streams(): test.TestOutcome {
   if api.parse_streams(value, "", "").is_ok() || api.parse_streams(value, "01", "99").is_ok() || queue.len() != 2 {
     return test.fail("missing links or keys must not start a different track");
   }
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [queue[0].title, queue[0].art, queue[1].title, queue[1].art],
     ["Forest", "https://example.com/default.png", "The clearing", ""],
-  );
+  )
 }
 
 function test_phone_playback(): test.TestOutcome {
@@ -427,7 +427,7 @@ function test_phone_playback(): test.TestOutcome {
     open: (address: string): Option[player.Player] => {
       let previous = opened.get();
       opened.set(previous.append(address));
-      return Some(player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: previous.len() });
+      Some(player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: previous.len() })
     },
     start: (media: player.Player): bool => true,
     pause: (media: player.Player): bool => true,
@@ -454,7 +454,7 @@ function test_phone_playback(): test.TestOutcome {
   if state.media.is_some() || closes.get() != 2 {
     return test.fail("stop releases the player and ignores a late stream response");
   }
-  return test.assert_eq_array(opened.get(), ["https://example.com/intro", "https://example.com/fox"]);
+  test.assert_eq_array(opened.get(), ["https://example.com/intro", "https://example.com/fox"])
 }
 
 function test_player_settings(): test.TestOutcome {
@@ -503,7 +503,7 @@ function test_player_settings(): test.TestOutcome {
     return test.fail("add and disable an alarm while preserving the old alarm");
   }
   s = sim.tap(s, "Save");
-  return test.assert_eq(s.shell.app.config_panel.working && s.shell.app.job.is_some(), true);
+  test.assert_eq(s.shell.app.config_panel.working && s.shell.app.job.is_some(), true)
 }
 
 function test_offline_download(): test.TestOutcome {
@@ -532,7 +532,7 @@ function test_offline_download(): test.TestOutcome {
     status: (id: i64): i32 => status.get(),
     remove: (ids: i64[]): bool => {
       removed.set(removed.get() + ids.len());
-      return true;
+      true
     },
     save: (entries: offline.Entry[], cleanup: i64[]): bool => offline.save(dir, entries, cleanup),
   };
@@ -559,7 +559,7 @@ function test_offline_download(): test.TestOutcome {
   }
   let cleared = offline.apply(offline.remove(ready, card.id), disk);
   let clean = offline.apply(offline.check(cleared), disk);
-  return test.assert_eq(removed.get() == 1 && clean.catalog.entries.len() == 0 && offline.load(dir, dir).entries.len() == 0, true);
+  test.assert_eq(removed.get() == 1 && clean.catalog.entries.len() == 0 && offline.load(dir, dir).entries.len() == 0, true)
 }
 
 function test_download_work_batches(): test.TestOutcome {
@@ -573,15 +573,15 @@ function test_download_work_batches(): test.TestOutcome {
     start: (address: string, name: string, title: string): i64 => {
       let id = enqueued.get() + 1;
       enqueued.set(id);
-      return id as i64;
+      id as i64
     },
     status: (id: i64): i32 => {
       queried.set(queried.get() + 1);
-      return download.DONE;
+      download.DONE
     },
     remove: (ids: i64[]): bool => {
       removed.set(removed.get() + ids.len());
-      return ids.len() <= 8;
+      ids.len() <= 8
     },
     save: (entries: offline.Entry[], cleanup: i64[]): bool => offline.save(dir, entries, cleanup),
   };
@@ -618,7 +618,7 @@ function test_download_work_batches(): test.TestOutcome {
   for i in 0..8 {
     state = offline.apply(offline.check(state), disk);
   }
-  return test.assert_eq(removed.get() == 52 && offline.load(dir, dir).cleanup.len() == 0, true);
+  test.assert_eq(removed.get() == 52 && offline.load(dir, dir).cleanup.len() == 0, true)
 }
 
 function test_library_download_filter(): test.TestOutcome {
@@ -641,7 +641,7 @@ function test_library_download_filter(): test.TestOutcome {
   }
   s = sim.tap(s, "Play Woodland Walk");
   let played = s.shell.app;
-  return test.assert_eq(played.job.is_none() && played.phone.queue.len() == 1 && played.phone.queue[0].url == "file:///media/yoto-offline-sample.audio", true);
+  test.assert_eq(played.job.is_none() && played.phone.queue.len() == 1 && played.phone.queue[0].url == "file:///media/yoto-offline-sample.audio", true)
 }
 
 function test_settings_choices(): test.TestOutcome {
@@ -665,12 +665,12 @@ function test_settings_choices(): test.TestOutcome {
   s = sim.tap(s, "Woodland Walk");
   s = sim.tap(s, "Fox at dusk");
   let edited = s.shell.app.config_panel.draft;
-  return test.assert_eq(
+  test.assert_eq(
     edited.get("shutdownTimeout").unwrap_or("") == "3600"
       && edited.get("nightYotoDaily").unwrap_or("") == "3nC80/radio-day/01"
       && edited.get("dayYotoDaily").unwrap_or("") == "book/01/03",
     true,
-  );
+  )
 }
 
 function test_light_picker(): test.TestOutcome {
@@ -702,7 +702,7 @@ function test_light_picker(): test.TestOutcome {
   s = sim.tap(s, "Use colour");
   let draft = s.shell.app.config_panel.draft;
   let changes = settings.changes(config, draft).unwrap_or([]);
-  return test.assert_eq(changes.len() == 1 && changes[0].0 == "nightAmbientColour" && json.encode(changes[0].1) == "\"#000000\"", true);
+  test.assert_eq(changes.len() == 1 && changes[0].0 == "nightAmbientColour" && json.encode(changes[0].1) == "\"#000000\"", true)
 }
 
 function test_playback_tools(): test.TestOutcome {
@@ -742,7 +742,7 @@ function test_playback_tools(): test.TestOutcome {
   }
   let (ended, value) = player.posted(player.Completed, 0);
   let advanced = deck.update(timed, deck.PhoneEvent(ended, value));
-  return test.assert_eq(advanced.phone.card == "pod" && advanced.playback_tools.saved.queue.len() == 0 && listening.mark(advanced.playback_tools.saved, item.id).is_none(), true);
+  test.assert_eq(advanced.phone.card == "pod" && advanced.playback_tools.saved.queue.len() == 0 && listening.mark(advanced.playback_tools.saved, item.id).is_none(), true)
 }
 
 function test_search_scope(): test.TestOutcome {
@@ -750,28 +750,28 @@ function test_search_scope(): test.TestOutcome {
   let chapters = search.find_in(cards, "forest", 1, search.CHAPTERS);
   let titles = search.find_in(cards, "forest", 1, search.TITLES);
   let tracks = search.find_in(cards, "fox", 1, search.TRACKS);
-  return test.assert_eq(
+  test.assert_eq(
     chapters.len() == 1 && cards[chapters[0].card].tracks[chapters[0].track].chapter == "Forest"
       && titles.len() == 0 && tracks.len() == 1 && cards[tracks[0].card].tracks[tracks[0].track].title == "Fox at dusk",
     true,
-  );
+  )
 }
 
 function shows_art(s: sim.Sim[deck.Model, deck.Msg], address: string): bool {
-  return s.shell.host.lay.nodes.any((node: scene.Node): bool => match node.paint {
+  s.shell.host.lay.nodes.any((node: scene.Node): bool => match node.paint {
     scene.Picture(key, _, _) => key == address,
     _ => false,
-  });
+  })
 }
 
 function artwork_simulator(own model: deck.Model): sim.Sim[deck.Model, deck.Msg] {
-  return artwork_sim_with(model, (data: u8[], limit: i32): Option[draw.Image] => Some(draw.Image { width: 1, height: 1, pixels: data }));
+  artwork_sim_with(model, (data: u8[], limit: i32): Option[draw.Image] => Some(draw.Image { width: 1, height: 1, pixels: data }))
 }
 
 function artwork_sim_with(own model: deck.Model, decode: (u8[], i32) => Option[draw.Image]): sim.Sim[deck.Model, deck.Msg] {
   let real = deck.program((address: string): bool => false, decode, (saved: Option[api.Session]): bool => true, no_audio(), no_downloads(), (state: listening.Saved): bool => true);
   let dry = ui.program(deck.view, deck.update).with_theme_of(real.theme).with_visible(deck.visible_posters).with_effects(real.effects).with_back(real.back);
-  return sim.start(model, dry, test_fonts(), 720, 1600, 2.0);
+  sim.start(model, dry, test_fonts(), 720, 1600, 2.0)
 }
 
 function test_track_artwork(): test.TestOutcome {
@@ -806,7 +806,7 @@ function test_track_artwork(): test.TestOutcome {
   let playing = artwork_simulator(deck.Model { ...deck.start(), tab: 3, on_phone: true, phone: phone });
   let revision = playing.shell.app.generation;
   playing = sim.send(playing, deck.CoverLoaded(revision, art, [175u8, 157u8, 250u8, 255u8]));
-  return test.assert_eq(shows_art(playing, art) && sim.shows(playing, "Paused · Fox at dusk"), true);
+  test.assert_eq(shows_art(playing, art) && sim.shows(playing, "Paused · Fox at dusk"), true)
 }
 
 function artwork_width(s: sim.Sim[deck.Model, deck.Msg], address: string): i32 {
@@ -817,7 +817,7 @@ function artwork_width(s: sim.Sim[deck.Model, deck.Msg], address: string): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 function resolution_fixture(data: u8[], limit: i32): Option[draw.Image] {
@@ -830,7 +830,7 @@ function resolution_fixture(data: u8[], limit: i32): Option[draw.Image] {
     let red = if i % side < side / 2 { 255u8 } else { 0u8 };
     pixels = pixels.append(red).append(0u8).append(255u8 - red).append(255u8);
   }
-  return Some(draw.Image { width: side, height: side, pixels: pixels });
+  Some(draw.Image { width: side, height: side, pixels: pixels })
 }
 
 function test_playback_artwork_resolution(): test.TestOutcome {
@@ -892,7 +892,7 @@ function test_playback_artwork_resolution(): test.TestOutcome {
     return test.fail("keep a lone player icon small if the card has no available cover");
   }
   s = sim.send(s, deck.CoverLoaded(generation, icon, [224u8]));
-  return test.assert_eq(artwork_width(s, icon) > 300, true);
+  test.assert_eq(artwork_width(s, icon) > 300, true)
 }
 
 function test_launcher_icon(): test.TestOutcome {
@@ -904,7 +904,7 @@ function test_launcher_icon(): test.TestOutcome {
       return test.fail("write the Story Deck launcher icon");
     }
   }
-  return test.assert_eq(frame.pixel(0, 0) == 0 && frame.pixel(90, 20) == look.bg() && frame.pixel(66, 78) == look.ink() && frame.pixel(150, 42) == look.red(), true);
+  test.assert_eq(frame.pixel(0, 0) == 0 && frame.pixel(90, 20) == look.bg() && frame.pixel(66, 78) == look.ink() && frame.pixel(150, 42) == look.red(), true)
 }
 
 function test_look(): test.TestOutcome {
@@ -920,7 +920,7 @@ function test_look(): test.TestOutcome {
     return test.fail("draw the title of a tab in dots that an accessibility service can read");
   }
   let title = (words: string): ui.El[deck.Msg] => look_ui.title[deck.Msg](words, 21.0, 270.0);
-  return test.assert_eq(title("Car ride").kids.len() == 1 && title("Café stories").kids.len() == 0 && title("A trip name that is far too long for the dots").kids.len() == 0, true);
+  test.assert_eq(title("Car ride").kids.len() == 1 && title("Café stories").kids.len() == 0 && title("A trip name that is far too long for the dots").kids.len() == 0, true)
 }
 
 function test_library_collections(): test.TestOutcome {
@@ -967,11 +967,11 @@ function test_library_collections(): test.TestOutcome {
     return test.fail("swipe the collection filters and choose the Club Collection");
   }
   s = sim.type_in(s, "library-search", "zebra");
-  return test.assert_eq(s.shell.app.shelf.hits.len() == 0 && sim.shows(s, "No matches in the current index."), true);
+  test.assert_eq(s.shell.app.shelf.hits.len() == 0 && sim.shows(s, "No matches in the current index."), true)
 }
 
 function account_rows(): sim.Sim[deck.Model, deck.Msg] {
-  return sim.settle(sim.drag(sim.tap(library_sim(), "More"), 360, 1400, 360, 200, 300i64));
+  sim.settle(sim.drag(sim.tap(library_sim(), "More"), 360, 1400, 360, 200, 300i64))
 }
 
 function test_account_actions(): test.TestOutcome {
@@ -990,7 +990,7 @@ function test_account_actions(): test.TestOutcome {
   if s.shell.app.token.len() > 0 {
     return test.fail("sign out on the second tap");
   }
-  return test.assert_eq(sim.tap(account_rows(), "Refresh").shell.app.busy, true);
+  test.assert_eq(sim.tap(account_rows(), "Refresh").shell.app.busy, true)
 }
 
 function test_now_playing_controls(): test.TestOutcome {
@@ -1006,10 +1006,10 @@ function test_now_playing_controls(): test.TestOutcome {
   if s.shell.app.phone.rate != 150 {
     return test.fail("change phone playback speed from the player");
   }
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [api.command_name(api.Volume(70)), api.command_body(api.Volume(70)), api.command_name(api.DeviceSleep(900)), api.command_body(api.DeviceSleep(900))],
     ["volume/set", "{\"volume\":70}", "sleep-timer/set", "{\"seconds\":900}"],
-  );
+  )
 }
 
 function test_downloaded_search_and_retry(): test.TestOutcome {
@@ -1027,12 +1027,12 @@ function test_downloaded_search_and_retry(): test.TestOutcome {
   let out = offline.Output {
     start: (address: string, name: string, title: string): i64 => {
       count.set(count.get() + 1i64);
-      return count.get();
+      count.get()
     },
     status: (id: i64): i32 => if id == 2i64 { download.FAILED } else { download.DONE },
     remove: (ids: i64[]): bool => {
       removed.set(removed.get().concat(ids));
-      return true;
+      true
     },
     save: (entries: offline.Entry[], cleanup: i64[]): bool => offline.save(dir, entries, cleanup),
   };
@@ -1058,7 +1058,7 @@ function test_downloaded_search_and_retry(): test.TestOutcome {
   let m = deck.with_downloads(deck.start(), offline.load(dir, dir));
   let s = sim.tap(simulator(m), "Library");
   s = sim.type_in(s, "library-search", "fox");
-  return test.assert_eq(s.shell.app.token.len() == 0 && sim.says(s, "Tracks for Fox at dusk") && s.shell.app.cards[0].cover == original.cover, true);
+  test.assert_eq(s.shell.app.token.len() == 0 && sim.says(s, "Tracks for Fox at dusk") && s.shell.app.cards[0].cover == original.cover, true)
 }
 
 function test_scan_and_shop(): test.TestOutcome {
@@ -1067,10 +1067,10 @@ function test_scan_and_shop(): test.TestOutcome {
   if shop.len() != 1 || shop[0].address != "https://uk.yotoplay.com/products/a-book" {
     return test.fail("open only valid Yoto shop product links");
   }
-  return test.assert_eq_array(
+  test.assert_eq_array(
     [api.scan_code("https://yoto.io/c/Abc12?test=sample"), api.scan_code("https://example.com/Abc12")],
     ["Abc12", ""],
-  );
+  )
 }
 
 function test_android_back_returns_through_tabs(): test.TestOutcome {
@@ -1105,7 +1105,7 @@ function test_android_back_returns_through_tabs(): test.TestOutcome {
   if s.shell.app.tab != 0 || sim.finished(s) {
     return test.fail("Back returns to Players before it leaves the app");
   }
-  return test.assert_eq(sim.finished(sim.back(s)), true);
+  test.assert_eq(sim.finished(sim.back(s)), true)
 }
 
 function test_android_back_returns_through_tools(): test.TestOutcome {
@@ -1140,7 +1140,7 @@ function test_android_back_returns_through_tools(): test.TestOutcome {
     return test.fail("Back returns from the shop results to Discover");
   }
   s = sim.back(sim.back(s));
-  return test.assert_eq(s.shell.app.tab == 1 && s.shell.app.tools_page.page.is_none() && !sim.finished(s), true);
+  test.assert_eq(s.shell.app.tab == 1 && s.shell.app.tools_page.page.is_none() && !sim.finished(s), true)
 }
 
 function test_reopen_trip_and_downloads(): test.TestOutcome {
@@ -1176,7 +1176,7 @@ function test_reopen_trip_and_downloads(): test.TestOutcome {
   if line.id != plans.lineups[0].id || line.name != "Holiday" || line.cards[0].id != "pod" || restored.pins.len() != 2 || !restored.history[0].done {
     return test.fail("restore the renamed trip, drag order, named bookmarks and finished history");
   }
-  return test.assert_eq_array(offline.pending(restarted.downloads).map((c: api.Card): string => c.id), [cards[0].id, cards[1].id]);
+  test.assert_eq_array(offline.pending(restarted.downloads).map((c: api.Card): string => c.id), [cards[0].id, cards[1].id])
 }
 
 function test_cache_and_kids_reopen(): test.TestOutcome {
@@ -1207,7 +1207,7 @@ function test_cache_and_kids_reopen(): test.TestOutcome {
     return test.fail("opening the PIN pad keeps kids mode locked");
   }
   let removed = sim.send(s, deck.ResumeCard("pod")).shell.app;
-  return test.assert_eq(removed.phone.card, "");
+  test.assert_eq(removed.phone.card, "")
 }
 
 function keypad_is_aligned(s: sim.Sim[deck.Model, deck.Msg]): bool {
@@ -1236,7 +1236,7 @@ function keypad_is_aligned(s: sim.Sim[deck.Model, deck.Msg]): bool {
   let Some((_, submit)) = sim.place_of(s, "Continue", 0) else {
     return false;
   };
-  return center == zero && bottom - previous_y >= 96 && submit - bottom >= 96;
+  center == zero && bottom - previous_y >= 96 && submit - bottom >= 96
 }
 
 function test_parent_pin_keypad(): test.TestOutcome {
@@ -1265,7 +1265,7 @@ function test_parent_pin_keypad(): test.TestOutcome {
   for label in ["0", "5", "7", "4", "Continue"] {
     s = sim.tap(s, label);
   }
-  return test.assert_eq(s.shell.app.parent.busy && sim.shows(s, "Checking PIN…"), true);
+  test.assert_eq(s.shell.app.parent.busy && sim.shows(s, "Checking PIN…"), true)
 }
 
 function test_chapter_timer_and_prefetch(): test.TestOutcome {
@@ -1277,15 +1277,15 @@ function test_chapter_timer_and_prefetch(): test.TestOutcome {
     open: (url: string): Option[player.Player] => {
       let slot = opened.get();
       opened.set(slot + 1);
-      return Some(player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: slot });
+      Some(player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: slot })
     },
     start: (media: player.Player): bool => {
       played.set(played.get() + 1);
-      return true;
+      true
     },
     seek: (media: player.Player, ms: i64): bool => {
       sought.set(ms);
-      return true;
+      true
     },
   };
   let first = api.Stream { title: "Part 1", url: "file:///part1", chapter: "01", key: "01", art: "" };
@@ -1310,7 +1310,7 @@ function test_chapter_timer_and_prefetch(): test.TestOutcome {
   // The clock is given, because a machine can be up for less than the pause.
   let paused = phone.State { ...state, elapsed: 40000i64, paused_at: 1000000000i64 };
   let resumed = phone.apply(phone.control_at(paused, api.Resume, 122000000000i64), output);
-  return test.assert_eq(resumed.starting_seek && sought.get() == 30000i64, true);
+  test.assert_eq(resumed.starting_seek && sought.get() == 30000i64, true)
 }
 
 function test_phone_player_handoff(): test.TestOutcome {
@@ -1331,7 +1331,7 @@ function test_phone_player_handoff(): test.TestOutcome {
   let generation = pending.generation;
   let revision = pending.phone.revision;
   let done = deck.update(pending, deck.PlaybackMoved(generation, revision, "one", true, Ok(())));
-  return test.assert_eq(!done.on_phone && done.selected == "one" && done.phone.card.len() == 0, true);
+  test.assert_eq(!done.on_phone && done.selected == "one" && done.phone.card.len() == 0, true)
 }
 
 function label_height(s: sim.Sim[deck.Model, deck.Msg], label: string): i32 {
@@ -1345,7 +1345,7 @@ function label_height(s: sim.Sim[deck.Model, deck.Msg], label: string): i32 {
       _ => {}
     }
   }
-  return -1;
+  -1
 }
 
 function test_player_transport_fits(): test.TestOutcome {
@@ -1374,7 +1374,7 @@ function test_player_transport_fits(): test.TestOutcome {
   let Some((_, next)) = sim.place_of(s, "Next", 0) else {
     return test.fail("show Next");
   };
-  return test.assert_eq(previous, next);
+  test.assert_eq(previous, next)
 }
 
 function label_color(s: sim.Sim[deck.Model, deck.Msg], label: string): i32 {
@@ -1388,7 +1388,7 @@ function label_color(s: sim.Sim[deck.Model, deck.Msg], label: string): i32 {
       _ => {}
     }
   }
-  return 0;
+  0
 }
 
 function playing_on_bedroom(state: string): sim.Sim[deck.Model, deck.Msg] {
@@ -1398,7 +1398,7 @@ function playing_on_bedroom(state: string): sim.Sim[deck.Model, deck.Msg] {
     return s;
   };
   let initial = s.shell.app;
-  return sim.send(s, deck.PlaybackLoaded(initial.generation, initial.now_playing.revision, Ok(playback)));
+  sim.send(s, deck.PlaybackLoaded(initial.generation, initial.now_playing.revision, Ok(playback)))
 }
 
 function test_each_option_shows_its_label(): test.TestOutcome {
@@ -1421,7 +1421,7 @@ function test_each_option_shows_its_label(): test.TestOutcome {
   if !sim.shows(bedtime, "Fade out at the end") || !sim.shows(tags, "Tap to play saved cards") {
     return test.fail("label the options of the bedtime routine and of the NFC stickers");
   }
-  return test.assert_eq(sim.shows(chapters, "Open this page from a card in Library."), true);
+  test.assert_eq(sim.shows(chapters, "Open this page from a card in Library."), true)
 }
 
 function test_large_text_keeps_the_tabs(): test.TestOutcome {
@@ -1432,7 +1432,7 @@ function test_large_text_keeps_the_tabs(): test.TestOutcome {
       return test.fail("show the tab " + label + " on one line at a large text size");
     }
   }
-  return test.assert_eq(sim.says(s, "More, tab 5 of 5"), true);
+  test.assert_eq(sim.says(s, "More, tab 5 of 5"), true)
 }
 
 function test_player_state_sets_the_controls(): test.TestOutcome {
@@ -1455,7 +1455,7 @@ function test_player_state_sets_the_controls(): test.TestOutcome {
   let fault = "Yoto denied access.";
   s = sim.send(s, deck.DeviceStatusLoaded(state.generation, "one", Err(api.failure(fault))));
   let colors = look_ui.theme(false);
-  return test.assert_eq(sim.shows(s, fault) && label_color(s, fault) == colors.error && label_color(s, "Stop") == colors.action, true);
+  test.assert_eq(sim.shows(s, fault) && label_color(s, fault) == colors.error && label_color(s, "Stop") == colors.action, true)
 }
 
 function test_time_steps(): test.TestOutcome {
@@ -1471,12 +1471,12 @@ function test_time_steps(): test.TestOutcome {
   };
   s = sim.send(s, deck.ConfigLoaded(panel.revision, false, Ok(config)));
   s = sim.tap(s, "Morning starts +1 h");
-  return test.assert_eq(s.shell.app.config_panel.draft.get("dayTime").unwrap_or(""), "00:30");
+  test.assert_eq(s.shell.app.config_panel.draft.get("dayTime").unwrap_or(""), "00:30")
 }
 
 function brightness_config(player: api.Player, night: string): Option[api.PlayerConfig] {
   let reply = json.parse("{\"device\":{\"config\":{\"dayDisplayBrightness\":\"80\",\"nightDisplayBrightness\":\"" + night + "\"}}}").unwrap_or(json.JNull);
-  return api.parse_config(reply, player).ok();
+  api.parse_config(reply, player).ok()
 }
 
 // Tells if the job of the model writes `night` as the night brightness and
@@ -1489,7 +1489,7 @@ function writes_night_only(m: deck.Model, night: string): bool {
     return false;
   }
   let (key, value) = edits[0];
-  return key == "nightDisplayBrightness" && json.encode(value) == "\"" + night + "\"";
+  key == "nightDisplayBrightness" && json.encode(value) == "\"" + night + "\""
 }
 
 function test_display_dims(): test.TestOutcome {
@@ -1530,7 +1530,7 @@ function test_display_dims(): test.TestOutcome {
     return test.fail("count the step that the player took");
   }
   let stopped = deck.update(saved, deck.ToggleDim);
-  return test.assert_eq(stopped.dimming.is_none() && writes_night_only(stopped, "auto") && stopped.note == "Night display brightness restored.", true);
+  test.assert_eq(stopped.dimming.is_none() && writes_night_only(stopped, "auto") && stopped.note == "Night display brightness restored.", true)
 }
 
 function test_library_search_jobs(): test.TestOutcome {
@@ -1589,7 +1589,7 @@ function test_library_search_jobs(): test.TestOutcome {
     return test.fail("scroll the virtualized large library");
   }
   print("# 1501-card host simulation · edit " + edit_ms.to_string() + " ms · replacement query " + query_ms.to_string() + " ms · grid mount and scroll " + scroll_ms.to_string() + " ms\n");
-  return test.assert_eq(search.highlight("night", "Night Radio", "night radio"), "night");
+  test.assert_eq(search.highlight("night", "Night Radio", "night radio"), "night")
 }
 
 function test_profiles_and_collections(): test.TestOutcome {
@@ -1615,7 +1615,7 @@ function test_profiles_and_collections(): test.TestOutcome {
   let cards = fixture_cards();
   let m = deck.with_index(deck.with_listening(deck.Model { ...deck.start(), tab: 1 }, saved), "", cards);
   let found = deck.update(deck.update(m, deck.UsePersonal("Car favourites")), deck.Search("ice"));
-  return test.assert_eq(found.shelf.search_scope == search.TRACKS && found.shelf.hits.len() == 1 && cards[found.shelf.hits[0].card].id == "pod", true);
+  test.assert_eq(found.shelf.search_scope == search.TRACKS && found.shelf.hits.len() == 1 && cards[found.shelf.hits[0].card].id == "pod", true)
 }
 
 function test_concurrent_download_removal(): test.TestOutcome {
@@ -1639,7 +1639,7 @@ function test_concurrent_download_removal(): test.TestOutcome {
         return false;
       }
       removed.set(removed.get() + ids.len());
-      return true;
+      true
     },
     save: (items: offline.Entry[], cleanup: i64[]): bool => offline.save(dir, items, cleanup),
   };
@@ -1671,7 +1671,7 @@ function test_concurrent_download_removal(): test.TestOutcome {
     next = offline.apply(offline.check(next), disk);
   }
   print("# 52-track removal with a second title active in the host simulation · tap and redraw " + touch_ms.to_string() + " ms\n");
-  return test.assert_eq(removed.get() == 52 && next.catalog.cleanup.len() == 0 && offline.current(next).map((card: api.Card): string => card.id).unwrap_or("") == active.id && next.queue.len() == 1, true);
+  test.assert_eq(removed.get() == 52 && next.catalog.cleanup.len() == 0 && offline.current(next).map((card: api.Card): string => card.id).unwrap_or("") == active.id && next.queue.len() == 1, true)
 }
 
 function test_pause_and_repair_download(): test.TestOutcome {
@@ -1687,7 +1687,7 @@ function test_pause_and_repair_download(): test.TestOutcome {
     status: (id: i64): i32 => if id == 1i64 || done.get() { download.DONE } else { download.RUNNING },
     remove: (ids: i64[]): bool => {
       deleted.set(deleted.get().concat(ids));
-      return true;
+      true
     },
     save: (entries: offline.Entry[], cleanup: i64[]): bool => true,
   };
@@ -1717,7 +1717,7 @@ function test_pause_and_repair_download(): test.TestOutcome {
     return test.fail("replace only the unfinished file");
   }
   state = offline.apply(offline.repair(state, [(card.id, 1)]), disk);
-  return test.assert_eq(state.catalog.entries[0].failed_at == 1 && offline.next(state).is_some(), true);
+  test.assert_eq(state.catalog.entries[0].failed_at == 1 && offline.next(state).is_some(), true)
 }
 
 function test_trip_sample_and_target(): test.TestOutcome {
@@ -1752,7 +1752,7 @@ function test_trip_sample_and_target(): test.TestOutcome {
     return test.fail("show the playback destination picker");
   }
   s = sim.back(s);
-  return test.assert_eq(sim.says(s, "Car ride") && !s.shell.app.target_open, true);
+  test.assert_eq(sim.says(s, "Car ride") && !s.shell.app.target_open, true)
 }
 
 function test_artwork_read_cancellation(): test.TestOutcome {
@@ -1769,7 +1769,7 @@ function test_artwork_read_cancellation(): test.TestOutcome {
   if let Ok(net.Abandoned) = result {
     return test.assert_eq(closed + remaining, 0);
   }
-  return test.fail("closing the signal peer must cancel the pending artwork read");
+  test.fail("closing the signal peer must cancel the pending artwork read")
 }
 
 function test_choose_saved_chapters(): test.TestOutcome {
@@ -1791,7 +1791,7 @@ function test_choose_saved_chapters(): test.TestOutcome {
   let catalog = offline.Catalog { dir: "/media", entries: [entry], cleanup: [], note: "" };
   let m = deck.with_downloads(deck.start(), catalog);
   let next = deck.update(m, deck.PlayChapter(selected.id));
-  return test.assert_eq(next.phone.queue.len() == 1 && next.phone.queue[0].url.starts_with("file://") && offline.saved(next.downloads, book.id).is_none(), true);
+  test.assert_eq(next.phone.queue.len() == 1 && next.phone.queue[0].url.starts_with("file://") && offline.saved(next.downloads, book.id).is_none(), true)
 }
 
 function test_travel_fits_and_protection(): test.TestOutcome {
@@ -1811,7 +1811,7 @@ function test_travel_fits_and_protection(): test.TestOutcome {
   let liked = listening.toggle_favourite(saved, item);
   let other = listening.switch_profile(liked, "Jess");
   let report = [listening.Trip { id: card.id, title: card.title, expected: 1, present: 1, bytes: 42i64, first_bad: -1 }];
-  return test.assert_eq(travel.largest(other, report).len() == 0 && travel.surprise(liked, catalog, "").is_some(), true);
+  test.assert_eq(travel.largest(other, report).len() == 0 && travel.surprise(liked, catalog, "").is_some(), true)
 }
 
 function test_bedtime_and_stickers(): test.TestOutcome {
@@ -1847,7 +1847,7 @@ function test_bedtime_and_stickers(): test.TestOutcome {
   let (ended, value) = player.posted(player.Completed, 0);
   let playing = phone.State { ...m.phone, media: Some(media), phase: phone.Playing };
   m = deck.update(deck.Model { ...m, phone: playing }, deck.PhoneEvent(ended, value));
-  return test.assert_eq(m.phone.card == sound.id && m.playback_tools.sleep_at > clock.monotonic_nanos(), true);
+  test.assert_eq(m.phone.card == sound.id && m.playback_tools.sleep_at > clock.monotonic_nanos(), true)
 }
 
 function test_import_audio_keeps_playlist_and_rejects_stale_results(): test.TestOutcome {
@@ -1888,7 +1888,7 @@ function test_import_audio_keeps_playlist_and_rejects_stale_results(): test.Test
     return test.fail("add two chapters in order to the current playlist");
   }
   model = deck.update(deck.update(model, deck.DropChapter(1)), deck.DropChapter(0));
-  return test.assert_eq(stat(copy).is_err() && stat(original).is_ok() && model.tools_page.draft.chapters.len() == 0, true);
+  test.assert_eq(stat(copy).is_err() && stat(original).is_ok() && model.tools_page.draft.chapters.len() == 0, true)
 }
 
 function test_audio_editor_trims_splits_and_matches(): test.TestOutcome {
@@ -1926,11 +1926,11 @@ function test_audio_editor_trims_splits_and_matches(): test.TestOutcome {
   let Ok(second) = wav.decode(read_file_bytes(parts[1].path).unwrap_or([]), pcm.default_limits()) else {
     return test.fail("read the second edited chapter");
   };
-  return test.assert_eq(
+  test.assert_eq(
     first.samples.len() == 6000 && second.samples.len() == 6000 && first.samples[0] == second.samples[0]
       && first.samples[0] > 3000 && read_file_bytes(input).unwrap_or([]) == original,
     true,
-  );
+  )
 }
 
 function test_gapless_and_rewind(): test.TestOutcome {
@@ -1944,11 +1944,11 @@ function test_gapless_and_rewind(): test.TestOutcome {
     ...no_audio(),
     link: (media: player.Player, adjacent: Option[player.Player]): bool => {
       connected.set(adjacent.is_some());
-      return true;
+      true
     },
     volume: (media: player.Player, gain: f32): bool => {
       volume.set(gain);
-      return true;
+      true
     },
   };
   let playing = phone.State { ...phone.empty(), queue: [first, second], media: Some(media), standby: Some(next), standby_at: 1, standby_ready: true, phase: phone.Playing, elapsed: 43000i64 };
@@ -1962,7 +1962,7 @@ function test_gapless_and_rewind(): test.TestOutcome {
   }
   let faded = phone.volume(limited, 0.25f32, output);
   let model = deck.update(deck.Model { ...deck.start(), phone: faded }, deck.PhoneRewind);
-  return test.assert_eq(volume.get() == 0.25f32 && model.phone.elapsed == 28000i64, true);
+  test.assert_eq(volume.get() == 0.25f32 && model.phone.elapsed == 28000i64, true)
 }
 
 function main(): i32 {
@@ -2027,5 +2027,5 @@ function main(): i32 {
   r = r.it("import several chapters, keep the draft on cancel, and discard stale imports", test_import_audio_keeps_playlist_and_rejects_stale_results);
   r = r.it("read a waveform and render trimmed, split, volume-matched chapters", test_audio_editor_trims_splits_and_matches);
   r = r.it("link prepared tracks, respect sleep boundaries, and rewind from the media control", test_gapless_and_rewind);
-  return r.finish();
+  r.finish()
 }

@@ -73,34 +73,34 @@ pub function to_str(v: Value): string {
 }
 
 pub function to_bool(v: Value): bool {
-  return match v { VBool(b) => b, VNone => false, VInt(n) => n != 0, _ => true };
+  match v { VBool(b) => b, VNone => false, VInt(n) => n != 0, _ => true }
 }
 
 function is_string(v: Value): bool {
-  return match v { VString(_) | VNone => true, _ => false };
+  match v { VString(_) | VNone => true, _ => false }
 }
 
 function as_f64(v: Value): f64 {
-  return match v { VInt(n) => n as f64, VBytes(b) => b as f64, VReal(r) => r, VDuration(d) => d, VBool(true) => 1.0, VBool(false) => 0.0, _ => 0.0 };
+  match v { VInt(n) => n as f64, VBytes(b) => b as f64, VReal(r) => r, VDuration(d) => d, VBool(true) => 1.0, VBool(false) => 0.0, _ => 0.0 }
 }
 
 function as_i64(v: Value): i64 {
-  return match v { VInt(n) => n, VBytes(b) => b, _ => 0 };
+  match v { VInt(n) => n, VBytes(b) => b, _ => 0 }
 }
 
 function is_int(v: Value): bool {
-  return match v { VInt(_) | VBytes(_) => true, _ => false };
+  match v { VInt(_) | VBytes(_) => true, _ => false }
 }
 
 function is_duration(v: Value): bool {
-  return match v { VDuration(_) => true, _ => false };
+  match v { VDuration(_) => true, _ => false }
 }
 
 function wrap_real(x: f64, a: Value, b: Value): Value {
   if is_duration(a) || is_duration(b) {
     return VDuration(x);
   }
-  return VReal(x);
+  VReal(x)
 }
 
 pub function arith(op: string, a: Value, b: Value): Result[Value, string] {
@@ -113,7 +113,7 @@ pub function arith(op: string, a: Value, b: Value): Result[Value, string] {
   if is_int(a) && is_int(b) {
     return arith_int(op, as_i64(a), as_i64(b), a, b);
   }
-  return arith_real(op, as_f64(a), as_f64(b), a, b);
+  arith_real(op, as_f64(a), as_f64(b), a, b)
 }
 
 function arith_int(op: string, x: i64, y: i64, a: Value, b: Value): Result[Value, string] {
@@ -143,7 +143,7 @@ function retag_int(x: i64, a: Value, b: Value): Value {
   if let VBytes(_) = b {
     return VBytes(x);
   }
-  return VInt(x);
+  VInt(x)
 }
 
 function arith_real(op: string, x: f64, y: f64, a: Value, b: Value): Result[Value, string] {
@@ -176,7 +176,7 @@ pub function equal(a: Value, b: Value): bool {
   if is_int(a) && is_int(b) {
     return as_i64(a) == as_i64(b);
   }
-  return as_f64(a) == as_f64(b);
+  as_f64(a) == as_f64(b)
 }
 
 pub function compare(a: Value, b: Value): Result[i32, string] {
@@ -191,7 +191,7 @@ pub function compare(a: Value, b: Value): Result[i32, string] {
   if x > y {
     return Ok(1);
   }
-  return Ok(0);
+  Ok(0)
 }
 
 pub function duration_seconds(n: f64, unit: string): Result[f64, string] {

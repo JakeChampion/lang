@@ -20,7 +20,7 @@ import "std/utf8";
 import "std/rand";
 
 function now(): time.Instant {
-  return clock.instant();
+  clock.instant()
 }
 
 // Whether a connection's next deadline has come.
@@ -28,7 +28,7 @@ function passed(deadline: Option[time.Instant]): bool {
   let Some(at) = deadline else {
     return false;
   };
-  return now().cmp(at) >= 0;
+  now().cmp(at) >= 0
 }
 
 // When to stop waiting for a datagram: at the deadline, but 1 to 100 ms from now.
@@ -44,7 +44,7 @@ function wait_until(deadline: Option[time.Instant]): Option[time.Instant] {
   if left.cmp(most) > 0 {
     return Some(now().add(most));
   }
-  return Some(now().add(left));
+  Some(now().add(left))
 }
 
 function pump(c: h3q.Conn, sock: Socket, peer: net.SocketAddr): h3q.Conn {
@@ -54,7 +54,7 @@ function pump(c: h3q.Conn, sock: Socket, peer: net.SocketAddr): h3q.Conn {
   for d in out {
     let _ = net.send_to(sock, d, peer);
   }
-  return c2;
+  c2
 }
 
 function drain(c: h3q.Conn, sock: Socket, buf: u8[]): h3q.Conn {
@@ -68,11 +68,11 @@ function drain(c: h3q.Conn, sock: Socket, buf: u8[]): h3q.Conn {
 }
 
 function wait_for(c: h3q.Conn): Option[time.Instant] {
-  return wait_until(c.deadline());
+  wait_until(c.deadline())
 }
 
 function request(method: string, path: string, body: u8[]): HttpRequest {
-  return HttpRequest { method: method, path: path, body: stream.from_bytes(body), headers: headers.new().append("host", "localhost"), trailers: headers.new() };
+  HttpRequest { method: method, path: path, body: stream.from_bytes(body), headers: headers.new().append("host", "localhost"), trailers: headers.new() }
 }
 
 struct Fetches { todo: HttpRequest[], owed: i32, answered: i32, closing: bool }
@@ -82,7 +82,7 @@ function shown(resp: HttpResponse): string {
   for i in 0..resp.trailers.names.len() {
     out += f" {resp.trailers.names[i]}={resp.trailers.values[i]}";
   }
-  return out;
+  out
 }
 
 function stepped(c: h3q.Conn, f: Fetches): (h3q.Conn, Fetches) {
@@ -98,7 +98,7 @@ function stepped(c: h3q.Conn, f: Fetches): (h3q.Conn, Fetches) {
   let Ok(sent) = cur.request(next.todo[0].outgoing("https")) else {
     return (cur, next);
   };
-  return (sent.0, Fetches { ...next, todo: array.drop(next.todo, 1), owed: 1 });
+  (sent.0, Fetches { ...next, todo: array.drop(next.todo, 1), owed: 1 })
 }
 
 function noted(evs: h3q.Event[], f: Fetches): Fetches {
@@ -119,7 +119,7 @@ function noted(evs: h3q.Event[], f: Fetches): Fetches {
       _ => {}
     }
   }
-  return next;
+  next
 }
 
 function opened(argv: string[]): Option[(h3q.Conn, Socket)] {
@@ -138,7 +138,7 @@ function opened(argv: string[]): Option[(h3q.Conn, Socket)] {
     return None;
   };
   let _ = net.set_nonblocking(sock, true);
-  return Some((h3q.client(q, h3.config()), sock));
+  Some((h3q.client(q, h3.config()), sock))
 }
 
 function main(): i32 {
@@ -172,5 +172,5 @@ function main(): i32 {
   if f.answered == 2 {
     return 0;
   }
-  return 1;
+  1
 }

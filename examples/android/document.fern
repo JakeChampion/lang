@@ -13,7 +13,7 @@ const PUSH_FRAME: i32 = 19;
 const POP_FRAME: i32 = 20;
 
 function healthy(e: jni.Env, ref: usize): bool {
-  return jni.check(e).is_ok() && ref != 0 as usize;
+  jni.check(e).is_ok() && ref != 0 as usize
 }
 
 function made(e: jni.Env, class: string, sig: string, values: usize[]): jni.Local {
@@ -28,7 +28,7 @@ function made(e: jni.Env, class: string, sig: string, values: usize[]): jni.Loca
   let args = jni.jvalues(values);
   let obj = jni.new_object_a(e, cls.borrow(), ctor, args);
   jni.free_buffer(args);
-  return if healthy(e, obj.ref) { obj } else { jni.Local { ref: 0 as usize } };
+  if healthy(e, obj.ref) { obj } else { jni.Local { ref: 0 as usize } }
 }
 
 // Runs `body` in a frame of local references, which Android frees after it.
@@ -57,7 +57,7 @@ function uri_of(e: jni.Env, text: string): jni.Local {
   let args = jni.jvalues([jni.new_string(e, text).ref]);
   let uri = jni.call_static_object_method_a(e, class.borrow(), parse, args);
   jni.free_buffer(args);
-  return if healthy(e, uri.ref) { uri } else { jni.Local { ref: 0 as usize } };
+  if healthy(e, uri.ref) { uri } else { jni.Local { ref: 0 as usize } }
 }
 
 // The folder Download on the storage of the phone. The picker shows each
@@ -74,7 +74,7 @@ function start_in(e: jni.Env, intent: usize, folder: string): bool {
   let uri = uri_of(e, folder);
   // DocumentsContract.EXTRA_INITIAL_URI.
   let name = jni.new_string(e, "android.provider.extra.INITIAL_URI");
-  return !uri.is_null() && healthy(e, jni.call_object(e, intent, "putExtra", "(Ljava/lang/String;Landroid/os/Parcelable;)" + INTENT, [name.ref, uri.ref]).ref);
+  !uri.is_null() && healthy(e, jni.call_object(e, intent, "putExtra", "(Ljava/lang/String;Landroid/os/Parcelable;)" + INTENT, [name.ref, uri.ref]).ref)
 }
 
 // Shows a picker of Android with the intent `action` for the MIME type `mime`.
@@ -85,18 +85,18 @@ function asked(ctx: usize, action: string, mime: string, request: i32, more: (jn
     return false;
   }
   let e = android.env(ctx);
-  return framed(e, 16, (): bool => {
+  framed(e, 16, (): bool => {
     let intent = made(e, "android/content/Intent", "(Ljava/lang/String;)V", [jni.new_string(e, action).ref]);
     if intent.is_null() {
       return false;
     }
     let category = jni.new_string(e, "android.intent.category.OPENABLE");
     let kind = jni.new_string(e, mime);
-    return healthy(e, jni.call_object(e, intent.ref, "addCategory", "(Ljava/lang/String;)" + INTENT, [category.ref]).ref)
+    healthy(e, jni.call_object(e, intent.ref, "addCategory", "(Ljava/lang/String;)" + INTENT, [category.ref]).ref)
       && healthy(e, jni.call_object(e, intent.ref, "setType", "(Ljava/lang/String;)" + INTENT, [kind.ref]).ref)
       && more(e, intent.ref)
-      && jni.call_void(e, android.activity_object(ctx), "startActivityForResult", "(" + INTENT + "I)V", [intent.ref, request as usize]);
-  });
+      && jni.call_void(e, android.activity_object(ctx), "startActivityForResult", "(" + INTENT + "I)V", [intent.ref, request as usize])
+  })
 }
 
 // Shows the picker of documents of Android for one file of the MIME type
@@ -104,18 +104,18 @@ function asked(ctx: usize, action: string, mime: string, request: i32, more: (jn
 // onActivityResult of the activity with the request code `request`, which
 // gives it to `picked`.
 pub function pick(ctx: usize, mime: string, folder: string, request: i32): bool {
-  return asked(ctx, "android.intent.action.OPEN_DOCUMENT", mime, request, (e: jni.Env, intent: usize): bool => start_in(e, intent, folder));
+  asked(ctx, "android.intent.action.OPEN_DOCUMENT", mime, request, (e: jni.Env, intent: usize): bool => start_in(e, intent, folder))
 }
 
 // Shows the picker of Android for a new document with the name `name` and the
 // MIME type `mime`. The result comes in the same way as that of `pick`, and
 // `write` fills the document.
 pub function create(ctx: usize, mime: string, name: string, request: i32): bool {
-  return asked(ctx, "android.intent.action.CREATE_DOCUMENT", mime, request, (e: jni.Env, intent: usize): bool => {
+  asked(ctx, "android.intent.action.CREATE_DOCUMENT", mime, request, (e: jni.Env, intent: usize): bool => {
     let extra = jni.new_string(e, "android.intent.extra.TITLE");
     let title = jni.new_string(e, name);
-    return healthy(e, jni.call_object(e, intent, "putExtra", "(Ljava/lang/String;Ljava/lang/String;)" + INTENT, [extra.ref, title.ref]).ref);
-  });
+    healthy(e, jni.call_object(e, intent, "putExtra", "(Ljava/lang/String;Ljava/lang/String;)" + INTENT, [extra.ref, title.ref]).ref)
+  })
 }
 
 // Writes `bytes` to the document `uri`, a global reference that this function
@@ -123,7 +123,7 @@ pub function create(ctx: usize, mime: string, name: string, request: i32): bool 
 pub function write(ctx: usize, uri: usize, bytes: u8[]): bool {
   let e = android.env(ctx);
   defer jni.delete_global_ref(e, jni.Global { ref: uri });
-  return framed(e, 32, (): bool => {
+  framed(e, 32, (): bool => {
     let resolver = jni.call_object(e, android.activity_object(ctx), "getContentResolver", "()Landroid/content/ContentResolver;", []);
     if !healthy(e, resolver.ref) {
       return false;
@@ -136,8 +136,8 @@ pub function write(ctx: usize, uri: usize, bytes: u8[]): bool {
     jni.set_byte_array_region(e, all.ref, 0, bytes);
     let wrote = jni.check(e).is_ok() && jni.call_void(e, out.ref, "write", "([B)V", [all.ref]);
     let closed = jni.call_void(e, out.ref, "close", "()V", []);
-    return wrote && closed;
-  });
+    wrote && closed
+  })
 }
 
 // Gives the URI of the chosen document to the loop of the app as a global
@@ -175,7 +175,7 @@ pub function read(ctx: usize, uri: usize, scratch: string, most: i64): Option[(s
     }
     let ok = copy_to(e, input.ref, scratch, most);
     let closed = jni.call_void(e, input.ref, "close", "()V", []);
-    return ok;
+    ok
   });
   if !copied {
     let removed = remove_file(scratch);
@@ -183,10 +183,10 @@ pub function read(ctx: usize, uri: usize, scratch: string, most: i64): Option[(s
   }
   let bytes = read_file_bytes(scratch);
   let removed = remove_file(scratch);
-  return match bytes {
+  match bytes {
     Ok(b) => Some((name.get(), b)),
     Err(_) => None,
-  };
+  }
 }
 
 function display_name(e: jni.Env, resolver: usize, uri: usize): string {
@@ -202,7 +202,7 @@ function display_name(e: jni.Env, resolver: usize, uri: usize): string {
     return "";
   }
   let text = jni.call_object(e, cursor.ref, "getString", "(I)Ljava/lang/String;", [0 as usize]);
-  return if healthy(e, text.ref) { jni.string_of(e, text.ref) } else { "" };
+  if healthy(e, text.ref) { jni.string_of(e, text.ref) } else { "" }
 }
 
 // Copies the Java InputStream `input` to the file `path`, in parts of 64 KB,
@@ -230,5 +230,5 @@ function copy_to(e: jni.Env, input: usize, path: string, most: i64): bool {
     }
   }
   let closed = jni.call_void(e, out.ref, "close", "()V", []);
-  return good && closed && total > 0i64;
+  good && closed && total > 0i64
 }

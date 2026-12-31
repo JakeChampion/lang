@@ -34,7 +34,7 @@ function checksum(input: [u8], first: i32, stop: i32, entry: Entry): Result[(), 
   if sum != wire.le(input, entry.at, entry.size) as u32 {
     return Err(pcm.Checksum);
   }
-  return Ok(());
+  Ok(())
 }
 
 function extent(input: [u8], at: i32): Result[i32, pcm.AudioError] {
@@ -54,7 +54,7 @@ function extent(input: [u8], at: i32): Result[i32, pcm.AudioError] {
   if size > (input.len() - at) as u64 {
     return Err(pcm.Truncated);
   }
-  return Ok(at + size as i32);
+  Ok(at + size as i32)
 }
 
 function header(input: [u8], at: i32, limits: pcm.Limits): Result[Block, pcm.AudioError] {
@@ -74,7 +74,7 @@ function header(input: [u8], at: i32, limits: pcm.Limits): Result[Block, pcm.Aud
     return Err(pcm.Header);
   }
   let flags = wire.le(input, at + 24, 4) as u32;
-  return Ok(Block { at: at, end: end, version: version, index: index, total: total, frames: frames as i32, flags: flags, crc: wire.le(input, at + 28, 4) as u32, metadata: [] });
+  Ok(Block { at: at, end: end, version: version, index: index, total: total, frames: frames as i32, flags: flags, crc: wire.le(input, at + 28, 4) as u32, metadata: [] })
 }
 
 function next_entry(input: [u8], cursor: i32, end: i32): Result[(i32, Entry, i32), pcm.AudioError] {
@@ -99,7 +99,7 @@ function next_entry(input: [u8], cursor: i32, end: i32): Result[(i32, Entry, i32
   if bytes > end - cursor {
     return Err(pcm.Truncated);
   }
-  return Ok((cursor + bytes, Entry { id: tag & 63, at: cursor, size: bytes - odd }, tag));
+  Ok((cursor + bytes, Entry { id: tag & 63, at: cursor, size: bytes - odd }, tag))
 }
 
 function check_entry(input: [u8], value: Block, entry: Entry, start: i32, stop: i32, tag: i32, checked: bool): Result[bool, pcm.AudioError] {
@@ -110,7 +110,7 @@ function check_entry(input: [u8], value: Block, entry: Entry, start: i32, stop: 
     return Err(pcm.Header);
   }
   checksum(input, value.at, start, entry)?;
-  return Ok(true);
+  Ok(true)
 }
 
 pub function read(input: [u8], at: i32, max_metadata: i32, limits: pcm.Limits): Result[Block, pcm.AudioError] {
@@ -135,6 +135,6 @@ pub function read(input: [u8], at: i32, max_metadata: i32, limits: pcm.Limits): 
   if (value.flags & 268435456u32) != 0u32 && !checked {
     return Err(pcm.Checksum);
   }
-  return Ok(Block { ...value, metadata: metadata });
+  Ok(Block { ...value, metadata: metadata })
 }
 ```

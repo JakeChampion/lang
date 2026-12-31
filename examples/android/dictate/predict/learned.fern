@@ -30,12 +30,12 @@ const PAIRS_MOST: i32 = 12000;
 const LONGEST: i32 = 32;
 
 pub function empty(): Learned {
-  return Learned { keys: [], forms: [], counts: [], pairs: [], pair_counts: [], names: [], name_forms: [] };
+  Learned { keys: [], forms: [], counts: [], pairs: [], pair_counts: [], names: [], name_forms: [] }
 }
 
 // `l` with no typed word and no pair. The names of the contacts stay.
 pub function (l: Learned) cleared(): Learned {
-  return Learned { ...empty(), names: l.names, name_forms: l.name_forms };
+  Learned { ...empty(), names: l.names, name_forms: l.name_forms }
 }
 
 // `word` in small letters with no accents, or "" when a letter of it is
@@ -52,12 +52,12 @@ function plain(word: string): string {
     }
     out += c.to_string();
   }
-  return if is_word(out) { out.to_ascii_lower() } else { "" };
+  if is_word(out) { out.to_ascii_lower() } else { "" }
 }
 
 // `l` with the names of the contacts that `other` has.
 pub function (l: Learned) with_names_of(other: Learned): Learned {
-  return Learned { ...l, names: other.names, name_forms: other.name_forms };
+  Learned { ...l, names: other.names, name_forms: other.name_forms }
 }
 
 // `l` with the words of the names `full` in the place of the names that
@@ -79,13 +79,13 @@ pub function (l: Learned) with_names(full: string[]): Learned {
       }
     }
   }
-  return Learned { ...l, names: names, name_forms: forms };
+  Learned { ...l, names: names, name_forms: forms }
 }
 
 // True when `key` is a word of the name of a contact.
 function (l: Learned) named(key: string): bool {
   let at = lower(l.names, key);
-  return at < l.names.len() && l.names[at] == key;
+  at < l.names.len() && l.names[at] == key
 }
 
 // The index of the first item of `sorted` that is not before `key`.
@@ -100,7 +100,7 @@ function lower(sorted: string[], key: string): i32 {
       high = mid;
     }
   }
-  return low;
+  low
 }
 
 // True for a word of letters and apostrophes that starts with a letter.
@@ -108,15 +108,15 @@ pub function is_word(word: string): bool {
   if word.len() == 0 || word.len() > LONGEST || word[0] == 39u8 {
     return false;
   }
-  return language.word_start(word.as_bytes(), word.len()) == 0;
+  language.word_start(word.as_bytes(), word.len()) == 0
 }
 
 function with_string(items: string[], at: i32, item: string): string[] {
-  return items.slice(0, at).append(item).concat(items.slice(at, items.len()));
+  items.slice(0, at).append(item).concat(items.slice(at, items.len()))
 }
 
 function with_count(items: i32[], at: i32, item: i32): i32[] {
-  return items.slice(0, at).append(item).concat(items.slice(at, items.len()));
+  items.slice(0, at).append(item).concat(items.slice(at, items.len()))
 }
 
 // The least count of `counts` when it has more than `most` items, or 0.
@@ -128,7 +128,7 @@ function floor_of(counts: i32[], most: i32): i32 {
   for c in counts {
     least = least.min(c);
   }
-  return least;
+  least
 }
 
 // `l` without the words and the pairs of the least count, when it has too
@@ -150,7 +150,7 @@ function trimmed(l: Learned): Learned {
       out = Learned { ...out, pairs: out.pairs.append(l.pairs[k]), pair_counts: out.pair_counts.append(l.pair_counts[k]) };
     }
   }
-  return out;
+  out
 }
 
 // `l` after the person typed `word` after the words `before`, in the form of
@@ -181,7 +181,7 @@ pub function (l: Learned) add(before: string, word: string): Learned {
       out = Learned { ...out, pairs: with_string(out.pairs, p, pair), pair_counts: with_count(out.pair_counts, p, 1) };
     }
   }
-  return trimmed(out);
+  trimmed(out)
 }
 
 // `l` as if the person typed `word` after the words `before` one time less.
@@ -200,14 +200,14 @@ pub function (l: Learned) take(before: string, word: string): Learned {
   if p < out.pairs.len() && out.pairs[p] == pair {
     out = Learned { ...out, pair_counts: out.pair_counts.with(p, (out.pair_counts[p] - 1).max(0)) };
   }
-  return out;
+  out
 }
 
 // True when the person typed `word` before.
 pub function (l: Learned) knows(word: string): bool {
   let key = word.to_lower();
   let at = lower(l.keys, key);
-  return at < l.keys.len() && l.keys[at] == key;
+  at < l.keys.len() && l.keys[at] == key
 }
 
 // `l` with no `word`, and with no pair that has it.
@@ -224,7 +224,7 @@ pub function (l: Learned) remove(word: string): Learned {
       out = Learned { ...out, pairs: out.pairs.append(l.pairs[k]), pair_counts: out.pair_counts.append(l.pair_counts[k]) };
     }
   }
-  return out;
+  out
 }
 
 // The words that the person put in the keyboard, and the words that the
@@ -236,7 +236,7 @@ pub function (l: Learned) listed(): string[] {
       out = out.append(l.forms[k]);
     }
   }
-  return out;
+  out
 }
 
 // `l` after the person put `word` in the keyboard, with its case.
@@ -245,7 +245,7 @@ pub function (l: Learned) put(word: string): Learned {
   for k in 0..LEAST {
     out = out.add("", word);
   }
-  return out;
+  out
 }
 
 // The text that `parse` reads: a line "w", form, count for each word, and
@@ -258,7 +258,7 @@ pub function (l: Learned) text(): string {
   for k in 0..l.pairs.len() {
     lines = lines.append("p\t" + l.pairs[k] + "\t" + l.pair_counts[k].to_string());
   }
-  return lines.join("\n") + "\n";
+  lines.join("\n") + "\n"
 }
 
 // The words of the text `text`. A line that is not a word or a pair, or
@@ -286,7 +286,7 @@ pub function parse(text: string): Learned {
       }
     }
   }
-  return out;
+  out
 }
 
 // The number of words that the keyboard suggests from `l`.
@@ -297,7 +297,7 @@ pub function (l: Learned) known(): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // The words of the lexicon and of the person after some words. The text of
@@ -329,13 +329,13 @@ pub function model(words: lexicon.Lexicon, mine: Learned, before: string): Model
       k += 1;
     }
   }
-  return Model { words: words, mine: mine, at: words.context(before), last: last, total: total as f32, after: after as f32 };
+  Model { words: words, mine: mine, at: words.context(before), last: last, total: total as f32, after: after as f32 }
 }
 
 // The count of `key` in `counts`, whose keys are `sorted`, or 0.
 function count_of(sorted: string[], counts: i32[], key: string): f32 {
   let at = lower(sorted, key);
-  return if at < sorted.len() && sorted[at] == key { counts[at] as f32 } else { 0.0f32 };
+  if at < sorted.len() && sorted[at] == key { counts[at] as f32 } else { 0.0f32 }
 }
 
 // How improbable the word `key` is, in bits. `index` is its index in the
@@ -355,7 +355,7 @@ pub function (m: Model) bits(key: string, index: i32): f32 {
   if m.mine.named(key) {
     p += NAMED;
   }
-  return if p <= 0.0f32 { NEVER } else { 0.0f32 - p.log2() };
+  if p <= 0.0f32 { NEVER } else { 0.0f32 - p.log2() }
 }
 
 // The probability that the name of a contact adds to a word.
@@ -399,7 +399,7 @@ function placed(own r: Ranked, key: string, form: string, bits: f32, most: i32):
   if keys.len() > most {
     return Ranked { keys: keys.slice(0, most), forms: forms.slice(0, most), bits: costs.slice(0, most) };
   }
-  return Ranked { keys: keys, forms: forms, bits: costs };
+  Ranked { keys: keys, forms: forms, bits: costs }
 }
 
 // `r` with the words that start with the small letters `prefix`, each with
@@ -432,7 +432,7 @@ function started(m: Model, own r: Ranked, prefix: string, more: f32, most: i32):
     }
     n += 1;
   }
-  return out;
+  out
 }
 
 // True when `key` has a letter with an accent that is not of `l`: the person
@@ -447,7 +447,7 @@ function strange(l: language.Language, key: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The correction must be at least this many bits more probable than each
@@ -489,7 +489,7 @@ pub function fix(l: language.Language, words: lexicon.Lexicon, mine: Learned, wo
   if r.keys.len() == 0 || r.bits[0] > SURE || r.keys.len() > 1 && r.bits[1] < r.bits[0] + CLEAR {
     return "";
   }
-  return language.cased(r.forms[0], word);
+  language.cased(r.forms[0], word)
 }
 
 // `hints` with the word `first` at the start, one time, and at most
@@ -501,7 +501,7 @@ pub function leading(first: string, hints: string[], most: i32): string[] {
       out = out.append(h);
     }
   }
-  return out;
+  out
 }
 
 // At most `most` words for the letters `word` after the words `before`, the
@@ -533,5 +533,5 @@ pub function suggest(l: language.Language, words: lexicon.Lexicon, mine: Learned
       out = out.append(shown);
     }
   }
-  return out;
+  out
 }

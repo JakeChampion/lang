@@ -1,7 +1,7 @@
 enum Node { Leaf(i32), Label(string), Pair(i32), Empty }
 
 function weigh(n: Node): i32 {
-  return match n { Leaf(v) => v * 2, Label(s) => s.len(), Pair(v) => v + 1, Empty => 0 };
+  match n { Leaf(v) => v * 2, Label(s) => s.len(), Pair(v) => v + 1, Empty => 0 }
 }
 
 function make(k: i32): Node {
@@ -14,7 +14,7 @@ function make(k: i32): Node {
   if k % 4 == 2 {
     return Pair(k);
   }
-  return Empty;
+  Empty
 }
 
 function main(): i32 {
@@ -22,5 +22,5 @@ function main(): i32 {
   for i in 0..900000 {
     total += weigh(make(i)) as i64;
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

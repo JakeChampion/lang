@@ -59,15 +59,15 @@ pub function time(g: state.Gba, now: i64): () {
 
 // The address `a` is one of the pins, and the program can read them.
 pub function shown(g: state.Gba, a: i32): bool {
-  return (a & 0x01FFFFFE) >= 0xC4 && (a & 0x01FFFFFE) <= 0xC8 && state.get(g, READS) != 0;
+  (a & 0x01FFFFFE) >= 0xC4 && (a & 0x01FFFFFE) <= 0xC8 && state.get(g, READS) != 0
 }
 
 function digits(v: i32): i32 {
-  return v / 10 * 16 + v % 10;
+  v / 10 * 16 + v % 10
 }
 
 function days_in(year: i32, month: i32): i32 {
-  return if month == 1 && year % 4 == 0 { 29 } else { MONTHS[month] };
+  if month == 1 && year % 4 == 0 { 29 } else { MONTHS[month] }
 }
 
 // Puts the date and the time of NOW in the seven bytes. The first day of
@@ -130,7 +130,7 @@ function sent(g: state.Gba): i32 {
   if (state.get(g, COMMAND) >> 4 & 7) != 4 {
     byte = state.get(g, DATE + (7 - state.get(g, LEFT) & 7) % 7);
   }
-  return byte >> state.get(g, COUNT) & 1;
+  byte >> state.get(g, COUNT) & 1
 }
 
 // The pins are `v` while the select line is on. The clock takes a bit of
@@ -177,7 +177,7 @@ pub function read(g: state.Gba, a: i32): i32 {
   if (a & 0xFE) == 0xC4 {
     return state.get(g, PINS) & driven | (5 | state.get(g, OUT) << 1) & ~driven;
   }
-  return if (a & 0xFE) == 0xC6 { driven } else { state.get(g, READS) };
+  if (a & 0xFE) == 0xC6 { driven } else { state.get(g, READS) }
 }
 
 // A write of `v` to the address `a` of the ROM.

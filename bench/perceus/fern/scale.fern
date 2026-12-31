@@ -12,5 +12,5 @@ pub function read(maximum: i32): Option[i32] {
   if n < 0 || n > maximum {
     return None;
   }
-  return Some(n);
+  Some(n)
 }

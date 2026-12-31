@@ -33,5 +33,5 @@ function __fern_lgetxattr_bytes_u8(path: string, name: string): Result[i32[], Io
   __store_i64(b, n as i64);
   __memcpy(b + 8, buf, n);
   let buf_own = __raw_string(buf, 65536);
-  return Ok(__raw_array(b));
+  Ok(__raw_array(b))
 }

@@ -6,15 +6,15 @@ pub struct Tabs { list: u64[], extend: u64, increment: u64, size: u64 }
 
 pub function tabs_new(): Tabs {
   let none: u64[] = [];
-  return Tabs { list: none, extend: 0 as u64, increment: 0 as u64, size: 0 as u64 };
+  Tabs { list: none, extend: 0 as u64, increment: 0 as u64, size: 0 as u64 }
 }
 
 function is_digit(c: i32): bool {
-  return c >= 48 && c <= 57;
+  c >= 48 && c <= 57
 }
 
 function is_blank(c: i32): bool {
-  return c == 32 || c == 9;
+  c == 32 || c == 9
 }
 
 pub function (t: Tabs) parse(stops: string): Tabs {
@@ -90,7 +90,7 @@ pub function (t: Tabs) parse(stops: string): Tabs {
   if !ok {
     exit(1);
   }
-  return out;
+  out
 }
 
 function digits_start(stops: string, i: i32): i32 {
@@ -98,7 +98,7 @@ function digits_start(stops: string, i: i32): i32 {
   while from > 0 && is_digit(stops[from - 1] as i32) {
     from -= 1;
   }
-  return from;
+  from
 }
 
 function commit(t: Tabs, value: u64, want_extend: bool, want_increment: bool): Tabs {
@@ -116,7 +116,7 @@ function commit(t: Tabs, value: u64, want_extend: bool, want_increment: bool): T
     }
     return Tabs { ...t, increment: value };
   }
-  return Tabs { ...t, list: t.list.append(value) };
+  Tabs { ...t, list: t.list.append(value) }
 }
 
 pub function (t: Tabs) finish(): Tabs {
@@ -150,7 +150,7 @@ pub function (t: Tabs) finish(): Tabs {
   if t.list.len() == 1 && t.extend == 0 as u64 && t.increment == 0 as u64 {
     return Tabs { ...t, size: t.list[0] };
   }
-  return Tabs { ...t, size: 0 as u64 };
+  Tabs { ...t, size: 0 as u64 }
 }
 
 pub function (t: Tabs) next_column(column: u64, idx: i32): (u64, i32) {
@@ -174,7 +174,7 @@ pub function (t: Tabs) next_column(column: u64, idx: i32): (u64, i32) {
     }
     return (column + (t.increment - (column - last) % t.increment), i);
   }
-  return (0 as u64, i);
+  (0 as u64, i)
 }
 
 // Index of a trailing UTF-8 sequence that might continue in the next read.
@@ -189,5 +189,5 @@ pub function complete_bytes(buf: u8[]): i32 {
   }
   let lead = buf[at];
   let width = if lead >= 194u8 && lead <= 223u8 { 2 } else if lead >= 224u8 && lead <= 239u8 { 3 } else if lead >= 240u8 && lead <= 244u8 { 4 } else { 1 };
-  return if end - at < width { at } else { end };
+  if end - at < width { at } else { end }
 }

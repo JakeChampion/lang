@@ -22,5 +22,5 @@ function main(): i32 {
   print((__heap_alloc_count() - before).to_string());
   print((__heap_bump_bytes() - bytes).to_string());
   print(sum.to_string());
-  return (sum % 97i64) as i32;
+  (sum % 97i64) as i32
 }

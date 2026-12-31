@@ -106,12 +106,12 @@ pub function free_count(base: usize): usize {
 
 @norc
 function word_of(base: usize, index: usize): usize {
-  return base + HEADER_BYTES + index / BITS * WORD_BYTES;
+  base + HEADER_BYTES + index / BITS * WORD_BYTES
 }
 
 @norc
 function mask_of(index: usize): i64 {
-  return 1i64 << (index % BITS) as i64;
+  1i64 << (index % BITS) as i64
 }
 
 @norc
@@ -198,7 +198,7 @@ pub function reserve(base: usize, start: usize, len: usize): usize {
     at += FRAME_BYTES;
   }
   add_free(base, 0i64 - n as i64);
-  return n;
+  n
 }
 
 @norc
@@ -242,7 +242,7 @@ pub function alloc_run(base: usize, n: usize): usize {
     }
     i += ONE;
   }
-  return ZERO;
+  ZERO
 }
 
 @norc
@@ -270,20 +270,20 @@ pub function new(base: usize, len: usize): Option[Frames] {
   if start == ZERO {
     return None;
   }
-  return Some(Frames { base: start });
+  Some(Frames { base: start })
 }
 
 pub function (f: Frames) count(): usize {
-  return count(f.base);
+  count(f.base)
 }
 
 pub function (f: Frames) free_count(): usize {
-  return free_count(f.base);
+  free_count(f.base)
 }
 
 // The end of the region: the address after its last frame.
 pub function (f: Frames) end(): usize {
-  return f.base + count(f.base) * FRAME_BYTES;
+  f.base + count(f.base) * FRAME_BYTES
 }
 
 pub function (f: Frames) alloc(): Option[usize] {
@@ -291,7 +291,7 @@ pub function (f: Frames) alloc(): Option[usize] {
   if frame == ZERO {
     return None;
   }
-  return Some(frame);
+  Some(frame)
 }
 
 pub function (f: Frames) alloc_run(n: usize): Option[usize] {
@@ -299,13 +299,13 @@ pub function (f: Frames) alloc_run(n: usize): Option[usize] {
   if frame == ZERO {
     return None;
   }
-  return Some(frame);
+  Some(frame)
 }
 
 // Marks the free frames that overlap [start, start + len) in use, and gives
 // how many it marked.
 pub function (f: Frames) reserve(start: usize, len: usize): usize {
-  return reserve(f.base, start, len);
+  reserve(f.base, start, len)
 }
 
 // Whether `frame` is the address of a frame of the region that is in use.
@@ -313,7 +313,7 @@ pub function (f: Frames) owns(frame: usize): bool {
   if frame < f.base || frame >= f.end() || frame % FRAME_BYTES != ZERO {
     return false;
   }
-  return in_use(f.base, (frame - f.base) / FRAME_BYTES);
+  in_use(f.base, (frame - f.base) / FRAME_BYTES)
 }
 
 // Returns a frame. False when the region does not own it.
@@ -322,7 +322,7 @@ pub function (f: Frames) free(frame: usize): bool {
     return false;
   }
   free(f.base, frame);
-  return true;
+  true
 }
 
 // Returns the `n` frames of a run. False, and nothing freed, when the region
@@ -336,6 +336,6 @@ pub function (f: Frames) free_run(frame: usize, n: usize): bool {
     k += ONE;
   }
   free_run(f.base, frame, n);
-  return true;
+  true
 }
 ```

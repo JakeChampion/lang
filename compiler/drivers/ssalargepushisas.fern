@@ -14,11 +14,11 @@ function require(ok: bool, group: string): () {
 function sample(line: string): isa.Op {
   let p = isa.large_program(".text\n__fern_large_push:\n" + line + "\nret\n");
   require(p.error == "" && p.ops.len() == 2 && p.ops[1].kind == 18, "sample " + line);
-  return p.ops[0];
+  p.ops[0]
 }
 
 function exact_address(op: isa.Op, width: i32, base: i32, index: i32, scale: i32, offset: i32): bool {
-  return op.width == width && op.base == base && op.index == index && op.scale == scale && op.offset == offset;
+  op.width == width && op.base == base && op.index == index && op.scale == scale && op.offset == offset
 }
 
 function global_address(reg: string, i: i32): () {

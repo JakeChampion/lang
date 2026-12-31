@@ -20,7 +20,7 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function extraction(): test.TestOutcome {
@@ -35,7 +35,7 @@ function extraction(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function exact_references(): test.TestOutcome {
@@ -50,7 +50,7 @@ function exact_references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -67,7 +67,7 @@ function limits(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function packet_limits(): test.TestOutcome {
@@ -86,7 +86,7 @@ function packet_limits(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 struct Point { link: i32, position: i64 }
@@ -116,7 +116,7 @@ function positions(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function invalid_input(): test.TestOutcome {
@@ -146,25 +146,25 @@ function invalid_input(): test.TestOutcome {
       return test.fail("reader must check indexed input length");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function step_once(own cursor: opusfile.SeekCursor, view: bool, part: [u8], from: i64, encoded: [u8]): Result[(opusfile.SeekCursor, opusfile.SeekEvent), pcm.AudioError] {
   if view {
     return cursor.step_view(part, from);
   }
-  return cursor.step(encoded);
+  cursor.step(encoded)
 }
 
 // A read that gives at most 997 bytes from `offset`.
 function short_reads(bytes: u8[]): (i64, i32) => Result[u8[], IoError] {
-  return (offset: i64, count: i32): Result[u8[], IoError] => {
+  (offset: i64, count: i32): Result[u8[], IoError] => {
     let out: u8[] = [];
     for i in offset as i32..(offset as i32 + count.min(997)).min(bytes.len()) {
       out = out.append(bytes[i]);
     }
-    return Ok(out);
-  };
+    Ok(out)
+  }
 }
 
 // The samples from `position` of the first link to the end, step by step.
@@ -196,7 +196,7 @@ function played(encoded: u8[], position: i64, view: bool): Result[f32[], string]
       opusfile.SeekPending => {}
     }
   }
-  return Err("no end");
+  Err("no end")
 }
 
 // An index from a source has the packets of an index of the whole file,
@@ -223,7 +223,7 @@ function sources(): test.TestOutcome {
       heard += got.len();
     }
   }
-  return test.assert_true(heard > 10000);
+  test.assert_true(heard > 10000)
 }
 
 function read_bounds(): test.TestOutcome {
@@ -237,12 +237,12 @@ function read_bounds(): test.TestOutcome {
     if offset == 0i64 && count == 4 {
       return Ok([79u8, 103u8, 103u8, 83u8]);
     }
-    return Err(IoError.Interrupted);
+    Err(IoError.Interrupted)
   };
   if let Err(source.ReadAudio(pcm.Truncated)) = opusfile.inspect_seek_with(4i64, prefix, opusfile.default_seek_limits()) {
     return test.pass();
   }
-  return test.fail("incomplete page at the declared end of input");
+  test.fail("incomplete page at the declared end of input")
 }
 
 function main(): i32 {
@@ -256,5 +256,5 @@ function main(): i32 {
   runner = runner.it("checksums, truncated pages, and changed input length", invalid_input);
   runner = runner.it("an index from a source plays each packet from a view of its pages", sources);
   runner = runner.it("source read size and end of input", read_bounds);
-  return runner.finish();
+  runner.finish()
 }

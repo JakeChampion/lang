@@ -49,7 +49,7 @@ import "std/result";
 // monotonic clock.
 pub function step_at[S](own s: S, step: (own S, android.Event) => S, e: android.Event, now_ms: i64): S {
   s = step(s, e);
-  return step(s, android.Vsync(now_ms * 1000000i64));
+  step(s, android.Vsync(now_ms * 1000000i64))
 }
 ```
 
@@ -68,7 +68,7 @@ pub function differ(a: draw.Frame, b: draw.Frame, tolerance: i32): i32 {
       }
     }
   }
-  return n;
+  n
 }
 
 // The pixels `p` and `q` differ by at most `tolerance` in each of red,
@@ -79,7 +79,7 @@ pub function near(p: i32, q: i32, tolerance: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The pixels of `f`, row by row, as red, green, blue and alpha with each
@@ -96,7 +96,7 @@ pub function rgba(f: draw.Frame): u8[] {
       out = out.append(a as u8);
     }
   }
-  return out;
+  out
 }
 
 // Writes `f` to `path` as a PNG file with an alpha channel. It is false
@@ -118,7 +118,7 @@ function straight(v: i32, a: i32): i32 {
   if a == 0 {
     return 0;
   }
-  return (v * 255 + a / 2) / a;
+  (v * 255 + a / 2) / a
 }
 ```
 
@@ -131,7 +131,7 @@ pub function read_text(path: string): string {
   if let Ok(b) = read_file_bytes(path) {
     return unsafe { string_from_bytes_unchecked(b) };
   }
-  return "";
+  ""
 }
 
 // The lines of `text` with each run of the same line as one line, joined
@@ -145,6 +145,6 @@ pub function runs(text: string): string {
       last = line.to_owned();
     }
   }
-  return out.join(" ").trim().to_owned();
+  out.join(" ").trim().to_owned()
 }
 ```

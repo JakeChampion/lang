@@ -12,7 +12,7 @@ function bytes(data: string): u8[] {
   if let Ok(b) = base64.decode(data) {
     return b;
   }
-  return [];
+  []
 }
 
 // The verbs of `p` as letters, and each coordinate as a whole number.
@@ -25,7 +25,7 @@ function shape_of(p: vector.Path): string {
   for n in p.points {
     out += " " + (n.round() as i32).to_string();
   }
-  return out;
+  out
 }
 
 // The glyphs of the codes `codes` in the map of `platform` and `encoding`.
@@ -34,11 +34,11 @@ function glyphs_in(f: truetype.Font, platform: i32, encoding: i32, codes: [i32])
   for code in codes {
     out += " " + f.glyph_in(platform, encoding, code).to_string();
   }
-  return out;
+  out
 }
 
 function has(f: truetype.Font, platform: i32, encoding: i32): string {
-  return if f.has_map(platform, encoding) { "map" } else { "none" };
+  if f.has_map(platform, encoding) { "map" } else { "none" }
 }
 
 // A symbol font has a map of format 4 for the codes from F000, and a
@@ -58,7 +58,7 @@ function test_symbol(): test.TestOutcome {
     glyphs_in(f, 3, 1, [65, 0xf041]),
     shape_of(f.path(1)),
   ];
-  return test.assert_eq(got.join(" | "), "true | 3 1000 600 800 | 0 0 0 | map 1 2 0 0 0 0 | map 1 2 0 0 0 0 | none 0 0 | MLLLZ 0 0 0 500 500 500 500 0");
+  test.assert_eq(got.join(" | "), "true | 3 1000 600 800 | 0 0 0 | map 1 2 0 0 0 0 | map 1 2 0 0 0 0 | none 0 0 | MLLLZ 0 0 0 500 500 500 500 0")
 }
 
 // A map of format 6 has the glyphs of a range of codes.
@@ -66,7 +66,7 @@ function test_mac(): test.TestOutcome {
   let Some(f) = truetype.parse_program(bytes(truetype_program_vectors.mac())) else {
     return test.fail("the font program did not parse");
   };
-  return test.assert_eq(glyphs_in(f, 1, 0, [64, 65, 66, 67, 0, 65535]) + " | " + has(f, 3, 0) + " | " + f.glyph(65).to_string(), "map 0 1 2 0 0 0 | none | 0");
+  test.assert_eq(glyphs_in(f, 1, 0, [64, 65, 66, 67, 0, 65535]) + " | " + has(f, 3, 0) + " | " + f.glyph(65).to_string(), "map 0 1 2 0 0 0 | none | 0")
 }
 
 // A font program with no `cmap` table has its glyphs by their numbers.
@@ -76,7 +76,7 @@ function test_bare(): test.TestOutcome {
     return test.fail("the font program did not parse");
   };
   let got = [truetype.parse(data).is_none().to_string(), glyphs_in(f, 1, 0, [65]), glyphs_in(f, 3, 0, [65]), f.glyph(65).to_string(), shape_of(f.path(2)), shape_of(f.path(0)) + shape_of(f.path(3))];
-  return test.assert_eq(got.join(" | "), "true | none 0 | none 0 | 0 | MLLZ 100 0 400 700 700 0 | ");
+  test.assert_eq(got.join(" | "), "true | none 0 | none 0 | 0 | MLLZ 100 0 400 700 700 0 | ")
 }
 
 // A font with a Unicode map is the same font from `parse_program` and from
@@ -85,7 +85,7 @@ function test_unicode(): test.TestOutcome {
   let Some(f) = truetype.parse_program(image_vectors.font()) else {
     return test.fail("the font did not parse");
   };
-  return test.assert_eq(f.glyph(65).to_string() + " " + f.glyph(86).to_string() + " " + glyphs_in(f, 3, 1, [65, 86, 66]), "1 2 map 1 2 0");
+  test.assert_eq(f.glyph(65).to_string() + " " + f.glyph(86).to_string() + " " + glyphs_in(f, 3, 1, [65, 86, 66]), "1 2 map 1 2 0")
 }
 
 // The first place of the bytes `part` in `b`, or -1.
@@ -99,7 +99,7 @@ function place_of(b: [u8], part: [u8]): i32 {
       return at;
     }
   }
-  return -1;
+  -1
 }
 
 // A map can name a glyph that the font does not have. That code has the
@@ -115,7 +115,7 @@ function test_glyph_above_the_count(): test.TestOutcome {
   let Some(f) = truetype.parse_program(data.with(at + 6 + 65, 200u8).with(at + 6 + 66, 2u8)) else {
     return test.fail("the font program did not parse");
   };
-  return test.assert_eq(glyphs_in(f, 1, 0, [65, 66]), "map 0 2");
+  test.assert_eq(glyphs_in(f, 1, 0, [65, 66]), "map 0 2")
 }
 
 // The names of the glyphs of the font program `data`, or "none".
@@ -124,7 +124,7 @@ function names_of(data: u8[]): string {
     return "no font";
   };
   let names = f.glyph_names();
-  return if names.len() == 0 { "none" } else { names.join(",") };
+  if names.len() == 0 { "none" } else { names.join(",") }
 }
 
 // A `post` table of version 2 has a number for each glyph. A number below
@@ -150,7 +150,7 @@ function test_names(): test.TestOutcome {
     names_of(data.with(record + 15, 36u8)),
     names_of(bytes(truetype_program_vectors.mac())),
   ];
-  return test.assert_eq(got.join(" | "), ".notdef,A,star.alt | .notdef,.null,nonmarkingreturn | space,.notdef,A | none | .notdef,A, | .notdef,A, | .notdef | none");
+  test.assert_eq(got.join(" | "), ".notdef,A,star.alt | .notdef,.null,nonmarkingreturn | space,.notdef,A | none | .notdef,A, | .notdef,A, | .notdef | none")
 }
 
 // Each cut of a font program gives no font, or a font whose maps, names
@@ -171,7 +171,7 @@ function test_cut(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(count > 0, true);
+  test.assert_eq(count > 0, true)
 }
 
 function main(): i32 {
@@ -183,5 +183,5 @@ function main(): i32 {
   r = r.it("a map with a glyph above the count of the font", test_glyph_above_the_count);
   r = r.it("the names of the glyphs in the `post` table", test_names);
   r = r.it("each cut of a font program", test_cut);
-  return r.finish();
+  r.finish()
 }

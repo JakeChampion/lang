@@ -116,7 +116,7 @@ pub function event(e: android.Event): Option[Change] {
   if kind == FAILED {
     return Some(Failed(arg as i32));
   }
-  return None;
+  None
 }
 ```
 
@@ -146,7 +146,7 @@ const RELEASE: i32 = 5;
 
 // Whether the person gave the app the permission to record.
 pub function allowed(ctx: usize): bool {
-  return android.has_permission(ctx, RECORD);
+  android.has_permission(ctx, RECORD)
 }
 
 // Shows the dialog of the permission. The answer comes with the next Resume.
@@ -170,7 +170,7 @@ pub function available(ctx: usize): bool {
   let Ok(found) = c.is_recognition_available(e, bindings.Context { ref: android.activity_object(ctx) }) else {
     return false;
   };
-  return found;
+  found
 }
 
 // Whether the device has a recognition service that does all its work on
@@ -191,7 +191,7 @@ pub function available_on_device(ctx: usize): bool {
   let Ok(found) = c.is_on_device_recognition_available(e, bindings.Context { ref: android.activity_object(ctx) }) else {
     return false;
   };
-  return found;
+  found
 }
 
 function made(e: jni.Env, activity: bindings.Context): Result[Recognizer, jni.JavaError] {
@@ -207,7 +207,7 @@ function made(e: jni.Env, activity: bindings.Context): Result[Recognizer, jni.Ja
     jni.check(e)?;
     return Err(jni.JavaError { text: "speech listener reference is null" });
   }
-  return Ok(Recognizer { listener: kept, handler: commands });
+  Ok(Recognizer { listener: kept, handler: commands })
 }
 
 function forget(e: jni.Env, r: Recognizer): () {
@@ -222,7 +222,7 @@ pub function new(ctx: usize): Option[Recognizer] {
   if !available(ctx) {
     return None;
   }
-  return recognizer(ctx, 0);
+  recognizer(ctx, 0)
 }
 
 // A recognizer that does all its work on the device, or None when the
@@ -231,7 +231,7 @@ pub function new_on_device(ctx: usize): Option[Recognizer] {
   if !available_on_device(ctx) {
     return None;
   }
-  return recognizer(ctx, ON_DEVICE);
+  recognizer(ctx, ON_DEVICE)
 }
 
 // The number of a CREATE command for a recognizer on the device.
@@ -251,7 +251,7 @@ function recognizer(ctx: usize, where: i32): Option[Recognizer] {
     forget(e, r);
     return None;
   }
-  return Some(r);
+  Some(r)
 }
 
 function send(ctx: usize, r: Recognizer, what: i32): bool {
@@ -260,7 +260,7 @@ function send(ctx: usize, r: Recognizer, what: i32): bool {
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  return r.handler.send(e, what, 0, 0 as usize);
+  r.handler.send(e, what, 0, 0 as usize)
 }
 
 // Starts to listen for speech in the language of the BCP 47 tag
@@ -275,18 +275,18 @@ pub function start(ctx: usize, r: Recognizer, language: string): bool {
   if jni.check(e).is_err() || tag.is_null() {
     return false;
   }
-  return r.handler.send(e, START, 0, tag.ref);
+  r.handler.send(e, START, 0, tag.ref)
 }
 
 // Tells the recognizer to listen no more. The words that it heard come
 // as Words.
 pub function stop(ctx: usize, r: Recognizer): bool {
-  return send(ctx, r, STOP);
+  send(ctx, r, STOP)
 }
 
 // Ends the recognition with no event.
 pub function cancel(ctx: usize, r: Recognizer): bool {
-  return send(ctx, r, CANCEL);
+  send(ctx, r, CANCEL)
 }
 
 // Destroys the SpeechRecognizer on the main thread, and deletes the
@@ -335,7 +335,7 @@ function handle(e: jni.Env, listener: usize, msg: usize): u8 {
       log.warn("speech: no classes: " + err.message());
     }
   }
-  return 1u8;
+  1u8
 }
 
 function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): Result[(), jni.JavaError] {
@@ -362,7 +362,7 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
     c.atomic_reference.set(e, box, jni.Object { ref: 0 as usize })?;
     return c.speech_recognizer.destroy(e, r);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Makes the SpeechRecognizer of the listener `box`, which holds it.
@@ -375,7 +375,7 @@ function create(e: jni.Env, c: bindings.Classes, box: bindings.AtomicReference, 
     let gone = c.speech_recognizer.destroy(e, r);
     return Err(err);
   }
-  return c.atomic_reference.set(e, box, r.object());
+  c.atomic_reference.set(e, box, r.object())
 }
 
 function listen(e: jni.Env, c: bindings.Classes, r: bindings.SpeechRecognizer, language: string): Result[(), jni.JavaError] {
@@ -385,7 +385,7 @@ function listen(e: jni.Env, c: bindings.Classes, r: bindings.SpeechRecognizer, l
   if language.len() > 0 {
     let spoken = c.intent.put_extra_string_string(e, intent, EXTRA_LANGUAGE, language)?;
   }
-  return c.speech_recognizer.start_listening(e, r, intent);
+  c.speech_recognizer.start_listening(e, r, intent)
 }
 
 // The first words of the Bundle `results`, which are the most probable
@@ -403,7 +403,7 @@ function first(e: jni.Env, results: usize): Result[string, jni.JavaError] {
     return Ok("");
   }
   let words = lists.get(e, list, 0)?;
-  return Ok(jni.string_of(e, words.ref));
+  Ok(jni.string_of(e, words.ref))
 }
 
 // The first words of the Bundle `results`, in a local frame.
@@ -412,7 +412,7 @@ function heard(e: jni.Env, results: usize): string {
     return "";
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  return first(e, results).unwrap_or("");
+  first(e, results).unwrap_or("")
 }
 
 // Sends `text` to the loop thread as the event `kind`.
@@ -432,7 +432,7 @@ The system calls these methods on the main thread. A result with no words is `Fa
 <<the listener>>=
 @jni("dev.fern.android.Speech extends java.util.concurrent.atomic.AtomicReference implements android.os.Handler$Callback, android.speech.RecognitionListener", "boolean handleMessage(android.os.Message)")
 pub function handle_message(env: jni.Env, thiz: usize, msg: usize): u8 {
-  return handle(env, thiz, msg);
+  handle(env, thiz, msg)
 }
 
 @jni("dev.fern.android.Speech", "void onReadyForSpeech(android.os.Bundle)")

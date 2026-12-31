@@ -28,11 +28,11 @@ function run(ranges: i32, count: i32, rounds: i32, scattered: bool): i32 {
     }
   }
   print(checksum.to_string() + " " + (__heap_alloc_count() - before).to_string());
-  return 0;
+  0
 }
 
 function bounded(ranges: i32, count: i32, rounds: i32): bool {
-  return ranges >= 1 && ranges <= 65536 && count >= 1 && count <= 1048576 && rounds >= 1 && rounds <= 100;
+  ranges >= 1 && ranges <= 65536 && count >= 1 && count <= 1048576 && rounds >= 1 && rounds <= 100
 }
 
 function main(): i32 {
@@ -52,5 +52,5 @@ function main(): i32 {
   if !bounded(ranges, count, rounds) {
     return 2;
   }
-  return run(ranges, count, rounds, argv[4] == "scattered");
+  run(ranges, count, rounds, argv[4] == "scattered")
 }

@@ -11,7 +11,7 @@ function test_now_is_monotonic(): test.TestOutcome {
   if b.cmp(a) < 0 || b.since(a).is_negative() {
     return test.fail("the clock went backwards");
   }
-  return test.assert_true(!clock.elapsed(a).is_negative());
+  test.assert_true(!clock.elapsed(a).is_negative())
 }
 
 function test_add_sub_since(): test.TestOutcome {
@@ -23,7 +23,7 @@ function test_add_sub_since(): test.TestOutcome {
   if !deadline.since(start).eq(time.duration_millis(250)) || !start.since(deadline).eq(time.duration_millis(-250)) {
     return test.fail("since");
   }
-  return test.assert_true(deadline.sub(time.duration_millis(250)).eq(start));
+  test.assert_true(deadline.sub(time.duration_millis(250)).eq(start))
 }
 
 function test_compare(): test.TestOutcome {
@@ -32,7 +32,7 @@ function test_compare(): test.TestOutcome {
   if a.cmp(b) != -1 || b.cmp(a) != 1 || a.cmp(a) != 0 || !a.eq(time.Instant { sec: 5, nsec: 1 }) {
     return test.fail("cmp or eq");
   }
-  return test.assert_true(cmp.max(a, b).eq(b) && cmp.min(a, b).eq(a));
+  test.assert_true(cmp.max(a, b).eq(b) && cmp.min(a, b).eq(a))
 }
 
 function test_arithmetic_saturates(): test.TestOutcome {
@@ -42,7 +42,7 @@ function test_arithmetic_saturates(): test.TestOutcome {
     return test.fail("add past the end");
   }
   let early = time.Instant { sec: 0 - I64_MAX, nsec: 0 };
-  return test.assert_true(late.since(early).eq(time.DURATION_MAX) && early.since(late).eq(time.DURATION_MIN));
+  test.assert_true(late.since(early).eq(time.DURATION_MAX) && early.since(late).eq(time.DURATION_MIN))
 }
 
 function test_timestamp_arithmetic(): test.TestOutcome {
@@ -54,7 +54,7 @@ function test_timestamp_arithmetic(): test.TestOutcome {
   if later.cmp(t) != 1 || !later.sub(time.duration_millis(1500)).eq(t) {
     return test.fail("cmp or sub");
   }
-  return test.assert_true(cmp.max(t, later).eq(later));
+  test.assert_true(cmp.max(t, later).eq(later))
 }
 
 function test_timestamp_millis(): test.TestOutcome {
@@ -66,7 +66,7 @@ function test_timestamp_millis(): test.TestOutcome {
   if before.sec != -1 || before.nsec != 999000000 {
     return test.fail("negative millis");
   }
-  return test.assert_eq(before.unix_millis(), -1i64);
+  test.assert_eq(before.unix_millis(), -1i64)
 }
 
 function test_rfc3339_offset_out_of_the_years(): test.TestOutcome {
@@ -79,7 +79,7 @@ function test_rfc3339_offset_out_of_the_years(): test.TestOutcome {
   let Ok(first) = time.timestamp_parse_rfc3339("0000-01-01T01:00:00+01:00") else {
     return test.fail("the first instant did not parse");
   };
-  return test.assert_eq(first.format_rfc3339(), "0000-01-01T00:00:00Z");
+  test.assert_eq(first.format_rfc3339(), "0000-01-01T00:00:00Z")
 }
 
 function test_rfc3339_long_fraction(): test.TestOutcome {
@@ -89,7 +89,7 @@ function test_rfc3339_long_fraction(): test.TestOutcome {
   if t.nsec != 123456789 {
     return test.fail("the digits after the ninth changed the nanoseconds");
   }
-  return test.assert_true(time.timestamp_parse_rfc3339("2026-05-19T14:30:00.123456789x1Z").is_err());
+  test.assert_true(time.timestamp_parse_rfc3339("2026-05-19T14:30:00.123456789x1Z").is_err())
 }
 
 function main(): i32 {
@@ -102,5 +102,5 @@ function main(): i32 {
   t = t.it("timestamp millis", test_timestamp_millis);
   t = t.it("an offset cannot leave the RFC 3339 years", test_rfc3339_offset_out_of_the_years);
   t = t.it("a fraction can have more than nine digits", test_rfc3339_long_fraction);
-  return t.finish();
+  t.finish()
 }

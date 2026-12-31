@@ -74,15 +74,15 @@ def f32(v):
 def main():
     s = scores()
     print("// The tokens that the transformers library can draw from fixed scores,\n// and their probabilities. scripts/gen-ai-sample-vectors.py makes this\n// file. Do not edit it.\n")
-    print("pub function scores(): f32[] {\n  return [" + ", ".join(f32(round(v.item(), 2)) for v in s) + "];\n}\n")
-    print("// The tokens that the model read and wrote.\npub function seen(): i32[] {\n  return [" + ", ".join(map(str, SEEN)) + "];\n}\n")
+    print("pub function scores(): f32[] {\n  [" + ", ".join(f32(round(v.item(), 2)) for v in s) + "]\n}\n")
+    print("// The tokens that the model read and wrote.\npub function seen(): i32[] {\n  [" + ", ".join(map(str, SEEN)) + "]\n}\n")
     print("// The options of one case, the tokens that can come next in the order of\n// their numbers, and the probability of each.\npub struct Case { temperature: f32, top_k: i32, top_p: f32, repeat: f32, ids: i32[], weights: f64[] }\n")
-    print("pub function cases(): Case[] {\n  return [")
+    print("pub function cases(): Case[] {\n  [")
     for case in CASES:
         kept, weights = reference(s, case)
         t, k, p, r = case
         print(f"    Case {{ temperature: {f32(t)}, top_k: {k}, top_p: {f32(p)}, repeat: {f32(r)}, ids: [{', '.join(map(str, kept))}], weights: [{', '.join(repr(w) for w in weights)}] }},")
-    print("  ];\n}")
+    print("  ]\n}")
 
 
 if __name__ == "__main__":

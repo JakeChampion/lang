@@ -9,5 +9,5 @@ function __fern_cov_count(n: i64): string {
     s = d[(v % 10i64) as i32] + s;
     v = v / 10i64;
   }
-  return s;
+  s
 }

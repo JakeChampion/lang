@@ -7,5 +7,5 @@ function main(): i32 {
     line += " " + argv[i];
   }
   print(line);
-  return argv.len() as i32 - 1;
+  argv.len() as i32 - 1
 }

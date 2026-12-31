@@ -18,18 +18,18 @@ function classes(): classfile.Class[] {
     };
     out = out.append(c);
   }
-  return out;
+  out
 }
 
 function generated(requests: bind.Request[]): string {
-  return match bind.generate(classes(), requests) {
+  match bind.generate(classes(), requests) {
     Ok(text) => text,
     Err(e) => "error: " + e,
-  };
+  }
 }
 
 function all(class: string): bind.Request {
-  return bind.Request { class: class, members: [] };
+  bind.Request { class: class, members: [] }
 }
 
 // The names of `parts` that `text` does not have.
@@ -40,21 +40,21 @@ function absent(text: string, parts: string[]): string {
       out = out.append(p);
     }
   }
-  return out.join(" | ");
+  out.join(" | ")
 }
 
 function test_snake(): test.TestOutcome {
   let got = bind.snake("setAction") + " " + bind.snake("getURL") + " " + bind.snake("is24HourFormat") + " " + bind.snake("<init>") + " " + bind.snake("x") + " " + bind.snake("MemoryInfo");
-  return test.assert_eq(got, "set_action get_url is24_hour_format init x memory_info");
+  test.assert_eq(got, "set_action get_url is24_hour_format init x memory_info")
 }
 
 function test_type_name(): test.TestOutcome {
-  return test.assert_eq(bind.type_name("android/content/Intent") + " " + bind.type_name("android/app/ActivityManager$MemoryInfo") + " " + bind.type_name("Plain"), "Intent ActivityManager_MemoryInfo Plain");
+  test.assert_eq(bind.type_name("android/content/Intent") + " " + bind.type_name("android/app/ActivityManager$MemoryInfo") + " " + bind.type_name("Plain"), "Intent ActivityManager_MemoryInfo Plain")
 }
 
 function test_structs(): test.TestOutcome {
   let text = generated([all("dev/fern/Point"), all("dev/fern/Shape")]);
-  return test.assert_eq(
+  test.assert_eq(
     absent(text, [
       "import \"std/jni\";",
       "pub struct Point { ref: usize }",
@@ -71,7 +71,7 @@ function test_structs(): test.TestOutcome {
       "pub function (c: PointClass) release_(e: jni.Env, self: Point): Result[(), jni.JavaError] {",
     ]),
     "",
-  );
+  )
 }
 
 // A parent with no request gives no conversion, and its type is
@@ -81,12 +81,12 @@ function test_unbound_class(): test.TestOutcome {
   if text.contains("as_shape") || text.contains("pub struct Shape") {
     return test.fail("a class with no request has a struct");
   }
-  return test.assert_eq(absent(text, ["pub function (c: PointClass) outline(e: jni.Env, self: Point): Result[jni.Object, jni.JavaError] {"]), "");
+  test.assert_eq(absent(text, ["pub function (c: PointClass) outline(e: jni.Env, self: Point): Result[jni.Object, jni.JavaError] {"]), "")
 }
 
 function test_signatures(): test.TestOutcome {
   let text = generated([all("dev/fern/Point"), all("dev/fern/Shape")]);
-  return test.assert_eq(
+  test.assert_eq(
     absent(text, [
       "pub function (c: PointClass) new(e: jni.Env): Result[Point, jni.JavaError] {",
       "pub function (c: PointClass) new_int_string(e: jni.Env, a0: i32, a1: string): Result[Point, jni.JavaError] {",
@@ -100,14 +100,14 @@ function test_signatures(): test.TestOutcome {
       "pub function (c: ShapeClass) area(e: jni.Env, self: Shape): Result[f64, jni.JavaError] {",
     ]),
     "",
-  );
+  )
 }
 
 // The number of a call is the place of the kind of its result in
 // jni.RESULTS. A constructor calls NewObjectA.
 function test_calls(): test.TestOutcome {
   let text = generated([all("dev/fern/Point"), all("dev/fern/Shape")]);
-  return test.assert_eq(
+  test.assert_eq(
     absent(text, [
       "let got = jni.new_object_a(e, c.class.borrow(), c.id_new_int_string, args).ref;",
       "jni.invoke(e, 9, self.ref, c.id_set_int, args);",
@@ -126,7 +126,7 @@ function test_calls(): test.TestOutcome {
       "return Ok((got & 255 as usize) != 0 as usize);",
     ]),
     "",
-  );
+  )
 }
 
 function test_field_setters(): test.TestOutcome {
@@ -145,7 +145,7 @@ function test_field_setters(): test.TestOutcome {
   if text.contains(") set_fixed(") {
     return test.fail("setter for final field");
   }
-  return test.assert_eq(
+  test.assert_eq(
     absent(text, [
       // The setRatio field owns the set_ratio getter. The ratio setter gets a distinct name.
       "set_ratio_(e: jni.Env, self: Point, value: f32): Result[(), jni.JavaError] {\n  let Some(id) = c.id_ratio else {",
@@ -154,7 +154,7 @@ function test_field_setters(): test.TestOutcome {
       "jni.write_field(e, 1, self.ref, c.id_set_ratio, jni.jbool(value));",
     ]),
     "",
-  );
+  )
 }
 
 function test_constants(): test.TestOutcome {
@@ -186,7 +186,7 @@ function test_constants(): test.TestOutcome {
   let Ok(special) = bind.generate([classfile.Class { ...sample, fields: fields }], [all(sample.name)]) else {
     return test.fail("floating-point constants could not be generated");
   };
-  return test.assert_eq(
+  test.assert_eq(
     lost + absent(special, [
       "SAMPLE_MINUS_ZERO: f32 = -0.0;",
       "SAMPLE_POS_INF: f64 = 1.0 / 0.0;",
@@ -195,7 +195,7 @@ function test_constants(): test.TestOutcome {
       "SAMPLE_WHOLE: f64 = 42.0;",
     ]),
     "",
-  );
+  )
 }
 
 // The module of the sample has the values of the Java constants. The text
@@ -206,7 +206,7 @@ function test_sample_module(): test.TestOutcome {
   }
   let null = jni_bind_sample.Point { ref: 0 as usize };
   let got = jni_bind_sample.SAMPLE_COUNT.to_string() + " " + jni_bind_sample.POINT_ORIGIN + " " + jni_bind_sample.SHAPE_SIDES.to_string() + " " + null.is_null().to_string() + " " + null.as_shape().is_null().to_string() + " " + (jni_bind_sample.SAMPLE_NAME == "fern é 🌿 \x00 end").to_string();
-  return test.assert_eq(got, "-7 0,0 4 true true true");
+  test.assert_eq(got, "-7 0,0 4 true true true")
 }
 
 function test_members(): test.TestOutcome {
@@ -215,13 +215,13 @@ function test_members(): test.TestOutcome {
     return test.fail("a member with no request has a function");
   }
   // One method with the name is not overloaded, so it has the short name.
-  return test.assert_eq(
+  test.assert_eq(
     absent(text, [
       "pub struct PointClass { class: jni.GlobalClass, id_area: jni.MethodId, id_set: jni.MethodId, id_x: jni.FieldId }",
       "pub const POINT_ORIGIN: string = \"0,0\";",
     ]),
     "",
-  );
+  )
 }
 
 // The member "-" gives the struct of a class with no function, so the
@@ -231,13 +231,13 @@ function test_type_only(): test.TestOutcome {
   if text.contains("id_area") {
     return test.fail("a class with the member \"-\" has a function");
   }
-  return test.assert_eq(
+  test.assert_eq(
     absent(text, [
       "pub struct ShapeClass { class: jni.GlobalClass }",
       "pub function (c: PointClass) outline(e: jni.Env, self: Point): Result[Shape, jni.JavaError] {",
     ]),
     "",
-  );
+  )
 }
 
 // The struct Classes holds the struct of IDs of each class. When a class
@@ -245,7 +245,7 @@ function test_type_only(): test.TestOutcome {
 // goes to one function, so `classes` has one branch for each class.
 function test_all_classes(): test.TestOutcome {
   let text = generated([all("dev/fern/Point"), all("dev/fern/Shape")]);
-  return test.assert_eq(
+  test.assert_eq(
     absent(text, [
       "pub struct Classes { point: PointClass, shape: ShapeClass }",
       "function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_class(e, class);\n    }\n  }\n  return r;\n}",
@@ -253,7 +253,7 @@ function test_all_classes(): test.TestOutcome {
       "pub function (c: Classes) release(e: jni.Env): () {\n  c.point.release(e);\n  c.shape.release(e);\n}",
     ]),
     "",
-  );
+  )
 }
 
 // `e` and `made` are names of the function `classes`, so the class Made
@@ -264,13 +264,13 @@ function test_classes_keep_their_names(): test.TestOutcome {
     Ok(t) => t,
     Err(e) => "error: " + e,
   };
-  return test.assert_eq(
+  test.assert_eq(
     absent(text, [
       "pub struct Classes { point: PointClass, made_: MadeClass }",
       "  made = made.append(point.class);\n  let made_ = deleted_on_error(e, made_class(e), made)?;\n  return Ok(Classes { point: point, made_: made_ });",
     ]),
     "",
-  );
+  )
 }
 
 // A "?" after a member is the mark of a member that a device can lack:
@@ -282,7 +282,7 @@ function test_marks(): test.TestOutcome {
   if text.contains("has_label") || text.contains("has_parse") {
     return test.fail("a member with no mark has a test");
   }
-  return test.assert_eq(
+  test.assert_eq(
     absent(text, [
       "import \"std/jni\";\nimport \"std/option\";\n",
       "let id_area = jni.optional_method_id(e, class, \"area\", \"()D\");",
@@ -299,7 +299,7 @@ function test_marks(): test.TestOutcome {
       "  defer jni.delete_local_ref(e, s0);\n",
     ]),
     "",
-  );
+  )
 }
 
 // A module with no mark does not import std/option.
@@ -308,17 +308,17 @@ function test_marks_absent(): test.TestOutcome {
   if text.contains("std/option") || text.contains("Option[") {
     return test.fail("a module with no mark has an Option");
   }
-  return test.assert_eq(absent(text, ["pub function (c: PointClass) parse(e: jni.Env, a0: string): Result[Point, jni.JavaError] {"]), "");
+  test.assert_eq(absent(text, ["pub function (c: PointClass) parse(e: jni.Env, a0: string): Result[Point, jni.JavaError] {"]), "")
 }
 
 function test_mark_errors(): test.TestOutcome {
   let got = generated([bind.Request { class: "dev/fern/Point", members: ["set(?I)V"] }]) + "; " + generated([bind.Request { class: "dev/fern/Point", members: ["?area"] }]) + "; " + generated([bind.Request { class: "dev/fern/Point", members: ["nothing?"] }]) + "; " + generated([bind.Request { class: "dev/fern/Point", members: ["parse(Ljava/lang/String;)?Ldev/fern/Point;"] }]);
-  return test.assert_eq(got, "error: the mark ? in set(?I)V is not before Ljava/lang/String;; error: the mark ? in ?area is not before a parameter; error: dev/fern/Point has no public member nothing; error: the mark ? in parse(Ljava/lang/String;)?Ldev/fern/Point; is not before a parameter");
+  test.assert_eq(got, "error: the mark ? in set(?I)V is not before Ljava/lang/String;; error: the mark ? in ?area is not before a parameter; error: dev/fern/Point has no public member nothing; error: the mark ? in parse(Ljava/lang/String;)?Ldev/fern/Point; is not before a parameter")
 }
 
 function test_errors(): test.TestOutcome {
   let got = generated([all("dev/fern/Absent")]) + "; " + generated([bind.Request { class: "dev/fern/Point", members: ["nothing"] }]) + "; " + generated([bind.Request { class: "dev/fern/Sample", members: ["rows"] }]) + "; " + generated([all("dev/fern/Point"), all("dev/fern/Point")]);
-  return test.assert_eq(got, "error: the classes do not have dev/fern/Absent; error: dev/fern/Point has no public member nothing; error: dev/fern/Sample has no public member rows; error: two requests have a class with the name Point");
+  test.assert_eq(got, "error: the classes do not have dev/fern/Absent; error: dev/fern/Point has no public member nothing; error: dev/fern/Sample has no public member rows; error: two requests have a class with the name Point")
 }
 
 function main(): i32 {
@@ -340,5 +340,5 @@ function main(): i32 {
   r = r.it("a module with no null parameter has no Option", test_marks_absent);
   r = r.it("generate refuses a mark in a wrong place", test_mark_errors);
   r = r.it("generate refuses a request that is not correct", test_errors);
-  return r.finish();
+  r.finish()
 }

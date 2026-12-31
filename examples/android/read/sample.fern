@@ -76,12 +76,12 @@ function paragraphs(ps: string[]): string {
   for k in 0..ps.len() {
     out = out + (if k == 0 { "<p class=\"first\">" } else { "<p>" }) + ps[k] + "</p>\n";
   }
-  return out;
+  out
 }
 
 function document(title: string, body: string): string {
-  return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\"><head><title>" + title + "</title>"
-    + "<link rel=\"stylesheet\" type=\"text/css\" href=\"book.css\"/></head><body>\n<h1>" + title + "</h1>\n" + body + "</body></html>";
+  "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\"><head><title>" + title + "</title>"
+    + "<link rel=\"stylesheet\" type=\"text/css\" href=\"book.css\"/></head><body>\n<h1>" + title + "</h1>\n" + body + "</body></html>"
 }
 
 function rules(): string {
@@ -89,7 +89,7 @@ function rules(): string {
   for r in RULES {
     out = out + "<li>" + r + "</li>";
   }
-  return out + "</ol>\n";
+  out + "</ol>\n"
 }
 
 // The mark between two parts of a chapter: a ring with a dot, 48 by 48
@@ -106,13 +106,13 @@ function mark(): u8[] {
       pixels = pixels.append(0x33u8).append(0x44u8).append(0x55u8).append(if on { 255u8 } else { 0u8 });
     }
   }
-  return png.encode_rgba8(size, size, pixels).unwrap_or([]);
+  png.encode_rgba8(size, size, pixels).unwrap_or([])
 }
 
 const MARK: string = "<p class=\"mark\"><img src=\"mark.png\" alt=\"\" width=\"24\" height=\"24\"/></p>\n";
 
 function file(name: string, text: string): zip.File {
-  return zip.File { name: name, data: text.bytes() };
+  zip.File { name: name, data: text.bytes() }
 }
 
 // The bytes of the book. They are empty when the archive writer fails.
@@ -128,5 +128,5 @@ pub function book(): u8[] {
     file("OPS/two.xhtml", document("The storm", paragraphs(TWO) + MARK)),
     file("OPS/three.xhtml", document("The morning", paragraphs(THREE) + MARK + rules())),
   ];
-  return zip.write(files).unwrap_or([]);
+  zip.write(files).unwrap_or([])
 }

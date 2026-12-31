@@ -2,51 +2,51 @@ import "std/test";
 import "std/u64";
 
 function umax(): u64 {
-  return 0 as u64 - 1 as u64;
+  0 as u64 - 1 as u64
 }
 
 function test_min(): test.TestOutcome {
-  return test.assert_eq((10 as u64).min(3 as u64), 3 as u64);
+  test.assert_eq((10 as u64).min(3 as u64), 3 as u64)
 }
 
 function test_max(): test.TestOutcome {
-  return test.assert_eq((10 as u64).max(3 as u64), 10 as u64);
+  test.assert_eq((10 as u64).max(3 as u64), 10 as u64)
 }
 
 function test_min_unsigned(): test.TestOutcome {
-  return test.assert_eq((5 as u64).min(umax()), 5 as u64);
+  test.assert_eq((5 as u64).min(umax()), 5 as u64)
 }
 
 function test_max_unsigned(): test.TestOutcome {
-  return test.assert_eq((5 as u64).max(umax()), umax());
+  test.assert_eq((5 as u64).max(umax()), umax())
 }
 
 function test_clamp_hi(): test.TestOutcome {
-  return test.assert_eq((150 as u64).clamp(0 as u64, 100 as u64), 100 as u64);
+  test.assert_eq((150 as u64).clamp(0 as u64, 100 as u64), 100 as u64)
 }
 
 function test_clamp_lo(): test.TestOutcome {
-  return test.assert_eq((3 as u64).clamp(10 as u64, 100 as u64), 10 as u64);
+  test.assert_eq((3 as u64).clamp(10 as u64, 100 as u64), 10 as u64)
 }
 
 function test_clamp_in(): test.TestOutcome {
-  return test.assert_eq((50 as u64).clamp(0 as u64, 100 as u64), 50 as u64);
+  test.assert_eq((50 as u64).clamp(0 as u64, 100 as u64), 50 as u64)
 }
 
 function test_clamp_unsigned_hi(): test.TestOutcome {
-  return test.assert_eq(umax().clamp(0 as u64, 100 as u64), 100 as u64);
+  test.assert_eq(umax().clamp(0 as u64, 100 as u64), 100 as u64)
 }
 
 function test_to_string_small(): test.TestOutcome {
-  return test.assert_eq((42 as u64).to_string(), "42");
+  test.assert_eq((42 as u64).to_string(), "42")
 }
 
 function test_to_string_wide(): test.TestOutcome {
-  return test.assert_eq((1234567890123 as u64).to_string(), "1234567890123");
+  test.assert_eq((1234567890123 as u64).to_string(), "1234567890123")
 }
 
 function test_to_string_umax(): test.TestOutcome {
-  return test.assert_eq(umax().to_string(), "18446744073709551615");
+  test.assert_eq(umax().to_string(), "18446744073709551615")
 }
 
 function test_predicates(): test.TestOutcome {
@@ -56,11 +56,11 @@ function test_predicates(): test.TestOutcome {
   if !(4 as u64).is_even() || (3 as u64).is_even() {
     return test.fail("is_even");
   }
-  return test.assert_true((3 as u64).is_odd() && !(4 as u64).is_odd());
+  test.assert_true((3 as u64).is_odd() && !(4 as u64).is_odd())
 }
 
 function test_pow(): test.TestOutcome {
-  return test.assert_eq((2 as u64).pow(40), 1099511627776 as u64);
+  test.assert_eq((2 as u64).pow(40), 1099511627776 as u64)
 }
 
 function test_saturating(): test.TestOutcome {
@@ -73,7 +73,7 @@ function test_saturating(): test.TestOutcome {
   if (10 as u64).saturating_add(5 as u64) != 15 as u64 {
     return test.fail("add in range");
   }
-  return test.assert_eq((10 as u64).saturating_sub(4 as u64), 6 as u64);
+  test.assert_eq((10 as u64).saturating_sub(4 as u64), 6 as u64)
 }
 
 function test_checked(): test.TestOutcome {
@@ -116,5 +116,5 @@ function main(): i32 {
   r = r.it("pow", test_pow);
   r = r.it("saturating", test_saturating);
   r = r.it("checked", test_checked);
-  return r.finish();
+  r.finish()
 }

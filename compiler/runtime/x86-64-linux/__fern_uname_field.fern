@@ -16,5 +16,5 @@ function __fern_uname_field(idx: i32): string {
   let p = __raw_alloc(n);
   __memcpy(p, buf + off as usize, n);
   let buf_own = __raw_string(buf, 390);
-  return __raw_string(p, n);
+  __raw_string(p, n)
 }

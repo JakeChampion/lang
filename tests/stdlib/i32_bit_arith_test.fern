@@ -2,46 +2,46 @@ import "std/test";
 import "std/i32";
 
 function test_abs_diff_pos(): test.TestOutcome {
-  return test.assert_eq(5.abs_diff(8), 3);
+  test.assert_eq(5.abs_diff(8), 3)
 }
 
 function test_abs_diff_reversed(): test.TestOutcome {
-  return test.assert_eq(8.abs_diff(5), 3);
+  test.assert_eq(8.abs_diff(5), 3)
 }
 
 function test_abs_diff_mixed_sign(): test.TestOutcome {
-  return test.assert_eq((-3).abs_diff(4), 7);
+  test.assert_eq((-3).abs_diff(4), 7)
 }
 
 function test_abs_diff_both_negative(): test.TestOutcome {
-  return test.assert_eq((-10).abs_diff(-2), 8);
+  test.assert_eq((-10).abs_diff(-2), 8)
 }
 
 function test_abs_diff_equal(): test.TestOutcome {
-  return test.assert_eq(7.abs_diff(7), 0);
+  test.assert_eq(7.abs_diff(7), 0)
 }
 
 function test_count_zeros_zero(): test.TestOutcome {
-  return test.assert_eq(0.count_zeros(), 32);
+  test.assert_eq(0.count_zeros(), 32)
 }
 
 function test_count_zeros_all_ones(): test.TestOutcome {
-  return test.assert_eq((-1).count_zeros(), 0);
+  test.assert_eq((-1).count_zeros(), 0)
 }
 
 function test_count_zeros_one(): test.TestOutcome {
-  return test.assert_eq(1.count_zeros(), 31);
+  test.assert_eq(1.count_zeros(), 31)
 }
 
 function test_count_zeros_seven(): test.TestOutcome {
-  return test.assert_eq(7.count_zeros(), 29);
+  test.assert_eq(7.count_zeros(), 29)
 }
 
 function test_ones_plus_zeros(): test.TestOutcome {
   if 305419896.count_ones() + 305419896.count_zeros() != 32 {
     return test.fail("count_ones + count_zeros should be 32");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -56,5 +56,5 @@ function main(): i32 {
   r = r.it("count_zeros one", test_count_zeros_one);
   r = r.it("count_zeros seven", test_count_zeros_seven);
   r = r.it("ones + zeros == 32", test_ones_plus_zeros);
-  return r.finish();
+  r.finish()
 }

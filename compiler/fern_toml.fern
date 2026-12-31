@@ -52,7 +52,7 @@ pub function table_get(t: Table, key: string): string {
   if i < 0 {
     return "";
   }
-  return t.vals[i];
+  t.vals[i]
 }
 
 pub function parse_quoted(s: string): Result[string, string] {
@@ -63,7 +63,7 @@ pub function parse_quoted(s: string): Result[string, string] {
   if util.index_of_byte(inner, b'"', 0) >= 0 || util.index_of_byte(inner, b'\\', 0) >= 0 {
     return Err("escapes unsupported in " + docsummary.quote(s));
   }
-  return Ok(inner);
+  Ok(inner)
 }
 
 pub function line_content(raw: string): string {
@@ -77,7 +77,7 @@ pub function line_content(raw: string): string {
     }
     i += 1;
   }
-  return raw.trim();
+  raw.trim()
 }
 
 function is_integer_text(s: string): bool {
@@ -91,7 +91,7 @@ function is_integer_text(s: string): bool {
     }
     i += 1;
   }
-  return s.len() > 0;
+  s.len() > 0
 }
 
 pub function parse(src: string): Manifest {
@@ -140,7 +140,7 @@ pub function parse(src: string): Manifest {
   if m.err.len() == 0 && m.name.len() == 0 && !workspace {
     return Manifest { ...m, err: "missing [package] name", err_line: package_line };
   }
-  return m;
+  m
 }
 
 pub function diagnostic(path: string, m: Manifest): string {
@@ -148,7 +148,7 @@ pub function diagnostic(path: string, m: Manifest): string {
   if path.len() > 0 {
     at = path + ":" + at;
   }
-  return at + ": error[E088]: " + m.err;
+  at + ": error[E088]: " + m.err
 }
 
 function section_error(section: string, seen: string[]): string {
@@ -159,7 +159,7 @@ function section_error(section: string, seen: string[]): string {
   if util.has_str(seen, "[" + section + "]") {
     return "duplicate section [" + section + "]";
   }
-  return "";
+  ""
 }
 
 function entry_key(line: string): string {
@@ -167,11 +167,11 @@ function entry_key(line: string): string {
   if eq < 0 {
     return "";
   }
-  return slice_unchecked(line, 0, eq).trim();
+  slice_unchecked(line, 0, eq).trim()
 }
 
 function failed(m: Manifest, err: string): Manifest {
-  return Manifest { ...m, err: err };
+  Manifest { ...m, err: err }
 }
 
 function with_entry(m: Manifest, section: string, line: string, at: i32, seen: string[]): Manifest {
@@ -217,7 +217,7 @@ function with_entry(m: Manifest, section: string, line: string, at: i32, seen: s
   if section == "macos" {
     return with_macos(m, key, val);
   }
-  return failed(m, docsummary.quote(key) + " outside a section (start with [package], [dependencies], or [workspace])");
+  failed(m, docsummary.quote(key) + " outside a section (start with [package], [dependencies], or [workspace])")
 }
 
 function with_package_key(m: Manifest, key: string, val: string): Manifest {
@@ -395,7 +395,7 @@ function table_value(key: string, val: string, text: string[], switches: string[
     }
     return Err("expected a whole number, got " + docsummary.quote(val));
   }
-  return Err("unknown key (supported: " + util.append_all(util.append_all(util.append_all(text, numbers), switches), lists).join(", ") + ")");
+  Err("unknown key (supported: " + util.append_all(util.append_all(util.append_all(text, numbers), switches), lists).join(", ") + ")")
 }
 
 // The value of `key` in [android], or "".
@@ -404,7 +404,7 @@ pub function android(m: Manifest, key: string): string {
   if i < 0 {
     return "";
   }
-  return m.android_vals[i];
+  m.android_vals[i]
 }
 
 // The value of `key` in [macos], or "".
@@ -413,7 +413,7 @@ pub function macos(m: Manifest, key: string): string {
   if i < 0 {
     return "";
   }
-  return m.macos_vals[i];
+  m.macos_vals[i]
 }
 
 function with_exclude(m: Manifest, key: string, val: string): Manifest {
@@ -447,7 +447,7 @@ function parse_string(val: string): Result[string, string] {
   if util.index_of_byte(s, b'"', 0) >= 0 || util.index_of_byte(s, b'\\', 0) >= 0 {
     return Err("escapes are not supported in " + docsummary.quote(val) + " (use forward slashes in paths)");
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function parse_scalar(val: string): Result[string, string] {
@@ -460,7 +460,7 @@ function parse_scalar(val: string): Result[string, string] {
   if !is_integer_text(val) {
     return Err("expected a quoted string or a number, got " + docsummary.quote(val));
   }
-  return Ok(val);
+  Ok(val)
 }
 
 function parse_str_array(val: string): Result[string[], string] {
@@ -481,7 +481,7 @@ function parse_str_array(val: string): Result[string[], string] {
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function is_version(s: string): bool {
@@ -494,7 +494,7 @@ pub function is_version(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function valid_dep_name(s: string): bool {
@@ -506,21 +506,21 @@ pub function valid_dep_name(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function is_digit(c: u8): bool {
-  return c >= b'0' && c <= b'9';
+  c >= b'0' && c <= b'9'
 }
 
 function is_letter(c: u8): bool {
-  return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z';
+  c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z'
 }
 
 pub function validate_hash(hash: string): Result[string, string] {
   let bad: string = "must be `sha256:` + 64 lowercase hex digits of the archive bytes, got "
     + docsummary.quote(hash);
-  return tagged_hex(hash, "sha256:", bad);
+  tagged_hex(hash, "sha256:", bad)
 }
 
 // The hex digits after the prefix, or `bad` when the text is not the
@@ -541,7 +541,7 @@ function tagged_hex(text: string, prefix: string, bad: string): Result[string, s
       return Err(bad);
     }
   }
-  return Ok(hex);
+  Ok(hex)
 }
 
 // The public key that signs the index, as `ed25519:` + 64 lowercase hex
@@ -549,7 +549,7 @@ function tagged_hex(text: string, prefix: string, bad: string): Result[string, s
 pub function validate_index_key(key: string): Result[string, string] {
   let bad: string = "must be `ed25519:` + 64 lowercase hex digits of the public key, got "
     + docsummary.quote(key);
-  return match tagged_hex(key, "ed25519:", bad) { Ok(hex) => Ok(key + ""), Err(message) => Err(message) };
+  match tagged_hex(key, "ed25519:", bad) { Ok(hex) => Ok(key + ""), Err(message) => Err(message) }
 }
 
 function parse_dep(name: string, val: string): Result[Dep, string] {
@@ -587,7 +587,7 @@ function parse_dep(name: string, val: string): Result[Dep, string] {
       }
     }
   }
-  return classified(d);
+  classified(d)
 }
 
 function with_dep_field(d: Dep, part: string): Result[Dep, string] {
@@ -648,7 +648,7 @@ function with_dep_string(d: Dep, k: string, s: string): Result[Dep, string] {
     }
     return Ok(Dep { ...d, version: s });
   }
-  return Err("unknown dependency key " + docsummary.quote(k) + " (supported: path, url, hash, workspace, version, capabilities)");
+  Err("unknown dependency key " + docsummary.quote(k) + " (supported: path, url, hash, workspace, version, capabilities)")
 }
 
 function classified(d: Dep): Result[Dep, string] {
@@ -665,7 +665,7 @@ function classified(d: Dep): Result[Dep, string] {
     }
     return Ok(Dep { ...d, kind: "version" });
   }
-  return source_classified(d, remote);
+  source_classified(d, remote)
 }
 
 function source_classified(d: Dep, remote: bool): Result[Dep, string] {
@@ -681,7 +681,7 @@ function source_classified(d: Dep, remote: bool): Result[Dep, string] {
   if remote {
     return Err("url dependencies need BOTH `url` and `hash` — the hash is the identity, the url just a mirror hint");
   }
-  return Err("missing `path` (or `url` + `hash`, `workspace = true`, or a version)");
+  Err("missing `path` (or `url` + `hash`, `workspace = true`, or a version)")
 }
 
 function inline_parts(body: string): string[] {
@@ -702,7 +702,7 @@ function inline_parts(body: string): string[] {
       start = i + 1;
     }
   }
-  return out.append(slice_unchecked(body, start, body.len()).to_owned());
+  out.append(slice_unchecked(body, start, body.len()).to_owned())
 }
 
 pub function parse_capabilities(val: string): Result[string[], string] {
@@ -729,7 +729,7 @@ function capability_choices(): string {
     }
     out += cap;
   }
-  return out;
+  out
 }
 
 function ordered_caps(values: string[]): string[] {
@@ -739,7 +739,7 @@ function ordered_caps(values: string[]): string[] {
       out = out.append(cap);
     }
   }
-  return out;
+  out
 }
 
 pub function dep_path(m: Manifest, name: string): Option[string] {
@@ -750,7 +750,7 @@ pub function dep_path(m: Manifest, name: string): Option[string] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 pub function has_dep(m: Manifest, name: string): bool {
@@ -761,7 +761,7 @@ pub function has_dep(m: Manifest, name: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 pub function dep_kind(m: Manifest, name: string): string {
@@ -772,7 +772,7 @@ pub function dep_kind(m: Manifest, name: string): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 pub function dep_version(m: Manifest, name: string): string {
@@ -783,7 +783,7 @@ pub function dep_version(m: Manifest, name: string): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 pub function dep_names(m: Manifest): string[] {
@@ -793,7 +793,7 @@ pub function dep_names(m: Manifest): string[] {
     out = out.append(m.deps[i].name + "");
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function dep_governed(m: Manifest, name: string): bool {
@@ -804,7 +804,7 @@ pub function dep_governed(m: Manifest, name: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 pub function dep_caps(m: Manifest, name: string): string[] {
@@ -816,7 +816,7 @@ pub function dep_caps(m: Manifest, name: string): string[] {
     i += 1;
   }
   let empty: string[] = [];
-  return empty;
+  empty
 }
 
 pub function dep_hash(m: Manifest, name: string): Option[string] {
@@ -827,7 +827,7 @@ pub function dep_hash(m: Manifest, name: string): Option[string] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 pub struct LockEntry {
@@ -879,7 +879,7 @@ pub function parse_lock(src: string): Result[Lock, string] {
     let complete: LockEntry = match complete_lock_entry(entry) { Ok(e) => e, Err(message) => { return Err(message); } };
     out = out.append(complete);
   }
-  return Ok(Lock { index_serial: serial, entries: unique_lock_entries(out) });
+  Ok(Lock { index_serial: serial, entries: unique_lock_entries(out) })
 }
 
 // A line above the first entry: only `index_serial = N`.
@@ -895,7 +895,7 @@ function lock_top_level(line: string, serial: string): Result[string, string] {
   if let Err(message) = validate_serial(v) {
     return Err("index_serial " + message);
   }
-  return Ok(v);
+  Ok(v)
 }
 
 // The spelling of an index serial: 1 to 18 decimal digits, no leading zero.
@@ -909,23 +909,23 @@ pub function validate_serial(s: string): Result[string, string] {
   if !ok {
     return Err("must be 1 to 18 decimal digits with no leading zero, got " + docsummary.quote(s));
   }
-  return Ok(s);
+  Ok(s)
 }
 
 // a < b for two valid serials.
 pub function serial_below(a: string, b: string): bool {
-  return a.len() < b.len() || a.len() == b.len() && util.str_less(a, b);
+  a.len() < b.len() || a.len() == b.len() && util.str_less(a, b)
 }
 
 function lock_line(line: i32, message: string): string {
-  return "fern.lock line " + util.i32_to_string(line) + ": " + message;
+  "fern.lock line " + util.i32_to_string(line) + ": " + message
 }
 
 function complete_lock_entry(entry: LockEntry): Result[LockEntry, string] {
   if entry.name.len() == 0 || entry.version.len() == 0 || entry.url.len() > 0 && entry.hash.len() == 0 {
     return Err("fern.lock: incomplete [[package]] entry");
   }
-  return Ok(entry);
+  Ok(entry)
 }
 
 function unique_lock_entries(entries: LockEntry[]): LockEntry[] {
@@ -943,11 +943,11 @@ function unique_lock_entries(entries: LockEntry[]): LockEntry[] {
       out = out.append(entry);
     }
   }
-  return out;
+  out
 }
 
 function lock_version(text: string): Result[string, string] {
-  return match pkgversion.parse(text) { Ok(value) => Ok(pkgversion.format(value)), Err(message) => Err(message) };
+  match pkgversion.parse(text) { Ok(value) => Ok(pkgversion.format(value)), Err(message) => Err(message) }
 }
 
 function with_lock_field(e: LockEntry, key: string, v: string): Result[LockEntry, string] {
@@ -976,7 +976,7 @@ function with_lock_field(e: LockEntry, key: string, v: string): Result[LockEntry
     }
     return Ok(LockEntry { ...e, hash: v });
   }
-  return Err("unknown key " + docsummary.quote(key));
+  Err("unknown key " + docsummary.quote(key))
 }
 
 pub function lock_has(entries: LockEntry[], name: string): bool {
@@ -987,7 +987,7 @@ pub function lock_has(entries: LockEntry[], name: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 pub function lock_version_of(entries: LockEntry[], name: string): string {
@@ -998,7 +998,7 @@ pub function lock_version_of(entries: LockEntry[], name: string): string {
     }
     i += 1;
   }
-  return "";
+  ""
 }
 
 pub function lock_path_of(entries: LockEntry[], name: string): Option[string] {
@@ -1009,7 +1009,7 @@ pub function lock_path_of(entries: LockEntry[], name: string): Option[string] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 pub function lock_hash_of(entries: LockEntry[], name: string): Option[string] {
@@ -1018,5 +1018,5 @@ pub function lock_hash_of(entries: LockEntry[], name: string): Option[string] {
       return Some(entry.hash + "");
     }
   }
-  return None;
+  None
 }

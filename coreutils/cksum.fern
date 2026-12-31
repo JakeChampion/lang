@@ -11,43 +11,43 @@ import "./lib/gnu";
 import "./lib/digest";
 
 function algo_names(): string[] {
-  return ["bsd", "sysv", "crc", "crc32b", "md5", "sha1", "sha224", "sha256", "sha384", "sha512", "sha2", "sha3", "blake2b", "sm3"];
+  ["bsd", "sysv", "crc", "crc32b", "md5", "sha1", "sha224", "sha256", "sha384", "sha512", "sha2", "sha3", "blake2b", "sm3"]
 }
 
 function sel_bsd(): i32 {
-  return 0;
+  0
 }
 
 function sel_sysv(): i32 {
-  return 1;
+  1
 }
 
 function sel_crc(): i32 {
-  return 2;
+  2
 }
 
 function sel_crc32b(): i32 {
-  return 3;
+  3
 }
 
 function sel_sha2(): i32 {
-  return 10;
+  10
 }
 
 function sel_sha3(): i32 {
-  return 11;
+  11
 }
 
 function sel_blake2b(): i32 {
-  return 12;
+  12
 }
 
 function is_digest(sel: i32): bool {
-  return sel > sel_crc32b();
+  sel > sel_crc32b()
 }
 
 function takes_length(sel: i32): bool {
-  return sel == sel_blake2b() || sel == sel_sha2() || sel == sel_sha3();
+  sel == sel_blake2b() || sel == sel_sha2() || sel == sel_sha3()
 }
 
 function digest_algo(sel: i32, bits: i32): digest.Algo {
@@ -87,7 +87,7 @@ function digest_algo(sel: i32, bits: i32): digest.Algo {
   if sel == sel_blake2b() {
     return digest.algo_blake2b();
   }
-  return digest.algo_sm3();
+  digest.algo_sm3()
 }
 
 enum Plain { PCrc(cksum.Cksum), PCrc32(crc32.Crc32), PBsd(bsd_sum.BsdSum), PSysv(sysv_sum.SysvSum) }
@@ -102,7 +102,7 @@ function plain_new(sel: i32): Plain {
   if sel == sel_crc32b() {
     return PCrc32(crc32.new());
   }
-  return PCrc(cksum.new());
+  PCrc(cksum.new())
 }
 
 function plain_update(p: Plain, chunk: u8[]): Plain {
@@ -162,7 +162,7 @@ function plain_fields(sel: i32, p: Plain): string {
   if sel == sel_bsd() {
     return pad_left(v.to_string(), 5, "0") + " " + pad_left(n.to_string(), 5, " ");
   }
-  return v.to_string() + " " + n.to_string();
+  v.to_string() + " " + n.to_string()
 }
 
 function pad_left(s: string, width: i32, fill: string): string {
@@ -172,7 +172,7 @@ function pad_left(s: string, width: i32, fill: string): string {
     out += fill;
     i += 1;
   }
-  return out + s;
+  out + s
 }
 
 function plain_raw(sel: i32, p: Plain): u8[] {
@@ -184,7 +184,7 @@ function plain_raw(sel: i32, p: Plain): u8[] {
   }
   out = out.append((v >> 8 & 255) as u8);
   out = out.append((v & 255) as u8);
-  return out;
+  out
 }
 
 function plain_reader(own r: Reader, sel: i32, owned: bool): Result[Plain, IoError] {
@@ -208,7 +208,7 @@ function plain_reader(own r: Reader, sel: i32, owned: bool): Result[Plain, IoErr
   if owned {
     let _ = r.close();
   }
-  return Ok(p);
+  Ok(p)
 }
 
 function plain_path(path: string, sel: i32): Result[Plain, IoError] {
@@ -228,67 +228,67 @@ function plain_path(path: string, sel: i32): Result[Plain, IoError] {
 struct Conf { s: digest.Settings, sel: i32, specified: bool, bits: i32, named_bits: bool, bits_text: string, raw: bool, b64: bool, tag_given: bool }
 
 function opt_length(): i32 {
-  return 1;
+  1
 }
 
 function opt_check(): i32 {
-  return 2;
+  2
 }
 
 function opt_ignore_missing(): i32 {
-  return 3;
+  3
 }
 
 function opt_quiet(): i32 {
-  return 4;
+  4
 }
 
 function opt_status(): i32 {
-  return 5;
+  5
 }
 
 function opt_warn(): i32 {
-  return 6;
+  6
 }
 
 function opt_strict(): i32 {
-  return 7;
+  7
 }
 
 function opt_tag(): i32 {
-  return 8;
+  8
 }
 
 function opt_zero(): i32 {
-  return 9;
+  9
 }
 
 function opt_algorithm(): i32 {
-  return 10;
+  10
 }
 
 function opt_base64(): i32 {
-  return 11;
+  11
 }
 
 function opt_debug(): i32 {
-  return 12;
+  12
 }
 
 function opt_raw(): i32 {
-  return 13;
+  13
 }
 
 function opt_untagged(): i32 {
-  return 14;
+  14
 }
 
 function opt_binary(): i32 {
-  return 15;
+  15
 }
 
 function opt_text(): i32 {
-  return 16;
+  16
 }
 
 function options(): gnu.Opt[] {
@@ -309,7 +309,7 @@ function options(): gnu.Opt[] {
   opts = opts.append(gnu.flag("", "untagged", opt_untagged()));
   opts = opts.append(gnu.flag("b", "binary", opt_binary()));
   opts = opts.append(gnu.flag("t", "text", opt_text()));
-  return opts;
+  opts
 }
 
 function apply(c: Conf, m: gnu.OptMatch): Conf {
@@ -359,14 +359,14 @@ function apply(c: Conf, m: gnu.OptMatch): Conf {
   if m.id == opt_quiet() {
     return Conf { ...c, s: digest.Settings { ...c.s, status: false, warn: false, quiet: true } };
   }
-  return Conf { ...c, s: digest.Settings { ...c.s, strict: true } };
+  Conf { ...c, s: digest.Settings { ...c.s, strict: true } }
 }
 
 function family_tag(sel: i32): string {
   if sel == sel_sha2() {
     return "SHA2";
   }
-  return "SHA3";
+  "SHA3"
 }
 
 function validate(c: Conf, operands: i32): () {
@@ -474,28 +474,28 @@ function help_text(): string {
   out += "\n";
   out += "When checking, the input should be a former output of this program,\n";
   out += "or equivalent standalone program.\n";
-  return out;
+  out
 }
 
 function digest_text(c: Conf, bin: u8[]): string {
   if c.b64 {
     return base64.encode(bin);
   }
-  return hex.encode(bin);
+  hex.encode(bin)
 }
 
 function delim(c: Conf): string {
   if c.s.zero {
     return "\x00";
   }
-  return "\n";
+  "\n"
 }
 
 function plain_line(c: Conf, fields: string, name: string, named: bool): string {
   if !named {
     return fields + delim(c);
   }
-  return fields + " " + name + delim(c);
+  fields + " " + name + delim(c)
 }
 
 function compute_one(c: Conf, name: string, named: bool, o: io_buffered.BufWriter): (bool, io_buffered.BufWriter) {
@@ -536,7 +536,7 @@ function compute(c: Conf, names: string[], named: bool, o: io_buffered.BufWriter
     }
     i += 1;
   }
-  return (ok, out);
+  (ok, out)
 }
 
 function verify(c: Conf, names: string[], o: io_buffered.BufWriter): (bool, io_buffered.BufWriter) {
@@ -548,7 +548,7 @@ function verify(c: Conf, names: string[], o: io_buffered.BufWriter): (bool, io_b
       a = digest_algo(c.sel, c.s.bits);
     }
   }
-  return digest.verify(a, c.s, names, o);
+  digest.verify(a, c.s, names, o)
 }
 
 pub function main(): i32 {
@@ -602,5 +602,5 @@ pub function main(): i32 {
   if !ok {
     return 1;
   }
-  return 0;
+  0
 }

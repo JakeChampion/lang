@@ -10,7 +10,7 @@ function solid(width: i32, height: i32): Result[pixels.Image, pixels.ImageError]
       image = pixels.write_pixel(image, x, y, color.rgba(17, 33, 99, 128))?;
     }
   }
-  return Ok(image);
+  Ok(image)
 }
 
 function same_color(width: i32, height: i32, out_width: i32, out_height: i32, filter: resize.Filter): bool {
@@ -29,20 +29,20 @@ function same_color(width: i32, height: i32, out_width: i32, out_height: i32, fi
       good = good && p.r == 17 && p.g == 33 && p.b == 99 && p.a == 128;
     }
   }
-  return good && output.layout.width == out_width && output.layout.height == out_height;
+  good && output.layout.width == out_width && output.layout.height == out_height
 }
 
 function edges(): test.TestOutcome {
-  return test.assert_true(same_color(1, 1, 3, 5, resize.Nearest) && same_color(1, 1, 3, 5, resize.Bilinear)
+  test.assert_true(same_color(1, 1, 3, 5, resize.Nearest) && same_color(1, 1, 3, 5, resize.Bilinear)
     && same_color(7, 1, 1, 9, resize.Bilinear) && same_color(1, 9, 7, 1, resize.Bilinear)
-    && same_color(5, 3, 5, 3, resize.Bilinear) && same_color(33, 17, 1, 1, resize.Bilinear));
+    && same_color(5, 3, 5, 3, resize.Bilinear) && same_color(33, 17, 1, 1, resize.Bilinear))
 }
 
 function golden(alpha: u8, filter: resize.Filter): Result[pixels.Image, pixels.ImageError] {
   let source = pixels.create(2, 1, 8, pixels.RGBA8, pixels.default_limits())?;
   source = pixels.write_pixel(source, 0, 0, color.rgba(255, 0, 0, alpha))?;
   source = pixels.write_pixel(source, 1, 0, color.rgba(0, 0, 255, 255))?;
-  return resize.resize(source, 3, 1, filter, pixels.default_limits());
+  resize.resize(source, 3, 1, filter, pixels.default_limits())
 }
 
 function interpolation(): test.TestOutcome {
@@ -55,8 +55,8 @@ function interpolation(): test.TestOutcome {
   let Ok(last) = pixels.read_pixel(output, 2, 0) else {
     return test.fail("read");
   };
-  return test.assert_true(mid.r == 188 && mid.b == 188 && mid.g == 0
-    && mid.a == 255 && last.b == 255 && last.r == 0);
+  test.assert_true(mid.r == 188 && mid.b == 188 && mid.g == 0
+    && mid.a == 255 && last.b == 255 && last.r == 0)
 }
 
 function transparency(): test.TestOutcome {
@@ -66,7 +66,7 @@ function transparency(): test.TestOutcome {
   let Ok(mid) = pixels.read_pixel(output, 1, 0) else {
     return test.fail("read");
   };
-  return test.assert_true(mid.r == 0 && mid.b == 255 && mid.a == 128);
+  test.assert_true(mid.r == 0 && mid.b == 255 && mid.a == 128)
 }
 
 function mixed_alpha_grid(): test.TestOutcome {
@@ -83,7 +83,7 @@ function mixed_alpha_grid(): test.TestOutcome {
   let Ok(p) = pixels.read_pixel(output, 0, 0) else {
     return test.fail("read");
   };
-  return test.assert_true(p.r == 203 && p.g == 124 && p.b == 203 && p.a == 160);
+  test.assert_true(p.r == 203 && p.g == 124 && p.b == 203 && p.a == 160)
 }
 
 function nearest(): test.TestOutcome {
@@ -96,7 +96,7 @@ function nearest(): test.TestOutcome {
   let Ok(mid) = pixels.read_pixel(output, 1, 0) else {
     return test.fail("read");
   };
-  return test.assert_true(first.r == 255 && first.b == 0 && mid.r == 0 && mid.b == 255);
+  test.assert_true(first.r == 255 && first.b == 0 && mid.r == 0 && mid.b == 255)
 }
 
 function nearest_widths(): test.TestOutcome {
@@ -118,7 +118,7 @@ function nearest_widths(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function nearest_padded(): test.TestOutcome {
@@ -141,7 +141,7 @@ function nearest_padded(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bilinear_identity(): test.TestOutcome {
@@ -167,15 +167,15 @@ function bilinear_identity(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function large_bilinear_axis(): test.TestOutcome {
   let Ok(axis) = resize.bilinear_axis(2147483645, 2147483647, 2147483646) else {
     return test.fail("large bilinear center");
   };
-  return test.assert_true(axis.first == 2147483645 && axis.second == 2147483646
-    && axis.weight == 4294967291.0 / 4294967292.0);
+  test.assert_true(axis.first == 2147483645 && axis.second == 2147483646
+    && axis.weight == 4294967291.0 / 4294967292.0)
 }
 
 function aspect(): test.TestOutcome {
@@ -189,7 +189,7 @@ function aspect(): test.TestOutcome {
     return test.fail("fit");
   };
   let bad = match resize.fit_dimensions(0, 3, 5, 5) { Ok(_) => false, Err(e) => e == pixels.Dimensions };
-  return test.assert_true(a.width == 5 && a.height == 2 && b.width == 1 && b.height == 1 && c.width == 1 && c.height == 1 && bad);
+  test.assert_true(a.width == 5 && a.height == 2 && b.width == 1 && b.height == 1 && c.width == 1 && c.height == 1 && bad)
 }
 
 function rejection(): test.TestOutcome {
@@ -201,7 +201,7 @@ function rejection(): test.TestOutcome {
   let limited = match resize.resize(source, 2, 2, resize.Bilinear, pixels.Limits { max_pixels: 3, max_bytes: 16 }) { Ok(_) => false, Err(e) => e == pixels.Limit };
   let forged = pixels.Image { layout: source.layout, data: [] };
   let storage = match resize.resize(forged, 1, 1, resize.Nearest, pixels.default_limits()) { Ok(_) => false, Err(e) => e == pixels.Storage };
-  return test.assert_true(zero && overflow && limited && storage);
+  test.assert_true(zero && overflow && limited && storage)
 }
 
 function rgb_grid(): test.TestOutcome {
@@ -217,7 +217,7 @@ function rgb_grid(): test.TestOutcome {
   let Ok(mid) = pixels.read_pixel(output, 1, 1) else {
     return test.fail("read");
   };
-  return test.assert_true(mid.r == 188 && mid.g == 188 && mid.b == 137 && mid.a == 255);
+  test.assert_true(mid.r == 188 && mid.g == 188 && mid.b == 137 && mid.a == 255)
 }
 
 function gradient(): test.TestOutcome {
@@ -234,7 +234,7 @@ function gradient(): test.TestOutcome {
   let Ok(p) = pixels.read_pixel(output, 0, 0) else {
     return test.fail("read");
   };
-  return test.assert_true(p.r == 136 && p.g == 136 && p.b == 136 && p.a == 255);
+  test.assert_true(p.r == 136 && p.g == 136 && p.b == 136 && p.a == 255)
 }
 
 function checkerboard(): test.TestOutcome {
@@ -259,7 +259,7 @@ function checkerboard(): test.TestOutcome {
   let Ok(n) = pixels.read_pixel(nearest, 0, 0) else {
     return test.fail("read");
   };
-  return test.assert_true(p.r == 188 && p.g == 188 && p.b == 188 && n.r == 0);
+  test.assert_true(p.r == 188 && p.g == 188 && p.b == 188 && n.r == 0)
 }
 
 // Fill a padded source with varied bytes, and with some zero alpha.
@@ -275,16 +275,16 @@ function varied(width: i32, height: i32, format: pixels.Format): Result[pixels.I
       data = data.with(y * image.layout.stride + 3, 0u8);
     }
   }
-  return Ok(pixels.Image { ...image, data: data });
+  Ok(pixels.Image { ...image, data: data })
 }
 
 function reference(source: pixels.Image, x: i32, y: i32, width: i32, height: i32): Result[pixels.Pixel, pixels.ImageError] {
   let ax = resize.bilinear_axis(x, source.layout.width, width)?;
   let ay = resize.bilinear_axis(y, source.layout.height, height)?;
-  return resize.interpolate(
+  resize.interpolate(
     pixels.read_pixel(source, ax.first, ay.first)?, pixels.read_pixel(source, ax.second, ay.first)?,
     pixels.read_pixel(source, ax.first, ay.second)?, pixels.read_pixel(source, ax.second, ay.second)?, ax.weight, ay.weight,
-  );
+  )
 }
 
 function bilinear_matches(format: pixels.Format, width: i32, height: i32, out_width: i32, out_height: i32): bool {
@@ -311,7 +311,7 @@ function bilinear_matches(format: pixels.Format, width: i32, height: i32, out_wi
       }
     }
   }
-  return true;
+  true
 }
 
 function bilinear_reference(): test.TestOutcome {
@@ -321,7 +321,7 @@ function bilinear_reference(): test.TestOutcome {
       return test.fail("bilinear output differs from the per-pixel reference");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -341,5 +341,5 @@ function main(): i32 {
   r = r.it("independent linear-light gradient golden", gradient);
   r = r.it("checkerboard downscale follows the scalar sampling contract", checkerboard);
   r = r.it("padded bilinear output matches the per-pixel reference", bilinear_reference);
-  return r.finish();
+  r.finish()
 }

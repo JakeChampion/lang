@@ -28,66 +28,66 @@ function __csv_rows(s: string): string[][] {
 }
 
 function test_escape_plain(): test.TestOutcome {
-  return test.assert_eq(csv.escape("hello"), "hello");
+  test.assert_eq(csv.escape("hello"), "hello")
 }
 
 function test_escape_comma(): test.TestOutcome {
-  return test.assert_eq(csv.escape("a,b"), "\"a,b\"");
+  test.assert_eq(csv.escape("a,b"), "\"a,b\"")
 }
 
 function test_escape_quote(): test.TestOutcome {
-  return test.assert_eq(csv.escape("say \"hi\""), "\"say \"\"hi\"\"\"");
+  test.assert_eq(csv.escape("say \"hi\""), "\"say \"\"hi\"\"\"")
 }
 
 function test_escape_newline(): test.TestOutcome {
-  return test.assert_eq(csv.escape("l1\nl2"), "\"l1\nl2\"");
+  test.assert_eq(csv.escape("l1\nl2"), "\"l1\nl2\"")
 }
 
 function test_join(): test.TestOutcome {
-  return test.assert_eq(csv.join(["a", "b", "c"]), "a,b,c");
+  test.assert_eq(csv.join(["a", "b", "c"]), "a,b,c")
 }
 
 function test_join_escapes(): test.TestOutcome {
-  return test.assert_eq(csv.join(["a,b", "c"]), "\"a,b\",c");
+  test.assert_eq(csv.join(["a,b", "c"]), "\"a,b\",c")
 }
 
 function test_join_empty(): test.TestOutcome {
-  return test.assert_eq(csv.join([]), "");
+  test.assert_eq(csv.join([]), "")
 }
 
 function test_join_many(): test.TestOutcome {
   let row: string[] = ["plain", "has,comma", "has\"quote", "", "line\nbreak"];
-  return test.assert_eq(
+  test.assert_eq(
     csv.join(row),
     "plain,\"has,comma\",\"has\"\"quote\",,\"line\nbreak\"",
-  );
+  )
 }
 
 function test_parse_plain(): test.TestOutcome {
-  return test.assert_eq_array(__csv_fields("a,b,c"), ["a", "b", "c"]);
+  test.assert_eq_array(__csv_fields("a,b,c"), ["a", "b", "c"])
 }
 
 function test_parse_quoted_comma(): test.TestOutcome {
-  return test.assert_eq_array(__csv_fields("\"a,b\",c"), ["a,b", "c"]);
+  test.assert_eq_array(__csv_fields("\"a,b\",c"), ["a,b", "c"])
 }
 
 function test_parse_doubled_quote(): test.TestOutcome {
-  return test.assert_eq_array(__csv_fields("\"say \"\"hi\"\"\""), ["say \"hi\""]);
+  test.assert_eq_array(__csv_fields("\"say \"\"hi\"\"\""), ["say \"hi\""])
 }
 
 function test_parse_empty(): test.TestOutcome {
-  return test.assert_eq_array(__csv_fields(""), [""]);
+  test.assert_eq_array(__csv_fields(""), [""])
 }
 
 function test_roundtrip(): test.TestOutcome {
-  return test.assert_eq_array(__csv_fields(csv.join(["a,b", "c\"d"])), ["a,b", "c\"d"]);
+  test.assert_eq_array(__csv_fields(csv.join(["a,b", "c\"d"])), ["a,b", "c\"d"])
 }
 
 function test_parse_multibyte_and_growth(): test.TestOutcome {
-  return test.assert_eq_array(
+  test.assert_eq_array(
     __csv_fields(",Glóin,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,Þórin"),
     ["", "Glóin", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "Þórin"],
-  );
+  )
 }
 
 function test_doc_multi_record(): test.TestOutcome {
@@ -98,7 +98,7 @@ function test_doc_multi_record(): test.TestOutcome {
   if !(rows[0][0] == "a" && rows[0][1] == "b" && rows[0][2] == "c") {
     return test.fail("row 0");
   }
-  return test.assert_eq_array(rows[1], ["1", "2", "3"]);
+  test.assert_eq_array(rows[1], ["1", "2", "3"])
 }
 
 function test_doc_embedded_newline(): test.TestOutcome {
@@ -106,7 +106,7 @@ function test_doc_embedded_newline(): test.TestOutcome {
   if rows.len() != 1 {
     return test.fail("row count " + rows.len().to_string());
   }
-  return test.assert_eq_array(rows[0], ["a,b", "line1\nline2", "z"]);
+  test.assert_eq_array(rows[0], ["a,b", "line1\nline2", "z"])
 }
 
 function test_doc_crlf_and_trailing(): test.TestOutcome {
@@ -114,14 +114,14 @@ function test_doc_crlf_and_trailing(): test.TestOutcome {
   if rows.len() != 2 {
     return test.fail("row count " + rows.len().to_string());
   }
-  return test.assert_eq_array(rows[1], ["c", "d"]);
+  test.assert_eq_array(rows[1], ["c", "d"])
 }
 
 function test_doc_empty_and_trailing_field(): test.TestOutcome {
   if __csv_rows("").len() != 0 {
     return test.fail("empty input");
   }
-  return test.assert_eq_array(__csv_rows("a,")[0], ["a", ""]);
+  test.assert_eq_array(__csv_rows("a,")[0], ["a", ""])
 }
 
 // A record of one empty field is not an empty line, which a reader takes
@@ -134,7 +134,7 @@ function test_serialize_keeps_an_empty_record(): test.TestOutcome {
   if got != "1 2 2" {
     return test.fail("the row counts are " + got);
   }
-  return test.assert_eq_array(__csv_rows(csv.serialize(last))[1], [""]);
+  test.assert_eq_array(__csv_rows(csv.serialize(last))[1], [""])
 }
 
 function test_doc_serialize_roundtrip(): test.TestOutcome {
@@ -146,7 +146,7 @@ function test_doc_serialize_roundtrip(): test.TestOutcome {
   if !(back[0][0] == "x" && back[0][1] == "y,z") {
     return test.fail("row 0");
   }
-  return test.assert_eq_array(back[1], ["1", "two\nlines"]);
+  test.assert_eq_array(back[1], ["1", "two\nlines"])
 }
 
 function expect_error(input: string, offset: i32, kind: csv.ParseErrorKind): test.TestOutcome {
@@ -161,7 +161,7 @@ function expect_error(input: string, offset: i32, kind: csv.ParseErrorKind): tes
       return test.assert_eq(e.message(), e.to_string());
     }
   }
-  return test.fail("missing result");
+  test.fail("missing result")
 }
 
 function test_malformed_fields(): test.TestOutcome {
@@ -183,7 +183,7 @@ function test_malformed_fields(): test.TestOutcome {
       _ => {}
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_single_record_boundary(): test.TestOutcome {
@@ -199,7 +199,7 @@ function test_single_record_boundary(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq_array(__csv_fields("\"a\r\nb\",c"), ["a\r\nb", "c"]);
+  test.assert_eq_array(__csv_fields("\"a\r\nb\",c"), ["a\r\nb", "c"])
 }
 
 function test_document_error_offset(): test.TestOutcome {
@@ -210,7 +210,7 @@ function test_document_error_offset(): test.TestOutcome {
     },
     _ => {}
   }
-  return expect_error("é,\"x", 5, csv.ParseErrorKind.UnclosedQuote);
+  expect_error("é,\"x", 5, csv.ParseErrorKind.UnclosedQuote)
 }
 
 function test_record_roundtrip_corpus(): test.TestOutcome {
@@ -227,7 +227,7 @@ function test_record_roundtrip_corpus(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -256,5 +256,5 @@ function main(): i32 {
   r = r.it("single record boundary", test_single_record_boundary);
   r = r.it("document error offset", test_document_error_offset);
   r = r.it("record roundtrip corpus", test_record_roundtrip_corpus);
-  return r.finish();
+  r.finish()
 }

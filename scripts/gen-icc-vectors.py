@@ -321,15 +321,15 @@ def main():
              'pub struct Case { name: string, profile: string, channels: i32, want: string }',
              '',
              'pub function colours(): string {',
-             '  return "%s";' % text(colours),
+             '  "%s"' % text(colours),
              '}',
              '',
              'pub function grays(): string {',
-             '  return "%s";' % text(grays),
+             '  "%s"' % text(grays),
              '}',
              '',
              'pub function cases(): Case[] {',
-             '  return [']
+             '  [']
     worst = 0
     for name, data in cases():
         gray = data[16:20] == b'GRAY'
@@ -340,10 +340,10 @@ def main():
             raise SystemExit('%s: Little CMS gives a level that is %d from the exact level' % (name, most))
         worst = max(worst, most)
         lines.append('    Case { name: "%s", profile: "%s", channels: %d, want: "%s" },' % (name, text(data), 1 if gray else 3, text(want)))
-    lines += ['  ];', '}', '', 'pub function refused(): Case[] {', '  return [']
+    lines += ['  ]', '}', '', 'pub function refused(): Case[] {', '  [']
     for name, data in refused():
         lines.append('    Case { name: "%s", profile: "%s", channels: 0, want: "" },' % (name, text(data)))
-    lines += ['  ];', '}', '']
+    lines += ['  ]', '}', '']
     with open(OUT, 'w') as f:
         f.write('\n'.join(lines))
     print('%d cases, %d refused, the largest difference from Little CMS is %d' % (len(cases()), len(refused()), worst))

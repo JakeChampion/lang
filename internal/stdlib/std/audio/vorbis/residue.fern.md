@@ -30,11 +30,11 @@ pub struct Work { reader: bits.Reader, output: f32[], lists: Lists, eof: bool }
 struct Pass { reader: bits.Reader, output: f32[], eof: bool }
 
 pub function lists(): Lists {
-  return Lists { selected: [], classes: [] };
+  Lists { selected: [], classes: [] }
 }
 
 function put(own values: i32[], at: i32, value: i32): i32[] {
-  return if at < values.len() { values.with(at, value) } else { values.append(value) };
+  if at < values.len() { values.with(at, value) } else { values.append(value) }
 }
 
 // Validate cascaded stage-book references in their wire order.
@@ -88,15 +88,15 @@ pub function setup(input: [u8], reader: bits.Reader, kind: i32, books: [codebook
       list = list.append(index);
     }
   }
-  return Ok((reader, Setup { kind: kind, begin: begin as i32, end: end as i32, partition: partition as i32 + 1, classifications: classifications as i32 + 1, classbook: classbook as i32, books: list, passes: passes }));
+  Ok((reader, Setup { kind: kind, begin: begin as i32, end: end as i32, partition: partition as i32 + 1, classifications: classifications as i32 + 1, classbook: classbook as i32, books: list, passes: passes }))
 }
 
 function scalar(input: [u8], reader: bits.Reader, book: codebook.Book): Result[(bits.Reader, Option[i32]), pcm.AudioError] {
-  return match codebook.scalar(input, reader, book) {
+  match codebook.scalar(input, reader, book) {
     Ok((next, value)) => Ok((next, Some(value))),
     Err(pcm.Truncated) => Ok((bits.Reader { at: input.len(), bit: 0 }, None)),
     Err(error) => Err(error),
-  };
+  }
 }
 
 function classes(own values: i32[], first: i32, remaining: i32, width: i32, count: i32, symbol: i32): Result[i32[], pcm.AudioError] {
@@ -123,7 +123,7 @@ function classes(own values: i32[], first: i32, remaining: i32, width: i32, coun
   if value != 0 {
     return Err(pcm.Header);
   }
-  return Ok(values);
+  Ok(values)
 }
 
 // Keep strided and interleaved addressing beside vector and sample bounds.
@@ -158,7 +158,7 @@ function partition(input: [u8], reader: bits.Reader, book: codebook.Book, kind: 
       output = output.with(at, value);
     }
   }
-  return Ok(Pass { reader: reader, output: output, eof: false });
+  Ok(Pass { reader: reader, output: output, eof: false })
 }
 
 // Check caller-forged configuration and buffer extents before any array access.
@@ -170,7 +170,7 @@ function validate(setup: Setup, books: [codebook.Book], channels: [i32], active:
   if channels.len() < 1 || channels.len() > 8 || n < 1 || n > 4096 || stride < n || stride > 4096 || active.len() < 1 || active.len() > 8 || output.len() < active.len() * stride {
     return Err(pcm.Buffer);
   }
-  return Ok(());
+  Ok(())
 }
 
 function select(channels: [i32], active: [i32], own selected: i32[]): Result[(i32[], i32), pcm.AudioError] {
@@ -190,7 +190,7 @@ function select(channels: [i32], active: [i32], own selected: i32[]): Result[(i3
       count += 1;
     }
   }
-  return Ok((selected, count));
+  Ok((selected, count))
 }
 
 // Keep eight-pass classword and channel order explicit, including legal packet ends.
@@ -246,6 +246,6 @@ pub function read(input: [u8], reader: bits.Reader, setup: Setup, books: [codebo
       first += count;
     }
   }
-  return Ok(Work { reader: reader, output: output, lists: Lists { selected: selected, classes: assignments }, eof: false });
+  Ok(Work { reader: reader, output: output, lists: Lists { selected: selected, classes: assignments }, eof: false })
 }
 ```

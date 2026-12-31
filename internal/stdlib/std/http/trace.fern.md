@@ -58,11 +58,11 @@ pub struct Context { trace_id: string, span_id: string, flags: i32, state: strin
 ```fern
 <<4 pub function (c: Context) sampled(): bool>>=
 pub function (c: Context) sampled(): bool {
-  return (c.flags & 1) != 0;
+  (c.flags & 1) != 0
 }
 
 pub function (c: Context) header(): string {
-  return "00-" + c.trace_id + "-" + c.span_id + "-" + __hex(c.flags, 2);
+  "00-" + c.trace_id + "-" + c.span_id + "-" + __hex(c.flags, 2)
 }
 
 pub function (c: Context) inject(h: HeaderMap): HeaderMap {
@@ -70,15 +70,15 @@ pub function (c: Context) inject(h: HeaderMap): HeaderMap {
   if c.state.len() == 0 {
     return out.remove("tracestate");
   }
-  return out.set("tracestate", c.state);
+  out.set("tracestate", c.state)
 }
 
 pub function (c: Context) child(random: () => i32): Context {
-  return Context { ...c, span_id: __id(random, 2) };
+  Context { ...c, span_id: __id(random, 2) }
 }
 
 pub function start(random: () => i32): Context {
-  return Context { trace_id: __id(random, 4), span_id: __id(random, 2), flags: 3, state: "" };
+  Context { trace_id: __id(random, 4), span_id: __id(random, 2), flags: 3, state: "" }
 }
 
 pub function continue_from(h: HeaderMap, random: () => i32): Context {
@@ -136,7 +136,7 @@ function __parse(v: string): Option[Context] {
   if !__id_ok(trace_id) || !__id_ok(span_id) || !__lower_hex(flags) {
     return None;
   }
-  return Some(Context { trace_id: trace_id, span_id: span_id, flags: __hex_value(flags), state: "" });
+  Some(Context { trace_id: trace_id, span_id: span_id, flags: __hex_value(flags), state: "" })
 }
 ```
 
@@ -152,7 +152,7 @@ function __parent_shape(s: string): bool {
   if !__lower_hex(version) || version == "ff" {
     return false;
   }
-  return s.len() == 55 || version != "00" && s[55] == b'-';
+  s.len() == 55 || version != "00" && s[55] == b'-'
 }
 ```
 
@@ -197,7 +197,7 @@ function __parse_state(v: string): Option[string] {
   if members.len() > 32 {
     return None;
   }
-  return Some(members.join(","));
+  Some(members.join(","))
 }
 ```
 
@@ -209,18 +209,18 @@ function __state_key(k: string): bool {
   let Some(at) = k.index_of("@") else {
     return k.len() <= 256 && __key_start(k[0], false) && __key_rest(k.drop(1));
   };
-  return __tenant_key(k.take(at), k.drop(at + 1));
+  __tenant_key(k.take(at), k.drop(at + 1))
 }
 
 function __tenant_key(tenant: string, system: string): bool {
   if tenant.len() == 0 || tenant.len() > 241 || system.len() == 0 || system.len() > 14 {
     return false;
   }
-  return __key_start(tenant[0], true) && __key_rest(tenant.drop(1)) && __key_start(system[0], false) && __key_rest(system.drop(1));
+  __key_start(tenant[0], true) && __key_rest(tenant.drop(1)) && __key_start(system[0], false) && __key_rest(system.drop(1))
 }
 
 function __key_start(b: u8, digit: bool): bool {
-  return b >= b'a' && b <= b'z' || digit && b >= b'0' && b <= b'9';
+  b >= b'a' && b <= b'z' || digit && b >= b'0' && b <= b'9'
 }
 
 function __key_rest(s: string): bool {
@@ -230,7 +230,7 @@ function __key_rest(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function __state_value(v: string): bool {
@@ -242,7 +242,7 @@ function __state_value(v: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function __id_ok(s: string): bool {
@@ -254,7 +254,7 @@ function __id_ok(s: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __lower_hex(s: string): bool {
@@ -263,7 +263,7 @@ function __lower_hex(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function __hex_value(s: string): i32 {
@@ -275,7 +275,7 @@ function __hex_value(s: string): i32 {
     }
     n = n * 16 + d;
   }
-  return n;
+  n
 }
 
 function __id(random: () => i32, words: i32): string {
@@ -288,7 +288,7 @@ function __id(random: () => i32, words: i32): string {
   if !__id_ok(out) {
     return out.take(out.len() - 1) + "1";
   }
-  return out;
+  out
 }
 
 function __hex(n: i32, digits: i32): string {
@@ -300,6 +300,6 @@ function __hex(n: i32, digits: i32): string {
     out += alphabet.drop(nib).take(1);
     i -= 1;
   }
-  return out;
+  out
 }
 ```

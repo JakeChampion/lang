@@ -9,5 +9,5 @@ function __fern_pp_decimal(buf: usize, at: usize, n: usize): usize {
     }
     k = k - 1;
   }
-  return __fern_pp_copy(buf, at, buf + k, end - k);
+  __fern_pp_copy(buf, at, buf + k, end - k)
 }

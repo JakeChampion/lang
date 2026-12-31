@@ -18,13 +18,13 @@ function app_main_entry(): usize;
 struct App { ctx: usize }
 
 function night(ctx: usize): string {
-  return if android.night_mode(ctx) { "night" } else { "day" };
+  if android.night_mode(ctx) { "night" } else { "day" }
 }
 
 function app_main(ctx: usize): usize {
   log.warn("lifecycle: loop " + night(ctx));
   let last = android.run(ctx, App { ctx: ctx }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
-  return 0 as usize;
+  0 as usize
 }
 
 function step(own s: App, e: android.Event): App {
@@ -47,5 +47,5 @@ function step(own s: App, e: android.Event): App {
   if let android.Destroy = e {
     log.warn("lifecycle: destroy");
   }
-  return s;
+  s
 }

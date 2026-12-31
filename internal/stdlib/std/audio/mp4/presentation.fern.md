@@ -29,7 +29,7 @@ pub function (plan: Plan) first_span(channels: i32, position: i32): i32 {
       hi = mid;
     }
   }
-  return lo;
+  lo
 }
 
 function add_span(own plan: Plan, start: i64, end: i64, channels: i32, limits: pcm.Limits): Result[Plan, pcm.AudioError] {
@@ -42,7 +42,7 @@ function add_span(own plan: Plan, start: i64, end: i64, channels: i32, limits: p
     return Err(pcm.Limit);
   }
   let span = Span { start: start, end: end, output: plan.frames * channels };
-  return Ok(Plan { frames: plan.frames + length as i32, spans: plan.spans.append(span) });
+  Ok(Plan { frames: plan.frames + length as i32, spans: plan.spans.append(span) })
 }
 
 // Resolve media edits and empty edits before allocating presentation PCM.
@@ -90,6 +90,6 @@ pub function create(packets: [tables.Packet], edits: [time.Edit], clock: time.Cl
       plan = add_span(plan, start, end, channels, limits)?;
     }
   }
-  return Ok(plan);
+  Ok(plan)
 }
 ```

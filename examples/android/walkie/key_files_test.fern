@@ -6,40 +6,40 @@ import "std/crypto";
 const SEED: string = "0123456789abcdef0123456789abcdef";
 
 function seal(seed: u8[]): Result[u8[], string] {
-  return Ok([1u8].concat(seed));
+  Ok([1u8].concat(seed))
 }
 
 function open(bytes: u8[]): Result[u8[], string] {
   if bytes.len() != 33 || bytes[0] != 1u8 {
     return Err("invalid test envelope");
   }
-  return Ok(bytes.drop(1));
+  Ok(bytes.drop(1))
 }
 
 function unavailable(bytes: u8[]): Result[u8[], string] {
-  return Err("key unavailable");
+  Err("key unavailable")
 }
 
 function same(seed: Result[u8[], string]): test.TestOutcome {
   let Ok(bytes) = seed else {
     return test.fail("could not load identity");
   };
-  return test.assert_true(crypto.consteq(bytes, SEED.as_bytes()));
+  test.assert_true(crypto.consteq(bytes, SEED.as_bytes()))
 }
 
 function new_store(): Result[bool, string] {
-  return Ok(false);
+  Ok(false)
 }
 
 function mark(): Result[(), string] {
-  return Ok(());
+  Ok(())
 }
 
 function same_peer(pins: Result[u8[][], string]): test.TestOutcome {
   let Ok(list) = pins else {
     return test.fail("could not load known phones");
   };
-  return test.assert_true(list.len() == 1 && crypto.consteq(list[0], SEED.as_bytes()));
+  test.assert_true(list.len() == 1 && crypto.consteq(list[0], SEED.as_bytes()))
 }
 
 function main(): i32 {
@@ -85,14 +85,14 @@ function main(): i32 {
     let Ok(list) = key_files.load(keys, old, new_store, seal, open, mark) else {
       return test.fail("read peers");
     };
-    return test.assert_true(saved.is_ok() && list.len() == many.len() && crypto.consteq(list[139], SEED.as_bytes()));
+    test.assert_true(saved.is_ok() && list.len() == many.len() && crypto.consteq(list[139], SEED.as_bytes()))
   });
   r2 = r2.it("forget persists an empty list", () => {
     let saved = key_files.save(keys, [], seal, mark);
     let Ok(list) = key_files.load(keys, old, new_store, seal, open, mark) else {
       return test.fail("read empty peers");
     };
-    return test.assert_true(saved.is_ok() && list.len() == 0);
+    test.assert_true(saved.is_ok() && list.len() == 0)
   });
   r2 = r2.it("peer list must authenticate before opening", () => {
     let Ok(envelope) = read_file_bytes(keys + "/peers.sealed") else {
@@ -100,7 +100,7 @@ function main(): i32 {
     };
     let last = envelope.len() - 1;
     let changed = write_file_bytes(keys + "/peers.sealed", envelope.with(last, envelope[last] ^ 1u8));
-    return test.assert_true(changed.is_ok() && key_files.load(keys, old, new_store, seal, open, mark).is_err());
+    test.assert_true(changed.is_ok() && key_files.load(keys, old, new_store, seal, open, mark).is_err())
   });
   let truncated = write_file(keys + "/peers.sealed", "incomplete");
   r2 = r2.it("an unreadable sealed list is refused", () => test.assert_true(key_files.load(keys, old, new_store, seal, open, mark).is_err()));
@@ -125,8 +125,8 @@ function main(): i32 {
     let Ok(next) = identity_store.load(keys, old, new_store, unavailable, open) else {
       return test.fail("restart");
     };
-    return test.assert_true(first.len() == 32 && crypto.consteq(first, next));
+    test.assert_true(first.len() == 32 && crypto.consteq(first, next))
   });
   r2 = r2.it("successful provisioning cleans up an incomplete legacy file", () => test.assert_file_not_exists(old + "/identity"));
-  return r2.finish();
+  r2.finish()
 }

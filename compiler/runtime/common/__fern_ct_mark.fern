@@ -16,5 +16,5 @@ function __fern_ct_mark(bytes: usize, req: i64): i32 {
   __store_i64(a + 24, 0 as i64);
   __store_i64(a + 32, 0 as i64);
   __store_i64(a + 40, 0 as i64);
-  return __raw_vg_request(a) as i32;
+  __raw_vg_request(a) as i32
 }

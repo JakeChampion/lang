@@ -76,7 +76,7 @@ pub const RANDOM_BYTES: i32 = 64;
 // A node with ID `me`, which sends Opus voice frames.
 pub function new(me: i64, own seed: u8[], now: i64): Node {
   let (s1, _) = session.step(session.new(), session.Start(session.Offline), now);
-  return Node { link: lan.new(me), peer_addr: net.socket_addr(net.V4([0u8, 0u8, 0u8, 0u8]), 0), chan: None, sess: s1, seed: seed, capture: false, pending: [], enc: voice.encoder(), rx: voice.receiver(), notice: "", heard_at: 0i64, random: cell_new([]), rekey_due: false, offer: None, offer_at: 0i64, accepted: 0, accepted_key: [], identity: None, pins: [], ident: [], ident_at: 0i64, peer_identity: [], confirmed: false, pinning: false, peer_has_mine: false, pin_at: 0i64, talk_until: 0i64, out: [], heard: [], logs: [] };
+  Node { link: lan.new(me), peer_addr: net.socket_addr(net.V4([0u8, 0u8, 0u8, 0u8]), 0), chan: None, sess: s1, seed: seed, capture: false, pending: [], enc: voice.encoder(), rx: voice.receiver(), notice: "", heard_at: 0i64, random: cell_new([]), rekey_due: false, offer: None, offer_at: 0i64, accepted: 0, accepted_key: [], identity: None, pins: [], ident: [], ident_at: 0i64, peer_identity: [], confirmed: false, pinning: false, peer_has_mine: false, pin_at: 0i64, talk_until: 0i64, out: [], heard: [], logs: [] }
 }
 
 // The node with this phone's identity, from a 32-byte seed, and the
@@ -88,7 +88,7 @@ pub function with_identity(n: Node, seed: [u8], pins: u8[][]): Node {
     },
     Err(_) => {}
   }
-  return Node { ...n, pins: pins };
+  Node { ...n, pins: pins }
 }
 
 // The public key of this phone's identity, or empty.
@@ -96,7 +96,7 @@ pub function identity_key(n: Node): u8[] {
   if let Some(k) = n.identity {
     return k.public_point();
   }
-  return [];
+  []
 }
 
 // The short name of the phone with the identity `public`, which the screen
@@ -110,12 +110,12 @@ pub function label(public: [u8]): string {
   while v.len() < 4 {
     v = "0" + v;
   }
-  return "phone " + v;
+  "phone " + v
 }
 
 // The node with no known phones.
 pub function forget(n: Node): Node {
-  return Node { ...n, pins: [] };
+  Node { ...n, pins: [] }
 }
 
 function knows(n: Node, identity: u8[]): bool {
@@ -124,12 +124,12 @@ function knows(n: Node, identity: u8[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The node with its outputs taken.
 pub function drained(n: Node): Node {
-  return Node { ...n, out: [], heard: [], logs: [] };
+  Node { ...n, out: [], heard: [], logs: [] }
 }
 
 pub function close(own n: Node): () {
@@ -178,7 +178,7 @@ pub function with_role(n: Node, role: i32, random: i64): Node {
   if let lan.Searching = n.link.phase {
     return Node { ...n, link: lan.new(lan.role_id(role, random)) };
   }
-  return n;
+  n
 }
 
 // The node in a room of the server, while it searches. The phone that made
@@ -192,7 +192,7 @@ pub function in_room(n: Node, lead: bool, random: i64, now: i64): Node {
     role = lan.ROLE_LEAD;
   }
   let (s1, _) = session.step(session.new(), session.Start(session.Internet), now);
-  return Node { ...with_role(n, role, random), sess: s1 };
+  Node { ...with_role(n, role, random), sess: s1 }
 }
 
 // The control stream to the peer closed.
@@ -200,7 +200,7 @@ pub function transport_lost(n: Node, peer: net.IpAddr, now: i64): Node {
   if !n.peer_addr.ip.eq(peer) {
     return n;
   }
-  return act(n, session.TransportLost, now);
+  act(n, session.TransportLost, now)
 }
 
 // The transport was lost, and the peer did not leave.
@@ -208,7 +208,7 @@ pub function reconnecting(n: Node): bool {
   if let session.Reconnecting = n.sess.state {
     return true;
   }
-  return false;
+  false
 }
 
 // A new node with ID `me` for a new key exchange with the same peer, after
@@ -220,7 +220,7 @@ pub function resume(own n: Node, me: i64, own seed: u8[], now: i64): Node {
   let pins = n.pins;
   let notice = "reconnecting: " + n.notice;
   close(n);
-  return Node { ...new(me, seed, now), identity: identity, pins: pins, notice: notice };
+  Node { ...new(me, seed, now), identity: identity, pins: pins, notice: notice }
 }
 
 // The `len` bytes of `b` from index `at`.
@@ -229,11 +229,11 @@ function part(b: [u8], at: i32, len: i32): u8[] {
   for k in at..at + len {
     out = out.append(b[k]);
   }
-  return out;
+  out
 }
 
 function log(own n: Node, line: string): Node {
-  return Node { ...n, logs: n.logs.append(line) };
+  Node { ...n, logs: n.logs.append(line) }
 }
 
 function to_peer(own n: Node, data: u8[][]): own Node {
@@ -241,7 +241,7 @@ function to_peer(own n: Node, data: u8[][]): own Node {
   for d in data {
     out = out.append(Datagram { broadcast: false, data: d });
   }
-  return Node { ...n, out: out };
+  Node { ...n, out: out }
 }
 
 // The datagram in the first `len` bytes of `data`, from `from`. After the
@@ -256,14 +256,14 @@ pub function receive(own n: Node, data: [u8], len: i32, from: net.SocketAddr, no
     },
     None => {}
   }
-  return n;
+  n
 }
 
 function searching(n: Node): bool {
   if let lan.Searching = n.link.phase {
     return true;
   }
-  return false;
+  false
 }
 
 function packet(own n: Node, p: lan.Packet, from: net.SocketAddr, now: i64): Node {
@@ -297,7 +297,7 @@ function packet(own n: Node, p: lan.Packet, from: net.SocketAddr, now: i64): Nod
     },
     lan.Nothing => {}
   }
-  return t;
+  t
 }
 
 function frame(own n: Node, kind: i32, body: u8[], now: i64): Node {
@@ -340,7 +340,7 @@ function frame(own n: Node, kind: i32, body: u8[], now: i64): Node {
     },
     None => {}
   }
-  return n;
+  n
 }
 
 // The node with the frames of voice packet `b`, with sequence number `seq`,
@@ -354,7 +354,7 @@ function played(own n: Node, seq: i64, b: [u8], now: i64): Node {
   for f in frames {
     heard = heard.append(f);
   }
-  return Node { ...n, rx: rx, heard: heard, heard_at: now };
+  Node { ...n, rx: rx, heard: heard, heard_at: now }
 }
 
 // One session event and its actions. The log gets each change of state,
@@ -373,7 +373,7 @@ function act(n: Node, e: session.Event, now: i64): Node {
   for a in acts {
     t = action(t, a);
   }
-  return t;
+  t
 }
 
 function action(own n: Node, a: session.Action): Node {
@@ -402,7 +402,7 @@ function send_frame(own n: Node, kind: i32, plain: u8[]): Node {
     },
     None => {}
   }
-  return n;
+  n
 }
 
 // The tag of this side's identity, to the peer now and again at each
@@ -415,7 +415,7 @@ function announced(own n: Node, now: i64): Node {
     return n;
   };
   let frame = lan.encode(lan.IDENTITY, n.link.me, secure.announce(k, id));
-  return to_peer(Node { ...n, ident: [frame], ident_at: now + lan.RESEND_MS }, [frame]);
+  to_peer(Node { ...n, ident: [frame], ident_at: now + lan.RESEND_MS }, [frame])
 }
 
 function proving(own n: Node, now: i64): Node {
@@ -432,7 +432,7 @@ function proving(own n: Node, now: i64): Node {
   if !shows || n.ident.len() == 0 || now < n.ident_at {
     return n;
   }
-  return to_peer(Node { ...n, ident_at: now + lan.RESEND_MS }, n.ident);
+  to_peer(Node { ...n, ident_at: now + lan.RESEND_MS }, n.ident)
 }
 
 // An identity frame of the peer. A tag of a known phone gets this side's
@@ -460,7 +460,7 @@ function identified(own n: Node, body: u8[], now: i64): Node {
     return n;
   }
   let t = Node { ...n, peer_identity: p };
-  return accept(log(t, "the other phone is known: no string to compare"), now);
+  accept(log(t, "the other phone is known: no string to compare"), now)
 }
 
 // This side's identity on the channel, with its flags, to the peer.
@@ -479,11 +479,11 @@ function send_pin(own n: Node, now: i64): Node {
       flags |= protocol.DONE;
     }
   }
-  return send_frame(Node { ...n, pin_at: now + lan.RESEND_MS }, lan.CONTROL, protocol.encode(protocol.Identity(public, signature, flags)));
+  send_frame(Node { ...n, pin_at: now + lan.RESEND_MS }, lan.CONTROL, protocol.encode(protocol.Identity(public, signature, flags)))
 }
 
 function pins_done(n: Node): bool {
-  return n.peer_identity.len() > 0 && n.peer_has_mine;
+  n.peer_identity.len() > 0 && n.peer_has_mine
 }
 
 // The identity again at each RESEND_MS, until each phone has the other's.
@@ -491,7 +491,7 @@ function pinning(own n: Node, now: i64): Node {
   if !n.pinning || pins_done(n) || now < n.pin_at || !session.connected(n.sess) {
     return n;
   }
-  return send_pin(n, now);
+  send_pin(n, now)
 }
 
 // The peer's identity on the channel. After a user confirmed the string of
@@ -515,7 +515,7 @@ function pinned(own n: Node, public: u8[], signature: u8[], flags: i32, now: i64
   if (flags & protocol.DONE) == 0 {
     return send_pin(n, now);
   }
-  return n;
+  n
 }
 
 // The beacons, the handshake resends, the session timers and the rekey at
@@ -531,7 +531,7 @@ pub function tick(own n: Node, now: i64): Node {
     let t = log(Node { ...n, link: lan.close(l2), out: out }, "the key exchange did not finish");
     return act(t, session.TransportLost, now);
   }
-  return limited(pinning(proving(rekeying(act(to_peer(Node { ...n, link: l2, out: out }, again), session.Tick, now), now), now), now), now);
+  limited(pinning(proving(rekeying(act(to_peer(Node { ...n, link: l2, out: out }, again), session.Tick, now), now), now), now), now)
 }
 
 // The node with `random`, fresh random bytes for the rekeys, in place of the
@@ -540,7 +540,7 @@ pub function fresh(own n: Node, own random: u8[]): Node {
   let old = n.random.get();
   n.random.set(random);
   crypto.erase(old);
-  return n;
+  n
 }
 
 // 32 of the random bytes, which leave the node. Too few gives none.
@@ -552,7 +552,7 @@ function draw(n: Node): u8[] {
   let out = part(pool, 0, 32);
   n.random.set(part(pool, 32, pool.len() - 32));
   crypto.erase(pool);
-  return out;
+  out
 }
 
 // A transmission starts with an offer of a new key for this side's voice.
@@ -574,7 +574,7 @@ function rekeying(own n: Node, now: i64): Node {
     return n;
   };
   let next = Node { ...n, rekey_due: false, offer: Some(o), offer_at: now + lan.RESEND_MS };
-  return send_frame(next, lan.CONTROL, protocol.encode(protocol.KeyOffer(o.epoch, o.public)));
+  send_frame(next, lan.CONTROL, protocol.encode(protocol.KeyOffer(o.epoch, o.public)))
 }
 
 // The peer offers a new key for its voice. The first offer of the next epoch
@@ -593,7 +593,7 @@ function offered(own n: Node, epoch: i32, public: u8[]): Node {
     return n;
   }
   let u = log(Node { ...n, chan: Some(c1), accepted: epoch, accepted_key: mine }, "the peer's voice has key " + epoch.to_string());
-  return send_frame(u, lan.CONTROL, protocol.encode(protocol.KeyAccept(epoch, mine)));
+  send_frame(u, lan.CONTROL, protocol.encode(protocol.KeyAccept(epoch, mine)))
 }
 
 // The peer accepts this side's offer: this side sends with the new key.
@@ -608,7 +608,7 @@ function accepted(own n: Node, epoch: i32, public: u8[]): Node {
     return n;
   }
   let c1 = secure.complete_offer(c, o, epoch, public);
-  return log(Node { ...n, chan: Some(c1), offer: None }, "this side's voice has key " + secure.send_epoch(c1).to_string());
+  log(Node { ...n, chan: Some(c1), offer: None }, "this side's voice has key " + secure.send_epoch(c1).to_string())
 }
 
 // Microphone samples at `voice.RATE`. Each full frame goes to the peer as
@@ -639,21 +639,21 @@ pub function voice(own n: Node, samples: [i32]): Node {
   for k in at..pending.len() {
     rest = rest.append(pending[k]);
   }
-  return Node { ...t, pending: rest };
+  Node { ...t, pending: rest }
 }
 
 pub function press(own n: Node, now: i64): Node {
-  return act(n, session.PttDown, now);
+  act(n, session.PttDown, now)
 }
 
 pub function release(own n: Node, now: i64): Node {
-  return act(Node { ...n, talk_until: 0i64 }, session.PttUp, now);
+  act(Node { ...n, talk_until: 0i64 }, session.PttUp, now)
 }
 
 // A press with no held button, such as from the notification: the node
 // releases the floor by itself after `ms` milliseconds.
 pub function press_for(own n: Node, now: i64, ms: i64): Node {
-  return Node { ...press(n, now), talk_until: now + ms };
+  Node { ...press(n, now), talk_until: now + ms }
 }
 
 function limited(own n: Node, now: i64): Node {
@@ -661,7 +661,7 @@ function limited(own n: Node, now: i64): Node {
     return n;
   }
   let t = release(n, now);
-  return log(Node { ...t, notice: "the talk from the notification stopped after a minute" }, "the talk from the notification stopped after a minute");
+  log(Node { ...t, notice: "the talk from the notification stopped after a minute" }, "the talk from the notification stopped after a minute")
 }
 
 // The user says that both phones show the same string.
@@ -673,34 +673,34 @@ pub function confirm(own n: Node, now: i64): Node {
     }
   }
   let t = log(Node { ...n, confirmed: true, pinning: n.identity.is_some() }, "the string is confirmed");
-  return accept(t, now);
+  accept(t, now)
 }
 
 // The channel of the session, after the user or a proof of a known phone.
 function accept(n: Node, now: i64): Node {
   let (l, chan) = lan.confirm(n.link);
-  return act(Node { ...n, link: l, chan: chan }, session.Authenticated, now);
+  act(Node { ...n, link: l, chan: chan }, session.Authenticated, now)
 }
 
 // The user says that the strings differ.
 pub function reject(own n: Node, now: i64): Node {
   let t = log(Node { ...n, link: lan.close(n.link) }, "the string is rejected");
-  return act(t, session.AuthFailed, now);
+  act(t, session.AuthFailed, now)
 }
 
 pub function leave(n: Node, now: i64): Node {
-  return act(n, session.Leave, now);
+  act(n, session.Leave, now)
 }
 
 // The microphone failed or was not allowed: the floor goes back.
 // The node with the notice `text` under the status line.
 pub function noticed(n: Node, text: string): Node {
-  return Node { ...n, notice: text };
+  Node { ...n, notice: text }
 }
 
 pub function mic_lost(n: Node, why: string, now: i64): Node {
   let t = act(n, session.MicLost, now);
-  return Node { ...t, notice: why };
+  Node { ...t, notice: why }
 }
 
 // The status line.
@@ -753,5 +753,5 @@ pub function button(n: Node, now: i64): string {
     },
     _ => {}
   }
-  return "SEARCHING";
+  "SEARCHING"
 }

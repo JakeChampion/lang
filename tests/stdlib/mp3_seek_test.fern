@@ -21,7 +21,7 @@ function samples_match(audio: seek.Audio, expected: mp3.Decoded, position: i64):
       return false;
     }
   }
-  return true;
+  true
 }
 
 function read_tail(own cursor: seek.Cursor, bytes: [u8], expected: mp3.Decoded, start: i64): Result[seek.Cursor, pcm.AudioError] {
@@ -67,7 +67,7 @@ function case_matches(v: mp3_vectors.Vector): Result[(), pcm.AudioError] {
       cursor = read_tail(cursor, bytes, full, position)?;
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function reference_seeks(): test.TestOutcome {
@@ -79,7 +79,7 @@ function reference_seeks(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -114,7 +114,7 @@ function limits(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bad_input(): test.TestOutcome {
@@ -145,7 +145,7 @@ function bad_input(): test.TestOutcome {
       return test.fail("input view changed");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -153,5 +153,5 @@ function main(): i32 {
   runner = runner.it("repeated exact seeks against complete reference-qualified PCM", reference_seeks);
   runner = runner.it("index and per-frame output limits", limits);
   runner = runner.it("invalid frame chains and changed input views", bad_input);
-  return runner.finish();
+  runner.finish()
 }

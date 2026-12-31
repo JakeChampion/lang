@@ -15,7 +15,7 @@ function require(ok: bool, group: string): () {
 function change(s: string, from: string, to: string): string {
   let parts = s.split(from);
   require(parts.len() > 1, "mutation present: " + from);
-  return parts.join(to);
+  parts.join(to)
 }
 
 function array_change(s: string, from: string, to: string): string {
@@ -23,7 +23,7 @@ function array_change(s: string, from: string, to: string): string {
   require(outer.len() == 2, "unique array entry");
   let body = outer[1].split("__fn___fern_str_free:\n");
   require(body.len() == 2, "following string entry");
-  return outer[0] + "__fn___fern_arr_dec:\n" + change(body[0], from, to) + "__fn___fern_str_free:\n" + body[1];
+  outer[0] + "__fn___fern_arr_dec:\n" + change(body[0], from, to) + "__fn___fern_str_free:\n" + body[1]
 }
 
 function paths(s: string): () {

@@ -97,7 +97,7 @@ pub function (xs: (T: ops.Gcd + ops.Zero)[]) gcd_all(): T {
   for x in xs {
     g = g.gcd(x);
   }
-  return g;
+  g
 }
 
 pub function (xs: (T: ops.Gcd + ops.One)[]) lcm_all(): T {
@@ -105,7 +105,7 @@ pub function (xs: (T: ops.Gcd + ops.One)[]) lcm_all(): T {
   for x in xs {
     l = l.lcm(x);
   }
-  return l;
+  l
 }
 
 pub function (arr: i32[]) abs_each(): i32[] {
@@ -116,7 +116,7 @@ pub function (arr: i32[]) abs_each(): i32[] {
     out = out.append(arr[i].abs());
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (arr: i32[]) min_max(): Option[(i32, i32)] {
@@ -136,7 +136,7 @@ pub function (arr: i32[]) min_max(): Option[(i32, i32)] {
     }
     i += 1;
   }
-  return Some((lo, hi));
+  Some((lo, hi))
 }
 
 pub function (arr: i32[]) every_positive(): bool {
@@ -148,7 +148,7 @@ pub function (arr: i32[]) every_positive(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (arr: i32[]) sum_squared(): i32 {
@@ -159,7 +159,7 @@ pub function (arr: i32[]) sum_squared(): i32 {
     s = s + arr[i] * arr[i];
     i += 1;
   }
-  return s;
+  s
 }
 
 pub function (arr: i32[]) mode(): Option[i32] {
@@ -178,7 +178,7 @@ pub function (arr: i32[]) mode(): Option[i32] {
     }
     i += 1;
   }
-  return Some(best);
+  Some(best)
 }
 ```
 
@@ -213,7 +213,7 @@ pub function (arr: string[]) join(sep: string): string {
   }
   let out = buf_take(b);
   buf_free(b);
-  return out;
+  out
 }
 
 pub function (arr: string[]) filter_non_empty(): string[] {
@@ -226,7 +226,7 @@ pub function (arr: string[]) filter_non_empty(): string[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (arr: string[]) count_non_empty(): i32 {
@@ -239,11 +239,11 @@ pub function (arr: string[]) count_non_empty(): i32 {
     }
     i += 1;
   }
-  return c;
+  c
 }
 
 pub function (arr: string[]) distinct_count(): i32 {
-  return arr.distinct().len();
+  arr.distinct().len()
 }
 
 pub function (arr: string[]) max_by_len(): Option[string] {
@@ -259,7 +259,7 @@ pub function (arr: string[]) max_by_len(): Option[string] {
     }
     i += 1;
   }
-  return Some(best);
+  Some(best)
 }
 
 pub function (arr: string[]) min_by_len(): Option[string] {
@@ -275,7 +275,7 @@ pub function (arr: string[]) min_by_len(): Option[string] {
     }
     i += 1;
   }
-  return Some(best);
+  Some(best)
 }
 
 pub function (arr: string[]) sum_lens(): i32 {
@@ -286,7 +286,7 @@ pub function (arr: string[]) sum_lens(): i32 {
     s += arr[i].len();
     i += 1;
   }
-  return s;
+  s
 }
 
 pub function (arr: string[]) all_non_empty(): bool {
@@ -298,7 +298,7 @@ pub function (arr: string[]) all_non_empty(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (arr: string[]) any_contains(needle: string): bool {
@@ -310,7 +310,7 @@ pub function (arr: string[]) any_contains(needle: string): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 ```
 
@@ -327,7 +327,7 @@ pub function (arr: string[]) all_starts_with(prefix: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (arr: string[]) all_ends_with(suffix: string): bool {
@@ -339,7 +339,7 @@ pub function (arr: string[]) all_ends_with(suffix: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 // The result byte length must fit i32.
@@ -402,7 +402,7 @@ pub function (arr: i32[]) sum_abs(): i32 {
     s += arr[i].abs();
     i += 1;
   }
-  return s;
+  s
 }
 
 pub function (arr: i32[]) all_zero(): bool {
@@ -414,7 +414,7 @@ pub function (arr: i32[]) all_zero(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (arr: string[]) all_eq_str(target: string): bool {
@@ -426,7 +426,7 @@ pub function (arr: string[]) all_eq_str(target: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```
 
@@ -453,7 +453,7 @@ pub function (arr: f64[]) norm(): f64 {
     s = s + arr[i] * arr[i];
     i += 1;
   }
-  return __sqrt_f64(s);
+  __sqrt_f64(s)
 }
 
 pub function (a: f64[]) distance(b: f64[]): f64 {
@@ -469,7 +469,7 @@ pub function (a: f64[]) distance(b: f64[]): f64 {
     s = s + d * d;
     i += 1;
   }
-  return __sqrt_f64(s);
+  __sqrt_f64(s)
 }
 
 pub function (arr: f64[]) normalize(): f64[] {
@@ -484,23 +484,23 @@ pub function (arr: f64[]) normalize(): f64[] {
     out = out.append(arr[i] / mag);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (arr: f64[]) scale(k: f64): f64[] {
-  return __scale_f64(arr, k);
+  __scale_f64(arr, k)
 }
 
 pub function (a: f64[]) outer_mul(b: f64[]): f64[] {
-  return __outer_mul_f64(a, b);
+  __outer_mul_f64(a, b)
 }
 
 pub function (a: f64[]) inner_mul_add(b: f64[], rows: i32, extent: i32, columns: i32, init: f64): f64[] {
-  return __inner_mul_add_f64(a, b, rows, extent, columns, init);
+  __inner_mul_add_f64(a, b, rows, extent, columns, init)
 }
 
 pub function (xs: T[]) is_empty(): bool {
-  return xs.len() == 0;
+  xs.len() == 0
 }
 ```
 
@@ -513,7 +513,7 @@ pub function (xs: T[]) first(): Option[T] {
   if xs.len() == 0 {
     return None;
   }
-  return Some(xs[0]);
+  Some(xs[0])
 }
 
 pub function (xs: T[]) last(): Option[T] {
@@ -521,14 +521,14 @@ pub function (xs: T[]) last(): Option[T] {
   if n == 0 {
     return None;
   }
-  return Some(xs[n - 1]);
+  Some(xs[n - 1])
 }
 
 pub function (xs: T[]) get(i: i32): Option[T] {
   if i < 0 || i >= xs.len() {
     return None;
   }
-  return Some(xs[i]);
+  Some(xs[i])
 }
 
 pub function (xs: T[]) map[U](f: (T) => U): U[] {
@@ -536,7 +536,7 @@ pub function (xs: T[]) map[U](f: (T) => U): U[] {
   for x in xs {
     out = out.append(f(x));
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) filter(keep: (T) => bool): T[] {
@@ -546,7 +546,7 @@ pub function (xs: T[]) filter(keep: (T) => bool): T[] {
       out = out.append(x);
     }
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) fold[A](init: A, f: (A, T) => A): A {
@@ -554,7 +554,7 @@ pub function (xs: T[]) fold[A](init: A, f: (A, T) => A): A {
   for x in xs {
     acc = f(acc, x);
   }
-  return acc;
+  acc
 }
 
 pub function (xs: T[]) any(pred: (T) => bool): bool {
@@ -563,7 +563,7 @@ pub function (xs: T[]) any(pred: (T) => bool): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function (xs: T[]) all(pred: (T) => bool): bool {
@@ -572,7 +572,7 @@ pub function (xs: T[]) all(pred: (T) => bool): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function (xs: T[]) none(pred: (T) => bool): bool {
@@ -581,7 +581,7 @@ pub function (xs: T[]) none(pred: (T) => bool): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function (xs: T[]) find(pred: (T) => bool): Option[T] {
@@ -590,7 +590,7 @@ pub function (xs: T[]) find(pred: (T) => bool): Option[T] {
       return Some(x);
     }
   }
-  return None;
+  None
 }
 
 pub function (xs: T[]) find_last(pred: (T) => bool): Option[T] {
@@ -601,7 +601,7 @@ pub function (xs: T[]) find_last(pred: (T) => bool): Option[T] {
     }
     i -= 1;
   }
-  return None;
+  None
 }
 
 pub function (xs: T[]) find_map[U](f: (T) => Option[U]): Option[U] {
@@ -613,7 +613,7 @@ pub function (xs: T[]) find_map[U](f: (T) => Option[U]): Option[U] {
       None => {}
     }
   }
-  return None;
+  None
 }
 
 pub function (xs: T[]) max_by_key[K: cmp.Ord](key: (T) => K): Option[T] {
@@ -631,7 +631,7 @@ pub function (xs: T[]) max_by_key[K: cmp.Ord](key: (T) => K): Option[T] {
     }
     i += 1;
   }
-  return Some(best);
+  Some(best)
 }
 ```
 
@@ -654,7 +654,7 @@ pub function (xs: T[]) min_by_key[K: cmp.Ord](key: (T) => K): Option[T] {
     }
     i += 1;
   }
-  return Some(best);
+  Some(best)
 }
 
 pub function (xs: (T: cmp.Ord)[]) max_index(): Option[i32] {
@@ -669,7 +669,7 @@ pub function (xs: (T: cmp.Ord)[]) max_index(): Option[i32] {
     }
     i += 1;
   }
-  return Some(best);
+  Some(best)
 }
 
 pub function (xs: (T: cmp.Ord)[]) min_index(): Option[i32] {
@@ -684,7 +684,7 @@ pub function (xs: (T: cmp.Ord)[]) min_index(): Option[i32] {
     }
     i += 1;
   }
-  return Some(best);
+  Some(best)
 }
 
 pub function (xs: (T: cmp.Ord)[]) running_max(): T[] {
@@ -701,7 +701,7 @@ pub function (xs: (T: cmp.Ord)[]) running_max(): T[] {
     out = out.append(best);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: (T: cmp.Ord)[]) running_min(): T[] {
@@ -718,7 +718,7 @@ pub function (xs: (T: cmp.Ord)[]) running_min(): T[] {
     out = out.append(best);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) max_by(cmp: (T, T) => i32): Option[T] {
@@ -733,7 +733,7 @@ pub function (xs: T[]) max_by(cmp: (T, T) => i32): Option[T] {
     }
     i += 1;
   }
-  return Some(best);
+  Some(best)
 }
 
 pub function (xs: T[]) min_by(cmp: (T, T) => i32): Option[T] {
@@ -748,7 +748,7 @@ pub function (xs: T[]) min_by(cmp: (T, T) => i32): Option[T] {
     }
     i += 1;
   }
-  return Some(best);
+  Some(best)
 }
 
 pub function (xs: T[]) position(pred: (T) => bool): Option[i32] {
@@ -759,7 +759,7 @@ pub function (xs: T[]) position(pred: (T) => bool): Option[i32] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 pub function (xs: T[]) find_indices(pred: (T) => bool): i32[] {
@@ -771,7 +771,7 @@ pub function (xs: T[]) find_indices(pred: (T) => bool): i32[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 ```
 
@@ -787,7 +787,7 @@ pub function (xs: T[]) rposition(pred: (T) => bool): Option[i32] {
     }
     i -= 1;
   }
-  return None;
+  None
 }
 
 pub function (xs: T[]) count_where(pred: (T) => bool): i32 {
@@ -799,7 +799,7 @@ pub function (xs: T[]) count_where(pred: (T) => bool): i32 {
     }
     i += 1;
   }
-  return c;
+  c
 }
 
 pub function (xs: T[]) sum_by(key: (T) => i32): i32 {
@@ -809,7 +809,7 @@ pub function (xs: T[]) sum_by(key: (T) => i32): i32 {
     total += key(xs[i]);
     i += 1;
   }
-  return total;
+  total
 }
 
 pub function (xs: T[]) take_while(pred: (T) => bool): T[] {
@@ -819,7 +819,7 @@ pub function (xs: T[]) take_while(pred: (T) => bool): T[] {
     out = out.append(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) drop_while(pred: (T) => bool): T[] {
@@ -832,7 +832,7 @@ pub function (xs: T[]) drop_while(pred: (T) => bool): T[] {
     out = out.append(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) enumerate(): (i32, T)[] {
@@ -842,7 +842,7 @@ pub function (xs: T[]) enumerate(): (i32, T)[] {
     out = out.append((i, x));
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) reverse(): T[] {
@@ -852,7 +852,7 @@ pub function (xs: T[]) reverse(): T[] {
     out = out.append(xs[i]);
     i -= 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) rotate_left(n: i32): T[] {
@@ -867,7 +867,7 @@ pub function (xs: T[]) rotate_left(n: i32): T[] {
     out = out.append(xs[(i + sh) % len]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) rotate_right(n: i32): T[] {
@@ -876,7 +876,7 @@ pub function (xs: T[]) rotate_right(n: i32): T[] {
     return [];
   }
   let shift = n % len;
-  return xs.rotate_left(-shift);
+  xs.rotate_left(-shift)
 }
 
 // `xs` with the element at `from` moved to the index `to`. The elements
@@ -887,23 +887,23 @@ pub function (xs: T[]) moved(from: i32, to: i32): T[] {
     return xs;
   }
   let rest = xs.slice(0, from).concat(xs.slice(from + 1, n));
-  return rest.slice(0, to).append(xs[from]).concat(rest.slice(to, n - 1));
+  rest.slice(0, to).append(xs[from]).concat(rest.slice(to, n - 1))
 }
 
 pub function (xs: T[]) take(n: i32): T[] {
-  return xs.truncate(n);
+  xs.truncate(n)
 }
 
 // A copy of `xs` in a new buffer. A later change to either array does not
 // change the other, so an append to `xs` after a clone can stay in place.
 pub function (xs: T[]) clone(): T[] {
   let out: T[] = [];
-  return out.concat(xs);
+  out.concat(xs)
 }
 
 // Older compilers compact every handoff.
 function storage_bytes[T](xs: T[]): i32 {
-  return -1;
+  -1
 }
 
 // Reuse the array when its payload allocation fits the byte budget plus up to
@@ -918,7 +918,7 @@ pub function (own xs: T[]) bounded(max_bytes: i32): T[] {
   if size >= 0 && size - 8 <= max_bytes.max(0) {
     return xs;
   }
-  return xs.clone();
+  xs.clone()
 }
 
 pub function (xs: T[]) drop(n: i32): T[] {
@@ -931,12 +931,12 @@ pub function (xs: T[]) drop(n: i32): T[] {
     out = out.append(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 // Takes the array and replacement, so each returned resource has one owner.
 pub function (own xs: T[]) swap_at(i: i32, own v: T): (T, T[]) {
-  return (xs[i], xs.with(i, v));
+  (xs[i], xs.with(i, v))
 }
 
 pub function (xs: T[]) take_last(n: i32): T[] {
@@ -947,7 +947,7 @@ pub function (xs: T[]) take_last(n: i32): T[] {
   if start < 0 {
     start = 0;
   }
-  return xs.slice(start, xs.len());
+  xs.slice(start, xs.len())
 }
 ```
 
@@ -959,7 +959,7 @@ pub function (xs: T[]) drop_last(n: i32): T[] {
   if n <= 0 {
     return xs.truncate(xs.len());
   }
-  return xs.truncate(xs.len() - n);
+  xs.truncate(xs.len() - n)
 }
 
 pub function (xs: T[]) slice(start: i32, end: i32): T[] {
@@ -977,7 +977,7 @@ pub function (xs: T[]) slice(start: i32, end: i32): T[] {
     out = out.append(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 // Return no chunks when size is zero or negative, including for a nonempty array.
@@ -996,7 +996,7 @@ pub function (xs: T[]) chunks(size: i32): T[][] {
     out = out.append(xs.slice(i, hi));
     i += size;
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) chunks_exact(size: i32): T[][] {
@@ -1010,7 +1010,7 @@ pub function (xs: T[]) chunks_exact(size: i32): T[][] {
     out = out.append(xs.slice(i, i + size));
     i += size;
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) windows(size: i32): T[][] {
@@ -1024,7 +1024,7 @@ pub function (xs: T[]) windows(size: i32): T[][] {
     out = out.append(xs.slice(i, i + size));
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) concat(other: [T]): T[] {
@@ -1032,7 +1032,7 @@ pub function (xs: T[]) concat(other: [T]): T[] {
   for y in other {
     out = out.append(y);
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) zip[U](other: U[]): (T, U)[] {
@@ -1046,7 +1046,7 @@ pub function (xs: T[]) zip[U](other: U[]): (T, U)[] {
     out = out.append((xs[i], other[i]));
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) flat_map[U](f: (T) => U[]): U[] {
@@ -1056,7 +1056,7 @@ pub function (xs: T[]) flat_map[U](f: (T) => U[]): U[] {
       out = out.append(y);
     }
   }
-  return out;
+  out
 }
 
 pub function (xss: T[][]) flatten(): T[] {
@@ -1066,7 +1066,7 @@ pub function (xss: T[][]) flatten(): T[] {
       out = out.append(x);
     }
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) partition(pred: (T) => bool): (T[], T[]) {
@@ -1079,7 +1079,7 @@ pub function (xs: T[]) partition(pred: (T) => bool): (T[], T[]) {
       rejected = rejected.append(x);
     }
   }
-  return (kept, rejected);
+  (kept, rejected)
 }
 ```
 
@@ -1094,7 +1094,7 @@ pub function (xs: T[]) scan[A](init: A, f: (A, T) => A): A[] {
     acc = f(acc, x);
     out = out.append(acc);
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) intersperse(sep: T): T[] {
@@ -1108,7 +1108,7 @@ pub function (xs: T[]) intersperse(sep: T): T[] {
     out = out.append(xs[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) step_by(n: i32): T[] {
@@ -1121,7 +1121,7 @@ pub function (xs: T[]) step_by(n: i32): T[] {
     out = out.append(xs[i]);
     i += n;
   }
-  return out;
+  out
 }
 
 pub function (xs: T[]) reduce(f: (T, T) => T): Option[T] {
@@ -1134,7 +1134,7 @@ pub function (xs: T[]) reduce(f: (T, T) => T): Option[T] {
     acc = f(acc, xs[i]);
     i += 1;
   }
-  return Some(acc);
+  Some(acc)
 }
 
 pub function (xs: (T: cmp.Ord)[]) binary_search(target: T): Option[i32] {
@@ -1152,7 +1152,7 @@ pub function (xs: (T: cmp.Ord)[]) binary_search(target: T): Option[i32] {
       hi = mid;
     }
   }
-  return None;
+  None
 }
 
 pub function (xs: (T: cmp.Eq)[]) all_equal(): bool {
@@ -1167,7 +1167,7 @@ pub function (xs: (T: cmp.Eq)[]) all_equal(): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (xs: (T: cmp.Eq)[]) dedup(): T[] {
@@ -1179,7 +1179,7 @@ pub function (xs: (T: cmp.Eq)[]) dedup(): T[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: (T: cmp.Eq)[]) count(target: T): i32 {
@@ -1189,7 +1189,7 @@ pub function (xs: (T: cmp.Eq)[]) count(target: T): i32 {
       c += 1;
     }
   }
-  return c;
+  c
 }
 
 // A table of positions into an array of elements. A slot holds a position
@@ -1199,7 +1199,7 @@ function __seen_table(n: i32): i32[] {
   while size / 2 < n {
     size *= 2;
   }
-  return __alloc_i32(size);
+  __alloc_i32(size)
 }
 
 // The slot of x in table, or the empty slot that x goes into.
@@ -1210,7 +1210,7 @@ function __seen_slot[T: cmp.Eq + cmp.Hash](table: i32[], kept: T[], x: T): i32 {
     let next = i + 1;
     i = next & mask;
   }
-  return i;
+  i
 }
 
 // The table of the elements of xs.
@@ -1222,7 +1222,7 @@ function __seen_all[T: cmp.Eq + cmp.Hash](xs: T[]): i32[] {
       table = table.with(at, i + 1);
     }
   }
-  return table;
+  table
 }
 
 // Each element of a that is in b when keep_common is true, or that is not in
@@ -1241,7 +1241,7 @@ function __seen_select[T: cmp.Eq + cmp.Hash](a: T[], b: T[], keep_common: bool):
       }
     }
   }
-  return out;
+  out
 }
 
 // Each element of a and then of b, once. The time is linear in the two lengths.
@@ -1262,12 +1262,12 @@ pub function (a: (T: cmp.Eq + cmp.Hash)[]) union(b: T[]): T[] {
       table = table.with(at, out.len());
     }
   }
-  return out;
+  out
 }
 
 // Each element of a that is also in b, once. The time is linear in the two lengths.
 pub function (a: (T: cmp.Eq + cmp.Hash)[]) intersection(b: T[]): T[] {
-  return __seen_select(a, b, true);
+  __seen_select(a, b, true)
 }
 ```
 
@@ -1276,7 +1276,7 @@ pub function (a: (T: cmp.Eq + cmp.Hash)[]) intersection(b: T[]): T[] {
 ```fern
 <<12 pub function (a: (T: cmp.Eq + cmp.Hash)[]) difference(b: T[]): T[]>>=
 pub function (a: (T: cmp.Eq + cmp.Hash)[]) difference(b: T[]): T[] {
-  return __seen_select(a, b, false);
+  __seen_select(a, b, false)
 }
 
 pub function (xs: (T: cmp.Eq)[]) index_of_last(target: T): Option[i32] {
@@ -1287,7 +1287,7 @@ pub function (xs: (T: cmp.Eq)[]) index_of_last(target: T): Option[i32] {
     }
     i -= 1;
   }
-  return None;
+  None
 }
 
 pub function (xs: (T: cmp.Eq)[]) starts_with(prefix: T[]): bool {
@@ -1301,7 +1301,7 @@ pub function (xs: (T: cmp.Eq)[]) starts_with(prefix: T[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 pub function (xs: (T: cmp.Eq)[]) ends_with(suffix: T[]): bool {
@@ -1317,7 +1317,7 @@ pub function (xs: (T: cmp.Eq)[]) ends_with(suffix: T[]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```
 
@@ -1326,15 +1326,15 @@ pub function (xs: (T: cmp.Eq)[]) ends_with(suffix: T[]): bool {
 ```fern
 <<13 pub function (xs: (T: cmp.Ord)[]) is_sorted(): bool>>=
 pub function (xs: (T: cmp.Ord)[]) is_sorted(): bool {
-  return cmp.is_sorted(xs);
+  cmp.is_sorted(xs)
 }
 
 pub function (xs: (T: cmp.Eq)[]) index_of(target: T): Option[i32] {
-  return cmp.index_of(xs, target);
+  cmp.index_of(xs, target)
 }
 
 pub function (xs: (T: cmp.Eq)[]) contains(target: T): bool {
-  return cmp.contains(xs, target);
+  cmp.contains(xs, target)
 }
 
 pub function (xs: (T: ops.Add)[]) sum_with(zero: T): T {
@@ -1342,7 +1342,7 @@ pub function (xs: (T: ops.Add)[]) sum_with(zero: T): T {
   for x in xs {
     acc = acc.add(x);
   }
-  return acc;
+  acc
 }
 
 pub function (xs: (T: ops.Mul)[]) product_with(one: T): T {
@@ -1350,7 +1350,7 @@ pub function (xs: (T: ops.Mul)[]) product_with(one: T): T {
   for x in xs {
     acc = acc.mul(x);
   }
-  return acc;
+  acc
 }
 
 pub function (xs: (T: ops.Add + ops.Zero)[]) sum(): T {
@@ -1358,7 +1358,7 @@ pub function (xs: (T: ops.Add + ops.Zero)[]) sum(): T {
   for x in xs {
     acc = acc.add(x);
   }
-  return acc;
+  acc
 }
 
 // The element count as a T, built from One so no integer conversion is needed.
@@ -1367,7 +1367,7 @@ function __count[T: ops.Add + ops.Zero + ops.One](xs: T[]): T {
   for x in xs {
     n = n.add(T.one());
   }
-  return n;
+  n
 }
 
 // The mean, summed in T as sum is, so an integer sum wraps; None when empty.
@@ -1375,7 +1375,7 @@ pub function (xs: (T: ops.Add + ops.Div + ops.Zero + ops.One)[]) avg(): Option[T
   if xs.len() == 0 {
     return None;
   }
-  return Some(xs.sum().div(__count(xs)));
+  Some(xs.sum().div(__count(xs)))
 }
 
 // The population variance; None when empty.
@@ -1390,7 +1390,7 @@ pub function (xs: (T: ops.Num + ops.Zero + ops.One)[]) variance(): Option[T] {
     let d = x.sub(mean);
     acc = acc.add(d.mul(d));
   }
-  return Some(acc.div(n));
+  Some(acc.div(n))
 }
 
 // The middle element of the sorted array, or the mean of the two middle
@@ -1405,7 +1405,7 @@ pub function (xs: (T: cmp.Ord + ops.Add + ops.Div + ops.One)[]) median(): Option
     return Some(sorted[n / 2]);
   }
   let two = T.one().add(T.one());
-  return Some(sorted[n / 2 - 1].add(sorted[n / 2]).div(two));
+  Some(sorted[n / 2 - 1].add(sorted[n / 2]).div(two))
 }
 
 // The dot product over the shorter of the two arrays.
@@ -1420,7 +1420,7 @@ pub function (xs: (T: ops.Add + ops.Mul + ops.Zero)[]) dot(other: T[]): T {
     acc = acc.add(xs[i].mul(other[i]));
     i += 1;
   }
-  return acc;
+  acc
 }
 
 // Elementwise sum, as long as the shorter array.
@@ -1435,7 +1435,7 @@ pub function (xs: (T: ops.Add)[]) add(other: T[]): T[] {
     out = out.append(xs[i].add(other[i]));
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: (T: ops.Mul + ops.One)[]) product(): T {
@@ -1443,7 +1443,7 @@ pub function (xs: (T: ops.Mul + ops.One)[]) product(): T {
   for x in xs {
     acc = acc.mul(x);
   }
-  return acc;
+  acc
 }
 
 pub function (xs: (T: ops.Add + ops.Zero)[]) cumsum(): T[] {
@@ -1453,7 +1453,7 @@ pub function (xs: (T: ops.Add + ops.Zero)[]) cumsum(): T[] {
     run = run.add(x);
     out = out.append(run);
   }
-  return out;
+  out
 }
 
 pub function (xs: (T: ops.Mul + ops.One)[]) cumproduct(): T[] {
@@ -1463,7 +1463,7 @@ pub function (xs: (T: ops.Mul + ops.One)[]) cumproduct(): T[] {
     run = run.mul(x);
     out = out.append(run);
   }
-  return out;
+  out
 }
 
 pub function (xs: (T: ops.Sub)[]) adjacent_diff(): T[] {
@@ -1473,15 +1473,15 @@ pub function (xs: (T: ops.Sub)[]) adjacent_diff(): T[] {
     out = out.append(xs[i].sub(xs[i - 1]));
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (xs: (T: cmp.Ord)[]) max(): Option[T] {
-  return cmp.max_of(xs);
+  cmp.max_of(xs)
 }
 
 pub function (xs: (T: cmp.Ord)[]) min(): Option[T] {
-  return cmp.min_of(xs);
+  cmp.min_of(xs)
 }
 
 pub function (xs: (T: cmp.Ord + ops.Sub)[]) spread(): Option[T] {
@@ -1498,7 +1498,7 @@ pub function (xs: (T: cmp.Ord + ops.Sub)[]) spread(): Option[T] {
       hi = x;
     }
   }
-  return Some(hi.sub(lo));
+  Some(hi.sub(lo))
 }
 ```
 
@@ -1508,6 +1508,6 @@ pub function (xs: (T: cmp.Ord + ops.Sub)[]) spread(): Option[T] {
 <<14 pub function (xs: (T: cmp.Eq + cmp.Hash)[]) distinct(): T[]>>=
 pub function (xs: (T: cmp.Eq + cmp.Hash)[]) distinct(): T[] {
   let none: T[] = [];
-  return xs.union(none);
+  xs.union(none)
 }
 ```

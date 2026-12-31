@@ -26,47 +26,47 @@ import "./value";
 import "./runtime";
 
 pub function client_subs(): string[] {
-  return ["vcl_recv", "vcl_pipe", "vcl_pass", "vcl_hash", "vcl_purge", "vcl_miss", "vcl_hit", "vcl_deliver", "vcl_synth"];
+  ["vcl_recv", "vcl_pipe", "vcl_pass", "vcl_hash", "vcl_purge", "vcl_miss", "vcl_hit", "vcl_deliver", "vcl_synth"]
 }
 
 pub function backend_subs(): string[] {
-  return ["vcl_backend_fetch", "vcl_backend_response", "vcl_backend_error"];
+  ["vcl_backend_fetch", "vcl_backend_response", "vcl_backend_error"]
 }
 
 function beresp_subs(): string[] {
-  return ["vcl_backend_response", "vcl_backend_error"];
+  ["vcl_backend_response", "vcl_backend_error"]
 }
 
 function req_write_subs(): string[] {
-  return ["vcl_recv", "vcl_pipe", "vcl_pass", "vcl_miss", "vcl_hit"];
+  ["vcl_recv", "vcl_pipe", "vcl_pass", "vcl_miss", "vcl_hit"]
 }
 
 function bereq_subs(): string[] {
-  return ["vcl_backend_fetch", "vcl_backend_response", "vcl_backend_error", "vcl_pipe"];
+  ["vcl_backend_fetch", "vcl_backend_response", "vcl_backend_error", "vcl_pipe"]
 }
 
 function deliver_subs(): string[] {
-  return ["vcl_deliver", "vcl_synth"];
+  ["vcl_deliver", "vcl_synth"]
 }
 
 function none_of(): string[] {
   let e: string[] = [];
 
-  return e;
+  e
 }
 
 pub struct VarSpec { name: string, is_prefix: bool, read_in: string[], write_in: string[] }
 
 function scalar(name: string, r: string[], w: string[]): VarSpec {
-  return VarSpec { name: name, is_prefix: false, read_in: r, write_in: w };
+  VarSpec { name: name, is_prefix: false, read_in: r, write_in: w }
 }
 
 function headers(name: string, r: string[], w: string[]): VarSpec {
-  return VarSpec { name: name, is_prefix: true, read_in: r, write_in: w };
+  VarSpec { name: name, is_prefix: true, read_in: r, write_in: w }
 }
 
 pub function var_table(): VarSpec[] {
-  return [scalar("req.method", client_subs(), req_write_subs()), scalar("req.url", client_subs(), req_write_subs()), scalar("req.proto", client_subs(), none_of()), scalar("req.backend_hint", client_subs(), ["vcl_recv", "vcl_pass", "vcl_miss", "vcl_hit"]), headers("req.http.", client_subs(), client_subs()), scalar("bereq.method", bereq_subs(), bereq_subs()), scalar("bereq.url", bereq_subs(), bereq_subs()), scalar("bereq.proto", bereq_subs(), bereq_subs()), headers("bereq.http.", bereq_subs(), bereq_subs()), scalar("beresp.status", beresp_subs(), beresp_subs()), scalar("beresp.reason", beresp_subs(), beresp_subs()), scalar("beresp.proto", beresp_subs(), beresp_subs()), scalar("beresp.ttl", beresp_subs(), beresp_subs()), scalar("beresp.grace", beresp_subs(), beresp_subs()), scalar("beresp.keep", beresp_subs(), beresp_subs()), scalar("beresp.uncacheable", beresp_subs(), beresp_subs()), headers("beresp.http.", beresp_subs(), beresp_subs()), scalar("resp.status", deliver_subs(), deliver_subs()), scalar("resp.reason", deliver_subs(), deliver_subs()), scalar("resp.proto", deliver_subs(), deliver_subs()), headers("resp.http.", deliver_subs(), deliver_subs()), scalar("obj.status", ["vcl_hit"], none_of()), scalar("obj.reason", ["vcl_hit"], none_of()), scalar("obj.ttl", ["vcl_hit"], none_of()), scalar("obj.hits", ["vcl_hit", "vcl_deliver"], none_of()), headers("obj.http.", ["vcl_hit"], none_of()), scalar("client.ip", client_subs(), none_of()), scalar("server.ip", client_subs(), none_of())];
+  [scalar("req.method", client_subs(), req_write_subs()), scalar("req.url", client_subs(), req_write_subs()), scalar("req.proto", client_subs(), none_of()), scalar("req.backend_hint", client_subs(), ["vcl_recv", "vcl_pass", "vcl_miss", "vcl_hit"]), headers("req.http.", client_subs(), client_subs()), scalar("bereq.method", bereq_subs(), bereq_subs()), scalar("bereq.url", bereq_subs(), bereq_subs()), scalar("bereq.proto", bereq_subs(), bereq_subs()), headers("bereq.http.", bereq_subs(), bereq_subs()), scalar("beresp.status", beresp_subs(), beresp_subs()), scalar("beresp.reason", beresp_subs(), beresp_subs()), scalar("beresp.proto", beresp_subs(), beresp_subs()), scalar("beresp.ttl", beresp_subs(), beresp_subs()), scalar("beresp.grace", beresp_subs(), beresp_subs()), scalar("beresp.keep", beresp_subs(), beresp_subs()), scalar("beresp.uncacheable", beresp_subs(), beresp_subs()), headers("beresp.http.", beresp_subs(), beresp_subs()), scalar("resp.status", deliver_subs(), deliver_subs()), scalar("resp.reason", deliver_subs(), deliver_subs()), scalar("resp.proto", deliver_subs(), deliver_subs()), headers("resp.http.", deliver_subs(), deliver_subs()), scalar("obj.status", ["vcl_hit"], none_of()), scalar("obj.reason", ["vcl_hit"], none_of()), scalar("obj.ttl", ["vcl_hit"], none_of()), scalar("obj.hits", ["vcl_hit", "vcl_deliver"], none_of()), headers("obj.http.", ["vcl_hit"], none_of()), scalar("client.ip", client_subs(), none_of()), scalar("server.ip", client_subs(), none_of())]
 }
 
 pub function find_spec(name: string): Option[VarSpec] {
@@ -79,15 +79,15 @@ pub function find_spec(name: string): Option[VarSpec] {
       return Some(s);
     }
   }
-  return None;
+  None
 }
 
 function suffix_of(name: string, prefix: string): string {
-  return slice_unchecked(name, prefix.len(), name.len()).to_owned();
+  slice_unchecked(name, prefix.len(), name.len()).to_owned()
 }
 
 pub function is_var(name: string): bool {
-  return find_spec(name).is_some();
+  find_spec(name).is_some()
 }
 
 function read_req(t: runtime.Txn, name: string): value.Value {
@@ -157,7 +157,7 @@ function read_beresp(t: runtime.Txn, name: string): value.Value {
 }
 
 function read_resp(t: runtime.Txn, name: string): value.Value {
-  return match name { "resp.status" => VInt(t.resp.status), "resp.reason" => VString(t.resp.reason), "resp.proto" => VString(t.resp.proto), _ => t.resp.headers.get(suffix_of(name, "resp.http.")) };
+  match name { "resp.status" => VInt(t.resp.status), "resp.reason" => VString(t.resp.reason), "resp.proto" => VString(t.resp.proto), _ => t.resp.headers.get(suffix_of(name, "resp.http.")) }
 }
 
 function read_obj(t: runtime.Txn, name: string): value.Value {
@@ -187,7 +187,7 @@ pub function read(t: runtime.Txn, sub: string, name: string): Result[value.Value
   if !cmp.contains(s.read_in, sub) {
     return Err(f"'{name}' is not readable in {sub}");
   }
-  return Ok(read_dispatch(t, name));
+  Ok(read_dispatch(t, name))
 }
 
 function read_dispatch(t: runtime.Txn, name: string): value.Value {
@@ -209,7 +209,7 @@ function read_dispatch(t: runtime.Txn, name: string): value.Value {
   if name == "client.ip" {
     return VString(t.client_ip);
   }
-  return VString(t.server_ip);
+  VString(t.server_ip)
 }
 
 function write_req(t: runtime.Txn, name: string, v: value.Value): runtime.Txn {
@@ -247,11 +247,11 @@ function write_bereq(t: runtime.Txn, name: string, v: value.Value): runtime.Txn 
 }
 
 pub function as_int(v: value.Value): i64 {
-  return match v { VInt(n) => n, VBytes(b) => b, VReal(r) => r as i64, VDuration(d) => d as i64, _ => match value.to_str(v).parse[i32]() { Ok(n) => n as i64, Err(_) => 0 } };
+  match v { VInt(n) => n, VBytes(b) => b, VReal(r) => r as i64, VDuration(d) => d as i64, _ => match value.to_str(v).parse[i32]() { Ok(n) => n as i64, Err(_) => 0 } }
 }
 
 pub function as_secs(v: value.Value): f64 {
-  return match v { VDuration(d) => d, VReal(r) => r, VInt(n) => n as f64, _ => 0.0 };
+  match v { VDuration(d) => d, VReal(r) => r, VInt(n) => n as f64, _ => 0.0 }
 }
 
 function write_beresp(t: runtime.Txn, name: string, v: value.Value): runtime.Txn {
@@ -310,7 +310,7 @@ pub function assign(t: runtime.Txn, sub: string, name: string, v: value.Value): 
   if !cmp.contains(s.write_in, sub) {
     return Err(f"'{name}' is not writable in {sub}");
   }
-  return Ok(write_dispatch(t, name, v));
+  Ok(write_dispatch(t, name, v))
 }
 
 function write_dispatch(t: runtime.Txn, name: string, v: value.Value): runtime.Txn {
@@ -323,7 +323,7 @@ function write_dispatch(t: runtime.Txn, name: string, v: value.Value): runtime.T
   if name.starts_with("beresp.") {
     return write_beresp(t, name, v);
   }
-  return write_resp(t, name, v);
+  write_resp(t, name, v)
 }
 
 pub function unset(t: runtime.Txn, sub: string, name: string): Result[runtime.Txn, string] {
@@ -336,7 +336,7 @@ pub function unset(t: runtime.Txn, sub: string, name: string): Result[runtime.Tx
   if !cmp.contains(s.write_in, sub) {
     return Err(f"'{name}' is not writable in {sub}");
   }
-  return Ok(unset_dispatch(t, name, s.name));
+  Ok(unset_dispatch(t, name, s.name))
 }
 
 function unset_dispatch(t: runtime.Txn, name: string, prefix: string): runtime.Txn {

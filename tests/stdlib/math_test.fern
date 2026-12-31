@@ -4,20 +4,20 @@ import "std/i32";
 import "std/i64";
 
 function test_i32_bounds(): test.TestOutcome {
-  return test.assert_true(i32.MAX == 2147483647
-    && i32.MIN == -2147483647 - 1);
+  test.assert_true(i32.MAX == 2147483647
+    && i32.MIN == -2147483647 - 1)
 }
 
 function test_i64_bounds(): test.TestOutcome {
-  return test.assert_eq(i64.MAX, 9223372036854775807);
+  test.assert_eq(i64.MAX, 9223372036854775807)
 }
 
 function test_pack_rgb(): test.TestOutcome {
-  return test.assert_eq(math.pack_rgb(255, 128, 64), 16744512);
+  test.assert_eq(math.pack_rgb(255, 128, 64), 16744512)
 }
 
 function test_pack_rgb_wraps(): test.TestOutcome {
-  return test.assert_eq(math.pack_rgb(256, 256, 256), 0);
+  test.assert_eq(math.pack_rgb(256, 256, 256), 0)
 }
 
 function pr(s: string): i32 {
@@ -41,7 +41,7 @@ function test_parse_rgb_hex(): test.TestOutcome {
   if pr("#FF8800") != math.pack_rgb(255, 136, 0) {
     return test.fail("uppercase");
   }
-  return test.assert_eq(pr("#f80"), math.pack_rgb(255, 136, 0));
+  test.assert_eq(pr("#f80"), math.pack_rgb(255, 136, 0))
 }
 
 function test_parse_rgb_hex_invalid(): test.TestOutcome {
@@ -60,7 +60,7 @@ function test_parse_rgb_hex_invalid(): test.TestOutcome {
   let Err(e) = math.parse_rgb_hex("#gg0000") else {
     return test.fail("bad digit accepted");
   };
-  return test.assert_eq(e.message(), "\"#gg0000\" is not a hex color such as #f80 or #ff8800");
+  test.assert_eq(e.message(), "\"#gg0000\" is not a hex color such as #f80 or #ff8800")
 }
 
 function test_rgb_luminance(): test.TestOutcome {
@@ -73,7 +73,7 @@ function test_rgb_luminance(): test.TestOutcome {
   let green = math.rgb_luminance(math.pack_rgb(0, 255, 0));
   let red = math.rgb_luminance(math.pack_rgb(255, 0, 0));
   let blue = math.rgb_luminance(math.pack_rgb(0, 0, 255));
-  return test.assert_true(green > red && red > blue);
+  test.assert_true(green > red && red > blue)
 }
 
 function test_rgb_is_dark(): test.TestOutcome {
@@ -86,7 +86,7 @@ function test_rgb_is_dark(): test.TestOutcome {
   if math.rgb_is_dark(math.pack_rgb(255, 255, 255)) {
     return test.fail("white is light");
   }
-  return test.assert_false(math.rgb_is_dark(math.pack_rgb(255, 136, 0)));
+  test.assert_false(math.rgb_is_dark(math.pack_rgb(255, 136, 0)))
 }
 
 function main(): i32 {
@@ -99,5 +99,5 @@ function main(): i32 {
   r = r.it("parse_rgb_hex invalid", test_parse_rgb_hex_invalid);
   r = r.it("rgb_luminance", test_rgb_luminance);
   r = r.it("rgb_is_dark", test_rgb_is_dark);
-  return r.finish();
+  r.finish()
 }

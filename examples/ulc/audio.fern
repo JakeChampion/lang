@@ -12,18 +12,18 @@ function le(data: [u8], at: i32, count: i32): u32 {
   for i in 0..count {
     value |= data[at + i] as u32 << (8 * i) as u32;
   }
-  return value;
+  value
 }
 
 function put(own out: u8[], value: u32, count: i32): u8[] {
   for i in 0..count {
     out = out.append((value >> (8 * i) as u32 & 255u32) as u8);
   }
-  return out;
+  out
 }
 
 function tag(data: [u8], at: i32, a: i32, b: i32, c: i32, d: i32): bool {
-  return data[at] as i32 == a && data[at + 1] as i32 == b && data[at + 2] as i32 == c && data[at + 3] as i32 == d;
+  data[at] as i32 == a && data[at + 1] as i32 == b && data[at + 2] as i32 == c && data[at + 3] as i32 == d
 }
 
 pub function read_wav(data: [u8]): Result[Audio, string] {
@@ -119,7 +119,7 @@ pub function read_wav(data: [u8]): Result[Audio, string] {
     cursor += bytes;
     index += 1;
   }
-  return Ok(Audio { rate: rate, channels: channels, samples: samples });
+  Ok(Audio { rate: rate, channels: channels, samples: samples })
 }
 
 // Allocate the complete WAV once. Audio blocks fill this buffer in place.
@@ -160,7 +160,7 @@ pub function wav_buffer(rate: i32, channels: i32, bits: i32, count: i32): Result
       __memset(buffer as usize + 52 as usize, 128, size);
     }
   }
-  return Ok(__bytes_into(buffer, 0, out, 0, 44));
+  Ok(__bytes_into(buffer, 0, out, 0, 44))
 }
 
 // The caller owns samples.len() * 4 writable bytes at address.
@@ -186,7 +186,7 @@ pub unsafe function store_float_samples(address: usize, samples: f64[]): Result[
       index += 1;
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function write_samples(own out: u8[], at: i32, samples: f64[], bits: i32): Result[u8[], string] {
@@ -239,12 +239,12 @@ pub function write_samples(own out: u8[], at: i32, samples: f64[], bits: i32): R
     }
     cursor += bytes;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // Output format codes are the number of PCM bits, or 32 for IEEE float.
 pub function write_wav(audio: Audio, bits: i32): Result[u8[], string] {
-  return write_samples(wav_buffer(audio.rate, audio.channels, bits, audio.samples.len())?, 44, audio.samples, bits);
+  write_samples(wav_buffer(audio.rate, audio.channels, bits, audio.samples.len())?, 44, audio.samples, bits)
 }
 
 pub struct Header { block_size: i32, max_block_bytes: i32, blocks: i32, rate: i32, channels: i32, kbps: i32, offset: i32 }
@@ -269,7 +269,7 @@ pub function header(data: [u8]): Result[Header, string] {
   if raw_blocks as u64 * (min_bytes as u64) > (data.len() - raw_offset as i32) as u64 {
     return Err("ULC2 block count exceeds available data");
   }
-  return Ok(Header { block_size: block_size, max_block_bytes: le(data, 6, 2) as i32, blocks: raw_blocks as i32, rate: raw_rate as i32, channels: channels, kbps: le(data, 18, 2) as i32, offset: raw_offset as i32 });
+  Ok(Header { block_size: block_size, max_block_bytes: le(data, 6, 2) as i32, blocks: raw_blocks as i32, rate: raw_rate as i32, channels: channels, kbps: le(data, 18, 2) as i32, offset: raw_offset as i32 })
 }
 
 pub function decode(data: u8[]): Result[Audio, string] {
@@ -290,7 +290,7 @@ pub function decode(data: u8[]): Result[Audio, string] {
     offset = block.next_byte;
     out = out.concat(block.samples);
   }
-  return Ok(Audio { rate: h.rate, channels: h.channels, samples: out });
+  Ok(Audio { rate: h.rate, channels: h.channels, samples: out })
 }
 
 pub function sample_block(audio: Audio, block: i32, block_size: i32): f64[] {
@@ -301,7 +301,7 @@ pub function sample_block(audio: Audio, block: i32, block_size: i32): f64[] {
       input = input.with(i, audio.samples[(start + i as i64) as i32]);
     }
   }
-  return input;
+  input
 }
 
 pub function analyze(audio: Audio, block_size: i32): Result[f64, string] {
@@ -320,14 +320,14 @@ pub function analyze(audio: Audio, block_size: i32): Result[f64, string] {
     state = prepared.state;
     sum += prepared.complexity;
   }
-  return Ok(sum / (blocks as f64));
+  Ok(sum / (blocks as f64))
 }
 
 pub function encode(audio: Audio, quality: i32, block_size: i32): Result[u8[], string] {
   if quality < 1 || quality > 100 {
     return Err("quality must be 1..100");
   }
-  return encode_mode(audio, encoder.Vbr(quality as f64), block_size);
+  encode_mode(audio, encoder.Vbr(quality as f64), block_size)
 }
 
 pub function encode_mode(audio: Audio, mode: encoder.Mode, block_size: i32): Result[u8[], string] {
@@ -353,7 +353,7 @@ pub function encode_mode(audio: Audio, mode: encoder.Mode, block_size: i32): Res
     }
     stream = stream.concat(block.bytes);
   }
-  return ulc_file(stream, max_bytes, blocks, audio.rate, block_size, audio.channels);
+  ulc_file(stream, max_bytes, blocks, audio.rate, block_size, audio.channels)
 }
 
 pub function ulc_file(stream: u8[], max_bytes: i32, blocks: i32, rate: i32, block_size: i32, channels: i32): Result[u8[], string] {
@@ -376,5 +376,5 @@ pub function ulc_file(stream: u8[], max_bytes: i32, blocks: i32, rate: i32, bloc
   out = put(out, channels as u32, 2);
   out = put(out, nominal as u32, 2);
   out = put(out, 24u32, 4);
-  return Ok(out.concat(stream));
+  Ok(out.concat(stream))
 }

@@ -579,7 +579,7 @@ def main():
         extra += f'pub const PROTECTED: string = "{PCE.packed(splice(frame, fill(bits, True)))}";\n\n'
         extra += f'pub const DAMAGED: string = "{PCE.packed(splice(frame, fill(bits, True, 64)))}";\n\n'
     text += extra
-    text += 'pub function vectors(): Vector[] {\n  return [\n' + ',\n'.join(rows) + ',\n  ];\n}\n'
+    text += 'pub function vectors(): Vector[] {\n  [\n' + ',\n'.join(rows) + ',\n  ]\n}\n'
     target = ROOT / 'tests/stdlib/aac_sbr_vectors.fern'
     if args.check:
         if not target.exists() or target.read_text() != text:

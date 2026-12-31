@@ -19,7 +19,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 const HEAD: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>t</title></head><body>";
@@ -34,12 +34,12 @@ function flow_of(sheet: string, body: string, width: f64): Option[flow.Flow] {
     return None;
   };
   let st = css.styler(css.screen(width, 600.0)).add(flow.sheet(), css.Agent).add(css.parse("body{margin:0}" + sheet), css.Author);
-  return Some(flow.flow(d, st.style(d), flow.options(width)));
+  Some(flow.flow(d, st.style(d), flow.options(width)))
 }
 
 // The number `v` with two decimal places at most.
 function num(v: f64): string {
-  return ((v * 100.0).round() / 100.0).to_string();
+  ((v * 100.0).round() / 100.0).to_string()
 }
 
 // The text of the block `b`, with each run in brackets. A line feed
@@ -49,15 +49,15 @@ function runs_of(f: flow.Flow, b: flow.Block): string {
   for k in b.from..b.to {
     out += "[" + f.part(f.runs[k]).replace("\n", "/") + "]";
   }
-  return out;
+  out
 }
 
 function kind_of(b: flow.Block): string {
-  return match b.kind {
+  match b.kind {
     flow.Text => "",
     flow.Picture => "picture",
     flow.Rule => "rule",
-  };
+  }
 }
 
 // Each block of the flow: the marker, the kind, the runs, the space
@@ -71,7 +71,7 @@ function boxes(sheet: string, body: string): string {
   for b in f.blocks {
     out += b.marker + kind_of(b) + runs_of(f, b) + " " + num(b.above) + " " + num(b.left) + " " + num(b.right) + "|";
   }
-  return out + num(f.below);
+  out + num(f.below)
 }
 
 // The text of each block of the flow.
@@ -83,11 +83,11 @@ function texts(sheet: string, body: string): string {
   for b in f.blocks {
     out += b.marker + kind_of(b) + runs_of(f, b) + "|";
   }
-  return out;
+  out
 }
 
 function flag(on: bool, letter: string): string {
-  return if on { letter } else { "" };
+  if on { letter } else { "" }
 }
 
 // The style of each run of the flow: the family, the size, the weight,
@@ -104,44 +104,44 @@ function styles(sheet: string, body: string): string {
     out += f.part(r) + "=" + s.family + " " + num(s.size) + " " + s.weight.to_string() + " " + flag(s.italic, "i") + flag(s.caps, "c") + flag(s.underline, "u") + flag(s.strike, "s") + flag(!s.wrap, "n");
     out += " " + c.r.to_string() + "," + c.g.to_string() + "," + c.b.to_string() + "," + c.a.to_string() + " " + s.shift.to_string() + " " + num(s.spacing) + " " + s.lang + "|";
   }
-  return out + f.styles.len().to_string();
+  out + f.styles.len().to_string()
 }
 
 function align_of(a: flow.Align): string {
-  return match a {
+  match a {
     flow.Start => "start",
     flow.End => "end",
     flow.Left => "left",
     flow.Right => "right",
     flow.Center => "center",
     flow.Justify => "justify",
-  };
+  }
 }
 
 function leading_of(l: flow.Leading): string {
-  return match l {
+  match l {
     flow.Normal => "normal",
     flow.Times(v) => "x" + num(v),
     flow.Pixels(v) => num(v) + "px",
-  };
+  }
 }
 
 function break_of(b: flow.Break): string {
-  return match b {
+  match b {
     flow.Anywhere => "-",
     flow.Avoid => "avoid",
     flow.Page => "page",
     flow.LeftPage => "left",
     flow.RightPage => "right",
-  };
+  }
 }
 
 function hyphens_of(h: flow.Hyphens): string {
-  return match h {
+  match h {
     flow.Manual => "manual",
     flow.Automatic => "auto",
     flow.Never => "none",
-  };
+  }
 }
 
 // The values of each block for its lines: the alignment, the indent,
@@ -154,7 +154,7 @@ function lines(sheet: string, body: string): string {
   for b in f.blocks {
     out += runs_of(f, b) + " " + align_of(b.align) + " " + num(b.indent) + " " + leading_of(b.leading) + flag(b.rtl, " rtl") + " " + hyphens_of(b.hyphens) + "|";
   }
-  return out;
+  out
 }
 
 // The values of each block for the pages: the break before it, `whole`,
@@ -167,7 +167,7 @@ function pages(sheet: string, body: string): string {
   for b in f.blocks {
     out += runs_of(f, b) + " " + break_of(b.before) + flag(b.whole, " whole") + " " + b.widows.to_string() + " " + b.orphans.to_string() + "|";
   }
-  return out;
+  out
 }
 
 // The pictures of the flow, and then the runs and the blocks that have
@@ -186,7 +186,7 @@ function pictures(sheet: string, body: string): string {
   for b in f.blocks {
     out += if b.picture >= 0 { "block " + b.picture.to_string() + "|" } else { "" };
   }
-  return out;
+  out
 }
 
 // The link of each run of the flow, and then the block of each id.
@@ -201,22 +201,22 @@ function links(sheet: string, body: string): string {
   for id in f.ids {
     out += id + "@" + f.block_of(id).to_string() + "|";
   }
-  return out + f.block_of("none").to_string();
+  out + f.block_of("none").to_string()
 }
 
 function test_blocks(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(boxes("", "<h1>Chapter  1</h1><p>The <em>first</em>\n line.</p><p>Second.</p>"), "[Chapter 1] 21.44 0 0|[The ][first][ line.] 21.44 0 0|[Second.] 16 0 0|16"),
     test.assert_eq(boxes("p{margin:10px 0}", "<div>before <b>bold</b> text<p>para</p>after <i>it</i></div>"), "[before ][bold][ text] 0 0 0|[para] 10 0 0|[after ][it] 10 0 0|0"),
     test.assert_eq(boxes("", "<p>a <span>b<div>c</div>d</span> e</p>"), "[a ][b] 16 0 0|[c] 0 0 0|[d][ e] 0 0 0|16"),
     test.assert_eq(boxes("", "text <!-- note --> only"), "[text ][only] 0 0 0|0"),
     test.assert_eq(boxes("", ""), "0"),
     test.assert_eq(boxes("", "<p></p><div> \n </div><p><span></span></p>"), "16"),
-  ]);
+  ])
 }
 
 function test_margins(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(boxes("", "<h1>a</h1><h2>b</h2><h3>c</h3><h4>d</h4><h5>e</h5><h6>f</h6><p>g</p>"), "[a] 21.44 0 0|[b] 21.44 0 0|[c] 19.92 0 0|[d] 21.28 0 0|[e] 22.18 0 0|[f] 24.98 0 0|[g] 24.98 0 0|16"),
     test.assert_eq(boxes("div{margin:10px 0} .b{margin:30px 0} p{margin:20px 0}", "<div><div class='b'><p>one</p></div></div><div><p>two</p><p>three</p></div>"), "[one] 30 0 0|[two] 30 0 0|[three] 20 0 0|20"),
     test.assert_eq(boxes(".a{margin-bottom:-10px} .b{margin-top:25px} .c{margin-top:-30px;margin-bottom:-5px} .d{margin-top:-8px}", "<p class='a'>one</p><p class='b'>two</p><p class='c'>three</p><p class='d'>four</p>"), "[one] 16 0 0|[two] 15 0 0|[three] -14 0 0|[four] -8 0 0|16"),
@@ -230,31 +230,31 @@ function test_margins(): test.TestOutcome {
     test.assert_eq(boxes("p{margin:1em 0} .big{font-size:2em} .small{font-size:10px;margin:2em 0 1.5em}", "<p>a</p><p class='big'>b</p><p class='small'>c</p><div class='big'><p>d</p><p class='small'>e</p></div>"), "[a] 16 0 0|[b] 32 0 0|[c] 32 0 0|[d] 32 0 0|[e] 32 0 0|15"),
     test.assert_eq(boxes("span{margin:20px;padding:10px;border:1px solid}", "<p>a <span>b</span> c</p><p>d</p>"), "[a ][b][ c] 16 0 0|[d] 16 0 0|16"),
     test.assert_eq(boxes("div{border-top:thin solid;border-bottom:thick double;padding:0 0 2px} .m{border-top:medium none;border-bottom:1em hidden} p{margin:0}", "<div><p>a</p></div><div class='m'><p>b</p></div><p>c</p>"), "[a] 1 0 0|[b] 7 0 0|[c] 2 0 0|0"),
-  ]);
+  ])
 }
 
 function test_floor(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(boxes(".a{margin-top:5px;margin-bottom:-20px;border-bottom:1px solid} .b{margin:10px 0 40px} .c{margin-top:20px} p{margin:-20px 0 0}", "<div class='a'><div></div><div class='a'><div class='b'><div></div></div></div></div><div class='c'><p>t</p></div>"), "[t] 41 0 0|0"),
     test.assert_eq(boxes(".a{margin:5px 0 10px;border:3px solid} .b{margin:-20px 0;padding-bottom:6px} .c{margin-bottom:-8px;border-bottom:1px solid} p{margin:0}", "<p>one</p><div class='a'><div class='b'><div class='c'></div></div><p>two</p></div>"), "[one] 0 0 0|[two] -26 3 3|13"),
     test.assert_eq(boxes(".a{margin:5px 0;border-top:1px solid;border-bottom:3px solid} .b{margin:-8px 0 5px;padding-top:6px} .c{margin:20px 0 -20px;padding-bottom:1px} p{margin:0}", "<div class='a'><div class='b'></div></div><div class='c'></div><p>t</p>"), "[t] 13 0 0|0"),
     test.assert_eq(boxes(".a{margin:-8px 0 40px;padding-bottom:1px;border-top:3px solid} .b{margin:-8px 0 40px;padding-top:1px} .c{margin-top:40px} p{margin:0}", "<div class='a'><div class='b'><div class='c'></div></div></div><p>t</p>"), "[t] 69 0 0|0"),
     test.assert_eq(boxes(".h{height:20px;margin:6px 0} .k{height:10px;padding-top:2px;margin:3px 0} .n{margin:-30px 0} p{margin:9px 0}", "<p>one</p><div class='h'></div><p>two</p><div class='k'><div class='n'></div></div><p>three</p>"), "[one] 9 0 0|[two] 38 0 0|[three] 30 0 0|9"),
-  ]);
+  ])
 }
 
 function test_widths(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(boxes(".a{width:200px;margin:0 auto} .b{width:50%;margin-left:auto} .c{max-width:100px} .d{width:300px} .e{margin:0 10%;padding:0 5%}", "<p class='a'>a</p><p class='b'>b</p><p class='c'>c</p><p class='d'>d</p><div class='e'><p>e</p><p class='b'>f</p></div>"), "[a] 0 100 100|[b] 16 200 0|[c] 16 0 300|[d] 16 0 100|[e] 16 60 60|[f] 16 200 60|16"),
     test.assert_eq(boxes("div{width:300px} p{margin:10% 5%;padding:2% 4%}", "<div><p>one</p><p>two</p></div>"), "[one] 36 27 127|[two] 42 27 127|36"),
     test.assert_eq(boxes("body{padding:12px 20px} html{margin:3px}", "<p>a</p>"), "[a] 31 23 23|31"),
     test.assert_eq(boxes("", "<blockquote><p>one</p><blockquote><p>two</p></blockquote></blockquote><figure><p>f</p><figcaption>cap</figcaption></figure><dl><dt>t</dt><dd>d</dd></dl>"), "[one] 16 40 40|[two] 16 80 80|[f] 16 40 40|[cap] 16 40 40|[t] 16 0 0|[d] 0 40 0|16"),
     test.assert_eq(boxes(".w{width:900px} .x{width:100px;max-width:50px;margin:0 auto} .y{margin:0 -10px} .z{float:left;position:absolute;width:auto}", "<p class='w'>w</p><p class='x'>x</p><p class='y'>y</p><p class='z'>z</p>"), "[w] 16 0 0|[x] 16 175 175|[y] 0 -10 -10|[z] 16 0 0|16"),
-  ]);
+  ])
 }
 
 function test_white_space(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(texts(".pre{white-space:pre} .line{white-space:pre-line} .wrap{white-space:pre-wrap} .no{white-space:nowrap}", "<p>  a   b \n c  </p><p class='pre'>  a   b \n c  </p><p class='line'>  a   b \n c  </p><p class='wrap'>  a   b \n c</p><p class='no'> a  <span>  b </span> <span> </span> c </p>"), "[a b c]|[  a   b / c  ]|[a b][/][c]|[  a   b / c]|[a ][b ][c]|"),
     test.assert_eq(texts("", "<p> a <b> b </b> c</p><p>a<b> </b>b</p><p><b>a </b> <i> b</i></p><p> <span> </span> x <span> </span> </p><p>a <img src='x.png' alt=''/> b</p>"), "[a ][b ][c]|[a][ ][b]|[a ][b]|[x]|[a ][￼][ b]|"),
     test.assert_eq(texts("", "<p>a&amp;b&#160;c &lt;d&gt; &#x41;</p><p>x<!-- c -->y <!-- c --> z</p><p>a\tb\r\nc</p><p><![CDATA[ <d>  e ]]></p>"), "[a&b\u{00A0}c <d> A]|[x][y ][z]|[a b c]|[<d> e]|"),
@@ -262,29 +262,29 @@ function test_white_space(): test.TestOutcome {
     test.assert_eq(texts("", "<pre>  line 1\n    line 2\n</pre><p>x</p><pre>\na\n\nb</pre>"), "[  line 1/    line 2/]|[x]|[/a//b]|"),
     test.assert_eq(texts(".u{text-transform:uppercase} .l{text-transform:lowercase} .c{text-transform:capitalize}", "<p class='u'>one two ß</p><p class='l'>ONE Two É</p><p class='c'>one two-three fo<b>ur</b> it's élan <i>x</i>y</p>"), "[ONE TWO SS]|[one two é]|[One Two-Three Fo][ur][ It's Élan ][X][y]|"),
     test.assert_eq(texts("span.ib{display:inline-block}", "<p>a <span class='ib'>b c</span> d</p>"), "[a ][b c][ d]|"),
-  ]);
+  ])
 }
 
 function test_lists(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(boxes("", "<ul><li>a</li><li>b<ul><li>c</li><li>d<ol><li>e</li></ol></li></ul></li></ul><ol start='5'><li>x</li><li value='9'>y</li><li>z</li></ol><p>end</p>"), "•[a] 16 40 0|•[b] 0 40 0|◦[c] 0 80 0|◦[d] 0 80 0|1.[e] 0 120 0|5.[x] 16 40 0|9.[y] 0 40 0|10.[z] 0 40 0|[end] 16 0 0|16"),
     test.assert_eq(boxes("", "<ul><li><p>a</p><p>b</p></li><li></li><li>c<p>d</p></li></ul><ol><li><ul><li>n</li></ul></li></ol>"), "•[a] 16 40 0|[b] 16 40 0|• 16 40 0|•[c] 0 40 0|[d] 16 40 0|1. 16 80 0|◦[n] 0 80 0|16"),
     test.assert_eq(texts(".a{list-style-type:lower-alpha} .A{list-style-type:upper-latin} .r{list-style-type:lower-roman} .R{list-style-type:upper-roman} .g{list-style-type:lower-greek} .z{list-style-type:decimal-leading-zero}", "<ol class='a' start='26'><li>x</li><li>y</li></ol><ol class='A' start='702'><li>x</li><li>y</li></ol><ol class='r' start='3999'><li>x</li><li>y</li></ol><ol class='R' start='14'><li>x</li></ol><ol class='g' start='24'><li>x</li><li>y</li></ol><ol class='z' start='9'><li>x</li><li>y</li></ol>"), "z.[x]|aa.[y]|ZZ.[x]|AAA.[y]|mmmcmxcix.[x]|4000.[y]|XIV.[x]|ω.[x]|αα.[y]|09.[x]|10.[y]|"),
     test.assert_eq(texts(".n{list-style:none} .s{list-style-type:square} .c{list-style-type:circle} .d{display:list-item;list-style-type:disc} .x{list-style-type:unknown}", "<ul class='n'><li>a</li></ul><ul class='s'><li>b</li></ul><ol class='c'><li>c</li></ol><div class='d'>d</div><div class='d'>e</div><ol class='x'><li>f</li></ol>"), "[a]|▪[b]|◦[c]|•[d]|•[e]|1.[f]|"),
     test.assert_eq(texts("", "<ol start='-2'><li>a</li><li>b</li><li>c</li><li>d</li></ol><ol start='x'><li>e</li><li value='1.9'>f</li><li value=''>g</li></ol><li>h</li><ol><li>i</li>text<li>j</li></ol>"), "-2.[a]|-1.[b]|0.[c]|1.[d]|1.[e]|1.[f]|2.[g]|•[h]|1.[i]|[text]|2.[j]|"),
     test.assert_eq(texts("li{display:block} .i{display:inline}", "<ol><li>a</li><li class='i'>b</li></ol>"), "[a]|[b]|"),
-  ]);
+  ])
 }
 
 // The padding of a list and the margin of a `dd` element are on the
 // side where a line starts.
 function test_start_side(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(boxes("", "<ul dir='rtl'><li>a</li></ul><ol><li>b</li></ol><dl dir='rtl'><dd>c</dd></dl>"), "•[a] 16 0 40|1.[b] 16 40 0|[c] 16 0 40|16"),
     test.assert_eq(boxes("div{direction:rtl}", "<div><ul><li>a<ul dir='ltr'><li>b</li></ul></li></ul></div>"), "•[a] 16 0 40|◦[b] 0 40 40|16"),
     test.assert_eq(boxes("ul{padding:0} ol{padding-left:10px} .r{padding-right:7px}", "<ul><li>a</li></ul><ol><li>b</li></ol><ul dir='rtl'><li>c</li></ul><ol dir='rtl'><li>d</li></ol><ol class='r'><li>e</li></ol>"), "•[a] 16 0 0|1.[b] 16 10 0|•[c] 16 0 0|1.[d] 16 10 40|1.[e] 16 10 7|16"),
     test.assert_eq(boxes("p{margin:0;padding-inline-start:10px;margin-inline-end:5px} .l{padding-left:3px;margin-right:2px}", "<p>a</p><p dir='rtl'>b</p><p class='l'>c</p><p class='l' dir='rtl'>d</p>"), "[a] 0 10 5|[b] 0 5 10|[c] 0 10 5|[d] 0 8 12|0"),
-  ]);
+  ])
 }
 
 // The text of the flow, and each ruby: the text at its side, its base, and
@@ -297,7 +297,7 @@ function rubies(sheet: string, body: string): string {
   for r in f.rubies {
     out += f"|{r.text}={f.text[r.from:r.to].unwrap_or("?")}@{num(f.styles[r.style].size)}";
   }
-  return out;
+  out
 }
 
 // The text of the flow and its emphasis marks, with the size and the red
@@ -311,12 +311,12 @@ function marks(sheet: string, body: string): string {
     let s = f.styles[r.style];
     out = out + "|" + r.text + (if r.mark { "" } else { "!" }) + f.text[r.from:r.to].unwrap_or("") + s.size.to_string() + "," + s.color.r.to_string();
   }
-  return out;
+  out
 }
 
 function test_marks(): test.TestOutcome {
   let b = "<p>a<b>漢 字</b></p>";
-  return all_of([
+  all_of([
     test.assert_eq(marks("b{text-emphasis:filled}", b), "a漢 字|●漢8,0|●字8,0"),
     test.assert_eq(marks("b{text-emphasis:sesame red;font-size:20px}", b), "a漢 字|﹅漢10,255|﹅字10,255"),
     test.assert_eq(marks("b{-epub-text-emphasis-style:open dot;color:#010000}", b), "a漢 字|◦漢8,1|◦字8,1"),
@@ -328,7 +328,7 @@ function test_marks(): test.TestOutcome {
     test.assert_eq(marks("p{text-emphasis:dot}", "<p>「é、」#。<img src='a'/></p>"), "「é、」#。￼|•é8,0|•#8,0"),
     test.assert_eq(marks("p{text-emphasis:dot}rt{text-emphasis:none}", "<p>a<ruby>bc<rt>d</rt></ruby>e<ruby>f<rt>g</rt></ruby></p>"), "abcef|•a8,0|d!bc8,0|•e8,0|g!f8,0"),
     test.assert_eq(marks("p{text-emphasis:dot}rt{text-emphasis:none}", "<p><ruby>a<i>b</i>c<rt>d</rt></ruby>e</p><p>f</p>"), "abcef|d!abc8,0|•e8,0|•f8,0"),
-  ]);
+  ])
 }
 
 // Is each run of the document in the text that goes side by side?
@@ -337,19 +337,19 @@ function test_across(): test.TestOutcome {
     let Some(f) = flow_of(sheet, body, 400.0) else {
       return "no document";
     };
-    return f.runs.map((r: flow.Run): string => if f.styles[r.style].across { "x" } else { "-" }).join("");
+    f.runs.map((r: flow.Run): string => if f.styles[r.style].across { "x" } else { "-" }).join("")
   };
   let body = "<p>a<b>b<i>c</i></b>d</p>";
-  return all_of([
+  all_of([
     test.assert_eq(marks("b{text-combine-upright:all}", body), "-xx-"),
     test.assert_eq(marks("b{-epub-text-combine:horizontal}i{text-combine-upright:none}", body), "-x--"),
     test.assert_eq(marks("b{-webkit-text-combine:horizontal}i{text-combine-upright:initial}", body), "-x--"),
     test.assert_eq(marks("b{text-combine-upright:digits 2}", body), "----"),
-  ]);
+  ])
 }
 
 function test_ruby(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(rubies("", "<p>a<ruby>漢字<rp>(</rp><rt>かんじ</rt><rp>)</rp></ruby>b</p>"), "a漢字b|かんじ=漢字@8"),
     test.assert_eq(rubies("", "<p><ruby>漢<rt>かん</rt>字<rt>じ</rt></ruby></p>"), "漢字|かん=漢@8|じ=字@8"),
     test.assert_eq(rubies("", "<p>x <ruby>\n<rb>漢</rb>\n<rb>字</rb>\n<rt> か\n ん </rt>\n<rt>じ</rt>\n</ruby></p>"), "x 漢字|か ん=漢@8|じ=字@8"),
@@ -365,7 +365,7 @@ function test_ruby(): test.TestOutcome {
     test.assert_eq(rubies("rt{font-size:12px;text-transform:uppercase}", "<p><ruby>a<rt>b</rt></ruby></p>"), "a|B=a@12"),
     test.assert_eq(rubies("rt{display:none}", "<p><ruby>a<rt>b</rt></ruby></p>"), "a"),
     test.assert_eq(rubies("", "<p><ruby><img src='a'/><rt>b</rt></ruby></p>"), "￼|b=￼@8"),
-  ]);
+  ])
 }
 
 // The boxes of the document with the body `body` on a page that is 400
@@ -384,7 +384,7 @@ function vertical(mode: string, sheet: string, body: string): string {
   for p in f.pictures {
     out += f" {num(p.width)}x{num(p.height)}";
   }
-  return out;
+  out
 }
 
 // In a vertical document, the space above a block is at its right on the
@@ -393,7 +393,7 @@ function vertical(mode: string, sheet: string, body: string): string {
 function test_vertical(): test.TestOutcome {
   let down = "writing-mode:vertical-rl";
   let sides = "p{margin:1px 2px 3px 4px;padding:10px 20px 30px 40px}";
-  return all_of([
+  all_of([
     test.assert_eq(vertical(down, "", "<h1>a</h1><p>b</p><blockquote>c</blockquote>"), "v 21.44,0,0 21.44,0,0 16,40,40"),
     test.assert_eq(vertical(down, sides, "<p>a</p><p>b</p>"), "v 22,11,33 64,11,33"),
     test.assert_eq(vertical("", sides, "<p>a</p><p>b</p>"), "h 11,44,22 43,44,22"),
@@ -404,30 +404,30 @@ function test_vertical(): test.TestOutcome {
     test.assert_eq(vertical(down, "img{width:50%;height:50%}", "<p><img src='a'/><img src='b' style='width:30px'/></p>"), "v 16,0,0 0x300 30x300"),
     test.assert_eq([vertical("-epub-writing-mode:vertical-rl", "", ""), vertical("-webkit-writing-mode:tb-rl", "", ""), vertical("writing-mode:horizontal-tb", "body{writing-mode:vertical-rl}", ""), vertical(down, "body{writing-mode:horizontal-tb}", ""), vertical("", "p{writing-mode:vertical-rl}", "<p>a</p>")].join("|"), "v|v|v|h|h 16,0,0"),
     test.assert_eq(boxes("html{writing-mode:vertical-rl}", "<p style='margin:1px 2px'>a</p>"), "[a] 1 2 2|1"),
-  ]);
+  ])
 }
 
 // In a box from right to left, the space that is free is at the left.
 function test_free_space(): test.TestOutcome {
-  return test.assert_eq(boxes("p{margin:0;width:100px}", "<p>a</p><div dir='rtl'><p>b</p><p dir='ltr'>c</p><p style='margin-right:auto'>d</p></div><p dir='rtl'>e</p>"), "[a] 0 0 300|[b] 0 300 0|[c] 0 300 0|[d] 0 0 300|[e] 0 0 300|0");
+  test.assert_eq(boxes("p{margin:0;width:100px}", "<p>a</p><div dir='rtl'><p>b</p><p dir='ltr'>c</p><p style='margin-right:auto'>d</p></div><p dir='rtl'>e</p>"), "[a] 0 0 300|[b] 0 300 0|[c] 0 300 0|[d] 0 0 300|[e] 0 0 300|0")
 }
 
 function test_pictures(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(boxes("img.b{display:block;margin:10px 0}", "<p>one</p><img class='b' src='a.png' alt='A' width='30' height='20'/><p>two <img src='b.png' alt='B' width='5' height='5'/></p><div><img src='c.png' alt='' width='5' height='5'/></div>"), "[one] 16 0 0|picture 16 0 0|[two ][￼] 16 0 0|[￼] 16 0 0|0"),
     test.assert_eq(pictures("img.b{display:block;margin:10px 0} .w{width:50%;height:2em} .h{display:none}", "<p>one</p><img class='b' src='a.png' alt='A' width='30' height='20'/><p>two <img src='b.png' width='5'/><img class='w' src='c.png' width='7' height='7'/></p><img class='h' src='d.png'/><svg xmlns='http://www.w3.org/2000/svg' width='10' height='12'><text>not text</text></svg><img/>"), "a.png 'A' 30x20|b.png '' 5x0|c.png '' 200x32| '' 10x12| '' 0x0|run 1|run 2|run 3|run 4|block 0|"),
     test.assert_eq(boxes("", "<p>one</p><hr/><p>two</p>"), "[one] 16 0 0|rule 16 0 0|[two] 16 0 0|16"),
     test.assert_eq(boxes("hr{margin:3px 10px 7px;display:block} .h{width:50%;margin:0 auto} .r{width:100px;margin:0 0 0 auto}", "<hr/><hr/><hr class='h'/><hr class='r'/>"), "rule 3 10 10|rule 7 10 10|rule 7 100 100|rule 0 300 0|0"),
     test.assert_eq(lines("img{display:block} .c{margin:0 auto} .r{margin-left:auto} .l{margin-right:auto} div{text-align:center}", "<img src='a'/><img class='c' src='b'/><img class='r' src='c'/><div><img class='l' src='d'/></div>"), " left 0 normal manual| center 0 normal manual| right 0 normal manual| left 0 normal manual|"),
     test.assert_eq(boxes("img{display:block;margin:5px 10px 5px 20%} div{margin:0 30px}", "<div><img src='a'/></div>"), "picture 5 98 40|5"),
-  ]);
+  ])
 }
 
 function test_hidden(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(texts(".x{display:none}", "<p>one<span class='x'> gone</span></p><div class='x'><p>gone</p></div><script>var x;</script><style>p{}</style><p hidden='hidden'>h</p><template><p>t</p></template><p>two</p>"), "[one]|[two]|"),
     test.assert_eq(boxes("", "<table><caption>cap</caption><thead><tr><th>h1</th><th>h2</th></tr></thead><tbody><tr><td>a</td><td>b <b>c</b></td></tr></tbody></table><p>after</p>"), "[cap] 0 0 0|[h1] 1 1 1|[h2] 2 1 1|[a] 2 1 1|[b ][c] 2 1 1|[after] 17 0 0|16"),
-  ]);
+  ])
 }
 
 // The language of each run of the body `body`, in a document whose
@@ -442,11 +442,11 @@ function languages(tag: string, body: string): string {
   for r in f.runs {
     out += f.part(r) + "=" + f.styles[r.style].lang + "|";
   }
-  return out;
+  out
 }
 
 function test_styles(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(styles("", "<p>a<b>b</b><i>c</i><code>d</code><small>e</small><sup>f<sub>g</sub></sup><u>h<s>i</s></u><a href='x'>j</a><big>k</big></p><h1>l</h1>"), "a= 16 400  0,0,0,255 0 0 |b= 16 700  0,0,0,255 0 0 |c= 16 400 i 0,0,0,255 0 0 |d=monospace 16 400  0,0,0,255 0 0 |e= 13.33 400  0,0,0,255 0 0 |f= 13.33 400  0,0,0,255 1 0 |g= 11.11 400  0,0,0,255 0 0 |h= 16 400 u 0,0,0,255 0 0 |i= 16 400 us 0,0,0,255 0 0 |j= 16 400 u 0,0,238,255 0 0 |k= 19.2 400  0,0,0,255 0 0 |l= 32 700  0,0,0,255 0 0 |12"),
     test.assert_eq(styles("p{font:italic small-caps 300 20px/1.5 'A B', serif;color:#123456;letter-spacing:.1em} b{font-weight:bolder} i{font-style:normal;font-variant:normal;color:rgb(1 2 3 / 50%)} span{font-weight:lighter;letter-spacing:normal;white-space:nowrap} em{font-style:oblique 10deg;font-weight:1000;color:bad} u{color:initial;font-family:initial;text-decoration:none}", "<p>a<b>b<b>c<b>d</b></b></b><i>e</i><span>f<span>g</span></span><em>h</em><u>i</u></p>"), "a='A B', serif 20 300 ic 18,52,86,255 0 2 |b='A B', serif 20 400 ic 18,52,86,255 0 2 |c='A B', serif 20 700 ic 18,52,86,255 0 2 |d='A B', serif 20 900 ic 18,52,86,255 0 2 |e='A B', serif 20 300  1,2,3,128 0 2 |f='A B', serif 20 100 icn 18,52,86,255 0 0 |g='A B', serif 20 100 icn 18,52,86,255 0 0 |h='A B', serif 20 1000 ic 18,52,86,255 0 2 |i= 20 300 ic 0,0,0,255 0 2 |8"),
     test.assert_eq(styles("", "<p lang='en'>a<span xml:lang='fr'>b<i>c</i></span><span lang='en'>d</span></p><p>e</p>"), "a= 16 400  0,0,0,255 0 0 en|b= 16 400  0,0,0,255 0 0 fr|c= 16 400 i 0,0,0,255 0 0 fr|d= 16 400  0,0,0,255 0 0 en|e= 16 400  0,0,0,255 0 0 |4"),
@@ -454,31 +454,31 @@ function test_styles(): test.TestOutcome {
     test.assert_eq(styles("p{white-space:pre;text-decoration:underline line-through} span{font-weight:0;font-weight:500.5;font-size:150%;vertical-align:super}", "<p>a<span>b</span></p>"), "a= 16 400 usn 0,0,0,255 0 0 |b= 24 500 usn 0,0,0,255 1 0 |2"),
     test.assert_eq(languages("de", "<p>a<span lang='fr'>b</span>c</p><p lang=''>d</p><p xml:lang='en'>e</p>"), "a=de|b=fr|c=de|d=|e=en|"),
     test.assert_eq(languages("", "<p>a<span lang='fr'>b</span></p>"), "a=|b=fr|"),
-  ]);
+  ])
 }
 
 function test_lines(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(lines(".c{text-align:center} .j{text-align:justify} .r{text-align:right} .l{text-align:left} .e{text-align:end} .w{text-align:-webkit-center} .x{text-align:bad} span{text-align:right}", "<p>a</p><p class='c'>b</p><p class='j'>c</p><p class='r'>d</p><p class='l'>e</p><p class='e'>f</p><p class='w'>g</p><div class='c'><p>h</p>i<p class='x'>j</p><p><span>k</span></p></div><p align='right'>l</p>"), "[a] start 0 normal manual|[b] center 0 normal manual|[c] justify 0 normal manual|[d] right 0 normal manual|[e] left 0 normal manual|[f] end 0 normal manual|[g] center 0 normal manual|[h] center 0 normal manual|[i] center 0 normal manual|[j] center 0 normal manual|[k] center 0 normal manual|[l] right 0 normal manual|"),
     test.assert_eq(lines(".a{text-indent:20px} .b{text-indent:2em;font-size:20px} .c{text-indent:10%} .d{text-indent:1em hanging} .e{text-indent:initial} .f{text-indent:bad} div{width:200px}", "<p class='a'>a</p><p class='b'>b</p><p class='c'>c</p><div class='c'><p>d</p><p class='e'>e</p></div><p class='d'>f</p><div class='a'><p class='f'>g</p></div>"), "[a] start 20 normal manual|[b] start 40 normal manual|[c] start 40 normal manual|[d] start 20 normal manual|[e] start 0 normal manual|[f] start 16 normal manual|[g] start 20 normal manual|"),
     test.assert_eq(lines(".a{line-height:1.5} .b{line-height:20px} .c{line-height:150%;font-size:20px} .d{line-height:2em} .e{line-height:normal} .f{line-height:-1} .s{font-size:10px}", "<p class='a'>a</p><p class='b'>b</p><div class='c'><p class='s'>c</p></div><div class='d'><p class='s'>d</p><p class='e'>e</p></div><div class='a'><p class='s'>f</p><p class='f'>g</p></div>"), "[a] start 0 x1.5 manual|[b] start 0 20px manual|[c] start 0 30px manual|[d] start 0 32px manual|[e] start 0 normal manual|[f] start 0 x1.5 manual|[g] start 0 x1.5 manual|"),
     test.assert_eq(lines(".h{hyphens:auto} .n{hyphens:none} .w{-webkit-hyphens:auto} .m{hyphens:manual} .r{direction:rtl}", "<p dir='rtl'>a</p><div class='r'><p>b</p><p dir='ltr'>c</p></div><div class='h'><p>d</p><p class='n'>e</p><p class='m'>f</p></div><p class='w'>g</p>"), "[a] start 0 normal rtl manual|[b] start 0 normal rtl manual|[c] start 0 normal manual|[d] start 0 normal auto|[e] start 0 normal none|[f] start 0 normal manual|[g] start 0 normal auto|"),
-  ]);
+  ])
 }
 
 function test_pages(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(pages(".a{page-break-before:always} .b{break-before:page} .l{break-before:left} .r{break-before:right} .v{break-before:avoid} .o{break-before:recto} .e{break-before:verso} .x{break-before:column}", "<p>a</p><p class='a'>b</p><p class='b'>c</p><p class='l'>d</p><p class='r'>e</p><p class='v'>f</p><p class='o'>g</p><p class='e'>h</p><p class='x'>i</p>"), "[a] - 2 2|[b] page 2 2|[c] page 2 2|[d] left 2 2|[e] right 2 2|[f] avoid 2 2|[g] right 2 2|[h] left 2 2|[i] - 2 2|"),
     test.assert_eq(pages(".a{break-after:page} .v{break-after:avoid} .p{page-break-after:always} h1{break-after:avoid} .b{break-before:page}", "<h1>a</h1><p>b</p><div class='a'><p>c</p></div><p>d</p><p class='v'>e</p><p class='b'>f</p><div><div class='p'><p>g</p></div></div><div><div class='v'><p>h</p></div></div>"), "[a] - 2 2|[b] avoid 2 2|[c] - 2 2|[d] page 2 2|[e] - 2 2|[f] page 2 2|[g] - 2 2|[h] page 2 2|"),
     test.assert_eq(pages(".k{break-inside:avoid} .q{page-break-inside:avoid}", "<p>a</p><div class='k'><p>b</p><p>c</p><div class='q'><p>d</p></div></div><p class='k'>e</p><p>f</p>"), "[a] - 2 2|[b] - whole 2 2|[c] avoid whole 2 2|[d] avoid whole 2 2|[e] - whole 2 2|[f] - 2 2|"),
     test.assert_eq(pages(".a{widows:3;orphans:4} .b{widows:0;orphans:1.5} .c{widows:initial;orphans:1}", "<div class='a'><p>a</p><p class='b'>b</p><p class='c'>c</p></div><p>d</p>"), "[a] - 3 4|[b] - 3 4|[c] - 2 1|[d] - 2 2|"),
-  ]);
+  ])
 }
 
 function test_links(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(links("", "<p id='p1'>a <a href='ch2.xhtml#x'>b <i>c</i></a> d <a>e</a> <a href=''>f</a></p><h2 id='h'>g</h2><div id='d'><p id='p2'>h</p></div><p>i<span id='s'>j</span></p><div id='end'></div>"), "a |b >ch2.xhtml#x|c>ch2.xhtml#x| d |e |f>|g|h|i|j|p1@0|h@1|d@2|p2@2|s@3|end@4|-1"),
-  ]);
+  ])
 }
 
 // The font size and the weight of the style of each block, and then the
@@ -493,18 +493,18 @@ function block_styles(sheet: string, body: string): string {
     let first = if b.to > b.from { " " + f.styles[f.runs[b.from].style].weight.to_string() } else { "" };
     out += num(s.size) + " " + s.weight.to_string() + first + "|";
   }
-  return out;
+  out
 }
 
 function test_block_styles(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(block_styles("p{font-size:20px} h2{font-size:30px} img.b{display:block}", "<p><b>x</b> y</p><h2><span style='font-size:10px'>t</span></h2><ul style='font-size:12px'><li><i>a</i></li><li style='font-weight:bold'></li></ul><hr/><img class='b' src='a'/>z"), "20 400 700|30 700 700|12 400 400|12 700|16 400|16 400|16 400 400|"),
-  ]);
+  ])
 }
 
 // Is `v` a number that is not an infinity?
 function finite(v: f64): bool {
-  return v - v == 0.0;
+  v - v == 0.0
 }
 
 // What is wrong with the runs of `f`, or "". The runs are the parts of
@@ -520,14 +520,14 @@ function wrong_runs(f: flow.Flow): string {
     }
     at = r.to;
   }
-  return if at == f.text.len() { "" } else { "the runs do not have all the text" };
+  if at == f.text.len() { "" } else { "the runs do not have all the text" }
 }
 
 // What is wrong with the blocks of `f`, or "". The blocks have the runs
 // in their order, and each length is a number.
 // Are the picture and the style of `b` in the lists of `f`?
 function placed(f: flow.Flow, b: flow.Block): bool {
-  return b.picture < f.pictures.len() && b.style >= 0 && b.style < f.styles.len();
+  b.picture < f.pictures.len() && b.style >= 0 && b.style < f.styles.len()
 }
 
 function wrong_blocks(f: flow.Flow): string {
@@ -544,7 +544,7 @@ function wrong_blocks(f: flow.Flow): string {
     }
     next = b.to;
   }
-  return if next == f.runs.len() && finite(f.below) { "" } else { "the blocks do not have all the runs" };
+  if next == f.runs.len() && finite(f.below) { "" } else { "the blocks do not have all the runs" }
 }
 
 // What is wrong with the flow `f`, or "".
@@ -566,7 +566,7 @@ function wrong(f: flow.Flow): string {
     }
   }
   let runs = wrong_runs(f);
-  return if runs != "" { runs } else { wrong_blocks(f) };
+  if runs != "" { runs } else { wrong_blocks(f) }
 }
 
 // What is wrong with the flow of the body `body` with the style sheet
@@ -575,7 +575,7 @@ function wrong_in(sheet: string, body: string, width: f64): string {
   let Some(f) = flow_of(sheet, body, width) else {
     return "no document";
   };
-  return wrong(f);
+  wrong(f)
 }
 
 function repeated(part: string, count: i32): string {
@@ -583,7 +583,7 @@ function repeated(part: string, count: i32): string {
   for _ in 0..count {
     out = out.append(part);
   }
-  return out.join("");
+  out.join("")
 }
 
 function test_hostile(): test.TestOutcome {
@@ -604,7 +604,7 @@ function test_hostile(): test.TestOutcome {
   let Some(styled) = flow_of("", "<p>" + many + "</p>", 400.0) else {
     return test.fail("no document");
   };
-  return all_of([
+  all_of([
     test.assert_eq(wrong(flow.flow(large, st.style(small), flow.options(400.0))), ""),
     test.assert_eq(wrong(flow.flow(small, st.style(large), flow.options(400.0))), ""),
     test.assert_eq(wrong_in(huge, body, 400.0), ""),
@@ -617,7 +617,7 @@ function test_hostile(): test.TestOutcome {
     test.assert_eq(wrong(styled), ""),
     test.assert_eq(styled.styles.len(), 3000),
     test.assert_eq(styled.runs.len(), 3000),
-  ]);
+  ])
 }
 
 const OPEN: string[] = ["<p>", "<div>", "<div class='a'>", "<div class='b'>", "<span>", "<span class='c'>", "<b>", "<li>", "<ul>", "<ol start='3'>", "<a href='x' id='i'>", "<pre>", "<blockquote class='b'>", "<table><tr><td>", "<h2 class='a'>", "<p class='c' lang='fr'>"];
@@ -662,7 +662,7 @@ function made(input: u8[]): (string, string) {
     body += CLOSE[open[open.len() - 1]];
     open = open.truncate(open.len() - 1);
   }
-  return (sheet, body);
+  (sheet, body)
 }
 
 // The flow of a document holds, and the width of the column changes
@@ -682,7 +682,7 @@ function check_flow(input: u8[]): test.TestOutcome {
   if f.text != narrow.text || f.runs.len() != narrow.runs.len() || f.blocks.len() != narrow.blocks.len() {
     return test.fail("the width changes the text for " + sheet + " and " + body);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -714,5 +714,5 @@ function main(): i32 {
     [12u8, 15u8, 32u8, 14u8, 35u8, 1u8, 30u8, 23u8, 1u8, 45u8, 5u8, 26u8, 255u8, 19u8, 17u8, 14u8, 18u8, 6u8, 7u8],
   ];
   r = r.fuzz("a flow holds for each document", seeds, fuzz.DEFAULT_ITERATIONS, check_flow);
-  return r.finish();
+  r.finish()
 }

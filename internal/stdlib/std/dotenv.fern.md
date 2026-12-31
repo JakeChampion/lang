@@ -67,7 +67,7 @@ import "std/string";
 ```fern
 <<3 function __de_is_space(c: i32): bool>>=
 function __de_is_space(c: i32): bool {
-  return c == 32 || c == 9 || c == 13;
+  c == 32 || c == 9 || c == 13
 }
 
 // The index of the "\n" that ends the line of `i`, or the length of `s`.
@@ -76,14 +76,14 @@ function __de_line_end(s: string, i: i32): i32 {
   while i < n && s[i] != 10 {
     i += 1;
   }
-  return i;
+  i
 }
 
 function __de_skip_space(s: string, a: i32, b: i32): i32 {
   while a < b && __de_is_space(s[a] as i32) {
     a += 1;
   }
-  return a;
+  a
 }
 
 function __de_trimmed(s: string, a: i32, b: i32): string {
@@ -91,7 +91,7 @@ function __de_trimmed(s: string, a: i32, b: i32): string {
   while b > a && __de_is_space(s[b - 1] as i32) {
     b -= 1;
   }
-  return slice_unchecked(s, a, b) + "";
+  slice_unchecked(s, a, b) + ""
 }
 
 // The index of the quote that closes a value, or -1. A backslash in a
@@ -107,7 +107,7 @@ function __de_close(s: string, i: i32, quote: u8): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 // The end of an unquoted value: the start of its comment, or `b`. A "#"
@@ -120,7 +120,7 @@ function __de_comment(s: string, a: i32, b: i32): i32 {
     }
     i += 1;
   }
-  return b;
+  b
 }
 
 function __de_unescape(s: string): string {
@@ -151,7 +151,7 @@ function __de_unescape(s: string): string {
       i += 1;
     }
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 // The value that starts at `a`, and the index of the line after it. `eol`
@@ -172,7 +172,7 @@ function __de_value(s: string, a: i32, eol: i32): (string, i32) {
       }
     }
   }
-  return (__de_trimmed(s, a, __de_comment(s, a, eol)), eol + 1);
+  (__de_trimmed(s, a, __de_comment(s, a, eol)), eol + 1)
 }
 ```
 
@@ -209,6 +209,6 @@ pub function parse(s: string): Map[string, string] {
     m = m.insert(key, val);
     i = next;
   }
-  return m;
+  m
 }
 ```

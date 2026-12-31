@@ -26,23 +26,23 @@ function two_reads(held: string, n: i32, m: i32): string {
   }
   let _ = r.close();
   let _ = remove_file(t.path);
-  return out;
+  out
 }
 
 function test_exact_then_rest(): test.TestOutcome {
-  return test.assert_eq(two_reads("abcdefgh", 3, 5), "[abc][defgh]");
+  test.assert_eq(two_reads("abcdefgh", 3, 5), "[abc][defgh]")
 }
 
 function test_end_of_input_gives_fewer(): test.TestOutcome {
-  return test.assert_eq(two_reads("abcdef", 4, 10), "[abcd][ef]");
+  test.assert_eq(two_reads("abcdef", 4, 10), "[abcd][ef]")
 }
 
 function test_after_the_end_is_empty(): test.TestOutcome {
-  return test.assert_eq(two_reads("ab", 2, 4), "[ab][]");
+  test.assert_eq(two_reads("ab", 2, 4), "[ab][]")
 }
 
 function test_zero_reads_nothing(): test.TestOutcome {
-  return test.assert_eq(two_reads("xy", 0, 2), "[][xy]");
+  test.assert_eq(two_reads("xy", 0, 2), "[][xy]")
 }
 
 function main(): i32 {
@@ -51,5 +51,5 @@ function main(): i32 {
   r = r.it("the end of the input gives fewer bytes", test_end_of_input_gives_fewer);
   r = r.it("a read after the end is empty", test_after_the_end_is_empty);
   r = r.it("n of 0 reads nothing", test_zero_reads_nothing);
-  return r.finish();
+  r.finish()
 }

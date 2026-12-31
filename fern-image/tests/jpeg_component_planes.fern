@@ -8,11 +8,11 @@ import "std/hex";
 import "core/cmp";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function number(data: [u8], at: i32): i32 {
-  return match binary.read_u32_be(data, at) { Ok(v) => v as i32, Err(_) => 0 };
+  match binary.read_u32_be(data, at) { Ok(v) => v as i32, Err(_) => 0 }
 }
 
 function table(ac: bool): header.HuffmanTable {
@@ -26,7 +26,7 @@ function table(ac: bool): header.HuffmanTable {
   for i in 0..16 {
     counts = counts.append(if i == 7 { symbols.len() as u8 } else { 0 });
   }
-  return header.HuffmanTable { counts: counts, symbols: symbols };
+  header.HuffmanTable { counts: counts, symbols: symbols }
 }
 
 function tables(): frame.ComponentTables {
@@ -38,22 +38,22 @@ function tables(): frame.ComponentTables {
     }
     q = q.append(header.QuantTable { values: values });
   }
-  return frame.ComponentTables { quantization: q, huffman: entropy.ScanTables { dc: [table(false), table(false)], ac: [table(true), table(true)] } };
+  frame.ComponentTables { quantization: q, huffman: entropy.ScanTables { dc: [table(false), table(false)], ac: [table(true), table(true)] } }
 }
 
 function entropy_name(error: entropy.EncodeError): string {
-  return match error { entropy.Shape => "Shape", entropy.Table => "Table", entropy.MissingSymbol => "MissingSymbol", entropy.Coefficient => "Coefficient", entropy.Limit => "Limit", entropy.Cancelled => "Cancelled" };
+  match error { entropy.Shape => "Shape", entropy.Table => "Table", entropy.MissingSymbol => "MissingSymbol", entropy.Coefficient => "Coefficient", entropy.Limit => "Limit", entropy.Cancelled => "Cancelled" }
 }
 
 function name(error: planes.WriteError): string {
-  return match error {
+  match error {
     planes.Shape => "Shape", planes.Cancelled => "Cancelled",
     planes.Order(e) => "Order." + e.to_debug(), planes.Block(e) => "Block." + e.to_debug(),
     planes.Transform(e) => "Transform." + e.to_debug(), planes.Quantization(e) => "Quantization." + e.to_debug(),
     planes.Frame(frame.Shape) => "Frame.Shape", planes.Frame(frame.Dimensions) => "Frame.Dimensions",
     planes.Frame(frame.Table) => "Frame.Table", planes.Frame(frame.Limit) => "Frame.Limit",
     planes.Frame(frame.Cancelled) => "Cancelled", planes.Frame(frame.Entropy(e)) => "Frame.Entropy." + entropy_name(e),
-  };
+  }
 }
 
 function emit(path: string): i32 {
@@ -105,7 +105,7 @@ function emit(path: string): i32 {
       print(path + " error " + name(e));
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -116,5 +116,5 @@ function main(): i32 {
       return result;
     }
   }
-  return 0;
+  0
 }

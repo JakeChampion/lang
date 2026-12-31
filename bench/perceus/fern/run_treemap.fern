@@ -12,5 +12,5 @@ function main(): i32 {
     t = treemap.bump(t);
   }
   print(f"{treemap.total(t)}");
-  return 0;
+  0
 }

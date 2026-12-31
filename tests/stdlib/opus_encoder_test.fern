@@ -19,25 +19,25 @@ const PACKETS: i32 = 20;
 const PERIOD: i32 = 5;
 
 function step(x: u32): u32 {
-  return x * 1664525u32 + 1013904223u32;
+  x * 1664525u32 + 1013904223u32
 }
 
 function choose(x: u32, count: i32): i32 {
-  return (x >> 16u32) as i32 % count;
+  (x >> 16u32) as i32 % count
 }
 
 struct Voice { noise: u32, clock: i32, phase: i32, y1: i32, y2: i32, z1: i32, z2: i32, past: i32[] }
 
 function voice(): Voice {
-  return Voice { noise: 1u32, clock: 0, phase: 0, y1: 0, y2: 0, z1: 0, z2: 0, past: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+  Voice { noise: 1u32, clock: 0, phase: 0, y1: 0, y2: 0, z1: 0, z2: 0, past: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
 }
 
 function noise(state: u32): i32 {
-  return (state >> 20u32) as i32 - 2048;
+  (state >> 20u32) as i32 - 2048
 }
 
 function limited(value: i32): i32 {
-  return if value > 30000 { 30000 } else if value < -30000 { -30000 } else { value };
+  if value > 30000 { 30000 } else if value < -30000 { -30000 } else { value }
 }
 
 // The next `count` samples of each channel.
@@ -70,11 +70,11 @@ function speak(own v: Voice, count: i32, channels: i32): (Voice, f32[]) {
     }
     v = Voice { noise: state, clock: v.clock + 1, phase: phase, y1: y, y2: v.y1, z1: z, z2: v.z1, past: v.past.with(at, value) };
   }
-  return (v, out);
+  (v, out)
 }
 
 function application(index: u32): opus.Application {
-  return if index == 0u32 { opus.Voice } else if index == 1u32 { opus.Audio } else { opus.LowDelay };
+  if index == 0u32 { opus.Voice } else if index == 1u32 { opus.Audio } else { opus.LowDelay }
 }
 
 // Encodes and decodes one stream. The text is empty when the packets are
@@ -131,7 +131,7 @@ function check_stream(row: [u32]): (string, i32[]) {
       return ("packets " + (k - PERIOD + 1).to_string() + " to " + k.to_string(), seen);
     }
   }
-  return ("", seen);
+  ("", seen)
 }
 
 function test_streams(): test.TestOutcome {
@@ -145,7 +145,7 @@ function test_streams(): test.TestOutcome {
       seen = seen.with(k, seen[k] + kinds[k]);
     }
   }
-  return test.assert_true(seen[0] > 20 && seen[1] > 20 && seen[2] > 20);
+  test.assert_true(seen[0] > 20 && seen[1] > 20 && seen[2] > 20)
 }
 
 // A lost packet comes back from the copy in the next packet.
@@ -196,7 +196,7 @@ function test_recovery(): test.TestOutcome {
     let (other, _) = broken.decode(out.packet);
     broken = other;
   }
-  return test.assert_true(level > 0.1f32 && error < 0.5f32 * level);
+  test.assert_true(level > 0.1f32 && error < 0.5f32 * level)
 }
 
 function test_limits(): test.TestOutcome {
@@ -226,7 +226,7 @@ function test_limits(): test.TestOutcome {
   };
   let (_, pcm) = speak(voice(), 120, 2);
   // 6 kbit/s has no space for data at 400 packets a second.
-  return match slow.encode(pcm, 120, 1276) { Ok(out) => test.assert_eq(out.packet.len(), 1), Err(_) => test.fail("empty packet") };
+  match slow.encode(pcm, 120, 1276) { Ok(out) => test.assert_eq(out.packet.len(), 1), Err(_) => test.fail("empty packet") }
 }
 
 function main(): i32 {
@@ -234,5 +234,5 @@ function main(): i32 {
   r = r.it("the packets of changing streams are those of libopus", test_streams);
   r = r.it("a lost packet comes back from its copy", test_recovery);
   r = r.it("the settings have limits", test_limits);
-  return r.finish();
+  r.finish()
 }

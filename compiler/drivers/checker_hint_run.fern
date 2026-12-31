@@ -9,5 +9,5 @@ function main(): i32 {
   for d in checker.ill_typed_hint(mod) {
     print(d.message);
   }
-  return 0;
+  0
 }

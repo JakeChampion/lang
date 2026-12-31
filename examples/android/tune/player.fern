@@ -96,7 +96,7 @@ pub struct Incoming { track: i32, voice: Option[engine.Voice], pending: i32[], g
 
 // A player with the state `model` and no deck.
 pub function wrap(own model: tune.Model): Player {
-  return Player { model: model, deck: None, incoming: None };
+  Player { model: model, deck: None, incoming: None }
 }
 
 // A file of a track that the player opened, with what it shows for it.
@@ -117,7 +117,7 @@ function opened(dev: Device, m: tune.Model, i: i32): Option[Opened] {
     art = dev.decode(picture, ART, ART);
   }
   let told = tags.read(deck.bytes);
-  return Some(Opened { deck: deck, art: art, lyrics: lyrics(dev, path, told.lyrics), gain: tune.Gain { track: told.gain, album: told.album_gain } });
+  Some(Opened { deck: deck, art: art, lyrics: lyrics(dev, path, told.lyrics), gain: tune.Gain { track: told.gain, album: told.album_gain } })
 }
 
 // The file of the track `i` with the tags of the draft of `m`, written. It
@@ -132,7 +132,7 @@ function wrote_tags(dev: Device, m: tune.Model, i: i32): bool {
   let Some(out) = tags.retagged(dev.read(path), tags.Tags { ...tags.none(), title: t.title, artist: t.artist, album: t.album, album_artist: t.by, track: t.number, year: t.year, genre: t.genre }) else {
     return false;
   };
-  return dev.write_bytes(path, out);
+  dev.write_bytes(path, out)
 }
 
 // The lyrics of the track at `path`: those of the LRC file with its name,
@@ -149,7 +149,7 @@ function lyrics(dev: Device, path: string, words: string): tune.Line[] {
       return library.lrc(text);
     }
   }
-  return library.lrc(words);
+  library.lrc(words)
 }
 
 // The player with the track `i` open. With `follow`, the track goes on in
@@ -174,7 +174,7 @@ function loaded(dev: Device, own m: tune.Model, i: i32, follow: bool): Player {
     dev.start(sound);
   }
   let length = deck.duration_ms();
-  return Player { model: tune.Model { ...m, sound: sound, pending: [], at_ms: 0i64, length_ms: length, art: art, lyrics: words, gain: gain }, deck: Some(engine.voice(deck)), incoming: None };
+  Player { model: tune.Model { ...m, sound: sound, pending: [], at_ms: 0i64, length_ms: length, art: art, lyrics: words, gain: gain }, deck: Some(engine.voice(deck)), incoming: None }
 }
 
 // The player on the track `i` that follows the one that ended. The track
@@ -192,7 +192,7 @@ function followed(dev: Device, own m: tune.Model, own incoming: Option[Incoming]
     return loaded(dev, m, i, true);
   }
   let at = v.deck.position_ms();
-  return Player { model: tune.Model { ...m, pending: pending, at_ms: at, length_ms: length_ms, art: art, lyrics: words, gain: gain }, deck: Some(v), incoming: None };
+  Player { model: tune.Model { ...m, pending: pending, at_ms: at, length_ms: length_ms, art: art, lyrics: words, gain: gain }, deck: Some(v), incoming: None }
 }
 
 function sought(dev: Device, own m: tune.Model, own deck: Option[engine.Voice], part: f64): Player {
@@ -206,7 +206,7 @@ function sought(dev: Device, own m: tune.Model, own deck: Option[engine.Voice], 
   }
   let moved = d.seek(part);
   let at = moved.deck.position_ms();
-  return Player { model: tune.Model { ...m, pending: [], at_ms: at, told: "" }, deck: Some(moved), incoming: None };
+  Player { model: tune.Model { ...m, pending: [], at_ms: at, told: "" }, deck: Some(moved), incoming: None }
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -294,7 +294,7 @@ function folder_picture(dev: Device, m: tune.Model, path: string): u8[] {
       return dev.read(p);
     }
   }
-  return [];
+  []
 }
 
 // The name that the device keeps the picture of the album of the key
@@ -310,7 +310,7 @@ function cover_name(key: string): string {
     let d = (h >> (60 - 4 * k) as i64 & 15i64) as i32;
     out += digits.drop(d).take(1);
   }
-  return out;
+  out
 }
 
 // The bytes of a picture that the device keeps: the width and the height
@@ -324,12 +324,12 @@ function cover_bytes(image: Option[draw.Image]): u8[] {
   for b in img.pixels {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 // A width and a height that a picture of a row can have.
 function sized(w: i32, h: i32): bool {
-  return w > 0 && h > 0 && w <= 4096 && h <= 4096;
+  w > 0 && h > 0 && w <= 4096 && h <= 4096
 }
 
 // The picture of bytes of `cover_bytes`: None for bytes that are not one,
@@ -350,7 +350,7 @@ function cover_image(bytes: u8[]): Option[Option[draw.Image]] {
   for i in 8..bytes.len() {
     pixels = pixels.append(bytes[i]);
   }
-  return Some(Some(draw.Image { width: w, height: h, pixels: pixels }));
+  Some(Some(draw.Image { width: w, height: h, pixels: pixels }))
 }
 
 // The picture of the album of the file `path`, from that file or from an
@@ -363,7 +363,7 @@ function cover_from(dev: Device, m: tune.Model, path: string): Option[draw.Image
   if bytes.len() == 0 {
     return None;
   }
-  return dev.decode(bytes, THUMB, THUMB);
+  dev.decode(bytes, THUMB, THUMB)
 }
 
 // The player with the picture of the album of the first path of `wanted`.
@@ -391,7 +391,7 @@ function covered(dev: Device, own m: tune.Model): tune.Model {
   }
   let image = cover_from(dev, next, path);
   dev.put(name, cover_bytes(image));
-  return tune.with_cover(next, key, image);
+  tune.with_cover(next, key, image)
 }
 
 // Reads the next path of the library. A file of sound is a track, and its
@@ -417,7 +417,7 @@ function scanned(dev: Device, own m: tune.Model): tune.Model {
   if library.other_file(path) || path.len() > 1024 || !dev.is_dir(path) {
     return next;
   }
-  return listed(dev, next, path);
+  listed(dev, next, path)
 }
 
 // Writes the playlist `name` as an M3U file in the folder of the library,
@@ -437,7 +437,7 @@ function exported(dev: Device, m: tune.Model, name: string): string {
       return "Tune wrote " + path;
     }
   }
-  return "Tune cannot write " + name + ".m3u";
+  "Tune cannot write " + name + ".m3u"
 }
 
 // The player with the playlist of the M3U file `name` of the directory
@@ -451,7 +451,7 @@ function imported(dev: Device, own m: tune.Model, dir: string, name: string): tu
   let Ok(text) = utf8.from_bytes(dev.read(dir + "/" + name)) else {
     return m;
   };
-  return tune.update(m, tune.Imported(stem, library.m3u_paths(dir, text)));
+  tune.update(m, tune.Imported(stem, library.m3u_paths(dir, text)))
 }
 
 // The player with the entries of the directory `path` in its scan. An
@@ -475,7 +475,7 @@ function listed(dev: Device, own m: tune.Model, path: string): tune.Model {
   for name in lists {
     state = imported(dev, state, path, name);
   }
-  return state;
+  state
 }
 
 // The milliseconds of one step that the scan can use.
@@ -505,7 +505,7 @@ function scanned_until(dev: Device, own m: tune.Model, until: i64): tune.Model {
     dev.save(library.to_text(whole.tracks));
     return tune.Model { ...whole, dirty: false };
   }
-  return whole;
+  whole
 }
 
 // Gets the pictures of albums until the time `until`, in ns: one or more.
@@ -514,7 +514,7 @@ function covered_until(dev: Device, own m: tune.Model, until: i64): tune.Model {
   while state.wanted.len() > 0 && dev.now() < until {
     state = covered(dev, state);
   }
-  return state;
+  state
 }
 
 // The samples of `all` from the sample `from`.
@@ -526,7 +526,7 @@ pub function rest(all: i32[], from: i32): i32[] {
   for i in from..all.len() {
     out = out.append(all[i]);
   }
-  return out;
+  out
 }
 
 // The deck after it gave parts until `ready` has `enough` samples or the
@@ -547,7 +547,7 @@ pub function filled(own deck: engine.Voice, ready: i32[], enough: i32, speed: f6
       }
     }
   }
-  return (d, out);
+  (d, out)
 }
 
 // The samples `a` of the end of a track and `b` of the start of the next
@@ -566,7 +566,7 @@ pub function crossed(a: [i32], b: [i32], t0: f64, t1: f64, channels: i32): i32[]
     let theirs = if k < b.len() { b[k] as f64 * angle.sin() } else { 0.0 };
     out = out.append(((mine + theirs).round() as i32).max(-32768).min(32767));
   }
-  return out;
+  out
 }
 
 // The part of the fade at `left_ms` before the end of a track, for a fade
@@ -575,7 +575,7 @@ pub function fade_part(left_ms: i64, fade_ms: i64): f64 {
   if fade_ms <= 0i64 {
     return 0.0;
   }
-  return (1.0 - left_ms as f64 / (fade_ms as f64)).max(0.0).min(1.0);
+  (1.0 - left_ms as f64 / (fade_ms as f64)).max(0.0).min(1.0)
 }
 
 // The next track opened to fade in, when the track that plays is in its
@@ -597,7 +597,7 @@ function fading_in(dev: Device, m: tune.Model, left_ms: i64, fade_ms: i64, own i
   if deck.rate != m.sound.rate || deck.channels != m.sound.channels {
     return Some(Incoming { track: next, voice: none, pending: [], gain: gain, art: art, lyrics: words, length_ms: length });
   }
-  return Some(Incoming { track: next, voice: Some(engine.voice(deck)), pending: [], gain: gain, art: art, lyrics: words, length_ms: length });
+  Some(Incoming { track: next, voice: Some(engine.voice(deck)), pending: [], gain: gain, art: art, lyrics: words, length_ms: length })
 }
 
 // The samples `ready` of the end of the track that plays, with the next
@@ -613,7 +613,7 @@ function mixed(own inc: Incoming, ready: i32[], from: i32, t0: f64, t1: f64, m: 
   let (moved, theirs) = filled(v, pending, n, m.speed as f64 / 100.0, m.pitch, tune.leveled(m, gain));
   let take = n.min(theirs.len());
   let out = array.slice(ready, 0, from).concat(crossed(array.slice(ready, from, ready.len()), array.slice(theirs, 0, take), t0, t1, m.sound.channels));
-  return (Incoming { track: track, voice: Some(moved), pending: array.slice(theirs, take, theirs.len()), gain: gain, art: art, lyrics: words, length_ms: length_ms }, out);
+  (Incoming { track: track, voice: Some(moved), pending: array.slice(theirs, take, theirs.len()), gain: gain, art: art, lyrics: words, length_ms: length_ms }, out)
 }
 
 // The samples `ready`, with the next track faded in over its new samples
@@ -626,7 +626,7 @@ function faded(own incoming: Option[Incoming], ready: i32[], fresh: i32, t0: f64
     return (Some(inc), ready);
   }
   let (next, out) = mixed(inc, ready, fresh, t0, t1, m);
-  return (Some(next), out);
+  (Some(next), out)
 }
 
 // The equalizer `filters` for the sound `sound` with the gains `tone`. A
@@ -644,7 +644,7 @@ pub function tuned(filters: eq.Equalizer, sound: tune.Sound, tone: i32[]): eq.Eq
   if same {
     return filters;
   }
-  return filters.retuned(bands);
+  filters.retuned(bands)
 }
 
 // The samples `ready` with those from `from` on through the equalizer.
@@ -653,7 +653,7 @@ pub function equalized(filters: eq.Equalizer, own ready: i32[], from: i32): (eq.
     return (filters, ready);
   }
   let (after, done) = filters.run(array.slice(ready, from, ready.len()));
-  return (after, array.slice(ready, 0, from).concat(done));
+  (after, array.slice(ready, 0, from).concat(done))
 }
 
 // While a track plays: reads the file until the player has enough samples
@@ -696,7 +696,7 @@ function pumped(dev: Device, own m: tune.Model, own deck: Option[engine.Voice], 
   if ended {
     return Player { model: tune.update(after, tune.Finished), deck: Some(d), incoming: inc };
   }
-  return Player { model: after, deck: Some(d), incoming: inc };
+  Player { model: after, deck: Some(d), incoming: inc }
 }
 
 // The player after it read paths of the library until the time `until`,
@@ -709,7 +709,7 @@ function settled(dev: Device, own p: Player, until: i64): Player {
   } else if m.wanted.len() > 0 {
     m = covered_until(dev, m, until);
   }
-  return pumped(dev, m, deck, incoming);
+  pumped(dev, m, deck, incoming)
 }
 
 // The state after the player gave back the sound, the locks that keep the
@@ -721,7 +721,7 @@ pub function closed(dev: Device, own m: tune.Model): tune.Model {
     dev.sleep(m.awake);
   }
   dev.quit(tune.now_title(m));
-  return tune.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } } };
+  tune.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } } }
 }
 
 // The player after the device did each thing that the state wants.
@@ -732,7 +732,7 @@ function turn(dev: Device, own p: Player, until: i64): Player {
   for want in wants {
     state = done(dev, state, want);
   }
-  return settled(dev, state, until);
+  settled(dev, state, until)
 }
 
 // The player after the device did what the state wants. A thing that the
@@ -745,7 +745,7 @@ function run(dev: Device, own p: Player): Player {
     state = turn(dev, state, until);
     turns += 1;
   }
-  return state;
+  state
 }
 
 // Tells Android the track and the state of the player when one of them is
@@ -764,7 +764,7 @@ function shown(dev: Device, own m: tune.Model): tune.Model {
     dev.sleep(awake);
     awake = tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } };
   }
-  return tune.Model { ...m, told: key, awake: awake };
+  tune.Model { ...m, told: key, awake: awake }
 }
 
 // The player after the message `msg`: `tune.update` gives the next state,
@@ -772,7 +772,7 @@ function shown(dev: Device, own m: tune.Model): tune.Model {
 function stepped(dev: Device, own p: Player, msg: tune.Msg): own Player {
   let Player { model, deck, incoming } = p;
   let Player { model: after, deck: held, incoming: next } = run(dev, Player { model: tune.update(model, msg), deck: deck, incoming: incoming });
-  return Player { model: shown(dev, after), deck: held, incoming: next };
+  Player { model: shown(dev, after), deck: held, incoming: next }
 }
 
 // The player after `msg`. At a Resume, the activity can have a new intent,
@@ -788,9 +788,9 @@ function step(dev: Device, own p: Player, msg: tune.Msg): own Player {
       out = stepped(dev, out, m);
     }
   }
-  return out;
+  out
 }
 
 pub function program(dev: Device): ui.Program[Player, tune.Msg] {
-  return ui.program((p: Player, s: ui.Screen): ui.El[tune.Msg] => tune.view(p.model, s), (own p: Player, msg: tune.Msg): own Player => step(dev, p, msg)).with_tick((p: Player): i32 => tune.beat(p.model), tune.Beat).with_back((p: Player): Option[tune.Msg] => tune.back(p.model)).with_theme_of((p: Player, dark: bool): ui.Theme => tune.theme(p.model, dark)).with_close((own p: Player): own Player => wrap(closed(dev, p.model)));
+  ui.program((p: Player, s: ui.Screen): ui.El[tune.Msg] => tune.view(p.model, s), (own p: Player, msg: tune.Msg): own Player => step(dev, p, msg)).with_tick((p: Player): i32 => tune.beat(p.model), tune.Beat).with_back((p: Player): Option[tune.Msg] => tune.back(p.model)).with_theme_of((p: Player, dark: bool): ui.Theme => tune.theme(p.model, dark)).with_close((own p: Player): own Player => wrap(closed(dev, p.model)))
 }

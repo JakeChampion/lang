@@ -11,12 +11,12 @@ function font(): truetype.Font {
   if let Some(f) = truetype.parse(image_vectors.font()) {
     return f;
   }
-  return truetype.Font { data: [], maps: -1, cmap: 0, cmap_format: 0, loca: 0, glyf: 0, hmtx: 0, hmetrics: 1, glyphs: 0, long_loca: false, units_per_em: 1000, ascender: 0, descender: 0, line_gap: 0, em_top: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: truetype.Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [], top: -1 }, classes: [], mapped: [], slant: 0.0 };
+  truetype.Font { data: [], maps: -1, cmap: 0, cmap_format: 0, loca: 0, glyf: 0, hmtx: 0, hmetrics: 1, glyphs: 0, long_loca: false, units_per_em: 1000, ascender: 0, descender: 0, line_gap: 0, em_top: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, vmtx: -1, vmetrics: 0, vorg: -1, vvar: -1, post: -1, post_end: -1, coords: [], cff: truetype.Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [], top: -1 }, classes: [], mapped: [], slant: 0.0 }
 }
 
 function test_metrics(): test.TestOutcome {
   let f = font();
-  return test.assert_eq(f.units_per_em.to_string() + " " + f.ascender.to_string() + " " + f.descender.to_string(), "1000 800 -200");
+  test.assert_eq(f.units_per_em.to_string() + " " + f.ascender.to_string() + " " + f.descender.to_string(), "1000 800 -200")
 }
 
 // The em box of the font when its table `OS/2` has the heights `up` and
@@ -34,21 +34,21 @@ function em_top_with(up: i32, down: i32): i32 {
   let Some(f) = truetype.parse(data) else {
     return -1;
   };
-  return f.em_top;
+  f.em_top
 }
 
 // The heights of `OS/2` give the em box, at one em from its top to its
 // bottom. With no height there, those of `hhea` give it.
 function test_em_box(): test.TestOutcome {
   let got = [em_top_with(880, 120), em_top_with(900, 600), em_top_with(0, 0)];
-  return test.assert_eq(got.map((v: i32): string => v.to_string()).join(" "), "880 600 800");
+  test.assert_eq(got.map((v: i32): string => v.to_string()).join(" "), "880 600 800")
 }
 
 function test_glyphs_and_advances(): test.TestOutcome {
   let f = font();
   let a = f.glyph(65);
   let got = a.to_string() + " " + f.glyph(86).to_string() + " " + f.glyph(193).to_string() + " " + f.glyph(66).to_string() + " " + f.advance(a).to_string() + " " + f.advance(f.glyph(193)).to_string();
-  return test.assert_eq(got, "1 2 4 0 600 850");
+  test.assert_eq(got, "1 2 4 0 600 850")
 }
 
 // The square "A" at a slant of 0.25: its top moves 125 units to the right,
@@ -61,14 +61,14 @@ function test_slanted(): test.TestOutcome {
   let box = g.extents(a).unwrap_or(truetype.Extents { x_bearing: 0, y_bearing: 0, width: 0, height: 0 });
   let top = leaning.coverage[5].to_string() + " " + leaning.coverage[30].to_string();
   let got = [(leaning.width - plain.width).to_string(), (leaning.height - plain.height).to_string(), box.width.to_string(), g.advance(a).to_string(), top];
-  return test.assert_eq(got.join(" "), "13 0 625 600 0 255");
+  test.assert_eq(got.join(" "), "13 0 625 600 0 255")
 }
 
 function test_kerning(): test.TestOutcome {
   let f = font();
   let a = f.glyph(65);
   let v = f.glyph(86);
-  return test.assert_eq(f.kerning(a, v).to_string() + " " + f.kerning(v, a).to_string(), "-120 0");
+  test.assert_eq(f.kerning(a, v).to_string() + " " + f.kerning(v, a).to_string(), "-120 0")
 }
 
 function test_square(): test.TestOutcome {
@@ -79,14 +79,14 @@ function test_square(): test.TestOutcome {
   for c in b.coverage {
     total = total + c as i32;
   }
-  return test.assert_eq(b.left.to_string() + " " + (b.top + b.height).to_string() + " " + inside.to_string() + " " + (total / 255).to_string(), "0 1 255 2500");
+  test.assert_eq(b.left.to_string() + " " + (b.top + b.height).to_string() + " " + inside.to_string() + " " + (total / 255).to_string(), "0 1 255 2500")
 }
 
 function test_half_pixel_edge(): test.TestOutcome {
   // Half a pixel to the right, the first column of the square is half
   // covered.
   let b = font().render(1, 100.0, 0.5);
-  return test.assert_eq(b.coverage[b.height / 2 * b.width], 128 as u8);
+  test.assert_eq(b.coverage[b.height / 2 * b.width], 128 as u8)
 }
 
 function test_curve(): test.TestOutcome {
@@ -100,7 +100,7 @@ function test_curve(): test.TestOutcome {
   }
   let area = total / 255;
   // Curves become lines, which cut inside the curve a little.
-  return test.assert_eq(area >= 8290 && area <= 8376, true);
+  test.assert_eq(area >= 8290 && area <= 8376, true)
 }
 
 // The curve of "O" starts at the left side of its bitmap and goes up. In
@@ -113,7 +113,7 @@ function test_left_edge(): test.TestOutcome {
     let b = f.render(3, px, 0.0);
     got += b.coverage[(b.height - 2) * b.width].to_string() + " ";
   }
-  return test.assert_eq(got, "251 252 252 253 ");
+  test.assert_eq(got, "251 252 252 253 ")
 }
 
 // The verbs of `p` as letters, and each coordinate as a whole number.
@@ -126,7 +126,7 @@ function shape_of(p: vector.Path): string {
   for n in p.points {
     out += " " + (n.round() as i32).to_string();
   }
-  return out;
+  out
 }
 
 // The largest difference between the bitmap of glyph `g` and the fill of
@@ -148,7 +148,7 @@ function path_difference(f: truetype.Font, g: i32, px: f64): i32 {
       most = most.max((filled - b.coverage[y * b.width + x] as i32).abs());
     }
   }
-  return most;
+  most
 }
 
 // The path of a glyph has its contours in font units with y up. A quarter
@@ -159,7 +159,7 @@ function test_path(): test.TestOutcome {
   let got = [shape_of(f.path(1)), shape_of(f.path(3)), shape_of(f.path(f.glyph(193))), shape_of(f.slanted(0.25).path(1))];
   // A glyph that the font does not have.
   let none = shape_of(f.path(-1)) + shape_of(f.path(9999));
-  return test.assert_eq(got.join(" | ") + " | " + none, "MLLLZ 0 0 0 500 500 500 500 0 | MQLZ 0 0 0 1000 1000 1000 1000 0 | MLLLZ 250 0 250 500 750 500 750 0 | MLLLZ 0 0 125 500 625 500 500 0 | ");
+  test.assert_eq(got.join(" | ") + " | " + none, "MLLLZ 0 0 0 500 500 500 500 0 | MQLZ 0 0 0 1000 1000 1000 1000 0 | MLLLZ 250 0 250 500 750 500 750 0 | MLLLZ 0 0 125 500 625 500 500 0 | ")
 }
 
 // The fill of the path of a glyph is the bitmap of the glyph. For a glyph
@@ -172,13 +172,13 @@ function test_path_fill(): test.TestOutcome {
     lines += path_difference(f, g, 100.0).to_string() + " " + path_difference(f, g, 13.7).to_string() + " ";
   }
   let curve = path_difference(f, 3, 100.0).max(path_difference(f, 3, 13.7));
-  return test.assert_eq(lines + (curve >= 0 && curve <= 20).to_string(), "0 0 0 0 0 0 true");
+  test.assert_eq(lines + (curve >= 0 && curve <= 20).to_string(), "0 0 0 0 0 0 true")
 }
 
 function test_composite(): test.TestOutcome {
   let f = font();
   let b = f.render(f.glyph(193), 100.0, 0.0);
-  return test.assert_eq(b.left.to_string() + " " + b.width.to_string(), "25 51");
+  test.assert_eq(b.left.to_string() + " " + b.width.to_string(), "25 51")
 }
 
 // The offset of the table `tag` of the font `b`.
@@ -190,7 +190,7 @@ function table_at(b: u8[], tag: string): i32 {
       return b[r + 10] as i32 << 8 | b[r + 11] as i32;
     }
   }
-  return -1;
+  -1
 }
 
 // A feature list that gives a count of 65535 has records beyond the font.
@@ -206,7 +206,7 @@ function test_feature_list_beyond_the_font(): test.TestOutcome {
   let Some(f) = truetype.parse(data) else {
     return test.fail("parse refused the font");
   };
-  return test.assert_eq(f.kerning(f.glyph(65), f.glyph(86)), -120);
+  test.assert_eq(f.kerning(f.glyph(65), f.glyph(86)), -120)
 }
 
 // A font with 1 unit to the em has a glyph of 6000 by 6000 pixels at 12
@@ -222,7 +222,7 @@ function test_bitmap_above_the_limit(): test.TestOutcome {
   let a = f.glyph(65);
   let huge = f.render(a, 12.0, 0.0);
   let small = f.render(a, 0.01, 0.0);
-  return test.assert_eq(huge.coverage.len().to_string() + " " + huge.width.to_string() + " " + (small.width > 0 && small.coverage.len() == small.width * small.height).to_string(), "0 0 true");
+  test.assert_eq(huge.coverage.len().to_string() + " " + huge.width.to_string() + " " + (small.width > 0 && small.coverage.len() == small.width * small.height).to_string(), "0 0 true")
 }
 
 // Shorten the square's loca entry while leaving all following bytes intact.
@@ -241,33 +241,33 @@ function test_simple_outline_stays_inside_glyph(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_not_a_font(): test.TestOutcome {
-  return test.assert_eq(truetype.parse([0 as u8, 1 as u8, 0 as u8]).is_none(), true);
+  test.assert_eq(truetype.parse([0 as u8, 1 as u8, 0 as u8]).is_none(), true)
 }
 
 function be16(own b: u8[], v: i32): u8[] {
-  return b.append((v >> 8 & 255) as u8).append((v & 255) as u8);
+  b.append((v >> 8 & 255) as u8).append((v & 255) as u8)
 }
 
 function cat(own b: u8[], x: [u8]): u8[] {
   for v in x {
     b = b.append(v);
   }
-  return b;
+  b
 }
 
 function zeros(own b: u8[], n: i32): u8[] {
   for i in 0..n {
     b = b.append(0u8);
   }
-  return b;
+  b
 }
 
 function be32(own b: u8[], v: i32): u8[] {
-  return be16(be16(b, v >> 16 & 65535), v & 65535);
+  be16(be16(b, v >> 16 & 65535), v & 65535)
 }
 
 // A font of `glyphs` glyphs with the seven tables that parse needs, and a
@@ -277,7 +277,7 @@ function hostile_font(upem: i32, glyphs: i32, loca: u8[], glyf: u8[], gpos: u8[]
   if gpos.len() == 0 {
     return font_of_tables(upem, glyphs, loca, glyf, [], [], cmap);
   }
-  return font_of_tables(upem, glyphs, loca, glyf, ["GPOS"], [gpos], cmap);
+  font_of_tables(upem, glyphs, loca, glyf, ["GPOS"], [gpos], cmap)
 }
 
 // A font of `glyphs` glyphs with the tables that parse needs and the tables
@@ -306,7 +306,7 @@ function font_of_tables(upem: i32, glyphs: i32, loca: u8[], glyf: u8[], tags: st
   for i in 0..n {
     out = cat(out, bodies[i]);
   }
-  return out;
+  out
 }
 
 // One glyph: a triangle with the corners (0,0), (side,0) and (0,side).
@@ -314,7 +314,7 @@ function triangle(side: i32): u8[] {
   let g = be16(be16(zeros(be16([], 1), 8), 2), 0);
   g = cat(g, [1u8, 1u8, 1u8]);
   g = be16(be16(be16(g, 0), side), 65536 - side);
-  return be16(be16(be16(g, 0), 0), side).append(0u8);
+  be16(be16(be16(g, 0), 0), side).append(0u8)
 }
 
 function size_of(data: u8[]): string {
@@ -322,7 +322,7 @@ function size_of(data: u8[]): string {
     let b = f.render(0, 16.0, 0.0);
     return b.width.to_string() + "x" + b.height.to_string();
   }
-  return "not a font";
+  "not a font"
 }
 
 // The feature list of the GPOS table says that it has one feature, and the
@@ -331,7 +331,7 @@ function test_feature_list_past_the_end(): test.TestOutcome {
   let glyf = triangle(100);
   let loca = be16(be16([], 0), glyf.len() / 2);
   let gpos: u8[] = [0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 10u8, 0u8, 0u8, 0u8, 1u8];
-  return test.assert_eq(size_of(hostile_font(1000, 1, loca, glyf, gpos)), "3x3");
+  test.assert_eq(size_of(hostile_font(1000, 1, loca, glyf, gpos)), "3x3")
 }
 
 // A GSUB table with two liga features. Its default language system lists
@@ -356,7 +356,7 @@ function test_repeated_feature(): test.TestOutcome {
   for li in f.feature_lookups("latn", "liga") {
     names = names.append(li.to_string());
   }
-  return test.assert_eq(names.len().to_string() + ": " + names[0] + " " + names[names.len() - 1], "2: 1 3");
+  test.assert_eq(names.len().to_string() + ": " + names[0] + " " + names[names.len() - 1], "2: 1 3")
 }
 
 // A glyph of 32767 units in a font of 16 units to the em is 32768 pixels
@@ -364,7 +364,7 @@ function test_repeated_feature(): test.TestOutcome {
 function test_bitmap_limit(): test.TestOutcome {
   let glyf = triangle(32767);
   let loca = be16(be16([], 0), glyf.len() / 2);
-  return test.assert_eq(size_of(hostile_font(16, 1, loca, glyf, [])), "0x0");
+  test.assert_eq(size_of(hostile_font(16, 1, loca, glyf, [])), "0x0")
 }
 
 // Glyphs 0 to 7 are composite glyphs of 9 parts, and each part is the next
@@ -383,7 +383,7 @@ function test_composite_fan_out(): test.TestOutcome {
   loca = be16(loca, glyf.len() / 2);
   glyf = cat(glyf, triangle(100));
   loca = be16(loca, glyf.len() / 2);
-  return test.assert_eq(size_of(hostile_font(1000, 9, loca, glyf, [])), "3x3");
+  test.assert_eq(size_of(hostile_font(1000, 9, loca, glyf, [])), "3x3")
 }
 
 // The last points of the contours go 65535, 0, 65535, 0. Each contour would
@@ -398,7 +398,7 @@ function test_contour_ends_fall(): test.TestOutcome {
     g = g.append(0x39u8).append(255u8);
   }
   let loca = be16(be16([], 0), g.len() / 2);
-  return test.assert_eq(size_of(hostile_font(1000, 1, loca, g, [])), "0x0");
+  test.assert_eq(size_of(hostile_font(1000, 1, loca, g, [])), "0x0")
 }
 
 // A cmap subtable of format 12 that maps "A" to glyph 7. Its count of groups
@@ -414,7 +414,7 @@ function test_group_count_past_the_font(): test.TestOutcome {
   let Some(f) = truetype.parse(font_of_tables(1000, 1, loca, glyf, [], [], cmap)) else {
     return test.fail("parse refused the font");
   };
-  return test.assert_eq(f.glyph(65).to_string() + " " + f.glyph(66).to_string() + " " + f.glyph(0x10ffff).to_string(), "7 0 0");
+  test.assert_eq(f.glyph(65).to_string() + " " + f.glyph(66).to_string() + " " + f.glyph(0x10ffff).to_string(), "7 0 0")
 }
 
 // A font with one cmap subtable: `sub`, of format 4, or of format 12 when
@@ -423,7 +423,7 @@ function font_of_cmap(wide: bool, sub: u8[]): Option[truetype.Font] {
   let glyf = triangle(100);
   let loca = be16(be16([], 0), glyf.len() / 2);
   let cmap = cat(be32(be16(be16(be16(be16([], 0), 1), 3), if wide { 10 } else { 1 }), 12), sub);
-  return truetype.parse(font_of_tables(1000, 1, loca, glyf, [], [], cmap));
+  truetype.parse(font_of_tables(1000, 1, loca, glyf, [], [], cmap))
 }
 
 // A cmap subtable of format 4. A segment is four values: its first code
@@ -442,7 +442,7 @@ function segments(segs: i32[], ids: i32[]): u8[] {
   for id in ids {
     out = be16(out, id);
   }
-  return out;
+  out
 }
 
 // A cmap subtable of format 12. A group is three values: its first code
@@ -452,7 +452,7 @@ function groups(gs: i32[]): u8[] {
   for g in gs {
     out = be32(out, g);
   }
-  return out;
+  out
 }
 
 // The count of the code points from `from` up to `to` for which the
@@ -467,7 +467,7 @@ function table_report(font: Option[truetype.Font], from: i32, to: i32): string {
   for cp in from..to {
     differ += if t.glyph(cp) == f.glyph(cp) { 0 } else { 1 };
   }
-  return differ.to_string() + " " + t.mapped.len().to_string();
+  differ.to_string() + " " + t.mapped.len().to_string()
 }
 
 function glyphs_of(font: Option[truetype.Font], cps: i32[]): string {
@@ -479,7 +479,7 @@ function glyphs_of(font: Option[truetype.Font], cps: i32[]): string {
   for cp in cps {
     out = out.append(t.glyph(cp).to_string());
   }
-  return out.join(",");
+  out.join(",")
 }
 
 // The segments give "A" to "F" by a delta, and three code points from the
@@ -488,7 +488,7 @@ function glyphs_of(font: Option[truetype.Font], cps: i32[]): string {
 function test_character_table_of_segments(): test.TestOutcome {
   let sub = segments([65, 70, 65476, 0, 100, 102, 1, 4, 65535, 65535, 1, 0], [9, 0, 11]);
   let got = table_report(font_of_cmap(false, sub), 0, 300) + " " + table_report(font_of_cmap(false, sub), 65000, 66000) + " " + glyphs_of(font_of_cmap(false, sub), [64, 65, 70, 71, 100, 101, 102, 65535, 65536]);
-  return test.assert_eq(got, "0 65536 0 65536 0,5,10,0,10,0,12,0,0");
+  test.assert_eq(got, "0 65536 0 65536 0,5,10,0,10,0,12,0,0")
 }
 
 // The table ends after the last code point of the Basic Multilingual Plane
@@ -497,7 +497,7 @@ function test_character_table_of_groups(): test.TestOutcome {
   let sub = groups([65, 70, 5, 12288, 12290, 30, 128512, 128513, 20]);
   let got = table_report(font_of_cmap(true, sub), 0, 300) + " " + table_report(font_of_cmap(true, sub), 12000, 13000) + " " + table_report(font_of_cmap(true, sub), 128500, 128520);
   let far = groups([65, 70, 5, 128512, 128513, 20]);
-  return test.assert_eq(got + " " + table_report(font_of_cmap(true, far), 0, 300) + " " + glyphs_of(font_of_cmap(true, sub), [65, 70, 12290, 12291, 128513]), "0 12291 0 12291 0 12291 0 71 5,10,32,0,21");
+  test.assert_eq(got + " " + table_report(font_of_cmap(true, far), 0, 300) + " " + glyphs_of(font_of_cmap(true, sub), [65, 70, 12290, 12291, 128513]), "0 12291 0 12291 0 12291 0 71 5,10,32,0,21")
 }
 
 // A character map that the search can read in two ways gives no table:
@@ -510,7 +510,7 @@ function test_character_table_refuses(): test.TestOutcome {
   let large = groups([65, 70, 65534]);
   let negative = groups([65, 70, -2147483648]);
   let got = [table_report(font_of_cmap(false, unordered), 0, 300), table_report(font_of_cmap(true, overlap), 0, 300), table_report(font_of_cmap(true, large), 0, 300), table_report(font_of_cmap(true, negative), 0, 300)];
-  return test.assert_eq(got.join(" ") + " " + glyphs_of(font_of_cmap(true, large), [65, 70]), "0 0 0 0 0 0 0 0 65534,65539");
+  test.assert_eq(got.join(" ") + " " + glyphs_of(font_of_cmap(true, large), [65, 70]), "0 0 0 0 0 0 0 0 65534,65539")
 }
 
 // The character map gives the glyph 2000000000 to the letter ka. The
@@ -527,7 +527,7 @@ function test_shaper_of_a_glyph_above_16_bits(): test.TestOutcome {
     got = got.append(g.to_string());
   }
   let same = run.glyphs.len() == plain.glyphs.len() && run.glyphs[0] == plain.glyphs[0];
-  return test.assert_eq(got.join(",") + " " + same.to_string(), "2000000000,5,2000000000 true");
+  test.assert_eq(got.join(",") + " " + same.to_string(), "2000000000,5,2000000000 true")
 }
 
 // One contour of `points` points: each point goes from one corner of a
@@ -542,7 +542,7 @@ function zigzag(points: i32): u8[] {
       g = g.append(if i == 0 { 0u8 } else { 255u8 });
     }
   }
-  return if g.len() % 2 == 1 { g.append(0u8) } else { g };
+  if g.len() % 2 == 1 { g.append(0u8) } else { g }
 }
 
 // Each of the 10300 lines of the glyph crosses the bitmap. At 20 units to
@@ -551,7 +551,7 @@ function zigzag(points: i32): u8[] {
 function test_lines_cross_the_bitmap(): test.TestOutcome {
   let glyf = zigzag(10300);
   let loca = be16(be16([], 0), glyf.len() / 2);
-  return test.assert_eq(size_of(hostile_font(20, 1, loca, glyf, [])) + " " + size_of(hostile_font(2040, 1, loca, glyf, [])), "0x0 3x3");
+  test.assert_eq(size_of(hostile_font(20, 1, loca, glyf, [])) + " " + size_of(hostile_font(2040, 1, loca, glyf, [])), "0x0 3x3")
 }
 
 // A triangle as `triangle` gives it, with more points at its last corner:
@@ -567,7 +567,7 @@ function heavy_triangle(side: i32, points: i32): u8[] {
   }
   g = be16(be16(be16(g, 0), side), 65536 - side);
   g = be16(be16(be16(g, 0), 0), side);
-  return if g.len() % 2 == 1 { g.append(0u8) } else { g };
+  if g.len() % 2 == 1 { g.append(0u8) } else { g }
 }
 
 // Glyph 0 has two parts: glyph 1, and glyph 1 moved 1000 units to the
@@ -580,7 +580,7 @@ function test_composite_point_limit(): test.TestOutcome {
   let loca = be16(be16([], 0), glyf.len() / 2);
   glyf = cat(glyf, heavy_triangle(100, 40000));
   loca = be16(loca, glyf.len() / 2);
-  return test.assert_eq(size_of(hostile_font(1000, 2, loca, glyf, [])), "3x3");
+  test.assert_eq(size_of(hostile_font(1000, 2, loca, glyf, [])), "3x3")
 }
 
 // One contour of `points` points. Each flag asks for two bytes of each
@@ -593,7 +593,7 @@ function no_coordinates(points: i32): u8[] {
     g = g.append(0x09u8).append(repeats as u8);
     left -= repeats + 1;
   }
-  return if g.len() % 2 == 1 { g.append(0u8) } else { g };
+  if g.len() % 2 == 1 { g.append(0u8) } else { g }
 }
 
 // Glyph 0 has three parts: glyph 1 two times, then glyph 2. Glyph 1 says
@@ -610,7 +610,7 @@ function test_incorrect_part_takes_its_points(): test.TestOutcome {
   loca = be16(loca, glyf.len() / 2);
   glyf = cat(glyf, triangle(100));
   loca = be16(loca, glyf.len() / 2);
-  return test.assert_eq(size_of(hostile_font(1000, 3, loca, glyf, [])), "0x0");
+  test.assert_eq(size_of(hostile_font(1000, 3, loca, glyf, [])), "0x0")
 }
 
 // A GPOS table whose kern feature names lookup 0 `first` times and then
@@ -625,7 +625,7 @@ function kern_gpos(first: i32, second: i32, subtables: i32): u8[] {
   for i in 0..first + second {
     gpos = be16(gpos, if i < first { 0 } else { 1 });
   }
-  return gpos;
+  gpos
 }
 
 function pairs_of(gpos: u8[]): string {
@@ -634,7 +634,7 @@ function pairs_of(gpos: u8[]): string {
   if let Some(f) = truetype.parse(hostile_font(1000, 1, loca, glyf, gpos)) {
     return f.pairs.len().to_string();
   }
-  return "not a font";
+  "not a font"
 }
 
 // `parse` reads 35000 subtables of the lookups of the kern features at
@@ -642,7 +642,7 @@ function pairs_of(gpos: u8[]): string {
 // says that it has 65535 subtables. The second font names lookup 1 after
 // 35000 indexes, and the third font names it after 30000.
 function test_kern_lookup_limits(): test.TestOutcome {
-  return test.assert_eq(pairs_of(kern_gpos(1, 1, 65535)) + " " + pairs_of(kern_gpos(35000, 5000, 0)) + " " + pairs_of(kern_gpos(30000, 5000, 0)), "35000 0 1");
+  test.assert_eq(pairs_of(kern_gpos(1, 1, 65535)) + " " + pairs_of(kern_gpos(35000, 5000, 0)) + " " + pairs_of(kern_gpos(30000, 5000, 0)), "35000 0 1")
 }
 
 // `n` deltas of zero in the packed form of gvar.
@@ -653,7 +653,7 @@ function zero_deltas(own b: u8[], n: i32): u8[] {
     b = b.append((127 + run) as u8);
     left -= run;
   }
-  return b;
+  b
 }
 
 // The tables of a font with the axis "wght" from 100 to 900. Glyph 0 has
@@ -667,7 +667,7 @@ function variable_tables(tuples: i32, points: i32): u8[][] {
   data = zero_deltas(data, points + 4);
   let gvar = be32(be16(be16(be32([], 65536), 1), 1), 20);
   gvar = be32(be32(be32(be16(be16(gvar, 1), 1), 28), 0), data.len());
-  return [fvar, cat(gvar, data)];
+  [fvar, cat(gvar, data)]
 }
 
 // The width of the box of glyph 0 at the weight 700, for a triangle of 100
@@ -681,14 +681,14 @@ function heavy_width(tuples: i32): string {
       return box.width.to_string();
     }
   }
-  return "not a font";
+  "not a font"
 }
 
 // The outline of a glyph reads 65536 points at most. A glyph of 65000
 // points leaves 536, and each of its tuples takes 254. Thus 2 of the 5
 // tuples apply.
 function test_tuple_limit(): test.TestOutcome {
-  return test.assert_eq(heavy_width(1) + " " + heavy_width(5), "110 120");
+  test.assert_eq(heavy_width(1) + " " + heavy_width(5), "110 120")
 }
 
 // A color glyph of COLR version 1 in a box of `side` by `side` units. Its
@@ -706,7 +706,7 @@ function nested_tables(depth: i32, side: i32): u8[][] {
   colr = cat(be16(be16(be32(colr.append(1u8), 1), 0), 0), [0u8, 0u8, 12u8, 1u8]);
   colr = be16(be16(be16(be16(colr, 0), 0), side), side);
   let cpal = be16(be32(be16(be16(be16(be16([], 0), 1), 1), 1), 14), 0);
-  return [colr, cat(cpal, [0u8, 255u8, 0u8, 255u8])];
+  [colr, cat(cpal, [0u8, 255u8, 0u8, 255u8])]
 }
 
 // The color of the first pixel of glyph 0 at 1000 pixels to the em, as
@@ -722,7 +722,7 @@ function top_color(depth: i32, side: i32): string {
   if bm.rgba.len() == 0 {
     return "none";
   }
-  return (bm.rgba[0] as i32).to_string() + "," + (bm.rgba[1] as i32).to_string() + "," + (bm.rgba[2] as i32).to_string() + "," + (bm.rgba[3] as i32).to_string();
+  (bm.rgba[0] as i32).to_string() + "," + (bm.rgba[1] as i32).to_string() + "," + (bm.rgba[2] as i32).to_string() + "," + (bm.rgba[3] as i32).to_string()
 }
 
 // A box of 1500 by 1500 pixels is above the limit of a color bitmap. A
@@ -730,7 +730,7 @@ function top_color(depth: i32, side: i32): string {
 // of the 64 levels of nesting. Thus a chain of 20 composite paints draws,
 // and a chain of 40 does not.
 function test_color_memory_limits(): test.TestOutcome {
-  return test.assert_eq(top_color(1, 1500) + " " + top_color(20, 1) + " " + top_color(40, 1), "none 0,255,0,255 0,0,0,0");
+  test.assert_eq(top_color(1, 1500) + " " + top_color(20, 1) + " " + top_color(40, 1), "none 0,255,0,255 0,0,0,0")
 }
 
 function main(): i32 {
@@ -767,5 +767,5 @@ function main(): i32 {
   r = r.it("kern features with many lookups and subtables", test_kern_lookup_limits);
   r = r.it("more tuples than one outline can apply", test_tuple_limit);
   r = r.it("a color bitmap and a nesting of paints above their limits", test_color_memory_limits);
-  return r.finish();
+  r.finish()
 }

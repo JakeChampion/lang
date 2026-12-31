@@ -40,7 +40,7 @@ function result_of(results: Option[string], u: tools.Use): string {
   if u.name != tools.SEARCH && u.name != tools.WEATHER {
     return tools.run(u).text;
   }
-  return read_file(path).unwrap_or(websearch.FAILED);
+  read_file(path).unwrap_or(websearch.FAILED)
 }
 
 // The form that the arguments ask for. None when the seed is not a
@@ -54,7 +54,7 @@ function form_of(a: cli.CliArgs): Option[talk.Form] {
   if a.is_set("greedy") {
     return Some(talk.Form { ...chosen, choice: sample.greedy() });
   }
-  return Some(chosen);
+  Some(chosen)
 }
 
 function main(): i32 {
@@ -112,5 +112,5 @@ function main(): i32 {
     }
   }
   let _ = s.close();
-  return failed;
+  failed
 }

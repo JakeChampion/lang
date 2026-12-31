@@ -4,5 +4,5 @@ function __fern_proc_wait_any_nohang(): i64 {
   if rc <= 0 {
     return rc;
   }
-  return rc << 32 | __load_i32(st) as i64 & 4294967295;
+  rc << 32 | __load_i32(st) as i64 & 4294967295
 }

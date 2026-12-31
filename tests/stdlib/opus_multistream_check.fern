@@ -5,14 +5,14 @@ import "std/opus/multistream";
 import "std/test";
 
 function word(bytes: [u8], at: i32): i32 {
-  return wire.le(bytes, at, 4) as i32;
+  wire.le(bytes, at, 4) as i32
 }
 
 function buffer(own samples: f32[], capacity: i32): f32[] {
   while samples.len() < capacity {
     samples = samples.append(1.25f32);
   }
-  return samples;
+  samples
 }
 
 function decode(own state: multistream.Decoder, bytes: [u8], action: i32, frames: i32, own output: f32[], reuse: bool): Result[(multistream.Decoder, multistream.Audio), pcm.AudioError] {
@@ -28,7 +28,7 @@ function decode(own state: multistream.Decoder, bytes: [u8], action: i32, frames
   if action == 2 {
     return state.decode_fec(bytes, frames);
   }
-  return state.decode(bytes);
+  state.decode(bytes)
 }
 
 function decode_into(own state: multistream.Decoder, bytes: [u8], action: i32, frames: i32, own output: f32[]): Result[(multistream.Decoder, multistream.Audio), pcm.AudioError] {
@@ -41,7 +41,7 @@ function decode_into(own state: multistream.Decoder, bytes: [u8], action: i32, f
   if action == 2 {
     return state.decode_fec_into(bytes, frames, output);
   }
-  return state.decode_into(bytes, output);
+  state.decode_into(bytes, output)
 }
 
 function compare(actual: multistream.Audio, config: multistream.Config, bytes: [u8], at: i32, frames: i32, reuse: bool): test.TestOutcome {
@@ -65,7 +65,7 @@ function compare(actual: multistream.Audio, config: multistream.Config, bytes: [
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function configuration(bytes: [u8]): multistream.Config {
@@ -74,7 +74,7 @@ function configuration(bytes: [u8]): multistream.Config {
   for i in 0..channels {
     map = map.append(bytes[20 + i]);
   }
-  return multistream.Config { sample_rate: word(bytes, 0), channels: channels, streams: word(bytes, 8), coupled: word(bytes, 12), mapping: map };
+  multistream.Config { sample_rate: word(bytes, 0), channels: channels, streams: word(bytes, 8), coupled: word(bytes, 12), mapping: map }
 }
 
 pub function check_case(bytes: [u8], reuse: bool): test.TestOutcome {
@@ -106,5 +106,5 @@ pub function check_case(bytes: [u8], reuse: bool): test.TestOutcome {
     at += frames * channels * 4;
     output = buffer(actual.samples, capacity);
   }
-  return test.assert_eq(at, bytes.len());
+  test.assert_eq(at, bytes.len())
 }

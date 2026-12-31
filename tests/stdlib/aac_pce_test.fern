@@ -14,11 +14,11 @@ function stream(name: string): Result[u8[], string] {
       return ref.unpack(v.bytes);
     }
   }
-  return Err("no vector " + name);
+  Err("no vector " + name)
 }
 
 function frame_size(bytes: [u8], at: i32): i32 {
-  return (bytes[at + 3] as i32 & 3) << 11 | bytes[at + 4] as i32 << 3 | bytes[at + 5] as i32 >> 5;
+  (bytes[at + 3] as i32 & 3) << 11 | bytes[at + 4] as i32 << 3 | bytes[at + 5] as i32 >> 5
 }
 
 function reference(): test.TestOutcome {
@@ -27,7 +27,7 @@ function reference(): test.TestOutcome {
       return test.fail(message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The first ADTS frame gives the layout, and each later frame continues it.
@@ -58,7 +58,7 @@ function adts_layout(): test.TestOutcome {
   if let Err(pcm.Header) = aac.decode(bytes[at:bytes.len()], limits) {} else {
     return test.fail("a stream that starts with no program configuration");
   }
-  return test.pass();
+  test.pass()
 }
 
 // Join the second and third raw blocks under the second header. Only the
@@ -84,7 +84,7 @@ function multiblock_layout(): test.TestOutcome {
       return test.fail(vector.name + ": multiblock PCM differs");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // An AudioSpecificConfig of configuration 0 holds the layout, and raw access units decode with it.
@@ -129,7 +129,7 @@ function raw_units(): test.TestOutcome {
       return test.fail("ASC prefix " + end.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A layout with two elements at one speaker position, or with no position for an element, is unsupported.
@@ -176,7 +176,7 @@ function unsupported(): test.TestOutcome {
   let Ok(wide) = config.speakers([17, 16, 146]) else {
     return test.fail("two front pairs");
   };
-  return test.assert_true(wide == [0, 1, 4, 5, 2, 3]);
+  test.assert_true(wide == [0, 1, 4, 5, 2, 3])
 }
 
 // The elements must match the tags of the layout, and a later layout must be the same.
@@ -213,7 +213,7 @@ function mismatch(): test.TestOutcome {
   if let Err(pcm.Header) = aac.create(config.Config { ...fixed, layout: [16, 145] }, limits) {} else {
     return test.fail("a layout on configuration 4");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -224,5 +224,5 @@ function main(): i32 {
   runner = runner.it("an AudioSpecificConfig layout with raw access units", raw_units);
   runner = runner.it("layouts with no single speaker position for each element", unsupported);
   runner = runner.it("element tags and a changed layout", mismatch);
-  return runner.finish();
+  runner.finish()
 }

@@ -24,16 +24,16 @@ function prepare(own stream: audio_pcm.Stream, own reader: Reader): Result[(audi
     Ok(value) => value,
     Err(_) => { let _ = reader.close(); return Err(2); },
   };
-  return Ok((state, reader));
+  Ok((state, reader))
 }
 
 function opened(media_us: i64): Result[(audio_path.State, Reader), i32] {
   let (stream, reader) = match audio_pcm.open(PATH, media_us) { Ok(value) => value, Err(_) => { return Err(1); } };
-  return prepare(stream, reader);
+  prepare(stream, reader)
 }
 
 function at(reader: Reader): i64 {
-  return match reader.seek(0i64, 1) { Ok(value) => value, Err(_) => -1i64 };
+  match reader.seek(0i64, 1) { Ok(value) => value, Err(_) => -1i64 }
 }
 
 function partial(own s: audio_path.State, reader: Reader): Result[audio_path.State, i32] {
@@ -54,7 +54,7 @@ function partial(own s: audio_path.State, reader: Reader): Result[audio_path.Sta
     s.close();
     return Err(12);
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function paused(own s: audio_path.State, reader: Reader): Result[audio_path.State, i32] {
@@ -73,7 +73,7 @@ function paused(own s: audio_path.State, reader: Reader): Result[audio_path.Stat
     s.close();
     return Err(14);
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function drained(own s: audio_path.State, reader: Reader): audio_path.State {
@@ -86,7 +86,7 @@ function drained(own s: audio_path.State, reader: Reader): audio_path.State {
       return audio_path.State { ...s, failed: true };
     }
   }
-  return s;
+  s
 }
 
 function finish(own s: audio_path.State, reader: Reader): i32 {
@@ -98,14 +98,14 @@ function finish(own s: audio_path.State, reader: Reader): i32 {
   s = audio_path.pump_stream(s, reader);
   let idle = at(reader) == position && count(2) == calls;
   s.close();
-  return if ok && idle && count(3) == 1 { 0 } else { 16 };
+  if ok && idle && count(3) == 1 { 0 } else { 16 }
 }
 
 function progress(own s: audio_path.State, reader: Reader): i32 {
   let initial = audio_path.State { ...s, started_ns: 1000000000i64 };
   let part = match partial(initial, reader) { Ok(value) => value, Err(code) => { return code; } };
   let resumed = match paused(part, reader) { Ok(value) => value, Err(code) => { return code; } };
-  return finish(resumed, reader);
+  finish(resumed, reader)
 }
 
 function full(): i32 {
@@ -113,11 +113,11 @@ function full(): i32 {
   let (state, reader) = match opened(0i64) { Ok(value) => value, Err(code) => { return code; } };
   let result = progress(state, reader);
   let _ = reader.close();
-  return result;
+  result
 }
 
 function origin_ok(s: audio_path.State): bool {
-  return s.first == 9600 && s.origin.media_us == 100000i64 && s.origin.frame_position == 0i64 && s.at > s.first && s.at - s.first <= 2048;
+  s.first == 9600 && s.origin.media_us == 100000i64 && s.origin.frame_position == 0i64 && s.at > s.first && s.at - s.first <= 2048
 }
 
 function origin(own s: audio_path.State, reader: Reader): i32 {
@@ -126,7 +126,7 @@ function origin(own s: audio_path.State, reader: Reader): i32 {
   let next = drained(s, reader);
   let finished = !next.failed && next.at - next.first == 28800;
   next.close();
-  return if ok && finished && count(3) == 1 { 0 } else { 20 };
+  if ok && finished && count(3) == 1 { 0 } else { 20 }
 }
 
 function seeked(): i32 {
@@ -135,7 +135,7 @@ function seeked(): i32 {
   let (state, reader) = match opened(100001i64) { Ok(value) => value, Err(code) => { return code; } };
   let result = origin(state, reader);
   let _ = reader.close();
-  return result;
+  result
 }
 
 function refusal(value: i32): i32 {
@@ -150,7 +150,7 @@ function refusal(value: i32): i32 {
     _ => 34,
   };
   let _ = reader.close();
-  return if code == 0 && count(3) == 1 { 0 } else { 35 };
+  if code == 0 && count(3) == 1 { 0 } else { 35 }
 }
 
 function invalid(own s: audio_path.State, reader: Reader): i32 {
@@ -159,7 +159,7 @@ function invalid(own s: audio_path.State, reader: Reader): i32 {
   let next = audio_path.pump_stream(s, reader);
   let ok = next.failed && next.at == before;
   next.close();
-  return if ok && count(3) == 1 { 0 } else { 40 };
+  if ok && count(3) == 1 { 0 } else { 40 }
 }
 
 function bad_write(): i32 {
@@ -167,7 +167,7 @@ function bad_write(): i32 {
   let (state, reader) = match opened(0i64) { Ok(value) => value, Err(code) => { return code; } };
   let result = invalid(state, reader);
   let _ = reader.close();
-  return result;
+  result
 }
 
 function truncated(): i32 {
@@ -179,7 +179,7 @@ function truncated(): i32 {
   let result = audio_path.create_stream(stream, reader, PATH);
   let ok = match result { Err(frame.Platform) => true, Ok(state) => { state.close(); false }, _ => false };
   let _ = reader.close();
-  return if ok && count(0) == 0 && count(3) == 1 { 0 } else { 52 };
+  if ok && count(0) == 0 && count(3) == 1 { 0 } else { 52 }
 }
 
 function main(): i32 {
@@ -195,5 +195,5 @@ function main(): i32 {
       return result;
     }
   }
-  return truncated();
+  truncated()
 }

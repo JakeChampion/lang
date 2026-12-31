@@ -21,7 +21,7 @@ function count_lines(re: regex.Regex, text: string): i32 {
     }
     start = end + 1;
   }
-  return count;
+  count
 }
 
 function main(): i32 {
@@ -48,5 +48,5 @@ function main(): i32 {
   }
   let ms = (clock.monotonic_nanos() - t0) / 1000000i64;
   print(count.to_string() + " " + ms.to_string() + " ms");
-  return 0;
+  0
 }

@@ -55,7 +55,7 @@ function build_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activity
   jni.check(e)?;
   let labeled = c.shortcut_info_builder.set_short_label(e, builder, jni.Object { ref: label.ref })?;
   let pointed = c.shortcut_info_builder.set_intent(e, labeled, aimed)?;
-  return c.shortcut_info_builder.build(e, pointed);
+  c.shortcut_info_builder.build(e, pointed)
 }
 
 function append_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, list: bindings.ArrayList, item: Shortcut): Result[bool, jni.JavaError] {
@@ -64,7 +64,7 @@ function append_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activit
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let shortcut = build_item(e, c, activity, item)?;
-  return c.array_list.add(e, list, shortcut.object());
+  c.array_list.add(e, list, shortcut.object())
 }
 
 // Gives the launcher the shortcuts in place of those it has.
@@ -93,7 +93,7 @@ pub function set(ctx: usize, items: Shortcut[]): bool {
       return false;
     }
   }
-  return c.shortcut_manager.set_dynamic_shortcuts(e, bindings.ShortcutManager { ref: service.ref }, list.as_list()).unwrap_or(false);
+  c.shortcut_manager.set_dynamic_shortcuts(e, bindings.ShortcutManager { ref: service.ref }, list.as_list()).unwrap_or(false)
 }
 
 // Asks the launcher to pin a shortcut to the home screen.
@@ -120,6 +120,6 @@ pub function pin(ctx: usize, item: Shortcut): bool {
   let Ok(info) = build_item(e, c, activity, item) else {
     return false;
   };
-  return c.shortcut_manager.request_pin_shortcut(e, bindings.ShortcutManager { ref: service.ref }, info, jni.Object { ref: 0 as usize }).unwrap_or(false);
+  c.shortcut_manager.request_pin_shortcut(e, bindings.ShortcutManager { ref: service.ref }, info, jni.Object { ref: 0 as usize }).unwrap_or(false)
 }
 ```

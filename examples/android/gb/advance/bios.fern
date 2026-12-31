@@ -11,7 +11,7 @@ const CAME: i32 = 0x03007FF8;
 const IME: i32 = 0x208;
 
 function r(g: state.Gba, n: i32): i32 {
-  return state.get(g, n);
+  state.get(g, n)
 }
 
 // The calls 4 and 5: the processor waits until one of the interrupts of
@@ -61,7 +61,7 @@ function root(v: i32): i32 {
       out = next;
     }
   }
-  return out as i32;
+  out as i32
 }
 
 // The angle whose tangent is `t`, a number with 14 bits after the point.
@@ -73,11 +73,11 @@ function arc(t: i32): i32 {
   for term in terms {
     b = (b * a >> 14) + term;
   }
-  return t * b >> 16;
+  t * b >> 16
 }
 
 function size(v: i32): i32 {
-  return if v < 0 { -v } else { v };
+  if v < 0 { -v } else { v }
 }
 
 // The angle of the point `x` and `y`, from 0 to FFFF for a whole turn.
@@ -95,7 +95,7 @@ function angle(x: i32, y: i32): i32 {
   if x < 0 {
     return base + 0x8000;
   }
-  return if y < 0 { base + 0x10000 } else { base };
+  if y < 0 { base + 0x10000 } else { base }
 }
 
 // The calls 11 and 12: copies words or halves from `from` to `to`, or
@@ -117,15 +117,15 @@ function set_memory(g: state.Gba, from: i32, to: i32, bits: i32, fast: bool): ()
 }
 
 function sin(turn: i32): f64 {
-  return ((turn >> 8) as f64 / 128.0 * 3.141592653589793).sin();
+  ((turn >> 8) as f64 / 128.0 * 3.141592653589793).sin()
 }
 
 function cos(turn: i32): f64 {
-  return ((turn >> 8) as f64 / 128.0 * 3.141592653589793).cos();
+  ((turn >> 8) as f64 / 128.0 * 3.141592653589793).cos()
 }
 
 function short(g: state.Gba, a: i32): i32 {
-  return bus.read16(g, a) << 16 >> 16;
+  bus.read16(g, a) << 16 >> 16
 }
 
 // The call 14: for each of `count` records, the four numbers and the
@@ -338,7 +338,7 @@ pub function reset(g: state.Gba): () {
 // The call 31: the number of the pitch for a note of a sound.
 function pitch(g: state.Gba, wave: i32, key: i32, fine: i32): i32 {
   let power = (180.0 - key as f64 - fine as f64 / 256.0) / 12.0;
-  return (((bus.read32(g, wave + 4) as u32) as f64 / 2.0.pow(power)) as i64) as i32;
+  (((bus.read32(g, wave + 4) as u32) as f64 / 2.0.pow(power)) as i64) as i32
 }
 
 // The calls that give a number.
@@ -406,7 +406,7 @@ function work(g: state.Gba, n: i32): i32 {
   if n == 16 {
     return bus.read16(g, r(g, 2));
   }
-  return if n >= 17 && n <= 24 { bus.read32(g, r(g, 0)) >> 8 & 0xFFFFFF } else { 0 };
+  if n >= 17 && n <= 24 { bus.read32(g, r(g, 0)) >> 8 & 0xFFFFFF } else { 0 }
 }
 
 // The cycles that the call `n` takes, 8 million at most.
@@ -415,7 +415,7 @@ function cost(g: state.Gba, n: i32): i32 {
     return 0;
   }
   let units = work(g, n);
-  return FIXED[n] + EACH[n] * (if units > 250000 { 250000 } else { units });
+  FIXED[n] + EACH[n] * (if units > 250000 { 250000 } else { units })
 }
 
 // The call `n` of the system. `size` is the size of the instruction that

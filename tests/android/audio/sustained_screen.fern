@@ -28,7 +28,7 @@ function app_main_entry(): usize;
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, window: 0 as usize, player: None, started_ns: 0i64, shown: -1i64, worst_ns: 0i64, allocations: 0i64, reopens: 0, lines: [], done: false, device: -1, events: [] };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e, clock.monotonic_nanos()), (s: App): i32 => if s.done { -1 } else { 5 });
-  return 0 as usize;
+  0 as usize
 }
 
 function step(own s: App, e: android.Event, now: i64): App {
@@ -85,7 +85,7 @@ function drawn(s: App): App {
     y += 36 * scale;
   }
   android.post(f);
-  return s;
+  s
 }
 
 function started(own s: App, now: i64): App {
@@ -95,7 +95,7 @@ function started(own s: App, now: i64): App {
     return drawn(App { ...s, lines: ["Result: no sound stream", "Take a screenshot."], done: true });
   };
   log.warn("audio-device: start seconds=" + SECONDS.to_string() + " sdk=" + android.sdk_version(s.ctx).to_string());
-  return App { ...s, player: Some(p), started_ns: now };
+  App { ...s, player: Some(p), started_ns: now }
 }
 
 // The last `n` lines of `list`.
@@ -105,15 +105,15 @@ function last(list: [string], n: i32): string[] {
   for k in from..list.len() {
     out = out.append(list[k]);
   }
-  return out;
+  out
 }
 
 function ms(ns: i64): string {
-  return (ns / 1000000i64).to_string() + "." + (ns / 100000i64 % 10i64).to_string() + " ms";
+  (ns / 1000000i64).to_string() + "." + (ns / 100000i64 % 10i64).to_string() + " ms"
 }
 
 function reading(value: Option[i32]): string {
-  return match value { Some(n) => n.to_string(), None => "unavailable" };
+  match value { Some(n) => n.to_string(), None => "unavailable" }
 }
 
 function played(own s: App, now: i64): App {
@@ -156,7 +156,7 @@ function played(own s: App, now: i64): App {
   if second >= SECONDS {
     return ended(t, now, "complete");
   }
-  return if fresh { drawn(t) } else { t };
+  if fresh { drawn(t) } else { t }
 }
 
 // Shows the result with the reason `why`, logs it and closes the stream.
@@ -184,5 +184,5 @@ function ended(own s: App, now: i64, why: string): App {
     sustained.stop(r);
   }
   android.keep_screen_on(s.ctx, false);
-  return drawn(App { ...s, player: None, lines: lines, done: true });
+  drawn(App { ...s, player: None, lines: lines, done: true })
 }

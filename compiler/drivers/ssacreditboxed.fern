@@ -9,5 +9,5 @@ pub function parsed(source: string, names: string[]): ast.Module {
   for name in names {
     exports = exports.append(ast.ExportBinding { func_name: name, iface: "", wit: "", c_abi: true, method: false, jni: false });
   }
-  return ast.Module { ...mod, exports: exports };
+  ast.Module { ...mod, exports: exports }
 }

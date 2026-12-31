@@ -58,7 +58,7 @@ function tangled(src: string): literate.Tangled {
     },
     Err(e) => {}
   }
-  return literate.Tangled { code: "", lits: [], shifts: [] };
+  literate.Tangled { code: "", lits: [], shifts: [] }
 }
 
 function lines_are(got: i32[], want: i32[]): bool {
@@ -70,7 +70,7 @@ function lines_are(got: i32[], want: i32[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function file_code(files: literate.FileResult[], path: string): string {
@@ -79,7 +79,7 @@ function file_code(files: literate.FileResult[], path: string): string {
       return files[i].code;
     }
   }
-  return "";
+  ""
 }
 
 function test_chunks(): test.TestOutcome {
@@ -140,7 +140,7 @@ function test_chunks(): test.TestOutcome {
   if tangle_code(s9) != "fn main() {}" {
     return test.fail("four-backtick fence output");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_files(): test.TestOutcome {
@@ -198,7 +198,7 @@ function test_files(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_maps(): test.TestOutcome {
@@ -241,7 +241,7 @@ function test_maps(): test.TestOutcome {
   if un.len() != 2 || un[0] != "c" || un[1] != "zed" {
     return test.fail("unused chunk list");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_blocks(): test.TestOutcome {
@@ -267,7 +267,7 @@ function test_blocks(): test.TestOutcome {
     return test.fail("parsed block contents or location");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function test_directive_whitespace(): test.TestOutcome {
@@ -282,7 +282,7 @@ function test_directive_whitespace(): test.TestOutcome {
   if d.blocks[0].name != "one\u{200B}entry" || d.blocks[0].is_entry {
     return test.fail("non-whitespace inside a file name");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_doctests(): test.TestOutcome {
@@ -308,7 +308,7 @@ function test_doctests(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -319,5 +319,5 @@ function main(): i32 {
   r = r.it("blocks", test_blocks);
   r = r.it("directive whitespace", test_directive_whitespace);
   r = r.it("doctests", test_doctests);
-  return r.finish();
+  r.finish()
 }

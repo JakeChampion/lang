@@ -21,7 +21,7 @@ function host(w: i32, h: i32, seed: i32): u32[] {
       out = out.append(((x * 5 + seed & 255) << 16 | (y * 7 & 255) << 8 | (x + y) * 3 & 255) as u32);
     }
   }
-  return out;
+  out
 }
 
 // The window as the CPU draws it.
@@ -33,7 +33,7 @@ function wanted(pixels: [u32], w0: i32, h0: i32, box: screen.Place, room: screen
   if let Some((x, y)) = pointer {
     gpu.cross(f, x, y);
   }
-  return f;
+  f
 }
 
 function same(g: gpu.Gpu, pixels: [u32], w0: i32, h0: i32, shown: i64, box: screen.Place, room: screen.Place, pointer: Option[(i32, i32)]): (gpu.Gpu, bool) {
@@ -43,7 +43,7 @@ function same(g: gpu.Gpu, pixels: [u32], w0: i32, h0: i32, shown: i64, box: scre
   let ok = testkit.differ(got, want, 0) == 0;
   draw.release(got);
   draw.release(want);
-  return (drawn, ok);
+  (drawn, ok)
 }
 
 // One digit for each of these: a picture made larger, a new picture in the
@@ -87,9 +87,9 @@ pub function check(): i32 {
   draw.release(got);
   draw.release(want);
   gpu.close(told);
-  return n;
+  n
 }
 
 function main(): i32 {
-  return 0;
+  0
 }

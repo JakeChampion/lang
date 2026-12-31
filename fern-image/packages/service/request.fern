@@ -27,28 +27,28 @@ const MIN_SECRET_BYTES: i32 = 32;
 const SOURCE_BYTES: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~/";
 
 pub function default_limits(): Limits {
-  return Limits { max_width: 8192, max_height: 8192, max_pixels: 40000000i64, max_source_bytes: 1024 };
+  Limits { max_width: 8192, max_height: 8192, max_pixels: 40000000i64, max_source_bytes: 1024 }
 }
 
 function fit_name(fit: Fit): string {
-  return match fit { Contain => "contain", Cover => "cover", Fill => "fill" };
+  match fit { Contain => "contain", Cover => "cover", Fill => "fill" }
 }
 
 pub function format_name(format: Format): string {
-  return match format { Auto => "auto", Png => "png", Jpeg => "jpeg", Webp => "webp", Qoi => "qoi" };
+  match format { Auto => "auto", Png => "png", Jpeg => "jpeg", Webp => "webp", Qoi => "qoi" }
 }
 
 function parse_fit(text: string): Result[Fit, RequestError] {
-  return match text {
+  match text {
     "contain" => Ok(Fit.Contain), "cover" => Ok(Fit.Cover), "fill" => Ok(Fit.Fill), _ => Err(RequestError.Value),
-  };
+  }
 }
 
 function parse_format(text: string): Result[Format, RequestError] {
-  return match text {
+  match text {
     "auto" => Ok(Format.Auto), "png" => Ok(Format.Png), "jpeg" => Ok(Format.Jpeg),
     "webp" => Ok(Format.Webp), "qoi" => Ok(Format.Qoi), _ => Err(RequestError.Value),
-  };
+  }
 }
 
 // One spelling for each number: ASCII digits, no sign and no leading zero.
@@ -64,7 +64,7 @@ function parse_count(text: string): Result[i32, RequestError] {
     }
     value = value * 10 + (b - 48) as i32;
   }
-  return Ok(value);
+  Ok(value)
 }
 
 // A source is a relative path of unreserved bytes. Each segment is a name,
@@ -82,7 +82,7 @@ function check_source(source: string, limits: Limits): Result[(), RequestError] 
       return Err(RequestError.Source);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function check_transform(t: Transform, limits: Limits): Result[(), RequestError] {
@@ -92,16 +92,16 @@ function check_transform(t: Transform, limits: Limits): Result[(), RequestError]
   if t.width > limits.max_width || t.height > limits.max_height || t.width as i64 * (t.height as i64) > limits.max_pixels {
     return Err(RequestError.Limit);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function canonical(source: string, t: Transform): string {
-  return source + "?w=" + t.width.to_string() + "&h=" + t.height.to_string() + "&fit=" + fit_name(t.fit)
-    + "&fmt=" + format_name(t.format) + "&q=" + t.quality.to_string();
+  source + "?w=" + t.width.to_string() + "&h=" + t.height.to_string() + "&fit=" + fit_name(t.fit)
+    + "&fmt=" + format_name(t.format) + "&q=" + t.quality.to_string()
 }
 
 function mac(secret: [u8], canonical: string): u8[] {
-  return crypto.hmac_sha256(secret, (DOMAIN + canonical).as_bytes());
+  crypto.hmac_sha256(secret, (DOMAIN + canonical).as_bytes())
 }
 
 // The signed target of a transform. The secret must hold at least 32 bytes.
@@ -112,7 +112,7 @@ pub function sign(source: string, t: Transform, secret: [u8], limits: Limits): R
   check_source(source, limits)?;
   check_transform(t, limits)?;
   let text = canonical(source, t);
-  return Ok(text + "&sig=" + hex.encode(mac(secret, text)));
+  Ok(text + "&sig=" + hex.encode(mac(secret, text)))
 }
 
 // The values of a query whose keys are QUERY_KEYS, each once and in order.
@@ -132,17 +132,17 @@ function query_values(query: string): Result[string[], RequestError] {
     }
     values = values.append(value.split_at(1).1);
   }
-  return Ok(values);
+  Ok(values)
 }
 
 function transform_of(values: [string]): Result[Transform, RequestError] {
-  return Ok(Transform {
+  Ok(Transform {
     width: parse_count(values[0])?,
     height: parse_count(values[1])?,
     fit: parse_fit(values[2])?,
     format: parse_format(values[3])?,
     quality: parse_count(values[4])?,
-  });
+  })
 }
 
 // Only lowercase hexadecimal passes, so a signature has one spelling.
@@ -153,7 +153,7 @@ function check_signature(secret: [u8], text: string, sig: string): Result[(), Re
   if sig != hex.encode(given) || !crypto.hmac_sha256_verify(secret, (DOMAIN + text).as_bytes(), given) {
     return Err(RequestError.Signature);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Accepts only the canonical target that `sign` makes: the keys in a fixed
@@ -173,7 +173,7 @@ pub function parse(target: string, secret: [u8], limits: Limits): Result[Request
   check_transform(t, limits)?;
   let text = canonical(source, t);
   check_signature(secret, text, values[5])?;
-  return Ok(Request { source: source, transform: t, canonical: text });
+  Ok(Request { source: source, transform: t, canonical: text })
 }
 
 // True when an Accept media range names `media` with a nonzero weight.
@@ -195,7 +195,7 @@ function accepts(accept: string, media: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The output format of a request. An explicit format is kept. For `auto`,
@@ -207,16 +207,16 @@ pub function negotiate(format: Format, accept: string, alpha: bool): Format {
   if accepts(accept, "image/webp") {
     return Format.Webp;
   }
-  return if alpha { Format.Png } else { Format.Jpeg };
+  if alpha { Format.Png } else { Format.Jpeg }
 }
 
 // The Vary header of a response: only `auto` reads the Accept header.
 pub function vary(format: Format): string {
-  return if format == Format.Auto { "Accept" } else { "" };
+  if format == Format.Auto { "Accept" } else { "" }
 }
 
 // The cache key of a variant. It holds the negotiated format, so a key
 // never serves a variant that the Accept header of the request did not select.
 pub function cache_key(request: Request, output: Format): string {
-  return "v1/" + format_name(output) + "/" + request.canonical;
+  "v1/" + format_name(output) + "/" + request.canonical
 }

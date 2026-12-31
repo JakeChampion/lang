@@ -5,15 +5,15 @@ import "std/jni";
 pub struct Context { ref: usize }
 
 pub function (x: Context) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Context) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -32,7 +32,7 @@ pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   jni.check_lookup(e, held)?;
   let id_unregister_receiver = jni.get_method_id(e, class, "unregisterReceiver", "(Landroid/content/BroadcastReceiver;)V");
   jni.check_lookup(e, held)?;
-  return Ok(ContextClass { class: held, id_get_application_context: id_get_application_context, id_get_class_loader: id_get_class_loader, id_register_receiver: id_register_receiver, id_unregister_receiver: id_unregister_receiver });
+  Ok(ContextClass { class: held, id_get_application_context: id_get_application_context, id_get_class_loader: id_get_class_loader, id_register_receiver: id_register_receiver, id_unregister_receiver: id_unregister_receiver })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -46,7 +46,7 @@ pub function (c: ContextClass) get_application_context(e: jni.Env, self: Context
   let got = jni.invoke(e, 0, self.ref, c.id_get_application_context, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Context { ref: got });
+  Ok(Context { ref: got })
 }
 
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
@@ -55,7 +55,7 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
   let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(ClassLoader { ref: got });
+  Ok(ClassLoader { ref: got })
 }
 
 // android.content.Context.registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;
@@ -66,7 +66,7 @@ pub function (c: ContextClass) register_receiver(e: jni.Env, self: Context, a0: 
   let got = jni.invoke(e, 0, self.ref, c.id_register_receiver, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // android.content.Context.unregisterReceiver(Landroid/content/BroadcastReceiver;)V
@@ -76,22 +76,22 @@ pub function (c: ContextClass) unregister_receiver(e: jni.Env, self: Context, a0
   jni.invoke(e, 9, self.ref, c.id_unregister_receiver, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(());
+  Ok(())
 }
 
 // A android.content.BroadcastReceiver.
 pub struct BroadcastReceiver { ref: usize }
 
 pub function (x: BroadcastReceiver) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: BroadcastReceiver) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: BroadcastReceiver) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.BroadcastReceiver and the IDs of its members.
@@ -101,7 +101,7 @@ pub struct BroadcastReceiverClass { class: jni.GlobalClass }
 // fern-lint: allow cyclomatic-complexity
 pub function broadcast_receiver_class(e: jni.Env): Result[BroadcastReceiverClass, jni.JavaError] {
   let held = jni.global_class(e, "android/content/BroadcastReceiver")?;
-  return Ok(BroadcastReceiverClass { class: held });
+  Ok(BroadcastReceiverClass { class: held })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -113,15 +113,15 @@ pub function (c: BroadcastReceiverClass) release(e: jni.Env): () {
 pub struct IntentFilter { ref: usize }
 
 pub function (x: IntentFilter) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: IntentFilter) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: IntentFilter) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class android.content.IntentFilter and the IDs of its members.
@@ -134,7 +134,7 @@ pub function intent_filter_class(e: jni.Env): Result[IntentFilterClass, jni.Java
   let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
   jni.check_lookup(e, held)?;
-  return Ok(IntentFilterClass { class: held, id_new: id_new });
+  Ok(IntentFilterClass { class: held, id_new: id_new })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -151,22 +151,22 @@ pub function (c: IntentFilterClass) new(e: jni.Env, a0: string): Result[IntentFi
   let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(IntentFilter { ref: got });
+  Ok(IntentFilter { ref: got })
 }
 
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
 pub function (x: Class) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: Class) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -179,7 +179,7 @@ pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
   let class = held.borrow();
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassClass { class: held, id_new_instance: id_new_instance });
+  Ok(ClassClass { class: held, id_new_instance: id_new_instance })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -193,22 +193,22 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(jni.Object { ref: got });
+  Ok(jni.Object { ref: got })
 }
 
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
 pub function (x: ClassLoader) is_null(): bool {
-  return x.ref == 0 as usize;
+  x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  return jni.Object { ref: x.ref };
+  jni.Object { ref: x.ref }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  return jni.Local { ref: x.ref };
+  jni.Local { ref: x.ref }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -221,7 +221,7 @@ pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaEr
   let class = held.borrow();
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
   jni.check_lookup(e, held)?;
-  return Ok(ClassLoaderClass { class: held, id_load_class: id_load_class });
+  Ok(ClassLoaderClass { class: held, id_load_class: id_load_class })
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -238,7 +238,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  return Ok(Class { ref: got });
+  Ok(Class { ref: got })
 }
 
 // The struct of IDs of each class of this module.
@@ -251,7 +251,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
       jni.delete_global_class(e, class);
     }
   }
-  return r;
+  r
 }
 
 // Makes the struct of IDs of each class. Call it one time, and call
@@ -269,7 +269,7 @@ pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let class = deleted_on_error(e, class_class(e), made)?;
   made = made.append(class.class);
   let class_loader = deleted_on_error(e, class_loader_class(e), made)?;
-  return Ok(Classes { context: context, broadcast_receiver: broadcast_receiver, intent_filter: intent_filter, class: class, class_loader: class_loader });
+  Ok(Classes { context: context, broadcast_receiver: broadcast_receiver, intent_filter: intent_filter, class: class, class_loader: class_loader })
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.

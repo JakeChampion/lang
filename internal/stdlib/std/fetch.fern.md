@@ -330,7 +330,7 @@ function __later_message(e: FetchError): string {
 ```fern
 <<6 pub function (e: FetchError) to_string(): string>>=
 pub function (e: FetchError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -364,7 +364,7 @@ pub struct Timeouts { connect: time.Duration, inactivity: time.Duration, total: 
 ```fern
 <<8 pub function timeouts(): Timeouts>>=
 pub function timeouts(): Timeouts {
-  return Timeouts { connect: time.duration_seconds(10 as i64), inactivity: time.duration_seconds(30 as i64), total: time.duration_seconds(60 as i64) };
+  Timeouts { connect: time.duration_seconds(10 as i64), inactivity: time.duration_seconds(30 as i64), total: time.duration_seconds(60 as i64) }
 }
 ```
 
@@ -384,64 +384,64 @@ const RATIO_FLOOR: i32 = 65536;
 ```fern
 <<10 pub function decoding(): Decoding>>=
 pub function decoding(): Decoding {
-  return Decoding { depth: 1, ratio: 100 };
+  Decoding { depth: 1, ratio: 100 }
 }
 
 pub function request(method: string, url: string): Request {
   let none: u8[] = [];
-  return Request { method: method, url: url, headers: headers.new(), body: BodyBytes(none), timeouts: timeouts(), limits: http.limits(), redirects: 10, decoding: decoding(), ktls: false, http1: false };
+  Request { method: method, url: url, headers: headers.new(), body: BodyBytes(none), timeouts: timeouts(), limits: http.limits(), redirects: 10, decoding: decoding(), ktls: false, http1: false }
 }
 
 pub function get(url: string): Request {
-  return request("GET", url);
+  request("GET", url)
 }
 
 pub function (r: Request) with_header(name: string, value: string): Request {
-  return Request { ...r, headers: r.headers.append(name, value) };
+  Request { ...r, headers: r.headers.append(name, value) }
 }
 
 pub function (r: Request) with_body(body: Body): Request {
-  return Request { ...r, body: body };
+  Request { ...r, body: body }
 }
 
 pub function (r: Request) with_text(s: string): Request {
-  return Request { ...r, body: BodyText(s) };
+  Request { ...r, body: BodyText(s) }
 }
 
 pub function (r: Request) with_bytes(bs: u8[]): Request {
-  return Request { ...r, body: BodyBytes(bs) };
+  Request { ...r, body: BodyBytes(bs) }
 }
 
 pub function (r: Request) with_timeouts(t: Timeouts): Request {
-  return Request { ...r, timeouts: t };
+  Request { ...r, timeouts: t }
 }
 
 pub function (r: Request) with_limits(l: http.HttpLimits): Request {
-  return Request { ...r, limits: l };
+  Request { ...r, limits: l }
 }
 
 pub function (r: Request) with_redirects(hops: i32): Request {
-  return Request { ...r, redirects: hops };
+  Request { ...r, redirects: hops }
 }
 
 pub function (r: Request) with_decoding(d: Decoding): Request {
-  return Request { ...r, decoding: d };
+  Request { ...r, decoding: d }
 }
 
 pub function (r: Request) with_ktls(): Request {
-  return Request { ...r, ktls: true };
+  Request { ...r, ktls: true }
 }
 
 // Asks for HTTP/1.1 only: the request does not go over HTTP/2 or HTTP/3.
 pub function (r: Request) with_http1(): Request {
-  return Request { ...r, http1: true };
+  Request { ...r, http1: true }
 }
 
 pub function (r: HttpResponse) ok_or_status(): Result[HttpResponse, i32] {
   if r.status >= 200 && r.status < 300 {
     return Ok(r);
   }
-  return Err(r.status);
+  Err(r.status)
 }
 ```
 
@@ -473,7 +473,7 @@ function __target_of(raw: string, policy: Policy): Result[__Target, FetchError] 
     },
     None => {}
   }
-  return Ok(__Target { host: u.host, port: port, target: target, host_field: host_field, proxy_auth: "", direct: true, origin: u.host, authority: authority, tls: tls });
+  Ok(__Target { host: u.host, port: port, target: target, host_field: host_field, proxy_auth: "", direct: true, origin: u.host, authority: authority, tls: tls })
 }
 
 function __http_url(raw: string): Result[url.Url, FetchError] {
@@ -500,7 +500,7 @@ function __http_url_checked(raw: string, u: url.Url): Result[url.Url, FetchError
   if __ambiguous_ipv4(u.host) {
     return Err(InvalidUrl("an IPv4 address that is not four decimal octets"));
   }
-  return Ok(u);
+  Ok(u)
 }
 
 function __ambiguous_ipv4(host: string): bool {
@@ -518,7 +518,7 @@ function __ambiguous_ipv4(host: string): bool {
   if start >= end || host[start] < 48 || host[start] > 57 {
     return false;
   }
-  return !net.is_ipv4(host);
+  !net.is_ipv4(host)
 }
 
 function __request_target(u: url.Url): Result[string, FetchError] {
@@ -532,7 +532,7 @@ function __request_target(u: url.Url): Result[string, FetchError] {
   if !http.target_ok(target) {
     return Err(InvalidUrl("a path or query that cannot be written on a request line"));
   }
-  return Ok(target);
+  Ok(target)
 }
 
 function __request_ok(req: Request): Result[(), FetchError] {
@@ -549,7 +549,7 @@ function __request_ok(req: Request): Result[(), FetchError] {
     }
     i += 1;
   }
-  return Ok(());
+  Ok(())
 }
 
 // __Upload is the body of a request that comes from a file, and how much of
@@ -558,7 +558,7 @@ function __request_ok(req: Request): Result[(), FetchError] {
 struct __Upload { file: Option[http.FileBody], next: i32, left: i64, open: bool }
 
 function __no_upload(): __Upload {
-  return __Upload { file: None, next: 0, left: 0 as i64, open: false };
+  __Upload { file: None, next: 0, left: 0 as i64, open: false }
 }
 
 function __upload(req: Request): Result[__Upload, FetchError] {
@@ -590,7 +590,7 @@ function __upload(req: Request): Result[__Upload, FetchError] {
 }
 
 function __file_changed(): FetchError {
-  return InvalidRequest("the file of the body changed while it was sent");
+  InvalidRequest("the file of the body changed while it was sent")
 }
 
 // __in_time refuses more work on a request that is past its total bound.
@@ -598,7 +598,7 @@ function __in_time[T: Transport](tr: T, req: Request, started: i64): Result[(), 
   if time.instant_nanos(tr.now()) - started >= req.timeouts.total.as_nanos() {
     return Err(Timeout(Total));
   }
-  return Ok(());
+  Ok(())
 }
 
 function __host_field(host: string, port: i32, tls: bool): string {
@@ -613,7 +613,7 @@ function __host_field(host: string, port: i32, tls: bool): string {
   if port != default_port {
     return h + ":" + port.to_string();
   }
-  return h;
+  h
 }
 ```
 
@@ -664,7 +664,7 @@ function __wire(req: Request, t: __Target, body: u8[], after: i64): u8[] {
   buf_push_bytes_range(b, body, 0, body.len());
   let out = buf_take_bytes(b);
   buf_free(b);
-  return out;
+  out
 }
 
 function __sent_fields(req: Request, t: __Target, body_len: i64): HeaderMap {
@@ -685,7 +685,7 @@ function __sent_fields(req: Request, t: __Target, body_len: i64): HeaderMap {
   if __sends_proxy_auth(req, t) {
     out = out.append("Proxy-Authorization", t.proxy_auth);
   }
-  return out;
+  out
 }
 
 function __sent(h: HeaderMap, i: i32): bool {
@@ -700,19 +700,19 @@ function __sent(h: HeaderMap, i: i32): bool {
   if n == 14 {
     return !name.eq_ignore_ascii_case("content-length");
   }
-  return true;
+  true
 }
 
 function __carries_length(req: Request, body_len: i64): bool {
-  return body_len > 0 as i64 || req.method == "POST" || req.method == "PUT" || req.method == "PATCH";
+  body_len > 0 as i64 || req.method == "POST" || req.method == "PUT" || req.method == "PATCH"
 }
 
 function __sends_proxy_auth(req: Request, t: __Target): bool {
-  return t.proxy_auth.len() > 0 && !t.tls && !__holds(req.headers.names, "proxy-authorization");
+  t.proxy_auth.len() > 0 && !t.tls && !__holds(req.headers.names, "proxy-authorization")
 }
 
 function __asks_codings(req: Request): bool {
-  return req.decoding.depth > 0 && !__holds(req.headers.names, "accept-encoding");
+  req.decoding.depth > 0 && !__holds(req.headers.names, "accept-encoding")
 }
 ```
 
@@ -762,7 +762,7 @@ pub function (p: Idle) proxy_env(): ProxyEnv {
   }
   let env = __proxies();
   p.proxies.set(Some(env));
-  return env;
+  env
 }
 ```
 
@@ -778,7 +778,7 @@ pub struct Kept { place: __Place, fd: i32, since: time.Instant, tls: Option[clie
 ```fern
 <<17 pub function idle(): Idle>>=
 pub function idle(): Idle {
-  return idle_limited(64, time.duration_seconds(90 as i64));
+  idle_limited(64, time.duration_seconds(90 as i64))
 }
 
 pub function idle_limited(max: i32, idle: time.Duration): Idle {
@@ -786,7 +786,7 @@ pub function idle_limited(max: i32, idle: time.Duration): Idle {
   let no_socks: Option[Socket][] = [];
   let no_alts: Alternative[] = [];
   let no_tickets: Resumable[] = [];
-  return Idle { kept: cell_new(none), max: max, idle: idle, shared: None, names: dns.resolver(), proxies: cell_new(None), armed: None, socks: cell_new(no_socks), alternatives: cell_new(no_alts), tickets: cell_new(no_tickets) };
+  Idle { kept: cell_new(none), max: max, idle: idle, shared: None, names: dns.resolver(), proxies: cell_new(None), armed: None, socks: cell_new(no_socks), alternatives: cell_new(no_alts), tickets: cell_new(no_tickets) }
 }
 
 pub function idle_shared(): Idle {
@@ -796,7 +796,7 @@ pub function idle_shared(): Idle {
   let marks: u8[] = [];
   // No count limit: the pool never holds more than the handlers held at once.
   let base = idle_limited(2147483647, time.duration_seconds(90 as i64));
-  return Idle { ...base, shared: Some(Shared { rows: cell_new(rows), mail: cell_new(mail), next: cell_new(3), dialing: cell_new(dialing), socks: base.socks }), armed: Some(cell_new(marks)) };
+  Idle { ...base, shared: Some(Shared { rows: cell_new(rows), mail: cell_new(mail), next: cell_new(3), dialing: cell_new(dialing), socks: base.socks }), armed: Some(cell_new(marks)) }
 }
 
 pub function (p: Idle) read_interest(fd: i32): i32 {
@@ -820,7 +820,7 @@ pub function (p: Idle) read_interest(fd: i32): i32 {
 ```fern
 <<18 function __has_fd(marks: u8[], fd: i32): bool>>=
 function __has_fd(marks: u8[], fd: i32): bool {
-  return fd >= 0 && fd < marks.len() && marks[fd] != 0;
+  fd >= 0 && fd < marks.len() && marks[fd] != 0
 }
 
 // The cell gives up the map before the write, so the write is in place.
@@ -842,7 +842,7 @@ function __sock_at(c: Cell[Option[Socket][]], fd: i32): Option[Socket] {
   if fd < 0 || fd >= socks.len() {
     return None;
   }
-  return socks[fd];
+  socks[fd]
 }
 
 function __keep_sock(c: Cell[Option[Socket][]], own sock: Socket): i32 {
@@ -853,7 +853,7 @@ function __keep_sock(c: Cell[Option[Socket][]], own sock: Socket): i32 {
     socks = socks.append(None);
   }
   c.set(socks.with(fd, Some(sock)));
-  return fd;
+  fd
 }
 
 function __drop_sock(c: Cell[Option[Socket][]], fd: i32): i32 {
@@ -870,7 +870,7 @@ function __drop_sock(c: Cell[Option[Socket][]], fd: i32): i32 {
     },
     None => {}
   }
-  return 0;
+  0
 }
 ```
 
@@ -949,11 +949,11 @@ pub const SHARED_STREAMS: i32 = 100;
 ```fern
 <<21 pub function (sh: Shared) quiet(): bool>>=
 pub function (sh: Shared) quiet(): bool {
-  return sh.rows.get().len() == 0 && sh.mail.get().len() == 0 && sh.dialing.get().len() == 0;
+  sh.rows.get().len() == 0 && sh.mail.get().len() == 0 && sh.dialing.get().len() == 0
 }
 
 pub function (sh: Shared) owns(fd: i32): bool {
-  return __driven_at(sh.rows.get(), fd) >= 0;
+  __driven_at(sh.rows.get(), fd) >= 0
 }
 
 pub function (sh: Shared) adopt(key: string, fd: i32, tls: client.Session, hc: h2.Conn, now: time.Instant): () {
@@ -966,7 +966,7 @@ pub function (sh: Shared) pick(key: string): Option[i32] {
       return Some(d.fd);
     }
   }
-  return None;
+  None
 }
 
 // Sends a request on the connection `fd`. None when the connection is gone or
@@ -985,13 +985,13 @@ pub function (sh: Shared) submit(fd: i32, out: http.Outgoing): Option[MailId] {
   sh.rows.set(rows.with(at, Driven { ...d, h2: sent.conn, out: d.out.concat(sent.output), streams: d.streams + 1 }));
   let id = sh.next_mail();
   sh.mail.set(sh.mail.get().append(Mail { id: id, fd: fd, stream: Some(stream), key: "", answer: None }));
-  return Some(id);
+  Some(id)
 }
 
 function (sh: Shared) next_mail(): MailId {
   let n = sh.next.get();
   sh.next.set(n + 1);
-  return MailId { number: 0 - n };
+  MailId { number: 0 - n }
 }
 
 pub function (sh: Shared) dialing(key: string): bool {
@@ -1001,7 +1001,7 @@ pub function (sh: Shared) dialing(key: string): bool {
     }
   }
   sh.dialing.set(sh.dialing.get().append(key));
-  return true;
+  true
 }
 
 pub function (sh: Shared) dialed(key: string): () {
@@ -1026,7 +1026,7 @@ pub function (sh: Shared) dialed(key: string): () {
 pub function (sh: Shared) await_connection(key: string): MailId {
   let id = sh.next_mail();
   sh.mail.set(sh.mail.get().append(Mail { id: id, fd: 0 - 1, stream: None, key: key, answer: None }));
-  return id;
+  id
 }
 
 pub function (sh: Shared) take(id: MailId): Option[Result[Answer, FetchError]] {
@@ -1077,7 +1077,7 @@ pub function (sh: Shared) answered(): MailId[] {
       None => {}
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -1097,7 +1097,7 @@ pub function (sh: Shared) unwatched(): i32[] {
     i += 1;
   }
   sh.rows.set(rows);
-  return out;
+  out
 }
 
 pub function (sh: Shared) flush(): (i32[], i32[]) {
@@ -1130,12 +1130,12 @@ pub function (sh: Shared) flush(): (i32[], i32[]) {
     i += 1;
   }
   sh.rows.set(rows);
-  return (now_waiting, drained);
+  (now_waiting, drained)
 }
 
 // close drops a connection the caller ended, by its descriptor number, and closes its socket.
 pub function (sh: Shared) close(fd: i32): i32 {
-  return __drop_sock(sh.socks, fd);
+  __drop_sock(sh.socks, fd)
 }
 
 pub function (sh: Shared) sockets(): i32[] {
@@ -1143,7 +1143,7 @@ pub function (sh: Shared) sockets(): i32[] {
   for d in sh.rows.get() {
     out = out.append(d.fd);
   }
-  return out;
+  out
 }
 ```
 
@@ -1182,7 +1182,7 @@ function __driven_kernel(sh: Shared, at: i32, d: Driven, bytes: u8[]): Option[i3
     __driven_failed(sh, d.fd, Protocol("HTTP/2: the connection closed before the response ended"));
     return Some(d.fd);
   }
-  return None;
+  None
 }
 
 function __sealed(d: Driven): Driven {
@@ -1214,7 +1214,7 @@ function __write_rest(sh: Shared, fd: i32, data: u8[]): Result[u8[], net.NetErro
     },
     None => {}
   }
-  return Err(net.Other(9));
+  Err(net.Other(9))
 }
 
 function __read_up_to(sh: Shared, fd: i32, max: i32): Result[u8[], net.NetError] {
@@ -1224,7 +1224,7 @@ function __read_up_to(sh: Shared, fd: i32, max: i32): Result[u8[], net.NetError]
     },
     None => {}
   }
-  return Err(net.Other(9));
+  Err(net.Other(9))
 }
 
 pub function (sh: Shared) event(fd: i32, readable: bool): Option[i32] {
@@ -1253,7 +1253,7 @@ pub function (sh: Shared) event(fd: i32, readable: bool): Option[i32] {
     __driven_failed(sh, fd, __closed_early(0));
     return Some(fd);
   }
-  return __driven_feed(sh, at, d, bytes);
+  __driven_feed(sh, at, d, bytes)
 }
 ```
 
@@ -1270,7 +1270,7 @@ function __driven_read_failed(sh: Shared, at: i32, d: Driven, e: net.NetError): 
     return None;
   }
   __driven_failed(sh, d.fd, Io(e));
-  return Some(d.fd);
+  Some(d.fd)
 }
 
 function __driven_feed(sh: Shared, at: i32, d: Driven, bytes: u8[]): Option[i32] {
@@ -1312,7 +1312,7 @@ pub function (sh: Shared) expired(now: time.Instant, idle: time.Duration): i32[]
     }
   }
   sh.rows.set(kept);
-  return gone;
+  gone
 }
 ```
 
@@ -1332,7 +1332,7 @@ function __mail_answered(sh: Shared, fd: i32, events: h2.Event[], streams: i32):
       _ => {}
     }
   }
-  return streams;
+  streams
 }
 
 function __mail_deliver(sh: Shared, fd: i32, stream: h2.StreamId, answer: Result[Answer, FetchError]): i32 {
@@ -1345,7 +1345,7 @@ function __mail_deliver(sh: Shared, fd: i32, stream: h2.StreamId, answer: Result
     }
     i += 1;
   }
-  return 0;
+  0
 }
 
 function __driven_failed(sh: Shared, fd: i32, e: FetchError): () {
@@ -1378,7 +1378,7 @@ function __driven_at(rows: Driven[], fd: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function __driven_without(rows: Driven[], skip: i32): Driven[] {
@@ -1386,7 +1386,7 @@ function __driven_without(rows: Driven[], skip: i32): Driven[] {
   for i in next..rows.len() {
     rows = rows.with(i - 1, rows[i]);
   }
-  return rows.truncate(rows.len() - 1);
+  rows.truncate(rows.len() - 1)
 }
 
 function __mail_at(mail: Mail[], id: MailId): i32 {
@@ -1397,7 +1397,7 @@ function __mail_at(mail: Mail[], id: MailId): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function __mail_without(mail: Mail[], skip: i32): Mail[] {
@@ -1405,7 +1405,7 @@ function __mail_without(mail: Mail[], skip: i32): Mail[] {
   for i in next..mail.len() {
     mail = mail.with(i - 1, mail[i]);
   }
-  return mail.truncate(mail.len() - 1);
+  mail.truncate(mail.len() - 1)
 }
 ```
 
@@ -1794,11 +1794,11 @@ pub struct Sockets { pool: Idle, cancel: i32 }
 ```fern
 <<32 pub function sockets(): Sockets>>=
 pub function sockets(): Sockets {
-  return sockets_with(idle());
+  sockets_with(idle())
 }
 
 pub function sockets_with(pool: Idle): Sockets {
-  return Sockets { pool: pool, cancel: -1 };
+  Sockets { pool: pool, cancel: -1 }
 }
 ```
 
@@ -1808,13 +1808,13 @@ pub function sockets_with(pool: Idle): Sockets {
 <<33 impl Transport for Sockets>>=
 impl Transport for Sockets {
   function (self: Sockets) now(): time.Instant {
-    return clock.instant();
+    clock.instant()
   }
   function (self: Sockets) wall(): time.Timestamp {
-    return clock.now();
+    clock.now()
   }
   function (self: Sockets) random_bytes(n: i32): u8[] {
-    return random_bytes(n);
+    random_bytes(n)
   }
   function (self: Sockets) lookup(host: string, checked: bool): Result[Lookup, dns.DnsError] {
     let none: net.IpAddr[] = [];
@@ -1835,7 +1835,7 @@ impl Transport for Sockets {
         }
       }
     }
-    return Ok(Lookup { dial: names.synthesized(plain), named: plain, judged: carried });
+    Ok(Lookup { dial: names.synthesized(plain), named: plain, judged: carried })
   }
   function (self: Sockets) connect(addrs: net.IpAddr[], port: i32, timeout: time.Duration): Result[i32, net.NetError] {
     match dns.connect_race(addrs, port, dns.DialOptions { ...dns.dial_options(), timeout: timeout }) {
@@ -1863,7 +1863,7 @@ impl Transport for Sockets {
       },
       None => {}
     }
-    return Err(net.Other(9));
+    Err(net.Other(9))
   }
   function (self: Sockets) close(conn: i32): i32 {
     match self.pool.armed {
@@ -1872,13 +1872,13 @@ impl Transport for Sockets {
       },
       None => {}
     }
-    return __drop_sock(self.pool.socks, conn);
+    __drop_sock(self.pool.socks, conn)
   }
   function (self: Sockets) idle(): Idle {
-    return self.pool;
+    self.pool
   }
   function (self: Sockets) socket(conn: i32): Option[Socket] {
-    return __sock_at(self.pool.socks, conn);
+    __sock_at(self.pool.socks, conn)
   }
   function (self: Sockets) datagram_open(addrs: net.IpAddr[], port: i32): Result[i32, net.NetError] {
     if addrs.len() == 0 {
@@ -1912,7 +1912,7 @@ impl Transport for Sockets {
     let Some(sock) = __sock_at(self.pool.socks, conn) else {
       return Err(net.Other(9));
     };
-    return __datagram_watched(sock, max, wait, self.cancel);
+    __datagram_watched(sock, max, wait, self.cancel)
   }
 }
 
@@ -1925,12 +1925,12 @@ function __unspecified(like: net.IpAddr): net.SocketAddr {
   let Ok(addr) = net.socket_addr_parse(any) else {
     return net.socket_addr(like, 0);
   };
-  return addr;
+  addr
 }
 
 function __datagram_peer(sock: Socket, peer: net.SocketAddr): Result[(), net.NetError] {
   net.set_peer(sock, peer)?;
-  return net.set_nonblocking(sock, true);
+  net.set_nonblocking(sock, true)
 }
 
 // __datagram_watched is one datagram, or Elapsed once `wait` has passed.
@@ -1976,18 +1976,18 @@ function __datagram_watched(sock: Socket, max: i32, wait: time.Duration, cancel:
 ```fern
 <<34 pub function send(req: Request): Result[HttpResponse, FetchError]>>=
 pub function send(req: Request): Result[HttpResponse, FetchError] {
-  return __send_closing(Policy { ...public_policy(), public_only: false }, req);
+  __send_closing(Policy { ...public_policy(), public_only: false }, req)
 }
 
 // Sends `req` with `roots` in place of the trust of the system, for
 // example `verify.pinned` for a server with a self-signed certificate.
 // Private addresses are allowed, as with `send`.
 pub function send_trusting(req: Request, roots: verify.Roots): Result[HttpResponse, FetchError] {
-  return __send_closing(Policy { ...public_policy(), public_only: false, roots: Some(roots) }, req);
+  __send_closing(Policy { ...public_policy(), public_only: false, roots: Some(roots) }, req)
 }
 
 pub function send_public(req: Request): Result[HttpResponse, FetchError] {
-  return __send_closing(public_policy(), req);
+  __send_closing(public_policy(), req)
 }
 
 // A readable cancellation descriptor ends the wait for the response.
@@ -1995,11 +1995,11 @@ pub function send_public_until(req: Request, cancel: i32): Result[HttpResponse, 
   let tr = Sockets { ...sockets(), cancel: cancel };
   let answer = send_on(tr, req, public_policy());
   close_idle(tr);
-  return answer;
+  answer
 }
 
 pub function send_public_on[T: Transport](tr: T, req: Request): Result[HttpResponse, FetchError] {
-  return send_on(tr, req, public_policy());
+  send_on(tr, req, public_policy())
 }
 ```
 
@@ -2039,11 +2039,11 @@ pub struct Policy { public_only: bool, proxies: ProxyEnv, roots: Option[verify.R
 ```fern
 <<37 pub function public_policy(): Policy>>=
 pub function public_policy(): Policy {
-  return public_policy_via(__proxies());
+  public_policy_via(__proxies())
 }
 
 pub function public_policy_via(proxies: ProxyEnv): Policy {
-  return Policy { public_only: true, proxies: proxies, roots: None, jar: None, allow: None };
+  Policy { public_only: true, proxies: proxies, roots: None, jar: None, allow: None }
 }
 ```
 
@@ -2057,11 +2057,11 @@ pub struct Allow { rules: __AllowRule[] }
 pub struct AllowError { entry: string }
 
 pub function (e: AllowError) message(): string {
-  return "allow-list entry \"" + e.entry + "\" is not a host, a host:port or a *.domain";
+  "allow-list entry \"" + e.entry + "\" is not a host, a host:port or a *.domain"
 }
 
 pub function (e: AllowError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for AllowError {}
@@ -2087,7 +2087,7 @@ pub function allow(entries: string[]): Result[Allow, AllowError] {
       }
     }
   }
-  return Ok(Allow { rules: rules });
+  Ok(Allow { rules: rules })
 }
 ```
 
@@ -2110,7 +2110,7 @@ function __allow_rule(e: string): Option[__AllowRule] {
     },
     None => {}
   }
-  return None;
+  None
 }
 
 function __allow_host(named: string, bracketed: bool, port: i32): Option[__AllowRule] {
@@ -2125,7 +2125,7 @@ function __allow_host(named: string, bracketed: bool, port: i32): Option[__Allow
   if host.len() == 0 || !(bracketed || host.contains_only("abcdefghijklmnopqrstuvwxyz0123456789-.")) {
     return None;
   }
-  return Some(__AllowRule { host: host, sub: sub, port: port });
+  Some(__AllowRule { host: host, sub: sub, port: port })
 }
 
 function __allow_parts(e: string): Option[(string, string)] {
@@ -2153,7 +2153,7 @@ function __allow_parts(e: string): Option[(string, string)] {
   if !host.contains(":") || !host.contains_only("0123456789abcdef:.") {
     return None;
   }
-  return Some((host, rest.drop(1)));
+  Some((host, rest.drop(1)))
 }
 
 function __allow_port(s: string): i32 {
@@ -2168,7 +2168,7 @@ function __allow_port(s: string): i32 {
     },
     Err(_) => {}
   }
-  return 0 - 1;
+  0 - 1
 }
 
 function __permitted(policy: Policy, host: string, port: i32): Result[i32, FetchError] {
@@ -2247,7 +2247,7 @@ pub struct Reply { status: i32, headers: HeaderMap, pull: () => Result[Option[u8
 // connection is closed and each later call gives None.
 pub function (r: Reply) next(): Result[Option[u8[]], FetchError] {
   let pull = r.pull;
-  return pull();
+  pull()
 }
 
 // Closes the connection of a body that the caller did not read to its end.
@@ -2259,7 +2259,7 @@ pub function (r: Reply) close(): () {
 // Sends `req` and gives the response when its head arrives. Private
 // addresses are allowed, as with `send`.
 pub function open(req: Request): Result[Reply, FetchError] {
-  return open_on(Sockets { ...sockets(), pool: idle_limited(0, time.duration_seconds(0)) }, req, Policy { ...public_policy(), public_only: false });
+  open_on(Sockets { ...sockets(), pool: idle_limited(0, time.duration_seconds(0)) }, req, Policy { ...public_policy(), public_only: false })
 }
 
 pub function open_on[T: Transport](tr: T, req: Request, policy: Policy): Result[Reply, FetchError] {
@@ -2301,7 +2301,7 @@ function __open_once[T: Transport](tr: T, req: Request, started: i64, policy: Po
 // A response that the program holds whole, as a Reply of one piece.
 pub function reply_of(resp: HttpResponse): Reply {
   let left = cell_new(Some(resp.body_bytes()));
-  return Reply { status: resp.status, headers: resp.headers, pull: (): Result[Option[u8[]], FetchError] => Ok(__taken(left)), shut: (): () => { let dropped = __taken(left); } };
+  Reply { status: resp.status, headers: resp.headers, pull: (): Result[Option[u8[]], FetchError] => Ok(__taken(left)), shut: (): () => { let dropped = __taken(left); } }
 }
 
 function __taken(left: Cell[Option[u8[]]]): Option[u8[]] {
@@ -2312,7 +2312,7 @@ function __taken(left: Cell[Option[u8[]]]): Option[u8[]] {
       return None;
     }
   }
-  return piece;
+  piece
 }
 
 function __open_dialled[T: Transport](tr: T, req: Request, t: __Target, started: i64, policy: Policy): Result[Reply, FetchError] {
@@ -2357,7 +2357,7 @@ function __open_attempt[T: Transport](tr: T, req: Request, t: __Target, started:
   if opened.is_err() {
     tr.close(conn.fd);
   }
-  return opened;
+  opened
 }
 
 function __open_h2[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, conn: __Conn, hc: h2.Conn): Result[Reply, FetchError] {
@@ -2418,7 +2418,7 @@ function __h2_sorted(events: h2.Event[], stream: h2.StreamId, got: __H2Got): Res
       _ => {}
     }
   }
-  return Ok(__H2Got { head: head, pieces: pieces, ended: ended });
+  Ok(__H2Got { head: head, pieces: pieces, ended: ended })
 }
 
 struct __H2Headed { call: __H2Call, got: __H2Got }
@@ -2466,7 +2466,7 @@ function __h2_reply[T: Transport](tr: T, t: __Target, req: Request, started: i64
     fields = head.headers;
   }
   __note_alternatives(tr, t, fields);
-  return Reply { status: status, headers: http.end_to_end(fields), pull: (): Result[Option[u8[]], FetchError] => __h2_next(tr, f), shut: (): () => __h2_end(tr, f, false) };
+  Reply { status: status, headers: http.end_to_end(fields), pull: (): Result[Option[u8[]], FetchError] => __h2_next(tr, f), shut: (): () => __h2_end(tr, f, false) }
 }
 
 function __h2_of(f: __H2Flow): h2.Conn {
@@ -2482,7 +2482,7 @@ function __h2_of(f: __H2Flow): h2.Conn {
 
 function __h2_conn(f: __H2Flow): __Conn {
   let l = f.line.get();
-  return __Conn { ...__no_conn(), fd: l.fd, tls: l.tls, closed: l.closed, heard: l.heard };
+  __Conn { ...__no_conn(), fd: l.fd, tls: l.tls, closed: l.closed, heard: l.heard }
 }
 
 // Ends the body: the connection goes to the idle set when `keep` is true
@@ -2558,12 +2558,12 @@ function __h2_step[T: Transport](tr: T, f: __H2Flow): Result[Option[u8[]], Fetch
 struct __Line { fd: i32, tls: Option[client.Session], closed: bool, heard: HeaderMap }
 
 function __line_of(conn: __Conn): __Line {
-  return __Line { fd: conn.fd, tls: conn.tls, closed: conn.closed, heard: conn.heard };
+  __Line { fd: conn.fd, tls: conn.tls, closed: conn.closed, heard: conn.heard }
 }
 
 function __conn_of(f: __Flow): __Conn {
   let l = f.line.get();
-  return __Conn { ...__no_conn(), fd: l.fd, tls: l.tls, closed: l.closed, heard: l.heard };
+  __Conn { ...__no_conn(), fd: l.fd, tls: l.tls, closed: l.closed, heard: l.heard }
 }
 
 struct __Flow { line: Cell[__Line], pending: Cell[u8[]], left: Cell[i64], chunks: Cell[http.ChunkDecoder], kind: http.ResponseBody, done: Cell[bool], keep: bool, place: __Place, timeouts: Timeouts, started: i64 }
@@ -2612,7 +2612,7 @@ function __tail(buf: u8[], at: i32): u8[] {
   buf_push_bytes_range(b, buf, at, buf.len());
   let out = buf_take_bytes(b);
   buf_free(b);
-  return out;
+  out
 }
 
 function __reply_of[T: Transport](tr: T, conn: __Conn, head: http.HttpResponseHead, rest: u8[], req: Request, started: i64, place: __Place): Reply {
@@ -2628,7 +2628,7 @@ function __reply_of[T: Transport](tr: T, conn: __Conn, head: http.HttpResponseHe
   if __no_body(head.body) {
     __flow_end(tr, f, f.keep && alone);
   }
-  return Reply { status: head.status, headers: http.end_to_end(head.headers), pull: (): Result[Option[u8[]], FetchError] => __flow_next(tr, f), shut: (): () => __flow_end(tr, f, false) };
+  Reply { status: head.status, headers: http.end_to_end(head.headers), pull: (): Result[Option[u8[]], FetchError] => __flow_next(tr, f), shut: (): () => __flow_end(tr, f, false) }
 }
 
 function __no_body(kind: http.ResponseBody): bool {
@@ -2684,7 +2684,7 @@ function __flow_take[T: Transport](tr: T, f: __Flow): Result[u8[], FetchError] {
   }
   let got = __recv_bounded(tr, __conn_of(f), f.timeouts, f.started, 65536)?;
   f.line.set(__line_of(got.conn));
-  return Ok(got.bytes);
+  Ok(got.bytes)
 }
 
 function __flow_step[T: Transport](tr: T, f: __Flow): Result[Option[u8[]], FetchError] {
@@ -2728,7 +2728,7 @@ function __flow_counted[T: Transport](tr: T, f: __Flow): Result[Option[u8[]], Fe
   if left == bytes.len() as i64 {
     __flow_end(tr, f, f.keep);
   }
-  return Ok(Some(bytes));
+  Ok(Some(bytes))
 }
 
 function __flow_chunked[T: Transport](tr: T, f: __Flow): Result[Option[u8[]], FetchError] {
@@ -2800,7 +2800,7 @@ function __stored[T: Transport](tr: T, jar: Option[cookie.Jar], request_url: str
 }
 
 function __redirects(status: i32): bool {
-  return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+  status == 301 || status == 302 || status == 303 || status == 307 || status == 308
 }
 
 function __next_hop(cur: Request, resp: HttpResponse): Result[Request, FetchError] {
@@ -2830,14 +2830,14 @@ function __next_hop(cur: Request, resp: HttpResponse): Result[Request, FetchErro
   if !__same_origin(cur.url, target) {
     next = Request { ...next, headers: __without(next.headers, ["authorization", "proxy-authorization", "cookie"]) };
   }
-  return Ok(next);
+  Ok(next)
 }
 
 function __rewrites_to_get(status: i32, method: string): bool {
   if status == 303 {
     return method != "HEAD";
   }
-  return (status == 301 || status == 302) && method == "POST";
+  (status == 301 || status == 302) && method == "POST"
 }
 
 function __without(h: HeaderMap, names: string[]): HeaderMap {
@@ -2849,7 +2849,7 @@ function __without(h: HeaderMap, names: string[]): HeaderMap {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function __holds(names: string[], name: string): bool {
@@ -2858,7 +2858,7 @@ function __holds(names: string[], name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __same_origin(a: string, b: string): bool {
@@ -2880,7 +2880,7 @@ function __same_origin(a: string, b: string): bool {
       return false;
     }
   }
-  return ua.scheme.to_lower() == ub.scheme.to_lower() && ua.host.to_lower() == ub.host.to_lower() && __effective_port(ua) == __effective_port(ub);
+  ua.scheme.to_lower() == ub.scheme.to_lower() && ua.host.to_lower() == ub.host.to_lower() && __effective_port(ua) == __effective_port(ub)
 }
 
 function __effective_port(u: url.Url): i32 {
@@ -2890,7 +2890,7 @@ function __effective_port(u: url.Url): i32 {
   if u.scheme == "https" {
     return 443;
   }
-  return 80;
+  80
 }
 ```
 
@@ -2949,7 +2949,7 @@ function __origin_checked[T: Transport](tr: T, t: __Target, policy: Policy): Res
     }
   }
   let checked = __resolve(tr, t.origin, true)?;
-  return Ok(());
+  Ok(())
 }
 
 function __reset(e: FetchError): bool {
@@ -2985,13 +2985,13 @@ function __attempt[T: Transport](tr: T, req: Request, t: __Target, started: i64,
     }
     conn = __connect(tr, t, req, guard, roots)?;
   }
-  return __attempt_opened(tr, req, t, started, place, conn);
+  __attempt_opened(tr, req, t, started, place, conn)
 }
 
 // A body from a file has a connection of its own: the task feeds the pieces,
 // and a shared connection takes a whole body from its loop.
 function __shares(req: Request, t: __Target): bool {
-  return t.tls && async.in_task() && !__from_file(req) && !req.http1;
+  t.tls && async.in_task() && !__from_file(req) && !req.http1
 }
 
 // An idle connection for `req`. A request for HTTP/1.1 only leaves an idle
@@ -3012,7 +3012,7 @@ function __take_idle_for[T: Transport](tr: T, place: __Place, req: Request): __C
   }
   let conn = __kept_conn(rows[pick]);
   tr.idle().kept.set(__kept_without(rows, pick));
-  return conn;
+  conn
 }
 
 // The newest row of `rows` for `place` that is an HTTP/2 connection, or
@@ -3025,7 +3025,7 @@ function __kept_at(rows: Kept[], place: __Place, h2: bool): i32 {
     }
     pick -= 1;
   }
-  return -1;
+  -1
 }
 
 function __from_file(req: Request): bool {
@@ -3046,7 +3046,7 @@ function __attempt_opened[T: Transport](tr: T, req: Request, t: __Target, starte
   if let Some(hc) = conn.h2 {
     return __attempt_h2(tr, req, t, started, place, conn, hc);
   }
-  return __attempt_h1(tr, req, t, started, place, conn);
+  __attempt_h1(tr, req, t, started, place, conn)
 }
 
 function __attempt_shared[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, guard: bool, roots: Option[verify.Roots], sh: Shared): Result[HttpResponse, FetchError] {
@@ -3063,7 +3063,7 @@ function __attempt_shared[T: Transport](tr: T, req: Request, t: __Target, starte
     return Err(Io(net.ConnectionReset));
   };
   let a = __shared_wait(tr, req, started, sh, id)?;
-  return __decoded(HttpResponse { status: a.status, body: BodyBytes(a.body), headers: a.headers, trailers: a.trailers, background: None }, req);
+  __decoded(HttpResponse { status: a.status, body: BodyBytes(a.body), headers: a.headers, trailers: a.trailers, background: None }, req)
 }
 ```
 
@@ -3110,7 +3110,7 @@ function __shared_adopted(sh: Shared, key: string, conn: __Conn, now: time.Insta
     return None;
   };
   sh.adopt(key, conn.fd, s, hc, now);
-  return Some(conn.fd);
+  Some(conn.fd)
 }
 
 function __shared_wait[T: Transport](tr: T, req: Request, started: i64, sh: Shared, id: MailId): Result[Answer, FetchError] {
@@ -3193,7 +3193,7 @@ function __h1_sent[T: Transport](tr: T, conn: __Conn, req: Request, t: __Target,
   if left != 0 as i64 {
     return Err(__file_changed());
   }
-  return Ok(conn);
+  Ok(conn)
 }
 
 function __attempt_h2[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, conn: __Conn, hc: h2.Conn): Result[HttpResponse, FetchError] {
@@ -3230,20 +3230,20 @@ function __h2_asked(call: __H2Call, req: Request, t: __Target): Result[(__H2Call
   let Some(stream) = opened else {
     return Err(Io(net.ConnectionReset));
   };
-  return Ok((__H2Call { ...call, h2: sent.conn, out: sent.output, up: up }, stream));
+  Ok((__H2Call { ...call, h2: sent.conn, out: sent.output, up: up }, stream))
 }
 
 function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.Step, Option[h2.StreamId]) {
   if up.open {
     return hc.request_producing(__outgoing_head(req, t, up.left));
   }
-  return hc.request(__outgoing(req, t));
+  hc.request(__outgoing(req, t))
 }
 
 // The stream takes a piece when it holds less than one. When the window of
 // the server is shut, the caller reads, and waits for it to open.
 function __h2_feeds(call: __H2Call, stream: h2.StreamId): bool {
-  return call.up.open && call.h2.producing(stream) && call.h2.pending(stream) < 65536;
+  call.up.open && call.h2.producing(stream) && call.h2.pending(stream) < 65536
 }
 
 // __h2_fed gives the next piece of the file to the stream, or ends the body.
@@ -3260,7 +3260,7 @@ function __h2_fed[T: Transport](tr: T, req: Request, started: i64, call: __H2Cal
     return Ok(__H2Call { ...call, h2: ended.conn, out: ended.output, up: __Upload { ...call.up, open: false } });
   };
   let step = call.h2.write(stream, piece);
-  return Ok(__H2Call { ...call, h2: step.conn, out: step.output, up: __Upload { ...call.up, next: call.up.next + 1, left: call.up.left - piece.len() as i64 } });
+  Ok(__H2Call { ...call, h2: step.conn, out: step.output, up: __Upload { ...call.up, next: call.up.next + 1, left: call.up.left - piece.len() as i64 } })
 }
 
 // __noted applies the Alt-Svc fields of a response read over TCP from the
@@ -3268,7 +3268,7 @@ function __h2_fed[T: Transport](tr: T, req: Request, started: i64, call: __H2Cal
 // alternative's certificate is checked against the origin's name.
 function __noted[T: Transport](tr: T, t: __Target, resp: HttpResponse): HttpResponse {
   __note_alternatives(tr, t, resp.headers);
-  return resp;
+  resp
 }
 
 function __note_alternatives[T: Transport](tr: T, t: __Target, h: HeaderMap): () {
@@ -3337,7 +3337,7 @@ function __h2_answer(events: h2.Event[], stream: h2.StreamId): Option[Result[Htt
       _ => {}
     }
   }
-  return None;
+  None
 }
 
 // __over_h3 is the request over HTTP/3 when the origin itself, reached
@@ -3350,7 +3350,7 @@ function __over_h3[T: Transport](tr: T, req: Request, t: __Target, started: i64,
   if port <= 0 {
     return None;
   }
-  return __attempt_h3(tr, req, t, started, place, guard, roots, port, reuse);
+  __attempt_h3(tr, req, t, started, place, guard, roots, port, reuse)
 }
 
 // __attempt_h3 is the request over HTTP/3 to the origin's alternative on UDP
@@ -3376,7 +3376,7 @@ function __attempt_h3[T: Transport](tr: T, req: Request, t: __Target, started: i
       }
     }
   }
-  return Some(__attempt_h3_opened(tr, req, t, started, at, conn));
+  Some(__attempt_h3_opened(tr, req, t, started, at, conn))
 }
 
 function __cancelled(e: FetchError): bool {
@@ -3409,14 +3409,14 @@ function __take_h3[T: Transport](tr: T, at: __Place): __Conn {
     tr.close(conn.fd);
     return __no_conn();
   }
-  return __Conn { ...conn, h3: Some(h) };
+  __Conn { ...conn, h3: Some(h) }
 }
 
 function __h3_due(h: h3q.Conn, now: time.Instant): bool {
   let Some(at) = h.deadline() else {
     return false;
   };
-  return now.cmp(at) >= 0;
+  now.cmp(at) >= 0
 }
 
 // __connect_h3 tries each address of the origin in turn, the one that
@@ -3449,7 +3449,7 @@ function __connect_h3[T: Transport](tr: T, t: __Target, req: Request, guard: boo
       }
     }
   }
-  return Err(last);
+  Err(last)
 }
 
 function __h3_dialled[T: Transport](tr: T, addr: net.IpAddr, port: i32, cfg: quic.Config, early: bool, deadline: i64): Result[__Conn, FetchError] {
@@ -3477,7 +3477,7 @@ function __answered_addr(p: Idle, host: string, port: i32): Option[net.IpAddr] {
   let Some(a) = __alternative(p, host, port) else {
     return None;
   };
-  return a.answered;
+  a.answered
 }
 
 function __answered_first(addrs: net.IpAddr[], answered: Option[net.IpAddr]): net.IpAddr[] {
@@ -3493,14 +3493,14 @@ function __answered_first(addrs: net.IpAddr[], answered: Option[net.IpAddr]): ne
       rest = rest.append(x);
     }
   }
-  return first.concat(rest);
+  first.concat(rest)
 }
 
 function __same_addr(a: Option[net.IpAddr], b: net.IpAddr): bool {
   let Some(x) = a else {
     return false;
   };
-  return x.to_string() == b.to_string();
+  x.to_string() == b.to_string()
 }
 
 // __h3_config resumes with a ticket when the pool keeps one, and sends
@@ -3510,7 +3510,7 @@ function __h3_config(t: __Target, roots: Option[verify.Roots], ticket: Option[qu
   let Some(k) = ticket else {
     return Ok(cfg);
   };
-  return Ok(cfg.with_ticket(k).with_early_data());
+  Ok(cfg.with_ticket(k).with_early_data())
 }
 
 // __h3_handshake returns once the handshake ends, or at once when the
@@ -3520,7 +3520,7 @@ function __h3_handshake[T: Transport](tr: T, fd: i32, cfg: quic.Config, early: b
   if early && h.early() {
     return Ok(h);
   }
-  return __h3_ready(tr, fd, h, deadline);
+  __h3_ready(tr, fd, h, deadline)
 }
 
 // __h3_ready drives the handshake until the connection takes requests.
@@ -3537,7 +3537,7 @@ function __h3_ready[T: Transport](tr: T, fd: i32, h: h3q.Conn, deadline: i64): R
     let step = __h3_pump(tr, fd, h, left)?;
     h = step.0;
   }
-  return Ok(h);
+  Ok(h)
 }
 
 function __quic_started[T: Transport](tr: T, cfg: quic.Config): Result[quic.Conn, FetchError] {
@@ -3557,7 +3557,7 @@ function __h3_flush[T: Transport](tr: T, fd: i32, h: h3q.Conn): h3q.Conn {
   for d in c.datagrams() {
     let sent = tr.datagram_send(fd, d);
   }
-  return c.sent();
+  c.sent()
 }
 
 // __h3_pump waits up to `most` nanoseconds for a datagram, or until the
@@ -3663,7 +3663,7 @@ function __h3_stream(h: h3q.Conn, req: Request, t: __Target, up: __Upload): Resu
   if up.open {
     return h.request_producing(__outgoing_head(req, t, up.left));
   }
-  return h.request(__outgoing(req, t));
+  h.request(__outgoing(req, t))
 }
 
 function __h3_answered[T: Transport](tr: T, req: Request, started: i64, fd: i32, h: h3q.Conn, id: i64, up: __Upload): Result[(h3q.Conn, HttpResponse), FetchError] {
@@ -3701,13 +3701,13 @@ function __h3_body_left[T: Transport](tr: T, fd: i32, h: h3q.Conn, id: i64, up: 
   if up.open {
     return __h3_flush(tr, fd, h.abort(id, 268 as i64));
   }
-  return h;
+  h
 }
 
 // The stream takes a piece when it holds less than one. When the server or
 // the congestion window holds the bytes back, the caller waits for a datagram.
 function __h3_feeds(h: h3q.Conn, id: i64, up: __Upload): bool {
-  return up.open && h.quic().buffered(id) < 65536 as i64;
+  up.open && h.quic().buffered(id) < 65536 as i64
 }
 
 // __h3_fed gives the next piece of the file to the stream, or ends the body.
@@ -3722,7 +3722,7 @@ function __h3_fed[T: Transport](tr: T, req: Request, started: i64, h: h3q.Conn, 
     }
     return Ok((h.end(id, headers.new()), __Upload { ...up, open: false }));
   };
-  return Ok((h.write(id, piece), __Upload { ...up, next: up.next + 1, left: up.left - piece.len() as i64 }));
+  Ok((h.write(id, piece), __Upload { ...up, next: up.next + 1, left: up.left - piece.len() as i64 }))
 }
 
 // __h3_most is how long the response may still be waited for: the total
@@ -3740,7 +3740,7 @@ function __h3_most(timeouts: Timeouts, started: i64, quiet: i64, now: i64): Resu
   if idle < most {
     return Ok(idle);
   }
-  return Ok(most);
+  Ok(most)
 }
 
 function __h3_answer(events: h3q.Event[], id: i64): Option[Result[HttpResponse, FetchError]] {
@@ -3767,7 +3767,7 @@ function __h3_answer(events: h3q.Event[], id: i64): Option[Result[HttpResponse, 
       _ => {}
     }
   }
-  return None;
+  None
 }
 
 function __h3_closed(h: h3q.Conn, during: string): FetchError {
@@ -3778,7 +3778,7 @@ function __h3_closed(h: h3q.Conn, during: string): FetchError {
   if why.remote {
     side = "the server";
   }
-  return Protocol("HTTP/3: " + side + " closed the connection with code " + why.code.to_string() + " during " + during);
+  Protocol("HTTP/3: " + side + " closed the connection with code " + why.code.to_string() + " during " + during)
 }
 ```
 
@@ -3807,7 +3807,7 @@ function __has_tls(conn: __Conn): bool {
 }
 
 function __no_conn(): __Conn {
-  return __Conn { fd: 0 - 1, tls: None, closed: false, early: [], h2: None, h3: None, heard: headers.new() };
+  __Conn { fd: 0 - 1, tls: None, closed: false, early: [], h2: None, h3: None, heard: headers.new() }
 }
 
 function __close[T: Transport](tr: T, conn: __Conn): () {
@@ -3887,7 +3887,7 @@ function __secured[T: Transport](tr: T, fd: i32, t: __Target, deadline: i64, roo
     __tunnel(tr, fd, t, deadline)?;
   }
   let shook = __tls_handshake(tr, fd, t.origin, deadline, roots, req.http1)?;
-  return Ok(__Shook { ...shook, session: __kernel_session(tr.socket(fd), shook.session, req)? });
+  Ok(__Shook { ...shook, session: __kernel_session(tr.socket(fd), shook.session, req)? })
 }
 
 function __kernel_session(found: Option[Socket], s: client.Session, req: Request): Result[client.Session, FetchError] {
@@ -3897,7 +3897,7 @@ function __kernel_session(found: Option[Socket], s: client.Session, req: Request
   if let Some(sock) = found {
     return __kernel_attach(sock, s);
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function __kernel_attach(sock: Socket, s: client.Session): Result[client.Session, FetchError] {
@@ -3912,11 +3912,11 @@ function __kernel_attach(sock: Socket, s: client.Session): Result[client.Session
       }
     }
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function __ktls_asked(req: Request): bool {
-  return req.ktls || envflag.on("FERN_KTLS");
+  req.ktls || envflag.on("FERN_KTLS")
 }
 ```
 
@@ -3935,7 +3935,7 @@ function __kernel_record_on(found: Option[Socket], s: client.Session, now: time.
   if let Some(sock) = found {
     return __kernel_record(sock, s, now);
   }
-  return RecordFailed(Tls(tls.KernelReadFailed(9)));
+  RecordFailed(Tls(tls.KernelReadFailed(9)))
 }
 
 function __kernel_record(sock: Socket, s: client.Session, now: time.Timestamp): __Record {
@@ -4035,7 +4035,7 @@ function __head_end(b: [u8]): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function __tunnel_status(head: string): Result[(), FetchError] {
@@ -4047,7 +4047,7 @@ function __tunnel_status(head: string): Result[(), FetchError] {
   if !parts[1].starts_with("2") || parts[1].len() != 3 {
     return Err(Protocol("the proxy refused the tunnel with " + parts[1]));
   }
-  return Ok(());
+  Ok(())
 }
 
 function __tls_handshake[T: Transport](tr: T, fd: i32, host: string, deadline: i64, given: Option[verify.Roots], http1: bool): Result[__Shook, FetchError] {
@@ -4074,7 +4074,7 @@ function __tls_handshake[T: Transport](tr: T, fd: i32, host: string, deadline: i
     early = next.data;
     closed = next.closed;
   }
-  return Ok(__Shook { session: s, early: early, closed: closed });
+  Ok(__Shook { session: s, early: early, closed: closed })
 }
 ```
 
@@ -4140,14 +4140,14 @@ function __tls_name(host: string): string {
   if host.starts_with("[") && host.ends_with("]") {
     return slice_unchecked(host, 1, host.len() - 1).to_owned();
   }
-  return __host_name(host);
+  __host_name(host)
 }
 
 function __connect_bound(timeouts: Timeouts): time.Duration {
   if timeouts.total.as_nanos() < timeouts.connect.as_nanos() {
     return timeouts.total;
   }
-  return timeouts.connect;
+  timeouts.connect
 }
 
 function __resolve[T: Transport](tr: T, host: string, guard: bool): Result[net.IpAddr[], FetchError] {
@@ -4168,12 +4168,12 @@ function __global_only(found: Lookup): Result[(), FetchError] {
   for i in 0..found.named.len() {
     __global_addr(found.named[i], found.judged[i])?;
   }
-  return Ok(());
+  Ok(())
 }
 
 function __outgoing(req: Request, t: __Target): http.Outgoing {
   let body = req.body.bytes();
-  return http.Outgoing { ...__outgoing_head(req, t, body.len() as i64), body: body };
+  http.Outgoing { ...__outgoing_head(req, t, body.len() as i64), body: body }
 }
 
 // __outgoing_head is the request with no body. `length` is the length of the
@@ -4188,14 +4188,14 @@ function __outgoing_head(req: Request, t: __Target, length: i64): http.Outgoing 
   if !t.direct && !t.tls {
     target = "http://" + t.host_field + target;
   }
-  return http.Outgoing { method: req.method, scheme: scheme, authority: t.host_field, target: target, headers: __sent_fields(req, t, length), body: none, trailers: headers.new() };
+  http.Outgoing { method: req.method, scheme: scheme, authority: t.host_field, target: target, headers: __sent_fields(req, t, length), body: none, trailers: headers.new() }
 }
 
 function __global_addr(named: net.IpAddr, judged: net.IpAddr): Result[(), FetchError] {
   if !judged.is_global() {
     return Err(Blocked(named.to_string() + " is not a global address"));
   }
-  return Ok(());
+  Ok(())
 }
 
 function __send_hosted(req: Request, t: __Target): Result[HttpResponse, FetchError] {
@@ -4360,7 +4360,7 @@ struct __Read { response: HttpResponse, keep: bool, conn: __Conn }
 ```fern
 <<55 function __reusable(framed: http.HttpResponseFramed, from: i32, read: i32, eof: bool): bool>>=
 function __reusable(framed: http.HttpResponseFramed, from: i32, read: i32, eof: bool): bool {
-  return framed.keep_alive && !eof && from + framed.len == read;
+  framed.keep_alive && !eof && from + framed.len == read
 }
 
 function __send_all[T: Transport](tr: T, conn: __Conn, payload: u8[]): Result[__Conn, FetchError] {
@@ -4374,7 +4374,7 @@ function __send_all[T: Transport](tr: T, conn: __Conn, payload: u8[]): Result[__
     return Ok(__Conn { ...conn, tls: Some(step.session) });
   }
   __write_all(tr, conn.fd, payload)?;
-  return Ok(conn);
+  Ok(conn)
 }
 
 function __write_all[T: Transport](tr: T, conn: i32, payload: u8[]): Result[(), FetchError] {
@@ -4396,7 +4396,7 @@ function __write_all[T: Transport](tr: T, conn: i32, payload: u8[]): Result[(), 
     }
     at += n;
   }
-  return Ok(());
+  Ok(())
 }
 
 function __read_response[T: Transport](tr: T, conn: __Conn, req: Request, started: i64): Result[__Read, FetchError] {
@@ -4438,7 +4438,7 @@ function __append_bytes(own buf: u8[], chunk: u8[]): u8[] {
   if buf.len() == 0 {
     return chunk;
   }
-  return buf.concat(chunk);
+  buf.concat(chunk)
 }
 
 // The first read of a response asks for 8 KiB. A later read asks for what is held, up to 64 KiB.
@@ -4449,31 +4449,31 @@ function __read_size(held: i32): i32 {
   if held > 65536 {
     return 65536;
   }
-  return held;
+  held
 }
 
 // A TLS stream that ends with no close_notify can be cut by an attacker
 // (RFC 8446 section 6.1), so its end does not complete a response.
 function __cut(conn: __Conn): bool {
-  return __has_tls(conn) && !conn.closed;
+  __has_tls(conn) && !conn.closed
 }
 
 function __clean_end(conn: __Conn, eof: bool): bool {
-  return eof && !__cut(conn);
+  eof && !__cut(conn)
 }
 
 function __ended_short(conn: __Conn, got: i32): FetchError {
   if got > 0 && __cut(conn) {
     return Tls(tls.Truncated);
   }
-  return __closed_early(got);
+  __closed_early(got)
 }
 
 function __closed_early(got: i32): FetchError {
   if got == 0 {
     return Io(net.ConnectionReset);
   }
-  return Protocol("the connection closed before the response ended");
+  Protocol("the connection closed before the response ended")
 }
 
 function __decoded(resp: HttpResponse, req: Request): Result[HttpResponse, FetchError] {
@@ -4495,7 +4495,7 @@ function __decoded(resp: HttpResponse, req: Request): Result[HttpResponse, Fetch
   if body.len() as i64 > allowed {
     return Err(Decode("a body of " + body.len().to_string() + " bytes from " + encoded.to_string() + " encoded, past the " + (allowed as i32).to_string() + " allowed"));
   }
-  return Ok(HttpResponse { ...resp, body: BodyBytes(body), headers: __without(resp.headers, ["content-encoding", "content-length"]) });
+  Ok(HttpResponse { ...resp, body: BodyBytes(body), headers: __without(resp.headers, ["content-encoding", "content-length"]) })
 }
 
 function __allowed(encoded: i32, ratio: i32): i64 {
@@ -4503,7 +4503,7 @@ function __allowed(encoded: i32, ratio: i32): i64 {
   if allowed < RATIO_FLOOR as i64 {
     return RATIO_FLOOR as i64;
   }
-  return allowed;
+  allowed
 }
 ```
 
@@ -4521,7 +4521,7 @@ function __codings(h: HeaderMap): string[] {
       }
     }
   }
-  return out;
+  out
 }
 
 function __all_asked(codings: string[]): bool {
@@ -4530,7 +4530,7 @@ function __all_asked(codings: string[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function __undone(coding: string, body: u8[], max_out: i32): Result[u8[], FetchError] {
@@ -4604,11 +4604,11 @@ function __after_interim(framed: http.HttpResponseFramed, from: i32, limits: htt
   if next > limits.header_bytes {
     return Err(Protocol("interim responses past the header budget"));
   }
-  return Ok(next);
+  Ok(next)
 }
 
 function __interim(status: i32): bool {
-  return status >= 100 && status < 200;
+  status >= 100 && status < 200
 }
 ```
 
@@ -4670,7 +4670,7 @@ function __kernel_data(got: Result[u8[], FetchError]): Result[u8[], FetchError] 
       return Ok([]);
     }
   }
-  return got;
+  got
 }
 
 function __recv_kernel[T: Transport](tr: T, conn: __Conn, s: client.Session, timeouts: Timeouts, started: i64, size: i32): Result[__Got, FetchError] {
@@ -4736,7 +4736,7 @@ function __rejected(code: i32): FetchError {
   if code == 505 {
     return Protocol("an HTTP version other than 1");
   }
-  return Protocol("a malformed response");
+  Protocol("a malformed response")
 }
 ```
 
@@ -4752,11 +4752,11 @@ pub struct ProxyEnv { http_proxy: string, https_proxy: string, no_proxy: string,
 ```fern
 <<60 pub function proxies(http_proxy: string, https_proxy: string, no_proxy: string): ProxyEnv>>=
 pub function proxies(http_proxy: string, https_proxy: string, no_proxy: string): ProxyEnv {
-  return ProxyEnv { http_proxy: http_proxy, https_proxy: https_proxy, no_proxy: no_proxy, rules: __rules_of(no_proxy), http: __proxy_read(http_proxy), https: __proxy_read(https_proxy) };
+  ProxyEnv { http_proxy: http_proxy, https_proxy: https_proxy, no_proxy: no_proxy, rules: __rules_of(no_proxy), http: __proxy_read(http_proxy), https: __proxy_read(https_proxy) }
 }
 
 pub function proxy_env(): ProxyEnv {
-  return proxy_env_from(config_get("http_proxy"), config_get("https_proxy"), config_get("HTTPS_PROXY"), config_get("no_proxy"), config_get("NO_PROXY"), config_get("REQUEST_METHOD"));
+  proxy_env_from(config_get("http_proxy"), config_get("https_proxy"), config_get("HTTPS_PROXY"), config_get("no_proxy"), config_get("NO_PROXY"), config_get("REQUEST_METHOD"))
 }
 
 pub function proxy_env_from(http_proxy: Option[string], https_proxy: Option[string], https_proxy_upper: Option[string], no_proxy: Option[string], no_proxy_upper: Option[string], request_method: Option[string]): ProxyEnv {
@@ -4767,7 +4767,7 @@ pub function proxy_env_from(http_proxy: Option[string], https_proxy: Option[stri
     },
     None => {}
   }
-  return proxies(__or_empty(http_proxy), __or_empty(__either(https_proxy, https_proxy_upper)), skip);
+  proxies(__or_empty(http_proxy), __or_empty(__either(https_proxy, https_proxy_upper)), skip)
 }
 ```
 
@@ -4844,7 +4844,7 @@ function __proxy_for_url(p: ProxyEnv, u: url.Url): Option[string] {
       return None;
     }
   }
-  return Some(proxy);
+  Some(proxy)
 }
 
 // A global IPv4 literal cannot match a private or loopback address rule.
@@ -4871,7 +4871,7 @@ function __address_shaped(host: string): bool {
     return false;
   }
   let b = host[0];
-  return b >= 48 as u8 && b <= 57 as u8 || host.contains(":");
+  b >= 48 as u8 && b <= 57 as u8 || host.contains(":")
 }
 
 function __never_proxied(host: string, ip: Option[net.IpAddr]): bool {
@@ -4900,7 +4900,7 @@ function __host_name(h: string): string {
   if i == end && end == h.len() {
     return h;
   }
-  return slice_unchecked(h, 0, end).to_owned().to_lower();
+  slice_unchecked(h, 0, end).to_owned().to_lower()
 }
 
 function __canonical_ip(text: string): Option[net.IpAddr] {
@@ -4939,7 +4939,7 @@ function __rules_of(no_proxy: string): __Rule[] {
       out = out.append(__rule_of(e));
     }
   }
-  return out;
+  out
 }
 
 function __rule_of(entry: string): __Rule {
@@ -4960,7 +4960,7 @@ function __rule_of(entry: string): __Rule {
   if name.starts_with(".") {
     return __Rule { what: Under(name), port: split.1 };
   }
-  return __Rule { what: Named(name), port: split.1 };
+  __Rule { what: Named(name), port: split.1 }
 }
 
 function __block_of(block: string): __Match {
@@ -5016,7 +5016,7 @@ function __no_proxy_matches(rule: __Rule, host: string, port: i32, ip: Option[ne
 
 function __under(host: string, name: string): bool {
   let at = host.len() - name.len() - 1;
-  return at >= 0 && host[at] == 46 as u8 && host.ends_with(name);
+  at >= 0 && host[at] == 46 as u8 && host.ends_with(name)
 }
 
 function __entry_split(entry: string): (string, i32) {
@@ -5049,7 +5049,7 @@ function __without_zone(name: string): string {
   let Some(slash) = after.index_of("/") else {
     return slice_unchecked(name, 0, zone).to_owned();
   };
-  return slice_unchecked(name, 0, zone).to_owned() + slice_unchecked(after, slash, after.len()).to_owned();
+  slice_unchecked(name, 0, zone).to_owned() + slice_unchecked(after, slash, after.len()).to_owned()
 }
 ```
 
@@ -5115,7 +5115,7 @@ function __prefix_matches(ab: u8[], pb: u8[], bits: i32): bool {
     return true;
   }
   let mask = 255 << 8 - rem & 255;
-  return (ab[i] as i32 & mask) == (pb[i] as i32 & mask);
+  (ab[i] as i32 & mask) == (pb[i] as i32 & mask)
 }
 ```
 
@@ -5151,7 +5151,7 @@ function __proxy_of(spec: string, name: string): Result[__Proxy, FetchError] {
   if port == 0 {
     port = 80;
   }
-  return Ok(__Proxy { host: u.host, port: port, auth: __proxy_auth(full) });
+  Ok(__Proxy { host: u.host, port: port, auth: __proxy_auth(full) })
 }
 
 function __proxy_read(spec: string): Option[__Proxy] {
@@ -5202,6 +5202,6 @@ function __proxy_auth(full: string): string {
   if !userinfo.contains(":") {
     userinfo += ":";
   }
-  return "Basic " + base64.encode(userinfo.bytes());
+  "Basic " + base64.encode(userinfo.bytes())
 }
 ```

@@ -24,7 +24,7 @@ import "std/platform";
 import "std/rand";
 
 function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
-    return http.ok("hello over TLS\n");
+    http.ok("hello over TLS\n")
 }
 
 function main(): i32 {
@@ -105,11 +105,11 @@ import "std/option";
 import "std/platform";
 
 function init(): serve.Config {
-    return serve.config().with_h2();
+    serve.config().with_h2()
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    return http.plain("hello from " + req.headers.get("host").unwrap_or("?") + "\n");
+    http.plain("hello from " + req.headers.get("host").unwrap_or("?") + "\n")
 }
 ```
 
@@ -147,11 +147,11 @@ import "std/serve";
 import "std/platform";
 
 function init(): serve.Config {
-    return serve.Config { ...serve.config().with_io_uring().with_h2(), reuse_port: true };
+    serve.Config { ...serve.config().with_io_uring().with_h2(), reuse_port: true }
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
-    return http.ok("ok\n");
+    http.ok("ok\n")
 }
 ```
 
@@ -173,7 +173,7 @@ import "std/platform";
 import "std/utf8";
 
 function init(): serve.Config {
-    return serve.config().with_h2();
+    serve.config().with_h2()
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
@@ -183,7 +183,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     if req.path == "/helloworld.Greeter/SayHello" {
         return say_hello(req.body_bytes());
     }
-    return grpc.error(grpc.UNIMPLEMENTED, "no such method " + req.path);
+    grpc.error(grpc.UNIMPLEMENTED, "no such method " + req.path)
 }
 
 function say_hello(body: u8[]): HttpResponse {
@@ -198,7 +198,7 @@ function say_hello(body: u8[]): HttpResponse {
         name = utf8.from_bytes_lossy(b);
     }
     let reply: u8[] = protobuf.string_field(1, "Hello, " + name);
-    return grpc.response([reply], grpc.OK, "");
+    grpc.response([reply], grpc.OK, "")
 }
 ```
 

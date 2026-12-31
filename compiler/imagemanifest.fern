@@ -28,7 +28,7 @@ pub function manifest_fields(image: u8[]): string[] {
   if field.len() > 0 {
     out = out.append(manifest_field(field));
   }
-  return out;
+  out
 }
 
 // The manifest line of an image, or "" without one. The magic is built from
@@ -77,7 +77,7 @@ function manifest_candidate(b: u8[], start: i32, end: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // "harden=1" prints as "harden: yes"; a value that is not a flag prints as it
@@ -97,7 +97,7 @@ function manifest_field(field: string): string {
   } else if value == "0" {
     value = "no";
   }
-  return key + ": " + value;
+  key + ": " + value
 }
 
 function find_bytes_from(hay: u8[], needle: string, from: i32): Option[i32] {
@@ -113,5 +113,5 @@ function find_bytes_from(hay: u8[], needle: string, from: i32): Option[i32] {
     }
     i += 1;
   }
-  return None;
+  None
 }

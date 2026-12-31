@@ -10,16 +10,16 @@ const W: f64 = 480.0;
 // A game with no foe to come for a long time, and a ship that does not
 // shoot.
 function empty(): salvo.Game {
-  return salvo.Game { ...salvo.new_game(W), waves: [], reload: 100.0 };
+  salvo.Game { ...salvo.new_game(W), waves: [], reload: 100.0 }
 }
 
 // A foe of `kind` at (`x`, `y`) that does not shoot soon.
 function foe(kind: i32, x: f64, y: f64): salvo.Foe {
-  return salvo.Foe { ...salvo.new_foe(empty(), kind, y, false), x: x, y: y, fire: 50.0 };
+  salvo.Foe { ...salvo.new_foe(empty(), kind, y, false), x: x, y: y, fire: 50.0 }
 }
 
 function shot(kind: i32, x: f64, y: f64, vx: f64, vy: f64, power: i32): salvo.Shot {
-  return salvo.Shot { kind: kind, x: x, y: y, vx: vx, vy: vy, power: power, life: 2.0, dir: 1.0 };
+  salvo.Shot { kind: kind, x: x, y: y, vx: vx, vy: vy, power: power, life: 2.0, dir: 1.0 }
 }
 
 // The game after `n` steps of 1/60 second. The sounds of the steps add up.
@@ -28,11 +28,11 @@ function steps(g: salvo.Game, n: i32): salvo.Game {
   for k in 0..n {
     t = salvo.step(t, 1.0 / 60.0);
   }
-  return t;
+  t
 }
 
 function has(g: salvo.Game, sound: i32): string {
-  return ((g.sounds & sound) != 0).to_string();
+  ((g.sounds & sound) != 0).to_string()
 }
 
 // The game with the view at the end of the stage `stage`, after its boss
@@ -40,13 +40,13 @@ function has(g: salvo.Game, sound: i32): string {
 function at_boss(stage: i32, n: i32): salvo.Game {
   let g = salvo.Game { ...salvo.staged(empty(), stage, 0), waves: [], cam: stages.LENGTH - 0.1, reload: 1000.0 };
   let t = salvo.Game { ...g, safe: 1000.0 };
-  return steps(t, n);
+  steps(t, n)
 }
 
 function test_new_game(): test.TestOutcome {
   let g = salvo.new_game(W);
   let got = g.x.to_string() + " " + g.y.to_string() + " " + g.lives.to_string() + " " + g.pod.to_string() + " " + salvo.new_game(9.0).w.to_string() + " " + salvo.new_game(9000.0).w.to_string();
-  return test.assert_eq(got, "70 100 3 0 320 512");
+  test.assert_eq(got, "70 100 3 0 320 512")
 }
 
 function test_stages_have_a_way(): test.TestOutcome {
@@ -62,7 +62,7 @@ function test_stages_have_a_way(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(bad, "");
+  test.assert_eq(bad, "")
 }
 
 function test_waves_are_in_the_stage(): test.TestOutcome {
@@ -82,7 +82,7 @@ function test_waves_are_in_the_stage(): test.TestOutcome {
       bad += " carriers " + stage.to_string();
     }
   }
-  return test.assert_eq(bad, "");
+  test.assert_eq(bad, "")
 }
 
 function test_ship_moves(): test.TestOutcome {
@@ -91,7 +91,7 @@ function test_ship_moves(): test.TestOutcome {
   let there = steps(g, 60);
   let far = salvo.aimed(empty(), 9000.0, -50.0);
   let got = (soon.x > 70.0 && soon.x < 200.0).to_string() + " " + there.x.to_string() + " " + there.y.to_string() + " " + far.tx.to_string() + " " + far.ty.to_string();
-  return test.assert_eq(got, "true 200 60 450 8");
+  test.assert_eq(got, "true 200 60 450 8")
 }
 
 function test_ground_stops_the_ship(): test.TestOutcome {
@@ -99,34 +99,34 @@ function test_ground_stops_the_ship(): test.TestOutcome {
   let g = salvo.Game { ...empty(), cam: 900.0 };
   let t = steps(salvo.aimed(g, 70.0, 195.0), 60);
   let floor = stages.floor_y(t.ground, t.cam + t.x);
-  return test.assert_eq((t.y < floor).to_string() + " " + (t.y > 100.0).to_string() + " " + t.state.to_string(), "true true 0");
+  test.assert_eq((t.y < floor).to_string() + " " + (t.y > 100.0).to_string() + " " + t.state.to_string(), "true true 0")
 }
 
 function test_ship_slides_over_a_step(): test.TestOutcome {
   // The view goes along the floor of the first stage as it rises.
   let g = salvo.Game { ...empty(), cam: 900.0 };
   let t = steps(salvo.aimed(g, 70.0, 195.0), 600);
-  return test.assert_eq(t.state.to_string() + " " + t.lives.to_string(), "0 3");
+  test.assert_eq(t.state.to_string() + " " + t.lives.to_string(), "0 3")
 }
 
 function test_wall_destroys_the_ship(): test.TestOutcome {
   // The third stage has high walls. A ship that is low meets one.
   let g = salvo.Game { ...salvo.staged(empty(), 2, 0), waves: [], cam: 100.0, y: 180.0, ty: 180.0, safe: 0.0 };
   let t = steps(g, 400);
-  return test.assert_eq(t.lives.to_string() + " " + has(t, salvo.S_HURT), "2 true");
+  test.assert_eq(t.lives.to_string() + " " + has(t, salvo.S_HURT), "2 true")
 }
 
 function test_plain_shots(): test.TestOutcome {
   let g = salvo.Game { ...empty(), reload: 0.0 };
   let t = steps(g, 20);
-  return test.assert_eq((t.shots.len() >= 2).to_string() + " " + (t.shots[0].x > g.x).to_string() + " " + t.shots[0].kind.to_string(), "true true 0");
+  test.assert_eq((t.shots.len() >= 2).to_string() + " " + (t.shots[0].x > g.x).to_string() + " " + t.shots[0].kind.to_string(), "true true 0")
 }
 
 function test_shot_downs_a_dart(): test.TestOutcome {
   let g = salvo.Game { ...empty(), foes: [foe(stages.DART, 300.0, 100.0)], shots: [shot(salvo.PLAIN, 280.0, 100.0, 430.0, 0.0, 1)] };
   let t = steps(g, 5);
   let got = t.foes.len().to_string() + " " + t.shots.len().to_string() + " " + t.score.to_string() + " " + t.kills.to_string() + " " + t.bursts.len().to_string() + " " + has(t, salvo.S_KILL);
-  return test.assert_eq(got, "0 0 100 1 1 true");
+  test.assert_eq(got, "0 0 100 1 1 true")
 }
 
 function test_charge(): test.TestOutcome {
@@ -138,7 +138,7 @@ function test_charge(): test.TestOutcome {
     let u = steps(salvo.charging(t, false), 1);
     got += u.shots.len().to_string() + ":" + (if u.shots.len() > 0 { u.shots[0].power.to_string() } else { "-" }) + " " + t.shots.len().to_string() + ", ";
   }
-  return test.assert_eq(got, "0:- 0, 1:15 0, 1:20 0, 7:9 0, ");
+  test.assert_eq(got, "0:- 0, 1:15 0, 1:20 0, 7:9 0, ")
 }
 
 function test_beam_goes_through(): test.TestOutcome {
@@ -147,7 +147,7 @@ function test_beam_goes_through(): test.TestOutcome {
   let foes = [foe(stages.GUNSHIP, 300.0, 100.0), foe(stages.MINE, 340.0, 100.0), foe(stages.GUNSHIP, 380.0, 100.0)];
   let g = salvo.Game { ...empty(), foes: foes, shots: [shot(salvo.BEAM, 260.0, 100.0, 400.0, 0.0, 20)] };
   let t = steps(g, 30);
-  return test.assert_eq(t.kills.to_string() + " " + t.foes.len().to_string() + " " + t.foes[0].hp.to_string() + " " + t.shots.len().to_string(), "2 1 15 0");
+  test.assert_eq(t.kills.to_string() + " " + t.foes.len().to_string() + " " + t.foes[0].hp.to_string() + " " + t.shots.len().to_string(), "2 1 15 0")
 }
 
 function test_first_crystal_gives_a_pod(): test.TestOutcome {
@@ -155,12 +155,12 @@ function test_first_crystal_gives_a_pod(): test.TestOutcome {
   let there = steps(g, 40);
   let more = salvo.taken(salvo.taken(salvo.taken(there, salvo.GOLD), salvo.RED), salvo.RED);
   let got = g.pod.to_string() + " " + g.pod_at.to_string() + " " + (g.px < 0.0).to_string() + " " + there.pod_at.to_string() + " " + there.color.to_string() + " " + more.pod.to_string() + " " + more.color.to_string();
-  return test.assert_eq(got, "1 3 true 1 1 3 0");
+  test.assert_eq(got, "1 3 true 1 1 3 0")
 }
 
 function with_pod(level: i32, color: i32, at: i32): salvo.Game {
   let g = empty();
-  return salvo.Game { ...g, pod: level, color: color, pod_at: at, px: g.x + salvo.POD_AT, py: g.y };
+  salvo.Game { ...g, pod: level, color: color, pod_at: at, px: g.x + salvo.POD_AT, py: g.y }
 }
 
 function test_pod_goes_and_comes_back(): test.TestOutcome {
@@ -171,20 +171,20 @@ function test_pod_goes_and_comes_back(): test.TestOutcome {
   let ahead = salvo.Game { ...away, x: 460.0, tx: 460.0 };
   let behind = steps(salvo.pod_sent(ahead), 60);
   let got = g.pod_at.to_string() + " " + (away.px > 400.0).to_string() + " " + away.pod_at.to_string() + " " + home.pod_at.to_string() + " " + behind.pod_at.to_string() + " " + salvo.pod_sent(empty()).pod_at.to_string();
-  return test.assert_eq(got, "2 true 2 0 1 0");
+  test.assert_eq(got, "2 true 2 0 1 0")
 }
 
 function test_pod_stops_bullets(): test.TestOutcome {
   let b = salvo.Bullet { x: 130.0, y: 100.0, vx: -90.0, vy: 0.0 };
   let safe = steps(salvo.Game { ...with_pod(1, salvo.RED, salvo.FRONT), bullets: [b] }, 60);
   let hit = steps(salvo.Game { ...empty(), bullets: [b] }, 60);
-  return test.assert_eq(safe.lives.to_string() + " " + safe.bullets.len().to_string() + " " + hit.lives.to_string(), "3 0 2");
+  test.assert_eq(safe.lives.to_string() + " " + safe.bullets.len().to_string() + " " + hit.lives.to_string(), "3 0 2")
 }
 
 function test_pod_hurts_foes(): test.TestOutcome {
   let g = salvo.Game { ...with_pod(3, salvo.RED, salvo.AWAY), px: 300.0, py: 100.0, foes: [foe(stages.GUNSHIP, 312.0, 100.0)] };
   let t = steps(g, 12);
-  return test.assert_eq((t.foes[0].hp < 13).to_string() + " " + (steps(g, 1).foes[0].lit > 0.0).to_string(), "true true");
+  test.assert_eq((t.foes[0].hp < 13).to_string() + " " + (steps(g, 1).foes[0].lit > 0.0).to_string(), "true true")
 }
 
 // The kinds of the shots of one volley.
@@ -193,7 +193,7 @@ function kinds(g: salvo.Game): string {
   for s in steps(salvo.Game { ...g, reload: 0.0 }, 1).shots {
     out += s.kind.to_string();
   }
-  return out;
+  out
 }
 
 function test_lasers(): test.TestOutcome {
@@ -201,13 +201,13 @@ function test_lasers(): test.TestOutcome {
   // back, and the ship to the front.
   let back = steps(salvo.Game { ...with_pod(2, salvo.RED, salvo.BACK), reload: 0.0 }, 1);
   let got = kinds(with_pod(1, salvo.RED, salvo.FRONT)) + " " + kinds(with_pod(2, salvo.RED, salvo.FRONT)) + " " + kinds(with_pod(2, salvo.BLUE, salvo.FRONT)) + " " + kinds(with_pod(3, salvo.BLUE, salvo.FRONT)) + " " + kinds(with_pod(3, salvo.GOLD, salvo.FRONT)) + " " + kinds(with_pod(3, salvo.RED, salvo.AWAY)) + " " + (back.shots[0].vx < 0.0).to_string() + " " + (back.shots[2].vx > 0.0).to_string();
-  return test.assert_eq(got, "0 22 33 333 440 00000 true true");
+  test.assert_eq(got, "0 22 33 333 440 00000 true true")
 }
 
 function test_prism_turns_back(): test.TestOutcome {
   let g = salvo.Game { ...empty(), cam: 900.0, shots: [shot(salvo.PRISM, 100.0, 100.0, 0.0, 300.0, 2)] };
   let t = steps(g, 40);
-  return test.assert_eq(t.shots.len().to_string() + " " + (t.shots[0].vy < 0.0).to_string(), "1 true");
+  test.assert_eq(t.shots.len().to_string() + " " + (t.shots[0].vy < 0.0).to_string(), "1 true")
 }
 
 function test_creeper_goes_along_the_floor(): test.TestOutcome {
@@ -215,7 +215,7 @@ function test_creeper_goes_along_the_floor(): test.TestOutcome {
   let t = steps(g, 45);
   let s = t.shots[0];
   let floor = stages.floor_y(t.ground, t.cam + s.x);
-  return test.assert_eq((s.x > 130.0).to_string() + " " + ((floor - s.y).abs() < 9.0).to_string(), "true true");
+  test.assert_eq((s.x > 130.0).to_string() + " " + ((floor - s.y).abs() < 9.0).to_string(), "true true")
 }
 
 function test_missiles_find_a_foe(): test.TestOutcome {
@@ -229,49 +229,49 @@ function test_missiles_find_a_foe(): test.TestOutcome {
       count += 1;
     }
   }
-  return test.assert_eq(count.to_string() + " " + (end.foes[0].hp < 16).to_string(), "2 true");
+  test.assert_eq(count.to_string() + " " + (end.foes[0].hp < 16).to_string(), "2 true")
 }
 
 function test_guards(): test.TestOutcome {
   let g = salvo.taken(salvo.taken(salvo.taken(empty(), salvo.GUARD), salvo.GUARD), salvo.GUARD);
   let (x, y) = salvo.guard_at(g, 0);
   let t = steps(salvo.Game { ...g, bullets: [salvo.Bullet { x: x, y: y - 20.0, vx: 0.0, vy: 90.0 }] }, 30);
-  return test.assert_eq(g.guards.to_string() + " " + t.bullets.len().to_string() + " " + t.lives.to_string(), "2 0 3");
+  test.assert_eq(g.guards.to_string() + " " + t.bullets.len().to_string() + " " + t.lives.to_string(), "2 0 3")
 }
 
 function test_carrier_leaves_an_item(): test.TestOutcome {
   let g = salvo.Game { ...empty(), foes: [foe(stages.CARRIER, 120.0, 100.0)], shots: [shot(salvo.PLAIN, 105.0, 100.0, 430.0, 0.0, 3)] };
   let t = steps(g, 4);
   let end = steps(salvo.aimed(t, 110.0, 100.0), 60);
-  return test.assert_eq(t.items.len().to_string() + " " + end.items.len().to_string() + " " + end.pod.to_string() + " " + end.score.to_string(), "1 0 1 700");
+  test.assert_eq(t.items.len().to_string() + " " + end.items.len().to_string() + " " + end.pod.to_string() + " " + end.score.to_string(), "1 0 1 700")
 }
 
 function test_mine_leaves_bullets(): test.TestOutcome {
   let g = salvo.Game { ...empty(), foes: [foe(stages.MINE, 300.0, 100.0)], shots: [shot(salvo.PLAIN, 285.0, 100.0, 430.0, 0.0, 3)] };
-  return test.assert_eq(steps(g, 3).bullets.len(), 4);
+  test.assert_eq(steps(g, 3).bullets.len(), 4)
 }
 
 function test_turret_shoots_at_the_ship(): test.TestOutcome {
   let f = salvo.Foe { ...foe(stages.TURRET, 300.0, 194.0), fire: 0.0 };
   let t = steps(salvo.Game { ...empty(), foes: [f] }, 1);
-  return test.assert_eq(t.bullets.len().to_string() + " " + (t.bullets[0].vx < 0.0 && t.bullets[0].vy < 0.0).to_string() + " " + (t.foes[0].x < 300.0).to_string(), "1 true true");
+  test.assert_eq(t.bullets.len().to_string() + " " + (t.bullets[0].vx < 0.0 && t.bullets[0].vy < 0.0).to_string() + " " + (t.foes[0].x < 300.0).to_string(), "1 true true")
 }
 
 function test_hatch_lets_darts_out(): test.TestOutcome {
   let f = salvo.Foe { ...foe(stages.HATCH, 400.0, 194.0), fire: 0.0 };
   let t = steps(salvo.Game { ...empty(), foes: [f] }, 70);
-  return test.assert_eq(t.foes.len().to_string() + " " + t.foes[0].kind.to_string(), "3 0");
+  test.assert_eq(t.foes.len().to_string() + " " + t.foes[0].kind.to_string(), "3 0")
 }
 
 function test_hook_flies_out(): test.TestOutcome {
   let g = salvo.Game { ...empty(), foes: [foe(stages.HOOK, 494.0, 50.0)] };
   let turned = steps(g, 220);
-  return test.assert_eq((turned.foes[0].y > 100.0).to_string() + " " + steps(g, 500).foes.len().to_string() + " " + turned.lives.to_string(), "true 0 3");
+  test.assert_eq((turned.foes[0].y > 100.0).to_string() + " " + steps(g, 500).foes.len().to_string() + " " + turned.lives.to_string(), "true 0 3")
 }
 
 function test_waves_come(): test.TestOutcome {
   let t = steps(salvo.new_game(W), 60 * 3);
-  return test.assert_eq((t.foes.len() + t.kills >= 4).to_string() + " " + (t.cam > 100.0).to_string(), "true true");
+  test.assert_eq((t.foes.len() + t.kills >= 4).to_string() + " " + (t.cam > 100.0).to_string(), "true true")
 }
 
 function test_lost_ship_starts_at_a_checkpoint(): test.TestOutcome {
@@ -279,13 +279,13 @@ function test_lost_ship_starts_at_a_checkpoint(): test.TestOutcome {
   let hit = steps(g, 1);
   let next = steps(hit, 100);
   let got = hit.state.to_string() + " " + hit.lives.to_string() + " " + next.state.to_string() + " " + (next.cam > 940.0 && next.cam < 1000.0).to_string() + " " + next.pod.to_string() + " " + next.rockets.to_string() + " " + next.items.len().to_string() + " " + (next.safe > 0.0).to_string();
-  return test.assert_eq(got, "1 2 0 true 0 false 1 true");
+  test.assert_eq(got, "1 2 0 true 0 false 1 true")
 }
 
 function test_last_ship_ends_the_game(): test.TestOutcome {
   let g = salvo.Game { ...empty(), lives: 1, bullets: [salvo.Bullet { x: 71.0, y: 100.0, vx: 0.0, vy: 0.0 }] };
   let t = steps(g, 120);
-  return test.assert_eq(t.state.to_string() + " " + t.lives.to_string() + " " + (steps(t, 60).time == t.time).to_string(), "3 0 true");
+  test.assert_eq(t.state.to_string() + " " + t.lives.to_string() + " " + (steps(t, 60).time == t.time).to_string(), "3 0 true")
 }
 
 function test_view_stops_at_the_boss(): test.TestOutcome {
@@ -294,7 +294,7 @@ function test_view_stops_at_the_boss(): test.TestOutcome {
     let t = at_boss(stage, 240);
     got += t.cam.to_string() + " " + t.foes[0].kind.to_string() + " " + has(t, salvo.S_WARN) + ", ";
   }
-  return test.assert_eq(got, "2600 8 true, 2600 9 true, 2600 10 true, 2600 11 true, 2600 12 true, ");
+  test.assert_eq(got, "2600 8 true, 2600 9 true, 2600 10 true, 2600 11 true, 2600 12 true, ")
 }
 
 function test_warden_opens(): test.TestOutcome {
@@ -306,7 +306,7 @@ function test_warden_opens(): test.TestOutcome {
     let u = salvo.step(salvo.Game { ...t, sounds: 0, shots: [shot(salvo.PLAIN, core.x - 13.0, core.y, 0.0, 0.0, 1)] }, 0.01);
     got += u.foes[0].hp.to_string() + " " + has(u, salvo.S_CLINK) + ", ";
   }
-  return test.assert_eq(got, "110 true, 109 false, ");
+  test.assert_eq(got, "110 true, 109 false, ")
 }
 
 function test_eel_body_is_hard(): test.TestOutcome {
@@ -317,7 +317,7 @@ function test_eel_body_is_hard(): test.TestOutcome {
     let u = salvo.step(salvo.Game { ...g, shots: [shot(salvo.PLAIN, all[k].x, all[k].y, 0.0, 0.0, 2)] }, 0.01);
     got += " " + u.foes[0].hp.to_string();
   }
-  return test.assert_eq(got, "12 128 130");
+  test.assert_eq(got, "12 128 130")
 }
 
 function test_engine_laser(): test.TestOutcome {
@@ -340,7 +340,7 @@ function test_engine_laser(): test.TestOutcome {
   let e = t.foes[0];
   let low = salvo.step(salvo.Game { ...t, safe: 0.0, bullets: [], y: e.y, ty: e.y }, 0.01);
   let clear = salvo.step(salvo.Game { ...t, safe: 0.0, bullets: [], y: e.y + 40.0, ty: e.y + 40.0 }, 0.01);
-  return test.assert_eq(modes + " " + low.lives.to_string() + " " + clear.lives.to_string(), "012 2 3");
+  test.assert_eq(modes + " " + low.lives.to_string() + " " + clear.lives.to_string(), "012 2 3")
 }
 
 function test_one_twin_takes_damage(): test.TestOutcome {
@@ -354,7 +354,7 @@ function test_one_twin_takes_damage(): test.TestOutcome {
     got += " " + u.foes[0].hp.to_string() + " " + has(u, salvo.S_CLINK);
   }
   let later = steps(g, (salvo.SWAP_S * 60.0) as i32);
-  return test.assert_eq(got + " " + (salvo.weak_twin(later.foes[0]) != salvo.weak_twin(g.foes[0])).to_string(), "2 178 false 180 true true");
+  test.assert_eq(got + " " + (salvo.weak_twin(later.foes[0]) != salvo.weak_twin(g.foes[0])).to_string(), "2 178 false 180 true true")
 }
 
 function test_press_rams(): test.TestOutcome {
@@ -385,7 +385,7 @@ function test_press_rams(): test.TestOutcome {
   let low = salvo.step(salvo.Game { ...t, safe: 0.0, bullets: [], y: e.y + salvo.RAM_Y, ty: e.y + salvo.RAM_Y }, 0.01);
   let clear = salvo.step(salvo.Game { ...t, safe: 0.0, bullets: [], y: e.y, ty: e.y }, 0.01);
   let got = shut.foes[0].hp.to_string() + " " + has(shut, salvo.S_CLINK) + " " + modes + " " + has(t, salvo.S_LASER) + " " + open.foes[0].hp.to_string() + " " + low.lives.to_string() + " " + clear.lives.to_string();
-  return test.assert_eq(got, "200 true 012 true 198 2 3");
+  test.assert_eq(got, "200 true 012 true 198 2 3")
 }
 
 function test_boss_ends_the_stage(): test.TestOutcome {
@@ -394,25 +394,25 @@ function test_boss_ends_the_stage(): test.TestOutcome {
   let down = steps(salvo.Game { ...g, pod: 2, foes: [salvo.Foe { ...e, hp: 1 }], shots: [shot(salvo.BEAM, e.x - 40.0, e.y, 400.0, 0.0, 20)] }, 3);
   let next = steps(down, 60 * 5);
   let got = down.state.to_string() + " " + down.score.to_string() + " " + down.bullets.len().to_string() + " " + has(down, salvo.S_BOOM) + " " + next.stage.to_string() + " " + next.state.to_string() + " " + next.pod.to_string() + " " + (next.cam < 40.0).to_string();
-  return test.assert_eq(got, "2 10000 0 true 1 0 2 true");
+  test.assert_eq(got, "2 10000 0 true 1 0 2 true")
 }
 
 function test_stages_start_again(): test.TestOutcome {
   let g = salvo.Game { ...at_boss(stages.COUNT - 1, 240), state: salvo.CLEAR, clock: 100.0 };
   let t = steps(g, 1);
-  return test.assert_eq(t.stage.to_string() + " " + t.lap.to_string() + " " + salvo.strength(stages.MINE, 1).to_string() + " " + salvo.strength(stages.MINE, 0).to_string(), "0 1 4 3");
+  test.assert_eq(t.stage.to_string() + " " + t.lap.to_string() + " " + salvo.strength(stages.MINE, 1).to_string() + " " + salvo.strength(stages.MINE, 0).to_string(), "0 1 4 3")
 }
 
 function test_extra_ship(): test.TestOutcome {
   let g = salvo.taken(salvo.Game { ...empty(), score: 29900 }, salvo.ROCKET);
   let most = salvo.taken(salvo.Game { ...empty(), score: 29900, lives: 5 }, salvo.ROCKET);
-  return test.assert_eq(g.lives.to_string() + " " + has(g, salvo.S_EXTRA) + " " + most.lives.to_string(), "4 true 5");
+  test.assert_eq(g.lives.to_string() + " " + has(g, salvo.S_EXTRA) + " " + most.lives.to_string(), "4 true 5")
 }
 
 function test_same_game_each_time(): test.TestOutcome {
   let a = steps(salvo.new_game(W), 600);
   let b = steps(salvo.new_game(W), 600);
-  return test.assert_eq(a.score.to_string() + " " + a.foes.len().to_string() + " " + a.y.to_string(), b.score.to_string() + " " + b.foes.len().to_string() + " " + b.y.to_string());
+  test.assert_eq(a.score.to_string() + " " + a.foes.len().to_string() + " " + a.y.to_string(), b.score.to_string() + " " + b.foes.len().to_string() + " " + b.y.to_string())
 }
 
 function main(): i32 {
@@ -455,5 +455,5 @@ function main(): i32 {
   r = r.it("the stages start again", test_stages_start_again);
   r = r.it("an extra ship", test_extra_ship);
   r = r.it("the same game each time", test_same_game_each_time);
-  return r.finish();
+  r.finish()
 }

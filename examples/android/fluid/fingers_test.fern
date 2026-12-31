@@ -16,7 +16,7 @@ const MS: i64 = 1000000i64;
 const PI: f64 = 3.141592653589793;
 
 function white(): config.Rgb {
-  return config.Rgb { r: 1.0, g: 1.0, b: 1.0 };
+  config.Rgb { r: 1.0, g: 1.0, b: 1.0 }
 }
 
 function test_a_steady_finger_keeps_its_speed(): test.TestOutcome {
@@ -30,7 +30,7 @@ function test_a_steady_finger_keeps_its_speed(): test.TestOutcome {
   let (dx, dy) = path.ahead(0.04);
   let (one_x, one_y) = trail.start(trail.Sample { ns: 0i64, x: 0.1, y: 0.2 }).ahead(0.04);
   let (two_x, two_y) = trail.start(trail.Sample { ns: 0i64, x: 0.1, y: 0.2 }).add(trail.Sample { ns: 8i64 * MS, x: 0.104, y: 0.2 }).ahead(0.04);
-  return test.assert_true((dx - 0.02).abs() < 0.000001 && (dy - 0.01).abs() < 0.000001 && one_x == 0.0 && one_y == 0.0 && (two_x - 0.02).abs() < 0.000001 && two_y == 0.0);
+  test.assert_true((dx - 0.02).abs() < 0.000001 && (dy - 0.01).abs() < 0.000001 && one_x == 0.0 && one_y == 0.0 && (two_x - 0.02).abs() < 0.000001 && two_y == 0.0)
 }
 
 function test_a_finger_that_gets_slower_stops_and_does_not_go_back(): test.TestOutcome {
@@ -46,7 +46,7 @@ function test_a_finger_that_gets_slower_stops_and_does_not_go_back(): test.TestO
   let (at_stop, b) = path.ahead(0.02);
   let (after, c) = path.ahead(0.06);
   // A line through the last places goes on for 0.012.
-  return test.assert_true((near - 0.0015).abs() < 0.00001 && (at_stop - 0.002).abs() < 0.00001 && (after - 0.002).abs() < 0.00001 && a == 0.0 && c == 0.0);
+  test.assert_true((near - 0.0015).abs() < 0.00001 && (at_stop - 0.002).abs() < 0.00001 && (after - 0.002).abs() < 0.00001 && a == 0.0 && c == 0.0)
 }
 
 // What a drag gave: the fingers at its end, the push up of each frame, and
@@ -79,11 +79,11 @@ function drag(own d: Drag, from_ns: i64, to_ns: i64, late_ms: i64): Drag {
     }
     now += 16i64 * MS;
   }
-  return Drag { f: f, pushes: pushes, grew: grew };
+  Drag { f: f, pushes: pushes, grew: grew }
 }
 
 function start(): Drag {
-  return Drag { f: fingers.none().down(0, 0.5, 0.1, 0i64, white()), pushes: [], grew: 0 };
+  Drag { f: fingers.none().down(0, 0.5, 0.1, 0i64, white()), pushes: [], grew: 0 }
 }
 
 // The smallest and the largest of the pushes from the index `from`, as
@@ -95,7 +95,7 @@ function range(pushes: f64[], from: i32): (f64, f64) {
     low = low.min(pushes[i]);
     high = high.max(pushes[i]);
   }
-  return (low / (0.6 * 0.016), high / (0.6 * 0.016));
+  (low / (0.6 * 0.016), high / (0.6 * 0.016))
 }
 
 function test_a_finger_that_stops_does_not_make_the_lag_longer(): test.TestOutcome {
@@ -110,7 +110,7 @@ function test_a_finger_that_stops_does_not_make_the_lag_longer(): test.TestOutco
   // The newest place is at most 9 ms old at a frame of a finger that
   // moves.
   let (low, high) = range(again.pushes, 4);
-  return test.assert_true(again.f.lag_ns <= 9i64 * MS && again.grew == 0 && (low - 1.0).abs() < 0.000001 && (high - 1.0).abs() < 0.000001);
+  test.assert_true(again.f.lag_ns <= 9i64 * MS && again.grew == 0 && (low - 1.0).abs() < 0.000001 && (high - 1.0).abs() < 0.000001)
 }
 
 function test_places_that_come_late_make_the_lag_longer(): test.TestOutcome {
@@ -127,7 +127,7 @@ function test_places_that_come_late_make_the_lag_longer(): test.TestOutcome {
   }
   // With the longer lag, each frame takes the same move, and no frame takes
   // the finger back.
-  return test.assert_true(d.grew >= 1 && !back && (low - 1.0).abs() < 0.000001 && (high - 1.0).abs() < 0.000001);
+  test.assert_true(d.grew >= 1 && !back && (low - 1.0).abs() < 0.000001 && (high - 1.0).abs() < 0.000001)
 }
 
 function test_the_lag_gets_shorter_when_the_places_come_in_time_again(): test.TestOutcome {
@@ -142,7 +142,7 @@ function test_the_lag_gets_shorter_when_the_places_come_in_time_again(): test.Te
   // While the lag gets shorter, a frame takes at most 2 parts in 100 more
   // than its move. The lag then stays, and each frame takes the same move.
   let (last_low, last_high) = range(d.pushes, d.pushes.len() - 30);
-  return test.assert_true(d.grew == grew && low > 0.999999 && high < 1.0201 && (last_low - 1.0).abs() < 0.000001 && (last_high - 1.0).abs() < 0.000001);
+  test.assert_true(d.grew == grew && low > 0.999999 && high < 1.0201 && (last_low - 1.0).abs() < 0.000001 && (last_high - 1.0).abs() < 0.000001)
 }
 
 // The motions of a finger.
@@ -172,7 +172,7 @@ function place(kind: i32, t: f64): (f64, f64) {
   }
   // A reach of 0.3 seconds with the least jerk. The finger then stays.
   let u = (t / 0.3).min(1.0);
-  return (0.2 + 0.6 * u * u * u * (10.0 - 15.0 * u + 6.0 * u * u), 0.5);
+  (0.2 + 0.6 * u * u * u * (10.0 - 15.0 * u + 6.0 * u * u), 0.5)
 }
 
 // How far the dye is from the finger: the usual distance, and the longest
@@ -229,7 +229,7 @@ function follow(kind: i32, hz: i32, touch_hz: i32, prediction: f64): Miss {
   if count == 0 {
     return Miss { usual: 1.0, after: 1.0 };
   }
-  return Miss { usual: (sum / (count as f64)).sqrt(), after: after };
+  Miss { usual: (sum / (count as f64)).sqrt(), after: after }
 }
 
 function test_the_dye_is_near_a_finger_that_moves(): test.TestOutcome {
@@ -259,7 +259,7 @@ function test_the_dye_is_near_a_finger_that_moves(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -270,5 +270,5 @@ function main(): i32 {
   r = r.it("places that come late make the lag longer", test_places_that_come_late_make_the_lag_longer);
   r = r.it("the lag gets shorter when the places come in time again", test_the_lag_gets_shorter_when_the_places_come_in_time_again);
   r = r.it("the dye is near a finger that moves", test_the_dye_is_near_a_finger_that_moves);
-  return r.finish();
+  r.finish()
 }

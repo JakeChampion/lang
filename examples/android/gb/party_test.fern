@@ -35,12 +35,12 @@ function file(l: Log, path: string): u8[] {
       return bytes;
     }
   }
-  return [];
+  []
 }
 
 function fake(l: Log, name: string): control.Device {
   let f = frame();
-  return control.Device {
+  control.Device {
     read: (path: string): string => if path == "/data/library" { names(l) } else { "" },
     write: (path: string, t: string): () => {},
     read_bytes: (path: string): u8[] => file(l, path),
@@ -74,7 +74,7 @@ function fake(l: Log, name: string): control.Device {
     fetched: (title: string): u8[] => [],
     forget: (id: i64): () => {},
     phone: (): string => name,
-  };
+  }
 }
 
 function names(l: Log): string {
@@ -82,20 +82,20 @@ function names(l: Log): string {
   for (name, _) in l.roms {
     out += name + "\n";
   }
-  return out;
+  out
 }
 
 function at(own s: control.App, e: android.Event): control.App {
-  return control.step(s, e);
+  control.step(s, e)
 }
 
 function tap(own s: control.App, x: i32, y: i32): control.App {
-  return at(at(s, android.Touch(0, x as f32, y as f32)), android.Touch(1, x as f32, y as f32));
+  at(at(s, android.Touch(0, x as f32, y as f32)), android.Touch(1, x as f32, y as f32))
 }
 
 function tap_row(own s: control.App, k: i32): control.App {
   let r = ui.row_rect(W, H, s.top, s.scroll, k);
-  return tap(s, r.x + r.w / 2, r.y + r.h / 2);
+  tap(s, r.x + r.w / 2, r.y + r.h / 2)
 }
 
 // The app of the phone `name` with its first game on the page of the game of
@@ -105,7 +105,7 @@ function phone(l: Log, name: string): control.App {
   s = at(s, android.WindowCreated(android.Window { ptr: 1 as usize }));
   s = at(tap_row(s, 1), android.Vsync(1i64));
   s = at(at(s, android.Key(4, 0)), android.Key(4, 1));
-  return tap_row(s, 2);
+  tap_row(s, 2)
 }
 
 // Two phones and the stream between them. `late` is the time of a message on
@@ -113,7 +113,7 @@ function phone(l: Log, name: string): control.App {
 struct Two { a: control.App, b: control.App, up: bool, to_a: party.Mail[], to_b: party.Mail[], late: i32, frame: i32 }
 
 function two(l: Log, m: Log, late: i32): Two {
-  return Two { a: phone(l, "ALFA"), b: phone(m, "BRAVO"), up: false, to_a: [], to_b: [], late: late, frame: 0 };
+  Two { a: phone(l, "ALFA"), b: phone(m, "BRAVO"), up: false, to_a: [], to_b: [], late: late, frame: 0 }
 }
 
 // The orders `o` of one phone for the other phone, which gave the orders
@@ -123,7 +123,7 @@ function mail(o: party.Orders, mine: party.Orders, up: bool): party.Mail {
   for s in o.said {
     said = said.append(party.Said { address: "10.0.0.1", bytes: s.bytes });
   }
-  return party.Mail { said: said, up: up && !o.hang && !mine.hang, lost: up && o.hang, frames: o.frames };
+  party.Mail { said: said, up: up && !o.hang && !mine.hang, lost: up && o.hang, frames: o.frames }
 }
 
 // The two phones after `n` frames of the display.
@@ -153,7 +153,7 @@ function run(own t: Two, l: Log, n: i32): Two {
     a = control.posted(a);
     b = control.posted(b);
   }
-  return Two { a: a, b: b, up: up, to_a: to_a, to_b: to_b, late: t.late, frame: t.frame + n };
+  Two { a: a, b: b, up: up, to_a: to_a, to_b: to_b, late: t.late, frame: t.frame + n }
 }
 
 // The phone ALFA chooses the other phone, and both persons say yes.
@@ -167,11 +167,11 @@ function together(own t: Two, l: Log): (Two, string) {
   u = run(u, l, 20);
   got += u.b.party.phase.to_string() + " ";
   u = Two { ...u, b: tap_row(u.b, 0) };
-  return (run(u, l, 120), got);
+  (run(u, l, 120), got)
 }
 
 function ui_rows(s: control.App): string {
-  return if s.party.peers.len() > 0 { s.party.peers[0].name } else { "" };
+  if s.party.peers.len() > 0 { s.party.peers[0].name } else { "" }
 }
 
 // A program that waits for its button A, sends the byte `byte` with the clock
@@ -179,14 +179,14 @@ function ui_rows(s: control.App): string {
 function talks(byte: i32, control: i32): u8[] {
   let wait = [0x3E, 0x10, 0xE0, 0x00, 0xF0, 0x00, 0xCB, 0x47, 0x20, 0xFA];
   let send = [0x3E, byte, 0xE0, 0x01, 0x3E, control, 0xE0, 0x02, 0xF0, 0x02, 0xCB, 0x7F, 0x20, 0xFA, 0xF0, 0x01, 0xEA, 0x00, 0xC0, 0x18, 0xFE];
-  return testrom.cartridge(0, 0, 2, testrom.joined([wait, send]));
+  testrom.cartridge(0, 0, 2, testrom.joined([wait, send]))
 }
 
 function kept(o: Option[console.Console]): string {
   if let Some(m) = o {
     return console.peek(m, 0xC000).to_string() + " ";
   }
-  return "- ";
+  "- "
 }
 
 const A: i32 = 96;
@@ -210,7 +210,7 @@ function test_cable(): test.TestOutcome {
   got += a.page.to_string() + " ";
   t = run(Two { ...t, a: tap_row(a, 1) }, l, 10);
   got += t.a.joined.to_string() + " " + t.b.joined.to_string() + " " + t.b.page.to_string() + " " + t.b.party.why + " " + kept(t.b.machine);
-  return test.assert_eq(got, "1 BRAVO: TWO|ALFA: ONE true 4 11 23 66 66 23 88 11 false false 11 THE OTHER PHONE LEFT THE GAME 66 ");
+  test.assert_eq(got, "1 BRAVO: TWO|ALFA: ONE true 4 11 23 66 66 23 88 11 false false 11 THE OTHER PHONE LEFT THE GAME 66 ")
 }
 
 // A game that is not on both phones does not start.
@@ -218,13 +218,13 @@ function test_missing(): test.TestOutcome {
   let l = Log { now: cell_new(1i64), roms: [("ONE", talks(0x42, 0x81))] };
   let m = Log { now: l.now, roms: [("TWO", talks(0x17, 0x80))] };
   let (t, got) = together(two(l, m, 0), l);
-  return test.assert_contains(t.a.party.why + "|" + t.b.party.why, "THIS PHONE NEEDS THE GAME ");
+  test.assert_contains(t.a.party.why + "|" + t.b.party.why, "THIS PHONE NEEDS THE GAME ")
 }
 
 // A program of a NES cartridge that keeps the buttons A of the two pads at
 // 0010 and 0011.
 function pads(): u8[] {
-  return testrom.nes(0, 0, 8, "A9 01 8D 16 40 A9 00 8D 16 40 AD 16 40 29 01 85 10 AD 17 40 29 01 85 11 4C 00 E0", "40");
+  testrom.nes(0, 0, 8, "A9 01 8D 16 40 A9 00 8D 16 40 AD 16 40 29 01 85 10 AD 17 40 29 01 85 11 4C 00 E0", "40")
 }
 
 // Two persons use the console of the phone that leads. The other phone has its
@@ -241,20 +241,20 @@ function test_pads(): test.TestOutcome {
   t = run(t, l, 60);
   got_two += (sum(t.a, 0x10) + sum(t.a, 0x11)).to_string() + (sum(t.b, 0x10) + sum(t.b, 0x11)).to_string() + " ";
   t = run(Two { ...t, b: at(t.b, android.Stop) }, l, 10);
-  return test.assert_eq(got_two + t.a.party.why + " " + t.b.aside.is_some().to_string(), "true 111 22 THE OTHER PHONE LEFT THE GAME false");
+  test.assert_eq(got_two + t.a.party.why + " " + t.b.aside.is_some().to_string(), "true 111 22 THE OTHER PHONE LEFT THE GAME false")
 }
 
 function sum(s: control.App, at_byte: i32): i32 {
   if let Some(m) = s.machine {
     return console.peek(m, at_byte);
   }
-  return -1;
+  -1
 }
 
 // The network with one step: what it gave, and then it does the orders `o`.
 function moved(own n: wire.Net, o: party.Orders): (wire.Net, party.Mail) {
   let (m, mail) = wire.took(n);
-  return (wire.gave(m, o), mail);
+  (wire.gave(m, o), mail)
 }
 
 function lengths(frames: u8[][]): string {
@@ -262,7 +262,7 @@ function lengths(frames: u8[][]): string {
   for f in frames {
     out += f.len().to_string() + " ";
   }
-  return out;
+  out
 }
 
 // Two networks of the host: a datagram, a call, messages and the end.
@@ -294,7 +294,7 @@ function test_wire(): test.TestOutcome {
   }
   a = wire.opened(a, false);
   b = wire.opened(b, false);
-  return test.assert_eq(said + "|" + at_a + "|" + at_b + "|" + end, "127.0.0.1 2|2 |1500 1500 1 1 |true true");
+  test.assert_eq(said + "|" + at_a + "|" + at_b + "|" + end, "127.0.0.1 2|2 |1500 1500 1 1 |true true")
 }
 
 function main(): i32 {
@@ -303,5 +303,5 @@ function main(): i32 {
   r = r.it("a game that one phone does not have", test_missing);
   r = r.it("two pads of one console", test_pads);
   r = r.it("the network", test_wire);
-  return r.finish();
+  r.finish()
 }

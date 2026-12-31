@@ -2,63 +2,63 @@ import "std/test";
 import "std/array";
 
 function test_left(): test.TestOutcome {
-  return test.assert_eq_array([1, 2, 3, 4, 5].rotate_left(2), [3, 4, 5, 1, 2]);
+  test.assert_eq_array([1, 2, 3, 4, 5].rotate_left(2), [3, 4, 5, 1, 2])
 }
 
 function test_right(): test.TestOutcome {
-  return test.assert_eq_array([1, 2, 3, 4, 5].rotate_right(2), [4, 5, 1, 2, 3]);
+  test.assert_eq_array([1, 2, 3, 4, 5].rotate_right(2), [4, 5, 1, 2, 3])
 }
 
 function test_free_fn(): test.TestOutcome {
-  return test.assert_eq_array(array.rotate_left([10, 20, 30], 1), [20, 30, 10]);
+  test.assert_eq_array(array.rotate_left([10, 20, 30], 1), [20, 30, 10])
 }
 
 function test_wrap(): test.TestOutcome {
-  return test.assert_eq_array([1, 2, 3, 4, 5].rotate_left(7), [3, 4, 5, 1, 2]);
+  test.assert_eq_array([1, 2, 3, 4, 5].rotate_left(7), [3, 4, 5, 1, 2])
 }
 
 function test_zero_shift(): test.TestOutcome {
-  return test.assert_eq_array([1, 2, 3].rotate_left(0), [1, 2, 3]);
+  test.assert_eq_array([1, 2, 3].rotate_left(0), [1, 2, 3])
 }
 
 function test_full_shift(): test.TestOutcome {
-  return test.assert_eq_array([1, 2, 3].rotate_left(3), [1, 2, 3]);
+  test.assert_eq_array([1, 2, 3].rotate_left(3), [1, 2, 3])
 }
 
 function test_negative(): test.TestOutcome {
-  return test.assert_eq_array([1, 2, 3, 4].rotate_left(-1), [1, 2, 3, 4].rotate_right(1));
+  test.assert_eq_array([1, 2, 3, 4].rotate_left(-1), [1, 2, 3, 4].rotate_right(1))
 }
 
 function test_empty(): test.TestOutcome {
   let e: i32[] = [];
-  return test.assert_true(array.rotate_left(e, 3).len() == 0);
+  test.assert_true(array.rotate_left(e, 3).len() == 0)
 }
 
 function test_right_min_three(): test.TestOutcome {
   let n = -2147483647 - 1;
-  return test.assert_eq_array([1, 2, 3].rotate_right(n), [3, 1, 2]);
+  test.assert_eq_array([1, 2, 3].rotate_right(n), [3, 1, 2])
 }
 
 function test_right_min_five(): test.TestOutcome {
   let n = -2147483647 - 1;
-  return test.assert_eq_array(array.rotate_right([1, 2, 3, 4, 5], n), [4, 5, 1, 2, 3]);
+  test.assert_eq_array(array.rotate_right([1, 2, 3, 4, 5], n), [4, 5, 1, 2, 3])
 }
 
 function test_left_min(): test.TestOutcome {
   let n = -2147483647 - 1;
-  return test.assert_eq_array([1, 2, 3].rotate_left(n), [2, 3, 1]);
+  test.assert_eq_array([1, 2, 3].rotate_left(n), [2, 3, 1])
 }
 
 function test_max_counts(): test.TestOutcome {
   let xs = [1, 2, 3];
   let got = xs.rotate_right(2147483647).concat(xs.rotate_left(2147483647));
-  return test.assert_eq_array(got, [3, 1, 2, 2, 3, 1]);
+  test.assert_eq_array(got, [3, 1, 2, 2, 3, 1])
 }
 
 function test_negative_right(): test.TestOutcome {
   let xs = [1, 2, 3, 4, 5];
   let got = xs.rotate_right(-1).concat(xs.rotate_right(-7));
-  return test.assert_eq_array(got, [2, 3, 4, 5, 1, 3, 4, 5, 1, 2]);
+  test.assert_eq_array(got, [2, 3, 4, 5, 1, 3, 4, 5, 1, 2])
 }
 
 function test_inverse_counts(): test.TestOutcome {
@@ -72,7 +72,7 @@ function test_inverse_counts(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_empty_extreme(): test.TestOutcome {
@@ -81,7 +81,7 @@ function test_empty_extreme(): test.TestOutcome {
   if xs.rotate_right(n).len() != 0 || array.rotate_right(xs, 2147483647).len() != 0 {
     return test.fail("an empty array must remain empty");
   }
-  return test.assert_eq_array([7].rotate_right(n), [7]);
+  test.assert_eq_array([7].rotate_right(n), [7])
 }
 
 function test_string_min(): test.TestOutcome {
@@ -91,7 +91,7 @@ function test_string_min(): test.TestOutcome {
   if xs[0] != "a" || xs[1] != "b" || xs[2] != "c" {
     return test.fail("rotation must preserve the source array");
   }
-  return test.assert_eq_array(ys, ["c", "a", "b"]);
+  test.assert_eq_array(ys, ["c", "a", "b"])
 }
 
 function test_moved(): test.TestOutcome {
@@ -100,7 +100,7 @@ function test_moved(): test.TestOutcome {
   let same = [1, 2, 3].moved(2, 2);
   let outside = [1, 2, 3].moved(0, 3);
   let got = down.map((n: i32): string => n.to_string()).join("") + " " + up.map((n: i32): string => n.to_string()).join("") + " " + same.len().to_string() + " " + outside.map((n: i32): string => n.to_string()).join("");
-  return test.assert_eq(got, "13425 41235 3 123");
+  test.assert_eq(got, "13425 41235 3 123")
 }
 
 function main(): i32 {
@@ -122,5 +122,5 @@ function main(): i32 {
   r = r.it("empty and singleton at extremes", test_empty_extreme);
   r = r.it("string MIN and source value", test_string_min);
   r = r.it("moved", test_moved);
-  return r.finish();
+  r.finish()
 }

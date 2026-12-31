@@ -18,10 +18,10 @@ pub function new_db(capacity: i32, key_bytes: i32, value_bytes: i32, batch: i32)
     return None;
   }
   let entries: Map[string, string] = Map { };
-  return Some(Db {
+  Some(Db {
     capacity: capacity, key_bytes: key_bytes, value_bytes: value_bytes,
     batch: batch, refused: false, entries: entries, output: [],
-  });
+  })
 }
 
 function apply(own db: Db, req: kv_config_records.Request): Db {
@@ -46,7 +46,7 @@ function apply(own db: Db, req: kv_config_records.Request): Db {
     value = kv_config_records.increment(value, req.value);
     db = Db { ...db, entries: db.entries.insert(req.key, value) };
   }
-  return Db { ...db, output: kv_config_records.emit(db.output, 4, value) };
+  Db { ...db, output: kv_config_records.emit(db.output, 4, value) }
 }
 
 pub function process(own db: Db, input: u8[], offset: i32, count: i32): Db {
@@ -59,5 +59,5 @@ pub function process(own db: Db, input: u8[], offset: i32, count: i32): Db {
     let req = kv_config_records.decode(input, offset + i * stride, db.key_bytes, db.value_bytes);
     db = apply(db, req);
   }
-  return db;
+  db
 }

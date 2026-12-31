@@ -10,11 +10,11 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("bounded MP4 video file references");
   runner = runner.it("AVC and HEVC metadata match without media payload reads", references);
-  return runner.finish();
+  runner.finish()
 }

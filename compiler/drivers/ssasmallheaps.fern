@@ -14,15 +14,15 @@ function require(ok: bool, group: string): () {
 }
 
 function empty(): heap.Heap {
-  return heap.Heap { base: 65536 as i64, cursor: 65536 as i64, end: 17179934720 as i64, head: 0 as i64, blocks: [] };
+  heap.Heap { base: 65536 as i64, cursor: 65536 as i64, end: 17179934720 as i64, head: 0 as i64, blocks: [] }
 }
 
 function action(kind: i32, address: i64, generation: i32): heap.Action {
-  return heap.Action { kind: kind, address: address, generation: generation };
+  heap.Action { kind: kind, address: address, generation: generation }
 }
 
 function block(address: i64, header: i64, live: bool): heap.Block {
-  return heap.Block { address: address, header: header, rc: if live { 1 } else { 0 }, generation: 1, live: live };
+  heap.Block { address: address, header: header, rc: if live { 1 } else { 0 }, generation: 1, live: live }
 }
 
 function bounds(c: i32): () {

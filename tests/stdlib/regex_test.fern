@@ -25,7 +25,7 @@ function drawn(pattern: string, n: i32): Result[string[], string] {
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function test_generator_matches(): test.TestOutcome {
@@ -48,7 +48,7 @@ function test_generator_matches(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The share of each text of 3000 draws, in tenths of a percent.
@@ -64,7 +64,7 @@ function shares(pattern: string, texts: string[]): Result[i32[], string] {
     }
     out = out.append(n / 3);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // Each count of a repetition is equally likely, an alternation of single
@@ -93,7 +93,7 @@ function test_generator_distribution(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_generator_anchor(): test.TestOutcome {
@@ -108,38 +108,38 @@ function test_generator_anchor(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq_array(got, ["regex byte 0: anchor is not supported", "regex byte 0: anchor is not supported", "regex byte 0: anchor is not supported", "regex byte 0: group has no closing parenthesis"]);
+  test.assert_eq_array(got, ["regex byte 0: anchor is not supported", "regex byte 0: anchor is not supported", "regex byte 0: anchor is not supported", "regex byte 0: group has no closing parenthesis"])
 }
 
 function test_match_anywhere(): test.TestOutcome {
-  return test.assert_true({ let __checked_regex_30: regex.Regex = match regex.compile("b") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_30.is_match("abc") } && !{ let __checked_regex_29: regex.Regex = match regex.compile("z") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_29.is_match("abc") });
+  test.assert_true({ let __checked_regex_30: regex.Regex = match regex.compile("b") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_30.is_match("abc") } && !{ let __checked_regex_29: regex.Regex = match regex.compile("z") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_29.is_match("abc") })
 }
 
 function test_anchors(): test.TestOutcome {
-  return test.assert_true({ let __checked_regex_28: regex.Regex = match regex.compile("^ab") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_28.is_match("abc") } && { let __checked_regex_27: regex.Regex = match regex.compile("bc$") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_27.is_match("abc") } && !{ let __checked_regex_26: regex.Regex = match regex.compile("^bc") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_26.is_match("abc") });
+  test.assert_true({ let __checked_regex_28: regex.Regex = match regex.compile("^ab") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_28.is_match("abc") } && { let __checked_regex_27: regex.Regex = match regex.compile("bc$") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_27.is_match("abc") } && !{ let __checked_regex_26: regex.Regex = match regex.compile("^bc") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_26.is_match("abc") })
 }
 
 function test_classes_and_quantifiers(): test.TestOutcome {
-  return test.assert_true({ let __checked_regex_25: regex.Regex = match regex.compile("[abc]+") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_25.is_match("cab") } && { let __checked_regex_24: regex.Regex = match regex.compile("\\d{2,4}") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_24.is_match("x123y") } && { let __checked_regex_23: regex.Regex = match regex.compile("(ab)+c") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_23.is_match("ababc") });
+  test.assert_true({ let __checked_regex_25: regex.Regex = match regex.compile("[abc]+") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_25.is_match("cab") } && { let __checked_regex_24: regex.Regex = match regex.compile("\\d{2,4}") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_24.is_match("x123y") } && { let __checked_regex_23: regex.Regex = match regex.compile("(ab)+c") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_23.is_match("ababc") })
 }
 
 function test_alternation(): test.TestOutcome {
-  return test.assert_true({ let __checked_regex_22: regex.Regex = match regex.compile("^(cat|dog)$") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_22.is_match("dog") } && !{ let __checked_regex_21: regex.Regex = match regex.compile("^(cat|dog)$") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_21.is_match("fox") });
+  test.assert_true({ let __checked_regex_22: regex.Regex = match regex.compile("^(cat|dog)$") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_22.is_match("dog") } && !{ let __checked_regex_21: regex.Regex = match regex.compile("^(cat|dog)$") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_21.is_match("fox") })
 }
 
 function test_search_span(): test.TestOutcome {
   let Some(m) = { let __checked_regex_20: regex.Regex = match regex.compile("\\d+") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_20.find("order 123 shipped") } else {
     return test.fail("no match");
   };
-  return test.assert_true(m.start == 6 && m.end == 9);
+  test.assert_true(m.start == 6 && m.end == 9)
 }
 
 function test_find_index(): test.TestOutcome {
-  return test.assert_is_some_eq({ let __checked_regex_19: regex.Regex = match regex.compile("world") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_19.index_of("hello world") }, 6);
+  test.assert_is_some_eq({ let __checked_regex_19: regex.Regex = match regex.compile("world") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_19.index_of("hello world") }, 6)
 }
 
 function test_case_insensitive_flag(): test.TestOutcome {
-  return test.assert_true({ let __checked_regex_18: regex.Regex = match regex.compile("(?i)hel+o") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_18.is_match("say HELLO") });
+  test.assert_true({ let __checked_regex_18: regex.Regex = match regex.compile("(?i)hel+o") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_18.is_match("say HELLO") })
 }
 
 function test_adjacent_case_orbits(): test.TestOutcome {
@@ -154,40 +154,40 @@ function test_adjacent_case_orbits(): test.TestOutcome {
   let Ok(r) = regex.compile("(?i)ǅ") else {
     return test.fail("digraph");
   };
-  return test.assert_true(r.is_match("Ǆ") && r.is_match("ǅ") && r.is_match("ǆ") && !r.is_match("Ǉ"));
+  test.assert_true(r.is_match("Ǆ") && r.is_match("ǅ") && r.is_match("ǆ") && !r.is_match("Ǉ"))
 }
 
 function test_count(): test.TestOutcome {
-  return test.assert_eq({ let __checked_regex_17: regex.Regex = match regex.compile("\\d+") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_17.count("a1 b22 c333") }, 3);
+  test.assert_eq({ let __checked_regex_17: regex.Regex = match regex.compile("\\d+") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_17.count("a1 b22 c333") }, 3)
 }
 
 function test_find_all(): test.TestOutcome {
   let all: regex.Match[] = { let __checked_regex_16: regex.Regex = match regex.compile("\\d+") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_16.find_all("a1 b22") };
-  return test.assert_true(all.len() == 2 && all[0].start == 1 && all[1].start == 4);
+  test.assert_true(all.len() == 2 && all[0].start == 1 && all[1].start == 4)
 }
 
 function test_replace_all(): test.TestOutcome {
-  return test.assert_eq(require_regex_text(match ({ let __checked_regex_15: regex.Regex = match regex.compile("\\d+") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_15.replace_all("a1b22c", "#") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } }), "a#b#c");
+  test.assert_eq(require_regex_text(match ({ let __checked_regex_15: regex.Regex = match regex.compile("\\d+") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_15.replace_all("a1b22c", "#") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } }), "a#b#c")
 }
 
 function test_replace_first(): test.TestOutcome {
-  return test.assert_eq(require_regex_text(match ({ let __checked_regex_14: regex.Regex = match regex.compile("\\d") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_14.replace("1 2 3", "#") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } }), "# 2 3");
+  test.assert_eq(require_regex_text(match ({ let __checked_regex_14: regex.Regex = match regex.compile("\\d") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_14.replace("1 2 3", "#") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } }), "# 2 3")
 }
 
 function test_split(): test.TestOutcome {
   let parts: string[] = require_regex_parts(match ({ let __checked_regex_13: regex.Regex = match regex.compile("[,;]") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_13.split("a,b;c") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } });
-  return test.assert_true(parts.len() == 3 && parts[0] == "a" && parts[1] == "b" && parts[2] == "c");
+  test.assert_true(parts.len() == 3 && parts[0] == "a" && parts[1] == "b" && parts[2] == "c")
 }
 
 function test_full_match(): test.TestOutcome {
-  return test.assert_true({ let __checked_regex_12: regex.Regex = match regex.compile("a|aa") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_12.is_full_match("aa") } && !{ let __checked_regex_11: regex.Regex = match regex.compile("a") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_11.is_full_match("aa") });
+  test.assert_true({ let __checked_regex_12: regex.Regex = match regex.compile("a|aa") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_12.is_full_match("aa") } && !{ let __checked_regex_11: regex.Regex = match regex.compile("a") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_11.is_full_match("aa") })
 }
 
 function test_captures_positional(): test.TestOutcome {
   let Some(m) = { let __checked_regex_10: regex.Regex = match regex.compile("(\\d+)-(\\d+)") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_10.captures("id 12-34 x") } else {
     return test.fail("no match");
   };
-  return test.assert_true(m.group_count() == 2 && require_regex_text(match m.group(0) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "12-34" && require_regex_text(match m.group(1) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "12" && require_regex_text(match m.group(2) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "34" && at(m.group_start(1), 3) && at(m.group_end(1), 5));
+  test.assert_true(m.group_count() == 2 && require_regex_text(match m.group(0) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "12-34" && require_regex_text(match m.group(1) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "12" && require_regex_text(match m.group(2) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "34" && at(m.group_start(1), 3) && at(m.group_end(1), 5))
 }
 
 function test_captures_optional_group(): test.TestOutcome {
@@ -197,12 +197,12 @@ function test_captures_optional_group(): test.TestOutcome {
   let Some(present) = { let __checked_regex_8: regex.Regex = match regex.compile("a(bc)?d") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_8.captures("abcd") } else {
     return test.fail("no match on abcd");
   };
-  return test.assert_true(!absent.has_group(1) && match absent.group(1) { Ok(None()) => true, _ => false } && present.has_group(1) && require_regex_text(match present.group(1) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "bc");
+  test.assert_true(!absent.has_group(1) && match absent.group(1) { Ok(None()) => true, _ => false } && present.has_group(1) && require_regex_text(match present.group(1) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "bc")
 }
 
 function test_captures_all(): test.TestOutcome {
   let all: regex.Captures[] = { let __checked_regex_7: regex.Regex = match regex.compile("(\\w+)@(\\w+)") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_7.captures_all("a@b c@d") };
-  return test.assert_true(all.len() == 2 && require_regex_text(match all[0].group(1) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "a" && require_regex_text(match all[1].group(2) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "d");
+  test.assert_true(all.len() == 2 && require_regex_text(match all[0].group(1) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "a" && require_regex_text(match all[1].group(2) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "d")
 }
 
 function test_captures_quantified_last_iteration(): test.TestOutcome {
@@ -210,14 +210,14 @@ function test_captures_quantified_last_iteration(): test.TestOutcome {
   let Some(m) = { let __checked_regex_6: regex.Regex = match regex.compile("(a|b)+") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_6.captures("ab") } else {
     return test.fail("no match");
   };
-  return test.assert_eq(require_regex_text(match m.group(1) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }), "b");
+  test.assert_eq(require_regex_text(match m.group(1) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }), "b")
 }
 
 function test_named_groups(): test.TestOutcome {
   let Some(m) = { let __checked_regex_5: regex.Regex = match regex.compile("(?<year>\\d{4})-(?<mon>\\d{2})") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_5.captures("date 2026-07") } else {
     return test.fail("no match");
   };
-  return test.assert_true(require_regex_text(match m.group_named("year") { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "2026" && require_regex_text(match m.group_named("mon") { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "07" && at(m.group_index("year"), 1) && at(m.group_index("mon"), 2) && require_regex_text(match m.group(1) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "2026");
+  test.assert_true(require_regex_text(match m.group_named("year") { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "2026" && require_regex_text(match m.group_named("mon") { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "07" && at(m.group_index("year"), 1) && at(m.group_index("mon"), 2) && require_regex_text(match m.group(1) { Ok(__value) => __value, Err(__error) => { return test.fail(__error.to_string()); } }) == "2026")
 }
 
 function test_named_group_unknown(): test.TestOutcome {
@@ -227,20 +227,20 @@ function test_named_group_unknown(): test.TestOutcome {
   if !match m.group_named("nope") { Ok(None()) => true, _ => false } || !m.has_group_named("w") || m.has_group_named("nope") {
     return test.fail("named accessors");
   }
-  return test.assert_is_none(m.group_index("nope"));
+  test.assert_is_none(m.group_index("nope"))
 }
 
 function test_replace_groups_numeric(): test.TestOutcome {
-  return test.assert_eq(require_regex_text(match ({ let __checked_regex_3: regex.Regex = match regex.compile("(\\w+)@(\\w+)") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_3.replace_all_groups("a@b c@d", "$2@$1") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } }), "b@a d@c");
+  test.assert_eq(require_regex_text(match ({ let __checked_regex_3: regex.Regex = match regex.compile("(\\w+)@(\\w+)") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_3.replace_all_groups("a@b c@d", "$2@$1") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } }), "b@a d@c")
 }
 
 function test_replace_groups_named(): test.TestOutcome {
-  return test.assert_eq(require_regex_text(match ({ let __checked_regex_2: regex.Regex = match regex.compile("(?<k>\\w+)=(?<v>\\d+)") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_2.replace_all_groups("a=1 b=22", "${v}:${k}") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } }), "1:a 22:b");
+  test.assert_eq(require_regex_text(match ({ let __checked_regex_2: regex.Regex = match regex.compile("(?<k>\\w+)=(?<v>\\d+)") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_2.replace_all_groups("a=1 b=22", "${v}:${k}") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } }), "1:a 22:b")
 }
 
 function test_replace_groups_escape(): test.TestOutcome {
   // $$ → literal $, $0 → whole match, first-match-only
-  return test.assert_true(require_regex_text(match ({ let __checked_regex_1: regex.Regex = match regex.compile("(\\d+)") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_1.replace_all_groups("x5", "$$$1") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } }) == "x$5" && require_regex_text(match ({ let __checked_regex_0: regex.Regex = match regex.compile("(\\d)") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_0.replace_groups("1 2", "[$0]") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } }) == "[1] 2");
+  test.assert_true(require_regex_text(match ({ let __checked_regex_1: regex.Regex = match regex.compile("(\\d+)") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_1.replace_all_groups("x5", "$$$1") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } }) == "x$5" && require_regex_text(match ({ let __checked_regex_0: regex.Regex = match regex.compile("(\\d)") { Ok(__compiled) => __compiled, Err(__error) => { return test.fail(__error.to_string()); } }; __checked_regex_0.replace_groups("1 2", "[$0]") }) { Ok(__text) => Some(__text), Err(__error) => { return test.fail(__error.to_string()); } }) == "[1] 2")
 }
 
 function class_row(pattern: string, text: string): string {
@@ -250,7 +250,7 @@ function class_row(pattern: string, text: string): string {
   if compiled.is_full_match(text) {
     return "1";
   }
-  return "0";
+  "0"
 }
 
 function test_class_exclusions(): test.TestOutcome {
@@ -268,7 +268,7 @@ function test_class_exclusions(): test.TestOutcome {
       return test.fail(p);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_class_escapes(): test.TestOutcome {
@@ -278,7 +278,7 @@ function test_class_escapes(): test.TestOutcome {
     + " " + class_row("[\\^a]", "^") + class_row("[^\\]]", "]") + class_row("[^\\]]", "x")
     + " " + class_row("[\\d_]", "7") + class_row("[\\d_]", "_") + class_row("[\\d_]", "d")
     + " " + class_row("[]a]", "]") + class_row("[a-c\\]]+", "ab]c");
-  return test.assert_eq(got, "101 10 101 101 110 11");
+  test.assert_eq(got, "101 10 101 101 110 11")
 }
 
 function test_class_escape_group_numbering(): test.TestOutcome {
@@ -291,7 +291,7 @@ function test_class_escape_group_numbering(): test.TestOutcome {
   let Ok(group) = m.group_named("n") else {
     return test.fail("invalid UTF-8");
   };
-  return test.assert_true(m.group_count() == 1 && require_regex_text(group) == "b" && at(m.group_index("n"), 1));
+  test.assert_true(m.group_count() == 1 && require_regex_text(group) == "b" && at(m.group_index("n"), 1))
 }
 
 // The spans of the matches of `pattern` in `text`, as "start-end" words.
@@ -303,7 +303,7 @@ function spans(pattern: string, text: string): string {
   for m in compiled.find_all(text) {
     out += " " + m.start.to_string() + "-" + m.end.to_string();
   }
-  return out;
+  out
 }
 
 function span_at(pattern: string, text: string, start: i32): string {
@@ -313,7 +313,7 @@ function span_at(pattern: string, text: string, start: i32): string {
   let Some(m) = compiled.find_at(text, start) else {
     return "none";
   };
-  return m.start.to_string() + "-" + m.end.to_string();
+  m.start.to_string() + "-" + m.end.to_string()
 }
 
 function test_find_at(): test.TestOutcome {
@@ -322,7 +322,7 @@ function test_find_at(): test.TestOutcome {
     span_at("o+", "foo boo", 7), span_at("o+", "foo boo", 8), span_at("o+", "foo boo", -4),
     span_at("^b", "ab", 1), span_at("\\bfoo", "xfoo foo", 1), span_at("x*", "ab", 2),
   ];
-  return test.assert_eq_array(got, ["1-3", "2-3", "5-7", "none", "none", "1-3", "none", "5-8", "2-2"]);
+  test.assert_eq_array(got, ["1-3", "2-3", "5-7", "none", "none", "1-3", "none", "5-8", "2-2"])
 }
 
 function test_word_boundaries(): test.TestOutcome {
@@ -343,7 +343,7 @@ function test_word_boundaries(): test.TestOutcome {
     span_at("(?u)\\b{start-half}", nonword, 2),
     span_at("(?u)\\b{start-half}", word, 2),
   ];
-  return test.assert_eq_array(got, [" 0-4", "", " 5-8", " 5-8", " 2-2 4-4", " 0-0 3-3", " 0-3 4-7", "4-4", "4-4", "4-4", "1-1", "2-2", "3-3"]);
+  test.assert_eq_array(got, [" 0-4", "", " 5-8", " 5-8", " 2-2 4-4", " 0-0 3-3", " 0-3 4-7", "4-4", "4-4", "4-4", "1-1", "2-2", "3-3"])
 }
 
 function test_word_boundary_captures(): test.TestOutcome {
@@ -356,7 +356,7 @@ function test_word_boundary_captures(): test.TestOutcome {
   let Ok(group) = m.group_named("w") else {
     return test.fail("invalid UTF-8");
   };
-  return test.assert_eq(require_regex_text(group), "-foo");
+  test.assert_eq(require_regex_text(group), "-foo")
 }
 
 function boundary_error(pattern: string): string {
@@ -368,16 +368,16 @@ function boundary_error(pattern: string): string {
       return e.to_string();
     }
   }
-  return "";
+  ""
 }
 
 function test_word_boundary_errors(): test.TestOutcome {
   let got = [boundary_error("a\\b{bogus}"), boundary_error("\\b{start"), boundary_error("\\b{}")];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "regex byte 1: unknown word boundary",
     "regex byte 0: unknown word boundary",
     "regex byte 2: invalid repetition count",
-  ]);
+  ])
 }
 
 // Each pattern skips the bytes that cannot begin a match. The spans must be
@@ -395,7 +395,7 @@ function test_first_byte_skip(): test.TestOutcome {
     spans("(?:a|b)+c", "xxabbcc"),
     spans("c", "abc"),
   ];
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     " 2-10 21-29",
     " 1-3 4-6 7-9 10-12",
     " 1-3 5-7",
@@ -406,14 +406,14 @@ function test_first_byte_skip(): test.TestOutcome {
     " 0-3 7-10",
     " 2-6",
     " 2-3",
-  ]);
+  ])
 }
 
 function candidate(pattern: string, text: string, from: i32): i32 {
   let Ok(compiled) = regex.compile(pattern) else {
     return -2;
   };
-  return compiled.next_candidate(text, from);
+  compiled.next_candidate(text, from)
 }
 
 function test_next_candidate(): test.TestOutcome {
@@ -422,7 +422,7 @@ function test_next_candidate(): test.TestOutcome {
     candidate("(?i)holmes", "x HOLMES", 0), candidate("cat|dog", "a dog", 0), candidate("a*", "bbb", 2),
     candidate("a*", "bbb", 3), candidate("a*", "bbb", 4), candidate("z", "abc", 0), candidate("\\bab", "cab ab", 0),
   ];
-  return test.assert_eq_array(got, [6, -1, -1, 2, 2, 2, 3, -1, -1, 1]);
+  test.assert_eq_array(got, [6, -1, -1, 2, 2, 2, 3, -1, -1, 1])
 }
 
 // The search for a prefix from its rarest byte finds the first start.
@@ -431,7 +431,7 @@ function test_rare_prefix(): test.TestOutcome {
     candidate("theq", "the thex theq", 0), candidate("xyzzy", "xyzz xyzzy", 0), candidate("xyzzy", "xyzzy", 1),
     candidate("abz", "ab", 0), candidate("abz", "abzabz", 4),
   ];
-  return test.assert_eq_array(got, [9, 5, -1, -1, -1]);
+  test.assert_eq_array(got, [9, 5, -1, -1, -1])
 }
 
 function inner_of(pattern: string, text: string, from: i32): string {
@@ -439,7 +439,7 @@ function inner_of(pattern: string, text: string, from: i32): string {
     return "error";
   };
   let lit = unsafe { string_from_bytes_unchecked(compiled.inner()) };
-  return lit + "@" + compiled.next_inner(text, from).to_string();
+  lit + "@" + compiled.next_inner(text, from).to_string()
 }
 
 // The literal bytes that each match holds, after the prefix, and the next
@@ -452,7 +452,7 @@ function test_inner_literal(): test.TestOutcome {
     inner_of("x*yz", "yz", 0), inner_of("cat|dog", "dog", 0), inner_of("\\d+ing", "ing", 4),
   ];
   let want = ["ing@1", "ing@17", "baz@4", "bcd@4", "ab@2", "@0", "abc@0", "yz@0", "@0", "ing@-1"];
-  return test.assert_eq_array(got, want);
+  test.assert_eq_array(got, want)
 }
 
 // The first candidate of `pattern` in `text` and the end that `exact_end`
@@ -463,7 +463,7 @@ function exact_of(pattern: string, text: string, longest: bool): string {
   };
   let prog = if longest { compiled.longest() } else { compiled };
   let at = prog.next_candidate(text, 0);
-  return at.to_string() + ".." + prog.exact_end(text, at).to_string();
+  at.to_string() + ".." + prog.exact_end(text, at).to_string()
 }
 
 // The first copy of the bytes of `lit` in `text` at or after `from`, or -1,
@@ -480,7 +480,7 @@ function plain_find(lit: string, text: string, from: i32): i32 {
     }
     at += 1;
   }
-  return -1;
+  -1
 }
 
 // Whether `next_candidate`, `find_at` and `is_match` of the literal `lit`
@@ -505,7 +505,7 @@ function starts_agree(lit: string, text: string): bool {
     }
     from += 1;
   }
-  return true;
+  true
 }
 
 // A text of `n` copies of `miss` and then `hit`.
@@ -517,7 +517,7 @@ function after_misses(n: i32, miss: string, hit: string): string {
   buf_push(h, hit);
   let text = buf_take(h);
   buf_free(h);
-  return text;
+  text
 }
 
 // A search from a rare byte goes to the probes when the text holds the byte
@@ -535,7 +535,7 @@ function test_rare_byte_often(): test.TestOutcome {
   }
   let far = after_misses(40, "Zebu......................................................................", "Zebra");
   got = got.append(candidate("Zebra", far, 0) - 40 * 74);
-  return test.assert_eq_array(got, [0, -1, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0]);
+  test.assert_eq_array(got, [0, -1, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0])
 }
 
 // A pattern that is one literal, or alternatives that each are one literal,
@@ -556,7 +556,7 @@ function test_exact(): test.TestOutcome {
     "2..5", "1..2", "0..3", "2..5", "0..2", "0..3", "0..3", "1..2", "0..-1", "0..-1", "0..-1", "0..-1", "0..-1", "0..-1", "0..-1",
     "agree", "0 3 7 11 14 ", "",
   ];
-  return test.assert_eq_array(got, want);
+  test.assert_eq_array(got, want)
 }
 
 // The starts of the matches of `pattern` in `text`, each with a space after it.
@@ -573,7 +573,7 @@ function match_starts(pattern: string, text: string): string {
     out = out + m.start.to_string() + " ";
     from = if m.end > m.start { m.end } else { m.end + 1 };
   }
-  return out;
+  out
 }
 
 // Alternatives of literals under (?i) start from the probes. Under Unicode,
@@ -586,7 +586,7 @@ function test_folded_alternatives(): test.TestOutcome {
     match_starts("(?i)regalloc|pill", text), match_starts("(?i)sp|ke", "KE ſP kE"),
     match_starts("(?i)spill|keep", "no match in this text: été"),
   ];
-  return test.assert_eq_array(got, ["2 11 17 24 ", "2 11 17 24 33 ", "4 12 33 ", "0 5 9 ", ""]);
+  test.assert_eq_array(got, ["2 11 17 24 ", "2 11 17 24 33 ", "4 12 33 ", "0 5 9 ", ""])
 }
 
 // A literal under (?i) is an inner literal, and its letters match in either
@@ -598,7 +598,7 @@ function test_folded_inner(): test.TestOutcome {
     inner_of("(?i)sherlock holmes", "sherlok herloc", 0), inner_of("(?i)\\d+moriarty", "1 MORIARTy", 0),
     inner_of("(?i)\\d+moriarty", "1 MORIART", 0), inner_of("\\d+(?i:ab)C", "1 AbC 1 abc", 0),
   ];
-  return test.assert_eq_array(got, ["holme@2", "herloc@1", "herloc@8", "moriarty@2", "moriarty@-1", "abC@2"]);
+  test.assert_eq_array(got, ["holme@2", "herloc@1", "herloc@8", "moriarty@2", "moriarty@-1", "abC@2"])
 }
 
 // The places where one of the alternatives can start, from probes of their
@@ -613,7 +613,7 @@ function test_probed_starts(): test.TestOutcome {
     candidate("\\bfoo|bar", "a bar foo", 0), candidate("the", "a th the", 0), candidate("the", "eht th", 0),
     candidate("at", "a ta at", 0), candidate("at", "ta a", 0), candidate("the", "the", 1),
   ];
-  return test.assert_eq_array(got, [14, -1, 14, -1, 2, 2, 11, -1, 0, 2, 5, -1, 5, -1, -1]);
+  test.assert_eq_array(got, [14, -1, 14, -1, 2, 2, 11, -1, 0, 2, 5, -1, 5, -1, -1])
 }
 
 // The first match of `pattern`, after 40 bytes that hold no match, so that
@@ -626,7 +626,7 @@ function after_block(pattern: string, text: string): string {
   let Some(m) = compiled.find(head + text) else {
     return "";
   };
-  return slice_unchecked(head + text, m.start, m.end).to_owned();
+  slice_unchecked(head + text, m.start, m.end).to_owned()
 }
 
 // The literals of a pattern under (?i) hold the cases of a letter outside
@@ -645,7 +645,7 @@ function test_folded_starts(): test.TestOutcome {
     "ШЕРЛОК холмс", "джон уотсон", "ИРен аДЛЕр", "ИНСПЕКТОР", "", "ᲁжᲂн уотсон", "инᲃпектор", "ШеРлОк", "ШЕРЛОК", "ſherlocK", "Kim", "SKiſſ",
     "FAÇADE2", "ωMEGA", "ÅNGSTROM", "x ХОЛМЫ", "ÈTÉ", "abc", "ébc",
   ];
-  return test.assert_eq_array(got, want);
+  test.assert_eq_array(got, want)
 }
 
 // The lines of `text` with a match, from `next_end` over the whole text.
@@ -666,7 +666,7 @@ function lines_at_once(prog: regex.Regex, text: string): i32[] {
     out = out.append(start);
     from = if next < 0 { text.len() + 1 } else { next + 1 };
   }
-  return out;
+  out
 }
 
 function lines_one_by_one(prog: regex.Regex, text: string): i32[] {
@@ -678,7 +678,7 @@ function lines_one_by_one(prog: regex.Regex, text: string): i32[] {
     }
     start += line.len() + 1;
   }
-  return out;
+  out
 }
 
 // A search of many lines at once finds the lines that a search of each line
@@ -703,14 +703,14 @@ function test_next_end(): test.TestOutcome {
       }
     }
   }
-  return Pass;
+  Pass
 }
 
 // Whether `next_end` over `text` finds the lines that a search of each line
 // finds, of which `least` or more have a match.
 function lines_agree(prog: regex.Regex, text: string, least: i32): bool {
   let want = lines_one_by_one(prog, text);
-  return want.len() >= least && lines_at_once(prog, text) == want;
+  want.len() >= least && lines_at_once(prog, text) == want
 }
 
 // `next_end` searches 1024 bytes alone, and then two parts of the text at
@@ -748,7 +748,7 @@ function test_next_end_of_a_long_text(): test.TestOutcome {
   if !lines_agree(near[1], text, 3) {
     return Fail("parts of the largest size find other lines");
   }
-  return Pass;
+  Pass
 }
 
 function regex_patterns(a: string, b: string, c: string): regex.Regex[] {
@@ -760,7 +760,7 @@ function regex_patterns(a: string, b: string, c: string): regex.Regex[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // A search that fills the table of the lazy DFA still finds the match. Each
@@ -780,7 +780,7 @@ function test_next_end_with_full_table(): test.TestOutcome {
   let head = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
   buf_free(h);
   let line = "cababababababababab7";
-  return test.assert_eq(prog.next_end(head + line, 0), head.len() + line.len());
+  test.assert_eq(prog.next_end(head + line, 0), head.len() + line.len())
 }
 
 // A match must start with the literal prefix, folded under (?i).
@@ -793,7 +793,7 @@ function test_literal_prefix(): test.TestOutcome {
     spans("a{2}b", "aab ab aaab"),
     spans("sherlock holmes", "sherlock holme"),
   ];
-  return test.assert_eq_array(got, [" 3-7", " 1-4 5-8", " 0-5 6-8", " 0-1 2-4", " 0-3 8-11", ""]);
+  test.assert_eq_array(got, [" 3-7", " 1-4 5-8", " 0-5 6-8", " 0-1 2-4", " 0-3 8-11", ""])
 }
 
 // The span of the first match, and with `longest` the span of the
@@ -806,7 +806,7 @@ function rule_span(pattern: string, text: string, longest: bool): string {
   let Some(m) = re.find(text) else {
     return "none";
   };
-  return m.start.to_string() + "-" + m.end.to_string();
+  m.start.to_string() + "-" + m.end.to_string()
 }
 
 // Each group of the first match as "start-end", with "unset" for a group that
@@ -833,7 +833,7 @@ function rule_groups(pattern: string, text: string, longest: bool): string {
       }
     }
   }
-  return out;
+  out
 }
 
 const RULE_SPANS: string[][] = [
@@ -846,7 +846,7 @@ function test_leftmost_first_spans(): test.TestOutcome {
   for row in RULE_SPANS {
     got = got.append(rule_span(row[0], row[1], false));
   }
-  return test.assert_eq_array(got, ["0-3", "0-1", "0-0", "0-1", "0-0", "0-3", "0-2", "0-3", "0-1"]);
+  test.assert_eq_array(got, ["0-3", "0-1", "0-0", "0-1", "0-0", "0-3", "0-2", "0-3", "0-1"])
 }
 
 function test_longest_spans(): test.TestOutcome {
@@ -854,7 +854,7 @@ function test_longest_spans(): test.TestOutcome {
   for row in RULE_SPANS {
     got = got.append(rule_span(row[0], row[1], true));
   }
-  return test.assert_eq_array(got, ["0-6", "0-4", "0-3", "0-3", "0-2", "0-3", "0-4", "0-6", "0-2"]);
+  test.assert_eq_array(got, ["0-6", "0-4", "0-3", "0-3", "0-2", "0-3", "0-4", "0-6", "0-2"])
 }
 
 const RULE_GROUPS: string[][] = [
@@ -867,10 +867,10 @@ function test_leftmost_first_captures(): test.TestOutcome {
   for row in RULE_GROUPS {
     got = got.append(rule_groups(row[0], row[1], false));
   }
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "1-2 1-2", "0-1 0-1 1-1", "0-4 0-1 1-4 4-4", "0-1 1-1",
     "0-3 0-2 2-3", "0-2 0-1", "0-2 1-2 0-1", "0-0 0-0",
-  ]);
+  ])
 }
 
 function test_longest_captures(): test.TestOutcome {
@@ -878,10 +878,10 @@ function test_longest_captures(): test.TestOutcome {
   for row in RULE_GROUPS {
     got = got.append(rule_groups(row[0], row[1], true));
   }
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     "1-3 1-3", "0-3 0-3 2-3", "0-4 0-1 1-4 4-4", "0-3 2-3",
     "0-3 0-2 2-3", "0-2 0-1", "0-2 1-2 0-1", "0-0 0-0",
-  ]);
+  ])
 }
 
 // find_all, find_at, replace_all, split and captures_all follow the rule of
@@ -898,7 +898,7 @@ function rule_methods(longest: bool): string[] {
   let at = match re.find_at("foobar foobar", 1) { Some(m) => m.start.to_string() + "-" + m.end.to_string(), None => "none" };
   let replaced = match re.replace_all("foobar foo", "X") { Ok(text) => text, Err(e) => e.to_string() };
   let parts = match re.split("afoobarb") { Ok(xs) => xs.join(","), Err(e) => e.to_string() };
-  return [all, at, replaced, parts].append(rule_group_methods(longest));
+  [all, at, replaced, parts].append(rule_group_methods(longest))
 }
 
 function rule_group_methods(longest: bool): string {
@@ -914,7 +914,7 @@ function rule_group_methods(longest: bool): string {
     groups += " " + g;
   }
   let templated = match re.replace_all_groups("foobar", "<$1>") { Ok(text) => text, Err(e) => e.to_string() };
-  return groups + " " + templated;
+  groups + " " + templated
 }
 
 // A thread of a later start can reach the match while a thread of an earlier
@@ -930,7 +930,7 @@ function test_overlapping_starts(): test.TestOutcome {
   }
   got = got.append(rule_groups("(a+)b|(a)c", "aaac", false));
   got = got.append(rule_groups("(a+)b|(a)c", "aaac", true));
-  return test.assert_eq_array(got, ["0-4 0-4", "1-3 1-3", "0-5 0-5", "0-5 0-5", "2-4 unset 2-3", "2-4 unset 2-3"]);
+  test.assert_eq_array(got, ["0-4 0-4", "1-3 1-3", "0-5 0-5", "0-5 0-5", "2-4 unset 2-3", "2-4 unset 2-3"])
 }
 
 // `unit` repeated 2 to the power `n` times.
@@ -939,7 +939,7 @@ function doubled(unit: string, n: i32): string {
   for _ in 0..n {
     out = out + out;
   }
-  return out;
+  out
 }
 
 // One pass over the text: each offset starts a thread. A search that runs
@@ -960,14 +960,14 @@ function test_many_starts(): test.TestOutcome {
     re.count(text).to_string(), re.is_match(text).to_string(), alt.is_match(text).to_string(),
     all.is_full_match(text).to_string(), all.is_full_match(text + "b").to_string(),
   ];
-  return test.assert_eq_array(got, ["none", "0-4097", "0-4097", "0", "false", "false", "true", "false"]);
+  test.assert_eq_array(got, ["none", "0-4097", "0-4097", "0", "false", "false", "true", "false"])
 }
 
 function span_text(m: Option[regex.Match]): string {
   let Some(found) = m else {
     return "none";
   };
-  return found.start.to_string() + "-" + found.end.to_string();
+  found.start.to_string() + "-" + found.end.to_string()
 }
 
 // `count` gives the length of `find_all`, with the empty matches.
@@ -979,7 +979,7 @@ function test_count_is_find_all(): test.TestOutcome {
     };
     got = got.append(re.count(row[1]).to_string() + "=" + re.find_all(row[1]).len().to_string());
   }
-  return test.assert_eq_array(got, ["4=4", "4=4", "5=5", "3=3"]);
+  test.assert_eq_array(got, ["4=4", "4=4", "5=5", "3=3"])
 }
 
 // The DFA of this pattern has more than 8,000 states, over the limit, so
@@ -994,7 +994,7 @@ function test_dfa_limit(): test.TestOutcome {
     span_text(re.find(text)), span_text(re.find_at(text, 1)), span_text(re.find("ab")), re.is_match(text).to_string(),
     re.count(text + text).to_string(), re.is_full_match(slice_unchecked(text, 0, 18) + "").to_string(), groups,
   ];
-  return test.assert_eq_array(got, ["0-18", "1-18", "none", "true", "2", "true", "18"]);
+  test.assert_eq_array(got, ["0-18", "1-18", "none", "true", "2", "true", "18"])
 }
 
 // For the assertions, a DFA column holds the kind of the next byte. The
@@ -1012,10 +1012,10 @@ function test_assertion_contexts(): test.TestOutcome {
     };
     full = full.append(re.is_full_match(row[1]).to_string());
   }
-  return test.assert_eq_array(got.concat(full), [
+  test.assert_eq_array(got.concat(full), [
     " 0-3 18-21", " 0-2 7-9", " 0-2 3-5", " 0-2", "1-2", "none", "4-5", " 1-1 3-3", " 0-1 3-4",
     "true", "true", "false", "false", "true",
-  ]);
+  ])
 }
 
 function test_rule_in_each_method(): test.TestOutcome {
@@ -1023,10 +1023,10 @@ function test_rule_in_each_method(): test.TestOutcome {
   for row in rule_methods(true) {
     got = got.append(row);
   }
-  return test.assert_eq_array(got, [
+  test.assert_eq_array(got, [
     " 0-3 7-10", "7-10", "Xbar X", "a,barb", " foo foo <foo>bar",
     " 0-6 7-10", "7-13", "X X", "a,b", " foobar foo <foobar>",
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -1088,7 +1088,7 @@ function main(): i32 {
   r = r.it("a generated text matches its pattern", test_generator_matches);
   r = r.it("a generator draws as rand_regex draws", test_generator_distribution);
   r = r.it("a generator refuses an anchor", test_generator_anchor);
-  return r.finish();
+  r.finish()
 }
 
 function require_regex_parts(result: Option[string[]]): string[] {
@@ -1107,7 +1107,7 @@ function at(o: Option[i32], want: i32): bool {
   if let Some(v) = o {
     return v == want;
   }
-  return false;
+  false
 }
 
 function require_regex_text(result: Option[string]): string {
@@ -1119,5 +1119,5 @@ function require_regex_text(result: Option[string]): string {
       exit(1);
     }
   }
-  return "";
+  ""
 }

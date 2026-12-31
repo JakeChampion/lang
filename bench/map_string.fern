@@ -17,5 +17,5 @@ function main(): i32 {
       j += 1;
     }
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

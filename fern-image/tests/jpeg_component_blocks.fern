@@ -3,11 +3,11 @@ import "std/binary";
 import "std/hex";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function name(error: blocks.BlockError): string {
-  return match error { blocks.Layout => "Layout", blocks.Storage => "Storage", blocks.Bounds => "Bounds", blocks.Cancelled => "Cancelled" };
+  match error { blocks.Layout => "Layout", blocks.Storage => "Storage", blocks.Bounds => "Bounds", blocks.Cancelled => "Cancelled" }
 }
 
 function emit(path: string): i32 {
@@ -34,7 +34,7 @@ function emit(path: string): i32 {
       print(path + " error " + name(error));
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -48,5 +48,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

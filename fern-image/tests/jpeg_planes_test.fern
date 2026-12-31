@@ -8,11 +8,11 @@ import "./fixtures/jpeg_planes" as expected;
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function zero_stream(): u8[] {
-  return headers.synthetic_header().append(0).append(15).append(255).append(217);
+  headers.synthetic_header().append(0).append(15).append(255).append(217)
 }
 
 function marker_at(input: [u8], wanted: i32): Option[i32] {
@@ -21,11 +21,11 @@ function marker_at(input: [u8], wanted: i32): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function rejected(input: [u8], limits: planes.PlaneLimits, error: planes.PlaneError): bool {
-  return match planes.decode(input, limits, never) { Err(e) => e == error, Ok(_) => false };
+  match planes.decode(input, limits, never) { Err(e) => e == error, Ok(_) => false }
 }
 
 function reference(input: [u8], values: (i32) => u8[]): bool {
@@ -48,7 +48,7 @@ function reference(input: [u8], values: (i32) => u8[]): bool {
     }
     bytes += plane.data.len();
   }
-  return bytes == image.plan.bytes;
+  bytes == image.plan.bytes
 }
 
 function zero_and_layout(): test.TestOutcome {
@@ -73,7 +73,7 @@ function zero_and_layout(): test.TestOutcome {
       return test.fail("inspection scope");
     }
   }
-  return test.assert_true(rejected(headers.synthetic_header(), planes.default_limits(), planes.PlaneEntropy(entropy.EntropyTruncated)));
+  test.assert_true(rejected(headers.synthetic_header(), planes.default_limits(), planes.PlaneEntropy(entropy.EntropyTruncated)))
 }
 
 function reference_images(): test.TestOutcome {
@@ -96,7 +96,7 @@ function reference_images(): test.TestOutcome {
       return test.fail("cropped subsampled component");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function sampling_ids_and_tables(): test.TestOutcome {
@@ -132,7 +132,7 @@ function sampling_ids_and_tables(): test.TestOutcome {
       return test.fail("quantizer selection");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -166,7 +166,7 @@ function limits(): test.TestOutcome {
       return test.fail("exact total of three planes");
     }
   }
-  return test.assert_true(rejected(rgb, planes.PlaneLimits { ...base, max_plane_bytes: 1766 }, planes.PlaneLimit));
+  test.assert_true(rejected(rgb, planes.PlaneLimits { ...base, max_plane_bytes: 1766 }, planes.PlaneLimit))
 }
 
 function late_errors(): test.TestOutcome {
@@ -206,7 +206,7 @@ function late_errors(): test.TestOutcome {
     large = large.append(191).append(248);
   }
   large = large.append(255).append(217);
-  return test.assert_true(rejected(large, planes.default_limits(), planes.PlaneTransform(idct.Coefficient)));
+  test.assert_true(rejected(large, planes.default_limits(), planes.PlaneTransform(idct.Coefficient)))
 }
 
 function ownership(): test.TestOutcome {
@@ -220,7 +220,7 @@ function ownership(): test.TestOutcome {
   let shared = cell_new(backing);
   let first = match planes.decode(view, planes.default_limits(), (): bool => {
     shared.set(shared.get().with(1, 0));
-    return false;
+    false
   }) { Ok(v) => v, _ => { return test.fail("input window"); } };
   backing = backing.with(1, 0);
   if view[0] != 255 || backing[1] != 0 || shared.get()[1] != 0 {
@@ -231,7 +231,7 @@ function ownership(): test.TestOutcome {
   let Ok(fresh) = planes.decode(view, planes.default_limits(), never) else {
     return test.fail("fresh planes");
   };
-  return test.assert_true(retained[0] == 128 && changed[0] == 7 && fresh.planes[0].data[0] == 128);
+  test.assert_true(retained[0] == 128 && changed[0] == 7 && fresh.planes[0].data[0] == 128)
 }
 
 function cancellation(): test.TestOutcome {
@@ -239,7 +239,7 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let count = (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     };
     match planes.decode(input, planes.default_limits(), count) {
       Ok(_) => {},
@@ -255,7 +255,7 @@ function cancellation(): test.TestOutcome {
       let seen = cell_new(0);
       let cancel = (): bool => {
         seen.set(seen.get() + 1);
-        return seen.get() == stop;
+        seen.get() == stop
       };
       match planes.decode(input, planes.default_limits(), cancel) {
         Err(planes.PlaneCancelled) => {},
@@ -268,7 +268,7 @@ function cancellation(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -280,5 +280,5 @@ function main(): i32 {
   runner = runner.it("all prefixes, padding, trailing data, and late restart failure", late_errors);
   runner = runner.it("borrowed input, owned planes, and fresh calls", ownership);
   runner = runner.it("every cancellation poll across one and three components", cancellation);
-  return runner.finish();
+  runner.finish()
 }

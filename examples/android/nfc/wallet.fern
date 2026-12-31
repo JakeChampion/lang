@@ -68,7 +68,7 @@ pub enum Msg {
 }
 
 pub function start(number: [u8], points: i32): Model {
-  return Model { card: card.new(number, points), kept: points, near: false, commands: 0, outbox: [], tab: CARD_TAB, reader: reader.start(), writer: writer.start(), document: document.start() };
+  Model { card: card.new(number, points), kept: points, near: false, commands: 0, outbox: [], tab: CARD_TAB, reader: reader.start(), writer: writer.start(), document: document.start() }
 }
 
 // The app after the person selected the tab `tab`.
@@ -84,7 +84,7 @@ function picked(own m: Model, tab: i32): own Model {
   if left == PASSPORT_TAB {
     return Model { ...next, document: document.update(next.document, document.Hidden) };
   }
-  return next;
+  next
 }
 
 // A tag that comes near is for the tab on the screen. The end of an
@@ -99,12 +99,12 @@ function heard(own m: Model, signal: tag.Signal): own Model {
     }
     return Model { ...m, reader: reader.update(m.reader, reader.Heard(signal)) };
   }
-  return Model {
+  Model {
     ...m,
     reader: reader.update(m.reader, reader.Heard(signal)),
     writer: writer.update(m.writer, writer.Heard(signal)),
     document: document.update(m.document, document.Heard(signal)),
-  };
+  }
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
@@ -147,20 +147,20 @@ pub function effects(own m: Model, d: Device): own Model {
   if m.card.points != m.kept {
     d.keep(m.card.points);
   }
-  return Model {
+  Model {
     ...m,
     kept: m.card.points,
     outbox: [],
     reader: reader.effects(m.reader, d.tags),
     writer: writer.effects(m.writer, d.tags),
     document: document.effects(m.document, d.tags, d.random),
-  };
+  }
 }
 
 // The app after each tab let go of its tag and its link, and the reader
 // mode is off.
 pub function closed(own m: Model, d: Device): own Model {
-  return effects(update(m, Picked(CARD_TAB)), d);
+  effects(update(m, Picked(CARD_TAB)), d)
 }
 
 // The number of the card in groups of four hex digits.
@@ -173,7 +173,7 @@ pub function number_text(number: [u8]): string {
     groups = groups.append(slice_unchecked(digits, at, end).to_owned());
     at = end;
   }
-  return groups.join(" ");
+  groups.join(" ")
 }
 
 pub function state_text(m: Model): string {
@@ -186,11 +186,11 @@ pub function state_text(m: Model): string {
   if m.commands == 1 {
     return "The last reader sent 1 command.";
   }
-  return "The last reader sent " + m.commands.to_string() + " commands.";
+  "The last reader sent " + m.commands.to_string() + " commands."
 }
 
 function points_unit(n: i32): string {
-  return if n == 1 { "point" } else { "points" };
+  if n == 1 { "point" } else { "points" }
 }
 
 function card_view(m: Model): ui.El[Msg] {
@@ -204,7 +204,7 @@ function card_view(m: Model): ui.El[Msg] {
   if m.card.points > 0 {
     rows = rows.append(ui.outlined_button("Set the points to zero", Reset));
   }
-  return ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("card");
+  ui.column(rows).spaced(16.0).padding_xy(16.0, 8.0).wide().tall().scroll("card")
 }
 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
@@ -218,9 +218,9 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   if m.tab == PASSPORT_TAB {
     body = document.view(m.document, m.reader.on, (msg: document.Msg): Msg => Document(msg));
   }
-  return ui.column([ui.app_bar("Loyalty card", None, []), ui.tabs(["Card", "Reader", "Write", "Passport"], m.tab, (i: i32): Msg => Picked(i)), body]).wide().tall();
+  ui.column([ui.app_bar("Loyalty card", None, []), ui.tabs(["Card", "Reader", "Write", "Passport"], m.tab, (i: i32): Msg => Picked(i)), body]).wide().tall()
 }
 
 pub function program(d: Device): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_effects((own m: Model): own Model => effects(m, d)).with_close((own m: Model): own Model => closed(m, d));
+  ui.program(view, update).with_effects((own m: Model): own Model => effects(m, d)).with_close((own m: Model): own Model => closed(m, d))
 }

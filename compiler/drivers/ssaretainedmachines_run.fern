@@ -55,5 +55,5 @@ function main(): i32 {
   arrayboxmachines.run(text);
   largepushmachines.run(text);
   print("retained native text machines passed");
-  return 0;
+  0
 }

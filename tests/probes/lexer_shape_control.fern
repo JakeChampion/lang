@@ -11,15 +11,15 @@ struct TEof { line: i32 }
 enum Tok { TIdent(TIdent), TPunct(TPunct), TEof(TEof) }
 
 function (l: Lx) at_end(): bool {
-  return l.i >= l.n;
+  l.i >= l.n
 }
 
 function (l: Lx) peek(): i32 {
-  return l.src[l.i] as i32;
+  l.src[l.i] as i32
 }
 
 function (l: Lx) adv(): Lx {
-  return Lx { src: l.src, i: l.i + 1, n: l.n, line: l.line };
+  Lx { src: l.src, i: l.i + 1, n: l.n, line: l.line }
 }
 
 function skip_ws(l: Lx): Lx {
@@ -29,15 +29,15 @@ function skip_ws(l: Lx): Lx {
     }
     l = l.adv();
   }
-  return l;
+  l
 }
 
 function tok_of(text: string, line: i32): Tok {
-  return TIdent(TIdent { text: text, line: line });
+  TIdent(TIdent { text: text, line: line })
 }
 
 function eof_of(line: i32): Tok {
-  return TEof(TEof { line: line });
+  TEof(TEof { line: line })
 }
 
 function lex(src: string): Tok[] {
@@ -55,7 +55,7 @@ function lex(src: string): Tok[] {
     }
     out = out.append(tok_of(slice_unchecked(src, start, l.i), l.line));
   }
-  return out;
+  out
 }
 
 function main(): i32 {
@@ -66,5 +66,5 @@ function main(): i32 {
     acc += toks.len();
     r += 1;
   }
-  return acc % 7;
+  acc % 7
 }

@@ -28,7 +28,7 @@ function checkpoints(source: audio.Audio, template: encoder.Encoder, begins: [i3
     control = detector.control;
     cursor += 1;
   }
-  return Ok(states);
+  Ok(states)
 }
 
 function part(source: audio.Audio, state0: encoder.Encoder, begin: i32, end: i32): Result[Part, string] {
@@ -50,7 +50,7 @@ function part(source: audio.Audio, state0: encoder.Encoder, begin: i32, end: i32
       }
     }
   }
-  return Ok(Part { bytes: bytes, maximum: maximum });
+  Ok(Part { bytes: bytes, maximum: maximum })
 }
 
 function finish(parts: Part[], source: audio.Audio, n: i32, blocks: i32): Result[u8[], string] {
@@ -71,7 +71,7 @@ function finish(parts: Part[], source: audio.Audio, n: i32, blocks: i32): Result
     bytes = __bytes_into(bytes, at, part.bytes, 0, part.bytes.len());
     at += part.bytes.len();
   }
-  return audio.ulc_file(bytes, maximum, blocks, source.rate, n, source.channels);
+  audio.ulc_file(bytes, maximum, blocks, source.rate, n, source.channels)
 }
 
 pub function encode(source: audio.Audio, mode: encoder.Mode, n: i32, threads: i32): Result[u8[], string] {
@@ -105,5 +105,5 @@ pub function encode(source: audio.Audio, mode: encoder.Mode, n: i32, threads: i3
   let first = a.join();
   let second = b.join();
   let third = c.join();
-  return finish([first?, second?, third?, fourth?], source, n, blocks);
+  finish([first?, second?, third?, fourth?], source, n, blocks)
 }

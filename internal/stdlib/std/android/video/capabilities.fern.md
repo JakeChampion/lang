@@ -43,7 +43,7 @@ pub struct CodecInfo { name: string, request: Request, implementation: Implement
 pub struct Limits { max_codecs: i32, max_profiles: i32, max_color_formats: i32 }
 
 pub function default_limits(): Limits {
-  return Limits { max_codecs: 256, max_profiles: 256, max_color_formats: 256 };
+  Limits { max_codecs: 256, max_profiles: 256, max_color_formats: 256 }
 }
 
 function valid_mime(mime: string): bool {
@@ -62,24 +62,24 @@ function valid_mime(mime: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 pub function valid(request: Request): bool {
-  return valid_mime(request.mime) && request.width > 0 && request.height > 0 && request.frame_rate >= 0 && request.bitrate >= 0 && request.profile >= 0 && request.level >= 0 && request.color_format >= 0;
+  valid_mime(request.mime) && request.width > 0 && request.height > 0 && request.frame_rate >= 0 && request.bitrate >= 0 && request.profile >= 0 && request.level >= 0 && request.color_format >= 0
 }
 
 function admitted(info: CodecInfo, request: Request): bool {
-  return info.supported && !info.alias && info.name.len() > 0 && info.request == request;
+  info.supported && !info.alias && info.name.len() > 0 && info.request == request
 }
 
 pub(package) function policy_rank(implementation: Implementation, policy: Policy): i32 {
-  return match policy {
+  match policy {
     HardwareOnly => if implementation == Hardware { 0 } else { -1 },
     SoftwareOnly => if implementation == Software { 0 } else { -1 },
     PlatformOrder => 0,
     PreferHardware => match implementation { Hardware => 0, Software => 1, Unknown => 2 },
-  };
+  }
 }
 
 function contains(infos: [CodecInfo], name: string): bool {
@@ -88,7 +88,7 @@ function contains(infos: [CodecInfo], name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function ordered(infos: [CodecInfo], request: Request, policy: Policy): CodecInfo[] {
@@ -100,7 +100,7 @@ pub function ordered(infos: [CodecInfo], request: Request, policy: Policy): Code
       }
     }
   }
-  return out;
+  out
 }
 
 // The codecs of `infos` that declare low latency come first. Each group keeps its order.
@@ -114,7 +114,7 @@ pub function prefer_low_latency(infos: [CodecInfo]): CodecInfo[] {
       rest = rest.append(info);
     }
   }
-  return first.concat(rest);
+  first.concat(rest)
 }
 
 pub(package) function pop(env: jni.Env): () {
@@ -128,20 +128,20 @@ function healthy(env: jni.Env): bool {
   }
   let _ = jni.exception_clear(env);
   let _ = jni.delete_local_ref(env, exception);
-  return false;
+  false
 }
 
 // The result of a wrapper. An error of Java is `Platform`.
 pub(package) function platform[T](got: Result[T, jni.JavaError]): Result[T, frame.VideoError] {
-  return match got {
+  match got {
     Ok(value) => Ok(value),
     Err(_) => Err(frame.Platform),
-  };
+  }
 }
 
 // The classes that the discovery calls. Release them before the local frame ends.
 pub(package) function classes(env: jni.Env): Result[bindings.Classes, frame.VideoError] {
-  return platform(bindings.classes(env));
+  platform(bindings.classes(env))
 }
 
 // The length of `array`, which is at most `maximum`.
@@ -153,7 +153,7 @@ pub(package) function length(env: jni.Env, array: jni.Object, maximum: i32): Res
   if count < 0 || count > maximum {
     return Err(frame.Limit);
   }
-  return Ok(count);
+  Ok(count)
 }
 
 // A local reference to element `i` of `array`.
@@ -162,19 +162,19 @@ function element(env: jni.Env, array: jni.Object, i: i32): Result[jni.Local, fra
   if !healthy(env) || item.is_null() {
     return Err(frame.Platform);
   }
-  return Ok(item);
+  Ok(item)
 }
 
 // Codec `i` of the array `infos` that `codec_infos` gives.
 pub(package) function info_at(env: jni.Env, infos: jni.Object, i: i32): Result[bindings.MediaCodecInfo, frame.VideoError] {
-  return Ok(bindings.MediaCodecInfo { ref: element(env, infos, i)?.ref });
+  Ok(bindings.MediaCodecInfo { ref: element(env, infos, i)?.ref })
 }
 
 pub(package) function set_positive(env: jni.Env, c: bindings.Classes, format: bindings.MediaFormat, key: string, value: i32): Result[(), frame.VideoError] {
   if value > 0 {
     platform(c.media_format.set_integer(env, format, key, value))?;
   }
-  return Ok(());
+  Ok(())
 }
 
 function request_format(env: jni.Env, c: bindings.Classes, request: Request): Result[bindings.MediaFormat, frame.VideoError] {
@@ -187,7 +187,7 @@ function request_format(env: jni.Env, c: bindings.Classes, request: Request): Re
   set_positive(env, c, format, "profile", request.profile)?;
   set_positive(env, c, format, "level", request.level)?;
   set_positive(env, c, format, "color-format", request.color_format)?;
-  return Ok(format);
+  Ok(format)
 }
 
 function profiles(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecInfo_CodecCapabilities, limits: Limits): Result[ProfileLevel[], frame.VideoError] {
@@ -204,7 +204,7 @@ function profiles(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecIn
     out = out.append(ProfileLevel { profile: profile, level: level });
     let _ = jni.delete_local_ref(env, item.local());
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function colors(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecInfo_CodecCapabilities, limits: Limits): Result[i32[], frame.VideoError] {
@@ -217,14 +217,14 @@ function colors(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecInfo
   if !healthy(env) {
     return Err(frame.Platform);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub(package) function push(env: jni.Env): Result[(), frame.VideoError] {
   if !jni.push_local_frame(env, 64) {
     return Err(frame.Platform);
   }
-  return Ok(());
+  Ok(())
 }
 
 function supported_types(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo): Result[string[], frame.VideoError] {
@@ -243,16 +243,16 @@ function supported_types(env: jni.Env, c: bindings.Classes, info: bindings.Media
       return Err(frame.Platform);
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub(package) function is_encoder(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo): Result[bool, frame.VideoError] {
-  return platform(c.media_codec_info.is_encoder(env, info));
+  platform(c.media_codec_info.is_encoder(env, info))
 }
 
 pub(package) function supports_type(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo, mime: string): Result[bool, frame.VideoError] {
   let types = supported_types(env, c, info)?;
-  return Ok(types.contains(mime));
+  Ok(types.contains(mime))
 }
 
 pub(package) function codec_name(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo): Result[string, frame.VideoError] {
@@ -263,7 +263,7 @@ pub(package) function codec_name(env: jni.Env, c: bindings.Classes, info: bindin
   if name.len() == 0 {
     return Err(frame.Platform);
   }
-  return Ok(name);
+  Ok(name)
 }
 
 pub(package) function codec_caps(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo, mime: string): Result[bindings.MediaCodecInfo_CodecCapabilities, frame.VideoError] {
@@ -271,15 +271,15 @@ pub(package) function codec_caps(env: jni.Env, c: bindings.Classes, info: bindin
   if caps.is_null() {
     return Err(frame.Platform);
   }
-  return Ok(caps);
+  Ok(caps)
 }
 
 // None when the codec throws for `format`.
 pub(package) function format_supported(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecInfo_CodecCapabilities, format: bindings.MediaFormat): Option[bool] {
-  return match c.media_codec_info_codec_capabilities.is_format_supported(env, caps, format) {
+  match c.media_codec_info_codec_capabilities.is_format_supported(env, caps, format) {
     Ok(supported) => Some(supported),
     Err(_) => None,
-  };
+  }
 }
 
 pub(package) struct Attributes { implementation: Implementation, vendor: bool, alias: bool }
@@ -299,13 +299,13 @@ pub(package) function attributes(env: jni.Env, c: bindings.Classes, info: bindin
   }
   let vendor = platform(c.media_codec_info.is_vendor(env, info))?;
   let alias = platform(c.media_codec_info.is_alias(env, info))?;
-  return Ok(Attributes { implementation: implementation, vendor: vendor, alias: alias });
+  Ok(Attributes { implementation: implementation, vendor: vendor, alias: alias })
 }
 
 function report(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo, caps: bindings.MediaCodecInfo_CodecCapabilities, request: Request, supported: bool, api_level: i32, limits: Limits): Result[CodecInfo, frame.VideoError] {
   let attr = attributes(env, c, info, api_level)?;
   let low_latency = platform(c.media_codec_info_codec_capabilities.is_feature_supported(env, caps, "low-latency"))?;
-  return Ok(CodecInfo { name: codec_name(env, c, info)?, request: request, implementation: attr.implementation, vendor: attr.vendor, alias: attr.alias, supported: supported, low_latency: low_latency, profiles: profiles(env, c, caps, limits)?, color_formats: colors(env, c, caps, limits)? });
+  Ok(CodecInfo { name: codec_name(env, c, info)?, request: request, implementation: attr.implementation, vendor: attr.vendor, alias: attr.alias, supported: supported, low_latency: low_latency, profiles: profiles(env, c, caps, limits)?, color_formats: colors(env, c, caps, limits)? })
 }
 
 function inspect_codec(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo, format: bindings.MediaFormat, request: Request, api_level: i32, limits: Limits): Result[Option[CodecInfo], frame.VideoError] {
@@ -321,7 +321,7 @@ function inspect_codec(env: jni.Env, c: bindings.Classes, info: bindings.MediaCo
   let Some(supported) = format_supported(env, c, caps, format) else {
     return Ok(None);
   };
-  return Ok(Some(report(env, c, info, caps, request, supported, api_level, limits)?));
+  Ok(Some(report(env, c, info, caps, request, supported, api_level, limits)?))
 }
 
 // The array of each regular codec of the device.
@@ -334,7 +334,7 @@ pub(package) function codec_infos(env: jni.Env, c: bindings.Classes): Result[jni
   if infos.is_null() {
     return Err(frame.Platform);
   }
-  return Ok(infos);
+  Ok(infos)
 }
 
 function collect(env: jni.Env, c: bindings.Classes, infos: jni.Object, request: Request, api_level: i32, limits: Limits): Result[CodecInfo[], frame.VideoError] {
@@ -352,7 +352,7 @@ function collect(env: jni.Env, c: bindings.Classes, infos: jni.Object, request: 
       None => {}
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The types of codec `info` when it is a decoder, else none. With
@@ -365,7 +365,7 @@ function decoder_types_of(env: jni.Env, c: bindings.Classes, info: bindings.Medi
   if !accelerated || attributes(env, c, info, api_level)?.implementation != Software {
     return Ok(types);
   }
-  return Ok(types.filter((t: string): bool => !t.starts_with("video/")));
+  Ok(types.filter((t: string): bool => !t.starts_with("video/")))
 }
 
 function decoder_types_with(env: jni.Env, api_level: i32, accelerated: bool, limits: Limits): Result[string[], frame.VideoError] {
@@ -398,19 +398,19 @@ function decoder_types_with(env: jni.Env, api_level: i32, accelerated: bool, lim
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // Each MIME type that a regular decoder of the device takes, once.
 pub function decoder_types(env: jni.Env, limits: Limits): Result[string[], frame.VideoError] {
-  return decoder_types_with(env, 0, false, limits);
+  decoder_types_with(env, 0, false, limits)
 }
 
 // The types of `decoder_types`, less each video type that only software
 // decoders take. Android below API level 29 does not tell which decoders
 // are software only, and each type stays.
 pub function accelerated_decoder_types(env: jni.Env, api_level: i32, limits: Limits): Result[string[], frame.VideoError] {
-  return decoder_types_with(env, api_level, true, limits);
+  decoder_types_with(env, api_level, true, limits)
 }
 
 pub function discover(env: jni.Env, api_level: i32, request: Request, limits: Limits): Result[CodecInfo[], frame.VideoError] {
@@ -430,6 +430,6 @@ pub function discover(env: jni.Env, api_level: i32, request: Request, limits: Li
   let c = classes(env)?;
   defer c.release(env);
   let infos = codec_infos(env, c)?;
-  return collect(env, c, infos, request, api_level, limits);
+  collect(env, c, infos, request, api_level, limits)
 }
 ```

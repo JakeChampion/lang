@@ -38,7 +38,7 @@ function scalar_class(n: i32): i32 {
       }
     }
   }
-  return index;
+  index
 }
 
 function bins(): () {
@@ -67,7 +67,7 @@ function arithmetic(n: i32): i64 {
   }
   let sum = x + quantum - 1 as i64;
   require(sum >= 0 as i64 && sum <= 2147483647 as i64, "bounded rounding numerator");
-  return sum / quantum * quantum;
+  sum / quantum * quantum
 }
 
 pub function audit(limit: i32): () {

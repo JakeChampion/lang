@@ -79,10 +79,10 @@ pub enum Mode {
 // The size of the frames that the app asks of the camera. The camera gives
 // the size that is nearest to it. A page needs more pixels than a code.
 function frame_size(mode: Mode): (i32, i32) {
-  return match mode {
+  match mode {
     Codes => (1280, 720),
     Document => (1920, 1080),
-  };
+  }
 }
 
 // Where the app is with its camera. `Asked` is after the dialog of the
@@ -127,7 +127,7 @@ pub struct Still { gray: vision.Gray, chroma: Option[document.Chroma], turn: i32
 pub struct Grip { corner: i32, finger: i32, dx: f64, dy: f64 }
 
 function grip(corner: i32): Grip {
-  return Grip { corner: corner, finger: 0, dx: 0.0, dy: 0.0 };
+  Grip { corner: corner, finger: 0, dx: 0.0, dy: 0.0 }
 }
 
 // The corners of a page on a frame that the app keeps, as points of the
@@ -207,7 +207,7 @@ pub enum Msg {
 }
 
 pub function start(): Model {
-  return Model {
+  Model {
     stage: Off,
     want: Nothing,
     cam: None,
@@ -233,32 +233,32 @@ pub function start(): Model {
     felt: 0i64,
     last: None,
     fix: None,
-  };
+  }
 }
 
 // The text of message `i` of the list, or "" for no such message.
 function text_at(m: Model, i: i32): string {
-  return if i >= 0 && i < m.history.entries.len() { m.history.entries[i].text } else { "" };
+  if i >= 0 && i < m.history.entries.len() { m.history.entries[i].text } else { "" }
 }
 
 // The state that asks the device for a copy of message `i`.
 function copying(own m: Model, i: i32): own Model {
   let text = text_at(m, i);
-  return if text != "" { Model { ...m, want: Put(text) } } else { m };
+  if text != "" { Model { ...m, want: Put(text) } } else { m }
 }
 
 // The state that asks the device to open message `i`, when it is a link.
 function opening(own m: Model, i: i32): own Model {
   let text = text_at(m, i);
-  return if rules.link(text) { Model { ...m, want: Go(text) } } else { m };
+  if rules.link(text) { Model { ...m, want: Go(text) } } else { m }
 }
 
 // The position of a mode in the tabs.
 function tab_of(mode: Mode): i32 {
-  return match mode {
+  match mode {
     Codes => 0,
     Document => 1,
-  };
+  }
 }
 
 // The state after a tap on tab `i`. A new mode starts the camera again,
@@ -268,20 +268,20 @@ function picked(own m: Model, i: i32): own Model {
     return m;
   }
   let mode = if i == 1 { Document } else { Codes };
-  return Model { ...m, mode: mode, outlines: [], named: false, adding: false, pace: rules.idle(), want: Restart, last: None, fix: None };
+  Model { ...m, mode: mode, outlines: [], named: false, adding: false, pace: rules.idle(), want: Restart, last: None, fix: None }
 }
 
 // The state with an empty list: the list of the mode on the screen.
 function cleared(own m: Model): own Model {
-  return match m.mode {
+  match m.mode {
     Codes => Model { ...m, history: rules.empty() },
     Document => Model { ...m, sheets: [], adding: false, last: None, fix: None },
-  };
+  }
 }
 
 // The key of the page whose frame the app keeps, or -1.
 function last_key(m: Model): i32 {
-  return m.last.map((l: Fix): i32 => l.key).unwrap_or(-1);
+  m.last.map((l: Fix): i32 => l.key).unwrap_or(-1)
 }
 
 // The place in the document of the page with the key `key`, or -1.
@@ -291,7 +291,7 @@ function sheet_of(m: Model, key: i32): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The state with no page `i`.
@@ -306,7 +306,7 @@ function removed(own m: Model, i: i32): own Model {
     }
   }
   let last: Option[Fix] = if last_key(m) == m.sheets[i].key { None } else { m.last };
-  return Model { ...m, sheets: sheets, note: "Page " + (i + 1).to_string() + " removed", last: last };
+  Model { ...m, sheets: sheets, note: "Page " + (i + 1).to_string() + " removed", last: last }
 }
 
 // The state with the page `i` at the place `i + by`. The pages between the
@@ -325,21 +325,21 @@ function moved(own m: Model, i: i32, by: i32): own Model {
     sheets = sheets.with(at, sheets[at + step]);
     at += step;
   }
-  return Model { ...m, sheets: sheets.with(to, sheet), note: "Page " + (i + 1).to_string() + " is now page " + (to + 1).to_string() };
+  Model { ...m, sheets: sheets.with(to, sheet), note: "Page " + (i + 1).to_string() + " is now page " + (to + 1).to_string() }
 }
 
 // The state after the message of a button of a page.
 function arranged(own m: Model, msg: Msg): own Model {
-  return match msg {
+  match msg {
     Remove(i) => removed(m, i),
     Move(i, by) => moved(m, i, by),
     _ => adjusted(m, msg),
-  };
+  }
 }
 
 // The state after the message of a button of a list.
 function pressed(own m: Model, msg: Msg): own Model {
-  return match msg {
+  match msg {
     Copy(i) => copying(m, i),
     Open(i) => opening(m, i),
     Add => Model { ...m, adding: true },
@@ -347,7 +347,7 @@ function pressed(own m: Model, msg: Msg): own Model {
     Share => Model { ...m, want: Send },
     Ink(i) => Model { ...m, ink: ink_of(i) },
     _ => arranged(m, msg),
-  };
+  }
 }
 
 // The largest zoom of the slider.
@@ -355,7 +355,7 @@ const ZOOM_LIMIT: f64 = 8.0;
 
 // The largest zoom of the app with the camera `c`.
 function zoom_limit(c: camera.Camera): f64 {
-  return c.lens.zoom.min(ZOOM_LIMIT);
+  c.lens.zoom.min(ZOOM_LIMIT)
 }
 
 // The fingers on the picture.
@@ -373,7 +373,7 @@ pub struct Hand {
 }
 
 function no_hand(): Hand {
-  return Hand { down: false, x: 0.0, y: 0.0, still: false, span: 0.0, from: 1.0 };
+  Hand { down: false, x: 0.0, y: 0.0, still: false, span: 0.0, from: 1.0 }
 }
 
 // The largest part of the picture that a finger can move and stay still.
@@ -391,7 +391,7 @@ const ZOOM_STEP: f64 = 0.02;
 function span_of(m: Model, a: ui.Finger, b: ui.Finger): f64 {
   let wide = (a.x - b.x) * (m.shown.width as f64) / (m.shown.height.max(1) as f64);
   let high = a.y - b.y;
-  return (wide * wide + high * high).sqrt();
+  (wide * wide + high * high).sqrt()
 }
 
 // The state after all fingers left the picture. One finger that stayed
@@ -399,7 +399,7 @@ function span_of(m: Model, a: ui.Finger, b: ui.Finger): f64 {
 function lifted(own m: Model): own Model {
   let h = m.hand;
   let aim = h.down && h.still && can_focus(m);
-  return Model { ...m, hand: no_hand(), want: if aim { Aim(h.x, h.y) } else { m.want } };
+  Model { ...m, hand: no_hand(), want: if aim { Aim(h.x, h.y) } else { m.want } }
 }
 
 // The state with one finger on the picture.
@@ -409,7 +409,7 @@ function one_finger(own m: Model, f: ui.Finger): own Model {
     return Model { ...m, hand: Hand { ...no_hand(), down: true, x: f.x, y: f.y, still: true } };
   }
   let near = (f.x - h.x).abs() <= STILL && (f.y - h.y).abs() <= STILL;
-  return Model { ...m, hand: Hand { ...h, still: h.still && near, span: 0.0 } };
+  Model { ...m, hand: Hand { ...h, still: h.still && near, span: 0.0 } }
 }
 
 // The state with two fingers on the picture. The zoom changes as the
@@ -426,7 +426,7 @@ function pinched(own m: Model, a: ui.Finger, b: ui.Finger): own Model {
   let limit = zoom_limit(c);
   let ratio = (h.from * span / h.span).max(1.0).min(limit);
   let small = (ratio - m.zoom).abs() < ZOOM_STEP * m.zoom && ratio > 1.0 && ratio < limit;
-  return if small { m } else { Model { ...m, want: Near(ratio) } };
+  if small { m } else { Model { ...m, want: Near(ratio) } }
 }
 
 // The state after a finger went down, moved or lifted on the picture.
@@ -437,7 +437,7 @@ function touched(own m: Model, fingers: ui.Finger[]): own Model {
   if fingers.len() == 1 {
     return one_finger(m, fingers[0]);
   }
-  return pinched(m, fingers[0], fingers[1]);
+  pinched(m, fingers[0], fingers[1])
 }
 
 // The zoom for the part `part` of its slider.
@@ -445,21 +445,21 @@ function slider_zoom(m: Model, part: f64): f64 {
   let Some(c) = m.cam else {
     return 1.0;
   };
-  return 1.0 + part.max(0.0).min(1.0) * (zoom_limit(c) - 1.0);
+  1.0 + part.max(0.0).min(1.0) * (zoom_limit(c) - 1.0)
 }
 
 // The state after the message of a control of the camera.
 function adjusted(own m: Model, msg: Msg): own Model {
-  return match msg {
+  match msg {
     Torch => Model { ...m, want: Switch },
     Zoom(part) => Model { ...m, want: Near(slider_zoom(m, part)) },
     Touch(fingers) => touched(m, fingers),
     _ => fixed(m, msg),
-  };
+  }
 }
 
 function page_green(): i32 {
-  return draw.rgb(48, 200, 96);
+  draw.rgb(48, 200, 96)
 }
 
 // The side of the mark of a corner, in pixels of the picture.
@@ -471,13 +471,13 @@ function fix_picture(fix: Fix): draw.Image {
   let fit = fix.still.fit;
   let points = fix.corners.map((p: (f64, f64)): (f64, f64) => fit.point(p.0, p.1));
   let plain = draw.Image { ...fix.still.image };
-  return picture.marked(picture.outlined(plain, points, OUTLINE, page_green()), points, MARK, page_green());
+  picture.marked(picture.outlined(plain, points, OUTLINE, page_green()), points, MARK, page_green())
 }
 
 // The state with the corners of `fix` on the screen.
 function fixing(own m: Model, fix: Fix, note: string): own Model {
   let shown = fix_picture(fix);
-  return Model { ...m, shown: shown, shown_key: m.shown_key + 1, fix: Some(fix), note: note, hand: no_hand() };
+  Model { ...m, shown: shown, shown_key: m.shown_key + 1, fix: Some(fix), note: note, hand: no_hand() }
 }
 
 // The state with the corners of the last page on the screen. Only the last
@@ -486,7 +486,7 @@ function reopened(own m: Model): own Model {
   let Some(last) = m.last else {
     return m;
   };
-  return if sheet_of(m, last.key) < 0 { m } else { fixing(m, last, "") };
+  if sheet_of(m, last.key) < 0 { m } else { fixing(m, last, "") }
 }
 
 // The state after a tap on "Use page". The page of the corners on the
@@ -504,7 +504,7 @@ function used(own m: Model): own Model {
   let sheets = if at >= 0 { m.sheets.with(at, sheet) } else { m.sheets.append(sheet) };
   let note = if at >= 0 { "Page " + (at + 1).to_string() + " changed" } else { "Page " + sheets.len().to_string() + " added" };
   let last = Fix { ...fix, key: m.made, grip: grip(-1) };
-  return Model { ...m, sheets: sheets, made: m.made + 1, note: note, fix: None, last: Some(last) };
+  Model { ...m, sheets: sheets, made: m.made + 1, note: note, fix: None, last: Some(last) }
 }
 
 // The state after a finger went down, moved or lifted on the picture of
@@ -542,22 +542,22 @@ function cornered(own m: Model, fingers: ui.Finger[]): own Model {
     }
   }
   // The finger of the corner lifted, and the other fingers move no corner.
-  return Model { ...m, fix: Some(Fix { ...fix, grip: grip(-2) }) };
+  Model { ...m, fix: Some(Fix { ...fix, grip: grip(-2) }) }
 }
 
 // The state after a message of the corners of a page.
 function fixed(own m: Model, msg: Msg): own Model {
-  return match msg {
+  match msg {
     Adjust => reopened(m),
     Use => used(m),
     Cancel => Model { ...m, fix: None },
     Corner(fingers) => cornered(m, fingers),
     _ => m,
-  };
+  }
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
-  return match msg {
+  match msg {
     Resumed => Model { ...m, want: Start },
     Paused => Model { ...m, want: Stop },
     Ready => Model { ...m, want: Frame },
@@ -566,14 +566,14 @@ pub function update(own m: Model, msg: Msg): own Model {
     Dismiss => Model { ...m, note: "" },
     Pick(i) => picked(m, i),
     _ => pressed(m, msg),
-  };
+  }
 }
 
 // Does what the state asks of the device.
 pub function effects(own m0: Model, d: Device): Model {
   let want = m0.want;
   let m = Model { ...m0, want: Nothing };
-  return match want {
+  match want {
     Nothing => m,
     Start => started(m, d),
     Stop => stopped(m, d),
@@ -581,18 +581,18 @@ pub function effects(own m0: Model, d: Device): Model {
     Frame => framed(m, d),
     Ask => asked(m, d),
     _ => given(m, d, want),
-  };
+  }
 }
 
 // Gives a text, a link or a file to the phone.
 function given(own m: Model, d: Device, want: Want): Model {
-  return match want {
+  match want {
     Put(text) => Model { ...m, note: if d.copy(text) { "Copied" } else { "The clipboard did not take the text" } },
     Go(link) => if d.browse(link) { m } else { Model { ...m, note: "No app opens the link" } },
     Keep => kept(m, d),
     Send => sent(m, d),
     _ => controlled(m, d, want),
-  };
+  }
 }
 
 // Turns the torch on when it is off, and off when it is on.
@@ -600,20 +600,20 @@ function switched(own m: Model, d: Device, c: camera.Camera): Model {
   if !d.control(c, Light(!m.torch)) {
     return Model { ...m, note: "The camera did not change the torch" };
   }
-  return Model { ...m, torch: !m.torch };
+  Model { ...m, torch: !m.torch }
 }
 
 // Sets the zoom. A finger that stays on the slider gives the same zoom
 // again, and then the camera gets nothing.
 function zoomed(own m: Model, d: Device, c: camera.Camera, wanted: f64): Model {
   let ratio = wanted.max(1.0).min(zoom_limit(c));
-  return if ratio != m.zoom && d.control(c, Magnify(ratio)) { Model { ...m, zoom: ratio } } else { m };
+  if ratio != m.zoom && d.control(c, Magnify(ratio)) { Model { ...m, zoom: ratio } } else { m }
 }
 
 // Puts the focus on the point of the picture at (u, v).
 function pointed(own m: Model, d: Device, c: camera.Camera, u: f64, v: f64): Model {
   let (x, y) = rules.aimed(m.turn, u, v);
-  return if d.control(c, Point(x, y)) { Model { ...m, aimed: d.now().max(1i64) } } else { m };
+  if d.control(c, Point(x, y)) { Model { ...m, aimed: d.now().max(1i64) } } else { m }
 }
 
 // Changes the camera: the torch, the zoom or the focus.
@@ -621,12 +621,12 @@ function controlled(own m: Model, d: Device, want: Want): Model {
   let Some(c) = m.cam else {
     return m;
   };
-  return match want {
+  match want {
     Switch => switched(m, d, c),
     Near(ratio) => zoomed(m, d, c, ratio),
     Aim(u, v) => pointed(m, d, c, u, v),
     _ => m,
-  };
+  }
 }
 
 // The folder of the files that the app saves, in the shared storage of the
@@ -634,17 +634,17 @@ function controlled(own m: Model, d: Device, want: Want): Model {
 pub const FOLDER: string = "Documents/Fern Scan";
 
 function pages_of(m: Model): document.Page[] {
-  return m.sheets.map((s: Sheet): document.Page => s.page);
+  m.sheets.map((s: Sheet): document.Page => s.page)
 }
 
 // How the PDF file keeps each page for the tab `i` of the three choices.
 function ink_of(i: i32): document.Ink {
-  return if i == 1 { document.Gray } else if i == 2 { document.Mono } else { document.Color };
+  if i == 1 { document.Gray } else if i == 2 { document.Mono } else { document.Color }
 }
 
 // The tab of the choice of the app.
 function ink_at(m: Model): i32 {
-  return if m.ink == document.Gray { 1 } else if m.ink == document.Mono { 2 } else { 0 };
+  if m.ink == document.Gray { 1 } else if m.ink == document.Mono { 2 } else { 0 }
 }
 
 // Saves the PDF file of the pages.
@@ -654,7 +654,7 @@ function kept(own m: Model, d: Device): Model {
   }
   let title = document.title(d.today());
   let saved = d.save(title + ".pdf", document.file(pages_of(m), title, m.ink));
-  return Model { ...m, note: if saved { "Saved " + title + ".pdf" } else { "The phone did not save the file" } };
+  Model { ...m, note: if saved { "Saved " + title + ".pdf" } else { "The phone did not save the file" } }
 }
 
 // Gives the PDF file of the pages to the share sheet.
@@ -663,12 +663,12 @@ function sent(own m: Model, d: Device): Model {
     return m;
   }
   let title = document.title(d.today());
-  return if d.share(title + ".pdf", document.file(pages_of(m), title, m.ink)) { m } else { Model { ...m, note: "The phone did not share the file" } };
+  if d.share(title + ".pdf", document.file(pages_of(m), title, m.ink)) { m } else { Model { ...m, note: "The phone did not share the file" } }
 }
 
 function asked(own m: Model, d: Device): Model {
   d.ask();
-  return Model { ...m, stage: Asked };
+  Model { ...m, stage: Asked }
 }
 
 // Starts the camera when the app has the permission. The dialog of the
@@ -691,7 +691,7 @@ function started(own m: Model, d: Device): Model {
   };
   // The screen stays on only while it shows the picture of the camera.
   d.awake(true);
-  return Model { ...m, stage: On, cam: Some(o.cam), turn: o.turn, pace: rules.idle() };
+  Model { ...m, stage: On, cam: Some(o.cam), turn: o.turn, pace: rules.idle() }
 }
 
 function stopped(own m: Model, d: Device): Model {
@@ -700,7 +700,7 @@ function stopped(own m: Model, d: Device): Model {
   };
   d.close(c);
   d.awake(false);
-  return Model { ...m, stage: Off, cam: None, outlines: [], named: false, adding: false, torch: false, zoom: 1.0, hand: no_hand(), aimed: 0i64 };
+  Model { ...m, stage: Off, cam: None, outlines: [], named: false, adding: false, torch: false, zoom: 1.0, hand: no_hand(), aimed: 0i64 }
 }
 
 // The focus stays on a point for this time, in nanoseconds.
@@ -713,7 +713,7 @@ function released(own m: Model, d: Device, c: camera.Camera, now: i64): Model {
     return m;
   }
   let free = d.control(c, Release);
-  return Model { ...m, aimed: 0i64 };
+  Model { ...m, aimed: 0i64 }
 }
 
 // The name of the kind of a QR code symbol in the list.
@@ -764,13 +764,13 @@ function found(f: camera.Frame): Found {
     reads = reads.append(rules.Read { kind: s.reading.kind.name(), text: text });
     outlines = outlines.append(s.corners);
   }
-  return Found { reads: reads, outlines: outlines };
+  Found { reads: reads, outlines: outlines }
 }
 
 // The state after the detector of the codes read the frame `f`.
 function read_codes(own m: Model, d: Device, f: camera.Frame, begin: i64): Model {
   let got = found(f);
-  return Model { ...m, history: m.history.after(got.reads), outlines: got.outlines, pace: rules.paced(begin, d.now()) };
+  Model { ...m, history: m.history.after(got.reads), outlines: got.outlines, pace: rules.paced(begin, d.now()) }
 }
 
 // The chroma of the frame `f`, or None for a frame with too few bytes of
@@ -778,14 +778,14 @@ function read_codes(own m: Model, d: Device, f: camera.Frame, begin: i64): Model
 function chroma_of(f: camera.Frame): Option[document.Chroma] {
   let cb = vision.gray(f.width / 2, f.height / 2, f.u)?;
   let cr = vision.gray(f.width / 2, f.height / 2, f.v)?;
-  return Some(document.Chroma { cb: cb, cr: cr });
+  Some(document.Chroma { cb: cb, cr: cr })
 }
 
 // The frame `f`, whose luma is `g` and whose chroma is `chroma`, in the
 // form that the app keeps.
 function still_of(m: Model, f: camera.Frame, g: vision.Gray, chroma: Option[document.Chroma]): Still {
   let fit = rules.sized(f.width, f.height, m.turn, picture.LONG);
-  return Still { gray: g, chroma: chroma, turn: m.turn, fit: fit, image: picture.image(fit, f.y, f.u, f.v) };
+  Still { gray: g, chroma: chroma, turn: m.turn, fit: fit, image: picture.image(fit, f.y, f.u, f.v) }
 }
 
 // The page in a frame with the luma `g`. The color of the frame shows
@@ -794,7 +794,7 @@ function page_in(g: vision.Gray, chroma: Option[document.Chroma]): Option[page.Q
   if let Some(c) = chroma {
     return page.find_color(g, c.cb, c.cr);
   }
-  return page.find(g);
+  page.find(g)
 }
 
 // The state after "Add page" got the frame `still`. `corners` are the
@@ -809,7 +809,7 @@ function added(own m: Model, still: Still, corners: (f64, f64)[]): Model {
   };
   let sheets = m.sheets.append(Sheet { small: document.small(p, document.SMALL), page: p, key: m.made });
   let last = Fix { still: still, corners: corners, key: m.made, grip: grip(-1) };
-  return Model { ...m, note: "Page " + sheets.len().to_string() + " added", sheets: sheets, made: m.made + 1, last: Some(last) };
+  Model { ...m, note: "Page " + sheets.len().to_string() + " added", sheets: sheets, made: m.made + 1, last: Some(last) }
 }
 
 // The line that the screen shows with the corners of a frame with no page.
@@ -834,7 +834,7 @@ function read_page(own m: Model, d: Device, f: camera.Frame, begin: i64): Model 
     let still = still_of(m, f, g, chroma);
     m = added(m, still, corners);
   }
-  return Model { ...m, pace: rules.paced(begin, d.now()) };
+  Model { ...m, pace: rules.paced(begin, d.now()) }
 }
 
 // The time between two reads of the thermal level, in nanoseconds.
@@ -845,7 +845,7 @@ function warmed(own m: Model, d: Device, now: i64): Model {
   if m.felt != 0i64 && now - m.felt < HEAT_NS {
     return m;
   }
-  return Model { ...m, heat: d.heat(), felt: now };
+  Model { ...m, heat: d.heat(), felt: now }
 }
 
 // The time that the name of the picture stays after the symbol or the page
@@ -857,7 +857,7 @@ function named(own m: Model, now: i64): Model {
   if m.outlines.len() > 0 {
     return Model { ...m, named: true, seen: now };
   }
-  return Model { ...m, named: m.named && now - m.seen < NAME_NS };
+  Model { ...m, named: m.named && now - m.seen < NAME_NS }
 }
 
 // Reads the newest frame. The detector reads it when it is due, and the
@@ -891,7 +891,7 @@ function framed(own m: Model, d: Device): Model {
   for corners in m.outlines {
     img = picture.outlined(img, corners.map((p: (f64, f64)): (f64, f64) => place.point(p.0, p.1)), OUTLINE, color);
   }
-  return Model { ...m, shown: img, shown_key: m.shown_key + 1 };
+  Model { ...m, shown: img, shown_key: m.shown_key + 1 }
 }
 
 // The width of the outline of a symbol, in pixels of the picture.
@@ -918,15 +918,15 @@ function camera_picture(m: Model, s: ui.Screen): ui.El[Msg] {
   } else if can_focus(m) || can_zoom(m) {
     pic = pic.on_fingers("camera", (fingers: ui.Finger[]): Msg => Touch(fingers));
   }
-  return ui.row([pic]).justified(ui.Center).wide();
+  ui.row([pic]).justified(ui.Center).wide()
 }
 
 function can_focus(m: Model): bool {
-  return m.cam.map((c: camera.Camera): bool => c.lens.focus).unwrap_or(false);
+  m.cam.map((c: camera.Camera): bool => c.lens.focus).unwrap_or(false)
 }
 
 function can_zoom(m: Model): bool {
-  return m.cam.map((c: camera.Camera): bool => zoom_limit(c) > 1.0).unwrap_or(false);
+  m.cam.map((c: camera.Camera): bool => zoom_limit(c) > 1.0).unwrap_or(false)
 }
 
 // The switch of the torch and the slider of the zoom, for a camera that
@@ -943,7 +943,7 @@ function controls(m: Model): ui.El[Msg][] {
     let zoom: ui.El[Msg] = ui.slider((m.zoom - 1.0) / (zoom_limit(c) - 1.0), (part: f64): Msg => Zoom(part)).described("Zoom").grow(1.0);
     kids = kids.append(ui.text("Zoom")).append(zoom);
   }
-  return if kids.len() > 0 { [ui.row(kids).spaced(12.0).aligned(ui.Center).padding_xy(16.0, 0.0).wide()] } else { [] };
+  if kids.len() > 0 { [ui.row(kids).spaced(12.0).aligned(ui.Center).padding_xy(16.0, 0.0).wide()] } else { [] }
 }
 
 function entry_row(m: Model, i: i32): ui.El[Msg] {
@@ -955,7 +955,7 @@ function entry_row(m: Model, i: i32): ui.El[Msg] {
     kids = kids.append(ui.text_button("Open", Open(i)).described("Open " + e.text));
   }
   kids = kids.append(ui.text_button("Copy", Copy(i)).described("Copy " + e.text));
-  return ui.row(kids).spaced(12.0).aligned(ui.Center).padding_xy(16.0, 4.0).wide();
+  ui.row(kids).spaced(12.0).aligned(ui.Center).padding_xy(16.0, 4.0).wide()
 }
 
 function messages(m: Model): ui.El[Msg] {
@@ -966,7 +966,7 @@ function messages(m: Model): ui.El[Msg] {
   for i in 0..m.history.entries.len() {
     rows = rows.append(entry_row(m, i));
   }
-  return ui.column(rows).wide().scroll("messages").grow(1.0);
+  ui.column(rows).wide().scroll("messages").grow(1.0)
 }
 
 function notice(title: string, body: string, allow: bool): ui.El[Msg] {
@@ -974,7 +974,7 @@ function notice(title: string, body: string, allow: bool): ui.El[Msg] {
   if allow {
     kids = kids.append(ui.button("Allow the camera", Allow));
   }
-  return ui.column(kids).spaced(16.0).padding(24.0).wide();
+  ui.column(kids).spaced(16.0).padding(24.0).wide()
 }
 
 // The height of the small image of a page in the list.
@@ -995,7 +995,7 @@ function page_buttons(m: Model, i: i32): ui.El[Msg] {
   if last_key(m) == m.sheets[i].key {
     buttons = buttons.append(ui.text_button("Adjust", Adjust).described("Adjust the corners of " + name));
   }
-  return ui.row(buttons.append(ui.text_button("Remove", Remove(i)).described("Remove " + name)));
+  ui.row(buttons.append(ui.text_button("Remove", Remove(i)).described("Remove " + name)))
 }
 
 function page_row(m: Model, i: i32): ui.El[Msg] {
@@ -1006,14 +1006,14 @@ function page_row(m: Model, i: i32): ui.El[Msg] {
   let pic: ui.El[Msg] = ui.picture("page-" + sheet.key.to_string(), img).width(width).height(SMALL_HEIGHT).described("Picture of " + name);
   let size: ui.El[Msg] = ui.text(sheet.page.gray.width.to_string() + " by " + sheet.page.gray.height.to_string() + " pixels").sized(12.0).colored(ui.Muted);
   let label: ui.El[Msg] = ui.column([ui.text(name), size]).padding_xy(12.0, 0.0);
-  return ui.row([pic, ui.column([label, page_buttons(m, i)]).grow(1.0)]).aligned(ui.Center).padding_xy(16.0, 4.0).wide();
+  ui.row([pic, ui.column([label, page_buttons(m, i)]).grow(1.0)]).aligned(ui.Center).padding_xy(16.0, 4.0).wide()
 }
 
 // The buttons of the corners of a page, and what a person does with them.
 function corner_buttons(): ui.El[Msg] {
   let buttons: ui.El[Msg][] = [ui.button("Use page", Use), ui.outlined_button("Cancel", Cancel)];
   let help: ui.El[Msg] = ui.column([ui.text("Move each corner of the green outline to a corner of the page.").colored(ui.Muted).wrapped()]).padding(24.0).wide();
-  return ui.column([ui.row(buttons).spaced(8.0).padding_xy(16.0, 8.0).wide(), help]).wide().grow(1.0);
+  ui.column([ui.row(buttons).spaced(8.0).padding_xy(16.0, 8.0).wide(), help]).wide().grow(1.0)
 }
 
 // The buttons of the document, and the list of its pages.
@@ -1034,15 +1034,15 @@ function pages(m: Model): ui.El[Msg] {
   for i in 0..m.sheets.len() {
     rows = rows.append(page_row(m, i));
   }
-  return ui.column(rows).wide().scroll("pages").grow(1.0);
+  ui.column(rows).wide().scroll("pages").grow(1.0)
 }
 
 // True when the list of the mode on the screen has an entry.
 function has_entries(m: Model): bool {
-  return match m.mode {
+  match m.mode {
     Codes => m.history.entries.len() > 0,
     Document => m.sheets.len() > 0,
-  };
+  }
 }
 
 // The line that the screen shows while the detector reads fewer frames.
@@ -1055,17 +1055,17 @@ function below_picture(m: Model): ui.El[Msg][] {
   if m.heat >= thermal.MODERATE && m.cam.is_some() {
     rows = rows.append(ui.text(HOT).sized(12.0).colored(ui.Muted).wrapped().padding_xy(16.0, 4.0));
   }
-  return rows;
+  rows
 }
 
 // The camera picture, or the reason why the screen has none.
 function camera_part(m: Model, s: ui.Screen): ui.El[Msg] {
-  return match m.stage {
+  match m.stage {
     On => if m.shown.width > 0 { camera_picture(m, s) } else { notice("The camera starts", "The picture comes in a moment.", false) },
     Off => notice("The camera is off", "Fern Scan uses the camera only while it is on the screen.", false),
     Missing => notice("No camera", "This phone has no camera on its back.", false),
     _ => notice("Fern Scan needs the camera", "It reads the codes and the pages in the picture on this phone. No picture leaves the phone.", true),
-  };
+  }
 }
 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
@@ -1085,20 +1085,20 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   if m.note.len() > 0 {
     page = page.append(ui.snackbar(m.note, "OK", Dismiss));
   }
-  return ui.column(page).wide().tall();
+  ui.column(page).wide().tall()
 }
 
 // The message of an event of the system: the activity came to the screen
 // or left it, or the camera has a frame.
 pub function system(e: android.Event): Option[Msg] {
-  return match e {
+  match e {
     android.Resume => Some(Resumed),
     android.Pause => Some(Paused),
     android.Ready(ident) => if ident == android.IDENT_CAMERA { Some(Ready) } else { None },
     _ => None,
-  };
+  }
 }
 
 pub function program(d: Device): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_effects((own m: Model): own Model => effects(m, d)).with_system(system);
+  ui.program(view, update).with_effects((own m: Model): own Model => effects(m, d)).with_system(system)
 }

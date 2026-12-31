@@ -21,5 +21,5 @@ function main(): i32 {
     return 1;
   };
   print(data.sample_rate.to_string() + " " + data.channels.to_string() + " " + data.samples.len().to_string());
-  return 0;
+  0
 }

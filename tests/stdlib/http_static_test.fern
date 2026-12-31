@@ -10,11 +10,11 @@ import "std/sim_platform";
 import "std/time";
 
 function changed(): time.Timestamp {
-  return time.timestamp_from_unix(784111777);
+  time.timestamp_from_unix(784111777)
 }
 
 function site(): mock_platform.MockPlatform {
-  return mock_platform.new().with_now(time.timestamp_from_unix(1791768000)).with_dir("www").with_file("www/a.txt", "hello world", changed()).with_file("www/a.txt.gz", "GZ-BYTES", changed()).with_file("www/a.txt.br", "BR-BYTES!", changed()).with_file("www/logo.png", "PNG", changed()).with_file("www/.env", "SECRET=1", changed()).with_file("www/100%.txt", "percent", changed()).with_dir("www/docs").with_file("www/docs/index.html", "<h1>docs</h1>", changed()).with_dir("www/empty").with_dir("www/My Docs").with_dir("www/a\rb:c");
+  mock_platform.new().with_now(time.timestamp_from_unix(1791768000)).with_dir("www").with_file("www/a.txt", "hello world", changed()).with_file("www/a.txt.gz", "GZ-BYTES", changed()).with_file("www/a.txt.br", "BR-BYTES!", changed()).with_file("www/logo.png", "PNG", changed()).with_file("www/.env", "SECRET=1", changed()).with_file("www/100%.txt", "percent", changed()).with_dir("www/docs").with_file("www/docs/index.html", "<h1>docs</h1>", changed()).with_dir("www/empty").with_dir("www/My Docs").with_dir("www/a\rb:c")
 }
 
 function req(method: string, path: string, fields: string[]): HttpRequest {
@@ -24,16 +24,16 @@ function req(method: string, path: string, fields: string[]): HttpRequest {
     r = HttpRequest { ...r, headers: r.headers.append(fields[i], fields[i + 1]) };
     i += 2;
   }
-  return r;
+  r
 }
 
 function fetch_with(d: static.Dir, method: string, path: string, fields: string[]): HttpResponse {
   let m = site();
-  return m.materialize(static.serve(req(method, path, fields), d, m));
+  m.materialize(static.serve(req(method, path, fields), d, m))
 }
 
 function fetch(method: string, path: string, fields: string[]): HttpResponse {
-  return fetch_with(static.dir("www"), method, path, fields);
+  fetch_with(static.dir("www"), method, path, fields)
 }
 
 function field(r: HttpResponse, name: string): string {
@@ -52,17 +52,17 @@ function shown(r: HttpResponse, names: string[]): string {
   for n in names {
     out = out + " | " + field(r, n);
   }
-  return out + " | " + r.body_text_lossy();
+  out + " | " + r.body_text_lossy()
 }
 
 function test_file_whole(): test.TestOutcome {
-  return test.assert_eq(shown(fetch("GET", "/a.txt", []), ["Content-Type", "ETag", "Last-Modified", "Accept-Ranges", "Vary", "Content-Encoding"]), "200 | text/plain; charset=utf-8 | \"784111777.0-11\" | Sun, 06 Nov 1994 08:49:37 GMT | bytes | Accept-Encoding | - | hello world");
+  test.assert_eq(shown(fetch("GET", "/a.txt", []), ["Content-Type", "ETag", "Last-Modified", "Accept-Ranges", "Vary", "Content-Encoding"]), "200 | text/plain; charset=utf-8 | \"784111777.0-11\" | Sun, 06 Nov 1994 08:49:37 GMT | bytes | Accept-Encoding | - | hello world")
 }
 
 function test_methods(): test.TestOutcome {
   let head = fetch("HEAD", "/a.txt", []);
   let post = fetch("POST", "/a.txt", []);
-  return test.assert_eq(head.status.to_string() + " " + field(head, "ETag") + " / " + shown(post, ["Allow"]), "200 \"784111777.0-11\" / 405 | GET, HEAD | ");
+  test.assert_eq(head.status.to_string() + " " + field(head, "ETag") + " / " + shown(post, ["Allow"]), "200 \"784111777.0-11\" / 405 | GET, HEAD | ")
 }
 
 function test_paths_refused(): test.TestOutcome {
@@ -71,11 +71,11 @@ function test_paths_refused(): test.TestOutcome {
     got = got + fetch("GET", p, []).status.to_string() + " ";
   }
   let dotted = static.Dir { ...static.dir("www"), options: static.Options { ...static.options(), dotfiles: true } };
-  return test.assert_eq(got + fetch_with(dotted, "GET", "/.env", []).body_text_lossy(), "404 404 404 404 404 404 404 404 SECRET=1");
+  test.assert_eq(got + fetch_with(dotted, "GET", "/.env", []).body_text_lossy(), "404 404 404 404 404 404 404 404 SECRET=1")
 }
 
 function test_paths_cleaned(): test.TestOutcome {
-  return test.assert_eq(fetch("GET", "//./a.txt?x=1", []).body_text_lossy() + " " + fetch("GET", "/100%.txt", []).body_text_lossy(), "hello world percent");
+  test.assert_eq(fetch("GET", "//./a.txt?x=1", []).body_text_lossy() + " " + fetch("GET", "/100%.txt", []).body_text_lossy(), "hello world percent")
 }
 
 function test_directories(): test.TestOutcome {
@@ -84,7 +84,7 @@ function test_directories(): test.TestOutcome {
   let got = moved.status.to_string() + " " + field(moved, "Location") + " | " + shown(fetch("GET", "/docs/", []), ["Content-Type"]);
   got = got + " | " + fetch("GET", "/empty/", []).status.to_string() + " " + fetch_with(none, "GET", "/docs/", []).status.to_string();
   got = got + " | " + field(fetch("GET", "/My Docs", []), "Location") + " " + field(fetch("GET", "/a\rb:c?x", []), "Location");
-  return test.assert_eq(got, "301 docs/?lang=en | 200 | text/html; charset=utf-8 | <h1>docs</h1> | 404 404 | My%20Docs/ a%0Db%3Ac/?x");
+  test.assert_eq(got, "301 docs/?lang=en | 200 | text/html; charset=utf-8 | <h1>docs</h1> | 404 404 | My%20Docs/ a%0Db%3Ac/?x")
 }
 
 function test_preconditions(): test.TestOutcome {
@@ -92,14 +92,14 @@ function test_preconditions(): test.TestOutcome {
   let a = fetch("GET", "/a.txt", ["If-None-Match", tag, "Range", "bytes=50-"]);
   let b = fetch("GET", "/a.txt", ["If-Modified-Since", "Sun, 06 Nov 1994 08:49:37 GMT"]);
   let c = fetch("GET", "/a.txt", ["If-Match", "\"other\""]);
-  return test.assert_eq(shown(a, ["ETag", "Vary", "Content-Type", "Content-Range"]) + " / " + b.status.to_string() + " / " + c.status.to_string(), "304 | " + tag + " | Accept-Encoding | - | - |  / 304 / 412");
+  test.assert_eq(shown(a, ["ETag", "Vary", "Content-Type", "Content-Range"]) + " / " + b.status.to_string() + " / " + c.status.to_string(), "304 | " + tag + " | Accept-Encoding | - | - |  / 304 / 412")
 }
 
 function test_range_one(): test.TestOutcome {
   let got = shown(fetch("GET", "/a.txt", ["Range", "bytes=0-4"]), ["Content-Range", "Content-Type"]);
   got = got + " / " + shown(fetch("GET", "/a.txt", ["Range", "bytes=-5"]), ["Content-Range"]);
   got = got + " / " + shown(fetch("GET", "/a.txt", ["Range", "bytes=6-100"]), ["Content-Range"]);
-  return test.assert_eq(got, "206 | bytes 0-4/11 | text/plain; charset=utf-8 | hello / 206 | bytes 6-10/11 | world / 206 | bytes 6-10/11 | world");
+  test.assert_eq(got, "206 | bytes 0-4/11 | text/plain; charset=utf-8 | hello / 206 | bytes 6-10/11 | world / 206 | bytes 6-10/11 | world")
 }
 
 function test_range_whole_or_none(): test.TestOutcome {
@@ -109,7 +109,7 @@ function test_range_whole_or_none(): test.TestOutcome {
   }
   got = got + " " + fetch("HEAD", "/a.txt", ["Range", "bytes=0-1"]).status.to_string();
   got = got + " " + fetch("GET", "/a.txt", ["Range", "bytes=0-1", "Range", "bytes=2-3"]).status.to_string();
-  return test.assert_eq(got, "416 | bytes */11 |  200 200 200 200 200 200 200");
+  test.assert_eq(got, "416 | bytes */11 |  200 200 200 200 200 200 200")
 }
 
 function test_multipart(): test.TestOutcome {
@@ -118,14 +118,14 @@ function test_multipart(): test.TestOutcome {
   let want = "206 | multipart/byteranges; boundary=" + b + " | - | --" + b + "\r\n" + part + "bytes 0-1/11\r\n\r\nhe\r\n--" + b + "\r\n" + part + "bytes 4-5/11\r\n\r\no \r\n--" + b + "--\r\n";
   let got = shown(fetch("GET", "/a.txt", ["Range", "bytes=0-1, 4-5"]), ["Content-Type", "Content-Range"]);
   let one = shown(fetch("GET", "/a.txt", ["Range", "bytes=0-1, 50-60"]), ["Content-Range"]);
-  return test.assert_eq(got + " / " + one, want + " / 206 | bytes 0-1/11 | he");
+  test.assert_eq(got + " / " + one, want + " / 206 | bytes 0-1/11 | he")
 }
 
 function test_max_ranges(): test.TestOutcome {
   let two = static.Dir { ...static.dir("www"), options: static.Options { ...static.options(), max_ranges: 2 } };
   let a = fetch_with(two, "GET", "/a.txt", ["Range", "bytes=0-0, 2-2"]);
   let b = fetch_with(two, "GET", "/a.txt", ["Range", "bytes=0-0, 2-2, 4-4"]);
-  return test.assert_eq(a.status.to_string() + " " + b.status.to_string() + " " + b.body_text_lossy(), "206 200 hello world");
+  test.assert_eq(a.status.to_string() + " " + b.status.to_string() + " " + b.body_text_lossy(), "206 200 hello world")
 }
 
 function test_if_range(): test.TestOutcome {
@@ -133,7 +133,7 @@ function test_if_range(): test.TestOutcome {
   for v in ["\"784111777.0-11\"", "\"old\"", "Sun, 06 Nov 1994 08:49:37 GMT", "Sun, 06 Nov 1994 08:49:38 GMT"] {
     got = got + fetch("GET", "/a.txt", ["Range", "bytes=0-0", "If-Range", v]).status.to_string() + " ";
   }
-  return test.assert_eq(got, "206 200 206 200 ");
+  test.assert_eq(got, "206 200 206 200 ")
 }
 
 function test_precompressed(): test.TestOutcome {
@@ -142,13 +142,13 @@ function test_precompressed(): test.TestOutcome {
   got = got + " / " + shown(fetch("GET", "/a.txt", ["Accept-Encoding", "gzip, br"]), names);
   got = got + " / " + fetch("GET", "/a.txt", ["Accept-Encoding", "zstd"]).body_text_lossy();
   got = got + " / " + fetch("GET", "/a.txt", ["Accept-Encoding", "br;q=0, gzip;q=0"]).body_text_lossy();
-  return test.assert_eq(got, "200 | gzip | text/plain; charset=utf-8 | \"784111777.0-8-gzip\" | GZ-BYTES / 200 | br | text/plain; charset=utf-8 | \"784111777.0-9-br\" | BR-BYTES! / hello world / hello world");
+  test.assert_eq(got, "200 | gzip | text/plain; charset=utf-8 | \"784111777.0-8-gzip\" | GZ-BYTES / 200 | br | text/plain; charset=utf-8 | \"784111777.0-9-br\" | BR-BYTES! / hello world / hello world")
 }
 
 function test_precompressed_range_and_off(): test.TestOutcome {
   let plain = static.Dir { ...static.dir("www"), options: static.Options { ...static.options(), precompressed: [] } };
   let got = shown(fetch("GET", "/a.txt", ["Accept-Encoding", "gzip", "Range", "bytes=0-1"]), ["Content-Range"]);
-  return test.assert_eq(got + " / " + shown(fetch_with(plain, "GET", "/a.txt", ["Accept-Encoding", "gzip"]), ["Vary", "Content-Encoding"]), "206 | bytes 0-1/8 | GZ / 200 | - | - | hello world");
+  test.assert_eq(got + " / " + shown(fetch_with(plain, "GET", "/a.txt", ["Accept-Encoding", "gzip"]), ["Vary", "Content-Encoding"]), "206 | bytes 0-1/8 | GZ / 200 | - | - | hello world")
 }
 
 function test_cache_control(): test.TestOutcome {
@@ -156,7 +156,7 @@ function test_cache_control(): test.TestOutcome {
   let d = static.Dir { ...static.dir("www"), options: static.Options { ...static.options(), cache_control: Some(cc) } };
   let a = fetch_with(d, "GET", "/a.txt", []);
   let b = fetch_with(d, "GET", "/a.txt", ["If-None-Match", "*"]);
-  return test.assert_eq(field(a, "Cache-Control") + " / " + b.status.to_string() + " " + field(b, "Cache-Control"), "public, max-age=3600 / 304 public, max-age=3600");
+  test.assert_eq(field(a, "Cache-Control") + " / " + b.status.to_string() + " " + field(b, "Cache-Control"), "public, max-age=3600 / 304 public, max-age=3600")
 }
 
 function test_serve_path(): test.TestOutcome {
@@ -165,7 +165,7 @@ function test_serve_path(): test.TestOutcome {
   let got = m.materialize(static.serve_path(req("GET", "/assets/docs/index.html", []), d, "docs/index.html", m)).body_text_lossy();
   got = got + " " + static.serve_path(req("GET", "/assets/x", []), d, "../a.txt", m).status.to_string();
   got = got + " " + m.materialize(static.serve_path(req("GET", "/assets/", []), d, "docs/", m)).body_text_lossy();
-  return test.assert_eq(got, "<h1>docs</h1> 404 <h1>docs</h1>");
+  test.assert_eq(got, "<h1>docs</h1> 404 <h1>docs</h1>")
 }
 
 function range_shown(r: static.Range): string {
@@ -197,7 +197,7 @@ function test_byte_range(): test.TestOutcome {
     got = got + range_shown(static.byte_range(v, 100 as i64, 200)) + " ";
   }
   got = got + range_shown(static.byte_range("bytes=0-0, 2-2, 4-4", 100 as i64, 2)) + " ";
-  return test.assert_eq(got + range_shown(static.byte_range("bytes=-5", 0 as i64, 200)), "0+100 0+100 99+1 unsat 99+1 unsat 0+100 1+2 1+2 5+2 unsat unsat 10+10,0+5,95+5, whole whole whole unsat");
+  test.assert_eq(got + range_shown(static.byte_range("bytes=-5", 0 as i64, 200)), "0+100 0+100 99+1 unsat 99+1 unsat 0+100 1+2 1+2 5+2 unsat unsat 10+10,0+5,95+5, whole whole whole unsat")
 }
 
 function test_byte_range_past_i64(): test.TestOutcome {
@@ -205,7 +205,7 @@ function test_byte_range_past_i64(): test.TestOutcome {
   for v in ["bytes=18446744073709551616-18446744073709551620", "bytes=9223372036854775808-", "bytes=46116860184273879040-", "bytes=0-18446744073709551616", "bytes=-18446744073709551616"] {
     got = got + range_shown(static.byte_range(v, 1000 as i64, 200)) + " ";
   }
-  return test.assert_eq(got, "unsat unsat unsat 0+1000 0+1000 ");
+  test.assert_eq(got, "unsat unsat unsat 0+1000 0+1000 ")
 }
 
 function test_content_type(): test.TestOutcome {
@@ -213,14 +213,14 @@ function test_content_type(): test.TestOutcome {
   for p in ["www/app.JS", "x.wasm", "logo.png", "font.woff2", "data.json", "noext", "dir.d/file", "archive.tar.gz"] {
     got = got + static.content_type(p) + " | ";
   }
-  return test.assert_eq(got, "text/javascript; charset=utf-8 | application/wasm | image/png | font/woff2 | application/json | application/octet-stream | application/octet-stream | application/octet-stream | ");
+  test.assert_eq(got, "text/javascript; charset=utf-8 | application/wasm | image/png | font/woff2 | application/json | application/octet-stream | application/octet-stream | application/octet-stream | ")
 }
 
 function test_sim_platform(): test.TestOutcome {
   let d = sim.new(1);
   let plat = sim_platform.new(d, sim_fetch.new(d)).with_file("www/a.txt", "hello world", changed());
   let r = plat.materialize(static.serve(req("GET", "/a.txt", ["Range", "bytes=6-"]), static.dir("www"), plat));
-  return test.assert_eq(shown(r, ["Content-Range"]), "206 | bytes 6-10/11 | world");
+  test.assert_eq(shown(r, ["Content-Range"]), "206 | bytes 6-10/11 | world")
 }
 
 function main(): i32 {
@@ -244,5 +244,5 @@ function main(): i32 {
   r = r.it("byte_range saturates a number past i64", test_byte_range_past_i64);
   r = r.it("content_type by extension", test_content_type);
   r = r.it("the same handler on the simulated platform", test_sim_platform);
-  return r.finish();
+  r.finish()
 }

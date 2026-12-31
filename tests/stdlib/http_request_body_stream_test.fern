@@ -12,11 +12,11 @@ function body_text(req: HttpRequest): string {
       return "<not utf-8>";
     }
   }
-  return "<not utf-8>";
+  "<not utf-8>"
 }
 
 function wire(body: string): string {
-  return "POST /upload HTTP/1.1\r\nHost: h\r\nContent-Length: " + body.len().to_string() + "\r\n\r\n" + body;
+  "POST /upload HTTP/1.1\r\nHost: h\r\nContent-Length: " + body.len().to_string() + "\r\n\r\n" + body
 }
 
 function parsed(body: string): HttpRequest {
@@ -28,38 +28,38 @@ function parsed(body: string): HttpRequest {
       return HttpRequest { method: "", path: "", body: stream.empty(), headers: req_headers_placeholder(), trailers: req_headers_placeholder() };
     }
   }
-  return HttpRequest { method: "", path: "", body: stream.empty(), headers: req_headers_placeholder(), trailers: req_headers_placeholder() };
+  HttpRequest { method: "", path: "", body: stream.empty(), headers: req_headers_placeholder(), trailers: req_headers_placeholder() }
 }
 
 function req_headers_placeholder(): HeaderMap {
-  return HeaderMap { names: [], values: [] };
+  HeaderMap { names: [], values: [] }
 }
 
 function no_fault(): Cell[Option[StreamFault]] {
   let none: Option[StreamFault] = None;
-  return cell_new(none);
+  cell_new(none)
 }
 
 function scripted(chunks: string[]): BodySource {
   let at = cell_new(0);
-  return BodySource {
+  BodySource {
     next: (): Option[u8[]] => {
       let k = at.get();
       if k >= chunks.len() {
         return None;
       }
       at.set(k + 1);
-      return Some(chunks[k].bytes());
+      Some(chunks[k].bytes())
     },
     fault: no_fault(),
     send: (bytes: u8[]): i32 => -95,
-  };
+  }
 }
 
 function faulting(chunks: string[], why: StreamFault): BodySource {
   let at = cell_new(0);
   let fault = no_fault();
-  return BodySource {
+  BodySource {
     next: (): Option[u8[]] => {
       let k = at.get();
       if k >= chunks.len() {
@@ -67,11 +67,11 @@ function faulting(chunks: string[], why: StreamFault): BodySource {
         return None;
       }
       at.set(k + 1);
-      return Some(chunks[k].bytes());
+      Some(chunks[k].bytes())
     },
     fault: fault,
     send: (bytes: u8[]): i32 => -95,
-  };
+  }
 }
 
 function sourced(src: BodySource, content_length: string): HttpRequest {
@@ -79,21 +79,21 @@ function sourced(src: BodySource, content_length: string): HttpRequest {
   if content_length.len() > 0 {
     h = h.set("content-length", content_length);
   }
-  return HttpRequest { method: "POST", path: "/upload", body: stream.from_source(src), headers: h, trailers: req_headers_placeholder() };
+  HttpRequest { method: "POST", path: "/upload", body: stream.from_source(src), headers: h, trailers: req_headers_placeholder() }
 }
 
 function test_body_stream_carries_the_body(): test.TestOutcome {
   let (all, rest) = parsed("hello").body_stream().read_all_string();
-  return test.assert_is_some_eq(all.ok(), "hello");
+  test.assert_is_some_eq(all.ok(), "hello")
 }
 
 function test_body_stream_starts_at_the_beginning(): test.TestOutcome {
-  return test.assert_eq(parsed("hello").body_stream().remaining(), 5);
+  test.assert_eq(parsed("hello").body_stream().remaining(), 5)
 }
 
 function test_empty_body_is_an_empty_stream(): test.TestOutcome {
   let s = parsed("").body_stream();
-  return test.assert_eq(s.len(), 0);
+  test.assert_eq(s.len(), 0)
 }
 
 function test_read_line_walks_the_body(): test.TestOutcome {
@@ -116,35 +116,35 @@ function test_read_line_walks_the_body(): test.TestOutcome {
     }
     n += 1;
   }
-  return test.assert_eq(seen, "[alpha][beta][gamma]");
+  test.assert_eq(seen, "[alpha][beta][gamma]")
 }
 
 function test_read_n_takes_a_prefix(): test.TestOutcome {
   let (head, rest) = parsed("hello world").body_stream().read_n(5);
-  return test.assert_eq(unsafe { string_from_bytes_unchecked(head) }, "hello");
+  test.assert_eq(unsafe { string_from_bytes_unchecked(head) }, "hello")
 }
 
 function test_read_n_leaves_the_remainder(): test.TestOutcome {
   let (head, rest) = parsed("hello world").body_stream().read_n(5);
   let (tail, done) = rest.read_all_string();
-  return test.assert_is_some_eq(tail.ok(), " world");
+  test.assert_is_some_eq(tail.ok(), " world")
 }
 
 function test_body_text_ignores_a_partial_walk(): test.TestOutcome {
   let req = parsed("hello world");
   let (head, rest) = req.body_stream().read_n(5);
-  return test.assert_eq(body_text(req), "hello world");
+  test.assert_eq(body_text(req), "hello world")
 }
 
 function test_body_len_ignores_a_partial_walk(): test.TestOutcome {
   let req = parsed("hello world");
   let (line, rest) = req.body_stream().read_line();
-  return test.assert_eq(req.body_len(), 11);
+  test.assert_eq(req.body_len(), 11)
 }
 
 function test_body_bytes_matches_body_len(): test.TestOutcome {
   let req = parsed("hello");
-  return test.assert_eq(req.body_bytes().len(), req.body_len());
+  test.assert_eq(req.body_bytes().len(), req.body_len())
 }
 
 function test_bodyless_request_reads_empty(): test.TestOutcome {
@@ -156,7 +156,7 @@ function test_bodyless_request_reads_empty(): test.TestOutcome {
       return test.fail("well-formed request wrongly rejected");
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_ill_formed_line_is_refused(): test.TestOutcome {
@@ -191,12 +191,12 @@ function test_ill_formed_line_is_refused(): test.TestOutcome {
       return test.assert_eq(e.to_response().status, 400);
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function test_sourced_read_all_joins_the_chunks(): test.TestOutcome {
   let (all, rest) = stream.from_source(scripted(["ab", "cd", "e"])).read_all_string();
-  return test.assert_is_some_eq(all.ok(), "abcde");
+  test.assert_is_some_eq(all.ok(), "abcde")
 }
 
 function test_sourced_read_line_spans_chunks(): test.TestOutcome {
@@ -219,26 +219,26 @@ function test_sourced_read_line_spans_chunks(): test.TestOutcome {
     }
     n += 1;
   }
-  return test.assert_eq(seen, "[alpha][beta][gamma]");
+  test.assert_eq(seen, "[alpha][beta][gamma]")
 }
 
 function test_sourced_read_n_spans_chunks(): test.TestOutcome {
   let (head, rest) = stream.from_source(scripted(["ab", "cd", "e"])).read_n(3);
   let (tail, done) = rest.read_all_string();
-  return test.assert_eq(unsafe { string_from_bytes_unchecked(head) } + "|" + option_text(tail.ok()), "abc|de");
+  test.assert_eq(unsafe { string_from_bytes_unchecked(head) } + "|" + option_text(tail.ok()), "abc|de")
 }
 
 function counted(chunks: string[], pulls: Cell[i32]): BodySource {
   let inner = scripted(chunks);
   let next: () => Option[u8[]] = inner.next;
-  return BodySource {
+  BodySource {
     next: (): Option[u8[]] => {
       pulls.set(pulls.get() + 1);
-      return next();
+      next()
     },
     fault: inner.fault,
     send: inner.send,
-  };
+  }
 }
 
 function test_sourced_read_n_pulls_only_what_it_owes(): test.TestOutcome {
@@ -247,7 +247,7 @@ function test_sourced_read_n_pulls_only_what_it_owes(): test.TestOutcome {
   let after_first = pulls.get();
   let (more, rest2) = rest.read_n(1);
   let after_second = pulls.get();
-  return test.assert_eq(unsafe { string_from_bytes_unchecked(head) } + "|" + after_first.to_string() + "|" + unsafe { string_from_bytes_unchecked(more) } + "|" + after_second.to_string(), "ab|1|c|2");
+  test.assert_eq(unsafe { string_from_bytes_unchecked(head) } + "|" + after_first.to_string() + "|" + unsafe { string_from_bytes_unchecked(more) } + "|" + after_second.to_string(), "ab|1|c|2")
 }
 
 function option_text(o: Option[string]): string {
@@ -259,7 +259,7 @@ function option_text(o: Option[string]): string {
       return "<none>";
     }
   }
-  return "<none>";
+  "<none>"
 }
 
 function test_sourced_read_byte_ends(): test.TestOutcome {
@@ -283,17 +283,17 @@ function test_sourced_read_byte_ends(): test.TestOutcome {
       got += ",none";
     }
   }
-  return test.assert_eq(got, "120,none");
+  test.assert_eq(got, "120,none")
 }
 
 function test_sourced_body_text_drains(): test.TestOutcome {
-  return test.assert_eq(body_text(sourced(scripted(["hel", "lo"]), "5")), "hello");
+  test.assert_eq(body_text(sourced(scripted(["hel", "lo"]), "5")), "hello")
 }
 
 function test_sourced_body_len_is_declared(): test.TestOutcome {
   let declared = sourced(scripted(["hel", "lo"]), "5").body_len();
   let chunked = sourced(scripted(["hel", "lo"]), "").body_len();
-  return test.assert_eq(declared.to_string() + "," + chunked.to_string(), "5,-1");
+  test.assert_eq(declared.to_string() + "," + chunked.to_string(), "5,-1")
 }
 
 function test_sourced_fault_is_ended_early(): test.TestOutcome {
@@ -312,11 +312,11 @@ function test_sourced_fault_is_ended_early(): test.TestOutcome {
       }
     }
   }
-  return test.fail("unreachable");
+  test.fail("unreachable")
 }
 
 function all_faults(): StreamFault[] {
-  return [StreamTooLarge, StreamFramingTooLarge, StreamTimeout, StreamMalformed, StreamCutShort, StreamCancelled];
+  [StreamTooLarge, StreamFramingTooLarge, StreamTimeout, StreamMalformed, StreamCutShort, StreamCancelled]
 }
 
 function test_ended_early_to_response(): test.TestOutcome {
@@ -325,7 +325,7 @@ function test_ended_early_to_response(): test.TestOutcome {
     let e = EndedEarly(f);
     got = got + e.to_response().status.to_string() + " " + e.message() + "\n";
   }
-  return test.assert_eq(got, "413 the body is past the limit\n431 the body's framing is past the limit\n408 the body arrived too slowly\n400 the body was malformed\n400 the body was cut short\n500 the request was cancelled before its body arrived\n");
+  test.assert_eq(got, "413 the body is past the limit\n431 the body's framing is past the limit\n408 the body arrived too slowly\n400 the body was malformed\n400 the body was cut short\n500 the request was cancelled before its body arrived\n")
 }
 
 function fault_text(f: Option[StreamFault]): string {
@@ -337,7 +337,7 @@ function fault_text(f: Option[StreamFault]): string {
       return "<none>";
     }
   }
-  return "<none>";
+  "<none>"
 }
 
 function test_sourced_stream_reports_each_fault(): test.TestOutcome {
@@ -350,13 +350,13 @@ function test_sourced_stream_reports_each_fault(): test.TestOutcome {
     got = got + before + "|" + unsafe { string_from_bytes_unchecked(all) } + "|" + fault_text(rest.fault()) + "\n";
     want = want + "<none>|partial|" + f.message() + "\n";
   }
-  return test.assert_eq(got, want);
+  test.assert_eq(got, want)
 }
 
 function test_in_memory_stream_has_no_fault(): test.TestOutcome {
   let (all, rest) = parsed("hello").body_stream().read_all();
   let (whole, done) = stream.from_source(scripted(["hel", "lo"])).read_all();
-  return test.assert_eq(fault_text(rest.fault()) + "," + fault_text(done.fault()), "<none>,<none>");
+  test.assert_eq(fault_text(rest.fault()) + "," + fault_text(done.fault()), "<none>,<none>")
 }
 
 function test_read_some_answers_each_chunk(): test.TestOutcome {
@@ -371,7 +371,7 @@ function test_read_some_answers_each_chunk(): test.TestOutcome {
       if n == 1 {
         return Some("cde".bytes());
       }
-      return None;
+      None
     },
     fault: no_fault(), send: (bytes: u8[]): i32 => 0,
   };
@@ -379,7 +379,7 @@ function test_read_some_answers_each_chunk(): test.TestOutcome {
   let (first, s1) = s.read_some();
   let (second, s2) = s1.read_some();
   let (third, s3) = s2.read_some();
-  return test.assert_eq(unsafe { string_from_bytes_unchecked(first) } + "|" + unsafe { string_from_bytes_unchecked(second) } + "|" + unsafe { string_from_bytes_unchecked(third) } + "|" + served.get().to_string(), "ab|cde||3");
+  test.assert_eq(unsafe { string_from_bytes_unchecked(first) } + "|" + unsafe { string_from_bytes_unchecked(second) } + "|" + unsafe { string_from_bytes_unchecked(third) } + "|" + served.get().to_string(), "ab|cde||3")
 }
 
 function main(): i32 {
@@ -407,5 +407,5 @@ function main(): i32 {
   r = r.it("a sourced stream reports each fault once it ends", test_sourced_stream_reports_each_fault);
   r = r.it("an in-memory stream has no fault", test_in_memory_stream_has_no_fault);
   r = r.it("read_some answers each chunk as it comes", test_read_some_answers_each_chunk);
-  return r.finish();
+  r.finish()
 }

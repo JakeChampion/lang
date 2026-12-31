@@ -11,15 +11,15 @@ function field(input: u8[], at: i32, size: i32): string {
   for i in 0..size {
     bytes = bytes.append(input[at + i]);
   }
-  return unsafe { string_from_bytes_unchecked(bytes) };
+  unsafe { string_from_bytes_unchecked(bytes) }
 }
 
 pub function decode(input: u8[], at: i32, key_bytes: i32, value_bytes: i32): Request {
-  return Request {
+  Request {
     op: input[at] as i32,
     key: field(input, at + 1, key_bytes),
     value: field(input, at + 1 + key_bytes, value_bytes),
-  };
+  }
 }
 
 pub function increment(current: string, delta: string): string {
@@ -30,7 +30,7 @@ pub function increment(current: string, delta: string): string {
     bytes = bytes.with(i, (sum & 255) as u8);
     carry = sum >> 8;
   }
-  return unsafe { string_from_bytes_unchecked(bytes) };
+  unsafe { string_from_bytes_unchecked(bytes) }
 }
 
 pub function emit(own output: u8[], status: i32, value: string): u8[] {
@@ -40,5 +40,5 @@ pub function emit(own output: u8[], status: i32, value: string): u8[] {
       output = output.append(b);
     }
   }
-  return output;
+  output
 }

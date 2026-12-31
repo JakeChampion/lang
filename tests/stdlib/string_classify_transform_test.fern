@@ -7,74 +7,74 @@ import "std/url";
 function test_is_int(): test.TestOutcome {
   let ok = "42".is_int() && "-42".is_int() && "+5".is_int();
   let no = !"4.5".is_int() && !"abc".is_int() && !"".is_int() && !"-".is_int();
-  return test.assert_true(ok && no);
+  test.assert_true(ok && no)
 }
 
 function test_is_float(): test.TestOutcome {
   let ok = "3.14".is_float() && "-0.5".is_float() && "5".is_float();
   let no = !"abc".is_float() && !"".is_float() && !"1.2.3".is_float();
-  return test.assert_true(ok && no);
+  test.assert_true(ok && no)
 }
 
 function test_is_numeric(): test.TestOutcome {
-  return test.assert_true("12345".is_digits() && !"12a".is_digits() && !"".is_digits());
+  test.assert_true("12345".is_digits() && !"12a".is_digits() && !"".is_digits())
 }
 
 function test_is_alpha_only(): test.TestOutcome {
-  return test.assert_true("abcDEF".is_letters() && !"ab1".is_letters() && !"".is_letters());
+  test.assert_true("abcDEF".is_letters() && !"ab1".is_letters() && !"".is_letters())
 }
 
 function test_is_blank(): test.TestOutcome {
-  return test.assert_true("".is_blank() && "   ".is_blank() && !"  x ".is_blank());
+  test.assert_true("".is_blank() && "   ".is_blank() && !"  x ".is_blank())
 }
 
 function test_is_email_like(): test.TestOutcome {
   let ok = "a@b.com".is_email_like();
   let no = !"noat".is_email_like() && !"a@b".is_email_like() && !"@b.com".is_email_like();
-  return test.assert_true(ok && no);
+  test.assert_true(ok && no)
 }
 
 function test_is_url_like(): test.TestOutcome {
   let ok = "http://example.com".is_url_like() && "https://a.b/c".is_url_like();
   let no = !"ftp://x.y".is_url_like() && !"http://nodot".is_url_like();
-  return test.assert_true(ok && no);
+  test.assert_true(ok && no)
 }
 
 function test_capitalize(): test.TestOutcome {
-  return test.assert_eq("hello".capitalize(), "Hello");
+  test.assert_eq("hello".capitalize(), "Hello")
 }
 
 function test_capitalize_empty(): test.TestOutcome {
-  return test.assert_eq("".capitalize(), "");
+  test.assert_eq("".capitalize(), "")
 }
 
 function test_title_case(): test.TestOutcome {
-  return test.assert_eq("hello world".title_case(), "Hello World");
+  test.assert_eq("hello world".title_case(), "Hello World")
 }
 
 function test_snake_case(): test.TestOutcome {
-  return test.assert_eq("camelCase".snake_case(), "camel_case");
+  test.assert_eq("camelCase".snake_case(), "camel_case")
 }
 
 function test_kebab_case(): test.TestOutcome {
-  return test.assert_eq("camelCase".kebab_case(), "camel-case");
+  test.assert_eq("camelCase".kebab_case(), "camel-case")
 }
 
 function test_snake_case_caps(): test.TestOutcome {
-  return test.assert_eq("ABC".snake_case(), "a_b_c");
+  test.assert_eq("ABC".snake_case(), "a_b_c")
 }
 
 function test_snake_case_space_cap(): test.TestOutcome {
-  return test.assert_eq("a B".snake_case(), "a__b");
+  test.assert_eq("a B".snake_case(), "a__b")
 }
 
 function test_kebab_case_caps(): test.TestOutcome {
-  return test.assert_eq("ABC".kebab_case(), "a-b-c");
+  test.assert_eq("ABC".kebab_case(), "a-b-c")
 }
 
 function test_word_count(): test.TestOutcome {
   let n = "  hello   world  ".whitespace_word_count();
-  return test.assert_eq(n, 2);
+  test.assert_eq(n, 2)
 }
 
 function test_slugify(): test.TestOutcome {
@@ -84,7 +84,7 @@ function test_slugify(): test.TestOutcome {
   if "  --Foo__Bar--  ".slugify() != "foo-bar" {
     return test.fail("trim + collapse");
   }
-  return test.assert_eq("already-a-slug".slugify(), "already-a-slug");
+  test.assert_eq("already-a-slug".slugify(), "already-a-slug")
 }
 
 function test_slugify_edges(): test.TestOutcome {
@@ -94,23 +94,23 @@ function test_slugify_edges(): test.TestOutcome {
   if "".slugify() != "" {
     return test.fail("empty");
   }
-  return test.assert_eq("café society".slugify(), "caf-society");
+  test.assert_eq("café society".slugify(), "caf-society")
 }
 
 function test_pad_start(): test.TestOutcome {
-  return test.assert_eq("7".pad_start(3, '0'), "007");
+  test.assert_eq("7".pad_start(3, '0'), "007")
 }
 
 function test_pad_end(): test.TestOutcome {
-  return test.assert_eq("7".pad_end(3, '.'), "7..");
+  test.assert_eq("7".pad_end(3, '.'), "7..")
 }
 
 function test_truncate(): test.TestOutcome {
-  return test.assert_eq("hello world".truncate(8, "..."), "hello...");
+  test.assert_eq("hello world".truncate(8, "..."), "hello...")
 }
 
 function test_ellipsis(): test.TestOutcome {
-  return test.assert_eq("hello world".ellipsis(8), "hello...");
+  test.assert_eq("hello world".ellipsis(8), "hello...")
 }
 
 function main(): i32 {
@@ -137,5 +137,5 @@ function main(): i32 {
   r = r.it("pad_end", test_pad_end);
   r = r.it("truncate", test_truncate);
   r = r.it("ellipsis", test_ellipsis);
-  return r.finish();
+  r.finish()
 }

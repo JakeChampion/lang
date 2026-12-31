@@ -18,17 +18,17 @@ const RELOAD: i32 = 2;
 const SHIFTS: i32[] = [0, 6, 8, 10];
 
 function words(n: i32): i32 {
-  return state.TIMERS + n * 4;
+  state.TIMERS + n * 4
 }
 
 function control(g: state.Gba, n: i32): i32 {
-  return state.io(g, 0x102 + n * 4);
+  state.io(g, 0x102 + n * 4)
 }
 
 // The timer `n` counts the cycles of the clock.
 function runs(g: state.Gba, n: i32): bool {
   let c = control(g, n);
-  return (c & 0x80) != 0 && ((c & 4) == 0 || n == 0);
+  (c & 0x80) != 0 && ((c & 4) == 0 || n == 0)
 }
 
 // The timer `n` counts `ticks` times. The result is the times that it
@@ -50,7 +50,7 @@ function counted(g: state.Gba, n: i32, ticks: i32): i32 {
   if n < 2 {
     audio.timed(g, n, times);
   }
-  return times;
+  times
 }
 
 // The timers go on by `cycles` cycles of the clock.
@@ -82,12 +82,12 @@ pub function until(g: state.Gba): i32 {
       }
     }
   }
-  return least;
+  least
 }
 
 // The count of the timer `n`.
 pub function read(g: state.Gba, n: i32): i32 {
-  return state.get(g, words(n) + COUNT);
+  state.get(g, words(n) + COUNT)
 }
 
 // A write of `v` to the register of a timer at `a`. A timer that goes on

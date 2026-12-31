@@ -39,5 +39,5 @@ function __fern_env(name: string): Option[string] {
     idx += 1;
     entry = __raw_load_ptr(envp, idx);
   }
-  return None;
+  None
 }

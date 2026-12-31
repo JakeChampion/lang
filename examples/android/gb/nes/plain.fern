@@ -50,7 +50,7 @@ function row(g: block.Block): Option[Plain] {
       return Some(p);
     }
   }
-  return None;
+  None
 }
 
 // The names are in one of the two tables.
@@ -104,7 +104,7 @@ function more(g: block.Block, a: i32, v: i32): () {
 
 // The chips with their register below 8000.
 function low(chip: i32): bool {
-  return chip == 79 || chip == 87 || chip == 140 || chip == 146 || chip == 184;
+  chip == 79 || chip == 87 || chip == 140 || chip == 146 || chip == 184
 }
 
 // A write of `v` to the address `a` from 8000.

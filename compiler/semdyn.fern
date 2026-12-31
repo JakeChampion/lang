@@ -37,7 +37,7 @@ pub function plan(funcs: ssasem.Func[]): Plan {
       }
     }
   }
-  return out;
+  out
 }
 
 // A result that holds a view has its source in the anchors of the caller, so
@@ -47,7 +47,7 @@ function shared_call(f: ssasem.Func, ins: ssa.SInst): bool {
     return false;
   }
   let at = f.calls.find(ins.str);
-  return at >= 0 && many_arms(ins.str) && !ssasem.holds_view(f, f.calls.list[at].result);
+  at >= 0 && many_arms(ins.str) && !ssasem.holds_view(f, f.calls.list[at].result)
 }
 
 function many_arms(name: string): bool {
@@ -62,11 +62,11 @@ function many_arms(name: string): bool {
     }
     i -= 1;
   }
-  return false;
+  false
 }
 
 pub function contract(p: Plan, i: i32): ssasem.Contract {
-  return ssasem.Contract { ...p.calls.list[i], name: p.names[i] };
+  ssasem.Contract { ...p.calls.list[i], name: p.names[i] }
 }
 
 pub function dispatcher(p: Plan, i: i32): ssasem.Func {
@@ -81,10 +81,10 @@ pub function dispatcher(p: Plan, i: i32): ssasem.Func {
   insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: result, args: args, imm: 0, str: c.name, counted: false });
   let ret = ssa.t_ret(if typeinfo.is_void(c.result) { -1 } else { result });
   let graph = ssa.SFunc { name: p.names[i], nparams: c.params.len(), nvals: result + 1, blocks: [ssa.SBlock { id: 0, insts: insts, term: ret, preds: [] }], entry: 0, takes_env: false };
-  return ssasem.Func {
+  ssasem.Func {
     ...p.from[i], graph: graph, values: c.params.append(c.result), params: c.params, result: c.result,
     calls: ssasem.no_calls().added(c), dbg_vals: [], dbg_names: [], dbg_pieces: [], source_positions: sourcepos.no_source(),
-  };
+  }
 }
 
 pub struct Redirected { f: ssasem.Func, changed: bool }
@@ -117,9 +117,9 @@ pub function redirected(p: Plan, f: ssasem.Func): Redirected {
   if !changed {
     return Redirected { f: f, changed: false };
   }
-  return Redirected { f: ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks }, calls: calls }, changed: true };
+  Redirected { f: ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks }, calls: calls }, changed: true }
 }
 
 function same_signature(a: ssasem.Contract, b: ssasem.Contract): bool {
-  return semtypes.equal_list(a.params, b.params) && semtypes.equal(a.result, b.result) && a.modes == b.modes;
+  semtypes.equal_list(a.params, b.params) && semtypes.equal(a.result, b.result) && a.modes == b.modes
 }

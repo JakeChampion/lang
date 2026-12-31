@@ -50,7 +50,7 @@ const H_SEEN: i32 = 170;
 const V_SEEN: i32 = 171;
 
 function get(g: block.Block, word: i32): i32 {
-  return block.get(g, word);
+  block.get(g, word)
 }
 
 function set(g: block.Block, word: i32, v: i32): () {
@@ -59,15 +59,15 @@ function set(g: block.Block, word: i32, v: i32): () {
 
 // The register `a` of the chip, from 2200.
 function reg(t: block.Block, a: i32): i32 {
-  return block.byte(t, REGS + a - 0x2200);
+  block.byte(t, REGS + a - 0x2200)
 }
 
 function reg16(t: block.Block, a: i32): i32 {
-  return reg(t, a) | reg(t, a + 1) << 8;
+  reg(t, a) | reg(t, a + 1) << 8
 }
 
 function reg24(t: block.Block, a: i32): i32 {
-  return reg16(t, a) | reg(t, a + 2) << 16;
+  reg16(t, a) | reg(t, a + 2) << 16
 }
 
 function reg_set(t: block.Block, a: i32, v: i32): () {
@@ -76,21 +76,21 @@ function reg_set(t: block.Block, a: i32, v: i32): () {
 
 // The other one of the two blocks.
 pub function other(g: block.Block): block.Block {
-  return block.Block { p: g.p + get(g, state.OTHER) as usize };
+  block.Block { p: g.p + get(g, state.OTHER) as usize }
 }
 
 function is_twin(g: block.Block): bool {
-  return get(g, state.PART) == state.TWIN;
+  get(g, state.PART) == state.TWIN
 }
 
 // The offset in the first block of the byte `at` of the memory of the
 // cartridge.
 function ram_at(home: block.Block, at: i32): i32 {
-  return state.SAVE + (at & get(home, state.RAM_BYTES) - 1);
+  state.SAVE + (at & get(home, state.RAM_BYTES) - 1)
 }
 
 function ram(home: block.Block, at: i32): i32 {
-  return if get(home, state.RAM_BYTES) == 0 { 0 } else { block.byte(home, ram_at(home, at)) };
+  if get(home, state.RAM_BYTES) == 0 { 0 } else { block.byte(home, ram_at(home, at)) }
 }
 
 function ram_set(home: block.Block, at: i32, v: i32): () {
@@ -103,7 +103,7 @@ function ram_set(home: block.Block, at: i32, v: i32): () {
 // The offset in a block of the first byte of the page `page` of the ROM, for
 // the offset `rom` of the ROM.
 function rom_page(home: block.Block, rom: i32, page: i32): i32 {
-  return rom + (page << 13) % get(home, state.ROM_BYTES);
+  rom + (page << 13) % get(home, state.ROM_BYTES)
 }
 
 // The four parts of the ROM of 1 MB that the register `a` from 2220 names
@@ -279,7 +279,7 @@ function dot(t: block.Block, at: i32): i32 {
   if (reg(t, 0x223F) & 0x80) != 0 {
     return ram(home, at >> 2) >> (at & 3) * 2 & 3;
   }
-  return ram(home, at >> 1) >> (at & 1) * 4 & 15;
+  ram(home, at >> 1) >> (at & 1) * 4 & 15
 }
 
 function dot_set(t: block.Block, at: i32, v: i32): () {
@@ -292,7 +292,7 @@ function dot_set(t: block.Block, at: i32, v: i32): () {
 }
 
 function fast(t: block.Block, at: i32): i32 {
-  return block.byte(t, FAST + (at & 0x7FF));
+  block.byte(t, FAST + (at & 0x7FF))
 }
 
 function fast_set(t: block.Block, at: i32, v: i32): () {
@@ -302,7 +302,7 @@ function fast_set(t: block.Block, at: i32, v: i32): () {
 // A byte of the ROM as the second processor sees it.
 function rom_byte(t: block.Block, a: i32): i32 {
   let at = get(t, state.READS / 4 + (a >> 13 & 0x7FF));
-  return if at == 0 { 0 } else { block.byte(t, at + (a & 0x1FFF)) };
+  if at == 0 { 0 } else { block.byte(t, at + (a & 0x1FFF)) }
 }
 
 // A copy between the ROM, the memory of the chip and the memory of the
@@ -358,11 +358,11 @@ function copy_started(t: block.Block, a: i32): () {
 
 // The bits of a pixel for the chip: 8, 4 or 2.
 function depth(t: block.Block): i32 {
-  return match reg(t, 0x2231) & 3 {
+  match reg(t, 0x2231) & 3 {
     0 => 8,
     1 => 4,
     _ => 2,
-  };
+  }
 }
 
 // The tile of the picture that has the byte `at` of the memory goes in the
@@ -395,7 +395,7 @@ function tile_byte(t: block.Block, at: i32): i32 {
   if (at & bytes - 1) == 0 {
     tile(t, at);
   }
-  return fast(t, reg16(t, 0x2235) + (at & bytes - 1));
+  fast(t, reg16(t, 0x2235) + (at & bytes - 1))
 }
 
 // Eight pixels that the second processor wrote are a line of a tile.
@@ -442,7 +442,7 @@ function copy_write(t: block.Block, a: i32, v: i32): () {
 }
 
 function signed(v: i32): i32 {
-  return v << 16 >> 16;
+  v << 16 >> 16
 }
 
 // The arithmetic with the numbers at 2251 and 2253.
@@ -501,7 +501,7 @@ function may_write(a: i32, twin: bool): bool {
     return true;
   }
   let first = a < 0x2209 || a >= 0x2220 && a < 0x2225 || a == 0x2226 || a == 0x2228 || a == 0x2229;
-  return first != twin;
+  first != twin
 }
 
 function port_write(g: block.Block, a: i32, v: i32): () {
@@ -522,17 +522,17 @@ function port_write(g: block.Block, a: i32, v: i32): () {
 
 // The ticks of a line of the timer, and the lines of its period.
 function timer_line(t: block.Block): i32 {
-  return if (reg(t, 0x2210) & 0x80) != 0 { 2048 } else { state.LINE_TICKS };
+  if (reg(t, 0x2210) & 0x80) != 0 { 2048 } else { state.LINE_TICKS }
 }
 
 function timer_lines(t: block.Block): i32 {
-  return if (reg(t, 0x2210) & 0x80) != 0 { 512 } else { 262 };
+  if (reg(t, 0x2210) & 0x80) != 0 { 512 } else { 262 }
 }
 
 // The byte `a` of the numbers that the second processor reads.
 // fern-lint: allow cyclomatic-complexity
 function number_read(t: block.Block, a: i32): i32 {
-  return match a {
+  match a {
     0x2301 => get(t, HERE) & 0xF0 | reg(t, 0x2200) & 15,
     0x2302 => latched(t),
     0x2303 => get(t, H_SEEN) >> 8,
@@ -544,7 +544,7 @@ function number_read(t: block.Block, a: i32): i32 {
     0x230C => rom_bits(t) & 0xFF,
     0x230D => next_bits(t),
     _ => -1,
-  };
+  }
 }
 
 // The place of the timer stays for the next reads.
@@ -552,13 +552,13 @@ function latched(t: block.Block): i32 {
   let line = timer_line(t);
   set(t, H_SEEN, get(t, TICK) % line >> 2);
   set(t, V_SEEN, get(t, TICK) / line);
-  return get(t, H_SEEN) & 0xFF;
+  get(t, H_SEEN) & 0xFF
 }
 
 function rom_bits(t: block.Block): i32 {
   let a = reg24(t, 0x2259);
   let v = rom_byte(t, a) | rom_byte(t, a + 1) << 8 | rom_byte(t, a + 2) << 16;
-  return v >> get(t, BIT) & 0xFFFF;
+  v >> get(t, BIT) & 0xFFFF
 }
 
 function next_bits(t: block.Block): i32 {
@@ -566,7 +566,7 @@ function next_bits(t: block.Block): i32 {
   if (reg(t, 0x2258) & 0x80) != 0 {
     bits_done(t);
   }
-  return v;
+  v
 }
 
 function port_read(g: block.Block, a: i32): i32 {
@@ -577,7 +577,7 @@ function port_read(g: block.Block, a: i32): i32 {
   if a != 0x2300 {
     return -1;
   }
-  return get(t, THERE) & 0xA0 | reg(t, 0x2209) & 0x5F;
+  get(t, THERE) & 0xA0 | reg(t, 0x2209) & 0x5F
 }
 
 // The byte at `a` of a page with no plain memory, or -1 for no byte.
@@ -592,7 +592,7 @@ pub function load(g: block.Block, a: i32): i32 {
   if low >= 0x2300 && low < 0x2400 {
     return port_read(g, low);
   }
-  return if low >= 0x6000 && is_twin(g) { dot(g, (reg(g, 0x2225) & 0x7F) << 13 | low & 0x1FFF) } else { -1 };
+  if low >= 0x6000 && is_twin(g) { dot(g, (reg(g, 0x2225) & 0x7F) << 13 | low & 0x1FFF) } else { -1 }
 }
 
 // The byte at `a` in the banks from 40.
@@ -600,7 +600,7 @@ function far_load(g: block.Block, a: i32): i32 {
   if is_twin(g) {
     return if a >> 20 == 6 { dot(g, a & 0xFFFFF) } else { -1 };
   }
-  return if a >> 20 == 4 { tile_byte(other(g), a & 0xFFFFF) } else { -1 };
+  if a >> 20 == 4 { tile_byte(other(g), a & 0xFFFFF) } else { -1 }
 }
 
 // The byte `v` goes to `a` in the banks from 40.
@@ -643,7 +643,7 @@ pub function store(g: block.Block, a: i32, v: i32): bool {
   } else {
     return false;
   }
-  return true;
+  true
 }
 
 // The timer goes to the time `now` of the clock.
@@ -669,5 +669,5 @@ pub function timed(t: block.Block, now: i32): () {
 
 // The second processor has work.
 pub function runs(t: block.Block): bool {
-  return (reg(t, 0x2200) & 0x60) == 0 && (get(t, state.HALTED) == 0 || (get(t, state.NMI) | get(t, state.IRQ)) != 0);
+  (reg(t, 0x2200) & 0x60) == 0 && (get(t, state.HALTED) == 0 || (get(t, state.NMI) | get(t, state.IRQ)) != 0)
 }

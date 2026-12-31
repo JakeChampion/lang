@@ -45,5 +45,5 @@ function __fern_reader_splice(fd: i32, out: i32, max: i32): Result[i64, IoError]
       return Err(__fern_io_error(e, ""));
     }
   }
-  return Ok(got as i64);
+  Ok(got as i64)
 }

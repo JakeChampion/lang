@@ -20,5 +20,5 @@ function __fern_scan_set(s: usize, state: i32, set: usize): i32 {
     }
     i += 1;
   }
-  return len;
+  len
 }

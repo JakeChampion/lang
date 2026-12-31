@@ -25,7 +25,7 @@ pub function is_text(data: u8[]): bool {
       return false;
     }
   }
-  return data.len() > 0;
+  data.len() > 0
 }
 
 function document_holds(place: store.Place, path: string, want: string): bool {
@@ -41,7 +41,7 @@ function document_holds(place: store.Place, path: string, want: string): bool {
     parts = read.parts;
     part += 1;
   }
-  return false;
+  false
 }
 
 // True when the file at `path` holds `want`, a text in small letters.
@@ -52,7 +52,7 @@ pub function holds(place: store.Place, path: string, want: string): bool {
   let Ok(part) = store.read(place, path, 0i64, MOST_BYTES) else {
     return false;
   };
-  return is_text(part.data) && utf8.from_bytes_lossy(part.data).to_lower().contains(want);
+  is_text(part.data) && utf8.from_bytes_lossy(part.data).to_lower().contains(want)
 }
 
 // The files below `path` that hold `needle`, with no regard to the size of
@@ -72,5 +72,5 @@ pub function inside(place: store.Place, path: string, needle: string): Result[(s
       out = out.append(f);
     }
   }
-  return Ok((out, all));
+  Ok((out, all))
 }

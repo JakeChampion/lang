@@ -12,7 +12,7 @@ import "./objects";
 pub struct Finding { id: string, text: string }
 
 function fails(id: string, text: string): Finding {
-  return Finding { id: id, text: text };
+  Finding { id: id, text: text }
 }
 
 // The lines of git for the object of `kind` with `body`. No line means
@@ -24,7 +24,7 @@ pub function check(a: i32, kind: string, body: u8[]): string[] {
       out = out.append(if f.id.len() == 0 { f.text } else { "error: object fails fsck: " + f.id + ": " + f.text });
     }
   }
-  return out;
+  out
 }
 
 pub function inspect(a: i32, kind: string, body: u8[], level: (string) => i32): Finding[] {
@@ -37,7 +37,7 @@ pub function inspect(a: i32, kind: string, body: u8[], level: (string) => i32): 
   if kind == "tag" {
     return check_tag(a, body, level);
   }
-  return [];
+  []
 }
 
 // ---- Headers and people ----
@@ -55,16 +55,16 @@ function check_headers(body: u8[]): Finding {
   if body.len() > 0 && body[body.len() - 1] == b'\n' {
     return fails("", "");
   }
-  return fails("unterminatedHeader", "unterminated header");
+  fails("unterminatedHeader", "unterminated header")
 }
 
 function is_digit(b: u8): bool {
-  return b >= b'0' && b <= b'9';
+  b >= b'0' && b <= b'9'
 }
 
 // The byte at `at`, or 0 past the end, as a C string reads.
 function at_or_nul(body: u8[], at: i32): u8 {
-  return if at < body.len() { body[at] } else { 0 };
+  if at < body.len() { body[at] } else { 0 }
 }
 
 // The place of the first `<`, `>` or line end from `at`, or of the end.
@@ -73,7 +73,7 @@ function span_to(body: u8[], at: i32): i32 {
   while i < body.len() && body[i] != 0 && body[i] != b'<' && body[i] != b'>' && body[i] != b'\n' {
     i += 1;
   }
-  return i;
+  i
 }
 
 // The finding for the person line at `at`, which is after `author `,
@@ -140,7 +140,7 @@ function check_ident(body: u8[], at: i32): (Finding, i32) {
   if z != b'+' && z != b'-' || !is_digit(at_or_nul(body, p + 1)) || !is_digit(at_or_nul(body, p + 2)) || !is_digit(at_or_nul(body, p + 3)) || !is_digit(at_or_nul(body, p + 4)) || at_or_nul(body, p + 5) != b'\n' {
     return (fails("badTimezone", "invalid author/committer line - bad time zone"), next);
   }
-  return (fails("", ""), p + 6);
+  (fails("", ""), p + 6)
 }
 
 // True if `body` has `key` at `at`, and the place after it.
@@ -153,7 +153,7 @@ function skip(body: u8[], at: i32, key: string): (bool, i32) {
       return (false, at);
     }
   }
-  return (true, at + key.len());
+  (true, at + key.len())
 }
 
 // True if a full name in hexadecimal is at `at`, with a line end after it.
@@ -168,7 +168,7 @@ function name_line(a: i32, body: u8[], at: i32): bool {
       return false;
     }
   }
-  return body[at + n] == b'\n';
+  body[at + n] == b'\n'
 }
 
 // The place after the line at `at`.
@@ -177,7 +177,7 @@ function after_line(body: u8[], at: i32): i32 {
   while i < body.len() && body[i] != b'\n' {
     i += 1;
   }
-  return i + 1;
+  i + 1
 }
 
 function check_commit(a: i32, body: u8[], level: (string) => i32): Finding[] {
@@ -246,7 +246,7 @@ function check_commit(a: i32, body: u8[], level: (string) => i32): Finding[] {
   if body.contains(0) {
     return out.append(fails("nulInCommit", "NUL byte in the commit object body"));
   }
-  return out;
+  out
 }
 
 // ---- Tags ----
@@ -269,7 +269,7 @@ function disposition(b: u8): i32 {
   if b < 32 || b == 127 || b == b' ' || b == b':' || b == b'?' || b == b'[' || b == b'\\' || b == b'^' || b == b'~' {
     return 4;
   }
-  return 0;
+  0
 }
 
 // True if `name` is a sound name of a ref with two components or more.
@@ -304,7 +304,7 @@ pub function ref_name_ok(name: u8[]): bool {
     }
     at = i + 1;
   }
-  return name[last_end - 1] != b'.' && components >= 2;
+  name[last_end - 1] != b'.' && components >= 2
 }
 
 function check_tag(a: i32, body: u8[], level: (string) => i32): Finding[] {
@@ -382,7 +382,7 @@ function check_tag(a: i32, body: u8[], level: (string) => i32): Finding[] {
     out = out.append(fails("extraHeaderEntry", "invalid format - extra header(s) after 'tagger'"));
   }
 
-  return out;
+  out
 }
 
 // ---- Trees ----
@@ -409,7 +409,7 @@ function hfs_char(name: u8[], at: i32): (i32, i32) {
 }
 
 function lower(c: i32): i32 {
-  return if c >= 65 && c <= 90 { c + 32 } else { c };
+  if c >= 65 && c <= 90 { c + 32 } else { c }
 }
 
 // True if HFS+ reads `name` as `.` and `needle`.
@@ -427,15 +427,15 @@ function is_hfs_dot(name: u8[], needle: string): bool {
     i = next;
   }
   let (c, _) = hfs_char(name, i);
-  return c == 0 || c == b'/' as i32;
+  c == 0 || c == b'/' as i32
 }
 
 function byte_at(name: u8[], i: i32): u8 {
-  return if i < name.len() { name[i] } else { 0 };
+  if i < name.len() { name[i] } else { 0 }
 }
 
 function lower_byte(b: u8): u8 {
-  return if b >= b'A' && b <= b'Z' { b + 32 } else { b };
+  if b >= b'A' && b <= b'Z' { b + 32 } else { b }
 }
 
 // True if the bytes from `i` are spaces and dots only, to the end or a `:`.
@@ -526,7 +526,7 @@ function is_ntfs_dot(name: u8[], needle: string, short: string): bool {
     }
     i += 1;
   }
-  return spaces_and_dots(name, 8);
+  spaces_and_dots(name, 8)
 }
 
 // The special blob names that Git reads on HFS and NTFS.
@@ -542,7 +542,7 @@ pub function special_name(name: u8[], kind: string): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 // The order of two entries of a tree: 0 in order, 1 out of order, 2 for
@@ -551,7 +551,7 @@ pub function special_name(name: u8[], kind: string): bool {
 struct Order { verdict: i32, waiting: u8[][] }
 
 function less_than_slash(c: u8): bool {
-  return c != 0 && c < b'/';
+  c != 0 && c < b'/'
 }
 
 function has_prefix(name: u8[], prefix: u8[]): bool {
@@ -563,7 +563,7 @@ function has_prefix(name: u8[], prefix: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function ordered(mode1: i32, name1: u8[], mode2: i32, name2: u8[], own waiting: u8[][]): Order {
@@ -601,7 +601,7 @@ function ordered(mode1: i32, name1: u8[], mode2: i32, name2: u8[], own waiting: 
       }
     }
   }
-  return Order { verdict: if c1 < c2 { 0 } else { 1 }, waiting: waiting };
+  Order { verdict: if c1 < c2 { 0 } else { 1 }, waiting: waiting }
 }
 
 // The mode at `at` in octal, and the place after its space, or -1 for a
@@ -619,7 +619,7 @@ function mode_at(body: u8[], at: i32): (i32, i32) {
     mode = mode * 8 + (body[i] - b'0') as i32;
     i += 1;
   }
-  return if i < body.len() { (mode, i + 1) } else { (0, -1) };
+  if i < body.len() { (mode, i + 1) } else { (0, -1) }
 }
 
 // The error of git for the entry at `at`, or "".
@@ -635,7 +635,7 @@ function entry_error(raw: i32, body: u8[], at: i32): string {
   if body[path] == 0 {
     return "empty filename in tree entry";
   }
-  return "";
+  ""
 }
 
 pub struct TreeView { entries: objects.TreeEntry[], bad: string }
@@ -657,7 +657,7 @@ pub function tree_view(width: i32, body: u8[]): TreeView {
     out = out.append(objects.TreeEntry { mode: objects.part_bytes(body, at, path - 1), name: array.slice(body, path, end), hash: hex.encode(array.slice(body, end + 1, end + 1 + width)) });
     at = end + 1 + width;
   }
-  return TreeView { entries: out, bad: "" };
+  TreeView { entries: out, bad: "" }
 }
 
 function check_tree(a: i32, body: u8[]): Finding[] {
@@ -767,5 +767,5 @@ function check_tree(a: i32, body: u8[]): Finding[] {
   if large {
     out = out.append(fails("largePathname", "contains excessively large pathname"));
   }
-  return out;
+  out
 }

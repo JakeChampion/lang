@@ -55,7 +55,7 @@ function index(data: u8[], h: audio.Header): Result[Index, string] {
     noise = noise.append(total);
     sizes = sizes.append(block.last_size);
   }
-  return Ok(Index { offsets: offsets, noise: noise, last_size: sizes, silent: silent });
+  Ok(Index { offsets: offsets, noise: noise, last_size: sizes, silent: silent })
 }
 
 function part(data: u8[], h: audio.Header, ix: Index, template: packed_decoder.Decoder, begin: i32, end: i32, bits: i32): Result[u8[], string] {
@@ -79,7 +79,7 @@ function part(data: u8[], h: audio.Header, ix: Index, template: packed_decoder.D
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function combine(parts: u8[][]): u8[] {
@@ -101,7 +101,7 @@ function combine(parts: u8[][]): u8[] {
     output = output.with(4 + i, (riff >> (8 * i) as u32) as u8);
     output = output.with(40 + i, (size >> (8 * i) as u32) as u8);
   }
-  return output;
+  output
 }
 
 function serial(data: u8[], h: audio.Header, bits: i32): Result[u8[], string] {
@@ -126,7 +126,7 @@ function serial(data: u8[], h: audio.Header, bits: i32): Result[u8[], string] {
       out = packed_decoder.write_samples(out, at, block.samples, h.channels, bits)?;
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 pub function decode(data: u8[], bits: i32, threads: i32): Result[u8[], string] {
@@ -160,7 +160,7 @@ pub function decode(data: u8[], bits: i32, threads: i32): Result[u8[], string] {
   let first = a.join();
   let second = b.join();
   let third = c.join();
-  return Ok(combine([first?, second?, third?, fourth?]));
+  Ok(combine([first?, second?, third?, fourth?]))
 }
 
 function shared_part(data: u8[], h: audio.Header, ix: Index, template: packed_decoder.Decoder, begin: i32, end: i32, bits: i32, destination: usize): Result[(), string] {
@@ -185,7 +185,7 @@ function shared_part(data: u8[], h: audio.Header, ix: Index, template: packed_de
       }
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 struct Child { pid: i32, status: usize, outcome: Result[(), string] }
@@ -204,7 +204,7 @@ function launch(data: u8[], h: audio.Header, ix: Index, template: packed_decoder
   if pid < 0 {
     return Child { pid: 0, status: status, outcome: shared_part(data, h, ix, template, begin, end, bits, destination) };
   }
-  return Child { pid: pid, status: status, outcome: Ok(()) };
+  Child { pid: pid, status: status, outcome: Ok(()) }
 }
 
 function join(child: Child): Result[(), string] {
@@ -223,7 +223,7 @@ function join(child: Child): Result[(), string] {
       return Err("parallel decoder worker failed");
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function shared_work(data: u8[], h: audio.Header, ix: Index, template: packed_decoder.Decoder, bits: i32, threads: i32, destination: usize, controls: usize): Result[(), string] {
@@ -248,7 +248,7 @@ function shared_work(data: u8[], h: audio.Header, ix: Index, template: packed_de
   second?;
   third?;
   fourth?;
-  return Ok(());
+  Ok(())
 }
 
 // The mapping stays live until every worker joins and the file write ends.
@@ -256,7 +256,7 @@ pub function write(data: u8[], bits: i32, threads: i32, path: string): Result[()
   if target_os() == "linux" {
     return write_linux(data, bits, threads, path);
   }
-  return save(path, decode(data, bits, threads)?);
+  save(path, decode(data, bits, threads)?)
 }
 
 function write_linux(data: u8[], bits: i32, threads: i32, path: string): Result[(), string] {
@@ -317,9 +317,9 @@ function write_linux(data: u8[], bits: i32, threads: i32, path: string): Result[
     __send_release(bytes);
     __worker_unmap(region, region_size, false);
   }
-  return written;
+  written
 }
 
 function save(path: string, bytes: u8[]): Result[(), string] {
-  return write_file_bytes(path, bytes).map_err((e: IoError): string => e.message());
+  write_file_bytes(path, bytes).map_err((e: IoError): string => e.message())
 }

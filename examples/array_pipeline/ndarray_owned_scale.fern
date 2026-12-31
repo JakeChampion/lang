@@ -9,7 +9,7 @@ import "std/clock";
 
 @noinline
 function scale(own a: ndarray.NdArray[f64]): ndarray.NdArray[f64] {
-  return a.map((x: f64): f64 => x * 2.0);
+  a.map((x: f64): f64 => x * 2.0)
 }
 
 function build(n: i32): ndarray.NdArray[f64] {
@@ -17,7 +17,7 @@ function build(n: i32): ndarray.NdArray[f64] {
   for i in 0..n {
     xs = xs.append((i % 127 + 1) as f64);
   }
-  return ndarray.from_flat(xs, [n]);
+  ndarray.from_flat(xs, [n])
 }
 
 function correct(a: ndarray.NdArray[f64], n: i32, factor: f64): bool {
@@ -31,7 +31,7 @@ function correct(a: ndarray.NdArray[f64], n: i32, factor: f64): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function main(): i32 {
@@ -70,5 +70,5 @@ function main(): i32 {
   let bytes = __heap_bump_bytes() - mark_bytes;
   let mode = if shared { "shared" } else { "unique" };
   print("{\"n\":" + n.to_string() + ",\"rounds\":" + rounds.to_string() + ",\"mode\":\"" + mode + "\",\"alloc_calls\":" + calls.to_string() + ",\"fresh_bytes\":" + bytes.to_string() + ",\"ns_per_map\":" + (elapsed / (rounds as i64)).to_string() + "}");
-  return 0;
+  0
 }

@@ -18,11 +18,11 @@ pub function render(t: nodes.Tree, o: markdown.Options): u8[] {
     }
     s = t.step(s);
   }
-  return r.bytes();
+  r.bytes()
 }
 
 function tight(t: nodes.Tree, list: i32): bool {
-  return t.kind(list) == nodes.LIST && t.has(list, nodes.TIGHT);
+  t.kind(list) == nodes.LIST && t.has(list, nodes.TIGHT)
 }
 
 // As in cmark, a node in a list item takes the tightness of its list, and
@@ -35,7 +35,7 @@ function tight_item(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): ou
   if !entering && k == nodes.LIST {
     return out.R { ...r, in_tight_list_item: p != nodes.NONE && t.kind(p) == nodes.ITEM && tight(t, t.parent(p)) };
   }
-  return r;
+  r
 }
 
 // Writes the node `x` as cmark does. Gives true when the walk skips the
@@ -49,7 +49,7 @@ function node(r0: out.R, t: nodes.Tree, x: i32, entering: bool): (out.R, bool) {
   if k <= nodes.RULE {
     return (leaf_block(r, t, x, k, entering), false);
   }
-  return inline(r, t, x, k, entering);
+  inline(r, t, x, k, entering)
 }
 
 // A block quote, a list, a list item or a heading.
@@ -71,7 +71,7 @@ function container(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out
     let q = r.lit("> ");
     return out.R { ...q, begin_content: true, prefix: q.prefix + "> " };
   }
-  return shorter_prefix(r, 2).blankline();
+  shorter_prefix(r, 2).blankline()
 }
 
 // An ATX heading. Its text has no line breaks.
@@ -84,7 +84,7 @@ function heading(r0: out.R, level: i32, entering: bool): out.R {
     r = r.lit("#");
   }
   r = r.lit(" ");
-  return out.R { ...r, begin_content: true, no_linebreaks: true };
+  out.R { ...r, begin_content: true, no_linebreaks: true }
 }
 
 function leaf_block(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out.R {
@@ -100,11 +100,11 @@ function leaf_block(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): ou
   if k == nodes.PARAGRAPH && !entering {
     return r.blankline();
   }
-  return r;
+  r
 }
 
 function allow_wrap(r: out.R): bool {
-  return r.width > 0 && !r.o.nobreaks && !r.o.hardbreaks;
+  r.width > 0 && !r.o.nobreaks && !r.o.hardbreaks
 }
 
 function inline(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): (out.R, bool) {
@@ -123,7 +123,7 @@ function inline(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): (out.R
   if k == nodes.LINK || k == nodes.IMAGE {
     return link(r, t, x, k, entering);
   }
-  return (leaf_inline(r, t, x, k), false);
+  (leaf_inline(r, t, x, k), false)
 }
 
 // Text, a line break, a code span or raw HTML.
@@ -137,7 +137,7 @@ function leaf_inline(r: out.R, t: nodes.Tree, x: i32, k: i32): out.R {
   if k == nodes.CODE {
     return code(r, t.lit(x));
   }
-  return r.out(t.lit(x), false, out.LITERAL);
+  r.out(t.lit(x), false, out.LITERAL)
 }
 
 // A hard line break is two spaces and a line feed, and the option
@@ -151,7 +151,7 @@ function line_break(r: out.R, hard: bool): out.R {
   if hard || !r.no_linebreaks && r.width == 0 && !r.o.nobreaks {
     return r.cr();
   }
-  return r.out(" ".as_bytes(), allow_wrap(r), out.LITERAL);
+  r.out(" ".as_bytes(), allow_wrap(r), out.LITERAL)
 }
 
 // A link or an image. An autolink is written as one, and the walk skips its
@@ -173,7 +173,7 @@ function link(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): (out.R, 
   if entering {
     return (r.lit("!["), false);
   }
-  return (link_end(r, t, x, k), false);
+  (link_end(r, t, x, k), false)
 }
 
 function link_end(r0: out.R, t: nodes.Tree, x: i32, k: i32): out.R {
@@ -187,7 +187,7 @@ function link_end(r0: out.R, t: nodes.Tree, x: i32, k: i32): out.R {
     }
     r = r.out(title, false, out.TITLE).lit("\"");
   }
-  return r.lit(")");
+  r.lit(")")
 }
 
 // A link is an autolink when its destination has a scheme, it has no
@@ -210,17 +210,17 @@ function is_autolink(t: nodes.Tree, x: i32): bool {
   if is_mailto(url) {
     bare = url[7:url.len()];
   }
-  return same(bare, t.lit(first));
+  same(bare, t.lit(first))
 }
 
 // True when the destination `url` starts with `mailto:`.
 pub function is_mailto(url: [u8]): bool {
-  return url.len() >= 7 && __mismatch_bytes(url, 0, "mailto:".as_bytes(), 0, 7) == 7;
+  url.len() >= 7 && __mismatch_bytes(url, 0, "mailto:".as_bytes(), 0, 7) == 7
 }
 
 // True when `a` and `b` hold the same bytes.
 pub function same(a: [u8], b: [u8]): bool {
-  return a.len() == b.len() && __mismatch_bytes(a, 0, b, 0, a.len()) == a.len();
+  a.len() == b.len() && __mismatch_bytes(a, 0, b, 0, a.len()) == a.len()
 }
 
 // The length of a scheme and its `:` at the start of `s`, or 0: a letter,
@@ -236,15 +236,15 @@ pub function scheme_length(s: [u8]): i32 {
   if i < 2 || i > 32 || i >= s.len() || s[i] != b':' {
     return 0;
   }
-  return i + 1;
+  i + 1
 }
 
 function is_letter(c: i32): bool {
-  return c >= 65 && c <= 90 || c >= 97 && c <= 122;
+  c >= 65 && c <= 90 || c >= 97 && c <= 122
 }
 
 function is_scheme_char(c: i32): bool {
-  return is_letter(c) || c >= 48 && c <= 57 || c == 46 || c == 43 || c == 45;
+  is_letter(c) || c >= 48 && c <= 57 || c == 46 || c == 43 || c == 45
 }
 
 // A list item: a bullet `  - ` or a number, and a prefix of the width of
@@ -281,7 +281,7 @@ function item(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
   for _ in 0..marker.len() {
     pad += " ";
   }
-  return out.R { ...r, prefix: r.prefix + pad };
+  out.R { ...r, prefix: r.prefix + pad }
 }
 
 // The prefix without its last `n` bytes. As in cmark, the prefix is empty
@@ -292,7 +292,7 @@ function shorter_prefix(r: out.R, n: i32): out.R {
   if keep < 0 {
     keep = 0;
   }
-  return out.R { ...r, prefix: slice_unchecked(r.prefix, 0, keep).to_owned() };
+  out.R { ...r, prefix: slice_unchecked(r.prefix, 0, keep).to_owned() }
 }
 
 // A code block is always fenced. The fence is longer than each string of
@@ -321,7 +321,7 @@ function code_block(r0: out.R, t: nodes.Tree, x: i32): out.R {
   for _ in 0..n {
     r = r.lit(fence);
   }
-  return r.blankline();
+  r.blankline()
 }
 
 function longest_ticks(s: [u8]): i32 {
@@ -337,7 +337,7 @@ function longest_ticks(s: [u8]): i32 {
       cur = 0;
     }
   }
-  return longest;
+  longest
 }
 
 // The shortest string of backticks that is not in `s`, or 32.
@@ -358,7 +358,7 @@ function shortest_unused_ticks(s: [u8]): i32 {
   while n < 32 && (used >> n & 1) != 0 {
     n += 1;
   }
-  return n;
+  n
 }
 
 // True when a code span needs a space at each end: its text is empty,
@@ -376,7 +376,7 @@ function padded(s: [u8]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // A code span, with a string of backticks that its text does not have.
@@ -397,5 +397,5 @@ function code(r0: out.R, s: [u8]): out.R {
   for _ in 0..n {
     r = r.lit("`");
   }
-  return r;
+  r
 }

@@ -23,11 +23,11 @@ function path_cmp(a: u8[], b: u8[]): i32 {
       return a[i] as i32 - b[i] as i32;
     }
   }
-  return a.len() - b.len();
+  a.len() - b.len()
 }
 
 function parent_of(c: treediff.Change): Parent {
-  return Parent { mode: c.old_mode, hash: c.old_hash, status: c.status };
+  Parent { mode: c.old_mode, hash: c.old_hash, status: c.status }
 }
 
 // The paths that change from each parent, from the changes from each
@@ -55,7 +55,7 @@ pub function paths(changes: treediff.Change[][]): Path[] {
     }
     out = kept;
   }
-  return out;
+  out
 }
 
 // The raw line, the name with its statuses, or the name of a path, as
@@ -82,7 +82,7 @@ pub function raw_line(s: store.Store, p: Path, form: string, o: patch.Opts, leas
     }
     out += "\t";
   }
-  return out + unsafe { string_from_bytes_unchecked(objects.quoted(p.path, o.quote_high)) };
+  out + unsafe { string_from_bytes_unchecked(objects.quoted(p.path, o.quote_high)) }
 }
 
 // A line that the merge lost, and the bits of the parents that had it.
@@ -145,7 +145,7 @@ function coalesce(base: Lost[], more: Lost[], n: i32): Lost[] {
       i -= 1;
     }
   }
-  return reversed.reverse();
+  reversed.reverse()
 }
 
 // The text of the line `i` of `l` without its line end.
@@ -155,7 +155,7 @@ function line_text(l: linediff.Lines, i: i32): string {
   if e > s && l.data[e - 1] == b'\n' {
     e -= 1;
   }
-  return objects.part_bytes(l.data, s, e);
+  objects.part_bytes(l.data, s, e)
 }
 
 // The lines of the result after the diff from the parent `n` with the
@@ -195,7 +195,7 @@ function combine_one(st: Lines, a: u8[], result: u8[], n: i32, algo: linediff.Op
     }
   }
   plno = plno.with((st.cnt + 1) * st.parents + n, p);
-  return Lines { ...st, flag: flag, lost: lost, plno: plno };
+  Lines { ...st, flag: flag, lost: lost, plno: plno }
 }
 
 // The lines of the parent `i` as those of the parent `j`, which has the
@@ -212,11 +212,11 @@ function reuse(st: Lines, i: i32, j: i32): Lines {
     }
   }
   plno = plno.with((st.cnt + 1) * st.parents + i, plno[(st.cnt + 1) * st.parents + j]);
-  return Lines { ...st, flag: flag, lost: lost, plno: plno };
+  Lines { ...st, flag: flag, lost: lost, plno: plno }
 }
 
 function interesting(st: Lines, i: i32, all: i32): bool {
-  return (st.flag[i] & all) != 0 || st.lost[i].len() > 0;
+  (st.flag[i] & all) != 0 || st.lost[i].len() > 0
 }
 
 // The first line from `i` that is marked, or that is not marked with
@@ -230,7 +230,7 @@ function find_next(st: Lines, mark: i32, i_in: i32, unmarked: bool): i32 {
     }
     i += 1;
   }
-  return i;
+  i
 }
 
 // The end of a hunk without its last line when that line only has lost
@@ -239,11 +239,11 @@ function adjust_tail(st: Lines, all: i32, begin: i32, i: i32): i32 {
   if begin + 1 <= i && (st.flag[i - 1] & all) == 0 {
     return i - 1;
   }
-  return i;
+  i
 }
 
 function marked(st: Lines, i: i32, bits: i32): Lines {
-  return Lines { ...st, flag: st.flag.with(i, st.flag[i] | bits) };
+  Lines { ...st, flag: st.flag.with(i, st.flag[i] | bits) }
 }
 
 // The lines of context around the marked lines, and true when a line is
@@ -292,7 +292,7 @@ function give_context(st_in: Lines, context: i32): (Lines, bool) {
       }
     }
   }
-  return (st, true);
+  (st, true)
 }
 
 // The marks of the hunks, and true when there is one: `make_hunks` of git.
@@ -369,7 +369,7 @@ function make_hunks(st_in: Lines, dense: bool, context: i32): (Lines, bool) {
     }
     i = end;
   }
-  return give_context(st, context);
+  give_context(st, context)
 }
 
 // The line with a carriage return at its end after the color reset:
@@ -380,11 +380,11 @@ function to_eol(line: string, reset: string, lost: bool): string {
   if end > 0 && line[end - 1] == b'\r' {
     return objects.part(line, 0, prefix.min(end - 1)) + reset + "\r";
   }
-  return objects.part(line, 0, prefix) + reset;
+  objects.part(line, 0, prefix) + reset
 }
 
 function is_alpha(b: u8): bool {
-  return b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z';
+  b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z'
 }
 
 // The colors of a combined patch, or none.
@@ -395,7 +395,7 @@ function colors_of(o: patch.Opts): Colors {
     return Colors { frag: "", func: "", new_line: "", old: "", context: "", meta: "", reset: "" };
   }
   let p = o.pal;
-  return Colors { frag: p.get(color.FRAG), func: p.get(color.FUNC), new_line: p.get(color.NEW), old: p.get(color.OLD), context: p.get(color.CONTEXT), meta: p.get(color.META), reset: color.RESET };
+  Colors { frag: p.get(color.FRAG), func: p.get(color.FUNC), new_line: p.get(color.NEW), old: p.get(color.OLD), context: p.get(color.CONTEXT), meta: p.get(color.META), reset: color.RESET }
 }
 
 // The marks of the parents in a line: `sign` for each bit of `map`.
@@ -404,7 +404,7 @@ function markers(map: i32, parents: i32, sign: string): string {
   for j in 0..parents {
     out += if (map & 1 << j) != 0 { sign } else { " " };
   }
-  return out;
+  out
 }
 
 // The function line of a hunk: the first 40 bytes of the line, without
@@ -424,12 +424,12 @@ function comment_of(lb: linediff.Lines, i: i32): string {
     }
     k += 1;
   }
-  return objects.part_bytes(lb.data, s, s + end);
+  objects.part_bytes(lb.data, s, s + end)
 }
 
 // The count `n` as git prints an `unsigned long`: a count below 0 wraps.
 function unsigned(n: i32): string {
-  return ((n as i64) as u64).to_string();
+  ((n as i64) as u64).to_string()
 }
 
 // The lines of the hunks: `dump_sline` of git. Each line takes the graph
@@ -511,7 +511,7 @@ function dump(t_in: patch.Text, at_call: i32, st: Lines, lb: linediff.Lines, c: 
       t = patch.add(t, at_call, set + markers(st.flag[sl], np, "+") + to_eol(line_text(lb, sl), c.reset, false));
     }
   }
-  return t;
+  t
 }
 
 // The header of the combined patch of a path: `show_combined_header` of
@@ -542,7 +542,7 @@ function header(t_in: patch.Text, at_call: i32, s: store.Store, p: Path, o: patc
     return t;
   }
   t = patch.add(t, at_call, c.meta + "--- " + (if added && mode_differs { "/dev/null" } else { patch.quote_two(o.src, p.path, o.quote_high) }) + c.reset);
-  return patch.add(t, at_call, c.meta + "+++ " + (if deleted && mode_differs { "/dev/null" } else { patch.quote_two(o.dst, p.path, o.quote_high) }) + c.reset);
+  patch.add(t, at_call, c.meta + "+++ " + (if deleted && mode_differs { "/dev/null" } else { patch.quote_two(o.dst, p.path, o.quote_high) }) + c.reset)
 }
 
 // The combined patch of one path, as `show_patch_diff` of git writes it,
@@ -589,5 +589,5 @@ pub function show(s_in: store.Store, p: Path, o: patch.Opts, dense: bool, least:
     return (s, t);
   }
   t = header(t, at_call, s, p, o, dense, least, mode_differs, true, c);
-  return (s, dump(t, at_call, st2, lb, c, o.context));
+  (s, dump(t, at_call, st2, lb, c, o.context))
 }

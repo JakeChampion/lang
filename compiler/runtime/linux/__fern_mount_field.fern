@@ -22,5 +22,5 @@ function __fern_mount_field(buf: usize, a: i32, b: i32): string {
     }
     o += 1;
   }
-  return __raw_string(p, n);
+  __raw_string(p, n)
 }

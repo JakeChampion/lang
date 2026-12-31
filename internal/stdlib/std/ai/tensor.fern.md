@@ -128,24 +128,24 @@ pub struct Tensor { shape: i32[], data: f32[], half: u8[], file: string, start: 
 
 // The tensor with the shape `shape` and the values `data`.
 pub function of(shape: i32[], data: f32[]): Tensor {
-  return Tensor { shape: shape, data: data, half: [], file: "", start: 0, narrow: false, blocks: [], nibbles: [] };
+  Tensor { shape: shape, data: data, half: [], file: "", start: 0, narrow: false, blocks: [], nibbles: [] }
 }
 
 // The tensor with the shape `shape` and the BF16 values `half`.
 pub function of_half(shape: i32[], half: u8[]): Tensor {
-  return Tensor { shape: shape, data: [], half: half, file: "", start: 0, narrow: false, blocks: [], nibbles: [] };
+  Tensor { shape: shape, data: [], half: half, file: "", start: 0, narrow: false, blocks: [], nibbles: [] }
 }
 
 // The tensor with the shape `shape` and the F32 values of `file` from the
 // byte `start`. `file` can be a file that the program maps, and then the
 // values use no memory of the program.
 pub function of_file(shape: i32[], file: string, start: i32): Tensor {
-  return Tensor { shape: shape, data: [], half: [], file: file, start: start, narrow: false, blocks: [], nibbles: [] };
+  Tensor { shape: shape, data: [], half: [], file: file, start: start, narrow: false, blocks: [], nibbles: [] }
 }
 
 // `of_file` for F16 values.
 pub function of_half_file(shape: i32[], file: string, start: i32): Tensor {
-  return Tensor { shape: shape, data: [], half: [], file: file, start: start, narrow: true, blocks: [], nibbles: [] };
+  Tensor { shape: shape, data: [], half: [], file: file, start: start, narrow: true, blocks: [], nibbles: [] }
 }
 
 // The values of one block, and the bytes of one block.
@@ -156,7 +156,7 @@ const PACKED: i32 = 34;
 // The tensor with the shape `shape` and the blocks `blocks`. The last
 // extent of the shape is a multiple of 32.
 pub function of_blocks(shape: i32[], blocks: u8[]): Tensor {
-  return Tensor { shape: shape, data: [], half: [], file: "", start: 0, narrow: false, blocks: blocks, nibbles: [] };
+  Tensor { shape: shape, data: [], half: [], file: "", start: 0, narrow: false, blocks: blocks, nibbles: [] }
 }
 
 // The bytes of a small block.
@@ -165,13 +165,13 @@ const SMALL: i32 = 18;
 // The tensor with the shape `shape` and the small blocks `nibbles`. The
 // last extent of the shape is a multiple of 32.
 pub function of_nibbles(shape: i32[], nibbles: u8[]): Tensor {
-  return Tensor { shape: shape, data: [], half: [], file: "", start: 0, narrow: false, blocks: [], nibbles: nibbles };
+  Tensor { shape: shape, data: [], half: [], file: "", start: 0, narrow: false, blocks: [], nibbles: nibbles }
 }
 
 // Whether `linear` is faster for a matrix of F16 values than for the same
 // matrix of F32 values.
 pub function reads_half_fast(): bool {
-  return target_arch() == "arm64";
+  target_arch() == "arm64"
 }
 
 // The value of the F16 bits `bits`.
@@ -182,27 +182,27 @@ pub function half_value(bits: i32): f32 {
     return f32_from_bits(sign | rest | 2139095040);
   }
   // The exponent of `rest` is 112 too small, also for a subnormal value.
-  return f32_from_bits(sign | f32_bits(f32_from_bits(rest) * 5192296858534827628530496329220096.0f32));
+  f32_from_bits(sign | f32_bits(f32_from_bits(rest) * 5192296858534827628530496329220096.0f32))
 }
 
 // The F32 value at the byte `b` of `bytes`.
 function wide_at(bytes: [u8], b: i32): f32 {
-  return f32_from_bits(bytes[b] as i32 | bytes[b + 1] as i32 << 8 | bytes[b + 2] as i32 << 16 | bytes[b + 3] as i32 << 24);
+  f32_from_bits(bytes[b] as i32 | bytes[b + 1] as i32 << 8 | bytes[b + 2] as i32 << 16 | bytes[b + 3] as i32 << 24)
 }
 
 // The value `i` of the BF16 values `half`.
 function half_at(half: [u8], i: i32): f32 {
-  return f32_from_bits(half[2 * i] as i32 << 16 | half[2 * i + 1] as i32 << 24);
+  f32_from_bits(half[2 * i] as i32 << 16 | half[2 * i + 1] as i32 << 24)
 }
 
 // The scale of the block that starts at the byte `at` of `blocks`.
 function scale_at(blocks: [u8], at: i32): f32 {
-  return half_value(blocks[at] as i32 | blocks[at + 1] as i32 << 8);
+  half_value(blocks[at] as i32 | blocks[at + 1] as i32 << 8)
 }
 
 // The value of the byte `b` as a signed number.
 function signed(b: u8): i32 {
-  return (b as i32 ^ 128) - 128;
+  (b as i32 ^ 128) - 128
 }
 
 // The value at the index `i` of the row-major order.
@@ -228,7 +228,7 @@ pub function (t: Tensor) at(i: i32): f32 {
   if t.file.len() > 0 {
     return wide_at(t.file.as_bytes(), t.start + 4 * i);
   }
-  return t.data[i];
+  t.data[i]
 }
 
 // Whether the blocks are the only form of the tensor, `blocks` has the
@@ -237,20 +237,20 @@ pub function (t: Tensor) at(i: i32): f32 {
 function (t: Tensor) has_blocks(n: i32): bool {
   let last = if t.shape.len() > 0 { t.shape[t.shape.len() - 1] } else { 1 };
   let alone = t.data.len() == 0 && t.half.len() == 0 && t.file.len() == 0 && t.nibbles.len() == 0;
-  return alone && last % PACK == 0 && t.blocks.len() / PACKED == n / PACK && t.blocks.len() % PACKED == 0;
+  alone && last % PACK == 0 && t.blocks.len() / PACKED == n / PACK && t.blocks.len() % PACKED == 0
 }
 
 // `has_blocks` for the small blocks of `nibbles`.
 function (t: Tensor) has_nibbles(n: i32): bool {
   let last = if t.shape.len() > 0 { t.shape[t.shape.len() - 1] } else { 1 };
   let alone = t.data.len() == 0 && t.half.len() == 0 && t.file.len() == 0 && t.blocks.len() == 0;
-  return alone && last % PACK == 0 && t.nibbles.len() / SMALL == n / PACK && t.nibbles.len() % SMALL == 0;
+  alone && last % PACK == 0 && t.nibbles.len() / SMALL == n / PACK && t.nibbles.len() % SMALL == 0
 }
 
 // Whether the file is the only form of the tensor, and it has the `n`
 // values of the shape from `start`.
 function (t: Tensor) has_file(n: i32): bool {
-  return t.data.len() == 0 && t.half.len() == 0 && t.start >= 0 && t.start <= t.file.len() && n <= (t.file.len() - t.start) / (if t.narrow { 2 } else { 4 });
+  t.data.len() == 0 && t.half.len() == 0 && t.start >= 0 && t.start <= t.file.len() && n <= (t.file.len() - t.start) / (if t.narrow { 2 } else { 4 })
 }
 
 // Whether the tensor has one value for each value of its shape, in one
@@ -269,7 +269,7 @@ function (t: Tensor) is_full(): bool {
   if t.file.len() > 0 {
     return t.has_file(n);
   }
-  return t.data.len() == n && t.half.len() == 0 || t.data.len() == 0 && t.half.len() / 2 == n && t.half.len() % 2 == 0;
+  t.data.len() == n && t.half.len() == 0 || t.data.len() == 0 && t.half.len() / 2 == n && t.half.len() % 2 == 0
 }
 
 // The number of values that the shape of the tensor needs. -1 for a
@@ -282,19 +282,19 @@ pub function (t: Tensor) count(): i32 {
     }
     n *= extent;
   }
-  return n;
+  n
 }
 
 // Whether the tensor has two extents, `rows` and `cols`, and the values
 // for them.
 pub function (t: Tensor) is_matrix(rows: i32, cols: i32): bool {
-  return t.shape.len() == 2 && t.shape[0] == rows && t.shape[1] == cols && t.is_full();
+  t.shape.len() == 2 && t.shape[0] == rows && t.shape[1] == cols && t.is_full()
 }
 
 // Whether the tensor has one extent, `count`, and the values for it in
 // `data`.
 pub function (t: Tensor) is_vector(count: i32): bool {
-  return t.shape.len() == 1 && t.shape[0] == count && t.data.len() == count;
+  t.shape.len() == 1 && t.shape[0] == count && t.data.len() == count
 }
 
 // A shape that a function cannot use. The string has the name of the
@@ -310,7 +310,7 @@ pub function (e: Error) message(): string {
 }
 
 pub function (e: Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for Error {}
@@ -347,7 +347,7 @@ pub function dot(a: [f32], at_a: i32, b: [f32], at_b: i32, count: i32): f32 {
     sum += a[at_a + i] * b[at_b + i];
     i += 1;
   }
-  return sum;
+  sum
 }
 
 // For each of the `heads` heads of the row `q`, the sum of the products
@@ -358,7 +358,7 @@ pub function dot(a: [f32], at_a: i32, b: [f32], at_b: i32, count: i32): f32 {
 // `q`. The work runs in a kernel of the runtime, on more than one processor
 // when it is large. A wrong shape stops the program.
 pub function head_dots(q: [f32], k: [f32], heads: i32, span: i32, count: i32): f32[] {
-  return __attend_dots(q, k, heads, span, count);
+  __attend_dots(q, k, heads, span, count)
 }
 
 // For each of the `heads` heads, the sum of the values of its head of `v`,
@@ -367,7 +367,7 @@ pub function head_dots(q: [f32], k: [f32], heads: i32, span: i32, count: i32): f
 // a value. The result has `dim` numbers for each head. A wrong shape stops
 // the program.
 pub function head_sums(weights: [f32], v: [f32], heads: i32, span: i32, dim: i32): f32[] {
-  return __attend_sums(weights, v, heads, span, dim);
+  __attend_sums(weights, v, heads, span, dim)
 }
 
 // The rows of queries that `attend` gives to the kernels together. The
@@ -395,7 +395,7 @@ pub function attend(q: [f32], heads: i32, dim: i32, k: [f32], v: [f32], span: i3
     out = by_row(out, first * wide, sums, some, heads, dim);
     first += some;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // `attend` for `rows` rows together. The kernels read the queries of one
@@ -417,7 +417,7 @@ function attend_some(q: [f32], rows: i32, heads: i32, dim: i32, k: [f32], v: [f3
       scores = scores.with(ask * most + i, 0.0f32);
     }
   }
-  return Ok(head_sums(scores, v, heads * rows, span, dim));
+  Ok(head_sums(scores, v, heads * rows, span, dim))
 }
 
 // `to` with `rows` rows from the index `at`, where a row has its heads in
@@ -432,7 +432,7 @@ function by_row(own to: f32[], at: i32, x: [f32], rows: i32, heads: i32, dim: i3
       }
     }
   }
-  return to;
+  to
 }
 
 // `to` with the `rows` rows `x` of keys or of values, as `attend` reads
@@ -449,7 +449,7 @@ pub function by_head(own to: f32[], base: i32, span: i32, first: i32, x: [f32], 
       }
     }
   }
-  return to;
+  to
 }
 
 // The sums of `dot` for 4 runs of `a` with the same `count` values of
@@ -497,7 +497,7 @@ pub function dot4(a: [f32], at_a: i32, step: i32, b: [f32], at_b: i32, count: i3
     ss += a[at_s + i] * v;
     i += 1;
   }
-  return (sp, sq, sr, ss);
+  (sp, sq, sr, ss)
 }
 
 // The values of `x` in one block of rows of `linear_full`.
@@ -510,7 +510,7 @@ function four_rows(x: [f32], row: i32, w: Tensor, o: i32): (f32, f32, f32, f32) 
   if w.file.len() > 0 {
     return dot4_file(x, row * ins, ins, w.file.as_bytes(), w.start + 4 * o * ins, ins);
   }
-  return dot4(x, row * ins, ins, w.data, o * ins, ins);
+  dot4(x, row * ins, ins, w.data, o * ins, ins)
 }
 
 // The sums of the row `row` of `x` with 4 rows of the matrix `w` from the
@@ -520,7 +520,7 @@ function four_outs(x: [f32], row: i32, w: Tensor, o: i32): (f32, f32, f32, f32) 
   if w.file.len() > 0 {
     return dot4_of_file(w.file.as_bytes(), w.start + 4 * o * ins, 4 * ins, x, row * ins, ins);
   }
-  return dot4(w.data, o * ins, ins, x, row * ins, ins);
+  dot4(w.data, o * ins, ins, x, row * ins, ins)
 }
 
 // `rows` rows of `x` through the f32 values of the matrix `w`, which are
@@ -580,7 +580,7 @@ function linear_full(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // `dot4` with the `count` values of `b` as F32 bytes from the byte `at_b`.
@@ -626,7 +626,7 @@ function dot4_file(a: [f32], at_a: i32, step: i32, b: [u8], at_b: i32, count: i3
     ss += a[at_s + i] * v;
     i += 1;
   }
-  return (sp, sq, sr, ss);
+  (sp, sq, sr, ss)
 }
 
 // `dot4_file` for 2 rows of the matrix at the same time: the sums of 4
@@ -714,7 +714,7 @@ function dot8_file(a: [f32], at_a: i32, step: i32, b: [u8], at_b: i32, wide: i32
     t13 += a[a3 + i] * u1;
     i += 1;
   }
-  return (t00, t01, t02, t03, t10, t11, t12, t13);
+  (t00, t01, t02, t03, t10, t11, t12, t13)
 }
 
 // `out` with the sums of 4 rows of `x` from the row `at` with the rows
@@ -724,7 +724,7 @@ function with_pair(own out: f32[], x: [f32], at: i32, w: Tensor, o: i32): f32[] 
   let outs = w.shape[0];
   let ins = w.shape[1];
   let (a, b, c, d, e, f, g, h) = dot8_file(x, at * ins, ins, w.file.as_bytes(), w.start + 4 * o * ins, 4 * ins, ins);
-  return out.with(at * outs + o, a).with((at + 1) * outs + o, b).with((at + 2) * outs + o, c).with((at + 3) * outs + o, d).with(at * outs + o + 1, e).with((at + 1) * outs + o + 1, f).with((at + 2) * outs + o + 1, g).with((at + 3) * outs + o + 1, h);
+  out.with(at * outs + o, a).with((at + 1) * outs + o, b).with((at + 2) * outs + o, c).with((at + 3) * outs + o, d).with(at * outs + o + 1, e).with((at + 1) * outs + o + 1, f).with((at + 2) * outs + o + 1, g).with((at + 3) * outs + o + 1, h)
 }
 
 // `out` with the sums of 4 rows of `x` from the row `at` with the row `o`
@@ -732,7 +732,7 @@ function with_pair(own out: f32[], x: [f32], at: i32, w: Tensor, o: i32): f32[] 
 function with_four(own out: f32[], x: [f32], at: i32, w: Tensor, o: i32): f32[] {
   let outs = w.shape[0];
   let (a, b, c, d) = four_rows(x, at, w, o);
-  return out.with(at * outs + o, a).with((at + 1) * outs + o, b).with((at + 2) * outs + o, c).with((at + 3) * outs + o, d);
+  out.with(at * outs + o, a).with((at + 1) * outs + o, b).with((at + 2) * outs + o, c).with((at + 3) * outs + o, d)
 }
 
 // `dot4` with the 4 runs of `a` as F32 bytes: the runs start at the byte
@@ -779,7 +779,7 @@ function dot4_of_file(a: [u8], at_a: i32, step: i32, b: [f32], at_b: i32, count:
     ss += wide_at(a, at_s + 4 * i) * v;
     i += 1;
   }
-  return (sp, sq, sr, ss);
+  (sp, sq, sr, ss)
 }
 
 // `rows` rows of `x` through the BF16 values of the matrix `w`.
@@ -789,7 +789,7 @@ function linear_half(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   if rows == 0 || outs == 0 {
     return [];
   }
-  return plus_bias(__bf16_rows(x[0:rows * ins], w.half[0:2 * outs * ins], rows, outs), rows, outs, bias);
+  plus_bias(__bf16_rows(x[0:rows * ins], w.half[0:2 * outs * ins], rows, outs), rows, outs, bias)
 }
 ```
 
@@ -817,7 +817,7 @@ function most_of(x: [f32], blocks: i32): f32[] {
     let high = __u32x4_lane(most, 2).max(__u32x4_lane(most, 3));
     out = out.with(b, f32_from_bits(low.max(high) as i32));
   }
-  return out;
+  out
 }
 
 // The largest absolute value of the values `x` that are numbers.
@@ -828,7 +828,7 @@ function most_number(x: [f32]): f32 {
       most = v.abs();
     }
   }
-  return most;
+  most
 }
 
 // `v` times `inv` as the nearest whole number, in the low 8 bits of each
@@ -844,7 +844,7 @@ function steps_of(v: f32x4, inv: f32x4, half: f32x4, whole: f32x4): u32x4 {
   // large when it is more than t.
   let up = t + whole;
   let over = __u32x4_shr(__f32x4_to_bits(t - (up - whole)), 31);
-  return __u32x4_and(__u32x4_xor(__f32x4_to_bits(up) - over, sign) - sign, __u32x4_splat(255u32));
+  __u32x4_and(__u32x4_xor(__f32x4_to_bits(up) - over, sign) - sign, __u32x4_splat(255u32))
 }
 
 // `q` with one signed byte for each value of `x` from the index `to`: the
@@ -859,7 +859,7 @@ function with_steps(own q: u8[], to: i32, x: [f32], d: f32): u8[] {
     let n = if r < 0.0f32 { -most } else { most };
     q = q.with(to + i, (n & 255) as u8);
   }
-  return q;
+  q
 }
 
 // `q` with the signed bytes of `inverse.len()` blocks from the index `to`:
@@ -874,7 +874,7 @@ function with_lane_steps(own q: u8[], to: i32, x: [f32], inverse: [f32]): u8[] {
     let high = __u32x4_narrow(steps_of(__f32x4_load_view(x, at + 8), by, half, whole), steps_of(__f32x4_load_view(x, at + 12), by, half, whole));
     q = __u8x16_with(q, to + (h >> 1) * PACKED + 2 + 16 * (h & 1), __u16x8_narrow(low, high));
   }
-  return q;
+  q
 }
 
 // `out` with the blocks of `values` from the index `to`. `values` has 32
@@ -906,12 +906,12 @@ pub function with_blocks(own out: u8[], to: i32, values: [f32]): u8[] {
       out = with_steps(out, at + 2, values[b * PACK:b * PACK + PACK], scales[b]);
     }
   }
-  return out;
+  out
 }
 
 // The blocks of `values`, which are a number of blocks.
 function packed(values: [f32]): u8[] {
-  return with_blocks(__alloc_u8(values.len() / PACK * PACKED), 0, values);
+  with_blocks(__alloc_u8(values.len() / PACK * PACKED), 0, values)
 }
 
 // The blocks of `values`: 34 bytes for each 32 values, as `with_blocks`
@@ -920,7 +920,7 @@ pub function blocks_of(values: [f32]): Result[u8[], Error] {
   if values.len() % PACK != 0 {
     return Err(BadShape("blocks_of: the number of values is not a multiple of 32"));
   }
-  return Ok(packed(values));
+  Ok(packed(values))
 }
 
 // `out` plus `bias` in each of its `rows` rows of `outs` values, when the
@@ -940,7 +940,7 @@ function plus_bias(own out: f32[], rows: i32, outs: i32, bias: [f32]): f32[] {
       i += 1;
     }
   }
-  return out;
+  out
 }
 
 // `rows` rows of `x` through the blocks or the small blocks of the matrix
@@ -955,7 +955,7 @@ function linear_blocks(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   if w.nibbles.len() > 0 {
     return plus_bias(__nibble_rows(input, w.nibbles, rows, outs), rows, outs, bias);
   }
-  return plus_bias(__block_rows(input, w.blocks, rows, outs), rows, outs, bias);
+  plus_bias(__block_rows(input, w.blocks, rows, outs), rows, outs, bias)
 }
 
 // `rows` rows of `x` through the F16 values of the matrix `w`.
@@ -965,12 +965,12 @@ function linear_narrow(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   if rows == 0 || outs == 0 {
     return [];
   }
-  return plus_bias(__half_rows(__half_of(x[0:rows * ins]), w.file.as_bytes()[w.start:w.start + 2 * outs * ins], rows, outs), rows, outs, bias);
+  plus_bias(__half_rows(__half_of(x[0:rows * ins]), w.file.as_bytes()[w.start:w.start + 2 * outs * ins], rows, outs), rows, outs, bias)
 }
 
 // Whether `len` values have `rows` rows of `width` values.
 function has_rows(len: i32, rows: i32, width: i32): bool {
-  return rows >= 0 && width > 0 && len / width >= rows;
+  rows >= 0 && width > 0 && len / width >= rows
 }
 
 // `linear` for shapes that agree: the kernel for the form of `w`.
@@ -991,7 +991,7 @@ function linear_of(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
     }
     return linear_full(x, rows, of(w.shape, copy), bias);
   }
-  return if w.half.len() > 0 { linear_half(x, rows, w, bias) } else { linear_full(x, rows, w, bias) };
+  if w.half.len() > 0 { linear_half(x, rows, w, bias) } else { linear_full(x, rows, w, bias) }
 }
 
 // `rows` rows of `x` through the matrix `w`, which has one row for each
@@ -1012,7 +1012,7 @@ pub function linear(x: [f32], rows: i32, w: Tensor, bias: [f32]): Result[f32[], 
   if rows as i64 * (outs as i64) > 2147483647i64 {
     return Err(BadShape("linear: the result has too many values"));
   }
-  return Ok(linear_of(x, rows, w, bias));
+  Ok(linear_of(x, rows, w, bias))
 }
 ```
 
@@ -1028,7 +1028,7 @@ pub function add(own a: f32[], b: [f32]): Result[f32[], Error] {
   for i in 0..a.len() {
     a = a.with(i, a[i] + b[i]);
   }
-  return Ok(a);
+  Ok(a)
 }
 
 // Turns each pair of each head of the `rows` rows `x` by an angle (rotary
@@ -1048,7 +1048,7 @@ pub function turned(own x: f32[], rows: i32, heads: i32, dim: i32, turns: [f32])
       }
     }
   }
-  return x;
+  x
 }
 ```
 
@@ -1084,7 +1084,7 @@ function moments(x: [f32], from: i32, width: i32, eps: f32): (f32, f32) {
     spread += d * d;
     i += 1;
   }
-  return (mean, 1.0f32 / (spread / (width as f32) + eps).sqrt());
+  (mean, 1.0f32 / (spread / (width as f32) + eps).sqrt())
 }
 
 // Each row of `width` values of `x` gets a mean of 0 and a variance of 1.
@@ -1114,7 +1114,7 @@ pub function layer_norm(x: [f32], width: i32, gain: [f32], bias: [f32], eps: f32
       i += 1;
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // Each row of `width` values of `x` is divided by the root of the mean of
@@ -1135,7 +1135,7 @@ pub function rms_norm(x: [f32], width: i32, gain: [f32], eps: f32): Result[f32[]
       out = out.append(x[from + i] * scale * gain[i]);
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 ```
 
@@ -1159,7 +1159,7 @@ function exp_lanes(x: f32x4): f32x4 {
   e = __f32x4_mul_add(e, r, one);
   e = __f32x4_mul_add(e, r, one);
   // The low bits of 12582912 + k are k, and `k << 23` is the exponent.
-  return e * __f32x4_from_bits(__u32x4_shl(__f32x4_to_bits(n + __f32x4_splat(12583039.0f32)), 23));
+  e * __f32x4_from_bits(__u32x4_shl(__f32x4_to_bits(n + __f32x4_splat(12583039.0f32)), 23))
 }
 
 // `x` with the `count` values from the index `from` changed to their
@@ -1207,7 +1207,7 @@ pub function softmax(own x: f32[], from: i32, count: i32): Result[f32[], Error] 
     x = x.with(i, x[i] / total);
     i += 1;
   }
-  return Ok(x);
+  Ok(x)
 }
 
 // The index of the largest value of `x`. None for no values.
@@ -1221,7 +1221,7 @@ pub function argmax(x: [f32]): Option[i32] {
       at = i;
     }
   }
-  return Some(at);
+  Some(at)
 }
 ```
 
@@ -1232,14 +1232,14 @@ pub function argmax(x: [f32]): Option[i32] {
 // Each lane of `x` times the logistic function of the lane.
 @inline
 function silu_lanes(x: f32x4): f32x4 {
-  return x / (exp_lanes(__f32x4_splat(0.0f32) - x) + __f32x4_splat(1.0f32));
+  x / (exp_lanes(__f32x4_splat(0.0f32) - x) + __f32x4_splat(1.0f32))
 }
 
 @inline
 function gelu_tanh_lanes(x: f32x4): f32x4 {
   let cube = x * x * x;
   let u = __f32x4_mul_add(cube, __f32x4_splat(0.044715f32), x) * __f32x4_splat(1.5957691216f32);
-  return x / (exp_lanes(__f32x4_splat(0.0f32) - u) + __f32x4_splat(1.0f32));
+  x / (exp_lanes(__f32x4_splat(0.0f32) - u) + __f32x4_splat(1.0f32))
 }
 
 // Each value of `x` times its logistic function. The relative error of a
@@ -1255,7 +1255,7 @@ pub function silus(x: [f32]): f32[] {
     out = out.with(i, __f32x4_lane(silu_lanes(__f32x4_splat(x[i])), 0));
     i += 1;
   }
-  return out;
+  out
 }
 
 // The approximation of `gelu` that some models have in the place of the
@@ -1273,7 +1273,7 @@ pub function gelu_tanhs(x: [f32]): f32[] {
     out = out.with(i, __f32x4_lane(gelu_tanh_lanes(__f32x4_splat(x[i])), 0));
     i += 1;
   }
-  return out;
+  out
 }
 
 // The complement of the error function. Its relative error is less than
@@ -1286,7 +1286,7 @@ function erfc(x: f64): f64 {
   if x >= 0.0 {
     return got;
   }
-  return 2.0 - got;
+  2.0 - got
 }
 
 // The smallest f32 above 0 that is not subnormal.
@@ -1301,7 +1301,7 @@ pub function gelu(x: f32): f32 {
   if got.abs() < SMALLEST {
     return 0.0f32;
   }
-  return got as f32;
+  got as f32
 }
 
 // `gelu` of each lane of `x`, with the error of `gelus`. A lane below -6
@@ -1326,7 +1326,7 @@ function gelu_lanes(x: f32x4): f32x4 {
   let tail = __f32x4_splat(0.5f32) * t * exp_lanes(p - z * z);
   let got = x * __f32x4_select(tail, one - tail, __f32x4_lt(x, zero));
   got = __f32x4_select(zero, got, __f32x4_lt(__f32x4_abs(got), __f32x4_splat(1.1754944e-38f32)));
-  return __f32x4_select(zero, got, __f32x4_lt(x, __f32x4_splat(-6.0f32)));
+  __f32x4_select(zero, got, __f32x4_lt(x, __f32x4_splat(-6.0f32)))
 }
 
 // `gelu` of each value of `x`. The error of a result is less than 3e-7
@@ -1343,6 +1343,6 @@ pub function gelus(x: [f32]): f32[] {
     out = out.with(i, __f32x4_lane(gelu_lanes(__f32x4_splat(x[i])), 0));
     i += 1;
   }
-  return out;
+  out
 }
 ```

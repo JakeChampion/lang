@@ -3,5 +3,5 @@ function __fern_tcp_accept_with(fd: i32, nonblocking: bool): i32 {
   if nonblocking {
     flags = 526336;
   }
-  return __syscall4(288, fd as i64, 0, 0, flags) as i32;
+  __syscall4(288, fd as i64, 0, 0, flags) as i32
 }

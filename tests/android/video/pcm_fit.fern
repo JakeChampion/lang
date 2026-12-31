@@ -9,7 +9,7 @@ pub const NO_MATCH: i32 = 2147483647;
 pub struct Fit { lag: i32, peak: i32, rms_milli: i64 }
 
 function difference(a: i32, b: i32): i32 {
-  return if a > b { a - b } else { b - a };
+  if a > b { a - b } else { b - a }
 }
 
 // The peak difference when decoded frame `span.start + lag` holds the first
@@ -32,7 +32,7 @@ function peak_at(decoded: [i32], reference: [i32], plan: presentation.Plan, chan
       }
     }
   }
-  return peak;
+  peak
 }
 
 function rms_milli(decoded: [i32], reference: [i32], plan: presentation.Plan, channels: i32, lag: i32): i64 {
@@ -49,7 +49,7 @@ function rms_milli(decoded: [i32], reference: [i32], plan: presentation.Plan, ch
   if count == 0i64 {
     return 0i64;
   }
-  return ((squares as f64 / (count as f64)).sqrt() * 1000.0).round() as i64;
+  ((squares as f64 / (count as f64)).sqrt() * 1000.0).round() as i64
 }
 
 // Map the presentation spans onto the decoded PCM, then find the lag in
@@ -69,5 +69,5 @@ pub function fit(decoded: [i32], reference: [i32], plan: presentation.Plan, chan
   if best == NO_MATCH {
     return Err(frame.Truncated);
   }
-  return Ok(Fit { lag: lag, peak: best, rms_milli: rms_milli(decoded, reference, plan, channels, lag) });
+  Ok(Fit { lag: lag, peak: best, rms_milli: rms_milli(decoded, reference, plan, channels, lag) })
 }

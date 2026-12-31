@@ -12,7 +12,7 @@ pub function be(input: [u8], at: i32, bytes: i32): u64 {
   for i in 0..bytes {
     value = value << 8 | input[at + i] as u64;
   }
-  return value;
+  value
 }
 
 pub function le(input: [u8], at: i32, bytes: i32): u64 {
@@ -20,21 +20,21 @@ pub function le(input: [u8], at: i32, bytes: i32): u64 {
   for i in 0..bytes {
     value |= input[at + i] as u64 << (i * 8) as u64;
   }
-  return value;
+  value
 }
 
 pub function put_be(own out: u8[], value: u64, bytes: i32): u8[] {
   for i in 0..bytes {
     out = out.append((value >> ((bytes - 1 - i) * 8) as u64) as u8);
   }
-  return out;
+  out
 }
 
 pub function put_le(own out: u8[], value: u64, bytes: i32): u8[] {
   for i in 0..bytes {
     out = out.append((value >> (i * 8) as u64) as u8);
   }
-  return out;
+  out
 }
 
 pub function tag(input: [u8], at: i32, text: string): bool {
@@ -46,6 +46,6 @@ pub function tag(input: [u8], at: i32, text: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 ```

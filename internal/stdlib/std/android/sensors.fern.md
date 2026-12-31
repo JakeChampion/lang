@@ -125,7 +125,7 @@ function value_count(kind: i32): i32 {
   if kind == ROTATION_VECTOR {
     return 5;
   }
-  return 3;
+  3
 }
 
 function manager_of(ctx: usize): usize {
@@ -206,7 +206,7 @@ pub function event(s: Sensors, e: android.Event): Reading[] {
       return drained(s);
     }
   }
-  return [];
+  []
 }
 
 function drained(s: Sensors): Reading[] {
@@ -225,7 +225,7 @@ function drained(s: Sensors): Reading[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // Turns the sensors of `s` off and frees its queue.

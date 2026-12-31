@@ -48,7 +48,7 @@ function check(key: string, iv: string, aad: string, msg: string, sealed: string
       }
     }
   }
-  return "";
+  ""
 }
 
 function test_group_1(): test.TestOutcome {
@@ -321,7 +321,7 @@ function test_group_1(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_2(): test.TestOutcome {
@@ -338,7 +338,7 @@ function test_group_2(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_3(): test.TestOutcome {
@@ -423,7 +423,7 @@ function test_group_3(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_4(): test.TestOutcome {
@@ -692,7 +692,7 @@ function test_group_4(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_5(): test.TestOutcome {
@@ -773,7 +773,7 @@ function test_group_5(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_6(): test.TestOutcome {
@@ -1034,7 +1034,7 @@ function test_group_6(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_7(): test.TestOutcome {
@@ -1115,7 +1115,7 @@ function test_group_7(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_8(): test.TestOutcome {
@@ -1124,7 +1124,7 @@ function test_group_8(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_9(): test.TestOutcome {
@@ -1133,7 +1133,7 @@ function test_group_9(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_10(): test.TestOutcome {
@@ -1142,7 +1142,7 @@ function test_group_10(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_11(): test.TestOutcome {
@@ -1151,7 +1151,7 @@ function test_group_11(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_12(): test.TestOutcome {
@@ -1160,7 +1160,7 @@ function test_group_12(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_13(): test.TestOutcome {
@@ -1169,7 +1169,7 @@ function test_group_13(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_14(): test.TestOutcome {
@@ -1178,7 +1178,7 @@ function test_group_14(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_15(): test.TestOutcome {
@@ -1187,7 +1187,7 @@ function test_group_15(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_16(): test.TestOutcome {
@@ -1196,7 +1196,7 @@ function test_group_16(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_17(): test.TestOutcome {
@@ -1205,7 +1205,7 @@ function test_group_17(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_18(): test.TestOutcome {
@@ -1214,7 +1214,7 @@ function test_group_18(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_19(): test.TestOutcome {
@@ -1223,7 +1223,7 @@ function test_group_19(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_20(): test.TestOutcome {
@@ -1232,7 +1232,7 @@ function test_group_20(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_21(): test.TestOutcome {
@@ -1241,7 +1241,7 @@ function test_group_21(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_22(): test.TestOutcome {
@@ -1250,7 +1250,7 @@ function test_group_22(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_23(): test.TestOutcome {
@@ -1259,7 +1259,7 @@ function test_group_23(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_24(): test.TestOutcome {
@@ -1268,7 +1268,7 @@ function test_group_24(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_25(): test.TestOutcome {
@@ -1277,7 +1277,7 @@ function test_group_25(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_26(): test.TestOutcome {
@@ -1290,7 +1290,7 @@ function test_group_26(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_27(): test.TestOutcome {
@@ -1303,7 +1303,7 @@ function test_group_27(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_28(): test.TestOutcome {
@@ -1316,7 +1316,7 @@ function test_group_28(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_29(): test.TestOutcome {
@@ -1329,7 +1329,7 @@ function test_group_29(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_30(): test.TestOutcome {
@@ -1342,7 +1342,7 @@ function test_group_30(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_31(): test.TestOutcome {
@@ -1355,7 +1355,7 @@ function test_group_31(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_32(): test.TestOutcome {
@@ -1368,7 +1368,7 @@ function test_group_32(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_33(): test.TestOutcome {
@@ -1381,7 +1381,7 @@ function test_group_33(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_34(): test.TestOutcome {
@@ -1394,7 +1394,7 @@ function test_group_34(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_35(): test.TestOutcome {
@@ -1407,7 +1407,7 @@ function test_group_35(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_36(): test.TestOutcome {
@@ -1420,7 +1420,7 @@ function test_group_36(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_37(): test.TestOutcome {
@@ -1433,7 +1433,7 @@ function test_group_37(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_38(): test.TestOutcome {
@@ -1446,7 +1446,7 @@ function test_group_38(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_39(): test.TestOutcome {
@@ -1459,7 +1459,7 @@ function test_group_39(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_40(): test.TestOutcome {
@@ -1472,7 +1472,7 @@ function test_group_40(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_41(): test.TestOutcome {
@@ -1485,7 +1485,7 @@ function test_group_41(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_42(): test.TestOutcome {
@@ -1498,7 +1498,7 @@ function test_group_42(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_43(): test.TestOutcome {
@@ -1511,7 +1511,7 @@ function test_group_43(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_44(): test.TestOutcome {
@@ -1524,7 +1524,7 @@ function test_group_44(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_group_45(): test.TestOutcome {
@@ -1537,7 +1537,7 @@ function test_group_45(): test.TestOutcome {
   if r != "" {
     return test.fail(r);
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -1587,5 +1587,5 @@ function main(): i32 {
   r = r.it("keySize 128 ivSize 0 tagSize 128 (refused)", test_group_43);
   r = r.it("keySize 192 ivSize 0 tagSize 128 (refused)", test_group_44);
   r = r.it("keySize 256 ivSize 0 tagSize 128 (refused)", test_group_45);
-  return r.finish();
+  r.finish()
 }

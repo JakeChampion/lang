@@ -19,19 +19,19 @@ pub function decimal(v: i64, places: i32): string {
   }
   let size = if v < 0 { -v } else { v };
   let text = (size / unit).to_string() + "." + (size % unit).to_string().pad_start(places, '0');
-  return if v < 0 { "-" + text } else { text };
+  if v < 0 { "-" + text } else { text }
 }
 
 function cell(v: Option[i64], places: i32): string {
   let Some(n) = v else {
     return "";
   };
-  return if places == 0 { n.to_string() } else { decimal(n, places) };
+  if places == 0 { n.to_string() } else { decimal(n, places) }
 }
 
 function record(l: session.Log, i: i32): string {
   let elapsed = l.time[i] as i64;
-  return csv.join([
+  csv.join([
     time.timestamp_from_unix((l.start + elapsed).div_floor(1000)).format_rfc3339(),
     decimal(elapsed, 3),
     cell(l.value(session.HeartRate, i), 0),
@@ -39,7 +39,7 @@ function record(l: session.Log, i: i32): string {
     cell(l.value(session.Speed, i), 3),
     cell(l.value(session.Distance, i), 2),
     cell(l.value(session.Temperature, i), 2),
-  ]);
+  ])
 }
 
 // The text of the file. Each line ends with a carriage return and a line
@@ -49,5 +49,5 @@ pub function encode(l: session.Log): string {
   for i in 0..l.len() {
     lines = lines.append(record(l, i));
   }
-  return lines.join("\r\n") + "\r\n";
+  lines.join("\r\n") + "\r\n"
 }

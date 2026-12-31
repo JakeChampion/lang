@@ -4,11 +4,11 @@ import "std/i64";
 
 function signed(input: [u8], at: i32): i32 {
   let bits = input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64;
-  return (if bits >= 2147483648i64 { bits - 4294967296i64 } else { bits }) as i32;
+  (if bits >= 2147483648i64 { bits - 4294967296i64 } else { bits }) as i32
 }
 
 function error_name(error: envelope.IccError): string {
-  return match error { envelope.IccError.Limit => "Limit", envelope.IccError.Truncated => "Truncated", envelope.IccError.Signature => "Signature", envelope.IccError.Version => "Version", envelope.IccError.DeviceClass => "DeviceClass", envelope.IccError.ColorSpace => "ColorSpace", envelope.IccError.Pcs => "Pcs", envelope.IccError.Header => "Header", envelope.IccError.Directory => "Directory", envelope.IccError.Duplicate => "Duplicate", envelope.IccError.Overlap => "Overlap", envelope.IccError.Layout => "Layout", envelope.IccError.Cancelled => "Cancelled" };
+  match error { envelope.IccError.Limit => "Limit", envelope.IccError.Truncated => "Truncated", envelope.IccError.Signature => "Signature", envelope.IccError.Version => "Version", envelope.IccError.DeviceClass => "DeviceClass", envelope.IccError.ColorSpace => "ColorSpace", envelope.IccError.Pcs => "Pcs", envelope.IccError.Header => "Header", envelope.IccError.Directory => "Directory", envelope.IccError.Duplicate => "Duplicate", envelope.IccError.Overlap => "Overlap", envelope.IccError.Layout => "Layout", envelope.IccError.Cancelled => "Cancelled" }
 }
 
 function emit(path: string): i32 {
@@ -25,7 +25,7 @@ function emit(path: string): i32 {
   let polls = cell_new(0);
   let result = envelope.inspect(input[16:], envelope.IccLimits { max_bytes: signed(input, 4), max_tags: signed(input, 8) }, (): bool => {
     polls.set(polls.get() + 1);
-    return stop != 0 && polls.get() == stop;
+    stop != 0 && polls.get() == stop
   });
   match result {
     Err(error) => {
@@ -48,7 +48,7 @@ function emit(path: string): i32 {
       print(text);
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -62,5 +62,5 @@ function main(): i32 {
       return result;
     }
   }
-  return 0;
+  0
 }

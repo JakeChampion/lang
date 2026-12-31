@@ -198,33 +198,33 @@ function modules_of(rows: string[]): bool[] {
       out = out.append(b == 49 as u8);
     }
   }
-  return out;
+  out
 }
 
 function mode_name(m: qr.Mode): string {
-  return match m {
+  match m {
     qr.Numeric => "N",
     qr.Alphanumeric => "A",
     qr.Byte => "B",
     qr.Kanji => "K",
-  };
+  }
 }
 
 function level_name(e: qr.Ecc): string {
-  return match e {
+  match e {
     qr.Low => "L",
     qr.Medium => "M",
     qr.Quartile => "Q",
     qr.High => "H",
-  };
+  }
 }
 
 function fnc1_name(f: qr.Fnc1): string {
-  return match f {
+  match f {
     qr.Off => "",
     qr.Gs1 => " gs1",
     qr.Application(n) => f" application {n}",
-  };
+  }
 }
 
 // The mode, the ECI assignment and the bytes of each segment, then the
@@ -238,21 +238,21 @@ function message_text(m: qr.Message): string {
     Some(a) => f" append {a.index}/{a.total}/{a.parity}",
     None => "",
   };
-  return parts.join(" ") + fnc1_name(m.fnc1) + append;
+  parts.join(" ") + fnc1_name(m.fnc1) + append
 }
 
 // The version, the level, the mask and the message of a reading, or the
 // text of the error.
 function reading_text(r: Result[qr.Reading, qr.QrError]): string {
-  return match r {
+  match r {
     Ok(got) => f"{got.version}" + level_name(got.ecc) + f" mask {got.mask} fixed {got.corrected} mirrored {got.mirrored}: " + message_text(got.message),
     Err(e) => e.message(),
-  };
+  }
 }
 
 // The message of the text of a reading.
 function body(reading: string): string {
-  return reading.after(": ").unwrap_or(reading);
+  reading.after(": ").unwrap_or(reading)
 }
 
 function read_rows(rows: string[]): string {
@@ -261,7 +261,7 @@ function read_rows(rows: string[]): string {
   while size * size < modules.len() {
     size += 4;
   }
-  return reading_text(qr.decode(size, modules));
+  reading_text(qr.decode(size, modules))
 }
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -270,11 +270,11 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_reference_symbols(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(read_rows(NUMERIC), "1M mask 3 fixed 0 mirrored false: N:-1:3031323334353637"),
     test.assert_eq(read_rows(MIXED), "2Q mask 7 fixed 0 mirrored false: A:-1:4645524e2d B:-1:6c616e6720ff N:-1:3230383835"),
     test.assert_eq(read_rows(KANJI), "1L mask 0 fixed 0 mirrored false: K:-1:935fe4aa"),
@@ -282,7 +282,7 @@ function test_reference_symbols(): test.TestOutcome {
     test.assert_eq(read_rows(APPEND), "2M mask 3 fixed 0 mirrored false: A:-1:535455565758595a30313233343536373839 append 1/2/26"),
     // This module does not read Hanzi mode.
     test.assert_eq(read_rows(HANZI), "qr: the data of the symbol is not valid"),
-  ]);
+  ])
 }
 
 function test_bad_streams(): test.TestOutcome {
@@ -293,7 +293,7 @@ function test_bad_streams(): test.TestOutcome {
       return test.fail(name + ": " + got);
     }
   }
-  return test.assert_eq(BAD_STREAMS.len(), 10);
+  test.assert_eq(BAD_STREAMS.len(), 10)
 }
 
 // `n` bytes that are different for each `seed`.
@@ -304,16 +304,16 @@ function sample(seed: i32, n: i32): u8[] {
     x = x * 1103515 + 12345 & 0x7fffffff;
     out = out.with(i, (x >> 16 & 255) as u8);
   }
-  return out;
+  out
 }
 
 function level(k: i32): qr.Ecc {
-  return match k {
+  match k {
     0 => qr.Low,
     1 => qr.Medium,
     2 => qr.Quartile,
     _ => qr.High,
-  };
+  }
 }
 
 // Each version holds a full symbol of bytes, at a level and with a mask
@@ -331,7 +331,7 @@ function test_each_version(): test.TestOutcome {
       return test.fail(f"version {v}: " + got.before(": ").unwrap_or(got));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function ascii(text: string): u8[] {
@@ -339,14 +339,14 @@ function ascii(text: string): u8[] {
   for b in text.as_bytes() {
     out = out.append(b);
   }
-  return out;
+  out
 }
 
 function round_trip(m: qr.Message, level: qr.Ecc): string {
   let Ok(c) = qr.encode_message(m, level, 1, 40, -1) else {
     return "no symbol";
   };
-  return reading_text(c.read());
+  reading_text(c.read())
 }
 
 function test_modes(): test.TestOutcome {
@@ -386,14 +386,14 @@ function test_modes(): test.TestOutcome {
     lengths = lengths.append(qr.Segment { mode: qr.Byte, eci: n, bytes: [] });
   }
   let designators = round_trip(qr.plain(lengths), qr.Low);
-  return all_of([
+  all_of([
     test.assert_eq(body(got), want),
     test.assert_eq(got.starts_with("3M mask ") || got.starts_with("4M mask "), true),
     test.assert_eq(body(empty), ""),
     test.assert_eq(body(top), "N:-1:393939 N:-1:3939 N:-1:39 A:-1:3a3a A:-1:3a N:-1:"),
     test.assert_eq(body(designators), "B:0: B:127: B:128: B:16383: B:16384: B:999999:"),
     test.assert_eq(hex.encode(m.bytes()).starts_with("30313233343536373839303132415a"), true),
-  ]);
+  ])
 }
 
 // The version that holds `n` characters of `mode` at level L, or 0. It is
@@ -409,7 +409,7 @@ function version_for(mode: qr.Mode, unit: u8[], n: i32): i32 {
   let Ok(got) = c.read() else {
     return -1;
   };
-  return if hex.encode(got.message.bytes()) == hex.encode(bytes) { c.version } else { -1 };
+  if hex.encode(got.message.bytes()) == hex.encode(bytes) { c.version } else { -1 }
 }
 
 // The capacities of table 7 of ISO/IEC 18004 for versions 1 and 40 at
@@ -432,7 +432,7 @@ function test_mode_capacity(): test.TestOutcome {
     version_for(qr.Kanji, kanji, 1817),
     version_for(qr.Kanji, kanji, 1818),
   ];
-  return test.assert_eq(got.map((v: i32) => v.to_string()).join(" "), "1 2 1 2 1 2 40 0 40 0 40 0");
+  test.assert_eq(got.map((v: i32) => v.to_string()).join(" "), "1 2 1 2 1 2 40 0 40 0 40 0")
 }
 
 // In an FNC1 mode, alphanumeric mode writes % as %% and GS as %.
@@ -442,12 +442,12 @@ function test_fnc1_and_append(): test.TestOutcome {
   let app = round_trip(qr.Message { segments: data, fnc1: qr.Application(165), append: Some(qr.Append { index: 15, total: 16, parity: 255 }) }, qr.Low);
   let off = round_trip(qr.plain([qr.segment(qr.Alphanumeric, [37u8, 37u8])]), qr.Low);
   let first = round_trip(qr.Message { segments: [], fnc1: qr.Off, append: Some(qr.Append { index: 0, total: 1, parity: 0 }) }, qr.Low);
-  return all_of([
+  all_of([
     test.assert_eq(body(gs1), "A:-1:3031251d4125 B:-1:251d gs1"),
     test.assert_eq(body(app), "A:-1:3031251d4125 B:-1:251d application 165 append 15/16/255"),
     test.assert_eq(body(off), "A:-1:2525"),
     test.assert_eq(body(first), " append 0/1/0"),
-  ]);
+  ])
 }
 
 // The modules of `c` with the color of each module of `at` changed.
@@ -456,7 +456,7 @@ function flipped(c: qr.Code, at: [(i32, i32)]): bool[] {
   for (x, y) in at {
     out = out.with(y * c.size + x, !out[y * c.size + x]);
   }
-  return out;
+  out
 }
 
 // Version 1 at level H has one block with 17 error correction codewords,
@@ -484,14 +484,14 @@ function test_correction(): test.TestOutcome {
   let Ok(many) = qr.decode(d.size, flipped(d, spots)) else {
     return test.fail("nine modules of version 5 at level Q");
   };
-  return all_of([
+  all_of([
     test.assert_eq(eight, "1H mask 2 fixed 8 mirrored false: B:-1:6665726e21"),
     test.assert_eq(nine, "qr: the symbol has more errors than its level corrects"),
     test.assert_eq(read_rows([OVER_THE_LIMIT[0]]), nine),
     test.assert_eq(read_rows([OVER_THE_LIMIT[1]]), nine),
     test.assert_eq(hex.encode(many.message.bytes()), hex.encode(sample(5, 60))),
     test.assert_eq(many.corrected >= 1 && many.corrected <= 9, true),
-  ]);
+  ])
 }
 
 // A symbol with many errors does not read as a different message. The
@@ -514,7 +514,7 @@ function test_heavy_damage(): test.TestOutcome {
       return test.fail(f"round {round}: " + got);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // Each copy of the format information corrects three errors. The modules
@@ -536,13 +536,13 @@ function test_format(): test.TestOutcome {
   for k in 0..4 {
     both = both.append(NEAR[k]).append(FAR[k]);
   }
-  return all_of([
+  all_of([
     test.assert_eq(reading_text(qr.decode(c.size, flipped(c, three))), want),
     // One copy with four errors is not readable, and the other copy is.
     test.assert_eq(reading_text(qr.decode(c.size, flipped(c, NEAR))), want),
     test.assert_eq(reading_text(qr.decode(c.size, flipped(c, FAR))), want),
     test.assert_eq(reading_text(qr.decode(c.size, flipped(c, both))), "qr: the format information is not readable"),
-  ]);
+  ])
 }
 
 // The modules of a symbol with their rows and their columns exchanged,
@@ -554,7 +554,7 @@ function mirror(size: i32, m: [bool]): bool[] {
       out = out.with(x * size + y, m[y * size + x]);
     }
   }
-  return out;
+  out
 }
 
 function test_mirror(): test.TestOutcome {
@@ -571,7 +571,7 @@ function test_mirror(): test.TestOutcome {
   for k in 0..144 {
     block = block.append((9 + k % 12, 9 + k / 12));
   }
-  return all_of([
+  all_of([
     test.assert_eq(reading_text(qr.decode(21, mirror(21, modules_of(NUMERIC)))), "1M mask 3 fixed 0 mirrored true: N:-1:3031323334353637"),
     // The format information gives the orientation with two errors.
     test.assert_eq(read([NEAR[0], FAR[1]]), want),
@@ -579,7 +579,7 @@ function test_mirror(): test.TestOutcome {
     test.assert_eq(read(spots), want),
     // The error is the one of the orientation that is certain.
     test.assert_eq(read(block), "qr: the symbol has more errors than its level corrects"),
-  ]);
+  ])
 }
 
 function test_bad_size(): test.TestOutcome {
@@ -592,18 +592,18 @@ function test_bad_size(): test.TestOutcome {
     // A symbol with no dark module has no format information.
     reading_text(qr.decode(21, __alloc_bool(441))),
   ];
-  return test.assert_eq(got.join("|"), "qr: a symbol cannot have a side of 20 modules|qr: a symbol cannot have a side of 22 modules|qr: a symbol cannot have a side of 17 modules|qr: a symbol cannot have a side of 181 modules|qr: a symbol cannot have a side of 21 modules|qr: the format information is not readable");
+  test.assert_eq(got.join("|"), "qr: a symbol cannot have a side of 20 modules|qr: a symbol cannot have a side of 22 modules|qr: a symbol cannot have a side of 17 modules|qr: a symbol cannot have a side of 181 modules|qr: a symbol cannot have a side of 21 modules|qr: the format information is not readable")
 }
 
 function encode_error(m: qr.Message): string {
-  return match qr.encode_message(m, qr.Low, 1, 40, -1) {
+  match qr.encode_message(m, qr.Low, 1, 40, -1) {
     Ok(_) => "a symbol",
     Err(e) => e.message(),
-  };
+  }
 }
 
 function one(mode: qr.Mode, eci: i32, bytes: u8[]): qr.Message {
-  return qr.plain([qr.segment(qr.Byte, []), qr.Segment { mode: mode, eci: eci, bytes: bytes }]);
+  qr.plain([qr.segment(qr.Byte, []), qr.Segment { mode: mode, eci: eci, bytes: bytes }])
 }
 
 function test_messages_that_do_not_encode(): test.TestOutcome {
@@ -646,7 +646,7 @@ function test_messages_that_do_not_encode(): test.TestOutcome {
       return test.assert_eq(h, header);
     }
   }
-  return test.assert_eq(encode_error(one(qr.Kanji, 999999, [0x93u8, 0x40u8])), "a symbol");
+  test.assert_eq(encode_error(one(qr.Kanji, 999999, [0x93u8, 0x40u8])), "a symbol")
 }
 
 function main(): i32 {
@@ -663,5 +663,5 @@ function main(): i32 {
   r = r.it("a data stream that is not valid", test_bad_streams);
   r = r.it("a size that is not a symbol", test_bad_size);
   r = r.it("messages that do not encode", test_messages_that_do_not_encode);
-  return r.finish();
+  r.finish()
 }

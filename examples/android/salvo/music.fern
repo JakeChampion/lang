@@ -13,7 +13,7 @@ pub const BOSS: i32 = 6;
 
 // The song of the stage `stage`.
 pub function of_stage(stage: i32): i32 {
-  return 1 + stage;
+  1 + stage
 }
 
 // A step of a song is a sixteenth note. `lead`, `bass` and `chords` give the
@@ -121,16 +121,16 @@ function song(k: i32): Song {
   if k == 5 {
     return Song { step_ms: 108, lead: LEAD_FIFTH, bass: HAMMER, chords: [17, 17, 17, 17, 13, 13, 15, 24], minor: [1, 1, 1, 1, 0, 0, 0, 0], drums: ANVIL };
   }
-  return Song { step_ms: 88, lead: LEAD_BOSS, bass: GALLOP, chords: [21, 21, 21, 20], minor: [1, 1, 1, 0], drums: MARCH };
+  Song { step_ms: 88, lead: LEAD_BOSS, bass: GALLOP, chords: [21, 21, 21, 20], minor: [1, 1, 1, 0], drums: MARCH }
 }
 
 // The frequency of a note.
 function hertz(note: i32): f64 {
-  return 27.5 * (note as f64 / 12.0).exp2();
+  27.5 * (note as f64 / 12.0).exp2()
 }
 
 function fract(v: f64): f64 {
-  return v - v.floor();
+  v - v.floor()
 }
 
 // A square wave with the part `duty` of it high.
@@ -138,18 +138,18 @@ function square(at: f64, duty: f64): f64 {
   if fract(at) < duty {
     return 1.0;
   }
-  return -1.0;
+  -1.0
 }
 
 function triangle(at: f64): f64 {
-  return 4.0 * (fract(at) - 0.5).abs() - 1.0;
+  4.0 * (fract(at) - 0.5).abs() - 1.0
 }
 
 // The noise of the sample `k`, from -1 to 1.
 function hiss(k: i64): f64 {
   let n = k * 1103515245 + 12345 & 2147483647;
   n = (n ^ n >> 13) * 1664525 + 1013904223 & 2147483647;
-  return (n >> 9 & 2047) as f64 / 1023.5 - 1.0;
+  (n >> 9 & 2047) as f64 / 1023.5 - 1.0
 }
 
 // The step that starts the note of the step `k` of `notes`: the steps with
@@ -159,7 +159,7 @@ function start_of(notes: [i32], k: i32): i32 {
   while at > 0 && notes[at] == HOLD {
     at -= 1;
   }
-  return at;
+  at
 }
 
 // The place of a voice in its song at one time: its note, or REST, and the
@@ -170,7 +170,7 @@ function note_at(notes: [i32], time: f64, step: f64): Note {
   let total = (time / step).floor();
   let k = (total as i64 % (notes.len() as i64)) as i32;
   let start = start_of(notes, k);
-  return Note { note: notes[start], age: time - (total - (k - start) as f64) * step };
+  Note { note: notes[start], age: time - (total - (k - start) as f64) * step }
 }
 
 function lead(s: Song, time: f64, step: f64): f64 {
@@ -183,7 +183,7 @@ function lead(s: Song, time: f64, step: f64): f64 {
   }
   let bend = if n.age > 0.15 { 0.006 * (n.age * 34.0).sin() } else { 0.0 };
   let gain = (n.age * 200.0).min(1.0) * (-n.age * 2.4).exp();
-  return gain * square(hertz(n.note + 12) * n.age + bend, 0.25);
+  gain * square(hertz(n.note + 12) * n.age + bend, 0.25)
 }
 
 function bass(s: Song, time: f64, step: f64, root: i32): f64 {
@@ -191,13 +191,13 @@ function bass(s: Song, time: f64, step: f64, root: i32): f64 {
   if n.note == REST {
     return 0.0;
   }
-  return (n.age * 300.0).min(1.0) * (-n.age * 5.0).exp() * triangle(hertz(root + n.note) * n.age);
+  (n.age * 300.0).min(1.0) * (-n.age * 5.0).exp() * triangle(hertz(root + n.note) * n.age)
 }
 
 // The three notes of a chord, one after the other and very fast.
 function chord(age: f64, k: i32, root: i32, minor: i32): f64 {
   let note = root + 24 + [0, 4 - minor, 7, 12][k % 4];
-  return (age * 300.0).min(1.0) * (-age * 14.0).exp() * square(hertz(note) * age, 0.5);
+  (age * 300.0).min(1.0) * (-age * 14.0).exp() * square(hertz(note) * age, 0.5)
 }
 
 function drum(kind: i32, age: f64, at: i64): f64 {
@@ -211,7 +211,7 @@ function drum(kind: i32, age: f64, at: i64): f64 {
   if (kind & 4) != 0 {
     out += 0.22 * (-age * 70.0).exp() * hiss(at);
   }
-  return out;
+  out
 }
 
 // The loudest sample of the music.
@@ -230,12 +230,12 @@ function mixed(s: Song, at: i64, rate: i32): (i32, i32) {
   let wet = 0.24 * lead(s, time - 3.0 * step, step);
   let mid = 1.1 * bass(s, time, step, root - 12) + drum(s.drums[k], age, at);
   let arp = 0.2 * chord(age, k, root, s.minor[half]);
-  return ((LOUD * (dry + mid + arp * 1.3)) as i32, (LOUD * (dry * 0.8 + wet * 1.4 + mid + arp * 0.7)) as i32);
+  ((LOUD * (dry + mid + arp * 1.3)) as i32, (LOUD * (dry * 0.8 + wet * 1.4 + mid + arp * 0.7)) as i32)
 }
 
 // The tone of each sound of the game, from the one that tells the most.
 function tones(): (i32, tone.Tone)[] {
-  return [
+  [
     (salvo.S_HURT, tone.Tone { from: 300.0, to: 30.0, ms: 700, noise: 0.6 }),
     (salvo.S_WARN, tone.Tone { from: 180.0, to: 520.0, ms: 700, noise: 0.05 }),
     (salvo.S_BOOM, tone.Tone { from: 120.0, to: 20.0, ms: 1400, noise: 0.8 }),
@@ -248,7 +248,7 @@ function tones(): (i32, tone.Tone)[] {
     (salvo.S_KILL, tone.Tone { from: 260.0, to: 50.0, ms: 200, noise: 0.75 }),
     (salvo.S_CLINK, tone.Tone { from: 1900.0, to: 1500.0, ms: 35, noise: 0.1 }),
     (salvo.S_HIT, tone.Tone { from: 420.0, to: 300.0, ms: 25, noise: 0.5 }),
-  ];
+  ]
 }
 
 // A sound that plays: its samples, and the first one that did not play.
@@ -261,7 +261,7 @@ const VOICES: i32 = 4;
 pub struct Player { song: i32, at: i64, voices: Voice[] }
 
 pub function silent(): Player {
-  return Player { song: -1, at: 0, voices: [] };
+  Player { song: -1, at: 0, voices: [] }
 }
 
 // The player with the song `song`, from its start when another one played.
@@ -269,7 +269,7 @@ pub function with_song(p: Player, song: i32): Player {
   if p.song == song {
     return p;
   }
-  return Player { ...p, song: song, at: 0 };
+  Player { ...p, song: song, at: 0 }
 }
 
 // The player after the sounds with the bits `sounds` start. A sound starts
@@ -289,11 +289,11 @@ pub function with_sounds(p: Player, sounds: i32, rate: i32): Player {
       voices = voices.append(Voice { event: s, samples: tone.samples(t, rate), at: 0 });
     }
   }
-  return Player { ...p, voices: voices };
+  Player { ...p, voices: voices }
 }
 
 function limited(v: i32): i32 {
-  return v.clamp(-32000, 32000);
+  v.clamp(-32000, 32000)
 }
 
 // The next `n` frames of the player at `rate` frames a second, left then
@@ -317,5 +317,5 @@ pub function played(p: Player, n: i32, rate: i32): (i32[], Player) {
       voices = voices.append(Voice { ...v, at: v.at + n });
     }
   }
-  return (out, Player { ...p, at: p.at + n as i64, voices: voices });
+  (out, Player { ...p, at: p.at + n as i64, voices: voices })
 }

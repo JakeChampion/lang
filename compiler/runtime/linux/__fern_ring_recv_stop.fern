@@ -6,5 +6,5 @@ function __fern_ring_recv_stop(blk: usize, ent: usize, fd: i32): i32 {
     }
   }
   __raw_store8(ent, 4, 0);
-  return 0;
+  0
 }

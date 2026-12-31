@@ -18,7 +18,7 @@ function app_main_entry(): usize;
 
 function app_main(ctx: usize): usize {
   let last: App = android.run(ctx, App { done: false }, (own s: App, e: android.Event): App => step(ctx, s, e), (s: App): i32 => -1);
-  return 0 as usize;
+  0 as usize
 }
 
 function step(ctx: usize, s: App, e: android.Event): App {
@@ -37,11 +37,11 @@ function step(ctx: usize, s: App, e: android.Event): App {
 }
 
 function sizes(): frame.Format[] {
-  return [
+  [
     frame.Format { width: 320, height: 240 },
     frame.Format { width: 1280, height: 720 },
     frame.Format { width: 1920, height: 1080 },
-  ];
+  ]
 }
 
 function check(ctx: usize): () {

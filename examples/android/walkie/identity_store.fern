@@ -7,18 +7,18 @@ import "std/result";
 import "std/option";
 
 pub function read_optional(path: string): Result[Option[u8[]], string] {
-  return match read_file_bytes(path) {
+  match read_file_bytes(path) {
     Ok(bytes) => Ok(Some(bytes)),
     Err(NotFound(_)) => Ok(None),
     Err(e) => Err(e.message()),
-  };
+  }
 }
 
 function has_peers(dir: string): Result[bool, string] {
   if let Some(peers) = read_optional(dir + "/peers")? {
     return Ok(peers.len() > 0);
   }
-  return Ok(false);
+  Ok(false)
 }
 
 function legacy(keys: string, old: string): Result[u8[], string] {
@@ -37,7 +37,7 @@ function legacy(keys: string, old: string): Result[u8[], string] {
       return Err("identity missing for the known phones");
     }
   }
-  return Ok(rand.bytes(32));
+  Ok(rand.bytes(32))
 }
 
 pub function sync_dir(dir: string): Result[(), string] {
@@ -45,7 +45,7 @@ pub function sync_dir(dir: string): Result[(), string] {
   let synced = reader.fsync();
   let closed = reader.close();
   synced.map_err((e: IoError): string => e.message())?;
-  return closed.map_err((e: IoError): string => e.message());
+  closed.map_err((e: IoError): string => e.message())
 }
 
 pub function commit(path: string, bytes: [u8]): Result[(), string] {
@@ -59,15 +59,15 @@ pub function commit(path: string, bytes: [u8]): Result[(), string] {
   let closed = writer.close();
   synced.map_err((e: IoError): string => e.message())?;
   closed.map_err((e: IoError): string => e.message())?;
-  return rename(temp, path).map_err((e: IoError): string => e.message());
+  rename(temp, path).map_err((e: IoError): string => e.message())
 }
 
 pub function remove_plain(dir: string, name: string): Result[(), string] {
-  return match remove_file(dir + "/" + name) {
+  match remove_file(dir + "/" + name) {
     Ok(_) => sync_dir(dir),
     Err(NotFound(_)) => Ok(()),
     Err(e) => Err(e.message()),
-  };
+  }
 }
 
 function load_seed(keys: string, old: string, has_key: () => Result[bool, string], seal: (u8[]) => Result[u8[], string], open: (u8[]) => Result[u8[], string]): Result[u8[], string] {
@@ -85,7 +85,7 @@ function load_seed(keys: string, old: string, has_key: () => Result[bool, string
     return Err("sealed identity does not match the original");
   }
   commit(path, sealed)?;
-  return Ok(seed);
+  Ok(seed)
 }
 
 pub function load(keys: string, old: string, has_key: () => Result[bool, string], seal: (u8[]) => Result[u8[], string], open: (u8[]) => Result[u8[], string]): Result[u8[], string] {
@@ -103,5 +103,5 @@ pub function load(keys: string, old: string, has_key: () => Result[bool, string]
   if old != "" && old != keys {
     remove_plain(old, "identity")?;
   }
-  return Ok(seed);
+  Ok(seed)
 }

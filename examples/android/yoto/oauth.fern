@@ -30,7 +30,7 @@ pub enum Callback { Ignore, Denied, Code(string) }
 pub enum Poll { Waiting(Flow), Authorized(string, string), Failed(string) }
 
 pub function challenge(verifier: string): string {
-  return base64.encode_url(crypto.sha256(verifier.bytes())).trim_end_matches("=");
+  base64.encode_url(crypto.sha256(verifier.bytes())).trim_end_matches("=")
 }
 
 function authorization_url(client: string, verifier: string, state: string, editing: bool): string {
@@ -38,7 +38,7 @@ function authorization_url(client: string, verifier: string, state: string, edit
   if editing {
     scopes += " family:library:manage user:content:manage";
   }
-  return LOGIN + "/authorize?" + url.query_encode([
+  LOGIN + "/authorize?" + url.query_encode([
     ("audience", "https://api.yotoplay.com"),
     ("scope", scopes),
     ("response_type", "code"),
@@ -47,7 +47,7 @@ function authorization_url(client: string, verifier: string, state: string, edit
     ("code_challenge_method", "S256"),
     ("redirect_uri", REDIRECT),
     ("state", state),
-  ]);
+  ])
 }
 
 pub function begin(client: string, now: i64, editing: bool): Result[(Flow, string), string] {
@@ -62,7 +62,7 @@ pub function begin(client: string, now: i64, editing: bool): Result[(Flow, strin
   let verifier = base64.encode_url(rand.bytes(32)).trim_end_matches("=");
   let state = base64.encode_url(rand.bytes(32)).trim_end_matches("=");
   let flow = Flow { listener: listener, client: None, received: "", client_until: 0i64, until: now + 300000i64, verifier: verifier, state: state };
-  return Ok((flow, authorization_url(client, verifier, state, editing)));
+  Ok((flow, authorization_url(client, verifier, state, editing)))
 }
 
 pub function callback(raw: string, state: string): Callback {
@@ -84,14 +84,14 @@ pub function callback(raw: string, state: string): Callback {
   if codes.len() != 1 || codes[0].len() == 0 {
     return Ignore;
   }
-  return Code(codes[0]);
+  Code(codes[0])
 }
 
 function close_client(own flow: Flow): Flow {
   if let Some(client) = flow.client {
     let closed = net.close(client);
   }
-  return Flow { ...flow, client: None, received: "" };
+  Flow { ...flow, client: None, received: "" }
 }
 
 pub function close(own flow: Flow): () {

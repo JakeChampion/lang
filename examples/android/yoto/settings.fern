@@ -15,7 +15,7 @@ struct Field { key: string, label: string, kind: Kind }
 pub struct Choice { label: string, value: string }
 
 function fields(): (string, Field[])[] {
-  return [
+  [
     ("Player", [Field { key: "name", label: "Player name", kind: Text }]),
     ("Day mode", [
       Field { key: "dayTime", label: "Morning starts", kind: ClockTime },
@@ -49,7 +49,7 @@ function fields(): (string, Field[])[] {
       Field { key: "nightYotoDaily", label: "Night first press", kind: Shortcut },
       Field { key: "nightYotoRadio", label: "Night second press", kind: Shortcut },
     ]),
-  ];
+  ]
 }
 
 function field_for(key: string): Option[Field] {
@@ -60,14 +60,14 @@ function field_for(key: string): Option[Field] {
       }
     }
   }
-  return None;
+  None
 }
 
 pub function label(key: string): string {
   if let Some(field) = field_for(key) {
     return field.label;
   }
-  return "";
+  ""
 }
 
 pub function is_shortcut(key: string): bool {
@@ -76,11 +76,11 @@ pub function is_shortcut(key: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function light_key(key: string): bool {
-  return key == "ambientColour" || key == "nightAmbientColour";
+  key == "ambientColour" || key == "nightAmbientColour"
 }
 
 pub function choices(key: string): Choice[] {
@@ -97,22 +97,22 @@ pub function choices(key: string): Choice[] {
       Choice { label: "Yoto Sleep Radio", value: "3nC80/radio-night/01" },
     ];
   }
-  return [];
+  []
 }
 
 pub function shortcut_track(track: api.Track): bool {
-  return track.chapter_key.len() > 0 && !track.chapter_key.contains("/") && !track.track_key.contains("/");
+  track.chapter_key.len() > 0 && !track.chapter_key.contains("/") && !track.track_key.contains("/")
 }
 
 pub function shortcut_value(card: api.Card, track: api.Track): string {
-  return card.id + "/" + track.chapter_key + "/" + track.track_key;
+  card.id + "/" + track.chapter_key + "/" + track.track_key
 }
 
 pub function setting_value(config: api.PlayerConfig, draft: Map[string, string], key: string): string {
   if let Some(value) = draft.get(key) {
     return value;
   }
-  return as_text(original(config, key).unwrap_or(json.JNull));
+  as_text(original(config, key).unwrap_or(json.JNull))
 }
 
 pub function choice_caption(key: string, value: string, cards: api.Card[]): string {
@@ -168,7 +168,7 @@ pub function choice_caption(key: string, value: string, cards: api.Card[]): stri
       return seconds.to_string() + " seconds";
     }
   }
-  return "Current player setting";
+  "Current player setting"
 }
 
 function as_text(value: json.JsonValue): string {
@@ -189,7 +189,7 @@ function original(config: api.PlayerConfig, key: string): Option[json.JsonValue]
   if key == "name" {
     return Some(json.JString(config.name));
   }
-  return json.get[json.JsonValue](config.values, key);
+  json.get[json.JsonValue](config.values, key)
 }
 
 function clock_time(s: string): bool {
@@ -199,7 +199,7 @@ function clock_time(s: string): bool {
   }
   let h = parts[0].parse[i32]().unwrap_or(-1);
   let m = parts[1].parse[i32]().unwrap_or(-1);
-  return h >= 0 && h < 24 && m >= 0 && m < 60;
+  h >= 0 && h < 24 && m >= 0 && m < 60
 }
 
 function valid(field: Field, text: string): bool {
@@ -267,7 +267,7 @@ pub function changes(config: api.PlayerConfig, draft: Map[string, string]): Resu
       }
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function named_field[M](field: Field, caption: string, action: string, choose: (string) => M): ui.El[M] {
@@ -275,7 +275,7 @@ function named_field[M](field: Field, caption: string, action: string, choose: (
   if let PlayerInfo = field.kind {
     return description;
   }
-  return ui.row([description, ui.text_button("Choose", choose(field.key)).described(action)]).aligned(ui.Center).spaced(6.0);
+  ui.row([description, ui.text_button("Choose", choose(field.key)).described(action)]).aligned(ui.Center).spaced(6.0)
 }
 
 function field_view[M](field: Field, value: string, edit: (string, string) => M): ui.El[M] {
@@ -304,7 +304,7 @@ function field_view[M](field: Field, value: string, edit: (string, string) => M)
   if let ClockTime = field.kind {
     rows = rows.append(time_steps(label, value, (time: string): M => edit(key, time)));
   }
-  return ui.column(rows).spaced(4.0).wide();
+  ui.column(rows).spaced(4.0).wide()
 }
 
 // The brightness setting `from` after `step` steps of 1 down to `target`
@@ -315,13 +315,13 @@ pub function dimmed(from: string, step: i32, target: i32): string {
   if start <= target {
     return from;
   }
-  return (start - step).max(target).to_string();
+  (start - step).max(target).to_string()
 }
 
 // The number of the steps of 1 from the brightness setting `from` down to
 // `target` percent.
 pub function dim_steps(from: string, target: i32): i32 {
-  return (from.parse[i32]().unwrap_or(100) - target).max(0);
+  (from.parse[i32]().unwrap_or(100) - target).max(0)
 }
 
 // The clock time `value`, as HH:MM, after `minutes` more minutes. The time
@@ -333,14 +333,14 @@ pub function shifted_time(value: string, minutes: i32): string {
     at = parts[0].parse[i32]().unwrap_or(7) * 60 + parts[1].parse[i32]().unwrap_or(0);
   }
   let total = ((at + minutes) % 1440 + 1440) % 1440;
-  return (total / 60).to_string().pad_start(2, '0') + ":" + (total % 60).to_string().pad_start(2, '0');
+  (total / 60).to_string().pad_start(2, '0') + ":" + (total % 60).to_string().pad_start(2, '0')
 }
 
 // Buttons that move the clock time `value` by an hour or by 15 minutes.
 pub function time_steps[M](label: string, value: string, set: (string) => M): ui.El[M] {
   let steps = [(-60, "−1 h"), (60, "+1 h"), (-15, "−15 min"), (15, "+15 min")];
   let buttons = steps.map((step: (i32, string)): ui.El[M] => ui.text_button(step.1, set(shifted_time(value, step.0))).described(label + " " + step.1));
-  return ui.row(buttons).spaced(4.0).wrapped().wide();
+  ui.row(buttons).spaced(4.0).wrapped().wide()
 }
 
 function light_field[M](field: Field, value: string, choose: (string) => M): ui.El[M] {
@@ -348,7 +348,7 @@ function light_field[M](field: Field, value: string, choose: (string) => M): ui.
   if let Some(colour) = light_colour.parse(value) {
     row = row.append(light_colour.swatch[M](colour).width(32.0).height(32.0));
   }
-  return ui.row(row.append(ui.text_button("Choose", choose(field.key)).described("Choose " + field.label))).aligned(ui.Center).spaced(6.0);
+  ui.row(row.append(ui.text_button("Choose", choose(field.key)).described("Choose " + field.label))).aligned(ui.Center).spaced(6.0)
 }
 
 pub function alarms(config: api.PlayerConfig, draft: Map[string, string]): Option[json.JsonValue[]] {
@@ -357,7 +357,7 @@ pub function alarms(config: api.PlayerConfig, draft: Map[string, string]): Optio
       return Some(items);
     }
   }
-  return json.get_array(config.values, "alarms");
+  json.get_array(config.values, "alarms")
 }
 
 pub function alarm_change(config: api.PlayerConfig, draft: Map[string, string], edit: AlarmEdit): Result[Map[string, string], string] {
@@ -399,7 +399,7 @@ pub function alarm_change(config: api.PlayerConfig, draft: Map[string, string], 
       }
     }
   }
-  return Ok(draft.insert("alarms", json.encode(json.JArray(next))));
+  Ok(draft.insert("alarms", json.encode(json.JArray(next))))
 }
 
 pub function controls[M](config: api.PlayerConfig, draft: Map[string, string], cards: api.Card[], edit: (string, string) => M, choose: (string) => M): ui.El[M][] {
@@ -428,5 +428,5 @@ pub function controls[M](config: api.PlayerConfig, draft: Map[string, string], c
   if config.version.len() > 0 {
     out = out.append(ui.text[M]("Yoto OS · " + config.version).colored(ui.Muted));
   }
-  return out;
+  out
 }

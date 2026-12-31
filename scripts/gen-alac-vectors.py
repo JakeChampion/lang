@@ -263,9 +263,9 @@ def main():
             ('compressed-32-low-sixteen', {'depth': 32, 'shift': 16, 'paired': True}),
         ]:
             freeze(name, *synthetic(**options))
-    full = header + 'pub function vectors(): Vector[] {\n  return [\n' + ''.join(rows) + '  ];\n}\n'
+    full = header + 'pub function vectors(): Vector[] {\n  [\n' + ''.join(rows) + '  ]\n}\n'
     smoke_row = next(row for row in rows if 'name: "no-predictor"' in row)
-    smoke = header + 'pub function vector(): Vector {\n  return ' + smoke_row.strip().removesuffix(',') + ';\n}\n'
+    smoke = header + 'pub function vector(): Vector {\n  ' + smoke_row.strip().removesuffix(',') + '\n}\n'
     for name, content in [('alac_vectors.fern', full), ('alac_smoke_vectors.fern', smoke)]:
         target = ROOT / 'tests/stdlib' / name
         if args.check:

@@ -81,7 +81,7 @@ function context_of(name: string): Option[string] {
       Err(_) => {}
     }
   }
-  return text_context(text, name);
+  text_context(text, name)
 }
 ```
 
@@ -124,11 +124,11 @@ pub function info_context(info: [u8], name: string): Option[string] {
       return context_name(info, choose(entry_context(info, e), ctx));
     }
   }
-  return context_name(info, prefix_context(info, node, name, rest, ctx));
+  context_name(info, prefix_context(info, node, name, rest, ctx))
 }
 
 function entry_context(info: [u8], e: i32): i32 {
-  return le32(info, e + 8);
+  le32(info, e + 8)
 }
 
 // `found` when it is an index, or else `old`.
@@ -136,7 +136,7 @@ function choose(found: i32, old: i32): i32 {
   if found < 0 {
     return old;
   }
-  return found;
+  found
 }
 
 // The context of the first prefix of the node that starts the rest of the
@@ -150,7 +150,7 @@ function prefix_context(info: [u8], node: i32, name: string, rest: i32, old: i32
       return choose(entry_context(info, e), old);
     }
   }
-  return old;
+  old
 }
 
 // The child of the node whose name is the part of `name` from `from` to
@@ -163,7 +163,7 @@ function find_child(info: [u8], node: i32, name: string, from: i32, to: i32): i3
       return child;
     }
   }
-  return -1;
+  -1
 }
 
 function context_name(info: [u8], index: i32): Option[string] {
@@ -171,7 +171,7 @@ function context_name(info: [u8], index: i32): Option[string] {
   if index < 0 || index >= le32(info, contexts) {
     return None;
   }
-  return c_string(info, le32(info, contexts + 4 + 4 * index));
+  c_string(info, le32(info, contexts + 4 + 4 * index))
 }
 ```
 
@@ -201,7 +201,7 @@ pub function text_context(text: string, name: string): Option[string] {
       best_len = len;
     }
   }
-  return best;
+  best
 }
 
 // The words of `line` between spaces and tabs.
@@ -217,7 +217,7 @@ function words_of(line: string): string[] {
       start = i;
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -256,7 +256,7 @@ pub function area_value(area: [u8], name: string): Option[string] {
   if (le32(area, at) & LONG_VALUE) != 0 {
     return c_string(area, at + le32(area, at + 60));
   }
-  return c_string(area, at + 4);
+  c_string(area, at + 4)
 }
 
 // The node of `name` in an area, or -1.
@@ -279,7 +279,7 @@ function find_node(area: [u8], name: string): i32 {
     }
     rest = sep + 1;
   }
-  return -1;
+  -1
 }
 
 // The node of the part of `name` from `from` to `to` in the tree of
@@ -299,7 +299,7 @@ function find_sibling(area: [u8], at: i32, name: string, from: i32, to: i32): i3
     }
     steps -= 1;
   }
-  return -1;
+  -1
 }
 
 // Less than 0 when the part of `name` comes before the part of the node,
@@ -319,7 +319,7 @@ function compare_part(area: [u8], node: i32, name: string, from: i32, to: i32): 
       return d;
     }
   }
-  return 0;
+  0
 }
 ```
 
@@ -332,7 +332,7 @@ function le32(bs: [u8], at: i32): i32 {
   if at < 0 || at + 4 > bs.len() {
     return -1;
   }
-  return bs[at] as i32 | bs[at + 1] as i32 << 8 | bs[at + 2] as i32 << 16 | bs[at + 3] as i32 << 24;
+  bs[at] as i32 | bs[at + 1] as i32 << 8 | bs[at + 2] as i32 << 16 | bs[at + 3] as i32 << 24
 }
 
 // The index of the first dot of `name` at or after `from`, or -1.
@@ -342,7 +342,7 @@ function dot(name: string, from: i32): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The text with a NUL at its end at `at`, or None.
@@ -359,7 +359,7 @@ function c_string(bs: [u8], at: i32): Option[string] {
   if i >= bs.len() {
     return None;
   }
-  return utf8.from_bytes(out).ok();
+  utf8.from_bytes(out).ok()
 }
 
 // Whether the bytes at `at` start with the part of `name` from `from` to
@@ -373,13 +373,13 @@ function c_starts(bs: [u8], at: i32, name: string, from: i32, to: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // Whether the text with a NUL at its end at `at` is the part of `name` from
 // `from` to `to`.
 function c_equals(bs: [u8], at: i32, name: string, from: i32, to: i32): bool {
   let end = at + to - from;
-  return c_starts(bs, at, name, from, to) && end < bs.len() && bs[end] as i32 == 0;
+  c_starts(bs, at, name, from, to) && end < bs.len() && bs[end] as i32 == 0
 }
 ```

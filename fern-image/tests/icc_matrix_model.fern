@@ -6,23 +6,23 @@ import "std/i64";
 
 function signed(input: [u8], at: i32): i32 {
   let value = input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64;
-  return (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32;
+  (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32
 }
 
 function intent(value: envelope.Intent): i32 {
-  return match value { envelope.Intent.Perceptual => 0, envelope.Intent.Relative => 1, envelope.Intent.Saturation => 2, envelope.Intent.Absolute => 3 };
+  match value { envelope.Intent.Perceptual => 0, envelope.Intent.Relative => 1, envelope.Intent.Saturation => 2, envelope.Intent.Absolute => 3 }
 }
 
 function envelope_error(error: envelope.IccError): string {
-  return match error { envelope.IccError.Limit => "Limit", envelope.IccError.Truncated => "Truncated", envelope.IccError.Signature => "Signature", envelope.IccError.Version => "Version", envelope.IccError.DeviceClass => "DeviceClass", envelope.IccError.ColorSpace => "ColorSpace", envelope.IccError.Pcs => "Pcs", envelope.IccError.Header => "Header", envelope.IccError.Directory => "Directory", envelope.IccError.Duplicate => "Duplicate", envelope.IccError.Overlap => "Overlap", envelope.IccError.Layout => "Layout", envelope.IccError.Cancelled => "Cancelled" };
+  match error { envelope.IccError.Limit => "Limit", envelope.IccError.Truncated => "Truncated", envelope.IccError.Signature => "Signature", envelope.IccError.Version => "Version", envelope.IccError.DeviceClass => "DeviceClass", envelope.IccError.ColorSpace => "ColorSpace", envelope.IccError.Pcs => "Pcs", envelope.IccError.Header => "Header", envelope.IccError.Directory => "Directory", envelope.IccError.Duplicate => "Duplicate", envelope.IccError.Overlap => "Overlap", envelope.IccError.Layout => "Layout", envelope.IccError.Cancelled => "Cancelled" }
 }
 
 function tag_error(error: tag_data.TagError): string {
-  return match error { tag_data.TagError.Limit => "Limit", tag_data.TagError.Length => "Length", tag_data.TagError.Signature => "Signature", tag_data.TagError.Reserved => "Reserved", tag_data.TagError.Function => "Function", tag_data.TagError.Cancelled => "Cancelled" };
+  match error { tag_data.TagError.Limit => "Limit", tag_data.TagError.Length => "Length", tag_data.TagError.Signature => "Signature", tag_data.TagError.Reserved => "Reserved", tag_data.TagError.Function => "Function", tag_data.TagError.Cancelled => "Cancelled" }
 }
 
 function error_name(error: matrix_model.ModelError): string {
-  return match error { matrix_model.ModelError.Limit => "Limit", matrix_model.ModelError.Intent => "Intent", matrix_model.ModelError.Envelope(e) => "Envelope." + envelope_error(e), matrix_model.ModelError.MissingTag => "MissingTag", matrix_model.ModelError.UnsupportedTag => "UnsupportedTag", matrix_model.ModelError.MetadataType => "MetadataType", matrix_model.ModelError.Tag(e) => "Tag." + tag_error(e), matrix_model.ModelError.CurveDomain => "CurveDomain", matrix_model.ModelError.UnsupportedCurve => "UnsupportedCurve", matrix_model.ModelError.Cancelled => "Cancelled" };
+  match error { matrix_model.ModelError.Limit => "Limit", matrix_model.ModelError.Intent => "Intent", matrix_model.ModelError.Envelope(e) => "Envelope." + envelope_error(e), matrix_model.ModelError.MissingTag => "MissingTag", matrix_model.ModelError.UnsupportedTag => "UnsupportedTag", matrix_model.ModelError.MetadataType => "MetadataType", matrix_model.ModelError.Tag(e) => "Tag." + tag_error(e), matrix_model.ModelError.CurveDomain => "CurveDomain", matrix_model.ModelError.UnsupportedCurve => "UnsupportedCurve", matrix_model.ModelError.Cancelled => "Cancelled" }
 }
 
 function curve_values(own values: i64[], curve: tag_data.CurveData): i64[] {
@@ -46,7 +46,7 @@ function curve_values(own values: i64[], curve: tag_data.CurveData): i64[] {
       }
     }
   }
-  return values;
+  values
 }
 
 function report(path: string, polls: i32, data: matrix_model.ForwardData): () {
@@ -87,7 +87,7 @@ function emit(path: string): i32 {
   let polls = cell_new(0);
   let result = matrix_model.read(input[28:], requested, limits, (): bool => {
     polls.set(polls.get() + 1);
-    return stop != 0 && polls.get() == stop;
+    stop != 0 && polls.get() == stop
   });
   match result {
     Ok(data) => {
@@ -97,7 +97,7 @@ function emit(path: string): i32 {
       print(f"model {path} error {error_name(error)} {polls.get()}");
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -111,5 +111,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

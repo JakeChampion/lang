@@ -11,7 +11,7 @@ pub struct Model { items: Item[], draft: string }
 pub enum Msg { Draft(string), Add, Done(i32), Remove(i32) }
 
 pub function start(): Model {
-  return Model { items: [], draft: "" };
+  Model { items: [], draft: "" }
 }
 
 // How many items are not done.
@@ -22,14 +22,14 @@ pub function left(m: Model): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function summary(m: Model): string {
   if m.items.len() == 0 {
     return "Nothing to do";
   }
-  return left(m).to_string() + " of " + m.items.len().to_string() + " left";
+  left(m).to_string() + " of " + m.items.len().to_string() + " left"
 }
 
 // One item: a switch for done, its text, and a button that removes it.
@@ -39,18 +39,18 @@ function row(m: Model, i: i32): ui.El[Msg] {
   if it.done {
     color = ui.Muted;
   }
-  return ui.row([ui.toggle(it.done, it.text, Msg.Done(i)), ui.text(it.text).sized(16.0).colored(color).clamped(1).wide(), ui.text_button("Remove", Remove(i))]).spaced(12.0).aligned(ui.Center).padding_xy(16.0, 0.0);
+  ui.row([ui.toggle(it.done, it.text, Msg.Done(i)), ui.text(it.text).sized(16.0).colored(color).clamped(1).wide(), ui.text_button("Remove", Remove(i))]).spaced(12.0).aligned(ui.Center).padding_xy(16.0, 0.0)
 }
 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
-  return ui.column(
+  ui.column(
     [
       ui.column([ui.text("To do").sized(28.0).weighted(700), ui.text(summary(m)).colored(ui.Muted)]).spaced(4.0).padding_xy(16.0, 0.0),
       ui.row([ui.field("draft", m.draft, "What is next?").on_edit((text: string): Msg => Draft(text)).on_submit(Add), ui.button("Add", Add)]).spaced(12.0).aligned(ui.Center).padding_xy(16.0, 0.0),
       ui.divider(),
       ui.list("items", m.items.len(), 56.0, (i: i32): ui.El[Msg] => row(m, i)),
     ],
-  ).spaced(16.0).padding_xy(0.0, 16.0).stretched();
+  ).spaced(16.0).padding_xy(0.0, 16.0).stretched()
 }
 
 function added(m: Model): Model {
@@ -58,7 +58,7 @@ function added(m: Model): Model {
   if text.len() == 0 {
     return m;
   }
-  return Model { items: m.items.append(Item { text: text, done: false }), draft: "" };
+  Model { items: m.items.append(Item { text: text, done: false }), draft: "" }
 }
 
 function toggled(m: Model, i: i32): Model {
@@ -66,7 +66,7 @@ function toggled(m: Model, i: i32): Model {
     return m;
   }
   let it = m.items[i];
-  return Model { ...m, items: m.items.with(i, Item { ...it, done: !it.done }) };
+  Model { ...m, items: m.items.with(i, Item { ...it, done: !it.done }) }
 }
 
 function removed(m: Model, i: i32): Model {
@@ -76,7 +76,7 @@ function removed(m: Model, i: i32): Model {
       rest = rest.append(m.items[k]);
     }
   }
-  return Model { ...m, items: rest };
+  Model { ...m, items: rest }
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
@@ -97,5 +97,5 @@ pub function update(own m: Model, msg: Msg): own Model {
 }
 
 pub function program(): ui.Program[Model, Msg] {
-  return ui.program(view, update);
+  ui.program(view, update)
 }

@@ -23,7 +23,7 @@ struct Builtin { name: string, icase: bool, pattern: string, words: string }
 
 // The built-in drivers of git 2.56.1, in the order of their names.
 function builtins(): Builtin[] {
-  return [
+  [
     Builtin {
       name: "ada", icase: true, pattern: "!^(.*[ \t])?(is[ \t]+new|renames|is[ \t]+separate)([ \t].*)?$\n!^[ \t]*with[ \t].*$\n^[ \t]*((procedure|function)[ \t]+.*)$\n^[ \t]*((package|protected|task)[ \t]+.*)$",
       words: "[a-zA-Z][a-zA-Z0-9_]*|[-+]?[0-9][0-9#_.aAbBcCdDeEfF]*([eE][+-]?[0-9_]+)?|=>|\\.\\.|\\*\\*|:=|/=|>=|<=|<<|>>|<>",
@@ -136,15 +136,15 @@ function builtins(): Builtin[] {
       name: "tex", icase: false, pattern: "^(\\\\((sub)*section|chapter|part)\\*{0,1}\\{.*)$",
       words: "\\\\[a-zA-Z@]+|\\\\.|([a-zA-Z0-9]|[^\x01-\x7f])+",
     },
-  ];
+  ]
 }
 
 pub function builtin_names(): string[] {
-  return builtins().map((b: Builtin): string => b.name);
+  builtins().map((b: Builtin): string => b.name)
 }
 
 function no_funcname(): Funcname {
-  return Funcname { given: false, pattern: "", extended: false, icase: false };
+  Funcname { given: false, pattern: "", extended: false, icase: false }
 }
 
 function builtin_of(name: string): Option[Funcname] {
@@ -156,7 +156,7 @@ function builtin_of(name: string): Option[Funcname] {
   if name == "default" {
     return Some(no_funcname());
   }
-  return None;
+  None
 }
 
 // The first driver key with a missing text value or an invalid binary flag.
@@ -167,7 +167,7 @@ pub function bad_entry(c: config.Config): Option[config.Entry] {
       return Some(e);
     }
   }
-  return None;
+  None
 }
 
 pub function bad_setting(e: config.Entry): bool {
@@ -182,11 +182,11 @@ pub function bad_setting(e: config.Entry): bool {
   if key == "binary" && e.maybe_bool() < 0 && e.value.to_ascii_lower() != "auto" {
     return true;
   }
-  return e.bare && (key == "funcname" || key == "xfuncname" || key == "textconv" || key == "wordregex" || key == "command" || key == "algorithm");
+  e.bare && (key == "funcname" || key == "xfuncname" || key == "textconv" || key == "wordregex" || key == "command" || key == "algorithm")
 }
 
 pub function none(): Drivers {
-  return Drivers { user: Map { }, words: Map { }, binary: Map { } };
+  Drivers { user: Map { }, words: Map { }, binary: Map { } }
 }
 
 // The drivers of the configuration `c` (`userdiff_config`). Each key
@@ -225,7 +225,7 @@ pub function from_config(c: config.Config): Drivers {
     }
     user = user.insert(name, known);
   }
-  return Drivers { user: user, words: words, binary: binary };
+  Drivers { user: user, words: words, binary: binary }
 }
 
 // Git's word regex for one side of a file pair. In a multibyte locale
@@ -258,15 +258,15 @@ pub function (d: Drivers) word_pattern(attrs: attr.Attrs[], path: string, regula
       name = "default";
     }
   }
-  return d.words.get(name).map((word: string): u8[] => word.bytes());
+  d.words.get(name).map((word: string): u8[] => word.bytes())
 }
 
 // The driver with the name `name`, or None: `userdiff_find_by_name`.
 pub function (d: Drivers) by_name(name: string): Option[Funcname] {
-  return match d.user.get(name) {
+  match d.user.get(name) {
     Some(f) => Some(f),
     None => builtin_of(name),
-  };
+  }
 }
 
 // The driver of the file `path`, or None when the path has no attribute
@@ -283,14 +283,14 @@ function (d: Drivers) by_path(attrs: attr.Attrs[], path: string): Option[Funcnam
   if v == attr.SET || v == attr.UNSET {
     return Some(no_funcname());
   }
-  return d.by_name(v);
+  d.by_name(v)
 }
 
 function with_pattern(f: Option[Funcname]): Option[Funcname] {
-  return match f {
+  match f {
     Some(found) => if found.given { Some(found) } else { None },
     None => None,
-  };
+  }
 }
 
 // Return 1 for binary, 0 for text, and -1 to inspect the blob. Nonregular
@@ -316,23 +316,23 @@ pub function (d: Drivers) binary_mode(attrs: attr.Attrs[], path: string, regular
   if fallback >= 0 && d.by_name(name).is_some() {
     return -1;
   }
-  return fallback;
+  fallback
 }
 
 // The regex for the hunk headers of the file `path`, or None for the
 // default rule of git: `diff_funcname_pattern`. A path with no driver has
 // the driver `default`, which the configuration can give a regex.
 pub function (d: Drivers) for_hunks(attrs: attr.Attrs[], path: string): Option[Funcname] {
-  return with_pattern(match d.by_path(attrs, path) {
+  with_pattern(match d.by_path(attrs, path) {
     Some(f) => Some(f),
     None => d.by_name("default"),
-  });
+  })
 }
 
 // The regex for `-L :FUNCNAME` in the file `path`, or None for the
 // default rule of git. Here a path with no driver has no regex.
 pub function (d: Drivers) for_range(attrs: attr.Attrs[], path: string): Option[Funcname] {
-  return with_pattern(d.by_path(attrs, path));
+  with_pattern(d.by_path(attrs, path))
 }
 
 struct Reg { re: bre.Bre, negate: bool }
@@ -360,11 +360,11 @@ pub function finder_of(f: Funcname): Finder {
     }
     regs = regs.append(Reg { re: re, negate: negate });
   }
-  return Finder { regs: regs, died: "" };
+  Finder { regs: regs, died: "" }
 }
 
 function is_space(b: u8): bool {
-  return b == b' ' || b >= 9 && b <= 13;
+  b == b' ' || b >= 9 && b <= 13
 }
 
 // The name of the function in the line [s, e) of `data`, as `ff_regexp`
@@ -394,5 +394,5 @@ pub function (f: Finder) find(data: u8[], s: i32, e_in: i32, cap: i32): (i32, i3
     }
     return (from, from + n);
   }
-  return (-1, -1);
+  (-1, -1)
 }

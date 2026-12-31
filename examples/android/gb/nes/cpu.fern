@@ -21,22 +21,22 @@ const OVERFLOW: i32 = 0x40;
 const NEGATIVE: i32 = 0x80;
 
 function reg(g: block.Block, word: i32): i32 {
-  return block.get(g, word);
+  block.get(g, word)
 }
 
 function fetch(g: block.Block): i32 {
   let pc = reg(g, state.PC);
   block.set(g, state.PC, pc + 1 & 0xFFFF);
-  return bus.read(g, pc);
+  bus.read(g, pc)
 }
 
 function fetch16(g: block.Block): i32 {
   let low = fetch(g);
-  return fetch(g) << 8 | low;
+  fetch(g) << 8 | low
 }
 
 function flag(g: block.Block, bit: i32): bool {
-  return (reg(g, state.P) & bit) != 0;
+  (reg(g, state.P) & bit) != 0
 }
 
 function set_flag(g: block.Block, bit: i32, on: bool): () {
@@ -65,7 +65,7 @@ function push(g: block.Block, v: i32): () {
 function pop(g: block.Block): i32 {
   let s = reg(g, state.S) + 1 & 255;
   block.set(g, state.S, s);
-  return bus.read(g, 0x100 | s);
+  bus.read(g, 0x100 | s)
 }
 
 // A read whose result no one uses.
@@ -82,13 +82,13 @@ function indexed(g: block.Block, base: i32, index: i32, always: bool): i32 {
   if always || near != sum {
     let unused = bus.read(g, near);
   }
-  return sum;
+  sum
 }
 
 // The 16 bits at the address `at` of the first page.
 function pointer(g: block.Block, at: i32): i32 {
   let low = bus.read(g, at);
-  return bus.read(g, at + 1 & 255) << 8 | low;
+  bus.read(g, at + 1 & 255) << 8 | low
 }
 
 // The address of the mode `b`. `index` is the index register of the modes
@@ -174,7 +174,7 @@ function changed(g: block.Block, a: i32, v: i32): i32 {
     return v << 1 & 255 | in_bit;
   }
   set_flag(g, CARRY, (v & 1) != 0);
-  return v >> 1 | in_bit << 7;
+  v >> 1 | in_bit << 7
 }
 
 // The instructions with c = 1: the accumulator and one byte.
@@ -201,7 +201,7 @@ function modified(g: block.Block, a: i32, at: i32): i32 {
   bus.write(g, at, v);
   let out = changed(g, a, v);
   bus.write(g, at, out);
-  return out;
+  out
 }
 
 // The byte that an instruction with a fault of the console stores: the

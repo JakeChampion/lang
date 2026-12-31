@@ -37,25 +37,25 @@ function played(encoded: u8[], position: i64, view: bool): Result[f32[], string]
     }
     steps += 1;
   }
-  return Err("no end");
+  Err("no end")
 }
 
 function step_once(own cursor: seek.Cursor, view: bool, part: [u8], from: i64, encoded: [u8]): Result[(seek.Cursor, seek.ReadEvent), pcm.AudioError] {
   if view {
     return cursor.step_view(part, from);
   }
-  return cursor.step(encoded);
+  cursor.step(encoded)
 }
 
 // A read that gives at most 997 bytes from `offset`.
 function short_reads(bytes: u8[]): (i64, i32) => Result[u8[], IoError] {
-  return (offset: i64, count: i32): Result[u8[], IoError] => {
+  (offset: i64, count: i32): Result[u8[], IoError] => {
     let out: u8[] = [];
     for i in offset as i32..(offset as i32 + count.min(997)).min(bytes.len()) {
       out = out.append(bytes[i]);
     }
-    return Ok(out);
-  };
+    Ok(out)
+  }
 }
 
 // `heard` counts the samples that the views give.
@@ -77,7 +77,7 @@ function source_reference(name: string, encoded_text: string, heard: Cell[i32]):
     }
     heard.set(heard.get() + got.len());
   }
-  return test.pass();
+  test.pass()
 }
 
 function sources(): test.TestOutcome {
@@ -92,7 +92,7 @@ function sources(): test.TestOutcome {
       return test.fail(message);
     }
   }
-  return test.assert_true(heard.get() > 100000);
+  test.assert_true(heard.get() > 100000)
 }
 
 function oversized(): test.TestOutcome {
@@ -100,12 +100,12 @@ function oversized(): test.TestOutcome {
   if let Err(source.ReadSize) = seek.inspect_with(1i64, read, seek.default_limits()) {
     return test.pass();
   }
-  return test.fail("accepted more bytes than requested");
+  test.fail("accepted more bytes than requested")
 }
 
 function main(): i32 {
   let runner = test.new("Indexed Vorbis seeks from a source");
   runner = runner.it("an index from a source plays each packet from a view of its pages", sources);
   runner = runner.it("reject a source response longer than its requested extent", oversized);
-  return runner.finish();
+  runner.finish()
 }

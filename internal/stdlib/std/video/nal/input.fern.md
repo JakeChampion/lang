@@ -47,11 +47,11 @@ impl error.Error for ReadError {}
 impl cmp.Display for ReadError {}
 
 pub function (value: ReadError) message(): string {
-  return match value { ReadIo(error) => error.message(), ReadVideo(error) => error.message() };
+  match value { ReadIo(error) => error.message(), ReadVideo(error) => error.message() }
 }
 
 pub function (value: ReadError) to_string(): string {
-  return value.message();
+  value.message()
 }
 
 pub struct Limits { input: source.Limits, max_unit_bytes: i32, max_units: i32, max_operations: i32 }
@@ -65,15 +65,15 @@ pub struct Stream { buffer: source.Buffer, limits: Limits, offset: i64, scan: i3
 pub struct Step { stream: Stream, event: Event }
 
 pub function default_limits(): Limits {
-  return Limits { input: source.Limits { chunk_size: 16384, max_buffer_bytes: 16777224 }, max_unit_bytes: 16777216, max_units: 1048576, max_operations: 4194304 };
+  Limits { input: source.Limits { chunk_size: 16384, max_buffer_bytes: 16777224 }, max_unit_bytes: 16777216, max_units: 1048576, max_operations: 4194304 }
 }
 
 function source_error(error: source.ReadError): ReadError {
-  return match error {
+  match error {
     source.ReadIo(value) => ReadIo(value),
     source.ReadAudio(value) => ReadVideo(match value { pcm.Truncated => frame.Truncated, pcm.Limit => frame.Limit, _ => frame.Header }),
     source.ReadSize => ReadVideo(frame.Limit),
-  };
+  }
 }
 
 pub function create(limits: Limits): Result[Stream, ReadError] {
@@ -81,7 +81,7 @@ pub function create(limits: Limits): Result[Stream, ReadError] {
     return Err(ReadVideo(frame.Limit));
   }
   let buffer = match source.create(limits.input) { Ok(value) => value, Err(error) => { return Err(source_error(error)); } };
-  return Ok(Stream { buffer: buffer, limits: limits, offset: 0i64, scan: 0, start: -1, zeros: 0, units: 0, operations: 0, done: false });
+  Ok(Stream { buffer: buffer, limits: limits, offset: 0i64, scan: 0, start: -1, zeros: 0, units: 0, operations: 0, done: false })
 }
 
 function copy(input: [u8]): u8[] {
@@ -89,7 +89,7 @@ function copy(input: [u8]): u8[] {
   for byte in input {
     bytes = bytes.append(byte);
   }
-  return bytes;
+  bytes
 }
 
 function emit(own stream: Stream): Result[Step, ReadError] {
@@ -110,7 +110,7 @@ function emit(own stream: Stream): Result[Step, ReadError] {
   };
   let unit = Unit { offset: at, bytes: copy(stream.buffer.view()[parsed.offset:parsed.offset + parsed.size]) };
   let buffer = match stream.buffer.advance(parsed.next_offset) { Ok(value) => value, Err(error) => { return Err(source_error(error)); } };
-  return Ok(Step { stream: Stream { ...stream, buffer: buffer, offset: next, scan: 0, start: -1, zeros: 0, units: stream.units + 1 }, event: UnitReady(unit) });
+  Ok(Step { stream: Stream { ...stream, buffer: buffer, offset: next, scan: 0, start: -1, zeros: 0, units: stream.units + 1 }, event: UnitReady(unit) })
 }
 
 function prefix(own stream: Stream): Result[Stream, ReadError] {
@@ -125,7 +125,7 @@ function prefix(own stream: Stream): Result[Stream, ReadError] {
   if at < 2 || view[at] != 1u8 {
     return Err(ReadVideo(frame.Header));
   }
-  return Ok(Stream { ...stream, scan: at + 1, start: at + 1, zeros: 0 });
+  Ok(Stream { ...stream, scan: at + 1, start: at + 1, zeros: 0 })
 }
 
 function body(own stream: Stream): Result[Step, ReadError] {
@@ -147,7 +147,7 @@ function body(own stream: Stream): Result[Step, ReadError] {
     }
     at += 1;
   }
-  return Ok(Step { stream: Stream { ...stream, scan: at, zeros: zeros }, event: Waiting });
+  Ok(Step { stream: Stream { ...stream, scan: at, zeros: zeros }, event: Waiting })
 }
 
 function inspect(own stream: Stream): Result[Step, ReadError] {
@@ -160,14 +160,14 @@ function inspect(own stream: Stream): Result[Step, ReadError] {
   if stream.start >= 0 {
     return body(stream);
   }
-  return Ok(Step { stream: stream, event: Waiting });
+  Ok(Step { stream: stream, event: Waiting })
 }
 
 function finish(own stream: Stream): Result[Step, ReadError] {
   if stream.buffer.available() == 0 {
     return Ok(Step { stream: Stream { ...stream, done: true }, event: End });
   }
-  return emit(stream);
+  emit(stream)
 }
 
 function read_more(own buffer: source.Buffer, probe: bool, read: (i32) => Result[u8[], IoError]): Result[source.Buffer, ReadError] {
@@ -176,7 +176,7 @@ function read_more(own buffer: source.Buffer, probe: bool, read: (i32) => Result
   let chunk = if probe { 1 } else { limits.chunk_size };
   let pending = source.Buffer { ...buffer, limits: source.Limits { ...limits, chunk_size: chunk } };
   let (buffer, _) = match pending.ensure(needed, read) { Ok(value) => value, Err(error) => { return Err(source_error(error)); } };
-  return Ok(source.Buffer { ...buffer, limits: limits });
+  Ok(source.Buffer { ...buffer, limits: limits })
 }
 
 function fill(own stream: Stream, read: (i32) => Result[u8[], IoError]): Result[Stream, ReadError] {
@@ -185,7 +185,7 @@ function fill(own stream: Stream, read: (i32) => Result[u8[], IoError]): Result[
   }
   let probe = stream.units >= stream.limits.max_units;
   let buffer = read_more(stream.buffer, probe, read)?;
-  return Ok(Stream { ...stream, buffer: buffer, operations: stream.operations + 1 });
+  Ok(Stream { ...stream, buffer: buffer, operations: stream.operations + 1 })
 }
 
 pub function (own stream: Stream) step_with(read: (i32) => Result[u8[], IoError]): Result[Step, ReadError] {
@@ -214,10 +214,10 @@ pub function (own stream: Stream) step_with(read: (i32) => Result[u8[], IoError]
   if stream.buffer.eof {
     return finish(stream);
   }
-  return Ok(Step { stream: stream, event: Waiting });
+  Ok(Step { stream: stream, event: Waiting })
 }
 
 pub function (own stream: Stream) step(reader: Reader): Result[Step, ReadError] {
-  return stream.step_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
+  stream.step_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count))
 }
 ```

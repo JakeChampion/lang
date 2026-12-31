@@ -6,7 +6,7 @@ import "std/i64";
 
 @noinline
 function source_image(): Result[pixels.Image, pixels.ImageError] {
-  return pixels.create(64, 64, 256, pixels.RGBA8, pixels.default_limits());
+  pixels.create(64, 64, 256, pixels.RGBA8, pixels.default_limits())
 }
 
 @noinline
@@ -17,7 +17,7 @@ function update(image: pixels.Image, count: i32): Result[pixels.Image, pixels.Im
     output = pixels.write_pixel(output, i % 64, i / 64 % 64, pixels.Pixel { r: 17, g: 23, b: 99, a: 128 })?;
     i += 1;
   }
-  return Ok(output);
+  Ok(output)
 }
 
 function update_checksum(output: pixels.Image, count: i32): i32 {
@@ -27,7 +27,7 @@ function update_checksum(output: pixels.Image, count: i32): i32 {
   if p.r != 17 || p.a != 128 {
     return -4;
   }
-  return count * 17;
+  count * 17
 }
 
 @noinline
@@ -38,7 +38,7 @@ function unique_updates(count: i32): i32 {
   let Ok(output) = update(image, count) else {
     return -2;
   };
-  return update_checksum(output, count);
+  update_checksum(output, count)
 }
 
 @noinline
@@ -55,7 +55,7 @@ function shared_updates(count: i32): i32 {
   if original.r != 0 || original.a != 0 {
     return -6;
   }
-  return update_checksum(output, count);
+  update_checksum(output, count)
 }
 
 @noinline
@@ -90,14 +90,14 @@ function retained_updates(count: i32): i32 {
     checksum += p.r as i32;
     i += 1;
   }
-  return checksum;
+  checksum
 }
 
 @noinline
 function source_graph(): Result[pipeline.Graph, pipeline.PipelineError] {
   let limits = pipeline.default_limits();
   let graph = pipeline.solid(64, 10000, pixels.RGBA8, pixels.Pixel { r: 17, g: 23, b: 99, a: 128 }, limits)?;
-  return pipeline.bilinear(graph, 32, 20000, limits);
+  pipeline.bilinear(graph, 32, 20000, limits)
 }
 
 @noinline
@@ -112,7 +112,7 @@ function rows(count: i32, keep: bool, cancel: bool): i32 {
     let calls = cell_new(0);
     let cancelled = (): bool => {
       calls.set(calls.get() + 1);
-      return cancel && calls.get() >= 7;
+      cancel && calls.get() >= 7
     };
     let result = pipeline.render_row(graph, 10000 + i, pipeline.default_limits(), cancelled);
     if cancel {
@@ -149,7 +149,7 @@ function rows(count: i32, keep: bool, cancel: bool): i32 {
       return -7;
     }
   }
-  return total;
+  total
 }
 
 @noinline
@@ -184,7 +184,7 @@ function eager(count: i32, keep: bool): i32 {
       return -6;
     }
   }
-  return total;
+  total
 }
 
 function main(): i32 {
@@ -203,5 +203,5 @@ function main(): i32 {
     return 3;
   }
   print(f"mode={av[1]} count={count} allocations={used} bump_before={before} bump_after={after} bump_delta={after - before} checksum={checksum}");
-  return 0;
+  0
 }

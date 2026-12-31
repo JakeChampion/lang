@@ -84,7 +84,7 @@ def main():
              "pub struct Packet { offset: i64, bytes: i32, dts: i64, pts: i64, duration: u32, sync: bool }",
              "pub struct Track { depth: i32, scale: u32, packets: Packet[], frames: string[] }",
              "pub struct Vector { name: string, bytes: string, tracks: Track[] }",
-             "pub function vectors(): Vector[] {", "  return ["]
+             "pub function vectors(): Vector[] {", "  ["]
     with tempfile.TemporaryDirectory() as temporary:
         for name, path, depths in generate(Path(temporary)):
             reference = metadata(path)
@@ -99,7 +99,7 @@ def main():
                     lines.append(f'        Packet {{ offset: {p["pos"]}i64, bytes: {p["size"]}, dts: {p["dts"]}i64, pts: {p["pts"]}i64, duration: {p["duration"]}u32, sync: {str("K" in p["flags"]).lower()} }},')
                 lines.append("      ], frames: [" + ", ".join('"' + p.hex() + '"' for p in pixels(depth)) + "] },")
             lines.append("    ] },")
-    lines += ["  ];", "}"]
+    lines += ["  ]", "}"]
     target = ROOT / "tests/stdlib/video_qtrle_mov_vectors.fern"
     target.write_text("\n".join(lines) + "\n")
     compiler = os.environ.get("FERN") or run(str(ROOT / "bootstrap/bootstrap.sh"), "stage0").decode().strip()

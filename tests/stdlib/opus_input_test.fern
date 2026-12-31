@@ -18,19 +18,19 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function no_input(_: i32): Result[u8[], IoError] {
-  return Ok([]);
+  Ok([])
 }
 
 function read_error(_: i32): Result[u8[], IoError] {
-  return Err(IoError.Interrupted);
+  Err(IoError.Interrupted)
 }
 
 function oversized(_: i32): Result[u8[], IoError] {
-  return Ok([0u8, 0u8]);
+  Ok([0u8, 0u8])
 }
 
 function errors(): test.TestOutcome {
@@ -70,7 +70,7 @@ function errors(): test.TestOutcome {
       return test.fail("source exceeds its requested size");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function before_error(): test.TestOutcome {
@@ -83,7 +83,7 @@ function before_error(): test.TestOutcome {
   let calls = cell_new(0);
   let read = (_: i32): Result[u8[], IoError] => {
     calls.set(calls.get() + 1);
-    return if calls.get() == 1 { Ok(ref.bytes) } else { Err(IoError.Interrupted) };
+    if calls.get() == 1 { Ok(ref.bytes) } else { Err(IoError.Interrupted) }
   };
   let events = 0;
   while true {
@@ -119,7 +119,7 @@ function eof_validation(): test.TestOutcome {
     for i in 0..ref.bytes.len() - 1 {
       bytes = bytes.append(ref.bytes[i]);
     }
-    return Ok(bytes);
+    Ok(bytes)
   };
   while true {
     match state.next_with(read) {
@@ -142,5 +142,5 @@ function main(): i32 {
   runner = runner.it("invalid requests, source sizes, and I/O errors", errors);
   runner = runner.it("pending output drains before a later source error", before_error);
   runner = runner.it("physical EOF validates the remaining partial page", eof_validation);
-  return runner.finish();
+  runner.finish()
 }

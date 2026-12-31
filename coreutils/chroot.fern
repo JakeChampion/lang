@@ -8,34 +8,34 @@ import "./lib/pwdb";
 import "./lib/canon";
 
 function opt_groups(): i32 {
-  return 1;
+  1
 }
 
 function opt_userspec(): i32 {
-  return 2;
+  2
 }
 
 function opt_skip_chdir(): i32 {
-  return 3;
+  3
 }
 
 function status_canceled(): i32 {
-  return 125;
+  125
 }
 
 function id_unset(): i64 {
-  return 0i64 - 1i64;
+  0i64 - 1i64
 }
 
 function is_set(id: i64): bool {
-  return id >= 0i64;
+  id >= 0i64
 }
 
 function seeded(named: i64, outer: i64): i64 {
   if is_set(named) {
     return named;
   }
-  return outer;
+  outer
 }
 
 function help_text(): string {
@@ -57,7 +57,7 @@ function help_text(): string {
   out += "  126  if COMMAND is found but cannot be invoked\n";
   out += "  127  if COMMAND cannot be found\n";
   out += "  -    the exit status of COMMAND otherwise\n";
-  return out;
+  out
 }
 
 function is_old_root(dir: string): bool {
@@ -89,11 +89,11 @@ function split_commas(s: string): string[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function is_space(c: i32): bool {
-  return c == 32 || c >= 9 && c <= 13;
+  c == 32 || c >= 9 && c <= 13
 }
 
 function skip_spaces(s: string): string {
@@ -104,7 +104,7 @@ function skip_spaces(s: string): string {
     }
     i += 1;
   }
-  return slice_unchecked(s, i, s.len()) + "";
+  slice_unchecked(s, i, s.len()) + ""
 }
 
 function parse_gid_number(tok: string): Option[i64] {
@@ -132,7 +132,7 @@ function parse_gid_number(tok: string): Option[i64] {
   if digits == 0 {
     return None;
   }
-  return Some(v);
+  Some(v)
 }
 
 struct Gid { ok: bool, value: i64 }
@@ -163,7 +163,7 @@ function resolve_group_token(db: owner.Db, tok: string): Gid {
     },
     None => {}
   }
-  return Gid { ok: false, value: 0i64 };
+  Gid { ok: false, value: 0i64 }
 }
 
 function parse_groups(db: owner.Db, spec: string, show_errors: bool): Option[i64[]] {
@@ -190,7 +190,7 @@ function parse_groups(db: owner.Db, spec: string, show_errors: bool): Option[i64
     }
     return None;
   }
-  return Some(out);
+  Some(out)
 }
 
 struct Ids { uid: i64, gid: i64, uname: string }
@@ -246,7 +246,7 @@ function strip_trailing_colon(s: string): string {
   if s[s.len() - 1] as i32 != 58 {
     return s;
   }
-  return slice_unchecked(s, 0, s.len() - 1) + "";
+  slice_unchecked(s, 0, s.len() - 1) + ""
 }
 
 struct Scan { userspec: string, has_userspec: bool, groups: string, has_groups: bool, skip_chdir: bool }
@@ -273,7 +273,7 @@ function scan(g: gnu.Getopt): (Scan, gnu.Getopt) {
       }
     }
   }
-  return (s, g);
+  (s, g)
 }
 
 struct Supp { gids: i64[], found: bool }
@@ -285,7 +285,7 @@ function lookup_groups(db: owner.Db, spec: string, has_groups: bool, ids: Ids, p
   if !has_groups && is_set(ids.gid) && ids.uname.len() > 0 {
     return groups_from_passwd(db, ids, prior, report);
   }
-  return prior;
+  prior
 }
 
 function groups_from_spec(db: owner.Db, spec: string, prior: Supp, report: bool): Supp {
@@ -312,7 +312,7 @@ function groups_from_passwd(db: owner.Db, ids: Ids, prior: Supp, report: bool): 
     gnu.error("failed to get supplemental groups");
     exit(status_canceled());
   }
-  return prior;
+  prior
 }
 
 function apply(ids: Ids, supp: Supp, has_groups: bool): () {
@@ -352,7 +352,7 @@ function outer_pass(s: Scan, is_oldroot: bool): Creds {
     }
   }
   let ids = fill_from_passwd(db, c.ids, s.has_groups, false);
-  return Creds { ids: ids, supp: lookup_groups(db, s.groups, s.has_groups, ids, c.supp, false) };
+  Creds { ids: ids, supp: lookup_groups(db, s.groups, s.has_groups, ids, c.supp, false) }
 }
 
 function inner_pass(s: Scan, c: Creds): Creds {
@@ -370,7 +370,7 @@ function inner_pass(s: Scan, c: Creds): Creds {
     ids = Ids { uid: seeded(p.spec.uid, ids.uid), gid: seeded(p.spec.gid, ids.gid), uname: ids.uname };
   }
   ids = fill_from_passwd(db, ids, s.has_groups, true);
-  return Creds { ids: ids, supp: lookup_groups(db, s.groups, s.has_groups, ids, c.supp, true) };
+  Creds { ids: ids, supp: lookup_groups(db, s.groups, s.has_groups, ids, c.supp, true) }
 }
 
 function command_argv(rest: string[]): string[] {
@@ -383,7 +383,7 @@ function command_argv(rest: string[]): string[] {
     argv = argv.append(rest[i]);
     i += 1;
   }
-  return argv;
+  argv
 }
 
 pub function main(): i32 {
@@ -417,5 +417,5 @@ pub function main(): i32 {
   apply(c.ids, c.supp, s.has_groups);
 
   fail_exec(argv[0], gnu.exec_command(argv[0], argv, process.environment()));
-  return 126;
+  126
 }

@@ -11,18 +11,18 @@ pub struct Binding { result: i32, value: Value }
 pub struct Joined { arena: guard.Arena, bindings: Binding[], path: i32 }
 
 function failed(a: guard.Arena, why: string): Result[Joined, guard.BuildError] {
-  return Err(guard.BuildError { arena: a, message: why });
+  Err(guard.BuildError { arena: a, message: why })
 }
 
 function implies(a: guard.Arena, path: i32, condition: i32): Result[guard.Built, guard.BuildError] {
   let one = guard.constant(a, 1);
   let valid: guard.Built = match guard.combine(one.arena, 4, condition, one.id) { Ok(value) => value, Err(error) => { return Err(error); } };
   let inverse: guard.Built = match guard.combine(valid.arena, 1, one.id, condition) { Ok(value) => value, Err(error) => { return Err(error); } };
-  return guard.combine(inverse.arena, 4, path, inverse.id);
+  guard.combine(inverse.arena, 4, path, inverse.id)
 }
 
 pub function merge(a: guard.Arena, block: ssa.SBlock, edges: Edge[], nvals: i32): Result[Joined, guard.BuildError] {
-  return merge_values(a, block, edges, nvals, [], nvals);
+  merge_values(a, block, edges, nvals, [], nvals)
 }
 
 pub function merge_mapped(a: guard.Arena, block: ssa.SBlock, edges: Edge[], nvals: i32, ids: i32[]): Result[Joined, guard.BuildError] {
@@ -36,7 +36,7 @@ pub function merge_mapped(a: guard.Arena, block: ssa.SBlock, edges: Edge[], nval
     }
     seen = seen.append(id);
   }
-  return merge_values(a, block, edges, nvals, ids, ids.len());
+  merge_values(a, block, edges, nvals, ids, ids.len())
 }
 
 function value_slot(ids: i32[], id: i32, nvals: i32): i32 {
@@ -46,7 +46,7 @@ function value_slot(ids: i32[], id: i32, nvals: i32): i32 {
   if ids.len() == 0 {
     return id;
   }
-  return util.index_of_i32(ids, id);
+  util.index_of_i32(ids, id)
 }
 
 function merge_values(a: guard.Arena, block: ssa.SBlock, edges: Edge[], nvals: i32, ids: i32[], count: i32): Result[Joined, guard.BuildError] {
@@ -150,7 +150,7 @@ function merge_values(a: guard.Arena, block: ssa.SBlock, edges: Edge[], nvals: i
       }
     }
   }
-  return Ok(Joined { arena: arena, bindings: bindings, path: path });
+  Ok(Joined { arena: arena, bindings: bindings, path: path })
 }
 
 pub function is_null(a: guard.Arena, value: Value, path: i32): Result[guard.Built, guard.BuildError] {
@@ -168,5 +168,5 @@ pub function is_null(a: guard.Arena, value: Value, path: i32): Result[guard.Buil
     return Err(guard.BuildError { arena: feasible.arena, message: "invalid reference identity" });
   }
   let eq: guard.Built = match guard.combine(feasible.arena, 2, value.identity, zero.id) { Ok(result) => result, Err(error) => { return Err(error); } };
-  return guard.combine(eq.arena, 4, path, eq.id);
+  guard.combine(eq.arena, 4, path, eq.id)
 }

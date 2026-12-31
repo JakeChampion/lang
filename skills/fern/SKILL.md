@@ -52,19 +52,20 @@ function fizz(n: i32): string {
   if n % 5 == 0 {
     return "Buzz";
   }
-  return n.to_string();
+  n.to_string()
 }
 
 function main(): i32 {
   for n in 1..=15 {
     print(fizz(n));
   }
-  return 0;
+  0
 }
 ```
 
 - The keyword is `function`, not `fn` or `func`. The result type comes after `:` and is necessary, also when it is `()`.
 - `main` returns `i32`, the exit code.
+- The last expression of a function, with no `;`, is its value. Use `return` for an early exit.
 - `if`, `while`, `match` and `for` have no parentheses around the head: `if a < b {`. A head that contains a struct literal needs them: `if (P { x: 1 }.x == a) {`.
 - Each statement ends with `;`. A block has braces, also when it has one statement.
 - `print` writes one line to standard output. `eprint` writes to standard error.
@@ -99,7 +100,7 @@ function main(): i32 {
     total += x;
   }
   print(f"{total} {p.x} {p.y}");
-  return 0;
+  0
 }
 ```
 
@@ -134,7 +135,7 @@ function main(): i32 {
     print(f"{word}: {n}");
   }
   print(path.join(["docs", "notes.md"]));
-  return 0;
+  0
 }
 ```
 
@@ -158,20 +159,20 @@ enum Shape {
 }
 
 function area(s: Shape): f64 {
-  return match s {
+  match s {
     Circle { r } => 3.0 * r * r,
     Rect { w, h } => w * h,
     Empty => 0.0,
-  };
+  }
 }
 
 function describe(n: i32): string {
-  return match n {
+  match n {
     0 => "zero",
     1 | 2 => "small",
     x when x < 0 => "negative",
     _ => "large",
-  };
+  }
 }
 
 function first_wide(shapes: Shape[]): f64 {
@@ -180,7 +181,7 @@ function first_wide(shapes: Shape[]): f64 {
       return w;
     }
   }
-  return 0.0;
+  0.0
 }
 
 function main(): i32 {
@@ -190,7 +191,7 @@ function main(): i32 {
   }
   print(describe(2));
   print(first_wide(shapes).to_string());
-  return 0;
+  0
 }
 ```
 
@@ -217,7 +218,7 @@ function parse_port(text: string): Result[i32, string] {
   if n < 1 || n > 65535 {
     return Err(f"out of range: {n}");
   }
-  return Ok(n);
+  Ok(n)
 }
 
 function parse_address(text: string): Result[string, string] {
@@ -226,7 +227,7 @@ function parse_address(text: string): Result[string, string] {
     return Err(f"no port: {text}");
   }
   let port: i32 = parse_port(parts[1])?;
-  return Ok(f"host {parts[0]}, port {port}");
+  Ok(f"host {parts[0]}, port {port}")
 }
 
 function main(): i32 {
@@ -240,7 +241,7 @@ function main(): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 ```
 
@@ -287,7 +288,7 @@ function main(): i32 {
       print("300 is too large for u8");
     }
   }
-  return 0;
+  0
 }
 ```
 
@@ -308,7 +309,7 @@ function push_squares(own out: i32[], upto: i32): i32[] {
   for n in 1..=upto {
     out = out.append(n * n);
   }
-  return out;
+  out
 }
 
 function sum(xs: [i32]): i32 {
@@ -316,14 +317,14 @@ function sum(xs: [i32]): i32 {
   for x in xs {
     total += x;
   }
-  return total;
+  total
 }
 
 function main(): i32 {
   let squares: i32[] = push_squares([], 4);
   print(sum(squares).to_string());
   print(sum(squares[1:3]).to_string());
-  return 0;
+  0
 }
 ```
 
@@ -337,22 +338,22 @@ You call the functions of the module with the `test.` prefix and the methods of 
 import "std/test";
 
 function double(n: i32): i32 {
-  return n * 2;
+  n * 2
 }
 
 function test_double(): test.TestOutcome {
-  return test.assert_eq(double(21), 42);
+  test.assert_eq(double(21), 42)
 }
 
 function test_text(): test.TestOutcome {
-  return test.assert_contains("hello fern", "fern");
+  test.assert_contains("hello fern", "fern")
 }
 
 function main(): i32 {
   let r: test.TestRunner = test.new("double");
   r = r.it("doubles a number", test_double);
   r = r.it("finds a word", test_text);
-  return r.finish();
+  r.finish()
 }
 ```
 
@@ -368,7 +369,7 @@ A value has the wrong type. Change the value or the annotation. Use `as` only wh
 function main(): i32 {
   let wide: i64 = 7;
   let n: i32 = wide;
-  return n;
+  n
 }
 ```
 
@@ -378,17 +379,17 @@ A `match` has no arm for a variant. Add the arm.
 enum Light { Red, Amber, Green }
 
 function go(l: Light): bool {
-  return match (l) {
+  match (l) {
     Red => false,
     Green => true,
-  };
+  }
 }
 
 function main(): i32 {
   if (go(Green)) {
     return 0;
   }
-  return 1;
+  1
 }
 ```
 
@@ -397,7 +398,7 @@ An integer literal does not fit its type. A literal does not wrap.
 ```fern E047
 function main(): i32 {
   let b: u8 = 300;
-  return b as i32;
+  b as i32
 }
 ```
 
@@ -409,7 +410,7 @@ struct Point { x: i32, y: i32 }
 function main(): i32 {
   let p = Point { x: 1, y: 2 };
   p.x = 5;
-  return p.x;
+  p.x
 }
 ```
 
@@ -421,7 +422,7 @@ import "std/array";
 function main(): i32 {
   let xs: i32[] = [1, 2, 3];
   xs[0] = 9;
-  return xs[0];
+  xs[0]
 }
 ```
 
@@ -430,7 +431,7 @@ A method with no import. The diagnostic names the module: add `import "std/strin
 ```fern E043
 function main(): i32 {
   print("  fern  ".trim());
-  return 0;
+  0
 }
 ```
 

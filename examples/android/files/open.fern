@@ -30,7 +30,7 @@ const TYPES: (string, string)[] = [
 // True when a player shows the file `name` a part at a time: sound or film.
 pub function plays(name: string): bool {
   let kind = mime(name);
-  return kind.starts_with("audio/") || kind.starts_with("video/");
+  kind.starts_with("audio/") || kind.starts_with("video/")
 }
 
 // The media type of the file `name`, from the end of its name.
@@ -44,14 +44,14 @@ pub function mime(name: string): string {
       }
     }
   }
-  return "application/octet-stream";
+  "application/octet-stream"
 }
 
 function path_of(e: jni.Env, uri: usize): string {
   let text = jni.call_object(e, uri, "getPath", "()Ljava/lang/String;", []);
   let path = jni.string_of(e, text.ref);
   let text_ref = jni.delete_local_ref(e, text);
-  return path;
+  path
 }
 
 // The java.io.File of `path`, or null.
@@ -64,14 +64,14 @@ pub function file_of(e: jni.Env, path: string): jni.Local {
   jni.free_buffer(args);
   let text_ref = jni.delete_local_ref(e, text);
   let class_ref = jni.delete_local_class(e, class);
-  return file;
+  file
 }
 
 // The answer of the provider to openFile: a descriptor that reads the file
 // of `uri`. A file that does not open leaves its Java exception for the
 // caller, as openFile declares.
 pub function descriptor(e: jni.Env, uri: usize): jni.Local {
-  return descriptor_of(e, path_of(e, uri));
+  descriptor_of(e, path_of(e, uri))
 }
 
 // A ParcelFileDescriptor that reads the file `path` of the phone.
@@ -88,12 +88,12 @@ pub function descriptor_of(e: jni.Env, path: string): jni.Local {
   jni.free_buffer(args);
   let file_ref = jni.delete_local_ref(e, file);
   let class_ref = jni.delete_local_class(e, class);
-  return out;
+  out
 }
 
 // The answer of the provider to getType.
 pub function kind(e: jni.Env, uri: usize): jni.Local {
-  return jni.new_string(e, mime(path_of(e, uri)));
+  jni.new_string(e, mime(path_of(e, uri)))
 }
 
 // The answer of the provider to query: one row with the name and the size
@@ -118,7 +118,7 @@ pub function row(e: jni.Env, uri: usize): jni.Local {
   let first = jni.set_object_array_element(e, values.ref, 0, text.ref);
   let second = jni.set_object_array_element(e, values.ref, 1, boxed.ref);
   let added = jni.call_void(e, cursor.ref, "addRow", "([Ljava/lang/Object;)V", [values.ref]);
-  return cursor;
+  cursor
 }
 
 // The content URI of the file `path`: Uri.fromFile encodes the path, and
@@ -138,14 +138,14 @@ function shared_uri(e: jni.Env, path: string): jni.Local {
   let authority = jni.new_string(e, AUTHORITY);
   let with_scheme = jni.call_object(e, builder.ref, "scheme", "(Ljava/lang/String;)Landroid/net/Uri$Builder;", [scheme.ref]);
   let with_authority = jni.call_object(e, builder.ref, "authority", "(Ljava/lang/String;)Landroid/net/Uri$Builder;", [authority.ref]);
-  return jni.call_object(e, builder.ref, "build", "()Landroid/net/Uri;", []);
+  jni.call_object(e, builder.ref, "build", "()Landroid/net/Uri;", [])
 }
 
 // Asks Android to show the file `path` in another app. With `choose`,
 // Android shows the list of the apps that show a file of that type. It is
 // false when no app on the phone opens a file of that type.
 pub function view(ctx: usize, path: string, choose: bool): bool {
-  return shown(ctx, "android.intent.action.VIEW", shared_uri(android.env(ctx), path).ref, mime(path), choose);
+  shown(ctx, "android.intent.action.VIEW", shared_uri(android.env(ctx), path).ref, mime(path), choose)
 }
 
 const PACKAGE_ARCHIVE: string = "application/vnd.android.package-archive";
@@ -155,7 +155,7 @@ const PACKAGE_ARCHIVE: string = "application/vnd.android.package-archive";
 // permission of this app to install apps. This app also takes a VIEW of an
 // APK, so a VIEW here makes Android ask which app opens the file.
 pub function install(ctx: usize, path: string): bool {
-  return shown(ctx, "android.intent.action.INSTALL_PACKAGE", shared_uri(android.env(ctx), path).ref, PACKAGE_ARCHIVE, false);
+  shown(ctx, "android.intent.action.INSTALL_PACKAGE", shared_uri(android.env(ctx), path).ref, PACKAGE_ARCHIVE, false)
 }
 
 // Asks Android to show the HTTP address `address` in a player. `name` is
@@ -171,7 +171,7 @@ pub function play(ctx: usize, address: string, name: string): bool {
   if jni.check(e).is_err() {
     return false;
   }
-  return shown(ctx, "android.intent.action.VIEW", uri.ref, mime(name), false);
+  shown(ctx, "android.intent.action.VIEW", uri.ref, mime(name), false)
 }
 
 // A new intent with the action `action`, or null.
@@ -185,7 +185,7 @@ function intent_of(e: jni.Env, action: string): jni.Local {
   if jni.check(e).is_err() {
     return jni.Local { ref: 0 as usize };
   }
-  return intent;
+  intent
 }
 
 // Starts the activity of `intent`. With `choose`, Android first shows the
@@ -205,7 +205,7 @@ function started(ctx: usize, intent: jni.Local, choose: bool): bool {
   }
   let went = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [target.ref]);
   let intent_ref = jni.delete_local_ref(e, intent);
-  return jni.check(e).is_ok() && went;
+  jni.check(e).is_ok() && went
 }
 
 // Starts the app that does `action` with `uri`, a file of the type
@@ -223,7 +223,7 @@ function shown(ctx: usize, action: string, uri: usize, kind_text: string, choose
   let typed = jni.call_object(e, intent.ref, "setDataAndType", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;", [uri, kind.ref]);
   // 1 is FLAG_GRANT_READ_URI_PERMISSION.
   let flagged = jni.call_object(e, intent.ref, "addFlags", "(I)Landroid/content/Intent;", [1 as usize]);
-  return started(ctx, intent, choose);
+  started(ctx, intent, choose)
 }
 
 // Asks Android for the apps that take the file `path`, such as a mail app,
@@ -244,7 +244,7 @@ pub function send(ctx: usize, path: string): bool {
   let filled = jni.call_object(e, intent.ref, "putExtra", "(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;", [stream.ref, uri.ref]);
   // 1 is FLAG_GRANT_READ_URI_PERMISSION.
   let flagged = jni.call_object(e, intent.ref, "addFlags", "(I)Landroid/content/Intent;", [1 as usize]);
-  return started(ctx, intent, true);
+  started(ctx, intent, true)
 }
 
 // The name that the provider of the content URI `uri` gives its file, or
@@ -272,7 +272,7 @@ function display_name(ctx: usize, uri: string): string {
   }
   let closed = jni.call_void(e, cursor.ref, "close", "()V", []);
   let cleared = jni.check(e);
-  return name;
+  name
 }
 
 // PackageManager.GET_SIGNING_CERTIFICATES.
@@ -293,7 +293,7 @@ function signer_of(e: jni.Env, info: usize, class: jni.Class): string {
   if jni.check(e).is_err() || bytes.is_null() {
     return "";
   }
-  return hex.encode(crypto.sha256(jni.byte_array_region(e, bytes.ref, 0, jni.get_array_length(e, bytes.ref))));
+  hex.encode(crypto.sha256(jni.byte_array_region(e, bytes.ref, 0, jni.get_array_length(e, bytes.ref))))
 }
 
 // The version name, the version code and the signer of the app `package`
@@ -313,7 +313,7 @@ pub function installed(ctx: usize, package: string): Option[(string, i64, string
   let class = jni.get_object_class(e, info.ref);
   let name = jni.string_of(e, jni.get_object_field(e, info.ref, jni.get_field_id(e, class.borrow(), "versionName", "Ljava/lang/String;")).ref);
   let code = jni.call_long_method_a(e, info.ref, jni.get_method_id(e, class.borrow(), "getLongVersionCode", "()J"), 0 as usize);
-  return Some((name, code as i64, signer_of(e, info.ref, class.borrow())));
+  Some((name, code as i64, signer_of(e, info.ref, class.borrow())))
 }
 
 // The name of the file of an intent: the name that its provider gives,
@@ -325,7 +325,7 @@ pub function incoming_name(given: string, uri: string, kind: string): string {
   if kind == PACKAGE_ARCHIVE && !name.to_lower().ends_with(".apk") {
     return name + ".apk";
   }
-  return name;
+  name
 }
 
 // The start of each action of a shortcut of the app.
@@ -352,5 +352,5 @@ pub function incoming(ctx: usize): Option[(i32, string, string)] {
   if !uri.starts_with("content://") {
     return None;
   }
-  return Some((intents.open(ctx, uri).unwrap_or(-1), incoming_name(display_name(ctx, uri), uri, kind), ""));
+  Some((intents.open(ctx, uri).unwrap_or(-1), incoming_name(display_name(ctx, uri), uri, kind), ""))
 }

@@ -9,7 +9,7 @@ function base(formats: [u8], link: i32): i32 {
   for i in 0..link {
     samples += ref.word(formats, 12 * i + 4) * ref.word(formats, 12 * i + 8);
   }
-  return samples;
+  samples
 }
 
 pub function audio(value: vorbisfile.Audio, formats: [u8], expected: [u8], link: i32, position: i64, initial: i64): Result[(), string] {
@@ -28,7 +28,7 @@ pub function audio(value: vorbisfile.Audio, formats: [u8], expected: [u8], link:
       return Err("seek PCM at " + (start + i).to_string() + ": actual " + value.samples[i].to_string() + ", expected " + golden.to_string());
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function complete(encoded: [u8], formats: [u8], expected: [u8], index: seek.Index): Result[(), string] {
@@ -57,7 +57,7 @@ pub function complete(encoded: [u8], formats: [u8], expected: [u8], index: seek.
   if samples * 4 != expected.len() {
     return Err("incomplete indexed PCM");
   }
-  return Ok(());
+  Ok(())
 }
 
 // Crossing an empty link still checks its setup and packet payloads.
@@ -70,7 +70,7 @@ function pending_limit(links: [seek.Link], link: i32, position: i64): i32 {
       i += 1;
     }
   }
-  return limit;
+  limit
 }
 
 pub function positions(encoded: [u8], formats: [u8], expected: [u8], index: seek.Index): Result[(), string] {
@@ -126,5 +126,5 @@ pub function positions(encoded: [u8], formats: [u8], expected: [u8], index: seek
       }
     }
   }
-  return Ok(());
+  Ok(())
 }

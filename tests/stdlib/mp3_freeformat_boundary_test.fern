@@ -20,12 +20,12 @@ function crc16(input: [u8], initial: i32): i32 {
       crc = (crc << 1 ^ (if (crc & 32768) != 0 { 32773 } else { 0 })) & 65535;
     }
   }
-  return crc;
+  crc
 }
 
 function repair(own bytes: u8[], side: i32): u8[] {
   let crc = crc16(bytes[6:6 + side], crc16(bytes[2:4], 65535));
-  return bytes.with(4, (crc >> 8) as u8).with(5, crc as u8);
+  bytes.with(4, (crc >> 8) as u8).with(5, crc as u8)
 }
 
 function frame(): u8[] {
@@ -33,7 +33,7 @@ function frame(): u8[] {
   for _ in 6..417 {
     bytes = bytes.append(0u8);
   }
-  return repair(bytes, 32);
+  repair(bytes, 32)
 }
 
 function coded(count: i32): u8[] {
@@ -42,7 +42,7 @@ function coded(count: i32): u8[] {
   for _ in 0..count {
     bytes = data.concat(bytes, one);
   }
-  return bytes;
+  bytes
 }
 
 function zeros(count: i32): f32[] {
@@ -50,7 +50,7 @@ function zeros(count: i32): f32[] {
   for _ in 0..count {
     values = values.append(0.0f32);
   }
-  return values;
+  values
 }
 
 function silent(bytes: [u8], frames: i32): bool {
@@ -65,7 +65,7 @@ function silent(bytes: [u8], frames: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function false_sync(): test.TestOutcome {
@@ -93,7 +93,7 @@ function false_sync(): test.TestOutcome {
   if next.next - state.next > 256 {
     return test.fail("probe work bound");
   }
-  return test.pass();
+  test.pass()
 }
 
 function emphasis_boundaries(): test.TestOutcome {
@@ -116,7 +116,7 @@ function emphasis_boundaries(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function adjacent_context(): test.TestOutcome {
@@ -144,7 +144,7 @@ function adjacent_context(): test.TestOutcome {
   if let Err(e) = mp3_input_check.run(two, ref, 1, false) {
     return test.fail(e);
   }
-  return test.pass();
+  test.pass()
 }
 
 function metadata(): test.TestOutcome {
@@ -176,7 +176,7 @@ function metadata(): test.TestOutcome {
   if let Err(e) = mp3_file_check.run(tagged, expected) {
     return test.fail(e);
   }
-  return test.pass();
+  test.pass()
 }
 
 function stream_limit(bytes: u8[], window: i32, budget: i32): bool {
@@ -205,7 +205,7 @@ function stream_limit(bytes: u8[], window: i32, budget: i32): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 function limits(): test.TestOutcome {
@@ -233,7 +233,7 @@ function limits(): test.TestOutcome {
   if reset.free_bytes != 0 || reset.sample_rate != 0 {
     return test.fail("error resets the frame cache");
   }
-  return test.pass();
+  test.pass()
 }
 
 function interrupted(): test.TestOutcome {
@@ -242,7 +242,7 @@ function interrupted(): test.TestOutcome {
     if src.position.get() >= 4i64 {
       return Err(IoError.Interrupted);
     }
-    return io.source_read(src, 4)(requested);
+    io.source_read(src, 4)(requested)
   };
   let Ok(state) = input.create(input.default_limits()) else {
     return test.fail("input");
@@ -263,7 +263,7 @@ function interrupted(): test.TestOutcome {
       }
     }
   }
-  return test.fail("discovery did not request input");
+  test.fail("discovery did not request input")
 }
 
 function protected_metadata(): test.TestOutcome {
@@ -291,7 +291,7 @@ function protected_metadata(): test.TestOutcome {
       return test.fail("protected metadata flags");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -303,5 +303,5 @@ function main(): i32 {
   runner = runner.it("frame, lookahead, and invalid-state budgets", limits);
   runner = runner.it("I/O failure during discovery", interrupted);
   runner = runner.it("protected metadata keeps CRC and silence checks", protected_metadata);
-  return runner.finish();
+  runner.finish()
 }

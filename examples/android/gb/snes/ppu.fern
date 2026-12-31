@@ -4,7 +4,7 @@ import "../block";
 import "./state";
 
 function get(g: block.Block, word: i32): i32 {
-  return block.get(g, word);
+  block.get(g, word)
 }
 
 function set(g: block.Block, word: i32, v: i32): () {
@@ -13,16 +13,16 @@ function set(g: block.Block, word: i32, v: i32): () {
 
 // The last byte that the program wrote in the register `r`.
 pub function last(g: block.Block, r: i32): i32 {
-  return block.byte(g, state.REGS + r);
+  block.byte(g, state.REGS + r)
 }
 
 // The lines of the picture that the program chose.
 pub function rows(g: block.Block): i32 {
-  return if (last(g, 0x33) & 4) != 0 { 239 } else { 224 };
+  if (last(g, 0x33) & 4) != 0 { 239 } else { 224 }
 }
 
 function dark(g: block.Block): bool {
-  return (last(g, 0) & 0x80) != 0;
+  (last(g, 0) & 0x80) != 0
 }
 
 // The offset in the memory of the display of the address of the program.
@@ -35,7 +35,7 @@ function video_at(g: block.Block): i32 {
     let low = a & (1 << bits) - 1;
     a = a & ~((1 << bits) - 1) | low << 3 & (1 << bits) - 1 | low >> bits - 3;
   }
-  return state.VRAM + (a & 0x7FFF) * 2;
+  state.VRAM + (a & 0x7FFF) * 2
 }
 
 const STEPS: i32[] = [1, 32, 128, 128];
@@ -60,7 +60,7 @@ function video_read(g: block.Block, high: bool): i32 {
     set(g, state.V_HELD, block.half(g, video_at(g)));
   }
   video_next(g, high);
-  return if high { held >> 8 } else { held & 0xFF };
+  if high { held >> 8 } else { held & 0xFF }
 }
 
 function video_address(g: block.Block, high: bool, v: i32): () {
@@ -72,7 +72,7 @@ function video_address(g: block.Block, high: bool, v: i32): () {
 // The memory of the objects has 512 bytes for the places and the tiles,
 // and 32 bytes for the sizes.
 function object_at(a: i32): i32 {
-  return state.OAM + (if a >= 0x200 { 0x200 | a & 0x1F } else { a });
+  state.OAM + (if a >= 0x200 { 0x200 | a & 0x1F } else { a })
 }
 
 function object_write(g: block.Block, v: i32): () {
@@ -128,7 +128,7 @@ function turn_write(g: block.Block, word: i32, v: i32): () {
 // The product of two numbers of the mode 7, for a program that has no use
 // for that mode.
 function product(g: block.Block): i32 {
-  return get(g, state.TURN) * (get(g, state.TURN + 1) >> 8);
+  get(g, state.TURN) * (get(g, state.TURN + 1) >> 8)
 }
 
 function fixed_write(g: block.Block, v: i32): () {
@@ -195,19 +195,19 @@ pub function latch(g: block.Block): () {
 function place_read(g: block.Block, word: i32, bit: i32): i32 {
   let high = get(g, state.HIGH_READ);
   set(g, state.HIGH_READ, high ^ bit);
-  return if (high & bit) != 0 { get(g, word) >> 8 & 1 } else { get(g, word) & 0xFF };
+  if (high & bit) != 0 { get(g, word) >> 8 & 1 } else { get(g, word) & 0xFF }
 }
 
 function object_read(g: block.Block): i32 {
   let a = get(g, state.O_ADDRESS);
   set(g, state.O_ADDRESS, a + 1 & 0x3FF);
-  return block.byte(g, object_at(a));
+  block.byte(g, object_at(a))
 }
 
 function color_read(g: block.Block): i32 {
   let a = get(g, state.C_ADDRESS);
   set(g, state.C_ADDRESS, a + 1 & 0x1FF);
-  return block.byte(g, state.CGRAM + a);
+  block.byte(g, state.CGRAM + a)
 }
 
 // The status of the display. A read frees the place that latch kept.
@@ -215,7 +215,7 @@ function status(g: block.Block): i32 {
   let out = get(g, state.LATCHED) | get(g, state.FIELD) << 7 | get(g, state.SLOW) << 4 | 3;
   set(g, state.LATCHED, 0);
   set(g, state.HIGH_READ, 0);
-  return out;
+  out
 }
 
 // The byte that the register 2100 + `r` gives.

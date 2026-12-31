@@ -142,17 +142,17 @@ pub const SCAN_REFUSED: i32 = 0;
 
 // `allowed` is true when the app has the Bluetooth permissions.
 pub function start(now: i64, allowed: bool): Model {
-  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], out: None, note: "", wheel: recorder.DEFAULTS.wheel_mm.to_string(), draft_part: -1, draft: "", sim: simulator_screen.start(), now: now, shown: true };
+  Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], out: None, note: "", wheel: recorder.DEFAULTS.wheel_mm.to_string(), draft_part: -1, draft: "", sim: simulator_screen.start(), now: now, shown: true }
 }
 
 // The text for an operation of the person that did not succeed, or "".
 pub function outcome_text(o: queue.Outcome): string {
-  return match o {
+  match o {
     queue.Failed(status) => f"The sensor refused the operation with the status {status}.",
     queue.TimedOut => "The sensor gave no answer.",
     queue.NotConnected => "The sensor has no connection.",
     _ => "",
-  };
+  }
 }
 
 function noted(note: string, notices: hub.Notice[]): string {
@@ -169,7 +169,7 @@ function noted(note: string, notices: hub.Notice[]): string {
       _ => {}
     }
   }
-  return out;
+  out
 }
 
 // The model after the hub takes `input`.
@@ -177,17 +177,17 @@ function fed(own m: Model, now: i64, input: hub.Input): Model {
   let note = m.note;
   let todo = m.todo;
   let (h, effects, notices) = hub.step(m.hub, now, input);
-  return Model { ...m, hub: h, todo: todo.concat(effects), note: noted(note, notices), now: now };
+  Model { ...m, hub: h, todo: todo.concat(effects), note: noted(note, notices), now: now }
 }
 
 // The model after the page of the phone as a sensor takes `msg`.
 function simulated(own m: Model, now: i64, msg: simulator_screen.Msg): Model {
-  return Model { ...m, sim: simulator_screen.update(m.sim, now, msg), now: now };
+  Model { ...m, sim: simulator_screen.update(m.sim, now, msg), now: now }
 }
 
 function opened(own m: Model, now: i64, page: Page): Model {
   let scan = if let Scan = page { true } else { false };
-  return fed(Model { ...m, page: page, note: "", draft_part: -1, draft: "" }, now, hub.Scan(scan));
+  fed(Model { ...m, page: page, note: "", draft_part: -1, draft: "" }, now, hub.Scan(scan))
 }
 
 // The bytes that hex digits give. Spaces and colons between the bytes are
@@ -198,10 +198,10 @@ pub function hex_bytes(text: string): Option[u8[]] {
   if digits.len() == 0 {
     return None;
   }
-  return match hex.decode(digits) {
+  match hex.decode(digits) {
     Ok(bytes) => Some(bytes),
     Err(_) => None,
-  };
+  }
 }
 
 // The model after the person asked for a write of the field of the
@@ -213,7 +213,7 @@ function written(own m: Model, now: i64, address: string, part: i32): Model {
   let Some(bytes) = hex_bytes(m.draft) else {
     return Model { ...m, note: "Type the bytes as pairs of hex digits, such as 01 A0." };
   };
-  return fed(m, now, hub.Write { address: address, part: part, value: bytes });
+  fed(m, now, hub.Write { address: address, part: part, value: bytes })
 }
 
 // The name that the scan saw for the device, or "".
@@ -223,12 +223,12 @@ function seen_name(h: hub.Hub, address: string): string {
       return s.advert.name;
     }
   }
-  return "";
+  ""
 }
 
 function added(own m: Model, now: i64, address: string): Model {
   let name = seen_name(m.hub, address);
-  return opened(fed(m, now, hub.Add { address: address, name: name }), now, Home);
+  opened(fed(m, now, hub.Add { address: address, name: name }), now, Home)
 }
 
 // `wall` is the time in milliseconds from 1970-01-01T00:00:00Z.
@@ -242,7 +242,7 @@ pub function wheel_size(text: string): Option[i32] {
   if mm < recorder.WHEEL_MIN || mm > recorder.WHEEL_MAX {
     return None;
   }
-  return Some(mm);
+  Some(mm)
 }
 
 // The model with the text of the wheel field. The recorder gets the size
@@ -252,7 +252,7 @@ function wheel_typed(own m: Model, now: i64, text: string): Model {
   let Some(mm) = wheel_size(text) else {
     return typed;
   };
-  return fed(typed, now, hub.Wheel(mm));
+  fed(typed, now, hub.Wheel(mm))
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -326,7 +326,7 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
 
 // A session records, or the phone is a sensor.
 function in_use(m: Model): bool {
-  return m.hub.recording || m.sim.sim.running();
+  m.hub.recording || m.sim.sim.running()
 }
 
 // The model after the foreground service starts or stops. The service
@@ -345,11 +345,11 @@ function kept(own m: Model, d: Device): Model {
     }
     return Model { ...m, keep: Refused, note: "Android did not start the service of the app. Keep the app on the screen while a session records or the sensor is on." };
   }
-  return m;
+  m
 }
 
 function two(n: i32): string {
-  return n.to_string().pad_start(2, '0');
+  n.to_string().pad_start(2, '0')
 }
 
 // The name of a file of the session that started at `start`, with the local
@@ -357,10 +357,10 @@ function two(n: i32): string {
 pub function file_name(start: i64, offset_ms: i32, file: File): string {
   let at = time.timestamp_from_unix_millis(start + offset_ms as i64).to_datetime();
   let stem = "sensors-" + at.date.format_iso() + "-" + two(at.time.hour) + two(at.time.minute) + two(at.time.second);
-  return match file {
+  match file {
     Csv => stem + ".csv",
     Fit => stem + ".fit",
-  };
+  }
 }
 
 // The sport of the FIT file: the kind of the sensors that gave a value to
@@ -369,7 +369,7 @@ pub function sport(r: recorder.Recorder): fit.Sport {
   if r.cycled != r.ran {
     return if r.cycled { fit.Cycling } else { fit.Running };
   }
-  return fit.Generic;
+  fit.Generic
 }
 
 // The MIME type and the bytes of a file of the last session.
@@ -398,7 +398,7 @@ function sent(own m: Model, d: Device): Model {
     return Model { ...m, out: None };
   }
   let note = if ok { "The file " + name + " is in " + FOLDER + "." } else { "Android did not take the file." };
-  return Model { ...m, out: None, note: note };
+  Model { ...m, out: None, note: note }
 }
 
 // The input that tells the hub that Android refused the effect, or None
@@ -449,7 +449,7 @@ pub function effects(own m: Model, d: Device): Model {
       }
     }
   }
-  return kept(Model { ...m1, sim: simulator_screen.effects(m1.sim, d.now(), d.serve) }, d);
+  kept(Model { ...m1, sim: simulator_screen.effects(m1.sim, d.now(), d.serve) }, d)
 }
 
 // The milliseconds to the next Tick message. While the screen shows a
@@ -465,7 +465,7 @@ pub function wait(m: Model): i32 {
   if own_wait < 0 || sensor < 0 {
     return own_wait.max(sensor);
   }
-  return own_wait.min(sensor);
+  own_wait.min(sensor)
 }
 
 // The back key closes the scan screen. During a session it moves the app
@@ -486,7 +486,7 @@ pub function back(m: Model): Option[Msg] {
   if in_use(m) {
     return Some(Hide);
   }
-  return None;
+  None
 }
 
 // The text of the value of the channel in the sample: the heart rate in
@@ -501,29 +501,29 @@ pub function reading(c: session.Channel, s: session.Sample): string {
     session.Distance => s.distance.map((v: u32) => csv_file.decimal((v as i64 + 500) / 1000, 2)),
     session.Temperature => s.temperature.map((v: i16) => csv_file.decimal((v as i64 + 5).div_floor(10), 1)),
   };
-  return text.unwrap_or("–");
+  text.unwrap_or("–")
 }
 
 // A duration in milliseconds as hours, minutes and seconds.
 pub function clock_text(ms: i64): string {
   let s = ms / 1000;
-  return (s / 3600).to_string() + ":" + (s / 60 % 60).to_string().pad_start(2, '0') + ":" + (s % 60).to_string().pad_start(2, '0');
+  (s / 3600).to_string() + ":" + (s / 60 % 60).to_string().pad_start(2, '0') + ":" + (s % 60).to_string().pad_start(2, '0')
 }
 
 pub function state_text(s: link.State): string {
-  return match s {
+  match s {
     link.Stopped => "Off",
     link.Connecting => "Connecting",
     link.Discovering | link.Restoring => "Starting",
     link.Ready => "Connected",
     link.Waiting { .. } => "Not in range",
     link.Stopping => "Disconnecting",
-  };
+  }
 }
 
 function tile(name: string, value: string, unit: string): ui.El[Msg] {
   let figure: ui.El[Msg] = ui.row([ui.text(value).sized(30.0).weighted(500), ui.text(unit).colored(ui.Muted)]).spaced(4.0).aligned(ui.End);
-  return ui.column([ui.text(name).sized(13.0).colored(ui.Muted), figure]).spaced(2.0).wide().described(name + " " + value + " " + unit);
+  ui.column([ui.text(name).sized(13.0).colored(ui.Muted), figure]).spaced(2.0).wide().described(name + " " + value + " " + unit)
 }
 
 // The values that the sensors sent last.
@@ -531,14 +531,14 @@ function live(m: Model): ui.El[Msg] {
   let s = m.hub.recorder.latest(m.now);
   let first: ui.El[Msg] = ui.row([tile("Heart rate", reading(session.HeartRate, s), "bpm"), tile("Cadence", reading(session.Cadence, s), "rpm")]).spaced(12.0).wide();
   let second: ui.El[Msg] = ui.row([tile("Speed", reading(session.Speed, s), "km/h"), tile("Temperature", reading(session.Temperature, s), "°C")]).spaced(12.0).wide();
-  return ui.card([first, second]).spaced(12.0).wide();
+  ui.card([first, second]).spaced(12.0).wide()
 }
 
 function range_line(name: string, r: Option[session.Range], unit: string): ui.El[Msg][] {
   let Some(v) = r else {
     return [];
   };
-  return [ui.text(name + ": " + v.mean.to_string() + " " + unit + " mean, " + v.max.to_string() + " " + unit + " most").colored(ui.Muted)];
+  [ui.text(name + ": " + v.mean.to_string() + " " + unit + " mean, " + v.max.to_string() + " " + unit + " most").colored(ui.Muted)]
 }
 
 // The text of a value of the channel in a chart, with its unit: the heart
@@ -546,13 +546,13 @@ function range_line(name: string, r: Option[session.Range], unit: string): ui.El
 // minute, the speed in km/h, the distance in km, and the temperature in
 // degrees Celsius.
 pub function figure(c: session.Channel, v: i64): string {
-  return match c {
+  match c {
     session.HeartRate => v.to_string() + " bpm",
     session.Cadence => v.to_string() + " rpm",
     session.Speed => csv_file.decimal((v * 36 + 500) / 1000, 1) + " km/h",
     session.Distance => csv_file.decimal((v + 500) / 1000, 2) + " km",
     session.Temperature => csv_file.decimal((v + 5).div_floor(10), 1) + " °C",
-  };
+  }
 }
 
 // The least and the largest value of a chart as a text.
@@ -560,7 +560,7 @@ pub function span_text(c: session.Channel, p: chart.Plot): string {
   if p.low == p.high {
     return figure(c, p.low);
   }
-  return "from " + figure(c, p.low) + " to " + figure(c, p.high);
+  "from " + figure(c, p.low) + " to " + figure(c, p.high)
 }
 
 // The chart of a channel of the session with its name, or nothing when no
@@ -574,12 +574,12 @@ function chart_rows(log: session.Log, c: session.Channel, name: string): ui.El[M
   let key = "chart:" + name + ":" + log.len().to_string();
   let bars: ui.El[Msg] = ui.tinted(key, ui.Primary, (ink: i32): ((draw.Frame, i32, i32, i32, i32) => ()) => chart.paint(p, ink)).wide().height(56.0);
   let head: ui.El[Msg] = ui.text(name + ", " + span).sized(13.0).colored(ui.Muted);
-  return [ui.column([head, bars]).spaced(4.0).wide().described("Chart of the " + name.to_lower() + ", " + span)];
+  [ui.column([head, bars]).spaced(4.0).wide().described("Chart of the " + name.to_lower() + ", " + span)]
 }
 
 // The chart of each channel that a sensor of the session gave.
 function charts(log: session.Log): ui.El[Msg][] {
-  return chart_rows(log, session.HeartRate, "Heart rate").concat(chart_rows(log, session.Cadence, "Cadence")).concat(chart_rows(log, session.Speed, "Speed"));
+  chart_rows(log, session.HeartRate, "Heart rate").concat(chart_rows(log, session.Cadence, "Cadence")).concat(chart_rows(log, session.Speed, "Speed"))
 }
 
 // The name of a file of the last session, with a button that saves it and
@@ -587,7 +587,7 @@ function charts(log: session.Log): ui.El[Msg][] {
 function file_row(name: string, file: File): ui.El[Msg] {
   let save: ui.El[Msg] = ui.text_button("Save", Send(Export { file: file, share: false })).described("Save the " + name);
   let share: ui.El[Msg] = ui.text_button("Share", Send(Export { file: file, share: true })).described("Share the " + name);
-  return ui.row([ui.text(name).wide(), save, share]).spaced(4.0).aligned(ui.Center).wide();
+  ui.row([ui.text(name).wide(), save, share]).spaced(4.0).aligned(ui.Center).wide()
 }
 
 // The session: its time, its distance and its charts, and the button that
@@ -608,11 +608,11 @@ function session_card(m: Model): ui.El[Msg] {
   let rows: ui.El[Msg][] = [ui.text("Last session").weighted(500), head];
   rows = rows.concat(range_line("Heart rate", sum.heart_rate, "bpm")).concat(range_line("Cadence", sum.cadence, "rpm"));
   rows = rows.concat(charts(log)).append(file_row("CSV file", Csv)).append(file_row("FIT file", Fit));
-  return ui.card(rows.append(ui.button("Start a new session", Record))).spaced(12.0).wide();
+  ui.card(rows.append(ui.button("Start a new session", Record))).spaced(12.0).wide()
 }
 
 function sensor_name(s: hub.Sensor): string {
-  return if s.name.len() > 0 { s.name } else { s.address };
+  if s.name.len() > 0 { s.name } else { s.address }
 }
 
 function sensor_row(s: hub.Sensor): ui.El[Msg] {
@@ -620,11 +620,11 @@ function sensor_row(s: hub.Sensor): ui.El[Msg] {
   let detail = s.battery.map((level: u8) => state + " · battery " + level.to_string() + "%").unwrap_or(state);
   let name = sensor_name(s);
   let texts: ui.El[Msg] = ui.column([ui.text(name).clamped(1), ui.text(detail).sized(13.0).colored(ui.Muted)]).spaced(2.0).wide();
-  return ui.row([
+  ui.row([
     texts,
     ui.text_button("Services", Open(Explore(s.address))).described("Services of " + name),
     ui.text_button("Remove", Msg.Remove(s.address)).described("Remove " + name),
-  ]).spaced(4.0).aligned(ui.Center).wide();
+  ]).spaced(4.0).aligned(ui.Center).wide()
 }
 
 function sensors_card(m: Model): ui.El[Msg] {
@@ -637,7 +637,7 @@ function sensors_card(m: Model): ui.El[Msg] {
       rows = rows.append(sensor_row(s));
     }
   }
-  return ui.card(rows.append(ui.outlined_button("Add a sensor", Open(Scan)))).spaced(12.0).wide();
+  ui.card(rows.append(ui.outlined_button("Add a sensor", Open(Scan)))).spaced(12.0).wide()
 }
 
 // The field for the circumference of the wheel. A text that gives no size
@@ -653,33 +653,33 @@ function wheel_card(m: Model): ui.El[Msg] {
     let limits = "A wheel is from " + recorder.WHEEL_MIN.to_string() + " mm to " + recorder.WHEEL_MAX.to_string() + " mm. The app uses " + used + " mm.";
     rows = rows.append(ui.text(limits).colored(ui.Muted).wrapped());
   }
-  return ui.card(rows).spaced(12.0).wide();
+  ui.card(rows).spaced(12.0).wide()
 }
 
 function permission_card(): ui.El[Msg] {
-  return ui.card([
+  ui.card([
     ui.text("Bluetooth permission").weighted(500),
     ui.text("The app needs the permission to find the Bluetooth devices near you and to connect to them.").colored(ui.Muted).wrapped(),
     ui.button("Allow", Allow),
-  ]).spaced(12.0).wide();
+  ]).spaced(12.0).wide()
 }
 
 function note_card(m: Model): ui.El[Msg][] {
   if m.note.len() == 0 {
     return [];
   }
-  return [ui.card([ui.text(m.note).wrapped(), ui.text_button("OK", Dismiss)]).spaced(4.0).wide()];
+  [ui.card([ui.text(m.note).wrapped(), ui.text_button("OK", Dismiss)]).spaced(4.0).wide()]
 }
 
 // The way to the page of the phone as a sensor, with the state of the
 // sensor.
 function simulator_card(m: Model): ui.El[Msg] {
   let state = if m.sim.sim.running() { simulator_screen.stage_text(m.sim.sim.stage) } else { "This phone can be a heart rate sensor for a second phone." };
-  return ui.card([
+  ui.card([
     ui.text("Sensor simulator").weighted(500),
     ui.text(state).colored(ui.Muted).wrapped(),
     ui.outlined_button("Open the simulator", Open(Simulate)),
-  ]).spaced(12.0).wide();
+  ]).spaced(12.0).wide()
 }
 
 function home(m: Model): ui.El[Msg] {
@@ -689,7 +689,7 @@ function home(m: Model): ui.El[Msg] {
   }
   cards = cards.append(live(m)).append(session_card(m)).append(sensors_card(m)).append(wheel_card(m)).append(simulator_card(m));
   let body: ui.El[Msg] = ui.column(cards).spaced(12.0).padding_xy(16.0, 8.0).wide().tall().scroll("home");
-  return ui.column([ui.app_bar("Sensor logger", None, []), body]).wide().tall();
+  ui.column([ui.app_bar("Sensor logger", None, []), body]).wide().tall()
 }
 
 // The devices of the scan that are not sensors of the app.
@@ -700,13 +700,13 @@ pub function choices(h: hub.Hub): hub.Advert[] {
       out = out.append(s.advert);
     }
   }
-  return out;
+  out
 }
 
 function choice_row(a: hub.Advert): ui.El[Msg] {
   let name = if a.name.len() > 0 { a.name } else { "No name" };
   let texts: ui.El[Msg] = ui.column([ui.text(name).clamped(1), ui.text(a.address + " · " + a.rssi.to_string() + " dBm").sized(13.0).colored(ui.Muted)]).spaced(2.0).wide();
-  return ui.row([texts, ui.text_button("Add", Msg.Add(a.address)).described("Add " + name)]).spaced(12.0).aligned(ui.Center).wide();
+  ui.row([texts, ui.text_button("Add", Msg.Add(a.address)).described("Add " + name)]).spaced(12.0).aligned(ui.Center).wide()
 }
 
 function scan_page(m: Model): ui.El[Msg] {
@@ -719,16 +719,16 @@ function scan_page(m: Model): ui.El[Msg] {
     rows = rows.append(choice_row(a));
   }
   let body: ui.El[Msg] = ui.column(rows).spaced(12.0).padding_xy(16.0, 8.0).wide().tall().scroll("scan");
-  return ui.column([ui.app_bar("Add a sensor", Some(Open(Home)), []), body]).wide().tall();
+  ui.column([ui.app_bar("Add a sensor", Some(Open(Home)), []), body]).wide().tall()
 }
 
 // The name of a service or of a characteristic: the name that Bluetooth
 // gives to it, or its UUID.
 pub function uuid_text(u: uuid.Uuid): string {
-  return match u.name() {
+  match u.name() {
     Some(name) => name + " (" + u.brief() + ")",
     None => u.to_string(),
-  };
+  }
 }
 
 // What the characteristic permits, such as `read, notify`.
@@ -746,7 +746,7 @@ pub function properties_text(properties: i32): string {
       out = out.append(name);
     }
   }
-  return if out.len() == 0 { "no operation" } else { out.join(", ") };
+  if out.len() == 0 { "no operation" } else { out.join(", ") }
 }
 
 // Bytes as pairs of hex digits, such as `01 A0`. Bytes that are all
@@ -765,18 +765,18 @@ pub function value_text(bytes: [u8]): string {
   if !printable {
     return pairs.join(" ");
   }
-  return match utf8.from_bytes(bytes) {
+  match utf8.from_bytes(bytes) {
     Ok(text) => pairs.join(" ") + " \"" + text + "\"",
     Err(_) => pairs.join(" "),
-  };
+  }
 }
 
 // The line with the last value of the characteristic and its age.
 function held_line(m: Model, s: hub.Sensor, p: hub.Part): string {
-  return match s.value_of(p.ch) {
+  match s.value_of(p.ch) {
     Some(h) => value_text(h.value) + " · " + ago(m.now - h.at),
     None => "No value yet",
-  };
+  }
 }
 
 function ago(ms: i64): string {
@@ -787,7 +787,7 @@ function ago(ms: i64): string {
   if seconds < 60 {
     return f"{seconds} s ago";
   }
-  return f"{seconds / 60} min ago";
+  f"{seconds / 60} min ago"
 }
 
 // The buttons of a characteristic: a read, a switch for its new values,
@@ -813,7 +813,7 @@ function part_controls(m: Model, s: hub.Sensor, k: i32): ui.El[Msg][] {
       ui.outlined_button("Write", Msg.Write(s.address, k)).described("Write to " + name),
     ]).spaced(8.0).aligned(ui.Center).wide());
   }
-  return out;
+  out
 }
 
 // The names of the descriptors of a characteristic, or "" when it has
@@ -822,7 +822,7 @@ pub function descriptors_text(descriptors: uuid.Uuid[]): string {
   if descriptors.len() == 0 {
     return "";
   }
-  return "Descriptors: " + descriptors.map((d: uuid.Uuid) => uuid_text(d)).join(", ");
+  "Descriptors: " + descriptors.map((d: uuid.Uuid) => uuid_text(d)).join(", ")
 }
 
 function part_rows(m: Model, s: hub.Sensor, k: i32): ui.El[Msg] {
@@ -833,7 +833,7 @@ function part_rows(m: Model, s: hub.Sensor, k: i32): ui.El[Msg] {
     rows = rows.append(ui.text(descriptors).sized(13.0).colored(ui.Muted).wrapped());
   }
   rows = rows.append(ui.text(held_line(m, s, p)).sized(13.0).colored(ui.Muted).wrapped());
-  return ui.column(rows.concat(part_controls(m, s, k))).spaced(6.0).wide();
+  ui.column(rows.concat(part_controls(m, s, k))).spaced(6.0).wide()
 }
 
 // A card for each service of the sensor, with its characteristics.
@@ -853,7 +853,7 @@ function service_cards(m: Model, s: hub.Sensor): ui.El[Msg][] {
     }
     cards = cards.append(ui.card(rows).spaced(16.0).wide());
   }
-  return cards;
+  cards
 }
 
 // The page of one sensor: its state, and each service with its
@@ -873,16 +873,16 @@ function explore_page(m: Model, address: string): ui.El[Msg] {
     rows = rows.append(ui.text("The sensor is not in the list now.").colored(ui.Muted).wrapped());
   }
   let body: ui.El[Msg] = ui.column(rows).spaced(12.0).padding_xy(16.0, 8.0).wide().tall().scroll("explore");
-  return ui.column([ui.app_bar(title, Some(Open(Home)), []), body]).wide().tall();
+  ui.column([ui.app_bar(title, Some(Open(Home)), []), body]).wide().tall()
 }
 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
-  return match m.page {
+  match m.page {
     Home => home(m),
     Scan => scan_page(m),
     Explore(address) => explore_page(m, address),
     Simulate => simulator_screen.page(m.sim, Open(Home), (of: simulator_screen.Msg): Msg => Sim(of)),
-  };
+  }
 }
 
 // The store with the address and the name of each sensor, and the
@@ -896,7 +896,7 @@ pub function saved(m: Model, k: kv.Store): kv.Store {
       n += 1;
     }
   }
-  return out.set("sensors", n.to_string()).set("wheel", m.hub.recorder.config.wheel_mm.to_string());
+  out.set("sensors", n.to_string()).set("wheel", m.hub.recorder.config.wheel_mm.to_string())
 }
 
 // The model with the sensors and the wheel of the store.
@@ -909,7 +909,7 @@ pub function restored(own m: Model, now: i64, k: kv.Store): Model {
       out = fed(out, now, hub.Add { address: address, name: k.text(f"sensor.{i}.name", "") });
     }
   }
-  return out;
+  out
 }
 
 function system(e: android.Event): Option[Msg] {
@@ -927,5 +927,5 @@ function system(e: android.Event): Option[Msg] {
 }
 
 pub function program(d: Device): ui.Program[Model, Msg] {
-  return ui.program(view, (own m: Model, msg: Msg): own Model => update(m, d.now(), d.wall(), msg)).with_tick(wait, Msg.Tick).with_system(system).with_effects((own m: Model): own Model => effects(m, d)).with_back(back).with_state(saved, (own m: Model, k: kv.Store): own Model => restored(m, d.now(), k));
+  ui.program(view, (own m: Model, msg: Msg): own Model => update(m, d.now(), d.wall(), msg)).with_tick(wait, Msg.Tick).with_system(system).with_effects((own m: Model): own Model => effects(m, d)).with_back(back).with_state(saved, (own m: Model, k: kv.Store): own Model => restored(m, d.now(), k))
 }

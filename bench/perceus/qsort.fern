@@ -8,7 +8,7 @@ pub function make(n: i64, seed: i64): List {
     return Nil;
   }
   let next = (1103515245i64 * seed + 12345i64) % 2147483648i64;
-  return Cons(next % 1000000i64, make(n - 1i64, next));
+  Cons(next % 1000000i64, make(n - 1i64, next))
 }
 
 // The elements of `xs` below `p` go to `lo`, and the others go to `hi`.
@@ -27,7 +27,7 @@ function partition(p: i64, xs: List, lo: List, hi: List): (List, List) {
 }
 
 function append(xs: List, ys: List): List {
-  return match xs { Cons(x, rest) => Cons(x, append(rest, ys)), Nil => ys };
+  match xs { Cons(x, rest) => Cons(x, append(rest, ys)), Nil => ys }
 }
 
 pub function sort(xs: List): List {
@@ -44,5 +44,5 @@ pub function sort(xs: List): List {
 
 // The count of the elements and the sum of each element times its position from 1.
 pub function digest(xs: List, i: i64, total: i64): (i64, i64) {
-  return match xs { Cons(x, rest) => digest(rest, i + 1i64, total + (i + 1i64) * x), Nil => (i, total) };
+  match xs { Cons(x, rest) => digest(rest, i + 1i64, total + (i + 1i64) * x), Nil => (i, total) }
 }

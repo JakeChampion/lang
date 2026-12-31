@@ -8,7 +8,7 @@ function help_text(): string {
   out += "\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 pub function main(): i32 {
@@ -17,5 +17,5 @@ pub function main(): i32 {
     gnu.die_usage("extra operand " + gnu.quote(operands[0]), 1);
   }
   gnu.write_out(sys.machine() + "\n");
-  return 0;
+  0
 }

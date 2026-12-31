@@ -22,7 +22,7 @@ function app_main_entry(): usize;
 function app_main(ctx: usize): usize {
   let p = ui.program(view, (own m: Model, msg: Msg): own Model => Model { lines: results(ctx), runs: m.runs + 1 });
   let last = app.run(ctx, Model { lines: [], runs: 0 }, p);
-  return 0 as usize;
+  0 as usize
 }
 
 function view(m: Model, s: ui.Screen): ui.El[Msg] {
@@ -39,7 +39,7 @@ function view(m: Model, s: ui.Screen): ui.El[Msg] {
     kids = kids.append(ui.text("Take a screenshot of this screen.").colored(ui.Muted));
   }
   kids = kids.append(ui.button(if m.runs > 0 { "Run again" } else { "Run the check" }, Run));
-  return ui.column(kids).spaced(12.0).padding_xy(20.0, 24.0).centered();
+  ui.column(kids).spaced(12.0).padding_xy(20.0, 24.0).centered()
 }
 
 function results(ctx: usize): string[] {
@@ -47,5 +47,5 @@ function results(ctx: usize): string[] {
   for line in out {
     log.warn("keystore-device: " + line);
   }
-  return out;
+  out
 }

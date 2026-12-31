@@ -15,11 +15,11 @@ function compare(a: Key, b: Key): i32 {
   if a.lo != b.lo {
     return if a.lo < b.lo { -1 } else { 1 };
   }
-  return 0;
+  0
 }
 
 function is_red(t: PMap): bool {
-  return match t { Node(Red(), _, _, _, _) => true, _ => false };
+  match t { Node(Red(), _, _, _, _) => true, _ => false }
 }
 
 function balance_left(l: PMap, k: Key, v: i64, r: PMap): PMap {
@@ -91,29 +91,29 @@ function ins(t: PMap, k: Key, v: i64): PMap {
 }
 
 function set_black(t: PMap): PMap {
-  return match t { Node(_, l, k, v, r) => Node(Black, l, k, v, r), _ => t };
+  match t { Node(_, l, k, v, r) => Node(Black, l, k, v, r), _ => t }
 }
 
 pub function insert(t: PMap, k: Key, v: i64): PMap {
-  return set_black(ins(t, k, v));
+  set_black(ins(t, k, v))
 }
 
 // The value at `k`, or -1.
 pub function find(t: PMap, k: Key): i64 {
-  return match t {
+  match t {
     Node(_, l, kx, vx, r) => {
       let c = compare(k, kx);
       if c < 0 { find(l, k) } else if c > 0 { find(r, k) } else { vx }
     },
     Leaf => -1i64,
-  };
+  }
 }
 
 // The key of the generator value x' = (1103515245 x + 12345) mod 2^31.
 pub function key_of(x: i64): Key {
-  return Key { hi: x % 1024i64, lo: x / 1024i64 };
+  Key { hi: x % 1024i64, lo: x / 1024i64 }
 }
 
 pub function next(x: i64): i64 {
-  return (1103515245i64 * x + 12345i64) % 2147483648i64;
+  (1103515245i64 * x + 12345i64) % 2147483648i64
 }

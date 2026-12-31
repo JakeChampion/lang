@@ -65,7 +65,7 @@ def made(tmp):
         font = root / 'examples/android/paper/testfonts/Roboto-Regular.ttf'
         if script != 'latn':
             name = 'font' if script == 'arab' else 'deva_font'
-            data = re.search(r'function ' + name + r'\(\): string \{\s*return "([^"]*)"', vectors).group(1)
+            data = re.search(r'function ' + name + r'\(\): string \{\s*"([^"]*)"', vectors).group(1)
             font = tmp / f'{script}.ttf'
             font.write_bytes(base64.b64decode(data))
         text = tmp / f'{script}.txt'

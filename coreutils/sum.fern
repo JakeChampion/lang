@@ -5,11 +5,11 @@ import "std/io_buffered";
 import "./lib/gnu";
 
 function opt_bsd(): i32 {
-  return 1;
+  1
 }
 
 function opt_sysv(): i32 {
-  return 2;
+  2
 }
 
 function help_text(): string {
@@ -23,40 +23,40 @@ function help_text(): string {
   out += "  -s, --sysv      use System V sum algorithm, use 512 bytes blocks\n";
   out += "      --help        display this help and exit\n";
   out += "      --version     output version information and exit\n";
-  return out;
+  out
 }
 
 struct Ctx { sysv: bool, bsd: bsd_sum.BsdSum, sv: sysv_sum.SysvSum }
 
 function ctx_new(sysv: bool): Ctx {
-  return Ctx { sysv: sysv, bsd: bsd_sum.new(), sv: sysv_sum.new() };
+  Ctx { sysv: sysv, bsd: bsd_sum.new(), sv: sysv_sum.new() }
 }
 
 function ctx_update(c: Ctx, chunk: u8[]): Ctx {
   if c.sysv {
     return Ctx { ...c, sv: c.sv.update(chunk) };
   }
-  return Ctx { ...c, bsd: c.bsd.update(chunk) };
+  Ctx { ...c, bsd: c.bsd.update(chunk) }
 }
 
 function ctx_checksum(c: Ctx): i64 {
   if c.sysv {
     return c.sv.finish() as i64;
   }
-  return c.bsd.finish() as i64;
+  c.bsd.finish() as i64
 }
 
 function ctx_blocks(c: Ctx): i64 {
   if c.sysv {
     return c.sv.blocks() as i64;
   }
-  return c.bsd.blocks() as i64;
+  c.bsd.blocks() as i64
 }
 
 struct Tally { checksum: i64, blocks: i64, err: Option[IoError], failed: bool }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function sum_reader(own r: Reader, sysv: bool, owned: bool): Tally {
@@ -80,7 +80,7 @@ function sum_reader(own r: Reader, sysv: bool, owned: bool): Tally {
   if owned {
     let _ = r.close();
   }
-  return Tally { checksum: ctx_checksum(c), blocks: ctx_blocks(c), err: None, failed: false };
+  Tally { checksum: ctx_checksum(c), blocks: ctx_blocks(c), err: None, failed: false }
 }
 
 function sum_path(path: string, sysv: bool): Tally {
@@ -118,7 +118,7 @@ function write_line(out: io_buffered.BufWriter, t: Tally, sysv: bool, name: stri
     buf_push(h, name);
   }
   buf_push_byte(h, 10);
-  return gnu.flush(out);
+  gnu.flush(out)
 }
 
 pub function main(): i32 {
@@ -170,5 +170,5 @@ pub function main(): i32 {
   if !ok {
     return 1;
   }
-  return 0;
+  0
 }

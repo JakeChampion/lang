@@ -20,7 +20,7 @@ function cpu(fs: face.Fonts, nodes: scene.Node[], m: ui.Metrics): draw.Frame {
   let f = draw.offscreen(m.w, m.h);
   f.fill(0, 0, m.w, m.h, m.pal.paper);
   let c = scene.render(f, fs, face.new_cache(), nodes);
-  return f;
+  f
 }
 
 // The frame that the painter shows for `passes`, and the painter.
@@ -29,7 +29,7 @@ function gpu_frame(own p: painter.Painter, passes: scene.Pass[], background: i32
   if let Some(c) = q.canvas {
     return (c.read(), q);
   }
-  return (draw.offscreen(0, 0), q);
+  (draw.offscreen(0, 0), q)
 }
 
 function sheet(): ui.Sheet {
@@ -37,7 +37,7 @@ function sheet(): ui.Sheet {
   for name in ["Chrome", "Gmail", "Maps", "Spotify", "WhatsApp"] {
     rows = rows.append(ui.Row { text: name, sub: "", check: 1, act: "check:" + name });
   }
-  return ui.Sheet { title: "Home apps", rows: rows, buttons: [ui.Row { text: "Done", sub: "", check: -1, act: "done" }], field: false, text: "", hint: "", scroll: 0 };
+  ui.Sheet { title: "Home apps", rows: rows, buttons: [ui.Row { text: "Done", sub: "", check: -1, act: "done" }], field: false, text: "", hint: "", scroll: 0 }
 }
 
 // The result has one digit per check. The fourth check uses an empty
@@ -100,9 +100,9 @@ pub function check(): i32 {
   draw.release(clear_got);
   draw.release(clear_want);
   let dq = painter.detach(dp2);
-  return n;
+  n
 }
 
 function main(): i32 {
-  return 0;
+  0
 }

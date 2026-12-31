@@ -71,10 +71,10 @@ pub function state(binary_bytes: i64, version: string): State {
   let studios = studio.state();
   let lab_state = labs.state();
   let telemetry = metrics.state(canvases, games, renderer, arena, voxels, studios, lab_state);
-  return State {
+  State {
     studios: studios, labs: lab_state, voxels: voxels, arena: arena, games: games, canvases: canvases, guestbook: notes.state(), metrics: telemetry, bench: bench.state(),
     fractal: renderer, tracker: tracker.state(live.state()),
-  };
+  }
 }
 ```
 
@@ -86,7 +86,7 @@ Literate modules use their canonical `.fern.md` names. Old `.fern` source links 
 ```fern
 <<Source registry>>=
 pub function files(): string[] {
-  return [
+  [
     "fractal/server.fern.md", "fractal/fractal.fern", "fractal/kernel.fern", "fractal/linear.fern", "fractal/series.fern", "fractal/source.fern",
     "fractal/web/app.js", "fractal/web/delivery.mjs", "fractal/web/fullscreen.mjs", "fractal/web/style.css", "fractal/web/index.html",
     "showcase/server.fern.md", "showcase/common.fern.md", "showcase/rally.fern.md", "showcase/mosaic.fern.md", "showcase/wave.fern.md", "showcase/notes.fern.md", "showcase/metrics.fern.md", "showcase/encoding.fern.md", "showcase/live.fern.md", "showcase/swarm.fern.md", "showcase/gather.fern.md", "showcase/voxel.fern.md", "showcase/blockyard.fern.md", "showcase/blockyard_world.fern.md", "showcase/blockyard_store.fern.md",
@@ -100,7 +100,7 @@ pub function files(): string[] {
     "showcase/uxn.fern.md", "showcase/web/uxn/index.html", "showcase/web/uxn/style.css", "showcase/web/uxn/app.mjs", "showcase/web/uxn/kernel.mjs", "showcase/web/uxn/worker.mjs", "showcase/web/uxn/demos.mjs",
     "showcase/web/swarm/index.html", "showcase/web/swarm/app.mjs", "showcase/web/swarm/kernel.mjs", "showcase/web/swarm/audio-worker.mjs", "showcase/web/swarm/editor.mjs", "showcase/web/swarm/style.css",
     "showcase/web/wave/index.html", "showcase/web/wave/app.mjs", "showcase/web/bench/kernel.mjs", "showcase/web/json/app.mjs", "showcase/web/compress/app.mjs", "showcase/web/handshake/app.mjs", "showcase/web/image/app.mjs", "showcase/web/torrent/app.mjs", "showcase/web/torrent/peer.mjs", "showcase/web/pulse/index.html", "showcase/web/pulse/app.mjs",
-  ];
+  ]
 }
 ```
 
@@ -129,11 +129,11 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
         response = response.with_header("Location", "/fractal" + location);
       }
     }
-    return Ok(response);
+    Ok(response)
   });
   app = app.get("/api/meta", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let meta = Meta { apps: 20, instance: state.metrics.instance, binary_bytes: state.fractal.binary_bytes, uptime_ms: (clock.unix_nanos() - state.metrics.started) / 1000000, requests: state.metrics.requests.get() };
-    return Ok(http.json_of(meta).with_header("Cache-Control", "no-store"));
+    Ok(http.json_of(meta).with_header("Cache-Control", "no-store"))
   });
   app = app.get("/healthz", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(http.ok("ok")));
   app = app.get("/blockyard", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
@@ -141,13 +141,13 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
     if !common.room_name(name) {
       return Err(http.fail(400, "Invalid world name."));
     }
-    return Ok(http.redirect("/blockyard/?world=" + name));
+    Ok(http.redirect("/blockyard/?world=" + name))
   });
   app = app.get("/blockyard/{$}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     if let Some(target) = blockyard.destination(state.voxels, req)? {
       return Ok(http.redirect(target));
     }
-    return Ok(static.serve(HttpRequest { ...req, path: "/blockyard/index.html" }, static.dir(root + "/showcase/web"), plat));
+    Ok(static.serve(HttpRequest { ...req, path: "/blockyard/index.html" }, static.dir(root + "/showcase/web"), plat))
   });
   app = app.get("/blockyard/worlds", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(blockyard.directory(state.voxels)));
   app = app.get("/blockyard/status", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(blockyard.status(state.voxels, req)?));
@@ -158,7 +158,7 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
     if prepared.status != 404 {
       return Ok(prepared);
     }
-    return Ok(labs.preview(state.labs)?);
+    Ok(labs.preview(state.labs)?)
   });
   app = app.get("/prism/reference", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(labs.reference(req)?));
   for name in ["foundry", "patchbay", "circuit"] {
@@ -192,22 +192,22 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
   app = app.get("/mosaic/ws", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => mosaic.socket(state.canvases, req));
   app = app.get("/mosaic/state", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let room = mosaic.room(state.canvases, common.query(req, "room", "commons"))?;
-    return Ok(http.json_of(mosaic.snapshot(room)).with_header("Cache-Control", "no-store"));
+    Ok(http.json_of(mosaic.snapshot(room)).with_header("Cache-Control", "no-store"))
   });
   app = app.get("/mosaic/events", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let room = mosaic.room(state.canvases, common.query(req, "room", "commons"))?;
-    return Ok(mosaic.events(room, req));
+    Ok(mosaic.events(room, req))
   });
   app = app.post("/mosaic/paint", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let room = mosaic.room(state.canvases, common.query(req, "room", "commons"))?;
     let stroke = http.body_json[mosaic.Stroke](req)?;
-    return Ok(http.json_of(mosaic.paint(room, stroke)?).with_header("Cache-Control", "no-store"));
+    Ok(http.json_of(mosaic.paint(room, stroke)?).with_header("Cache-Control", "no-store"))
   });
   app = app.get("/mosaic/export.png", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(mosaic.export_png(mosaic.room(state.canvases, common.query(req, "room", "commons"))?)?));
   app = app.get("/wave/render.wav", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(wave.audio(req)?));
   app = app.get("/notes/{$}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => {
     let notice = if common.query(req, "posted", "") == "1" { "Your note is on the wall. Thanks for stopping by." } else { "" };
-    return Ok(notes.document(state.guestbook, req, notice, 200));
+    Ok(notes.document(state.guestbook, req, notice, 200))
   });
   app = app.post("/notes/{$}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(notes.post(state.guestbook, req)));
   app = app.get("/notes/feed.xml", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(notes.feed(state.guestbook)));
@@ -226,7 +226,7 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
         return Ok(http.html(page.html).with_header("Cache-Control", "no-cache"));
       }
     }
-    return Ok(source.serve(pages, name));
+    Ok(source.serve(pages, name))
   });
   for name in ["contour", "uxn", "rally", "mosaic", "wave", "notes", "pulse", "swarm", "gather", "foundry", "patchbay", "prism", "fernbase", "circuit", "lantern", "json", "compress", "handshake", "image", "torrent"] {
     let destination = f"/{name}/";
@@ -238,10 +238,10 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
     if response.status == 404 && asset.path.starts_with("/fonts/") {
       return Ok(static.serve(HttpRequest { ...asset, path: asset.path.drop(6) }, static.dir(root + "/../site/src/assets/fonts"), plat));
     }
-    return Ok(response);
+    Ok(response)
   });
   app = app.route("/{path...}", (req: HttpRequest, params: router.Params, plat: P): Result[HttpResponse, dyn http.ToResponse] => Ok(static.serve(req, static.dir(root + "/showcase/web"), plat)));
-  return app.wrap((req: HttpRequest, plat: P, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] => {
+  app.wrap((req: HttpRequest, plat: P, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] => {
     let started = clock.unix_nanos();
     let normalized = encoding.request(req, original_encoding);
     let response = compress.response(normalized, http.respond(next(normalized)), compress.options());
@@ -249,8 +249,8 @@ pub function routes[P: platform.Platform](state: State, root: string, pages: sou
       response = response.with_vary(original_encoding);
     }
     metrics.record(state.metrics, req, response, started);
-    return Ok(response.with_header("X-Content-Type-Options", "nosniff").with_header("Referrer-Policy", "same-origin"));
-  });
+    Ok(response.with_header("X-Content-Type-Options", "nosniff").with_header("Referrer-Policy", "same-origin"))
+  })
 }
 ```
 
@@ -332,6 +332,6 @@ function prepare(root: string, destination: string): Result[(), string] {
     filesystem.make_directories(util.dir_of(path)).map_err((e: IoError): string => "cannot create lesson directory")?;
     write_file(path, page.html).map_err((e: IoError): string => "cannot write lesson " + page.name)?;
   }
-  return Ok(());
+  Ok(())
 }
 ```

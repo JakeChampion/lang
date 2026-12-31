@@ -28,7 +28,7 @@ function change(text: string, old: string, replacement: string): string {
   for i in 1..parts.len() {
     out = out + replacement + parts[i];
   }
-  return out;
+  out
 }
 
 function paths(text: string, arch: string, f: ssa.SFunc): () {

@@ -25,7 +25,7 @@ const LOW_TWO: i32[] = [5, 2, 0, 0];
 struct Layer { bits: i32, tall: i32, wide: i32, map: i32, tiles: i32, first: i32, low: i32, high: i32, straight: bool }
 
 function get(g: block.Block, word: i32): i32 {
-  return block.get(g, word);
+  block.get(g, word)
 }
 
 function set(g: block.Block, word: i32, v: i32): () {
@@ -34,12 +34,12 @@ function set(g: block.Block, word: i32, v: i32): () {
 
 // The mode of the backgrounds, from 0 to 7.
 pub function mode(g: block.Block): i32 {
-  return ppu.last(g, 5) & 7;
+  ppu.last(g, 5) & 7
 }
 
 // The modes 5 and 6 have 512 dots in a line.
 pub function wide(g: block.Block): bool {
-  return mode(g) == 5 || mode(g) == 6;
+  mode(g) == 5 || mode(g) == 6
 }
 
 // The word of a dot without its colour, for the background `n`.
@@ -54,13 +54,13 @@ function dot_word(g: block.Block, n: i32, high: bool): i32 {
   } else {
     depth = if high { HIGH_TWO[n] } else { LOW_TWO[n] };
   }
-  return depth << 20 | n << 16;
+  depth << 20 | n << 16
 }
 
 // The background `n` as the registers tell.
 function layer(g: block.Block, n: i32, bits: i32): Layer {
   let tall = if (ppu.last(g, 5) >> 4 + n & 1) != 0 { 4 } else { 3 };
-  return Layer {
+  Layer {
     bits: bits,
     tall: tall,
     wide: if wide(g) && n < 2 { 4 } else { tall },
@@ -70,7 +70,7 @@ function layer(g: block.Block, n: i32, bits: i32): Layer {
     low: dot_word(g, n, false),
     high: dot_word(g, n, true),
     straight: (ppu.last(g, 0x30) & 1) != 0,
-  };
+  }
 }
 
 // The entry of the map of `l` for the dot `x` and the line `y`.
@@ -84,12 +84,12 @@ function entry(g: block.Block, l: Layer, x: i32, y: i32): i32 {
   if (l.map & 2) != 0 && (down & 32) != 0 {
     at += if (l.map & 1) != 0 { 0x1000 } else { 0x800 };
   }
-  return block.half(g, state.VRAM + (at & 0xFFFF));
+  block.half(g, state.VRAM + (at & 0xFFFF))
 }
 
 // A colour of 8 bits as a colour of 15 bits, with 3 bits of the entry.
 function direct(v: i32, extra: i32): i32 {
-  return (v & 7) << 2 | (extra & 1) << 1 | (v >> 3 & 7) << 7 | (extra >> 1 & 1) << 6 | v >> 6 << 13 | (extra >> 2 & 1) << 12;
+  (v & 7) << 2 | (extra & 1) << 1 | (v >> 3 & 7) << 7 | (extra >> 1 & 1) << 6 | v >> 6 << 13 | (extra >> 2 & 1) << 12
 }
 
 // A line of 8 dots of a tile of 256 colours goes in the row at `to`.
@@ -172,14 +172,14 @@ function column_scroll(g: block.Block, n: i32, columns: Layer, col: i32): i32 {
   if (second >> 13 + n & 1) != 0 {
     down = second & 0x3FF | MOVED;
   }
-  return down << 16 | across;
+  down << 16 | across
 }
 
 // The size of the squares of the mosaic effect, or 1 for a background
 // without it.
 function mosaic(g: block.Block, n: i32): i32 {
   let r = ppu.last(g, 6);
-  return if (r >> n & 1) != 0 { (r >> 4) + 1 } else { 1 };
+  if (r >> n & 1) != 0 { (r >> 4) + 1 } else { 1 }
 }
 
 // The squares of each background go on to the line `line`.
@@ -207,7 +207,7 @@ function squared(g: block.Block, size: i32, count: i32): () {
 // The background 3 has a scroll for each column.
 function columns_move(g: block.Block): bool {
   let m = mode(g);
-  return m == 2 || m == 4 || m == 6;
+  m == 2 || m == 4 || m == 6
 }
 
 // The background `n` goes in the row at `to`, for the line `line` of the
@@ -241,17 +241,17 @@ function background(g: block.Block, to: i32, n: i32, line: i32, bits: i32): () {
 function direct_row(g: block.Block, n: i32, second: bool): bool {
   let bit = 1 << n;
   let alone = (ppu.last(g, 0x2C) & ~ppu.last(g, 0x2E) & bit) != 0 && !(second && (ppu.last(g, 0x2D) & bit) != 0);
-  return alone && !wide(g) && mosaic(g, n) == 1;
+  alone && !wide(g) && mosaic(g, n) == 1
 }
 
 // A number of 13 bits with its sign.
 function signed_13(v: i32): i32 {
-  return v << 19 >> 19;
+  v << 19 >> 19
 }
 
 // The distance from the centre, as the console cuts it.
 function cut(v: i32): i32 {
-  return if (v & 0x2000) != 0 { v | ~0x3FF } else { v & 0x3FF };
+  if (v & 0x2000) != 0 { v | ~0x3FF } else { v & 0x3FF }
 }
 
 // The colour of the turned background at `x` and `y`. After the edges, it
@@ -266,7 +266,7 @@ function turned_dot(g: block.Block, x: i32, y: i32): i32 {
   if !outside || edge < 2 {
     number = block.byte(g, state.VRAM + ((y >> 3 & 127) << 8 | (x >> 3 & 127) << 1));
   }
-  return block.byte(g, state.VRAM + (number << 7 | (y & 7) << 4 | (x & 7) << 1 | 1));
+  block.byte(g, state.VRAM + (number << 7 | (y & 7) << 4 | (x & 7) << 1 | 1))
 }
 
 // The first dot of the line `y` of the turned background, on one axis.
@@ -276,7 +276,7 @@ function turned_start(g: block.Block, r: i32, y: i32, center: i32): i32 {
   let v = cut(signed_13(get(g, state.TURN_V)) - signed_13(get(g, state.TURN + 5)));
   let a = get(g, state.TURN + r);
   let b = get(g, state.TURN + r + 1);
-  return (a * h & ~63) + (b * v & ~63) + (b * y & ~63) + (signed_13(center) << 8);
+  (a * h & ~63) + (b * v & ~63) + (b * y & ~63) + (signed_13(center) << 8)
 }
 
 // The turned background of the mode 7 goes in the row. The background 2 is
@@ -307,7 +307,7 @@ function turned(g: block.Block, n: i32, line: i32): () {
 // have it.
 function depth_of(g: block.Block, n: i32): i32 {
   let more = mode(g) == 7 && n == 1 && (ppu.last(g, 0x33) & 0x40) != 0;
-  return if more { 8 } else { DEPTHS[mode(g)] >> n * 4 & 15 };
+  if more { 8 } else { DEPTHS[mode(g)] >> n * 4 & 15 }
 }
 
 // Draws the background `n`. The result is true if it is in the row of one
@@ -326,5 +326,5 @@ pub function drawn(g: block.Block, n: i32, line: i32, second: bool): bool {
     row.row_cleared(g);
   }
   background(g, if alone { row.MAIN_AT } else { row.ROW_AT }, n, line, bits);
-  return !alone;
+  !alone
 }

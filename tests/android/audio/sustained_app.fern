@@ -25,7 +25,7 @@ function app_main_entry(): usize;
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, player: None, started_ns: 0i64, window_ns: 0i64, until_ns: 0i64, done: false };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e, clock.monotonic_nanos()), (s: App): i32 => if s.done { -1 } else { 5 });
-  return 0 as usize;
+  0 as usize
 }
 
 function step(own s: App, e: android.Event, now: i64): App {
@@ -47,7 +47,7 @@ function step(own s: App, e: android.Event, now: i64): App {
 }
 
 function reading(value: Option[i32]): string {
-  return match value { Some(n) => n.to_string(), None => "unavailable" };
+  match value { Some(n) => n.to_string(), None => "unavailable" }
 }
 
 function started(own s: App, now: i64): App {
@@ -61,7 +61,7 @@ function started(own s: App, now: i64): App {
   };
   let format = match p.stream.stream_format() { Some(f) => f.sample_format.to_string(), None => "unavailable" };
   log.warn("audio-device: start seconds=" + seconds.to_string() + " sdk=" + android.sdk_version(s.ctx).to_string() + " rate=" + p.stream.rate.to_string() + " channels=" + p.stream.channels.to_string() + " sample_format=" + format);
-  return App { ...s, player: Some(p), started_ns: now, window_ns: now, until_ns: now + seconds as i64 * 1000000000i64 };
+  App { ...s, player: Some(p), started_ns: now, window_ns: now, until_ns: now + seconds as i64 * 1000000000i64 }
 }
 
 function played(own s: App, now: i64): App {
@@ -81,7 +81,7 @@ function played(own s: App, now: i64): App {
     window_ns = now;
   }
   let t = App { ctx: ctx, player: Some(q), started_ns: started_ns, window_ns: window_ns, until_ns: until_ns, done: done };
-  return if now >= until_ns { ended(t, now, "complete") } else { t };
+  if now >= until_ns { ended(t, now, "complete") } else { t }
 }
 
 // Logs the total with the reason `why`, closes the stream and finishes.
@@ -94,5 +94,5 @@ function ended(own s: App, now: i64, why: string): App {
   log.warn("audio-device: done");
   android.keep_screen_on(s.ctx, false);
   android.finish(s.ctx);
-  return App { ...s, player: None, done: true };
+  App { ...s, player: None, done: true }
 }

@@ -68,41 +68,41 @@ function clamp(v: i32, low: i32, high: i32): i32 {
   if v > high {
     return high;
   }
-  return v;
+  v
 }
 
 function predict(s: Lms): i32 {
-  return s.w0 * s.h0 + s.w1 * s.h1 + s.w2 * s.h2 + s.w3 * s.h3 >> 13;
+  s.w0 * s.h0 + s.w1 * s.h1 + s.w2 * s.h2 + s.w3 * s.h3 >> 13
 }
 
 function update(s: Lms, sample: i32, residual: i32): Lms {
   let delta = residual >> 4;
-  return Lms {
+  Lms {
     h0: s.h1, h1: s.h2, h2: s.h3, h3: sample,
     w0: s.w0 + (if s.h0 < 0 { -delta } else { delta }),
     w1: s.w1 + (if s.h1 < 0 { -delta } else { delta }),
     w2: s.w2 + (if s.h2 < 0 { -delta } else { delta }),
     w3: s.w3 + (if s.h3 < 0 { -delta } else { delta }),
-  };
+  }
 }
 
 function signed16(value: u64): i32 {
-  return value as i32 << 16 >> 16;
+  value as i32 << 16 >> 16
 }
 
 function read_lms(input: [u8], at: i32): Lms {
-  return Lms {
+  Lms {
     h0: signed16(wire.be(input, at, 2)), h1: signed16(wire.be(input, at + 2, 2)),
     h2: signed16(wire.be(input, at + 4, 2)), h3: signed16(wire.be(input, at + 6, 2)),
     w0: signed16(wire.be(input, at + 8, 2)), w1: signed16(wire.be(input, at + 10, 2)),
     w2: signed16(wire.be(input, at + 12, 2)), w3: signed16(wire.be(input, at + 14, 2)),
-  };
+  }
 }
 
 // fern-lint: allow cyclomatic-complexity
 // One check per field of the frame header.
 function frame_bytes(frames: i32, channels: i32): i32 {
-  return 8 + 16 * channels + 8 * ((frames + 19) / 20) * channels;
+  8 + 16 * channels + 8 * ((frames + 19) / 20) * channels
 }
 
 function frame_header(input: [u8], at: i32, limits: pcm.Limits): Result[FrameHeader, pcm.AudioError] {
@@ -128,7 +128,7 @@ function frame_header(input: [u8], at: i32, limits: pcm.Limits): Result[FrameHea
     return Err(pcm.Truncated);
   }
   let _ = pcm.sample_count(frames, channels, limits)?;
-  return Ok(FrameHeader { format: format, frames: frames, size: size });
+  Ok(FrameHeader { format: format, frames: frames, size: size })
 }
 
 pub function inspect(input: [u8], limits: pcm.Limits): Result[Header, pcm.AudioError] {
@@ -144,7 +144,7 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Header, pcm.AudioE
     return Err(pcm.Unsupported);
   }
   let first = frame_header(input, 8, limits)?;
-  return Ok(Header { format: first.format, frames: frames });
+  Ok(Header { format: first.format, frames: frames })
 }
 
 function decode_samples(input: [u8], at: i32, h: FrameHeader, own samples: i32[], output_at: i32): i32[] {
@@ -171,7 +171,7 @@ function decode_samples(input: [u8], at: i32, h: FrameHeader, own samples: i32[]
       base += n;
     }
   }
-  return samples;
+  samples
 }
 
 pub function decode_frame_into(input: [u8], at: i32, own samples: i32[], limits: pcm.Limits): Result[Frame, pcm.AudioError] {
@@ -179,12 +179,12 @@ pub function decode_frame_into(input: [u8], at: i32, own samples: i32[], limits:
   if samples.len() < h.frames * h.format.channels {
     return Err(pcm.Buffer);
   }
-  return Ok(Frame { format: h.format, frames: h.frames, bytes_read: h.size, samples: decode_samples(input, at, h, samples, 0) });
+  Ok(Frame { format: h.format, frames: h.frames, bytes_read: h.size, samples: decode_samples(input, at, h, samples, 0) })
 }
 
 pub function decode_frame(input: [u8], at: i32, limits: pcm.Limits): Result[Frame, pcm.AudioError] {
   let h = frame_header(input, at, limits)?;
-  return decode_frame_into(input, at, pcm.zeros(h.frames * h.format.channels), limits);
+  decode_frame_into(input, at, pcm.zeros(h.frames * h.format.channels), limits)
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -221,7 +221,7 @@ pub function decode(input: [u8], limits: pcm.Limits): Result[pcm.Block, pcm.Audi
     offset += f.frames * h.format.channels;
     at += f.size;
   }
-  return Ok(pcm.Block { format: h.format, samples: output });
+  Ok(pcm.Block { format: h.format, samples: output })
 }
 
 pub function encoder(format: pcm.Format): Result[Encoder, pcm.AudioError] {
@@ -232,7 +232,7 @@ pub function encoder(format: pcm.Format): Result[Encoder, pcm.AudioError] {
   for _ in 0..format.channels {
     state = state.append(Lms { h0: 0, h1: 0, h2: 0, h3: 0, w0: 0, w1: 0, w2: -8192, w3: 16384 });
   }
-  return Ok(Encoder { format: format, state: state });
+  Ok(Encoder { format: format, state: state })
 }
 
 function write_lms(own out: u8[], s: Lms): u8[] {
@@ -243,14 +243,14 @@ function write_lms(own out: u8[], s: Lms): u8[] {
   out = wire.put_be(out, s.w0 as u64, 2);
   out = wire.put_be(out, s.w1 as u64, 2);
   out = wire.put_be(out, s.w2 as u64, 2);
-  return wire.put_be(out, s.w3 as u64, 2);
+  wire.put_be(out, s.w3 as u64, 2)
 }
 
 function scaled(value: i32, sf: i32): i32 {
   let n = value * RECIPROCAL[sf] + 32768 >> 16;
   let sign_v = if value > 0 { 1 } else if value < 0 { -1 } else { 0 };
   let sign_n = if n > 0 { 1 } else if n < 0 { -1 } else { 0 };
-  return n + sign_v - sign_n;
+  n + sign_v - sign_n
 }
 
 struct Slice { bits: u64, state: Lms, sf: i32 }
@@ -286,7 +286,7 @@ function encode_slice(samples: [i32], start: i32, n: i32, cc: i32, original: Lms
       best = Slice { bits: bits, state: state, sf: sf };
     }
   }
-  return Slice { ...best, bits: best.bits << ((20 - n) * 3) as u64 };
+  Slice { ...best, bits: best.bits << ((20 - n) * 3) as u64 }
 }
 
 pub function encode_frame(own enc: Encoder, samples: [i32], limits: pcm.Limits): Result[EncodedFrame, pcm.AudioError] {
@@ -298,7 +298,7 @@ pub function encode_frame(own enc: Encoder, samples: [i32], limits: pcm.Limits):
   if limits.max_input_bytes < size {
     return Err(pcm.Limit);
   }
-  return Ok(append_frame(enc, samples, frames, size, []));
+  Ok(append_frame(enc, samples, frames, size, []))
 }
 
 function append_frame(own enc: Encoder, samples: [i32], frames: i32, size: i32, own out: u8[]): EncodedFrame {
@@ -323,7 +323,7 @@ function append_frame(own enc: Encoder, samples: [i32], frames: i32, size: i32, 
     }
     base += n;
   }
-  return EncodedFrame { encoder: Encoder { format: enc.format, state: states }, bytes: out };
+  EncodedFrame { encoder: Encoder { format: enc.format, state: states }, bytes: out }
 }
 
 pub function encode(samples: [i32], format: pcm.Format, limits: pcm.Limits): Result[u8[], pcm.AudioError] {
@@ -349,6 +349,6 @@ pub function encode(samples: [i32], format: pcm.Format, limits: pcm.Limits): Res
     out = frame.bytes;
     base += n;
   }
-  return Ok(out);
+  Ok(out)
 }
 ```

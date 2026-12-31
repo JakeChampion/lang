@@ -173,5 +173,5 @@ function __fern_subprocess(cmd: string, args: string[], input: string): ProcessR
   let obuf_own = __raw_string(obuf, ocap);
   let ebuf_own = __raw_string(ebuf, ecap);
   let st_own = __raw_string(st, 88);
-  return ProcessResult { stdout: sout, stderr: serr, exit_code: code };
+  ProcessResult { stdout: sout, stderr: serr, exit_code: code }
 }

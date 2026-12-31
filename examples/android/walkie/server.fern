@@ -54,7 +54,7 @@ struct Server {
 }
 
 function now_ms(): i64 {
-  return clock.monotonic_nanos() / 1000000i64;
+  clock.monotonic_nanos() / 1000000i64
 }
 
 function say(text: string): () {
@@ -72,7 +72,7 @@ function read_pem(cert_path: string, key_path: string): Option[Pem] {
     say("cannot read " + key_path);
     return None;
   };
-  return Some(Pem { cert: cert_text, key: key_text });
+  Some(Pem { cert: cert_text, key: key_text })
 }
 
 function identity_of(cert_path: string, key_path: string, files: Pem): Option[identity.Identity] {
@@ -92,7 +92,7 @@ function identity_of(cert_path: string, key_path: string, files: Pem): Option[id
       say("the key does not match the certificate: " + e.message());
     }
   }
-  return None;
+  None
 }
 
 // A UDP socket on all the addresses: IPv6 and IPv4 when the host has IPv6.
@@ -111,12 +111,12 @@ function open_udp(port: i32): Option[Socket] {
       say("cannot open UDP port " + port.to_string() + ": " + e.message());
     }
   }
-  return None;
+  None
 }
 
 // The config that serves `id` to new clients.
 function config_of(id: identity.Identity): server.Config {
-  return server.config_without_tickets(id);
+  server.config_without_tickets(id)
 }
 
 // The server with the certificate and key that the files hold now. A pair
@@ -133,7 +133,7 @@ function refreshed(own s: Server): Server {
     return s;
   };
   say("loaded the new certificate in " + s.cert_path);
-  return Server { ...s, config: config_of(id), cert_text: now.cert, key_text: now.key };
+  Server { ...s, config: config_of(id), cert_text: now.cert, key_text: now.key }
 }
 
 function open_server(cert_path: string, key_path: string, files: Pem, id: identity.Identity, port: i32): Option[Server] {
@@ -156,7 +156,7 @@ function open_server(cert_path: string, key_path: string, files: Pem, id: identi
     let closed_tcp = net.close(listener);
     return None;
   }
-  return Some(Server { listener: listener, udp: udp, config: config_of(id), cert_path: cert_path, key_path: key_path, cert_text: files.cert, key_text: files.key, rooms: rooms.empty(rand.bytes(32)), clients: [] });
+  Some(Server { listener: listener, udp: udp, config: config_of(id), cert_path: cert_path, key_path: key_path, cert_text: files.cert, key_text: files.key, rooms: rooms.empty(rand.bytes(32)), clients: [] })
 }
 
 // The host of the client for the limits: its IPv4 address or its IPv6 /64.
@@ -167,7 +167,7 @@ function host_of(sock: Socket): string {
     },
     Err(_) => {}
   }
-  return "unknown";
+  "unknown"
 }
 
 function clients_of(s: Server, ip: string): i32 {
@@ -177,7 +177,7 @@ function clients_of(s: Server, ip: string): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function new_client(s: Server, own sock: Socket, now: i64): Option[Client] {
@@ -198,7 +198,7 @@ function new_client(s: Server, own sock: Socket, now: i64): Option[Client] {
       let failed = net.close(sock);
     }
   }
-  return None;
+  None
 }
 
 function accept_all(own s0: Server, now: i64): Server {
@@ -214,7 +214,7 @@ function accept_all(own s0: Server, now: i64): Server {
       s = Server { ...s, clients: s.clients.append(c) };
     }
   }
-  return s;
+  s
 }
 
 function relay_all(own s0: Server, now: i64): Server {
@@ -233,7 +233,7 @@ function relay_all(own s0: Server, now: i64): Server {
     }
     s = Server { ...s, rooms: r.rooms };
   }
-  return s;
+  s
 }
 
 function line_end(line: [u8]): i32 {
@@ -242,7 +242,7 @@ function line_end(line: [u8]): i32 {
       return k;
     }
   }
-  return -1;
+  -1
 }
 
 // The first `n` bytes of `line` when they are printable ASCII. None when
@@ -259,7 +259,7 @@ function text_of(line: [u8], n: i32): Option[string] {
     }
     out = out.append(b);
   }
-  return Some(unsafe { string_from_bytes_unchecked(out) });
+  Some(unsafe { string_from_bytes_unchecked(out) })
 }
 
 struct Served { rooms: rooms.Rooms, client: Client }
@@ -287,7 +287,7 @@ function answer_line(r: rooms.Rooms, own c: Client, now: i64): Served {
     out = cat(out, e.output);
     tls = e.session;
   }
-  return Served { rooms: next, client: Client { ...c, tls: tls, out: out, answered: true, closing: true } };
+  Served { rooms: next, client: Client { ...c, tls: tls, out: out, answered: true, closing: true } }
 }
 
 function cat(a: [u8], b: [u8]): u8[] {
@@ -298,7 +298,7 @@ function cat(a: [u8], b: [u8]): u8[] {
   for x in b {
     out = out.append(x);
   }
-  return out;
+  out
 }
 
 // Reads what the client sent and gives it to its TLS session.
@@ -318,7 +318,7 @@ function read_client(own c: Client): Client {
     },
     Err(_) => {}
   }
-  return Client { ...c, closing: true };
+  Client { ...c, closing: true }
 }
 
 function tls_input(own c: Client, input: [u8]): Client {
@@ -343,7 +343,7 @@ function flush_client(own c: Client): Client {
     },
     Err(_) => {}
   }
-  return Client { ...c, out: [], closing: true };
+  Client { ...c, out: [], closing: true }
 }
 
 function close_client(own c: Client): () {
@@ -352,7 +352,7 @@ function close_client(own c: Client): () {
 
 // True when the server is done with the client.
 function finished(c: Client, now: i64): bool {
-  return c.closing && c.out.len() == 0 || now >= c.until;
+  c.closing && c.out.len() == 0 || now >= c.until
 }
 
 function serve_clients(own s: Server, now: i64): Server {
@@ -368,7 +368,7 @@ function serve_clients(own s: Server, now: i64): Server {
       kept = kept.append(c);
     }
   }
-  return Server { ...s, rooms: rooms.expire(r, now), clients: kept };
+  Server { ...s, rooms: rooms.expire(r, now), clients: kept }
 }
 
 function watch_set(s: Server): i32[] {
@@ -380,7 +380,7 @@ function watch_set(s: Server): i32[] {
     }
     set = set.append(c.sock.fd).append(interest);
   }
-  return set;
+  set
 }
 
 function run(own s0: Server): () {
@@ -428,5 +428,5 @@ pub function main(): i32 {
   };
   say("listening on port " + port.to_string());
   run(s);
-  return 0;
+  0
 }

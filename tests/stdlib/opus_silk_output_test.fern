@@ -76,7 +76,7 @@ function received_packets(): test.TestOutcome {
       index += 1;
     }
   }
-  return test.assert_eq(index, 150);
+  test.assert_eq(index, 150)
 }
 
 function loss_allocations(reuse: bool): i64 {
@@ -104,7 +104,7 @@ function loss_allocations(reuse: bool): i64 {
     current = next;
     buffer = samples;
   }
-  return __heap_alloc_count() - before;
+  __heap_alloc_count() - before
 }
 
 function buffer_contract(): test.TestOutcome {
@@ -135,5 +135,5 @@ function main(): i32 {
   let runner = test.new("SILK complete output against libopus");
   runner = runner.it("150 received packets across rates, bandwidths, and channels", received_packets);
   runner = runner.it("concealment reuses the output buffer within the frame allocation budget", buffer_contract);
-  return runner.finish();
+  runner.finish()
 }

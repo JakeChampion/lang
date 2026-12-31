@@ -19,7 +19,7 @@ pub const UNFIT: string = "This animation needs OpenGL ES 3 with float render ta
 struct Slot { key: string, tex: gl.Texture }
 
 function no_slot(): Slot {
-  return Slot { key: "", tex: gl.Texture { id: 0, width: 0, height: 0 } };
+  Slot { key: "", tex: gl.Texture { id: 0, width: 0, height: 0 } }
 }
 
 // The pictures of the controls. `backdrop` is one dark pixel, which the
@@ -28,7 +28,7 @@ function no_slot(): Slot {
 pub struct Art { button: Slot, panel: Slot, list: Slot, exit: Slot, note: Slot, sheet: Slot, backdrop: gl.Texture }
 
 pub function no_art(): Art {
-  return Art { button: no_slot(), panel: no_slot(), list: no_slot(), exit: no_slot(), note: no_slot(), sheet: no_slot(), backdrop: gl.Texture { id: 0, width: 0, height: 0 } };
+  Art { button: no_slot(), panel: no_slot(), list: no_slot(), exit: no_slot(), note: no_slot(), sheet: no_slot(), backdrop: gl.Texture { id: 0, width: 0, height: 0 } }
 }
 
 pub function free_art(a: Art): () {
@@ -54,7 +54,7 @@ pub function advance(f: sim.Fluid, m: fluid.Model, fr: fluid.Frame): (sim.Fluid,
   for i in 0..fr.steps {
     next = next.step(m.cfg, fr.step);
   }
-  return (next, model);
+  (next, model)
 }
 
 // The slot with the picture for `key`. `make` draws it when the slot has
@@ -67,7 +67,7 @@ function fresh(s: Slot, key: string, make: () => draw.Frame): Slot {
   let f = make();
   let t = gl.texture(f);
   draw.release(f);
-  return Slot { key: key, tex: t };
+  Slot { key: key, tex: t }
 }
 
 function backdrop(t: gl.Texture): gl.Texture {
@@ -78,7 +78,7 @@ function backdrop(t: gl.Texture): gl.Texture {
   f.store(0, 0, 1, 1, draw.rgba(0, 0, 0, 115));
   let out = gl.texture(f);
   draw.release(f);
-  return out;
+  out
 }
 
 // Draws the settings screen of the wallpaper on the canvas, in place of
@@ -89,7 +89,7 @@ pub function paint_sheet(before: Art, c: gl.Canvas, fs: text.Fonts, mt: overlay.
   let key = paper.prefs_text(s) + pressed.to_string() + " " + l.w.to_string() + "x" + l.h.to_string() + "@" + mt.font.to_string();
   let slot = fresh(before.sheet, key, (): draw.Frame => sheet.frame(fs, mt, l, s, pressed));
   c.draw(slot.tex, l.x, l.y, 1.0, 0, mt.height);
-  return Art { ...before, sheet: slot };
+  Art { ...before, sheet: slot }
 }
 
 // Draws the controls of the model `m` on the canvas, over the fluid, at
@@ -138,5 +138,5 @@ pub function paint(before: Art, c: gl.Canvas, fs: text.Fonts, mt: overlay.Metric
     c.draw(note.tex, (mt.width - note.tex.width) / 2, mt.height - mt.bottom - note.tex.height - (20.0 * mt.scale) as i32, alpha, 0, mt.height);
     art = Art { ...art, note: note };
   }
-  return art;
+  art
 }

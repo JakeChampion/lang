@@ -28,5 +28,5 @@ function main(): i32 {
       + " names+unions=" + checker.type_debug(c) + "\n";
   }
   write(out);
-  return 0;
+  0
 }

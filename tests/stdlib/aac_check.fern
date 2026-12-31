@@ -19,5 +19,5 @@ pub function reference(v: aac_vectors.Vector): Result[(), string] {
       return Err(v.name + " sample " + i.to_string() + ": actual " + value.samples[i].to_string() + ", expected " + sample.to_string());
     }
   }
-  return Ok(());
+  Ok(())
 }

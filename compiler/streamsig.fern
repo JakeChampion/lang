@@ -9,7 +9,7 @@ pub function lower_stream_signatures(mod: ast.Module): ast.Module {
       funcs = funcs.append(f);
     }
   }
-  return ast.Module { ...mod, funcs: funcs };
+  ast.Module { ...mod, funcs: funcs }
 }
 
 function lower_stream_signature(f: ast.FuncDecl): ast.FuncDecl {
@@ -28,7 +28,7 @@ function lower_stream_signature(f: ast.FuncDecl): ast.FuncDecl {
     }
     params = params.append(p);
   }
-  return ast.FuncDecl { ...f, ret_type: ret, params: params, streams: slots };
+  ast.FuncDecl { ...f, ret_type: ret, params: params, streams: slots }
 }
 
 function stream_elem(t: string): string {
