@@ -1547,9 +1547,8 @@ function origin_of(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Foun
   plain(NoUnit)
 }
 
-function origins(w: Walk, stores: Stores, regions: i32[][], openers: i32[][], children_box: bool[], dom: ssadeps.Dom): Origins {
+function origins(w: Walk, c: Context): Origins {
   let f = w.f;
-  let c = Context { regions: regions, openers: openers, children_box: children_box, dom: dom, stores: stores, shells: shells_of(w) };
   let out = util.filled(f.nvals, NoUnit);
   let why = util.filled(f.nvals, NotTaken);
   let opened = util.minus_ones(f.nvals);
@@ -5644,8 +5643,8 @@ function walk_of(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: 
   walk_finished(walk_started(f, irops, self_abi, abis, sigs, ops, at, dom, reach, hold, base))
 }
 
-// A walk with its roots and origins, and the parts that walk_finished needs.
-struct Started { w: Walk, st: Stores, hold: Hold, base: Base }
+// A walk with its roots, and the parts that walk_finished needs.
+struct Started { w: Walk, c: Context, local: i32[], hold: Hold, base: Base }
 
 function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, sigs: rcsigs.Table, ops: rcsigs.OpTable, at: i32[], dom: ssadeps.Dom, reach: bool[], hold: Hold, base: Base): Started {
   let defs = ssa.def_sites_of(f);
@@ -5665,21 +5664,20 @@ function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, s
   w = Walk { ...w, splits: splits_of(w) };
   w = Walk { ...w, carried: carried_of(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);
-  let own_children = children_boxes(w, rg.roots);
-  let children = inherited_children(own_children, local, base);
-  let st = stores_of(w);
-  let o = inherited_origins(origins(w, st, rg.roots, rg.openers, children, dom), f, defs, base, local);
-  w = Walk { ...w, origin: o.origin, why: o.why, opened: o.opened, pair_tag: o.pair_tag, pair_mask: o.pair_mask, pair_words: o.pair_words, regions: rg.roots, openers: rg.openers, children: children };
-  w = Walk { ...w, tag_tests: tag_tests_of(w, w.pair_words), pairs: pairs_by_tag(w) };
-  Started { w: w, st: st, hold: hold, base: base }
+  let c = Context { regions: rg.roots, openers: rg.openers, children_box: inherited_children(children_boxes(w, rg.roots), local, base), dom: dom, stores: stores_of(w), shells: shells_of(w) };
+  Started { w: w, c: c, local: local, hold: hold, base: base }
 }
 
-// The walk with its takes, debts and tracked roots.
+// The walk with its origins, takes, debts and tracked roots.
 function walk_finished(s: Started): Walk {
   let w = s.w;
+  let c = s.c;
+  let o = inherited_origins(origins(w, c), w.f, w.defs, s.base, s.local);
+  w = Walk { ...w, origin: o.origin, why: o.why, opened: o.opened, pair_tag: o.pair_tag, pair_mask: o.pair_mask, pair_words: o.pair_words, regions: c.regions, openers: c.openers, children: c.children_box };
+  w = Walk { ...w, tag_tests: tag_tests_of(w, w.pair_words), pairs: pairs_by_tag(w) };
   let takes = inherited_takes(takes_of(w, w.dom), w, s.base);
   let taken = null_takes(w, takes);
-  w = Walk { ...w, takes: takes, debt: debts(w, taken, s.hold.from), kept: put_backs(w, s.st, w.dom), idx: indexes(w, less_paid_phis(w, touches(w, taken), taken)) };
+  w = Walk { ...w, takes: takes, debt: debts(w, taken, s.hold.from), kept: put_backs(w, c.stores, w.dom), idx: indexes(w, less_paid_phis(w, touches(w, taken), taken)) };
   w = Walk { ...w, tokens: token_boxes(w), below: below_params(w), read_phis: phis_read(w) };
   w = Walk { ...w, lent: phi_feeds(w) };
   let tracked = 0;
@@ -6365,9 +6363,8 @@ function without_dropped_preds(w: Walk, b: ssa.SBlock, dropped: i32[], reach: bo
 struct Assumed { ok: bool, w: Walk, p: Progress, rounds: i32 }
 
 // The token's region under one value of the token. `on` is false where
-// that value cannot reach the token's block. `w` has the roots and origins
-// of the region. Where `rest` has a value, `w` has no takes, debts or
-// tracked roots yet, and walk_finished gives them.
+// that value cannot reach the token's block. Where `rest` has a value, `w`
+// has only the roots of the region, and walk_finished gives the other parts.
 struct TokenRegion { on: bool, w: Walk, at: i32[], reach: bool[], rest: Option[Started] }
 
 function pruned_walk(w: Walk, tok: i32, hold: bool): TokenRegion {
@@ -6490,11 +6487,23 @@ function count_under(pr: TokenRegion, v: i32): i32 {
   if b < 0 || b >= pr.reach.len() || !pr.reach[b] {
     return no_side();
   }
-  let c = initial_count(pr.w.origin[v]);
+  let c = initial_count(load_origin_under(pr, b, v));
   if c < 0 || c > 1 {
     return -1;
   }
   c
+}
+
+// The origin of the load `v` in block `b` of the region. A walk that is not
+// finished finds only this one.
+function load_origin_under(pr: TokenRegion, b: i32, v: i32): Origin {
+  let Some(s) = pr.rest else {
+    return pr.w.origin[v];
+  };
+  if s.w.root[v] != v {
+    return NoUnit;
+  }
+  origin_of(s.w, s.c, b, s.w.defs.at[v], def_in(s.w, v)).origin
 }
 
 function any_token_load(loads: i32[]): bool {
