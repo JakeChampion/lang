@@ -90,17 +90,17 @@ pub const PERMISSION: string = "android.permission.POST_NOTIFICATIONS";
 ```fern
 <<calls>>=
 function activity(ctx: usize): bindings.Context {
-  bindings.Context { ref: android.activity_object(ctx) }
+  unsafe { bindings.context_from_raw(android.activity_object(ctx)) }
 }
 
 function manager(e: jni.Env, obj: bindings.Context): Result[bindings.NotificationManager, jni.JavaError] {
   let c = bindings.context_class(e)?;
   defer c.release(e);
   let service = c.get_system_service(e, obj, "notification")?;
-  if service.ref == 0 as usize {
+  if service.raw() == 0 as usize {
     return Err(jni.JavaError { text: "notification service unavailable" });
   }
-  Ok(bindings.NotificationManager { ref: service.ref })
+  Ok(unsafe { bindings.notification_manager_from_raw(service.raw()) })
 }
 
 function create_channel(e: jni.Env, obj: bindings.Context, channel: Channel): Result[(), jni.JavaError] {
@@ -108,7 +108,7 @@ function create_channel(e: jni.Env, obj: bindings.Context, channel: Channel): Re
   let c = bindings.notification_channel_class(e)?;
   defer c.release(e);
   let name = jni.checked_string(e, channel.name)?;
-  let made = c.new(e, channel.id, jni.Object { ref: name.ref }, importance_code(channel.importance))?;
+  let made = c.new(e, channel.id, unsafe { jni.object_from_raw(name.raw()) }, importance_code(channel.importance))?;
   let m = bindings.notification_manager_class(e)?;
   defer m.release(e);
   m.create_notification_channel(e, service, made)
@@ -164,7 +164,7 @@ function open_intent(e: jni.Env, obj: bindings.Context, action: string): Result[
   defer pm.release(e);
   let launch = pm.get_launch_intent_for_package(e, packages, name)?;
   if launch.is_null() {
-    return Ok(bindings.PendingIntent { ref: 0 as usize });
+    return Ok(unsafe { bindings.pending_intent_from_raw(0 as usize) });
   }
   if action != "" {
     let intents = bindings.intent_class(e)?;
@@ -190,7 +190,7 @@ function add_buttons(e: jni.Env, obj: bindings.Context, c: bindings.Notification
   for b in n.buttons {
     let intent = intents.set_class_name(e, intents.new(e, b.action)?, package, n.service)?;
     let label = jni.checked_string(e, b.label)?;
-    c.add_action(e, builder, 0, jni.Object { ref: label.ref }, pending.get_service(e, obj, 0, intent, PENDING_FLAGS)?)?;
+    c.add_action(e, builder, 0, unsafe { jni.object_from_raw(label.raw()) }, pending.get_service(e, obj, 0, intent, PENDING_FLAGS)?)?;
   }
   Ok(())
 }
@@ -199,12 +199,12 @@ function set_content(e: jni.Env, c: bindings.Notification_BuilderClass, builder:
   let icon = if n.icon != 0 { n.icon } else { INFO_ICON };
   c.set_small_icon(e, builder, icon)?;
   let title = jni.checked_string(e, n.title)?;
-  c.set_content_title(e, builder, jni.Object { ref: title.ref })?;
+  c.set_content_title(e, builder, unsafe { jni.object_from_raw(title.raw()) })?;
   let text = jni.checked_string(e, n.text)?;
-  c.set_content_text(e, builder, jni.Object { ref: text.ref })?;
+  c.set_content_text(e, builder, unsafe { jni.object_from_raw(text.raw()) })?;
   let styles = bindings.notification_big_text_style_class(e)?;
   defer styles.release(e);
-  let style = styles.big_text(e, styles.new(e)?, jni.Object { ref: text.ref })?;
+  let style = styles.big_text(e, styles.new(e)?, unsafe { jni.object_from_raw(text.raw()) })?;
   c.set_style(e, builder, style.as_notification_style())?;
   c.set_ongoing(e, builder, n.ongoing)?;
   c.set_auto_cancel(e, builder, !n.ongoing)?;

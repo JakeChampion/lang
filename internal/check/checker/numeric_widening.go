@@ -165,7 +165,15 @@ func (c *checker) settleArrayLiteral(al *ast.ArrayLit, want ast.Type) {
 			return
 		}
 	}
+	c.noteLitDefault(al)
 	al.ElemType = want
+}
+
+// settleReadArray gives the array literal that ix reads the element type want.
+func (c *checker) settleReadArray(ix *ast.Index, want ast.Type) {
+	if al, ok := ix.Array.(*ast.ArrayLit); ok && !holdsPolymorphicNumeric(want) {
+		c.settleArrayLiteral(al, want)
+	}
 }
 
 // settleReadArrayLiterals gives each array literal that an index reads the
@@ -175,6 +183,8 @@ func (c *checker) settleReadArrayLiterals(body *ast.Block) {
 	if body == nil {
 		return
 	}
+	c.litDefaulting = true
+	defer func() { c.litDefaulting = false }()
 	ast.Walk(body, func(n ast.Node) bool {
 		if ix, ok := n.(*ast.Index); ok {
 			if al, ok := ix.Array.(*ast.ArrayLit); ok && holdsUntypedFloat(al.ElemType) {
@@ -187,10 +197,10 @@ func (c *checker) settleReadArrayLiterals(body *ast.Block) {
 
 // settleComparedArrayLiteral gives an array literal on one side of == or !=
 // the element type of the array on the other side, as an assignment does.
-func (c *checker) settleComparedArrayLiteral(n *ast.Binary, lt, rt ast.Type) (ast.Type, ast.Type) {
+func (c *checker) settleComparedArrayLiteral(n *ast.Binary, lt, rt ast.Type, s *scope) (ast.Type, ast.Type) {
 	la, lok := lt.(ast.ArrayType)
 	ra, rok := rt.(ast.ArrayType)
-	if !lok || !rok || ast.Equal(lt, rt) {
+	if !lok || !rok || ast.Equal(lt, rt) || c.floatLiteralAtInteger(n.Left, lt, rt, s) || c.floatLiteralAtInteger(n.Right, rt, lt, s) {
 		return lt, rt
 	}
 	if al, ok := n.Right.(*ast.ArrayLit); ok {

@@ -2,18 +2,27 @@
 import "std/jni";
 
 // A android.content.Context.
-pub struct Context { ref: usize }
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
 
 pub function (x: Context) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Context) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -50,26 +59,35 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A java.lang.ClassLoader.
-pub struct ClassLoader { ref: usize }
+pub opaque struct ClassLoader { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_loader_from_raw(ref: usize): ClassLoader {
+  ClassLoader { ref: ref }
+}
+
+pub function (x: ClassLoader) raw(): usize {
+  x.ref
+}
 
 pub function (x: ClassLoader) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -95,7 +113,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -103,18 +121,27 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
 }
 
 // A java.lang.Class.
-pub struct Class { ref: usize }
+pub opaque struct Class { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_from_raw(ref: usize): Class {
+  Class { ref: ref }
+}
+
+pub function (x: Class) raw(): usize {
+  x.ref
+}
 
 pub function (x: Class) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Class) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -141,22 +168,31 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.media.AudioManager.
-pub struct AudioManager { ref: usize }
+pub opaque struct AudioManager { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function audio_manager_from_raw(ref: usize): AudioManager {
+  AudioManager { ref: ref }
+}
+
+pub function (x: AudioManager) raw(): usize {
+  x.ref
+}
 
 pub function (x: AudioManager) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AudioManager) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AudioManager) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.AudioManager and the IDs of its members.
@@ -182,7 +218,7 @@ pub function (c: AudioManagerClass) release(e: jni.Env): () {
 // android.media.AudioManager.abandonAudioFocusRequest(Landroid/media/AudioFocusRequest;)I
 pub function (c: AudioManagerClass) abandon_audio_focus_request(e: jni.Env, self: AudioManager, a0: AudioFocusRequest): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 5, self.ref, c.id_abandon_audio_focus_request, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -192,7 +228,7 @@ pub function (c: AudioManagerClass) abandon_audio_focus_request(e: jni.Env, self
 // android.media.AudioManager.requestAudioFocus(Landroid/media/AudioFocusRequest;)I
 pub function (c: AudioManagerClass) request_audio_focus(e: jni.Env, self: AudioManager, a0: AudioFocusRequest): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 5, self.ref, c.id_request_audio_focus, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -200,18 +236,27 @@ pub function (c: AudioManagerClass) request_audio_focus(e: jni.Env, self: AudioM
 }
 
 // A android.media.AudioManager.OnAudioFocusChangeListener.
-pub struct AudioManager_OnAudioFocusChangeListener { ref: usize }
+pub opaque struct AudioManager_OnAudioFocusChangeListener { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function audio_manager_on_audio_focus_change_listener_from_raw(ref: usize): AudioManager_OnAudioFocusChangeListener {
+  AudioManager_OnAudioFocusChangeListener { ref: ref }
+}
+
+pub function (x: AudioManager_OnAudioFocusChangeListener) raw(): usize {
+  x.ref
+}
 
 pub function (x: AudioManager_OnAudioFocusChangeListener) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AudioManager_OnAudioFocusChangeListener) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AudioManager_OnAudioFocusChangeListener) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.AudioManager.OnAudioFocusChangeListener and the IDs of its members.
@@ -230,18 +275,27 @@ pub function (c: AudioManager_OnAudioFocusChangeListenerClass) release(e: jni.En
 }
 
 // A android.media.AudioFocusRequest.
-pub struct AudioFocusRequest { ref: usize }
+pub opaque struct AudioFocusRequest { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function audio_focus_request_from_raw(ref: usize): AudioFocusRequest {
+  AudioFocusRequest { ref: ref }
+}
+
+pub function (x: AudioFocusRequest) raw(): usize {
+  x.ref
+}
 
 pub function (x: AudioFocusRequest) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AudioFocusRequest) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AudioFocusRequest) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.AudioFocusRequest and the IDs of its members.
@@ -260,18 +314,27 @@ pub function (c: AudioFocusRequestClass) release(e: jni.Env): () {
 }
 
 // A android.media.AudioFocusRequest.Builder.
-pub struct AudioFocusRequest_Builder { ref: usize }
+pub opaque struct AudioFocusRequest_Builder { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function audio_focus_request_builder_from_raw(ref: usize): AudioFocusRequest_Builder {
+  AudioFocusRequest_Builder { ref: ref }
+}
+
+pub function (x: AudioFocusRequest_Builder) raw(): usize {
+  x.ref
+}
 
 pub function (x: AudioFocusRequest_Builder) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AudioFocusRequest_Builder) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AudioFocusRequest_Builder) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.AudioFocusRequest.Builder and the IDs of its members.
@@ -302,7 +365,7 @@ pub function (c: AudioFocusRequest_BuilderClass) release(e: jni.Env): () {
 pub function (c: AudioFocusRequest_BuilderClass) new(e: jni.Env, a0: i32): Result[AudioFocusRequest_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(AudioFocusRequest_Builder { ref: got })
@@ -320,7 +383,7 @@ pub function (c: AudioFocusRequest_BuilderClass) build(e: jni.Env, self: AudioFo
 // android.media.AudioFocusRequest.Builder.setAudioAttributes(Landroid/media/AudioAttributes;)Landroid/media/AudioFocusRequest$Builder;
 pub function (c: AudioFocusRequest_BuilderClass) set_audio_attributes(e: jni.Env, self: AudioFocusRequest_Builder, a0: AudioAttributes): Result[AudioFocusRequest_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_audio_attributes, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -330,7 +393,7 @@ pub function (c: AudioFocusRequest_BuilderClass) set_audio_attributes(e: jni.Env
 // android.media.AudioFocusRequest.Builder.setOnAudioFocusChangeListener(Landroid/media/AudioManager$OnAudioFocusChangeListener;)Landroid/media/AudioFocusRequest$Builder;
 pub function (c: AudioFocusRequest_BuilderClass) set_on_audio_focus_change_listener(e: jni.Env, self: AudioFocusRequest_Builder, a0: AudioManager_OnAudioFocusChangeListener): Result[AudioFocusRequest_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_set_on_audio_focus_change_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -338,18 +401,27 @@ pub function (c: AudioFocusRequest_BuilderClass) set_on_audio_focus_change_liste
 }
 
 // A android.media.AudioAttributes.
-pub struct AudioAttributes { ref: usize }
+pub opaque struct AudioAttributes { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function audio_attributes_from_raw(ref: usize): AudioAttributes {
+  AudioAttributes { ref: ref }
+}
+
+pub function (x: AudioAttributes) raw(): usize {
+  x.ref
+}
 
 pub function (x: AudioAttributes) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AudioAttributes) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AudioAttributes) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.AudioAttributes and the IDs of its members.
@@ -368,18 +440,27 @@ pub function (c: AudioAttributesClass) release(e: jni.Env): () {
 }
 
 // A android.media.AudioAttributes.Builder.
-pub struct AudioAttributes_Builder { ref: usize }
+pub opaque struct AudioAttributes_Builder { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function audio_attributes_builder_from_raw(ref: usize): AudioAttributes_Builder {
+  AudioAttributes_Builder { ref: ref }
+}
+
+pub function (x: AudioAttributes_Builder) raw(): usize {
+  x.ref
+}
 
 pub function (x: AudioAttributes_Builder) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: AudioAttributes_Builder) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: AudioAttributes_Builder) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.media.AudioAttributes.Builder and the IDs of its members.
@@ -409,7 +490,7 @@ pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): () {
 // android.media.AudioAttributes.Builder.<init>()V
 pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(AudioAttributes_Builder { ref: got })

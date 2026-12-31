@@ -49,7 +49,7 @@ const HOLD: string = "Hold a tag or a card near the back of the phone. While|thi
 const TAG: usize = 7;
 
 function link_to(t: tag.Tech): tag.Link {
-  tag.Link { held: jni.Global { ref: 9 as usize }, tech: t }
+  tag.Link { held: unsafe { jni.global_from_raw(9 as usize) }, tech: t }
 }
 
 // What the phone of a test did: the responses, each with the reference of
@@ -135,7 +135,7 @@ function exchanged(own s: sim.Sim[wallet.Model, wallet.Msg], p: Phone, add: i32)
     let Some(bytes) = command else {
       break;
     };
-    s = sim.send(s, wallet.Asked(hce.Card { held: jni.Global { ref: k as usize } }, bytes));
+    s = sim.send(s, wallet.Asked(hce.Card { held: unsafe { jni.global_from_raw(k as usize) } }, bytes));
     let sent = p.sent.get();
     let (next, more) = r.step(sent[sent.len() - 1].bytes);
     r = next;
@@ -158,7 +158,7 @@ function test_a_reader_reads_the_card(): test.TestOutcome {
   // Each command has one response, to the reference of that command.
   let refs: string[] = [];
   for a in p.sent.get() {
-    refs = refs.append((a.to.held.ref as u64).to_string());
+    refs = refs.append((a.to.held.raw() as u64).to_string());
   }
   if refs.join(",") != "1,2,3" || s.shell.app.outbox.len() != 0 {
     return test.fail("the responses are " + refs.join(","));
@@ -186,7 +186,7 @@ function test_a_reader_adds_points(): test.TestOutcome {
 function test_the_reader_goes_away(): test.TestOutcome {
   let p = phone();
   let (r, select) = card.reader(0);
-  let s = sim.send(started(p, 1), wallet.Asked(hce.Card { held: jni.Global { ref: 1 as usize } }, select));
+  let s = sim.send(started(p, 1), wallet.Asked(hce.Card { held: unsafe { jni.global_from_raw(1 as usize) } }, select));
   if !s.shell.app.card.selected || !sim.shows(s, "1") || !sim.shows(s, "point") {
     return test.fail("the reader did not select the application");
   }
@@ -198,13 +198,13 @@ function test_the_reader_goes_away(): test.TestOutcome {
     return test.fail("the screen is " + sim.texts(s).join("|"));
   }
   // A second reader starts its own count of commands.
-  s = sim.send(s, wallet.Asked(hce.Card { held: jni.Global { ref: 2 as usize } }, select));
+  s = sim.send(s, wallet.Asked(hce.Card { held: unsafe { jni.global_from_raw(2 as usize) } }, select));
   test.assert_eq(s.shell.app.commands, 1)
 }
 
 function test_a_command_that_is_not_one(): test.TestOutcome {
   let p = phone();
-  let s = sim.send(started(p, 5), wallet.Asked(hce.Card { held: jni.Global { ref: 9 as usize } }, [0x00u8]));
+  let s = sim.send(started(p, 5), wallet.Asked(hce.Card { held: unsafe { jni.global_from_raw(9 as usize) } }, [0x00u8]));
   let sent = p.sent.get();
   if sent.len() != 1 || sent[0].bytes.len() != 2 {
     return test.fail("a command that is not one has no status as its response");
@@ -254,7 +254,7 @@ function test_the_reader_shows_a_tag(): test.TestOutcome {
   let p = phone();
   let s = sim.tap(started(p, 0), "Reader");
   let message: u8[] = [0xd1, 0x01, 0x08, 0x54, 0x02, 0x65, 0x6e, 0x48, 0x65, 0x6c, 0x6c, 0x6f];
-  let sticker = tag.Tag { held: jni.Global { ref: TAG }, card: false, lines: ["Identifier 04:A2:1B:C3", "NfcA, Ndef"], store: tag.Formatted { capacity: 137, writable: true, lockable: true, message: message } };
+  let sticker = tag.Tag { held: unsafe { jni.global_from_raw(TAG) }, card: false, lines: ["Identifier 04:A2:1B:C3", "NfcA, Ndef"], store: tag.Formatted { capacity: 137, writable: true, lockable: true, message: message } };
   s = sim.send(s, wallet.Heard(tag.Found(sticker)));
   let texts = sim.texts(s).join("|");
   let want = "Loyalty card|Card|Reader|Write|Passport|" + HOLD + "|Add 10 points to a card|Tag|Identifier 04:A2:1B:C3|NfcA, Ndef|Message|Text (en): Hello";
@@ -270,7 +270,7 @@ function test_the_reader_shows_a_tag(): test.TestOutcome {
 // `b`. Each command of `a` goes to `b` as a command of a reader, and each
 // response of `b` goes back to `a` as an answer of the link.
 function read_between(own a: sim.Sim[wallet.Model, wallet.Msg], pa: Phone, own b: sim.Sim[wallet.Model, wallet.Msg], pb: Phone): (sim.Sim[wallet.Model, wallet.Msg], sim.Sim[wallet.Model, wallet.Msg]) {
-  let phone_card = tag.Tag { held: jni.Global { ref: TAG }, card: true, lines: ["Identifier 08:01:02:03", "IsoDep, NfcA"], store: tag.NoStore };
+  let phone_card = tag.Tag { held: unsafe { jni.global_from_raw(TAG) }, card: true, lines: ["Identifier 08:01:02:03", "IsoDep, NfcA"], store: tag.NoStore };
   a = sim.send(a, wallet.Heard(tag.Found(phone_card)));
   let done = 0;
   for k in 0..20 {
@@ -278,7 +278,7 @@ function read_between(own a: sim.Sim[wallet.Model, wallet.Msg], pa: Phone, own b
     if done >= commands.len() {
       break;
     }
-    b = sim.send(b, wallet.Asked(hce.Card { held: jni.Global { ref: (done + 1) as usize } }, commands[done]));
+    b = sim.send(b, wallet.Asked(hce.Card { held: unsafe { jni.global_from_raw((done + 1) as usize) } }, commands[done]));
     let responses = pb.sent.get();
     a = sim.send(a, wallet.Heard(tag.Answer(link_to(tag.Dep), responses[responses.len() - 1].bytes)));
     done += 1;
@@ -322,7 +322,7 @@ function test_talkback_reads_the_reader(): test.TestOutcome {
 
 // A tag with the NDEF format and no message.
 function empty_sticker(): tag.Tag {
-  tag.Tag { held: jni.Global { ref: TAG }, card: false, lines: ["Identifier 04:A2:1B:C3", "NfcA, Ndef"], store: tag.Formatted { capacity: 137, writable: true, lockable: true, message: [] } }
+  tag.Tag { held: unsafe { jni.global_from_raw(TAG) }, card: false, lines: ["Identifier 04:A2:1B:C3", "NfcA, Ndef"], store: tag.Formatted { capacity: 137, writable: true, lockable: true, message: [] } }
 }
 
 function test_the_write_tab(): test.TestOutcome {
@@ -442,7 +442,7 @@ function test_the_passport_tab_reads_a_passport(): test.TestOutcome {
   if !sim.shows(s, "Do not read") {
     return test.fail("the tab does not wait: " + sim.texts(s).join("|"));
   }
-  s = sim.send(s, wallet.Heard(tag.Found(tag.Tag { held: jni.Global { ref: TAG }, card: true, lines: ["Identifier 08:01:02:03"], store: tag.NoStore })));
+  s = sim.send(s, wallet.Heard(tag.Found(tag.Tag { held: unsafe { jni.global_from_raw(TAG) }, card: true, lines: ["Identifier 08:01:02:03"], store: tag.NoStore })));
   // The chip is for the passport tab, so the reader tab does not show it.
   if s.shell.app.reader.tag.is_some() || !sim.texts(s).join(" ").contains("The phone reads the chip.") {
     return test.fail("the tab does not read: " + sim.texts(s).join("|"));

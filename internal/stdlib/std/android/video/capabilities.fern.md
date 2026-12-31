@@ -146,7 +146,7 @@ pub(package) function classes(env: jni.Env): Result[bindings.Classes, frame.Vide
 
 // The length of `array`, which is at most `maximum`.
 pub(package) function length(env: jni.Env, array: jni.Object, maximum: i32): Result[i32, frame.VideoError] {
-  let count = jni.get_array_length(env, array.ref);
+  let count = jni.get_array_length(env, array.raw());
   if !healthy(env) {
     return Err(frame.Platform);
   }
@@ -158,7 +158,7 @@ pub(package) function length(env: jni.Env, array: jni.Object, maximum: i32): Res
 
 // A local reference to element `i` of `array`.
 function element(env: jni.Env, array: jni.Object, i: i32): Result[jni.Local, frame.VideoError] {
-  let item = jni.get_object_array_element(env, array.ref, i);
+  let item = jni.get_object_array_element(env, array.raw(), i);
   if !healthy(env) || item.is_null() {
     return Err(frame.Platform);
   }
@@ -167,7 +167,7 @@ function element(env: jni.Env, array: jni.Object, i: i32): Result[jni.Local, fra
 
 // Codec `i` of the array `infos` that `codec_infos` gives.
 pub(package) function info_at(env: jni.Env, infos: jni.Object, i: i32): Result[bindings.MediaCodecInfo, frame.VideoError] {
-  Ok(bindings.MediaCodecInfo { ref: element(env, infos, i)?.ref })
+  Ok(unsafe { bindings.media_codec_info_from_raw(element(env, infos, i)?.raw()) })
 }
 
 pub(package) function set_positive(env: jni.Env, c: bindings.Classes, format: bindings.MediaFormat, key: string, value: i32): Result[(), frame.VideoError] {
@@ -198,7 +198,7 @@ function profiles(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecIn
   let count = length(env, array, limits.max_profiles)?;
   let out: ProfileLevel[] = [];
   for i in 0..count {
-    let item = bindings.MediaCodecInfo_CodecProfileLevel { ref: element(env, array, i)?.ref };
+    let item = unsafe { bindings.media_codec_info_codec_profile_level_from_raw(element(env, array, i)?.raw()) };
     let profile = platform(c.media_codec_info_codec_profile_level.profile(env, item))?;
     let level = platform(c.media_codec_info_codec_profile_level.level(env, item))?;
     out = out.append(ProfileLevel { profile: profile, level: level });
@@ -213,7 +213,7 @@ function colors(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecInfo
     return Err(frame.Platform);
   }
   let count = length(env, array, limits.max_color_formats)?;
-  let out = jni.int_array_region(env, array.ref, 0, count);
+  let out = jni.int_array_region(env, array.raw(), 0, count);
   if !healthy(env) {
     return Err(frame.Platform);
   }
@@ -237,7 +237,7 @@ function supported_types(env: jni.Env, c: bindings.Classes, info: bindings.Media
   let out: string[] = [];
   for i in 0..count {
     let item = element(env, types, i)?;
-    out = out.append(jni.string_of(env, item.ref));
+    out = out.append(jni.string_of(env, item.raw()));
     let _ = jni.delete_local_ref(env, item);
     if !healthy(env) {
       return Err(frame.Platform);
