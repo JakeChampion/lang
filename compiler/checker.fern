@@ -55170,7 +55170,7 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
 struct LitDemanded { arg: ast.Expr, want: typeinfo.Type }
 
 // keys_id is the number of the lists keys and places. A list with one more
-// item has a new number.
+// item has a new number, except when the item is a key with no site.
 //
 // unjoined has the position of each value block whose branches do not join as
 // literals. It is a cell because a walk that fails gives back the state from
@@ -57588,10 +57588,11 @@ function lit_keyed(s: Scope, st: LitInfer): Scope {
 
 // keyed_id is the number of the scope s with the binding sites of st. The last
 // pair of a scope and a list of sites keeps its number, so the memo has the
-// answers of one call of a chain for the next call.
+// answers of one call of a chain for the next call. A scope that already has
+// the binding sites of st also keeps its number.
 function keyed_id(s: Scope, st: LitInfer): i32 {
   let last = st.queries.keyed.get();
-  if last.from == s.id && last.keys == st.keys_id {
+  if last.keys == st.keys_id && (last.from == s.id || last.made == s.id) {
     return last.made;
   }
   let id = s.next_id();
@@ -58978,7 +58979,9 @@ function lit_new(st: LitInfer, key: LitBindingSite): LitInfer {
   } else if key.kind != NoSite {
     calls = [];
   }
-  LitInfer { ...st, calls: calls, parent: st.parent.append(st.parent.len()), width: st.width.append(LIT_OPEN_WIDTH), keys: st.keys.append(key), keys_id: next_scope_id(st.queries), fixed_at: st.fixed_at.append(-1i64) }
+  // No search of the keys finds a key with no site.
+  let id = if key.kind == NoSite { st.keys_id } else { next_scope_id(st.queries) };
+  LitInfer { ...st, calls: calls, parent: st.parent.append(st.parent.len()), width: st.width.append(LIT_OPEN_WIDTH), keys: st.keys.append(key), keys_id: id, fixed_at: st.fixed_at.append(-1i64) }
 }
 
 // A width or a fill that the walk gives after the body is a default. No use

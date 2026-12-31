@@ -322,6 +322,32 @@ func TestSelfHostGenericValueBlocksCheckInLinearTime(t *testing.T) {
 	}
 }
 
+// A chain of method calls that starts at an open number must take about the same
+// time as one that starts at a string. The literal pass asks for the type of the
+// chain at each call, so it must find the answers for the shorter chains (#22211).
+func TestSelfHostOpenNumberMethodChainChecksFast(t *testing.T) {
+	const calls, limit = 800, 4
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	src := filepath.Join(t.TempDir(), "chain.fern")
+	check := func(value string) time.Duration {
+		program := "struct Box[T] { v: T }\nfunction (self: Box[T]) me(): Box[T] { Box { v: self.v } }\nfunction main(): i32 {\n  let b = Box { v: " + value + " }" + strings.Repeat(".me()", calls) + ";\n  0\n}\n"
+		if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return cpuTime(t, cli, "-check", src, stdlib)
+	}
+	var typed, open time.Duration
+	for range 3 {
+		typed, open = check(`"a"`), check("7")
+		t.Logf("%d calls: %v from a string, %v from a number", calls, typed, open)
+		if open <= limit*typed {
+			return
+		}
+	}
+	t.Errorf("a chain of %d calls takes %v from a string and %v from a number", calls, typed, open)
+}
+
 // The time to report N errors must grow with N, not with the square of N. The
 // errors of a chain of calls go through each level, and each error quotes its
 // source line (#22131).
