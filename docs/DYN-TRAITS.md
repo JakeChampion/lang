@@ -1001,13 +1001,19 @@ return one are its reason to exist.
 ### 4.6 Types that have no tag
 
 A tuple, an array, `()`, a map, a cell, an `Option` and a `Result` have no
-shape tag. `compiler/dynbox.fern` declares a record of one field for each of
-these types that has an impl. The record has the methods of each impl, and a
-method calls the method of the field. The lowering puts the value into the
-record at the coercion (`semsource.widen`), so a backend sees a struct.
+shape tag. `compiler/dynbox.fern` declares one generic record of one field for
+all of them. The lowering puts the value into an instance of the record at the
+coercion (`semsource.widen`), so a backend sees a struct.
 
-An impl with type parameters gets no record (#22033). The checkers refuse one
-for a tuple or an array with E003.
+For each method that an impl gives to such a type, `dynbox.with_methods`
+declares a function. The function has the record as its first parameter and
+calls the method on the field. When the impl is generic, the function is generic
+too. A `dyn` call has one arm for each pair of a method and an instance of the
+record that the method takes (`semsource.dyn_method`).
+
+The lowering knows all the instances only after it has made each body. When a
+body makes an instance that the build did not know, the module is produced
+again with that instance (`semsource.Boxes`).
 
 ## 5. Coercion (boxing) model
 

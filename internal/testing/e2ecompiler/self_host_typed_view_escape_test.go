@@ -21,7 +21,7 @@ function main(): i32 {
   let mod = astpasses.module_with_builtins_typed(checker.annotate_module(parser.parse_module(lexer.tokenize(args()[1]))));
   let built = semsource.build_module(mod);
   if (args().len() > 2) {
-    for d in semsource.check_views(mod) {
+    for d in semsource.check_bodies(mod) {
       print(d.code + ":" + util.i32_to_string(d.line) + ":" + util.i32_to_string(d.col));
     }
     return 0;
@@ -79,6 +79,8 @@ function main(): i32 {
 		{"generic-diagnostic", "\nfunction local[T](x: T): [u8] { let s: string = \"a\" + args()[0]; return s.as_bytes(); }\nfunction main(): i32 { return local(1).len() + local(true).len(); }", "E063:2:1"},
 		{"string-diagnostic", "\nstruct Holder { text: str }\nfunction f(): Holder { let s: string = \"a\" + args()[0]; return Holder { text: slice_unchecked(s, 0, 1) }; }", "E065:3:1"},
 		{"string-array-diagnostic", "\nfunction f(): str[] { let a: string[] = [\"a\" + args()[0]]; return a; }", "E065:2:1"},
+		{"growing-dyn-value", "\ntrait C { function (self: Self) g(): i32; }\nimpl[T] C for Option[T] {\nfunction (self: Option[T]) g(): i32 { let d: dyn C = Some(self); return d.g(); } }\nfunction main(): i32 { let d: dyn C = Some(1); return d.g(); }", "E107:4:1"},
+		{"growing-dyn-struct", "\ntrait C { function (self: Self) g(): i32; }\nstruct B[T] { v: T }\nimpl[T] C for B[T] {\nfunction (self: B[T]) g(): i32 { let d: dyn C = B { v: self }; return d.g(); } }\nfunction main(): i32 { let d: dyn C = B { v: 1 }; return d.g(); }", "E107:5:1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			out, err := runX86_64Bin(runner, bin, tc.source, "diagnostics").CombinedOutput()

@@ -1,1 +1,0 @@
-main.fern:12:3: error[E003]: variable "d": expected dyn Count, got i32[]

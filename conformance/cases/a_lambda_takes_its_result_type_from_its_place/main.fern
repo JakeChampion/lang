@@ -1,0 +1,83 @@
+// A place with a function type gives a lambda its result type. Each exit of the
+// body, with `?`, then has that type as its destination.
+import "std/option";
+
+struct Bad { c: i32 }
+
+trait Say {
+  function (s: Self) say(): i32;
+}
+
+impl Say for Bad {
+  function (s: Bad) say(): i32 {
+    s.c
+  }
+}
+
+struct Holder { k: (i32) => Option[i32] }
+
+struct Wrap[T] { v: T }
+
+function step(n: i32): Result[i32, Bad] {
+  if n > 2 { Err(Bad { c: 40 }) } else { Ok(n) }
+}
+
+function call(k: (i32) => Result[string, Bad], n: i32): i32 {
+  match k(n) { Ok(s) => s.len(), Err(e) => e.c }
+}
+
+function opt(k: () => Option[i32]): i32 {
+  k().unwrap_or(5)
+}
+
+function dynamic(k: (i32) => Result[i32, dyn Say]): i32 {
+  match k(1) { Ok(n) => n, Err(e) => e.say() }
+}
+
+function gen[T](k: (T) => Option[T], x: T): T {
+  k(x).unwrap_or(x)
+}
+
+function (w: Wrap[T]) pick(k: (T) => Option[T]): T {
+  k(w.v).unwrap_or(w.v)
+}
+
+function second[T, U](x: U, k: (T) => Option[U], t: T): U {
+  k(t).unwrap_or(x)
+}
+
+function failed[T, U](x: U, k: (T) => Result[U, string], t: T): i32 {
+  match k(t) { Ok(_) => 0, Err(e) => e.len() }
+}
+
+function made(): () => Option[i32] {
+  () => None
+}
+
+function inner[T](x: T): T {
+  gen((y: T) => None, x)
+}
+
+function main(): i32 {
+  let t = opt(() => None);
+  t += call((n: i32) => {
+    let v = step(n)?;
+    Ok("ab")
+  }, 1);
+  t += call((n: i32) => {
+    let v = step(n)?;
+    Ok("ab")
+  }, 3);
+  t += dynamic((n: i32) => Err(Bad { c: 30 }));
+  t += gen((n: i32) => None, 6);
+  t += Wrap { v: 7 }.pick((n: i32) => None);
+  let h = Holder { k: (n: i32) => None };
+  let k = h.k;
+  t += k(1).unwrap_or(8);
+  k = (n: i32) => None;
+  t += k(1).unwrap_or(9);
+  let m = made();
+  t += second(12, (n: i32) => None, "a".len());
+  t += failed(2, (n: i32) => Err("abc"), 1);
+  t + m().unwrap_or(10) + inner(11) - 100
+}

@@ -1,0 +1,74 @@
+// An impl with type parameters gives the values of each instance to a dyn type.
+
+import "core/map";
+
+trait Show {
+  function (self: Self) show(): string;
+}
+
+impl Show for i32 {
+  function (self: i32) show(): string {
+    self.to_string()
+  }
+}
+
+impl Show for string {
+  function (self: string) show(): string {
+    "'" + self + "'"
+  }
+}
+
+impl[A: Show, B: Show] Show for (A, B) {
+  function (self: (A, B)) show(): string {
+    let (a, b) = self;
+    "(" + a.show() + " " + b.show() + ")"
+  }
+}
+
+impl[T: Show] Show for T[] {
+  function (self: T[]) show(): string {
+    let out = "[";
+    for x in self {
+      out += x.show() + ";";
+    }
+    out + "]"
+  }
+}
+
+impl[T: Show] Show for Option[T] {
+  function (self: Option[T]) show(): string {
+    if let Some(v) = self {
+      return "S" + v.show();
+    }
+    "N"
+  }
+}
+
+impl Show for Cell[string] {
+  function (self: Cell[string]) show(): string {
+    "<" + self.get().show() + ">"
+  }
+}
+
+impl[V: Show] Show for Map[string, V] {
+  function (self: Map[string, V]) show(): string {
+    let out = "{";
+    for (k, v) in self {
+      out += k + ":" + v.show();
+    }
+    out + "}"
+  }
+}
+
+struct H { d: dyn Show }
+
+function main(): i32 {
+  let m: Map[string, i32] = Map { "k": 9 };
+  let xs: dyn Show[] = [(1, "a" + "b"), [1, 2], ["x" + "y"], Some([3]), cell_new("c" + "d"), m, 5, (Some(1), [(2, 3)])];
+  for x in xs {
+    print(x.show());
+  }
+  let h = H { d: [[1], [2, 3]] };
+  print(h.d.show());
+  0
+}

@@ -15,8 +15,15 @@ func TestSelfHostFormatterDivergentMatchArms(t *testing.T) {
   };
   return text.len();
 }
+function written(): i32 {
+  let n = 0;
+  for k in 0..5 {
+    n = match k { 3 => { break; 0 }, _ => k };
+  }
+  return n;
+}
 function main(): i32 {
-  if (choose(true) != 2 || choose(false) != 7) { return 1; }
+  if (choose(true) != 2 || choose(false) != 7 || written() != 2) { return 1; }
   return 0;
 }`
 	path := filepath.Join(t.TempDir(), "main.fern")

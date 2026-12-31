@@ -335,6 +335,10 @@ Two consequences (Rust's semantics):
 - **Conformance**: `impl Ord for P` is legal only if `impl Eq for P` also
   exists (checked transitively, and independent of impl order). The error
   reads `impl Ord for P also requires \`impl Eq for P\` (supertrait of Ord)`.
+  A generic impl and a derive also count. Their type and their bounds must
+  cover the type of the impl. In `impl[A: Ord] Ord for A[]`, `A: Ord` gives
+  `A: Eq`, so `impl[T: Eq] Eq for T[]` covers it. With no bound on `A`, the
+  impl is refused.
 - **Bound expansion**: a `T: Ord` bound also exposes the supertraits'
   methods, so a generic over `Ord` can call `eq`:
 
@@ -583,6 +587,12 @@ module that defined the generic, where two traits it declares itself
 both rank 0 — a call the first check resolved would become `E074`
 inside generated code the source cannot point at (§4).
 
+The rule is the same for an associated function. `T.f()` calls the function of
+the trait in the bound of `T`. `Self.f()` in a default method calls the function
+of the trait that declares the default. A written type such as `S.f()` uses the
+ranking, and a tie is `E074`. The receiver can be a type of each kind: an array,
+a slice and a tuple have the same rule as a struct.
+
 An inherent method colliding with a trait-provided one of the same name
 is `E074` too, reported at the declaration rather than at a call. It is
 not resolved by rank and the inherent one does not shadow: silent
@@ -819,6 +829,8 @@ defers like a bounded method, with monomorph rewriting the target to the
 concrete type. `default` is an ordinary identifier, so `Type.default()`
 needs nothing special. This is what `@derive(Default)` builds on.
 Both front ends support associated functions and calls through bounded type parameters.
+When a module has the name of a builtin type, `i32.f` is the declaration `f` of
+the module. If the module has no `f`, `i32.f` is the member of the type.
 
 ## 7. Phasing
 

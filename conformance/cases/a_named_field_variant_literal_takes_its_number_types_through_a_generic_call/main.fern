@@ -1,0 +1,85 @@
+// A destination gives its number types to the fields of a named-field variant
+// literal that goes through a generic call or a local. The fields keep their
+// written order of evaluation (#22107).
+enum Tag[A, B] { Lit { a: A, b: B }, Empty }
+
+enum Two[A, B] { Both(A, B), Neither }
+
+enum One[A] { Uno { v: A }, Zed }
+
+enum Dos[A] { Uno { v: A }, Nil }
+
+struct Box[T] { v: T }
+
+function id[T](x: T): T {
+  x
+}
+
+function gid[A, B](p: Tag[A, B]): Tag[A, B] {
+  p
+}
+
+function tid[A, B](p: Two[A, B]): Two[A, B] {
+  p
+}
+
+function oid[A](p: Dos[A]): Dos[A] {
+  p
+}
+
+function ga[A, B](p: Tag[A, B], d: A): A {
+  if let Lit { a, b } = p {
+    return a;
+  }
+  d
+}
+
+function arr[A, B](p: Tag[A, B][]): Tag[A, B] {
+  p[0]
+}
+
+function say(n: i64): i64 {
+  print(n.to_string());
+  n
+}
+
+function main(): i32 {
+  let e: Tag[u8, i64] = gid(Lit { a: 1, b: 5000000000 });
+  let e2: Tag[u8, i64] = gid(Lit { b: 5000000000, a: 1 });
+  let f: Tag[u8, i64] = id(Lit { a: 1, b: 2 });
+  let g: Tag[u8[], (i64, u8)] = gid(Lit { a: [1], b: (2, 3) });
+  let h: Tag[Tag[u8, i64], Two[u8, i64]] = gid(Lit { a: Lit { a: 1, b: 2 }, b: Both(1, 2) });
+  let i: Dos[u8] = oid(Dos.Uno { v: 1 });
+  let j: One[u8] = id(One.Uno { v: 1 });
+  let k: u8 = ga(Lit { a: 1, b: 2 }, 3);
+  let l: Tag[u8, i64] = arr([Lit { a: 1, b: 2 }]);
+  let m = Lit { a: 1, b: 2 };
+  let n: Tag[u8, i64] = m;
+  let m2 = Both(1, 2);
+  let n2: Two[u8, i64] = m2;
+  let o: Box[Tag[u8, i64]] = id(Box { v: Lit { a: 1, b: 2 } });
+  let p: Tag[f32, i64] = gid(Lit { a: 1.5, b: 2 });
+  let q: Tag[i64, u8] = gid(Lit { b: 7, a: say(9) });
+  let s: Two[u8, i64] = tid(Both(1, 5000000000));
+  let r = Lit { b: say(1), a: say(2) };
+  if let Lit { a, b } = e {
+    print(a.to_string());
+    print(b.to_string());
+  }
+  if let Lit { a, b } = e2 {
+    print(a.to_string());
+    print(b.to_string());
+  }
+  if let Lit { a, b } = q {
+    print(a.to_string());
+    print(b.to_string());
+  }
+  if let Lit { a, b } = p {
+    print(a.to_string());
+  }
+  if let Both(a, b) = s {
+    print(a.to_string());
+    print(b.to_string());
+  }
+  0
+}

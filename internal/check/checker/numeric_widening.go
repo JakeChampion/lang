@@ -191,6 +191,36 @@ func (c *checker) settleComparedArrayLiteral(n *ast.Binary, lt, rt ast.Type) (as
 	return lt, rt
 }
 
+// settleComparedComposite gives the literal parts of a tuple or an enum
+// value on one side of == or != the types of the other side, as an
+// assignment does.
+func (c *checker) settleComparedComposite(n *ast.Binary, lt, rt ast.Type, s *scope) (ast.Type, ast.Type) {
+	if lt == nil || rt == nil || ast.Equal(lt, rt) || c.floatLiteralAtInteger(n.Left, lt, rt, s) || c.floatLiteralAtInteger(n.Right, rt, lt, s) {
+		return lt, rt
+	}
+	if holdsPolymorphicNumeric(rt) || compositeLiteral(n.Right) {
+		c.settleNumeric(n.Right, lt)
+		if got := c.postSettleType(n.Right, rt); got != nil && ast.Equal(got, lt) {
+			return lt, lt
+		}
+	}
+	if holdsPolymorphicNumeric(lt) || compositeLiteral(n.Left) {
+		c.settleNumeric(n.Left, rt)
+		if got := c.postSettleType(n.Left, lt); got != nil && ast.Equal(got, rt) {
+			return rt, rt
+		}
+	}
+	return lt, rt
+}
+
+func compositeLiteral(e ast.Expr) bool {
+	switch e.(type) {
+	case *ast.TupleLit, *ast.Call:
+		return true
+	}
+	return false
+}
+
 func settledBranchJoin(a, b ast.Type) ast.Type {
 	if joined := unifyIfArms(a, b); joined != nil {
 		return joined
