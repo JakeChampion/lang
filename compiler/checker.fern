@@ -60218,7 +60218,17 @@ function lit_bound_groups(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): 
 // generic call, and the parameter names tp in a part, such as `mk(250)` for
 // the parameter `b: Box[T]`, or `two(Some(3), None)` for `o: Option[T]`.
 function lit_part_call(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): bool {
-  return lit_part_param(sig, k, tp) && (lit_plain_call(e) && (gcall_open_result(e, s) || lit_whole_variant_call(e, s)) || lit_call_place(e, s));
+  return lit_part_param(sig, k, tp) && (lit_plain_call(e) && (gcall_open_result(e, s) || lit_whole_variant_call(e, s)) || lit_call_place(e, s) || lit_open_part_read(e, s));
+}
+
+// lit_open_part_read is true for a field or an element of a generic call whose
+// type holds an open number literal, such as `wrap(Some(3)).v`.
+function lit_open_part_read(e: ast.Expr, s: Scope): bool {
+  return lit_call_part_read(e) && lit_open_number_type(check_expr(e, s));
+}
+
+function lit_open_number_type(t: typeinfo.Type): bool {
+  return holds_poly_literal(t) || lit_marked(t);
 }
 
 // lit_whole_variant_call is true for a generic call whose result type
@@ -60238,8 +60248,7 @@ function lit_whole_variant_call(e: ast.Expr, s: Scope): bool {
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     let whole = sig.param_type_names[k] == tp;
     if (whole || lit_part_param(sig, k, tp)) && (lit_ctor_composite(c.args[k], s) || lit_whole_variant_call(c.args[k], s)) {
-      let t = check_expr(e, s);
-      return holds_poly_literal(t) || lit_marked(t);
+      return lit_open_number_type(check_expr(e, s));
     }
   }
   return false;
@@ -65109,6 +65118,23 @@ function lit_index(ix: ast.ExprIndex, s: Scope, st: LitInfer): LitInfer {
   return lit_fix(at, ids, want);
 }
 
+// wide_part_call is true for a call of a function with an argument that
+// holds_wide_part takes. The call joins that part with the same part of each
+// other argument. The receiver of a method keeps its type.
+function wide_part_call(c: ast.ExprCall): bool {
+  return if let ast.ExprIdent(_) = c.callee { c.args.any(holds_wide_part) } else { false };
+}
+
+// holds_wide_part is true when a part of the composite or variant literal e
+// is an integer literal that i32 does not hold, such as `(5000000000, 1)`.
+function holds_wide_part(e: ast.Expr): bool {
+  let parts = composite_parts(e);
+  if let ast.ExprCall(c) = e {
+    parts = if variant_value(e) { c.args } else { [] };
+  }
+  return parts.any((part: ast.Expr) => wide_int_tree(part) || holds_wide_part(part));
+}
+
 function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   match e {
     ast.ExprIdent(id) => {
@@ -65124,6 +65150,12 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       if lit_array_rooted(e) {
         let (whole, linked, found) = lit_composite_local(e, s, st);
         return linked;
+      }
+      if wide_part_call(c) {
+        let (_, joined, found) = lit_call_local(c, s, st);
+        if found {
+          return joined;
+        }
       }
       return lit_call(c, s, st);
     },

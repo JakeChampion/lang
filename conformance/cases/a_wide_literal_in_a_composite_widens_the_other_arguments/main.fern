@@ -1,0 +1,30 @@
+// A wide literal in a part of one argument gives its type to the same part of
+// the other arguments, also when only a read uses the result of the call.
+import "std/option";
+
+struct Box[T] {
+  v: T,
+}
+
+function wrap[T](x: T): Box[T] {
+  return Box { v: x };
+}
+
+function two[T](x: T, y: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let a = 1;
+  print(two((a, 1), (5000000000, 1)).0);
+  let b = 2;
+  print(two((b, 1), (5000000000, 1)).1);
+  let c = 3;
+  print(two([c], [5000000000])[0]);
+  let d = 4;
+  print(two(Some(d), Some(5000000000)).unwrap_or(1));
+  print(wrap(Some(5)).v.unwrap_or(2) + 5000000000);
+  print(two([Some(6)], [Some(8)])[0].unwrap_or(2) + 5000000000);
+  print(two((Some(7), 1), (None, 1)).0.unwrap_or(2) + 5000000000);
+  return 0;
+}
