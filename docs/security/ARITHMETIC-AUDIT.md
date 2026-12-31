@@ -22,7 +22,10 @@ The helper reads the values, not the expressions that produced them, so a wrappe
 `compiler/ssabounds.fern` removes an index check only when two facts hold at the read.
 The index must be non-negative, and the index must be below the length of the same array.
 Both facts come from the dominating branches, from a length, from a constant, or from a value the compiler widened from an unsigned source.
+
 The proof of `x + 1` requires `x` to be non-negative and below a length, so the sum cannot wrap.
+The proof of `x + c`, for a larger constant `c`, requires `x` to be at most the length minus a constant above `c`.
+For `(y + a) + b`, that fact can be about `y + a` and `b`, or about `y` and `a + b`.
 The proof of `x - c` requires `x` to be below the length and non-negative, and `c` to be non-negative.
 
 A fact about `i + 1` is a fact about that sum only.

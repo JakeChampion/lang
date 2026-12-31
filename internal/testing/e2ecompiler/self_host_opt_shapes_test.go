@@ -346,6 +346,15 @@ function main(): i32 {
 	{name: "be_word_i32_sign_extends", fn: "bword32", exit: 125, src: signedWordSrc,
 		want:   map[string][]string{"x86-64-linux": {`\bbswapl %(e\w+|r\d+d)\n\s*movslq`}, "arm64-linux": {`\brev w\d+, w\d+\n\s*sxtw x\d+`}},
 		forbid: wordForbid},
+	{name: "le_word_view_u16", fn: "half", exit: 0, src: halfWordSrc,
+		want:   oneCheck,
+		forbid: wordForbid},
+	{name: "le_word_owned_i16_sign_extends", fn: "ihalf", exit: 0, src: halfWordSrc,
+		want:   oneCheck,
+		forbid: wordForbid},
+	{name: "be_word_view_u16", fn: "bhalf", exit: 0, src: halfWordSrc,
+		want:   map[string][]string{"x86-64-linux": {`\bbswapl %(e\w+|r\d+d)`, `__fern_(str_)?oob_abort`}, "arm64-linux": {`\brev w\d+, w\d+`, `__fern_(str_)?oob_abort`}},
+		forbid: map[string][]string{"x86-64-linux": {`\bmovzb`}, "arm64-linux": {`\bldrb\b`}}},
 	{name: "identity_operations_fold", fn: "mix", exit: 0, src: identitySrc,
 		want:   map[string][]string{"x86-64-linux": {`\baddq %r\w+, %rax`}, "arm64-linux": {`\badd x\d+, x\d+, [xw]\d+`}},
 		forbid: map[string][]string{"x86-64-linux": {`\b(add|sub|or|xor|shl|sar|shr)q \$0,`}, "arm64-linux": {`#0\n`, `\blsl x\d+, x\d+, #0`}}},
@@ -866,6 +875,24 @@ function run(own out: u8[], lits: u8[], lens: i32[]): u8[] {
 function main(): i32 {
   let lits: u8[] = [1, 2, 3, 4, 5, 6];
   return run([], lits, [2, 0, 4]).len() - 6;
+}
+`
+
+const halfWordSrc = `
+@noinline function half(bs: [u8], o: i32): u16 {
+    return bs[o] as u16 | bs[o + 1] as u16 << 8;
+}
+@noinline function ihalf(bs: u8[], o: i32): i16 {
+    return bs[o] as i16 | bs[o + 1] as i16 << 8;
+}
+@noinline function bhalf(bs: [u8], o: i32): u16 {
+    return bs[o] as u16 << 8 | bs[o + 1] as u16;
+}
+function main(): i32 {
+    let b: u8[] = [1u8, 255u8, 254u8, 3u8];
+    if (half(b, 0) != 65281 || half(b, 2) != 1022 || bhalf(b, 1) != 65534 || bhalf(b, 0) != 511) { return 1; }
+    if (ihalf(b, 0) != 0 - 255 || ihalf(b, 2) != 1022) { return 2; }
+    return 0;
 }
 `
 

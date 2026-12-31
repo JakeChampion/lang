@@ -1709,21 +1709,30 @@ function plus_fits(g: Graph, b: i32, d: ssa.SInst, base: i32, reach: i32): bool 
   if a == d.args[1] {
     k = small_max(g, d.args[0]);
   }
-  // `(x + k1) + k2` is below the length when `x + (k1 + k2)` is.
-  let inner = def_of(g, a);
-  while binary(inner, ast.AddOp) && g.i32s[ssa.copy_root(g.defs, a)] && k <= 65536 {
+  // `(x + k1) + k2` is below the length when a fact bounds `x + k1` by the
+  // length minus more than k2, or x by the length minus more than `k1 + k2`.
+  while !bounded_by_length(g, b, a, k, base, reach) {
+    let inner = def_of(g, a);
+    if !binary(inner, ast.AddOp) || !g.i32s[ssa.copy_root(g.defs, a)] || k > 65536 {
+      return false;
+    }
     let x = plus_base(g, inner);
     if x < 0 {
-      break;
+      return false;
     }
     let k1 = small_max(g, if x == inner.args[1] { inner.args[0] } else { inner.args[1] });
     if k1 < 0 || k1 > 65536 {
-      break;
+      return false;
     }
     k += k1;
     a = x;
-    inner = def_of(g, a);
   }
+  true
+}
+
+// Whether a dominating fact holds `a + k < len + reach` for a length (of
+// `base`, or any when `base` is -1), with a sum that cannot overflow.
+function bounded_by_length(g: Graph, b: i32, a: i32, k: i32, base: i32, reach: i32): bool {
   let c = g.up[b];
   while c >= 0 {
     for i in g.first[c]..g.first[c] + g.count[c] {
@@ -2093,14 +2102,14 @@ function probes_of(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], before
 function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], start: i32, end: i32, before: Before, b: i32, own out: Probes): Probes {
   let reads: i32[] = [];
   let roots: i32[] = [];
-  let bases: i32[] = [];
+  let offsets: Offset[] = [];
   for k in start..end {
     let ins = insts[k];
     let read = checked_index(f.values, ins) && element(f, ins.result) && !accessed_before(before.g, before.seen, b, k, ins);
     if (read || scalar_write(f, ins) && ins.imm == 0) && ssasem.is_i32(f.values[ins.args[1]]) {
       reads = reads.append(k);
       roots = roots.append(written_root(f, defs, ins.args[0]));
-      bases = bases.append(offset_base(f, defs, ins.args[1]));
+      offsets = offsets.append(index_offset(f, defs, ins.args[1]));
     }
   }
   let done = __alloc_bool(reads.len());
@@ -2111,15 +2120,15 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
       continue;
     }
     let first = insts[reads[i]];
-    let x = bases[i];
-    let low = offset_of(f, defs, first.args[1]);
+    let x = offsets[i].root;
+    let low = offsets[i].add;
     let high = low;
     let members: i32[] = [reads[i]];
     for j in i + 1..reads.len() {
       let r = insts[reads[j]];
-      if !done[j] && roots[j] == roots[i] && same_value(f, defs, bases[j], x, 3) {
+      if !done[j] && roots[j] == roots[i] && same_value(f, defs, offsets[j].root, x, 3) {
         done = done.with(j, true);
-        let c = offset_of(f, defs, r.args[1]);
+        let c = offsets[j].add;
         if c < low {
           low = c;
         }
@@ -2160,14 +2169,29 @@ function written_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
   v
 }
 
-function offset_base(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
-  if constant_index(f, defs, v) {
-    return -1;
+// The index v as a value and the constants added to it, `(x + 1) + 3` as x
+// and 4. The value is -1 for a constant index.
+function index_offset(f: ssasem.Func, defs: ssa.SInst[], v: i32): Offset {
+  let o = Offset { root: v, add: 0 };
+  while true {
+    if constant_index(f, defs, o.root) {
+      return Offset { root: -1, add: defs[o.root].imm + o.add };
+    }
+    let Some(c) = constant_operand(f, defs, o.root) else {
+      return o;
+    };
+    let args = defs[o.root].args;
+    let n = defs[args[c]].imm;
+    if o.root != v && !(small_offset(n) && small_offset(o.add)) {
+      return o;
+    }
+    o = Offset { root: args[1 - c], add: o.add + n };
   }
-  let Some(c) = constant_operand(f, defs, v) else {
-    return v;
-  };
-  defs[v].args[1 - c]
+  o
+}
+
+function small_offset(n: i32): bool {
+  n >= -65536 && n <= 65536
 }
 
 // Two values that the same operation makes from the same operands, as the
@@ -2191,16 +2215,6 @@ function same_value(f: ssasem.Func, defs: ssa.SInst[], a: i32, b: i32, depth: i3
     return false;
   }
   same_value(f, defs, x.args[0], y.args[0], depth - 1) && same_value(f, defs, x.args[1], y.args[1], depth - 1)
-}
-
-function offset_of(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
-  if constant_index(f, defs, v) {
-    return defs[v].imm;
-  }
-  let Some(c) = constant_operand(f, defs, v) else {
-    return 0;
-  };
-  defs[defs[v].args[c]].imm
 }
 
 function constant_index(f: ssasem.Func, defs: ssa.SInst[], v: i32): bool {
@@ -2655,17 +2669,17 @@ function word_write(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], chain
   if n > w {
     return none;
   }
-  let x = offset_base(f, defs, first.args[1]);
-  let lo = offset_of(f, defs, first.args[1]);
+  let base = index_offset(f, defs, first.args[1]);
+  let lo = base.add;
   let index = first.args[1];
   for k in i..i + n {
     let ins = insts[chain[k]];
-    let off = offset_of(f, defs, ins.args[1]);
-    if offset_base(f, defs, ins.args[1]) != x {
+    let o = index_offset(f, defs, ins.args[1]);
+    if o.root != base.root {
       return none;
     }
-    if off < lo {
-      lo = off;
+    if o.add < lo {
+      lo = o.add;
       index = ins.args[1];
     }
   }
@@ -2677,7 +2691,7 @@ function word_write(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], chain
     let Some(b) = byte_of_word(f, defs, ins.args[2]) else {
       return none;
     };
-    let at = offset_of(f, defs, ins.args[1]) - lo;
+    let at = index_offset(f, defs, ins.args[1]).add - lo;
     if b.src != b0.src || at >= n || seen[at] {
       return none;
     }
@@ -2801,7 +2815,7 @@ function word_of(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): Option[Word
     return None;
   }
   let t = f.values[ins.result];
-  if word_width(t) == 0 {
+  if load_width(t) == 0 {
     return None;
   }
   let terms = or_terms(defs, f.values, ins.result, t, []);
@@ -2849,8 +2863,13 @@ function word_of(f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): Option[Word
 
 // Whether n byte reads fill a word of type t: all of its bytes, or two in a 32-bit type.
 function word_terms(t: typeinfo.Type, n: i32): bool {
-  let w = word_width(t);
+  let w = load_width(t);
   n == w || w == 4 && n == 2
+}
+
+// The bytes in a word of type t that a load can read, or 0.
+function load_width(t: typeinfo.Type): i32 {
+  if ssasem.is_u16(t) || ssasem.is_i16(t) { 2 } else { word_width(t) }
 }
 
 // The bytes in a word an OR of byte reads can build, or 0.
