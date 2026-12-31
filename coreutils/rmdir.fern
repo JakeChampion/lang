@@ -84,7 +84,7 @@ function is_symlink_with_slash(dir: string): bool {
       }
     }
   }
-  match lstat(strip_trailing_slashes(dir)) {
+  match filesystem.link_metadata(strip_trailing_slashes(dir)) {
     Ok(st) => {
       return (st.mode & 61440 as u32) == 40960 as u32;
     },

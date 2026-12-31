@@ -4,6 +4,7 @@ import "./ast";
 import "./astwalk";
 import "./callsubst";
 import "./parser";
+import "./typeinfer";
 import "./monofns";
 import "./typeref";
 import "./astbuild";
@@ -231,12 +232,12 @@ pub function nested_fn_late_captures(stmts: ast.Stmt[]): LateCapture[] {
   out
 }
 
-struct HlScope { names: string[], env: parser.MEnv, fns: monofns.MFns, owner: string }
+struct HlScope { names: string[], env: typeinfer.MEnv, fns: monofns.MFns, owner: string }
 
 function hl_lambda_scope(sc: HlScope, lam: ast.ExprLambda): HlScope {
   let names = hl_append_str(hl_append_str(sc.names, parser.param_names(lam.params)), hl_collect_var_names(lam.body));
   let pe = parser.me_env_from_params(lam.params);
-  let env = parser.MEnv { mnames: hl_append_str(sc.env.mnames, pe.mnames), mtypes: hl_append_str(sc.env.mtypes, pe.mtypes) };
+  let env = typeinfer.MEnv { mnames: hl_append_str(sc.env.mnames, pe.mnames), mtypes: hl_append_str(sc.env.mtypes, pe.mtypes) };
   HlScope { ...sc, names: names, env: env }
 }
 
@@ -244,7 +245,7 @@ function hl_var_type(v: ast.StmtVar, sc: HlScope): string {
   if v.type_name.len() > 0 {
     return v.type_name;
   }
-  parser.mono_infer(v.init, sc.env, sc.fns)
+  typeinfer.mono_infer(v.init, sc.env, sc.fns)
 }
 
 function hl_cap_type(sc: HlScope, name: string): string {

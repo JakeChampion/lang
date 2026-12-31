@@ -396,7 +396,7 @@ function test_locked_sum(): test.TestOutcome {
 // The app makes an archive with a password and reads it again. The data
 // of a file is not in the archive as it is.
 function test_lock_round_trip(): test.TestOutcome {
-  let dir = temp_dir("fern-files-lock").unwrap_or("");
+  let dir = filesystem.make_temporary_directory("fern-files-lock").unwrap_or("");
   let line = "A line that the archive must not show. ";
   let wrote = filesystem.make_directories(dir + "/in/sub").is_ok() && write_file(dir + "/in/a.txt", line.repeat(40)).is_ok() && write_file(dir + "/in/sub/b.bin", "\x01").is_ok();
   let packed = pack.pack(store.Local, dir, [smb.Entry { name: "in", dir: true, size: 0i64, modified: 0i64 }], dir + "/locked.zip", "pässword").unwrap_or(-1);
@@ -475,7 +475,7 @@ function seven_text(dir: string, name: string, packed: string, secret: string): 
 }
 
 function test_seven(): test.TestOutcome {
-  let dir = temp_dir("fern-files-7z").unwrap_or("");
+  let dir = filesystem.make_temporary_directory("fern-files-7z").unwrap_or("");
   let names = "in/,in/empty.txt,in/hollow/,in/notes.txt,in/sub/,in/sub/tiny.txt";
   let good = names + " | 3 360 hihi 00";
   let got = [
@@ -613,7 +613,7 @@ function test_texts(): test.TestOutcome {
 
 // A copy of a directory in steps of 1 MiB gives the same bytes.
 function test_copy(): test.TestOutcome {
-  let Ok(dir) = temp_dir("fern-files") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-files") else {
     return test.fail("no temp dir");
   };
   let big: u8[] = [];
@@ -658,7 +658,7 @@ function test_copy(): test.TestOutcome {
 
 // A file that shrinks after planning cannot complete the planned copy.
 function test_short_copy(): test.TestOutcome {
-  let Ok(dir) = temp_dir("fern-short-copy") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-short-copy") else {
     return test.fail("no temp dir");
   };
   let src = dir + "/src";
@@ -798,7 +798,7 @@ function part_text(got: Result[smb.Part, string]): string {
 // The server of a folder gives and takes nothing above the folder, and
 // takes a file only when the person let it.
 function test_folder_server(): test.TestOutcome {
-  let Ok(dir) = temp_dir("fern-served") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-served") else {
     return test.fail("no directory");
   };
   let top = dir + "/top";
@@ -823,7 +823,7 @@ function test_folder_server(): test.TestOutcome {
 // A WebDAV client reads the folder that the phone serves: the list of
 // the app's own client reads the answer of the server.
 function test_folder_server_dav(): test.TestOutcome {
-  let Ok(dir) = temp_dir("fern-served-dav") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-served-dav") else {
     return test.fail("no directory");
   };
   let top = dir + "/top";
@@ -942,7 +942,7 @@ function test_office(): test.TestOutcome {
   let chapter = "<html><head><title>no</title><style>p { x }</style></head><body class=\"a\"><h2>Chapter\n  One</h2><p>It was a\n dark   night.</p><script>no()</script><ul><li>first</li><li>second</li></ul><p>End&nbsp;here<br/>next</p></body></html>";
   let package = "<package><manifest><item href=\"text/one.xhtml\" id=\"c1\" media-type=\"application/xhtml+xml\"/><item id='c2' href='text/two%20b.xhtml#top'/><item id=\"css\" href=\"a.css\"/></manifest><spine toc=\"ncx\"><itemref idref=\"c2\"/><itemref idref=\"none\"/><itemref idref=\"c1\"/></spine></package>";
   let container = "<container><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
-  let dir = temp_dir("fern-files-doc-").unwrap_or("");
+  let dir = filesystem.make_temporary_directory("fern-files-doc-").unwrap_or("");
   let made = packed_as(dir, "book.epub", [("mimetype", "application/epub+zip"), ("META-INF/container.xml", container), ("OEBPS/content.opf", package), ("OEBPS/text/one.xhtml", chapter), ("OEBPS/text/two b.xhtml", "<html><body><p>Second file.</p></body></html>")]) && packed_as(dir, "book.xlsx", [("xl/sharedStrings.xml", shared), ("xl/worksheets/sheet2.xml", "<worksheet><sheetData><row><c><v>2</v></c></row></sheetData></worksheet>"), ("xl/worksheets/sheet10.xml", "<worksheet/>"), ("xl/worksheets/sheet1.xml", sheet), ("xl/worksheets/_rels/sheet1.xml.rels", "<x/>")]) && packed_as(dir, "talk.pptx", [("ppt/slides/slide2.xml", "<a:p><a:t>two</a:t></a:p>"), ("ppt/slides/slide1.xml", slide)]) && packed_as(dir, "letter.docx", [("word/document.xml", word)]) && packed_as(dir, "empty.docx", [("other.xml", "<x/>")]);
   let book = part_of(doc.read(store.Local, dir + "/book.epub", 0)) + " / " + part_of(doc.read(store.Local, dir + "/book.epub", 1)).take(16) + " / " + part_of(doc.read(store.Local, dir + "/book.epub", 2));
   let sheets = part_of(doc.read(store.Local, dir + "/book.xlsx", 0)) + " / " + part_of(doc.read(store.Local, dir + "/book.xlsx", 1)) + " / " + part_of(doc.read(store.Local, dir + "/book.xlsx", 2)) + " / " + part_of(doc.read(store.Local, dir + "/book.xlsx", 3));
@@ -970,7 +970,7 @@ function test_office(): test.TestOutcome {
 
 // The pages of a comic come in the order of their numbers.
 function test_comic(): test.TestOutcome {
-  let dir = temp_dir("fern-files-comic-").unwrap_or("");
+  let dir = filesystem.make_temporary_directory("fern-files-comic-").unwrap_or("");
   let made = packed_as(dir, "tale.cbz", [("Tale/page10.jpg", "ten"), ("Tale/page2.jpg", "two"), ("Tale/Page1.PNG", "one"), ("Tale/notes.txt", "no"), ("Tale/.hidden.jpg", "no"), ("__MACOSX/Tale/page1.jpg", "no")]) && packed_as(dir, "none.cbz", [("a.txt", "x")]);
   let text = (at: i32): string => match comic.read(store.Local, dir + "/tale.cbz", at, 1024) {
     Ok(got) => utf8.from_bytes_lossy(got.0) + ":" + got.1.to_string(),
@@ -1039,7 +1039,7 @@ function reds(p: retouch.Pixels): string {
 // JPEG file.
 function test_retouch(): test.TestOutcome {
   let p = numbered_pixels();
-  let dir = temp_dir("fern-files-retouch-").unwrap_or("");
+  let dir = filesystem.make_temporary_directory("fern-files-retouch-").unwrap_or("");
   let wrote = write_file_bytes(dir + "/a.png", png.encode_rgba8(3, 2, p.rgba).unwrap_or([])).is_ok();
   let grey: u8[] = [];
   for i in 0..16 * 8 {
@@ -1097,7 +1097,7 @@ function test_guard(): test.TestOutcome {
 
 // The certificate that signed an APK, from the signing block of the file.
 function test_apk_signer(): test.TestOutcome {
-  let dir = temp_dir("fern-files-signer-").unwrap_or("");
+  let dir = filesystem.make_temporary_directory("fern-files-signer-").unwrap_or("");
   let wrote = apk_fixture.write(dir, "plain.apk");
   let apk = read_file_bytes(dir + "/plain.apk").unwrap_or([]);
   let cert = "the first certificate".bytes();
@@ -1127,7 +1127,7 @@ function test_apk_signer(): test.TestOutcome {
 
 // The trash drops an item 30 days after its delete, and no other file.
 function test_trash_sweep(): test.TestOutcome {
-  let Ok(top) = temp_dir("fern-files-sweep") else {
+  let Ok(top) = filesystem.make_temporary_directory("fern-files-sweep") else {
     return test.fail("no temp dir");
   };
   let trash = top + "/" + store.TRASH;
@@ -1149,7 +1149,7 @@ function test_trash_sweep(): test.TestOutcome {
 }
 
 function test_plan_rest(): test.TestOutcome {
-  let Ok(dir) = temp_dir("fern-plan-rest") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-plan-rest") else {
     return test.fail("no temp dir");
   };
   let size = store.STEP * 2 + 5000;
@@ -1398,7 +1398,7 @@ function test_subtitles(): test.TestOutcome {
 // A PDF file with a password names /Encrypt in its trailer, which is at
 // the end of the file or at its start.
 function test_pdf_locked(): test.TestOutcome {
-  let Ok(dir) = temp_dir("fern-pdf-locked") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-pdf-locked") else {
     return test.fail("no temp dir");
   };
   let filler = "% 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789\n".repeat(600);
@@ -1470,7 +1470,7 @@ function test_manifest(): test.TestOutcome {
 }
 
 function test_apk_archive(): test.TestOutcome {
-  let dir = temp_dir("fern-files-apk").unwrap_or("");
+  let dir = filesystem.make_temporary_directory("fern-files-apk").unwrap_or("");
   let wrote = apk_fixture.write(dir, "sample.apk") && write_file(dir + "/text.apk", "This is not an archive.").is_ok();
   let other = pack.pack(store.Local, dir, [smb.Entry { name: "text.apk", dir: false, size: 0i64, modified: 0i64 }], dir + "/other.apk", "").is_ok();
   let read = apkinfo.read(archive.file(store.Local, dir + "/sample.apk")).map(info_text).unwrap_or_else((e: string): string => e);
@@ -1490,7 +1490,7 @@ function names_of(members: archive.Member[]): string {
 }
 
 function test_bundle(): test.TestOutcome {
-  let dir = temp_dir("fern-files-bundle").unwrap_or("");
+  let dir = filesystem.make_temporary_directory("fern-files-bundle").unwrap_or("");
   let wrote = apk_fixture.write_bundle(dir, "sample.xapk");
   let path = dir + "/sample.xapk";
   let members = archive.members(archive.file(store.Local, path)).unwrap_or([]);
@@ -1550,7 +1550,7 @@ function tar_body(data: u8[]): u8[] {
 }
 
 function test_tar(): test.TestOutcome {
-  let dir = temp_dir("fern-files-tar").unwrap_or("");
+  let dir = filesystem.make_temporary_directory("fern-files-tar").unwrap_or("");
   let long = "deep/" + "n".repeat(120) + ".txt";
   let big = "0123456789".repeat(70000).bytes();
   let tar = tar_head("notes/", 0, 53u8).concat(tar_head("notes/a.txt", 5, 48u8)).concat(tar_body("alpha".bytes()));
@@ -1591,7 +1591,7 @@ function test_incoming_name(): test.TestOutcome {
 }
 
 function test_sum(): test.TestOutcome {
-  let dir = temp_dir("fern-files-sum").unwrap_or("");
+  let dir = filesystem.make_temporary_directory("fern-files-sum").unwrap_or("");
   let wrote = write_file(dir + "/abc.txt", "abc").is_ok() && write_file(dir + "/empty", "").is_ok();
   let abc = store.sha256(store.Local, dir + "/abc.txt").unwrap_or_else((e: string): string => e);
   let empty = store.sha256(store.Local, dir + "/empty").unwrap_or_else((e: string): string => e);

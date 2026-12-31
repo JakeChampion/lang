@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/test";
 import "std/i32";
 import "std/i64";
@@ -299,7 +300,7 @@ function test_the_framing_is_binary_safe(): test.TestOutcome {
 function test_a_real_file_survives_a_real_truncation(): test.TestOutcome {
   let recs = corpus();
   let log = build_log(recs);
-  match temp_dir("wal") {
+  match filesystem.make_temporary_directory("wal") {
     Err(e) => {
       return test.fail("could not create a temp directory");
     },

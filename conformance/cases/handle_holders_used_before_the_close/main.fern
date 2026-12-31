@@ -27,7 +27,7 @@ function keep(dir: string): Result[i32, IoError] {
 }
 
 function main(): i32 {
-  match (temp_dir("fern-handle-holders")) {
+  match (filesystem.make_temporary_directory("fern-handle-holders")) {
     Err(_) => {
       print("temp_dir failed");
       return 1;

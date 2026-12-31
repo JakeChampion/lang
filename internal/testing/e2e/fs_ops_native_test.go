@@ -9,8 +9,9 @@ import (
 	"testing"
 )
 
-const fsOpsRoundTripSrc = `function main(): i32 {
-    match (temp_dir("fsops-native")) {
+const fsOpsRoundTripSrc = `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.make_temporary_directory("fsops-native")) {
         Ok(dir) => {
             match (write_file(dir + "/probe.txt", "hello")) { Err(e) => { return 10; }, Ok(_) => { } }
             match (stat(dir + "/probe.txt")) {
@@ -187,11 +188,12 @@ func tempDirPrefixIsNameSrc(t *testing.T) string {
 		t.Fatalf("mkdir escape parent: %v", err)
 	}
 	t.Cleanup(func() { os.RemoveAll(parent) })
-	return fmt.Sprintf(`function main(): i32 {
+	return fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
     let d: string = "";
-    match (temp_dir("plain")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
+    match (filesystem.make_temporary_directory("plain")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
     match (remove_dir_all(d)) { Err(e) => { return 2; }, Ok(_) => { } }
-    match (temp_dir("%s/inner")) { Ok(p) => { return 3; }, Err(e) => { } }
+    match (filesystem.make_temporary_directory("%s/inner")) { Ok(p) => { return 3; }, Err(e) => { } }
     match (read_dir("%s")) {
         Err(e) => { return 4; },
         Ok(names) => { if (names.len() != 0) { return 5; } }

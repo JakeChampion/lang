@@ -2,6 +2,7 @@
 // host, the port, the share, the user and the password, with spaces between
 // them. scripts/files-samba-check runs this program against Samba with each
 // set of dialects and signature rules.
+import "std/filesystem";
 import "std/number_parse";
 import "std/result";
 import "std/string";
@@ -59,7 +60,7 @@ function test_round_trip(): test.TestOutcome {
   let remote = store.Remote(store.Smb(server()));
   // The file has more bytes than one step of a copy, and than one request.
   let size = 12000000;
-  let Ok(dir) = temp_dir("fern-files-live") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-files-live") else {
     return test.fail("no temp dir");
   };
   let data: u8[] = [];

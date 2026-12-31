@@ -510,8 +510,8 @@ pub function closed(own s: State): own State {
 
 // A turn. `write` makes the element of the answer.
 function said_el[M](question: string, answer: string, number: i32, write: (string, i32) => ui.El[M]): ui.El[M][] {
-  let bubble: ui.El[M] = ui.column([ui.text(question).sized(16.0).wrapped()]).padding_xy(16.0, 10.0).background(ui.TRACK).rounded(20.0);
-  let out: ui.El[M][] = [ui.row([ui.box().width(48.0), ui.column([bubble]).aligned(ui.END).grow(1.0)])];
+  let bubble: ui.El[M] = ui.column([ui.text(question).sized(16.0).wrapped()]).padding_xy(16.0, 10.0).background(ui.Track).rounded(20.0);
+  let out: ui.El[M][] = [ui.row([ui.box().width(48.0), ui.column([bubble]).aligned(ui.End).grow(1.0)])];
   if answer == "" { out } else { out.append(write(answer, number)) }
 }
 
@@ -523,7 +523,7 @@ function shape_el[M](s: State, screen: ui.Screen): ui.El[M][] {
   let w = img.width as f64;
   let h = img.height as f64;
   let scale = ((screen.width() - 32.0) / w).min(260.0 / h);
-  [ui.row([ui.picture("picture " + s.number.to_string(), img).width(w * scale).height(h * scale).rounded(12.0).described("The picture")]).justified(ui.CENTER)]
+  [ui.row([ui.picture("picture " + s.number.to_string(), img).width(w * scale).height(h * scale).rounded(12.0).described("The picture")]).justified(ui.Center)]
 }
 
 // The buttons of the bottom row for the state of the model.
@@ -567,15 +567,15 @@ pub function view[M](s: State, screen: ui.Screen, say: (Msg) => M, write: (strin
     rows = rows.concat(said_el[M](s.question, s.answer, s.turns.len(), write));
   }
   if s.figures != "" {
-    rows = rows.append(ui.text(s.figures).sized(11.0).colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text(s.figures).sized(11.0).colored(ui.Muted).wrapped());
   }
   ui.column(
     [
-      ui.row(head.append(ui.text_button(CLOSE_LABEL, say(Close)))).spaced(8.0).aligned(ui.CENTER).height(48.0),
-      ui.text(s.note).sized(12.0).colored(ui.MUTED).wrapped(),
-      ui.column(rows).spaced(14.0).aligned(ui.STRETCH).scroll_at_end("picture talk").tall(),
-      ui.row(entry(s, say)).spaced(12.0).aligned(ui.CENTER),
-      ui.text(limits_of(s)).sized(12.0).colored(ui.MUTED).wrapped(),
+      ui.row(head.append(ui.text_button(CLOSE_LABEL, say(Close)))).spaced(8.0).aligned(ui.Center).height(48.0),
+      ui.text(s.note).sized(12.0).colored(ui.Muted).wrapped(),
+      ui.column(rows).spaced(14.0).stretched().scroll_at_end("picture talk").tall(),
+      ui.row(entry(s, say)).spaced(12.0).aligned(ui.Center),
+      ui.text(limits_of(s)).sized(12.0).colored(ui.Muted).wrapped(),
     ],
-  ).spaced(8.0).padding(16.0).aligned(ui.STRETCH)
+  ).spaced(8.0).padding(16.0).stretched()
 }

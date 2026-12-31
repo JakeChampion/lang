@@ -72,6 +72,26 @@ pub function exchange(a: string, b: string): Result[(), IoError] {
   rename_exchange(a, b)
 }
 
+// Gives the facts of the entry `path`. A symbolic link gives its own facts
+// and not the facts of its target.
+pub function link_metadata(path: string): Result[FileStat, IoError] {
+  lstat(path)
+}
+
+// Gives the entry `from` the name `to`, and replaces an entry that has that
+// name. A reader of `to` sees the old entry or the new one. The two names must
+// be on one file system.
+pub function replace(from: string, to: string): Result[(), IoError] {
+  rename(from, to)
+}
+
+// Makes a new directory that only its owner can use, and gives its path. Its
+// name starts with `prefix`, and it is in the directory that `TMPDIR` names or
+// in `/tmp`.
+pub function make_temporary_directory(prefix: string): Result[string, IoError] {
+  temp_dir(prefix)
+}
+
 // Makes the directory `path`. `mode` has the permission bits, and the file
 // mode mask removes bits from it. The parent must exist, and a path that
 // exists is an error.

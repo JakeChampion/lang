@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "../util";
 import "../lexer";
 import "../parser";
@@ -252,7 +253,7 @@ function emit_per_module_spawned(entry_path: string, entry: ast.Module, loaded: 
     return 1;
   }
   let tmp = "";
-  match temp_dir("fern-pm") {
+  match filesystem.make_temporary_directory("fern-pm") {
     Ok(td) => {
       tmp = td;
     },

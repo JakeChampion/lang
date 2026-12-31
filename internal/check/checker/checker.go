@@ -10607,6 +10607,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"set_priority":         "process.set_niceness from \"std/process\"",
 	"rename_noreplace":     "filesystem.rename_new from \"std/filesystem\"",
 	"rename_exchange":      "filesystem.exchange from \"std/filesystem\"",
+	"lstat":                "filesystem.link_metadata from \"std/filesystem\"",
+	"rename":               "filesystem.replace from \"std/filesystem\"",
+	"temp_dir":             "filesystem.make_temporary_directory from \"std/filesystem\"",
 	"create_dir":           "filesystem.make_directory from \"std/filesystem\"",
 	"create_dir_all":       "filesystem.make_directories from \"std/filesystem\"",
 	"remove_dir":           "filesystem.remove_directory from \"std/filesystem\"",
@@ -14398,6 +14401,16 @@ func (c *checker) indexAsType(e ast.Expr, params map[string]bool, s *scope) (ast
 			return nil, false
 		}
 		return ast.StructType{Name: st.Name, Args: append(st.Args, arg)}, true
+	case *ast.ArrayLit:
+		// `[T]` is the type of a view of T.
+		if len(x.Elems) != 1 || x.Const {
+			return nil, false
+		}
+		elem, ok := c.indexAsType(x.Elems[0], params, s)
+		if !ok {
+			return nil, false
+		}
+		return ast.SliceType{Elem: elem}, true
 	case *ast.TupleLit:
 		elems := make([]ast.Type, len(x.Elems))
 		for i, el := range x.Elems {
@@ -15062,7 +15075,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			return sig
 		}
-		if cd, ok := c.consts[n.Name]; ok && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
+		if cd, ok := c.consts[n.Name]; ok && bindable && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
 			return c.constType(cd)
 		}
 		if n.EnumName == "" && n.VariantModule != "" {
