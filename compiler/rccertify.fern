@@ -5287,15 +5287,15 @@ function hand_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
   p = feed(p, w, bi, sid);
   p = retire(p, w, lv, lv.die_at[w.edge_at[bi] + e], lv.die_n[w.edge_at[bi] + e], w.f.blocks[bi].id, "leaked where it dies");
   let base = lv.out_at[w.edge_at[bi] + e];
+  let from = lv.in_at[si];
+  let slots = lv.slots;
   let changed = false;
-  let j = 0;
-  while j < lv.in_n[si] {
-    let v = p.state[lv.slots[lv.in_at[si] + j]];
+  for j in 0..lv.in_n[si] {
+    let v = p.state[slots[from + j]];
     if p.out[base + j] != v {
       changed = true;
       p = Progress { ...p, out: p.out.with(base + j, v) };
     }
-    j += 1;
   }
   if changed {
     p = Progress { ...p, dirty: p.dirty.with(si, true) };
@@ -5305,10 +5305,9 @@ function hand_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
 
 function row_values(p: Progress, lv: Live, bi: i32): i32[] {
   let out: i32[] = [];
-  let j = 0;
-  while j < lv.row_n[bi] {
-    out = out.append(p.state[lv.slots[lv.row_at[bi] + j]]);
-    j += 1;
+  let slots = lv.slots;
+  for j in lv.row_at[bi]..lv.row_at[bi] + lv.row_n[bi] {
+    out = out.append(p.state[slots[j]]);
   }
   out
 }
@@ -5326,13 +5325,12 @@ function restore_row(own p: Progress, lv: Live, bi: i32, saved: i32[]): Progress
 }
 
 function clear_row(own p: Progress, lv: Live, bi: i32): Progress {
-  let j = 0;
-  while j < lv.row_n[bi] {
-    let k = lv.slots[lv.row_at[bi] + j];
+  let slots = lv.slots;
+  for j in lv.row_at[bi]..lv.row_at[bi] + lv.row_n[bi] {
+    let k = slots[j];
     if p.state[k] != absent() {
       p = Progress { ...p, state: p.state.with(k, absent()) };
     }
-    j += 1;
   }
   p
 }
