@@ -5604,7 +5604,7 @@ function no_chain(s: State): Chain {
 }
 
 function scalar_match_type(t: typeinfo.Type): bool {
-  return ssasem.is_integer(t) || ssasem.is_float(t) || ssasem.is_bool(t) || ssasem.is_char(t) || ssasem.is_string(t);
+  return ssasem.is_integer(t) || ssasem.is_float(t) || ssasem.is_bool(t) || ssasem.is_char(t) || ssasem.is_string(t) || ssasem.is_view(t);
 }
 
 function supported_match_scrutinee(m: ast.StmtMatch, owner: string, layout: semrecords.EnumLayout, scalar: bool): bool {
