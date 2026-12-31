@@ -10302,7 +10302,26 @@ function nest_type_once(e: ast.Expr, s: Scope): typeinfo.Type {
   if let ast.ExprStructLit(sl) = e {
     return struct_lit_type(sl, t_unknown("no destination"), s);
   }
+  if let ast.ExprBinary(b) = e {
+    return check_binary_expr(b, s);
+  }
   check_expr(e, s)
+}
+
+// compares_nest is true when b compares a composite literal that has a part
+// that nests. The literal can take the type of the other operand, and that
+// check asks for the types of its parts again.
+function compares_nest(b: ast.ExprBinary): bool {
+  ast.is_comparison(b.op) && (parts_nest(b.left) || parts_nest(b.right))
+}
+
+// parts_nest is true when e is a composite literal, or a call with a
+// composite literal as an argument, and a part of the literal nests.
+function parts_nest(e: ast.Expr): bool {
+  if let ast.ExprCall(c) = e {
+    return c.args.any((a: ast.Expr): bool => composite_parts(a).any(nests));
+  }
+  composite_parts(e).any(nests)
 }
 
 function check_expr(e: ast.Expr, s: Scope): typeinfo.Type {
@@ -10320,6 +10339,9 @@ function check_expr(e: ast.Expr, s: Scope): typeinfo.Type {
       return check_ident_expr(id, s);
     },
     ast.ExprBinary(b) => {
+      if compares_nest(b) {
+        return nest_type(e, b.line, b.col, s);
+      }
       return check_binary_expr(b, s);
     },
     ast.ExprUnary(u) => {
