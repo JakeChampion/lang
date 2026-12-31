@@ -77,9 +77,9 @@ function main(): i32 {
     Ok(ms) => { print(f"mounts: {ms.len() > 0}"); },
     Err(e) => { print("mounts: " + kind(e)); }
   }
-  done("mkdir", create_dir(d + "/dd", 493));
+  done("mkdir", filesystem.make_directory(d + "/dd", 493));
   done("touch", write_file(d + "/dd/f", "x"));
-  done("mkdir2", create_dir(d + "/dd/sub", 493));
+  done("mkdir2", filesystem.make_directory(d + "/dd/sub", 493));
   match (filesystem.directory(d + "/dd")) {
     Ok(dir) => {
       match (dir.entries()) {

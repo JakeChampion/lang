@@ -1,0 +1,62 @@
+// A match with a nested pattern stores the value of each arm in a hidden local.
+// That local has the type of the arms, and not the type of a literal.
+
+function parts(n: i32): Result[Option[i32[]], string] {
+  if n > 1 {
+    return Ok(Some([n, n + 1]));
+  }
+  return if n > 0 { Ok(None) } else { Err("no parts") };
+}
+
+function name(n: i32): Option[Option[string]] {
+  return if n > 0 { Some(Some("fern")) } else { Some(None) };
+}
+
+function flag(n: i32): Option[Option[bool]] {
+  return if n > 0 { Some(Some(true)) } else { None };
+}
+
+function count(n: i32): Option[i32] {
+  let found = match parts(n) {
+    Ok(Some(p)) => p,
+    Ok(None()) => {
+      return None;
+    },
+    Err(_) => {
+      return Some(-1);
+    },
+  };
+  return Some(found.len());
+}
+
+function name_or(n: i32, other: string): string {
+  let found = match name(n) {
+    Some(Some(s)) => s,
+    _ => other,
+  };
+  return found;
+}
+
+function flag_or(n: i32, other: bool): bool {
+  let found = match flag(n) {
+    Some(Some(b)) => b,
+    _ => other,
+  };
+  return found;
+}
+
+function show(o: Option[i32]): string {
+  return match o {
+    Some(n) => "some " + n.to_string(),
+    None => "none",
+  };
+}
+
+function main(): i32 {
+  print(show(count(2)));
+  print(show(count(1)));
+  print(show(count(0)));
+  print(name_or(1, "moss") + " " + name_or(0, "moss"));
+  print(if flag_or(1, false) && !flag_or(0, false) { "flags" } else { "no flags" });
+  return 0;
+}

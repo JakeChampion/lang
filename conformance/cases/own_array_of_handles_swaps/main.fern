@@ -1,6 +1,7 @@
 // A `swap` stores no new value, so an `own` array of handles can use it, and
 // a generic function can use it on an `own` parameter.
 
+import "std/filesystem";
 function rev[T](own a: T[]): T[] {
   let i = 0;
   let j = a.len() - 1;
@@ -57,7 +58,7 @@ function main(): i32 {
       }
       let _ = remove_file(dir + "/a.txt");
       let _ = remove_file(dir + "/b.txt");
-      let _ = remove_dir(dir);
+      let _ = filesystem.remove_directory(dir);
       return 0;
     }
   }

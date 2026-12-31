@@ -664,7 +664,7 @@ function saved(path: string, text: string): i32 {
     return 0 - 1;
 }
 function made(path: string): i32 {
-    match (create_dir_all(path)) {
+    match (filesystem.make_directories(path)) {
         Ok(_) => { return 1; },
         Err(e) => { return 0; }
     }
@@ -1030,7 +1030,8 @@ func goldenDiff(want, got string) string {
 		len(w), len(g), at+1, window(w), window(g))
 }
 
-const semsourceRCProgram = `import "std/clock";
+const semsourceRCProgram = `import "std/filesystem";
+import "std/clock";
 import "core/map";
 import "std/string";
 @noinline function pick(k: i32): i32[] {
@@ -3391,7 +3392,7 @@ function (p: Pt2) show(): () { print(p.tag + "!"); }
 // executable-bit writer is not among them because wasm grants no fsmode,
 // so a program naming it never reaches the wasm emitter.
 @noinline function made_dir(path: string): i32 {
-    match (create_dir_all(path)) { Ok(_) => { return 1; }, Err(e) => { return 0; } }
+    match (filesystem.make_directories(path)) { Ok(_) => { return 1; }, Err(e) => { return 0; } }
     return 0 - 1;
 }
 @noinline function wrote(path: string, text: string): i32 {

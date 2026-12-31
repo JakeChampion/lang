@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "./ir";
 import "./rccertify";
 import "./ssa";
@@ -111,7 +112,7 @@ function record_stamp(file: string, lines: string[], line: string): () {
   while cut > 0 && file[cut - 1] != b'/' {
     cut -= 1;
   }
-  let Ok(made) = create_dir_all(slice_unchecked(file, 0, cut).to_owned()) else {
+  let Ok(made) = filesystem.make_directories(slice_unchecked(file, 0, cut).to_owned()) else {
     return;
   };
   let written = write_file(file, util.str_join_chunks(chunks));
@@ -312,7 +313,7 @@ function write(m: Memo, adds: [u8]): () {
   while cut > 0 && m.path[cut - 1] != b'/' {
     cut -= 1;
   }
-  let Ok(_) = create_dir_all(slice_unchecked(m.path, 0, cut).to_owned()) else {
+  let Ok(_) = filesystem.make_directories(slice_unchecked(m.path, 0, cut).to_owned()) else {
     return;
   };
   let Ok(out) = open_writer_with(m.path, 1) else {
