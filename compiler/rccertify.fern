@@ -517,7 +517,7 @@ struct Walk {
   edge_at: i32[],
   tables: i32[][],
   insts: ssa.SInst[],
-  firsts: i32[][],
+  firsts: util.Groups,
   carried: i32[][],
   children: bool[],
   takes: Takes,
@@ -1585,14 +1585,12 @@ function origins(w: Walk, c: Context): Origins {
   Origins { origin: scalar_phis(tagged, out, pair_tag, pair_mask), why: why, opened: opened, pair_tag: pair_tag, pair_mask: pair_mask, pair_words: pair_words }
 }
 
-struct Stores { base: i32[], key: i32[], block: i32[], at: i32[], zero: bool[], by_base: i32[][] }
+struct Stores { base: i32[], key: i32[], block: i32[], at: i32[], zero: bool[], by_base: util.Groups }
 
 function stores_of(w: Walk): Stores {
   let f = w.f;
-  let out = Stores { base: [], key: [], block: [], at: [], zero: [], by_base: [] };
-  while out.by_base.len() < f.nvals {
-    out = Stores { ...out, by_base: out.by_base.append([]) };
-  }
+  let out = Stores { base: [], key: [], block: [], at: [], zero: [], by_base: util.Groups { first: [], items: [] } };
+  let items: i32[] = [];
   for bi in 0..f.blocks.len() {
     let insts = f.blocks[bi].insts;
     for i in 0..insts.len() {
@@ -1603,16 +1601,16 @@ function stores_of(w: Walk): Stores {
         if st.kind_tag == ssa.ArrStIns {
           key = index_key(w, st.args[1]);
         }
-        let n = out.base.len();
+        items = items.append(items.len());
         out = Stores {
           base: out.base.append(base), key: out.key.append(key), block: out.block.append(bi), at: out.at.append(i),
           zero: out.zero.append(zero_at(w, st.args[st.args.len() - 1])),
-          by_base: out.by_base.with(base, out.by_base[base].append(n)),
+          by_base: out.by_base,
         };
       }
     }
   }
-  out
+  Stores { ...out, by_base: util.grouped(out.base, items, f.nvals) }
 }
 
 function load_key(w: Walk, ld: ssa.SInst): i32 {
@@ -1739,7 +1737,8 @@ function overwritten(w: Walk, st: Stores, dom: ssadeps.Dom, bi: i32, pos: i32, l
     return false;
   }
   let base = w.root[ld.args[0]];
-  for k in st.by_base[base] {
+  for i in st.by_base.first[base]..st.by_base.first[base + 1] {
+    let k = st.by_base.items[i];
     if !same_slot(w, st, k, ld) || stores_back(w, st, k, ld) {
       continue;
     }
@@ -1813,33 +1812,31 @@ function assumed_boxed(w: Walk, cands: i32[]): bool[] {
   boxed
 }
 
-function firsts_of(f: ssa.SFunc, root: i32[]): i32[][] {
-  let out: i32[][] = [];
-  while out.len() < f.nvals {
-    out = out.append([]);
-  }
+// The blocks that have an instruction with a first operand of each root.
+function firsts_of(f: ssa.SFunc, root: i32[]): util.Groups {
+  let roots: i32[] = [];
+  let blocks: i32[] = [];
+  let last = util.minus_ones(f.nvals);
   for bi in 0..f.blocks.len() {
     for ins in f.blocks[bi].insts {
       if ins.args.len() > 0 && ins.args[0] >= 0 && ins.args[0] < root.len() {
         let r = root[ins.args[0]];
-        let n = out[r].len();
-        if n == 0 || out[r][n - 1] != bi {
-          out = out.with(r, out[r].append(bi));
+        if last[r] != bi {
+          last = last.with(r, bi);
+          roots = roots.append(r);
+          blocks = blocks.append(bi);
         }
       }
     }
   }
-  out
+  util.grouped(roots, blocks, f.nvals)
 }
 
 function slot_blocks(w: Walk, base: i32, phis: i32[]): bool[] {
   let out = __alloc_bool(w.f.blocks.len());
-  for b in w.firsts[base] {
-    out = out.with(b, true);
-  }
-  for p in phis {
-    for b in w.firsts[p] {
-      out = out.with(b, true);
+  for r in [base].concat(phis) {
+    for i in w.firsts.first[r]..w.firsts.first[r + 1] {
+      out = out.with(w.firsts.items[i], true);
     }
   }
   if base < w.defs.block.len() && w.defs.block[base] >= 0 {
