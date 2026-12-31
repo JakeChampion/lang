@@ -10607,6 +10607,7 @@ var StdlibOnlyBuiltins = map[string]string{
 	"set_priority":         "process.set_niceness from \"std/process\"",
 	"rename_noreplace":     "filesystem.rename_new from \"std/filesystem\"",
 	"rename_exchange":      "filesystem.exchange from \"std/filesystem\"",
+	"stat":                 "filesystem.metadata from \"std/filesystem\"",
 	"lstat":                "filesystem.link_metadata from \"std/filesystem\"",
 	"rename":               "filesystem.replace from \"std/filesystem\"",
 	"temp_dir":             "filesystem.make_temporary_directory from \"std/filesystem\"",

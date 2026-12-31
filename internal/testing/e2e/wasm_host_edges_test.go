@@ -42,7 +42,7 @@ function main(): i32 {
     match (open_writer("f")) { Ok(_) => { print("open_writer ok"); }, Err(e) => { say("open_writer", e); } }
     match (read_file("f")) { Ok(_) => { print("read_file ok"); }, Err(e) => { say("read_file", e); } }
     match (write_file("f", "x")) { Ok(_) => { print("write_file ok"); }, Err(e) => { say("write_file", e); } }
-    match (stat("f")) { Ok(_) => { print("stat ok"); }, Err(e) => { say("stat", e); } }
+    match (filesystem.metadata("f")) { Ok(_) => { print("stat ok"); }, Err(e) => { say("stat", e); } }
     match (remove_file("f")) { Ok(_) => { print("remove_file ok"); }, Err(e) => { say("remove_file", e); } }
     match (filesystem.make_directory("d", 493)) { Ok(_) => { print("create_dir ok"); }, Err(e) => { say("create_dir", e); } }
     match (read_dir(".")) { Ok(_) => { print("read_dir ok"); }, Err(e) => { say("read_dir", e); } }

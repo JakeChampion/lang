@@ -1653,7 +1653,8 @@ function main(): i32 {
     }
     return 0 - 1;
 }`, "exists:ex.txt:new", 0},
-		{"open_exclusive_is_not_world_readable", `function main(): i32 {
+		{"open_exclusive_is_not_world_readable", `import "std/filesystem";
+function main(): i32 {
     // The whole point of the primitive is a file only its creator holds
     // (#8776), and split -n writes the user's piped input into one. The
     // assertion is that nobody else can read it, NOT that the mode is
@@ -1666,7 +1667,7 @@ function main(): i32 {
         Ok(w) => { match (w.close()) { Err(_) => { return 1; }, Ok(_) => {} } },
         Err(_) => { return 2; }
     }
-    match (stat("mode.txt")) {
+    match (filesystem.metadata("mode.txt")) {
         Ok(st) => {
             let others: i32 = (st.mode & (63 as u32)) as i32;
             if (others != 0) { return others; }

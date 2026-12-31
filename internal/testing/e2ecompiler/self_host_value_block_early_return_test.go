@@ -6,14 +6,15 @@ import (
 	"testing"
 )
 
-const valueBlockEarlyReturnSrc = `import "std/i32";
+const valueBlockEarlyReturnSrc = `import "std/filesystem";
+import "std/i32";
 function probe(p: string): i32 {
-    let si: FileStat = match (stat(p)) { Ok(v) => v, Err(_) => { return 1; } };
+    let si: FileStat = match (filesystem.metadata(p)) { Ok(v) => v, Err(_) => { return 1; } };
     if (si.is_dir) { return 4; }
     return 16;
 }
 function mine(p: string): Result[FileStat, string] {
-    match (stat(p)) { Ok(v) => { return Ok(v); }, Err(_) => { return Err("no"); } }
+    match (filesystem.metadata(p)) { Ok(v) => { return Ok(v); }, Err(_) => { return Err("no"); } }
 }
 function wrapped(p: string): i32 {
     let si: FileStat = match (mine(p)) { Ok(v) => v, Err(_) => { return 1; } };

@@ -95,7 +95,7 @@ function cannot_create(o: Out, dir: string, text: string): Out {
 struct Cfg { plan: Plan, ancestor: i32, parents: bool, verbose: bool }
 
 function enterable(dir: string): Option[IoError] {
-  match stat(dir + "/.") {
+  match filesystem.metadata(dir + "/.") {
     Ok(_) => {
       return None;
     },
@@ -140,7 +140,7 @@ function make_final(o0: Out, cfg: Cfg, dir: string): Out {
       if cfg.plan.bits == 0 {
         return o;
       }
-      match stat(dir) {
+      match filesystem.metadata(dir) {
         Ok(st) => {
           match finish_mode(cfg.plan, st.mode as i32) {
             Some(m) => {
@@ -171,7 +171,7 @@ function make_final(o0: Out, cfg: Cfg, dir: string): Out {
 }
 
 function existing_final(o: Out, dir: string, text: string): Out {
-  match stat(dir) {
+  match filesystem.metadata(dir) {
     Ok(st) => {
       if st.is_dir {
         return o;

@@ -346,7 +346,7 @@ import "std/rand";
 function main(): i32 {
   let start = clock.monotonic_nanos();
   print("wall clock after 2024 " + (clock.unix_millis() > 1704067200000i64).to_string());
-  match (stat("/etc/motd")) {
+  match (filesystem.metadata("/etc/motd")) {
     Ok(s) => {
       print("motd size " + s.size.to_string() + ", file " + s.is_file.to_string());
     },
@@ -354,7 +354,7 @@ function main(): i32 {
       print("motd stat failed");
     }
   }
-  match (stat("/etc")) {
+  match (filesystem.metadata("/etc")) {
     Ok(s) => {
       print("etc is a directory " + s.is_dir.to_string());
     },
@@ -426,7 +426,7 @@ function main(): i32 {
       print("read back failed");
     }
   }
-  match (stat("/home/user/.cache/fern/key.txt")) {
+  match (filesystem.metadata("/home/user/.cache/fern/key.txt")) {
     Ok(st) => {
       print("mode " + (st.mode & 4095 as u32).to_string() + ", size " + st.size.to_string());
     },
@@ -451,9 +451,9 @@ function main(): i32 {
   ok("dir b", filesystem.make_directories("/tmp/b"));
   ok("remove a", filesystem.remove_directory("/tmp/a"));
   ok("dir c", filesystem.make_directories("/tmp/c"));
-  match (stat("/tmp/b")) {
+  match (filesystem.metadata("/tmp/b")) {
     Ok(b) => {
-      match (stat("/tmp/c")) {
+      match (filesystem.metadata("/tmp/c")) {
         Ok(c) => {
           print("b and c have their own inodes " + (b.ino != c.ino).to_string());
         },

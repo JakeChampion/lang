@@ -233,7 +233,7 @@ function unreachable(st0: St, s: Settings, path: string, msg: string): St {
 }
 
 function is_root_dir(info: FileStat): bool {
-  match stat("/") {
+  match filesystem.metadata("/") {
     Ok(root) => {
       return info.dev == root.dev && info.ino == root.ino;
     },
@@ -335,7 +335,7 @@ function ent_stat(e: Ent): Result[FileStat, IoError] {
       return d.stat(e.name);
     },
     None => {
-      return stat(e.path);
+      return filesystem.metadata(e.path);
     }
   }
 }
@@ -505,7 +505,7 @@ pub function main(): i32 {
   let st = St { out: gnu.stdio_new(), status: 0 };
   let t = Target { changes: mode.Changes { list: [] }, fixed: 0, has_fixed: false, mask: current_umask(), from_option: p.has_mode };
   if p.has_reference {
-    match stat(p.reference) {
+    match filesystem.metadata(p.reference) {
       Ok(info) => {
         t = Target { ...t, fixed: info.mode as i32 & mode.all_bits(), has_fixed: true };
       },

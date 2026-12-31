@@ -15451,6 +15451,9 @@ function stdlib_only_wrapper(name: string): string {
   if name == "rename_exchange" {
     return "filesystem.exchange from \"std/filesystem\"";
   }
+  if name == "stat" {
+    return "filesystem.metadata from \"std/filesystem\"";
+  }
   if name == "lstat" {
     return "filesystem.link_metadata from \"std/filesystem\"";
   }

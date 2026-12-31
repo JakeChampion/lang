@@ -76,7 +76,7 @@ function is_symlink_with_slash(dir: string): bool {
   if !ends_with_slash(dir) {
     return false;
   }
-  match stat(dir) {
+  match filesystem.metadata(dir) {
     Ok(_) => {},
     Err(e) => {
       if errno.of(e) == errno.ENOTDIR {

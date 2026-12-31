@@ -1,5 +1,6 @@
 // Tests of archive.fern with no phone: the files that the app reads again,
 // the search, and the name of a folder.
+import "std/filesystem";
 import "std/android/folder";
 import "std/clock";
 import "std/i64";
@@ -29,7 +30,7 @@ function test_changes(): test.TestOutcome {
   }
   let (same, none) = archive.compared(d, archive.kept(d), archive.wanted(all));
   let (after, again) = archive.compared(d, same, archive.wanted([file("1", "a.txt", 6i64)]));
-  let gone = [stat(d + "/1.txt").is_err().to_string(), stat(d + "/2.txt").is_err().to_string(), after.items.len().to_string(), after.address];
+  let gone = [filesystem.metadata(d + "/1.txt").is_err().to_string(), filesystem.metadata(d + "/2.txt").is_err().to_string(), after.items.len().to_string(), after.address];
   let forgot = archive.forget(d) && archive.kept(d).address == "";
   test.assert_eq([names(first), names(none), names(again), gone.join(" "), forgot.to_string()].join("|"), "a.txt,b/c.md||a.txt|true true 0 content://t|true")
 }

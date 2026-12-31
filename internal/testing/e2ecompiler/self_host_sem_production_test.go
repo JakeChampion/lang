@@ -3041,7 +3041,7 @@ function files(dir: string): i32 {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
-    match (stat(f)) {
+    match (filesystem.metadata(f)) {
         Ok(st) => { if (st.mtime == 2000000i64) { n = n + 1; } },
         Err(_) => {}
     }
@@ -4841,7 +4841,7 @@ function main(): i32 {
     match (write_file(d + "/x/f.txt", "hello world")) { Ok(_) => { n = n + 1; }, Err(_) => {} }
     match (read_file(d + "/x/f.txt")) { Ok(s) => { n = n + s.len(); }, Err(_) => {} }
     match (read_file_bytes(d + "/x/f.txt")) { Ok(b) => { n = n + b.len(); }, Err(_) => {} }
-    match (stat(d + "/x/f.txt")) { Ok(st) => { if (st.is_file) { n = n + 100; } }, Err(_) => {} }
+    match (filesystem.metadata(d + "/x/f.txt")) { Ok(st) => { if (st.is_file) { n = n + 100; } }, Err(_) => {} }
     match (read_dir(d + "/x")) { Ok(es) => { n = n + es.len() * 1000; }, Err(_) => {} }
     match (read_file(d + "/nope")) { Ok(_) => {}, Err(NotFound(p)) => { n = n + p.len() * 10000; }, Err(_) => {} }
     match (remove_dir_all(d)) { Ok(_) => { n = n + 1; }, Err(_) => {} }

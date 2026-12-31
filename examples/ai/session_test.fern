@@ -275,7 +275,7 @@ function test_a_new_worker_has_the_start(): test.TestOutcome {
     stop.set(stop.get() + 1);
     stop.get() < 2
   });
-  let none = stat(file).is_err();
+  let none = filesystem.metadata(file).is_err();
   let h = session.answer(session.held(at), session.read_request(more, 6, fixed.len()), (part: u8[]): bool => true, (): bool => true);
   let bytes = read_file_bytes(file).unwrap_or([]);
   let (rest, got) = turn_of(session.held(at), more, 6);

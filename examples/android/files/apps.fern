@@ -1,6 +1,7 @@
 // The apps of the phone: their names, their versions and their APK
 // files. Android gives the list to an app that asks for the apps with a
 // main activity, which the manifest of this app does.
+import "std/filesystem";
 import "core/cmp";
 import "std/android";
 import "std/array";
@@ -45,7 +46,7 @@ pub function file_name(a: App): string {
 }
 
 function size_of(path: string): i64 {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => st.size,
     Err(_) => 0i64,
   }

@@ -27,7 +27,7 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		"    match (remove_file(\"/tmp/fern_lockin.txt\")) { Ok(_) => {}, Err(_) => { return 3; } }\n" +
 		"    match (filesystem.make_temporary_directory(\"lockin\")) { Ok(_) => {}, Err(_) => { return 4; } }\n" +
 		"    match (env(\"PATH\")) { Some(_) => {}, None => {} }\n" +
-		"    match (stat(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 5; } }\n" +
+		"    match (filesystem.metadata(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 5; } }\n" +
 		"    let xs: i32[] = [1, 2];\n" +
 		"    if (xs.reverse().concat(xs).len() != 4) { return 6; }\n" +
 		"    if (xs[0:1].len() != 1) { return 7; }\n" +
@@ -170,7 +170,7 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 		"    match (read_file(\"/tmp/fern_lockin_d.txt\")) { Ok(_) => {}, Err(_) => { return 2; } }\n" +
 		"    match (remove_file(\"/tmp/fern_lockin_d.txt\")) { Ok(_) => {}, Err(_) => { return 3; } }\n" +
 		"    match (filesystem.make_temporary_directory(\"lockin\")) { Ok(_) => {}, Err(_) => { return 4; } }\n" +
-		"    match (stat(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 5; } }\n" +
+		"    match (filesystem.metadata(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 5; } }\n" +
 		"    let xs: i32[] = [1, 2];\n" +
 		"    if (xs[0:1].len() != 1) { return 6; }\n" +
 		"    let ys: i32[] = xs.with(0, 9);\n" +

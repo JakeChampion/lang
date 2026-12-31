@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "./tools_panel" as panel_tools;
 import "std/android";
 import "std/android/draw";
@@ -2183,7 +2184,7 @@ function travel_request(m: Model, msg: Msg): Model {
             continue;
           }
           if let Some(entry) = offline.saved(m.downloads, item.id) {
-            if entry.tracks.len() > 0 && stat(m.downloads.catalog.dir + "/" + entry.tracks[0].name).is_ok() {
+            if entry.tracks.len() > 0 && filesystem.metadata(m.downloads.catalog.dir + "/" + entry.tracks[0].name).is_ok() {
               let next = play_download(m, entry, 0);
               let tools = next.playback_tools;
               return Model { ...next, playback_tools: PlaybackTools { ...tools, trip_test_until: clock.monotonic_nanos() + 15000000000i64, note: "Playing a sample from the saved file." } };

@@ -101,14 +101,14 @@ pub function (r: Repo) store(): store.Store {
 }
 
 function is_dir(path: string): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => st.is_dir,
     Err(_) => false,
   }
 }
 
 function is_file(path: string): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => st.is_file,
     Err(_) => false,
   }
@@ -169,7 +169,7 @@ function common_of(dir: string): string {
 // A gitfile names a specific repository, so an invalid file ends discovery.
 function git_dir_of(top: string): Result[string, string] {
   let entry = top + "/.git";
-  let Ok(st) = stat(entry) else {
+  let Ok(st) = filesystem.metadata(entry) else {
     return Ok("");
   };
   if st.is_file {
@@ -405,7 +405,7 @@ pub function resolve_gitdir(name: string, cwd: string): Result[string, string] {
     return Ok(name);
   }
   let invalid = "not a gitdir '" + name + "'";
-  let Ok(st) = stat(path) else {
+  let Ok(st) = filesystem.metadata(path) else {
     return Err(invalid);
   };
   if !st.is_file {

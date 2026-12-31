@@ -835,7 +835,7 @@ function kind_of(st: FileStat): u32 {
 // the link.
 function stat_entry(follow: bool, path: string): Result[FileStat, IoError] {
   if follow {
-    let got = stat(path);
+    let got = filesystem.metadata(path);
     if !dangling(got) {
       return with_type(got);
     }
@@ -1385,7 +1385,7 @@ function ref_stat(ps: Parser, f: string): FileStat {
 // The trace of -D stat for a reference file.
 function ref_debug(ps: Parser, f: string): () {
   if (ps.o.dbg & D_STAT) != 0 {
-    debug_stat(ps.o.dbg, f, ps.o.follow != FOLLOW_NEVER && dangling(stat(f)));
+    debug_stat(ps.o.dbg, f, ps.o.follow != FOLLOW_NEVER && dangling(filesystem.metadata(f)));
   }
 }
 
@@ -1833,7 +1833,7 @@ function used_fs_type(fstype: string): bool {
 
 // The type of the file system of "/", which GNU takes for the most common.
 function root_fs_type(): string {
-  let Ok(st) = stat("/") else {
+  let Ok(st) = filesystem.metadata("/") else {
     return "";
   };
   for m in mount_list() {
@@ -1852,7 +1852,7 @@ function debug_stat(dbg: i32, path: string, fell_back: bool): () {
   }
   dbg_out("debug_stat (" + path + ")\n");
   if fell_back {
-    dbg_out("fallback_stat(): stat(" + path + ") failed; falling back on filesystem.link_metadata()\n");
+    dbg_out("fallback_stat(): filesystem.metadata(" + path + ") failed; falling back on filesystem.link_metadata()\n");
   }
 }
 
@@ -2171,7 +2171,7 @@ function stray(ps: Parser, a: string): () {
   gnu.error("paths must precede expression: `" + a + "'");
   let exists = false;
   if target_os() == "wasi" {
-    if let Ok(_) = stat(a) {
+    if let Ok(_) = filesystem.metadata(a) {
       exists = true;
     }
   } else {
@@ -3537,7 +3537,7 @@ function followed_letter(own r0: Run): (string, Run) {
   if (r.e.lst.mode & S_IFMT) != S_IFLNK {
     return (type_letter(r.e.lst.mode), r);
   }
-  match stat(r.e.path) {
+  match filesystem.metadata(r.e.path) {
     Ok(st) => {
       return (type_letter(st.mode), r);
     },
@@ -4284,10 +4284,10 @@ function eval_xtype(p: Prog, n: Node, own r: Run): Run {
   if t != S_IFLNK {
     return set_ok(r2, type_in(n.num, t));
   }
-  let target = stat(r2.e.path);
+  let target = filesystem.metadata(r2.e.path);
   if (p.o.dbg & D_STAT) != 0 && dangling(target) {
     let name = acc_path(p, r2.e);
-    dbg_out("fallback_stat(): stat(" + name + ") failed; falling back on filesystem.link_metadata()\n");
+    dbg_out("fallback_stat(): filesystem.metadata(" + name + ") failed; falling back on filesystem.link_metadata()\n");
   }
   match target {
     Ok(st) => {
@@ -5068,7 +5068,7 @@ function loop_trace(p: Prog, e: Ent): () {
     return;
   }
   let name = acc_path(p, e);
-  debug_stat(p.o.dbg, name, dangling(stat(e.path)));
+  debug_stat(p.o.dbg, name, dangling(filesystem.metadata(e.path)));
 }
 
 // An entry that fts gives without a stat.
@@ -5302,7 +5302,7 @@ function debug_flags(arg: string): i32 {
     out += "opt        Show diagnostic information relating to optimisation\n";
     out += "rates      Indicate how often each predicate succeeded\n";
     out += "search     Navigate the directory tree verbosely\n";
-    out += "stat       Trace calls to stat(2) and filesystem.link_metadata(2)\n";
+    out += "stat       Trace calls to filesystem.metadata(2) and filesystem.link_metadata(2)\n";
     out += "time       Show diagnostic information relating to time-of-day and timestamp comparisons\n";
     out += "tree       Display the expression tree\n";
     out += "all        Set all of the debug flags (but help)\n";

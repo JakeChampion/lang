@@ -57,15 +57,17 @@ function main(): i32 {
 	{"local-view-held-twice", `function g(s: string): str[] { let w: str = slice_unchecked(s, 0, 2); let o: str[] = [w, w]; return o; }
 function main(): i32 { return g("abcd").len(); }
 `, 2},
-	{"builtin-result-value-block-early-return", `function probe(p: string): i32 {
-    let si: FileStat = match (stat(p)) { Ok(v) => v, Err(_) => { return 1; } };
+	{"builtin-result-value-block-early-return", `import "std/filesystem";
+function probe(p: string): i32 {
+    let si: FileStat = match (filesystem.metadata(p)) { Ok(v) => v, Err(_) => { return 1; } };
     let held: FileStat = si;
     return 4;
 }
 function main(): i32 { return probe("/nonexistent-9326/a") + probe("/nonexistent-9326/b"); }
 `, 2},
-	{"wrapped-result-value-block-early-return", `function mine(p: string): Result[FileStat, string] {
-    match (stat(p)) { Ok(v) => { return Ok(v); }, Err(_) => { return Err("no"); } }
+	{"wrapped-result-value-block-early-return", `import "std/filesystem";
+function mine(p: string): Result[FileStat, string] {
+    match (filesystem.metadata(p)) { Ok(v) => { return Ok(v); }, Err(_) => { return Err("no"); } }
 }
 function probe(p: string): i32 {
     let si: FileStat = match (mine(p)) { Ok(v) => v, Err(_) => { return 1; } };
