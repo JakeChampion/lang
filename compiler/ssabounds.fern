@@ -2187,7 +2187,6 @@ function index_offset(f: ssasem.Func, defs: ssa.SInst[], v: i32): Offset {
     }
     o = Offset { root: args[1 - c], add: o.add + n };
   }
-  o
 }
 
 function small_offset(n: i32): bool {
