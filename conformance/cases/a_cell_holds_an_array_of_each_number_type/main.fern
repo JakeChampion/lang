@@ -1,0 +1,235 @@
+// An array of numbers goes into a cell and comes out with the same values,
+// and a change of one copy does not change another copy.
+import "core/cmp";
+import "std/array";
+
+function show[T: cmp.Debug](name: string, all: T[][]): () {
+  print(name + " " + all.to_debug());
+}
+
+function of_u8(): () {
+  let (second, third) = (0u8, 255u8);
+  let c: Cell[u8[]] = cell_new([200u8]);
+  c.set(c.get().append(second));
+  let kept = c.get();
+  c.set(c.get().append(third));
+  let all = c.get();
+  c.set(c.get().swap(0, 2));
+  let swapped = c.get();
+  c.set(c.get().with(1, third));
+  let changed = c.get();
+  c.set(c.get().truncate(1));
+  show("u8", [kept, all, swapped, changed, c.get(), c.get().append(second), c.get().concat(all)]);
+}
+
+function of_u16(): () {
+  let (second, third) = (0 as u16, 1 as u16);
+  let c: Cell[u16[]] = cell_new([65535 as u16]);
+  c.set(c.get().append(second));
+  let kept = c.get();
+  c.set(c.get().append(third));
+  let all = c.get();
+  c.set(c.get().swap(0, 2));
+  let swapped = c.get();
+  c.set(c.get().with(1, third));
+  let changed = c.get();
+  c.set(c.get().truncate(1));
+  show("u16", [kept, all, swapped, changed, c.get(), c.get().append(second), c.get().concat(all)]);
+}
+
+function of_i16(): () {
+  let (second, third) = (0 as i16, 1 as i16);
+  let c: Cell[i16[]] = cell_new([-(300 as i16)]);
+  c.set(c.get().append(second));
+  let kept = c.get();
+  c.set(c.get().append(third));
+  let all = c.get();
+  c.set(c.get().swap(0, 2));
+  let swapped = c.get();
+  c.set(c.get().with(1, third));
+  let changed = c.get();
+  c.set(c.get().truncate(1));
+  show("i16", [kept, all, swapped, changed, c.get(), c.get().append(second), c.get().concat(all)]);
+}
+
+function of_i32(): () {
+  let (second, third) = (2147483647, 5);
+  let c: Cell[i32[]] = cell_new([-1]);
+  c.set(c.get().append(second));
+  let kept = c.get();
+  c.set(c.get().append(third));
+  let all = c.get();
+  c.set(c.get().swap(0, 2));
+  let swapped = c.get();
+  c.set(c.get().with(1, third));
+  let changed = c.get();
+  c.set(c.get().truncate(1));
+  show("i32", [kept, all, swapped, changed, c.get(), c.get().append(second), c.get().concat(all)]);
+}
+
+function of_u32(): () {
+  let (second, third) = (0u32, 7u32);
+  let c: Cell[u32[]] = cell_new([4294967295u32]);
+  c.set(c.get().append(second));
+  let kept = c.get();
+  c.set(c.get().append(third));
+  let all = c.get();
+  c.set(c.get().swap(0, 2));
+  let swapped = c.get();
+  c.set(c.get().with(1, third));
+  let changed = c.get();
+  c.set(c.get().truncate(1));
+  show("u32", [kept, all, swapped, changed, c.get(), c.get().append(second), c.get().concat(all)]);
+}
+
+function of_i64(): () {
+  let (second, third) = (0i64, 4294967296i64);
+  let c: Cell[i64[]] = cell_new([-9223372036854775807i64]);
+  c.set(c.get().append(second));
+  let kept = c.get();
+  c.set(c.get().append(third));
+  let all = c.get();
+  c.set(c.get().swap(0, 2));
+  let swapped = c.get();
+  c.set(c.get().with(1, third));
+  let changed = c.get();
+  c.set(c.get().truncate(1));
+  show("i64", [kept, all, swapped, changed, c.get(), c.get().append(second), c.get().concat(all)]);
+}
+
+function of_u64(): () {
+  let (second, third) = (0u64, 9u64);
+  let c: Cell[u64[]] = cell_new([18446744073709551615u64]);
+  c.set(c.get().append(second));
+  let kept = c.get();
+  c.set(c.get().append(third));
+  let all = c.get();
+  c.set(c.get().swap(0, 2));
+  let swapped = c.get();
+  c.set(c.get().with(1, third));
+  let changed = c.get();
+  c.set(c.get().truncate(1));
+  show("u64", [kept, all, swapped, changed, c.get(), c.get().append(second), c.get().concat(all)]);
+}
+
+function of_f64(): () {
+  let (second, third) = (1.0 / 0.0, 0.1);
+  let c: Cell[f64[]] = cell_new([-0.0]);
+  c.set(c.get().append(second));
+  let kept = c.get();
+  c.set(c.get().append(third));
+  let all = c.get();
+  c.set(c.get().swap(0, 2));
+  let swapped = c.get();
+  c.set(c.get().with(1, third));
+  let changed = c.get();
+  c.set(c.get().truncate(1));
+  show("f64", [kept, all, swapped, changed, c.get(), c.get().append(second), c.get().concat(all)]);
+}
+
+function of_f32(): () {
+  let (second, third) = (0.1f32, 16777216.0f32);
+  let c: Cell[f32[]] = cell_new([-0.0f32]);
+  c.set(c.get().append(second));
+  let kept = c.get();
+  c.set(c.get().append(third));
+  let all = c.get();
+  c.set(c.get().swap(0, 2));
+  let swapped = c.get();
+  c.set(c.get().with(1, third));
+  let changed = c.get();
+  c.set(c.get().truncate(1));
+  show("f32", [kept, all, swapped, changed, c.get(), c.get().append(second), c.get().concat(all)]);
+}
+
+function of_bool(): () {
+  let (second, third) = (false, true);
+  let c: Cell[bool[]] = cell_new([true]);
+  c.set(c.get().append(second));
+  let kept = c.get();
+  c.set(c.get().append(third));
+  let all = c.get();
+  c.set(c.get().swap(0, 2));
+  let swapped = c.get();
+  c.set(c.get().with(1, third));
+  let changed = c.get();
+  c.set(c.get().truncate(1));
+  show("bool", [kept, all, swapped, changed, c.get(), c.get().append(second), c.get().concat(all)]);
+}
+
+function of_char(): () {
+  let (second, third) = ('é', '🌿');
+  let c: Cell[char[]] = cell_new(['a']);
+  c.set(c.get().append(second));
+  let kept = c.get();
+  c.set(c.get().append(third));
+  let all = c.get();
+  c.set(c.get().swap(0, 2));
+  let swapped = c.get();
+  c.set(c.get().with(1, third));
+  let changed = c.get();
+  c.set(c.get().truncate(1));
+  show("char", [kept, all, swapped, changed, c.get(), c.get().append(second), c.get().concat(all)]);
+}
+
+struct Held { counts: u64[], names: string[], sizes: f32[] }
+
+function in_a_record(): () {
+  let c = cell_new(Held { counts: [18446744073709551615u64], names: ["a"], sizes: [0.5f32] });
+  for i in 0..3 {
+    let h = c.get();
+    c.set(Held { counts: h.counts.append(i as u64), names: h.names.append(f"n{i}"), sizes: h.sizes.append(i as f32 / 4.0f32) });
+  }
+  let h = c.get();
+  print(h.counts.to_debug() + " " + h.names.to_debug() + " " + h.sizes.to_debug());
+}
+
+// The closure and its caller read and write one array.
+function in_a_closure(): () {
+  let none: i64[] = [];
+  let seen = cell_new(none);
+  let base = [5000000000i64, -2i64];
+  let add = (x: i64) => seen.set(seen.get().append(x * base[0]).append(base[1]));
+  add(1i64);
+  let copy = seen.get();
+  add(-3i64);
+  seen.set(seen.get().with(0, 7i64));
+  print(copy.to_debug() + " " + seen.get().to_debug() + " " + base.to_debug());
+}
+
+function total(xs: [i32]): i32 {
+  let sum = 0;
+  for x in xs {
+    sum += x;
+  }
+  sum
+}
+
+function in_a_view(): () {
+  let c = cell_new([1, 2, 3, 4, 5]);
+  let xs = c.get();
+  print(f"{total(xs[1:4])} {total(c.get()[2:])} {c.get().len()} {c.get()[4]}");
+  c.set(xs.append(6));
+  print(f"{total(xs)} {total(c.get())}");
+  let b = cell_new("text".bytes());
+  b.set(b.get().append(33u8).with(0, 84u8));
+  print(b.get().to_debug());
+}
+
+function main(): i32 {
+  of_u8();
+  of_u16();
+  of_i16();
+  of_i32();
+  of_u32();
+  of_i64();
+  of_u64();
+  of_f64();
+  of_f32();
+  of_bool();
+  of_char();
+  in_a_record();
+  in_a_closure();
+  in_a_view();
+  0
+}
