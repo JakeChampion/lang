@@ -61160,10 +61160,10 @@ function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
 }
 
 // lit_typed_part_beside_call is true when an argument of c holds an open call
-// that gives a composite, and another is a composite literal with a typed part,
-// such as `two(ident((2, 1)), (q, 1))` with `q: i64`.
+// that gives a composite, and another is a composite literal with a typed part
+// and no such call, such as `two(ident((2, 1)), (q, 1))` with `q: i64`.
 function lit_typed_part_beside_call(c: ast.ExprCall, s: Scope): bool {
-  c.args.any((a: ast.Expr) => lit_composite(a) && holds_typed_part(a, s)) && c.args.any((a: ast.Expr) => lit_holds_open_call(a, s) && is_composite_type(check_expr(a, s)))
+  c.args.any((a: ast.Expr) => lit_composite(a) && !lit_holds_open_call(a, s) && holds_typed_part(a, s)) && c.args.any((a: ast.Expr) => lit_holds_open_call(a, s) && is_composite_type(check_expr(a, s)))
 }
 
 // lit_takes_float_local is true when an argument of c is a float local of open

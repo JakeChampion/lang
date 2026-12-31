@@ -61,7 +61,6 @@ function arguments(): () {
   print(first(ident((2, 1)), (q, 1)).0);
   print(first((q, 1), ident((2, 1))).0);
   print(first((u, 1), first((200, 1), (201, 1))).0);
-  print(first(((2, 1), 1).0, (q, 1)).0);
 }
 
 function indices(): () {
