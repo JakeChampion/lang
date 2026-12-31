@@ -172,16 +172,18 @@ function main(): i32 {
     return 42;
 }
 `, 42, ""},
-	{"use-generic-callee", `function each[T](items: T[], cb: (T) => i32): i32 { return cb(items[0]); }
+	{"lambda-at-a-generic-callee", `function each[T](items: T[], cb: (T) => i32): i32 { return cb(items[0]); }
 function first_len(): i32 {
     let words: string[] = ["abc", "de"];
-    use w <- each(words);
-    return w.len();
+    each(words, (w: string) => {
+      return w.len();
+    })
 }
 function main(): i32 {
     let nums: i32[] = [10, 20, 30];
-    use n <- each(nums);
-    return n + first_len();
+    each(nums, (n: i32) => {
+      return n + first_len();
+    })
 }
 `, 13, ""},
 	{"value-block-without-tail", `function f(n: i32): i32 { let x: i32 = { if (n < 0) { return 1; } return 2; }; return x; }

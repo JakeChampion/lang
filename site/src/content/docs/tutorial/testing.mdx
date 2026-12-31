@@ -161,16 +161,17 @@ assert linearly without an extra `Result` unwrap.
 
 ## Tempdirs + cleanup hooks
 
-Tests needing a scratch directory call `temp_dir(prefix)` and
+Tests needing a scratch directory call
+`filesystem.make_temporary_directory(prefix)` from `std/filesystem` and
 register cleanup at the runner level:
 
 ```fern
-match temp_dir("my-fixture") {
+match filesystem.make_temporary_directory("my-fixture") {
     Ok(dir) => {
         r = r.defer_cleanup(dir);
         // ... write fixtures into `dir`, spawn subprocesses ...
     },
-    Err(_) => { r = r.skip("setup", "temp_dir failed"); }
+    Err(_) => { r = r.skip("setup", "no temporary directory"); }
 }
 ```
 
@@ -357,7 +358,7 @@ in the repo:
   every helper on both pass and fail paths)
 - `skip_and_subsuites_test.fern` — skip / skip_if / subsuite /
   merge end-to-end
-- `process_assertions_test.fern` — `subprocess` + `temp_dir`
+- `process_assertions_test.fern` — `process.run_text` + `filesystem.make_temporary_directory`
   + the process assertion family (echo / cat / sh fixtures)
 - `fuzz_example_test.fern` — three benign property fuzzers
   plus a trim-strips-spaces invariant
@@ -378,7 +379,7 @@ in the repo:
   contract is pinned by the Go-side
   `TestRunnerFuzzShrinkSurfacesMinimisedInput` gate
 - `batch7_test.fern` — wider-int relational, `f64_bits`
-  round-trips, `stat()` + file-state helpers, and
+  round-trips, `filesystem.metadata()` + file-state helpers, and
   `assert_json_eq` order-independent JSON equality
 - `batch8_test.fern` — argv passthrough, `--filter PATTERN`
   selection, golden-file assertions, Map receiver

@@ -236,7 +236,7 @@ function test_a_worker_reads_before_the_question(): test.TestOutcome {
 
 // A new directory with the files of the small checkpoint.
 function copy_of_dir(name: string): string {
-  let to = temp_dir("session").unwrap_or("/tmp") + "/" + name;
+  let to = filesystem.make_temporary_directory("session").unwrap_or("/tmp") + "/" + name;
   let _ = filesystem.make_directories(to);
   for f in read_dir(dir()).unwrap_or([]) {
     let _ = write_file_bytes(to + "/" + f, read_file_bytes(dir() + "/" + f).unwrap_or([]));
@@ -275,7 +275,7 @@ function test_a_new_worker_has_the_start(): test.TestOutcome {
     stop.set(stop.get() + 1);
     stop.get() < 2
   });
-  let none = stat(file).is_err();
+  let none = filesystem.metadata(file).is_err();
   let h = session.answer(session.held(at), session.read_request(more, 6, fixed.len()), (part: u8[]): bool => true, (): bool => true);
   let bytes = read_file_bytes(file).unwrap_or([]);
   let (rest, got) = turn_of(session.held(at), more, 6);

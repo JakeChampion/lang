@@ -1,5 +1,6 @@
 // The ignore rules of the rg port: ignore files, the -g globs and the -t
 // file types, with the precedence of the ignore crate of ripgrep 14.1.0.
+import "std/filesystem";
 import "core/cmp";
 import "std/array";
 import "std/errno";
@@ -635,7 +636,7 @@ pub struct Config {
 pub struct Stack { levels: Level[], base: string }
 
 function exists(path: string): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(_) => {
       return true;
     },
@@ -661,7 +662,7 @@ function trimmed(s: string): string {
 // that the directory has no exclude file.
 function git_dir(cfg: Config, dir: string): Result[Option[string], string] {
   let dot_git = join(dir, ".git");
-  let Ok(st) = stat(dot_git) else {
+  let Ok(st) = filesystem.metadata(dot_git) else {
     return Ok(Some(dot_git));
   };
   if !cfg.require_git || !st.is_file {
@@ -1069,7 +1070,7 @@ function excludes_file(bytes: u8[]): string {
 pub function global(ci: bool): Loaded {
   let none: string[] = [];
   let path = global_path();
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       if st.is_file {
         return load("", path, ci);

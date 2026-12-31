@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -88,7 +89,7 @@ function linked(dir: string): string[] {
 }
 
 function add(own dirs: string[], dir: string, depth: i32, ignore_case: bool): string[] {
-  let present = match stat(dir) { Ok(st) => st.is_dir, Err(_) => false };
+  let present = match filesystem.metadata(dir) { Ok(st) => st.is_dir, Err(_) => false };
   if !present {
     eprint("error: object directory " + objects.diagnostic(dir) + " does not exist; check .git/objects/info/alternates");
     return dirs;

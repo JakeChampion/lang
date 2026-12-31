@@ -25,7 +25,7 @@ function test_fonts(): text.Fonts {
 }
 
 function new_dir(name: string): string {
-  let dir = temp_dir("pictures").unwrap_or("/tmp") + "/" + name;
+  let dir = filesystem.make_temporary_directory("pictures").unwrap_or("/tmp") + "/" + name;
   let made = filesystem.make_directories(dir);
   dir
 }
@@ -221,9 +221,9 @@ function test_delete(): test.TestOutcome {
   let s = sim.after(sim.send(started(private, new_dir("shared"), fetch.no_fetch(), cell_new(0)), page.Settings), 30i64);
   let there = sim.shows(s, label);
   s = sim.tap(s, label);
-  let once = stat(private + "-pictures").is_ok();
+  let once = filesystem.metadata(private + "-pictures").is_ok();
   s = sim.after(sim.tap(s, page.DROP_SURE), 30i64);
-  let after = [stat(private + "-pictures").is_ok(), sim.shows(s, label), sim.shows(s, page.GET_LABEL + viewers.small().name)];
+  let after = [filesystem.metadata(private + "-pictures").is_ok(), sim.shows(s, label), sim.shows(s, page.GET_LABEL + viewers.small().name)];
   s = sim.after(show(sim.back(s), photo()), 30i64);
   let got = [there, once].concat(after).append(sim.shows(s, "Download on Wi-Fi"));
   test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true false false true true")
@@ -260,7 +260,7 @@ function test_two_models(): test.TestOutcome {
   s = sim.after(sim.tap(s, page.USE_LABEL + small), 30i64);
   let again = sim.after(show(started_with(private, shared, system, cell_new(0), MUCH), photo()), 30i64).shell.app.look.mine;
   s = sim.after(sim.send(sim.send(s, page.Drop(small)), page.Drop(small)), 30i64);
-  let got = [hint, came == large, offers, answered, s.shell.app.look.mine == large, again == small, stat(private + "-pictures-large").is_ok(), stat(private + "-pictures").is_ok()];
+  let got = [hint, came == large, offers, answered, s.shell.app.look.mine == large, again == small, filesystem.metadata(private + "-pictures-large").is_ok(), filesystem.metadata(private + "-pictures").is_ok()];
   test.assert_eq(got.map((b: bool): string => b.to_string()).join(" "), "true true true true true true true false")
 }
 

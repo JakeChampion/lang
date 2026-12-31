@@ -38,7 +38,7 @@ function main(): i32 {
       print("cloned");
     },
     Err(_) => {
-      match (stat("dst.txt")) {
+      match (filesystem.metadata("dst.txt")) {
         Ok(_) => {
           return 4;
         },

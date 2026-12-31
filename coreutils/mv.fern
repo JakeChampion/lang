@@ -152,7 +152,7 @@ function no_stat(e: IoError): StatInfo {
 }
 
 function lstat_info(path: string): StatInfo {
-  match lstat(path) {
+  match filesystem.link_metadata(path) {
     Ok(st) => {
       return StatInfo { ok: true, is_dir: st.is_dir, dev: st.dev, ino: st.ino, mtime: st.mtime, mtime_nsec: st.mtime_nsec, errnum: 0, err: "" };
     },
@@ -163,7 +163,7 @@ function lstat_info(path: string): StatInfo {
 }
 
 function stat_info(path: string): StatInfo {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       return StatInfo { ok: true, is_dir: st.is_dir, dev: st.dev, ino: st.ino, mtime: st.mtime, mtime_nsec: st.mtime_nsec, errnum: 0, err: "" };
     },
@@ -258,7 +258,7 @@ function do_move(cfg: Cfg, m0: Move, allow_into: bool, created: copy.Entries, o:
       }
     }
     if lacks_noreplace(rename_errnum) {
-      match rename(m.raw_src, m.raw_dest) {
+      match filesystem.replace(m.raw_src, m.raw_dest) {
         Ok(_) => {
           return verbose(cfg, m, "", w);
         },
@@ -350,7 +350,7 @@ function replace_dest(cfg: Cfg, m: Move, s: StatInfo, d: StatInfo, created: copy
       }
     }
   }
-  match rename(m.src, dest_path(m.dest)) {
+  match filesystem.replace(m.src, dest_path(m.dest)) {
     Ok(_) => {},
     Err(e2) => {
       if errno.of(e2) == errno.EXDEV && !cfg.no_copy {
@@ -753,7 +753,7 @@ function move_into(cfg: Cfg, operands: string[], count: i32, dir: string, o: io_
     let r = do_move(cfg, Move { raw_src: src, raw_dest: dest, src: src, dest: dest }, false, created, w);
     w = r.out;
     if r.moved {
-      match lstat(dest) {
+      match filesystem.link_metadata(dest) {
         Ok(info) => {
           created = copy.entries_add(created, info.dev, info.ino, dest);
         },

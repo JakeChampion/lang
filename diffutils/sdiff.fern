@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/process";
 import "std/signal";
 import "std/io";
@@ -814,7 +815,7 @@ function interact(m: Merge, diff_lines: Lines, left: Lines, lname: string, right
 }
 
 function is_dir_name(name: string): bool {
-  match stat(name) {
+  match filesystem.metadata(name) {
     Ok(st) => (st.mode & 61440 as u32) == 16384 as u32,
     Err(_) => false,
   }

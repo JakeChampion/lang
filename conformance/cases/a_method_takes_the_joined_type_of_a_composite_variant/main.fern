@@ -1,0 +1,18 @@
+// The arguments of a call join before a method on the call settles its own
+// argument, so a wide literal widens the composite in each variant.
+import "std/option";
+
+function two[T](x: T, y: T): T {
+  y
+}
+
+function main(): i32 {
+  let k = 3;
+  print(two(Some((k, 1)), Some((5000000000, 1))).unwrap_or((1, 2)).0);
+  print(two(Some([k]), Some([5000000001])).unwrap_or([1])[0]);
+  let t = Some((3, 1));
+  print(two(t, Some((5000000002, 1))).unwrap_or((1, 1)).0);
+  let n: Option[(i64, i32)] = None;
+  print(two(n, None).unwrap_or((5000000003, 2)).0);
+  0
+}

@@ -77,7 +77,7 @@ function quoted(text: string): string {
 
 function word_item(name: string, line: i32): Item {
   let class = Content;
-  if name == "return" || name == "()" {
+  if name == "return" {
     class = Separator;
   }
   Item { line: line, key: "w" + name, show: quoted(name), class: class, trailing: false }
@@ -207,7 +207,8 @@ function items(lx: lexer.LexResult): Item[] {
 }
 
 // A field `x: x` of a pattern or of a literal has the short form `x`. Both
-// forms become the short one, as does `x: (x)`.
+// forms become the short one, as does `x: (x)`. The base of a struct update
+// has the spelling `..s` or `...s`, and both become the second.
 function without_shorthand(xs: Item[]): Item[] {
   let out: Item[] = [];
   let next = 0;
@@ -215,7 +216,11 @@ function without_shorthand(xs: Item[]): Item[] {
     if i < next {
       continue;
     }
-    out = out.append(xs[i]);
+    let it = xs[i];
+    if it.key == "p.." && i > 0 && xs[i - 1].key == "p{" && i + 1 < xs.len() && xs[i + 1].key != "p}" {
+      it = Item { ...it, key: "p..." };
+    }
+    out = out.append(it);
     next = i + 1;
     if i + 2 < xs.len() && xs[i].key[0] == b'w' && xs[i + 1].key == "p:" {
       for at in i + 2..xs.len() {

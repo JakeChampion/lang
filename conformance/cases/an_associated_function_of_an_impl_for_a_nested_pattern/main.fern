@@ -7,30 +7,30 @@ trait Arb {
 
 impl Arb for i32 {
   function arb(): i32 {
-    4
+    return 4;
   }
 }
 
 impl Arb for string {
   function arb(): string {
-    "s"
+    return "s";
   }
 }
 
 impl[T: Arb] Arb for Box[Option[T]] {
   function arb(): Box[Option[T]] {
-    Box { b: Some(T.arb()) }
+    return Box { b: Some(T.arb()) };
   }
 }
 
 impl[T: Arb] Arb for T[][] {
   function arb(): T[][] {
-    [[T.arb()]]
+    return [[T.arb()]];
   }
 }
 
 function any[T: Arb](): T {
-  T.arb()
+  return T.arb();
 }
 
 function main(): i32 {
@@ -43,5 +43,5 @@ function main(): i32 {
     }
   }
   print(any[i32[][]]()[0][0]);
-  0
+  return 0;
 }

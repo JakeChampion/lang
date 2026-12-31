@@ -34,12 +34,13 @@ function echo(req: HttpRequest, params: router.Params, plat: platform.Host): Res
 }
 
 function essay(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-  use req2 <- compress.compressed(req);
-  let text = "";
-  for i in 0..40 {
-    text += f"Line {i}: the quick brown fox jumps over the lazy dog.\n";
-  }
-  Ok(http.text(200, text).with_header("Content-Type", "text/plain; charset=utf-8"))
+  compress.compressed(req, (req2: HttpRequest) => {
+    let text = "";
+    for i in 0..40 {
+      text += f"Line {i}: the quick brown fox jumps over the lazy dog.\n";
+    }
+    Ok(http.text(200, text).with_header("Content-Type", "text/plain; charset=utf-8"))
+  })
 }
 
 function files(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {

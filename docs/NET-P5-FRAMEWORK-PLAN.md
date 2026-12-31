@@ -38,7 +38,7 @@ the wasi-http wrapper hardcodes, and a field added for the router would be
 a change to both for a value only routed requests have.
 
 **Middleware is a plain function whose last parameter is the next
-handler**, so `use` composes a chain in a straight line:
+handler**, so a handler gives it the rest of the work as a lambda:
 
 ```fern
 function timed(req: HttpRequest, plat: platform.Host, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
@@ -49,9 +49,10 @@ function timed(req: HttpRequest, plat: platform.Host, next: (HttpRequest) => Res
 }
 
 function users_show(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-  use req <- timed(req, plat);
-  let id: i32 = params.int("id")?;
-  return Ok(show(id));
+  timed(req, plat, (req: HttpRequest): Result[HttpResponse, dyn http.ToResponse] => {
+    let id: i32 = params.int("id")?;
+    return Ok(show(id));
+  })
 }
 ```
 
@@ -90,7 +91,7 @@ first among them.
    tables programs write by hand; a tree is a later change behind the same
    surface if a table ever asks for one. Gate: `tests/stdlib/http_router_test.fern`
    (patterns refused, precedence, 404 and 405, `{$}` and the trailing slash,
-   parameters decoded and typed, a `use` chain over a route) in the stdtest
+   parameters decoded and typed, a middleware chain over a route) in the stdtest
    differential; `TestRouterServeInterp` and `TestRouterServeX86_64`
    against the real loop.
 2. **Bodies and uploads.** `std/http/form` reads a urlencoded body as its

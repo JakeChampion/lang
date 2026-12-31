@@ -28,7 +28,7 @@ function main(): i32 {
     let i: i32 = 0;
     while (i < 8) {
         pre = pre + "p";
-        match (temp_dir(pre)) {
+        match (filesystem.make_temporary_directory(pre)) {
             Ok(d) => { let _ = filesystem.remove_directory(d); },
             Err(_) => { return 8; }
         }

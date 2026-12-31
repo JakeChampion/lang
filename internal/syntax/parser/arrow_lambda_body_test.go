@@ -116,34 +116,6 @@ func TestArrowLambdaBracedBodyIsSpliced(t *testing.T) {
 		}
 	})
 
-	t.Run("use binds the rest of the body", func(t *testing.T) {
-		l := lambdaOf(t, `function apply(x: i32, cb: (i32) => i32): i32 { return cb(x); }
-function main(): i32 {
-    let f = (): i32 => {
-        use n <- apply(41);
-        return n + 1;
-    };
-    return f();
-}`)
-		if len(l.Body.Stmts) != 2 {
-			t.Fatalf("want the callback decl plus the return, got %d: %#v", len(l.Body.Stmts), l.Body.Stmts)
-		}
-		if _, ok := l.Body.Stmts[0].(*ast.FuncDecl); !ok {
-			t.Fatalf("want the synthesised callback declaration, got %T", l.Body.Stmts[0])
-		}
-		ret, ok := l.Body.Stmts[1].(*ast.Return)
-		if !ok {
-			t.Fatalf("want a Return, got %T", l.Body.Stmts[1])
-		}
-		call, ok := ret.Value.(*ast.Call)
-		if !ok {
-			t.Fatalf("want the call `use` desugars to, got %T", ret.Value)
-		}
-		if len(call.Args) != 2 {
-			t.Errorf("want the callback appended as the last argument, got %d args", len(call.Args))
-		}
-	})
-
 	t.Run("let-else binds the rest of the body", func(t *testing.T) {
 		l := lambdaOf(t, `enum O { Has(i32), Nil }
 function main(): i32 {

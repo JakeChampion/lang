@@ -83,11 +83,12 @@ function init(): serve.Config {
 }
 
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, dyn http.ToResponse] {
-    use req <- accesslog.logged(req, plat);
-    match plat.trace() {
-        Some(span) => { return Ok(http.plain("trace " + span.trace_id + "\n")); },
-        None => { return Ok(http.plain("untraced\n")); }
-    }
+    accesslog.logged(req, plat, (req: HttpRequest) => {
+      match plat.trace() {
+          Some(span) => { return Ok(http.plain("trace " + span.trace_id + "\n")); },
+          None => { return Ok(http.plain("untraced\n")); }
+      }
+    })
 }
 ```
 

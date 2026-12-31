@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "std/errno";
@@ -224,7 +225,7 @@ function resolve_traversal(s0: Settings): Settings {
 }
 
 function is_root_dir(info: FileStat): bool {
-  match stat("/") {
+  match filesystem.metadata("/") {
     Ok(root) => {
       return info.dev == root.dev && info.ino == root.ino;
     },
@@ -294,9 +295,9 @@ function change_one(st0: St, s: Settings, path: string, shown: string): St {
 function process(st0: St, s: Settings, path: string, shown: string, top: bool): St {
   let st = st0;
   let follow = s.walk == walk_logical() || top && s.walk == walk_comfollow();
-  let looked = lstat(path);
+  let looked = filesystem.link_metadata(path);
   if follow {
-    looked = stat(path);
+    looked = filesystem.metadata(path);
   }
   match looked {
     Ok(info) => {

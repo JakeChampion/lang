@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "core/cmp";
 import "std/audio/mp3";
 import "std/audio/mp4";
@@ -20,7 +21,7 @@ function limits(): pcm.Limits {
 }
 
 function read_audio(audio: api.LocalAudio): Result[Samples, string] {
-  let Ok(info) = stat(audio.path) else {
+  let Ok(info) = filesystem.metadata(audio.path) else {
     return Err("Could not open this audio file.");
   };
   let cap = limits();

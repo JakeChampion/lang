@@ -53,7 +53,7 @@ const S_IFDIR: u32 = 0o040000u32;
 function current_directory(): Option[string] {
   if let Some(cwd) = env("PWD") {
     if cwd.starts_with("/") {
-      match (stat("."), stat(cwd)) {
+      match (filesystem.metadata("."), filesystem.metadata(cwd)) {
         (Ok(a), Ok(b)) => {
           if a.dev == b.dev && a.ino == b.ino {
             return Some(cwd);
@@ -104,7 +104,7 @@ function resolve(p: string): Option[string] {
       continue;
     }
     let next = resolved + "/" + part;
-    let Ok(st) = lstat(next) else {
+    let Ok(st) = filesystem.link_metadata(next) else {
       return None;
     };
     let kind = st.mode & S_IFMT;
@@ -232,7 +232,7 @@ function find_module(rel: string, dirs: string[], suffix: string): string {
     }
     for candidate in [d + "/" + rel + suffix, d + "/" + rel + "/jq/main" + suffix, d + "/" + rel + "/" + base + suffix] {
       let full = realpath(candidate);
-      match stat(full) {
+      match filesystem.metadata(full) {
         Ok(_) => {
           return full;
         },
@@ -511,7 +511,7 @@ pub function compile_in(text: string, search: string[], names: string[], origin:
   let directives = ds.deps;
   let h = home();
   if h.len() > 0 {
-    let rc = match stat(h + "/.jq") {
+    let rc = match filesystem.metadata(h + "/.jq") {
       Ok(st) => st.is_file,
       Err(_) => false,
     };

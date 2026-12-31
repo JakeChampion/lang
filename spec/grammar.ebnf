@@ -163,9 +163,7 @@ PrimitiveType
             | 'f32' | 'f64' | 'f64x2' | 'f32x4' | '()' | 'string'
             | 'u8x16' | 'i8x16' | 'u16x8' | 'i16x8' | 'u32x4' | 'i32x4' | 'u64x2' | 'i64x2'
             ;
-# `bool`, `str`, `char` and `Self` are contextual type names, not keywords. The
-# lexer reads the old spelling `boolean` as `bool`, and the old spelling `void`
-# of the unit type as the one token `()`.
+# `bool`, `str`, `char` and `Self` are contextual type names, not keywords.
 NamedType   = IDENT [ '.' IDENT ] [ TypeArgs ] ;
 TypeArgs    = '[' TypeArg { ',' TypeArg } [ ',' ] ']' ;
 TypeArg     = IDENT '=' Type | TypeSlot | NUMBER ;
@@ -189,7 +187,7 @@ Stmt        = Block
             | ForStmt
             | MatchStmt
             | LetStmt
-            | UseStmt
+            | ConstDecl
             | ReturnStmt
             | BreakStmt
             | ContinueStmt
@@ -269,9 +267,6 @@ QualifiedPatternName
 LetNoSemi   = 'let' BindPattern '=' Expr
             | 'let' IDENT [ ':' Type ] '=' Expr
             ;
-
-# Callback-flattening bind. `<-` lexes as two punctuation tokens.
-UseStmt     = 'use' IDENT [ ':' Type ] '<' '-' Expr ';' ;
 
 ReturnStmt  = 'return' [ Expr ] ';' ;
 BreakStmt   = 'break' [ IDENT ] ';' ;
@@ -499,5 +494,5 @@ ArrayLit    = '[' [ Expr { ',' Expr } [ ',' ] ] ']' ;
 MapLit      = 'Map' '{' [ MapEntry { ',' MapEntry } [ ',' ] ] '}' ;
 MapEntry    = Expr ':' Expr ;
 StructLit   = QualName [ TypeArgs ] '{' [ LitField { ',' LitField } [ ',' ] ] '}' ;
-LitField    = '...' Expr | IDENT ':' Expr ;
+LitField    = ( '..' | '...' ) Expr | IDENT ':' Expr ;
 Name        = QualName | '_' ;

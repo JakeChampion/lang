@@ -1,10 +1,20 @@
 // Tests of std/hyphen: the values of patterns, the exceptions, the least
 // counts at the two ends of a word, letters that are not ASCII, pattern
-// files of TeX, lists that are not correct, and the patterns of American
-// English against a slow model.
+// files of TeX, lists that are not correct, the patterns of American
+// English against a slow model, and words of the other languages.
 import "std/fuzz";
 import "std/hyphen";
+import "std/hyphen/da";
+import "std/hyphen/de";
+import "std/hyphen/en_gb";
 import "std/hyphen/en_us";
+import "std/hyphen/es";
+import "std/hyphen/fr";
+import "std/hyphen/it";
+import "std/hyphen/nl";
+import "std/hyphen/pl";
+import "std/hyphen/pt";
+import "std/hyphen/uk";
 import "std/result";
 import "std/test";
 import "std/utf8";
@@ -361,6 +371,33 @@ function check_any(input: u8[]): test.TestOutcome {
   }
 }
 
+// The words of `breaks`, which has a hyphen at each break, with the breaks
+// that `p` gives.
+function marked(p: hyphen.Patterns, breaks: string): string {
+  breaks.replace("-", "").split(" ").map((w: string): string => p.hyphenated(w, "-")).join(" ")
+}
+
+// Fails when `p` does not give the words of `breaks` the same breaks.
+function as_tex(p: hyphen.Patterns, breaks: string): test.TestOutcome {
+  test.assert_eq(marked(p, breaks), breaks)
+}
+
+// The breaks are those of LuaTeX with the same patterns.
+function test_languages(): test.TestOutcome {
+  all_of([
+    as_tex(da.patterns(), "be-byg-gel-se hyp-pig-hed un-der-sø-gel-sen kær-lig-hed som-mer-fugl år-sag"),
+    as_tex(de.patterns(), "do-nau-dampf-schiff-fahrt stra-ßen-bahn über-tra-gung sil-ben-tren-nung zu-cker fens-ter"),
+    as_tex(en_gb.patterns(), "hy-phen-a-tion pho-to-graphy demo-cracy or-gan-iz-a-tion uni-ver-sity would-n't"),
+    as_tex(es.patterns(), "cons-ti-tu-cio-na-li-dad mur-cié-la-go de-sa-rro-llo pin-güino co-ra-zón mon-ta-ña"),
+    as_tex(fr.patterns(), "an-ti-cons-ti-tu-tion-nel-le-ment l'homme d’au-jour-d’hui ré-pé-ti-tion cœur hô-pi-tal"),
+    as_tex(it.patterns(), "del-l'u-ni-ver-si-tà pre-ci-pi-te-vo-lis-si-me-vol-men-te del-l’ac-qua ac-qua bi-blio-te-ca sta-zio-ne"),
+    as_tex(nl.patterns(), "let-ter-gre-pen woord-af-bre-king bij-een-komst ca-fe-ï-ne ijs-kast ge-schie-de-nis"),
+    as_tex(pl.patterns(), "kon-stan-ty-no-po-li-tań-ski prze-kład-nia gżeg-żół-ka źró-dło książ-ka szczę-śli-wy"),
+    as_tex(pt.patterns(), "cons-ti-tu-ci-o-na-li-dade hi-fe-ni-za-ção co-ra-ção pás-saro por-tu-guês hard-ware"),
+    as_tex(uk.patterns(), "пе-ре-не-се-н-ня уні-вер-си-тет кон-сти-ту-ція бі-бліо-те-ка їжа-чок п’я-тни-ця"),
+  ])
+}
+
 function main(): i32 {
   let r = test.new("std/hyphen");
   r = r.it("the values of a pattern", test_values);
@@ -374,6 +411,7 @@ function main(): i32 {
   r = r.it("lists that are not correct", test_refusals);
   r = r.it("the words of American English", test_english);
   r = r.it("the patterns of American English against a model", test_model);
+  r = r.it("the words of the other languages", test_languages);
   r = r.it("patterns that are made to cost much", test_cost);
   let seeds = ["a1b .c2d e3f.".bytes(), "1ä ß1 é1é".bytes(), "hy3ph he2n hena4 hen5at 1na n2at 1tio 2io o2n".bytes()];
   r = r.fuzz("a list gives patterns or an error for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_any);

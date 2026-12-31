@@ -26,22 +26,22 @@ function main(): i32 {
     // A rename moves the entry: the bytes arrive under the new name and the
     // old one stops resolving. Nothing is copied.
     match (write_file(%[1]q, "one\n")) { Ok(_) => {}, Err(_) => { return 1; } }
-    match (rename(%[1]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 2; } }
+    match (filesystem.replace(%[1]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 2; } }
     match (read_file(%[2]q)) { Ok(s) => { if (s != "one\n") { return 3; } }, Err(_) => { return 4; } }
     match (read_file(%[1]q)) { Ok(_) => { return 5; }, Err(_) => {} }
     // A missing source is an error rather than a created destination.
-    match (rename(%[3]q, %[4]q)) { Ok(_) => { return 6; }, Err(_) => {} }
+    match (filesystem.replace(%[3]q, %[4]q)) { Ok(_) => { return 6; }, Err(_) => {} }
     // An existing destination is REPLACED, not refused: that is what makes
     // mv over an existing file one step rather than two.
     match (write_file(%[4]q, "two\n")) { Ok(_) => {}, Err(_) => { return 7; } }
-    match (rename(%[4]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 8; } }
+    match (filesystem.replace(%[4]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 8; } }
     match (read_file(%[2]q)) { Ok(s) => { if (s != "two\n") { return 9; } }, Err(_) => { return 10; } }
     match (read_file(%[4]q)) { Ok(_) => { return 11; }, Err(_) => {} }
 
     // set_file_times writes both timestamps, seconds and nanoseconds, and
     // stat reads back exactly what went in.
     match (filetime.set_with(%[2]q, 1000000000, 123456789, 2000000000, 987654321, 0)) { Ok(_) => {}, Err(_) => { return 12; } }
-    match (stat(%[2]q)) {
+    match (filesystem.metadata(%[2]q)) {
         Ok(st) => {
             if (st.atime != 1000000000) { return 13; }
             if (st.atime_nsec != 123456789) { return 14; }
@@ -54,7 +54,7 @@ function main(): i32 {
     // access time keeps the value the call before it wrote, even though this
     // call passed a different one.
     match (filetime.set_with(%[2]q, 7, 7, 1500000000, 250000000, 2)) { Ok(_) => {}, Err(_) => { return 18; } }
-    match (stat(%[2]q)) {
+    match (filesystem.metadata(%[2]q)) {
         Ok(st) => {
             if (st.atime != 1000000000) { return 19; }
             if (st.atime_nsec != 123456789) { return 20; }
@@ -65,7 +65,7 @@ function main(): i32 {
     }
     // …and the mirror, omitting the modification time (bit 2).
     match (filetime.set_with(%[2]q, 1750000000, 500000000, 9, 9, 4)) { Ok(_) => {}, Err(_) => { return 24; } }
-    match (stat(%[2]q)) {
+    match (filesystem.metadata(%[2]q)) {
         Ok(st) => {
             if (st.atime != 1750000000) { return 25; }
             if (st.atime_nsec != 500000000) { return 26; }
@@ -81,9 +81,9 @@ function main(): i32 {
 		src += fmt.Sprintf(`    // chmod sets the bits verbatim — the umask filters a creation, and
     // this is not one — and it can only be read back through stat.
     match (filemode.set(%[1]q, 493)) { Ok(_) => {}, Err(_) => { return 31; } }
-    match (stat(%[1]q)) { Ok(st) => { if ((st.mode & 4095) != 493) { return 32; } }, Err(_) => { return 33; } }
+    match (filesystem.metadata(%[1]q)) { Ok(st) => { if ((st.mode & 4095) != 493) { return 32; } }, Err(_) => { return 33; } }
     match (filemode.set(%[1]q, 384)) { Ok(_) => {}, Err(_) => { return 34; } }
-    match (stat(%[1]q)) { Ok(st) => { if ((st.mode & 4095) != 384) { return 35; } }, Err(_) => { return 36; } }
+    match (filesystem.metadata(%[1]q)) { Ok(st) => { if ((st.mode & 4095) != 384) { return 35; } }, Err(_) => { return 36; } }
     match (filemode.set(%[2]q, 420)) { Ok(_) => { return 37; }, Err(_) => {} }
 `, p("b.txt"), p("missing.txt"))
 	}
@@ -93,19 +93,19 @@ function main(): i32 {
     match (filesystem.symlink("b.txt", %[1]q)) { Ok(_) => {}, Err(_) => { return 38; } }
     // lstat has to describe the LINK, or the check below is vacuous: both
     // paths would name the same file and the flag would prove nothing.
-    match (lstat(%[1]q)) { Ok(st) => { if (st.is_file) { return 44; } }, Err(_) => { return 45; } }
+    match (filesystem.link_metadata(%[1]q)) { Ok(st) => { if (st.is_file) { return 44; } }, Err(_) => { return 45; } }
     match (filetime.set_with(%[1]q, 100000000, 0, 200000000, 0, 1)) { Ok(_) => {}, Err(_) => { return 39; } }
-    match (lstat(%[1]q)) { Ok(st) => { if (st.mtime != 200000000) { return 40; } }, Err(_) => { return 41; } }
-    match (stat(%[2]q)) { Ok(st) => { if (st.mtime != 1500000000) { return 42; } }, Err(_) => { return 43; } }
+    match (filesystem.link_metadata(%[1]q)) { Ok(st) => { if (st.mtime != 200000000) { return 40; } }, Err(_) => { return 41; } }
+    match (filesystem.metadata(%[2]q)) { Ok(st) => { if (st.mtime != 1500000000) { return 42; } }, Err(_) => { return 43; } }
 `, p("link"), p("b.txt"))
 	}
 	src += fmt.Sprintf(`    // Bits 3 and 4 write the kernel's own clock reading (UTIME_NOW) into
     // the half they name; the value passed for that half is not read, and
     // an omit bit on the other half still holds it.
     match (filetime.set_with(%[1]q, 5, 5, 5, 5, 8 | 4)) { Ok(_) => {}, Err(_) => { return 46; } }
-    match (stat(%[1]q)) { Ok(st) => { if (st.atime <= 1750000000) { return 47; } if (st.mtime != 1500000000) { return 48; } }, Err(_) => { return 49; } }
+    match (filesystem.metadata(%[1]q)) { Ok(st) => { if (st.atime <= 1750000000) { return 47; } if (st.mtime != 1500000000) { return 48; } }, Err(_) => { return 49; } }
     match (filetime.set_with(%[1]q, 5, 5, 5, 5, 16 | 2)) { Ok(_) => {}, Err(_) => { return 50; } }
-    match (stat(%[1]q)) { Ok(st) => { if (st.mtime <= 1750000000) { return 51; } if (st.atime <= 1750000000) { return 52; } }, Err(_) => { return 53; } }
+    match (filesystem.metadata(%[1]q)) { Ok(st) => { if (st.mtime <= 1750000000) { return 51; } if (st.atime <= 1750000000) { return 52; } }, Err(_) => { return 53; } }
     return 0;
 }
 `, p("b.txt"))

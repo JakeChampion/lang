@@ -78,7 +78,7 @@ An absent file is a new world. Every other read failure remains an error.
 ```fern
 <<File operations>>=
 function text(path: string): Result[Option[string], string] {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(info) => {
       if info.size > 33554432 {
         return Err("World file exceeds its recovery limit.");
@@ -117,7 +117,7 @@ function atomic(path: string, directory: string, value: string): Result[(), stri
   let writer = open_writer(path + ".tmp").map_err((e: IoError): string => e.message())?;
   let written = writer.write(value);
   sync_close(writer, written)?;
-  rename(path + ".tmp", path).map_err((e: IoError): string => e.message())?;
+  filesystem.replace(path + ".tmp", path).map_err((e: IoError): string => e.message())?;
   sync_directory(directory)
 }
 

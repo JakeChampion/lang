@@ -1,0 +1,31 @@
+import "std/i32";
+
+function adder(n: i32): (i32) => i32 {
+  function add(x: i32): i32 {
+    x + n
+  }
+  add
+}
+
+function maybe_double(n: i32, cb: (i32) => Option[i32]): Option[i32] {
+  cb(n + n)
+}
+
+function maybe_plus2(n: i32, cb: (i32) => Option[i32]): Option[i32] {
+  cb(n + 2)
+}
+
+function chain(start: i32): Option[i32] {
+  maybe_double(start, (a: i32) => maybe_double(a, (b: i32) => maybe_double(b, (c: i32) => maybe_plus2(c, (d: i32) => Some(d)))))
+}
+
+function main(): i32 {
+  if let Some(n) = chain(1) {
+    print(f"triple-doubled then plus two: {n}");
+  } else {
+    print("triple-doubled then plus two: fail");
+  }
+  let add7 = adder(7);
+  print(f"adder factory: 7 + 35 = {add7(35)}");
+  0
+}

@@ -229,7 +229,7 @@ function wake(ctx: usize, radio: bool): tune.Awake {
 }
 
 function size(path: string): i64 {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(s) => {
       return s.size as i64;
     },

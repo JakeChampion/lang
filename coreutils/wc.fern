@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/result";
 import "std/string";
 import "std/array";
@@ -474,7 +475,7 @@ function job_stat(path: string): Result[FileStat, IoError] {
   if path == "-" {
     return stdin().stat();
   }
-  stat(path)
+  filesystem.metadata(path)
 }
 
 // wc reports read_error after the counts line of its file.

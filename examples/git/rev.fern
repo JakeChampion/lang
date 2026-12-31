@@ -10,6 +10,7 @@
 //   REV:PATH    the entry at a path below the tree
 //   :/TEXT      the latest commit with TEXT in its message, from each ref
 //   :N:PATH     the entry of the index file at the stage N
+import "std/filesystem";
 import "std/array";
 import "std/i32";
 import "std/option";
@@ -1036,7 +1037,7 @@ function relative_path(repo: refs.Repo, path: string): Option[Result[string, str
 
 // True if `path` exists from the top of the worktree, where git reads it.
 function exists(repo: refs.Repo, path: string): bool {
-  match stat(if repo.top.len() > 0 && !path.starts_with("/") { repo.top + "/" + path } else { path }) {
+  match filesystem.metadata(if repo.top.len() > 0 && !path.starts_with("/") { repo.top + "/" + path } else { path }) {
     Ok(_) => true,
     Err(_) => false,
   }
