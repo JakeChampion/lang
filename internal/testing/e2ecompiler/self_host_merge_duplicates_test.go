@@ -11,10 +11,11 @@ import (
 // into one in a block that dominates it. One in a sibling block and one that
 // reads a value with two definitions stay.
 func TestSelfHostMergeDuplicatesAcrossBlocks(t *testing.T) {
-	const src = `import "./ssa";
+	const src = `import "./drivers/liftedinst";
+import "./ssa";
 
-function inst(kind: i32, result: i32, args: i32[], imm: i32, op: string): ssa.SInst {
-  return ssa.lifted_inst(kind, result, args, imm, op);
+function inst(kind: ssa.InstKind, result: i32, args: i32[], imm: i32, op: string): ssa.SInst {
+  return liftedinst.inst(kind, result, args, imm, op);
 }
 
 // b0 computes v2 = v0 * v1, v3 = v0 == v1, v4 = v0 + v1 and v6 = v5 - v1,
@@ -24,27 +25,27 @@ function inst(kind: i32, result: i32, args: i32[], imm: i32, op: string): ssa.SI
 function graph(): ssa.SFunc {
   let blocks = [
     ssa.SBlock { id: 0, preds: [], insts: [
-      inst(ssa.PARAM, 0, [], 0, ""),
-      inst(ssa.PARAM, 1, [], 1, ""),
-      inst(ssa.BINARY, 2, [0, 1], 32, "mul"),
-      inst(ssa.BINARY, 3, [0, 1], 32, "eq"),
-      inst(ssa.BINARY, 4, [0, 1], 32, "add"),
-      inst(ssa.COPY, 5, [0], 0, ""),
-      inst(ssa.BINARY, 6, [5, 1], 32, "sub")
+      inst(ssa.ParamIns, 0, [], 0, ""),
+      inst(ssa.ParamIns, 1, [], 1, ""),
+      inst(ssa.BinaryIns, 2, [0, 1], 32, "mul"),
+      inst(ssa.BinaryIns, 3, [0, 1], 32, "eq"),
+      inst(ssa.BinaryIns, 4, [0, 1], 32, "add"),
+      inst(ssa.CopyIns, 5, [0], 0, ""),
+      inst(ssa.BinaryIns, 6, [5, 1], 32, "sub")
     ], term: ssa.t_brif(3, 1, 2) },
     ssa.SBlock { id: 1, preds: [0], insts: [
-      inst(ssa.BINARY, 7, [0, 1], 32, "mul"),
-      inst(ssa.BINARY, 8, [0, 1], 32, "eq"),
-      inst(ssa.BINARY, 9, [0, 1], 32, "add"),
-      inst(ssa.BINARY, 10, [7, 8], 32, "add"),
-      inst(ssa.BINARY, 11, [10, 9], 32, "add")
+      inst(ssa.BinaryIns, 7, [0, 1], 32, "mul"),
+      inst(ssa.BinaryIns, 8, [0, 1], 32, "eq"),
+      inst(ssa.BinaryIns, 9, [0, 1], 32, "add"),
+      inst(ssa.BinaryIns, 10, [7, 8], 32, "add"),
+      inst(ssa.BinaryIns, 11, [10, 9], 32, "add")
     ], term: ssa.t_ret(11) },
     ssa.SBlock { id: 2, preds: [0], insts: [
-      inst(ssa.COPY, 5, [1], 0, ""),
-      inst(ssa.BINARY, 12, [5, 1], 32, "sub"),
-      inst(ssa.BINARY, 13, [0, 1], 32, "add"),
-      inst(ssa.BINARY, 14, [12, 13], 32, "add"),
-      inst(ssa.BINARY, 15, [14, 6], 32, "add")
+      inst(ssa.CopyIns, 5, [1], 0, ""),
+      inst(ssa.BinaryIns, 12, [5, 1], 32, "sub"),
+      inst(ssa.BinaryIns, 13, [0, 1], 32, "add"),
+      inst(ssa.BinaryIns, 14, [12, 13], 32, "add"),
+      inst(ssa.BinaryIns, 15, [14, 6], 32, "add")
     ], term: ssa.t_ret(15) }
   ];
   return ssa.SFunc { name: "merge", nparams: 2, nvals: 16, blocks: blocks, entry: 0, takes_env: false };
@@ -88,7 +89,7 @@ function main(): i32 {
 }`
 	gcc, runner := x86_64Tooling(t)
 	dir := t.TempDir()
-	copySelfHostDriver(t, dir, "ssa.fern")
+	copySelfHostDriver(t, dir, "drivers/liftedinst.fern")
 	if err := os.WriteFile(filepath.Join(dir, "merge-duplicates.fern"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}

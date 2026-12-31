@@ -9,6 +9,7 @@ import "./astbuild";
 import "./util";
 import "core/map";
 import "std/string";
+import "std/option";
 
 function append_hex_escape(out: u8[], b: i32): u8[] {
   let a = out;
@@ -321,10 +322,12 @@ function print_params_with(params: ast.ParamDecl[], pats: string[], defaults: bo
 }
 
 function print_param_default(p: ast.ParamDecl, defaults: bool, depth: i32): string {
-  if !defaults || !p.has_default {
-    return "";
+  if defaults {
+    if let Some(value) = p.default_value {
+      return " = " + print_expr(value, depth);
+    }
   }
-  " = " + print_expr(p.default_value, depth)
+  ""
 }
 
 function drop_prelude(body: ast.Stmt[], n: i32): ast.Stmt[] {
@@ -370,7 +373,7 @@ function print_leading_c(e: ast.Expr, block_fits: bool, depth: i32, f: Fmt): (st
 function is_block_value(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(l) = c.callee {
-      return l.origin == ast.ORIGIN_BLOCK;
+      return l.origin == ast.BlockLambda;
     }
   }
   false
@@ -418,7 +421,7 @@ function print_block_expr(c: ast.ExprCall, depth: i32, f: Fmt): (string, Fmt) {
   }
   match c.callee {
     ast.ExprLambda(lm) => {
-      if lm.origin != ast.ORIGIN_BLOCK || lm.body.len() == 0 {
+      if lm.origin != ast.BlockLambda || lm.body.len() == 0 {
         return ("", f);
       }
       if let Some(inner) = unsafe_value_body(lm.body) {
@@ -447,7 +450,7 @@ function unsafe_value_body(body: ast.Stmt[]): Option[ast.Stmt[]] {
     return None;
   }
   if let ast.StmtIf(f) = body[0] {
-    if f.origin == "unsafe" && f.then_body.len() > 0 && is_value_return(f.then_body[f.then_body.len() - 1]) {
+    if f.origin == ast.UnsafeIf && f.then_body.len() > 0 && is_value_return(f.then_body[f.then_body.len() - 1]) {
       return Some(f.then_body);
     }
   }
@@ -534,11 +537,11 @@ function print_if_value_branch(body: ast.Stmt[], dead: bool, depth: i32, f: Fmt)
 }
 
 function print_if_value(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
-  if ifs.origin != ast.ORIGIN_IF_EXPR && ifs.origin != ast.ORIGIN_IF_DEAD_THEN && ifs.origin != ast.ORIGIN_IF_DEAD_ELSE && ifs.origin != ast.ORIGIN_IF_DEAD_BOTH {
+  if ifs.origin != ast.ValueIf && ifs.origin != ast.DeadThenIf && ifs.origin != ast.DeadElseIf && ifs.origin != ast.DeadBothIf {
     return ("", f);
   }
-  let then_dead = ifs.origin == ast.ORIGIN_IF_DEAD_THEN || ifs.origin == ast.ORIGIN_IF_DEAD_BOTH;
-  let else_dead = ifs.origin == ast.ORIGIN_IF_DEAD_ELSE || ifs.origin == ast.ORIGIN_IF_DEAD_BOTH;
+  let then_dead = ifs.origin == ast.DeadThenIf || ifs.origin == ast.DeadBothIf;
+  let else_dead = ifs.origin == ast.DeadElseIf || ifs.origin == ast.DeadBothIf;
   let (cond, g) = print_header_expr(ifs.cond, depth, f);
   let (tv, g1) = print_if_value_branch(ifs.then_body, then_dead, depth, g);
   let (ev, g2) = print_if_value_else(ifs, else_dead, depth, g1);
@@ -574,7 +577,7 @@ function print_expr_iife(c: ast.ExprCall, parent_prec: i32, depth: i32, f: Fmt):
       if lm.params.len() != 0 {
         return ("", f);
       }
-      if lm.origin == ast.ORIGIN_IF_EXPR && lm.body.len() == 1 {
+      if lm.origin == ast.IfLambda && lm.body.len() == 1 {
         if let ast.StmtIf(ifs) = lm.body[0] {
           if ifs.sugar.lits.len() == 0 {
             let (text, g) = print_if_value(ifs, depth, f);
@@ -738,7 +741,7 @@ function print_match_expr_arms(m: ast.StmtMatch, v: string, depth: i32, f: Fmt):
     return ("", f);
   }
   let sg = ast.MatchSugar { scrut: m.scrutinee, tup: [], strct: [], lits: [], arms: arms, line: m.line, col: m.col, origin: m.origin, else_chained: m.else_chained, arms_open: m.arms_open };
-  if m.origin == "if_let" {
+  if m.origin == ast.IfLetMatch {
     return print_sugared_match_expr(sg, v, depth, f);
   }
   print_value_match(sg, sugar_written_arms(sg), val, depth, f)
@@ -746,14 +749,14 @@ function print_match_expr_arms(m: ast.StmtMatch, v: string, depth: i32, f: Fmt):
 
 function print_sugared_match_expr(sg: ast.MatchSugar, v: string, depth: i32, f: Fmt): (string, Fmt) {
   let value_local = v;
-  if sg.arms.len() > 0 && sg.origin != "if_let" {
+  if sg.arms.len() > 0 && sg.origin != ast.IfLetMatch {
     value_local = "";
   }
   let arms = sugar_written_arms(sg);
   if arms.len() == 0 {
     return ("", f);
   }
-  if sg.origin == "if_let" && arms.len() >= 2 {
+  if sg.origin == ast.IfLetMatch && arms.len() >= 2 {
     return print_value_if_let(sg, arms, value_local, depth, f);
   }
   print_value_match(sg, arms, value_local, depth, f)
@@ -861,8 +864,8 @@ function print_value_arm_lines(arms: WrittenArm[], v: string, depth: i32, f: Fmt
 function print_value_arm(a: WrittenArm, v: string, depth: i32, f: Fmt): (string, Fmt) {
   let out = a.head;
   let g = f;
-  if a.has_guard {
-    let (gv, g1) = print_expr_c(a.guard, prec_lowest(), depth, g);
+  if let Some(guard) = a.guard {
+    let (gv, g1) = print_expr_c(guard, prec_lowest(), depth, g);
     out = out + " when " + gv;
     g = g1;
   }
@@ -1073,7 +1076,7 @@ function value_let_else(e: ast.Expr): ValueLetElse {
   let ast.ExprLambda(lm) = c.callee else {
     return none;
   };
-  if c.args.len() != 0 || lm.params.len() != 0 || lm.origin != ast.ORIGIN_IF_EXPR || lm.body.len() != 3 {
+  if c.args.len() != 0 || lm.params.len() != 0 || lm.origin != ast.IfLambda || lm.body.len() != 3 {
     return none;
   }
   let v = value_local_name(lm.body[0], lm.body[2]);
@@ -1081,7 +1084,7 @@ function value_let_else(e: ast.Expr): ValueLetElse {
     return none;
   }
   if let ast.StmtMatch(m) = lm.body[1] {
-    if m.origin != "let_else" || m.arms.len() < 2 {
+    if m.origin != ast.LetElseMatch || m.arms.len() < 2 {
       return none;
     }
     if m.sugar.len() > 0 {
@@ -1093,7 +1096,7 @@ function value_let_else(e: ast.Expr): ValueLetElse {
     return none;
   };
   let sg = f.sugar;
-  if sg.origin != "let_else" || sugar_written_arms(sg).len() < 2 {
+  if sg.origin != ast.LetElseMatch || sugar_written_arms(sg).len() < 2 {
     return none;
   }
   let rest = sugar_written_arms(sg)[0].body;
@@ -1305,8 +1308,8 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
     ast.ExprStructLit(sl) => {
       let vals: ast.Expr[] = [];
       let prefixes: string[] = [];
-      if sl.has_base {
-        vals = vals.append(sl.base);
+      if let Some(base) = sl.base {
+        vals = vals.append(base);
         prefixes = prefixes.append("...");
       }
       let i = 0;
@@ -1700,8 +1703,8 @@ function last_line(e: ast.Expr, spans: blockspans.BlockSpans): i32 {
     },
     ast.ExprStructLit(st) => {
       let vals: ast.Expr[] = [];
-      if st.has_base {
-        vals = vals.append(st.base);
+      if let Some(base) = st.base {
+        vals = vals.append(base);
       }
       for v in st.field_values {
         vals = vals.append(v);
@@ -1790,7 +1793,7 @@ function drain_all(f: Fmt, depth: i32, wrote: bool): (string, Fmt) {
 
 function nested_block_owns_trailing(st: ast.Stmt, line: i32, f: Fmt): bool {
   if let ast.StmtIf(block) = st {
-    if (block.origin == "block" || block.origin == "unsafe") && block.then_body.len() > 0
+    if (block.origin == ast.BlockIf || block.origin == ast.UnsafeIf) && block.then_body.len() > 0
       && block.line == line && f.si < f.spans.opens.len() {
       return f.spans.opens[f.si] == line && f.spans.closes[f.si] > line;
     }
@@ -1917,16 +1920,16 @@ function print_pattern(pat: ast.Pattern): string {
   print_pattern_ctx(pat, false)
 }
 
+function print_range_end(end: ast.RangeEnd): string {
+  (if end.inclusive { "..=" } else { ".." }) + print_lit(end.hi)
+}
+
 function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
   match pat {
     ast.PatLiteral(literal) => {
       let out = print_lit(literal.lit);
-      if literal.has_range {
-        let dots = "..";
-        if literal.range_inclusive {
-          dots = "..=";
-        }
-        out = out + dots + print_lit(literal.range_hi);
+      if let Some(end) = literal.range {
+        out += print_range_end(end);
       }
       if literal.at_binding.len() > 0 {
         out = literal.at_binding + " @ " + out;
@@ -1958,8 +1961,8 @@ function print_pattern_ctx(pat: ast.Pattern, always_parens: bool): string {
         }
         return np + ")";
       }
-      if pv.tup_kinds.len() > 0 {
-        let tuple = print_tuple_elems(pv.tup_kinds, pv.tup_binds, pv.tup_lits, pv.tup_pats);
+      if pv.elems.len() > 0 {
+        let tuple = print_tuple_elems(pv.elems);
         return if pv.type_name.len() == 0 { tuple } else { head + "(" + tuple + ")" };
       }
       if pv.binding.len() == 0 {
@@ -2048,14 +2051,14 @@ function range_slot_for(cond: ast.Expr, binder: string): string {
 }
 
 function payload_slot(pv: ast.PatVariant, binder: string): string {
-  if !pv.has_lit_cond {
+  let Some(tests) = pv.lit_cond else {
     return binder;
-  }
-  let rng = range_slot_for(pv.lit_cond, binder);
+  };
+  let rng = range_slot_for(tests, binder);
   if rng.len() > 0 {
     return rng;
   }
-  let lit = lit_cond_for(pv.lit_cond, binder);
+  let lit = lit_cond_for(tests, binder);
   if expr_is_missing(lit) {
     return binder;
   }
@@ -2088,30 +2091,23 @@ function lit_cond_for(cond: ast.Expr, binder: string): ast.Expr {
   astbuild.e_unknown("")
 }
 
-function print_tuple_elem(kind: i32, bind: string, lit: ast.Expr, pat: ast.Pattern): string {
-  if kind == 1 {
-    return "_";
+function print_tuple_elem(elem: ast.PatElem): string {
+  match elem {
+    ast.NameElem(name) => name,
+    ast.DiscardElem => "_",
+    ast.LiteralElem(lit) => print_lit(lit),
+    ast.PatternElem(pat) => print_pattern_ctx(pat, true),
+    ast.TupleElem(inner) => print_tuple_elems(inner),
   }
-  if kind == 2 {
-    return print_lit(lit);
-  }
-  if kind == 3 {
-    return print_pattern_ctx(pat, true);
-  }
-  if kind == 4 {
-    let (nk, nb, nl, np) = parser.pv_tup(pat);
-    return print_tuple_elems(nk, nb, nl, np);
-  }
-  bind
 }
 
-function print_tuple_elems(kinds: i32[], binds: string[], lits: ast.Expr[], pats: ast.Pattern[]): string {
+function print_tuple_elems(elems: ast.PatElem[]): string {
   let out = "(";
-  for i in 0..kinds.len() {
+  for i in 0..elems.len() {
     if i > 0 {
       out += ", ";
     }
-    out += print_tuple_elem(kinds[i], binds[i], lits[i], pats[i]);
+    out += print_tuple_elem(elems[i]);
   }
   out + ")"
 }
@@ -2123,7 +2119,7 @@ function print_tup_arm(a: ast.TupArm): string {
     }
     return "_";
   }
-  let pat = print_tuple_elems(a.elem_kinds, a.binds, a.lits, a.elem_pats);
+  let pat = print_tuple_elems(a.elems);
   if a.at_binding.len() > 0 {
     return a.at_binding + " @ " + pat;
   }
@@ -2159,7 +2155,7 @@ function rest_suffix(rest_written: bool, n: i32): string {
   ".."
 }
 
-struct WrittenArm { head: string, body: ast.Stmt[], guard: ast.Expr, has_guard: bool, line: i32 }
+struct WrittenArm { head: string, body: ast.Stmt[], guard: Option[ast.Expr], line: i32 }
 
 function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
   let out: WrittenArm[] = [];
@@ -2172,7 +2168,7 @@ function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
         i += 1;
         ahead = ahead + " | " + print_pattern(sg.arms[i].pattern);
       }
-      out = out.append(WrittenArm { head: ahead, body: a.body, guard: a.guard, has_guard: a.has_guard, line: a.line });
+      out = out.append(WrittenArm { head: ahead, body: a.body, guard: a.guard, line: a.line });
       i += 1;
     }
     return out;
@@ -2181,15 +2177,13 @@ function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
   while i < n {
     let head = "";
     let body: ast.Stmt[] = [];
-    let guard = astbuild.e_bool(true);
-    let has_guard = false;
+    let guard: Option[ast.Expr] = None;
     let line = 0;
     if sg.tup.len() > 0 {
       head = print_tup_arm(sg.tup[i]);
       body = sg.tup[i].body;
       line = sg.tup[i].line;
       guard = sg.tup[i].guard;
-      has_guard = sg.tup[i].has_guard;
       while i + 1 < n && sg.tup[i + 1].alt_cont {
         i += 1;
         head = head + " | " + print_tup_arm(sg.tup[i]);
@@ -2199,13 +2193,12 @@ function sugar_written_arms(sg: ast.MatchSugar): WrittenArm[] {
       body = sg.lits[i].body;
       line = sg.lits[i].line;
       guard = sg.lits[i].guard;
-      has_guard = sg.lits[i].has_guard;
       while i + 1 < n && sg.lits[i + 1].alt_cont {
         i += 1;
         head = head + " | " + print_lit_pat(sg.lits[i]);
       }
     }
-    out = out.append(WrittenArm { head: head, body: body, guard: guard, has_guard: has_guard, line: line });
+    out = out.append(WrittenArm { head: head, body: body, guard: guard, line: line });
     i += 1;
   }
   out
@@ -2244,8 +2237,8 @@ function print_sugared_match(sg: ast.MatchSugar, depth: i32, f: Fmt): (string, F
     let (lead, gl) = arm_leading(g, arms[i].line, depth + 1);
     g = gl;
     out = out + lead + indent_str(depth + 1) + arms[i].head;
-    if arms[i].has_guard {
-      let (guard, gg) = print_expr_c(arms[i].guard, prec_lowest(), depth, g);
+    if let Some(written) = arms[i].guard {
+      let (guard, gg) = print_expr_c(written, prec_lowest(), depth, g);
       out = out + " when " + guard;
       g = gg;
     }
@@ -2319,12 +2312,8 @@ function print_lit_pat(a: ast.LitArm): string {
   if a.at_binding.len() > 0 {
     return a.at_binding + " @ " + print_lit_pat(ast.LitArm { ...a, at_binding: "" });
   }
-  if a.has_range {
-    let dots = "..";
-    if a.range_inclusive {
-      dots = "..=";
-    }
-    return print_lit(a.lit) + dots + print_lit(a.range_hi);
+  if let Some(end) = a.range {
+    return print_lit(a.lit) + print_range_end(end);
   }
   print_lit(a.lit)
 }
@@ -2354,8 +2343,8 @@ function print_match(m: ast.StmtMatch, depth: i32, f: Fmt): (string, Fmt) {
     let (lead, gl) = arm_leading(g, guarded.line, depth + 1);
     g = gl;
     out = out + lead + indent_str(depth + 1) + head;
-    if guarded.has_guard {
-      let (guard, gg) = print_expr_c(guarded.guard, prec_lowest(), depth, g);
+    if let Some(written) = guarded.guard {
+      let (guard, gg) = print_expr_c(written, prec_lowest(), depth, g);
       out = out + " when " + guard;
       g = gg;
     }
@@ -2486,7 +2475,7 @@ function print_assert(ifs: ast.StmtIf, depth: i32, f: Fmt): (string, Fmt) {
 // contract clause on its own line, and the body after the clauses.
 function print_clauses(body: ast.Stmt[], depth: i32, f: Fmt): (string, ast.Stmt[], Fmt) {
   let out = "";
-  while body.len() > 0 && contracts.clause_origin(body[0]).len() > 0 {
+  while body.len() > 0 && contracts.is_clause(body[0]) {
     let (clause, next) = print_clause(body[0], f);
     out += "\n" + indent_str(depth + 1) + clause;
     f = next;
@@ -2512,7 +2501,7 @@ function print_clause(st: ast.Stmt, f: Fmt): (string, Fmt) {
     return ("", f);
   };
   let (text, g) = print_assert(ifs, 0, f);
-  (ifs.origin + " " + slice_unchecked(text, 7, text.len() - 2).to_owned(), g)
+  ((if ifs.origin == ast.RequiresIf { "requires" } else { "ensures" }) + " " + slice_unchecked(text, 7, text.len() - 2).to_owned(), g)
 }
 
 function print_todo(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt) {
@@ -2599,7 +2588,7 @@ function assign_parts(st: ast.Stmt): Option[AssignParts] {
 function is_block_stmt(st: ast.Stmt): bool {
   match st {
     ast.StmtIf(ifs) => {
-      return ifs.origin == "block";
+      return ifs.origin == ast.BlockIf;
     },
     _ => {
       return false;
@@ -2908,22 +2897,22 @@ function print_stmt_body(st: ast.Stmt, tail: bool, depth: i32, f: Fmt): (string,
     },
     ast.StmtIf(ifs) => {
       if ifs.sugar.tup.len() > 0 || ifs.sugar.lits.len() > 0 || ifs.sugar.arms.len() > 0 {
-        if ifs.sugar.origin == "if_let" {
+        if ifs.sugar.origin == ast.IfLetMatch {
           return print_sugared_if_let(ifs.sugar, depth, f);
         }
-        if ifs.sugar.origin == "let_else" {
+        if ifs.sugar.origin == ast.LetElseMatch {
           return print_sugared_let_else(ifs.sugar, tail, depth, f);
         }
         return print_sugared_match(ifs.sugar, depth, f);
       }
-      if ifs.origin == "block" {
+      if ifs.origin == ast.BlockIf {
         return print_block(ifs.then_body, depth, f);
       }
-      if ifs.origin == "unsafe" {
+      if ifs.origin == ast.UnsafeIf {
         let (unsafe_body, unsafe_fmt) = print_block(ifs.then_body, depth, f);
         return ("unsafe " + unsafe_body, unsafe_fmt);
       }
-      if ifs.origin == "chain_assign" {
+      if ifs.origin == ast.ChainAssignIf {
         match print_chain_assign(ifs.then_body, depth, f) {
           Some(chain) => {
             return chain;
@@ -2933,10 +2922,10 @@ function print_stmt_body(st: ast.Stmt, tail: bool, depth: i32, f: Fmt): (string,
           }
         }
       }
-      if ifs.origin == ast.ORIGIN_ASSERT {
+      if ifs.origin == ast.AssertIf {
         return print_assert(ifs, depth, f);
       }
-      if ifs.origin == ast.ORIGIN_TODO {
+      if ifs.origin == ast.TodoIf {
         return print_todo(ifs.then_body, depth, f);
       }
       return print_if_chain(ifs, depth, f);
@@ -2954,10 +2943,10 @@ function print_stmt_body(st: ast.Stmt, tail: bool, depth: i32, f: Fmt): (string,
       return print_assign(ident_assign(a), depth, f);
     },
     ast.StmtMatch(m) => {
-      if m.origin == "let_else" && m.arms.len() >= 2 {
+      if m.origin == ast.LetElseMatch && m.arms.len() >= 2 {
         return print_let_else(m, tail, depth, f);
       }
-      if m.origin == "if_let" && m.arms.len() >= 2 {
+      if m.origin == ast.IfLetMatch && m.arms.len() >= 2 {
         return print_if_let(m, depth, f);
       }
       return print_match(m, depth, f);

@@ -1,6 +1,8 @@
+import "./ssaholding" as holding;
+import "./ssainstruction" as instruction;
 import "./ssacapacityisa" as isa;
 
-struct Half { kind: i32, id: i32, part: i32, number: i64 }
+struct Half { kind: holding.Holding, id: i32, part: i32, number: i64 }
 
 struct Word { low: Half, high: Half }
 
@@ -8,16 +10,16 @@ struct Flags { zero: i32, carry: i32, sign: i32, overflow: i32 }
 
 struct State { regs: Word[], cells: Half[], flags: Flags, ok: bool, zeros: i32, links: i32, slots: i32 }
 
-function token(kind: i32, id: i32, part: i32): Half {
+function token(kind: holding.Holding, id: i32, part: i32): Half {
   Half { kind: kind, id: id, part: part, number: 0 as i64 }
 }
 
-function identity(kind: i32, id: i32): Word {
+function identity(kind: holding.Holding, id: i32): Word {
   Word { low: token(kind, id, 0), high: token(kind, id, 1) }
 }
 
 function limb(n: i64): Half {
-  Half { kind: if n >= 0 && n <= 4294967295 as i64 { 1 } else { 0 }, id: 0, part: 0, number: n }
+  Half { kind: if n >= 0 && n <= 4294967295 as i64 { holding.NumberWord } else { holding.UnknownWord }, id: 0, part: 0, number: n }
 }
 
 function immediate(n: i32): Word {
@@ -32,7 +34,7 @@ function same_word(a: Word, b: Word): bool {
   same_half(a.low, b.low) && same_half(a.high, b.high)
 }
 
-function pointer(w: Word, kind: i32): bool {
+function pointer(w: Word, kind: holding.Holding): bool {
   w.low.kind == kind && same_word(w, identity(kind, w.low.id))
 }
 
@@ -47,18 +49,18 @@ function narrowed(w: Word, width: i32): Word {
 function initial(register_entry: bool): State {
   let regs: Word[] = [];
   for i in 0..16 {
-    regs = regs.append(if i == 4 { identity(3, 0) } else { identity(2, i) });
+    regs = regs.append(if i == 4 { identity(holding.StackWord, 0) } else { identity(holding.EntryRegisterWord, i) });
   }
   if register_entry {
-    regs = regs.with(0, identity(6, 0));
+    regs = regs.with(0, identity(holding.ObjectWord, 0));
   }
-  let argument = if register_entry { identity(5, 4) } else { identity(6, 0) };
-  let cells = [limb(1 as i64), limb(1112494674 as i64), token(4, 0, 0), token(4, 0, 1), argument.low, argument.high, token(8, 0, 0), token(8, 0, 1)];
+  let argument = if register_entry { identity(holding.EntryMemoryWord, 4) } else { identity(holding.ObjectWord, 0) };
+  let cells = [limb(1 as i64), limb(1112494674 as i64), token(holding.ReturnWord, 0, 0), token(holding.ReturnWord, 0, 1), argument.low, argument.high, token(holding.ListHeadWord, 0, 0), token(holding.ListHeadWord, 0, 1)];
   State { regs: regs, cells: cells, flags: unknown_flags(), ok: true, zeros: 0, links: 0, slots: 0 }
 }
 
 function write(s: State, reg: i32, w: Word): State {
-  State { ...s, regs: s.regs.with(reg, w), ok: s.ok && w.low.kind != 0 && w.high.kind != 0 }
+  State { ...s, regs: s.regs.with(reg, w), ok: s.ok && w.low.kind != holding.UnknownWord && w.high.kind != holding.UnknownWord }
 }
 
 function extent(at: i64, low: i32, high: i32, width: i32): bool {
@@ -67,13 +69,13 @@ function extent(at: i64, low: i32, high: i32, width: i32): bool {
 
 function simple_address(w: Word, offset: i32, width: i32): i32 {
   let at = w.low.id as i64 + offset as i64;
-  if pointer(w, 3) && extent(at, 0, 16, width) {
+  if pointer(w, holding.StackWord) && extent(at, 0, 16, width) {
     return 2 + at as i32 / 4;
   }
-  if pointer(w, 6) && extent(at, -8, 0, width) {
+  if pointer(w, holding.ObjectWord) && extent(at, -8, 0, width) {
     return (at as i32 + 8) / 4;
   }
-  if pointer(w, 7) && extent(at, 24, 32, width) {
+  if pointer(w, holding.FreeListWord) && extent(at, 24, 32, width) {
     return 6 + (at as i32 - 24) / 4;
   }
   -1
@@ -86,7 +88,7 @@ function address(s: State, op: isa.Op): i32 {
   if op.index < 0 {
     return simple_address(s.regs[op.base], op.offset, op.width);
   }
-  if !same_word(s.regs[op.base], identity(7, 0)) || op.scale != 8 || !same_word(s.regs[op.index], immediate(3)) || !extent(op.offset as i64, 0, 8, op.width) {
+  if !same_word(s.regs[op.base], identity(holding.FreeListWord, 0)) || op.scale != 8 || !same_word(s.regs[op.index], immediate(3)) || !extent(op.offset as i64, 0, 8, op.width) {
     return -1;
   }
   6 + op.offset / 4
@@ -94,7 +96,7 @@ function address(s: State, op: isa.Op): i32 {
 
 function read(s: State, at: i32, width: i32): Word {
   if at < 0 {
-    return identity(0, 0);
+    return identity(holding.UnknownWord, 0);
   }
   Word { low: s.cells[at], high: if width == 64 { s.cells[at + 1] } else { limb(0 as i64) } }
 }
@@ -111,7 +113,7 @@ function store(s: State, at: i32, width: i32, w: Word): State {
   if at == 0 {
     return header_store(s, width, w);
   }
-  if at == 6 && width == 64 && s.slots == 0 && same_word(w, identity(6, -8)) {
+  if at == 6 && width == 64 && s.slots == 0 && same_word(w, identity(holding.ObjectWord, -8)) {
     return put(State { ...s, slots: 1 }, at, width, w);
   }
   State { ...s, ok: false }
@@ -124,7 +126,7 @@ function header_store(s: State, width: i32, w: Word): State {
   if width == 32 && s.zeros == 0 && same_half(w.low, limb(0 as i64)) {
     return put(State { ...s, zeros: 1 }, 0, width, w);
   }
-  if width == 64 && s.zeros == 1 && same_word(w, identity(8, 0)) {
+  if width == 64 && s.zeros == 1 && same_word(w, identity(holding.ListHeadWord, 0)) {
     return put(State { ...s, links: 1 }, 0, width, w);
   }
   State { ...s, ok: false }
@@ -132,10 +134,10 @@ function header_store(s: State, width: i32, w: Word): State {
 
 function movement(s: State, op: isa.Op): State {
   match op.kind {
-    2 => write(s, op.destination, narrowed(s.regs[op.source], op.width)),
-    3 => write(s, op.destination, read(s, address(s, op), op.width)),
-    4 => store(s, address(s, op), op.width, s.regs[op.source]),
-    5 => write(s, op.destination, narrowed(immediate(op.immediate), op.width)),
+    instruction.MoveIns => write(s, op.destination, narrowed(s.regs[op.source], op.width)),
+    instruction.LoadIns => write(s, op.destination, read(s, address(s, op), op.width)),
+    instruction.StoreIns => store(s, address(s, op), op.width, s.regs[op.source]),
+    instruction.MoveImmediateIns => write(s, op.destination, narrowed(immediate(op.immediate), op.width)),
     _ => State { ...s, ok: false },
   }
 }
@@ -146,11 +148,11 @@ function lea(s: State, op: isa.Op): State {
   }
   let w = s.regs[op.base];
   let at = w.low.id as i64 + op.offset as i64;
-  if pointer(w, 6) && at >= -(8 as i64) && at <= 0 as i64 {
-    return write(s, op.destination, identity(6, at as i32));
+  if pointer(w, holding.ObjectWord) && at >= -(8 as i64) && at <= 0 as i64 {
+    return write(s, op.destination, identity(holding.ObjectWord, at as i32));
   }
-  if pointer(w, 3) && at >= 0 as i64 && at <= 8 as i64 {
-    return write(s, op.destination, identity(3, at as i32));
+  if pointer(w, holding.StackWord) && at >= 0 as i64 && at <= 8 as i64 {
+    return write(s, op.destination, identity(holding.StackWord, at as i32));
   }
   State { ...s, ok: false }
 }
@@ -160,7 +162,7 @@ function bit(b: bool): i32 {
 }
 
 function numeric(w: Word): bool {
-  w.low.kind == 1 && w.high.kind == 1
+  w.low.kind == holding.NumberWord && w.high.kind == holding.NumberWord
 }
 
 function compare(a: Word, b: Word, width: i32): Flags {
@@ -183,7 +185,7 @@ function compare(a: Word, b: Word, width: i32): Flags {
 
 function comparison(s: State, op: isa.Op): State {
   let w = s.regs[op.source];
-  if op.width == 64 && same_word(w, identity(6, 0)) && op.immediate == 65536 {
+  if op.width == 64 && same_word(w, identity(holding.ObjectWord, 0)) && op.immediate == 65536 {
     return State { ...s, flags: Flags { zero: -1, carry: 0, sign: -1, overflow: -1 } };
   }
   State { ...s, flags: compare(w, immediate(op.immediate), op.width) }
@@ -200,7 +202,7 @@ function test(s: State, op: isa.Op): State {
 
 function byte_test(s: State, op: isa.Op): State {
   let w = s.regs[op.source];
-  if !pointer(w, 6) || op.immediate > 7 {
+  if !pointer(w, holding.ObjectWord) || op.immediate > 7 {
     return State { ...s, flags: unknown_flags() };
   }
   let low = (w.low.id % 8 + 8) % 8;
@@ -208,35 +210,35 @@ function byte_test(s: State, op: isa.Op): State {
 }
 
 function extended(s: State, op: isa.Op): State {
-  if op.kind == 19 && op.symbol == "__fern_freelist" && op.width == 64 {
-    return write(s, op.destination, identity(7, 0));
+  if op.kind == instruction.SymbolAddressIns && op.symbol == "__fern_freelist" && op.width == 64 {
+    return write(s, op.destination, identity(holding.FreeListWord, 0));
   }
-  if op.kind == 22 {
+  if op.kind == instruction.StoreImmediateIns {
     return store(s, address(s, op), op.width, immediate(op.immediate));
   }
-  if op.kind == 23 || op.kind == 27 {
+  if op.kind == instruction.Test32Ins || op.kind == instruction.Test64Ins {
     return test(s, op);
   }
-  if op.kind == 26 {
+  if op.kind == instruction.Test8Ins {
     return byte_test(s, op);
   }
-  if op.kind == 28 {
+  if op.kind == instruction.CompareIns {
     return State { ...s, flags: compare(s.regs[op.destination], s.regs[op.source], op.width) };
   }
   State { ...s, ok: false }
 }
 
 function step(s: State, op: isa.Op): State {
-  if op.kind == 1 {
+  if op.kind == instruction.LabelIns {
     return s;
   }
-  if op.kind >= 2 && op.kind <= 5 {
+  if op.kind == instruction.MoveIns || op.kind == instruction.LoadIns || op.kind == instruction.StoreIns || op.kind == instruction.MoveImmediateIns {
     return movement(s, op);
   }
-  if op.kind == 15 {
+  if op.kind == instruction.LeaIns {
     return lea(s, op);
   }
-  if op.kind == 16 {
+  if op.kind == instruction.CompareImmediateIns {
     return comparison(s, op);
   }
   extended(s, op)
@@ -318,13 +320,13 @@ function branch(f: Flags, name: string): i32 {
 
 function expected_register(reg: i32): Word {
   match reg {
-    0 => identity(6, 0),
+    0 => identity(holding.ObjectWord, 0),
     1 => immediate(1),
-    2 => identity(6, -8),
-    4 => identity(3, 0),
-    6 => identity(8, 0),
-    8 => identity(7, 0),
-    _ => identity(2, reg),
+    2 => identity(holding.ObjectWord, -8),
+    4 => identity(holding.StackWord, 0),
+    6 => identity(holding.ListHeadWord, 0),
+    8 => identity(holding.FreeListWord, 0),
+    _ => identity(holding.EntryRegisterWord, reg),
   }
 }
 
@@ -339,7 +341,7 @@ function finished(s: State, register_entry: bool): bool {
     }
     i += 1;
   }
-  let expected = put(put(initial(register_entry), 0, 64, identity(8, 0)), 6, 64, identity(6, -8));
+  let expected = put(put(initial(register_entry), 0, 64, identity(holding.ListHeadWord, 0)), 6, 64, identity(holding.ObjectWord, -8));
   for i in 0..8 {
     if !same_half(s.cells[i], expected.cells[i]) {
       return false;
@@ -357,7 +359,7 @@ function unguarded(s: State, original: State): State {
   let i = 0;
   while i < regs.len() {
     if !same_word(regs[i], original.regs[i]) {
-      if i == 0 || same_word(expected_register(i), identity(2, i)) {
+      if i == 0 || same_word(expected_register(i), identity(holding.EntryRegisterWord, i)) {
         return State { ...s, ok: false };
       }
       regs = regs.with(i, original.regs[i]);
@@ -389,10 +391,10 @@ function path(p: isa.ArrayProgram, register_entry: bool): bool {
       s = unguarded(s, original);
     }
     let op = p.ops[pc];
-    if op.kind == 18 {
+    if op.kind == instruction.RetIns {
       return s.ok && (!register_entry || visited[p.unguarded_entry]) && finished(s, register_entry);
     }
-    if op.kind == 17 {
+    if op.kind == instruction.BranchIns {
       let taken = branch(s.flags, op.condition);
       if taken < 0 {
         return false;

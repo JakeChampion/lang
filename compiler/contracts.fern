@@ -12,14 +12,19 @@ const BODY_SUFFIX: string = "$body";
 // The name of the result in an ensures clause.
 const RESULT: string = "result";
 
-// clause_origin is the origin of st when st is a contract clause, or "".
-pub function clause_origin(st: ast.Stmt): string {
+// is_clause is true when st is a contract clause.
+pub function is_clause(st: ast.Stmt): bool {
   if let ast.StmtIf(f) = st {
-    if f.origin == ast.ORIGIN_REQUIRES || f.origin == ast.ORIGIN_ENSURES {
-      return f.origin;
-    }
+    return f.origin == ast.RequiresIf || f.origin == ast.EnsuresIf;
   }
-  ""
+  false
+}
+
+function is_requires(st: ast.Stmt): bool {
+  if let ast.StmtIf(f) = st {
+    return f.origin == ast.RequiresIf;
+  }
+  false
 }
 
 // lower_contracts makes a check of each clause. A function with an ensures
@@ -38,8 +43,8 @@ pub function lower_contracts(funcs: ast.FuncDecl[]): ast.FuncDecl[] {
     let after = fd.body.drop(first);
     let requires: ast.Stmt[] = [];
     let ensures: ast.Stmt[] = [];
-    while after.len() > 0 && clause_origin(after[0]).len() > 0 {
-      if clause_origin(after[0]) == ast.ORIGIN_REQUIRES {
+    while after.len() > 0 && is_clause(after[0]) {
+      if is_requires(after[0]) {
         requires = requires.append(as_check(after[0]));
       } else {
         ensures = ensures.append(as_check(after[0]));
@@ -65,7 +70,7 @@ pub function lower_contracts(funcs: ast.FuncDecl[]): ast.FuncDecl[] {
 // the parameters come before it.
 pub function clause_at(body: ast.Stmt[]): i32 {
   for i in 0..body.len() {
-    if clause_origin(body[i]).len() > 0 {
+    if is_clause(body[i]) {
       return i;
     }
     if let ast.StmtVar(_) = body[i] {
@@ -100,7 +105,7 @@ function refused(fd: ast.FuncDecl): ast.Stmt {
 
 function as_check(st: ast.Stmt): ast.Stmt {
   if let ast.StmtIf(f) = st {
-    return ast.StmtIf(ast.StmtIf { ...f, origin: ast.ORIGIN_ASSERT });
+    return ast.StmtIf(ast.StmtIf { ...f, origin: ast.AssertIf });
   }
   st
 }

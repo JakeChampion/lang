@@ -6,6 +6,7 @@ import "./semtypes";
 import "./sourcepos";
 import "./typeinfo";
 import "./util";
+import "./ir";
 
 // An array of a flat record keeps the fields of each element in its own
 // buffer, `k` slots for each element (docs/RC-DESIGN.md §2). A flat record has
@@ -138,31 +139,31 @@ function direct(s: Scan, t: typeinfo.Type): Option[i32] {
 }
 
 function array_read(ins: ssa.SInst): bool {
-  ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 && ins.str == ""
+  ins.kind_tag == ssa.ArrayGetSem && ins.args.len() == 2 && ins.str == ""
     && (ins.imm == 0 || ins.imm == 1 || ins.imm == ssasem.below_proven())
 }
 
 function allowed_use(ins: ssa.SInst, pos: i32, calls: util.NameIndex): bool {
   let k = ins.kind_tag;
-  if k == ssa.PHI || k == ssa.COPY || k == ssasem.tuple_new() || k == ssasem.arr_concat() && pos < 2 {
+  if k == ssa.PhiIns || k == ssa.CopyIns || k == ssa.TupleNewSem || k == ssa.ArrConcatSem && pos < 2 {
     return true;
   }
-  if k == ssasem.call() {
+  if k == ssa.CallSem {
     return calls.has(ins.str) || ssasem.is_unique_check(ins.str);
   }
   if pos != 0 {
     return false;
   }
-  array_read(ins) || k == ssasem.length() || k == ssasem.with() || k == ssasem.append() || k == ssasem.arr_slice() || k == ssasem.arr_swap()
+  array_read(ins) || k == ssa.LengthSem || k == ssa.WithSem || k == ssa.AppendSem || k == ssa.ArrSliceSem || k == ssa.ArrSwapSem
 }
 
 function allowed_result(ins: ssa.SInst, calls: util.NameIndex): bool {
   let k = ins.kind_tag;
-  if k == ssasem.call() {
+  if k == ssa.CallSem {
     return calls.has(ins.str) || ssasem.is_unique_check(ins.str);
   }
-  k == ssa.PHI || k == ssa.COPY || k == ssa.PARAM || k == ssasem.tuple_get() || k == ssasem.array_new() || k == ssasem.array_reserve()
-    || k == ssasem.append() || k == ssasem.with() || k == ssasem.arr_slice() || k == ssasem.arr_concat() || k == ssasem.arr_swap()
+  k == ssa.PhiIns || k == ssa.CopyIns || k == ssa.ParamIns || k == ssa.TupleGetSem || k == ssa.ArrayNewSem || k == ssa.ArrayReserveSem
+    || k == ssa.AppendSem || k == ssa.WithSem || k == ssa.ArrSliceSem || k == ssa.ArrConcatSem || k == ssa.ArrSwapSem
 }
 
 // `read` has the starts of the tables that an earlier function gave to the scan.
@@ -338,8 +339,8 @@ function renamed(p: Plan, name: string, t: typeinfo.Type): string {
 // `at` is the value that the last step gave.
 struct Body { values: typeinfo.Type[], insts: ssa.SInst[], at: i32 }
 
-function put(own b: Body, kind: i32, result: i32, args: i32[], imm: i32, str: string): Body {
-  keep(b, ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false })
+function put(own b: Body, kind: ssa.InstKind, result: i32, args: i32[], imm: i32, str: string): Body {
+  keep(b, ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false })
 }
 
 function keep(own b: Body, ins: ssa.SInst): Body {
@@ -347,7 +348,7 @@ function keep(own b: Body, ins: ssa.SInst): Body {
 }
 
 // The result of the new instruction is the next value.
-function def(own b: Body, kind: i32, args: i32[], imm: i32, str: string, t: typeinfo.Type): Body {
+function def(own b: Body, kind: ssa.InstKind, args: i32[], imm: i32, str: string, t: typeinfo.Type): Body {
   let id = b.values.len();
   b = Body { ...b, values: b.values.append(t) };
   put(b, kind, id, args, imm, str)
@@ -364,7 +365,7 @@ function given(own b: Body, v: i32): Body {
 }
 
 function constant(own b: Body, n: i32): Body {
-  def(b, ssa.CONST_INT, [], n, "", typeinfo.t_i32())
+  def(b, ssa.ConstIntIns, [], n, "", typeinfo.t_i32())
 }
 
 function binary(own b: Body, op: ast.Operator, x: i32, n: i32): Body {
@@ -443,13 +444,13 @@ function converted(own b: Body, v: i32, from: typeinfo.Type, to: typeinfo.Type):
   if semtypes.equal(from, to) {
     return given(b, v);
   }
-  def(b, ssasem.cast(), [v], 0, "", to)
+  def(b, ssa.CastSem, [v], 0, "", to)
 }
 
 function slot_ids(own b: Body, fl: Flat, v: i32): Got {
   let ids: i32[] = [];
   for j in 0..fl.fields.len() {
-    b = def(b, ssasem.record_get(), [v], j, fl.fields[j].name, fl.fields[j].ty);
+    b = def(b, ssa.RecordGetSem, [v], j, fl.fields[j].name, fl.fields[j].ty);
     let cur3 = b.at;
     b = converted(b, cur3, fl.fields[j].ty, fl.slot);
     ids = ids.append(b.at);
@@ -460,7 +461,7 @@ function slot_ids(own b: Body, fl: Flat, v: i32): Got {
 struct Got { b: Body, ids: i32[] }
 
 function slot_read(own b: Body, fl: Flat, a: i32, at: i32, imm: i32, j: i32): Body {
-  b = def(b, ssasem.array_get(), [a, at], imm, "", fl.slot);
+  b = def(b, ssa.ArrayGetSem, [a, at], imm, "", fl.slot);
   let got = b.at;
   converted(b, got, fl.slot, fl.fields[j].ty)
 }
@@ -503,7 +504,7 @@ function parts_of(p: Plan, f: ssasem.Func, own b: Body): Split {
   }
   for blk in f.graph.blocks {
     for ins in blk.insts {
-      if ins.kind_tag == ssasem.record_get() && ins.args.len() == 1 && read_at[ins.args[0]] > 0 {
+      if ins.kind_tag == ssa.RecordGetSem && ins.args.len() == 1 && read_at[ins.args[0]] > 0 {
         let v = ins.args[0];
         used = used.with(v, used[v].with(ins.imm, true));
       } else {
@@ -543,11 +544,11 @@ struct Split { b: Body, parts: Parts }
 // The read of slot j into value `into`.
 function slot_into(own b: Body, fl: Flat, a: i32, at: i32, imm: i32, j: i32, into: i32): Body {
   if semtypes.equal(fl.slot, fl.fields[j].ty) {
-    return put(b, ssasem.array_get(), into, [a, at], imm, "");
+    return put(b, ssa.ArrayGetSem, into, [a, at], imm, "");
   }
-  b = def(b, ssasem.array_get(), [a, at], imm, "", fl.slot);
+  b = def(b, ssa.ArrayGetSem, [a, at], imm, "", fl.slot);
   let got = b.at;
-  put(b, ssasem.cast(), into, [got], 0, "")
+  put(b, ssa.CastSem, into, [got], 0, "")
 }
 
 // The read of element i when each use reads a field: one read checks the
@@ -568,7 +569,7 @@ function projected(own b: Body, fl: Flat, ins: ssa.SInst, ids: i32[]): Body {
     b = checked_index(b, i, k, j0, ins.imm);
     let at = b.at;
     if first < 0 {
-      b = def(b, ssasem.array_get(), [a, at], ins.imm, "", fl.slot);
+      b = def(b, ssa.ArrayGetSem, [a, at], ins.imm, "", fl.slot);
     } else {
       b = slot_into(b, fl, a, at, ins.imm, first, ids[first]);
     }
@@ -611,7 +612,7 @@ function read(own b: Body, fl: Flat, ins: ssa.SInst): Body {
       parts = parts.with(j, b.at);
     }
   }
-  put(b, ssasem.record_new(), ins.result, parts, 0, "")
+  put(b, ssa.RecordNewSem, ins.result, parts, 0, "")
 }
 
 // The swap of elements i and j swaps each pair of their slots. The swap of the
@@ -650,13 +651,13 @@ function swap(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Body
 // -1. A slot carries no count, so two reads and two writes change no count, and
 // later passes can share the reads and the bounds checks with other accesses.
 function slot_swap(own b: Body, fl: Flat, arr: i32, at_i: i32, at_j: i32, imm: i32, result: i32, words: typeinfo.Type): Body {
-  b = def(b, ssasem.array_get(), [arr, at_i], imm, "", fl.slot);
+  b = def(b, ssa.ArrayGetSem, [arr, at_i], imm, "", fl.slot);
   let x = b.at;
-  b = def(b, ssasem.array_get(), [arr, at_j], imm, "", fl.slot);
+  b = def(b, ssa.ArrayGetSem, [arr, at_j], imm, "", fl.slot);
   let y = b.at;
-  b = def(b, ssasem.with(), [arr, at_i, y], 1, "", words);
+  b = def(b, ssa.WithSem, [arr, at_i, y], 1, "", words);
   let first = b.at;
-  if result >= 0 { put(b, ssasem.with(), result, [first, at_j, x], 1, "") } else { def(b, ssasem.with(), [first, at_j, x], 1, "", words) }
+  if result >= 0 { put(b, ssa.WithSem, result, [first, at_j, x], 1, "") } else { def(b, ssa.WithSem, [first, at_j, x], 1, "", words) }
 }
 
 // The write of element i writes its slots, the last slot first, so that the
@@ -671,10 +672,10 @@ function write(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Bod
   let arr = ins.args[0];
   if k == 1 {
     let only = b.at;
-    return put(b, ssasem.with(), ins.result, [arr, only, vs[0]], ins.imm, ins.str);
+    return put(b, ssa.WithSem, ins.result, [arr, only, vs[0]], ins.imm, ins.str);
   }
   let first = b.at;
-  b = def(b, ssasem.with(), [arr, first, vs[k - 1]], ins.imm, ins.str, words);
+  b = def(b, ssa.WithSem, [arr, first, vs[k - 1]], ins.imm, ins.str, words);
   arr = b.at;
   b = scaled(b, i, k);
   let base = b.at;
@@ -682,9 +683,9 @@ function write(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Bod
     b = offset(b, base, j);
     let at = b.at;
     if j == k - 2 {
-      b = put(b, ssasem.with(), ins.result, [arr, at, vs[j]], ins.imm, ins.str);
+      b = put(b, ssa.WithSem, ins.result, [arr, at, vs[j]], ins.imm, ins.str);
     } else {
-      b = def(b, ssasem.with(), [arr, at, vs[j]], ins.imm, ins.str, words);
+      b = def(b, ssa.WithSem, [arr, at, vs[j]], ins.imm, ins.str, words);
       arr = b.at;
     }
   }
@@ -699,9 +700,9 @@ function push(own b: Body, fl: Flat, ins: ssa.SInst, words: typeinfo.Type): Body
   let arr = ins.args[0];
   for j in 0..k {
     if j == k - 1 {
-      b = put(b, ssasem.append(), ins.result, [arr, vs[j]], ins.imm, ins.str);
+      b = put(b, ssa.AppendSem, ins.result, [arr, vs[j]], ins.imm, ins.str);
     } else {
-      b = def(b, ssasem.append(), [arr, vs[j]], ins.imm, ins.str, words);
+      b = def(b, ssa.AppendSem, [arr, vs[j]], ins.imm, ins.str, words);
       arr = b.at;
     }
   }
@@ -715,21 +716,21 @@ function literal(own b: Body, fl: Flat, ins: ssa.SInst): Body {
     b = got.b;
     all = util.append_all(all, got.ids);
   }
-  put(b, ssasem.array_new(), ins.result, all, ins.imm, ins.str)
+  put(b, ssa.ArrayNewSem, ins.result, all, ins.imm, ins.str)
 }
 
 // A length is never negative, and an unsigned division by k is the shorter one.
 function length(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   let unsigned = typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: true, is_char: false, polymorphic: false });
-  b = def(b, ssasem.length(), ins.args, ins.imm, ins.str, typeinfo.t_i32());
+  b = def(b, ssa.LengthSem, ins.args, ins.imm, ins.str, typeinfo.t_i32());
   let words = b.at;
-  b = def(b, ssasem.cast(), [words], 0, "", unsigned);
+  b = def(b, ssa.CastSem, [words], 0, "", unsigned);
   let w = b.at;
-  b = def(b, ssa.CONST_INT, [], 0, fl.fields.len().to_string(), unsigned);
+  b = def(b, ssa.ConstIntIns, [], 0, fl.fields.len().to_string(), unsigned);
   let k = b.at;
   b = def_binary(b, [w, k], 0, ast.DivOp, unsigned);
   let n = b.at;
-  put(b, ssasem.cast(), ins.result, [n], 0, "")
+  put(b, ssa.CastSem, ins.result, [n], 0, "")
 }
 
 function slice(own b: Body, fl: Flat, ins: ssa.SInst): Body {
@@ -738,7 +739,7 @@ function slice(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   let lo = b.at;
   b = guarded(b, ins.args[2], k, 0, bound_limit(k));
   let hi = b.at;
-  put(b, ssasem.arr_slice(), ins.result, [ins.args[0], lo, hi], ins.imm, ins.str)
+  put(b, ssa.ArrSliceSem, ins.result, [ins.args[0], lo, hi], ins.imm, ins.str)
 }
 
 // The count of a range concat, in slots. A count outside 0..=limit stays
@@ -781,12 +782,12 @@ function range_concat(own b: Body, fl: Flat, ins: ssa.SInst): Body {
 function reserve(own b: Body, fl: Flat, ins: ssa.SInst): Body {
   b = scaled(b, ins.args[0], fl.fields.len());
   let n = b.at;
-  put(b, ssasem.array_reserve(), ins.result, [n], ins.imm, ins.str)
+  put(b, ssa.ArrayReserveSem, ins.result, [n], ins.imm, ins.str)
 }
 
 function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: ssa.SInst): Body {
   let k = ins.kind_tag;
-  if k == ssasem.array_get() && array_read(ins) {
+  if k == ssa.ArrayGetSem && array_read(ins) {
     if let Some(at) = flat_of(p, f.values[ins.args[0]]) {
       if parts.fields[ins.result].len() > 0 {
         return projected(b, p.flats[at], ins, parts.fields[ins.result]);
@@ -794,17 +795,17 @@ function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: s
       return read(b, p.flats[at], ins);
     }
   }
-  if k == ssasem.record_get() && ins.args.len() == 1 && ins.args[0] < parts.fields.len() && parts.fields[ins.args[0]].len() > 0 {
-    return put(b, ssa.COPY, ins.result, [parts.fields[ins.args[0]][ins.imm]], 0, "");
+  if k == ssa.RecordGetSem && ins.args.len() == 1 && ins.args[0] < parts.fields.len() && parts.fields[ins.args[0]].len() > 0 {
+    return put(b, ssa.CopyIns, ins.result, [parts.fields[ins.args[0]][ins.imm]], 0, "");
   }
-  if k == ssasem.call() && ins.result >= 0 {
+  if k == ssa.CallSem && ins.result >= 0 {
     return keep(b, ssa.SInst { ...ins, str: renamed(p, ins.str, f.values[ins.result]) });
   }
   let base = ssasem.update_base(ins);
   if base >= 0 && base < parts.fields.len() && parts.fields[base].len() > 0 {
     return keep(b, ssa.SInst { ...ins, imm: 0 });
   }
-  if k == ssasem.length() && ins.args.len() == 1 {
+  if k == ssa.LengthSem && ins.args.len() == 1 {
     if let Some(at) = flat_of(p, f.values[ins.args[0]]) {
       if p.flats[at].fields.len() > 1 {
         return length(b, p.flats[at], ins);
@@ -815,25 +816,25 @@ function rewrite_inst(own b: Body, p: Plan, f: ssasem.Func, parts: Parts, ins: s
     if let Some(at) = flat_of(p, f.values[ins.result]) {
       let fl = p.flats[at];
       let words = retype(p, f.values[ins.result]);
-      if k == ssasem.with() {
+      if k == ssa.WithSem {
         return write(b, fl, ins, words);
       }
-      if k == ssasem.arr_swap() {
+      if k == ssa.ArrSwapSem {
         return swap(b, fl, ins, words);
       }
-      if k == ssasem.append() {
+      if k == ssa.AppendSem {
         return push(b, fl, ins, words);
       }
-      if k == ssasem.array_new() {
+      if k == ssa.ArrayNewSem {
         return literal(b, fl, ins);
       }
-      if k == ssasem.arr_slice() && fl.fields.len() > 1 {
+      if k == ssa.ArrSliceSem && fl.fields.len() > 1 {
         return slice(b, fl, ins);
       }
-      if k == ssasem.array_reserve() && fl.fields.len() > 1 {
+      if k == ssa.ArrayReserveSem && fl.fields.len() > 1 {
         return reserve(b, fl, ins);
       }
-      if k == ssasem.arr_concat() && ins.args.len() == 4 && fl.fields.len() > 1 {
+      if k == ssa.ArrConcatSem && ins.args.len() == 4 && fl.fields.len() > 1 {
         return range_concat(b, fl, ins);
       }
     }

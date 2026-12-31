@@ -1,6 +1,7 @@
 import "./ast";
 import "./parser";
 import "./flatten";
+import "./typeref";
 import "./util";
 import "./astwalk";
 import "./checker";
@@ -718,17 +719,17 @@ function check_member_name(tn: string, cx: VisCtx, line: i32, col: i32, literal:
 
 // check_fn_type examines the parameter types and the result type of a
 // written function type.
-function check_fn_type(params: string[], ret: string, cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
-  for param in params {
+function check_fn_type(sig: Option[typeref.FnSig], cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
+  for param in typeref.sig_params(sig) {
     acc = check_written_type(param, cx, line, col, acc);
   }
-  check_written_type(ret, cx, line, col, acc)
+  check_written_type(typeref.sig_ret(sig), cx, line, col, acc)
 }
 
 function check_param_types(params: ast.ParamDecl[], cx: VisCtx, line: i32, col: i32, acc: util.Diag[]): util.Diag[] {
   for param in params {
     acc = check_written_type(param.type_name, cx, line, col, acc);
-    acc = check_fn_type(param.fn_param_types, param.fn_ret, cx, line, col, acc);
+    acc = check_fn_type(param.sig, cx, line, col, acc);
   }
   acc
 }
@@ -752,7 +753,7 @@ function type_diags(cx: VisCtx): util.Diag[] {
   for f in src.funcs {
     out = check_param_types(f.params, cx, f.line, f.col, out);
     out = check_written_type(f.ret_type, cx, f.line, f.col, out);
-    out = check_fn_type(f.ret_fn_param_types, f.ret_fn_ret, cx, f.line, f.col, out);
+    out = check_fn_type(f.ret_sig, cx, f.line, f.col, out);
     for bound in f.bound_traits {
       out = check_written_type(bound, cx, f.line, f.col, out);
     }
@@ -799,7 +800,7 @@ function pattern_type_diags(p: ast.Pattern, cx: VisCtx, line: i32, col: i32, acc
     for child in v.nested {
       acc = pattern_type_diags(child, cx, line, col, acc);
     }
-    for child in v.tup_pats {
+    for child in astwalk.elem_patterns(v.elems) {
       acc = pattern_type_diags(child, cx, line, col, acc);
     }
   }
@@ -810,7 +811,7 @@ function stmt_type_diags(st: ast.Stmt, cx: VisCtx, own acc: util.Diag[]): util.D
   function in_stmt(s: ast.Stmt, own a: util.Diag[]): util.Diag[] {
     if let ast.StmtVar(v) = s {
       a = check_written_type(v.type_name, cx, v.line, v.col, a);
-      a = check_fn_type(v.fn_param_types, v.fn_ret, cx, v.line, v.col, a);
+      a = check_fn_type(v.sig, cx, v.line, v.col, a);
       return destr_type_diags(v.destr, cx, v.line, v.col, a);
     }
     if let ast.StmtFor(f) = s {
@@ -834,7 +835,7 @@ function stmt_type_diags(st: ast.Stmt, cx: VisCtx, own acc: util.Diag[]): util.D
       ast.ExprLambda(lm) => {
         a = check_param_types(lm.params, cx, lm.line, lm.col, a);
         a = check_written_type(lm.ret_type, cx, lm.line, lm.col, a);
-        return check_fn_type(lm.ret_fn_param_types, lm.ret_fn_ret, cx, lm.line, lm.col, a);
+        return check_fn_type(lm.ret_sig, cx, lm.line, lm.col, a);
       },
       _ => {
         return a;

@@ -38,10 +38,10 @@ func TestSelfHostWatParse(t *testing.T) {
 const watParseSelfTestMain = `
 function main(): i32 {
     let root: SExpr = wat_parse(wat_tokenize("(module (func $f))"));
-    if (root.kind != 0) { return 1; }
+    if (root.kind != ListNode) { return 1; }
     if (root.items.len() != 2) { return 2; }
-    if (root.items[0].kind != 2 || root.items[0].text != "module") { return 3; }
-    if (root.items[1].kind != 0) { return 4; }
+    if (root.items[0].kind != AtomNode || root.items[0].text != "module") { return 3; }
+    if (root.items[1].kind != ListNode) { return 4; }
     if (root.items[1].items.len() != 2) { return 5; }
     if (root.items[1].items[0].text != "func") { return 6; }
     if (root.items[1].items[1].text != "$f") { return 7; }

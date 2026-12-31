@@ -2,6 +2,7 @@ import "./ast";
 import "./ssa";
 import "./ssasem";
 import "./typeinfo";
+import "./ir";
 
 pub struct Taken { f: ssasem.Func, taken: i32 }
 
@@ -31,7 +32,7 @@ pub function take_cells(f: ssasem.Func): Taken {
       if taken_read(f, b.insts, p, uses) {
         let empty = values.len();
         values = values.append(f.values[ins.result]).append(typeinfo.t_void());
-        insts = insts.append(sem_inst(ssasem.array_new(), empty, [])).append(sem_inst(ssasem.cell_set(), empty + 1, [ins.args[0], empty]));
+        insts = insts.append(sem_inst(ssa.ArrayNewSem, empty, [])).append(sem_inst(ssa.CellSetSem, empty + 1, [ins.args[0], empty]));
       }
     }
     blocks = blocks.with(i, ssa.SBlock { ...b, insts: insts });
@@ -47,7 +48,7 @@ pub function take_cells(f: ssasem.Func): Taken {
 function reads_cells(f: ssasem.Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
-      if ins.kind_tag == ssasem.cell_get() {
+      if ins.kind_tag == ssa.CellGetSem {
         return true;
       }
     }
@@ -64,8 +65,8 @@ function takes_any(f: ssasem.Func, insts: ssa.SInst[], uses: i32[]): bool {
   false
 }
 
-function sem_inst(kind: i32, result: i32, args: i32[]): ssa.SInst {
-  ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: 0, str: "", counted: false }
+function sem_inst(kind: ssa.InstKind, result: i32, args: i32[]): ssa.SInst {
+  ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: kind, result: result, args: args, imm: 0, str: "", counted: false }
 }
 
 // Whether the one use of the cell read at `p` is an update, and the block
@@ -73,7 +74,7 @@ function sem_inst(kind: i32, result: i32, args: i32[]): ssa.SInst {
 // come between the read and the store.
 function taken_read(f: ssasem.Func, insts: ssa.SInst[], p: i32, uses: i32[]): bool {
   let ins = insts[p];
-  if ins.kind_tag != ssasem.cell_get() || ins.args.len() != 1 || ins.result < 0 || ins.result >= uses.len() || uses[ins.result] != 1 || !owned_array(f.values[ins.result]) {
+  if ins.kind_tag != ssa.CellGetSem || ins.args.len() != 1 || ins.result < 0 || ins.result >= uses.len() || uses[ins.result] != 1 || !owned_array(f.values[ins.result]) {
     return false;
   }
   for q in p + 1..insts.len() {
@@ -91,7 +92,7 @@ function taken_read(f: ssasem.Func, insts: ssa.SInst[], p: i32, uses: i32[]): bo
 function stored_back(insts: ssa.SInst[], q: i32, cell: i32, v: i32): bool {
   for k in q + 1..insts.len() {
     let ins = insts[k];
-    if ins.kind_tag == ssasem.cell_set() {
+    if ins.kind_tag == ssa.CellSetSem {
       return ins.args.len() == 2 && ins.args[0] == cell && ins.args[1] == v;
     }
     if reaches_cells(ins.kind_tag) {
@@ -109,12 +110,12 @@ function owned_array(t: typeinfo.Type): bool {
 }
 
 // The kinds that change an array in place when they hold its one reference.
-function updates(kind: i32): bool {
-  kind == ssasem.with() || kind == ssasem.append() || kind == ssasem.truncate() || kind == ssasem.arr_swap() || kind == ssasem.arr_concat()
+function updates(kind: ssa.InstKind): bool {
+  kind == ssa.WithSem || kind == ssa.AppendSem || kind == ssa.TruncateSem || kind == ssa.ArrSwapSem || kind == ssa.ArrConcatSem
 }
 
 // The kinds that can read or write a cell: a cell op, or a call, which can
 // run a closure that holds the cell.
-function reaches_cells(kind: i32): bool {
-  kind == ssasem.cell_get() || kind == ssasem.cell_set() || kind == ssasem.call() || kind == ssasem.call_value()
+function reaches_cells(kind: ssa.InstKind): bool {
+  kind == ssa.CellGetSem || kind == ssa.CellSetSem || kind == ssa.CallSem || kind == ssa.CallValueSem
 }

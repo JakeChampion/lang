@@ -66,7 +66,7 @@ pub struct Device {
   today: () => i64,
   save: (string, u8[]) => bool,
   share: (string, u8[]) => bool,
-  heat: () => i32,
+  heat: () => thermal.Level,
   awake: (bool) => (),
 }
 
@@ -168,7 +168,7 @@ pub struct Model {
   // focus back.
   aimed: i64,
   // The thermal level of the phone, and the time of its last read.
-  heat: i32,
+  heat: thermal.Level,
   felt: i64,
   // The frame and the corners of the last page that "Add page" gave.
   last: Option[Fix],
@@ -229,7 +229,7 @@ pub function start(): Model {
     zoom: 1.0,
     hand: no_hand(),
     aimed: 0i64,
-    heat: thermal.NONE,
+    heat: thermal.Normal,
     felt: 0i64,
     last: None,
     fix: None,
@@ -1052,7 +1052,7 @@ pub const HOT: string = "The phone is hot. Fern Scan reads fewer frames.";
 // and the line of a hot phone while the camera is on.
 function below_picture(m: Model): ui.El[Msg][] {
   let rows: ui.El[Msg][] = if m.fix.is_some() { [] } else { controls(m) };
-  if m.heat >= thermal.MODERATE && m.cam.is_some() {
+  if m.heat >= thermal.Moderate && m.cam.is_some() {
     rows = rows.append(ui.text(HOT).sized(12.0).colored(ui.Muted).wrapped().padding_xy(16.0, 4.0));
   }
   rows

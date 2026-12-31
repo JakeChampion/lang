@@ -193,6 +193,7 @@ function main(): i32 {
 ```fern
 <<*>>=
 // This module paints the pages of PDF files into pixels.
+import "core/cmp";
 import "core/map";
 import "std/f64";
 import "std/i32";
@@ -282,28 +283,11 @@ A `Lab` space has the numbers L*, a* and b* of the CIE 1976 colour space. They t
 
 ```fern
 <<colours>>=
-const UNKNOWN: i32 = 0;
-
-const GRAY: i32 = 1;
-
-const RGB: i32 = 3;
-
-const CMYK: i32 = 4;
-
-const INDEXED: i32 = 5;
-
-const PATTERN: i32 = 6;
-
-const TINT: i32 = 7;
-
-// The space of an ink that paints nothing.
-const NO_INK: i32 = 8;
-
-const LAB: i32 = 9;
-
-// A space with a profile: a calibrated space, or a space of an ICC
-// profile whose colours are not the colours of sRGB.
-const PROFILE: i32 = 10;
+// The kinds of colour space. `NoInkSpace` is the space of an ink that
+// paints nothing. `ProfileSpace` is a calibrated space, or a space of an
+// ICC profile whose colours are not the colours of sRGB.
+@derive(cmp.Eq)
+enum SpaceKind { UnknownSpace, GraySpace, RgbSpace, CmykSpace, IndexedSpace, PatternSpace, TintSpace, NoInkSpace, LabSpace, ProfileSpace }
 
 // What a `Lab` space keeps. `range` has the least and the largest value
 // of a* and of b*. `light` is a matrix in rows. It gives the red, the
@@ -311,18 +295,18 @@ const PROFILE: i32 = 10;
 // point that a colour has.
 struct Lab { range: f64[], light: f64[] }
 
-// A colour space. `base` and `table` are for the kind `INDEXED`: the kind
+// A colour space. `base` and `table` are for the kind `IndexedSpace`: the kind
 // of the space of the table, and the numbers of its colours as bytes. A
-// space of the kind `TINT` has its tint function in `tint`. Its `base` is
+// space of the kind `TintSpace` has its tint function in `tint`. Its `base` is
 // the kind of the space of the outputs of that function. A space of the
-// kind `LAB`, and a space whose `base` is `LAB`, has one item in `lab`.
-// A space of the kind `PROFILE`, and a space whose `base` is `PROFILE`,
+// kind `LabSpace`, and a space whose `base` is `LabSpace`, has one item in `lab`.
+// A space of the kind `ProfileSpace`, and a space whose `base` is `ProfileSpace`,
 // has one item in `profile`.
-struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[], under: Space[], lab: Lab[], profile: icc.Profile[] }
+struct Space { kind: SpaceKind, base: SpaceKind, table: u8[], tint: func.Function[], under: Space[], lab: Lab[], profile: icc.Profile[] }
 
 @inline
-function plain(kind: i32): Space {
-  Space { kind: kind, base: UNKNOWN, table: [], tint: [], under: [], lab: [], profile: [] }
+function plain(kind: SpaceKind): Space {
+  Space { kind: kind, base: UnknownSpace, table: [], tint: [], under: [], lab: [], profile: [] }
 }
 
 // The level from 0 to 255 of a number from 0 to 1.
@@ -350,19 +334,19 @@ function ink(c: f64, k: f64): i32 {
 }
 
 // The colour of the numbers `n` in a space of the kind `kind`.
-function device(kind: i32, n: f64[]): raster.Color {
-  if kind == GRAY {
-    let v = level(part(n, 0));
-    return raster.Color { r: v, g: v, b: v, none: false };
+function device(kind: SpaceKind, n: f64[]): raster.Color {
+  match kind {
+    GraySpace => {
+      let v = level(part(n, 0));
+      raster.Color { r: v, g: v, b: v, none: false }
+    },
+    RgbSpace => raster.Color { r: level(part(n, 0)), g: level(part(n, 1)), b: level(part(n, 2)), none: false },
+    CmykSpace => {
+      let k = part(n, 3);
+      raster.Color { r: ink(part(n, 0), k), g: ink(part(n, 1), k), b: ink(part(n, 2), k), none: false }
+    },
+    _ => raster.Color { r: 0, g: 0, b: 0, none: kind == PatternSpace || kind == NoInkSpace },
   }
-  if kind == RGB {
-    return raster.Color { r: level(part(n, 0)), g: level(part(n, 1)), b: level(part(n, 2)), none: false };
-  }
-  if kind == CMYK {
-    let k = part(n, 3);
-    return raster.Color { r: ink(part(n, 0), k), g: ink(part(n, 1), k), b: ink(part(n, 2), k), none: false };
-  }
-  raster.Color { r: 0, g: 0, b: 0, none: kind == PATTERN || kind == NO_INK }
 }
 
 // The part of the white point for the value `t` of a `Lab` colour.
@@ -403,15 +387,15 @@ function profile_color(p: icc.Profile, n: f64[]): raster.Color {
 
 // The colour of the numbers `n` in the space that the `base` of `s` is.
 function based(s: Space, n: f64[]): raster.Color {
-  if s.base == PROFILE {
+  if s.base == ProfileSpace {
     return profile_color(s.profile[0], n);
   }
-  if s.base == LAB { lab_color(s.lab[0], n) } else { device(s.base, n) }
+  if s.base == LabSpace { lab_color(s.lab[0], n) } else { device(s.base, n) }
 }
 
 // The colour of the index `i` of the table of `s`.
 function indexed(s: Space, i: i32): raster.Color {
-  let size = s.base;
+  let size = device_parts(s.base);
   let at = i.max(0) * size;
   if size < 1 || at + size > s.table.len() {
     return raster.black();
@@ -425,16 +409,16 @@ function indexed(s: Space, i: i32): raster.Color {
 
 // The colour of the numbers `n` in the space `s`.
 function color_in(s: Space, n: f64[]): raster.Color {
-  if s.kind == TINT {
+  if s.kind == TintSpace {
     return based(s, s.tint[0].eval(n));
   }
-  if s.kind == LAB {
+  if s.kind == LabSpace {
     return lab_color(s.lab[0], n);
   }
-  if s.kind == PROFILE {
+  if s.kind == ProfileSpace {
     return profile_color(s.profile[0], n);
   }
-  if s.kind != INDEXED {
+  if s.kind != IndexedSpace {
     return device(s.kind, n);
   }
   let i = part(n, 0);
@@ -444,11 +428,11 @@ function color_in(s: Space, n: f64[]): raster.Color {
 // The colour that a space has before the content sets one. A space with
 // inks has the number 1 for each ink.
 function first_in(s: Space): raster.Color {
-  if s.kind == CMYK {
+  if s.kind == CmykSpace {
     return raster.black();
   }
   let n: f64[] = [];
-  if s.kind == TINT {
+  if s.kind == TintSpace {
     for k in 0..s.tint[0].inputs {
       n = n.append(1.0);
     }
@@ -459,15 +443,15 @@ function first_in(s: Space): raster.Color {
 // The space of the family `name`, for a family that needs no more data.
 function family(name: string): Space {
   if name == "DeviceGray" || name == "G" || name == "CalGray" {
-    return plain(GRAY);
+    return plain(GraySpace);
   }
   if name == "DeviceRGB" || name == "RGB" || name == "CalRGB" {
-    return plain(RGB);
+    return plain(RgbSpace);
   }
   if name == "DeviceCMYK" || name == "CMYK" {
-    return plain(CMYK);
+    return plain(CmykSpace);
   }
-  plain(if name == "Pattern" { PATTERN } else { UNKNOWN })
+  plain(if name == "Pattern" { PatternSpace } else { UnknownSpace })
 }
 
 // The space of an `ICCBased` profile stream, and the cost of the read.
@@ -477,11 +461,11 @@ function family(name: string): Space {
 function profiled(d: read.Document, stream: pdf.Object): (Space, i64) {
   let (count, cost) = d.get_with_cost(stream, "N");
   let n = read.real(count) as i32;
-  let device = plain(if n == GRAY || n == RGB || n == CMYK { n } else { UNKNOWN });
+  let device = device_space(n);
   let pdf.Ref(number) = stream else {
     return (device, cost);
   };
-  if n != GRAY && n != RGB {
+  if n != 1 && n != 3 {
     return (device, cost);
   }
   let (data, more) = d.stream_with_cost(number, d.limit);
@@ -494,7 +478,7 @@ function profiled(d: read.Document, stream: pdf.Object): (Space, i64) {
   if p.channels != n || p.is_srgb() {
     return (device, cost + more);
   }
-  (Space { ...plain(PROFILE), profile: [p] }, cost + more)
+  (Space { ...plain(ProfileSpace), profile: [p] }, cost + more)
 }
 
 // The gamma of a `CalGray` space: the number `o`, or 1 for no number.
@@ -510,24 +494,24 @@ function gamma_of(o: pdf.Object): f64 {
 }
 
 // The space of a `CalGray` or a `CalRGB` family with the dictionary `o`,
-// and the cost of the read. `parts` is the count of its numbers. A
+// and the cost of the read. `gray` is true for a `CalGray` family. A
 // dictionary with no white point gives the device space.
-function calibrated(d: read.Document, o: pdf.Object, parts: i32): (Space, i64) {
+function calibrated(d: read.Document, o: pdf.Object, gray: bool): (Space, i64) {
   let (dict, first) = d.resolved_with_cost(o);
   let (white, second) = numbers_of(d, read.get(dict, "WhitePoint"));
   let (curve, third) = d.resolved_with_cost(read.get(dict, "Gamma"));
   let (gammas, fourth) = numbers_of(d, curve);
   let (matrix, fifth) = numbers_of(d, read.get(dict, "Matrix"));
   let cost = first + second + third + fourth + fifth + read.entry_count(dict);
-  let found = if parts == 1 {
+  let found = if gray {
     icc.calibrated(white, [gamma_of(curve)], [])
   } else {
     icc.calibrated(white, if gammas.len() == 3 { gammas } else { [1.0, 1.0, 1.0] }, if matrix.len() == 9 { matrix } else { [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0] })
   };
   let Some(p) = found else {
-    return (plain(parts), cost);
+    return (plain(if gray { GraySpace } else { RgbSpace }), cost);
   };
-  (Space { ...plain(PROFILE), profile: [p] }, cost)
+  (Space { ...plain(ProfileSpace), profile: [p] }, cost)
 }
 
 // The `light` matrix of a `Lab` space with the white point `w`. The
@@ -563,13 +547,13 @@ function lab_space(d: read.Document, o: pdf.Object): (Space, i64) {
   let (range, third) = numbers_of(d, read.get(dict, "Range"));
   let cost = first + second + third + read.entry_count(dict);
   if white.len() < 3 || !(white[1] > 0.0) {
-    return (plain(UNKNOWN), cost);
+    return (plain(UnknownSpace), cost);
   }
   let light = light_of([white[0] / white[1], 1.0, white[2] / white[1]]);
   if light.len() == 0 {
-    return (plain(UNKNOWN), cost);
+    return (plain(UnknownSpace), cost);
   }
-  (Space { ...plain(LAB), lab: [Lab { range: lab_range(range), light: light }] }, cost)
+  (Space { ...plain(LabSpace), lab: [Lab { range: lab_range(range), light: light }] }, cost)
 }
 
 // The bytes of the table of an `Indexed` space, which is a string or a
@@ -592,9 +576,26 @@ function table_of(d: read.Document, o: pdf.Object): (u8[], i64) {
   ([], cost + more)
 }
 
+// The count of the numbers of a colour in the device space `kind`, or 0
+// for a space of a different kind.
 @inline
-function is_device(kind: i32): bool {
-  kind == GRAY || kind == RGB || kind == CMYK
+function device_parts(kind: SpaceKind): i32 {
+  match kind {
+    GraySpace => 1,
+    RgbSpace => 3,
+    CmykSpace => 4,
+    _ => 0,
+  }
+}
+
+// The device space whose colours have `count` numbers.
+function device_space(count: i32): Space {
+  plain(match count {
+    1 => GraySpace,
+    3 => RgbSpace,
+    4 => CmykSpace,
+    _ => UnknownSpace,
+  })
 }
 
 // The space of the array `items` of a `Separation` or a `DeviceN` space,
@@ -603,27 +604,27 @@ function is_device(kind: i32): bool {
 function inked(d: read.Document, items: [pdf.Object]): (Space, i64) {
   let (ink_name, first) = d.resolved_with_cost(items[1]);
   if read.name_of(ink_name) == "None" {
-    return (plain(NO_INK), first);
+    return (plain(NoInkSpace), first);
   }
   let (other, second) = space_in(d, items[2], 2);
-  if !is_device(other.kind) && other.kind != LAB && other.kind != PROFILE {
-    return (plain(UNKNOWN), first + second);
+  if device_parts(other.kind) == 0 && other.kind != LabSpace && other.kind != ProfileSpace {
+    return (plain(UnknownSpace), first + second);
   }
   let budget = d.limit as i64;
   let (found, left) = func.function_of(d, items[3], budget);
   let cost = first + second + budget - left;
   let Some(tint) = found else {
-    return (plain(UNKNOWN), cost);
+    return (plain(UnknownSpace), cost);
   };
   if tint.outputs < parts_of(other) {
-    return (plain(UNKNOWN), cost);
+    return (plain(UnknownSpace), cost);
   }
-  (Space { ...plain(TINT), base: other.kind, tint: [tint], lab: other.lab, profile: other.profile }, cost)
+  (Space { ...plain(TintSpace), base: other.kind, tint: [tint], lab: other.lab, profile: other.profile }, cost)
 }
 
 // The least and the largest number of the part `k` of a colour of `s`.
 function ends_of(s: Space, k: i32): (f64, f64) {
-  if s.kind != LAB {
+  if s.kind != LabSpace {
     return (0.0, 1.0);
   }
   if k == 0 {
@@ -656,15 +657,15 @@ function color_table(s: Space, table: [u8]): u8[] {
 function tabled(d: read.Document, items: [pdf.Object]): (Space, i64) {
   let (base, cost) = space_in(d, items[1], 1);
   if parts_of(base) == 0 {
-    return (plain(UNKNOWN), cost);
+    return (plain(UnknownSpace), cost);
   }
   let (table, more) = table_of(d, items[3]);
-  if !is_device(base.kind) {
-    let work = if base.kind == TINT { 256i64 * base.tint[0].steps() } else { 0i64 };
-    return (Space { ...plain(INDEXED), base: RGB, table: color_table(base, table) }, cost + more + work);
+  if device_parts(base.kind) == 0 {
+    let work = if base.kind == TintSpace { 256i64 * base.tint[0].steps() } else { 0i64 };
+    return (Space { ...plain(IndexedSpace), base: RgbSpace, table: color_table(base, table) }, cost + more + work);
   }
-  let most = 256 * base.kind;
-  (Space { ...plain(INDEXED), base: base.kind, table: if table.len() > most { table.truncate(most) } else { table } }, cost + more)
+  let most = 256 * device_parts(base.kind);
+  (Space { ...plain(IndexedSpace), base: base.kind, table: if table.len() > most { table.truncate(most) } else { table } }, cost + more)
 }
 
 // The space of the array `items`, whose first item is the family `name`,
@@ -674,7 +675,7 @@ function paired(d: read.Document, items: [pdf.Object], name: string, depth: i32)
     return (family(name), 0i64);
   }
   let (under, cost) = space_in(d, items[1], 1);
-  (Space { ...plain(PATTERN), under: [under] }, cost)
+  (Space { ...plain(PatternSpace), under: [under] }, cost)
 }
 
 function listed(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
@@ -682,7 +683,7 @@ function listed(d: read.Document, items: [pdf.Object], name: string, depth: i32)
     return profiled(d, items[1]);
   }
   if items.len() > 1 && (name == "CalGray" || name == "CalRGB") {
-    return calibrated(d, items[1], if name == "CalGray" { GRAY } else { RGB });
+    return calibrated(d, items[1], name == "CalGray");
   }
   if items.len() > 1 && name == "Lab" {
     return lab_space(d, items[1]);
@@ -715,10 +716,10 @@ function space_in(d: read.Document, o: pdf.Object, depth: i32): (Space, i64) {
     return (family(name), cost);
   }
   let pdf.List(items) = value else {
-    return (plain(UNKNOWN), cost);
+    return (plain(UnknownSpace), cost);
   };
   if items.len() == 0 {
-    return (plain(UNKNOWN), cost);
+    return (plain(UnknownSpace), cost);
   }
   let (first, more) = d.resolved_with_cost(items[0]);
   let (s, inside) = listed(d, items, read.name_of(first), depth);
@@ -729,7 +730,7 @@ function space_in(d: read.Document, o: pdf.Object, depth: i32): (Space, i64) {
 // `spaces` of the resources, and the cost of the read.
 function space_named(d: read.Document, spaces: pdf.Object, name: string): (Space, i64) {
   let known = family(name);
-  if known.kind != UNKNOWN {
+  if known.kind != UnknownSpace {
     return (known, 0i64);
   }
   let (s, cost) = space_in(d, read.get(spaces, name), 0);
@@ -2863,19 +2864,19 @@ struct Header { width: i32, height: i32, bits: i32, stencil: bool, space: Space,
 
 // The count of the numbers of a colour in the space `s`, or 0.
 function parts_of(s: Space): i32 {
-  if s.kind == INDEXED {
+  if s.kind == IndexedSpace {
     return 1;
   }
-  if s.kind == TINT {
+  if s.kind == TintSpace {
     return s.tint[0].inputs;
   }
-  if s.kind == LAB {
+  if s.kind == LabSpace {
     return 3;
   }
-  if s.kind == PROFILE {
+  if s.kind == ProfileSpace {
     return s.profile[0].channels;
   }
-  if is_device(s.kind) { s.kind } else { 0 }
+  device_parts(s.kind)
 }
 
 function is_true(o: pdf.Object): bool {
@@ -2904,7 +2905,7 @@ function header_of(d: read.Document, dict: pdf.Object, spaces: pdf.Object): (Hea
   let (decode, fifth) = numbers_of(d, read.get(dict, "Decode"));
   let (key, sixth) = numbers_of(d, read.get(dict, "Mask"));
   let stencil = is_true(mask);
-  let (space, seventh) = if stencil { (plain(GRAY), 0i64) } else { image_space(d, read.get(dict, "ColorSpace"), spaces) };
+  let (space, seventh) = if stencil { (plain(GraySpace), 0i64) } else { image_space(d, read.get(dict, "ColorSpace"), spaces) };
   let (smooth, eighth) = d.get_with_cost(dict, "Interpolate");
   let (codec, ninth) = d.codec_with_cost(dict);
   let h = Header {
@@ -2934,7 +2935,7 @@ function (h: Header) stride(): i64 {
 // for each sample, or for 256 samples when it has one ink.
 function (h: Header) work(): i64 {
   let count = h.width as i64 * (h.height as i64);
-  if h.space.kind != TINT {
+  if h.space.kind != TintSpace {
     return count;
   }
   count + h.space.tint[0].steps() * (if h.parts == 1 { 256i64 } else { count })
@@ -3216,19 +3217,19 @@ function profile_grays(h: Header, b: u8[]): u8[] {
 // The colours of the image `h` with the bytes `b`: three bytes for each
 // sample.
 function colors_of(h: Header, b: u8[]): u8[] {
-  if h.space.kind == RGB {
+  if h.space.kind == RgbSpace {
     return rgb_samples(h, b);
   }
-  if h.space.kind == TINT {
+  if h.space.kind == TintSpace {
     return inked_samples(h, b);
   }
-  if h.space.kind == LAB {
+  if h.space.kind == LabSpace {
     return lab_samples(h, b);
   }
-  if h.space.kind == PROFILE {
+  if h.space.kind == ProfileSpace {
     return h.space.profile[0].table().rgb(rgb_samples(h, b), h.width * h.height);
   }
-  if h.space.kind == CMYK { cmyk_samples(h, b) } else { indexed_samples(h, b) }
+  if h.space.kind == CmykSpace { cmyk_samples(h, b) } else { indexed_samples(h, b) }
 }
 
 // The alpha of each sample of the stencil `h` with the bytes `b`. A
@@ -3338,10 +3339,10 @@ function jpeg_of(h: Header, b: [u8]): raster.Samples {
 // The samples of the image `h` from the bytes `b` of its rows.
 function coloured(h: Header, b: u8[]): raster.Samples {
   let alpha = key_alpha(h, b);
-  if h.space.kind == GRAY {
+  if h.space.kind == GraySpace {
     return raster.Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha, smooth: h.smooth };
   }
-  if h.space.kind == PROFILE && h.parts == 1 {
+  if h.space.kind == ProfileSpace && h.parts == 1 {
     return raster.Samples { width: h.width, height: h.height, parts: 1, data: profile_grays(h, b), alpha: alpha, smooth: h.smooth };
   }
   raster.Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha, smooth: h.smooth }
@@ -3392,10 +3393,10 @@ function with_opacity(own s: raster.Samples, alpha: u8[], soft: i32): raster.Sam
 // space in `h` has the space of `b`.
 function jpx_samples(h: Header, image: jpeg2000.Image): raster.Samples {
   let jpeg2000.Pixels { width, height, channels, bytes, alpha } = image.pixels();
-  let space = if h.parts > 0 { h.space } else { plain(channels) };
+  let space = if h.parts > 0 { h.space } else { device_space(channels) };
   let real = Header { ...h, space: space, parts: parts_of(space) };
   let count = h.width * h.height;
-  let levels = if space.kind == INDEXED { entries_of(image) } else { refitted(bytes, channels, real.parts, count) };
+  let levels = if space.kind == IndexedSpace { entries_of(image) } else { refitted(bytes, channels, real.parts, count) };
   if width != h.width || height != h.height || levels.len() != real.parts * count {
     return raster.no_samples();
   }
@@ -3756,17 +3757,39 @@ const KEPT: i32 = 16;
 // The parameter of a point that a shading does not paint.
 const NOWHERE: f64 = -1.0;
 
-// The types of shading: a function of a point, a line, and two circles.
-const PLANE: i32 = 1;
+// The types of shading: a function of a point, a line, two circles, and the
+// meshes. A mesh has triangles, a lattice of triangles, or patches with 12
+// or with 16 points. The module keeps a lattice as triangles, and each
+// patch with 16 points.
+@derive(cmp.Eq)
+enum ShadingKind { Plane, Axial, Radial, Triangles, Lattice, Coons, Tensor }
 
-const AXIAL: i32 = 2;
+// The type of shading with the number `n` in a file.
+function shading_kind(n: i32): Option[ShadingKind] {
+  match n {
+    1 => Some(Plane),
+    2 => Some(Axial),
+    3 => Some(Radial),
+    4 => Some(Triangles),
+    5 => Some(Lattice),
+    6 => Some(Coons),
+    7 => Some(Tensor),
+    _ => None,
+  }
+}
 
-const RADIAL: i32 = 3;
+// Whether a shading is a mesh.
+function is_mesh(kind: ShadingKind): bool {
+  match kind {
+    Plane | Axial | Radial => false,
+    Triangles | Lattice | Coons | Tensor => true,
+  }
+}
 
 // The parts of a shading that are the same for each matrix of the
 // content.
 struct Source {
-  kind: i32,
+  kind: ShadingKind,
   // For a plane, the least and the largest input of the two inputs. For
   // a line, the coordinates of its two points. For two circles, the
   // centre and the radius of each circle.
@@ -3797,7 +3820,7 @@ struct Kept { pattern: bool, name: string, source: Source, ramp: u8[] }
 // A shading for a paint. The parts with no comment are those of its
 // source.
 struct Shade {
-  kind: i32,
+  kind: ShadingKind,
   // The matrix from the space of the shading to pixels.
   to: vector.Matrix,
   // The matrix from a pixel to the space of the numbers of a plane or of
@@ -3892,11 +3915,11 @@ function flags_of(d: read.Document, o: pdf.Object): (bool, bool, i64) {
 
 // The numbers of a shading of the type `kind` for the numbers `c` of its
 // dictionary. The result is empty for a shading that paints nothing.
-function numbers_for(kind: i32, c: f64[]): f64[] {
-  if kind == PLANE {
+function numbers_for(kind: ShadingKind, c: f64[]): f64[] {
+  if kind == Plane {
     return if c.len() == 4 { c } else { [0.0, 1.0, 0.0, 1.0] };
   }
-  if kind == AXIAL {
+  if kind == Axial {
     return if c.len() == 4 { c } else { [] };
   }
   if c.len() == 6 && c[2] >= 0.0 && c[5] >= 0.0 { c } else { [] }
@@ -3919,14 +3942,14 @@ function is_null(o: pdf.Object): bool {
 // true for the shading of a pattern, which can have a background.
 // `budget` is the most that the read can use. The result is empty for
 // colours that the module does not read.
-function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: bool, budget: i64): (Dye[], i64) {
+function dye_in(d: read.Document, o: pdf.Object, kind: ShadingKind, pattern: bool, budget: i64): (Dye[], i64) {
   let (s, first) = space_in(d, read.get(o, "ColorSpace"), 0);
   let need = parts_of(s);
-  if need == 0 || s.kind == INDEXED {
+  if need == 0 || s.kind == IndexedSpace {
     return ([], first);
   }
-  let wanted = kind < TRIANGLES || !is_null(read.get(o, "Function"));
-  let (fs, left) = if wanted { functions_of(d, read.get(o, "Function"), if kind == PLANE { 2 } else { 1 }, need, budget - first) } else { ([], budget - first) };
+  let wanted = !is_mesh(kind) || !is_null(read.get(o, "Function"));
+  let (fs, left) = if wanted { functions_of(d, read.get(o, "Function"), if kind == Plane { 2 } else { 1 }, need, budget - first) } else { ([], budget - first) };
   if fs.len() == 0 && wanted {
     return ([], budget - left);
   }
@@ -3944,15 +3967,14 @@ function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: bool, budge
 // paint.
 function source_in(d: read.Document, at: i32, o: pdf.Object, pattern: bool, outer: vector.Matrix, budget: i64): (Source[], i64) {
   let (number, first) = d.get_with_cost(o, "ShadingType");
-  let kind = read.int_of(number, 0);
-  if kind < PLANE || kind > TENSOR {
+  let Some(kind) = shading_kind(read.int_of(number, 0)) else {
     return ([], first);
-  }
-  if kind >= TRIANGLES {
+  };
+  if is_mesh(kind) {
     let (found, more) = mesh_source(d, at, o, kind, pattern, outer, budget - first);
     return (found, first + more);
   }
-  let (c, second) = numbers_of(d, read.get(o, if kind == PLANE { "Domain" } else { "Coords" }));
+  let (c, second) = numbers_of(d, read.get(o, if kind == Plane { "Domain" } else { "Coords" }));
   let (six, third) = numbers_of(d, read.get(o, "Matrix"));
   let (flag_before, flag_after, fourth) = flags_of(d, read.get(o, "Extend"));
   let (box, fifth) = numbers_of(d, read.get(o, "BBox"));
@@ -4004,17 +4026,17 @@ function pattern_source(d: read.Document, patterns: pdf.Object, name: string, bu
 // of the shading to pixels. A plane has no ramp, and a mesh has a ramp
 // only for its function.
 function colours_for(s: Source, to: vector.Matrix): i32 {
-  if s.kind == PLANE {
+  if s.kind == Plane {
     return 0;
   }
-  if s.kind >= TRIANGLES {
+  if is_mesh(s.kind) {
     return if s.functions.len() > 0 { MESH_RAMP } else { 0 };
   }
   let c = s.numbers;
-  let (dx, dy) = if s.kind == AXIAL { (c[2] - c[0], c[3] - c[1]) } else { (c[3] - c[0], c[4] - c[1]) };
+  let (dx, dy) = if s.kind == Axial { (c[2] - c[0], c[3] - c[1]) } else { (c[3] - c[0], c[4] - c[1]) };
   let (px, py) = (to.a * dx + to.c * dy, to.b * dx + to.d * dy);
   let (across, down) = (to.a * to.a + to.b * to.b, to.c * to.c + to.d * to.d);
-  let wide = if s.kind == AXIAL { 0.0 } else { (c[5] - c[2]).abs() * (if across > down { across } else { down }).sqrt() };
+  let wide = if s.kind == Axial { 0.0 } else { (c[5] - c[2]).abs() * (if across > down { across } else { down }).sqrt() };
   let length = (px * px + py * py).sqrt() + wide;
   if !(length + 2.0 < RAMP as f64) {
     return RAMP;
@@ -4051,11 +4073,11 @@ function line_of(c: f64[], back: vector.Matrix): f64[] {
 // the space of the shading to pixels. The result is empty for a matrix
 // with no inverse, and for a line with its two points at the same place.
 function placed(s: Source, to: vector.Matrix, ramp: u8[]): Shade[] {
-  let whole = if s.kind == PLANE { s.inner.then(to) } else { to };
+  let whole = if s.kind == Plane { s.inner.then(to) } else { to };
   let Some(back) = whole.inverse() else {
     return [];
   };
-  let numbers = if s.kind == AXIAL { line_of(s.numbers, back) } else { s.numbers };
+  let numbers = if s.kind == Axial { line_of(s.numbers, back) } else { s.numbers };
   if numbers.len() == 0 {
     return [];
   }
@@ -4072,7 +4094,7 @@ function placed(s: Source, to: vector.Matrix, ramp: u8[]): Shade[] {
     space: s.space,
     box: s.box,
     ground: s.ground,
-    work: if s.kind == PLANE { s.work } else { 0i64 },
+    work: if s.kind == Plane { s.work } else { 0i64 },
     field: no_field(),
   };
   [shade]
@@ -4129,11 +4151,11 @@ function (s: Shade) ramped(t: f64): raster.Color {
 // The colour of `s` at the middle of the pixel (x, y).
 function (s: Shade) color_at(x: i32, y: i32): raster.Color {
   let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
-  if s.kind == AXIAL {
+  if s.kind == Axial {
     return s.ramped(s.ended(s.numbers[0] + s.numbers[1] * px + s.numbers[2] * py));
   }
   let (u, v) = s.back.apply(px, py);
-  if s.kind == RADIAL {
+  if s.kind == Radial {
     return s.ramped(s.around(u, v));
   }
   let n = s.numbers;
@@ -4210,7 +4232,7 @@ function boxed(m: vector.Mask, box: vector.Mask, inside: bool): vector.Mask {
 // shading paints only in its box, and its background paints the other
 // pixels of the mask.
 function shaded_in_box(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip, s: Shade, alpha: i32): u8[] {
-  let mesh = s.kind >= TRIANGLES;
+  let mesh = is_mesh(s.kind);
   if s.box.len() == 0 {
     return if mesh { field_pixels(out, w, m, clip, s, alpha) } else { shaded_pixels(out, w, m, clip, s, alpha) };
   }
@@ -4228,12 +4250,12 @@ function shaded_in_box(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip,
 // `alpha`. A shading that needs more than the budget paints nothing.
 function (own r: Run) shaded(m: vector.Mask, s: Shade, alpha: i32): Run {
   let area = m.width as i64 * (m.height as i64);
-  let each = if s.kind == AXIAL { ALONG } else { AROUND };
+  let each = if s.kind == Axial { ALONG } else { AROUND };
   let plain = cost_of(m) * each * (if s.box.len() == 0 { 1i64 } else { 2i64 }) + s.work * area;
   if plain > r.budget {
     return Run { ...r, budget: r.budget - plain };
   }
-  let (ready, more) = if s.kind >= TRIANGLES { s.with_field(m, r.budget - plain) } else { (s, 0i64) };
+  let (ready, more) = if is_mesh(s.kind) { s.with_field(m, r.budget - plain) } else { (s, 0i64) };
   let cost = plain + more;
   if cost > r.budget {
     return Run { ...r, budget: r.budget - cost };
@@ -4332,7 +4354,7 @@ function (own r: Run) patterned(d: read.Document, stroke: bool, name: string, n:
   let s = if stroke { r.g.stroke_space } else { r.g.fill_space };
   let g = r.g.colored(stroke, s, raster.Color { r: 0, g: 0, b: 0, none: true });
   let plain = Run { ...r, g: g };
-  if s.kind != PATTERN {
+  if s.kind != PatternSpace {
     return plain;
   }
   let ink = if s.under.len() > 0 { color_in(s.under[0], n) } else { raster.Color { r: 0, g: 0, b: 0, none: true } };
@@ -4358,17 +4380,6 @@ A mesh with a function has one number for each corner, and the function gives th
 
 ```fern
 <<meshes>>=
-// The types of shading that are a mesh: triangles, a lattice of
-// triangles, and patches with 12 or with 16 points. The module keeps a
-// lattice as triangles, and each patch with 16 points.
-const TRIANGLES: i32 = 4;
-
-const LATTICE: i32 = 5;
-
-const COONS: i32 = 6;
-
-const TENSOR: i32 = 7;
-
 // The most triangles and the most patches that the module reads from one
 // mesh.
 const MOST_FACES: i32 = 262144;
@@ -4616,15 +4627,15 @@ function count_in(d: read.Document, o: pdf.Object, key: string, least: i32, most
 // The layout of the data of the mesh of the type `kind` with the
 // dictionary `o`, and the cost of the read. `dye` has the colours of the
 // mesh. The result is empty for a layout that the module does not read.
-function layout_in(d: read.Document, o: pdf.Object, kind: i32, dye: Dye): (Layout[], i64) {
+function layout_in(d: read.Document, o: pdf.Object, kind: ShadingKind, dye: Dye): (Layout[], i64) {
   let (place, first) = count_in(d, o, "BitsPerCoordinate", 1, 32);
   let (level, second) = count_in(d, o, "BitsPerComponent", 1, 16);
-  let (flag, third) = if kind == LATTICE { (0, 0i64) } else { count_in(d, o, "BitsPerFlag", 2, 8) };
+  let (flag, third) = if kind == Lattice { (0, 0i64) } else { count_in(d, o, "BitsPerFlag", 2, 8) };
   let (decode, fourth) = numbers_of(d, read.get(o, "Decode"));
   let cost = first + second + third + fourth;
   let plain = dye.functions.len() == 0;
   let parts = if plain { parts_of(dye.space) } else { 1 };
-  if place == 0 || level == 0 || flag == 0 && kind != LATTICE || decode.len() < 4 + 2 * parts {
+  if place == 0 || level == 0 || flag == 0 && kind != Lattice || decode.len() < 4 + 2 * parts {
     return ([], cost);
   }
   ([Layout { flag: flag, place: place, level: level, parts: parts, decode: decode, spaces: if plain { [dye.space] } else { [] } }], cost)
@@ -4632,20 +4643,20 @@ function layout_in(d: read.Document, o: pdf.Object, kind: i32, dye: Dye): (Layou
 
 // The triangles or the patches of the mesh of the type `kind` from its
 // data `b`. `per` is the count of the corners in a row of a lattice.
-function (l: Layout) mesh_of(kind: i32, b: [u8], per: i32): f64[] {
-  if kind == TRIANGLES {
+function (l: Layout) mesh_of(kind: ShadingKind, b: [u8], per: i32): f64[] {
+  if kind == Triangles {
     return l.faces(b);
   }
-  if kind == LATTICE {
+  if kind == Lattice {
     return if per >= 2 { l.lattice(b, per) } else { [] };
   }
-  l.patches(b, kind == TENSOR)
+  l.patches(b, kind == Tensor)
 }
 
 // The source of the mesh of the type `kind`, and the cost of the read.
 // `number` is the number of the stream of the mesh, and `o` is its
 // dictionary. `pattern`, `outer` and `budget` are as in `source_in`.
-function mesh_source(d: read.Document, number: i32, o: pdf.Object, kind: i32, pattern: bool, outer: vector.Matrix, budget: i64): (Source[], i64) {
+function mesh_source(d: read.Document, number: i32, o: pdf.Object, kind: ShadingKind, pattern: bool, outer: vector.Matrix, budget: i64): (Source[], i64) {
   let (dyes, first) = dye_in(d, o, kind, pattern, budget);
   if dyes.len() == 0 || number < 0 {
     return ([], first);
@@ -4665,7 +4676,7 @@ function mesh_source(d: read.Document, number: i32, o: pdf.Object, kind: i32, pa
   let numbers = l.mesh_of(kind, data.bytes, read.int_of(per, 0));
   let Dye { space, functions, ground, from: _, to: _ } = dyes[0];
   let source = Source {
-    kind: if kind <= LATTICE { TRIANGLES } else { TENSOR },
+    kind: if kind == Triangles || kind == Lattice { Triangles } else { Tensor },
     numbers: numbers,
     inner: vector.identity(),
     outer: outer,
@@ -5049,7 +5060,7 @@ function in_pixels(v: [f64], to: vector.Matrix, size: i32, points: i32): f64[] {
 function (s: Shade) with_field(m: vector.Mask, budget: i64): (Shade, i64) {
   let box = vector.Region { left: m.left, top: m.top, width: m.width, height: m.height };
   let px = __alloc_u8(4 * m.width * m.height);
-  let patches = s.kind == TENSOR;
+  let patches = s.kind == Tensor;
   let size = if patches { PATCH } else { 3 * CORNER };
   let v = if patches { in_pixels(s.numbers, s.to, PATCH, 16) } else { in_pixels(s.numbers, s.to, CORNER, 1) };
   let work = (v.len() / 4 + m.width * m.height / 4) as i64;
@@ -6158,15 +6169,15 @@ function (g: Graphics) colored(stroke: bool, s: Space, c: raster.Color): Graphic
 // The operators that set the numbers of a colour in the current space.
 const NUMBERS: string[] = ["sc", "scn", "SC", "SCN"];
 
-// The kind of the space that a colour operator names, or `UNKNOWN`.
-function kind_of(name: string): i32 {
+// The kind of the space that a colour operator names, or `UnknownSpace`.
+function kind_of(name: string): SpaceKind {
   if name == "g" || name == "G" {
-    return GRAY;
+    return GraySpace;
   }
   if name == "rg" || name == "RG" {
-    return RGB;
+    return RgbSpace;
   }
-  if name == "k" || name == "K" { CMYK } else { UNKNOWN }
+  if name == "k" || name == "K" { CmykSpace } else { UnknownSpace }
 }
 
 // `r` with the space that the content names `name` as the space of a
@@ -6195,7 +6206,7 @@ function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
   if r.g.fixed {
     return r;
   }
-  if kind != UNKNOWN {
+  if kind != UnknownSpace {
     return Run { ...r, g: r.g.colored(stroke, plain(kind), device(kind, n)) };
   }
   if name == "cs" || name == "CS" {
@@ -6669,8 +6680,8 @@ function back_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (raster
   let (about, third) = d.get_with_cost(group, "Group");
   let (named, fourth) = space_in(d, read.get(about, "CS"), 0);
   let cost = first + second + third + fourth + read.entry_count(about);
-  let s = if named.kind == UNKNOWN { plain(n.len()) } else { named };
-  if n.len() == 0 || s.kind == UNKNOWN || s.kind == 2 || s.kind > CMYK && named.kind == UNKNOWN {
+  let s = if named.kind == UnknownSpace { device_space(n.len()) } else { named };
+  if n.len() == 0 || s.kind == UnknownSpace {
     return (raster.black(), cost);
   }
   (color_in(s, n), cost)
@@ -6855,7 +6866,7 @@ function ends_path(name: string): bool {
 
 // Whether `name` is an operator that sets a colour.
 function sets_color(name: string): bool {
-  kind_of(name) != UNKNOWN || name == "cs" || name == "CS" || NUMBERS.contains(name)
+  kind_of(name) != UnknownSpace || name == "cs" || name == "CS" || NUMBERS.contains(name)
 }
 
 // The operators that need six operands, and those that need four, three,
@@ -7631,8 +7642,8 @@ function first_state(m: vector.Matrix): Graphics {
     matrix: m,
     fill: raster.black(),
     stroke: raster.black(),
-    fill_space: plain(GRAY),
-    stroke_space: plain(GRAY),
+    fill_space: plain(GraySpace),
+    stroke_space: plain(GraySpace),
     fill_pattern: [],
     stroke_pattern: [],
     fixed: false,

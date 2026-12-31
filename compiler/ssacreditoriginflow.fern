@@ -2,13 +2,17 @@ import "./ssa";
 import "./ssacreditorigin" as origin;
 import "./ssacredithelper" as helper;
 import "./util";
+import "core/cmp";
 import "./ssacreditflowgraph" as flow_graph;
 
 function refused(f: ssa.SFunc, why: string): origin.Origin {
   origin.Origin { proof: helper.Proof { ok: false, function_name: f.name, message: why }, words: 0 }
 }
 
-struct Value { kind: i32, identity: i32, words: i32 }
+@derive(cmp.Eq)
+enum Credit { UnsetCredit, ScalarCredit, RootCredit }
+
+struct Value { kind: Credit, identity: i32, words: i32 }
 
 pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin.Origin {
   if producers.len() == 0 {
@@ -34,7 +38,7 @@ pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin
   let empty: Value[] = [];
   let credits: i32[] = [1, 1];
   for i in 0..checked.values.len() {
-    empty = empty.append(Value { kind: -1, identity: 0, words: 0 });
+    empty = empty.append(Value { kind: UnsetCredit, identity: 0, words: 0 });
     credits = credits.append(0);
   }
   for input in [0, 1] {
@@ -67,24 +71,24 @@ pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin
       }
       if active {
         for op in b.insts {
-          let value = Value { kind: 0, identity: 0, words: 0 };
-          if op.kind_tag == ssa.PHI {
+          let value = Value { kind: ScalarCredit, identity: 0, words: 0 };
+          if op.kind_tag == ssa.PhiIns {
             let pos = util.index_of_i32(b.preds, f.blocks[previous].id);
             value = rows[previous][util.index_of_i32(checked.values, op.args[pos])];
-          } else if op.kind_tag == ssa.PARAM {
+          } else if op.kind_tag == ssa.ParamIns {
             if op.imm == 0 {
               value = Value { ...value, identity: input };
             } else {
-              value = Value { kind: 1, identity: op.imm - 1, words: 0 };
+              value = Value { kind: RootCredit, identity: op.imm - 1, words: 0 };
             }
-          } else if op.kind_tag == ssa.CONST_INT {
+          } else if op.kind_tag == ssa.ConstIntIns {
             value = Value { ...value, identity: op.imm };
-          } else if op.kind_tag == ssa.COPY {
+          } else if op.kind_tag == ssa.CopyIns {
             value = row[util.index_of_i32(checked.values, op.args[0])];
-          } else if op.kind_tag == ssa.CALL {
+          } else if op.kind_tag == ssa.CallIns {
             for arg in op.args {
               let child = row[util.index_of_i32(checked.values, arg)];
-              if child.kind != 1 || child.identity < 0 || child.identity > 1 || child.words != 0 || balance[child.identity] != 1 {
+              if child.kind != RootCredit || child.identity < 0 || child.identity > 1 || child.words != 0 || balance[child.identity] != 1 {
                 return refused(f, "invalid caller origin credit transfer");
               }
               balance = balance.with(child.identity, 0);
@@ -94,13 +98,13 @@ pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin
               return refused(f, "duplicate caller allocation credit");
             }
             balance = balance.with(root, 1);
-            value = Value { kind: 1, identity: root, words: 2 };
+            value = Value { kind: RootCredit, identity: root, words: 2 };
           }
           row = row.with(util.index_of_i32(checked.values, op.result), value);
         }
         if b.term.kind_tag == ssa.RetTerm {
           let result = row[util.index_of_i32(checked.values, b.term.value)];
-          if result.kind != 1 || result.identity < 2 || result.words != 2 || balance[result.identity] != 1 {
+          if result.kind != RootCredit || result.identity < 2 || result.words != 2 || balance[result.identity] != 1 {
             return refused(f, "owned caller allocation return required");
           }
           balance = balance.with(result.identity, 0);
@@ -114,7 +118,7 @@ pub function caller(f: ssa.SFunc, producers: ssa.SFunc[], shape: string): origin
           destinations = destinations.with(index, b.term.target);
         } else {
           let condition = row[util.index_of_i32(checked.values, b.term.cond)];
-          if condition.kind != 0 || condition.identity < 0 || condition.identity > 1 {
+          if condition.kind != ScalarCredit || condition.identity < 0 || condition.identity > 1 {
             return refused(f, "exact caller Boolean required");
           }
           destinations = destinations.with(index, if condition.identity == 1 { b.term.t } else { b.term.f });

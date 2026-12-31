@@ -1601,10 +1601,10 @@ pub function wit_iface_has_resource(tbody: i32[], iface: string, res: string): b
   false
 }
 
-pub function wit_classify(tbody: i32[], iface: string, fname: string): i32 {
+pub function wit_classify(tbody: i32[], iface: string, fname: string): watbin.ImportKind {
   let lk = wit_iface_func_lookup(tbody, iface, fname);
   if !lk.found {
-    return 0;
+    return watbin.DirectImport;
   }
   let offs = lk.scope;
   let f = wit_decode_func(tbody, lk.off).fn;
@@ -1621,11 +1621,11 @@ pub function wit_classify(tbody: i32[], iface: string, fname: string): i32 {
     }
   }
   if needR {
-    return 2;
+    return watbin.ReallocImport;
   }
   for pj in 0..f.p_vals.len() {
     if wit_contains_heap(tbody, offs, f.p_vals[pj]) {
-      return 1;
+      return watbin.MemoryImport;
     }
   }
   let flat = 0;
@@ -1637,9 +1637,9 @@ pub function wit_classify(tbody: i32[], iface: string, fname: string): i32 {
     }
   }
   if flat > 1 {
-    return 1;
+    return watbin.MemoryImport;
   }
-  0
+  watbin.DirectImport
 }
 
 pub function wit_world_declares(tbody: i32[], iface: string): bool {

@@ -53,250 +53,87 @@ function by_width(narrow: string, wide: string): string[] {
   [narrow, wide, wide]
 }
 
-function int_forms(t: i32): string[] {
-  if t >= ir.K_ADD && t <= ir.K_SHR_U {
-    return by_width("ww_w", "ll_l");
-  }
-  if ir.is_int_cmp_kind(t) {
-    return by_width("ww_w", "ll_w");
-  }
-  if t == ir.K_BSWAP {
-    return by_width("w_w", "l_l");
-  }
-  if ir.is_bit_count_or_swap(t) {
-    return by_width("w_w", "l_w");
-  }
-  if t == ir.K_MULHI_U || t == ir.K_MULHI_S {
-    return same("ll_l");
-  }
-  if t == ir.K_NOT || t == ir.K_INT_CAST || t == ir.K_U32_WRAP {
-    return same("w_w");
-  }
-  []
-}
-
-function conv_forms(t: i32): string[] {
-  if t == ir.K_INT_EXTEND {
-    return same("w_l");
-  }
-  if t == ir.K_INT_WRAP {
-    return same("l_w");
-  }
-  if t == ir.K_I32_TO_F64 || t == ir.K_INT_TO_F32 {
-    return by_width("w_d", "l_d");
-  }
-  if t == ir.K_F64_TO_I32 || t == ir.K_F32_BITS {
-    return same("d_w");
-  }
-  if t == ir.K_F64_BITS {
-    return same("d_l");
-  }
-  if t == ir.K_F64_FROM_BITS {
-    return same("l_d");
-  }
-  if t == ir.K_F32_FROM_BITS {
-    return same("w_d");
-  }
-  []
-}
-
-function float_forms(t: i32): string[] {
-  if t >= ir.K_FADD && t <= ir.K_FDIV {
-    return same("dd_d");
-  }
-  if t >= ir.K_FEQ && t <= ir.K_FGE {
-    return same("dd_w");
-  }
-  if t >= ir.K_FNEG && t <= ir.K_FROUND || t == ir.K_F32_ROUND {
-    return same("d_d");
-  }
-  if t == ir.K_FFMA || t == ir.K_FFMA32 {
-    return same("ddd_d");
-  }
-  []
-}
-
-function const_forms(t: i32): string[] {
-  if t == ir.K_CONST_I32 || t == ir.K_CONST_I32_TEXT || t == ir.K_CONST_STR || t == ir.K_CONST_FUNC || t == ir.K_CONST_STRUCT || t == ir.K_PTR_WIDTH {
-    return same("_w");
-  }
-  if t == ir.K_CONST_I64 || t == ir.K_HEAP_ALLOC_COUNT || t == ir.K_STACK_LEFT {
-    return same("_l");
-  }
-  if t == ir.K_CONST_F64 { same("_d") } else if t == ir.K_CALL_WORD { by_width("_w", "_l") } else { [] }
-}
-
-function control_forms(t: i32): string[] {
-  if t == ir.K_IF || t == ir.K_BRIF || t == ir.K_BR_TABLE {
-    return same("w_x");
-  }
-  if t == ir.K_RET_WORD { by_width("w_w", "l_w") } else { [] }
-}
-
-function raw_forms(t: i32): string[] {
-  if t == ir.K_LOAD_I64 {
-    return same("w_l");
-  }
-  if t == ir.K_STORE_I64 {
-    return same("wl_w");
-  }
-  if t == ir.K_LOAD || t == ir.K_LOAD_I32 || t == ir.K_LOAD_PTR || t == ir.K_ALLOC || t == ir.K_RAW_ALLOC {
-    return same("w_w");
-  }
-  if t == ir.K_STORE_I32 || t == ir.K_STORE_PTR || t == ir.K_FREE || t == ir.K_RAW_LOAD8 || t == ir.K_RAW_LOAD_PTR || t == ir.K_RAW_ADDR {
-    return same("ww_w");
-  }
-  if t == ir.K_RAW_STORE8 || t == ir.K_RAW_STORE_PTR || t == ir.K_MEMCPY || t == ir.K_MEMSET {
-    return same("www_w");
-  }
-  if t == ir.K_MMIO_LOAD {
-    return by_width("w_w", "w_l");
-  }
-  if t == ir.K_MMIO_STORE { by_width("ww_w", "wl_w") } else { [] }
-}
-
-function atomic_forms(t: i32): string[] {
-  if t == ir.K_ATOMIC_LOAD_ACQUIRE {
-    return same("w_l");
-  }
-  if t == ir.K_ATOMIC_STORE_RELEASE {
-    return same("wl_w");
-  }
-  if t == ir.K_ATOMIC_FETCH_ADD { same("wl_l") } else if t == ir.K_ATOMIC_CAS { same("wll_l") } else { [] }
-}
-
-function box_forms(t: i32): string[] {
-  if t == ir.K_STRUCT_GET || t == ir.K_TUPLE_GET || t == ir.K_OPT_PAYLOAD {
-    return ["w_w", "w_d", "w_l"];
-  }
-  if t == ir.K_STRUCT_SET || t == ir.K_TUPLE_SET || t == ir.K_OPT_SET_PAYLOAD {
-    return ["ww_x", "wd_x", "wl_x"];
-  }
-  if t == ir.K_OPT_MAKE {
-    return ["w_w", "d_w", "l_w"];
-  }
-  if t == ir.K_OPT_TAG || t == ir.K_VARIANT_IS || t == ir.K_VARIANT_BELOW || t == ir.K_VARIANT_INDEX || t == ir.K_STRUCT_SET_SHAPE {
-    return same("w_w");
-  }
-  if t == ir.K_AREA_GET { same("w_l") } else if t == ir.K_AREA_SET { same("wl_w") } else { [] }
-}
-
-function array_forms(t: i32): string[] {
-  if t == ir.K_ARR_GET {
-    return ["ww_w", "ww_d", "ww_l"];
-  }
-  if t == ir.K_ARR_SET {
-    return ["www_x", "wwd_x", "wwl_x"];
-  }
-  if t == ir.K_ARR_PUSH || t == ir.K_ARR_PUSH_OWNED || t == ir.K_STR_CONCAT || t == ir.K_STR_EQ || t == ir.K_STR_CMP || t == ir.K_STR_INDEX {
-    return same("ww_w");
-  }
-  if t == ir.K_ARR_PUSH_I64 || t == ir.K_ARR_PUSH_OWNED_I64 {
-    return same("wl_w");
-  }
-  if t == ir.K_ARR_PUSH_F64 || t == ir.K_ARR_PUSH_OWNED_F64 {
-    return same("wd_w");
-  }
-  if t == ir.K_ARR_SLICE || t == ir.K_STR_SLICE {
-    return same("www_w");
-  }
-  if t == ir.K_ARR_LEN || t == ir.K_STR_LEN || t == ir.K_STR_DATA || t == ir.K_ARR_RC || t == ir.K_ALLOC_U8 || t == ir.K_ALLOC_UNINIT {
-    return same("w_w");
-  }
-  []
-}
-
-@noinline
-function lane_forms(t: i32): string[] {
-  if t >= ir.K_VSQRT && t <= ir.K_VROUND || t == ir.K_VINEG || t == ir.K_VIABS || t >= ir.K_VIWIDENLOS && t <= ir.K_VIWIDENHIU || t == ir.K_VFROMINT || t == ir.K_VTOINT {
-    return same("v_v");
-  }
-  if t == ir.K_VFMA || t == ir.K_VSELECT {
-    return same("vvv_v");
-  }
-  if t == ir.K_VSTORE {
-    return same("wv_x");
-  }
-  if t == ir.K_VSET {
-    return same("wwv_x");
-  }
-  if t == ir.K_VGET {
-    return same("ww_v");
-  }
-  if t == ir.K_VLOAD || t == ir.K_VLOAD_F32 { same("w_v") } else { lane_pair_forms(t).concat(lane_scalar_forms(t)) }
-}
-
-// The lane ops that read two lane values and give one.
-@noinline
-function lane_pair_forms(t: i32): string[] {
-  if t >= ir.K_VADD && t <= ir.K_VMAX || t >= ir.K_VEQ && t <= ir.K_VANDNOT || t == ir.K_VPACK
-    || t >= ir.K_VIADD && t <= ir.K_VILTU || t == ir.K_VIMUL || t >= ir.K_VINARROWS && t <= ir.K_VISWIZZLE {
-    return same("vv_v");
-  }
-  []
-}
-
-// The lane ops that take or give a scalar.
-@noinline
-function lane_scalar_forms(t: i32): string[] {
-  if t == ir.K_VSPLAT {
-    return same("d_v");
-  }
-  if t == ir.K_VEXTRACT {
-    return same("v_d");
-  }
-  if t == ir.K_VREPLACE {
-    return same("vd_v");
-  }
-  if t == ir.K_VBITMASK || t == ir.K_VIBITMASK {
-    return same("v_w");
-  }
-  if t == ir.K_VEXTRACT_BITS || t == ir.K_VIEXTRACTS || t == ir.K_VIEXTRACTU {
-    return by_width("v_w", "v_l");
-  }
-  if t == ir.K_VISPLAT {
-    return by_width("w_v", "l_v");
-  }
-  if t == ir.K_VIREPLACE {
-    return by_width("vw_v", "vl_v");
-  }
-  if t >= ir.K_VISHL && t <= ir.K_VISHRU {
-    return same("vw_v");
-  }
-  if t == ir.K_VPERMUTE { same("vx_v") } else { [] }
-}
-
-// At most one group of rules has a kind, so the join of the groups is the rule.
-@noinline
-function scalar_forms(t: i32): string[] {
-  int_forms(t).concat(conv_forms(t)).concat(float_forms(t)).concat(const_forms(t)).concat(control_forms(t))
-}
-
-@noinline
-function memory_forms(t: i32): string[] {
-  raw_forms(t).concat(atomic_forms(t)).concat(box_forms(t)).concat(array_forms(t))
-}
-
 // The tags of the three forms of a kind. An empty list is a kind with no rule:
 // its operands and its result get their classes from the locals only.
-function forms_of(t: i32): string[] {
-  if ir.is_lane_kind(t) {
-    return lane_forms(t);
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
+function forms_of(t: ir.OpKind): string[] {
+  match t {
+    ir.AddKind | ir.SubKind | ir.MulKind | ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.AndKind | ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind => by_width("ww_w", "ll_l"),
+    ir.EqKind | ir.NeKind | ir.LtSKind | ir.LeSKind | ir.GtSKind | ir.GeSKind | ir.LtUKind | ir.LeUKind | ir.GtUKind | ir.GeUKind => by_width("ww_w", "ll_w"),
+    ir.BswapKind => by_width("w_w", "l_l"),
+    ir.ClzKind | ir.CtzKind | ir.PopcountKind | ir.RetWordKind => by_width("w_w", "l_w"),
+    ir.MulhiUKind | ir.MulhiSKind => same("ll_l"),
+    ir.NotKind | ir.IntCastKind | ir.U32WrapKind | ir.LoadKind | ir.LoadI32Kind | ir.LoadPtrKind | ir.AllocKind | ir.RawAllocKind | ir.OptTagKind | ir.VariantIsKind | ir.VariantBelowKind | ir.VariantIndexKind | ir.StructSetShapeKind | ir.ArrLenKind | ir.StrLenKind | ir.StrDataKind | ir.ArrRcKind | ir.AllocU8Kind | ir.AllocUninitKind => same("w_w"),
+    ir.IntExtendKind | ir.LoadI64Kind | ir.AtomicLoadAcquireKind | ir.AreaGetKind => same("w_l"),
+    ir.IntWrapKind => same("l_w"),
+    ir.I32ToF64Kind | ir.IntToF32Kind => by_width("w_d", "l_d"),
+    ir.F64ToI32Kind | ir.F32BitsKind => same("d_w"),
+    ir.F64BitsKind => same("d_l"),
+    ir.F64FromBitsKind => same("l_d"),
+    ir.F32FromBitsKind => same("w_d"),
+    ir.FaddKind | ir.FsubKind | ir.FmulKind | ir.FdivKind => same("dd_d"),
+    ir.FeqKind | ir.FneKind | ir.FltKind | ir.FleKind | ir.FgtKind | ir.FgeKind => same("dd_w"),
+    ir.FnegKind | ir.FabsKind | ir.FsqrtKind | ir.FceilKind | ir.FfloorKind | ir.FtruncKind | ir.FroundKind | ir.F32RoundKind => same("d_d"),
+    ir.FfmaKind | ir.Ffma32Kind => same("ddd_d"),
+    ir.ConstI32Kind | ir.ConstI32TextKind | ir.ConstStrKind | ir.ConstFuncKind | ir.ConstStructKind | ir.PtrWidthKind => same("_w"),
+    ir.ConstI64Kind | ir.HeapAllocCountKind | ir.StackLeftKind => same("_l"),
+    ir.ConstF64Kind => same("_d"),
+    ir.CallWordKind => by_width("_w", "_l"),
+    ir.IfKind | ir.BrifKind | ir.BrTableKind => same("w_x"),
+    ir.StoreI64Kind | ir.AtomicStoreReleaseKind | ir.AreaSetKind | ir.ArrPushI64Kind | ir.ArrPushOwnedI64Kind => same("wl_w"),
+    ir.StoreI32Kind | ir.StorePtrKind | ir.FreeKind | ir.RawLoad8Kind | ir.RawLoadPtrKind | ir.RawAddrKind | ir.ArrPushKind | ir.ArrPushOwnedKind | ir.StrConcatKind | ir.StrEqKind | ir.StrCmpKind | ir.StrIndexKind => same("ww_w"),
+    ir.RawStore8Kind | ir.RawStorePtrKind | ir.MemcpyKind | ir.MemsetKind | ir.ArrSliceKind | ir.StrSliceKind => same("www_w"),
+    ir.MmioLoadKind => by_width("w_w", "w_l"),
+    ir.MmioStoreKind => by_width("ww_w", "wl_w"),
+    ir.AtomicFetchAddKind => same("wl_l"),
+    ir.AtomicCasKind => same("wll_l"),
+    ir.StructGetKind | ir.TupleGetKind | ir.OptPayloadKind => ["w_w", "w_d", "w_l"],
+    ir.StructSetKind | ir.TupleSetKind | ir.OptSetPayloadKind => ["ww_x", "wd_x", "wl_x"],
+    ir.OptMakeKind => ["w_w", "d_w", "l_w"],
+    ir.ArrGetKind => ["ww_w", "ww_d", "ww_l"],
+    ir.ArrSetKind => ["www_x", "wwd_x", "wwl_x"],
+    ir.ArrPushF64Kind | ir.ArrPushOwnedF64Kind => same("wd_w"),
+    ir.VsqrtKind | ir.VabsKind | ir.VnegKind | ir.VfloorKind | ir.VceilKind | ir.VtruncKind | ir.VroundKind | ir.VinegKind | ir.ViabsKind | ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind | ir.VfromintKind | ir.VtointKind => same("v_v"),
+    ir.VfmaKind | ir.VselectKind => same("vvv_v"),
+    ir.VstoreKind => same("wv_x"),
+    ir.VsetKind => same("wwv_x"),
+    ir.VgetKind => same("ww_v"),
+    ir.VloadKind | ir.VloadF32Kind => same("w_v"),
+    ir.VaddKind | ir.VsubKind | ir.VmulKind | ir.VdivKind | ir.VminKind | ir.VmaxKind | ir.VeqKind | ir.VneKind | ir.VltKind | ir.VleKind | ir.VgtKind | ir.VgeKind | ir.VandKind | ir.VorKind | ir.VxorKind | ir.VandnotKind | ir.VpackKind | ir.ViaddKind | ir.VisubKind | ir.ViaddsKind | ir.ViadduKind | ir.VisubsKind | ir.VisubuKind | ir.ViminsKind | ir.ViminuKind | ir.VimaxsKind | ir.VimaxuKind | ir.ViavgKind | ir.VieqKind | ir.VineKind | ir.ViltsKind | ir.ViltuKind | ir.VimulKind | ir.VinarrowsKind | ir.VinarrowuKind | ir.ViswizzleKind => same("vv_v"),
+    ir.VsplatKind => same("d_v"),
+    ir.VextractKind => same("v_d"),
+    ir.VreplaceKind => same("vd_v"),
+    ir.VbitmaskKind | ir.VibitmaskKind => same("v_w"),
+    ir.VextractBitsKind | ir.ViextractsKind | ir.ViextractuKind => by_width("v_w", "v_l"),
+    ir.VisplatKind => by_width("w_v", "l_v"),
+    ir.VireplaceKind => by_width("vw_v", "vl_v"),
+    ir.VishlKind | ir.VishrsKind | ir.VishruKind => same("vw_v"),
+    ir.VpermuteKind => same("vx_v"),
+    _ => [],
   }
-  scalar_forms(t).concat(memory_forms(t))
 }
 
-pub function has_rule(t: i32): bool {
-  t == ir.K_F64_TO_I64 || forms_of(t).len() > 0
+pub function has_rule(t: ir.OpKind): bool {
+  t == ir.F64ToI64Kind || forms_of(t).len() > 0
 }
 
-// Three shapes for each kind tag from 0 to n.
-pub function shape_table(n: i32): Shape[] {
+// The first of the three shapes of a kind in a shape_table.
+function shape_at(kind: ir.OpKind): i32 {
+  3 * ir.kind_index(kind)
+}
+
+// Three shapes for each kind.
+pub function shape_table(): Shape[] {
   let out: Shape[] = [];
-  for t in 0..n {
-    let forms = forms_of(t);
-    for k in 0..3 {
-      out = out.append(if forms.len() == 0 { no_shape() } else { tag_shape(forms[k]) });
+  for kind in ir.all_kinds() {
+    let forms = forms_of(kind);
+    let at = shape_at(kind);
+    while out.len() < at + 3 {
+      out = out.append(no_shape());
+    }
+    for k in 0..forms.len() {
+      out = out.with(at + k, tag_shape(forms[k]));
     }
   }
   out
@@ -345,7 +182,7 @@ function make_shape(o: ir.Op): Shape {
   let reads: valueclass.Class[] = [];
   for i in 0..o.i32_imm {
     let c = valueclass.Word;
-    if o.kind_tag == ir.K_TUPLE_MAKE {
+    if o.kind_tag == ir.TupleMakeKind {
       let kind = irtables.csv_nth(o.str, i);
       c = if kind == "i64" { valueclass.Wide } else if kind == "f64" || kind == "f32" { valueclass.Float } else { valueclass.Word };
     } else {
@@ -359,30 +196,29 @@ function make_shape(o: ir.Op): Shape {
 // What an op reads and pushes in the frame `fr`. `tab` is a shape_table.
 pub function shape_of(tab: Shape[], fr: Frame, o: ir.Op): Shape {
   let t = o.kind_tag;
-  if t == ir.K_LOAD_LOCAL {
+  if t == ir.LoadLocalKind {
     return Shape { reads: [], result: local_class(fr, o.i32_imm) };
   }
-  if t == ir.K_STORE_LOCAL || t == ir.K_TEE_LOCAL {
+  if t == ir.StoreLocalKind || t == ir.TeeLocalKind {
     let c = local_class(fr, o.i32_imm);
     return Shape { reads: [c], result: c };
   }
-  if t == ir.K_RETURN {
+  if t == ir.ReturnKind {
     return Shape { reads: [fr.result], result: valueclass.Unknown };
   }
-  if t == ir.K_CALL_DIRECT {
+  if t == ir.CallDirectKind {
     return call_shape(fr, o);
   }
-  if t == ir.K_CALL_INDIRECT {
+  if t == ir.CallIndirectKind {
     return indirect_shape(o);
   }
-  if t == ir.K_ARR_MAKE || t == ir.K_TUPLE_MAKE {
+  if t == ir.ArrMakeKind || t == ir.TupleMakeKind {
     return make_shape(o);
   }
-  if t == ir.K_F64_TO_I64 {
+  if t == ir.F64ToI64Kind {
     return Shape { reads: [valueclass.Float], result: if o.width == ir.width_ptr() { valueclass.Word } else { valueclass.Wide } };
   }
-  let at = 3 * t + form_of(o);
-  if t >= 0 && at < tab.len() { tab[at] } else { no_shape() }
+  tab[shape_at(t) + form_of(o)]
 }
 
 // A problem for each operand whose known class is not the class that the op reads.

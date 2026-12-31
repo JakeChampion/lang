@@ -1,3 +1,4 @@
+import "./ssainstruction" as instruction;
 import "./ssacapacityisa" as isa;
 import "./ssadecrementtext" as text;
 import "./ssaproofnames" as names;
@@ -10,13 +11,13 @@ pub struct WideOp { instruction: isa.Op, immediate: i64 }
 
 pub struct WideProgram { ops: WideOp[], error: string }
 
-function scalar(kind: i32, width: i32, source: i32, destination: i32, immediate: i64): WideOp {
+function scalar(kind: instruction.Instruction, width: i32, source: i32, destination: i32, immediate: i64): WideOp {
   let op = isa.Op { kind: kind, width: width, source: source, destination: destination, base: -1, index: -1, scale: 1, offset: 0, immediate: 0, condition: "", target: -1, symbol: "" };
   WideOp { instruction: op, immediate: immediate }
 }
 
 function unknown(): WideOp {
-  scalar(0, 0, -1, -1, 0 as i64)
+  scalar(instruction.UnknownIns, 0, -1, -1, 0 as i64)
 }
 
 function error(message: string): WideProgram {
@@ -48,7 +49,7 @@ function operands(name: string, source: string, destination: string): WideOp {
     let dst = registers.reg(destination, false, 64);
     if let Some(value) = literal(source) {
       if dst >= 0 {
-        return scalar(41, 64, -1, dst, value);
+        return scalar(instruction.MoveWideIns, 64, -1, dst, value);
       }
     }
     return unknown();
@@ -59,7 +60,7 @@ function operands(name: string, source: string, destination: string): WideOp {
   }
   let src = registers.reg(source, false, width);
   let dst = registers.reg(destination, false, width);
-  if src >= 0 && dst >= 0 { scalar(28, width, src, dst, 0 as i64) } else { unknown() }
+  if src >= 0 && dst >= 0 { scalar(instruction.CompareIns, width, src, dst, 0 as i64) } else { unknown() }
 }
 
 function extra(line: string): WideOp {
@@ -91,11 +92,11 @@ pub function large_program(output: string): WideProgram {
   let ops: WideOp[] = [];
   for line in body.lines {
     let ordinary = isa.large_op(line, labels);
-    let op = if ordinary.kind == 0 { extra(line) } else { WideOp { instruction: ordinary, immediate: ordinary.immediate as i64 } };
-    if op.instruction.kind == 0 {
+    let op = if ordinary.kind == instruction.UnknownIns { extra(line) } else { WideOp { instruction: ordinary, immediate: ordinary.immediate as i64 } };
+    if op.instruction.kind == instruction.UnknownIns {
       return error("unsupported wide large-push instruction");
     }
-    if op.instruction.kind == 17 && op.instruction.target < 0 {
+    if op.instruction.kind == instruction.BranchIns && op.instruction.target < 0 {
       return error("wide large-push branch target outside selected body");
     }
     ops = ops.append(op);

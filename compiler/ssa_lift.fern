@@ -2,6 +2,7 @@ import "./ast";
 import "./ir";
 import "./ssa";
 import "./util";
+import "core/cmp";
 import "std/string";
 
 // source is a position as sourcepos.pack gives it.
@@ -16,7 +17,7 @@ function splice(insts: ssa.SInst[], more: ssa.SInst[]): ssa.SInst[] {
   insts
 }
 
-function put_at(own xs: i32[], d: i32, v: i32): i32[] {
+function put_at[T](own xs: T[], d: i32, v: T): T[] {
   if d < xs.len() {
     return xs.with(d, v);
   }
@@ -40,218 +41,86 @@ function scope_edges(link: i32[], last: i32): i32[] {
   out
 }
 
-function put_at_s(own xs: string[], d: i32, v: string): string[] {
-  if d < xs.len() {
-    return xs.with(d, v);
-  }
-  xs.append(v)
-}
-
 struct LiftVals { nvals: i32, stack: i32[], insts: ssa.SInst[], ok: bool }
 
-function bin_sym(k: string): string {
-  match k {
-    "add" => "+",
-    "sub" => "-",
-    "mul" => "*",
-    "div_s" => "/",
-    "div_u" => "/",
-    "rem_s" => "%",
-    "rem_u" => "%",
-    "eq" => "==",
-    "ne" => "!=",
-    "lt_s" => "<",
-    "lt_u" => "<",
-    "le_s" => "<=",
-    "le_u" => "<=",
-    "gt_s" => ">",
-    "gt_u" => ">",
-    "ge_s" => ">=",
-    "ge_u" => ">=",
-    "and" => "&",
-    "or" => "|",
-    "xor" => "^",
-    "shl" => "<<",
-    "shr_s" => ">>",
-    "shr_u" => ">>",
-    "mulhi_u" => "*hi",
-    "mulhi_s" => "*hs",
-    _ => "",
+// How the lift makes the instructions of an op.
+@derive(cmp.Eq)
+enum Lift {
+  // The op has its own case in lift_impl.
+  SpineLift,
+  BinaryLift,
+  MemoryLift,
+  // A call of the helper with the name of the kind, and its number of operands.
+  CallLift(i32),
+  HostLift,
+  LaneLift,
+  FloatLift,
+  // The emitter writes the op from its IR.
+  FlatLift,
+}
+
+// An op that reads or writes memory, calls a helper or talks to the host.
+function is_memory(lift: Lift): bool {
+  if let MemoryLift | HostLift | CallLift(_) = lift {
+    return true;
+  }
+  false
+}
+
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
+function lift_of(kind: ir.OpKind): Lift {
+  match kind {
+    ir.ConstI32Kind | ir.ConstI32TextKind | ir.ConstI64Kind | ir.IntExtendKind | ir.IntWrapKind | ir.IntCastKind | ir.U32WrapKind | ir.LoadLocalKind | ir.StoreLocalKind | ir.TeeLocalKind | ir.NotKind | ir.DynDispatchKind | ir.CallDirectKind | ir.BlockKind | ir.LoopKind | ir.IfKind | ir.ElseKind | ir.EndKind | ir.BrKind | ir.BrifKind | ir.DropKind | ir.ReturnKind | ir.BrTableKind => SpineLift,
+    ir.AddKind | ir.SubKind | ir.MulKind | ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.AndKind | ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind | ir.EqKind | ir.NeKind | ir.LtSKind | ir.LeSKind | ir.GtSKind | ir.GeSKind | ir.LtUKind | ir.LeUKind | ir.GtUKind | ir.GeUKind | ir.MulhiUKind | ir.MulhiSKind => BinaryLift,
+    ir.ConstStrKind | ir.ConstFuncKind | ir.RawStore8Kind | ir.RawLoad8Kind | ir.RawStorePtrKind | ir.RawLoadPtrKind | ir.ArrMakeKind | ir.ArrGetKind | ir.ArrSetKind | ir.ArrLenKind | ir.StrLenKind | ir.StrIndexKind | ir.StrSliceKind | ir.OptMakeKind | ir.OptTagKind | ir.OptPayloadKind | ir.OptSetPayloadKind | ir.StructMakeKind | ir.StructGetKind | ir.StructSetKind | ir.StructSetShapeKind | ir.TupleMakeKind | ir.TupleGetKind | ir.TupleSetKind | ir.VariantIsKind | ir.CallIndirectKind | ir.OpenFileKind | ir.ConstStructKind | ir.ReadLinkKind | ir.OpenReaderWithKind | ir.OpenWriterWithKind | ir.StrDataKind | ir.SignalCatchKind | ir.SignalCatchInterruptingKind | ir.CtMarkKind | ir.DirEntriesKind | ir.DirStatKind | ir.DirUnlinkKind | ir.DirOpenFileKind | ir.VariantBelowKind | ir.VariantIndexKind => MemoryLift,
+    ir.AllocKind | ir.AllocU8Kind | ir.RawAllocKind | ir.StrFromBytesKind | ir.StrBytesKind | ir.StrToUpperKind | ir.StrToLowerKind | ir.StrTrimKind | ir.StrLinesKind | ir.TcpCloseKind | ir.PrintStrKind | ir.EprintStrKind | ir.PutcharKind | ir.ReadFileKind | ir.ReadDirKind | ir.RemoveDirAllKind | ir.RemoveFileKind | ir.TempDirKind | ir.StatKind | ir.EnvKind | ir.ReaderCloseKind | ir.SleepMsKind | ir.RandomBytesKind | ir.TimerFdKind | ir.TcpListenKind | ir.TcpAcceptKind | ir.ProcWaitpidKind | ir.CreateDirAllKind | ir.IsattyKind | ir.ReadFileBytesKind | ir.LstatKind | ir.FdStatKind | ir.SignalIgnoreKind | ir.SignalDefaultKind | ir.UnameFieldKind | ir.RemoveDirKind | ir.UmaskKind | ir.SleepNsKind | ir.StatfsKind | ir.ProcessAliveKind | ir.WindowSizeKind | ir.ChdirKind | ir.SignalDispositionKind | ir.SetPriorityKind | ir.ProcWaitpidNohangKind | ir.FdFsyncKind | ir.FdFdatasyncKind | ir.FdSyncfsKind | ir.FdFlagsKind | ir.ReadDirAllKind | ir.TermiosGetKind | ir.ChrootKind | ir.SetuidKind | ir.SetgidKind | ir.SetgroupsKind | ir.TcpLocalPortKind | ir.UnixConnectKind | ir.ReadDirInoKind | ir.SignalRaiseKind | ir.ProcWaitpidStatusKind | ir.SysctlKind | ir.OpenDirKind | ir.ReadDirInoAllKind | ir.RingNewKind | ir.PrctlQueryKind | ir.AllocUninitKind | ir.MapFileKind | ir.ReaderFromFdKind | ir.SecretMapKind | ir.ProcNewSessionKind => CallLift(1),
+    ir.ArrPushKind | ir.ArrPushOwnedKind | ir.ArrPushI64Kind | ir.ArrPushF64Kind | ir.StrConcatKind | ir.StrEqKind | ir.StrCmpKind | ir.StrSplitKind | ir.StrRepeatKind | ir.WriteFileKind | ir.ReadChunkKind | ir.PollKind | ir.WriterWriteKind | ir.ProcExecKind | ir.WriteFileExecKind | ir.AccessKind | ir.CreateDirKind | ir.CreateLinkKind | ir.CreateSymlinkKind | ir.RenameKind | ir.ChmodKind | ir.TruncateKind | ir.SignalMaskKind | ir.WriterTruncateKind | ir.SetProcessGroupKind | ir.SignalSendKind | ir.ArrPushOwnedI64Kind | ir.ArrPushOwnedF64Kind | ir.WriteSomeKind | ir.FdDupOntoKind | ir.UdpBindKind | ir.UnixListenKind | ir.TcpRecvIntoKind | ir.ReadChunkBytesKind | ir.WriteBytesKind | ir.WriteSomeBytesKind | ir.WriteFileBytesKind | ir.TcpSendBytesKind | ir.RenameNoreplaceKind | ir.RenameExchangeKind | ir.GetxattrKind | ir.LgetxattrKind | ir.GetxattrBytesKind | ir.LgetxattrBytesKind | ir.ClockSetKind | ir.CloneFileKind | ir.SetExtprocKind | ir.DirOpenKind | ir.WriterSpliceForeverKind | ir.WriterNonblockingKind | ir.TcpAcceptWithKind | ir.VsockConnectKind | ir.SecretLockKind | ir.SecretUnmapKind | ir.UdpBindSharedKind => CallLift(2),
+    ir.ArrSliceKind | ir.StrReplaceKind | ir.SubprocessKind | ir.ReaderSeekKind | ir.ProcExecAsKind | ir.TermiosSetKind | ir.SetWindowSizeKind | ir.ChmodAtKind | ir.ReaderSpliceKind | ir.TcpSocketCtlKind | ir.UdpConnectKind | ir.UdpRecvfromKind | ir.TcpConnectWithKind | ir.ReactorWaitKind | ir.TcpSendfileKind | ir.SetxattrKind | ir.LsetxattrKind | ir.FdDropCacheKind | ir.SetxattrBytesKind | ir.LsetxattrBytesKind | ir.StrFromBytesRangeKind | ir.TcpSendBufKind | ir.ReaderCopyRangeKind | ir.DirAccessKind | ir.RingWaitKind | ir.RingRecvKind | ir.UdpBindWithKind | ir.TcpAddrIntoKind => CallLift(3),
+    ir.MknodKind | ir.ChownAtKind | ir.TcpListenWithKind | ir.UdpSendtoKind | ir.ReactorCtlKind | ir.UdpSendtoBytesKind | ir.DirChmodKind | ir.RingCtlKind | ir.TcpKtlsKind | ir.RingSendZcKind | ir.UdpSendmmsgKind | ir.UdpRecvmmsgKind | ir.UdpMulticastKind => CallLift(4),
+    ir.DirChownKind => CallLift(5),
+    ir.SetFileTimesKind | ir.WriterSetTimesKind => CallLift(6),
+    ir.LoadKind | ir.LoadI32Kind | ir.LoadI64Kind | ir.LoadPtrKind | ir.StoreI32Kind | ir.StorePtrKind | ir.RawStringKind | ir.ExitKind | ir.ArgsKind | ir.MonotonicNsKind | ir.NowNsKind | ir.NowUnixMsKind | ir.RandomI32Kind | ir.StoreI64Kind | ir.Syscall3Kind | ir.RawScratchKind | ir.Syscall4Kind | ir.RawEnvironKind | ir.ArrPushSharedCountKind | ir.ArrPushSharedBytesKind | ir.ClzKind | ir.CtzKind | ir.PopcountKind | ir.MapHashSeedKind | ir.RawAddrKind | ir.RawArrBoxKind | ir.Syscall5Kind | ir.GeteuidKind | ir.GetegidKind | ir.HostnameKind | ir.GetuidKind | ir.GetgidKind | ir.GetgroupsKind | ir.EnvironKind | ir.GetcwdKind | ir.CpuCountKind | ir.RlimitNofileKind | ir.PriorityKind | ir.RawCoverKind | ir.LineKind | ir.SyncKind | ir.Syscall6Kind | ir.RawSplicePipeKind | ir.ReactorNewKind | ir.RawTaskStateKind | ir.ClockResolutionKind | ir.DisableCoreDumpsKind | ir.MountsKind | ir.PipeKind | ir.BswapKind | ir.MmioLoadKind | ir.MmioStoreKind | ir.FenceKind | ir.WfiKind | ir.HvcKind | ir.SmcKind | ir.PortInKind | ir.PortOutKind | ir.RawVdsoKind | ir.BootInfoKind | ir.SysregReadKind | ir.SysregWriteKind | ir.CacheCleanKind | ir.CacheFlushKind | ir.TlbFlushKind | ir.TlbFlushAllKind | ir.BreakpointKind | ir.IrqMaskKind | ir.IrqUnmaskKind | ir.IrqWaitKind | ir.IrqPendingKind | ir.UserRunKind | ir.CacheSyncCodeKind | ir.AtomicLoadAcquireKind | ir.AtomicStoreReleaseKind | ir.AtomicFetchAddKind | ir.AtomicCasKind | ir.SecondaryEntryKind | ir.ProcWaitAnyKind | ir.AreaKind | ir.DropStateKind | ir.ProcWaitAnyNohangKind | ir.PtyOpenKind => HostLift,
+    ir.VsplatKind | ir.VextractKind | ir.VreplaceKind | ir.VaddKind | ir.VsubKind | ir.VmulKind | ir.VdivKind | ir.VminKind | ir.VmaxKind | ir.VfmaKind | ir.VsqrtKind | ir.VabsKind | ir.VnegKind | ir.VfloorKind | ir.VceilKind | ir.VtruncKind | ir.VroundKind | ir.VeqKind | ir.VneKind | ir.VltKind | ir.VleKind | ir.VgtKind | ir.VgeKind | ir.VandKind | ir.VorKind | ir.VxorKind | ir.VandnotKind | ir.VselectKind | ir.VloadKind | ir.VstoreKind | ir.VgetKind | ir.VsetKind | ir.VbitmaskKind | ir.VpackKind | ir.VpermuteKind | ir.VextractBitsKind | ir.VloadF32Kind | ir.ViaddKind | ir.VisubKind | ir.ViaddsKind | ir.ViadduKind | ir.VisubsKind | ir.VisubuKind | ir.ViminsKind | ir.ViminuKind | ir.VimaxsKind | ir.VimaxuKind | ir.ViavgKind | ir.VieqKind | ir.VineKind | ir.ViltsKind | ir.ViltuKind | ir.VinegKind | ir.ViabsKind | ir.VisplatKind | ir.ViextractsKind | ir.ViextractuKind | ir.VibitmaskKind | ir.VireplaceKind | ir.VimulKind | ir.VishlKind | ir.VishrsKind | ir.VishruKind | ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind | ir.VinarrowsKind | ir.VinarrowuKind | ir.ViswizzleKind | ir.VfromintKind | ir.VtointKind => LaneLift,
+    ir.ConstF64Kind | ir.I32ToF64Kind | ir.F64ToI32Kind | ir.F64ToI64Kind | ir.F32BitsKind | ir.F32FromBitsKind | ir.F64BitsKind | ir.F64FromBitsKind | ir.FaddKind | ir.FsubKind | ir.FmulKind | ir.FdivKind | ir.FeqKind | ir.FneKind | ir.FltKind | ir.FleKind | ir.FgtKind | ir.FgeKind | ir.FnegKind | ir.FabsKind | ir.FsqrtKind | ir.FceilKind | ir.FfloorKind | ir.FtruncKind | ir.FroundKind | ir.FfmaKind | ir.Ffma32Kind | ir.F32RoundKind | ir.IntToF32Kind => FloatLift,
+    _ => FlatLift,
   }
 }
 
-function fbin_sym(k: string): string {
-  match k {
-    "fadd" => "+",
-    "fsub" => "-",
-    "fmul" => "*",
-    "fdiv" => "/",
-    "feq" => "==",
-    "fne" => "!=",
-    "flt" => "<",
-    "fle" => "<=",
-    "fgt" => ">",
-    "fge" => ">=",
-    _ => "",
+pub function admits(op: ir.Op): bool {
+  if let FlatLift = lift_of(op.kind_tag) {
+    return flat_arm_op(op);
   }
+  true
 }
 
-pub function admits(kt: KindTable, op: ir.Op): bool {
-  op.kind_tag >= 0 && op.kind_tag < kt.classes.len() && (kt.classes[op.kind_tag] & 1) != 0 || flat_arm_op(op)
-}
-
-function flat_name(k: string, op: ir.Op): string {
-  if k == "scale_f64" && op.i32_imm == 1 {
+function flat_name(op: ir.Op): string {
+  let kind = op.kind_tag;
+  if kind == ir.ScaleF64Kind && op.i32_imm == 1 {
     return "scale_f64_in_place";
   }
-  k
+  ir.kind_name(op.kind_tag)
 }
 
 function flat_arm_op(op: ir.Op): bool {
-  if op.kind_tag == ir.K_DYN_DISPATCH {
+  if op.kind_tag == ir.DynDispatchKind {
     return false;
   }
   ir.op_pops(op) >= 0 && ir.op_pushes(op) == 1
 }
 
-pub struct KindTable { names: string[], classes: i32[], argc: i32[], host: bool[], pops: i32[] }
-
-pub function kind_table(): KindTable {
-  let facts = kind_facts();
-  let names: string[] = [];
-  let classes: i32[] = [];
-  let argc: i32[] = [];
-  let host: bool[] = [];
-  for id in 0..1024 {
-    let k = ir.kind_name(id);
-    let at = facts.ix.find(k);
-    let listed = 0;
-    let n = 0;
-    let h = false;
-    if at >= 0 {
-      listed = facts.bits[at];
-      n = facts.argc[at];
-      h = facts.host[at];
-    }
-    let bin = bin_sym(k) != "";
-    let mem = (listed & 2) != 0 || n > 0 || h;
-    let flt = (listed & 4) != 0 || fbin_sym(k) != "";
-    let c = listed & 16;
-    if bin || (listed & 17) != 0 || mem || flt {
-      c += 1;
-    }
-    if mem {
-      c += 2;
-    }
-    if flt {
-      c += 4;
-    }
-    if bin {
-      c += 8;
-    }
-    names = names.append(k);
-    classes = classes.append(c);
-    argc = argc.append(n);
-    host = host.append(h);
-  }
-  KindTable { names: names, classes: classes, argc: argc, host: host, pops: ir.pops_by_kind() }
-}
-
-struct KindFacts { ix: util.NameIndex, bits: i32[], argc: i32[], host: bool[] }
-
-function kind_facts(): KindFacts {
-  let spine: string[] = [
-    "const_i32", "const_i32_text", "const_i64",
-    "int_extend", "int_wrap", "int_cast", "u32_wrap", "not",
-    "load_local", "store_local", "tee_local", "drop", "return",
-    "block", "loop", "if", "else", "end", "br", "brif", "br_table", "call_direct", "dyn_dispatch",
-  ];
-  let mem: string[] = [
-    "struct_get", "struct_set", "tuple_set", "arr_len", "str_len", "str_data", "tuple_get", "opt_tag", "opt_payload", "opt_set_payload",
-    "arr_get", "arr_set", "str_index", "const_func", "const_str", "variant_is", "variant_below", "variant_index", "struct_set_shape",
-    "struct_make", "arr_make", "tuple_make", "opt_make", "str_slice",
-    "raw_load_ptr", "raw_store_ptr", "raw_load8", "raw_store8", "const_struct", "call_indirect",
-    "dir_entries", "dir_stat", "dir_unlink", "dir_open_file", "read_link", "ct_mark", "open_file", "open_reader_with", "open_writer_with",
-    "signal_catch", "signal_catch_interrupting",
-  ];
-  let two: string[] = ["str_concat", "str_eq", "str_cmp", "arr_push", "arr_push_owned", "arr_push_i64", "arr_push_f64", "arr_push_owned_i64", "arr_push_owned_f64"];
-  let one: string[] = [
-    "tcp_listen", "tcp_accept", "tcp_local_port", "tcp_close", "random_bytes", "prctl_query", "secret_map", "umask", "statfs", "map_file", "fd_fsync", "fd_fdatasync", "fd_syncfs", "fd_stat", "fd_flags", "reader_from_fd", "open_dir", "remove_dir", "chdir", "chroot", "setuid", "setgid", "setgroups", "sysctl", "proc_waitpid", "proc_waitpid_nohang", "proc_waitpid_status", "proc_new_session",
-    "str_from_bytes", "str_bytes", "str_to_upper", "str_to_lower", "str_trim", "str_lines", "alloc", "alloc_u8", "alloc_uninit", "raw_alloc", "print_str", "eprint_str",
-    "read_file", "read_file_bytes", "remove_dir_all", "remove_file", "create_dir_all",
-    "read_dir", "read_dir_all", "read_dir_ino", "read_dir_ino_all", "env", "stat", "lstat", "putchar", "temp_dir", "reader_close", "process_alive", "signal_ignore", "signal_default", "signal_raise", "signal_disposition", "set_priority", "timer_fd", "uname_field", "isatty", "window_size", "termios_get", "sleep_ms", "sleep_ns",
-  ];
-  let three: string[] = ["tcp_socket_ctl", "setxattr", "lsetxattr", "setxattr_bytes", "lsetxattr_bytes", "dir_access", "chmod_at", "fd_drop_cache", "reader_seek", "reader_splice", "reader_copy_range", "arr_slice", "subprocess", "str_from_bytes_range", "str_replace", "set_window_size", "termios_set", "proc_exec_as"];
-  let four: string[] = ["dir_chmod", "mknod", "chown_at"];
-  let six: string[] = ["set_file_times", "writer_set_times"];
-  let two_io: string[] = ["str_split", "str_repeat", "secret_lock", "secret_unmap", "getxattr", "lgetxattr", "getxattr_bytes", "lgetxattr_bytes", "dir_open", "chmod", "truncate", "fd_dup_onto", "writer_truncate", "writer_nonblocking", "create_dir", "create_link", "create_symlink", "clone_file", "rename", "rename_noreplace", "rename_exchange", "access", "write_file", "write_file_bytes", "write_file_exec", "read_chunk", "read_chunk_bytes", "write_bytes", "write_some", "write_some_bytes", "writer_write", "writer_splice_forever", "clock_set", "signal_send", "signal_mask", "set_process_group", "set_extproc", "proc_exec", "poll"];
-  let host: string[] = [
-    "proc_wait_any",
-    "proc_wait_any_nohang",
-    "syscall3", "syscall4", "syscall5", "syscall6", "exit", "raw_string", "area",
-    "raw_scratch", "raw_environ", "raw_splice_pipe", "raw_cover", "line", "raw_task_state", "drop_state", "raw_vdso", "raw_addr", "monotonic_ns", "now_unix_ms", "now_ns", "random_i32", "priority", "rlimit_nofile", "pipe", "pty_open", "clock_resolution",
-    "hostname", "mounts", "sync", "disable_core_dumps", "getcwd", "cpu_count", "geteuid", "getegid", "getuid", "getgid", "getgroups", "environ",
-    "load", "load_i32", "load_i64", "load_ptr", "store_i32", "store_i64", "store_ptr", "raw_arr_box",
-    "map_new", "args", "map_hash_seed", "arr_push_shared_bytes", "arr_push_shared_count",
-    "clz", "ctz", "popcount", "bswap", "mmio_load", "mmio_store", "fence", "wfi", "hvc", "smc", "boot_info", "sysreg_read", "sysreg_write", "cache_clean", "cache_flush", "tlb_flush", "tlb_flush_all", "breakpoint", "irq_mask", "irq_unmask", "irq_wait", "irq_pending", "user_run", "cache_sync_code", "atomic_load_acquire", "atomic_store_release", "atomic_fetch_add", "atomic_cas", "secondary_entry", "port_in", "port_out",
-  ];
-  let f64_ops: string[] = [
-    "const_f64", "ffma", "ffma32", "fsqrt", "ffloor", "fceil", "ftrunc", "fabs", "fround", "fneg",
-    "i32_to_f64", "int_to_f32", "f64_to_i32", "f64_to_i64", "f32_bits", "f32_from_bits", "f32_round", "f64_bits", "f64_from_bits",
-  ];
-  let f = KindFacts { ix: util.name_index([]), bits: [], argc: [], host: [] };
-  f = listed(f, spine, 1, 0, false);
-  f = listed(f, mem, 2, 0, false);
-  f = listed(f, two, 0, 2, false);
-  f = listed(f, one, 0, 1, false);
-  f = listed(f, three, 0, 3, false);
-  f = listed(f, four, 0, 4, false);
-  f = listed(f, ["dir_chown"], 0, 5, false);
-  f = listed(f, six, 0, 6, false);
-  f = listed(f, two_io, 0, 2, false);
-  f = listed(f, host, 0, 0, true);
-  let pops = ir.pops_by_kind();
-  for t in 0..pops.len() {
-    if ir.is_socket_call(t) {
-      f = listed(f, [ir.kind_name(t)], 0, pops[t], pops[t] == 0);
-    }
-  }
-  f = listed(f, f64_ops, 4, 0, false);
-  listed(f, ir.lane_kind_names(), 16, 0, false)
-}
-
-function listed(own f: KindFacts, names: string[], bit: i32, argc: i32, host: bool): KindFacts {
-  for n in names {
-    let at = f.ix.find(n);
-    if at < 0 {
-      f = KindFacts { ix: f.ix.added(n), bits: f.bits.append(bit), argc: f.argc.append(argc), host: f.host.append(host) };
-    } else {
-      let a = f.argc[at];
-      if a == 0 {
-        a = argc;
-      }
-      f = KindFacts { ...f, bits: f.bits.with(at, f.bits[at] | bit), argc: f.argc.with(at, a), host: f.host.with(at, f.host[at] || host) };
-    }
-  }
-  f
-}
-
-pub function lift_from_ir_prod(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: ir.Op[], track_slots: bool): Result[Lifted, string] {
-  lift_impl(kt, name, nparams, nslots, ops, track_slots)
-}
-
 // The lift with the type of each parameter that is a lane value or an f32.
-pub function lift_with_lanes(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: ir.Op[], track_slots: bool, lane_slots: i32[], f32_params: i32[]): Result[Lifted, string] {
-  let l: Lifted = match lift_impl(kt, name, nparams, nslots, ops, track_slots) { Ok(lifted) => lifted, Err(message) => { return Err(message); } };
+pub function lift_with_lanes(name: string, nparams: i32, nslots: i32, ops: ir.Op[], track_slots: bool, lane_slots: i32[], f32_params: i32[]): Result[Lifted, string] {
+  let l: Lifted = match lift_from_ir_prod(name, nparams, nslots, ops, track_slots) { Ok(lifted) => lifted, Err(message) => { return Err(message); } };
   if lane_slots.len() == 0 && f32_params.len() == 0 || l.func.blocks.len() == 0 {
     return Ok(l);
   }
   let entry = l.func.blocks[0];
   let insts: ssa.SInst[] = [];
   for ins in entry.insts {
-    if ins.kind_tag == ssa.PARAM && util.index_of_i32(lane_slots, ins.imm) >= 0 {
+    if ins.kind_tag == ssa.ParamIns && util.index_of_i32(lane_slots, ins.imm) >= 0 {
       ins = ssa.SInst { ...ins, str: ssa.lane_param_mark() };
-    } else if ins.kind_tag == ssa.PARAM && util.index_of_i32(f32_params, ins.imm) >= 0 {
+    } else if ins.kind_tag == ssa.ParamIns && util.index_of_i32(f32_params, ins.imm) >= 0 {
       ins = ssa.SInst { ...ins, str: ssa.f32_param_mark() };
     }
     insts = insts.append(ins);
@@ -260,7 +129,8 @@ pub function lift_with_lanes(kt: KindTable, name: string, nparams: i32, nslots: 
   Ok(Lifted { ...l, func: ssa.SFunc { ...l.func, blocks: blocks } })
 }
 
-function lift_lane_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], insts: ssa.SInst[]): LiftVals {
+function lift_lane_prod(op: ir.Op, nvals: i32, stack: i32[], insts: ssa.SInst[]): LiftVals {
+  let kind = op.kind_tag;
   let argc = ir.op_pops(op);
   if stack.len() < argc {
     return LiftVals { nvals: nvals, stack: stack, insts: insts, ok: false };
@@ -271,33 +141,33 @@ function lift_lane_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], insts: s
   }
   stack = stack.truncate(stack.len() - argc);
   let payload = "";
-  if k == "vextract" || k == "vextract_bits" || k == "vreplace" || k == "vpermute" || k == "viextracts" || k == "viextractu" || k == "vireplace" {
+  if kind == ir.VextractKind || kind == ir.VextractBitsKind || kind == ir.VreplaceKind || kind == ir.VpermuteKind || kind == ir.ViextractsKind || kind == ir.ViextractuKind || kind == ir.VireplaceKind {
     payload = ":" + util.i32_to_string(op.i32_imm);
   }
-  if (k == "vget" || k == "vset") && op.unsigned {
+  if (kind == ir.VgetKind || kind == ir.VsetKind) && op.unsigned {
     payload = if op.i32_imm == 1 { ":unchecked:bytes" } else { ":bytes" };
-  } else if (k == "vget" || k == "vset") && op.i32_imm == 1 {
+  } else if (kind == ir.VgetKind || kind == ir.VsetKind) && op.i32_imm == 1 {
     payload = ":unchecked";
   }
-  let kind = 10;
+  let inst = ssa.UnaryIns;
   if ir.lane_writes(op.kind_tag) {
-    kind = 62;
+    inst = ssa.LaneStoreIns;
   } else if argc == 2 {
-    kind = 9;
+    inst = ssa.BinaryIns;
   } else if argc == 3 {
-    kind = 61;
+    inst = ssa.TernaryIns;
   }
   let v = nvals;
   nvals += 1;
-  let what = if kind == ssa.BINARY { payload } else { k + payload };
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: op.kind_tag, kind_tag: kind, result: v, args: args, imm: op.width, str: what, counted: false });
+  let what = if inst == ssa.BinaryIns { payload } else { ir.kind_name(op.kind_tag) + payload };
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: op.kind_tag, kind_tag: inst, result: v, args: args, imm: op.width, str: what, counted: false });
   if !ir.lane_writes(op.kind_tag) {
     stack = stack.append(v);
   }
   LiftVals { nvals: nvals, stack: stack, insts: insts, ok: true }
 }
 
-function lift_float_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], insts: ssa.SInst[]): LiftVals {
+function lift_float_prod(op: ir.Op, nvals: i32, stack: i32[], insts: ssa.SInst[]): LiftVals {
   let argc = ir.op_pops(op);
   if stack.len() < argc {
     return LiftVals { nvals: nvals, stack: stack, insts: insts, ok: false };
@@ -309,24 +179,24 @@ function lift_float_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], insts: 
   stack = stack.truncate(stack.len() - argc);
   let v = nvals;
   nvals += 1;
-  if fbin_sym(k) != "" {
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: op.kind_tag, kind_tag: ssa.BINARY, result: v, args: args, imm: 64, str: "", counted: false });
+  if argc == 2 {
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: op.kind_tag, kind_tag: ssa.BinaryIns, result: v, args: args, imm: 64, str: "", counted: false });
   } else if argc == 3 {
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: op.kind_tag, kind_tag: ssa.TERNARY, result: v, args: args, imm: 64, str: k, counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: op.kind_tag, kind_tag: ssa.TernaryIns, result: v, args: args, imm: 64, str: ir.kind_name(op.kind_tag), counted: false });
   } else {
-    let what = k;
+    let what = ir.kind_name(op.kind_tag);
     if ssa.int_to_float(op.kind_tag) {
       let w = register_width(op.width);
       if w == 0 {
         w = 32;
       }
-      what = k + ":" + util.i32_to_string(w);
+      what = ir.kind_name(op.kind_tag) + ":" + util.i32_to_string(w);
     }
     let flag = 0;
     if op.unsigned {
       flag = 1;
     }
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: op.kind_tag, kind_tag: ssa.UNARY, result: v, args: args, imm: flag, str: what, counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: op.kind_tag, kind_tag: ssa.UnaryIns, result: v, args: args, imm: flag, str: what, counted: false });
   }
   stack = stack.append(v);
   LiftVals { nvals: nvals, stack: stack, insts: insts, ok: true }
@@ -334,120 +204,119 @@ function lift_float_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], insts: 
 
 // A device op is a host call named dev_ and its kind, so no pass removes, merges
 // or moves it. An MMIO access adds its width after a colon.
-function lift_device(k: string, op: ir.Op, lv: LiftVals): LiftVals {
-  let name = "dev_" + k;
+function lift_device(op: ir.Op, lv: LiftVals): LiftVals {
+  let name = "dev_" + ir.kind_name(op.kind_tag);
   if op.width > 0 {
     name = name + ":" + util.i32_to_string(op.width);
   }
   if op.str != "" {
     name = name + ":" + op.str;
   }
-  lift_pop_push(lv, ir.op_pops(op), 50, 0, name)
+  lift_pop_push(lv, ir.op_pops(op), ssa.RtCallIns, 0, name)
 }
 
-function lift_prod_host(k: string, op: ir.Op, lv: LiftVals): LiftVals {
-  if k == "line" {
+function lift_prod_host(op: ir.Op, lv: LiftVals): LiftVals {
+  let kind = op.kind_tag;
+  if kind == ir.LineKind {
     return lift_line(op, lv);
   }
-  if k == "clz" || k == "ctz" || k == "popcount" || k == "bswap" {
-    return lift_pop_push_kind(lv, 1, ssa.UNARY, 0, k + ":" + util.i32_to_string(op.width), op.kind_tag);
-  }
-  if k == "map_new" {
-    return lift_pop_push(lv, 1, 50, 0, k);
+  if kind == ir.ClzKind || kind == ir.CtzKind || kind == ir.PopcountKind || kind == ir.BswapKind {
+    return lift_pop_push_kind(lv, 1, ssa.UnaryIns, 0, ir.kind_name(op.kind_tag) + ":" + util.i32_to_string(op.width), op.kind_tag);
   }
   if ir.is_device_kind(op.kind_tag) {
-    return lift_device(k, op, lv);
+    return lift_device(op, lv);
   }
-  if k == "args" || k == "map_hash_seed" {
-    return lift_pop_push(lv, 0, 50, 0, k);
+  if kind == ir.ArgsKind || kind == ir.MapHashSeedKind {
+    return lift_pop_push(lv, 0, ssa.RtCallIns, 0, ir.kind_name(kind));
   }
-  if k == "arr_push_shared_bytes" {
-    return lift_pop_push(lv, 0, 58, 1, "__fern_arr_push_copied");
+  if kind == ir.ArrPushSharedBytesKind {
+    return lift_pop_push(lv, 0, ssa.SymAddrIns, 1, "__fern_arr_push_copied");
   }
-  if k == "arr_push_shared_count" {
-    return lift_pop_push(lv, 0, 58, 1, "__fern_arr_push_shared");
+  if kind == ir.ArrPushSharedCountKind {
+    return lift_pop_push(lv, 0, ssa.SymAddrIns, 1, "__fern_arr_push_shared");
   }
-  if k == "load_i64" || k == "load_ptr" {
-    return lift_pop_push(lv, 1, 40, 0, "");
+  if kind == ir.LoadI64Kind || kind == ir.LoadPtrKind {
+    return lift_pop_push(lv, 1, ssa.LdAtIns, 0, "");
   }
-  let unary_load = unary_load_name(k, op);
+  let unary_load = unary_load_name(op);
   if unary_load != "" {
-    return lift_pop_push_kind(lv, 1, ssa.UNARY, 0, unary_load, op.kind_tag);
+    return lift_pop_push_kind(lv, 1, ssa.UnaryIns, 0, unary_load, op.kind_tag);
   }
-  if k == "store_i64" || k == "store_ptr" || k == "store_i32" {
-    let stored = lift_store(lv, 41, 0);
+  if kind == ir.StoreI64Kind || kind == ir.StorePtrKind || kind == ir.StoreI32Kind {
+    let stored = lift_store(lv, ssa.StAtIns, 0);
     if !stored.ok {
       return stored;
     }
-    if k == "store_i32" {
+    if kind == ir.StoreI32Kind {
       let last = stored.insts.len() - 1;
       stored = LiftVals { ...stored, insts: stored.insts.with(last, ssa.SInst { ...stored.insts[last], str: "i32" }) };
     }
-    return lift_pop_push(stored, 0, 1, 0, "");
+    return lift_pop_push(stored, 0, ssa.ConstIntIns, 0, "");
   }
-  if k == "raw_arr_box" {
-    return lift_pop_push(lv, 1, 50, 0, k);
+  if kind == ir.RawArrBoxKind {
+    return lift_pop_push(lv, 1, ssa.RtCallIns, 0, ir.kind_name(kind));
   }
-  if k == "syscall3" {
-    return lift_pop_push(lv, 4, 50, 0, k);
+  if kind == ir.Syscall3Kind {
+    return lift_pop_push(lv, 4, ssa.RtCallIns, 0, ir.kind_name(kind));
   }
-  if k == "syscall4" {
-    return lift_pop_push(lv, 5, 50, 0, k);
+  if kind == ir.Syscall4Kind {
+    return lift_pop_push(lv, 5, ssa.RtCallIns, 0, ir.kind_name(kind));
   }
-  if k == "syscall5" {
-    return lift_pop_push(lv, 6, 50, 0, k);
+  if kind == ir.Syscall5Kind {
+    return lift_pop_push(lv, 6, ssa.RtCallIns, 0, ir.kind_name(kind));
   }
-  if k == "syscall6" {
-    return lift_pop_push(lv, 7, 50, 0, k);
+  if kind == ir.Syscall6Kind {
+    return lift_pop_push(lv, 7, ssa.RtCallIns, 0, ir.kind_name(kind));
   }
-  if k == "area" {
-    return lift_pop_push(lv, 0, ssa.FRAME_AREA, op.i32_imm, "");
+  if kind == ir.AreaKind {
+    return lift_pop_push(lv, 0, ssa.FrameAreaIns, op.i32_imm, "");
   }
-  if k == "raw_string" {
+  if kind == ir.RawStringKind {
     if op.i32_imm > 0 {
-      return lift_pop_push(lv, 2, 51, 2, "");
+      return lift_pop_push(lv, 2, ssa.StrViewIns, 2, "");
     }
     if op.i32_imm < 0 {
-      return lift_pop_push(lv, 2, 50, 0, "raw_mapped_string");
+      return lift_pop_push(lv, 2, ssa.RtCallIns, 0, "raw_mapped_string");
     }
-    return lift_pop_push(lv, 2, 50, 0, k);
+    return lift_pop_push(lv, 2, ssa.RtCallIns, 0, ir.kind_name(kind));
   }
-  if k == "exit" {
-    return lift_pop_push(lv, 1, 50, 0, k);
+  if kind == ir.ExitKind {
+    return lift_pop_push(lv, 1, ssa.RtCallIns, 0, ir.kind_name(kind));
   }
-  if k == "raw_scratch" {
-    return lift_pop_push(lv, 1, 58, 0, "__fern_scratch");
+  if kind == ir.RawScratchKind {
+    return lift_pop_push(lv, 1, ssa.SymAddrIns, 0, "__fern_scratch");
   }
-  if k == "raw_environ" {
-    return lift_pop_push(lv, 0, 58, 1, "__fern_envp");
+  if kind == ir.RawEnvironKind {
+    return lift_pop_push(lv, 0, ssa.SymAddrIns, 1, "__fern_envp");
   }
-  if k == "raw_splice_pipe" {
-    return lift_pop_push(lv, 0, 58, 0, "__fern_splice_pipe");
+  if kind == ir.RawSplicePipeKind {
+    return lift_pop_push(lv, 0, ssa.SymAddrIns, 0, "__fern_splice_pipe");
   }
-  if k == "raw_cover" {
-    return lift_pop_push(lv, 0, 58, 0, "__fern_cov_counters");
+  if kind == ir.RawCoverKind {
+    return lift_pop_push(lv, 0, ssa.SymAddrIns, 0, "__fern_cov_counters");
   }
-  if k == "raw_task_state" {
-    return lift_pop_push(lv, 0, 58, 0, "__fern_task_state");
+  if kind == ir.RawTaskStateKind {
+    return lift_pop_push(lv, 0, ssa.SymAddrIns, 0, "__fern_task_state");
   }
-  if k == "drop_state" {
-    return lift_pop_push(lv, 0, 58, 0, "__fern_drop_state");
+  if kind == ir.DropStateKind {
+    return lift_pop_push(lv, 0, ssa.SymAddrIns, 0, "__fern_drop_state");
   }
-  if k == "raw_vdso" {
-    return lift_pop_push(lv, 0, 58, 0, "__fern_vdso");
+  if kind == ir.RawVdsoKind {
+    return lift_pop_push(lv, 0, ssa.SymAddrIns, 0, "__fern_vdso");
   }
-  if k == "raw_addr" {
-    return lift_binary(lv, 64, ir.K_ADD);
+  if kind == ir.RawAddrKind {
+    return lift_binary(lv, 64, ir.AddKind);
   }
-  lift_pop_push(lv, 0, 49, counted_bit(op), k)
+  lift_pop_push(lv, 0, ssa.StrCallIns, counted_bit(op), ir.kind_name(kind))
 }
 
 // The unary of a load that the lift makes one: load_i32, and the 16-bit load as load_u16.
-function unary_load_name(k: string, op: ir.Op): string {
-  if k == "load" && op.width == 16 {
+function unary_load_name(op: ir.Op): string {
+  let kind = op.kind_tag;
+  if kind == ir.LoadKind && op.width == 16 {
     return "load_u16";
   }
-  if k == "load_i32" { k } else { "" }
+  if kind == ir.LoadI32Kind { ir.kind_name(kind) } else { "" }
 }
 
 function counted_bit(op: ir.Op): i32 {
@@ -458,15 +327,15 @@ function counted_bit(op: ir.Op): i32 {
 }
 
 function packed_suffix(op: ir.Op): string {
-  if (op.kind_tag == ir.K_READ_DIR || op.kind_tag == ir.K_READ_DIR_INO || op.kind_tag == ir.K_READ_DIR_INO_ALL) && op.i32_imm != 0 {
+  if (op.kind_tag == ir.ReadDirKind || op.kind_tag == ir.ReadDirInoKind || op.kind_tag == ir.ReadDirInoAllKind) && op.i32_imm != 0 {
     return "_bytes";
   }
   // The sysctl helper already returns packed bytes under its unsuffixed name.
-  if ir.is_packed(op) && op.kind_tag != ir.K_SYSCTL {
+  if ir.is_packed(op) && op.kind_tag != ir.SysctlKind {
     return "_u8";
   }
   let t = op.kind_tag;
-  if t == ir.K_ARR_PUSH || t == ir.K_ARR_PUSH_OWNED || t == ir.K_ALLOC_U8 || t == ir.K_ALLOC_UNINIT || t == ir.K_ARR_SLICE {
+  if t == ir.ArrPushKind || t == ir.ArrPushOwnedKind || t == ir.AllocU8Kind || t == ir.AllocUninitKind || t == ir.ArrSliceKind {
     return ir.shift_suffix(ir.elem_shift(op));
   }
   ""
@@ -511,28 +380,31 @@ function mark_packed(lv: LiftVals, op: ir.Op): LiftVals {
   LiftVals { ...lv, insts: lv.insts.with(last, ssa.SInst { ...lv.insts[last], str: packed_mark(op) }) }
 }
 
-function unique_push(k: string, op: ir.Op): i32 {
-  if k.starts_with("arr_push_owned") && op.i32_imm == 1 {
+function unique_push(op: ir.Op): i32 {
+  let kind = op.kind_tag;
+  if (kind == ir.ArrPushOwnedKind || kind == ir.ArrPushOwnedI64Kind || kind == ir.ArrPushOwnedF64Kind) && op.i32_imm == 1 {
     return 1;
   }
   0
 }
 
-function prod_call_kind(k: string): i32 {
-  if k == "alloc" || k == "alloc_u8" || k == "alloc_uninit" || k == "raw_alloc" || k.starts_with("arr_push") {
-    return 50;
+function prod_call_kind(kind: ir.OpKind): ssa.InstKind {
+  if kind == ir.AllocKind || kind == ir.AllocU8Kind || kind == ir.AllocUninitKind || kind == ir.RawAllocKind || kind == ir.ArrPushKind || kind == ir.ArrPushOwnedKind
+    || kind == ir.ArrPushI64Kind || kind == ir.ArrPushF64Kind || kind == ir.ArrPushOwnedI64Kind || kind == ir.ArrPushOwnedF64Kind {
+    return ssa.RtCallIns;
   }
-  49
+  ssa.StrCallIns
 }
 
-function ld_off(k: string, op: ir.Op): i32 {
-  if k == "struct_get" || k == "tuple_get" {
+function ld_off(op: ir.Op): i32 {
+  let kind = op.kind_tag;
+  if kind == ir.StructGetKind || kind == ir.TupleGetKind {
     return slot_offset(op.i32_imm);
   }
-  if k == "arr_len" || k == "str_data" || k == "opt_tag" {
+  if kind == ir.ArrLenKind || kind == ir.StrDataKind || kind == ir.OptTagKind {
     return 0;
   }
-  if k == "str_len" || k == "opt_payload" {
+  if kind == ir.StrLenKind || kind == ir.OptPayloadKind {
     return 8;
   }
   -1
@@ -543,76 +415,77 @@ function slot_offset(slot: i32): i32 {
   if slot < 0 || slot > 2147483647 / 8 { -1 } else { slot * 8 }
 }
 
-function lift_prod_mem(kt: KindTable, tag: i32, k: string, op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SInst[]): LiftVals {
+function lift_prod_mem(lift: Lift, op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SInst[]): LiftVals {
   let lv = LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: true };
-  if kt.host[tag] {
-    return lift_prod_host(k, op, lv);
+  let kind = op.kind_tag;
+  if let HostLift = lift {
+    return lift_prod_host(op, lv);
   }
-  if k.starts_with("raw_store") || k == "struct_set" || k == "tuple_set" || k == "arr_set" || k == "opt_set_payload" {
-    return lift_prod_store(k, op, lv);
+  if let CallLift(argc) = lift {
+    return lift_pop_push(lv, argc, prod_call_kind(kind), unique_push(op) + counted_bit(op), ir.kind_name(kind) + packed_suffix(op));
   }
-  if k == "variant_is" {
+  if kind == ir.RawStore8Kind || kind == ir.RawStorePtrKind || kind == ir.StructSetKind || kind == ir.TupleSetKind || kind == ir.ArrSetKind || kind == ir.OptSetPayloadKind {
+    return lift_prod_store(op, lv);
+  }
+  if kind == ir.VariantIsKind {
     return lift_variant_is_prod(op, lv);
   }
-  if k == "variant_below" {
+  if kind == ir.VariantBelowKind {
     return lift_variant_below_prod(op, lv);
   }
-  if k == "variant_index" {
+  if kind == ir.VariantIndexKind {
     return lift_variant_index_prod(op, lv);
   }
-  if k == "struct_set_shape" {
+  if kind == ir.StructSetShapeKind {
     return lift_struct_set_shape_prod(op, lv);
   }
-  if k == "str_slice" {
-    return lift_pop_push(lv, 3, 51, view_in_frame(op), "");
+  if kind == ir.StrSliceKind {
+    return lift_pop_push(lv, 3, ssa.StrViewIns, view_in_frame(op), "");
   }
-  if k == "call_indirect" {
+  if kind == ir.CallIndirectKind {
     return lift_call_indirect_prod(op, lv);
   }
-  if kt.argc[tag] > 0 {
-    return lift_pop_push(lv, kt.argc[tag], prod_call_kind(k), unique_push(k, op) + counted_bit(op), k + packed_suffix(op));
-  }
-  if tag == ir.K_READ_LINK {
+  if kind == ir.ReadLinkKind {
     let helper = if op.i32_imm == 0 { "read_link" } else { "read_link_bytes" };
-    return lift_pop_push(lv, 1, ssa.STR_CALL, counted_bit(op), helper);
+    return lift_pop_push(lv, 1, ssa.StrCallIns, counted_bit(op), helper);
   }
-  if tag == ir.K_DIR_ENTRIES {
+  if kind == ir.DirEntriesKind {
     let helper = match op.i32_imm {
       1 => "dir_entries_bytes",
       2 => "dir_entries_ino",
       3 => "dir_entries_ino_bytes",
       _ => "dir_entries",
     };
-    return lift_pop_push(lv, 1, ssa.STR_CALL, counted_bit(op), helper);
+    return lift_pop_push(lv, 1, ssa.StrCallIns, counted_bit(op), helper);
   }
-  if tag == ir.K_DIR_STAT || tag == ir.K_DIR_UNLINK || tag == ir.K_DIR_OPEN_FILE {
-    let with_flag = lift_pop_push(lv, 0, ssa.CONST_INT, op.i32_imm, "");
-    return lift_pop_push(with_flag, ir.op_pops(op) + 1, ssa.STR_CALL, counted_bit(op), k);
+  if kind == ir.DirStatKind || kind == ir.DirUnlinkKind || kind == ir.DirOpenFileKind {
+    let with_flag = lift_pop_push(lv, 0, ssa.ConstIntIns, op.i32_imm, "");
+    return lift_pop_push(with_flag, ir.op_pops(op) + 1, ssa.StrCallIns, counted_bit(op), ir.kind_name(kind));
   }
-  if tag == ir.K_CT_MARK {
+  if kind == ir.CtMarkKind {
     let helper = if op.i32_imm == 1 { "ct_public" } else { "ct_secret" };
-    return lift_pop_push(lv, 1, ssa.STR_CALL, counted_bit(op), helper);
+    return lift_pop_push(lv, 1, ssa.StrCallIns, counted_bit(op), helper);
   }
-  if tag == ir.K_OPEN_FILE {
+  if kind == ir.OpenFileKind {
     // An exclusive create (flags 193) makes a file private to its owner.
     let mode = if op.i32_imm == 193 { 384 } else { 438 };
-    let with_flags = lift_pop_push(lv, 0, ssa.CONST_INT, op.i32_imm, "");
-    return lift_pop_push(lift_pop_push(with_flags, 0, ssa.CONST_INT, mode, ""), 3, ssa.STR_CALL, counted_bit(op), "open_res");
+    let with_flags = lift_pop_push(lv, 0, ssa.ConstIntIns, op.i32_imm, "");
+    return lift_pop_push(lift_pop_push(with_flags, 0, ssa.ConstIntIns, mode, ""), 3, ssa.StrCallIns, counted_bit(op), "open_res");
   }
-  if tag == ir.K_OPEN_READER_WITH || tag == ir.K_OPEN_WRITER_WITH {
-    let write = if tag == ir.K_OPEN_WRITER_WITH { 1 } else { 0 };
-    return lift_pop_push(lift_pop_push(lv, 0, ssa.CONST_INT, write, ""), 3, ssa.STR_CALL, counted_bit(op), "open_with");
+  if kind == ir.OpenReaderWithKind || kind == ir.OpenWriterWithKind {
+    let write = if kind == ir.OpenWriterWithKind { 1 } else { 0 };
+    return lift_pop_push(lift_pop_push(lv, 0, ssa.ConstIntIns, write, ""), 3, ssa.StrCallIns, counted_bit(op), "open_with");
   }
-  if tag == ir.K_SIGNAL_CATCH || tag == ir.K_SIGNAL_CATCH_INTERRUPTING {
+  if kind == ir.SignalCatchKind || kind == ir.SignalCatchInterruptingKind {
     // The helper takes the signal, the catcher, the return stub and the restart flag.
-    let restart = if tag == ir.K_SIGNAL_CATCH { 1 } else { 0 };
-    let stubs = lift_pop_push(lift_pop_push(lv, 0, ssa.SYM_ADDR, 0, "__fern_sig_catcher"), 0, ssa.SYM_ADDR, 0, "__fern_sig_return");
-    return lift_pop_push(lift_pop_push(stubs, 0, ssa.CONST_INT, restart, ""), 4, ssa.STR_CALL, counted_bit(op), "signal_catch");
+    let restart = if kind == ir.SignalCatchKind { 1 } else { 0 };
+    let stubs = lift_pop_push(lift_pop_push(lv, 0, ssa.SymAddrIns, 0, "__fern_sig_catcher"), 0, ssa.SymAddrIns, 0, "__fern_sig_return");
+    return lift_pop_push(lift_pop_push(stubs, 0, ssa.ConstIntIns, restart, ""), 4, ssa.StrCallIns, counted_bit(op), "signal_catch");
   }
-  if let Some(made) = lift_prod_make(k, op, lv) {
+  if let Some(made) = lift_prod_make(op, lv) {
     return made;
   }
-  lift_prod_read(k, op, lv)
+  lift_prod_read(op, lv)
 }
 
 function lift_call_indirect_prod(op: ir.Op, lv: LiftVals): LiftVals {
@@ -634,18 +507,19 @@ function lift_call_indirect_prod(op: ir.Op, lv: LiftVals): LiftVals {
   if ir.call_units(op) >= 0 {
     units = util.i32_to_string(ir.call_units(op));
   }
-  let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL_IND, result: v, args: args, imm: op.i64_imm as i32, str: units, counted: false });
+  let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallIndIns, result: v, args: args, imm: op.i64_imm as i32, str: units, counted: false });
   LiftVals { nvals: v + 1, stack: stack.append(v), insts: insts, ok: true }
 }
 
-function lift_prod_store(k: string, op: ir.Op, lv: LiftVals): LiftVals {
-  match k {
-    "struct_set" => lift_store(lv, 41, op.i32_imm * 8),
-    "tuple_set" => lift_store(lv, 41, op.i32_imm * 8),
-    "opt_set_payload" => lift_store(lv, 41, 8),
-    "arr_set" => mark_packed(lift_store(lv, 43, op.i32_imm), op),
-    "raw_store_ptr" => lift_store_keep(lv, 53),
-    _ => lift_store_keep(lv, 55),
+function lift_prod_store(op: ir.Op, lv: LiftVals): LiftVals {
+  let kind = op.kind_tag;
+  match kind {
+    ir.StructSetKind => lift_store(lv, ssa.StAtIns, op.i32_imm * 8),
+    ir.TupleSetKind => lift_store(lv, ssa.StAtIns, op.i32_imm * 8),
+    ir.OptSetPayloadKind => lift_store(lv, ssa.StAtIns, 8),
+    ir.ArrSetKind => mark_packed(lift_store(lv, ssa.ArrStIns, op.i32_imm), op),
+    ir.RawStorePtrKind => lift_store_keep(lv, ssa.StIdxIns),
+    _ => lift_store_keep(lv, ssa.StByteIns),
   }
 }
 
@@ -653,23 +527,24 @@ function lift_prod_store(k: string, op: ir.Op, lv: LiftVals): LiftVals {
 // of an array, for their own first word. So the capacity that they ask for
 // is one less than their number of words. A record with no field has one
 // word, which holds its tag again for the debug information of an enum.
-function lift_prod_make(k: string, op: ir.Op, lv: LiftVals): Option[LiftVals] {
-  if k == "struct_make" {
+function lift_prod_make(op: ir.Op, lv: LiftVals): Option[LiftVals] {
+  let kind = op.kind_tag;
+  if kind == ir.StructMakeKind {
     return Some(lift_block_make(box_words(op.i32_imm) - 1, op.i32_imm, 0, op.str, "box", lv));
   }
-  if k == "arr_make" && op.i32_imm == 0 {
+  if kind == ir.ArrMakeKind && op.i32_imm == 0 {
     return Some(lift_empty_arr(lv));
   }
-  if k == "arr_make" && packed_mark(op) != "" {
+  if kind == ir.ArrMakeKind && packed_mark(op) != "" {
     return Some(lift_packed_make(op.i32_imm, op.width / 8, packed_mark(op), lv));
   }
-  if k == "arr_make" {
+  if kind == ir.ArrMakeKind {
     return Some(lift_box_make(op.i32_imm, op.i32_imm, 8, "", lv));
   }
-  if k == "tuple_make" {
+  if kind == ir.TupleMakeKind {
     return Some(lift_block_make(if op.i32_imm > 0 { op.i32_imm - 1 } else { 0 }, op.i32_imm, 0, "", "box", lv));
   }
-  if k == "opt_make" {
+  if kind == ir.OptMakeKind {
     return Some(lift_opt_make_prod(op.i32_imm, lv));
   }
   None
@@ -682,7 +557,7 @@ function view_in_frame(op: ir.Op): i32 {
   0
 }
 
-function lift_store_keep(lv: LiftVals, kind: i32): LiftVals {
+function lift_store_keep(lv: LiftVals, kind: ssa.InstKind): LiftVals {
   if lv.stack.len() < 3 {
     return LiftVals { ...lv, ok: false };
   }
@@ -694,35 +569,36 @@ function lift_store_keep(lv: LiftVals, kind: i32): LiftVals {
   LiftVals { ...stored, stack: stored.stack.append(val) }
 }
 
-function lift_prod_read(k: string, op: ir.Op, lv: LiftVals): LiftVals {
-  let offset = ld_off(k, op);
+function lift_prod_read(op: ir.Op, lv: LiftVals): LiftVals {
+  let kind = op.kind_tag;
+  let offset = ld_off(op);
   if offset >= 0 {
-    let field = if k == "struct_get" || k == "tuple_get" || k == "arr_len" { op.kind_tag } else { 0 };
-    return lift_load(lift_pop_push_kind(lv, 1, 40, offset, "", field), op);
+    let field = if kind == ir.StructGetKind || kind == ir.TupleGetKind || kind == ir.ArrLenKind { kind } else { ir.NoKind };
+    return lift_load(lift_pop_push_kind(lv, 1, ssa.LdAtIns, offset, "", field), op);
   }
-  if k == "struct_get" || k == "tuple_get" {
+  if kind == ir.StructGetKind || kind == ir.TupleGetKind {
     return LiftVals { ...lv, ok: false };
   }
-  match k {
-    "raw_load_ptr" => lift_pop_push(lv, 2, 52, 0, ""),
-    "raw_load8" => lift_pop_push(lv, 2, 54, 0, ""),
-    "arr_get" => lift_load(lift_pop_push(lv, 2, 42, op.i32_imm, packed_mark(op)), op),
-    "str_index" => lift_pop_push(lv, 2, 44, op.i32_imm, ""),
-    "const_func" => lift_pop_push(lv, 0, 45, op.i32_imm, op.str),
-    "const_struct" => lift_pop_push(lv, 0, 57, 0, op.str),
-    _ => lift_pop_push(lv, 0, 47, 0, op.str),
+  match kind {
+    ir.RawLoadPtrKind => lift_pop_push(lv, 2, ssa.LdIdxIns, 0, ""),
+    ir.RawLoad8Kind => lift_pop_push(lv, 2, ssa.LdSumIns, 0, ""),
+    ir.ArrGetKind => lift_load(lift_pop_push(lv, 2, ssa.ArrAtIns, op.i32_imm, packed_mark(op)), op),
+    ir.StrIndexKind => lift_pop_push(lv, 2, ssa.StrAtIns, op.i32_imm, ""),
+    ir.ConstFuncKind => lift_pop_push(lv, 0, ssa.FnAddrIns, op.i32_imm, op.str),
+    ir.ConstStructKind => lift_pop_push(lv, 0, ssa.AggLitIns, 0, op.str),
+    _ => lift_pop_push(lv, 0, ssa.StrLitIns, 0, op.str),
   }
 }
 
-function lift_pop_push(lv: LiftVals, npop: i32, kind: i32, imm: i32, str: string): LiftVals {
-  lift_pop_push_kind(lv, npop, kind, imm, str, 0)
+function lift_pop_push(lv: LiftVals, npop: i32, kind: ssa.InstKind, imm: i32, str: string): LiftVals {
+  lift_pop_push_kind(lv, npop, kind, imm, str, ir.NoKind)
 }
 
-function lift_binary(lv: LiftVals, imm: i32, kind: i32): LiftVals {
-  lift_pop_push_kind(lv, 2, ssa.BINARY, imm, "", kind)
+function lift_binary(lv: LiftVals, imm: i32, kind: ir.OpKind): LiftVals {
+  lift_pop_push_kind(lv, 2, ssa.BinaryIns, imm, "", kind)
 }
 
-function lift_pop_push_kind(lv: LiftVals, npop: i32, kind: i32, imm: i32, str: string, ir_kind: i32): LiftVals {
+function lift_pop_push_kind(lv: LiftVals, npop: i32, kind: ssa.InstKind, imm: i32, str: string, ir_kind: ir.OpKind): LiftVals {
   if lv.stack.len() < npop {
     return LiftVals { ...lv, ok: false };
   }
@@ -740,16 +616,16 @@ function lift_pop_push_kind(lv: LiftVals, npop: i32, kind: i32, imm: i32, str: s
 }
 
 function lift_line(op: ir.Op, lv: LiftVals): LiftVals {
-  let pushed = lift_pop_push(lv, 0, 35, op.i32_imm, util.i64_to_string(op.i64_imm));
+  let pushed = lift_pop_push(lv, 0, ssa.LineIns, op.i32_imm, util.i64_to_string(op.i64_imm));
   if !pushed.ok {
     return pushed;
   }
   LiftVals { ...pushed, stack: pushed.stack.truncate(pushed.stack.len() - 1) }
 }
 
-function lift_store(lv: LiftVals, kind: i32, imm: i32): LiftVals {
+function lift_store(lv: LiftVals, kind: ssa.InstKind, imm: i32): LiftVals {
   let npop = 2;
-  if kind == 43 || kind == 53 || kind == 55 {
+  if kind == ssa.ArrStIns || kind == ssa.StIdxIns || kind == ssa.StByteIns {
     npop = 3;
   }
   let pushed = lift_pop_push(lv, npop, kind, imm, "");
@@ -769,15 +645,15 @@ function lift_struct_set_shape_prod(op: ir.Op, lv: LiftVals): LiftVals {
     return LiftVals { ...lv, ok: false };
   }
   let box = lv.stack[lv.stack.len() - 1];
-  let shape = lift_pop_push(lv, 0, 46, 0, op.str);
+  let shape = lift_pop_push(lv, 0, ssa.ShapeAddrIns, 0, op.str);
   if !shape.ok {
     return shape;
   }
   let v = shape.nvals;
   let tag = shape.stack[shape.stack.len() - 1];
-  let insts = shape.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: v, args: [box, tag], imm: ssa.tag_offset(), str: "u32", counted: false });
+  let insts = shape.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: v, args: [box, tag], imm: ssa.tag_offset(), str: "u32", counted: false });
   if op.i32_imm == 0 {
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: v + 1, args: [box, tag], imm: 0, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: v + 1, args: [box, tag], imm: 0, str: "", counted: false });
     return LiftVals { nvals: v + 2, stack: shape.stack.truncate(shape.stack.len() - 1), insts: insts, ok: true };
   }
   LiftVals { nvals: v + 1, stack: shape.stack.truncate(shape.stack.len() - 1), insts: insts, ok: true }
@@ -786,33 +662,33 @@ function lift_struct_set_shape_prod(op: ir.Op, lv: LiftVals): LiftVals {
 function lift_variant_is_prod(op: ir.Op, lv: LiftVals): LiftVals {
   if ir.is_static_variant_test(op) {
     let paired = if ir.is_paired_variant_test(op) { ssa.PAIRED_BOX } else { 0 };
-    let box = lift_pop_push(lv, 0, ssa.AGG_LIT, paired, ir.op_const_struct(op.str, 0, "").str);
-    return lift_binary(box, 64, ir.K_EQ);
+    let box = lift_pop_push(lv, 0, ssa.AggLitIns, paired, ir.op_const_struct(op.str, 0, "").str);
+    return lift_binary(box, 64, ir.EqKind);
   }
-  let tag = lift_pop_push(lv, 1, 40, ssa.tag_offset(), "u32");
+  let tag = lift_pop_push(lv, 1, ssa.LdAtIns, ssa.tag_offset(), "u32");
   if !tag.ok {
     return tag;
   }
-  let shape = lift_pop_push(tag, 0, 46, 0, op.str);
-  lift_binary(shape, 0, ir.K_EQ)
+  let shape = lift_pop_push(tag, 0, ssa.ShapeAddrIns, 0, op.str);
+  lift_binary(shape, 0, ir.EqKind)
 }
 
 function lift_variant_below_prod(op: ir.Op, lv: LiftVals): LiftVals {
-  let tag = lift_pop_push(lv, 1, 40, ssa.tag_offset(), "u32");
+  let tag = lift_pop_push(lv, 1, ssa.LdAtIns, ssa.tag_offset(), "u32");
   if !tag.ok {
     return tag;
   }
-  lift_binary(lift_pop_push(tag, 0, 46, 0, op.str), 0, ir.K_LT_U)
+  lift_binary(lift_pop_push(tag, 0, ssa.ShapeAddrIns, 0, op.str), 0, ir.LtUKind)
 }
 
 // Each emitter verifies that the first shape has the index that the op holds.
 function lift_variant_index_prod(op: ir.Op, lv: LiftVals): LiftVals {
-  let tag = lift_pop_push(lv, 1, ssa.LD_AT, ssa.tag_offset(), "u32");
+  let tag = lift_pop_push(lv, 1, ssa.LdAtIns, ssa.tag_offset(), "u32");
   if !tag.ok {
     return tag;
   }
-  let place = lift_binary(lift_pop_push(tag, 0, ssa.CONST_INT, 16, ""), 0, ir.K_SHR_U);
-  lift_binary(lift_pop_push(place, 0, ssa.CONST_INT, ir.tag_place(op.i32_imm), ""), 0, ir.K_SUB)
+  let place = lift_binary(lift_pop_push(tag, 0, ssa.ConstIntIns, 16, ""), 0, ir.ShrUKind);
+  lift_binary(lift_pop_push(place, 0, ssa.ConstIntIns, ir.tag_place(op.i32_imm), ""), 0, ir.SubKind)
 }
 
 function lift_box_make(cap: i32, n: i32, first: i32, shape: string, lv: LiftVals): LiftVals {
@@ -836,20 +712,20 @@ function lift_block_make(cap: i32, n: i32, first: i32, shape: string, kind: stri
   let nvals = lv.nvals;
   let box = nvals;
   nvals += 1;
-  let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ARR_BOX, result: box, args: [], imm: cap, str: kind, counted: false });
+  let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrBoxIns, result: box, args: [], imm: cap, str: kind, counted: false });
   if shape.len() > 0 {
     let sh = nvals;
     nvals += 1;
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.SHAPE_ADDR, result: sh, args: [], imm: 0, str: shape, counted: false });
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: nvals, args: [box, sh], imm: ssa.tag_offset(), str: "u32", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ShapeAddrIns, result: sh, args: [], imm: 0, str: shape, counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: nvals, args: [box, sh], imm: ssa.tag_offset(), str: "u32", counted: false });
     nvals += 1;
     if n == 0 {
-      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: nvals, args: [box, sh], imm: 0, str: "", counted: false });
+      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: nvals, args: [box, sh], imm: 0, str: "", counted: false });
       nvals += 1;
     }
   }
   for i in 0..n {
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: nvals, args: [box, elems[i]], imm: first + i * 8, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: nvals, args: [box, elems[i]], imm: first + i * 8, str: "", counted: false });
     nvals += 1;
   }
   LiftVals { nvals: nvals, stack: stack.append(box), insts: insts, ok: true }
@@ -869,12 +745,12 @@ function lift_packed_make(n: i32, size: i32, mark: string, lv: LiftVals): LiftVa
   stack = stack.truncate(stack.len() - n);
   let box = lv.nvals;
   let len = box + 1;
-  let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ARR_BOX, result: box, args: [], imm: (n * size + 7) / 8, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: len, args: [], imm: n, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: len + 1, args: [box, len], imm: 0, str: "", counted: false });
+  let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrBoxIns, result: box, args: [], imm: (n * size + 7) / 8, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: len, args: [], imm: n, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: len + 1, args: [box, len], imm: 0, str: "", counted: false });
   let nvals = len + 2;
   for i in 0..n {
-    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: nvals, args: [box, elems[i]], imm: 8 + i * size, str: mark, counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: nvals, args: [box, elems[i]], imm: 8 + i * size, str: mark, counted: false });
     nvals += 1;
   }
   LiftVals { nvals: nvals, stack: stack.append(box), insts: insts, ok: true }
@@ -883,9 +759,9 @@ function lift_packed_make(n: i32, size: i32, mark: string, lv: LiftVals): LiftVa
 function lift_empty_arr(lv: LiftVals): LiftVals {
   let box = lv.nvals;
   let zero = box + 1;
-  let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ARR_BOX, result: box, args: [], imm: 4, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: zero, args: [], imm: 0, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: zero + 1, args: [box, zero], imm: 0, str: "", counted: false });
+  let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrBoxIns, result: box, args: [], imm: 4, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: zero, args: [], imm: 0, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: zero + 1, args: [box, zero], imm: 0, str: "", counted: false });
   LiftVals { nvals: zero + 2, stack: lv.stack.append(box), insts: insts, ok: true }
 }
 
@@ -899,28 +775,29 @@ function lift_opt_make_prod(tag: i32, lv: LiftVals): LiftVals {
   let nvals = lv.nvals;
   let box = nvals;
   nvals += 1;
-  let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ARR_BOX, result: box, args: [], imm: 2, str: "", counted: false });
+  let insts = lv.insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ArrBoxIns, result: box, args: [], imm: 2, str: "", counted: false });
   let tv = nvals;
   nvals += 1;
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: tv, args: [], imm: tag, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: nvals, args: [box, tv], imm: 0, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: tv, args: [], imm: tag, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: nvals, args: [box, tv], imm: 0, str: "", counted: false });
   nvals += 1;
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ST_AT, result: nvals, args: [box, payload], imm: 8, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.StAtIns, result: nvals, args: [box, payload], imm: 8, str: "", counted: false });
   nvals += 1;
   LiftVals { nvals: nvals, stack: stack.append(box), insts: insts, ok: true }
 }
 
-function lift_int_narrow_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SInst[], ok: bool): LiftVals {
+function lift_int_narrow_prod(op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SInst[], ok: bool): LiftVals {
+  let kind = op.kind_tag;
   if stack.len() < 1 {
     return LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: false };
   }
-  if (k == "int_extend" || k == "int_wrap") && op.width == ir.width_ptr() {
+  if (kind == ir.IntExtendKind || kind == ir.IntWrapKind) && op.width == ir.width_ptr() {
     return LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: ok };
   }
   let a = stack[stack.len() - 1];
   stack = stack.truncate(stack.len() - 1);
-  let what = k;
-  if k == "int_cast" {
+  let what = ir.kind_name(op.kind_tag);
+  if kind == ir.IntCastKind {
     what = "int_cast:" + op.str;
   }
   if ir.lane_wrap(op) {
@@ -932,7 +809,7 @@ function lift_int_narrow_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], cu
   }
   let v = nvals;
   nvals += 1;
-  cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: op.kind_tag, kind_tag: ssa.UNARY, result: v, args: [a], imm: flag, str: what, counted: false });
+  cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: op.kind_tag, kind_tag: ssa.UnaryIns, result: v, args: [a], imm: flag, str: what, counted: false });
   stack = stack.append(v);
   LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: ok }
 }
@@ -944,18 +821,19 @@ function register_width(width: i32): i32 {
   width
 }
 
-function lift_const_text_prod(k: string, op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SInst[]): LiftVals {
+function lift_const_text_prod(op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SInst[]): LiftVals {
+  let kind = op.kind_tag;
   let width = 0;
-  if k == "const_i64" || op.width == ir.width_ptr() {
+  if kind == ir.ConstI64Kind || op.width == ir.width_ptr() {
     width = 64;
   }
   let v = nvals;
   nvals += 1;
   let text = op.str;
-  if k == "const_i64" {
+  if kind == ir.ConstI64Kind {
     text = ir.const_i64_text(op);
   }
-  cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_I64, result: v, args: [], imm: width, str: text, counted: false });
+  cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstI64Ins, result: v, args: [], imm: width, str: text, counted: false });
   stack = stack.append(v);
   LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: true }
 }
@@ -967,7 +845,7 @@ function tracked(xs: i32[], on: bool, x: i32): i32[] {
   xs.append(x)
 }
 
-function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: ir.Op[], track_slots: bool): Result[Lifted, string] {
+pub function lift_from_ir_prod(name: string, nparams: i32, nslots: i32, ops: ir.Op[], track_slots: bool): Result[Lifted, string] {
   let nvals = 0;
   let seen_vals: i32[] = [];
   let seen_slots: i32[] = [];
@@ -991,17 +869,17 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
   for p in 0..nparams {
     let pv = nvals;
     nvals += 1;
-    cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: pv, args: [], imm: p, str: "", counted: false });
+    cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ParamIns, result: pv, args: [], imm: p, str: "", counted: false });
     slots = slots.append(pv);
   }
   while slots.len() < nslots {
     let zv = nvals;
     nvals += 1;
-    cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: zv, args: [], imm: 0, str: "", counted: false });
+    cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: zv, args: [], imm: 0, str: "", counted: false });
     slots = slots.append(zv);
   }
 
-  let sc_kind: string[] = [];
+  let sc_kind: ir.OpKind[] = [];
   let sc_target: i32[] = [];
   let sc_else: i32[] = [];
   let sc_seen_else: i32[] = [];
@@ -1041,32 +919,31 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
   let ep_slot: i32[] = [];
   let ep_val: i32[] = [];
 
-  let t_block = ir.K_BLOCK;
-  let t_br = ir.K_BR;
-  let t_brif = ir.K_BRIF;
-  let t_call_direct = ir.K_CALL_DIRECT;
-  let t_const_f64 = ir.K_CONST_F64;
-  let t_const_i32 = ir.K_CONST_I32;
-  let t_ptr_width = ir.K_PTR_WIDTH;
-  let t_const_i32_text = ir.K_CONST_I32_TEXT;
-  let t_const_i64 = ir.K_CONST_I64;
-  let t_drop = ir.K_DROP;
-  let t_dyn_dispatch = ir.K_DYN_DISPATCH;
-  let t_else = ir.K_ELSE;
-  let t_end = ir.K_END;
-  let t_if = ir.K_IF;
-  let t_int_cast = ir.K_INT_CAST;
-  let t_int_extend = ir.K_INT_EXTEND;
-  let t_int_wrap = ir.K_INT_WRAP;
-  let t_load_local = ir.K_LOAD_LOCAL;
-  let t_loop = ir.K_LOOP;
-  let t_not = ir.K_NOT;
-  let t_return = ir.K_RETURN;
-  let t_store_local = ir.K_STORE_LOCAL;
-  let t_tee_local = ir.K_TEE_LOCAL;
-  let t_u32_wrap = ir.K_U32_WRAP;
-  let scan_tags: i32[] = [t_block, t_loop, t_if, t_end, t_store_local, t_tee_local];
-  let last_read = last_reads(ops, nslots, t_load_local, t_dyn_dispatch);
+  let t_block = ir.BlockKind;
+  let t_br = ir.BrKind;
+  let t_brif = ir.BrifKind;
+  let t_call_direct = ir.CallDirectKind;
+  let t_const_f64 = ir.ConstF64Kind;
+  let t_const_i32 = ir.ConstI32Kind;
+  let t_ptr_width = ir.PtrWidthKind;
+  let t_const_i32_text = ir.ConstI32TextKind;
+  let t_const_i64 = ir.ConstI64Kind;
+  let t_drop = ir.DropKind;
+  let t_dyn_dispatch = ir.DynDispatchKind;
+  let t_else = ir.ElseKind;
+  let t_end = ir.EndKind;
+  let t_if = ir.IfKind;
+  let t_int_cast = ir.IntCastKind;
+  let t_int_extend = ir.IntExtendKind;
+  let t_int_wrap = ir.IntWrapKind;
+  let t_load_local = ir.LoadLocalKind;
+  let t_loop = ir.LoopKind;
+  let t_not = ir.NotKind;
+  let t_return = ir.ReturnKind;
+  let t_store_local = ir.StoreLocalKind;
+  let t_tee_local = ir.TeeLocalKind;
+  let t_u32_wrap = ir.U32WrapKind;
+  let last_read = last_reads(ops, nslots);
   let i = 0;
   while i < ops.len() && ok {
     let op = ops[i];
@@ -1093,14 +970,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       dl_n = wd;
       dl_full = 2 * dl_n + 16;
     }
-    if tag < 0 || tag >= kt.names.len() {
-      ok = false;
-      bail = "invalid#" + util.i32_to_string(tag);
-      i += 1;
-      continue;
-    }
-    let k = kt.names[tag];
-    let cls = kt.classes[tag];
+    let lift = lift_of(tag);
 
     if cur_term.kind_tag != ssa.NoTerm && tag != t_else && tag != t_end {
       i += 1;
@@ -1111,41 +981,41 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
     if tag == t_ptr_width {
       let pv = nvals;
       nvals += 1;
-      cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: pv, args: [], imm: 8, str: "", counted: false });
+      cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: pv, args: [], imm: 8, str: "", counted: false });
       stack = stack.append(pv);
-    } else if (cls & 1) == 0 && flat_arm_op(op) {
-      let lv = lift_pop_push(LiftVals { nvals: nvals, stack: stack, insts: [], ok: true }, ir.op_pops_by(kt.pops, op), 59, i, flat_name(k, op));
+    } else if lift == FlatLift && flat_arm_op(op) {
+      let lv = lift_pop_push(LiftVals { nvals: nvals, stack: stack, insts: [], ok: true }, ir.op_pops(op), ssa.FlatOpIns, i, flat_name(op));
       nvals = lv.nvals;
       stack = lv.stack;
       cur_insts = splice(cur_insts, lv.insts);
       ok = lv.ok;
-    } else if (cls & 1) == 0 {
+    } else if lift == FlatLift {
       ok = false;
     } else if tag == t_const_i32_text || tag == t_const_i64 {
-      let lv = lift_const_text_prod(k, op, nvals, stack, []);
+      let lv = lift_const_text_prod(op, nvals, stack, []);
       nvals = lv.nvals;
       stack = lv.stack;
       cur_insts = splice(cur_insts, lv.insts);
     } else if tag == t_int_extend || tag == t_int_wrap || tag == t_int_cast || tag == t_u32_wrap {
-      let lv = lift_int_narrow_prod(k, op, nvals, stack, [], ok);
+      let lv = lift_int_narrow_prod(op, nvals, stack, [], ok);
       nvals = lv.nvals;
       stack = lv.stack;
       cur_insts = splice(cur_insts, lv.insts);
       ok = lv.ok;
-    } else if (cls & 2) != 0 {
-      let lv = lift_prod_mem(kt, tag, k, op, nvals, stack, []);
+    } else if is_memory(lift) {
+      let lv = lift_prod_mem(lift, op, nvals, stack, []);
       nvals = lv.nvals;
       stack = lv.stack;
       cur_insts = splice(cur_insts, lv.insts);
       ok = lv.ok;
-    } else if (cls & 16) != 0 {
-      let lv = lift_lane_prod(k, op, nvals, stack, []);
+    } else if lift == LaneLift {
+      let lv = lift_lane_prod(op, nvals, stack, []);
       nvals = lv.nvals;
       stack = lv.stack;
       cur_insts = splice(cur_insts, lv.insts);
       ok = lv.ok;
-    } else if tag != t_const_f64 && (cls & 4) != 0 {
-      let lv = lift_float_prod(k, op, nvals, stack, []);
+    } else if tag != t_const_f64 && lift == FloatLift {
+      let lv = lift_float_prod(op, nvals, stack, []);
       nvals = lv.nvals;
       stack = lv.stack;
       cur_insts = splice(cur_insts, lv.insts);
@@ -1153,12 +1023,12 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
     } else if tag == t_const_i32 {
       let v = nvals;
       nvals += 1;
-      cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: v, args: [], imm: if op.str.len() > 0 { box_words(op.i32_imm - 1) } else { op.i32_imm }, str: "", counted: false });
+      cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: v, args: [], imm: if op.str.len() > 0 { box_words(op.i32_imm - 1) } else { op.i32_imm }, str: "", counted: false });
       stack = stack.append(v);
     } else if tag == t_const_f64 {
       let fcv = nvals;
       nvals += 1;
-      cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_FLOAT, result: fcv, args: [], imm: 0, str: util.i64_to_string(ir.const_f64_bits(op)), counted: false });
+      cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstFloatIns, result: fcv, args: [], imm: 0, str: util.i64_to_string(ir.const_f64_bits(op)), counted: false });
       stack = stack.append(fcv);
     } else if tag == t_load_local {
       if op.i32_imm < 0 || op.i32_imm >= slots.len() {
@@ -1188,7 +1058,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
         seen_vals = tracked(seen_vals, track_slots, sv);
         seen_slots = tracked(seen_slots, track_slots, ss);
       }
-    } else if (cls & 8) != 0 {
+    } else if lift == BinaryLift {
       if stack.len() < 2 {
         ok = false;
       } else {
@@ -1196,7 +1066,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
         let l = stack[stack.len() - 2];
         let bv = nvals;
         nvals += 1;
-        cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: tag, kind_tag: ssa.BINARY, result: bv, args: [l, r], imm: register_width(op.width), str: "", counted: false });
+        cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: tag, kind_tag: ssa.BinaryIns, result: bv, args: [l, r], imm: register_width(op.width), str: "", counted: false });
         stack = stack.truncate(stack.len() - 1);
         stack = stack.with(stack.len() - 1, bv);
       }
@@ -1208,7 +1078,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
         stack = stack.truncate(stack.len() - 1);
         let nv = nvals;
         nvals += 1;
-        cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.K_NOT, kind_tag: ssa.UNARY, result: nv, args: [x], imm: 0, str: "!", counted: false });
+        cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NotKind, kind_tag: ssa.UnaryIns, result: nv, args: [x], imm: 0, str: "!", counted: false });
         stack = stack.append(nv);
       }
     } else if tag == t_call_direct {
@@ -1228,7 +1098,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       }
       let dv = nvals;
       nvals += 1;
-      cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.DYN_DISPATCH, result: dv, args: dargs, imm: i, str: op.str, counted: false });
+      cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.DynDispatchIns, result: dv, args: dargs, imm: i, str: op.str, counted: false });
       stack = stack.append(dv);
     } else if tag == t_drop {
       if stack.len() < 1 {
@@ -1264,7 +1134,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
         let parent_id = cur_id;
         cur_term = STerm_brif(cond, then_id, else_id);
         blocks = blocks.append(ssa.SBlock { id: cur_id, insts: cur_insts, term: cur_term, preds: cur_preds });
-        sc_kind = put_at_s(sc_kind, sc_n, "if");
+        sc_kind = put_at(sc_kind, sc_n, ir.IfKind);
         sc_op = put_at(sc_op, sc_n, i);
         sc_target = put_at(sc_target, sc_n, merge_id);
         sc_else = put_at(sc_else, sc_n, else_id);
@@ -1286,7 +1156,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       }
     } else if tag == t_else {
       let top = sc_n - 1;
-      if top < 0 || sc_kind[top] != "if" || sc_seen_else[top] == 1 {
+      if top < 0 || sc_kind[top] != ir.IfKind || sc_seen_else[top] == 1 {
         ok = false;
       } else {
         let merge_id2 = sc_target[top];
@@ -1323,7 +1193,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
     } else if tag == t_block {
       let exit_id = next_blk;
       next_blk += 1;
-      sc_kind = put_at_s(sc_kind, sc_n, "block");
+      sc_kind = put_at(sc_kind, sc_n, ir.BlockKind);
       sc_op = put_at(sc_op, sc_n, i);
       sc_target = put_at(sc_target, sc_n, exit_id);
       sc_else = put_at(sc_else, sc_n, 0);
@@ -1346,13 +1216,13 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       edge_link = edge_link.append(-1);
       edge_block = edge_block.append(entry_blk);
       edge_from = edge_from.append(ep_slot.len());
-      let wl = loop_writes(ops, i, nslots, scan_tags);
+      let wl = loop_writes(ops, i, nslots);
       let lp_from_l = lp_n;
       let hdr_insts: ssa.SInst[] = [];
       for hs in wl {
         let ph = nvals;
         nvals += 1;
-        hdr_insts = hdr_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: ph, args: [], imm: 0, str: "", counted: false });
+        hdr_insts = hdr_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: ph, args: [], imm: 0, str: "", counted: false });
         lp_slot = put_at(lp_slot, lp_n, hs);
         lp_phi = put_at(lp_phi, lp_n, ph);
         lp_pre = put_at(lp_pre, lp_n, slots[hs]);
@@ -1366,7 +1236,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
         }
         slots = slots.with(hs, ph);
       }
-      sc_kind = put_at_s(sc_kind, sc_n, "loop");
+      sc_kind = put_at(sc_kind, sc_n, ir.LoopKind);
       sc_op = put_at(sc_op, sc_n, i);
       if sc_outer_loop < 0 {
         sc_outer_loop = sc_n;
@@ -1388,8 +1258,8 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       cur_preds = [entry_blk];
       cur_term = STerm_none();
       cur_dead = false;
-    } else if tag == t_br || tag == t_brif || tag == ir.K_BR_TABLE {
-      let depths = if tag == ir.K_BR_TABLE { ir.table_depths(op) } else { [op.i32_imm] };
+    } else if tag == t_br || tag == t_brif || tag == ir.BrTableKind {
+      let depths = if tag == ir.BrTableKind { ir.table_depths(op) } else { [op.i32_imm] };
       let targets: i32[] = [];
       let obid = cur_id;
       for depth in depths {
@@ -1448,7 +1318,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       let t2 = sc_n - 1;
       if t2 < 0 {
         ok = false;
-      } else if sc_kind[t2] == "if" {
+      } else if sc_kind[t2] == ir.IfKind {
         let merge3 = sc_target[t2];
         let parent3 = sc_parent[t2];
         let dfrom = sc_dl_from[t2];
@@ -1496,7 +1366,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
                 if tv2 != snapv {
                   let ph2a = nvals;
                   nvals += 1;
-                  cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: ph2a, args: [tv2, snapv], imm: 0, str: "", counted: false });
+                  cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: ph2a, args: [tv2, snapv], imm: 0, str: "", counted: false });
                   slots = slots.with(s2, ph2a);
                 }
               } else {
@@ -1570,7 +1440,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
                 if tvv != evv {
                   let ph3 = nvals;
                   nvals += 1;
-                  cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: ph3, args: [tvv, evv], imm: 0, str: "", counted: false });
+                  cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: ph3, args: [tvv, evv], imm: 0, str: "", counted: false });
                   slots = slots.with(s3, ph3);
                 } else {
                   slots = slots.with(s3, tvv);
@@ -1613,7 +1483,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
         }
         tl_n = sc_tl_from[t2];
         sc_n -= 1;
-      } else if sc_kind[t2] == "loop" {
+      } else if sc_kind[t2] == ir.LoopKind {
         let lf = loop_fall(cur_dead, cur_term, cur_id, next_blk);
         next_blk = lf.next_blk;
         if lf.falls {
@@ -1659,12 +1529,12 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
           let ni: ssa.SInst[] = [];
           for ii in 0..b.insts.len() {
             let inst = b.insts[ii];
-            if ii < nw && inst.kind_tag == ssa.PHI && lp_phi[lfrom + ii] == inst.result {
+            if ii < nw && inst.kind_tag == ssa.PhiIns && lp_phi[lfrom + ii] == inst.result {
               let pargs: i32[] = [lp_pre[lfrom + ii]];
               for qq in 0..nback {
                 pargs = pargs.append(mat[ii * nback + qq]);
               }
-              ni = ni.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: inst.result, args: pargs, imm: 0, str: "", counted: false });
+              ni = ni.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: inst.result, args: pargs, imm: 0, str: "", counted: false });
             } else {
               ni = ni.append(inst);
             }
@@ -1819,7 +1689,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
             }
             let phe = nvals;
             nvals += 1;
-            eo_insts = eo_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: phe, args: vals, imm: 0, str: "", counted: false });
+            eo_insts = eo_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.PhiIns, result: phe, args: vals, imm: 0, str: "", counted: false });
             slots = slots.with(es, phe);
           }
         }
@@ -1852,10 +1722,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
       source_values = located_values(source_values, old_vals, nvals, op.source);
     }
     if !ok && bail == "" {
-      bail = k;
-      if k == "invalid" {
-        bail = bail + "#" + util.i32_to_string(op.kind_tag);
-      }
+      bail = ir.kind_name(tag);
     }
     i += 1;
   }
@@ -1872,7 +1739,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
     } else if cur_term.kind_tag == ssa.NoTerm && !cur_dead {
       let dz = nvals;
       nvals += 1;
-      cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: dz, args: [], imm: 0, str: "", counted: false });
+      cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: dz, args: [], imm: 0, str: "", counted: false });
       cur_term = STerm_ret(dz);
     }
     if cur_term.kind_tag != ssa.NoTerm || cur_insts.len() > 0 || cur_id == 0 {
@@ -1894,14 +1761,14 @@ function edge_end(edge_from: i32[], e: i32, total: i32): i32 {
   total
 }
 
-function last_reads(ops: ir.Op[], nslots: i32, t_load: i32, t_dyn: i32): i32[] {
+function last_reads(ops: ir.Op[], nslots: i32): i32[] {
   let out = util.filled(nslots, -1);
   for i in 0..ops.len() {
     let o = ops[i];
     let n = 0;
-    if o.kind_tag == t_load {
+    if o.kind_tag == ir.LoadLocalKind {
       n = 1;
-    } else if o.kind_tag == t_dyn {
+    } else if o.kind_tag == ir.DynDispatchKind {
       n = o.width;
     }
     for k in 0..n {
@@ -1920,21 +1787,21 @@ function read_horizon(outer_loop: i32, opened: i32[], t2: i32, at: i32): i32 {
   at
 }
 
-function loop_writes(ops: ir.Op[], at: i32, nslots: i32, tags: i32[]): i32[] {
+function loop_writes(ops: ir.Op[], at: i32, nslots: i32): i32[] {
   let raw: i32[] = [];
   let lo = nslots;
   let hi: i32 = -1;
   let depth = 0;
   for j in at + 1..ops.len() {
     let tg = ops[j].kind_tag;
-    if tg == tags[3] {
+    if tg == ir.EndKind {
       if depth == 0 {
         break;
       }
       depth -= 1;
-    } else if tg == tags[0] || tg == tags[1] || tg == tags[2] {
+    } else if tg == ir.BlockKind || tg == ir.LoopKind || tg == ir.IfKind {
       depth += 1;
-    } else if tg == tags[4] || tg == tags[5] {
+    } else if tg == ir.StoreLocalKind || tg == ir.TeeLocalKind {
       let sl = ops[j].i32_imm;
       if sl >= 0 && sl < nslots {
         raw = raw.append(sl);
@@ -1967,9 +1834,9 @@ function loop_writes(ops: ir.Op[], at: i32, nslots: i32, tags: i32[]): i32[] {
 // not a call. The load is marked for rccertify.resumes.
 function lift_task_mode(nvals: i32, stack: i32[], cur_insts: ssa.SInst[], ok: bool): LiftVals {
   let none: i32[] = [];
-  let insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.SYM_ADDR, result: nvals, args: none, imm: 0, str: "__fern_task_state", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: nvals + 1, args: none, imm: 6, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.LD_IDX, result: nvals + 2, args: [nvals, nvals + 1], imm: 0, str: "task_mode", counted: false });
+  let insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.SymAddrIns, result: nvals, args: none, imm: 0, str: "__fern_task_state", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.ConstIntIns, result: nvals + 1, args: none, imm: 6, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.LdIdxIns, result: nvals + 2, args: [nvals, nvals + 1], imm: 0, str: "task_mode", counted: false });
   LiftVals { nvals: nvals + 3, stack: stack.append(nvals + 2), insts: insts, ok: ok }
 }
 
@@ -2006,7 +1873,7 @@ function lift_call_direct(op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SI
     stack = stack.truncate(stack.len() - argc);
     let pv = nvals;
     nvals += 1;
-    cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CALL, result: pv, args: cargs, imm: call_mark(op), str: op.str, counted: false });
+    cur_insts = cur_insts.append(ssa.SInst { op: ast.NoOp, ir_kind: ir.NoKind, kind_tag: ssa.CallIns, result: pv, args: cargs, imm: call_mark(op), str: op.str, counted: false });
     stack = stack.append(pv);
   }
 

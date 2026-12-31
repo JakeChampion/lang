@@ -12,7 +12,7 @@ import "./ssa";
 import "./ssa_lift";
 
 function distinct_block_ids(name: string, ops: ir.Op[]): i32 {
-    let r = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), name, 0, 0, ops, false)) { Ok(l) => l, Err(_) => { return 2; } };
+    let r = match (ssa_lift.lift_from_ir_prod(name, 0, 0, ops, false)) { Ok(l) => l, Err(_) => { return 2; } };
     if (ssa.repeated_block_id(r.func) >= 0) { return 3; }
     return 0;
 }
@@ -75,26 +75,26 @@ func TestSelfHostSSALiftGivesEachBlockOneID(t *testing.T) {
 	}
 }
 
-const ssaLiftNegativeKindProg = `import "./ir";
+const ssaLiftNoKindProg = `import "./ir";
 import "./ssa_lift";
 
 function main(): i32 {
-    let ops: ir.Op[] = [ir.Op { ...ir.op_const_i32(0), kind_tag: 0 - 1 }, ir.op_return()];
-    match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), "negative_kind", 0, 0, ops, false)) {
+    let ops: ir.Op[] = [ir.Op { ...ir.op_const_i32(0), kind_tag: ir.NoKind }, ir.op_return()];
+    match (ssa_lift.lift_from_ir_prod("no_kind", 0, 0, ops, false)) {
       Ok(_) => { return 2; },
-      Err(message) => { if (message != "invalid#-1") { return 3; } }
+      Err(message) => { if (message != "invalid") { return 3; } }
     }
     return 0;
 }
 `
 
-func TestSelfHostSSALiftNamesANegativeKind(t *testing.T) {
+func TestSelfHostSSALiftNamesAnOpWithNoKind(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	dir := copySelfHostTree(t)
-	if err := os.WriteFile(filepath.Join(dir, "ssa_lift_negative.fern"), []byte(ssaLiftNegativeKindProg), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "ssa_lift_no_kind.fern"), []byte(ssaLiftNoKindProg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	bin := buildSelfHostBin(t, gcc, dir, "ssa_lift_negative.fern", "ssa-lift-negative")
+	bin := buildSelfHostBin(t, gcc, dir, "ssa_lift_no_kind.fern", "ssa-lift-no-kind")
 	cmd := runX86_64Bin(runner, bin)
 	output, err := cmd.CombinedOutput()
 	if err == nil {
@@ -105,9 +105,9 @@ func TestSelfHostSSALiftNamesANegativeKind(t *testing.T) {
 	}
 	switch code := cmd.ProcessState.ExitCode(); code {
 	case 2:
-		t.Fatal("the lift accepted an op with a negative kind tag")
+		t.Fatal("the lift accepted an op with no kind")
 	case 3:
-		t.Fatal("the lift refused a negative kind tag without naming it")
+		t.Fatal("the lift refused an op with no kind and did not name it")
 	default:
 		t.Fatalf("driver exit %d: %s", code, output)
 	}
