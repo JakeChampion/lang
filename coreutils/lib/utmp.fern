@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/array";
 import "./tty";
@@ -237,7 +238,7 @@ pub function device_path(line: string): string {
 pub struct Line { present: bool, writable: bool, atime: i64 }
 
 pub function line_info(l: string): Line {
-  match stat(device_path(l)) {
+  match filesystem.metadata(device_path(l)) {
     Ok(st) => {
       return Line { present: true, writable: (st.mode & 16 as u32) != 0 as u32, atime: st.atime };
     },

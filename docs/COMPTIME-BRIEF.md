@@ -68,7 +68,7 @@ The **copyable core** is the staged two-tree shape:
 
 Fern's equivalent today: parse → AST, desugars → AST → AST,
 check → typed AST → IR. The gap is that Fern's desugars
-(f-strings, `use`, `for-in`, `assert`, `todo`, the pipe
+(f-strings, `for-in`, `assert`, `todo`, the pipe
 placeholder, tuple-match in the self-host parser) are **inlined
 inside `parseX` functions** rather than structured as passes.
 

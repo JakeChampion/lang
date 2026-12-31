@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/clock";
 import "std/filetime";
 import "std/io";
@@ -19,7 +20,7 @@ function file(): string {
 }
 
 function times(path: string): (time.Timestamp, time.Timestamp) {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(s) => {
       return (s.accessed(), s.modified());
     },
@@ -75,7 +76,7 @@ function test_changed_and_created(): test.TestOutcome {
   let before = clock.now().sec;
   let created = "stat-error";
   // Read the birth time before the old modification time can lower it on Darwin.
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(s) => {
       created = "none";
       if let Some(c) = s.created() {
@@ -86,7 +87,7 @@ function test_changed_and_created(): test.TestOutcome {
   }
   let set = filetime.set(path, time.timestamp_from_unix(1), time.timestamp_from_unix(1));
   let changed: i64 = 0;
-  if let Ok(s) = stat(path) {
+  if let Ok(s) = filesystem.metadata(path) {
     changed = s.changed().sec;
   }
   let removed = remove_file(path);

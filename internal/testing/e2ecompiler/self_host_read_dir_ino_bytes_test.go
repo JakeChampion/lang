@@ -35,7 +35,7 @@ function check(es: DirEntryBytes[]): i32 {
     let seen: i32 = 0;
     for e in es {
         let name: string = unsafe { string_from_bytes_unchecked(e.name) };
-        let Ok(st) = lstat("d/" + name) else { return -20; };
+        let Ok(st) = filesystem.link_metadata("d/" + name) else { return -20; };
         // A WASI host does not give the dot entries the inode that lstat gives.
         let dot: bool = name == "." || name == "..";
         if (KINDS && !dot && st.ino != e.ino) { return -21; }

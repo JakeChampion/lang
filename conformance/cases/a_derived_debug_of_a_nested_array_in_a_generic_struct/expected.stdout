@@ -1,0 +1,2 @@
+Grid { cells: [Ok("a"), Err(3)], deep: [[Some([1, 2]), None]] }
+Rows { rows: [[1]] }

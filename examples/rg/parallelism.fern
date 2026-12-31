@@ -1,5 +1,6 @@
 // Linux constrains the default number of search threads with the CPU
 // bandwidth limit of the process's cgroup and all its ancestors.
+import "std/filesystem";
 import "std/path";
 import "std/string";
 import "std/number_parse";
@@ -47,7 +48,7 @@ function hierarchy(root: string, group: string, unified: bool, cpus: i32): i32 {
 
 function legacy(group: string, root: string, mountinfo: string, cpus: i32): i32 {
   for mount in [root + "/cpu", root + "/cpu,cpuacct"] {
-    if let Ok(st) = stat(mount + group) {
+    if let Ok(st) = filesystem.metadata(mount + group) {
       if st.is_dir {
         return hierarchy(mount, group, false, cpus);
       }
@@ -98,7 +99,7 @@ pub function linux_limit(groups: string, root: string, mountinfo: string, cpus: 
     }
   }
   if unified != "" {
-    if let Ok(_) = stat(root + unified + "/cgroup.controllers") {
+    if let Ok(_) = filesystem.metadata(root + unified + "/cgroup.controllers") {
       return hierarchy(root, unified, true, cpus);
     }
   }

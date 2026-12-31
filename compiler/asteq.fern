@@ -354,7 +354,7 @@ function expr_lambda_left(a: ast.ExprLambda, b: ast.ExprLambda, left: i32): i32 
       return left;
     }
   }
-  if a.ret_own != b.ret_own || a.use_infer != b.use_infer || a.line != b.line || a.col != b.col || a.captures_known != b.captures_known || a.once != b.once || a.ret_type != b.ret_type || a.origin != b.origin || a.ret_fn_ret != b.ret_fn_ret || a.ret_fn_param_types != b.ret_fn_param_types {
+  if a.ret_own != b.ret_own || a.line != b.line || a.col != b.col || a.captures_known != b.captures_known || a.once != b.once || a.ret_type != b.ret_type || a.origin != b.origin || a.ret_fn_ret != b.ret_fn_ret || a.ret_fn_param_types != b.ret_fn_param_types {
     return -1;
   }
   left = param_decl_list_left(a.params, b.params, left - 1);
@@ -484,7 +484,7 @@ function stmt_var_left(a: ast.StmtVar, b: ast.StmtVar, left: i32): i32 {
       return left;
     }
   }
-  if a.decl_id != b.decl_id || a.line != b.line || a.col != b.col || a.header != b.header || a.name != b.name || a.type_name != b.type_name || a.fn_ret != b.fn_ret || a.lit_until != b.lit_until || a.fn_param_types != b.fn_param_types {
+  if a.decl_id != b.decl_id || a.line != b.line || a.col != b.col || a.header != b.header || a.is_const != b.is_const || a.name != b.name || a.type_name != b.type_name || a.fn_ret != b.fn_ret || a.lit_until != b.lit_until || a.fn_param_types != b.fn_param_types {
     return -1;
   }
   left = expr_left(a.init, b.init, left - 1);

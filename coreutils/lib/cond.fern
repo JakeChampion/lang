@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/filemode";
 import "std/identity";
 import "std/terminal";
@@ -410,7 +411,7 @@ function int_operand(t: string, is_length: bool): Int {
 
 function kind_of(path: string, follow: bool): u32 {
   if follow {
-    match stat(path) {
+    match filesystem.metadata(path) {
       Ok(st) => {
         return filetype.kind(st.mode);
       },
@@ -419,7 +420,7 @@ function kind_of(path: string, follow: bool): u32 {
       }
     }
   }
-  match lstat(path) {
+  match filesystem.link_metadata(path) {
     Ok(st) => {
       return filetype.kind(st.mode);
     },
@@ -430,7 +431,7 @@ function kind_of(path: string, follow: bool): u32 {
 }
 
 function mode_bit(path: string, bit: u32): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       return (st.mode & bit) != 0 as u32;
     },
@@ -452,7 +453,7 @@ function accessible(path: string, mode: i32): bool {
 }
 
 function exists(path: string): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(_) => {
       return true;
     },
@@ -463,7 +464,7 @@ function exists(path: string): bool {
 }
 
 function non_empty(path: string): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       return st.size > 0 as i64;
     },
@@ -474,7 +475,7 @@ function non_empty(path: string): bool {
 }
 
 function owned_by_euid(path: string): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       return st.uid == identity.effective_user();
     },
@@ -485,7 +486,7 @@ function owned_by_euid(path: string): bool {
 }
 
 function owned_by_egid(path: string): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       return st.gid == identity.effective_group();
     },
@@ -496,7 +497,7 @@ function owned_by_egid(path: string): bool {
 }
 
 function modified_since_read(path: string): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       return time_cmp(st.atime, st.atime_nsec, st.mtime, st.mtime_nsec) < 0;
     },
@@ -533,9 +534,9 @@ function file_pair(op: string, a: string, b: string): bool {
 }
 
 function newer(a: string, b: string): bool {
-  match stat(a) {
+  match filesystem.metadata(a) {
     Ok(sa) => {
-      match stat(b) {
+      match filesystem.metadata(b) {
         Ok(sb) => {
           return time_cmp(sa.mtime, sa.mtime_nsec, sb.mtime, sb.mtime_nsec) > 0;
         },
@@ -551,9 +552,9 @@ function newer(a: string, b: string): bool {
 }
 
 function same_file(a: string, b: string): bool {
-  match stat(a) {
+  match filesystem.metadata(a) {
     Ok(sa) => {
-      match stat(b) {
+      match filesystem.metadata(b) {
         Ok(sb) => {
           return sa.dev == sb.dev && sa.ino == sb.ino;
         },

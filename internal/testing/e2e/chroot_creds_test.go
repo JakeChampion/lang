@@ -8,7 +8,8 @@ import (
 	"testing"
 )
 
-const chrootCredsSource = `import "std/workdir";
+const chrootCredsSource = `import "std/filesystem";
+import "std/workdir";
 import "std/identity";
 // Naming every variant forces each builtin's Err payload to BE the IoError
 // enum rather than a struct of that name — the shape chdir shipped with
@@ -79,7 +80,7 @@ function main(): i32 {
         // that only exists INSIDE the new one: /dev/null is /null once /dev is
         // the root. Asking the kernel to resolve it beats asking a second
         // builtin to agree that the move happened.
-        match (stat("/null")) {
+        match (filesystem.metadata("/null")) {
             Ok(v) => { return 74; },
             Err(e) => {}
         }
@@ -87,7 +88,7 @@ function main(): i32 {
             Ok(v) => {},
             Err(e) => { return 75; }
         }
-        match (stat("/null")) {
+        match (filesystem.metadata("/null")) {
             Ok(v) => {},
             Err(e) => { return 76; }
         }

@@ -13,13 +13,14 @@ import (
 func TestWriterSetTimesOracle(t *testing.T) {
 	dir := t.TempDir()
 	file, moved := filepath.Join(dir, "file"), filepath.Join(dir, "moved")
-	source := fmt.Sprintf(`function main(): i32 {
+	source := fmt.Sprintf(`import "std/filesystem";
+    function main(): i32 {
       match (open_writer(%q)) {
         Err(_) => { return 1; },
         Ok(w) => {
           match (w.write("kept")) { Err(_) => { return 2; }, Ok(_) => {} }
           match (w.set_times(1650000000, 123456789, 1650000001, 987654321, 0)) { Err(_) => { return 3; }, Ok(_) => {} }
-          match (rename(%q, %q)) { Err(_) => { return 4; }, Ok(_) => {} }
+          match (filesystem.replace(%q, %q)) { Err(_) => { return 4; }, Ok(_) => {} }
           match (w.set_times(1, 2, 1700000000, 333444555, 2)) { Err(_) => { return 5; }, Ok(_) => {} }
           match (w.stat()) {
             Err(_) => { return 6; },
@@ -33,7 +34,7 @@ func TestWriterSetTimesOracle(t *testing.T) {
       }
       return 0;
     }`, file, file, moved)
-	if got := evalProgramValue(t, source); got != Number(0) {
+	if got := evalImporting(t, source); got != Number(0) {
 		t.Fatalf("program result=%v, want 0", got)
 	}
 	stat, err := os.Stat(moved)

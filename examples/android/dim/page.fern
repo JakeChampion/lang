@@ -262,26 +262,26 @@ pub function wait(m: Model): i32 {
 }
 
 function section(label: string): ui.El[Msg] {
-  ui.text(label).sized(14.0).weighted(500).colored(ui.PRIMARY).padding_xy(0.0, 8.0)
+  ui.text(label).sized(14.0).weighted(500).colored(ui.Primary).padding_xy(0.0, 8.0)
 }
 
 function words(title: string, about: string): ui.El[Msg] {
-  ui.column([ui.text(title), ui.text(about).sized(14.0).colored(ui.MUTED)]).spaced(2.0).wide()
+  ui.column([ui.text(title), ui.text(about).sized(14.0).colored(ui.Muted)]).spaced(2.0).wide()
 }
 
 // A row with a switch. A tap on any part of it gives the message `m`.
 function switch_row(title: string, about: string, on: bool, m: Msg): ui.El[Msg] {
   let state = if on { "on" } else { "off" };
-  ui.row([words(title, about), ui.toggle(on, title, m)]).aligned(ui.CENTER).spaced(16.0).padding_xy(0.0, 12.0).wide().on_tap(m).described(title + ", " + state)
+  ui.row([words(title, about), ui.toggle(on, title, m)]).aligned(ui.Center).spaced(16.0).padding_xy(0.0, 12.0).wide().on_tap(m).described(title + ", " + state)
 }
 
 function time_row(title: string, at: i32, page: Page): ui.El[Msg] {
-  ui.row([ui.text(title).wide(), ui.text(dim.clock(at)).weighted(500).colored(ui.ACTION)]).aligned(ui.CENTER).height(56.0).wide().on_tap(Open(page)).described(title + ", " + dim.clock(at))
+  ui.row([ui.text(title).wide(), ui.text(dim.clock(at)).weighted(500).colored(ui.Action)]).aligned(ui.Center).height(56.0).wide().on_tap(Open(page)).described(title + ", " + dim.clock(at))
 }
 
 function choice(title: string, on: bool, m: Msg): ui.El[Msg] {
   let state = if on { "selected" } else { "not selected" };
-  ui.row([ui.radio(on, title, m), ui.text(title).wide()]).aligned(ui.CENTER).wide().on_tap(m).described(title + ", " + state)
+  ui.row([ui.radio(on, title, m), ui.text(title).wide()]).aligned(ui.Center).wide().on_tap(m).described(title + ", " + state)
 }
 
 // The card that tells how to turn the accessibility service on.
@@ -289,10 +289,10 @@ function setup(): ui.El[Msg] {
   ui.card(
     [
       ui.text("One step before it works").sized(18.0).weighted(500),
-      ui.text("Only an accessibility service can darken the whole screen and let each touch through. Fern Dim draws one colour. It cannot read your screen.").colored(ui.MUTED),
-      ui.text("Tap the button, find Fern Dim in the list, and turn it on.").colored(ui.MUTED),
+      ui.text("Only an accessibility service can darken the whole screen and let each touch through. Fern Dim draws one colour. It cannot read your screen.").colored(ui.Muted),
+      ui.text("Tap the button, find Fern Dim in the list, and turn it on.").colored(ui.Muted),
       ui.button("Open accessibility settings", Settings),
-      ui.text("Is Fern Dim grey, or does Android say \"Restricted setting\"? Open App info, tap the three dots at the top, and tap \"Allow restricted settings\". Then come back here.").sized(14.0).colored(ui.MUTED),
+      ui.text("Is Fern Dim grey, or does Android say \"Restricted setting\"? Open App info, tap the three dots at the top, and tap \"Allow restricted settings\". Then come back here.").sized(14.0).colored(ui.Muted),
       ui.outlined_button("Open App info", AppInfo),
     ],
   ).spaced(12.0).wide()
@@ -302,13 +302,13 @@ function swatch(i: i32, m: Model): ui.El[Msg] {
   let t = dim.tints()[i];
   let picked = i == m.set.tint;
   let fill = if i == 0 { draw.rgb(0, 0, 0) } else { draw.rgb(t.color >> 16 & 255, t.color >> 8 & 255, t.color & 255) };
-  let dot: ui.El[Msg] = ui.box().width(30.0).height(30.0).rounded(15.0).background(fill).border(ui.OUTLINE, 1.0);
+  let dot: ui.El[Msg] = ui.box().width(30.0).height(30.0).rounded(15.0).background(ui.Pixel(fill)).border(ui.Outline, 1.0);
   let ring: ui.El[Msg] = ui.row([dot]).centered().width(40.0).height(40.0).rounded(20.0);
   if picked {
-    ring = ring.border(ui.PRIMARY, 3.0);
+    ring = ring.border(ui.Primary, 3.0);
   }
   let state = if picked { "selected" } else { "not selected" };
-  ui.column([ring, ui.text(t.name).sized(12.0).colored(ui.MUTED).fitted()]).aligned(ui.CENTER).spaced(4.0).grow(1.0).on_tap(Tint(i)).described(t.name + " tint, " + state)
+  ui.column([ring, ui.text(t.name).sized(12.0).colored(ui.Muted).fitted()]).aligned(ui.Center).spaced(4.0).grow(1.0).on_tap(Tint(i)).described(t.name + " tint, " + state)
 }
 
 function amount(title: string, value: i32): ui.El[Msg] {
@@ -332,7 +332,7 @@ function home(m: Model): ui.El[Msg][] {
     tint = tint.append(amount("Strength of the colour", m.set.strength)).append(ui.slider(m.set.strength as f64 / (dim.STRONGEST as f64), (part: f64): Msg => Strength(part)).described("Strength of the colour"));
   }
   kids = kids.append(ui.card(tint).spaced(12.0).wide());
-  kids.append(ui.text("To turn it on or off from any app, add the Fern Dim tile to Quick Settings, or use the shortcut button of Android.").sized(14.0).colored(ui.MUTED))
+  kids.append(ui.text("To turn it on or off from any app, add the Fern Dim tile to Quick Settings, or use the shortcut button of Android.").sized(14.0).colored(ui.Muted))
 }
 
 function limit_text(lux: i32): string {
@@ -391,7 +391,7 @@ function more(m: Model): ui.El[Msg][] {
     kids = kids.append(ui.row([ui.text("Pause above").wide(), ui.text(limit_text(set.lux) + ", " + set.lux.to_string() + " lux").weighted(500)]).wide().spaced(12.0));
     kids = kids.append(ui.slider(at as f64 / (top as f64), (part: f64): Msg => Limit(dim.limits()[percent(part, dim.limits().len() - 1)])).described("Pause above"));
     let now = if m.shown.sensor { "The sensor reads " + lux_text(m.light.raw) + " lux now." } else { "Turn the darker screen on to see what the sensor reads." };
-    kids = kids.append(ui.text(now).sized(14.0).colored(ui.MUTED));
+    kids = kids.append(ui.text(now).sized(14.0).colored(ui.Muted));
     kids = kids.append(switch_row("Ignore short changes", "A shadow or a passing light does not change the screen", set.smooth, Smooth));
   }
   kids
@@ -399,14 +399,14 @@ function more(m: Model): ui.El[Msg][] {
 
 function time_page(at: i32): ui.El[Msg][] {
   [
-    ui.text(dim.clock(at)).sized(64.0).weighted(500).wide().aligned(ui.CENTER),
+    ui.text(dim.clock(at)).sized(64.0).weighted(500).wide().aligned(ui.Center),
     ui.card([ui.text("Hour"), ui.slider((at / 60) as f64 / 23.0, (part: f64): Msg => Hour(part)).described("Hour"), ui.text("Minute"), ui.slider((at % 60) as f64 / 55.0, (part: f64): Msg => Minute(part)).described("Minute")]).wide(),
     ui.button("Done", Back),
   ]
 }
 
 function framed(title: string, back: Option[Msg], actions: ui.El[Msg][], name: string, kids: ui.El[Msg][]): ui.El[Msg] {
-  let list: ui.El[Msg] = ui.column(kids).aligned(ui.STRETCH).spaced(12.0).padding(16.0).scroll(name).wide().tall();
+  let list: ui.El[Msg] = ui.column(kids).stretched().spaced(12.0).padding(16.0).scroll(name).wide().tall();
   ui.column([ui.app_bar(title, back, actions), list]).wide().tall()
 }
 
@@ -418,7 +418,7 @@ function gear_on(background: i32): (i32) => (draw.Frame, i32, i32, i32, i32) => 
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   match m.page {
     Home => {
-      let gear: ui.El[Msg] = ui.tinted("gear", ui.INK, gear_on(s.theme.background));
+      let gear: ui.El[Msg] = ui.tinted("gear", ui.Ink, gear_on(s.theme.background));
       framed("Fern Dim", None, [gear.width(48.0).height(48.0).on_tap(Open(More)).described("Settings")], "home", home(m))
     },
     More => framed("Settings", Some(Back), [], "more", more(m)),

@@ -1,6 +1,6 @@
 ---
 title: Routing and middleware
-description: Method-and-path routing with parameters, 404 and 405; middleware as plain functions composed with `use`; access logs, compression, static files and HTTP caching.
+description: Method-and-path routing with parameters, 404 and 405; middleware as plain functions; access logs, compression, static files and HTTP caching.
 sidebar:
   order: 3
 ---
@@ -150,9 +150,8 @@ It can change the request before calling `next`, change the response
 after, or not call `next` at all. `http.respond` turns a failure behind
 it into the response it will become, so a middleware that reads the
 status sees the one the client gets; one that does not care passes the
-`Result` straight through. A handler composes the middleware it wants
-with `use`, which turns the rest of the block into the `next` callback,
-so a chain reads top to bottom:
+`Result` straight through. A handler calls the middleware it wants, and
+gives it the rest of the work as a lambda:
 
 ```fern
 import "std/http";
@@ -181,9 +180,11 @@ function authed(req: HttpRequest, plat: platform.Host, next: (string) => Result[
 }
 
 function whoami(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-    use req <- stamped(req, plat);
-    use user <- authed(req, plat);
-    Ok(http.plain("you are " + user + "\n"))
+    stamped(req, plat, (req: HttpRequest) => {
+      authed(req, plat, (user: string) => {
+        Ok(http.plain("you are " + user + "\n"))
+      })
+    })
 }
 
 function main(): i32 {
@@ -252,8 +253,9 @@ function by_token(token: string): Option[string] {
 }
 
 function me(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-    use user <- auth.bearer(req, by_token);
-    Ok(http.plain("you are " + user + "\n"))
+    auth.bearer(req, by_token, (user: string) => {
+      Ok(http.plain("you are " + user + "\n"))
+    })
 }
 ```
 
@@ -265,9 +267,11 @@ call.
 
 ```fern
 function users(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-    use req <- requestid.stamped(req, plat);
-    use req <- accesslog.logged(req, plat);
-    Ok(http.json_of(list()))
+    requestid.stamped(req, plat, (req: HttpRequest) => {
+      accesslog.logged(req, plat, (req: HttpRequest) => {
+        Ok(http.json_of(list()))
+      })
+    })
 }
 ```
 
@@ -281,8 +285,9 @@ logged at `ERROR`, the rest at `INFO`.
 
 ```fern
 function show(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-    use req <- accesslog.logged(req, plat);
-    Ok(http.plain("ok\n"))
+    accesslog.logged(req, plat, (req: HttpRequest) => {
+      Ok(http.plain("ok\n"))
+    })
 }
 ```
 
@@ -297,8 +302,9 @@ get smaller. A compressed response's `ETag` becomes weak.
 
 ```fern
 function page(req: HttpRequest, params: router.Params, plat: platform.Host): Result[HttpResponse, dyn http.ToResponse] {
-    use req <- compress.compressed(req);
-    Ok(http.html(render()))
+    compress.compressed(req, (req: HttpRequest) => {
+      Ok(http.html(render()))
+    })
 }
 ```
 

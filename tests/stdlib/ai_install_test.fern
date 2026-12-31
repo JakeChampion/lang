@@ -15,7 +15,7 @@ function model(): install.Manifest {
 }
 
 function temp(name: string): string {
-  temp_dir("ai-install-" + name).unwrap_or("")
+  filesystem.make_temporary_directory("ai-install-" + name).unwrap_or("")
 }
 
 function outcome(r: Result[(), install.Error]): string {
@@ -26,7 +26,7 @@ function outcome(r: Result[(), install.Error]): string {
 }
 
 function there(path: string): string {
-  stat(path).is_ok().to_string()
+  filesystem.metadata(path).is_ok().to_string()
 }
 
 // A source directory with the two good files.

@@ -315,7 +315,7 @@ function zlib(data: [u8]): u8[] {
 pub function write_loose(objects: string, width: i32, kind: string, body: [u8]): Result[string, string] {
   let name = hash_of(width, kind, body);
   let path = loose_path(objects, name);
-  if let Ok(_) = stat(path) {
+  if let Ok(_) = filesystem.metadata(path) {
     return Ok(name);
   }
   let dir = objects + "/" + part(name, 0, 2);
@@ -340,7 +340,7 @@ pub function write_loose(objects: string, width: i32, kind: string, body: [u8]):
       let _ = remove_file(temp);
       return Err("unable to write " + temp + ": " + e.message());
     }
-    if let Err(e) = rename(temp, path) {
+    if let Err(e) = filesystem.replace(temp, path) {
       let _ = remove_file(temp);
       return Err("unable to write " + path + ": " + e.message());
     }

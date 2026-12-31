@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "./lexer";
 import "./ast";
 import "./astwalk";
@@ -394,9 +395,9 @@ pub function up_dir(dir: string): Option[string] {
 }
 
 function same_dir(a: string, b: string): bool {
-  match stat(a + ".") {
+  match filesystem.metadata(a + ".") {
     Ok(sa) => {
-      match stat(b + ".") {
+      match filesystem.metadata(b + ".") {
         Ok(sb) => {
           return sa.dev == sb.dev && sa.ino == sb.ino;
         },

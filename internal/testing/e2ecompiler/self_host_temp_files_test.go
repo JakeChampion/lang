@@ -13,11 +13,12 @@ import (
 // The program creates three temporary directories and two temporary
 // files, prints their paths, and removes nothing, so the test can read
 // their modes before it cleans up.
-const tempNamesSrc = `import "std/io";
+const tempNamesSrc = `import "std/filesystem";
+import "std/io";
 function main(): i32 {
   let i: i32 = 0;
   while (i < 3) {
-    match (temp_dir("sec")) {
+    match (filesystem.make_temporary_directory("sec")) {
       Ok(d) => { print("dir " + d); },
       Err(_) => { print("dir err"); }
     }

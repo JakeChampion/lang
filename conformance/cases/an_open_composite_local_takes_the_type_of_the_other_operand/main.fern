@@ -1,0 +1,42 @@
+// A composite local of literals takes the width of the wide number that is
+// the other operand, the argument of a method, or a value of another branch.
+import "std/option";
+
+@noinline
+function yes(): bool {
+  args().len() >= 0
+}
+
+function two[T](x: T, y: T): T {
+  y
+}
+
+function main(): i32 {
+  let a = Some(3);
+  let b = Some(4);
+  print(two(a, b).unwrap_or(1) + 5000000000);
+  let c = Some(3);
+  print(two(c, None).unwrap_or(5000000001));
+  let d = [3];
+  print([d, d][0][0] + 5000000000);
+  let e = [3];
+  print([e, [4]][1][0] + 5000000000);
+  let f = (3, 1);
+  print([f, f][0].0 + 5000000000);
+  let g = Some(3);
+  print([g, g][0].unwrap_or(1) + 5000000000);
+  let h = [3];
+  print((if yes() { h } else { [4] })[0] + 5000000000);
+  let i = [3];
+  print((if yes() { i } else { [5000000000] })[0]);
+  let j = Some(3);
+  print((if yes() { Some(5000000005) } else { j }).unwrap_or(1));
+  let k = 3;
+  print((if yes() { [k] } else { [5000000000] })[0]);
+  let l = [3];
+  let small: u8 = [l, l][0][0] + 1;
+  print(small);
+  let bytes: u8[] = l;
+  print(bytes[0]);
+  0
+}

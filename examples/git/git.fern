@@ -812,7 +812,7 @@ function cat_run_textconv(top: string, path: string, command: string, converted:
     }
   }
   defer workdir.change(back);
-  let dir = match temp_dir("git-blob") { Ok(d) => d, Err(e) => { return Err("unable to create temp directory: " + why(e)); } };
+  let dir = match filesystem.make_temporary_directory("git-blob") { Ok(d) => d, Err(e) => { return Err("unable to create temp directory: " + why(e)); } };
   defer filesystem.remove_directory(dir);
   let basename = gnu.base_name(path);
   if basename == "." || basename == ".." || path == "" {
@@ -1109,7 +1109,7 @@ function listing_packs(s: store.Store, loose: [string]): i32[] {
   let times: i64[] = [];
   let order: i32[] = [];
   for i in 0..s.packs.len() {
-    let time = match stat(s.packs[i].path) { Ok(st) => st.mtime, Err(_) => 0i64 };
+    let time = match filesystem.metadata(s.packs[i].path) { Ok(st) => st.mtime, Err(_) => 0i64 };
     times = times.append(time);
     if !s.multi_packs.contains(i) {
       order = order.append(i);
@@ -1669,7 +1669,7 @@ function path_exists(r: refs.Repo, arg: string): bool {
     }
     path = objects.part(arg, 2, arg.len());
   }
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(_) => true,
     Err(_) => false,
   }
@@ -5457,7 +5457,7 @@ function read_mailmap(r: refs.Repo, s: store.Store): mailmap.Mailmap {
   let m = mailmap.empty();
   if r.top.len() > 0 {
     let path = r.top + "/.mailmap";
-    let link = match lstat(path) {
+    let link = match filesystem.link_metadata(path) {
       Ok(st) => (st.mode & 61440) == 40960,
       Err(_) => true,
     };
@@ -5494,7 +5494,7 @@ function commit_graph(r: refs.Repo, s: store.Store): commitgraph.Graph {
   if !r.config.flag("core.commitgraph", true) || s.shallow_info().present {
     return commitgraph.none();
   }
-  if let Ok(_) = stat(r.common + "/info/grafts") {
+  if let Ok(_) = filesystem.metadata(r.common + "/info/grafts") {
     return commitgraph.none();
   }
   for e in refs.all_refs(r) {
@@ -6125,7 +6125,7 @@ function stage_pack_file(path: string, kind: string, mode: i32, bytes: u8[]): Re
 // Named indexes replace the directory entry even if the previous index is read-only.
 function replace_index(path: string, bytes: u8[]): Result[(), string] {
   let temp = stage_pack_file(path, "idx", 0o444, bytes)?;
-  if let Err(e) = rename(temp, path) {
+  if let Err(e) = filesystem.replace(temp, path) {
     let _ = remove_file(temp);
     return Err("unable to create '" + path + "': " + why(e));
   }
@@ -6343,7 +6343,7 @@ function build_index_pack(a: PackArgs, repo: refs.Repo[], level: i32, algo: i32,
     let Ok(pack_path) = derived(checked_name, "idx", "pack") else {
       return fatal("Cannot open existing pack file '" + checked_name + "'");
     };
-    if let Err(_) = stat(pack_path) {
+    if let Err(_) = filesystem.metadata(pack_path) {
       return fatal("Cannot open existing pack file '" + checked_name + "'");
     }
     let Ok(old) = read_file_bytes(checked_name) else {

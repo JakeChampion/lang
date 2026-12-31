@@ -522,7 +522,7 @@ function test_offline_download(): test.TestOutcome {
     || api.parse_download(preview, card).is_ok() || api.parse_download(subscription, card).is_ok() {
     return test.fail("save full audio for purchased and Make Your Own cards, and reject streams, previews, and online-only cards");
   }
-  let Ok(dir) = temp_dir("story-deck-downloads") else {
+  let Ok(dir) = filesystem.make_temporary_directory("story-deck-downloads") else {
     return test.fail("make an isolated store");
   };
   let status = cell_new(download.PENDING);
@@ -563,7 +563,7 @@ function test_offline_download(): test.TestOutcome {
 }
 
 function test_download_work_batches(): test.TestOutcome {
-  let Ok(dir) = temp_dir("story-deck-batch") else {
+  let Ok(dir) = filesystem.make_temporary_directory("story-deck-batch") else {
     return test.fail("make an isolated download store");
   };
   let enqueued = cell_new(0);
@@ -706,7 +706,7 @@ function test_light_picker(): test.TestOutcome {
 }
 
 function test_playback_tools(): test.TestOutcome {
-  let Ok(dir) = temp_dir("story-deck-trip") else {
+  let Ok(dir) = filesystem.make_temporary_directory("story-deck-trip") else {
     return test.fail("create an isolated playback store");
   };
   let saved_track = offline.Track { id: 1i64, name: "yoto-offline-ready.audio", title: "Fox at dusk", chapter: "01", key: "03", art: "" };
@@ -1013,7 +1013,7 @@ function test_now_playing_controls(): test.TestOutcome {
 }
 
 function test_downloaded_search_and_retry(): test.TestOutcome {
-  let Ok(dir) = temp_dir("story-deck-retry-track") else {
+  let Ok(dir) = filesystem.make_temporary_directory("story-deck-retry-track") else {
     return test.fail("make a download store");
   };
   let original = fixture_cards()[0];
@@ -1144,7 +1144,7 @@ function test_android_back_returns_through_tools(): test.TestOutcome {
 }
 
 function test_reopen_trip_and_downloads(): test.TestOutcome {
-  let Ok(dir) = temp_dir("story-deck-reopen") else {
+  let Ok(dir) = filesystem.make_temporary_directory("story-deck-reopen") else {
     return test.fail("create the storage fixture");
   };
   let catalog = offline.Catalog { dir: dir, entries: [], cleanup: [], note: "" };
@@ -1180,7 +1180,7 @@ function test_reopen_trip_and_downloads(): test.TestOutcome {
 }
 
 function test_cache_and_kids_reopen(): test.TestOutcome {
-  let Ok(dir) = temp_dir("story-deck-kids") else {
+  let Ok(dir) = filesystem.make_temporary_directory("story-deck-kids") else {
     return test.fail("create the storage fixture");
   };
   let key = listening.make_key("0574");
@@ -1593,7 +1593,7 @@ function test_library_search_jobs(): test.TestOutcome {
 }
 
 function test_profiles_and_collections(): test.TestOutcome {
-  let Ok(dir) = temp_dir("story-deck-profiles") else {
+  let Ok(dir) = filesystem.make_temporary_directory("story-deck-profiles") else {
     return test.fail("open profile storage");
   };
   let book = listening.Item { id: "book", title: "Woodland Walk" };
@@ -1619,7 +1619,7 @@ function test_profiles_and_collections(): test.TestOutcome {
 }
 
 function test_concurrent_download_removal(): test.TestOutcome {
-  let Ok(dir) = temp_dir("story-deck-concurrent") else {
+  let Ok(dir) = filesystem.make_temporary_directory("story-deck-concurrent") else {
     return test.fail("open download storage");
   };
   let cards = fixture_cards();
@@ -1721,7 +1721,7 @@ function test_pause_and_repair_download(): test.TestOutcome {
 }
 
 function test_trip_sample_and_target(): test.TestOutcome {
-  let Ok(dir) = temp_dir("story-deck-checklist") else {
+  let Ok(dir) = filesystem.make_temporary_directory("story-deck-checklist") else {
     return test.fail("open trip storage");
   };
   let card = fixture_cards()[0];
@@ -1815,7 +1815,7 @@ function test_travel_fits_and_protection(): test.TestOutcome {
 }
 
 function test_bedtime_and_stickers(): test.TestOutcome {
-  let Ok(dir) = temp_dir("story-deck-bedtime") else {
+  let Ok(dir) = filesystem.make_temporary_directory("story-deck-bedtime") else {
     return test.fail("open a bedtime settings store");
   };
   let cards = fixture_cards();
@@ -1851,7 +1851,7 @@ function test_bedtime_and_stickers(): test.TestOutcome {
 }
 
 function test_import_audio_keeps_playlist_and_rejects_stale_results(): test.TestOutcome {
-  let Ok(dir) = temp_dir("story-deck-audio-import") else {
+  let Ok(dir) = filesystem.make_temporary_directory("story-deck-audio-import") else {
     return test.fail("open a temporary audio store");
   };
   defer filesystem.remove_directory(dir);
@@ -1879,7 +1879,7 @@ function test_import_audio_keeps_playlist_and_rejects_stale_results(): test.Test
   let duplicate = api.LocalAudio { ...source, path: copy, title: "Second", temporary: true };
   let stale = api.LocalAudio { ...duplicate, path: late };
   model = deck.update(model, deck.AudioImported(canceled, [stale], ""));
-  if stat(late).is_ok() || !model.tools_page.importing {
+  if filesystem.metadata(late).is_ok() || !model.tools_page.importing {
     return test.fail("discard stale imports and keep the current request active");
   }
   model = deck.update(model, deck.AudioImported(active, [source, duplicate], ""));
@@ -1888,11 +1888,11 @@ function test_import_audio_keeps_playlist_and_rejects_stale_results(): test.Test
     return test.fail("add two chapters in order to the current playlist");
   }
   model = deck.update(deck.update(model, deck.DropChapter(1)), deck.DropChapter(0));
-  test.assert_eq(stat(copy).is_err() && stat(original).is_ok() && model.tools_page.draft.chapters.len() == 0, true)
+  test.assert_eq(filesystem.metadata(copy).is_err() && filesystem.metadata(original).is_ok() && model.tools_page.draft.chapters.len() == 0, true)
 }
 
 function test_audio_editor_trims_splits_and_matches(): test.TestOutcome {
-  let Ok(dir) = temp_dir("story-deck-audio-edits") else {
+  let Ok(dir) = filesystem.make_temporary_directory("story-deck-audio-edits") else {
     return test.fail("open the audio editor's temporary store");
   };
   let format = pcm.Format { sample_rate: 8000, channels: 1, bits_per_sample: 16 };

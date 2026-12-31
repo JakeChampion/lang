@@ -1,6 +1,7 @@
 import "./ast";
 import "./derive";
 import "./parser";
+import "./typeinfer";
 import "./util";
 import "./sysreg";
 import "./typeinfo";
@@ -378,7 +379,7 @@ function method_key(receiver: string, name: string): string {
 // The type of the receiver of a method call. A number carries no type.
 function receiver_type(e: ast.Expr): string {
   if let ast.ExprNumber(n) = e {
-    return parser.number_type_name(n);
+    return typeinfer.number_type_name(n);
   }
   ast.expr_ty(e)
 }

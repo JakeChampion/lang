@@ -35,10 +35,11 @@ function main(): i32 {
     match (io.read_line(stdin())) { Ok(Some(l)) => { n = n + 100; }, _ => { n = n + 1; } }
     return n;
 }`, "hello\n", 7, nil},
-		{"stat", `function main(): i32 {
+		{"stat", `import "std/filesystem";
+function main(): i32 {
     let n: i32 = 0;
-    match (stat("present.txt")) { Ok(st) => { n = n + 1; }, Err(e) => { n = n + 10; } }
-    match (stat("absent.txt")) { Ok(st) => { n = n + 100; }, Err(e) => { n = n + 2; } }
+    match (filesystem.metadata("present.txt")) { Ok(st) => { n = n + 1; }, Err(e) => { n = n + 10; } }
+    match (filesystem.metadata("absent.txt")) { Ok(st) => { n = n + 100; }, Err(e) => { n = n + 2; } }
     return n;
 }`, "", 3, func(t *testing.T, dir string) {
 			if err := os.WriteFile(filepath.Join(dir, "present.txt"), []byte("x"), 0o644); err != nil {

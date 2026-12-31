@@ -103,10 +103,11 @@ function after_a_set_of_a_live_local(path: string): Result[i32, IoError] {
   return Ok(n);
 }
 
-function in_the_continuation_of_a_use(w: Writer): i32 {
+function in_a_callback(w: Writer): i32 {
   let c = cell_new(w);
-  use k <- twice(1);
-  return k + c.get().fd;
+  twice(1, (k: i32) => {
+    return k + c.get().fd;
+  })
 }
 
 function new_cell_as_an_argument(path: string): Result[i32, IoError] {

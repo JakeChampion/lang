@@ -1091,8 +1091,8 @@ function play_label(m: Model): string {
 }
 
 // Two lines of a list: a name, and a detail below it.
-function lines(name: string, detail: string, color: i32): ui.El[Msg] {
-  ui.column([ui.text(name).sized(16.0).colored(color).clamped(1), ui.text(detail).sized(13.0).colored(ui.MUTED).clamped(1)]).spaced(2.0).justified(ui.CENTER).padding_xy(16.0, 0.0).wide().tall()
+function lines(name: string, detail: string, color: ui.Color): ui.El[Msg] {
+  ui.column([ui.text(name).sized(16.0).colored(color).clamped(1), ui.text(detail).sized(13.0).colored(ui.Muted).clamped(1)]).spaced(2.0).justified(ui.Center).padding_xy(16.0, 0.0).wide().tall()
 }
 
 // The grey of a tile with no picture, which shows on a light and on a
@@ -1120,8 +1120,8 @@ function thumb(m: Model, key: string, name: string, side: f64): ui.El[Msg] {
 }
 
 // A row of a list: a picture, then a name over a detail.
-function entry(picture: ui.El[Msg], name: string, detail: string, color: i32): ui.El[Msg] {
-  ui.row([picture, ui.column([ui.text(name).sized(16.0).colored(color).clamped(1), ui.text(detail).sized(13.0).colored(ui.MUTED).clamped(1)]).spaced(2.0).justified(ui.CENTER).wide()]).spaced(14.0).aligned(ui.CENTER).padding_xy(16.0, 0.0).wide().tall()
+function entry(picture: ui.El[Msg], name: string, detail: string, color: ui.Color): ui.El[Msg] {
+  ui.row([picture, ui.column([ui.text(name).sized(16.0).colored(color).clamped(1), ui.text(detail).sized(13.0).colored(ui.Muted).clamped(1)]).spaced(2.0).justified(ui.Center).wide()]).spaced(14.0).aligned(ui.Center).padding_xy(16.0, 0.0).wide().tall()
 }
 
 // The button with three dots that shows the menu of a track.
@@ -1131,9 +1131,9 @@ function more_button(i: i32): ui.El[Msg] {
 
 function track_row(m: Model, i: i32): ui.El[Msg] {
   let t = m.tracks[i];
-  let color = ui.INK;
+  let color = ui.Ink;
   if i == m.current {
-    color = ui.PRIMARY;
+    color = ui.Primary;
   }
   let name = t.title;
   let detail = t.artist + " · " + t.album;
@@ -1144,9 +1144,9 @@ function track_row(m: Model, i: i32): ui.El[Msg] {
       name = t.number.to_string() + ". " + t.title;
     }
   }
-  let row = ui.row([entry(thumb(m, album_key(t.by, t.album), t.album, 48.0), name, detail, color).padding_xy(0.0, 0.0), more_button(i)]).aligned(ui.CENTER).padding_xy(16.0, 0.0).on_tap(Pick(i)).on_long(Menu(i));
+  let row = ui.row([entry(thumb(m, album_key(t.by, t.album), t.album, 48.0), name, detail, color).padding_xy(0.0, 0.0), more_button(i)]).aligned(ui.Center).padding_xy(16.0, 0.0).on_tap(Pick(i)).on_long(Menu(i));
   if m.chosen.contains(i) {
-    return row.background(ui.SURFACE);
+    return row.background(ui.Surface);
   }
   row
 }
@@ -1159,15 +1159,15 @@ function count(n: i32, one: string): string {
 }
 
 function artist_row(g: Group): ui.El[Msg] {
-  entry(tile(g.name, 48.0), g.name, count(g.albums, "album") + " · " + count(g.songs, "song"), ui.INK).on_tap(Artist(g.name))
+  entry(tile(g.name, 48.0), g.name, count(g.albums, "album") + " · " + count(g.songs, "song"), ui.Ink).on_tap(Artist(g.name))
 }
 
 function genre_row(g: Group): ui.El[Msg] {
-  entry(tile(g.name, 48.0), g.name, count(g.songs, "song") + " · " + count(g.albums, "album"), ui.INK).on_tap(Genre(g.name))
+  entry(tile(g.name, 48.0), g.name, count(g.songs, "song") + " · " + count(g.albums, "album"), ui.Ink).on_tap(Genre(g.name))
 }
 
 function folder_row(g: Group): ui.El[Msg] {
-  entry(tile(leaf(g.name), 48.0), leaf(g.name), count(g.songs, "song") + " · " + g.name, ui.INK).on_tap(Place(g.name))
+  entry(tile(leaf(g.name), 48.0), leaf(g.name), count(g.songs, "song") + " · " + g.name, ui.Ink).on_tap(Place(g.name))
 }
 
 // An album of the grid: its cover at `side` dp, its name and its detail.
@@ -1176,7 +1176,7 @@ function album_cell(m: Model, g: Group, side: f64): ui.El[Msg] {
   if g.year > 0 {
     detail = detail + " · " + g.year.to_string();
   }
-  ui.column([thumb(m, album_key(g.by, g.name), g.name, side), ui.text(g.name).sized(15.0).clamped(1), ui.text(detail).sized(13.0).colored(ui.MUTED).clamped(1)]).spaced(4.0).width(side).on_tap(Album(g.by, g.name))
+  ui.column([thumb(m, album_key(g.by, g.name), g.name, side), ui.text(g.name).sized(15.0).clamped(1), ui.text(detail).sized(13.0).colored(ui.Muted).clamped(1)]).spaced(4.0).width(side).on_tap(Album(g.by, g.name))
 }
 
 // The space between the cells of the grid of the albums, and at its edges.
@@ -1192,7 +1192,7 @@ function album_pair(m: Model, groups: Group[], row: i32, side: f64): ui.El[Msg] 
 }
 
 function tab(m: Model, name: string, which: i32): ui.El[Msg] {
-  let color = if m.tab == which { ui.PRIMARY } else { ui.INK };
+  let color = if m.tab == which { ui.Primary } else { ui.Ink };
   ui.text(name).sized(15.0).colored(color).padding_xy(10.0, 16.0).on_tap(Tab(which))
 }
 
@@ -1211,7 +1211,7 @@ function heading(m: Model, summary: string, theme: ui.Theme): ui.El[Msg] {
   } else if m.place.len() > 0 {
     name = leaf(m.place);
   }
-  let top: ui.El[Msg][] = [ui.text(name).sized(34.0).weighted(500).clamped(1), ui.text(summary).colored(ui.MUTED).clamped(1)];
+  let top: ui.El[Msg][] = [ui.text(name).sized(34.0).weighted(500).clamped(1), ui.text(summary).colored(ui.Muted).clamped(1)];
   if m.list.len() > 0 {
     let acts = ui.row([ui.text_button("Export", Export), ui.text_button("Delete", DeleteList), ui.space(), ui.text_button("Up", Up)]).spaced(8.0);
     return ui.column([ui.column(top).spaced(4.0), acts]).spaced(4.0).padding_xy(16.0, 0.0);
@@ -1227,7 +1227,7 @@ function heading(m: Model, summary: string, theme: ui.Theme): ui.El[Msg] {
   if rooted(m) {
     row = row.append(round(icons.gear(theme.ink, theme.surface), "gear:" + theme.surface.to_string(), 48.0, Settings(true), "Settings"));
   }
-  ui.row(row).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0)
+  ui.row(row).spaced(8.0).aligned(ui.Center).padding_xy(16.0, 0.0)
 }
 
 // The last part of a path.
@@ -1239,22 +1239,22 @@ function leaf(path: string): string {
 // The screen where the person chooses the folder of the library: the
 // directory that shows, its directories, and the button that uses it.
 function chooser(m: Model): ui.El[Msg] {
-  let top: ui.El[Msg][] = [ui.text("Choose a folder").sized(28.0).weighted(700).clamped(1), ui.text(m.dir).colored(ui.MUTED).clamped(2)];
+  let top: ui.El[Msg][] = [ui.text("Choose a folder").sized(28.0).weighted(700).clamped(1), ui.text(m.dir).colored(ui.Muted).clamped(2)];
   let head: ui.El[Msg][] = [ui.column(top).spaced(4.0).wide()];
   if m.dir != m.home {
     head = head.append(ui.text_button("Up", Out));
   }
   let dirs = m.dirs;
-  let rows = ui.list("dirs", dirs.len(), 56.0, (row: i32): ui.El[Msg] => ui.row([ui.text(dirs[row]).clamped(1)]).padding_xy(16.0, 0.0).aligned(ui.CENTER).on_tap(Into(dirs[row])));
-  let foot = ui.row([ui.text_button("Cancel", Up), ui.space(), ui.button("Use " + leaf(m.dir), Use)]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0);
-  ui.column([ui.row(head).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0), rows, foot]).spaced(12.0).padding_xy(0.0, 16.0).aligned(ui.STRETCH)
+  let rows = ui.list("dirs", dirs.len(), 56.0, (row: i32): ui.El[Msg] => ui.row([ui.text(dirs[row]).clamped(1)]).padding_xy(16.0, 0.0).aligned(ui.Center).on_tap(Into(dirs[row])));
+  let foot = ui.row([ui.text_button("Cancel", Up), ui.space(), ui.button("Use " + leaf(m.dir), Use)]).spaced(8.0).aligned(ui.Center).padding_xy(16.0, 0.0);
+  ui.column([ui.row(head).spaced(8.0).aligned(ui.Center).padding_xy(16.0, 0.0), rows, foot]).spaced(12.0).padding_xy(0.0, 16.0).stretched()
 }
 
 // The list of the playlists, the genres, the directories or the artists.
 function groups_list(m: Model): (ui.El[Msg], string) {
   if m.tab == PLAYLISTS {
     let lists = m.playlists;
-    return (ui.list("playlists", lists.len(), 72.0, (row: i32): ui.El[Msg] => entry(tile(lists[row].name, 48.0), lists[row].name, count(lists[row].paths.len(), "song"), ui.INK).on_tap(OpenList(lists[row].name))), count(lists.len(), "playlist"));
+    return (ui.list("playlists", lists.len(), 72.0, (row: i32): ui.El[Msg] => entry(tile(lists[row].name, 48.0), lists[row].name, count(lists[row].paths.len(), "song"), ui.Ink).on_tap(OpenList(lists[row].name))), count(lists.len(), "playlist"));
   }
   if m.tab == GENRES {
     let groups = genres(m);
@@ -1300,7 +1300,7 @@ function listing(m: Model, width: f64): (ui.El[Msg], string) {
 
 // A round button of `side` dp with the icon `paint`, which says `say`.
 function round(paint: (draw.Frame, i32, i32, i32, i32) => (), key: string, side: f64, m: Msg, say: string): ui.El[Msg] {
-  ui.canvas(key, paint).width(side).height(side).background(ui.SURFACE).rounded(side / 2.0).on_tap(m).described(say)
+  ui.canvas(key, paint).width(side).height(side).background(ui.Surface).rounded(side / 2.0).on_tap(m).described(say)
 }
 
 // The artist of the track that plays.
@@ -1320,8 +1320,8 @@ function mini(m: Model, theme: ui.Theme): ui.El[Msg] {
   let sound = if m.playing { icons.pause(theme.primary) } else { icons.play(theme.primary) };
   let button: ui.El[Msg] = ui.canvas("sound:" + m.playing.to_string(), sound).width(48.0).height(48.0).on_tap(Toggle).described(play_label(m));
   let line: ui.El[Msg] = ui.column([ui.progress(part(m))]).padding_xy(36.0, 0.0);
-  let card = ui.row([cover, ui.column([ui.text(title(m)).sized(15.0).weighted(500).clamped(1), ui.text(artist_of(m)).sized(13.0).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide(), button]).spaced(12.0).aligned(ui.CENTER).padding_xy(8.0, 8.0);
-  ui.column([card, line]).spaced(2.0).padding_xy(0.0, 4.0).background(ui.SURFACE).rounded(32.0).on_tap(Opened).described("Now playing, " + title(m))
+  let card = ui.row([cover, ui.column([ui.text(title(m)).sized(15.0).weighted(500).clamped(1), ui.text(artist_of(m)).sized(13.0).colored(ui.Muted).clamped(1)]).spaced(2.0).wide(), button]).spaced(12.0).aligned(ui.Center).padding_xy(8.0, 8.0);
+  ui.column([card, line]).spaced(2.0).padding_xy(0.0, 4.0).background(ui.Surface).rounded(32.0).on_tap(Opened).described("Now playing, " + title(m))
 }
 
 // The bar of the tabs at the foot of the library. The name of the tab
@@ -1333,7 +1333,7 @@ function tab_bar(m: Model): ui.El[Msg] {
       tabs = tabs.append(tab(m, tab_name(which), which));
     }
   }
-  ui.row(tabs).aligned(ui.CENTER).padding_xy(6.0, 0.0).scroll("tabs").height(56.0).background(ui.SURFACE).rounded(28.0)
+  ui.row(tabs).aligned(ui.Center).padding_xy(6.0, 0.0).scroll("tabs").height(56.0).background(ui.Surface).rounded(28.0)
 }
 
 // The lists that the person can take the tab of, in the order of the tabs.
@@ -1349,12 +1349,12 @@ function look_label(look: i32): string {
 
 // The lines `rows` on a card with rounded corners.
 function card(rows: ui.El[Msg][]): ui.El[Msg] {
-  ui.column([ui.column(rows).spaced(14.0).padding_xy(0.0, 14.0).background(ui.SURFACE).rounded(24.0)]).padding_xy(12.0, 0.0)
+  ui.column([ui.column(rows).spaced(14.0).padding_xy(0.0, 14.0).background(ui.Surface).rounded(24.0)]).padding_xy(12.0, 0.0)
 }
 
 // A line of the settings: a name, a detail, and a button.
 function setting(name: string, detail: string, button: string, m: Msg): ui.El[Msg] {
-  ui.row([ui.column([ui.text(name).weighted(500), ui.text(detail).sized(12.0).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide(), ui.text_button(button, m)]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0)
+  ui.row([ui.column([ui.text(name).weighted(500), ui.text(detail).sized(12.0).colored(ui.Muted).clamped(1)]).spaced(2.0).wide(), ui.text_button(button, m)]).spaced(8.0).aligned(ui.Center).padding_xy(16.0, 0.0)
 }
 
 // The screen of the settings: the theme, the folder of the library, the
@@ -1364,7 +1364,7 @@ function settings(m: Model, theme: ui.Theme): ui.El[Msg] {
   if m.tuning {
     return tuner(m, theme);
   }
-  let head = ui.row([round(icons.chevron(grey(), true), "back", 48.0, Up, "Up"), ui.text("Settings").sized(34.0).weighted(500).wide()]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0);
+  let head = ui.row([round(icons.chevron(grey(), true), "back", 48.0, Up, "Up"), ui.text("Settings").sized(34.0).weighted(500).wide()]).spaced(8.0).aligned(ui.Center).padding_xy(16.0, 0.0);
   let folder = m.folder;
   if folder.len() == 0 {
     folder = "The music of the phone";
@@ -1374,10 +1374,10 @@ function settings(m: Model, theme: ui.Theme): ui.El[Msg] {
     tabs = tabs.append(ui.text_button(toggle_label(tab_name(which), !m.off.contains(which)), TabShown(which)));
   }
   let hidden = m.hidden;
-  let rows = ui.list("hidden", hidden.len(), 48.0, (row: i32): ui.El[Msg] => ui.row([ui.text(hidden[row]).clamped(1).wide(), ui.text_button("Show", Unhide(hidden[row]))]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0));
+  let rows = ui.list("hidden", hidden.len(), 48.0, (row: i32): ui.El[Msg] => ui.row([ui.text(hidden[row]).clamped(1).wide(), ui.text_button("Show", Unhide(hidden[row]))]).spaced(8.0).aligned(ui.Center).padding_xy(16.0, 0.0));
   let sound = card([setting("Theme", "The colors of the player", look_label(m.look), Look), setting("Album colors", "The colors of the cover of the track that plays", toggle_label("Album", m.tint), Tint), setting("Crossfade", "The end of a track fades into the next one", fade_label(m.fade_s), Fade), setting("Equalizer", "The loudness of the low, middle and high sounds", tone_name(m.tone), Tuning(true)), setting("Loudness", "The same level for each track or each album that tells its gain", level_label(m.level), Level)]);
   let library = card([setting("Folder", folder, "Choose", Choose), setting("Library", count(m.tracks.len(), "song"), "Scan", Rescan)]);
-  ui.column([head, sound, library, ui.text("Tabs").weighted(700).padding_xy(16.0, 0.0), ui.row(tabs).spaced(4.0).padding_xy(16.0, 0.0).scroll("tab-settings"), ui.text(count(hidden.len(), "hidden folder")).weighted(700).padding_xy(16.0, 0.0), rows]).spaced(12.0).padding_xy(0.0, 16.0).aligned(ui.STRETCH)
+  ui.column([head, sound, library, ui.text("Tabs").weighted(700).padding_xy(16.0, 0.0), ui.row(tabs).spaced(4.0).padding_xy(16.0, 0.0).scroll("tab-settings"), ui.text(count(hidden.len(), "hidden folder")).weighted(700).padding_xy(16.0, 0.0), rows]).spaced(12.0).padding_xy(0.0, 16.0).stretched()
 }
 
 function sort_label(sort: i32): string {
@@ -1395,7 +1395,7 @@ function library(m: Model, s: ui.Screen): ui.El[Msg] {
   if sorts(m) {
     search = search.append(ui.text_button(sort_label(m.sort), Sort));
   }
-  let kids: ui.El[Msg][] = [heading(m, summary, s.theme), ui.row(search).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0), list];
+  let kids: ui.El[Msg][] = [heading(m, summary, s.theme), ui.row(search).spaced(8.0).aligned(ui.Center).padding_xy(16.0, 0.0), list];
   let foot: ui.El[Msg][] = [];
   if m.chosen.len() > 0 {
     kids = kids.append(menu(m));
@@ -1408,7 +1408,7 @@ function library(m: Model, s: ui.Screen): ui.El[Msg] {
   if foot.len() > 0 {
     kids = kids.append(ui.column(foot).spaced(8.0).padding_xy(12.0, 0.0));
   }
-  ui.column(kids).spaced(12.0).padding_xy(0.0, 16.0).aligned(ui.STRETCH)
+  ui.column(kids).spaced(12.0).padding_xy(0.0, 16.0).stretched()
 }
 
 // The times of the crossfade in seconds: 0 is no crossfade.
@@ -1496,28 +1496,28 @@ function retagged(m: Model, i: i32, ok: bool): Model {
 // The screen where the person changes the tags of a track.
 function editor(m: Model): ui.El[Msg] {
   let t = m.tracks[m.editing];
-  let head = ui.row([ui.text("Edit tags").sized(28.0).weighted(700).wide(), ui.text_button("Cancel", Up)]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0);
-  let rows: ui.El[Msg][] = [head, ui.text(leaf(t.path)).colored(ui.MUTED).clamped(1).padding_xy(16.0, 0.0)];
+  let head = ui.row([ui.text("Edit tags").sized(28.0).weighted(700).wide(), ui.text_button("Cancel", Up)]).spaced(8.0).aligned(ui.Center).padding_xy(16.0, 0.0);
+  let rows: ui.El[Msg][] = [head, ui.text(leaf(t.path)).colored(ui.Muted).clamped(1).padding_xy(16.0, 0.0)];
   let texts = drafted(m.draft);
   for k in 0..DRAFT_FIELDS.len() {
-    rows = rows.append(ui.column([ui.text(DRAFT_FIELDS[k]).sized(12.0).colored(ui.MUTED), ui.field("tag-" + k.to_string(), texts[k], DRAFT_FIELDS[k]).on_edit((text: string): Msg => Typed(k, text))]).spaced(2.0).padding_xy(16.0, 0.0));
+    rows = rows.append(ui.column([ui.text(DRAFT_FIELDS[k]).sized(12.0).colored(ui.Muted), ui.field("tag-" + k.to_string(), texts[k], DRAFT_FIELDS[k]).on_edit((text: string): Msg => Typed(k, text))]).spaced(2.0).padding_xy(16.0, 0.0));
   }
   if m.error.len() > 0 {
-    rows = rows.append(ui.text(m.error).colored(ui.PRIMARY).padding_xy(16.0, 0.0));
+    rows = rows.append(ui.text(m.error).colored(ui.Primary).padding_xy(16.0, 0.0));
   }
   rows = rows.append(ui.row([ui.space(), ui.button("Save", SaveTags)]).padding_xy(16.0, 0.0));
-  ui.column(rows).spaced(10.0).padding_xy(0.0, 16.0).aligned(ui.STRETCH).scroll("editor")
+  ui.column(rows).spaced(10.0).padding_xy(0.0, 16.0).stretched().scroll("editor")
 }
 
 // The screen of the equalizer: a slider for each band, and the presets.
 function tuner(m: Model, theme: ui.Theme): ui.El[Msg] {
-  let head = ui.row([ui.text("Equalizer").sized(28.0).weighted(700).wide(), ui.text_button("Up", Up)]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0);
+  let head = ui.row([ui.text("Equalizer").sized(28.0).weighted(700).wide(), ui.text_button("Up", Up)]).spaced(8.0).aligned(ui.Center).padding_xy(16.0, 0.0);
   let rows: ui.El[Msg][] = [head, spectrum(m.bars, theme.ink, theme.track, theme.primary).padding_xy(16.0, 0.0)];
   for i in 0..TONE_HZ.len() {
     let db = if i < m.tone.len() { m.tone[i] } else { 0 };
     let part = (db + TONE_DB) as f64 / ((2 * TONE_DB) as f64);
     let name = hz_label(TONE_HZ[i]);
-    rows = rows.append(ui.column([ui.row([ui.text(name).weighted(500), ui.space(), ui.text(db_label(db)).colored(ui.MUTED)]), ui.slider(part, (at: f64): Msg => Boost(i, at)).described("Gain of " + name)]).spaced(2.0).padding_xy(16.0, 0.0));
+    rows = rows.append(ui.column([ui.row([ui.text(name).weighted(500), ui.space(), ui.text(db_label(db)).colored(ui.Muted)]), ui.slider(part, (at: f64): Msg => Boost(i, at)).described("Gain of " + name)]).spaced(2.0).padding_xy(16.0, 0.0));
   }
   let chips: ui.El[Msg][] = [];
   let all = presets();
@@ -1530,7 +1530,7 @@ function tuner(m: Model, theme: ui.Theme): ui.El[Msg] {
     }
   }
   rows = rows.append(ui.row(chips).spaced(8.0).padding_xy(16.0, 0.0).scroll("presets"));
-  ui.column(rows).spaced(16.0).padding_xy(0.0, 16.0).aligned(ui.STRETCH)
+  ui.column(rows).spaced(16.0).padding_xy(0.0, 16.0).stretched()
 }
 
 // The rows of dots of a bar of the spectrum.
@@ -1603,7 +1603,7 @@ function details(t: Track): ui.El[Msg] {
     album = album + " · " + t.year.to_string();
   }
   let lines = [t.artists.join(", "), album, genre_of(t) + " · " + t.format + " · " + clock(t.ms), t.path];
-  ui.column(lines.map((line: string): ui.El[Msg] => ui.text(line).sized(13.0).colored(ui.MUTED).clamped(2))).spaced(2.0)
+  ui.column(lines.map((line: string): ui.El[Msg] => ui.text(line).sized(13.0).colored(ui.Muted).clamped(2))).spaced(2.0)
 }
 
 // The menu of the tracks of `m.chosen`, at the foot of the library. One
@@ -1620,26 +1620,26 @@ function menu(m: Model): ui.El[Msg] {
       kids = [details(t), ui.row([ui.text_button("Edit tags", EditTags)])];
     }
   }
-  let first = ui.row([ui.text_button("Play next", PlayNext), ui.text_button("Add to queue", Enqueue), ui.space(), ui.text_button("Close", MenuClosed)]).spaced(8.0).aligned(ui.CENTER);
+  let first = ui.row([ui.text_button("Play next", PlayNext), ui.text_button("Add to queue", Enqueue), ui.space(), ui.text_button("Close", MenuClosed)]).spaced(8.0).aligned(ui.Center);
   let top: ui.El[Msg][] = [ui.text(name).weighted(700).clamped(1)];
-  let sheet = ui.column(top.concat(kids).concat([first, ui.row(more).spaced(8.0).aligned(ui.CENTER).scroll("menu")])).spaced(4.0).padding_xy(20.0, 16.0).background(ui.SURFACE).rounded(28.0);
+  let sheet = ui.column(top.concat(kids).concat([first, ui.row(more).spaced(8.0).aligned(ui.Center).scroll("menu")])).spaced(4.0).padding_xy(20.0, 16.0).background(ui.Surface).rounded(28.0);
   ui.column([sheet]).padding_xy(12.0, 0.0)
 }
 
 // The screen where the person chooses the playlist that gets the paths of
 // `adding`, or types the name of a new one.
 function picker(m: Model): ui.El[Msg] {
-  let top: ui.El[Msg][] = [ui.text("Add to playlist").sized(28.0).weighted(700).clamped(1), ui.text(count(m.adding.len(), "song")).colored(ui.MUTED)];
-  let head = ui.row([ui.column(top).spaced(4.0).wide(), ui.text_button("Cancel", Up)]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0);
+  let top: ui.El[Msg][] = [ui.text("Add to playlist").sized(28.0).weighted(700).clamped(1), ui.text(count(m.adding.len(), "song")).colored(ui.Muted)];
+  let head = ui.row([ui.column(top).spaced(4.0).wide(), ui.text_button("Cancel", Up)]).spaced(8.0).aligned(ui.Center).padding_xy(16.0, 0.0);
   if m.naming {
     let typed = ui.row([ui.field("playlist", m.name, "Playlist name").on_edit((text: string): Msg => Named(text)).on_submit(Create)]).padding_xy(16.0, 0.0);
     let make = ui.row([ui.space(), ui.button("Create", Create)]).padding_xy(16.0, 0.0);
-    return ui.column([head, typed, make, ui.space()]).spaced(12.0).padding_xy(0.0, 16.0).aligned(ui.STRETCH);
+    return ui.column([head, typed, make, ui.space()]).spaced(12.0).padding_xy(0.0, 16.0).stretched();
   }
   let lists = m.playlists;
-  let rows = ui.list("to-playlist", lists.len(), 56.0, (row: i32): ui.El[Msg] => ui.row([ui.text(lists[row].name).clamped(1)]).padding_xy(16.0, 0.0).aligned(ui.CENTER).on_tap(ToList(lists[row].name)));
+  let rows = ui.list("to-playlist", lists.len(), 56.0, (row: i32): ui.El[Msg] => ui.row([ui.text(lists[row].name).clamped(1)]).padding_xy(16.0, 0.0).aligned(ui.Center).on_tap(ToList(lists[row].name)));
   let foot = ui.row([ui.space(), ui.button("New playlist", NewList)]).padding_xy(16.0, 0.0);
-  ui.column([head, rows, foot]).spaced(12.0).padding_xy(0.0, 16.0).aligned(ui.STRETCH)
+  ui.column([head, rows, foot]).spaced(12.0).padding_xy(0.0, 16.0).stretched()
 }
 
 // What the person does to the rows of the queue and of a playlist.
@@ -1651,14 +1651,14 @@ function line(m: Model): ui.El[Msg] {
   let queue = m.queue;
   let rows = ui.list("queue", queue.len(), 64.0, (row: i32): ui.El[Msg] => {
     let t = m.tracks[queue[row]];
-    let color = ui.INK;
+    let color = ui.Ink;
     if row == m.spot {
-      color = ui.PRIMARY;
+      color = ui.Primary;
     }
     entry(thumb(m, album_key(t.by, t.album), t.album, 44.0), t.title, t.artist + " · " + t.album, color).on_tap(Jump(row))
   }).on_move((from: i32, to: i32): Msg => Shift(from, to)).on_swipe((row: i32): Msg => Drop(row));
-  let top: ui.El[Msg][] = [ui.text("Queue").sized(28.0).weighted(700), ui.text(count(queue.len(), "song") + MOVE_HINT).colored(ui.MUTED).clamped(1)];
-  ui.column([ui.row([ui.column(top).spaced(4.0).wide(), ui.text_button("Save", SaveQueue), ui.text_button("Close", Lined(false))]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0), rows]).spaced(12.0).padding_xy(0.0, 16.0).aligned(ui.STRETCH)
+  let top: ui.El[Msg][] = [ui.text("Queue").sized(28.0).weighted(700), ui.text(count(queue.len(), "song") + MOVE_HINT).colored(ui.Muted).clamped(1)];
+  ui.column([ui.row([ui.column(top).spaced(4.0).wide(), ui.text_button("Save", SaveQueue), ui.text_button("Close", Lined(false))]).spaced(8.0).aligned(ui.Center).padding_xy(16.0, 0.0), rows]).spaced(12.0).padding_xy(0.0, 16.0).stretched()
 }
 
 // The number of the line of the lyrics that the track is at, or -1.
@@ -1684,12 +1684,12 @@ function words(m: Model): ui.El[Msg] {
   let shown: ui.El[Msg][] = [];
   for i in (now - 3).max(0)..(now + 4).min(lines.len()) {
     if i == now {
-      shown = shown.append(ui.text(lines[i].text).sized(20.0).weighted(700).colored(ui.PRIMARY).clamped(2));
+      shown = shown.append(ui.text(lines[i].text).sized(20.0).weighted(700).colored(ui.Primary).clamped(2));
     } else {
-      shown = shown.append(ui.text(lines[i].text).colored(ui.MUTED).clamped(1));
+      shown = shown.append(ui.text(lines[i].text).colored(ui.Muted).clamped(1));
     }
   }
-  ui.column(shown).spaced(10.0).aligned(ui.CENTER).justified(ui.CENTER).tall()
+  ui.column(shown).spaced(10.0).aligned(ui.Center).justified(ui.Center).tall()
 }
 
 // An icon of `side` dp that does `m` and says `say`.
@@ -1726,7 +1726,7 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
     big = words(m);
   }
   let favored = favorite(m);
-  let about = ui.row([ui.column([ui.text(name).sized(26.0).clamped(2), ui.text(artist).sized(16.0).colored(ui.PRIMARY).clamped(1), ui.text(album).sized(15.0).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide(), icon(icons.heart(ink, favored, theme.background), "heart:" + favored.to_string() + shade, 48.0, Favorite, toggle_label("Favorite", favored))]).spaced(8.0).aligned(ui.CENTER);
+  let about = ui.row([ui.column([ui.text(name).sized(26.0).clamped(2), ui.text(artist).sized(16.0).colored(ui.Primary).clamped(1), ui.text(album).sized(15.0).colored(ui.Muted).clamped(1)]).spaced(2.0).wide(), icon(icons.heart(ink, favored, theme.background), "heart:" + favored.to_string() + shade, 48.0, Favorite, toggle_label("Favorite", favored))]).spaced(8.0).aligned(ui.Center);
   let time = ui.column([ui.slider(part(m), (at: f64): Msg => Sought((at * 1000.0 + 0.5) as i32)).described("Position"), ui.row([ui.text(clock(m.at_ms)).sized(13.0), ui.space(), ui.text(clock(m.length_ms)).sized(13.0)])]);
   let sound = if m.playing { icons.pause(ink) } else { icons.play(ink) };
   let keys = ui.row(
@@ -1735,30 +1735,30 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
       ui.space(),
       icon(icons.skip(ink, true), "previous" + shade, 48.0, Previous, "Previous"),
       ui.space(),
-      ui.canvas("sound:" + m.playing.to_string() + shade, sound).width(96.0).height(60.0).background(ui.TRACK).rounded(30.0).on_tap(Toggle).described(play_label(m)),
+      ui.canvas("sound:" + m.playing.to_string() + shade, sound).width(96.0).height(60.0).background(ui.Track).rounded(30.0).on_tap(Toggle).described(play_label(m)),
       ui.space(),
       icon(icons.skip(ink, false), "next" + shade, 48.0, Next, "Next"),
       ui.space(),
       icon(icons.repeat(lit(theme, m.repeat != NO_REPEAT), m.repeat == REPEAT_ONE), "repeat:" + m.repeat.to_string() + shade, 48.0, Repeated, repeat_label(m.repeat)),
     ],
-  ).aligned(ui.CENTER);
+  ).aligned(ui.Center);
   let tools: ui.El[Msg][] = [icon(icons.timer(lit(theme, m.sleep_min > 0)), "timer:" + (m.sleep_min > 0).to_string() + shade, 48.0, Sleep, sleep_label(m))];
   if m.lyrics.len() > 0 {
     tools = tools.append(icon(icons.lyrics(lit(theme, m.sung)), "lyrics:" + m.sung.to_string() + shade, 48.0, Lyrics, toggle_label("Lyrics", m.sung)));
   }
   tools = tools.append(icon(icons.queue(ink, theme.track), "queue" + shade, 48.0, Lined(true), "Queue")).append(icon(icons.dots(lit(theme, m.more), false), "dots:" + m.more.to_string() + shade, 48.0, More, "More"));
-  let foot: ui.El[Msg][] = [ui.space(), ui.row(tools).spaced(4.0).padding_xy(8.0, 2.0).background(ui.TRACK).rounded(26.0)];
+  let foot: ui.El[Msg][] = [ui.space(), ui.row(tools).spaced(4.0).padding_xy(8.0, 2.0).background(ui.Track).rounded(26.0)];
   let kids: ui.El[Msg][] = [
-    ui.row([icon(icons.chevron(ink, false), "down" + shade, 48.0, Closed, "Library"), ui.space()]).aligned(ui.CENTER),
+    ui.row([icon(icons.chevron(ink, false), "down" + shade, 48.0, Closed, "Library"), ui.space()]).aligned(ui.Center),
     ui.column([big]).centered().grow(1.0),
     about,
     time,
     keys,
   ];
   if m.more {
-    kids = kids.append(ui.row([ui.text_button(speed_label(m.speed), Speed), ui.text_button(pitch_label(m.pitch), Pitch)]).spaced(8.0).justified(ui.CENTER));
+    kids = kids.append(ui.row([ui.text_button(speed_label(m.speed), Speed), ui.text_button(pitch_label(m.pitch), Pitch)]).spaced(8.0).justified(ui.Center));
   }
-  ui.column(kids.append(ui.row(foot).aligned(ui.CENTER))).spaced(16.0).padding(16.0).aligned(ui.STRETCH)
+  ui.column(kids.append(ui.row(foot).aligned(ui.Center))).spaced(16.0).padding(16.0).stretched()
 }
 
 // The player with a tab for the list `which`, or with none when it has

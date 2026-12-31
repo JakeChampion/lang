@@ -57,9 +57,10 @@ func TestSelfHostWasmComponentTempDirRemoveFile(t *testing.T) {
 	requireWasmTools(t)
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
-	comp, printed := buildFsMutateComponent(t, cli, dir, `function main(): i32 {
+	comp, printed := buildFsMutateComponent(t, cli, dir, `import "std/filesystem";
+function main(): i32 {
     let d: string = "";
-    match (temp_dir("probe")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
+    match (filesystem.make_temporary_directory("probe")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
     match (write_file(d + "/a.txt", "hello")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (read_file(d + "/a.txt")) {
         Err(e) => { return 1; },
@@ -94,9 +95,10 @@ func TestSelfHostWasmComponentStatOnly(t *testing.T) {
 	requireWasmTools(t)
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
-	comp, printed := buildFsMutateComponent(t, cli, dir, `function main(): i32 {
+	comp, printed := buildFsMutateComponent(t, cli, dir, `import "std/filesystem";
+function main(): i32 {
     let inode = 0i64;
-    match (stat("s.txt")) {
+    match (filesystem.metadata("s.txt")) {
         Err(e) => { return 1; },
         Ok(fs) => {
             if (!fs.is_file) { return 1; }
@@ -105,13 +107,13 @@ func TestSelfHostWasmComponentStatOnly(t *testing.T) {
             inode = fs.ino;
         }
     }
-    match (stat("sub")) {
+    match (filesystem.metadata("sub")) {
         Err(e) => { return 1; },
         Ok(fs) => { if (fs.is_file) { return 1; } if (!fs.is_dir) { return 1; } }
     }
-    match (stat("hardlink")) { Ok(fs) => { if (fs.ino != inode) { return 1; } }, Err(_) => { return 1; } }
-    match (stat("other")) { Ok(fs) => { if (fs.ino == inode) { return 1; } }, Err(_) => { return 1; } }
-    match (stat("nope")) { Ok(fs) => { return 1; }, Err(e) => {} }
+    match (filesystem.metadata("hardlink")) { Ok(fs) => { if (fs.ino != inode) { return 1; } }, Err(_) => { return 1; } }
+    match (filesystem.metadata("other")) { Ok(fs) => { if (fs.ino == inode) { return 1; } }, Err(_) => { return 1; } }
+    match (filesystem.metadata("nope")) { Ok(fs) => { return 1; }, Err(e) => {} }
     return 0;
 }`)
 	checkDeclares(t, printed,

@@ -106,7 +106,7 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
         links += 1;
       } else {
         let here = FileStat { is_file: false, is_dir: false, size: 0, mode: 0 as u32, nlink: 0 as u32, uid: 0 as u32, gid: 0 as u32, dev: 0, rdev: 0, ino: 0, blksize: 0, blocks: 0, atime: 0, atime_nsec: 0, mtime: 0, mtime_nsec: 0, ctime: 0, ctime_nsec: 0, btime: 0, btime_nsec: 0 };
-        match stat(parent) {
+        match filesystem.metadata(parent) {
           Ok(st) => {
             here = st;
           },
@@ -331,7 +331,7 @@ pub enum CwdOp { CwdStat, CwdRead, CwdLookup }
 pub struct CwdError { op: CwdOp, path: string, cause: IoError }
 
 function walk_stat(path: string): Result[FileStat, CwdError] {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => Ok(st),
     Err(e) => Err(CwdError { op: CwdStat, path: path, cause: e }),
   }
@@ -357,7 +357,7 @@ pub function walked_cwd(): Result[string, CwdError] {
     let matched = false;
     let i = 0;
     while i < entries.len() {
-      match lstat(prefix + "/" + entries[i]) {
+      match filesystem.link_metadata(prefix + "/" + entries[i]) {
         Ok(st) => {
           if st.ino == here.ino && st.dev == here.dev {
             found = entries[i];

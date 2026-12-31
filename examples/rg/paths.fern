@@ -23,7 +23,7 @@ pub function canonical(path: string): string {
       continue;
     }
     let candidate = "/" + done.append(part).join("/");
-    let Ok(st) = lstat(candidate) else {
+    let Ok(st) = filesystem.link_metadata(candidate) else {
       return "";
     };
     if (st.mode & 0o170000u32) != 0o120000u32 {
@@ -80,17 +80,17 @@ pub function current_dir(): string {
       return "";
     }
   }
-  let Ok(root) = stat("/") else {
+  let Ok(root) = filesystem.metadata("/") else {
     return "";
   };
-  let Ok(start) = stat(".") else {
+  let Ok(start) = filesystem.metadata(".") else {
     return "";
   };
   let here = start;
   let parent = "..";
   let path = "";
   while here.dev != root.dev || here.ino != root.ino {
-    let Ok(up) = stat(parent) else {
+    let Ok(up) = filesystem.metadata(parent) else {
       return "";
     };
     let Ok(entries) = read_dir_bytes(parent) else {
@@ -99,7 +99,7 @@ pub function current_dir(): string {
     let name = "";
     for bytes in entries {
       let part = unsafe { string_from_bytes_unchecked(bytes) };
-      if let Ok(entry) = lstat(parent + "/" + part) {
+      if let Ok(entry) = filesystem.link_metadata(parent + "/" + part) {
         if entry.dev == here.dev && entry.ino == here.ino {
           name = part;
           break;

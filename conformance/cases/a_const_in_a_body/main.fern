@@ -1,0 +1,30 @@
+const TOP = 7;
+
+struct P { x: i32 }
+
+function f(n: i32): i32 {
+  const k = n * 2;
+  const wide: i64 = 5;
+  let add = (m: i32): i32 => {
+    const local = k + m;
+    local
+  };
+  let v = if n > 1 {
+    const half = n / 2;
+    half
+  } else {
+    0
+  };
+  {
+    let k = 1;
+    k += 1;
+    v += k;
+  }
+  const TOP = "shadow";
+  const p = P { x: 3 };
+  add(v) + wide as i32 + TOP.len() + p.x
+}
+
+function main(): i32 {
+  f(4)
+}

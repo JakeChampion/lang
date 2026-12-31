@@ -65,13 +65,6 @@ function nested(n: i32): i32 {
   return 0;
 }
 
-function each(f: (i32) => i32): i32 { return f(4); }
-
-function used(): i32 {
-  use n <- each();
-  return n + 1;
-}
-
 function trusted(b: u8[]): i32 {
   let n = {
     print("t");
@@ -182,15 +175,6 @@ function nested(n: i32): i32 {
     return g(twice(n));
   }
   0
-}
-
-function each(f: (i32) => i32): i32 {
-  f(4)
-}
-
-function used(): i32 {
-  use n <- each();
-  n + 1
 }
 
 function trusted(b: u8[]): i32 {

@@ -211,22 +211,20 @@ type parser struct {
 	// read last. A cast chain continues that chain.
 	postfixLinks int
 	// strictSemi requires the ";" of a block's last expression statement.
-	strictSemi      bool
-	tokens          []lexer.Token
-	i               int
-	errors          []error
-	ctx             context.Context
-	typeRefs        []ast.TypeRef
-	todoSites       []ast.Position
-	foreachN        int
-	nestedTails     map[int]bool
-	constParams     []string
-	noStructLit     bool
-	returnTypeStack []ast.Type
-	useN            int
-	nestN           int
-	depth           int
-	recvParams      *recvTypeParams
+	strictSemi  bool
+	tokens      []lexer.Token
+	i           int
+	errors      []error
+	ctx         context.Context
+	typeRefs    []ast.TypeRef
+	todoSites   []ast.Position
+	foreachN    int
+	nestedTails map[int]bool
+	constParams []string
+	noStructLit bool
+	nestN       int
+	depth       int
+	recvParams  *recvTypeParams
 	// constNames holds the consts declared at the top level. Such a name in
 	// a match arm is a literal pattern of the value of the const.
 	constNames map[string]bool
@@ -2595,9 +2593,6 @@ func (p *parser) parseTypeArrow(topArrow bool) (ast.Type, error) {
 		!(p.i+1 < len(p.tokens) && p.tokens[p.i+1].Kind == lexer.Punct && p.tokens[p.i+1].Text == "."):
 		p.advance()
 		base = ast.BoolType{}
-	case t.Kind == lexer.Keyword && t.Text == "()":
-		p.advance()
-		base = ast.VoidType{}
 	case t.Kind == lexer.Keyword && t.Text == "string":
 		p.advance()
 		base = ast.StringType{}
@@ -2840,17 +2835,7 @@ func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, s
 			p.i = before
 			p.typeRefs, p.todoSites, p.errors = p.typeRefs[:nRefs], p.todoSites[:nTodo], p.errors[:nErr]
 		}
-		if p.match(lexer.Keyword, "use") {
-			if err := p.parseUse(block, tailValue, discardTail, statementBranches); err != nil {
-				p.errors = append(p.errors, err)
-				p.syncToStmt(before)
-				if p.i == before {
-					p.advance()
-				}
-				continue
-			}
-			return
-		}
+
 		if p.match(lexer.Keyword, "let") {
 			rest := letRestStmts
 			if tailValue && !discardTail {
@@ -2921,10 +2906,8 @@ func (p *parser) parseBlockStmtsMode(block *ast.Block, tailValue, discardTail, s
 // parseFuncBody reads the body of a function as a block expression: a
 // trailing expression with no semicolon is the value that the function returns.
 func (p *parser) parseFuncBody(ret ast.Type) (*ast.Block, error) {
-	p.returnTypeStack = append(p.returnTypeStack, ret)
 	_, voidResult := ret.(ast.VoidType)
 	body, err := p.parseLambdaBody(voidResult)
-	p.returnTypeStack = p.returnTypeStack[:len(p.returnTypeStack)-1]
 	return body, err
 }
 
@@ -3016,6 +2999,8 @@ func (p *parser) parseStmt() (ast.Stmt, error) {
 			return p.parseDefer()
 		case "let":
 			return p.parseLet(letRestNone)
+		case "const":
+			return p.parseLocalConst()
 		case "match":
 			return p.parseMatch()
 		case "function":
@@ -3312,10 +3297,8 @@ func (p *parser) parseArrowLambda() (ast.Expr, error) {
 	if _, err := p.expect(lexer.Punct, "=>"); err != nil {
 		return nil, err
 	}
-	p.returnTypeStack = append(p.returnTypeStack, ret)
 	_, voidResult := ret.(ast.VoidType)
 	body, err := p.parseArrowBody(open.Pos, !unannotated && voidResult)
-	p.returnTypeStack = p.returnTypeStack[:len(p.returnTypeStack)-1]
 	if err != nil {
 		return nil, err
 	}
@@ -3628,8 +3611,8 @@ func (p *parser) branchStmtStart() bool {
 	if t.Kind == lexer.Keyword {
 		switch t.Text {
 		case "while", "loop", "for", "break", "continue",
-			"return", "defer", "errdefer", "let",
-			"function", "use":
+			"return", "defer", "errdefer", "let", "const",
+			"function":
 			return true
 		}
 	}
@@ -3862,7 +3845,7 @@ func (p *parser) peekTypeArgs(opener string) bool {
 		typeShaped = true
 	case next.Kind == lexer.Ident || isConstArgTok(next):
 		typeShaped = opener == "{"
-	case next.Kind == lexer.Punct && next.Text == "(":
+	case next.Kind == lexer.Punct && (next.Text == "(" || next.Text == "["):
 	default:
 		return false
 	}
@@ -3881,7 +3864,7 @@ func (p *parser) peekTypeArgs(opener string) bool {
 			named = append(named[:depth], p.tokens[j-1].Kind == lexer.Ident)
 			if j+1 < len(p.tokens) {
 				nt := p.tokens[j+1]
-				if (nt.Kind == lexer.Keyword && isTypeKeyword(nt.Text)) || (nt.Kind == lexer.Punct && nt.Text == "]") {
+				if (nt.Kind == lexer.Keyword && isTypeKeyword(nt.Text)) || (j > p.i+1 && nt.Kind == lexer.Punct && nt.Text == "]") {
 					typeShaped = true
 				}
 			}
@@ -3937,7 +3920,7 @@ var typeKeywords = map[string]bool{
 	"i32": true, "i64": true, "u8": true, "u16": true, "i16": true, "u32": true, "u64": true, "usize": true,
 	"f32": true, "f64": true, "f64x2": true, "f32x4": true,
 	"u8x16": true, "i8x16": true, "u16x8": true, "i16x8": true, "u32x4": true, "i32x4": true, "u64x2": true, "i64x2": true,
-	"string": true, "()": true,
+	"string": true,
 }
 
 func isTypeKeyword(s string) bool { return typeKeywords[s] }
@@ -4842,62 +4825,6 @@ func (p *parser) parseTodo() (ast.Stmt, error) {
 	return &ast.Block{P: pos, Stmts: abortStmts(pos, text, 101), IsTodo: true, TodoMsg: msg}, nil
 }
 
-// parseUse reads a `use` and the statements after it, which are the body of its
-// callback. That body ends as the block around it does.
-func (p *parser) parseUse(parent *ast.Block, tailValue, discardTail, statementBranches bool) error {
-	kw := p.advance()
-	nameTok, err := p.expect(lexer.Ident, "")
-	if err != nil {
-		return err
-	}
-	var bindType ast.Type
-	if _, ok := p.accept(lexer.Punct, ":"); ok {
-		bindType, err = p.parseType()
-		if err != nil {
-			return err
-		}
-	}
-	if _, err := p.expect(lexer.Punct, "<"); err != nil {
-		return err
-	}
-	if _, err := p.expect(lexer.Punct, "-"); err != nil {
-		return err
-	}
-	src, err := p.parseExpr()
-	if err != nil {
-		return err
-	}
-	if _, err := p.expect(lexer.Punct, ";"); err != nil {
-		return err
-	}
-	srcCall, ok := src.(*ast.Call)
-	if !ok {
-		return p.errorf(kw.Pos, "use expression must be a function call (so the callback can be appended as the last arg)")
-	}
-	body := &ast.Block{P: kw.Pos}
-	p.parseBlockStmtsMode(body, tailValue, discardTail, statementBranches)
-	if len(p.returnTypeStack) == 0 {
-		return p.errorf(kw.Pos, "use must appear inside a function body")
-	}
-	rt := p.returnTypeStack[len(p.returnTypeStack)-1]
-
-	p.useN++
-	callbackName := fmt.Sprintf("__use_%d", p.useN)
-	cb := &ast.FuncDecl{
-		P:          kw.Pos,
-		Name:       callbackName,
-		Params:     []ast.Param{{Name: nameTok.Text, Type: bindType}},
-		ReturnType: rt,
-		Body:       body,
-		IsLocal:    true,
-		UseSource:  srcCall,
-	}
-	parent.Stmts = append(parent.Stmts, cb)
-	srcCall.Args = append(srcCall.Args, &ast.Ident{P: kw.Pos, Name: callbackName})
-	parent.Stmts = append(parent.Stmts, &ast.Return{P: kw.Pos, Value: srcCall})
-	return nil
-}
-
 // letRest says what a let-else takes as the success path: nothing, the
 // statements to the end of the block, those statements and the value of a
 // value branch, or the rest of a lambda body that can end in a tail.
@@ -5103,6 +5030,16 @@ func (p *parser) parseLetBinding(pos ast.Position) (ast.Stmt, error) {
 		return nil, err
 	}
 	return &ast.Var{P: pos, Name: discardName(name.Text, pos, 0), Type: typ, Init: init, WasAnnotated: wasAnnotated}, nil
+}
+
+// parseLocalConst reads `const NAME = value;` in a body. A const takes one
+// name and not a pattern.
+func (p *parser) parseLocalConst() (ast.Stmt, error) {
+	d, err := p.parseConstDecl()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.Var{P: d.P, Name: discardName(d.Name, d.P, 0), Type: d.Type, Init: d.Value, WasAnnotated: d.Type != nil, Const: true}, nil
 }
 
 func (p *parser) atParamPattern() bool {
@@ -5743,7 +5680,9 @@ func (p *parser) parseStructLit(pos ast.Position, typeName string, typeArgs []as
 	}
 	var fields []ast.FieldInit
 	var base ast.Expr
-	if _, ok := p.accept(lexer.Punct, "..."); ok {
+	// Both spellings are permitted until the pinned stage0 reads `..`.
+	if p.match(lexer.Punct, "..") || p.match(lexer.Punct, "...") {
+		p.advance()
 		b, err := p.parseExpr()
 		if err != nil {
 			return nil, err

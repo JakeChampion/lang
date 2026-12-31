@@ -262,7 +262,7 @@ function say(st: St, s: Settings, line: string): St {
 }
 
 function is_root_dir(info: FileStat): bool {
-  match stat("/") {
+  match filesystem.metadata("/") {
     Ok(root) => {
       return info.dev == root.dev && info.ino == root.ino;
     },
@@ -413,7 +413,7 @@ function ent_lstat(e: Ent): Result[FileStat, IoError] {
       return d.lstat(e.name);
     },
     None => {
-      return lstat(e.path);
+      return filesystem.link_metadata(e.path);
     }
   }
 }
@@ -424,7 +424,7 @@ function ent_stat(e: Ent): Result[FileStat, IoError] {
       return d.stat(e.name);
     },
     None => {
-      return stat(e.path);
+      return filesystem.metadata(e.path);
     }
   }
 }
@@ -525,7 +525,7 @@ function process(st0: St, s: Settings, t: Target, ent: Ent, top: bool): St {
 }
 
 function is_root(path: string): bool {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(info) => {
       return is_root_dir(info);
     },
@@ -578,7 +578,7 @@ pub function run(argv: string[], chgrp_mode: bool, name: string): i32 {
   }
 
   if p.has_reference {
-    match stat(p.reference) {
+    match filesystem.metadata(p.reference) {
       Ok(info) => {
         let sp = owner.spec_none();
         if !chgrp_mode {

@@ -14,6 +14,7 @@
 // standard output. A file given with -o gets its bytes only after all of the
 // input decrypts: the bytes go to a temporary file beside it, which takes
 // its name at the end.
+import "std/filesystem";
 import "std/array";
 import "std/crypto";
 import "std/crypto/chacha20poly1305";
@@ -437,7 +438,7 @@ function sink_open(own k: Sink): Sink {
   if k.w.is_some() || k.fail.is_some() {
     return k;
   }
-  let direct = match lstat(k.path) {
+  let direct = match filesystem.link_metadata(k.path) {
     Ok(st) => !st.is_file,
     Err(_) => false,
   };
@@ -504,7 +505,7 @@ function install(temp: string, path: string): Option[string] {
     let _ = remove_file(temp);
     return Some(f"chmod {temp}: {text.errno_text(e)}");
   }
-  if let Err(e) = rename(temp, path) {
+  if let Err(e) = filesystem.replace(temp, path) {
     let _ = remove_file(temp);
     return Some(f"rename {temp} {path}: {text.errno_text(e)}");
   }
@@ -1392,9 +1393,9 @@ function same_file_refusal(o: cli.Opts, input: string): Option[cli.Fatal] {
     in_use = in_use.append(input);
   }
   let out = abs_path(o.output);
-  let out_stat = stat(o.output);
+  let out_stat = filesystem.metadata(o.output);
   for f in in_use {
-    let same = abs_path(f) == out || match (out_stat, stat(f)) {
+    let same = abs_path(f) == out || match (out_stat, filesystem.metadata(f)) {
       (Ok(a), Ok(b)) => a.dev == b.dev && a.ino == b.ino,
       _ => false,
     };

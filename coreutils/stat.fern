@@ -651,7 +651,7 @@ function parent_of(p: string): string {
 }
 
 function dev_of(path: string): Option[i64] {
-  match stat(path) {
+  match filesystem.metadata(path) {
     Ok(st) => {
       return Some(st.dev);
     },
@@ -1070,9 +1070,9 @@ function stat_of(name: string, deref: bool): Result[FileStat, IoError] {
     return stdin().stat();
   }
   if deref {
-    return stat(name);
+    return filesystem.metadata(name);
   }
-  lstat(name)
+  filesystem.link_metadata(name)
 }
 
 function is_symlink(st: FileStat): bool {
@@ -1123,7 +1123,7 @@ function do_file(o: io_buffered.BufWriter, pieces: Piece[], device_pieces: Piece
 }
 
 function fsstat_fallback(name: string, original: IoError): Result[FsStat, IoError] {
-  match stat(name) {
+  match filesystem.metadata(name) {
     Ok(st) => {
       match mount_point(name, st) {
         Some(point) => {

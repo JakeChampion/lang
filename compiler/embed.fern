@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "./ast";
 import "./astwalk";
@@ -16,7 +17,7 @@ enum Entry { OtherEntry, DirEntry, FileEntry }
 
 pub function load(dir: string): Result[Assets, string] {
   let root_dir = false;
-  match stat(dir) {
+  match filesystem.metadata(dir) {
     Ok(st) => {
       root_dir = st.is_dir;
     },
@@ -90,7 +91,7 @@ pub function load(dir: string): Result[Assets, string] {
 }
 
 function classify(path: string): Entry {
-  match lstat(path) {
+  match filesystem.link_metadata(path) {
     Ok(st) => {
       if st.is_dir {
         return DirEntry;

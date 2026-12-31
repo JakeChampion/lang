@@ -101,7 +101,8 @@ function main(): i32 {
 
 const packedBytesContainersWant = "keys 3 9090\nvals 405\nrev 2946\nrec 9 4005\nnested 2946\ntuple 7 1026\nopt 2946\niter 2946"
 
-const packedBytesRuntimeSrc = `import "std/i32";
+const packedBytesRuntimeSrc = `import "std/filesystem";
+import "std/i32";
 import "std/io_buffered";
 import "std/result";
 
@@ -133,7 +134,7 @@ function main(): i32 {
     let line: string = "one two  three\nfour";
     print("scan " + __scan_set(line, 0, ws).to_string() + " " + __scan_set(line, 4, ws).to_string() + " " + __scan_set(line, 15, ws).to_string());
     print("runs " + __count_runs(line, 0, ws).to_string());
-    match (temp_dir("pk")) {
+    match (filesystem.make_temporary_directory("pk")) {
         Ok(dir) => {
             let path: string = dir + "/bytes.bin";
             match (write_file_bytes(path, [1 as u8, 2 as u8, b'x', b'y', b'z', 255 as u8])) { Ok(_) => {}, Err(e) => { print("write err"); } }

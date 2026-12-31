@@ -342,7 +342,7 @@ function lstat_child(top: Frame, path: string, name: string): Result[FileStat, I
       return d.lstat(name);
     },
     None => {
-      return lstat(path);
+      return filesystem.link_metadata(path);
     }
   }
 }
@@ -353,7 +353,7 @@ function stat_child(top: Frame, path: string, name: string): Result[FileStat, Io
       return d.stat(name);
     },
     None => {
-      return stat(path);
+      return filesystem.metadata(path);
     }
   }
 }
@@ -428,7 +428,7 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
     }
     let st = zero_stat();
     let got = false;
-    match lstat(stat_name) {
+    match filesystem.link_metadata(stat_name) {
       Ok(s) => {
         st = s;
         got = true;
@@ -443,7 +443,7 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
     }
     if c.deref != deref_none() && is_symlink(st) {
       let resolved = false;
-      match stat(arg) {
+      match filesystem.metadata(arg) {
         Ok(s) => {
           st = s;
           resolved = true;

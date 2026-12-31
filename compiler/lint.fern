@@ -3,7 +3,7 @@ import "./astwalk";
 import "./checker";
 import "./coverreport";
 import "./lexer";
-import "./parser";
+import "./typeinfer";
 import "./printer";
 import "./typeinfo";
 import "./util";
@@ -480,7 +480,7 @@ pub function scored(m: ast.Module, fd: ast.FuncDecl): bool {
   if fd.is_const || fd.line == 0 || fd.body.len() == 0 && fd.import_wit.len() > 0 {
     return false;
   }
-  fd.impl_trait.len() == 0 || !parser.is_inherited_default(m.impls, m.trait_reqs, fd)
+  fd.impl_trait.len() == 0 || !typeinfer.is_inherited_default(m.impls, m.trait_reqs, fd)
 }
 
 function span_end(fd: ast.FuncDecl): i32 {

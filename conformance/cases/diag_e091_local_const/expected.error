@@ -1,0 +1,3 @@
+main.fern:3:3: error[E091]: cannot assign to const k
+main.fern:4:3: error[E091]: cannot assign to const k
+main.fern:5:19: error[E091]: cannot assign to const k
