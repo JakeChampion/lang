@@ -617,16 +617,12 @@ function marked_snippet(st: DiagStyle, path: string, line: i32, col: i32, sgr: s
   if text.len() == 0 {
     return "";
   }
-  let pad = "";
   let w = col - 1;
   if w > text.len() {
     w = text.len();
   }
   let room = text.len() - w;
-  while w > 0 {
-    pad += " ";
-    w -= 1;
-  }
+  let pad = " ".repeat(w);
   let mark = paint(st, sgr, snippet_mark(length, room, related));
   let indent = "    ";
   if related {

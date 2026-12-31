@@ -29743,8 +29743,10 @@ function ocl_function_loans(call: ast.ExprCall, operands: OclOperands, facts: Oc
 function ocl_call_environment(call: ast.ExprCall, operands: OclOperands, facts: OclFacts): OclCapture[] {
   if ocl_variant(call.callee, facts) || ocl_cell_new(call, facts) {
     let out: OclCapture[] = [];
-    for arg in call.args {
-      out = ocl_merge(out, ocl_flatten(ocl_stored(arg, facts)));
+    for i in 0..call.args.len() {
+      let arg = call.args[i];
+      let stored = if ocl_moves(arg, facts) { ocl_lookup(facts, ow_ident_name(arg)) } else { ocl_operand(operands, i + 1, facts) };
+      out = ocl_merge(out, ocl_flatten(stored));
     }
     return out;
   }
@@ -56675,7 +56677,12 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
   if !found {
     return (none, st, false, no_names, no_types);
   }
-  (type_from_ref_subst(ret, bn, bt, s.type_names()), out, true, bn, bt)
+  let result = type_from_ref_subst(ret, bn, bt, s.type_names());
+  // A call over a type limit has no literal local: check_expr has the E106.
+  if type_too_large(bounded_type(result)) {
+    return (none, st, false, no_names, no_types);
+  }
+  (result, out, true, bn, bt)
 }
 
 // lit_whole_bind is the marked type of the arguments of c that bind tp as a
@@ -57620,6 +57627,13 @@ function lit_open_call_parts(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   out
 }
 
+// gives_composite is true for a call whose result is not one number, such
+// as `ident(Some(3))`. It is no literal tree. A walk of its arguments to find
+// that out takes exponential time in a nest of such calls.
+function gives_composite(e: ast.Expr, s: Scope): bool {
+  if let ast.ExprCall(_) = e { is_composite_type(check_expr(e, s)) } else { false }
+}
+
 // lit_open_call_results gives a group to each call, field or element in the literal
 // tree e that is not a literal tree itself, when lit_call_or_field_local
 // takes it and its result is one literal group. An example is `b.first()`
@@ -57631,6 +57645,9 @@ function lit_open_call_results(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       return st;
     }
   } else if !lit_field_or_index(e) {
+    return out;
+  }
+  if gives_composite(e, s) {
     return out;
   }
   let (seed, _) = lit_seed_tree(e, lit_keyed(s, out), []);
@@ -58003,6 +58020,9 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) 
       }
       return (false, [], st);
     }
+  }
+  if gives_composite(e, s) {
+    return (false, [], st);
   }
   let opened = lit_open_call_parts(e, s, lit_seed_block_locals(e, s, lit_seed_lambda_args(e, s, st)));
   let (seed, ids) = lit_seed_tree(e, lit_keyed(s, opened), []);
@@ -62069,20 +62089,20 @@ function gives_open_call(e: ast.Expr, s: Scope): bool {
 }
 
 function lit_first_demand(arg: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  let out = lit_demand(arg, want, s, st);
-  if gives_open_call(arg, s) || lit_holds_open_call(arg, s) {
-    return LitInfer { ...out, demanded: out.demanded.append(LitDemanded { arg: arg, want: want }) };
-  }
-  out
+  lit_note_demand(arg, want, lit_demand(arg, want, s, st))
 }
 
-// lit_second_demand gives want to an argument, unless lit_first_demand gave it
+function lit_note_demand(arg: ast.Expr, want: typeinfo.Type, st: LitInfer): LitInfer {
+  LitInfer { ...st, demanded: st.demanded.append(LitDemanded { arg: arg, want: want }) }
+}
+
+// lit_second_demand gives want to an argument, unless the first step gave it
 // the same type. An argument keeps its first type when want is not settled.
 function lit_second_demand(arg: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if lit_demanded(arg, want, !settled_type(want), st) { st } else { lit_demand(arg, want, s, st) }
 }
 
-// lit_demanded is true when lit_first_demand gave arg the type want, or a
+// lit_demanded is true when the first step gave arg the type want, or a
 // type of any kind when any is true.
 function lit_demanded(arg: ast.Expr, want: typeinfo.Type, any: bool, st: LitInfer): bool {
   for d in st.demanded {
@@ -62264,7 +62284,7 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
       }
       st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(w) };
     } else if sig.param_type_names[k] == tp && lit_ctor_literal(c.args[k], s) {
-      st = lit_ctor_dest_literals(c.args[k], w, s, st);
+      st = lit_note_demand(c.args[k], w, lit_ctor_dest_literals(c.args[k], w, s, st));
     } else if sig.param_type_names[k] == tp && settled_number(w) && (lit_number_arg(c.args[k]) || lit_number_branch(c.args[k])) && !(is_integer(w) && float_literal_tree(c.args[k])) && c.type_args.len() == 0 {
       st = gcall_settle_arg(c, sig, k, tp, w, names, types, s, st);
     } else if sig.param_type_names[k] == tp {
@@ -63120,7 +63140,9 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
     if !is_unknown(given) {
       out = lit_second_demand(c.args[i], given, s, out);
     } else if i < gwants.len() && settled_type(gwants[i]) && lit_ctor_literal(c.args[i], s) {
-      out = lit_ctor_dest_literals(c.args[i], gwants[i], s, out);
+      if !lit_demanded(c.args[i], gwants[i], false, out) {
+        out = lit_ctor_dest_literals(c.args[i], gwants[i], s, out);
+      }
     } else if i < gwants.len() && settled_type(gwants[i]) && lit_literal_block(c.args[i], s) {
       out = lit_block_demand(c.args[i], gwants[i], s, out).0;
     } else if i < gwants.len() && (settled_number(gwants[i]) || settled_type(gwants[i]) && (gcall_open(c.args[i], s) || lit_whole_read(c.args[i], s) || lit_holds_open_call(c.args[i], s))) {
@@ -63134,7 +63156,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
       out = lit_arg(c.args[i], s, out);
     } else if i < pts.len() && !(mentions_foreign_type_variable(pts[i], s) && lit_joins_open(c.args[i], s)) {
       out = lit_second_demand(c.args[i], pts[i], s, out);
-    } else {
+    } else if !lit_demanded(c.args[i], t_unknown("a type of any kind"), true, out) {
       out = lit_arg(c.args[i], s, out);
     }
   }
