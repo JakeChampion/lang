@@ -32,3 +32,20 @@ func TestWideLiteralArgumentDecidesAnOpenReceiver(t *testing.T) {
 		t.Errorf("%s: want an error that the literal does not fit in i32, got: %v", rejected, err)
 	}
 }
+
+// A read of a part of an element of an array literal takes the f32 of its
+// destination, and the end of the function keeps it.
+func TestDeepReadOfAnArrayLiteralTakesF32(t *testing.T) {
+	const decls = "struct Box[T] { v: T } "
+	for _, src := range []string{
+		"let x: f32 = [[2.5, 1]][0][1];",
+		"let x: f32 = [[[2.5, 1]]][0][0][1];",
+		"let x: f32 = [(2.5, 1), (1, 2)][1].0;",
+		"let x: f32 = [Box { v: 2.5 }, Box { v: 1 }][1].v;",
+		"let f: f32 = 7.5; let a = if (f > 1.0) { [[[2.5]]][0][0] } else { [f] }; let x: f32[] = a;",
+	} {
+		if err := checkSource(t, decls+"function main(): i32 { "+src+" return 0; }"); err != nil {
+			t.Errorf("%s: rejected, want accepted: %v", src, err)
+		}
+	}
+}
