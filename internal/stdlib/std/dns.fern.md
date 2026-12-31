@@ -16,11 +16,11 @@ UDP and TCP use different message frame rules. The TCP path must send the comple
 import "std/dns";
 
 function main(): i32 {
-  let query = dns.with_edns(dns.query(4660, "Example.org", dns.TYPE_A));
+  let query = dns.with_edns(dns.query(4660, "Example.org", dns.TypeA));
   let Ok(wire) = dns.encode(query) else { return 1; };
   let Ok(back) = dns.decode(wire) else { return 2; };
   if (back.id != 4660 || back.response || back.questions.len() != 1) { return 3; }
-  if (!dns.names_equal(back.questions[0].name, "example.org.") || back.questions[0].qtype != dns.TYPE_A) { return 4; }
+  if (!dns.names_equal(back.questions[0].name, "example.org.") || back.questions[0].qtype != dns.TypeA) { return 4; }
   let hosts = dns.parse_hosts("127.0.0.1 localhost loopback # this machine\n::1 localhost\n");
   if (dns.hosts_lookup(hosts, "LOOPBACK").len() != 1 || dns.hosts_lookup(hosts, "localhost").len() != 2) { return 5; }
   return 0;
@@ -47,7 +47,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<7 pub enum RData>>
 
-<<8 pub function query(id: i32, name: string, qtype: i32): Message>>
+<<8 pub function query(id: i32, name: string, qtype: RecordType): Message>>
 
 <<9 function put16(b: u8[], v: i32): u8[]>>
 
@@ -71,7 +71,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<19 struct RecordAt>>
 
-<<20 function decode_rdata(msg: u8[], rtype: i32, rclass: i32, at: i32, rdlen: i32): Result[RData, DnsError]>>
+<<20 function decode_rdata(msg: u8[], rtype: RecordType, rclass: i32, at: i32, rdlen: i32): Result[RData, DnsError]>>
 
 <<21 struct RecordsAt>>
 
@@ -85,11 +85,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<26 pub struct Answer>>
 
-<<27 pub function records_for(m: Message, name: string, rtype: i32): Answer>>
+<<27 pub function records_for(m: Message, name: string, rtype: RecordType): Answer>>
 
 <<28 struct OwnerScan>>
 
-<<29 function scan_owner(m: Message, owner: string, rtype: i32): OwnerScan>>
+<<29 function scan_owner(m: Message, owner: string, rtype: RecordType): OwnerScan>>
 
 <<30 pub function addresses_of(records: Record[]): net.IpAddr[]>>
 
@@ -131,9 +131,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<49 struct Tally>>
 
-<<50 function noted_rcode(t: Tally, rcode: i32): Tally>>
+<<50 function noted_failure(t: Tally, e: DnsError): Tally>>
 
-<<51 pub function answer_records(reply: Message, qname: string, rtype: i32): Result[Answer, DnsError]>>
+<<51 pub function answer_records(reply: Message, qname: string, rtype: RecordType): Result[Answer, DnsError]>>
 
 <<52 function search_failure(lead_failed: bool, lead_err: DnsError, servfail: bool, last: DnsError): DnsError>>
 
@@ -141,9 +141,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<54 function search_suffixes(suffixes: string[], asker: (string)>>
 
-<<55 pub function lookup_records(conf: ResolvConf, name: string, rtype: i32): Result[Answer, DnsError]>>
+<<55 pub function lookup_records(conf: ResolvConf, name: string, rtype: RecordType): Result[Answer, DnsError]>>
 
-<<56 function ask_one(conf: ResolvConf, qname: string, rtype: i32): Result[Answer, DnsError]>>
+<<56 function ask_one(conf: ResolvConf, qname: string, rtype: RecordType): Result[Answer, DnsError]>>
 
 <<57 pub function lookup_a(conf: ResolvConf, name: string): Result[net.IpAddr[], DnsError]>>
 
@@ -302,22 +302,51 @@ pub function (e: DnsError) to_string(): string {
   e.message()
 }
 
-pub const TYPE_A: i32 = 1;
+/// The type of a record or of a question. `TypeAny` in a question asks for
+/// each record of the name. `TypeUnlisted` is a type that this module does not
+/// name.
+@derive(cmp.Eq)
+pub enum RecordType {
+  TypeA,
+  TypeCname,
+  TypePtr,
+  TypeTxt,
+  TypeAaaa,
+  TypeSrv,
+  TypeOpt,
+  TypeAny,
+  TypeUnlisted(i32),
+}
 
-pub const TYPE_CNAME: i32 = 5;
+/// The number of the type in a message.
+pub function (t: RecordType) code(): i32 {
+  match t {
+    TypeA => 1,
+    TypeCname => 5,
+    TypePtr => 12,
+    TypeTxt => 16,
+    TypeAaaa => 28,
+    TypeSrv => 33,
+    TypeOpt => 41,
+    TypeAny => 255,
+    TypeUnlisted(n) => n,
+  }
+}
 
-pub const TYPE_PTR: i32 = 12;
-
-pub const TYPE_TXT: i32 = 16;
-
-pub const TYPE_AAAA: i32 = 28;
-
-pub const TYPE_SRV: i32 = 33;
-
-pub const TYPE_OPT: i32 = 41;
-
-// A question with this type asks for each record of the name.
-pub const TYPE_ANY: i32 = 255;
+/// The type that has the number `n` in a message.
+pub function record_type(n: i32): RecordType {
+  match n {
+    1 => TypeA,
+    5 => TypeCname,
+    12 => TypePtr,
+    16 => TypeTxt,
+    28 => TypeAaaa,
+    33 => TypeSrv,
+    41 => TypeOpt,
+    255 => TypeAny,
+    _ => TypeUnlisted(n),
+  }
+}
 
 pub const CLASS_IN: i32 = 1;
 
@@ -331,17 +360,57 @@ pub function mdns_class(field: i32): i32 {
   field & 32767
 }
 
-pub const RCODE_OK: i32 = 0;
+/// The result in a reply (RFC 1035, section 4.1.1). `RcodeUnlisted` is a code
+/// that this module does not name.
+@derive(cmp.Eq)
+pub enum Rcode {
+  NoError,
+  FormErr,
+  ServFail,
+  NxDomain,
+  NotImp,
+  QueryRefused,
+  RcodeUnlisted(i32),
+}
 
-pub const RCODE_FORMAT_ERROR: i32 = 1;
+/// The number of the result in a message.
+pub function (r: Rcode) code(): i32 {
+  match r {
+    NoError => 0,
+    FormErr => 1,
+    ServFail => 2,
+    NxDomain => 3,
+    NotImp => 4,
+    QueryRefused => 5,
+    RcodeUnlisted(n) => n,
+  }
+}
 
-pub const RCODE_SERVER_FAILURE: i32 = 2;
+/// The result that has the number `n` in a message.
+pub function rcode(n: i32): Rcode {
+  match n {
+    0 => NoError,
+    1 => FormErr,
+    2 => ServFail,
+    3 => NxDomain,
+    4 => NotImp,
+    5 => QueryRefused,
+    _ => RcodeUnlisted(n),
+  }
+}
 
-pub const RCODE_NAME_ERROR: i32 = 3;
-
-pub const RCODE_NOT_IMPLEMENTED: i32 = 4;
-
-pub const RCODE_REFUSED: i32 = 5;
+/// The name of the result, such as `NXDOMAIN`.
+pub function (r: Rcode) name(): string {
+  match r {
+    NoError => "NOERROR",
+    FormErr => "FORMERR",
+    ServFail => "SERVFAIL",
+    NxDomain => "NXDOMAIN",
+    NotImp => "NOTIMP",
+    QueryRefused => "REFUSED",
+    RcodeUnlisted(n) => "RCODE" + n.to_string(),
+  }
+}
 ```
 
 ### `7 pub enum RData`
@@ -361,9 +430,9 @@ pub enum RData {
 // The data of an SRV record (RFC 2782): where a service listens.
 pub struct Srv { priority: i32, weight: i32, port: i32, target: string }
 
-pub struct Question { name: string, qtype: i32, qclass: i32 }
+pub struct Question { name: string, qtype: RecordType, qclass: i32 }
 
-pub struct Record { name: string, rtype: i32, rclass: i32, ttl: i32, data: RData }
+pub struct Record { name: string, rtype: RecordType, rclass: i32, ttl: i32, data: RData }
 
 pub struct Message {
   id: i32,
@@ -373,7 +442,7 @@ pub struct Message {
   truncated: bool,
   recursion_desired: bool,
   recursion_available: bool,
-  rcode: i32,
+  rcode: Rcode,
   questions: Question[],
   answers: Record[],
   authority: Record[],
@@ -381,15 +450,15 @@ pub struct Message {
 }
 ```
 
-### `8 pub function query(id: i32, name: string, qtype: i32): Message`
+### `8 pub function query(id: i32, name: string, qtype: RecordType): Message`
 
 ```fern
-<<8 pub function query(id: i32, name: string, qtype: i32): Message>>=
-pub function query(id: i32, name: string, qtype: i32): Message {
+<<8 pub function query(id: i32, name: string, qtype: RecordType): Message>>=
+pub function query(id: i32, name: string, qtype: RecordType): Message {
   let qs = [Question { name: name, qtype: qtype, qclass: CLASS_IN }];
   Message {
     id: id & 65535, response: false, opcode: 0, authoritative: false, truncated: false,
-    recursion_desired: true, recursion_available: false, rcode: 0,
+    recursion_desired: true, recursion_available: false, rcode: NoError,
     questions: qs, answers: [], authority: [], additional: [],
   }
 }
@@ -398,30 +467,8 @@ pub const UDP_PAYLOAD: i32 = 4096;
 
 pub function with_edns(m: Message): Message {
   let none: u8[] = [];
-  let opt = Record { name: "", rtype: TYPE_OPT, rclass: UDP_PAYLOAD, ttl: 0, data: Raw(none) };
+  let opt = Record { name: "", rtype: TypeOpt, rclass: UDP_PAYLOAD, ttl: 0, data: Raw(none) };
   Message { ...m, additional: m.additional.append(opt) }
-}
-
-pub function rcode_name(rcode: i32): string {
-  if rcode == 0 {
-    return "NOERROR";
-  }
-  if rcode == 1 {
-    return "FORMERR";
-  }
-  if rcode == 2 {
-    return "SERVFAIL";
-  }
-  if rcode == 3 {
-    return "NXDOMAIN";
-  }
-  if rcode == 4 {
-    return "NOTIMP";
-  }
-  if rcode == 5 {
-    return "REFUSED";
-  }
-  "RCODE" + rcode.to_string()
 }
 ```
 
@@ -532,7 +579,7 @@ function decimal_escape(name: string, at: i32): Result[u8, DnsError] {
 function encode_question(b: u8[], q: Question): Result[u8[], DnsError] {
   let name = encode_name(q.name)?;
   let out = b.concat(name);
-  out = put16(out, q.qtype);
+  out = put16(out, q.qtype.code());
   Ok(put16(out, q.qclass))
 }
 
@@ -590,7 +637,7 @@ function encode_record(b: u8[], r: Record): Result[u8[], DnsError] {
     return Err(Malformed);
   }
   let out = b.concat(name);
-  out = put16(out, r.rtype);
+  out = put16(out, r.rtype.code());
   out = put16(out, r.rclass);
   out = put32(out, r.ttl);
   out = put16(out, data.len());
@@ -643,7 +690,7 @@ function sections_fit(m: Message): bool {
 }
 
 function header_flags(m: Message): i32 {
-  let flags = (m.opcode & 15) << 11 | m.rcode & 15;
+  let flags = (m.opcode & 15) << 11 | m.rcode.code() & 15;
   if m.response {
     flags = flags | 32768;
   }
@@ -799,7 +846,7 @@ function decode_question(msg: u8[], pos: i32): Result[QuestionAt, DnsError] {
   if n.next + 4 > msg.len() {
     return Err(Malformed);
   }
-  let q = Question { name: n.name, qtype: binary.u16_be_at(msg, n.next) as i32, qclass: binary.u16_be_at(msg, n.next + 2) as i32 };
+  let q = Question { name: n.name, qtype: record_type(binary.u16_be_at(msg, n.next) as i32), qclass: binary.u16_be_at(msg, n.next + 2) as i32 };
   Ok(QuestionAt { q: q, next: n.next + 4 })
 }
 ```
@@ -811,11 +858,11 @@ function decode_question(msg: u8[], pos: i32): Result[QuestionAt, DnsError] {
 struct RecordAt { r: Record, next: i32 }
 ```
 
-### `20 function decode_rdata(msg: u8[], rtype: i32, rclass: i32, at: i32, rdlen: i32): Result[RData, DnsError]`
+### `20 function decode_rdata(msg: u8[], rtype: RecordType, rclass: i32, at: i32, rdlen: i32): Result[RData, DnsError]`
 
 ```fern
-<<20 function decode_rdata(msg: u8[], rtype: i32, rclass: i32, at: i32, rdlen: i32): Result[RData, DnsError]>>=
-function decode_rdata(msg: u8[], rtype: i32, rclass: i32, at: i32, rdlen: i32): Result[RData, DnsError] {
+<<20 function decode_rdata(msg: u8[], rtype: RecordType, rclass: i32, at: i32, rdlen: i32): Result[RData, DnsError]>>=
+function decode_rdata(msg: u8[], rtype: RecordType, rclass: i32, at: i32, rdlen: i32): Result[RData, DnsError] {
   let raw: u8[] = [];
   let k = 0;
   while k < rdlen {
@@ -825,17 +872,17 @@ function decode_rdata(msg: u8[], rtype: i32, rclass: i32, at: i32, rdlen: i32): 
   if rclass != CLASS_IN {
     return Ok(Raw(raw));
   }
-  if rtype == TYPE_CNAME || rtype == TYPE_PTR {
+  if rtype == TypeCname || rtype == TypePtr {
     return decode_name_rdata(msg, rtype, at, rdlen);
   }
-  if rtype == TYPE_SRV && rdlen >= 7 {
+  if rtype == TypeSrv && rdlen >= 7 {
     let target = decode_name(msg, at + 6)?;
     if target.next > at + rdlen {
       return Err(Malformed);
     }
     return Ok(SRV(Srv { priority: binary.u16_be_at(msg, at) as i32, weight: binary.u16_be_at(msg, at + 2) as i32, port: binary.u16_be_at(msg, at + 4) as i32, target: target.name }));
   }
-  if rtype == TYPE_TXT {
+  if rtype == TypeTxt {
     return Ok(decode_txt(raw));
   }
   decode_address_rdata(rtype, raw)
@@ -857,11 +904,11 @@ function decode_txt(raw: u8[]): RData {
   TXT(strings)
 }
 
-function decode_address_rdata(rtype: i32, raw: u8[]): Result[RData, DnsError] {
-  if rtype == TYPE_A && raw.len() == 4 {
+function decode_address_rdata(rtype: RecordType, raw: u8[]): Result[RData, DnsError] {
+  if rtype == TypeA && raw.len() == 4 {
     return Ok(A(net.ipv4(raw[0] as i32, raw[1] as i32, raw[2] as i32, raw[3] as i32)));
   }
-  if rtype == TYPE_AAAA && raw.len() == 16 {
+  if rtype == TypeAaaa && raw.len() == 16 {
     match net.ipv6(raw) {
       Some(ip) => {
         return Ok(AAAA(ip));
@@ -874,12 +921,12 @@ function decode_address_rdata(rtype: i32, raw: u8[]): Result[RData, DnsError] {
   Ok(Raw(raw))
 }
 
-function decode_name_rdata(msg: u8[], rtype: i32, at: i32, rdlen: i32): Result[RData, DnsError] {
+function decode_name_rdata(msg: u8[], rtype: RecordType, at: i32, rdlen: i32): Result[RData, DnsError] {
   let n = decode_name(msg, at)?;
   if n.next > at + rdlen {
     return Err(Malformed);
   }
-  if rtype == TYPE_CNAME {
+  if rtype == TypeCname {
     return Ok(CNAME(n.name));
   }
   Ok(PTR(n.name))
@@ -891,7 +938,7 @@ function decode_record(msg: u8[], pos: i32, class_mask: i32): Result[RecordAt, D
   if p + 10 > msg.len() {
     return Err(Malformed);
   }
-  let rtype = binary.u16_be_at(msg, p) as i32;
+  let rtype = record_type(binary.u16_be_at(msg, p) as i32);
   let rclass = binary.u16_be_at(msg, p + 2) as i32;
   let ttl = binary.u32_be_at(msg, p + 4) as i32;
   let rdlen = binary.u16_be_at(msg, p + 8) as i32;
@@ -973,7 +1020,7 @@ function decode_with(msg: u8[], class_mask: i32): Result[Message, DnsError] {
     truncated: (flags & 512) != 0,
     recursion_desired: (flags & 256) != 0,
     recursion_available: (flags & 128) != 0,
-    rcode: flags & 15,
+    rcode: rcode(flags & 15),
     questions: qs,
     answers: answers.rs,
     authority: authority.rs,
@@ -1018,11 +1065,11 @@ pub function (m: Message) answers_question(q: Question): bool {
 pub struct Answer { canonical: string, records: Record[] }
 ```
 
-### `27 pub function records_for(m: Message, name: string, rtype: i32): Answer`
+### `27 pub function records_for(m: Message, name: string, rtype: RecordType): Answer`
 
 ```fern
-<<27 pub function records_for(m: Message, name: string, rtype: i32): Answer>>=
-pub function records_for(m: Message, name: string, rtype: i32): Answer {
+<<27 pub function records_for(m: Message, name: string, rtype: RecordType): Answer>>=
+pub function records_for(m: Message, name: string, rtype: RecordType): Answer {
   let cur = name;
   let hops = 0;
   while hops <= m.answers.len() {
@@ -1045,11 +1092,11 @@ pub function records_for(m: Message, name: string, rtype: i32): Answer {
 struct OwnerScan { found: Record[], alias: string }
 ```
 
-### `29 function scan_owner(m: Message, owner: string, rtype: i32): OwnerScan`
+### `29 function scan_owner(m: Message, owner: string, rtype: RecordType): OwnerScan`
 
 ```fern
-<<29 function scan_owner(m: Message, owner: string, rtype: i32): OwnerScan>>=
-function scan_owner(m: Message, owner: string, rtype: i32): OwnerScan {
+<<29 function scan_owner(m: Message, owner: string, rtype: RecordType): OwnerScan>>=
+function scan_owner(m: Message, owner: string, rtype: RecordType): OwnerScan {
   let found: Record[] = [];
   let alias = "";
   let i = 0;
@@ -1061,7 +1108,7 @@ function scan_owner(m: Message, owner: string, rtype: i32): OwnerScan {
     }
     if r.rtype == rtype {
       found = found.append(r);
-    } else if r.rtype == TYPE_CNAME && alias.len() == 0 {
+    } else if r.rtype == TypeCname && alias.len() == 0 {
       alias = cname_target(r.data);
     }
   }
@@ -1850,10 +1897,17 @@ function ask_server(ns: net.SocketAddr, qs: Message[], asked: Asked[], timeout: 
 function noted(a: Asked, r: Result[Message, DnsError]): Asked {
   match r {
     Ok(reply) => {
-      if reply.rcode != RCODE_SERVER_FAILURE && reply.rcode != RCODE_REFUSED {
-        return Asked { ...a, reply: Some(reply) };
+      match reply.rcode {
+        ServFail => {
+          return Asked { ...a, tally: Tally { ...a.tally, servfail: true } };
+        },
+        QueryRefused => {
+          return Asked { ...a, tally: Tally { ...a.tally, refused: true } };
+        },
+        _ => {
+          return Asked { ...a, reply: Some(reply) };
+        }
       }
-      return Asked { ...a, tally: noted_rcode(a.tally, reply.rcode) };
     },
     Err(e) => {
       return Asked { ...a, tally: noted_failure(a.tally, e) };
@@ -1869,17 +1923,10 @@ function noted(a: Asked, r: Result[Message, DnsError]): Asked {
 struct Tally { servfail: bool, refused: bool, silent: bool, last: DnsError }
 ```
 
-### `50 function noted_rcode(t: Tally, rcode: i32): Tally`
+### `50 function noted_failure(t: Tally, e: DnsError): Tally`
 
 ```fern
-<<50 function noted_rcode(t: Tally, rcode: i32): Tally>>=
-function noted_rcode(t: Tally, rcode: i32): Tally {
-  if rcode == RCODE_SERVER_FAILURE {
-    return Tally { ...t, servfail: true };
-  }
-  Tally { ...t, refused: true }
-}
-
+<<50 function noted_failure(t: Tally, e: DnsError): Tally>>=
 function noted_failure(t: Tally, e: DnsError): Tally {
   match e {
     NoReply => {
@@ -1905,22 +1952,25 @@ function tally_error(t: Tally): DnsError {
 }
 ```
 
-### `51 pub function answer_records(reply: Message, qname: string, rtype: i32): Result[Answer, DnsError]`
+### `51 pub function answer_records(reply: Message, qname: string, rtype: RecordType): Result[Answer, DnsError]`
 
 ```fern
-<<51 pub function answer_records(reply: Message, qname: string, rtype: i32): Result[Answer, DnsError]>>=
-pub function answer_records(reply: Message, qname: string, rtype: i32): Result[Answer, DnsError] {
-  if reply.rcode == RCODE_NAME_ERROR {
-    return Err(NoSuchName);
-  }
-  if reply.rcode == RCODE_SERVER_FAILURE {
-    return Err(ServerFailure);
-  }
-  if reply.rcode == RCODE_REFUSED {
-    return Err(Refused);
-  }
-  if reply.rcode != RCODE_OK {
-    return Err(Malformed);
+<<51 pub function answer_records(reply: Message, qname: string, rtype: RecordType): Result[Answer, DnsError]>>=
+pub function answer_records(reply: Message, qname: string, rtype: RecordType): Result[Answer, DnsError] {
+  match reply.rcode {
+    NoError => {},
+    NxDomain => {
+      return Err(NoSuchName);
+    },
+    ServFail => {
+      return Err(ServerFailure);
+    },
+    QueryRefused => {
+      return Err(Refused);
+    },
+    _ => {
+      return Err(Malformed);
+    }
   }
   let a = records_for(reply, qname, rtype);
   if a.records.len() == 0 {
@@ -1929,7 +1979,7 @@ pub function answer_records(reply: Message, qname: string, rtype: i32): Result[A
   Ok(a)
 }
 
-pub function lookup_records_with(conf: ResolvConf, name: string, rtype: i32, asker: (string) => Result[Answer, DnsError]): Result[Answer, DnsError] {
+pub function lookup_records_with(conf: ResolvConf, name: string, rtype: RecordType, asker: (string) => Result[Answer, DnsError]): Result[Answer, DnsError] {
   search_with(search_plan(name, conf), asker)
 }
 
@@ -2050,20 +2100,20 @@ function continues_search(e: DnsError): bool {
 }
 ```
 
-### `55 pub function lookup_records(conf: ResolvConf, name: string, rtype: i32): Result[Answer, DnsError]`
+### `55 pub function lookup_records(conf: ResolvConf, name: string, rtype: RecordType): Result[Answer, DnsError]`
 
 ```fern
-<<55 pub function lookup_records(conf: ResolvConf, name: string, rtype: i32): Result[Answer, DnsError]>>=
-pub function lookup_records(conf: ResolvConf, name: string, rtype: i32): Result[Answer, DnsError] {
+<<55 pub function lookup_records(conf: ResolvConf, name: string, rtype: RecordType): Result[Answer, DnsError]>>=
+pub function lookup_records(conf: ResolvConf, name: string, rtype: RecordType): Result[Answer, DnsError] {
   lookup_records_with(conf, name, rtype, (qname: string): Result[Answer, DnsError] => ask_one(conf, qname, rtype))
 }
 ```
 
-### `56 function ask_one(conf: ResolvConf, qname: string, rtype: i32): Result[Answer, DnsError]`
+### `56 function ask_one(conf: ResolvConf, qname: string, rtype: RecordType): Result[Answer, DnsError]`
 
 ```fern
-<<56 function ask_one(conf: ResolvConf, qname: string, rtype: i32): Result[Answer, DnsError]>>=
-function ask_one(conf: ResolvConf, qname: string, rtype: i32): Result[Answer, DnsError] {
+<<56 function ask_one(conf: ResolvConf, qname: string, rtype: RecordType): Result[Answer, DnsError]>>=
+function ask_one(conf: ResolvConf, qname: string, rtype: RecordType): Result[Answer, DnsError] {
   let reply = ask(conf, query(new_id(), qname, rtype))?;
   answer_records(reply, qname, rtype)
 }
@@ -2074,17 +2124,17 @@ function ask_one(conf: ResolvConf, qname: string, rtype: i32): Result[Answer, Dn
 ```fern
 <<57 pub function lookup_a(conf: ResolvConf, name: string): Result[net.IpAddr[], DnsError]>>=
 pub function lookup_a(conf: ResolvConf, name: string): Result[net.IpAddr[], DnsError] {
-  let a = lookup_records(conf, name, TYPE_A)?;
+  let a = lookup_records(conf, name, TypeA)?;
   Ok(addresses_of(a.records))
 }
 
 pub function lookup_aaaa(conf: ResolvConf, name: string): Result[net.IpAddr[], DnsError] {
-  let a = lookup_records(conf, name, TYPE_AAAA)?;
+  let a = lookup_records(conf, name, TypeAaaa)?;
   Ok(addresses_of(a.records))
 }
 
 pub function canonical_name(conf: ResolvConf, name: string): Result[string, DnsError] {
-  let a = lookup_records(conf, name, TYPE_A)?;
+  let a = lookup_records(conf, name, TypeA)?;
   Ok(a.canonical)
 }
 
@@ -2104,11 +2154,11 @@ function found_addresses(conf: ResolvConf, name: string): Result[net.IpAddr[], D
 }
 
 function ask_pair(conf: ResolvConf, qname: string): Result[Answer, DnsError] {
-  let replies = ask_many(conf, [query(new_id(), qname, TYPE_A), query(new_id(), qname, TYPE_AAAA)]);
-  combine_pair(reply_records(replies[0], qname, TYPE_A), reply_records(replies[1], qname, TYPE_AAAA))
+  let replies = ask_many(conf, [query(new_id(), qname, TypeA), query(new_id(), qname, TypeAaaa)]);
+  combine_pair(reply_records(replies[0], qname, TypeA), reply_records(replies[1], qname, TypeAaaa))
 }
 
-function reply_records(r: Result[Message, DnsError], qname: string, rtype: i32): Result[Answer, DnsError] {
+function reply_records(r: Result[Message, DnsError], qname: string, rtype: RecordType): Result[Answer, DnsError] {
   let reply = r?;
   answer_records(reply, qname, rtype)
 }

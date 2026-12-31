@@ -25,6 +25,7 @@ func TestStdWrongNumberIsRefused(t *testing.T) {
 		{"a number as a TLS alert", "tls/ktls", "function f(s: Socket): () { ktls.send_alert(s, 20); }", "expected alert.Alert, got i32"},
 		{"a stream identifier as an HTTP/3 error", "http/h3", "function f(s: h3.Session, id: i64): h3.Session { return s.abort(id, id); }", "expected h3.ErrorCode, got i64"},
 		{"a frame type as a QUIC error", "quic/frames", "function f(): frames.CloseCode { return frames.TransportClose(frames.CRYPTO); }", "variant TransportClose payload 0 type i64, expected frames.TransportError"},
+		{"a DNS class as a record type", "dns", "function f(): dns.Message { return dns.query(1, \"example.org\", dns.CLASS_IN); }", "expected dns.RecordType, got i32"},
 		{"a ticket as a number", "worker", "function f(own p: worker.Pool): i32 {\n  let (rest, ticket, _) = worker.wait_pool(p);\n  worker.close(rest);\n  let n: i32 = ticket;\n  return n;\n}", "expected i32, got worker.Ticket"},
 	} {
 		src := filepath.Join(t.TempDir(), "a.fern")
