@@ -4680,6 +4680,7 @@ func (c *checker) synthesizeTraitDefaults(prog *ast.Program) {
 		if !ok {
 			continue
 		}
+		self := c.normalizeEnumKinds(impl.Type)
 		provided := map[string]bool{}
 		for _, mn := range impl.MethodNames {
 			provided[mn] = true
@@ -4706,14 +4707,14 @@ func (c *checker) synthesizeTraitDefaults(prog *ast.Program) {
 			if m.Assoc {
 				method.Params = append([]ast.Param(nil), m.Params...)
 				method.AssocConst = m.Const
-				if tn, ok := receiverNamespace(impl.Type); ok {
+				if tn, ok := receiverNamespace(self); ok {
 					method.AssocType = tn
 				} else {
-					method.AssocType = impl.Type.String()
+					method.AssocType = self.String()
 				}
 			} else {
 				recv := m.Params[0]
-				method.Receiver = &ast.Param{Name: recv.Name, Type: impl.Type, Own: recv.Own}
+				method.Receiver = &ast.Param{Name: recv.Name, Type: self, Own: recv.Own}
 				method.Params = append([]ast.Param(nil), m.Params[1:]...)
 			}
 			own, renamed := renameApart(m.TypeParams, impl.TypeParams, impl.TraitArgs)
@@ -4724,11 +4725,11 @@ func (c *checker) synthesizeTraitDefaults(prog *ast.Program) {
 			substTraitArgs(method, m.TypeParams, ownTo)
 			substTraitArgs(method, td.TypeParams, implTraitArgs(impl))
 			substTraitConsts(method, td, implTraitArgs(impl))
-			method.ReturnType = ast.SubstSelf(method.ReturnType, impl.Type)
-			method.Params = substSelfParams(method.Params, impl.Type)
+			method.ReturnType = ast.SubstSelf(method.ReturnType, self)
+			method.Params = substSelfParams(method.Params, self)
 			ast.Walk(method.Body, func(n ast.Node) bool {
 				forEachDeclaredType(n, func(t *ast.Type, _ ast.Position) {
-					*t = ast.SubstSelf(*t, impl.Type)
+					*t = ast.SubstSelf(*t, self)
 				})
 				return true
 			})
@@ -15563,6 +15564,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						var prefer []string
 						if n.Method != nil && n.Method.Assoc && n.Method.OwnerTrait != "" {
 							prefer = []string{n.Method.OwnerTrait}
+						}
+						if prefer == nil && c.current != nil && c.current.TraitDefault != "" && tid.Name == c.current.MethodRecv {
+							prefer = []string{c.current.TraitDefault}
 						}
 						owner := tid.Name
 						if owner == "str" {

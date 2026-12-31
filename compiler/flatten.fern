@@ -1615,7 +1615,7 @@ function disambiguate_methods(mod: ast.Module, ns: string, claimed: util.NameInd
     }
     let base = util.base_type_name(fd.receiver_type);
     if fd.impl_trait.len() == 0 {
-      base = parser.receiver_namespace(fd.receiver_type);
+      base = typeref.receiver_namespace(fd.receiver_type);
     }
     let key = base + "." + fd.name;
     if !claimed.has(key) {

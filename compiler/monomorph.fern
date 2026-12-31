@@ -225,7 +225,7 @@ function folded_method_at(rt: string, field: string, funcs: monofns.MFns): i32 {
     return concrete;
   }
   if typeinfer.array_method_element(rt).len() > 0 {
-    return typeinfer.bg_find(funcs, parser.generic_array_method_name(rt, field));
+    return typeinfer.bg_find(funcs, typeinfer.generic_array_method_name(rt, field));
   }
   if rt.starts_with("Map[") {
     return typeinfer.bg_find(funcs, "__mapm_" + field);
@@ -1510,7 +1510,7 @@ pub function register_array_method_generics(mod: ast.Module): ast.Module {
       out = out.append(ast.FuncDecl {
         bound_modules: bound_modules_for(fd, tps), is_unsafe: fd.is_unsafe,
         stdlib: fd.stdlib, no_inline: fd.no_inline, always_inline: fd.always_inline,
-        name: parser.generic_array_method_name(fd.receiver_type, fd.name),
+        name: typeinfer.generic_array_method_name(fd.receiver_type, fd.name),
         receiver_name: "", receiver_type: "", receiver_own: false,
         type_params: tps,
         params: nparams,

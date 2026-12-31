@@ -882,16 +882,3 @@ pub function dv_is_num_scalar(t: string): bool {
   t == "i32" || t == "i64" || t == "u32" || t == "u64"
     || t == "f32" || t == "f64"
 }
-
-pub function dv_num_identity_expr(t: string, one: bool): ast.Expr {
-  if t == "f32" || t == "f64" {
-    if one {
-      return astbuild.e_number("1.0", t, true);
-    }
-    return astbuild.e_number("0.0", t, true);
-  }
-  if one {
-    return astbuild.e_number("1", t, false);
-  }
-  astbuild.e_number("0", t, false)
-}

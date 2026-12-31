@@ -1836,7 +1836,7 @@ function bound_method(ty: string, m: string, receiver: bool, ctx: BoundUse): str
   if ctx.by_trait && receiver && fd.impl_trait.len() > 0 {
     return fd.impl_trait + "." + typeref.derive_simple_name(fd.name);
   }
-  fd.name
+  method_spelling(fd)
 }
 
 function bound_field(fa: ast.ExprFieldAccess, ctx: BoundUse): string {
@@ -1991,6 +1991,13 @@ function array_fold_binding(pattern: string, concrete: string): string {
     c = array_method_element(c);
   }
   c
+}
+
+pub function generic_array_method_name(receiver: string, method: string): string {
+  if typeref.spelling_is_view(receiver) {
+    return "__viewm_" + method;
+  }
+  "__arrm_" + method
 }
 
 pub function concrete_array_method_name(receiver: string, method: string): string {
@@ -2742,11 +2749,11 @@ function irt_call_ret(name: string, call: ast.ExprCall, params: ast.ParamDecl[],
   ""
 }
 
-pub function answers_traits(fd: ast.FuncDecl, traits: string[], method: string): bool {
+pub function answers_traits(fd: ast.FuncDecl, name: string, traits: string[], method: string): bool {
   if traits.len() == 0 {
-    return fd.name == method;
+    return name == method;
   }
-  if typeref.derive_simple_name(fd.name) != method {
+  if typeref.derive_simple_name(name) != method {
     return false;
   }
   for t in traits {
@@ -2757,15 +2764,27 @@ pub function answers_traits(fd: ast.FuncDecl, traits: string[], method: string):
   false
 }
 
+// The name of the method that fd declares, also when fd is the free function
+// of an array or slice method.
+pub function method_spelling(fd: ast.FuncDecl): string {
+  if !monofns.is_array_fold(fd) {
+    return fd.name;
+  }
+  let receiver = fd.params[0].type_name;
+  let prefix = if monofns.is_concrete_array_fold(fd) { concrete_array_method_name(receiver, "") } else { generic_array_method_name(receiver, "") };
+  slice_unchecked(fd.name, prefix.len(), fd.name.len()).to_owned()
+}
+
 pub function trait_provider_index(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string, receiver: bool): Option[i32] {
   if recv_type.len() == 0 {
     return None;
   }
   for i in 0..funcs.len() {
     let fd = funcs[i];
-    if util.base_type_name(fd.receiver_type) == recv_type
-      && fd.receiver_name.len() > 0 == receiver
-      && answers_traits(fd, traits, method) {
+    let folded = monofns.is_array_fold(fd);
+    if (folded || fd.receiver_name.len() > 0) == receiver
+      && answers_traits(fd, method_spelling(fd), traits, method)
+      && typeref.receiver_namespace(if folded { fd.params[0].type_name } else { fd.receiver_type }) == recv_type {
       return Some(i);
     }
   }
@@ -2775,16 +2794,14 @@ pub function trait_provider_index(funcs: ast.FuncDecl[], recv_type: string, trai
 pub function route_inherited_defaults(mod: ast.Module): ast.Module {
   let funcs = mod.funcs;
   let mf = monofns.MFns { ...monofns.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls), keep_vars: true };
-  let i = 0;
-  while i < funcs.len() {
+  for i in 0..funcs.len() {
     let fd = funcs[i];
     if fd.impl_trait.len() > 0 && is_inherited_default(mod.impls, mod.trait_reqs, fd) {
-      let base = util.base_type_name(fd.receiver_type);
+      let base = typeref.receiver_namespace(fd.receiver_type);
       let ctx = BoundUse { env: env_from_decl(fd), funcs: mf, ord: [], eq: [], routed: [fd.receiver_type], bases: [base], traits: [[fd.impl_trait]], by_trait: false };
       let (body, after) = bc_body(fd.body, ctx);
       funcs = funcs.with(i, ast.FuncDecl { ...fd, body: body });
     }
-    i += 1;
   }
   ast.Module { ...mod, funcs: funcs }
 }
@@ -2794,9 +2811,9 @@ pub function is_inherited_default(impls: ast.ImplInfo[], reqs: ast.TraitReq[], f
   if !has_default_sig(reqs, fd.impl_trait, name) {
     return false;
   }
-  let base = util.base_type_name(fd.receiver_type);
+  let base = typeref.receiver_namespace(fd.receiver_type);
   for im in impls {
-    if im.trait_name == fd.impl_trait && util.base_type_name(im.impl_type) == base {
+    if im.trait_name == fd.impl_trait && typeref.receiver_namespace(im.impl_type) == base {
       return !util.has_str(im.method_names, name);
     }
   }
@@ -2906,7 +2923,7 @@ function bound_routes(fd: ast.FuncDecl, cts: string[], funcs: monofns.MFns): (st
   let traits: string[][] = [];
   let k = 0;
   while k < fd.type_params.len() && k < fd.bound_traits.len() && k < cts.len() {
-    let base = util.base_type_name(cts[k]);
+    let base = typeref.receiver_namespace(cts[k]);
     if fd.bound_traits[k].len() > 0 && util.has_str(funcs.renamed, base) {
       routed = routed.append(fd.type_params[k]);
       bases = bases.append(base);

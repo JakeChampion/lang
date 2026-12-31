@@ -432,7 +432,7 @@ func Run(prog *ast.Program, info *checker.Info) error {
 					if wrapsReceiver(gen.ReturnType, impl.Type) && !called[sk.mang+"."+mn] {
 						continue
 					}
-					mk := instKey{name: genName, mang: prefix + sk.mang + "_" + mn}
+					mk := instKey{name: genName, mang: prefix + sk.mang + strings.TrimPrefix(genName, prefix+baseName)}
 					if methodDone[mk] {
 						continue
 					}

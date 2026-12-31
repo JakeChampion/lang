@@ -584,6 +584,12 @@ module that defined the generic, where two traits it declares itself
 both rank 0 — a call the first check resolved would become `E074`
 inside generated code the source cannot point at (§4).
 
+The rule is the same for an associated function. `T.f()` calls the function of
+the trait in the bound of `T`. `Self.f()` in a default method calls the function
+of the trait that declares the default. A written type such as `S.f()` uses the
+ranking, and a tie is `E074`. The receiver can be a type of each kind: an array,
+a slice and a tuple have the same rule as a struct.
+
 An inherent method colliding with a trait-provided one of the same name
 is `E074` too, reported at the declaration rather than at a call. It is
 not resolved by rank and the inherent one does not shadow: silent

@@ -784,6 +784,17 @@ function erase_str_names(ty: string): string {
   out + slice_unchecked(ty, start, ty.len())
 }
 
+pub function receiver_namespace(receiver: string): string {
+  let r = parse_type_ref(receiver);
+  if r.array_depth > 0 {
+    return "Array";
+  }
+  if r.is_view {
+    return "slice";
+  }
+  receiver_base(receiver)
+}
+
 pub function receiver_base(receiver: string): string {
   let tuple = tuple_namespace(receiver);
   if tuple.len() > 0 {

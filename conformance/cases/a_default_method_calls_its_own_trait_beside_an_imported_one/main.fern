@@ -1,0 +1,32 @@
+import "core/ops";
+
+trait Zed {
+  function zero(): Self;
+  function pair(): (Self, Self) {
+    (Self.zero(), Self.zero())
+  }
+}
+
+impl Zed for i32 {
+  function zero(): i32 {
+    4
+  }
+}
+
+function z[T: Zed](): T {
+  T.zero()
+}
+
+function o[T: ops.Zero](): T {
+  T.zero()
+}
+
+function main(): i32 {
+  let (a, b) = i32.pair();
+  print((a + b).to_string());
+  let k: i32 = z();
+  print(k.to_string());
+  let j: i32 = o();
+  print(j.to_string());
+  0
+}
