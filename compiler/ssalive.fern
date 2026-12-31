@@ -47,6 +47,7 @@ function row_word(rows: Rows, bi: i32, w: i32): i64 {
 }
 
 // Gives block bi the words of `row` that `marks` marks.
+@inline
 function with_row(own rows: Rows, bi: i32, row: i64[], marks: i64[]): Rows {
   let Rows { span, marks: held, at, words } = rows;
   let base = bi * span;
