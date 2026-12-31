@@ -111,6 +111,15 @@ enum Msg { A, B }
 		{"a comparison in a tuple in an array that a comparison reads", 10, func(n int) string {
 			return "El { n: if " + strings.Repeat("([(", n) + "c > 0" + strings.Repeat(", 2)] == [(true, 5000000000)])", n) + " { 1 } else { 0 } }"
 		}},
+		{"arithmetic on a generic call at a float destination", 12, func(n int) string {
+			return "El { n: { let z: f64 = " + strings.Repeat("1 + same(", n) + "7" + strings.Repeat(")", n) + "; z as i32 } }"
+		}},
+		{"arithmetic on an if value of a generic call at a float destination", 12, func(n int) string {
+			return "El { n: { let z: f64 = " + strings.Repeat("1 + (if (c > 0) { same(", n) + "7" + strings.Repeat(") } else { 3 })", n) + "; z as i32 } }"
+		}},
+		{"arithmetic on an if value of a generic call beside a float", 12, func(n int) string {
+			return "El { n: [" + strings.Repeat("1 + (if (c > 0) { same(", n) + "7" + strings.Repeat(") } else { 3 })", n) + ", 2.5][0] as i32 }"
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
