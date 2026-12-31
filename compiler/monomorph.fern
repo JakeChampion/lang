@@ -1418,7 +1418,7 @@ function clone_bg(fd: ast.FuncDecl, key: string, impls: ast.ImplInfo[], reqs: as
 }
 
 function bound_rewritten(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: monofns.MFns): ast.Stmt[] {
-  let ctx = parser.bound_use(fd, cts, reqs, funcs);
+  let ctx = typeinfer.bound_use(fd, cts, reqs, funcs);
   if ctx.ord.len() == 0 && ctx.eq.len() == 0 && ctx.routed.len() == 0 {
     return fd.body;
   }

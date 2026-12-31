@@ -49323,7 +49323,7 @@ function make_instances(calls: Inst[], from: InstSource, own made: Clones): Clon
     if wi >= 0 {
       written = util.append_diags(written, body_depth_diags(from.written.funcs[wi], g.all_type_params, inst.cts));
     }
-    let routed = ast.FuncDecl { ...g, body: parser.route_bound_calls(g, inst.cts, from.env.trait_reqs, from.mf) };
+    let routed = ast.FuncDecl { ...g, body: typeinfer.route_bound_calls(g, inst.cts, from.env.trait_reqs, from.mf) };
     let cl = typesubst.instantiate_func(routed, inst.key, g.all_type_params, inst.cts, from.mf.projecting);
     made = Clones { ...made, funcs: made.funcs.append(cl), written: written };
     if made.refused.len() == 0 {

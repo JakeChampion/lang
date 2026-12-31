@@ -9096,68 +9096,6 @@ pub function variant_field_types(sty: string, vname: string, enums: ast.EnumDecl
   typeinfer.variant_fields_of(sty, enums[ei], structs[vi], field_names)
 }
 
-pub function bound_use(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: monofns.MFns): typeinfer.BoundUse {
-  let ord: string[] = [];
-  let eq: string[] = [];
-  let k = 0;
-  while k < fd.type_params.len() && k < fd.bound_traits.len() && k < cts.len() {
-    if bound_supplies(reqs, fd.bound_traits[k], "cmp") && !native_order_agrees(cts[k]) {
-      ord = ord.append(fd.type_params[k]);
-    }
-    if bound_supplies(reqs, fd.bound_traits[k], "eq") && !native_eq_agrees(cts[k]) {
-      eq = eq.append(fd.type_params[k]);
-    }
-    k += 1;
-  }
-  let (routed, bases, traits) = bound_routes(fd, cts, funcs);
-  typeinfer.BoundUse { env: typeinfer.env_from_decl(fd), funcs: monofns.MFns { ...funcs, keep_vars: true }, ord: ord, eq: eq, routed: routed, bases: bases, traits: traits, by_trait: false }
-}
-
-pub function route_bound_calls(fd: ast.FuncDecl, cts: string[], reqs: ast.TraitReq[], funcs: monofns.MFns): ast.Stmt[] {
-  let ctx = typeinfer.BoundUse { ...bound_use(fd, cts, reqs, funcs), by_trait: true };
-  if ctx.ord.len() == 0 && ctx.eq.len() == 0 && ctx.routed.len() == 0 {
-    return fd.body;
-  }
-  let (out, after) = typeinfer.bc_body(fd.body, ctx);
-  out
-}
-
-function bound_routes(fd: ast.FuncDecl, cts: string[], funcs: monofns.MFns): (string[], string[], string[][]) {
-  let routed: string[] = [];
-  let bases: string[] = [];
-  let traits: string[][] = [];
-  let k = 0;
-  while k < fd.type_params.len() && k < fd.bound_traits.len() && k < cts.len() {
-    let base = util.base_type_name(cts[k]);
-    if fd.bound_traits[k].len() > 0 && util.has_str(funcs.renamed, base) {
-      routed = routed.append(fd.type_params[k]);
-      bases = bases.append(base);
-      traits = traits.append(typeref.split_plus_bounds(fd.bound_traits[k]));
-    }
-    k += 1;
-  }
-  (routed, bases, traits)
-}
-
-function bound_supplies(reqs: ast.TraitReq[], bound: string, method: string): bool {
-  for entry in typeref.split_plus_bounds(bound) {
-    for ri in dyntraits.trait_closure(reqs, typeref.derive_simple_name(util.base_type_name(entry)), "") {
-      if util.has_str(reqs[ri].methods, method) || util.has_str(reqs[ri].provided, method) {
-        return true;
-      }
-    }
-  }
-  false
-}
-
-function native_order_agrees(t: string): bool {
-  util.has_str(["i32", "i64", "u32", "u64", "u8", "u16", "i16", "usize", "f32", "f64", "string"], t)
-}
-
-function native_eq_agrees(t: string): bool {
-  native_order_agrees(t) || t == "bool" || t == "char"
-}
-
 // The type variable that the fold of a generic array or slice method leads
 // with: `T` for `T[]`, and for a list of lists such as `T[][]`. "" when the
 // innermost element is not a bare type variable.
