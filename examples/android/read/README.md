@@ -116,7 +116,10 @@ the field also, and the Enter key starts the search.
   paragraph is not found.
 
 The app has dark paper when the system uses the dark theme. Text with a
-dark colour then shows in the light ink of the app.
+dark colour then shows in the light ink of the app. The button at the left
+of `Add a bookmark` changes the theme. `Auto` is the theme of the system.
+`Light` and `Dark` keep one theme at all times. The app saves this choice
+for all the documents.
 
 The line below the page shows the title of the part of the book. It
 shows also the number of the page and the count of the pages of the
@@ -193,7 +196,7 @@ the widths of the 14 standard fonts of PDF.
 | `pdfbook.fern` | The reader of a PDF file. Its worker makes the picture of one page for the size of the column, and the text of that page. It looks for the page of a search also, and it gives the words of a page for a selection. It keeps the place on the page. |
 | `doc.fern` | The document that the app shows: a book or a PDF file. The first bytes of a file tell which it is. |
 | `paint.fern` | The painter. It draws the glyphs, the lines, the rules and the pictures of a page on a frame. |
-| `shelf.fern` | The text that the app saves: the size of the text, and the place, the bookmarks, the highlights and the notes of each document. |
+| `shelf.fern` | The text that the app saves: the size of the text, the theme, and the place, the bookmarks, the highlights and the notes of each document. |
 | `control.fern` | The behaviour of the app on its events, with each call of the device in a `Device`. |
 | `app.fern` | The activity. It gives `control.fern` the device of the phone: the window, the fonts of the system, the intent and the files. |
 | `sample.fern` | The book that the app starts with: three chapters, a style sheet, a table of contents and a picture. |
@@ -294,7 +297,7 @@ let after = reader.next().settled(-1);
 the document moves it out of the app, and puts the new document in.
 
 `shelf.fern` reads and writes the saved text. The text has one record on
-each line: the size of the text, and then the identifier, the place,
+each line: the size of the text, the theme, and then the identifier, the place,
 the bookmarks, the highlights and the notes of each document. `shelf.parse` gives
 an empty shelf for a text that the module did not write.
 
@@ -366,7 +369,6 @@ run of each target.
 - The `unicode-range` of a font of a book, and a font with more than
   one weight in one file.
 - The patterns for hyphens of more languages.
-- A choice of the theme. The app follows the theme of the system.
 - The filters of an SVG picture, and its text on a path.
 - The frames of an animated GIF or WebP picture after the first frame.
 - The layout of fixed pages.
