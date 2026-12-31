@@ -10,6 +10,7 @@ import "./typeinfo";
 import "./util";
 import "core/cmp";
 import "std/string";
+import "std/option";
 
 pub struct Program { merged: ast.Module, entry: ast.Module, loaded: flatten.LoadedModule[], srcs: string[], view: Option[View] }
 
@@ -497,12 +498,13 @@ function scope_in_stmt(st: ast.Stmt, s: checker.Scope, site: Site): checker.Scop
 function scope_in_match(m: ast.StmtMatch, s: checker.Scope, site: Site): checker.Scope {
   let whole = checker.expr_type(m.scrutinee, s);
   for arm in m.arms {
-    let in_guard = arm.has_guard && holds_expr(arm.guard, site);
-    if in_guard || holds(arm.body, site) {
-      let a = checker.arm_scope(arm, s, whole);
-      if in_guard {
-        return scope_in_expr(arm.guard, a, site);
+    if let Some(guard) = arm.guard {
+      if holds_expr(guard, site) {
+        return scope_in_expr(guard, checker.arm_scope(arm, s, whole), site);
       }
+    }
+    if holds(arm.body, site) {
+      let a = checker.arm_scope(arm, s, whole);
       return scope_in(arm.body, a, site);
     }
   }

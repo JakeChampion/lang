@@ -1,6 +1,7 @@
 import "./ast";
 import "./astwalk";
 import "./util";
+import "std/option";
 
 struct Context {
   fname: string,
@@ -168,8 +169,8 @@ function stmt_at(st: ast.Stmt, ctx: Context): (ast.Stmt, Context, bool) {
       for arm in m.arms {
         let ac = shadow(ctx, astwalk.pattern_binders(arm.pattern, []));
         let guard = arm.guard;
-        if arm.has_guard {
-          guard = expr(guard, ac);
+        if let Some(e) = arm.guard {
+          guard = Some(expr(e, ac));
         }
         let (ab, bc) = body(arm.body, ac);
         arms = arms.append(ast.MatchArm { ...arm, guard: guard, body: ab });

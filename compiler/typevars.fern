@@ -3,6 +3,7 @@ import "./astbuild";
 import "./astwalk";
 import "./typeref";
 import "./util";
+import "std/option";
 
 // The names of the structs and of the enums of a module, each in the order
 // of its declarations.
@@ -252,10 +253,7 @@ function rename_bounds(bounds: string[], vars: string[], cts: string[]): string[
 }
 
 function rename_param_type_vars(pd: ast.ParamDecl, vars: string[], cts: string[]): ast.ParamDecl {
-  let dv = pd.default_value;
-  if pd.has_default {
-    dv = astwalk.map_expr(dv, (e: ast.Expr): ast.Expr => rename_tv_expr(e, vars, cts));
-  }
+  let dv = pd.default_value.map((value: ast.Expr): ast.Expr => astwalk.map_expr(value, (e: ast.Expr): ast.Expr => rename_tv_expr(e, vars, cts)));
   return ast.ParamDecl { ...pd, type_name: typeref.subst_ty(pd.type_name, vars, cts), fn_ret: typeref.subst_ty(pd.fn_ret, vars, cts), fn_param_types: typeref.subst_ty_each(pd.fn_param_types, vars, cts), default_value: dv };
 }
 
@@ -279,10 +277,7 @@ function rename_fn_type_vars(fd: ast.FuncDecl, vars: string[], cts: string[], mv
   let params: ast.ParamDecl[] = [];
   for pd in fd.params {
     let rp = rename_param_type_vars(pd, vars, cts);
-    if rp.has_default {
-      rp = ast.ParamDecl { ...rp, default_value: tv_obj_in(rp.default_value, sc) };
-    }
-    params = params.append(rp);
+    params = params.append(ast.ParamDecl { ...rp, default_value: rp.default_value.map((value: ast.Expr): ast.Expr => tv_obj_in(value, sc)) });
   }
   return ast.FuncDecl {
     ...fd, receiver_type: typeref.subst_ty(fd.receiver_type, vars, cts), type_params: rename_ty_list(fd.type_params, vars, cts),
@@ -477,8 +472,8 @@ function tv_obj_stmt(st: ast.Stmt, sc: TvScope): (ast.Stmt, TvScope, bool) {
       for arm in mt.arms {
         let asc = tv_shadow(sc, astwalk.pattern_binders(arm.pattern, []));
         let g = arm.guard;
-        if arm.has_guard {
-          g = tv_obj_in(arm.guard, asc);
+        if let Some(guard) = arm.guard {
+          g = Some(tv_obj_in(guard, asc));
         }
         arms = arms.append(ast.MatchArm { ...arm, guard: g, body: tv_obj_body(arm.body, asc) });
       }

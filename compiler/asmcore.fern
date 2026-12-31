@@ -4879,8 +4879,8 @@ pub function parse_unknown_errors_module(mod: ast.Module): util.Diag[] {
   for fi in 0..mod.funcs.len() {
     let pi = 0;
     while pi < mod.funcs[fi].params.len() {
-      if mod.funcs[fi].params[pi].has_default {
-        errs = astwalk.fold_expr_nodes(mod.funcs[fi].params[pi].default_value, errs, unknown_error_stmt_at, unknown_error_expr_at, astwalk.descend_all);
+      if let Some(value) = mod.funcs[fi].params[pi].default_value {
+        errs = astwalk.fold_expr_nodes(value, errs, unknown_error_stmt_at, unknown_error_expr_at, astwalk.descend_all);
       }
       pi += 1;
     }
@@ -5330,8 +5330,8 @@ function callgate_expr(e: ast.Expr, g: CallGate, bound: util.NameLayers, errs: u
       for i in 0..sl.field_values.len() {
         errs = callgate_expr(sl.field_values[i], g, bound, errs);
       }
-      if sl.has_base {
-        errs = callgate_expr(sl.base, g, bound, errs);
+      if let Some(base) = sl.base {
+        errs = callgate_expr(base, g, bound, errs);
       }
       return errs;
     },
@@ -5392,8 +5392,8 @@ function callgate_stmts(stmts: ast.Stmt[], g: CallGate, bound: util.NameLayers, 
       ast.StmtMatch(m) => {
         errs = callgate_expr(m.scrutinee, g, bound, errs);
         for ai in 0..m.arms.len() {
-          if m.arms[ai].has_guard {
-            errs = callgate_expr(m.arms[ai].guard, g, bound, errs);
+          if let Some(guard) = m.arms[ai].guard {
+            errs = callgate_expr(guard, g, bound, errs);
           }
           errs = callgate_stmts(m.arms[ai].body, g, bound, errs);
         }

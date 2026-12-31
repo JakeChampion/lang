@@ -6152,7 +6152,7 @@ function struct_lit_field_diags(sl: ast.ExprStructLit, to: typeinfo.Type, s: Sco
   let Some(sig) = s.literal_struct(sl) else {
     return out;
   };
-  if sl.has_base || sl.written.len() > 0 || ts.name != sl.type_name || sig.type_params.len() == 0 || ts.args.len() != sig.type_params.len() {
+  if sl.base.is_some() || sl.written.len() > 0 || ts.name != sl.type_name || sig.type_params.len() == 0 || ts.args.len() != sig.type_params.len() {
     return out;
   }
   for i in 0..sl.field_names.len() {
@@ -7313,7 +7313,7 @@ function int_leaves(e: ast.Expr, s: Scope): bool {
     return all_int_leaves(a.elements, s);
   }
   if let ast.ExprStructLit(sl) = e {
-    return !sl.has_base && all_int_leaves(sl.field_values, s);
+    return sl.base.is_none() && all_int_leaves(sl.field_values, s);
   }
   if let ast.ExprCall(c) = e {
     if variant_shaped_callee(c.callee) {
@@ -7435,8 +7435,8 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
           return vb_local_result_type(lm.body, vlocal, dest, s);
         }
         // A computed scrutinee adds a temporary before the inner value expression.
-        if lm.params.len() == 0 && (lm.origin == ast.ORIGIN_BLOCK
-          || lm.origin == ast.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_IF_EXPR) {
+        if lm.params.len() == 0 && (lm.origin == ast.BlockLambda
+          || lm.origin == ast.MatchLambda || lm.origin == ast.IfLambda) {
           return value_block_tail_type(lm.body, dest, s);
         }
       },
@@ -9178,7 +9178,7 @@ function value_if_results(e: ast.Expr): ast.Expr[] {
   let none: ast.Expr[] = [];
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lam) = c.callee {
-      if c.args.len() != 0 || lam.origin != ast.ORIGIN_IF_EXPR && lam.origin != ast.ORIGIN_MATCH_EXPR {
+      if c.args.len() != 0 || lam.origin != ast.IfLambda && lam.origin != ast.MatchLambda {
         return none;
       }
       let out: ast.Expr[] = [];
@@ -9707,7 +9707,7 @@ function unbound_struct_lit(e: ast.Expr, s: Scope): bool {
 // struct_lit_binds_nothing is true for a literal of a generic struct whose
 // fields leave a type parameter unbound, such as `B { v: [] }`.
 function struct_lit_binds_nothing(sl: ast.ExprStructLit, s: Scope): bool {
-  if sl.has_base {
+  if sl.base.is_some() {
     return false;
   }
   let Some(ssig) = s.literal_struct(sl) else {
@@ -9724,7 +9724,7 @@ function struct_lit_binds_nothing(sl: ast.ExprStructLit, s: Scope): bool {
 }
 
 function lit_uninferable_param(sl: ast.ExprStructLit, ssig: StructSig, args: typeinfo.Type[], s: Scope): string {
-  if sl.has_base {
+  if sl.base.is_some() {
     return "";
   }
   let i = 0;
@@ -10676,8 +10676,8 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Sc
   if ssig.type_params.len() == 0 {
     return t_struct(sl.type_name);
   }
-  if sl.has_base {
-    let bt = check_expr(sl.base, s);
+  if let Some(base) = sl.base {
+    let bt = check_expr(base, s);
     if type_too_large(too_large_part(bt)) {
       return too_large_part(bt);
     }
@@ -10747,7 +10747,7 @@ function variant_lit_sig(sl: ast.ExprStructLit, s: Scope): Option[StructSig] {
 // A literal of a named-field variant is checked as its constructor call, with
 // the payloads in declared order. It still evaluates them in written order.
 function variant_lit_call(sl: ast.ExprStructLit, sig: StructSig): Option[ast.ExprCall] {
-  if sl.has_base || sig.variant_field_names.len() == 0 || sl.field_names.len() != sig.field_names.len() {
+  if sl.base.is_some() || sig.variant_field_names.len() == 0 || sl.field_names.len() != sig.field_names.len() {
     return None;
   }
   let args: ast.Expr[] = [];
@@ -10786,7 +10786,7 @@ function variant_lit_diags(sl: ast.ExprStructLit, sig: StructSig, dest: typeinfo
       how = shown + "(...)";
     }
     out = out.append(dg_at("E043", "variant " + shown + " has no named fields: build it as " + how, sl.line, sl.col));
-  } else if sl.has_base {
+  } else if sl.base.is_some() {
     out = out.append(dg_at("E043", "a " + shown + " literal cannot take a base: write each field", sl.line, sl.col));
   } else {
     let seen: string[] = [];
@@ -11251,7 +11251,7 @@ const INFERRED_RESULT: string = "inferred lambda result";
 
 function lambda_ret_type(lm: ast.ExprLambda, s: Scope): typeinfo.Type {
   if lm.ret_type.len() == 0 {
-    if lm.origin == ast.ORIGIN_USE && !is_unknown(s.ret_type) {
+    if lm.origin == ast.UseLambda && !is_unknown(s.ret_type) {
       return s.ret_type;
     }
     return t_unknown(INFERRED_RESULT);
@@ -12842,8 +12842,8 @@ function stmt_exprs(st: ast.Stmt): ast.Expr[] {
     ast.StmtMatch(m) => {
       out = out.append(m.scrutinee);
       for arm in m.arms {
-        if arm.has_guard {
-          out = out.append(arm.guard);
+        if let Some(guard) = arm.guard {
+          out = out.append(guard);
         }
       }
       return out;
@@ -13682,8 +13682,8 @@ function struct_view_parts(sl: ast.ExprStructLit, to: typeinfo.Type, s: Scope): 
       }
     }
   }
-  if sl.has_base {
-    out = out.append(ViewPart { value: sl.base, to: to });
+  if let Some(base) = sl.base {
+    out = out.append(ViewPart { value: base, to: to });
   }
   return out;
 }
@@ -14239,8 +14239,8 @@ function mc_structlit_consumes(sl: ast.ExprStructLit, name: string, tname: strin
       return (true, d);
     }
   }
-  if sl.has_base {
-    let (bc, bd) = mc_expr_consumes(sl.base, name, tname, report, structs, enums);
+  if let Some(base) = sl.base {
+    let (bc, bd) = mc_expr_consumes(base, name, tname, report, structs, enums);
     if bc {
       return (true, bd);
     }
@@ -14433,8 +14433,8 @@ function mc_try_walk(e: ast.Expr, name: string, live: bool, enums: ast.EnumDecl[
   }
   if let ast.ExprStructLit(sl) = e {
     let fields = sl.field_values;
-    if sl.has_base {
-      fields = fields.append(sl.base);
+    if let Some(base) = sl.base {
+      fields = fields.append(base);
     }
     return mc_try_seq(fields, name, live, enums);
   }
@@ -14545,8 +14545,8 @@ function mc_fresh_diags(e: ast.Expr, cur: Scope, structs: ast.StructDecl[], enum
   }
   if let ast.ExprStructLit(sl) = e {
     let out: util.Diag[] = [];
-    if sl.has_base {
-      out = util.append_diags(out, mc_fresh_diags(sl.base, cur, structs, enums));
+    if let Some(base) = sl.base {
+      out = util.append_diags(out, mc_fresh_diags(base, cur, structs, enums));
     }
     return util.append_diags(out, mc_fresh_list(sl.field_values, cur, structs, enums));
   }
@@ -14720,8 +14720,8 @@ function mc_seq(stmts: ast.Stmt[], from: i32, name: string, tname: string, struc
 
 // The arms of an if-let are the arms of the source. The first arm of a
 // let-else holds the statements after it, and its other arm is the else.
-function mc_reads_arms(origin: string): bool {
-  return ordinary_match_origin(origin) || origin == "if_let" || origin == "let_else";
+function mc_reads_arms(origin: ast.MatchOrigin): bool {
+  return ordinary_match_origin(origin) || origin == ast.IfLetMatch || origin == ast.LetElseMatch;
 }
 
 // `tname` is the type of the binding: a marked type, or a type that holds one.
@@ -15060,14 +15060,14 @@ function lambda_body_diags(lm: ast.ExprLambda, lsc: Scope, rt: typeinfo.Type, un
   if lm.ret_type.len() > 0 && is_void(rt) {
     return void_ret_diags(lm.body, lsc, unions);
   }
-  if lm.ret_type.len() > 0 || lm.origin == ast.ORIGIN_USE && !is_unknown(rt) {
+  if lm.ret_type.len() > 0 || lm.origin == ast.UseLambda && !is_unknown(rt) {
     let out = ret_diags(lm.body, lsc, rt, unions);
     if lm.ret_type.len() > 0 && parser.is_written_lambda_origin(lm.origin) && !block_exits(lm.body, lsc) {
       out = out.append(lambda_missing_return(lm, self_name, lm.ret_type));
     }
     return out;
   }
-  if lm.origin == ast.ORIGIN_NESTED_FN {
+  if lm.origin == ast.NestedFnLambda {
     return [missing_return_type(self_name, lm.line, lm.col)];
   }
   let out = lambda_exit_diags(lm, lsc);
@@ -15163,8 +15163,8 @@ function lret_expr(e: ast.Expr, cur: Scope, unions: UnionSig[], self_name: strin
       for field_value in sl.field_values {
         out = util.append_diags(out, lret_expr(field_value, cur, unions, ""));
       }
-      if sl.has_base {
-        out = util.append_diags(out, lret_expr(sl.base, cur, unions, ""));
+      if let Some(base) = sl.base {
+        out = util.append_diags(out, lret_expr(base, cur, unions, ""));
       }
     },
     _ => {}
@@ -15865,7 +15865,7 @@ function unsafe_stmts(stmts: ast.Stmt[], s: Scope, inside: bool): util.Diag[] {
       },
       ast.StmtIf(f) => {
         out = util.append_diags(out, unsafe_expr(f.cond, cur, inside));
-        out = util.append_diags(out, unsafe_stmts(f.then_body, cur, inside || f.origin == "unsafe"));
+        out = util.append_diags(out, unsafe_stmts(f.then_body, cur, inside || f.origin == ast.UnsafeIf));
         out = util.append_diags(out, unsafe_stmts(f.else_body, cur, inside));
       },
       ast.StmtWhile(w) => {
@@ -15881,8 +15881,8 @@ function unsafe_stmts(stmts: ast.Stmt[], s: Scope, inside: bool): util.Diag[] {
         let whole = check_expr(m.scrutinee, cur);
         for arm in m.arms {
           let asc = annotate_arm_scope(arm, cur, whole);
-          if arm.has_guard {
-            out = util.append_diags(out, unsafe_expr(arm.guard, asc, inside));
+          if let Some(guard) = arm.guard {
+            out = util.append_diags(out, unsafe_expr(guard, asc, inside));
           }
           out = util.append_diags(out, unsafe_stmts(arm.body, asc, inside));
         }
@@ -15991,8 +15991,8 @@ function unsettled_value_block(c: ast.ExprCall, path: i32[], at: i32, lits: util
     return false;
   }
   if let ast.ExprLambda(lm) = c.callee {
-    let branches = lm.body.len() == 1 && (lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR);
-    if lm.params.len() > 0 || !branches && lm.origin != ast.ORIGIN_BLOCK {
+    let branches = lm.body.len() == 1 && (lm.origin == ast.IfLambda || lm.origin == ast.MatchLambda);
+    if lm.params.len() > 0 || !branches && lm.origin != ast.BlockLambda {
       return false;
     }
     return unsettled_arms(lm.body, path, at, lits) > 0;
@@ -16731,7 +16731,7 @@ function struct_lit_float_clash(sl: ast.ExprStructLit, from: typeinfo.Type, to: 
   let Some(sig) = s.literal_struct(sl) else {
     return none;
   };
-  if sl.written.len() > 0 || sl.has_base || fs.name != ts.name || fs.args.len() != ts.args.len() || sig.type_params.len() != ts.args.len() {
+  if sl.written.len() > 0 || sl.base.is_some() || fs.name != ts.name || fs.args.len() != ts.args.len() || sig.type_params.len() != ts.args.len() {
     return none;
   }
   let out: util.Diag[] = [];
@@ -16825,7 +16825,7 @@ function struct_lit_at_dest(e: ast.Expr, t: typeinfo.Type, dest: typeinfo.Type):
   let ast.ExprStructLit(sl) = mx_arm_literal(e) else {
     return false;
   };
-  if sl.written.len() > 0 || sl.has_base || type_contains_unknown(dest) {
+  if sl.written.len() > 0 || sl.base.is_some() || type_contains_unknown(dest) {
     return false;
   }
   if let typeinfo.TypeStruct(ts) = t {
@@ -16893,15 +16893,15 @@ function mx_named_fold_diags(f: MxFold, line: i32, col: i32, kind: string): util
   return [];
 }
 
-function mx_if_diags(f: ast.StmtIf, types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSig[], enums: ast.EnumDecl[], origin: string, origin_line: i32, origin_col: i32): util.Diag[] {
-  let fold = mx_fold_arms(types, exprs, unions, enums, origin == ast.ORIGIN_IF_EXPR, origin == ast.ORIGIN_MATCH_EXPR);
+function mx_if_diags(f: ast.StmtIf, types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSig[], enums: ast.EnumDecl[], origin: ast.LambdaOrigin, origin_line: i32, origin_col: i32): util.Diag[] {
+  let fold = mx_fold_arms(types, exprs, unions, enums, origin == ast.IfLambda, origin == ast.MatchLambda);
   let kind = "if-expression branches differ: ";
-  if origin == ast.ORIGIN_MATCH_EXPR {
+  if origin == ast.MatchLambda {
     kind = "match arms have incompatible types: ";
   }
   let line = expr_line(f.cond);
   let col = expr_col(f.cond);
-  if origin == ast.ORIGIN_IF_EXPR {
+  if origin == ast.IfLambda {
     line = origin_line;
     col = origin_col;
   }
@@ -17010,7 +17010,7 @@ function unsettled_array_part(e: ast.Expr, path: i32[], at: i32, lits: util.Name
 function value_block_body(e: ast.Expr): (ast.Stmt[], bool) {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
-      if c.args.len() == 0 && lm.params.len() == 0 && lm.origin == ast.ORIGIN_BLOCK {
+      if c.args.len() == 0 && lm.params.len() == 0 && lm.origin == ast.BlockLambda {
         return (lm.body, true);
       }
     }
@@ -17095,7 +17095,7 @@ function nested_branch_value(e: ast.Expr): Option[ast.ExprLambda] {
   let ast.ExprLambda(lm) = c.callee else {
     return None;
   };
-  if c.args.len() > 0 || lm.params.len() > 0 || lm.body.len() != 1 || lm.origin != ast.ORIGIN_IF_EXPR && lm.origin != ast.ORIGIN_MATCH_EXPR {
+  if c.args.len() > 0 || lm.params.len() > 0 || lm.body.len() != 1 || lm.origin != ast.IfLambda && lm.origin != ast.MatchLambda {
     return None;
   }
   if let ast.StmtIf(_) = lm.body[0] {
@@ -17216,7 +17216,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
         let fts = values.types;
         let settled = mx_arm_types(fts, arms, want, values.scopes);
         out = util.append_diags(out, mx_sibling_ranges(fts, settled, arms, want, values.scopes));
-        if lm.origin == ast.ORIGIN_IF_EXPR && f.sugar.lits.len() == 0 {
+        if lm.origin == ast.IfLambda && f.sugar.lits.len() == 0 {
           out = util.append_diags(out, mx_if_chain_fold(f, settled, arms, 0, c.line, c.col, false, unions, enums).diags);
         } else {
           out = util.append_diags(out, mx_if_diags(f, settled, arms, unions, enums, lm.origin, c.line, c.col));
@@ -17271,7 +17271,7 @@ function mx_branch_fold(body: ast.Stmt[], types: typeinfo.Type[], exprs: ast.Exp
   if let ast.StmtReturn(r) = tail {
     if let Some(inner) = nested_branch_value(r.value) {
       if let ast.StmtIf(g) = inner.body[0] {
-        if inner.origin == ast.ORIGIN_IF_EXPR && g.sugar.lits.len() == 0 {
+        if inner.origin == ast.IfLambda && g.sugar.lits.len() == 0 {
           return MxChain { ...mx_if_chain_fold(g, types, exprs, at, line, col, true, unions, enums), diags: none };
         }
       }
@@ -17429,7 +17429,7 @@ function vb_arm_position(body: ast.Stmt[], line: i32, col: i32, at_line: i32, at
       return arm_position(m.arms, line, col);
     }
     if let ast.StmtIf(f) = body[i] {
-      if f.sugar.origin == "if_let" {
+      if f.sugar.origin == ast.IfLetMatch {
         return (at_line, at_col);
       }
       for a in f.sugar.tup {
@@ -17491,8 +17491,8 @@ function mx_expr_at(e: ast.Expr, want: typeinfo.Type, s: Scope, unions: UnionSig
       for vi in 0..sl.field_values.len() {
         out = util.append_diags(out, mx_expr_at(sl.field_values[vi], mx_field_want(sl, vi, want, s), s, unions, enums));
       }
-      if sl.has_base {
-        out = util.append_diags(out, mx_expr(sl.base, s, unions, enums));
+      if let Some(base) = sl.base {
+        out = util.append_diags(out, mx_expr(base, s, unions, enums));
       }
     },
     ast.ExprUnknown(u) => {
@@ -17764,8 +17764,8 @@ function slit_literal_diags(sl: ast.ExprStructLit, s: Scope): util.Diag[] {
       out = out.append(dg_at("E043", "cannot find struct \"" + util.demangle(sl.type_name) + "\" in this scope", sl.line, sl.col));
     }
   }
-  if sl.has_base {
-    out = util.append_diags(out, slit_diags(sl.base, s));
+  if let Some(base) = sl.base {
+    out = util.append_diags(out, slit_diags(base, s));
   } else {
     if let Some(ssig) = find_struct_sig(s.structs, sl.type_name) {
       for field_name in ssig.field_names {
@@ -17819,8 +17819,8 @@ function stmts_slit_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
       ast.StmtMatch(m) => {
         out = util.append_diags(out, slit_diags(m.scrutinee, s));
         for arm in m.arms {
-          if arm.has_guard {
-            out = util.append_diags(out, slit_diags(arm.guard, s));
+          if let Some(guard) = arm.guard {
+            out = util.append_diags(out, slit_diags(guard, s));
           }
           out = util.append_diags(out, stmts_slit_diags(arm.body, s));
         }
@@ -17931,7 +17931,7 @@ function if_leaves(f: ast.StmtIf, jumps: bool, bound: bool, noret: util.NameInde
 }
 
 function sugar_leaves(sugar: ast.MatchSugar, bodies: ast.Stmt[][], jumps: bool, bound: bool, noret: util.NameIndex): bool {
-  if sugar.origin == "let_else" {
+  if sugar.origin == ast.LetElseMatch {
     return block_leaves(bodies[0], jumps, bound, noret);
   }
   for body in bodies {
@@ -17946,7 +17946,7 @@ function match_leaves(m: ast.StmtMatch, jumps: bool, bound: bool, noret: util.Na
   if m.arms.len() == 0 {
     return false;
   }
-  if m.origin == "let_else" {
+  if m.origin == ast.LetElseMatch {
     return block_leaves(m.arms[0].body, jumps, bound || pattern_binds_exit(m.arms[0].pattern), noret);
   }
   for arm in m.arms {
@@ -17975,21 +17975,17 @@ function pattern_binds_exit(p: ast.Pattern): bool {
 function sugar_binders(sugar: ast.MatchSugar): string[] {
   let out: string[] = [];
   for arm in sugar.tup {
-    for b in arm.binds {
-      out = out.append(b);
-    }
-    out = out.append(arm.at_binding);
-    for p in arm.elem_pats {
-      out = astwalk.pattern_binders(p, out);
-    }
+    out = astwalk.elem_binders(arm.elems, out.append(arm.at_binding));
   }
   for arm in sugar.strct {
     for b in arm.binds {
       out = out.append(b);
     }
     out = out.append(arm.at_binding);
-    for p in arm.field_pats {
-      out = astwalk.pattern_binders(p, out);
+    for test in arm.tests {
+      if let ast.PatternTest(p) = test {
+        out = astwalk.pattern_binders(p, out);
+      }
     }
   }
   for arm in sugar.lits {
@@ -18033,7 +18029,7 @@ function loop_can_break(stmts: ast.Stmt[], label: string, nested: bool): bool {
           return true;
         }
         for arm in m.arms {
-          if arm.has_guard && expr_can_break(arm.guard, label, nested) || loop_can_break(arm.body, label, nested) {
+          if arm.guard.is_some_and((e: ast.Expr): bool => expr_can_break(e, label, nested)) || loop_can_break(arm.body, label, nested) {
             return true;
           }
         }
@@ -18534,15 +18530,18 @@ function struct_binder_diags(a: ast.StructArm, t: typeinfo.Type, s: Scope): util
     return out;
   };
   for j in 0..a.fields.len() {
-    if j < a.field_kinds.len() && j < a.binds.len() && a.field_kinds[j] == 0 {
-      if let typeinfo.TypeUnion(u) = struct_field_type(st, a.fields[j], s) {
-        if binder_names_variant(a.binds[j], u.name, s) {
-          out = out.append(payloadless_binder_diag(a.binds[j], u.name, "a struct field", a.line, a.col));
+    match a.tests[j] {
+      ast.NoTest => {
+        if let typeinfo.TypeUnion(u) = struct_field_type(st, a.fields[j], s) {
+          if binder_names_variant(a.binds[j], u.name, s) {
+            out = out.append(payloadless_binder_diag(a.binds[j], u.name, "a struct field", a.line, a.col));
+          }
         }
-      }
-    }
-    if j < a.field_kinds.len() && j < a.field_pats.len() && a.field_kinds[j] == 3 {
-      out = util.append_diags(out, nested_binder_diags(a.field_pats[j], struct_field_type(st, a.fields[j], s), s, a.line, a.col));
+      },
+      ast.PatternTest(pat) => {
+        out = util.append_diags(out, nested_binder_diags(pat, struct_field_type(st, a.fields[j], s), s, a.line, a.col));
+      },
+      ast.LiteralTest(_) => {},
     }
   }
   return out;
@@ -18583,12 +18582,12 @@ function nested_binder_diags(p: ast.Pattern, t: typeinfo.Type, s: Scope, line: i
   let ast.PatVariant(pv) = p else {
     return out;
   };
-  if pv.type_name.len() == 0 && pv.tup_kinds.len() > 0 {
-    return tuple_binder_diags(pv.tup_kinds, pv.tup_binds, pv.tup_pats, s, t, line, col);
+  if pv.type_name.len() == 0 && pv.elems.len() > 0 {
+    return tuple_binder_diags(pv.elems, s, t, line, col);
   }
   // A variant with a tuple payload, as in `Ok((a, b))`, holds the elements of the tuple.
-  if pv.tup_kinds.len() > 0 {
-    return tuple_binder_diags(pv.tup_kinds, pv.tup_binds, pv.tup_pats, s, variant_pattern_payload_type(s, pv.type_name, t, 0), line, col);
+  if pv.elems.len() > 0 {
+    return tuple_binder_diags(pv.elems, s, variant_pattern_payload_type(s, pv.type_name, t, 0), line, col);
   }
   if let typeinfo.TypeStruct(st) = t {
     if ast.is_record_pattern(pv) && pv.type_name == st.name {
@@ -18604,22 +18603,28 @@ function nested_binder_diags(p: ast.Pattern, t: typeinfo.Type, s: Scope, line: i
   return out;
 }
 
-function tuple_binder_diags(kinds: i32[], binds: string[], pats: ast.Pattern[], s: Scope, whole: typeinfo.Type, line: i32, col: i32): util.Diag[] {
+function tuple_binder_diags(elems: ast.PatElem[], s: Scope, whole: typeinfo.Type, line: i32, col: i32): util.Diag[] {
   let out: util.Diag[] = [];
   let typeinfo.TypeTuple(tt) = whole else {
     return out;
   };
   let i = 0;
-  while i < kinds.len() && i < binds.len() && i < tt.elements.len() {
-    let nm = binds[i];
-    if let typeinfo.TypeUnion(u) = tt.elements[i] {
-      if kinds[i] == 0 && binder_names_variant(nm, u.name, s) {
-        out = out.append(payloadless_binder_diag(nm, u.name, "a tuple element", line, col));
-      }
-    }
-    // A nested tuple is kind 4, and a variant pattern is kind 3.
-    if (kinds[i] == 4 || kinds[i] == 3) && i < pats.len() {
-      out = util.append_diags(out, nested_binder_diags(pats[i], tt.elements[i], s, line, col));
+  while i < elems.len() && i < tt.elements.len() {
+    match elems[i] {
+      ast.NameElem(nm) => {
+        if let typeinfo.TypeUnion(u) = tt.elements[i] {
+          if binder_names_variant(nm, u.name, s) {
+            out = out.append(payloadless_binder_diag(nm, u.name, "a tuple element", line, col));
+          }
+        }
+      },
+      ast.PatternElem(pat) => {
+        out = util.append_diags(out, nested_binder_diags(pat, tt.elements[i], s, line, col));
+      },
+      ast.TupleElem(inner) => {
+        out = util.append_diags(out, tuple_binder_diags(inner, s, tt.elements[i], line, col));
+      },
+      ast.DiscardElem | ast.LiteralElem(_) => {},
     }
     i += 1;
   }
@@ -18641,7 +18646,7 @@ function match_stmt_own_lambdas(st: ast.Stmt, structs: StructTable, unions: Unio
 }
 
 function sugar_unreachable_diags(sg: ast.MatchSugar, t: typeinfo.Type, s: Scope): util.Diag[] {
-  if sg.origin != "" {
+  if sg.origin != ast.WrittenMatch {
     return [];
   }
   let out = util.append_diags(tuple_unreachable_diags(sg.tup), struct_unreachable_diags(sg.strct, s));
@@ -18664,7 +18669,7 @@ function variant_unreachable_diags(arms: ast.MatchArm[], t: typeinfo.Type, s: Sc
       match arm.pattern {
         ast.PatLiteral(_) => {},
         ast.PatWildcard => {
-          if !arm.has_guard {
+          if arm.guard.is_none() {
             all = true;
           }
         },
@@ -18672,7 +18677,7 @@ function variant_unreachable_diags(arms: ast.MatchArm[], t: typeinfo.Type, s: Sc
           let p = typed_pattern_cover(arm.pattern, t, s);
           if util.has_str(covered, p.ctor) {
             out = out.append(dg_at("E028", "variant \"" + shown_variant_in(s.structs, pv.type_name) + "\" already covered earlier in this match", arm.line, arm.col));
-          } else if !arm.has_guard && cover_binders_only(p.args) {
+          } else if arm.guard.is_none() && cover_binders_only(p.args) {
             covered = covered.append(p.ctor);
           }
         }
@@ -18700,7 +18705,7 @@ function scalar_unreachable_diags(arms: ast.MatchArm[], t: typeinfo.Type, s: Sco
     let arm = arms[i];
     if let ast.PatVariant(pv) = arm.pattern {
       let name = scalar_binding_name(pv, t, s);
-      if name.len() > 0 && !arm.has_guard && i < arms.len() - 1 {
+      if name.len() > 0 && arm.guard.is_none() && i < arms.len() - 1 {
         out = out.append(dg_at("E026", "binding arm `" + name + "` matches every value and must be last in the match", arm.line, arm.col));
       }
       if !pv.scalar_binding {
@@ -18718,7 +18723,7 @@ function tuple_unreachable_diags(arms: ast.TupArm[]): util.Diag[] {
     if covered {
       out = out.append(dg_at("E026", "arm is unreachable — a preceding arm matches every value", a.line, a.col));
     }
-    if !a.has_guard && (a.is_wild || tuple_binders_only(a.elem_kinds, a.elem_pats)) {
+    if a.guard.is_none() && (a.is_wild || parser.tuple_elems_irrefutable(a.elems)) {
       covered = true;
     }
   }
@@ -18732,22 +18737,21 @@ function struct_unreachable_diags(arms: ast.StructArm[], s: Scope): util.Diag[] 
     if covered {
       out = out.append(dg_at("E026", "arm is unreachable — a preceding arm matches every value", a.line, a.col));
     }
-    if !a.has_guard && (a.is_wild || struct_arm_binds_only(a, s)) {
+    if a.guard.is_none() && (a.is_wild || struct_arm_binds_only(a, s)) {
       covered = true;
     }
   }
   return out;
 }
 
-// A sub-pattern is kind 3.
 function struct_arm_binds_only(a: ast.StructArm, s: Scope): bool {
-  for i in 0..a.field_kinds.len() {
-    let kind = a.field_kinds[i];
-    if kind == 3 && i < a.field_pats.len() {
-      if !sub_pattern_binds_only(a.field_pats[i], s) {
-        return false;
-      }
-    } else if kind != 0 && kind != 1 {
+  for test in a.tests {
+    let binds = match test {
+      ast.NoTest => true,
+      ast.LiteralTest(_) => false,
+      ast.PatternTest(pat) => sub_pattern_binds_only(pat, s),
+    };
+    if !binds {
       return false;
     }
   }
@@ -18761,9 +18765,9 @@ function sub_pattern_binds_only(pat: ast.Pattern, s: Scope): bool {
     return false;
   };
   if p.type_name.len() == 0 {
-    return p.tup_kinds.len() > 0 && tuple_binders_only(p.tup_kinds, p.tup_pats);
+    return p.elems.len() > 0 && parser.tuple_elems_irrefutable(p.elems);
   }
-  if !ast.is_record_pattern(p) || p.has_lit_cond {
+  if !ast.is_record_pattern(p) || p.lit_cond.is_some() {
     return false;
   }
   let Some(sig) = s.lookup_struct(p.type_name) else {
@@ -18774,23 +18778,6 @@ function sub_pattern_binds_only(pat: ast.Pattern, s: Scope): bool {
   }
   for sub in p.nested {
     if parser.pattern_needs_probe(sub) && !sub_pattern_binds_only(sub, s) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function tuple_binders_only(kinds: i32[], pats: ast.Pattern[]): bool {
-  for i in 0..kinds.len() {
-    if kinds[i] == 4 && i < pats.len() {
-      if let ast.PatVariant(p) = pats[i] {
-        if !tuple_binders_only(p.tup_kinds, p.tup_pats) {
-          return false;
-        }
-      } else {
-        return false;
-      }
-    } else if kinds[i] != 0 && kinds[i] != 1 {
       return false;
     }
   }
@@ -18856,16 +18843,27 @@ function plain_binders(p: ast.Pattern, own acc: string[]): string[] {
         acc = acc.append(eb);
       }
     }
-    for tb in pv.tup_binds {
-      if tb.len() > 0 {
-        acc = acc.append(tb);
-      }
-    }
     for sub in pv.nested {
       acc = plain_binders(sub, acc);
     }
-    for tp in pv.tup_pats {
-      acc = plain_binders(tp, acc);
+    acc = plain_elem_binders(pv.elems, acc);
+  }
+  return acc;
+}
+
+function plain_elem_binders(elems: ast.PatElem[], acc: string[]): string[] {
+  for elem in elems {
+    match elem {
+      ast.NameElem(name) => {
+        acc = acc.append(name);
+      },
+      ast.PatternElem(pat) => {
+        acc = plain_binders(pat, acc);
+      },
+      ast.TupleElem(inner) => {
+        acc = plain_elem_binders(inner, acc);
+      },
+      ast.DiscardElem | ast.LiteralElem(_) => {},
     }
   }
   return acc;
@@ -18874,16 +18872,14 @@ function plain_binders(p: ast.Pattern, own acc: string[]): string[] {
 function sugar_const_binder_diags(sg: ast.MatchSugar, consts: string[]): util.Diag[] {
   let out: util.Diag[] = [];
   for a in sg.tup {
-    let names = a.binds;
-    for pat in a.elem_pats {
-      names = plain_binders(pat, names);
-    }
-    out = util.append_diags(out, const_shaped_binder_diags(names, consts, a.line, a.col));
+    out = util.append_diags(out, const_shaped_binder_diags(plain_elem_binders(a.elems, []), consts, a.line, a.col));
   }
   for a in sg.strct {
     let names = a.binds;
-    for pat in a.field_pats {
-      names = plain_binders(pat, names);
+    for test in a.tests {
+      if let ast.PatternTest(pat) = test {
+        names = plain_binders(pat, names);
+      }
     }
     out = util.append_diags(out, const_shaped_binder_diags(names, consts, a.line, a.col));
   }
@@ -18905,7 +18901,7 @@ function match_diags(stmts: ast.Stmt[], structs: StructTable, unions: UnionTable
           match m.arms[a].pattern {
             ast.PatLiteral(_) => {},
             ast.PatWildcard => {
-              if a < m.arms.len() - 1 && !m.arms[a].has_guard {
+              if a < m.arms.len() - 1 && m.arms[a].guard.is_none() {
                 out = out.append(dg_at("E026", "wildcard `_` arm must be last in the match", m.arms[a].line, m.arms[a].col));
               }
             },
@@ -18915,7 +18911,7 @@ function match_diags(stmts: ast.Stmt[], structs: StructTable, unions: UnionTable
                 let variant_name = is_variant_pattern(pv, structs);
                 if variant_name && seen.has(pv.type_name) {
                   out = out.append(dg_at("E028", "variant \"" + shown_variant_in(structs, pv.type_name) + "\" already covered earlier in this match", m.arms[a].line, m.arms[a].col));
-                } else if variant_name && !m.arms[a].has_guard {
+                } else if variant_name && m.arms[a].guard.is_none() {
                   seen = util.grown(seen, pv.type_name);
                 }
                 if ast.is_record_pattern(pv) {
@@ -20382,7 +20378,7 @@ function struct_lit_settles(e: ast.Expr, want: typeinfo.TypeStruct, s: Scope): b
     return false;
   }
   if let ast.ExprStructLit(sl) = e {
-    if sl.has_base || sl.type_name != want.name || sl.written.len() > 0 {
+    if sl.base.is_some() || sl.type_name != want.name || sl.written.len() > 0 {
       return false;
     }
     return struct_type_params(s, sl.type_name).len() == want.args.len();
@@ -22859,7 +22855,7 @@ function holds_typed_part(e: ast.Expr, s: Scope): bool {
     return a.elements.any((p: ast.Expr): bool => holds_typed_part(p, s));
   }
   if let ast.ExprStructLit(sl) = e {
-    return sl.has_base || sl.field_values.any((p: ast.Expr): bool => holds_typed_part(p, s));
+    return sl.base.is_some() || sl.field_values.any((p: ast.Expr): bool => holds_typed_part(p, s));
   }
   if let ast.ExprCall(c) = e {
     if lit_variant_ctor(c, s) {
@@ -23210,7 +23206,7 @@ function struct_arg_expr(e: ast.Expr, i: i32, s: Scope): ast.Expr {
   let Some(sig) = s.literal_struct(sl) else {
     return none;
   };
-  if sl.has_base || i >= sig.type_params.len() {
+  if sl.base.is_some() || i >= sig.type_params.len() {
     return none;
   }
   let es = struct_param_exprs(sig, sig.type_params[i], [e], s);
@@ -23561,7 +23557,7 @@ function struct_lit_parts_take(sl: ast.ExprStructLit, from: typeinfo.Type, to: t
   let Some(sig) = s.literal_struct(sl) else {
     return false;
   };
-  if sl.has_base || sl.written.len() > 0 || fs.name != ts.name || fs.args.len() != sig.type_params.len() || ts.args.len() != fs.args.len() {
+  if sl.base.is_some() || sl.written.len() > 0 || fs.name != ts.name || fs.args.len() != sig.type_params.len() || ts.args.len() != fs.args.len() {
     return false;
   }
   for i in 0..sl.field_names.len() {
@@ -23943,10 +23939,10 @@ function call_diags_struct_lit(sl: ast.ExprStructLit, dest: typeinfo.Type, dest_
         args = written_struct_args(sl, fsig, s);
       }
     }
-    if sl.has_base && fsig.type_params.len() > 0 {
-      let bt = check_expr(sl.base, s);
+    if let Some(base) = sl.base {
+      let bt = check_expr(base, s);
       if let typeinfo.TypeStruct(bst) = bt {
-        if bst.args.len() == fsig.type_params.len() && (dest_args.len() == 0 || !type_contains_unknown(bt)) {
+        if fsig.type_params.len() > 0 && bst.args.len() == fsig.type_params.len() && (dest_args.len() == 0 || !type_contains_unknown(bt)) {
           args = bst.args;
         }
       }
@@ -23975,15 +23971,15 @@ function call_diags_struct_lit(sl: ast.ExprStructLit, dest: typeinfo.Type, dest_
     }
     out = util.append_diags(out, dest_call_diags(sl.field_values[vi], fdest, s));
   }
-  if sl.has_base {
+  if let Some(base) = sl.base {
     let bdest = t_unknown("no destination");
     if dest_args.len() > 0 {
       bdest = t_struct_g(sl.type_name, dest_args);
     }
-    out = util.append_diags(out, dest_call_diags(sl.base, bdest, s));
-    let bt = check_expr(sl.base, s);
+    out = util.append_diags(out, dest_call_diags(base, bdest, s));
+    let bt = check_expr(base, s);
     if !is_unknown(bt) && !type_eq(member_type(bt), t_struct(sl.type_name)) {
-      out = out.append(dg_at("E003", "struct-update base must be " + sl.type_name + ", got " + type_label(bt), expr_line(sl.base), expr_col(sl.base)));
+      out = out.append(dg_at("E003", "struct-update base must be " + sl.type_name + ", got " + type_label(bt), expr_line(base), expr_col(base)));
     }
   }
   let seen_fields: string[] = [];
@@ -24842,7 +24838,7 @@ function lit_read_root(e: ast.Expr): bool {
     return true;
   }
   if let ast.ExprStructLit(sl) = e {
-    return !sl.has_base && sl.written.len() == 0;
+    return sl.base.is_none() && sl.written.len() == 0;
   }
   if let ast.ExprIndex(ix) = e {
     return lit_read_root(ix.array);
@@ -25888,15 +25884,15 @@ function sugar_shape_diags(sg: ast.MatchSugar, t: typeinfo.Type, s: Scope): util
   for arm in sg.arms {
     out = util.append_diags(out, cover_shape_diags(typed_pattern_cover(arm.pattern, t, s), t, s, arm.line, arm.col));
     if let ast.PatVariant(pv) = arm.pattern {
-      if pv.type_name.len() > 0 && pv.tup_kinds.len() > 0 {
+      if pv.type_name.len() > 0 && pv.elems.len() > 0 {
         out = util.append_diags(out, nested_binder_diags(arm.pattern, t, s, arm.line, arm.col));
       }
     }
   }
   for arm in sg.tup {
     if !arm.is_wild {
-      out = util.append_diags(out, cover_shape_diags(typed_tuple_cover(arm.elem_kinds, arm.lits, arm.elem_pats, t, s), t, s, arm.line, arm.col));
-      out = util.append_diags(out, tuple_binder_diags(arm.elem_kinds, arm.binds, arm.elem_pats, s, t, arm.line, arm.col));
+      out = util.append_diags(out, cover_shape_diags(typed_tuple_cover(arm.elems, t, s), t, s, arm.line, arm.col));
+      out = util.append_diags(out, tuple_binder_diags(arm.elems, s, t, arm.line, arm.col));
     }
   }
   for arm in sg.strct {
@@ -25917,8 +25913,8 @@ function sugar_exhaustive_diags(sg: ast.MatchSugar, s: Scope): util.Diag[] {
   if let typeinfo.TypeTuple(tuple) = t {
     let arms: ast.TupArm[] = [];
     for arm in sg.tup {
-      if !arm.is_wild && arm.elem_kinds.len() != tuple.elements.len() {
-        out = out.append(dg_at("E035", "tuple pattern has " + util.i32_to_string(arm.elem_kinds.len()) + " elements, but scrutinee tuple has " + util.i32_to_string(tuple.elements.len()), arm.line, arm.col));
+      if !arm.is_wild && arm.elems.len() != tuple.elements.len() {
+        out = out.append(dg_at("E035", "tuple pattern has " + util.i32_to_string(arm.elems.len()) + " elements, but scrutinee tuple has " + util.i32_to_string(tuple.elements.len()), arm.line, arm.col));
       } else {
         arms = arms.append(arm);
       }
@@ -25927,7 +25923,7 @@ function sugar_exhaustive_diags(sg: ast.MatchSugar, s: Scope): util.Diag[] {
   }
   out = util.append_diags(out, sugar_shape_diags(valid, t, s));
   // An `if let` and a `let ... else` have the shape rules only.
-  if out.len() > 0 || sg.origin != "" {
+  if out.len() > 0 || sg.origin != ast.WrittenMatch {
     return out;
   }
   out = util.append_diags(out, sugar_unreachable_diags(valid, t, s));
@@ -25965,18 +25961,18 @@ function variant_cover_diags(rows: CoverPat[][], t: typeinfo.Type, sg: ast.Match
 
 function has_catch_all(sg: ast.MatchSugar): bool {
   for a in sg.tup {
-    if !a.has_guard && (a.is_wild || binds_only(a.elem_kinds)) {
+    if a.guard.is_none() && (a.is_wild || binds_only(a.elems)) {
       return true;
     }
   }
   for a in sg.strct {
-    if !a.has_guard && a.is_wild {
+    if a.guard.is_none() && a.is_wild {
       return true;
     }
   }
   for a in sg.arms {
     if let ast.PatWildcard = a.pattern {
-      if !a.has_guard {
+      if a.guard.is_none() {
         return true;
       }
     }
@@ -25984,9 +25980,13 @@ function has_catch_all(sg: ast.MatchSugar): bool {
   return false;
 }
 
-function binds_only(kinds: i32[]): bool {
-  for k in kinds {
-    if k != 0 && k != 1 {
+function binds_only(elems: ast.PatElem[]): bool {
+  for elem in elems {
+    let binds = match elem {
+      ast.NameElem(_) | ast.DiscardElem => true,
+      ast.LiteralElem(_) | ast.PatternElem(_) | ast.TupleElem(_) => false,
+    };
+    if !binds {
       return false;
     }
   }
@@ -25996,16 +25996,16 @@ function binds_only(kinds: i32[]): bool {
 function sugar_rows(sg: ast.MatchSugar, t: typeinfo.Type, s: Scope): CoverPat[][] {
   let rows: CoverPat[][] = [];
   for a in sg.tup {
-    if !a.has_guard {
+    if a.guard.is_none() {
       let p = cover_any();
       if !a.is_wild {
-        p = typed_tuple_cover(a.elem_kinds, a.lits, a.elem_pats, t, s);
+        p = typed_tuple_cover(a.elems, t, s);
       }
       rows = rows.append([p]);
     }
   }
   for a in sg.strct {
-    if !a.has_guard {
+    if a.guard.is_none() {
       let p = cover_any();
       if !a.is_wild {
         p = struct_cover(a, t, s);
@@ -26014,7 +26014,7 @@ function sugar_rows(sg: ast.MatchSugar, t: typeinfo.Type, s: Scope): CoverPat[][
     }
   }
   for a in sg.arms {
-    if !a.has_guard {
+    if a.guard.is_none() {
       rows = rows.append([typed_pattern_cover(a.pattern, t, s)]);
     }
   }
@@ -26031,41 +26031,38 @@ function literal_cover(e: ast.Expr): CoverPat {
   return cover_opaque();
 }
 
-function tuple_cover(kinds: i32[], lits: ast.Expr[], pats: ast.Pattern[]): CoverPat {
+function tuple_cover(elems: ast.PatElem[]): CoverPat {
   let args: CoverPat[] = [];
-  for k in 0..kinds.len() {
-    let a = cover_any();
-    if kinds[k] == 2 && k < lits.len() {
-      a = literal_cover(lits[k]);
-    } else if kinds[k] == 3 && k < pats.len() {
-      a = pattern_cover(pats[k]);
-    } else if kinds[k] == 4 && k < pats.len() {
-      if let ast.PatVariant(np) = pats[k] {
-        a = tuple_cover(np.tup_kinds, np.tup_lits, np.tup_pats);
-      }
-    }
-    args = args.append(a);
+  for elem in elems {
+    let cover = match elem {
+      ast.NameElem(_) | ast.DiscardElem => cover_any(),
+      ast.LiteralElem(lit) => literal_cover(lit),
+      ast.PatternElem(pat) => pattern_cover(pat),
+      ast.TupleElem(inner) => tuple_cover(inner),
+    };
+    args = args.append(cover);
   }
   return CoverPat { ctor: "()", opaque: false, args: args };
 }
 
 // The cover of a tuple pattern at the tuple type t. A struct pattern in an
 // element needs the element type to cover its fields.
-function typed_tuple_cover(kinds: i32[], lits: ast.Expr[], pats: ast.Pattern[], t: typeinfo.Type, s: Scope): CoverPat {
-  let base = tuple_cover(kinds, lits, pats);
-  let types = cover_arg_types(t, base.ctor, kinds.len(), s);
+function typed_tuple_cover(elems: ast.PatElem[], t: typeinfo.Type, s: Scope): CoverPat {
+  let base = tuple_cover(elems);
+  let types = cover_arg_types(t, base.ctor, elems.len(), s);
   let args = base.args;
-  for k in 0..kinds.len() {
-    if k >= types.len() || k >= pats.len() {
-      break;
+  let k = 0;
+  while k < elems.len() && k < types.len() {
+    match elems[k] {
+      ast.PatternElem(pat) => {
+        args = args.with(k, typed_pattern_cover(pat, types[k], s));
+      },
+      ast.TupleElem(inner) => {
+        args = args.with(k, typed_tuple_cover(inner, types[k], s));
+      },
+      ast.NameElem(_) | ast.DiscardElem | ast.LiteralElem(_) => {},
     }
-    if let ast.PatVariant(np) = pats[k] {
-      if kinds[k] == 3 {
-        args = args.with(k, typed_pattern_cover(pats[k], types[k], s));
-      } else if kinds[k] == 4 {
-        args = args.with(k, typed_tuple_cover(np.tup_kinds, np.tup_lits, np.tup_pats, types[k], s));
-      }
-    }
+    k += 1;
   }
   return CoverPat { ...base, args: args };
 }
@@ -26076,10 +26073,12 @@ function struct_cover(a: ast.StructArm, t: typeinfo.Type, s: Scope): CoverPat {
     for name in struct_field_names(s, st.name) {
       let p = cover_any();
       let j = util.index_of_str(a.fields, name);
-      if j >= 0 && j < a.field_kinds.len() && a.field_kinds[j] == 2 {
-        p = literal_cover(a.field_lits[j]);
-      } else if j >= 0 && j < a.field_kinds.len() && a.field_kinds[j] == 3 {
-        p = typed_pattern_cover(a.field_pats[j], struct_field_type(st, name, s), s);
+      if j >= 0 {
+        p = match a.tests[j] {
+          ast.NoTest => cover_any(),
+          ast.LiteralTest(lit) => literal_cover(lit),
+          ast.PatternTest(pat) => typed_pattern_cover(pat, struct_field_type(st, name, s), s),
+        };
       }
       args = args.append(p);
     }
@@ -26090,7 +26089,7 @@ function struct_cover(a: ast.StructArm, t: typeinfo.Type, s: Scope): CoverPat {
 function pattern_cover(p: ast.Pattern): CoverPat {
   match p {
     ast.PatLiteral(literal) => {
-      if literal.has_range {
+      if literal.range.is_some() {
         return CoverPat { ctor: "", opaque: true, args: [] };
       }
       return literal_cover(literal.lit);
@@ -26100,8 +26099,8 @@ function pattern_cover(p: ast.Pattern): CoverPat {
     },
     ast.PatVariant(pv) => {
       if pv.type_name.len() == 0 {
-        if pv.tup_kinds.len() > 0 {
-          return tuple_cover(pv.tup_kinds, pv.tup_lits, pv.tup_pats);
+        if pv.elems.len() > 0 {
+          return tuple_cover(pv.elems);
         }
         return cover_any();
       }
@@ -26123,9 +26122,9 @@ function pattern_cover(p: ast.Pattern): CoverPat {
         if i < pv.nested.len() && nested_tests(pv.nested[i]) {
           a = pattern_cover(pv.nested[i]);
         } else if named == "__tupslot" {
-          a = tuple_cover(pv.tup_kinds, pv.tup_lits, pv.tup_pats);
+          a = tuple_cover(pv.elems);
         } else if named.starts_with("__pl") {
-          a = slot_literal_cover(pv.lit_cond, named);
+          a = slot_cover(pv, named);
         }
         args = args.append(a);
         i += 1;
@@ -26176,7 +26175,7 @@ function record_pattern_cover(pv: ast.PatVariant, st: typeinfo.TypeStruct, s: Sc
     let p = cover_any();
     let i = util.index_of_str(pv.field_names, field);
     if i >= 0 {
-      p = slot_literal_cover(pv.lit_cond, ast.payload_binder(pv, i));
+      p = slot_cover(pv, ast.payload_binder(pv, i));
       if i < pv.nested.len() && nested_tests(pv.nested[i]) {
         p = typed_pattern_cover(pv.nested[i], struct_field_type(st, field, s), s);
       }
@@ -26189,7 +26188,7 @@ function record_pattern_cover(pv: ast.PatVariant, st: typeinfo.TypeStruct, s: Sc
 function nested_tests(p: ast.Pattern): bool {
   match p {
     ast.PatVariant(np) => {
-      return np.type_name.len() > 0 || np.tup_kinds.len() > 0;
+      return np.type_name.len() > 0 || np.elems.len() > 0;
     },
     ast.PatLiteral(_) => {
       return true;
@@ -26198,6 +26197,10 @@ function nested_tests(p: ast.Pattern): bool {
       return false;
     }
   }
+}
+
+function slot_cover(pv: ast.PatVariant, slot: string): CoverPat {
+  return pv.lit_cond.map_or(cover_any(), (e: ast.Expr): CoverPat => slot_literal_cover(e, slot));
 }
 
 function slot_literal_cover(cond: ast.Expr, slot: string): CoverPat {
@@ -26285,11 +26288,11 @@ function cover_arg_types(t: typeinfo.Type, ctor: string, arity: i32, s: Scope): 
 function literal_payload_rows(arms: ast.MatchArm[]): CoverPat[][] {
   let rows: CoverPat[][] = [];
   for a in arms {
-    if !a.has_guard || !slot_tests_only(a.guard) {
+    if !a.guard.is_some_and(slot_tests_only) {
       continue;
     }
     if let ast.PatVariant(pv) = a.pattern {
-      rows = rows.append([pattern_cover(ast.PatVariant(ast.PatVariant { ...pv, lit_cond: a.guard, has_lit_cond: true }))]);
+      rows = rows.append([pattern_cover(ast.PatVariant(ast.PatVariant { ...pv, lit_cond: a.guard }))]);
     }
   }
   return rows;
@@ -26418,8 +26421,8 @@ function tests_literal(m: ast.StmtMatch, scrut: typeinfo.Type): bool {
   return false;
 }
 
-function ordinary_match_origin(origin: string): bool {
-  return origin == "" || origin == ast.ORIGIN_PATTERN_PROBE;
+function ordinary_match_origin(origin: ast.MatchOrigin): bool {
+  return origin == ast.WrittenMatch || origin == ast.ProbeMatch;
 }
 
 function literal_bound_diags(value: ast.Expr, scrut: typeinfo.Type, scope: Scope, subject: string, line: i32, col: i32): util.Diag[] {
@@ -26458,8 +26461,8 @@ function pattern_part_test(b: ast.ExprBinary): bool {
 }
 
 function scalar_literal_diags(pattern: ast.PatLiteral, scrut: typeinfo.Type, scope: Scope, line: i32, col: i32): util.Diag[] {
-  if pattern.has_range {
-    return range_pattern_diags(pattern.lit, pattern.range_hi, scrut, scope, line, col);
+  if let Some(end) = pattern.range {
+    return range_pattern_diags(pattern.lit, end.hi, scrut, scope, line, col);
   }
   return literal_bound_diags(pattern.lit, scrut, scope, "literal pattern", line, col);
 }
@@ -26481,7 +26484,7 @@ function literal_comparison_diags(cond: ast.Expr, arm: ast.LitArm, scope: Scope)
   if let ast.ExprBinary(compare) = cond {
     let scrut = check_expr(compare.left, scope);
     let subject = "literal pattern";
-    if arm.has_range && compare.op != ast.GeOp {
+    if arm.range.is_some() && compare.op != ast.GeOp {
       subject = "range pattern bound";
     }
     return literal_bound_diags(compare.right, scrut, scope, subject, expr_line(arm.lit), expr_col(arm.lit));
@@ -26497,7 +26500,7 @@ function struct_match_refusal(name: string, line: i32, col: i32): util.Diag {
 // test of a literal arm is a struct.
 function literal_on_struct(pattern: ast.Expr, arm: ast.LitArm, scope: Scope): Option[string] {
   let test = pattern;
-  if arm.has_range {
+  if arm.range.is_some() {
     if let ast.ExprBinary(bounds) = pattern {
       test = bounds.left;
     }
@@ -26520,7 +26523,7 @@ function literal_arm_diags(cond: ast.Expr, arms: ast.LitArm[], at: i32, last: i3
   let out: util.Diag[] = [];
   let pattern = cond;
   let arm = arms[last];
-  if arm.has_guard {
+  if arm.guard.is_some() {
     if arm.is_wild {
       return call_diags(cond, scope);
     }
@@ -26558,7 +26561,7 @@ function literal_arm_diags(cond: ast.Expr, arms: ast.LitArm[], at: i32, last: i3
 
 function literal_test_diags(pattern: ast.Expr, arm: ast.LitArm, scope: Scope): util.Diag[] {
   let out: util.Diag[] = [];
-  if arm.has_range {
+  if arm.range.is_some() {
     if let ast.ExprBinary(bounds) = pattern {
       if let ast.ExprBinary(low) = bounds.left {
         out = range_scrutinee_diags(check_expr(low.left, scope), arm.line, arm.col);
@@ -26641,7 +26644,7 @@ function literal_chain_diags(chain: ast.StmtIf, arms: ast.LitArm[], at: i32, sco
   }
   let out = literal_arm_diags(chain.cond, arms, at, next - 1, scope);
   out = util.append_diags(out, stmts_call_diags(chain.then_body, scope));
-  if next < arms.len() && !(arms[next].is_wild && !arms[next].has_guard) && chain.else_body.len() == 1 {
+  if next < arms.len() && !(arms[next].is_wild && arms[next].guard.is_none()) && chain.else_body.len() == 1 {
     if let ast.StmtIf(tail) = chain.else_body[0] {
       return util.append_diags(out, literal_chain_diags(tail, arms, next, scope));
     }
@@ -26659,7 +26662,7 @@ function scalar_pattern_diags(m: ast.StmtMatch, mst: typeinfo.Type, cur: Scope):
           out = util.append_diags(out, scalar_literal_diags(literal, mst, cur, arm.line, arm.col));
         },
         ast.PatVariant(epv) => {
-          if epv.type_name.len() > 0 && scalar_binding_name(epv, mst, cur).len() == 0 && m.origin == ast.ORIGIN_PATTERN_PROBE {
+          if epv.type_name.len() > 0 && scalar_binding_name(epv, mst, cur).len() == 0 && m.origin == ast.ProbeMatch {
             let kind: string = if cur.has_struct(epv.type_name) { "struct" } else { "variant" };
             out = out.append(dg_at("E035", kind + " pattern names " + util.demangle(epv.type_name) + ", but the part it matches has type " + type_label(mst), arm.line, arm.col));
           } else if epv.type_name.len() > 0 && scalar_binding_name(epv, mst, cur).len() == 0 {
@@ -26677,7 +26680,7 @@ function scalar_pattern_diags(m: ast.StmtMatch, mst: typeinfo.Type, cur: Scope):
 
 // The then body of an unsafe block is an unsafe context.
 function then_scope(f: ast.StmtIf, s: Scope): Scope {
-  if f.origin == "unsafe" {
+  if f.origin == ast.UnsafeIf {
     return Scope { ...s, in_unsafe: true, id: s.next_id() };
   }
   return s;
@@ -26755,7 +26758,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
           let written = ast.MatchSugar { ...astbuild.no_match_sugar(), scrut: m.scrutinee, arms: m.sugar, line: m.line, col: m.col, origin: m.origin };
           out = util.append_diags(out, sugar_exhaustive_diags(written, cur));
         }
-        if m.origin == "if_let" || m.origin == "let_else" {
+        if m.origin == ast.IfLetMatch || m.origin == ast.LetElseMatch {
           let src_is_enum = false;
           let src_unknown_enum = false;
           match mst {
@@ -26769,12 +26772,12 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
             _ => {}
           }
           let kind_label = "if-let";
-          if m.origin == "let_else" {
+          if m.origin == ast.LetElseMatch {
             kind_label = "let-else";
           }
           if !src_is_enum && !is_unknown(mst) && !tests_literal(m, mst) {
             out = out.append(dg_at("E022", kind_label + " source must be an enum value, got " + type_label(mst), expr_line(m.scrutinee), expr_col(m.scrutinee)));
-          } else if m.origin == "let_else" && src_is_enum && !src_unknown_enum {
+          } else if m.origin == ast.LetElseMatch && src_is_enum && !src_unknown_enum {
             let le_last = m.arms.len() - 1;
             if le_last >= 0 && !block_diverges(m.arms[le_last].body, cur) {
               out = out.append(dg_at("E022", "let-else: else branch must diverge (return / break / continue / exit)", m.line, m.col));
@@ -26787,7 +26790,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
               for sarm in m.arms {
                 match sarm.pattern {
                   ast.PatVariant(spv) => {
-                    let nested = m.origin == ast.ORIGIN_PATTERN_PROBE;
+                    let nested = m.origin == ast.ProbeMatch;
                     if ast.is_record_pattern(spv) && spv.type_name != msts.name {
                       let subject: string = if nested { "the part it matches has type " } else { "the scrutinee is " };
                       out = out.append(dg_at("E035", "struct pattern names " + util.demangle(spv.type_name) + ", but " + subject + util.demangle(msts.name), sarm.line, sarm.col));
@@ -26818,7 +26821,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
                     out = out.append(dg_at("E035", "literal pattern requires a scalar scrutinee", elem.line, elem.col));
                   },
                   ast.PatWildcard => {
-                    if !elem.has_guard {
+                    if elem.guard.is_none() {
                       saw_wild = true;
                     }
                   },
@@ -26830,7 +26833,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
                         let cqual = slice_unchecked(cpv.type_name, 0, cdp);
                         let cbare = slice_unchecked(cpv.type_name, cdp + 1, cpv.type_name.len());
                         if cqual == mun.name {
-                          if !elem.has_guard {
+                          if elem.guard.is_none() {
                             covered = covered.append(cbare + "");
                           }
                           if !sig_has_variant(usig, cbare, cur.unions) {
@@ -26842,7 +26845,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
                           out = out.append(dg_at("E087", "unknown module \"" + cqual + "\" in variant pattern", elem.line, elem.col));
                         }
                       } else {
-                        if !elem.has_guard {
+                        if elem.guard.is_none() {
                           covered = covered.append(cpv.type_name);
                         }
                         if !sig_has_variant(usig, cpv.type_name, cur.unions) {
@@ -26905,8 +26908,8 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
             },
             _ => {}
           }
-          if elem.has_guard {
-            out = util.append_diags(out, arm_guard_diags(elem.guard, armScope, elem.line, elem.col));
+          if let Some(guard) = elem.guard {
+            out = util.append_diags(out, arm_guard_diags(guard, armScope, elem.line, elem.col));
           }
           out = util.append_diags(out, stmts_call_diags(elem.body, armScope));
         }
@@ -27085,8 +27088,8 @@ function assign_match_diags(m: ast.StmtMatch, cur: Scope, unions: UnionSig[]): u
   let subject: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: m.scrutinee, line: m.line, op: ast.NoOp });
   out = util.append_diags(out, assign_stmt_own_lambdas(subject, cur, unions));
   for arm in m.arms {
-    if arm.has_guard {
-      let guard: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: arm.guard, line: arm.line, op: ast.NoOp });
+    if let Some(written) = arm.guard {
+      let guard: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: written, line: arm.line, op: ast.NoOp });
       out = util.append_diags(out, assign_stmt_own_lambdas(guard, annotate_arm_scope(arm, cur, whole), unions));
     }
   }
@@ -27211,7 +27214,7 @@ function stmts_assign_diags_mode(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]
       ast.StmtIf(f) => {
         let ic = check_expr(f.cond, cur);
         if !is_unknown(ic) && !type_eq(ic, typeinfo.t_bool()) {
-          if f.origin == ast.ORIGIN_GUARD {
+          if f.origin == ast.GuardIf {
             out = out.append(dg_at("E027", "match guard must be bool, got " + type_label(ic), expr_line(f.cond), expr_col(f.cond)));
           } else {
             out = out.append(dg_at("E008", "if condition must be bool, got " + type_label(ic), expr_line(f.cond), expr_col(f.cond)));
@@ -27395,7 +27398,7 @@ function name_after(a: string, b: string): bool {
 struct ScalarCoverage { all: bool, yes: bool, no: bool }
 
 function scalar_arm_coverage(arm: ast.MatchArm, whole: typeinfo.Type, scope: Scope, covered: ScalarCoverage): ScalarCoverage {
-  if arm.has_guard {
+  if arm.guard.is_some() {
     return covered;
   }
   match arm.pattern {
@@ -27403,7 +27406,7 @@ function scalar_arm_coverage(arm: ast.MatchArm, whole: typeinfo.Type, scope: Sco
       return ScalarCoverage { ...covered, all: covered.all || scalar_binding_name(pv, whole, scope).len() > 0 };
     },
     ast.PatLiteral(literal) => {
-      if !literal.has_range {
+      if literal.range.is_none() {
         if let ast.ExprBool(value) = literal.lit {
           return ScalarCoverage { ...covered, yes: covered.yes || value.value, no: covered.no || !value.value };
         }
@@ -27417,7 +27420,7 @@ function scalar_arm_coverage(arm: ast.MatchArm, whole: typeinfo.Type, scope: Sco
 }
 
 function scalar_match_exhaustive_diags(m: ast.StmtMatch, acc: util.Diag[], whole: typeinfo.Type, scope: Scope): util.Diag[] {
-  if m.origin.len() > 0 {
+  if m.origin != ast.WrittenMatch {
     return acc;
   }
   let boolean_tag: bool = match whole { typeinfo.TypeBool(_) => true, _ => false };
@@ -27546,7 +27549,7 @@ function const_unary_err(u: ast.ExprUnary, names: ConstNames): string {
 }
 
 function const_struct_err(st: ast.ExprStructLit, names: ConstNames): string {
-  if st.has_base {
+  if st.base.is_some() {
     return "expression is not a constant (only literals, earlier consts, variants with no payload, and arithmetic / comparison / logical operations on them are allowed)";
   }
   return const_elems_err(st.field_values, names);
@@ -29296,7 +29299,7 @@ function ocl_struct(sl: ast.ExprStructLit, facts: OclFacts): OclCapture[] {
   for part in ocl_struct_parts(sl, facts) {
     out = ocl_merge(out, ocl_prefix(part.selector, ocl_stored(part.value, facts)));
   }
-  if sl.has_base {
+  if let Some(base) = sl.base {
     let name = typeref.ref_ungroup(typeref.parse_type_ref(sl.type_name)).base;
     let at = facts.factories.decls.snames.find(name);
     if at >= 0 {
@@ -29305,7 +29308,7 @@ function ocl_struct(sl: ast.ExprStructLit, facts: OclFacts): OclCapture[] {
       for field in facts.factories.decls.structs[at].fields {
         if !util.has_str(sl.field_names, field.name) {
           if !known {
-            inherited = ocl_stored(sl.base, facts);
+            inherited = ocl_stored(base, facts);
             known = true;
           }
           let part = "f:" + field.name;
@@ -30149,7 +30152,7 @@ function ocl_callback_type(spelling: string, tparams: string[]): bool {
 function ocl_callback_value(e: ast.Expr, facts: OclFacts): bool {
   if let ast.ExprLambda(lm) = e {
     // The parser wraps a value block in a lambda. Its body runs in the surrounding scope.
-    return !(ast.is_value_block_origin(lm.origin) || ow_value_if_origin(lm.origin));
+    return !(ast.is_value_block_origin(lm.origin) || lm.origin == ast.IfLambda);
   }
   if let ast.ExprCall(c) = e {
     return ocl_callback_result(c, ocl_call_result(c.callee, facts, false), facts);
@@ -31389,7 +31392,7 @@ function ow_struct_lit_owned(sl: ast.ExprStructLit, lt: typeinfo.Type, ctx: OwnC
       return false;
     }
   }
-  if !sl.has_base || ow_is_owned_expr(sl.base, ctx) {
+  if sl.base.is_none_or((e: ast.Expr): bool => ow_is_owned_expr(e, ctx)) {
     return true;
   }
   for name in sig.field_names {
@@ -31410,13 +31413,13 @@ function ow_unsafe_value(c: ast.ExprCall): Option[ast.Expr] {
   let ast.ExprLambda(lm) = c.callee else {
     return None;
   };
-  if lm.origin != ast.ORIGIN_BLOCK || c.args.len() != 0 || lm.body.len() != 1 {
+  if lm.origin != ast.BlockLambda || c.args.len() != 0 || lm.body.len() != 1 {
     return None;
   }
   let ast.StmtIf(block) = lm.body[0] else {
     return None;
   };
-  if block.origin != "unsafe" || block.then_body.len() != 1 {
+  if block.origin != ast.UnsafeIf || block.then_body.len() != 1 {
     return None;
   }
   let ast.StmtReturn(r) = block.then_body[0] else {
@@ -31513,7 +31516,7 @@ function ow_replaced_base(reads: OwnRead[], fa: ast.ExprFieldAccess): Option[ast
 
 function ow_based_lits(e: ast.Expr, own acc: ast.ExprStructLit[]): ast.ExprStructLit[] {
   if let ast.ExprStructLit(sl) = e {
-    if sl.has_base {
+    if sl.base.is_some() {
       return acc.append(sl);
     }
   }
@@ -31533,12 +31536,14 @@ function ow_replaced_reads(body: ast.Stmt[]): OwnRead[] {
   let i = lits.len() - 1;
   while i >= 0 {
     let sl = lits[i];
-    let root = ow_access_root(sl.base);
-    if root.len() > 0 {
-      for j in 0..sl.field_names.len() {
-        let scan = ow_replaced_scan(sl.field_values[j], sl.base, sl.field_names[j], root, out);
-        if scan.found && scan.mentions == 1 {
-          out = out.append(OwnRead { line: scan.line, col: scan.col, field: sl.field_names[j], base: sl.base });
+    if let Some(base) = sl.base {
+      let root = ow_access_root(base);
+      if root.len() > 0 {
+        for j in 0..sl.field_names.len() {
+          let scan = ow_replaced_scan(sl.field_values[j], base, sl.field_names[j], root, out);
+          if scan.found && scan.mentions == 1 {
+            out = out.append(OwnRead { line: scan.line, col: scan.col, field: sl.field_names[j], base: base });
+          }
         }
       }
     }
@@ -31556,7 +31561,7 @@ function ow_replaced_scan(v: ast.Expr, base: ast.Expr, field: string, root: stri
   function skip(n: ast.Expr): bool {
     match n {
       ast.ExprLambda(lm) => {
-        return lm.origin.len() > 0 && lm.origin != ast.ORIGIN_NESTED_FN;
+        return lm.origin != ast.WrittenLambda && lm.origin != ast.NestedFnLambda;
       },
       ast.ExprFieldAccess(fa) => {
         if let Some(b) = ow_replaced_base(inner, fa) {
@@ -31574,7 +31579,7 @@ function ow_replaced_scan(v: ast.Expr, base: ast.Expr, field: string, root: stri
   function visit(n: ast.Expr, own acc: OwnScan): OwnScan {
     match n {
       ast.ExprLambda(lm) => {
-        if lm.origin.len() == 0 || lm.origin == ast.ORIGIN_NESTED_FN {
+        if lm.origin == ast.WrittenLambda || lm.origin == ast.NestedFnLambda {
           return OwnScan { ...acc, mentions: acc.mentions + 2 * ow_count_ident(n, root) };
         }
       },
@@ -31958,7 +31963,7 @@ function lu_fact_stmt(st: ast.Stmt, own f: LuFacts): LuFacts {
 
 function lu_pattern_values(pat: ast.Pattern, value: ast.Expr, own matched: LuVar[]): LuVar[] {
   if let ast.PatVariant(pv) = pat {
-    if pv.type_name.len() == 0 && pv.tup_kinds.len() > 0 {
+    if pv.type_name.len() == 0 && pv.elems.len() > 0 {
       if let ast.ExprTuple(tuple) = value {
         return lu_tuple_pattern_values(pv, tuple, matched);
       }
@@ -31975,14 +31980,9 @@ function lu_pattern_parts(pat: ast.Pattern, value: ast.Expr, part: string, open:
   if let ast.PatVariant(pv) = pat {
     let carries = (pv.type_name == "Ok" || pv.type_name == "Some") && !pv.scalar_binding;
     if open && (carries || pv.type_name.len() == 0) {
-      for i in 0..pv.tup_kinds.len() {
-        let place = util.i32_to_string(i);
-        if pv.tup_kinds[i] == 0 && i < pv.tup_binds.len() {
-          if pv.tup_binds[i].len() > 0 {
-            matched = matched.append(LuVar { name: pv.tup_binds[i], init: value, part: place });
-          }
-        } else if i < pv.tup_pats.len() {
-          matched = lu_pattern_parts(pv.tup_pats[i], value, place, false, matched);
+      for i in 0..pv.elems.len() {
+        for name in astwalk.elem_binders([pv.elems[i]], []) {
+          matched = matched.append(LuVar { name: name, init: value, part: util.i32_to_string(i) });
         }
       }
       if carries {
@@ -32024,15 +32024,21 @@ function lu_ask_bound(fx: LuFn, v: LuVar): string {
 }
 
 function lu_tuple_pattern_values(pv: ast.PatVariant, tuple: ast.ExprTuple, own matched: LuVar[]): LuVar[] {
-  for i in 0..pv.tup_kinds.len() {
-    if i >= tuple.elements.len() {
-      break;
+  let i = 0;
+  while i < pv.elems.len() && i < tuple.elements.len() {
+    match pv.elems[i] {
+      ast.NameElem(name) => {
+        matched = matched.append(LuVar { name: name, init: tuple.elements[i], part: "" });
+      },
+      ast.PatternElem(pat) => {
+        matched = lu_pattern_values(pat, tuple.elements[i], matched);
+      },
+      ast.TupleElem(inner) => {
+        matched = lu_pattern_values(astbuild.p_tuple(inner), tuple.elements[i], matched);
+      },
+      ast.DiscardElem | ast.LiteralElem(_) => {},
     }
-    if pv.tup_kinds[i] == 0 && i < pv.tup_binds.len() {
-      matched = matched.append(LuVar { name: pv.tup_binds[i], init: tuple.elements[i], part: "" });
-    } else if i < pv.tup_pats.len() {
-      matched = lu_pattern_values(pv.tup_pats[i], tuple.elements[i], matched);
-    }
+    i += 1;
   }
   if pv.at_binding.len() > 0 {
     matched = matched.append(LuVar { name: pv.at_binding, init: ast.ExprTuple(tuple), part: "" });
@@ -32156,7 +32162,7 @@ function lu_fact_expr(e: ast.Expr, own f: LuFacts): LuFacts {
       return LuFacts { ...f, occ: f.occ.append(LuOcc { name: id.name, line: id.line, col: id.col }) };
     },
     ast.ExprLambda(lm) => {
-      if lm.origin.len() > 0 {
+      if lm.origin != ast.WrittenLambda {
         return f;
       }
       let esc = f.escaping;
@@ -32206,10 +32212,7 @@ function lu_fact_expr(e: ast.Expr, own f: LuFacts): LuFacts {
       return lu_scalar_selection(x.ty, x.array, f);
     },
     ast.ExprStructLit(sl) => {
-      if !sl.has_base {
-        return f;
-      }
-      if let ast.ExprIdent(bid) = sl.base {
+      if let Some(ast.ExprIdent(bid)) = sl.base {
         let ups = f.updates;
         for fname in sl.field_names {
           ups = ups.append(LuSel { obj: bid.name, field: fname, line: bid.line, col: bid.col });
@@ -32418,7 +32421,7 @@ function lu_fresh_from_facts(fx: LuFn, name: string, seen: string[]): bool {
 // A struct literal is fresh when its base is fresh and each field value that
 // can hold a handle is fresh.
 function lu_fresh_lit(fx: LuFn, sl: ast.ExprStructLit): bool {
-  if sl.has_base && !lu_fresh_value(fx, sl.base) {
+  if !sl.base.is_none_or((e: ast.Expr): bool => lu_fresh_value(fx, e)) {
     return false;
   }
   for v in lu_handle_values(fx, sl) {
@@ -32586,7 +32589,7 @@ function lu_update_values_owned(fx: LuFn, name: string, sl: ast.ExprStructLit, s
       continue;
     }
     // With no base, the literal takes from `name` only the fields that it keeps.
-    if !sl.has_base && astwalk.count_ident_expr(v, name) > 0 {
+    if sl.base.is_none() && astwalk.count_ident_expr(v, name) > 0 {
       return false;
     }
     if let Some(parts) = lu_field_update_parts(fx, sl, v, name) {
@@ -32672,7 +32675,7 @@ function lu_part_owned(fx: LuFn, target: string, v: ast.Expr, seen: string[]): b
     return lu_owned_name(fx, src.name, seen.append(target)) || lu_moved_payload(fx, src.name, seen) || lu_moved_element(fx, src.name);
   }
   if let ast.ExprStructLit(sl) = v {
-    if sl.has_base {
+    if sl.base.is_some() {
       return lu_admitted_lit(fx, v, sl, seen.append(target));
     }
     return lu_parts_owned(fx, target, lu_handle_values(fx, sl), seen);
@@ -33182,7 +33185,7 @@ function lu_match_value(e: ast.Expr): Option[ast.StmtMatch] {
   let ast.ExprLambda(lm) = c.callee else {
     return None;
   };
-  if !ast.is_value_block(c) || lm.origin != ast.ORIGIN_MATCH_EXPR || lm.body.len() != 1 {
+  if !ast.is_value_block(c) || lm.origin != ast.MatchLambda || lm.body.len() != 1 {
     return None;
   }
   let ast.StmtMatch(m) = lm.body[0] else {
@@ -33282,7 +33285,7 @@ function lu_payload_match_fresh(fx: LuFn, m: ast.StmtMatch, name: string, root: 
   }
   for arm in m.arms {
     if !util.has_str(astwalk.pattern_binders(arm.pattern, []), name) {
-      if arm.has_guard && !lu_payload_expr_fresh(fx, arm.guard, name, root) || !lu_payload_scan_fresh(fx, arm.body, name, 0, root) {
+      if arm.guard.is_some_and((e: ast.Expr): bool => !lu_payload_expr_fresh(fx, e, name, root)) || !lu_payload_scan_fresh(fx, arm.body, name, 0, root) {
         return false;
       }
     }
@@ -33496,7 +33499,7 @@ function lu_assigned_owned(fx: LuFn, name: string, e: ast.Expr, seen: string[]):
     return lu_if_body_owned(fx, name, branch.then_body, seen) && lu_if_body_owned(fx, name, branch.else_body, seen);
   }
   if let ast.ExprStructLit(sl) = e {
-    if !sl.has_base && lu_parts_owned(fx, name, lu_handle_values(fx, sl), seen) {
+    if sl.base.is_none() && lu_parts_owned(fx, name, lu_handle_values(fx, sl), seen) {
       return true;
     }
     return lu_assigned_update(fx, name, sl, seen);
@@ -33532,7 +33535,7 @@ function lu_assigned_owned(fx: LuFn, name: string, e: ast.Expr, seen: string[]):
 // written, whose each field value that can hold a handle is an owned value
 // to assign.
 function lu_assigned_update(fx: LuFn, name: string, sl: ast.ExprStructLit, seen: string[]): bool {
-  if sl.has_base && ow_ident_name(sl.base) != name {
+  if sl.base.is_some() && lit_base_name(sl) != name {
     return false;
   }
   return lu_update_values_owned(fx, name, sl, seen, true);
@@ -33591,7 +33594,7 @@ function lu_rebind_statement(st: ast.Stmt, source: ast.ExprCall, binders: string
 
 function lu_rebind_guard_reads(m: ast.StmtMatch, target: string): bool {
   for arm in m.arms {
-    if arm.has_guard && astwalk.count_ident_expr(arm.guard, target) > 0 {
+    if arm.guard.is_some_and((e: ast.Expr): bool => astwalk.count_ident_expr(e, target) > 0) {
       return true;
     }
   }
@@ -33730,18 +33733,18 @@ function lu_held_by(fx: LuFn, e: ast.Expr, path: string, seen: string[]): bool {
       return u.op == ast.TryOp && lu_held_by(fx, u.operand, path, seen);
     },
     ast.ExprStructLit(sl) => {
-      if !sl.has_base {
+      let Some(from) = sl.base else {
         return lu_parts_held_by(fx, lu_handle_values(fx, sl), path, seen);
-      }
-      if !lu_held_by(fx, sl.base, path, seen) {
+      };
+      if !lu_held_by(fx, from, path, seen) {
         return false;
       }
-      if let ast.ExprIdent(src) = sl.base {
+      if let ast.ExprIdent(src) = from {
         if lu_spread_reads(fx, sl, src).1.len() > 0 {
           return false;
         }
       }
-      let base = lu_read_path(fx, sl.base, []);
+      let base = lu_read_path(fx, from, []);
       for i in 0..sl.field_values.len() {
         if lu_field_holds_handle(fx, sl, i) && !lu_new_value_held(fx, sl.field_values[i], base + "." + sl.field_names[i], base.len() > 0, seen) {
           return false;
@@ -34058,7 +34061,7 @@ function lu_owned_lit(fx: LuFn, init: ast.Expr, sl: ast.ExprStructLit, seen: str
   if !lu_owned_values(fx, lu_handle_values(fx, sl), seen) {
     return false;
   }
-  if !sl.has_base {
+  if sl.base.is_none() {
     return true;
   }
   let Some(src) = lu_spread_source(fx, init) else {
@@ -34612,7 +34615,7 @@ struct LuCellScan { idents: LuOcc[], recv: i64[], made: ast.ExprCall[], kept: i6
 // A lambda that the parser made for a value block: its body runs one time,
 // in the frame of the function. The continuation of a `use` is a callback.
 function lu_value_block(lm: ast.ExprLambda): bool {
-  return lm.origin.len() > 0 && lm.origin != ast.ORIGIN_USE;
+  return lm.origin != ast.WrittenLambda && lm.origin != ast.UseLambda;
 }
 
 function lu_cell_scan_descend(e: ast.Expr): bool {
@@ -34725,7 +34728,7 @@ function lu_content_parts(fx: LuFn, cell: string, v: ast.Expr): Option[ast.Expr[
     return Some(parts);
   }
   if let ast.ExprStructLit(sl) = v {
-    if !sl.has_base {
+    if sl.base.is_none() {
       return Some(lu_handle_values(fx, sl));
     }
   }
@@ -34892,7 +34895,7 @@ function lu_arg_may_borrow(fx: LuFn, e: ast.Expr): bool {
     },
     ast.ExprStructLit(sl) => {
       // A literal borrows what a part of it that can hold a handle borrows.
-      return sl.has_base && lu_arg_may_borrow(fx, sl.base) || lu_any_may_borrow(fx, lu_handle_values(fx, sl));
+      return sl.base.is_some_and((e: ast.Expr): bool => lu_arg_may_borrow(fx, e)) || lu_any_may_borrow(fx, lu_handle_values(fx, sl));
     },
     ast.ExprArray(a) => {
       return lu_any_may_borrow(fx, lu_handle_parts(fx, a.elements, lu_element_type(ast.expr_ty(e))));
@@ -35036,7 +35039,7 @@ function lu_fresh_expr(e: ast.Expr): bool {
     return true;
   }
   if let ast.ExprStructLit(sl) = e {
-    return !sl.has_base;
+    return sl.base.is_none();
   }
   return false;
 }
@@ -35697,7 +35700,7 @@ function lu_alias_admitted(fx: LuFn, name: string, seen: string[]): bool {
   };
   // A literal with no base is a new value on each turn of a loop.
   if let ast.ExprStructLit(sl) = init {
-    if !sl.has_base {
+    if sl.base.is_none() {
       return lu_parts_owned(fx, name, lu_handle_values(fx, sl), seen);
     }
   }
@@ -35729,7 +35732,7 @@ function lu_admitted_lit(fx: LuFn, init: ast.Expr, sl: ast.ExprStructLit, seen: 
       return false;
     }
   }
-  if let ast.ExprFieldAccess(path) = sl.base {
+  if let Some(ast.ExprFieldAccess(path)) = sl.base {
     return lu_path_spread_taken(fx, sl, path, seen);
   }
   let Some(src) = lu_spread_source(fx, init) else {
@@ -35754,12 +35757,9 @@ function lu_spread_source(fx: LuFn, e: ast.Expr): Option[ast.ExprIdent] {
   let ast.ExprStructLit(sl) = e else {
     return None;
   };
-  let ast.ExprIdent(src) = sl.base else {
+  let Some(ast.ExprIdent(src)) = sl.base else {
     return None;
   };
-  if !sl.has_base {
-    return None;
-  }
   let (last, refused) = lu_spread_reads(fx, sl, src);
   return if refused == "" { Some(last) } else { None };
 }
@@ -35909,10 +35909,10 @@ function lu_value_owned(fx: LuFn, target: string, e: ast.Expr, seen: string[]): 
     return lu_gives_value(fx, src) && lu_owned_name(fx, src.name, seen);
   }
   if let ast.ExprStructLit(sl) = e {
-    if !sl.has_base && lu_parts_owned(fx, target, lu_handle_values(fx, sl), seen) {
+    if sl.base.is_none() && lu_parts_owned(fx, target, lu_handle_values(fx, sl), seen) {
       return true;
     }
-    if sl.has_base && ow_ident_name(sl.base) != target {
+    if sl.base.is_some() && lit_base_name(sl) != target {
       return lu_admitted_lit(fx, e, sl, seen);
     }
     return lu_owned_update(fx, target, sl, seen);
@@ -35952,7 +35952,7 @@ function lu_if_body_value_owned(fx: LuFn, target: string, body: ast.Stmt[], seen
 // A self-update `T { ...target, f: v }`, or the same literal with each field
 // written, whose each field value that can hold a handle is owned.
 function lu_owned_update(fx: LuFn, target: string, sl: ast.ExprStructLit, seen: string[]): bool {
-  if sl.has_base && ow_ident_name(sl.base) != target {
+  if sl.base.is_some() && lit_base_name(sl) != target {
     return false;
   }
   return lu_update_values_owned(fx, target, sl, seen, false);
@@ -36666,7 +36666,7 @@ function lu_mention_search(aid: ast.ExprIdent, later: bool): LuMention {
 function lu_value_if(e: ast.Expr): Option[ast.StmtIf] {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
-      if c.args.len() == 0 && (ow_value_if_origin(lm.origin) || lm.origin == ast.ORIGIN_MATCH_EXPR) && lm.body.len() == 1 {
+      if c.args.len() == 0 && (lm.origin == ast.IfLambda || lm.origin == ast.MatchLambda) && lm.body.len() == 1 {
         if let ast.StmtIf(branch) = lm.body[0] {
           return Some(branch);
         }
@@ -36721,8 +36721,8 @@ function lu_path_mention(e: ast.Expr, own m: LuMention): LuMention {
     }
     m = astwalk.fold_expr_nodes(branch.scrutinee, m, lu_mention_stmt, lu_path_mention, lu_path_descend);
     for arm in branch.arms {
-      if arm.has_guard {
-        m = astwalk.fold_expr_nodes(arm.guard, m, lu_mention_stmt, lu_path_mention, lu_path_descend);
+      if let Some(guard) = arm.guard {
+        m = astwalk.fold_expr_nodes(guard, m, lu_mention_stmt, lu_path_mention, lu_path_descend);
       }
       m = lu_path_body(arm.body, m);
     }
@@ -36769,8 +36769,8 @@ function lu_later_expr(e: ast.Expr, own l: LuLater): LuLater {
     }
   }
   if let ast.ExprStructLit(sl) = e {
-    if let ast.ExprIdent(base) = sl.base {
-      if sl.has_base && base.name == l.name && base.line == l.line && base.col == l.col {
+    if let Some(ast.ExprIdent(base)) = sl.base {
+      if base.name == l.name && base.line == l.line && base.col == l.col {
         return LuLater { ...l, values: sl.field_values };
       }
     }
@@ -37025,7 +37025,7 @@ function lu_call_tag_settles(reach: LuReach, m: ast.StmtMatch, aid: ast.ExprIden
   }
   let settled = m.arms.len() > 0;
   for arm in m.arms {
-    if arm.has_guard && lu_reach_reads_expr(reach, arm.guard, aid.name) {
+    if arm.guard.is_some_and((e: ast.Expr): bool => lu_reach_reads_expr(reach, e, aid.name)) {
       return PathLive;
     }
     let r = lu_stmts_settle(reach, arm.body, aid.name);
@@ -37062,7 +37062,7 @@ function lu_match_tag_live(reach: LuReach, m: ast.StmtMatch, name: string, whole
     if !whole && astwalk.pattern_binders(arm.pattern, []).len() == 0 {
       continue;
     }
-    if arm.has_guard && lu_reach_reads_expr(reach, arm.guard, name) {
+    if arm.guard.is_some_and((e: ast.Expr): bool => lu_reach_reads_expr(reach, e, name)) {
       return PathLive;
     }
     let r = lu_stmts_settle(reach, arm.body, name);
@@ -37310,7 +37310,7 @@ function lu_branch_settle(reach: LuReach, st: ast.Stmt, name: string): Option[Lu
       }
       let settled = m.arms.len() > 0;
       for arm in m.arms {
-        if arm.has_guard && lu_reach_reads_expr(reach, arm.guard, name) {
+        if arm.guard.is_some_and((e: ast.Expr): bool => lu_reach_reads_expr(reach, e, name)) {
           return Some(PathLive);
         }
         let r = lu_stmts_settle(reach, arm.body, name);
@@ -37360,7 +37360,7 @@ function lu_if_always_runs(f: ast.StmtIf): bool {
   if let ast.ExprBool(b) = f.cond {
     return b.value;
   }
-  return f.origin == "block" || f.origin == "unsafe";
+  return f.origin == ast.BlockIf || f.origin == ast.UnsafeIf;
 }
 
 // A statement that calls a function which never returns. The function is
@@ -37461,7 +37461,7 @@ function lu_stmt_exits(st: ast.Stmt, noret: util.NameIndex): bool {
       return lu_call_never_returns(x.value, noret, false);
     },
     ast.StmtIf(f) => {
-      if f.origin == "block" || f.origin == "unsafe" {
+      if f.origin == ast.BlockIf || f.origin == ast.UnsafeIf {
         return lu_stmts_exit(f.then_body, noret);
       }
       return f.else_body.len() > 0 && lu_stmts_exit(f.then_body, noret) && lu_stmts_exit(f.else_body, noret);
@@ -37723,10 +37723,10 @@ function lu_replaced_values(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent): ast.E
     let ast.ExprStructLit(sl) = e else {
       return acc;
     };
-    let ast.ExprIdent(base) = sl.base else {
+    let Some(ast.ExprIdent(base)) = sl.base else {
       return acc;
     };
-    if !sl.has_base || base.line != aid.line || base.col != aid.col {
+    if base.line != aid.line || base.col != aid.col {
       return acc;
     }
     for i in 0..sl.field_values.len() {
@@ -37942,7 +37942,7 @@ function lu_held_value(fx: LuFn, site: LuSite, call: ast.Expr, a: ast.Expr, at: 
   // A literal that reads its base whole in a field value can take the base
   // two times. The rule for a spread decides that literal.
   if let ast.ExprStructLit(sl) = a {
-    let base = ow_ident_name(sl.base);
+    let base = lit_base_name(sl);
     function whole(x: ast.Expr, own n: i32): i32 {
       if let ast.ExprIdent(id) = x {
         if id.name == base && lu_sel_at(fx.facts, id.line, id.col).len() == 0 {
@@ -37951,7 +37951,7 @@ function lu_held_value(fx: LuFn, site: LuSite, call: ast.Expr, a: ast.Expr, at: 
       }
       return n;
     }
-    if sl.has_base && base.len() > 0 && astwalk.fold_expr(a, 0, whole) > 1 {
+    if base.len() > 0 && astwalk.fold_expr(a, 0, whole) > 1 {
       return false;
     }
   }
@@ -38197,8 +38197,8 @@ function lu_field_dies(fx: LuFn, call: ast.Expr, fa: ast.ExprFieldAccess, q: ast
 function lu_replaced_path_reads(e: ast.Expr, q: string, field: string): LuOcc[] {
   function lits(n: ast.Expr, own acc: ast.ExprStructLit[]): ast.ExprStructLit[] {
     if let ast.ExprStructLit(sl) = n {
-      if let ast.ExprFieldAccess(b) = sl.base {
-        if sl.has_base && b.field == field && ow_ident_name(b.obj) == q {
+      if let Some(ast.ExprFieldAccess(b)) = sl.base {
+        if b.field == field && ow_ident_name(b.obj) == q {
           return acc.append(sl);
         }
       }
@@ -38207,10 +38207,12 @@ function lu_replaced_path_reads(e: ast.Expr, q: string, field: string): LuOcc[] 
   }
   let out: LuOcc[] = [];
   for sl in astwalk.fold_expr(e, [], lits) {
-    for j in 0..sl.field_names.len() {
-      let scan = ow_replaced_scan(sl.field_values[j], sl.base, sl.field_names[j], q, []);
-      if scan.found && scan.mentions == 1 {
-        out = out.append(LuOcc { name: q, line: scan.line, col: scan.col });
+    if let Some(base) = sl.base {
+      for j in 0..sl.field_names.len() {
+        let scan = ow_replaced_scan(sl.field_values[j], base, sl.field_names[j], q, []);
+        if scan.found && scan.mentions == 1 {
+          out = out.append(LuOcc { name: q, line: scan.line, col: scan.col });
+        }
       }
     }
   }
@@ -38524,7 +38526,7 @@ function lu_lit_base_expr(e: ast.Expr, own a: LuLitBase): LuLitBase {
     return a;
   }
   if let ast.ExprStructLit(sl) = e {
-    if sl.has_base && ow_ident_name(sl.base) == a.name {
+    if sl.base.is_some() && lit_base_name(sl) == a.name {
       return LuLitBase { ...a, found: lu_holds_call(e, a.call), copies: !util.has_str(sl.field_names, a.field) };
     }
   }
@@ -38855,8 +38857,8 @@ function lu_arg_parts(a: ast.Expr, own out: ast.Expr[]): ast.Expr[] {
     for fv in sl.field_values {
       out = lu_arg_parts(fv, out);
     }
-    if sl.has_base {
-      out = lu_arg_parts(sl.base, out);
+    if let Some(base) = sl.base {
+      out = lu_arg_parts(base, out);
     }
     return out;
   }
@@ -39018,8 +39020,8 @@ function lu_children(e: ast.Expr): ast.Expr[] {
       out = out.append(sl.end);
     },
     ast.ExprStructLit(sl) => {
-      if sl.has_base {
-        out = out.append(sl.base);
+      if let Some(base) = sl.base {
+        out = out.append(base);
       }
       for fv in sl.field_values {
         out = out.append(fv);
@@ -39038,7 +39040,7 @@ function lu_expr(e: ast.Expr, outer: ast.Expr, has_outer: bool, site: LuSite, fx
   let ho = has_outer;
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
-      if lm.origin.len() == 0 || lm.origin == ast.ORIGIN_NESTED_FN || c.args.len() > 0 {
+      if lm.origin == ast.WrittenLambda || lm.origin == ast.NestedFnLambda || c.args.len() > 0 {
         return acc;
       }
       let sc = LuScope { frames: site.frames, head: lu_plain_frame(lm.body, fx.noret), framed: false, binders: site.binders, bindings: site.bindings, loop_depth: site.loop_depth, in_loop: site.in_loop, in_iife: true, in_defer: site.in_defer };
@@ -39233,8 +39235,8 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
         let taken = lu_move_site(fx, m.scrutinee, site, []);
         acc = util.append_all(acc, taken);
         for arm in m.arms {
-          if arm.has_guard {
-            acc = lu_root(arm.guard, site, outer, has_outer, fx, acc);
+          if let Some(guard) = arm.guard {
+            acc = lu_root(guard, site, outer, has_outer, fx, acc);
           }
           let names = astwalk.pattern_binders(arm.pattern, []);
           let bound = util.append_all(sc.binders, names);
@@ -39298,7 +39300,7 @@ function lu_loan_stmt(st: ast.Stmt, own check: LuLoanCheck): LuLoanCheck {
 
 function lu_loan_expr(e: ast.Expr, own check: LuLoanCheck): LuLoanCheck {
   if let ast.ExprLambda(lm) = e {
-    return LuLoanCheck { ...check, valid: check.valid && lm.origin.len() == 0, lambdas: check.lambdas + 1 };
+    return LuLoanCheck { ...check, valid: check.valid && lm.origin == ast.WrittenLambda, lambdas: check.lambdas + 1 };
   }
   return check;
 }
@@ -39777,6 +39779,11 @@ function ow_lent_place(facts: LuFacts, e: ast.Expr, borrowed: string[], seen: st
   return false;
 }
 
+// The name that a struct literal has as its base, or "".
+function lit_base_name(sl: ast.ExprStructLit): string {
+  return sl.base.map_or("", ow_ident_name);
+}
+
 function ow_ident_name(e: ast.Expr): string {
   if let ast.ExprIdent(id) = e {
     return id.name;
@@ -39839,7 +39846,7 @@ function ow_field_move_fields(target: string, value: ast.Expr, ctx: OwnCtx): str
   let out: string[] = [];
   match value {
     ast.ExprStructLit(sl) => {
-      if !sl.has_base || ow_ident_name(sl.base) != target {
+      if sl.base.is_none() || lit_base_name(sl) != target {
         return out;
       }
       if ow_count_ident(value, target) - ow_count_field_reads(value, target, "") != 1 {
@@ -39922,12 +39929,9 @@ function ow_refusal(arg: ast.Expr, ctx: OwnCtx): string {
   let ast.ExprStructLit(sl) = value else {
     return "";
   };
-  let ast.ExprIdent(src) = sl.base else {
+  let Some(ast.ExprIdent(src)) = sl.base else {
     return "";
   };
-  if !sl.has_base {
-    return "";
-  }
   let (_, field) = lu_spread_reads(fx, sl, src);
   if field == "" {
     return "";
@@ -40466,8 +40470,8 @@ function ow_call_arg_flags(callee: ast.Expr, ctx: OwnCtx): bool[] {
 }
 
 // An update literal reads the fields of its base that it does not replace.
-function ru_update_base(s: ast.ExprStructLit, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
-  if let ast.ExprIdent(id) = s.base {
+function ru_update_base(base: ast.Expr, s: ast.ExprStructLit, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
+  if let ast.ExprIdent(id) = base {
     let d: util.Diag[] = [];
     if !id.builtin && ow_is_owned(ctx, id.name) {
       let kept: MovedEntry[] = [];
@@ -40480,7 +40484,7 @@ function ru_update_base(s: ast.ExprStructLit, moved: MovedEntry[], ctx: OwnCtx):
     }
     return OwnWalk { moved: moved, diags: d };
   }
-  return ru_borrow(s.base, moved, ctx);
+  return ru_borrow(base, moved, ctx);
 }
 
 function ow_path_field_or_empty(path: string, name: string): string {
@@ -40595,8 +40599,8 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
     ast.ExprStructLit(s) => {
       let m = moved;
       let d: util.Diag[] = [];
-      if s.has_base {
-        let rb = ru_update_base(s, m, ctx);
+      if let Some(base) = s.base {
+        let rb = ru_update_base(base, s, m, ctx);
         m = rb.moved;
         d = util.append_diags(d, rb.diags);
       }
@@ -40658,7 +40662,7 @@ function ru_parts(parts: ast.Expr[], moved: MovedEntry[], ctx: OwnCtx): OwnWalk 
 }
 
 function ow_value_block_walk(lm: ast.ExprLambda, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
-  let generated = lm.origin == ast.ORIGIN_BLOCK || ow_value_if_origin(lm.origin) || lm.origin == ast.ORIGIN_MATCH_EXPR;
+  let generated = lm.origin == ast.BlockLambda || lm.origin == ast.IfLambda || lm.origin == ast.MatchLambda;
   let returns = cell_new(OwnReturns { synthetic: generated, moved: [] });
   let result = ow_stmts(ow_value_block_stmts(lm), moved, OwnCtx { ...ctx, returns: returns });
   let resumed: MovedEntry[] = [];
@@ -40680,10 +40684,10 @@ function ow_record_return(result: OwnWalk, line: i32, ctx: OwnCtx): OwnWalk {
 }
 
 function ow_value_block_stmts(lm: ast.ExprLambda): ast.Stmt[] {
-  if lm.origin == ast.ORIGIN_BLOCK {
+  if lm.origin == ast.BlockLambda {
     return ow_branch_stmts(lm.body);
   }
-  if lm.origin != ast.ORIGIN_IF_EXPR && lm.origin != ast.ORIGIN_MATCH_EXPR {
+  if lm.origin != ast.IfLambda && lm.origin != ast.MatchLambda {
     return lm.body;
   }
   let out: ast.Stmt[] = [];
@@ -40868,16 +40872,16 @@ function ow_nested_field_moves(value: ast.Expr, ctx: OwnCtx): string[] {
   let ast.ExprStructLit(top) = value else {
     return [];
   };
-  let root = ow_ident_name(top.base);
+  let root = lit_base_name(top);
   let body = ctx.last_use.get().fn.body;
-  if !top.has_base || root.len() == 0 || !ow_is_owned(ctx, root) || util.has_str(ctx.borrowed, root) || !ow_binding_unchanged(ctx, root) || ow_nested_uses(body, root).reads != 2 {
+  if root.len() == 0 || !ow_is_owned(ctx, root) || util.has_str(ctx.borrowed, root) || !ow_binding_unchanged(ctx, root) || ow_nested_uses(body, root).reads != 2 {
     return [];
   }
   let out: string[] = [];
   for i in 0..top.field_values.len() {
     if let ast.ExprStructLit(inner) = top.field_values[i] {
-      let alias = ow_ident_name(inner.base);
-      if inner.has_base && alias.len() > 0 && ow_nested_field_alias(alias, root, top.field_names[i], top.field_values[i], body) {
+      let alias = lit_base_name(inner);
+      if alias.len() > 0 && ow_nested_field_alias(alias, root, top.field_names[i], top.field_values[i], body) {
         out = util.append_all(out, ow_field_move_fields(alias, top.field_values[i], ctx));
       }
     }
@@ -40912,8 +40916,8 @@ function ow_nested_variant(callee: ast.Expr, ctx: OwnCtx): bool {
 function ow_superseded_ctx(value: ast.Expr, returned: bool, ctx: OwnCtx): OwnCtx {
   function admit(e: ast.Expr, own acc: string[]): string[] {
     if let ast.ExprStructLit(sl) = e {
-      if sl.has_base {
-        let base = ow_ident_name(sl.base);
+      if let Some(from) = sl.base {
+        let base = ow_ident_name(from);
         if base.len() > 0 && !util.has_str(ctx.borrowed, base) && ow_is_owned(ctx, base) {
           for f in ow_field_move_fields(base, e, ctx) {
             acc = acc.append(f);
@@ -40927,8 +40931,8 @@ function ow_superseded_ctx(value: ast.Expr, returned: bool, ctx: OwnCtx): OwnCtx
   if returned {
     fields = util.append_all(fields, ow_nested_field_moves(value, ctx));
     if let ast.ExprStructLit(sl) = value {
-      let base = ow_ident_name(sl.base);
-      if sl.has_base && base.len() > 0 && !util.has_str(ctx.borrowed, base) {
+      let base = lit_base_name(sl);
+      if base.len() > 0 && !util.has_str(ctx.borrowed, base) {
         for f in ow_field_move_fields(base, value, ctx) {
           fields = fields.append(f);
         }
@@ -40970,7 +40974,7 @@ function ow_defer_local_moves(st: ast.Stmt, ctx: OwnCtx): MovedEntry[] {
 function ow_cleanup_parts(value: ast.Expr, ctx: OwnCtx): ast.Expr[] {
   match value {
     ast.ExprStructLit(sl) => {
-      return if sl.has_base { sl.field_values.append(sl.base) } else { sl.field_values };
+      return if let Some(base) = sl.base { sl.field_values.append(base) } else { sl.field_values };
     },
     ast.ExprTuple(t) => {
       return t.elements;
@@ -41139,11 +41143,11 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       return OwnWalk { ...rv, moved: m };
     },
     ast.StmtIf(f) => {
-      if f.origin == "block" || f.origin == "unsafe" {
+      if f.origin == ast.BlockIf || f.origin == ast.UnsafeIf {
         return ow_stmts(f.then_body, moved, ctx);
       }
       let rc = ru_expr(f.cond, moved, ctx);
-      if f.sugar.strct.len() > 0 && f.sugar.origin != ast.ORIGIN_PATTERN_PROBE {
+      if f.sugar.strct.len() > 0 && f.sugar.origin != ast.ProbeMatch {
         rc = OwnWalk { ...rc, diags: util.append_diags(rc.diags, ow_match_at_diags(f.sugar.scrut, [], f.sugar.strct, ctx)) };
       }
       let rt = ow_stmts(f.then_body, rc.moved, ctx);
@@ -41334,7 +41338,7 @@ function ow_bound_from_self_update(target: string, value: ast.Expr, ctx: OwnCtx)
 
 // The literal sl has the base target and sets no field to a borrowed name.
 function ow_literal_self_update(target: string, sl: ast.ExprStructLit, borrowed: string[]): bool {
-  if !sl.has_base || ow_ident_name(sl.base) != target {
+  if sl.base.is_none() || lit_base_name(sl) != target {
     return false;
   }
   for v in sl.field_values {
@@ -41464,7 +41468,7 @@ function ow_pattern_at_diags(pat: ast.Pattern, scope: Scope, line: i32, col: i32
   for sub in pv.nested {
     d = util.append_diags(d, ow_pattern_at_diags(sub, scope, line, col, ctx));
   }
-  for sub in pv.tup_pats {
+  for sub in astwalk.elem_patterns(pv.elems) {
     d = util.append_diags(d, ow_pattern_at_diags(sub, scope, line, col, ctx));
   }
   return d;
@@ -41482,7 +41486,7 @@ function ow_pattern_has_at(pat: ast.Pattern): bool {
       return true;
     }
   }
-  for sub in pv.tup_pats {
+  for sub in astwalk.elem_patterns(pv.elems) {
     if ow_pattern_has_at(sub) {
       return true;
     }
@@ -41500,9 +41504,11 @@ function ow_arms_have_at(arms: ast.MatchArm[], strct: ast.StructArm[]): bool {
     if arm.at_binding.len() > 0 {
       return true;
     }
-    for sub in arm.field_pats {
-      if ow_pattern_has_at(sub) {
-        return true;
+    for test in arm.tests {
+      if let ast.PatternTest(sub) = test {
+        if ow_pattern_has_at(sub) {
+          return true;
+        }
       }
     }
   }
@@ -41515,10 +41521,10 @@ function ow_struct_arm_at_diags(arm: ast.StructArm, scrut: ast.Expr, whole: type
   let d: util.Diag[] = [];
   for i in 0..arm.fields.len() {
     let field = check_expr(astbuild.e_field_access_at(scrut, arm.fields[i], arm.line, arm.col), ctx.scope);
-    if i < arm.field_kinds.len() && arm.field_kinds[i] == 3 && i < arm.field_pats.len() {
-      scope = ow_pattern_scope(arm.field_pats[i], scope, field);
-      parts = astwalk.pattern_binders(arm.field_pats[i], parts);
-      d = util.append_diags(d, ow_pattern_at_diags(arm.field_pats[i], scope, arm.line, arm.col, ctx));
+    if let ast.PatternTest(pat) = arm.tests[i] {
+      scope = ow_pattern_scope(pat, scope, field);
+      parts = astwalk.pattern_binders(pat, parts);
+      d = util.append_diags(d, ow_pattern_at_diags(pat, scope, arm.line, arm.col, ctx));
     } else if i < arm.binds.len() && arm.binds[i].len() > 0 {
       scope = scope.bind(arm.binds[i], field);
       parts = parts.append(arm.binds[i]);
@@ -41550,7 +41556,7 @@ function ow_match_at_diags(scrut: ast.Expr, arms: ast.MatchArm[], strct: ast.Str
 function ow_match_stmt(m: ast.StmtMatch, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
   let scrut_owned = ow_is_owned_scrutinee(m.scrutinee, ctx);
   let rs = ru_expr(m.scrutinee, moved, ctx);
-  if m.origin != ast.ORIGIN_PATTERN_PROBE {
+  if m.origin != ast.ProbeMatch {
     rs = OwnWalk { ...rs, diags: util.append_diags(rs.diags, ow_match_at_diags(m.scrutinee, m.arms, [], ctx)) };
   }
   let whole = check_expr(m.scrutinee, ctx.scope);
@@ -41578,8 +41584,8 @@ function ow_match_stmt(m: ast.StmtMatch, moved: MovedEntry[], ctx: OwnCtx): OwnW
     if names.len() == 0 {
       start = ow_restore_tag(pending, moved, m.scrutinee);
     }
-    if arm.has_guard {
-      let guarded = ru_expr(arm.guard, start, actx);
+    if let Some(guard) = arm.guard {
+      let guarded = ru_expr(guard, start, actx);
       start = guarded.moved;
       d = util.append_diags(d, guarded.diags);
       pending = ow_moved_join(pending, ow_scope_moves(start, pending, names), false);
@@ -41610,7 +41616,7 @@ function ow_at_alias_diags(pat: ast.Pattern, ctx: OwnCtx, line: i32, col: i32): 
   for sub in pv.nested {
     out = util.append_diags(out, ow_at_alias_diags(sub, ctx, line, col));
   }
-  for tp in pv.tup_pats {
+  for tp in astwalk.elem_patterns(pv.elems) {
     out = util.append_diags(out, ow_at_alias_diags(tp, ctx, line, col));
   }
   return out;
@@ -41620,24 +41626,30 @@ function ow_consumable_handle(ctx: OwnCtx, name: string): bool {
   return !util.has_str(ctx.borrowed, name) && !ow_holds_no_handle(typeinfo.spelling(ctx.scope.lookup(name)), ctx.decls);
 }
 
-function ow_tuple_scope(pv: ast.PatVariant, scope: Scope, whole: typeinfo.Type): Scope {
+function ow_tuple_scope(elems: ast.PatElem[], at_binding: string, scope: Scope, whole: typeinfo.Type): Scope {
   let typeinfo.TypeTuple(tuple) = whole else {
     return scope;
   };
   let out = scope;
-  for i in 0..pv.tup_kinds.len() {
-    if i >= tuple.elements.len() {
-      break;
-    }
+  let i = 0;
+  while i < elems.len() && i < tuple.elements.len() {
     let ty = tuple.elements[i];
-    if pv.tup_kinds[i] == 0 && i < pv.tup_binds.len() {
-      out = out.bind(pv.tup_binds[i], ty);
-    } else if i < pv.tup_pats.len() {
-      out = ow_pattern_scope(pv.tup_pats[i], out, ty);
+    match elems[i] {
+      ast.NameElem(name) => {
+        out = out.bind(name, ty);
+      },
+      ast.PatternElem(pat) => {
+        out = ow_pattern_scope(pat, out, ty);
+      },
+      ast.TupleElem(inner) => {
+        out = ow_tuple_scope(inner, "", out, ty);
+      },
+      ast.DiscardElem | ast.LiteralElem(_) => {},
     }
+    i += 1;
   }
-  if pv.at_binding.len() > 0 {
-    out = out.bind(pv.at_binding, whole);
+  if at_binding.len() > 0 {
+    out = out.bind(at_binding, whole);
   }
   return out;
 }
@@ -41647,13 +41659,13 @@ function ow_pattern_scope(pat: ast.Pattern, scope: Scope, whole: typeinfo.Type):
     return scope;
   };
   if pv.type_name.len() == 0 {
-    return ow_tuple_scope(pv, scope, whole);
+    return ow_tuple_scope(pv.elems, pv.at_binding, scope, whole);
   }
-  let arm = ast.MatchArm { pattern: pat, body: [], guard: astbuild.e_bool(true), has_guard: false, line: 0, col: 0, alt_cont: false };
+  let arm = ast.MatchArm { pattern: pat, body: [], guard: None, line: 0, col: 0, alt_cont: false };
   let out = annotate_arm_scope(arm, scope, whole);
   let payload = variant_pattern_payload_type(scope, pv.type_name, whole, 0);
-  if pv.tup_kinds.len() > 0 {
-    out = ow_tuple_scope(pv, out, payload);
+  if pv.elems.len() > 0 {
+    out = ow_tuple_scope(pv.elems, pv.at_binding, out, payload);
   }
   for i in 0..pv.nested.len() {
     let part = variant_pattern_payload_type(scope, pv.type_name, whole, i);
@@ -41915,7 +41927,7 @@ function ow_arm_handle_ctx(ctx: OwnCtx, pat: ast.Pattern, whole: typeinfo.Type):
 
 function ow_arm_payload_ctx(ctx: OwnCtx, pat: ast.Pattern, whole: typeinfo.Type): OwnCtx {
   if let ast.PatVariant(pv) = pat {
-    if pv.tup_kinds.len() > 0 || pv.nested.len() > 0 || struct_name_of(whole).len() > 0 {
+    if pv.elems.len() > 0 || pv.nested.len() > 0 || struct_name_of(whole).len() > 0 {
       let names = ctx.owned;
       for name in astwalk.pattern_binders(pat, []) {
         if name != "_" && !util.has_str(names, name) && ow_type_is_pointer(typeinfo.spelling(ctx.scope.lookup(name)), ctx.ofuncs) {
@@ -43161,11 +43173,11 @@ function ow_value_block_call(c: ast.ExprCall, lm: ast.ExprLambda): bool {
   if c.args.len() > 0 || lm.params.len() > 0 {
     return false;
   }
-  return lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_BLOCK;
+  return lm.origin == ast.IfLambda || lm.origin == ast.MatchLambda || lm.origin == ast.BlockLambda;
 }
 
-function ow_value_if_origin(origin: string): bool {
-  return origin == ast.ORIGIN_IF_EXPR || origin == ast.ORIGIN_IF_DEAD_THEN || origin == ast.ORIGIN_IF_DEAD_ELSE || origin == ast.ORIGIN_IF_DEAD_BOTH;
+function ow_value_if_origin(origin: ast.IfOrigin): bool {
+  return origin == ast.ValueIf || origin == ast.DeadThenIf || origin == ast.DeadElseIf || origin == ast.DeadBothIf;
 }
 
 // With `state`, the walk follows each value that is not value data, a cell and
@@ -43179,10 +43191,10 @@ function borrow_context(lenders: OwnLenders): BorrowContext {
 }
 
 function ow_value_block_borrows(lm: ast.ExprLambda, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
-  if lm.origin == ast.ORIGIN_MATCH_EXPR {
+  if lm.origin == ast.MatchLambda {
     return ow_match_block_borrows(lm.body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
   }
-  if lm.origin != ast.ORIGIN_IF_EXPR {
+  if lm.origin != ast.IfLambda {
     return true;
   }
   if ow_if_let_block(lm.body) {
@@ -43206,10 +43218,10 @@ function ow_if_let_block(body: ast.Stmt[]): bool {
     return false;
   }
   if let ast.StmtMatch(m) = body[0] {
-    return m.origin == "if_let";
+    return m.origin == ast.IfLetMatch;
   }
   if let ast.StmtIf(f) = body[0] {
-    return f.sugar.origin == "if_let";
+    return f.sugar.origin == ast.IfLetMatch;
   }
   return false;
 }
@@ -43368,8 +43380,8 @@ function ow_expr_borrows(e: ast.Expr, ofuncs: OwnFuncs, borrowed: string[], loca
     match e {
       ast.ExprStructLit(sl) => {
         children = sl.field_values;
-        if sl.has_base {
-          children = children.append(sl.base);
+        if let Some(base) = sl.base {
+          children = children.append(base);
         }
       },
       ast.ExprArray(a) => {
@@ -43447,7 +43459,7 @@ function ow_expr_borrows(e: ast.Expr, ofuncs: OwnFuncs, borrowed: string[], loca
       return ow_lambda_result_borrows(lm, ofuncs, borrowed, locals, values, borrows, builtins, lenders);
     },
     ast.ExprStructLit(sl) => {
-      let parts = if sl.has_base { sl.field_values.append(sl.base) } else { sl.field_values };
+      let parts = if let Some(base) = sl.base { sl.field_values.append(base) } else { sl.field_values };
       return ow_parts_borrow(parts, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
     },
     ast.ExprArray(a) => {
@@ -43820,8 +43832,8 @@ function ow_lambda_retains_capture(lm: ast.ExprLambda, captured: string[], local
               let i = util.index_of_str(sl.field_names, field.name);
               if i >= 0 {
                 parts = parts.append(sl.field_values[i]);
-              } else if sl.has_base {
-                parts = parts.append(sl.base);
+              } else if let Some(base) = sl.base {
+                parts = parts.append(base);
               }
             }
           }
@@ -44476,8 +44488,8 @@ function ow_held_paths(e: ast.Expr, param: string, spine: ast.Stmt[], dx: OwnDec
       return ow_each_held_paths(a.elements, param, spine, dx, depth, acc);
     },
     ast.ExprStructLit(sl) => {
-      if sl.has_base {
-        acc = ow_held_paths(sl.base, param, spine, dx, depth + 1, acc);
+      if let Some(base) = sl.base {
+        acc = ow_held_paths(base, param, spine, dx, depth + 1, acc);
       }
       return ow_each_held_paths(sl.field_values, param, spine, dx, depth, acc);
     },
@@ -44594,8 +44606,8 @@ function ow_part_value(e: ast.Expr, part: string): (ast.Expr, bool) {
         return (sl.field_values[i], true);
       }
     }
-    if sl.has_base {
-      return (sl.base, false);
+    if let Some(base) = sl.base {
+      return (base, false);
     }
   }
   return (e, false);
@@ -44800,7 +44812,7 @@ function ow_result_module(mod: ast.Module, dx: OwnDecls, bodies: ast.Stmt[][]): 
       }
     }
     if fn.receiver_name.len() > 0 {
-      let receiver = ast.ParamDecl { recv: false, name: fn.receiver_name, type_name: fn.receiver_type, own: fn.receiver_own, send: false, has_default: false, default_value: ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 }), fn_ret: "", fn_param_types: [], line: fn.line, col: fn.col };
+      let receiver = ast.ParamDecl { recv: false, name: fn.receiver_name, type_name: fn.receiver_type, own: fn.receiver_own, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: fn.line, col: fn.col };
       let params: ast.ParamDecl[] = [receiver];
       for p in fn.params {
         params = params.append(p);
@@ -49555,8 +49567,8 @@ function check_module_pass(mod: ast.Module, env: ModuleEnv, fda_diags: util.Diag
     function_diags = util.append_diags(function_diags, match_diags(dbody, stt, ut, const_names));
     let pdi = 0;
     while pdi < mod.funcs[i].params.len() {
-      if mod.funcs[i].params[pdi].has_default {
-        function_diags = util.append_diags(function_diags, keep_code(mx_expr(mod.funcs[i].params[pdi].default_value, new_scope_full(st, stt, ut, methods, imports, call_impls, mod.trait_reqs), unions, mod.enums), "P002"));
+      if let Some(value) = mod.funcs[i].params[pdi].default_value {
+        function_diags = util.append_diags(function_diags, keep_code(mx_expr(value, new_scope_full(st, stt, ut, methods, imports, call_impls, mod.trait_reqs), unions, mod.enums), "P002"));
       }
       pdi += 1;
     }
@@ -50541,7 +50553,7 @@ function settle_struct_literals(e: ast.Expr, t: typeinfo.Type): ast.Expr {
 // spelling. A type parameter of the caller has none. A float of open width
 // is an f64, as it is for the number literals of settle_float_literals.
 function settle_struct_literal_args(sl: ast.ExprStructLit, ts: typeinfo.TypeStruct): ast.Expr {
-  if sl.written.len() > 0 || sl.has_base || ts.args.len() == 0 || util.index_of_sub(sl.type_name, "[") >= 0 {
+  if sl.written.len() > 0 || sl.base.is_some() || ts.args.len() == 0 || util.index_of_sub(sl.type_name, "[") >= 0 {
     return ast.ExprStructLit(sl);
   }
   let spelled: string[] = [];
@@ -51050,8 +51062,8 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       }
       nfv = stamped_fields(settle_generic_lit_fields(sli, nfv, dests, s), dests, s);
       let nbase = sli.base;
-      if sli.has_base {
-        nbase = annotate_expr(sli.base, s);
+      if let Some(base) = sli.base {
+        nbase = Some(annotate_expr(base, s));
       }
       return unsettled(ast.ExprStructLit(ast.ExprStructLit { ...sli, field_values: nfv, base: nbase }));
     },
@@ -51992,7 +52004,7 @@ function annotate_pattern(pattern: ast.Pattern, whole: typeinfo.Type, s: Scope):
       return ast.PatVariant(ast.PatVariant { ...pv, bare_name: false, scalar_binding: scalar_binding_name(pv, whole, s).len() > 0 });
     },
     ast.PatLiteral(lp) => {
-      return ast.PatLiteral(ast.PatLiteral { ...lp, lit: annotate_expr(lp.lit, s), range_hi: annotate_expr(lp.range_hi, s) });
+      return ast.PatLiteral(ast.PatLiteral { ...lp, lit: annotate_expr(lp.lit, s), range: lp.range.map((end: ast.RangeEnd): ast.RangeEnd => ast.RangeEnd { ...end, hi: annotate_expr(end.hi, s) }) });
     },
     ast.PatWildcard => {
       return pattern;
@@ -52008,8 +52020,8 @@ function annotate_match_stmt(m: ast.StmtMatch, s: Scope): ast.Stmt {
     let pattern = annotate_pattern(arm.pattern, whole, s);
     let asc = annotate_arm_scope(arm, s, whole);
     let g = arm.guard;
-    if arm.has_guard {
-      g = annotate_expr(arm.guard, asc);
+    if let Some(guard) = arm.guard {
+      g = Some(annotate_expr(guard, asc));
     }
     narms = narms.append(ast.MatchArm { ...arm, pattern: pattern, body: annotate_block(arm.body, asc), guard: g });
   }
@@ -53194,11 +53206,11 @@ function pretype_value_block_args(c: ast.ExprCall, s: Scope): ast.Expr {
 
 function pretype_tuple_if(f: ast.StmtIf, s: Scope): ast.StmtIf {
   let ready = f;
-  if f.sugar.origin == "" && f.sugar.tup.len() > 0 {
+  if f.sugar.origin == ast.WrittenMatch && f.sugar.tup.len() > 0 {
     if let typeinfo.TypeTuple(tuple) = check_expr(f.sugar.scrut, s) {
       let wrong = false;
       for arm in f.sugar.tup {
-        if !arm.is_wild && arm.elem_kinds.len() != tuple.elements.len() {
+        if !arm.is_wild && arm.elems.len() != tuple.elements.len() {
           wrong = true;
         }
       }
@@ -53232,8 +53244,8 @@ function pretype_match(m: ast.StmtMatch, s: Scope): ast.Stmt {
     let arm = ast.MatchArm { ...arm0, pattern: rescope_pattern(arm0.pattern, whole, s) };
     let asc = annotate_arm_scope(arm, s, whole);
     let g = arm.guard;
-    if arm.has_guard {
-      g = pretype_expr(arm.guard, asc);
+    if let Some(guard) = arm.guard {
+      g = Some(pretype_expr(guard, asc));
     }
     narms = narms.append(ast.MatchArm { ...arm, body: pretype_stmts(arm.body, asc), guard: g });
   }
@@ -53458,7 +53470,7 @@ function struct_record_match(m: ast.StmtMatch, s: Scope): bool {
 }
 
 function struct_record_value_body(lm: ast.ExprLambda, s: Scope): ast.Stmt[] {
-  if lm.origin != ast.ORIGIN_MATCH_EXPR && lm.origin != ast.ORIGIN_IF_EXPR {
+  if lm.origin != ast.MatchLambda && lm.origin != ast.IfLambda {
     return lm.body;
   }
   if lm.body.len() == 1 {
@@ -53484,7 +53496,7 @@ function pretype_needed_stmt(st: ast.Stmt, own found: bool): bool {
     return true;
   }
   if let ast.StmtIf(f) = st {
-    return f.sugar.origin == "" && f.sugar.tup.len() > 0;
+    return f.sugar.origin == ast.WrittenMatch && f.sugar.tup.len() > 0;
   }
   return false;
 }
@@ -53494,7 +53506,7 @@ function use_untyped(c: ast.ExprCall): bool {
     return false;
   }
   if let ast.ExprLambda(lm) = c.args[c.args.len() - 1] {
-    if lm.origin != ast.ORIGIN_USE || lm.params.len() == 0 {
+    if lm.origin != ast.UseLambda || lm.params.len() == 0 {
       return false;
     }
     return lm.ret_type.len() == 0 || lm.use_infer && lm.params[0].type_name.len() == 0;
@@ -54102,14 +54114,14 @@ function qualify_struct_lit(sl: ast.ExprStructLit, want: typeinfo.Type, s: Scope
     }
     values = values.append(qualify_expr(sl.field_values[k], fdest, s, coll));
   }
-  return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: values, base: qualify_expr(sl.base, none, s, coll) });
+  return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: values, base: sl.base.map((e: ast.Expr): ast.Expr => qualify_expr(e, none, s, coll)) });
 }
 
 // A variant literal that two enums declare builds the variant of the enum its
 // position expects. When one of the enums is visible, it builds the variant
 // of that enum.
 function qualified_variant_lit(sl: ast.ExprStructLit, want: typeinfo.Type, s: Scope): ast.ExprStructLit {
-  if sl.enum_owner.len() > 0 || sl.has_base {
+  if sl.enum_owner.len() > 0 || sl.base.is_some() {
     return sl;
   }
   let Some(sig) = shared_literal_variant(sl.type_name, want, s) else {
@@ -56950,8 +56962,8 @@ function lit_tree_indices(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) {
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
-      let branches = (lm.body.len() == 1 || bound_scrutinee(lm.body) || value_local_body(lm.body)) && (lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR);
-      if c.args.len() > 0 || lm.params.len() > 0 || !branches && lm.origin != ast.ORIGIN_BLOCK {
+      let branches = (lm.body.len() == 1 || bound_scrutinee(lm.body) || value_local_body(lm.body)) && (lm.origin == ast.IfLambda || lm.origin == ast.MatchLambda);
+      if c.args.len() > 0 || lm.params.len() > 0 || !branches && lm.origin != ast.BlockLambda {
         return (false, [], st);
       }
       if value_local_body(lm.body) && (body_leaf_any(lm.body, composite_literal) || lit_stores_no_number(lm, lit_typed_scope(s, st))) {
@@ -57412,8 +57424,8 @@ function lit_walk_arms(body: ast.Stmt[], s: Scope, st: LitInfer): (LitInfer, boo
   }
   for arm in m.arms {
     let asc = annotate_arm_scope(arm, cur, whole);
-    if arm.has_guard {
-      mst = lit_expr(arm.guard, asc, mst);
+    if let Some(guard) = arm.guard {
+      mst = lit_expr(guard, asc, mst);
     }
     let (next, ok) = lit_walk_arms(arm.body, asc, mst);
     if !ok {
@@ -57580,8 +57592,10 @@ function lit_match_arms(m: ast.StmtMatch, s: Scope, ids: i32[], st: LitInfer): (
   let kids = ids;
   for arm in m.arms {
     let asc = lit_walked_arm_scope(arm, walked, s, whole);
-    if arm.has_guard && !walked {
-      out = lit_expr(arm.guard, asc, out);
+    if !walked {
+      if let Some(guard) = arm.guard {
+        out = lit_expr(guard, asc, out);
+      }
     }
     let (k, nids, nst) = lit_arms(arm.body, asc, kids, out);
     n = unsettled_arm_sum(n, k);
@@ -59275,7 +59289,7 @@ function lit_other_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   }
   if let ast.ExprStructLit(sl) = e {
     if let typeinfo.TypeStruct(ws) = want {
-      if ws.name == sl.type_name && !sl.has_base && !any_unknown(ws.args) {
+      if ws.name == sl.type_name && sl.base.is_none() && !any_unknown(ws.args) {
         return lit_struct_lit_dest(sl, ws.args, false, s, st);
       }
     }
@@ -60532,7 +60546,7 @@ function lit_read_source(e: ast.Expr): (ast.Expr, bool) {
 
 function struct_lit_without_base(e: ast.Expr): bool {
   if let ast.ExprStructLit(sl) = e {
-    return !sl.has_base;
+    return sl.base.is_none();
   }
   return false;
 }
@@ -60665,7 +60679,7 @@ function lit_part_ids(r: typeref.TypeRef, e: ast.Expr, tp: string, s: Scope, ids
     let Some(sig) = s.literal_struct(sl) else {
       return (false, ids);
     };
-    if sl.has_base || sig.type_params.len() != r.args.len() {
+    if sl.base.is_some() || sig.type_params.len() != r.args.len() {
       return (false, ids);
     }
     for i in 0..sl.field_names.len() {
@@ -61333,7 +61347,7 @@ function lit_ctor_reads(e: ast.Expr, s: Scope): bool {
     }
     parts = c.args;
   } else if let ast.ExprStructLit(sl) = e {
-    if sl.has_base {
+    if sl.base.is_some() {
       return false;
     }
     parts = sl.field_values;
@@ -62048,7 +62062,7 @@ function lit_settled_whole_args(c: ast.ExprCall, s: Scope, st: LitInfer): LitInf
 // arguments written, and for a tuple or an array literal that holds one.
 function bare_struct_literal_tree(e: ast.Expr): bool {
   if let ast.ExprStructLit(sl) = e {
-    return !sl.has_base && sl.written.len() == 0;
+    return sl.base.is_none() && sl.written.len() == 0;
   }
   let parts: ast.Expr[] = [];
   if let ast.ExprTuple(t) = e {
@@ -62477,8 +62491,10 @@ function lit_value_branch(stmt: ast.Stmt, want: typeinfo.Type, fwant: typeinfo.T
     st = sst;
     for arm in m.arms {
       let cur = lit_walked_arm_scope(arm, walked, s, whole);
-      if arm.has_guard && !walked {
-        st = lit_expr(arm.guard, cur, st);
+      if !walked {
+        if let Some(guard) = arm.guard {
+          st = lit_expr(guard, cur, st);
+        }
       }
       st = lit_value_body(arm.body, want, fwant, cur, st);
     }
@@ -62701,12 +62717,12 @@ function lit_float_enum(e: ast.Expr, have: typeinfo.Type, want: typeinfo.Type, s
       callee = astbuild.e_field_access(astbuild.e_ident(w.name), names[i]);
     }
     let value = if counts[i] == 0 && builtin { callee } else { astbuild.e_call(callee, args) };
-    arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(names[i], "__lfp", counts[i]), body: [astbuild.s_return(value)], line: expr_line(e), col: expr_col(e), guard: astbuild.e_bool(true), has_guard: false, alt_cont: false });
+    arms = arms.append(ast.MatchArm { pattern: astbuild.p_variant_n(names[i], "__lfp", counts[i]), body: [astbuild.s_return(value)], line: expr_line(e), col: expr_col(e), guard: None, alt_cont: false });
   }
   let body = [astbuild.s_match_at(e, arms, expr_line(e), expr_col(e))];
   let no_params: ast.ParamDecl[] = [];
   let no_args: ast.Expr[] = [];
-  return Some(astbuild.e_call(astbuild.e_lambda_origin(no_params, typeinfo.spelling(want), body, ast.ORIGIN_MATCH_EXPR), no_args));
+  return Some(astbuild.e_call(astbuild.e_lambda_origin(no_params, typeinfo.spelling(want), body, ast.MatchLambda), no_args));
 }
 
 // lit_enum_variants gives the variant names of the enum owner and the number
@@ -63913,7 +63929,7 @@ function lit_value_arms_joined(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.T
   let ast.ExprLambda(lm) = c.callee else {
     return (none, st, false);
   };
-  let branches = (lm.body.len() == 1 || bound_scrutinee(lm.body) || value_local_body(lm.body)) && (lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR) || lm.origin == ast.ORIGIN_BLOCK;
+  let branches = (lm.body.len() == 1 || bound_scrutinee(lm.body) || value_local_body(lm.body)) && (lm.origin == ast.IfLambda || lm.origin == ast.MatchLambda) || lm.origin == ast.BlockLambda;
   if c.args.len() > 0 || lm.params.len() > 0 || !branches {
     return (none, st, false);
   }
@@ -64091,7 +64107,7 @@ function lit_struct_of_literal_reads(e: ast.Expr, s: Scope): bool {
   let ast.ExprStructLit(sl) = e else {
     return false;
   };
-  return !sl.has_base && struct_fields_of_literals(sl, s);
+  return sl.base.is_none() && struct_fields_of_literals(sl, s);
 }
 
 // lit_local_read is true for a read of a local whose type holds the marker of
@@ -64151,7 +64167,7 @@ function lit_struct_part(sl: ast.ExprStructLit, s: Scope, st: LitInfer): (typein
   let typeinfo.TypeStruct(ts) = whole else {
     return (whole, st, false);
   };
-  if sl.has_base || !struct_fields_take_literals(sl, s) || sig.type_params.len() != ts.args.len() {
+  if sl.base.is_some() || !struct_fields_take_literals(sl, s) || sig.type_params.len() != ts.args.len() {
     return (whole, st, false);
   }
   let args = ts.args;
@@ -64409,7 +64425,7 @@ function lit_struct_of_typed_fields(e: ast.Expr, s: Scope): bool {
   let ast.ExprStructLit(sl) = e else {
     return false;
   };
-  return !sl.has_base && struct_fields_take_literals(sl, s);
+  return sl.base.is_none() && struct_fields_take_literals(sl, s);
 }
 
 // literal_only is true for a literal, and for a tuple, an array or a
@@ -64437,7 +64453,7 @@ function literal_only(e: ast.Expr): bool {
     return all_literal_only(c.args);
   }
   if let ast.ExprStructLit(sl) = e {
-    return !sl.has_base && all_literal_only(sl.field_values);
+    return sl.base.is_none() && all_literal_only(sl.field_values);
   }
   if let ast.ExprIdent(id) = e {
     return variant_shaped(id.name);
@@ -64601,8 +64617,10 @@ function lit_composite_arms(body: ast.Stmt[], s: Scope, types: typeinfo.Type[], 
   let acc = types;
   for arm in m.arms {
     let asc = lit_walked_arm_scope(arm, walked, cur, whole);
-    if arm.has_guard && !walked {
-      mst = lit_expr(arm.guard, asc, mst);
+    if !walked {
+      if let Some(guard) = arm.guard {
+        mst = lit_expr(guard, asc, mst);
+      }
     }
     let (more, nst, ok) = lit_composite_arms(arm.body, asc, acc, mst);
     if !ok {
@@ -64719,7 +64737,7 @@ function typed_composite_literal(e: ast.Expr, s: Scope): bool {
     }
     parts = c.args;
   } else if let ast.ExprStructLit(sl) = e {
-    if sl.has_base {
+    if sl.base.is_some() {
       return false;
     }
     parts = sl.field_values;
@@ -65004,10 +65022,10 @@ function lit_sibling_type(e: ast.Expr, s: Scope): typeinfo.Type {
 
 // A struct literal with a base takes the type arguments of the base.
 function spread_struct_args(sl: ast.ExprStructLit, sig: StructSig, largs: typeinfo.Type[], s: Scope): typeinfo.Type[] {
-  if !sl.has_base {
+  let Some(base) = sl.base else {
     return largs;
-  }
-  let typeinfo.TypeStruct(bt) = check_expr(sl.base, s) else {
+  };
+  let typeinfo.TypeStruct(bt) = check_expr(base, s) else {
     return largs;
   };
   if bt.name != sig.name || bt.args.len() != sig.type_params.len() {
@@ -65078,8 +65096,8 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
     }
     out = lit_demand(sl.field_values[i], want, s, out);
   }
-  if sl.has_base {
-    out = lit_expr(sl.base, s, out);
+  if let Some(base) = sl.base {
+    out = lit_expr(base, s, out);
   }
   return out;
 }
@@ -65612,8 +65630,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       let (whole, out) = lit_scrutinee(m.scrutinee, s, st);
       for arm in m.arms {
         let asc = annotate_arm_scope(arm, s, whole);
-        if arm.has_guard {
-          out = lit_expr(arm.guard, asc, out);
+        if let Some(guard) = arm.guard {
+          out = lit_expr(guard, asc, out);
         }
         out = lit_stmts(arm.body, asc, out);
       }
@@ -66222,8 +66240,8 @@ function lit_struct_local(v: ast.StmtVar, sl: ast.ExprStructLit, s: Scope, st: L
     return ("", st);
   }
   let base_ids: i32[] = [];
-  if sl.has_base {
-    let (base_name, ids_of_base) = lit_struct_of(lit_place_type(sl.base, s));
+  if let Some(base) = sl.base {
+    let (base_name, ids_of_base) = lit_struct_of(lit_place_type(base, s));
     if base_name != sl.type_name || ids_of_base.len() != sig.type_params.len() {
       return ("", st);
     }
@@ -66861,7 +66879,11 @@ function lit_rewrite_arms(arms: ast.MatchArm[], rw: LitRewrite): ast.MatchArm[] 
   let out: ast.MatchArm[] = [];
   for arm in arms {
     let (body, _) = astwalk.map_stmts_where(arm.body, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
-    let (guard, _, _) = astwalk.map_expr_where(arm.guard, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
+    let guard = arm.guard;
+    if let Some(e) = guard {
+      let (test, _, _) = astwalk.map_expr_where(e, rw, lit_rewrite_stmt, lit_rewrite_expr, astwalk.descend_all);
+      guard = Some(test);
+    }
     out = out.append(ast.MatchArm { ...arm, body: body, guard: guard });
   }
   return out;
@@ -66922,7 +66944,7 @@ function lit_float_read(e: ast.Expr, want: typeref.TypeRef): ast.Expr {
     let body = [astbuild.s_var_at("__lft", "", e, expr_line(e), expr_col(e)), astbuild.s_return(lit_float_read(held, want))];
     let no_params: ast.ParamDecl[] = [];
     let no_args: ast.Expr[] = [];
-    return astbuild.e_call(astbuild.e_lambda_origin(no_params, typeref.render_type_ref(want), body, ast.ORIGIN_BLOCK), no_args);
+    return astbuild.e_call(astbuild.e_lambda_origin(no_params, typeref.render_type_ref(want), body, ast.BlockLambda), no_args);
   }
   if want.is_tuple {
     let elems: ast.Expr[] = [];
@@ -67156,7 +67178,7 @@ function lit_scan_literal(v: ast.Expr, generics: string[]): bool {
 // that yields a number literal, or a composite literal that holds one.
 function literal_branch(c: ast.ExprCall): bool {
   if let ast.ExprLambda(lm) = c.callee {
-    return c.args.len() == 0 && (lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR || lm.origin == ast.ORIGIN_BLOCK) && body_leaf_any(lm.body, literal_leaf);
+    return c.args.len() == 0 && (lm.origin == ast.IfLambda || lm.origin == ast.MatchLambda || lm.origin == ast.BlockLambda) && body_leaf_any(lm.body, literal_leaf);
   }
   return false;
 }

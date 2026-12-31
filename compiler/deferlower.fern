@@ -3,6 +3,7 @@ import "./astbuild";
 import "./ast";
 import "./astwalk";
 import "./util";
+import "std/option";
 
 struct DeferAcc { stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32[] }
 
@@ -70,7 +71,7 @@ function dl_stmt_has_defer(st: ast.Stmt): bool {
         return true;
       }
       for i in 0..m.arms.len() {
-        if dl_expr_has_defer(m.arms[i].guard) {
+        if m.arms[i].guard.is_some_and(dl_expr_has_defer) {
           return true;
         }
         if dl_stmts_have_defer(m.arms[i].body) {
@@ -129,7 +130,7 @@ function dl_expr_has_defer(e: ast.Expr): bool {
       return dl_expr_has_defer(sl.array) || dl_expr_has_defer(sl.start) || dl_expr_has_defer(sl.end);
     },
     ast.ExprStructLit(s) => {
-      return dl_expr_has_defer(s.base) || dl_exprs_have_defer(s.field_values);
+      return s.base.is_some_and(dl_expr_has_defer) || dl_exprs_have_defer(s.field_values);
     },
     ast.ExprFieldAccess(fa) => {
       return dl_expr_has_defer(fa.obj);
@@ -289,12 +290,18 @@ function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32
         armed = se.armed;
         let arms: ast.MatchArm[] = [];
         for ai in 0..m.arms.len() {
-          let ge = dl_edges_expr(m.arms[ai].guard, actions, flags, start, armed, label, own_level);
-          let ar = dl_expand_loop_edges(m.arms[ai].body, actions, flags, start, ge.armed, label, own_level);
+          let guard = m.arms[ai].guard;
+          let guard_armed = armed;
+          if let Some(e) = guard {
+            let ge = dl_edges_expr(e, actions, flags, start, armed, label, own_level);
+            guard = Some(ge.expr);
+            guard_armed = ge.armed;
+          }
+          let ar = dl_expand_loop_edges(m.arms[ai].body, actions, flags, start, guard_armed, label, own_level);
           if ar.armed > armed {
             armed = ar.armed;
           }
-          arms = arms.append(ast.MatchArm { pattern: m.arms[ai].pattern, body: ar.stmts, line: m.arms[ai].line, col: m.arms[ai].col, guard: ge.expr, has_guard: m.arms[ai].has_guard, alt_cont: false });
+          arms = arms.append(ast.MatchArm { pattern: m.arms[ai].pattern, body: ar.stmts, line: m.arms[ai].line, col: m.arms[ai].col, guard: guard, alt_cont: false });
         }
         out = out.append(ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: se.expr, arms: arms }));
       },
@@ -452,9 +459,15 @@ function dl_collect_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[]): Defer
       let acc = sr.actions;
       let afl = sr.flags;
       for i in 0..m.arms.len() {
-        let gr = dl_collect_expr(m.arms[i].guard, acc, afl);
-        let ar = dl_collect_stmts(m.arms[i].body, gr.actions, gr.flags);
-        arms = arms.append(ast.MatchArm { pattern: m.arms[i].pattern, body: ar.stmts, line: m.arms[i].line, col: m.arms[i].col, guard: gr.expr, has_guard: m.arms[i].has_guard, alt_cont: false });
+        let guard = m.arms[i].guard;
+        if let Some(e) = guard {
+          let gr = dl_collect_expr(e, acc, afl);
+          guard = Some(gr.expr);
+          acc = gr.actions;
+          afl = gr.flags;
+        }
+        let ar = dl_collect_stmts(m.arms[i].body, acc, afl);
+        arms = arms.append(ast.MatchArm { pattern: m.arms[i].pattern, body: ar.stmts, line: m.arms[i].line, col: m.arms[i].col, guard: guard, alt_cont: false });
         acc = ar.actions;
         afl = ar.flags;
       }
@@ -569,8 +582,8 @@ function dl_vb_value_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[], armed
       let at = dl_armed_after_expr(m.scrutinee, armed);
       let arms: ast.MatchArm[] = [];
       for a in m.arms {
-        let body_at = dl_armed_after_expr(a.guard, at);
-        arms = arms.append(ast.MatchArm { ...a, body: dl_expand_returns_vb(a.body, actions, flags, body_at), guard: dl_return_expr(a.guard, actions, flags, at) });
+        let body_at = a.guard.map_or(at, (e: ast.Expr): i32 => dl_armed_after_expr(e, at));
+        arms = arms.append(ast.MatchArm { ...a, body: dl_expand_returns_vb(a.body, actions, flags, body_at), guard: a.guard.map((e: ast.Expr): ast.Expr => dl_return_expr(e, actions, flags, at)) });
       }
       return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: dl_return_expr(m.scrutinee, actions, flags, armed), arms: arms });
     },
@@ -626,8 +639,8 @@ function dl_expand_return_match(m: ast.StmtMatch, actions: ast.Stmt[], flags: i3
   let at = dl_armed_after_expr(m.scrutinee, armed);
   let arms: ast.MatchArm[] = [];
   for a in m.arms {
-    let body_at = dl_armed_after_expr(a.guard, at);
-    arms = arms.append(ast.MatchArm { pattern: a.pattern, body: dl_expand_returns(a.body, actions, flags, body_at), line: a.line, col: a.col, guard: dl_return_expr(a.guard, actions, flags, at), has_guard: a.has_guard, alt_cont: false });
+    let body_at = a.guard.map_or(at, (e: ast.Expr): i32 => dl_armed_after_expr(e, at));
+    arms = arms.append(ast.MatchArm { pattern: a.pattern, body: dl_expand_returns(a.body, actions, flags, body_at), line: a.line, col: a.col, guard: a.guard.map((e: ast.Expr): ast.Expr => dl_return_expr(e, actions, flags, at)), alt_cont: false });
   }
   return astbuild.s_match(dl_return_expr(m.scrutinee, actions, flags, armed), arms);
 }
@@ -803,8 +816,8 @@ function dl_ll_stmt(st: ast.Stmt): ast.Stmt {
       let arms: ast.MatchArm[] = [];
       for i in 0..m.arms.len() {
         let g = m.arms[i].guard;
-        if m.arms[i].has_guard {
-          g = dl_ll_expr(m.arms[i].guard);
+        if let Some(guard) = m.arms[i].guard {
+          g = Some(dl_ll_expr(guard));
         }
         arms = arms.append(ast.MatchArm { ...m.arms[i], body: dl_lower_lambda_bodies(m.arms[i].body), guard: g });
       }
@@ -832,7 +845,7 @@ function dl_ll_expr(e: ast.Expr): ast.Expr {
         match c.callee {
           ast.ExprLambda(lm) => {
             if dl_stmts_have_defer(lm.body) {
-              let scoped: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...lm, origin: ast.ORIGIN_IIFE_SCOPED, body: lower_defers_body(lm.body, lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types) });
+              let scoped: ast.Expr = ast.ExprLambda(ast.ExprLambda { ...lm, origin: ast.ScopedLambda, body: lower_defers_body(lm.body, lm.ret_type, lm.ret_fn_ret, lm.ret_fn_param_types) });
               return ast.ExprCall(ast.ExprCall { ...c, callee: scoped });
             }
           },

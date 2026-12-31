@@ -5,6 +5,7 @@ import "./derive";
 import "./typeref";
 import "./typevars";
 import "./util";
+import "std/option";
 
 function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
   match e {
@@ -62,8 +63,8 @@ function subst_expr(e: ast.Expr, tparams: string[], cts: string[]): ast.Expr {
         nv = nv.append(subst_expr(sl.field_values[si], tparams, cts));
       }
       let nb = sl.base;
-      if sl.has_base {
-        nb = subst_expr(sl.base, tparams, cts);
+      if let Some(base) = sl.base {
+        nb = Some(subst_expr(base, tparams, cts));
       }
       return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nb, written: typeref.subst_ty(sl.written, tparams, cts) });
     },
@@ -135,7 +136,7 @@ pub function subst_stmts(stmts: ast.Stmt[], tparams: string[], cts: string[]): a
       ast.StmtMatch(m) => {
         let arms: ast.MatchArm[] = [];
         for j in 0..m.arms.len() {
-          arms = arms.append(ast.MatchArm { pattern: m.arms[j].pattern, body: subst_stmts(m.arms[j].body, tparams, cts), line: m.arms[j].line, col: m.arms[j].col, guard: subst_expr(m.arms[j].guard, tparams, cts), has_guard: m.arms[j].has_guard, alt_cont: false });
+          arms = arms.append(ast.MatchArm { pattern: m.arms[j].pattern, body: subst_stmts(m.arms[j].body, tparams, cts), line: m.arms[j].line, col: m.arms[j].col, guard: m.arms[j].guard.map((e: ast.Expr): ast.Expr => subst_expr(e, tparams, cts)), alt_cont: false });
         }
         out = out.append(ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: subst_expr(m.scrutinee, tparams, cts), arms: arms }));
       },

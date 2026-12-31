@@ -1,6 +1,7 @@
 import "./ast";
 import "./util";
 import "std/string";
+import "std/option";
 
 // Immediate expression children in lowering order. Lambda bodies are statement scopes.
 pub function expr_children(e: ast.Expr): ast.Expr[] {
@@ -33,7 +34,10 @@ pub function expr_children(e: ast.Expr): ast.Expr[] {
       return [sl.array, sl.start, sl.end];
     },
     ast.ExprStructLit(s) => {
-      let out: ast.Expr[] = [s.base];
+      let out: ast.Expr[] = [];
+      if let Some(base) = s.base {
+        out = out.append(base);
+      }
       let i = 0;
       while i < s.field_values.len() {
         out = out.append(s.field_values[i]);
@@ -94,13 +98,10 @@ pub function with_expr_children(e: ast.Expr, kids: ast.Expr[]): ast.Expr {
       return ast.ExprSlice(ast.ExprSlice { ...sl, array: kids[0], start: kids[1], end: kids[2] });
     },
     ast.ExprStructLit(s) => {
-      let vals: ast.Expr[] = [];
-      let i = 1;
-      while i < kids.len() {
-        vals = vals.append(kids[i]);
-        i += 1;
+      if s.base.is_none() {
+        return ast.ExprStructLit(ast.ExprStructLit { ...s, field_values: kids });
       }
-      return ast.ExprStructLit(ast.ExprStructLit { ...s, field_values: vals, base: kids[0] });
+      return ast.ExprStructLit(ast.ExprStructLit { ...s, field_values: kids.drop(1), base: Some(kids[0]) });
     },
     ast.ExprFieldAccess(fa) => {
       return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: kids[0] });
@@ -243,8 +244,8 @@ pub function fold_expr_nodes[T](e: ast.Expr, own acc: T, visit_stmt: (ast.Stmt, 
       return fold_expr_nodes(sl.end, acc, visit_stmt, visit_expr, descend);
     },
     ast.ExprStructLit(sl) => {
-      if sl.has_base {
-        acc = fold_expr_nodes(sl.base, acc, visit_stmt, visit_expr, descend);
+      if let Some(base) = sl.base {
+        acc = fold_expr_nodes(base, acc, visit_stmt, visit_expr, descend);
       }
       for field_value in sl.field_values {
         acc = fold_expr_nodes(field_value, acc, visit_stmt, visit_expr, descend);
@@ -310,8 +311,8 @@ pub function fold_stmt_nodes[T](st: ast.Stmt, own acc: T, visit_stmt: (ast.Stmt,
         for pe in pattern_exprs(arm.pattern) {
           acc = fold_expr_nodes(pe, acc, visit_stmt, visit_expr, descend);
         }
-        if arm.has_guard {
-          acc = fold_expr_nodes(arm.guard, acc, visit_stmt, visit_expr, descend);
+        if let Some(guard) = arm.guard {
+          acc = fold_expr_nodes(guard, acc, visit_stmt, visit_expr, descend);
         }
         for body_st in arm.body {
           acc = fold_stmt_nodes(body_st, acc, visit_stmt, visit_expr, descend);
@@ -430,8 +431,8 @@ pub function fold_stmt_own_pruned[T](st: ast.Stmt, own acc: T, visit: (ast.Expr,
         for pe in pattern_exprs(arm.pattern) {
           acc = fold_expr_pruned(pe, acc, visit, descend);
         }
-        if arm.has_guard {
-          acc = fold_expr_pruned(arm.guard, acc, visit, descend);
+        if let Some(guard) = arm.guard {
+          acc = fold_expr_pruned(guard, acc, visit, descend);
         }
       }
       return acc;
@@ -513,8 +514,8 @@ pub function map_expr(e: ast.Expr, visit: (ast.Expr) => ast.Expr): ast.Expr {
         fv = fv.append(map_expr(field_value, visit));
       }
       let nb = st.base;
-      if st.has_base {
-        nb = map_expr(st.base, visit);
+      if let Some(base) = st.base {
+        nb = Some(map_expr(base, visit));
       }
       return visit(ast.ExprStructLit(ast.ExprStructLit { ...st, field_values: fv, base: nb }));
     },
@@ -576,8 +577,8 @@ pub function map_stmt(st: ast.Stmt, visit: (ast.Expr) => ast.Expr): ast.Stmt {
       let arms: ast.MatchArm[] = [];
       for arm in mt.arms {
         let g = arm.guard;
-        if arm.has_guard {
-          g = map_expr(arm.guard, visit);
+        if let Some(guard) = arm.guard {
+          g = Some(map_expr(guard, visit));
         }
         let pattern = map_pattern(arm.pattern, visit);
         arms = arms.append(ast.MatchArm { ...arm, pattern: pattern, body: map_stmts(arm.body, visit), guard: g });
@@ -688,10 +689,10 @@ pub function map_expr_where[T](e: ast.Expr, acc: T, visit_stmt: (ast.Stmt, T) =>
       a = fa;
       changed = fh;
       let nb = sl.base;
-      if sl.has_base {
-        let (be, ba, bh) = map_expr_where(sl.base, a, visit_stmt, visit, applies);
+      if let Some(base) = sl.base {
+        let (be, ba, bh) = map_expr_where(base, a, visit_stmt, visit, applies);
         a = ba;
-        nb = be;
+        nb = Some(be);
         changed = changed || bh;
       }
       if changed {
@@ -853,10 +854,10 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
         a = pa;
         changed = ph;
         let g = arm.guard;
-        if arm.has_guard {
-          let (ge, ga, gh) = map_expr_where(arm.guard, a, visit_stmt, visit, applies);
+        if let Some(guard) = arm.guard {
+          let (ge, ga, gh) = map_expr_where(guard, a, visit_stmt, visit, applies);
           a = ga;
-          g = ge;
+          g = Some(ge);
           changed = changed || gh;
         }
         let (ab, aa, abh) = map_stmts_where_changed(arm.body, a, visit_stmt, visit, applies);
@@ -1079,8 +1080,8 @@ function scoped_stmt_reads(st: ast.Stmt, bound: string[], own acc: string[], rea
         arm_bound = util.append_all(arm_bound, bound);
         arm_bound = pattern_binders(arm.pattern, arm_bound);
         acc = scoped_pattern_reads(arm.pattern, bound, acc, reads);
-        if arm.has_guard {
-          acc = scoped_reads(arm.guard, arm_bound, acc, reads);
+        if let Some(guard) = arm.guard {
+          acc = scoped_reads(guard, arm_bound, acc, reads);
         }
         let (used, inner_bound) = scoped_stmts_reads(arm.body, arm_bound, acc, reads);
         acc = used;
@@ -1273,8 +1274,8 @@ pub function pattern_exprs(p: ast.Pattern): ast.Expr[] {
   let ast.PatLiteral(lp) = p else {
     return [];
   };
-  if lp.has_range {
-    return [lp.lit, lp.range_hi];
+  if let Some(end) = lp.range {
+    return [lp.lit, end.hi];
   }
   return [lp.lit];
 }
@@ -1286,11 +1287,18 @@ function map_pattern_where[T](p: ast.Pattern, acc: T, changed: bool, visit_stmt:
     return (p, acc, changed);
   };
   let (le, la, lh) = map_expr_where(lp.lit, acc, visit_stmt, visit, applies);
-  let (he, ha, hh) = map_expr_where(lp.range_hi, la, visit_stmt, visit, applies);
+  let Some(end) = lp.range else {
+    return if lh { (ast.PatLiteral(ast.PatLiteral { ...lp, lit: le }), la, true) } else { (p, la, changed) };
+  };
+  let (he, ha, hh) = map_expr_where(end.hi, la, visit_stmt, visit, applies);
   if lh || hh {
-    return (ast.PatLiteral(ast.PatLiteral { ...lp, lit: le, range_hi: he }), ha, true);
+    return (ast.PatLiteral(ast.PatLiteral { ...lp, lit: le, range: Some(ast.RangeEnd { ...end, hi: he }) }), ha, true);
   }
   return (p, ha, changed);
+}
+
+pub function map_range(range: Option[ast.RangeEnd], visit: (ast.Expr) => ast.Expr): Option[ast.RangeEnd] {
+  return range.map((end: ast.RangeEnd): ast.RangeEnd => ast.RangeEnd { ...end, hi: map_expr(end.hi, visit) });
 }
 
 // map_pattern maps the expressions of a literal pattern with visit.
@@ -1298,7 +1306,7 @@ pub function map_pattern(p: ast.Pattern, visit: (ast.Expr) => ast.Expr): ast.Pat
   let ast.PatLiteral(lp) = p else {
     return p;
   };
-  return ast.PatLiteral(ast.PatLiteral { ...lp, lit: map_expr(lp.lit, visit), range_hi: map_expr(lp.range_hi, visit) });
+  return ast.PatLiteral(ast.PatLiteral { ...lp, lit: map_expr(lp.lit, visit), range: map_range(lp.range, visit) });
 }
 
 pub function scalar_pattern_binders(p: ast.Pattern): string[] {
@@ -1314,6 +1322,42 @@ pub function scalar_pattern_binders(p: ast.Pattern): string[] {
     ast.PatWildcard => {}
   }
   return [];
+}
+
+// The names that the elements of a tuple pattern bind.
+pub function elem_binders(elems: ast.PatElem[], acc: string[]): string[] {
+  for elem in elems {
+    match elem {
+      ast.NameElem(name) => {
+        acc = append_bound_name(acc, name);
+      },
+      ast.PatternElem(pat) => {
+        acc = pattern_binders(pat, acc);
+      },
+      ast.TupleElem(inner) => {
+        acc = elem_binders(inner, acc);
+      },
+      ast.DiscardElem | ast.LiteralElem(_) => {},
+    }
+  }
+  return acc;
+}
+
+// The patterns in the elements of a tuple pattern and of the tuples in it.
+pub function elem_patterns(elems: ast.PatElem[]): ast.Pattern[] {
+  let out: ast.Pattern[] = [];
+  for elem in elems {
+    match elem {
+      ast.PatternElem(pat) => {
+        out = out.append(pat);
+      },
+      ast.TupleElem(inner) => {
+        out = out.concat(elem_patterns(inner));
+      },
+      ast.NameElem(_) | ast.DiscardElem | ast.LiteralElem(_) => {},
+    }
+  }
+  return out;
 }
 
 pub function pattern_binders(p: ast.Pattern, own acc: string[]): string[] {
@@ -1336,18 +1380,10 @@ pub function pattern_binders(p: ast.Pattern, own acc: string[]): string[] {
           acc = acc.append(eb);
         }
       }
-      for tb in pv.tup_binds {
-        if tb.len() > 0 {
-          acc = acc.append(tb);
-        }
-      }
       for sub in pv.nested {
         acc = pattern_binders(sub, acc);
       }
-      for tp in pv.tup_pats {
-        acc = pattern_binders(tp, acc);
-      }
-      return acc;
+      return elem_binders(pv.elems, acc);
     },
     ast.PatWildcard => {
       return acc;
@@ -1471,8 +1507,8 @@ function qualrefs_match(m: ast.StmtMatch, quals: string[], own acc: QualRef[]): 
       acc = qualrefs_expr(pe, quals, acc);
     }
     let active = without_qualifiers(quals, pattern_binders(arm.pattern, []));
-    if arm.has_guard {
-      acc = qualrefs_expr(arm.guard, active, acc);
+    if let Some(guard) = arm.guard {
+      acc = qualrefs_expr(guard, active, acc);
     }
     acc = collect_qualrefs_body(arm.body, active, [], acc);
   }
@@ -1640,7 +1676,7 @@ function cs_pattern(p: ast.Pattern, c: ConstSubst): ast.Pattern {
   let ast.PatLiteral(lp) = p else {
     return p;
   };
-  return ast.PatLiteral(ast.PatLiteral { ...lp, lit: cs_expr(lp.lit, c), range_hi: cs_expr(lp.range_hi, c) });
+  return ast.PatLiteral(ast.PatLiteral { ...lp, lit: cs_expr(lp.lit, c), range: lp.range.map((end: ast.RangeEnd): ast.RangeEnd => ast.RangeEnd { ...end, hi: cs_expr(end.hi, c) }) });
 }
 
 function cs_expr(e: ast.Expr, c: ConstSubst): ast.Expr {
@@ -1759,8 +1795,8 @@ function cs_stmt_at(st: ast.Stmt, c: ConstSubst): (ast.Stmt, ConstSubst, bool) {
         let inner = c;
         inner = cs_bind(inner, pattern_binders(arm.pattern, []));
         let guard = arm.guard;
-        if arm.has_guard {
-          guard = cs_expr(guard, inner);
+        if let Some(e) = arm.guard {
+          guard = Some(cs_expr(e, inner));
         }
         arms = arms.append(ast.MatchArm { ...arm, pattern: pattern, guard: guard, body: cs_body(arm.body, inner) });
       }

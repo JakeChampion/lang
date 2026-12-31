@@ -246,7 +246,7 @@ function keep_applies(e: ast.Expr): bool {
 function keep_expr(e: ast.Expr, a: i32): (ast.Expr, i32, bool) {
   match e {
     ast.ExprLambda(lm) => {
-      if lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_MATCH_EXPR {
+      if lm.origin == ast.IfLambda || lm.origin == ast.MatchLambda {
         return (ast.ExprLambda(ast.ExprLambda { ...lm, body: prune_arm(lm.body) }), a, true);
       }
       return (e, a, false);
@@ -405,7 +405,7 @@ function drop_assert(st: ast.Stmt): ast.Stmt[] {
   let keep: ast.Stmt[] = [st];
   match st {
     ast.StmtIf(f) => {
-      if f.origin == ast.ORIGIN_ASSERT {
+      if f.origin == ast.AssertIf {
         let gone: ast.Stmt[] = [];
         return gone;
       }

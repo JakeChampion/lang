@@ -337,8 +337,8 @@ function bound_in_arms(m: ast.StmtMatch, s: checker.Scope, own acc: Bound[]): Bo
   for arm in m.arms {
     let a = checker.arm_scope(arm, s, whole);
     acc = added(s.bound_count(), a, false, 0, 0, true, acc);
-    if arm.has_guard {
-      acc = bound_in_expr(arm.guard, a, acc);
+    if let Some(guard) = arm.guard {
+      acc = bound_in_expr(guard, a, acc);
     }
     acc = bound_in(arm.body, a, acc);
   }

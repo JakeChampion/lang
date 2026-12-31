@@ -13,6 +13,7 @@ import "./typeref";
 import "./astbuild";
 import "./typeinfo";
 import "./util";
+import "std/option";
 
 struct RExpr { rexpr: ast.Expr, rins: parser.Insts }
 
@@ -349,7 +350,7 @@ function arg_wants_expected(a: ast.Expr, env: parser.MEnv, funcs: monofns.MFns):
     return written_result(lm.ret_type).len() == 0;
   }
   if let ast.ExprStructLit(sl) = a {
-    return sl.written.len() == 0 && !sl.has_base && mono_struct_tparams(funcs, parser.strip_struct_base(sl.type_name)).len() > 0;
+    return sl.written.len() == 0 && sl.base.is_none() && mono_struct_tparams(funcs, parser.strip_struct_base(sl.type_name)).len() > 0;
   }
   let parts: ast.Expr[] = [];
   if let ast.ExprArray(arr) = a {
@@ -839,8 +840,13 @@ function mono_struct_lit(s: ast.ExprStructLit, written: string, env: parser.MEnv
     cur = rv.rins;
     vals = vals.append(rv.rexpr);
   }
-  let rb = mono_call_expected(s.base, written, env, funcs, cur);
-  return RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, field_values: vals, base: rb.rexpr, written: written }), rins: rb.rins };
+  let base = s.base;
+  if let Some(e) = base {
+    let rb = mono_call_expected(e, written, env, funcs, cur);
+    base = Some(rb.rexpr);
+    cur = rb.rins;
+  }
+  return RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, field_values: vals, base: base, written: written }), rins: cur };
 }
 
 // literal_field_type spells the type of a field value. A call that returns a
@@ -898,7 +904,7 @@ function fn_name_spelling(e: ast.Expr, env: parser.MEnv, funcs: monofns.MFns): s
 // literal_written is the type of a generic struct literal with its type
 // arguments. A literal that does not write them takes them from its fields.
 function literal_written(s: ast.ExprStructLit, env: parser.MEnv, funcs: monofns.MFns): string {
-  if s.written.len() > 0 || s.has_base {
+  if s.written.len() > 0 || s.base.is_some() {
     return s.written;
   }
   let tparams = mono_struct_tparams(funcs, parser.strip_struct_base(s.type_name));
@@ -1280,14 +1286,14 @@ function mono_stmt(st: ast.Stmt, env: parser.MEnv, funcs: monofns.MFns, ins: par
       for i in 0..m.arms.len() {
         let aenv = parser.mono_arm_env(env, m.arms[i].pattern, sty, funcs);
         let guard = m.arms[i].guard;
-        if m.arms[i].has_guard {
-          let g = mono_expr(guard, aenv, funcs, cur);
-          guard = g.rexpr;
+        if let Some(e) = guard {
+          let g = mono_expr(e, aenv, funcs, cur);
+          guard = Some(g.rexpr);
           cur = g.rins;
         }
         let ab = mono_stmts(m.arms[i].body, aenv, funcs, cur, ret_ty);
         cur = ab.rins3;
-        arms = arms.append(ast.MatchArm { pattern: m.arms[i].pattern, body: ab.rstmts, line: m.arms[i].line, col: m.arms[i].col, guard: guard, has_guard: m.arms[i].has_guard, alt_cont: false });
+        arms = arms.append(ast.MatchArm { pattern: m.arms[i].pattern, body: ab.rstmts, line: m.arms[i].line, col: m.arms[i].col, guard: guard, alt_cont: false });
       }
       return RStmtOne { rstmt: ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: sv.rexpr, arms: arms }), renv: env, rins2: cur };
     },
@@ -1575,7 +1581,7 @@ function receiver_param_names(recv: string, type_params: string[], const_params:
 
 // The receiver of the method fd as a parameter.
 pub function receiver_param(fd: ast.FuncDecl): ast.ParamDecl {
-  return ast.ParamDecl { recv: false, name: fd.receiver_name, type_name: fd.receiver_type, own: fd.receiver_own, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: fd.receiver_line, col: fd.receiver_col };
+  return ast.ParamDecl { recv: false, name: fd.receiver_name, type_name: fd.receiver_type, own: fd.receiver_own, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: fd.receiver_line, col: fd.receiver_col };
 }
 
 // method_receiver_vars is the type variables of a method receiver type, in
@@ -2407,7 +2413,7 @@ function lane_map_decl(key: string): ast.FuncDecl {
     astbuild.s_while(astbuild.e_binary(ast.LtOp, i, len), tail),
     astbuild.s_return(out),
   ];
-  let param = ast.ParamDecl { recv: false, name: "xs", type_name: arr, own: false, send: false, has_default: false, default_value: astbuild.e_number("0", "", false), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
+  let param = ast.ParamDecl { recv: false, name: "xs", type_name: arr, own: false, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: 0, col: 0 };
   return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "__lanes_map__" + instkey.sanitize_key(key), receiver_name: "", receiver_type: "", receiver_own: false, type_params: [], params: [param], ret_own: false, ret_type: arr, body: body, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
@@ -2712,10 +2718,12 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: parser.MEnv, gst
     cur = wm.mins;
     lit_dest = wm.ty;
   }
-  if lit_dest.len() == 0 && s.has_base {
-    let bm = parser.mg_ty(parser.mono_infer(s.base, env, funcs), gstructs, cur);
-    cur = bm.mins;
-    lit_dest = bm.ty;
+  if lit_dest.len() == 0 {
+    if let Some(base) = s.base {
+      let bm = parser.mg_ty(parser.mono_infer(base, env, funcs), gstructs, cur);
+      cur = bm.mins;
+      lit_dest = bm.ty;
+    }
   }
   let gi = parser.gstruct_index(gstructs, s.type_name);
   if gi >= 0 && lit_dest.len() == 0 {
@@ -2742,8 +2750,12 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: parser.MEnv, gst
     cur = rv.rins;
     vals = vals.append(rv.rexpr);
   }
-  let rb = ms_expr(s.base, env, gstructs, funcs, cur);
-  cur = rb.rins;
+  let base = s.base;
+  if let Some(e) = base {
+    let rb = ms_expr(e, env, gstructs, funcs, cur);
+    base = Some(rb.rexpr);
+    cur = rb.rins;
+  }
   let tn = s.type_name;
   if gi >= 0 && parser.is_clone_of(lit_dest, s.type_name) {
     tn = lit_dest;
@@ -2758,7 +2770,7 @@ function ms_struct_lit(s: ast.ExprStructLit, dest: string, env: parser.MEnv, gst
   if tn != s.type_name {
     written = "";
   }
-  return RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, type_name: tn, field_values: vals, base: rb.rexpr, written: written }), rins: cur };
+  return RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, type_name: tn, field_values: vals, base: base, written: written }), rins: cur };
 }
 
 // inst_field_type is the type of field `field` in the generic struct instance
@@ -3267,14 +3279,14 @@ function ms_stmt(st: ast.Stmt, env: parser.MEnv, gstructs: ast.StructDecl[], fun
       while i < m.arms.len() {
         let aenv = parser.mono_arm_env(env, m.arms[i].pattern, sty, funcs);
         let guard = m.arms[i].guard;
-        if m.arms[i].has_guard {
-          let g = ms_expr(guard, aenv, gstructs, funcs, cur);
-          guard = g.rexpr;
+        if let Some(e) = guard {
+          let g = ms_expr(e, aenv, gstructs, funcs, cur);
+          guard = Some(g.rexpr);
           cur = g.rins;
         }
         let ab = ms_stmts(m.arms[i].body, aenv, gstructs, funcs, cur, ret_ty);
         cur = ab.rins3;
-        arms = arms.append(ast.MatchArm { pattern: m.arms[i].pattern, body: ab.rstmts, line: m.arms[i].line, col: m.arms[i].col, guard: guard, has_guard: m.arms[i].has_guard, alt_cont: false });
+        arms = arms.append(ast.MatchArm { pattern: m.arms[i].pattern, body: ab.rstmts, line: m.arms[i].line, col: m.arms[i].col, guard: guard, alt_cont: false });
         i += 1;
       }
       return RStmtOne { rstmt: ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: sv.rexpr, arms: arms }), renv: env, rins2: cur };
@@ -4099,7 +4111,7 @@ function me_variant_carg(ed: ast.EnumDecl, vname: string, args: ast.Expr[], expe
 // that its payloads, or its expected type, settle.
 function me_variant_lit(s: ast.ExprStructLit, expected: string, env: parser.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns, ins: parser.Insts): Option[RExpr] {
   let owner = parser.genum_index(enums, s.enum_owner);
-  if owner < 0 || s.has_base {
+  if owner < 0 || s.base.is_some() {
     return None;
   }
   let ed = enums[owner];
@@ -4440,8 +4452,13 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: ast.Enu
         cur = rv.rins;
         nvals = nvals.append(rv.rexpr);
       }
-      let rb = me_expr(s.base, "", env, enums, structs, funcs, cur);
-      return RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, field_values: nvals, base: rb.rexpr }), rins: rb.rins };
+      let base = s.base;
+      if let Some(e) = base {
+        let rb = me_expr(e, "", env, enums, structs, funcs, cur);
+        base = Some(rb.rexpr);
+        cur = rb.rins;
+      }
+      return RExpr { rexpr: ast.ExprStructLit(ast.ExprStructLit { ...s, field_values: nvals, base: base }), rins: cur };
     },
     ast.ExprFieldAccess(fa) => {
       match fa.obj {
@@ -4774,11 +4791,15 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: ast.Enum
             }
           }
         }
-        let gv = me_expr(m.arms[i].guard, "", armenv, enums, structs, funcs, cur);
-        cur = gv.rins;
+        let guard = m.arms[i].guard;
+        if let Some(e) = guard {
+          let g = me_expr(e, "", armenv, enums, structs, funcs, cur);
+          guard = Some(g.rexpr);
+          cur = g.rins;
+        }
         let ab = me_stmts(m.arms[i].body, armenv, ret_ty, enums, structs, funcs, cur);
         cur = ab.rins3;
-        arms = arms.append(ast.MatchArm { pattern: npat, body: ab.rstmts, line: m.arms[i].line, col: m.arms[i].col, guard: gv.rexpr, has_guard: m.arms[i].has_guard, alt_cont: false });
+        arms = arms.append(ast.MatchArm { pattern: npat, body: ab.rstmts, line: m.arms[i].line, col: m.arms[i].col, guard: guard, alt_cont: false });
       }
       return RStmtOne { rstmt: ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: sv.rexpr, arms: arms }), renv: env, rins2: cur };
     },

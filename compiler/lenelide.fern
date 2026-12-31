@@ -1,6 +1,7 @@
 import "./ast";
 import "./astwalk";
 import "./util";
+import "std/option";
 
 struct LenLoopMatch { ok: bool, idx: string, arr: string, root: string, bound: string }
 
@@ -371,7 +372,7 @@ function elb_mark_stmt(st: ast.Stmt, idx: string, arr: string): ast.Stmt {
       let arms: ast.MatchArm[] = [];
       for i in 0..m.arms.len() {
         let arm = m.arms[i];
-        arms = arms.append(ast.MatchArm { ...arm, body: elb_mark_stmts(arm.body, idx, arr), guard: elb_mark_expr(arm.guard, idx, arr) });
+        arms = arms.append(ast.MatchArm { ...arm, body: elb_mark_stmts(arm.body, idx, arr), guard: arm.guard.map((e: ast.Expr): ast.Expr => elb_mark_expr(e, idx, arr)) });
       }
       return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: elb_mark_expr(m.scrutinee, idx, arr), arms: arms });
     },
@@ -457,8 +458,8 @@ function elb_mark_expr(e: ast.Expr, idx: string, arr: string): ast.Expr {
         nv = nv.append(elb_mark_expr(sl.field_values[i], idx, arr));
       }
       let nbase = sl.base;
-      if sl.has_base {
-        nbase = elb_mark_expr(sl.base, idx, arr);
+      if let Some(base) = sl.base {
+        nbase = Some(elb_mark_expr(base, idx, arr));
       }
       return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nbase });
     },

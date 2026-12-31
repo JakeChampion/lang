@@ -6,6 +6,7 @@ import "./util";
 import "./sysreg";
 import "./typeinfo";
 import "std/string";
+import "std/option";
 
 // A `@norc` function allocates nothing and does no RC operation, so it can run
 // before the heap exists, in the top half of an interrupt handler, or on DMA
@@ -530,8 +531,8 @@ function check_match(m: ast.StmtMatch, cx: Ctx, own out: Found): own Found {
     match arm.pattern {
       ast.PatLiteral(lit) => {
         out = check_expr(lit.lit, cx, out);
-        if lit.has_range {
-          out = check_expr(lit.range_hi, cx, out);
+        if let Some(end) = lit.range {
+          out = check_expr(end.hi, cx, out);
         }
       },
       ast.PatWildcard => {},
@@ -539,8 +540,8 @@ function check_match(m: ast.StmtMatch, cx: Ctx, own out: Found): own Found {
         out = bad(cx, "may not use a `match` arm that is not a literal or `_`", arm.line, arm.col, out);
       }
     }
-    if arm.has_guard {
-      out = check_expr(arm.guard, cx, out);
+    if let Some(guard) = arm.guard {
+      out = check_expr(guard, cx, out);
     }
     out = check_block(arm.body, cx, out);
   }
@@ -641,7 +642,7 @@ function result_name(c: ast.ExprCall): string {
 // the place of the call, so it makes no closure.
 function value_if(c: ast.ExprCall): Option[ast.Stmt[]] {
   if let ast.ExprLambda(lm) = c.callee {
-    let value = lm.origin == ast.ORIGIN_IF_EXPR || lm.origin == ast.ORIGIN_IF_DEAD_THEN || lm.origin == ast.ORIGIN_IF_DEAD_ELSE || lm.origin == ast.ORIGIN_IF_DEAD_BOTH || lm.origin == ast.ORIGIN_MATCH_EXPR;
+    let value = lm.origin == ast.IfLambda || lm.origin == ast.MatchLambda;
     if value && c.args.len() == 0 && lm.params.len() == 0 {
       return Some(lm.body);
     }

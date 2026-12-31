@@ -18,6 +18,7 @@ import "./capturebox";
 import "./captureflow";
 import "./irtables";
 import "std/string";
+import "std/option";
 
 function fn_param_decl(name: string, tys: string[], ret: string): ast.ParamDecl {
   return decltypes.fn_param_decl(name, tys, ret);
@@ -181,7 +182,7 @@ function lift_capturing_iife(c: ast.ExprCall, lam: ast.ExprLambda, acc: LiftAcc)
     if cp.type_name.len() == 0 {
       return declined;
     }
-    params = params.append(ast.ParamDecl { ...cp, own: false, send: false, has_default: false, default_value: astbuild.e_unknown("") });
+    params = params.append(ast.ParamDecl { ...cp, own: false, send: false, default_value: None });
     capargs = capargs.append(ast.ExprIdent(ast.ExprIdent { name: cap.name, line: 0, col: 0, ty: "", builtin: false, slot: 0 }));
   }
   let nm = parser.lambda_name(acc.counter);
@@ -263,10 +264,10 @@ function lift_expr_walk(e: ast.Expr, acc: LiftAcc): LiftExpr {
         nvals = nvals.append(vr.expr);
       }
       let nbase = sl.base;
-      if sl.has_base {
-        let br = lift_expr_walk(sl.base, sa);
+      if let Some(base) = sl.base {
+        let br = lift_expr_walk(base, sa);
         sa = br.acc;
-        nbase = br.expr;
+        nbase = Some(br.expr);
       }
       return LiftExpr { expr: ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nvals, base: nbase }), acc: sa };
     },
@@ -469,7 +470,7 @@ function desugar_lambda_returns(body: ast.Stmt[], counter: i32, sig: RetSig): De
         for arm in m.arms {
           let ad = desugar_lambda_returns(arm.body, c, sig);
           c = ad.counter;
-          narms = narms.append(ast.MatchArm { pattern: arm.pattern, body: ad.body, line: arm.line, col: arm.col, guard: arm.guard, has_guard: arm.has_guard, alt_cont: false });
+          narms = narms.append(ast.MatchArm { pattern: arm.pattern, body: ad.body, line: arm.line, col: arm.col, guard: arm.guard, alt_cont: false });
         }
         out = out.append(ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: m.scrutinee, arms: narms }));
       },
@@ -524,10 +525,15 @@ function lift_stmt(st: ast.Stmt, acc: LiftAcc): LiftStmts {
       let ma = se.acc;
       let narms: ast.MatchArm[] = [];
       for arm in m.arms {
-        let ge = lift_expr_walk(arm.guard, ma);
-        let ab = lift_stmts(arm.body, ge.acc);
+        let guard = arm.guard;
+        if let Some(e) = guard {
+          let ge = lift_expr_walk(e, ma);
+          guard = Some(ge.expr);
+          ma = ge.acc;
+        }
+        let ab = lift_stmts(arm.body, ma);
         ma = ab.acc;
-        narms = narms.append(ast.MatchArm { pattern: arm.pattern, body: ab.stmts, line: arm.line, col: arm.col, guard: ge.expr, has_guard: arm.has_guard, alt_cont: false });
+        narms = narms.append(ast.MatchArm { pattern: arm.pattern, body: ab.stmts, line: arm.line, col: arm.col, guard: guard, alt_cont: false });
       }
       let nm: ast.Stmt = ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: se.expr, arms: narms });
       return LiftStmts { stmts: [nm], acc: ma };
@@ -831,11 +837,11 @@ function lifted_fn(lam: ast.ExprLambda, fd: ast.FuncDecl, lname: string): Option
     if lcp.type_name.len() == 0 {
       return None;
     }
-    lparams = lparams.append(ast.ParamDecl { ...lcp, own: false, send: false, has_default: false, default_value: astbuild.e_unknown("") });
+    lparams = lparams.append(ast.ParamDecl { ...lcp, own: false, send: false, default_value: None });
   }
   let notp: string[] = [];
   let lbody = lam.body;
-  if lam.origin == ast.ORIGIN_NESTED_FN {
+  if lam.origin == ast.NestedFnLambda {
     lbody = desugar_lambda_returns(lbody, 0, ret_sig_of(lam.ret_type, lam.ret_fn_ret, lam.ret_fn_param_types)).body;
   }
   return Some(ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: lname, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: lparams, ret_own: lam.ret_own, ret_type: lam.ret_type, body: lbody, line: lam.line, col: lam.col, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: lam.ret_fn_ret, ret_fn_param_types: lam.ret_fn_param_types, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false });
@@ -969,7 +975,7 @@ function with_nested_bodies(st: ast.Stmt, changed: bool[], bodies: ast.Stmt[][])
       let narms: ast.MatchArm[] = [];
       for q in 0..mm.arms.len() {
         if changed[q] {
-          narms = narms.append(ast.MatchArm { pattern: mm.arms[q].pattern, body: bodies[q], line: mm.arms[q].line, col: mm.arms[q].col, guard: mm.arms[q].guard, has_guard: mm.arms[q].has_guard, alt_cont: false });
+          narms = narms.append(ast.MatchArm { pattern: mm.arms[q].pattern, body: bodies[q], line: mm.arms[q].line, col: mm.arms[q].col, guard: mm.arms[q].guard, alt_cont: false });
         } else {
           narms = narms.append(mm.arms[q]);
         }
@@ -1086,7 +1092,7 @@ function make_clo_func(lam: ast.ExprLambda, cloname: string, fd: ast.FuncDecl, s
     }
     ctys = ctys.append(cty);
   }
-  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
   for pj in 0..lam.params.len() {
     ps = ps.append(lam.params[pj]);
   }
@@ -1159,7 +1165,7 @@ function try_inline_closure(lam: ast.ExprLambda, fd: ast.FuncDecl, funcs: Hoiste
 }
 
 function make_wrap_lambda_func(lam: ast.ExprLambda, wrapname: string): ast.FuncDecl {
-  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
   for pj in 0..lam.params.len() {
     ps = ps.append(lam.params[pj]);
   }
@@ -1173,7 +1179,7 @@ function make_wrap_named_func(fnname: string, wrapname: string, mfuncs: MFuncs):
     return None;
   }
   let tgt = mfuncs.decls[fi];
-  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, has_default: false, default_value: astbuild.e_unknown(""), fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
+  let ps: ast.ParamDecl[] = [ast.ParamDecl { recv: false, name: "__env", type_name: "i32[]", own: false, send: false, default_value: None, fn_ret: "", fn_param_types: [], line: 0, col: 0 }];
   let args: ast.Expr[] = [];
   for pj in 0..tgt.params.len() {
     ps = ps.append(tgt.params[pj]);
@@ -1599,9 +1605,9 @@ function lift_iife_body(stmts: ast.Stmt[], fd: ast.FuncDecl, vars: VarDecls, fun
         let narms: ast.MatchArm[] = [];
         for arm in mm.arms {
           let ng = arm.guard;
-          if arm.has_guard {
-            let gr = lift_inline_closures_expr(arm.guard, fd, vars, fs, ct, structs, mfuncs);
-            ng = gr.expr;
+          if let Some(guard) = arm.guard {
+            let gr = lift_inline_closures_expr(guard, fd, vars, fs, ct, structs, mfuncs);
+            ng = Some(gr.expr);
             fs = gr.funcs;
             ct = gr.counter;
           }
@@ -2823,11 +2829,11 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
         }
       }
       let nbase = sl.base;
-      if sl.has_base {
-        let br = lift_inline_closures_expr(sl.base, fd, vars, fs, ct, structs, mfuncs);
+      if let Some(base) = sl.base {
+        let br = lift_inline_closures_expr(base, fd, vars, fs, ct, structs, mfuncs);
         fs = br.funcs;
         ct = br.counter;
-        nbase = br.expr;
+        nbase = Some(br.expr);
       }
       return (ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nvals, base: nbase }), InlineCloAcc { funcs: fs, counter: ct }, true);
     },
@@ -2952,8 +2958,8 @@ function value_use_idents_expr(e: ast.Expr, own acc: string[]): string[] {
       return value_use_idents_expr(sl.end, acc);
     },
     ast.ExprStructLit(sl) => {
-      if sl.has_base {
-        acc = value_use_idents_expr(sl.base, acc);
+      if let Some(base) = sl.base {
+        acc = value_use_idents_expr(base, acc);
       }
       for fv in sl.field_values {
         acc = value_use_idents_expr(fv, acc);
@@ -3047,8 +3053,8 @@ function value_use_idents_stmt(st: ast.Stmt, own acc: string[]): string[] {
     ast.StmtMatch(m) => {
       acc = value_use_idents_expr(m.scrutinee, acc);
       for arm in m.arms {
-        if arm.has_guard {
-          acc = value_use_idents_expr(arm.guard, acc);
+        if let Some(guard) = arm.guard {
+          acc = value_use_idents_expr(guard, acc);
         }
         for bi in 0..arm.body.len() {
           acc = value_use_idents_stmt(arm.body[bi], acc);
@@ -3310,8 +3316,8 @@ function value_names_expr(e: ast.Expr, own acc: string[]): string[] {
       return value_names_expr(sl.end, value_names_expr(sl.start, value_names_expr(sl.array, acc)));
     },
     ast.ExprStructLit(sl) => {
-      if sl.has_base {
-        acc = value_names_expr(sl.base, acc);
+      if let Some(base) = sl.base {
+        acc = value_names_expr(base, acc);
       }
       for fv in sl.field_values {
         acc = value_names_expr(fv, acc);
@@ -3356,8 +3362,8 @@ function value_names_stmt(st: ast.Stmt, own acc: string[]): string[] {
     ast.StmtMatch(m) => {
       acc = value_names_expr(m.scrutinee, acc);
       for arm in m.arms {
-        if arm.has_guard {
-          acc = value_names_expr(arm.guard, acc);
+        if let Some(guard) = arm.guard {
+          acc = value_names_expr(guard, acc);
         }
         acc = value_names_stmts(arm.body, acc);
       }
@@ -3592,13 +3598,13 @@ function wcap_expr(e: ast.Expr, fd: ast.FuncDecl, acc: WCaps, atargets: string[]
         nv = nv.append(fr.expr);
       }
       let nbase = sl.base;
-      if sl.has_base {
-        let br = wcap_expr(sl.base, fd, a, atargets, made);
+      if let Some(base) = sl.base {
+        let br = wcap_expr(base, fd, a, atargets, made);
         a = br.caps;
         if br.changed {
           schanged = true;
         }
-        nbase = br.expr;
+        nbase = Some(br.expr);
       }
       return WCapExpr { expr: ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nbase }), caps: a, changed: schanged };
     },
@@ -3653,13 +3659,13 @@ function wcap_stmt(st: ast.Stmt, fd: ast.FuncDecl, acc: WCaps, atargets: string[
       let na: ast.MatchArm[] = [];
       for arm in m.arms {
         let ng = arm.guard;
-        if arm.has_guard {
-          let gr = wcap_expr(arm.guard, fd, a, atargets, made);
+        if let Some(guard) = arm.guard {
+          let gr = wcap_expr(guard, fd, a, atargets, made);
           a = gr.caps;
           if gr.changed {
             mchanged = true;
           }
-          ng = gr.expr;
+          ng = Some(gr.expr);
         }
         let ab = box_wide_captures_stmts(arm.body, fd, atargets, [], made);
         if ab.changed {
@@ -3827,8 +3833,8 @@ function has_wide_cap_expr(e: ast.Expr, fd: ast.FuncDecl, atargets: string[]): b
           return true;
         }
       }
-      if sl.has_base {
-        return has_wide_cap_expr(sl.base, fd, atargets);
+      if let Some(base) = sl.base {
+        return has_wide_cap_expr(base, fd, atargets);
       }
       return false;
     },
@@ -3869,7 +3875,7 @@ function has_wide_cap_stmt(st: ast.Stmt, fd: ast.FuncDecl, atargets: string[]): 
         return true;
       }
       for arm in m.arms {
-        if arm.has_guard && has_wide_cap_expr(arm.guard, fd, atargets) {
+        if arm.guard.is_some_and((e: ast.Expr): bool => has_wide_cap_expr(e, fd, atargets)) {
           return true;
         }
         if has_wide_cap_stmts(arm.body, fd, atargets) {
@@ -4000,7 +4006,7 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, otargets: string[],
   let btypes = acc.types;
   for i in 0..stmts.len() {
     let lam_ok = false;
-    let lam = ast.ExprLambda { params: [], ret_own: false, ret_type: "", body: [], use_infer: false, origin: "", line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false };
+    let lam = ast.ExprLambda { params: [], ret_own: false, ret_type: "", body: [], use_infer: false, origin: ast.WrittenLambda, line: 0, col: 0, captures: [], captures_known: false, ret_fn_ret: "", ret_fn_param_types: [], once: false };
     let nested: ast.ExprLambda[] = [];
     match stmts[i] {
       ast.StmtVar(v) => {
@@ -4053,8 +4059,8 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, otargets: string[],
       ast.StmtMatch(m) => {
         nested = box_nested_lambdas(m.scrutinee, nested);
         for arm in m.arms {
-          if arm.has_guard {
-            nested = box_nested_lambdas(arm.guard, nested);
+          if let Some(guard) = arm.guard {
+            nested = box_nested_lambdas(guard, nested);
           }
           let am = box_scan_stmts(arm.body, fd, otargets, dvars, captureflow.following(writes, i), BoxScan { names: boxed, types: btypes });
           boxed = am.names;
@@ -4114,8 +4120,8 @@ function box_nested_lambdas(e: ast.Expr, acc: ast.ExprLambda[]): ast.ExprLambda[
       for fv in sl.field_values {
         out = box_nested_lambdas(fv, out);
       }
-      if sl.has_base {
-        out = box_nested_lambdas(sl.base, out);
+      if let Some(base) = sl.base {
+        out = box_nested_lambdas(base, out);
       }
       return out;
     },
@@ -4190,8 +4196,8 @@ function box_nested_lambdas_stmts(stmts: ast.Stmt[], acc: ast.ExprLambda[]): ast
       ast.StmtMatch(m) => {
         out = box_nested_lambdas(m.scrutinee, out);
         for arm in m.arms {
-          if arm.has_guard {
-            out = box_nested_lambdas(arm.guard, out);
+          if let Some(guard) = arm.guard {
+            out = box_nested_lambdas(guard, out);
           }
           out = box_nested_lambdas_stmts(arm.body, out);
         }

@@ -1,4 +1,5 @@
 import "./ast";
+import "./astbuild";
 import "./astwalk";
 import "./parser";
 import "./typeargs";
@@ -10,7 +11,7 @@ function module_has_default_params(mod: ast.Module): bool {
   for fi in 0..mod.funcs.len() {
     let ps = mod.funcs[fi].params;
     for pi in 0..ps.len() {
-      if ps[pi].has_default {
+      if ps[pi].default_value.is_some() {
         return true;
       }
     }
@@ -72,7 +73,7 @@ function fda_resolve_named(params: ast.ParamDecl[], args: ast.Expr[]): ast.Expr[
       if let Some(ni) = nnames.index_of(params[pi].name) {
         out = out.append(nvals[ni]);
       } else {
-        out = out.append(params[pi].default_value);
+        out = out.append(params[pi].default_value.unwrap_or(astbuild.e_unknown("")));
       }
     }
   }
@@ -118,16 +119,14 @@ function fda_call_of(c: ast.ExprCall, funcs: FreeFuncs): ast.Expr {
       if fda_args_have_named(new_args) {
         new_args = fda_resolve_named(params, new_args);
       } else if params.len() > new_args.len() {
-        let ok = true;
+        let filled = new_args;
         for k in new_args.len()..params.len() {
-          if !params[k].has_default {
-            ok = false;
+          if let Some(value) = params[k].default_value {
+            filled = filled.append(value);
           }
         }
-        if ok {
-          for j in new_args.len()..params.len() {
-            new_args = new_args.append(params[j].default_value);
-          }
+        if filled.len() == params.len() {
+          new_args = filled;
         }
       }
     },
@@ -237,9 +236,9 @@ function fda_stmt_at(st: ast.Stmt, w: FdaWalk): (ast.Stmt, FdaWalk, bool) {
         let inner = cur;
         inner = fda_bind(inner, astwalk.pattern_binders(arm.pattern, []));
         let guard = arm.guard;
-        if arm.has_guard {
-          let (g, gw) = fda_expr(guard, inner);
-          guard = g;
+        if let Some(e) = arm.guard {
+          let (g, gw) = fda_expr(e, inner);
+          guard = Some(g);
           inner = gw;
         }
         let (bs, tail) = fda_body(arm.body, inner);
@@ -309,11 +308,7 @@ function fda_fold_default_consts(mod: ast.Module): ast.Module {
   for fd in mod.funcs {
     let params: ast.ParamDecl[] = [];
     for param in fd.params {
-      if param.has_default {
-        params = params.append(ast.ParamDecl { ...param, default_value: fda_fold_consts(param.default_value, mod.funcs, 0) });
-      } else {
-        params = params.append(param);
-      }
+      params = params.append(ast.ParamDecl { ...param, default_value: param.default_value.map((e: ast.Expr): ast.Expr => fda_fold_consts(e, mod.funcs, 0)) });
     }
     funcs = funcs.append(ast.FuncDecl { ...fd, params: params });
   }
@@ -324,10 +319,10 @@ function fda_decl_diags(mod: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
   for fd in mod.funcs {
     for param in fd.params {
-      if param.has_default {
-        let (why, bad) = default_nonconst_reason(param.default_value);
+      if let Some(value) = param.default_value {
+        let (why, bad) = default_nonconst_reason(value);
         if bad {
-          out = out.append(util.Diag { related: [], length: 0, code: "E076", message: "default value for parameter \"" + param.name + "\" " + why + ": a default must be a constant expression, because it is evaluated at each call site rather than inside " + fd.name, line: ast.expr_line(param.default_value), col: ast.expr_col(param.default_value), fix: None });
+          out = out.append(util.Diag { related: [], length: 0, code: "E076", message: "default value for parameter \"" + param.name + "\" " + why + ": a default must be a constant expression, because it is evaluated at each call site rather than inside " + fd.name, line: ast.expr_line(value), col: ast.expr_col(value), fix: None });
         }
       }
     }
@@ -387,7 +382,7 @@ function fda_call_error(c: ast.ExprCall, funcs: FreeFuncs, local: string[]): (st
     }
   }
   for pi in 0..params.len() {
-    if !filled[pi] && !params[pi].has_default {
+    if !filled[pi] && params[pi].default_value.is_none() {
       return ("E004", "missing argument for parameter \"" + params[pi].name + "\" of \"" + callee + "\"");
     }
   }

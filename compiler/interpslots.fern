@@ -2,6 +2,7 @@ import "./ast";
 import "./astwalk";
 import "./interpheap";
 import "./util";
+import "std/option";
 
 // The `slot` of an identifier that this pass visited has SEEN. LAST is on at
 // a last use that moves the value. CHECK asks the interpreter to compare the
@@ -239,9 +240,9 @@ function match_at(m: ast.StmtMatch, s: Sim, value_form: bool): ast.Stmt {
       }
     }
     let guard = arm.guard;
-    if arm.has_guard {
-      let (g, gs) = expr(guard, inner);
-      guard = g;
+    if let Some(e) = arm.guard {
+      let (g, gs) = expr(e, inner);
+      guard = Some(g);
       inner = gs;
     }
     let body = arm.body;
@@ -314,7 +315,7 @@ function closure_at(lm: ast.ExprLambda, s: Sim): ast.ExprLambda {
   for p in lm.params {
     inner = bind(inner, p.name);
   }
-  if lm.origin == ast.ORIGIN_NESTED_FN {
+  if lm.origin == ast.NestedFnLambda {
     inner = inexact(inner);
   }
   let (body, tail) = block(lm.body, inner);

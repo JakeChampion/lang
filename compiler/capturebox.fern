@@ -73,8 +73,8 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
         nv = nv.append(box_rewrite_expr(fv, boxed, btypes, bsites, bound));
       }
       let nbase = sl.base;
-      if sl.has_base {
-        nbase = box_rewrite_expr(sl.base, boxed, btypes, bsites, bound);
+      if let Some(base) = sl.base {
+        nbase = Some(box_rewrite_expr(base, boxed, btypes, bsites, bound));
       }
       return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: nv, base: nbase });
     },
@@ -197,8 +197,8 @@ function box_rewrite_stmt(st: ast.Stmt, boxed: string[], btypes: string[], bsite
           }
         }
         let ng = arm.guard;
-        if arm.has_guard {
-          ng = box_rewrite_expr(arm.guard, boxed, btypes, bsites, ab);
+        if let Some(guard) = arm.guard {
+          ng = Some(box_rewrite_expr(guard, boxed, btypes, bsites, ab));
         }
         na = na.append(ast.MatchArm { ...arm, pattern: pattern, body: box_rewrite_stmts(arm.body, boxed, btypes, bsites, ab), guard: ng });
       }

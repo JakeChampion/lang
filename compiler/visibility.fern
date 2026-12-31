@@ -799,7 +799,7 @@ function pattern_type_diags(p: ast.Pattern, cx: VisCtx, line: i32, col: i32, acc
     for child in v.nested {
       acc = pattern_type_diags(child, cx, line, col, acc);
     }
-    for child in v.tup_pats {
+    for child in astwalk.elem_patterns(v.elems) {
       acc = pattern_type_diags(child, cx, line, col, acc);
     }
   }

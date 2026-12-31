@@ -124,6 +124,15 @@ def snake(name):
     return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
 
 
+def element(ty):
+    """The type that ty holds, with "list", "option" or "" for the way it holds it."""
+    if ty.endswith("[]"):
+        return ty[:-2], "list"
+    if ty.startswith("Option[") and ty.endswith("]"):
+        return ty[len("Option["):-1], "option"
+    return ty, ""
+
+
 class Generator:
     def __init__(self, sources):
         self.decls = {}
@@ -136,6 +145,7 @@ class Generator:
         # Each entry is a declaration and True for its comparison as a written arm.
         self.order = []
         self.lists = []
+        self.options = []
         for key, fields in WRITTEN.items():
             have = [f for f, _ in self.decls[key].members] if key in self.decls else []
             for field in fields:
@@ -167,27 +177,29 @@ class Generator:
         self.order.append((key, written))
         decl = self.decls[key]
         for field, ty in self.members(decl, written):
-            base = ty[:-2] if ty.endswith("[]") else ty
-            if not base:
+            if not ty:
                 continue
             if self.scalar(decl.module, ty):
                 continue
+            base, kind = element(ty)
             target = (self.resolve(decl.module, base), field in WRITTEN.get(key, ()))
-            if ty.endswith("[]") and target not in self.lists:
+            if kind == "list" and target not in self.lists:
                 self.lists.append(target)
+            if kind == "option" and target not in self.options:
+                self.options.append(target)
             self.reach(*target)
 
     def scalar(self, module, ty):
         """Reports a type that `==` compares."""
-        base = ty[:-2] if ty.endswith("[]") else ty
-        return base in SCALARS or self.decls[self.resolve(module, base)].word
+        base, kind = element(ty)
+        return kind != "option" and (base in SCALARS or self.decls[self.resolve(module, base)].word)
 
     def walk(self, module, ty, left, right, budget="left", written=False):
         """The expression that gives the nodes that stay after left and right, of the type ty."""
-        base = ty[:-2] if ty.endswith("[]") else ty
+        base, kind = element(ty)
         name = snake(self.resolve(module, base)[1]) + ("_written" if written else "")
-        if ty.endswith("[]"):
-            return f"{name}_list_left({left}, {right}, {budget})"
+        if kind:
+            return f"{name}_{kind}_left({left}, {right}, {budget})"
         return f"{name}_left({left}, {right}, {budget})"
 
     def struct(self, decl, written=False):
@@ -251,6 +263,16 @@ class Generator:
                 "    if left < 0 {\n      return left;\n    }\n"
                 "  }\n  return left;\n}\n")
 
+    def option_of(self, key, written):
+        module, name = key
+        qualified = f"{module}.{name}"
+        fn = snake(name) + ("_written" if written else "")
+        return (f"function {fn}_option_left(a: Option[{qualified}], b: Option[{qualified}], left: i32): i32 {{\n"
+                "  match (a, b) {\n"
+                f"    (Some(x), Some(y)) => {{\n      return {fn}_left(x, y, left);\n    }},\n"
+                "    (None(), None()) => {\n      return left;\n    },\n"
+                "    _ => {\n      return -1;\n    }\n  }\n}\n")
+
     def root(self, key):
         module, name = key
         qualified = f"{module}.{name}"
@@ -277,6 +299,8 @@ class Generator:
             parts.append(self.struct(decl, written) if decl.kind == "struct" else self.enum(decl))
             if (key, written) in self.lists:
                 parts.append(self.list_of(key, written))
+            if (key, written) in self.options:
+                parts.append(self.option_of(key, written))
         return "\n".join(parts)
 
 

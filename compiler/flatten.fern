@@ -18,6 +18,7 @@ import "./builtinsigs";
 import "./caps";
 import "std/string";
 import "core/map";
+import "std/option";
 
 pub struct ImportedEnum { name: string, prefix: string }
 
@@ -858,28 +859,35 @@ function names_imported_const(pv: ast.PatVariant, ctx: RewriteCtx): bool {
   return is_in(qualifier, ctx.modnames) && !ctx.locals.has(qualifier) && ctx.consts.has(rewrite_variant_name(pv.type_name, ctx));
 }
 
+function rewrite_elems(elems: ast.PatElem[], line: i32, col: i32, ctx: RewriteCtx): ast.PatElem[] {
+  let out: ast.PatElem[] = [];
+  for elem in elems {
+    let written: ast.PatElem = match elem {
+      ast.LiteralElem(lit) => ast.LiteralElem(rewrite_expr(lit, ctx)),
+      ast.PatternElem(pat) => ast.PatternElem(rewrite_pattern(pat, line, col, ctx)),
+      ast.TupleElem(inner) => ast.TupleElem(rewrite_elems(inner, line, col, ctx)),
+      ast.NameElem(_) | ast.DiscardElem => elem,
+    };
+    out = out.append(written);
+  }
+  return out;
+}
+
 function rewrite_pattern(p: ast.Pattern, line: i32, col: i32, ctx: RewriteCtx): ast.Pattern {
   match p {
     ast.PatVariant(pv) => {
       if names_imported_const(pv, ctx) {
-        return ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: astbuild.e_ident_at(rewrite_variant_name(pv.type_name, ctx), line, col), range_hi: astbuild.e_bool(true), has_range: false, range_inclusive: false, at_binding: pv.at_binding });
+        return ast.PatLiteral(ast.PatLiteral { scalar_cells: [], lit: astbuild.e_ident_at(rewrite_variant_name(pv.type_name, ctx), line, col), range: None, at_binding: pv.at_binding });
       }
       let nested: ast.Pattern[] = [];
       for pat in pv.nested {
         nested = nested.append(rewrite_pattern(pat, line, col, ctx));
       }
-      let tuple_patterns: ast.Pattern[] = [];
-      for pat in pv.tup_pats {
-        tuple_patterns = tuple_patterns.append(rewrite_pattern(pat, line, col, ctx));
-      }
-      let cond = pv.lit_cond;
-      if pv.has_lit_cond {
-        cond = rewrite_expr(cond, ctx);
-      }
-      return ast.PatVariant(ast.PatVariant { ...pv, type_name: rewrite_variant_name(pv.type_name, ctx), nested: nested, tup_pats: tuple_patterns, lit_cond: cond });
+      let cond = pv.lit_cond.map((e: ast.Expr): ast.Expr => rewrite_expr(e, ctx));
+      return ast.PatVariant(ast.PatVariant { ...pv, type_name: rewrite_variant_name(pv.type_name, ctx), nested: nested, elems: rewrite_elems(pv.elems, line, col, ctx), lit_cond: cond });
     },
     ast.PatLiteral(lp) => {
-      return ast.PatLiteral(ast.PatLiteral { ...lp, lit: rewrite_expr(lp.lit, ctx), range_hi: rewrite_expr(lp.range_hi, ctx) });
+      return ast.PatLiteral(ast.PatLiteral { ...lp, lit: rewrite_expr(lp.lit, ctx), range: lp.range.map((end: ast.RangeEnd): ast.RangeEnd => ast.RangeEnd { ...end, hi: rewrite_expr(end.hi, ctx) }) });
     },
     _ => {
       return p;
@@ -1013,8 +1021,8 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
         fvs = fvs.append(rewrite_expr(slit.field_values[i], ctx));
       }
       let new_base = slit.base;
-      if slit.has_base {
-        new_base = rewrite_expr(slit.base, ctx);
+      if let Some(base) = slit.base {
+        new_base = Some(rewrite_expr(base, ctx));
       }
       let owner = slit.enum_owner;
       if owner.len() > 0 {
@@ -1132,29 +1140,15 @@ function rewrite_match_arms(arms: ast.MatchArm[], ctx: RewriteCtx): ast.MatchArm
   for arm in arms {
     let locals = ctx.locals.entered(astwalk.pattern_binders(arm.pattern, []));
     let actx = RewriteCtx { ...ctx, locals: locals };
-    out = out.append(ast.MatchArm { ...arm, pattern: rewrite_pattern(arm.pattern, arm.line, arm.col, ctx), body: rewrite_block(arm.body, actx), guard: rewrite_expr(arm.guard, actx) });
+    out = out.append(ast.MatchArm { ...arm, pattern: rewrite_pattern(arm.pattern, arm.line, arm.col, ctx), body: rewrite_block(arm.body, actx), guard: arm.guard.map((e: ast.Expr): ast.Expr => rewrite_expr(e, actx)) });
   }
   return out;
 }
 
 function rewrite_tuple_arm(arm: ast.TupArm, ctx: RewriteCtx): ast.TupArm {
-  let bound: string[] = [];
-  bound = astwalk.append_bound_name(bound, arm.at_binding);
-  for name in arm.binds {
-    bound = astwalk.append_bound_name(bound, name);
-  }
-  let patterns: ast.Pattern[] = [];
-  for pattern in arm.elem_pats {
-    bound = astwalk.pattern_binders(pattern, bound);
-    patterns = patterns.append(rewrite_pattern(pattern, arm.line, arm.col, ctx));
-  }
-  let locals = ctx.locals.entered(bound);
-  let literals: ast.Expr[] = [];
-  for literal in arm.lits {
-    literals = literals.append(rewrite_expr(literal, ctx));
-  }
-  let actx = RewriteCtx { ...ctx, locals: locals };
-  return ast.TupArm { ...arm, elem_pats: patterns, lits: literals, body: rewrite_block(arm.body, actx), guard: rewrite_expr(arm.guard, actx) };
+  let bound = astwalk.elem_binders(arm.elems, astwalk.append_bound_name([], arm.at_binding));
+  let actx = RewriteCtx { ...ctx, locals: ctx.locals.entered(bound) };
+  return ast.TupArm { ...arm, elems: rewrite_elems(arm.elems, arm.line, arm.col, ctx), body: rewrite_block(arm.body, actx), guard: arm.guard.map((e: ast.Expr): ast.Expr => rewrite_expr(e, actx)) };
 }
 
 function rewrite_match_sugar(sg: ast.MatchSugar, ctx: RewriteCtx): ast.MatchSugar {

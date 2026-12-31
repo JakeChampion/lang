@@ -57,6 +57,7 @@ import "./passing";
 import "core/cmp";
 import "std/envflag";
 import "std/string";
+import "std/option";
 
 // idle: the calls that start at the roots did not reach the function. A later
 // pass can still make a call to it.
@@ -1572,14 +1573,14 @@ function built_record(w: Written, ty: typeinfo.Type, base: i32): Value {
   return define(w.s, ssasem.record_new(), w.ids, base, "", ty);
 }
 
-function record_update(e: ast.Expr, sl: ast.ExprStructLit, s: State): Value {
+function record_update(from: ast.Expr, sl: ast.ExprStructLit, s: State): Value {
   let Some(ty) = record_type(sl.type_name, s) else {
     return refused(s, "unsupported record literal");
   };
   let Some(sig) = record_sig(ty, s) else {
     return refused(s, "unsupported record literal");
   };
-  let base = expr(sl.base, s, ty);
+  let base = expr(from, s, ty);
   s = base.s;
   if !s.ok {
     return base;
@@ -1595,8 +1596,8 @@ function record(e: ast.Expr, sl: ast.ExprStructLit, s: State, expected: typeinfo
   if names_variant(s, whole, sl.type_name) {
     return variant_record(sl, whole, s);
   }
-  if sl.has_base {
-    return record_update(e, sl, s);
+  if let Some(base) = sl.base {
+    return record_update(base, sl, s);
   }
   let Some(ty) = record_type(sl.type_name, s) else {
     return refused(s, "unsupported record literal");
@@ -1691,10 +1692,10 @@ function variant_record(sl: ast.ExprStructLit, whole: typeinfo.Type, s: State): 
   let name = literal_variant_name(s, whole, sl.type_name);
   let layout = union_layout(s, typeinfo.union_name(whole));
   let c = carried(s, typeinfo.union_name(whole));
-  if c.variants.has(name) && !sl.has_base {
+  if c.variants.has(name) && sl.base.is_none() {
     return carried_literal(name, carried_name(c, name), whole, sl.field_values, s);
   }
-  if layout != semrecords.OwnVariants || sl.has_base || !semtypes.concrete(whole, false) {
+  if layout != semrecords.OwnVariants || sl.base.is_some() || !semtypes.concrete(whole, false) {
     return refused(s, "unsupported variant literal");
   }
   let Some(shape) = literal_payloads(s, whole, name, layout) else {
@@ -3784,7 +3785,7 @@ struct VArm { s: State, live: bool, end: i32, env: i32[], value: i32 }
 
 function arm_value(st: ast.Stmt, s: State, ty: typeinfo.Type): Value {
   if let ast.StmtIf(f) = st {
-    if f.origin == "block" || f.origin == "unsafe" {
+    if f.origin == ast.BlockIf || f.origin == ast.UnsafeIf {
       return block_arm_value(f.then_body, s, ty);
     }
     return value_if(f, s, ty);
@@ -5158,10 +5159,10 @@ function qualified(name: string): bool {
 }
 
 function pattern_shape_error(pv: ast.PatVariant): string {
-  if pv.nested.len() > 0 || pv.has_lit_cond {
+  if pv.nested.len() > 0 || pv.lit_cond.is_some() {
     return "unsupported pattern";
   }
-  if pv.tup_kinds.len() > 0 || ast.is_record_pattern(pv) {
+  if pv.elems.len() > 0 || ast.is_record_pattern(pv) {
     return "unsupported pattern";
   }
   if qualified(pv.type_name) {
@@ -5261,10 +5262,10 @@ function payloads(pv: ast.PatVariant, scrut: i32, fields: typeinfo.Type[], s: St
 struct Gate { s: State, from: i32 }
 
 function guard_gate(a: ast.MatchArm, s: State, next: i32): Gate {
-  if !a.has_guard {
+  let Some(guard) = a.guard else {
     return Gate { s: s, from: -1 };
-  }
-  let g = expr(a.guard, s, typeinfo.t_bool());
+  };
+  let g = expr(guard, s, typeinfo.t_bool());
   s = g.s;
   if !s.ok {
     return Gate { s: s, from: -1 };
@@ -5342,7 +5343,7 @@ function wildcard_arm(a: ast.MatchArm, arms: Arms, entry: i32[], join: i32, coun
   let s = arms.s;
   let pred = s.cur.id;
   let id = s.next_block;
-  if !a.has_guard {
+  if a.guard.is_none() {
     s = terminate(State { ...s, next_block: id + 1 }, ssa.t_br(id));
     return collect(g, arm_body(a.body, open(State { ...s, vals: entry }, id, [pred]), join, count, scope, ty));
   }
@@ -5383,19 +5384,19 @@ function scalar_literal_gate(literal: ast.PatLiteral, scrut: i32, s: State, hit:
   if !low.s.ok {
     return ScalarGate { s: low.s, hit: [], miss: [] };
   }
-  let op = if literal.has_range { ast.GeOp } else { ast.EqOp };
+  let op = if literal.range.is_some() { ast.GeOp } else { ast.EqOp };
   let test = define_binary(low.s, [scrut, low.id], 0, op, typeinfo.t_bool());
   let pred = test.s.cur.id;
-  if !literal.has_range {
+  let Some(end) = literal.range else {
     return ScalarGate { s: terminate(test.s, ssa.t_brif(test.id, hit, miss)), hit: [pred], miss: [pred] };
-  }
+  };
   let upper = test.s.next_block;
   s = terminate(State { ...test.s, next_block: upper + 1 }, ssa.t_brif(test.id, upper, miss));
-  let high = expr(literal.range_hi, open(s, upper, [pred]), s.values[scrut]);
+  let high = expr(end.hi, open(s, upper, [pred]), s.values[scrut]);
   if !high.s.ok {
     return ScalarGate { s: high.s, hit: [], miss: [] };
   }
-  let upper_op = if literal.range_inclusive { ast.LeOp } else { ast.LtOp };
+  let upper_op = if end.inclusive { ast.LeOp } else { ast.LtOp };
   let test_high = define_binary(high.s, [scrut, high.id], 0, upper_op, typeinfo.t_bool());
   let upper_pred = test_high.s.cur.id;
   return ScalarGate { s: terminate(test_high.s, ssa.t_brif(test_high.id, hit, miss)), hit: [upper_pred], miss: [pred, upper_pred] };
@@ -5471,7 +5472,7 @@ function variant_names(s: State, whole: typeinfo.Type, layout: semrecords.EnumLa
 }
 
 function arm_variant_name(a: ast.MatchArm, owner: string, c: CarriedStructs): string {
-  if a.has_guard || a.alt_cont {
+  if a.guard.is_some() || a.alt_cont {
     return "";
   }
   if let ast.PatVariant(pv) = a.pattern {
@@ -5490,12 +5491,12 @@ function all_named(named: bool[]): bool {
 }
 
 function total_match(m: ast.StmtMatch, whole: typeinfo.Type, declared: util.NameIndex, c: CarriedStructs): bool {
-  if declared.names.len() == 0 || m.arms.len() == 0 || m.arms[m.arms.len() - 1].has_guard {
+  if declared.names.len() == 0 || m.arms.len() == 0 || m.arms[m.arms.len() - 1].guard.is_some() {
     return false;
   }
   let named = __alloc_bool(declared.names.len());
   for a in m.arms {
-    if a.has_guard {
+    if a.guard.is_some() {
       continue;
     }
     let at = declared.find(arm_variant_name(a, typeinfo.union_name(whole), c));
@@ -5531,7 +5532,7 @@ function covered_match(m: ast.StmtMatch, whole: typeinfo.Type, declared: util.Na
   }
   let named = __alloc_bool(declared.names.len());
   for a in m.arms {
-    if a.alt_cont || a.has_guard && !literal_guard(a.guard) {
+    if a.alt_cont || a.guard.is_some_and((e: ast.Expr): bool => !literal_guard(e)) {
       continue;
     }
     if let ast.PatVariant(pv) = a.pattern {
@@ -5652,7 +5653,7 @@ function scalar_boolean_total(m: ast.StmtMatch): bool {
   let yes = false;
   let no = false;
   for a in m.arms {
-    if !a.has_guard {
+    if a.guard.is_none() {
       if let ast.PatLiteral(literal) = a.pattern {
         if let ast.ExprBool(value) = literal.lit {
           yes = yes || value.value;
@@ -6073,7 +6074,7 @@ function stmt(st: ast.Stmt, s: State): State {
       return ret(r, s);
     },
     ast.StmtIf(f) => {
-      if f.origin == "block" || f.origin == "unsafe" {
+      if f.origin == ast.BlockIf || f.origin == ast.UnsafeIf {
         return stmts(f.then_body, s);
       }
       return branch(f, s);
@@ -6698,8 +6699,8 @@ function arm_local_uses(st: ast.Stmt, own acc: string[]): string[] {
         continue;
       }
       let local = uses_in(a.body, []);
-      if a.has_guard {
-        local = astwalk.fold_expr_nodes(a.guard, local, astwalk.assign_target_of, deferlower.ident_name, astwalk.descend_all);
+      if let Some(guard) = a.guard {
+        local = astwalk.fold_expr_nodes(guard, local, astwalk.assign_target_of, deferlower.ident_name, astwalk.descend_all);
       }
       for n in names {
         if n == "_" {
@@ -8589,8 +8590,8 @@ function reach(e: ast.Expr, c: Carried, known: Handers): i64 {
   }
   if let ast.ExprStructLit(sl) = e {
     let out = reach_all(sl.field_values, c, known);
-    if sl.has_base {
-      out |= reach(sl.base, c, known);
+    if let Some(base) = sl.base {
+      out |= reach(base, c, known);
     }
     return out;
   }

@@ -10,6 +10,7 @@ import "./astwalk";
 import "./typeinfo";
 import "./capturebox";
 import "std/string";
+import "std/option";
 
 pub struct SigReg {
   rows: string[],
@@ -1413,7 +1414,7 @@ function erased_uses_only_returned(stmts: ast.Stmt[], names: string[]): bool {
           return false;
         }
         for arm in m.arms {
-          if arm.has_guard && erased_expr_uses_any(arm.guard, names) {
+          if arm.guard.is_some_and((e: ast.Expr): bool => erased_expr_uses_any(e, names)) {
             return false;
           }
           if !erased_uses_only_returned(arm.body, names) {

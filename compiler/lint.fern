@@ -9,6 +9,7 @@ import "./typeinfo";
 import "./util";
 import "core/cmp";
 import "std/string";
+import "std/option";
 
 pub const COMPLEXITY: string = "cyclomatic-complexity";
 
@@ -160,18 +161,18 @@ function stmts_forks(sts: ast.Stmt[]): i32 {
 function arm_forks(arms: ast.MatchArm[]): i32 {
   let n = 0;
   for a in arms {
-    n += arm_fork(is_wild(a.pattern), a.has_guard, a.guard, a.body);
+    n += arm_fork(is_wild(a.pattern), a.guard, a.body);
   }
   return n;
 }
 
-function arm_fork(wild: bool, has_guard: bool, guard: ast.Expr, body: ast.Stmt[]): i32 {
+function arm_fork(wild: bool, guard: Option[ast.Expr], body: ast.Stmt[]): i32 {
   let n = stmts_forks(body);
   if !wild {
     n += 1;
   }
-  if has_guard {
-    n = n + 1 + expr_forks(guard);
+  if let Some(test) = guard {
+    n = n + 1 + expr_forks(test);
   }
   return n;
 }
@@ -190,13 +191,13 @@ function is_wild(p: ast.Pattern): bool {
 function sugar_forks(sg: ast.MatchSugar): i32 {
   let n = expr_forks(sg.scrut);
   for a in sg.tup {
-    n += arm_fork(a.is_wild, a.has_guard, a.guard, a.body);
+    n += arm_fork(a.is_wild, a.guard, a.body);
   }
   for a in sg.lits {
-    n += arm_fork(a.is_wild, a.has_guard, a.guard, a.body);
+    n += arm_fork(a.is_wild, a.guard, a.body);
   }
   for a in sg.arms {
-    n += arm_fork(is_wild(a.pattern), a.has_guard, a.guard, a.body);
+    n += arm_fork(is_wild(a.pattern), a.guard, a.body);
   }
   return n;
 }
@@ -212,7 +213,7 @@ function stmt_forks(st: ast.Stmt): i32 {
         return sugar_forks(i.sugar);
       }
       let own_fork = 1;
-      if i.origin == "block" || i.origin == "unsafe" || i.origin == "chain_assign" || i.origin == ast.ORIGIN_ASSERT || i.origin == ast.ORIGIN_TODO {
+      if i.origin == ast.BlockIf || i.origin == ast.UnsafeIf || i.origin == ast.ChainAssignIf || i.origin == ast.AssertIf || i.origin == ast.TodoIf {
         own_fork = 0;
       }
       return own_fork + expr_forks(i.cond) + stmts_forks(i.then_body) + stmts_forks(i.else_body);
@@ -303,8 +304,8 @@ function expr_forks(e: ast.Expr): i32 {
     },
     ast.ExprStructLit(sl) => {
       let n = exprs_forks(sl.field_values);
-      if sl.has_base {
-        n += expr_forks(sl.base);
+      if let Some(base) = sl.base {
+        n += expr_forks(base);
       }
       return n;
     },

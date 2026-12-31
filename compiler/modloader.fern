@@ -12,6 +12,7 @@ import "./visibility";
 import "core/map";
 import "core/error";
 import "std/string";
+import "std/option";
 
 // Primitive display implementations load as runtime dependencies, without
 // source import edges that expose unrelated library methods.
@@ -60,7 +61,7 @@ function display_visit(e: ast.Expr, own found: bool): bool {
 pub function needs_primitive_display(mod: ast.Module): bool {
   for fd in mod.funcs {
     for param in fd.params {
-      if param.has_default && astwalk.fold_expr(param.default_value, false, display_visit) {
+      if param.default_value.is_some_and((e: ast.Expr): bool => astwalk.fold_expr(e, false, display_visit)) {
         return true;
       }
     }

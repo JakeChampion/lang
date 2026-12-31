@@ -45,6 +45,7 @@ func TestSelfHostDeclTypesX86_64(t *testing.T) {
 	var src strings.Builder
 	src.WriteString(`import "./ast";
 import "./decltypes";
+import "std/option";
 import "./typeinfo";
 function view(): typeinfo.Type { return typeinfo.TypeString(typeinfo.TypeString { tag: 1 }); }
 function partial(): typeinfo.Type { return typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Result", args: [view(), typeinfo.TypeUnbound(typeinfo.TypeUnbound { param: "E" })] }); }
@@ -57,7 +58,7 @@ function main(): i32 {
 `)
 	for i, tc := range cases {
 		fmt.Fprintf(&src, "let p%d = %s;\nprint(p%d.type_name + \"|\" + p%d.fn_param_types.join(\",\") + \"|\" + p%d.fn_ret);\n", i, tc.expr, i, i, i)
-		fmt.Fprintf(&src, "if (p%d.name != %s || p%d.own || p%d.has_default) { return %d; }\n", i, strconv.Quote("capture"), i, i, i+1)
+		fmt.Fprintf(&src, "if (p%d.name != %s || p%d.own || p%d.default_value.is_some()) { return %d; }\n", i, strconv.Quote("capture"), i, i, i+1)
 	}
 	src.WriteString("return 0;\n}\n")
 	dir := t.TempDir()

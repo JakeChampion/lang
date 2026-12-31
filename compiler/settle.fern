@@ -275,8 +275,8 @@ function settle_expr(e: ast.Expr, locals: SettleLocals, fns: SettleFns, structs:
         vals = vals.append(v);
       }
       let base = sl.base;
-      if sl.has_base {
-        base = settle_expr(sl.base, locals, fns, structs);
+      if let Some(from) = sl.base {
+        base = Some(settle_expr(from, locals, fns, structs));
       }
       return ast.ExprStructLit(ast.ExprStructLit { ...sl, field_values: vals, base: base });
     },

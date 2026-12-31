@@ -597,7 +597,7 @@ findings. Ranked by leverage.
 
       The same scope probes exposed an E013 mismatch for local function declarations.
       The Go checker lets a local function replace a name in the current scope.
-      `dupvar_diags` now applies that rule to declarations with `ORIGIN_NESTED_FN`.
+      `dupvar_diags` now applies that rule to declarations with the origin `NestedFnLambda`.
       Ordinary variable declarations still get the duplicate-name check.
       The regression gate tests both declaration orders and repeated function declarations.
 

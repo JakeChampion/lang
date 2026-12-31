@@ -48,8 +48,8 @@ function resolve_labels_stmt(st: ast.Stmt, labels: string[]): ast.Stmt {
       for ai in 0..m.arms.len() {
         let a = m.arms[ai];
         let ag = a.guard;
-        if a.has_guard {
-          ag = rl_expr(a.guard, labels);
+        if let Some(guard) = a.guard {
+          ag = Some(rl_expr(guard, labels));
         }
         arms2 = arms2.append(ast.MatchArm { ...a, body: resolve_labels_block(a.body, labels), guard: ag });
       }
