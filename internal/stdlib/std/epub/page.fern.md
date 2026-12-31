@@ -773,7 +773,7 @@ function hyphens_of(h: flow.Hyphens): i32 {
 function options_for(f: Fonts, b: flow.Block, lang: string): typeset.Options {
   let o = typeset.options();
   let patterns = if hyphens_of(b.hyphens) == 1 { patterns_for(f, lang) } else { None };
-  return typeset.Options { ...o, justify: is_justified(b.align), patterns: patterns, direction: if b.rtl { bidi.RTL } else { bidi.LTR } };
+  return typeset.Options { ...o, justify: is_justified(b.align), patterns: patterns, direction: if b.rtl { bidi.Rtl } else { bidi.Ltr } };
 }
 
 // The style `k` of `f`, or a style with no font for a place outside the
@@ -968,7 +968,7 @@ function (own w: Work) marker(fonts: Fonts, f: flow.Flow, known: Known, k: i32):
   let size = if b.style >= 0 && b.style < known.sizes.len() { known.sizes[b.style] } else { 0 };
   let build = w.build.written(fonts, b.marker, order_at(known.orders, b.style), size);
   let o = typeset.options();
-  let texts = w.texts.with_text(build, typeset.Options { ...o, justify: false, direction: if b.rtl { bidi.RTL } else { bidi.LTR } });
+  let texts = w.texts.with_text(build, typeset.Options { ...o, justify: false, direction: if b.rtl { bidi.Rtl } else { bidi.Ltr } });
   return Work { ...w, build: build.cleared(), texts: texts, marker_of: w.marker_of.append(texts.texts.len() - 1) };
 }
 
@@ -1031,7 +1031,7 @@ function (own w: Work) note(fonts: Fonts, f: flow.Flow, known: Known, j: i32, rt
   let size = if r.style >= 0 && r.style < known.sizes.len() { known.sizes[r.style] } else { 0 };
   let order = order_at(known.orders, r.style);
   let build = w.build.written(fonts, if r.mark { mark_for(fonts, order, r.text) } else { r.text }, order, size).held(0, width);
-  let o = typeset.Options { ...typeset.options(), justify: false, direction: if rtl { bidi.RTL } else { bidi.LTR } };
+  let o = typeset.Options { ...typeset.options(), justify: false, direction: if rtl { bidi.Rtl } else { bidi.Ltr } };
   if w.note_of[j] >= 0 {
     return Work { ...w, texts: w.texts.changed(w.note_of[j], build, o), build: build.cleared() };
   }

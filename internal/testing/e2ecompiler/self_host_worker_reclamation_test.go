@@ -217,8 +217,8 @@ function spin(): i32 {
 }
 
 function main(): i32 {
-  let w = worker.spawn((): i32 => spin());
-  print(w.pid);
+  let (w, pid) = worker.spawn((): i32 => spin()).pid();
+  print(match pid { Some(n) => n, None => 0 });
   if (args().len() > 1) {
     let none: i32[] = [];
     print(none[3]);
