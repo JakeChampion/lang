@@ -43870,9 +43870,10 @@ function ow_always(cond: ast.Expr): bool {
   false
 }
 
-// ow_let_tail_borrows tests an arm of `let` statements and a final
-// statement. A name borrows when its initializer borrows. An arm of another
-// shape borrows.
+// ow_let_tail_borrows tests an arm of `let` statements, assignments and a
+// final statement. The names of a `let` borrow when its initializer borrows,
+// and an assignment of a value that borrows makes its name borrow. An arm of
+// another shape borrows.
 function ow_let_tail_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: bool): bool {
   if arm.len() < 2 {
     return true;
@@ -43880,17 +43881,21 @@ function ow_let_tail_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string
   let inner = borrowed;
   let inner_locals = locals;
   for k in 0..arm.len() - 1 {
+    if let ast.StmtAssign(a) = arm[k] {
+      if ow_expr_borrows(a.value, ofuncs, inner, inner_locals, values, borrows, builtins, lenders, handles_only) {
+        inner = inner.append(a.target);
+      }
+      continue;
+    }
     let ast.StmtVar(v) = arm[k] else {
       return true;
     };
-    if v.destr.binds.len() > 1 {
-      return true;
-    }
+    let names = if ast.destructures(v) { ast.destr_names(v.destr) } else { [v.name] };
     let lends = ow_expr_borrows(v.init, ofuncs, inner, inner_locals, values, borrows, builtins, lenders, handles_only);
-    inner = ow_without_names(inner, [v.name]);
-    inner_locals = ow_without_names(inner_locals, [v.name]);
+    inner = ow_without_names(inner, names);
+    inner_locals = ow_without_names(inner_locals, names);
     if lends {
-      inner = inner.append(v.name);
+      inner = util.append_all(inner, names);
     }
   }
   ow_value_arm_borrows([arm[arm.len() - 1]], ofuncs, inner, inner_locals, values, borrows, builtins, lenders, handles_only)
