@@ -19,6 +19,7 @@ var wasmUnsupportedStdTests = map[string]string{
 	"process_output_shortcuts": "subprocess: wasm has no processes (E066)",
 	"filesystem_ops":           "fsdir: wasm has no directory listing (E066)",
 	"worker":                   "proc: wasm has no worker processes (E066)",
+	"supervisor":               "proc: wasm has no worker processes (E066)",
 	"net_broadcast":            "wasi:sockets has no broadcast option",
 	"net_multicast":            "multicast: wasi:sockets has no multicast group (E066)",
 	"mdns_net":                 "multicast: wasi:sockets has no multicast group (E066)",
