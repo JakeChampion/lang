@@ -81,13 +81,17 @@ strings could not be valid.
 Sorted order is deliberate: a filesystem-order walk would make the emitted
 program differ between hosts for identical input.
 
+A directory with no file gives an empty array of the same type. A program
+that type-checks with an empty directory also type-checks when the first
+asset is added.
+
 Enumeration puts **every** asset in the binary, whether or not any
 single-asset call names it. That is inherent — reaching assets whose
 names the program does not know is the whole point — so a bundle carrying
 files the program never serves pays for them in full.
 
 An embed directory holding no files is legitimate: the loop body simply
-never runs. The empty array carries a stamped element type, so it does not
+never runs. The empty array is a local with a declared type, so it does not
 demand the type annotation an empty `[]` normally would.
 
 ## Why it is free at run time

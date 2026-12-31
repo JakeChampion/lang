@@ -289,6 +289,41 @@ func TestSelfHostMapEntriesCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to report N errors must grow with N, not with the square of N. The
+// errors of a chain of calls go through each level, and each error quotes its
+// source line (#22131).
+func TestSelfHostErrorsReportInLinearTime(t *testing.T) {
+	const errors, limit = 14400, 7
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	src := filepath.Join(t.TempDir(), "errors.fern")
+	base, short, long, over := growthTimes(limit, func(i int) time.Duration {
+		count := []int{0, errors, 4 * errors}[i]
+		var b strings.Builder
+		b.WriteString("import \"core/map\";\nfunction main(): i32 {\n  let m = Map {\n    \"none\": \"s\",\n")
+		for i := range count {
+			fmt.Fprintf(&b, "    \"key%d\": %d,\n", i, i)
+		}
+		b.WriteString("  };\n  return m.len();\n}\n")
+		if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(cli, "-check", src, stdlib)
+		out, _ := cmd.CombinedOutput()
+		if got := strings.Count(string(out), "error[E045]"); got != count {
+			t.Fatalf("%d entries give %d E045 errors:\n%.600s", count, got, out)
+		}
+		if count > 0 && !strings.Contains(string(out), fmt.Sprintf("\"key%d\": %d,\n", count-1, count-1)) {
+			t.Fatalf("the last error does not quote its line:\n%.600s", out[max(0, len(out)-600):])
+		}
+		return cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()
+	})
+	t.Logf("no errors: %v, %d errors: +%v, %d errors: +%v", base, errors, short, 4*errors, long)
+	if over {
+		t.Errorf("%d errors take %v and %d errors take %v: the time grows faster than the count", errors, short, 4*errors, long)
+	}
+}
+
 // A map literal of generic calls that do not fit is refused in a small multiple
 // of the time of a literal of numbers. The entries have no join, and the search
 // for one must not start again at each entry (#22015).

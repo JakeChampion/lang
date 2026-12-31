@@ -303,22 +303,78 @@ function print_params_with(params: ast.ParamDecl[], pats: string[], defaults: bo
     if pi > 0 {
       out += ", ";
     }
-    if params[pi].send {
-      out += "send ";
-    } else if params[pi].own {
-      out += "own ";
-    }
-    if pi < pats.len() && pats[pi].len() > 0 {
-      out += pats[pi];
-    } else {
-      out += parser.written_name(params[pi].name);
-    }
-    if params[pi].type_name.len() > 0 {
-      out = out + ": " + params[pi].type_name;
-    }
-    out += print_param_default(params[pi], defaults, depth);
+    out += param_text(params, pats, pi, defaults, depth);
   }
   out + ")"
+}
+
+function param_text(params: ast.ParamDecl[], pats: string[], pi: i32, defaults: bool, depth: i32): string {
+  let out = "";
+  if params[pi].send {
+    out += "send ";
+  } else if params[pi].own {
+    out += "own ";
+  }
+  if pi < pats.len() && pats[pi].len() > 0 {
+    out += pats[pi];
+  } else {
+    out += parser.written_name(params[pi].name);
+  }
+  if params[pi].type_name.len() > 0 {
+    out = out + ": " + params[pi].type_name;
+  }
+  out + print_param_default(params[pi], defaults, depth)
+}
+
+// The parameter list of the function whose keyword is at `line` and `col`. A
+// list that holds a comment has one parameter on each line, so that each
+// comment stays with its parameter.
+function print_param_list(params: ast.ParamDecl[], pats: string[], defaults: bool, line: i32, col: i32, depth: i32, f: Fmt): (string, Fmt) {
+  let close = if params.len() > 0 && comment_follows(f, line) { param_close_line(f.spans.params, line, col) } else { 0 };
+  if close == 0 || !inner_comment_pending(f, line - 1, close - 1) {
+    return (print_params_with(params, pats, defaults, depth), f);
+  }
+  let out = "(";
+  let g = f;
+  if params[0].line > line {
+    let (tr, tf) = emit_trailing(g, line);
+    out += tr;
+    g = tf;
+  }
+  out += "\n";
+  for pi in 0..params.len() {
+    let (lead, lf) = drain_leading(g, params[pi].line, depth + 1);
+    out = out + lead + indent_str(depth + 1) + param_text(params, pats, pi, defaults, depth + 1) + ",";
+    g = lf;
+    if pi + 1 == params.len() || params[pi + 1].line > params[pi].line {
+      let (tr, tf) = emit_trailing(g, params[pi].line);
+      out += tr;
+      g = tf;
+    }
+    out += "\n";
+  }
+  let (tail, tf) = drain_leading(g, close, depth + 1);
+  (out + tail + indent_str(depth) + ")", tf)
+}
+
+function comment_follows(f: Fmt, line: i32): bool {
+  f.ci < f.comments.len() && f.comments[f.ci].line >= line
+}
+
+// The line of the `)` that closes the parameter list of the function whose
+// keyword is at `line` and `col`, or 0.
+function param_close_line(spans: blockspans.ParamSpan[], line: i32, col: i32): i32 {
+  let lo = 0;
+  let hi = spans.len();
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2;
+    if spans[mid].line < line || spans[mid].line == line && spans[mid].col < col {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  if lo < spans.len() && spans[lo].line == line && spans[lo].col == col { spans[lo].close } else { 0 }
 }
 
 function print_param_default(p: ast.ParamDecl, defaults: bool, depth: i32): string {
@@ -1327,8 +1383,9 @@ function print_expr_c(e: ast.Expr, parent_prec: i32, depth: i32, f: Fmt): (strin
       return (sl.type_name + " { " + flds + " }", ff);
     },
     ast.ExprFieldAccess(fa) => {
-      let (fo, ff) = print_expr_c(fa.obj, prec_primary(), depth, f);
-      return (fo + "." + fa.field, ff);
+      let (fo, ff) = print_expr_c(fa.obj, prec_primary(), depth, limited(f, fa.line));
+      let (gap, gf) = link_gap(fa, Fmt { ...ff, limit: f.limit }, depth);
+      return (fo + gap + "." + fa.field, gf);
     },
     ast.ExprLambda(lm) => {
       let (pats, npre) = param_patterns_for(lm.params, lm.body);
@@ -1521,7 +1578,7 @@ function empty_fmt(): Fmt {
 }
 
 function no_spans(): blockspans.BlockSpans {
-  blockspans.BlockSpans { opens: [], firsts: [], closes: [], else_of: [], heads: [], commas: [], matches: [] }
+  blockspans.BlockSpans { opens: [], firsts: [], closes: [], else_of: [], heads: [], commas: [], matches: [], params: [] }
 }
 
 function take_span(f: Fmt, first: i32): (i32, i32, Fmt) {
@@ -1632,6 +1689,17 @@ function emit_trailing(f: Fmt, line: i32): (string, Fmt) {
     return ("  //" + f.comments[f.ci].text, Fmt { ...f, ci: f.ci + 1 });
   }
   ("", f)
+}
+
+// The text before the `.` of a member. A comment between the value and the
+// `.` puts the member on a new line.
+function link_gap(fa: ast.ExprFieldAccess, f: Fmt, depth: i32): (string, Fmt) {
+  if f.ci >= f.comments.len() || f.comments[f.ci].line >= fa.line || f.comments[f.ci].line < first_line(fa.obj) {
+    return ("", f);
+  }
+  let (tr, tf) = emit_trailing(f, last_line(fa.obj, f.spans));
+  let (lead, lf) = drain_leading(tf, fa.line, depth + 1);
+  (tr + "\n" + lead + indent_str(depth + 1), lf)
 }
 
 function written_break(b: ast.ExprBinary, spans: blockspans.BlockSpans): bool {
@@ -3102,27 +3170,8 @@ function print_func_decl(fd: ast.FuncDecl, has_inline_hint: bool, inline_never: 
   let (recv, tps) = head_receiver(fd);
   out = out + "function " + recv + fd.name + tps;
   let (dpats, dpre) = param_patterns_for(fd.params, fd.body);
-  out += "(";
-  for i in 0..fd.params.len() {
-    if i > 0 {
-      out += ", ";
-    }
-    if fd.params[i].send {
-      out += "send ";
-    } else if fd.params[i].own {
-      out += "own ";
-    }
-    if i < dpats.len() && dpats[i].len() > 0 {
-      out += dpats[i];
-    } else {
-      out += parser.written_name(fd.params[i].name);
-    }
-    if fd.params[i].type_name.len() > 0 {
-      out = out + ": " + fd.params[i].type_name;
-    }
-    out += print_param_default(fd.params[i], true, 0);
-  }
-  out += ")";
+  let (plist, pf) = print_param_list(fd.params, dpats, true, fd.line, fd.col, 0, f);
+  out += plist;
   if fd.ret_type.len() > 0 {
     out += ": ";
     if fd.ret_own {
@@ -3131,9 +3180,9 @@ function print_func_decl(fd: ast.FuncDecl, has_inline_hint: bool, inline_never: 
     out += fd.ret_type;
   }
   if fd.import_iface.len() > 0 {
-    return (out + ";\n", f);
+    return (out + ";\n", pf);
   }
-  let (clauses, body, cf) = print_clauses(drop_prelude(fd.body, dpre), 0, f);
+  let (clauses, body, cf) = print_clauses(drop_prelude(fd.body, dpre), 0, pf);
   out += clauses;
   let (body_text, g) = print_body(body, gives_value(fd.ret_type), 0, anchored(cf, fd.line));
   (out + body_text + "\n", g)
@@ -3440,22 +3489,9 @@ function print_impl_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
     out += "unsafe ";
   }
   let (recv, tps) = head_receiver(m);
-  out = out + "function " + recv + m.name + tps + "(";
-  let first = true;
-  for i in 0..m.params.len() {
-    if !first {
-      out += ", ";
-    }
-    if m.params[i].own {
-      out += "own ";
-    }
-    out += parser.written_name(m.params[i].name);
-    if m.params[i].type_name.len() > 0 {
-      out = out + ": " + m.params[i].type_name;
-    }
-    first = false;
-  }
-  out += ")";
+  let (pats, prelude) = param_patterns_for(m.params, m.body);
+  let (plist, pf) = print_param_list(m.params, pats, true, m.line, m.col, 1, f);
+  out = out + "function " + recv + m.name + tps + plist;
   if m.ret_type.len() > 0 {
     out += ": ";
     if m.ret_own {
@@ -3464,9 +3500,9 @@ function print_impl_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
     out += m.ret_type;
   }
   if m.body.len() == 0 {
-    return (out + ";\n", f);
+    return (out + ";\n", pf);
   }
-  let (clauses, written, cf) = print_clauses(m.body, 1, f);
+  let (clauses, written, cf) = print_clauses(drop_prelude(m.body, prelude), 1, pf);
   let (body, g) = print_body(written, gives_value(m.ret_type), 1, cf);
   (out + clauses + body + "\n", g)
 }
@@ -3530,20 +3566,9 @@ function print_trait_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
     out += "unsafe ";
   }
   let (recv, tps) = head_receiver(m);
-  out = out + "function " + recv + m.name + tps + "(";
-  for i in 0..m.params.len() {
-    if i > 0 {
-      out += ", ";
-    }
-    if m.params[i].own {
-      out += "own ";
-    }
-    out += parser.written_name(m.params[i].name);
-    if m.params[i].type_name.len() > 0 {
-      out = out + ": " + m.params[i].type_name;
-    }
-  }
-  out += ")";
+  let (pats, prelude) = param_patterns_for(m.params, m.body);
+  let (plist, pf) = print_param_list(m.params, pats, false, m.line, m.col, 1, f);
+  out = out + "function " + recv + m.name + tps + plist;
   if m.ret_type.len() > 0 {
     out += ": ";
     if m.ret_own {
@@ -3552,10 +3577,10 @@ function print_trait_method(m: ast.FuncDecl, f: Fmt): (string, Fmt) {
     out += m.ret_type;
   }
   if m.body.len() == 0 {
-    let (tr, g0) = emit_trailing(f, m.line);
+    let (tr, g0) = emit_trailing(pf, max_line(m.line, param_close_line(pf.spans.params, m.line, m.col)));
     return (out + ";" + tr + "\n", g0);
   }
-  let (body, g) = print_body(m.body, gives_value(m.ret_type), 1, f);
+  let (body, g) = print_body(drop_prelude(m.body, prelude), gives_value(m.ret_type), 1, pf);
   (out + " " + body + "\n", g)
 }
 

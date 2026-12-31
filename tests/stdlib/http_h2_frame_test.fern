@@ -52,12 +52,13 @@ function describe(f: frame.Frame): string {
       return "PRIORITY " + stream.to_string() + " dep " + pr.dependency.to_string() + " w " + pr.weight.to_string() + flag(pr.exclusive, "exclusive");
     },
     frame.RstStream(stream, code) => {
-      return "RST_STREAM " + stream.to_string() + " " + code.to_string();
+      return "RST_STREAM " + stream.to_string() + " " + code.code().to_string();
     },
     frame.Settings(ack, settings) => {
       let out = "SETTINGS" + flag(ack, "ACK");
       for s in settings {
-        out = out + " " + s.id.to_string() + "=" + s.value.to_string();
+        let (id, value) = s.entry();
+        out = out + " " + id.to_string() + "=" + value.to_string();
       }
       return out;
     },
@@ -68,7 +69,7 @@ function describe(f: frame.Frame): string {
       return "PING" + flag(ack, "ACK") + " " + hex.encode(data);
     },
     frame.GoAway(g) => {
-      return "GOAWAY last " + g.last_stream.to_string() + " " + g.code.to_string() + " " + hex.encode(g.debug);
+      return "GOAWAY last " + g.last_stream.to_string() + " " + g.code.code().to_string() + " " + hex.encode(g.debug);
     },
     frame.WindowUpdate(stream, increment) => {
       return "WINDOW_UPDATE " + stream.to_string() + " +" + increment.to_string();
@@ -97,12 +98,12 @@ function test_round_trips(): test.TestOutcome {
   got = got + round(frame.Headers(frame.HeadersFrame { stream: 3, end_stream: false, end_headers: true, priority: None, block: [130 as u8, 134 as u8], padding: 0 })) + "\n";
   got = got + round(frame.Headers(frame.HeadersFrame { stream: 3, end_stream: true, end_headers: true, priority: Some(frame.Priority { exclusive: true, dependency: 1, weight: 16 }), block: [130 as u8], padding: 0 })) + "\n";
   got = got + round(frame.PriorityFrame(5, frame.Priority { exclusive: false, dependency: 3, weight: 256 })) + "\n";
-  got = got + round(frame.RstStream(5, frame.CANCEL)) + "\n";
-  got = got + round(frame.Settings(false, [frame.Setting { id: frame.SETTINGS_MAX_CONCURRENT_STREAMS, value: 100 }, frame.Setting { id: frame.SETTINGS_INITIAL_WINDOW_SIZE, value: 65535 }])) + "\n";
+  got = got + round(frame.RstStream(5, frame.Cancel)) + "\n";
+  got = got + round(frame.Settings(false, [frame.MaxConcurrentStreams(100), frame.InitialWindowSize(65535)])) + "\n";
   got = got + round(frame.Settings(true, [])) + "\n";
   got = got + round(frame.PushPromise(frame.PushPromiseFrame { stream: 1, promised: 2, end_headers: true, block: [130 as u8] })) + "\n";
   got = got + round(frame.Ping(true, [1 as u8, 2 as u8, 3 as u8, 4 as u8, 5 as u8, 6 as u8, 7 as u8, 8 as u8])) + "\n";
-  got = got + round(frame.GoAway(frame.GoAwayFrame { last_stream: 7, code: frame.ENHANCE_YOUR_CALM, debug: "calm".bytes() })) + "\n";
+  got = got + round(frame.GoAway(frame.GoAwayFrame { last_stream: 7, code: frame.EnhanceYourCalm, debug: "calm".bytes() })) + "\n";
   got = got + round(frame.WindowUpdate(0, 65535)) + "\n";
   got = got + round(frame.Continuation(3, true, [134 as u8])) + "\n";
   got += round(frame.Unknown(frame.UnknownFrame { kind: 11, flags: 3, stream: 0, payload: [9 as u8] }));

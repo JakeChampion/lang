@@ -4135,6 +4135,11 @@ function call(e: ast.Expr, c: ast.ExprCall, s: State, statement: bool, expected:
     if head.len() > 0 {
       return qualified_call(e, head, mfa.field, c, s, statement, expected);
     }
+    // An instance of a generic function knows the impl only now.
+    let selected = s.scope.impl_selected_call(c);
+    if let ast.ExprFieldAccess(sfa) = selected.callee {
+      return method_call(selected, sfa, s, statement, expected);
+    }
     return method_call(c, mfa, s, statement, expected);
   }
   let name = "";
@@ -4286,7 +4291,7 @@ function free_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, stateme
   if name == "share_unchecked" && c.args.len() == 1 {
     return expr(c.args[0], s, expected);
   }
-  if parser.is_send_builtin(name) && c.args.len() == 1 {
+  if checker.is_send_builtin(name) && c.args.len() == 1 {
     return send_builtin(name, c, s, expected);
   }
   if name == "map_new" && c.args.len() == 1 {
@@ -6402,7 +6407,7 @@ function mode(p: ast.ParamDecl, t: typeinfo.Type): passing.Mode {
   passing.Borrow
 }
 
-pub function has_receiver(fd: ast.FuncDecl): bool {
+function has_receiver(fd: ast.FuncDecl): bool {
   fd.receiver_name.len() > 0
 }
 
@@ -12051,7 +12056,7 @@ function found_dyn_arms(funcs: ast.FuncDecl[], implementers: util.NameIndex, met
     if dynbox.takes_record(fd.receiver_type) || traits.len() > 0 && !implementers.has(typeref.receiver_base(fd.receiver_type)) {
       continue;
     }
-    if parser.dyn_arm_matches(fd, traits, method) {
+    if dyn_arm_matches(fd, traits, method) {
       out = out.append(ast.decl_key(fd));
     }
   }
@@ -12289,4 +12294,8 @@ function renumber_term(input: ssa.STerm, map: i32[], ids: i32[]): ssa.STerm {
     term = ssa.STerm { ...term, cond: ids[term.cond] };
   }
   term
+}
+
+function dyn_arm_matches(fd: ast.FuncDecl, traits: string[], method: string): bool {
+  fd.receiver_name.len() > 0 && typeinfer.answers_traits(fd, fd.name, traits, method)
 }

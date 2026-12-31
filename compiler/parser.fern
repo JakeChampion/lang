@@ -50,18 +50,6 @@ pub function warn_unresolved_imports(mod: ast.Module, driver: string): bool {
   true
 }
 
-pub function with_stdlib_origin(mod: ast.Module, path: string): ast.Module {
-  if !util.is_stdlib_path(path) {
-    return mod;
-  }
-  path = util.without_fern_ext(path);
-  let funcs: ast.FuncDecl[] = [];
-  for f in mod.funcs {
-    funcs = funcs.append(ast.FuncDecl { ...f, stdlib: path });
-  }
-  ast.Module { ...mod, funcs: funcs }
-}
-
 pub struct ImplDecl { trait_ref: string, type_ref: string, type_params: string[], bounds: string[], methods: ast.FuncDecl[], line: i32, col: i32, trait_line: i32, trait_col: i32, assoc_names: string[], assoc_values: string[] }
 
 pub struct FieldLines { name: string, decl_line: i32, lines: i32[] }
@@ -142,22 +130,6 @@ pub const BARE_RETURN: string = "bare-return";
 // The import interface of a @callback("f") declaration. The compiler gives
 // the declaration a body that returns the address of the C entry of f.
 pub const CALLBACK_IFACE: string = "fern:callback";
-
-// A C library that @import names: a shared object of an ELF target, or a
-// dylib or a framework of arm64-darwin.
-pub function is_c_library(iface: string): bool {
-  is_elf_library(iface) || is_darwin_library(iface)
-}
-
-// A shared object of an ELF target, such as libc.so.6.
-pub function is_elf_library(iface: string): bool {
-  !iface.contains(":") && (iface.ends_with(".so") || iface.contains(".so."))
-}
-
-// A dylib or a framework of arm64-darwin, by its absolute install name.
-pub function is_darwin_library(iface: string): bool {
-  iface.starts_with("/") && (iface.ends_with(".dylib") || iface.contains(".framework/"))
-}
 
 pub const REPORTED: string = "reported";
 
@@ -8723,25 +8695,6 @@ pub function builtin_enum_of(name: string): string {
   ""
 }
 
-pub function std_qualifier(mod: ast.Module, name: string): string {
-  module_qualifier(mod, "std/" + name)
-}
-
-// The qualifier mod uses for its import of want, or "" when it does not import it.
-pub function module_qualifier(mod: ast.Module, want: string): string {
-  for imp in mod.imports {
-    if library_path_is(imp.path, want) {
-      return ast.import_qualifier(imp);
-    }
-  }
-  ""
-}
-
-pub function library_path_is(path: string, want: string): bool {
-  let p = util.without_fern_ext(path);
-  p == want || p.len() > want.len() + 1 && p.ends_with(want) && p[p.len() - want.len() - 1] == b'/'
-}
-
 pub function is_serve_config_type(t: string, qual: string): bool {
   let s = typeref.strip_type_spaces(t);
   s == "serve__Config" || qual.len() > 0 && s == qual + ".Config"
@@ -8794,42 +8747,6 @@ pub function declares_vec(structs: ast.StructDecl[], enums: ast.EnumDecl[], trai
   false
 }
 
-// The type variable that the fold of a generic array or slice method leads
-// with: `T` for `T[]`, and for a list of lists such as `T[][]`. "" when the
-// innermost element is not a bare type variable.
-pub function array_method_var(receiver: string): string {
-  let elem = typeinfer.array_method_element(receiver);
-  while elem.len() > 0 {
-    let inner = typeinfer.array_method_element(elem);
-    if inner.len() == 0 {
-      break;
-    }
-    elem = inner;
-  }
-  if typeref.looks_type_var(elem) {
-    return elem;
-  }
-  ""
-}
-
-// The name of the free function that an array or slice method folds into, or "" for any other declaration.
-pub function array_method_symbol(fd: ast.FuncDecl): string {
-  if fd.receiver_name.len() == 0 {
-    return "";
-  }
-  let elem = typeinfer.array_method_element(fd.receiver_type);
-  if elem.len() == 0 {
-    return "";
-  }
-  if typeref.type_str_vars(elem, []).len() == 0 {
-    return typeinfer.concrete_array_method_name(fd.receiver_type, fd.name);
-  }
-  if array_method_var(fd.receiver_type).len() > 0 {
-    return typeinfer.generic_array_method_name(fd.receiver_type, fd.name);
-  }
-  ""
-}
-
 function collect_tvars(name: string, acc: string[]): string[] {
   if typeref.looks_type_var(name) {
     if util.has_str(acc, name) {
@@ -8879,22 +8796,6 @@ pub function array_element_expected(e: ast.Expr, expected: string): string {
   expected
 }
 
-pub function me_ref_spelling(t: typeref.TypeRef): string {
-  typeref.spelling_without_own(typeref.render_type_ref(typeref.TypeRef { ...t, array_depth: 0 }))
-}
-
-pub function me_env_from_params(params: ast.ParamDecl[]): typeinfer.MEnv {
-  let e = typeinfer.MEnv { mnames: [], mtypes: [] };
-  for i in 0..params.len() {
-    let pt = params[i].type_name;
-    if pt == "fn" && params[i].sig.is_some() {
-      pt = typeref.fn_tag_spelling(pt, params[i].sig);
-    }
-    e = e.ebind(params[i].name, pt);
-  }
-  e
-}
-
 function dl_itoa(n: i32): string {
   if n == 0 {
     return "0";
@@ -8908,11 +8809,6 @@ function dl_itoa(n: i32): string {
     x /= 10;
   }
   s
-}
-
-// The three send builtins take one argument and type it from the site.
-pub function is_send_builtin(name: string): bool {
-  name == "__send_copy" || name == "__send_adopt" || name == "__send_root" || name == "__send_release"
 }
 
 pub function is_written_lambda_origin(origin: ast.LambdaOrigin): bool {
@@ -8975,35 +8871,6 @@ pub function iterator_loop(fr: ast.StmtFor, subject: ast.Expr, col: i32): ast.St
   let pull = astbuild.s_match(astbuild.e_call(astbuild.e_field_access(astbuild.e_ident(it), "next"), []), arms);
   let walk: ast.Stmt = ast.StmtWhile(ast.StmtWhile { cond: astbuild.e_bool(true), body: [pull], label: fr.label, line: fr.line, is_loop: false });
   astbuild.s_block([astbuild.s_var(it, "", subject), walk])
-}
-
-pub function is_named_marker(e: ast.Expr): bool {
-  match e {
-    ast.ExprBinary(b) => {
-      return b.op == ast.NamedArgOp;
-    },
-    _ => {
-      return false;
-    }
-  }
-}
-
-pub function named_marker_name(e: ast.Expr): string {
-  match e {
-    ast.ExprBinary(b) => {
-      match b.left {
-        ast.ExprIdent(id) => {
-          return id.name;
-        },
-        _ => {
-          return "";
-        }
-      }
-    },
-    _ => {
-      return "";
-    }
-  }
 }
 
 pub function named_marker_value(e: ast.Expr): ast.Expr {
@@ -9101,46 +8968,6 @@ function erase_view_struct(sd: ast.StructDecl): ast.StructDecl {
   ast.StructDecl { ...sd, fields: fields }
 }
 
-pub function is_platform_param(fd: ast.FuncDecl, i: i32, qual: string): bool {
-  let t = fd.params[i].type_name;
-  for name in ["Host", "Platform"] {
-    if t.ends_with(name) {
-      let head = t.len() - name.len();
-      if head == 10 && t.starts_with("platform__") || head == 9 && t.starts_with("platform.") {
-        return true;
-      }
-      if qual.len() > 0 && head == qual.len() + 1 && t[head - 1] == b'.' && t.starts_with(qual) {
-        return true;
-      }
-    }
-  }
-  let k = util.index_of_str(fd.type_params, t);
-  if k < 0 || k >= fd.bound_traits.len() {
-    return false;
-  }
-  for b in typeref.split_plus_bounds(fd.bound_traits[k]) {
-    if trait_simple_name(b) == "Platform" {
-      return true;
-    }
-  }
-  false
-}
-
-pub function trait_simple_name(b: string): string {
-  let base = util.base_type_name(b);
-  let i = base.len();
-  while i > 0 {
-    if base[i - 1] == b'.' {
-      return slice_unchecked(base, i, base.len()).to_owned();
-    }
-    if i >= 2 && base[i - 1] == b'_' && base[i - 2] == b'_' {
-      return slice_unchecked(base, i, base.len()).to_owned();
-    }
-    i -= 1;
-  }
-  base
-}
-
 pub function trait_decl_names(traits: ast.TraitDecl[]): string[] {
   let out: string[] = [];
   for t in traits {
@@ -9166,11 +8993,6 @@ function trait_args_qualifier(tname: string, targs: string): string {
     }
   }
   out
-}
-
-// True for a method whose name has the qualifier of trait_args_qualifier.
-pub function has_trait_args_qualifier(fd: ast.FuncDecl): bool {
-  fd.impl_args.len() > 0 && fd.name.starts_with(fd.impl_trait + "$")
 }
 
 function claim_method_name(fd0: ast.FuncDecl, tname: string, targs: string, own keys: util.NameIndex, own traits: string[]): MethodClaim {
@@ -9202,10 +9024,6 @@ function claim_method_name(fd0: ast.FuncDecl, tname: string, targs: string, own 
   }
   let renamed_fd = ast.FuncDecl { ...fd, name: renamed };
   MethodClaim { fn: renamed_fd, keys: util.grown(keys, base + "." + renamed), traits: traits.append(claimed) }
-}
-
-pub function dyn_arm_matches(fd: ast.FuncDecl, traits: string[], method: string): bool {
-  fd.receiver_name.len() > 0 && typeinfer.answers_traits(fd, fd.name, traits, method)
 }
 
 // The function is the `drop` of its receiver type.

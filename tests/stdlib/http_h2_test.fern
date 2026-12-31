@@ -110,12 +110,13 @@ function describe(c: Client, f: frame.Frame): Shown {
       return Shown { client: c, text: "CONTINUATION " + stream.to_string() + flag(end_headers, "END_HEADERS") + " " + block.len().to_string() + " bytes" };
     },
     frame.RstStream(stream, code) => {
-      return Shown { client: c, text: "RST_STREAM " + stream.to_string() + " " + code.to_string() };
+      return Shown { client: c, text: "RST_STREAM " + stream.to_string() + " " + code.code().to_string() };
     },
     frame.Settings(ack, settings) => {
       let out = "SETTINGS" + flag(ack, "ACK");
       for s in settings {
-        out = out + " " + s.id.to_string() + "=" + s.value.to_string();
+        let (id, value) = s.entry();
+        out = out + " " + id.to_string() + "=" + value.to_string();
       }
       return Shown { client: c, text: out };
     },
@@ -123,7 +124,7 @@ function describe(c: Client, f: frame.Frame): Shown {
       return Shown { client: c, text: "PING" + flag(ack, "ACK") + " " + hex.encode(bytes) };
     },
     frame.GoAway(g) => {
-      return Shown { client: c, text: "GOAWAY last " + g.last_stream.to_string() + " " + g.code.to_string() + " " + unsafe { string_from_bytes_unchecked(g.debug) } };
+      return Shown { client: c, text: "GOAWAY last " + g.last_stream.to_string() + " " + g.code.code().to_string() + " " + unsafe { string_from_bytes_unchecked(g.debug) } };
     },
     frame.WindowUpdate(stream, increment) => {
       return Shown { client: c, text: "WINDOW_UPDATE " + stream.to_string() + " +" + increment.to_string() };
@@ -166,13 +167,13 @@ function events_text(events: h2.Event[]): string {
         out = out + "end " + stream.number.to_string() + " trailer=" + header_or(trailers, "checksum") + "\n";
       },
       h2.Reset(stream, code) => {
-        out = out + "reset " + stream.number.to_string() + " " + code.to_string() + "\n";
+        out = out + "reset " + stream.number.to_string() + " " + code.code().to_string() + "\n";
       },
       h2.GoAway(code) => {
-        out = out + "goaway " + code.to_string() + "\n";
+        out = out + "goaway " + code.code().to_string() + "\n";
       },
       h2.Closed(code, reason) => {
-        out = out + "closed " + code.to_string() + " " + reason + "\n";
+        out = out + "closed " + code.code().to_string() + " " + reason + "\n";
       },
       h2.Answered(stream, resp) => {
         out = out + "answered " + stream.number.to_string() + " " + resp.status.to_string() + " content-type=" + header_or(resp.headers, "content-type") + " body=" + unsafe { string_from_bytes_unchecked(resp.body_bytes()) } + " trailer=" + header_or(resp.trailers, "checksum") + "\n";
@@ -300,7 +301,7 @@ function test_bodies_and_trailers(): test.TestOutcome {
 
 function test_flow_control(): test.TestOutcome {
   let o = opened(h2.config());
-  let narrowed = o.conn.read(frame.encode(frame.Settings(false, [frame.Setting { id: frame.SETTINGS_INITIAL_WINDOW_SIZE, value: 4 }])));
+  let narrowed = o.conn.read(frame.encode(frame.Settings(false, [frame.InitialWindowSize(4)])));
   let (cl, bytes) = request(o.client, 1, get("/"), true);
   let step = narrowed.conn.read(bytes);
   let answered = step.conn.respond(sid(1), http.ok("hello world"));
@@ -311,7 +312,7 @@ function test_flow_control(): test.TestOutcome {
   let big = __alloc_u8(65535);
   let (cl2, b3) = request(s.client, 3, get("/big"), true);
   let (cl3, b5) = request(cl2, 5, get("/small"), true);
-  let two = rest.conn.read(frame.encode(frame.Settings(false, [frame.Setting { id: frame.SETTINGS_INITIAL_WINDOW_SIZE, value: 65535 }])).concat(b3).concat(b5));
+  let two = rest.conn.read(frame.encode(frame.Settings(false, [frame.InitialWindowSize(65535)])).concat(b3).concat(b5));
   let first = two.conn.respond(sid(3), http.ok(unsafe { string_from_bytes_unchecked(big) }));
   let second = first.conn.respond(sid(5), http.ok("tail"));
   let freed = second.conn.read(frame.encode(frame.WindowUpdate(0, 10)));
@@ -370,7 +371,7 @@ function test_rapid_reset(): test.TestOutcome {
   let (c3, r5) = request(c2, 5, get("/c"), true);
   let step = o.conn.read(r1.concat(r3).concat(r5));
   let got = events_text(step.events) + shown(c3, step.output).text;
-  let reset = step.conn.read(frame.encode(frame.RstStream(1, frame.CANCEL)));
+  let reset = step.conn.read(frame.encode(frame.RstStream(1, frame.Cancel)));
   let (c4, r7) = request(c3, 7, get("/d"), true);
   let still = reset.conn.read(r7);
   got = got + events_text(reset.events) + events_text(still.events) + shown(c4, still.output).text;
@@ -420,7 +421,7 @@ function test_reset_budgets(): test.TestOutcome {
   let got = shown(cl, made.output).text + events_text(made.events);
   let o2 = opened(cfg);
   let (c2, r7) = request(o2.client, 7, get("/"), true);
-  let own = o2.conn.read(r7.concat(frame.encode(frame.RstStream(1, frame.CANCEL))).concat(frame.encode(frame.RstStream(3, frame.CANCEL))).concat(frame.encode(frame.RstStream(5, frame.CANCEL))).concat(frame.encode(frame.RstStream(7, frame.CANCEL))));
+  let own = o2.conn.read(r7.concat(frame.encode(frame.RstStream(1, frame.Cancel))).concat(frame.encode(frame.RstStream(3, frame.Cancel))).concat(frame.encode(frame.RstStream(5, frame.Cancel))).concat(frame.encode(frame.RstStream(7, frame.Cancel))));
   got += shown(c2, own.output).text;
   let o3 = opened(cfg);
   let (c3, r1) = request(o3.client, 1, post("/", "1"), false);
@@ -469,7 +470,7 @@ function test_field_rules(): test.TestOutcome {
 
 function test_idle_and_self_dependency(): test.TestOutcome {
   let o = opened(h2.config());
-  let idle_reset = o.conn.read(frame.encode(frame.RstStream(5, frame.CANCEL)));
+  let idle_reset = o.conn.read(frame.encode(frame.RstStream(5, frame.Cancel)));
   let o2 = opened(h2.config());
   let idle_update = o2.conn.read(frame.encode(frame.WindowUpdate(5, 10)));
   let o3 = opened(h2.config());
@@ -505,11 +506,11 @@ function test_control_frames(): test.TestOutcome {
   let ack = frame.encode(frame.Settings(true, []));
   let step = o.conn.read(ping.concat(unknown).concat(priority).concat(ack));
   let got = shown(o.client, step.output).text + "acked " + __bool(step.conn.settings_acked()).to_string() + "\n";
-  let away = step.conn.read(frame.encode(frame.GoAway(frame.GoAwayFrame { last_stream: 0, code: frame.NO_ERROR, debug: [] })));
+  let away = step.conn.read(frame.encode(frame.GoAway(frame.GoAwayFrame { last_stream: 0, code: frame.NoError, debug: [] })));
   let (cl, r1) = request(o.client, 1, get("/"), true);
   let after = away.conn.read(r1);
   got = got + events_text(away.events) + events_text(after.events) + "output " + after.output.len().to_string() + "\n";
-  let ours = after.conn.goaway(frame.NO_ERROR);
+  let ours = after.conn.goaway(frame.NoError);
   got = got + shown(cl, ours.output).text + "closed " + __bool(ours.conn.closed()).to_string();
   test.assert_eq(got, "PING ACK 0102030405060708\nacked 1\ngoaway 0\noutput 0\nGOAWAY last 1 0 \nclosed 0")
 }
@@ -740,7 +741,7 @@ function test_client_goaway_and_push(): test.TestOutcome {
   let p = paired();
   let (sent, stream) = asking(p.client.request(outgoing("GET", "/one", "", headers.new())));
   p = exchanged(Pair { ...p, client: sent.conn, events: [] }, sent.output, []);
-  let gone = p.server.goaway(frame.NO_ERROR);
+  let gone = p.server.goaway(frame.NoError);
   p = exchanged(Pair { ...p, server: gone.conn, events: [] }, [], gone.output);
   let got = events_text(p.events) + "going_away " + __bool(p.client.going_away()).to_string() + "\n";
   let (refused, none) = p.client.request(outgoing("GET", "/two", "", headers.new()));
@@ -757,7 +758,7 @@ function test_client_goaway_and_push(): test.TestOutcome {
   let (asked, s3) = asking(r.client.request(outgoing("GET", "/four", "", headers.new())));
   r = exchanged(Pair { ...r, client: asked.conn, events: [] }, asked.output, []);
   got += events_text(r.events);
-  let reset = r.server.reset(s3, frame.CANCEL);
+  let reset = r.server.reset(s3, frame.Cancel);
   r = exchanged(Pair { ...r, server: reset.conn, events: [] }, [], reset.output);
   got = got + events_text(r.events) + "open " + r.client.streams_open().to_string();
   test.assert_eq(got, "goaway 0\ngoing_away 1\nrefused true\nanswered 1 200 content-type=- body=late trailer=-\nclosed 1 PUSH_PROMISE with push disabled\nclosed 1\nrequest 1 GET /four host=example.test body= trailer=-\nreset 1 8\nopen 0")
@@ -788,7 +789,7 @@ function test_client_rules(): test.TestOutcome {
   let p = paired();
   let (first, one) = asking(p.client.request(outgoing("GET", "/one", "", headers.new())));
   let (second, three) = asking(first.conn.request(outgoing("GET", "/three", "", headers.new())));
-  let gone = second.conn.read(frame.encode(frame.GoAway(frame.GoAwayFrame { last_stream: one.number, code: frame.NO_ERROR, debug: [] })));
+  let gone = second.conn.read(frame.encode(frame.GoAway(frame.GoAwayFrame { last_stream: one.number, code: frame.NoError, debug: [] })));
   test.assert_eq(events_text(gone.events) + "open " + gone.conn.streams_open().to_string(), "goaway 0\nreset " + three.number.to_string() + " 7\nopen 1")
 }
 
@@ -858,9 +859,9 @@ function test_connect_pseudo_headers(): test.TestOutcome {
 function test_settings_above_i32(): test.TestOutcome {
   let o = opened(h2.config());
   let big = 0 - 1;
-  let step = o.conn.read(frame.encode(frame.Settings(false, [frame.Setting { id: frame.SETTINGS_MAX_HEADER_LIST_SIZE, value: big }, frame.Setting { id: 0x99, value: big }, frame.Setting { id: frame.SETTINGS_HEADER_TABLE_SIZE, value: big }])));
+  let step = o.conn.read(frame.encode(frame.Settings(false, [frame.MaxHeaderListSize(big), frame.OtherSetting(0x99, big), frame.HeaderTableSize(big)])));
   let got = shown(o.client, step.output).text + events_text(step.events);
-  let window = h2.server(h2.config()).conn.read(frame.preface().concat(frame.encode(frame.Settings(false, [frame.Setting { id: frame.SETTINGS_INITIAL_WINDOW_SIZE, value: big }]))));
+  let window = h2.server(h2.config()).conn.read(frame.preface().concat(frame.encode(frame.Settings(false, [frame.InitialWindowSize(big)]))));
   test.assert_eq(got + shown(o.client, window.output).text + events_text(window.events), "SETTINGS ACK\nGOAWAY last 0 3 SETTINGS_INITIAL_WINDOW_SIZE over 2^31-1\nclosed 3 SETTINGS_INITIAL_WINDOW_SIZE over 2^31-1\n")
 }
 

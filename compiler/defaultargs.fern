@@ -57,7 +57,7 @@ function (ff: FreeFuncs) params_of(name: string): ast.ParamDecl[] {
 
 function fda_args_have_named(args: ast.Expr[]): bool {
   for i in 0..args.len() {
-    if parser.is_named_marker(args[i]) {
+    if is_named_marker(args[i]) {
       return true;
     }
   }
@@ -69,8 +69,8 @@ function fda_resolve_named(params: ast.ParamDecl[], args: ast.Expr[]): ast.Expr[
   let nnames: string[] = [];
   let nvals: ast.Expr[] = [];
   for i in 0..args.len() {
-    if parser.is_named_marker(args[i]) {
-      nnames = nnames.append(parser.named_marker_name(args[i]));
+    if is_named_marker(args[i]) {
+      nnames = nnames.append(named_marker_name(args[i]));
       nvals = nvals.append(parser.named_marker_value(args[i]));
     } else {
       posvals = posvals.append(args[i]);
@@ -95,7 +95,7 @@ function fda_resolve_named(params: ast.ParamDecl[], args: ast.Expr[]): ast.Expr[
 }
 
 function fda_named_count_of(e: ast.Expr, own acc: i32): i32 {
-  if parser.is_named_marker(e) {
+  if is_named_marker(e) {
     return acc + 1;
   }
   acc
@@ -410,9 +410,9 @@ function fda_call_error(c: ast.ExprCall, funcs: FreeFuncs, local: string[]): (st
   let pos = 0;
   let seen_named = false;
   for i in 0..c.args.len() {
-    if parser.is_named_marker(c.args[i]) {
+    if is_named_marker(c.args[i]) {
       seen_named = true;
-      let name = parser.named_marker_name(c.args[i]);
+      let name = named_marker_name(c.args[i]);
       let Some(idx) = fda_param_index(params, name) else {
         return ("E077", "\"" + callee + "\" has no parameter named \"" + name + "\"");
       };
@@ -555,6 +555,35 @@ function default_nonconst_reason(e: ast.Expr): (string, bool) {
     },
     ast.ExprZero(_) => {
       return ("", false);
+    }
+  }
+}
+
+pub function is_named_marker(e: ast.Expr): bool {
+  match e {
+    ast.ExprBinary(b) => {
+      return b.op == ast.NamedArgOp;
+    },
+    _ => {
+      return false;
+    }
+  }
+}
+
+function named_marker_name(e: ast.Expr): string {
+  match e {
+    ast.ExprBinary(b) => {
+      match b.left {
+        ast.ExprIdent(id) => {
+          return id.name;
+        },
+        _ => {
+          return "";
+        }
+      }
+    },
+    _ => {
+      return "";
     }
   }
 }

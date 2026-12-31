@@ -76,9 +76,12 @@ pub struct VFloat32 { v: f64 }
 // holds the storage of its array, and reads `count` elements from `offset`. A packed
 // array holds its elements in `bytes`, one byte each, and `items` is empty.
 // A view of a string holds the string in `text`, and `bytes` is empty.
+// The first word of `store` has the length in its low half. Its high half has
+// the tag of the elements, or zero for integers. An array that comes from such
+// a store with a tag holds the words in `nums`, and `items` is empty.
 // `spare` is the store of an earlier state of the array, or empty. Its slots
 // after the length are the reserved slots of an array with an empty store.
-pub struct VArr { items: Value[], bytes: u8[], text: string, packed: bool, elem: string, elem_scalar: ast.Scalar, view: bool, store: interpheap.Root, offset: i32, count: i32, spare: i64[] }
+pub struct VArr { items: Value[], bytes: u8[], text: string, packed: bool, elem: string, elem_scalar: ast.Scalar, view: bool, store: interpheap.Root, offset: i32, count: i32, spare: i64[], nums: i64[] }
 
 // A tuple, a map or a record that the program builds has a key that no other
 // value has. A shared value is then stored and copied one time. The key is
@@ -737,23 +740,23 @@ function v_arr(heap: interpheap.Heap, elements: Value[]): Value {
 
 function v_arr_of(heap: interpheap.Heap, elements: Value[], elem: string): Value {
   let unwritten: i64[] = [];
-  VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, count: 0, spare: [] })
+  VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, count: 0, spare: [], nums: [] })
 }
 
 function v_bytes_of(heap: interpheap.Heap, b: u8[], elem: string): Value {
   let unwritten: i64[] = [];
-  VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, count: 0, spare: [] })
+  VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, count: 0, spare: [], nums: [] })
 }
 
 function v_view_of(heap: interpheap.Heap, elements: Value[], elem: string): Value {
   let unwritten: i64[] = [];
-  VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, count: elements.len(), spare: [] })
+  VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, count: elements.len(), spare: [], nums: [] })
 }
 
 // The bytes of `s` as a view. The view shares the string.
 function v_text_view(heap: interpheap.Heap, s: string): Value {
   let unwritten: i64[] = [];
-  VArr(VArr { items: [], bytes: [], text: s, packed: true, elem: "u8", elem_scalar: ast.scalar_of("u8"), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, count: s.len(), spare: [] })
+  VArr(VArr { items: [], bytes: [], text: s, packed: true, elem: "u8", elem_scalar: ast.scalar_of("u8"), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, count: s.len(), spare: [], nums: [] })
 }
 
 // The number of elements in the storage of `a`, apart from its store.
@@ -782,11 +785,27 @@ function packed_bytes(a: VArr): u8[] {
   out
 }
 
-function arr_len(a: VArr): i32 {
-  arr_len_in(a, interpheap.words(a.store))
+// The words that hold the elements of `a`, or none when `items` or `bytes`
+// holds them.
+function arr_words(a: VArr): i64[] {
+  let st = interpheap.words(a.store);
+  if st.len() > 0 { st } else { a.nums }
 }
 
-// arr_len for the words `st` of the store of `a`.
+// The first word of the words of `n` elements with the tag `tag`.
+function words_head(tag: i32, n: i32): i64 {
+  tag as i64 << 32 | n as i64
+}
+
+function words_tag(st: i64[]): i32 {
+  if st.len() == 0 { 0 } else { (st[0] >> 32) as i32 }
+}
+
+function arr_len(a: VArr): i32 {
+  arr_len_in(a, arr_words(a))
+}
+
+// arr_len for the words `st` of `a`.
 function arr_len_in(a: VArr, st: i64[]): i32 {
   if a.view {
     return a.count;
@@ -799,10 +818,10 @@ function arr_at(a: VArr, i: i32): Value {
 }
 
 function arr_raw_at(a: VArr, i: i32): Value {
-  arr_raw_at_in(a, interpheap.words(a.store), i)
+  arr_raw_at_in(a, arr_words(a), i)
 }
 
-// arr_raw_at for the words `st` of the store of `a`.
+// arr_raw_at for the words `st` of `a`.
 function arr_raw_at_in(a: VArr, st: i64[], i: i32): Value {
   if st.len() == 0 {
     if a.packed {
@@ -810,20 +829,22 @@ function arr_raw_at_in(a: VArr, st: i64[], i: i32): Value {
     }
     return a.items[a.offset + i];
   }
-  v_int(st[1 + a.offset + i] as i32)
+  let tag = words_tag(st);
+  let bits = st[1 + a.offset + i];
+  if tag == 0 { v_int(bits as i32) } else { cell_scalar_value(tag, bits) }
 }
 
 // The elements of an array the caller hands over, moved out when nothing
 // else holds them.
 function arr_take_els(own a: VArr): Value[] {
-  if a.view || a.packed || interpheap.words(a.store).len() > 0 {
+  if a.view || a.packed || arr_words(a).len() > 0 {
     return arr_els(a);
   }
   a.items
 }
 
 function arr_els(a: VArr): Value[] {
-  let st = interpheap.words(a.store);
+  let st = arr_words(a);
   if st.len() == 0 && !a.view {
     return arr_items(a);
   }
@@ -868,7 +889,7 @@ function arr_view(a: VArr, from: i32, to: i32): Value {
 
 // Every slot of the array's capacity, as the integers a builtin writes.
 function arr_slots(a: VArr): i64[] {
-  let st = interpheap.words(a.store);
+  let st = arr_words(a);
   let out: i64[] = [];
   if st.len() > 0 {
     for i in 1..st.len() {
@@ -897,25 +918,35 @@ function arr_reserve(a: VArr): i64[] {
   if a.view {
     return [];
   }
-  let st = interpheap.words(a.store);
+  let st = arr_words(a);
   if st.len() > 0 { st } else { a.spare }
 }
 
 function arr_store_set(a: VArr, n: i32, slots: i64[]): () {
-  let st: i64[] = [n as i64];
+  let st: i64[] = [words_head(words_tag(arr_words(a)), n)];
   for x in slots {
     st = st.append(x);
   }
   interpheap.replace(a.store, "", st, []);
 }
 
+// Puts the elements of `a` in its store, when the store is empty.
+function arr_to_store(a: VArr): () {
+  if interpheap.words(a.store).len() > 0 {
+    return;
+  }
+  if a.nums.len() > 0 {
+    interpheap.replace(a.store, "", a.nums, []);
+  } else {
+    arr_store_set(a, backing_len(a), arr_slots(a));
+  }
+}
+
 // Writes xs over the first elements of an array or a view, for every holder
 // of the array. An array takes them in its reserved slots too.
 function arr_fill(v: Value, xs: i64[]): () {
   if let VArr(a) = v {
-    if interpheap.words(a.store).len() == 0 {
-      arr_store_set(a, backing_len(a), arr_slots(a));
-    }
+    arr_to_store(a);
     let room = if a.view { a.count } else { interpheap.words(a.store).len() - 1 };
     interpheap.put_words(a.store, 1 + a.offset, xs, room);
   }
@@ -1762,7 +1793,7 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
       qualifiers = util.grown(qualifiers, qualifier);
     }
     let receiver = runtime_receiver_name(fd.receiver_type);
-    let name = if parser.has_trait_args_qualifier(fd) { typeref.derive_simple_name(fd.name) } else { fd.name };
+    let name = if has_trait_args_qualifier(fd) { typeref.derive_simple_name(fd.name) } else { fd.name };
     if name == "__iterator" {
       iterator_decls = iterator_decls.append(names.len());
       if receiver == "Map" {
@@ -2478,82 +2509,91 @@ function cell_kind_numeric(kind: string): bool {
   util.has_str(["i32", "u32", "u8", "i64", "u64", "usize", "f64", "f32"], kind)
 }
 
-function cell_hex_text(h: usize, bits: i64): () {
-  let digits = "0123456789abcdef";
-  let shift = 60;
-  while shift >= 0 {
-    let nibble = (bits >> shift as i64 & 15i64) as i32;
-    buf_push_byte(h, digits[nibble] as i32);
-    shift -= 4;
-  }
+// A number of the text is eight bytes, the lowest first.
+function cell_word_text(h: usize, bits: i64): () {
+  buf_push_u64(h, bits as u64);
 }
 
 function cell_bits_text(h: usize, tag: i32, bits: i64): () {
   buf_push_byte(h, tag);
-  cell_hex_text(h, bits);
+  cell_word_text(h, bits);
 }
 
 function cell_name_text(h: usize, s: string): () {
-  cell_hex_text(h, s.len() as i64);
+  cell_word_text(h, s.len() as i64);
   buf_push(h, s);
 }
 
-function cell_scalar_text(h: usize, v: Value): bool {
+// Where the text of an array has the elements: in the store of the array, as
+// bytes, or as values.
+const IN_STORE: i32 = 0;
+
+const IN_BYTES: i32 = 1;
+
+const IN_PARTS: i32 = 2;
+
+// The tag and the bits of a number, or the tag 0 for any other value.
+function cell_scalar_bits(v: Value): (i32, i64) {
   match v {
-    VInt(n) => {
-      let tag = 105;
-      if n.is_char {
-        tag = 99;
-      }
-      if n.is_byte {
-        tag = 121;
-      }
-      if n.half == HALF_U16 {
-        tag = 104;
-      }
-      if n.half == HALF_I16 {
-        tag = 113;
-      }
-      cell_bits_text(h, tag, n.v as i64);
-    },
-    VUint(n) => {
-      cell_bits_text(h, 110, uint_zext(n.v));
-    },
-    VInt64(n) => {
-      let tag = 108;
-      if n.ptr {
-        tag = 122;
-      } else if n.unsigned {
-        tag = 117;
-      }
-      cell_bits_text(h, tag, vint_as_i64(v));
-    },
-    VBool(b) => {
-      let bits = 0i64;
-      if b.v {
-        bits = 1i64;
-      }
-      cell_bits_text(h, 98, bits);
-    },
-    VFloat(f) => {
-      cell_bits_text(h, 100, f64_bits(f.v));
-    },
-    VFloat32(f) => {
-      cell_bits_text(h, 102, f32_bits(f.v as f32) as i64);
-    },
-    VString(sv) => {
-      buf_push_byte(h, 115);
-      cell_name_text(h, sv.v);
-    },
-    _ => {
-      return false;
-    }
+    VInt(n) => (cell_int_tag(n), n.v as i64),
+    VUint(n) => (110, uint_zext(n.v)),
+    VInt64(n) => (if n.ptr { 122 } else if n.unsigned { 117 } else { 108 }, unpack_i64(n)),
+    VBool(b) => (98, if b.v { 1i64 } else { 0i64 }),
+    VFloat(f) => (100, f64_bits(f.v)),
+    VFloat32(f) => (102, f32_bits(f.v as f32) as i64),
+    _ => (0, 0i64),
   }
+}
+
+function cell_int_tag(n: VInt): i32 {
+  if n.half != 0 {
+    return if n.half == HALF_U16 { 104 } else { 113 };
+  }
+  if n.is_byte {
+    121
+  } else if n.is_char {
+    99
+  } else {
+    105
+  }
+}
+
+function cell_scalar_text(h: usize, v: Value): bool {
+  if let VString(sv) = v {
+    buf_push_byte(h, 115);
+    cell_name_text(h, sv.v);
+    return true;
+  }
+  let (tag, bits) = cell_scalar_bits(v);
+  if tag == 0 {
+    return false;
+  }
+  cell_bits_text(h, tag, bits);
   true
 }
 
+// The words of `vs`, or none when they are not numbers of one type.
+function number_words(vs: Value[]): i64[] {
+  if vs.len() == 0 {
+    return [];
+  }
+  let (first, _) = cell_scalar_bits(vs[0]);
+  if first == 0 {
+    return [];
+  }
+  let out: i64[] = [words_head(first, vs.len())];
+  for v in vs {
+    let (tag, bits) = cell_scalar_bits(v);
+    if tag != first {
+      return [];
+    }
+    out = out.append(bits);
+  }
+  out
+}
+
 function cell_parts_text(h: usize, vs: Value[], own edges: interpheap.Root[], heap: interpheap.Heap, captures: bool, seen: Cell[Map[i64, i32]]): (bool, interpheap.Root[]) {
-  cell_hex_text(h, vs.len() as i64);
+  cell_word_text(h, vs.len() as i64);
   for v in vs {
     let (ok, next) = cell_any_text(h, v, edges, heap, captures, seen);
     edges = unsafe { share_unchecked(next) };
@@ -2643,19 +2683,33 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
   }
   match v {
     VArr(a) => {
-      if a.spare.len() > 0 && interpheap.words(a.store).len() == 0 {
+      if a.spare.len() > 0 || a.nums.len() > 0 {
         // The text has no reserved slots, so the store gets them.
-        arr_store_set(a, backing_len(a), arr_slots(a));
+        arr_to_store(a);
+      } else if !a.packed && interpheap.words(a.store).len() == 0 {
+        interpheap.replace(a.store, "", number_words(a.items), []);
       }
       buf_push_byte(h, 97);
-      cell_hex_text(h, edges.len() as i64);
-      cell_hex_text(h, a.offset as i64);
-      cell_hex_text(h, if a.view { 1i64 } else { 0i64 });
-      cell_hex_text(h, a.count as i64);
+      cell_word_text(h, edges.len() as i64);
+      cell_word_text(h, a.offset as i64);
+      cell_word_text(h, if a.view { 1i64 } else { 0i64 });
+      cell_word_text(h, a.count as i64);
       cell_name_text(h, a.elem);
       let store = a.store;
       edges = unsafe { share_unchecked(edges.append(store)) };
-      return cell_parts_text(h, arr_items(a), edges, heap, captures, seen);
+      if interpheap.words(store).len() > 0 {
+        buf_push_byte(h, IN_STORE);
+        return (true, edges);
+      }
+      if a.packed {
+        let bytes = if a.text.len() > 0 { a.text.bytes() } else { a.bytes };
+        buf_push_byte(h, IN_BYTES);
+        cell_word_text(h, bytes.len() as i64);
+        buf_push_bytes_range(h, bytes, 0, bytes.len());
+        return (true, edges);
+      }
+      buf_push_byte(h, IN_PARTS);
+      return cell_parts_text(h, a.items, edges, heap, captures, seen);
     },
     VTuple(t) => {
       buf_push_byte(h, 116);
@@ -2673,11 +2727,11 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
       buf_push_byte(h, 83);
       cell_name_text(h, st.type_name);
       cell_name_text(h, st.owner);
-      cell_hex_text(h, st.targs.len() as i64);
+      cell_word_text(h, st.targs.len() as i64);
       for ta in st.targs {
         cell_name_text(h, ta);
       }
-      cell_hex_text(h, st.field_names.len() as i64);
+      cell_word_text(h, st.field_names.len() as i64);
       for name in st.field_names {
         cell_name_text(h, name);
       }
@@ -2764,22 +2818,24 @@ function cell_scalar_value(tag: i32, bits: i64): Value {
   v_float32(f32_from_bits(bits as i32) as f64)
 }
 
-function cell_hex_value(s: string, at: Cell[i32]): i64 {
+function cell_word_value(s: string, at: Cell[i32]): i64 {
   let i = at.get();
+  at.set(i + 8);
+  cell_word_at(s, i)
+}
+
+function cell_word_at(s: string, i: i32): i64 {
   let bits = 0i64;
-  for j in 0..16 {
-    let digit = s[i + j] as i32 - 48;
-    if digit > 9 {
-      digit -= 39;
-    }
-    bits = bits << 4i64 | digit as i64;
+  let j = 7;
+  while j >= 0 {
+    bits = bits << 8i64 | s[i + j] as i64;
+    j -= 1;
   }
-  at.set(i + 16);
   bits
 }
 
 function cell_name_value(s: string, at: Cell[i32]): string {
-  let n = cell_hex_value(s, at) as i32;
+  let n = cell_word_value(s, at) as i32;
   let i = at.get();
   at.set(i + n);
   slice_unchecked(s, i, i + n).to_owned()
@@ -2791,7 +2847,7 @@ struct Got { value: Value, seen: Value[] }
 struct GotParts { values: Value[], seen: Value[] }
 
 function cell_parts_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap: interpheap.Heap, seen: Value[]): GotParts {
-  let n = cell_hex_value(s, at) as i32;
+  let n = cell_word_value(s, at) as i32;
   let out: Value[] = [];
   let known = seen;
   for k in 0..n {
@@ -2806,10 +2862,10 @@ function cell_any_value(s: string, at: Cell[i32], edges: interpheap.Root[], heap
   let tag = s[at.get()] as i32;
   at.set(at.get() + 1);
   if tag == 82 {
-    return Got { value: seen[cell_hex_value(s, at) as i32], seen: seen };
+    return Got { value: seen[cell_word_value(s, at) as i32], seen: seen };
   }
   if tag == 114 {
-    let first = seen[cell_hex_value(s, at) as i32];
+    let first = seen[cell_word_value(s, at) as i32];
     let elem = cell_name_value(s, at);
     if let VArr(a) = first {
       if a.elem != elem {
@@ -2837,13 +2893,24 @@ function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[],
   let tag = s[at.get()] as i32;
   at.set(at.get() + 1);
   if tag == 97 {
-    let edge = cell_hex_value(s, at) as i32;
-    let offset = cell_hex_value(s, at) as i32;
-    let view = cell_hex_value(s, at) != 0i64;
-    let count = cell_hex_value(s, at) as i32;
+    let edge = cell_word_value(s, at) as i32;
+    let offset = cell_word_value(s, at) as i32;
+    let view = cell_word_value(s, at) != 0i64;
+    let count = cell_word_value(s, at) as i32;
     let elem = cell_name_value(s, at);
-    let items = cell_parts_value(s, at, edges, heap, seen);
-    return Got { value: VArr(VArr { items: items.values, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: view, store: edges[edge], offset: offset, count: count, spare: [] }), seen: items.seen };
+    let place = s[at.get()] as i32;
+    at.set(at.get() + 1);
+    let bytes: u8[] = [];
+    let items: Value[] = [];
+    if place == IN_BYTES {
+      bytes = cell_name_value(s, at).bytes();
+    }
+    if place == IN_PARTS {
+      let got = cell_parts_value(s, at, edges, heap, seen);
+      items = got.values;
+      seen = got.seen;
+    }
+    return Got { value: VArr(VArr { items: items, bytes: bytes, text: "", packed: place == IN_BYTES, elem: elem, elem_scalar: ast.scalar_of(elem), view: view, store: edges[edge], offset: offset, count: count, spare: [], nums: [] }), seen: seen };
   }
   if tag == 116 {
     let els = cell_parts_value(s, at, edges, heap, seen);
@@ -2857,12 +2924,12 @@ function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[],
   if tag == 83 {
     let type_name = cell_name_value(s, at);
     let owner = cell_name_value(s, at);
-    let nt = cell_hex_value(s, at) as i32;
+    let nt = cell_word_value(s, at) as i32;
     let targs: string[] = [];
     while targs.len() < nt {
       targs = targs.append(cell_name_value(s, at));
     }
-    let n = cell_hex_value(s, at) as i32;
+    let n = cell_word_value(s, at) as i32;
     let names: string[] = [];
     while names.len() < n {
       names = names.append(cell_name_value(s, at));
@@ -2878,21 +2945,21 @@ function cell_leaf_value(s: string, at: Cell[i32], edges: interpheap.Root[], hea
     return v_string(cell_name_value(s, at));
   }
   if tag == 118 {
-    return VCellV(VCellV { root: edges[cell_hex_value(s, at) as i32] });
+    return VCellV(VCellV { root: edges[cell_word_value(s, at) as i32] });
   }
   if tag == 67 {
-    let root = edges[cell_hex_value(s, at) as i32];
+    let root = edges[cell_word_value(s, at) as i32];
     return VCell(VCell { kind: cell_name_value(s, at), root: root });
   }
   if tag == 72 {
-    let root = edges[cell_hex_value(s, at) as i32];
+    let root = edges[cell_word_value(s, at) as i32];
     if let Some(handle) = interpheap.get(root).handle {
       return VHandle(VHandle { r: handle.reader, w: handle.writer, d: handle.directory });
     }
     return v_err("function capture has no handle");
   }
   if tag == 70 {
-    let root = edges[cell_hex_value(s, at) as i32];
+    let root = edges[cell_word_value(s, at) as i32];
     let payload = interpheap.get(root);
     if let Some(code) = payload.closure {
       let captured = cell_parts_value(payload.text, cell_new(0), interpheap.children(root), heap, []);
@@ -2900,7 +2967,7 @@ function cell_leaf_value(s: string, at: Cell[i32], edges: interpheap.Root[], hea
     }
     return v_err("function binding has no code");
   }
-  cell_scalar_value(tag, cell_hex_value(s, at))
+  cell_scalar_value(tag, cell_word_value(s, at))
 }
 
 function cell_set_value(c: VCell, v: Value): Value {
@@ -7714,7 +7781,7 @@ function with_take_read(c: ast.ExprCall, env: Env): Option[ast.ExprIdent] {
   let VArr(av) = env.slot_at(depth, i) else {
     return None;
   };
-  if av.view || av.packed || interpheap.words(av.store).len() > 0 {
+  if av.view || av.packed || arr_words(av).len() > 0 {
     return None;
   }
   Some(aid)
@@ -7830,7 +7897,7 @@ function eval_taken_index(x: ast.ExprIndex, read: ast.ExprIdent, own env: Env): 
   let VArr(arr) = resolve_ident_value(read.name, env) else {
     return with_env(v_err("can only index into an array or string"), env);
   };
-  let st = interpheap.words(arr.store);
+  let st = arr_words(arr);
   let n = arr_len_in(arr, st);
   let i = index_in(iv, n);
   if i < 0 {
@@ -7869,7 +7936,7 @@ function eval_expr_index(x: ast.ExprIndex, own env: Env): ExprResult {
   }
   match av {
     VArr(arr) => {
-      let st = interpheap.words(arr.store);
+      let st = arr_words(arr);
       let n = arr_len_in(arr, st);
       let i = index_in(iv, n);
       if i < 0 {
@@ -9080,6 +9147,12 @@ function array_with(heap: interpheap.Heap, own av: VArr, args: Value[]): Value {
   }
   let elem = av.elem;
   av = arr_settled(heap, av);
+  if av.nums.len() > 0 {
+    let (tag, bits) = cell_scalar_bits(args[1]);
+    if tag == words_tag(av.nums) {
+      return v_numbers_of(heap, av.nums.with(1 + wi, bits), elem);
+    }
+  }
   let spare = arr_reserve(av);
   if av.packed && is_int_like(args[1]) {
     let b = (vint_as_i64(args[1]) & 255i64) as u8;
@@ -9104,6 +9177,11 @@ function array_swap(heap: interpheap.Heap, own av: VArr, args: Value[]): Value {
   let j = vint_bits(args[1]);
   let elem = av.elem;
   av = arr_settled(heap, av);
+  if av.nums.len() > 0 {
+    let first = av.nums[1 + i];
+    let second = av.nums[1 + j];
+    return v_numbers_of(heap, av.nums.with(1 + i, second).with(1 + j, first), elem);
+  }
   let spare = arr_reserve(av);
   if av.packed {
     let first = av.bytes[i];
@@ -9122,6 +9200,11 @@ function array_truncate(heap: interpheap.Heap, own av: VArr, args: Value[]): Val
   }
   let n = vint_bits(args[0]);
   let elem = av.elem;
+  let tag = words_tag(arr_words(av));
+  if tag != 0 {
+    av = arr_settled(heap, av);
+    return v_numbers_of(heap, av.nums.with(0, words_head(tag, n.max(0).min(arr_len(av)))), elem);
+  }
   let reserve: i64[] = [];
   if arr_reserve(av).len() > 0 {
     // The elements after the new length become reserved slots.
@@ -9156,6 +9239,9 @@ function arr_settled(heap: interpheap.Heap, own a: VArr): VArr {
     return a;
   }
   let none: i64[] = [];
+  if words_tag(st) != 0 {
+    return VArr { ...a, items: [], bytes: [], packed: false, store: interpheap.allocate(heap, "", none, []), spare: [], nums: st };
+  }
   let packed = a.elem == "u8";
   let bytes: u8[] = [];
   let items: Value[] = [];
@@ -9166,7 +9252,24 @@ function arr_settled(heap: interpheap.Heap, own a: VArr): VArr {
   } else {
     items = arr_els(a);
   }
-  VArr { ...a, items: items, bytes: bytes, packed: packed, store: interpheap.allocate(heap, "", none, []), spare: st }
+  VArr { ...a, items: items, bytes: bytes, packed: packed, store: interpheap.allocate(heap, "", none, []), spare: st, nums: [] }
+}
+
+// An array of the numbers in `nums`, which has the form of a store.
+function v_numbers_of(heap: interpheap.Heap, nums: i64[], elem: string): Value {
+  let none: i64[] = [];
+  VArr(VArr { items: [], bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, count: 0, spare: [], nums: nums })
+}
+
+// The words `st` with the element `bits` after the last one. A reserved slot
+// takes it when there is one.
+function words_append(own st: i64[], bits: i64): i64[] {
+  let n = st[0] as i32;
+  st = st.with(0, words_head(words_tag(st), n + 1));
+  if n + 1 < st.len() {
+    return st.with(n + 1, bits);
+  }
+  st.append(bits)
 }
 
 // The slots of `spare`, or none when `v` is not a word of a store.
@@ -9179,14 +9282,14 @@ function reserve_for(spare: i64[], v: Value): i64[] {
 function arr_reserved(heap: interpheap.Heap, reserve: i64[], items: Value[], elem: string): Value {
   let none: i64[] = [];
   let spare: i64[] = if reserve.len() - 1 <= items.len() { [] } else { reserve };
-  VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, count: 0, spare: spare })
+  VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, count: 0, spare: spare, nums: [] })
 }
 
 // The same, for an array of bytes.
 function bytes_reserved(heap: interpheap.Heap, reserve: i64[], b: u8[], elem: string): Value {
   let none: i64[] = [];
   let spare: i64[] = if reserve.len() - 1 <= b.len() { [] } else { reserve };
-  VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, count: 0, spare: spare })
+  VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, count: 0, spare: spare, nums: [] })
 }
 
 // The array methods that array_method always takes. The receiver goes to it
@@ -9232,6 +9335,12 @@ function array_method(heap: interpheap.Heap, own av: VArr, name: string, args: V
     }
     let elem = av.elem;
     av = arr_settled(heap, av);
+    if av.nums.len() > 0 {
+      let (tag, bits) = cell_scalar_bits(args[0]);
+      if tag == words_tag(av.nums) {
+        return Some(v_numbers_of(heap, words_append(av.nums, bits), elem));
+      }
+    }
     let spare = arr_reserve(av);
     if av.packed && is_int_like(args[0]) {
       let b = (vint_as_i64(args[0]) & 255i64) as u8;
@@ -9451,14 +9560,55 @@ function static_union_method(funcs: Funcs, name: string, recv: Value, recv_type:
   receiver_method_index(funcs, name, owner)
 }
 
-function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
+// The position of the method `name` of the impl that the call selects, among
+// the impls of the trait of the method at `at` for its receiver. `called` is
+// the name in the call: it names the impl, or it is `name` and the values of
+// the arguments select the impl. It is `at` when no impl matches.
+function method_impl_for(funcs: Funcs, at: i32, name: string, called: string, args: Value[]): i32 {
+  let first = funcs.decls[at];
+  let k = funcs.first_named(name);
+  while k >= 0 {
+    let fd = funcs.decls[k];
+    if fd.impl_trait == first.impl_trait && fd.receiver_name.len() > 0 && funcs.receivers[k] == funcs.receivers[at] {
+      if called != name {
+        if fd.name == called {
+          return k;
+        }
+      } else if params_take_values(fd, args) {
+        return k;
+      }
+    }
+    k = funcs.after_named(name, k);
+  }
+  at
+}
+
+function params_take_values(fd: ast.FuncDecl, args: Value[]): bool {
+  if fd.params.len() != args.len() {
+    return false;
+  }
+  for i in 0..args.len() {
+    if util.base_type_name(fd.params[i].type_name) != value_base_name(args[i]) {
+      return false;
+    }
+  }
+  true
+}
+
+function call_declared_method(heap: interpheap.Heap, recv: Value, recv_static: string, called: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
   let recv_type = dispatch_type_name(recv);
   if recv_type.len() == 0 {
-    return v_err("method `" + name + "`: receiver has no type name to dispatch on");
+    return v_err("method `" + called + "`: receiver has no type name to dispatch on");
   }
+  // The checker names the impl in the call when the arguments select an impl
+  // after the first of one trait. Each such method has its simple name here.
+  let name = if util.index_of_sub(called, "$") >= 0 { typeref.derive_simple_name(called) } else { called };
   let at = static_union_method(funcs, name, recv, recv_type, recv_static, owners);
   if at < 0 {
     at = method_target(funcs, name, recv, recv_type, owners);
+  }
+  if at >= 0 && funcs.decls[at].impl_args.len() > 0 {
+    at = method_impl_for(funcs, at, name, called, args);
   }
   if at >= 0 {
     let fd = funcs.decls[at];
@@ -13971,4 +14121,9 @@ function trait_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: s
     return method;
   };
   typeinfer.method_spelling(funcs[at])
+}
+
+// True for a method whose name has the qualifier of trait_args_qualifier.
+function has_trait_args_qualifier(fd: ast.FuncDecl): bool {
+  fd.impl_args.len() > 0 && fd.name.starts_with(fd.impl_trait + "$")
 }

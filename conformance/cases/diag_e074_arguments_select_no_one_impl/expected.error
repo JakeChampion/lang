@@ -1,0 +1,1 @@
+24:18: error[E074]: ambiguous method "into" on N: provided by trait Into (declared at main.fern:10:3) and trait Into (declared at main.fern:16:3)
