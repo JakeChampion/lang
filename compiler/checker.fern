@@ -6852,15 +6852,15 @@ function first_typed_binder_nested(sig: FuncSig, c: ast.ExprCall, walk: ArgWalk,
 }
 
 // joined_open_parts is the join of the tuples, arrays or structs a and b when
-// one of them has an open part that the other can give. In each other case it
-// is a.
+// one of them has an open part that the other can give. It is b when b is a
+// settled number and a is open. In each other case it is a.
 function joined_open_parts(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {
   let tuples = (typeinfo.is_tuple(b) || typeinfo.is_array(b)) && (holds_joinable_part(a) || holds_joinable_part(b));
   if tuples || typeinfo.is_record(b) && (holds_bare_enum(a) || holds_bare_enum(b)) {
     let joined = join_payload_types(a, b);
     return if is_unknown(joined) { a } else { joined };
   }
-  a
+  if settled_number(b) && (is_poly_int(a) || lit_id(a) >= 0) { b } else { a }
 }
 
 function joined_return_argument(a: typeinfo.Type, b: typeinfo.Type): typeinfo.Type {

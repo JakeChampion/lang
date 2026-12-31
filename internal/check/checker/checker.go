@@ -8884,6 +8884,22 @@ func namedTypeArity(t ast.Type) (string, int, bool) {
 	return "", 0, false
 }
 
+// takeSettledParts is have, where each open number part takes the type that
+// from settles. The two types are equal, and ast.Equal does not see an open
+// part.
+func takeSettledParts(have, from ast.Type) ast.Type {
+	paths, ok := numberPartPaths(have, from, nil)
+	if !ok {
+		return have
+	}
+	for _, path := range paths {
+		if w := typeAt(from, path); isPolymorphicNumeric(typeAt(have, path)) && !isPolymorphicNumeric(w) {
+			have = withTypeAt(have, path, w)
+		}
+	}
+	return have
+}
+
 func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) bool {
 	if expected == nil || actual == nil {
 		return false
@@ -8901,6 +8917,9 @@ func (c *checker) unifyType(expected, actual ast.Type, sub map[string]ast.Type) 
 				}
 			}
 			if ast.Equal(existing, actual) {
+				if !c.seededParams[p.Name] {
+					sub[p.Name] = takeSettledParts(existing, actual)
+				}
 				return true
 			}
 			// A typed argument decides the open number parts that a composite literal bound.
