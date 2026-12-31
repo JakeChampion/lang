@@ -59252,7 +59252,7 @@ function lit_other_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
   }
   if let ast.ExprStructLit(sl) = e {
     if let typeinfo.TypeStruct(ws) = want {
-      if ws.name == sl.type_name && !sl.has_base && !any_unknown(ws.args) {
+      if ws.name == sl.type_name && !sl.has_base && !ws.args.any(is_unknown) {
         return lit_struct_lit_dest(sl, ws.args, false, s, st);
       }
     }

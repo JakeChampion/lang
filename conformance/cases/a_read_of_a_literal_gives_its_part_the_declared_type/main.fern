@@ -29,5 +29,9 @@ function main(): i32 {
   print(g.len());
   let h: i64[] = ([5i32], 1).0;
   print(h[0] + 5000000000);
+  let i: Box[i64] = Box { v: (wrap(9), 1) }.v.0;
+  print(i.v + 5000000000);
+  let j: Box[u8] = Box { v: (wrap(10), 5000000000) }.v.0;
+  print(j.v + 245);
   return 0;
 }
