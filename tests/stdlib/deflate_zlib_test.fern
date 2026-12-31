@@ -94,10 +94,10 @@ function test_zlib_dictionary(): test.TestOutcome {
   let levels = [1, 6, 9];
   let want = ["783f10fd0da0c322a6835d3011a813a41a61a61e008c421557", "78bb10fd0da0c322a6835d301128508262a61e008c421557", "78f910fd0da0c322a6835d301128508262a61e008c421557"];
   for k in 0..3 {
-    let z = zd.set_dictionary(zd.start(zd.zlib(zd.new()), levels[k], zd.DEFAULT_STRATEGY), dict, 0, dict.len());
+    let z = zd.set_dictionary(zd.start(zd.zlib(zd.new()), levels[k], zd.Default), dict, 0, dict.len());
     z = zd.input(z, data, 0, data.len());
     while !zd.done(z) {
-      z = zd.deflate(zd.Z { ...z, avail: 7 }, zd.FINISH);
+      z = zd.deflate(zd.Z { ...z, avail: 7 }, zd.Finish);
     }
     let (_, out) = zd.take(z);
     let got = hex.encode(out);
