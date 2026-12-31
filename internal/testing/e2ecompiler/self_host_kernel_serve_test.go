@@ -70,7 +70,7 @@ var kernelServeRun = `  let srv = serve.new(tcp.listen(iface, 80, 1000 as u32), 
   }
   print("served " + srv.answered().to_string());`
 
-var kernelServeMainSrc = kernelNetMain(kernelServeImports, kernelServeHandlerSrc+kernelIRQLineArm64Src, `  let NET_LINE = net_line(t, d.base);
+var kernelServeMainSrc = kernelNetMain(kernelServeImports, kernelServeHandlerSrc+kernelIRQLineArm64Src, `  let NET_LINE = net_line(t, d.base());
   if (NET_LINE < 32) {
     print("no interrupt line for the device");
     return 1;
@@ -81,7 +81,7 @@ var kernelServeMainSrc = kernelNetMain(kernelServeImports, kernelServeHandlerSrc
   __irq_unmask();
 `+kernelServeRun)
 
-var kernelServeX86MainSrc = kernelNetX86Main(kernelServeImports, kernelServeHandlerSrc+kernelIRQLineX86Src, `  let gsi = net_gsi(cmdline, d.base);
+var kernelServeX86MainSrc = kernelNetX86Main(kernelServeImports, kernelServeHandlerSrc+kernelIRQLineX86Src, `  let gsi = net_gsi(cmdline, d.base());
   if (gsi < 0) {
     print("no interrupt line for the device");
     return 1;
