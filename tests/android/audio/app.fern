@@ -56,7 +56,7 @@ function check(ctx: usize): () {
     mic.stop();
   }
   mic.close();
-  log.warn("audiotest: capture rate " + mic.rate.to_string() + ", read " + read.to_string() + " samples");
+  log.warn("audiotest: capture rate " + mic.rate().to_string() + ", read " + read.to_string() + " samples");
   let speaker: audio.Stream = audio.playback(48000);
   let wrote = 0;
   if speaker.start() {
@@ -69,7 +69,7 @@ function check(ctx: usize): () {
     speaker.stop();
   }
   speaker.close();
-  log.warn("audiotest: playback rate " + speaker.rate.to_string() + ", wrote " + wrote.to_string() + " samples");
+  log.warn("audiotest: playback rate " + speaker.rate().to_string() + ", wrote " + wrote.to_string() + " samples");
   play_music();
   play_buffered();
   play_decoded();
@@ -89,7 +89,7 @@ function play_buffered(): () {
     m.pause();
   }
   m.close();
-  log.warn("audiotest: buffered rate " + m.rate.to_string() + ", channels " + m.channels.to_string() + ", " + report.line());
+  log.warn("audiotest: buffered rate " + m.rate().to_string() + ", channels " + m.channels().to_string() + ", " + report.line());
 }
 
 // The tone again, from QOA blocks that this thread decodes while the audio
@@ -109,7 +109,7 @@ function play_decoded(): () {
   log.warn("audiotest: decoded decode ns " + report.decode_line());
   log.warn("audiotest: decoded allocations first " + report.first_allocations.to_string() + " steady max " + report.steady_allocations.to_string());
   log_callbacks("decoded", report.callbacks);
-  log.warn("audiotest: decoded rate " + m.rate.to_string() + ", channels " + m.channels.to_string() + ", " + report.line());
+  log.warn("audiotest: decoded rate " + m.rate().to_string() + ", channels " + m.channels().to_string() + ", " + report.line());
 }
 
 // A stereo stream of music: a tone on the left channel only. The stream
@@ -136,7 +136,7 @@ function play_music(): () {
     music.pause();
   }
   music.close();
-  log.warn("audiotest: music rate " + music.rate.to_string() + ", channels " + music.channels.to_string() + ", wrote " + wrote.to_string() + " samples, " + (wrote % 2).to_string() + " odd, " + again.to_string() + " after the flush");
+  log.warn("audiotest: music rate " + music.rate().to_string() + ", channels " + music.channels().to_string() + ", wrote " + wrote.to_string() + " samples, " + (wrote % 2).to_string() + " odd, " + again.to_string() + " after the flush");
 }
 
 function log_anchor(speaker: audio.Stream): () {

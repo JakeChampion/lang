@@ -46,11 +46,11 @@ function lock(window: usize): draw.Frame {
 
 function open_tone(usage: audio.Usage): (usize, i32) {
   let tone = audio.playback_for(48000, usage);
-  (tone.ptr, tone.rate)
+  (tone.raw(), tone.rate())
 }
 
 function play_tone(ptr: usize, rate: i32): () {
-  let tone = audio.Stream { ptr: ptr, rate: rate };
+  let tone = unsafe { audio.stream_from_raw(ptr, rate) };
   if tone.start() {
     let wrote = tone.write(stopwatch.beep_samples(rate), stopwatch.BEEP_MS * 2);
     tone.stop();
@@ -58,7 +58,7 @@ function play_tone(ptr: usize, rate: i32): () {
 }
 
 function close_tone(ptr: usize): () {
-  let tone = audio.Stream { ptr: ptr, rate: 0 };
+  let tone = unsafe { audio.stream_from_raw(ptr, 0) };
   tone.stop();
   tone.close();
 }

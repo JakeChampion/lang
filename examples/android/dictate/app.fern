@@ -814,7 +814,7 @@ function forget(own s: App): App {
 }
 
 function app_main(ctx: usize): usize {
-  let first = App { checker: None, checks: [], sent: [], late: [], stale: false, listing: -1, typing: None, named_ms: 0i64, modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: engine.offers().map((_: engine.Offer): string => ""), fetching: false, prefs: read_prefs(ctx), theme: theme.dark(), setting: false, asked: false, hint_at: -1, hint_id: -1, clip_at: -1, hint_ms: 0i64, stroke_mark: false, stroke_face: false, newest: 0, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag(), emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, shown: None, tongue: 0, mine: read_learned(ctx, language.of(0)), unsaved: 0, words: read_words(ctx, language.of(0)), net: read_net(ctx), hints: [], told: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, asked_ms: 0i64, took: 0, heard_rate: 0, setup: None, setup_seen: false, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: first_model(ctx), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { checker: None, checks: [], sent: [], late: [], stale: false, listing: -1, typing: None, named_ms: 0i64, modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: engine.offers().map((_: engine.Offer): string => ""), fetching: false, prefs: read_prefs(ctx), theme: theme.dark(), setting: false, asked: false, hint_at: -1, hint_id: -1, clip_at: -1, hint_ms: 0i64, stroke_mark: false, stroke_face: false, newest: 0, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag(), emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, shown: None, tongue: 0, mine: read_learned(ctx, language.of(0)), unsaved: 0, words: read_words(ctx, language.of(0)), net: read_net(ctx), hints: [], told: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, asked_ms: 0i64, took: 0, heard_rate: 0, setup: None, setup_seen: false, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: first_model(ctx), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.no_stream(), capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   0 as usize
 }
@@ -1589,7 +1589,7 @@ function close_mic(own s: App): App {
   }
   s.mic.stop();
   s.mic.close();
-  App { ...s, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false }
+  App { ...s, mic: audio.no_stream(), capturing: false }
 }
 
 // Opens the microphone when the keyboard starts to listen, and closes it
@@ -1611,7 +1611,7 @@ function sync_mic(own s: App): App {
     mic.close();
     return send(s, board.Heard(recognizer.Failed(board.NO_MICROPHONE)));
   }
-  App { ...s, mic: mic, capturing: true, ear: endpoint.start(mic.rate) }
+  App { ...s, mic: mic, capturing: true, ear: endpoint.start(mic.rate()) }
 }
 
 // The samples of the microphone since the last step go to the detector of
@@ -1624,10 +1624,10 @@ function listen(own s: App): App {
   if s.mic.disconnected() {
     return send(s, board.Heard(recognizer.Failed(board.MICROPHONE_LOST)));
   }
-  let samples = s.mic.read(s.mic.rate / 5, 0);
+  let samples = s.mic.read(s.mic.rate() / 5, 0);
   let (ear, events) = s.ear.feed(samples);
   let heard = if s.by_model { s.heard.concat(samples) } else { s.heard };
-  let at = send(App { ...s, ear: ear, heard: heard, heard_rate: s.mic.rate }, board.Level(ear.level));
+  let at = send(App { ...s, ear: ear, heard: heard, heard_rate: s.mic.rate() }, board.Level(ear.level));
   for e in events {
     at = send(at, board.Speech(e));
   }

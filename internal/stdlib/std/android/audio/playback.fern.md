@@ -52,14 +52,14 @@ import "std/android/video";
 import "std/video/frame";
 
 function matches_format(stream: audio.Music, format: codec.Format): bool {
-  if format.encoding != codec.I16 || format.sample_rate <= 0 || format.sample_rate != stream.rate || format.channels < 1 || format.channels > 2 || format.channels != stream.channels {
+  if format.encoding != codec.I16 || format.sample_rate <= 0 || format.sample_rate != stream.rate() || format.channels < 1 || format.channels > 2 || format.channels != stream.channels() {
     return false;
   }
   format.channel_mask == 0 || format.channel_mask == (if format.channels == 1 { 4 } else { 12 })
 }
 
 pub function write(stream: audio.Music, decoder: codec.Decoder, format: codec.Format, buffer: video.OutputBuffer, offset_frames: i32, timeout_ms: i32): Result[i32, frame.VideoError] {
-  if stream.ptr == 0 as usize || decoder.handle == 0 as usize {
+  if stream.raw() == 0 as usize || decoder.handle == 0 as usize {
     return Err(frame.State);
   }
   if timeout_ms < 0 || offset_frames < 0 || (buffer.flags & codec.FLAG_CODEC_CONFIG) != 0u32 {
@@ -83,7 +83,7 @@ function submit(stream: audio.Music, decoder: codec.Decoder, channels: i32, buff
   }
   unsafe {
     let first = __load_ptr(decoder.scratch) + (offset_frames * frame_bytes) as usize;
-    let accepted = audio.c_write(stream.ptr, first, frames, timeout_ms as i64 * 1000000i64);
+    let accepted = audio.c_write(stream.raw(), first, frames, timeout_ms as i64 * 1000000i64);
     if accepted < 0 || accepted > frames {
       return Err(frame.Platform);
     }

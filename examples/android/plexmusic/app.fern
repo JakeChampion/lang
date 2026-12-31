@@ -263,17 +263,17 @@ function part(path: string, at: i64, n: i32): u8[] {
 }
 
 function stream(s: tune.Sound): audio.Buffered {
-  audio.Buffered { ptr: s.ptr, rate: s.rate, channels: s.channels, ring: s.ring }
+  unsafe { audio.buffered_from_raw(s.ptr, s.rate, s.channels, s.ring) }
 }
 
 function open(rate: i32, channels: i32): tune.Sound {
   let m = audio.buffered(rate, channels);
-  if m.ptr != 0 as usize && m.rate != rate {
+  if m.raw() != 0 as usize && m.rate() != rate {
     // The decoders give samples at the rate of the file only.
     m.close();
     return tune.no_sound();
   }
-  tune.Sound { ptr: m.ptr, rate: m.rate, channels: m.channels, ring: m.ring }
+  tune.Sound { ptr: m.raw(), rate: m.rate(), channels: m.channels(), ring: m.ring() }
 }
 
 // A headset that connects or goes away disconnects the stream. The new
@@ -284,11 +284,11 @@ function rerouted(s: tune.Sound): tune.Sound {
     return s;
   }
   let next = m.reopen();
-  if next.ptr != 0 as usize && next.rate != s.rate {
+  if next.raw() != 0 as usize && next.rate() != s.rate {
     next.close();
     return tune.no_sound();
   }
-  tune.Sound { ptr: next.ptr, rate: s.rate, channels: s.channels, ring: s.ring }
+  tune.Sound { ptr: next.raw(), rate: s.rate, channels: s.channels, ring: s.ring }
 }
 
 // The most bytes of a reply: more than a part of the file of a track.

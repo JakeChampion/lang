@@ -128,7 +128,7 @@ function played(own s: App, now: i64): App {
   if why == "" && q.stream.disconnected() {
     events = events.append(at + "disconnected, new stream");
     let m = q.stream.reopen();
-    if m.ptr == 0 as usize || !m.start() {
+    if m.raw() == 0 as usize || !m.start() {
       why = "no stream on new device";
     }
     q = sustained.Player { ...q, stream: m };

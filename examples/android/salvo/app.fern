@@ -60,7 +60,7 @@ function fingers(ctx: usize, action: i32): control.Finger[] {
 }
 
 function no_stream(): audio.Buffered {
-  audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize }
+  audio.no_buffered()
 }
 
 // The frames a second of the audio stream, which opens when it is not
@@ -69,16 +69,16 @@ function no_stream(): audio.Buffered {
 // the app.
 function rate(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
   let now = stream.get();
-  if now.ptr == 0 as usize || now.disconnected() {
+  if now.raw() == 0 as usize || now.disconnected() {
     now.close();
     now = audio.buffered(48000, 2);
     stream.set(now);
     floor.set(now.queued());
-    if now.ptr == 0 as usize || !now.start() {
+    if now.raw() == 0 as usize || !now.start() {
       return 48000;
     }
   }
-  now.rate
+  now.rate()
 }
 
 // The frames that the app wrote and the device did not take yet. The count
@@ -86,7 +86,7 @@ function rate(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
 // `floor` keeps the smallest count that the stream gave.
 function waiting(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
   let now = stream.get();
-  if now.ptr == 0 as usize {
+  if now.raw() == 0 as usize {
     return 0;
   }
   let held = now.queued();
@@ -98,7 +98,7 @@ function waiting(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
 
 function play(stream: Cell[audio.Buffered], frames: i32[]): () {
   let now = stream.get();
-  if now.ptr != 0 as usize {
+  if now.raw() != 0 as usize {
     let wrote = now.write(frames);
   }
 }

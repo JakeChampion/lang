@@ -135,7 +135,7 @@ function block_ok(block: pcm.Block): bool {
 
 function open_music(): Result[audio.Music, frame.VideoError] {
   let music = audio.music(48000, 2);
-  if music.ptr == 0 as usize || music.rate != 48000 || music.channels != 2 {
+  if music.raw() == 0 as usize || music.rate() != 48000 || music.channels() != 2 {
     music.close();
     return Err(frame.Unsupported);
   }

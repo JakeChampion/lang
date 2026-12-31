@@ -60,7 +60,7 @@ function started(own s: App, now: i64): App {
     return App { ...s, done: true };
   };
   let format = match p.stream.stream_format() { Some(f) => f.sample_format.to_string(), None => "unavailable" };
-  log.warn("audio-device: start seconds=" + seconds.to_string() + " sdk=" + android.sdk_version(s.ctx).to_string() + " rate=" + p.stream.rate.to_string() + " channels=" + p.stream.channels.to_string() + " sample_format=" + format);
+  log.warn("audio-device: start seconds=" + seconds.to_string() + " sdk=" + android.sdk_version(s.ctx).to_string() + " rate=" + p.stream.rate().to_string() + " channels=" + p.stream.channels().to_string() + " sample_format=" + format);
   App { ...s, player: Some(p), started_ns: now, window_ns: now, until_ns: now + seconds as i64 * 1000000000i64 }
 }
 

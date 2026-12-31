@@ -75,7 +75,7 @@ function compare_floats(m: audio.Buffered, values: [f32]): bool {
 
 function floats(): i32 {
   let m = audio.buffered(48000, 2);
-  if m.ring == 0 as usize {
+  if m.ring() == 0 as usize {
     return 20;
   }
   let values: f32[] = [0.0f32, -0.0f32, 1.0f32, -1.0f32, 1.5f32, -1.5f32, 0.0000152587890625f32, -0.0000152587890625f32, 0.0000457763671875f32, -0.0000457763671875f32, 0.999969482421875f32, -0.999969482421875f32];
@@ -172,7 +172,7 @@ function floats(): i32 {
 // The device goes away: the new stream plays what the ring holds.
 function reopened(): i32 {
   let m = audio.buffered(48000, 2);
-  if m.ptr == 0 as usize || m.disconnected() {
+  if m.raw() == 0 as usize || m.disconnected() {
     return 50;
   }
   if m.write([1, 2, 3, 4, 5, 6]) != 6 || !m.start() || pull(1) != 0 || pulled(2) != "1,2" {
@@ -183,12 +183,12 @@ function reopened(): i32 {
   if !m.disconnected() {
     return 52;
   }
-  let old = m.ptr;
+  let old = m.raw();
   let next = m.reopen();
-  if closed() != 0 || opened() != before + 1 || next.ptr == 0 as usize || next.ptr == old || next.ring != m.ring {
+  if closed() != 0 || opened() != before + 1 || next.raw() == 0 as usize || next.raw() == old || next.ring() != m.ring() {
     return 53;
   }
-  if next.disconnected() || next.rate != 48000 || next.channels != 2 || buffer_size() != 2400 {
+  if next.disconnected() || next.rate() != 48000 || next.channels() != 2 || buffer_size() != 2400 {
     return 54;
   }
   if !next.start() || pull(2) != 0 || pulled(4) != "3,4,5,6" {
@@ -198,8 +198,8 @@ function reopened(): i32 {
   if closed() != 1 {
     return 56;
   }
-  let none = audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize };
-  if none.disconnected() || none.reopen().ptr != 0 as usize || opened() != before + 1 {
+  let none = unsafe { audio.buffered_from_raw(0 as usize, 0, 2, 0 as usize) };
+  if none.disconnected() || none.reopen().raw() != 0 as usize || opened() != before + 1 {
     return 57;
   }
   0
@@ -207,7 +207,7 @@ function reopened(): i32 {
 
 pub function main(): i32 {
   let m = audio.buffered(48000, 2);
-  if m.ptr == 0 as usize || m.ring == 0 as usize || m.rate != 48000 || m.channels != 2 {
+  if m.raw() == 0 as usize || m.ring() == 0 as usize || m.rate() != 48000 || m.channels() != 2 {
     return 1;
   }
   // The ring holds the sound, so the device keeps a buffer of a twentieth
@@ -281,10 +281,10 @@ pub function main(): i32 {
   if format.channels != 2 || format.sample_format != 1 {
     return 14;
   }
-  if (audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }.stream_format().is_some()) {
+  if (unsafe { audio.buffered_from_raw(0 as usize, 0, 2, 0 as usize) }.stream_format().is_some()) {
     return 15;
   }
-  let none = audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize };
+  let none = unsafe { audio.buffered_from_raw(0 as usize, 0, 2, 0 as usize) };
   if calls(none) != "0 0" || none.callbacks().largest_gap_ns != -1i64 {
     return 41;
   }

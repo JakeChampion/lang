@@ -94,22 +94,22 @@ pub function (own player: Player) synchronize_audio(stream: audio.Stream, origin
   if !player.decoder_live || player.failed || player.paused || player.output_eos {
     return Tick { player: player, event: Failure(frame.State) };
   }
-  if origin.frame_position < 0i64 || origin.media_us < 0i64 || stream.rate <= 0 {
+  if origin.frame_position < 0i64 || origin.media_us < 0i64 || stream.rate() <= 0 {
     return Tick { player: player, event: Failure(frame.Header) };
   }
-  let timestamp = audio.read_timestamp_into(stream.ptr, player.decoder.scratch);
-  synchronize_timestamp(player, stream.rate, origin, timestamp)
+  let timestamp = audio.read_timestamp_into(stream.raw(), player.decoder.scratch);
+  synchronize_timestamp(player, stream.rate(), origin, timestamp)
 }
 
 pub function (own player: Player) synchronize_music(music: audio.Music, origin: playback_clock.AudioOrigin): Tick {
   if !player.decoder_live || player.failed || player.paused || player.output_eos {
     return Tick { player: player, event: Failure(frame.State) };
   }
-  if origin.frame_position < 0i64 || origin.media_us < 0i64 || music.rate <= 0 {
+  if origin.frame_position < 0i64 || origin.media_us < 0i64 || music.rate() <= 0 {
     return Tick { player: player, event: Failure(frame.Header) };
   }
-  let timestamp = audio.read_timestamp_into(music.ptr, player.decoder.scratch);
-  synchronize_timestamp(player, music.rate, origin, timestamp)
+  let timestamp = audio.read_timestamp_into(music.raw(), player.decoder.scratch);
+  synchronize_timestamp(player, music.rate(), origin, timestamp)
 }
 
 enum Feed { Waiting, Configuration, Submitted(i64), InputEnd }
