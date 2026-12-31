@@ -8490,7 +8490,7 @@ function impl_pattern_covers(funcs: Funcs, fd: ast.FuncDecl, type_name: string):
       args = args.append(arg);
     }
   }
-  return typeref.render_type_ref(typeref.parse_type_ref(typeref.subst_ty(fd.receiver_type, vars, args))) == typeref.render_type_ref(actual);
+  typeref.render_type_ref(typeref.parse_type_ref(typeref.subst_ty(fd.receiver_type, vars, args))) == typeref.render_type_ref(actual)
 }
 
 function applied_type_in(t: string, base: string, types: TypeTable): string {

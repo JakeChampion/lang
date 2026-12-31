@@ -16,10 +16,11 @@ function main(): i32 {
   if let Some(_) = ident(Some(5000000001)) {
     print("some");
   }
-  let part = ident((5000000002, 1)).0;
+  let (part, _) = ident((5000000002, 1));
   print(part);
-  let element = ident([5000000003])[0];
-  print(element);
+  for element in ident([5000000003]) {
+    print(element);
+  }
   let option: Option[i32] = Some(1);
   print(ident(option).unwrap_or(2));
   let pair: (i32, i32) = (3, 4);

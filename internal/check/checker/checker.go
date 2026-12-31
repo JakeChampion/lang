@@ -13062,7 +13062,7 @@ func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 	case *ast.Call:
 		return c.widenGenericCallByLiterals(x, false)
 	case *ast.FieldAccess:
-		whole := c.widenGenericBinding(x.Target, nil)
+		whole := c.widenGenericValue(x.Target, nil)
 		if whole == nil {
 			return nil
 		}
@@ -13071,7 +13071,7 @@ func (c *checker) widenGenericValue(e ast.Expr, t ast.Type) ast.Type {
 		}
 		return c.declaredFieldType(whole, x.Field)
 	case *ast.Index:
-		if x.IsSlice || c.widenGenericBinding(x.Array, nil) == nil {
+		if x.IsSlice || c.widenGenericValue(x.Array, nil) == nil {
 			return nil
 		}
 		return c.settledProjectionType(e)
