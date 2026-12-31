@@ -1098,10 +1098,10 @@ pub function main(): i32 {
   }
 
   if !in1.is_stdin {
-    in1.r.close();
+    let _ = in1.r.close();
   }
   if !in2.is_stdin {
-    in2.r.close();
+    let _ = in2.r.close();
   }
   if run.disorder {
     w = gnu.error_out(w, "input is not in sorted order");

@@ -3913,13 +3913,13 @@ function infer_expr_call_type(c: ast.ExprCall, s: EmitState): Ty {
 }
 
 function infer_expr_unary_type(u: ast.ExprUnary, s: EmitState): Ty {
-  if u.op == "!" {
+  if u.op == ast.NotOp {
     return ty_bool();
   }
-  if u.op == "-" {
+  if u.op == ast.NegOp {
     return infer_expr_type(u.operand, s);
   }
-  if u.op == ast.CAST {
+  if u.op == ast.CastOp {
     let ct = u.cast;
     if ct == "f64" || ct == "f32" {
       return ty_f64();
@@ -3941,10 +3941,10 @@ function infer_expr_unary_type(u: ast.ExprUnary, s: EmitState): Ty {
     }
     return ty_from_name(ct);
   }
-  if u.op == ast.CHECKED_CAST {
+  if u.op == ast.CheckedCastOp {
     return ty_from_name("Option[" + u.cast + "]");
   }
-  if u.op == "try_" {
+  if u.op == ast.TryOp {
     let ot = infer_expr_type(u.operand, s);
     match ot {
       TyResult(_) => {
@@ -3962,11 +3962,10 @@ function infer_expr_unary_type(u: ast.ExprUnary, s: EmitState): Ty {
 }
 
 function infer_expr_binary_type(b: ast.ExprBinary, s: EmitState): Ty {
-  if b.op == "<" || b.op == "<=" || b.op == ">" || b.op == ">="
-    || b.op == "==" || b.op == "!=" || b.op == "&&" || b.op == "||" {
+  if ast.gives_bool(b.op) {
     return ty_bool();
   }
-  if b.op == "+" || b.op == "-" || b.op == "*" || b.op == "/" {
+  if ast.is_float_operator(b.op) {
     let lt = infer_expr_type(b.left, s);
     let rt = infer_expr_type(b.right, s);
     if ty_is_string(lt) || ty_is_string(rt) {
@@ -3977,14 +3976,14 @@ function infer_expr_binary_type(b: ast.ExprBinary, s: EmitState): Ty {
     }
     return ty_i32();
   }
-  if b.op == "+|" || b.op == "-|" || b.op == "*|" || b.op == "<<|" {
+  if ast.is_saturating(b.op) {
     let slt = infer_expr_type(b.left, s);
     if ty_is_i32(slt) {
       return infer_expr_type(b.right, s);
     }
     return slt;
   }
-  if b.op == "+?" || b.op == "-?" || b.op == "*?" || b.op == "/?" || b.op == "%?" || b.op == "<<?" || b.op == ">>?" {
+  if ast.is_checked(b.op) {
     let clt = infer_expr_type(b.left, s);
     if ty_is_i32(clt) {
       return ty_option(infer_expr_type(b.right, s));

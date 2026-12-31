@@ -27,10 +27,10 @@ func TestSelfHostReaderX86_64(t *testing.T) {
 		"    while (true) {\n" +
 		"        match (r.read_chunk(4096)) {\n" +
 		"            Ok(chunk) => {\n" +
-		"                if (chunk.len() == 0) { r.close(); write(out); return 0; }\n" +
+		"                if (chunk.len() == 0) { let _ = r.close(); write(out); return 0; }\n" +
 		"                out = out + chunk;\n" +
 		"            },\n" +
-		"            Err(e) => { r.close(); write(out); return 0; },\n" +
+		"            Err(e) => { let _ = r.close(); write(out); return 0; },\n" +
 		"        }\n" +
 		"    }\n" +
 		"    return 0;\n" +

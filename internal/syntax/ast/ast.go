@@ -190,6 +190,9 @@ type DynTraitType struct {
 	Traits        []string
 	Args          [][]Type
 	AssocBindings [][]AssocBinding
+	// Written is the type in the order of the source. Only the parser sets
+	// it, and only the formatter reads it.
+	Written *DynTraitType
 }
 
 type AssocBinding struct {
@@ -997,6 +1000,16 @@ func ReceiverNamespace(t Type) (string, bool) {
 		return TupleNamespace(len(t.Elems)), true
 	}
 	return ReceiverTypeName(t)
+}
+
+// Structural reports a type with no name of its own: an array, a view or a
+// tuple.
+func Structural(t Type) bool {
+	switch t.(type) {
+	case ArrayType, SliceType, TupleType:
+		return true
+	}
+	return false
 }
 
 // TupleNamespace is the method namespace of a tuple with arity elements.
@@ -2195,6 +2208,9 @@ type FuncDecl struct {
 	// ScalarLayout marks a function of @derive(CLayout) that takes and returns
 	// scalars only, which a @norc function can call.
 	ScalarLayout bool
+	// VariantEq marks the derived eq of an enum with no payload: two values are
+	// equal when they are the same variant.
+	VariantEq bool
 	// Interrupt is the vector slot that @interrupt("irq") names. It implies NoRC.
 	Interrupt string
 	// Early is @early: the reset entry calls the function before the heap

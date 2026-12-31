@@ -27,14 +27,14 @@ func syncSource(prefix string, wasm bool, chardev bool) string {
             match (f.fsync())     { Ok(_) => { return 31; }, Err(_) => {} }
             match (f.fdatasync()) { Ok(_) => { return 32; }, Err(_) => {} }
             match (f.syncfs())    { Ok(_) => {}, Err(_) => { return 33; } }
-            f.close();
+            let _ = f.close();
         },
         Err(_) => { return 34; }
     }`
-	closedWriter := `unsafe { w.close_unchecked(); }
+	closedWriter := `unsafe { let _ = w.close_unchecked(); }
             match (w.fsync())     { Ok(_) => { return 14; }, Err(_) => {} }
             match (w.fdatasync()) { Ok(_) => { return 15; }, Err(_) => {} }`
-	closedReader := `unsafe { r.close_unchecked(); }
+	closedReader := `unsafe { let _ = r.close_unchecked(); }
             match (r.syncfs())    { Ok(_) => { return 22; }, Err(_) => {} }`
 	if !chardev {
 		chardevBlock = ""
@@ -42,9 +42,9 @@ func syncSource(prefix string, wasm bool, chardev bool) string {
 	if wasm {
 		syncfsOnFile = `match (w.syncfs()) { Ok(_) => { return 12; }, Err(_) => {} }`
 		chardevBlock = ""
-		closedWriter = `w.close();
+		closedWriter = `let _ = w.close();
             // a dropped preview-2 descriptor traps rather than answering EBADF`
-		closedReader = `r.close();`
+		closedReader = `let _ = r.close();`
 	}
 
 	return fmt.Sprintf(`%[8]sfunction main(): i32 {
@@ -94,7 +94,7 @@ func syncCall(wasm bool) string {
 	if wasm {
 		return "// The flush is E066-refused on this target; see TestWASMSyncRefused."
 	}
-	return "filesystem.flush();"
+	return "let _ = filesystem.flush();"
 }
 
 func syncCheckTree(t *testing.T, dir string) {
@@ -162,7 +162,7 @@ func TestWASMSync(t *testing.T) {
 func TestWASMSyncRefused(t *testing.T) {
 	prog, _, err := modload.LoadSource(`import "std/filesystem";
 function main(): i32 {
-    filesystem.flush();
+    let _ = filesystem.flush();
     return 0;
 }
 `)

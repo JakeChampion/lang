@@ -262,14 +262,14 @@ function expr_forks(e: ast.Expr): i32 {
   match e {
     ast.ExprBinary(b) => {
       let own_fork = 0;
-      if b.op == "&&" || b.op == "||" {
+      if b.op == ast.AndOp || b.op == ast.OrOp {
         own_fork = 1;
       }
       return own_fork + expr_forks(b.left) + expr_forks(b.right);
     },
     ast.ExprUnary(u) => {
       let own_fork = 0;
-      if u.op == "try_" {
+      if u.op == ast.TryOp {
         own_fork = 1;
       }
       return own_fork + expr_forks(u.operand);
@@ -645,7 +645,7 @@ function modern_stmt(c: Config, file: string, sup: Suppressions, st: ast.Stmt, o
       }
     },
     ast.StmtAssign(a) => {
-      if a.op.len() == 0 && !allows(sup, MODERN, a.line) {
+      if a.op == ast.NoOp && !allows(sup, MODERN, a.line) {
         return modern_assign(c, file, a, out);
       }
     },
@@ -658,8 +658,8 @@ function modern_stmt(c: Config, file: string, sup: Suppressions, st: ast.Stmt, o
 function modern_assign(c: Config, file: string, a: ast.StmtAssign, own out: Finding[]): Finding[] {
   if let ast.ExprBinary(b) = a.value {
     if let ast.ExprIdent(id) = b.left {
-      if id.name == a.target && util.has_str(["+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>"], b.op) {
-        return out.append(modern_finding(c, file, a.target_line, a.target_col, "`" + a.target + " = " + a.target + " " + b.op + " ...` repeats `" + a.target + "`", "write `" + a.target + " " + b.op + "= ...`"));
+      if id.name == a.target && ast.operator_method(b.op) != "" {
+        return out.append(modern_finding(c, file, a.target_line, a.target_col, "`" + a.target + " = " + a.target + " " + ast.binary_text(b.op) + " ...` repeats `" + a.target + "`", "write `" + a.target + " " + ast.binary_text(b.op) + "= ...`"));
       }
     }
   }
@@ -669,7 +669,7 @@ function modern_assign(c: Config, file: string, a: ast.StmtAssign, own out: Find
 function modern_expr(c: Config, file: string, sup: Suppressions, e: ast.Expr, own out: Finding[]): Finding[] {
   if let ast.ExprBinary(b) = e {
     if let ast.ExprNumber(n) = b.left {
-      if b.op == "-" && !n.is_float && n.text == "0" && n.suffix.len() == 0 && !literal(b.right) && !allows(sup, MODERN, b.line) {
+      if b.op == ast.SubOp && !n.is_float && n.text == "0" && n.suffix.len() == 0 && !literal(b.right) && !allows(sup, MODERN, b.line) {
         return out.append(modern_finding(c, file, n.line, n.col, "`0 - e` subtracts from zero", "write `-e`"));
       }
     }
@@ -768,7 +768,7 @@ function evident_type(e: ast.Expr): string {
       return sl.type_name;
     },
     ast.ExprUnary(u) => {
-      if u.op == ast.CAST {
+      if u.op == ast.CastOp {
         return u.cast;
       }
     },

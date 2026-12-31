@@ -204,6 +204,7 @@ import "std/pdf";
 import "std/pdf/font";
 import "std/pdf/func";
 import "std/pdf/read";
+import "std/raster";
 import "std/result";
 import "std/truetype";
 import "std/type1";
@@ -246,11 +247,7 @@ import "std/vector";
 
 ### Pictures
 
-A paint has a mask from `std/vector`, a colour and an alpha. `painted` puts the colour over each pixel of the mask. The part of the colour in a pixel is the product of three numbers: the coverage of the mask, the coverage of the clip and the alpha.
-
-A *clip* is all the pixels of the picture, or a mask. Each paint asks `std/vector` for the pixels in the rectangle of the clip only. Thus each pixel of a paint has a place in the mask of the clip.
-
-A paint with no clip does 4 pixels in a step, on lanes of 16 bits. The pixels are the same as those of one pixel in a step. 16 pixels with no coverage are one step. A step writes 4 pixels, and a pixel after the end of a row gets the coverage 0. Thus only the last 3 pixels of a picture can need a step of one pixel. The paint of a glyph uses the same steps.
+`std/raster` puts the colours and the images over the pixels. A picture of a page is the array of its pixels.
 
 ```fern
 <<pictures>>=
@@ -265,217 +262,13 @@ pub const MAX_PIXELS: i32 = 16777216;
 // its top left pixel in the whole picture.
 pub struct Section { left: i32, top: i32, width: i32, height: i32 }
 
-// A colour with three levels from 0 to 255. A paint with a colour whose
-// `none` is true changes no pixel.
-struct Color { r: i32, g: i32, b: i32, none: bool }
-
-// The pixels that a paint can change. `all` is true for each pixel of the
-// picture. If not, `mask` has the part of each pixel that a paint can
-// change, and a paint changes no pixel outside the mask.
-struct Clip { all: bool, mask: vector.Mask }
-
-// The clip that has each pixel of the picture.
-function no_clip(): Clip {
-  return Clip { all: true, mask: vector.Mask { left: 0, top: 0, width: 0, height: 0, coverage: [] } };
-}
-
-// The clip that has each pixel of the rectangle `box` and no other
-// pixel.
-function clip_of(box: vector.Region): Clip {
-  let coverage = __alloc_u8(box.width * box.height);
-  for i in 0..coverage.len() {
-    coverage = coverage.with(i, 255u8);
-  }
-  return Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } };
-}
-
-// The rectangle of the clip `c` in a picture of `w` by `h` pixels.
-function region_of(c: Clip, w: i32, h: i32): vector.Region {
-  if c.all {
-    return vector.Region { left: 0, top: 0, width: w, height: h };
-  }
-  return vector.Region { left: c.mask.left, top: c.mask.top, width: c.mask.width, height: c.mask.height };
-}
-
-// The coverage of the clip `c` at the pixel (x, y) of its rectangle.
-@inline
-function clip_at(c: Clip, x: i32, y: i32): i32 {
-  if c.all {
-    return 255;
-  }
-  return c.mask.coverage[(y - c.mask.top) * c.mask.width + x - c.mask.left] as i32;
-}
-
-// The level `over` on the level `under`, with the alpha `a` from 0 to 255.
-@inline
-function mixed(under: u8, over: i32, a: i32): u8 {
-  return ((under as i32 * (255 - a) + over * a + 127) / 255) as u8;
-}
-
-// `out` with the colour `c` over the pixel whose bytes start at `i`. The
-// fourth byte of a pixel is the part of it that has paint.
-@inline
-function over(own out: u8[], i: i32, c: Color, a: i32): u8[] {
-  if a == 255 {
-    return out.with(i, c.r as u8).with(i + 1, c.g as u8).with(i + 2, c.b as u8).with(i + 3, 255u8);
-  }
-  let (r, g, b) = (mixed(out[i], c.r, a), mixed(out[i + 1], c.g, a), mixed(out[i + 2], c.b, a));
-  return out.with(i, r).with(i + 1, g).with(i + 2, b).with(i + 3, mixed(out[i + 3], 255, a));
-}
-
-// Each lane of `x` divided by 255, for a lane from 0 to 65152.
-@inline
-function by_255(x: u16x8): u16x8 {
-  return __u16x8_shr(x + __u16x8_shr(x, 8) + __u16x8_splat(1), 8);
-}
-
-// The 8 levels `under` with the levels `part` over them, as `mixed` gives
-// them. Each lane of `cover` and of `alpha` is from 0 to 255, and the
-// alpha of a level is their product divided by 255.
-@inline
-function mixed_lanes(under: u16x8, cover: u16x8, part: u16x8, alpha: u16x8): u16x8 {
-  let half = __u16x8_splat(127);
-  let a = by_255(cover * alpha + half);
-  return by_255(under * (__u16x8_splat(255) - a) + part * a + half);
-}
-
-// `out` with a colour over the 4 pixels whose bytes start at `i`. The
-// first 4 lanes of `cover` have the coverage of the pixels. `part` has the
-// three levels of the colour two times, each with 255 after them. The
-// fourth byte of a pixel thus gets the part of the pixel that has paint.
-@inline
-function over_four(own out: u8[], i: i32, cover: u8x16, part: u16x8, alpha: u16x8): u8[] {
-  let a = __u8x16_swizzle(cover, __u8x16_of(0u8, 0u8, 0u8, 0u8, 1u8, 1u8, 1u8, 1u8, 2u8, 2u8, 2u8, 2u8, 3u8, 3u8, 3u8, 3u8));
-  let d = __u8x16_load_view(out, i);
-  let lo = mixed_lanes(__u8x16_widen_lo(d), __u8x16_widen_lo(a), part, alpha);
-  let hi = mixed_lanes(__u8x16_widen_hi(d), __u8x16_widen_hi(a), part, alpha);
-  return __u8x16_with(out, i, __u16x8_narrow(lo, hi));
-}
-
-// The 16 bytes of `cov` from the index `i`, with 0 for a byte at or after
-// `end`. `cov` has 16 bytes or more.
-@inline
-function window(cov: [u8], i: i32, end: i32): u8x16 {
-  let places = __u8x16_of(0u8, 1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8);
-  let back = (i + 16 - cov.len()).max(0);
-  let bytes = __u8x16_swizzle(__u8x16_load_view(cov, i - back), places + __u8x16_splat(back as u8));
-  return __u8x16_and(bytes, __u8x16_lt(places, __u8x16_splat((end - i).min(16) as u8)));
-}
-
-// The part of a mask that a paint uses. The first pixel of the mask is
-// the pixel (left, top) of the picture. The paint uses the rows from `row`
-// to before `rows`, and the columns from `col` to before `cols`.
-struct Part { left: i32, top: i32, row: i32, rows: i32, col: i32, cols: i32 }
-
-// `out` with the colour `c` over the pixels of the row `row` of the part
-// `p` of the mask `m`, from the column `first`.
-function painted_pixels(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Clip, c: Color, alpha: i32, row: i32, first: i32): u8[] {
-  let y = p.top + row;
-  for col in first..p.cols {
-    let cover = m.coverage[row * m.width + col] as i32;
-    if cover != 0 {
-      let x = p.left + col;
-      let a = (cover * clip_at(clip, x, y) * alpha + 32512) / 65025;
-      out = over(out, 4 * (y * w + x), c, a);
-    }
-  }
-  return out;
-}
-
-// The last pixels of a row of `painted_fours`, from the pixel `x` to
-// before the pixel `n`. The bytes of the pixel 0 start at `to`, and its
-// coverage is at the index `from` of `cov`. A step writes 4 pixels, and a
-// pixel after the row gets the coverage 0. The second result is the count
-// of the pixels of the row that have their colour.
-@inline
-function painted_ends(own out: u8[], to: i32, cov: [u8], from: i32, x: i32, n: i32, part: u16x8, alpha: u16x8): (u8[], i32) {
-  while x < n && cov.len() >= 16 && to + 4 * x + 16 <= out.len() {
-    let cover = window(cov, from + x, from + n);
-    if (__u8x16_bitmask(__u8x16_ne(cover, __u8x16_splat(0u8))) & 15) != 0 {
-      out = over_four(out, to + 4 * x, cover, part, alpha);
-    }
-    x += 4;
-  }
-  return (out, x.min(n));
-}
-
-// `painted_part` with no clip, 4 pixels at a time. 16 pixels with no
-// coverage are one step. Only the last 3 pixels of `out`, and a mask with
-// less than 16 pixels, use `painted_pixels`.
-function painted_fours(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Clip, c: Color, alpha: i32): u8[] {
-  let part = __u16x8_of(c.r, c.g, c.b, 255, c.r, c.g, c.b, 255);
-  let weight = __u16x8_splat(alpha);
-  let n = p.cols - p.col;
-  for row in p.row..p.rows {
-    let to = 4 * ((p.top + row) * w + p.left + p.col);
-    let from = row * m.width + p.col;
-    let x = 0;
-    while x + 4 <= n && from + x + 16 <= m.coverage.len() {
-      let cover = __u8x16_load_view(m.coverage, from + x);
-      let found = __u8x16_bitmask(__u8x16_ne(cover, __u8x16_splat(0u8)));
-      if found == 0 && x + 16 <= n {
-        x += 16;
-        continue;
-      }
-      if (found & 15) != 0 {
-        out = over_four(out, to + 4 * x, cover, part, weight);
-      }
-      x += 4;
-    }
-    let (o, done) = painted_ends(out, to, m.coverage, from, x, n, part, weight);
-    out = o;
-    if done < n {
-      out = painted_pixels(out, w, m, p, clip, c, alpha, row, p.col + done);
-    }
-  }
-  return out;
-}
-
-// `out` with the colour `c` over the pixels of the part `p` of the mask
-// `m`, which is in the rectangle of `clip`. The picture has `w` pixels in
-// a row, and `alpha` is from 0 to 255.
-function painted_part(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Clip, c: Color, alpha: i32): u8[] {
-  if clip.all {
-    return painted_fours(out, w, m, p, clip, c, alpha);
-  }
-  for row in p.row..p.rows {
-    out = painted_pixels(out, w, m, p, clip, c, alpha, row, p.col);
-  }
-  return out;
-}
-
-// `out` with the colour `c` over the pixels of the mask `m`, which is in
-// the rectangle of `clip`. The picture has `w` pixels in a row, and
-// `alpha` is from 0 to 255.
-function painted(own out: u8[], w: i32, m: vector.Mask, clip: Clip, c: Color, alpha: i32): u8[] {
-  let p = Part { left: m.left, top: m.top, row: 0, rows: m.height, col: 0, cols: m.width };
-  return painted_part(out, w, m, p, clip, c, alpha);
-}
-
 // The soft mask `veil` after a clip to the mask `m`.
 function shaped(veil: [Veil], m: vector.Mask): Veil[] {
   let out: Veil[] = [];
   for v in veil {
-    out = out.append(Veil { shape: narrowed(v.shape, m), values: v.values });
+    out = out.append(Veil { shape: raster.narrowed(v.shape, m), values: v.values });
   }
   return out;
-}
-
-// The clip `c` with only the part of each pixel that is also in the mask
-// `m`. The mask is in the rectangle of `c`.
-function narrowed(c: Clip, m: vector.Mask): Clip {
-  if c.all {
-    return Clip { all: false, mask: m };
-  }
-  let coverage = m.coverage;
-  for row in 0..m.height {
-    for col in 0..m.width {
-      let i = row * m.width + col;
-      let both = (coverage[i] as i32 * clip_at(c, m.left + col, m.top + row) + 127) / 255;
-      coverage = coverage.with(i, both as u8);
-    }
-  }
-  return Clip { all: false, mask: vector.Mask { left: m.left, top: m.top, width: m.width, height: m.height, coverage: coverage } };
 }
 ```
 
@@ -543,11 +336,6 @@ function level(x: f64): i32 {
   return (x * 255.0 + 0.5) as i32;
 }
 
-@inline
-function black(): Color {
-  return Color { r: 0, g: 0, b: 0, none: false };
-}
-
 // The number `k` of `n`, or 0.
 @inline
 function part(n: f64[], k: i32): f64 {
@@ -562,19 +350,19 @@ function ink(c: f64, k: f64): i32 {
 }
 
 // The colour of the numbers `n` in a space of the kind `kind`.
-function device(kind: i32, n: f64[]): Color {
+function device(kind: i32, n: f64[]): raster.Color {
   if kind == GRAY {
     let v = level(part(n, 0));
-    return Color { r: v, g: v, b: v, none: false };
+    return raster.Color { r: v, g: v, b: v, none: false };
   }
   if kind == RGB {
-    return Color { r: level(part(n, 0)), g: level(part(n, 1)), b: level(part(n, 2)), none: false };
+    return raster.Color { r: level(part(n, 0)), g: level(part(n, 1)), b: level(part(n, 2)), none: false };
   }
   if kind == CMYK {
     let k = part(n, 3);
-    return Color { r: ink(part(n, 0), k), g: ink(part(n, 1), k), b: ink(part(n, 2), k), none: false };
+    return raster.Color { r: ink(part(n, 0), k), g: ink(part(n, 1), k), b: ink(part(n, 2), k), none: false };
   }
-  return Color { r: 0, g: 0, b: 0, none: kind == PATTERN || kind == NO_INK };
+  return raster.Color { r: 0, g: 0, b: 0, none: kind == PATTERN || kind == NO_INK };
 }
 
 // The part of the white point for the value `t` of a `Lab` colour.
@@ -598,23 +386,23 @@ function light_at(t: [f64], row: i32, x: f64, y: f64, z: f64): f64 {
 }
 
 // The colour of the numbers `n` in the `Lab` space `s`.
-function lab_color(s: Lab, n: f64[]): Color {
+function lab_color(s: Lab, n: f64[]): raster.Color {
   let m = (held(part(n, 0), 0.0, 100.0) + 16.0) / 116.0;
   let x = uncubed(m + held(part(n, 1), s.range[0], s.range[1]) / 500.0);
   let y = uncubed(m);
   let z = uncubed(m - held(part(n, 2), s.range[2], s.range[3]) / 200.0);
   let t = s.light;
-  return Color { r: icc.encoded(light_at(t, 0, x, y, z)), g: icc.encoded(light_at(t, 3, x, y, z)), b: icc.encoded(light_at(t, 6, x, y, z)), none: false };
+  return raster.Color { r: icc.encoded(light_at(t, 0, x, y, z)), g: icc.encoded(light_at(t, 3, x, y, z)), b: icc.encoded(light_at(t, 6, x, y, z)), none: false };
 }
 
 // The colour of the numbers `n` in the profile `p`.
-function profile_color(p: icc.Profile, n: f64[]): Color {
+function profile_color(p: icc.Profile, n: f64[]): raster.Color {
   let (r, g, b) = p.srgb(n);
-  return Color { r: r, g: g, b: b, none: false };
+  return raster.Color { r: r, g: g, b: b, none: false };
 }
 
 // The colour of the numbers `n` in the space that the `base` of `s` is.
-function based(s: Space, n: f64[]): Color {
+function based(s: Space, n: f64[]): raster.Color {
   if s.base == PROFILE {
     return profile_color(s.profile[0], n);
   }
@@ -622,11 +410,11 @@ function based(s: Space, n: f64[]): Color {
 }
 
 // The colour of the index `i` of the table of `s`.
-function indexed(s: Space, i: i32): Color {
+function indexed(s: Space, i: i32): raster.Color {
   let size = s.base;
   let at = i.max(0) * size;
   if size < 1 || at + size > s.table.len() {
-    return black();
+    return raster.black();
   }
   let n: f64[] = [];
   for k in 0..size {
@@ -636,7 +424,7 @@ function indexed(s: Space, i: i32): Color {
 }
 
 // The colour of the numbers `n` in the space `s`.
-function color_in(s: Space, n: f64[]): Color {
+function color_in(s: Space, n: f64[]): raster.Color {
   if s.kind == TINT {
     return based(s, s.tint[0].eval(n));
   }
@@ -655,9 +443,9 @@ function color_in(s: Space, n: f64[]): Color {
 
 // The colour that a space has before the content sets one. A space with
 // inks has the number 1 for each ink.
-function first_in(s: Space): Color {
+function first_in(s: Space): raster.Color {
   if s.kind == CMYK {
-    return black();
+    return raster.black();
   }
   let n: f64[] = [];
   if s.kind == TINT {
@@ -961,14 +749,14 @@ struct Style { face: i32, size: f64, spacing: f64, word: f64, scale: f64, leadin
 // The soft mask of a graphics state. `shape` is the clip with no soft
 // mask. `values` has the value of the mask, from 0 to 255, for each
 // pixel of the rectangle of `shape`.
-struct Veil { shape: Clip, values: Clip }
+struct Veil { shape: raster.Clip, values: raster.Clip }
 
 // What `q` saves and `Q` gives back. `matrix` takes the units of the
 // content to pixels. The two alphas are from 0 to 255.
 struct Graphics {
   matrix: vector.Matrix,
-  fill: Color,
-  stroke: Color,
+  fill: raster.Color,
+  stroke: raster.Color,
   fill_space: Space,
   stroke_space: Space,
   // The pattern that is the colour of a fill or of a stroke: no item, or
@@ -987,7 +775,7 @@ struct Graphics {
   blend: i32,
   pen: vector.Pen,
   // The pixels that a paint can change, with the soft mask in them.
-  clip: Clip,
+  clip: raster.Clip,
   // The soft mask: no item, or one item.
   veil: Veil[],
   style: Style,
@@ -1896,10 +1684,10 @@ function glyph_mask(p: Program, g: i32, a: f64, d: f64, px: i32, py: i32, most: 
 // `out` with the colour `c` over the pixels of the mask `m`, moved by
 // (x, y). A paint changes only the pixels in `within`, which is the
 // rectangle of `clip`. The picture has `w` pixels in a row.
-function stamped(own out: u8[], w: i32, m: vector.Mask, x: i32, y: i32, within: vector.Region, clip: Clip, c: Color): u8[] {
+function stamped(own out: u8[], w: i32, m: vector.Mask, x: i32, y: i32, within: vector.Region, clip: raster.Clip, c: raster.Color): u8[] {
   let left = m.left + x;
   let top = m.top + y;
-  let p = Part {
+  let p = raster.Part {
     left: left,
     top: top,
     row: (within.top - top).max(0),
@@ -1907,7 +1695,7 @@ function stamped(own out: u8[], w: i32, m: vector.Mask, x: i32, y: i32, within: 
     col: (within.left - left).max(0),
     cols: (within.left + within.width - left).min(m.width),
   };
-  return painted_part(out, w, m, p, clip, c, 255);
+  return raster.painted_part(out, w, m, p, clip, c, 255);
 }
 
 // The pixel of the place `q`, which is a count of `parts` of a pixel, and
@@ -2044,10 +1832,10 @@ function (own r: Run) taken(): (Trace, Run) {
 }
 
 // `r` with the colour `c` over the pixels of the mask `m`.
-function (own r: Run) paint(m: vector.Mask, c: Color, alpha: i32): Run {
+function (own r: Run) paint(m: vector.Mask, c: raster.Color, alpha: i32): Run {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let cost = cost_of(m);
-  let next = painted(out, w, m, g.clip, c, alpha);
+  let next = raster.painted(out, w, m, g.clip, c, alpha);
   return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
 }
 
@@ -2064,14 +1852,14 @@ function (r: Run) draws(): bool {
 // The pixels of a fill of `path` with the rule `rule`, and `r` after the
 // cost of them.
 function (own r: Run) fill_mask(path: vector.Path, rule: vector.Rule): (Run, vector.Mask) {
-  let (m, work) = vector.fill_with(path.transformed(r.g.matrix), rule, region_of(r.g.clip, r.w, r.h), r.budget);
+  let (m, work) = vector.fill_with(path.transformed(r.g.matrix), rule, raster.region_of(r.g.clip, r.w, r.h), r.budget);
   return (Run { ...r, budget: r.budget - work }, m);
 }
 
 // The pixels of a stroke of `path`, and `r` after the cost of them.
 function (own r: Run) stroke_mask(path: vector.Path): (Run, vector.Mask) {
   let most = if r.budget / EDGE < vector.MAX_EDGES as i64 { (r.budget / EDGE) as i32 } else { vector.MAX_EDGES };
-  let (m, made, work) = vector.stroke_with(path, r.g.nib(), r.g.matrix, region_of(r.g.clip, r.w, r.h), most, r.budget);
+  let (m, made, work) = vector.stroke_with(path, r.g.nib(), r.g.matrix, raster.region_of(r.g.clip, r.w, r.h), most, r.budget);
   return (Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 - work }, m);
 }
 
@@ -2163,10 +1951,10 @@ function (own r: Run) filled_and_stroked(path: vector.Path, rule: vector.Rule): 
 // `r` with a clip that has only the pixels in `path`, whose points are
 // pixels.
 function (own r: Run) clipped(path: vector.Path, rule: vector.Rule): Run {
-  let (m, work) = vector.fill_with(path, rule, region_of(r.g.clip, r.w, r.h), r.budget);
+  let (m, work) = vector.fill_with(path, rule, raster.region_of(r.g.clip, r.w, r.h), r.budget);
   let veil = r.g.veil;
   let cost = work + CLIP * cost_of(m) * ((1 + veil.len()) as i64);
-  let g = Graphics { ...r.g, clip: narrowed(r.g.clip, m), veil: shaped(veil, m) };
+  let g = Graphics { ...r.g, clip: raster.narrowed(r.g.clip, m), veil: shaped(veil, m) };
   return Run { ...r, g: g, budget: r.budget - cost };
 }
 
@@ -2416,7 +2204,7 @@ function lightness(r: f64, g: f64, b: f64): f64 {
   return 0.3 * r + 0.59 * g + 0.11 * b;
 }
 
-function range_of(c: Color): f64 {
+function range_of(c: raster.Color): f64 {
   return (c.r.max(c.g).max(c.b) - c.r.min(c.g).min(c.b)) as f64;
 }
 
@@ -2435,16 +2223,16 @@ function fitted_level(v: f64, l: f64, low: f64, high: f64): i32 {
 }
 
 // The colour (r, g, b) with the lightness `l`.
-function lit(r: f64, g: f64, b: f64, l: f64): Color {
+function lit(r: f64, g: f64, b: f64, l: f64): raster.Color {
   let d = l - lightness(r, g, b);
   let (x, y, z) = (r + d, g + d, b + d);
   let (low, high) = (x.min(y).min(z), x.max(y).max(z));
-  return Color { r: fitted_level(x, l, low, high), g: fitted_level(y, l, low, high), b: fitted_level(z, l, low, high), none: false };
+  return raster.Color { r: fitted_level(x, l, low, high), g: fitted_level(y, l, low, high), b: fitted_level(z, l, low, high), none: false };
 }
 
 // The colour `c` with the range `range` of its levels and the lightness
 // `l`.
-function ranged(c: Color, range: f64, l: f64): Color {
+function ranged(c: raster.Color, range: f64, l: f64): raster.Color {
   let low = c.r.min(c.g).min(c.b) as f64;
   let wide = range_of(c);
   if wide <= 0.0 {
@@ -2456,7 +2244,7 @@ function ranged(c: Color, range: f64, l: f64): Color {
 
 // The colour `s` over the colour `b` with the blend mode `mode`, which
 // uses the three channels together: a mode from `Hue` to `Luminosity`.
-function toned(mode: i32, b: Color, s: Color): Color {
+function toned(mode: i32, b: raster.Color, s: raster.Color): raster.Color {
   let below = lightness(b.r as f64, b.g as f64, b.b as f64);
   if mode == 12 {
     return ranged(s, range_of(b), below);
@@ -2471,52 +2259,52 @@ function toned(mode: i32, b: Color, s: Color): Color {
 }
 
 // The colour `s` over the colour `b` with the blend mode `mode`.
-function blend_of(mode: i32, b: Color, s: Color): Color {
+function blend_of(mode: i32, b: raster.Color, s: raster.Color): raster.Color {
   if mode >= 12 {
     return toned(mode, b, s);
   }
-  return Color { r: blend_level(mode, b.r, s.r), g: blend_level(mode, b.g, s.g), b: blend_level(mode, b.b, s.b), none: false };
+  return raster.Color { r: blend_level(mode, b.r, s.r), g: blend_level(mode, b.g, s.g), b: blend_level(mode, b.b, s.b), none: false };
 }
 
 // The colour of the paint of the pixel at `i` of `pixels`. The part `a`
 // of the pixel has paint, and `a` is not 0. `paper` is true for the
 // pixels of a page.
 @inline
-function paint_at(pixels: [u8], i: i32, a: i32, paper: bool): Color {
+function paint_at(pixels: [u8], i: i32, a: i32, paper: bool): raster.Color {
   if a == 255 {
-    return Color { r: pixels[i] as i32, g: pixels[i + 1] as i32, b: pixels[i + 2] as i32, none: false };
+    return raster.Color { r: pixels[i] as i32, g: pixels[i + 1] as i32, b: pixels[i + 2] as i32, none: false };
   }
   if paper {
-    return Color { r: unpapered(pixels[i], a), g: unpapered(pixels[i + 1], a), b: unpapered(pixels[i + 2], a), none: false };
+    return raster.Color { r: unpapered(pixels[i], a), g: unpapered(pixels[i + 1], a), b: unpapered(pixels[i + 2], a), none: false };
   }
-  return Color { r: bare(pixels[i], a), g: bare(pixels[i + 1], a), b: bare(pixels[i + 2], a), none: false };
+  return raster.Color { r: bare(pixels[i], a), g: bare(pixels[i + 1], a), b: bare(pixels[i + 2], a), none: false };
 }
 
 // `page` with the colour `s` over its pixel at `i`, with the alpha `a`
 // and the blend mode `mode`.
-function blended_color(own page: u8[], i: i32, s: Color, a: i32, mode: i32, paper: bool): u8[] {
+function blended_color(own page: u8[], i: i32, s: raster.Color, a: i32, mode: i32, paper: bool): u8[] {
   let below = page[i + 3] as i32;
   if mode == 0 || below == 0 {
-    return over(page, i, s, a);
+    return raster.over(page, i, s, a);
   }
   let c = blend_of(mode, paint_at(page, i, below, paper), s);
   let none = 255 - below;
-  let both = Color { r: (none * s.r + below * c.r + 127) / 255, g: (none * s.g + below * c.g + 127) / 255, b: (none * s.b + below * c.b + 127) / 255, none: false };
-  return over(page, i, both, a);
+  let both = raster.Color { r: (none * s.r + below * c.r + 127) / 255, g: (none * s.g + below * c.g + 127) / 255, b: (none * s.b + below * c.b + 127) / 255, none: false };
+  return raster.over(page, i, both, a);
 }
 
 // `page` with the pixels of the layer `layer` over it, in the rectangle
 // `box`. The two have `w` pixels in a row. `alpha` is the alpha of the
 // layer, and `mode` is its blend mode. `values` has the value of a soft
 // mask for each pixel of the layer that has paint.
-function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode: i32, alpha: i32, values: Clip, paper: bool): u8[] {
+function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode: i32, alpha: i32, values: raster.Clip, paper: bool): u8[] {
   let whole = alpha == 255 && values.all;
   for y in box.top..box.top + box.height {
     for x in box.left..box.left + box.width {
       let i = 4 * (y * w + x);
       let cover = layer[i + 3] as i32;
       if cover != 0 {
-        let a = if whole { cover } else { (cover * ((alpha * clip_at(values, x, y) + 127) / 255) + 127) / 255 };
+        let a = if whole { cover } else { (cover * ((alpha * raster.clip_at(values, x, y) + 127) / 255) + 127) / 255 };
         page = blended_color(page, i, paint_at(layer, i, cover, false), a, mode, paper);
       }
     }
@@ -2575,7 +2363,7 @@ function without(full: i32, below: i32, a: i32, cover: i32): i32 {
 // group over the pixels of `page`, with no alpha and no blend mode of the
 // group. The colour of the group at a pixel is the colour of `full`
 // without the colour of `page`.
-function backed(own page: u8[], layer: [u8], full: [u8], w: i32, kept: vector.Region, box: vector.Region, mode: i32, alpha: i32, values: Clip, paper: bool): u8[] {
+function backed(own page: u8[], layer: [u8], full: [u8], w: i32, kept: vector.Region, box: vector.Region, mode: i32, alpha: i32, values: raster.Clip, paper: bool): u8[] {
   for y in box.top..box.top + box.height {
     for x in box.left..box.left + box.width {
       let i = 4 * (y * w + x);
@@ -2588,9 +2376,9 @@ function backed(own page: u8[], layer: [u8], full: [u8], w: i32, kept: vector.Re
         let s = n;
         if below != 0 && cover != 255 {
           let b = paint_at(page, i, below, paper);
-          s = Color { r: without(n.r, b.r, below, cover), g: without(n.g, b.g, below, cover), b: without(n.b, b.b, below, cover), none: false };
+          s = raster.Color { r: without(n.r, b.r, below, cover), g: without(n.g, b.g, below, cover), b: without(n.b, b.b, below, cover), none: false };
         }
-        let a = (cover * ((alpha * clip_at(values, x, y) + 127) / 255) + 127) / 255;
+        let a = (cover * ((alpha * raster.clip_at(values, x, y) + 127) / 255) + 127) / 255;
         page = blended_color(page, i, s, a, mode, paper);
       }
     }
@@ -2602,7 +2390,7 @@ function backed(own page: u8[], layer: [u8], full: [u8], w: i32, kept: vector.Re
 // the colour below the group, for a mask of the luminosity. `table` has
 // the value of the mask for each level of the alpha or of the
 // luminosity.
-struct Soft { luminosity: bool, back: Color, table: u8[] }
+struct Soft { luminosity: bool, back: raster.Color, table: u8[] }
 
 // The value of `s` for the pixel at `i` of the layer `layer`.
 function (s: Soft) at(layer: [u8], i: i32): u8 {
@@ -2619,7 +2407,7 @@ function (s: Soft) at(layer: [u8], i: i32): u8 {
 
 // The values of `s` for the pixels of the rectangle `box` of the layer
 // `layer`, which has `w` pixels in a row.
-function (s: Soft) values(layer: [u8], w: i32, box: vector.Region): Clip {
+function (s: Soft) values(layer: [u8], w: i32, box: vector.Region): raster.Clip {
   let coverage = __alloc_u8(box.width * box.height);
   for y in 0..box.height {
     let row = 4 * ((box.top + y) * w + box.left);
@@ -2627,7 +2415,7 @@ function (s: Soft) values(layer: [u8], w: i32, box: vector.Region): Clip {
       coverage = coverage.with(y * box.width + x, s.at(layer, row + 4 * x));
     }
   }
-  return Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } };
+  return raster.Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } };
 }
 
 // `layer` with no paint in the rectangle `box`.
@@ -2657,7 +2445,7 @@ function (own r: Run) lifted(): (u8[], Under, Run) {
 // again. `under` is the rectangle of the paint in `page`. `mode` is the
 // blend mode of the layer and of `r` after it, and `alpha` is the alpha
 // of the layer. `values` has the values of a soft mask for the layer.
-function (own r: Run) settled(own page: u8[], own under: Under, mode: i32, alpha: i32, values: Clip): Run {
+function (own r: Run) settled(own page: u8[], own under: Under, mode: i32, alpha: i32, values: raster.Clip): Run {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let Under { mark: before, paper, blends: had, knock } = under;
   let box = layer.mark.region(w, h);
@@ -2673,7 +2461,7 @@ function (own r: Run) settled(own page: u8[], own under: Under, mode: i32, alpha
 // The values of the soft mask `soft` in the rectangle `box`, from the
 // layer of `r`. Also `r` with the pixels `page` again, as they were
 // before `lifted`. Each pixel of `box` uses 1 of the budget.
-function (own r: Run) lowered(own page: u8[], own under: Under, soft: Soft, box: vector.Region): (Clip, Run) {
+function (own r: Run) lowered(own page: u8[], own under: Under, soft: Soft, box: vector.Region): (raster.Clip, Run) {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let Under { mark, paper, blends, knock } = under;
   let values = soft.values(out, w, box);
@@ -2783,7 +2571,7 @@ function (own r: Run) placed(op: read.Operation): Run {
 // true when the module paints each glyph from the masks of a strike.
 // `within` is the rectangle of `clip`, and `matrix` takes the units of
 // the content to pixels.
-struct Ink { stamps: bool, w: i32, within: vector.Region, clip: Clip, color: Color, matrix: vector.Matrix }
+struct Ink { stamps: bool, w: i32, within: vector.Region, clip: raster.Clip, color: raster.Color, matrix: vector.Matrix }
 
 // The glyphs of the strings of one operator: the text matrix after the
 // last glyph, and the part of the budget that they use. `path` has the
@@ -2849,7 +2637,7 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
     } else {
       let (whole, work) = vector.fill_with(p.path(g).transformed(m), vector.NonZero, ink.within, most - cost);
       cost += work + cost_of(whole);
-      out = painted(out, ink.w, whole, ink.clip, ink.color, 255);
+      out = raster.painted(out, ink.w, whole, ink.clip, ink.color, 255);
       mark = mark.with(whole.left, whole.top, whole.width, whole.height);
     }
   }
@@ -2937,7 +2725,7 @@ function (own r: Run) with_stamps(own out: u8[], s: Strike, k: i32, mark: Mark):
 // strike. Its last part is the index of the strike with the same scales
 // in the fonts, or -1.
 function (r: Run) ink_of(c: Face, t: Style): (Ink, Strike, i32) {
-  let ink = Ink { stamps: false, w: r.w, within: region_of(r.g.clip, r.w, r.h), clip: r.g.clip, color: r.g.fill, matrix: r.g.matrix };
+  let ink = Ink { stamps: false, w: r.w, within: raster.region_of(r.g.clip, r.w, r.h), clip: r.g.clip, color: r.g.fill, matrix: r.g.matrix };
   let none = strike(t.face, 0.0, 0.0);
   let upem = c.program.units();
   if upem == 0 || t.mode != 0 || r.g.fill.none || r.g.fill_alpha != 255 {
@@ -3062,28 +2850,10 @@ An image is a rectangle of *samples*. The dictionary of the image gives the coun
 
 The module keeps the samples of the images that it read in `Known`, with the object number of each. A page that paints one image many times reads it one time. A reader gives `Known` back for each section of a page. Each section then has the samples that the first one read.
 
-The content paints an image in the unit square of the user space. The first row of the samples is at the top of the square. For each pixel of the square, the module finds the sample at the middle of the pixel. When the image has many more samples than the square has pixels, the module first makes a smaller image: each sample of the smaller image is the mean of a block of samples. It then takes the mean of four places in each pixel when the smaller image still has more samples than pixels.
-
-An image with `Interpolate` that has fewer samples than pixels has a colour between the four samples about the middle of each pixel.
-
-An image that the matrix does not turn has a faster paint for a row of pixels. The module first finds the colours of the row. It then writes 16 pixels in one step when these pixels have all their coverage. This paint is for an image with no alpha and a paint with no alpha, when the clip has each pixel of the picture.
-
 ```fern
 <<images>>=
 // The most samples of an image that the module reads.
 const SAMPLES: i64 = 67108864i64;
-
-// The samples of an image, row after row from its top. `data` has
-// `parts` bytes for each sample: one gray level, or a red, a green and a
-// blue. A stencil has 0 parts, and it paints the colour of the fill.
-// `alpha` has one byte for each sample, and it is empty when each sample
-// is opaque. `smooth` is true for an image with `Interpolate`.
-struct Samples { width: i32, height: i32, parts: i32, data: u8[], alpha: u8[], smooth: bool }
-
-@inline
-function no_samples(): Samples {
-  return Samples { width: 0, height: 0, parts: 0, data: [], alpha: [], smooth: false };
-}
 
 // What the dictionary of an image gives. `parts` is the count of the
 // numbers of a sample, and `key` has the ranges of a colour key mask.
@@ -3341,7 +3111,7 @@ function inked_samples(h: Header, b: [u8]): u8[] {
   let out = __alloc_u8(3 * h.width * h.height);
   let last = __alloc_i32(h.parts);
   let n = __alloc_f64(h.parts);
-  let c = Color { r: 0, g: 0, b: 0, none: true };
+  let c = raster.Color { r: 0, g: 0, b: 0, none: true };
   for y in 0..h.height {
     for x in 0..h.width {
       let same = !c.none;
@@ -3553,28 +3323,28 @@ function framed(h: Header, data: read.Data): Header {
 
 // The samples of the JPEG file `b` of an image with the header `h`, which
 // has the size of the frame of the file.
-function jpeg_of(h: Header, b: [u8]): Samples {
+function jpeg_of(h: Header, b: [u8]): raster.Samples {
   let Ok(pixels) = jpeg.decode_pixels(b, SAMPLES) else {
-    return no_samples();
+    return raster.no_samples();
   };
   let jpeg.Pixels { width, height, channels, bytes } = pixels;
   let levels = refitted(bytes, channels, h.parts, width * height);
   if width != h.width || height != h.height || levels.len() == 0 {
-    return no_samples();
+    return raster.no_samples();
   }
   return coloured(h, levels);
 }
 
 // The samples of the image `h` from the bytes `b` of its rows.
-function coloured(h: Header, b: u8[]): Samples {
+function coloured(h: Header, b: u8[]): raster.Samples {
   let alpha = key_alpha(h, b);
   if h.space.kind == GRAY {
-    return Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha, smooth: h.smooth };
+    return raster.Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha, smooth: h.smooth };
   }
   if h.space.kind == PROFILE && h.parts == 1 {
-    return Samples { width: h.width, height: h.height, parts: 1, data: profile_grays(h, b), alpha: alpha, smooth: h.smooth };
+    return raster.Samples { width: h.width, height: h.height, parts: 1, data: profile_grays(h, b), alpha: alpha, smooth: h.smooth };
   }
-  return Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha, smooth: h.smooth };
+  return raster.Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha, smooth: h.smooth };
 }
 
 // The entries of an `Indexed` space from the first plane of `image`: one
@@ -3608,26 +3378,26 @@ function unfactored(own data: u8[], alpha: [u8], parts: i32): u8[] {
 // The samples `s` of a JPEG 2000 image with the opacity `alpha` of its
 // file. `soft` is the `SMaskInData` entry of the image: 1 for an opacity
 // that is the alpha, and 2 for colours that also have it as a factor.
-function with_opacity(own s: Samples, alpha: u8[], soft: i32): Samples {
+function with_opacity(own s: raster.Samples, alpha: u8[], soft: i32): raster.Samples {
   if soft < 1 || soft > 2 || alpha.len() != s.width * s.height {
     return s;
   }
-  let Samples { width, height, parts, data, alpha: _, smooth } = s;
+  let raster.Samples { width, height, parts, data, alpha: _, smooth } = s;
   let levels = if soft == 2 { unfactored(data, alpha, parts) } else { data };
-  return Samples { width: width, height: height, parts: parts, data: levels, alpha: alpha, smooth: smooth };
+  return raster.Samples { width: width, height: height, parts: parts, data: levels, alpha: alpha, smooth: smooth };
 }
 
 // The samples of the JPEG 2000 image `b` of an image with the header
 // `h`, which has the size of the image of `b`. An image with no colour
 // space in `h` has the space of `b`.
-function jpx_samples(h: Header, image: jpeg2000.Image): Samples {
+function jpx_samples(h: Header, image: jpeg2000.Image): raster.Samples {
   let jpeg2000.Pixels { width, height, channels, bytes, alpha } = image.pixels();
   let space = if h.parts > 0 { h.space } else { plain(channels) };
   let real = Header { ...h, space: space, parts: parts_of(space) };
   let count = h.width * h.height;
   let levels = if space.kind == INDEXED { entries_of(image) } else { refitted(bytes, channels, real.parts, count) };
   if width != h.width || height != h.height || levels.len() != real.parts * count {
-    return no_samples();
+    return raster.no_samples();
   }
   return with_opacity(coloured(real, levels), alpha, h.soft);
 }
@@ -3635,27 +3405,27 @@ function jpx_samples(h: Header, image: jpeg2000.Image): Samples {
 // The samples of the JPEG 2000 image `b` as `jpx_samples` gives them,
 // and the work of the decoder. `left` is the budget that remains. An
 // image that needs more has no samples, and a cost of more than `left`.
-function jpx_of(h: Header, b: [u8], left: i64): (Samples, i64) {
+function jpx_of(h: Header, b: [u8], left: i64): (raster.Samples, i64) {
   let (decoded, work) = jpeg2000.decode_in_budget(b, SAMPLES, 0, left);
   let Ok(image) = decoded else {
-    return (no_samples(), if work >= left { left + 1i64 } else { work });
+    return (raster.no_samples(), if work >= left { left + 1i64 } else { work });
   };
   return (jpx_samples(h, image), work);
 }
 
 // The samples of the data `data` of an image with the header `h`. Data
 // that stops early has samples of 0 after its end.
-function samples_of(h: Header, data: read.Data): Samples {
+function samples_of(h: Header, data: read.Data): raster.Samples {
   if data.codec == "DCTDecode" {
     return jpeg_of(h, data.bytes);
   }
   if data.codec != "" {
-    return no_samples();
+    return raster.no_samples();
   }
   let need = (h.stride() * (h.height as i64)) as i32;
   let b = if data.bytes.len() < need { data.bytes.concat(__alloc_u8(need - data.bytes.len())) } else { data.bytes };
   if h.stencil {
-    return Samples { width: h.width, height: h.height, parts: 0, data: [], alpha: stencil_alpha(h, b), smooth: h.smooth };
+    return raster.Samples { width: h.width, height: h.height, parts: 0, data: [], alpha: stencil_alpha(h, b), smooth: h.smooth };
   }
   return coloured(h, b);
 }
@@ -3664,14 +3434,14 @@ function samples_of(h: Header, data: read.Data): Samples {
 // the part of the budget that they use. `left` is the budget that
 // remains. An image that needs more has no samples, and a cost of more
 // than `left`.
-function read_samples(h: Header, data: read.Data, left: i64): (Samples, i64) {
+function read_samples(h: Header, data: read.Data, left: i64): (raster.Samples, i64) {
   let real = framed(h, data);
   if !real.is_read() {
-    return (no_samples(), h.work());
+    return (raster.no_samples(), h.work());
   }
   let work = real.work();
   if work > left {
-    return (no_samples(), left + 1i64);
+    return (raster.no_samples(), left + 1i64);
   }
   if data.codec == "JPXDecode" {
     let (samples, more) = jpx_of(real, data.bytes, left - work);
@@ -3683,18 +3453,18 @@ function read_samples(h: Header, data: read.Data, left: i64): (Samples, i64) {
 // The samples of the image stream `number` with the dictionary `dict`,
 // and the cost of the read. An image with more samples than `budget` is
 // not read, and its cost is more than `budget`.
-function image_of(d: read.Document, number: i32, dict: pdf.Object, budget: i64): (Samples, i64) {
+function image_of(d: read.Document, number: i32, dict: pdf.Object, budget: i64): (raster.Samples, i64) {
   let (h, first) = header_of(d, dict, pdf.Null);
   if !h.is_read() {
-    return (no_samples(), first);
+    return (raster.no_samples(), first);
   }
   let work = h.work();
   if first + work > budget {
-    return (no_samples(), budget + 1i64);
+    return (raster.no_samples(), budget + 1i64);
   }
   let (stream, second) = d.stream_with_cost(number, d.limit);
   let Ok(data) = stream else {
-    return (no_samples(), first + second);
+    return (raster.no_samples(), first + second);
   };
   let (samples, used) = read_samples(h, data, budget - first - second);
   return (samples, first + second + used);
@@ -3704,19 +3474,19 @@ function image_of(d: read.Document, number: i32, dict: pdf.Object, budget: i64):
 // `bytes`, and the cost of the read. `spaces` has the colour spaces of the
 // resources. An image with more samples than `budget` is not read, and
 // its cost is more than `budget`.
-function inline_of(d: read.Document, keys: pdf.Object, bytes: [u8], spaces: pdf.Object, budget: i64): (Samples, i64) {
+function inline_of(d: read.Document, keys: pdf.Object, bytes: [u8], spaces: pdf.Object, budget: i64): (raster.Samples, i64) {
   let dict = read.image_dict(keys);
   let (h, first) = header_of(d, dict, spaces);
   if !h.is_read() {
-    return (no_samples(), first);
+    return (raster.no_samples(), first);
   }
   let work = h.work();
   if first + work > budget {
-    return (no_samples(), budget + 1i64);
+    return (raster.no_samples(), budget + 1i64);
   }
   let (stream, second) = d.image_data(dict, bytes, d.limit);
   let Ok(data) = stream else {
-    return (no_samples(), first + second);
+    return (raster.no_samples(), first + second);
   };
   let (samples, used) = read_samples(h, data, budget - first - second);
   return (samples, first + second + used);
@@ -3743,7 +3513,7 @@ function resized(plane: u8[], n: i32, w: i32, h: i32, width: i32, height: i32): 
 
 // One byte for each sample of the mask `m`: the alpha of a stencil, or
 // the level of a gray image.
-function alpha_of(m: Samples): u8[] {
+function alpha_of(m: raster.Samples): u8[] {
   if m.parts < 3 {
     return if m.parts == 0 { m.alpha } else { m.data };
   }
@@ -3756,9 +3526,9 @@ function alpha_of(m: Samples): u8[] {
 
 // The image `s` with the alpha of the mask `m`. The result has the
 // larger count of columns and the larger count of rows of the two.
-function (s: Samples) with_mask(m: Samples): Samples {
+function (s: raster.Samples) with_mask(m: raster.Samples): raster.Samples {
   let (width, height) = (s.width.max(m.width), s.height.max(m.height));
-  return Samples {
+  return raster.Samples {
     width: width,
     height: height,
     parts: s.parts,
@@ -3783,20 +3553,20 @@ function mask_number(dict: pdf.Object): i32 {
 // The image `s` with the alpha of the mask `m`, and the cost of the
 // work. The two are not put together when the result has more samples
 // than `SAMPLES` or than `budget`: the cost is then more than `budget`.
-function joined(own s: Samples, m: Samples, budget: i64): (Samples, i64) {
+function joined(own s: raster.Samples, m: raster.Samples, budget: i64): (raster.Samples, i64) {
   if m.width == 0 {
     return (s, 0i64);
   }
   let work = s.width.max(m.width) as i64 * (s.height.max(m.height) as i64);
   if work > SAMPLES || work > budget {
-    return (no_samples(), budget + 1i64);
+    return (raster.no_samples(), budget + 1i64);
   }
   return (s.with_mask(m), work);
 }
 
 // The samples of the image stream `number` with its mask, and the cost
 // of the read.
-function masked_image(d: read.Document, number: i32, dict: pdf.Object, budget: i64): (Samples, i64) {
+function masked_image(d: read.Document, number: i32, dict: pdf.Object, budget: i64): (raster.Samples, i64) {
   let (s, cost) = image_of(d, number, dict, budget);
   let mask = mask_number(dict);
   if s.width == 0 || s.parts == 0 || mask < 0 {
@@ -3818,14 +3588,14 @@ const IMAGES: i32 = 64;
 
 // An image that the module read: the object number of its stream, its
 // samples with the alpha of its mask, and the cost of its read.
-struct Seen { number: i32, samples: Samples, cost: i64 }
+struct Seen { number: i32, samples: raster.Samples, cost: i64 }
 
 // The images of a document that the module keeps, from the oldest.
 // `most` is the most bytes of their samples.
 struct Images { seen: Seen[], most: i64 }
 
 // The count of the bytes of `s`.
-function (s: Samples) bytes(): i64 {
+function (s: raster.Samples) bytes(): i64 {
   return s.data.len() as i64 + s.alpha.len() as i64;
 }
 
@@ -3870,7 +3640,7 @@ function (all: Images) trimmed(): Images {
 // `all` with the samples `s` of the image stream `number`, whose read
 // had the cost `cost`. An image with more bytes than the limit is not
 // kept.
-function (all: Images) with_image(number: i32, s: Samples, cost: i64): Images {
+function (all: Images) with_image(number: i32, s: raster.Samples, cost: i64): Images {
   if s.bytes() > all.most {
     return all;
   }
@@ -3893,7 +3663,7 @@ pub function (own k: Known) with_image_limit(most: i64): Known {
 // of the read, as `masked_image` gives them. An image of `all` has the
 // samples and the cost of its first read, and no second read. The last
 // result tells that the image is new and that `all` can keep it.
-function seen_image(all: Images, d: read.Document, number: i32, dict: pdf.Object, budget: i64): (Samples, i64, bool) {
+function seen_image(all: Images, d: read.Document, number: i32, dict: pdf.Object, budget: i64): (raster.Samples, i64, bool) {
   let at = all.find(number);
   if at < 0 {
     let (s, cost) = masked_image(d, number, dict, budget);
@@ -3901,746 +3671,19 @@ function seen_image(all: Images, d: read.Document, number: i32, dict: pdf.Object
   }
   let found = all.seen[at];
   if found.cost > budget {
-    return (no_samples(), budget + 1i64, false);
+    return (raster.no_samples(), budget + 1i64, false);
   }
   return (found.samples, found.cost, false);
 }
 
-// `sums` with the sums of the columns of `rows` rows of `plane`. A row has
-// `count` bytes, and the first row starts at the byte `row`. `sums` gets a
-// sum of 16 bits for each column, with the low byte of the sum first.
-function columns_summed(own sums: u8[], plane: [u8], row: i32, count: i32, rows: i32): u8[] {
-  for i in 0..count / 16 {
-    let low = __u16x8_splat(0);
-    let high = __u16x8_splat(0);
-    for j in 0..rows {
-      let v = __u8x16_load_view(plane, row + j * count + 16 * i);
-      low += __u8x16_widen_lo(v);
-      high += __u8x16_widen_hi(v);
-    }
-    sums = __u16x8_with(__u16x8_with(sums, 32 * i, low), 32 * i + 16, high);
-  }
-  for i in count / 16 * 16..count {
-    let sum = 0;
-    for j in 0..rows {
-      sum += plane[row + j * count + i] as i32;
-    }
-    sums = sums.with(2 * i, (sum % 256) as u8).with(2 * i + 1, (sum / 256) as u8);
-  }
-  return sums;
-}
-
-// The sum of 16 bits at the place `i` of `sums`.
-@inline
-function sum_at(sums: [u8], i: i32): i32 {
-  return sums[2 * i] as i32 + sums[2 * i + 1] as i32 * 256;
-}
-
-// The count of the bits of a shift that divides by `count`, or -1 when
-// `count` is not a power of two.
-function shift_of(count: i32): i32 {
-  let bits = 0;
-  while count > 1 && count % 2 == 0 {
-    count /= 2;
-    bits += 1;
-  }
-  return if count == 1 { bits } else { -1 };
-}
-
-// The mean of `count` bytes with the sum `sum`, to the nearest number.
-// `shift` is as `shift_of` gives it for `count`.
-@inline
-function mean_of(sum: i32, count: i32, shift: i32): u8 {
-  let rounded = sum + count / 2;
-  return (if shift >= 0 { rounded >> shift } else { rounded / count }) as u8;
-}
-
-// `out` with the means of the blocks from `first` to before `end` of one
-// row, from the byte `to`. `sums` has the sums of `rows` rows of samples
-// of `n` bytes. A block has `cols` samples, and the first sample of the
-// block `x` is the sample `x * kx`.
-function block_means(own out: u8[], to: i32, sums: [u8], n: i32, kx: i32, cols: i32, rows: i32, first: i32, end: i32): u8[] {
-  let (count, shift) = (rows * cols, shift_of(rows * cols));
-  for x in first..end {
-    for k in 0..n {
-      let sum = 0;
-      for step in 0..cols {
-        sum += sum_at(sums, n * (x * kx + step) + k);
-      }
-      out = out.with(to + n * x + k, mean_of(sum, count, shift));
-    }
-  }
-  return out;
-}
-
-// `sums` with the sum of each two sums of its first `count` sums, at the
-// place of the first of the two. `count` is a multiple of 16, and each new
-// sum has 16 bits at most.
-function pairs_summed(own sums: u8[], count: i32): u8[] {
-  let low = __u32x4_splat(65535u32);
-  for i in 0..count / 16 {
-    let a = __u32x4_load_view(sums, 32 * i);
-    let b = __u32x4_load_view(sums, 32 * i + 16);
-    let front = __u32x4_and(a, low) + __u32x4_shr(a, 16);
-    let back = __u32x4_and(b, low) + __u32x4_shr(b, 16);
-    sums = __u16x8_with(sums, 16 * i, __u32x4_narrow(front, back));
-  }
-  return sums;
-}
-
-// `out` with the means of the first `count` sums of `sums`, from the byte
-// `to`. A mean is a sum plus `half`, shifted right by `shift` bits.
-// `count` is a multiple of 16.
-function means_stored(own out: u8[], to: i32, sums: [u8], count: i32, half: i32, shift: i32): u8[] {
-  let add = __u16x8_splat(half as u16);
-  for i in 0..count / 16 {
-    let a = __u16x8_shr(__u16x8_load_view(sums, 32 * i) + add, shift);
-    let b = __u16x8_shr(__u16x8_load_view(sums, 32 * i + 16) + add, shift);
-    out = __u8x16_with(out, to + 16 * i, __u16x8_narrow(a, b));
-  }
-  return out;
-}
-
-// The count of the first samples of a row whose means `wide_means` can
-// make. `w` is the count of the samples of one byte of the row, and a
-// block has `kx` samples of `rows` rows. The sum of a block must have 16
-// bits at most, and its count of samples must be a power of two.
-function wide_samples(n: i32, w: i32, kx: i32, rows: i32): i32 {
-  if n != 1 || kx < 2 || rows * kx > 256 || shift_of(kx) < 0 || shift_of(rows) < 0 {
-    return 0;
-  }
-  return w / (16 * kx) * 16 * kx;
-}
-
-// `out` with the means of the blocks of the first `count` sums of `sums`,
-// from the byte `to`, and `sums` with other numbers at those sums. `count`
-// is as `wide_samples` gives it.
-function wide_means(own out: u8[], to: i32, own sums: u8[], count: i32, kx: i32, rows: i32): (u8[], u8[]) {
-  let left = count;
-  while left > count / kx {
-    sums = pairs_summed(sums, left);
-    left /= 2;
-  }
-  return (means_stored(out, to, sums, left, rows * kx / 2, shift_of(rows * kx)), sums);
-}
-
-// `out` with one row of means from the byte `to`. `sums` has the sums of
-// `rows` rows of `w` samples of `n` bytes, and each `kx` samples make one
-// mean for each of the `n` bytes. The last block can have fewer samples.
-// The result has `sums` too, with other numbers.
-function row_means(own out: u8[], to: i32, own sums: u8[], n: i32, w: i32, kx: i32, rows: i32): (u8[], u8[]) {
-  let (full, wide) = (w / kx, wide_samples(n, w, kx, rows));
-  out = block_means(out, to, sums, n, kx, kx, rows, wide / kx, full);
-  if w % kx != 0 {
-    out = block_means(out, to, sums, n, kx, w % kx, rows, full, full + 1);
-  }
-  return if wide == 0 { (out, sums) } else { wide_means(out, to, sums, wide, kx, rows) };
-}
-
-// The plane `plane` of `w` by `h` samples of `n` bytes, with one sample
-// for each block of `kx` columns and `ky` rows: the mean of the block.
-// `ky` is 64 at most, so the sum of a column of a block has 16 bits.
-function reduced_plane(plane: [u8], n: i32, w: i32, h: i32, kx: i32, ky: i32): u8[] {
-  let (width, height) = ((w + kx - 1) / kx, (h + ky - 1) / ky);
-  let out = __alloc_u8(n * width * height);
-  let sums = __alloc_u8(2 * n * w);
-  for y in 0..height {
-    let rows = ky.min(h - y * ky);
-    sums = columns_summed(sums, plane, n * y * ky * w, n * w, rows);
-    let (next, used) = row_means(out, n * y * width, sums, n, w, kx, rows);
-    out = next;
-    sums = used;
-  }
-  return out;
-}
-
-// The sums for the sample `x` of one row of blocks: the alpha, and each
-// byte of colour times its alpha. `rows` is the count of the rows of the
-// block, and its first row starts at the sample `at` of `s`.
-function block_sums(s: Samples, at: i32, x: i32, kx: i32, rows: i32): i32[] {
-  let sums = __alloc_i32(s.parts + 1);
-  for j in 0..rows {
-    for step in 0..kx.min(s.width - x * kx) {
-      let i = at + j * s.width + x * kx + step;
-      let a = s.alpha[i] as i32;
-      sums = sums.with(s.parts, sums[s.parts] + a);
-      for k in 0..s.parts {
-        sums = sums.with(k, sums[k] + s.data[s.parts * i + k] as i32 * a);
-      }
-    }
-  }
-  return sums;
-}
-
-// The colours of `s`, which has an alpha, with one sample for each block
-// of `kx` columns and `ky` rows. A sample with more alpha has more of the
-// mean of the block.
-function reduced_colors(s: Samples, kx: i32, ky: i32): u8[] {
-  let (width, height) = ((s.width + kx - 1) / kx, (s.height + ky - 1) / ky);
-  let out = __alloc_u8(s.parts * width * height);
-  for y in 0..height {
-    let rows = ky.min(s.height - y * ky);
-    for x in 0..width {
-      let sums = block_sums(s, y * ky * s.width, x, kx, rows);
-      let all = sums[s.parts];
-      for k in 0..s.parts {
-        out = out.with(s.parts * (y * width + x) + k, (if all == 0 { 0 } else { (sums[k] + all / 2) / all }) as u8);
-      }
-    }
-  }
-  return out;
-}
-
-// `s` with one sample for each block of `kx` columns and `ky` rows.
-function (s: Samples) reduced(kx: i32, ky: i32): Samples {
-  let (width, height) = ((s.width + kx - 1) / kx, (s.height + ky - 1) / ky);
-  if s.alpha.len() == 0 {
-    return Samples { width: width, height: height, parts: s.parts, data: reduced_plane(s.data, s.parts, s.width, s.height, kx, ky), alpha: [], smooth: s.smooth };
-  }
-  let alpha = reduced_plane(s.alpha, 1, s.width, s.height, kx, ky);
-  return Samples { width: width, height: height, parts: s.parts, data: if s.parts == 0 { s.data } else { reduced_colors(s, kx, ky) }, alpha: alpha, smooth: s.smooth };
-}
-
-// The count of the samples of one block: the largest power of two that
-// is not more than `ratio`, and 64 at most. `count` is the count of the
-// samples of the image in that direction.
-function block_of(ratio: f64, count: i32): i32 {
-  let k = 1;
-  while k < 64 && (2 * k) as f64 <= ratio && k < count {
-    k = 2 * k;
-  }
-  return k;
-}
-
-// `s` with fewer samples: less than two columns and less than two rows
-// for each pixel. `across` and `down` are the counts of the columns and
-// of the rows of `s` for each pixel.
-function shrunk(own s: Samples, across: f64, down: f64): Samples {
-  while across >= 2.0 && s.width > 1 || down >= 2.0 && s.height > 1 {
-    let (kx, ky) = (block_of(across, s.width), block_of(down, s.height));
-    s = s.reduced(kx, ky);
-    across /= kx as f64;
-    down /= ky as f64;
-  }
-  return s;
-}
-
-// The number of the column of `count` columns at the place `u`. A place
-// outside the image has the nearest column.
-@inline
-function column_at(u: f64, count: i32): i32 {
-  return if u > 0.0 { (u.min(16777216.0) as i32).min(count - 1) } else { 0 };
-}
-
-// How the module finds the sample of a pixel. `to` moves a point of the
-// picture to a column and a row of `s`. `flat` is the colour of a
-// stencil. `taps` is 1 for the sample at the middle of a pixel, and 2 for
-// the mean of four places in the pixel. It is 4 for a colour between the
-// four samples about the middle of the pixel.
-struct Lookup { s: Samples, to: vector.Matrix, flat: Color, taps: i32 }
-
-// The two samples about the place `u` of `count` samples, and the part of
-// the second of them from 0 to 256. The middle of the sample `i` is at
-// `i` + 0.5. A place that is not between two middles has the nearest
-// sample two times.
-@inline
-function near(u: f64, count: i32): (i32, i32, i32) {
-  let t = if u > 0.0 { u.min(count as f64) - 0.5 } else { 0.0 - 0.5 };
-  let low = t.floor();
-  let first = low as i32;
-  return (first.max(0), (first + 1).min(count - 1), ((t - low) * 256.0) as i32);
-}
-
-// The level between four levels. `a` and `b` are in one row, and `c` and
-// `d` are below them. `wx` is the part of `b` and of `d` from 0 to 256,
-// and `wy` is the part of `c` and of `d`.
-@inline
-function level_between(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): i32 {
-  return (a * (256 - wx) + b * wx) * (256 - wy) + (c * (256 - wx) + d * wx) * wy + 32768 >> 16;
-}
-
-// The number of the sample of the image of `l` at the point (px, py) of
-// the picture.
-@inline
-function (l: Lookup) at(px: f64, py: f64): i32 {
-  let column = column_at(l.to.a * px + l.to.c * py + l.to.e, l.s.width);
-  return column_at(l.to.b * px + l.to.d * py + l.to.f, l.s.height) * l.s.width + column;
-}
-
-// The colour of the sample `i` of the image of `l`.
-@inline
-function (l: Lookup) color(i: i32): Color {
-  if l.s.parts == 1 {
-    let v = l.s.data[i] as i32;
-    return Color { r: v, g: v, b: v, none: false };
-  }
-  if l.s.parts == 0 {
-    return l.flat;
-  }
-  return Color { r: l.s.data[3 * i] as i32, g: l.s.data[3 * i + 1] as i32, b: l.s.data[3 * i + 2] as i32, none: false };
-}
-
-// The alpha of the sample `i` of the image of `l`.
-@inline
-function (l: Lookup) alpha(i: i32): i32 {
-  return if l.s.alpha.len() == 0 { 255 } else { l.s.alpha[i] as i32 };
-}
-
-// The colour and the alpha of the mean of the samples `a`, `b`, `c` and
-// `d` of the image of `l`, which has an alpha. A sample with more alpha
-// has more of the mean.
-function (l: Lookup) weighted(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
-  let (red, green, blue, all) = (0, 0, 0, 0);
-  for i in [a, b, c, d] {
-    let (color, part) = (l.color(i), l.alpha(i));
-    red += color.r * part;
-    green += color.g * part;
-    blue += color.b * part;
-    all += part;
-  }
-  if all == 0 {
-    return (black(), 0);
-  }
-  return (Color { r: (red + all / 2) / all, g: (green + all / 2) / all, b: (blue + all / 2) / all, none: false }, (all + 2) / 4);
-}
-
-// The colour and the alpha of the mean of the samples `a`, `b`, `c` and
-// `d` of the image of `l`.
-@inline
-function (l: Lookup) mean(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
-  if l.s.alpha.len() != 0 {
-    return l.weighted(a, b, c, d);
-  }
-  let data = l.s.data;
-  if l.s.parts == 1 {
-    let v = (data[a] as i32 + data[b] as i32 + data[c] as i32 + data[d] as i32 + 2) / 4;
-    return (Color { r: v, g: v, b: v, none: false }, 255);
-  }
-  let red = (data[3 * a] as i32 + data[3 * b] as i32 + data[3 * c] as i32 + data[3 * d] as i32 + 2) / 4;
-  let green = (data[3 * a + 1] as i32 + data[3 * b + 1] as i32 + data[3 * c + 1] as i32 + data[3 * d + 1] as i32 + 2) / 4;
-  let blue = (data[3 * a + 2] as i32 + data[3 * b + 2] as i32 + data[3 * c + 2] as i32 + data[3 * d + 2] as i32 + 2) / 4;
-  return (Color { r: red, g: green, b: blue, none: false }, 255);
-}
-
-// The colour between the samples `a`, `b`, `c` and `d` of the image of
-// `l`, which has no alpha. `wx` and `wy` are as in `level_between`.
-@inline
-function (l: Lookup) blend(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): Color {
-  let (p, q, r, s) = (l.color(a), l.color(b), l.color(c), l.color(d));
-  return Color { r: level_between(p.r, q.r, r.r, s.r, wx, wy), g: level_between(p.g, q.g, r.g, s.g, wx, wy), b: level_between(p.b, q.b, r.b, s.b, wx, wy), none: false };
-}
-
-// The mean of the levels `a`, `b`, `c` and `d`, where each level has a
-// part. `all` is the sum of the parts, and it is not 0.
-@inline
-function parted(a: i32, b: i32, c: i32, d: i32, parts: [i32], all: i32): i32 {
-  let sum = a as i64 * (parts[0] as i64) + b as i64 * (parts[1] as i64) + c as i64 * (parts[2] as i64) + d as i64 * (parts[3] as i64);
-  return ((sum + (all / 2) as i64) / (all as i64)) as i32;
-}
-
-// `blend` for an image with an alpha, and the alpha between the samples.
-// A sample with more alpha has more of the colour.
-function (l: Lookup) blend_alpha(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): (Color, i32) {
-  let parts = [(256 - wx) * (256 - wy) * l.alpha(a), wx * (256 - wy) * l.alpha(b), (256 - wx) * wy * l.alpha(c), wx * wy * l.alpha(d)];
-  let all = parts[0] + parts[1] + parts[2] + parts[3];
-  if all == 0 {
-    return (black(), 0);
-  }
-  let (p, q, r, s) = (l.color(a), l.color(b), l.color(c), l.color(d));
-  return (Color { r: parted(p.r, q.r, r.r, s.r, parts, all), g: parted(p.g, q.g, r.g, s.g, parts, all), b: parted(p.b, q.b, r.b, s.b, parts, all), none: false }, all + 32768 >> 16);
-}
-
-// The colour and the alpha between the samples `a`, `b`, `c` and `d` of
-// the image of `l`.
-@inline
-function (l: Lookup) four(a: i32, b: i32, c: i32, d: i32, wx: i32, wy: i32): (Color, i32) {
-  if l.s.alpha.len() == 0 {
-    return (l.blend(a, b, c, d, wx, wy), 255);
-  }
-  return l.blend_alpha(a, b, c, d, wx, wy);
-}
-
-// The colour and the alpha between the samples about the point (px, py)
-// of the picture.
-function (l: Lookup) about(px: f64, py: f64): (Color, i32) {
-  let (left, right, wx) = near(l.to.a * px + l.to.c * py + l.to.e, l.s.width);
-  let (above, below, wy) = near(l.to.b * px + l.to.d * py + l.to.f, l.s.height);
-  let w = l.s.width;
-  return l.four(above * w + left, above * w + right, below * w + left, below * w + right, wx, wy);
-}
-
-// The colour and the alpha of the image of `l` at the pixel (x, y).
-function (l: Lookup) pixel(x: i32, y: i32): (Color, i32) {
-  if l.taps == 4 {
-    return l.about(x as f64 + 0.5, y as f64 + 0.5);
-  }
-  if l.taps == 1 {
-    let i = l.at(x as f64 + 0.5, y as f64 + 0.5);
-    return (l.color(i), l.alpha(i));
-  }
-  let (left, top) = (x as f64 + 0.25, y as f64 + 0.25);
-  return l.mean(l.at(left, top), l.at(left + 0.5, top), l.at(left, top + 0.5), l.at(left + 0.5, top + 0.5));
-}
-
-// `out` with the colour `c` over the pixel (x, y), with the alpha `a` of
-// a sample. `cover` is the coverage of the mask at the pixel.
-@inline
-function sampled(own out: u8[], w: i32, x: i32, y: i32, c: Color, a: i32, cover: i32, clip: Clip, alpha: i32): u8[] {
-  if cover == 255 && alpha == 255 && clip.all {
-    return over(out, 4 * (y * w + x), c, a);
-  }
-  let part = (cover * clip_at(clip, x, y) * alpha + 32512) / 65025;
-  return over(out, 4 * (y * w + x), c, (part * a + 127) / 255);
-}
-
-// `out` with the image of `l` over the pixels of the mask `m`, which is
-// in the rectangle of `clip`. The picture has `w` pixels in a row.
-function pictured(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, alpha: i32): u8[] {
-  for row in 0..m.height {
-    let y = m.top + row;
-    for col in 0..m.width {
-      let cover = m.coverage[row * m.width + col] as i32;
-      if cover != 0 {
-        let (c, a) = l.pixel(m.left + col, y);
-        out = sampled(out, w, m.left + col, y, c, a, cover, clip, alpha);
-      }
-    }
-  }
-  return out;
-}
-
-// `columns_of` for a colour between samples: the two columns about the
-// middle of each column of pixels, and the part of the second of them.
-function columns_about(l: Lookup, m: vector.Mask): (i32[], i32[]) {
-  let (out, parts) = (__alloc_i32(2 * m.width), __alloc_i32(m.width));
-  for col in 0..m.width {
-    let (left, right, wx) = near(l.to.a * ((m.left + col) as f64 + 0.5) + l.to.e, l.s.width);
-    out = out.with(2 * col, left).with(2 * col + 1, right);
-    parts = parts.with(col, wx);
-  }
-  return (out, parts);
-}
-
-// The columns of the image of `l` for the columns of the mask `m`: two
-// for each column of pixels, at 1/4 and at 3/4 of the pixel. An image
-// with one place for each pixel has the column at the middle two times.
-// The second result is empty when `l` has no colour between samples.
-function columns_of(l: Lookup, m: vector.Mask): (i32[], i32[]) {
-  if l.taps == 4 {
-    return columns_about(l, m);
-  }
-  let out = __alloc_i32(2 * m.width);
-  let half = if l.taps == 1 { 0.0 } else { 0.25 };
-  for col in 0..m.width {
-    let middle = (m.left + col) as f64 + 0.5;
-    out = out.with(2 * col, column_at(l.to.a * (middle - half) + l.to.e, l.s.width)).with(2 * col + 1, column_at(l.to.a * (middle + half) + l.to.e, l.s.width));
-  }
-  return (out, []);
-}
-
-// The rows of the samples for one row of pixels of `pictured_upright`:
-// the first sample of the row at 1/4 of the pixel, and of the row at 3/4.
-// `columns` and `parts` are as `columns_of` gives them. For a colour
-// between samples, the rows are the two about the middle of the pixel,
-// and `part` is the part of the second of them.
-struct Rows { columns: i32[], parts: i32[], above: i32, below: i32, part: i32 }
-
-// The first sample of each of the two rows of the image of `l` for a row
-// of pixels with its middle at `middle`, and the `part` of `Rows`.
-function (l: Lookup) rows_at(middle: f64): (i32, i32, i32) {
-  if l.taps == 4 {
-    let (above, below, wy) = near(l.to.d * middle + l.to.f, l.s.height);
-    return (above * l.s.width, below * l.s.width, wy);
-  }
-  let half = if l.taps == 1 { 0.0 } else { 0.25 };
-  return (column_at(l.to.d * (middle - half) + l.to.f, l.s.height) * l.s.width, column_at(l.to.d * (middle + half) + l.to.f, l.s.height) * l.s.width, 0);
-}
-
-// The colour and the alpha of the image of `l` at the column `col` of a
-// row of pixels.
-@inline
-function (l: Lookup) sample(at: Rows, col: i32): (Color, i32) {
-  let (left, right) = (at.columns[2 * col], at.columns[2 * col + 1]);
-  if l.taps == 1 {
-    return (l.color(at.above + left), l.alpha(at.above + left));
-  }
-  if l.taps == 4 {
-    return l.four(at.above + left, at.above + right, at.below + left, at.below + right, at.parts[col], at.part);
-  }
-  return l.mean(at.above + left, at.above + right, at.below + left, at.below + right);
-}
-
-// A row of an image as the pixels of a row see it: for each byte of
-// colour of each of the pixels, 256 times the level between its two
-// columns, as two bytes with the low byte first. `row` is the first sample
-// of the row of the image, or -1 for no row. `wide` has room for 8
-// numbers more.
-struct Wide { row: i32, wide: u8[] }
-
-// `w` for the row of the image with the first sample `row`. `data` has
-// the samples of a gray image, and the row has `width` pixels.
-function widened(own w: Wide, data: [u8], at: Rows, row: i32, width: i32): Wide {
-  if w.row == row {
-    return w;
-  }
-  let Wide { row: _, wide } = w;
-  for col in 0..width {
-    let wx = at.parts[col];
-    let v = data[row + at.columns[2 * col]] as i32 * (256 - wx) + data[row + at.columns[2 * col + 1]] as i32 * wx;
-    wide = wide.with(2 * col, (v & 255) as u8).with(2 * col + 1, (v >> 8) as u8);
-  }
-  return Wide { row: row, wide: wide };
-}
-
-// `widened` for an image with three bytes for each sample. A step reads
-// 16 bytes at a sample and writes 8 numbers, of which the first three are
-// those of the pixel. `data` thus has 16 bytes or more after each sample
-// of the row.
-function widened_colours(own w: Wide, data: [u8], at: Rows, row: i32, width: i32): Wide {
-  if w.row == row {
-    return w;
-  }
-  let Wide { row: _, wide } = w;
-  for col in 0..width {
-    let wx = at.parts[col];
-    let a = __u8x16_widen_lo(__u8x16_load_view(data, 3 * (row + at.columns[2 * col])));
-    let b = __u8x16_widen_lo(__u8x16_load_view(data, 3 * (row + at.columns[2 * col + 1])));
-    wide = __u16x8_with(wide, 6 * col, a * __u16x8_splat((256 - wx) as u16) + b * __u16x8_splat(wx as u16));
-  }
-  return Wide { row: row, wide: wide };
-}
-
-// `levels` with the level between the rows `above` and `below` for each
-// of `width` numbers. `part` is the part of `below` from 0 to 256. Each
-// level is the number that `level_between` gives. A step is 8 numbers,
-// and `levels` has room for 16 bytes more than the numbers.
-function rows_between(own levels: u8[], above: [u8], below: [u8], part: i32, width: i32): u8[] {
-  let up = __u32x4_splat((256 - part) as u32);
-  let down = __u32x4_splat(part as u32);
-  let half = __u32x4_splat(32768u32);
-  for step in 0..(width + 7) / 8 {
-    let a = __u16x8_load_view(above, 16 * step);
-    let b = __u16x8_load_view(below, 16 * step);
-    let low = __u32x4_shr(__u16x8_widen_lo(a) * up + __u16x8_widen_lo(b) * down + half, 16);
-    let high = __u32x4_shr(__u16x8_widen_hi(a) * up + __u16x8_widen_hi(b) * down + half, 16);
-    let v = __u32x4_narrow(low, high);
-    levels = __u8x16_with(levels, 8 * step, __u16x8_narrow(v, v));
-  }
-  return levels;
-}
-
-// The arrays that `plain_row` uses again for each row. `levels` has room
-// for the bytes of colour of a row and 16 bytes more. `first` and
-// `second` are for an image with a colour between samples.
-struct Spare { levels: u8[], first: Wide, second: Wide }
-
-// `s` with the levels of a row of `width` pixels of an image with a
-// colour between samples. `data` has the samples of `parts` bytes: 1 or
-// 3. The row of the image that was below is frequently the row above for
-// the next row of pixels, and `s` then keeps its numbers.
-function spare_between(own s: Spare, data: [u8], parts: i32, at: Rows, width: i32): Spare {
-  let Spare { levels, first, second } = s;
-  let turned = second.row == at.above;
-  let (one, two) = if turned { (second, first) } else { (first, second) };
-  let above = if parts == 1 { widened(one, data, at, at.above, width) } else { widened_colours(one, data, at, at.above, width) };
-  let below = if parts == 1 { widened(two, data, at, at.below, width) } else { widened_colours(two, data, at, at.below, width) };
-  let next = rows_between(levels, above.wide, below.wide, at.part, parts * width);
-  return Spare { levels: next, first: above, second: below };
-}
-
-// `levels` with the gray level of each of the `width` pixels of a row.
-// `data` has the samples of a gray image, and `taps` is as in `Lookup`.
-function gray_row(own levels: u8[], data: [u8], at: Rows, width: i32, taps: i32): u8[] {
-  if taps == 1 {
-    for col in 0..width {
-      levels = levels.with(col, data[at.above + at.columns[2 * col]]);
-    }
-    return levels;
-  }
-  for col in 0..width {
-    let (left, right) = (at.columns[2 * col], at.columns[2 * col + 1]);
-    let sum = data[at.above + left] as i32 + data[at.above + right] as i32 + data[at.below + left] as i32 + data[at.below + right] as i32;
-    levels = levels.with(col, ((sum + 2) / 4) as u8);
-  }
-  return levels;
-}
-
-// `levels` with the three bytes of colour of each of the `width` pixels
-// of a row. `data` has the samples of an image with three bytes for each
-// sample, and `taps` is 1 or 2 as in `Lookup`. A step reads 16 bytes at a
-// sample and writes 16 bytes, of which the first three are those of the
-// pixel. `data` thus has 16 bytes or more after each sample of the rows.
-function colour_row(own levels: u8[], data: [u8], at: Rows, width: i32, taps: i32): u8[] {
-  if taps == 1 {
-    for col in 0..width {
-      levels = __u8x16_with(levels, 3 * col, __u8x16_load_view(data, 3 * (at.above + at.columns[2 * col])));
-    }
-    return levels;
-  }
-  let round = __u16x8_splat(2u16);
-  for col in 0..width {
-    let (left, right) = (3 * at.columns[2 * col], 3 * at.columns[2 * col + 1]);
-    let top = __u8x16_widen_lo(__u8x16_load_view(data, 3 * at.above + left)) + __u8x16_widen_lo(__u8x16_load_view(data, 3 * at.above + right));
-    let bottom = __u8x16_widen_lo(__u8x16_load_view(data, 3 * at.below + left)) + __u8x16_widen_lo(__u8x16_load_view(data, 3 * at.below + right));
-    let v = __u16x8_shr(top + bottom + round, 2);
-    levels = __u8x16_with(levels, 3 * col, __u16x8_narrow(v, v));
-  }
-  return levels;
-}
-
-// `levels` with the three bytes of colour of each of the `width` pixels
-// of a row of the image of `l`, one pixel after the other.
-function colour_few(own levels: u8[], l: Lookup, at: Rows, width: i32): u8[] {
-  for col in 0..width {
-    let (c, _) = l.sample(at, col);
-    levels = levels.with(3 * col, c.r as u8).with(3 * col + 1, c.g as u8).with(3 * col + 2, c.b as u8);
-  }
-  return levels;
-}
-
-// True when the image of `l` has 16 bytes or more after each sample of
-// the two rows of `at`. The image has three bytes for each sample.
-@inline
-function (l: Lookup) roomy(at: Rows): bool {
-  return 3 * (at.above.max(at.below) + l.s.width) + 16 <= l.s.data.len();
-}
-
-// `s` with the bytes of colour of a row of `width` pixels of an image
-// with three bytes for each sample, in its `levels`.
-function spare_colours(own s: Spare, l: Lookup, at: Rows, width: i32): Spare {
-  if l.taps == 4 && l.roomy(at) {
-    return spare_between(s, l.s.data, 3, at, width);
-  }
-  let Spare { levels, first, second } = s;
-  let next = if l.roomy(at) { colour_row(levels, l.s.data, at, width, l.taps) } else { colour_few(levels, l, at, width) };
-  return Spare { levels: next, first: first, second: second };
-}
-
-// `s` with the bytes of colour of a row of `width` pixels in its
-// `levels`. The image of `l` has no alpha. A pixel has one byte for a
-// gray image, and three bytes for an other image.
-function spare_row(own s: Spare, l: Lookup, at: Rows, width: i32): Spare {
-  if l.s.parts != 1 {
-    return spare_colours(s, l, at, width);
-  }
-  if l.taps == 4 {
-    return spare_between(s, l.s.data, 1, at, width);
-  }
-  let Spare { levels, first, second } = s;
-  let next = gray_row(levels, l.s.data, at, width, l.taps);
-  return Spare { levels: next, first: first, second: second };
-}
-
-// `out` with 16 pixels from the byte `to`. Each pixel has all its paint,
-// and its colour is the `parts` bytes of `levels` from the byte `from`
-// and after: 1 byte for a gray pixel, or 3 bytes.
-function levels_stored(own out: u8[], to: i32, levels: [u8], from: i32, parts: i32): u8[] {
-  let full = __u8x16_of(0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8);
-  let gray = __u8x16_of(0u8, 0u8, 0u8, 128u8, 1u8, 1u8, 1u8, 128u8, 2u8, 2u8, 2u8, 128u8, 3u8, 3u8, 3u8, 128u8);
-  let colours = __u8x16_of(0u8, 1u8, 2u8, 128u8, 3u8, 4u8, 5u8, 128u8, 6u8, 7u8, 8u8, 128u8, 9u8, 10u8, 11u8, 128u8);
-  for q in 0..4 {
-    let v = __u8x16_load_view(levels, from + 4 * parts * q);
-    out = __u8x16_with(out, to + 16 * q, __u8x16_or(__u8x16_swizzle(v, if parts == 1 { gray } else { colours }), full));
-  }
-  return out;
-}
-
-// True when the 16 pixels from the index `i` of the coverage `cov` have
-// all their coverage.
-@inline
-function sixteen_full(cov: [u8], i: i32): bool {
-  return __u8x16_bitmask(__u8x16_eq(__u8x16_load_view(cov, i), __u8x16_splat(255u8))) == 65535;
-}
-
-// How `pictured_upright` paints: the picture has `w` pixels in a row, and
-// `alpha` is the alpha of the paint. `plain` tells that a pixel with all
-// its coverage gets the colour of the image with no blend.
-struct Sheet { w: i32, clip: Clip, alpha: i32, plain: bool }
-
-// `out` with the image of `l` in the pixels of the row `row` of the mask
-// `m`, from the column `col` to before the column `end`.
-function pictured_few(own out: u8[], k: Sheet, m: vector.Mask, l: Lookup, at: Rows, row: i32, col: i32, end: i32): u8[] {
-  let y = m.top + row;
-  for x in col..end {
-    let cover = m.coverage[row * m.width + x] as i32;
-    if cover != 0 {
-      let (c, a) = l.sample(at, x);
-      out = sampled(out, k.w, m.left + x, y, c, a, cover, k.clip, k.alpha);
-    }
-  }
-  return out;
-}
-
-// `out` with the image of `l` in the pixels of the row `row` of the mask
-// `m`, for a plain paint. A step is 16 pixels, and 16 pixels with all
-// their coverage are 4 writes. The result has `spare` too.
-function plain_row(own out: u8[], own spare: Spare, k: Sheet, m: vector.Mask, l: Lookup, at: Rows, row: i32): (u8[], Spare) {
-  let Spare { levels, first: one, second: two } = spare_row(spare, l, at, m.width);
-  let first = 4 * ((m.top + row) * k.w + m.left);
-  for step in 0..(m.width + 15) / 16 {
-    let col = 16 * step;
-    if col + 16 <= m.width && sixteen_full(m.coverage, row * m.width + col) {
-      out = levels_stored(out, first + 4 * col, levels, l.s.parts * col, l.s.parts);
-    } else {
-      out = pictured_few(out, k, m, l, at, row, col, (col + 16).min(m.width));
-    }
-  }
-  return (out, Spare { levels: levels, first: one, second: two });
-}
-
-// The arrays for the rows of a plain paint of the image of `l` in the
-// mask `m`.
-function spare_of(l: Lookup, m: vector.Mask): Spare {
-  let wide = if l.taps == 4 { 2 * l.s.parts * m.width + 16 } else { 0 };
-  return Spare { levels: __alloc_u8(3 * m.width + 16), first: Wide { row: -1, wide: __alloc_u8(wide) }, second: Wide { row: -1, wide: __alloc_u8(wide) } };
-}
-
-// A `Spare` with no array, for a paint that is not plain.
-function no_spare(): Spare {
-  return Spare { levels: [], first: Wide { row: -1, wide: [] }, second: Wide { row: -1, wide: [] } };
-}
-
-// `pictured` for an image that the matrix does not turn: each row of
-// pixels has two rows of samples, and each column has two columns.
-function pictured_upright(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, alpha: i32): u8[] {
-  let (columns, parts) = columns_of(l, m);
-  let k = Sheet { w: w, clip: clip, alpha: alpha, plain: l.s.parts != 0 && l.s.alpha.len() == 0 && alpha == 255 && clip.all };
-  let spare = if k.plain { spare_of(l, m) } else { no_spare() };
-  for row in 0..m.height {
-    let (above, below, part) = l.rows_at((m.top + row) as f64 + 0.5);
-    let at = Rows { columns: columns, parts: parts, above: above, below: below, part: part };
-    if k.plain {
-      let (next, used) = plain_row(out, spare, k, m, l, at, row);
-      out = next;
-      spare = used;
-    } else {
-      out = pictured_few(out, k, m, l, at, row, 0, m.width);
-    }
-  }
-  return out;
-}
-
 // `r` after a paint of the image `s` in the unit square.
-function (own r: Run) imaged(own s: Samples): Run {
-  let Some(back) = r.g.matrix.inverse() else {
-    return r;
-  };
+function (own r: Run) imaged(own s: raster.Samples): Run {
   if r.g.fill_alpha == 0 || s.parts == 0 && r.g.fill.none {
     return r;
   }
-  let across = s.width as f64 * (back.a * back.a + back.c * back.c).sqrt();
-  let down = s.height as f64 * (back.b * back.b + back.d * back.d).sqrt();
-  let (width, height) = (s.width, s.height);
-  let small = shrunk(s, across, down);
-  let (sw, sh) = (small.width as f64, small.height as f64);
-  let to = vector.Matrix { a: sw * back.a, b: 0.0 - sh * back.b, c: sw * back.c, d: 0.0 - sh * back.d, e: sw * back.e, f: sh * (1.0 - back.f) };
-  let fine = across * sw > width as f64 || down * sh > height as f64;
-  let taps = if fine { 2 } else if small.smooth && (across < 1.0 || down < 1.0) { 4 } else { 1 };
-  let m = vector.fill(vector.path().rect(0.0, 0.0, 1.0, 1.0).transformed(r.g.matrix), vector.NonZero, region_of(r.g.clip, r.w, r.h));
-  let l = Lookup { s: small, to: to, flat: r.g.fill, taps: taps };
-  let cost = cost_of(m) * PICTURE;
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
-  let next = if to.b == 0.0 && to.c == 0.0 { pictured_upright(out, w, m, g.clip, l, g.fill_alpha) } else { pictured(out, w, m, g.clip, l, g.fill_alpha) };
+  let (next, m) = raster.image(out, w, h, g.clip, s, g.matrix, g.fill, g.fill_alpha);
+  let cost = cost_of(m) * PICTURE;
   return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
 }
 
@@ -4659,7 +3702,7 @@ function (own r: Run) with_inline(d: read.Document, op: read.Operation): Run {
 
 // `r` with the samples `s` of the image stream `number` in what it knows.
 // The read of the image had the cost `cost`.
-function (own r: Run) keeping(number: i32, s: Samples, cost: i64): Run {
+function (own r: Run) keeping(number: i32, s: raster.Samples, cost: i64): Run {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let Known { numbers, faces, strikes, turn, substitutes, images } = known;
   let rest = Known { numbers: numbers, faces: faces, strikes: strikes, turn: turn, substitutes: substitutes, images: images.with_image(number, s, cost) };
@@ -4674,7 +3717,7 @@ function (own r: Run) with_image(d: read.Document, number: i32, dict: pdf.Object
   if s.width == 0 || spent.budget < 0i64 || spent.g.fixed && s.parts != 0 {
     return spent;
   }
-  let shown = if spent.g.solid && has_opacity(dict) { Samples { ...s, alpha: [] } } else { s };
+  let shown = if spent.g.solid && has_opacity(dict) { raster.Samples { ...s, alpha: [] } } else { s };
   if !fresh {
     return spent.imaged(shown);
   }
@@ -4739,7 +3782,7 @@ struct Source {
   space: Space,
   functions: func.Function[],
   // The colour where the shading has no colour.
-  ground: Color,
+  ground: raster.Color,
   // The inputs of the functions at the two ends.
   from: f64,
   to: f64,
@@ -4772,7 +3815,7 @@ struct Shade {
   functions: func.Function[],
   space: Space,
   box: f64[],
-  ground: Color,
+  ground: raster.Color,
   work: i64,
   // The colours of a mesh for the pixels of the paint.
   field: Field,
@@ -4861,7 +3904,7 @@ function numbers_for(kind: i32, c: f64[]): f64[] {
 
 // The colours of a shading: its space, its functions, its background and
 // the inputs of the functions at the two ends.
-struct Dye { space: Space, functions: func.Function[], ground: Color, from: f64, to: f64 }
+struct Dye { space: Space, functions: func.Function[], ground: raster.Color, from: f64, to: f64 }
 
 // True for the object `o` of a key that a dictionary does not have.
 function is_null(o: pdf.Object): bool {
@@ -4889,7 +3932,7 @@ function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: bool, budge
   }
   let (back, second) = numbers_of(d, read.get(o, "Background"));
   let (ends, third) = numbers_of(d, read.get(o, "Domain"));
-  let ground = if pattern && back.len() >= need { color_in(s, back) } else { Color { r: 0, g: 0, b: 0, none: true } };
+  let ground = if pattern && back.len() >= need { color_in(s, back) } else { raster.Color { r: 0, g: 0, b: 0, none: true } };
   let (from, to) = if ends.len() == 2 { (ends[0], ends[1]) } else { (0.0, 1.0) };
   return ([Dye { space: s, functions: fs, ground: ground, from: from, to: to }], budget - left + second + third);
 }
@@ -5059,30 +4102,15 @@ function (s: Shade) circled(t: f64): f64 {
 
 // The parameter of the point (u, v) between the two circles of `s`.
 function (s: Shade) around(u: f64, v: f64): f64 {
-  let c = s.numbers;
-  let (dx, dy, dr) = (c[3] - c[0], c[4] - c[1], c[5] - c[2]);
-  let (px, py) = (u - c[0], v - c[1]);
-  // The point is on the circle of `t` when a * t * t - 2 * b * t + k is 0.
-  let a = dx * dx + dy * dy - dr * dr;
-  let b = px * dx + py * dy + c[2] * dr;
-  let k = px * px + py * py - c[2] * c[2];
-  if a == 0.0 {
-    return if b == 0.0 { NOWHERE } else { s.circled(k / (2.0 * b)) };
-  }
-  let under = b * b - a * k;
-  if !(under >= 0.0) {
-    return NOWHERE;
-  }
-  let root = under.sqrt();
-  let (first, second) = ((b + root) / a, (b - root) / a);
-  let large = s.circled(if first > second { first } else { second });
-  return if large >= 0.0 { large } else { s.circled(if first > second { second } else { first }) };
+  let (first, second) = raster.circles(s.numbers, u, v);
+  let large = s.circled(first);
+  return if large >= 0.0 { large } else { s.circled(second) };
 }
 
 // The colour of the ramp of `s` for the parameter `t`: a colour between
 // the two colours of the ramp that are nearest to `t`.
 @inline
-function (s: Shade) ramped(t: f64): Color {
+function (s: Shade) ramped(t: f64): raster.Color {
   if !(t >= 0.0) {
     return s.ground;
   }
@@ -5090,7 +4118,7 @@ function (s: Shade) ramped(t: f64): Color {
   let i = 3 * (place >> 8);
   let more = place & 255;
   let less = 256 - more;
-  return Color {
+  return raster.Color {
     r: s.ramp[i] as i32 * less + s.ramp[i + 3] as i32 * more + 128 >> 8,
     g: s.ramp[i + 1] as i32 * less + s.ramp[i + 4] as i32 * more + 128 >> 8,
     b: s.ramp[i + 2] as i32 * less + s.ramp[i + 5] as i32 * more + 128 >> 8,
@@ -5099,7 +4127,7 @@ function (s: Shade) ramped(t: f64): Color {
 }
 
 // The colour of `s` at the middle of the pixel (x, y).
-function (s: Shade) color_at(x: i32, y: i32): Color {
+function (s: Shade) color_at(x: i32, y: i32): raster.Color {
   let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
   if s.kind == AXIAL {
     return s.ramped(s.ended(s.numbers[0] + s.numbers[1] * px + s.numbers[2] * py));
@@ -5118,7 +4146,7 @@ function (s: Shade) color_at(x: i32, y: i32): Color {
 // As `shaded_pixels`, for a mesh, which paints from its field. When the
 // field has the box of `m`, a pixel that the mask has fully gets the
 // bytes of the field directly.
-function field_pixels(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Shade, alpha: i32): u8[] {
+function field_pixels(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip, s: Shade, alpha: i32): u8[] {
   let f = s.field;
   let px = f.pixels;
   let direct = alpha == 255 && clip.all && f.width == m.width && f.height == m.height && f.left == m.left && f.top == m.top;
@@ -5135,7 +4163,7 @@ function field_pixels(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Shad
       if cover != 0 {
         let c = s.field.color_at(m.left + col, y, s.ground);
         if !c.none {
-          out = sampled(out, w, m.left + col, y, c, 255, cover, clip, alpha);
+          out = raster.sampled(out, w, m.left + col, y, c, 255, cover, clip, alpha);
         }
       }
     }
@@ -5146,7 +4174,7 @@ function field_pixels(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Shad
 // `out` with the shading `s` over the pixels of the mask `m`, which is
 // in the rectangle of `clip`. The picture has `w` pixels in a row. The
 // shading is not a mesh.
-function shaded_pixels(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Shade, alpha: i32): u8[] {
+function shaded_pixels(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip, s: Shade, alpha: i32): u8[] {
   for row in 0..m.height {
     let y = m.top + row;
     for col in 0..m.width {
@@ -5154,7 +4182,7 @@ function shaded_pixels(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Sha
       if cover != 0 {
         let c = s.color_at(m.left + col, y);
         if !c.none {
-          out = sampled(out, w, m.left + col, y, c, 255, cover, clip, alpha);
+          out = raster.sampled(out, w, m.left + col, y, c, 255, cover, clip, alpha);
         }
       }
     }
@@ -5181,7 +4209,7 @@ function boxed(m: vector.Mask, box: vector.Mask, inside: bool): vector.Mask {
 // `out` with the shading `s` over the pixels of the mask `m`. The
 // shading paints only in its box, and its background paints the other
 // pixels of the mask.
-function shaded_in_box(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Shade, alpha: i32): u8[] {
+function shaded_in_box(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip, s: Shade, alpha: i32): u8[] {
   let mesh = s.kind >= TRIANGLES;
   if s.box.len() == 0 {
     return if mesh { field_pixels(out, w, m, clip, s, alpha) } else { shaded_pixels(out, w, m, clip, s, alpha) };
@@ -5190,7 +4218,7 @@ function shaded_in_box(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Sha
   let path = vector.path().rect(b[0], b[1], b[2] - b[0], b[3] - b[1]).transformed(s.to);
   let box = vector.fill(path, vector.NonZero, vector.Region { left: m.left, top: m.top, width: m.width, height: m.height });
   if !s.ground.none {
-    out = painted(out, w, boxed(m, box, false), clip, s.ground, alpha);
+    out = raster.painted(out, w, boxed(m, box, false), clip, s.ground, alpha);
   }
   let inside = boxed(m, box, true);
   return if mesh { field_pixels(out, w, inside, clip, s, alpha) } else { shaded_pixels(out, w, inside, clip, s, alpha) };
@@ -5291,7 +4319,7 @@ function (own r: Run) with_shading(d: read.Document, name: string): Run {
   if found.len() == 0 {
     return spent;
   }
-  let within = region_of(spent.g.clip, spent.w, spent.h);
+  let within = raster.region_of(spent.g.clip, spent.w, spent.h);
   let all = vector.path().rect(within.left as f64, within.top as f64, within.width as f64, within.height as f64);
   let alpha = spent.g.fill_alpha;
   return spent.shaded(vector.fill(all, vector.NonZero, within), found[0], alpha);
@@ -5302,12 +4330,12 @@ function (own r: Run) with_shading(d: read.Document, name: string): Run {
 // colour for a pattern that has no colours of its own.
 function (own r: Run) patterned(d: read.Document, stroke: bool, name: string, n: f64[]): Run {
   let s = if stroke { r.g.stroke_space } else { r.g.fill_space };
-  let g = r.g.colored(stroke, s, Color { r: 0, g: 0, b: 0, none: true });
+  let g = r.g.colored(stroke, s, raster.Color { r: 0, g: 0, b: 0, none: true });
   let plain = Run { ...r, g: g };
   if s.kind != PATTERN {
     return plain;
   }
-  let ink = if s.under.len() > 0 { color_in(s.under[0], n) } else { Color { r: 0, g: 0, b: 0, none: true } };
+  let ink = if s.under.len() > 0 { color_in(s.under[0], n) } else { raster.Color { r: 0, g: 0, b: 0, none: true } };
   let (spent, found) = plain.with_named(d, name, ink);
   let next = if stroke { Graphics { ...spent.g, stroke_pattern: found } } else { Graphics { ...spent.g, fill_pattern: found } };
   return Run { ...spent, g: next };
@@ -5666,7 +4694,7 @@ function no_field(): Field {
 
 // The colour of `f` at the pixel (x, y), or `ground` where the mesh has
 // no colour.
-function (f: Field) color_at(x: i32, y: i32, ground: Color): Color {
+function (f: Field) color_at(x: i32, y: i32, ground: raster.Color): raster.Color {
   let (col, row) = (x - f.left, y - f.top);
   if col < 0 || row < 0 || col >= f.width || row >= f.height {
     return ground;
@@ -5675,7 +4703,7 @@ function (f: Field) color_at(x: i32, y: i32, ground: Color): Color {
   if f.pixels[at + 3] == 0u8 {
     return ground;
   }
-  return Color { r: f.pixels[at] as i32, g: f.pixels[at + 1] as i32, b: f.pixels[at + 2] as i32, none: false };
+  return raster.Color { r: f.pixels[at] as i32, g: f.pixels[at + 1] as i32, b: f.pixels[at + 2] as i32, none: false };
 }
 
 // A weight of a corner can be this much below 0 for a pixel in its
@@ -6090,7 +5118,7 @@ struct Tile {
   smooth: bool,
   // True when the paint gives the colour `ink`.
   stencil: bool,
-  ink: Color,
+  ink: raster.Color,
 }
 
 // The picture for the pattern that the content named `name`. `base` is
@@ -6326,7 +5354,7 @@ function (own r: Run) laid(d: read.Document, c: Cell, name: string): (Run, Laid[
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = spent;
   let inside = Run { out: __alloc_u8(4 * lay.width * lay.height), w: lay.width, h: lay.height, g: g, saved: [], depth: 0, floor: 0, trace: no_trace(), scope: inner, forms: forms.append(c.number), budget: budget, text: text, line: line, letters: vector.path(), known: known, layers: layers, layer: no_layer() };
   let (pixels, left, fonts) = tile_pixels(d, c, lay, data.bytes, inside);
-  let tile = Tile { pixels: pixels, width: lay.width, height: lay.height, back: lay.back, onto: lay.onto, smooth: lay.smooth, stencil: !c.colours, ink: black() };
+  let tile = Tile { pixels: pixels, width: lay.width, height: lay.height, back: lay.back, onto: lay.onto, smooth: lay.smooth, stencil: !c.colours, ink: raster.black() };
   let after = Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: left, text: text, line: line, letters: letters, known: fonts, layers: layers, layer: layer };
   return (after, [Laid { name: name, tile: tile, base: base, page: lay.page }]);
 }
@@ -6396,7 +5424,7 @@ function tiles_with(tiles: Laid[], t: Laid, room: i64): Laid[] {
 
 // The pattern of the tile `t` for a paint with the colour `ink`. A tile
 // with no colours of its own and no colour of the paint paints nothing.
-function dyed(t: Tile, ink: Color): Pattern[] {
+function dyed(t: Tile, ink: raster.Color): Pattern[] {
   if t.stencil && ink.none {
     return [];
   }
@@ -6406,7 +5434,7 @@ function dyed(t: Tile, ink: Color): Pattern[] {
 // `r` and the pattern of tiles that its content names `name`, for a
 // paint with the colour `ink`. The result has no pattern when the module
 // does not paint the pattern.
-function (own r: Run) with_tile(d: read.Document, name: string, ink: Color): (Run, Pattern[]) {
+function (own r: Run) with_tile(d: read.Document, name: string, ink: raster.Color): (Run, Pattern[]) {
   let kept = kept_tile(r.scope, name);
   if kept.len() != 0 {
     return (Run { ...r, budget: r.budget - 1i64 }, dyed(kept[0], ink));
@@ -6426,7 +5454,7 @@ function (own r: Run) with_tile(d: read.Document, name: string, ink: Color): (Ru
 
 // `r` and the pattern that its content names `name`, for a paint. `ink`
 // is the colour for a pattern with no colours of its own.
-function (own r: Run) with_named(d: read.Document, name: string, ink: Color): (Run, Pattern[]) {
+function (own r: Run) with_named(d: read.Document, name: string, ink: raster.Color): (Run, Pattern[]) {
   if tile_at(r.scope.tiles, name) >= 0 {
     return r.with_tile(d, name, ink);
   }
@@ -6456,7 +5484,7 @@ function wrapped(i: i32, n: i32): i32 {
 
 // The parts of a paint of a tile over the mask `m` that are the same for
 // each pixel. The picture has `w` pixels in a row.
-struct Wash { w: i32, m: vector.Mask, clip: Clip, alpha: i32, stencil: bool, ink: Color }
+struct Wash { w: i32, m: vector.Mask, clip: raster.Clip, alpha: i32, stencil: bool, ink: raster.Color }
 
 // The level `under` after a paint of the level `paint`. `through` is the
 // part of `under` that stays, and `part` is the part of the paint. Each
@@ -6471,7 +5499,7 @@ function tiled_level(under: u8, paint: i32, through: i32, part: i32): u8 {
 // tile has the alpha `a` and the levels `c`, which `a` multiplies
 // already.
 @inline
-function tiled_over(own out: u8[], i: i32, c: Color, a: i32, part: i32): u8[] {
+function tiled_over(own out: u8[], i: i32, c: raster.Color, a: i32, part: i32): u8[] {
   let through = 255 - (a * part + 127) / 255;
   let (r, g, b) = (tiled_level(out[i], c.r, through, part), tiled_level(out[i + 1], c.g, through, part), tiled_level(out[i + 2], c.b, through, part));
   return out.with(i, r).with(i + 1, g).with(i + 2, b).with(i + 3, tiled_level(out[i + 3], a, through, part));
@@ -6479,8 +5507,8 @@ function tiled_over(own out: u8[], i: i32, c: Color, a: i32, part: i32): u8[] {
 
 // The levels of the colour `c` times the alpha `a`.
 @inline
-function dimmed(c: Color, a: i32): Color {
-  return Color { r: (c.r * a + 127) / 255, g: (c.g * a + 127) / 255, b: (c.b * a + 127) / 255, none: false };
+function dimmed(c: raster.Color, a: i32): raster.Color {
+  return raster.Color { r: (c.r * a + 127) / 255, g: (c.g * a + 127) / 255, b: (c.b * a + 127) / 255, none: false };
 }
 
 // `out` with the pixel at `from` in `src` over the pixel (x, y) of the
@@ -6491,8 +5519,8 @@ function tiled_one(own out: u8[], k: Wash, x: i32, y: i32, src: [u8], from: i32,
   if a == 0 || cover == 0 {
     return out;
   }
-  let c = if k.stencil { dimmed(k.ink, a) } else { Color { r: src[from] as i32, g: src[from + 1] as i32, b: src[from + 2] as i32, none: false } };
-  return tiled_over(out, 4 * (y * k.w + x), c, a, (cover * clip_at(k.clip, x, y) * k.alpha + 32512) / 65025);
+  let c = if k.stencil { dimmed(k.ink, a) } else { raster.Color { r: src[from] as i32, g: src[from + 1] as i32, b: src[from + 2] as i32, none: false } };
+  return tiled_over(out, 4 * (y * k.w + x), c, a, (cover * raster.clip_at(k.clip, x, y) * k.alpha + 32512) / 65025);
 }
 
 // 8 levels `d` after a paint of the levels `s` with the alpha `a`. The
@@ -6500,8 +5528,8 @@ function tiled_one(own out: u8[], k: Wash, x: i32, y: i32, src: [u8], from: i32,
 @inline
 function tiled_lanes(d: u16x8, s: u16x8, a: u16x8, c: u16x8): u16x8 {
   let half = __u16x8_splat(127);
-  let through = __u16x8_splat(255) - by_255(a * c + half);
-  return __u16x8_min(by_255(d * through + half) + by_255(s * c + half), __u16x8_splat(255));
+  let through = __u16x8_splat(255) - raster.by_255(a * c + half);
+  return __u16x8_min(raster.by_255(d * through + half) + raster.by_255(s * c + half), __u16x8_splat(255));
 }
 
 // `out` with the four pixels at `from` in `src` over the four pixels at
@@ -6523,8 +5551,8 @@ function tiled_four(own out: u8[], to: i32, src: [u8], from: i32, cov: [u8], at:
   let hi = __u8x16_widen_hi(s);
   if k.stencil {
     let ink = __u16x8_of(k.ink.r, k.ink.g, k.ink.b, 255, k.ink.r, k.ink.g, k.ink.b, 255);
-    lo = by_255(lo * ink + __u16x8_splat(127));
-    hi = by_255(hi * ink + __u16x8_splat(127));
+    lo = raster.by_255(lo * ink + __u16x8_splat(127));
+    hi = raster.by_255(hi * ink + __u16x8_splat(127));
   }
   let first = tiled_lanes(__u8x16_widen_lo(d), lo, __u8x16_widen_lo(a), __u8x16_widen_lo(c));
   let second = tiled_lanes(__u8x16_widen_hi(d), hi, __u8x16_widen_hi(a), __u8x16_widen_hi(c));
@@ -6793,7 +5821,7 @@ struct Sketch { path: vector.Path, trace: Trace, m: vector.Matrix, saved: vector
 
 // `cell` with a rectangle for each run of the samples that paint in the
 // row `y` of the stencil `s`.
-function row_runs(own cell: vector.Path, s: Samples, y: i32): vector.Path {
+function row_runs(own cell: vector.Path, s: raster.Samples, y: i32): vector.Path {
   let start = -1;
   for x in 0..s.width + 1 {
     let on = x < s.width && s.alpha[y * s.width + x] != 0u8;
@@ -6810,7 +5838,7 @@ function row_runs(own cell: vector.Path, s: Samples, y: i32): vector.Path {
 
 // `path` with the samples of the stencil `s` that paint. `m` takes the
 // unit square of the image to the units of the glyph.
-function stencil_path(own path: vector.Path, s: Samples, m: vector.Matrix): vector.Path {
+function stencil_path(own path: vector.Path, s: raster.Samples, m: vector.Matrix): vector.Path {
   let cell = vector.path();
   for y in 0..s.height {
     cell = row_runs(cell, s, y);
@@ -7120,7 +6148,7 @@ function numbers(op: read.Operation): (f64[], bool) {
 }
 
 // `g` with the fill colour or the stroke colour `c` in the space `s`.
-function (g: Graphics) colored(stroke: bool, s: Space, c: Color): Graphics {
+function (g: Graphics) colored(stroke: bool, s: Space, c: raster.Color): Graphics {
   if stroke {
     return Graphics { ...g, stroke_space: s, stroke: c, stroke_pattern: [] };
   }
@@ -7253,7 +6281,7 @@ function (own r: Run) formed(d: read.Document, number: i32, dict: pdf.Object): R
 function (own r: Run) blended_image(d: read.Document, number: i32, dict: pdf.Object): Run {
   let mode = r.g.blend;
   let (page, under, top) = r.lifted();
-  return top.with_image(d, number, dict).settled(page, under, mode, 255, no_clip());
+  return top.with_image(d, number, dict).settled(page, under, mode, 255, raster.no_clip());
 }
 
 // The state of a run before the content of a group, without its pixels
@@ -7266,12 +6294,12 @@ struct Start { g: Graphics, saved: Graphics[], depth: i32, floor: i32, scope: Sc
 // content `content` of the group thus paints a second time, on `page`.
 // `start` has the state of `r` before the content, which starts with no
 // path.
-function (own r: Run) settled_on_backdrop(d: read.Document, content: [u8], own page: u8[], own under: Under, own start: Start, knocks: bool, mode: i32, alpha: i32, values: Clip): Run {
+function (own r: Run) settled_on_backdrop(d: read.Document, content: [u8], own page: u8[], own under: Under, own start: Start, knocks: bool, mode: i32, alpha: i32, values: raster.Clip): Run {
   let Run { out: group, w, h, g, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget, text: _, line: _, letters: _, known, layers, layer } = r;
   let Start { g: inside, saved: stack, depth: deep, floor: low, scope: names, forms: outer, text: place, line: row, letters: glyphs } = start;
   let Layer { spare: deeper, mark: painted_in, paper: _, blends: _, knock: _ } = layer;
   let Under { mark: before, paper, blends: _, knock: outside } = under;
-  let kept = overlap(region_of(inside.clip, w, h), vector.Region { left: 0, top: 0, width: w, height: h });
+  let kept = overlap(raster.region_of(inside.clip, w, h), vector.Region { left: 0, top: 0, width: w, height: h });
   let area = kept.width as i64 * (kept.height as i64);
   let back = pixels_in(page, w, kept);
   let knock = if knocks { Knock { on: true, box: kept, base: back, canvas: [] } } else { no_knock() };
@@ -7460,7 +6488,7 @@ function (r: Run) plain_paint(name: string): bool {
 // isolated, directly on the pixels of `r`.
 function (own r: Run) knocking(d: read.Document, content: [u8]): Run {
   let whole = vector.Region { left: 0, top: 0, width: r.w, height: r.h };
-  let box = overlap(region_of(r.g.clip, r.w, r.h), whole);
+  let box = overlap(raster.region_of(r.g.clip, r.w, r.h), whole);
   let area = box.width as i64 * (box.height as i64);
   let knock = Knock { on: true, box: box, base: pixels_in(r.out, r.w, box), canvas: [] };
   let start = Run { ...r, layer: r.layer.with_knock(knock), budget: r.budget - area / 16i64 - 1i64 };
@@ -7560,7 +6588,7 @@ function restored(own canvas: u8[], base: [u8], w: i32, box: vector.Region, area
 // knockout group when `knocks` is true.
 function (own r: Run) layered(d: read.Document, content: u8[], isolated: bool, knocks: bool): Run {
   let (mode, alpha, veil) = (r.g.blend, r.g.fill_alpha, r.g.veil);
-  let values = if veil.len() == 0 { no_clip() } else { veil[0].values };
+  let values = if veil.len() == 0 { raster.no_clip() } else { veil[0].values };
   let (page, under, top) = r.lifted();
   let bare = top.g.unveiled();
   let g = Graphics { ...bare, fill_alpha: 255, stroke_alpha: 255 };
@@ -7568,7 +6596,7 @@ function (own r: Run) layered(d: read.Document, content: u8[], isolated: bool, k
   let (scope, forms, text, line) = (top.scope, top.forms, top.text, top.line);
   let letters = vector.path().with_path(top.letters, vector.identity());
   let whole = vector.Region { left: 0, top: 0, width: top.w, height: top.h };
-  let layer = Layer { ...no_layer(), knock: Knock { ...no_knock(), on: knocks, box: overlap(region_of(g.clip, top.w, top.h), whole) } };
+  let layer = Layer { ...no_layer(), knock: Knock { ...no_knock(), on: knocks, box: overlap(raster.region_of(g.clip, top.w, top.h), whole) } };
   let done = interpreted(d, Run { ...top, g: g, layer: layer }, content);
   if isolated || !done.layer.blends {
     return done.settled(page, under, mode, alpha, values);
@@ -7635,7 +6663,7 @@ function transfer_of(d: read.Document, o: pdf.Object): (u8[], i64) {
 // the `BC` of the mask `mask` in the `CS` of the group `group`. A mask
 // with no `BC` has black. A group with no `CS` that the module reads
 // has the device space with the count of the numbers.
-function back_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (Color, i64) {
+function back_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (raster.Color, i64) {
   let (array, first) = d.get_with_cost(mask, "BC");
   let (n, second) = numbers_of(d, array);
   let (about, third) = d.get_with_cost(group, "Group");
@@ -7643,7 +6671,7 @@ function back_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (Color,
   let cost = first + second + third + fourth + read.entry_count(about);
   let s = if named.kind == UNKNOWN { plain(n.len()) } else { named };
   if n.len() == 0 || s.kind == UNKNOWN || s.kind == 2 || s.kind > CMYK && named.kind == UNKNOWN {
-    return (black(), cost);
+    return (raster.black(), cost);
   }
   return (color_in(s, n), cost);
 }
@@ -7655,7 +6683,7 @@ function soft_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (Soft, 
   let (kind, first) = d.get_with_cost(mask, "S");
   let (table, second) = transfer_of(d, read.get(mask, "TR"));
   if read.name_of(kind) == "Alpha" {
-    return (Soft { luminosity: false, back: black(), table: table }, first + second);
+    return (Soft { luminosity: false, back: raster.black(), table: table }, first + second);
   }
   let (back, third) = back_of(d, mask, group);
   return (Soft { luminosity: true, back: back, table: table }, first + second + third);
@@ -7671,16 +6699,16 @@ function (own r: Run) veiled(d: read.Document, number: i32, dict: pdf.Object, co
   let form = form_of(d, dict, outer.resources);
   let m = form.matrix.then(g.matrix);
   let forms = r.forms.append(number);
-  let whole = region_of(g.clip, r.w, r.h);
+  let whole = raster.region_of(g.clip, r.w, r.h);
   let (page, under, top) = r.lifted();
-  let inner = Graphics { ...first_state(m), clip: if g.clip.all { no_clip() } else { clip_of(whole) } };
+  let inner = Graphics { ...first_state(m), clip: if g.clip.all { raster.no_clip() } else { raster.clip_of(whole) } };
   let start = Run { ...top, g: inner, floor: depth, trace: no_trace(), scope: Scope { ...form.scope, base: m }, forms: forms, budget: top.budget - form.cost };
   if let Some(box) = form.box {
     start = start.clipped(box.transformed(m), vector.NonZero);
   }
   let done = interpreted(d, start, content);
   let (values, back) = done.lowered(page, under, soft, whole);
-  let masked = Graphics { ...g, clip: narrowed(g.clip, values.mask), veil: [Veil { shape: g.clip, values: values }] };
+  let masked = Graphics { ...g, clip: raster.narrowed(g.clip, values.mask), veil: [Veil { shape: g.clip, values: values }] };
   let before: i32[] = [];
   return Run { ...back, g: masked, depth: depth, floor: floor, trace: trace, scope: outer, forms: before.concat(back.forms[0:back.forms.len() - 1]), budget: back.budget - CLIP * cost_of(values.mask) };
 }
@@ -7959,7 +6987,7 @@ function paints(name: string): bool {
 function (own r: Run) blended(d: read.Document, op: read.Operation): Run {
   let mode = r.g.blend;
   let (page, under, top) = r.lifted();
-  return top.acted(d, op).settled(page, under, mode, 255, no_clip());
+  return top.acted(d, op).settled(page, under, mode, 255, raster.no_clip());
 }
 
 // `r` after the operation `op`, which has the operands that its operator
@@ -8601,8 +7629,8 @@ function opaque(own out: u8[]): u8[] {
 function first_state(m: vector.Matrix): Graphics {
   return Graphics {
     matrix: m,
-    fill: black(),
-    stroke: black(),
+    fill: raster.black(),
+    stroke: raster.black(),
     fill_space: plain(GRAY),
     stroke_space: plain(GRAY),
     fill_pattern: [],
@@ -8613,7 +7641,7 @@ function first_state(m: vector.Matrix): Graphics {
     stroke_alpha: 255,
     blend: 0,
     pen: vector.pen(1.0),
-    clip: no_clip(),
+    clip: raster.no_clip(),
     veil: [],
     style: Style { face: 0, size: 0.0, spacing: 0.0, word: 0.0, scale: 1.0, leading: 0.0, rise: 0.0, mode: 0 },
   };

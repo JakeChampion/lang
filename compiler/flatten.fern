@@ -450,7 +450,7 @@ pub function with_handler_main(entry: ast.Module, target: string): ast.Module {
   } else if init_kind == 2 {
     opts = init_call;
   } else if init_index.is_some() && init_kind == 0 {
-    body = body.append(ast.StmtExpr(ast.StmtExpr { value: init_call, line: 0, op: "" }));
+    body = body.append(ast.StmtExpr(ast.StmtExpr { value: init_call, line: 0, op: ast.NoOp }));
   }
   let supervised = target.len() == 0 || platforms.has_capability(target, "proc");
   let entry_name = "run";

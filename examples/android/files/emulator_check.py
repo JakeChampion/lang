@@ -55,7 +55,6 @@ import hashlib
 import os
 from pathlib import Path
 import re
-import shlex
 import struct
 import subprocess
 import sys
@@ -66,7 +65,7 @@ import zipfile
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, crashes, fail, failures, finish, logcat, root, save_log, screen  # noqa: E402
+from emulator import adb, crashes, downloaded, fail, failures, finish, logcat, root, save_log, screen  # noqa: E402
 
 PACKAGE = "dev.fern.files"
 ACTIVITY = PACKAGE + "/" + PACKAGE + ".Main"
@@ -95,7 +94,6 @@ BUNDLE_TEXT = "data of the bundle\n"
 INSTALL_PACKAGE = "dev.fern.installcheck"
 # The APK that another app gives, and the downloads of MediaStore.
 GIVEN_NAME = "given-check.apk"
-DOWNLOADS = "content://media/external/downloads"
 # The buttons of the installer of Android that let an installation go on.
 INSTALLER_BUTTONS = ("install", "update", "continue", "install anyway")
 # The tags of the installer of Android in logcat.
@@ -770,35 +768,11 @@ def check_install(out, name=INSTALL_NAME, shows=(), says=None):
         fail(f"Install did not install {name}. The window in front is {front_window()!r}, and the screen shows {shown}")
 
 
-def media_id(rows):
-    """The id of the one row that a query of MediaStore gave, or None."""
-    m = re.fullmatch(r"Row: 0 _id=([0-9]+)", rows.strip())
-    return m.group(1) if m else None
-
-
-def given_uri(install_apk):
-    """Puts the APK in the downloads of MediaStore, and gives its content
-    URI, or None. The app has access to all files, so it reads the URI
-    without a grant. The shell runs as root, and root cannot give a grant."""
-    adb("shell", "content", "insert", "--uri", DOWNLOADS, "--bind", f"_display_name:s:{GIVEN_NAME}",
-        "--bind", "mime_type:s:application/vnd.android.package-archive")
-    rows = adb("shell", "content", "query", "--uri", DOWNLOADS, "--projection", "_id",
-               "--where", shlex.quote(f"_display_name='{GIVEN_NAME}'"))
-    row = media_id(rows)
-    if not row:
-        fail(f"MediaStore did not give one row for {GIVEN_NAME}: {rows!r}")
-        return None
-    uri = f"{DOWNLOADS}/{row}"
-    subprocess.run(["adb", "shell", "-T", "content", "write", "--uri", uri], input=Path(install_apk).read_bytes(),
-                   check=True, capture_output=True, timeout=45)
-    return uri
-
-
 def check_received(out, install_apk):
     """Another app gives an APK of MediaStore to the app. The app must show
     the screen of that APK."""
-    adb("shell", "rm", "-f", f"{STORAGE}/Download/{GIVEN_NAME}", check=False)
-    uri = given_uri(install_apk)
+    # The app has access to all files, so it reads the URI without a grant.
+    uri = downloaded(GIVEN_NAME, "application/vnd.android.package-archive", Path(install_apk).read_bytes())
     if not uri:
         return
     for running in (False, True):

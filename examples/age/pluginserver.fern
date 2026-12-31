@@ -39,7 +39,7 @@ pub function quoted_list(items: string[]): string {
 
 // age's fatalf: the message with no newline, and exit 1.
 function fatal(msg: string): i32 {
-  stderr().write(msg);
+  let _ = stderr().write(msg);
   return 1;
 }
 
@@ -151,7 +151,7 @@ function ok_or_fail(own s: Session): (Session, Result[format.Stanza, string]) {
 
 // age's fatalInteractf: the conversation is broken.
 function broken(own s: Session, msg: string): Session {
-  stderr().write(msg);
+  let _ = stderr().write(msg);
   return Session { ...s, broken: true };
 }
 
@@ -573,7 +573,7 @@ pub function serve[K](h: Handlers[K], machine: string): i32 {
   if machine == "identity-v1" {
     return identity_v1(h, s);
   }
-  stderr().write("unknown state machine " + q(machine));
+  let _ = stderr().write("unknown state machine " + q(machine));
   return 4;
 }
 

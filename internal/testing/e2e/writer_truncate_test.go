@@ -20,7 +20,7 @@ func writerTruncateSource(dir string, perms bool, closed bool) string {
             match (w.write("0123456789")) { Err(e) => { return 9; }, Ok(_) => {} }
             match (filemode.set(` + at("locked.txt") + `, 292)) { Ok(_) => { }, Err(e) => { return 10; } }
             match (w.truncate(3 as i64)) { Err(e) => { return 11; }, Ok(_) => {} }
-            w.close();
+            let _ = w.close();
         },
         Err(e) => { return 12; }
     }
@@ -31,7 +31,7 @@ func writerTruncateSource(dir string, perms bool, closed bool) string {
 		shut = `    match (open_writer(` + at("closed.txt") + `)) {
         Ok(w) => {
             match (w.write("abc")) { Err(e) => { return 13; }, Ok(_) => {} }
-            unsafe { w.close_unchecked(); }
+            unsafe { let _ = w.close_unchecked(); }
             match (w.truncate(0 as i64)) { Err(e) => { }, Ok(_) => { return 14; } }
         },
         Err(e) => { return 15; }
@@ -55,7 +55,7 @@ function main(): i32 {
                 Err(e) => { },
                 Ok(_) => { return 7; }
             }
-            w.close();
+            let _ = w.close();
         },
         Err(e) => { return 8; }
     }

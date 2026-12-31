@@ -46,7 +46,7 @@ func handleStatSeekSource(path, out, app string) string {
                 Ok(_) => { return 14; },
                 Err(_) => {}
             }
-            r.close();
+            let _ = r.close();
         }
     }
     match (stdin().seek(0 as i64, 1)) {
@@ -91,7 +91,7 @@ func handleStatSeekSource(path, out, app string) string {
                 Ok(_) => { return 51; },
                 Err(_) => {}
             }
-            w.close();
+            let _ = w.close();
         }
     }
     match (read_file(%[2]q)) {
@@ -122,7 +122,7 @@ func handleStatSeekSource(path, out, app string) string {
                 Ok(pos) => { if (pos != 1 as i64) { return 69; } }
             }
             match (a.write("Z")) { Err(_) => { return 70; }, Ok(_) => {} }
-            a.close();
+            let _ = a.close();
         }
     }
     match (read_file(%[3]q)) {
@@ -161,30 +161,30 @@ func handleStatSeekSource(path, out, app string) string {
         Err(_) => { return 90; },
         Ok(r) => {
             match (r.flags()) {
-                Err(_) => { r.close(); return 91; },
-                Ok(f) => { if (f != 1 as i64) { r.close(); return 92; } }
+                Err(_) => { let _ = r.close(); return 91; },
+                Ok(f) => { if (f != 1 as i64) { let _ = r.close(); return 92; } }
             }
-            r.close();
+            let _ = r.close();
         }
     }
     match (open_writer(%[2]q)) {
         Err(_) => { return 93; },
         Ok(w) => {
             match (w.flags()) {
-                Err(_) => { w.close(); return 94; },
-                Ok(f) => { if (f != 2 as i64) { w.close(); return 95; } }
+                Err(_) => { let _ = w.close(); return 94; },
+                Ok(f) => { if (f != 2 as i64) { let _ = w.close(); return 95; } }
             }
-            w.close();
+            let _ = w.close();
         }
     }
     match (open_appender(%[3]q)) {
         Err(_) => { return 96; },
         Ok(w) => {
             match (w.flags()) {
-                Err(_) => { w.close(); return 97; },
-                Ok(f) => { if (f != 6 as i64) { w.close(); return 98; } }
+                Err(_) => { let _ = w.close(); return 97; },
+                Ok(f) => { if (f != 6 as i64) { let _ = w.close(); return 98; } }
             }
-            w.close();
+            let _ = w.close();
         }
     }
     match (stdout().flags()) {
@@ -199,7 +199,7 @@ func handleStatSeekSource(path, out, app string) string {
         Err(_) => { return 100; },
         Ok(r) => {
             let t: bool = r.isatty();
-            r.close();
+            let _ = r.close();
             if (t) { return 101; }
         }
     }
@@ -207,7 +207,7 @@ func handleStatSeekSource(path, out, app string) string {
         Err(_) => { return 102; },
         Ok(w) => {
             let t: bool = w.isatty();
-            w.close();
+            let _ = w.close();
             if (t) { return 103; }
         }
     }
@@ -320,7 +320,7 @@ func handleStatSeekWasmSource() string {
                 Ok(_) => { return 14; },
                 Err(_) => {}
             }
-            r.close();
+            let _ = r.close();
         }
     }
     match (stdin().seek(0 as i64, 1)) {
@@ -365,7 +365,7 @@ func handleStatSeekWasmSource() string {
                 Ok(_) => { return 51; },
                 Err(_) => {}
             }
-            w.close();
+            let _ = w.close();
         }
     }
     match (read_file("out.txt")) {
@@ -393,7 +393,7 @@ func handleStatSeekWasmSource() string {
                 Ok(pos) => { if (pos != 1 as i64) { return 69; } }
             }
             match (a.write("Z")) { Err(_) => { return 70; }, Ok(_) => {} }
-            a.close();
+            let _ = a.close();
         }
     }
     match (read_file("app.txt")) {
@@ -432,30 +432,30 @@ func handleStatSeekWasmSource() string {
         Err(_) => { return 90; },
         Ok(r) => {
             match (r.flags()) {
-                Err(_) => { r.close(); return 91; },
-                Ok(f) => { if (f != 1 as i64) { r.close(); return 92; } }
+                Err(_) => { let _ = r.close(); return 91; },
+                Ok(f) => { if (f != 1 as i64) { let _ = r.close(); return 92; } }
             }
-            r.close();
+            let _ = r.close();
         }
     }
     match (open_writer("out.txt")) {
         Err(_) => { return 93; },
         Ok(w) => {
             match (w.flags()) {
-                Err(_) => { w.close(); return 94; },
-                Ok(f) => { if (f != 2 as i64) { w.close(); return 95; } }
+                Err(_) => { let _ = w.close(); return 94; },
+                Ok(f) => { if (f != 2 as i64) { let _ = w.close(); return 95; } }
             }
-            w.close();
+            let _ = w.close();
         }
     }
     match (open_appender("app.txt")) {
         Err(_) => { return 96; },
         Ok(w) => {
             match (w.flags()) {
-                Err(_) => { w.close(); return 97; },
-                Ok(f) => { if (f != 6 as i64) { w.close(); return 98; } }
+                Err(_) => { let _ = w.close(); return 97; },
+                Ok(f) => { if (f != 6 as i64) { let _ = w.close(); return 98; } }
             }
-            w.close();
+            let _ = w.close();
         }
     }
     match (stdout().flags()) {
@@ -469,7 +469,7 @@ func handleStatSeekWasmSource() string {
         Err(_) => { return 100; },
         Ok(r) => {
             let t: bool = r.isatty();
-            r.close();
+            let _ = r.close();
             if (t) { return 101; }
         }
     }

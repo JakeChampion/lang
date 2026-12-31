@@ -22,7 +22,7 @@ func selfHostSyncSource(prefix string, wasm bool) string {
             match (f.fsync())     { Ok(_) => { return 20; }, Err(_) => {} }
             match (f.fdatasync()) { Ok(_) => { return 21; }, Err(_) => {} }
             match (f.syncfs())    { Ok(_) => {}, Err(_) => { return 22; } }
-            f.close();
+            let _ = f.close();
         },
         Err(_) => { return 23; }
     }
@@ -42,7 +42,7 @@ func selfHostSyncSource(prefix string, wasm bool) string {
             match (w.fsync())     { Ok(_) => {}, Err(_) => { return 11; } }
             ` + syncfsArm + `
             match (w.fdatasync()) { Ok(_) => {}, Err(_) => { return 13; } }
-            w.close();
+            let _ = w.close();
             ` + closed + `
         },
         Err(_) => { return 16; }

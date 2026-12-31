@@ -1,0 +1,29 @@
+// A generic function calls a local that has the name of a function of the
+// module. The call takes its type from the local.
+struct Kit[S] { start: () => own S }
+
+struct Held { n: i32 }
+
+struct Work { run: once () => i32 }
+
+function first(all: i32[], count: i32): i32[] {
+  return all.append(count);
+}
+
+function wrapped[S](own state: S, size: (own S) => i32): Work {
+  return Work { run: once (): i32 => size(state) };
+}
+
+function serve[S](start: () => own S, size: (own S) => i32): Work {
+  let kit = Kit { start: start };
+  let first = kit.start;
+  return wrapped(first(), size);
+}
+
+function main(): i32 {
+  let work = serve((): own Held => Held { n: 9 }, (own h: Held): i32 => h.n);
+  let run = work.run;
+  print(run().to_string());
+  print(first([1], 2).len().to_string());
+  return 0;
+}

@@ -72,7 +72,7 @@ function passphrase_from_fd(fd: i32): Result[u8[], string] {
       }
     }
   }
-  r.close();
+  let _ = r.close();
   if out.len() > MAX_PASSPHRASE {
     return Err(f"passphrase from fd {fd} is too long");
   }

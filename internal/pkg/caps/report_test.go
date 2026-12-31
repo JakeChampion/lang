@@ -58,7 +58,7 @@ function main(): i32 {
   return 0;
 }`,
 		"util.fern": `pub function read_it(): () {
-  read_file("/etc/hostname");
+  let _ = read_file("/etc/hostname");
 }`,
 	})
 	prog := loadChecked(t, filepath.Join(root, "main.fern"))

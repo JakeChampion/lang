@@ -317,7 +317,7 @@ function src_closed(): Src {
 
 function src_release(own s: Src): () {
   if !s.is_stdin && s.open {
-    s.r.close();
+    let _ = s.r.close();
   }
 }
 

@@ -4686,7 +4686,7 @@ func (c *checker) synthesizeTraitDefaults(prog *ast.Program) {
 			if m.Assoc {
 				method.Params = append([]ast.Param(nil), m.Params...)
 				method.AssocConst = m.Const
-				if tn, ok := methodTypeName(impl.Type); ok {
+				if tn, ok := receiverNamespace(impl.Type); ok {
 					method.AssocType = tn
 				} else {
 					method.AssocType = impl.Type.String()
@@ -5080,7 +5080,9 @@ func deriveBounds(typeParams []string, trait string) map[string][]string {
 
 func synthEnumEq(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {
 	arms := make([]*ast.MatchArm, 0, len(ed.Variants))
+	variantEq := true
 	for _, v := range ed.Variants {
+		variantEq = variantEq && len(v.Payloads) == 0
 		sBind := make([]string, len(v.Payloads))
 		oBind := make([]string, len(v.Payloads))
 		for i := range v.Payloads {
@@ -5109,6 +5111,7 @@ func synthEnumEq(ed *ast.EnumDecl, recv ast.EnumType) *ast.FuncDecl {
 	return &ast.FuncDecl{
 		Name: "eq", Receiver: &ast.Param{Name: "self", Type: recv},
 		Params: []ast.Param{{Name: "other", Type: recv}}, ReturnType: ast.BoolType{}, Body: body,
+		VariantEq: variantEq,
 	}
 }
 
@@ -10093,6 +10096,19 @@ func (c *checker) moduleAlreadyImports(mod string) bool {
 	return key != "" && c.info.DirectImports[from][key]
 }
 
+// checkDiscardedResult reports a call that is a whole statement and gives a
+// Result, because the statement loses the error.
+func (c *checker) checkDiscardedResult(e ast.Expr, t ast.Type) {
+	call, ok := e.(*ast.Call)
+	if !ok {
+		return
+	}
+	if et, ok := t.(ast.EnumType); !ok || et.Name != "Result" {
+		return
+	}
+	c.errfCode(call.Pos(), "E111", "the `Result` of this call is unused, so its error is lost: handle it with `?` or `match`, or write `let _ = ...;` to discard it")
+}
+
 func (c *checker) checkUnusedCollectionResult(e ast.Expr) {
 	call, ok := e.(*ast.Call)
 	if !ok || call.Method == nil {
@@ -11932,8 +11948,10 @@ func (c *checker) checkStmt(st ast.Stmt, s *scope) {
 		}
 	case *ast.ExprStmt:
 		// No use settles a value that the statement drops.
-		c.promoteIntLiterals(n.Expr, c.checkExpr(n.Expr, s))
+		t := c.checkExpr(n.Expr, s)
+		c.promoteIntLiterals(n.Expr, t)
 		c.checkUnusedCollectionResult(n.Expr)
+		c.checkDiscardedResult(n.Expr, t)
 	case *ast.Match:
 		c.checkMatch(n, s)
 	case *ast.FuncDecl:
@@ -15528,7 +15546,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					_, isStruct := c.info.Structs[tid.Name]
 					_, isEnum := c.info.Enums[tid.Name]
 					isPrim := isPrimitiveTypeName(tid.Name)
-					if isStruct || isEnum || isPrim {
+					structural := onSelf || n.Method != nil && n.Method.Assoc && ast.Structural(n.Method.Receiver)
+					if isStruct || isEnum || isPrim || structural {
 						var prefer []string
 						if n.Method != nil && n.Method.Assoc && n.Method.OwnerTrait != "" {
 							prefer = []string{n.Method.OwnerTrait}

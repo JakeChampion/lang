@@ -505,7 +505,7 @@ function lift_stmt(st: ast.Stmt, acc: LiftAcc): LiftStmts {
     },
     ast.StmtExpr(s) => {
       let e = lift_expr_walk(s.value, acc);
-      let ns: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: e.expr, line: s.line, op: "" });
+      let ns: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: e.expr, line: s.line, op: ast.NoOp });
       return LiftStmts { stmts: [ns], acc: e.acc };
     },
     ast.StmtAssign(asg) => {
@@ -1183,7 +1183,7 @@ function make_wrap_named_func(fnname: string, wrapname: string, mfuncs: MFuncs):
   let call: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: fnname, line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: args, line: 0, col: 0, type_args: [], ty: "" });
   let body: ast.Stmt = ast.StmtReturn(ast.StmtReturn { value: call, line: tgt.line, col: tgt.col });
   if tgt.ret_type == "()" {
-    body = ast.StmtExpr(ast.StmtExpr { value: call, line: tgt.line, op: "" });
+    body = ast.StmtExpr(ast.StmtExpr { value: call, line: tgt.line, op: ast.NoOp });
   }
   let bd: ast.Stmt[] = [body];
   let notp: string[] = [];
@@ -3183,7 +3183,7 @@ function ilc_stmt_at(st: ast.Stmt, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Va
     },
     ast.StmtExpr(es) => {
       let er = lift_inline_closures_expr(es.value, fd, vars, fs, ct, structs, mfuncs);
-      return (ast.StmtExpr(ast.StmtExpr { value: er.expr, line: es.line, op: "" }), InlineCloAcc { funcs: er.funcs, counter: er.counter }, true);
+      return (ast.StmtExpr(ast.StmtExpr { value: er.expr, line: es.line, op: ast.NoOp }), InlineCloAcc { funcs: er.funcs, counter: er.counter }, true);
     },
     ast.StmtAssign(a) => {
       match a.value {
@@ -3629,7 +3629,7 @@ function wcap_stmt(st: ast.Stmt, fd: ast.FuncDecl, acc: WCaps, atargets: string[
     },
     ast.StmtExpr(e) => {
       let er = wcap_expr(e.value, fd, acc, atargets, made);
-      return WCapStmt { stmt: ast.StmtExpr(ast.StmtExpr { value: er.expr, line: e.line, op: "" }), caps: er.caps, changed: er.changed };
+      return WCapStmt { stmt: ast.StmtExpr(ast.StmtExpr { value: er.expr, line: e.line, op: ast.NoOp }), caps: er.caps, changed: er.changed };
     },
     ast.StmtIf(f) => {
       let cr = wcap_expr(f.cond, fd, acc, atargets, made);

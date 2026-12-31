@@ -24,7 +24,7 @@ function main(): i32 {
                 Err(_) => { return 5; },
                 Ok(pos) => { if (pos != 3 as i64) { return 6; } }
             }
-            r.close();
+            let _ = r.close();
         }
     }
     match (filesystem.make_directory("d", 493)) {

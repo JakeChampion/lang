@@ -27,6 +27,7 @@ A `Worker` is `@must_consume`: a program joins every worker it spawns (E067).
 `outcome` is `join` for a worker that can end with no result: it returns `Joined` with the result, or `Ended` with the exit status.
 `poll` never waits. It consumes the worker and returns `Finished` with the result, or `Running` with the worker, which the caller polls or joins later.
 `end_fd` gives the worker back with a descriptor that an event loop can watch in place of a timed `poll`. The descriptor reports a hangup when the process of the worker ends. The worker owns the descriptor, and the call that takes the result closes it. It is -1 for a worker with no process, and when the kernel refused the pipe. Such a worker needs a timed `poll`.
+`pid` gives the worker back with the number of its process. It is `None` for a worker that ran in the process of the program.
 `wait_any` takes a list of workers and waits until one of them finishes. It returns the index of that worker in the list, its result, and the other workers in their order. A process worker wakes the call when it ends, so the call does not poll. The list must not be empty.
 `pool` starts a set of workers that run one handler from bytes to bytes. Each worker of a pool is a process that stays up between inputs, so an input costs a copy through a pipe and not a fork. `submit` gives an input to an idle worker and returns a ticket, `wait_pool` returns the ticket and the output of the next input that finished, and `close` ends the workers, and a worker of a pool also ends with the program. On an engine with no processes, `submit` runs the handler before it returns.
 `divide` divides the work items `0..count` between workers and the caller, and returns the result of each of them. Each item goes to the next worker that is free, so an item can take more time than another. A worker with a large item gives a part of it to a worker that is free with `offer`, and a worker without items takes such a part with `take`. On an engine with no processes, the caller does each item.
@@ -81,13 +82,15 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<22 pub function (own w: Worker[T]) end_fd(): (Worker[T], i32)>>
 
+<<23 pub function (own w: Worker[T]) pid(): (Worker[T], Option[i32])>>
+
 <<17 pub function wait_any[T: Send](own ws: Worker[T][]): Waited[T]>>
 
 <<18 pub function pool(n: i32, send handler: (u8[]) => u8[]): Pool>>
 
 <<21 pub function divide[T: Send](threads: i32, count: i32, send body: (Share) => T): T[]>>
 
-<<19 pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) => S): Service[S]>>
+<<19 pub function service[S](send start: () => own S, send handle: (own S, u8[], Outbox) => own S): Service>>
 
 <<7 function __wait_worker(pid: i32): i32>>
 
@@ -437,6 +440,18 @@ pub function (own w: Worker[T]) end_fd(): (Worker[T], i32) {
 }
 ```
 
+### `23 pub function (own w: Worker[T]) pid(): (Worker[T], Option[i32])`
+
+```fern
+<<23 pub function (own w: Worker[T]) pid(): (Worker[T], Option[i32])>>=
+/// The worker, and the number of its process. None for a worker that ran in
+/// the process of the program.
+pub function (own w: Worker[T]) pid(): (Worker[T], Option[i32]) {
+  let pid = if w.pid > 0 { Some(w.pid) } else { None };
+  return (w, pid);
+}
+```
+
 ### `16 dependencies`
 
 `wait_any` sleeps on the exit signal of a child with the driver of `std/async`.
@@ -548,9 +563,9 @@ function __join_first[T: Send](own ws: Worker[T][]): Waited[T] {
 
 ### `18 pub function pool(n: i32, send handler: (u8[]) => u8[]): Pool`
 
-A pool keeps one pipe to each worker and one pipe back. A message on a pipe is its length in 8 bytes, little-endian, and then its bytes. A worker reads an input, runs the handler, and writes the output. It ends at the end of its input pipe, so `close` closes the pipes and then waits for each worker.
+A pool keeps one pipe to each worker and one pipe back. A message on a pipe is its length in 8 bytes, little-endian, and then its bytes. A worker reads an input, runs the handler, and writes the output. A length of -1 is the end message, and the worker ends when it reads it.
 
-A worker closes the pipes of the workers that started before it. Otherwise a copy of their input pipes would stay open, and they would not see the end of their input. A worker ends when its parent ends, as a worker of `spawn` does.
+A worker that starts later inherits a copy of each pipe of the parent. So the input pipe of a worker can stay open after the parent closes it, and `close` cannot use the end of the pipe. It sends the end message. Then it reads the output pipe to its end, because the worker can wait there to write its last output. Only the worker has the write end of that pipe. A worker also ends when its parent ends, as a worker of `spawn` does.
 
 The parent gives an input only to an idle worker, and a worker writes its output only after it has read all of its input. So the parent cannot wait on a worker that waits on the parent.
 
@@ -574,7 +589,7 @@ pub function pool(n: i32, send handler: (u8[]) => u8[]): Pool {
   }
   for k in 0..n {
     let handler = p.handler;
-    match __pool_spawn(p.tos, p.froms, (from: Reader, to: Writer): () => __pool_serve(from, to, handler)) {
+    match __pool_spawn((from: Reader, to: Writer): () => __pool_serve(from, to, handler)) {
       Some(slot) => {
         p = Pool { ...p, pids: p.pids.append(slot.pid), tos: p.tos.append(slot.to), froms: p.froms.append(slot.from), busy: p.busy.append(None) };
       },
@@ -588,14 +603,13 @@ pub function pool(n: i32, send handler: (u8[]) => u8[]): Pool {
 
 struct __Slot { pid: i32, to: Writer, from: Reader }
 
-// A new worker process that runs `serve` on its two pipes. The other
-// workers of its owner read `tos` and write `froms`.
-function __pool_spawn(tos: Writer[], froms: Reader[], serve: (Reader, Writer) => ()): Option[__Slot] {
+// A new worker process that runs `serve` on its two pipes.
+function __pool_spawn(serve: (Reader, Writer) => ()): Option[__Slot] {
   match pipe() {
     Ok(job) => {
       match pipe() {
         Ok(res) => {
-          return __pool_fork(job.r, job.w, res.r, res.w, tos, froms, serve);
+          return __pool_fork(job.r, job.w, res.r, res.w, serve);
         },
         Err(_) => {
           let _ = job.r.close();
@@ -611,7 +625,7 @@ function __pool_spawn(tos: Writer[], froms: Reader[], serve: (Reader, Writer) =>
 }
 
 // The worker reads `jr` and writes `rw`. The parent keeps `jw` and `rr`.
-function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Writer, tos: Writer[], froms: Reader[], serve: (Reader, Writer) => ()): Option[__Slot] {
+function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Writer, serve: (Reader, Writer) => ()): Option[__Slot] {
   let region = 0i64;
   unsafe {
     region = __worker_region(4096i64);
@@ -627,12 +641,6 @@ function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Wri
     unsafe {
       __fd_close(jw.fd);
       __fd_close(rr.fd);
-      for w in tos {
-        __fd_close(w.fd);
-      }
-      for r in froms {
-        __fd_close(r.fd);
-      }
     }
     if !(linked == -3 || parent > 0 && now > 0 && now != parent) {
       serve(jr, rw);
@@ -657,7 +665,7 @@ function __pool_fork(own jr: Reader, own jw: Writer, own rr: Reader, own rw: Wri
 }
 
 // The loop of a worker of a pool: an input, the handler, an output, until
-// the end of the input pipe.
+// the end message.
 function __pool_serve(from: Reader, to: Writer, handler: (u8[]) => u8[]): () {
   while true {
     let Some(input) = __pool_read(from) else {
@@ -752,9 +760,11 @@ pub function wait_pool(own p: Pool): (Pool, Ticket, u8[]) {
 /// Ends the workers of the pool and waits for each of them.
 pub function close(own p: Pool): () {
   for w in p.tos {
+    let _ = __pool_head(w, -1i64);
     let _ = w.close();
   }
   for r in p.froms {
+    __pool_drain(r);
     let _ = r.close();
   }
   for pid in p.pids {
@@ -762,8 +772,14 @@ pub function close(own p: Pool): () {
   }
 }
 
+// Reads the output pipe of a worker to its end, which is the exit of the
+// worker.
+function __pool_drain(r: Reader): () {
+  while __pool_read(r).is_some() {}
+}
+
 // A message of the pipe `fd`: its length in 8 bytes, then its bytes. None
-// at the end of the pipe.
+// at the end message and at the end of the pipe.
 function __pool_read(r: Reader): Option[u8[]] {
   let Some(head) = __pool_read_n(r, 8) else {
     return None;
@@ -771,6 +787,9 @@ function __pool_read(r: Reader): Option[u8[]] {
   let n = 0i64;
   for k in 0..8 {
     n |= head[k] as i64 << (8 * k) as i64;
+  }
+  if n < 0i64 {
+    return None;
   }
   return __pool_read_n(r, n as i32);
 }
@@ -814,12 +833,16 @@ function __pool_read_n(r: Reader, n: i32): Option[u8[]] {
 }
 
 function __pool_write(w: Writer, bytes: u8[]): bool {
-  let n = bytes.len() as i64;
+  return __pool_head(w, bytes.len() as i64) && w.write_bytes(bytes).is_ok();
+}
+
+// The length `n` of a message, or -1 for the end message.
+function __pool_head(w: Writer, n: i64): bool {
   let head: u8[] = [];
   for k in 0..8 {
     head = head.append((n >> (8 * k) as i64 & 255i64) as u8);
   }
-  return w.write_bytes(head).is_ok() && w.write_bytes(bytes).is_ok();
+  return w.write_bytes(head).is_ok();
 }
 ```
 
@@ -982,7 +1005,7 @@ function __divide_from[T: Send](more: i32, s: Share, body: (Share) => T): T[] {
 }
 ```
 
-### `19 pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) => S): Service[S]`
+### `19 pub function service[S](send start: () => own S, send handle: (own S, u8[], Outbox) => own S): Service`
 
 A service is one worker process that keeps a state. `start` makes the state one time, in the worker. For each request the worker runs `handle` with the state, the request and an outbox, and keeps the state that `handle` returns. The handler owns the state, so it can change a large state with no copy. The state does not cross to the parent.
 
@@ -993,7 +1016,7 @@ A message from the parent is a request (the byte 1, then its bytes) or a cancel 
 When the worker ends before the end of a request, the parent reads the end of its pipe. The parent then waits for the process and keeps its status. Each later read gives `Gone` with that status.
 
 ```fern
-<<19 pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) => S): Service[S]>>=
+<<19 pub function service[S](send start: () => own S, send handle: (own S, u8[], Outbox) => own S): Service>>=
 /// One event of a service, as its parent reads it.
 pub enum Event {
   /// A part that the handler gave with `emit`.
@@ -1009,7 +1032,7 @@ pub enum Event {
 struct __Link { to: Writer, from: Reader }
 
 /// What the handler of a service uses to give parts to the parent.
-pub struct Outbox { link: Option[__Link], stop: Cell[bool], kept: Cell[u8[][]] }
+pub struct Outbox { link: Option[__Link], stop: Cell[bool], last: Cell[bool], kept: Cell[u8[][]] }
 
 /// Gives `part` to the parent. Returns false when the handler must stop:
 /// the parent asked for a cancel, or the parent is not there.
@@ -1043,35 +1066,43 @@ pub function (o: Outbox) cancelled(): bool {
   }
   // The parent sends no request while this one is at work. So the pipe has
   // a cancel, or it is at its end.
-  let _ = __pool_read(l.from);
+  // The end message is the last one that the worker reads.
+  o.last.set(__pool_read(l.from).is_none());
   o.stop.set(true);
   return true;
 }
 
 /// One worker that keeps a state and serves one request at a time. The
 /// worker ends at `close` or `stop`, or when the program ends.
-pub struct Service[S] { slot: Option[__Slot], busy: bool, gone: Option[i32], state: Option[S], handle: (own S, u8[], Outbox) => S, ready: Event[] }
+pub struct Service { slot: Option[__Slot], busy: bool, gone: Option[i32], inline: Option[__Inline], ready: Event[] }
 
-struct __ServiceBody[S] { start: () => S, handle: (own S, u8[], Outbox) => S }
+// The next request on an engine with no processes. The closure owns the
+// state, so the type of a service does not name it.
+struct __Inline { run: once (u8[], Outbox) => __Inline }
+
+struct __ServiceBody[S] { start: () => own S, handle: (own S, u8[], Outbox) => own S }
 
 /// Starts a worker that runs `start` one time and then `handle` for each
 /// request. On an engine with no processes, `start` runs before `service`
 /// returns, and a request runs `handle` before `request` returns.
-pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) => S): Service[S] {
-  let none: Option[S] = None;
+pub function service[S](send start: () => own S, send handle: (own S, u8[], Outbox) => own S): Service {
   let fns = __ServiceBody { start: start, handle: handle };
   if target_os() == "linux" || target_os() == "android" || target_os() == "darwin" {
-    let slot = __pool_spawn([], [], (from: Reader, to: Writer): () => __service_serve(from, to, fns.start, fns.handle));
+    let slot = __pool_spawn((from: Reader, to: Writer): () => __service_serve(from, to, fns.start, fns.handle));
     if slot.is_some() {
-      return Service { slot: slot, busy: false, gone: None, state: none, handle: fns.handle, ready: [] };
+      return Service { slot: slot, busy: false, gone: None, inline: None, ready: [] };
     }
   }
   let first = fns.start;
-  return Service { slot: None, busy: false, gone: None, state: Some(first()), handle: fns.handle, ready: [] };
+  return Service { slot: None, busy: false, gone: None, inline: Some(__inline_of(first(), fns.handle)), ready: [] };
 }
 
-// The loop of the worker of a service, until the end of the request pipe.
-function __service_serve[S](from: Reader, to: Writer, start: () => S, handle: (own S, u8[], Outbox) => S): () {
+function __inline_of[S](own state: S, handle: (own S, u8[], Outbox) => own S): __Inline {
+  return __Inline { run: once (input: u8[], box: Outbox): __Inline => __inline_of(handle(state, input, box), handle) };
+}
+
+// The loop of the worker of a service, until the end message.
+function __service_serve[S](from: Reader, to: Writer, start: () => own S, handle: (own S, u8[], Outbox) => own S): () {
   let state = start();
   let end: u8[] = [0 as u8];
   while true {
@@ -1083,31 +1114,41 @@ function __service_serve[S](from: Reader, to: Writer, start: () => S, handle: (o
       continue;
     }
     let none: u8[][] = [];
-    let box = Outbox { link: Some(__Link { to: to, from: from }), stop: cell_new(false), kept: cell_new(none) };
+    let box = Outbox { link: Some(__Link { to: to, from: from }), stop: cell_new(false), last: cell_new(false), kept: cell_new(none) };
     state = handle(state, message.drop(1), box);
-    if !__pool_write(to, end) {
+    if !__pool_write(to, end) || box.last.get() {
       return;
     }
   }
 }
 
 /// True from a request to the read of its `End`.
-pub function (s: Service[S]) busy(): bool {
+pub function (s: Service) busy(): bool {
   return s.busy;
 }
 
 /// The number of the process of the worker. None on an engine with no
 /// processes, and after the worker ended.
-pub function (s: Service[S]) pid(): Option[i32] {
+pub function (s: Service) pid(): Option[i32] {
   return match s.slot {
     Some(slot) => Some(slot.pid),
     None => None,
   };
 }
 
+/// The descriptor that becomes readable when the service has an event, for
+/// a wait on many services. It is -1 on an engine with no processes, and
+/// after the worker ended.
+pub function (s: Service) event_fd(): i32 {
+  return match s.slot {
+    Some(slot) => slot.from.fd,
+    None => -1,
+  };
+}
+
 /// Gives `input` to the worker as a request. The service must not be busy.
 /// When the worker is gone, the next event is `Gone`.
-pub function (own s: Service[S]) request(input: u8[]): Service[S] {
+pub function (own s: Service) request(input: u8[]): Service {
   if s.busy {
     eprint("worker: a request to a service that is busy");
     exit(134);
@@ -1127,41 +1168,39 @@ pub function (own s: Service[S]) request(input: u8[]): Service[S] {
 
 // A request on an engine with no processes: the handler runs here, and
 // its parts wait in `ready`.
-function __service_inline[S](own s: Service[S], input: u8[]): Service[S] {
-  let handle = s.handle;
+function __service_inline(own s: Service, input: u8[]): Service {
   let gone = s.gone;
   let ready = s.ready;
-  let Some(state) = s.state else {
-    return Service { slot: None, busy: false, gone: gone, state: None, handle: handle, ready: ready };
+  let Some(inline) = s.inline else {
+    return Service { slot: None, busy: false, gone: gone, inline: None, ready: ready };
   };
   let none: u8[][] = [];
-  let box = Outbox { link: None, stop: cell_new(false), kept: cell_new(none) };
-  let after = handle(state, input, box);
+  let box = Outbox { link: None, stop: cell_new(false), last: cell_new(false), kept: cell_new(none) };
+  let run = inline.run;
+  let after = run(input, box);
   for part in box.kept.get() {
     ready = ready.append(Part(part));
   }
-  return Service { slot: None, busy: true, gone: gone, state: Some(after), handle: handle, ready: ready.append(End) };
+  return Service { slot: None, busy: true, gone: gone, inline: Some(after), ready: ready.append(End) };
 }
 
 // The service after its worker ended: no pipes, and the status of the
 // process.
-function __service_reaped[S](own s: Service[S]): Service[S] {
-  let state = s.state;
-  let handle = s.handle;
+function __service_reaped(own s: Service): Service {
   let ready = s.ready;
   // The last use of `s`, so the pipes of the slot are owned here.
   let Some(slot) = s.slot else {
-    return Service { slot: None, busy: false, gone: Some(-1), state: state, handle: handle, ready: ready };
+    return Service { slot: None, busy: false, gone: Some(-1), inline: None, ready: ready };
   };
   let _ = slot.to.close();
   let _ = slot.from.close();
-  return Service { slot: None, busy: false, gone: Some(__wait_worker(slot.pid)), state: state, handle: handle, ready: ready };
+  return Service { slot: None, busy: false, gone: Some(__wait_worker(slot.pid)), inline: None, ready: ready };
 }
 
 /// Asks the handler to stop the request. The handler sees it at its next
 /// `emit` or `cancelled`. The parent still reads the events of the request
 /// to its `End`. A cancel of a service that is not busy does nothing.
-pub function (own s: Service[S]) cancel(): Service[S] {
+pub function (own s: Service) cancel(): Service {
   if !s.busy {
     return s;
   }
@@ -1177,19 +1216,20 @@ pub function (own s: Service[S]) cancel(): Service[S] {
 
 /// The next event of the service. The call does not wait: with no event to
 /// read, it returns `Nothing`.
-pub function (own s: Service[S]) poll(): (Service[S], Event) {
+pub function (own s: Service) poll(): (Service, Event) {
   return __service_event(s, 0);
 }
 
 /// The next event of the service. The call waits for it. A service that is
-/// not busy has no event to wait for, and the call returns `Nothing`.
-pub function (own s: Service[S]) wait(): (Service[S], Event) {
+/// not busy has no event to wait for, and the call returns `Nothing`, or
+/// `Gone` when its worker ended.
+pub function (own s: Service) wait(): (Service, Event) {
   return __service_event(s, -1);
 }
 
 /// The next event of the service. The call waits `ms` milliseconds for it
 /// at most, and then returns `Nothing`. A signal can end the wait early.
-pub function (own s: Service[S]) wait_for(ms: i32): (Service[S], Event) {
+pub function (own s: Service) wait_for(ms: i32): (Service, Event) {
   return __service_event(s, ms.max(0));
 }
 
@@ -1203,7 +1243,7 @@ function __service_readable(fd: i32, timeout: i32): bool {
   return hit >= 0;
 }
 
-function __service_event[S](own s: Service[S], timeout: i32): (Service[S], Event) {
+function __service_event(own s: Service, timeout: i32): (Service, Event) {
   match s.gone {
     Some(status) => {
       return (s, Gone(status));
@@ -1211,6 +1251,13 @@ function __service_event[S](own s: Service[S], timeout: i32): (Service[S], Event
     None => {}
   }
   if !s.busy {
+    // The pipe of an idle worker is readable only when the worker ended.
+    if let Some(slot) = s.slot {
+      if __service_readable(slot.from.fd, 0) {
+        let after = __service_reaped(s);
+        return (after, Gone(after.gone.unwrap_or(-1)));
+      }
+    }
     return (s, Nothing);
   }
   let Some(slot) = s.slot else {
@@ -1232,22 +1279,25 @@ function __service_event[S](own s: Service[S], timeout: i32): (Service[S], Event
 
 /// Ends the worker after the request that it has, and waits for it.
 /// Returns the status of its process, or 0 on an engine with no processes.
-pub function (own s: Service[S]) close(): i32 {
+pub function (own s: Service) close(): i32 {
   return __service_end(s, false);
 }
 
 /// Stops the worker at once, and waits for it. Use it for a worker that
 /// does not answer. Returns the status of its process.
-pub function (own s: Service[S]) stop(): i32 {
+pub function (own s: Service) stop(): i32 {
   return __service_end(s, true);
 }
 
-function __service_end[S](own s: Service[S], kill: bool): i32 {
+function __service_end(own s: Service, kill: bool): i32 {
   let Some(slot) = s.slot else {
     return s.gone.unwrap_or(0);
   };
   if kill {
     let _ = signal_send(slot.pid, 9);
+  } else {
+    let _ = __pool_head(slot.to, -1i64);
+    __pool_drain(slot.from);
   }
   let _ = slot.to.close();
   let _ = slot.from.close();

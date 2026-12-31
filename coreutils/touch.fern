@@ -145,7 +145,7 @@ function touch_one(file: string, t: Times, change: i32, no_create: bool, no_dere
     match open_writer_with(file, 3) {
       Ok(w) => {
         let ok = touch_handle(w, file, t, flags, false);
-        w.close();
+        let _ = w.close();
         return ok;
       },
       Err(e) => {

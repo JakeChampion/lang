@@ -113,6 +113,22 @@ function copy_view_prefix(): i32 { return copy_view(1); }
 function copy_empty(): i32 { return copy_view(0); }
 function copy_past_view(): i32 { return copy_view(3); }
 
+function copy_to(dst: [u8], n: i32): i32 {
+  unsafe {
+    let p = __alloc(4);
+    __memcpy(__bytes_data(dst), p, n);
+    __free(p, 4);
+  }
+  return 0;
+}
+
+function copy_past_destination(): i32 {
+  let bytes: u8[] = [3u8, 7u8, 12u8];
+  return copy_to(bytes[1:], 3);
+}
+
+function copy_to_string(): i32 { return copy_to("abcd".as_bytes()[1:], 2); }
+
 function null_free(): i32 {
   unsafe {
     __free(0 as usize, 8);
@@ -278,6 +294,8 @@ func TestRawMemoryRefusesABrokenObligation(t *testing.T) {
 		{"read_struct_address", "not in a block from __alloc"},
 		{"overlapping_copy", "overlap"},
 		{"copy_past_view", "source view bounds"},
+		{"copy_past_destination", "destination view bounds"},
+		{"copy_to_string", "has the bytes of a string"},
 		{"wait_for_interrupt", "__wfi: needs a kernel target"},
 		{"call_firmware", "__smc: needs a kernel target"},
 		{"read_port", "__port_in8: needs a kernel target"},

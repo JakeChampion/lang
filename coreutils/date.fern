@@ -226,8 +226,8 @@ function trace_bytes(r: datetime.ByteResult): () {
     return;
   }
   let w = stderr();
-  w.write(r.result.dbg);
-  w.write_bytes(r.tail);
+  let _ = w.write(r.result.dbg);
+  let _ = w.write_bytes(r.tail);
 }
 
 function parse_bytes(s: Show, text: [u8], hint: i64): datetime.ByteResult {

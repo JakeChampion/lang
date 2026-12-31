@@ -1,3 +1,4 @@
+import "std/option";
 import "./deferlower";
 import "./ast";
 import "./literals";
@@ -69,12 +70,12 @@ pub struct VFloat32 { v: f64 }
 // shares its box: a builtin that fills an array the caller owns, or sets its
 // length, writes there. Empty until that first write, and from then on
 // [length, each slot of the capacity] and read in place of `items`. A view
-// keeps its own length and reads its parent's store from `offset`. A packed
+// holds the storage of its array, and reads `count` elements from `offset`. A packed
 // array holds its elements in `bytes`, one byte each, and `items` is empty.
-// A packed view of a string holds the string in `text`, and `bytes` is empty.
+// A view of a string holds the string in `text`, and `bytes` is empty.
 // `spare` is the store of an earlier state of the array, or empty. Its slots
 // after the length are the reserved slots of an array with an empty store.
-pub struct VArr { items: Value[], bytes: u8[], text: string, packed: bool, elem: string, elem_scalar: ast.Scalar, view: bool, store: interpheap.Root, offset: i32, spare: i64[] }
+pub struct VArr { items: Value[], bytes: u8[], text: string, packed: bool, elem: string, elem_scalar: ast.Scalar, view: bool, store: interpheap.Root, offset: i32, count: i32, spare: i64[] }
 
 // A tuple, a map or a record that the program builds has a key that no other
 // value has. A shared value is then stored and copied one time. The key is
@@ -733,43 +734,47 @@ function v_arr(heap: interpheap.Heap, elements: Value[]): Value {
 
 function v_arr_of(heap: interpheap.Heap, elements: Value[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
+  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, count: 0, spare: [] });
 }
 
 function v_bytes_of(heap: interpheap.Heap, b: u8[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
+  return VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, count: 0, spare: [] });
 }
 
 function v_view_of(heap: interpheap.Heap, elements: Value[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
+  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, count: elements.len(), spare: [] });
 }
 
 // The bytes of `s` as a view. The view shares the string.
 function v_text_view(heap: interpheap.Heap, s: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: [], bytes: [], text: s, packed: true, elem: "u8", elem_scalar: ast.scalar_of("u8"), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
+  return VArr(VArr { items: [], bytes: [], text: s, packed: true, elem: "u8", elem_scalar: ast.scalar_of("u8"), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, count: s.len(), spare: [] });
 }
 
-function packed_len(a: VArr): i32 {
+// The number of elements in the storage of `a`, apart from its store.
+function backing_len(a: VArr): i32 {
+  if !a.packed {
+    return a.items.len();
+  }
   return if a.text.len() > 0 { a.text.len() } else { a.bytes.len() };
 }
 
+// The byte at index `i` of the storage of the packed array `a`.
 function packed_at(a: VArr, i: i32): u8 {
   return if a.text.len() > 0 { a.text[i] } else { a.bytes[i] };
 }
 
-// The bytes of the packed array `a`. A view of a string gives a copy.
+// The bytes of the packed array `a`. A string or a part of an array gives a copy.
 function packed_bytes(a: VArr): u8[] {
-  return if a.text.len() > 0 { a.text.bytes() } else { a.bytes };
-}
-
-// `n` bytes of the packed array `a` from index `from`.
-function packed_slice(a: VArr, from: i32, n: i32): u8[] {
+  if a.text.len() == 0 && (!a.view || a.count == a.bytes.len()) {
+    return a.bytes;
+  }
+  let n = if a.view { a.count } else { backing_len(a) };
   let out = __alloc_u8(n);
   for i in 0..n {
-    out = out.with(i, packed_at(a, from + i));
+    out = out.with(i, packed_at(a, a.offset + i));
   }
   return out;
 }
@@ -780,13 +785,10 @@ function arr_len(a: VArr): i32 {
 
 // arr_len for the words `st` of the store of `a`.
 function arr_len_in(a: VArr, st: i64[]): i32 {
-  if st.len() == 0 || a.view {
-    if a.packed {
-      return packed_len(a);
-    }
-    return a.items.len();
+  if a.view {
+    return a.count;
   }
-  return st[0] as i32;
+  return if st.len() == 0 { backing_len(a) } else { st[0] as i32 };
 }
 
 function arr_at(a: VArr, i: i32): Value {
@@ -801,9 +803,9 @@ function arr_raw_at(a: VArr, i: i32): Value {
 function arr_raw_at_in(a: VArr, st: i64[], i: i32): Value {
   if st.len() == 0 {
     if a.packed {
-      return v_int(packed_at(a, i) as i32);
+      return v_int(packed_at(a, a.offset + i) as i32);
     }
-    return a.items[i];
+    return a.items[a.offset + i];
   }
   return v_int(st[1 + a.offset + i] as i32);
 }
@@ -811,7 +813,7 @@ function arr_raw_at_in(a: VArr, st: i64[], i: i32): Value {
 // The elements of an array the caller hands over, moved out when nothing
 // else holds them.
 function arr_take_els(own a: VArr): Value[] {
-  if a.packed || interpheap.words(a.store).len() > 0 {
+  if a.view || a.packed || interpheap.words(a.store).len() > 0 {
     return arr_els(a);
   }
   return a.items;
@@ -819,25 +821,24 @@ function arr_take_els(own a: VArr): Value[] {
 
 function arr_els(a: VArr): Value[] {
   let st = interpheap.words(a.store);
-  if st.len() == 0 {
+  if st.len() == 0 && !a.view {
     return arr_items(a);
   }
   let out: Value[] = [];
-  let n = arr_len(a);
-  for i in 0..n {
-    out = out.append(v_int(st[1 + a.offset + i] as i32));
+  for i in 0..arr_len_in(a, st) {
+    out = out.append(arr_raw_at_in(a, st, i));
   }
   return out;
 }
 
-// The elements an array holds apart from its store.
+// The elements in the storage of `a`, apart from its store.
 function arr_items(a: VArr): Value[] {
   if !a.packed {
     return a.items;
   }
   let out: Value[] = [];
-  for b in packed_bytes(a) {
-    out = out.append(v_int(b as i32));
+  for i in 0..backing_len(a) {
+    out = out.append(v_int(packed_at(a, i) as i32));
   }
   return out;
 }
@@ -859,18 +860,7 @@ function arr_retyped(a: VArr, elem: string, view: bool): Value {
 
 // A view of a[from:to], reading what a builtin later writes into `a`.
 function arr_view(a: VArr, from: i32, to: i32): Value {
-  if a.packed && interpheap.words(a.store).len() == 0 {
-    return VArr(VArr { ...a, bytes: packed_slice(a, from, to - from), text: "", view: true, offset: a.offset + from, spare: [] });
-  }
-  let els = arr_els(a);
-  let items = els;
-  if from != 0 || to != els.len() {
-    items = [];
-    for i in from..to {
-      items = items.append(els[i]);
-    }
-  }
-  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: a.elem, elem_scalar: a.elem_scalar, view: true, store: a.store, offset: a.offset + from, spare: [] });
+  return VArr(VArr { ...a, view: true, offset: a.offset + from, count: to - from });
 }
 
 // Every slot of the array's capacity, as the integers a builtin writes.
@@ -884,8 +874,8 @@ function arr_slots(a: VArr): i64[] {
     return out;
   }
   if a.packed {
-    for b in packed_bytes(a) {
-      out = out.append(b as i64);
+    for i in 0..backing_len(a) {
+      out = out.append(packed_at(a, i) as i64);
     }
   } else {
     for e in a.items {
@@ -899,8 +889,11 @@ function arr_slots(a: VArr): i64[] {
 }
 
 // The slots that a change of `a` keeps: its store, or the store of an
-// earlier state. Empty for an array with no reserved slots.
+// earlier state. Empty for a view, or an array with no reserved slots.
 function arr_reserve(a: VArr): i64[] {
+  if a.view {
+    return [];
+  }
   let st = interpheap.words(a.store);
   return if st.len() > 0 { st } else { a.spare };
 }
@@ -913,16 +906,15 @@ function arr_store_set(a: VArr, n: i32, slots: i64[]): () {
   interpheap.replace(a.store, "", st, []);
 }
 
-// Writes xs over the array's first elements, for every holder of it.
+// Writes xs over the first elements of an array or a view, for every holder
+// of the array. An array takes them in its reserved slots too.
 function arr_fill(v: Value, xs: i64[]): () {
   if let VArr(a) = v {
-    let slots = arr_slots(a);
-    let i = 0;
-    while i < xs.len() && i < slots.len() {
-      slots = slots.with(i, xs[i]);
-      i += 1;
+    if interpheap.words(a.store).len() == 0 {
+      arr_store_set(a, backing_len(a), arr_slots(a));
     }
-    arr_store_set(a, arr_len(a), slots);
+    let room = if a.view { a.count } else { interpheap.words(a.store).len() - 1 };
+    interpheap.put_words(a.store, 1 + a.offset, xs, room);
   }
 }
 
@@ -1370,7 +1362,7 @@ function is_table_literal(e: ast.Expr): bool {
   }
   if let ast.ExprUnary(u) = e {
     if let ast.ExprNumber(_) = u.operand {
-      return u.op == "-";
+      return u.op == ast.NegOp;
     }
     return false;
   }
@@ -2650,16 +2642,13 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
     VArr(a) => {
       if a.spare.len() > 0 && interpheap.words(a.store).len() == 0 {
         // The text has no reserved slots, so the store gets them.
-        arr_store_set(a, arr_len(a), arr_slots(a));
+        arr_store_set(a, backing_len(a), arr_slots(a));
       }
       buf_push_byte(h, 97);
       cell_hex_text(h, edges.len() as i64);
       cell_hex_text(h, a.offset as i64);
-      let view = 0i64;
-      if a.view {
-        view = 1i64;
-      }
-      cell_hex_text(h, view);
+      cell_hex_text(h, if a.view { 1i64 } else { 0i64 });
+      cell_hex_text(h, a.count as i64);
       cell_name_text(h, a.elem);
       let store = a.store;
       edges = unsafe { share_unchecked(edges.append(store)) };
@@ -2848,9 +2837,10 @@ function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[],
     let edge = cell_hex_value(s, at) as i32;
     let offset = cell_hex_value(s, at) as i32;
     let view = cell_hex_value(s, at) != 0i64;
+    let count = cell_hex_value(s, at) as i32;
     let elem = cell_name_value(s, at);
     let items = cell_parts_value(s, at, edges, heap, seen);
-    return Got { value: VArr(VArr { items: items.values, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: view, store: edges[edge], offset: offset, spare: [] }), seen: items.seen };
+    return Got { value: VArr(VArr { items: items.values, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: view, store: edges[edge], offset: offset, count: count, spare: [] }), seen: items.seen };
   }
   if tag == 116 {
     let els = cell_parts_value(s, at, edges, heap, seen);
@@ -3591,11 +3581,11 @@ function lanes_map_bits(l: VLanes, flip: i64, clear: i64): Value {
   return VLanes(VLanes { width: l.width, kind: typeinfo.FloatLane, bits: bits });
 }
 
-function lane_arith(op: string, x: f64, y: f64): f64 {
+function lane_arith(op: ast.Operator, x: f64, y: f64): f64 {
   return match op {
-    "+" => x + y,
-    "-" => x - y,
-    "*" => x * y,
+    ast.AddOp => x + y,
+    ast.SubOp => x - y,
+    ast.MulOp => x * y,
     _ => x / y,
   };
 }
@@ -3938,20 +3928,19 @@ function call_integer_lane_builtin(name: string, args: Value[]): Value {
 }
 
 function lanes_binary(code: ast.Operator, a: VLanes, rv: Value): Value {
-  let op = ast.binary_text(code);
   if let VLanes(b) = rv {
-    if a.kind != typeinfo.FloatLane && (op == "+" || op == "-" || op == "*") {
-      return integer_lanes_map(a, b, op);
+    if a.kind != typeinfo.FloatLane && (code == ast.AddOp || code == ast.SubOp || code == ast.MulOp) {
+      return integer_lanes_map(a, b, ast.binary_text(code));
     }
-    if util.has_str(["+", "-", "*", "/"], op) {
+    if ast.is_float_operator(code) {
       let bits: i64[] = [];
       for i in 0..a.bits.len() {
-        bits = bits.append(lane_bits(a.width, lane_arith(op, lane_at(a, i), lane_at(b, i))));
+        bits = bits.append(lane_bits(a.width, lane_arith(code, lane_at(a, i), lane_at(b, i))));
       }
       return VLanes(VLanes { width: a.width, kind: typeinfo.FloatLane, bits: bits });
     }
   }
-  return v_err("operator `" + op + "` on lane values");
+  return v_err("operator `" + ast.binary_text(code) + "` on lane values");
 }
 
 function lane_value(l: VLanes, i: i32): Value {
@@ -5701,9 +5690,9 @@ function checked_operand_type(b: ast.ExprBinary, lv: Value): string {
   return if right.len() > 0 { right } else { value_type_name(lv) };
 }
 
-function eval_checked(op: string, lv: Value, rv: Value, ty: string): Value {
+function eval_checked(op: ast.Operator, lv: Value, rv: Value, ty: string): Value {
   if !is_int_like(lv) || !is_int_like(rv) {
-    return v_err("checked operator `" + op + "` on a non-integer");
+    return v_err("checked operator `" + ast.binary_text(op) + "` on a non-integer");
   }
   let k = ast.scalar_of(ty);
   let signed = k == ast.I16Scalar || k == ast.I32Scalar || k == ast.I64Scalar;
@@ -5718,7 +5707,7 @@ function eval_checked(op: string, lv: Value, rv: Value, ty: string): Value {
   let a = vint_as_i64(coerce_scalar(lv, k, ty));
   let b = vint_as_i64(coerce_scalar(rv, k, ty));
   let none_args: Value[] = [];
-  if op == "<<?" || op == ">>?" {
+  if op == ast.CheckedShlOp || op == ast.CheckedShrOp {
     if b < 0 || b >= width {
       return v_variant("None", none_args);
     }
@@ -5735,7 +5724,7 @@ function eval_checked(op: string, lv: Value, rv: Value, ty: string): Value {
   return v_variant("None", none_args);
 }
 
-function checked_narrow(op: string, a: i64, b: i64, signed: bool, width: i64): Option[i64] {
+function checked_narrow(op: ast.Operator, a: i64, b: i64, signed: bool, width: i64): Option[i64] {
   let minv: i64 = 0;
   let maxv: i64 = (1 as i64 << width) - 1;
   if signed {
@@ -5743,17 +5732,17 @@ function checked_narrow(op: string, a: i64, b: i64, signed: bool, width: i64): O
     maxv = (1 as i64 << width - 1) - 1;
   }
   let exact: i64 = 0;
-  if op == "+?" {
+  if op == ast.CheckedAddOp {
     exact = a + b;
-  } else if op == "-?" {
+  } else if op == ast.CheckedSubOp {
     exact = a - b;
-  } else if op == "*?" {
+  } else if op == ast.CheckedMulOp {
     exact = a * b;
-  } else if op == "/?" || op == "%?" {
+  } else if op == ast.CheckedDivOp || op == ast.CheckedRemOp {
     if b == 0 {
       return None;
     }
-    if op == "/?" {
+    if op == ast.CheckedDivOp {
       exact = a / b;
     } else {
       exact = a % b;
@@ -5761,7 +5750,7 @@ function checked_narrow(op: string, a: i64, b: i64, signed: bool, width: i64): O
     if signed && a == minv && b == -1 {
       return None;
     }
-  } else if op == "<<?" {
+  } else if op == ast.CheckedShlOp {
     exact = a << b;
   } else {
     exact = a >> b;
@@ -5772,23 +5761,23 @@ function checked_narrow(op: string, a: i64, b: i64, signed: bool, width: i64): O
   return Some(exact);
 }
 
-function checked_64(op: string, a: i64, b: i64, signed: bool): Option[i64] {
+function checked_64(op: ast.Operator, a: i64, b: i64, signed: bool): Option[i64] {
   let minv: i64 = -9223372036854775807 - 1;
-  if op == "+?" {
+  if op == ast.CheckedAddOp {
     let r = a + b;
     if signed && ((a ^ r) & (b ^ r)) < 0 || !signed && r as u64 < a as u64 {
       return None;
     }
     return Some(r);
   }
-  if op == "-?" {
+  if op == ast.CheckedSubOp {
     let r = a - b;
     if signed && ((a ^ b) & (a ^ r)) < 0 || !signed && a as u64 < b as u64 {
       return None;
     }
     return Some(r);
   }
-  if op == "*?" {
+  if op == ast.CheckedMulOp {
     let r = a * b;
     if a == 0 {
       return Some(r);
@@ -5801,22 +5790,22 @@ function checked_64(op: string, a: i64, b: i64, signed: bool): Option[i64] {
     }
     return Some(r);
   }
-  if op == "/?" || op == "%?" {
+  if op == ast.CheckedDivOp || op == ast.CheckedRemOp {
     if b == 0 || signed && a == minv && b == -1 {
       return None;
     }
     if !signed {
-      if op == "/?" {
+      if op == ast.CheckedDivOp {
         return Some((a as u64 / (b as u64)) as i64);
       }
       return Some((a as u64 % (b as u64)) as i64);
     }
-    if op == "/?" {
+    if op == ast.CheckedDivOp {
       return Some(a / b);
     }
     return Some(a % b);
   }
-  if op == "<<?" {
+  if op == ast.CheckedShlOp {
     let r = a << b;
     if signed && r >> b != a || !signed && (r as u64 >> b as u64) as i64 != a {
       return None;
@@ -6655,23 +6644,23 @@ function eval_unary_as_checked(target: string, ov: Value): Value {
   return v_variant("None", none);
 }
 
-function eval_unary(op: string, target: string, ov: Value): Value {
-  if op == ast.CAST {
+function eval_unary(op: ast.UnaryOperator, target: string, ov: Value): Value {
+  if op == ast.CastOp {
     return eval_cast(target, ov);
   }
-  if op == ast.CHECKED_CAST {
+  if op == ast.CheckedCastOp {
     return eval_checked_cast(target, ov);
   }
-  if op == "-" {
+  if op == ast.NegOp {
     return eval_unary_neg(ov);
   }
-  if op == "!" {
+  if op == ast.NotOp {
     return eval_unary_not(ov);
   }
-  if op == "~" {
+  if op == ast.ComplementOp {
     return bitwise_not(ov);
   }
-  return v_err("unknown unary op: " + op);
+  return v_err("unknown unary op: " + ast.unary_text(op));
 }
 
 // A cast to a type that is not a scalar here gives the value unchanged.
@@ -6965,13 +6954,13 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
   if is_err(lv) {
     return with_env(lv, env);
   }
-  if b.operator == ast.AndOp || b.operator == ast.OrOp {
+  if b.op == ast.AndOp || b.op == ast.OrOp {
     match lv {
       VBool(lb) => {
-        if b.operator == ast.AndOp && !lb.v {
+        if b.op == ast.AndOp && !lb.v {
           return with_env(v_bool(false), env);
         }
-        if b.operator == ast.OrOp && lb.v {
+        if b.op == ast.OrOp && lb.v {
           return with_env(v_bool(true), env);
         }
       },
@@ -6985,9 +6974,9 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
     return with_env(rv, env);
   }
   let (bty, scalar) = binary_scalar(b.ty, b.scalar, env);
-  let group = ast.group_of(b.operator);
+  let group = ast.group_of(b.op);
   if both_i32(lv, rv) && group != ast.CheckedGroup {
-    return with_env(eval_typed_binary(b.operator, lv, rv, bty, scalar), env);
+    return with_env(eval_typed_binary(b.op, lv, rv, bty, scalar), env);
   }
   if float_width(rv).len() > 0 && (ast.is_unsettled_int_literal(b.left) || ast.float_literal_tree(b.left)) {
     let lv_r = eval_expr(float_operand(b.left, b.right, rv), env);
@@ -7004,7 +6993,7 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
   if group == ast.EqualGroup && (has_eq_method(lv, env.funcs, env.owners) || holds_elements(lv)) {
     let e = elements_equal(lv, rv, env);
     if let VBool(eb) = e {
-      if b.operator == ast.NeOp {
+      if b.op == ast.NeOp {
         return with_env(v_bool(!eb.v), env);
       }
     }
@@ -7015,9 +7004,9 @@ function eval_binary_expr(b: ast.ExprBinary, own env: Env): ExprResult {
     if is_err(c) {
       return with_env(c, env);
     }
-    return with_env(eval_binary(b.operator, c, v_int(0)), env);
+    return with_env(eval_binary(b.op, c, v_int(0)), env);
   }
-  return with_env(eval_typed_binary(b.operator, lv, rv, bty, scalar), env);
+  return with_env(eval_typed_binary(b.op, lv, rv, bty, scalar), env);
 }
 
 // The type of an operator result and its scalar. An associated type of a
@@ -7086,33 +7075,11 @@ function float_operand(e: ast.Expr, other: ast.Expr, value: Value): ast.Expr {
   return literals.settle_int_tree(e, width);
 }
 
-function struct_op_method(op: string, lv: Value): string {
-  match lv {
-    VStruct(_) => {
-      return match op {
-        "+" => "add",
-        "-" => "sub",
-        "*" => "mul",
-        "/" => "div",
-        "%" => "rem",
-        _ => bit_op_method(op),
-      };
-    },
-    _ => {
-      return "";
-    }
+function struct_op_method(op: ast.Operator, lv: Value): string {
+  if let VStruct(_) = lv {
+    return ast.operator_method(op);
   }
-}
-
-function bit_op_method(op: string): string {
-  return match op {
-    "&" => "bitand",
-    "|" => "bitor",
-    "^" => "bitxor",
-    "<<" => "shl",
-    ">>" => "shr",
-    _ => "",
-  };
+  return "";
 }
 
 // The value of an expression and the environment that evaluated it.
@@ -7191,12 +7158,12 @@ function eval_unary_expr(u: ast.ExprUnary, own env: Env): ExprResult {
   if is_err(ov) {
     return with_env(ov, env);
   }
-  if u.op == "-" {
+  if u.op == ast.NegOp {
     if let VStruct(_) = ov {
       return with_env(call_method(env.heap, ov, "neg", [], env.funcs, env.owners, env.type_decls), env);
     }
   }
-  if u.op == "try_" {
+  if u.op == ast.TryOp {
     return with_env(converted_residual(eval_unary_try(ov, env.owners), env), env);
   }
   // Negate the wide magnitude before conversion to the checked result width.
@@ -7420,13 +7387,11 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
       }
     }
   }
-  if name == "__memcpy" && !is_method && !is_closure && c.args.len() == 3 {
-    if let ast.ExprCall(src) = c.args[1] {
-      if let ast.ExprIdent(id) = src.callee {
-        if id.name == "__bytes_data" && src.args.len() == 1 && is_err(env.lookup(id.name)) && !user_func_exists(id.name, env.funcs) && !user_func_exists(name, env.funcs) {
-          return eval_memcpy_from_view(c, src.args[0], env);
-        }
-      }
+  if name == "__memcpy" && !is_method && !is_closure && c.args.len() == 3 && !user_func_exists(name, env.funcs) {
+    let to = bytes_data_arg(c.args[0], env);
+    let from = bytes_data_arg(c.args[1], env);
+    if to.is_some() || from.is_some() {
+      return eval_memcpy_views(c, to, from, env);
     }
   }
   let targs = bound_type_args(c.type_args, env);
@@ -9117,14 +9082,14 @@ function reserve_for(spare: i64[], v: Value): i64[] {
 function arr_reserved(heap: interpheap.Heap, reserve: i64[], items: Value[], elem: string): Value {
   let none: i64[] = [];
   let spare: i64[] = if reserve.len() - 1 <= items.len() { [] } else { reserve };
-  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, spare: spare });
+  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, count: 0, spare: spare });
 }
 
 // The same, for an array of bytes.
 function bytes_reserved(heap: interpheap.Heap, reserve: i64[], b: u8[], elem: string): Value {
   let none: i64[] = [];
   let spare: i64[] = if reserve.len() - 1 <= b.len() { [] } else { reserve };
-  return VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, spare: spare });
+  return VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_scalar: ast.scalar_of(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, count: 0, spare: spare });
 }
 
 // The array methods that array_method always takes. The receiver goes to it
@@ -11374,20 +11339,32 @@ function raw_mmio(name: string, w: i64[]): Value {
   return v_void();
 }
 
-// A byte view can have boxed elements in the interpreter. Copy the bytes
-// of that value while the enclosing call holds it.
-function eval_memcpy_from_view(c: ast.ExprCall, src: ast.Expr, own env: Env): ExprResult {
-  let to_r = eval_expr(c.args[0], env);
-  env = to_r.env;
-  let to = to_r.value;
-  if is_err(to) {
-    return with_env(to, env);
+// The view of `__bytes_data(view)`, when `e` is a call of the builtin.
+function bytes_data_arg(e: ast.Expr, env: Env): Option[ast.Expr] {
+  if let ast.ExprCall(call) = e {
+    if let ast.ExprIdent(id) = call.callee {
+      if id.name == "__bytes_data" && call.args.len() == 1 && is_err(env.lookup(id.name)) && !user_func_exists(id.name, env.funcs) {
+        return Some(call.args[0]);
+      }
+    }
   }
-  let source_r = eval_expr(src, env);
-  env = source_r.env;
-  let source = source_r.value;
-  if is_err(source) {
-    return with_env(source, env);
+  return None;
+}
+
+// `__memcpy` when `to`, `from` or both are the bytes of a view. A view has no
+// address in the interpreter, so the copy goes through its elements.
+function eval_memcpy_views(c: ast.ExprCall, to: Option[ast.Expr], from: Option[ast.Expr], own env: Env): ExprResult {
+  let dst_r = eval_expr(match to { Some(e) => e, None => c.args[0] }, env);
+  env = dst_r.env;
+  let dst = dst_r.value;
+  if is_err(dst) {
+    return with_env(dst, env);
+  }
+  let src_r = eval_expr(match from { Some(e) => e, None => c.args[1] }, env);
+  env = src_r.env;
+  let src = src_r.value;
+  if is_err(src) {
+    return with_env(src, env);
   }
   let count_r = eval_expr(c.args[2], env);
   env = count_r.env;
@@ -11396,24 +11373,70 @@ function eval_memcpy_from_view(c: ast.ExprCall, src: ast.Expr, own env: Env): Ex
     return with_env(count, env);
   }
   env.heap.call_at.set((c.line, c.col));
-  if !is_int_like(to) || !is_int_like(count) {
-    return with_env(v_err("__memcpy: destination and length must be integers"), env);
+  if !is_int_like(count) {
+    return with_env(v_err("__memcpy: length must be an integer"), env);
   }
-  let VArr(view) = source else {
-    return with_env(v_err("__memcpy: expected a byte view"), env);
-  };
   let n = vint_as_i64(count);
-  if n < 0i64 || n > arr_len(view) as i64 {
-    return with_env(v_err("__memcpy: length exceeds source view bounds"), env);
+  let xs = match memcpy_source(src, from.is_some(), n) {
+    Ok(got) => got,
+    Err(e) => {
+      return with_env(e, env);
+    },
+  };
+  return with_env(memcpy_write(dst, to.is_some(), xs), env);
+}
+
+// The `n` bytes at `src`, which is a view or an address.
+function memcpy_source(src: Value, view: bool, n: i64): Result[i64[], Value] {
+  let out: i64[] = [];
+  if view {
+    let VArr(a) = src else {
+      return Err(v_err("__memcpy: expected a byte view"));
+    };
+    if n < 0i64 || n > arr_len(a) as i64 {
+      return Err(v_err("__memcpy: length exceeds source view bounds"));
+    }
+    for i in 0..n as i32 {
+      out = out.append(vint_as_i64(arr_at(a, i)));
+    }
+    return Ok(out);
   }
-  let p = vint_as_i64(to) as usize;
+  if !is_int_like(src) || n < 0i64 {
+    return Err(v_err("__memcpy: the source must be an address, and the length must not be below zero"));
+  }
+  let p = vint_as_i64(src) as usize;
   for i in 0..n as i32 {
-    let b = vint_as_i64(arr_at(view, i)) as i32;
+    out = out.append(unsafe { __load_u8(p + i as usize) } as i64);
+  }
+  return Ok(out);
+}
+
+// Writes the bytes `xs` at `dst`, which is a view or an address. Every holder
+// of the array of the view reads them.
+function memcpy_write(dst: Value, view: bool, xs: i64[]): Value {
+  if view {
+    let VArr(a) = dst else {
+      return v_err("__memcpy: expected a byte view");
+    };
+    if xs.len() > arr_len(a) {
+      return v_err("__memcpy: length exceeds destination view bounds");
+    }
+    if a.text.len() > 0 {
+      return v_err("__memcpy: the destination view has the bytes of a string");
+    }
+    arr_fill(dst, xs);
+    return v_void();
+  }
+  if !is_int_like(dst) {
+    return v_err("__memcpy: the destination must be an address");
+  }
+  let p = vint_as_i64(dst) as usize;
+  for i in 0..xs.len() {
     unsafe {
-      __store_u8(p + i as usize, b);
+      __store_u8(p + i as usize, xs[i] as i32);
     }
   }
-  return with_env(v_void(), env);
+  return v_void();
 }
 
 function raw_mem_load(name: string, p: usize): Value {
@@ -12884,7 +12907,7 @@ function eval_match_stmt_mode(m: ast.StmtMatch, own env: Env, value_form: bool, 
           bodyEnv = cellify_env(bodyEnv, names);
         }
         if arm.has_guard {
-          let guard_stmt: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: arm.guard, line: arm.line, op: "" });
+          let guard_stmt: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: arm.guard, line: arm.line, op: ast.NoOp });
           bodyEnv = cellify_env(bodyEnv, stmt_capture_names(guard_stmt, assigned));
         }
       }

@@ -10,15 +10,15 @@ import (
 
 const openCreateModeSrc = `function main(): i32 {
     match (open_writer("w.out")) {
-        Ok(w) => { w.close(); },
+        Ok(w) => { let _ = w.close(); },
         Err(e) => { return 2; }
     }
     match (open_appender("a.out")) {
-        Ok(w) => { w.close(); },
+        Ok(w) => { let _ = w.close(); },
         Err(e) => { return 3; }
     }
     match (open_exclusive("x.out")) {
-        Ok(w) => { w.close(); },
+        Ok(w) => { let _ = w.close(); },
         Err(e) => { return 4; }
     }
     return 0;

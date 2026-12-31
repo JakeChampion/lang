@@ -1688,9 +1688,13 @@ function preprocessed(f: truetype.Font, cs: Chars, script: string, rtl: bool): C
 function mirrored(f: truetype.Font, cs: Chars): Chars {
   let out = cs;
   for i in 0..cs.cps.len() {
-    let m = unicode.bidi_mirror(cs.cps[i]);
-    if m >= 0 && m != cs.cps[i] as i32 && f.glyph(m) != 0 {
-      out = Chars { ...out, cps: out.cps.with(i, m as char), shown: out.shown.with(i, m) };
+    let c = cs.cps[i];
+    let m = match unicode.bidi_mirror(c) {
+      Some(m) => m,
+      None => c,
+    };
+    if m != c && f.glyph(m as i32) != 0 {
+      out = Chars { ...out, cps: out.cps.with(i, m), shown: out.shown.with(i, m as i32) };
     } else {
       out = Chars { ...out, masks: out.masks.with(i, out.masks[i] | RTLM) };
     }

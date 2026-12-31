@@ -300,7 +300,7 @@ pub function load_without(path: string, left_out: string[]): Result[safetensors.
     return Err(CannotOpen(path));
   };
   let out = tensors_from(r, left_out);
-  r.close();
+  let _ = r.close();
   return out;
 }
 ```
@@ -434,13 +434,13 @@ pub function load_blocks(path: string): Result[safetensors.Tensors, Error] {
     return Err(CannotOpen(path));
   };
   let found = blocks_header(first);
-  first.close();
+  let _ = first.close();
   let h = found?;
   let Ok(r) = open_reader(path) else {
     return Err(CannotOpen(path));
   };
   let out = blocks_from(r, h);
-  r.close();
+  let _ = r.close();
   return out;
 }
 ```
@@ -576,7 +576,7 @@ pub function open(dir: string): Result[Checkpoint, Error] {
   let blocks = dir + "/model.gguf";
   let all = match open_reader(blocks) {
     Ok(r) => {
-      r.close();
+      let _ = r.close();
       load_blocks(blocks)?
     },
     Err(_) => load_without(dir + "/model.safetensors", ["lm_head.weight"])?,
@@ -867,7 +867,7 @@ function viewer_of(words: tokenizer.Tokenizer, stops: i32[], model: Result[decod
 // `dir`: `model.safetensors`, or `eyes.gguf` and `model.gguf`.
 function weights_of(dir: string, sizes: Sizes, config: decoder.Config): Result[(Eyes, Result[decoder.Model, decoder.Error]), Error] {
   if let Ok(r) = open_reader(dir + "/eyes.gguf") {
-    r.close();
+    let _ = r.close();
     let eyes = seen(eyes_of(sizes, load_blocks(dir + "/eyes.gguf")?))?;
     return Ok((eyes, decoder.model(config, load_blocks(dir + "/model.gguf")?)));
   }

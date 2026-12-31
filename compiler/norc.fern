@@ -580,7 +580,7 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: Found): own Found {
       return check_expr(b.right, cx, out);
     },
     ast.ExprUnary(u) => {
-      if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) && !typeinfo.is_scalar_type_name(u.ty) {
+      if (u.op == ast.CastOp || u.op == ast.CheckedCastOp) && !typeinfo.is_scalar_type_name(u.ty) {
         out = bad(cx, "casts to " + util.demangle(u.ty) + ", which is not a scalar", u.line, u.col, out);
       }
       return check_expr(u.operand, cx, out);

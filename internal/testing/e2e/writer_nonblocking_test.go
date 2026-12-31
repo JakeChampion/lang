@@ -41,8 +41,8 @@ function main(): i32 {
                 return code;
             }
             match (q.w.set_nonblocking(false)) { Ok(_) => {}, Err(_) => { return 5; } }
-            q.r.close();
-            q.w.close();
+            let _ = q.r.close();
+            let _ = q.w.close();
         },
         Err(_) => { return 1; }
     }
@@ -57,7 +57,7 @@ const writerNonblockingWasmSource = `function main(): i32 {
     match (open_writer("out.txt")) {
         Ok(w) => {
             match (w.set_nonblocking(true)) { Ok(_) => { return 21; }, Err(_) => {} }
-            w.close();
+            let _ = w.close();
         },
         Err(_) => { return 22; }
     }

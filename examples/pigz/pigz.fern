@@ -695,12 +695,12 @@ function streamed(r: Run, src: Source, own rd: Reader, to_stdout: bool, outf: st
       let _ = rd.close();
       if done.is_ok() && r.o.sync {
         if let Err(e) = w.fsync() {
-          w.close();
+          let _ = w.close();
           let _ = remove_file(outf);
           return Err(gz.Fail { why: "sync error on " + outf + " (" + error_text(e) + ")", code: errno.of(e) });
         }
       }
-      w.close();
+      let _ = w.close();
       if done.is_err() {
         let _ = remove_file(outf);
       }
@@ -1186,7 +1186,7 @@ function decode_output(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
     if !failed && r0.o.sync {
       synced = w.fsync();
     }
-    w.close();
+    let _ = w.close();
     if failed {
       let _ = remove_file(outf);
     }

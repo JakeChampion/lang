@@ -36,11 +36,11 @@ A Japanese or a Chinese book can have vertical lines. `vertical_face(font, scrip
 
 A mark goes with the character before it. A vertical line has a center line in place of a baseline. The middle of each face is on it. Thus a line with one face has the same ascent and descent. In a `Glyphs`, `xs[k]` goes down from the start of the line, and `ys[k]` goes to the right from the center line. `sides[k]` tells which glyphs turn.
 
-`Options.direction` is the direction of the paragraph: `bidi.LTR`, `bidi.RTL`, or `bidi.AUTO` for the direction of its first strong letter. A `Line` has `rtl` when its paragraph goes from right to left. The program puts the right end of such a line at the right edge of the column.
+`Options.direction` is the direction of the paragraph: `bidi.Ltr`, `bidi.Rtl`, or `bidi.Auto` for the direction of its first strong letter. A `Line` has `rtl` when its paragraph goes from right to left. The program puts the right end of such a line at the right edge of the column.
 
 A program can call `lines` many times for one `Prepared`. When the size of all the text changes, the program does not have to shape the text again. A paragraph that is prepared with the size 1000 has widths in units of 1/1000 of an em. For a column of 600 pixels and a text of 20 pixels, the width of a line is 30000 of these units. For a text of 24 pixels it is 25000. The program multiplies each place by the size of the text in pixels and divides by 1000.
 
-With `justify`, each line but the last has the full width, and the spaces of a line become wider or narrower. Without it, the spaces keep their width, and the lines have different widths. In the two modes, the module looks at the full paragraph before it chooses a line. It prefers lines whose spaces change by the same small amount, and it prefers few hyphens.
+With `justify`, each line but the last has the full width, and the spaces of a line become wider or narrower. A line of Chinese or Japanese text gets space between its characters. Without it, the spaces keep their width, and the lines have different widths. In the two modes, the module looks at the full paragraph before it chooses a line. It prefers lines whose spaces change by the same small amount, and it prefers few hyphens.
 
 A line can end at a space, after a hyphen of the text, at a soft hyphen, and at each other place that `std/linebreak` gives. With `patterns`, a line can end in a word also, and such a line gets the hyphen of its face. A line that ends at a soft hyphen gets that hyphen also. The line feed and each other character that ends a line start a new line.
 
@@ -52,14 +52,14 @@ A line can end at a space, after a hyphen of the text, at a soft hyphen, and at 
 - The shaper of a face shapes in the direction of its script, and the level of a character gives the direction on the line. A program gives the text of each script a face of that script. The digits in an Arabic or Hebrew text stay in the face of that text.
 - A bracket at a level from right to left shows its mirror. For a face whose script has the other direction, the module changes the character to its mirror before the shaper gets it. The font must have the two brackets.
 - The width that `held` gives is the least width of its group. A group that is wider keeps its width. A character that ends a line does so in a group also.
-- A line feed starts a new paragraph for the direction. With `bidi.AUTO`, each such paragraph has the direction of its own first strong letter.
-- A text with no character from U+0590 has no level, unless the direction is `bidi.RTL`. The module then does no work for the direction.
+- A line feed starts a new paragraph for the direction. With `bidi.Auto`, each such paragraph has the direction of its own first strong letter.
+- A text with no character from U+0590 has no level, unless the direction is `bidi.Rtl`. The module then does no work for the direction.
 - The spaces of a justified line change in a line from right to left also. The module does not make an Arabic line wider with kashidas.
 - A line does not show the spaces at its end. It does not show the spaces at its start. But it shows the spaces at the start of the paragraph and those after a mandatory break. No line ends in such spaces.
 - A tab has no width when a line can end after it. A program that uses tab stops replaces each tab before it adds the text.
 - A word is a sequence of letters and combining marks. The patterns of `Options` break a word of each face.
 - A word does not break in a ligature. A face whose font has no hyphen has no break in a word: the hyphen is U+2010 or, without it, U+002D.
-- Between two ideographs a line can end, and no space is there to change. A justified line of ideographs can thus be shorter than its place.
+- In a justified line, space goes between two characters of Chinese or Japanese text where a line can end. Thus no space goes before a comma, and the characters do not come nearer to each other.
 - `lines` first uses the parameters of `Options.breaks`. When they give no set of lines, the module permits each line that is not too wide, with spaces of each width. A line is wider than its place only when a part of the text with no place to break is wider.
 - The ascent and the descent of a face are those of the `hhea` table of its font. In a face for vertical lines, each of the two is one half of their sum. A line with no glyph has those of the face of its text.
 - A box is the character U+FFFC of `Text.text`. A line can end before a box and after it. A box gives its ascent and its descent to its line only when they are larger than those of the faces of the line. Its glyph in `glyphs` is a negative number.
@@ -423,14 +423,14 @@ pub function (own t: Text) add_scripts(part: string, faces: Face[], face: i32): 
 // `active` is 256, which is more than a line of usual text needs and which
 // limits the time for a paragraph that is made to cost much.
 //
-// `direction` is the direction of the paragraph: `bidi.LTR`, `bidi.RTL`, or
-// `bidi.AUTO` for the direction of its first strong letter.
-pub struct Options { justify: bool, patterns: Option[hyphen.Patterns], hyphen_cost: i32, explicit_hyphen_cost: i32, breaks: paragraph.Options, direction: i32 }
+// `direction` is the direction of the paragraph: `bidi.Ltr`, `bidi.Rtl`, or
+// `bidi.Auto` for the direction of its first strong letter.
+pub struct Options { justify: bool, patterns: Option[hyphen.Patterns], hyphen_cost: i32, explicit_hyphen_cost: i32, breaks: paragraph.Options, direction: bidi.Direction }
 
 // Justified lines with no hyphenation, the costs of Plain TeX, and the
 // direction of the first strong letter.
 pub function options(): Options {
-  return Options { justify: true, patterns: None, hyphen_cost: 50, explicit_hyphen_cost: 50, breaks: paragraph.Options { ...paragraph.options(), active: 256 }, direction: bidi.AUTO };
+  return Options { justify: true, patterns: None, hyphen_cost: 50, explicit_hyphen_cost: 50, breaks: paragraph.Options { ...paragraph.options(), active: 256 }, direction: bidi.Auto };
 }
 ```
 
@@ -495,7 +495,7 @@ function with_paragraph(own l: Levels, r: bidi.Resolved, lv: i32[], a: i32, para
 
 // The code point after the paragraph of `std/bidi` that starts at the code
 // point `a`. A paragraph ends after a character of the class B.
-function paragraph_end(cls: i32[], a: i32): i32 {
+function paragraph_end(cls: bidi.Class[], a: i32): i32 {
   for b in a..cls.len() {
     if cls[b] == bidi.B {
       return b + 1;
@@ -515,9 +515,9 @@ function flat(lv: i32[]): bool {
 }
 
 // The levels of `text` in a paragraph of the direction `direction`.
-function levels_of(text: string, direction: i32): Levels {
+function levels_of(text: string, direction: bidi.Direction): Levels {
   let none = Levels { of: [], starts: [], paras: [] };
-  if direction != bidi.RTL && !may_turn(text.as_bytes()) {
+  if direction != bidi.Rtl && !may_turn(text.as_bytes()) {
     return none;
   }
   let r = bidi.resolve(text, direction);
@@ -849,11 +849,24 @@ A group that is not as wide as its `held` asks gets the free space around its ch
 
 ```fern
 <<the glyphs of a text>>=
+// The characters of Chinese and Japanese text, as pairs of a first and a
+// last code point. Hangul is not in the list: a line of Korean text has
+// spaces between its words.
+const IDEOGRAPHS: i32[] = [0x2E80, 0xA4CF, 0xE000, 0xFAFF, 0xFE30, 0xFE6F, 0xFF00, 0xFFEF, 0x1B000, 0x10FFFF];
+
+function is_ideograph(c: i32): bool {
+  let k = 0;
+  while k + 2 < IDEOGRAPHS.len() && c > IDEOGRAPHS[k + 1] {
+    k += 2;
+  }
+  return c >= IDEOGRAPHS[k];
+}
+
 // Can space go between the glyphs `j` and `j + 1` of `s`, which are of the
 // text `b`? It can between two characters of Chinese or Japanese text.
 function is_open(s: Shaped, b: [u8], j: i32): bool {
   let (i, k) = (s.at[j], s.at[j + 1]);
-  return i != k && s.pen[j + 2] > s.pen[j + 1] && char_at(b, i) >> 3 >= 0x2e80 && char_at(b, k) >> 3 >= 0x2e80;
+  return i != k && s.pen[j + 2] > s.pen[j + 1] && is_ideograph(char_at(b, i) >> 3) && is_ideograph(char_at(b, k) >> 3);
 }
 
 // The space in each place of the glyphs `first` to `last - 1` of `s` that
@@ -1328,6 +1341,8 @@ function hyphen_end(b: [u8], from: i32, end: i32): i32 {
 
 For a justified paragraph, the text between two places is a box. The spaces between two boxes are glue: its width is the width of the spaces, it can become wider by half of its width, and it can become narrower by a third. Those are the amounts of the fonts of TeX. Where a line can end with no space, the item is a penalty with no cost. A place in a word is a hyphen item with the width of the hyphen, and a line that ends there gets that width.
 
+Between two characters of Chinese or Japanese text, the item is glue with no width. It can become wider by one eighth of the size of the text.
+
 A mandatory break is glue that fills the line, and then a penalty that forces the break. A penalty before the glue forbids a line that ends at the glue.
 
 Each item knows its glyphs and its bytes, in arrays that are parallel to the arrays of `std/paragraph`. The items of the text are made directly in those arrays, and `finish` adds the end of the paragraph.
@@ -1450,9 +1465,13 @@ function space_width(s: Shaped, b: [u8], first: i32, last: i32): i32 {
 
 // `p` with the items for a place after a box where a line can end, when
 // the text has no space there. `ends` tells what the box ends with, as
-// `hyphen_end` gives it.
-function with_break(own p: Parts, c: Setup, face: i32, ends: i32, last: i32, to: i32): Parts {
+// `hyphen_end` gives it. With `open`, the place is between two characters
+// of Chinese or Japanese text.
+function with_break(own p: Parts, c: Setup, face: i32, ends: i32, open: bool, last: i32, to: i32): Parts {
   let r = if face < c.sizes.len() { c.sizes[face] } else { 0 };
+  if open && c.justify {
+    return part(p, paragraph.GLUE, 0, r / 8, 0, last, to, 0);
+  }
   if ends == 1 {
     return gap(p, c, r, -1, paragraph.EXPLICIT, 0, c.explicit_hyphen_cost, 0, last, to);
   }
@@ -1501,7 +1520,9 @@ function with_place(own p: Parts, s: Shaped, c: Setup, b: [u8], cur: i32, forced
     let r = if face < c.sizes.len() { c.sizes[face] } else { 0 };
     return gap(p, c, r, space_width(s, b, first, last), paragraph.PENALTY, 0, 0, 0, last, cur);
   }
-  return with_break(p, c, face, hyphen_end(b, from, end), last, cur);
+  // A line can end at glue only when a box is before it.
+  let open = end > from && first > 0 && is_ideograph(char_at(b, s.at[first - 1]) >> 3) && is_ideograph(char_at(b, cur) >> 3);
+  return with_break(p, c, face, hyphen_end(b, from, end), open, last, cur);
 }
 
 // The items of the text `t`.
@@ -1977,12 +1998,16 @@ function pieces_of(p: Prepared, l: Line): Pieces {
 
 // The order of the pieces with the levels `levels` from left to right.
 function order_of(p: Prepared, l: Line, levels: i32[]): i32[] {
-  let plain: i32[] = [];
-  for k in 0..levels.len() {
-    plain = plain.append(if p.level.len() == 0 { k } else { bidi.L });
-  }
   if p.level.len() == 0 {
-    return plain;
+    let order: i32[] = [];
+    for k in 0..levels.len() {
+      order = order.append(k);
+    }
+    return order;
+  }
+  let plain: bidi.Class[] = [];
+  for k in 0..levels.len() {
+    plain = plain.append(bidi.L);
   }
   return bidi.visual_order_of(plain, levels, if l.rtl { 1 } else { 0 });
 }

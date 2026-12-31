@@ -46,7 +46,7 @@ func TestSelfHostOpenFileWasmIR(t *testing.T) {
 	}
 
 	t.Run("writer", func(t *testing.T) {
-		src := `function main(): i32 { match (open_writer("ow.txt")) { Ok(w) => { match (w.write("hello world")) { Err(_) => { return 92; }, Ok(_) => {} } w.close(); }, Err(_) => { return 91; } } return 0; }`
+		src := `function main(): i32 { match (open_writer("ow.txt")) { Ok(w) => { match (w.write("hello world")) { Err(_) => { return 92; }, Ok(_) => {} } let _ = w.close(); }, Err(_) => { return 91; } } return 0; }`
 		if code := run(t, src); code != 0 {
 			t.Fatalf("writer exit %d, want 0", code)
 		}
@@ -63,7 +63,7 @@ func TestSelfHostOpenFileWasmIR(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "oa.txt"), []byte("AB"), 0o644); err != nil {
 			t.Fatalf("seed oa.txt: %v", err)
 		}
-		src := `function main(): i32 { match (open_appender("oa.txt")) { Ok(a) => { a.write("CD"); a.close(); }, Err(_) => { return 93; } } return 0; }`
+		src := `function main(): i32 { match (open_appender("oa.txt")) { Ok(a) => { let _ = a.write("CD"); let _ = a.close(); }, Err(_) => { return 93; } } return 0; }`
 		if code := run(t, src); code != 0 {
 			t.Fatalf("appender exit %d, want 0", code)
 		}
@@ -78,7 +78,7 @@ func TestSelfHostOpenFileWasmIR(t *testing.T) {
 
 	t.Run("exclusive", func(t *testing.T) {
 		_ = os.Remove(filepath.Join(dir, "ox.txt"))
-		src := `function main(): i32 { match (open_exclusive("ox.txt")) { Ok(w) => { w.write("EX"); w.close(); }, Err(_) => { return 91; } } match (open_exclusive("ox.txt")) { Ok(w2) => { w2.close(); return 92; }, Err(e) => { match (e) { AlreadyExists(_) => {}, _ => { return 93; } } } } return 0; }`
+		src := `function main(): i32 { match (open_exclusive("ox.txt")) { Ok(w) => { let _ = w.write("EX"); let _ = w.close(); }, Err(_) => { return 91; } } match (open_exclusive("ox.txt")) { Ok(w2) => { let _ = w2.close(); return 92; }, Err(e) => { match (e) { AlreadyExists(_) => {}, _ => { return 93; } } } } return 0; }`
 		if code := run(t, src); code != 0 {
 			t.Fatalf("exclusive exit %d, want 0 (92 = the second open succeeded, 93 = EEXIST was not AlreadyExists)", code)
 		}
@@ -95,14 +95,14 @@ func TestSelfHostOpenFileWasmIR(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "or.txt"), []byte("hello world"), 0o644); err != nil {
 			t.Fatalf("seed or.txt: %v", err)
 		}
-		src := `function main(): i32 { match (open_reader("or.txt")) { Ok(r) => { match (r.read_chunk(64)) { Ok(s) => { r.close(); return s.len(); }, Err(e) => { r.close(); return 98; } } }, Err(_) => { return 95; } } return 99; }`
+		src := `function main(): i32 { match (open_reader("or.txt")) { Ok(r) => { match (r.read_chunk(64)) { Ok(s) => { let _ = r.close(); return s.len(); }, Err(e) => { let _ = r.close(); return 98; } } }, Err(_) => { return 95; } } return 99; }`
 		if code := run(t, src); code != 11 {
 			t.Fatalf("reader exit %d, want 11", code)
 		}
 	})
 
 	t.Run("open-error", func(t *testing.T) {
-		src := `function main(): i32 { match (open_reader("does_not_exist_xyz.txt")) { Ok(r) => { r.close(); return 0; }, Err(e) => { match (e) { NotFound(_) => { return 42; }, _ => { return 43; } } } } return 1; }`
+		src := `function main(): i32 { match (open_reader("does_not_exist_xyz.txt")) { Ok(r) => { let _ = r.close(); return 0; }, Err(e) => { match (e) { NotFound(_) => { return 42; }, _ => { return 43; } } } } return 1; }`
 		if code := run(t, src); code != 42 {
 			t.Fatalf("open-error exit %d, want 42 (Err(NotFound); #7758)", code)
 		}
@@ -112,7 +112,7 @@ func TestSelfHostOpenFileWasmIR(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "rl.txt"), []byte("a\nbb\n"), 0o644); err != nil {
 			t.Fatalf("seed rl.txt: %v", err)
 		}
-		src := `function main(): i32 { match (open_reader("rl.txt")) { Ok(r) => { let n: i32 = 0; while (true) { match (r.read_chunk_bytes(2)) { Ok(b) => { if (b.len() == 0) { r.close(); return n; } n = n + b.len(); }, Err(_) => { r.close(); return 92; } } } r.close(); return n; }, Err(_) => { return 90; } } return 91; }`
+		src := `function main(): i32 { match (open_reader("rl.txt")) { Ok(r) => { let n: i32 = 0; while (true) { match (r.read_chunk_bytes(2)) { Ok(b) => { if (b.len() == 0) { let _ = r.close(); return n; } n = n + b.len(); }, Err(_) => { let _ = r.close(); return 92; } } } let _ = r.close(); return n; }, Err(_) => { return 90; } } return 91; }`
 		if code := run(t, src); code != 5 {
 			t.Fatalf("reader-read-chunks exit %d, want 5 (r.read_chunk_bytes reads the file, not stdin; #7758)", code)
 		}
