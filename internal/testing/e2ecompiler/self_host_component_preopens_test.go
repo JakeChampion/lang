@@ -32,10 +32,11 @@ func TestSelfHostArm64DarwinComponentPreopens(t *testing.T) {
 func testComponentPreopens(t *testing.T, compiler string, runner []string, stdlib string) {
 	t.Helper()
 	testPackedBytesComponent(t, compiler, runner, stdlib)
-	source := `function main(): i32 {
+	source := `import "std/filesystem";
+function main(): i32 {
   let i = 0;
   while (i < 3) {
-    match (stat(".")) { Ok(_) => { print("found"); }, Err(_) => { print("missing"); } }
+    match (filesystem.metadata(".")) { Ok(_) => { print("found"); }, Err(_) => { print("missing"); } }
     i = i + 1;
   }
   return 0;

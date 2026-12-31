@@ -22,7 +22,7 @@ function main(): i32 {
     // are untouched.
     match (write_file(%[1]q, "hello world\n")) { Ok(_) => {}, Err(_) => { return 1; } }
     match (filesystem.resize(%[1]q, 5)) { Ok(_) => {}, Err(_) => { return 2; } }
-    match (stat(%[1]q)) { Ok(st) => { if (st.size != 5) { return 3; } }, Err(_) => { return 4; } }
+    match (filesystem.metadata(%[1]q)) { Ok(st) => { if (st.size != 5) { return 3; } }, Err(_) => { return 4; } }
     match (read_file(%[1]q)) { Ok(s) => { if (s != "hello") { return 5; } }, Err(_) => { return 6; } }
 
     // GROW: the file extends with a hole that reads as zeros, and the bytes
@@ -30,7 +30,7 @@ function main(): i32 {
     // builtin could not express, because every Fern open of an existing file
     // for writing empties it first.
     match (filesystem.resize(%[1]q, 20)) { Ok(_) => {}, Err(_) => { return 7; } }
-    match (stat(%[1]q)) { Ok(st) => { if (st.size != 20) { return 8; } }, Err(_) => { return 9; } }
+    match (filesystem.metadata(%[1]q)) { Ok(st) => { if (st.size != 20) { return 8; } }, Err(_) => { return 9; } }
     match (read_file_bytes(%[1]q)) {
         Ok(b) => {
             if (b.len() != 20) { return 10; }
@@ -51,18 +51,18 @@ function main(): i32 {
     // It does NOT create. A missing path is an error and stays missing,
     // which is what "truncate -c" needs verbatim.
     match (filesystem.resize(%[2]q, 3)) { Ok(_) => { return 16; }, Err(_) => {} }
-    match (stat(%[2]q)) { Ok(_) => { return 17; }, Err(_) => {} }
+    match (filesystem.metadata(%[2]q)) { Ok(_) => { return 17; }, Err(_) => {} }
 
     // A negative length is the kernel's error, not a clamp to zero: a clamp
     // would resize the file to something the caller never named.
     match (filesystem.resize(%[1]q, 0 - 1)) { Ok(_) => { return 18; }, Err(_) => {} }
-    match (stat(%[1]q)) { Ok(st) => { if (st.size != 5) { return 19; } }, Err(_) => { return 20; } }
+    match (filesystem.metadata(%[1]q)) { Ok(st) => { if (st.size != 5) { return 19; } }, Err(_) => { return 20; } }
 
     // The length is 64 bits wide. Truncated to 32 it would be 1 here, and the
     // call would report success on a file a thousandth the size asked for.
     match (write_file(%[3]q, "x")) { Ok(_) => {}, Err(_) => { return 21; } }
     match (filesystem.resize(%[3]q, %[4]d)) { Ok(_) => {}, Err(_) => { return 22; } }
-    match (stat(%[3]q)) { Ok(st) => { if (st.size != %[4]d) { return 23; } }, Err(_) => { return 24; } }
+    match (filesystem.metadata(%[3]q)) { Ok(st) => { if (st.size != %[4]d) { return 23; } }, Err(_) => { return 24; } }
     return 0;
 }
 `, p("a.txt"), p("missing.txt"), p("big.txt"), truncateBigLen)

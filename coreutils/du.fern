@@ -353,7 +353,7 @@ function stat_child(top: Frame, path: string, name: string): Result[FileStat, Io
       return d.stat(name);
     },
     None => {
-      return stat(path);
+      return filesystem.metadata(path);
     }
   }
 }
@@ -443,7 +443,7 @@ function walk(c: Conf, names: string[], stream: Option[io_buffered.ByteLineReade
     }
     if c.deref != deref_none() && is_symlink(st) {
       let resolved = false;
-      match stat(arg) {
+      match filesystem.metadata(arg) {
         Ok(s) => {
           st = s;
           resolved = true;

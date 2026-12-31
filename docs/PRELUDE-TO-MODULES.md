@@ -383,7 +383,8 @@ directory builtins (`getcwd`, `chdir`, `chroot`), the file mode builtins
 (`umask`, `chmod`, `chmod_at`, `chown_at`, `access`), the extended attribute
 builtins (`getxattr`, `setxattr` and their forms), the file system builtins
 (`statfs`, `mounts`, `sync`, `rename_noreplace`, `rename_exchange`, `mknod`,
-`create_dir`, `create_dir_all`, `remove_dir`, `rename`, `lstat`, `temp_dir`,
+`create_dir`, `create_dir_all`, `remove_dir`, `rename`, `stat`,
+`lstat`, `temp_dir`,
 `create_link`, `create_symlink`, `read_link`, `read_link_bytes`, `clone_file`,
 `truncate`, `write_file_exec`, `map_file_unchecked`, `open_dir`), the file times builtin
 (`set_file_times`), the configuration builtin (`config_get`), the kernel TLS

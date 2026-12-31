@@ -83,30 +83,30 @@ function main(): i32 {
     Ok(_) => { print("read_file bytes: ok"); },
     Err(e) => { print("read_file bytes: " + kind(e)); }
   }
-  show_stat("stat", stat(d + "/a.txt"));
+  show_stat("stat", filesystem.metadata(d + "/a.txt"));
   done("create_dir", filesystem.make_directory(d + "/sub", 493));
   done("create_dir again", filesystem.make_directory(d + "/sub", 493));
   done("create_dir_all", filesystem.make_directories(d + "/deep/er/est"));
-  show_stat("stat dir", stat(d + "/sub"));
+  show_stat("stat dir", filesystem.metadata(d + "/sub"));
   done("create_symlink", filesystem.symlink("a.txt", d + "/link"));
   match (filesystem.link_target(d + "/link")) {
     Ok(s) => { print("read_link: " + s); },
     Err(e) => { print("read_link: " + kind(e)); }
   }
   show_stat("lstat link", filesystem.link_metadata(d + "/link"));
-  show_stat("stat link", stat(d + "/link"));
+  show_stat("stat link", filesystem.metadata(d + "/link"));
   done("create_link", filesystem.hard_link(d + "/a.txt", d + "/hard"));
-  show_stat("stat hard", stat(d + "/hard"));
+  show_stat("stat hard", filesystem.metadata(d + "/hard"));
   done("rename", filesystem.replace(d + "/hard", d + "/hard2"));
   done("rename_noreplace", filesystem.rename_new(d + "/hard2", d + "/a.txt"));
   done("rename_exchange", filesystem.exchange(d + "/b.bin", d + "/hard2"));
-  show_stat("stat exchanged", stat(d + "/b.bin"));
+  show_stat("stat exchanged", filesystem.metadata(d + "/b.bin"));
   done("clone_file", filesystem.clone(d + "/a.txt", d + "/cloned"));
   done("write clone", write_file(d + "/clone", "hello world"));
   done("truncate", filesystem.resize(d + "/clone", 3i64));
-  show_stat("stat truncated", stat(d + "/clone"));
+  show_stat("stat truncated", filesystem.metadata(d + "/clone"));
   done("set_file_times", filetime.set_with(d + "/clone", 1000i64, 0i64, 2000i64, 5i64, 0));
-  match (stat(d + "/clone")) {
+  match (filesystem.metadata(d + "/clone")) {
     Ok(st) => { print(f"mtime: {st.mtime} {st.mtime_nsec} atime: {st.atime}"); },
     Err(e) => { print("mtime: " + kind(e)); }
   }

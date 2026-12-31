@@ -402,7 +402,8 @@ function main(): i32 {
     return cmp(1.0, 2.0) + cmp(2.0, 2.0) * 3 + cmp(nan, 2.0) * 5;
 }
 `},
-	{name: "host_calls", src: `import "std/clock";
+	{name: "host_calls", src: `import "std/filesystem";
+import "std/clock";
 
 import "std/i32";
 function probe_env(): i32 {
@@ -414,8 +415,8 @@ function probe_env(): i32 {
 function probe_fs(path: string): i32 {
     let n: i32 = 0;
     match (read_file(path)) { Ok(s) => { n = n + 300; }, Err(e) => { n = n + 4; } }
-    match (stat("/")) { Ok(st) => { n = n + 8; }, Err(e) => { n = n + 400; } }
-    match (stat(path)) { Ok(st) => { n = n + 500; }, Err(e) => { n = n + 16; } }
+    match (filesystem.metadata("/")) { Ok(st) => { n = n + 8; }, Err(e) => { n = n + 400; } }
+    match (filesystem.metadata(path)) { Ok(st) => { n = n + 500; }, Err(e) => { n = n + 16; } }
     return n;
 }
 function probe_clock(): i32 {

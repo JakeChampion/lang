@@ -1,6 +1,7 @@
 // A keyboard with voice-to-text. Android binds the service Keys as an input
 // method, and the view Board shows the keys. The activity shows how to turn
 // the keyboard on. The app has no permission for the network.
+import "std/filesystem";
 import "std/android";
 import "std/android/audio";
 import "std/android/clipboard";
@@ -1472,7 +1473,7 @@ function find_model(own t: App): App {
   if to == "" || s.prefs.model != 0 {
     return App { ...s, model_note: board.NO_MODEL };
   }
-  if from == "" || stat(from + "/" + engine.WEIGHTS).is_err() {
+  if from == "" || filesystem.metadata(from + "/" + engine.WEIGHTS).is_err() {
     let Some(job) = from_assets(s.ctx, to) else {
       return App { ...s, model_note: board.NO_MODEL };
     };

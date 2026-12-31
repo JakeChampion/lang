@@ -80,17 +80,17 @@ pub function current_dir(): string {
       return "";
     }
   }
-  let Ok(root) = stat("/") else {
+  let Ok(root) = filesystem.metadata("/") else {
     return "";
   };
-  let Ok(start) = stat(".") else {
+  let Ok(start) = filesystem.metadata(".") else {
     return "";
   };
   let here = start;
   let parent = "..";
   let path = "";
   while here.dev != root.dev || here.ino != root.ino {
-    let Ok(up) = stat(parent) else {
+    let Ok(up) = filesystem.metadata(parent) else {
       return "";
     };
     let Ok(entries) = read_dir_bytes(parent) else {

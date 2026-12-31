@@ -293,6 +293,7 @@ func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 		{`sync()`, `filesystem.flush()`},
 		{`rename_noreplace("a", "b")`, `filesystem.rename_new("a", "b")`},
 		{`rename_exchange("a", "b")`, `filesystem.exchange("a", "b")`},
+		{`stat("p")`, `filesystem.metadata("p")`},
 		{`lstat("p")`, `filesystem.link_metadata("p")`},
 		{`rename("p", "q")`, `filesystem.replace("p", "q")`},
 		{`temp_dir("p")`, `filesystem.make_temporary_directory("p")`},

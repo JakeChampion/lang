@@ -31,14 +31,15 @@ func chmodAtSource(dir string, linkHasMode bool) string {
             _ => { return %d; }
         } }`, okCode, wrongCode, wrongCode+1)
 	}
-	return fmt.Sprintf(`import "std/filemode";
+	return fmt.Sprintf(`import "std/filesystem";
+import "std/filemode";
 function main(): i32 {
     // follow=true on a plain file is chmod: the low TWELVE bits verbatim,
     // setuid and sticky among them, and the umask not consulted.
     match (filemode.set_at(%[1]q, %[2]d, true)) { Ok(_) => {}, Err(_) => { return 1; } }
-    match (stat(%[1]q)) { Ok(f) => { if ((f.mode & (4095 as u32)) != (%[2]d as u32)) { return 2; } }, Err(_) => { return 3; } }
+    match (filesystem.metadata(%[1]q)) { Ok(f) => { if ((f.mode & (4095 as u32)) != (%[2]d as u32)) { return 2; } }, Err(_) => { return 3; } }
     match (filemode.set_at(%[1]q, %[3]d, true)) { Ok(_) => {}, Err(_) => { return 4; } }
-    match (stat(%[1]q)) { Ok(f) => { if ((f.mode & (4095 as u32)) != (%[3]d as u32)) { return 5; } }, Err(_) => { return 6; } }
+    match (filesystem.metadata(%[1]q)) { Ok(f) => { if ((f.mode & (4095 as u32)) != (%[3]d as u32)) { return 5; } }, Err(_) => { return 6; } }
     // follow=false on a plain file is the same change: there is no final
     // symlink for the flag to stop at. Under a kernel (or qemu) without
     // fchmodat2 it is ENOSYS instead, passed through rather than hidden;
@@ -46,12 +47,12 @@ function main(): i32 {
     // this call did NOT change.
     match (filemode.set_at(%[1]q, %[4]d, false)) {
         Ok(_) => {
-            match (stat(%[1]q)) { Ok(f) => { if ((f.mode & (4095 as u32)) != (%[4]d as u32)) { return 8; } }, Err(_) => { return 9; } }
+            match (filesystem.metadata(%[1]q)) { Ok(f) => { if ((f.mode & (4095 as u32)) != (%[4]d as u32)) { return 8; } }, Err(_) => { return 9; } }
         },
         Err(e) => { match (e) {
             Other(_, msg, _) => {
                 if (msg != "Function not implemented") { return 7; }
-                match (stat(%[1]q)) { Ok(f) => { if ((f.mode & (4095 as u32)) != (%[3]d as u32)) { return 8; } }, Err(_) => { return 9; } }
+                match (filesystem.metadata(%[1]q)) { Ok(f) => { if ((f.mode & (4095 as u32)) != (%[3]d as u32)) { return 8; } }, Err(_) => { return 9; } }
                 match (write_file(%[13]q, "")) { Ok(_) => {}, Err(_) => { return 7; } }
             },
             _ => { return 7; }

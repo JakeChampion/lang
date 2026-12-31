@@ -82,7 +82,7 @@ function main(): i32 {
     Ok(s) => { if (s.is_file) { return 6; } if (s.is_dir) { return 7; } },
     Err(_) => { return 8; }
   }
-  match (stat(l)) { Ok(s) => { if (!s.is_file) { return 9; } }, Err(_) => { return 10; } }
+  match (filesystem.metadata(l)) { Ok(s) => { if (!s.is_file) { return 9; } }, Err(_) => { return 10; } }
   return 42;
 }`, 42},
 		{"map_heap_string_values", `

@@ -78,7 +78,7 @@ pub function current(): u64 {
     return 0 as u64;
   }
   let root = "/sys/fs/cgroup";
-  if let Ok(_) = stat(root + "/cgroup.controllers") {
+  if let Ok(_) = filesystem.metadata(root + "/cgroup.controllers") {
     return hierarchy(root, group);
   }
   if let Ok(entries) = filesystem.mounted() {

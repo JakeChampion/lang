@@ -1639,7 +1639,7 @@ function merge_3way(st_in: State, path: string, o: string, a: string, b: string,
 function missing_or_empty_dir(path: string): bool {
   match read_dir(path) {
     Ok(names) => names.len() == 0,
-    Err(_) => stat(path).is_err(),
+    Err(_) => filesystem.metadata(path).is_err(),
   }
 }
 

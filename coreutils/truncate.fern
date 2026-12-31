@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/i64";
 import "std/errno";
@@ -440,7 +441,7 @@ function scan_options(): (Scan, string[]) {
 }
 
 function reference_size(name: string): i64 {
-  match stat(name) {
+  match filesystem.metadata(name) {
     Ok(st) => {
       if st.is_file {
         return st.size;

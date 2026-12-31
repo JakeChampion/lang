@@ -72,6 +72,12 @@ pub function exchange(a: string, b: string): Result[(), IoError] {
   rename_exchange(a, b)
 }
 
+// Gives the facts of the entry `path`. A symbolic link gives the facts of its
+// target.
+pub function metadata(path: string): Result[FileStat, IoError] {
+  stat(path)
+}
+
 // Gives the facts of the entry `path`. A symbolic link gives its own facts
 // and not the facts of its target.
 pub function link_metadata(path: string): Result[FileStat, IoError] {
