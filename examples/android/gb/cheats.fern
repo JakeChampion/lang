@@ -98,21 +98,26 @@ pub function plain(text: string): string {
   out
 }
 
-// The first console: a code of 8 digits for its memory, or one of 6 or 9
-// digits with hyphens for the ROM.
+// The first console: a code of 8 digits for its memory, or a code of Game
+// Genie.
 function classic(code: string): Result[Step[], string] {
+  let d = digits_of(code, HEX);
+  if d.len() == 8 { classic_memory(d) } else { genie(code, 0x8000) }
+}
+
+// A code of Game Genie of a handheld: 6 or 9 digits with hyphens for the
+// program, which goes to the address `end`.
+function genie(code: string, end: i32): Result[Step[], string] {
   let d = digits_of(code.replace("-", ""), HEX);
-  if code.len() == 8 && d.len() == 8 {
-    return classic_memory(d);
-  }
-  if code.len() == 7 && d.len() == 6 {
-    return classic_rom(d, -1);
-  }
+  let was = -1;
   if code.len() == 11 && d.len() == 9 {
     let c = d[6] << 4 | d[8];
-    return classic_rom(d, (c >> 2 | c << 6 & 0xC0) ^ 0xBA);
+    was = (c >> 2 | c << 6 & 0xC0) ^ 0xBA;
+  } else if code.len() != 7 || d.len() != 6 {
+    return Err(NOT_CODE);
   }
-  Err(NOT_CODE)
+  let a = (d[5] ^ 15) << 12 | number(d, 2, 3);
+  if a < end { Ok([rom(a, number(d, 0, 2), was)]) } else { Err(NOT_CODE) }
 }
 
 // The low digit of the types from 80 is the bank.
@@ -124,16 +129,11 @@ function classic_memory(d: [i32]): Result[Step[], string] {
   Ok([Step { ...step(What.Write, a, number(d, 2, 2), 1), was: if d[0] >= 8 { d[1] + 1 } else { 0 } }])
 }
 
-function classic_rom(d: [i32], was: i32): Result[Step[], string] {
-  let a = (d[5] ^ 15) << 12 | number(d, 2, 3);
-  if a < 0x8000 { Ok([rom(a, number(d, 0, 2), was)]) } else { Err(NOT_CODE) }
-}
-
 // The NES console: 6 or 8 letters, or an address, a value and the value
 // before with `:` between them.
 function letters(code: string): Result[Step[], string] {
   if code.contains(":") {
-    return pair(code, 4);
+    return pair(code, 4, 0x8000, 0x10000);
   }
   let n = digits_of(code, "APZLGITYEOXUKSVN");
   if n.len() != 6 && n.len() != 8 {
@@ -149,8 +149,8 @@ function letters(code: string): Result[Step[], string] {
 }
 
 // An address of `most` digits at most, `:`, and a value. A third part is the
-// value before.
-function pair(code: string, most: i32): Result[Step[], string] {
+// value before. The program goes from the address `from` to `end`.
+function pair(code: string, most: i32, from: i32, end: i32): Result[Step[], string] {
   let parts = code.split(":");
   let a = digits_of(parts[0], HEX);
   let v = digits_of(parts[1], HEX);
@@ -160,7 +160,7 @@ function pair(code: string, most: i32): Result[Step[], string] {
   }
   let at = number(a, 0, a.len());
   let value = number(v, 0, 2);
-  if most == 4 && at >= 0x8000 {
+  if at >= from && at < end {
     return Ok([rom(at, value, if parts.len() > 2 { number(c, 0, 2) } else { -1 })]);
   }
   Ok([step(What.Write, at, value, 1)])
@@ -170,7 +170,7 @@ function pair(code: string, most: i32): Result[Step[], string] {
 // letters are other digits, and the bits of the address are mixed.
 function super_code(code: string): Result[Step[], string] {
   if code.contains(":") {
-    return pair(code, 6);
+    return pair(code, 6, 0, 0);
   }
   if code.len() == 9 && code.as_bytes()[4] == 45u8 {
     let d = digits_of(code.replace("-", ""), "DF4709156BC8A23E");
@@ -186,6 +186,26 @@ function super_code(code: string): Result[Step[], string] {
     return Err(NOT_CODE);
   }
   Ok([step(What.Write, number(d, 0, 6), number(d, 6, 2), 1)])
+}
+
+// The Sega consoles: a code of 8 digits for the memory, a code of Game Genie
+// for the ROM, or an address and a value.
+function sega_code(code: string): Result[Step[], string] {
+  let d = digits_of(code.replace("-", "").replace(":", ""), HEX);
+  if d.len() == 8 && number(d, 0, 2) == 0 {
+    return Ok([step(What.Write, number(d, 2, 4), number(d, 6, 2), 1)]);
+  }
+  if code.contains(":") { pair(code, 4, 0, 0xC000) } else { genie(code, 0xC000) }
+}
+
+// The steps of one code of a console with codes of one line.
+function one_line(kind: i32, code: string): Result[Step[], string] {
+  match kind {
+    console.CLASSIC => classic(code),
+    console.NES => letters(code),
+    console.SEGA => sega_code(code),
+    _ => super_code(code),
+  }
 }
 
 // The two numbers of a line of a code of the Game Boy Advance console.
@@ -513,7 +533,7 @@ pub function steps(kind: i32, codes: [string]): Result[Step[], string] {
   }
   let out: Step[] = [];
   for code in codes {
-    out = out.concat((if kind == console.CLASSIC { classic(code) } else if kind == console.NES { letters(code) } else { super_code(code) })?);
+    out = out.concat(one_line(kind, code)?);
   }
   if out.len() == 0 { Err(NOT_CODE) } else { Ok(out) }
 }

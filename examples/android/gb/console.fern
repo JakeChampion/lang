@@ -1,12 +1,13 @@
 // The machines of Fern GB behind one face: the first machine, for the ROMs
 // of the Game Boy and Game Boy Color consoles, the machine for the ROMs of
-// the Game Boy Advance console, and those for the ROMs of the NES and SNES
-// consoles. The header of a ROM tells which machine runs it.
+// the Game Boy Advance console, and those for the ROMs of the NES, SNES and
+// Sega consoles. The header of a ROM tells which machine runs it.
 import "./advance/gba";
 import "./advance/state";
 import "./gb";
 import "./mem";
 import "./nes/nes";
+import "./sega/sega";
 import "./snes/snes";
 
 // The buttons, as bits for `press`. The machines of the Game Boy Advance
@@ -39,7 +40,7 @@ pub const Y: i32 = 2048;
 // is a shade from 0 to 3.
 pub const COLOR_PIXEL: i32 = gb.COLOR_PIXEL;
 
-pub enum Console { Classic(gb.Machine), Advance(gba.Machine), Nes(nes.Machine), Snes(snes.Machine) }
+pub enum Console { Classic(gb.Machine), Advance(gba.Machine), Nes(nes.Machine), Snes(snes.Machine), Sega(sega.Machine) }
 
 // A machine that starts the ROM `rom` and makes `rate` frames of sound a
 // second, or why no machine can run the ROM.
@@ -50,10 +51,24 @@ pub function load(rom: [u8], rate: i32): Result[Console, string] {
   if gba.fits(rom) {
     return Ok(Advance(gba.load(rom, rate)));
   }
+  if sega.fits(rom) {
+    return Ok(Sega(sega.load(rom, rate)?));
+  }
   if snes.fits(rom) {
     return Ok(Snes(snes.load(rom, rate)?));
   }
   Ok(Classic(gb.load(rom, rate)?))
+}
+
+// The ROM of the document `document`, with its console at its end if only the
+// name of the document tells it.
+pub function named(document: string, rom: u8[]): u8[] {
+  sega.marked(document, rom)
+}
+
+// The bytes that `named` put at the end of the ROM.
+pub function mark(rom: [u8]): [u8] {
+  sega.mark(rom)
 }
 
 // The title in the header of the ROM `rom`, or why no machine can run the
@@ -64,6 +79,9 @@ pub function title(rom: [u8]): Result[string, string] {
   }
   if gba.fits(rom) {
     return Ok(gba.title(rom));
+  }
+  if sega.fits(rom) {
+    return sega.title(rom);
   }
   if snes.fits(rom) {
     return snes.title(rom);
@@ -85,6 +103,9 @@ pub function release(c: Console): () {
     },
     Snes(m) => {
       snes.release(m);
+    },
+    Sega(m) => {
+      sega.release(m);
     }
   }
 }
@@ -96,6 +117,7 @@ pub function shoulders(c: Console): bool {
     Advance(m) => true,
     Nes(m) => false,
     Snes(m) => true,
+    Sega(m) => false,
   }
 }
 
@@ -107,22 +129,24 @@ pub function four_buttons(c: Console): bool {
   }
 }
 
-// The width and the height of the display of the machine.
 // The display of the console has soft colours. A handheld with colours has
 // such a display.
 pub function soft(c: Console): bool {
   match c {
     Classic(_) | Advance(_) => true,
+    Sega(m) => !sega.two_pads(m),
     _ => false,
   }
 }
 
+// The width and the height of the display of the machine.
 pub function width(c: Console): i32 {
   match c {
     Classic(m) => mem.LCD_W,
     Advance(m) => gba.LCD_W,
     Nes(m) => nes.LCD_W,
     Snes(m) => snes.LCD_W,
+    Sega(m) => sega.width(m),
   }
 }
 
@@ -132,6 +156,7 @@ pub function height(c: Console): i32 {
     Advance(m) => gba.LCD_H,
     Nes(m) => nes.LCD_H,
     Snes(m) => snes.LCD_H,
+    Sega(m) => sega.height(m),
   }
 }
 
@@ -142,6 +167,8 @@ const ADVANCE_BITS: i32[] = [0x10, 0x20, 0x40, 0x80, 0x01, 0x02, 0x04, 0x08, 0x2
 const NES_BITS: i32[] = [0x80, 0x40, 0x10, 0x20, 0x01, 0x02, 0x04, 0x08, 0, 0];
 
 const SNES_BITS: i32[] = [0x100, 0x200, 0x800, 0x400, 0x80, 0x8000, 0x2000, 0x1000, 0x20, 0x10, 0x40, 0x4000];
+
+const SEGA_BITS: i32[] = [0x08, 0x04, 0x01, 0x02, 0x20, 0x10, 0x40, 0x40, 0, 0];
 
 // The bits `bits` of a machine for the buttons `keys`.
 function moved(keys: i32, bits: [i32]): i32 {
@@ -174,6 +201,9 @@ pub function press_two(c: Console, keys: i32, two: i32): () {
     },
     Snes(m) => {
       snes.press(m, moved(keys, SNES_BITS), moved(two, SNES_BITS));
+    },
+    Sega(m) => {
+      sega.press(m, moved(keys, SEGA_BITS), moved(two, SEGA_BITS));
     }
   }
 }
@@ -192,6 +222,9 @@ pub function run(c: Console, seconds: f64): () {
     },
     Snes(m) => {
       snes.run(m, seconds);
+    },
+    Sega(m) => {
+      sega.run(m, seconds);
     }
   }
 }
@@ -204,6 +237,7 @@ pub function two_pads(c: Console): bool {
     Advance(m) => false,
     Nes(m) => true,
     Snes(m) => true,
+    Sega(m) => sega.two_pads(m),
   }
 }
 
@@ -235,7 +269,8 @@ pub function part(c: Console): () {
       gba.part(m);
     },
     Nes(m) => {},
-    Snes(m) => {}
+    Snes(m) => {},
+    Sega(m) => {}
   }
 }
 
@@ -260,6 +295,7 @@ pub function frames(c: Console): i32 {
     Advance(m) => gba.frames(m),
     Nes(m) => nes.frames(m),
     Snes(m) => snes.frames(m),
+    Sega(m) => sega.frames(m),
   }
 }
 
@@ -270,6 +306,7 @@ pub function pixel(c: Console, x: i32, y: i32): i32 {
     Advance(m) => gba.pixel(m, x, y) | COLOR_PIXEL,
     Nes(m) => nes.pixel(m, x, y),
     Snes(m) => snes.pixel(m, x, y),
+    Sega(m) => sega.pixel(m, x, y),
   }
 }
 
@@ -286,7 +323,8 @@ pub function time(c: Console, now: i64, zone: i32): () {
       gba.time(m, now + zone as i64);
     },
     Nes(m) => {},
-    Snes(m) => {}
+    Snes(m) => {},
+    Sega(m) => {}
   }
 }
 
@@ -297,6 +335,7 @@ pub function sound(c: Console): i32[] {
     Advance(m) => gba.sound(m),
     Nes(m) => nes.sound(m),
     Snes(m) => snes.sound(m),
+    Sega(m) => sega.sound(m),
   }
 }
 
@@ -308,6 +347,7 @@ pub function unsaved(c: Console): bool {
     Advance(m) => gba.unsaved(m),
     Nes(m) => nes.unsaved(m),
     Snes(m) => snes.unsaved(m),
+    Sega(m) => sega.unsaved(m),
   }
 }
 
@@ -318,6 +358,7 @@ pub function saved(c: Console): u8[] {
     Advance(m) => gba.saved(m),
     Nes(m) => nes.saved(m),
     Snes(m) => snes.saved(m),
+    Sega(m) => sega.saved(m),
   }
 }
 
@@ -328,6 +369,7 @@ pub function restore(c: Console, bytes: [u8]): bool {
     Advance(m) => gba.restore(m, bytes),
     Nes(m) => nes.restore(m, bytes),
     Snes(m) => snes.restore(m, bytes),
+    Sega(m) => sega.restore(m, bytes),
   }
 }
 
@@ -338,6 +380,7 @@ pub function serial(c: Console): string {
     Advance(m) => "",
     Nes(m) => "",
     Snes(m) => "",
+    Sega(m) => "",
   }
 }
 
@@ -348,6 +391,7 @@ pub function sum(c: Console): u32 {
     Advance(m) => gba.sum(m),
     Nes(m) => nes.sum(m),
     Snes(m) => snes.sum(m),
+    Sega(m) => sega.sum(m),
   }
 }
 
@@ -384,6 +428,9 @@ function kept(c: Console): () {
     },
     Snes(m) => {
       snes.kept(m);
+    },
+    Sega(m) => {
+      sega.kept(m);
     }
   }
 }
@@ -395,6 +442,7 @@ pub function snapshot(c: Console): u8[] {
     Advance(m) => gba.snapshot(m),
     Nes(m) => nes.snapshot(m),
     Snes(m) => snes.snapshot(m),
+    Sega(m) => sega.snapshot(m),
   }
 }
 
@@ -406,6 +454,7 @@ pub function resume(c: Console, bytes: [u8]): bool {
     Advance(m) => gba.resume(m, bytes),
     Nes(m) => nes.resume(m, bytes),
     Snes(m) => snes.resume(m, bytes),
+    Sega(m) => sega.resume(m, bytes),
   }
 }
 
@@ -418,12 +467,15 @@ pub const NES: i32 = 2;
 
 pub const SNES: i32 = 3;
 
+pub const SEGA: i32 = 4;
+
 pub function kind(c: Console): i32 {
   match c {
     Classic(_) => CLASSIC,
     Advance(_) => ADVANCE,
     Nes(_) => NES,
     Snes(_) => SNES,
+    Sega(_) => SEGA,
   }
 }
 
@@ -439,6 +491,7 @@ pub function peek(c: Console, a: i32): i32 {
     Advance(m) => gba.peek(m, a),
     Nes(m) => nes.peek(m, a),
     Snes(m) => snes.peek(m, a),
+    Sega(m) => sega.peek(m, a),
   }
 }
 
@@ -457,6 +510,9 @@ pub function poke(c: Console, a: i32, v: i32, bank: i32): () {
     },
     Snes(m) => {
       snes.poke(m, a, v);
+    },
+    Sega(m) => {
+      sega.poke(m, a, v);
     }
   }
 }
@@ -477,6 +533,7 @@ pub function patched(c: Console, a: i32, v: i32, was: i32): i32[] {
     Advance(m) => gba.patched(m, a, v),
     Nes(m) => nes.patched(m, a, v, was),
     Snes(m) => snes.patched(m, a, v),
+    Sega(m) => sega.patched(m, a, v, was),
   }
 }
 
@@ -493,6 +550,9 @@ pub function unpatched(c: Console, at: i32, old: i32): () {
     },
     Snes(m) => {
       snes.unpatched(m, at, old);
+    },
+    Sega(m) => {
+      sega.unpatched(m, at, old);
     }
   }
 }

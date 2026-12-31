@@ -764,7 +764,8 @@ function patch_tap(own s: App, row: i32): App {
     return saved_tap(t, name, bytes);
   }
   let rom = t.dev.read_bytes(t.dir + "/" + t.library[k] + ".gb");
-  match patch.applied(bytes, rom) {
+  let mark = console.mark(rom);
+  match patch.applied(bytes, rom[0:rom.len() - mark.len()]) {
     Err(why) => {
       return App { ...refused(t, why), patch: bytes, patched: document };
     },
@@ -773,7 +774,7 @@ function patch_tap(own s: App, row: i32): App {
       if name.len() == 0 || name == t.library[k] {
         document = t.library[k].take(24) + " NEW";
       }
-      let (u, new) = added(t, document, made);
+      let (u, new) = added(t, document, made.concat(mark));
       return if new.len() == 0 { u } else { opened(u, new) };
     }
   }
@@ -782,8 +783,9 @@ function patch_tap(own s: App, row: i32): App {
 // The ROM `bytes` of the document `document` goes in the files of the app
 // and in the list. It gives the name of the files, or "" for bytes that
 // are not a ROM.
-function added(own s: App, document: string, bytes: u8[]): (App, string) {
+function added(own s: App, document: string, file: u8[]): (App, string) {
   let name = file_name(document);
+  let bytes = console.named(document, file);
   match console.title(bytes) {
     Err(why) => {
       return (refused(s, why), "");
