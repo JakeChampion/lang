@@ -196,7 +196,7 @@ function main(): i32 {
     match (filesystem.make_temporary_directory("rd")) { Err(e) => { return 1; }, Ok(p) => { d = p; } }
     match (write_file(d + "/a.txt", "aaa")) { Err(e) => { return 1; }, Ok(_) => {} }
     match (write_file(d + "/b.txt", "bb")) { Err(e) => { return 1; }, Ok(_) => {} }
-    match (read_dir(d)) {
+    match (filesystem.entries(d)) {
         Err(e) => { return 1; },
         Ok(names) => {
             if (names.len() != 2) { return 1; }
@@ -213,7 +213,7 @@ function main(): i32 {
     let mid: string = d + "/mid";
     match (filesystem.make_directories(mid)) { Err(e) => { return 1; }, Ok(_) => {} }
     match (write_file(mid + "/deep.txt", "d")) { Err(e) => { return 1; }, Ok(_) => {} }
-    match (read_dir(mid)) {
+    match (filesystem.entries(mid)) {
         Err(e) => { return 1; },
         Ok(names) => { if (names.len() != 1) { return 1; } }
     }

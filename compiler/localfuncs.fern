@@ -56,7 +56,7 @@ function hl_link(found: NestedFn[]): NestedFn[] {
   for sb in found {
     let refs: string[] = [];
     for other in found {
-      if !util.has_str(refs, other.name) && parser.stmts_mention(sb.lam.body, other.name) {
+      if !util.has_str(refs, other.name) && stmts_mention(sb.lam.body, other.name) {
         refs = refs.append(other.name);
       }
     }
@@ -177,7 +177,7 @@ function hl_capture_list(lam: ast.ExprLambda, lifted: string[], enclosing: strin
   for i in 0..enclosing.len() {
     let e = enclosing[i];
     if !util.has_str(lifted, e) && !util.has_str(shadow, e) && !util.has_str(caps, e) {
-      if parser.stmts_mention(lam.body, e) {
+      if stmts_mention(lam.body, e) {
         caps = caps.append(e);
       }
     }
@@ -655,4 +655,34 @@ pub function hoist_local_funcs_module(mod: ast.Module, box_captures: (ast.FuncDe
     funcs = funcs.append(hoisted[j]);
   }
   ast.Module { ...mod, funcs: funcs }
+}
+
+function mentions_name(e: ast.Expr, name: string, hit: bool): bool {
+  if hit {
+    return true;
+  }
+  match e {
+    ast.ExprIdent(id) => {
+      return id.name == name;
+    },
+    _ => {
+      return false;
+    }
+  }
+}
+
+function stmt_mentions(st: ast.Stmt, name: string): bool {
+  function visit(n: ast.Expr, own a: bool): bool {
+    mentions_name(n, name, a)
+  }
+  astwalk.fold_stmt(st, false, visit)
+}
+
+function stmts_mention(stmts: ast.Stmt[], name: string): bool {
+  for st in stmts {
+    if stmt_mentions(st, name) {
+      return true;
+    }
+  }
+  false
 }

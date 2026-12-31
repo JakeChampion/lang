@@ -93,7 +93,7 @@ function irt_arm_scope(pattern: ast.Pattern, scrut_ty: string, params: ast.Param
     } else if typeinfo.is_scalar_type_name(scrut_ty) {
       types = [scrut_ty];
     } else {
-      types = parser.variant_field_types(scrut_ty, pv.type_name, mod.enums, mod.structs, pv.field_names);
+      types = variant_field_types(scrut_ty, pv.type_name, mod.enums, mod.structs, pv.field_names);
     }
     for i in 0..pv.extra_bindings.len() + 1 {
       let name = ast.payload_binder(pv, i);
@@ -169,4 +169,15 @@ pub function infer_func_returns(mod: ast.Module, widen_lambdas: bool): ast.FuncD
 
 pub function infer_ret_types_module(mod: ast.Module): ast.Module {
   ast.Module { ...mod, funcs: infer_func_returns(mod, true) }
+}
+
+function variant_field_types(sty: string, vname: string, enums: ast.EnumDecl[], structs: ast.StructDecl[], field_names: string[]): string[] {
+  let ei = typeinfer.variant_owner(sty, enums);
+  if ei < 0 {
+    return [];
+  }
+  let Some(vi) = typeinfer.variant_struct_index(structs, typeinfer.pat_variant_bare(vname), enums[ei].name) else {
+    return [];
+  };
+  typeinfer.variant_fields_of(sty, enums[ei], structs[vi], field_names)
 }

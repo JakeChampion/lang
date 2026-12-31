@@ -232,7 +232,7 @@ function runs_once(f: ssa.SFunc, at: i32[], lp: Loop, b: i32): bool {
 // The site of the load `ins` of blk.
 function site_at(blk: ssa.SBlock, c: Facts, ins: ssa.SInst, s: Site): Site {
   if ssa.unchecked_lane_load(ins) {
-    let shift = if ins.str.ends_with(":bytes") { 0 } else if ins.imm == 64 { 3 } else { 2 };
+    let shift = if ins.str.ends_with(":bytes") { 0 } else { ssa.lane_index_shift(ins.imm) };
     return stepped_site(c, Site { ...s, load: ins.result, base: ins.args[0], index: ins.args[1], shift: shift });
   }
   if !lane_read(ins) || ins.args[0] != ins.args[1] {

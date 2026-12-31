@@ -11,7 +11,8 @@ import (
 // Each function reads lanes in a loop. dot reads two views, and the first
 // load of its byte view is 16 bytes after the second. one starts its index
 // at a parameter, and main gives it an offset below zero. down counts down.
-// pairs reads f64 lanes, which are 8 bytes each. find leaves its loop after
+// pairs reads f64 lanes, which are 8 bytes each, and words reads u16 lanes,
+// which are 2 bytes each. find leaves its loop after
 // the load, in a block that is not the last block of the loop. squares reads
 // at an index that does not move by a constant, so it keeps the address of
 // each load. again reads in an inner loop at the index of the outer loop: the
@@ -57,6 +58,15 @@ const lanePointerFuncs = `
         i += 2;
     }
     return __f64x2_lane(s, 0) + __f64x2_lane(s, 1);
+}
+@noinline function words(a: [u16], count: i32): i32 {
+    let s = __u16x8_splat(0);
+    let i = 0;
+    while (i + 8 <= count) {
+        s = s + __u16x8_load_elems(a, i);
+        i += 8;
+    }
+    return __u16x8_lane(s, 0) + __u16x8_lane(s, 7);
 }
 @noinline function find(b: [u8], x: u8): i32 {
     let want = __u8x16_splat(x);
@@ -109,6 +119,10 @@ function main(): i32 {
     for i in 0..16 {
         d = d.with(i, (3 * i) as f64);
     }
+    let e: u16[] = [];
+    for i in 0..41 {
+        e = e.append((5 * i) as u16);
+    }
     let sum = dot(a, 8, b, 32, 40) as i32 - 500;
     sum += 3 * (one(a, 3, 0, 20) as i32);
     sum += 5 * (one(a, -4, 4, 24) as i32);
@@ -119,6 +133,7 @@ function main(): i32 {
     text = text.with(70, 9 as u8);
     sum += 17 * find(text, 9 as u8);
     sum += 19 * (again(a, 16, 2) as i32);
+    sum += 23 * words(e, 40);
     return sum % 251;
 }
 `
@@ -174,6 +189,7 @@ func TestSelfHostLanePointerInstructions(t *testing.T) {
 		{"__fn_one:", nil, "16", 2, 0},
 		{"__fn_down:", nil, "-16", 2, 0},
 		{"__fn_pairs:", nil, "16", 2, 0},
+		{"__fn_words:", nil, "16", 2, 0},
 		{"__fn_find:", nil, "16", 1, 0},
 		{"__fn_again:", nil, "16", 0, 2},
 		{"__fn_squares:", []string{`lsl #2\n\s+ldr q\d+, \[x17, #8\]`}, "16", 0, 1},

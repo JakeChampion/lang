@@ -129,7 +129,8 @@ pub enum LambdaOrigin {
 
 // What the source has for an `if`. A GuardIf is the guard of a match arm. A
 // ValueIf is an `if` expression, and in a Dead one the named branches do not
-// complete.
+// complete. A RequiresIf or an EnsuresIf is a contract clause of a function,
+// before contracts.lower_contracts.
 @derive(cmp.Eq)
 pub enum IfOrigin {
   WrittenIf,
@@ -138,6 +139,8 @@ pub enum IfOrigin {
   ChainAssignIf,
   AssertIf,
   TodoIf,
+  RequiresIf,
+  EnsuresIf,
   GuardIf,
   ValueIf,
   DeadThenIf,

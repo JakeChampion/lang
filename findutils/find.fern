@@ -4321,7 +4321,7 @@ function empty_dir(own r: Run): (bool, Run) {
 
 function dir_size(r: Run): Result[i32, IoError] {
   if target_os() == "wasi" {
-    let names = read_dir_bytes(r.e.path)?;
+    let names = filesystem.entries_bytes(r.e.path)?;
     return Ok(names.len());
   } else {
     let d = open_entry(r, r.e)?;
@@ -4780,7 +4780,7 @@ function eval_entry(p: Prog, own r: Run, own e: Ent): Run {
 // The entries of a directory in the order of the walk. Names that are not
 // UTF-8 come from the byte listing.
 function list_dir(path: string): Result[DirEntry[], IoError] {
-  match read_dir_ino(path) {
+  match filesystem.entries_ino(path) {
     Ok(es) => {
       return Ok(es);
     },
@@ -4795,7 +4795,7 @@ function list_dir(path: string): Result[DirEntry[], IoError] {
       }
     }
   }
-  Ok(unchecked_entries(read_dir_ino_bytes(path)?))
+  Ok(unchecked_entries(filesystem.entries_ino_bytes(path)?))
 }
 
 // The entries with their names as strings that can hold bytes that are not UTF-8.

@@ -3170,7 +3170,7 @@ function (p: Pt2) show(): () { print(p.tag + "!"); }
 }
 @noinline function dir_count(path: string): i32 {
     let n: i32 = 0 - 1;
-    match (read_dir(path)) {
+    match (filesystem.entries(path)) {
         Ok(names) => { n = names.len(); },
         Err(e) => { n = 0; }
     }

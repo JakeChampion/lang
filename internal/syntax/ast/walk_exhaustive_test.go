@@ -17,6 +17,7 @@ var walkSkips = map[string]string{
 	"DowncastExpr.Lowered":  "checker-stamped desugar, spliced in by RewriteProgramExprs before any later pass sees the DowncastExpr",
 	"Block.TodoMsg":         "the `todo(\"msg\")` message, read by the checker rather than evaluated as an expression",
 	"ForEach.RangeHigh":     "range bound consumed by the ForEach desugars, which run before any Walk consumer",
+	"FuncDecl.Written":      "the body before the contract checks, which Body holds again; walking both visits every statement two times",
 }
 
 func nodeName(n Node) string { return reflect.TypeOf(n).Elem().Name() }

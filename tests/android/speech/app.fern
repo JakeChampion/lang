@@ -75,8 +75,8 @@ function heard(s: App, c: speech.Change): App {
     speech.Words(text) => {
       log.warn("speechtest: words " + text);
     },
-    speech.Failed(code) => {
-      log.warn("speechtest: failed " + code.to_string());
+    speech.Failed(why) => {
+      log.warn("speechtest: failed, " + why.message());
     }
   }
   if let Some(r) = s.recognizer {

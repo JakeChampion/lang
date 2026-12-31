@@ -13,7 +13,7 @@ function erase_view_list(tys: string[]): string[] {
 
 function spells_view_list(tys: string[]): bool {
   for t in tys {
-    if parser.spells_view(t) {
+    if spells_view(t) {
       return true;
     }
   }
@@ -78,7 +78,7 @@ function erase_view_stmt(st: ast.Stmt): ast.Stmt[] {
 
 function spells_view_any(tys: string[]): bool {
   for t in tys {
-    if parser.spells_view(t) {
+    if spells_view(t) {
       return true;
     }
   }
@@ -87,7 +87,7 @@ function spells_view_any(tys: string[]): bool {
 
 function spells_view_params(ps: ast.ParamDecl[]): bool {
   for p in ps {
-    if parser.spells_view(p.type_name) || typeref.sig_any(p.sig, parser.spells_view) {
+    if spells_view(p.type_name) || typeref.sig_any(p.sig, spells_view) {
       return true;
     }
   }
@@ -99,7 +99,7 @@ function spells_view_stmt(st: ast.Stmt, own found: bool): bool {
     return true;
   }
   if let ast.StmtVar(v) = st {
-    return parser.spells_view(v.type_name) || typeref.sig_any(v.sig, parser.spells_view);
+    return spells_view(v.type_name) || typeref.sig_any(v.sig, spells_view);
   }
   false
 }
@@ -110,37 +110,37 @@ function spells_view_expr(e: ast.Expr, own found: bool): bool {
   }
   match e {
     ast.ExprCall(c) => {
-      return spells_view_any(c.type_args) || parser.spells_view(c.ty);
+      return spells_view_any(c.type_args) || spells_view(c.ty);
     },
     ast.ExprArray(a) => {
-      return parser.spells_view(a.elem_ty);
+      return spells_view(a.elem_ty);
     },
     ast.ExprStructLit(sl) => {
-      return parser.spells_view(sl.type_name) || parser.spells_view(sl.written);
+      return spells_view(sl.type_name) || spells_view(sl.written);
     },
     ast.ExprZero(z) => {
-      return parser.spells_view(z.type_name);
+      return spells_view(z.type_name);
     },
     ast.ExprUnary(u) => {
-      return parser.spells_view(u.cast) || parser.spells_view(u.ty);
+      return spells_view(u.cast) || spells_view(u.ty);
     },
     ast.ExprLambda(lm) => {
-      return spells_view_params(lm.params) || parser.spells_view(lm.ret_type) || typeref.sig_any(lm.ret_sig, parser.spells_view);
+      return spells_view_params(lm.params) || spells_view(lm.ret_type) || typeref.sig_any(lm.ret_sig, spells_view);
     },
     ast.ExprIdent(id) => {
-      return parser.spells_view(id.ty);
+      return spells_view(id.ty);
     },
     ast.ExprBinary(b) => {
-      return parser.spells_view(b.ty);
+      return spells_view(b.ty);
     },
     ast.ExprIndex(ix) => {
-      return parser.spells_view(ix.ty);
+      return spells_view(ix.ty);
     },
     ast.ExprSlice(sl2) => {
-      return parser.spells_view(sl2.ty);
+      return spells_view(sl2.ty);
     },
     ast.ExprFieldAccess(fa) => {
-      return parser.spells_view(fa.ty);
+      return spells_view(fa.ty);
     },
     _ => {
       return false;
@@ -182,4 +182,21 @@ pub function erase_view_module(mod: ast.Module): ast.Module {
     tdecls = tdecls.append(ast.TraitDecl { ...td, methods: erase_view_funcs(td.methods) });
   }
   ast.Module { ...mod, funcs: erase_view_funcs(mod.funcs), structs: structs, impls: impls, trait_reqs: reqs, trait_decls: tdecls }
+}
+
+function spells_view(ty: string): bool {
+  let i = 0;
+  let n = ty.len();
+  while i < n {
+    let b = ty[i];
+    if b == b'[' && typeref.view_opens_at(ty, i) {
+      return true;
+    }
+    if b == b's' && i + 2 < n && ty[i + 1] == b't' && ty[i + 2] == b'r'
+      && (i == 0 || !typeref.ident_byte(ty[i - 1] as i32)) && (i + 3 == n || !typeref.ident_byte(ty[i + 3] as i32)) {
+      return true;
+    }
+    i += 1;
+  }
+  false
 }

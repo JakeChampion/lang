@@ -15,10 +15,11 @@ import (
 func TestSelfHostRcCertifyRawBytes(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
-	prog := `import "std/process";
+	prog := `import "std/filesystem";
+import "std/process";
 function main(): i32 {
   let n = 0;
-  match (read_dir(".")) {
+  match (filesystem.entries(".")) {
     Ok(names) => {
       n = names.len();
     },

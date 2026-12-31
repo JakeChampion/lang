@@ -1594,6 +1594,8 @@ type If struct {
 	Then     Stmt
 	Else     Stmt
 	IsAssert bool
+	// Clause is "requires" or "ensures" for the check of a contract clause.
+	Clause string
 }
 
 type While struct {
@@ -2257,6 +2259,13 @@ type FuncDecl struct {
 	VisibleFrom map[string]bool
 	// Instance marks a monomorph clone of a generic function.
 	Instance bool
+	// Clauses is the contract: the check of each requires and ensures clause.
+	// Written is then the body before the checks.
+	Clauses []*If
+	Written *Block
+	// ContractBody marks the function that holds the body of a function with
+	// an ensures clause.
+	ContractBody bool
 }
 
 func (f *FuncDecl) BodyModule() string {

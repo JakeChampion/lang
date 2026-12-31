@@ -681,6 +681,47 @@ function main(): i32 {
 The call of a `defer` or an `errdefer` can drop its `Result`, because a
 deferred call has no caller to give the error to.
 
+## Contracts — `requires` and `ensures`
+
+A contract gives the rules of a function between its signature and its
+body. A `requires` clause is a rule for the caller. An `ensures` clause is
+a rule for the function itself, and it reads the returned value as
+`result`:
+
+```fern
+pub function take(xs: i32[], n: i32): i32[]
+  requires n >= 0 && n <= xs.len(), "n = " + n.to_string()
+  ensures result.len() == n
+{
+  return xs.slice(0, n);
+}
+```
+
+When a clause is false, the program prints which side broke the contract
+and exits `1`:
+
+```text
+contract broken by the caller of take: requires n >= 0 && n <= xs.len(): n = 5
+contract broken by take: ensures result.len() == n
+```
+
+- The message after the condition is optional.
+- An `ensures` clause reads each parameter as the caller gave it. An
+  assignment in the body does not change what the clause reads.
+- An `ensures` clause checks each `return`, and an early return through `?`.
+- An `own` parameter belongs to the body, so an `ensures` clause cannot
+  read it (`E050`).
+- A clause is a check when the program runs. The compiler does not prove it.
+- `fern -doc` shows the clauses with the signature.
+
+A function in an `impl` block can have a contract. A method in a `trait`
+block and a nested function cannot. An `async` function, an `unsafe`
+function and an `impl` function with no receiver can have only `requires`
+clauses. A function with an `ensures` clause makes one more call, so its
+last call is not a tail call.
+
+Neither word is reserved.
+
 ## Assertions and stubs — `assert` and `todo`
 
 Both are recognised in statement position only, so neither name is

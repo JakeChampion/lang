@@ -15,6 +15,7 @@ import "./checker";
 import "./ircore";
 import "./norc";
 import "./typeinfo";
+import "./dynbox";
 import "./semdyn";
 import "./semtypes";
 import "./semrecords";
@@ -1098,7 +1099,7 @@ function destination_type(e: ast.Expr, s: State, expected: typeinfo.Type): typei
 }
 
 function array(e: ast.Expr, a: ast.ExprArray, s: State, expected: typeinfo.Type): Value {
-  let ty = destination_type(e, s, expected);
+  let ty = destination_type(e, s, if typeinfo.is_dyn(expected) { typeinfo.unchecked() } else { expected });
   if !semtypes.concrete(ty, false) {
     return refused(s, "unresolved array literal type");
   }
@@ -4144,9 +4145,8 @@ function type_head(obj: ast.Expr, s: State): string {
         return typeref.receiver_base(typeinfo.spelling(actual));
       }
     }
-    let tuple = typeref.tuple_namespace(id.name);
-    if tuple.len() > 0 {
-      return tuple;
+    if typeref.type_ends_arr(id.name) || typeref.tuple_namespace(id.name) != "" {
+      return typeref.receiver_base(id.name);
     }
     return declared_type_head(checker.receiver_namespace(id.name), s);
   }
@@ -4473,7 +4473,7 @@ function exiting(name: string, v: Value): Value {
 
 function lane_memory_call(name: string, c: ast.ExprCall): bool {
   let verb = typeinfo.lane_builtin_verb(name);
-  (verb == "load" || verb == "load_bytes" || verb == "load_view") && c.args.len() == 2 || (verb == "with" || verb == "with_bytes") && c.args.len() == 3
+  typeinfo.is_lane_array_read(verb) && c.args.len() == 2 || typeinfo.is_lane_array_write(verb) && c.args.len() == 3
 }
 
 function lane_memory(name: string, c: ast.ExprCall, s: State): Value {
@@ -4484,7 +4484,7 @@ function lane_memory(name: string, c: ast.ExprCall, s: State): Value {
   }
   let verb = typeinfo.lane_builtin_verb(name);
   // An array is a view of its elements also.
-  let viewed = verb == "load_view" && semtypes.equal(typeinfo.array_elem(xs.s.values[xs.id]), typeinfo.array_elem(arr));
+  let viewed = typeinfo.is_array_view(arr) && semtypes.equal(typeinfo.array_elem(xs.s.values[xs.id]), typeinfo.array_elem(arr));
   if !semtypes.equal(xs.s.values[xs.id], arr) && !viewed {
     return refused(xs.s, "lane array type");
   }
@@ -4492,9 +4492,8 @@ function lane_memory(name: string, c: ast.ExprCall, s: State): Value {
   if !at.s.ok || !is_i32(at.s.values[at.id]) {
     return refused(at.s, "lane index type");
   }
-  // An integer lane type reads and writes 16 bytes of the array.
-  let marker = if verb == "load_bytes" || verb == "with_bytes" || typeinfo.lane_builtin_kind(name) != typeinfo.FloatLane { "lane_bytes" } else { "" };
-  if verb == "load" || verb == "load_bytes" || verb == "load_view" {
+  let marker = if typeinfo.is_lane_of_elements(name) { "" } else { "lane_bytes" };
+  if typeinfo.is_lane_array_read(verb) {
     return define(at.s, ssa.ArrayGetSem, [xs.id, at.id], 0, marker, typeinfo.lane_builtin_result(name));
   }
   let lt = typeinfo.lane_builtin_params(name)[2];
@@ -4705,6 +4704,13 @@ function widen(v: Value, expected: typeinfo.Type): Value {
   }
   if semrecords.lends_text(s.values[v.id], expected, (t: typeinfo.Type) => lent_variants(s, t)) {
     return rebuilt(v, expected, []);
+  }
+  if typeinfo.is_dyn(expected) {
+    let box = dynbox.record_name(typeinfo.spelling(s.values[v.id]));
+    if s.scope.has_struct(box) {
+      let made = define(s, ssa.RecordNewSem, [v.id], 0, "", typeinfo.TypeStruct(typeinfo.TypeStruct { name: box, args: [] }));
+      return define(made.s, ssa.DynUpSem, [made.id], 0, "", expected);
+    }
   }
   if typeinfo.is_dyn(expected) && (struct_name(s.values[v.id]) != "" || typeinfo.union_name(s.values[v.id]) != "") {
     return define(s, ssa.DynUpSem, [v.id], 0, "", expected);
@@ -9477,10 +9483,10 @@ function lane_contracts(): ssasem.Contract[] {
 }
 
 function lane_param_mode(name: string, at: i32): passing.Mode {
-  if at == 0 && (typeinfo.lane_builtin_verb(name) == "with" || typeinfo.lane_builtin_verb(name) == "with_bytes") {
+  if at == 0 && typeinfo.is_lane_array_write(typeinfo.lane_builtin_verb(name)) {
     return passing.Counted;
   }
-  if at == 0 && util.has_str(["load", "load_bytes", "load_view"], typeinfo.lane_builtin_verb(name)) {
+  if at == 0 && typeinfo.is_lane_array_read(typeinfo.lane_builtin_verb(name)) {
     return passing.Borrow;
   }
   passing.Value
@@ -11947,7 +11953,7 @@ function found_dyn_arms(funcs: ast.FuncDecl[], implementers: util.NameIndex, met
     if generic_decl(fd) || n == 0 || n >= 2 && fd.receiver_type.ends_with("[]") {
       continue;
     }
-    if traits.len() > 0 && !implementers.has(typeref.receiver_base(fd.receiver_type)) {
+    if dynbox.takes_record(fd.receiver_type) || traits.len() > 0 && !implementers.has(typeref.receiver_base(fd.receiver_type)) {
       continue;
     }
     if parser.dyn_arm_matches(fd, traits, method) {

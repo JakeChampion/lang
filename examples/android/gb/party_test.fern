@@ -116,6 +116,21 @@ function two(l: Log, m: Log, late: i32): Two {
   Two { a: phone(l, "ALFA"), b: phone(m, "BRAVO"), up: false, to_a: [], to_b: [], late: late, frame: 0 }
 }
 
+// Frees the consoles of a phone and the frame of its device.
+function free_phone(s: control.App): () {
+  for c in [s.machine, s.other, s.aside] {
+    if let Some(m) = c {
+      console.release(m);
+    }
+  }
+  draw.release(s.dev.lock(0 as usize));
+}
+
+function free_two(t: Two): () {
+  free_phone(t.a);
+  free_phone(t.b);
+}
+
 // The orders `o` of one phone for the other phone, which gave the orders
 // `mine`.
 function mail(o: party.Orders, mine: party.Orders, up: bool): party.Mail {
@@ -210,6 +225,7 @@ function test_cable(): test.TestOutcome {
   got += a.page.to_string() + " ";
   t = run(Two { ...t, a: tap_row(a, 1) }, l, 10);
   got += t.a.joined.to_string() + " " + t.b.joined.to_string() + " " + t.b.page.to_string() + " " + t.b.party.why + " " + kept(t.b.machine);
+  free_two(t);
   test.assert_eq(got, "1 BRAVO: TWO|ALFA: ONE true 4 11 23 66 66 23 88 11 false false 11 THE OTHER PHONE LEFT THE GAME 66 ")
 }
 
@@ -218,7 +234,9 @@ function test_missing(): test.TestOutcome {
   let l = Log { now: cell_new(1i64), roms: [("ONE", talks(0x42, 0x81))] };
   let m = Log { now: l.now, roms: [("TWO", talks(0x17, 0x80))] };
   let (t, got) = together(two(l, m, 0), l);
-  test.assert_contains(t.a.party.why + "|" + t.b.party.why, "THIS PHONE NEEDS THE GAME ")
+  let why = t.a.party.why + "|" + t.b.party.why;
+  free_two(t);
+  test.assert_contains(why, "THIS PHONE NEEDS THE GAME ")
 }
 
 // A program of a NES cartridge that keeps the buttons A of the two pads at
@@ -241,7 +259,9 @@ function test_pads(): test.TestOutcome {
   t = run(t, l, 60);
   got_two += (sum(t.a, 0x10) + sum(t.a, 0x11)).to_string() + (sum(t.b, 0x10) + sum(t.b, 0x11)).to_string() + " ";
   t = run(Two { ...t, b: at(t.b, android.Stop) }, l, 10);
-  test.assert_eq(got_two + t.a.party.why + " " + t.b.aside.is_some().to_string(), "true 111 22 THE OTHER PHONE LEFT THE GAME false")
+  got_two += t.a.party.why + " " + t.b.aside.is_some().to_string();
+  free_two(t);
+  test.assert_eq(got_two, "true 111 22 THE OTHER PHONE LEFT THE GAME false")
 }
 
 function sum(s: control.App, at_byte: i32): i32 {

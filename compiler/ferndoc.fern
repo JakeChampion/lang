@@ -1,6 +1,7 @@
 import "./ast";
 import "./lexer";
 import "./parser";
+import "./printer";
 import "./typeref";
 import "./util";
 import "./docsummary";
@@ -320,7 +321,7 @@ function render_func(fd: ast.FuncDecl, doc: string): string {
     }
     out = out + fd.params[i].name + ": " + param_type_str(fd.params[i]);
   }
-  out = out + "): " + type_str(fd.ret_type) + "\n```\n\n";
+  out = out + "): " + type_str(fd.ret_type) + printer.contract_text(fd.body) + "\n```\n\n";
   out + doc_block(doc)
 }
 

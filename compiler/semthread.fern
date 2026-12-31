@@ -2277,9 +2277,9 @@ function top_block_id(g: ssa.SFunc): i32 {
 // takes the definition that reaches it, through new phis at the iterated
 // dominance frontier of the definitions where the value is live.
 //
-// The rows of `def_of`, `phi_at`, `reach` and `live` are for one value, and
-// `touched` has each block whose rows are not clear.
-struct Rejoin { blocks: ssa.SBlock[], values: typeinfo.Type[], bad: bool[], def_of: i32[], phi_at: i32[], reach: i32[], live: bool[], touched: i32[] }
+// The rows of `def_of`, `phi_at`, `reach`, `live` and `front` are for one
+// value, and `touched` has each block whose rows are not clear.
+struct Rejoin { blocks: ssa.SBlock[], values: typeinfo.Type[], bad: bool[], def_of: i32[], phi_at: i32[], reach: i32[], live: bool[], front: i32[][], touched: i32[] }
 
 const NOT_WALKED: i32 = -2;
 
@@ -2305,12 +2305,13 @@ function rejoined(g: ssa.SFunc, values: typeinfo.Type[], sets: CopySet[], groups
   }
   readers = readers_of(g, slot, readers);
   let dom = ssadeps.dominates_at(g, at);
-  let df = frontiers(g, at, dom);
+  let front: i32[][] = [];
   let unwalked = __alloc_i32(n);
   for bi in 0..n {
     unwalked = unwalked.with(bi, NOT_WALKED);
+    front = front.append([]);
   }
-  let out = Rejoin { blocks: g.blocks, values: values, bad: __alloc_bool(sets.len()), def_of: util.minus_ones(n), phi_at: util.minus_ones(n), reach: unwalked, live: __alloc_bool(n), touched: [] };
+  let out = Rejoin { blocks: g.blocks, values: values, bad: __alloc_bool(sets.len()), def_of: util.minus_ones(n), phi_at: util.minus_ones(n), reach: unwalked, live: __alloc_bool(n), front: front, touched: [] };
   for i in 0..sets.len() {
     let set = sets[i];
     for k in 0..set.heads.len() {
@@ -2320,7 +2321,7 @@ function rejoined(g: ssa.SFunc, values: typeinfo.Type[], sets: CopySet[], groups
           for p in set.from..set.to {
             out = defined(out, at, groups[p][k].id, renamed(set.olds, maps[p], ins.result));
           }
-          out = cleared(rejoin_value(out, at, at[g.entry], dom, df, owner, i, ins, readers[slot[ins.result]]));
+          out = cleared(rejoin_value(out, at, at[g.entry], dom, owner, i, ins, readers[slot[ins.result]]));
         }
       }
     }
@@ -2346,13 +2347,15 @@ function cleared(own r: Rejoin): Rejoin {
   let phi_at = r.phi_at;
   let reach = r.reach;
   let live = r.live;
+  let front = r.front;
   for bi in r.touched {
     def_of = def_of.with(bi, -1);
     phi_at = phi_at.with(bi, -1);
     reach = reach.with(bi, NOT_WALKED);
     live = live.with(bi, false);
+    front = front.with(bi, []);
   }
-  Rejoin { ...r, def_of: def_of, phi_at: phi_at, reach: reach, live: live, touched: [] }
+  Rejoin { ...r, def_of: def_of, phi_at: phi_at, reach: reach, live: live, front: front, touched: [] }
 }
 
 // `out` with the blocks that read each value of a region, in rising order.
@@ -2380,35 +2383,39 @@ function with_reader(own out: i32[][], slot: i32[], v: i32, bi: i32): i32[][] {
   out.with(slot[v], row.append(bi))
 }
 
-function frontiers(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom): i32[][] {
-  let n = g.blocks.len();
-  let df: i32[][] = [];
-  for _ in 0..n {
-    df = df.append([]);
-  }
-  for bi in 0..n {
-    let b = g.blocks[bi];
-    let up = dom.idom[bi];
-    if b.preds.len() < 2 || up < 0 {
-      continue;
+// Puts each join y that the value is live into in the `front` row of each block
+// that has y in its dominance frontier. A walk stops at a definition, because
+// that definition gives y its phi, and at a block that the value is not live
+// into, because a join below that block takes a phi. Each row is in rising order.
+function with_frontiers(own r: Rejoin, at: i32[], dom: ssadeps.Dom): Rejoin {
+  let front = r.front;
+  let joins: i32[] = [];
+  for bi in r.touched {
+    if r.live[bi] && dom.idom[bi] >= 0 && r.blocks[bi].preds.len() >= 2 {
+      joins = joins.append(bi);
     }
-    for p in b.preds {
+  }
+  for y in util.sorted_by(joins, (a: i32, b: i32): bool => a > b) {
+    let up = dom.idom[y];
+    for p in r.blocks[y].preds {
       let runner = at[p];
-      while runner >= 0 && runner != up {
-        if util.index_of_i32(df[runner], bi) < 0 {
-          df = df.with(runner, df[runner].append(bi));
+      while runner != up && (r.live[runner] || r.def_of[runner] >= 0) {
+        let row = front[runner];
+        if row.len() > 0 && row[row.len() - 1] == y {
+          break;
         }
-        if dom.idom[runner] == runner {
+        front = front.with(runner, row.append(y));
+        if r.def_of[runner] >= 0 || dom.idom[runner] == runner {
           break;
         }
         runner = dom.idom[runner];
       }
     }
   }
-  df
+  Rejoin { ...r, front: front }
 }
 
-function rejoin_value(own r: Rejoin, at: i32[], entry: i32, dom: ssadeps.Dom, df: i32[][], owner: i32[], who: i32, def: ssa.SInst, readers: i32[]): Rejoin {
+function rejoin_value(own r: Rejoin, at: i32[], entry: i32, dom: ssadeps.Dom, owner: i32[], who: i32, def: ssa.SInst, readers: i32[]): Rejoin {
   let v = def.result;
   // Only the definitions are in `touched` at this point.
   let queue = r.touched;
@@ -2422,11 +2429,12 @@ function rejoin_value(own r: Rejoin, at: i32[], entry: i32, dom: ssadeps.Dom, df
   if r.live[entry] {
     return refused(r, who);
   }
+  r = with_frontiers(r, at, dom);
   let met: i32[] = [];
   while queue.len() > 0 {
     let d = queue[queue.len() - 1];
     queue = queue.take(queue.len() - 1);
-    for y in df[d] {
+    for y in r.front[d] {
       if r.live[y] && r.phi_at[y] < 0 {
         if owner[y] == who {
           return refused(r, who);

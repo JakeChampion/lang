@@ -52,11 +52,24 @@ pub function cuts(): i32 {
   let wide = voice.pieces("ééé", 1).join("|") == "é|é|é";
   return flag(sentences) + 2 * flag(none) + 4 * flag(whole) + 8 * flag(no_space) + 16 * flag(wide);
 }
+function cause(why: voice.Fault): i32 {
+  return match (why) {
+    voice.Unknown => 1,
+    voice.Synthesis => 3,
+    voice.Service => 4,
+    voice.Output => 5,
+    voice.Network => 6,
+    voice.NetworkTimeout => 7,
+    voice.InvalidRequest => 8,
+    voice.NotInstalledYet => 9,
+    voice.Other(code) => 100 - code,
+  };
+}
 pub function decode(kind: i32, arg: usize): i32 {
   match (voice.event(android.Posted(kind, arg))) {
     Some(voice.Ready) => { return 1; },
     Some(voice.Done) => { return 2; },
-    Some(voice.Failed(code)) => { return 100 - code; },
+    Some(voice.Failed(why)) => { return 100 + cause(why); },
     None => { return 0; }
   }
 }`
@@ -254,8 +267,9 @@ int main(int argc, char **argv) {
   void (*on_init)(uintptr_t, uintptr_t, int32_t) = dlsym(lib, "Java_dev_fern_android_Voice_onInit");
   void (*on_start)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "Java_dev_fern_android_VoiceEnd_onStart");
   void (*on_done)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "Java_dev_fern_android_VoiceEnd_onDone");
-  void (*on_error)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "Java_dev_fern_android_VoiceEnd_onError");
-  require(make && act && cuts && decode && handle && on_init && on_start && on_done && on_error, "the entries");
+  void (*on_error)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "Java_dev_fern_android_VoiceEnd_onError__Ljava_lang_String_2");
+  void (*on_error_code)(uintptr_t, uintptr_t, uintptr_t, int32_t) = dlsym(lib, "Java_dev_fern_android_VoiceEnd_onError__Ljava_lang_String_2I");
+  require(make && act && cuts && decode && handle && on_init && on_start && on_done && on_error && on_error_code, "the entries");
   static uintptr_t table[240];
   table[6] = (uintptr_t)find_class;
   table[15] = (uintptr_t)exception;
@@ -372,12 +386,18 @@ int main(int argc, char **argv) {
   reply(); on_done(m, END, text("end"));
   require(taken() == 2 && frames == 0, "the end of the last piece gives Done");
   reply(); on_error(m, END, text("part"));
-  require(taken() == 101, "onError gives Failed(ERROR)");
+  require(taken() == 101, "onError with no code gives Failed(Unknown)");
+  for (int code = 3; code <= 9; code++) {
+    reply(); on_error_code(m, END, text("part"), -code);
+    require(taken() == 100 + code, "onError gives Failed with its cause");
+  }
+  reply(); on_error_code(m, END, text("part"), -42);
+  require(taken() == 242, "onError keeps a code that has no name");
   speak_result = -1;
   reply();
   require(act(c, LISTENER, HANDLER, 0) == 1, "a say that the engine refuses still goes");
   drain();
-  require(taken() == 101, "a piece that the engine does not take gives Failed(ERROR)");
+  require(taken() == 101, "a piece that the engine does not take gives Failed(Unknown)");
   speak_result = 0;
   live = 0;
 

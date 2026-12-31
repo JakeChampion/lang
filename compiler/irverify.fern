@@ -204,8 +204,7 @@ function mem_width_refusal(kt: ir.OpKind, w: i32): string {
 
 // The widths of a lane op that the backends read. A float lane op reads 32
 // as f32x4 and each other width as f64x2. An unpacked group access scales its
-// index by the width on x86-64 and wasm, and by 4 or 8 on arm64, so it also
-// has only 32 and 64. A bitwise op, a load or a store at an address, and a
+// index by the width: 16, 32 or 64. A bitwise op, a load or a store at an address, and a
 // group access of packed bytes read no width. The integer lane ops have 8, 16
 // and 32. Lanes of 64 bits have no saturating op, average, minimum, maximum,
 // absolute value or multiply.
@@ -220,7 +219,7 @@ function lane_widths(kt: ir.OpKind, packed: bool): i32[] {
     ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind => [8, 16],
     ir.VinarrowsKind | ir.VinarrowuKind => [16, 32],
     ir.ViswizzleKind => [8],
-    ir.VgetKind | ir.VsetKind => if packed { [8, 16, 32, 64] } else { [32, 64] },
+    ir.VgetKind | ir.VsetKind => if packed { [8, 16, 32, 64] } else { [16, 32, 64] },
     _ => [32, 64],
   }
 }

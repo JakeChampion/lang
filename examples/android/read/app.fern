@@ -189,8 +189,8 @@ function heard(c: voice.Change): control.Voice {
   match c {
     voice.Ready => control.CanSpeak,
     voice.Done => control.Spoke,
-    voice.Failed(code) => {
-      log.warn(f"read: the voice failed with {code}");
+    voice.Failed(why) => {
+      log.warn(f"read: the voice failed: {why.message()}");
       control.NoVoice
     },
   }

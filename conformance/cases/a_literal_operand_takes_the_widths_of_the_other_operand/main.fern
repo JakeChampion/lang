@@ -1,0 +1,47 @@
+import "core/cmp";
+import "core/ops";
+
+@derive(cmp.Eq)
+enum One[T] { Is(T), Not }
+
+@derive(cmp.Eq)
+struct Box[T] { v: T, o: One[T] }
+
+struct V[T] { x: T }
+
+impl ops.Add for V[i64] {
+  function (self: V[i64]) add(o: V[i64]): V[i64] {
+    V { x: self.x + o.x }
+  }
+}
+
+function main(): i32 {
+  let big: i64 = 5000000000;
+  let pair: (i64, i32) = (1, 2);
+  print(f"{pair == (1, 2)} {(1, 2) == pair} {(1, 2) != (big, 2)} {(5000000000, 2) == (big, 2)}");
+  print(f"{(1, 3) > pair} {pair < (1, 3)} {(1, 1) >= pair}");
+
+  let nested: ((i64, i32), u8[]) = ((1, 2), [3]);
+  print(f"{((1, 2), [3]) == nested} {nested != ((1, 2), [4])}");
+
+  let floats: (f64, i32) = (1.0, 2);
+  print(f"{(1, 2) == floats} {floats == (1.5, 2)}");
+
+  let one: One[i64] = Is(1);
+  print(f"{Is(1) == one} {one != Is(2)} {Not == one}");
+
+  let box: Box[i64] = Box { v: 1, o: Is(3) };
+  print(f"{Box { v: 1, o: Is(3) } == box} {box == Box { v: 1, o: Not }}");
+
+  let some: Option[i64] = Some(1);
+  print(f"{Some(1) == some} {some == Some(2)} {Some(2) > some}");
+
+  let list: i64[] = [1, 2];
+  print(f"{list < [1, 3]} {[2] > list} {[1, 2] == list}");
+
+  let v: V[i64] = V { x: big };
+  let left = V { x: 1 } + v;
+  let right = v + V { x: 2 };
+  print(f"{left.x} {right.x}");
+  0
+}

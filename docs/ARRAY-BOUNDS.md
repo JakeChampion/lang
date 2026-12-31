@@ -76,6 +76,10 @@ each lane. The index plus the lane count is not more than the length. For a view
 the length is the length of the view, not the length of its storage
 (`oob_float_lane_view_load_past_view`).
 
+The element forms of the integer lane types obey the same rule:
+`__i32x4_load_elems(xs, i)` and `__i32x4_with_elems(xs, i, v)`, with the forms
+for the lanes of 16 and 64 bits (`oob_integer_lane_elements`).
+
 ## Proofs from accesses and loop versions (#15975)
 
 A write `a.with(i, v)` has no check when an access of the same index ran

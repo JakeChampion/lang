@@ -2,6 +2,7 @@
 // fake device gives each step the time the test chooses, a window of W by H
 // and a frame in memory. With STOPWATCH_CONTROL_PNG set to a directory, the
 // test writes the last frame of each case there as a PNG file.
+import "std/android/audio";
 import "std/android";
 import "std/android/draw";
 import "std/android/testkit";
@@ -47,7 +48,7 @@ function fake(now: i64, f: draw.Frame): control.Device {
     keep_screen_on: (on: bool): () => {},
     volume_stream: (stream: i32): () => {},
     finish: (): () => {},
-    open_tone: (usage: i32): (usize, i32) => (0 as usize, 0),
+    open_tone: (usage: audio.Usage): (usize, i32) => (0 as usize, 0),
     play_tone: (ptr: usize, rate: i32): () => {},
     close_tone: (ptr: usize): () => {},
     random: (): i32 => 0,
