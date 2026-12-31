@@ -9766,7 +9766,7 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
   for pass in 0..2 {
     for i in 0..sl.field_names.len() {
       let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
-      let number = !unsettled_tree(sl.field_values[i], s.lit_locals) && !is_poly_int(vts[i]) && (is_integer(vts[i]) && !int_leaves_only(sl.field_values[i], s) || is_float(vts[i])) && !(is_poly_float(vts[i]) && other_binds_no_number(sl, ssig, vts, i, s));
+      let number = !unsettled_tree(sl.field_values[i], s.lit_locals) && !is_poly_int(vts[i]) && (is_integer(vts[i]) && !int_leaves_only(sl.field_values[i], s) && !lit_holds_open_call(sl.field_values[i], s) || is_float(vts[i])) && !(is_poly_float(vts[i]) && other_binds_no_number(sl, ssig, vts, i, s));
       let binds = fi >= 0 && fi < ssig.field_type_names.len() && number == (pass == 0);
       if empty_array_literal(sl.field_values[i]) {
         binds = false;
@@ -58152,7 +58152,7 @@ function lit_ctor_composite(e: ast.Expr, s: Scope): bool {
   let ast.ExprCall(c) = e else {
     return false;
   };
-  c.args.len() > 0 && lit_variant_ctor(c, s) && c.args.all((arg: ast.Expr) => literal_only(arg) || lit_composite(arg) || lit_open_number_local(arg, s) || lit_ctor_composite(arg, s) || lit_plain_whole_call(arg, s) || lit_call_place(arg, s))
+  c.args.len() > 0 && lit_variant_ctor(c, s) && c.args.all((arg: ast.Expr) => literal_only(arg) || lit_composite(arg) || lit_open_number_local(arg, s) || lit_ctor_composite(arg, s) || lit_plain_whole_call(arg, s) || lit_reads_call_part(arg, s))
 }
 
 // lit_open_number_local is true for a local of a number literal that no use
@@ -60520,7 +60520,7 @@ function lit_call_or_field_local(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo
 // that a generic call gives, such as `of2([3, 1]).v[0]`.
 function lit_call_index_local(ix: ast.ExprIndex, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
   let none = t_unknown("not an element of a literal call");
-  let (at, ast2, found) = lit_read_object(ix.array, s, st);
+  let (at, ast2, found) = lit_read_object(ix.array, s, lit_index(ix, s, st));
   if !found {
     return (none, st, false);
   }
@@ -61361,7 +61361,14 @@ function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
       return c.args.len() > 0 && lit_joins_args(rc, s, st);
     }
   }
-  wide_part_call(c) || lit_open_local_arg(c, s, st)
+  wide_part_call(c) || lit_open_local_arg(c, s, st) || lit_typed_part_beside_call(c, s)
+}
+
+// lit_typed_part_beside_call is true when an argument of c holds an open call
+// that gives a composite, and another is a composite literal with a typed part
+// and no such call, such as `two(ident((2, 1)), (q, 1))` with `q: i64`.
+function lit_typed_part_beside_call(c: ast.ExprCall, s: Scope): bool {
+  c.args.any((a: ast.Expr) => lit_composite(a) && !lit_holds_open_call(a, s) && holds_typed_part(a, s)) && c.args.any((a: ast.Expr) => lit_holds_open_call(a, s) && is_composite_type(check_expr(a, s)))
 }
 
 // lit_takes_float_local is true when an argument of c is a float local of open
@@ -61986,6 +61993,12 @@ function lit_open_read_parts(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 // lit_call_part_read is true for a field or an element of a call.
 function lit_call_part_read(e: ast.Expr): bool {
   lit_field_or_index(e) && lit_reads_call(e)
+}
+
+// lit_reads_call_part is true when a leaf of the arithmetic e is a field or an
+// element of a call, or of a composite literal that holds an open call.
+function lit_reads_call_part(e: ast.Expr, s: Scope): bool {
+  value_leaf_any(e, (x: ast.Expr) => lit_field_or_index(x) && (lit_reads_call(x) || lit_read_root(x) && lit_holds_open_call(x, s)))
 }
 
 // lit_reads_call is true for a call that is not a value block, and for a field
@@ -62811,6 +62824,12 @@ function open_argument_part(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope)
       let (shape, open) = gcall_open_shape(c.args[k], s);
       if open {
         return Some(shape);
+      }
+      if lit_whole_literal(c.args[k]) {
+        let holes = literal_holes(c.args[k], check_expr(c.args[k], s), s);
+        if holds_open_part(holes) {
+          return Some(holes);
+        }
       }
     } else if lit_part_param(sig, k, tp) {
       let part = lit_nested_part(sig, k, tp, c.args[k], s);
@@ -67767,6 +67786,9 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
   for i in 0..sl.field_values.len() {
     let want = t_unknown("no field");
     if let Some(sig) = found {
+      if local && lit_field_links(sl, sig, i, s, out) {
+        continue;
+      }
       if i < sl.field_names.len() {
         for j in 0..sig.field_names.len() {
           if sig.field_names[j] == sl.field_names[i] && j < sig.field_types.len() {
@@ -67786,6 +67808,38 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
     out = lit_expr(base, s, out);
   }
   out
+}
+
+// lit_field_links is true when value i of the struct literal sl reads a part of
+// an open call, and lit_struct_local gives a literal group to its type
+// parameter. The value then takes no type before that group settles.
+function lit_field_links(sl: ast.ExprStructLit, sig: StructSig, i: i32, s: Scope, st: LitInfer): bool {
+  if i >= sl.field_names.len() || !lit_reads_call_part(sl.field_values[i], s) {
+    return false;
+  }
+  let j = util.index_of_str(sig.field_names, sl.field_names[i]);
+  if j < 0 || !util.has_str(sig.type_params, sig.field_type_names[j]) {
+    return false;
+  }
+  let ints = false;
+  let floats = false;
+  for e in struct_param_exprs(sig, sig.field_type_names[j], [ast.ExprStructLit(sl)], s) {
+    if int_literal_tree(e) {
+      ints = true;
+    } else if float_literal_tree(e) {
+      floats = true;
+    } else {
+      let opened = if lit_reads_call_part(e, s) { lit_open_call_results(e, s, st) } else { st };
+      let (seed, ids, at) = lit_part_at(e, s, opened);
+      if !seed || ids.len() == 0 {
+        return false;
+      }
+      let float = lit_float_group(at, ids);
+      ints = ints || !float;
+      floats = floats || float;
+    }
+  }
+  !ints || !floats
 }
 
 // lit_walk_read walks the value that a field or an index reads. Its
@@ -68829,7 +68883,7 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
     let out = st;
     for p in 0..c.args.len() {
       let slot = ctor_arg_slot(c, u.name, p, s);
-      let open_call = lit_call_place(c.args[p], s) || lit_number_read(c.args[p]);
+      let open_call = lit_reads_call_part(c.args[p], s) || lit_number_read(c.args[p]);
       if open_call {
         out = lit_open_call_results(c.args[p], s, out);
       }
