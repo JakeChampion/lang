@@ -1,0 +1,41 @@
+import "std/option";
+
+// A number that a part of a generic call gives stays open in a composite
+// local, so a later use gives it its type.
+
+struct Holder[T] { v: T }
+
+function ident[T](a: T): T {
+  a
+}
+
+function main(): i32 {
+  let pair = (ident((2, 1)).0, 3);
+  print(pair.0 + 5000000000);
+  let list = [ident([2, 1])[0], 3];
+  print(list[1] + 5000000000);
+  let held = (ident(Holder { v: 4 }).v, 3);
+  print(held.0 + 5000000000);
+  let read = ([ident(5)][0], 3);
+  print(read.0 + 5000000000);
+  let some = Some(ident((6, 1)).0);
+  print(some.unwrap_or(1) + 5000000000);
+  let direct = Some([7, 1][0]);
+  print(direct.unwrap_or(1) + 5000000000);
+  let sum = (ident((8, 1)).0 + 1, 3);
+  print(sum.0 + 5000000000);
+  let field = Holder { v: ident((9, 1)).0 };
+  print(field.v + 5000000000);
+  let deep = Holder { v: (ident((10, 1)).0, [3, 4][1]) };
+  print(deep.v.1 + 5000000000);
+  let open = 11;
+  let taken = (ident((open, 1)).0, 3);
+  print(taken.0 + 5000000000);
+  let half: f32 = 0.5;
+  let real = (ident((2.5, 1)).0, 3);
+  print(real.0 + half);
+  let kept = (ident((12, 1)).0, 3);
+  let narrow: i32 = kept.0;
+  print(narrow);
+  0
+}

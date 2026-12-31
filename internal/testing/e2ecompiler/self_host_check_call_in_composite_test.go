@@ -52,6 +52,47 @@ func TestSelfHostCheckDirectReadOfGenericCallAgreesWithGo(t *testing.T) {
 	})
 }
 
+// A number that a part of a generic call gives stays open in a composite
+// local (#22275).
+func TestSelfHostCheckCallPartInCompositeLocalAgreesWithGo(t *testing.T) {
+	before := "import \"std/option\";\nstruct Box[T] {\n  v: T,\n}\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function main(): i32 {\n  let q: i64 = 7;\n  let u: u8 = 7;\n  let x = 7;\n  let f: f32 = 0.5;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let a = (ident((2, 1)).0, 3); let r = a.0 + 5000000000;",
+		"let a = [ident((2, 1)).0, 3]; let r = a[0] + 5000000000;",
+		"let a = (ident([2, 1])[0], \"s\"); let r = a.0 + 5000000000;",
+		"let a = Some(ident((2, 1)).0); let r = a.unwrap_or(1) + 5000000000;",
+		"let a = Some([2, 1][0]); let r = a.unwrap_or(1) + 5000000000;",
+		"let a = ([ident(2)][0], 3); let r = a.0 + 5000000000;",
+		"let a = (ident((2, 1)).0 + 1, 3); let r = a.0 + 5000000000;",
+		"let a = Box { v: ident((2, 1)).0 }; let r = a.v + 5000000000;",
+		"let a = Box { v: (ident((2, 1)).0, 1) }; let r = a.v.0 + 5000000000;",
+		"let a = Box { v: ([2, 1][0], 1) }; let r = a.v.0 + 5000000000;",
+		"let a = (ident((x, 1)).0, 3); let r = a.0 + 5000000000;",
+		"let a = (ident((q, 1)).0, 3); let r: i32 = a.0;",
+		"let a = (ident((300, 1)).0, 3); let r: u8 = a.0;",
+		"let a = (ident((2, 1)).0, 3); let r: i32 = a.0; let w: i64 = a.0;",
+		"let a = [ident((2, 1)).0, 4.5]; let r = a[0] + f;",
+		"let a = Box { v: ident((2.5, 1)).0 }; let r = a.v + f;",
+	})
+}
+
+// A wide literal in the receiver of a method call gives its width to the
+// method before the call reads its type arguments.
+func TestSelfHostCheckWideReceiverAgreesWithGo(t *testing.T) {
+	before := "import \"std/option\";\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function last[T](a: T, b: T): T {\n  return b;\n}\n" +
+		"function main(): i32 {\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"print(Some(Some(5000000000)).unwrap_or(None).unwrap_or(2));",
+		"print(ident(Some(Some(5000000000))).unwrap_or(None).unwrap_or(2));",
+		"print(last(None, Some(5000000000)).unwrap_or(2));",
+		"print(ident(Some([5000000000])).unwrap_or([1])[0] + 1);",
+	})
+}
+
 // A read of an array or a tuple literal does not give the type of a literal to
 // an open local beside it. A typed value gives its type.
 func TestSelfHostCheckReadOfAnOpenLocalInALiteralAgreesWithGo(t *testing.T) {

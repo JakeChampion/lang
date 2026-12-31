@@ -57761,7 +57761,7 @@ function lit_ctor_composite(e: ast.Expr, s: Scope): bool {
   let ast.ExprCall(c) = e else {
     return false;
   };
-  c.args.len() > 0 && lit_variant_ctor(c, s) && c.args.all((arg: ast.Expr) => literal_only(arg) || lit_composite(arg) || lit_open_number_local(arg, s) || lit_ctor_composite(arg, s) || lit_plain_whole_call(arg, s))
+  c.args.len() > 0 && lit_variant_ctor(c, s) && c.args.all((arg: ast.Expr) => literal_only(arg) || lit_composite(arg) || lit_open_number_local(arg, s) || lit_ctor_composite(arg, s) || lit_plain_whole_call(arg, s) || lit_call_place(arg, s))
 }
 
 // lit_open_number_local is true for a local of a number literal that no use
@@ -60165,7 +60165,7 @@ function lit_whole_field(e: ast.Expr, s: Scope): bool {
 function lit_call_place(e: ast.Expr, s: Scope): bool {
   if lit_read_root(e) {
     // The read of an outer literal yields a read of a call in it.
-    return lit_read_parts(e).any((part: ast.Expr): bool => lit_call_place(part, s)) && holds_number(check_expr(e, s));
+    return lit_read_parts(e).any((part: ast.Expr): bool => lit_plain_call(part) && gcall_open_result(part, s) || lit_call_place(part, s)) && holds_number(check_expr(e, s));
   }
   if let ast.ExprFieldAccess(fa) = e {
     return lit_call_place_root(fa.obj, s) && !field_type_given(check_expr(fa.obj, s), fa.field, s) && holds_number(check_expr(e, s));
@@ -60189,8 +60189,9 @@ function field_type_given(t: typeinfo.Type, field: string, s: Scope): bool {
   fi >= 0 && fi < sig.field_type_names.len() && !type_ref_names_any(typeref.parse_type_ref(sig.field_type_names[fi]), sig.type_params)
 }
 
+// holds_number is true for a type with a number or an open number literal.
 function holds_number(t: typeinfo.Type): bool {
-  is_integer(t) || is_float(t) || typeinfo.any_child(t, holds_number)
+  is_integer(t) || is_float(t) || lit_id(t) >= 0 || typeinfo.any_child(t, holds_number)
 }
 
 function lit_call_place_root(e: ast.Expr, s: Scope): bool {
@@ -60198,7 +60199,7 @@ function lit_call_place_root(e: ast.Expr, s: Scope): bool {
     if ast.is_value_block(c) {
       return lit_literal_block(e, s);
     }
-    return !lit_variant_ctor(c, s) && gcall_open(e, s);
+    return !lit_variant_ctor(c, s) && (gcall_open(e, s) || lit_plain_whole_call(e, s));
   }
   lit_call_place(e, s)
 }
@@ -65552,7 +65553,7 @@ function lit_part_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfe
   if holds_float_leaf(e) {
     return lit_seed(e, s, st);
   }
-  if lit_plain_call(e) {
+  if lit_plain_call(e) || lit_operation(e) {
     let (seed, ids, at) = lit_seed(e, s, st);
     if seed {
       return (seed, ids, at);
@@ -65563,6 +65564,13 @@ function lit_part_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfe
 
 // lit_plain_call is true for a call that is not a value block, such as
 // `id(3)` or `apply(() => 3)`.
+function lit_operation(e: ast.Expr): bool {
+  if let ast.ExprUnary(_) = e {
+    return true;
+  }
+  if let ast.ExprBinary(_) = e { true } else { false }
+}
+
 function lit_plain_call(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
     return !ast.is_value_block(c);
@@ -66598,12 +66606,28 @@ function lit_float_marker(t: typeinfo.Type, st: LitInfer): bool {
   k >= 0 && lit_float_group(st, [k])
 }
 
-// struct_fields_of_literals is true when each field of sl is literal_only, a
-// read of a local of literals, arithmetic on such reads, or a struct literal
-// of such fields.
+// lit_literal_field is true for a field that is literal_only, a read of a
+// local of literals or of a literal, arithmetic on such reads, or a part of an
+// open generic call. A tuple, an array or a struct literal of such fields is
+// also one.
+function lit_literal_field(v: ast.Expr, s: Scope): bool {
+  if literal_only(v) || lit_local_read(v, s) || lit_struct_of_literal_reads(v, s) || lit_local_arith(v, s) || lit_number_read(v) || lit_read_number_side(v, s) || lit_call_place(v, s) {
+    return true;
+  }
+  if let ast.ExprTuple(t) = v {
+    return t.elements.all((el: ast.Expr) => lit_literal_field(el, s));
+  }
+  let ast.ExprArray(a) = v else {
+    return false;
+  };
+  a.elements.len() > 0 && a.elements.all((el: ast.Expr) => lit_literal_field(el, s))
+}
+
+// struct_fields_of_literals is true when each field of sl is a
+// lit_literal_field.
 function struct_fields_of_literals(sl: ast.ExprStructLit, s: Scope): bool {
   for v in sl.field_values {
-    if !literal_parts_only(v, s) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s) && !lit_local_arith(v, s) {
+    if !lit_literal_field(v, s) {
       return false;
     }
   }
@@ -66615,26 +66639,11 @@ function struct_fields_of_literals(sl: ast.ExprStructLit, s: Scope): bool {
 // fields stay literal parts.
 function struct_fields_take_literals(sl: ast.ExprStructLit, s: Scope): bool {
   for v in sl.field_values {
-    if !literal_parts_only(v, s) && !lit_local_read(v, s) && !lit_struct_of_literal_reads(v, s) && lit_holds_int_literal(v) && !lit_local_arith(v, s) {
+    if lit_holds_int_literal(v) && !lit_literal_field(v, s) {
       return false;
     }
   }
   true
-}
-
-// literal_parts_only is literal_only that also takes a read of a literal, such
-// as `[2, 3][0]`, as the value or as a part of a tuple or an array.
-function literal_parts_only(e: ast.Expr, s: Scope): bool {
-  if literal_only(e) || lit_read_number_side(e, s) {
-    return true;
-  }
-  if let ast.ExprTuple(t) = e {
-    return t.elements.all((part: ast.Expr): bool => literal_parts_only(part, s));
-  }
-  if let ast.ExprArray(a) = e {
-    return a.elements.len() > 0 && a.elements.all((part: ast.Expr): bool => literal_parts_only(part, s));
-  }
-  false
 }
 
 // lit_local_arith is true for arithmetic on integer literals and reads of
@@ -68382,7 +68391,10 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
     let out = st;
     for p in 0..c.args.len() {
       let slot = ctor_arg_slot(c, u.name, p, s);
-      let open_call = false;
+      let open_call = lit_call_place(c.args[p], s) || lit_number_read(c.args[p]);
+      if open_call {
+        out = lit_open_call_results(c.args[p], s, out);
+      }
       let (seed, ids, at) = lit_tree_at(c.args[p], s, out);
       if !seed && lit_plain_call(c.args[p]) {
         let (cseed, cids, cat) = lit_seed(c.args[p], s, out);
@@ -68564,7 +68576,8 @@ function lit_struct_local(v: ast.StmtVar, sl: ast.ExprStructLit, s: Scope, st: L
       } else if float_literal_tree(e) {
         floats = true;
       } else {
-        let (seed, rids, at) = lit_part_at(e, s, out);
+        let opened = if lit_call_place(e, s) { lit_open_call_results(e, s, out) } else { out };
+        let (seed, rids, at) = lit_part_at(e, s, opened);
         if rids.len() == 0 && float_leaves_only(e, s) {
           floats = true;
         } else if !seed || rids.len() == 0 {

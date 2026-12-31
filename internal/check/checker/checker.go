@@ -16300,8 +16300,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if dt, ok := tt.(ast.DynTraitType); ok {
 				return c.checkDynMethodCall(n, fa, dt, s)
 			}
-			// The width of a number receiver decides which method it has.
-			if isPolymorphicNumeric(tt) {
+			// The widths of the numbers in a receiver decide which method it has.
+			if holdsPolymorphicNumeric(tt) {
 				if w := c.widenGenericValue(fa.Target, tt); w != nil {
 					tt = w
 				}
