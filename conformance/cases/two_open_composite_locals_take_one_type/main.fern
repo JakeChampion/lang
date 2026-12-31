@@ -1,0 +1,54 @@
+// Two open composite locals that a comparison, a method or a generic call
+// reads together take one type. A later use of one gives its width to both.
+import "core/cmp";
+
+@derive(cmp.Eq)
+struct Box[T] { v: T }
+
+function same[T: cmp.Eq](a: T, b: T): bool {
+  a == b
+}
+
+function same_arrays[T: cmp.Eq](a: T[], b: T[]): bool {
+  a[0] == b[0]
+}
+
+function main(): i32 {
+  let yes = true;
+  let a = (yes, 2);
+  let b = (yes, 3);
+  print(a == b);
+  print(a.1 + 5000000000);
+  print(b.1);
+  let c = (yes, 2);
+  let d = (yes, 3);
+  print(c < d);
+  print(d.1 + 5000000001);
+  print(c.1);
+  let e = (yes, 2);
+  let f = (yes, 2);
+  print(e.eq(f));
+  print(e.1 + 5000000002);
+  let g = (yes, 2);
+  let h = (yes, 3);
+  print(same(g, h));
+  print(g.1 + 5000000003);
+  let i = [2];
+  let j = [2];
+  print(i == j);
+  print(i[0] + 5000000004);
+  let k = [2];
+  let l = [3];
+  print(same_arrays(k, l));
+  print(k[0] + 5000000005);
+  let m = Box { v: 2 };
+  let n = Box { v: 2 };
+  print(m == n);
+  print(m.v + 5000000006);
+  let o = ((yes, 2), 1);
+  let p = (yes, 3);
+  print(o.0 == p);
+  print(o.0.1 + 5000000007);
+  print(p.1);
+  0
+}

@@ -248,7 +248,7 @@ func (c *checker) widenOpenGenericCalls(body *ast.Block) {
 	}
 	ast.Walk(body, func(n ast.Node) bool {
 		if call, ok := n.(*ast.Call); ok {
-			c.widenGenericCallByLiterals(call, false)
+			c.widenGenericCallByLiterals(call)
 			c.settleOpenFloatCall(call)
 		}
 		return true
