@@ -3714,18 +3714,18 @@ function arr_with_lanes(heap: interpheap.Heap, own a: VArr, at: i32, l: VLanes):
 
 // True for a builtin that writes a lane value into an array.
 function is_lane_write(name: string): bool {
-  typeinfo.lane_builtin_width(name) > 0 && (name.ends_with("_with") || name.ends_with("_with_bytes"))
+  typeinfo.is_lane_array_write(typeinfo.lane_builtin_verb(name))
 }
 
-// A lane write: `with` of a lane type, or `with_bytes`. It takes its
-// arguments, so it can change an array with no other holder in place. A
-// float lane is one element of its array, and each other write is 16 bytes.
+// A lane write: `with`, `with_bytes` or `with_elems` of a lane type. It
+// takes its arguments, so it can change an array with no other holder in
+// place.
 function lane_write(heap: interpheap.Heap, name: string, own args: Value[]): Value {
   if args.len() != 3 {
     return v_err("lane with: expected 3 arguments");
   }
   let width = typeinfo.lane_builtin_width(name);
-  let elements = typeinfo.lane_builtin_kind(name) == typeinfo.FloatLane && name.ends_with("_with");
+  let elements = typeinfo.is_lane_of_elements(name);
   let at = lane_window(if elements { width } else { 8 }, args);
   if at < 0 {
     return lane_abort(args);
@@ -3845,6 +3845,22 @@ function integer_lanes_memory(width: i32, kind: typeinfo.LaneKind, args: Value[]
   v_err("lane load: expected an array")
 }
 
+// The elements of an array from an index as the lanes of a lane value.
+function integer_lanes_elements(width: i32, kind: typeinfo.LaneKind, args: Value[]): Value {
+  let at = lane_window(width, args);
+  if at < 0 {
+    return lane_abort(args);
+  }
+  let VArr(a) = args[0] else {
+    return v_err("lane load: expected an array");
+  };
+  let xs: Value[] = [];
+  for k in 0..128 / width {
+    xs = xs.append(arr_at(a, at + k));
+  }
+  integer_lanes_of(width, kind, xs)
+}
+
 // The 16 bytes at an address as an integer lane value, or a lane value
 // written to them.
 function integer_lanes_raw(verb: string, width: i32, kind: typeinfo.LaneKind, args: Value[]): Value {
@@ -3904,6 +3920,9 @@ function call_integer_lane_builtin(name: string, args: Value[]): Value {
   }
   if verb == "load" || verb == "load_view" {
     return integer_lanes_memory(width, kind, args);
+  }
+  if verb == "load_elems" {
+    return integer_lanes_elements(width, kind, args);
   }
   if verb == "load_ptr" || verb == "store" {
     return integer_lanes_raw(verb, width, kind, args);

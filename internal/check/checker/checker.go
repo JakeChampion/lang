@@ -21472,6 +21472,9 @@ func integerLaneVerbs(lt ast.LanesType) []string {
 		verbs = append(verbs, "min", "max")
 	}
 	verbs = append(verbs, "eq", "ne", "lt", "and", "or", "xor", "select", "load", "load_view", "with", "load_ptr", "store", "shl", "shr")
+	if lt.Width > 8 {
+		verbs = append(verbs, "load_elems", "with_elems")
+	}
 	if lt.Width <= 16 {
 		verbs = append(verbs, "add_sat", "sub_sat")
 		if lt.Kind == ast.LaneUnsigned {
@@ -21502,24 +21505,31 @@ func (c *checker) registerIntegerLaneBuiltins() {
 	bytes := ast.ArrayType{Elem: ast.NumberType{Width: 8, Signed: false}}
 	for _, lt := range ast.IntegerLanes {
 		e := lt.Elem()
+		elem := e
+		if lt.Width == 16 {
+			// A lane of 16 bits is an i32 outside its array.
+			elem = ast.NumberType{Width: 16, Signed: lt.Kind == ast.LaneSigned}
+		}
 		of := make([]ast.Type, lt.Lanes())
 		for i := range of {
 			of[i] = e
 		}
 		sigs := map[string]*ast.FuncType{
-			"splat":     {Params: []ast.Type{e}, Result: lt},
-			"of":        {Params: of, Result: lt},
-			"lane":      {Params: []ast.Type{lt, i32}, Result: e},
-			"bitmask":   {Params: []ast.Type{lt}, Result: i32},
-			"select":    {Params: []ast.Type{lt, lt, lt}, Result: lt},
-			"load":      {Params: []ast.Type{bytes, i32}, Result: lt},
-			"load_view": {Params: []ast.Type{ast.SliceType{Elem: ast.NumberType{Width: 8, Signed: false}}, i32}, Result: lt},
-			"with":      {Params: []ast.Type{bytes, i32, lt}, Result: bytes},
-			"load_ptr":  {Params: []ast.Type{addr}, Result: lt},
-			"store":     {Params: []ast.Type{addr, lt}, Result: ast.VoidType{}},
-			"shl":       {Params: []ast.Type{lt, i32}, Result: lt},
-			"shr":       {Params: []ast.Type{lt, i32}, Result: lt},
-			"abs":       {Params: []ast.Type{lt}, Result: lt},
+			"splat":      {Params: []ast.Type{e}, Result: lt},
+			"of":         {Params: of, Result: lt},
+			"lane":       {Params: []ast.Type{lt, i32}, Result: e},
+			"bitmask":    {Params: []ast.Type{lt}, Result: i32},
+			"select":     {Params: []ast.Type{lt, lt, lt}, Result: lt},
+			"load":       {Params: []ast.Type{bytes, i32}, Result: lt},
+			"load_view":  {Params: []ast.Type{ast.SliceType{Elem: ast.NumberType{Width: 8, Signed: false}}, i32}, Result: lt},
+			"with":       {Params: []ast.Type{bytes, i32, lt}, Result: bytes},
+			"load_elems": {Params: []ast.Type{ast.SliceType{Elem: elem}, i32}, Result: lt},
+			"with_elems": {Params: []ast.Type{ast.ArrayType{Elem: elem}, i32, lt}, Result: ast.ArrayType{Elem: elem}},
+			"load_ptr":   {Params: []ast.Type{addr}, Result: lt},
+			"store":      {Params: []ast.Type{addr, lt}, Result: ast.VoidType{}},
+			"shl":        {Params: []ast.Type{lt, i32}, Result: lt},
+			"shr":        {Params: []ast.Type{lt, i32}, Result: lt},
+			"abs":        {Params: []ast.Type{lt}, Result: lt},
 		}
 		wide := ast.LanesType{Width: lt.Width * 2, Kind: lt.Kind}
 		sigs["widen_lo"] = &ast.FuncType{Params: []ast.Type{lt}, Result: wide}

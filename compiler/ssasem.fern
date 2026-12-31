@@ -577,7 +577,7 @@ pub function check_only(): i32 {
 }
 
 // The elements that the access reads or writes: 16 bytes for a lane value
-// of bytes, the lanes of a lane value of floats, and otherwise one.
+// of bytes, the lanes of another lane value, and otherwise one.
 pub function span_of(values: typeinfo.Type[], ins: ssa.SInst): i32 {
   if ins.str == "lane_bytes" {
     return 16;
@@ -1625,9 +1625,7 @@ function packed_lane_group(ins: ssa.SInst, elem: typeinfo.Type, t: typeinfo.Type
 
 pub function lane_group(elem: typeinfo.Type, t: typeinfo.Type): bool {
   if let typeinfo.TypeLanes(l) = t {
-    if let typeinfo.TypeFloat(e) = elem {
-      return l.kind == typeinfo.FloatLane && e.width == l.width;
-    }
+    return l.width > 8 && semtypes.equal(elem, typeinfo.lane_array_elem(l));
   }
   false
 }

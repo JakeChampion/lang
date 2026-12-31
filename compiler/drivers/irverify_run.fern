@@ -829,7 +829,7 @@ function lane_width_checks(): i32 {
     ir.op_lane(ir.VaddKind, 32), ir.op_lane(ir.VaddKind, 64), ir.op_lane(ir.VsplatKind, 32), ir.op_lane(ir.VbitmaskKind, 64), ir.op_lane(ir.VfromintKind, 32), ir.op_lane(ir.VtointKind, 32),
     ir.op_lane_at(ir.VextractKind, 32, 3), ir.op_lane_at(ir.VreplaceKind, 64, 1), ir.op_lane_at(ir.VextractBitsKind, 64, 1),
     ir.op_lane(ir.VandKind, 8), ir.op_lane(ir.VorKind, 8), ir.op_lane(ir.VselectKind, 16), ir.op_lane(ir.VselectKind, 64),
-    ir.op_lane(ir.VgetKind, 32), ir.op_lane(ir.VsetKind, 64), ir.Op { ...ir.op_lane(ir.VgetKind, 8), unsigned: true },
+    ir.op_lane(ir.VgetKind, 16), ir.op_lane(ir.VgetKind, 32), ir.op_lane(ir.VsetKind, 16), ir.op_lane(ir.VsetKind, 64), ir.Op { ...ir.op_lane(ir.VgetKind, 8), unsigned: true },
     ir.op_lane(ir.VloadKind, 8), ir.op_lane(ir.VstoreKind, 16),
     ir.op_lane(ir.ViaddKind, 8), ir.op_lane(ir.ViaddKind, 64), ir.op_lane(ir.VimulKind, 16), ir.op_lane_at(ir.ViextractuKind, 8, 15), ir.op_lane_at(ir.ViextractsKind, 32, 3),
     ir.op_lane_at(ir.VireplaceKind, 32, 3), ir.op_lane(ir.ViwidenlosKind, 8), ir.op_lane(ir.ViwidenhiuKind, 16),
@@ -842,7 +842,7 @@ function lane_width_checks(): i32 {
     }
   }
   let bad: ir.Op[] = [
-    ir.op_lane(ir.VaddKind, 16), ir.op_lane(ir.VfromintKind, 64), ir.op_lane(ir.VtointKind, 16), ir.op_lane(ir.VgetKind, 0), ir.op_lane(ir.VgetKind, 8), ir.op_lane(ir.VsetKind, 16), ir.op_lane(ir.VandKind, 0),
+    ir.op_lane(ir.VaddKind, 16), ir.op_lane(ir.VfromintKind, 64), ir.op_lane(ir.VtointKind, 16), ir.op_lane(ir.VgetKind, 0), ir.op_lane(ir.VgetKind, 8), ir.op_lane(ir.VsetKind, 8), ir.op_lane(ir.VandKind, 0),
     ir.op_lane(ir.VimulKind, 64), ir.op_lane(ir.ViwidenlouKind, 32), ir.op_lane(ir.VinarrowsKind, 8), ir.op_lane(ir.VinarrowuKind, 8),
     ir.op_lane(ir.ViswizzleKind, 16), ir.op_lane(ir.VpackKind, 64), ir.op_lane(ir.VloadF32Kind, 32), ir.op_lane_at(ir.VextractKind, 64, 2),
     ir.op_lane_at(ir.ViextractsKind, 16, 8), ir.op_lane_at(ir.VireplaceKind, 8, -1), ir.op_lane_at(ir.VpermuteKind, 16, 0),
@@ -853,7 +853,7 @@ function lane_width_checks(): i32 {
       return 164;
     }
   }
-  if !util.contains(first_msg(store_ops(ir.op_lane(ir.VgetKind, 16)), 2, 2), "op 2 (vget): width 16 is not 32 or 64") {
+  if !util.contains(first_msg(store_ops(ir.op_lane(ir.VgetKind, 8)), 2, 2), "op 2 (vget): width 8 is not 16, 32 or 64") {
     return 165;
   }
   if !util.contains(first_msg(store_ops(ir.op_lane(ir.VimulKind, 64)), 2, 2), "op 2 (vimul): width 64 is not 8, 16 or 32") {
