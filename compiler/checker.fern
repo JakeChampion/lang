@@ -7828,7 +7828,7 @@ function float_dest_bindings(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type,
   let count = c.args.len().min(sig.param_type_names.len());
   for k in 0..dn.len() {
     for i in 0..count {
-      if float_literal_at(sig_param_ref(sig, i), c.args[i], dn[k], dt[k]) || sig.param_type_names[i] == dn[k] && marked_float_call(c.args[i], dt[k], s) {
+      if float_literal_at(sig_param_ref(sig, i), c.args[i], dn[k], dt[k], s) || sig.param_type_names[i] == dn[k] && marked_float_call(c.args[i], dt[k], s) {
         names = names.append(dn[k]);
         types = types.append(dt[k]);
         break;
@@ -7855,7 +7855,7 @@ function marked_float_call(e: ast.Expr, t: typeinfo.Type, s: Scope): bool {
   let (dn, dt) = gc_bind_param(sig_ret_ref(sig), t, sig.type_params, s.type_names(), [], []);
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     let at = util.index_of_str(dn, sig.param_type_names[k]);
-    if at >= 0 && (float_in_integer(c.args[k], dt[at]) || marked_float_call(c.args[k], dt[at], s)) {
+    if at >= 0 && (float_in_integer(c.args[k], dt[at], s) || marked_float_call(c.args[k], dt[at], s)) {
       return true;
     }
   }
@@ -7864,16 +7864,16 @@ function marked_float_call(e: ast.Expr, t: typeinfo.Type, s: Scope): bool {
 
 // float_literal_at is true when e has a float literal with an integer type of
 // t, at a place where r names the type parameter tp that t binds.
-function float_literal_at(r: typeref.TypeRef, e: ast.Expr, tp: string, t: typeinfo.Type): bool {
+function float_literal_at(r: typeref.TypeRef, e: ast.Expr, tp: string, t: typeinfo.Type, s: Scope): bool {
   if r.base == tp && r.args.len() == 0 && r.array_depth == 0 && !r.is_tuple {
-    return float_in_integer(e, t);
+    return float_in_integer(e, t, s);
   }
   if r.array_depth > 0 {
     let ast.ExprArray(a) = e else {
       return false;
     };
     for el in a.elements {
-      if float_literal_at(typeref.elem_type_ref(r), el, tp, t) {
+      if float_literal_at(typeref.elem_type_ref(r), el, tp, t, s) {
         return true;
       }
     }
@@ -7887,11 +7887,17 @@ function float_literal_at(r: typeref.TypeRef, e: ast.Expr, tp: string, t: typein
       return false;
     }
     for i in 0..r.args.len() {
-      if float_literal_at(r.args[i], te.elements[i], tp, t) {
+      if float_literal_at(r.args[i], te.elements[i], tp, t, s) {
         return true;
       }
     }
     return false;
+  }
+  let (values, refs) = nominal_literal_refs(e, r, s);
+  for i in 0..values.len() {
+    if float_literal_at(refs[i], values[i], tp, t, s) {
+      return true;
+    }
   }
   false
 }
@@ -7899,7 +7905,7 @@ function float_literal_at(r: typeref.TypeRef, e: ast.Expr, tp: string, t: typein
 // float_in_integer is true when e has a float literal with an integer type of
 // t. An array literal that joins an integer literal with a float literal is
 // no float literal, so the search does not go into it.
-function float_in_integer(e: ast.Expr, t: typeinfo.Type): bool {
+function float_in_integer(e: ast.Expr, t: typeinfo.Type, s: Scope): bool {
   if let typeinfo.TypeArray(at) = t {
     let ast.ExprArray(a) = e else {
       return false;
@@ -7908,7 +7914,7 @@ function float_in_integer(e: ast.Expr, t: typeinfo.Type): bool {
       return false;
     }
     for el in a.elements {
-      if float_in_integer(el, at.elem) {
+      if float_in_integer(el, at.elem, s) {
         return true;
       }
     }
@@ -7922,13 +7928,95 @@ function float_in_integer(e: ast.Expr, t: typeinfo.Type): bool {
       return false;
     }
     for i in 0..tt.elements.len() {
-      if float_in_integer(te.elements[i], tt.elements[i]) {
+      if float_in_integer(te.elements[i], tt.elements[i], s) {
         return true;
       }
     }
     return false;
   }
+  let (values, types) = nominal_literal_types(e, t, s);
+  for i in 0..values.len() {
+    if float_in_integer(values[i], types[i], s) {
+      return true;
+    }
+  }
   is_integer(t) && !is_poly_int(t) && integer_float_literal(e)
+}
+
+// The parts of a literal of a generic struct or enum: each field value or
+// payload, with its declared type, which names the type parameters in params.
+struct LiteralParts { values: ast.Expr[], refs: typeref.TypeRef[], params: string[] }
+
+// nominal_literal_parts gives the parts of e, a struct literal or a
+// constructor call of the type name with count type arguments. The index of a
+// type parameter of an enum is its name.
+function nominal_literal_parts(e: ast.Expr, name: string, count: i32, s: Scope): LiteralParts {
+  let out = LiteralParts { values: [], refs: [], params: [] };
+  if count == 0 {
+    return out;
+  }
+  if let ast.ExprStructLit(sl) = e {
+    if let Some(vsig) = variant_lit_sig(sl, s) {
+      let Some(vc) = variant_lit_call(sl, vsig) else {
+        return out;
+      };
+      return nominal_literal_parts(ast.ExprCall(vc), name, count, s);
+    }
+    let Some(ssig) = s.literal_struct(sl) else {
+      return out;
+    };
+    if sl.has_base || name != sl.type_name || count != ssig.type_params.len() {
+      return out;
+    }
+    out = LiteralParts { ...out, params: ssig.type_params };
+    for k in 0..sl.field_names.len() {
+      let at = util.index_of_str(ssig.field_names, sl.field_names[k]);
+      if at >= 0 {
+        out = LiteralParts { ...out, values: out.values.append(sl.field_values[k]), refs: out.refs.append(typeref.parse_type_ref(ssig.field_type_names[at])) };
+      }
+    }
+    return out;
+  }
+  if let ast.ExprCall(c) = e {
+    if lit_variant_ctor(c, s) {
+      for k in 0..count {
+        out = LiteralParts { ...out, params: out.params.append(util.i32_to_string(k)) };
+      }
+      for p in 0..c.args.len() {
+        let slot = ctor_arg_slot(c, name, p, s);
+        if slot >= 0 && slot < count {
+          out = LiteralParts { ...out, values: out.values.append(c.args[p]), refs: out.refs.append(typeref.parse_type_ref(out.params[slot])) };
+        }
+      }
+    }
+  }
+  out
+}
+
+// nominal_literal_refs gives the parts of e at the type reference r. Their
+// types name the type parameters that r names.
+function nominal_literal_refs(e: ast.Expr, r: typeref.TypeRef, s: Scope): (ast.Expr[], typeref.TypeRef[]) {
+  let refs: typeref.TypeRef[] = [];
+  if r.is_tuple || r.is_view || r.is_fn || r.array_depth > 0 {
+    return ([], refs);
+  }
+  let parts = nominal_literal_parts(e, r.base, r.args.len(), s);
+  let args = r.args.map((a: typeref.TypeRef): string => typeref.render_type_ref(a));
+  for part in parts.refs {
+    refs = refs.append(typeref.parse_type_ref(typeref.subst_ty(typeref.render_type_ref(part), parts.params, args)));
+  }
+  (parts.values, refs)
+}
+
+// nominal_literal_types gives the parts of e at the type t.
+function nominal_literal_types(e: ast.Expr, t: typeinfo.Type, s: Scope): (ast.Expr[], typeinfo.Type[]) {
+  let types: typeinfo.Type[] = [];
+  let args = nominal_args(t);
+  let parts = nominal_literal_parts(e, nominal_name(t), args.len(), s);
+  for part in parts.refs {
+    types = types.append(type_from_ref_subst(part, parts.params, args, s.type_names()));
+  }
+  (parts.values, types)
 }
 
 // integer_float_literal is true for a float literal that lit_mark_floats gave
@@ -8145,6 +8233,20 @@ function (w: ArgWalk) literal_bound(sig: FuncSig, ai: i32): bool {
     }
   }
   false
+}
+
+// literals_at_dest is types, the bindings of names, where the destination
+// gives the type of each number that only literal arguments bound.
+function (w: ArgWalk) literals_at_dest(sig: FuncSig, dest: typeinfo.Type, names: string[], types: typeinfo.Type[], s: Scope): typeinfo.Type[] {
+  let (dn, dt) = gc_bind_param(sig_ret_ref(sig), dest, sig.type_params, s.type_names(), [], []);
+  for k in 0..dn.len() {
+    let at = util.index_of_str(names, dn[k]);
+    let wi = util.index_of_str(w.names, dn[k]);
+    if at >= 0 && wi >= 0 && w.tiers[wi] > 0 && number_parts_only(types[at], dt[k]) {
+      types = types.with(at, dt[k]);
+    }
+  }
+  types
 }
 
 function (w: ArgWalk) label_of(ai: i32): string {
@@ -8594,7 +8696,7 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
     return none;
   }
   // A float literal at an integer part refuses the whole argument, so no other literal of it takes want.
-  let out = if float_in_integer(c.args[ai], want) { none } else { dest_value_diags(c.args[ai], want, s) };
+  let out = if float_in_integer(c.args[ai], want, s) { none } else { dest_value_diags(c.args[ai], want, s) };
   if out.len() == 0 && (literal || !bound_arg_accepts(c.args[ai], at, want, param_owned(sig.param_own, ai), s)) && !join_failed_arg(sig, c, ai, s) {
     let label = refused_label;
     if label.len() == 0 {
@@ -20497,7 +20599,7 @@ function struct_lit_settles(e: ast.Expr, want: typeinfo.TypeStruct, s: Scope): b
     if sl.has_base || sl.type_name != want.name || sl.written.len() > 0 {
       return false;
     }
-    return struct_type_params(s, sl.type_name).len() == want.args.len();
+    return struct_type_params(s, sl.type_name).len() == want.args.len() && !float_in_integer(e, typeinfo.TypeStruct(want), s);
   }
   false
 }
@@ -21934,6 +22036,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
   let cbn: string[] = [];
   let cbt: typeinfo.Type[] = [];
   let inferred_types = cbt;
+  let given: string[] = [];
   let walk = ArgWalk { names: [], types: [], tiers: [], labels: [] };
   if sig.all_type_params.len() > 0 && (arity_matches || bind_dests) {
     walk = walk_call_bindings(sig, c, s);
@@ -21945,6 +22048,12 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
     let (fbn, fbt) = with_bindings(cbn, cbt, fnames, ftypes);
     cbn = fbn;
     cbt = fbt;
+    given = fnames;
+    if given.len() > 0 {
+      let (rbn, rbt) = bindings_from_result(sig, dest, s, cbn, walk.literals_at_dest(sig, dest, cbn, cbt, s));
+      cbn = rbn;
+      cbt = rbt;
+    }
   }
   let dests: typeinfo.Type[] = [];
   if check_args {
@@ -21953,7 +22062,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
       dests = argument_dests_from_bindings(sig, c, dest, s, dests, cbn, cbt);
     }
     for ai in 0..dests.len() {
-      if walk.literal_refused(sig, ai) {
+      if walk.literal_refused(sig, ai) || float_in_integer(c.args[ai], dests[ai], s) {
         dests = dests.with(ai, t_unknown("a literal binding refuses the argument"));
       }
     }
@@ -21976,7 +22085,9 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
     out = util.append_diags(out, dest_value_diags(c.args[ai], sig.param_types[ai], s));
     let bound_checked = param_has_bindings(sig, ai, cbn);
     if bound_checked && ai < sig.param_type_names.len() {
-      out = util.append_diags(out, bound_type_arg_diags(sig, c, ai, at, s, cbn, cbt, walk.label_of(ai), walk.literal_refused(sig, ai)));
+      // The destination replaces the binding of an earlier argument, so the label of the walk is stale.
+      let bound_label = if type_ref_names_any(sig_param_ref(sig, ai), given) { "" } else { walk.label_of(ai) };
+      out = util.append_diags(out, bound_type_arg_diags(sig, c, ai, at, s, cbn, cbt, bound_label, walk.literal_refused(sig, ai)));
     }
     out = util.append_diags(out, vec_arg_diags(sig, c, ai, at, s));
     let open_param = sig.all_type_params.len() > 0 && ai < sig.param_type_names.len() && type_contains_unknown(sig.param_types[ai]);
@@ -60903,6 +61014,9 @@ function open_argument_part(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope)
 // give the other type parameters of the parameter type.
 function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: typeinfo.Type, names: string[], types: typeinfo.Type[], s: Scope, st: LitInfer): LitInfer {
   let e = c.args[k];
+  if names.len() > 1 {
+    types = gcall_arg_types(c, sig, k, names, types, s, st);
+  }
   let want = type_from_ref_subst(sig_param_ref(sig, k), [tp].concat(names), [w].concat(types), s.type_names());
   if lit_part_param(sig, k, tp) {
     let (demanded, found) = lit_block_demand(e, want, s, st);
@@ -61452,7 +61566,7 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       for k in 0..sig.param_type_names.len().min(c.args.len()) {
         let before = out.xkeys.len();
         if giver == ByDest {
-          out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
+          out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], s, out);
           // The destination refuses the float literals of a nested call at that call.
           if let Some(inner) = float_call_at(sig_param_ref(sig, k), c.args[k], bn[i], bt[i], s) {
             out = gcall_demand(inner, bt[i], s, out);
@@ -61584,6 +61698,21 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
     }
   }
   st
+}
+
+// gcall_arg_types is types, the types that the call c gives the type
+// parameters names, for argument k. Each part where the check refuses a float
+// literal of the argument keeps its float.
+function gcall_arg_types(c: ast.ExprCall, sig: FuncSig, k: i32, names: string[], types: typeinfo.Type[], s: Scope, st: LitInfer): typeinfo.Type[] {
+  let r = sig_param_ref(sig, k);
+  let (an, at) = gc_bind_param(r, check_expr(c.args[k], s), sig.typevars, s.type_names(), [], []);
+  for i in 0..names.len() {
+    let ai = util.index_of_str(an, names[i]);
+    if ai >= 0 && gcall_binding_giver(c, sig, names[i], s) == ByDest && lit_mark_float_parts(c.args[k], r, names[i], types[i], s, st).xkeys.len() > st.xkeys.len() {
+      types = types.with(i, float_parts_kept(at[ai], types[i]).0);
+    }
+  }
+  types
 }
 
 // gcall_refused_binding gives the type that a literal argument of c binds to
@@ -61783,14 +61912,14 @@ function lit_whole_read(e: ast.Expr, s: Scope): bool {
 // lit_mark_float_parts gives each float literal of e at an integer of w the
 // type of that integer, where r names the type parameter tp that w binds. The
 // check then refuses the literal at the argument.
-function lit_mark_float_parts(e: ast.Expr, r: typeref.TypeRef, tp: string, w: typeinfo.Type, st: LitInfer): LitInfer {
+function lit_mark_float_parts(e: ast.Expr, r: typeref.TypeRef, tp: string, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if r.base == tp && r.args.len() == 0 && r.array_depth == 0 && !r.is_tuple {
-    return lit_mark_floats(e, w, st);
+    return lit_mark_floats(e, w, s, st);
   }
   if r.array_depth > 0 {
     if let ast.ExprArray(a) = e {
       for el in a.elements {
-        st = lit_mark_float_parts(el, typeref.elem_type_ref(r), tp, w, st);
+        st = lit_mark_float_parts(el, typeref.elem_type_ref(r), tp, w, s, st);
       }
     }
     return st;
@@ -61798,21 +61927,25 @@ function lit_mark_float_parts(e: ast.Expr, r: typeref.TypeRef, tp: string, w: ty
   if let ast.ExprTuple(te) = e {
     if r.is_tuple && te.elements.len() == r.args.len() {
       for i in 0..r.args.len() {
-        st = lit_mark_float_parts(te.elements[i], r.args[i], tp, w, st);
+        st = lit_mark_float_parts(te.elements[i], r.args[i], tp, w, s, st);
       }
     }
+  }
+  let (values, refs) = nominal_literal_refs(e, r, s);
+  for i in 0..values.len() {
+    st = lit_mark_float_parts(values[i], refs[i], tp, w, s, st);
   }
   st
 }
 
 // lit_mark_floats does not go into an array literal that joins an integer
 // literal with a float literal: the destination refuses the call.
-function lit_mark_floats(e: ast.Expr, w: typeinfo.Type, st: LitInfer): LitInfer {
+function lit_mark_floats(e: ast.Expr, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if let typeinfo.TypeArray(wa) = w {
     if let ast.ExprArray(a) = e {
       if !literal_join(a.elements) {
         for el in a.elements {
-          st = lit_mark_floats(el, wa.elem, st);
+          st = lit_mark_floats(el, wa.elem, s, st);
         }
       }
     }
@@ -61822,18 +61955,22 @@ function lit_mark_floats(e: ast.Expr, w: typeinfo.Type, st: LitInfer): LitInfer 
     if let ast.ExprTuple(te) = e {
       if te.elements.len() == wt.elements.len() {
         for i in 0..wt.elements.len() {
-          st = lit_mark_floats(te.elements[i], wt.elements[i], st);
+          st = lit_mark_floats(te.elements[i], wt.elements[i], s, st);
         }
       }
     }
     return st;
+  }
+  let (values, types) = nominal_literal_types(e, w, s);
+  for i in 0..values.len() {
+    st = lit_mark_floats(values[i], types[i], s, st);
   }
   if !is_integer(w) || is_poly_int(w) {
     return st;
   }
   if let ast.ExprUnary(u) = e {
     if u.op == ast.NegOp {
-      return lit_mark_floats(u.operand, w, st);
+      return lit_mark_floats(u.operand, w, s, st);
     }
   }
   if let ast.ExprNumber(n) = e {
