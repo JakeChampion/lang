@@ -317,13 +317,52 @@ runs on one x86-64 host on 2026-12-28, with `-O`.
 One run of the two layouts needs 263 MB of memory at most. The
 documentation of `std/epub/page` has the time of each step.
 
+The next table has the time to paint one page of a PDF file.
+`scripts/bench-pdf-render` makes the files. Each page is A4 at 1083 by
+1533 pixels, which is the width of the screen of a usual phone. The time
+is the least of 12 runs on one x86-64 host on 2026-12-31, with `-O`,
+divided by the count of the pages. It includes the open of the file.
+
+| Page | Milliseconds |
+|---|---|
+| 50 lines of words in a TrueType font | 2.7 |
+| Fills with two patterns of tiles | 6.0 |
+| One scan of 2480 by 3508 samples, with Flate data | 9.0 |
+| 400 shapes with an alpha and with dashes | 12.1 |
+| The same scan, as a JPEG file | 17.0 |
+| 60 lines of 80 glyphs of Type 3 fonts | 23.6 |
+| A pattern and two shadings, one of them in a clip | 48.9 |
+
+## Hostile files
+
+A book and a PDF file can come from any app, so the readers of the files
+get hostile data. The nightly run of the repository gives each fuzz target
+20 minutes, and it keeps the corpus for the next night. The table has the
+full nights up to 2026-12-30.
+
+| Reader | Nights | Hours |
+|---|---|---|
+| `std/zip` and `std/truetype` | 47 | 15.7 for each |
+| `std/jpeg` | 53 | 17.7 |
+| `std/png` | 8 | 2.7 |
+| `std/pdf/read` | 4 | 1.3 |
+| `std/xml`, `std/woff` and `std/typeset` | 3 | 1 for each |
+| `std/epub/flow` and `std/epub/page` | 2 | 0.7 for each |
+| `std/css` | 1 | 0.3 |
+
+`std/svg`, `std/pdf/render`, `std/jbig2`, `std/jpeg2000` and `std/icc`
+have targets also, and they had no full night at that date.
+[FUZZING-AUDIT.md](../../../docs/security/FUZZING-AUDIT.md) has the first
+run of each target.
+
 ## What it does not have
 
 - The `unicode-range` of a font of a book, and a font with more than
   one weight in one file.
 - The patterns for hyphens of languages other than English.
 - A choice of the theme. The app follows the theme of the system.
-- The patterns and the filters of an SVG picture, and its text on a path.
+- The patterns, the markers and the filters of an SVG picture, and its
+  text on a path.
 - The frames of an animated GIF or WebP picture after the first frame.
 - The layout of fixed pages.
 - For a PDF file: the text of a composite font that the file does not
