@@ -11993,21 +11993,22 @@ function method_arg_refused(c: ast.ExprCall, mi: i32, msig: MethodSig, rmb: Meth
 // arguments have the derived trait: Box[i32[]] has no derived to_debug.
 function derived_receiver_diags(recv: typeinfo.Type, msig: MethodSig, method: string, s: Scope, ln: i32, cl: i32): util.Diag[] {
   let out: util.Diag[] = [];
-  if msig.impl_trait.len() == 0 || !s.bare_generic_receiver(msig.receiver_type) {
-    return out;
-  }
-  let tps = struct_type_params(s, msig.receiver_type);
+  let owner = util.base_type_name(msig.receiver_type);
+  let tps = struct_type_params(s, owner);
   if tps.len() == 0 {
-    tps = union_type_params(s, msig.receiver_type);
+    tps = union_type_params(s, owner);
+  }
+  if msig.impl_trait.len() == 0 || tps.len() == 0 {
+    return out;
   }
   let args = applied_type_args(recv);
   for sd in s.structs.structs {
-    if sd.name == msig.receiver_type || sd.enum_owner == msig.receiver_type {
+    if sd.name == owner || sd.enum_owner == owner {
       for derive in sd.derives {
         if typeref.derive_simple_name(derive) == msig.impl_trait {
           for i in 0..args.len() {
             if i < tps.len() && !is_unknown(args[i]) && !is_type_variable(args[i]) {
-              out = util.append_diags(out, tp_bound_diags(tps[i], derive, sd.module, util.demangle(msig.receiver_type) + "." + method, args[i], s, ln, cl));
+              out = util.append_diags(out, tp_bound_diags(tps[i], derive, sd.module, util.demangle(owner) + "." + method, args[i], s, ln, cl));
             }
           }
           return out;
@@ -51080,6 +51081,29 @@ function module_env(mod: ast.Module): ModuleEnv {
   module_env_with_file(mod, "")
 }
 
+// with_derived_receivers spells the receiver of each derived method on a
+// generic type in full, such as `Box[T]` for `Box`, so that the receiver binds
+// the type parameters that an argument also names.
+function with_derived_receivers(methods: MethodSig[], structs: StructSig[], unions: UnionSig[]): MethodSig[] {
+  let struct_at = util.name_index(structs.map((sig: StructSig): string => sig.name));
+  let union_at = util.name_index(unions.map((sig: UnionSig): string => sig.name));
+  let out: MethodSig[] = [];
+  for m in methods {
+    let tps: string[] = [];
+    if m.impl_trait.len() > 0 {
+      let si = struct_at.find(m.receiver_type);
+      let ui = union_at.find(m.receiver_type);
+      if si >= 0 {
+        tps = structs[si].type_params;
+      } else if ui >= 0 {
+        tps = unions[ui].type_params;
+      }
+    }
+    out = out.append(if tps.len() > 0 { MethodSig { ...m, receiver_type: derive.applied_type(m.receiver_type, tps), all_type_params: tps } } else { m });
+  }
+  out
+}
+
 function module_env_with_file(mod: ast.Module, entry_file: string): ModuleEnv {
   let rnames = resource_names(mod);
   let structs = collect_struct_sigs(builtinenums.inject_builtin_enums(mod.structs), declared_union_names(mod), rnames);
@@ -51090,7 +51114,7 @@ function module_env_with_file(mod: ast.Module, entry_file: string): ModuleEnv {
   let union_names = union_sig_names(unions);
   let tn = with_spellings(type_names(type_head_names(structs, union_names), union_names, rnames), mod);
   let sigs = collect_func_sigs(mod.funcs, tn);
-  let methods = collect_method_sigs(mod.funcs, tn);
+  let methods = with_derived_receivers(collect_method_sigs(mod.funcs, tn), structs, unions);
   if entry_file.len() > 0 {
     let named: MethodSig[] = [];
     for m in methods {
