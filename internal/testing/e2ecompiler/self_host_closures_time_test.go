@@ -959,6 +959,26 @@ func compileGrowth(t *testing.T, program func(int) string, n, limit int) (short,
 	return short, long, over
 }
 
+// The time to compile a function that compares one value N times and steps it
+// below each compare must grow with N. Each step asks which compare is above
+// it, and that must not search the blocks of the function (#21729).
+func TestSelfHostStepsBelowComparesCompileInLinearTime(t *testing.T) {
+	program := func(steps int) string {
+		var b strings.Builder
+		b.WriteString("function f(t: i32, k: i32): i32 {\n")
+		for i := range steps {
+			fmt.Fprintf(&b, "  print(if (t < k + %d) { t + 1 } else { k });\n", i)
+		}
+		b.WriteString("  return 0;\n}\nfunction main(): i32 {\n  return f(args().len() as i32, 3);\n}\n")
+		return b.String()
+	}
+	const steps = 500
+	short, long, over := compileGrowth(t, program, steps, 8)
+	if over {
+		t.Errorf("%d steps take %v and %d steps take %v: the time grows faster than the count", steps, short, 4*steps, long)
+	}
+}
+
 // The time to compile a function that takes N tuples and N records apart must
 // grow with N, not with the square of N. A rebuild of one call must not copy
 // the block of the call, and a bind must not copy the scope.
