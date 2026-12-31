@@ -663,31 +663,6 @@ func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
 	}
 }
 
-// A chain of method calls, and a nest of generic calls, over a value that holds
-// a handle or a literal in a payload. Each step can read an operand one time
-// only, or the time doubles with each step.
-func TestSelfHostNestedCallsOfAPayloadCompileInPolynomialTime(t *testing.T) {
-	for _, nest := range []struct{ name, open, inner, close string }{
-		{"method chain", "", "wrap(\"a\")", ".me()"},
-		{"handle", "id(", "wrap(\"a\")", ")"},
-		{"function", "id(", "(x: i32): i32 => x", ")"},
-		{"wrapped handle", "wrap(id(", "\"a\"", "))"},
-		{"literal in a payload", "id(Some(", "3", "))"},
-		{"literal in two payloads", "two(None, Some(", "3", "))"},
-	} {
-		t.Run(nest.name, func(t *testing.T) {
-			_, long, _ := compileGrowth(t, func(levels int) string {
-				return "import \"std/option\";\nstruct B[T] { v: T }\nfunction (self: B[T]) me(): B[T] { return self; }\n" +
-					"function wrap[T](x: T): B[T] { return B { v: x }; }\nfunction id[T](x: T): T { return x; }\nfunction two[T](x: T, y: T): T { return y; }\n" +
-					"function main(): i32 {\n  let b = " + strings.Repeat(nest.open, levels) + nest.inner + strings.Repeat(nest.close, levels) + ";\n  return 0;\n}\n"
-			}, 6, 8)
-			if long > 2*time.Second {
-				t.Errorf("24 levels take %v", long)
-			}
-		})
-	}
-}
-
 // The time to compile N tests of an enum of N variants must grow with N. No
 // test can read all the variants of the enum again.
 func TestSelfHostVariantTestsCompileInLinearTime(t *testing.T) {

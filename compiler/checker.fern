@@ -29117,12 +29117,12 @@ function ocl_lender(id: ast.ExprIdent, facts: OclFacts): OclCapture[] {
 // The receiver and the borrowed arguments of a declared method lend to its
 // result. A method with no declaration, such as `Map.insert`, lends each
 // operand whose handle kinds meet those of its typed result.
-function ocl_method_loans(call: ast.ExprCall, given: OclOperands, facts: OclFacts): OclCapture[] {
+function ocl_method_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
   let ast.ExprFieldAccess(fa) = call.callee else {
     return [];
   };
   let Some(lenders) = facts.methods else {
-    return ocl_builtin_environment([], call, fa, given, facts);
+    return ocl_builtin_environment([], call, fa, facts);
   };
   let out: OclCapture[] = [];
   let declared = false;
@@ -29132,11 +29132,11 @@ function ocl_method_loans(call: ast.ExprCall, given: OclOperands, facts: OclFact
       continue;
     }
     if lu_lends(method, 0) {
-      out = ocl_lent(out, given.receiver);
+      out = ocl_lent_loans(out, fa.obj, facts);
     }
     for i in 0..call.args.len() {
       if lu_lends(method, i + 1) {
-        out = ocl_lent(out, given.args[i]);
+        out = ocl_lent_loans(out, call.args[i], facts);
       }
     }
   }
@@ -29146,17 +29146,17 @@ function ocl_method_loans(call: ast.ExprCall, given: OclOperands, facts: OclFact
   if ocl_own_result(typeref.ref_ungroup(typeref.parse_type_ref(ast.expr_ty(call.callee)))) {
     return out;
   }
-  out = ocl_operand_loans(out, fa.obj, given.receiver, call.ty, false, facts);
+  out = ocl_operand_loans(out, fa.obj, call.ty, false, facts);
   for i in 0..call.args.len() {
-    out = ocl_operand_loans(out, call.args[i], given.args[i], call.ty, ocl_update_takes(call, i, facts), facts);
+    out = ocl_operand_loans(out, call.args[i], call.ty, ocl_update_takes(call, i, facts), facts);
   }
-  ocl_builtin_environment(out, call, fa, given, facts)
+  ocl_builtin_environment(out, call, fa, facts)
 }
 
 // The result of a method of a built-in type, such as `append` of an array,
 // holds the callbacks of its receiver and its arguments when its type can.
 // A factory summary has no method rows, so this is its only loan of the call.
-function ocl_builtin_environment(own out: OclCapture[], call: ast.ExprCall, fa: ast.ExprFieldAccess, given: OclOperands, facts: OclFacts): OclCapture[] {
+function ocl_builtin_environment(own out: OclCapture[], call: ast.ExprCall, fa: ast.ExprFieldAccess, facts: OclFacts): OclCapture[] {
   let tag = ast.receiver_tag(fa.obj);
   let dx = facts.factories.decls;
   if tag.len() == 0 || tag.starts_with("dyn ") || util.has_str(facts.tparams, tag) || dx.snames.has(ow_generic_name(tag)) || util.has_str(ow_fresh_builtin_method_names(), fa.field) {
@@ -29165,9 +29165,9 @@ function ocl_builtin_environment(own out: OclCapture[], call: ast.ExprCall, fa: 
   if call.ty.len() == 0 || !ocl_container(call.ty, facts.factories.containers) || ocl_own_result(typeref.ref_ungroup(typeref.parse_type_ref(ast.expr_ty(call.callee)))) {
     return out;
   }
-  out = ocl_merge(out, ocl_flatten(ocl_environment(given.receiver)));
-  for loans in given.args {
-    out = ocl_merge(out, ocl_flatten(ocl_environment(loans)));
+  out = ocl_merge(out, ocl_flatten(ocl_environment(ocl_value(fa.obj, facts))));
+  for a in call.args {
+    out = ocl_merge(out, ocl_flatten(ocl_environment(ocl_value(a, facts))));
   }
   out
 }
@@ -29216,10 +29216,9 @@ function ocl_update_takes(call: ast.ExprCall, i: i32, facts: OclFacts): bool {
   false
 }
 
-// loans holds the loans of the operand. taken marks an argument that
-// ocl_update_takes admits. The result gets the
+// taken marks an argument that ocl_update_takes admits. The result gets the
 // loans of that local, and no loan of its name.
-function ocl_operand_loans(own out: OclCapture[], operand: ast.Expr, loans: OclCapture[], result_ty: string, taken: bool, facts: OclFacts): OclCapture[] {
+function ocl_operand_loans(own out: OclCapture[], operand: ast.Expr, result_ty: string, taken: bool, facts: OclFacts): OclCapture[] {
   let ty = ast.expr_ty(operand);
   if ty.len() == 0 || !ow_kinds_meet(ty, result_ty, facts.factories.decls, facts.tparams, facts.kinds) {
     return out;
@@ -29227,7 +29226,11 @@ function ocl_operand_loans(own out: OclCapture[], operand: ast.Expr, loans: OclC
   if taken {
     return ocl_lent(out, ocl_lookup(facts, ow_ident_name(operand)));
   }
-  ocl_lent(out, loans)
+  ocl_lent_loans(out, operand, facts)
+}
+
+function ocl_lent_loans(own out: OclCapture[], value: ast.Expr, facts: OclFacts): OclCapture[] {
+  ocl_lent(out, ocl_value(value, facts))
 }
 
 function ocl_lent(own out: OclCapture[], loans: OclCapture[]): OclCapture[] {
@@ -29584,29 +29587,11 @@ function ocl_call(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
   if ocl_plain(call.ty, facts) {
     return [];
   }
-  let given = ocl_operands(call, facts);
-  ocl_merge(ocl_merge(ocl_call_environment(call, given, facts), ocl_method_loans(call, given, facts)), ocl_function_loans(call, given, facts))
-}
-
-// The loans of the receiver and of each argument of a call. Each part of
-// ocl_call reads them here, because a second read of an operand doubles the
-// time at each level of a nest or a chain.
-struct OclOperands { receiver: OclCapture[], args: OclCapture[][] }
-
-function ocl_operands(call: ast.ExprCall, facts: OclFacts): OclOperands {
-  let receiver: OclCapture[] = [];
-  if let ast.ExprFieldAccess(fa) = call.callee {
-    receiver = ocl_value(fa.obj, facts);
-  }
-  let args: OclCapture[][] = [];
-  for arg in call.args {
-    args = args.append(ocl_value(arg, facts));
-  }
-  OclOperands { receiver: receiver, args: args }
+  ocl_merge(ocl_merge(ocl_call_environment(call, facts), ocl_method_loans(call, facts)), ocl_function_loans(call, facts))
 }
 
 // The borrowed arguments of a declared function lend to its result.
-function ocl_function_loans(call: ast.ExprCall, given: OclOperands, facts: OclFacts): OclCapture[] {
+function ocl_function_loans(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
   let Some(lenders) = facts.methods else {
     return [];
   };
@@ -29620,19 +29605,17 @@ function ocl_function_loans(call: ast.ExprCall, given: OclOperands, facts: OclFa
   let out: OclCapture[] = [];
   for i in 0..call.args.len() {
     if lu_lends(ow_row(lenders, row), i) {
-      out = ocl_lent(out, given.args[i]);
+      out = ocl_lent_loans(out, call.args[i], facts);
     }
   }
   out
 }
 
-function ocl_call_environment(call: ast.ExprCall, given: OclOperands, facts: OclFacts): OclCapture[] {
+function ocl_call_environment(call: ast.ExprCall, facts: OclFacts): OclCapture[] {
   if ocl_variant(call.callee, facts) || ocl_cell_new(call, facts) {
     let out: OclCapture[] = [];
-    for i in 0..call.args.len() {
-      let arg = call.args[i];
-      let loans = if ocl_moves(arg, facts) { ocl_lookup(facts, ow_ident_name(arg)) } else { given.args[i] };
-      out = ocl_merge(out, ocl_flatten(loans));
+    for arg in call.args {
+      out = ocl_merge(out, ocl_flatten(ocl_stored(arg, facts)));
     }
     return out;
   }
@@ -29641,22 +29624,20 @@ function ocl_call_environment(call: ast.ExprCall, given: OclOperands, facts: Ocl
     return [];
   };
   let ast.ExprIdent(id) = c.callee else {
-    return ocl_dynamic_call(c, given, facts);
+    return ocl_dynamic_call(c, facts);
   };
   if facts.names.has(id.name) {
-    return ocl_dynamic_call(c, given, facts);
+    return ocl_dynamic_call(c, facts);
   }
   let at = facts.factories.names.find(id.name);
   if at < 0 {
     return [];
   }
   let fn = facts.factories.funcs[at];
-  // The mapped form of a method call has its receiver as the first argument.
-  let loans = if c.args.len() > given.args.len() { [given.receiver].concat(given.args) } else { given.args };
   let out: OclCapture[] = [];
   for i in 0..fn.params.len() {
     if i < c.args.len() {
-      let inherited = ocl_heads(ocl_argument_loans(loans[i], fn.params[i], facts.factories.rows[at]));
+      let inherited = ocl_heads(ocl_argument_loans(c.args[i], fn.params[i], facts.factories.rows[at], facts));
       for source in facts.factories.rows[at] {
         if source.name == fn.params[i].name {
           out = util.append_all(out, ocl_argument(c.args[i], fn.params[i], source, inherited, facts.factories.decls.paths));
@@ -29709,10 +29690,10 @@ function ocl_variant(callee: ast.Expr, facts: OclFacts): bool {
   owner == "" && is_builtin_variant(name)
 }
 
-function ocl_argument_loans(loans: OclCapture[], param: ast.ParamDecl, sources: OclCapture[]): OclCapture[] {
+function ocl_argument_loans(arg: ast.Expr, param: ast.ParamDecl, sources: OclCapture[], facts: OclFacts): OclCapture[] {
   for source in sources {
     if source.name == param.name && !source.direct {
-      return ocl_environment(loans);
+      return ocl_environment(ocl_value(arg, facts));
     }
   }
   []
@@ -29927,17 +29908,7 @@ function ocl_own_result(sig: typeref.TypeRef): bool {
   sig.is_fn && sig.args.len() > 0 && typeref.ref_is_own(typeref.ref_fn_result(sig))
 }
 
-function ocl_callee_loans(callee: ast.Expr, given: OclOperands, facts: OclFacts): OclCapture[] {
-  if let ast.ExprFieldAccess(fa) = callee {
-    if ocl_plain(fa.ty, facts) {
-      return [];
-    }
-    return ocl_project(given.receiver, callbackpaths.field(fa.field), facts.factories.decls.paths);
-  }
-  ocl_value(callee, facts)
-}
-
-function ocl_dynamic_call(c: ast.ExprCall, given: OclOperands, facts: OclFacts): OclCapture[] {
+function ocl_dynamic_call(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
   let ref = typeref.ref_ungroup(typeref.parse_type_ref(ocl_callable_spelling(c.callee, facts)));
   let callback = ocl_callback_result(c, ocl_fn_result(ref), facts);
   // A method call has its loans from ocl_method_loans, so only a function
@@ -29947,9 +29918,9 @@ function ocl_dynamic_call(c: ast.ExprCall, given: OclOperands, facts: OclFacts):
   if !callback && (facts.summary || !lends) {
     return [];
   }
-  let out = ocl_flatten(ocl_environment(ocl_callee_loans(c.callee, given, facts)));
+  let out = ocl_flatten(ocl_environment(ocl_value(c.callee, facts)));
   for i in 0..c.args.len() {
-    out = ocl_merge(out, ocl_flatten(ocl_environment(given.args[i])));
+    out = ocl_merge(out, ocl_flatten(ocl_environment(ocl_value(c.args[i], facts))));
     let owned = ref.is_fn && i + 1 < ref.args.len() && typeref.ref_is_own(ref.args[i]) || ocl_update_takes(c, i, facts);
     if !owned {
       if let ast.ExprIdent(arg) = c.args[i] {
@@ -57519,44 +57490,6 @@ function lit_open_call_parts(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   out
 }
 
-// gives_composite is true when the form of e shows that its value is not a
-// number: a composite literal, a variant, or a generic call that returns one of
-// them or a composite type.
-function gives_composite(e: ast.Expr, s: Scope): bool {
-  if let ast.ExprArray(_) = e {
-    return true;
-  }
-  if let ast.ExprTuple(_) = e {
-    return true;
-  }
-  if let ast.ExprStructLit(_) = e {
-    return true;
-  }
-  let ast.ExprCall(written) = e else {
-    return false;
-  };
-  if ast.is_value_block(written) {
-    return false;
-  }
-  if lit_variant_ctor(written, s) {
-    return true;
-  }
-  let c = gcall_view(written, s);
-  let Some(sig) = gcall_sig(c, s) else {
-    return false;
-  };
-  let ret = sig_ret_ref(sig);
-  if ret.array_depth > 0 || ret.is_tuple || ret.args.len() > 0 {
-    return true;
-  }
-  for k in 0..sig.param_type_names.len().min(c.args.len()) {
-    if sig.param_type_names[k] == sig.ret_type_name && gives_composite(c.args[k], s) {
-      return true;
-    }
-  }
-  false
-}
-
 // lit_open_call_results gives a group to each call, field or element in the literal
 // tree e that is not a literal tree itself, when lit_call_or_field_local
 // takes it and its result is one literal group. An example is `b.first()`
@@ -57568,11 +57501,6 @@ function lit_open_call_results(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       return st;
     }
   } else if !lit_field_or_index(e) {
-    return out;
-  }
-  // A composite is no literal group. The walk below reads each argument again,
-  // so without this test the time multiplies with each level of a nest.
-  if gives_composite(e, s) {
     return out;
   }
   let (seed, _) = lit_seed_tree(e, lit_keyed(s, out), []);
@@ -57945,9 +57873,6 @@ function lit_seed(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], LitInfer) 
       }
       return (false, [], st);
     }
-  }
-  if gives_composite(e, s) {
-    return (false, [], st);
   }
   let opened = lit_open_call_parts(e, s, lit_seed_block_locals(e, s, lit_seed_lambda_args(e, s, st)));
   let (seed, ids) = lit_seed_tree(e, lit_keyed(s, opened), []);
