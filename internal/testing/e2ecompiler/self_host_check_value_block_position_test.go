@@ -631,6 +631,57 @@ func TestSelfHostCheckTwoCompositeLiteralsCompareAgreesWithGo(t *testing.T) {
 	})
 }
 
+// A generic call that only literals bind joins with the literal that it is
+// compared with. An open composite local does the same.
+func TestSelfHostCheckOpenCallComparedWithALiteralAgreesWithGo(t *testing.T) {
+	before := "import \"core/cmp\";\nimport \"std/option\";\nfunction ident[T](a: T): T { a }\nfunction two[T](a: T, b: T): T { a }\nfunction pr3[T](a: T, b: T): T { a }\nstruct Bx[A] { v: A, k: i32 }\nfunction main(): i32 {\n  let f = true;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let r = ident(2) == 5000000000;",
+		"let r = ident((f, 2)) == (true, 5000000000);",
+		"let r = (true, 5000000000) == ident((f, 2));",
+		"let r = ident([2]) == [5000000000];",
+		"let r = ident(Some(2)) == Some(5000000000);",
+		"let r = two((f, 2), (f, 3)) == (true, 5000000000);",
+		"let r = ident((true, 2)) == ident((true, 5000000000));",
+		"let r = ident((f, 2)) < (true, 5000000000);",
+		"let r = ident((f, 2)) == (true, 2);",
+		"let r = ident((f, 2)) == (true, 2.5);",
+		"let k = 2; let r = ident((f, k)) == (true, 5000000000);",
+		"let k: i32 = 2; let r = ident((f, k)) == (true, 5000000000);",
+		"let u: u8 = 3; let r = ident((u, 2)) == (300, 2);",
+		"let x: i64 = 5; let r = ident((f, 2)) == (true, x);",
+		"let t = ident((f, 2)); let r = t == (true, 5000000000);",
+		"let t = (f, 2); let r = t == (true, 5000000000);",
+		"let t = (f, 2); let r = (true, 5000000000) == t;",
+		"let t = Some(2); let r = t == Some(5000000000);",
+		"let t = [2]; let r = t == [5000000000];",
+		"let t = (f, 2); let r = t == (true, 2.5);",
+		"let t = (f, 2); let u: (bool, u8) = (true, 2); let r = t == u;",
+		"let t = (f, 300); let u: (bool, u8) = (true, 2); let r = t == u;",
+		"let a = [ident((f, 2)), (true, 5000000000)];",
+		"let a = [(true, 5000000000), ident((f, 2))];",
+		"let a = [ident([2]), [5000000000]];",
+		"let a = [ident(Some(2)), Some(5000000000)];",
+		"let a = [ident((true, 2)), ident((true, 5000000000))];",
+		"let a = [ident((2, 1)), (5, 1)]; let r = a[0].1 + 5000000000;",
+		"let u: u8 = 3; let a = [ident((u, 2)), (3, 5000000000)];",
+		"let u: u8 = 3; let a = [ident((u, 2)), (300, 2)];",
+		"let a = (ident((2, 1)), 1); let r = a.0.0 + 5000000000;",
+		"let a = (ident([2]), ident(Some(3))); let r = a.0[0] + 5000000000;",
+		"let a = (1, ident((f, 2))); let b: (i32, (bool, u8)) = a;",
+		"let a = (1, ident((f, 300))); let b: (i32, (bool, u8)) = a;",
+		"let a = [(ident((2, 1)), 1)]; let r = a[0].0.0 + 5000000000;",
+		"let a = Bx { v: ident((2, 1)), k: 1 }; let r = a.v.0 + 5000000000;",
+		"let a = (ident((2, 1)), 2.5);",
+		"let a = (ident((2, 2.5)), 1);",
+		"let a = two((ident((2, 1)), 1), ((5000000000, 1), 1));",
+		"let a = (ident(two((2, 1), (3, 1))), 1); let r = a.0.0 + 5000000000;",
+		"let k: u8 = 2; let a = (ident((k, 1)), 1); let r = a.0.0 + 5000000000;",
+		"let k: u8 = 2; let a = (ident((k, 1)), 1); let r = a.0.1 + 5000000000;",
+		"let r = pr3(ident(2), 3) == 2.0;",
+	})
+}
+
 // A literal takes the float type of a local on the other side of a
 // comparison, and a generic call that only literals bind acts as a literal.
 func TestSelfHostCheckLiteralBesideALocalAgreesWithGo(t *testing.T) {
