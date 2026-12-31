@@ -67415,6 +67415,17 @@ function lit_typed_store(target: typeinfo.Type, value: typeinfo.Type, s: Scope, 
   lit_type_demand(target, value, st)
 }
 
+// lit_dest_tag is the type that a destination gave the literal argument at
+// site, or "" when no destination gave one.
+function lit_dest_tag(st: LitInfer, site: LitExprSite): string {
+  for i in 0..st.cargs.len() {
+    if st.cargs[i].position == site.position && st.cargs[i].slot == site.slot && st.cargs[i].detail == site.detail {
+      return st.ctags[i];
+    }
+  }
+  ""
+}
+
 function lit_enum_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
   let none = t_unknown("not a literal enum local");
   if ctor_name_taken(c, s) {
@@ -67464,6 +67475,14 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
           out = LitInfer { ...out, width: out.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
         }
         out = lit_link_tree(out, if seed { ids } else { [] }, k);
+        // A wide literal takes the type that a destination gave its payload, not the i64 default.
+        if seed && lit_not_wide(ids).len() < ids.len() {
+          let given = lit_dest_tag(out, lit_arg_site(c, p));
+          if given.len() > 0 {
+            let dest = s.resolve_type(given);
+            out = if is_float(dest) { lit_float_join_group(out, k, dest) } else { lit_fix(out, [k], dest) };
+          }
+        }
         if open_call {
           out = lit_call_literals(c.args[p], s, out, k);
         }
