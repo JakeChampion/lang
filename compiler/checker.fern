@@ -59267,7 +59267,6 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if settled_type(want) && !settled_number(want) && lit_ctor_literal(e, s) {
     return lit_ctor_dest_literals(e, want, s, st);
   }
-  st = lit_walk_block_once(e, s, st);
   if settled_type(want) {
     st = lit_map_receiver_demand(e, want, s, lit_method_read_demand(e, want, s, st));
   }
@@ -60452,6 +60451,7 @@ function lit_other_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
       // With no destination, the literal parts of the branches link as
       // those of the value of a local do.
       if is_unknown(want) {
+        st = lit_walk_block_once(e, s, st);
         let (_, linked, found) = lit_composite_part(e, s, st);
         if found {
           return linked;
