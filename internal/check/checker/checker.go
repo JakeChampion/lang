@@ -16079,8 +16079,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.errfCode(fa.FieldPos, "E073",
 							"`drop` is a finalizer, not a method to call: the runtime runs %s's `drop` when the value's last reference goes away, so calling it here runs the body a second time on a value that will still be finalized", typeName)
 					}
-					if sig := c.info.FuncSigs[mangled]; sig != nil && !containsParamType(sig.Result) && holdsPolymorphicNumeric(tt) {
-						if w := c.widenGenericValue(fa.Target, tt); w != nil {
+					if sig := c.info.FuncSigs[mangled]; sig != nil && holdsPolymorphicNumeric(tt) {
+						if w := c.widenGenericBinding(fa.Target, tt); w != nil {
 							tt = w
 						}
 					}
@@ -19339,43 +19339,83 @@ func (c *checker) settleIntSigned(e ast.Expr, hn ast.NumberType, negated bool) {
 
 // settleWholeElement settles a generic call whose type parameter a composite
 // binds as a whole, at an element or a field e of its result, such as
-// `idv([300, 1])[0]` or `idv((300, 1)).0`.
+// `idv([300, 1])[0]`, `idv((300, 1)).0` or `idv([[300]])[0][0]`.
 func (c *checker) settleWholeElement(e ast.Expr, hint ast.Type) {
-	var target ast.Expr
-	switch x := e.(type) {
-	case *ast.Index:
-		target = x.Array
-	case *ast.FieldAccess:
-		target = x.Target
-	default:
+	target := readTarget(e)
+	if target == nil {
 		return
 	}
 	if join := c.armJoins[target]; join != nil {
 		c.settleReadOfBranches(e, target, join, hint)
 		return
 	}
+	reads := []ast.Expr{e}
 	call, fn, declared := c.genericCallProjection(target)
+	for call == nil {
+		inner := readTarget(target)
+		if inner == nil {
+			return
+		}
+		reads = append(reads, target)
+		target = inner
+		call, fn, declared = c.genericCallProjection(target)
+	}
 	pt, ok := declared.(ast.ParamType)
-	if call == nil || !ok {
+	if !ok {
 		return
 	}
 	k := slices.Index(fn.TypeParams, pt.Name)
 	if k < 0 {
 		return
 	}
-	var whole ast.Type
+	if whole := c.wholeWithReads(call.TypeArgs[k], reads, hint); whole != nil {
+		c.settleGenericCallByHint(target, whole)
+	}
+}
+
+// readTarget is the value that the index or the field read e reads from.
+func readTarget(e ast.Expr) ast.Expr {
 	switch x := e.(type) {
 	case *ast.Index:
-		if _, ok := call.TypeArgs[k].(ast.ArrayType); !ok {
-			return
-		}
-		whole = ast.ArrayType{Elem: hint}
+		return x.Array
 	case *ast.FieldAccess:
-		if whole = c.typeWithField(call.TypeArgs[k], x.Field, hint); whole == nil {
-			return
+		return x.Target
+	}
+	return nil
+}
+
+// wholeWithReads is the type have with the type want at the part that reads
+// yields. The last read of reads is the first one applied to have.
+func (c *checker) wholeWithReads(have ast.Type, reads []ast.Expr, want ast.Type) ast.Type {
+	read := reads[len(reads)-1]
+	if rest := reads[:len(reads)-1]; len(rest) > 0 {
+		var part ast.Type
+		switch x := read.(type) {
+		case *ast.Index:
+			if at, ok := have.(ast.ArrayType); ok {
+				part = at.Elem
+			}
+		case *ast.FieldAccess:
+			if tt, ok := have.(ast.TupleType); ok {
+				part = c.declaredFieldType(tt, x.Field)
+			}
+		}
+		if part == nil {
+			return nil
+		}
+		if want = c.wholeWithReads(part, rest, want); want == nil {
+			return nil
 		}
 	}
-	c.settleGenericCallByHint(target, whole)
+	switch x := read.(type) {
+	case *ast.Index:
+		if _, ok := have.(ast.ArrayType); ok {
+			return ast.ArrayType{Elem: want}
+		}
+	case *ast.FieldAccess:
+		return c.typeWithField(have, x.Field, want)
+	}
+	return nil
 }
 
 // typeWithField is the tuple or the generic struct t with the type want at
@@ -21491,6 +21531,9 @@ func (c *checker) unsettledIntLitExceeds(e ast.Expr, negated bool, t ast.NumberT
 	case *ast.Call, *ast.FieldAccess, *ast.Index:
 		call, fn, declared := c.genericCallProjection(x)
 		if call == nil {
+			if slices.ContainsFunc(c.wholeBoundReadParts(x), func(p ast.Expr) bool { return c.unsettledIntLitExceeds(p, false, t) }) {
+				return true
+			}
 			if ix, ok := x.(*ast.Index); ok && c.unsettledIntLitExceeds(ix.Array, false, t) {
 				return true
 			}
@@ -21512,6 +21555,52 @@ func (c *checker) unsettledIntLitExceeds(e ast.Expr, negated bool, t ast.NumberT
 		}
 	}
 	return false
+}
+
+// wholeBoundReadParts gives the literal parts that the read e yields from a
+// generic call whose result is a bare type parameter, such as `5000000000`
+// in `ident([5000000000])[0]` or in `ident(((5000000000, 1), 2)).0.0`.
+func (c *checker) wholeBoundReadParts(e ast.Expr) []ast.Expr {
+	var target ast.Expr
+	switch x := e.(type) {
+	case *ast.Index:
+		if x.IsString || x.IsSlice {
+			return nil
+		}
+		target = x.Array
+	case *ast.FieldAccess:
+		target = x.Target
+	default:
+		return nil
+	}
+	bases := c.wholeBoundReadParts(target)
+	if call, fn, declared := c.genericCallProjection(target); call != nil {
+		pt, ok := declared.(ast.ParamType)
+		if !ok {
+			return nil
+		}
+		for j, p := range fn.Params {
+			if bare, ok := p.Type.(ast.ParamType); ok && bare.Name == pt.Name && j < len(call.Args) {
+				bases = append(bases, call.Args[j])
+			}
+		}
+	}
+	var out []ast.Expr
+	for _, base := range bases {
+		switch lit := base.(type) {
+		case *ast.ArrayLit:
+			if _, ok := e.(*ast.Index); ok {
+				out = append(out, lit.Elems...)
+			}
+		case *ast.TupleLit:
+			if fa, ok := e.(*ast.FieldAccess); ok {
+				if k, err := strconv.Atoi(fa.Field); err == nil && k >= 0 && k < len(lit.Elems) {
+					out = append(out, lit.Elems[k])
+				}
+			}
+		}
+	}
+	return out
 }
 
 func (c *checker) markLiteralSign(e ast.Expr, negated bool) {
