@@ -59454,6 +59454,17 @@ function lit_open_composite_place(e: ast.Expr, s: Scope, st: LitInfer): bool {
   return lit_marked(place) && lit_id(place) < 0;
 }
 
+// lit_joins_args is true for a call whose arguments must join before each of
+// them settles, and for a method call on one.
+function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if let ast.ExprCall(rc) = fa.obj {
+      return c.args.len() > 0 && lit_joins_args(rc, s, st);
+    }
+  }
+  return wide_part_call(c) || lit_open_local_arg(c, s, st);
+}
+
 function lit_open_local_arg(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
   return c.args.any((a: ast.Expr) => lit_open_composite_place(a, s, st));
 }
@@ -65535,7 +65546,7 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
         let (whole, linked, found) = lit_composite_local(e, s, st);
         return linked;
       }
-      if wide_part_call(c) || lit_open_local_arg(c, s, st) {
+      if lit_joins_args(c, s, st) {
         let (_, joined, found) = lit_call_local(c, s, st);
         if found {
           return joined;
