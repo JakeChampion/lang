@@ -596,14 +596,14 @@ chain runs over exactly them (`irtables.dyn_arm_matches`). A type with a
 same-named method outside the dyn's traits — an `Add` impl's `add` beside a
 `dyn Adder` — is never an arm; wasm validates every arm, so one there was a
 module wasmtime rejected (#11122). The reading of the claim table itself is
-`parser.dyn_arm_matches` / `parser.dyn_provider_name`, beside the renaming
+`parser.dyn_arm_matches` / `interp.dyn_provider_name`, beside the renaming
 it undoes, so both dispatch models share one rule.
 
 The self-host's AST **interpreter** (`interp.fern`) makes the same
 resolution without a type checker (#6984). Its `Env` carries each binding's
 DECLARED type spelling parallel to the value — the slot the checker's Scope
 holds a `Type` in — and a method call resolves its written name through
-`parser.dyn_provider_name` against that. The shapes a declaration is in
+`interp.dyn_provider_name` against that. The shapes a declaration is in
 reach of are covered: a `let` binding, a parameter, a closure capture, and
 an element of an annotated array (indexed or iterated). A receiver whose
 static type has no declaration in reach — a struct field, a call result, an

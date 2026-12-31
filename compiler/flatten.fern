@@ -56,7 +56,7 @@ pub function is_runtime_helper_name(name: string): bool {
   false
 }
 
-pub function mangled_name(prefix: string, name: string): string {
+function mangled_name(prefix: string, name: string): string {
   if is_runtime_helper_name(name) {
     return name;
   }
@@ -257,7 +257,7 @@ function cycle_from(k: i32, w: CycleWalk, state: i32[]): (i32, i32, i32[]) {
   (-1, -1, st.with(k, 2))
 }
 
-pub function under_root(ident: string, root: string): bool {
+function under_root(ident: string, root: string): bool {
   root.len() > 0 && ident.len() > root.len() && ident.starts_with(root) && ident[root.len()] == b'/'
 }
 
@@ -395,7 +395,7 @@ pub function handler_serve_diags(entry: ast.Module, target: string): util.Diag[]
   [util.Diag { code: "E001", message: "a top-level `handle` requires `std/serve`: add `import \"std/serve\";`", line: entry.funcs[hi].line, col: entry.funcs[hi].col, length: 0, related: [], fix: None }]
 }
 
-pub function with_handler_main(entry: ast.Module, target: string): ast.Module {
+function with_handler_main(entry: ast.Module, target: string): ast.Module {
   if handler_serve_diags(entry, target).len() > 0 {
     return entry;
   }
@@ -490,7 +490,7 @@ function top_fn_index(mod: ast.Module, name: string): Option[i32] {
   None
 }
 
-pub function with_result_handler(entry: ast.Module, error_pfx: string, http_pfx: string): ast.Module {
+function with_result_handler(entry: ast.Module, error_pfx: string, http_pfx: string): ast.Module {
   let Some(hi) = top_fn_index(entry, "handle") else {
     return entry;
   };
@@ -910,7 +910,7 @@ function method_path_call(c: ast.ExprCall, ctx: RewriteCtx): Option[ast.Expr] {
   Some(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(callee), args: rest }))
 }
 
-pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
+function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
   match e {
     ast.ExprIdent(id) => {
       if id.builtin || ctx.locals.has(id.name) {
@@ -1044,7 +1044,7 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
   }
 }
 
-pub function rewrite_block(stmts: ast.Stmt[], ctx: RewriteCtx): ast.Stmt[] {
+function rewrite_block(stmts: ast.Stmt[], ctx: RewriteCtx): ast.Stmt[] {
   let out: ast.Stmt[] = [];
   let scope = ctx;
   for st in stmts {
@@ -1209,14 +1209,14 @@ function canon_trait(d: string, ctx: RewriteCtx): string {
   canonical_imported_trait(ctx.modprefixes[k], name, ctx.reexport_keys, ctx.reexport_targets)
 }
 
-pub function canonical_imported_trait(prefix: string, name: string, keys: string[], targets: string[]): string {
+function canonical_imported_trait(prefix: string, name: string, keys: string[], targets: string[]): string {
   decltypes.canonical_imported_trait(prefix, name, keys, targets)
 }
 
 function canon_derives(mod: ast.Module, derives: string[], ctx: RewriteCtx): string[] {
   let out: string[] = [];
   for d in derives {
-    if parser.derive_qualifier_imported(mod, d) {
+    if derive_qualifier_imported(mod, d) {
       out = out.append(canon_trait(d, ctx));
     } else {
       out = out.append(parser.UNSEEN_DERIVE + d);
@@ -1471,7 +1471,7 @@ pub function qualify_entry_builtins(mod: ast.Module): ast.Module {
   rewrite_module_bodies(mod, ctx)
 }
 
-pub function collect_decl_names(mod: ast.Module): string[] {
+function collect_decl_names(mod: ast.Module): string[] {
   let names: string[] = [];
   for i in 0..mod.funcs.len() {
     if mod.funcs[i].receiver_type == "" {
@@ -1487,7 +1487,7 @@ pub function collect_decl_names(mod: ast.Module): string[] {
   names
 }
 
-pub function collect_enum_names(mod: ast.Module): string[] {
+function collect_enum_names(mod: ast.Module): string[] {
   let names: string[] = [];
   for i in 0..mod.enums.len() {
     names = names.append(mod.enums[i].name);
@@ -1904,7 +1904,7 @@ function method_paths(imports: LoadedModule[], pfxs: string[]): util.NameIndex {
   keys
 }
 
-pub function build_reexports(imports: LoadedModule[], ids: string[], pfxs: string[]): ReexportTable {
+function build_reexports(imports: LoadedModule[], ids: string[], pfxs: string[]): ReexportTable {
   let keys: string[] = [];
   let targets: string[] = [];
   for i in 0..imports.len() {
@@ -1993,4 +1993,20 @@ pub function bundle_per_module(entry0: ast.Module, imports0: LoadedModule[], tar
   }
   out = out.append(PerModule { ns: "__entry", ident: "", mod: streamsig.lower_stream_signatures(consttable.rewrite_assoc_const_reads(consttable.substitute_const_refs(e, table))), is_entry: true });
   out
+}
+
+// Whether `mod` imports the qualifier of the derive `d`. A derive with no
+// qualifier needs no import.
+function derive_qualifier_imported(mod: ast.Module, d: string): bool {
+  let name = typeref.derive_simple_name(d);
+  if name.len() == d.len() {
+    return true;
+  }
+  let qualifier = slice_unchecked(d, 0, d.len() - name.len() - 1).to_owned();
+  for imported in mod.imports {
+    if ast.import_qualifier(imported) == qualifier {
+      return true;
+    }
+  }
+  false
 }

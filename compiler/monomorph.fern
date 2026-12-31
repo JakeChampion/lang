@@ -495,7 +495,7 @@ function me_method_arg_types(fa: ast.ExprFieldAccess, argc: i32, env: typeinfer.
   if rty.len() == 0 {
     return [];
   }
-  let kv = parser.me_map_args(rty);
+  let kv = me_map_args(rty);
   if kv.len() == 2 {
     if fa.field == "insert" || fa.field == "set" || fa.field == "get_or" {
       return kv;
@@ -531,7 +531,7 @@ function me_method_ret_type(rty: string, name: string, funcs: monofns.MFns): str
   if rty.starts_with("dyn ") {
     return dynsigs.struct_instances(dynsigs.dyn_result(rty, name, funcs.traits).unwrap_or(""), (s: string) => funcs.snames.has(s));
   }
-  let kv = parser.me_map_args(rty);
+  let kv = me_map_args(rty);
   if kv.len() == 2 {
     if name == "insert" || name == "set" || name == "cleared" || name == "remove" {
       return rty;
@@ -550,7 +550,7 @@ function me_method_ret_type(rty: string, name: string, funcs: monofns.MFns): str
     }
   }
   let Some(at) = me_method_decl(funcs, rty, name) else {
-    return typeinfer.me_fn_ret_spelling(parser.me_field_type_in(funcs, rty, name));
+    return typeinfer.me_fn_ret_spelling(me_field_type_in(funcs, rty, name));
   };
   let fd = funcs.decls[at];
   me_receiver_subst(fd, rty, typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types), funcs)
@@ -1263,7 +1263,7 @@ function receiver_spelling(field: string, argc: i32, expected: string, base: str
 
 function for_elem_spelling(ity: string, fr: ast.StmtFor): string {
   let ety = "";
-  let kv = parser.me_map_args(ity);
+  let kv = me_map_args(ity);
   if kv.len() == 2 && fr.destr.binds.len() == 2 {
     ety = "(" + kv[0] + ", " + kv[1] + ")";
   } else if typeref.type_ends_arr(ity) {
@@ -1632,7 +1632,7 @@ function method_receiver_vars(recv: string): string[] {
   vars
 }
 
-pub function struct_receiver_typevars(recv: string): string[] {
+function struct_receiver_typevars(recv: string): string[] {
   let none: string[] = [];
   let lb = typeref.first_bracket(recv);
   if lb <= 0 {
@@ -1657,11 +1657,11 @@ function smm_own_typevars(fd: ast.FuncDecl, recv_vars: string[]): string[] {
   for i in 0..fd.params.len() {
     all = typeref.type_str_vars(fd.params[i].type_name, all);
     all = typeref.type_str_vars(fd.params[i].fn_ret, all);
-    all = parser.type_list_vars(fd.params[i].fn_param_types, all);
+    all = type_list_vars(fd.params[i].fn_param_types, all);
   }
   all = typeref.type_str_vars(fd.ret_type, all);
   all = typeref.type_str_vars(fd.ret_fn_ret, all);
-  all = parser.type_list_vars(fd.ret_fn_param_types, all);
+  all = type_list_vars(fd.ret_fn_param_types, all);
   let own: string[] = [];
   for j in 0..all.len() {
     if !util.has_str(recv_vars, all[j]) {
@@ -2075,7 +2075,7 @@ function erased_vars_of(fd: ast.FuncDecl): string[] {
   for pd in fd.params {
     vs = typeref.type_str_vars(pd.type_name, vs);
     if typeref.is_fn_contract_tag(pd.type_name) {
-      vs = parser.type_list_vars(pd.fn_param_types, typeref.type_str_vars(pd.fn_ret, vs));
+      vs = type_list_vars(pd.fn_param_types, typeref.type_str_vars(pd.fn_ret, vs));
     }
   }
   let out: string[] = [];
@@ -2246,7 +2246,7 @@ function monomorphize_module(mod: ast.Module, erased: string[]): ast.Module {
       rewritten = rewritten.append(fd);
     } else {
       let env = typeinfer.env_from_decl(fd);
-      let rb = mono_body(fd.body, env, parser.mfns_in(fns, fd), ins, typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types));
+      let rb = mono_body(fd.body, env, mfns_in(fns, fd), ins, typeref.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types));
       ins = rb.rins3;
       rewritten = rewritten.append(ast.FuncDecl { ...fd, body: rb.rstmts });
     }
@@ -2271,7 +2271,7 @@ function monomorphize_module(mod: ast.Module, erased: string[]): ast.Module {
         rewritten = rewritten.append(ast.FuncDecl { ...cl, receiver_name: "", receiver_type: "", body: [astbuild.s_while(astbuild.e_bool(true), [])] });
       } else {
         let cenv = typeinfer.env_from_params(cl.params);
-        let crb = mono_body(cl.body, cenv, instance_fns(parser.mfns_in(fns, cl), ct), ins, typeref.fn_tag_spelling(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types));
+        let crb = mono_body(cl.body, cenv, instance_fns(mfns_in(fns, cl), ct), ins, typeref.fn_tag_spelling(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types));
         ins = crb.rins3;
         rewritten = rewritten.append(ast.FuncDecl { ...cl, receiver_name: "", receiver_type: "", body: crb.rstmts });
       }
@@ -2493,7 +2493,7 @@ function is_gstruct_method(fd: ast.FuncDecl, gstructs: ast.StructDecl[]): bool {
 function drop_bg_templates(funcs: ast.FuncDecl[], keep: string[]): ast.FuncDecl[] {
   let out: ast.FuncDecl[] = [];
   for i in 0..funcs.len() {
-    if !parser.is_free_bg_template(funcs[i]) || util.has_str(keep, funcs[i].name) {
+    if !is_free_bg_template(funcs[i]) || util.has_str(keep, funcs[i].name) {
       out = out.append(funcs[i]);
     }
   }
@@ -3483,12 +3483,12 @@ function clone_struct_method(m: ast.FuncDecl, base: string, key: string, gstruct
   }
 }
 
-pub function monomorphize_structs(mod: ast.Module): ast.Module {
+function monomorphize_structs(mod: ast.Module): ast.Module {
   ms_module(mod)
 }
 
 // The last pass: a template that a deferred enum kept has no later pass to clone it.
-pub function monomorphize_enum_structs(mod: ast.Module): ast.Module {
+function monomorphize_enum_structs(mod: ast.Module): ast.Module {
   let out = ms_module(mod);
   ast.Module { ...out, funcs: drop_bg_templates(out.funcs, genum_bg_refs(out.funcs, out.enums)) }
 }
@@ -3643,7 +3643,7 @@ function ms_clone_method(mm: ast.FuncDecl, key: string, gstructs: ast.StructDecl
   let cr = clone_struct_method(mm, typeinfer.strip_struct_base(mm.receiver_type), key, gstructs, mod, sfns, ins);
   let clm = cr.ffn;
   let menv = typeinfer.env_from_decl(clm);
-  let mr = mono_body(clm.body, menv, parser.mfns_in(sfns, clm), cr.fins, typeref.fn_tag_spelling(clm.ret_type, clm.ret_fn_ret, clm.ret_fn_param_types));
+  let mr = mono_body(clm.body, menv, mfns_in(sfns, clm), cr.fins, typeref.fn_tag_spelling(clm.ret_type, clm.ret_fn_ret, clm.ret_fn_param_types));
   let br2 = ms_stmts(mr.rstmts, menv, gstructs, sfns, mr.rins3, clm.ret_type);
   FRes { ffn: ast.FuncDecl { ...clm, body: br2.rstmts }, fins: br2.rins3 }
 }
@@ -3975,7 +3975,7 @@ function ms_pass(mod: ast.Module, on_call: string[]): MonoPass {
     let rbase = typeinfer.strip_struct_base(fn.receiver_type);
     if keep && (typeinfer.gstruct_index(gstructs, rbase) >= 0 || monofns.is_bg_template(fn) || ms_deferred_owner("", fn.receiver_type, deferred)) {
       nfuncs = nfuncs.append(fn);
-    } else if fn.receiver_type.len() > 0 && typeinfer.gstruct_index(gstructs, rbase) >= 0 {} else if parser.is_free_bg_template(fn) {} else {
+    } else if fn.receiver_type.len() > 0 && typeinfer.gstruct_index(gstructs, rbase) >= 0 {} else if is_free_bg_template(fn) {} else {
       let fr = ms_func(fn, gstructs, sfns, ins);
       ins = fr.fins;
       nfuncs = nfuncs.append(fr.ffn);
@@ -4012,7 +4012,7 @@ function ms_pass(mod: ast.Module, on_call: string[]): MonoPass {
       let bgi = typeinfer.bg_find(sfns, base);
       if bgi >= 0 && !has_func_named(mod.funcs, nfuncs, instkey.instance_name(base, key)) {
         let bcl = clone_bg(sfns.decls[bgi], key, mod.impls, mod.trait_reqs, sfns);
-        let bcr = mono_body(bcl.body, typeinfer.env_from_params(bcl.params), instance_fns(parser.mfns_in(sfns, bcl), key), ins, typeref.fn_tag_spelling(bcl.ret_type, bcl.ret_fn_ret, bcl.ret_fn_param_types));
+        let bcr = mono_body(bcl.body, typeinfer.env_from_params(bcl.params), instance_fns(mfns_in(sfns, bcl), key), ins, typeref.fn_tag_spelling(bcl.ret_type, bcl.ret_fn_ret, bcl.ret_fn_param_types));
         ins = bcr.rins3;
         let bfr = ms_func(ast.FuncDecl { ...bcl, body: bcr.rstmts }, gstructs, sfns, ins);
         ins = bfr.fins;
@@ -4616,7 +4616,7 @@ function me_expr(e: ast.Expr, expected: string, env: typeinfer.MEnv, enums: ast.
       let nvals: ast.Expr[] = [];
       let cur = ins;
       for i in 0..s.field_values.len() {
-        let fexp = parser.me_field_type_in(funcs, s.type_name, s.field_names[i]);
+        let fexp = me_field_type_in(funcs, s.type_name, s.field_names[i]);
         let rv = me_expr(s.field_values[i], fexp, env, enums, structs, funcs, cur);
         cur = rv.rins;
         nvals = nvals.append(rv.rexpr);
@@ -4773,7 +4773,7 @@ function me_scrutinee_type(e: ast.Expr, env: typeinfer.MEnv, enums: ast.EnumDecl
       if te.len() > 0 {
         return te;
       }
-      return parser.me_field_type_in(funcs, ot, fa.field);
+      return me_field_type_in(funcs, ot, fa.field);
     },
     ast.ExprTuple(t) => {
       return me_tuple_type(t, env, enums, structs, funcs, ins);
@@ -4997,7 +4997,7 @@ function me_bind_var(env: typeinfer.MEnv, v: ast.StmtVar, vty: string, enums: as
     let rout = env;
     for i in 0..names.len() {
       if names[i].name.len() > 0 && i < v.destr.fields.len() {
-        rout = rout.ebind(names[i].name, parser.me_field_type_in(funcs, rty, v.destr.fields[i]));
+        rout = rout.ebind(names[i].name, me_field_type_in(funcs, rty, v.destr.fields[i]));
       }
     }
     return rout;
@@ -5079,7 +5079,7 @@ function clone_enum_method(m: ast.FuncDecl, ed: ast.EnumDecl, cts: string[], mna
   if m.receiver_name.len() > 0 {
     menv = menv.ebind(m.receiver_name, recv);
   }
-  let mfns = parser.mfns_in(efns, m);
+  let mfns = mfns_in(efns, m);
   let mb = mono_body(typesubst.const_reads(m, typesubst.subst_stmts(method_bound_rewritten(m, tps, scts, mod.trait_reqs, efns), tps, scts), tps, scts), menv, mfns, cur, typeref.fn_tag_spelling(rt, rfr, rfps));
   let rb = me_stmts(mb.rstmts, env, rt, mod.enums, mod.structs, mfns, mb.rins3);
   let notp: string[] = [];
@@ -5097,7 +5097,7 @@ function clone_enum_method(m: ast.FuncDecl, ed: ast.EnumDecl, cts: string[], mna
 function free_bg_template_names(funcs: ast.FuncDecl[]): string[] {
   let names: string[] = [];
   for fd in funcs {
-    if parser.is_free_bg_template(fd) {
+    if is_free_bg_template(fd) {
       names = names.append(fd.name);
     }
   }
@@ -5114,7 +5114,7 @@ function genum_bg_refs(funcs: ast.FuncDecl[], enums: ast.EnumDecl[]): string[] {
   let i = 0;
   while i < refs.hit.len() {
     for fd in funcs {
-      if fd.name == refs.hit[i] && parser.is_free_bg_template(fd) {
+      if fd.name == refs.hit[i] && is_free_bg_template(fd) {
         refs = bg_refs_body(fd.body, refs);
       }
     }
@@ -5133,7 +5133,7 @@ function enum_bg_templates(funcs: ast.FuncDecl[], refs: string[], keep: bool): a
   }
   let out: ast.FuncDecl[] = [];
   for fd in funcs {
-    if parser.is_free_bg_template(fd) && util.has_str(refs, fd.name) {
+    if is_free_bg_template(fd) && util.has_str(refs, fd.name) {
       out = out.append(fd);
     }
   }
@@ -5199,7 +5199,7 @@ function me_bg_step(gidx: i32, base: string, key: string, mod: ast.Module, efns:
 function me_clone_bg(fd: ast.FuncDecl, key: string, mod: ast.Module, efns: monofns.MFns, ins: typeinfer.Insts): FRes {
   let cl = clone_bg(fd, key, mod.impls, mod.trait_reqs, efns);
   let ret = typeref.fn_tag_spelling(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types);
-  let clfns = parser.mfns_in(efns, cl);
+  let clfns = mfns_in(efns, cl);
   let mb = mono_body(cl.body, typeinfer.env_from_params(cl.params), clfns, ins, ret);
   let rb = me_stmts(mb.rstmts, parser.me_env_from_params(cl.params), cl.ret_type, mod.enums, mod.structs, clfns, mb.rins3);
   let cur = me_collect_anno(cl.ret_type, mod.enums, rb.rins3);
@@ -5337,7 +5337,7 @@ function me_mono_enums(mod: ast.Module): ast.EnumDecl[] {
   out
 }
 
-pub function monomorphize_enums(mod: ast.Module): ast.Module {
+function monomorphize_enums(mod: ast.Module): ast.Module {
   let on_call: string[] = [];
   let pass = me_pass(mod, on_call);
   while pass.grown.len() > 0 {
@@ -5376,7 +5376,7 @@ function me_pass(mod: ast.Module, on_call: string[]): MonoPass {
     if fn.receiver_name.len() > 0 {
       env = env.ebind(fn.receiver_name, fn.receiver_type);
     }
-    let rb = me_stmts(fn.body, env, fn.ret_type, menums, mod.structs, parser.mfns_in(efns, fn), ins);
+    let rb = me_stmts(fn.body, env, fn.ret_type, menums, mod.structs, mfns_in(efns, fn), ins);
     ins = rb.rins3;
     ins = me_collect_slot(fn.ret_type, fn.ret_fn_ret, fn.ret_fn_param_types, menums, ins);
     for fp in fn.params {
@@ -5557,4 +5557,51 @@ function replace_ident(ty: string, from: string, to: string, bare_only: bool): s
     i += 1;
   }
   out + slice_unchecked(ty, run, ty.len())
+}
+
+function type_list_vars(tys: string[], acc: string[]): string[] {
+  let out = acc;
+  for t in tys {
+    out = typeref.type_str_vars(t, out);
+  }
+  out
+}
+
+function me_map_args(rty: string): string[] {
+  let r = typeref.parse_type_ref(rty);
+  if r.base != "Map" || r.args.len() != 2 || r.array_depth != 0 {
+    return [];
+  }
+  [typeref.render_type_ref(r.args[0]), typeref.render_type_ref(r.args[1])]
+}
+
+function is_free_bg_template(fd: ast.FuncDecl): bool {
+  monofns.is_bg_template(fd) && fd.receiver_type.len() == 0
+}
+
+// The functions of fd, which is in hand.
+function mfns_in(funcs: monofns.MFns, fd: ast.FuncDecl): monofns.MFns {
+  monofns.MFns { ...funcs, from: Some(fd.module) }
+}
+
+// me_field_type_of for the structs of `funcs`.
+function me_field_type_in(funcs: monofns.MFns, sname: string, fname: string): string {
+  let base = typeinfer.strip_struct_base(sname);
+  let i = funcs.snames.chain(base);
+  while i >= 0 {
+    if funcs.structs[i].name == base {
+      let sd = funcs.structs[i];
+      for f in sd.fields {
+        if f.name == fname {
+          let targs = typeref.type_args_of(sname);
+          if sd.type_params.len() > 0 && targs.len() == sd.type_params.len() {
+            return typeref.subst_ty(typeinfer.field_spelling(f), sd.type_params, targs);
+          }
+          return typeinfer.field_spelling(f);
+        }
+      }
+    }
+    i = funcs.snames.next[i];
+  }
+  ""
 }
