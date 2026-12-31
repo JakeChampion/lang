@@ -1002,10 +1002,7 @@ pub function layout(own c: Cache, fs: Fonts, w: i32, px: i32, track: i32, s: str
 // The coverage of the glyphs of `placed` that have no colors, in a box of
 // `sw` by `sh` pixels from (x0, y0).
 function coverage_layer(placed: Placed[], x0: i32, y0: i32, sw: i32, sh: i32): u8[] {
-  let cov: u8[] = [];
-  for i in 0..sw * sh {
-    cov = cov.append(0u8);
-  }
+  let cov = __alloc_u8(sw * sh);
   for pl in placed {
     let bm = pl.bm;
     let from_rows = if pl.rgba.len() > 0 { 0 } else { bm.height };
@@ -1016,7 +1013,7 @@ function coverage_layer(placed: Placed[], x0: i32, y0: i32, sw: i32, sh: i32): u
         let a = bm.coverage[from + col] as i32;
         if a > 0 {
           let b = cov[to + col] as i32;
-          cov = cov.with(to + col, (a + b - (a * b + 127) / 255) as u8);
+          cov = cov.with(to + col, if b == 0 { a as u8 } else { (a + b - (a * b + 127) / 255) as u8 });
         }
       }
     }
@@ -1034,9 +1031,7 @@ function color_layer(placed: Placed[], x0: i32, y0: i32, sw: i32, sh: i32): u8[]
       continue;
     }
     if out.len() == 0 {
-      for i in 0..4 * sw * sh {
-        out = out.append(0u8);
-      }
+      out = __alloc_u8(4 * sw * sh);
     }
     for row in 0..pl.bm.height {
       for col in 0..pl.bm.width {
