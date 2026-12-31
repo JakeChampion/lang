@@ -154,6 +154,7 @@ func TestSelfHostCheckOfNestedPayloadCallsIsFast(t *testing.T) {
 		{"an unwrapped string", "Some(", "\"a\"", ").unwrap_or(\"b\")"},
 		{"a method of a struct literal", "ident(Box { v: ", "\"a\"", " }.get())"},
 		{"a match in a call", "ident(match Some(", "\"a\"", ") { Some(x) => x, None => \"b\" })"},
+		{"a block with a local", "{ let a = Box { v: ", "\"a\"", " }.get(); a }"},
 		{"a chain of method calls", "", "ident(Box { v: \"a\" })", ".me().me()"},
 	}
 	cli := buildSelfHostCLI(t)

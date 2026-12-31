@@ -58437,6 +58437,17 @@ function lit_walk_value(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 
 // lit_walkable is true when lit_walk_arms can walk body: each branch ends in a
 // tail that no walk has recorded.
+// lit_walk_block_once is lit_walk_value of the value block e, or st when e is
+// no value block or a walk of it is in st.
+function lit_walk_block_once(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
+  if let ast.ExprCall(c) = e {
+    if ast.is_value_block(c) && !lit_body_walked(ast.vb_body(c), st) {
+      return lit_walk_value(e, s, st);
+    }
+  }
+  st
+}
+
 function lit_walkable(body: ast.Stmt[], st: LitInfer): bool {
   if body.len() == 0 || !mx_branch_yields(body) || value_local_body(body) && !value_tails(body).all((v: ast.Expr) => number_tree_shape(v, false)) {
     return false;
@@ -59256,6 +59267,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if settled_type(want) && !settled_number(want) && lit_ctor_literal(e, s) {
     return lit_ctor_dest_literals(e, want, s, st);
   }
+  st = lit_walk_block_once(e, s, st);
   if settled_type(want) {
     st = lit_map_receiver_demand(e, want, s, lit_method_read_demand(e, want, s, st));
   }
@@ -63275,9 +63287,7 @@ function lit_block_arg(c: ast.ExprCall, i: i32, s: Scope, st: LitInfer): (LitInf
   if i >= sig.param_type_names.len() || !type_ref_names_any(sig_param_ref(sig, i), sig.all_type_params) {
     return (st, false);
   }
-  if !lit_body_walked(ast.vb_body(ac), st) {
-    st = lit_walk_value(c.args[i], s, st);
-  }
+  st = lit_walk_block_once(c.args[i], s, st);
   let (_, joined, literal) = lit_literal_join(c.args[i], s, st);
   if literal {
     return (joined, true);
