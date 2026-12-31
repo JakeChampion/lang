@@ -1,0 +1,15 @@
+struct Point { x: i32 }
+
+trait Show {
+  function show(p: Self): string;
+}
+
+impl Show for Point {
+  function (self: Point) show(): string {
+    return "p";
+  }
+}
+
+function main(): i32 {
+  return 0;
+}

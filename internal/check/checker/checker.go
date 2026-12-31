@@ -2827,8 +2827,18 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 				continue
 			}
 			if !ok {
+				other, declared := "__assoc_", "a method"
+				if m.Assoc {
+					other, declared = "__method_", "an associated function"
+				}
 				if m.Const {
 					c.errfCode(impl.P, "E021", "%s does not implement %s: missing associated constant %q", demangle(typeName), demangle(impl.Trait), m.Name)
+				} else if _, swapped := c.info.FuncSigs[other+typeName+"_"+m.Name]; swapped && slices.Contains(impl.MethodNames, m.Name) {
+					written := "an associated function"
+					if m.Assoc {
+						written = "a method"
+					}
+					c.errfCode(impl.P, "E021", "%s.%s is %s, but trait %s declares %q as %s", demangle(typeName), m.Name, written, demangle(impl.Trait), m.Name, declared)
 				} else {
 					c.errfCode(impl.P, "E021", "%s does not implement %s: missing method %q", demangle(typeName), demangle(impl.Trait), m.Name)
 				}

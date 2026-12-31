@@ -47613,6 +47613,16 @@ function e021_own_diags(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: ast.ImplIn
 }
 
 function e021_wrong_sig(req: ast.FuncDecl, impl_fn: ast.FuncDecl, im: ast.ImplInfo, tparams: string[], impls: ast.ImplInfo[]): util.Diag {
+  let declared_method = req.params.len() > 0 && req.params[0].recv;
+  if declared_method != impl_fn.receiver_name.len() > 0 {
+    let written = "a method";
+    let declared = "an associated function";
+    if declared_method {
+      written = "an associated function";
+      declared = "a method";
+    }
+    return dg_at("E021", im.impl_type + "." + req.name + " is " + written + ", but trait " + im.trait_name + " declares \"" + req.name + "\" as " + declared, im.line, im.col);
+  }
   let want: string[] = [];
   let got: string[] = [];
   for p in req.params {
