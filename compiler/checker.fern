@@ -7998,7 +7998,7 @@ function nominal_literal_parts(e: ast.Expr, name: string, count: i32, s: Scope):
     let Some(ssig) = s.literal_struct(sl) else {
       return out;
     };
-    if sl.has_base || name != sl.type_name || count != ssig.type_params.len() {
+    if sl.base.is_some() || name != sl.type_name || count != ssig.type_params.len() {
       return out;
     }
     out = LiteralParts { ...out, params: ssig.type_params };
@@ -56276,32 +56276,27 @@ function call_holds_untyped_open(sig: FuncSig, c: ast.ExprCall, s: Scope): bool 
   false
 }
 
-// holds_untyped_open is true when e, or a part of the composite literal e, is
-// an array literal that leaves an open call with no type. A later use of a
-// local does not settle that call.
+// holds_untyped_open is true when e, or a part of the composite literal e,
+// holds an open call as a part with no type. A later use of a local does not
+// settle that call.
 function holds_untyped_open(e: ast.Expr, s: Scope): bool {
   if let ast.ExprArray(a) = e {
-    return holds_open_element(e, s) || any_holds_untyped_open(a.elements, s);
+    return holds_open_element(e, s) || a.elements.any((el: ast.Expr): bool => holds_untyped_open(el, s));
   }
   if let ast.ExprTuple(t) = e {
-    return any_holds_untyped_open(t.elements, s);
+    return any_untyped_open_part(t.elements, s);
   }
   if let ast.ExprStructLit(sl) = e {
-    return any_holds_untyped_open(sl.field_values, s);
+    return any_untyped_open_part(sl.field_values, s);
   }
   if let ast.ExprCall(c) = e {
-    return c.args.len() > 0 && lit_variant_ctor(c, s) && any_holds_untyped_open(c.args, s);
+    return c.args.len() > 0 && lit_variant_ctor(c, s) && any_untyped_open_part(c.args, s);
   }
   false
 }
 
-function any_holds_untyped_open(es: ast.Expr[], s: Scope): bool {
-  for e in es {
-    if holds_untyped_open(e, s) {
-      return true;
-    }
-  }
-  false
+function any_untyped_open_part(es: ast.Expr[], s: Scope): bool {
+  es.any((e: ast.Expr): bool => direct_open_call(e, s) || holds_untyped_open(e, s))
 }
 
 // lit_ref_part_types walks the type reference r beside the marked type at,
@@ -66303,7 +66298,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       if !seed || open_join {
         let untyped_open = holds_untyped_open(v.init, s);
         if let ast.ExprCall(call) = v.init {
-          if !untyped_open && any_holds_untyped_open(call.args, s) {
+          if !untyped_open && call.args.any((arg: ast.Expr): bool => holds_untyped_open(arg, s)) {
             let view = gcall_view(call, s);
             if let Some(csig) = gcall_sig(view, s) {
               untyped_open = call_holds_untyped_open(csig, view, s);
@@ -67745,8 +67740,8 @@ function lit_rewrite_variant(sl: ast.ExprStructLit, rw: LitRewrite): Option[ast.
   let Some(c) = variant_lit_call(sl, sig) else {
     return None;
   };
-  let scalar = lit_first_call_arg(rw.cargs, c, 0);
-  let composite = lit_first_call_arg(rw.pargs, c, LIT_BLOCK_VALUE);
+  let scalar = lit_first_call_arg(rw.cargs, c);
+  let composite = lit_first_call_arg(rw.pargs, c);
   if scalar < 0 && composite < 0 {
     return None;
   }

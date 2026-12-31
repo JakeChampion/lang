@@ -67,6 +67,11 @@ func TestSelfHostCheckOpenArrayLaterUseAgreesWithGo(t *testing.T) {
 		"let a = idt(mk0()); let b: u8 = a;",
 		"let a = idt(Some(mk0())); let b: Option[u8] = a;",
 		"let a = idt((mk0(), 1)); let b: (u8, u8) = a;",
+		// A later use does not settle an open call that is a part of a literal.
+		"let a = idt(Box { v: mk0() }); let b: Box[u8] = a;",
+		"let a = idt(Some(text(\"c\"))); let b: Option[Option[u8]] = a;",
+		"let a = idt(Some(empty())); let b: Option[u8[]] = a;",
+		"let a = idt(Some(None)); let b: Option[Option[u8]] = a;",
 		// A typed element settles the open call.
 		"let a = idt([mk0(), u]); let b: u8[] = a;",
 		// A parameter with a shape gives the elements a type to take.
