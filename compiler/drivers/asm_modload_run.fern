@@ -19,6 +19,7 @@ import "../irverifystack";
 import "../modloader";
 import "../ircore";
 import "../constfold";
+import "../defaultargs";
 import "../platforms";
 import "../semlower";
 import "../rtmodule";
@@ -26,7 +27,7 @@ import "std/string";
 import "std/process";
 
 function verify_provided_module(merged: ast.Module, target: string): i32 {
-  let d = semlower.driven(merged, target);
+  let d = semlower.driven_shaken(merged_emitted(merged), target);
   let names: string[] = [];
   let bodies: ir.Op[][] = [];
   let declared: string[] = [];
@@ -132,12 +133,13 @@ function merged_program(entry_path: string, entry: ast.Module, loaded: flatten.L
 // Annotated before the shake, as fern.fern does: the display desugar of
 // `print(x)` reaches a primitive's `to_string` only through the annotation.
 function merged_emitted(merged: ast.Module): ast.Module {
-  let errs = asmcore.check_undefined_calls(merged);
+  let annotated = checker.annotate_module(defaultargs.fill_module(merged));
+  let errs = asmcore.check_undefined_calls(annotated);
   if errs.len() > 0 {
     eprint(util.format_diags(errs));
     exit(1);
   }
-  treeshake.treeshake(checker.annotate_module(merged))
+  treeshake.treeshake(constfold.fold_module(annotated))
 }
 
 function view_keys(v: View, cache_dir: string): ircore.UnitKeys {

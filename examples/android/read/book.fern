@@ -4,10 +4,12 @@
 //
 // The module has no Android code, so the host tests it.
 import "core/cmp";
+import "std/base64";
 import "std/css";
 import "std/epub";
 import "std/epub/flow";
 import "std/epub/page";
+import "std/f64";
 import "std/gif";
 import "std/jpeg";
 import "std/option";
@@ -15,7 +17,9 @@ import "std/png";
 import "std/result";
 import "std/webp";
 import "std/string";
+import "std/svg";
 import "std/truetype";
+import "std/url";
 import "std/utf8";
 import "std/woff";
 import "std/xml";
@@ -24,8 +28,12 @@ import "std/xml";
 pub struct View { width: f64, height: f64 }
 
 // A picture of a document: the width and the height of its image, and the
-// bytes of its file. A picture that the app cannot read has a width of 0.
-pub struct Picture { width: i32, height: i32, file: u8[] }
+// bytes of its file. An SVG picture has `figure` and no file. A picture
+// that the app cannot read has a width of 0.
+pub struct Picture { width: i32, height: i32, file: u8[], figure: Option[Figure] }
+
+// A drawing, the references of its images, and the picture of each one.
+struct Figure { drawing: svg.Drawing, names: string[], parts: Picture[] }
 
 // Red, green, blue and alpha for each pixel of an image, row by row.
 pub struct Pixels { width: i32, height: i32, bytes: u8[] }
@@ -186,7 +194,7 @@ function styles_of(d: xml.Document, sheets: css.Stylesheet[], v: View): css.Styl
 }
 
 function no_picture(): Picture {
-  Picture { width: 0, height: 0, file: [] }
+  Picture { width: 0, height: 0, file: [], figure: None }
 }
 
 // The size of the image of a PNG file, of a JPEG file, of a GIF file or
@@ -209,7 +217,7 @@ pub function picture(bytes: u8[]): Picture {
   if w <= 0 || h <= 0 || w as i64 * (h as i64) > MOST_PIXELS as i64 {
     return no_picture();
   }
-  Picture { width: w, height: h, file: bytes }
+  Picture { width: w, height: h, file: bytes, figure: None }
 }
 
 // The first frame of the WebP file `bytes`.
@@ -248,15 +256,88 @@ pub function (p: Picture) pixels(w: i32, h: i32): Pixels {
   webp_pixels(p.file)
 }
 
-function pictures_of(b: epub.Book, path: string, f: flow.Flow): Picture[] {
-  let out: Picture[] = [];
-  for p in f.pictures {
-    let (target, _) = epub.resolve(path, p.source);
-    if let Ok(bytes) = b.read_path(target) {
-      out = out.append(picture(bytes));
-    } else {
-      out = out.append(no_picture());
+// An SVG picture at `w` by `h` pixels, or `None` for a picture of a
+// different type.
+pub function (p: Picture) drawn(w: i32, h: i32): Option[svg.Picture] {
+  let Some(f) = p.figure else {
+    return None;
+  };
+  let images: svg.Image[] = [];
+  for k in 0..f.parts.len() {
+    let Pixels { width, height, bytes } = f.parts[k].pixels(w, h);
+    if width > 0 {
+      images = images.append(svg.Image { source: f.names[k], width: width, height: height, rgba: bytes });
     }
+  }
+  Some(f.drawing.render(w, h, images))
+}
+
+// The bytes of a `data:` address without its first 5 characters.
+function data_of(address: string): u8[] {
+  let Some((kind, data)) = address.split_once(",") else {
+    return [];
+  };
+  if kind.trim().ends_with("base64") {
+    return base64.decode(url.decode(data).without_chars(" \t\r\n")).unwrap_or([]);
+  }
+  url.decode_bytes(data)
+}
+
+// The name and the bytes of the file that the file `from` of the book
+// refers to by `reference`.
+function file_at(b: epub.Book, from: string, reference: string): (string, u8[]) {
+  if let Some(address) = reference.trim().strip_prefix("data:") {
+    return (from, data_of(address));
+  }
+  let (path, _) = epub.resolve(from, reference);
+  (path, b.read_path(path).unwrap_or([]))
+}
+
+// The text of a drawing in the fonts `fonts`.
+function writer(fonts: page.Fonts): (svg.Words) => svg.Written {
+  (w: svg.Words): svg.Written => {
+    let o = fonts.outline(w.text, w.family, w.weight, w.italic, w.spacing, w.rtl);
+    svg.Written { path: o.path, width: o.width, ascent: o.ascent, descent: o.descent }
+  }
+}
+
+// The picture of a drawing in the file `path` of the book. An image of the
+// drawing cannot be an SVG picture.
+function figure(b: epub.Book, path: string, fonts: page.Fonts, drawing: svg.Drawing): Picture {
+  let names = drawing.sources();
+  let parts = names.map((name: string) => picture(file_at(b, path, name).1));
+  let most = MOST_PIXELS as f64;
+  let (w, h) = (drawing.width.min(most).ceil() as i32, drawing.height.min(most).ceil() as i32);
+  Picture { width: w.max(1), height: h.max(1), file: [], figure: Some(Figure { drawing: drawing.with_writer(writer(fonts)), names: names, parts: parts }) }
+}
+
+// The picture that the file `from` of the book refers to by `reference`.
+function picture_at(b: epub.Book, fonts: page.Fonts, from: string, reference: string): Picture {
+  let (path, bytes) = file_at(b, from, reference);
+  let p = picture(bytes);
+  if p.width > 0 {
+    return p;
+  }
+  let Ok(d) = xml.parse_bytes(bytes[:]) else {
+    return p;
+  };
+  if d.has_local(d.root(), "svg") { figure(b, path, fonts, svg.source(d, []).drawing(d.root())) } else { p }
+}
+
+// The picture of each picture of the flow `f` of the document `d`, which
+// is the file `path` of the book. A picture with no source is an `svg`
+// element of the document.
+function pictures_of(b: epub.Book, path: string, fonts: page.Fonts, d: xml.Document, sheets: css.Stylesheet[], f: flow.Flow): Picture[] {
+  let out: Picture[] = [];
+  let drawings: Option[svg.Source] = None;
+  for p in f.pictures {
+    if !d.has_local(p.node, "svg") {
+      out = out.append(picture_at(b, fonts, path, p.source));
+      continue;
+    }
+    let source = drawings.unwrap_or_else(() => svg.source(d, sheets));
+    out = out.append(figure(b, path, fonts, source.drawing(p.node)));
+    drawings = Some(source);
   }
   out
 }
@@ -289,7 +370,7 @@ function source_of(b: epub.Book, k: i32, v: View): Result[Source, string] {
 pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[Chapter, string] {
   let Source { path, document, sheets, files, flow } = source_of(b, k, v)?;
   let all = with_faces(b, page.Fonts { ...fonts }, sheets, files, v);
-  let pictures = pictures_of(b, path, flow);
+  let pictures = pictures_of(b, path, all, document, sheets, flow);
   let shaped = page.shape(flow, all, natural(pictures), page.layout(v.width, v.height));
   Ok(Chapter { spine: k, path: path, language: b.metadata.language, document: document, sheets: sheets, fonts: all, pictures: pictures, shaped: shaped, pages: shaped.pages() })
 }

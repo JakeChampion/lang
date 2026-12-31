@@ -637,7 +637,7 @@ function func_shape(f: ast.FuncDecl, own out: Entry[]): Entry[] {
 // `x |> f()` and `x |> f` are the same call. Both become the short one.
 function short_pipe(e: ast.Expr): ast.Expr {
   if let ast.ExprBinary(b) = e {
-    if b.op == "|>" {
+    if b.op == ast.PipeOp {
       if let ast.ExprCall(c) = b.right {
         if c.args.len() == 0 && c.type_args.len() == 0 {
           return ast.binary(b.op, b.left, c.callee, b.line, b.col, b.ty);
@@ -706,7 +706,7 @@ function stmt_entry(st: ast.Stmt, own out: Entry[]): Entry[] {
       return out.append(Entry { line: line, text: "return" });
     },
     ast.StmtExpr(e) => {
-      return out.append(Entry { line: line, text: "expression " + e.op });
+      return out.append(Entry { line: line, text: "expression " + ast.binary_text(e.op) });
     },
     ast.StmtIf(i) => {
       return out.append(Entry { line: line, text: "if " + num(i.then_body.len()) + " else " + num(i.else_body.len()) + flag("chained", i.else_chained) });
@@ -715,7 +715,7 @@ function stmt_entry(st: ast.Stmt, own out: Entry[]): Entry[] {
       return out.append(Entry { line: line, text: "while " + w.label + " " + num(w.body.len()) + flag("loop", w.is_loop) });
     },
     ast.StmtAssign(a) => {
-      return out.append(Entry { line: line, text: "assign " + unplaced(a.target) + " " + a.op });
+      return out.append(Entry { line: line, text: "assign " + unplaced(a.target) + " " + ast.binary_text(a.op) });
     },
     ast.StmtMatch(m) => {
       let arms: string[] = ["match"];
@@ -758,10 +758,10 @@ function expr_entry(e: ast.Expr, own out: Entry[]): Entry[] {
       return out.append(Entry { line: line, text: "bool" + flag("true", b.value) });
     },
     ast.ExprBinary(b) => {
-      return out.append(Entry { line: line, text: "binary " + b.op });
+      return out.append(Entry { line: line, text: "binary " + ast.binary_text(b.op) });
     },
     ast.ExprUnary(u) => {
-      return out.append(Entry { line: line, text: "unary " + u.op + " " + u.cast });
+      return out.append(Entry { line: line, text: "unary " + ast.unary_text(u.op) + " " + u.cast });
     },
     ast.ExprCall(c) => {
       return out.append(Entry { line: line, text: "call " + num(c.args.len()) + words(c.type_args) });

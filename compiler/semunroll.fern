@@ -283,7 +283,7 @@ function body_run(f: ssasem.Func, d: ssa.DefSites, test_id: i32, head_id: i32, i
 function induction(f: ssasem.Func, d: ssa.DefSites, shape: Counted): Counted {
   let g = f.graph;
   if let Some(c) = def_inst(g, d, test_block(g, shape).term.cond) {
-    if c.kind_tag == ssa.BINARY && c.args.len() == 2 && util.index_of_i32(shape.heads, d.block[c.result]) >= 0 && ssasem.comparison(c.op) {
+    if c.kind_tag == ssa.BINARY && c.args.len() == 2 && util.index_of_i32(shape.heads, d.block[c.result]) >= 0 && ast.is_comparison(c.op) {
       let first = phi_induction(f, d, shape, c.args[0]);
       if first.iv >= 0 {
         return first;
@@ -810,7 +810,7 @@ function folded_pair(f: ssasem.Func, ins: ssa.SInst, known: bool[], konst: i32[]
 function folded_binary(f: ssasem.Func, ins: ssa.SInst, konst: i32[]): Folded {
   let a = konst[ins.args[0]] as i64;
   let b = konst[ins.args[1]] as i64;
-  if ssasem.comparison(ins.op) && ssasem.is_bool(f.values[ins.result]) {
+  if ast.is_comparison(ins.op) && ssasem.is_bool(f.values[ins.result]) {
     let yes = 0;
     if compared(ins.op, a, b) {
       yes = 1;
@@ -1005,7 +1005,7 @@ function compared_floats(op: ast.Operator, a: f64, b: f64): bool {
 
 // A comparison of two float constants is its result.
 function float_comparison(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst): Option[ssa.SInst] {
-  if ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || !ssasem.comparison(ins.op) || !ssasem.is_bool(f.values[ins.result]) {
+  if ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || !ast.is_comparison(ins.op) || !ssasem.is_bool(f.values[ins.result]) {
     return None;
   }
   let Some(a) = float_literal(f, d, ins.args[0]) else {

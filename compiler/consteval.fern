@@ -134,43 +134,43 @@ function shown(v: i64, ty: string): string {
 // True when the exact sum, difference, product, quotient or left shift of two
 // values of the type is outside the type. The operands of a narrow type are
 // in the type, so their result does not wrap in 64 bits.
-function step_leaves(op: string, a: i64, b: i64, ty: string): bool {
+function step_leaves(op: ast.Operator, a: i64, b: i64, ty: string): bool {
   if ty == "u64" {
     return u64_step_leaves(op, a, b);
   }
   if ty == "i64" {
     return i64_step_leaves(op, a, b);
   }
-  if ty == "u32" && op == "*" {
+  if ty == "u32" && op == ast.MulOp {
     return a as u64 * (b as u64) > 4294967295u64;
   }
   match op {
-    "+" => !holds(a + b, ty),
-    "-" => !holds(a - b, ty),
-    "*" => !holds(a * b, ty),
-    "/" => !holds(a / b, ty),
-    "<<" => !holds(a << b, ty),
+    ast.AddOp => !holds(a + b, ty),
+    ast.SubOp => !holds(a - b, ty),
+    ast.MulOp => !holds(a * b, ty),
+    ast.DivOp => !holds(a / b, ty),
+    ast.ShlOp => !holds(a << b, ty),
     _ => false,
   }
 }
 
-function u64_step_leaves(op: string, a: i64, b: i64): bool {
+function u64_step_leaves(op: ast.Operator, a: i64, b: i64): bool {
   match op {
-    "+" => (a + b) as u64 < a as u64,
-    "-" => a as u64 < b as u64,
-    "*" => a != 0 && (a * b) as u64 / (a as u64) != b as u64,
-    "<<" => (a << b) as u64 >> b as u64 != a as u64,
+    ast.AddOp => (a + b) as u64 < a as u64,
+    ast.SubOp => a as u64 < b as u64,
+    ast.MulOp => a != 0 && (a * b) as u64 / (a as u64) != b as u64,
+    ast.ShlOp => (a << b) as u64 >> b as u64 != a as u64,
     _ => false,
   }
 }
 
-function i64_step_leaves(op: string, a: i64, b: i64): bool {
+function i64_step_leaves(op: ast.Operator, a: i64, b: i64): bool {
   match op {
-    "+" => i64_add_leaves(a, b),
-    "-" => i64_sub_leaves(a, b),
-    "*" => i64_mul_leaves(a, b),
-    "/" => a == I64_MIN && b == -1i64,
-    "<<" => a << b >> b != a,
+    ast.AddOp => i64_add_leaves(a, b),
+    ast.SubOp => i64_sub_leaves(a, b),
+    ast.MulOp => i64_mul_leaves(a, b),
+    ast.DivOp => a == I64_MIN && b == -1i64,
+    ast.ShlOp => a << b >> b != a,
     _ => false,
   }
 }
@@ -192,11 +192,11 @@ function i64_mul_leaves(a: i64, b: i64): bool {
 
 // The E047 of a step that leaves the declared type, or None. An operand
 // outside the type is a literal that the literal range rule reports.
-function shift_out_of_range(op: string, b: i64, bits: i64): bool {
-  (op == "<<" || op == ">>") && (b < 0 || b >= bits)
+function shift_out_of_range(op: ast.Operator, b: i64, bits: i64): bool {
+  (op == ast.ShlOp || op == ast.ShrOp) && (b < 0 || b >= bits)
 }
 
-function checked_step(op: string, a: i64, b: i64, ty: string): Option[Value] {
+function checked_step(op: ast.Operator, a: i64, b: i64, ty: string): Option[Value] {
   let bits = width_bits(ty);
   if bits == 0 || !holds(a, ty) || !holds(b, ty) {
     return None;
@@ -204,65 +204,65 @@ function checked_step(op: string, a: i64, b: i64, ty: string): Option[Value] {
   if shift_out_of_range(op, b, bits) {
     return Some(Value { ...refuse("shift count " + util.i64_to_string(b) + " is not less than the " + util.i64_to_string(bits) + " bits of " + ty), code: "E047" });
   }
-  if op == "/" && b == 0 || !step_leaves(op, a, b, ty) {
+  if op == ast.DivOp && b == 0 || !step_leaves(op, a, b, ty) {
     return None;
   }
-  Some(leaves(shown(a, ty) + " " + op + " " + shown(b, ty), ty))
+  Some(leaves(shown(a, ty) + " " + ast.binary_text(op) + " " + shown(b, ty), ty))
 }
 
-function integer_binary(op: string, a: i64, b: i64, ty: string): Value {
+function integer_binary(op: ast.Operator, a: i64, b: i64, ty: string): Value {
   if let Some(refused) = checked_step(op, a, b, ty) {
     return refused;
   }
-  if op == "+" {
+  if op == ast.AddOp {
     return number(a + b, ty);
   }
-  if op == "-" {
+  if op == ast.SubOp {
     return number(a - b, ty);
   }
-  if op == "*" {
+  if op == ast.MulOp {
     return number(a * b, ty);
   }
-  if op == "/" || op == "%" {
+  if op == ast.DivOp || op == ast.RemOp {
     return divide(op, a, b, ty);
   }
   bitwise(op, a, b, ty)
 }
 
-function divide(op: string, a: i64, b: i64, ty: string): Value {
+function divide(op: ast.Operator, a: i64, b: i64, ty: string): Value {
   if b == 0 {
-    if op == "/" {
+    if op == ast.DivOp {
       return refuse("division by zero in constant expression");
     }
     return refuse("modulo by zero in constant expression");
   }
   if unsigned(ty) {
-    if op == "/" {
+    if op == ast.DivOp {
       return number((a as u64 / (b as u64)) as i64, ty);
     }
     return number((a as u64 % (b as u64)) as i64, ty);
   }
   // Hardware signed division traps on MIN / -1; Fern constant arithmetic wraps.
   if a == I64_MIN && b == -1i64 {
-    if op == "/" {
+    if op == ast.DivOp {
       return number(a, ty);
     }
     return number(0, ty);
   }
-  if op == "/" {
+  if op == ast.DivOp {
     return number(a / b, ty);
   }
   number(a % b, ty)
 }
 
-function bitwise(op: string, a: i64, b: i64, ty: string): Value {
-  if op == "&" {
+function bitwise(op: ast.Operator, a: i64, b: i64, ty: string): Value {
+  if op == ast.BitAndOp {
     return number(a & b, ty);
   }
-  if op == "|" {
+  if op == ast.BitOrOp {
     return number(a | b, ty);
   }
-  if op == "^" {
+  if op == ast.BitXorOp {
     return number(a ^ b, ty);
   }
   let mask: i64 = 63;
@@ -270,10 +270,10 @@ function bitwise(op: string, a: i64, b: i64, ty: string): Value {
     mask = 31;
   }
   let shift = b & mask;
-  if op == "<<" {
+  if op == ast.ShlOp {
     return number(a << shift, ty);
   }
-  if op == ">>" {
+  if op == ast.ShrOp {
     if unsigned(ty) {
       return number((a as u64 >> shift as u64) as i64, ty);
     }
@@ -282,64 +282,64 @@ function bitwise(op: string, a: i64, b: i64, ty: string): Value {
   integer_compare(op, a, b, ty)
 }
 
-function integer_compare(op: string, a: i64, b: i64, ty: string): Value {
-  if op == "==" {
+function integer_compare(op: ast.Operator, a: i64, b: i64, ty: string): Value {
+  if op == ast.EqOp {
     return logical(a == b);
   }
-  if op == "!=" {
+  if op == ast.NeOp {
     return logical(a != b);
   }
   if unsigned(ty) {
     return unsigned_compare(op, a as u64, b as u64);
   }
   match op {
-    "<" => logical(a < b),
-    "<=" => logical(a <= b),
-    ">" => logical(a > b),
-    ">=" => logical(a >= b),
-    _ => fail("operator `" + op + "` not allowed in integer constant expressions"),
+    ast.LtOp => logical(a < b),
+    ast.LeOp => logical(a <= b),
+    ast.GtOp => logical(a > b),
+    ast.GeOp => logical(a >= b),
+    _ => fail("operator `" + ast.binary_text(op) + "` not allowed in integer constant expressions"),
   }
 }
 
-function unsigned_compare(op: string, a: u64, b: u64): Value {
+function unsigned_compare(op: ast.Operator, a: u64, b: u64): Value {
   match op {
-    "<" => logical(a < b),
-    "<=" => logical(a <= b),
-    ">" => logical(a > b),
-    ">=" => logical(a >= b),
-    _ => fail("operator `" + op + "` not allowed in integer constant expressions"),
+    ast.LtOp => logical(a < b),
+    ast.LeOp => logical(a <= b),
+    ast.GtOp => logical(a > b),
+    ast.GeOp => logical(a >= b),
+    _ => fail("operator `" + ast.binary_text(op) + "` not allowed in integer constant expressions"),
   }
 }
 
-function float_binary(op: string, a: f64, b: f64): Value {
+function float_binary(op: ast.Operator, a: f64, b: f64): Value {
   match op {
-    "+" => floating(a + b),
-    "-" => floating(a - b),
-    "*" => floating(a * b),
-    "/" => floating(a / b),
+    ast.AddOp => floating(a + b),
+    ast.SubOp => floating(a - b),
+    ast.MulOp => floating(a * b),
+    ast.DivOp => floating(a / b),
     _ => float_compare(op, a, b),
   }
 }
 
-function float_compare(op: string, a: f64, b: f64): Value {
+function float_compare(op: ast.Operator, a: f64, b: f64): Value {
   match op {
-    "==" => logical(a == b),
-    "!=" => logical(a != b),
-    "<" => logical(a < b),
-    "<=" => logical(a <= b),
-    ">" => logical(a > b),
-    ">=" => logical(a >= b),
-    _ => fail("operator `" + op + "` not allowed in float constant expressions"),
+    ast.EqOp => logical(a == b),
+    ast.NeOp => logical(a != b),
+    ast.LtOp => logical(a < b),
+    ast.LeOp => logical(a <= b),
+    ast.GtOp => logical(a > b),
+    ast.GeOp => logical(a >= b),
+    _ => fail("operator `" + ast.binary_text(op) + "` not allowed in float constant expressions"),
   }
 }
 
-function bool_binary(op: string, a: bool, b: bool): Value {
+function bool_binary(op: ast.Operator, a: bool, b: bool): Value {
   match op {
-    "&&" => logical(a && b),
-    "||" => logical(a || b),
-    "==" => logical(a == b),
-    "!=" => logical(a != b),
-    _ => fail("operator `" + op + "` not allowed on bools in constant expressions"),
+    ast.AndOp => logical(a && b),
+    ast.OrOp => logical(a || b),
+    ast.EqOp => logical(a == b),
+    ast.NeOp => logical(a != b),
+    _ => fail("operator `" + ast.binary_text(op) + "` not allowed on bools in constant expressions"),
   }
 }
 
@@ -359,54 +359,54 @@ function joined(a: string, b: string): Value {
   Value { ...empty(), data: StringValue(a + b) }
 }
 
-function string_binary(op: string, a: string, b: string): Value {
+function string_binary(op: ast.Operator, a: string, b: string): Value {
   match op {
-    "+" => joined(a, b),
-    "==" => logical(a == b),
-    "!=" => logical(a != b),
-    "<" => logical(a < b),
-    "<=" => logical(a <= b),
-    ">" => logical(a > b),
-    ">=" => logical(a >= b),
-    _ => fail("operator `" + op + "` not allowed on strings in constant expressions"),
+    ast.AddOp => joined(a, b),
+    ast.EqOp => logical(a == b),
+    ast.NeOp => logical(a != b),
+    ast.LtOp => logical(a < b),
+    ast.LeOp => logical(a <= b),
+    ast.GtOp => logical(a > b),
+    ast.GeOp => logical(a >= b),
+    _ => fail("operator `" + ast.binary_text(op) + "` not allowed on strings in constant expressions"),
   }
 }
 
-function binary(op: string, a: Value, b: Value, ty: string): Value {
+function binary(op: ast.Operator, a: Value, b: Value, ty: string): Value {
   if a.error.len() > 0 || b.error.len() > 0 {
     return first_error(a, b);
   }
   binary_values(op, a.data, b.data, ty)
 }
 
-function binary_values(op: string, left: Scalar, right: Scalar, ty: string): Value {
+function binary_values(op: ast.Operator, left: Scalar, right: Scalar, ty: string): Value {
   match left {
     StringValue(s) => {
       if let StringValue(t) = right {
         return string_binary(op, s, t);
       }
-      return fail("binary `" + op + "` between string and non-string is not a constant expression");
+      return fail("binary `" + ast.binary_text(op) + "` between string and non-string is not a constant expression");
     },
     BoolValue(s) => {
       if let BoolValue(t) = right {
         return bool_binary(op, s, t);
       }
-      return fail("binary `" + op + "` between bool and non-bool is not a constant expression");
+      return fail("binary `" + ast.binary_text(op) + "` between bool and non-bool is not a constant expression");
     },
     FloatValue(s) => {
       if let FloatValue(t) = right {
         return float_binary(op, s, t);
       }
-      return fail("binary `" + op + "` mixes float with non-float; conversions must be explicit even in constants");
+      return fail("binary `" + ast.binary_text(op) + "` mixes float with non-float; conversions must be explicit even in constants");
     },
     IntValue(s) => {
       if let IntValue(t) = right {
         return integer_binary(op, s, t, ty);
       }
-      return fail("binary `" + op + "` operands aren't both numbers");
+      return fail("binary `" + ast.binary_text(op) + "` operands aren't both numbers");
     },
     Aggregate => {
-      return fail("binary `" + op + "` operands aren't both numbers");
+      return fail("binary `" + ast.binary_text(op) + "` operands aren't both numbers");
     }
   }
 }
@@ -432,11 +432,11 @@ function checked_negate(v: Value, ty: string): Option[Value] {
   Some(leaves("-(" + shown(n, ty) + ")", ty))
 }
 
-function unary(op: string, v: Value, ty: string): Value {
+function unary(op: ast.UnaryOperator, v: Value, ty: string): Value {
   if v.error.len() > 0 {
     return v;
   }
-  if op == "-" {
+  if op == ast.NegOp {
     if let IntValue(n) = v.data {
       return number(-n, ty);
     }
@@ -445,19 +445,19 @@ function unary(op: string, v: Value, ty: string): Value {
     }
     return fail("unary `-` requires a number or float operand");
   }
-  if op == "!" {
+  if op == ast.NotOp {
     if let BoolValue(b) = v.data {
       return logical(!b);
     }
     return fail("unary `!` requires a boolean operand");
   }
-  if op == "~" {
+  if op == ast.ComplementOp {
     if let IntValue(n) = v.data {
       return number(n ^ -1i64, ty);
     }
     return fail("unary `~` requires an integer operand");
   }
-  fail("unary operator \"" + op + "\" is not allowed in constant expressions")
+  fail("unary operator \"" + ast.unary_text(op) + "\" is not allowed in constant expressions")
 }
 
 function elements(elems: ast.Expr[], ty: typeref.TypeRef, names: string[], values: Value[], tuple: bool): Value {
@@ -490,7 +490,7 @@ function elements(elems: ast.Expr[], ty: typeref.TypeRef, names: string[], value
 function evaluate_unary(u: ast.ExprUnary, ty: typeref.TypeRef, names: string[], values: Value[], width: string): Value {
   let operand = evaluate(u.operand, ty, names, values);
   // The literal range rule judges a negated literal.
-  if u.op == "-" && !is_number(u.operand) {
+  if u.op == ast.NegOp && !is_number(u.operand) {
     if let Some(refused) = checked_negate(operand, width) {
       return refused;
     }

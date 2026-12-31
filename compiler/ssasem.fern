@@ -3432,15 +3432,6 @@ function integer_op(op: ast.Operator): bool {
   group == ast.ArithmeticGroup || group == ast.BitGroup
 }
 
-pub function comparison(op: ast.Operator): bool {
-  let group = ast.group_of(op);
-  group == ast.OrderGroup || group == ast.EqualGroup
-}
-
-function float_op(op: ast.Operator): bool {
-  op == ast.AddOp || op == ast.SubOp || op == ast.MulOp || op == ast.DivOp
-}
-
 pub function binary_result(op: ast.Operator, left: typeinfo.Type, right: typeinfo.Type): typeinfo.Type {
   if is_usize(left) && semtypes.equal(left, right) {
     return address_result(op, left);
@@ -3457,7 +3448,7 @@ pub function binary_result(op: ast.Operator, left: typeinfo.Type, right: typeinf
   if is_bool(left) && is_bool(right) && (op == ast.EqOp || op == ast.NeOp) {
     return typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   }
-  if is_char(left) && is_char(right) && comparison(op) {
+  if is_char(left) && is_char(right) && ast.is_comparison(op) {
     return typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   }
   if is_text(left) && is_text(right) {
@@ -3510,17 +3501,17 @@ function integer_result(op: ast.Operator, t: typeinfo.Type): typeinfo.Type {
   if ast.is_checked(op) {
     return typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [t] });
   }
-  if comparison(op) {
+  if ast.is_comparison(op) {
     return typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   }
   typeinfo.unchecked()
 }
 
 function float_result(op: ast.Operator, t: typeinfo.Type): typeinfo.Type {
-  if float_op(op) {
+  if ast.is_float_operator(op) {
     return t;
   }
-  if comparison(op) {
+  if ast.is_comparison(op) {
     return typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   }
   typeinfo.unchecked()
@@ -3530,24 +3521,24 @@ function string_result(op: ast.Operator): typeinfo.Type {
   if op == ast.AddOp {
     return typeinfo.TypeString(typeinfo.TypeString { tag: 0 });
   }
-  if comparison(op) {
+  if ast.is_comparison(op) {
     return typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   }
   typeinfo.unchecked()
 }
 
 function lanes_result(op: ast.Operator, t: typeinfo.Type): typeinfo.Type {
-  if float_op(op) {
+  if ast.is_float_operator(op) {
     return t;
   }
   typeinfo.unchecked()
 }
 
-pub function unary_result(op: string, operand: typeinfo.Type): typeinfo.Type {
-  if op == "-" && (is_i16(operand) || is_i32(operand) || is_i64(operand) || is_float(operand) || typeinfo.is_lanes(operand)) {
+pub function unary_result(op: ast.UnaryOperator, operand: typeinfo.Type): typeinfo.Type {
+  if op == ast.NegOp && (is_i16(operand) || is_i32(operand) || is_i64(operand) || is_float(operand) || typeinfo.is_lanes(operand)) {
     return operand;
   }
-  if op == "!" && is_bool(operand) {
+  if op == ast.NotOp && is_bool(operand) {
     return typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 });
   }
   typeinfo.unchecked()
@@ -3649,7 +3640,10 @@ function unary_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if ins.args.len() != 1 {
     return "unary operator arity";
   }
-  let want = unary_result(ins.str, f.values[ins.args[0]]);
+  let want = match ast.prefix_operator(ins.str) {
+    Some(op) => unary_result(op, f.values[ins.args[0]]),
+    None => typeinfo.unchecked(),
+  };
   if !semtypes.concrete(want, false) || !semtypes.equal(want, result) {
     return "unary operator contract";
   }

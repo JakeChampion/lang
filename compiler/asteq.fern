@@ -195,7 +195,7 @@ function expr_binary_left(a: ast.ExprBinary, b: ast.ExprBinary, left: i32): i32 
       return left;
     }
   }
-  if a.line != b.line || a.col != b.col || a.lit != b.lit || a.operator != b.operator || a.scalar != b.scalar || a.op != b.op || a.ty != b.ty {
+  if a.op != b.op || a.line != b.line || a.col != b.col || a.lit != b.lit || a.scalar != b.scalar || a.ty != b.ty {
     return -1;
   }
   left = expr_left(a.left, b.left, left - 1);
@@ -214,7 +214,7 @@ function expr_unary_left(a: ast.ExprUnary, b: ast.ExprUnary, left: i32): i32 {
       return left;
     }
   }
-  if a.line != b.line || a.col != b.col || a.lit != b.lit || a.op != b.op || a.ty != b.ty || a.cast != b.cast {
+  if a.op != b.op || a.line != b.line || a.col != b.col || a.lit != b.lit || a.ty != b.ty || a.cast != b.cast {
     return -1;
   }
   expr_left(a.operand, b.operand, left - 1)
@@ -886,7 +886,7 @@ function stmt_assign_left(a: ast.StmtAssign, b: ast.StmtAssign, left: i32): i32 
       return left;
     }
   }
-  if a.line != b.line || a.col != b.col || a.target_line != b.target_line || a.target_col != b.target_col || a.target != b.target || a.op != b.op {
+  if a.line != b.line || a.col != b.col || a.target_line != b.target_line || a.target_col != b.target_col || a.op != b.op || a.target != b.target {
     return -1;
   }
   expr_left(a.value, b.value, left - 1)

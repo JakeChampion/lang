@@ -116,16 +116,16 @@ function hit(key: string): ast.Expr {
 }
 
 function hit_stmt(key: string): ast.Stmt {
-  ast.StmtExpr(ast.StmtExpr { value: hit(key), line: 0, op: "" })
+  ast.StmtExpr(ast.StmtExpr { value: hit(key), line: 0, op: ast.NoOp })
 }
 
 function and(a: ast.Expr, b: ast.Expr): ast.Expr {
-  ast.binary("&&", a, b, 0, 0, "")
+  ast.binary(ast.AndOp, a, b, 0, 0, "")
 }
 
 function report_stmt(): ast.Stmt {
   let none: ast.Expr[] = [];
-  ast.StmtExpr(ast.StmtExpr { value: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: none, line: 0, col: 0, type_args: [], ty: "" }), line: 0, op: "" })
+  ast.StmtExpr(ast.StmtExpr { value: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { name: "__fern_cov_report", line: 0, col: 0, ty: "", builtin: false, slot: 0 }), args: none, line: 0, col: 0, type_args: [], ty: "" }), line: 0, op: ast.NoOp })
 }
 
 function cover_stmts(stmts: ast.Stmt[], c: Ctx, exprs: bool): ast.Stmt[] {
@@ -300,12 +300,12 @@ function cover_expr(e: ast.Expr, c: Ctx): ast.Expr {
 function cover_node(e: ast.Expr, c: Ctx): ast.Expr {
   match e {
     ast.ExprBinary(b) => {
-      if b.op != "&&" && b.op != "||" || b.line <= 0 {
+      if b.op != ast.AndOp && b.op != ast.OrOp || b.line <= 0 {
         return e;
       }
       let ev = hit(branch_key(c, b.line, b.col, "E"));
       let tk = hit(branch_key(c, b.line, b.col, "T"));
-      if b.op == "&&" {
+      if b.op == ast.AndOp {
         return ast.binary(b.op, and(ev, b.left), and(tk, b.right), b.line, b.col, b.ty);
       }
       return ast.binary(b.op, and(and(ev, b.left), tk), b.right, b.line, b.col, b.ty);

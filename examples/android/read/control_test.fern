@@ -585,6 +585,7 @@ function test_access(): test.TestOutcome {
   r = click(r, "The storm");
   let storm = where(r.app);
   let problem = shown([1u8, 2u8], "");
+  draw.release(problem.frame);
   done(r, [
     test.assert_starts_with(first, "The keeper|"),
     test.assert_contains(first, "|Page before*|The Lighthouse Clock, page 1 of 3*|Next page*|"),
@@ -989,7 +990,9 @@ function test_pdf_slow(): test.TestOutcome {
   let app = again.app;
   control.closed(app);
   draw.release(again.frame);
-  let parallel = control.wait(made_in(fixture.slow(1), "", false, 0).app) < 0 && asked > 0;
+  let quick = made_in(fixture.slow(1), "", false, 0);
+  draw.release(quick.frame);
+  let parallel = control.wait(quick.app) < 0 && asked > 0;
   done(r, [
     test.assert_eq(early, if parallel { "0:0/2 30 true" } else { "0:0/2 -1 false" }),
     test.assert_eq(late, if parallel { "632x948 0,0 1 true" } else { "632x948 0,0 0 true" }),

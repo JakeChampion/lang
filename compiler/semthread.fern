@@ -87,7 +87,7 @@ function decidable(g: ssa.SFunc): bool {
         up = up.with(ins.result, ins.args[0]);
       } else if k == ssasem.variant_is() && ins.args.len() == 1 {
         tested = tested.append(ins.args[0]);
-      } else if k == ssa.BINARY && ssasem.comparison(ins.op) && ins.args.len() == 2 {
+      } else if k == ssa.BINARY && ast.is_comparison(ins.op) && ins.args.len() == 2 {
         compared = compared.append(ins.args[0]).append(ins.args[1]);
       }
     }
@@ -371,7 +371,7 @@ function test_of(f: ssasem.Func, defs: ssa.SInst[], cond: i32): Test {
     hops += 1;
   }
   let none = Test { ok: false, root: -1, path: "", variant: "", asks: AsksVariant, op: ast.NoOp, k: 0, ty: f.values[0], yes: false };
-  if d.kind_tag == ssa.BINARY && ssasem.comparison(d.op) && d.args.len() == 2 {
+  if d.kind_tag == ssa.BINARY && ast.is_comparison(d.op) && d.args.len() == 2 {
     return compare_test(f, defs, d, yes, none);
   }
   if d.kind_tag != ssasem.variant_is() || d.args.len() != 1 || d.args[0] < 0 {
@@ -774,7 +774,7 @@ function untested(g: ssa.SFunc): ssa.SBlock[] {
   for b in g.blocks {
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
-      let test = ins.kind_tag == ssasem.variant_is() || ins.kind_tag == ssa.BINARY && ssasem.comparison(ins.op);
+      let test = ins.kind_tag == ssasem.variant_is() || ins.kind_tag == ssa.BINARY && ast.is_comparison(ins.op);
       if !test || ins.result < 0 || uses[ins.result] > 0 {
         insts = insts.append(ins);
       }

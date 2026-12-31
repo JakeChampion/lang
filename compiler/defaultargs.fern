@@ -446,7 +446,7 @@ function default_nonconst_reason(e: ast.Expr): (string, bool) {
       return ("reads \"" + id.name + "\"", true);
     },
     ast.ExprUnary(u) => {
-      if ast.is_cast_op(u.op) {
+      if u.op == ast.CastOp {
         return ("is a cast", true);
       }
       return default_nonconst_reason(u.operand);

@@ -1046,7 +1046,7 @@ pub function map_fbinop(op: ast.Operator): string {
     ast.GeOp => "fge",
     ast.EqOp => "feq",
     ast.NeOp => "fne",
-    ast.RemOp | ast.BitAndOp | ast.BitOrOp | ast.BitXorOp | ast.ShlOp | ast.ShrOp | ast.NoOp | ast.AndOp | ast.OrOp | ast.SatAddOp | ast.SatSubOp | ast.SatMulOp | ast.SatShlOp | ast.CheckedAddOp | ast.CheckedSubOp | ast.CheckedMulOp | ast.CheckedDivOp | ast.CheckedRemOp | ast.CheckedShlOp | ast.CheckedShrOp => "",
+    ast.RemOp | ast.BitAndOp | ast.BitOrOp | ast.BitXorOp | ast.ShlOp | ast.ShrOp | ast.NoOp | ast.AndOp | ast.OrOp | ast.SatAddOp | ast.SatSubOp | ast.SatMulOp | ast.SatShlOp | ast.CheckedAddOp | ast.CheckedSubOp | ast.CheckedMulOp | ast.CheckedDivOp | ast.CheckedRemOp | ast.CheckedShlOp | ast.CheckedShrOp | ast.PipeOp | ast.NamedArgOp => "",
   }
 }
 

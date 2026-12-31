@@ -7,15 +7,15 @@ import "./typeinfo";
 import "./util";
 import "std/string";
 
-function ts_op_method(op: string): string {
+function ts_op_method(op: ast.Operator): string {
   let named = ast.operator_method(op);
   if named != "" {
     return named;
   }
-  if op == "==" || op == "!=" {
+  if op == ast.EqOp || op == ast.NeOp {
     return "eq";
   }
-  if op == "<" || op == "<=" || op == ">" || op == ">=" {
+  if ast.is_ordering(op) {
     return "cmp";
   }
   ""
@@ -39,10 +39,6 @@ function ts_operator_shaped(fd: ast.FuncDecl): bool {
     return fd.params.len() == 0;
   }
   fd.params.len() == 1
-}
-
-function ts_op_overloads(op: string): bool {
-  ast.operator_method(op) != ""
 }
 
 function ts_qualified_root(tag: string, method: string): string {
@@ -146,7 +142,7 @@ function ts_name_of(e: ast.Expr, own acc: string[]): string[] {
       if m.len() == 0 {
         return acc;
       }
-      if ts_op_overloads(b.op) {
+      if ast.operator_method(b.op) != "" {
         let bt = ast.receiver_tag(b.left);
         if bt.len() > 0 {
           return acc.append(ts_qualified_root(bt, ts_op_root(m)));
@@ -155,10 +151,10 @@ function ts_name_of(e: ast.Expr, own acc: string[]): string[] {
       return acc.append(ts_op_root(m));
     },
     ast.ExprUnary(u) => {
-      if u.op == "try_" {
+      if u.op == ast.TryOp {
         return acc.append("from");
       }
-      if u.op != "-" {
+      if u.op != ast.NegOp {
         return acc;
       }
       let ut = ast.receiver_tag(u.operand);

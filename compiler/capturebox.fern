@@ -158,7 +158,7 @@ function box_rewrite_stmt(st: ast.Stmt, boxed: string[], btypes: string[], bsite
       if util.index_of_str(boxed, a.target) >= 0 && util.index_of_str(bound, a.target) < 0 {
         let recv: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: cell_name(a.target), line: a.target_line, col: a.target_col, ty: "", builtin: false, slot: 0 });
         let scall: ast.Expr = ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { obj: recv, field: "set", line: a.line, col: a.col, ty: "", const_read: false, display: false }), args: [box_rewrite_expr(a.value, boxed, btypes, bsites, bound)], line: a.line, col: a.col, type_args: [], ty: "" });
-        return ast.StmtExpr(ast.StmtExpr { value: scall, line: a.line, op: "" });
+        return ast.StmtExpr(ast.StmtExpr { value: scall, line: a.line, op: ast.NoOp });
       }
       return ast.StmtAssign(ast.StmtAssign { ...a, value: box_rewrite_expr(a.value, boxed, btypes, bsites, bound) });
     },

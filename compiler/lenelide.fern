@@ -115,14 +115,14 @@ function elb_try_while(w: ast.StmtWhile, stmts: ast.Stmt[], p: i32, m: LenLoopMa
 function elb_loop_match(cond: ast.Expr): LenLoopMatch {
   match cond {
     ast.ExprBinary(b) => {
-      if b.op == "&&" {
+      if b.op == ast.AndOp {
         let l = elb_loop_match(b.left);
         if l.ok {
           return l;
         }
         return elb_loop_match(b.right);
       }
-      if b.op == "<" {
+      if b.op == ast.LtOp {
         match b.left {
           ast.ExprIdent(li) => {
             let lp = elb_len_path(b.right);
@@ -320,7 +320,7 @@ function elb_idx_monotonic_stmts(stmts: ast.Stmt[], idx: string): bool {
 function elb_is_monotonic_incr(v: ast.Expr, idx: string): bool {
   match v {
     ast.ExprBinary(b) => {
-      if b.op == "+" {
+      if b.op == ast.AddOp {
         match b.left {
           ast.ExprIdent(li) => {
             if li.name == idx {
@@ -386,7 +386,7 @@ struct CondMark { e: ast.Expr, past: bool }
 function elb_mark_cond(c: ast.Expr, m: LenLoopMatch, arr: string): CondMark {
   match c {
     ast.ExprBinary(b) => {
-      if b.op == "&&" {
+      if b.op == ast.AndOp {
         let l = elb_mark_cond(b.left, m, arr);
         if l.past {
           return CondMark { e: ast.binary(b.op, l.e, elb_mark_expr(b.right, m.idx, arr), b.line, b.col, b.ty), past: true };

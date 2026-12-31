@@ -36,6 +36,13 @@ func TestAndroidReadPaint(t *testing.T) {
 	runAppSuite(t, readApp, "paint_test.fern")
 }
 
+// world_test.fern checks a page of a book in English, in Arabic, in
+// Hebrew, in Hindi, and in Japanese with vertical lines. It compares a
+// picture of each page, as text, with the correct one.
+func TestAndroidReadWorld(t *testing.T) {
+	runAppSuite(t, readApp, "world_test.fern")
+}
+
 // pdfbook_test.fern checks the reader of a PDF file: the picture of each
 // page for the size of the column, the turns of a page that is longer
 // than the column, a page that is wider than the column, a page with a

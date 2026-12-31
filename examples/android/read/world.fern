@@ -1,0 +1,64 @@
+// Four short books for the tests: in Arabic, in Hebrew, in Hindi, and in
+// Japanese with vertical lines. Each one is one chapter, as the bytes of
+// an EPUB 3 file. scripts/gen-read-world-fonts.py reads this file for the
+// characters that the fonts of the tests must have.
+import "std/result";
+import "std/zip";
+
+const ARABIC: string = "<h1>حارسة المنارة</h1>"
+  + "<p>عاشت إيناس على الصخرة اثنتي عشرة سنة، وكانت تضيء المصباح كل مساء.</p>"
+  + "<p>قالت للبحّار: «ساعتك من صنع Fern، وهي متأخرة ١٥ دقيقة.» فضحك الرجل وقال إن البحر لا يعرف الساعة.</p>"
+  + "<p><b>وفي الصباح</b> جاءت السفينة، وكُتِبَ في السجل: وصلوا بسلام.</p>";
+
+const HEBREW: string = "<h1>שומרת המגדלור</h1>"
+  + "<p>אינס גרה על הסלע שתים עשרה שנים, ובכל ערב הדליקה את המנורה.</p>"
+  + "<p>היא אמרה למלח: „השעון שלך הוא Fern 15, והוא מאחר.” האיש צחק ואמר שהים לא מכיר שעון.</p>"
+  + "<p>שָׁלוֹם לַיָּם וְשָׁלוֹם לַסֵּפֶר.</p>"
+  + "<ul><li>להדליק את המנורה</li><li>לכתוב בספר</li></ul>";
+
+const HINDI: string = "<h1>प्रकाशस्तंभ की रक्षक</h1>"
+  + "<p>इनेस बारह वर्ष तक चट्टान पर रही और हर शाम दीपक जलाती थी।</p>"
+  + "<p>उसने नाविक से कहा, “तुम्हारी घड़ी १५ मिनट पीछे है।” वह हँसा और बोला कि समुद्र घड़ी को नहीं जानता।</p>"
+  + "<p>सुबह जहाज़ आया, और पुस्तक में लिखा गया: सब कुशल से पहुँचे।</p>";
+
+const JAPANESE: string = "<h1>灯台の時計</h1>"
+  + "<p><ruby>灯台守<rp>（</rp><rt>とうだいもり</rt><rp>）</rp></ruby>のイネスは、<span class=\"t\">12</span>年のあいだ、岩の上で暮らした。毎晩、階段を上って、時計のねじを巻いた。</p>"
+  + "<p>「今夜は<em>かならず嵐</em>になる。」と彼女は言った。波が岩に当たって、白く砕けた。</p>"
+  + "<p>朝になると、Fern 号が静かに港へ着いた。</p>";
+
+const SHEET: string = "body { font-family: serif; font-size: 16px; line-height: 1.7; margin: 0 }\n"
+  + "h1 { font-size: 1.4em; font-weight: normal; margin: 0 0 0.8em 0 }\n"
+  + "b { font-weight: normal; color: #c00000 }\n"
+  + "p { margin: 0; text-indent: 1em; text-align: justify }\n"
+  + "ul { margin: 0.5em 0 }\n";
+
+const UPRIGHT: string = "html { -epub-writing-mode: vertical-rl; writing-mode: vertical-rl }\n"
+  + ".t { -epub-text-combine: horizontal; text-combine-upright: all }\n"
+  + "em { font-style: normal; -epub-text-emphasis-style: sesame; text-emphasis-style: sesame }\n";
+
+// The languages of the books.
+pub const LANGUAGES: string[] = ["ar", "he", "hi", "ja"];
+
+function file(name: string, text: string): zip.File {
+  zip.File { name: name, data: text.bytes() }
+}
+
+// The document of the book in the language `language`.
+pub function document(language: string): string {
+  let body = if language == "ar" { ARABIC } else if language == "he" { HEBREW } else if language == "hi" { HINDI } else { JAPANESE };
+  let way = if language == "ar" || language == "he" { " dir=\"rtl\"" } else { "" };
+  let sheet = SHEET + (if language == "ja" { UPRIGHT } else { "" });
+  f"<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"{language}\"{way}><head><title>Fern</title><style>{sheet}</style></head><body>{body}</body></html>"
+}
+
+// The bytes of that book.
+pub function file_of(language: string): u8[] {
+  let way = if language == "hi" { "ltr" } else { "rtl" };
+  let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata/><manifest>"
+    + f"<item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine page-progression-direction=\"{way}\"><itemref idref=\"a\"/></spine></package>";
+  let container = "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>";
+  zip.write([
+    file("mimetype", "application/epub+zip"), file("META-INF/container.xml", container), file("book.opf", package),
+    file("a.xhtml", document(language)),
+  ]).unwrap_or([])
+}
