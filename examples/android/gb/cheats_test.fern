@@ -19,6 +19,7 @@ function machine(kind: i32): console.Console {
     console.ADVANCE => testrom.advance("EAFFFFFE"),
     console.NES => testrom.nes(0, 0, 1, "ADF0FF 8510 4C00E0", "40"),
     console.SEGA => testrom.sega(7, 2, "3AE07F 3210C0 18F8", "ED4D", "ED45"),
+    console.DRIVE => testrom.drive(0x10000, 0x4A, "33F9 0000 1234 00FF 0010 60F4", "4E73", "4E73"),
     _ => testrom.snes(false, 0, 0, 1, "80FE", "40"),
   };
   let Ok(m) = console.load(rom, 48000) else {
@@ -81,6 +82,18 @@ function test_sega(): test.TestOutcome {
     ("2AF-E08-E22", 0xC010, 1),
     ("7FE0:2A:01", 0xC010, 42),
     ("01C08063", 0xC080, -1),
+  ])
+}
+
+// An address with one or two bytes, and Game Genie. The program copies the
+// word at 1234 to FF0010.
+function test_drive(): test.TestOutcome {
+  checked(console.DRIVE, [
+    ("FF0020:5A", 0xFF0020, 90),
+    ("FF0020:015A", 0xFF0021, 90),
+    ("001234:5A01", 0xFF0010, 90),
+    ("AEKA-BYVY", 0xFF0010, 90),
+    ("FF0020:5", 0xFF0020, -1),
   ])
 }
 
@@ -185,6 +198,7 @@ function main(): i32 {
   r = r.it("the codes of the first console", test_classic);
   r = r.it("the codes of the NES console", test_nes);
   r = r.it("the codes of the Sega consoles", test_sega);
+  r = r.it("the codes of the Mega Drive console", test_drive);
   r = r.it("the codes of the SNES console", test_snes);
   r = r.it("CodeBreaker", test_breaker);
   r = r.it("GameShark", test_shark);

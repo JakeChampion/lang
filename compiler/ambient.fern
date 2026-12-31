@@ -65,7 +65,8 @@ function chain_of(mod: ast.Module, parent: i32[], at: i32): string[] {
 }
 
 // The functions each function reaches. Every handler's search shares it.
-struct Reach { known: bool[], edges: i32[][], refs: treeshake.RefIndex }
+// `mod` has the annotation of each function that `typed` marks.
+struct Reach { known: bool[], edges: i32[][], refs: treeshake.RefIndex, mod: ast.Module, typed: bool[] }
 
 struct Found { out: Violation[], reach: Reach }
 
@@ -76,7 +77,30 @@ function no_reach(mod: ast.Module): Reach {
     known = known.append(false);
     edges = edges.append([]);
   }
-  Reach { known: known, edges: edges, refs: treeshake.ref_index(mod.funcs) }
+  Reach { known: known, edges: edges, refs: treeshake.ref_index(mod.funcs), mod: mod, typed: known }
+}
+
+// The reach with the annotation of each function of `queue` from `from` on.
+function with_typed(own r: Reach, queue: i32[], from: i32, annotate: (bool[]) => ast.Module): Reach {
+  let which: bool[] = [];
+  while which.len() < r.typed.len() {
+    which = which.append(false);
+  }
+  let typed = r.typed;
+  for q in from..queue.len() {
+    if !typed[queue[q]] {
+      which = which.with(queue[q], true);
+      typed = typed.with(queue[q], true);
+    }
+  }
+  let got = annotate(which);
+  let funcs = r.mod.funcs;
+  for k in 0..which.len() {
+    if which[k] {
+      funcs = funcs.with(k, got.funcs[k]);
+    }
+  }
+  Reach { ...r, mod: ast.Module { ...r.mod, funcs: funcs }, typed: typed }
 }
 
 function callees(mod: ast.Module, refs: treeshake.RefIndex, cur: i32): i32[] {
@@ -90,22 +114,22 @@ function callees(mod: ast.Module, refs: treeshake.RefIndex, cur: i32): i32[] {
   out
 }
 
-function with_edges(mod: ast.Module, cur: i32, own r: Reach): Reach {
+function with_edges(cur: i32, own r: Reach): Reach {
   if r.known[cur] {
     return r;
   }
   let out: i32[] = [];
-  for fi in callees(mod, r.refs, cur) {
-    if !is_bag_method(mod.funcs[fi]) {
+  for fi in callees(r.mod, r.refs, cur) {
+    if !is_bag_method(r.mod.funcs[fi]) {
       out = out.append(fi);
     }
   }
   Reach { ...r, known: r.known.with(cur, true), edges: r.edges.with(cur, out) }
 }
 
-function handler_violations(mod: ast.Module, hi: i32, bag: string, wanted: util.NameIndex, own out: Violation[], own reach: Reach): Found {
+function handler_violations(hi: i32, bag: string, wanted: util.NameIndex, own out: Violation[], own reach: Reach, annotate: (bool[]) => ast.Module): Found {
   let parent: i32[] = [];
-  for pi in 0..mod.funcs.len() {
+  for pi in 0..reach.typed.len() {
     parent = parent.append(-2);
   }
   parent = parent.with(hi, -1);
@@ -114,7 +138,11 @@ function handler_violations(mod: ast.Module, hi: i32, bag: string, wanted: util.
   let qi = 0;
   while qi < queue.len() {
     let cur = queue[qi];
+    if !reach.typed[cur] {
+      reach = with_typed(reach, queue, qi, annotate);
+    }
     qi += 1;
+    let mod = reach.mod;
     let fd = mod.funcs[cur];
     let calls = gated_calls(fd, wanted);
     for ci in 0..calls.len() {
@@ -133,7 +161,7 @@ function handler_violations(mod: ast.Module, hi: i32, bag: string, wanted: util.
         });
       }
     }
-    reach = with_edges(mod, cur, reach);
+    reach = with_edges(cur, reach);
     for fi in reach.edges[cur] {
       if parent[fi] == -2 {
         parent = parent.with(fi, cur);
@@ -231,7 +259,9 @@ function by_capability(vs: Violation[]): Violation[] {
   out
 }
 
-pub function enforce(mod: ast.Module): Violation[] {
+// `annotate` gives the module with the annotation of each function that its
+// argument marks. The search asks only for the functions that it reads.
+pub function enforce(mod: ast.Module, annotate: (bool[]) => ast.Module): Violation[] {
   let gates = platforms.gated_builtins();
   let names: string[] = [];
   for gi in 0..gates.len() {
@@ -243,7 +273,7 @@ pub function enforce(mod: ast.Module): Violation[] {
   for hi in 0..mod.funcs.len() {
     let bag = bag_param(mod.funcs[hi]);
     if bag.len() > 0 && mod.funcs[hi].body.len() > 0 {
-      let found = handler_violations(mod, hi, bag, wanted, [], reach);
+      let found = handler_violations(hi, bag, wanted, [], reach, annotate);
       reach = found.reach;
       let mine = by_capability(found.out);
       for vi in 0..mine.len() {

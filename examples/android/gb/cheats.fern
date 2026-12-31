@@ -198,12 +198,46 @@ function sega_code(code: string): Result[Step[], string] {
   if code.contains(":") { pair(code, 4, 0, 0xC000) } else { genie(code, 0xC000) }
 }
 
+// The Mega Drive console: 8 letters of Game Genie, or an address with 6 digits
+// and a value. The console puts the high byte of a value first.
+function drive_code(code: string): Result[Step[], string] {
+  if code.contains(":") {
+    let parts = code.split(":");
+    let a = digits_of(parts[0], HEX);
+    let v = digits_of(parts[1], HEX);
+    if parts.len() > 2 || a.len() != 6 || v.len() != 2 && v.len() != 4 {
+      return Err(NOT_CODE);
+    }
+    return Ok(drive_bytes(number(a, 0, 6), number(v, 0, v.len()), v.len()));
+  }
+  let d = digits_of(code.replace("-", ""), "ABCDEFGHJKLMNPRSTVWXYZ0123456789");
+  if d.len() != 8 {
+    return Err(NOT_CODE);
+  }
+  let first = d[0] << 11 | d[1] << 6 | d[2] << 1 | d[3] >> 4;
+  let last = (d[3] & 15) << 20 | d[4] << 15 | d[5] << 10 | d[6] << 5 | d[7];
+  let a = last & 0xFF0000 | (first & 255) << 8 | last & 255;
+  let high = last >> 8 & 255;
+  Ok(drive_bytes(a, (high >> 3 | high << 5 & 255) << 8 | first >> 8, 4))
+}
+
+// The bytes of a value of `digits` digits, for the program or for the memory.
+function drive_bytes(a: i32, v: i32, digits: i32): Step[] {
+  let out: Step[] = [];
+  for k in 0..digits / 2 {
+    let part = v >> digits * 4 - 8 - k * 8 & 255;
+    out = out.append(if a < 0x800000 { rom(a + k, part, -1) } else { step(What.Write, a + k, part, 1) });
+  }
+  out
+}
+
 // The steps of one code of a console with codes of one line.
 function one_line(kind: i32, code: string): Result[Step[], string] {
   match kind {
     console.CLASSIC => classic(code),
     console.NES => letters(code),
     console.SEGA => sega_code(code),
+    console.DRIVE => drive_code(code),
     _ => super_code(code),
   }
 }

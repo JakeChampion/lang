@@ -1,0 +1,255 @@
+// The machine of Fern GB for the Mega Drive console: two processors, a
+// display and two sound chips. It does no I/O, so the host tests it.
+import "std/hash/crc32";
+import "../block";
+import "../sega/cpu" as sound_cpu;
+import "../sega/psg";
+import "../sega/state" as pair;
+import "./bus";
+import "./cart";
+import "./cpu";
+import "./fm";
+import "./state";
+import "./vdp";
+
+// A machine with a cartridge in it.
+pub struct Machine { g: block.Block }
+
+// The file `rom` is a ROM of this console.
+pub function fits(rom: [u8]): bool {
+  cart.fits(rom)
+}
+
+// The ROM with its bytes in the order of the cartridge.
+pub function joined(rom: u8[]): u8[] {
+  cart.joined(rom)
+}
+
+// The title of the ROM `rom`, or why the machine cannot run it.
+pub function title(rom: [u8]): Result[string, string] {
+  let h = cart.header(rom)?;
+  Ok(cart.title(rom))
+}
+
+// A machine that starts the ROM `rom` and makes `rate` frames of sound a
+// second, or why it cannot run the ROM.
+pub function load(rom: [u8], rate: i32): Result[Machine, string] {
+  let h = cart.header(rom)?;
+  let g = block.make(state.ROM + cart.rom_bytes(rom), state.SIZE);
+  block.set(g, pair.KIND, pair.DRIVE);
+  cart.insert(g, h, rom);
+  for page in 0..64 {
+    block.set(g, pair.PAGES + page, if page < 16 { state.Z_RAM + (page & 7) * 0x400 } else { -1 });
+  }
+  vdp.start(g);
+  psg.start(g, rate);
+  fm.start(g, rate);
+  sound_cpu.reset(g);
+  bus.restart(g);
+  block.set(g, state.OFF, 1);
+  cpu.reset(g);
+  Ok(Machine { g: g })
+}
+
+// Gives the memory of the machine back. No call can use `m` after.
+pub function release(m: Machine): () {
+  block.release(m.g, state.SIZE);
+}
+
+// The picture on a television has always the same size, and a narrower or a
+// lower picture is in its middle.
+pub function width(m: Machine): i32 {
+  state.LCD_W
+}
+
+pub function height(m: Machine): i32 {
+  if block.get(m.g, state.SLOW) != 0 { state.LCD_H } else { 224 }
+}
+
+// The buttons of the bits `keys` are down on the first pad, those of `two` on
+// the second pad, and no other button. From the bit 0, they are up, down,
+// left, right, B, C, A, start, Z, Y, X and mode.
+pub function press(m: Machine, keys: i32, two: i32): () {
+  block.set(m.g, state.KEYS, keys);
+  block.set(m.g, state.KEYS2, two);
+}
+
+// The next line starts. A line has 3420 steps of the clock of the console.
+function line(g: block.Block): () {
+  bus.catch_up(g);
+  let part = block.get(g, state.PART) + 4;
+  let cycles = 488 + part / 7;
+  block.set(g, state.PART, part % 7);
+  block.set(g, state.LINE_AT, block.get(g, state.LINE_AT) + cycles);
+  block.set(g, state.LINE_Z, block.get(g, state.LINE_Z) + 228);
+  // The interrupt of the sound processor stays for one line.
+  block.set(g, pair.IRQ, if vdp.next(g) { 1 } else { 0 });
+}
+
+// The parts of a line after which the sound processor has its turn.
+const TURNS: i32 = 4;
+
+// The machine runs for `seconds` seconds, to the end of an instruction.
+pub function run(m: Machine, seconds: f64): () {
+  let g = m.g;
+  let from = block.get(g, state.CYCLES);
+  let cycles = (seconds * (state.CLOCK as f64)) as i32;
+  while block.get(g, state.CYCLES) - from < cycles {
+    while block.get(g, state.CYCLES) - block.get(g, state.LINE_AT) >= 488 {
+      line(g);
+    }
+    let gone = block.get(g, state.CYCLES) - block.get(g, state.LINE_AT);
+    let until = block.get(g, state.LINE_AT) + (gone * TURNS / 488 + 1) * (488 / TURNS);
+    block.set(g, state.UNTIL, until);
+    while block.get(g, state.CYCLES) - until < 0 {
+      cpu.step(g);
+    }
+    vdp.late(g);
+    bus.catch_up(g);
+  }
+  psg.sync(g);
+  fm.sync(g);
+}
+
+// The byte at `a` of the memory of the console or of the cartridge.
+pub function peek(m: Machine, a: i32): i32 {
+  let at = place(m, a);
+  if at < 0 { 0 } else { block.byte(m.g, at) }
+}
+
+pub function poke(m: Machine, a: i32, v: i32): () {
+  let at = place(m, a);
+  if at >= 0 {
+    block.set_byte(m.g, at, v);
+  }
+}
+
+// The offset of the address `a`, or -1 for one that is not memory.
+function place(m: Machine, a: i32): i32 {
+  let page = block.get(m.g, state.PAGES + (a >> 16 & 255));
+  if page < 0 { -1 } else { page + (a & 0xFFFF) }
+}
+
+// The address `a` is in the program.
+pub function in_rom(m: Machine, a: i32): bool {
+  place(m, a) >= state.ROM
+}
+
+// The byte at `a` of the program becomes `v`. The result has its place and its
+// old byte.
+pub function patched(m: Machine, a: i32, v: i32): i32[] {
+  let at = place(m, a);
+  if at < state.ROM {
+    return [];
+  }
+  let old = block.byte(m.g, at);
+  block.set_byte(m.g, at, v);
+  [at, old]
+}
+
+pub function unpatched(m: Machine, at: i32, old: i32): () {
+  block.set_byte(m.g, at, old);
+}
+
+// The count of the pictures that the display made.
+pub function frames(m: Machine): i32 {
+  block.get(m.g, state.FRAMES)
+}
+
+// The colour of the pixel at `x` and `y` of the last whole picture: 5
+// bits each of red, green and blue from the bit 0. The bit 15 is 1.
+pub function pixel(m: Machine, x: i32, y: i32): i32 {
+  let w = block.get(m.g, state.SHOWN_W);
+  let h = block.get(m.g, state.SHOWN_H);
+  let px = x - (width(m) - w) / 2;
+  let py = y - (height(m) - h) / 2;
+  if px < 0 || px >= w || py < 0 || py >= h {
+    return 0x8000;
+  }
+  block.half(m.g, state.FRONT + (py * state.LCD_W + px) * 2)
+}
+
+// The output of the console lets no steady level through. `n` is the side.
+function centered(g: block.Block, n: i32, v: i32): i32 {
+  let level = block.get(g, state.LEVELS + n);
+  block.set(g, state.LEVELS + n, level + v - (level >> 10));
+  v - (level >> 10)
+}
+
+// The two sound chips have the same frames. The first one has 11/16 of its
+// level in the Master System.
+pub function sound(m: Machine): i32[] {
+  let one = block.drain(m.g, pair.SOUND, psg.WAITING);
+  let two = block.drain(m.g, state.SOUND, fm.WAITING);
+  let n = if one.len() < two.len() { one.len() } else { two.len() };
+  let out: i32[] = [];
+  for k in 0..n {
+    out = out.append(centered(m.g, k & 1, one[k] * 11 / 16 + two[k]));
+  }
+  out
+}
+
+// The program changed the memory of the cartridge after the last call of
+// `saved`.
+pub function unsaved(m: Machine): bool {
+  block.get(m.g, state.RAM_DIRTY) != 0
+}
+
+function save_bytes(m: Machine): i32 {
+  block.get(m.g, state.SAVE_TO) - block.get(m.g, state.SAVE_FROM) + 1
+}
+
+function save_at(m: Machine): i32 {
+  state.SAVE + (block.get(m.g, state.SAVE_FROM) & 0xFFFF)
+}
+
+// The memory of the cartridge, for a file.
+pub function saved(m: Machine): u8[] {
+  block.set(m.g, state.RAM_DIRTY, 0);
+  block.take(m.g, save_at(m), save_bytes(m))
+}
+
+// Puts the bytes of a file in the memory of the cartridge. The result is
+// false for a file that is not such a memory.
+pub function restore(m: Machine, bytes: [u8]): bool {
+  if bytes.len() != save_bytes(m) {
+    return false;
+  }
+  block.put(m.g, save_at(m), bytes);
+  true
+}
+
+// The file of the app has the memory of the cartridge as it is now.
+pub function kept(m: Machine): () {
+  block.set(m.g, state.RAM_DIRTY, 0);
+}
+
+// The checksum of the memory that a program works with.
+pub function sum(m: Machine): u32 {
+  crc32.of(block.take(m.g, state.RAM, 0x10000))
+}
+
+const FORM_NOW: i32 = 0x4D440001;
+
+// The whole state of the machine, without the ROM.
+pub function snapshot(m: Machine): u8[] {
+  block.set(m.g, state.FORM, FORM_NOW);
+  block.take(m.g, 0, state.ROM)
+}
+
+// The machine goes back to the state `bytes` of `snapshot`. The result is
+// false for bytes that are not a state of a ROM of this size.
+pub function resume(m: Machine, bytes: [u8]): bool {
+  if bytes.len() != state.ROM || block.word_of(bytes, state.FORM) != FORM_NOW {
+    return false;
+  }
+  if block.word_of(bytes, state.SIZE) != block.get(m.g, state.SIZE) {
+    return false;
+  }
+  let rate = block.get(m.g, psg.RATE);
+  block.put(m.g, 0, bytes);
+  block.set(m.g, psg.RATE, rate);
+  block.set(m.g, fm.RATE, rate);
+  block.set(m.g, state.RAM_DIRTY, 1);
+  true
+}

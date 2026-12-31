@@ -53792,8 +53792,21 @@ struct Focus { funcs: bool[] }
 // The module with the function `k` annotated when `which[k]` is true. Each
 // other function stays as it is.
 pub function annotate_functions(raw: ast.Module, which: bool[]): ast.Module {
+  annotating(raw).functions(which)
+}
+
+// A module with its environment, for a caller that annotates the functions
+// of the module in more than one step.
+pub struct Annotating { mod: ast.Module, env: ModuleEnv }
+
+pub function annotating(raw: ast.Module): Annotating {
   let mod = typeargs.retag_type_arg_indexes(raw);
-  annotate_module_in(mod, module_env(mod), Focus { funcs: which })
+  Annotating { mod: mod, env: module_env(mod) }
+}
+
+// As annotate_functions.
+pub function (a: Annotating) functions(which: bool[]): ast.Module {
+  annotate_module_in(a.mod, a.env, Focus { funcs: which })
 }
 
 function whole_focus(mod: ast.Module): Focus {
@@ -54797,7 +54810,7 @@ function pretype_at_expr(x: ast.Expr, s: Scope): (ast.Expr, Scope, bool) {
   match x {
     ast.ExprCall(c) => {
       if !ast.is_value_block(c) {
-        if any_value_block(c.args) || c.args.any(open_result_lambda) {
+        if any_value_block(c.args) || c.args.any(holds_open_lambda) {
           return (pretype_call_args(c, s), s, true);
         }
         return (x, s, false);
@@ -54840,11 +54853,89 @@ function pretype_at_expr(x: ast.Expr, s: Scope): (ast.Expr, Scope, bool) {
   }
 }
 
+// holds_open_lambda is true for a lambda with no written result type, and for
+// an array literal, a tuple literal, a map literal or a call that has one as
+// a part.
+function holds_open_lambda(e: ast.Expr): bool {
+  if let ast.ExprArray(a) = e {
+    return a.elements.any(holds_open_lambda);
+  }
+  if let ast.ExprTuple(tp) = e {
+    return tp.elements.any(holds_open_lambda);
+  }
+  if let ast.ExprCall(c) = e {
+    return !ast.is_value_block(c) && (c.args.any(holds_open_lambda) || earlier_entry_holds(c));
+  }
+  open_result_lambda(e)
+}
+
+function earlier_entry_holds(c: ast.ExprCall): bool {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return literal_insert(c) && holds_open_lambda(fa.obj);
+  }
+  false
+}
+
+// map_lambdas_at is the map literal e, with lambda_at on the key and the value
+// of each entry at the types of the Map wm.
+function map_lambdas_at(e: ast.Expr, wm: typeinfo.TypeMap, s: Scope): ast.Expr {
+  let ast.ExprCall(c) = e else {
+    return e;
+  };
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return e;
+  };
+  if !literal_insert(c) || c.args.len() != 2 {
+    return e;
+  }
+  let args = [lambda_at(c.args[0], wm.key, s), lambda_at(c.args[1], wm.value, s)];
+  ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: map_lambdas_at(fa.obj, wm, s) }), args: args })
+}
+
+// lambda_parts_at is the array literal, the tuple literal, the map literal or
+// the variant constructor e, with lambda_at on each part at the type that t
+// gives the part.
+function lambda_parts_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
+  if let ast.ExprArray(a) = e {
+    if let typeinfo.TypeArray(at) = t {
+      return ast.ExprArray(ast.ExprArray { ...a, elements: a.elements.map((el: ast.Expr): ast.Expr => lambda_at(el, at.elem, s)) });
+    }
+  }
+  if let ast.ExprTuple(tp) = e {
+    if let typeinfo.TypeTuple(tt) = t {
+      if tt.elements.len() == tp.elements.len() {
+        let parts: ast.Expr[] = [];
+        for i in 0..tp.elements.len() {
+          parts = parts.append(lambda_at(tp.elements[i], tt.elements[i], s));
+        }
+        return ast.ExprTuple(ast.ExprTuple { ...tp, elements: parts });
+      }
+    }
+  }
+  let ast.ExprCall(c) = e else {
+    return e;
+  };
+  if let typeinfo.TypeMap(wm) = t {
+    return map_lambdas_at(e, wm, s);
+  }
+  if union_type(t) && variant_ctor_call(c, s) && constructor_destination(c, t, s) {
+    let vname = ctor_variant_name(c);
+    let payloads: ast.Expr[] = [];
+    for k in 0..c.args.len() {
+      payloads = payloads.append(lambda_at(c.args[k], variant_pattern_payload_type(s, vname, t, k), s));
+    }
+    return ast.ExprCall(ast.ExprCall { ...c, args: payloads });
+  }
+  e
+}
+
 // lambda_at gives a lambda with no written result type the result of the
-// function type t of its place, when that result is complete.
+// function type t of its place, when that result is complete. The lambda can
+// be a part of an array literal, a tuple literal, a map literal or a variant
+// constructor.
 function lambda_at(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
   let ast.ExprLambda(lm) = e else {
-    return e;
+    return if holds_open_lambda(e) { lambda_parts_at(e, t, s) } else { e };
   };
   let typeinfo.TypeFunc(f) = t else {
     return e;
@@ -54873,10 +54964,16 @@ function stamped_lambda(lm: ast.ExprLambda, result: typeinfo.Type, own_result: b
 // lambda_argument is the argument i of c. A lambda with no written result type
 // gets the result of the parameter, when the receiver, the written type
 // arguments and the parameters of the lambda bind each type parameter in it.
+// A payload of a declared variant gets the result that the variant declares.
 function lambda_argument(c: ast.ExprCall, i: i32, s: Scope): ast.Expr {
   let e = c.args[i];
+  if variant_ctor_call(c, s) {
+    let whole = check_expr(ast.ExprCall(c), s);
+    let vname = ctor_variant_name(c);
+    return if builtin_payload_index(vname, whole) < 0 { lambda_at(e, variant_pattern_payload_type(s, vname, whole, i), s) } else { e };
+  }
   let ast.ExprLambda(lm) = e else {
-    return e;
+    return if holds_open_lambda(e) { lambda_parts_argument(c, i, s) } else { e };
   };
   if !open_result_lambda(e) {
     return e;
@@ -54905,6 +55002,17 @@ function lambda_argument(c: ast.ExprCall, i: i32, s: Scope): ast.Expr {
     }
   }
   lambda_at(e, dest_slot(call_param_types(c, s), i), s)
+}
+
+// lambda_parts_argument is the composite argument i of c, with lambda_at on
+// each part. A parameter of a generic function gives no type to a part.
+function lambda_parts_argument(c: ast.ExprCall, i: i32, s: Scope): ast.Expr {
+  if let Some(sig) = called_sig(c, s) {
+    if sig.all_type_params.len() > 0 {
+      return c.args[i];
+    }
+  }
+  lambda_at(c.args[i], dest_slot(call_param_types(c, s), i), s)
 }
 
 // called_sig is the signature of the declared function that c calls by name.
@@ -55007,7 +55115,7 @@ function pretype_match(m: ast.StmtMatch, s: Scope): ast.Stmt {
 function pretype_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
   match st {
     ast.StmtVar(v) => {
-      let init = pretype_expr(v.init, s);
+      let init = pretype_expr(if v.type_name.len() > 0 { lambda_at(v.init, var_declared_type(v, s), s) } else { v.init }, s);
       if v.type_name.len() > 0 {
         init = vb_retype_dest(init, s, v.type_name);
       }

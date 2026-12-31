@@ -1,0 +1,74 @@
+import "core/map";
+
+enum Pick { One(() => i64), Two { f: () => i64, n: i32 } }
+
+enum Hold[T] { H(() => T), N }
+
+function run(fs: (() => i64)[]): i64 {
+  let total: i64 = 0;
+  for f in fs {
+    total += f();
+  }
+  total
+}
+
+function first(p: (() => i64, i32)): i64 {
+  let (f, _) = p;
+  f()
+}
+
+function made(): (() => i64)[] {
+  [() => 7, () => 8]
+}
+
+function shown(p: Pick): i64 {
+  match p {
+    Pick.One(f) => f(),
+    Pick.Two { f, n } => f() + n as i64,
+  }
+}
+
+function main(): i32 {
+  let es: (() => i64)[] = [() => 41, () => 2];
+  print(es[0]() + es[1]());
+  let t: (() => i64, i32) = (() => 41, 1);
+  print(first(t));
+  let o: Option[() => i64] = Some(() => 41);
+  if let Some(f) = o {
+    print(f());
+  }
+  let r: Result[() => i64, string] = Ok(() => 5);
+  if let Ok(f) = r {
+    print(f());
+  }
+  print(shown(Pick.One(() => 9)));
+  print(shown(Pick.Two { f: () => 10, n: 1 }));
+  let h: Hold[i64] = Hold.H(() => 7);
+  match h {
+    Hold.H(f) => {
+      print(f());
+    },
+    Hold.N => {
+      print(0);
+    }
+  }
+  print(run([() => 5000000000, () => 2]));
+  print(first((() => 6000000000, 1)));
+  print(run(made()));
+  es = [() => 100];
+  print(es[0]());
+  let u: (() => u8)[] = [() => 200];
+  print(u[0]());
+  let fl: (() => f64, () => f32) = (() => 1, () => 2.5);
+  print(fl.0() + fl.1() as f64);
+  let m: Map[string, () => i64] = Map { "a": () => 11 };
+  if let Some(f) = m.get("a") {
+    print(f());
+  }
+  let deep: (((() => i64)[], i32), Option[() => i64]) = (([() => 13], 1), Some(() => 14));
+  print(deep.0.0[0]());
+  if let Some(f) = deep.1 {
+    print(f());
+  }
+  0
+}
