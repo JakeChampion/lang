@@ -6525,6 +6525,11 @@ struct P { x: i32 }
 impl D for P { function (self: Self) f(): () {} }
 impl D for P { function (self: Self) f(): () {} }
 function main(): i32 { return 0; }`, "duplicate impl"},
+		{`trait Conv[T] { function conv(v: T): Self; }
+struct P { x: i32 }
+impl Conv[i32] for P { function conv(v: i32): Self { return P { x: v }; } }
+impl Conv[i32] for P { function conv(v: i32): Self { return P { x: v }; } }
+function main(): i32 { return 0; }`, "duplicate impl"},
 		{`trait D { function (self: Self) f(): (); function (self: Self) f(): (); }
 function main(): i32 { return 0; }`, "trait method \"f\" redeclared"},
 	}

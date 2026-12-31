@@ -132,6 +132,21 @@ function main(): i32 {
 }
 ```
 
+One error type can have a `From` impl for each error that it holds. Each
+`?` then uses the impl that takes the error it meets:
+
+```fern
+enum LoadError { Read(ReadError), Parse(ParseError) }
+
+impl convert.From[ReadError] for LoadError {
+    function from(e: ReadError): Self { return Read(e); }
+}
+
+impl convert.From[ParseError] for LoadError {
+    function from(e: ParseError): Self { return Parse(e); }
+}
+```
+
 Without such an impl, the two error types must match. `Option` and
 `Result` do not convert into each other through `?`; use `ok_or` and
 `ok()` (below).

@@ -2227,10 +2227,13 @@ type FuncDecl struct {
 	PackageScoped bool
 	Receiver      *Param
 	// RecvClause records that an impl item writes its receiver as a clause.
-	RecvClause               bool
-	MethodRecv               string
-	MethodSimpleName         string
-	ImplTrait                string
+	RecvClause       bool
+	MethodRecv       string
+	MethodSimpleName string
+	ImplTrait        string
+	// ImplKey is the identity of the impl that declares the method, when the
+	// type implements that trait more than once. The checker sets it.
+	ImplKey                  string
 	TraitDefault             string
 	AssocType                string
 	AssocConst               bool

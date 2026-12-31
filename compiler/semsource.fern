@@ -2510,9 +2510,23 @@ function try_conversion(from: typeinfo.Type, to: typeinfo.Type, s: State): strin
   }
   let c = s.contracts.list[ssasem.find_contract(s.contracts, key)];
   if c.params.len() != 1 || !semtypes.equal(c.params[0], from) {
-    return "";
+    return other_impl_key(method_owner(to), "from", from, s);
   }
   return key;
+}
+
+// The key of the associated function `verb` of `owner` that takes one `arg`,
+// from an impl whose trait the type implements more than once. Each such impl
+// after the first has a qualified function name.
+function other_impl_key(owner: string, verb: string, arg: typeinfo.Type, s: State): string {
+  let head = owner + ".";
+  let tail = "." + verb;
+  for c in s.contracts.list {
+    if c.params.len() == 1 && c.name.len() > head.len() + tail.len() && c.name.starts_with(head) && c.name.ends_with(tail) && c.name.contains("$") && semtypes.equal(c.params[0], arg) {
+      return c.name;
+    }
+  }
+  return "";
 }
 
 function downcast(e: ast.Expr, u: ast.ExprUnary, s: State): Value {
@@ -4149,6 +4163,12 @@ function qualified_call(e: ast.Expr, head: string, name: string, c: ast.ExprCall
   let at = ssasem.find_contract(s.contracts, head + "." + name);
   if at < 0 {
     return refused(s, "call target has no semantic contract: " + head + "." + name);
+  }
+  if let Some(other) = s.scope.other_impl_sig_for_call(head, name, c) {
+    let other_at = ssasem.find_contract(s.contracts, head + "." + other.name);
+    if other_at >= 0 {
+      at = other_at;
+    }
   }
   let contract = s.contracts.list[at];
   let binding = qualified_binding(c, contract, head, name, s);

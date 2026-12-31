@@ -536,7 +536,10 @@ To guarantee a globally-unique impl for every `(Trait, Type)` pair:
 > current module **or** `Type` is declared in the current module.
 
 Plus: **at most one** `impl Trait for Type` across the whole program
-(duplicate impls are an error). This is the MoonBit/Rust law. It makes
+(duplicate impls are an error). The type arguments of the trait are part
+of the trait: `impl From[A] for E` and `impl From[B] for E` are two
+impls, and a second `impl From[A] for E` is a duplicate. This is the
+MoonBit/Rust law. It makes
 "which impl?" answerable without consulting the import graph, and it
 subsumes the `methodVisibleHere` stdlib carve-out — a coherent impl is
 unique regardless of who imports whom.
