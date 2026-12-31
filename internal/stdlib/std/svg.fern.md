@@ -1208,10 +1208,11 @@ enum Spread { Pad, Reflect, Repeat }
 
 // A gradient for the pixels of a paint. `back` moves a pixel to the space
 // of the numbers. `numbers` has x1, y1, x2 and y2 of a line, or the center
-// and the radius of the first circle and of the last circle. `ramp` has
-// four bytes for each of `STEPS` + 1 places: the red, the green, the blue
-// and the alpha.
-struct Shade { radial: bool, back: vector.Matrix, numbers: f64[], spread: Spread, ramp: u8[] }
+// and the radius of the first circle and of the last circle. `ramp` has a
+// pixel for each of `STEPS` + 1 places, and then a pixel with no paint. The
+// low byte of a pixel is the red, and the green, the blue and the alpha
+// come after it.
+struct Shade { radial: bool, back: vector.Matrix, numbers: f64[], spread: Spread, ramp: i32[] }
 
 // A colour of a gradient at the place `at` from 0 to 1.
 struct Stop { at: f64, color: css.Color }
@@ -1234,8 +1235,8 @@ function color_at(stops: [Stop], k: i32, t: f64): css.Color {
 }
 
 // The ramp of the colours `stops`, which has one stop or more.
-function ramp_of(stops: [Stop]): u8[] {
-  let out = __alloc_u8(4 * (STEPS + 1));
+function ramp_of(stops: [Stop]): i32[] {
+  let out = __alloc_i32(STEPS + 2);
   let k = 0;
   for i in 0..STEPS + 1 {
     let t = i as f64 / (STEPS as f64);
@@ -1243,7 +1244,7 @@ function ramp_of(stops: [Stop]): u8[] {
       k += 1;
     }
     let c = color_at(stops, k, t);
-    out = out.with(4 * i, c.r).with(4 * i + 1, c.g).with(4 * i + 2, c.b).with(4 * i + 3, c.a);
+    out = out.with(i, c.r as i32 | c.g as i32 << 8 | c.b as i32 << 16 | c.a as i32 << 24);
   }
   out
 }
@@ -1364,59 +1365,93 @@ function (s: Source) shade(chain: [i32], box: Box, to: vector.Matrix, look: Look
   Some(Shade { radial: radial, back: back, numbers: numbers, spread: s.spread(chain), ramp: ramp_of(stops) })
 }
 
-// The place of the point (u, v) between the two circles of the gradient:
-// 0 on the first circle and 1 on the last. The result is not a number for
-// a point that no circle has.
-function (s: Shade) around(u: f64, v: f64): f64 {
-  let c = s.numbers;
-  let (first, second) = raster.circles(c, u, v);
-  let grow = c[5] - c[2];
-  if c[2] + first * grow >= 0.0 {
-    return first;
-  }
-  if c[2] + second * grow >= 0.0 { second } else { 0.0 / 0.0 }
-}
-
-// The place of the point (u, v) on the line of the gradient.
-@inline
-function (s: Shade) along(u: f64, v: f64): f64 {
-  let c = s.numbers;
-  let (dx, dy) = (c[2] - c[0], c[3] - c[1]);
-  ((u - c[0]) * dx + (v - c[1]) * dy) / (dx * dx + dy * dy)
-}
-
-// The index in the ramp of the place `t`, or -1 for a place that is not a
-// number.
+// The index in the ramp of the place `t`. A place that is not a number has
+// the pixel with no paint.
 function (s: Shade) step(t: f64): i32 {
   if !(t > -1000000000.0 && t < 1000000000.0) {
-    return if t > 0.0 { STEPS } else if t < 0.0 { 0 } else { -1 };
+    return if t > 0.0 { STEPS } else if t < 0.0 { 0 } else { STEPS + 1 };
   }
   let at = match s.spread {
     Pad => t.max(0.0).min(1.0),
     Repeat => t - t.floor(),
     Reflect => {
       let two = t - 2.0 * (t / 2.0).floor();
-      if two > 1.0 { 2.0 - two } else { two }
+      two.min(2.0 - two)
     },
   };
   (at * (STEPS as f64) + 0.5) as i32
 }
 
+// `row` with the pixels of `s` for the 4 places `t` from the pixel `col`.
+@inline
+function (s: Shade) four(own row: u8[], col: i32, t: f32x4): u8[] {
+  let one = __f32x4_splat(1.0f32);
+  let two = __f32x4_splat(2.0f32);
+  let at = match s.spread {
+    Pad => __f32x4_min(__f32x4_max(t, __f32x4_splat(0.0f32)), one),
+    Repeat => t - __f32x4_floor(t),
+    Reflect => {
+      let x = t - two * __f32x4_floor(t * __f32x4_splat(0.5f32));
+      __f32x4_min(x, two - x)
+    },
+  };
+  let k = __f32x4_to_i32(at * __f32x4_splat(STEPS as f32) + __f32x4_splat(0.5f32));
+  let pixels = __i32x4_of(s.ramp[__i32x4_lane(k, 0)], s.ramp[__i32x4_lane(k, 1)], s.ramp[__i32x4_lane(k, 2)], s.ramp[__i32x4_lane(k, 3)]);
+  __i32x4_with(row, 4 * col, pixels)
+}
+
+// The rows of the pixels of a gradient have a count of pixels that is a
+// multiple of 4. (x, y) is the first pixel of a row.
+
+// `row` with the pixels of a gradient on a line. The place changes by one
+// amount from each pixel to the next.
+function (s: Shade) line_row(own row: u8[], x: i32, y: i32): u8[] {
+  let (c, m) = (s.numbers, s.back);
+  let (dx, dy) = (c[2] - c[0], c[3] - c[1]);
+  let size = dx * dx + dy * dy;
+  let (u, v) = m.apply(x as f64 + 0.5, y as f64 + 0.5);
+  let start = ((u - c[0]) * dx + (v - c[1]) * dy) / size;
+  let step = (m.a * dx + m.b * dy) / size;
+  let pad = match s.spread {
+    Pad => true,
+    Repeat | Reflect => false,
+  };
+  let more = __f32x4_of(0.0f32, step as f32, (2.0 * step) as f32, (3.0 * step) as f32);
+  for i in 0..row.len() / 16 {
+    let t = start + step * ((4 * i) as f64);
+    // A place near 0 keeps its precision in an f32.
+    let near = if pad { t } else { t - 2.0 * (t / 2.0).floor() };
+    row = s.four(row, 4 * i, __f32x4_splat(near as f32) + more);
+  }
+  row
+}
+
+// `row` with the pixels of a gradient between two circles.
+function (s: Shade) circle_row(own row: u8[], x: i32, y: i32): u8[] {
+  let (m, r) = (s.back, raster.rings(s.numbers));
+  let (u, v) = m.apply(x as f64 + 0.5, y as f64 + 0.5);
+  if r.nested() {
+    for i in 0..row.len() / 16 {
+      let at = (4 * i) as f64;
+      row = s.four(row, 4 * i, r.four(u + m.a * at, v + m.b * at, m.a, m.b));
+    }
+    return row;
+  }
+  for col in 0..row.len() / 4 {
+    let (first, second) = r.at(u + m.a * (col as f64), v + m.b * (col as f64));
+    let t = if r.radius(first) >= 0.0 { first } else if r.radius(second) >= 0.0 { second } else { 0.0 / 0.0 };
+    let p = s.ramp[s.step(t)];
+    row = row.with(4 * col, p as u8).with(4 * col + 1, (p >> 8) as u8).with(4 * col + 2, (p >> 16) as u8).with(4 * col + 3, (p >> 24) as u8);
+  }
+  row
+}
+
 // `out` with the gradient `s` over the pixels of the mask `m`.
 function shaded(own out: u8[], w: i32, m: vector.Mask, clip: raster.Clip, s: Shade, alpha: i32): u8[] {
+  let colours = __alloc_u8((4 * m.width + 15) / 16 * 16);
   for row in 0..m.height {
-    for col in 0..m.width {
-      let cover = m.coverage[row * m.width + col] as i32;
-      if cover == 0 {
-        continue;
-      }
-      let (u, v) = s.back.apply((m.left + col) as f64 + 0.5, (m.top + row) as f64 + 0.5);
-      let k = 4 * s.step(if s.radial { s.around(u, v) } else { s.along(u, v) });
-      if k >= 0 {
-        let c = raster.Color { r: s.ramp[k] as i32, g: s.ramp[k + 1] as i32, b: s.ramp[k + 2] as i32, none: false };
-        out = raster.sampled(out, w, m.left + col, m.top + row, c, s.ramp[k + 3] as i32, cover, clip, alpha);
-      }
-    }
+    colours = if s.radial { s.circle_row(colours, m.left, m.top + row) } else { s.line_row(colours, m.left, m.top + row) };
+    out = raster.row_painted(out, w, m, row, colours, clip, alpha);
   }
   out
 }

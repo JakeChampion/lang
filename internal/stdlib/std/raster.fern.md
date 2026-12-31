@@ -208,11 +208,13 @@ function painted_ends(own out: u8[], to: i32, cov: [u8], from: i32, x: i32, n: i
 }
 
 // `painted_part` with no clip, 4 pixels at a time. 16 pixels with no
-// coverage are one step. Only the last 3 pixels of `out`, and a mask with
+// coverage are one step. 16 pixels with all their coverage are one step for
+// a colour with the alpha 255. Only the last 3 pixels of `out`, and a mask with
 // less than 16 pixels, use `painted_pixels`.
 function painted_fours(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Clip, c: Color, alpha: i32): u8[] {
   let part = __u16x8_of(c.r, c.g, c.b, 255, c.r, c.g, c.b, 255);
   let weight = __u16x8_splat(alpha);
+  let solid = __u16x8_narrow(part, part);
   let n = p.cols - p.col;
   for row in p.row..p.rows {
     let to = 4 * ((p.top + row) * w + p.left + p.col);
@@ -222,6 +224,13 @@ function painted_fours(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Cli
       let cover = __u8x16_load_view(m.coverage, from + x);
       let found = __u8x16_bitmask(__u8x16_ne(cover, __u8x16_splat(0u8)));
       if found == 0 && x + 16 <= n {
+        x += 16;
+        continue;
+      }
+      if found == 65535 && alpha == 255 && x + 16 <= n && sixteen_full(m.coverage, from + x) {
+        let i = to + 4 * x;
+        out = __u8x16_with(__u8x16_with(out, i, solid), i + 16, solid);
+        out = __u8x16_with(__u8x16_with(out, i + 32, solid), i + 48, solid);
         x += 16;
         continue;
       }
@@ -258,6 +267,55 @@ pub function painted_part(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: 
 pub function painted(own out: u8[], w: i32, m: vector.Mask, clip: Clip, c: Color, alpha: i32): u8[] {
   let p = Part { left: m.left, top: m.top, row: 0, rows: m.height, col: 0, cols: m.width };
   painted_part(out, w, m, p, clip, c, alpha)
+}
+
+// The 4 pixels of `out` whose bytes start at `i`, with the 4 pixels
+// `colours` over them. The fourth byte of a pixel of `colours` is its
+// alpha. The first 4 lanes of `cover` have the coverage of the pixels.
+@inline
+function over_colours(own out: u8[], i: i32, colours: u8x16, cover: u8x16, weight: u16x8): u8[] {
+  let full = __u8x16_of(0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8);
+  let part = __u8x16_or(colours, full);
+  let a = __u8x16_swizzle(colours, __u8x16_of(3u8, 3u8, 3u8, 3u8, 7u8, 7u8, 7u8, 7u8, 11u8, 11u8, 11u8, 11u8, 15u8, 15u8, 15u8, 15u8));
+  let c = __u8x16_swizzle(cover, __u8x16_of(0u8, 0u8, 0u8, 0u8, 1u8, 1u8, 1u8, 1u8, 2u8, 2u8, 2u8, 2u8, 3u8, 3u8, 3u8, 3u8));
+  let half = __u16x8_splat(127);
+  let d = __u8x16_load_view(out, i);
+  let lo = mixed_lanes(__u8x16_widen_lo(d), __u8x16_widen_lo(a), __u8x16_widen_lo(part), by_255(__u8x16_widen_lo(c) * weight + half));
+  let hi = mixed_lanes(__u8x16_widen_hi(d), __u8x16_widen_hi(a), __u8x16_widen_hi(part), by_255(__u8x16_widen_hi(c) * weight + half));
+  __u8x16_with(out, i, __u16x8_narrow(lo, hi))
+}
+
+// `out` with the pixels `colours` over the pixels of the row `row` of the
+// mask `m`, which is in the rectangle of `clip`. `colours` has 4 bytes for
+// each column of the mask: the red, the green, the blue and the alpha. The
+// picture has `w` pixels in a row, and `alpha` is from 0 to 255.
+pub function row_painted(own out: u8[], w: i32, m: vector.Mask, row: i32, colours: [u8], clip: Clip, alpha: i32): u8[] {
+  let y = m.top + row;
+  let to = 4 * (y * w + m.left);
+  let from = row * m.width;
+  let weight = __u16x8_splat(alpha);
+  let col = 0;
+  while clip.all && col + 4 <= m.width && from + col + 16 <= m.coverage.len() {
+    let cover = __u8x16_load_view(m.coverage, from + col);
+    if (__u8x16_bitmask(__u8x16_ne(cover, __u8x16_splat(0u8))) & 15) != 0 {
+      let four = __u8x16_load_view(colours, 4 * col);
+      let full = __u8x16_splat(255u8);
+      if alpha == 255 && (__u8x16_bitmask(__u8x16_eq(cover, full)) & 15) == 15 && (__u8x16_bitmask(__u8x16_eq(four, full)) & 34952) == 34952 {
+        out = __u8x16_with(out, to + 4 * col, four);
+      } else {
+        out = over_colours(out, to + 4 * col, four, cover, weight);
+      }
+    }
+    col += 4;
+  }
+  for x in col..m.width {
+    let cover = m.coverage[from + x] as i32;
+    if cover != 0 {
+      let c = Color { r: colours[4 * x] as i32, g: colours[4 * x + 1] as i32, b: colours[4 * x + 2] as i32, none: false };
+      out = sampled(out, w, m.left + x, y, c, colours[4 * x + 3] as i32, cover, clip, alpha);
+    }
+  }
+  out
 }
 
 // The clip `c` with only the pixels that are also in the rectangle `box`.
@@ -308,24 +366,68 @@ pub function narrowed(c: Clip, m: vector.Mask): Clip {
   Clip { all: false, mask: vector.Mask { left: m.left, top: m.top, width: m.width, height: m.height, coverage: coverage } }
 }
 
-// The places on the way from one circle to an other whose circles have
-// the point (u, v) on them, with the greater place first. `c` has the
-// center and the radius of the circle at the place 0, and of the circle at
-// the place 1. A place that does not exist is not a number.
-pub function circles(c: [f64], u: f64, v: f64): (f64, f64) {
-  let (dx, dy, dr) = (c[3] - c[0], c[4] - c[1], c[5] - c[2]);
-  let (px, py) = (u - c[0], v - c[1]);
-  // The point is on the circle of `t` when a * t * t - 2 * b * t + k is 0.
-  let a = dx * dx + dy * dy - dr * dr;
-  let b = px * dx + py * dy + c[2] * dr;
-  let k = px * px + py * py - c[2] * c[2];
-  let none = 0.0 / 0.0;
-  if a == 0.0 {
+// The circles on the way from one circle to an other. The circle at the
+// place 0 has the center (x, y) and the radius `start`. `dx`, `dy` and
+// `grow` are the changes to the circle at the place 1. `part` is 1 divided
+// by `size`, the square of the distance of the centers without the square
+// of `grow`.
+pub struct Rings { x: f64, y: f64, start: f64, dx: f64, dy: f64, grow: f64, size: f64, part: f64 }
+
+// The circles between two circles. `c` has the center and the radius of
+// the circle at the place 0, and of the circle at the place 1.
+pub function rings(c: [f64]): Rings {
+  let (dx, dy, grow) = (c[3] - c[0], c[4] - c[1], c[5] - c[2]);
+  let size = dx * dx + dy * dy - grow * grow;
+  Rings { x: c[0], y: c[1], start: c[2], dx: dx, dy: dy, grow: grow, size: size, part: 1.0 / size }
+}
+
+// The radius of the circle at the place `t`.
+@inline
+pub function (r: Rings) radius(t: f64): f64 {
+  r.start + t * r.grow
+}
+
+// True when the first circle is in the last circle. Each point is then on
+// one circle only.
+pub function (r: Rings) nested(): bool {
+  r.size < 0.0 && r.grow > 0.0
+}
+
+// The places whose circles have the 2 points (u, v) on them, for circles
+// that are nested.
+@inline
+function (r: Rings) pair(u: f64x2, v: f64x2): f64x2 {
+  let px = u - __f64x2_splat(r.x);
+  let py = v - __f64x2_splat(r.y);
+  let b = px * __f64x2_splat(r.dx) + py * __f64x2_splat(r.dy) + __f64x2_splat(r.start * r.grow);
+  let k = px * px + py * py - __f64x2_splat(r.start * r.start);
+  (b - __f64x2_sqrt(b * b - __f64x2_splat(r.size) * k)) * __f64x2_splat(r.part)
+}
+
+// The places of 4 points in a row, for circles that are nested. The first
+// point is (u, v), and (du, dv) is the way from each point to the next.
+@inline
+pub function (r: Rings) four(u: f64, v: f64, du: f64, dv: f64): f32x4 {
+  let us = __f64x2_of(u, u + du);
+  let vs = __f64x2_of(v, v + dv);
+  __f32x4_pack(r.pair(us, vs), r.pair(us + __f64x2_splat(2.0 * du), vs + __f64x2_splat(2.0 * dv)))
+}
+
+// The places whose circles have the point (u, v) on them, with the greater
+// place first. A place that does not exist is not a number.
+@inline
+pub function (r: Rings) at(u: f64, v: f64): (f64, f64) {
+  let (px, py) = (u - r.x, v - r.y);
+  // The point is on the circle of `t` when size * t * t - 2 * b * t + k is 0.
+  let b = px * r.dx + py * r.dy + r.start * r.grow;
+  let k = px * px + py * py - r.start * r.start;
+  if r.size == 0.0 {
+    let none = 0.0 / 0.0;
     return (if b == 0.0 { none } else { k / (2.0 * b) }, none);
   }
-  let root = (b * b - a * k).sqrt();
-  let (first, second) = ((b + root) / a, (b - root) / a);
-  if first > second { (first, second) } else { (second, first) }
+  let root = (b * b - r.size * k).sqrt();
+  let (first, second) = ((b + root) * r.part, (b - root) * r.part);
+  if r.size > 0.0 { (first, second) } else { (second, first) }
 }
 ```
 
