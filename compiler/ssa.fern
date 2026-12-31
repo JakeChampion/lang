@@ -2906,7 +2906,7 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
   for _ in 0..3 {
     let left: i32[] = [];
     for v in order {
-      let free = usable & ~busy_in(busy, ranges, v);
+      let free = free_in(usable, busy, ranges, v);
       if (free & saved) != 0 && wants.best > weight[v] {
         free &= ~kept_for_loops(wants, reg_of, ranges, busy, saved, weight[v], v);
       }
@@ -2939,7 +2939,7 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
         break;
       }
       let m = web[next];
-      let free = usable & ~busy_in(busy, ranges, m);
+      let free = free_in(usable, busy, ranges, m);
       if (free & saved) != 0 && wants.best > weight[m] {
         free &= ~kept_for_loops(wants, reg_of, ranges, busy, saved, weight[m], m);
       }
@@ -3160,7 +3160,7 @@ function take_registers(f: SFunc, own reg_of: i32[], own busy: i32[], values: i3
       }
     }
     for u in cmp.sort_by_in_place(out, (a: i32, b: i32): i32 => weight[b] - weight[a]) {
-      let free = usable & ~busy_in(busy, ranges, u);
+      let free = free_in(usable, busy, ranges, u);
       let s = if free != 0 { gap_register(free, moves, reg_of, ranges, rules, u) } else { -1 };
       if s >= 0 {
         reg_of = reg_of.with(u, s);
@@ -3179,9 +3179,18 @@ function ranges_meet(r: LiveRanges, a: i32, b: i32): bool {
   if r.start[a + 1] - r.start[a] > r.start[b + 1] - r.start[b] {
     return ranges_meet(r, b, a);
   }
+  let end = r.start[b + 1];
+  let k = r.start[b];
+  // The shorter list is a, so both lists have a range when a has one.
+  if r.start[a] == r.start[a + 1] || r.hi[end - 1] < r.lo[r.start[a]] || r.hi[r.start[a + 1] - 1] < r.lo[k] {
+    return false;
+  }
   for i in r.start[a]..r.start[a + 1] {
-    let k = range_from(r, b, r.lo[i]);
-    if k < r.start[b + 1] && r.lo[k] <= r.hi[i] {
+    k = range_from(r, k, end, r.lo[i]);
+    if k == end {
+      return false;
+    }
+    if r.lo[k] <= r.hi[i] {
       return true;
     }
   }
@@ -3197,10 +3206,8 @@ function any_meets(r: LiveRanges, values: i32[], v: i32): bool {
   false
 }
 
-// The first range of v that ends at or after position p.
-function range_from(r: LiveRanges, v: i32, p: i32): i32 {
-  let lo = r.start[v];
-  let hi = r.start[v + 1];
+// The first of the ranges lo..hi of a value that ends at or after position p.
+function range_from(r: LiveRanges, lo: i32, hi: i32, p: i32): i32 {
   while lo < hi {
     let mid: i32 = (lo + hi) / 2;
     if r.hi[mid] < p {
@@ -3249,14 +3256,18 @@ function with_busy(own busy: i32[], ranges: LiveRanges, v: i32, bit: i32): i32[]
   busy
 }
 
-function busy_in(busy: i32[], ranges: LiveRanges, v: i32): i32 {
-  let mask = 0;
+// The registers of `usable` that are free at each position where v is live.
+function free_in(usable: i32, busy: i32[], ranges: LiveRanges, v: i32): i32 {
+  let free = usable;
   for i in ranges.start[v]..ranges.start[v + 1] {
-    for p in ranges.lo[i]..=ranges.hi[i] {
-      mask |= busy[p];
+    for p in ranges.lo[i]..ranges.hi[i] + 1 {
+      free &= ~busy[p];
+      if free == 0 {
+        return 0;
+      }
     }
   }
-  mask
+  free
 }
 
 // The moves between a phi and its operands that concern a value in memory:
@@ -4018,19 +4029,24 @@ pub function entry_homes(f: SFunc, a: Alloc, saved: i32[], fl: bool[]): EntryHom
   for b in f.blocks {
     starts = starts.append(starts[starts.len() - 1] + b.insts.len() + 1);
   }
+  let headers: i32[] = [];
+  for h in 0..latch.len() {
+    if latch[h] > h && entry_block(f, at, h) >= 0 {
+      headers = headers.append(h);
+    }
+  }
+  if headers.len() == 0 {
+    return none;
+  }
   let edges = back_edges(f);
   let spans = saved_spans(f, a, at, starts, saved);
   // Only a loop with a saved register free across it can take a copy.
   let loops: i32[] = [];
-  for h in 0..latch.len() {
-    if latch[h] > h {
-      let pre = entry_block(f, at, h);
-      if pre >= 0 {
-        let lo = starts[pre] + f.blocks[pre].insts.len();
-        if free_saved_reg(spans, lo, loop_extended_end(edges, lo, starts[latch[h] + 1] - 1), []) >= 0 {
-          loops = loops.append(h);
-        }
-      }
+  for h in headers {
+    let pre = entry_block(f, at, h);
+    let lo = starts[pre] + f.blocks[pre].insts.len();
+    if free_saved_reg(spans, lo, loop_extended_end(edges, lo, starts[latch[h] + 1] - 1), []) >= 0 {
+      loops = loops.append(h);
     }
   }
   if loops.len() == 0 {
@@ -5804,6 +5820,16 @@ function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32)
     }
     k += 1;
   }
+  // One sweep brings a change in block b to each block before it. Only an
+  // edge from a later block needs one more.
+  let entered_later = __alloc_bool(n);
+  for b in 0..n {
+    for i in sites.succ_at[b]..sites.succ_at[b + 1] {
+      if sites.succ[i] < b {
+        entered_later = entered_later.with(sites.succ[i], true);
+      }
+    }
+  }
   let live_in = uses;
   let all: i64 = 0i64 - 1i64;
   let changed = true;
@@ -5811,15 +5837,18 @@ function spill_live(sites: ReadSites, def_blk: i32[], values: i32[], nvals: i32)
     changed = false;
     let b = n - 1;
     while b >= 0 {
-      for w in 0..words {
-        let out = 0i64;
-        for i in sites.succ_at[b]..sites.succ_at[b + 1] {
+      let row = b * words;
+      let from = sites.succ_at[b];
+      let end = sites.succ_at[b + 1];
+      for w in 0..(if from < end { words } else { 0 }) {
+        let out = live_in[sites.succ[from] * words + w];
+        for i in from + 1..end {
           out |= live_in[sites.succ[i] * words + w];
         }
-        let next = uses[b * words + w] | out & (kills[b * words + w] ^ all);
-        if next != live_in[b * words + w] {
-          live_in = live_in.with(b * words + w, next);
-          changed = true;
+        let next = uses[row + w] | out & (kills[row + w] ^ all);
+        if next != live_in[row + w] {
+          live_in = live_in.with(row + w, next);
+          changed = changed || entered_later[b];
         }
       }
       b -= 1;
