@@ -203,7 +203,9 @@ function draw_spot(own v: canvas.Canvas, p: header.Picture, q: Patch, s: Spot, f
     alphas = alphas.append(if m.mode >= 4 && 3 + m.alpha < v.count { rows_of(px, rect(v, 3 + m.alpha, s.x, s.y, q)) } else { [] });
   }
   for c in 0..v.count.min(from.count) {
-    let k = (c - 2).max(0);
+    // A blend of the colors also blends their alpha.
+    let first = plain_mode(s.modes[0], p);
+    let k = if (first.mode == 4 || first.mode == 5) && c == 3 + first.alpha { 0 } else { (c - 2).max(0) };
     let m = plain_mode(s.modes[k], p);
     if m.mode == 0 {
       continue;

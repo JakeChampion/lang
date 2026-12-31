@@ -131,11 +131,29 @@ A lossless picture of one frame with 8 bits needs no floats.
 ```fern
 <<integer pictures>>=
 function is_plain(p: header.Picture, f: header.Frame): bool {
-  let integers = p.samples.exponent == 0 && p.samples.bits <= 16;
-  let one = f.modular && f.last && f.kind == 0 && !f.partial && f.x == 0 && f.y == 0 && f.w == p.w && f.h == p.h && f.blend.mode == 0;
   let simple = !p.xyb && !f.ycc && f.up == 1 && f.flags & ~header.NO_SMOOTHING == 0 && !f.filter.smooth && f.filter.edges == 0;
+  simple && is_alone(p, f) && are_integers(p.samples) && !p.colors.profile && is_srgb(p.colors) && plain_extras(p, f)
+}
+
+// True when the frame is all of the picture.
+function is_alone(p: header.Picture, f: header.Frame): bool {
+  f.modular && f.last && f.kind == 0 && !f.partial && f.x == 0 && f.y == 0 && f.w == p.w && f.h == p.h && f.blend.mode == 0
+}
+
+function are_integers(s: header.Samples): bool {
+  s.exponent == 0 && s.bits <= 16
+}
+
+// True when no spot color prints on the picture, and the alpha has integers
+// and all its samples.
+function plain_extras(p: header.Picture, f: header.Frame): bool {
+  for e in p.extras {
+    if e.kind == 2 {
+      return false;
+    }
+  }
   let a = p.alpha();
-  integers && one && simple && !p.colors.profile && is_srgb(p.colors) && (a < 0 || f.extra_up[a] == 1 && p.extras[a].samples.exponent == 0 && p.extras[a].samples.bits <= 16)
+  a < 0 || f.extra_up[a] == 1 && are_integers(p.extras[a].samples)
 }
 
 function is_srgb(c: header.Colors): bool {
@@ -256,20 +274,22 @@ function replaces_all(p: header.Picture, f: header.Frame): bool {
 }
 
 // The whole picture after the frame `v`. It is `None` when the frame below
-// does not have the size of the picture.
+// does not have the size of the picture. A blend of the colors also blends
+// their alpha.
 function mixed(v: canvas.Canvas, p: header.Picture, f: header.Frame, slots: [layer.Layer]): Option[canvas.Canvas] {
   let n = p.extras.len();
   let out = canvas.canvas(p.w, p.h, header.over(p.w, 8), header.over(p.h, 8), 3 + n);
   for c in 0..3 + n {
-    let b = if c < 3 { f.blend } else { f.extra_blends[c - 3] };
-    let below = slots[b.source];
+    let plane = if c < 3 { f.blend } else { f.extra_blends[c - 3] };
+    let b = if n > 0 && f.blend.mode == 2 && c == 3 + f.blend.alpha { f.blend } else { plane };
+    let below = slots[plane.source];
     if below.v.count > 0 && (below.raw || below.v.w != p.w || below.v.h != p.h) {
       return None;
     }
     let a = 3 + b.alpha;
     let kind = if n == 0 && b.mode == 2 { 0 } else if n == 0 && b.mode == 3 { 1 } else { b.mode };
     let way = layer.Way { kind: kind, clamp: b.clamp, alpha: a == c, premultiplied: b.alpha < n && p.extras[b.alpha].premultiplied };
-    out = mixed_plane(with_plane(out, c, below.v), c, way, a, p, f, v, below.v);
+    out = mixed_plane(with_plane(out, c, below.v), c, way, a, p, f, v, if b.alpha < n { slots[f.extra_blends[b.alpha].source].v } else { below.v });
   }
   Some(out)
 }
