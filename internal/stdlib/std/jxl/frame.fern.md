@@ -19,6 +19,7 @@ A frame has a global section, one section for each low group, and one section fo
 // The frames of JPEG XL.
 import "core/cmp";
 import "std/i32";
+import "std/jxl/blocks";
 import "std/jxl/entropy";
 import "std/jxl/header";
 import "std/jxl/modular";
@@ -277,27 +278,42 @@ pub function count_of(f: header.Frame, z: header.Sizes): i64 {
   2i64 + z.low_columns as i64 * z.low_rows as i64 + groups * f.passes as i64
 }
 
-// The planes of a frame of integers.
-pub function decode_modular(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections): Option[(modular.Image, f32[])] {
-  let z = f.sizes();
-  let (quant, q) = low_quant(entropy.open(all.start[0], all.start[0] + all.size[0]), data);
-  let t = entropy.bits(q, data, 1);
+// The part of a frame that all its sections use.
+struct Start { image: modular.Image, first: i32, quant: f32[], shared: modular.Shared, numbers: blocks.Global }
+
+const NO_NUMBERS: blocks.Global = blocks.Global { scale: 1, low: 1, contexts: blocks.Contexts { lows: [], strengths: [], map: [], count: 0, places: 0 }, tints: blocks.Tints { unit: 0.0f32, x: 0.0f32, b: 0.0f32, low_x: 0.0f32, low_b: 0.0f32 } };
+
+function read_start(own s: entropy.In, data: [u8], p: header.Picture, f: header.Frame, z: header.Sizes): (Start, entropy.In) {
+  let (quant, q) = low_quant(s, data);
+  let (numbers, n) = if f.modular { (NO_NUMBERS, q) } else { blocks.read_global(q, data, p.xyb) };
+  let none = Start { image: modular.image([], 8), first: 0, quant: quant, shared: modular.nothing_shared(), numbers: numbers };
+  let t = entropy.bits(n, data, 1);
   let has_tree = t.v == 1;
   let list = channels_of(p, f, z);
   let limit = (1024i64 + z.w as i64 * z.h as i64 * list.len() as i64 / 16i64).min(4194304i64) as i32;
   let (shared, r) = if has_tree { modular.read_shared(t, data, limit) } else { (modular.nothing_shared(), t) };
   if entropy.failed(r) {
-    return None;
+    return (none, entropy.spoiled(r));
   }
   let (m, cur) = modular.decode(modular.image(list, p.samples.bits), r, data, 0, z.side, shared);
+  let first = modular.small(m, z.side);
+  (Start { ...none, image: m, first: first, shared: shared }, cur)
+}
+
+// The planes of a frame of integers.
+pub function decode_modular(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections): Option[(modular.Image, f32[])] {
+  let z = f.sizes();
+  let (start, cur) = read_start(entropy.open(all.start[0], all.start[0] + all.size[0]), data, p, f, z);
   if entropy.failed(cur) {
     return None;
   }
-  let first = modular.small(m, z.side);
+  let shared = start.shared;
+  let first = start.first;
+  let m = start.image;
+  let quant = start.quant;
   let lows = z.low_columns * z.low_rows;
   for g in 0..lows {
-    let q = Square { x: g % z.low_columns * 8 * z.side, y: g / z.low_columns * 8 * z.side, side: 8 * z.side, low: 3, high: 1000 };
-    let (next, e) = read_group(m, part(cur, all, 1 + g), data, first, q, 1 + lows + g, shared);
+    let (next, e) = read_group(m, part(cur, all, 1 + g), data, first, low_square(z, g), 1 + lows + g, shared);
     m = next;
     cur = e;
     if entropy.failed(cur) {
@@ -306,11 +322,9 @@ pub function decode_modular(data: [u8], p: header.Picture, f: header.Frame, all:
   }
   let groups = z.columns * z.rows;
   for pass in 0..f.passes {
-    let (low, high) = bracket(f, pass);
     for g in 0..groups {
-      let q = Square { x: g % z.columns * z.side, y: g / z.columns * z.side, side: z.side, low: low, high: high };
       let k = pass * groups + g;
-      let (next, e) = read_group(m, part(cur, all, 2 + lows + k), data, first, q, 18 + 3 * lows + k, shared);
+      let (next, e) = read_group(m, part(cur, all, 2 + lows + k), data, first, square(f, z, g, pass), 18 + 3 * lows + k, shared);
       m = next;
       cur = e;
       if entropy.failed(cur) {
@@ -321,7 +335,103 @@ pub function decode_modular(data: [u8], p: header.Picture, f: header.Frame, all:
   Some((modular.undone(m), quant))
 }
 
-pub function decode(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections): Option[Layer] {
+function low_square(z: header.Sizes, g: i32): Square {
+  Square { x: g % z.low_columns * 8 * z.side, y: g / z.low_columns * 8 * z.side, side: 8 * z.side, low: 3, high: 1000 }
+}
+
+function square(f: header.Frame, z: header.Sizes, g: i32, pass: i32): Square {
+  let (low, high) = bracket(f, pass);
+  Square { x: g % z.columns * z.side, y: g / z.columns * z.side, side: z.side, low: low, high: high }
+}
+
+// The planes of a frame of blocks. `below` is the low image of a frame that
+// has it in an earlier frame.
+function decode_blocks(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, below: Layer): Option[Layer] {
+  let z = f.sizes();
+  let (start, cur) = read_start(entropy.open(all.start[0], all.start[0] + all.size[0]), data, p, f, z);
+  if entropy.failed(cur) {
+    return None;
+  }
+  let shared = start.shared;
+  let first = start.first;
+  let numbers = start.numbers;
+  let m = start.image;
+  let lows = z.low_columns * z.low_rows;
+  let q = blocks.squares(f, z);
+  let separate = f.flags & header.LOW_FRAME != 0;
+  if separate {
+    if below.w != z.across || below.h != z.down {
+      return None;
+    }
+    q = blocks.Squares { ...q, lows: [blocks.Plane { w: below.w, h: below.h, px: below.x }, blocks.Plane { w: below.w, h: below.h, px: below.y }, blocks.Plane { w: below.w, h: below.h, px: below.b }] };
+  }
+  for g in 0..lows {
+    cur = part(cur, all, 1 + g);
+    if !separate {
+      let (a, r) = blocks.read_lows(q, cur, data, f, z, numbers, start.quant, g, shared);
+      q = a;
+      cur = r;
+      if cur.bad {
+        return None;
+      }
+    }
+    let (next, e) = read_group(m, cur, data, first, low_square(z, g), 1 + lows + g, shared);
+    m = next;
+    if e.bad {
+      return None;
+    }
+    let (b, k) = blocks.read_kinds(q, e, data, f, z, numbers, g, shared);
+    q = b;
+    cur = k;
+    if entropy.failed(cur) {
+      return None;
+    }
+  }
+  if !separate && f.flags & header.NO_SMOOTHING == 0 {
+    q = blocks.smoothed(q, numbers, start.quant);
+  }
+  let (high, r) = blocks.read_high(part(cur, all, 1 + lows), data, f, z, numbers, q, shared);
+  cur = r;
+  if entropy.failed(cur) {
+    return None;
+  }
+  let w = blocks.work(f, z, q);
+  let groups = z.columns * z.rows;
+  for g in 0..groups {
+    for pass in 0..f.passes {
+      let k = pass * groups + g;
+      let (drawn, e) = blocks.read_group(w, part(cur, all, 2 + lows + k), data, p, f, z, numbers, q, high, g, pass);
+      w = drawn;
+      if e.bad {
+        return None;
+      }
+      let (next, t) = read_group(m, e, data, first, square(f, z, g, pass), 18 + 3 * lows + k, shared);
+      m = next;
+      cur = t;
+      if entropy.failed(cur) {
+        return None;
+      }
+    }
+  }
+  let extra = layer_of(modular.undone(m), p, f, z, start.quant);
+  Some(Layer { ...extra, x: cut(w.planes[0], 8 * q.lows[0].w, z), y: cut(w.planes[1], 8 * q.lows[1].w, z), b: cut(w.planes[2], 8 * q.lows[2].w, z) })
+}
+
+// The samples of the frame, without the ends of the last blocks.
+function cut(px: [f32], stride: i32, z: header.Sizes): f32[] {
+  let out = __alloc_f32(z.w * z.h);
+  for y in 0..z.h {
+    for x in 0..z.w {
+      out = out.with(y * z.w + x, px[y * stride + x]);
+    }
+  }
+  out
+}
+
+pub function decode(data: [u8], p: header.Picture, f: header.Frame, all: header.Sections, below: Layer): Option[Layer] {
+  if !f.modular {
+    return decode_blocks(data, p, f, all, below);
+  }
   let Some((m, quant)) = decode_modular(data, p, f, all) else { return None; };
   Some(layer_of(m, p, f, f.sizes(), quant))
 }

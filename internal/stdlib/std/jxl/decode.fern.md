@@ -511,7 +511,7 @@ function frames(data: [u8], from: i32, p: header.Picture, profile: [u8], max_pix
       let Some((m, _)) = frame.decode_modular(data, p, f, all) else { return Err(Damaged); };
       return Ok(turned(Image { width: p.w, height: p.h, pixels: plain_pixels(m, p) }, p.turn));
     }
-    let Some(l) = frame.decode(data, p, f, all) else { return Err(Damaged); };
+    let Some(l) = frame.decode(data, p, f, all, frame.no_layer()) else { return Err(Damaged); };
     if f.kept() && f.early {
       slots = slots.with(f.slot, l);
     }

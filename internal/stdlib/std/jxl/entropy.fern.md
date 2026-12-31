@@ -883,7 +883,7 @@ function moved_to_front(own map: i32[]): i32[] {
 }
 
 // The count of the clusters, or 0 when a cluster has no context.
-function cluster_count(map: [i32]): i32 {
+pub function cluster_count(map: [i32]): i32 {
   let seen = __alloc_i32(256);
   let most = 0;
   for k in map {
@@ -914,7 +914,8 @@ function coded_map(own s: In, data: [u8], n: i32): (i32[], In) {
   (if moved { moved_to_front(map) } else { map }, finished(cur))
 }
 
-function read_map(own s: In, data: [u8], n: i32): (i32[], In) {
+// Reads the cluster of each of `n` contexts.
+pub function read_map(own s: In, data: [u8], n: i32): (i32[], In) {
   let r = bits(s, data, 1);
   if r.v == 0 {
     return coded_map(r, data, n);
@@ -928,6 +929,17 @@ function read_map(own s: In, data: [u8], n: i32): (i32[], In) {
     map = map.with(i, cur.v);
   }
   (map, cur)
+}
+
+// The same codes with `n` more contexts, for damaged data that goes past the
+// last one.
+pub function wider(own c: Codes, n: i32): Codes {
+  let map = c.map;
+  c = Codes { ...c, map: [] };
+  for _ in 0..n {
+    map = map.append(0);
+  }
+  Codes { ...c, map: map }
 }
 
 struct Copies { on: bool, min: i32, len: i32, config: i32 }
