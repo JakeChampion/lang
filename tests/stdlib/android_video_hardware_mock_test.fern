@@ -498,7 +498,7 @@ function surfaces(): i32 {
   let Ok(encoder) = video.open_surface_encoder(config, "c2.android.avc.encoder", limits) else {
     return 401;
   };
-  if encoder.input_surface == 0 as usize {
+  if encoder.input_surface() == 0 as usize {
     return 402;
   }
   match encoder.input(0i64) {
@@ -556,7 +556,7 @@ function extract(): i32 {
   let Ok(reader) = extractor.open(77, 0i64, 100i64, 512) else {
     return 503;
   };
-  if reader.tracks != 1 {
+  if reader.tracks() != 1 {
     return 504;
   }
   let Ok(format) = reader.track_format(0) else {
@@ -579,7 +579,7 @@ function extract(): i32 {
   let Ok(Some(slot)) = decoder.input(1i64) else {
     return 510;
   };
-  match reader.read_into(video.InputBuffer { ...slot, capacity: 2 }) {
+  match reader.read_into(unsafe { video.input_buffer_from_raw(slot.index(), slot.data(), 2) }) {
     Err(frame.Buffer) => {},
     _ => {
       return 511;

@@ -50,7 +50,7 @@ function light(f: draw.Frame, x: i32, y: i32): i32 {
 function peak(f: draw.Frame, y: i32): i32 {
   let best = 0;
   let most = -1;
-  for x in 0..f.width {
+  for x in 0..f.width() {
     let l = light(f, x, y);
     if l > most {
       most = l;
@@ -63,8 +63,8 @@ function peak(f: draw.Frame, y: i32): i32 {
 // The pixels of `f` that are lighter than the background and its dither.
 function lit(f: draw.Frame): i32 {
   let n = 0;
-  for y in 0..f.height {
-    for x in 0..f.width {
+  for y in 0..f.height() {
+    for x in 0..f.width() {
       if light(f, x, y) > 150 {
         n += 1;
       }
@@ -109,7 +109,7 @@ pub function check(): i32 {
   let little = shown(side, f, cfg, small);
   saved(big, "1-home");
   saved(little, "1-preview");
-  if big.width == W && little.width == W / 2 && (peak(big, H / 4) - 112).abs() <= 3 && (peak(little, H / 8) - 56).abs() <= 3 && light(big, 112, H / 4) > 300 && light(big, 112, 3 * H / 4) < 60 {
+  if big.width() == W && little.width() == W / 2 && (peak(big, H / 4) - 112).abs() <= 3 && (peak(little, H / 8) - 56).abs() <= 3 && light(big, 112, H / 4) > 300 && light(big, 112, 3 * H / 4) < 60 {
     n += 1;
   }
 
@@ -145,7 +145,7 @@ pub function check(): i32 {
   let back = off.attach_offscreen(W / 2, H / 2);
   let again = shown(back, f, cfg, small);
   saved(again, "4-back");
-  if none && lit(stayed) > 50 && again.width == W / 2 && (peak(again, H / 8) - 56).abs() <= 3 && lit(again) > 20 {
+  if none && lit(stayed) > 50 && again.width() == W / 2 && (peak(again, H / 8) - 56).abs() <= 3 && lit(again) > 20 {
     n += 1000;
   }
   draw.release(stayed);

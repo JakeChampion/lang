@@ -3803,13 +3803,13 @@ function arranged[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event):
   let h = s.host;
   match e {
     android.WindowCreated(w) => {
-      return Shell { app: s.app, host: on_window(h, w.ptr), said: s.said, jobs: s.jobs };
+      return Shell { app: s.app, host: on_window(h, w.raw()), said: s.said, jobs: s.jobs };
     },
     android.WindowResized(w) => {
-      return Shell { app: s.app, host: on_window(h, w.ptr), said: s.said, jobs: s.jobs };
+      return Shell { app: s.app, host: on_window(h, w.raw()), said: s.said, jobs: s.jobs };
     },
     android.WindowRedraw(w) => {
-      return Shell { app: s.app, host: on_window(h, w.ptr), said: s.said, jobs: s.jobs };
+      return Shell { app: s.app, host: on_window(h, w.raw()), said: s.said, jobs: s.jobs };
     },
     android.WindowDestroyed(_) => {
       return Shell { app: s.app, host: Host { ...h, paint: h.dev.detach(h.paint), window: 0 as usize }, said: s.said, jobs: s.jobs };

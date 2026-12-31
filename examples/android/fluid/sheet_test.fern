@@ -103,7 +103,7 @@ function test_the_picture_shows_each_row_and_its_value(): test.TestOutcome {
   let first = sheet.frame(fs, mt, l, d, -1);
   let second = sheet.frame(fs, mt, l, off, 2);
   // A row that is on has its value and its edge in the accent colour.
-  let got = (first.width == l.w).to_string() + " " + (first.height == l.h).to_string() + " | " + (inked(first, l, 0, overlay.accent()) == 0).to_string() + " " + (inked(first, l, 1, overlay.accent()) > 200).to_string() + " " + (inked(first, l, 2, overlay.accent()) > 200).to_string() + " | " + (inked(second, l, 1, overlay.accent()) == 0).to_string() + " " + (inked(first, l, 1, overlay.ink()) > 200).to_string() + " " + (inked(second, l, 1, overlay.ink()) > 200).to_string();
+  let got = (first.width() == l.w).to_string() + " " + (first.height() == l.h).to_string() + " | " + (inked(first, l, 0, overlay.accent()) == 0).to_string() + " " + (inked(first, l, 1, overlay.accent()) > 200).to_string() + " " + (inked(first, l, 2, overlay.accent()) > 200).to_string() + " | " + (inked(second, l, 1, overlay.accent()) == 0).to_string() + " " + (inked(first, l, 1, overlay.ink()) > 200).to_string() + " " + (inked(second, l, 1, overlay.ink()) > 200).to_string();
   if let Some(out) = env("FLUID_PNG") {
     let whole = draw.offscreen(mt.width, mt.height);
     whole.fill(0, 0, mt.width, mt.height, sheet.back());

@@ -355,7 +355,7 @@ const ZOOM_LIMIT: f64 = 8.0;
 
 // The largest zoom of the app with the camera `c`.
 function zoom_limit(c: camera.Camera): f64 {
-  c.lens.zoom.min(ZOOM_LIMIT)
+  c.lens().zoom.min(ZOOM_LIMIT)
 }
 
 // The fingers on the picture.
@@ -922,7 +922,7 @@ function camera_picture(m: Model, s: ui.Screen): ui.El[Msg] {
 }
 
 function can_focus(m: Model): bool {
-  m.cam.map((c: camera.Camera): bool => c.lens.focus).unwrap_or(false)
+  m.cam.map((c: camera.Camera): bool => c.lens().focus).unwrap_or(false)
 }
 
 function can_zoom(m: Model): bool {
@@ -936,7 +936,7 @@ function controls(m: Model): ui.El[Msg][] {
     return [];
   };
   let kids: ui.El[Msg][] = [];
-  if c.lens.torch {
+  if c.lens().torch {
     kids = kids.append(ui.text("Torch")).append(ui.toggle(m.torch, "Torch", Torch));
   }
   if zoom_limit(c) > 1.0 {

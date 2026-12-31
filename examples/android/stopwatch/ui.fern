@@ -138,7 +138,7 @@ pub function about_max_scroll(w: i32, h: i32, text: string): i32 {
 
 // Draws the view `v` on the whole frame.
 function paint(f: draw.Frame, v: View): () {
-  f.fill(0, 0, f.width, f.height, look.bg());
+  f.fill(0, 0, f.width(), f.height(), look.bg());
   if v.page == screen.SETTINGS {
     settings(f, v);
   } else if v.page == screen.ABOUT {
@@ -204,7 +204,7 @@ pub function nodes(v: View, w: i32, h: i32): scene.Node[] {
 
 // Draws the view `v` on the frame.
 pub function render(f: draw.Frame, v: View): () {
-  let c = scene.render(f, text.from_faces([], []), text.new_cache(), nodes(v, f.width, f.height));
+  let c = scene.render(f, text.from_faces([], []), text.new_cache(), nodes(v, f.width(), f.height()));
 }
 
 // The radius of a dot of text with `pitch`, for the thin font or the normal
@@ -217,8 +217,8 @@ function dot_r(pitch: i32, thin: bool): i32 {
 }
 
 function main_screen(f: draw.Frame, v: View): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   if stopwatch.on(v.values, "clock_enabled") {
     let r = screen.clock_box(w, h, v.values, v.clock, v.dx, v.dy);
     let p = screen.clock_pitch(w, h, v.values);
@@ -258,7 +258,7 @@ function dial(f: draw.Frame, r: screen.Rect, v: View): () {
     f.disc(cx + ((rad - dot) as f64 * a.sin()) as i32, cy - ((rad - dot) as f64 * a.cos()) as i32, dot, color);
   }
   let text = stopwatch.stopwatch_text(v.elapsed, seconds);
-  let p = screen.size_pitch(f.width, f.height, stopwatch.value(v.values, "stopwatch_size"));
+  let p = screen.size_pitch(f.width(), f.height(), stopwatch.value(v.values, "stopwatch_size"));
   let fit = rad * 13 / 10 / (text.len() * (matrix.COLS + 1) - 1);
   if fit < p {
     p = fit;
@@ -280,8 +280,8 @@ function dial(f: draw.Frame, r: screen.Rect, v: View): () {
 
 // The title of a list screen and its BACK button, moved up by `scroll`.
 function list_header(f: draw.Frame, title: string, scroll: i32): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let t = screen.title_box(w, h, title);
   let tp = screen.title_pitch(w, h);
   matrix.text(f, t.x, t.y - scroll + (t.h - matrix.height(tp)) / 2, title, tp, look.ink());
@@ -290,12 +290,12 @@ function list_header(f: draw.Frame, title: string, scroll: i32): () {
 }
 
 function visible(f: draw.Frame, r: screen.Rect): bool {
-  r.y + r.h > 0 && r.y < f.height
+  r.y + r.h > 0 && r.y < f.height()
 }
 
 function settings(f: draw.Frame, v: View): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   list_header(f, "SETTINGS", v.scroll);
   let all = stopwatch.settings();
   let lines = summaries(w, h);
@@ -322,8 +322,8 @@ function settings(f: draw.Frame, v: View): () {
 // One card of the settings screen: the title, the value or the switch, the
 // summary and the slider.
 function setting(f: draw.Frame, v: View, k: i32, r: screen.Rect, p: i32, summary: string[], lh: i32, ts: i32): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   let s = stopwatch.settings()[k];
   let value = v.values[k];
   look.card(f, r, look.surface());
@@ -363,8 +363,8 @@ function toggle(f: draw.Frame, r: screen.Rect, on: bool): () {
 
 // A slider: a row of dots, white up to the value, with a large dot at it.
 function slider(f: draw.Frame, r: screen.Rect, value: i32, lo: i32, hi: i32): () {
-  let kn = screen.knob(f.width, f.height);
-  let small = screen.dp(f.width, f.height, 24) / 10;
+  let kn = screen.knob(f.width(), f.height());
+  let small = screen.dp(f.width(), f.height(), 24) / 10;
   if small < 1 {
     small = 1;
   }
@@ -383,8 +383,8 @@ function slider(f: draw.Frame, r: screen.Rect, value: i32, lo: i32, hi: i32): ()
 }
 
 function about(f: draw.Frame, v: View): () {
-  let w = f.width;
-  let h = f.height;
+  let w = f.width();
+  let h = f.height();
   list_header(f, "ABOUT", v.scroll);
   let parts = about_parts(v.about);
   let boxes = about_boxes(w, h, parts);
@@ -427,7 +427,7 @@ function about_line(f: draw.Frame, r: screen.Rect, pad: i32, y: i32, line: strin
 // disc, with transparent corners. The passed seconds are white, the current
 // one is red, and the rest are grey.
 pub function icon(f: draw.Frame): () {
-  let n = f.width;
+  let n = f.width();
   let c = n / 2;
   f.store(0, 0, n, n, 0);
   f.disc(c, c, c, look.bg());

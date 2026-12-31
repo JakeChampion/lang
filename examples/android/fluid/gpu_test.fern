@@ -43,7 +43,7 @@ function light(f: draw.Frame, x: i32, y: i32): i32 {
 function lit(f: draw.Frame, y0: i32, y1: i32): i32 {
   let n = 0;
   for y in y0..y1 {
-    for x in 0..f.width {
+    for x in 0..f.width() {
       if light(f, x, y) > 150 {
         n += 1;
       }
@@ -112,7 +112,7 @@ pub function check(): i32 {
   f = f.resized(cfg, H, W, 1.0);
   let turned = shown(wide, f, cfg);
   saved(turned, "4-resized");
-  if turned.width == H && turned.height == W && lit(turned, 0, W) > 50 {
+  if turned.width() == H && turned.height() == W && lit(turned, 0, W) > 50 {
     n += 1000;
   }
   draw.release(moved);

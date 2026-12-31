@@ -98,7 +98,7 @@ function start_file(own s: App, window: android.Window, path: string): App {
   let env = android.env(s.ctx);
   let api = android.sdk_version(s.ctx);
   let fd = match roundtrip.open_file(path, false) { Ok(value) => value, Err(e) => { return fail(s, e); } };
-  let p = match player.open(env, api, fd, 0i64, roundtrip.length(fd), window.ptr, capabilities.PreferHardware, frame.default_limits()) {
+  let p = match player.open(env, api, fd, 0i64, roundtrip.length(fd), window.raw(), capabilities.PreferHardware, frame.default_limits()) {
     Ok(value) => value, Err(e) => { roundtrip.close_file(fd); return fail(s, e); },
   };
   log.warn("videotest: decoder name=" + p.info.name + " implementation=" + p.info.implementation.to_debug());
@@ -142,7 +142,7 @@ function start_content(own s: App, window: android.Window, uri: string, native_a
     Err(e) => { let _ = src.close(); return fail(s, e); },
   };
   log.warn("videotest: native content bytes=" + checked.bytes.to_string() + " sha256=" + checked.digest);
-  let p = match player.open(env, android.sdk_version(s.ctx), src.fd, src.offset, src.length, window.ptr, capabilities.PreferHardware, frame.default_limits()) {
+  let p = match player.open(env, android.sdk_version(s.ctx), src.fd, src.offset, src.length, window.raw(), capabilities.PreferHardware, frame.default_limits()) {
     Ok(value) => value,
     Err(e) => { let _ = src.close(); return fail(s, e); },
   };

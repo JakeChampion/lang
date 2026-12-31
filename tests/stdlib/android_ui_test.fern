@@ -972,12 +972,12 @@ function test_no_window_asks_no_frame(): test.TestOutcome {
   let s = sim.start(Feed { picked: -1, frames: 0 }, feed(), fonts(), 200, 400, 1.0);
   s = sim.send(s, Pick(1));
   let shown = sim.frames_asked(s);
-  s = sim.event(s, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
+  s = sim.event(s, android.WindowDestroyed(unsafe { android.window_from_raw(1 as usize) }));
   let before = sim.frames_asked(s);
   s = sim.send(s, Pick(2));
   s = sim.event(s, android.Tick);
   let hidden = sim.frames_asked(s) - before;
-  s = sim.event(s, android.WindowCreated(android.Window { ptr: 1 as usize }));
+  s = sim.event(s, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }));
   let back = sim.frames_asked(s) - before;
   test.assert_eq((shown > 0).to_string() + " " + hidden.to_string() + " " + (back > 0).to_string() + " " + s.shell.app.picked.to_string(), "true 0 true 2")
 }

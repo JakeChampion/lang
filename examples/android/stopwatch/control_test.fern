@@ -22,13 +22,13 @@ const EPOCH: i64 = 1767225600000;
 function frame(): draw.Frame {
   unsafe {
     let bits = __alloc(W * H * 4);
-    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: bits, width: W, height: H, stride: W };
+    return unsafe { draw.frame_from_raw(0 as usize, 0 as usize, bits, W, H, W) };
   }
 }
 
 function free_frame(own f: draw.Frame): () {
   unsafe {
-    __free(f.bits, f.stride * f.height * 4);
+    __free(f.bits(), f.stride() * f.height() * 4);
   }
 }
 
@@ -63,7 +63,7 @@ function at(own s: control.App, now: i64, f: draw.Frame, e: android.Event): cont
 // The app after its window shows at time 0.
 function shown(f: draw.Frame): control.App {
   let s = at(control.new(fake(0, f), ""), 0, f, android.Start);
-  at(s, 0, f, android.WindowCreated(android.Window { ptr: 1 as usize }))
+  at(s, 0, f, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }))
 }
 
 // A tap at x and y: down at `now`, and up 50 ms later.

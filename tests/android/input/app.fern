@@ -24,10 +24,10 @@ function app_main(ctx: usize): usize {
 
 function draw(w: android.Window): () {
   let f: android.Frame = w.lock();
-  if f.width == 0 {
+  if f.width() == 0 {
     return;
   }
-  f.fill(0, 0, f.width, f.height, android.rgb(20, 40, 80));
+  f.fill(0, 0, f.width(), f.height(), android.rgb(20, 40, 80));
   android.post(f);
 }
 

@@ -511,7 +511,7 @@ pub function types(ctx: usize): i32 {
   return t.len() * 100 + eac3 + truehd;
 }
 pub function rate(ctx: usize, w: usize, milli: i32): i32 {
-  return if (exoplayer.match_frame_rate(ctx, android.Window { ptr: w }, milli as f32 / 1000.0f32)) { 1 } else { 0 };
+  return if (exoplayer.match_frame_rate(ctx, unsafe { android.window_from_raw(w) }, milli as f32 / 1000.0f32)) { 1 } else { 0 };
 }
 `
 	const defined = `#include <stdint.h>

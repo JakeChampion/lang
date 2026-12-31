@@ -171,7 +171,7 @@ pub function start_with[S, M](own state: S, own p: ui.Program[S, M], fonts: text
   let first = ui.restored(state, p, dev);
   let shell: ui.Shell[S, M] = ui.shell(first, fonts, dev);
   let s = Sim { p: p, shell: shell, notes: notes, w: w, h: h, d: d, dark: false, font: 1.0, rtl: false, now: 0i64 };
-  event(event(s, android.Start), android.WindowCreated(android.Window { ptr: 1 as usize }))
+  event(event(s, android.Start), android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }))
 }
 
 // The simulator after Android ended the process of the app and started
@@ -183,7 +183,7 @@ pub function relaunch[S, M](own s: Sim[S, M], own state: S): Sim[S, M] {
 // The simulator with the text of the system at the scale `font`: 1 is the
 // default font size.
 pub function scaled[S, M](own s: Sim[S, M], font: f64): Sim[S, M] {
-  event(Sim { p: s.p, shell: s.shell, notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: font, rtl: s.rtl, now: s.now }, android.WindowResized(android.Window { ptr: 1 as usize }))
+  event(Sim { p: s.p, shell: s.shell, notes: s.notes, w: s.w, h: s.h, d: s.d, dark: s.dark, font: font, rtl: s.rtl, now: s.now }, android.WindowResized(unsafe { android.window_from_raw(1 as usize) }))
 }
 
 // The simulator with a looper that watches the jobs, as the loop of a
@@ -211,12 +211,12 @@ pub function kept[S, M](own s: Sim[S, M], on: bool): Sim[S, M] {
 // The simulator with a layout that is right to left, or left to right, as
 // a language of the person sets it.
 pub function directed[S, M](own s: Sim[S, M], rtl: bool): Sim[S, M] {
-  event(Sim { ...s, rtl: rtl }, android.WindowResized(android.Window { ptr: 1 as usize }))
+  event(Sim { ...s, rtl: rtl }, android.WindowResized(unsafe { android.window_from_raw(1 as usize) }))
 }
 
 // The simulator with a window of w by h pixels, as after the screen turned.
 pub function resized[S, M](own s: Sim[S, M], w: i32, h: i32): Sim[S, M] {
-  event(Sim { ...s, w: w, h: h }, android.WindowResized(android.Window { ptr: 1 as usize }))
+  event(Sim { ...s, w: w, h: h }, android.WindowResized(unsafe { android.window_from_raw(1 as usize) }))
 }
 
 // The simulator in the dark theme, or in the light theme, after a change
@@ -227,7 +227,7 @@ pub function reconfigured[S, M](own s: Sim[S, M], dark: bool): Sim[S, M] {
 
 // The simulator in the dark theme, or in the light theme.
 pub function themed[S, M](own s: Sim[S, M], dark: bool): Sim[S, M] {
-  event(Sim { ...s, dark: dark }, android.WindowResized(android.Window { ptr: 1 as usize }))
+  event(Sim { ...s, dark: dark }, android.WindowResized(unsafe { android.window_from_raw(1 as usize) }))
 }
 ```
 

@@ -66,7 +66,7 @@ pub function dp(m: Metrics, v: f64): i32 {
 // The app copies the wallpaper into a layer for each frame to use.
 pub function wallpaper_layer(img: draw.Image): draw.Frame {
   let f = draw.offscreen(img.width, img.height);
-  if f.width > 0 {
+  if f.width() > 0 {
     f.image(0, 0, img.width, img.height, img);
   }
   f
@@ -254,10 +254,10 @@ pub function shadowed(m: Metrics, f: face.Fonts, x: i32, y: i32, w: i32, h: i32,
 // The wallpaper on the paper colour, on the whole window.
 function wallpaper_node(m: Metrics, wall: draw.Frame): scene.Node {
   let paper_color = m.pal.paper;
-  let key = "wall|" + wall.width.to_string() + "x" + wall.height.to_string() + "|" + paper_color.to_string();
+  let key = "wall|" + wall.width().to_string() + "x" + wall.height().to_string() + "|" + paper_color.to_string();
   shape(0, 0, m.w, m.h, key, 0, (fr: draw.Frame, b: scene.Node): () => {
     fr.store(b.x, b.y, b.w, b.h, paper_color);
-    fr.blit(wall, b.x, b.y + b.h - wall.height);
+    fr.blit(wall, b.x, b.y + b.h - wall.height());
   })
 }
 
@@ -266,7 +266,7 @@ function wallpaper_node(m: Metrics, wall: draw.Frame): scene.Node {
 function fade_node(m: Metrics, wall: draw.Frame, x: i32, y: i32, w: i32, h: i32, top: bool): scene.Node {
   let paper_color = m.pal.paper;
   let win_h = m.h;
-  let key = "fade|" + top.to_string() + "|" + x.to_string() + "," + y.to_string() + "|" + wall.width.to_string() + "x" + wall.height.to_string() + "|" + win_h.to_string() + "|" + paper_color.to_string();
+  let key = "fade|" + top.to_string() + "|" + x.to_string() + "," + y.to_string() + "|" + wall.width().to_string() + "x" + wall.height().to_string() + "|" + win_h.to_string() + "|" + paper_color.to_string();
   shape(x, y, w, h, key, 0, (fr: draw.Frame, b: scene.Node): () => paint_fade(fr, b, x, y, wall, win_h, top, paper_color))
 }
 
@@ -953,10 +953,10 @@ function screen_nodes(f: face.Fonts, v: View): scene.Node[] {
 // and none of it at the other edge of the box. The wallpaper sits on the
 // bottom edge of the window.
 function paint_fade(fr: draw.Frame, n: scene.Node, wx: i32, wy: i32, wall: draw.Frame, win_h: i32, top: bool, paper_color: i32): () {
-  if wall.width <= 0 {
+  if wall.width() <= 0 {
     return;
   }
-  let wall_top = win_h - wall.height;
+  let wall_top = win_h - wall.height();
   for row in 0..n.h {
     let part = row as f64 / (n.h as f64);
     if !top {
@@ -966,7 +966,7 @@ function paint_fade(fr: draw.Frame, n: scene.Node, wx: i32, wy: i32, wall: draw.
     let iy = wy + row - wall_top;
     for col in 0..n.w {
       let color = paper_color;
-      if iy >= 0 && iy < wall.height && wx + col >= 0 && wx + col < wall.width {
+      if iy >= 0 && iy < wall.height() && wx + col >= 0 && wx + col < wall.width() {
         color = wall.pixel(wx + col, iy);
       }
       fr.cover(n.x + col, n.y + row, color, a);

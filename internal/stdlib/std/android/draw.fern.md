@@ -52,7 +52,44 @@ import "std/utf8";
 
 ```fern
 <<frames>>=
-pub struct Frame { window: usize, buffer: usize, bits: usize, width: i32, height: i32, stride: i32 }
+pub opaque struct Frame { window: usize, buffer: usize, bits: usize, width: i32, height: i32, stride: i32 }
+
+// A `Frame` from its parts. The caller makes sure that `bits` is the address
+// of `stride` by `height` pixels of 4 bytes that stay live, and that `window`
+// and `buffer` are the ANativeWindow and its buffer, or 0.
+pub unsafe function frame_from_raw(window: usize, buffer: usize, bits: usize, width: i32, height: i32, stride: i32): Frame {
+  Frame { window: window, buffer: buffer, bits: bits, width: width, height: height, stride: stride }
+}
+
+// The ANativeWindow pointer of the frame, or 0 for a frame in memory.
+pub function (f: Frame) window(): usize {
+  f.window
+}
+
+// The address of the buffer of the window, or 0 for a frame in memory.
+pub function (f: Frame) buffer(): usize {
+  f.buffer
+}
+
+// The address of the first pixel.
+pub function (f: Frame) bits(): usize {
+  f.bits
+}
+
+// The pixels in one row that the frame shows.
+pub function (f: Frame) width(): i32 {
+  f.width
+}
+
+// The count of the rows.
+pub function (f: Frame) height(): i32 {
+  f.height
+}
+
+// The pixels in one row of the memory, which is `width` or more.
+pub function (f: Frame) stride(): i32 {
+  f.stride
+}
 
 // The pixel word of an opaque color.
 pub function rgb(r: i32, g: i32, b: i32): i32 {

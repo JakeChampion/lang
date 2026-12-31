@@ -25918,6 +25918,10 @@ function settle_float_side(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
     return ast.binary(b.op, settle_float_side(b.left, t, s), settle_float_side(b.right, t, s), b.line, b.col, tag);
   }
   if let ast.ExprUnary(u) = e {
+    // The operand of a cast has its own type.
+    if u.op == ast.CastOp || u.op == ast.CheckedCastOp {
+      return e;
+    }
     return ast.ExprUnary(ast.rebuild_unary(u, settle_float_side(u.operand, t, s), u.line, u.col, tag));
   }
   if let ast.ExprCall(c) = e {
@@ -25964,6 +25968,9 @@ function settle_int_side(e: ast.Expr, t: typeinfo.Type, s: Scope): ast.Expr {
     return ast.binary(b.op, settle_int_side(b.left, t, s), settle_int_side(b.right, t, s), b.line, b.col, tag);
   }
   if let ast.ExprUnary(u) = e {
+    if u.op == ast.CastOp || u.op == ast.CheckedCastOp {
+      return e;
+    }
     return ast.ExprUnary(ast.rebuild_unary(u, settle_int_side(u.operand, t, s), u.line, u.col, tag));
   }
   if let ast.ExprCall(c) = e {

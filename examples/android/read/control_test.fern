@@ -148,7 +148,7 @@ function on(own r: Run, e: android.Event): Run {
 
 // An app whose window shows.
 function shown(bytes: u8[], saved: string): Run {
-  on(made(bytes, saved), android.WindowCreated(android.Window { ptr: 1 as usize }))
+  on(made(bytes, saved), android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }))
 }
 
 // A finger that goes down at (x, y) and goes up at (x + dx, y + dy).
@@ -221,7 +221,7 @@ function test_start(): test.TestOutcome {
   let idle = on(before, android.Touch(0, 600.0f32, 600.0f32));
   let early = where(idle.app);
   let nowhere = control.targets(idle.app);
-  let r = on(idle, android.WindowCreated(android.Window { ptr: 1 as usize }));
+  let r = on(idle, android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }));
   done(r, [
     test.assert_eq(early, ""),
     test.assert_eq(nowhere, ""),
@@ -441,12 +441,12 @@ function test_sizes(): test.TestOutcome {
   let places = control.targets(r.app);
   let top = ink(r, 0, 300);
   r.window.set(Size { w: W, h: 900 });
-  r = on(r, android.WindowResized(android.Window { ptr: 1 as usize }));
+  r = on(r, android.WindowResized(unsafe { android.window_from_raw(1 as usize) }));
   let short = where(r.app);
   r.window.set(Size { w: W, h: H });
-  r = on(on(r, android.WindowResized(android.Window { ptr: 1 as usize })), android.Insets(0, 0, 0, 0));
+  r = on(on(r, android.WindowResized(unsafe { android.window_from_raw(1 as usize) })), android.Insets(0, 0, 0, 0));
   let after = where(r.app);
-  r = on(on(r, android.Vsync(0i64)), android.WindowDestroyed(android.Window { ptr: 1 as usize }));
+  r = on(on(r, android.Vsync(0i64)), android.WindowDestroyed(unsafe { android.window_from_raw(1 as usize) }));
   let posts = count(r.log, "post");
   let frames = count(r.log, "frame");
   r = on(r, android.Access(4, android.ACCESS_CLICK));
@@ -803,7 +803,7 @@ function test_password(): test.TestOutcome {
 // after a change of the configuration.
 function test_night(): test.TestOutcome {
   let night = paint.night();
-  let r = on(made_in(sample.book(), "", true, -1), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  let r = on(made_in(sample.book(), "", true, -1), android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }));
   let dark = colored(r, night.paper, 0, H);
   let light = colored(r, night.ink, 0, H);
   r.dark.set(false);
@@ -827,7 +827,7 @@ function theme_pressed(own r: Run): Run {
 // The button for the theme gives the light theme, the dark theme and
 // then the theme of the system again. The app saves the theme.
 function test_theme(): test.TestOutcome {
-  let r = on(listed(on(made_in(sample.book(), "", true, -1), android.WindowCreated(android.Window { ptr: 1 as usize }))), android.Vsync(0i64));
+  let r = on(listed(on(made_in(sample.book(), "", true, -1), android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }))), android.Vsync(0i64));
   let seen: string[] = [];
   let look = (r: Run): string => f"{colored(r, paint.night().paper, 0, H) > W * H / 2} {r.saved.get().contains("\ntheme ")} " + read(r).split("|")[1];
   seen = seen.append(look(r));
@@ -972,7 +972,7 @@ function ticked(own r: Run): Run {
 // The voice waits for the text of a page that a worker makes, and a
 // `Tick` starts it. An engine with no processes has the text at once.
 function test_pdf_aloud_waits(): test.TestOutcome {
-  let r = voice(on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(android.Window { ptr: 1 as usize })), control.CanSpeak);
+  let r = voice(on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(unsafe { android.window_from_raw(1 as usize) })), control.CanSpeak);
   let parallel = control.wait(r.app) >= 0;
   r = touched(touched(r, 360, 600), 216, 50);
   let early = f"{says(r)} {control.aloud(r.app)} {control.wait(r.app)}";
@@ -1001,7 +1001,7 @@ function test_pdf_aloud_waits(): test.TestOutcome {
 // picture, the app asks for a frame. An engine with no processes paints
 // the page at its request.
 function test_pdf_slow(): test.TestOutcome {
-  let r = on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  let r = on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }));
   let white = draw.rgb(255, 255, 255);
   let gray = draw.rgb(128, 128, 128);
   let early = f"{where(r.app)} {control.wait(r.app)} {r.frame.pixel(360, 600) == white}";
@@ -1013,7 +1013,7 @@ function test_pdf_slow(): test.TestOutcome {
   r = on(on(r, android.Tick), android.Vsync(0i64));
   let late = f"{corner(r.app)} {count(r.log, "frame") - frames} {r.frame.pixel(360, 600) == gray}";
   // A turn to the next page while the worker paints stops that worker.
-  let again = on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  let again = on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }));
   again = tap(again, 650, 600);
   while control.wait(again.app) >= 0 {
     again = on(again, android.Tick);
@@ -1590,7 +1590,7 @@ function test_select_rules(): test.TestOutcome {
 // the page while the app shows the open page. The app saves the place
 // of the page that the search found.
 function test_find_waits(): test.TestOutcome {
-  let r = on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  let r = on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(unsafe { android.window_from_raw(1 as usize) }));
   r = touched(touched(ticked(r), 360, 600), 216, 50);
   r = on(on(r, android.Text("quick")), android.TextAction(android.ACTION_SEARCH));
   r = ticked(r);
