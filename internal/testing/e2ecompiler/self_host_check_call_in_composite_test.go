@@ -107,3 +107,36 @@ func TestSelfHostCheckReadOfAnOpenLocalInALiteralAgreesWithGo(t *testing.T) {
 		"let o = mk([1], []); let w: i64 = 2; let n = [o, w][0];",
 	})
 }
+
+// A number that a part of a generic call gives takes the type of the value
+// beside it (#22290).
+func TestSelfHostCheckCallPartBesideATypedValueAgreesWithGo(t *testing.T) {
+	before := "import \"std/option\";\nstruct Box[T] {\n  v: T,\n}\n" +
+		"function ident[T](a: T): T {\n  return a;\n}\n" +
+		"function last[T](a: T, b: T): T {\n  return b;\n}\n" +
+		"function main(): i32 {\n  let q: i64 = 7;\n  let u: u8 = 7;\n  let f: f32 = 0.5;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let a = [ident((30, 1)).0, u]; let r: u8 = a[0];",
+		"let a = [ident((300, 1)).0, u];",
+		"let a = [u, ident(ident((30, 1))).0]; let r: u8 = a[1];",
+		"let a = [u, last((u, 1), (40, 1)).0]; let r: u8 = a[1];",
+		"let a = [u, (ident(30), 1).0]; let r: u8 = a[1];",
+		"let a = [u, ident(30) + 1]; let r: u8 = a[1];",
+		"let a = [ident((u, 1)).0, q];",
+		"let a = [f, ident((30, 1)).0];",
+		"let r = last(ident((2, 1)), (q, 1)); let w: i64 = r.0;",
+		"let r = last(ident((300, 1)), (u, 1));",
+		"let r = last([(2, 1)][0], (q, 1)); let w: i64 = r.0;",
+		"let r = last(ident((2, 1)), (f, 1)); let w: f32 = r.0;",
+		"let r = last(ident(Box { v: 2 }), Box { v: q }); let w: i64 = r.v;",
+		"let r = last(Some(ident((300, 1))), Some((u, 1)));",
+		"let r: i64 = Some(ident((2, 1)).0).unwrap_or(4);",
+		"let r: u8 = Some(ident((300, 1)).0).unwrap_or(4);",
+		"let r = Some(ident((2, 1)).0).unwrap_or(q); let w: i64 = r;",
+		"let r = Some(ident((q, 1)).0).unwrap_or(4); let w: i32 = r;",
+		"let r = Some(ident(2) + 1).unwrap_or(4) + 5000000000;",
+		"let r: u8 = Some((300, 1).0).unwrap_or(4);",
+		"let a = Some(-ident(2)); let r = a.unwrap_or(4) + 5000000000;",
+		"let r = last(Some((300, 1)), Some((u, 1)));",
+	})
+}

@@ -2666,7 +2666,7 @@ func (c *checker) openParamParts(t ast.Type, tp string, arg ast.Expr) bool {
 	for _, path := range paths {
 		c.walkLitInitParts(arg, path, func(e ast.Expr, rest []int) {
 			if len(rest) == 0 {
-				open = open && (unsettledNumericShape(e) || c.literalArg(e))
+				open = open && (c.openNumericArg(e) || c.openCallPlace(e))
 				return
 			}
 			open = open && c.litReadPart(e, rest) != nil
