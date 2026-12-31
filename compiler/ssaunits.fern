@@ -278,23 +278,69 @@ function carried_params(f: ssasem.Func, defs: ssa.SInst[], v: i32, own seen: boo
   Carried { params: out, seen: seen }
 }
 
-pub function grow_table(keys: string[], funcs: ssasem.Func[], plans: Plan[]): GrowTable {
+// What the grow table reads of one function: the block positions, the rows of
+// its box updates, the functions of the module that its steps can read a row
+// of, and the bodies that it dispatches to.
+struct GrowPart { at: i32[], written: GrowRow[], callees: i32[], bodies: GrowBody[] }
+
+// The rows of `body` from the parameter `first` on are rows of `name` too.
+struct GrowBody { body: string, name: string, first: i32 }
+
+pub struct GrowParts { index: util.NameIndex, parts: GrowPart[] }
+
+pub function grow_parts(keys: string[], funcs: ssasem.Func[], plans: Plan[]): GrowParts {
+  let index = util.name_index(keys);
+  let parts: GrowPart[] = [];
+  for i in 0..plans.len() {
+    parts = parts.append(grow_part(index, i, funcs[i], plans[i]));
+  }
+  GrowParts { index: index, parts: parts }
+}
+
+// The parts after function `i` gets a new plan.
+pub function (g: GrowParts) replanned(i: i32, f: ssasem.Func, p: Plan): GrowParts {
+  GrowParts { ...g, parts: g.parts.with(i, grow_part(g.index, i, f, p)) }
+}
+
+function grow_part(index: util.NameIndex, i: i32, f: ssasem.Func, p: Plan): GrowPart {
+  if !p.ok {
+    return GrowPart { at: [], written: [], callees: [], bodies: [] };
+  }
+  let at = ssa.block_positions(f.graph);
+  let callees: i32[] = [];
+  for s in p.steps {
+    if reads_grows(s) {
+      let ins = f.graph.blocks[at[s.block]].insts[s.point];
+      let j = if ins.kind_tag == ssa.CallSem { index.find(ins.str) } else { -1 };
+      if j >= 0 {
+        callees = callees.append(j);
+      }
+    }
+  }
+  GrowPart { at: at, written: written_rows(index.names[i], f, p), callees: callees, bodies: dispatched_bodies(f) }
+}
+
+function dispatched_bodies(f: ssasem.Func): GrowBody[] {
+  let out: GrowBody[] = [];
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if ins.kind_tag == ssa.ClosureNewSem {
+        out = out.append(GrowBody { body: ins.str, name: indirect_callee(), first: 1 });
+      } else if ins.kind_tag == ssa.CallSem && ssasem.is_dyn_call(ins.str) {
+        for arm in ssasem.dyn_call_arms(ins.str) {
+          out = out.append(GrowBody { body: arm, name: ins.str, first: 0 });
+        }
+      }
+    }
+  }
+  out
+}
+
+pub function grow_table(g: GrowParts, funcs: ssasem.Func[], plans: Plan[]): GrowTable {
   let table: GrowRow[] = [];
   let no_names: string[] = [];
   let tix = util.name_index(no_names);
-  let kix = util.name_index(keys);
-  let at: i32[][] = [];
-  let written: GrowRow[][] = [];
-  for i in 0..plans.len() {
-    if plans[i].ok {
-      at = at.append(ssa.block_positions(funcs[i].graph));
-      written = written.append(written_rows(keys[i], funcs[i], plans[i]));
-    } else {
-      at = at.append([]);
-      written = written.append([]);
-    }
-  }
-  let callers = plan_callers(kix, funcs, plans, at);
+  let callers = plan_callers(g.parts);
   let dirty: bool[] = [];
   while dirty.len() < plans.len() {
     dirty = dirty.append(true);
@@ -305,12 +351,12 @@ pub function grow_table(keys: string[], funcs: ssasem.Func[], plans: Plan[]): Gr
     for i in 0..plans.len() {
       if plans[i].ok && dirty[i] {
         dirty = dirty.with(i, false);
-        for row in call_rows(keys[i], funcs[i], plans[i], at[i], written[i], table, tix) {
+        for row in call_rows(g.index.names[i], funcs[i], plans[i], g.parts[i].at, g.parts[i].written, table, tix) {
           if !has_row_at(table, tix, row.callee, row.param, row.field) {
             table = table.append(row);
             tix = util.grown(tix, row.callee);
             changed = true;
-            let at = kix.find(row.callee);
+            let at = g.index.find(row.callee);
             if at >= 0 {
               for c in callers[at] {
                 dirty = dirty.with(c, true);
@@ -321,7 +367,7 @@ pub function grow_table(keys: string[], funcs: ssasem.Func[], plans: Plan[]): Gr
       }
     }
   }
-  for row in dispatched_rows(funcs, plans, table, tix) {
+  for row in dispatched_rows(g.parts, table, tix) {
     if !has_row_at(table, tix, row.callee, row.param, row.field) {
       table = table.append(row);
       tix = util.grown(tix, row.callee);
@@ -346,21 +392,11 @@ pub function grow_callees(f: ssasem.Func): string[] {
   out
 }
 
-function dispatched_rows(funcs: ssasem.Func[], plans: Plan[], table: GrowRow[], tix: util.NameIndex): GrowRow[] {
+function dispatched_rows(parts: GrowPart[], table: GrowRow[], tix: util.NameIndex): GrowRow[] {
   let out: GrowRow[] = [];
-  for i in 0..plans.len() {
-    if plans[i].ok {
-      for b in funcs[i].graph.blocks {
-        for ins in b.insts {
-          if ins.kind_tag == ssa.ClosureNewSem {
-            out = rows_as(out, table, tix, ins.str, indirect_callee(), 1);
-          } else if ins.kind_tag == ssa.CallSem && ssasem.is_dyn_call(ins.str) {
-            for arm in ssasem.dyn_call_arms(ins.str) {
-              out = rows_as(out, table, tix, arm, ins.str, 0);
-            }
-          }
-        }
-      }
+  for part in parts {
+    for b in part.bodies {
+      out = rows_as(out, table, tix, b.body, b.name, b.first);
     }
   }
   out
@@ -377,21 +413,12 @@ function rows_as(own out: GrowRow[], table: GrowRow[], tix: util.NameIndex, body
   out
 }
 
-function plan_callers(kix: util.NameIndex, funcs: ssasem.Func[], plans: Plan[], at: i32[][]): i32[][] {
-  let out: i32[][] = [];
-  while out.len() < plans.len() {
-    out = out.append([]);
-  }
-  for i in 0..plans.len() {
-    if plans[i].ok {
-      for s in plans[i].steps {
-        if reads_grows(s) {
-          let ins = funcs[i].graph.blocks[at[i][s.block]].insts[s.point];
-          let j = if ins.kind_tag == ssasem.call() { kix.find(ins.str) } else { -1 };
-          if j >= 0 && (out[j].len() == 0 || out[j][out[j].len() - 1] != i) {
-            out = out.with(j, out[j].append(i));
-          }
-        }
+function plan_callers(parts: GrowPart[]): i32[][] {
+  let out = util.empty_i32_lists(parts.len());
+  for i in 0..parts.len() {
+    for j in parts[i].callees {
+      if out[j].len() == 0 || out[j][out[j].len() - 1] != i {
+        out = out.with(j, out[j].append(i));
       }
     }
   }
@@ -1488,13 +1515,14 @@ function raw_args(writes: WriteRows, ins: ssa.SInst): i32[] {
 // WriteRows names the functions that reach a parameter raw, with one flag
 // per parameter. A caller treats an argument in a flagged position as the
 // builtin write itself would.
+// callers[i] has the functions that call function i of inputs.
 // inputs and raw retain the final reach for the exact input graphs. A queued
 // parameter or return change replaces that graph's reach before convergence.
-pub struct WriteRows { rows: util.NameIndex, params: bool[][], results: util.NameIndex, cells: util.NameIndex, inputs: util.NameIndex, raw: i32[][] }
+pub struct WriteRows { rows: util.NameIndex, params: bool[][], results: util.NameIndex, cells: util.NameIndex, inputs: util.NameIndex, callers: i32[][], raw: i32[][] }
 
 pub function no_writes(): WriteRows {
   let none: string[] = [];
-  WriteRows { rows: util.name_index(none), params: [], results: util.name_index(none), cells: util.name_index(none), inputs: util.name_index(none), raw: [] }
+  WriteRows { rows: util.name_index(none), params: [], results: util.name_index(none), cells: util.name_index(none), inputs: util.name_index(none), callers: [], raw: [] }
 }
 
 struct WriteQueue { jobs: i32[], queued: bool[] }
@@ -1605,7 +1633,7 @@ pub function write_rows(keys: string[], funcs: ssasem.Func[]): WriteRows {
   for f in funcs {
     raw = raw.append(empty);
   }
-  let out = WriteRows { ...no_writes(), inputs: index, raw: raw };
+  let out = WriteRows { ...no_writes(), inputs: index, callers: callers, raw: raw };
   let cursor = 0;
   while cursor < pending.jobs.len() {
     let i = pending.jobs[cursor];
@@ -3434,16 +3462,26 @@ pub function grow_holds(f: ssasem.Func, p: Plan, grows: GrowTable): bool[] {
   if at_value.len() == 0 {
     return out;
   }
-  let asked = __alloc_bool(f.graph.nvals);
-  for v in at_value {
-    asked = asked.with(v, true);
-  }
-  let bare = ssalive.compute_checked_kept(f.graph, util.empty_i32_lists(f.graph.nvals), asked);
+  // Few grown parameters have a read that outlives them, so the liveness of
+  // the parameters waits for the first one.
+  let bare = a.flow;
+  let have_bare = false;
   for k in 0..at_value.len() {
     let bi = at_block[k];
     let v = at_value[k];
+    let kids = outliving(f, a, p.defs, p.owned, out, Flows { direct: a.flow, bare: a.flow, firm: [] }, v, bi, at_pos[k], -1, f.graph.blocks[bi].insts[at_pos[k]].args);
+    if kids.len() == 0 {
+      continue;
+    }
+    if !have_bare {
+      let asked = __alloc_bool(f.graph.nvals);
+      for w in at_value {
+        asked = asked.with(w, true);
+      }
+      bare = ssalive.compute_checked_kept(f.graph, util.empty_i32_lists(f.graph.nvals), asked);
+      have_bare = true;
+    }
     if !ssalive.live_out_has(bare, bi, v) {
-      let kids = outliving(f, a, p.defs, p.owned, out, Flows { direct: a.flow, bare: bare, firm: [] }, v, bi, at_pos[k], -1, f.graph.blocks[bi].insts[at_pos[k]].args);
       out = mark_all(out, kids);
     }
   }
@@ -3664,6 +3702,10 @@ function read_before(b: ssa.SBlock, end: i32, arr: i32, index: i32): bool {
 struct Receivers { unique: bool[], linked: bool[] }
 
 function receivers_of(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, defs: ssa.SInst[], owned: bool[], kept: bool[]): Receivers {
+  if !tests_receiver(f) {
+    let none = __alloc_bool(f.graph.nvals);
+    return Receivers { unique: none, linked: none };
+  }
   let lent = lent_withs(f, owned, kept);
   let unique = unique_receivers(f, steps, consts, fresh, loans, lent, owned);
   if !util.any_true(lent) {
@@ -3672,6 +3714,8 @@ function receivers_of(f: ssasem.Func, steps: Step[], consts: string[], fresh: Fr
   Receivers { unique: unique, linked: unique_receivers(f, steps, consts, fresh, loans, __alloc_bool(f.graph.nvals), owned) }
 }
 
+// Whether the function has an update or a check that asks if its receiver is
+// sole.
 function tests_receiver(f: ssasem.Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -3685,9 +3729,6 @@ function tests_receiver(f: ssasem.Func): bool {
 
 function unique_receivers(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, lent: bool[], owned: bool[]): bool[] {
   let out = __alloc_bool(f.graph.nvals);
-  if !tests_receiver(f) {
-    return out;
-  }
   let sole = sole_boxes(f, steps, consts, fresh, loans, -1, lent, owned);
   let at = ssa.block_positions(f.graph);
   for st in steps {
@@ -3976,10 +4017,11 @@ function keeps_loan(t: LoanRows, name: string, i: i32): bool {
 // loan_rows is a greatest fixpoint. Each flag starts true, and a pass clears
 // it when no use of the parameter can keep a reference. A function in a cycle
 // of calls that lends the parameter around the cycle keeps its flag. bodies
-// is false for a function whose calls do not run its graph.
-pub function loan_rows(keys: string[], funcs: ssasem.Func[], bodies: bool[]): LoanRows {
-  let index = util.name_index(keys);
-  let callers = write_callers(index, funcs);
+// is false for a function whose calls do not run its graph. writes is the
+// write table of the same functions.
+pub function loan_rows(funcs: ssasem.Func[], bodies: bool[], writes: WriteRows): LoanRows {
+  let index = writes.inputs;
+  let callers = writes.callers;
   let keeps: bool[][] = [];
   let pending = WriteQueue { jobs: [], queued: __alloc_bool(funcs.len()) };
   for i in 0..funcs.len() {

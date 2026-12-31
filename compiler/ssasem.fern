@@ -5203,7 +5203,7 @@ pub function called_names(f: Func): string[] {
   for b in f.graph.blocks {
     for ins in b.insts {
       if ins.kind_tag == ssa.CallSem && ins.str != "" && !out.has(ins.str) {
-        out = out.added(ins.str);
+        out = util.grown(out, ins.str);
       }
     }
   }
