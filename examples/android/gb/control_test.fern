@@ -1028,6 +1028,7 @@ function test_paste(): test.TestOutcome {
   s = tap_row(s, 0);
   got += s.cheats.len().to_string() + " " + s.cheats[0].name + " " + s.steps.len().to_string() + " ";
   s = back(back(s));
+  free_machine(s);
   s = tap_row(tap_cross(shown(f, l), 1), 1);
   test.assert_eq(got + l.paths.get().join(" "), "MANY LIVES 010580DD, LONG NAME OF A CHEAT 010681DD+010782DD, 1 LONG NAME OF A CHEAT 0 /data/library clipboard")
 }

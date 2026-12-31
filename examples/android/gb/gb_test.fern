@@ -255,7 +255,9 @@ function test_battery(): test.TestOutcome {
   defer gb.release(n);
   got += gb.restore(n, file.take(100)).to_string() + " " + gb.restore(n, file).to_string() + " ";
   bus.write(n.g, 0x0000, 0x0A);
-  got += bus.read(n.g, 0xA010).to_string() + " " + idle().battery.to_string();
+  let plain = idle();
+  defer gb.release(plain);
+  got += bus.read(n.g, 0xA010).to_string() + " " + plain.battery.to_string();
   test.assert_eq(got, "true false true 8192 153 false false true 153 false")
 }
 

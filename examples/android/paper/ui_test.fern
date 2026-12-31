@@ -14,10 +14,6 @@ const W: i32 = 1080;
 
 const H: i32 = 2400;
 
-pub function frame_of(w: i32, h: i32): draw.Frame {
-  draw.offscreen(w, h)
-}
-
 // The fonts of the tests: the static files of Roboto in testfonts, found by
 // their names as on an Android before version 10.
 pub function fonts(): face.Fonts {
@@ -100,7 +96,9 @@ function node_of(ns: scene.Node[], act: string): scene.Node {
 
 function test_home_layout(): test.TestOutcome {
   let v = home_view();
+  defer draw.release(v.wall);
   let f = draw_view(v, "home");
+  defer draw.release(f);
   let ns = ui.nodes(fonts(), v);
   let clock = node_of(ns, "clock");
   let date = node_of(ns, "calendar");
@@ -119,7 +117,9 @@ function test_home_layout(): test.TestOutcome {
 }
 
 function test_home_long_press(): test.TestOutcome {
-  let ns = ui.nodes(fonts(), home_view());
+  let v = home_view();
+  defer draw.release(v.wall);
+  let ns = ui.nodes(fonts(), v);
   let fav = node_of(ns, "open:com.android.chrome/Main");
   let Some(n) = scene.hit(ns, fav.x + 2, fav.y + fav.h / 2) else {
     return test.fail("no node under the home app");
@@ -133,6 +133,7 @@ function test_home_long_press(): test.TestOutcome {
 // text is in one item only.
 function test_home_access(): test.TestOutcome {
   let v = home_view();
+  defer draw.release(v.wall);
   let ns = ui.nodes(fonts(), v);
   let items = scene.access_items(ns);
   let clock = "";
@@ -159,7 +160,9 @@ function test_home_access(): test.TestOutcome {
 
 function test_drawer(): test.TestOutcome {
   let v = ui.View { ...home_view(), layer: ui.DRAWER, query: "", typing: true };
+  defer draw.release(v.wall);
   let f = draw_view(v, "drawer");
+  defer draw.release(f);
   let ns = ui.nodes(fonts(), v);
   let paper_row = node_of(ns, "open:dev.fern.paper/android.app.NativeActivity");
   let first = node_of(ns, "open:com.android.camera/Main");
@@ -207,6 +210,7 @@ function test_system_wallpaper(): test.TestOutcome {
     favs = favs.append(paper.entry("p" + i.to_string(), "C", "App " + i.to_string(), ""));
   }
   let v = ui.View { ...home_view(), favourites: favs, fav_scroll: 40, system_wall: true };
+  defer draw.release(v.wall);
   let ns = ui.nodes(fonts(), v);
   let painted = 0;
   for n in ns {
@@ -230,7 +234,7 @@ function test_system_wallpaper(): test.TestOutcome {
   let pal = v.m.pal;
   let shaded = draw.over(ui.scrim(), draw.rgb(255, 255, 255));
   let contrast = (luminance(pal.ink) + 0.05) / (luminance(shaded) + 0.05);
-  let backgrounds = (ui.background(v) == ui.scrim()).to_string() + " " + (ui.background(ui.View { ...v, layer: ui.DRAWER }) == pal.paper).to_string() + " " + (ui.background(home_view()) == pal.paper).to_string();
+  let backgrounds = (ui.background(v) == ui.scrim()).to_string() + " " + (ui.background(ui.View { ...v, layer: ui.DRAWER }) == pal.paper).to_string() + " " + (ui.background(ui.View { ...v, system_wall: false }) == pal.paper).to_string();
   test.assert_eq(painted.to_string() + " " + own.to_string() + " " + clear.to_string() + " " + backgrounds + " " + (contrast >= 4.5).to_string(), "0 3 true true true true true")
 }
 
@@ -238,7 +242,9 @@ function test_system_wallpaper(): test.TestOutcome {
 // and none while a search filters the list.
 function test_letter_index(): test.TestOutcome {
   let v = ui.View { ...home_view(), layer: ui.DRAWER, query: "", typing: true };
+  defer draw.release(v.wall);
   let f = draw_view(v, "drawer-index");
+  defer draw.release(f);
   let ns = ui.nodes(fonts(), v);
   let left = "";
   let right = "";
@@ -265,7 +271,9 @@ function test_letter_index(): test.TestOutcome {
 function test_drawer_search(): test.TestOutcome {
   let apps = sample_apps();
   let v = ui.View { ...home_view(), layer: ui.DRAWER, query: "chrome", typing: true, results: paper.search(apps, "chrome", paper.defaults()) };
+  defer draw.release(v.wall);
   let f = draw_view(v, "drawer-search");
+  defer draw.release(f);
   let ns = ui.nodes(fonts(), v);
   test.assert_eq(node_of(ns, "open:com.android.chrome/Main").y > 0 && node_of(ns, "open:com.whatsapp/Main").y < 0, true)
 }
@@ -284,7 +292,9 @@ function app_menu(): ui.Sheet {
 
 function test_sheet(): test.TestOutcome {
   let v = ui.View { ...home_view(), sheet: Some(app_menu()) };
+  defer draw.release(v.wall);
   let f = draw_view(v, "sheet");
+  defer draw.release(f);
   let ns = ui.nodes(fonts(), v);
   let rename = node_of(ns, "rename");
   let Some(n) = scene.hit(ns, W / 2, rename.y + rename.h / 2) else {
@@ -302,6 +312,7 @@ function test_sheet_row_access(): test.TestOutcome {
   let r = ui.Row { text: title + "\n" + body, sub: "", check: -1, act: "held:0" };
   let sheet = ui.Sheet { ...app_menu(), rows: [r] };
   let v = ui.View { ...home_view(), sheet: Some(sheet) };
+  defer draw.release(v.wall);
   let ns = ui.nodes(fonts(), v);
   for it in scene.access_items(ns) {
     if let Some(n) = scene.access_node(ns, it.id) {
@@ -316,7 +327,9 @@ function test_sheet_row_access(): test.TestOutcome {
 function test_rename_sheet(): test.TestOutcome {
   let s = ui.Sheet { title: "Rename Chrome", rows: [], buttons: [ui.Row { text: "Use Chrome", sub: "", check: -1, act: "reset" }, ui.Row { text: "Cancel", sub: "", check: -1, act: "cancel" }, ui.Row { text: "Save", sub: "", check: -1, act: "save" }], field: true, text: "Web browser", hint: "Chrome", scroll: 0 };
   let v = ui.View { ...home_view(), sheet: Some(s), m: ui.Metrics { ...metrics(), bottom: 900 } };
+  defer draw.release(v.wall);
   let f = draw_view(v, "rename");
+  defer draw.release(f);
   let ns = ui.nodes(fonts(), v);
   let save = node_of(ns, "save");
   test.assert_eq(save.y + save.h <= H - 900 && save.x > node_of(ns, "cancel").x, true)
@@ -333,14 +346,18 @@ function test_pick_sheet(): test.TestOutcome {
   }
   let s = ui.Sheet { title: "Home apps", rows: rows, buttons: [ui.Row { text: "Cancel", sub: "", check: -1, act: "cancel" }, ui.Row { text: "Done", sub: "", check: -1, act: "done" }], field: false, text: "", hint: "", scroll: 0 };
   let v = ui.View { ...home_view(), sheet: Some(s) };
+  defer draw.release(v.wall);
   let f = draw_view(v, "pick");
+  defer draw.release(f);
   test.assert_eq(node_of(ui.nodes(fonts(), v), "done").y > 0, true)
 }
 
 function test_pause(): test.TestOutcome {
   let p = ui.Pause { title: "Take a breath.", lines: ["Do you need Instagram", "right now?"], open: "Open in 3", ready: false, breath: 0.8 };
   let v = ui.View { ...home_view(), layer: ui.PAUSE, pause: p };
+  defer draw.release(v.wall);
   let f = draw_view(v, "pause");
+  defer draw.release(f);
   let ns = ui.nodes(fonts(), v);
   test.assert_eq(node_of(ns, "pause-open").y > 0 && node_of(ns, "pause-cancel").y > node_of(ns, "pause-open").y && f.pixel(4, 4) == ui.night(), true)
 }
@@ -348,7 +365,9 @@ function test_pause(): test.TestOutcome {
 function test_blocked(): test.TestOutcome {
   let p = ui.Pause { title: "Blocked.", lines: ["Instagram is blocked", "until 3:45."], open: "", ready: false, breath: 1.0 };
   let v = ui.View { ...home_view(), layer: ui.BLOCKED, pause: p };
+  defer draw.release(v.wall);
   let f = draw_view(v, "blocked");
+  defer draw.release(f);
   let ns = ui.nodes(fonts(), v);
   test.assert_eq(node_of(ns, "pause-open").y < 0 && node_of(ns, "pause-cancel").y > 0, true)
 }
@@ -359,7 +378,9 @@ function test_many_favourites_scroll(): test.TestOutcome {
     favs = favs.append(paper.entry("p" + i.to_string(), "C", "App " + i.to_string(), ""));
   }
   let v = ui.View { ...home_view(), favourites: favs };
+  defer draw.release(v.wall);
   let f = draw_view(v, "home-many");
+  defer draw.release(f);
   let limit = ui.fav_scroll_limit(v.m, fonts(), v);
   let scrolled = ui.View { ...v, fav_scroll: limit };
   let ns = ui.nodes(fonts(), scrolled);
