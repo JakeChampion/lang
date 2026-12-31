@@ -10461,13 +10461,7 @@ function check_binary_expr(b: ast.ExprBinary, s: Scope): typeinfo.Type {
   if b.op == ast.NamedArgOp {
     return check_expr(b.right, s);
   }
-  let lt = check_expr(b.left, s);
-  let rt = check_expr(b.right, s);
-  if literal_fits(b, b.left, lt, rt, s) {
-    lt = rt;
-  } else if literal_fits(b, b.right, rt, lt, s) {
-    rt = lt;
-  }
+  let (lt, rt) = literal_operands(b, check_expr(b.left, s), check_expr(b.right, s), s);
   binary_result_type(b, lt, rt, s)
 }
 
@@ -22678,7 +22672,19 @@ function type_param_method_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv
 // Reports that the operand e of the operator b, a literal of the composite
 // type t, takes the type `other` of the other operand.
 function literal_fits(b: ast.ExprBinary, e: ast.Expr, t: typeinfo.Type, other: typeinfo.Type, s: Scope): bool {
-  b.op != ast.NamedArgOp && !type_eq(t, other) && is_composite_type(t) && is_composite_type(other) && settled_type(other) && !holds_open_enum(other, s) && settles_to(e, other, s)
+  b.op != ast.NamedArgOp && is_composite_type(t) && is_composite_type(other) && !type_eq(t, other) && settled_type(other) && !holds_open_enum(other, s) && settles_to(e, other, s)
+}
+
+// literal_operands is the types lt and rt of the operands of b, where a
+// composite literal takes the type of the other operand.
+function literal_operands(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): (typeinfo.Type, typeinfo.Type) {
+  if literal_fits(b, b.left, lt, rt, s) {
+    return (rt, rt);
+  }
+  if literal_fits(b, b.right, rt, lt, s) {
+    return (lt, lt);
+  }
+  (lt, rt)
 }
 
 function binop_lit_range_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): util.Diag[] {
@@ -22874,11 +22880,9 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
   let (rdiags, brt) = operand_diags_typed(b.right, s);
   let out = util.append_diags(ldiags, rdiags);
   out = util.append_diags(out, binop_lit_range_diags(b, blt, brt, s));
-  if literal_fits(b, b.left, blt, brt, s) {
-    blt = brt;
-  } else if literal_fits(b, b.right, brt, blt, s) {
-    brt = blt;
-  }
+  let (olt, ort) = literal_operands(b, blt, brt, s);
+  blt = olt;
+  brt = ort;
   out = util.append_diags(out, tvar_operator_diags(b, blt, brt, s));
   if typeinfo.is_lanes(blt) || typeinfo.is_lanes(brt) {
     return (util.append_diags(out, lanes_operator_diags(b, blt, brt)), binary_result_type(b, blt, brt, s));
@@ -51598,13 +51602,14 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
         left = settle_number_side(left, rt, s);
         lt = rt;
       }
-      if literal_fits(b, b.left, lt, rt, s) {
-        left = settle_at(left, rt, s);
-        lt = rt;
-      } else if literal_fits(b, b.right, rt, lt, s) {
-        right = settle_at(right, lt, s);
-        rt = lt;
+      let (olt, ort) = literal_operands(b, lt, rt, s);
+      if !type_eq(lt, olt) {
+        left = settle_at(left, olt, s);
+      } else if !type_eq(rt, ort) {
+        right = settle_at(right, ort, s);
       }
+      lt = olt;
+      rt = ort;
       let common = binary_numeric_join(b, lt, rt, s);
       left = widen_binary_operand(left, lt, common, b.line, b.col);
       right = widen_binary_operand(right, rt, common, b.line, b.col);
@@ -61417,7 +61422,7 @@ function lit_whole_variant_call(e: ast.Expr, s: Scope): bool {
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     let whole = sig.param_type_names[k] == tp;
     if whole || lit_part_param(sig, k, tp) {
-      let open = whole && lit_composite_place(c.args[k], s) || lit_ctor_composite(c.args[k], s) || lit_whole_variant_call(c.args[k], s);
+      let open = whole && lit_composite_place(c.args[k], s) || !whole && lit_variant_part_place(sig, k, tp, c.args[k], s) || lit_ctor_composite(c.args[k], s) || lit_whole_variant_call(c.args[k], s);
       found = found || open;
       places = places && whole && open;
     }
@@ -61428,6 +61433,16 @@ function lit_whole_variant_call(e: ast.Expr, s: Scope): bool {
   let t = check_expr(e, s);
   // Two locals have different groups, so their join has no type here.
   lit_open_number_type(t) || places && is_unknown(t)
+}
+
+// lit_variant_part_place is true for an open composite local whose type gives
+// tp a composite, such as `o` after `let o = Some(Some(3));` for `o: Option[T]`.
+function lit_variant_part_place(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): bool {
+  if !lit_composite_place(e, s) {
+    return false;
+  }
+  let (held, parts) = lit_ref_part_types(sig_param_ref(sig, k), lit_place_type(e, s), tp, []);
+  held && parts.len() == 1 && lit_id(parts[0]) < 0 && lit_marked(parts[0])
 }
 
 // lit_composite_place is true for a composite local with an open number part.
