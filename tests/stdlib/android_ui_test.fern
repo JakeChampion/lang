@@ -1036,6 +1036,19 @@ function test_theme_follows_the_system(): test.TestOutcome {
   test.assert_eq(got, "true true true")
 }
 
+// An activity that Android keeps at a change of the theme gets no new
+// window. The shell reads the theme again and draws a frame.
+function test_theme_follows_a_kept_activity(): test.TestOutcome {
+  let s = sim.start(new_counter(), counter(), fonts(), 200, 400, 1.0);
+  let frames = s.shell.host.frames;
+  s = sim.reconfigured(s, true);
+  let fr = sim.picture(s);
+  defer draw.release(fr);
+  let dark = s.shell.host.screen.dark && s.shell.host.screen.theme.background == ui.theme(true).background && fr.pixel(1, 1) == ui.theme(true).background;
+  s = sim.reconfigured(s, false);
+  test.assert_eq(f"{dark} {s.shell.host.frames - frames} {s.shell.host.screen.theme.background == ui.theme(false).background}", "true 2 true")
+}
+
 function test_a_theme_follows_the_state(): test.TestOutcome {
   // The switch of the counter chooses the dark colors.
   let s = sim.start(new_counter(), counter().with_theme_of((m: Counter, dark: bool): ui.Theme => ui.theme(m.on || dark)), fonts(), 200, 400, 1.0);
@@ -1876,6 +1889,7 @@ function main(): i32 {
   r = r.it("the same screen goes to the accessibility service one time", test_the_same_screen_is_published_one_time);
   r = r.it("a hidden app gives the memory of its painter back", test_a_hidden_app_gives_memory_back);
   r = r.it("the theme follows the system", test_theme_follows_the_system);
+  r = r.it("the theme follows the system in an activity that Android keeps", test_theme_follows_a_kept_activity);
   r = r.it("a text follows the font size of the system", test_text_follows_the_font_scale);
   r = r.it("a field has its text, its line and its caret", test_field_layout);
   r = r.it("a clipped field keeps taking keyboard input", test_keyboard_clips_focused_field);

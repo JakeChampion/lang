@@ -6,6 +6,9 @@ lib = "app.fern"
 [android]
 package = "dev.fern.files"
 label = "Fern Files"
+# Android keeps the activity when the theme of the system changes, or
+# when a phone folds: the app draws again with the images that it has.
+config_changes = ["uiMode", "screenLayout", "smallestScreenSize"]
 icon = "icon.png"
 min_sdk = 30
 # The video player of the app reads a film of a server from a port of

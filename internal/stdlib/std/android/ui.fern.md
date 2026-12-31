@@ -52,7 +52,7 @@ An element gives the messages of `on_tap`, `on_long`, `on_slide`, `on_fingers`, 
 
 `with_close` takes the final state during the Destroy that ends the loop, and returns its closed state. The callback runs before Android frees the context or detaches the loop thread from the JVM. A Destroy that `android.keep_alive` keeps the loop through does not close the state: the app runs on with no window, and a later Destroy closes it.
 
-`with_theme` gives the colors for the light system and for the dark system. `with_theme_of` gives them for the state of the program also.
+The shell reads the theme, the density, the font size and the direction of the system when its window changes. It reads them also at `Posted(android.CONFIGURATION, 0)`, for an app whose `config_changes` of `fern.toml` make Android keep its activity. `with_theme` gives the colors for the light system and for the dark system. `with_theme_of` gives them for the state of the program also.
 
 `update` does nothing to the device. A program that plays a sound or reads a file puts that request in its state, and `with_effects` gives the function that does it.
 
@@ -3136,6 +3136,12 @@ function changed(h: Host): Host {
   h
 }
 
+// The screen of `h` with the density, the theme, the font size and the
+// direction that the device has now.
+function read_again(h: Host): Screen {
+  Screen { ...h.screen, d: h.dev.density(), dark: h.dev.dark(), font: h.dev.font_scale(), rtl: h.dev.rtl() }
+}
+
 // The host on the window `window`.
 function on_window(h: Host, window: usize): Host {
   let (w, hh) = h.dev.size(window);
@@ -3143,7 +3149,7 @@ function on_window(h: Host, window: usize): Host {
   if window != h.window || !painter.attached(p) {
     p = h.dev.attach(p, window);
   }
-  changed(Host { ...h, paint: painter.with_size(p, w, hh), window: window, told: 0 as u64, screen: Screen { ...h.screen, w: w, h: hh, d: h.dev.density(), dark: h.dev.dark(), font: h.dev.font_scale(), rtl: h.dev.rtl() } })
+  changed(Host { ...h, paint: painter.with_size(p, w, hh), window: window, told: 0 as u64, screen: Screen { ...read_again(h), w: w, h: hh } })
 }
 
 // The shell after `update` took the message `m`.
@@ -3810,6 +3816,11 @@ function arranged[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event):
       // A screen that does not show can make its images again.
       if kind == android.MEMORY && level as i32 >= android.TRIM_UI_HIDDEN {
         return told_maybe(Shell { ...s, host: changed(Host { ...h, paint: h.dev.trim(h.paint) }) }, p, p.system(e));
+      }
+      // An activity that Android keeps at a change of the configuration
+      // gets no new window.
+      if kind == android.CONFIGURATION {
+        return told_maybe(Shell { ...s, host: changed(Host { ...h, told: 0 as u64, screen: read_again(h) }) }, p, p.system(e));
       }
       return told_maybe(s, p, p.system(e));
     },
