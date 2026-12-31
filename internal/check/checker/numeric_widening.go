@@ -170,10 +170,10 @@ func (c *checker) settleArrayLiteral(al *ast.ArrayLit, want ast.Type) {
 
 // settleComparedArrayLiteral gives an array literal on one side of == or !=
 // the element type of the array on the other side, as an assignment does.
-func (c *checker) settleComparedArrayLiteral(n *ast.Binary, lt, rt ast.Type) (ast.Type, ast.Type) {
+func (c *checker) settleComparedArrayLiteral(n *ast.Binary, lt, rt ast.Type, s *scope) (ast.Type, ast.Type) {
 	la, lok := lt.(ast.ArrayType)
 	ra, rok := rt.(ast.ArrayType)
-	if !lok || !rok || ast.Equal(lt, rt) {
+	if !lok || !rok || ast.Equal(lt, rt) || c.floatLiteralAtInteger(n.Left, lt, rt, s) || c.floatLiteralAtInteger(n.Right, rt, lt, s) {
 		return lt, rt
 	}
 	if al, ok := n.Right.(*ast.ArrayLit); ok {
