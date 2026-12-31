@@ -2631,7 +2631,7 @@ const MEMO_LIMIT: i32 = 4096;
 // The query of an entry of the memo. AskLarge has no answer: it marks the
 // position of a call that is too large for one comparison.
 @derive(cmp.Eq)
-enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape, AskLiteralBound }
+enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape, AskLiteralBound, AskNoLiteral }
 
 // The part of the query in the hash of an entry.
 function memo_query_hash(q: MemoQuery): i32 {
@@ -2644,6 +2644,7 @@ function memo_query_hash(q: MemoQuery): i32 {
     AskValue => 6,
     AskOpenShape => 7,
     AskLiteralBound => 8,
+    AskNoLiteral => 9,
   }
 }
 
@@ -56903,7 +56904,9 @@ function lit_call_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type
 }
 
 // lit_call_local_bound is lit_call_local with the type parameters that the
-// literal groups bind and the marked type of each.
+// literal groups bind and the marked type of each. The memo keeps a call with a
+// nested argument that gives no literal group. Without it, the time multiplies
+// with each level of the nest, because each walk tries the argument again.
 function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool, string[], typeinfo.Type[]) {
   let no_names: string[] = [];
   let no_types: typeinfo.Type[] = [];
@@ -56914,6 +56917,26 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
     }
   }
   s = lit_keyed(s, st);
+  if !c.args.any(nests) || any_reads_open(c.args, s) {
+    return lit_call_local_once(c, s, st);
+  }
+  let key = lit_marker(st.parent.len() * 2 + (if st.open_wide { 1 } else { 0 }));
+  if memo_read(s, AskNoLiteral, c, key).0 {
+    return (none, st, false, no_names, no_types);
+  }
+  let (t, out, found, bn, bt) = lit_call_local_once(c, s, st);
+  if !found {
+    memo_keep(s, AskNoLiteral, c, key, key, false, false);
+  }
+  (t, out, found, bn, bt)
+}
+
+// lit_call_local_once is lit_call_local_bound with no memo, for the scope s
+// that lit_keyed gives.
+function lit_call_local_once(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool, string[], typeinfo.Type[]) {
+  let no_names: string[] = [];
+  let no_types: typeinfo.Type[] = [];
+  let none = t_unknown("not a literal call local");
   c = gcall_view(c, s);
   if c.type_args.len() > 0 {
     return (none, st, false, no_names, no_types);
