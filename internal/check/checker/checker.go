@@ -11318,10 +11318,26 @@ func (c *checker) settleLiteralResult(fn *ast.FuncDecl) {
 
 // defaultLiteralParts gives each open number in t its default type.
 func defaultLiteralParts(t ast.Type) ast.Type {
+	return mapNumberParts(t, settledLiteralType)
+}
+
+// defaultIntegerParts gives each open integer part of t its default type. An
+// open float part stays open, so that a later use can still settle it.
+func defaultIntegerParts(t ast.Type) ast.Type {
+	return mapNumberParts(t, func(part ast.Type) ast.Type {
+		if isFloat(part) {
+			return part
+		}
+		return settledLiteralType(part)
+	})
+}
+
+// mapNumberParts is t with number applied to each part that has no parts.
+func mapNumberParts(t ast.Type, number func(ast.Type) ast.Type) ast.Type {
 	parts := func(ts []ast.Type) []ast.Type {
 		out := make([]ast.Type, len(ts))
 		for i, p := range ts {
-			out[i] = defaultLiteralParts(p)
+			out[i] = mapNumberParts(p, number)
 		}
 		return out
 	}
@@ -11329,9 +11345,9 @@ func defaultLiteralParts(t ast.Type) ast.Type {
 	case ast.TupleType:
 		return ast.TupleType{Elems: parts(tt.Elems)}
 	case ast.ArrayType:
-		return ast.ArrayType{Elem: defaultLiteralParts(tt.Elem)}
+		return ast.ArrayType{Elem: mapNumberParts(tt.Elem, number)}
 	case ast.SliceType:
-		return ast.SliceType{Elem: defaultLiteralParts(tt.Elem)}
+		return ast.SliceType{Elem: mapNumberParts(tt.Elem, number)}
 	case ast.StructType:
 		tt.Args = parts(tt.Args)
 		return tt
@@ -11339,7 +11355,7 @@ func defaultLiteralParts(t ast.Type) ast.Type {
 		tt.Args = parts(tt.Args)
 		return tt
 	}
-	return settledLiteralType(t)
+	return number(t)
 }
 
 // fillOpenNumbers gives each open number in t the settled number type that is
@@ -18715,10 +18731,12 @@ func openEnumJoin(a, b ast.Type) ast.Type {
 // fillOpenOperand checks the operand e again at the type of the operand from
 // when its own type t leaves a type argument open, as `None` in `None == o`.
 func (c *checker) fillOpenOperand(e ast.Expr, t ast.Type, from ast.Expr, other ast.Type, s *scope) ast.Type {
-	if composedLiteral(e) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) &&
+	call, _, _ := c.genericCallProjection(e)
+	if (composedLiteral(e) || call == e && isCompositeType(t) && !c.readsLitLocal(call)) && !ast.Equal(t, other) && !c.holdsOpenPart(t) && !c.holdsOpenPart(other) && sameButNumbers(t, other) &&
 		!c.floatLiteralAtInteger(from, other, t, s) && !c.floatLiteralAtInteger(e, t, other, s) {
 		// The numbers in the literal take the widths of the other operand.
-		other = defaultLiteralParts(fillOpenNumbers(other, t))
+		other = defaultIntegerParts(fillOpenNumbers(other, t))
+		c.promoteIntLiterals(e, other)
 		c.expectedType = other
 		c.setElemHintFor(e, other)
 		took := c.checkExpr(e, s)
@@ -18800,8 +18818,8 @@ func (c *checker) floatLiteralAtInteger(e ast.Expr, t, want ast.Type, s *scope) 
 	if ast.Equal(t, want) {
 		return false
 	}
-	if isInteger(want) && isFloat(t) {
-		return bareFloatLiteral(e)
+	if isInteger(want) && isFloat(t) && bareFloatLiteral(e) {
+		return true
 	}
 	each := func(es []ast.Expr, ts, wants []ast.Type) bool {
 		if len(es) != len(ts) || len(ts) != len(wants) {
@@ -18854,9 +18872,6 @@ func (c *checker) floatLiteralAtInteger(e ast.Expr, t, want ast.Type, s *scope) 
 				return true
 			}
 		}
-	case *ast.Ident:
-		decl := s.lookupVarDecl(x.Name)
-		return decl != nil && !decl.WasAnnotated && decl.Init != nil && composedLiteral(decl.Init) && c.floatLiteralAtInteger(decl.Init, t, want, s)
 	case *ast.IfExpr, *ast.MatchExpr, *ast.BlockExpr:
 		return slices.ContainsFunc(valueLeaves(x), func(leaf ast.Expr) bool {
 			return leaf != e && c.floatLiteralAtInteger(leaf, t, want, s)
@@ -19982,8 +19997,14 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 	case *ast.Call:
 		// A float payload of an enum local takes the width of its first use.
 		if construction, ok := c.info.EnumConstructions[x]; ok && len(construction.Payloads) == len(x.Args) {
+			payloads := construction.Payloads
+			if et, isEnum := t.(ast.EnumType); isEnum {
+				if ps, found := c.variantPayloadsAt(et, x.Callee.(*ast.Ident).Name); found {
+					payloads = ps
+				}
+			}
 			for i, a := range x.Args {
-				c.promoteIntLiterals(a, construction.Payloads[i])
+				c.promoteIntLiterals(a, payloads[i])
 			}
 			return
 		}

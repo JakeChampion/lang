@@ -1,0 +1,33 @@
+import "core/cmp";
+
+@derive(cmp.Eq)
+struct P[T] { v: T }
+
+function idt[T](a: T): T { a }
+
+function box[T](v: T): P[T] { P { v: v } }
+
+function main(): i32 {
+  // The comparison leaves the local open, so a later use makes it an f32.
+  let a = Some(2.0);
+  print(f"{Some(2) == a} {a == Some(3)}");
+  let narrow: Option[f32] = a;
+  print(f"{narrow == Some(2)}");
+  let c = (2.0, 7);
+  print(f"{(2, 7) == c} {c == (3, 7)} {(1, 9) < c}");
+  let e = [2.0, 0.5];
+  print(f"{[2, 1] == e} {e != [2, 1]}");
+  let g = P { v: 2.0 };
+  let h = g;
+  print(f"{P { v: 2 } == g} {P { v: 3 } == h}");
+  // A generic call with literal arguments takes the type of the other operand.
+  let d: P[f64] = P { v: 2.0 };
+  print(f"{(idt(P { v: 2 }), 1) == (d, 1)} {(box(3), 1) == (d, 1)} {idt(P { v: 2 }) == d}");
+  print(f"{[idt(2)] == [d.v]} {Some(idt(3)) == Some(d.v)}");
+  // 705032704 has the low 32 bits of 5000000000.
+  let u: u8 = 1;
+  let w: i64 = 5000000000;
+  print(f"{Some((u, 705032704)) == Some((1, w))} {Some((u, 5000000000)) == Some((1, w))}");
+  print(f"{(Some((u, 705032704)), 1) == (Some((1, w)), 1)}");
+  0
+}
