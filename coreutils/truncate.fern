@@ -386,7 +386,7 @@ function do_file(cfg: Cfg, name: string): bool {
   // Open for writing without truncation. A FIFO with no reader must fail
   // immediately, and -c must never create the target of a dangling link.
   let flags = if cfg.no_create { 2 } else { 3 };
-  match open_writer_with(name, flags) {
+  match filesystem.writer_with(name, flags) {
     Ok(w) => {
       let ok = false;
       let got: (Info, bool) = measure(w, cfg, name);
@@ -446,7 +446,7 @@ function reference_size(name: string): i64 {
       if st.is_file {
         return st.size;
       }
-      let end = match open_reader_with(name, 2) {
+      let end = match filesystem.reader_with(name, 2) {
         Ok(r) => {
           let got = r.seek(0i64, 2);
           let _ = r.close();

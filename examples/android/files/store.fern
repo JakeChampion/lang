@@ -188,7 +188,7 @@ function local_read(path: string, offset: i64, limit: i32): Result[smb.Part, str
 }
 
 function local_write(path: string, offset: i64, data: u8[]): Result[(), string] {
-  let opened = if offset == 0i64 { open_writer(path) } else { open_writer_with(path, 0) };
+  let opened = if offset == 0i64 { open_writer(path) } else { filesystem.writer_with(path, 0) };
   match opened {
     Ok(w) => {
       let failure = "";

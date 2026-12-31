@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "./lib/gnu";
 
@@ -1884,7 +1885,7 @@ pub function main(): i32 {
   let r = stdin();
   if sc.has_device {
     dev = sc.device;
-    match open_reader_with(sc.device, 2) {
+    match filesystem.reader_with(sc.device, 2) {
       Ok(h) => {
         r = h;
       },

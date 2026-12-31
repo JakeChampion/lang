@@ -205,7 +205,8 @@ The fluid draws at most 2 pixels across one dp, as the page does, and the
 GPU makes that picture as large as the window. The controls draw at the
 resolution of the window. The `max_pixel_ratio` setting changes the limit.
 
-The app asks for the fastest mode of the display, and draws a frame at each
+The app asks for the fastest mode of the display unless the battery saver
+is on, and draws a frame at each
 refresh: 60, 90 or 120 frames in a second. Each frame does one step of the
 simulation, of the time of the frame. The work of the GPU for one second
 is almost the same at each rate:

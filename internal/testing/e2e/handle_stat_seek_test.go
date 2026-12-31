@@ -11,7 +11,8 @@ import (
 )
 
 func handleStatSeekSource(path, out, app string) string {
-	return fmt.Sprintf(`function main(): i32 {
+	return fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
     match (open_reader(%[1]q)) {
         Err(_) => { return 30; },
         Ok(r) => {
@@ -101,7 +102,7 @@ func handleStatSeekSource(path, out, app string) string {
     // An append Writer's offset is 0 until it writes and the file's end
     // afterwards, and a seek moves the offset without moving the writes:
     // O_APPEND's rule, which the preview-2 body has to emulate.
-    match (open_appender(%[3]q)) {
+    match (filesystem.appender(%[3]q)) {
         Err(_) => { return 60; },
         Ok(a) => {
             match (a.seek(0 as i64, 1)) {
@@ -177,7 +178,7 @@ func handleStatSeekSource(path, out, app string) string {
             let _ = w.close();
         }
     }
-    match (open_appender(%[3]q)) {
+    match (filesystem.appender(%[3]q)) {
         Err(_) => { return 96; },
         Ok(w) => {
             match (w.flags()) {
@@ -277,7 +278,8 @@ func TestInterpHandleStatSeek(t *testing.T) {
 }
 
 func handleStatSeekWasmSource() string {
-	return `function main(): i32 {
+	return `import "std/filesystem";
+function main(): i32 {
     match (open_reader("hello.txt")) {
         Err(_) => { return 30; },
         Ok(r) => {
@@ -372,7 +374,7 @@ func handleStatSeekWasmSource() string {
         Err(_) => { return 52; },
         Ok(s) => { if (s != "0123ab6789") { return 53; } }
     }
-    match (open_appender("app.txt")) {
+    match (filesystem.appender("app.txt")) {
         Err(_) => { return 60; },
         Ok(a) => {
             match (a.seek(0 as i64, 1)) {
@@ -448,7 +450,7 @@ func handleStatSeekWasmSource() string {
             let _ = w.close();
         }
     }
-    match (open_appender("app.txt")) {
+    match (filesystem.appender("app.txt")) {
         Err(_) => { return 96; },
         Ok(w) => {
             match (w.flags()) {

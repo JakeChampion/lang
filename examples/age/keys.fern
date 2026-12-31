@@ -1,5 +1,6 @@
 // Recipients and identities: the strings and files that name the keys, with
 // the messages of age 1.3.2 for each malformed one.
+import "std/filesystem";
 import "std/crypto/hpke";
 import "std/crypto/x25519";
 import "std/filemode";
@@ -367,7 +368,7 @@ pub function identity_recipient(id: Identity): string {
 // The output file, made with mode 0600 as os.OpenFile makes it. It must not
 // be there.
 pub function create(path: string): Result[Writer, string] {
-  let w = match open_exclusive(path) {
+  let w = match filesystem.new_writer(path) {
     Ok(w) => w,
     Err(e) => {
       return Err(f"failed to open output file {q(path)}: open {path}: {text.errno_text(e)}");

@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/i32";
 import "std/i64";
@@ -1410,7 +1411,7 @@ function open_input(s: Settings): (Reader, bool) {
   if !s.have_in {
     return (stdin(), true);
   }
-  match open_reader_with(s.in_name, open_flags(s.iflag)) {
+  match filesystem.reader_with(s.in_name, open_flags(s.iflag)) {
     Err(e) => {
       gnu.error("failed to open " + gnu.quote(s.in_name) + ": " + gnu.io_error_text(e));
       return (stdin(), false);
@@ -1435,7 +1436,7 @@ function open_output(s: Settings): (Writer, bool) {
   if (s.conv & conv_nocreat()) != 0 {
     flags = 0;
   }
-  match open_writer_with(s.out_name, flags | open_flags(s.oflag)) {
+  match filesystem.writer_with(s.out_name, flags | open_flags(s.oflag)) {
     Err(e) => {
       gnu.error("failed to open " + gnu.quote(s.out_name) + ": " + gnu.io_error_text(e));
       return (stdout(), false);
@@ -1447,7 +1448,7 @@ function open_output(s: Settings): (Writer, bool) {
 }
 
 function open_out_appending(s: Settings): (Writer, bool) {
-  match open_appender(s.out_name) {
+  match filesystem.appender(s.out_name) {
     Err(e) => {
       gnu.error("failed to open " + gnu.quote(s.out_name) + ": " + gnu.io_error_text(e));
       return (stdout(), false);

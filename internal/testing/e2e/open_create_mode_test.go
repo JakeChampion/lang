@@ -8,16 +8,17 @@ import (
 	"testing"
 )
 
-const openCreateModeSrc = `function main(): i32 {
+const openCreateModeSrc = `import "std/filesystem";
+function main(): i32 {
     match (open_writer("w.out")) {
         Ok(w) => { let _ = w.close(); },
         Err(e) => { return 2; }
     }
-    match (open_appender("a.out")) {
+    match (filesystem.appender("a.out")) {
         Ok(w) => { let _ = w.close(); },
         Err(e) => { return 3; }
     }
-    match (open_exclusive("x.out")) {
+    match (filesystem.new_writer("x.out")) {
         Ok(w) => { let _ = w.close(); },
         Err(e) => { return 4; }
     }
