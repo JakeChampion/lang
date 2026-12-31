@@ -7,12 +7,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 
-	"github.com/jakechampion/lang/internal/check/checker"
 	"github.com/jakechampion/lang/internal/pkg/modload"
-	"github.com/jakechampion/lang/internal/pkg/platforms"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
+	"github.com/jakechampion/lang/internal/tools/gates"
 )
 
 const clockResolutionSource = `import "std/clock";
@@ -143,24 +143,21 @@ func TestWASMClockResolution(t *testing.T) {
 }
 
 func TestWASMClockSet(t *testing.T) {
-	prog, _, err := modload.LoadSource(clockSetSource)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := checker.Check(prog); err != nil {
-		t.Fatal(err)
+	check := func(target string) error {
+		prog, _, err := modload.LoadSource(clockSetSource)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = gates.Check("-", prog, target, nil)
+		return err
 	}
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
-		if vs := platforms.Enforce(prog, target); len(vs) != 0 {
-			t.Errorf("%s refused %q on %q; it has a clock to answer for", target, vs[0].Builtin, vs[0].Capability)
+		if err := check(target); err != nil {
+			t.Errorf("%s refused the program; it has a clock to answer for: %v", target, err)
 		}
 	}
-	refused := false
-	for _, v := range platforms.Enforce(prog, "arm64-freestanding") {
-		refused = refused || v.Builtin == "clock_set" && v.Capability == "now"
-	}
-	if !refused {
-		t.Errorf("arm64-freestanding did not refuse clock_set on now")
+	if err := check("arm64-freestanding"); err == nil || !strings.Contains(err.Error(), "does not provide `now`, required by `clock_set`") {
+		t.Errorf("arm64-freestanding did not refuse clock_set on now: %v", err)
 	}
 	if _, err := exec.LookPath("wasmtime"); err != nil {
 		t.Skip("wasmtime not on PATH")
