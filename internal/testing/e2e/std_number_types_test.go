@@ -29,6 +29,7 @@ func TestStdWrongNumberIsRefused(t *testing.T) {
 		{"a cipher suite as a signature scheme", "tls/message", "function f(h: message.ServerHello): message.Extension { return message.ext_signature_algorithms([h.cipher_suite]); }", "sigscheme.SignatureScheme"},
 		{"a handshake message as an extension", "tls/message", "function f(m: message.ClientHello): Option[u8[]] { return message.find(m.extensions, message.KindFinished); }", "expected message.ExtensionKind, got message.HandshakeKind"},
 		{"an HTTP status as a close code", "http/websocket", "function f(c: websocket.Conn): () { c.close(500, \"failed\"); }", "expected websocket.CloseCode, got i32"},
+		{"a cipher suite in the place of a group", "tls/message", "import \"std/tls/keyschedule\"; import \"std/tls/keyshare\"; function f(): message.Extension { message.ext_retry_group(keyschedule.Aes128GcmSha256) }", "expected keyshare.Group, got keyschedule.CipherSuite"},
 		{"a ticket as a number", "worker", "function f(own p: worker.Pool): i32 {\n  let (rest, ticket, _) = worker.wait_pool(p);\n  worker.close(rest);\n  let n: i32 = ticket;\n  return n;\n}", "expected i32, got worker.Ticket"},
 	} {
 		src := filepath.Join(t.TempDir(), "a.fern")

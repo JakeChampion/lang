@@ -2095,9 +2095,8 @@ function (c: Conn) __early_secret(t: handshake.TrafficSecret): Conn {
     let Some(ticket) = c.config.resume else {
       return c;
     };
-    let suite = keyschedule.cipher_suite(ticket.tls.suite_code()).unwrap_or(__suite(c));
     let s = c.spaces[recovery.ApplicationSpace.index()];
-    return Conn { ...c, spaces: c.spaces.with(recovery.ApplicationSpace.index(), Space { ...s, send: Some(packet.keys(suite, t.secret)) }), zero_rtt: true, streams: c.streams.with_peer(ticket.params) };
+    return Conn { ...c, spaces: c.spaces.with(recovery.ApplicationSpace.index(), Space { ...s, send: Some(packet.keys(ticket.tls.cipher_suite(), t.secret)) }), zero_rtt: true, streams: c.streams.with_peer(ticket.params) };
   }
   match c.__peer_transport_params() {
     Ok(p) => {
