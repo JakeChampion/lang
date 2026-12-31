@@ -190,6 +190,9 @@ type DynTraitType struct {
 	Traits        []string
 	Args          [][]Type
 	AssocBindings [][]AssocBinding
+	// Written is the type in the order of the source. Only the parser sets
+	// it, and only the formatter reads it.
+	Written *DynTraitType
 }
 
 type AssocBinding struct {
