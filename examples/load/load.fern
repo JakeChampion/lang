@@ -1163,8 +1163,8 @@ function http09_abort(): () {
     "stack backtrace:\nnote: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace."
   };
   eprint(f"\nthread '<unnamed>' ({id}) panicked at /home/runner/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hyper-1.11.0/src/proto/h1/role.rs:1221:22:\nunexpected request version: HTTP/0.9\n{note}");
-  signal.default(SIGABRT);
-  signal.raise(SIGABRT);
+  let _ = signal.default(SIGABRT);
+  let _ = signal.raise(SIGABRT);
   exit(134);
 }
 

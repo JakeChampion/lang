@@ -312,6 +312,11 @@ function test_drawings(): test.TestOutcome {
     test.assert_eq(r.chapter.pictures.len(), 2),
     test.assert_eq(box_of(r, red), "0 0 40 50: 850"),
     test.assert_eq(box_of(r, blue), "20 40 30 60: 200"),
+    // A drawing with only a ratio has the width of the column, and it is not
+    // higher than the page.
+    test.assert_eq(box_of(one("svg{display:block}", "<svg viewBox=\"0 0 4 1\"><rect width=\"4\" height=\"1\" fill=\"red\"/></svg>"), red), "0 0 200 50: 10000"),
+    test.assert_eq(box_of(one("svg{display:block}", "<svg viewBox=\"0 0 1 3\"><rect width=\"1\" height=\"3\" fill=\"red\"/></svg>"), red), "0 0 100 300: 30000"),
+    test.assert_eq(box_of(one("svg{display:block;height:20px}", "<svg viewBox=\"0 0 4 1\"><rect width=\"4\" height=\"1\" fill=\"red\"/></svg>"), red), "0 0 80 20: 1600"),
     // The pages of a different size have the same drawings.
     test.assert_eq(box_of(r.resized(book.View { width: 100.0, height: 200.0 }), red), "0 0 40 50: 850"),
   ]);
@@ -343,7 +348,7 @@ function test_drawing_files(): test.TestOutcome {
 // ink than a text of the usual weight.
 function test_drawing_text(): test.TestOutcome {
   let red = draw.rgb(255, 0, 0);
-  let of = (rule: string): Seen => seen(one("svg{display:block} body{font-family:Roboto} text{" + rule + "}", "<svg viewBox=\"0 0 100 50\"><text x=\"50\" y=\"40\" font-size=\"20\" fill=\"red\">HH</text></svg>"), 0, 1.0, red);
+  let of = (rule: string): Seen => seen(one("svg{display:block} body{font-family:Roboto} text{" + rule + "}", "<svg viewBox=\"0 0 100 50\" width=\"100\"><text x=\"50\" y=\"40\" font-size=\"20\" fill=\"red\">HH</text></svg>"), 0, 1.0, red);
   let (s, middle, bold) = (of(""), of("text-anchor:middle"), of("font-weight:bold"));
   return all_of([
     test.assert_eq(f"{s.left} {s.top} {s.right} {s.bottom}", "51 25 76 39"),

@@ -15,11 +15,11 @@ var readerStdinIRCases = []struct {
 	stdin    string
 	wantSyms []string
 }{
-	{"count-bytes", `function main(): i32 { let r: Reader = stdin(); let n: i32 = 0; while (true) { match (r.read_chunk(4096)) { Ok(c) => { if (c.len() == 0) { r.close(); return n; } n = n + c.len(); }, Err(e) => { r.close(); return n; } } } return n; }`, "hello", []string{"call __fn___fern_reader_read_chunk", "call __fn___fern_reader_close"}},
-	{"empty", `function main(): i32 { let r: Reader = stdin(); let n: i32 = 0; while (true) { match (r.read_chunk(4096)) { Ok(c) => { if (c.len() == 0) { r.close(); return n; } n = n + c.len(); }, Err(e) => { r.close(); return n; } } } return n; }`, "", []string{"call __fn___fern_reader_read_chunk", "call __fn___fern_reader_close"}},
-	{"longer", `function main(): i32 { let r: Reader = stdin(); let n: i32 = 0; while (true) { match (r.read_chunk(4096)) { Ok(c) => { if (c.len() == 0) { r.close(); return n; } n = n + c.len(); }, Err(e) => { r.close(); return n; } } } return n; }`, "hello world test", []string{"call __fn___fern_reader_read_chunk", "call __fn___fern_reader_close"}},
+	{"count-bytes", `function main(): i32 { let r: Reader = stdin(); let n: i32 = 0; while (true) { match (r.read_chunk(4096)) { Ok(c) => { if (c.len() == 0) { let _ = r.close(); return n; } n = n + c.len(); }, Err(e) => { let _ = r.close(); return n; } } } return n; }`, "hello", []string{"call __fn___fern_reader_read_chunk", "call __fn___fern_reader_close"}},
+	{"empty", `function main(): i32 { let r: Reader = stdin(); let n: i32 = 0; while (true) { match (r.read_chunk(4096)) { Ok(c) => { if (c.len() == 0) { let _ = r.close(); return n; } n = n + c.len(); }, Err(e) => { let _ = r.close(); return n; } } } return n; }`, "", []string{"call __fn___fern_reader_read_chunk", "call __fn___fern_reader_close"}},
+	{"longer", `function main(): i32 { let r: Reader = stdin(); let n: i32 = 0; while (true) { match (r.read_chunk(4096)) { Ok(c) => { if (c.len() == 0) { let _ = r.close(); return n; } n = n + c.len(); }, Err(e) => { let _ = r.close(); return n; } } } return n; }`, "hello world test", []string{"call __fn___fern_reader_read_chunk", "call __fn___fern_reader_close"}},
 	{"single-chunk", `function main(): i32 { let r: Reader = stdin(); return match (r.read_chunk(4096)) { Ok(c) => c.len(), Err(e) => 0 }; }`, "abcd", []string{"call __fn___fern_reader_read_chunk"}},
-	{"close-only", `function main(): i32 { let r: Reader = stdin(); r.close(); return 7; }`, "ignored", []string{"call __fn___fern_reader_close"}},
+	{"close-only", `function main(): i32 { let r: Reader = stdin(); let _ = r.close(); return 7; }`, "ignored", []string{"call __fn___fern_reader_close"}},
 }
 
 func runExitStdin(t *testing.T, bin, in string) int {

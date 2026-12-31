@@ -1081,7 +1081,7 @@ func TestWasmPreview2TcpFileWriteAdapterFree(t *testing.T) {
 
 	run("asrv", `function main(): i32 {
     match (open_appender("a.log")) {
-        Ok(w) => { w.write("entry\n"); w.close(); },
+        Ok(w) => { let _ = w.write("entry\n"); let _ = w.close(); },
         Err(e) => { return 3; }
     }
     let s: Socket = tcp_listen(`+p+`);

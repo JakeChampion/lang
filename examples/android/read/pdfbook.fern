@@ -83,7 +83,7 @@ pub struct Reading {
   window: render.Section,
   sought: render.Section,
   only: bool,
-  painter: worker.Service[Held],
+  painter: worker.Service,
   stage: i32,
   wait: i32,
   passages: string[],
@@ -467,8 +467,8 @@ function served(own h: Held, request: u8[], out: worker.Outbox): Held {
 }
 
 // A worker that gives the pictures and the text of the pages of `file`.
-function painter_of(file: read.Document, spares: Spare[]): worker.Service[Held] {
-  return worker.service((): Held => Held { file: file, fonts: fresh(spares), words: text.fonts(), spares: spares }, (own h: Held, request: u8[], out: worker.Outbox): Held => served(h, request, out));
+function painter_of(file: read.Document, spares: Spare[]): worker.Service {
+  return worker.service((): own Held => Held { file: file, fonts: fresh(spares), words: text.fonts(), spares: spares }, (own h: Held, request: u8[], out: worker.Outbox): own Held => served(h, request, out));
 }
 
 // True while the worker makes the picture and the text of the open page.

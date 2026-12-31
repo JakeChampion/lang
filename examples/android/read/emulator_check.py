@@ -11,18 +11,24 @@ It reads the text of the page from the accessibility layer.
 It turns the pages with touches, with a key and with the volume keys. It
 opens a part of the book from the table of contents, and makes the text
 larger. It closes the app with the back key, and requires the same place
-and the same size of the text after the next start. It then sends a file
-that the app cannot open, and requires the problem. It fails on a crash
-in logcat. OUT_DIR gets the frames and logcat.
+and the same size of the text after the next start.
+
+A different app then gives the app a book with an SVG picture, and a PDF
+file, with "open with". The check requires the text of the two files from
+the accessibility layer, and the picture on the screen. It then sends a
+file that the app cannot open, and requires the problem. It fails on a
+crash in logcat. OUT_DIR gets the frames and logcat.
 """
 
+import io
 from pathlib import Path
 import re
 import subprocess
 import sys
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, count, crashes, fail, finish, lines, logcat, read_until, screen, wait_for, wait_for_touch, wait_more  # noqa: E402
+from emulator import adb, count, crashes, downloaded, dump, fail, finish, lines, logcat, read_until, screen, wait_for, wait_for_touch, wait_more  # noqa: E402
 
 PACKAGE = "dev.fern.read"
 ACTIVITY = PACKAGE + "/" + PACKAGE + ".Main"
@@ -80,6 +86,104 @@ def places():
         return None
     cx, cy, lx, ly, sx, sy, ex, ey, step = (int(n) for n in found[-1])
     return {"contents": (cx, cy), "larger": (lx, ly), "smaller": (sx, sy), "entry": (ex, ey), "step": step}
+
+
+# The colour of the picture of the book that a different app gives.
+SEA = (0x00, 0xA0, 0x50)
+
+CONTAINER = """<?xml version="1.0"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+<rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"""
+
+PACKAGE_FILE = """<?xml version="1.0"?>
+<package version="3.0" xmlns="http://www.idpf.org/2007/opf" unique-identifier="id">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:fern:harbour</dc:identifier>
+<dc:title>The harbour</dc:title><dc:language>en</dc:language></metadata>
+<manifest><item id="one" href="one.xhtml" media-type="application/xhtml+xml" properties="svg"/></manifest>
+<spine><itemref idref="one"/></spine></package>"""
+
+# The second heading starts a new page.
+CHAPTER = """<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>The harbour</title>
+<style>h2 { break-before: page } svg { display: block }</style></head>
+<body><h1>The harbour</h1>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><rect width="100" height="40" fill="#00a050"/>
+<text x="50" y="25" text-anchor="middle" font-size="12" fill="#fff">North pier</text></svg>
+<p>Two boats came in before noon.</p>
+<h2>The evening tide</h2><p>No boat went out again.</p></body></html>"""
+
+
+def epub():
+    """An EPUB book of two pages with a drawing on the first page."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("mimetype", "application/epub+zip")
+        z.writestr("META-INF/container.xml", CONTAINER)
+        z.writestr("book.opf", PACKAGE_FILE)
+        z.writestr("one.xhtml", CHAPTER)
+    return out.getvalue()
+
+
+def pdf():
+    """A PDF file of one page with one line of text."""
+    text = b"BT /F1 24 Tf 40 340 Td (Harbour dues) Tj ET"
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(text), text),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ]
+    out = b"%PDF-1.7\n"
+    places = []
+    for number, body in enumerate(objects, 1):
+        places.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    table = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % place for place in places)
+    return out + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, table)
+
+
+def has_text(out, step, text):
+    """True when the accessibility layer has an item of the app with
+    `text`."""
+    item = re.compile(r'<node [^>]*text="[^"]*' + re.escape(text) + r'[^"]*"[^>]*package="dev\.fern\.read"')
+    return bool(read_until(lambda: item.search(dump(out, step)), bool, timeout=60))
+
+
+def check_given(out, width, height):
+    """A different app gives the app a file of MediaStore, with the intent
+    of "open with". The filter of the manifest must select the app. The
+    root user cannot give the permission to read a file, and the shell user
+    can."""
+    shell = ["su", "shell"] if adb("shell", "id", "-u").strip() == "0" else []
+    for name, mime, data, text in (("fern-harbour.epub", "application/epub+zip", epub(), "The harbour"),
+                                   ("fern-dues.pdf", "application/pdf", pdf(), "Harbour dues")):
+        uri = downloaded(name, mime, data)
+        if not uri:
+            continue
+        said = adb("shell", *shell, "am", "start", "-W", "--grant-read-uri-permission", "-a", "android.intent.action.VIEW",
+                   "-d", uri, "-t", mime, "-p", PACKAGE, check=False)
+        if not wait_for(rf"read: a book of {len(data)} bytes from a different app", timeout=60):
+            fail(f"the app did not get {name}: {said.strip()}")
+            continue
+        if not has_text(out, name, text):
+            fail(f"the accessibility layer does not have the text of {name}")
+        if name.endswith(".epub"):
+            check_harbour(out, width, height)
+        adb("shell", "content", "delete", "--uri", uri, check=False)
+
+
+def check_harbour(out, width, height):
+    """The first page of the book has its picture, and the next page has
+    the second heading."""
+    seen = read_until(lambda: count(screen(out, "harbour")[2], SEA), lambda n: n > 0)
+    print(f"harbour: {seen} pixels of the picture", flush=True)
+    if seen < width * width / 10:
+        fail(f"the picture of the book has {seen} pixels, want {width * width // 10} or more")
+    if after("a touch in the book", lambda: tap(width * 0.9, height / 2)) and not has_text(out, "harbour-2", "The evening tide"):
+        fail("the accessibility layer does not have the heading of the second page")
 
 
 def start():
@@ -185,6 +289,8 @@ def main(apk, out):
         fail(f"the app started again at {last_page()}, want the saved place {large}")
     if not wait_for(r"read: text at 130 percent", timeout=10):
         fail("the app did not start again with the saved size of the text")
+
+    check_given(out, width, height)
 
     # No app has the content of this URI.
     adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "content://dev.fern.none/book.epub",

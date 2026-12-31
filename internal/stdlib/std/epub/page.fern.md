@@ -675,7 +675,7 @@ pub function (f: Fonts) outline(text: string, family: string, weight: i32, itali
   let space = (spacing * (EM as f64)).round() as i32;
   let b = Build { ...build(false), text: typeset.text().spaced(space) }.written(f, text, order_of(f, family, weight, italic), EM);
   let faces = b.faces_in_work();
-  let p = typeset.prepare(b.text, faces, typeset.Options { ...typeset.options(), direction: if rtl { bidi.RTL } else { bidi.LTR } });
+  let p = typeset.prepare(b.text, faces, typeset.Options { ...typeset.options(), direction: if rtl { bidi.Rtl } else { bidi.Ltr } });
   let out = vector.path();
   let (ascent, descent) = (0, 0);
   // A line has no width for the spaces at its end. They are at its left

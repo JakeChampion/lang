@@ -1,0 +1,19 @@
+import "core/cmp";
+
+@derive(cmp.Debug)
+struct Line { text: string, n: i32 }
+
+@derive(cmp.Debug)
+enum Tok { Word(string), Pair(string, i32), End }
+
+@derive(cmp.Debug)
+struct Box[T] { item: T }
+
+function main(): i32 {
+  print(Line { text: "a\n\"b\"", n: 2 }.to_debug());
+  print(Tok.Word("tab\there").to_debug());
+  print(Tok.Pair("back\\slash", 3).to_debug());
+  print(Tok.End.to_debug());
+  print(Box { item: "q\"" }.to_debug());
+  return 0;
+}

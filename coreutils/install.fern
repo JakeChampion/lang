@@ -465,12 +465,12 @@ function same_bytes(a: string, b: string): bool {
       match open_reader(b) {
         Ok(rb) => {
           let same = compare_streams(ra, rb);
-          ra.close();
-          rb.close();
+          let _ = ra.close();
+          let _ = rb.close();
           return same;
         },
         Err(_) => {
-          ra.close();
+          let _ = ra.close();
           return false;
         }
       }

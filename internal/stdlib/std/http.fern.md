@@ -2905,7 +2905,7 @@ function __file_ranges_read(path: string, ranges: i64[], seams: u8[][]): Option[
   match open_reader(path) {
     Ok(r) => {
       let got: Option[u8[]] = file_ranges_bytes(ranges, seams, (offset: i64, len: i64): Option[u8[]] => __read_span(r, offset, len));
-      r.close();
+      let _ = r.close();
       return got;
     },
     Err(e) => {
@@ -3006,7 +3006,7 @@ function __file_stat(path: string): Option[FileStat] {
   match open_reader(path) {
     Ok(r) => {
       let measured = r.stat();
-      r.close();
+      let _ = r.close();
       match measured {
         Ok(st) => {
           return Some(st);
@@ -3064,7 +3064,7 @@ function __file_read(f: FileBody, offset: i64, n: i32): Option[u8[]] {
       if __same_file(r, f.id) {
         got = __read_span(r, offset, n as i64);
       }
-      r.close();
+      let _ = r.close();
       return got;
     },
     Err(e) => {

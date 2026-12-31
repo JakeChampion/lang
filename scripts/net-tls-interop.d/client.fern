@@ -117,7 +117,7 @@ function over(cfg: client.Config, port: i32): Result[Outcome, tls.TlsError] {
   let conn = client.connect("localhost", port, cfg, time.duration_seconds(10))?;
   let raw = exchange(conn)?;
   let c = raw.conn;
-  c.close();
+  let _ = c.close();
   let alpn = if c.session.alpn().len() > 0 { " " + c.session.alpn() } else { "" };
   let cut = if raw.truncated { " (no close_notify)" } else { "" };
   return Ok(Outcome { answer: answered(raw.data) + alpn + cut, tickets: c.tickets, resumed: c.session.resumed() });
@@ -153,7 +153,7 @@ function handshakes(cfg: client.Config, port: i32): string {
   for _ in 0..20 {
     match client.connect("localhost", port, cfg, time.duration_seconds(10)) {
       Ok(c) => {
-        c.close();
+        let _ = c.close();
       },
       Err(e) => {
         return "error " + e.message();
