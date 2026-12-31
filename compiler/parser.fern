@@ -4496,7 +4496,7 @@ function build_nested_arm_match(scrut: ast.Expr, arms: ast.MatchArm[], written: 
         let marms: ast.MatchArm[] = [];
         if pv.elems.len() > 0 {
           let one: ast.MatchArm[] = [ast.MatchArm { ...a, body: flagged }];
-          marms = marms.append(matchdesugar.build_merged_arm(pv.type_name, one, 0, 1, [], false, 0, ""));
+          marms = marms.append(matchdesugar.build_merged_arm(pv.type_name, one, 0, 1, None, 0, ""));
         } else {
           let path = flagged;
           if let Some(guard) = a.guard {
@@ -8068,33 +8068,36 @@ function claim_method_name(fd0: ast.FuncDecl, tname: string, targs: string, own 
   MethodClaim { fn: renamed_fd, keys: util.grown(keys, base + "." + renamed), traits: traits.append(claimed) }
 }
 
-// The simple trait names of derives. "HashSeeded" follows the `Hash` of core/cmp.
-function derive_kinds(derives: string[], imports: ast.Import[]): string[] {
-  let kinds: string[] = [];
+// The traits of derives that are derivable. The checker refuses the others.
+function known_derives(derives: string[]): dyntraits.Derivable[] {
+  let out: dyntraits.Derivable[] = [];
   for d in derives {
-    kinds = kinds.append(typeref.derive_simple_name(d));
-    if dyntraits.derives_std_hash(d, imports) {
-      kinds = kinds.append("HashSeeded");
+    if let Some(known) = dyntraits.derivable(d) {
+      out = out.append(known);
     }
   }
-  kinds
+  out
 }
 
-// std_alias returns the qualifier for the module std/name, or an empty string.
-function std_alias(imports: ast.Import[], name: string): string {
+// std_alias returns the qualifier for the module std/name, if the file imports it.
+function std_alias(imports: ast.Import[], name: string): Option[string] {
   for im in imports {
     if im.path == "std/" + name {
       if im.alias.len() > 0 {
-        return im.alias;
+        return Some(im.alias);
       }
-      return name;
+      return Some(name);
     }
   }
-  ""
+  None
 }
 
-function derive_aliases(imports: ast.Import[]): derive.Aliases {
-  derive.Aliases { json: std_alias(imports, "json"), prop: std_alias(imports, "prop") }
+function derive_uses(derives: string[], imports: ast.Import[]): derive.Uses {
+  let seeded = false;
+  for d in derives {
+    seeded = seeded || dyntraits.derives_std_hash(d, imports);
+  }
+  derive.Uses { json: std_alias(imports, "json"), prop: std_alias(imports, "prop"), seeded_hash: seeded }
 }
 
 struct DeclAttr { name: string, derives: string[], iface: string, wit: string, form: ast.ImportForm }
@@ -8200,8 +8203,13 @@ function attr_conflict(attrs: DeclAttr[], next_attr: DeclAttr): string {
 
 // Whether the derive `d` makes a method that takes a value of the type without `own`.
 function derived_method_reads_value(d: string): bool {
-  let kind = typeref.derive_simple_name(d);
-  kind != "Default" && kind != "FromJson" && kind != "Arbitrary"
+  let Some(known) = dyntraits.derivable(d) else {
+    return true;
+  };
+  match known {
+    dyntraits.DefaultDerive | dyntraits.FromJsonDerive | dyntraits.ArbitraryDerive => false,
+    _ => true,
+  }
 }
 
 // The attribute `name` among `attrs`, or no attribute.
@@ -9502,7 +9510,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       flines = record_field_lines(flines, verbatim, sr_decl.name, sr_decl.line, field_lines(sr_decl.fields));
       let sr_derives = decl_attr_named(attrs, "derive").derives;
       structs = structs.append(ast.StructDecl { ...sr_decl, derives: sr_derives, must_consume: has_decl_attr(attrs, "must_consume"), secret: has_decl_attr(attrs, "secret"), value_type: has_decl_attr(attrs, "value"), is_pub: decl_pub, is_package: decl_package, opaque: decl_opaque });
-      funcs = derive.synth_derives(sr_decl, erase_view_struct(sr_decl), derive_kinds(sr_derives, imports), funcs, derive_aliases(imports));
+      funcs = derive.synth_derives(sr_decl, erase_view_struct(sr_decl), known_derives(sr_derives), funcs, derive_uses(sr_derives, imports));
       continue;
     }
     if kw == "type" {
@@ -9516,10 +9524,11 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (ast.Module,
       p = enr_p;
       flines = record_field_lines(flines, verbatim, enr_name, eline, enr_vlines);
       enums = enums.append(ast.EnumDecl { name: enr_name, variant_names: enum_variant_names(enr_variants), type_params: enr_type_params, const_params: enr_const_params, line: eline, col: ecol, must_consume: has_decl_attr(attrs, "must_consume"), try_marker: has_decl_attr(attrs, "try"), is_pub: decl_pub, is_package: decl_package, module: "", instance: "", visible_from: [] });
+      let enr_derives = decl_attr_named(attrs, "derive").derives;
       for ei in 0..enr_variants.len() {
-        structs = structs.append(ast.StructDecl { ...enr_variants[ei], derives: decl_attr_named(attrs, "derive").derives });
+        structs = structs.append(ast.StructDecl { ...enr_variants[ei], derives: enr_derives });
       }
-      funcs = derive.synth_enum_derives(enr_name, enr_type_params, enr_variants, erase_view_structs(enr_variants), derive_kinds(decl_attr_named(attrs, "derive").derives, imports), funcs, derive_aliases(imports));
+      funcs = derive.synth_enum_derives(enr_name, enr_type_params, enr_variants, erase_view_structs(enr_variants), known_derives(enr_derives), funcs, derive_uses(enr_derives, imports));
       continue;
     }
     if kw == "const" {

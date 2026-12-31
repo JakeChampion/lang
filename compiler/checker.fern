@@ -38460,8 +38460,8 @@ function lu_each_binding(fx: LuFn, site: LuSite, name: string): bool {
   false
 }
 
-function lu_dies(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, has_outer: bool, site: LuSite): bool {
-  lu_dies_at(fx, call, aid, outer, has_outer, site, false)
+function lu_dies(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: Option[ast.Expr], site: LuSite): bool {
+  lu_dies_at(fx, call, aid, outer, site, false)
 }
 
 // A break or a continue in a value block of the statement reaches a read of
@@ -38485,7 +38485,7 @@ function lu_left_live(fx: LuFn, site: LuSite, name: string, field: string): bool
 // last one, but the call itself reads it more than one time. The interpreter
 // moves a name at its key, so only the "~" key of lu_reread_receiver permits
 // a second read there.
-function lu_dies_at(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Expr, has_outer: bool, site: LuSite, reread: bool): bool {
+function lu_dies_at(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: Option[ast.Expr], site: LuSite, reread: bool): bool {
   let name = aid.name;
   let elem = lu_elem_fresh(fx, site, name) || lu_each_binding(fx, site, name);
   if fx.interp && lu_decl_count(fx, name) == 0 && !util.has_str(fx.params, name) && lu_rebind_site(site, name) {
@@ -38510,8 +38510,10 @@ function lu_dies_at(fx: LuFn, call: ast.Expr, aid: ast.ExprIdent, outer: ast.Exp
   // An enclosing call can mention the name elsewhere only in reads of a
   // field that holds no handle, before the call.
   let mentions = if reread { astwalk.count_ident_expr(call, name) } else { 1 };
-  if has_outer && astwalk.count_ident_expr(outer, name) > mentions && !lu_outer_reads_before(fx, outer, call, name) {
-    return false;
+  if let Some(around) = outer {
+    if astwalk.count_ident_expr(around, name) > mentions && !lu_outer_reads_before(fx, around, call, name) {
+      return false;
+    }
   }
   if reread {
     return !lu_live_after(fx, site, call, lu_last_mention(call, aid));
@@ -39348,7 +39350,7 @@ function lu_iter_owned(fx: LuFn, iter: ast.Expr): bool {
 function lu_move_site(fx: LuFn, e: ast.Expr, site: LuSite, own acc: string[]): string[] {
   match e {
     ast.ExprIdent(aid) => {
-      if lu_dies(fx, e, aid, e, false, site) && lu_loose_tag(fx, site, e, aid).len() == 0 {
+      if lu_dies(fx, e, aid, None, site) && lu_loose_tag(fx, site, e, aid).len() == 0 {
         return acc.append(lu_key(aid.line, aid.col));
       }
       if lu_own_param(fx, aid.name) && !lu_escapes_at(fx, aid.name, aid) && !lu_live_after(fx, site, e, aid) {
@@ -39617,14 +39619,14 @@ function lu_try_at(x: ast.Expr, own found: bool): bool {
   found
 }
 
-function lu_call(c: ast.ExprCall, e: ast.Expr, outer: ast.Expr, has_outer: bool, site: LuSite, fx: LuFn, own acc: string[]): string[] {
+function lu_call(c: ast.ExprCall, e: ast.Expr, outer: Option[ast.Expr], site: LuSite, fx: LuFn, own acc: string[]): string[] {
   if let ast.ExprFieldAccess(fa) = c.callee {
     if fx.ofuncs.methods.has(fa.field) || !fx.interp && fx.ofuncs.all_methods.has(fa.field) {
       for p in lu_arg_parts(fa.obj, []) {
         let before = acc.len();
-        acc = lu_lent_arg(p, e, outer, has_outer, site, fx, acc);
+        acc = lu_lent_arg(p, e, outer, site, fx, acc);
         if acc.len() == before && fx.interp && in_place_update(fa.field) {
-          acc = lu_reread_receiver(p, e, outer, has_outer, site, fx, acc);
+          acc = lu_reread_receiver(p, e, outer, site, fx, acc);
         }
       }
       if !lu_fresh_value(fx, fa.obj) {
@@ -39632,18 +39634,18 @@ function lu_call(c: ast.ExprCall, e: ast.Expr, outer: ast.Expr, has_outer: bool,
       }
     }
     for p in lu_call_parts(c.args) {
-      acc = lu_lent_arg(p, e, outer, has_outer, site, fx, acc);
+      acc = lu_lent_arg(p, e, outer, site, fx, acc);
     }
     return acc;
   }
   let cname = ow_ident_name(c.callee);
   if cname.len() == 0 || util.has_str(fx.params, cname) || !ow_is_own_func(fx.ofuncs, cname) {
     for p in lu_call_parts(c.args) {
-      acc = lu_lent_arg(p, e, outer, has_outer, site, fx, acc);
+      acc = lu_lent_arg(p, e, outer, site, fx, acc);
     }
     // A call of a `once` function value consumes the callee.
     if cname.len() > 0 {
-      acc = lu_own_arg(c.callee, e, outer, has_outer, site, fx, acc);
+      acc = lu_own_arg(c.callee, e, outer, site, fx, acc);
     }
     return acc;
   }
@@ -39651,9 +39653,9 @@ function lu_call(c: ast.ExprCall, e: ast.Expr, outer: ast.Expr, has_outer: bool,
   for i in 0..c.args.len() {
     for p in lu_arg_parts(c.args[i], []) {
       if i < flags.len() && flags[i] {
-        acc = lu_own_arg(p, e, outer, has_outer, site, fx, acc);
+        acc = lu_own_arg(p, e, outer, site, fx, acc);
       } else {
-        acc = lu_lent_arg(p, e, outer, has_outer, site, fx, acc);
+        acc = lu_lent_arg(p, e, outer, site, fx, acc);
       }
     }
     if i < flags.len() && flags[i] {
@@ -39665,26 +39667,26 @@ function lu_call(c: ast.ExprCall, e: ast.Expr, outer: ast.Expr, has_outer: bool,
 
 // An argument that the callee borrows. The result of the call can hold it,
 // so an own parameter at its last use has a key here, as a local has.
-function lu_lent_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: bool, site: LuSite, fx: LuFn, own acc: string[]): string[] {
+function lu_lent_arg(a: ast.Expr, e: ast.Expr, outer: Option[ast.Expr], site: LuSite, fx: LuFn, own acc: string[]): string[] {
   if let ast.ExprIdent(id) = a {
     if lu_own_param(fx, id.name) {
       // The callee borrows the name, so the other arguments can read
       // scalars of it, and values that hold no handle.
       let n = astwalk.count_ident_expr(e, id.name);
       let reread = !fx.interp && n > 1 && lu_plain_reads(fx, e, id) == n - 1;
-      if lu_dies_at(fx, e, id, outer, has_outer, LuSite { ...site, stored: true }, reread) {
+      if lu_dies_at(fx, e, id, outer, LuSite { ...site, stored: true }, reread) {
         return acc.append(lu_key(id.line, id.col));
       }
       return acc;
     }
   }
-  lu_method_arg(a, e, outer, has_outer, site, fx, acc)
+  lu_method_arg(a, e, outer, site, fx, acc)
 }
 
-function lu_own_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: bool, site: LuSite, fx: LuFn, own acc: string[]): string[] {
+function lu_own_arg(a: ast.Expr, e: ast.Expr, outer: Option[ast.Expr], site: LuSite, fx: LuFn, own acc: string[]): string[] {
   match a {
     ast.ExprIdent(aid) => {
-      if lu_dies(fx, e, aid, outer, has_outer, site) {
+      if lu_dies(fx, e, aid, outer, site) {
         acc = acc.append(lu_key(aid.line, aid.col) + lu_loose_tag(fx, site, e, aid) + lu_copy_tag(fx, e, aid));
       }
     },
@@ -39749,18 +39751,18 @@ pub function in_place_update(method: string): bool {
 // it again. Its key carries "~": the interpreter takes the element that the
 // value of a `with` reads before it reads the receiver, or it runs the
 // arguments before it reads the receiver.
-function lu_reread_receiver(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: bool, site: LuSite, fx: LuFn, own acc: string[]): string[] {
+function lu_reread_receiver(a: ast.Expr, e: ast.Expr, outer: Option[ast.Expr], site: LuSite, fx: LuFn, own acc: string[]): string[] {
   if let ast.ExprIdent(id) = a {
-    if lu_dies_at(fx, e, id, outer, has_outer, site, true) {
+    if lu_dies_at(fx, e, id, outer, site, true) {
       return acc.append(lu_key(id.line, id.col) + lu_loose_tag(fx, site, e, id) + "~");
     }
   }
   acc
 }
 
-function lu_method_arg(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: bool, site: LuSite, fx: LuFn, own acc: string[]): string[] {
+function lu_method_arg(a: ast.Expr, e: ast.Expr, outer: Option[ast.Expr], site: LuSite, fx: LuFn, own acc: string[]): string[] {
   if let ast.ExprIdent(id) = a {
-    if lu_dies(fx, e, id, outer, has_outer, site) {
+    if lu_dies(fx, e, id, outer, site) {
       return acc.append(lu_key(id.line, id.col) + lu_loose_tag(fx, site, e, id));
     }
   }
@@ -39816,8 +39818,8 @@ function lu_stored_parts(fx: LuFn, e: ast.Expr): ast.Expr[] {
 // A stored value at the last read of its value moves into the owner. lu_call
 // gives the key of a local that is an argument. This gives the key of a local
 // in a literal that no call holds, and the key of an own parameter.
-function lu_stored(e: ast.Expr, outer: ast.Expr, has_outer: bool, site: LuSite, fx: LuFn, own acc: string[]): string[] {
-  let bare = !has_outer && lu_is_literal(e);
+function lu_stored(e: ast.Expr, outer: Option[ast.Expr], site: LuSite, fx: LuFn, own acc: string[]): string[] {
+  let bare = outer.is_none() && lu_is_literal(e);
   for part in lu_stored_parts(fx, e) {
     let ast.ExprIdent(id) = part else {
       continue;
@@ -39826,11 +39828,11 @@ function lu_stored(e: ast.Expr, outer: ast.Expr, has_outer: bool, site: LuSite, 
       // The other parts can read what holds no handle.
       let n = astwalk.count_ident_expr(e, id.name);
       let reread = !fx.interp && n > 1 && lu_plain_reads(fx, e, id) == n - 1;
-      if lu_dies_at(fx, e, id, outer, has_outer, LuSite { ...site, stored: true }, reread) {
+      if lu_dies_at(fx, e, id, outer, LuSite { ...site, stored: true }, reread) {
         acc = acc.append(lu_key(id.line, id.col));
       }
     } else if bare {
-      acc = lu_method_arg(part, e, outer, has_outer, site, fx, acc);
+      acc = lu_method_arg(part, e, outer, site, fx, acc);
     }
   }
   acc
@@ -39910,31 +39912,29 @@ function lu_children(e: ast.Expr): ast.Expr[] {
   out
 }
 
-function lu_expr(e: ast.Expr, outer: ast.Expr, has_outer: bool, site: LuSite, fx: LuFn, own acc: string[]): string[] {
-  let o = outer;
-  let ho = has_outer;
+function lu_expr(e: ast.Expr, outer: Option[ast.Expr], site: LuSite, fx: LuFn, own acc: string[]): string[] {
+  let around = outer;
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
       if lm.origin == ast.WrittenLambda || lm.origin == ast.NestedFnLambda || c.args.len() > 0 {
         return acc;
       }
       let sc = LuScope { frames: site.frames, head: lu_plain_frame(lm.body, fx.noret), framed: false, binders: site.binders, bindings: site.bindings, loop_depth: site.loop_depth, in_loop: site.in_loop, in_iife: true, in_defer: site.in_defer };
-      return lu_stmts(lm.body, sc, outer, has_outer, fx, acc);
+      return lu_stmts(lm.body, sc, outer, fx, acc);
     }
-    acc = lu_call(c, e, outer, has_outer, site, fx, acc);
-    if !ho {
-      o = e;
-      ho = true;
+    acc = lu_call(c, e, outer, site, fx, acc);
+    if around.is_none() {
+      around = Some(e);
     }
   }
   if let ast.ExprLambda(lm) = e {
     return lu_once_captures(lm, fx, acc);
   }
   if !fx.interp {
-    acc = lu_stored(e, outer, has_outer, site, fx, acc);
+    acc = lu_stored(e, outer, site, fx, acc);
   }
   for child in lu_children(e) {
-    acc = lu_expr(child, o, ho, site, fx, acc);
+    acc = lu_expr(child, around, site, fx, acc);
   }
   acc
 }
@@ -40013,18 +40013,11 @@ function lu_once_capture_key(lm: ast.ExprLambda, name: string): string {
   lu_key(lm.line, lm.col) + "@" + name
 }
 
-function lu_root(e: ast.Expr, site: LuSite, outer: ast.Expr, has_outer: bool, fx: LuFn, own acc: string[]): string[] {
-  if has_outer {
-    return lu_expr(e, outer, true, site, fx, acc);
-  }
-  lu_expr(e, e, false, site, fx, acc)
-}
-
 // `let a = b` at the last use of b gives the value of b to a, unless a loop
 // reads b again. A destructure of b gives it to the names that it binds. Its
 // key carries "=". The interpreter gets a plain key, and moves the value out
 // of the slot of b. For `let a = b.f` it gets the key of the field.
-function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, outer: ast.Expr, has_outer: bool, own acc: string[]): string[] {
+function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, outer: Option[ast.Expr], own acc: string[]): string[] {
   if let ast.ExprFieldAccess(fa) = v.init {
     if let ast.ExprIdent(q) = fa.obj {
       if fx.interp && lu_field_dies(fx, v.init, fa, q, site) {
@@ -40040,7 +40033,7 @@ function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, outer: ast.Expr, 
     return acc;
   }
   if fx.interp {
-    if lu_dies_at(fx, v.init, src, outer, has_outer, site, false) {
+    if lu_dies_at(fx, v.init, src, outer, site, false) {
       return acc.append(lu_key(src.line, src.col));
     }
     return acc;
@@ -40055,32 +40048,32 @@ function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, outer: ast.Expr, 
 // they and the blocks inside them add no frame of their own.
 // An `if` with its `else if` chain. The block of an `else if` declares nothing
 // and has no later statement, so only the innermost one needs a frame.
-function lu_if(first: ast.StmtIf, at: LuSite, sc: LuScope, outer: ast.Expr, has_outer: bool, fx: LuFn, own acc: string[]): string[] {
+function lu_if(first: ast.StmtIf, at: LuSite, sc: LuScope, outer: Option[ast.Expr], fx: LuFn, own acc: string[]): string[] {
   let f = first;
   let site = at;
   while true {
-    acc = lu_root(f.cond, site, outer, has_outer, fx, acc);
-    acc = lu_stmts(f.then_body, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(f.then_body, fx.noret) }, outer, has_outer, fx, acc);
+    acc = lu_expr(f.cond, outer, site, fx, acc);
+    acc = lu_stmts(f.then_body, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(f.then_body, fx.noret) }, outer, fx, acc);
     let rest = f.else_body;
     let head = lu_plain_frame(rest, fx.noret);
     if rest.len() != 1 {
-      return lu_stmts(rest, LuScope { ...sc, frames: site.frames, head: head }, outer, has_outer, fx, acc);
+      return lu_stmts(rest, LuScope { ...sc, frames: site.frames, head: head }, outer, fx, acc);
     }
     let ast.StmtIf(next) = rest[0] else {
-      return lu_stmts(rest, LuScope { ...sc, frames: site.frames, head: head }, outer, has_outer, fx, acc);
+      return lu_stmts(rest, LuScope { ...sc, frames: site.frames, head: head }, outer, fx, acc);
     };
     site = LuSite { ...at, stmts: rest, idx: 0, frames: lu_site_frames(LuScope { ...sc, frames: at.frames, head: head }, 0) };
     f = next;
   }
 }
 
-function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bool, fx: LuFn, own acc: string[]): string[] {
+function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: Option[ast.Expr], fx: LuFn, own acc: string[]): string[] {
   for i in 0..stmts.len() {
     let site = LuSite { stmts: stmts, idx: i, frames: lu_site_frames(sc, i), binders: sc.binders, bindings: sc.bindings, loop_depth: sc.loop_depth, in_loop: sc.in_loop, in_iife: sc.in_iife, in_defer: sc.in_defer, stored: false };
     match stmts[i] {
       ast.StmtVar(v) => {
-        acc = lu_root(v.init, site, outer, has_outer, fx, acc);
-        acc = lu_alias_take(fx, v, site, outer, has_outer, acc);
+        acc = lu_expr(v.init, outer, site, fx, acc);
+        acc = lu_alias_take(fx, v, site, outer, acc);
         if !sc.framed {
           sc = LuScope { ...sc, bindings: lu_value_local_lives(stmts[i], site, sc) };
         }
@@ -40089,45 +40082,45 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
         // An own parameter takes the value that replaces it.
         if lu_own_param(fx, a.target) {
           for part in lu_arg_parts(a.value, []) {
-            acc = lu_own_arg(part, a.value, outer, has_outer, site, fx, acc);
+            acc = lu_own_arg(part, a.value, outer, site, fx, acc);
           }
         }
-        acc = lu_root(a.value, site, outer, has_outer, fx, acc);
+        acc = lu_expr(a.value, outer, site, fx, acc);
       },
       ast.StmtReturn(r) => {
         if fx.ret_own {
           for part in lu_arg_parts(r.value, []) {
-            acc = lu_own_arg(part, r.value, outer, has_outer, site, fx, acc);
+            acc = lu_own_arg(part, r.value, outer, site, fx, acc);
           }
         }
-        acc = lu_root(r.value, site, outer, has_outer, fx, acc);
+        acc = lu_expr(r.value, outer, site, fx, acc);
       },
       ast.StmtExpr(x) => {
-        acc = lu_root(x.value, site, outer, has_outer, fx, acc);
+        acc = lu_expr(x.value, outer, site, fx, acc);
       },
       ast.StmtIf(f) => {
-        acc = lu_if(f, site, sc, outer, has_outer, fx, acc);
+        acc = lu_if(f, site, sc, outer, fx, acc);
       },
       ast.StmtWhile(w) => {
         // A while condition repeats with its body. A for iterator does not.
-        acc = lu_root(w.cond, LuSite { ...site, loop_depth: sc.loop_depth + 1 }, outer, has_outer, fx, acc);
-        acc = lu_stmts(w.body, LuScope { ...sc, frames: site.frames, head: lu_loop_frame(w.body, stmts[i], w.label, fx.noret), loop_depth: sc.loop_depth + 1, in_loop: true }, outer, has_outer, fx, acc);
+        acc = lu_expr(w.cond, outer, LuSite { ...site, loop_depth: sc.loop_depth + 1 }, fx, acc);
+        acc = lu_stmts(w.body, LuScope { ...sc, frames: site.frames, head: lu_loop_frame(w.body, stmts[i], w.label, fx.noret), loop_depth: sc.loop_depth + 1, in_loop: true }, outer, fx, acc);
       },
       ast.StmtFor(fo) => {
-        acc = lu_root(fo.iter, site, outer, has_outer, fx, acc);
+        acc = lu_expr(fo.iter, outer, site, fx, acc);
         let taken = lu_move_site(fx, fo.iter, site, []);
         acc = util.append_all(acc, taken);
         let bound = sc.binders.append(fo.var_name);
         let fresh = lu_bind_lifetimes(sc, site.frames, [fo.var_name], sc.loop_depth + 1, [taken.len() > 0 || lu_iter_owned(fx, fo.iter)], fo.body, fx);
-        acc = lu_stmts(fo.body, LuScope { ...sc, frames: site.frames, head: lu_loop_frame(fo.body, stmts[i], fo.label, fx.noret), binders: bound, bindings: fresh, loop_depth: sc.loop_depth + 1, in_loop: true }, outer, has_outer, fx, acc);
+        acc = lu_stmts(fo.body, LuScope { ...sc, frames: site.frames, head: lu_loop_frame(fo.body, stmts[i], fo.label, fx.noret), binders: bound, bindings: fresh, loop_depth: sc.loop_depth + 1, in_loop: true }, outer, fx, acc);
       },
       ast.StmtMatch(m) => {
-        acc = lu_root(m.scrutinee, site, outer, has_outer, fx, acc);
+        acc = lu_expr(m.scrutinee, outer, site, fx, acc);
         let taken = lu_move_site(fx, m.scrutinee, site, []);
         acc = util.append_all(acc, taken);
         for arm in m.arms {
           if let Some(guard) = arm.guard {
-            acc = lu_root(guard, site, outer, has_outer, fx, acc);
+            acc = lu_expr(guard, outer, site, fx, acc);
           }
           let names = astwalk.pattern_binders(arm.pattern, []);
           let bound = util.append_all(sc.binders, names);
@@ -40135,12 +40128,12 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
           // parameter, binds each payload as a fresh local.
           let fresh = lu_bind_lifetimes(sc, site.frames, names, sc.loop_depth, lu_payloads_owned(fx, m, arm, names, taken.len() > 0 && !lu_scrutinee_is_param(fx, m.scrutinee)), arm.body, fx);
           let head = LuFrame { ...lu_plain_frame(arm.body, fx.noret), head: ast.StmtMatch(ast.StmtMatch { ...m, arms: [arm] }) };
-          acc = lu_stmts(arm.body, LuScope { ...sc, frames: site.frames, head: head, binders: bound, bindings: fresh }, outer, has_outer, fx, acc);
+          acc = lu_stmts(arm.body, LuScope { ...sc, frames: site.frames, head: head, binders: bound, bindings: fresh }, outer, fx, acc);
         }
       },
       ast.StmtDefer(d) => {
         let one: ast.Stmt[] = [d.action];
-        acc = lu_stmts(one, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(one, fx.noret), framed: false, in_defer: true }, outer, has_outer, fx, acc);
+        acc = lu_stmts(one, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(one, fx.noret), framed: false, in_defer: true }, outer, fx, acc);
       },
       ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {}
     }
@@ -40549,9 +40542,8 @@ function lu_last_use_args(fn: ast.FuncDecl, ofuncs: OwnFuncs, borrows: util.Name
   facts = lu_direct_callback_loans(fn.body, facts);
   let fx0 = lu_function(fn, facts, spans, ofuncs, borrows, lenders, builtins, noret, interp, proofs);
   let fx = LuFn { ...fx0, fresh: util.name_index(lu_fresh_names(fx0)), fresh_known: true, admitted: lu_no_answers(), fresh_assigns: lu_no_answers() };
-  let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
   let top = LuScope { frames: [], head: lu_plain_frame(fn.body, noret), framed: true, binders: [], bindings: [], loop_depth: 0, in_loop: false, in_iife: false, in_defer: false };
-  let out = lu_stmts(fn.body, top, none, false, fx, []);
+  let out = lu_stmts(fn.body, top, None, fx, []);
   if !interp && !block {
     out = lu_cell_escapes(fx, fn.body, out);
   }
@@ -48758,28 +48750,14 @@ function fromjson_field_shape(elem: string): bool {
   !(elem.len() > 3 && elem.starts_with("fn("))
 }
 
-// The traits that @derive accepts, in the order that E021 names them.
-function derivable_traits(): string[] {
-  ["Eq", "Display", "Debug", "Ord", "Hash", "Json", "FromJson", "Default", "Arbitrary", "CLayout"]
-}
-
-function is_derivable_trait(kind: string): bool {
-  for name in derivable_traits() {
-    if name == kind {
-      return true;
-    }
-  }
-  false
-}
-
 function derivable_trait_list(): string {
-  let names = derivable_traits();
-  let last = names.len() - 1;
+  let traits = dyntraits.derivables();
+  let last = traits.len() - 1;
   let out = "";
   for i in 0..last {
-    out = out + names[i] + ", ";
+    out = out + dyntraits.derivable_name(traits[i]) + ", ";
   }
-  out + "and " + names[last]
+  out + "and " + dyntraits.derivable_name(traits[last])
 }
 
 // A field of a function type, a Map or a Cell has no derivable trait, and no
@@ -48801,16 +48779,19 @@ function derive_structural(r: typeref.TypeRef): bool {
   !r.is_fn && (r.is_tuple || (r.base == "Option" || r.base == "Result") && r.args.len() > 0)
 }
 
-function derive_by_parts(kind: string): bool {
-  kind == "Eq" || kind == "Ord" || kind == "Hash" || kind == "Debug" || kind == "Display" || kind == "Arbitrary"
+function derive_by_parts(kind: dyntraits.Derivable): bool {
+  match kind {
+    dyntraits.EqDerive | dyntraits.OrdDerive | dyntraits.HashDerive | dyntraits.DebugDerive | dyntraits.DisplayDerive | dyntraits.ArbitraryDerive => true,
+    dyntraits.JsonDerive | dyntraits.FromJsonDerive | dyntraits.DefaultDerive | dyntraits.CLayoutDerive => false,
+  }
 }
 
 // The type in `r` that does not implement the trait, and whether no module
 // can implement the trait for it. The name is empty when `r` has no gap.
-function derive_type_gap(mod: ast.Module, recv: util.NameIndex, tr: string, tidx: i32, kind: string, r: typeref.TypeRef, tps: string[]): (string, bool) {
+function derive_type_gap(mod: ast.Module, recv: util.NameIndex, tr: string, tidx: i32, kind: dyntraits.Derivable, r: typeref.TypeRef, tps: string[]): (string, bool) {
   let spelling = typeref.render_type_ref(r);
   if derive_structural(r) {
-    if kind == "Display" {
+    if kind == dyntraits.DisplayDerive {
       return (spelling, true);
     }
     let parts = if r.array_depth > 0 { [typeref.elem_type_ref(r)] } else { r.args };
@@ -48833,7 +48814,6 @@ function derive_type_gap(mod: ast.Module, recv: util.NameIndex, tr: string, tidx
 }
 
 function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string, tname: string, labels: string[], ftys: string[], tps: string[], ln: i32, cl: i32): util.Diag[] {
-  let kind = typeref.derive_simple_name(tr);
   let tidx = dynsigs.exact_trait(tr, mod.trait_reqs);
   if tidx < 0 {
     let written = derive.derive_spelling(tr);
@@ -48843,14 +48823,14 @@ function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string,
     }
     return [dg_at("E021", "@derive(" + written + "): unknown trait", ln, cl)];
   }
-  if !is_derivable_trait(kind) {
+  let Some(kind) = dyntraits.derivable(tr) else {
     return [dg_at("E021", "cannot @derive(" + tr + "): only " + derivable_trait_list() + " are derivable", ln, cl)];
-  }
-  if kind == "CLayout" {
+  };
+  if kind == dyntraits.CLayoutDerive {
     return e021_clayout_diags(tr, tname, labels, ftys, tps, ln, cl);
   }
   let ctys = ftys;
-  if kind == "FromJson" {
+  if kind == dyntraits.FromJsonDerive {
     if !module_imports_path(mod, "std/json") {
       return [dg_at("E021", "cannot @derive(" + tr + "): the decoder is std/json's; import \"std/json\"", ln, cl)];
     }
@@ -48863,7 +48843,7 @@ function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string,
       ctys = ctys.append(elem);
     }
   }
-  if kind == "Arbitrary" && !module_imports_path(mod, "std/prop") {
+  if kind == dyntraits.ArbitraryDerive && !module_imports_path(mod, "std/prop") {
     return [dg_at("E021", "cannot @derive(" + tr + "): the choices are std/prop's; import \"std/prop\"", ln, cl)];
   }
   for fi in 0..ctys.len() {
@@ -48881,7 +48861,7 @@ function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string,
       continue;
     }
     let fty = receiver_namespace(ctys[fi]);
-    if kind != "Default" && derive_field_sealed(ctys[fi]) {
+    if kind != dyntraits.DefaultDerive && derive_field_sealed(ctys[fi]) {
       let shown = ctys[fi];
       if let Some(open_at) = shown.index_of("[") {
         if !shown.starts_with("(") {
@@ -48890,7 +48870,7 @@ function e021_derive_one_diag(mod: ast.Module, recv: util.NameIndex, tr: string,
       }
       return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": " + labels[fi] + " of type " + shown + " does not implement " + tr + ", and no module can implement it for that type — remove the derive", ln, cl)];
     }
-    let checked = kind != "Default" || !string_or_scalar(fty) && fty != "()";
+    let checked = kind != dyntraits.DefaultDerive || !string_or_scalar(fty) && fty != "()";
     if checked && !name_in(fty, tps) && e021_derive_field_known(mod, fty) {
       if !e021_derive_conforms(mod, recv, tr, tidx, fty) {
         return [dg_at("E021", "cannot @derive(" + tr + ") for " + tname + ": " + labels[fi] + " of type " + fty + " does not implement " + tr + " — add `impl " + tr + " for " + fty + "` (or remove the derive)", ln, cl)];
@@ -48965,6 +48945,13 @@ function derive_field_text(field: ast.StructFieldDecl): string {
   "(" + text + ")" + "[]".repeat(depth)
 }
 
+function derived_method(d: Option[dyntraits.Derivable]): Option[string] {
+  let Some(known) = d else {
+    return None;
+  };
+  dyntraits.derive_method_name(known)
+}
+
 function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
   let out: util.Diag[] = [];
   let recv = e021_receivers(mod);
@@ -48978,16 +48965,16 @@ function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
         ftys = ftys.append(derive_field_text(field));
       }
       for derive in sd.derives {
+        let kind = dyntraits.derivable(derive);
         let sdd = e021_derive_one_diag(mod, recv, derive, sd.name, labels, ftys, sd.type_params, sd.line, sd.col);
-        if sdd.len() == 0 && typeref.derive_simple_name(derive) == "Default" {
+        if sdd.len() == 0 && kind == Some(dyntraits.DefaultDerive) {
           let (gap_name, gap_type) = default_gap(sd.fields);
           if gap_type.len() > 0 {
             sdd = [dg_at("E021", "cannot @derive(" + derive + ") for " + sd.name + ": field \"" + gap_name + "\" has type " + gap_type + ", which has no default; implement " + derive + " by hand", sd.line, sd.col)];
           }
         }
         if sdd.len() > 0 {
-          let smn = dyntraits.derive_method_name(typeref.derive_simple_name(derive));
-          if smn.len() > 0 {
+          if let Some(smn) = derived_method(kind) {
             keys = keys.append(sd.name + "." + smn);
           }
         }
@@ -49011,8 +48998,9 @@ function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
       }
     }
     for ederive in ederives {
+      let kind = dyntraits.derivable(ederive);
       let edd = e021_derive_one_diag(mod, recv, ederive, ed.name, elabels, eftys, ed.type_params, ed.line, ed.col);
-      if edd.len() == 0 && typeref.derive_simple_name(ederive) == "Default" {
+      if edd.len() == 0 && kind == Some(dyntraits.DefaultDerive) {
         let owned = variants.entries(ed.name);
         if owned.len() > 0 {
           let (gap_name, gap_type) = default_gap(mod.structs[owned[0]].fields);
@@ -49021,12 +49009,11 @@ function e021_derive_field_diags(mod: ast.Module): (util.Diag[], string[]) {
           }
         }
       }
-      if edd.len() == 0 && typeref.derive_simple_name(ederive) == "CLayout" {
+      if edd.len() == 0 && kind == Some(dyntraits.CLayoutDerive) {
         edd = [dg_at("E021", "cannot @derive(" + ederive + ") for " + ed.name + ": only a struct has a C layout", ed.line, ed.col)];
       }
       if edd.len() > 0 {
-        let emn = dyntraits.derive_method_name(typeref.derive_simple_name(ederive));
-        if emn.len() > 0 {
+        if let Some(emn) = derived_method(kind) {
           keys = keys.append(ed.name + "." + emn);
         }
       }
