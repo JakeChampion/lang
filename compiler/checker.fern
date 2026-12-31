@@ -1618,18 +1618,18 @@ function mixed_int_diag(op: string, lt: typeinfo.Type, rt: typeinfo.Type, line: 
   );
 }
 
-function numeric_operand_diags(op: string, lt: typeinfo.Type, rt: typeinfo.Type, line: i32, col: i32): util.Diag[] {
+function numeric_operand_diags(op: ast.Operator, lt: typeinfo.Type, rt: typeinfo.Type, line: i32, col: i32): util.Diag[] {
   let out: util.Diag[] = [];
-  let want_float = op != "%" && (is_float(lt) || is_float(rt));
+  let want_float = op != ast.RemOp && (is_float(lt) || is_float(rt));
   if want_float && is_float(lt) && is_float(rt) {
-    return [dg_at("E009", "operator \"" + op + "\" requires both operands to share a float type; got " + type_label(lt) + " and " + type_label(rt) + " — use `as` for explicit conversion", line, col)];
+    return [dg_at("E009", "operator \"" + ast.binary_text(op) + "\" requires both operands to share a float type; got " + type_label(lt) + " and " + type_label(rt) + " — use `as` for explicit conversion", line, col)];
   }
   for operand in [lt, rt] {
     let msg = "";
     if want_float && !is_float(operand) {
-      msg = "operator \"" + op + "\" requires float, got " + type_label(operand);
+      msg = "operator \"" + ast.binary_text(op) + "\" requires float, got " + type_label(operand);
     } else if !want_float && !is_integer(operand) {
-      msg = "operator \"" + op + "\" requires an integer type, got " + type_label(operand);
+      msg = "operator \"" + ast.binary_text(op) + "\" requires an integer type, got " + type_label(operand);
     }
     if msg.len() > 0 && (out.len() == 0 || out[0].message != msg) {
       out = out.append(dg_at("E009", msg, line, col));
@@ -2117,12 +2117,12 @@ function (s: Scope) has_cmp_method(verb: string, t: typeinfo.Type): bool {
   return s.trait_holds(t, "Ord");
 }
 
-function (s: Scope) binop_overload_ret(op: string, lt: typeinfo.Type): typeinfo.Type {
+function (s: Scope) binop_overload_ret(op: ast.Operator, lt: typeinfo.Type): typeinfo.Type {
   return s.overload_ret(ast.operator_method(op), lt);
 }
 
-function (s: Scope) unop_overload_ret(op: string, ot: typeinfo.Type): typeinfo.Type {
-  if op != "-" {
+function (s: Scope) unop_overload_ret(op: ast.UnaryOperator, ot: typeinfo.Type): typeinfo.Type {
+  if op != ast.NegOp {
     return t_unknown("operator has no overload form");
   }
   return s.overload_ret("neg", ot);
@@ -7086,10 +7086,10 @@ function untyped_int_tree(e: ast.Expr, s: Scope): bool {
     return untyped_int_tree(init, s);
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && untyped_int_tree(u.operand, s);
+    return u.op == ast.NegOp && untyped_int_tree(u.operand, s);
   }
   if let ast.ExprBinary(b) = e {
-    return ast.gives_integer(b.operator) && untyped_int_tree(b.right, s) && untyped_int_tree(b.left, s);
+    return ast.gives_integer(b.op) && untyped_int_tree(b.right, s) && untyped_int_tree(b.left, s);
   }
   if let ast.ExprCall(c) = e {
     return number_call_value(c, s);
@@ -7745,7 +7745,7 @@ function float_dest_bindings(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type,
 // literal where t gives the parameter an integer type, in a nested call too.
 function marked_float_call(e: ast.Expr, t: typeinfo.Type, s: Scope): bool {
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && marked_float_call(u.operand, t, s);
+    return u.op == ast.NegOp && marked_float_call(u.operand, t, s);
   }
   let ast.ExprCall(call) = e else {
     return false;
@@ -7837,7 +7837,7 @@ function float_in_integer(e: ast.Expr, t: typeinfo.Type): bool {
 // an integer type.
 function integer_float_literal(e: ast.Expr): bool {
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && integer_float_literal(u.operand);
+    return u.op == ast.NegOp && integer_float_literal(u.operand);
   }
   if let ast.ExprNumber(n) = e {
     return n.is_float && n.suffix.len() > 0 && n.suffix != "f32" && n.suffix != "f64";
@@ -10076,7 +10076,7 @@ function check_ident_expr(id: ast.ExprIdent, s: Scope): typeinfo.Type {
 }
 
 function check_binary_expr(b: ast.ExprBinary, s: Scope): typeinfo.Type {
-  if b.op == "__named_arg" {
+  if b.op == ast.NamedArgOp {
     return check_expr(b.right, s);
   }
   return binary_result_type(b, check_expr(b.left, s), check_expr(b.right, s), s);
@@ -10094,10 +10094,10 @@ function binary_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.T
 }
 
 function lanes_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type): typeinfo.Type {
-  if util.has_str(["==", "!=", "<", ">", "<=", ">="], b.op) {
+  if ast.is_comparison(b.op) {
     return typeinfo.t_bool();
   }
-  if util.has_str(["+", "-", "*", "/"], b.op) && type_eq(lt, rt) {
+  if ast.is_float_operator(b.op) && type_eq(lt, rt) {
     return lt;
   }
   return t_unknown("lane operands need one lane type and an arithmetic operator");
@@ -10107,7 +10107,7 @@ function operator_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo
   if typeinfo.is_lanes(lt) || typeinfo.is_lanes(rt) {
     return lanes_result_type(b, lt, rt);
   }
-  if b.op == "+" {
+  if b.op == ast.AddOp {
     if typeinfo.is_text(lt) && typeinfo.is_text(rt) {
       return typeinfo.t_string();
     }
@@ -10123,37 +10123,37 @@ function operator_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo
     }
     return t_unknown("`+` operands type mismatch");
   }
-  if b.op == "+|" || b.op == "-|" || b.op == "*|" || b.op == "<<|" {
+  if ast.is_saturating(b.op) {
     if is_integer(lt) && is_integer(rt) {
       return int_result(lt, rt, b.left, b.right, s);
     }
-    return t_unknown("`" + b.op + "` operands must both be integers");
+    return t_unknown("`" + ast.binary_text(b.op) + "` operands must both be integers");
   }
-  if b.op == "+?" || b.op == "-?" || b.op == "*?" || b.op == "/?" || b.op == "%?" || b.op == "<<?" || b.op == ">>?" {
+  if ast.is_checked(b.op) {
     if is_integer(lt) && is_integer(rt) {
       let chkoa: typeinfo.Type[] = [int_result(lt, rt, b.left, b.right, s)];
       return t_union_g("Option", chkoa);
     }
-    return t_unknown("`" + b.op + "` operands must both be integers");
+    return t_unknown("`" + ast.binary_text(b.op) + "` operands must both be integers");
   }
-  if b.op == "-" || b.op == "*" || b.op == "/" || b.op == "%" {
+  if b.op == ast.SubOp || b.op == ast.MulOp || b.op == ast.DivOp || b.op == ast.RemOp {
     if is_integer(lt) && is_integer(rt) {
       return int_result(lt, rt, b.left, b.right, s);
     }
-    if b.op != "%" && float_operands_agree(lt, rt) {
+    if b.op != ast.RemOp && float_operands_agree(lt, rt) {
       return float_result(lt, rt);
     }
     let aovt = s.binop_overload_ret(b.op, lt);
     if !is_unknown(aovt) {
       return aovt;
     }
-    return t_unknown("arithmetic op `" + b.op + "` requires matching i32 or f64 operands");
+    return t_unknown("arithmetic op `" + ast.binary_text(b.op) + "` requires matching i32 or f64 operands");
   }
   return bitwise_result_type(b, lt, rt, s);
 }
 
 function bitwise_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type, s: Scope): typeinfo.Type {
-  if b.op == "&" || b.op == "|" || b.op == "^" || b.op == "<<" || b.op == ">>" {
+  if ast.group_of(b.op) == ast.BitGroup {
     if is_integer(lt) && is_integer(rt) {
       return int_result(lt, rt, b.left, b.right, s);
     }
@@ -10163,10 +10163,10 @@ function bitwise_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.
     }
     return t_unknown("bitwise operands must both be integers");
   }
-  if b.op == "<" || b.op == "<=" || b.op == ">" || b.op == ">=" {
+  if ast.is_ordering(b.op) {
     return typeinfo.t_bool();
   }
-  if b.op == "==" || b.op == "!=" {
+  if b.op == ast.EqOp || b.op == ast.NeOp {
     if float_operands_agree(lt, rt) {
       return typeinfo.t_bool();
     }
@@ -10180,35 +10180,35 @@ function bitwise_result_type(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.
       && (int_literal_tree(b.left) || int_literal_tree(b.right) || !is_unknown(scalar_numeric_join(lt, rt))) {
       return typeinfo.t_bool();
     }
-    return t_unknown("equality op `" + b.op + "` requires same-typed operands");
+    return t_unknown("equality op `" + ast.binary_text(b.op) + "` requires same-typed operands");
   }
-  if b.op == "&&" || b.op == "||" {
+  if b.op == ast.AndOp || b.op == ast.OrOp {
     if type_eq(lt, typeinfo.t_bool()) && type_eq(rt, typeinfo.t_bool()) {
       return typeinfo.t_bool();
     }
-    return t_unknown("logical op `" + b.op + "` requires bool operands");
+    return t_unknown("logical op `" + ast.binary_text(b.op) + "` requires bool operands");
   }
-  return t_unknown("unknown binary op:" + b.op);
+  return t_unknown("unknown binary op:" + ast.binary_text(b.op));
 }
 
 function check_unary_expr(u: ast.ExprUnary, s: Scope): typeinfo.Type {
   // The type of a cast comes from its target only.
-  if u.op == ast.CAST || u.op == ast.CHECKED_CAST {
+  if u.op == ast.CastOp || u.op == ast.CheckedCastOp {
     return unary_result_type(u, typeinfo.unchecked(), s);
   }
   return unary_result_type(u, check_expr(u.operand, s), s);
 }
 
 function unary_result_type(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope): typeinfo.Type {
-  if open_value(ot) && u.op != ast.CAST && u.op != ast.CHECKED_CAST {
+  if open_value(ot) && u.op != ast.CastOp && u.op != ast.CheckedCastOp {
     return ot;
   }
-  if u.op == "-" && unsettled_int_literal(ast.ExprUnary(u)) {
+  if u.op == ast.NegOp && unsettled_int_literal(ast.ExprUnary(u)) {
     if let ast.ExprNumber(_) = u.operand {
       return typeinfo.t_i32();
     }
   }
-  if u.op == "-" {
+  if u.op == ast.NegOp {
     if is_integer(ot) {
       return ot;
     }
@@ -10221,25 +10221,25 @@ function unary_result_type(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope): typei
     }
     return t_unknown("unary `-` requires i32 or f64 operand");
   }
-  if u.op == "!" {
+  if u.op == ast.NotOp {
     if type_eq(ot, typeinfo.t_bool()) {
       return typeinfo.t_bool();
     }
     return t_unknown("unary `!` requires bool operand");
   }
-  if u.op == "~" {
+  if u.op == ast.ComplementOp {
     return bitwise_not_type(ot);
   }
-  if u.op == ast.CAST {
+  if u.op == ast.CastOp {
     return s.resolve_type(u.cast);
   }
-  if u.op == "try_" {
+  if u.op == ast.TryOp {
     return try_success_type(s, ot);
   }
-  if u.op == ast.CHECKED_CAST {
+  if u.op == ast.CheckedCastOp {
     return typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [s.resolve_type(u.cast)] });
   }
-  return t_unknown("unknown unary op:" + u.op);
+  return t_unknown("unknown unary op:" + ast.unary_text(u.op));
 }
 
 function vaguer_than(a: typeinfo.Type, b: typeinfo.Type): bool {
@@ -14406,7 +14406,7 @@ function mc_try_walk(e: ast.Expr, name: string, live: bool, enums: ast.EnumDecl[
   }
   if let ast.ExprUnary(u) = e {
     let (l, d, h) = mc_try_walk(u.operand, name, live, enums);
-    if u.op == "try_" {
+    if u.op == ast.TryOp {
       return (l || live && !d && !h, d, h);
     }
     return (l, d, h);
@@ -14994,7 +14994,7 @@ function lambda_try_exits(st: ast.Stmt, cur: Scope, own acc: LambdaExits): Lambd
     acc = astwalk.fold_expr_pruned(
       e, acc, (x: ast.Expr, own a: LambdaExits): LambdaExits => {
         if let ast.ExprUnary(u) = x {
-          if u.op == "try_" {
+          if u.op == ast.TryOp {
             return LambdaExits { ...a, types: a.types.append(check_expr(u.operand, cur)) };
           }
         }
@@ -15959,10 +15959,10 @@ function unsettled_tree(e: ast.Expr, lits: util.NameIndex): bool {
       return lits.has(id.name);
     },
     ast.ExprUnary(u) => {
-      return (u.op == "-" || u.op == "+") && unsettled_tree(u.operand, lits);
+      return u.op == ast.NegOp && unsettled_tree(u.operand, lits);
     },
     ast.ExprBinary(b) => {
-      return ast.gives_integer(b.operator) && unsettled_tree(b.right, lits) && unsettled_tree(b.left, lits);
+      return ast.gives_integer(b.op) && unsettled_tree(b.right, lits) && unsettled_tree(b.left, lits);
     },
     ast.ExprCall(c) => {
       return unsettled_value_block(c, [], 0, lits);
@@ -19220,7 +19220,7 @@ function dupvar_diags(stmts: ast.Stmt[]): util.Diag[] {
 // The operand of the minus `e`.
 function minus_operand(e: ast.Expr): Option[ast.Expr] {
   if let ast.ExprUnary(u) = e {
-    if u.op == "-" {
+    if u.op == ast.NegOp {
       return Some(u.operand);
     }
   }
@@ -19321,7 +19321,7 @@ function bare_numeric_literal(e: ast.Expr): bool {
       return true;
     },
     ast.ExprUnary(u) => {
-      return u.op == "-" && bare_numeric_literal(u.operand);
+      return u.op == ast.NegOp && bare_numeric_literal(u.operand);
     },
     _ => {
       return false;
@@ -19348,13 +19348,13 @@ pub function numeric_literal_kind(e: ast.Expr): i32 {
     return 2;
   }
   if let ast.ExprUnary(u) = e {
-    if u.op == "-" || u.op == "+" {
+    if u.op == ast.NegOp {
       return numeric_literal_kind(u.operand);
     }
     return 0;
   }
   if let ast.ExprBinary(b) = e {
-    if !ast.gives_integer(b.operator) {
+    if !ast.gives_integer(b.op) {
       return 0;
     }
     return arms_literal_kind([b.right, b.left]);
@@ -19581,7 +19581,7 @@ function join_literal_kind(e: ast.Expr, gives: bool, s: Scope): i32 {
 function open_literal_call(e: ast.Expr, s: Scope): bool {
   let operand = signed_operand(e);
   if let ast.ExprBinary(b) = operand {
-    if !ast.gives_integer(b.operator) {
+    if !ast.gives_integer(b.op) {
       return false;
     }
     let l = open_literal_call(b.left, s);
@@ -19627,10 +19627,10 @@ function float_read_int_tree(e: ast.Expr): bool {
     return ast.float_settled_int(n);
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && float_read_int_tree(u.operand);
+    return u.op == ast.NegOp && float_read_int_tree(u.operand);
   }
   if let ast.ExprBinary(b) = e {
-    return ast.gives_integer(b.operator) && float_read_int_tree(b.left) && float_read_int_tree(b.right);
+    return ast.gives_integer(b.op) && float_read_int_tree(b.left) && float_read_int_tree(b.right);
   }
   return false;
 }
@@ -19643,29 +19643,6 @@ function literal_gives_way(kind: i32, t: typeinfo.Type): bool {
     return is_float(t);
   }
   return false;
-}
-
-function int_operand_op(op: string): bool {
-  if op == "+" || op == "-" || op == "*" || op == "/" || op == "%" {
-    return true;
-  }
-  if op == "&" || op == "|" || op == "^" || op == "<<" || op == ">>" {
-    return true;
-  }
-  return op == "+|" || op == "-|" || op == "*|" || op == "<<|";
-}
-
-function const_refused_op(op: string): bool {
-  if op == "+|" || op == "-|" || op == "*|" || op == "<<|" {
-    return true;
-  }
-  if op == "+?" || op == "-?" || op == "*?" {
-    return true;
-  }
-  if op == "/?" || op == "%?" {
-    return true;
-  }
-  return op == "<<?" || op == ">>?";
 }
 
 function int_range_diags(e: ast.Expr, ty: string, negated: bool): util.Diag[] {
@@ -19685,16 +19662,13 @@ function int_range_diags(e: ast.Expr, ty: string, negated: bool): util.Diag[] {
       return out.append(dg_at("E047", msg, n.line, n.col));
     },
     ast.ExprUnary(u) => {
-      if u.op == "-" {
+      if u.op == ast.NegOp {
         return int_range_diags(u.operand, ty, !negated);
-      }
-      if u.op == "+" {
-        return int_range_diags(u.operand, ty, negated);
       }
       return out;
     },
     ast.ExprBinary(b) => {
-      if int_operand_op(b.op) {
+      if ast.gives_integer(b.op) {
         out = util.append_diags(int_range_diags(b.left, ty, false), int_range_diags(b.right, ty, false));
       }
       return out;
@@ -19723,7 +19697,7 @@ function int_dest_range_diags(e: ast.Expr, want: typeinfo.Type, s: Scope): util.
   }
   if let ast.ExprUnary(tu) = e {
     if let ast.ExprCall(tc) = tu.operand {
-      if tu.op == "try_" && ctor_variant_name(tc) == "Some" && tc.args.len() == 1 {
+      if tu.op == ast.TryOp && ctor_variant_name(tc) == "Some" && tc.args.len() == 1 {
         return int_dest_range_diags(tc.args[0], want, s);
       }
     }
@@ -19809,7 +19783,7 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
     }
   }
   if let ast.ExprUnary(tu) = e {
-    if tu.op == "try_" {
+    if tu.op == ast.TryOp {
       if let ast.ExprCall(tc) = tu.operand {
         if ctor_variant_name(tc) == "Some" && tc.args.len() == 1 && !ctor_name_taken(tc, s) {
           return settles_to(tc.args[0], want, s);
@@ -22249,7 +22223,7 @@ function tvar_operator_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.
   for side in [lt, rt] {
     let name = unmet_tvar(side, method, s);
     if name != "" {
-      return [dg_at("E009", "operator \"" + b.op + "\" requires an integer type, got " + name, b.line, b.col)];
+      return [dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires an integer type, got " + name, b.line, b.col)];
     }
   }
   let ln = unmet_tvar(lt, "", s);
@@ -22259,7 +22233,7 @@ function tvar_operator_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.
     if name == "" {
       name = rn;
     }
-    return [dg_at("E009", "operator \"" + b.op + "\" requires an integer type, got " + name, b.line, b.col)];
+    return [dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires an integer type, got " + name, b.line, b.col)];
   }
   return [];
 }
@@ -22279,15 +22253,15 @@ function eq_operand_diags(b: ast.ExprBinary, t: typeinfo.Type, s: Scope): util.D
   if why == "" {
     return [];
   }
-  return [dg_at("E041", "cannot compare values of type " + util.demangle(type_label(t)) + " with \"" + b.op + "\": " + why, b.line, b.col)];
+  return [dg_at("E041", "cannot compare values of type " + util.demangle(type_label(t)) + " with \"" + ast.binary_text(b.op) + "\": " + why, b.line, b.col)];
 }
 
-function tvar_operator_method(op: string): string {
-  if op == "<" || op == "<=" || op == ">" || op == ">=" {
+function tvar_operator_method(op: ast.Operator): string {
+  if ast.is_ordering(op) {
     return "cmp";
   }
   let method = ast.operator_method(op);
-  if method != "" || util.has_str(["+|", "-|", "*|", "<<|", "+?", "-?", "*?", "/?", "%?", "<<?", ">>?"], op) {
+  if method != "" || ast.is_saturating(op) || ast.is_checked(op) {
     return method;
   }
   return "-";
@@ -22308,7 +22282,7 @@ function unmet_tvar(t: typeinfo.Type, method: string, s: Scope): string {
 }
 
 function tvar_neg_diags(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope): util.Diag[] {
-  if u.op != "-" {
+  if u.op != ast.NegOp {
     return [];
   }
   let name = unmet_tvar(ot, "neg", s);
@@ -22319,7 +22293,7 @@ function tvar_neg_diags(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope): util.Dia
 }
 
 function call_diags_binary(b: ast.ExprBinary, s: Scope, out: util.Diag[]): util.Diag[] {
-  if b.op == "__named_arg" {
+  if b.op == ast.NamedArgOp {
     return util.append_diags(out, call_diags(b.right, s));
   }
   let (diags, bt) = binary_diags_typed(b, s);
@@ -22328,7 +22302,7 @@ function call_diags_binary(b: ast.ExprBinary, s: Scope, out: util.Diag[]): util.
 
 function operand_diags_typed(e: ast.Expr, s: Scope): (util.Diag[], typeinfo.Type) {
   if let ast.ExprBinary(b) = e {
-    if b.op != "__named_arg" {
+    if b.op != ast.NamedArgOp {
       return binary_diags_typed(b, s);
     }
   }
@@ -22373,18 +22347,18 @@ function unsigned_lanes(t: typeinfo.Type): bool {
 }
 
 function lanes_operator_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo.Type): util.Diag[] {
-  if util.has_str(["==", "!=", "<", ">", "<=", ">="], b.op) {
+  if ast.is_comparison(b.op) {
     let lanes = type_label(lt);
     if !typeinfo.is_lanes(lt) {
       lanes = type_label(rt);
     }
-    return [dg_at("E041", "cannot compare values of type " + lanes + " with \"" + b.op + "\": a lane value compares lane by lane, through __" + lanes + "_lt and __" + lanes + "_ne", b.line, b.col)];
+    return [dg_at("E041", "cannot compare values of type " + lanes + " with \"" + ast.binary_text(b.op) + "\": a lane value compares lane by lane, through __" + lanes + "_lt and __" + lanes + "_ne", b.line, b.col)];
   }
-  if util.has_str(["+", "-", "*", "/"], b.op) && type_eq(lt, rt) {
-    if integer_lanes(lt) && b.op == "/" {
+  if ast.is_float_operator(b.op) && type_eq(lt, rt) {
+    if integer_lanes(lt) && b.op == ast.DivOp {
       return [dg_at("E009", "operator \"/\" is not available for " + type_label(lt) + ": integer lanes have no divide", b.line, b.col)];
     }
-    if unmultiplied_lanes(lt) && b.op == "*" {
+    if unmultiplied_lanes(lt) && b.op == ast.MulOp {
       return [dg_at("E009", "operator \"*\" is not available for " + type_label(lt) + ": lanes of " + util.i32_to_string(lanes_bits(lt)) + " bits have no multiply", b.line, b.col)];
     }
     return [];
@@ -22393,10 +22367,10 @@ function lanes_operator_diags(b: ast.ExprBinary, lt: typeinfo.Type, rt: typeinfo
     return [];
   }
   let what = "numeric";
-  if b.op == "+" {
+  if b.op == ast.AddOp {
     what = "numeric or string";
   }
-  return [dg_at("E009", "operator \"" + b.op + "\" requires matching " + what + " operands, got " + type_label(lt) + " and " + type_label(rt), b.line, b.col)];
+  return [dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires matching " + what + " operands, got " + type_label(lt) + " and " + type_label(rt), b.line, b.col)];
 }
 
 // compared_type is the type of the left operand of a comparison, where the
@@ -22420,32 +22394,32 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
   }
   let method = ast.operator_method(b.op);
   if method.len() > 0 && cmp_method_receiver(blt).len() > 0 && type_eq(blt, brt) && is_unknown(s.binop_overload_ret(b.op, blt)) {
-    let msg = "operator \"" + b.op + "\" is not defined for " + util.demangle(type_label(blt)) + " — " + operator_trait_hint(method, blt);
+    let msg = "operator \"" + ast.binary_text(b.op) + "\" is not defined for " + util.demangle(type_label(blt)) + " — " + operator_trait_hint(method, blt);
     return (out.append(dg_at("E009", msg, b.line, b.col)), blt);
   }
-  if b.op == "&&" || b.op == "||" {
+  if b.op == ast.AndOp || b.op == ast.OrOp {
     if !is_unknown(blt) && !type_eq(blt, typeinfo.t_bool()) {
-      out = out.append(dg_at("E009", "operator \"" + b.op + "\" requires bool, got " + type_label(blt), b.line, b.col));
+      out = out.append(dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires bool, got " + type_label(blt), b.line, b.col));
     }
     if !is_unknown(brt) && !type_eq(brt, typeinfo.t_bool()) {
-      out = out.append(dg_at("E009", "operator \"" + b.op + "\" requires bool, got " + type_label(brt), b.line, b.col));
+      out = out.append(dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires bool, got " + type_label(brt), b.line, b.col));
     }
   }
-  if b.op == "==" || b.op == "!=" {
+  if b.op == ast.EqOp || b.op == ast.NeOp {
     let eq_widths: bool = (same_type_any_mode(blt, brt) || !is_unknown(scalar_numeric_join(blt, brt))
       || settles_to(b.left, brt, s) || settles_to(b.right, blt, s)) && same_views(blt, brt)
       && !int_beside_float_literal(b, blt, brt);
     if pattern_part_test(b) {
       out = util.append_diags(out, literal_type_diags(b.right, brt, blt, s, "literal pattern", b.line, b.col));
     } else if !is_unknown(blt) && !is_unknown(brt) && !eq_widths {
-      out = out.append(dg_at("E041", "cannot compare " + type_label(blt) + " with " + type_label(brt) + ": both sides of \"" + b.op + "\" must have the same type", b.line, b.col));
+      out = out.append(dg_at("E041", "cannot compare " + type_label(blt) + " with " + type_label(brt) + ": both sides of \"" + ast.binary_text(b.op) + "\" must have the same type", b.line, b.col));
     } else if !is_unknown(blt) && eq_widths && is_composite_type(blt) && !s.has_cmp_method("eq", compared_type(blt, brt, s)) {
-      out = out.append(dg_at("E041", "cannot compare values of type " + util.demangle(type_label(blt)) + " with \"" + b.op + "\": type does not implement `Eq` — " + cmp_hint(blt, "cmp.Eq") + ", so `==` can use structural equality", b.line, b.col));
+      out = out.append(dg_at("E041", "cannot compare values of type " + util.demangle(type_label(blt)) + " with \"" + ast.binary_text(b.op) + "\": type does not implement `Eq` — " + cmp_hint(blt, "cmp.Eq") + ", so `==` can use structural equality", b.line, b.col));
     } else if eq_widths {
       out = util.append_diags(out, eq_operand_diags(b, blt, s));
     }
   }
-  if b.op == "+" {
+  if b.op == ast.AddOp {
     let (pl, pr) = settled_operands(b, blt, brt, s);
     if !operand_open(pl) && !operand_open(pr) {
       let oks = typeinfo.is_text(pl) && typeinfo.is_text(pr);
@@ -22455,7 +22429,7 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
       let okov2 = !is_unknown(s.binop_overload_ret(b.op, pl));
       if !oks && !oki2 && !okf2 && !okov2 {
         if both_int {
-          out = out.append(mixed_int_diag(b.op, pl, pr, b.line, b.col));
+          out = out.append(mixed_int_diag(ast.binary_text(b.op), pl, pr, b.line, b.col));
         } else if typeinfo.is_text(pl) || typeinfo.is_text(pr) {
           out = out.append(dg_at("E009", "operator \"+\" requires matching numeric or string operands, got " + type_label(pl) + " and " + type_label(pr), b.line, b.col));
         } else {
@@ -22464,55 +22438,55 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
       }
     }
   }
-  if b.op == "-" || b.op == "*" || b.op == "/" || b.op == "%" {
+  if b.op == ast.SubOp || b.op == ast.MulOp || b.op == ast.DivOp || b.op == ast.RemOp {
     let (alt, art) = settled_operands(b, blt, brt, s);
     if !operand_open(alt) && !operand_open(art) {
       let a_both_int = is_integer(alt) && is_integer(art);
       let oki = a_both_int && int_operands_agree(alt, art, b.left, b.right);
-      let okf = b.op != "%" && float_operands_agree(alt, art);
+      let okf = b.op != ast.RemOp && float_operands_agree(alt, art);
       let okov = !is_unknown(s.binop_overload_ret(b.op, alt));
       if !oki && !okf && !okov {
         if a_both_int {
-          out = out.append(mixed_int_diag(b.op, alt, art, b.line, b.col));
+          out = out.append(mixed_int_diag(ast.binary_text(b.op), alt, art, b.line, b.col));
         } else {
           out = util.append_diags(out, numeric_operand_diags(b.op, alt, art, b.line, b.col));
         }
       }
     }
   }
-  if b.op == "+|" || b.op == "-|" || b.op == "*|" || b.op == "<<|" {
+  if ast.is_saturating(b.op) {
     if !operand_open(blt) && !operand_open(brt) {
       if !is_integer(blt) || !is_integer(brt) {
-        out = out.append(dg_at("E009", "operator \"" + b.op + "\" requires matching integer operands, got " + type_label(blt) + " and " + type_label(brt), b.line, b.col));
+        out = out.append(dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires matching integer operands, got " + type_label(blt) + " and " + type_label(brt), b.line, b.col));
       } else if is_usize(blt) || is_usize(brt) {
-        out = out.append(dg_at("E009", "saturating operator \"" + b.op + "\" is not supported on `usize` — its clamp bounds are target-width-dependent; cast to a fixed-width integer (`as u64`) first", b.line, b.col));
+        out = out.append(dg_at("E009", "saturating operator \"" + ast.binary_text(b.op) + "\" is not supported on `usize` — its clamp bounds are target-width-dependent; cast to a fixed-width integer (`as u64`) first", b.line, b.col));
       } else if !int_operands_agree(blt, brt, b.left, b.right) {
-        out = out.append(mixed_int_diag(b.op, blt, brt, b.line, b.col));
+        out = out.append(mixed_int_diag(ast.binary_text(b.op), blt, brt, b.line, b.col));
       }
     }
   }
-  if b.op == "+?" || b.op == "-?" || b.op == "*?" || b.op == "/?" || b.op == "%?" || b.op == "<<?" || b.op == ">>?" {
+  if ast.is_checked(b.op) {
     if !operand_open(blt) && !operand_open(brt) {
       if !is_integer(blt) || !is_integer(brt) {
-        out = out.append(dg_at("E009", "operator \"" + b.op + "\" requires matching integer operands, got " + type_label(blt) + " and " + type_label(brt), b.line, b.col));
+        out = out.append(dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires matching integer operands, got " + type_label(blt) + " and " + type_label(brt), b.line, b.col));
       } else if is_usize(blt) || is_usize(brt) {
-        out = out.append(dg_at("E009", "checked operator \"" + b.op + "\" is not supported on `usize` — its overflow bound is target-width-dependent; cast to a fixed-width integer (`as u64`) first", b.line, b.col));
+        out = out.append(dg_at("E009", "checked operator \"" + ast.binary_text(b.op) + "\" is not supported on `usize` — its overflow bound is target-width-dependent; cast to a fixed-width integer (`as u64`) first", b.line, b.col));
       } else if !int_operands_agree(blt, brt, b.left, b.right) {
-        out = out.append(mixed_int_diag(b.op, blt, brt, b.line, b.col));
+        out = out.append(mixed_int_diag(ast.binary_text(b.op), blt, brt, b.line, b.col));
       }
     }
   }
-  if b.op == "<<" || b.op == ">>" || b.op == "&" || b.op == "|" || b.op == "^" {
+  if ast.group_of(b.op) == ast.BitGroup {
     let sov = !is_unknown(s.binop_overload_ret(b.op, blt));
     if !sov && !operand_open(blt) && !is_integer(blt) {
-      out = out.append(dg_at("E009", "operator \"" + b.op + "\" requires an integer type, got " + type_label(blt), b.line, b.col));
+      out = out.append(dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires an integer type, got " + type_label(blt), b.line, b.col));
     } else if !sov && !operand_open(brt) && !is_integer(brt) {
-      out = out.append(dg_at("E009", "operator \"" + b.op + "\" requires an integer type, got " + type_label(brt), b.line, b.col));
+      out = out.append(dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires an integer type, got " + type_label(brt), b.line, b.col));
     } else if !sov && !operand_open(blt) && !operand_open(brt) && !int_operands_agree(blt, brt, b.left, b.right) {
-      out = out.append(mixed_int_diag(b.op, blt, brt, b.line, b.col));
+      out = out.append(mixed_int_diag(ast.binary_text(b.op), blt, brt, b.line, b.col));
     }
   }
-  if b.op == "<" || b.op == ">" || b.op == "<=" || b.op == ">=" {
+  if ast.is_ordering(b.op) {
     let (olt, ort) = settled_operands(b, blt, brt, s);
     if !operand_open(olt) && !operand_open(ort) {
       let o_both_int = is_integer(olt) && is_integer(ort);
@@ -22523,12 +22497,12 @@ function binary_diags_typed(b: ast.ExprBinary, s: Scope): (util.Diag[], typeinfo
       if !oki_o && !okf_o && !oks_o && !okc_o {
         if type_eq(olt, ort) && is_composite_type(olt) {
           if !s.has_cmp_method("cmp", compared_type(olt, ort, s)) {
-            out = out.append(dg_at("E041", "cannot order values of type " + util.demangle(type_label(olt)) + " with \"" + b.op + "\": type does not implement `Ord` — " + cmp_hint(olt, "cmp.Ord") + ", so ordering can use structural comparison", b.line, b.col));
+            out = out.append(dg_at("E041", "cannot order values of type " + util.demangle(type_label(olt)) + " with \"" + ast.binary_text(b.op) + "\": type does not implement `Ord` — " + cmp_hint(olt, "cmp.Ord") + ", so ordering can use structural comparison", b.line, b.col));
           }
         } else if o_both_int {
-          out = out.append(mixed_int_diag(b.op, olt, ort, b.line, b.col));
+          out = out.append(mixed_int_diag(ast.binary_text(b.op), olt, ort, b.line, b.col));
         } else {
-          out = out.append(dg_at("E009", "operator \"" + b.op + "\" requires matching numeric or string operands, got " + type_label(olt) + " and " + type_label(ort), b.line, b.col));
+          out = out.append(dg_at("E009", "operator \"" + ast.binary_text(b.op) + "\" requires matching numeric or string operands, got " + type_label(olt) + " and " + type_label(ort), b.line, b.col));
         }
       }
     }
@@ -22546,7 +22520,7 @@ function bitwise_not_type(ot: typeinfo.Type): typeinfo.Type {
 
 // `~` takes an integer operand.
 function bitwise_not_diags(u: ast.ExprUnary, bt: typeinfo.Type, own out: util.Diag[]): util.Diag[] {
-  if u.op != "~" {
+  if u.op != ast.ComplementOp {
     return out;
   }
   if !operand_open(bt) && !is_integer(bt) {
@@ -22562,17 +22536,17 @@ function unary_diags_typed(u: ast.ExprUnary, s: Scope): (util.Diag[], typeinfo.T
 
 // ot is the type of the operand, and out holds the diagnostics of the operand.
 function unary_operator_diags(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope, out: util.Diag[]): util.Diag[] {
-  if u.op == "!" {
+  if u.op == ast.NotOp {
     if !is_unknown(ot) && !type_eq(ot, typeinfo.t_bool()) {
       out = out.append(dg_at("E009", "operator \"!\" requires bool, got " + type_label(ot), u.line, u.col));
     }
   }
   out = util.append_diags(out, tvar_neg_diags(u, ot, s));
   out = bitwise_not_diags(u, ot, out);
-  if u.op == "-" && cmp_method_receiver(ot).len() > 0 && is_unknown(s.unop_overload_ret(u.op, ot)) {
+  if u.op == ast.NegOp && cmp_method_receiver(ot).len() > 0 && is_unknown(s.unop_overload_ret(u.op, ot)) {
     return out.append(dg_at("E009", "unary `-` is not defined for " + util.demangle(type_label(ot)) + " — " + operator_trait_hint("neg", ot), u.line, u.col));
   }
-  if u.op == "-" {
+  if u.op == ast.NegOp {
     let nok = !is_unknown(s.unop_overload_ret(u.op, ot));
     if !operand_open(ot) && !is_integer(ot) && !is_float(ot) && !typeinfo.is_lanes(ot) && !nok {
       out = out.append(dg_at("E009", "operator \"-\" requires an integer type, got " + type_label(ot), u.line, u.col));
@@ -22581,7 +22555,7 @@ function unary_operator_diags(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope, out
       out = out.append(dg_at("E009", "operator \"-\" is not available for " + type_label(ot) + ": its lanes have no sign", u.line, u.col));
     }
   }
-  if u.op == ast.CAST {
+  if u.op == ast.CastOp {
     if u.cast == "char" {
       match u.operand {
         ast.ExprNumber(cn) => {
@@ -22602,7 +22576,7 @@ function unary_operator_diags(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope, out
     }
     out = util.append_diags(out, cast_diags(u, tgt, ot, s));
   }
-  if u.op == ast.CHECKED_CAST {
+  if u.op == ast.CheckedCastOp {
     let target = u.cast;
     let target_errors = cast_target_diags(target, u, s);
     if target_errors.len() > 0 {
@@ -22617,7 +22591,7 @@ function unary_operator_diags(u: ast.ExprUnary, ot: typeinfo.Type, s: Scope, out
       out = out.append(dg_at("E059", "'as?' requires a 'dyn Trait' value or an integer on the left, got " + type_label(ot), u.line, u.col));
     }
   }
-  if u.op == "try_" {
+  if u.op == ast.TryOp {
     if try_refuses(ot) || unmet_tvar(ot, "", s) != "" {
       out = out.append(dg_at("E042", "`?` operator requires an Option, a Result, or an `@try` enum, got " + type_label(ot), u.line, u.col));
     } else {
@@ -23381,10 +23355,10 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
   }
   // Arithmetic takes the type that each of its operands takes.
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && literal_parts_take(u.operand, from, to, s);
+    return u.op == ast.NegOp && literal_parts_take(u.operand, from, to, s);
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && literal_parts_take(b.left, from, to, s) && literal_parts_take(b.right, from, to, s);
+    return ast.gives_integer(b.op) && literal_parts_take(b.left, from, to, s) && literal_parts_take(b.right, from, to, s);
   }
   if let ast.ExprTuple(te) = e {
     if let typeinfo.TypeTuple(ft) = from {
@@ -24987,10 +24961,10 @@ function int_literal_side(e: ast.Expr, s: Scope): bool {
     return false;
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && int_literal_side(b.left, s) && int_literal_side(b.right, s);
+    return ast.gives_integer(b.op) && int_literal_side(b.left, s) && int_literal_side(b.right, s);
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && int_literal_side(u.operand, s);
+    return u.op == ast.NegOp && int_literal_side(u.operand, s);
   }
   let parts = lit_read_parts(e);
   return parts.len() > 0 && parts.all(int_literal_tree) && lit_read_settles(e, typeinfo.t_i32(), s);
@@ -25016,10 +24990,10 @@ function float_literal_side(e: ast.Expr, s: Scope): bool {
     return true;
   }
   if let ast.ExprBinary(b) = e {
-    return util.has_str(["+", "-", "*", "/"], b.op) && float_literal_side(b.left, s) && float_literal_side(b.right, s);
+    return ast.is_float_operator(b.op) && float_literal_side(b.left, s) && float_literal_side(b.right, s);
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && float_literal_side(u.operand, s);
+    return u.op == ast.NegOp && float_literal_side(u.operand, s);
   }
   return false;
 }
@@ -26228,7 +26202,7 @@ function nested_tests(p: ast.Pattern): bool {
 
 function slot_literal_cover(cond: ast.Expr, slot: string): CoverPat {
   if let ast.ExprBinary(b) = cond {
-    if b.op == "&&" {
+    if b.op == ast.AndOp {
       let l = slot_literal_cover(b.left, slot);
       if l.ctor.len() > 0 || l.opaque {
         return l;
@@ -26237,7 +26211,7 @@ function slot_literal_cover(cond: ast.Expr, slot: string): CoverPat {
     }
     if let ast.ExprIdent(id) = b.left {
       if id.name == slot {
-        if b.op == "==" {
+        if b.op == ast.EqOp {
           return literal_cover(b.right);
         }
         return cover_opaque();
@@ -26323,7 +26297,7 @@ function literal_payload_rows(arms: ast.MatchArm[]): CoverPat[][] {
 
 function slot_tests_only(e: ast.Expr): bool {
   if let ast.ExprBinary(b) = e {
-    if b.op == "&&" {
+    if b.op == ast.AndOp {
       return slot_tests_only(b.left) && slot_tests_only(b.right);
     }
     if let ast.ExprIdent(id) = b.left {
@@ -26470,7 +26444,7 @@ function literal_type_diags(value: ast.Expr, ty: typeinfo.Type, scrut: typeinfo.
 // the position of the pattern. Its left side is a name that the parser made,
 // or a field of one, and such a name has no position.
 function pattern_part_test(b: ast.ExprBinary): bool {
-  if b.op != "==" || b.line == 0 {
+  if b.op != ast.EqOp || b.line == 0 {
     return false;
   }
   let subject = b.left;
@@ -26507,7 +26481,7 @@ function literal_comparison_diags(cond: ast.Expr, arm: ast.LitArm, scope: Scope)
   if let ast.ExprBinary(compare) = cond {
     let scrut = check_expr(compare.left, scope);
     let subject = "literal pattern";
-    if arm.has_range && compare.op != ">=" {
+    if arm.has_range && compare.op != ast.GeOp {
       subject = "range pattern bound";
     }
     return literal_bound_diags(compare.right, scrut, scope, subject, expr_line(arm.lit), expr_col(arm.lit));
@@ -26558,7 +26532,7 @@ function literal_arm_diags(cond: ast.Expr, arms: ast.LitArm[], at: i32, last: i3
   let later: ast.Expr[] = [];
   while later.len() < last - at {
     if let ast.ExprBinary(either) = pattern {
-      if either.op != "||" {
+      if either.op != ast.OrOp {
         break;
       }
       later = later.append(either.right);
@@ -26600,12 +26574,12 @@ function literal_test_diags(pattern: ast.Expr, arm: ast.LitArm, scope: Scope): u
 // parser puts each test on a slot name, and joins the tests with `&&`.
 function payload_test_diags(tests: ast.Expr, scope: Scope, line: i32, col: i32): util.Diag[] {
   if let ast.ExprBinary(test) = tests {
-    if test.op != "&&" {
+    if test.op != ast.AndOp {
       return literal_bound_diags(test.right, check_expr(test.left, scope), scope, "literal pattern", line, col);
     }
     if let ast.ExprBinary(low) = test.left {
       if let ast.ExprBinary(high) = test.right {
-        if low.op == ">=" {
+        if low.op == ast.GeOp {
           return range_pattern_diags(low.right, high.right, check_expr(low.left, scope), scope, line, col);
         }
       }
@@ -26622,7 +26596,7 @@ function arm_guard_diags(guard: ast.Expr, scope: Scope, line: i32, col: i32): ut
     return payload_test_diags(guard, scope, line, col);
   }
   if let ast.ExprBinary(both) = guard {
-    if both.op == "&&" && slot_tests_only(both.left) {
+    if both.op == ast.AndOp && slot_tests_only(both.left) {
       return util.append_diags(payload_test_diags(both.left, scope, line, col), written_guard_diags(both.right, scope));
     }
   }
@@ -27108,11 +27082,11 @@ function assign_match_diags(m: ast.StmtMatch, cur: Scope, unions: UnionSig[]): u
     let arm_scope = annotate_arm_scope(arm, cur, whole);
     out = util.append_diags(out, stmts_assign_diags(arm.body, arm_scope, unions));
   }
-  let subject: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: m.scrutinee, line: m.line, op: "" });
+  let subject: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: m.scrutinee, line: m.line, op: ast.NoOp });
   out = util.append_diags(out, assign_stmt_own_lambdas(subject, cur, unions));
   for arm in m.arms {
     if arm.has_guard {
-      let guard: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: arm.guard, line: arm.line, op: "" });
+      let guard: ast.Stmt = ast.StmtExpr(ast.StmtExpr { value: arm.guard, line: arm.line, op: ast.NoOp });
       out = util.append_diags(out, assign_stmt_own_lambdas(guard, annotate_arm_scope(arm, cur, whole), unions));
     }
   }
@@ -27565,7 +27539,7 @@ function declares_unit_variant(structs: ast.StructDecl[], owner: string, name: s
 }
 
 function const_unary_err(u: ast.ExprUnary, names: ConstNames): string {
-  if u.op == ast.CAST {
+  if u.op == ast.CastOp {
     return "expression is not a constant (only literals, earlier consts, variants with no payload, and arithmetic / comparison / logical operations on them are allowed)";
   }
   return const_expr_err(u.operand, names);
@@ -27579,8 +27553,8 @@ function const_struct_err(st: ast.ExprStructLit, names: ConstNames): string {
 }
 
 function const_binary_err(b: ast.ExprBinary, names: ConstNames): string {
-  if const_refused_op(b.op) {
-    return "operator `" + b.op + "` not allowed in integer constant expressions";
+  if ast.is_saturating(b.op) || ast.is_checked(b.op) {
+    return "operator `" + ast.binary_text(b.op) + "` not allowed in integer constant expressions";
   }
   let le = const_expr_err(b.left, names);
   if le.len() > 0 {
@@ -27879,7 +27853,7 @@ function e079_note_try(e: ast.Expr, own acc: E079Probe): E079Probe {
     return acc;
   }
   if let ast.ExprUnary(u) = e {
-    if u.op == "try_" {
+    if u.op == ast.TryOp {
       return E079Probe { found: true, line: u.line, col: u.col };
     }
   }
@@ -29068,7 +29042,7 @@ function ocl_value(value: ast.Expr, facts: OclFacts): OclCapture[] {
     ast.ExprUnary(u) => {
       // A `?` gives the payload, which keeps each loan of its Result or Option.
       // As with a pattern binder, the place of a loan in the payload is not known.
-      if u.op != "try_" || ocl_plain(u.ty, facts) {
+      if u.op != ast.TryOp || ocl_plain(u.ty, facts) {
         return [];
       }
       return ocl_widen(ocl_value(u.operand, facts));
@@ -29871,7 +29845,7 @@ function ocl_replaced_callback(v: ast.StmtVar, body: ast.Stmt[], start: i32): bo
         let ast.ExprLambda(_) = a.value else {
           return false;
         };
-        return a.op.len() == 0 && ow_count_ident(a.value, v.name) == 0;
+        return a.op == ast.NoOp && ow_count_ident(a.value, v.name) == 0;
       }
     } else if let ast.StmtVar(other) = st {
       if other.name == v.name || ast.destructures(other) {
@@ -31742,10 +31716,10 @@ function ow_owned_shape(e: ast.Expr, ctx: OwnCtx): bool {
       return ow_struct_lit_owned(sl, ty, ctx);
     },
     ast.ExprBinary(b) => {
-      return b.op == "+" && ow_is_string_type(check_expr(b.left, ctx.scope)) && ow_is_string_type(check_expr(b.right, ctx.scope));
+      return b.op == ast.AddOp && ow_is_string_type(check_expr(b.left, ctx.scope)) && ow_is_string_type(check_expr(b.right, ctx.scope));
     },
     ast.ExprUnary(u) => {
-      return u.op == "try_" && ow_is_owned_expr(u.operand, ctx);
+      return u.op == ast.TryOp && ow_is_owned_expr(u.operand, ctx);
     },
     ast.ExprIdent(id) => {
       if ow_is_owned(ctx, id.name) && util.has_str(ctx.borrowed, id.name) {
@@ -31945,7 +31919,7 @@ function lu_all_names(st: ast.Stmt, own acc: string[]): string[] {
 function lu_fact_stmt(st: ast.Stmt, own f: LuFacts): LuFacts {
   match st {
     ast.StmtAssign(a) => {
-      if a.op == "" {
+      if a.op == ast.NoOp {
         f = LuFacts { ...f, stores: f.stores.append(source_position(a.target_line, a.target_col)) };
       }
       return LuFacts { ...f, occ: f.occ.append(LuOcc { name: a.target, line: a.target_line, col: a.target_col }), assigns: f.assigns.append(LuVar { name: a.target, init: a.value, part: "" }) };
@@ -33542,7 +33516,7 @@ function lu_assigned_owned(fx: LuFn, name: string, e: ast.Expr, seen: string[]):
     return lu_plain_or_declared(fx, c) && !lu_call_borrows_beside(fx, c, name);
   }
   if let ast.ExprUnary(u) = e {
-    return u.op == "try_" && lu_assigned_owned(fx, name, u.operand, seen);
+    return u.op == ast.TryOp && lu_assigned_owned(fx, name, u.operand, seen);
   }
   if util.has_str(seen, name) {
     return true;
@@ -33609,7 +33583,7 @@ function lu_rebind_statement(st: ast.Stmt, source: ast.ExprCall, binders: string
   let ast.ExprIdent(value) = a.value else {
     return None;
   };
-  if a.op.len() > 0 || !util.has_str(binders, value.name) || util.has_str(prior, a.target) {
+  if a.op != ast.NoOp || !util.has_str(binders, value.name) || util.has_str(prior, a.target) {
     return None;
   }
   return Some(LuRebind { source: source, value: value, target: a.target });
@@ -33753,7 +33727,7 @@ function lu_held_by(fx: LuFn, e: ast.Expr, path: string, seen: string[]): bool {
   }
   match e {
     ast.ExprUnary(u) => {
-      return u.op == "try_" && lu_held_by(fx, u.operand, path, seen);
+      return u.op == ast.TryOp && lu_held_by(fx, u.operand, path, seen);
     },
     ast.ExprStructLit(sl) => {
       if !sl.has_base {
@@ -34056,7 +34030,7 @@ function lu_assigns_owned(fx: LuFn, name: string): bool {
 // The content that `replace` takes out of a cell that owns it.
 function lu_taken_content(fx: LuFn, init: ast.Expr): bool {
   if let ast.ExprUnary(u) = init {
-    return u.op == "try_" && lu_taken_content(fx, u.operand);
+    return u.op == ast.TryOp && lu_taken_content(fx, u.operand);
   }
   let ast.ExprCall(c) = init else {
     return false;
@@ -34188,7 +34162,7 @@ function lu_looped_decls(stmts: ast.Stmt[], depth: i32, own acc: string[]): stri
 // A declared call whose result can borrow from its receiver or arguments.
 function lu_init_borrows(fx: LuFn, e: ast.Expr): bool {
   if let ast.ExprUnary(u) = e {
-    return u.op == "try_" && lu_init_borrows(fx, u.operand);
+    return u.op == ast.TryOp && lu_init_borrows(fx, u.operand);
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(_) = c.callee {
@@ -34424,7 +34398,7 @@ function lu_part_row(lenders: OwnLenders, whole: OwnLend, name: string, part: st
 // The call that made the value of an initializer.
 function lu_made_by(init: ast.Expr): Option[ast.ExprCall] {
   if let ast.ExprUnary(u) = init {
-    if u.op == "try_" {
+    if u.op == ast.TryOp {
       return lu_made_by(u.operand);
     }
   }
@@ -34786,7 +34760,7 @@ function lu_kept_cell(fx: LuFn, name: string): bool {
 // other value.
 function lu_stored_by_cell_new(e: ast.Expr): ast.Expr[] {
   if let ast.ExprUnary(u) = e {
-    if u.op == "try_" {
+    if u.op == ast.TryOp {
       return lu_stored_by_cell_new(u.operand);
     }
   }
@@ -34933,7 +34907,7 @@ function lu_arg_may_borrow(fx: LuFn, e: ast.Expr): bool {
       return false;
     },
     ast.ExprUnary(u) => {
-      return u.op == "try_";
+      return u.op == ast.TryOp;
     },
     ast.ExprCall(c) => {
       if let ast.ExprIdent(_) = c.callee {
@@ -35030,7 +35004,7 @@ function lu_field_read_after(fx: LuFn, q: ast.ExprIdent, field: string): bool {
 // The result of a declared call that borrows from no argument.
 function lu_owned_result(fx: LuFn, init: ast.Expr): bool {
   if let ast.ExprUnary(u) = init {
-    return u.op == "try_" && lu_owned_result(fx, u.operand);
+    return u.op == ast.TryOp && lu_owned_result(fx, u.operand);
   }
   let ast.ExprCall(c) = init else {
     return false;
@@ -35045,7 +35019,7 @@ function lu_own_param(fx: LuFn, name: string): bool {
 
 function lu_fresh_expr(e: ast.Expr): bool {
   if let ast.ExprUnary(u) = e {
-    return u.op == "try_" && lu_fresh_expr(u.operand);
+    return u.op == ast.TryOp && lu_fresh_expr(u.operand);
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(_) = c.callee {
@@ -35841,7 +35815,7 @@ function lu_lent_mentions(fx: LuFn, e: ast.Expr, name: string, fields: string[],
       return lu_lent_mention(b.right, name, fields, lu_lent_mention(b.left, name, fields, acc));
     },
     ast.ExprUnary(u) => {
-      if util.has_str(["-", "!", "~"], u.op) {
+      if u.op == ast.NegOp || u.op == ast.NotOp || u.op == ast.ComplementOp {
         return lu_lent_mention(u.operand, name, fields, acc);
       }
     },
@@ -36372,7 +36346,7 @@ enum LuValue { ValueDead, ValueRead, ValueGoesOn }
 
 function lu_stores_whole(st: ast.Stmt, name: string): bool {
   if let ast.StmtAssign(a) = st {
-    return a.target == name && a.op == "";
+    return a.target == name && a.op == ast.NoOp;
   }
   return false;
 }
@@ -37252,7 +37226,7 @@ function lu_flag_arm_kind(st: ast.Stmt, flag: string): LuFlagArm {
 // mention the flag.
 function lu_flag_gated(e: ast.Expr, flag: string): bool {
   if let ast.ExprBinary(b) = e {
-    return b.op == "&&" && lu_flag_gated(b.left, flag) && astwalk.count_ident_expr(b.right, flag) == 0;
+    return b.op == ast.AndOp && lu_flag_gated(b.left, flag) && astwalk.count_ident_expr(b.right, flag) == 0;
   }
   return lu_flag_test(e, flag);
 }
@@ -37263,7 +37237,7 @@ function lu_flag_test(e: ast.Expr, flag: string): bool {
   }
   if let ast.ExprUnary(u) = e {
     if let ast.ExprIdent(id) = u.operand {
-      return u.op == "!" && id.name == flag;
+      return u.op == ast.NotOp && id.name == flag;
     }
   }
   return false;
@@ -37272,7 +37246,7 @@ function lu_flag_test(e: ast.Expr, flag: string): bool {
 function lu_sets_flag(st: ast.Stmt, flag: string): bool {
   if let ast.StmtAssign(a) = st {
     if let ast.ExprBool(b) = a.value {
-      return a.target == flag && a.op.len() == 0 && b.value;
+      return a.target == flag && a.op == ast.NoOp && b.value;
     }
   }
   return false;
@@ -38759,7 +38733,7 @@ function lu_has_try(e: ast.Expr): bool {
 
 function lu_try_at(x: ast.Expr, own found: bool): bool {
   if let ast.ExprUnary(u) = x {
-    if u.op == "try_" {
+    if u.op == ast.TryOp {
       return true;
     }
   }
@@ -39739,7 +39713,7 @@ function ow_count_ident(e: ast.Expr, name: string): i32 {
 // function returns and x is not read again.
 function ow_self_move_admits(target: string, value: ast.Expr, ctx: OwnCtx): bool {
   if let ast.ExprUnary(u) = value {
-    if u.op == "try_" {
+    if u.op == ast.TryOp {
       return ow_self_move_admits(target, u.operand, ctx);
     }
   }
@@ -40607,7 +40581,7 @@ function ru_expr(e: ast.Expr, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       return OwnWalk { moved: r2.moved, diags: util.append_diags(r1.diags, r2.diags) };
     },
     ast.ExprUnary(u) => {
-      if u.op == "try_" {
+      if u.op == ast.TryOp {
         return ru_expr(u.operand, moved, ctx);
       }
       return ru_borrow(u.operand, moved, ctx);
@@ -41390,7 +41364,7 @@ function ow_call_takes(target: string, c: ast.ExprCall): bool {
 // literal with base target that sets no field to a borrowed name.
 function ow_self_update(target: string, value: ast.Expr, borrowed: string[]): bool {
   if let ast.ExprUnary(u) = value {
-    return u.op == "try_" && ow_self_update(target, u.operand, borrowed);
+    return u.op == ast.TryOp && ow_self_update(target, u.operand, borrowed);
   }
   if let ast.ExprStructLit(sl) = value {
     return ow_literal_self_update(target, sl, borrowed);
@@ -44540,7 +44514,7 @@ function ow_held_paths(e: ast.Expr, param: string, spine: ast.Stmt[], dx: OwnDec
       return acc;
     },
     ast.ExprUnary(u) => {
-      if u.op == "try_" {
+      if u.op == ast.TryOp {
         return ow_held_paths(u.operand, param, spine, dx, depth + 1, acc);
       }
       return acc;
@@ -46578,7 +46552,7 @@ function e053_at_node(n: ast.Expr, fx: E053Ctx, cur: Scope, own out: util.Diag[]
       return out;
     },
     ast.ExprBinary(b) => {
-      if b.op == "+" && (e053_stringish(b.left, cur) || e053_stringish(b.right, cur)) {
+      if b.op == ast.AddOp && (e053_stringish(b.left, cur) || e053_stringish(b.right, cur)) {
         return out.append(dg_at("E053", "`" + fx.kw + "` function \"" + fx.fname + "\" may not allocate (string concatenation)", b.line, b.col));
       }
       return out;
@@ -48526,7 +48500,7 @@ function e060_e062_stmts(stmts: ast.Stmt[], dyns: DynLocals, mod: ast.Module, ac
   function at_node(n: ast.Expr, own out: util.Diag[]): util.Diag[] {
     match n {
       ast.ExprUnary(u) => {
-        if u.op == ast.CHECKED_CAST {
+        if u.op == ast.CheckedCastOp {
           match u.operand {
             ast.ExprIdent(id) => {
               let set = e060_set_of_name(dyns, id.name);
@@ -49888,7 +49862,7 @@ pub function operator_types(e: ast.Expr, s: Scope): OperatorTypes {
     let left = operator_types(b.left, s);
     let right = operator_types(b.right, s);
     let whole = right.whole;
-    if b.op != "__named_arg" {
+    if b.op != ast.NamedArgOp {
       whole = binary_result_type(b, left.whole, right.whole, s);
     }
     return OperatorTypes { whole: whole, operands: [left, right] };
@@ -51030,7 +51004,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       left = widen_binary_operand(left, lt, common, b.line, b.col);
       right = widen_binary_operand(right, rt, common, b.line, b.col);
       let bt = rt;
-      if b.op != "__named_arg" {
+      if b.op != ast.NamedArgOp {
         bt = binary_result_type(b, lt, rt, s);
       }
       return Typed { e: ast.binary(b.op, left, right, b.line, b.col, result_tag(bt, [lt, rt])), ty: bt, known: true };
@@ -53941,7 +53915,7 @@ function qualify_at(n: ast.Expr, q: QualifyAcc): (ast.Expr, QualifyAcc, bool) {
       return (n, child, qual_enum_name(fa.obj, s).len() > 0);
     },
     ast.ExprBinary(b) => {
-      if b.op != "==" && b.op != "!=" {
+      if b.op != ast.EqOp && b.op != ast.NeOp {
         return (n, child, false);
       }
       let left = qualify_expr(b.left, none, s, coll);
@@ -55493,7 +55467,7 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
       return (true, ids.append(ek));
     },
     ast.ExprUnary(u) => {
-      if u.op == "-" || u.op == "+" {
+      if u.op == ast.NegOp {
         if unsettled_int_literal(e) {
           return (true, ids);
         }
@@ -55502,7 +55476,7 @@ function lit_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
       return (false, ids);
     },
     ast.ExprBinary(b) => {
-      if !int_operand_op(b.op) {
+      if !ast.gives_integer(b.op) {
         return (false, ids);
       }
       let (l, lids) = lit_tree(b.left, s, ids);
@@ -56395,7 +56369,7 @@ function lit_operands_bound_by(e: ast.Expr, s: Scope, leaf: (ast.Expr) => bool):
     return (int_leaves_only(e, s) || float_leaves_only(e, s)) && lit_operands_bound_by(b.left, s, leaf) && lit_operands_bound_by(b.right, s, leaf);
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && lit_operands_bound_by(u.operand, s, leaf);
+    return u.op == ast.NegOp && lit_operands_bound_by(u.operand, s, leaf);
   }
   return lit_call_bound_by(e, s, leaf);
 }
@@ -56642,7 +56616,7 @@ function lit_open_call_parts(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     return lit_open_call_results(u.operand, s, st);
   }
   if let ast.ExprBinary(b) = e {
-    if !int_operand_op(b.op) {
+    if !ast.gives_integer(b.op) {
       return st;
     }
     return lit_open_call_results(b.right, s, lit_open_call_results(b.left, s, st));
@@ -56976,10 +56950,10 @@ function lit_whole_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (bool, i32[], L
 // of a long sum are down the left side.
 function lit_operand_misses(e: ast.Expr, s: Scope): bool {
   if let ast.ExprBinary(b) = e {
-    return !int_operand_op(b.op) || lit_operand_misses(b.right, s) || lit_operand_misses(b.left, s);
+    return !ast.gives_integer(b.op) || lit_operand_misses(b.right, s) || lit_operand_misses(b.left, s);
   }
   if let ast.ExprUnary(u) = e {
-    return u.op != "-" && u.op != "+" || lit_operand_misses(u.operand, s);
+    return u.op != ast.NegOp || lit_operand_misses(u.operand, s);
   }
   if let ast.ExprCall(c) = e {
     for a in c.args {
@@ -57117,10 +57091,10 @@ function float_leaves_only(e: ast.Expr, s: Scope): bool {
     return true;
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && float_leaves_only(b.left, s) && float_leaves_only(b.right, s);
+    return ast.gives_integer(b.op) && float_leaves_only(b.left, s) && float_leaves_only(b.right, s);
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && float_leaves_only(u.operand, s);
+    return u.op == ast.NegOp && float_leaves_only(u.operand, s);
   }
   return false;
 }
@@ -57129,10 +57103,10 @@ function float_leaves_only(e: ast.Expr, s: Scope): bool {
 // operands, such as `id(2) + 1` or `-(id(2) * id(3))`.
 function int_leaves_only(e: ast.Expr, s: Scope): bool {
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && int_leaves_only(b.left, s) && int_leaves_only(b.right, s);
+    return ast.gives_integer(b.op) && int_leaves_only(b.left, s) && int_leaves_only(b.right, s);
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && int_leaves_only(u.operand, s);
+    return u.op == ast.NegOp && int_leaves_only(u.operand, s);
   }
   return int_value_leaf(e, s);
 }
@@ -57255,14 +57229,14 @@ function lit_seed_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
     return lit_tree(e, s, ids);
   }
   if let ast.ExprBinary(b) = e {
-    if int_operand_op(b.op) {
+    if ast.gives_integer(b.op) {
       let (l, lids) = lit_seed_tree(b.left, s, ids);
       let (r, rids) = lit_seed_tree(b.right, s, lids);
       return (l && r, rids);
     }
   }
   if let ast.ExprUnary(u) = e {
-    if u.op == "-" || u.op == "+" {
+    if u.op == ast.NegOp {
       return lit_seed_tree(u.operand, s, ids);
     }
   }
@@ -57304,10 +57278,10 @@ function lit_yields_float(e: ast.Expr): bool {
     return true;
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && lit_yields_float(b.left) && lit_yields_float(b.right);
+    return ast.gives_integer(b.op) && lit_yields_float(b.left) && lit_yields_float(b.right);
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && lit_yields_float(u.operand);
+    return u.op == ast.NegOp && lit_yields_float(u.operand);
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprLambda(lm) = c.callee {
@@ -58182,10 +58156,6 @@ function lit_local_beside_typed_float(st: LitInfer, r: i32): bool {
 // r has a fixed integer width. A float group does not take that width.
 function lit_float_beside_fixed_int(st: LitInfer, f: i32, r: i32): bool {
   return is_float(st.width_types[st.width[f]]) && st.width[r] != LIT_OPEN_WIDTH && is_integer(st.width_types[st.width[r]]);
-}
-
-function lit_is_cmp(op: string): bool {
-  return op == "<" || op == ">" || op == "<=" || op == ">=" || op == "==" || op == "!=";
 }
 
 function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
@@ -59690,10 +59660,10 @@ function lit_arg(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
 // lit_binary infers the operands of b. opened is true when the walk of an outer
 // operator opened the calls that the operands read.
 function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): LitInfer {
-  if !int_operand_op(b.op) && !lit_is_cmp(b.op) {
+  if !ast.gives_integer(b.op) && !ast.is_comparison(b.op) {
     return lit_expr(b.right, s, lit_expr(b.left, s, st));
   }
-  if b.op != "<<" && b.op != ">>" {
+  if b.op != ast.ShlOp && b.op != ast.ShrOp {
     st = lit_open_beside(b.right, b.left, s, lit_open_beside(b.left, b.right, s, st));
   }
   if !opened {
@@ -59732,7 +59702,7 @@ function lit_binary(b: ast.ExprBinary, opened: bool, s: Scope, st: LitInfer): Li
 // of its operands.
 function lit_operand(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprBinary(b) = e {
-    return lit_binary(b, int_operand_op(b.op), s, st);
+    return lit_binary(b, ast.gives_integer(b.op), s, st);
   }
   return lit_expr(e, s, st);
 }
@@ -59744,7 +59714,7 @@ function lit_open_read_parts(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
     return lit_open_read_parts(u.operand, s, st);
   }
   if let ast.ExprBinary(b) = e {
-    return if int_operand_op(b.op) { lit_open_read_parts(b.right, s, lit_open_read_parts(b.left, s, st)) } else { st };
+    return if ast.gives_integer(b.op) { lit_open_read_parts(b.right, s, lit_open_read_parts(b.left, s, st)) } else { st };
   }
   if lit_field_or_index(e) && lit_reads_call(e) {
     return lit_open_call_results(e, s, st);
@@ -59790,12 +59760,12 @@ function lit_open_leaves(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfe
     }
   }
   if let ast.ExprUnary(u) = e {
-    if u.op == "-" || u.op == "+" {
+    if u.op == ast.NegOp {
       return lit_open_leaves(u.operand, want, s, st);
     }
   }
   if let ast.ExprBinary(b) = e {
-    if int_operand_op(b.op) && b.op != "<<" && b.op != ">>" {
+    if ast.gives_integer(b.op) && b.op != ast.ShlOp && b.op != ast.ShrOp {
       return lit_open_leaves(b.right, want, s, lit_open_leaves(b.left, want, s, st));
     }
   }
@@ -59818,10 +59788,10 @@ function lit_beside(ids: i32[], other: ast.Expr, open: bool, s: Scope, st: LitIn
 
 function open_tree(e: ast.Expr, s: Scope): bool {
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && open_tree(u.operand, s);
+    return u.op == ast.NegOp && open_tree(u.operand, s);
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && open_tree(b.right, s) && open_tree(b.left, s);
+    return ast.gives_integer(b.op) && open_tree(b.right, s) && open_tree(b.left, s);
   }
   return lit_tree(e, s, []).0 || gcall_open(e, s);
 }
@@ -59830,10 +59800,10 @@ function open_tree(e: ast.Expr, s: Scope): bool {
 // float place gives its type to such a tree, for example to `q * 3.0`.
 function float_open_tree(e: ast.Expr, s: Scope): bool {
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && float_open_tree(u.operand, s);
+    return u.op == ast.NegOp && float_open_tree(u.operand, s);
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && float_open_tree(b.right, s) && float_open_tree(b.left, s);
+    return ast.gives_integer(b.op) && float_open_tree(b.right, s) && float_open_tree(b.left, s);
   }
   return float_literal_tree(e) || open_tree(e, s);
 }
@@ -60489,10 +60459,10 @@ function lit_open_arg(e: ast.Expr, s: Scope): bool {
     return true;
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && lit_open_arg(u.operand, s);
+    return u.op == ast.NegOp && lit_open_arg(u.operand, s);
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && lit_open_arg(b.left, s) && lit_open_arg(b.right, s);
+    return ast.gives_integer(b.op) && lit_open_arg(b.left, s) && lit_open_arg(b.right, s);
   }
   let (leaves, ok) = scoped_leaves(e, s);
   return ok && leaves.len() > 0 && leaves.all((v: ScopedLeaf) => lit_open_arg(v.value, v.scope));
@@ -60960,7 +60930,7 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
 // signed_operand is e without its unary signs.
 function signed_operand(e: ast.Expr): ast.Expr {
   if let ast.ExprUnary(u) = e {
-    if u.op == "-" || u.op == "+" {
+    if u.op == ast.NegOp {
       return signed_operand(u.operand);
     }
   }
@@ -60974,7 +60944,7 @@ function float_call_at(r: typeref.TypeRef, e: ast.Expr, tp: string, t: typeinfo.
     return None;
   }
   if let ast.ExprUnary(u) = e {
-    if u.op == "-" || u.op == "+" {
+    if u.op == ast.NegOp {
       return float_call_at(r, u.operand, tp, t, s);
     }
     return None;
@@ -61300,7 +61270,7 @@ function lit_mark_floats(e: ast.Expr, w: typeinfo.Type, st: LitInfer): LitInfer 
     return st;
   }
   if let ast.ExprUnary(u) = e {
-    if u.op == "-" || u.op == "+" {
+    if u.op == ast.NegOp {
       return lit_mark_floats(u.operand, w, st);
     }
   }
@@ -62643,10 +62613,10 @@ function lit_float_site(e: ast.Expr): LitExprSite {
       return LitExprSite { position: pos, slot: LIT_FLOAT_INDEX, detail: "" };
     },
     ast.ExprUnary(u) => {
-      return LitExprSite { position: pos, slot: LIT_FLOAT_UNARY, detail: u.op };
+      return LitExprSite { position: pos, slot: LIT_FLOAT_UNARY, detail: ast.unary_text(u.op) };
     },
     ast.ExprBinary(b) => {
-      return LitExprSite { position: pos, slot: LIT_FLOAT_BINARY, detail: b.op };
+      return LitExprSite { position: pos, slot: LIT_FLOAT_BINARY, detail: ast.binary_text(b.op) };
     },
     ast.ExprCall(_) => {
       return LitExprSite { position: pos, slot: LIT_FLOAT_CALL, detail: "" };
@@ -64482,10 +64452,10 @@ function struct_fields_take_literals(sl: ast.ExprStructLit, s: Scope): bool {
 // literal locals, such as `x + 1`.
 function lit_local_arith(e: ast.Expr, s: Scope): bool {
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && lit_local_arith(u.operand, s);
+    return u.op == ast.NegOp && lit_local_arith(u.operand, s);
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && lit_local_arith(b.left, s) && lit_local_arith(b.right, s);
+    return ast.gives_integer(b.op) && lit_local_arith(b.left, s) && lit_local_arith(b.right, s);
   }
   return lit_arg_literal(e) || lit_local_read(e, s);
 }
@@ -64831,7 +64801,7 @@ function cast_of_literal(e: ast.Expr): bool {
   let ast.ExprUnary(u) = e else {
     return false;
   };
-  return u.op == ast.CAST && (int_literal_tree(u.operand) || float_literal_tree(u.operand));
+  return u.op == ast.CastOp && (int_literal_tree(u.operand) || float_literal_tree(u.operand));
 }
 
 // lit_composite_call gives the type of v, a generic call that a branch
@@ -65418,12 +65388,12 @@ function lit_return_tree(e: ast.Expr, s: Scope, ids: i32[]): (bool, i32[]) {
     return (true, ids);
   }
   if let ast.ExprUnary(u) = e {
-    if u.op == "-" || u.op == "+" {
+    if u.op == ast.NegOp {
       return lit_return_tree(u.operand, s, ids);
     }
   }
   if let ast.ExprBinary(b) = e {
-    if int_operand_op(b.op) {
+    if ast.gives_integer(b.op) {
       let (l, lids) = lit_return_tree(b.left, s, ids);
       let (r, rids) = lit_return_tree(b.right, s, lids);
       return (l && r, rids);
@@ -66729,10 +66699,10 @@ function lit_number_arg(e: ast.Expr): bool {
     return true;
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && lit_number_arg(u.operand);
+    return u.op == ast.NegOp && lit_number_arg(u.operand);
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && lit_number_arg(b.right) && lit_number_arg(b.left);
+    return ast.gives_integer(b.op) && lit_number_arg(b.right) && lit_number_arg(b.left);
   }
   let (leaves, ok) = literals.branch_leaves(e, []);
   return ok && leaves.len() > 0 && leaves.all(lit_number_arg);
@@ -67055,7 +67025,7 @@ function lit_float_scalar(e: ast.Expr, width: string): ast.Expr {
     return ast.binary(b.op, lit_float_scalar(b.left, width), lit_float_scalar(b.right, width), b.line, b.col, width);
   }
   if let ast.ExprUnary(u) = e {
-    if u.op == "-" || u.op == "+" {
+    if u.op == ast.NegOp {
       return ast.ExprUnary(ast.rebuild_unary(u, lit_float_scalar(u.operand, width), u.line, u.col, width));
     }
   }
@@ -67217,10 +67187,10 @@ function lit_scan_literal(v: ast.Expr, generics: string[]): bool {
     return true;
   }
   if let ast.ExprUnary(u) = v {
-    return (u.op == "-" || u.op == "+") && lit_scan_literal(u.operand, generics);
+    return u.op == ast.NegOp && lit_scan_literal(u.operand, generics);
   }
   if let ast.ExprBinary(b) = v {
-    return int_operand_op(b.op) && lit_scan_literal(b.left, generics) && lit_scan_literal(b.right, generics);
+    return ast.gives_integer(b.op) && lit_scan_literal(b.left, generics) && lit_scan_literal(b.right, generics);
   }
   let ast.ExprCall(c) = v else {
     return false;
@@ -67329,10 +67299,10 @@ function lit_holds_int_literal(e: ast.Expr): bool {
 // composite literal whose parts are all integer or all float literal trees.
 function lit_read_tree(e: ast.Expr): bool {
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && (lit_read_tree(b.left) || lit_read_tree(b.right)) && lit_number_leaf(b.left) && lit_number_leaf(b.right);
+    return ast.gives_integer(b.op) && (lit_read_tree(b.left) || lit_read_tree(b.right)) && lit_number_leaf(b.left) && lit_number_leaf(b.right);
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && lit_read_tree(u.operand);
+    return u.op == ast.NegOp && lit_read_tree(u.operand);
   }
   let parts = lit_read_parts(e);
   return parts.len() > 0 && (parts.all(int_literal_tree) || parts.all(float_literal_tree));
@@ -67358,10 +67328,10 @@ function lit_arg_literal(e: ast.Expr): bool {
     return true;
   }
   if let ast.ExprUnary(u) = e {
-    return (u.op == "-" || u.op == "+") && lit_arg_literal(u.operand);
+    return u.op == ast.NegOp && lit_arg_literal(u.operand);
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && lit_arg_literal(b.right) && lit_arg_literal(b.left);
+    return ast.gives_integer(b.op) && lit_arg_literal(b.right) && lit_arg_literal(b.left);
   }
   return int_literal_branch(e);
 }

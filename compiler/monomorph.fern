@@ -1248,7 +1248,7 @@ function mono_stmt(st: ast.Stmt, env: parser.MEnv, funcs: monofns.MFns, ins: par
     },
     ast.StmtExpr(x) => {
       let xv = mono_expr(x.value, env, funcs, ins);
-      return RStmtOne { rstmt: ast.StmtExpr(ast.StmtExpr { value: xv.rexpr, line: x.line, op: "" }), renv: env, rins2: xv.rins };
+      return RStmtOne { rstmt: ast.StmtExpr(ast.StmtExpr { value: xv.rexpr, line: x.line, op: ast.NoOp }), renv: env, rins2: xv.rins };
     },
     ast.StmtAssign(a) => {
       let av = mono_call_expected(a.value, env.elook(a.target), env, funcs, ins);
@@ -2393,18 +2393,18 @@ function lane_map_decl(key: string): ast.FuncDecl {
   let lane_call = astbuild.e_call(astbuild.e_ident(instkey.instance_name(kernel, lanes)), [astbuild.e_call(astbuild.e_ident(util.reserved_name(lanes + "_load")), [out, i])]);
   let wide: ast.Stmt[] = [
     astbuild.s_assign("out", astbuild.e_call(astbuild.e_ident(util.reserved_name(lanes + "_with")), [out, i, lane_call])),
-    astbuild.s_assign("i", astbuild.e_binary("+", i, astbuild.e_number(width, "", false))),
+    astbuild.s_assign("i", astbuild.e_binary(ast.AddOp, i, astbuild.e_number(width, "", false))),
   ];
   let one_call = astbuild.e_call(astbuild.e_ident(instkey.instance_name(kernel, elem)), [astbuild.e_index(out, i, 0, 0)]);
   let tail: ast.Stmt[] = [
     astbuild.s_assign("out", astbuild.e_call(astbuild.e_field_access(out, "with"), [i, one_call])),
-    astbuild.s_assign("i", astbuild.e_binary("+", i, astbuild.e_number("1", "", false))),
+    astbuild.s_assign("i", astbuild.e_binary(ast.AddOp, i, astbuild.e_number("1", "", false))),
   ];
   let body: ast.Stmt[] = [
     astbuild.s_var("out", arr, astbuild.e_ident("xs")),
     astbuild.s_var("i", "i32", astbuild.e_number("0", "", false)),
-    astbuild.s_while(astbuild.e_binary("<=", astbuild.e_binary("+", i, astbuild.e_number(width, "", false)), len), wide),
-    astbuild.s_while(astbuild.e_binary("<", i, len), tail),
+    astbuild.s_while(astbuild.e_binary(ast.LeOp, astbuild.e_binary(ast.AddOp, i, astbuild.e_number(width, "", false)), len), wide),
+    astbuild.s_while(astbuild.e_binary(ast.LtOp, i, len), tail),
     astbuild.s_return(out),
   ];
   let param = ast.ParamDecl { recv: false, name: "xs", type_name: arr, own: false, send: false, has_default: false, default_value: astbuild.e_number("0", "", false), fn_ret: "", fn_param_types: [], line: 0, col: 0 };
@@ -3234,7 +3234,7 @@ function ms_stmt(st: ast.Stmt, env: parser.MEnv, gstructs: ast.StructDecl[], fun
     },
     ast.StmtExpr(x) => {
       let xv = ms_expr(x.value, env, gstructs, funcs, ins);
-      return RStmtOne { rstmt: ast.StmtExpr(ast.StmtExpr { value: xv.rexpr, line: x.line, op: "" }), renv: env, rins2: xv.rins };
+      return RStmtOne { rstmt: ast.StmtExpr(ast.StmtExpr { value: xv.rexpr, line: x.line, op: ast.NoOp }), renv: env, rins2: xv.rins };
     },
     ast.StmtAssign(a) => {
       let dest = env.elook(a.target);
@@ -4287,7 +4287,7 @@ function me_block_at(c: ast.ExprCall, expected: string, enums: ast.EnumDecl[]): 
 // The types that the operands of a comparison take: that of the other operand
 // for a constructor, an array or a tuple, and "" for each other operand.
 function me_compared_types(b: ast.ExprBinary, env: parser.MEnv, enums: ast.EnumDecl[], structs: ast.StructDecl[], funcs: monofns.MFns, ins: parser.Insts): (string, string) {
-  let group = ast.group_of(b.operator);
+  let group = ast.group_of(b.op);
   if group != ast.EqualGroup && group != ast.OrderGroup {
     return ("", "");
   }
@@ -4724,7 +4724,7 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: ast.Enum
     },
     ast.StmtExpr(x) => {
       let xv = me_expr(x.value, "", env, enums, structs, funcs, ins);
-      return RStmtOne { rstmt: ast.StmtExpr(ast.StmtExpr { value: xv.rexpr, line: x.line, op: "" }), renv: env, rins2: xv.rins };
+      return RStmtOne { rstmt: ast.StmtExpr(ast.StmtExpr { value: xv.rexpr, line: x.line, op: ast.NoOp }), renv: env, rins2: xv.rins };
     },
     ast.StmtAssign(a) => {
       let dest = env.elook(a.target);

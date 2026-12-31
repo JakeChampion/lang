@@ -187,12 +187,12 @@ function check_operator_precedence(): test.TestOutcome {
       }
       match s0.init {
         ast.ExprBinary(b) => {
-          if b.op != "+" {
+          if b.op != ast.AddOp {
             return test.fail("b.op != \"+\"");
           }
           match b.right {
             ast.ExprBinary(rb) => {
-              if rb.op != "*" {
+              if rb.op != ast.MulOp {
                 return test.fail("rb.op != \"*\"");
               }
             },
@@ -228,12 +228,12 @@ function check_operator_precedence(): test.TestOutcome {
       }
       match s1.init {
         ast.ExprBinary(b) => {
-          if b.op != "*" {
+          if b.op != ast.MulOp {
             return test.fail("b.op != \"*\"");
           }
           match b.left {
             ast.ExprBinary(lb) => {
-              if lb.op != "+" {
+              if lb.op != ast.AddOp {
                 return test.fail("lb.op != \"+\"");
               }
             },
@@ -256,7 +256,7 @@ function check_operator_precedence(): test.TestOutcome {
     ast.StmtReturn(s2) => {
       match s2.value {
         ast.ExprBinary(b) => {
-          if b.op != "+" {
+          if b.op != ast.AddOp {
             return test.fail("b.op != \"+\"");
           }
           match b.left {
@@ -303,7 +303,7 @@ function check_if_and_while(): test.TestOutcome {
     ast.StmtIf(ifs) => {
       match ifs.cond {
         ast.ExprBinary(b) => {
-          if b.op != "<" {
+          if b.op != ast.LtOp {
             return test.fail("b.op != \"<\"");
           }
         },
@@ -345,7 +345,7 @@ function check_if_and_while(): test.TestOutcome {
     ast.StmtWhile(w) => {
       match w.cond {
         ast.ExprBinary(b) => {
-          if b.op != "<" {
+          if b.op != ast.LtOp {
             return test.fail("b.op != \"<\"");
           }
         },
@@ -363,7 +363,7 @@ function check_if_and_while(): test.TestOutcome {
           }
           match a.value {
             ast.ExprBinary(b) => {
-              if b.op != "+" {
+              if b.op != ast.AddOp {
                 return test.fail("b.op != \"+\"");
               }
             },
@@ -398,7 +398,7 @@ function check_compound_assignment(): test.TestOutcome {
       }
       match a.value {
         ast.ExprBinary(b) => {
-          if b.op != "+" {
+          if b.op != ast.AddOp {
             return test.fail("b.op != \"+\"");
           }
           match b.left {
@@ -437,7 +437,7 @@ function check_compound_assignment(): test.TestOutcome {
     ast.StmtAssign(a) => {
       match a.value {
         ast.ExprBinary(b) => {
-          if b.op != "*" {
+          if b.op != ast.MulOp {
             return test.fail("b.op != \"*\"");
           }
         },
@@ -456,7 +456,7 @@ function check_compound_assignment(): test.TestOutcome {
     ast.StmtAssign(a) => {
       match a.value {
         ast.ExprBinary(b) => {
-          if b.op != "&" {
+          if b.op != ast.BitAndOp {
             return test.fail("b.op != \"&\"");
           }
         },
@@ -474,7 +474,7 @@ function check_compound_assignment(): test.TestOutcome {
     ast.StmtAssign(a) => {
       match a.value {
         ast.ExprBinary(b) => {
-          if b.op != "<<" {
+          if b.op != ast.ShlOp {
             return test.fail("b.op != \"<<\"");
           }
         },
@@ -917,7 +917,7 @@ function check_value_only_block(): test.TestOutcome {
   let ast.ExprBinary(add) = mul.left else {
     return test.fail("the block is not its value");
   };
-  if mul.op != "*" || add.op != "+" {
+  if mul.op != ast.MulOp || add.op != ast.AddOp {
     return test.fail("the operators are not * over +");
   }
   return test.pass();
@@ -964,7 +964,7 @@ function check_let_else_value_tail(): test.TestOutcome {
   let ast.ExprBinary(sum) = set.value else {
     return test.fail("the success arm gives a value that is not the tail");
   };
-  if sum.op != "+" {
+  if sum.op != ast.AddOp {
     return test.fail("the success arm gives a value that is not s + 1");
   }
   let stmt = parser.parse_program(lexer.tokenize("let Some(s) = t else { return 0; }; f(s);"));
@@ -1002,7 +1002,7 @@ function check_let_else_lambda_tail(): test.TestOutcome {
   let ast.ExprBinary(sum) = r.value else {
     return test.fail("the success arm returns a value that is not the tail");
   };
-  if sum.op != "+" {
+  if sum.op != ast.AddOp {
     return test.fail("the success arm returns a value that is not s + 2");
   }
   return test.pass();
@@ -1284,7 +1284,7 @@ function check_tuples(): test.TestOutcome {
     ast.StmtVar(v) => {
       match v.init {
         ast.ExprBinary(b) => {
-          if b.op != "+" {
+          if b.op != ast.AddOp {
             return test.fail("b.op != \"+\"");
           }
         },
@@ -1556,7 +1556,7 @@ function check_fstrings(): test.TestOutcome {
     ast.StmtReturn(r) => {
       match r.value {
         ast.ExprBinary(b) => {
-          if b.op != "+" {
+          if b.op != ast.AddOp {
             return test.fail("b.op != \"+\"");
           }
           match b.left {

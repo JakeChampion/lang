@@ -15,12 +15,11 @@ pub struct ExprString { value: string, line: i32, col: i32 }
 pub struct ExprBool { value: bool, line: i32, col: i32 }
 
 // lit is the literal class of the node. `binary` and `unary` calculate it, so
-// each node comes from one of them. operator is `operator_of(op)` and scalar is
-// `scalar_of(ty)`.
-pub struct ExprBinary { op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string, lit: i32, operator: Operator, scalar: Scalar }
+// each node comes from one of them. scalar is `scalar_of(ty)`.
+pub struct ExprBinary { op: Operator, left: Expr, right: Expr, line: i32, col: i32, ty: string, lit: i32, scalar: Scalar }
 
-// A cast has the op CAST or CHECKED_CAST, and `cast` holds its target type.
-pub struct ExprUnary { op: string, operand: Expr, line: i32, col: i32, ty: string, lit: i32, cast: string }
+// A cast has the op CastOp or CheckedCastOp, and `cast` holds its target type.
+pub struct ExprUnary { op: UnaryOperator, operand: Expr, line: i32, col: i32, ty: string, lit: i32, cast: string }
 
 pub struct ExprCall { callee: Expr, args: Expr[], line: i32, col: i32, type_args: string[], ty: string }
 
@@ -158,15 +157,41 @@ const LIT_PLACES: i32 = 256;
 // and `/`. One operand of a binary operator gives it.
 const LIT_PLACE: i32 = 512;
 
-pub function binary(op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string): Expr {
-  let operator = operator_of(op);
-  return ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(operator, lit_class(left), lit_class(right)), operator: operator, scalar: scalar_of(ty) });
+pub function binary(op: Operator, left: Expr, right: Expr, line: i32, col: i32, ty: string): Expr {
+  return ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(op, lit_class(left), lit_class(right)), scalar: scalar_of(ty) });
 }
 
 // A binary operator. NoOp is an operator that the language does not have, and
-// the operator of an instruction that has none.
+// the operator of an instruction or a statement that has none. PipeOp is the
+// `|>` of a tree that the formatter prints, and NamedArgOp is an argument
+// `name = value` before the checker puts it in order.
 @derive(cmp.Eq)
-pub enum Operator { NoOp, AddOp, SubOp, MulOp, DivOp, RemOp, BitAndOp, BitOrOp, BitXorOp, ShlOp, ShrOp, LtOp, LeOp, GtOp, GeOp, EqOp, NeOp, AndOp, OrOp, SatAddOp, SatSubOp, SatMulOp, SatShlOp, CheckedAddOp, CheckedSubOp, CheckedMulOp, CheckedDivOp, CheckedRemOp, CheckedShlOp, CheckedShrOp }
+pub enum Operator { NoOp, AddOp, SubOp, MulOp, DivOp, RemOp, BitAndOp, BitOrOp, BitXorOp, ShlOp, ShrOp, LtOp, LeOp, GtOp, GeOp, EqOp, NeOp, AndOp, OrOp, SatAddOp, SatSubOp, SatMulOp, SatShlOp, CheckedAddOp, CheckedSubOp, CheckedMulOp, CheckedDivOp, CheckedRemOp, CheckedShlOp, CheckedShrOp, PipeOp, NamedArgOp }
+
+// A prefix operator, a cast or the postfix `?`.
+@derive(cmp.Eq)
+pub enum UnaryOperator { NegOp, NotOp, ComplementOp, TryOp, CastOp, CheckedCastOp }
+
+// The prefix operator that `text` spells.
+pub function prefix_operator(text: string): Option[UnaryOperator] {
+  return match text {
+    "-" => Some(NegOp),
+    "!" => Some(NotOp),
+    "~" => Some(ComplementOp),
+    _ => None,
+  };
+}
+
+pub function unary_text(op: UnaryOperator): string {
+  return match op {
+    NegOp => "-",
+    NotOp => "!",
+    ComplementOp => "~",
+    TryOp => "?",
+    CastOp => "as",
+    CheckedCastOp => "as?",
+  };
+}
 
 // The operator that `op` spells.
 pub function operator_of(op: string): Operator {
@@ -250,6 +275,8 @@ pub function binary_text(op: Operator): string {
     CheckedRemOp => "%?",
     CheckedShlOp => "<<?",
     CheckedShrOp => ">>?",
+    PipeOp => "|>",
+    NamedArgOp => "=",
   };
 }
 
@@ -259,7 +286,7 @@ pub enum OperatorGroup { NoGroup, ArithmeticGroup, BitGroup, OrderGroup, EqualGr
 
 pub function group_of(op: Operator): OperatorGroup {
   return match op {
-    NoOp => NoGroup,
+    NoOp | PipeOp | NamedArgOp => NoGroup,
     AddOp | SubOp | MulOp | DivOp | RemOp => ArithmeticGroup,
     BitAndOp | BitOrOp | BitXorOp | ShlOp | ShrOp => BitGroup,
     LtOp | LeOp | GtOp | GeOp => OrderGroup,
@@ -312,6 +339,22 @@ pub function scalar_of(t: string): Scalar {
   return OtherScalar;
 }
 
+// Reports `==`, `!=` or an ordering.
+pub function is_comparison(op: Operator): bool {
+  let group = group_of(op);
+  return group == OrderGroup || group == EqualGroup;
+}
+
+// Reports an operator that gives a bool from operands of the language.
+pub function gives_bool(op: Operator): bool {
+  return is_comparison(op) || group_of(op) == LogicGroup;
+}
+
+// Reports an operator that gives a float from two floats.
+pub function is_float_operator(op: Operator): bool {
+  return op == AddOp || op == SubOp || op == MulOp || op == DivOp;
+}
+
 pub function is_ordering(op: Operator): bool {
   return op == LtOp || op == LeOp || op == GtOp || op == GeOp;
 }
@@ -324,20 +367,13 @@ pub function is_checked(op: Operator): bool {
   return group_of(op) == CheckedGroup;
 }
 
-pub const CAST: string = "as";
-
-pub const CHECKED_CAST: string = "as?";
-
-pub function unary(op: string, operand: Expr, line: i32, col: i32, ty: string): Expr {
+pub function unary(op: UnaryOperator, operand: Expr, line: i32, col: i32, ty: string): Expr {
   return ExprUnary(ExprUnary { op: op, operand: operand, line: line, col: col, ty: ty, lit: unary_class(op, operand), cast: "" });
 }
 
 // `operand as target`, or `operand as? target` when checked.
 pub function cast(operand: Expr, target: string, checked: bool, line: i32, col: i32, ty: string): Expr {
-  let op = CAST;
-  if checked {
-    op = CHECKED_CAST;
-  }
+  let op = if checked { CheckedCastOp } else { CastOp };
   return ExprUnary(ExprUnary { op: op, operand: operand, line: line, col: col, ty: ty, lit: unary_class(op, operand), cast: target });
 }
 
@@ -422,9 +458,9 @@ pub function float_settled_int(n: ExprNumber): bool {
   return true;
 }
 
-function unary_class(op: string, operand: Expr): i32 {
+function unary_class(op: UnaryOperator, operand: Expr): i32 {
   let inner = lit_class(operand);
-  if op == "-" {
+  if op == NegOp {
     if let ExprNumber(n) = operand {
       if !n.is_float && n.suffix.len() == 0 && n.text == "2147483648" {
         inner |= LIT_I32;
@@ -432,10 +468,7 @@ function unary_class(op: string, operand: Expr): i32 {
     }
     return inner;
   }
-  if op == "+" {
-    return inner & (LIT_INT | LIT_ARITH | LIT_FLOAT | LIT_READ | LIT_FLOAT_INT | LIT_NUMBER | LIT_PLACES | LIT_PLACE);
-  }
-  if op == CAST {
+  if op == CastOp {
     return inner & LIT_OPERAND;
   }
   return 0;
@@ -1000,7 +1033,7 @@ pub function rename_destr(d: Destr, rename: (string) => string): Destr {
 pub struct StmtReturn { value: Expr, line: i32, col: i32 }
 
 // `op` is the operator of a compound assignment to an index or a field, written `a[i] += e`, and empty otherwise.
-pub struct StmtExpr { value: Expr, line: i32, op: string }
+pub struct StmtExpr { value: Expr, line: i32, op: Operator }
 
 // arms_open is the line of the brace that opens the arms of a value match.
 pub struct MatchSugar { scrut: Expr, tup: TupArm[], strct: StructArm[], lits: LitArm[], arms: MatchArm[], line: i32, col: i32, origin: string, else_chained: bool, arms_open: i32 }
@@ -1012,7 +1045,7 @@ pub struct StmtIf { cond: Expr, then_body: Stmt[], else_body: Stmt[], line: i32,
 pub struct StmtWhile { cond: Expr, body: Stmt[], label: string, line: i32, is_loop: bool }
 
 // `op` is the operator of a compound assignment as written, `+` for `x += e`, and empty for `=`.
-pub struct StmtAssign { target: string, value: Expr, line: i32, col: i32, target_line: i32, target_col: i32, op: string }
+pub struct StmtAssign { target: string, value: Expr, line: i32, col: i32, target_line: i32, target_col: i32, op: Operator }
 
 pub struct PatVariant { type_name: string, binding: string, extra_bindings: string[], nested: Pattern[], at_binding: string, field_names: string[], lit_cond: Expr, has_lit_cond: bool, tup_kinds: i32[], tup_binds: string[], tup_lits: Expr[], tup_pats: Pattern[], record_syntax: bool, rest_written: bool, bare_name: bool, scalar_binding: bool, scalar_cells: string[] }
 
@@ -1060,18 +1093,18 @@ pub struct TupArm { is_wild: bool, elem_kinds: i32[], binds: string[], lits: Exp
 
 pub struct StructArm { is_wild: bool, type_name: string, binds: string[], fields: string[], field_kinds: i32[], field_lits: Expr[], field_pats: Pattern[], at_binding: string, rest_written: bool, guard: Expr, has_guard: bool, body: Stmt[], line: i32, col: i32 }
 
-pub function operator_method(op: string): string {
+pub function operator_method(op: Operator): string {
   return match op {
-    "+" => "add",
-    "-" => "sub",
-    "*" => "mul",
-    "/" => "div",
-    "%" => "rem",
-    "&" => "bitand",
-    "|" => "bitor",
-    "^" => "bitxor",
-    "<<" => "shl",
-    ">>" => "shr",
+    AddOp => "add",
+    SubOp => "sub",
+    MulOp => "mul",
+    DivOp => "div",
+    RemOp => "rem",
+    BitAndOp => "bitand",
+    BitOrOp => "bitor",
+    BitXorOp => "bitxor",
+    ShlOp => "shl",
+    ShrOp => "shr",
     _ => "",
   };
 }
@@ -1240,10 +1273,6 @@ pub function vb_body(c: ExprCall): Stmt[] {
       return none;
     }
   }
-}
-
-pub function is_cast_op(op: string): bool {
-  return op == CAST;
 }
 
 pub function is_quoted_literal(n: ExprNumber): bool {
