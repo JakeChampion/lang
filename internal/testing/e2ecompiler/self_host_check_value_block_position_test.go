@@ -588,6 +588,13 @@ func TestSelfHostCheckIntegerLiteralBesideFloatOperandAgreesWithGo(t *testing.T)
 		"let a = box(2.5); let t = P { v: 2 } == a;",
 		"let a = idt(P { v: 2.5 }); let t = P { v: 2 } == a;",
 		"let a = Some(box(2.5)); let t = Some(P { v: 2 }) == a;",
+		"let t = [P { v: 2 }] == [P { v: 2.5 }];",
+		"let t = [P { v: 2.5 }] == [P { v: 2 }];",
+		"let t = [(P { v: 2 }, 1)] == [(P { v: 2.5 }, 1)];",
+		"let t = [[P { v: 2 }]] == [[P { v: 2.5 }]];",
+		"let t = [P { v: 2 }] == [P { v: df }];",
+		"let t = [2, 3] == [2, 2.5];",
+		"let t = [2, 3] == [2, df];",
 	})
 }
 
@@ -613,5 +620,13 @@ func TestSelfHostCheckTwoCompositeLiteralsCompareAgreesWithGo(t *testing.T) {
 		"let t = Some(5000000000) == Some(6000000000);",
 		"let w: i32 = 1; let t = (w, 1) == (5000000000, 1);",
 		"let w: i32 = 1; let t = (5000000000, 1) == (w, 1);",
+		"let u: u8 = 1; let t = Some(u) == Some(300);",
+		"let u: u8 = 1; let t = Some(300) == Some(u);",
+		"let u: u8 = 1; let t = (Some(u), 1) == (Some(300), 1);",
+		"let u: u8 = 1; let t = [u] == [300];",
+		"let u: u8 = 1; let t = Some([u, 2]) == Some([300, 2]);",
+		"let u: u8 = 1; let t = Some((u, 1)) == Some((30, 1));",
+		"let u: i16 = 1; let t = Some(u) != Some(-40000);",
+		"let u: f32 = 1.5; let t = Some(u) == Some(2.5);",
 	})
 }
