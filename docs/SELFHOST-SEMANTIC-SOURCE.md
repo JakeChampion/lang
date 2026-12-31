@@ -1571,7 +1571,7 @@ resolves the type of none of them either.
 The checker now types the lift's closure constructor. `__mkclo$<body>(caps)` is
 the box holding `<body>`'s address and the captures that body reads back out of
 its first parameter, so the value's type is what `<body>` promises MINUS that
-parameter; `parser.mkclo_body` holds the spelling for the checker, this boundary
+parameter; `closurenames.mkclo_body` holds the spelling for the checker, this boundary
 and the lift's own readers. Without it the box types to unknown and collapses
 whatever expression holds it: that was the whole record-literal leaf (2, a
 `FuncDecl` update whose `body` field calls `astwalk.splice_stmts_with_lambda`

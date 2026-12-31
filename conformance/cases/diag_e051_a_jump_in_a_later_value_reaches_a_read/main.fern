@@ -1,0 +1,14 @@
+// The `break` in the next value of xs goes to a read of xs, so the call is
+// not its last use.
+function grow(own xs: i32[], v: i32): i32[] {
+  xs.append(v)
+}
+
+function main(): i32 {
+  let xs: i32[] = [1];
+  for i in 0..5 {
+    let ys = grow(xs, i);
+    xs = if i == 2 { break; } else { ys };
+  }
+  xs.len()
+}

@@ -4739,7 +4739,7 @@ function check_bundle(b: Bundle, entry_path: string, target: platforms.Target, t
     if has_error(bounds) {
       return Checked { findings: fs, entry: entry_path, files: b.files, maps: b.maps, ok: false };
     }
-    let views = errors_of(semlower.view_escape_diags(mt.typed));
+    let views = errors_of(semlower.body_diags(mt.typed));
     if views.len() > 0 {
       return Checked { findings: util.append_all(fs, views), entry: entry_path, files: b.files, maps: b.maps, ok: false };
     }
@@ -4790,7 +4790,7 @@ function interp_findings_with_file(merged: ast.Module, pkgs: caps.Pkg[], entry_f
   let gate = checker.build_gate_with_file(merged, entry_file);
   let fs = errors_of(gate.diags);
   if !has_error(fs) {
-    fs = with_findings(fs, errors_of(semlower.view_escape_diags(gate.typed)));
+    fs = with_findings(fs, errors_of(semlower.body_diags(gate.typed)));
   }
   if !has_error(fs) {
     fs = with_findings(fs, package_findings(merged, pkgs, host_target()));
