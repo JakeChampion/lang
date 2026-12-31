@@ -171,7 +171,7 @@ function h2_summary(raw: u8[]): string {
         break;
       },
       Err(e) => {
-        refused = e.code + 1;
+        refused = e.code.code() + 1;
       }
     }
   }

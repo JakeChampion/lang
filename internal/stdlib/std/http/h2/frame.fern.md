@@ -4,7 +4,7 @@ This module reads and writes HTTP/2 frames under RFC 9113.
 
 ## Model
 
-Frame helpers separate the fixed frame header from type-specific payloads. Public constants identify frame kinds, settings, error codes, and protocol limits.
+Frame helpers separate the fixed frame header from type-specific payloads. Public constants identify frame kinds and protocol limits. `ErrorCode` and `Setting` are the error codes and the settings.
 
 ## Contracts
 
@@ -32,7 +32,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<8 pub function (e: FrameError) message(): string>>
 
-<<9 function __connection(code: i32, reason: string): FrameError>>
+<<9 function __connection(code: ErrorCode, reason: string): FrameError>>
 
 <<10 pub enum Read>>
 
@@ -96,46 +96,6 @@ pub const WINDOW_UPDATE: i32 = 8;
 
 pub const CONTINUATION: i32 = 9;
 
-pub const NO_ERROR: i32 = 0;
-
-pub const PROTOCOL_ERROR: i32 = 1;
-
-pub const INTERNAL_ERROR: i32 = 2;
-
-pub const FLOW_CONTROL_ERROR: i32 = 3;
-
-pub const SETTINGS_TIMEOUT: i32 = 4;
-
-pub const STREAM_CLOSED: i32 = 5;
-
-pub const FRAME_SIZE_ERROR: i32 = 6;
-
-pub const REFUSED_STREAM: i32 = 7;
-
-pub const CANCEL: i32 = 8;
-
-pub const COMPRESSION_ERROR: i32 = 9;
-
-pub const CONNECT_ERROR: i32 = 10;
-
-pub const ENHANCE_YOUR_CALM: i32 = 11;
-
-pub const INADEQUATE_SECURITY: i32 = 12;
-
-pub const HTTP_1_1_REQUIRED: i32 = 13;
-
-pub const SETTINGS_HEADER_TABLE_SIZE: i32 = 1;
-
-pub const SETTINGS_ENABLE_PUSH: i32 = 2;
-
-pub const SETTINGS_MAX_CONCURRENT_STREAMS: i32 = 3;
-
-pub const SETTINGS_INITIAL_WINDOW_SIZE: i32 = 4;
-
-pub const SETTINGS_MAX_FRAME_SIZE: i32 = 5;
-
-pub const SETTINGS_MAX_HEADER_LIST_SIZE: i32 = 6;
-
 pub const MIN_FRAME_SIZE: i32 = 16384;
 
 pub const MAX_FRAME_SIZE: i32 = 16777215;
@@ -160,13 +120,100 @@ pub function preface(): u8[] {
 <<5 pub struct Priority>>=
 pub struct Priority { exclusive: bool, dependency: i32, weight: i32 }
 
-pub struct Setting { id: i32, value: i32 }
+/// Why a peer ends a stream or a connection: the codes of RFC 9113 section 7.
+/// `Unlisted` is a code that the RFC does not name.
+@derive(cmp.Eq)
+pub enum ErrorCode {
+  NoError,
+  ProtocolError,
+  InternalError,
+  FlowControlError,
+  SettingsTimeout,
+  StreamClosed,
+  FrameSizeError,
+  RefusedStream,
+  Cancel,
+  CompressionError,
+  ConnectError,
+  EnhanceYourCalm,
+  InadequateSecurity,
+  Http11Required,
+  Unlisted(i32),
+}
+
+/// The number of the code in a frame.
+pub function (e: ErrorCode) code(): i32 {
+  match e {
+    NoError => 0,
+    ProtocolError => 1,
+    InternalError => 2,
+    FlowControlError => 3,
+    SettingsTimeout => 4,
+    StreamClosed => 5,
+    FrameSizeError => 6,
+    RefusedStream => 7,
+    Cancel => 8,
+    CompressionError => 9,
+    ConnectError => 10,
+    EnhanceYourCalm => 11,
+    InadequateSecurity => 12,
+    Http11Required => 13,
+    Unlisted(n) => n,
+  }
+}
+
+/// The code that has the number `n` in a frame.
+pub function error_code(n: i32): ErrorCode {
+  match n {
+    0 => NoError,
+    1 => ProtocolError,
+    2 => InternalError,
+    3 => FlowControlError,
+    4 => SettingsTimeout,
+    5 => StreamClosed,
+    6 => FrameSizeError,
+    7 => RefusedStream,
+    8 => Cancel,
+    9 => CompressionError,
+    10 => ConnectError,
+    11 => EnhanceYourCalm,
+    12 => InadequateSecurity,
+    13 => Http11Required,
+    _ => Unlisted(n),
+  }
+}
+
+/// One setting of a SETTINGS frame. `OtherSetting` has the identifier and the
+/// value of a setting that RFC 9113 does not name.
+@derive(cmp.Eq)
+pub enum Setting {
+  HeaderTableSize(i32),
+  EnablePush(bool),
+  MaxConcurrentStreams(i32),
+  InitialWindowSize(i32),
+  MaxFrameSize(i32),
+  MaxHeaderListSize(i32),
+  OtherSetting(i32, i32),
+}
+
+/// The identifier and the value of the setting in a frame.
+pub function (s: Setting) entry(): (i32, i32) {
+  match s {
+    HeaderTableSize(n) => (1, n),
+    EnablePush(on) => (2, if on { 1 } else { 0 }),
+    MaxConcurrentStreams(n) => (3, n),
+    InitialWindowSize(n) => (4, n),
+    MaxFrameSize(n) => (5, n),
+    MaxHeaderListSize(n) => (6, n),
+    OtherSetting(id, n) => (id, n),
+  }
+}
 
 pub enum Frame {
   Data(DataFrame),
   Headers(HeadersFrame),
   PriorityFrame(i32, Priority),
-  RstStream(i32, i32),
+  RstStream(i32, ErrorCode),
   Settings(bool, Setting[]),
   PushPromise(PushPromiseFrame),
   Ping(bool, u8[]),
@@ -182,11 +229,11 @@ pub struct HeadersFrame { stream: i32, end_stream: bool, end_headers: bool, prio
 
 pub struct PushPromiseFrame { stream: i32, promised: i32, end_headers: bool, block: u8[] }
 
-pub struct GoAwayFrame { last_stream: i32, code: i32, debug: u8[] }
+pub struct GoAwayFrame { last_stream: i32, code: ErrorCode, debug: u8[] }
 
 pub struct UnknownFrame { kind: i32, flags: i32, stream: i32, payload: u8[] }
 
-pub struct FrameError { code: i32, stream: i32, reason: string }
+pub struct FrameError { code: ErrorCode, stream: i32, reason: string }
 ```
 
 ### `6 pub function (e: FrameError) to_string(): string`
@@ -213,17 +260,17 @@ impl cmp.Display for FrameError {}
 <<8 pub function (e: FrameError) message(): string>>=
 pub function (e: FrameError) message(): string {
   if e.stream == 0 {
-    return "h2 frame: connection error " + e.code.to_string() + ": " + e.reason;
+    return "h2 frame: connection error " + e.code.code().to_string() + ": " + e.reason;
   }
-  "h2 frame: stream " + e.stream.to_string() + " error " + e.code.to_string() + ": " + e.reason
+  "h2 frame: stream " + e.stream.to_string() + " error " + e.code.code().to_string() + ": " + e.reason
 }
 ```
 
-### `9 function __connection(code: i32, reason: string): FrameError`
+### `9 function __connection(code: ErrorCode, reason: string): FrameError`
 
 ```fern
-<<9 function __connection(code: i32, reason: string): FrameError>>=
-function __connection(code: i32, reason: string): FrameError {
+<<9 function __connection(code: ErrorCode, reason: string): FrameError>>=
+function __connection(code: ErrorCode, reason: string): FrameError {
   FrameError { code: code, stream: 0, reason: reason }
 }
 ```
@@ -248,7 +295,7 @@ pub function read(buf: u8[], from: i32, max_frame: i32): Result[Read, FrameError
   let flags = buf[from + 4] as i32;
   let stream = __be32(buf, from + 5) & MAX_WINDOW;
   if len > max_frame {
-    return Err(__connection(FRAME_SIZE_ERROR, "frame of " + len.to_string() + " bytes over the " + max_frame.to_string() + " allowed"));
+    return Err(__connection(FrameSizeError, "frame of " + len.to_string() + " bytes over the " + max_frame.to_string() + " allowed"));
   }
   if buf.len() - from - HEADER_LEN < len {
     return Ok(More);
@@ -328,18 +375,18 @@ function __unpadded(flags: i32, stream: i32, payload: u8[]): Result[u8[], FrameE
     return Ok(payload);
   }
   if payload.len() == 0 {
-    return Err(__connection(PROTOCOL_ERROR, "a PADDED frame with no pad length"));
+    return Err(__connection(ProtocolError, "a PADDED frame with no pad length"));
   }
   let pad = payload[0] as i32;
   if pad >= payload.len() {
-    return Err(__connection(PROTOCOL_ERROR, "padding of " + pad.to_string() + " bytes in a payload of " + payload.len().to_string()));
+    return Err(__connection(ProtocolError, "padding of " + pad.to_string() + " bytes in a payload of " + payload.len().to_string()));
   }
   Ok(__bytes_range(payload, 1, payload.len() - pad))
 }
 
 function __data(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if stream == 0 {
-    return Err(__connection(PROTOCOL_ERROR, "DATA on stream 0"));
+    return Err(__connection(ProtocolError, "DATA on stream 0"));
   }
   let n = payload.len();
   let body = __unpadded(flags, stream, payload)?;
@@ -348,7 +395,7 @@ function __data(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameErro
 
 function __headers(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if stream == 0 {
-    return Err(__connection(PROTOCOL_ERROR, "HEADERS on stream 0"));
+    return Err(__connection(ProtocolError, "HEADERS on stream 0"));
   }
   let n = payload.len();
   let block = __unpadded(flags, stream, payload)?;
@@ -356,7 +403,7 @@ function __headers(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameE
   let priority: Option[Priority] = None;
   if (flags & 32) != 0 {
     if block.len() < 5 {
-      return Err(__connection(FRAME_SIZE_ERROR, "HEADERS with PRIORITY shorter than its priority"));
+      return Err(__connection(FrameSizeError, "HEADERS with PRIORITY shorter than its priority"));
     }
     priority = Some(__priority(block, 0));
     block = __bytes_range(block, 5, block.len());
@@ -371,34 +418,34 @@ function __priority(payload: u8[], at: i32): Priority {
 
 function __priority_frame(stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if stream == 0 {
-    return Err(__connection(PROTOCOL_ERROR, "PRIORITY on stream 0"));
+    return Err(__connection(ProtocolError, "PRIORITY on stream 0"));
   }
   if payload.len() != 5 {
-    return Err(FrameError { code: FRAME_SIZE_ERROR, stream: stream, reason: "PRIORITY of " + payload.len().to_string() + " bytes" });
+    return Err(FrameError { code: FrameSizeError, stream: stream, reason: "PRIORITY of " + payload.len().to_string() + " bytes" });
   }
   Ok(PriorityFrame(stream, __priority(payload, 0)))
 }
 
 function __rst_stream(stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if stream == 0 {
-    return Err(__connection(PROTOCOL_ERROR, "RST_STREAM on stream 0"));
+    return Err(__connection(ProtocolError, "RST_STREAM on stream 0"));
   }
   if payload.len() != 4 {
-    return Err(__connection(FRAME_SIZE_ERROR, "RST_STREAM of " + payload.len().to_string() + " bytes"));
+    return Err(__connection(FrameSizeError, "RST_STREAM of " + payload.len().to_string() + " bytes"));
   }
-  Ok(RstStream(stream, __be32(payload, 0)))
+  Ok(RstStream(stream, error_code(__be32(payload, 0))))
 }
 
 function __settings(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if stream != 0 {
-    return Err(__connection(PROTOCOL_ERROR, "SETTINGS on stream " + stream.to_string()));
+    return Err(__connection(ProtocolError, "SETTINGS on stream " + stream.to_string()));
   }
   let ack: bool = (flags & 1) != 0;
   if ack && payload.len() != 0 {
-    return Err(__connection(FRAME_SIZE_ERROR, "SETTINGS ACK with a payload"));
+    return Err(__connection(FrameSizeError, "SETTINGS ACK with a payload"));
   }
   if payload.len() % 6 != 0 {
-    return Err(__connection(FRAME_SIZE_ERROR, "SETTINGS of " + payload.len().to_string() + " bytes"));
+    return Err(__connection(FrameSizeError, "SETTINGS of " + payload.len().to_string() + " bytes"));
   }
   let settings: Setting[] = [];
   let at = 0;
@@ -415,68 +462,68 @@ function __settings(flags: i32, stream: i32, payload: u8[]): Result[Frame, Frame
 ```fern
 <<13 function __setting(id: i32, value: i32): Result[Setting, FrameError]>>=
 function __setting(id: i32, value: i32): Result[Setting, FrameError] {
-  if id == SETTINGS_ENABLE_PUSH && value != 0 && value != 1 {
-    return Err(__connection(PROTOCOL_ERROR, "SETTINGS_ENABLE_PUSH of " + value.to_string()));
+  // A value above 2^31-1 is held as 2^31-1 in a setting with no upper limit.
+  let most = if value < 0 { MAX_WINDOW } else { value };
+  match id {
+    1 => Ok(HeaderTableSize(most)),
+    2 => match value {
+      0 => Ok(EnablePush(false)),
+      1 => Ok(EnablePush(true)),
+      _ => Err(__connection(ProtocolError, "SETTINGS_ENABLE_PUSH of " + value.to_string())),
+    },
+    3 => Ok(MaxConcurrentStreams(most)),
+    4 => if value < 0 { Err(__connection(FlowControlError, "SETTINGS_INITIAL_WINDOW_SIZE over 2^31-1")) } else { Ok(InitialWindowSize(value)) },
+    5 => if value < MIN_FRAME_SIZE || value > MAX_FRAME_SIZE { Err(__connection(ProtocolError, "SETTINGS_MAX_FRAME_SIZE of " + value.to_string())) } else { Ok(MaxFrameSize(value)) },
+    6 => Ok(MaxHeaderListSize(most)),
+    _ => Ok(OtherSetting(id, most)),
   }
-  if id == SETTINGS_INITIAL_WINDOW_SIZE && value < 0 {
-    return Err(__connection(FLOW_CONTROL_ERROR, "SETTINGS_INITIAL_WINDOW_SIZE over 2^31-1"));
-  }
-  if id == SETTINGS_MAX_FRAME_SIZE && (value < MIN_FRAME_SIZE || value > MAX_FRAME_SIZE) {
-    return Err(__connection(PROTOCOL_ERROR, "SETTINGS_MAX_FRAME_SIZE of " + value.to_string()));
-  }
-  // The other settings have no upper limit, and an unknown setting is
-  // ignored. A value above 2^31-1 is held as 2^31-1.
-  if value < 0 {
-    return Ok(Setting { id: id, value: MAX_WINDOW });
-  }
-  Ok(Setting { id: id, value: value })
 }
 
 function __push_promise(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if stream == 0 {
-    return Err(__connection(PROTOCOL_ERROR, "PUSH_PROMISE on stream 0"));
+    return Err(__connection(ProtocolError, "PUSH_PROMISE on stream 0"));
   }
   let body = __unpadded(flags, stream, payload)?;
   if body.len() < 4 {
-    return Err(__connection(FRAME_SIZE_ERROR, "PUSH_PROMISE shorter than its promised stream"));
+    return Err(__connection(FrameSizeError, "PUSH_PROMISE shorter than its promised stream"));
   }
   Ok(PushPromise(PushPromiseFrame { stream: stream, promised: __be32(body, 0) & MAX_WINDOW, end_headers: (flags & 4) != 0, block: __bytes_range(body, 4, body.len()) }))
 }
 
 function __ping(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if stream != 0 {
-    return Err(__connection(PROTOCOL_ERROR, "PING on stream " + stream.to_string()));
+    return Err(__connection(ProtocolError, "PING on stream " + stream.to_string()));
   }
   if payload.len() != 8 {
-    return Err(__connection(FRAME_SIZE_ERROR, "PING of " + payload.len().to_string() + " bytes"));
+    return Err(__connection(FrameSizeError, "PING of " + payload.len().to_string() + " bytes"));
   }
   Ok(Ping((flags & 1) != 0, payload))
 }
 
 function __goaway(stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if stream != 0 {
-    return Err(__connection(PROTOCOL_ERROR, "GOAWAY on stream " + stream.to_string()));
+    return Err(__connection(ProtocolError, "GOAWAY on stream " + stream.to_string()));
   }
   if payload.len() < 8 {
-    return Err(__connection(FRAME_SIZE_ERROR, "GOAWAY of " + payload.len().to_string() + " bytes"));
+    return Err(__connection(FrameSizeError, "GOAWAY of " + payload.len().to_string() + " bytes"));
   }
-  Ok(GoAway(GoAwayFrame { last_stream: __be32(payload, 0) & MAX_WINDOW, code: __be32(payload, 4), debug: __bytes_range(payload, 8, payload.len()) }))
+  Ok(GoAway(GoAwayFrame { last_stream: __be32(payload, 0) & MAX_WINDOW, code: error_code(__be32(payload, 4)), debug: __bytes_range(payload, 8, payload.len()) }))
 }
 
 function __window_update(stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if payload.len() != 4 {
-    return Err(__connection(FRAME_SIZE_ERROR, "WINDOW_UPDATE of " + payload.len().to_string() + " bytes"));
+    return Err(__connection(FrameSizeError, "WINDOW_UPDATE of " + payload.len().to_string() + " bytes"));
   }
   let increment = __be32(payload, 0) & MAX_WINDOW;
   if increment == 0 {
-    return Err(FrameError { code: PROTOCOL_ERROR, stream: stream, reason: "WINDOW_UPDATE of 0" });
+    return Err(FrameError { code: ProtocolError, stream: stream, reason: "WINDOW_UPDATE of 0" });
   }
   Ok(WindowUpdate(stream, increment))
 }
 
 function __continuation(flags: i32, stream: i32, payload: u8[]): Result[Frame, FrameError] {
   if stream == 0 {
-    return Err(__connection(PROTOCOL_ERROR, "CONTINUATION on stream 0"));
+    return Err(__connection(ProtocolError, "CONTINUATION on stream 0"));
   }
   Ok(Continuation(stream, (flags & 4) != 0, payload))
 }
@@ -498,7 +545,7 @@ pub function encode(f: Frame): u8[] {
       return __framed(PRIORITY, 0, stream, __priority_bytes(p));
     },
     RstStream(stream, code) => {
-      return __framed(RST_STREAM, 0, stream, __be32_bytes([], code));
+      return __framed(RST_STREAM, 0, stream, __be32_bytes([], code.code()));
     },
     Settings(ack, settings) => {
       return __framed(SETTINGS, __flag(ack, 1), 0, __settings_bytes(settings));
@@ -523,7 +570,7 @@ function __encode_rest(f: Frame): u8[] {
       return __framed(PING, __flag(ack, 1), 0, data);
     },
     GoAway(g) => {
-      return __framed(GOAWAY, 0, 0, __be32_bytes(__be32_bytes([], g.last_stream), g.code).concat(g.debug));
+      return __framed(GOAWAY, 0, 0, __be32_bytes(__be32_bytes([], g.last_stream), g.code.code()).concat(g.debug));
     },
     WindowUpdate(stream, increment) => {
       return __framed(WINDOW_UPDATE, 0, stream, __be32_bytes([], increment));
@@ -646,7 +693,8 @@ function __priority_bytes(p: Priority): u8[] {
 function __settings_bytes(settings: Setting[]): u8[] {
   let out: u8[] = [];
   for s in settings {
-    out = __be32_bytes(out.append((s.id >> 8 & 255) as u8).append((s.id & 255) as u8), s.value);
+    let (id, value) = s.entry();
+    out = __be32_bytes(out.append((id >> 8 & 255) as u8).append((id & 255) as u8), value);
   }
   out
 }
