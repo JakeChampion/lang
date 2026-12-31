@@ -57,7 +57,9 @@ function test_structs(): test.TestOutcome {
   test.assert_eq(
     absent(text, [
       "import \"std/jni\";",
-      "pub struct Point { ref: usize }",
+      "pub opaque struct Point { ref: usize }",
+      "pub unsafe function point_from_raw(ref: usize): Point {",
+      "pub function (x: Point) raw(): usize {",
       "pub function (x: Point) as_shape(): Shape {",
       "pub struct ShapeClass { class: jni.GlobalClass, id_area: jni.MethodId }",
       "// fern-lint: allow cyclomatic-complexity\npub function point_class(e: jni.Env): Result[PointClass, jni.JavaError] {",
@@ -109,7 +111,7 @@ function test_calls(): test.TestOutcome {
   let text = generated([all("dev/fern/Point"), all("dev/fern/Shape")]);
   test.assert_eq(
     absent(text, [
-      "let got = jni.new_object_a(e, c.class.borrow(), c.id_new_int_string, args).ref;",
+      "let got = jni.new_object_a(e, c.class.borrow(), c.id_new_int_string, args).raw();",
       "jni.invoke(e, 9, self.ref, c.id_set_int, args);",
       "let got = jni.invoke(e, 1, self.ref, c.id_match_, args);",
       "let got = jni.call_float_method_a(e, self.ref, c.id_half, args);",
@@ -204,7 +206,7 @@ function test_sample_module(): test.TestOutcome {
   if jni_bind_sample.SAMPLE_HALF != 0.5f32 || jni_bind_sample.SAMPLE_THIRD != 0.25 {
     return test.fail("floating-point sample constants");
   }
-  let null = jni_bind_sample.Point { ref: 0 as usize };
+  let null = unsafe { jni_bind_sample.point_from_raw(0 as usize) };
   let got = jni_bind_sample.SAMPLE_COUNT.to_string() + " " + jni_bind_sample.POINT_ORIGIN + " " + jni_bind_sample.SHAPE_SIDES.to_string() + " " + null.is_null().to_string() + " " + null.as_shape().is_null().to_string() + " " + (jni_bind_sample.SAMPLE_NAME == "fern é 🌿 \x00 end").to_string();
   test.assert_eq(got, "-7 0,0 4 true true true")
 }
@@ -294,7 +296,7 @@ function test_marks(): test.TestOutcome {
       "pub function (c: PointClass) area(e: jni.Env, self: Point): Result[f64, jni.JavaError] {\n  let Some(id) = c.id_area else {\n    return Err(jni.absent(\"dev.fern.Point.area\"));\n  };\n",
       "pub function (c: PointClass) x(e: jni.Env, self: Point): Result[i32, jni.JavaError] {\n  let Some(id) = c.id_x else {\n    return Err(jni.absent(\"dev.fern.Point.x\"));\n  };\n",
       "pub function (c: PointClass) parse(e: jni.Env, a0: Option[string]): Result[Point, jni.JavaError] {",
-      "  let s0 = jni.Local { ref: 0 as usize };\n  if let Some(t0) = a0 {\n    s0 = jni.checked_string(e, t0)?;\n  }\n  defer jni.delete_local_ref(e, s0);\n",
+      "  let s0 = unsafe { jni.local_from_raw(0 as usize) };\n  if let Some(t0) = a0 {\n    s0 = jni.checked_string(e, t0)?;\n  }\n  defer jni.delete_local_ref(e, s0);\n",
       "pub function (c: PointClass) set(e: jni.Env, self: Point, a0: Option[string], a1: i64): Result[(), jni.JavaError] {",
       "  defer jni.delete_local_ref(e, s0);\n",
     ]),

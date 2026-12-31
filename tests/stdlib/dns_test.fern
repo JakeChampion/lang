@@ -100,7 +100,7 @@ function test_encode_name(): test.TestOutcome {
 }
 
 function test_query_on_the_wire(): test.TestOutcome {
-  let q = encoded(dns.query(4660, "vm.example.com", dns.TYPE_A));
+  let q = encoded(dns.query(4660, "vm.example.com", dns.TypeA));
   if q.len() != 32 {
     return test.fail("12 header + 20 question bytes");
   }
@@ -110,14 +110,14 @@ function test_query_on_the_wire(): test.TestOutcome {
   if !q.drop(12).eq(bytes([2, 118, 109, 7, 101, 120, 97, 109, 112, 108, 101, 3, 99, 111, 109, 0, 0, 1, 0, 1])) {
     return test.fail("labels, then A IN");
   }
-  if encoded(dns.query(1, "a..b", dns.TYPE_A)).len() != 0 {
+  if encoded(dns.query(1, "a..b", dns.TypeA)).len() != 0 {
     return test.fail("an empty label refuses the whole message");
   }
   test.pass()
 }
 
 function test_edns_opt_record(): test.TestOutcome {
-  let q = dns.with_edns(dns.query(1, "vm.example.com", dns.TYPE_AAAA));
+  let q = dns.with_edns(dns.query(1, "vm.example.com", dns.TypeAaaa));
   let b = encoded(q);
   if b.len() != 32 + 11 {
     return test.fail("OPT is the root, a type, a class, a TTL and an empty rdata: 11 bytes");
@@ -130,10 +130,10 @@ function test_edns_opt_record(): test.TestOutcome {
   }
   match decoded(b) {
     Some(m) => {
-      if m.additional.len() != 1 || m.additional[0].rtype != dns.TYPE_OPT || m.additional[0].rclass != dns.UDP_PAYLOAD {
+      if m.additional.len() != 1 || m.additional[0].rtype != dns.TypeOpt || m.additional[0].rclass != dns.UDP_PAYLOAD {
         return test.fail("the OPT record decodes into the additional section");
       }
-      return test.assert_eq(m.questions[0].qtype, dns.TYPE_AAAA);
+      return test.assert_eq(m.questions[0].qtype.code(), 28);
     },
     None => {
       return test.fail("a query with OPT decodes");
@@ -155,16 +155,16 @@ function test_decode_reply(): test.TestOutcome {
       if m.id != 4660 || !m.response || !m.recursion_desired || !m.recursion_available || m.truncated || m.authoritative {
         return test.fail("header flags");
       }
-      if m.rcode != dns.RCODE_OK || m.opcode != 0 {
+      if m.rcode != dns.NoError || m.opcode != 0 {
         return test.fail("rcode and opcode");
       }
-      if m.questions.len() != 1 || m.questions[0].name != "vm.example.com" || m.questions[0].qtype != dns.TYPE_A {
+      if m.questions.len() != 1 || m.questions[0].name != "vm.example.com" || m.questions[0].qtype != dns.TypeA {
         return test.fail("the question");
       }
       if m.answers.len() != 2 {
         return test.fail("two answers");
       }
-      if m.answers[0].name != "vm.example.com" || m.answers[0].rtype != dns.TYPE_CNAME || m.answers[0].ttl != 60 {
+      if m.answers[0].name != "vm.example.com" || m.answers[0].rtype != dns.TypeCname || m.answers[0].ttl != 60 {
         return test.fail("the CNAME's owner is the question, through a pointer");
       }
       match m.answers[0].data {
@@ -229,7 +229,7 @@ function test_decode_rejects(): test.TestOutcome {
     },
     None => {}
   }
-  match decoded(encoded(dns.query(7, "vm.example.com", dns.TYPE_A))) {
+  match decoded(encoded(dns.query(7, "vm.example.com", dns.TypeA))) {
     Some(m) => {
       if m.response {
         return test.fail("QR clear is not a response");
@@ -255,14 +255,14 @@ function test_binary_labels(): test.TestOutcome {
 
 function test_round_trip(): test.TestOutcome {
   let v6 = net.ipv6_loopback();
-  let q = dns.Question { name: "host.example", qtype: dns.TYPE_AAAA, qclass: dns.CLASS_IN };
-  let cname = dns.Record { name: "host.example", rtype: dns.TYPE_CNAME, rclass: dns.CLASS_IN, ttl: 300, data: CNAME("real.example") };
-  let aaaa = dns.Record { name: "real.example", rtype: dns.TYPE_AAAA, rclass: dns.CLASS_IN, ttl: 300, data: AAAA(v6) };
-  let unknown = dns.Record { name: "real.example", rtype: 99, rclass: dns.CLASS_IN, ttl: 1, data: Raw(bytes([2, 104, 105])) };
-  let ns = dns.Record { name: "example", rtype: dns.TYPE_PTR, rclass: dns.CLASS_IN, ttl: 7, data: PTR("ns.example") };
+  let q = dns.Question { name: "host.example", qtype: dns.TypeAaaa, qclass: dns.CLASS_IN };
+  let cname = dns.Record { name: "host.example", rtype: dns.TypeCname, rclass: dns.CLASS_IN, ttl: 300, data: CNAME("real.example") };
+  let aaaa = dns.Record { name: "real.example", rtype: dns.TypeAaaa, rclass: dns.CLASS_IN, ttl: 300, data: AAAA(v6) };
+  let unknown = dns.Record { name: "real.example", rtype: dns.TypeUnlisted(99), rclass: dns.CLASS_IN, ttl: 1, data: Raw(bytes([2, 104, 105])) };
+  let ns = dns.Record { name: "example", rtype: dns.TypePtr, rclass: dns.CLASS_IN, ttl: 7, data: PTR("ns.example") };
   let m: dns.Message = dns.Message {
     id: 65535, response: true, opcode: 0, authoritative: true, truncated: true,
-    recursion_desired: false, recursion_available: true, rcode: dns.RCODE_NAME_ERROR,
+    recursion_desired: false, recursion_available: true, rcode: dns.NxDomain,
     questions: [q], answers: [cname, aaaa], authority: [ns], additional: [unknown],
   };
   match decoded(encoded(m)) {
@@ -270,7 +270,7 @@ function test_round_trip(): test.TestOutcome {
       if back.id != 65535 || !back.response || !back.authoritative || !back.truncated || back.recursion_desired || !back.recursion_available {
         return test.fail("flags survive");
       }
-      if back.rcode != dns.RCODE_NAME_ERROR {
+      if back.rcode != dns.NxDomain {
         return test.fail("rcode survives");
       }
       if back.answers.len() != 2 || back.authority.len() != 1 || back.additional.len() != 1 {
@@ -298,7 +298,7 @@ function test_round_trip(): test.TestOutcome {
       }
       match back.additional[0].data {
         Raw(b) => {
-          if !b.eq(bytes([2, 104, 105])) || back.additional[0].rtype != 99 {
+          if !b.eq(bytes([2, 104, 105])) || back.additional[0].rtype != dns.TypeUnlisted(99) {
             return test.fail("an unknown type keeps its bytes");
           }
         },
@@ -317,7 +317,7 @@ function test_round_trip(): test.TestOutcome {
 function test_records_after_cname(): test.TestOutcome {
   match decoded(reply(0, 4660)) {
     Some(m) => {
-      let a = dns.records_for(m, "VM.EXAMPLE.COM.", dns.TYPE_A);
+      let a = dns.records_for(m, "VM.EXAMPLE.COM.", dns.TypeA);
       if a.canonical != "www.example.com" {
         return test.fail("the chain ends at the A record's owner");
       }
@@ -335,7 +335,7 @@ function test_answer_statuses(): test.TestOutcome {
   while i < checks.len() {
     match decoded(reply(checks[i], 4660)) {
       Some(m) => {
-        match dns.answer_records(m, "vm.example.com", dns.TYPE_A) {
+        match dns.answer_records(m, "vm.example.com", dns.TypeA) {
           Ok(_) => {
             return test.fail("an error rcode is no answer");
           },
@@ -349,7 +349,7 @@ function test_answer_statuses(): test.TestOutcome {
               want = "Malformed DNS message";
             }
             if e.message() != want {
-              return test.fail("rcode " + dns.rcode_name(checks[i]) + " reports " + e.message());
+              return test.fail("rcode " + dns.rcode(checks[i]).name() + " reports " + e.message());
             }
           }
         }
@@ -365,7 +365,7 @@ function test_answer_statuses(): test.TestOutcome {
   m = m.concat([192, 12, 0, 28, 0, 1, 0, 0, 0, 60, 0, 16, 32, 1, 13, 184, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
   match decoded(bytes(m)) {
     Some(only6) => {
-      match dns.answer_records(only6, "vm.example.com", dns.TYPE_A) {
+      match dns.answer_records(only6, "vm.example.com", dns.TypeA) {
         Ok(_) => {
           return test.fail("no A record is no answer");
         },
@@ -375,7 +375,7 @@ function test_answer_statuses(): test.TestOutcome {
           }
         }
       }
-      match dns.answer_records(only6, "vm.example.com", dns.TYPE_AAAA) {
+      match dns.answer_records(only6, "vm.example.com", dns.TypeAaaa) {
         Ok(a) => {
           return test.assert_eq(ips(dns.addresses_of(a.records)), "2001:db8::1");
         },
@@ -393,11 +393,11 @@ function test_answer_statuses(): test.TestOutcome {
 function test_answers_question(): test.TestOutcome {
   match decoded(reply(0, 4660)) {
     Some(m) => {
-      let q = dns.Question { name: "Vm.Example.Com.", qtype: dns.TYPE_A, qclass: dns.CLASS_IN };
+      let q = dns.Question { name: "Vm.Example.Com.", qtype: dns.TypeA, qclass: dns.CLASS_IN };
       if !m.answers_question(q) {
         return test.fail("the same question, whatever the case and the trailing dot");
       }
-      let other = dns.Question { name: "vm.example.com", qtype: dns.TYPE_AAAA, qclass: dns.CLASS_IN };
+      let other = dns.Question { name: "vm.example.com", qtype: dns.TypeAaaa, qclass: dns.CLASS_IN };
       if m.answers_question(other) {
         return test.fail("another type is another question");
       }
@@ -683,7 +683,7 @@ function test_search_all_nxdomain(): test.TestOutcome {
 
 function test_lookup_records_with_walks_the_plan(): test.TestOutcome {
   let rc = conf_with(["servfail", "ok2"], 1);
-  match dns.lookup_records_with(rc, "nx", dns.TYPE_A, (q: string): Result[dns.Answer, dns.DnsError] => scripted(suffix_of(q))) {
+  match dns.lookup_records_with(rc, "nx", dns.TypeA, (q: string): Result[dns.Answer, dns.DnsError] => scripted(suffix_of(q))) {
     Ok(a) => {
       return test.assert_eq(a.canonical, "ok2");
     },
@@ -847,7 +847,7 @@ function test_order_unusable_and_stable(): test.TestOutcome {
   test.assert_eq(none.len(), 0)
 }
 
-function answer_of(name: string, data: dns.RData, rtype: i32): Result[dns.Answer, dns.DnsError] {
+function answer_of(name: string, data: dns.RData, rtype: dns.RecordType): Result[dns.Answer, dns.DnsError] {
   Ok(dns.Answer { canonical: name, records: [dns.Record { name: name, rtype: rtype, rclass: dns.CLASS_IN, ttl: 60, data: data }] })
 }
 
@@ -864,8 +864,8 @@ function pair_fails_with(a: Result[dns.Answer, dns.DnsError], aaaa: Result[dns.A
 }
 
 function test_combine_pair(): test.TestOutcome {
-  let a = answer_of("www.example", A(addr("93.184.216.34")), dns.TYPE_A);
-  let aaaa = answer_of("www6.example", AAAA(addr("2001:db8::1")), dns.TYPE_AAAA);
+  let a = answer_of("www.example", A(addr("93.184.216.34")), dns.TypeA);
+  let aaaa = answer_of("www6.example", AAAA(addr("2001:db8::1")), dns.TypeAaaa);
   match dns.combine_pair(a, aaaa) {
     Ok(both) => {
       if both.canonical != "www.example" || both.records.len() != 2 {
@@ -1126,7 +1126,7 @@ function test_netd_reply(): test.TestOutcome {
 function response_with(answers: dns.Record[]): dns.Message {
   dns.Message {
     id: 0, response: true, opcode: 0, authoritative: true, truncated: false,
-    recursion_desired: false, recursion_available: false, rcode: 0,
+    recursion_desired: false, recursion_available: false, rcode: dns.NoError,
     questions: [], answers: answers, authority: [], additional: [],
   }
 }
@@ -1161,8 +1161,8 @@ function txt_text(d: dns.RData): string {
 }
 
 function test_srv_txt_round_trip(): test.TestOutcome {
-  let srv = dns.Record { name: "a._x._tcp.local", rtype: dns.TYPE_SRV, rclass: dns.CLASS_IN, ttl: 120, data: SRV(dns.Srv { priority: 1, weight: 2, port: 65535, target: "host.local" }) };
-  let txt = dns.Record { name: "a._x._tcp.local", rtype: dns.TYPE_TXT, rclass: dns.CLASS_IN, ttl: 120, data: TXT([bytes([97, 61, 49]), bytes([]), bytes([98])]) };
+  let srv = dns.Record { name: "a._x._tcp.local", rtype: dns.TypeSrv, rclass: dns.CLASS_IN, ttl: 120, data: SRV(dns.Srv { priority: 1, weight: 2, port: 65535, target: "host.local" }) };
+  let txt = dns.Record { name: "a._x._tcp.local", rtype: dns.TypeTxt, rclass: dns.CLASS_IN, ttl: 120, data: TXT([bytes([97, 61, 49]), bytes([]), bytes([98])]) };
   let Some(back) = decoded(encoded(response_with([srv, txt]))) else {
     return test.fail("the message decodes");
   };
@@ -1190,7 +1190,7 @@ function test_srv_txt_decode(): test.TestOutcome {
     long_string = long_string.append(97u8);
     i += 1;
   }
-  let too_long = dns.Record { name: "h.local", rtype: dns.TYPE_TXT, rclass: dns.CLASS_IN, ttl: 1, data: TXT([long_string]) };
+  let too_long = dns.Record { name: "h.local", rtype: dns.TypeTxt, rclass: dns.CLASS_IN, ttl: 1, data: TXT([long_string]) };
   if dns.encode(response_with([too_long])).is_ok() {
     return test.fail("a TXT string of 256 bytes encodes");
   }
@@ -1202,7 +1202,7 @@ function test_srv_txt_decode(): test.TestOutcome {
 // In multicast DNS the top bit of the class is the cache-flush bit. decode
 // reads class 0x8001 as an unknown class, and decode_mdns reads it as IN.
 function test_decode_mdns(): test.TestOutcome {
-  let ptr = dns.Record { name: "_x._tcp.local", rtype: dns.TYPE_PTR, rclass: dns.CLASS_IN | dns.MDNS_CLASS_BIT, ttl: 120, data: PTR("a._x._tcp.local") };
+  let ptr = dns.Record { name: "_x._tcp.local", rtype: dns.TypePtr, rclass: dns.CLASS_IN | dns.MDNS_CLASS_BIT, ttl: 120, data: PTR("a._x._tcp.local") };
   let wire = encoded(response_with([ptr]));
   let Ok(plain) = dns.decode(wire) else {
     return test.fail("decode refuses the message");
@@ -1233,6 +1233,23 @@ function test_name_labels(): test.TestOutcome {
     return test.fail("the root has no label, and an empty label is refused");
   }
   test.assert_eq(dns.name_from_labels(labels), "My\\032Mac\\.1._x._tcp.local")
+}
+
+// Each number of a type and of a result gives a value that has the same number.
+function test_codes(): test.TestOutcome {
+  for n in 0..300 {
+    if dns.record_type(n).code() != n {
+      return test.fail(f"type {n} has the code {dns.record_type(n).code()}");
+    }
+  }
+  let names = "";
+  for n in 0..16 {
+    if dns.rcode(n).code() != n {
+      return test.fail(f"rcode {n} has the code {dns.rcode(n).code()}");
+    }
+    names += dns.rcode(n).name() + " ";
+  }
+  test.assert_eq(names, "NOERROR FORMERR SERVFAIL NXDOMAIN NOTIMP REFUSED RCODE6 RCODE7 RCODE8 RCODE9 RCODE10 RCODE11 RCODE12 RCODE13 RCODE14 RCODE15 ")
 }
 
 function main(): i32 {
@@ -1280,6 +1297,7 @@ function main(): i32 {
   r = r.skip_if(no_hosts, "live: this machine's /etc/hosts", "the host has no /etc/hosts", test_live_hosts_file);
   r = r.it("netd: the getaddrinfo command of Android", test_netd_request);
   r = r.it("netd: the reply, whole and in parts", test_netd_reply);
+  r = r.it("each type and rcode keeps its number", test_codes);
   r = r.skip_if(no_hosts, "live: resolve localhost and a literal", "the host has no /etc/hosts", test_live_resolve);
   r = r.skip_if(no_hosts, "live: a resolver keeps what it read", "the host has no /etc/hosts", test_live_resolver);
   r.finish()

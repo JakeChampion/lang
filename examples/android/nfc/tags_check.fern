@@ -13,7 +13,7 @@ const LINK: usize = 9;
 
 // A tag with the technologies `techs` and no data.
 function seen(techs: string[]): nfc.Seen {
-  nfc.Seen { tag: nfc.Tag { held: jni.Global { ref: TAG } }, id: [0x04, 0xa2, 0x1b, 0xc3], techs: techs, a: None, b: None, f: None, v: None, dep: None, ultralight: 0, stored: None }
+  nfc.Seen { tag: nfc.Tag { held: unsafe { jni.global_from_raw(TAG) } }, id: [0x04, 0xa2, 0x1b, 0xc3], techs: techs, a: None, b: None, f: None, v: None, dep: None, ultralight: 0, stored: None }
 }
 
 function number(h: usize): string {
@@ -48,7 +48,7 @@ function tag_for_the_app(): bool {
   let card = tags.tag_of(seen(["IsoDep", "NfcA"]));
   let stored = nfc.Stored { kind: "", capacity: 8, writable: true, lockable: false, message: [0x01, 0x02] };
   let sticker = tags.tag_of(nfc.Seen { ...seen(["Ndef"]), stored: Some(stored) });
-  if plain.held.ref != TAG || plain.card || plain.message().is_some() || plain.lines.len() != 2 {
+  if plain.held.raw() != TAG || plain.card || plain.message().is_some() || plain.lines.len() != 2 {
     return false;
   }
   let Some(message) = sticker.message() else {
@@ -86,12 +86,12 @@ function tech_text(t: tag.Tech): string {
 }
 
 function link_text(l: tag.Link): string {
-  number(l.held.ref) + " " + tech_text(l.tech)
+  number(l.held.raw()) + " " + tech_text(l.tech)
 }
 
 function text(ev: nfc.Event): string {
   match tags.input(ev) {
-    Found(near) => "found " + number(near.held.ref) + " " + near.card.to_string(),
+    Found(near) => "found " + number(near.held.raw()) + " " + near.card.to_string(),
     Answer(l, bytes) => "answer " + link_text(l) + " " + reader.bytes_text(bytes),
     Wrote(l) => "wrote " + link_text(l),
     Locked(l) => "locked " + link_text(l),
@@ -101,9 +101,9 @@ function text(ev: nfc.Event): string {
 }
 
 function inputs(): bool {
-  let dep = nfc.Link { held: jni.Global { ref: LINK }, tech: nfc.IsoDep };
-  let ndef = nfc.Link { held: jni.Global { ref: LINK }, tech: nfc.Ndef };
-  let blank = nfc.Link { held: jni.Global { ref: LINK }, tech: nfc.Formatable };
+  let dep = nfc.Link { held: unsafe { jni.global_from_raw(LINK) }, tech: nfc.IsoDep };
+  let ndef = nfc.Link { held: unsafe { jni.global_from_raw(LINK) }, tech: nfc.Ndef };
+  let blank = nfc.Link { held: unsafe { jni.global_from_raw(LINK) }, tech: nfc.Formatable };
   let texts = [
     text(nfc.Found(seen(["IsoDep"]))),
     text(nfc.Answer(dep, [0x90, 0x00])),
@@ -120,10 +120,10 @@ function inputs(): bool {
 // operation.
 function no_adapter(): bool {
   let d = tags.device(0 as usize, None);
-  let link = tag.Link { held: jni.Global { ref: LINK }, tech: tag.Ndef };
+  let link = tag.Link { held: unsafe { jni.global_from_raw(LINK) }, tech: tag.Ndef };
   d.stop();
   d.close(link);
-  !d.listen() && d.link(jni.Global { ref: TAG }, tag.Dep).is_none() && !d.send(link, [0x00]) && !d.write(link, [0x00]) && !d.lock(link)
+  !d.listen() && d.link(unsafe { jni.global_from_raw(TAG) }, tag.Dep).is_none() && !d.send(link, [0x00]) && !d.write(link, [0x00]) && !d.lock(link)
 }
 
 pub function check(): i32 {

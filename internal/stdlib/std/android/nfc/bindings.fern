@@ -2,18 +2,27 @@
 import "std/jni";
 
 // A android.content.Context.
-pub struct Context { ref: usize }
+pub opaque struct Context { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function context_from_raw(ref: usize): Context {
+  Context { ref: ref }
+}
+
+pub function (x: Context) raw(): usize {
+  x.ref
+}
 
 pub function (x: Context) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Context) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Context) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -44,18 +53,27 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
 }
 
 // A android.app.Activity.
-pub struct Activity { ref: usize }
+pub opaque struct Activity { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function activity_from_raw(ref: usize): Activity {
+  Activity { ref: ref }
+}
+
+pub function (x: Activity) raw(): usize {
+  x.ref
+}
 
 pub function (x: Activity) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Activity) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Activity) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: Activity) as_context(): Context {
@@ -78,18 +96,27 @@ pub function (c: ActivityClass) release(e: jni.Env): () {
 }
 
 // A android.os.Bundle.
-pub struct Bundle { ref: usize }
+pub opaque struct Bundle { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function bundle_from_raw(ref: usize): Bundle {
+  Bundle { ref: ref }
+}
+
+pub function (x: Bundle) raw(): usize {
+  x.ref
+}
 
 pub function (x: Bundle) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Bundle) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Bundle) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.os.Bundle and the IDs of its members.
@@ -108,18 +135,27 @@ pub function (c: BundleClass) release(e: jni.Env): () {
 }
 
 // A android.nfc.NfcAdapter.
-pub struct NfcAdapter { ref: usize }
+pub opaque struct NfcAdapter { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function nfc_adapter_from_raw(ref: usize): NfcAdapter {
+  NfcAdapter { ref: ref }
+}
+
+pub function (x: NfcAdapter) raw(): usize {
+  x.ref
+}
 
 pub function (x: NfcAdapter) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: NfcAdapter) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: NfcAdapter) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.nfc.NfcAdapter and the IDs of its members.
@@ -149,7 +185,7 @@ pub function (c: NfcAdapterClass) release(e: jni.Env): () {
 // android.nfc.NfcAdapter.disableReaderMode(Landroid/app/Activity;)V
 pub function (c: NfcAdapterClass) disable_reader_mode(e: jni.Env, self: NfcAdapter, a0: Activity): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_disable_reader_mode, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -159,10 +195,10 @@ pub function (c: NfcAdapterClass) disable_reader_mode(e: jni.Env, self: NfcAdapt
 // android.nfc.NfcAdapter.enableReaderMode(Landroid/app/Activity;Landroid/nfc/NfcAdapter$ReaderCallback;ILandroid/os/Bundle;)V
 pub function (c: NfcAdapterClass) enable_reader_mode(e: jni.Env, self: NfcAdapter, a0: Activity, a1: NfcAdapter_ReaderCallback, a2: i32, a3: Bundle): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(4);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
+  jni.jvalue_set_int(args, 1, a1.raw());
   jni.jvalue_set_int(args, 2, a2 as usize);
-  jni.jvalue_set_int(args, 3, a3.ref);
+  jni.jvalue_set_int(args, 3, a3.raw());
   jni.invoke(e, 9, self.ref, c.id_enable_reader_mode, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -172,7 +208,7 @@ pub function (c: NfcAdapterClass) enable_reader_mode(e: jni.Env, self: NfcAdapte
 // android.nfc.NfcAdapter.getDefaultAdapter(Landroid/content/Context;)Landroid/nfc/NfcAdapter;
 pub function (c: NfcAdapterClass) get_default_adapter(e: jni.Env, a0: Context): Result[NfcAdapter, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_default_adapter, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -189,18 +225,27 @@ pub function (c: NfcAdapterClass) is_enabled(e: jni.Env, self: NfcAdapter): Resu
 }
 
 // A android.nfc.NfcAdapter.ReaderCallback.
-pub struct NfcAdapter_ReaderCallback { ref: usize }
+pub opaque struct NfcAdapter_ReaderCallback { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function nfc_adapter_reader_callback_from_raw(ref: usize): NfcAdapter_ReaderCallback {
+  NfcAdapter_ReaderCallback { ref: ref }
+}
+
+pub function (x: NfcAdapter_ReaderCallback) raw(): usize {
+  x.ref
+}
 
 pub function (x: NfcAdapter_ReaderCallback) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: NfcAdapter_ReaderCallback) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: NfcAdapter_ReaderCallback) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.nfc.NfcAdapter.ReaderCallback and the IDs of its members.
@@ -219,18 +264,27 @@ pub function (c: NfcAdapter_ReaderCallbackClass) release(e: jni.Env): () {
 }
 
 // A android.nfc.Tag.
-pub struct Tag { ref: usize }
+pub opaque struct Tag { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function tag_from_raw(ref: usize): Tag {
+  Tag { ref: ref }
+}
+
+pub function (x: Tag) raw(): usize {
+  x.ref
+}
 
 pub function (x: Tag) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Tag) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Tag) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.nfc.Tag and the IDs of its members.
@@ -259,7 +313,7 @@ pub function (c: TagClass) get_id(e: jni.Env, self: Tag): Result[jni.Object, jni
   let got = jni.invoke(e, 0, self.ref, c.id_get_id, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.nfc.Tag.getTechList()[Ljava/lang/String;
@@ -268,22 +322,31 @@ pub function (c: TagClass) get_tech_list(e: jni.Env, self: Tag): Result[jni.Obje
   let got = jni.invoke(e, 0, self.ref, c.id_get_tech_list, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.nfc.tech.TagTechnology.
-pub struct TagTechnology { ref: usize }
+pub opaque struct TagTechnology { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function tag_technology_from_raw(ref: usize): TagTechnology {
+  TagTechnology { ref: ref }
+}
+
+pub function (x: TagTechnology) raw(): usize {
+  x.ref
+}
 
 pub function (x: TagTechnology) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: TagTechnology) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: TagTechnology) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.nfc.tech.TagTechnology and the IDs of its members.
@@ -336,18 +399,27 @@ pub function (c: TagTechnologyClass) is_connected(e: jni.Env, self: TagTechnolog
 }
 
 // A android.nfc.tech.IsoDep.
-pub struct IsoDep { ref: usize }
+pub opaque struct IsoDep { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function iso_dep_from_raw(ref: usize): IsoDep {
+  IsoDep { ref: ref }
+}
+
+pub function (x: IsoDep) raw(): usize {
+  x.ref
+}
 
 pub function (x: IsoDep) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: IsoDep) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: IsoDep) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: IsoDep) as_tag_technology(): TagTechnology {
@@ -383,7 +455,7 @@ pub function (c: IsoDepClass) release(e: jni.Env): () {
 // android.nfc.tech.IsoDep.get(Landroid/nfc/Tag;)Landroid/nfc/tech/IsoDep;
 pub function (c: IsoDepClass) get(e: jni.Env, a0: Tag): Result[IsoDep, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -396,7 +468,7 @@ pub function (c: IsoDepClass) get_hi_layer_response(e: jni.Env, self: IsoDep): R
   let got = jni.invoke(e, 0, self.ref, c.id_get_hi_layer_response, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.nfc.tech.IsoDep.getHistoricalBytes()[B
@@ -405,7 +477,7 @@ pub function (c: IsoDepClass) get_historical_bytes(e: jni.Env, self: IsoDep): Re
   let got = jni.invoke(e, 0, self.ref, c.id_get_historical_bytes, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.nfc.tech.IsoDep.setTimeout(I)V
@@ -421,26 +493,35 @@ pub function (c: IsoDepClass) set_timeout(e: jni.Env, self: IsoDep, a0: i32): Re
 // android.nfc.tech.IsoDep.transceive([B)[B
 pub function (c: IsoDepClass) transceive(e: jni.Env, self: IsoDep, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.nfc.tech.NfcA.
-pub struct NfcA { ref: usize }
+pub opaque struct NfcA { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function nfc_a_from_raw(ref: usize): NfcA {
+  NfcA { ref: ref }
+}
+
+pub function (x: NfcA) raw(): usize {
+  x.ref
+}
 
 pub function (x: NfcA) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: NfcA) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: NfcA) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: NfcA) as_tag_technology(): TagTechnology {
@@ -474,7 +555,7 @@ pub function (c: NfcAClass) release(e: jni.Env): () {
 // android.nfc.tech.NfcA.get(Landroid/nfc/Tag;)Landroid/nfc/tech/NfcA;
 pub function (c: NfcAClass) get(e: jni.Env, a0: Tag): Result[NfcA, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -487,7 +568,7 @@ pub function (c: NfcAClass) get_atqa(e: jni.Env, self: NfcA): Result[jni.Object,
   let got = jni.invoke(e, 0, self.ref, c.id_get_atqa, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.nfc.tech.NfcA.getSak()S
@@ -502,26 +583,35 @@ pub function (c: NfcAClass) get_sak(e: jni.Env, self: NfcA): Result[i32, jni.Jav
 // android.nfc.tech.NfcA.transceive([B)[B
 pub function (c: NfcAClass) transceive(e: jni.Env, self: NfcA, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.nfc.tech.NfcB.
-pub struct NfcB { ref: usize }
+pub opaque struct NfcB { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function nfc_b_from_raw(ref: usize): NfcB {
+  NfcB { ref: ref }
+}
+
+pub function (x: NfcB) raw(): usize {
+  x.ref
+}
 
 pub function (x: NfcB) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: NfcB) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: NfcB) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: NfcB) as_tag_technology(): TagTechnology {
@@ -555,7 +645,7 @@ pub function (c: NfcBClass) release(e: jni.Env): () {
 // android.nfc.tech.NfcB.get(Landroid/nfc/Tag;)Landroid/nfc/tech/NfcB;
 pub function (c: NfcBClass) get(e: jni.Env, a0: Tag): Result[NfcB, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -568,7 +658,7 @@ pub function (c: NfcBClass) get_application_data(e: jni.Env, self: NfcB): Result
   let got = jni.invoke(e, 0, self.ref, c.id_get_application_data, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.nfc.tech.NfcB.getProtocolInfo()[B
@@ -577,32 +667,41 @@ pub function (c: NfcBClass) get_protocol_info(e: jni.Env, self: NfcB): Result[jn
   let got = jni.invoke(e, 0, self.ref, c.id_get_protocol_info, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.nfc.tech.NfcB.transceive([B)[B
 pub function (c: NfcBClass) transceive(e: jni.Env, self: NfcB, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.nfc.tech.NfcF.
-pub struct NfcF { ref: usize }
+pub opaque struct NfcF { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function nfc_f_from_raw(ref: usize): NfcF {
+  NfcF { ref: ref }
+}
+
+pub function (x: NfcF) raw(): usize {
+  x.ref
+}
 
 pub function (x: NfcF) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: NfcF) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: NfcF) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: NfcF) as_tag_technology(): TagTechnology {
@@ -636,7 +735,7 @@ pub function (c: NfcFClass) release(e: jni.Env): () {
 // android.nfc.tech.NfcF.get(Landroid/nfc/Tag;)Landroid/nfc/tech/NfcF;
 pub function (c: NfcFClass) get(e: jni.Env, a0: Tag): Result[NfcF, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -649,7 +748,7 @@ pub function (c: NfcFClass) get_manufacturer(e: jni.Env, self: NfcF): Result[jni
   let got = jni.invoke(e, 0, self.ref, c.id_get_manufacturer, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.nfc.tech.NfcF.getSystemCode()[B
@@ -658,32 +757,41 @@ pub function (c: NfcFClass) get_system_code(e: jni.Env, self: NfcF): Result[jni.
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_code, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // android.nfc.tech.NfcF.transceive([B)[B
 pub function (c: NfcFClass) transceive(e: jni.Env, self: NfcF, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.nfc.tech.NfcV.
-pub struct NfcV { ref: usize }
+pub opaque struct NfcV { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function nfc_v_from_raw(ref: usize): NfcV {
+  NfcV { ref: ref }
+}
+
+pub function (x: NfcV) raw(): usize {
+  x.ref
+}
 
 pub function (x: NfcV) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: NfcV) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: NfcV) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: NfcV) as_tag_technology(): TagTechnology {
@@ -717,7 +825,7 @@ pub function (c: NfcVClass) release(e: jni.Env): () {
 // android.nfc.tech.NfcV.get(Landroid/nfc/Tag;)Landroid/nfc/tech/NfcV;
 pub function (c: NfcVClass) get(e: jni.Env, a0: Tag): Result[NfcV, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -745,26 +853,35 @@ pub function (c: NfcVClass) get_response_flags(e: jni.Env, self: NfcV): Result[i
 // android.nfc.tech.NfcV.transceive([B)[B
 pub function (c: NfcVClass) transceive(e: jni.Env, self: NfcV, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.nfc.tech.MifareUltralight.
-pub struct MifareUltralight { ref: usize }
+pub opaque struct MifareUltralight { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function mifare_ultralight_from_raw(ref: usize): MifareUltralight {
+  MifareUltralight { ref: ref }
+}
+
+pub function (x: MifareUltralight) raw(): usize {
+  x.ref
+}
 
 pub function (x: MifareUltralight) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: MifareUltralight) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: MifareUltralight) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: MifareUltralight) as_tag_technology(): TagTechnology {
@@ -796,7 +913,7 @@ pub function (c: MifareUltralightClass) release(e: jni.Env): () {
 // android.nfc.tech.MifareUltralight.get(Landroid/nfc/Tag;)Landroid/nfc/tech/MifareUltralight;
 pub function (c: MifareUltralightClass) get(e: jni.Env, a0: Tag): Result[MifareUltralight, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -815,26 +932,35 @@ pub function (c: MifareUltralightClass) get_type(e: jni.Env, self: MifareUltrali
 // android.nfc.tech.MifareUltralight.transceive([B)[B
 pub function (c: MifareUltralightClass) transceive(e: jni.Env, self: MifareUltralight, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A android.nfc.tech.Ndef.
-pub struct Ndef { ref: usize }
+pub opaque struct Ndef { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function ndef_from_raw(ref: usize): Ndef {
+  Ndef { ref: ref }
+}
+
+pub function (x: Ndef) raw(): usize {
+  x.ref
+}
 
 pub function (x: Ndef) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Ndef) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Ndef) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: Ndef) as_tag_technology(): TagTechnology {
@@ -885,7 +1011,7 @@ pub function (c: NdefClass) can_make_read_only(e: jni.Env, self: Ndef): Result[b
 // android.nfc.tech.Ndef.get(Landroid/nfc/Tag;)Landroid/nfc/tech/Ndef;
 pub function (c: NdefClass) get(e: jni.Env, a0: Tag): Result[Ndef, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -917,7 +1043,7 @@ pub function (c: NdefClass) get_type(e: jni.Env, self: Ndef): Result[string, jni
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, jni.Local { ref: got });
+  jni.delete_local_ref(e, unsafe { jni.local_from_raw(got) });
   Ok(text)
 }
 
@@ -942,7 +1068,7 @@ pub function (c: NdefClass) make_read_only(e: jni.Env, self: Ndef): Result[bool,
 // android.nfc.tech.Ndef.writeNdefMessage(Landroid/nfc/NdefMessage;)V
 pub function (c: NdefClass) write_ndef_message(e: jni.Env, self: Ndef, a0: NdefMessage): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_write_ndef_message, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -950,18 +1076,27 @@ pub function (c: NdefClass) write_ndef_message(e: jni.Env, self: Ndef, a0: NdefM
 }
 
 // A android.nfc.tech.NdefFormatable.
-pub struct NdefFormatable { ref: usize }
+pub opaque struct NdefFormatable { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function ndef_formatable_from_raw(ref: usize): NdefFormatable {
+  NdefFormatable { ref: ref }
+}
+
+pub function (x: NdefFormatable) raw(): usize {
+  x.ref
+}
 
 pub function (x: NdefFormatable) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: NdefFormatable) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: NdefFormatable) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 pub function (x: NdefFormatable) as_tag_technology(): TagTechnology {
@@ -991,7 +1126,7 @@ pub function (c: NdefFormatableClass) release(e: jni.Env): () {
 // android.nfc.tech.NdefFormatable.format(Landroid/nfc/NdefMessage;)V
 pub function (c: NdefFormatableClass) format(e: jni.Env, self: NdefFormatable, a0: NdefMessage): Result[(), jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   jni.invoke(e, 9, self.ref, c.id_format, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1001,7 +1136,7 @@ pub function (c: NdefFormatableClass) format(e: jni.Env, self: NdefFormatable, a
 // android.nfc.tech.NdefFormatable.get(Landroid/nfc/Tag;)Landroid/nfc/tech/NdefFormatable;
 pub function (c: NdefFormatableClass) get(e: jni.Env, a0: Tag): Result[NdefFormatable, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 0, a0.raw());
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -1009,18 +1144,27 @@ pub function (c: NdefFormatableClass) get(e: jni.Env, a0: Tag): Result[NdefForma
 }
 
 // A android.nfc.NdefMessage.
-pub struct NdefMessage { ref: usize }
+pub opaque struct NdefMessage { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function ndef_message_from_raw(ref: usize): NdefMessage {
+  NdefMessage { ref: ref }
+}
+
+pub function (x: NdefMessage) raw(): usize {
+  x.ref
+}
 
 pub function (x: NdefMessage) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: NdefMessage) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: NdefMessage) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class android.nfc.NdefMessage and the IDs of its members.
@@ -1046,8 +1190,8 @@ pub function (c: NdefMessageClass) release(e: jni.Env): () {
 // android.nfc.NdefMessage.<init>([B)V
 pub function (c: NdefMessageClass) new(e: jni.Env, a0: jni.Object): Result[NdefMessage, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
+  jni.jvalue_set_int(args, 0, a0.raw());
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).raw();
   jni.free_buffer(args);
   jni.check(e)?;
   Ok(NdefMessage { ref: got })
@@ -1059,22 +1203,31 @@ pub function (c: NdefMessageClass) to_byte_array(e: jni.Env, self: NdefMessage):
   let got = jni.invoke(e, 0, self.ref, c.id_to_byte_array, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A java.lang.Class.
-pub struct Class { ref: usize }
+pub opaque struct Class { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_from_raw(ref: usize): Class {
+  Class { ref: ref }
+}
+
+pub function (x: Class) raw(): usize {
+  x.ref
+}
 
 pub function (x: Class) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: Class) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: Class) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -1101,22 +1254,31 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
-  Ok(jni.Object { ref: got })
+  Ok(unsafe { jni.object_from_raw(got) })
 }
 
 // A java.lang.ClassLoader.
-pub struct ClassLoader { ref: usize }
+pub opaque struct ClassLoader { ref: usize }
+
+// The caller makes sure that `ref` is a live reference to an object of this class, or 0.
+pub unsafe function class_loader_from_raw(ref: usize): ClassLoader {
+  ClassLoader { ref: ref }
+}
+
+pub function (x: ClassLoader) raw(): usize {
+  x.ref
+}
 
 pub function (x: ClassLoader) is_null(): bool {
   x.ref == 0 as usize
 }
 
 pub function (x: ClassLoader) object(): jni.Object {
-  jni.Object { ref: x.ref }
+  unsafe { jni.object_from_raw(x.ref) }
 }
 
 pub function (x: ClassLoader) local(): jni.Local {
-  jni.Local { ref: x.ref }
+  unsafe { jni.local_from_raw(x.ref) }
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -1142,7 +1304,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 0, s0.raw());
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;

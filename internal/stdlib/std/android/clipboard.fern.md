@@ -63,12 +63,12 @@ const TEXT: string = "text/*";
 const SENSITIVE: string = "android.content.extra.IS_SENSITIVE";
 
 function context(ctx: usize): bindings.Context {
-  bindings.Context { ref: android.activity_object(ctx) }
+  unsafe { bindings.context_from_raw(android.activity_object(ctx)) }
 }
 
 function manager(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bindings.ClipboardManager, jni.JavaError] {
   let service = c.context.get_system_service(e, context(ctx), "clipboard")?;
-  Ok(bindings.ClipboardManager { ref: service.ref })
+  Ok(unsafe { bindings.clipboard_manager_from_raw(service.raw()) })
 }
 ```
 
@@ -87,7 +87,7 @@ function put(e: jni.Env, c: bindings.Classes, ctx: usize, label: string, text: s
   jni.check(e)?;
   let body = jni.new_string(e, text);
   jni.check(e)?;
-  let clip = c.clip_data.new_plain_text(e, bindings.CharSequence { ref: name.ref }, bindings.CharSequence { ref: body.ref })?;
+  let clip = c.clip_data.new_plain_text(e, unsafe { bindings.char_sequence_from_raw(name.raw()) }, unsafe { bindings.char_sequence_from_raw(body.raw()) })?;
   if secret {
     let extras = c.persistable_bundle.new(e)?;
     c.base_bundle.put_boolean(e, extras.as_base_bundle(), SENSITIVE, true)?;

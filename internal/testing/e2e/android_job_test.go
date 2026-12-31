@@ -14,13 +14,13 @@ func TestAndroidJob(t *testing.T) {
 import "std/android/job";
 import "std/jni";
 pub function on_start(e: usize, service: usize, params: usize): i32 {
-  return job.started(jni.Env { ptr: e }, service, params, 0 as usize) as i32;
+  return job.started(unsafe { jni.env_from_raw(e) }, service, params, 0 as usize) as i32;
 }
 pub function on_stop(e: usize): i32 {
-  return job.stopped(jni.Env { ptr: e }) as i32;
+  return job.stopped(unsafe { jni.env_from_raw(e) }) as i32;
 }
 pub function on_destroy(e: usize, service: usize): () {
-  job.destroyed(jni.Env { ptr: e }, service);
+  job.destroyed(unsafe { jni.env_from_raw(e) }, service);
 }
 pub function take(ctx: usize, kind: i32, arg: usize, finish: i32): i32 {
   return match (job.event(android.Posted(kind, arg))) {
