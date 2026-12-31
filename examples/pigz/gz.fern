@@ -2,6 +2,7 @@
 // the output files, and the headers and trailers. They also include the
 // decoders of gzip, zlib, zip and compress (LZW) data, with the messages
 // of pigz 2.8.
+import "core/cmp";
 import "std/deflate" as deflate;
 import "std/deflate/zlib" as zd;
 import "std/hash/crc32";
@@ -17,10 +18,33 @@ pub const VERSION: string = "pigz 2.8";
 // The sliding dictionary of deflate.
 const DICT: i32 = 32768;
 
+// What a run does with each input: -d is Decompress and -t is Test.
+@derive(cmp.Eq)
+pub enum Task { Compress, Decompress, Test }
+
+// What a compression writes.
+@derive(cmp.Eq)
+pub enum Format { Gzip, Zlib, Zip }
+
+// The options that take a parameter: -b, -p, -S, -I, -J, -A and -C.
+pub enum Param { BlockSize, Processes, Suffix, Iterations, MaxSplits, Alias, Comment }
+
+function param_letter(p: Param): string {
+  match p {
+    BlockSize => "b",
+    Processes => "p",
+    Suffix => "S",
+    Iterations => "I",
+    MaxSplits => "J",
+    Alias => "A",
+    Comment => "C",
+  }
+}
+
 pub struct Options {
   level: i32,
-  // std/deflate/zlib DEFAULT_STRATEGY, HUFFMAN_ONLY (-H) or RLE (-U).
-  strategy: i32,
+  // Default, HuffmanOnly (-H) or Rle (-U).
+  strategy: zd.Strategy,
   // The input bytes of one block (-b).
   block: i32,
   rsync: bool,
@@ -37,24 +61,22 @@ pub struct Options {
   sufx: string,
   comment: Option[string],
   alias: string,
-  // 0 compresses, 1 decompresses and 2 tests.
-  decode: i32,
+  task: Task,
   list: bool,
   keep: bool,
   force: bool,
   sync: bool,
   recurse: bool,
-  // 0 is gzip, 1 is zlib (-z) and 2 is zip (-K).
-  form: i32,
+  // Gzip, Zlib (-z) or Zip (-K).
+  form: Format,
   // The zopfli settings of -11: -I, -J, -O and -F.
   iterations: i32,
   maxsplits: i32,
   blocksplitting: bool,
   splitlast: bool,
   files: Option[string][],
-  // The option that waits for its parameter, as a 1-based index into
-  // "bpSIJAC", or 0.
-  get: i32,
+  // The option that waits for its parameter.
+  get: Option[Param],
 }
 
 pub enum Parsed {
@@ -72,7 +94,7 @@ pub enum Parsed {
 pub function defaults(): Options {
   Options {
     level: 6,
-    strategy: 0,
+    strategy: zd.Default,
     block: 131072,
     rsync: false,
     setdict: true,
@@ -83,19 +105,19 @@ pub function defaults(): Options {
     sufx: ".gz",
     comment: None,
     alias: "-",
-    decode: 0,
+    task: Compress,
     list: false,
     keep: false,
     force: false,
     sync: false,
     recurse: false,
-    form: 0,
+    form: Gzip,
     iterations: 15,
     maxsplits: 15,
     blocksplitting: true,
     splitlast: false,
     files: [],
-    get: 0,
+    get: None,
   }
 }
 
@@ -207,13 +229,14 @@ enum Step {
 // It keeps the branches of option() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 function option(o: Options, arg: Option[string]): Step {
-  let pending = o.get != 0;
   let missing = match arg {
     None => true,
     Some(a) => a.starts_with("-"),
   };
-  if pending && missing {
-    return Failed(Abort("missing parameter after -" + "bpSIJAC".drop(o.get - 1).take(1), o.verbosity));
+  if let Some(want) = o.get {
+    if missing {
+      return Failed(Abort("missing parameter after -" + param_letter(want), o.verbosity));
+    }
   }
   let Some(text) = arg else {
     return Took(o, true);
@@ -230,8 +253,8 @@ function option(o: Options, arg: Option[string]): Step {
     }
     return shorts(o, text, 1);
   }
-  if pending {
-    return parameter(o, text);
+  if let Some(want) = o.get {
+    return parameter(o, want, text);
   }
   Took(o, false)
 }
@@ -242,14 +265,11 @@ function option(o: Options, arg: Option[string]): Step {
 // fern-lint: allow cyclomatic-complexity
 function shorts(o: Options, letters: string, i: i32): Step {
   while i < letters.len() {
-    if o.get != 0 {
-      if o.get == 3 {
-        return Failed(Abort("invalid usage: -S must be followed by space", o.verbosity));
-      }
-      if o.get == 7 {
-        return Failed(Abort("invalid usage: -C must be followed by space", o.verbosity));
-      }
-      return parameter(o, slice_unchecked(letters, i, letters.len()).to_owned());
+    if let Some(want) = o.get {
+      return match want {
+        Suffix | Comment => Failed(Abort("invalid usage: -" + param_letter(want) + " must be followed by space", o.verbosity)),
+        _ => parameter(o, want, slice_unchecked(letters, i, letters.len()).to_owned()),
+      };
     }
     let c = letters[i];
     if digit(c) {
@@ -286,26 +306,26 @@ function shorts(o: Options, letters: string, i: i32): Step {
 // fern-lint: allow cyclomatic-complexity
 function letter(o: Options, c: u8): Step {
   match c {
-    b'A' => Took(Options { ...o, get: 6 }, true),
-    b'C' => Took(Options { ...o, get: 7 }, true),
+    b'A' => Took(Options { ...o, get: Some(Alias) }, true),
+    b'C' => Took(Options { ...o, get: Some(Comment) }, true),
     b'F' => Took(Options { ...o, splitlast: true }, true),
-    b'H' => Took(Options { ...o, strategy: 2 }, true),
-    b'I' => Took(Options { ...o, get: 4 }, true),
-    b'J' => Took(Options { ...o, get: 5 }, true),
-    b'K' => Took(Options { ...o, form: 2, sufx: ".zip" }, true),
+    b'H' => Took(Options { ...o, strategy: zd.HuffmanOnly }, true),
+    b'I' => Took(Options { ...o, get: Some(Iterations) }, true),
+    b'J' => Took(Options { ...o, get: Some(MaxSplits) }, true),
+    b'K' => Took(Options { ...o, form: Zip, sufx: ".zip" }, true),
     b'L' => Failed(Stop(license_text(), "")),
     b'M' => Took(Options { ...o, headis: o.headis | 10 }, true),
     b'N' => Took(Options { ...o, headis: 15 }, true),
     b'O' => Took(Options { ...o, blocksplitting: false }, true),
     b'R' => Took(Options { ...o, rsync: true }, true),
-    b'S' => Took(Options { ...o, get: 3 }, true),
+    b'S' => Took(Options { ...o, get: Some(Suffix) }, true),
     b'V' => Failed(Stop(VERSION + "\n" + (if o.verbosity > 1 { "zlib 1.3\n" } else { "" }), "")),
     b'Y' => Took(Options { ...o, sync: true }, true),
     b'Z' => Failed(Abort("invalid option: LZW output not supported: -Z", o.verbosity)),
     b'a' => Failed(Abort("invalid option: no ascii conversion: -a", o.verbosity)),
-    b'b' => Took(Options { ...o, get: 1 }, true),
+    b'b' => Took(Options { ...o, get: Some(BlockSize) }, true),
     b'c' => Took(Options { ...o, pipeout: true }, true),
-    b'd' => Took(Options { ...o, headis: if o.decode == 0 { o.headis >> 2 } else { o.headis }, decode: 1 }, true),
+    b'd' => Took(Options { ...o, headis: if o.task == Compress { o.headis >> 2 } else { o.headis }, task: Decompress }, true),
     b'f' => Took(Options { ...o, force: true }, true),
     b'h' => if o.verbosity == 0 { Took(o, true) } else { Failed(Stop("", help_text())) },
     b'i' => Took(Options { ...o, setdict: false }, true),
@@ -313,13 +333,13 @@ function letter(o: Options, c: u8): Step {
     b'l' => Took(Options { ...o, list: true }, true),
     b'n' => Took(Options { ...o, headis: 0 }, true),
     b'T' | b'm' => Took(Options { ...o, headis: o.headis & ~10 }, true),
-    b'p' => Took(Options { ...o, get: 2 }, true),
+    b'p' => Took(Options { ...o, get: Some(Processes) }, true),
     b'q' => Took(Options { ...o, verbosity: 0 }, true),
     b'r' => Took(Options { ...o, recurse: true }, true),
-    b't' => Took(Options { ...o, decode: 2 }, true),
-    b'U' => Took(Options { ...o, strategy: 3 }, true),
+    b't' => Took(Options { ...o, task: Test }, true),
+    b'U' => Took(Options { ...o, strategy: zd.Rle }, true),
     b'v' => Took(Options { ...o, verbosity: o.verbosity + 1 }, true),
-    b'z' => Took(Options { ...o, form: 1, sufx: ".zz" }, true),
+    b'z' => Took(Options { ...o, form: Zlib, sufx: ".zz" }, true),
     _ => Failed(InvalidShort(c, o.verbosity)),
   }
 }
@@ -341,54 +361,57 @@ function num(text: string): Result[u64, string] {
   Err("invalid numeric parameter: " + text)
 }
 
-// The parameter of -b, -p, -S, -I, -J, -A or -C.
-// It keeps the branches of option() of pigz in their order, to check against it.
-// fern-lint: allow cyclomatic-complexity
-function parameter(o: Options, text: string): Step {
-  let next = Options { ...o, get: 0 };
-  if o.get == 3 {
-    if text.len() == 0 {
-      return Failed(Abort("suffix cannot be empty", o.verbosity));
-    }
-    return Took(Options { ...next, sufx: text }, true);
+// The parameter `text` of the option `want`.
+function parameter(o: Options, want: Param, text: string): Step {
+  let next = Options { ...o, get: None };
+  match want {
+    BlockSize => numbered(o, block_size(text), (v: i32): Options => Options { ...next, block: v }),
+    Processes => numbered(o, processes(text), (v: i32): Options => Options { ...next, procs: v }),
+    Suffix => if text.len() == 0 { Failed(Abort("suffix cannot be empty", o.verbosity)) } else { Took(Options { ...next, sufx: text }, true) },
+    Iterations => numbered(o, low_word(text), (v: i32): Options => Options { ...next, iterations: v }),
+    MaxSplits => numbered(o, low_word(text), (v: i32): Options => Options { ...next, maxsplits: v }),
+    Alias => Took(Options { ...next, alias: text }, true),
+    Comment => Took(Options { ...next, comment: Some(text) }, true),
   }
-  if o.get == 6 {
-    return Took(Options { ...next, alias: text }, true);
+}
+
+// The step for a parameter that is a number.
+function numbered(o: Options, value: Result[i32, string], set: (i32) => Options): Step {
+  match value {
+    Ok(v) => Took(set(v), true),
+    Err(why) => Failed(Abort(why, o.verbosity)),
   }
-  if o.get == 7 {
-    return Took(Options { ...next, comment: Some(text) }, true);
+}
+
+// The bytes of a block, from the count of KiB in `text`.
+function block_size(text: string): Result[i32, string] {
+  let n = num(text)?;
+  let block = n << 10u64;
+  if block < DICT as u64 {
+    return Err("block size too small (must be >= 32K)");
   }
-  let n = match num(text) {
-    Ok(v) => v,
-    Err(why) => {
-      return Failed(Abort(why, o.verbosity));
-    },
-  };
-  if o.get == 1 {
-    let block = n << 10u64;
-    if block < DICT as u64 {
-      return Failed(Abort("block size too small (must be >= 32K)", o.verbosity));
-    }
-    if n != block >> 10u64 || block > 536870912u64 {
-      return Failed(Abort("block size too large: " + text, o.verbosity));
-    }
-    return Took(Options { ...next, block: block as i32 }, true);
+  if n != block >> 10u64 || block > 536870912u64 {
+    return Err("block size too large: " + text);
   }
-  if o.get == 2 {
-    let procs = ((n & 4294967295u64) as u32) as i32;
-    if procs < 1 {
-      return Failed(Abort("invalid number of processes: " + text, o.verbosity));
-    }
-    if procs as u64 != n || procs > 1073741822 {
-      return Failed(Abort("too many processes: " + text, o.verbosity));
-    }
-    return Took(Options { ...next, procs: procs }, true);
+  Ok(block as i32)
+}
+
+function processes(text: string): Result[i32, string] {
+  let n = num(text)?;
+  let procs = ((n & 4294967295u64) as u32) as i32;
+  if procs < 1 {
+    return Err("invalid number of processes: " + text);
   }
-  let value = ((n & 4294967295u64) as u32) as i32;
-  if o.get == 4 {
-    return Took(Options { ...next, iterations: value }, true);
+  if procs as u64 != n || procs > 1073741822 {
+    return Err("too many processes: " + text);
   }
-  Took(Options { ...next, maxsplits: value }, true)
+  Ok(procs)
+}
+
+// The low 32 bits of the number in `text`, as pigz keeps them in an int.
+function low_word(text: string): Result[i32, string] {
+  let n = num(text)?;
+  Ok(((n & 4294967295u64) as u32) as i32)
 }
 
 // The options in the environment variable `name`, split on spaces and tabs.
@@ -486,10 +509,10 @@ pub function by_name(o: Options, prog: string): Options {
 }
 
 function decoding(o: Options): Options {
-  if o.decode == 0 {
-    return Options { ...o, headis: o.headis >> 2, decode: 1 };
+  if o.task == Compress {
+    return Options { ...o, headis: o.headis >> 2, task: Decompress };
   }
-  Options { ...o, decode: 1 }
+  Options { ...o, task: Decompress }
 }
 
 // The suffixes that a decompression tries after a name that does not
@@ -797,21 +820,35 @@ function two(v: i64): string {
   v.to_string().pad_start(2, '0')
 }
 
-// A header as get_header() of pigz reads it. A method of 8 is deflate, 256
-// is a zip method above 255, and 257 is compress (LZW). A negative method
-// is an error:
-//
-// - -1: no input.
-// - -2: not a known format.
-// - -3: a header that ends early.
-// - -4: a header with bad flags.
-// - -5: a zip central directory.
-// - -6: a gzip header with a bad CRC.
+// What holds the compressed data of an input. The lengths and the check of
+// a ZipStreamed entry come after its data, in a data descriptor.
+@derive(cmp.Eq)
+pub enum Container { GzipMember, ZlibStream, ZipEntry, ZipStreamed, LzwFile }
+
+pub function (c: Container) is_zip(): bool {
+  c == ZipEntry || c == ZipStreamed
+}
+
+// The compression method of an input. NotKnown has the number in the header,
+// or 256 for a zip method that pigz never reads.
+@derive(cmp.Eq)
+pub enum Method { Deflate, LzwCodes, NotKnown(i32) }
+
+function method_of(code: i32): Method {
+  if code == 8 { Deflate } else { NotKnown(code) }
+}
+
+// Why get_header() refuses an input. Unknown is not a known format,
+// ShortHeader ends early, BadFlags has flags that are not valid, Directory
+// is a zip central directory, and BadCrc is a gzip header with a bad CRC.
+@derive(cmp.Eq)
+pub enum Refusal { NoInput, Unknown, ShortHeader, BadFlags, Directory, BadCrc }
+
+// A header as get_header() of pigz reads it.
 pub struct Header {
-  method: i32,
-  // 0 is gzip, 1 is zlib, 2 is zip, 3 is zip with a data descriptor, and
-  // -1 is compress. A header that is not known keeps the form before it.
-  form: i32,
+  method: Result[Method, Refusal],
+  // A header that is refused can keep the container before it.
+  form: Container,
   // The first byte of the compressed data.
   next: i32,
   stamp: i64,
@@ -863,37 +900,37 @@ function tolong(v: i64): i64 {
   (v & 2147483647i64) - (v & 2147483648i64)
 }
 
-function no_header(form: i32, at: i32): Header {
-  Header { method: -1, form: form, next: at, stamp: 0i64, name: None, comment: None, zip_crc: 0i64, zip_clen: 0i64, zip_ulen: 0i64, zip64: false }
+function no_header(form: Container, at: i32): Header {
+  Header { method: Err(NoInput), form: form, next: at, stamp: 0i64, name: None, comment: None, zip_crc: 0i64, zip_clen: 0i64, zip_ulen: 0i64, zip64: false }
 }
 
 // get_header() at data[at:]. `save` keeps the name, the comment and the
-// time. `form` is the form before it, and `now` is the time for a zip time
+// time. `form` is the container before it, and `now` is the time for a zip time
 // of 0.
-pub function get_header(data: u8[], at: i32, save: bool, form: i32, now: i64): Header {
+pub function get_header(data: u8[], at: i32, save: bool, form: Container, now: i64): Header {
   let h = no_header(form, at);
   if at >= data.len() {
     return h;
   }
   if at + 1 >= data.len() {
-    return Header { ...h, method: -2, next: at + 1 };
+    return Header { ...h, method: Err(Unknown), next: at + 1 };
   }
   let magic = data[at] as i32 << 8 | data[at + 1] as i32;
   if magic % 31 == 0 && (magic & 36640) == 2048 {
-    return Header { ...h, method: 8, form: 1, next: at + 2 };
+    return Header { ...h, method: Ok(Deflate), form: ZlibStream, next: at + 2 };
   }
   if magic == 8093 {
-    return Header { ...h, method: 257, form: -1, next: at + 2 };
+    return Header { ...h, method: Ok(LzwCodes), form: LzwFile, next: at + 2 };
   }
   if magic == 20555 {
     return zip_header_of(data, at + 2, save, h, now);
   }
   if magic != 8075 {
-    return Header { ...h, method: -2, next: at + 1 };
+    return Header { ...h, method: Err(Unknown), next: at + 1 };
   }
   // A memory feed is already at EOF and never calls a reader.
   let f = Feed { ...memory_feed(data), at: at };
-  match gzip_fields(f, save, h) { Ok((_, header)) => header, Err(_) => Header { ...h, method: -3, next: data.len() } }
+  match gzip_fields(f, save, h) { Ok((_, header)) => header, Err(_) => Header { ...h, method: Err(ShortHeader), next: data.len() } }
 }
 
 // It keeps the branches of get_header() of pigz in their order, to check against it.
@@ -902,25 +939,25 @@ function zip_header_of(data: u8[], at: i32, save: bool, h0: Header, now: i64): H
   let h = h0;
   let (sig, r) = get2(data, In { at: at, eof: false });
   if r.eof {
-    return Header { ...h, method: -3, next: r.at };
+    return Header { ...h, method: Err(ShortHeader), next: r.at };
   }
   if sig == 513i64 || sig == 2054i64 {
-    return Header { ...h, method: -5, next: r.at };
+    return Header { ...h, method: Err(Directory), next: r.at };
   }
   if sig != 1027i64 {
-    return Header { ...h, method: -4, next: r.at };
+    return Header { ...h, method: Err(BadFlags), next: r.at };
   }
   let (ok, r1) = skip(data, r, 2i64);
   if !ok {
-    return Header { ...h, method: -3, next: r1.at };
+    return Header { ...h, method: Err(ShortHeader), next: r1.at };
   }
   let (flags, r2) = get2(data, r1);
   if (flags & 63472i64) != 0i64 {
-    return Header { ...h, method: -4, next: r2.at };
+    return Header { ...h, method: Err(BadFlags), next: r2.at };
   }
   let (low, r3) = get1(data, r2);
   let (high, r4) = get1(data, r3);
-  let method = if high != 0i64 || (flags & 1i64) != 0i64 { 256 } else { low as i32 };
+  let method = if high != 0i64 || (flags & 1i64) != 0i64 { NotKnown(256) } else { method_of(low as i32) };
   let (dos, r5) = get4(data, r4);
   let (crc, r6) = get4(data, r5);
   let (clen, r7) = get4(data, r6);
@@ -934,7 +971,7 @@ function zip_header_of(data: u8[], at: i32, save: bool, h0: Header, now: i64): H
   let r11 = r10;
   if save {
     if r10.eof || r10.at as i64 + fname > data.len() as i64 {
-      return Header { ...h, method: -3, next: data.len() };
+      return Header { ...h, method: Err(ShortHeader), next: data.len() };
     }
     let end = r10.at + fname as i32;
     let nul = __memchr_bytes(data[r10.at:end], 0, 0);
@@ -944,16 +981,16 @@ function zip_header_of(data: u8[], at: i32, save: bool, h0: Header, now: i64): H
   } else {
     let (ok2, rs) = skip(data, r10, fname);
     if !ok2 {
-      return Header { ...h, method: -3, next: rs.at };
+      return Header { ...h, method: Err(ShortHeader), next: rs.at };
     }
     r11 = rs;
   }
   let (h2, r12) = read_extra(data, r11, extra, save, h);
-  let form = 2 + ((flags & 8i64) >> 3) as i32;
+  let form = if (flags & 8i64) != 0i64 { ZipStreamed } else { ZipEntry };
   if r12.eof {
-    return Header { ...h2, method: -3, form: form, next: r12.at };
+    return Header { ...h2, method: Err(ShortHeader), form: form, next: r12.at };
   }
-  Header { ...h2, method: method, form: form, next: r12.at }
+  Header { ...h2, method: Ok(method), form: form, next: r12.at }
 }
 
 // read_extra(): the Zip64 lengths and the Unix time in a zip extra field.
@@ -1030,7 +1067,7 @@ function gzip_prefix(data: u8[], at: i32, save: bool, h0: Header): (Header, i64,
   let (method, r1) = get1(data, In { at: at + 2, eof: false });
   let (flags, r2) = get1(data, r1);
   if (flags & 224i64) != 0i64 {
-    return (Header { ...h, method: -4, next: r2.at }, flags, r2);
+    return (Header { ...h, method: Err(BadFlags), next: r2.at }, flags, r2);
   }
   let (stamp, r3) = get4(data, r2);
   if save {
@@ -1038,18 +1075,18 @@ function gzip_prefix(data: u8[], at: i32, save: bool, h0: Header): (Header, i64,
   }
   let (ok, r4) = skip(data, r3, 2i64);
   if !ok {
-    return (Header { ...h, method: -3, next: r4.at }, flags, r4);
+    return (Header { ...h, method: Err(ShortHeader), next: r4.at }, flags, r4);
   }
   let r = r4;
   if (flags & 4i64) != 0i64 {
     let (n, r5) = get2(data, r);
     let (ok2, r6) = skip(data, r5, n);
     if !ok2 {
-      return (Header { ...h, method: -3, next: r6.at }, flags, r6);
+      return (Header { ...h, method: Err(ShortHeader), next: r6.at }, flags, r6);
     }
     r = r6;
   }
-  (Header { ...h, method: method as i32 }, flags, r)
+  (Header { ...h, method: Ok(method_of(method as i32)) }, flags, r)
 }
 
 function zero_at(data: u8[], from: i32): Option[i32] {
@@ -1057,19 +1094,14 @@ function zero_at(data: u8[], from: i32): Option[i32] {
   if at >= 0 { Some(at) } else { None }
 }
 
-// The message that pigz prints for a header that get_header() refused,
-// after "skipping: ".
-pub function header_refusal(method: i32, path: string): string {
-  if method == -6 {
-    return path + " corrupt: header crc error";
+// The message that pigz prints after "skipping: " for a header that
+// get_header() refused.
+pub function refusal_text(why: Refusal, path: string): string {
+  match why {
+    BadCrc => path + " corrupt: header crc error",
+    NoInput => path + " empty",
+    Unknown | ShortHeader | BadFlags | Directory => path + " unrecognized format",
   }
-  if method == -1 {
-    return path + " empty";
-  }
-  if method < 0 {
-    return path + " unrecognized format";
-  }
-  path + " unknown compression method"
 }
 
 // One decompressed member, for a listing.
@@ -1100,7 +1132,7 @@ pub function tail_of(own feed: Feed, n: i32): Result[(i64, u8[]), Fail] {
 }
 
 pub struct Member {
-  form: i32,
+  form: Container,
   check: u32,
   clen: i64,
   ulen: i64,
@@ -1241,7 +1273,7 @@ const SIG: i64 = 134695760;
 pub const HEADER_NEED: i32 = 131136;
 
 // The fixed prefix of each supported format fits in the initial read.
-pub function read_header(own feed: Feed, save: bool, form: i32, now: i64): Result[(Feed, Header), Fail] {
+pub function read_header(own feed: Feed, save: bool, form: Container, now: i64): Result[(Feed, Header), Fail] {
   let f = fill(feed, HEADER_NEED)?;
   let at = f.at;
   if f.buf.len() - at >= 2 && f.buf[at] == 31u8 && f.buf[at + 1] == 139u8 {
@@ -1257,11 +1289,11 @@ function gzip_fields(own feed: Feed, save: bool, first: Header): Result[(Feed, H
   let f = feed;
   let at = f.at;
   let (h, flags, prefix) = gzip_prefix(f.buf, at, save, first);
-  if h.method < 0 {
+  if h.method.is_err() {
     return Ok((f, h));
   }
   if (flags & (2i64 | 8i64 | 16i64)) == 0i64 {
-    return Ok((f, Header { ...h, form: 0, next: prefix.at }));
+    return Ok((f, Header { ...h, form: GzipMember, next: prefix.at }));
   }
   let checked = (flags & 2i64) != 0i64;
   let crc = crc32.new();
@@ -1277,7 +1309,7 @@ function gzip_fields(own feed: Feed, save: bool, first: Header): Result[(Feed, H
     f = next_feed;
     crc = next_crc;
     let Some(value) = bytes else {
-      return Ok((f, Header { ...h, method: -3, next: f.at }));
+      return Ok((f, Header { ...h, method: Err(ShortHeader), next: f.at }));
     };
     if save {
       h = if flag == 8i64 { Header { ...h, name: Some(value) } } else { Header { ...h, comment: Some(value) } };
@@ -1315,19 +1347,19 @@ function gzip_text(own feed: Feed, crc: crc32.Crc32, checked: bool, save: bool):
 
 function finish_gzip_header(own feed: Feed, h: Header, checked: bool, crc: crc32.Crc32): Result[(Feed, Header), Fail] {
   if !checked {
-    let header = Header { ...h, form: 0, next: feed.at };
+    let header = Header { ...h, form: GzipMember, next: feed.at };
     return Ok((feed, header));
   }
   let f = fill(feed, 2)?;
   let (expected, end) = get2(f.buf, In { at: f.at, eof: false });
   f = Feed { ...f, at: end.at };
   if expected != (crc.finish() as i64 & 65535i64) {
-    return Ok((f, Header { ...h, method: -6, next: end.at }));
+    return Ok((f, Header { ...h, method: Err(BadCrc), next: end.at }));
   }
   if end.eof {
-    return Ok((f, Header { ...h, method: -3, next: end.at }));
+    return Ok((f, Header { ...h, method: Err(ShortHeader), next: end.at }));
   }
-  Ok((f, Header { ...h, form: 0, next: f.at }))
+  Ok((f, Header { ...h, form: GzipMember, next: f.at }))
 }
 
 // The check of data in parts: CRC-32, or Adler-32 for zlib.
@@ -1398,23 +1430,23 @@ pub function inflate_stream(own feed: Feed, first: Header, path: string, o: Opti
   let members: Member[] = [];
   let h = first;
   let form = first.form;
-  let ret = 8;
+  let ret = first.method;
   let more = false;
   let comment: Option[u8[]] = None;
   loop {
-    let got = inflate_member(f, form == 1, out)?;
+    let got = inflate_member(f, form == ZlibStream, out)?;
     f = got.feed;
     if let Some(e) = got.error {
       return Ok(failed(members, path + ": corrupted -- " + inflate_refusal(e)));
     }
     let find = o.list && o.verbosity >= 2;
     f = fill(f, 64)?;
-    let t = if form > 1 { zip_trailer_of(f.buf, f.at, h, got.check, got.clen, got.ulen) } else { trailer_of(f.buf, f.at, form, got.check, got.ulen) };
+    let t = if form.is_zip() { zip_trailer_of(f.buf, f.at, h, got.check, got.clen, got.ulen) } else { trailer_of(f.buf, f.at, form, got.check, got.ulen) };
     if t.error.len() > 0 {
       return Ok(failed(members, path + ": " + t.error));
     }
     f = Feed { ...f, at: t.pos };
-    if form > 1 {
+    if form.is_zip() {
       let entries = zip_entries(Feed { ...f, at: t.pos }, got.check, find)?;
       more = entries.0;
       comment = entries.1;
@@ -1422,21 +1454,21 @@ pub function inflate_stream(own feed: Feed, first: Header, path: string, o: Opti
     if collect_members {
       members = members.append(Member { form: form, check: got.check, clen: got.clen, ulen: got.ulen });
     }
-    if form != 0 {
+    if form != GzipMember {
       break;
     }
     let (next_feed, next) = read_header(f, false, form, now)?;
     f = next_feed;
     ret = next.method;
     form = next.form;
-    if ret != 8 {
+    if ret != Ok(Deflate) {
       break;
     }
     h = Header { ...next, stamp: h.stamp, name: h.name, comment: h.comment };
     f = Feed { ...f, at: next.next };
   }
   let d = Decoded { ...decoded(members), comment: comment };
-  if form == 0 && ret == -2 && o.force && o.pipeout && o.decode != 2 && !o.list {
+  if form == GzipMember && ret == Err(Unknown) && o.force && o.pipeout && o.task != Test && !o.list {
     copy_rest(f, out)?;
     return Ok(d);
   }
@@ -1444,7 +1476,7 @@ pub function inflate_stream(own feed: Feed, first: Header, path: string, o: Opti
     return Ok(Decoded { ...d, warning: "warning: " + path + ": entries after the first were ignored", keep: true });
   }
   let rest = fill(f, 1)?;
-  if o.verbosity > 1 && form == 0 && ret != -1 || form == 1 && rest.buf.len() > rest.at {
+  if o.verbosity > 1 && form == GzipMember && ret != Err(NoInput) || form == ZlibStream && rest.buf.len() > rest.at {
     return Ok(Decoded { ...d, warning: "warning: " + path + ": trailing junk was ignored" });
   }
   Ok(d)
@@ -1457,7 +1489,7 @@ function trailer_error(why: string): Trailer {
   Trailer { pos: 0, error: why }
 }
 
-// The trailer of a zip entry: the data descriptor for form 3, with or
+// The trailer of a zip entry: the data descriptor of ZipStreamed, with or
 // without its signature, then the check of the lengths.
 // It keeps the branches of infchk() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
@@ -1467,7 +1499,7 @@ function zip_trailer_of(data: u8[], at: i32, h: Header, check: u32, clen: i64, u
   let zcrc = h.zip_crc;
   let zclen = h.zip_clen;
   let zulen = h.zip_ulen;
-  if h.form == 3 {
+  if h.form == ZipStreamed {
     let (a, r1) = get4(data, r);
     let (b, r2) = get4(data, r1);
     let (c, r3) = get4(data, r2);
@@ -1502,10 +1534,10 @@ function zip_trailer_of(data: u8[], at: i32, h: Header, check: u32, clen: i64, u
   Trailer { pos: r.at, error: "" }
 }
 
-// The trailer of a zlib stream (form 1) or a gzip member.
-function trailer_of(data: u8[], at: i32, form: i32, check: u32, ulen: i64): Trailer {
+// The trailer of a zlib stream or a gzip member.
+function trailer_of(data: u8[], at: i32, form: Container, check: u32, ulen: i64): Trailer {
   let r = In { at: at, eof: false };
-  if form == 1 {
+  if form == ZlibStream {
     let (a, r1) = get1(data, r);
     let (b, r2) = get1(data, r1);
     let (c, r3) = get1(data, r2);
@@ -1705,7 +1737,7 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[(), Fail]
   let mask = 511;
   let end = if block { 256 } else { 255 };
   if z.pos >= lzw_end(z) {
-    return Ok(decoded([Member { form: -1, check: 0u32, clen: z.f.start + z.f.buf.len() as i64 - 3i64, ulen: 0i64 }]));
+    return Ok(decoded([Member { form: LzwFile, check: 0u32, clen: z.f.start + z.f.buf.len() as i64 - 3i64, ulen: 0i64 }]));
   }
   let buf = z.f.buf[z.pos] as i32;
   let pos = z.pos + 1;
@@ -1837,7 +1869,7 @@ pub function unlzw(own feed: Feed, path: string, out: (u8[]) => Result[(), Fail]
   }
   let size = z.f.start + z.f.buf.len() as i64;
   z = lzw_flush(z, out)?;
-  Ok(decoded([Member { form: -1, check: 0u32, clen: size - 3i64, ulen: z.total }]))
+  Ok(decoded([Member { form: LzwFile, check: 0u32, clen: size - 3i64, ulen: z.total }]))
 }
 
 // The lines of a listing. `first` prints the title line before them.
@@ -1859,7 +1891,7 @@ pub function listing_time(now: i64): ListingTime {
 // `len` its compressed and original lengths, and `cont` for a member after
 // the first. `name` is the name in the header, if any.
 // It keeps the branches of show_info() of pigz in their order, to check against it.
-pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: bool, comment: Option[u8[]]): Listing {
+pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: Container, method: Method, check: u32, clen: i64, len: i64, cont: bool, comment: Option[u8[]]): Listing {
   if o.verbosity == 0 {
     return Listing { ...l, first: false };
   }
@@ -1873,7 +1905,7 @@ pub function show_info(l: Listing, o: Options, path: string, name: Option[u8[]],
 
 // Append one visible row directly to the caller's output buffer.
 // fern-lint: allow cyclomatic-complexity
-pub function append_info(row: usize, first: bool, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: i32, method: i32, check: u32, clen: i64, len: i64, cont: bool, comment: Option[u8[]]): () {
+pub function append_info(row: usize, first: bool, o: Options, path: string, name: Option[u8[]], stamp: i64, clock: ListingTime, form: Container, method: Method, check: u32, clen: i64, len: i64, cont: bool, comment: Option[u8[]]): () {
   if first {
     if o.verbosity > 1 {
       buf_push(row, "method    check    timestamp    ");
@@ -1888,7 +1920,7 @@ pub function append_info(row: usize, first: bool, o: Options, path: string, name
   // The lengths are unsigned, as length_t of pigz is.
   let in_tot = clen as u64;
   let out_tot = len as u64;
-  let unknown = form == 3 && o.decode == 0 || method == 8 && in_tot > out_tot + (out_tot >> 10u64) + 12u64 || method == 257 && in_tot > out_tot + (out_tot >> 1u64) + 3u64;
+  let unknown = form == ZipStreamed && o.task == Compress || method == Deflate && in_tot > out_tot + (out_tot >> 10u64) + 12u64 || method == LzwCodes && in_tot > out_tot + (out_tot >> 1u64) + 3u64;
   append_lengths(row, clen, len);
   if unknown {
     buf_push(row, "?  unk    ");
@@ -1979,17 +2011,25 @@ function stamp_text(stamp: i64, clock: ListingTime, cont: bool): string {
 }
 
 // The method and the check in a verbose listing.
-function append_method(row: usize, o: Options, form: i32, method: i32, check: u32): () {
-  if form < 1 && method == 257 {
-    buf_push(row, "lzw     --------  ");
-    return;
-  }
-  buf_push(row, if form > 1 { "zip" } else if form == 1 { "zlib" } else { "gzip" });
-  let width = if form > 1 { 3 } else { 2 };
-  let number = method.to_string();
+function append_method(row: usize, o: Options, form: Container, method: Method, check: u32): () {
+  let code = match method {
+    LzwCodes => {
+      buf_push(row, "lzw     --------  ");
+      return;
+    },
+    Deflate => 8,
+    NotKnown(n) => n,
+  };
+  let (name, width) = match form {
+    ZipEntry | ZipStreamed => ("zip", 3),
+    ZlibStream => ("zlib", 2),
+    GzipMember | LzwFile => ("gzip", 2),
+  };
+  buf_push(row, name);
+  let number = code.to_string();
   buf_push_range(row, "   ", 0, (width - number.len()).max(0));
   buf_push(row, number);
-  if form == 3 && o.decode == 0 {
+  if form == ZipStreamed && o.task == Compress {
     buf_push(row, "  --------  ");
   } else {
     buf_push(row, "  ");

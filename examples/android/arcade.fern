@@ -204,8 +204,9 @@ pub function pause_card(w: i32, h: i32): look.Rect {
   look.Rect { x: (w - cw) / 2, y: (h - ch) / 2, w: cw, h: ch }
 }
 
-// The card of the pause.
-pub function paused(f: draw.Frame): () {
+// The card in the middle of the window, with the words `head` and two lines
+// below them.
+pub function message(f: draw.Frame, head: string, one: string, two: string): () {
   let w = f.width;
   let h = f.height;
   let r = pause_card(w, h);
@@ -213,9 +214,14 @@ pub function paused(f: draw.Frame): () {
   let small = at_least(dp(w, h, 2), 1);
   let p = at_least(dp(w, h, 5), 1);
   let y = r.y + dp(w, h, 34);
-  centred(f, w / 2, y, "PAUSED", p, look.ink());
+  centred(f, w / 2, y, head, p, look.ink());
   y += matrix.height(p) + dp(w, h, 30);
-  centred(f, w / 2, y, "TAP TO RESUME", small, look.muted());
+  centred(f, w / 2, y, one, small, look.muted());
   y += matrix.height(small) + dp(w, h, 18);
-  centred(f, w / 2, y, "BACK TO QUIT", small, look.muted());
+  centred(f, w / 2, y, two, small, look.muted());
+}
+
+// The card of the pause.
+pub function paused(f: draw.Frame): () {
+  message(f, "PAUSED", "TAP TO RESUME", "BACK TO QUIT");
 }

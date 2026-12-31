@@ -15,6 +15,7 @@ Each function that sets a time gives the error of the host, for example when the
 ## Executable example
 
 ```fern test name=std-filetime-example
+import "std/filesystem";
 import "std/filetime";
 import "std/io";
 import "std/time";
@@ -25,8 +26,8 @@ function main(): i32 {
   };
   let t = time.timestamp_from_unix(1700000000);
   let set = filetime.set(tmp.path, t, t);
-  let st = stat(tmp.path);
-  let removed = remove_file(tmp.path);
+  let st = filesystem.metadata(tmp.path);
+  let _ = filesystem.remove(tmp.path);
   if (set.is_err()) {
     return 2;
   }

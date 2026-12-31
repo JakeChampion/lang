@@ -9116,8 +9116,8 @@ function empty_array_positions(spellings: string[], values: ast.Expr[], tp: stri
 
 function binds_nothing(e: ast.Expr, s: Scope): bool {
   match e {
-    ast.ExprArray(_) => {
-      return empty_array_literal(e);
+    ast.ExprArray(arr) => {
+      return arr.elements.len() == 0;
     },
     ast.ExprIdent(id) => {
       return !s.is_bound(id.name) && generic_unit_variant(id.name, s);
@@ -9606,8 +9606,10 @@ function lit_args_of(sl: ast.ExprStructLit, ssig: StructSig, vts: typeinfo.Type[
       let fi = util.index_of_str(ssig.field_names, sl.field_names[i]);
       let number = !unsettled_tree(sl.field_values[i], s.lit_locals) && !is_poly_int(vts[i]) && (is_integer(vts[i]) || is_float(vts[i])) && !(is_poly_float(vts[i]) && other_binds_no_number(sl, ssig, vts, i, s));
       let binds = fi >= 0 && fi < ssig.field_type_names.len() && number == (pass == 0);
-      if empty_array_literal(sl.field_values[i]) {
-        binds = false;
+      if let ast.ExprArray(ea) = sl.field_values[i] {
+        if ea.elements.len() == 0 {
+          binds = false;
+        }
       }
       if binds {
         let ref = typeref.parse_type_ref(ssig.field_type_names[fi]);
@@ -20183,18 +20185,9 @@ function settles_to(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
   }
 }
 
-// empty_array_takes is true when the empty array literal a can have the element
-// type elem. The array of an empty embed bundle takes only its own type.
-function empty_array_takes(a: ast.ExprArray, elem: typeinfo.Type, s: Scope): bool {
-  !a.typed || type_eq(s.resolve_type(a.elem_ty), elem)
-}
-
 function array_literal_settles(e: ast.Expr, elem: typeinfo.Type, s: Scope): bool {
   match e {
     ast.ExprArray(arr) => {
-      if arr.elements.len() == 0 {
-        return empty_array_takes(arr, elem, s);
-      }
       for element in arr.elements {
         if !array_element_settles(element, elem, s) || !dyn_conforms(check_expr(element, s), elem, s) {
           return false;
@@ -20290,11 +20283,9 @@ function open_elements(els: ast.Expr[]): bool {
   open_elements(inner)
 }
 
-// empty_array_literal is true for an empty array literal that can have each
-// element type. The empty array of `__fern_assets()` has one type.
 function empty_array_literal(e: ast.Expr): bool {
   if let ast.ExprArray(arr) = e {
-    return arr.elements.len() == 0 && !arr.typed;
+    return arr.elements.len() == 0;
   }
   false
 }
@@ -23810,7 +23801,7 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
   if let ast.ExprArray(ae) = e {
     if let typeinfo.TypeArray(fa) = from {
       if let typeinfo.TypeArray(ta) = to {
-        if fa.view != ta.view || ae.elements.len() == 0 && !empty_array_takes(ae, ta.elem, s) {
+        if fa.view != ta.view {
           return false;
         }
         for element in ae.elements {
@@ -24143,9 +24134,6 @@ function array_mix_settles(e: ast.Expr, have: typeinfo.Type, want: typeinfo.Type
       return true;
     }
     if let typeinfo.TypeArray(w) = want {
-      if a.elements.len() == 0 {
-        return empty_array_takes(a, w.elem, s);
-      }
       for child in a.elements {
         if !array_mix_settles(child, check_expr(child, s), w.elem, s) {
           return false;
@@ -49755,24 +49743,22 @@ function check_module_raw_floor(raw_mod: ast.Module, entry_file: string, raw_flo
   }
   let mangled = util.name_index(imported_decl_names(raw_mod));
   let named: util.Diag[] = [];
+  let keys: string[] = [];
   for d in mt.diags {
     let nd = source_named_diag(d, mangled);
-    if !reported_before(named, nd) {
-      named = named.append(nd);
+    named = named.append(nd);
+    keys = keys.append(f"{nd.line}:{nd.col}:{nd.code}:{nd.message}");
+  }
+  // A node checked twice, such as the place of a compound assignment, reports
+  // one time, as in the checker of Go.
+  let first = util.name_index(keys);
+  let once: util.Diag[] = [];
+  for i in 0..named.len() {
+    if first.find(keys[i]) == i {
+      once = once.append(named[i]);
     }
   }
-  ModuleTypes { ...mt, diags: named }
-}
-
-// reported_before holds when ds already has d's code and message at d's position: a
-// node checked twice (a compound assignment's place) reports once, as Go's checker does.
-function reported_before(ds: util.Diag[], d: util.Diag): bool {
-  for e in ds {
-    if e.line == d.line && e.col == d.col && e.code == d.code && e.message == d.message {
-      return true;
-    }
-  }
-  false
+  ModuleTypes { ...mt, diags: once }
 }
 
 // source_named_diag spells each name an imported module declares as its
@@ -53240,7 +53226,7 @@ function vb_pinned_ranges(arm_types: typeinfo.Type[], arms: ast.Expr[], s: Scope
 function vb_empty_arrays_fit(e: ast.Expr, want: typeinfo.Type): bool {
   if let ast.ExprArray(array) = e {
     if let typeinfo.TypeArray(target) = want {
-      if target.view || array.elements.len() == 0 && !empty_array_literal(e) {
+      if target.view {
         return false;
       }
       for item in array.elements {
@@ -60170,8 +60156,12 @@ function lit_open_composite_place(e: ast.Expr, s: Scope, st: LitInfer): bool {
 }
 
 // lit_joins_args is true for a call whose arguments must join before each of
-// them settles, and for a method call on one.
+// them settles, and for a method call on one. The chain of a map literal starts
+// at a call of `map_new`, whose one argument is a small number.
 function lit_joins_args(c: ast.ExprCall, s: Scope, st: LitInfer): bool {
+  if literal_insert(c) {
+    return false;
+  }
   if let ast.ExprFieldAccess(fa) = c.callee {
     if let ast.ExprCall(rc) = fa.obj {
       return c.args.len() > 0 && lit_joins_args(rc, s, st);

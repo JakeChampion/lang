@@ -1,6 +1,5 @@
 import "./ast";
 import "./astwalk";
-import "./constfold";
 import "./lexer";
 import "./parser";
 import "./typeinfer";
@@ -1006,13 +1005,8 @@ pub function entry_roots(mod: ast.Module): string[] {
 }
 
 pub function treeshake(mod: ast.Module): ast.Module {
-  let shaken = treeshake_roots(mod, entry_roots(mod));
-  // Only the functions that the program reaches tell if it enters a task.
-  let (folded, changed) = constfold.fold_task_free(shaken);
-  if !changed {
-    return shaken;
-  }
-  treeshake_roots(folded, entry_roots(folded))
+  let roots = entry_roots(mod);
+  treeshake_roots(mod, roots)
 }
 
 pub function treeshake_roots(mod: ast.Module, own roots: string[]): ast.Module {

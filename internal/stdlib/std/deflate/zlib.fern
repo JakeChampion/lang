@@ -7,6 +7,8 @@
 // as a caller of zlib does. Each byte that zlib writes is in `out` in
 // order, so the room only changes where zlib starts and stops a block.
 
+import "core/cmp";
+
 const WSIZE: i32 = 32768;
 
 const WMASK: i32 = 32767;
@@ -57,42 +59,21 @@ const REPZ_11_138: i32 = 18;
 
 // The flush modes of `deflate`: Z_NO_FLUSH, Z_SYNC_FLUSH, Z_FULL_FLUSH,
 // Z_FINISH and Z_BLOCK of zlib.
-pub const NO_FLUSH: i32 = 0;
-
-pub const SYNC_FLUSH: i32 = 2;
-
-pub const FULL_FLUSH: i32 = 3;
-
-pub const FINISH: i32 = 4;
-
-pub const BLOCK: i32 = 5;
+@derive(cmp.Eq)
+pub enum Flush { NoFlush, Sync, Full, Finish, Block }
 
 // The strategies of `start`: Z_DEFAULT_STRATEGY, Z_FILTERED,
 // Z_HUFFMAN_ONLY and Z_RLE of zlib.
-pub const DEFAULT_STRATEGY: i32 = 0;
+@derive(cmp.Eq)
+pub enum Strategy { Default, Filtered, HuffmanOnly, Rle }
 
-pub const FILTERED: i32 = 1;
-
-pub const HUFFMAN_ONLY: i32 = 2;
-
-pub const RLE: i32 = 3;
-
-const NEED_MORE: i32 = 0;
-
-const BLOCK_DONE: i32 = 1;
-
-const FINISH_STARTED: i32 = 2;
-
-const FINISH_DONE: i32 = 3;
+// The block_state of deflate.c.
+@derive(cmp.Eq)
+enum BlockState { NeedMore, BlockDone, FinishStarted, FinishDone }
 
 // Why a run of the match loop stopped.
-const RUN_FILL: i32 = 0;
-
-const RUN_FLUSH: i32 = 1;
-
-const RUN_FLUSH_LITERAL: i32 = 2;
-
-const RUN_ONE: i32 = 3;
+@derive(cmp.Eq)
+enum RunEnd { Fill, FlushBlock, FlushLiteral, One }
 
 // The fixed tables of trees.c.
 struct Tables {
@@ -113,7 +94,7 @@ struct Tables {
 // The state of one stream: the deflate_state and the output buffer of zlib.
 pub struct Z {
   level: i32,
-  strategy: i32,
+  strategy: Strategy,
   good: i32,
   lazy: i32,
   nice: i32,
@@ -150,7 +131,8 @@ pub struct Z {
   delivered: i32,
   // The room of the output buffer of the caller.
   avail: i32,
-  last_flush: i32,
+  // None before the first call, and after a call that filled the room.
+  last_flush: Option[Flush],
   finished: bool,
   data: u8[],
   in_pos: i32,
@@ -275,7 +257,7 @@ function gen_codes(lens: i32[], max_code: i32, bl_count: i32[]): i32[] {
 pub function new(): Z {
   Z {
     level: 6,
-    strategy: 0,
+    strategy: Default,
     good: 8,
     lazy: 16,
     nice: 128,
@@ -304,7 +286,7 @@ pub function new(): Z {
     out: [],
     delivered: 0,
     avail: 0,
-    last_flush: -2,
+    last_flush: None,
     finished: false,
     data: [],
     in_pos: 0,
@@ -334,7 +316,7 @@ function config(level: i32): (i32, i32, i32, i32) {
 
 // deflateReset, then deflateParams(level, strategy), as pigz does before
 // each run of input.
-pub function start(own z: Z, level: i32, strategy: i32): Z {
+pub function start(own z: Z, level: i32, strategy: Strategy): Z {
   let (good, lazy, nice, chain) = config(level);
   let none: u8[] = [];
   let wrap = if z.wrap < 0 { 1 } else { z.wrap };
@@ -358,7 +340,7 @@ pub function start(own z: Z, level: i32, strategy: i32): Z {
     bn: 0,
     out: none,
     delivered: 0,
-    last_flush: -2,
+    last_flush: None,
     finished: false,
     wrap: wrap,
     begun: false,
@@ -670,25 +652,37 @@ pub function set_dictionary(own z: Z, dict: u8[], from: i32, len: i32): Z {
   }
 }
 
-function rank(f: i32): i32 {
-  if f > 4 {
-    return f * 2 - 9;
+// RANK of deflate.c, which puts Z_BLOCK between Z_NO_FLUSH and the others.
+function rank(f: Flush): i32 {
+  match f {
+    NoFlush => 0,
+    Block => 1,
+    Sync => 4,
+    Full => 6,
+    Finish => 8,
   }
-  f * 2
+}
+
+// Whether a call with no new input repeats the flush before it.
+function repeats(flush: Flush, before: Option[Flush]): bool {
+  match before {
+    Some(b) => rank(flush) <= rank(b) && flush != Finish,
+    None => false,
+  }
 }
 
 // deflate(strm, flush).
 // It keeps the branches of deflate() of zlib in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-pub function deflate(own z: Z, flush: i32): Z {
+pub function deflate(own z: Z, flush: Flush): Z {
   let old_flush = z.last_flush;
-  z = Z { ...z, last_flush: flush };
+  z = Z { ...z, last_flush: Some(flush) };
   if pending(z) != 0 {
     z = flush_pending(z);
     if z.avail == 0 {
-      return Z { ...z, last_flush: -1 };
+      return Z { ...z, last_flush: None };
     }
-  } else if z.in_avail == 0 && rank(flush) <= rank(old_flush) && flush != FINISH {
+  } else if z.in_avail == 0 && repeats(flush, old_flush) {
     return z;
   }
   if z.finished && z.in_avail != 0 {
@@ -697,27 +691,27 @@ pub function deflate(own z: Z, flush: i32): Z {
   if z.wrap != 0 && !z.begun {
     z = flush_pending(header(z));
     if pending(z) != 0 {
-      return Z { ...z, last_flush: -1 };
+      return Z { ...z, last_flush: None };
     }
   }
-  if z.in_avail == 0 && z.lookahead == 0 && (flush == NO_FLUSH || z.finished) {
+  if z.in_avail == 0 && z.lookahead == 0 && (flush == NoFlush || z.finished) {
     return trailer(z, flush);
   }
   let (r, bstate) = compress(z, flush);
   z = r;
-  if bstate == FINISH_STARTED || bstate == FINISH_DONE {
+  if bstate == FinishStarted || bstate == FinishDone {
     z = Z { ...z, finished: true };
   }
-  if bstate == NEED_MORE || bstate == FINISH_STARTED {
+  if bstate == NeedMore || bstate == FinishStarted {
     if z.avail == 0 {
-      return Z { ...z, last_flush: -1 };
+      return Z { ...z, last_flush: None };
     }
     return z;
   }
-  if bstate == BLOCK_DONE {
-    if flush != BLOCK {
+  if bstate == BlockDone {
+    if flush != Block {
       z = stored_block(z, 0, 0, false);
-      if flush == FULL_FLUSH {
+      if flush == Full {
         z = clear_hash(z);
         if z.lookahead == 0 {
           z = Z { ...z, strstart: 0, block_start: 0, insert: 0 };
@@ -726,7 +720,7 @@ pub function deflate(own z: Z, flush: i32): Z {
     }
     z = flush_pending(z);
     if z.avail == 0 {
-      return Z { ...z, last_flush: -1 };
+      return Z { ...z, last_flush: None };
     }
   }
   trailer(z, flush)
@@ -734,7 +728,7 @@ pub function deflate(own z: Z, flush: i32): Z {
 
 // The zlib header: the method, the window and the level flags of zlib.
 function header(own z: Z): Z {
-  let flags = if z.strategy >= HUFFMAN_ONLY || z.level < 2 { 0 } else if z.level < 6 { 1 } else if z.level == 6 { 2 } else { 3 };
+  let flags = if z.strategy == HuffmanOnly || z.strategy == Rle || z.level < 2 { 0 } else if z.level < 6 { 1 } else if z.level == 6 { 2 } else { 3 };
   let h = 8 + (7 << 4) << 8 | flags << 6;
   if z.strstart != 0 {
     h |= 32;
@@ -753,21 +747,21 @@ function put_be32(own out: u8[], a: u32): u8[] {
 
 // The zlib trailer after the last block: the Adler-32 of the input, the
 // first byte highest.
-function trailer(own z: Z, flush: i32): Z {
-  if flush != FINISH || z.wrap <= 0 {
+function trailer(own z: Z, flush: Flush): Z {
+  if flush != Finish || z.wrap <= 0 {
     return z;
   }
   flush_pending(Z { ...z, out: put_be32(z.out, z.adler), wrap: -1 })
 }
 
-function compress(own z: Z, flush: i32): (Z, i32) {
+function compress(own z: Z, flush: Flush): (Z, BlockState) {
   if z.level == 0 {
     return deflate_stored(z, flush);
   }
-  if z.strategy == HUFFMAN_ONLY {
+  if z.strategy == HuffmanOnly {
     return deflate_huff(z, flush);
   }
-  if z.strategy == RLE {
+  if z.strategy == Rle {
     return deflate_rle(z, flush);
   }
   if z.level <= 3 {
@@ -796,7 +790,7 @@ function flush_block(own z: Z, last: bool): Z {
 
 // It keeps the branches of deflate_stored() of zlib in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function deflate_stored(own z: Z, flush: i32): (Z, i32) {
+function deflate_stored(own z: Z, flush: Flush): (Z, BlockState) {
   let min_block = WSIZE;
   let last = false;
   let used = z.in_avail;
@@ -814,10 +808,10 @@ function deflate_stored(own z: Z, flush: i32): (Z, i32) {
     if len > have {
       len = have;
     }
-    if len < min_block && (len == 0 && flush != FINISH || flush == NO_FLUSH || len != left + z.in_avail) {
+    if len < min_block && (len == 0 && flush != Finish || flush == NoFlush || len != left + z.in_avail) {
       break;
     }
-    last = flush == FINISH && len == left + z.in_avail;
+    last = flush == Finish && len == left + z.in_avail;
     z = put_short(put_short(windup(put(z, if last { 1 } else { 0 }, 3)), len), len ^ 65535);
     z = flush_pending(z);
     if left > 0 {
@@ -858,10 +852,10 @@ function deflate_stored(own z: Z, flush: i32): (Z, i32) {
     z = Z { ...z, high_water: z.strstart };
   }
   if last {
-    return (z, FINISH_DONE);
+    return (z, FinishDone);
   }
-  if flush != NO_FLUSH && flush != FINISH && z.in_avail == 0 && z.strstart == z.block_start {
-    return (z, BLOCK_DONE);
+  if flush != NoFlush && flush != Finish && z.in_avail == 0 && z.strstart == z.block_start {
+    return (z, BlockDone);
   }
   let have = WINDOW_SIZE - z.strstart;
   if z.in_avail > have && z.block_start >= WSIZE {
@@ -883,17 +877,17 @@ function deflate_stored(own z: Z, flush: i32): (Z, i32) {
   let room = min(PENDING_SIZE - (z.bn + 42 >> 3), MAX_STORED);
   let min_room = min(room, WSIZE);
   let left = z.strstart - z.block_start;
-  if left >= min_room || (left > 0 || flush == FINISH) && flush != NO_FLUSH && z.in_avail == 0 && left <= room {
+  if left >= min_room || (left > 0 || flush == Finish) && flush != NoFlush && z.in_avail == 0 && left <= room {
     let len = min(left, room);
-    last = flush == FINISH && z.in_avail == 0 && len == left;
+    last = flush == Finish && z.in_avail == 0 && len == left;
     let from = z.block_start;
     z = stored_block(z, from, len, last);
     z = flush_pending(Z { ...z, block_start: z.block_start + len });
   }
   if last {
-    return (z, FINISH_STARTED);
+    return (z, FinishStarted);
   }
-  (z, NEED_MORE)
+  (z, NeedMore)
 }
 
 function more_slides(m: i32): i32 {
@@ -911,33 +905,33 @@ function min(a: i32, b: i32): i32 {
 }
 
 // The end of deflate_fast, deflate_slow, deflate_rle and deflate_huff.
-function finish_lz(own z: Z, flush: i32, insert: i32): (Z, i32) {
+function finish_lz(own z: Z, flush: Flush, insert: i32): (Z, BlockState) {
   z = Z { ...z, insert: insert };
-  if flush == FINISH {
+  if flush == Finish {
     z = flush_block(z, true);
     if z.avail == 0 {
-      return (z, FINISH_STARTED);
+      return (z, FinishStarted);
     }
-    return (z, FINISH_DONE);
+    return (z, FinishDone);
   }
   if z.sym_next > 0 {
     z = flush_block(z, false);
     if z.avail == 0 {
-      return (z, NEED_MORE);
+      return (z, NeedMore);
     }
   }
-  (z, BLOCK_DONE)
+  (z, BlockDone)
 }
 
 // deflate_fast (`fast`) or deflate_slow.
 // It keeps the branches of deflate_fast() and deflate_slow() of zlib in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function deflate_lz(own z: Z, flush: i32, fast: bool): (Z, i32) {
+function deflate_lz(own z: Z, flush: Flush, fast: bool): (Z, BlockState) {
   loop {
     if z.lookahead < MIN_LOOKAHEAD {
       z = fill_window(z);
-      if z.lookahead < MIN_LOOKAHEAD && flush == NO_FLUSH {
-        return (z, NEED_MORE);
+      if z.lookahead < MIN_LOOKAHEAD && flush == NoFlush {
+        return (z, NeedMore);
       }
       if z.lookahead == 0 {
         break;
@@ -946,16 +940,16 @@ function deflate_lz(own z: Z, flush: i32, fast: bool): (Z, i32) {
     let one = z.lookahead < MIN_LOOKAHEAD;
     let (r, why) = if fast { fast_run(z, one) } else { slow_run(z, one) };
     z = r;
-    if why == RUN_FLUSH {
+    if why == FlushBlock {
       z = flush_block(z, false);
       if z.avail == 0 {
-        return (z, NEED_MORE);
+        return (z, NeedMore);
       }
-    } else if why == RUN_FLUSH_LITERAL {
+    } else if why == FlushLiteral {
       z = flush_block(z, false);
       z = Z { ...z, strstart: z.strstart + 1, lookahead: z.lookahead - 1 };
       if z.avail == 0 {
-        return (z, NEED_MORE);
+        return (z, NeedMore);
       }
     }
   }
@@ -1123,7 +1117,7 @@ function le64(data: u8[], at: i32): u64 {
 // With `one`, a single step.
 // It keeps the branches of deflate_slow() of zlib in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function slow_run(own z: Z, one: bool): (Z, i32) {
+function slow_run(own z: Z, one: bool): (Z, RunEnd) {
   let win = z.window;
   let head = z.head;
   let prev = z.prev;
@@ -1145,11 +1139,11 @@ function slow_run(own z: Z, one: bool): (Z, i32) {
   let good = z.good;
   let nice = z.nice;
   let chain = z.chain;
-  let filtered = z.strategy == FILTERED;
-  let why = RUN_ONE;
+  let filtered = z.strategy == Filtered;
+  let why = One;
   loop {
     if !one && lookahead < MIN_LOOKAHEAD {
-      why = RUN_FILL;
+      why = Fill;
       break;
     }
     let hash_head = 0;
@@ -1197,7 +1191,7 @@ function slow_run(own z: Z, one: bool): (Z, i32) {
       match_length = MIN_MATCH - 1;
       strstart += 1;
       if sym_next == SYM_END {
-        why = RUN_FLUSH;
+        why = FlushBlock;
         break;
       }
     } else if available {
@@ -1206,7 +1200,7 @@ function slow_run(own z: Z, one: bool): (Z, i32) {
       sym_next += 1;
       lf = lf.with(c, lf[c] + 1);
       if sym_next == SYM_END {
-        why = RUN_FLUSH_LITERAL;
+        why = FlushLiteral;
         break;
       }
       strstart += 1;
@@ -1243,7 +1237,7 @@ function slow_run(own z: Z, one: bool): (Z, i32) {
 // The loop of deflate_fast.
 // It keeps the branches of deflate_fast() of zlib in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function fast_run(own z: Z, one: bool): (Z, i32) {
+function fast_run(own z: Z, one: bool): (Z, RunEnd) {
   let win = z.window;
   let head = z.head;
   let prev = z.prev;
@@ -1263,10 +1257,10 @@ function fast_run(own z: Z, one: bool): (Z, i32) {
   let good = z.good;
   let nice = z.nice;
   let chain = z.chain;
-  let why = RUN_ONE;
+  let why = One;
   loop {
     if !one && lookahead < MIN_LOOKAHEAD {
-      why = RUN_FILL;
+      why = Fill;
       break;
     }
     let hash_head = 0;
@@ -1316,7 +1310,7 @@ function fast_run(own z: Z, one: bool): (Z, i32) {
       strstart += 1;
     }
     if sym_next == SYM_END {
-      why = RUN_FLUSH;
+      why = FlushBlock;
       break;
     }
     if one {
@@ -1353,12 +1347,12 @@ function tally_dist(own z: Z, dist: i32, lc: i32): Z {
 
 // It keeps the branches of deflate_rle() of zlib in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
-function deflate_rle(own z: Z, flush: i32): (Z, i32) {
+function deflate_rle(own z: Z, flush: Flush): (Z, BlockState) {
   loop {
     if z.lookahead <= MAX_MATCH {
       z = fill_window(z);
-      if z.lookahead <= MAX_MATCH && flush == NO_FLUSH {
-        return (z, NEED_MORE);
+      if z.lookahead <= MAX_MATCH && flush == NoFlush {
+        return (z, NeedMore);
       }
       if z.lookahead == 0 {
         break;
@@ -1390,20 +1384,20 @@ function deflate_rle(own z: Z, flush: i32): (Z, i32) {
     if z.sym_next == SYM_END {
       z = flush_block(z, false);
       if z.avail == 0 {
-        return (z, NEED_MORE);
+        return (z, NeedMore);
       }
     }
   }
   finish_lz(z, flush, 0)
 }
 
-function deflate_huff(own z: Z, flush: i32): (Z, i32) {
+function deflate_huff(own z: Z, flush: Flush): (Z, BlockState) {
   loop {
     if z.lookahead == 0 {
       z = fill_window(z);
       if z.lookahead == 0 {
-        if flush == NO_FLUSH {
-          return (z, NEED_MORE);
+        if flush == NoFlush {
+          return (z, NeedMore);
         }
         break;
       }
@@ -1414,7 +1408,7 @@ function deflate_huff(own z: Z, flush: i32): (Z, i32) {
     if z.sym_next == SYM_END {
       z = flush_block(z, false);
       if z.avail == 0 {
-        return (z, NEED_MORE);
+        return (z, NeedMore);
       }
     }
   }
