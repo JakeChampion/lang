@@ -45,10 +45,7 @@ function synth_struct_display(sd: ast.StructDecl): ast.FuncDecl {
 }
 
 function dv_debug_render(value: ast.Expr, t: string): ast.Expr {
-  if t == "string" {
-    return astbuild.e_binary("+", astbuild.e_binary("+", astbuild.e_string("\""), value), astbuild.e_string("\""));
-  }
-  if t != "char" && typeinfo.is_scalar_type_name(t) {
+  if t != "char" && t != "string" && typeinfo.is_scalar_type_name(t) {
     return dv_call0(value, "to_string");
   }
   return dv_call0(value, "to_debug");
