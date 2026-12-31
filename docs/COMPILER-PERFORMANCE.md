@@ -454,6 +454,7 @@ Later changes on the same program, each with the same output bytes:
 | The lender pass keeps the handle kinds of each type | 57,151,086,285 | 56,480,732,182 |
 | One ownership setup has the functions and their instances | 42,143,214,940 | 41,642,481,196 |
 | The callback facts find the last uses only when a store asks | 42,294,859,925 | 41,351,460,482 |
+| An array literal of plain values joins with less work | 41,252,240,923 | 40,904,151,771 |
 
 The first row of this table is higher than the last row of the table before it.
 Other changes to the standard library merged between the two measurements.
