@@ -49,7 +49,7 @@ function main(): i32 {
   let values: i32[] = [1, 2, 3];
   let doubled: i32[] = values.map((n: i32): i32 => n * 2);
   print(doubled[2]);
-  return 0;
+  0
 }
 ```
 
@@ -484,7 +484,7 @@ function main(): i32 {
     Ok(bytes) => { print(hex.encode(bytes)); },
     Err(problem) => { eprint(problem.message()); return 1; }
   }
-  return 0;
+  0
 }
 ```
 

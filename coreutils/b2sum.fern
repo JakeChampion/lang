@@ -1,5 +1,5 @@
 import "./lib/digest";
 
 pub function main(): i32 {
-  return digest.run(digest.algo_blake2b());
+  digest.run(digest.algo_blake2b())
 }

@@ -32,23 +32,23 @@ const MOST_ANSWER: i32 = 4194304;
 // A value in XDR, the encoding of ONC RPC. Each number has its high byte
 // first, and each item fills a multiple of 4 bytes.
 pub function put32(out: u8[], v: i64): u8[] {
-  return out.concat([(v >> 24 & 255i64) as u8, (v >> 16 & 255i64) as u8, (v >> 8 & 255i64) as u8, (v & 255i64) as u8]);
+  out.concat([(v >> 24 & 255i64) as u8, (v >> 16 & 255i64) as u8, (v >> 8 & 255i64) as u8, (v & 255i64) as u8])
 }
 
 pub function put64(out: u8[], v: i64): u8[] {
-  return put32(put32(out, v >> 32 & 0xffffffffi64), v & 0xffffffffi64);
+  put32(put32(out, v >> 32 & 0xffffffffi64), v & 0xffffffffi64)
 }
 
 pub function put_bytes(out: u8[], data: u8[]): u8[] {
   let pad = (4 - data.len() % 4) % 4;
-  return put32(out, data.len() as i64).concat(data).concat([0u8, 0u8, 0u8].take(pad));
+  put32(out, data.len() as i64).concat(data).concat([0u8, 0u8, 0u8].take(pad))
 }
 
 // A reader of XDR values. `bad` is true after a read past the end.
 pub struct Xdr { data: u8[], at: i32, bad: bool }
 
 pub function xdr(data: u8[]): Xdr {
-  return Xdr { data: data, at: 0, bad: false };
+  Xdr { data: data, at: 0, bad: false }
 }
 
 pub function get32(x: Xdr): (Xdr, i64) {
@@ -57,13 +57,13 @@ pub function get32(x: Xdr): (Xdr, i64) {
   }
   let d = x.data;
   let v = d[x.at] as i64 << 24 | d[x.at + 1] as i64 << 16 | d[x.at + 2] as i64 << 8 | d[x.at + 3] as i64;
-  return (Xdr { ...x, at: x.at + 4 }, v);
+  (Xdr { ...x, at: x.at + 4 }, v)
 }
 
 pub function get64(x: Xdr): (Xdr, i64) {
   let (a, high) = get32(x);
   let (b, low) = get32(a);
-  return (b, high << 32 | low);
+  (b, high << 32 | low)
 }
 
 pub function get_bytes(x: Xdr): (Xdr, u8[]) {
@@ -72,19 +72,19 @@ pub function get_bytes(x: Xdr): (Xdr, u8[]) {
   if a.bad || size < 0i64 || padded > (a.data.len() - a.at) as i64 {
     return (Xdr { ...a, bad: true }, []);
   }
-  return (Xdr { ...a, at: a.at + padded as i32 }, a.data.take(a.at + size as i32).drop(a.at));
+  (Xdr { ...a, at: a.at + padded as i32 }, a.data.take(a.at + size as i32).drop(a.at))
 }
 
 function skip(x: Xdr, count: i32): Xdr {
   if x.bad || x.at + count > x.data.len() {
     return Xdr { ...x, bad: true };
   }
-  return Xdr { ...x, at: x.at + count };
+  Xdr { ...x, at: x.at + count }
 }
 
 // The text of an NFS or MOUNT status that is not 0.
 pub function status_text(code: i64): string {
-  return match code {
+  match code {
     1i64 => "The server does not let this user do that.",
     2i64 => "The server has no such file or folder.",
     5i64 => "The server had an input or output error.",
@@ -100,7 +100,7 @@ pub function status_text(code: i64): string {
     70i64 => "The server no longer has this file.",
     10001i64 => "The server no longer has this file.",
     _ => "The server answered the error " + code.to_string() + ".",
-  };
+  }
 }
 
 // One RPC call: the header with AUTH_SYS credentials, and the arguments.
@@ -109,7 +109,7 @@ pub function call_bytes(xid: i64, program: i32, version: i32, procedure: i32, ui
   let head = put32(put32(put32(put32(put32(put32([], xid), 0i64), 2i64), program as i64), version as i64), procedure as i64);
   let body = put32(put32(put_bytes(put32(head, 1i64), cred), 0i64), 0i64).concat(args);
   // The record mark: the last fragment, and its length.
-  return put32([], 0x80000000i64 | body.len() as i64).concat(body);
+  put32([], 0x80000000i64 | body.len() as i64).concat(body)
 }
 
 // The results of an RPC reply `body` to the call `xid`, after its header.
@@ -132,7 +132,7 @@ pub function reply_results(body: u8[], xid: i64): Result[Xdr, string] {
   if accepted != 0i64 {
     return Err(if accepted == 1i64 || accepted == 2i64 { "The server does not have this service." } else { "The server did not accept the call." });
   }
-  return Ok(f);
+  Ok(f)
 }
 
 function send_all(sock: Socket, data: u8[]): bool {
@@ -144,7 +144,7 @@ function send_all(sock: Socket, data: u8[]): bool {
     }
     rest = array.drop(rest, sent);
   }
-  return true;
+  true
 }
 
 // Reads `count` bytes of the connection after the bytes `held`.
@@ -166,17 +166,17 @@ function exactly(sock: Socket, held: u8[], count: i32): Result[(u8[], u8[]), str
       }
     }
   }
-  return Ok((have.take(count), have.drop(count)));
+  Ok((have.take(count), have.drop(count)))
 }
 
 // One connection to a program of the server.
 struct Conn { sock: Socket, held: u8[], xid: i64, program: i32, version: i32, uid: i32, gid: i32 }
 
 function dialed(host: string, port: i32): Result[Socket, string] {
-  return match dns.dial(host, port, dns.dial_options()) {
+  match dns.dial(host, port, dns.dial_options()) {
     Ok(sock) => Ok(sock),
     Err(e) => Err("Could not reach " + host + ": " + e.message()),
-  };
+  }
 }
 
 // Runs `work` on a new connection to a program of the server, and closes
@@ -188,7 +188,7 @@ function session[T](s: Server, port: i32, program: i32, version: i32, work: (Con
   let sock = dialed(s.host, port)?;
   let out = work(Conn { sock: sock, held: [], xid: 1i64, program: program, version: version, uid: s.uid, gid: s.gid });
   let closed = tcp_close(sock);
-  return out;
+  out
 }
 
 // Sends one call on the connection, and gives the results of its reply.
@@ -213,26 +213,26 @@ function call(c: Conn, procedure: i32, args: u8[]): Result[(Conn, Xdr), string] 
       break;
     }
   }
-  return Ok((Conn { ...c, held: held, xid: xid }, reply_results(body, xid)?));
+  Ok((Conn { ...c, held: held, xid: xid }, reply_results(body, xid)?))
 }
 
 // The TCP port of the program `program` of the server, from its port
 // mapper.
 function port_of(s: Server, program: i32, version: i32): Result[i32, string] {
-  return session(s, if s.port > 0 { s.port } else { 111 }, PORT_MAPPER, 2, (c: Conn): Result[i32, string] => {
+  session(s, if s.port > 0 { s.port } else { 111 }, PORT_MAPPER, 2, (c: Conn): Result[i32, string] => {
     let (_, results) = call(c, 3, put32(put32(put32(put32([], program as i64), version as i64), 6i64), 0i64))?;
     let (after, port) = get32(results);
     if after.bad || port <= 0i64 || port > 65535i64 {
       return Err("The server does not offer NFS version 3 over TCP.");
     }
-    return Ok(port as i32);
-  });
+    Ok(port as i32)
+  })
 }
 
 // The file handle of the directory that the server exports.
 function mounted(s: Server): Result[u8[], string] {
   let export = if s.export.starts_with("/") { s.export } else { "/" + s.export };
-  return session(s, port_of(s, MOUNT, 3)?, MOUNT, 3, (c: Conn): Result[u8[], string] => {
+  session(s, port_of(s, MOUNT, 3)?, MOUNT, 3, (c: Conn): Result[u8[], string] => {
     let (_, results) = call(c, 1, put_bytes([], export.bytes()))?;
     let (a, status) = get32(results);
     if a.bad {
@@ -245,8 +245,8 @@ function mounted(s: Server): Result[u8[], string] {
     if b.bad || handle.len() == 0 || handle.len() > 64 {
       return Err("The server sent a short answer.");
     }
-    return Ok(handle);
-  });
+    Ok(handle)
+  })
 }
 
 // What the server tells about a file: its kind, its size and the time of
@@ -259,7 +259,7 @@ function attr(x: Xdr): (Xdr, Attr) {
   let (a, kind) = get32(x);
   let (b, size) = get64(skip(a, 16));
   let (c, modified) = get32(skip(b, 40));
-  return (skip(c, 12), Attr { kind: kind, size: size, modified: modified });
+  (skip(c, 12), Attr { kind: kind, size: size, modified: modified })
 }
 
 // An attribute that the server can leave out.
@@ -269,14 +269,14 @@ function maybe_attr(x: Xdr): (Xdr, Option[Attr]) {
     return (a, None);
   }
   let (b, found) = attr(a);
-  return (b, Some(found));
+  (b, Some(found))
 }
 
 // The attributes of a directory before and after a change.
 function skip_wcc(x: Xdr): Xdr {
   let (a, before) = get32(x);
   let (b, _) = maybe_attr(if before != 0i64 { skip(a, 24) } else { a });
-  return b;
+  b
 }
 
 // The status of the results, as an error when it is not 0.
@@ -288,11 +288,11 @@ function checked(x: Xdr): Result[Xdr, string] {
   if status != 0i64 {
     return Err(status_text(status));
   }
-  return Ok(a);
+  Ok(a)
 }
 
 function parts_of(path: string): string[] {
-  return path.split("/").filter((part: string): bool => part.len() > 0 && part != ".");
+  path.split("/").filter((part: string): bool => part.len() > 0 && part != ".")
 }
 
 // The handle of the file `name` of the directory `dir`, and its
@@ -304,14 +304,14 @@ function lookup(c: Conn, dir: u8[], name: string): Result[(Conn, u8[], Option[At
   if b.bad {
     return Err("The server sent a short answer.");
   }
-  return Ok((next, handle, found));
+  Ok((next, handle, found))
 }
 
 // Runs `work` on a connection to the NFS program, with the handle of
 // the directory that the server exports.
 function nfs[T](s: Server, work: (Conn, u8[]) => Result[T, string]): Result[T, string] {
   let root = mounted(s)?;
-  return session(s, port_of(s, NFS, 3)?, NFS, 3, (c: Conn): Result[T, string] => work(c, root));
+  session(s, port_of(s, NFS, 3)?, NFS, 3, (c: Conn): Result[T, string] => work(c, root))
 }
 
 // The handle of `parts` below the directory `from`.
@@ -323,7 +323,7 @@ function walk(c: Conn, from: u8[], parts: string[]): Result[(Conn, u8[]), string
     conn = next;
     handle = found;
   }
-  return Ok((conn, handle));
+  Ok((conn, handle))
 }
 
 // The handle of the directory of `path`, and the last part of `path`.
@@ -333,7 +333,7 @@ function above(c: Conn, root: u8[], path: string): Result[(Conn, u8[], string), 
     return Err("The folder of the server has no name.");
   }
   let (conn, handle) = walk(c, root, parts.take(parts.len() - 1))?;
-  return Ok((conn, handle, parts[parts.len() - 1]));
+  Ok((conn, handle, parts[parts.len() - 1]))
 }
 
 function listed(c: Conn, dir: u8[]): Result[smb.Entry[], string] {
@@ -380,21 +380,21 @@ function listed(c: Conn, dir: u8[]): Result[smb.Entry[], string] {
       break;
     }
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The files and the directories of the directory `path`.
 pub function list(s: Server, path: string): Result[smb.Entry[], string] {
-  return nfs(s, (c: Conn, root: u8[]): Result[smb.Entry[], string] => {
+  nfs(s, (c: Conn, root: u8[]): Result[smb.Entry[], string] => {
     let (conn, handle) = walk(c, root, parts_of(path))?;
-    return listed(conn, handle);
-  });
+    listed(conn, handle)
+  })
 }
 
 // At most `limit` bytes of the file `path` from the byte `offset`, and
 // the size of the file.
 pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.Part, string] {
-  return nfs(s, (c: Conn, root: u8[]): Result[smb.Part, string] => {
+  nfs(s, (c: Conn, root: u8[]): Result[smb.Part, string] => {
     let (conn, handle) = walk(c, root, parts_of(path))?;
     let data: u8[] = [];
     let size = 0i64;
@@ -414,8 +414,8 @@ pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.
         break;
       }
     }
-    return Ok(smb.Part { data: data, size: size });
-  });
+    Ok(smb.Part { data: data, size: size })
+  })
 }
 
 // The arguments that set the mode of a new file or directory. `empty`
@@ -423,13 +423,13 @@ pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.
 function new_attr(mode: i64, empty: bool): u8[] {
   let head = put32(put32(put32(put32([], 1i64), mode), 0i64), 0i64);
   let size = if empty { put64(put32(head, 1i64), 0i64) } else { put32(head, 0i64) };
-  return put32(put32(size, 0i64), 0i64);
+  put32(put32(size, 0i64), 0i64)
 }
 
 // Writes `data` to the file `path` from the byte `offset`. An offset of 0
 // makes the file, or makes it empty.
 pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(), string] {
-  return nfs(s, (c: Conn, root: u8[]): Result[(), string] => {
+  nfs(s, (c: Conn, root: u8[]): Result[(), string] => {
     let (conn, dir, name) = above(c, root, path)?;
     let handle: u8[] = [];
     if offset == 0i64 {
@@ -460,17 +460,17 @@ pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[(),
       }
       done += wrote as i32;
     }
-    return Ok(());
-  });
+    Ok(())
+  })
 }
 
 pub function make_dir(s: Server, path: string): Result[(), string] {
-  return nfs(s, (c: Conn, root: u8[]): Result[(), string] => {
+  nfs(s, (c: Conn, root: u8[]): Result[(), string] => {
     let (conn, dir, name) = above(c, root, path)?;
     let (_, results) = call(conn, 9, put_bytes(put_bytes([], dir), name.bytes()).concat(new_attr(493i64, false)))?;
     let done = checked(results)?;
-    return Ok(());
-  });
+    Ok(())
+  })
 }
 
 // Removes each item of the directory `handle`, and each item below it.
@@ -485,12 +485,12 @@ function emptied(c: Conn, handle: u8[]): Result[Conn, string] {
     conn = next;
     let done = checked(results)?;
   }
-  return Ok(conn);
+  Ok(conn)
 }
 
 // Removes the file, or the directory and all that it holds.
 pub function remove(s: Server, path: string, dir: bool): Result[(), string] {
-  return nfs(s, (c: Conn, root: u8[]): Result[(), string] => {
+  nfs(s, (c: Conn, root: u8[]): Result[(), string] => {
     let (conn, up, name) = above(c, root, path)?;
     if dir {
       let (next, handle, _) = lookup(conn, up, name)?;
@@ -498,17 +498,17 @@ pub function remove(s: Server, path: string, dir: bool): Result[(), string] {
     }
     let (_, results) = call(conn, if dir { 13 } else { 12 }, put_bytes(put_bytes([], up), name.bytes()))?;
     let done = checked(results)?;
-    return Ok(());
-  });
+    Ok(())
+  })
 }
 
 pub function rename(s: Server, from: string, to: string): Result[(), string] {
-  return nfs(s, (c: Conn, root: u8[]): Result[(), string] => {
+  nfs(s, (c: Conn, root: u8[]): Result[(), string] => {
     let (first, from_dir, from_name) = above(c, root, from)?;
     let (conn, to_dir, to_name) = above(first, root, to)?;
     let args = put_bytes(put_bytes(put_bytes(put_bytes([], from_dir), from_name.bytes()), to_dir), to_name.bytes());
     let (_, results) = call(conn, 14, args)?;
     let done = checked(results)?;
-    return Ok(());
-  });
+    Ok(())
+  })
 }

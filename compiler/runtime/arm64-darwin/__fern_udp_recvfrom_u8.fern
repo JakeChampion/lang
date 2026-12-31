@@ -33,5 +33,5 @@ function __fern_udp_recvfrom_u8(fd: i32, buf: i32[], from: i32[]): i32 {
     __raw_store8(f, 8 + 17, __raw_load8(sa, 2));
     __raw_store8(f, 8 + 18, __raw_load8(sa, 3));
   }
-  return n;
+  n
 }

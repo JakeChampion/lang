@@ -26,7 +26,7 @@ pub function known(tag: string): Option[string] {
       return Some(t);
     }
   }
-  return None;
+  None
 }
 
 // The patterns of a tag that `known` gives. The function compiles them
@@ -35,7 +35,7 @@ pub function patterns(tag: string): hyphen.Patterns {
   if BRITISH.contains(tag) {
     return en_gb.patterns();
   }
-  return match tag {
+  match tag {
     "da" => da.patterns(),
     "de" => de.patterns(),
     "en" => en_us.patterns(),
@@ -47,5 +47,5 @@ pub function patterns(tag: string): hyphen.Patterns {
     "pt" => pt.patterns(),
     "uk" => uk.patterns(),
     _ => hyphen.none(),
-  };
+  }
 }

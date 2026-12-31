@@ -86,7 +86,7 @@ pub function state(instance: string): State {
       }
     }
   }
-  return State { instance: instance, server: server, directory: folder, hosts: hosts, error: error, worlds: worlds };
+  State { instance: instance, server: server, directory: folder, hosts: hosts, error: error, worlds: worlds }
 }
 
 function host(state: State, name: string): Result[WorldHost, http.HttpError] {
@@ -101,7 +101,7 @@ function host(state: State, name: string): Result[WorldHost, http.HttpError] {
       return Ok(entry);
     }
   }
-  return Err(http.fail(404, "This world does not exist."));
+  Err(http.fail(404, "This world does not exist."))
 }
 
 pub function destination(state: State, request: HttpRequest): Result[Option[string], http.HttpError] {
@@ -109,7 +109,7 @@ pub function destination(state: State, request: HttpRequest): Result[Option[stri
   if entry.server != state.server {
     return Ok(Some(f"{entry.origin}/blockyard/?world={entry.name}"));
   }
-  return Ok(None);
+  Ok(None)
 }
 
 pub function world(state: State, name: string): Result[model.World, http.HttpError] {
@@ -125,7 +125,7 @@ pub function world(state: State, name: string): Result[model.World, http.HttpErr
       return Ok(value);
     }
   }
-  return Err(http.fail(503, "This world is unavailable."));
+  Err(http.fail(503, "This world is unavailable."))
 }
 
 function load_world(folder: string, name: string): model.World {
@@ -148,7 +148,7 @@ pub function participants(state: State): i32 {
   for value in state.worlds {
     count += value.count.get();
   }
-  return count;
+  count
 }
 
 pub function edited_blocks(state: State): i32 {
@@ -156,7 +156,7 @@ pub function edited_blocks(state: State): i32 {
   for value in state.worlds {
     count += value.blocks.get().len();
   }
-  return count;
+  count
 }
 
 pub function inputs(state: State): i64 {
@@ -164,14 +164,14 @@ pub function inputs(state: State): i64 {
   for value in state.worlds {
     count += value.inputs.get();
   }
-  return count;
+  count
 }
 
 @derive(json.Json)
 struct Directory { worlds: WorldHost[], server: string, persistent: bool }
 
 pub function directory(state: State): HttpResponse {
-  return http.json_of(Directory { worlds: state.hosts, server: state.server, persistent: state.directory != "" }).with_header("Cache-Control", "no-store");
+  http.json_of(Directory { worlds: state.hosts, server: state.server, persistent: state.directory != "" }).with_header("Cache-Control", "no-store")
 }
 ```
 
@@ -195,7 +195,7 @@ struct Chunk { x: i32, z: i32, revision: i64, blocks: Block[] }
 pub function status(state: State, request: HttpRequest): Result[HttpResponse, http.HttpError] {
   let value = world(state, common.query(request, "world", "commons"))?;
   model.advance(value, clock.monotonic_nanos());
-  return Ok(http.json_of(Status { world: value.name, players: value.count.get(), capacity: model.CAPACITY, revision: value.revision.get(), edited_blocks: value.blocks.get().len(), persistent: state.directory != "", instance: state.instance }).with_header("Cache-Control", "no-store"));
+  Ok(http.json_of(Status { world: value.name, players: value.count.get(), capacity: model.CAPACITY, revision: value.revision.get(), edited_blocks: value.blocks.get().len(), persistent: state.directory != "", instance: state.instance }).with_header("Cache-Control", "no-store"))
 }
 
 pub function chunk(state: State, request: HttpRequest): Result[HttpResponse, http.HttpError] {
@@ -209,7 +209,7 @@ pub function chunk(state: State, request: HttpRequest): Result[HttpResponse, htt
     return Ok(http.text(304, "").with_header("ETag", etag));
   }
   let blocks = value.chunks.get().get(at).unwrap_or([] as (i32, i32)[]) |> array.map((entry: (i32, i32)): Block => Block { at: entry.0, material: entry.1 });
-  return Ok(http.json_of(Chunk { x: x, z: z, revision: revision, blocks: blocks }).with_header("ETag", etag).with_header("Cache-Control", "no-cache"));
+  Ok(http.json_of(Chunk { x: x, z: z, revision: revision, blocks: blocks }).with_header("ETag", etag).with_header("Cache-Control", "no-cache"))
 }
 ```
 

@@ -14,16 +14,16 @@ struct Gen { x: u32 }
 
 function rnd(own g: Gen): (Gen, i32) {
   let x = g.x * 1664525u32 + 1013904223u32;
-  return (Gen { x: x }, (x >> 8u32) as i32);
+  (Gen { x: x }, (x >> 8u32) as i32)
 }
 
 function frand(own g: Gen, lo: f32, hi: f32): (Gen, f32) {
   let (g1, r) = rnd(g);
-  return (g1, lo + (hi - lo) * ((r % 65536) as f32) / 65536.0f32);
+  (g1, lo + (hi - lo) * ((r % 65536) as f32) / 65536.0f32)
 }
 
 function bits(v: f32): string {
-  return (f32_bits(v) as u32).to_string();
+  (f32_bits(v) as u32).to_string()
 }
 
 struct Frame { g: Gen, x: f32[] }
@@ -43,7 +43,7 @@ function frame(own g: Gen, period: i32, len: i32): Frame {
     g = g3;
     x = x.append(pat[i % period] + noise * v);
   }
-  return Frame { g: g, x: x };
+  Frame { g: g, x: x }
 }
 
 function start_period(own g: Gen, period: i32): (Gen, i32) {
@@ -61,7 +61,7 @@ function start_period(own g: Gen, period: i32): (Gen, i32) {
   if t0 < 15 {
     t0 = 15;
   }
-  return (g3, t0);
+  (g3, t0)
 }
 
 // The period of the last frame: random, or within five samples of the
@@ -79,7 +79,7 @@ function last_period(own g: Gen, t0: i32): (Gen, i32) {
   if prev < 15 {
     return (g4, 15);
   }
-  return (g4, prev);
+  (g4, prev)
 }
 
 function trace(seed: u32, cases: i32): u32 {
@@ -103,15 +103,15 @@ function trace(seed: u32, cases: i32): u32 {
     let line = n.to_string() + " " + period.to_string() + " " + t0.to_string() + " " + prev.to_string() + " " + bits(pg) + " " + d.period.to_string() + " " + bits(d.gain);
     crc = crc.update((line + "\n").as_bytes());
   }
-  return crc.finish();
+  crc.finish()
 }
 
 function test_short_trace(): test.TestOutcome {
-  return test.assert_eq(trace(5u32, 12), 1843637541u32);
+  test.assert_eq(trace(5u32, 12), 1843637541u32)
 }
 
 function test_long_trace(): test.TestOutcome {
-  return test.assert_eq(trace(3u32, 3000), 1693409094u32);
+  test.assert_eq(trace(3u32, 3000), 1693409094u32)
 }
 
 // A pure tone of period 200 that the search found at 400 comes back at 200.
@@ -125,7 +125,7 @@ function test_a_doubled_period_is_removed(): test.TestOutcome {
   if d.period < 199 || d.period > 201 || !d.gain.is_finite() || d.gain < 0.9f32 {
     return test.fail("the period is " + d.period.to_string() + " with the gain " + d.gain.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -133,5 +133,5 @@ function main(): i32 {
   r = r.it("a short trace is the libopus trace", test_short_trace);
   r = r.it("a long trace is the libopus trace", test_long_trace);
   r = r.it("a doubled period is removed", test_a_doubled_period_is_removed);
-  return r.finish();
+  r.finish()
 }

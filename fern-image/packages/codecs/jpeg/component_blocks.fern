@@ -17,7 +17,7 @@ pub function validate(bytes: [u8], layout: PlaneLayout): Result[(), BlockError] 
   if extent > bytes.len() as i64 {
     return Err(BlockError.Storage);
   }
-  return Ok(());
+  Ok(())
 }
 
 function admit(bytes: [u8], layout: PlaneLayout, block_x: i32, block_y: i32): Result[(), BlockError] {
@@ -25,7 +25,7 @@ function admit(bytes: [u8], layout: PlaneLayout, block_x: i32, block_y: i32): Re
   if block_x < 0 || block_y < 0 || block_x > (layout.width - 1) / 8 || block_y > (layout.height - 1) / 8 {
     return Err(BlockError.Bounds);
   }
-  return Ok(());
+  Ok(())
 }
 
 function sample(bytes: [u8], layout: PlaneLayout, x: i32, y: i32, edge: Edge): u8 {
@@ -43,7 +43,7 @@ function sample(bytes: [u8], layout: PlaneLayout, x: i32, y: i32, edge: Edge): u
     }
   }
   let at = sy as i64 * (layout.stride as i64) + sx as i64;
-  return bytes[at as i32];
+  bytes[at as i32]
 }
 
 pub function block(bytes: [u8], layout: PlaneLayout, block_x: i32, block_y: i32, edge: Edge, cancelled: () => bool): Result[u8[], BlockError] {
@@ -71,7 +71,7 @@ pub function block(bytes: [u8], layout: PlaneLayout, block_x: i32, block_y: i32,
   if cancelled() {
     return Err(BlockError.Cancelled);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 function admit_padding(bytes: [u8], layout: PlaneLayout, extent: BlockExtent, block_x: i32, block_y: i32): Result[(), BlockError] {
@@ -82,7 +82,7 @@ function admit_padding(bytes: [u8], layout: PlaneLayout, extent: BlockExtent, bl
   if block_x < 0 || block_y < 0 || block_x >= extent.columns || block_y >= extent.rows {
     return Err(BlockError.Bounds);
   }
-  return Ok(());
+  Ok(())
 }
 
 function dummy_block(bytes: [u8], layout: PlaneLayout, block_x: i32, block_y: i32, edge: Edge, cancelled: () => bool): Result[u8[], BlockError] {
@@ -105,7 +105,7 @@ function dummy_block(bytes: [u8], layout: PlaneLayout, block_x: i32, block_y: i3
   if cancelled() {
     return Err(BlockError.Cancelled);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 // An explicit extent admits the complete dummy blocks of an interleaved MCU.
@@ -114,5 +114,5 @@ pub function block_padded(bytes: [u8], layout: PlaneLayout, extent: BlockExtent,
   if block_x <= (layout.width - 1) / 8 && block_y <= (layout.height - 1) / 8 {
     return block(bytes, layout, block_x, block_y, edge, cancelled);
   }
-  return dummy_block(bytes, layout, block_x, block_y, edge, cancelled);
+  dummy_block(bytes, layout, block_x, block_y, edge, cancelled)
 }

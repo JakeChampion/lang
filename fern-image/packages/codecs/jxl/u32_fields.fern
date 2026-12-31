@@ -19,14 +19,14 @@ function admit(distributions: [Distribution]): Result[(), IntegerError] {
       return Err(IntegerError.Distribution);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function raw(input: [u8], position: i64, width: i32, extent: i64): Result[bits.Read, IntegerError] {
-  return match bits.read(input, position, width, extent) {
+  match bits.read(input, position, width, extent) {
     Ok(value) => Ok(value),
     Err(error) => Err(IntegerError.Input(error)),
-  };
+  }
 }
 
 pub function read(input: [u8], position: i64, extent: i64, distributions: [Distribution]): Result[bits.Read, IntegerError] {
@@ -35,14 +35,14 @@ pub function read(input: [u8], position: i64, extent: i64, distributions: [Distr
   let distribution = distributions[selector.value as i32];
   let payload = raw(input, selector.next, distribution.width, extent)?;
   let value = payload.value + distribution.offset as u64 & 4294967295u64;
-  return Ok(bits.Read { value: value, next: payload.next });
+  Ok(bits.Read { value: value, next: payload.next })
 }
 
 function contains(distribution: Distribution, value: u32): bool {
   if distribution.width == 0 {
     return value == distribution.offset;
   }
-  return value >= distribution.offset && value as u64 - distribution.offset as u64 < 1u64 << distribution.width as u64;
+  value >= distribution.offset && value as u64 - distribution.offset as u64 < 1u64 << distribution.width as u64
 }
 
 pub function fields(value: u32, distributions: [Distribution]): Result[bits.Field[], IntegerError] {
@@ -60,5 +60,5 @@ pub function fields(value: u32, distributions: [Distribution]): Result[bits.Fiel
     return Err(IntegerError.Value);
   }
   let payload = value as u64 - distributions[selector].offset as u64;
-  return Ok([bits.Field { value: selector as u64, width: 2 }, bits.Field { value: payload, width: width }]);
+  Ok([bits.Field { value: selector as u64, width: 2 }, bits.Field { value: payload, width: width }])
 }

@@ -27,7 +27,7 @@ function app_main_entry(): usize;
 
 function app_main(ctx: usize): usize {
   let last: App = android.run(ctx, App { ctx: ctx, done: false }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
-  return 0 as usize;
+  0 as usize
 }
 
 // The number of glyphs of `s` that come from a fallback font and have
@@ -40,7 +40,7 @@ function drawn(fs: text.Fonts, s: string): string {
       n += 1;
     }
   }
-  return n.to_string() + "/" + placed.len().to_string();
+  n.to_string() + "/" + placed.len().to_string()
 }
 
 // The lowest row of the ink of `mark`, and the highest row of the ink of
@@ -66,7 +66,7 @@ function ink_rows(mark: text.Placed, base: text.Placed): (i32, i32) {
       }
     }
   }
-  return (bottom, top);
+  (bottom, top)
 }
 
 // Whether the ink of the first glyph of `s` is above the ink of its last
@@ -85,7 +85,7 @@ function mark_on_base(fs: text.Fonts, s: string): string {
     parts = parts.append("g" + (p.key & 4294967295i64).to_string() + " font " + (p.key >> 32 >> 2 >> 12).to_string() + " x" + p.x.to_string() + " y" + p.y.to_string() + " " + p.bm.width.to_string() + "x" + p.bm.height.to_string());
   }
   log.warn("i18ntest: placed " + parts.join(", "));
-  return (bottom < top).to_string() + " " + (middle.abs() < base.bm.width / 4).to_string();
+  (bottom < top).to_string() + " " + (middle.abs() < base.bm.width / 4).to_string()
 }
 
 // The tags of the tables of the font file at `path`, or of the first font
@@ -108,7 +108,7 @@ function table_tags(path: string): string {
       tags = tags.append(tag);
     }
   }
-  return tags.join(",");
+  tags.join(",")
 }
 
 // Whether the emoji `s` draws in color, with yellow in the middle of its
@@ -120,7 +120,7 @@ function yellow(fs: text.Fonts, s: string): string {
   }
   let p = placed[0];
   let k = 4 * (p.bm.height * 3 / 10 * p.bm.width + p.bm.width / 2);
-  return (p.rgba[k] as i32 > 200 && p.rgba[k + 1] as i32 > 140 && p.rgba[k + 2] as i32 < 120).to_string();
+  (p.rgba[k] as i32 > 200 && p.rgba[k + 1] as i32 > 140 && p.rgba[k + 2] as i32 < 120).to_string()
 }
 
 function step(s: App, e: android.Event): App {
@@ -157,5 +157,5 @@ function step(s: App, e: android.Event): App {
     android.finish(s.ctx);
     return App { ...s, done: true };
   }
-  return s;
+  s
 }

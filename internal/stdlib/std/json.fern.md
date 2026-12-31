@@ -181,7 +181,7 @@ const JSON_LINEAR_MAX: i32 = 8;
 ```fern
 <<3 pub function object(): JsonObject>>=
 pub function object(): JsonObject {
-  return JsonObject { names: [], items: [], index: [] };
+  JsonObject { names: [], items: [], index: [] }
 }
 
 // A repeated key retains its first position and last value.
@@ -192,7 +192,7 @@ pub function from(pairs: (string, JsonValue)[]): JsonObject {
     keys = keys.append(pair.0);
     values = values.append(pair.1);
   }
-  return object_of(keys, values);
+  object_of(keys, values)
 }
 
 pub function object_of(keys: string[], values: JsonValue[]): JsonObject {
@@ -218,7 +218,7 @@ pub function object_of(keys: string[], values: JsonValue[]): JsonObject {
     index = index.with(slot, i + 1);
     i += 1;
   }
-  return JsonObject { names: keys, items: values, index: index };
+  JsonObject { names: keys, items: values, index: index }
 }
 ```
 
@@ -240,7 +240,7 @@ function __json_dedupe(keys: string[], values: JsonValue[], first: i32, index: i
     o = o.insert(keys[i], values[i]);
     i += 1;
   }
-  return o;
+  o
 }
 
 function __json_linear_find(keys: string[], n: i32, key: string): i32 {
@@ -251,7 +251,7 @@ function __json_linear_find(keys: string[], n: i32, key: string): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function __json_index_new(n: i32): i32[] {
@@ -259,7 +259,7 @@ function __json_index_new(n: i32): i32[] {
   while cap < 2 * n {
     cap *= 2;
   }
-  return __alloc_i32(cap);
+  __alloc_i32(cap)
 }
 
 function __json_index_slot(index: i32[], keys: string[], key: string, seed: i32): i32 {
@@ -282,7 +282,7 @@ function __json_index_of(keys: string[], n: i32): i32[] {
     index = index.with(__json_index_slot(index, keys, keys[i], seed), i + 1);
     i += 1;
   }
-  return index;
+  index
 }
 ```
 
@@ -295,7 +295,7 @@ pub function (o: JsonObject) index_of(key: string): Option[i32] {
   if at < 0 {
     return None;
   }
-  return Some(at);
+  Some(at)
 }
 ```
 
@@ -307,7 +307,7 @@ function __json_member_at(o: JsonObject, key: string): i32 {
   if o.index.len() == 0 {
     return __json_linear_find(o.names, o.names.len(), key);
   }
-  return o.index[__json_index_slot(o.index, o.names, key, __map_hash_seed())] - 1;
+  o.index[__json_index_slot(o.index, o.names, key, __map_hash_seed())] - 1
 }
 ```
 
@@ -316,15 +316,15 @@ function __json_member_at(o: JsonObject, key: string): i32 {
 ```fern
 <<7 pub function (o: JsonObject) len(): i32>>=
 pub function (o: JsonObject) len(): i32 {
-  return o.names.len();
+  o.names.len()
 }
 
 pub function (o: JsonObject) is_empty(): bool {
-  return o.names.len() == 0;
+  o.names.len() == 0
 }
 
 pub function (o: JsonObject) contains(key: string): bool {
-  return __json_member_at(o, key) >= 0;
+  __json_member_at(o, key) >= 0
 }
 
 pub function (o: JsonObject) get(key: string): Option[JsonValue] {
@@ -332,7 +332,7 @@ pub function (o: JsonObject) get(key: string): Option[JsonValue] {
   if at < 0 {
     return None;
   }
-  return Some(o.items[at]);
+  Some(o.items[at])
 }
 
 pub function (o: JsonObject) get_or(key: string, fallback: JsonValue): JsonValue {
@@ -340,7 +340,7 @@ pub function (o: JsonObject) get_or(key: string, fallback: JsonValue): JsonValue
   if at < 0 {
     return fallback;
   }
-  return o.items[at];
+  o.items[at]
 }
 
 pub function (o: JsonObject) insert(key: string, value: JsonValue): JsonObject {
@@ -359,7 +359,7 @@ pub function (o: JsonObject) insert(key: string, value: JsonValue): JsonObject {
       index = index.with(__json_index_slot(index, keys, key, __map_hash_seed()), n + 1);
     }
   }
-  return JsonObject { names: keys, items: values, index: index };
+  JsonObject { names: keys, items: values, index: index }
 }
 
 pub function (o: JsonObject) remove(key: string): JsonObject {
@@ -377,12 +377,12 @@ pub function (o: JsonObject) remove(key: string): JsonObject {
     }
     i += 1;
   }
-  return object_of(keys, values);
+  object_of(keys, values)
 }
 
 pub function (o: JsonObject) update(key: string, init: JsonValue, f: (JsonValue) => JsonValue): JsonObject {
   let v = f(o.get_or(key, init));
-  return o.insert(key, v);
+  o.insert(key, v)
 }
 
 pub function (o: JsonObject) merge(other: JsonObject): JsonObject {
@@ -392,15 +392,15 @@ pub function (o: JsonObject) merge(other: JsonObject): JsonObject {
     out = out.insert(other.names[i], other.items[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (o: JsonObject) keys(): string[] {
-  return o.names;
+  o.names
 }
 
 pub function (o: JsonObject) values(): JsonValue[] {
-  return o.items;
+  o.items
 }
 
 pub function (o: JsonObject) entries(): (string, JsonValue)[] {
@@ -410,7 +410,7 @@ pub function (o: JsonObject) entries(): (string, JsonValue)[] {
     out = out.append((o.names[i], o.items[i]));
     i += 1;
   }
-  return out;
+  out
 }
 
 pub function (o: JsonObject) filter(pred: (string, JsonValue) => bool): JsonObject {
@@ -424,7 +424,7 @@ pub function (o: JsonObject) filter(pred: (string, JsonValue) => bool): JsonObje
     }
     i += 1;
   }
-  return object_of(keys, values);
+  object_of(keys, values)
 }
 
 pub function (o: JsonObject) fold[A](init: A, f: (A, string, JsonValue) => A): A {
@@ -434,7 +434,7 @@ pub function (o: JsonObject) fold[A](init: A, f: (A, string, JsonValue) => A): A
     acc = f(acc, o.names[i], o.items[i]);
     i += 1;
   }
-  return acc;
+  acc
 }
 
 pub function (o: JsonObject) map_values(f: (JsonValue) => JsonValue): JsonObject {
@@ -444,7 +444,7 @@ pub function (o: JsonObject) map_values(f: (JsonValue) => JsonValue): JsonObject
     values = values.append(f(o.items[i]));
     i += 1;
   }
-  return JsonObject { ...o, items: values };
+  JsonObject { ...o, items: values }
 }
 ```
 
@@ -469,7 +469,7 @@ function __json_hex_lower(d: i32): i32 {
   if d < 10 {
     return d + 48;
   }
-  return d + 87;
+  d + 87
 }
 ```
 
@@ -532,7 +532,7 @@ function __json_escape_width(b: i32): i32 {
   if b == 34 || b == 92 || b == 10 || b == 13 || b == 9 {
     return 2;
   }
-  return 6;
+  6
 }
 
 function __json_put_escape(buf: u8[], pos: i32, b: i32): u8[] {
@@ -553,7 +553,7 @@ function __json_put_escape(buf: u8[], pos: i32, b: i32): u8[] {
   out = out.with(pos + 2, 48 as u8);
   out = out.with(pos + 3, 48 as u8);
   out = out.with(pos + 4, __json_hex_lower(b >> 4 & 15) as u8);
-  return out.with(pos + 5, __json_hex_lower(b & 15) as u8);
+  out.with(pos + 5, __json_hex_lower(b & 15) as u8)
 }
 ```
 
@@ -659,7 +659,7 @@ function __json_append_str(buf: u8[], s: string): u8[] {
     out = out.append(s[i] as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function __json_pretty(v: JsonValue, indent: i32, depth: i32): string {
@@ -743,7 +743,7 @@ function __json_pretty(v: JsonValue, indent: i32, depth: i32): string {
 ```fern
 <<15 pub function encode_pretty(v: JsonValue, indent: i32): string>>=
 pub function encode_pretty(v: JsonValue, indent: i32): string {
-  return __json_pretty(v, indent, 0);
+  __json_pretty(v, indent, 0)
 }
 ```
 
@@ -779,7 +779,7 @@ const JSON_NOT_WS: u8[] = [
 // Bound the shift before testing the corresponding bit.
 @inline
 function __json_is_ws(b: i32): bool {
-  return b <= 32 && (0x100002600u64 >> b as u64 & 1u64) != 0u64;
+  b <= 32 && (0x100002600u64 >> b as u64 & 1u64) != 0u64
 }
 
 @inline
@@ -790,7 +790,7 @@ function __json_ws(s: string, i: i32): i32 {
       return __json_ws_run(s, i + 1);
     }
   }
-  return i;
+  i
 }
 
 // The end of a run of whitespace that starts before `i`.
@@ -802,14 +802,14 @@ function __json_ws_run(s: string, i: i32): i32 {
       return i;
     }
   }
-  return __scan_set(s, i, JSON_NOT_WS);
+  __scan_set(s, i, JSON_NOT_WS)
 }
 
 function __json_byte(s: string, i: i32): i32 {
   if i >= s.len() {
     return 0;
   }
-  return s[i] as i32;
+  s[i] as i32
 }
 
 function __json_fail(at: Cell[i32], pos: i32): () {
@@ -839,7 +839,7 @@ const JSON_HEX_DIGITS: u8[] = [
 ];
 
 function __json_hex_value(c: u8): i32 {
-  return JSON_HEX_DIGITS[c as i32] as i32 - 1;
+  JSON_HEX_DIGITS[c as i32] as i32 - 1
 }
 
 function __json_number_end(s: string, start: i32, first: i32): (i32, bool) {
@@ -874,7 +874,7 @@ function __json_number_end(s: string, start: i32, first: i32): (i32, bool) {
     }
     whole = false;
   }
-  return (i, whole);
+  (i, whole)
 }
 
 function __json_p_number(s: string, start: i32, first: i32, at: Cell[i32]): JsonValue {
@@ -884,7 +884,7 @@ function __json_p_number(s: string, start: i32, first: i32, at: Cell[i32]): Json
     return JNull;
   }
   at.set(end);
-  return JNumber(slice_unchecked(s, start, end).to_owned());
+  JNumber(slice_unchecked(s, start, end).to_owned())
 }
 ```
 
@@ -931,7 +931,7 @@ function __json_append_cp(own out: u8[], cp: i32): u8[] {
     }
     out = out.append((cp >> 6 & 63 | 128) as u8);
   }
-  return out.append((cp & 63 | 128) as u8);
+  out.append((cp & 63 | 128) as u8)
 }
 
 function __json_p_uhex(s: string, i: i32, at: Cell[i32]): i32 {
@@ -950,7 +950,7 @@ function __json_p_uhex(s: string, i: i32, at: Cell[i32]): i32 {
     u = u << 4 | hv;
     k += 1;
   }
-  return u;
+  u
 }
 ```
 
@@ -1092,7 +1092,7 @@ function __json_append_run(out: u8[], s: string, from: i32, stop: i32): u8[] {
     acc = acc.append(s[i] as u8);
     i += 1;
   }
-  return acc;
+  acc
 }
 
 function __json_p_array(s: string, start: i32, at: Cell[i32], depth: i32): JsonValue {
@@ -1208,7 +1208,7 @@ function __json_p_value(s: string, start: i32, at: Cell[i32], depth: i32): JsonV
     return JBool(false);
   }
   __json_fail(at, i);
-  return JNull;
+  JNull
 }
 ```
 
@@ -1227,7 +1227,7 @@ function __json_word(s: string, i: i32, word: string): bool {
     }
     k += 1;
   }
-  return true;
+  true
 }
 
 function __json_line_col(s: string, off: i32): (i32, i32) {
@@ -1237,7 +1237,7 @@ function __json_line_col(s: string, off: i32): (i32, i32) {
     return (1, stop + 1);
   }
   let newline = __rmemchr(s, 10, stop - 1);
-  return (lines + 1, stop - newline);
+  (lines + 1, stop - newline)
 }
 ```
 
@@ -1259,7 +1259,7 @@ pub struct JsonError {
 ```fern
 <<25 pub function (e: JsonError) message(): string>>=
 pub function (e: JsonError) message(): string {
-  return e.to_string();
+  e.to_string()
 }
 ```
 
@@ -1280,7 +1280,7 @@ pub function (e: JsonError) to_string(): string {
   if e.offset < 0 {
     return e.message;
   }
-  return e.line.to_string() + ":" + e.col.to_string() + ": " + e.message;
+  e.line.to_string() + ":" + e.col.to_string() + ": " + e.message
 }
 ```
 
@@ -1301,7 +1301,7 @@ function __json_message(s: string, off: i32): string {
       return "unexpected byte '" + string_from_bytes_unchecked([s[off]]) + "'";
     }
   }
-  return "unexpected byte '\\x" + b.to_hex().pad_start(2, '0') + "'";
+  "unexpected byte '\\x" + b.to_hex().pad_start(2, '0') + "'"
 }
 ```
 
@@ -1332,16 +1332,16 @@ const JSON_T_OBJECT: i32 = 7;
 ```fern
 <<31 function __json_t_word(kind: i32, flags: i32, a: i32): u64>>=
 function __json_t_word(kind: i32, flags: i32, a: i32): u64 {
-  return kind as u64 << 56 as u64 | flags as u64 << 32 as u64 | (a as u32) as u64;
+  kind as u64 << 56 as u64 | flags as u64 << 32 as u64 | (a as u32) as u64
 }
 
 function __json_t_node(own tape: u64[], kind: i32, flags: i32, a: i32, b: i32): u64[] {
-  return tape.append(__json_t_word(kind, flags, a)).append((b as u32) as u64);
+  tape.append(__json_t_word(kind, flags, a)).append((b as u32) as u64)
 }
 
 function __json_t_close(own tape: u64[], node: i32, kind: i32, count: i32): u64[] {
   let next = tape.len() / 2;
-  return tape.with(2 * node, __json_t_word(kind, 0, next)).with(2 * node + 1, (count as u32) as u64);
+  tape.with(2 * node, __json_t_word(kind, 0, next)).with(2 * node + 1, (count as u32) as u64)
 }
 
 function __json_string_end(s: string, plain: i32): i32 {
@@ -1386,7 +1386,7 @@ const JSON_SHORT_ESCAPES: u8[] = [
 ];
 
 function __json_short_escape(esc: i32): u8 {
-  return JSON_SHORT_ESCAPES[(esc as u8) as i32];
+  JSON_SHORT_ESCAPES[(esc as u8) as i32]
 }
 
 function __json_escape_end(s: string, i: i32): i32 {
@@ -1408,7 +1408,7 @@ function __json_escape_end(s: string, i: i32): i32 {
     }
     k += 1;
   }
-  return h + 4;
+  h + 4
 }
 
 function __json_t_scalar(s: string, i: i32, b: i32, own tape: u64[]): (u64[], i32) {
@@ -1426,7 +1426,7 @@ function __json_t_scalar(s: string, i: i32, b: i32, own tape: u64[]): (u64[], i3
     }
     return (__json_t_node(tape, JSON_T_NUMBER, flag, i, end), end);
   }
-  return __json_t_literal(s, i, b, tape);
+  __json_t_literal(s, i, b, tape)
 }
 
 function __json_t_string(s: string, i: i32, own tape: u64[]): (u64[], i32) {
@@ -1438,7 +1438,7 @@ function __json_t_string(s: string, i: i32, own tape: u64[]): (u64[], i32) {
   if end < 0 {
     return (tape, end);
   }
-  return (__json_t_node(tape, JSON_T_STRING, 1, i + 1, end - 1), end);
+  (__json_t_node(tape, JSON_T_STRING, 1, i + 1, end - 1), end)
 }
 
 function __json_t_literal(s: string, i: i32, b: i32, own tape: u64[]): (u64[], i32) {
@@ -1451,7 +1451,7 @@ function __json_t_literal(s: string, i: i32, b: i32, own tape: u64[]): (u64[], i
   if b == 102 && __json_word(s, i, "false") {
     return (__json_t_node(tape, JSON_T_FALSE, 0, 0, 0), i + 5);
   }
-  return (tape, -1 - i);
+  (tape, -1 - i)
 }
 
 function __json_t_key(s: string, i: i32, own tape: u64[]): (u64[], i32) {
@@ -1477,11 +1477,11 @@ function __json_t_key(s: string, i: i32, own tape: u64[]): (u64[], i32) {
   if __json_byte(s, k) != 58 {
     return (t, -1 - k);
   }
-  return (t, k + 1);
+  (t, k + 1)
 }
 
 function __json_t_kind(tape: u64[], node: i32): i32 {
-  return (tape[2 * node] >> 56 as u64) as i32;
+  (tape[2 * node] >> 56 as u64) as i32
 }
 ```
 
@@ -1500,7 +1500,7 @@ function __json_t_value(s: string, i: i32, own tape: u64[], depth: i32): (u64[],
   if b == 91 {
     return __json_t_array(s, i, tape, depth + 1);
   }
-  return __json_t_object(s, i, tape, depth + 1);
+  __json_t_object(s, i, tape, depth + 1)
 }
 
 function __json_t_array(s: string, start: i32, own tape: u64[], depth: i32): (u64[], i32) {
@@ -1574,7 +1574,7 @@ function __json_t_object(s: string, start: i32, own tape: u64[], depth: i32): (u
 ```fern
 <<33 pub function parse_document(s: string): Result[Document, JsonError]>>=
 pub function parse_document(s: string): Result[Document, JsonError] {
-  return parse_document_with_depth(s, 128);
+  parse_document_with_depth(s, 128)
 }
 
 // parse_document_with_depth is parse_document with a lower depth limit.
@@ -1593,7 +1593,7 @@ pub function parse_document_with_depth(s: string, depth: i32): Result[Document, 
   if end >= 0 {
     return Err(JsonError { message: "trailing content after the top-level value", offset: fail, line: ln, col: cl });
   }
-  return Err(JsonError { message: __json_message(s, fail), offset: fail, line: ln, col: cl });
+  Err(JsonError { message: __json_message(s, fail), offset: fail, line: ln, col: cl })
 }
 ```
 
@@ -1602,15 +1602,15 @@ pub function parse_document_with_depth(s: string, depth: i32): Result[Document, 
 ```fern
 <<34 function __json_t_a(d: Document, n: i32): i32>>=
 function __json_t_a(d: Document, n: i32): i32 {
-  return (d.tape[2 * n] & 4294967295u64) as i32;
+  (d.tape[2 * n] & 4294967295u64) as i32
 }
 
 function __json_t_b(d: Document, n: i32): i32 {
-  return d.tape[2 * n + 1] as i32;
+  d.tape[2 * n + 1] as i32
 }
 
 function __json_t_flag(d: Document, n: i32): bool {
-  return (d.tape[2 * n] >> 32u64 & 1u64) == 1u64;
+  (d.tape[2 * n] >> 32u64 & 1u64) == 1u64
 }
 
 function __json_t_after(d: Document, n: i32): i32 {
@@ -1618,7 +1618,7 @@ function __json_t_after(d: Document, n: i32): i32 {
   if k == JSON_T_ARRAY || k == JSON_T_OBJECT {
     return __json_t_a(d, n);
   }
-  return n + 1;
+  n + 1
 }
 ```
 
@@ -1627,32 +1627,32 @@ function __json_t_after(d: Document, n: i32): i32 {
 ```fern
 <<35 pub function (d: Document) root(): i32>>=
 pub function (d: Document) root(): i32 {
-  return 0;
+  0
 }
 
 pub function (d: Document) is_null(n: i32): bool {
-  return __json_t_kind(d.tape, n) == JSON_T_NULL;
+  __json_t_kind(d.tape, n) == JSON_T_NULL
 }
 
 pub function (d: Document) is_bool(n: i32): bool {
   let k = __json_t_kind(d.tape, n);
-  return k == JSON_T_TRUE || k == JSON_T_FALSE;
+  k == JSON_T_TRUE || k == JSON_T_FALSE
 }
 
 pub function (d: Document) is_number(n: i32): bool {
-  return __json_t_kind(d.tape, n) == JSON_T_NUMBER;
+  __json_t_kind(d.tape, n) == JSON_T_NUMBER
 }
 
 pub function (d: Document) is_string(n: i32): bool {
-  return __json_t_kind(d.tape, n) == JSON_T_STRING;
+  __json_t_kind(d.tape, n) == JSON_T_STRING
 }
 
 pub function (d: Document) is_array(n: i32): bool {
-  return __json_t_kind(d.tape, n) == JSON_T_ARRAY;
+  __json_t_kind(d.tape, n) == JSON_T_ARRAY
 }
 
 pub function (d: Document) is_object(n: i32): bool {
-  return __json_t_kind(d.tape, n) == JSON_T_OBJECT;
+  __json_t_kind(d.tape, n) == JSON_T_OBJECT
 }
 
 pub function (d: Document) len(n: i32): i32 {
@@ -1660,29 +1660,29 @@ pub function (d: Document) len(n: i32): i32 {
   if k == JSON_T_ARRAY || k == JSON_T_OBJECT {
     return __json_t_b(d, n);
   }
-  return 0;
+  0
 }
 
 function __json_t_cursor(index: i32): Option[i32] {
   if index < 0 {
     return None;
   }
-  return Some(index);
+  Some(index)
 }
 
 pub function (d: Document) first(n: i32): Option[i32] {
-  return __json_t_cursor(__json_t_first(d, n));
+  __json_t_cursor(__json_t_first(d, n))
 }
 
 pub function (d: Document) next(parent: i32, c: i32): Option[i32] {
-  return __json_t_cursor(__json_t_next(d, parent, c));
+  __json_t_cursor(__json_t_next(d, parent, c))
 }
 
 function __json_t_first(d: Document, n: i32): i32 {
   if d.len(n) == 0 {
     return -1;
   }
-  return n + 1;
+  n + 1
 }
 
 function __json_t_next(d: Document, parent: i32, c: i32): i32 {
@@ -1693,11 +1693,11 @@ function __json_t_next(d: Document, parent: i32, c: i32): i32 {
   if after >= __json_t_a(d, parent) {
     return -1;
   }
-  return after;
+  after
 }
 
 pub function (d: Document) value(key: i32): i32 {
-  return key + 1;
+  key + 1
 }
 
 pub function (d: Document) at(n: i32, k: i32): Option[i32] {
@@ -1710,7 +1710,7 @@ pub function (d: Document) at(n: i32, k: i32): Option[i32] {
     c = __json_t_after(d, c);
     j += 1;
   }
-  return Some(c);
+  Some(c)
 }
 
 pub function (d: Document) get(n: i32, key: string): Option[i32] {
@@ -1728,7 +1728,7 @@ pub function (d: Document) get(n: i32, key: string): Option[i32] {
   if found < 0 {
     return None;
   }
-  return Some(found);
+  Some(found)
 }
 ```
 
@@ -1742,22 +1742,22 @@ function __json_t_key_is(d: Document, k: i32, key: string): bool {
   }
   let a = __json_t_a(d, k);
   let b = __json_t_b(d, k);
-  return b - a == key.len() && slice_unchecked(d.text, a, b) == key;
+  b - a == key.len() && slice_unchecked(d.text, a, b) == key
 }
 
 function __json_t_slice(d: Document, n: i32): string {
-  return slice_unchecked(d.text, __json_t_a(d, n), __json_t_b(d, n)).to_owned();
+  slice_unchecked(d.text, __json_t_a(d, n), __json_t_b(d, n)).to_owned()
 }
 
 function __json_t_text(d: Document, n: i32): string {
   if __json_t_flag(d, n) {
     return __json_t_decode(d, n);
   }
-  return __json_t_slice(d, n);
+  __json_t_slice(d, n)
 }
 
 function __json_t_decode(d: Document, n: i32): string {
-  return __json_p_string(d.text, __json_t_a(d, n) - 1, cell_new(0));
+  __json_p_string(d.text, __json_t_a(d, n) - 1, cell_new(0))
 }
 ```
 
@@ -1773,35 +1773,35 @@ pub function (d: Document) as_bool(n: i32): Option[bool] {
   if k == JSON_T_FALSE {
     return Some(false);
   }
-  return None;
+  None
 }
 
 pub function (d: Document) as_string(n: i32): Option[string] {
   if __json_t_kind(d.tape, n) != JSON_T_STRING {
     return None;
   }
-  return Some(__json_t_text(d, n));
+  Some(__json_t_text(d, n))
 }
 
 pub function (d: Document) number_text(n: i32): Option[string] {
   if __json_t_kind(d.tape, n) != JSON_T_NUMBER {
     return None;
   }
-  return Some(__json_t_slice(d, n));
+  Some(__json_t_slice(d, n))
 }
 
 pub function (d: Document) as_f64(n: i32): Option[f64] {
   if __json_t_kind(d.tape, n) != JSON_T_NUMBER {
     return None;
   }
-  return f64.from_text(slice_unchecked(d.text, __json_t_a(d, n), __json_t_b(d, n))).ok();
+  f64.from_text(slice_unchecked(d.text, __json_t_a(d, n), __json_t_b(d, n))).ok()
 }
 
 pub function (d: Document) as_i64(n: i32): Option[i64] {
   if __json_t_kind(d.tape, n) != JSON_T_NUMBER || !__json_t_flag(d, n) {
     return None;
   }
-  return __json_range_i64(d.text, __json_t_a(d, n), __json_t_b(d, n));
+  __json_range_i64(d.text, __json_t_a(d, n), __json_t_b(d, n))
 }
 
 pub function (d: Document) to_value(n: i32): JsonValue {
@@ -1821,7 +1821,7 @@ pub function (d: Document) to_value(n: i32): JsonValue {
   if k == JSON_T_ARRAY {
     return JArray(__json_t_elements(d, n));
   }
-  return JObject(__json_t_members(d, n));
+  JObject(__json_t_members(d, n))
 }
 ```
 
@@ -1836,7 +1836,7 @@ function __json_t_elements(d: Document, n: i32): JsonValue[] {
     arr = arr.append(d.to_value(c));
     c = __json_t_next(d, n, c);
   }
-  return arr;
+  arr
 }
 
 function __json_t_members(d: Document, n: i32): JsonObject {
@@ -1848,7 +1848,7 @@ function __json_t_members(d: Document, n: i32): JsonObject {
     values = values.append(d.to_value(c + 1));
     c = __json_t_next(d, n, c);
   }
-  return object_of(keys, values);
+  object_of(keys, values)
 }
 ```
 
@@ -1917,7 +1917,7 @@ function __json_range_i64(s: string, start: i32, end: i32): Option[i64] {
   if acc == -9223372036854775807 - 1 {
     return None;
   }
-  return Some(-acc);
+  Some(-acc)
 }
 ```
 
@@ -2028,7 +2028,7 @@ function __json_ptr_index(tok: string): i32 {
     }
     i += 1;
   }
-  return acc as i32;
+  acc as i32
 }
 ```
 
@@ -2076,7 +2076,7 @@ pub function pointer(doc: JsonValue, path: string): Option[JsonValue] {
     }
     i = j + 1;
   }
-  return Some(cur);
+  Some(cur)
 }
 
 pub function is_null(v: JsonValue): bool {
@@ -2101,25 +2101,25 @@ pub trait Json {
 
 impl Json for i32 {
   function (self: i32) to_json(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 
 impl Json for i64 {
   function (self: i64) to_json(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 
 impl Json for u32 {
   function (self: u32) to_json(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 
 impl Json for u64 {
   function (self: u64) to_json(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 
@@ -2128,25 +2128,25 @@ impl Json for bool {
     if self {
       return "true";
     }
-    return "false";
+    "false"
   }
 }
 
 impl Json for f64 {
   function (self: f64) to_json(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 
 impl Json for f32 {
   function (self: f32) to_json(): string {
-    return self.to_string();
+    self.to_string()
   }
 }
 
 impl Json for string {
   function (self: string) to_json(): string {
-    return "\"" + escape(self) + "\"";
+    "\"" + escape(self) + "\""
   }
 }
 ```
@@ -2383,7 +2383,7 @@ impl FromJson for bool {
 
 impl FromJson for JsonValue {
   function from_json_value(v: JsonValue): Result[JsonValue, JsonError] {
-    return Ok(v);
+    Ok(v)
   }
 }
 
@@ -2406,7 +2406,7 @@ impl FromJson for string {
 ```fern
 <<52 pub function decode[T: FromJson](text: string): Result[T, JsonError]>>=
 pub function decode[T: FromJson](text: string): Result[T, JsonError] {
-  return decode_with_depth(text, 128);
+  decode_with_depth(text, 128)
 }
 
 // decode_with_depth is decode with a lower depth limit. The rule for depth is
@@ -2423,7 +2423,7 @@ pub function decode_with_depth[T: FromJson](text: string, depth: i32): Result[T,
 }
 
 pub(package) function from_json_elem[T: FromJson](v: JsonValue): Result[T, JsonError] {
-  return T.from_json_value(v);
+  T.from_json_value(v)
 }
 
 pub(package) function from_json_array[T: FromJson](v: JsonValue): Result[T[], JsonError] {
@@ -2515,11 +2515,11 @@ pub(package) function from_json_optional_field(v: JsonValue, name: string): Resu
 }
 
 pub(package) function from_json_at(name: string, why: JsonError): JsonError {
-  return JsonError { ...why, message: "field \"" + name + "\": " + why.message };
+  JsonError { ...why, message: "field \"" + name + "\": " + why.message }
 }
 
 pub(package) function from_json_index(i: i32, why: JsonError): JsonError {
-  return JsonError { ...why, message: "[" + i.to_string() + "]: " + why.message };
+  JsonError { ...why, message: "[" + i.to_string() + "]: " + why.message }
 }
 
 pub(package) function from_json_variant(v: JsonValue): Result[string, JsonError] {
@@ -2553,15 +2553,15 @@ pub(package) function from_json_payload(v: JsonValue): JsonValue {
     },
     _ => {}
   }
-  return JNull;
+  JNull
 }
 
 pub(package) function from_json_in(variant: string, why: JsonError): JsonError {
-  return JsonError { ...why, message: "variant \"" + variant + "\": " + why.message };
+  JsonError { ...why, message: "variant \"" + variant + "\": " + why.message }
 }
 
 pub(package) function from_json_unknown_variant(name: string): JsonError {
-  return error("unknown variant \"" + name + "\"");
+  error("unknown variant \"" + name + "\"")
 }
 
 pub(package) function from_json_item(p: JsonValue, i: i32, n: i32): Result[JsonValue, JsonError] {
@@ -2605,11 +2605,11 @@ pub(package) function from_json_optional_item(p: JsonValue, i: i32, n: i32): Res
 ```fern
 <<typed decode errors>>=
 pub function error(message: string): JsonError {
-  return JsonError { message: message, offset: -1, line: 0, col: 0 };
+  JsonError { message: message, offset: -1, line: 0, col: 0 }
 }
 
 pub function parse(s: string): Result[JsonValue, JsonError] {
-  return parse_with_depth(s, 128);
+  parse_with_depth(s, 128)
 }
 
 // The parsers count from this value up to 128, so a lower limit costs nothing.
@@ -2620,7 +2620,7 @@ function __json_start_depth(depth: i32): i32 {
   if depth > 128 {
     return 0;
   }
-  return 128 - depth;
+  128 - depth
 }
 
 // parse_with_depth is parse with a lower depth limit. depth is the number of
@@ -2651,7 +2651,7 @@ pub function parse_with_depth(s: string, depth: i32): Result[JsonValue, JsonErro
       col: cl2,
     });
   }
-  return Ok(v);
+  Ok(v)
 }
 
 // parse_at reads one value of `s` that starts at the offset `start`, after
@@ -2672,7 +2672,7 @@ pub function parse_at(s: string, start: i32): Result[(JsonValue, i32), JsonError
       col: cl,
     });
   }
-  return Ok((v, end));
+  Ok((v, end))
 }
 ```
 
@@ -2685,7 +2685,7 @@ An invalid element retains its array index in the typed error.
 ```fern
 <<array and optional decoding>>=
 pub function decode_array[T: FromJson](text: string): Result[T[], JsonError] {
-  return decode_array_with_depth(text, 128);
+  decode_array_with_depth(text, 128)
 }
 
 // decode_array_with_depth is decode_array with a lower depth limit. The rule
@@ -2807,7 +2807,7 @@ impl cmp.Eq for JsonObject {
       }
       i += 1;
     }
-    return true;
+    true
   }
 }
 
@@ -2848,19 +2848,19 @@ impl cmp.Hash for JsonValue {
 // The sum does not depend on the order of the members, so equal objects give equal hashes.
 impl cmp.Hash for JsonObject {
   function (self: JsonObject) hash(): i32 {
-    return self.fold(13, (h: i32, k: string, v: JsonValue) => h + (k.hash() * 31 + v.hash()));
+    self.fold(13, (h: i32, k: string, v: JsonValue) => h + (k.hash() * 31 + v.hash()))
   }
 }
 
 impl cmp.Display for JsonValue {
   function (self: JsonValue) to_string(): string {
-    return encode(self);
+    encode(self)
   }
 }
 
 impl cmp.Display for JsonObject {
   function (self: JsonObject) to_string(): string {
-    return encode(JObject(self));
+    encode(JObject(self))
   }
 }
 ```
@@ -2883,6 +2883,6 @@ pub function (s: string) is_json_like(): bool {
   if first == 91 && last == 93 {
     return true;
   }
-  return false;
+  false
 }
 ```

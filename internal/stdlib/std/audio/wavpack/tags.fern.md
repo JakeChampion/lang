@@ -24,7 +24,7 @@ function key_end(input: [u8], key: i32, end: i32): Result[i32, pcm.AudioError] {
   if stop == end || stop == key {
     return Err(pcm.Header);
   }
-  return Ok(stop);
+  Ok(stop)
 }
 
 function item(input: [u8], at: i32, end: i32): Result[i32, pcm.AudioError] {
@@ -40,7 +40,7 @@ function item(input: [u8], at: i32, end: i32): Result[i32, pcm.AudioError] {
   if size > (end - stop - 1) as u64 {
     return Err(pcm.Header);
   }
-  return Ok(stop + 1 + size as i32);
+  Ok(stop + 1 + size as i32)
 }
 
 function items(input: [u8], at: i32, end: i32, count: i32): Result[(), pcm.AudioError] {
@@ -50,7 +50,7 @@ function items(input: [u8], at: i32, end: i32, count: i32): Result[(), pcm.Audio
   if at != end {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 function footer(input: [u8], at: i32, max_items: i32): Result[(i32, i32, bool), pcm.AudioError] {
@@ -70,7 +70,7 @@ function footer(input: [u8], at: i32, max_items: i32): Result[(i32, i32, bool), 
   if (flags & 2147483647u64) != 0u64 || wire.le(input, at + 24, 8) != 0u64 {
     return Err(pcm.Header);
   }
-  return Ok((at + 32 - size as i32, count as i32, (flags & 2147483648u64) != 0u64));
+  Ok((at + 32 - size as i32, count as i32, (flags & 2147483648u64) != 0u64))
 }
 
 function header(input: [u8], begin: i32, end: i32): Result[i32, pcm.AudioError] {
@@ -83,7 +83,7 @@ function header(input: [u8], begin: i32, end: i32): Result[i32, pcm.AudioError] 
       return Err(pcm.Header);
     }
   }
-  return Ok(begin - 32);
+  Ok(begin - 32)
 }
 
 pub function audio_end(input: [u8], max_items: i32): Result[i32, pcm.AudioError] {
@@ -106,6 +106,6 @@ pub function audio_end(input: [u8], max_items: i32): Result[i32, pcm.AudioError]
   if has_header {
     return header(input, begin, stop);
   }
-  return Ok(begin);
+  Ok(begin)
 }
 ```

@@ -6,5 +6,5 @@ function __fern_window_size(fd: i32): Result[WinSize, IoError] {
   }
   let r = __raw_load8(buf, 0) + __raw_load8(buf, 1) * 256;
   let c = __raw_load8(buf, 2) + __raw_load8(buf, 3) * 256;
-  return Ok(WinSize { rows: r as i64, cols: c as i64 });
+  Ok(WinSize { rows: r as i64, cols: c as i64 })
 }

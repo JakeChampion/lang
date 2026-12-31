@@ -25,7 +25,7 @@ function framing(): test.TestOutcome {
   if let Ok(None()) = nal.next_annex_b([], 0, limits) {} else {
     return test.fail("empty view");
   }
-  return test.pass();
+  test.pass()
 }
 
 function conversions(): test.TestOutcome {
@@ -45,7 +45,7 @@ function conversions(): test.TestOutcome {
       return test.fail("canonical start codes");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function malformed(): test.TestOutcome {
@@ -75,7 +75,7 @@ function malformed(): test.TestOutcome {
   if let Err(frame.Header) = nal.to_length_prefixed([0u8, 0, 1, 103, 0, 0, 1, 0, 0, 1, 104], 4, limits) {} else {
     return test.fail("empty later unit");
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -97,7 +97,7 @@ function budgets(): test.TestOutcome {
       return test.fail("reserved prefix width");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function prefix_capacity(): test.TestOutcome {
@@ -116,7 +116,7 @@ function prefix_capacity(): test.TestOutcome {
       return test.fail("prefix length overflow");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function reference(): test.TestOutcome {
@@ -135,7 +135,7 @@ function reference(): test.TestOutcome {
       return test.fail("FFmpeg packet equality");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -146,5 +146,5 @@ function main(): i32 {
   runner = runner.it("input, output, and prefix budgets", budgets);
   runner = runner.it("exact prefix capacity and one byte overflow", prefix_capacity);
   runner = runner.it("independent AVC and HEVC packet equality", reference);
-  return runner.finish();
+  runner.finish()
 }

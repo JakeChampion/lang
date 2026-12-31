@@ -7,7 +7,7 @@ function bound_at(bt: string[], i: i32): string {
   if i < bt.len() {
     return bt[i];
   }
-  return "<missing>";
+  "<missing>"
 }
 
 function pairs_of(fd: ast.FuncDecl): string {
@@ -21,7 +21,7 @@ function pairs_of(fd: ast.FuncDecl): string {
   if out.len() == 0 {
     return "<none>";
   }
-  return out;
+  out
 }
 
 function main(): i32 {
@@ -34,5 +34,5 @@ function main(): i32 {
     }
     print(util.show_type_vars(label + "\t" + pairs_of(fd)));
   }
-  return 0;
+  0
 }

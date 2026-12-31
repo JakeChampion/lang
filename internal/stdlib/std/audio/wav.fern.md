@@ -104,12 +104,12 @@ pub function format_prefix(input: [u8], size: i32): Result[linear.Format, pcm.Au
     return Err(pcm.Header);
   }
   let encoding = match kind { 3 => linear.Float, 6 => linear.ALaw, 7 => linear.MuLaw, _ => if bits == 8 { linear.Unsigned } else { linear.Signed } };
-  return Ok(linear.Format { sample_rate: rate as i32, channels: channels, bits: if companded { 16 } else { valid_bits }, storage_bits: bits, little_endian: true, kind: encoding });
+  Ok(linear.Format { sample_rate: rate as i32, channels: channels, bits: if companded { 16 } else { valid_bits }, storage_bits: bits, little_endian: true, kind: encoding })
 }
 
 pub function inspect_linear(input: [u8], limits: pcm.Limits): Result[linear.Index, pcm.AudioError] {
   let found = layout(input, input.len() as i64, limits)?;
-  return linear.create(input, found.data_offset, found.data_bytes, found.format, limits);
+  linear.create(input, found.data_offset, found.data_bytes, found.format, limits)
 }
 
 // The layout of a file of `size` bytes whose start is `head`. The head
@@ -123,7 +123,7 @@ pub function inspect_start(head: [u8], size: i64, limits: pcm.Limits): Result[La
   if found.data_bytes % stride != 0 {
     return Err(pcm.Header);
   }
-  return Ok(found);
+  Ok(found)
 }
 
 // The layout of a file of `size` bytes whose start is `input`. When the
@@ -195,7 +195,7 @@ function layout(input: [u8], size: i64, limits: pcm.Limits): Result[Layout, pcm.
   if !have_format || data_at < 0 {
     return Err(pcm.Header);
   }
-  return Ok(Layout { format: format, data_offset: data_at, data_bytes: data_bytes });
+  Ok(Layout { format: format, data_offset: data_at, data_bytes: data_bytes })
 }
 
 pub function inspect(input: [u8], limits: pcm.Limits): Result[Header, pcm.AudioError] {
@@ -205,22 +205,22 @@ pub function inspect(input: [u8], limits: pcm.Limits): Result[Header, pcm.AudioE
     return Err(pcm.Unsupported);
   }
   let format = pcm.Format { sample_rate: info.format.sample_rate, channels: info.format.channels, bits_per_sample: info.format.bits };
-  return Ok(Header { format: format, frames: info.frames, data_offset: index.data_offset(), data_bytes: index.data_bytes() });
+  Ok(Header { format: format, frames: info.frames, data_offset: index.data_offset(), data_bytes: index.data_bytes() })
 }
 
 pub function decode_range(input: [u8], start: i32, frames: i32, limits: pcm.Limits): Result[pcm.Block, pcm.AudioError] {
   let index = inspect_linear(input, limits)?;
-  return index.read_integer(input, start, frames, limits);
+  index.read_integer(input, start, frames, limits)
 }
 
 pub function decode(input: [u8], limits: pcm.Limits): Result[pcm.Block, pcm.AudioError] {
   let index = inspect_linear(input, limits)?;
-  return index.read_integer(input, 0, index.information().frames, limits);
+  index.read_integer(input, 0, index.information().frames, limits)
 }
 
 pub function decode_float(input: [u8], limits: pcm.Limits): Result[linear.Floats, pcm.AudioError] {
   let index = inspect_linear(input, limits)?;
-  return index.read_float(input, 0, index.information().frames, limits);
+  index.read_float(input, 0, index.information().frames, limits)
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -263,6 +263,6 @@ pub function encode(samples: [i32], format: pcm.Format, limits: pcm.Limits): Res
   if size % 2i64 != 0i64 {
     out = out.append(0);
   }
-  return Ok(out);
+  Ok(out)
 }
 ```

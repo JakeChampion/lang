@@ -33,5 +33,5 @@ function __fern_udp_multicast_u8(fd: i32, op: i32, iface: i32, group: i32[]): i3
   __raw_store8(m, at + 1, iface >> 8 & 255);
   __raw_store8(m, at + 2, iface >> 16 & 255);
   __raw_store8(m, at + 3, iface >> 24 & 255);
-  return __syscall5(54, fd as i64, group_level as i64, group_option as i64, m as i64, len as i64) as i32;
+  __syscall5(54, fd as i64, group_level as i64, group_option as i64, m as i64, len as i64) as i32
 }

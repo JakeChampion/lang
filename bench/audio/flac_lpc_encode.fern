@@ -24,7 +24,7 @@ function peak_rss(): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 function warm(input: [i32], format: pcm.Format, output: string, options: encoder.Options): Result[(), pcm.AudioError] {
@@ -36,7 +36,7 @@ function warm(input: [i32], format: pcm.Format, output: string, options: encoder
       }
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function run(input: [i32], format: pcm.Format, rounds: i32, options: encoder.Options): Result[(u32, i64), pcm.AudioError] {
@@ -49,7 +49,7 @@ function run(input: [i32], format: pcm.Format, rounds: i32, options: encoder.Opt
     }
     total += bytes.len() as i64;
   }
-  return Ok((hash, total));
+  Ok((hash, total))
 }
 
 function main(): i32 {
@@ -92,5 +92,5 @@ function main(): i32 {
   print("checksum=" + hash.to_string());
   print("encoded_bytes=" + total.to_string());
   print("native_peak_rss_kb=" + peak_rss().to_string());
-  return 0;
+  0
 }

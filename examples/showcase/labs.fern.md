@@ -62,11 +62,11 @@ struct ArchiveStatus { revision: i64, documents: i32, terms: i32, words: i32, pe
 struct SearchResult { revision: i64, result: lantern.Results, server_us: i64 }
 
 pub function state(): State {
-  return State { directory: env("FERN_LABS_DATA").unwrap_or(""), rooms: cell_new([] as Room[]), preview: cell_new(None as Option[u8[]]), connections: cell_new(0), inputs: cell_new(0i64) };
+  State { directory: env("FERN_LABS_DATA").unwrap_or(""), rooms: cell_new([] as Room[]), preview: cell_new(None as Option[u8[]]), connections: cell_new(0), inputs: cell_new(0i64) }
 }
 
 function failure(message: string): http.HttpError {
-  return http.fail(503, message);
+  http.fail(503, message)
 }
 
 function restore(directory: string, name: string): Result[Room, string] {
@@ -108,7 +108,7 @@ function restore(directory: string, name: string): Result[Room, string] {
       archive = lantern.add(archive, lantern.Document { id: archive.documents.len(), title: entry.0, text: entry.1 })?;
     }
   }
-  return Ok(Room { name: name, database: db, archive: archive, revision: revision, fault: "" });
+  Ok(Room { name: name, database: db, archive: archive, revision: revision, fault: "" })
 }
 
 function room(state: State, request: HttpRequest): Result[i32, http.HttpError] {
@@ -126,7 +126,7 @@ function room(state: State, request: HttpRequest): Result[i32, http.HttpError] {
   }
   let found = restore(state.directory, name).map_err((e: string): http.HttpError => failure(e))?;
   state.rooms.set(state.rooms.get().append(found));
-  return Ok(at);
+  Ok(at)
 }
 
 function persist(state: State, at: i32, name: string, value: string): Result[(), http.HttpError] {
@@ -136,7 +136,7 @@ function persist(state: State, at: i32, name: string, value: string): Result[(),
     state.rooms.set(rooms.with(at, Room { ...rooms[at], fault: error }));
     return Err(response);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function handle(state: State, application: string, action: string, request: HttpRequest): Result[HttpResponse, http.HttpError] {
@@ -211,7 +211,7 @@ pub function handle(state: State, application: string, action: string, request: 
     let results = lantern.search(current.archive, common.query(request, "q", ""));
     return Ok(http.json_of(SearchResult { revision: current.revision, result: results, server_us: (clock.monotonic_nanos() - started) / 1000 }).with_header("Cache-Control", "no-store"));
   }
-  return Ok(http.json_of(ArchiveStatus { revision: current.revision, documents: current.archive.documents.len(), terms: current.archive.terms.len(), words: current.archive.words, persistent: state.directory != "", fault: current.fault }).with_header("Cache-Control", "no-store"));
+  Ok(http.json_of(ArchiveStatus { revision: current.revision, documents: current.archive.documents.len(), terms: current.archive.terms.len(), words: current.archive.words, persistent: state.directory != "", fault: current.fault }).with_header("Cache-Control", "no-store"))
 }
 
 @derive(json.FromJson)
@@ -300,7 +300,7 @@ pub function reference(request: HttpRequest): Result[HttpResponse, http.HttpErro
       pixels = pixels.append(trace.pixel(x, y, width, height, sample, scene, angle as f64 * 3.141592653589793 / 180.0));
     }
   }
-  return Ok(http.json_of(Reference { pixels: pixels, width: width, height: height, server_us: (clock.monotonic_nanos() - started) / 1000 }).with_header("Cache-Control", "no-store"));
+  Ok(http.json_of(Reference { pixels: pixels, width: width, height: height, server_us: (clock.monotonic_nanos() - started) / 1000 }).with_header("Cache-Control", "no-store"))
 }
 
 pub function preview(state: State): Result[HttpResponse, http.HttpError] {
@@ -311,7 +311,7 @@ pub function preview(state: State): Result[HttpResponse, http.HttpError] {
     bytes = thumbnail()?;
     state.preview.set(Some(bytes));
   }
-  return Ok(http.bytes(200, bytes).with_content_type("image/png").with_header("Cache-Control", "public, max-age=3600"));
+  Ok(http.bytes(200, bytes).with_content_type("image/png").with_header("Cache-Control", "public, max-age=3600"))
 }
 
 pub function thumbnail(): Result[u8[], http.HttpError] {
@@ -337,6 +337,6 @@ pub function thumbnail(): Result[u8[], http.HttpError] {
     }
   }
   let bytes = png.encode_rgb8(width, height, rgb).map_err((e: png.EncodeError): http.HttpError => http.fail(500, "Cannot encode the scene preview."))?;
-  return Ok(bytes);
+  Ok(bytes)
 }
 ```

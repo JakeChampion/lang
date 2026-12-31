@@ -7,7 +7,7 @@ import "std/unicode";
 import "std/array";
 
 function is_backtick(b: u8): bool {
-  return b == b'`';
+  b == b'`'
 }
 
 function leading_ws_len(s: string): i32 {
@@ -16,11 +16,11 @@ function leading_ws_len(s: string): i32 {
   while k < n && (s[k] == b' ' || s[k] == b'\t') {
     k += 1;
   }
-  return k;
+  k
 }
 
 pub function leading_ws(s: string): string {
-  return slice_unchecked(s, 0, leading_ws_len(s)).to_owned();
+  slice_unchecked(s, 0, leading_ws_len(s)).to_owned()
 }
 
 pub function split_lines(src: string): string[] {
@@ -47,7 +47,7 @@ function fence_open_len(line: string): i32 {
   if count >= 3 {
     return count;
   }
-  return 0;
+  0
 }
 
 function fence_info(line: string): string {
@@ -56,7 +56,7 @@ function fence_info(line: string): string {
   while i < n && is_backtick(line[i]) {
     i += 1;
   }
-  return slice_unchecked(line, i, n).trim();
+  slice_unchecked(line, i, n).trim()
 }
 
 function split_ws(s: string): string[] {
@@ -75,7 +75,7 @@ function split_ws(s: string): string[] {
       words = words.append(slice_unchecked(s, start, i).to_owned());
     }
   }
-  return words;
+  words
 }
 
 struct Directives { file: string, name: string, entry: bool, test: bool }
@@ -87,11 +87,11 @@ function apply_directive(d: Directives, w: string): Directives {
   if w.starts_with("name=") {
     return Directives { ...d, name: trim_quotes(slice_unchecked(w, 5, w.len()).to_owned()) };
   }
-  return match w {
+  match w {
     "entry" => Directives { ...d, entry: true },
     "test" => Directives { ...d, test: true },
     _ => d,
-  };
+  }
 }
 
 function directives(info: string): Directives {
@@ -108,7 +108,7 @@ function directives(info: string): Directives {
     }
     i += cp.1;
   }
-  return if start < i { apply_directive(d, slice_unchecked(info, start, i)) } else { d };
+  if start < i { apply_directive(d, slice_unchecked(info, start, i)) } else { d }
 }
 
 function trim_quotes(s: string): string {
@@ -120,14 +120,14 @@ function trim_quotes(s: string): string {
   while b > a && s[b - 1] == b'"' {
     b -= 1;
   }
-  return slice_unchecked(s, a, b).to_owned();
+  slice_unchecked(s, a, b).to_owned()
 }
 
 // False when the first byte of `line` after its spaces and tabs shows that
 // the trimmed line does not start with `b`.
 function can_start_with(line: string, b: u8): bool {
   let k = leading_ws_len(line);
-  return k == line.len() || line[k] == b || line[k] < b'!' || line[k] > b'~';
+  k == line.len() || line[k] == b || line[k] < b'!' || line[k] > b'~'
 }
 
 function is_fence_close(line: string, open_len: i32): bool {
@@ -144,7 +144,7 @@ function is_fence_close(line: string, open_len: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function is_header(t: string): bool {
@@ -155,11 +155,11 @@ function is_header(t: string): bool {
   if util.contains(inner, ">>") {
     return false;
   }
-  return inner.trim().len() > 0;
+  inner.trim().len() > 0
 }
 
 function header_name(t: string): string {
-  return slice_unchecked(t, 2, t.len() - 3).trim();
+  slice_unchecked(t, 2, t.len() - 3).trim()
 }
 
 pub function is_ref(t: string): bool {
@@ -173,11 +173,11 @@ pub function is_ref(t: string): bool {
   if util.contains(inner, "<<") || util.contains(inner, ">>") {
     return false;
   }
-  return true;
+  true
 }
 
 pub function ref_name(t: string): string {
-  return slice_unchecked(t, 2, t.len() - 2).trim();
+  slice_unchecked(t, 2, t.len() - 2).trim()
 }
 
 pub function de_escape(text: string): string {
@@ -185,7 +185,7 @@ pub function de_escape(text: string): string {
   if util.str_eq_at(text, k, "\\<<") {
     return slice_unchecked(text, 0, k).to_owned() + slice_unchecked(text, k + 1, text.len());
   }
-  return text;
+  text
 }
 
 // What a block of a document is: text, a fence that only the document shows, a
@@ -213,7 +213,7 @@ pub function join_range(lines: string[], from: i32, to: i32): string {
   }
   let text = buf_take(buffer);
   buf_free(buffer);
-  return text;
+  text
 }
 
 function fence_block(lines: string[], open: i32, count: i32, raw: string): Block {
@@ -241,7 +241,7 @@ function fence_block(lines: string[], open: i32, count: i32, raw: string): Block
       break;
     }
   }
-  return Block { ...b, kind: Display };
+  Block { ...b, kind: Display }
 }
 
 pub function parse(src: string): Doc {
@@ -283,7 +283,7 @@ pub function parse(src: string): Doc {
       blocks = blocks.append(Block { kind: Prose, name: "", raw: raw, line: start + 1, is_entry: false, first: 0, count: 0 });
     }
   }
-  return Doc { blocks: blocks, lines: lines };
+  Doc { blocks: blocks, lines: lines }
 }
 
 // chunk_line is the line of chunk `name`'s first `<<name>>=` header, or 0. A
@@ -294,7 +294,7 @@ pub function chunk_line(d: Doc, name: string): i32 {
       return b.first;
     }
   }
-  return 0;
+  0
 }
 
 pub function defined_chunks(d: Doc): string[] {
@@ -304,11 +304,11 @@ pub function defined_chunks(d: Doc): string[] {
       names = names.append(b.name);
     }
   }
-  return names;
+  names
 }
 
 function chunk_defined(d: Doc, name: string): bool {
-  return chunk_line(d, name) > 0;
+  chunk_line(d, name) > 0
 }
 
 function stack_has(stack: string[], name: string): bool {
@@ -317,15 +317,15 @@ function stack_has(stack: string[], name: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function undefined_ref(name: string): string {
-  return "literate: reference to undefined chunk \"<<" + name + ">>\"";
+  "literate: reference to undefined chunk \"<<" + name + ">>\""
 }
 
 function marker_col(text: string): i32 {
-  return leading_ws_len(text) + 1;
+  leading_ws_len(text) + 1
 }
 
 // A tangle failure at a document position.
@@ -359,7 +359,7 @@ function expand_body(d: Doc, b: Block, indent: string, active: string[], buffer:
     buf_push(buffer, shown);
     o = Lines { lits: o.lits.append(k + 1), shifts: o.shifts.append(indent.len() - (text.len() - shown.len())) };
   }
-  return Ok(o);
+  Ok(o)
 }
 
 function expand(d: Doc, name: string, indent: string, active: string[], buffer: usize, own o: Lines): Result[Lines, Error] {
@@ -372,7 +372,7 @@ function expand(d: Doc, name: string, indent: string, active: string[], buffer: 
       o = expand_body(d, b, indent, within, buffer, o)?;
     }
   }
-  return Ok(o);
+  Ok(o)
 }
 
 pub struct Tangled { code: string, lits: i32[], shifts: i32[] }
@@ -389,11 +389,11 @@ function tangled(d: Doc, parts: Block[]): Result[Tangled, Error] {
   let code = buf_take(buffer);
   buf_free(buffer);
   let o = made?;
-  return Ok(Tangled { code: code, lits: o.lits, shifts: o.shifts });
+  Ok(Tangled { code: code, lits: o.lits, shifts: o.shifts })
 }
 
 function blocks_named(d: Doc, kind: BlockKind, name: string): Block[] {
-  return d.blocks.filter((b: Block): bool => b.kind == kind && b.name == name);
+  d.blocks.filter((b: Block): bool => b.kind == kind && b.name == name)
 }
 
 pub function is_program(src: string): bool {
@@ -402,21 +402,21 @@ pub function is_program(src: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function tangle(d: Doc): Result[Tangled, Error] {
   if !chunk_defined(d, "*") {
     return Err(Error { msg: "literate: no root chunk \"<<*>>\" defined (every literate program needs a `<<*>>=` block to tangle from)", line: 1, col: 1 });
   }
-  return tangled(d, blocks_named(d, Chunk, "*"));
+  tangled(d, blocks_named(d, Chunk, "*"))
 }
 
 pub function tangle_chunk(d: Doc, name: string): Result[Tangled, Error] {
   if !chunk_defined(d, name) {
     return Err(Error { msg: "literate: no chunk \"<<" + name + ">>\" defined", line: 1, col: 1 });
   }
-  return tangled(d, blocks_named(d, Chunk, name));
+  tangled(d, blocks_named(d, Chunk, name))
 }
 
 // The chunks that the body of `b` refers to.
@@ -429,7 +429,7 @@ function refs_of(d: Doc, b: Block, own names: string[]): string[] {
       }
     }
   }
-  return names;
+  names
 }
 
 pub function unused_chunks(d: Doc): string[] {
@@ -459,7 +459,7 @@ pub function unused_chunks(d: Doc): string[] {
       out = out.append(b.name);
     }
   }
-  return util.sorted_strings(out);
+  util.sorted_strings(out)
 }
 
 // The path of each file that `file=PATH` blocks with a body make.
@@ -470,7 +470,7 @@ pub function file_paths(d: Doc): string[] {
       paths = paths.append(b.name);
     }
   }
-  return paths;
+  paths
 }
 
 function path_escapes(path: string): bool {
@@ -486,7 +486,7 @@ function path_escapes(path: string): bool {
       start = i + 1;
     }
   }
-  return false;
+  false
 }
 
 pub function fence_line(d: Doc, path: string): i32 {
@@ -495,7 +495,7 @@ pub function fence_line(d: Doc, path: string): i32 {
       return b.line;
     }
   }
-  return 1;
+  1
 }
 
 pub struct FileResult { path: string, code: string, is_entry: bool, lits: i32[], shifts: i32[] }
@@ -514,7 +514,7 @@ pub function tangle_files(d: Doc): Result[FileResult[], Error] {
     let o = tangled(d, parts)?;
     results = results.append(FileResult { path: p, code: o.code, is_entry: parts.any((b: Block): bool => b.is_entry && b.count > 0), lits: o.lits, shifts: o.shifts });
   }
-  return Ok(results);
+  Ok(results)
 }
 
 pub struct Doctest { name: string, line: i32, code: string, lits: i32[], shifts: i32[] }
@@ -527,7 +527,7 @@ pub function doctests(d: Doc): Result[Doctest[], Error] {
       tests = tests.append(Doctest { name: b.name, line: b.line, code: o.code, lits: o.lits, shifts: o.shifts });
     }
   }
-  return Ok(tests);
+  Ok(tests)
 }
 
 pub function entry_file(files: FileResult[]): string {
@@ -552,7 +552,7 @@ pub function entry_file(files: FileResult[]): string {
   if mains.len() == 1 {
     return mains[0];
   }
-  return "";
+  ""
 }
 
 function defines_main(code: string): bool {
@@ -567,7 +567,7 @@ function defines_main(code: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function is_main_name(word: string): bool {
@@ -578,5 +578,5 @@ function is_main_name(word: string): bool {
     return true;
   }
   let c = word[4] as i32;
-  return !(c >= 97 && c <= 122 || c >= 65 && c <= 90 || c >= 48 && c <= 57 || c == 95);
+  !(c >= 97 && c <= 122 || c >= 65 && c <= 90 || c >= 48 && c <= 57 || c == 95)
 }

@@ -8,10 +8,10 @@ import "std/test";
 import "./uuid";
 
 function text(r: Result[uuid.Uuid, uuid.ParseError]): string {
-  return match r {
+  match r {
     Ok(u) => u.to_string(),
     Err(e) => "error: " + e.to_string(),
-  };
+  }
 }
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -20,14 +20,14 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_short_form(): test.TestOutcome {
   let u = uuid.from16(0x180d);
   let wide = uuid.from32(0x12345678);
   let vendor = uuid.Uuid { hi: 0x6e400001b5a3f393, lo: 0xe0a9e50e24dcca9e };
-  return all_of([
+  all_of([
     test.assert_true(u == uuid.HEART_RATE),
     test.assert_eq(u.to_string(), "0000180d-0000-1000-8000-00805f9b34fb"),
     test.assert_eq(u.short16().map((s: u16) => s as i32).unwrap_or(-1), 0x180d),
@@ -38,11 +38,11 @@ function test_short_form(): test.TestOutcome {
     // The base UUID with one other bit is not a short form.
     test.assert_true(uuid.Uuid { hi: 0x0000180d00001001, lo: 0x800000805f9b34fb }.short16().is_none()),
     test.assert_true(uuid.Uuid { hi: 0x0000180d00001000, lo: 0x800000805f9b34fa }.short16().is_none()),
-  ]);
+  ])
 }
 
 function test_parse(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(text(uuid.parse("180D")), "0000180d-0000-1000-8000-00805f9b34fb"),
     test.assert_eq(text(uuid.parse("0000180d")), "0000180d-0000-1000-8000-00805f9b34fb"),
     test.assert_eq(text(uuid.parse("6E400001-B5A3-F393-E0A9-E50E24DCCA9E")), "6e400001-b5a3-f393-e0a9-e50e24dcca9e"),
@@ -54,44 +54,44 @@ function test_parse(): test.TestOutcome {
     test.assert_eq(text(uuid.parse("6e400001-b5a3-f393-e0a9+e50e24dcca9e")), "error: character 23 of the UUID is not a hyphen"),
     test.assert_eq(text(uuid.parse("6e400001-b5a3-f393-e0a9-e50e24dcca9-")), "error: character 35 of the UUID is not a hexadecimal digit"),
     test.assert_eq(text(uuid.parse("6e400001-b5a3-f393-e0a9-e50e24dcé9e")), "error: character 32 of the UUID is not a hexadecimal digit"),
-  ]);
+  ])
 }
 
 function test_brief(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(uuid.BATTERY_LEVEL.brief(), "2a19"),
     test.assert_eq(uuid.from32(0x00010000).brief(), "00010000"),
     test.assert_eq(uuid.Uuid { hi: 0x6e400001b5a3f393, lo: 0xe0a9e50e24dcca9e }.brief(), "6e400001-b5a3-f393-e0a9-e50e24dcca9e"),
-  ]);
+  ])
 }
 
 function bytes_text(r: Result[uuid.Uuid, uuid.ParseError]): string {
-  return match r {
+  match r {
     Ok(u) => u.brief() + " " + hex.encode(u.to_bytes()),
     Err(e) => "error: " + e.to_string(),
-  };
+  }
 }
 
 // The bytes of a UUID have the least significant byte first.
 function test_bytes(): test.TestOutcome {
   let long: u8[] = [0x9e, 0xca, 0xdc, 0x24, 0x0e, 0xe5, 0xa9, 0xe0, 0x93, 0xf3, 0xa3, 0xb5, 0x01, 0x00, 0x40, 0x6e];
   let based: u8[] = [0xfb, 0x34, 0x9b, 0x5f, 0x80, 0x00, 0x00, 0x80, 0x00, 0x10, 0x00, 0x00, 0x37, 0x2a, 0x00, 0x00];
-  return all_of([
+  all_of([
     test.assert_eq(bytes_text(uuid.from_bytes([0x0d, 0x18])), "180d 0d18"),
     test.assert_eq(bytes_text(uuid.from_bytes([0x78, 0x56, 0x34, 0x12])), "12345678 fb349b5f800000800010000078563412"),
     test.assert_eq(bytes_text(uuid.from_bytes(long)), "6e400001-b5a3-f393-e0a9-e50e24dcca9e 9ecadc240ee5a9e093f3a3b50100406e"),
     test.assert_eq(bytes_text(uuid.from_bytes(based)), "2a37 372a"),
     test.assert_eq(bytes_text(uuid.from_bytes([])), "error: a UUID has 2, 4 or 16 bytes, not 0"),
     test.assert_eq(bytes_text(uuid.from_bytes(long[0:15])), "error: a UUID has 2, 4 or 16 bytes, not 15"),
-  ]);
+  ])
 }
 
 function row(u: uuid.Uuid): string {
-  return u.brief() + " " + u.name().unwrap_or("?");
+  u.brief() + " " + u.name().unwrap_or("?")
 }
 
 function test_constants(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(row(uuid.HEART_RATE), "180d Heart Rate"),
     test.assert_eq(row(uuid.HEART_RATE_MEASUREMENT), "2a37 Heart Rate Measurement"),
     test.assert_eq(row(uuid.BODY_SENSOR_LOCATION), "2a38 Body Sensor Location"),
@@ -112,7 +112,7 @@ function test_constants(): test.TestOutcome {
     test.assert_eq(row(uuid.from16(0x2a29)), "2a29 Manufacturer Name String"),
     test.assert_eq(row(uuid.from16(0xfe01)), "fe01 ?"),
     test.assert_true(uuid.Uuid { hi: 0x6e400001b5a3f393, lo: 0xe0a9e50e24dcca9e }.name().is_none()),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -122,5 +122,5 @@ function main(): i32 {
   r = r.it("the brief form is the shortest", test_brief);
   r = r.it("the bytes have the least significant byte first", test_bytes);
   r = r.it("each constant has its number and its name", test_constants);
-  return r.finish();
+  r.finish()
 }

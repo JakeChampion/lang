@@ -68,7 +68,7 @@ function errors(): test.TestOutcome {
       return test.fail("PCM length");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function encode_packets(): test.TestOutcome {
@@ -119,7 +119,7 @@ function encode_packets(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function dc_rejection(): test.TestOutcome {
@@ -159,7 +159,7 @@ function dc_rejection(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function bandwidths(): test.TestOutcome {
@@ -199,7 +199,7 @@ function bandwidths(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function multi_frame(): test.TestOutcome {
@@ -227,7 +227,7 @@ function multi_frame(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function main(): i32 {
@@ -237,5 +237,5 @@ function main(): i32 {
   r = r.it("the encoder removes DC as libopus does", dc_rejection);
   r = r.it("bandwidths, output rates, channel conversion, and padding", bandwidths);
   r = r.it("packet frame-count codes and 120 ms duration", multi_frame);
-  return r.finish();
+  r.finish()
 }

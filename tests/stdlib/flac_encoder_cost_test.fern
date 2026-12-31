@@ -5,7 +5,7 @@ import "std/test";
 struct Case { depth: i32, order: i32, partition: i32, bits: i64, samples: i32[] }
 
 function cases(): Case[] {
-  return [
+  [
     Case { depth: 8, order: 0, partition: 0, bits: 23i64, samples: [-1, 1] },
     Case { depth: 16, order: 1, partition: 1, bits: 63i64, samples: [-32, -8, -28, 22, 18, 2, 20, -2] },
     Case { depth: 24, order: 2, partition: 2, bits: 153i64, samples: [172, 272, 300, 108, 392, -452, -248, 100, -328, -136, 152, -496, 76, 36, 340, 288] },
@@ -153,7 +153,7 @@ function cases(): Case[] {
     Case { depth: 32, order: 4, partition: 0, bits: 84i64, samples: [-2147483648, 0, 2147483647] },
     Case { depth: 32, order: 4, partition: 0, bits: 115i64, samples: [-2147483648, 2147483647, 2147483647, -2147483648] },
     Case { depth: 32, order: 4, partition: 0, bits: 147i64, samples: [-2147483647, 2147483647, 0, -2147483647, 2147483647] },
-  ];
+  ]
 }
 
 function costs(): test.TestOutcome {
@@ -165,11 +165,11 @@ function costs(): test.TestOutcome {
       return test.fail("exhaustive minimum: depth " + value.depth.to_string() + ", expected " + value.bits.to_string() + ", actual " + chosen.bit_count().to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("FLAC exhaustive Rice cost oracle");
   runner = runner.it("147 independent minima over predictors, partitions, Rice/Rice2, raw escapes, and wasted bits", costs);
-  return runner.finish();
+  runner.finish()
 }

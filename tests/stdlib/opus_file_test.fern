@@ -15,7 +15,7 @@ function references(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -26,5 +26,5 @@ function main(): i32 {
   runner = runner.it("invalid comment packets and page granules", opus_file_malformed.bad_tags);
   runner = runner.it("input, comment, sample, and chain limits", opus_file_malformed.limits);
   runner = runner.it("pending output must drain before completion", opus_file_malformed.drain);
-  return runner.finish();
+  runner.finish()
 }

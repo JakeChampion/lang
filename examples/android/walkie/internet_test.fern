@@ -40,11 +40,11 @@ struct Sim {
 struct Script { press: i64[], release: i64[], move_at: i64, dark_from: i64, dark_to: i64 }
 
 function addr(last: i32, port: i32): net.SocketAddr {
-  return net.socket_addr(net.ipv4(198, 51, 100, last), port);
+  net.socket_addr(net.ipv4(198, 51, 100, last), port)
 }
 
 function relay_addr(): net.SocketAddr {
-  return net.socket_addr(net.ipv4(203, 0, 113, 1), rooms.PORT);
+  net.socket_addr(net.ipv4(203, 0, 113, 1), rooms.PORT)
 }
 
 function random(seed: string): u8[] {
@@ -53,7 +53,7 @@ function random(seed: string): u8[] {
   for k in 0..rooms.RANDOM_LEN {
     out = out.append(h[k]);
   }
-  return out;
+  out
 }
 
 // The random bytes of node `k` for the tick at `now`, different each time.
@@ -64,7 +64,7 @@ function entropy(k: i32, now: i64): u8[] {
     v = v * 6364136223846793005i64 + 1442695040888963407i64;
     out = out.append((v >> 33i64 & 255i64) as u8);
   }
-  return out;
+  out
 }
 
 function id_seed(k: i32): u8[] {
@@ -72,7 +72,7 @@ function id_seed(k: i32): u8[] {
   for i in 0..32 {
     out = out.append(((i * 11 + k * 53) % 256) as u8);
   }
-  return out;
+  out
 }
 
 function seed(k: i32): u8[] {
@@ -80,7 +80,7 @@ function seed(k: i32): u8[] {
   for i in 0..node.SEED_BYTES {
     out = out.append(((i * 7 + k * 31) % 256) as u8);
   }
-  return out;
+  out
 }
 
 // A room that node 0 makes and node 1 joins. Node 0 has the higher random
@@ -101,7 +101,7 @@ function start(): Sim {
   let maker = node.with_identity(node.new(1i64, seed(1), 0i64), id_seed(1), []);
   let joiner = node.with_identity(node.new(2i64, seed(2), 0i64), id_seed(2), []);
   let nodes = [node.in_room(maker, r0[0].lead, 9i64, 0i64), node.in_room(joiner, r0[1].lead, 5i64, 0i64)];
-  return Sim { nodes: nodes, rooms: r0, table: joined.rooms, addrs: [addr(1, 47120), addr(2, 47120)], flights: [], now: 0i64, heard: [0, 0], heard_dark: 0, heard_late: 0, resumed: 0 };
+  Sim { nodes: nodes, rooms: r0, table: joined.rooms, addrs: [addr(1, 47120), addr(2, 47120)], flights: [], now: 0i64, heard: [0, 0], heard_dark: 0, heard_late: 0, resumed: 0 }
 }
 
 function owner_of(s: Sim, a: net.SocketAddr): i32 {
@@ -110,18 +110,18 @@ function owner_of(s: Sim, a: net.SocketAddr): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The node at index i of nodes, and nodes with a new node in its place.
 function take(own nodes: node.Node[], i: i32): (node.Node, node.Node[]) {
-  return nodes.swap_at(i, node.new(0i64, [], 0i64));
+  nodes.swap_at(i, node.new(0i64, [], 0i64))
 }
 
 // The Sim after node f.to receives flight f.
 function received(own s: Sim, f: Flight): Sim {
   let (cur, rest) = take(s.nodes, f.to);
-  return Sim { ...s, nodes: rest.with(f.to, node.receive(cur, f.data, f.data.len(), f.from, s.now)) };
+  Sim { ...s, nodes: rest.with(f.to, node.receive(cur, f.data, f.data.len(), f.from, s.now)) }
 }
 
 // Node i after one step of the script: the cues of the users, a tick, and a
@@ -144,7 +144,7 @@ function stepped(own s: Sim, i: i32, sc: Script, users_confirm: bool, voice: [i3
     n = node.in_room(n, s.rooms[i].lead, 15i64 + 4i64 * (i as i64), s.now);
     resumed += 1;
   }
-  return Sim { ...s, nodes: rest.with(i, n), resumed: resumed };
+  Sim { ...s, nodes: rest.with(i, n), resumed: resumed }
 }
 
 function deliver(own s0: Sim): Sim {
@@ -169,7 +169,7 @@ function deliver(own s0: Sim): Sim {
       }
     }
   }
-  return Sim { ...s, flights: left.concat(later) };
+  Sim { ...s, flights: left.concat(later) }
 }
 
 function send(s: Sim, i: i32, dark: bool): Sim {
@@ -180,7 +180,7 @@ function send(s: Sim, i: i32, dark: bool): Sim {
     }
   }
   let n = s.nodes[i];
-  return Sim { ...s, flights: flights, heard: s.heard.with(i, s.heard[i] + n.heard.len()), nodes: s.nodes.with(i, node.drained(n)) };
+  Sim { ...s, flights: flights, heard: s.heard.with(i, s.heard[i] + n.heard.len()), nodes: s.nodes.with(i, node.drained(n)) }
 }
 
 function shows_code(n: node.Node): bool {
@@ -199,7 +199,7 @@ function tone(): i32[] {
   for k in 0..voice.FRAME / 2 {
     out = out.append((k % 32 - 16) * 1000);
   }
-  return out;
+  out
 }
 
 // Both users confirm when the code shows, but not after the start of an
@@ -232,7 +232,7 @@ function run(sc: Script, end: i64): Sim {
     }
     s = Sim { ...s, now: s.now + STEP_MS };
   }
-  return s;
+  s
 }
 
 // The epoch of the voice key that `n` sends with, or receives with.
@@ -243,7 +243,7 @@ function epoch_of(n: node.Node, sending: bool): i32 {
     }
     return secure.recv_epoch(c);
   }
-  return -1;
+  -1
 }
 
 function test_two_phones_talk_through_the_relay(): test.TestOutcome {
@@ -259,14 +259,14 @@ function test_two_phones_talk_through_the_relay(): test.TestOutcome {
   if got != "true true true true true" {
     return test.fail(got + ": heard " + s.heard[1].to_string() + ", codes " + a.link.sas + " " + b.link.sas);
   }
-  return test.pass();
+  test.pass()
 }
 
 // Both nodes of a room join it before they find each other.
 function test_nodes_join_the_room(): test.TestOutcome {
   let s = start();
   let leads = s.rooms[0].lead.to_string() + " " + s.rooms[1].lead.to_string();
-  return test.assert_eq(session.state_name(s.nodes[0].sess.state) + " " + session.state_name(s.nodes[1].sess.state) + " " + leads, "JOINING JOINING true false");
+  test.assert_eq(session.state_name(s.nodes[0].sess.state) + " " + session.state_name(s.nodes[1].sess.state) + " " + leads, "JOINING JOINING true false")
 }
 
 // Both phones lose the network from 8 s to 14 s while node 0 talks, and node
@@ -284,7 +284,7 @@ function test_phones_reconnect_in_the_room(): test.TestOutcome {
   if got != "2 true 0 true" {
     return test.fail(got + ": heard " + s.heard_late.to_string() + " late, notices " + a.notice + " / " + b.notice);
   }
-  return test.pass();
+  test.pass()
 }
 
 // The relay sends nothing that a phone without a room token sends.
@@ -292,7 +292,7 @@ function test_a_stranger_reaches_nobody(): test.TestOutcome {
   let s = start();
   let stranger = internet.Room { code: "", token: random("z").take(rooms.TOKEN_LEN), relay: relay_addr(), sent: cell_new(0i64), lead: false };
   let r = rooms.relay(s.table, addr(9, 5000), internet.wrap(stranger, [247u8, 1u8]), 19, 0i64);
-  return test.assert_eq(r.out.is_some().to_string(), "false");
+  test.assert_eq(r.out.is_some().to_string(), "false")
 }
 
 function main(): i32 {
@@ -301,5 +301,5 @@ function main(): i32 {
   r = r.it("two phones reconnect in the room after an outage", test_phones_reconnect_in_the_room);
   r = r.it("the nodes join the room", test_nodes_join_the_room);
   r = r.it("a stranger reaches nobody", test_a_stranger_reaches_nobody);
-  return r.finish();
+  r.finish()
 }

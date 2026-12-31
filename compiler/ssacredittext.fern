@@ -9,7 +9,7 @@ import "std/string";
 pub struct Binding { rows: ssaprepare.Emitted[], lines: string[], error: string }
 
 function failure(message: string): Binding {
-  return Binding { rows: [], lines: [], error: message };
+  Binding { rows: [], lines: [], error: message }
 }
 
 function normalized(fragment: string): string {
@@ -20,12 +20,12 @@ function normalized(fragment: string): string {
       lines = lines.append(line);
     }
   }
-  return lines.join("\n");
+  lines.join("\n")
 }
 
 function matches(fragment: string, actual: string[], entry: string): bool {
   let captured = text.native_body(".text\n" + fragment, entry);
-  return captured.error == "" && actual.join("\n") == captured.lines.join("\n") && normalized(fragment) == captured.lines.join("\n");
+  captured.error == "" && actual.join("\n") == captured.lines.join("\n") && normalized(fragment) == captured.lines.join("\n")
 }
 
 pub function resolve(output: ssaprepare.Output, name: string): Binding {
@@ -52,5 +52,5 @@ pub function resolve(output: ssaprepare.Output, name: string): Binding {
   if !matches(row.assembly, actual.lines, entry) {
     return failure("retained function text differs from final output");
   }
-  return Binding { rows: binding.rows, lines: actual.lines, error: "" };
+  Binding { rows: binding.rows, lines: actual.lines, error: "" }
 }

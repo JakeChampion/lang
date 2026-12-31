@@ -2,23 +2,23 @@ import "std/test";
 import "std/i64" as i64m;
 
 function test_sqrt_floor_exact(): test.TestOutcome {
-  return test.assert_true((100 as i64).sqrt_floor() == 10 as i64);
+  test.assert_true((100 as i64).sqrt_floor() == 10 as i64)
 }
 
 function test_sqrt_floor_inexact(): test.TestOutcome {
-  return test.assert_true((99 as i64).sqrt_floor() == 9 as i64);
+  test.assert_true((99 as i64).sqrt_floor() == 9 as i64)
 }
 
 function test_sqrt_floor_large(): test.TestOutcome {
-  return test.assert_true((10000000000 as i64).sqrt_floor() == 100000 as i64);
+  test.assert_true((10000000000 as i64).sqrt_floor() == 100000 as i64)
 }
 
 function test_sqrt_floor_zero(): test.TestOutcome {
-  return test.assert_true((0 as i64).sqrt_floor() == 0 as i64);
+  test.assert_true((0 as i64).sqrt_floor() == 0 as i64)
 }
 
 function test_power_of_2_true(): test.TestOutcome {
-  return test.assert_true((4611686018427387904 as i64).is_power_of_2());
+  test.assert_true((4611686018427387904 as i64).is_power_of_2())
 }
 
 function test_power_of_2_false(): test.TestOutcome {
@@ -31,11 +31,11 @@ function test_power_of_2_false(): test.TestOutcome {
   if (0 as i64 - 8).is_power_of_2() {
     return test.fail("-8 is not a power of 2");
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function test_perfect_square_true(): test.TestOutcome {
-  return test.assert_true((1000000000000 as i64).is_perfect_square());
+  test.assert_true((1000000000000 as i64).is_perfect_square())
 }
 
 function test_perfect_square_false(): test.TestOutcome {
@@ -45,7 +45,7 @@ function test_perfect_square_false(): test.TestOutcome {
   if (0 as i64 - 4).is_perfect_square() {
     return test.fail("-4 is not a square");
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function main(): i32 {
@@ -58,5 +58,5 @@ function main(): i32 {
   r = r.it("power of 2 false", test_power_of_2_false);
   r = r.it("perfect square true", test_perfect_square_true);
   r = r.it("perfect square false", test_perfect_square_false);
-  return r.finish();
+  r.finish()
 }

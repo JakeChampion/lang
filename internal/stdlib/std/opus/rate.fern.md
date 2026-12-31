@@ -88,11 +88,11 @@ pub function get_pulses(i: i32): i32 {
   if i < 8 {
     return i;
   }
-  return 8 + (i & 7) << (i >> 3) - 1;
+  8 + (i & 7) << (i >> 3) - 1
 }
 
 function cache_at(band: i32, lm: i32): i32 {
-  return modes.CACHE_INDEX[(lm + 1) * modes.BANDS + band];
+  modes.CACHE_INDEX[(lm + 1) * modes.BANDS + band]
 }
 
 // The pseudo-pulse count of `band` that uses the number of bits nearest to
@@ -117,7 +117,7 @@ pub function bits2pulses(band: i32, lm: i32, bits: i32): i32 {
   if want - below <= modes.CACHE_BITS[at + hi] - want {
     return lo;
   }
-  return hi;
+  hi
 }
 
 // The bits of `band` with the pseudo-pulse count `pulses`.
@@ -125,7 +125,7 @@ pub function pulses2bits(band: i32, lm: i32, pulses: i32): i32 {
   if pulses == 0 {
     return 0;
   }
-  return modes.CACHE_BITS[cache_at(band, lm) + pulses] + 1;
+  modes.CACHE_BITS[cache_at(band, lm) + pulses] + 1
 }
 ```
 
@@ -140,7 +140,7 @@ pub struct Request { start: i32, end: i32, offsets: i32[], cap: i32[], alloc_tri
 pub struct Allocation { coded_bands: i32, intensity: i32, dual_stereo: bool, balance: i32, pulses: i32[], ebits: i32[], fine_priority: i32[] }
 
 function width(j: i32): i32 {
-  return modes.EBANDS[j + 1] - modes.EBANDS[j];
+  modes.EBANDS[j + 1] - modes.EBANDS[j]
 }
 
 function zeros(n: i32): i32[] {
@@ -148,26 +148,26 @@ function zeros(n: i32): i32[] {
   for i in 0..n {
     out = out.append(0);
   }
-  return out;
+  out
 }
 
 function min(a: i32, b: i32): i32 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 function max(a: i32, b: i32): i32 {
   if a > b {
     return a;
   }
-  return b;
+  b
 }
 
 // The bits of row `row` of the allocation table for band `j`.
 function row_bits(r: Request, row: i32, j: i32): i32 {
-  return r.channels * width(j) * modes.ALLOC[row * modes.BANDS + j] << r.lm >> 2;
+  r.channels * width(j) * modes.ALLOC[row * modes.BANDS + j] << r.lm >> 2
 }
 
 struct Plan { bits1: i32[], bits2: i32[], thresh: i32[], skip_start: i32, skip_rsv: i32, intensity_rsv: i32, dual_stereo_rsv: i32, total: i32 }
@@ -189,7 +189,7 @@ function interp_sum(r: Request, p: Plan, step: i32): i32 {
       psum += floor;
     }
   }
-  return psum;
+  psum
 }
 
 function trim_offsets(r: Request): i32[] {
@@ -201,7 +201,7 @@ function trim_offsets(r: Request): i32[] {
     }
     out = out.with(j, t);
   }
-  return out;
+  out
 }
 
 struct Reserve { total: i32, skip_rsv: i32, intensity_rsv: i32, dual_stereo_rsv: i32 }
@@ -228,7 +228,7 @@ function reserve(r: Request): Reserve {
       total -= dual_stereo_rsv;
     }
   }
-  return Reserve { total: total, skip_rsv: skip_rsv, intensity_rsv: intensity_rsv, dual_stereo_rsv: dual_stereo_rsv };
+  Reserve { total: total, skip_rsv: skip_rsv, intensity_rsv: intensity_rsv, dual_stereo_rsv: dual_stereo_rsv }
 }
 
 // The bits under which a band gets no shape bits.
@@ -237,7 +237,7 @@ function thresholds(r: Request): i32[] {
   for j in r.start..r.end {
     thresh = thresh.with(j, max(r.channels << BITRES, 3 * width(j) << r.lm << BITRES >> 4));
   }
-  return thresh;
+  thresh
 }
 
 // The bits of row `row` for band `j`, with the trim.
@@ -246,7 +246,7 @@ function row_trimmed(r: Request, row: i32, j: i32, trim: i32): i32 {
   if b > 0 {
     b = max(0, b + trim);
   }
-  return b;
+  b
 }
 
 // The bits that the row `row` gives the frame.
@@ -264,7 +264,7 @@ function row_sum(r: Request, row: i32, thresh: [i32], trim: [i32]): i32 {
       psum += r.channels << BITRES;
     }
   }
-  return psum;
+  psum
 }
 
 // The first row of the table whose bits do not fit in `total`.
@@ -279,7 +279,7 @@ function first_row_over(r: Request, total: i32, thresh: [i32], trim: [i32]): i32
       lo = mid + 1;
     }
   }
-  return lo;
+  lo
 }
 
 // The two rows of the table that bracket the frame, as bits1, the lower row,
@@ -311,7 +311,7 @@ function plan(r: Request): Plan {
     bits1 = bits1.with(j, b1);
     bits2 = bits2.with(j, max(0, b2 - b1));
   }
-  return Plan { bits1: bits1, bits2: bits2, thresh: thresh, skip_start: skip_start, skip_rsv: rs.skip_rsv, intensity_rsv: rs.intensity_rsv, dual_stereo_rsv: rs.dual_stereo_rsv, total: rs.total };
+  Plan { bits1: bits1, bits2: bits2, thresh: thresh, skip_start: skip_start, skip_rsv: rs.skip_rsv, intensity_rsv: rs.intensity_rsv, dual_stereo_rsv: rs.dual_stereo_rsv, total: rs.total }
 }
 
 // The interpolation step: the largest of 64 steps whose bits fit.
@@ -326,7 +326,7 @@ function interp_step(r: Request, p: Plan): i32 {
       lo = mid;
     }
   }
-  return lo;
+  lo
 }
 
 struct Skip { c: range.Coder, coded: i32, bits: i32[], psum: i32, total: i32, intensity_rsv: i32 }
@@ -341,7 +341,7 @@ function keep_band(r: Request, coded: i32, j: i32, band_bits: i32, band_width: i
       depth = 7;
     }
   }
-  return coded <= r.start + 2 || band_bits > depth * band_width << r.lm << BITRES >> 4 && j <= r.signal_bandwidth;
+  coded <= r.start + 2 || band_bits > depth * band_width << r.lm << BITRES >> 4 && j <= r.signal_bandwidth
 }
 
 // Decides how many bands to code, from the end. A band above its threshold
@@ -388,7 +388,7 @@ function skip_bands(own c: range.Coder, r: Request, p: Plan, own bits: i32[], ps
     }
     coded -= 1;
   }
-  return Skip { c: c, coded: coded, bits: bits, psum: psum, total: total, intensity_rsv: intensity_rsv };
+  Skip { c: c, coded: coded, bits: bits, psum: psum, total: total, intensity_rsv: intensity_rsv }
 }
 
 struct Split { pulses: i32[], ebits: i32[], fine_priority: i32[], balance: i32 }
@@ -422,7 +422,7 @@ function fine_split(r: Request, j: i32, n: i32, b: i32, intensity: i32, dual_ste
   if eb * (den << BITRES) >= b + offset {
     fp = 1;
   }
-  return FineSplit { ebits: eb, priority: fp };
+  FineSplit { ebits: eb, priority: fp }
 }
 
 // Splits the bits of each coded band between fine energy and the shape, and
@@ -476,7 +476,7 @@ function split_bands(r: Request, coded: i32, own bits: i32[], intensity: i32, du
       fine = fine.with(j, 1);
     }
   }
-  return Split { pulses: bits, ebits: ebits, fine_priority: fine, balance: balance };
+  Split { pulses: bits, ebits: ebits, fine_priority: fine, balance: balance }
 }
 
 struct Stereo { c: range.Coder, intensity: i32, dual_stereo: bool, total: i32 }
@@ -506,7 +506,7 @@ function stereo_params(own c: range.Coder, r: Request, p: Plan, coded: i32, inte
     c = c4;
     dual_stereo = b;
   }
-  return Stereo { c: c, intensity: intensity, dual_stereo: dual_stereo, total: total };
+  Stereo { c: c, intensity: intensity, dual_stereo: dual_stereo, total: total }
 }
 
 // Divides `r.total` bits between the bands of a frame.
@@ -556,6 +556,6 @@ pub function compute_allocation(own c: range.Coder, r: Request): (range.Coder, A
     left -= tmp;
   }
   let sp = split_bands(r, coded, bits3, intensity, dual_stereo);
-  return (c, Allocation { coded_bands: coded, intensity: intensity, dual_stereo: dual_stereo, balance: sp.balance, pulses: sp.pulses, ebits: sp.ebits, fine_priority: sp.fine_priority });
+  (c, Allocation { coded_bands: coded, intensity: intensity, dual_stereo: dual_stereo, balance: sp.balance, pulses: sp.pulses, ebits: sp.ebits, fine_priority: sp.fine_priority })
 }
 ```

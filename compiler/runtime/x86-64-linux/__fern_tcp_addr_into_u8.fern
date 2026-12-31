@@ -43,5 +43,5 @@ function __fern_tcp_addr_into_u8(fd: i32, peer: bool, out: i32[]): i32 {
   }
   __raw_store8(o, 8 + 17, __raw_load8(sa, 2));
   __raw_store8(o, 8 + 18, __raw_load8(sa, 3));
-  return 19;
+  19
 }

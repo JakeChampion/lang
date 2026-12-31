@@ -11,17 +11,17 @@ struct Layer {
 struct Store { layers: Layer[] }
 
 function store_new(): Store {
-  return Store { layers: [Layer { writes: Map { }, deletes: [], parent: -1 }] };
+  Store { layers: [Layer { writes: Map { }, deletes: [], parent: -1 }] }
 }
 
 function root(): i32 {
-  return 0;
+  0
 }
 
 function snapshot(s: Store, at: i32): (Store, i32) {
   let l = Layer { writes: Map { }, deletes: [], parent: at };
   let next = Store { layers: s.layers.append(l) };
-  return (next, next.layers.len() - 1);
+  (next, next.layers.len() - 1)
 }
 
 function has_str(xs: string[], k: string): bool {
@@ -30,7 +30,7 @@ function has_str(xs: string[], k: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function put(s: Store, at: i32, k: string, v: i32): Store {
@@ -42,7 +42,7 @@ function put(s: Store, at: i32, k: string, v: i32): Store {
     }
   }
   let updated = Layer { ...l, writes: l.writes.insert(k, v), deletes: d };
-  return Store { ...s, layers: s.layers.with(at, updated) };
+  Store { ...s, layers: s.layers.with(at, updated) }
 }
 
 function del(s: Store, at: i32, k: string): Store {
@@ -58,7 +58,7 @@ function del(s: Store, at: i32, k: string): Store {
   if !has_str(d, k) {
     d = d.append(k);
   }
-  return Store { ...s, layers: s.layers.with(at, Layer { ...l, writes: w, deletes: d }) };
+  Store { ...s, layers: s.layers.with(at, Layer { ...l, writes: w, deletes: d }) }
 }
 
 function get(s: Store, at: i32, k: string): Option[i32] {
@@ -73,7 +73,7 @@ function get(s: Store, at: i32, k: string): Option[i32] {
     }
     cur = l.parent;
   }
-  return None;
+  None
 }
 
 function get_or(s: Store, at: i32, k: string, fallback: i32): i32 {
@@ -113,7 +113,7 @@ function visible_keys(s: Store, at: i32): string[] {
     out = kept;
     i -= 1;
   }
-  return out;
+  out
 }
 
 function flatten(s: Store, at: i32): Store {
@@ -122,7 +122,7 @@ function flatten(s: Store, at: i32): Store {
   for i in 0..ks.len() {
     w = w.insert(ks[i], get_or(s, at, ks[i], 0));
   }
-  return Store { layers: [Layer { writes: w, deletes: [], parent: -1 }] };
+  Store { layers: [Layer { writes: w, deletes: [], parent: -1 }] }
 }
 
 function stored_entries(s: Store): i32 {
@@ -130,7 +130,7 @@ function stored_entries(s: Store): i32 {
   for i in 0..s.layers.len() {
     n = n + s.layers[i].writes.len() + s.layers[i].deletes.len();
   }
-  return n;
+  n
 }
 
 function test_a_write_is_invisible_to_older_snapshots(): test.TestOutcome {
@@ -168,7 +168,7 @@ function test_a_write_is_invisible_to_older_snapshots(): test.TestOutcome {
   if get_or(s, v1, "b", -1) != 2 || get_or(s, v2, "b", -1) != 2 {
     return test.fail("an inherited key did not read through");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_snapshots_share_the_base(): test.TestOutcome {
@@ -201,7 +201,7 @@ function test_snapshots_share_the_base(): test.TestOutcome {
         + (m + n).to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_deletion_is_local_to_its_layer(): test.TestOutcome {
@@ -237,7 +237,7 @@ function test_a_deletion_is_local_to_its_layer(): test.TestOutcome {
   if get_or(s, child, "absent", -1) != -1 {
     return test.fail("deleting an absent key defined it");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_flattening_preserves_every_answer(): test.TestOutcome {
@@ -271,7 +271,7 @@ function test_flattening_preserves_every_answer(): test.TestOutcome {
   if visible_keys(f, root()).len() != visible_keys(s, at).len() {
     return test.fail("flattening changed the visible key count");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_visible_keys_agree_with_lookup(): test.TestOutcome {
@@ -311,14 +311,14 @@ function test_visible_keys_agree_with_lookup(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function bool_str(b: bool): string {
   if b {
     return "present";
   }
-  return "absent";
+  "absent"
 }
 
 function test_empty_overlays_are_transparent(): test.TestOutcome {
@@ -344,7 +344,7 @@ function test_empty_overlays_are_transparent(): test.TestOutcome {
     return test.fail("40 empty snapshots stored "
       + stored_entries(s).to_string() + " entries, wanted 6");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_branches_do_not_interfere(): test.TestOutcome {
@@ -381,7 +381,7 @@ function test_branches_do_not_interfere(): test.TestOutcome {
       return test.fail("branch b sees branch a's key");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -422,5 +422,5 @@ function main(): i32 {
   r = r.it("visible keys agree with lookup", test_visible_keys_agree_with_lookup);
   r = r.it("empty overlays are transparent", test_empty_overlays_are_transparent);
   r = r.it("branches do not interfere", test_branches_do_not_interfere);
-  return r.finish();
+  r.finish()
 }

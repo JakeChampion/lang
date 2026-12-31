@@ -28,14 +28,14 @@ const KEY_A: i32 = 0x00070004;
 
 function usage(): i32 {
   eprint("usage: remote_view ADDRESS PORT KEY pair|known SECRET|HOST_KEY PICTURES [screen]");
-  return 2;
+  2
 }
 
 function opening(mode: string, id: session.Identity, other: [u8]): Result[(u8, session.Opening), session.SessionError] {
   if mode == "pair" {
     return Ok((session.PAIR, session.client_pair(id, other)?));
   }
-  return Ok((session.KNOWN, session.client_known(id, other)?));
+  Ok((session.KNOWN, session.client_known(id, other)?))
 }
 
 function watch(own e: endpoint.ClientEnd, want: i64, screen: bool): i32 {
@@ -74,7 +74,7 @@ function watch(own e: endpoint.ClientEnd, want: i64, screen: bool): i32 {
   }
   print("shown " + seen.to_string() + " dropped " + e.viewer.dropped.to_string());
   e.close();
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -110,5 +110,5 @@ function main(): i32 {
     eprint("remote_view: cannot connect");
     return 1;
   };
-  return watch(endpoint.client_end(peer.client(l, kind, first)), want as i64, screen);
+  watch(endpoint.client_end(peer.client(l, kind, first)), want as i64, screen)
 }

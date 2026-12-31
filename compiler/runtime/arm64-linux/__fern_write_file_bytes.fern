@@ -52,5 +52,5 @@ function __fern_write_file_bytes(path: string, bytes: i32[]): Result[(), IoError
   if closed < 0 {
     return Err(__fern_io_error(0 - closed, __fern_path_copy(pathz_own, plen)));
   }
-  return Ok(());
+  Ok(())
 }

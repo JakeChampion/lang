@@ -14,7 +14,7 @@ function hash(sample: f32, previous: u32): u32 {
   for byte in 0..4 {
     checksum = (checksum ^ word >> byte * 8 & 255u32) * 16777619u32;
   }
-  return checksum;
+  checksum
 }
 
 // Consume the first sample of each returned block, as in the reference driver.
@@ -36,7 +36,7 @@ function decode(input: [u8], frames: bool, previous: u32): Result[(u32, i64), pc
     output = audio.samples;
     state = next;
   }
-  return Ok((previous, total));
+  Ok((previous, total))
 }
 
 function peak_rss(): i32 {
@@ -53,7 +53,7 @@ function peak_rss(): i32 {
       }
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -102,5 +102,5 @@ function main(): i32 {
   for sample in audio.samples {
     bytes = wire.put_le(bytes, f32_bits(sample) as u64, 4);
   }
-  return match write_file_bytes(argv[4], bytes) { Ok(_) => 0, Err(_) => 7 };
+  match write_file_bytes(argv[4], bytes) { Ok(_) => 0, Err(_) => 7 }
 }

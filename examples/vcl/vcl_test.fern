@@ -12,11 +12,11 @@ function roundtrip(src: string): string {
   if r.diags.len() > 0 {
     return "ERR:" + r.diags[0].msg;
   }
-  return printer.print_program(r.decls);
+  printer.print_program(r.decls)
 }
 
 function diag_count(src: string): i32 {
-  return parser.parse(src).diags.len();
+  parser.parse(src).diags.len()
 }
 
 function tok_texts(src: string): string[] {
@@ -25,79 +25,79 @@ function tok_texts(src: string): string[] {
   for i in 0..toks.len() - 1 {
     out = out.append(toks[i].text);
   }
-  return out;
+  out
 }
 
 function test_dashed_header_is_one_token(): test.TestOutcome {
-  return test.assert_eq_array(tok_texts("req.http.X-Forwarded-For"), ["req.http.X-Forwarded-For"]);
+  test.assert_eq_array(tok_texts("req.http.X-Forwarded-For"), ["req.http.X-Forwarded-For"])
 }
 
 function test_spaced_minus_is_an_operator(): test.TestOutcome {
-  return test.assert_eq_array(tok_texts("a - b"), ["a", "-", "b"]);
+  test.assert_eq_array(tok_texts("a - b"), ["a", "-", "b"])
 }
 
 function test_property_name_is_one_token(): test.TestOutcome {
-  return test.assert_eq_array(tok_texts(".first_byte_timeout = 5s;"), [".first_byte_timeout", "=", "5", ";"]);
+  test.assert_eq_array(tok_texts(".first_byte_timeout = 5s;"), [".first_byte_timeout", "=", "5", ";"])
 }
 
 function test_ms_beats_m(): test.TestOutcome {
   let toks = lexer.lex("100ms").toks;
-  return test.assert_eq(f"{toks[0].text}|{toks[0].aux}", "100|ms");
+  test.assert_eq(f"{toks[0].text}|{toks[0].aux}", "100|ms")
 }
 
 function test_byte_unit(): test.TestOutcome {
   let toks = lexer.lex("256KB").toks;
-  return test.assert_eq(f"{toks[0].text}|{toks[0].aux}", "256|KB");
+  test.assert_eq(f"{toks[0].text}|{toks[0].aux}", "256|KB")
 }
 
 function test_unit_needs_a_boundary(): test.TestOutcome {
-  return test.assert_eq_array(tok_texts("10secs"), ["10", "secs"]);
+  test.assert_eq_array(tok_texts("10secs"), ["10", "secs"])
 }
 
 function test_comment_forms(): test.TestOutcome {
-  return test.assert_eq_array(tok_texts("a # hash\nb // slash\n/* block\nspans */ c"), ["a", "b", "c"]);
+  test.assert_eq_array(tok_texts("a # hash\nb // slash\n/* block\nspans */ c"), ["a", "b", "c"])
 }
 
 function test_position_after_block_comment(): test.TestOutcome {
   let toks = lexer.lex("/* one\ntwo\n*/ here").toks;
-  return test.assert_eq(f"{toks[0].line}:{toks[0].col}", "3:4");
+  test.assert_eq(f"{toks[0].line}:{toks[0].col}", "3:4")
 }
 
 function test_unterminated_string_reports(): test.TestOutcome {
   let r = lexer.lex("sub s { set x = \"oops;\n}");
-  return test.assert_eq(r.diags.len(), 1);
+  test.assert_eq(r.diags.len(), 1)
 }
 
 function test_vcl_version(): test.TestOutcome {
-  return test.assert_eq(roundtrip("vcl 4.1;"), "vcl 4.1;\n");
+  test.assert_eq(roundtrip("vcl 4.1;"), "vcl 4.1;\n")
 }
 
 function test_import_from(): test.TestOutcome {
-  return test.assert_eq(roundtrip("import kv from \"/l/libvmod_kv.so\";"), "import kv from \"/l/libvmod_kv.so\";\n");
+  test.assert_eq(roundtrip("import kv from \"/l/libvmod_kv.so\";"), "import kv from \"/l/libvmod_kv.so\";\n")
 }
 
 function test_backend_none(): test.TestOutcome {
-  return test.assert_eq(roundtrip("backend broken none;"), "backend broken none;\n");
+  test.assert_eq(roundtrip("backend broken none;"), "backend broken none;\n")
 }
 
 function test_backend_with_inline_probe(): test.TestOutcome {
-  return test.assert_eq(roundtrip("backend b { .host = \"1.2.3.4\"; .probe = { .url = \"/\"; } }"), "backend b {\n    .host = \"1.2.3.4\";\n    .probe = {\n        .url = \"/\";\n    }\n}\n");
+  test.assert_eq(roundtrip("backend b { .host = \"1.2.3.4\"; .probe = { .url = \"/\"; } }"), "backend b {\n    .host = \"1.2.3.4\";\n    .probe = {\n        .url = \"/\";\n    }\n}\n")
 }
 
 function test_acl_entry_forms(): test.TestOutcome {
-  return test.assert_eq(roundtrip("acl a { \"localhost\"; \"192.0.2.0\"/24; ! \"192.0.2.23\"; (\"www.example.com\"); }"), "acl a {\n    \"localhost\";\n    \"192.0.2.0\"/24;\n    ! \"192.0.2.23\";\n    ( \"www.example.com\" );\n}\n");
+  test.assert_eq(roundtrip("acl a { \"localhost\"; \"192.0.2.0\"/24; ! \"192.0.2.23\"; (\"www.example.com\"); }"), "acl a {\n    \"localhost\";\n    \"192.0.2.0\"/24;\n    ! \"192.0.2.23\";\n    ( \"www.example.com\" );\n}\n")
 }
 
 function test_empty_sub(): test.TestOutcome {
-  return test.assert_eq(roundtrip("sub vcl_recv { }"), "sub vcl_recv { }\n");
+  test.assert_eq(roundtrip("sub vcl_recv { }"), "sub vcl_recv { }\n")
 }
 
 function test_top_level_layout(): test.TestOutcome {
-  return test.assert_eq(roundtrip("vcl 4.1; import std; import directors;"), "vcl 4.1;\n\nimport std;\nimport directors;\n");
+  test.assert_eq(roundtrip("vcl 4.1; import std; import directors;"), "vcl 4.1;\n\nimport std;\nimport directors;\n")
 }
 
 function test_set_compound_op(): test.TestOutcome {
-  return test.assert_contains(roundtrip("sub s { set req.http.X += \"more\"; }"), "set req.http.X += \"more\";");
+  test.assert_contains(roundtrip("sub s { set req.http.X += \"more\"; }"), "set req.http.X += \"more\";")
 }
 
 function test_return_forms(): test.TestOutcome {
@@ -111,7 +111,7 @@ function test_return_forms(): test.TestOutcome {
   if !out.contains("return;\n") {
     return test.fail("bare return lost: " + out);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_new_and_method_call(): test.TestOutcome {
@@ -122,7 +122,7 @@ function test_new_and_method_call(): test.TestOutcome {
   if !out.contains("rr.add_backend(o);") {
     return test.fail(out);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_unset_and_call(): test.TestOutcome {
@@ -133,7 +133,7 @@ function test_unset_and_call(): test.TestOutcome {
   if !out.contains("call helper;") {
     return test.fail(out);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_elseif_spellings_preserved(): test.TestOutcome {
@@ -151,11 +151,11 @@ function test_elseif_spellings_preserved(): test.TestOutcome {
   if !out.contains("} else {") {
     return test.fail("else lost: " + out);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_inline_c_block(): test.TestOutcome {
-  return test.assert_contains(roundtrip("sub s { C{ VRT_synth(ctx, 1); }C }"), "C{ VRT_synth(ctx, 1); }C");
+  test.assert_contains(roundtrip("sub s { C{ VRT_synth(ctx, 1); }C }"), "C{ VRT_synth(ctx, 1); }C")
 }
 
 function shape(e: ast.Expr): string {
@@ -192,52 +192,52 @@ function cond_shape(src: string): string {
   let SIf(i) = sub.body.stmts[0] else {
     return "ERR:not an if";
   };
-  return shape(i.arms[0].cond);
+  shape(i.arms[0].cond)
 }
 
 function test_and_binds_tighter_than_or(): test.TestOutcome {
-  return test.assert_eq(cond_shape("a || b && c"), "(|| a (&& b c))");
+  test.assert_eq(cond_shape("a || b && c"), "(|| a (&& b c))")
 }
 
 function test_comparison_and_additive_precedence(): test.TestOutcome {
-  return test.assert_eq(cond_shape("a + b == c && d"), "(&& (== (+ a b) c) d)");
+  test.assert_eq(cond_shape("a + b == c && d"), "(&& (== (+ a b) c) d)")
 }
 
 function test_binary_operators_are_left_associative(): test.TestOutcome {
-  return test.assert_eq(cond_shape("a - b - c"), "(- (- a b) c)");
+  test.assert_eq(cond_shape("a - b - c"), "(- (- a b) c)")
 }
 
 function test_parens_regroup_the_tree(): test.TestOutcome {
-  return test.assert_eq(cond_shape("(a || b) && c"), "(&& [(|| a b)] c)");
+  test.assert_eq(cond_shape("(a || b) && c"), "(&& [(|| a b)] c)")
 }
 
 function test_not_binds_looser_than_match(): test.TestOutcome {
-  return test.assert_eq(cond_shape("!client.ip ~ purgers"), "(! (~ client.ip purgers))");
+  test.assert_eq(cond_shape("!client.ip ~ purgers"), "(! (~ client.ip purgers))")
 }
 
 function test_not_does_not_swallow_and(): test.TestOutcome {
-  return test.assert_eq(cond_shape("!a && b"), "(&& (! a) b)");
+  test.assert_eq(cond_shape("!a && b"), "(&& (! a) b)")
 }
 
 function test_numeric_negation_binds_tightly(): test.TestOutcome {
-  return test.assert_eq(cond_shape("-a + b"), "(+ (- a) b)");
+  test.assert_eq(cond_shape("-a + b"), "(+ (- a) b)")
 }
 
 function test_parens_restore_tight_not(): test.TestOutcome {
-  return test.assert_eq(cond_shape("(!a) ~ b"), "(~ [(! a)] b)");
+  test.assert_eq(cond_shape("(!a) ~ b"), "(~ [(! a)] b)")
 }
 
 function test_written_parens_survive(): test.TestOutcome {
-  return test.assert_contains(roundtrip("sub s { if ((a || b) && c) { call x; } }"), "if ((a || b) && c)");
+  test.assert_contains(roundtrip("sub s { if ((a || b) && c) { call x; } }"), "if ((a || b) && c)")
 }
 
 function test_regex_match_operators(): test.TestOutcome {
   let out = roundtrip("sub s { if (req.url ~ \"^/a\" && req.url !~ \"^/b\") { call x; } }");
-  return test.assert_contains(out, "if (req.url ~ \"^/a\" && req.url !~ \"^/b\")");
+  test.assert_contains(out, "if (req.url ~ \"^/a\" && req.url !~ \"^/b\")")
 }
 
 function test_acl_match_and_negation(): test.TestOutcome {
-  return test.assert_contains(roundtrip("sub s { if (!client.ip ~ purgers) { call x; } }"), "if (!client.ip ~ purgers)");
+  test.assert_contains(roundtrip("sub s { if (!client.ip ~ purgers) { call x; } }"), "if (!client.ip ~ purgers)")
 }
 
 function test_long_string_forms(): test.TestOutcome {
@@ -251,7 +251,7 @@ function test_long_string_forms(): test.TestOutcome {
   if !out.contains("\"plain\"") {
     return test.fail("short form lost: " + out);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_duration_and_bytes_survive(): test.TestOutcome {
@@ -265,11 +265,11 @@ function test_duration_and_bytes_survive(): test.TestOutcome {
   if !out.contains("= 100ms;") {
     return test.fail(out);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_recovers_within_a_block(): test.TestOutcome {
-  return test.assert_eq(diag_count("sub s { set = 1; unset ; call ; set ok = 1; }"), 3);
+  test.assert_eq(diag_count("sub s { set = 1; unset ; call ; set ok = 1; }"), 3)
 }
 
 function test_recovers_across_declarations(): test.TestOutcome {
@@ -277,11 +277,11 @@ function test_recovers_across_declarations(): test.TestOutcome {
   if r.diags.len() == 0 {
     return test.fail("expected a diagnostic for the unnamed backend");
   }
-  return test.assert_eq(r.decls.len(), 1);
+  test.assert_eq(r.decls.len(), 1)
 }
 
 function test_error_inside_if_body_is_reported(): test.TestOutcome {
-  return test.assert_eq(diag_count("sub s { if (a) { set = 1; } }"), 1);
+  test.assert_eq(diag_count("sub s { if (a) { set = 1; } }"), 1)
 }
 
 function test_diagnostic_position(): test.TestOutcome {
@@ -289,18 +289,18 @@ function test_diagnostic_position(): test.TestOutcome {
   if r.diags.len() != 1 {
     return test.fail("expected one diagnostic");
   }
-  return test.assert_eq(r.diags[0].render("f.vcl"), "f.vcl:2:7: expected a variable name after 'set', found '='");
+  test.assert_eq(r.diags[0].render("f.vcl"), "f.vcl:2:7: expected a variable name after 'set', found '='")
 }
 
 function test_unclosed_brace_reports(): test.TestOutcome {
-  return test.assert_contains(roundtrip("sub s { call x;"), "ERR:unclosed '{'");
+  test.assert_contains(roundtrip("sub s { call x;"), "ERR:unclosed '{'")
 }
 
 function test_print_is_a_fixed_point(): test.TestOutcome {
   let src = "vcl 4.1;\nimport std;\nbackend b { .host = \"1.2.3.4\"; .probe = { .url = \"/\"; } }\nacl a { ! \"10.0.0.0\"/8; }\nsub vcl_recv {\n  if (req.url ~ \"^/x\" || (a && b)) { set req.http.H = \"v\"; return (pass); }\n  elseif (c) { unset req.http.H; }\n  else { std.log({\"long\"}); }\n}\n";
   let once = roundtrip(src);
   let twice = roundtrip(once);
-  return test.assert_eq(twice, once);
+  test.assert_eq(twice, once)
 }
 
 function main(): i32 {
@@ -346,5 +346,5 @@ function main(): i32 {
   r = r.it("diagnostic position", test_diagnostic_position);
   r = r.it("unclosed brace reports", test_unclosed_brace_reports);
   r = r.it("print is a fixed point", test_print_is_a_fixed_point);
-  return r.finish();
+  r.finish()
 }

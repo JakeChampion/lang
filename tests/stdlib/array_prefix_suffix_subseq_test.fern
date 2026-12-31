@@ -1,16 +1,16 @@
 import "std/test";
 
 function test_starts_with_i32_pass(): test.TestOutcome {
-  return test.assert_array_starts_with([1, 2, 3, 4, 5], [1, 2, 3]);
+  test.assert_array_starts_with([1, 2, 3, 4, 5], [1, 2, 3])
 }
 
 function test_starts_with_i32_empty_prefix_vacuous(): test.TestOutcome {
   let empty: i32[] = [];
-  return test.assert_array_starts_with([1, 2, 3], empty);
+  test.assert_array_starts_with([1, 2, 3], empty)
 }
 
 function test_starts_with_i32_full_array_is_own_prefix(): test.TestOutcome {
-  return test.assert_array_starts_with([1, 2, 3], [1, 2, 3]);
+  test.assert_array_starts_with([1, 2, 3], [1, 2, 3])
 }
 
 function test_starts_with_i32_prefix_too_long(): test.TestOutcome {
@@ -42,19 +42,19 @@ function test_starts_with_i32_mismatch_at_index(): test.TestOutcome {
 }
 
 function test_starts_with_string_pass(): test.TestOutcome {
-  return test.assert_array_starts_with(
+  test.assert_array_starts_with(
     ["alpha", "beta", "gamma"],
     ["alpha", "beta"],
-  );
+  )
 }
 
 function test_ends_with_i32_pass(): test.TestOutcome {
-  return test.assert_array_ends_with([1, 2, 3, 4, 5], [3, 4, 5]);
+  test.assert_array_ends_with([1, 2, 3, 4, 5], [3, 4, 5])
 }
 
 function test_ends_with_i32_empty_suffix_vacuous(): test.TestOutcome {
   let empty: i32[] = [];
-  return test.assert_array_ends_with([1, 2, 3], empty);
+  test.assert_array_ends_with([1, 2, 3], empty)
 }
 
 function test_ends_with_i32_suffix_too_long(): test.TestOutcome {
@@ -86,36 +86,36 @@ function test_ends_with_i32_mismatch_reports_arr_index(): test.TestOutcome {
 }
 
 function test_ends_with_string_pass(): test.TestOutcome {
-  return test.assert_array_ends_with(
+  test.assert_array_ends_with(
     ["alpha", "beta", "gamma"],
     ["beta", "gamma"],
-  );
+  )
 }
 
 function test_subseq_i32_pass_middle(): test.TestOutcome {
-  return test.assert_array_contains_subseq(
+  test.assert_array_contains_subseq(
     [10, 20, 30, 40, 50],
     [30, 40],
-  );
+  )
 }
 
 function test_subseq_i32_pass_at_start(): test.TestOutcome {
-  return test.assert_array_contains_subseq(
+  test.assert_array_contains_subseq(
     [10, 20, 30],
     [10, 20],
-  );
+  )
 }
 
 function test_subseq_i32_pass_at_end(): test.TestOutcome {
-  return test.assert_array_contains_subseq(
+  test.assert_array_contains_subseq(
     [10, 20, 30],
     [20, 30],
-  );
+  )
 }
 
 function test_subseq_i32_empty_vacuous(): test.TestOutcome {
   let empty: i32[] = [];
-  return test.assert_array_contains_subseq([1, 2, 3], empty);
+  test.assert_array_contains_subseq([1, 2, 3], empty)
 }
 
 function test_subseq_i32_needle_longer(): test.TestOutcome {
@@ -146,16 +146,16 @@ function test_subseq_i32_order_matters(): test.TestOutcome {
 }
 
 function test_subseq_i32_almost_match(): test.TestOutcome {
-  return test.assert_array_contains_subseq(
+  test.assert_array_contains_subseq(
     [1, 2, 3, 1, 2, 4], [1, 2, 4],
-  );
+  )
 }
 
 function test_subseq_string_pass(): test.TestOutcome {
-  return test.assert_array_contains_subseq(
+  test.assert_array_contains_subseq(
     ["GET", "/foo", "HTTP/1.1"],
     ["/foo", "HTTP/1.1"],
-  );
+  )
 }
 
 function test_subseq_string_missing(): test.TestOutcome {
@@ -194,5 +194,5 @@ function main(): i32 {
   r = r.it("subseq_i32 retries after partial", test_subseq_i32_almost_match);
   r = r.it("subseq_string pass", test_subseq_string_pass);
   r = r.it("subseq_string missing fails", test_subseq_string_missing);
-  return r.finish();
+  r.finish()
 }

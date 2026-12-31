@@ -54,7 +54,7 @@ function length_size(n: i32): Result[(), frame.VideoError] {
   if n != 1 && n != 2 && n != 4 {
     return Err(frame.Unsupported);
   }
-  return Ok(());
+  Ok(())
 }
 
 function annex_prefix(input: [u8], at: i32): Result[i32, frame.VideoError] {
@@ -71,14 +71,14 @@ function annex_prefix(input: [u8], at: i32): Result[i32, frame.VideoError] {
   if at + 1 == input.len() {
     return Err(frame.Truncated);
   }
-  return Ok(at + 1);
+  Ok(at + 1)
 }
 
 function annex_unit(start: i32, end: i32, next: i32): Result[Option[AnnexUnit], frame.VideoError] {
   if start == end {
     return Err(frame.Header);
   }
-  return Ok(Some(AnnexUnit { offset: start, size: end - start, next_offset: next }));
+  Ok(Some(AnnexUnit { offset: start, size: end - start, next_offset: next }))
 }
 
 function annex_body(input: [u8], start: i32): Result[Option[AnnexUnit], frame.VideoError] {
@@ -96,7 +96,7 @@ function annex_body(input: [u8], start: i32): Result[Option[AnnexUnit], frame.Vi
     }
     at += 1;
   }
-  return annex_unit(start, input.len() - zeros, input.len());
+  annex_unit(start, input.len() - zeros, input.len())
 }
 
 pub function next_annex_b(input: [u8], offset: i32, limits: frame.Limits): Result[Option[AnnexUnit], frame.VideoError] {
@@ -107,7 +107,7 @@ pub function next_annex_b(input: [u8], offset: i32, limits: frame.Limits): Resul
   if offset == input.len() {
     return Ok(None);
   }
-  return annex_body(input, annex_prefix(input, offset)?);
+  annex_body(input, annex_prefix(input, offset)?)
 }
 
 function append_length_unit(own output: u8[], input: [u8], prefix_bytes: i32, budget: i32): Result[u8[], frame.VideoError] {
@@ -119,7 +119,7 @@ function append_length_unit(own output: u8[], input: [u8], prefix_bytes: i32, bu
   for byte in input {
     output = output.append(byte);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 pub function to_length_prefixed(input: [u8], prefix_bytes: i32, limits: frame.Limits): Result[u8[], frame.VideoError] {
@@ -137,7 +137,7 @@ pub function to_length_prefixed(input: [u8], prefix_bytes: i32, limits: frame.Li
     output = append_length_unit(output, input[unit.offset:unit.offset + unit.size], prefix_bytes, limits.max_packet_bytes)?;
     at = unit.next_offset;
   }
-  return Ok(output);
+  Ok(output)
 }
 
 function append_unit(own output: u8[], input: [u8], at: i32, size: i32, budget: i32): Result[u8[], frame.VideoError] {
@@ -148,7 +148,7 @@ function append_unit(own output: u8[], input: [u8], at: i32, size: i32, budget: 
   for i in 0..size {
     output = output.append(input[at + i]);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 pub function to_annex_b(input: [u8], prefix_bytes: i32, limits: frame.Limits): Result[u8[], frame.VideoError] {
@@ -174,7 +174,7 @@ pub function to_annex_b(input: [u8], prefix_bytes: i32, limits: frame.Limits): R
     output = append_unit(output, input, at, size as i32, limits.max_packet_bytes)?;
     at += size as i32;
   }
-  return Ok(output);
+  Ok(output)
 }
 
 // Whether the unit at `pos` is of the parameter-set type the array holds.
@@ -190,7 +190,7 @@ function unit_kind_ok(input: [u8], pos: i32, nal_type: i32, hevc: bool): bool {
     return (input[pos] & 96u8) != 0u8;
   }
   let temporal = input[pos + 1] & 7u8;
-  return temporal != 0u8 && (nal_type >= 34 || temporal == 1u8);
+  temporal != 0u8 && (nal_type >= 34 || temporal == 1u8)
 }
 
 function read_units(input: [u8], at: i32, count: i32, nal_type: i32, hevc: bool, own output: u8[], budget: i32): Result[Units, frame.VideoError] {
@@ -214,7 +214,7 @@ function read_units(input: [u8], at: i32, count: i32, nal_type: i32, hevc: bool,
     output = append_unit(output, input, pos, size, budget)?;
     pos += size;
   }
-  return Ok(Units { bytes: output, next_offset: pos });
+  Ok(Units { bytes: output, next_offset: pos })
 }
 
 // The AVC profiles whose avcC record may carry the extension block.
@@ -224,7 +224,7 @@ function extended_profile(profile: u8): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 struct Sets { prefix: i32, sps: u8[], pps: u8[], at: i32 }
@@ -250,7 +250,7 @@ function avc_sets(input: [u8], limits: frame.Limits): Result[Sets, frame.VideoEr
     return Err(frame.Unsupported);
   }
   let pps = read_units(input, at + 1, npps, 8, false, [], limits.max_packet_bytes - sps.bytes.len())?;
-  return Ok(Sets { prefix: prefix, sps: sps.bytes, pps: pps.bytes, at: pps.next_offset });
+  Ok(Sets { prefix: prefix, sps: sps.bytes, pps: pps.bytes, at: pps.next_offset })
 }
 
 // The extension block after the PPS array, appended to the SPS units.
@@ -264,7 +264,7 @@ function avc_extensions(input: [u8], at: i32, own csd0: u8[], budget: i32): Resu
   if (input[at] & 252u8) != 252u8 || (input[at + 1] & 248u8) != 248u8 || (input[at + 2] & 248u8) != 248u8 {
     return Err(frame.Header);
   }
-  return read_units(input, at + 4, input[at + 3] as i32, 13, false, csd0, budget);
+  read_units(input, at + 4, input[at + 3] as i32, 13, false, csd0, budget)
 }
 
 pub function avc_config(input: [u8], limits: frame.Limits): Result[Config, frame.VideoError] {
@@ -286,14 +286,14 @@ pub function avc_config(input: [u8], limits: frame.Limits): Result[Config, frame
   if at != input.len() {
     return Err(frame.Header);
   }
-  return Ok(Config { length_size: sets.prefix, csd0: csd0, csd1: sets.pps });
+  Ok(Config { length_size: sets.prefix, csd0: csd0, csd1: sets.pps })
 }
 
 struct Arrays { vps: u8[], sps: u8[], pps: u8[], sei: u8[] }
 
 // The reserved bits of an hvcC record's fixed part, all set.
 function hevc_header_ok(input: [u8]): bool {
-  return (input[13] & 240u8) == 240u8 && (input[15] & 252u8) == 252u8 && (input[16] & 252u8) == 252u8 && (input[17] & 248u8) == 248u8 && (input[18] & 248u8) == 248u8;
+  (input[13] & 240u8) == 240u8 && (input[15] & 252u8) == 252u8 && (input[16] & 252u8) == 252u8 && (input[17] & 248u8) == 248u8 && (input[18] & 248u8) == 248u8
 }
 
 // The NAL type an array holds: VPS, SPS, PPS, or prefix or suffix SEI.
@@ -305,7 +305,7 @@ function hevc_array_kind(input: [u8], at: i32): Result[i32, frame.VideoError] {
   if (kind < 32 || kind > 34) && kind != 39 && kind != 40 {
     return Err(frame.Unsupported);
   }
-  return Ok(kind);
+  Ok(kind)
 }
 
 // The arrays of an hvcC record from offset 23, each into its own buffer,
@@ -348,7 +348,7 @@ function hevc_arrays(input: [u8], limits: frame.Limits): Result[Arrays, frame.Vi
   if at != input.len() {
     return Err(frame.Header);
   }
-  return Ok(Arrays { vps: vps, sps: sps, pps: pps, sei: sei });
+  Ok(Arrays { vps: vps, sps: sps, pps: pps, sei: sei })
 }
 
 // The arrays in VPS, SPS, PPS, SEI order as one buffer.
@@ -363,7 +363,7 @@ function joined(a: Arrays): u8[] {
   for b in a.sei {
     output = output.append(b);
   }
-  return output;
+  output
 }
 
 pub function hevc_config(input: [u8], limits: frame.Limits): Result[Config, frame.VideoError] {
@@ -383,6 +383,6 @@ pub function hevc_config(input: [u8], limits: frame.Limits): Result[Config, fram
   if a.vps.len() == 0 || a.sps.len() == 0 || a.pps.len() == 0 {
     return Err(frame.Header);
   }
-  return Ok(Config { length_size: prefix, csd0: joined(a), csd1: [] });
+  Ok(Config { length_size: prefix, csd0: joined(a), csd1: [] })
 }
 ```

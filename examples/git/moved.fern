@@ -64,7 +64,7 @@ pub function parse(v: string): i32 {
   if v == "dimmed-zebra" || v == "dimmed_zebra" {
     return DIMMED_ZEBRA;
   }
-  return -1;
+  -1
 }
 
 // The modes of a value of `--color-moved-ws`, and the errors of git:
@@ -91,7 +91,7 @@ pub function parse_ws(v: string): (i32, string[]) {
   if (mode & WS_ALLOW_INDENT) != 0 && (mode & (WS_IGNORE_CHANGE | WS_IGNORE_AT_EOL | WS_IGNORE_ALL)) != 0 {
     errors = errors.append("error: color-moved-ws: allow-indentation-change cannot be combined with other whitespace modes");
   }
-  return (mode, errors);
+  (mode, errors)
 }
 
 // The text that two lines share when they are the same for the modes of
@@ -128,7 +128,7 @@ function key_of(line: string, mode: i32): string {
       i += 1;
     }
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 
 // The visual width of the indent of `line` and the end of the indent, or a
@@ -162,7 +162,7 @@ function indent_of(line: string, tab_width: i32): (i32, i32) {
   if i == len {
     return (BLANK, len);
   }
-  return (width, off);
+  (width, off)
 }
 
 // The lines of the diff of a commit for the search of moved blocks, and
@@ -212,7 +212,7 @@ function lines_of(kinds: i32[], texts: string[], tab_widths: i32[], mode: i32): 
       dels = dels.with(id, k);
     }
   }
-  return Lines { kinds: kinds, texts: texts, ids: ids, next_line: next_line, next_match: next_match, adds: adds, dels: dels, widths: widths };
+  Lines { kinds: kinds, texts: texts, ids: ids, next_line: next_line, next_match: next_match, adds: adds, dels: dels, widths: widths }
 }
 
 // The marks with the block of `length` lines before line `n` unmarked when
@@ -237,7 +237,7 @@ function adjust_last(flags_in: i32[], l: Lines, n: i32, length: i32, form: i32):
   for i in 1..length + 1 {
     flags = flags.with(n - i, flags[n - i] & ~MOVED);
   }
-  return (flags, false);
+  (flags, false)
 }
 
 // The difference of the indents of a block: that of its lines, or BLANK
@@ -246,7 +246,7 @@ function delta_of(l: Lines, a: i32, b: i32): i32 {
   if l.widths[a] == BLANK && l.widths[b] == BLANK {
     return BLANK;
   }
-  return l.widths[a] - l.widths[b];
+  l.widths[a] - l.widths[b]
 }
 
 // The blocks that go on with the line `k`, with the difference of their
@@ -272,7 +272,7 @@ function advance(l: Lines, blocks: i32[], deltas: i32[], k: i32, mode: i32): (i3
     out = out.append(cur);
     out_deltas = out_deltas.append(delta);
   }
-  return (out, out_deltas);
+  (out, out_deltas)
 }
 
 // The marks of each line: `mark_color_as_moved` of git, and
@@ -351,7 +351,7 @@ pub function mark(kinds: i32[], texts: string[], tab_widths: i32[], form: i32, m
   if form == DIMMED_ZEBRA {
     flags = dimmed(kinds, flags);
   }
-  return flags;
+  flags
 }
 
 // The marks with DIM on the moved lines inside a block, and on the moved
@@ -376,5 +376,5 @@ function dimmed(kinds: i32[], flags_in: i32[]): i32[] {
     }
     flags = flags.with(k, flags[k] | DIM);
   }
-  return flags;
+  flags
 }

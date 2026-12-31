@@ -14,5 +14,5 @@ pub function picture(format: frame.Format, n: i32): u32[] {
       out = out.append(0xFF000000 as u32 | colour);
     }
   }
-  return out.with(0, 0xFF000000 as u32 | (n & 0xFFFFFF) as u32);
+  out.with(0, 0xFF000000 as u32 | (n & 0xFFFFFF) as u32)
 }

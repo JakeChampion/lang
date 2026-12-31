@@ -8,5 +8,5 @@ function __fern_now_ns(): i64 {
   }
   let sec = __load_i64(ts);
   let sub = __load_i64(ts + 8);
-  return sec * (1000000000 as i64) + sub * (1 as i64);
+  sec * (1000000000 as i64) + sub * (1 as i64)
 }

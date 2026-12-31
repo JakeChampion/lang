@@ -241,14 +241,14 @@ func stdlibMethodsFernSource(index, narrow map[string]map[string]string) string 
 			}
 		}
 	}
-	b.WriteString("  return [];\n}\n\n")
+	b.WriteString("  []\n}\n\n")
 	b.WriteString(`pub function module_of(receiver: string, method: string): string {
   for i in 0..METHODS.len() {
     if METHODS[i] == method && RECEIVERS[i] == receiver {
       return MODULES[MODULE_SLOTS[i] as i32];
     }
   }
-  return "";
+  ""
 }
 
 `)
@@ -260,7 +260,7 @@ func stdlibMethodsFernSource(index, narrow map[string]map[string]string) string 
 		}
 		b.WriteString("  }\n")
 	}
-	b.WriteString("  return \"\";\n}\n\n")
+	b.WriteString("  \"\"\n}\n\n")
 	b.WriteString(`pub function methods_on(receiver: string): string[] {
   let out: string[] = [];
   for i in 0..METHODS.len() {
@@ -268,7 +268,7 @@ func stdlibMethodsFernSource(index, narrow map[string]map[string]string) string 
       out = out.append(METHODS[i]);
     }
   }
-  return out;
+  out
 }
 `)
 	return b.String()

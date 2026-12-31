@@ -18,5 +18,5 @@ function main(): i32 {
   for value in check.values(result) {
     print(value.to_string());
   }
-  return 0;
+  0
 }

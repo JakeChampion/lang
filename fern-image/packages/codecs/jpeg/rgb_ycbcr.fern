@@ -11,7 +11,7 @@ function chroma_channel(value: i64): u8 {
   if value >= 2550000 {
     return 255;
   }
-  return ((value + 5000) / 10000) as u8;
+  ((value + 5000) / 10000) as u8
 }
 
 // JFIF 1.02 page 3 decimal equations, evaluated in exact ten-thousandths.
@@ -19,11 +19,11 @@ pub function convert(r: u8, g: u8, b: u8): Samples {
   let red = r as i64;
   let green = g as i64;
   let blue = b as i64;
-  return Samples {
+  Samples {
     y: ((2990i64 * red + 5870i64 * green + 1140i64 * blue + 5000i64) / 10000i64) as u8,
     cb: chroma_channel(1280000i64 - 1687i64 * red - 3313i64 * green + 5000i64 * blue),
     cr: chroma_channel(1280000i64 + 5000i64 * red - 4187i64 * green - 813i64 * blue),
-  };
+  }
 }
 
 function admit(rgb: [u8], max_output_bytes: i32): Result[(), ConvertError] {
@@ -33,7 +33,7 @@ function admit(rgb: [u8], max_output_bytes: i32): Result[(), ConvertError] {
   if max_output_bytes <= 0 || rgb.len() > max_output_bytes || rgb.len() > 67108864 {
     return Err(ConvertError.Limit);
   }
-  return Ok(());
+  Ok(())
 }
 
 // Input and output use explicit packed RGB and Y, Cb, Cr order respectively.
@@ -56,5 +56,5 @@ pub function convert_row(rgb: [u8], max_output_bytes: i32, cancelled: () => bool
   if cancelled() {
     return Err(ConvertError.Cancelled);
   }
-  return Ok(output);
+  Ok(output)
 }

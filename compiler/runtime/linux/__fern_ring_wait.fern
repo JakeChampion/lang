@@ -51,5 +51,5 @@ function __fern_ring_wait(ring: i64, events: i32[], timeout_ms: i32): i32 {
   if n == 0 && r < 0 && r != -62 {
     return r;
   }
-  return n;
+  n
 }

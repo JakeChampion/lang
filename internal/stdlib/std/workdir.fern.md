@@ -26,12 +26,12 @@ The working directory and the root directory belong to the process. A change app
 // The absolute path of the working directory. It is an error when the
 // directory is gone, or when the path is not UTF-8.
 pub function current(): Result[string, IoError] {
-  return getcwd();
+  getcwd()
 }
 
 // Makes `path` the working directory.
 pub function change(path: string): Result[(), IoError] {
-  return chdir(path);
+  chdir(path)
 }
 ```
 
@@ -43,6 +43,6 @@ pub function change(path: string): Result[(), IoError] {
 // The working directory does not change, so a program that must stay below
 // the new root calls `change("/")` next.
 pub function change_root(path: string): Result[(), IoError] {
-  return chroot(path);
+  chroot(path)
 }
 ```

@@ -10,13 +10,13 @@ function sample(): classfile.Class {
   let Ok(c) = classfile.parse(classfile_vectors.sample()) else {
     exit(90);
   };
-  return c;
+  c
 }
 
 function test_names(): test.TestOutcome {
   let c = sample();
   let got = c.name + " < " + c.parent + " : " + c.interfaces.join(",") + " v" + c.version.to_string() + " " + classfile.has(c.access, classfile.PUBLIC).to_string() + " " + classfile.has(c.access, classfile.INTERFACE).to_string();
-  return test.assert_eq(got, "dev/fern/Sample < java/util/AbstractList : java/lang/Runnable,java/lang/Comparable v52 true false");
+  test.assert_eq(got, "dev/fern/Sample < java/util/AbstractList : java/lang/Runnable,java/lang/Comparable v52 true false")
 }
 
 function test_fields(): test.TestOutcome {
@@ -24,18 +24,18 @@ function test_fields(): test.TestOutcome {
   for f in sample().fields {
     got = got.append(f.name + " " + f.descriptor);
   }
-  return test.assert_eq(got.join("; "), "COUNT I; BIG J; HALF F; THIRD D; NAME Ljava/lang/String;; ON Z; LETTER C; counts [I; label Ljava/lang/String;");
+  test.assert_eq(got.join("; "), "COUNT I; BIG J; HALF F; THIRD D; NAME Ljava/lang/String;; ON Z; LETTER C; counts [I; label Ljava/lang/String;")
 }
 
 function shown(v: Option[classfile.Constant]): string {
-  return match v {
+  match v {
     None => "none",
     Some(Int(n)) => "int " + n.to_string(),
     Some(Long(n)) => "long " + n.to_string(),
     Some(Float(x)) => "float " + (x as f64).to_string(),
     Some(Double(x)) => "double " + x.to_string(),
     Some(Text(s)) => "text " + s,
-  };
+  }
 }
 
 function test_constants(): test.TestOutcome {
@@ -45,7 +45,7 @@ function test_constants(): test.TestOutcome {
   }
   // The text has a character of two bytes, a character above U+FFFF and a
   // NUL.
-  return test.assert_eq(got.join("; "), "int -7; long 5000000000; float 0.5; double 0.25; text fern é 🌿 \x00 end; int 1; int 65; none; none");
+  test.assert_eq(got.join("; "), "int -7; long 5000000000; float 0.5; double 0.25; text fern é 🌿 \x00 end; int 1; int 65; none; none")
 }
 
 function test_field_flags(): test.TestOutcome {
@@ -54,7 +54,7 @@ function test_field_flags(): test.TestOutcome {
   let counts = fields[7];
   let label = fields[8];
   let got = classfile.has(count.access, classfile.STATIC).to_string() + " " + classfile.has(count.access, classfile.FINAL).to_string() + " " + classfile.has(counts.access, classfile.PROTECTED).to_string() + " " + classfile.has(counts.access, classfile.STATIC).to_string() + " " + classfile.has(label.access, classfile.PRIVATE).to_string();
-  return test.assert_eq(got, "true true true false true");
+  test.assert_eq(got, "true true true false true")
 }
 
 function test_methods(): test.TestOutcome {
@@ -72,7 +72,7 @@ function test_methods(): test.TestOutcome {
     }
     got = got.append(m.name + m.descriptor + flags);
   }
-  return test.assert_eq(got.join(" "), "<init>(Ljava/lang/String;I)V run()V compareTo(Ldev/fern/Sample;)I get(I)Ljava/lang/String; size()I total([JD[Ljava/lang/Object;)J static varargs rows(SCBZF)[[B get(I)Ljava/lang/Object; bridge compareTo(Ljava/lang/Object;)I bridge");
+  test.assert_eq(got.join(" "), "<init>(Ljava/lang/String;I)V run()V compareTo(Ldev/fern/Sample;)I get(I)Ljava/lang/String; size()I total([JD[Ljava/lang/Object;)J static varargs rows(SCBZF)[[B get(I)Ljava/lang/Object; bridge compareTo(Ljava/lang/Object;)I bridge")
 }
 
 function test_interface(): test.TestOutcome {
@@ -80,11 +80,11 @@ function test_interface(): test.TestOutcome {
     return test.fail("the interface does not parse");
   };
   let got = c.name + " < " + c.parent + " " + classfile.has(c.access, classfile.INTERFACE).to_string() + " " + c.fields[0].name + "=" + shown(c.fields[0].constant) + " " + c.methods[0].name + c.methods[0].descriptor + " " + classfile.has(c.methods[0].access, classfile.ABSTRACT).to_string();
-  return test.assert_eq(got, "dev/fern/Shape < java/lang/Object true SIDES=int 4 area()D true");
+  test.assert_eq(got, "dev/fern/Shape < java/lang/Object true SIDES=int 4 area()D true")
 }
 
 function type_text(t: classfile.Type): string {
-  return t.base + t.class + "*" + t.dims.to_string();
+  t.base + t.class + "*" + t.dims.to_string()
 }
 
 function signature_text(d: string): string {
@@ -95,12 +95,12 @@ function signature_text(d: string): string {
   for p in sig.params {
     out += type_text(p) + " ";
   }
-  return out + "-> " + type_text(sig.result);
+  out + "-> " + type_text(sig.result)
 }
 
 function test_signature(): test.TestOutcome {
   let got = signature_text("()V") + ", " + signature_text("([JD[Ljava/lang/Object;)J") + ", " + signature_text("(SCBZF)[[B");
-  return test.assert_eq(got, "-> V*0, J*1 D*0 Ljava/lang/Object*1 -> J*0, S*0 C*0 B*0 Z*0 F*0 -> B*2");
+  test.assert_eq(got, "-> V*0, J*1 D*0 Ljava/lang/Object*1 -> J*0, S*0 C*0 B*0 Z*0 F*0 -> B*2")
 }
 
 function test_signature_refusals(): test.TestOutcome {
@@ -108,26 +108,26 @@ function test_signature_refusals(): test.TestOutcome {
   for d in ["", "I", "()", "(", "(I", "(V)V", "(Ljava/lang/String)V", "(L;)V", "()VV", "()II", "(Q)V", "()["] {
     got = got.append(signature_text(d));
   }
-  return test.assert_eq(got.join(" "), "none none none none none none none none none none none none");
+  test.assert_eq(got.join(" "), "none none none none none none none none none none none none")
 }
 
 function field_text(d: string): string {
   let Some(t) = classfile.field_type(d) else {
     return "none";
   };
-  return type_text(t);
+  type_text(t)
 }
 
 function test_field_type(): test.TestOutcome {
   let got = field_text("I") + " " + field_text("[[Ljava/util/List;") + " " + field_text("V") + " " + field_text("II") + " " + field_text("[") + " " + field_text("");
-  return test.assert_eq(got, "I*0 Ljava/util/List*2 none none none none");
+  test.assert_eq(got, "I*0 Ljava/util/List*2 none none none none")
 }
 
 function flow(): classfile.Class {
   let Ok(c) = classfile.parse(classfile_vectors.flow()) else {
     exit(91);
   };
-  return c;
+  c
 }
 
 // The method `name` of `c`.
@@ -152,12 +152,12 @@ function test_code(): test.TestOutcome {
     out = out.append(h.start.to_string() + "-" + h.end.to_string() + ">" + h.target.to_string() + " " + (if h.catch_type == "" { "any" } else { h.catch_type }));
   }
   let got = code.max_stack.to_string() + " " + code.max_locals.to_string() + " " + (code.bytes[0] as i32).to_string() + " | " + out.join(", ") + " | " + m.throws.join(",");
-  return test.assert_eq(got, "2 5 42 | 0-4>8 java/lang/ArrayIndexOutOfBoundsException, 0-4>15 java/lang/NullPointerException, 0-4>15 java/lang/ClassCastException, 0-4>23 any, 8-11>23 any, 15-19>23 any, 23-25>23 any | java/lang/IllegalStateException,java/io/IOException");
+  test.assert_eq(got, "2 5 42 | 0-4>8 java/lang/ArrayIndexOutOfBoundsException, 0-4>15 java/lang/NullPointerException, 0-4>15 java/lang/ClassCastException, 0-4>23 any, 8-11>23 any, 15-19>23 any, 23-25>23 any | java/lang/IllegalStateException,java/io/IOException")
 }
 
 // The text of the constant `index` of `c`.
 function entry_text(c: classfile.Class, index: i32): string {
-  return match c.pool[index] {
+  match c.pool[index] {
     Unused => "unused",
     Utf8(t) => "utf8 " + t,
     ClassOf(n) => "class " + n,
@@ -166,7 +166,7 @@ function entry_text(c: classfile.Class, index: i32): string {
     MethodType(d) => "type " + d,
     InvokeDynamic(b, name, d) => "indy " + b.to_string() + " " + name + d,
     _ => "other",
-  };
+  }
 }
 
 // The lambda of Flow.later: its constant InvokeDynamic, and the bootstrap
@@ -184,7 +184,7 @@ function test_bootstraps(): test.TestOutcome {
     args = args.append(entry_text(c, a));
   }
   let got = entry_text(c, indy) + " | " + c.bootstraps.len().to_string() + " " + entry_text(c, b.method) + " | " + args.join("; ");
-  return test.assert_eq(got, "indy 0 getAsInt(I)Ljava/util/function/IntSupplier; | 1 handle 6 method java/lang/invoke/LambdaMetafactory.metafactory(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite; | type ()I; handle 6 method dev/fern/Flow.lambda$later$0(I)I; type ()I");
+  test.assert_eq(got, "indy 0 getAsInt(I)Ljava/util/function/IntSupplier; | 1 handle 6 method java/lang/invoke/LambdaMetafactory.metafactory(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite; | type ()I; handle 6 method dev/fern/Flow.lambda$later$0(I)I; type ()I")
 }
 
 // class_at and ref_at give the class and the method of an index of the
@@ -208,7 +208,7 @@ function test_pool_refs(): test.TestOutcome {
   }
   let misses = [c.ref_at(first).is_none(), c.class_at(target).is_none(), c.class_at(0).is_none(), c.class_at(c.pool.len()).is_none(), c.ref_at(-1).is_none()];
   let got = method + " | " + has_text(classes, "dev/fern/Flow").to_string() + " | " + misses.map((m: bool): string => m.to_string()).join(",");
-  return test.assert_eq(got, "dev/fern/Flow.lambda$later$0(I)I | true | true,true,true,true,true");
+  test.assert_eq(got, "dev/fern/Flow.lambda$later$0(I)I | true | true,true,true,true,true")
 }
 
 function has_text(xs: string[], x: string): bool {
@@ -217,20 +217,20 @@ function has_text(xs: string[], x: string): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // A method with no code: the native method of Sample.
 function test_no_code(): test.TestOutcome {
   let rows = method_named(sample(), "rows");
-  return test.assert_eq(rows.code.is_none().to_string() + " " + method_named(sample(), "size").code.is_some().to_string(), "true true");
+  test.assert_eq(rows.code.is_none().to_string() + " " + method_named(sample(), "size").code.is_some().to_string(), "true true")
 }
 
 function refusal(bytes: [u8]): string {
-  return match classfile.parse(bytes) {
+  match classfile.parse(bytes) {
     Ok(c) => "ok " + c.name,
     Err(e) => e.message(),
-  };
+  }
 }
 
 function test_refusals(): test.TestOutcome {
@@ -239,7 +239,7 @@ function test_refusals(): test.TestOutcome {
   // Constant 1 starts at byte 10.
   let tag = good.with(10, 99 as u8);
   let got = refusal(good[0:0]) + "; " + refusal(magic) + "; " + refusal(tag) + "; " + refusal(good[0:40]);
-  return test.assert_eq(got, "classfile: the bytes end inside the class at byte 0; classfile: the magic is not CAFEBABE at byte 0; classfile: the constant has an unknown tag at byte 10; classfile: the bytes end inside the class at byte 34");
+  test.assert_eq(got, "classfile: the bytes end inside the class at byte 0; classfile: the magic is not CAFEBABE at byte 0; classfile: the constant has an unknown tag at byte 10; classfile: the bytes end inside the class at byte 34")
 }
 
 // No prefix of a class file parses to its end, and none reads past its
@@ -257,7 +257,7 @@ function test_each_prefix(): test.TestOutcome {
       parsed = parsed.append(n);
     }
   }
-  return test.assert_eq(parsed.len().to_string() + " " + whole.methods.len().to_string(), "0 9");
+  test.assert_eq(parsed.len().to_string() + " " + whole.methods.len().to_string(), "0 9")
 }
 
 function main(): i32 {
@@ -277,5 +277,5 @@ function main(): i32 {
   r = r.it("class_at and ref_at give the class and the method of an index", test_pool_refs);
   r = r.it("parse refuses a damaged class file", test_refusals);
   r = r.it("parse is safe on each prefix of a class file", test_each_prefix);
-  return r.finish();
+  r.finish()
 }

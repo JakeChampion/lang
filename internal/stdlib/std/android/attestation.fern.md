@@ -202,7 +202,7 @@ pub enum AttestationError {
 }
 
 pub function (e: AttestationError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for AttestationError {}
@@ -264,7 +264,7 @@ function __int64(b: [u8], e: der.Element): Result[i64, AttestationError] {
     out = out << 8 | v[i] as i64;
     i += 1;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 function __level(b: [u8], e: der.Element): Result[SecurityLevel, AttestationError] {
@@ -278,7 +278,7 @@ function __level(b: [u8], e: der.Element): Result[SecurityLevel, AttestationErro
   if n == 2 {
     return Ok(StrongBox);
   }
-  return Err(Malformed("security level " + n.to_string()));
+  Err(Malformed("security level " + n.to_string()))
 }
 ```
 
@@ -292,7 +292,7 @@ function __tag_number(tag: i32): i32 {
   if (tag & 0x1f) == 0x1f {
     return tag >> 8;
   }
-  return tag & 0x1f;
+  tag & 0x1f
 }
 
 function __authorizations(b: [u8], e: der.Element): Result[Authorizations, AttestationError] {
@@ -309,7 +309,7 @@ function __authorizations(b: [u8], e: der.Element): Result[Authorizations, Attes
     }
     entries = entries.append(entry);
   }
-  return Ok(Authorizations { entries: entries, root_of_trust: rot });
+  Ok(Authorizations { entries: entries, root_of_trust: rot })
 }
 
 function __entry(b: [u8], p: der.Element, before: Entry[]): Result[Entry, AttestationError] {
@@ -326,7 +326,7 @@ function __entry(b: [u8], p: der.Element, before: Entry[]): Result[Entry, Attest
       return Err(Malformed("repeated authorization " + tag.to_string()));
     }
   }
-  return Ok(Entry { tag: tag, value: der.whole(b, inner) });
+  Ok(Entry { tag: tag, value: der.whole(b, inner) })
 }
 
 function (a: Authorizations) __value(tag: i32): Option[u8[]] {
@@ -335,7 +335,7 @@ function (a: Authorizations) __value(tag: i32): Option[u8[]] {
       return Some(e.value);
     }
   }
-  return None;
+  None
 }
 
 // True when the list has the tag. Use it for the tags without a value, such as TAG_NO_AUTH_REQUIRED.
@@ -359,7 +359,7 @@ pub function (a: Authorizations) integer(tag: i32): Option[i64] {
       }
     }
   }
-  return None;
+  None
 }
 
 // The values of a SET OF INTEGER tag, such as TAG_PURPOSE or TAG_DIGEST.
@@ -385,7 +385,7 @@ pub function (a: Authorizations) integers(tag: i32): Option[i64[]] {
       }
     }
   }
-  return None;
+  None
 }
 
 // The OCTET STRING value of the tag, such as TAG_ATTESTATION_APPLICATION_ID.
@@ -395,7 +395,7 @@ pub function (a: Authorizations) octets(tag: i32): Option[u8[]] {
       return Some(der.bytes(v, e));
     }
   }
-  return None;
+  None
 }
 ```
 
@@ -408,7 +408,7 @@ function __root_of_trust(b: [u8], e: der.Element): Result[RootOfTrust, Attestati
   if e.tag != der.SEQUENCE || parts.len() < 3 || parts.len() > 4 || parts[0].tag != der.OCTET_STRING {
     return Err(Malformed("root of trust"));
   }
-  return Ok(RootOfTrust { boot_key: der.bytes(b, parts[0]), locked: __d(der.boolean_value(b, parts[1]))?, state: __boot_state(b, parts[2])?, boot_hash: __boot_hash(b, parts)? });
+  Ok(RootOfTrust { boot_key: der.bytes(b, parts[0]), locked: __d(der.boolean_value(b, parts[1]))?, state: __boot_state(b, parts[2])?, boot_hash: __boot_hash(b, parts)? })
 }
 
 function __boot_state(b: [u8], e: der.Element): Result[BootState, AttestationError] {
@@ -417,7 +417,7 @@ function __boot_state(b: [u8], e: der.Element): Result[BootState, AttestationErr
   if n >= states.len() {
     return Err(Malformed("verified boot state " + n.to_string()));
   }
-  return Ok(states[n]);
+  Ok(states[n])
 }
 
 // The verified boot hash is in attestation version 3 and later.
@@ -428,7 +428,7 @@ function __boot_hash(b: [u8], parts: der.Element[]): Result[u8[], AttestationErr
   if parts[3].tag != der.OCTET_STRING {
     return Err(Malformed("verified boot hash"));
   }
-  return Ok(der.bytes(b, parts[3]));
+  Ok(der.bytes(b, parts[3]))
 }
 ```
 
@@ -440,7 +440,7 @@ function __boot_hash(b: [u8], parts: der.Element[]): Result[u8[], AttestationErr
 pub function parse(ext: [u8]): Result[KeyDescription, AttestationError] {
   let p = __fields(ext)?;
   let head = __head(ext, p)?;
-  return Ok(KeyDescription { ...head, software: __authorizations(ext, p[6])?, hardware: __authorizations(ext, p[7])? });
+  Ok(KeyDescription { ...head, software: __authorizations(ext, p[6])?, hardware: __authorizations(ext, p[7])? })
 }
 
 function __fields(ext: [u8]): Result[der.Element[], AttestationError] {
@@ -456,12 +456,12 @@ function __fields(ext: [u8]): Result[der.Element[], AttestationError] {
     }
     i += 1;
   }
-  return Ok(p);
+  Ok(p)
 }
 
 function __head(ext: [u8], p: der.Element[]): Result[KeyDescription, AttestationError] {
   let none = Authorizations { entries: [], root_of_trust: None };
-  return Ok(KeyDescription { attestation_version: __d(der.small(ext, p[0]))?, attestation_level: __level(ext, p[1])?, keymint_version: __d(der.small(ext, p[2]))?, keymint_level: __level(ext, p[3])?, challenge: der.bytes(ext, p[4]), unique_id: der.bytes(ext, p[5]), software: none, hardware: none });
+  Ok(KeyDescription { attestation_version: __d(der.small(ext, p[0]))?, attestation_level: __level(ext, p[1])?, keymint_version: __d(der.small(ext, p[2]))?, keymint_level: __level(ext, p[3])?, challenge: der.bytes(ext, p[4]), unique_id: der.bytes(ext, p[5]), software: none, hardware: none })
 }
 
 // Finds the key description extension of a certificate and reads it.
@@ -485,7 +485,7 @@ The chain starts at the leaf. Each certificate after it is the issuer of the one
 <<chain>>=
 // Checks an attestation chain to a Google attestation root.
 pub function verify(chain: u8[][], challenge: [u8], now: time.Timestamp): Result[Attestation, AttestationError] {
-  return verify_with(chain, GOOGLE_ROOTS, challenge, now);
+  verify_with(chain, GOOGLE_ROOTS, challenge, now)
 }
 
 // Checks an attestation chain to a root whose public key has one of these SHA-256 values, in lowercase hex.
@@ -499,7 +499,7 @@ pub function verify_with(chain: u8[][], roots: string[], challenge: [u8], now: t
   if !__same(d.challenge, challenge) {
     return Err(WrongChallenge);
   }
-  return Ok(Attestation { description: d, key: certs[0].key, level: d.attestation_level });
+  Ok(Attestation { description: d, key: certs[0].key, level: d.attestation_level })
 }
 
 function __parsed(chain: u8[][]): Result[x509.Certificate[], AttestationError] {
@@ -519,7 +519,7 @@ function __parsed(chain: u8[][]): Result[x509.Certificate[], AttestationError] {
     }
     i += 1;
   }
-  return Ok(certs);
+  Ok(certs)
 }
 
 // The root is a trust anchor, so its dates are not checked.
@@ -532,14 +532,14 @@ function __linked(certs: x509.Certificate[], now: time.Timestamp): Result[bool, 
     }
     i += 1;
   }
-  return Ok(true);
+  Ok(true)
 }
 
 function __usable(c: x509.Certificate, i: i32): Result[x509.Certificate, AttestationError] {
   if c.unknown_critical.len() > 0 {
     return Err(BadCertificate(i, "unknown critical extension " + c.unknown_critical[0]));
   }
-  return Ok(c);
+  Ok(c)
 }
 
 function __issued(c: x509.Certificate, issuer: x509.Certificate, i: i32): Result[bool, AttestationError] {
@@ -559,7 +559,7 @@ function __issued(c: x509.Certificate, issuer: x509.Certificate, i: i32): Result
       return Err(BadCertificate(i, e.message()));
     }
   }
-  return Ok(true);
+  Ok(true)
 }
 
 function __trusted(root: x509.Certificate, roots: string[]): bool {
@@ -569,7 +569,7 @@ function __trusted(root: x509.Certificate, roots: string[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function __same(a: [u8], b: [u8]): bool {
@@ -583,6 +583,6 @@ function __same(a: [u8], b: [u8]): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 ```

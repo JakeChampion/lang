@@ -15,7 +15,7 @@ function ranges(): test.TestOutcome {
   if large.length != 5000000000i64 {
     return test.fail("64-bit source range");
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function invalid(): test.TestOutcome {
@@ -43,12 +43,12 @@ function invalid(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function main(): i32 {
   let runner = test.new("Android video source ranges");
   runner = runner.it("asset ranges, unknown lengths, and large sources", ranges);
   runner = runner.it("invalid, truncated, oversized, and overflowing ranges", invalid);
-  return runner.finish();
+  runner.finish()
 }

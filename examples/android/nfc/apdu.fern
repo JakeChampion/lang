@@ -26,11 +26,11 @@ pub enum Error {
 }
 
 pub function (e: Error) to_string(): string {
-  return match e {
+  match e {
     Short(n) => f"{n} bytes are not sufficient",
     Size => "the size of the data does not agree with the size of the command",
     Range => "the data or the expected size is too large",
-  };
+  }
 }
 
 function part(b: [u8], from: i32, to: i32): u8[] {
@@ -38,17 +38,17 @@ function part(b: [u8], from: i32, to: i32): u8[] {
   for k in from..to {
     out = out.append(b[k]);
   }
-  return out;
+  out
 }
 
 function pair(b: [u8], at: i32): i32 {
-  return b[at] as i32 << 8 | b[at + 1] as i32;
+  b[at] as i32 << 8 | b[at + 1] as i32
 }
 
 // The number of expected bytes for a field with the value `n`, where zero
 // means the largest number.
 function expected(n: i32, most: i32): Option[i32] {
-  return Some(if n == 0 { most } else { n });
+  Some(if n == 0 { most } else { n })
 }
 
 // The command with the header `command` and the bytes `b` in the short
@@ -62,7 +62,7 @@ function short_form(b: [u8], command: Command): Result[Command, Error] {
   if n == 6 + size {
     return Ok(Command { ...command, data: part(b, 5, n - 1), expects: expected(b[n - 1] as i32, 256) });
   }
-  return Err(Size);
+  Err(Size)
 }
 
 // The command with the header `command` and the bytes `b` in the extended
@@ -82,7 +82,7 @@ function extended_form(b: [u8], command: Command): Result[Command, Error] {
   if size > 0 && n == 9 + size {
     return Ok(Command { ...command, data: part(b, 7, n - 2), expects: expected(pair(b, n - 2), 65536) });
   }
-  return Err(Size);
+  Err(Size)
 }
 
 // The command with these bytes, in the short form or the extended form.
@@ -98,7 +98,7 @@ pub function parse(b: [u8]): Result[Command, Error] {
   if n == 5 {
     return Ok(Command { ...command, expects: expected(b[4] as i32, 256) });
   }
-  return if b[4] != 0 { short_form(b, command) } else { extended_form(b, command) };
+  if b[4] != 0 { short_form(b, command) } else { extended_form(b, command) }
 }
 
 // The bytes of the command. It has the short form when the data and the
@@ -117,7 +117,7 @@ pub function (c: Command) encode(): Result[u8[], Error] {
   if c.expects.is_some() {
     out = size_field(out, expects, short);
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // `out` with a size of one byte in the short form, and of two bytes in the
@@ -127,13 +127,13 @@ function size_field(own out: u8[], size: i32, short: bool): u8[] {
   if short {
     return out.append(size as u8);
   }
-  return out.append((size >> 8) as u8).append(size as u8);
+  out.append((size >> 8) as u8).append(size as u8)
 }
 
 // The command that selects an application by its name. The reader accepts
 // an answer of 256 bytes.
 pub function select(aid: [u8]): Command {
-  return Command { cla: 0x00, ins: INS_SELECT, p1: 0x04, p2: 0x00, data: part(aid, 0, aid.len()), expects: Some(256) };
+  Command { cla: 0x00, ins: INS_SELECT, p1: 0x04, p2: 0x00, data: part(aid, 0, aid.len()), expects: Some(256) }
 }
 
 pub const INS_SELECT: u8 = 0xa4;
@@ -163,7 +163,7 @@ pub const CLASS_NOT_SUPPORTED: i32 = 0x6e00;
 // The status that tells the correct expected size, for an answer of `n`
 // bytes.
 pub function wrong_expected(n: i32): i32 {
-  return 0x6c00 | n & 0xff;
+  0x6c00 | n & 0xff
 }
 
 pub function parse_response(b: [u8]): Result[Response, Error] {
@@ -171,21 +171,21 @@ pub function parse_response(b: [u8]): Result[Response, Error] {
   if n < 2 {
     return Err(Short(n));
   }
-  return Ok(Response { data: part(b, 0, n - 2), status: pair(b, n - 2) });
+  Ok(Response { data: part(b, 0, n - 2), status: pair(b, n - 2) })
 }
 
 pub function (r: Response) encode(): u8[] {
-  return r.data.concat([(r.status >> 8) as u8, r.status as u8]);
+  r.data.concat([(r.status >> 8) as u8, r.status as u8])
 }
 
 // The bytes of an answer with data and the status of no error.
 pub function answer(data: [u8]): u8[] {
-  return Response { data: part(data, 0, data.len()), status: OK }.encode();
+  Response { data: part(data, 0, data.len()), status: OK }.encode()
 }
 
 // The bytes of an answer with no data.
 pub function status(status: i32): u8[] {
-  return Response { data: [], status: status }.encode();
+  Response { data: [], status: status }.encode()
 }
 
 const STATUS_NUMBERS: i32[] = [0x9000, 0x6700, 0x6982, 0x6983, 0x6985, 0x6a80, 0x6a81, 0x6a82, 0x6a83, 0x6a86, 0x6a88, 0x6d00, 0x6e00, 0x6f00];
@@ -226,5 +226,5 @@ pub function status_text(status: i32): string {
       return STATUS_TEXTS[k];
     }
   }
-  return "status " + hex.encode([high as u8, low as u8]);
+  "status " + hex.encode([high as u8, low as u8])
 }

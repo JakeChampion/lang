@@ -13,7 +13,7 @@ function number_of(digits: string): i32 {
     }
     n = n * 10 + (b - 48u8) as i32;
   }
-  return n.max(1);
+  n.max(1)
 }
 
 function main(): i32 {
@@ -40,5 +40,5 @@ function main(): i32 {
     bytes = d.len();
   }
   print("ok " + bytes.to_string() + " " + least.to_string());
-  return 0;
+  0
 }

@@ -73,7 +73,7 @@ pub struct Options { colors: i32, dither: bool }
 
 // 256 colors with dithering.
 pub function options(): Options {
-  return Options { colors: 256, dither: true };
+  Options { colors: 256, dither: true }
 }
 
 pub enum EncodeError { InvalidDimensions, InvalidBufferLength, NoFrames }
@@ -93,7 +93,7 @@ pub function (e: EncodeError) message(): string {
 }
 
 pub function (e: EncodeError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for EncodeError {}
@@ -102,7 +102,7 @@ impl cmp.Display for EncodeError {}
 
 // The GIF file of one frame of RGBA pixels.
 pub function encode_rgba8(width: i32, height: i32, pixels: u8[], opts: Options): Result[u8[], EncodeError] {
-  return encode_frames(width, height, [pixels], [0], opts);
+  encode_frames(width, height, [pixels], [0], opts)
 }
 
 // The GIF file of the frames, RGBA pixels each, which loops for ever when
@@ -127,7 +127,7 @@ pub function encode_frames(width: i32, height: i32, frames: [u8[]], delays_ms: [
     cache = next_cache;
     out = frame(out, width, height, delays_ms[i], transparent, if bits < 2 { 2 } else { bits }, indices);
   }
-  return Ok(out.append(59u8));
+  Ok(out.append(59u8))
 }
 
 function checked(width: i32, height: i32, frames: [u8[]], delays_ms: [i32]): Option[EncodeError] {
@@ -143,7 +143,7 @@ function checked(width: i32, height: i32, frames: [u8[]], delays_ms: [i32]): Opt
       return Some(InvalidBufferLength);
     }
   }
-  return None;
+  None
 }
 
 function has_transparency(frames: [u8[]]): bool {
@@ -156,7 +156,7 @@ function has_transparency(frames: [u8[]]): bool {
       i += 4;
     }
   }
-  return false;
+  false
 }
 ```
 
@@ -171,7 +171,7 @@ A cell of the histogram has 5 bits of each channel. The histogram counts the pix
 struct Histogram { count: i64[], r: i64[], g: i64[], b: i64[] }
 
 function cell(r: i32, g: i32, b: i32): i32 {
-  return r >> 3 << 10 | g >> 3 << 5 | b >> 3;
+  r >> 3 << 10 | g >> 3 << 5 | b >> 3
 }
 
 function histogram(frames: [u8[]]): Histogram {
@@ -195,7 +195,7 @@ function histogram(frames: [u8[]]): Histogram {
       i += 4;
     }
   }
-  return Histogram { count: count, r: rs, g: gs, b: bs };
+  Histogram { count: count, r: rs, g: gs, b: bs }
 }
 
 // A box of cells: the first and the last cell on each axis.
@@ -229,7 +229,7 @@ function measured(h: Histogram, b: Box): (i64, Box) {
   if total == 0i64 {
     return (0i64, b);
   }
-  return (total, Box { lo: [r0, g0, b0], hi: [r1, g1, b1] });
+  (total, Box { lo: [r0, g0, b0], hi: [r1, g1, b1] })
 }
 
 // The pixels of the box on each plane of `axis`, from its low cell.
@@ -244,7 +244,7 @@ function planes(h: Histogram, b: Box, axis: i32): i64[] {
       }
     }
   }
-  return out;
+  out
 }
 
 // The box with the most pixels that has more than one cell, or -1.
@@ -257,7 +257,7 @@ function widest(boxes: [Box], totals: [i64]): i32 {
       pick = i;
     }
   }
-  return pick;
+  pick
 }
 
 function longest_axis(b: Box): i32 {
@@ -267,7 +267,7 @@ function longest_axis(b: Box): i32 {
       axis = k;
     }
   }
-  return axis;
+  axis
 }
 
 // The planes of the low part of a cut: the first planes that hold at most
@@ -279,7 +279,7 @@ function low_planes(ps: [i64], total: i64): i32 {
     half += ps[cut];
     cut += 1;
   }
-  return cut.max(1);
+  cut.max(1)
 }
 
 // The mean color of the pixels of the box, or none for an empty box.
@@ -302,7 +302,7 @@ function mean(h: Histogram, b: Box): u8[] {
   if n == 0i64 {
     return [];
   }
-  return [((sr + n / 2i64) / n) as u8, ((sg + n / 2i64) / n) as u8, ((sb + n / 2i64) / n) as u8];
+  [((sr + n / 2i64) / n) as u8, ((sg + n / 2i64) / n) as u8, ((sb + n / 2i64) / n) as u8]
 }
 
 // The palette of at most `most` colors, three bytes each.
@@ -332,7 +332,7 @@ function median_cut(h: Histogram, most: i32): u8[] {
       out = out.append(v);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -355,7 +355,7 @@ function nearest(palette: [u8], r: i32, g: i32, b: i32): i32 {
       best = i;
     }
   }
-  return best;
+  best
 }
 
 function byte(v: i32): i32 {
@@ -365,7 +365,7 @@ function byte(v: i32): i32 {
   if v > 255 {
     return 255;
   }
-  return v;
+  v
 }
 
 // The index of each pixel. A value of the cache is the color of the palette
@@ -413,7 +413,7 @@ function indexed(px: [u8], width: i32, height: i32, palette: [u8], transparent: 
       }
     }
   }
-  return (out, cache);
+  (out, cache)
 }
 ```
 
@@ -436,7 +436,7 @@ function emit(own b: Bits, code: i32, width: i32): Bits {
     acc >>= 8;
     n -= 8;
   }
-  return Bits { out: out, acc: acc, n: n };
+  Bits { out: out, acc: acc, n: n }
 }
 
 // The LZW codes of `indices`, with `lit` bits for a literal, as bytes.
@@ -486,7 +486,7 @@ function lzw(indices: [u8], lit: i32): u8[] {
   if bits.n > 0 {
     out = out.append((bits.acc & 255) as u8);
   }
-  return out;
+  out
 }
 ```
 
@@ -495,7 +495,7 @@ function lzw(indices: [u8], lit: i32): u8[] {
 ```fern
 <<the file>>=
 function le16(own out: u8[], v: i32): u8[] {
-  return out.append((v & 255) as u8).append((v >> 8 & 255) as u8);
+  out.append((v & 255) as u8).append((v >> 8 & 255) as u8)
 }
 
 // The header, the screen, the global palette of 2^bits colors, and the loop
@@ -514,7 +514,7 @@ function header(width: i32, height: i32, palette: [u8], bits: i32, animated: boo
     }
     out = le16(out.append(3u8).append(1u8), 0).append(0u8);
   }
-  return out;
+  out
 }
 
 // A frame: its control extension, its descriptor, and its LZW data in blocks
@@ -536,7 +536,7 @@ function frame(own out: u8[], width: i32, height: i32, delay_ms: i32, transparen
     }
     at += n;
   }
-  return out.append(0u8);
+  out.append(0u8)
 }
 ```
 
@@ -585,7 +585,7 @@ pub function (e: DecodeError) message(): string {
 }
 
 pub function (e: DecodeError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for DecodeError {}
@@ -593,7 +593,7 @@ impl error.Error for DecodeError {}
 impl cmp.Display for DecodeError {}
 
 function u16_at(b: [u8], at: i32): i32 {
-  return b[at] as i32 | b[at + 1] as i32 << 8;
+  b[at] as i32 | b[at + 1] as i32 << 8
 }
 
 // The size of the canvas, the offset and the count of the colors of the
@@ -603,14 +603,14 @@ struct Screen { width: i32, height: i32, table: i32, count: i32, at: i32 }
 // The count of the colors of the color table that the flags `packed`
 // give, or 0 for no table.
 function colors_of(packed: i32): i32 {
-  return if (packed & 128) != 0 { 2 << (packed & 7) } else { 0 };
+  if (packed & 128) != 0 { 2 << (packed & 7) } else { 0 }
 }
 
 function is_gif(file: [u8]): bool {
   if file.len() < 6 || file[0] != 71u8 || file[1] != 73u8 || file[2] != 70u8 {
     return false;
   }
-  return file[3] == 56u8 && (file[4] == 55u8 || file[4] == 57u8) && file[5] == 97u8;
+  file[3] == 56u8 && (file[4] == 55u8 || file[4] == 57u8) && file[5] == 97u8
 }
 
 function screen_of(file: [u8]): Result[Screen, DecodeError] {
@@ -629,7 +629,7 @@ function screen_of(file: [u8]): Result[Screen, DecodeError] {
   if 13 + 3 * count > file.len() {
     return Err(Truncated);
   }
-  return Ok(Screen { width: width, height: height, table: 13, count: count, at: 13 + 3 * count });
+  Ok(Screen { width: width, height: height, table: 13, count: count, at: 13 + 3 * count })
 }
 
 // The offset after the sub-blocks that start at `at`.
@@ -642,7 +642,7 @@ function after_blocks(file: [u8], at: i32): Result[i32, DecodeError] {
     }
     p += 1 + n;
   }
-  return Err(Truncated);
+  Err(Truncated)
 }
 
 // The bytes of the sub-blocks that start at `at`, and the offset after
@@ -660,7 +660,7 @@ function joined(file: [u8], at: i32): Result[(u8[], i32), DecodeError] {
     filled += n;
     p += 1 + n;
   }
-  return Ok((out, end));
+  Ok((out, end))
 }
 
 // What a graphic control extension gives to the next image: what the
@@ -684,7 +684,7 @@ function control_at(file: [u8], at: i32, otherwise: Control): Control {
     return otherwise;
   }
   let packed = file[at + 3] as i32;
-  return Control { dispose: packed >> 2 & 7, transparent: if (packed & 1) != 0 { file[at + 6] as i32 } else { -1 }, delay: u16_at(file, at + 4) };
+  Control { dispose: packed >> 2 & 7, transparent: if (packed & 1) != 0 { file[at + 6] as i32 } else { -1 }, delay: u16_at(file, at + 4) }
 }
 
 // The loop count of the extension at `at`, or `otherwise` for a
@@ -695,7 +695,7 @@ function loops_at(file: [u8], at: i32, otherwise: i32): i32 {
     return otherwise;
   }
   let name = utf8.from_bytes_lossy(file[at + 3:at + 14]);
-  return if name == "NETSCAPE2.0" || name == "ANIMEXTS1.0" { u16_at(file, at + 16) } else { otherwise };
+  if name == "NETSCAPE2.0" || name == "ANIMEXTS1.0" { u16_at(file, at + 16) } else { otherwise }
 }
 
 // The rectangle of an image, the offset and the count of the colors of
@@ -717,7 +717,7 @@ function shape_at(file: [u8], at: i32): Result[Shape, DecodeError] {
   if lit < 1 || lit > 8 {
     return Err(BadHeader);
   }
-  return Ok(Shape { left: u16_at(file, at + 1), top: u16_at(file, at + 3), width: u16_at(file, at + 5), height: u16_at(file, at + 7), interlaced: (packed & 64) != 0, table: at + 10, count: count, lit: lit, data: lit_at + 1 });
+  Ok(Shape { left: u16_at(file, at + 1), top: u16_at(file, at + 3), width: u16_at(file, at + 5), height: u16_at(file, at + 7), interlaced: (packed & 64) != 0, table: at + 10, count: count, lit: lit, data: lit_at + 1 })
 }
 
 const MAX_CODES: i32 = 4096;
@@ -736,7 +736,7 @@ function codes_of(lit: i32): Codes {
     first = first.with(c, c as u8);
     length = length.with(c, 1);
   }
-  return Codes { before: __alloc_i32(MAX_CODES), last: last, first: first, length: length, next: (1 << lit) + 2, width: lit + 1 };
+  Codes { before: __alloc_i32(MAX_CODES), last: last, first: first, length: length, next: (1 << lit) + 2, width: lit + 1 }
 }
 
 // `t` with a new code: the indices of `old` and then the index `index`.
@@ -747,7 +747,7 @@ function (own t: Codes) with_code(old: i32, index: u8): Codes {
     return Codes { before: before, last: last, first: first, length: length, next: next, width: width };
   }
   let wider = next + 1 == 1 << width && width < 12;
-  return Codes { before: before.with(next, old), last: last.with(next, index), first: first.with(next, first[old]), length: length.with(next, length[old] + 1), next: next + 1, width: if wider { width + 1 } else { width } };
+  Codes { before: before.with(next, old), last: last.with(next, index), first: first.with(next, first[old]), length: length.with(next, length[old] + 1), next: next + 1, width: if wider { width + 1 } else { width } }
 }
 
 // `out` with the indices of the code `code` from `at`. The indices past
@@ -762,7 +762,7 @@ function written(own out: u8[], t: Codes, code: i32, at: i32): u8[] {
     c = t.before[c];
     p -= 1;
   }
-  return out;
+  out
 }
 
 // The bits of the data that the decoder did not use: `count` bits in
@@ -781,7 +781,7 @@ function code_of(data: [u8], b: Taken, width: i32): (i32, Taken) {
     count += 8;
     at += 1;
   }
-  return (value & (1 << width) - 1, Taken { value: value >> width, count: count - width, at: at });
+  (value & (1 << width) - 1, Taken { value: value >> width, count: count - width, at: at })
 }
 
 // The first `count` indices that the LZW data `data` gives, with `lit`
@@ -815,7 +815,7 @@ function indices_of(data: [u8], lit: i32, count: i32): Result[u8[], DecodeError]
     filled += t.length[code];
     old = code;
   }
-  return Ok(out);
+  Ok(out)
 }
 
 // The row of an interlaced image of `height` rows that the row `row` of
@@ -835,7 +835,7 @@ function line_of(row: i32, height: i32): i32 {
   if row < one + two + three {
     return (row - one - two) * 4 + 2;
   }
-  return (row - one - two - three) * 2 + 1;
+  (row - one - two - three) * 2 + 1
 }
 
 // The colors of an image: the offset and the count of the colors of its
@@ -854,7 +854,7 @@ function with_row(own canvas: u8[], w: i32, y: i32, file: [u8], s: Shape, indice
       canvas = canvas.with(o, file[c]).with(o + 1, file[c + 1]).with(o + 2, file[c + 2]).with(o + 3, 255u8);
     }
   }
-  return canvas;
+  canvas
 }
 
 // `canvas` of `w` by `h` pixels with the image `s`. The part of the
@@ -866,7 +866,7 @@ function painted(own canvas: u8[], w: i32, h: i32, file: [u8], s: Shape, indices
       canvas = with_row(canvas, w, y, file, s, indices, row, p);
     }
   }
-  return canvas;
+  canvas
 }
 
 // `canvas` of `w` by `h` pixels with transparent pixels in the rectangle
@@ -877,7 +877,7 @@ function cleared(own canvas: u8[], w: i32, h: i32, s: Shape): u8[] {
       canvas = canvas.with(o, 0u8);
     }
   }
-  return canvas;
+  canvas
 }
 
 // The canvas, the control for the next image, the loop count and the
@@ -902,7 +902,7 @@ function with_image(own r: Reading, file: [u8], screen: Screen, at: i32, most: i
   let shown = painted(canvas, screen.width, screen.height, file, s, indices, p);
   let frame = Frame { image: Image { width: screen.width, height: screen.height, pixels: shown }, duration_ms: control.delay * 10 };
   let after = if control.dispose == TO_PREVIOUS { before } else if control.dispose == TO_BACKGROUND { cleared(shown, screen.width, screen.height, s) } else { shown };
-  return Ok((Reading { canvas: after, control: NO_CONTROL, loops: loops, frames: frames.append(frame), used: used + size }, next));
+  Ok((Reading { canvas: after, control: NO_CONTROL, loops: loops, frames: frames.append(frame), used: used + size }, next))
 }
 
 // `r` after the block at `at`, and the offset after the block.
@@ -919,7 +919,7 @@ function with_block(own r: Reading, file: [u8], screen: Screen, at: i32, most: i
   let next = after_blocks(file, at + 2)?;
   let control = control_at(file, at, r.control);
   let loops = loops_at(file, at, r.loops);
-  return Ok((Reading { ...r, control: control, loops: loops }, next));
+  Ok((Reading { ...r, control: control, loops: loops }, next))
 }
 
 // The frames of `file`, or its first frame only. `most` is the limit of
@@ -939,26 +939,26 @@ function read(file: [u8], most: i64, all: bool): Result[Animation, DecodeError] 
   if r.frames.len() == 0 {
     return Err(if at < file.len() { NoImage } else { Truncated });
   }
-  return Ok(Animation { width: screen.width, height: screen.height, loop_count: r.loops, frames: r.frames });
+  Ok(Animation { width: screen.width, height: screen.height, loop_count: r.loops, frames: r.frames })
 }
 
 // The width and the height of the canvas of the GIF file `file`. The
 // function reads the screen only.
 pub function size_of(file: [u8]): Result[(i32, i32), DecodeError] {
   let screen = screen_of(file)?;
-  return Ok((screen.width, screen.height));
+  Ok((screen.width, screen.height))
 }
 
 // The canvas of the GIF file `file` after its first frame, with
 // `max_pixels` pixels at most.
 pub function decode(file: [u8], max_pixels: i64): Result[Image, DecodeError] {
   let a = read(file, max_pixels, false)?;
-  return Ok(a.frames[0].image);
+  Ok(a.frames[0].image)
 }
 
 // The frames of the GIF file `file`. The canvases of the frames have
 // `max_pixels` pixels at most together.
 pub function decode_animation(file: [u8], max_pixels: i64): Result[Animation, DecodeError] {
-  return read(file, max_pixels, true);
+  read(file, max_pixels, true)
 }
 ```

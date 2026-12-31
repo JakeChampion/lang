@@ -9,7 +9,7 @@ import "video_vp9_configuration_fields" as fields;
 import "video_mp4_file_check" as source;
 
 function expect(bytes: [u8], error: frame.VideoError): bool {
-  return match configuration.inspect(bytes, frame.default_limits()) { Err(value) => value == error, _ => false };
+  match configuration.inspect(bytes, frame.default_limits()) { Err(value) => value == error, _ => false }
 }
 
 function reference(): test.TestOutcome {
@@ -36,11 +36,11 @@ function reference(): test.TestOutcome {
       return test.fail("packet budget before header");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function record(): u8[] {
-  return [1u8, 0u8, 0u8, 0u8, 0u8, 10u8, 130u8, 1u8, 1u8, 1u8, 0u8, 0u8];
+  [1u8, 0u8, 0u8, 0u8, 0u8, 10u8, 130u8, 1u8, 1u8, 1u8, 0u8, 0u8]
 }
 
 function shape(): test.TestOutcome {
@@ -61,7 +61,7 @@ function shape(): test.TestOutcome {
   if let Err(frame.Limit) = configuration.inspect([], frame.Limits { max_pixels: -1, max_packet_bytes: 0 }) {} else {
     return test.fail("invalid limits before access");
   }
-  return test.pass();
+  test.pass()
 }
 
 function level_identifiers(): test.TestOutcome {
@@ -84,7 +84,7 @@ function level_identifiers(): test.TestOutcome {
       return test.fail("reserved level identifier");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function profile_valid(): test.TestOutcome {
@@ -100,7 +100,7 @@ function profile_valid(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function profile_fields(): test.TestOutcome {
@@ -114,7 +114,7 @@ function profile_fields(): test.TestOutcome {
       return test.fail("reserved profile");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function rgb_fields(): test.TestOutcome {
@@ -128,7 +128,7 @@ function rgb_fields(): test.TestOutcome {
   if !expect(bytes.with(6, 133u8), frame.Header) {
     return test.fail("RGB 422");
   }
-  return test.pass();
+  test.pass()
 }
 
 function color_fields(): test.TestOutcome {
@@ -141,15 +141,15 @@ function color_fields(): test.TestOutcome {
       return test.fail("color identifier values");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function same_packet(p: mp4.Packet, e: vectors.Packet): bool {
-  return p.offset == e.offset && p.bytes == e.bytes && p.decode_time == e.dts && p.presentation_time == e.pts && p.duration == e.duration && p.sync == e.sync && p.description == 0;
+  p.offset == e.offset && p.bytes == e.bytes && p.decode_time == e.dts && p.presentation_time == e.pts && p.duration == e.duration && p.sync == e.sync && p.description == 0
 }
 
 function same_description(d: mp4.Description, v: vectors.File): bool {
-  return d.codec == mp4.VP9 && d.format == frame.Format { width: 64, height: 36 } && d.depth == 0 && d.config.length_size == 0 && hex.encode(d.config.csd0) == v.private && d.config.csd1.len() == 0;
+  d.codec == mp4.VP9 && d.format == frame.Format { width: 64, height: 36 } && d.depth == 0 && d.config.length_size == 0 && hex.encode(d.config.csd0) == v.private && d.config.csd1.len() == 0
 }
 
 function packet_metadata(index: mp4.Index, v: vectors.File): bool {
@@ -165,7 +165,7 @@ function packet_metadata(index: mp4.Index, v: vectors.File): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function complete(): test.TestOutcome {
@@ -180,7 +180,7 @@ function complete(): test.TestOutcome {
       return test.fail("complete packet index " + v.name);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function seekable(): test.TestOutcome {
@@ -201,7 +201,7 @@ function seekable(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function locate(bytes: [u8], tag: string): i32 {
@@ -212,14 +212,14 @@ function locate(bytes: [u8], tag: string): i32 {
       found = i;
     }
   }
-  return found;
+  found
 }
 
 function refusal(bytes: [u8], error: frame.VideoError): bool {
   let complete = match mp4.inspect(bytes, mp4.default_limits()) { Err(value) => value == error, _ => false };
   let reader = source.memory([source.Segment { at: 0i64, bytes: source.copy(bytes) }], [], 7);
   let seekable = match mp4file.inspect_with(bytes.len() as i64, reader.seek, reader.read, mp4file.default_limits()) { Err(mp4file.ReadVideo(value)) => value == error, _ => false };
-  return complete && seekable;
+  complete && seekable
 }
 
 function tagged(input: [u8], at: i32, tag: string): u8[] {
@@ -228,7 +228,7 @@ function tagged(input: [u8], at: i32, tag: string): u8[] {
   for i in 0..4 {
     bytes = bytes.with(at + i, values[i]);
   }
-  return bytes;
+  bytes
 }
 
 function box_controls(): test.TestOutcome {
@@ -247,7 +247,7 @@ function box_controls(): test.TestOutcome {
       return test.fail("file type remains required");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function descriptions(): test.TestOutcome {
@@ -272,7 +272,7 @@ function descriptions(): test.TestOutcome {
       return test.fail("configuration packet budget");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -288,5 +288,5 @@ function main(): i32 {
   r = r.it("seekable short reads exclude media payloads", seekable);
   r = r.it("duplicate, encrypted, unsupported, and absent file-type boxes", box_controls);
   r = r.it("malformed boxes and independent input budgets", descriptions);
-  return r.finish();
+  r.finish()
 }

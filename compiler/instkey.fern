@@ -6,7 +6,7 @@ import "./util";
 struct Grouped { pieces: string[], at: i32 }
 
 pub function split_dunder(s: string): string[] {
-  return s.split(util.NAME_SEP);
+  s.split(util.NAME_SEP)
 }
 
 pub function split_key(s: string, n: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): string[] {
@@ -35,7 +35,7 @@ pub function split_key(s: string, n: i32, structs: ast.StructDecl[], enums: ast.
     }
     return tokens;
   }
-  return g.pieces;
+  g.pieces
 }
 
 function group_tokens(tokens: string[], at0: i32, n: i32, spare0: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): Grouped {
@@ -48,7 +48,7 @@ function group_tokens(tokens: string[], at0: i32, n: i32, spare0: i32, structs: 
     pieces = pieces.append(one.pieces[0]);
     at = one.at;
   }
-  return Grouped { pieces: pieces, at: at };
+  Grouped { pieces: pieces, at: at }
 }
 
 function take_piece(tokens: string[], at: i32, spare: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): Grouped {
@@ -94,7 +94,7 @@ function take_piece(tokens: string[], at: i32, spare: i32, structs: ast.StructDe
     }
     span = declared_span(tokens, at, k, structs, enums);
   }
-  return Grouped { pieces: [tokens[at]], at: at + 1 };
+  Grouped { pieces: [tokens[at]], at: at + 1 }
 }
 
 // The largest count of tokens from `at`, `limit` at most, that spell a
@@ -116,7 +116,7 @@ function declared_span(tokens: string[], at: i32, limit: i32, structs: ast.Struc
       best = span;
     }
   }
-  return best;
+  best
 }
 
 // The count of tokens from `at` that `name` spells, or 0 when it spells no
@@ -136,7 +136,7 @@ function name_span(name: string, tokens: string[], at: i32): i32 {
     }
     pos += util.NAME_SEP.len();
   }
-  return 0;
+  0
 }
 
 function take_tuple(tokens: string[], at: i32, structs: ast.StructDecl[], enums: ast.EnumDecl[]): Grouped {
@@ -162,7 +162,7 @@ function take_tuple(tokens: string[], at: i32, structs: ast.StructDecl[], enums:
     elems += e.pieces[0];
     j = e.at;
   }
-  return Grouped { pieces: ["(" + elems + ")"], at: close + 1 };
+  Grouped { pieces: ["(" + elems + ")"], at: close + 1 }
 }
 
 function declared_params(name: string, structs: ast.StructDecl[], enums: ast.EnumDecl[]): i32 {
@@ -182,7 +182,7 @@ function declared_params(name: string, structs: ast.StructDecl[], enums: ast.Enu
       return ed.type_params.len();
     }
   }
-  return -1;
+  -1
 }
 
 function join_dunder(xs: string[], from: i32, to: i32): string {
@@ -193,12 +193,12 @@ function join_dunder(xs: string[], from: i32, to: i32): string {
     }
     out += xs[i];
   }
-  return out;
+  out
 }
 
 // The name of the instance of the generic `base` that `key` selects.
 pub function instance_name(base: string, key: string): string {
-  return util.mangled(base, sanitize_key(key));
+  util.mangled(base, sanitize_key(key))
 }
 
 pub function sanitize_key(s: string): string {
@@ -212,7 +212,7 @@ pub function sanitize_key(s: string): string {
     }
     out += array_key_ref(typeref.parse_type_ref(part));
   }
-  return out;
+  out
 }
 
 function array_key_ref(t: typeref.TypeRef): string {
@@ -235,7 +235,7 @@ function array_key_ref(t: typeref.TypeRef): string {
   if t.is_tuple {
     out += "__put";
   }
-  return out;
+  out
 }
 
 pub function sanitize_plain_key(s: string): string {
@@ -265,5 +265,5 @@ pub function sanitize_plain_key(s: string): string {
       run = i;
     }
   }
-  return out + slice_unchecked(s, run, s.len());
+  out + slice_unchecked(s, run, s.len())
 }

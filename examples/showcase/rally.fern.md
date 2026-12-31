@@ -71,15 +71,15 @@ Collision code reflects overshoot and changes the vertical velocity with the imp
 ```fern
 <<Advance the simulation>>=
 pub function state(): State {
-  return State { rooms: cell_new([] as Room[]), messages: cell_new(0 as i64), live: live.state() };
+  State { rooms: cell_new([] as Room[]), messages: cell_new(0 as i64), live: live.state() }
 }
 
 pub function initial(solo: bool): Game {
-  return Game { x: 0.5, y: 0.5, vx: 0.42, vy: 0.21, left: 0.5, right: 0.5, left_score: 0, right_score: 0, running: false, solo: solo };
+  Game { x: 0.5, y: 0.5, vx: 0.42, vy: 0.21, left: 0.5, right: 0.5, left_score: 0, right_score: 0, running: false, solo: solo }
 }
 
 function approach(value: f64, target: f64, amount: f64): f64 {
-  return value + (target - value).max(-amount).min(amount);
+  value + (target - value).max(-amount).min(amount)
 }
 
 pub function advance(own game: Game, left: f64, right: f64, seconds: f64): Game {
@@ -119,7 +119,7 @@ pub function advance(own game: Game, left: f64, right: f64, seconds: f64): Game 
   if x > 1.02 {
     return Game { ...game, x: 0.5, y: 0.5, vx: -0.42, vy: -0.21, left_score: game.left_score + 1 };
   }
-  return Game { ...game, x: x, y: y, vx: vx, vy: vy };
+  Game { ...game, x: x, y: y, vx: vx, vy: vy }
 }
 ```
 
@@ -161,7 +161,7 @@ function join(state: State, input: Input, peer: string): Result[Joined, string] 
     return Err("this room already has its players");
   }
   store(state, Room { ...found, seats: seats.with(seat, peer) });
-  return Ok(Joined { id: found.id, seat: seat, seq: input.seq });
+  Ok(Joined { id: found.id, seat: seat, seq: input.seq })
 }
 
 function store(state: State, room: Room): () {
@@ -175,7 +175,7 @@ function store(state: State, room: Room): () {
 }
 
 function occupied(room: Room): i32 {
-  return room.seats |> array.count_where((seat: string): bool => seat != "");
+  room.seats |> array.count_where((seat: string): bool => seat != "")
 }
 
 function find(state: State, id: string): Option[Room] {
@@ -184,7 +184,7 @@ function find(state: State, id: string): Option[Room] {
       return Some(room);
     }
   }
-  return None;
+  None
 }
 ```
 

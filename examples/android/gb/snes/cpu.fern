@@ -22,7 +22,7 @@ const OVERFLOW: i32 = 0x40;
 const NEGATIVE: i32 = 0x80;
 
 function reg(g: block.Block, r: i32): i32 {
-  return block.get(g, r);
+  block.get(g, r)
 }
 
 function set(g: block.Block, r: i32, v: i32): () {
@@ -30,7 +30,7 @@ function set(g: block.Block, r: i32, v: i32): () {
 }
 
 function flag(g: block.Block, bit: i32): bool {
-  return (reg(g, state.P) & bit) != 0;
+  (reg(g, state.P) & bit) != 0
 }
 
 function set_flag(g: block.Block, bit: i32, up: bool): () {
@@ -39,7 +39,7 @@ function set_flag(g: block.Block, bit: i32, up: bool): () {
 }
 
 function old(g: block.Block): bool {
-  return reg(g, state.E) != 0;
+  reg(g, state.E) != 0
 }
 
 // Puts `v` in P. The high halves of X and Y are 0 while they are short.
@@ -53,42 +53,42 @@ function set_p(g: block.Block, v: i32): () {
 }
 
 function short_a(g: block.Block): bool {
-  return (reg(g, state.P) & SHORT_A) != 0;
+  (reg(g, state.P) & SHORT_A) != 0
 }
 
 function short_x(g: block.Block): bool {
-  return (reg(g, state.P) & SHORT_X) != 0;
+  (reg(g, state.P) & SHORT_X) != 0
 }
 
 function fetch(g: block.Block): i32 {
   let pc = reg(g, state.PC);
   set(g, state.PC, pc + 1 & 0xFFFF);
-  return bus.read(g, reg(g, state.PB) | pc);
+  bus.read(g, reg(g, state.PB) | pc)
 }
 
 function fetch16(g: block.Block): i32 {
   let low = fetch(g);
-  return low | fetch(g) << 8;
+  low | fetch(g) << 8
 }
 
 function fetch24(g: block.Block): i32 {
   let low = fetch16(g);
-  return low | fetch(g) << 16;
+  low | fetch(g) << 16
 }
 
 // The address after `a`. The bank 0 has the direct page and the stack,
 // which wrap in the bank.
 function after(a: i32): i32 {
-  return if a < 0x10000 { a + 1 & 0xFFFF } else { a + 1 & 0xFFFFFF };
+  if a < 0x10000 { a + 1 & 0xFFFF } else { a + 1 & 0xFFFFFF }
 }
 
 function read16(g: block.Block, a: i32): i32 {
   let low = bus.read(g, a);
-  return low | bus.read(g, after(a)) << 8;
+  low | bus.read(g, after(a)) << 8
 }
 
 function read_sized(g: block.Block, a: i32, short: bool): i32 {
-  return if short { bus.read(g, a) } else { read16(g, a) };
+  if short { bus.read(g, a) } else { read16(g, a) }
 }
 
 function write_sized(g: block.Block, a: i32, v: i32, short: bool): () {
@@ -108,7 +108,7 @@ function pull(g: block.Block): i32 {
   let s = reg(g, state.S);
   s = if old(g) { 0x100 | s + 1 & 0xFF } else { s + 1 & 0xFFFF };
   set(g, state.S, s);
-  return bus.read(g, s);
+  bus.read(g, s)
 }
 
 function push16(g: block.Block, v: i32): () {
@@ -118,7 +118,7 @@ function push16(g: block.Block, v: i32): () {
 
 function pull16(g: block.Block): i32 {
   let low = pull(g);
-  return low | pull(g) << 8;
+  low | pull(g) << 8
 }
 
 function push_sized(g: block.Block, v: i32, short: bool): () {
@@ -129,7 +129,7 @@ function push_sized(g: block.Block, v: i32, short: bool): () {
 }
 
 function pull_sized(g: block.Block, short: bool): i32 {
-  return if short { pull(g) } else { pull16(g) };
+  if short { pull(g) } else { pull16(g) }
 }
 
 function set_nz(g: block.Block, v: i32, short: bool): () {
@@ -162,22 +162,22 @@ function direct(g: block.Block, index: i32): i32 {
   } else if old(g) {
     return d | at + index & 0xFF;
   }
-  return d + at + index & 0xFFFF;
+  d + at + index & 0xFFFF
 }
 
 function direct_indexed(g: block.Block, r: i32): i32 {
   let a = direct(g, reg(g, r));
   bus.idle(g);
-  return a;
+  a
 }
 
 function pointer(g: block.Block, a: i32): i32 {
-  return reg(g, state.DB) | read16(g, a);
+  reg(g, state.DB) | read16(g, a)
 }
 
 function long_pointer(g: block.Block, a: i32): i32 {
   let low = read16(g, a);
-  return low | bus.read(g, a + 2 & 0xFFFF) << 16;
+  low | bus.read(g, a + 2 & 0xFFFF) << 16
 }
 
 // `base` plus the register `r`. A write, a long index and a new page take
@@ -187,24 +187,24 @@ function indexed(g: block.Block, base: i32, r: i32, writes: bool): i32 {
   if writes || !short_x(g) || (a ^ base) > 0xFF {
     bus.idle(g);
   }
-  return a;
+  a
 }
 
 function absolute(g: block.Block): i32 {
-  return reg(g, state.DB) | fetch16(g);
+  reg(g, state.DB) | fetch16(g)
 }
 
 function stack_place(g: block.Block): i32 {
   let at = fetch(g);
   bus.idle(g);
-  return reg(g, state.S) + at & 0xFFFF;
+  reg(g, state.S) + at & 0xFFFF
 }
 
 // The address of the operand of the main group of instructions, by the low
 // 5 bits of the opcode.
 // fern-lint: allow cyclomatic-complexity
 function address(g: block.Block, mode: i32, writes: bool): i32 {
-  return match mode {
+  match mode {
     0x01 => pointer(g, direct_indexed(g, state.X)),
     0x03 => stack_place(g),
     0x05 => direct(g, 0),
@@ -219,13 +219,13 @@ function address(g: block.Block, mode: i32, writes: bool): i32 {
     0x19 => indexed(g, absolute(g), state.Y, writes),
     0x1D => indexed(g, absolute(g), state.X, writes),
     _ => fetch24(g) + reg(g, state.X) & 0xFFFFFF,
-  };
+  }
 }
 
 function stack_indexed(g: block.Block): i32 {
   let base = pointer(g, stack_place(g));
   bus.idle(g);
-  return base + reg(g, state.Y) & 0xFFFFFF;
+  base + reg(g, state.Y) & 0xFFFFFF
 }
 
 // The digits of `a` and `b` and the carry, as decimal numbers. For a
@@ -250,7 +250,7 @@ function decimal(g: block.Block, a: i32, b: i32, bits: i32, minus: bool): i32 {
     out |= (digit & 15) << at;
   }
   set_flag(g, CARRY, carry != 0);
-  return out;
+  out
 }
 
 function add(g: block.Block, v: i32, minus: bool): () {
@@ -394,7 +394,7 @@ function index_operand(g: block.Block, at: i32): i32 {
   if at < 0 {
     return if short_x(g) { fetch(g) } else { fetch16(g) };
   }
-  return read_sized(g, at, short_x(g));
+  read_sized(g, at, short_x(g))
 }
 
 function index_compare(g: block.Block, r: i32, at: i32): () {
@@ -586,7 +586,7 @@ function shifted(g: block.Block, kind: i32, v: i32, short: bool): i32 {
     set_flag(g, CARRY, (v & (if kind < 2 { top } else { 1 })) != 0);
   }
   set_nz(g, out, short);
-  return out;
+  out
 }
 
 function changed(g: block.Block, kind: i32, a: i32): () {
@@ -823,7 +823,7 @@ function long_jump(g: block.Block, to: i32): () {
 function table_entry(g: block.Block): i32 {
   let at = fetch16(g);
   bus.idle(g);
-  return read16(g, reg(g, state.PB) | at + reg(g, state.X) & 0xFFFF);
+  read16(g, reg(g, state.PB) | at + reg(g, state.X) & 0xFFFF)
 }
 
 function table_call(g: block.Block): () {
@@ -974,7 +974,7 @@ function interrupted(g: block.Block): bool {
   }
   bus.idle(g);
   interrupt(g, 0xFFEE, 0xFFFE, state.IRQ_TO, p);
-  return true;
+  true
 }
 
 // The processor does one instruction, or it waits to the next work of the

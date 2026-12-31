@@ -7,11 +7,11 @@ import "std/test";
 struct FoldCase { src: string, at: i32, want: string }
 
 function fold_source(src: string): ast.Module {
-  return constfold.fold_module(parser.parse_module(lexer.tokenize(src)));
+  constfold.fold_module(parser.parse_module(lexer.tokenize(src)))
 }
 
 function elided(src: string): ast.Module {
-  return constfold.elide_asserts(fold_source(src));
+  constfold.elide_asserts(fold_source(src))
 }
 
 function shape(e: ast.Expr): string {
@@ -42,14 +42,14 @@ function shape(e: ast.Expr): string {
 
 // The source of a module whose main has the body stmts.
 function in_main(stmts: string): string {
-  return "function main(): i32 {\n" + stmts + "\n}";
+  "function main(): i32 {\n" + stmts + "\n}"
 }
 
 function main_init(mod: ast.Module, at: i32): ast.Expr {
   if let ast.StmtVar(v) = mod.funcs[0].body[at] {
     return v.init;
   }
-  return ast.ExprString(ast.ExprString { value: "not a let statement", line: 0, col: 0 });
+  ast.ExprString(ast.ExprString { value: "not a let statement", line: 0, col: 0 })
 }
 
 function test_initialisers(): test.TestOutcome {
@@ -81,7 +81,7 @@ function test_initialisers(): test.TestOutcome {
       return test.fail("statement " + c.at.to_string() + " of \"" + c.src + "\" folds to \"" + got + "\", want \"" + c.want + "\"");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_function_bodies(): test.TestOutcome {
@@ -92,7 +92,7 @@ function test_function_bodies(): test.TestOutcome {
   if let ast.StmtReturn(r) = mod.funcs[0].body[0] {
     return test.assert_eq(shape(r.value), "number 3");
   }
-  return test.fail("the body of add does not start with a return");
+  test.fail("the body of add does not start with a return")
 }
 
 function test_trait_bounds(): test.TestOutcome {
@@ -101,7 +101,7 @@ function test_trait_bounds(): test.TestOutcome {
   if bounds.len() != 1 {
     return test.fail("pick has " + bounds.len().to_string() + " trait bounds, want 1");
   }
-  return test.assert_eq(bounds[0], "Ord");
+  test.assert_eq(bounds[0], "Ord")
 }
 
 function test_positions(): test.TestOutcome {
@@ -119,7 +119,7 @@ function test_positions(): test.TestOutcome {
     }
     return test.pass();
   }
-  return test.fail("the second initialiser is not a unary");
+  test.fail("the second initialiser is not a unary")
 }
 
 function test_elide_top_level_assert(): test.TestOutcome {
@@ -130,12 +130,12 @@ function test_elide_top_level_assert(): test.TestOutcome {
   if let ast.StmtReturn(_) = body[0] {
     return test.pass();
   }
-  return test.fail("the statement that remains is not the return");
+  test.fail("the statement that remains is not the return")
 }
 
 function test_elide_keeps_other_statements(): test.TestOutcome {
   let body = elided("function main(): i32 { if (1 > 2) { return 3; } return 0; }").funcs[0].body;
-  return test.assert_eq(body.len(), 2);
+  test.assert_eq(body.len(), 2)
 }
 
 function test_elide_in_loop(): test.TestOutcome {
@@ -143,7 +143,7 @@ function test_elide_in_loop(): test.TestOutcome {
   if let ast.StmtWhile(w) = body[0] {
     return test.assert_eq(w.body.len(), 0);
   }
-  return test.fail("the first statement is not the while loop");
+  test.fail("the first statement is not the while loop")
 }
 
 function lambda_body(s: ast.Stmt): ast.Stmt[] {
@@ -152,12 +152,12 @@ function lambda_body(s: ast.Stmt): ast.Stmt[] {
       return lm.body;
     }
   }
-  return [];
+  []
 }
 
 function test_elide_in_lambda(): test.TestOutcome {
   let body = elided("function main(): i32 { let f = (): i32 => { assert(1 > 2); return 1; }; return 0; }").funcs[0].body;
-  return test.assert_eq(lambda_body(body[0]).len(), 1);
+  test.assert_eq(lambda_body(body[0]).len(), 1)
 }
 
 function test_elide_in_nested_lambda(): test.TestOutcome {
@@ -168,7 +168,7 @@ function test_elide_in_nested_lambda(): test.TestOutcome {
   if outer.len() != 2 {
     return test.fail("the outer lambda keeps " + outer.len().to_string() + " statements, want 2");
   }
-  return test.assert_eq(lambda_body(outer[0]).len(), 1);
+  test.assert_eq(lambda_body(outer[0]).len(), 1)
 }
 
 function test_elide_in_match_arm(): test.TestOutcome {
@@ -178,7 +178,7 @@ function test_elide_in_match_arm(): test.TestOutcome {
   if let ast.StmtMatch(mt) = body[1] {
     return test.assert_eq(mt.arms[0].body.len(), 0);
   }
-  return test.fail("the second statement is not the match");
+  test.fail("the second statement is not the match")
 }
 
 function main(): i32 {
@@ -193,5 +193,5 @@ function main(): i32 {
   r = r.it("elide in a lambda", test_elide_in_lambda);
   r = r.it("elide in a nested lambda", test_elide_in_nested_lambda);
   r = r.it("elide in a match arm", test_elide_in_match_arm);
-  return r.finish();
+  r.finish()
 }

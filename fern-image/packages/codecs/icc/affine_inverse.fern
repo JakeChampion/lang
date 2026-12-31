@@ -35,20 +35,20 @@ function admit(data: tag_data.ParametricData): Result[Parameters, InvertError] {
   if white > 65536i64 {
     return Err(InvertError.Unsupported);
   }
-  return Ok(Parameters {
+  Ok(Parameters {
     gamma: values[0] as f64 / 65536.0,
     a: values[1] as f64 / 65536.0,
     b: values[2] as f64 / 65536.0,
     offset: offset as f64 / 65536.0,
     white: white as f64 / 65536.0,
     identity: values[0] == 65536 && values[1] == 65536 && values[2] as i64 + offset as i64 == 0i64,
-  });
+  })
 }
 
 function difference(input: f64, offset: f64): Difference {
   let high = input - offset;
   let virtual = high - input;
-  return Difference { high: high, low: input - (high - virtual) + (-offset - virtual) };
+  Difference { high: high, low: input - (high - virtual) + (-offset - virtual) }
 }
 
 function coordinate(data: Parameters, input: f64): f64 {
@@ -65,7 +65,7 @@ function coordinate(data: Parameters, input: f64): f64 {
   let exponent = 1.0 / data.gamma;
   let root = target.high.pow(exponent);
   root += root * (exponent * (target.low / target.high));
-  return (root - data.b) / data.a;
+  (root - data.b) / data.a
 }
 
 // This bounded kernel implements the continuous monotonic subset declared in #13702.
@@ -88,5 +88,5 @@ pub function invert(data: tag_data.ParametricData, input: f64, cancelled: () => 
   if cancelled() {
     return Err(InvertError.Cancelled);
   }
-  return Ok(value);
+  Ok(value)
 }

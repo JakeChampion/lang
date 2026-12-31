@@ -83,7 +83,7 @@ func TestSelfHostFmtRefusesParseErrors(t *testing.T) {
 		if code != 1 {
 			t.Errorf("exited %d, want 1", code)
 		}
-		if stdout != "function main(): i32 {\n  return 0;\n}\n" {
+		if stdout != "function main(): i32 {\n  0\n}\n" {
 			t.Errorf("the file that parses was not formatted:\n%s", stdout)
 		}
 		if !strings.Contains(stderr, bad+":3:3: error[P001]") {

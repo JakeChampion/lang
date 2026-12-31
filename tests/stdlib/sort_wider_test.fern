@@ -11,7 +11,7 @@ function test_i64_asc(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_i64_desc(): test.TestOutcome {
@@ -24,7 +24,7 @@ function test_i64_desc(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_u32_asc(): test.TestOutcome {
@@ -37,13 +37,13 @@ function test_u32_asc(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_u64_asc_with_large_values(): test.TestOutcome {
   let arr: u64[] = [18446744073709551615u64, 0u64, 1u64];
   let sorted = cmp.sort(arr);
-  return test.assert_eq(sorted[0], 0u64);
+  test.assert_eq(sorted[0], 0u64)
 }
 
 function test_i64_asc_large(): test.TestOutcome {
@@ -64,7 +64,7 @@ function test_i64_asc_large(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_i64_desc_large(): test.TestOutcome {
@@ -82,7 +82,7 @@ function test_i64_desc_large(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_u32_asc_large(): test.TestOutcome {
@@ -103,7 +103,7 @@ function test_u32_asc_large(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_u64_asc_large(): test.TestOutcome {
@@ -131,7 +131,7 @@ function test_u64_asc_large(): test.TestOutcome {
   if sorted[79] != 18446744073709551615u64 {
     return test.fail("u64 max sentinel not last");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_i64_empty(): test.TestOutcome {
@@ -140,13 +140,13 @@ function test_i64_empty(): test.TestOutcome {
   if sorted.len() != 0 {
     return test.fail("empty sort grew: " + sorted.len().to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_i64_single(): test.TestOutcome {
   let arr: i64[] = [42 as i64];
   let sorted = cmp.sort(arr);
-  return test.assert_eq(sorted[0], 42 as i64);
+  test.assert_eq(sorted[0], 42 as i64)
 }
 
 function main(): i32 {
@@ -161,5 +161,5 @@ function main(): i32 {
   r = r.it("sort_u64_asc 80 elements", test_u64_asc_large);
   r = r.it("sort_i64_asc empty input", test_i64_empty);
   r = r.it("sort_i64_asc singleton", test_i64_single);
-  return r.finish();
+  r.finish()
 }

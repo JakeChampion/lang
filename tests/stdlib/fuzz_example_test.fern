@@ -5,14 +5,14 @@ import "std/string";
 import "std/utf8" as utf8;
 
 function check_always_ok(input: u8[]): test.TestOutcome {
-  return test.pass();
+  test.pass()
 }
 
 function check_len_nonneg(input: u8[]): test.TestOutcome {
   if input.len() >= 0 {
     return test.pass();
   }
-  return test.fail("len returned negative for input of " + input.len().to_string() + " bytes");
+  test.fail("len returned negative for input of " + input.len().to_string() + " bytes")
 }
 
 function check_to_upper_idempotent(input: u8[]): test.TestOutcome {
@@ -45,7 +45,7 @@ function check_trim_strips_spaces(input: u8[]): test.TestOutcome {
   if trimmed[trimmed.len() - 1] == 32 {
     return test.fail("trim left a trailing space: \"" + trimmed + "\"");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -79,5 +79,5 @@ function main(): i32 {
     check_trim_strips_spaces,
   );
 
-  return r.finish();
+  r.finish()
 }

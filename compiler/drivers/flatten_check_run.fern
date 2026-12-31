@@ -7,12 +7,12 @@ import "std/test";
 
 function flatten_source(src: string): ast.Module {
   let none: string[] = [];
-  return flatten.flatten_qualified(parser.parse_module(lexer.tokenize(src)), none, none, none, flatten.imported_variants(none, none), none, none, [], util.name_index(none), util.name_index(none));
+  flatten.flatten_qualified(parser.parse_module(lexer.tokenize(src)), none, none, none, flatten.imported_variants(none, none), none, none, [], util.name_index(none), util.name_index(none))
 }
 
 function mangle_source(src: string, prefix: string): ast.Module {
   let none: string[] = [];
-  return flatten.mangle_module(parser.parse_module(lexer.tokenize(src)), prefix, none, none, none, flatten.imported_variants(none, none), none, none, [], util.name_index(none), util.name_index(none));
+  flatten.mangle_module(parser.parse_module(lexer.tokenize(src)), prefix, none, none, none, flatten.imported_variants(none, none), none, none, [], util.name_index(none), util.name_index(none))
 }
 
 function test_prefix_collisions(): test.TestOutcome {
@@ -27,7 +27,7 @@ function test_prefix_collisions(): test.TestOutcome {
   if prefixes[0] != "frame_3" || prefixes[1] != "frame_2" || prefixes[2] != "frame" || prefixes[3] != "frame_1" {
     return test.fail("colliding module names must skip the reserved frame_1 prefix");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_qualified_names(): test.TestOutcome {
@@ -89,7 +89,7 @@ function test_qualified_names(): test.TestOutcome {
       return test.fail("expected a match statement");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_field_access(): test.TestOutcome {
@@ -124,7 +124,7 @@ function test_field_access(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function test_mangled_declarations(): test.TestOutcome {
@@ -240,7 +240,7 @@ function test_mangled_declarations(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function test_type_names(): test.TestOutcome {
@@ -301,7 +301,7 @@ function test_type_names(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function test_bundle(): test.TestOutcome {
@@ -355,7 +355,7 @@ function test_bundle(): test.TestOutcome {
     }
   }
 
-  return test.pass();
+  test.pass()
 }
 
 function test_reexport(): test.TestOutcome {
@@ -408,7 +408,7 @@ function test_reexport(): test.TestOutcome {
     return test.fail("!found_main");
   }
 
-  return test.pass();
+  test.pass()
 }
 
 // The kind of the pattern of arm `at` of the match that starts `body`.
@@ -443,7 +443,7 @@ function test_const_pattern(): test.TestOutcome {
       return test.assert_eq(arm_kind(fd.body, 0) + " " + arm_kind(fd.body, 1) + " " + arm_kind(fd.body, 2), "literal variant variant");
     }
   }
-  return test.fail("the bundle has no main");
+  test.fail("the bundle has no main")
 }
 
 function main(): i32 {
@@ -456,5 +456,5 @@ function main(): i32 {
   r = r.it("bundled functions", test_bundle);
   r = r.it("re-exported calls", test_reexport);
   r = r.it("a pattern that names an imported constant", test_const_pattern);
-  return r.finish();
+  r.finish()
 }

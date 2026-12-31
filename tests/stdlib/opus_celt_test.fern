@@ -16,7 +16,7 @@ struct Gen { x: u32 }
 
 function rnd(own g: Gen): (Gen, i32) {
   let x = g.x * 1664525u32 + 1013904223u32;
-  return (Gen { x: x }, (x >> 8u32) as i32);
+  (Gen { x: x }, (x >> 8u32) as i32)
 }
 
 const RATES: i32[] = [48000, 24000, 16000, 12000, 8000];
@@ -26,13 +26,13 @@ function all_bits(xs: [f32]): string {
   for i in 0..xs.len() {
     s = s + " " + f32_bits(xs[i]).to_string();
   }
-  return s;
+  s
 }
 
 struct Run { g: Gen, t: crc32.Crc32 }
 
 function line(own c: crc32.Crc32, s: string): crc32.Crc32 {
-  return c.update((s + "\n").as_bytes());
+  c.update((s + "\n").as_bytes())
 }
 
 function frame(own g: Gen, own t: crc32.Crc32, own st: celt.Decoder, rate: i32, cc: i32): (Run, celt.Decoder) {
@@ -122,7 +122,7 @@ function script(own g0: Gen, own t0: crc32.Crc32, frames: i32): Run {
       t = line(t, e.message());
     }
   }
-  return Run { g: g, t: t };
+  Run { g: g, t: t }
 }
 
 function trace(seed: u32, scripts: i32, frames: i32): u32 {
@@ -133,15 +133,15 @@ function trace(seed: u32, scripts: i32, frames: i32): u32 {
     g = g1;
     t = t1;
   }
-  return t.finish();
+  t.finish()
 }
 
 function test_short_script(): test.TestOutcome {
-  return test.assert_eq(trace(1u32, 3, 8), opus_kernel_vectors.CELT_SHORT);
+  test.assert_eq(trace(1u32, 3, 8), opus_kernel_vectors.CELT_SHORT)
 }
 
 function test_long_script(): test.TestOutcome {
-  return test.assert_eq(trace(2u32, 6, 10), opus_kernel_vectors.CELT_LONG);
+  test.assert_eq(trace(2u32, 6, 10), opus_kernel_vectors.CELT_LONG)
 }
 
 function test_bad_arguments(): test.TestOutcome {
@@ -167,7 +167,7 @@ function test_bad_arguments(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // A loss that starts with a hybrid frame has no pitch period for the CELT
@@ -197,7 +197,7 @@ function test_loss_after_a_hybrid_loss(): test.TestOutcome {
       return test.fail(e.message());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -206,5 +206,5 @@ function main(): i32 {
   r = r.it("a long script gives the libopus trace", test_long_script);
   r = r.it("a bad rate or frame size is an error", test_bad_arguments);
   r = r.it("a CELT loss after a hybrid loss makes noise", test_loss_after_a_hybrid_loss);
-  return r.finish();
+  r.finish()
 }

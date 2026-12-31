@@ -72,7 +72,7 @@ pub function (e: EncodeError) message(): string {
 }
 
 pub function (e: EncodeError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for EncodeError {}
@@ -99,7 +99,7 @@ pub function (e: DecodeError) message(): string {
 }
 
 pub function (e: DecodeError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 impl error.Error for DecodeError {}
@@ -111,13 +111,13 @@ pub const MAX_PIXELS: i64 = 536870911i64;
 
 // The position of a pixel in the table of 64 pixels.
 function slot(r: i32, g: i32, b: i32, a: i32): i32 {
-  return (r * 3 + g * 5 + b * 7 + a * 11) % 64;
+  (r * 3 + g * 5 + b * 7 + a * 11) % 64
 }
 
 // The difference `v` of two bytes as a signed byte: -128 to 127.
 function wrapped(v: i32): i32 {
   let d = v & 255;
-  return if d > 127 { d - 256 } else { d };
+  if d > 127 { d - 256 } else { d }
 }
 ```
 
@@ -129,21 +129,21 @@ The encoder and the decoder keep each pixel as one word: red, green, blue and al
 <<encoding>>=
 // The QOI file of `pixels`, which have red, green and blue for each pixel.
 pub function encode_rgb8(width: i32, height: i32, pixels: [u8]): Result[u8[], EncodeError] {
-  return encode(width, height, pixels, 3);
+  encode(width, height, pixels, 3)
 }
 
 // The QOI file of `pixels`, which have red, green, blue and alpha for each
 // pixel.
 pub function encode_rgba8(width: i32, height: i32, pixels: [u8]): Result[u8[], EncodeError] {
-  return encode(width, height, pixels, 4);
+  encode(width, height, pixels, 4)
 }
 
 function word(r: i32, g: i32, b: i32, a: i32): i32 {
-  return r << 24 | g << 16 | b << 8 | a;
+  r << 24 | g << 16 | b << 8 | a
 }
 
 function put_u32(own out: u8[], v: i32): u8[] {
-  return out.append((v >> 24 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8);
+  out.append((v >> 24 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8)
 }
 
 function checked(width: i32, height: i32, px: [u8], bpp: i32): Option[EncodeError] {
@@ -153,22 +153,22 @@ function checked(width: i32, height: i32, px: [u8], bpp: i32): Option[EncodeErro
   if px.len() as i64 != width as i64 * (height as i64) * (bpp as i64) {
     return Some(InvalidBufferLength);
   }
-  return None;
+  None
 }
 
 // The word of pixel `i`.
 function pixel_at(px: [u8], i: i32, bpp: i32): i32 {
   let at = i * bpp;
   let a = if bpp == 4 { px[at + 3] as i32 } else { 255 };
-  return word(px[at] as i32, px[at + 1] as i32, px[at + 2] as i32, a);
+  word(px[at] as i32, px[at + 1] as i32, px[at + 2] as i32, a)
 }
 
 function slot_of(w: i32): i32 {
-  return slot(w >> 24 & 255, w >> 16 & 255, w >> 8 & 255, w & 255);
+  slot(w >> 24 & 255, w >> 16 & 255, w >> 8 & 255, w & 255)
 }
 
 function in_range(v: i32, lo: i32, hi: i32): bool {
-  return v >= lo && v <= hi;
+  v >= lo && v <= hi
 }
 
 // The operation for the pixel `w` after `prev`, when the table does not
@@ -186,7 +186,7 @@ function changed_op(own out: u8[], w: i32, prev: i32): u8[] {
   if in_range(dg, -32, 31) && in_range(dr - dg, -8, 7) && in_range(db - dg, -8, 7) {
     return out.append((128 | dg + 32) as u8).append((dr - dg + 8 << 4 | db - dg + 8) as u8);
   }
-  return out.append(254u8).append((w >> 24 & 255) as u8).append((w >> 16 & 255) as u8).append((w >> 8 & 255) as u8);
+  out.append(254u8).append((w >> 24 & 255) as u8).append((w >> 16 & 255) as u8).append((w >> 8 & 255) as u8)
 }
 
 function encode(width: i32, height: i32, px: [u8], bpp: i32): Result[u8[], EncodeError] {
@@ -225,7 +225,7 @@ function encode(width: i32, height: i32, px: [u8], bpp: i32): Result[u8[], Encod
   for z in 0..7 {
     out = out.append(0u8);
   }
-  return Ok(out.append(1u8));
+  Ok(out.append(1u8))
 }
 ```
 
@@ -234,12 +234,12 @@ function encode(width: i32, height: i32, px: [u8], bpp: i32): Result[u8[], Encod
 ```fern
 <<decoding>>=
 function get_u32(b: [u8], at: i32): i64 {
-  return b[at] as i64 << 24i64 | b[at + 1] as i64 << 16i64 | b[at + 2] as i64 << 8i64 | b[at + 3] as i64;
+  b[at] as i64 << 24i64 | b[at + 1] as i64 << 16i64 | b[at + 2] as i64 << 8i64 | b[at + 3] as i64
 }
 
 // The file starts with the signature "qoif" and holds a header.
 function is_qoi(data: [u8]): bool {
-  return data.len() >= 14 && data[0] == 113u8 && data[1] == 111u8 && data[2] == 105u8 && data[3] == 102u8;
+  data.len() >= 14 && data[0] == 113u8 && data[1] == 111u8 && data[2] == 105u8 && data[3] == 102u8
 }
 
 // The width, the height and the channels of the header of `data`.
@@ -256,7 +256,7 @@ function header(data: [u8]): Result[(i32, i32, i32), DecodeError] {
   if w > MAX_PIXELS / h {
     return Err(TooLarge);
   }
-  return Ok((w as i32, h as i32, channels));
+  Ok((w as i32, h as i32, channels))
 }
 
 // The bytes after the operation byte `op`.
@@ -267,7 +267,7 @@ function operands(op: i32): i32 {
   if op == 255 {
     return 4;
   }
-  return if op >> 6 == 2 { 1 } else { 0 };
+  if op >> 6 == 2 { 1 } else { 0 }
 }
 
 // The pixel that the operation at `p` gives after the pixel `w`. A run gives
@@ -294,7 +294,7 @@ function next_word(data: [u8], p: i32, op: i32, w: i32, table: [i32]): i32 {
     let next = data[p] as i32;
     return word(r + dg + (next >> 4) - 8 & 255, g + dg & 255, b + dg + (next & 15) - 8 & 255, w & 255);
   }
-  return w;
+  w
 }
 
 // The image in the QOI file `data`, or an error.
@@ -326,6 +326,6 @@ pub function decode_image(data: [u8]): Result[Image, DecodeError] {
       i += 1;
     }
   }
-  return Ok(Image { width: width, height: height, channels: channels, pixels: out });
+  Ok(Image { width: width, height: height, channels: channels, pixels: out })
 }
 ```

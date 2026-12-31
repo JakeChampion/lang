@@ -29,5 +29,5 @@ pub function run(shard: i32): test.TestOutcome {
   if visited == 0 {
     return test.fail("empty conformance shard");
   }
-  return test.pass();
+  test.pass()
 }

@@ -29,42 +29,42 @@ function resolve_with(roots: mvs.Req[], bans: mvs.Ban[], ix: mvs.Index, dpkg: st
     }
     out = out + sel[k].name + " " + sel[k].ver;
   }
-  return Outcome { text: out, err: "" };
+  Outcome { text: out, err: "" }
 }
 
 function no_edges(): string[] {
   let e: string[] = [];
-  return e;
+  e
 }
 
 function no_bans(): mvs.Ban[] {
   let e: mvs.Ban[] = [];
-  return e;
+  e
 }
 
 function req(pkg: string, min: string): mvs.Req {
-  return mvs.Req { pkg: pkg, min: min };
+  mvs.Req { pkg: pkg, min: min }
 }
 
 function hex64(): string {
-  return "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 
 function source(ix: mvs.Index, pkg: string, version: string): mvs.Source {
-  return match mvs.index_source(ix, pkg, version) { Some(value) => value, None => { print("missing registry source"); exit(98); } };
+  match mvs.index_source(ix, pkg, version) { Some(value) => value, None => { print("missing registry source"); exit(98); } }
 }
 
 function index(text: string): mvs.Index {
-  return match mvs.parse_index(text) { Ok(value) => value, Err(message) => { print(message); exit(99); } };
+  match mvs.parse_index(text) { Ok(value) => value, Err(message) => { print(message); exit(99); } }
 }
 
 function index_error(text: string): string {
-  return match mvs.parse_index(text) { Ok(_) => "", Err(message) => message };
+  match mvs.parse_index(text) { Ok(_) => "", Err(message) => message }
 }
 
 function index_hash_err(hash: string): string {
-  return index_error("[evil]\n\"1.0.0\" = { url = \"https://example.invalid/x.tar.gz\", hash = \""
-    + hash + "\" }\n");
+  index_error("[evil]\n\"1.0.0\" = { url = \"https://example.invalid/x.tar.gz\", hash = \""
+    + hash + "\" }\n")
 }
 
 function lock_hash_err(hash: string): string {
@@ -80,7 +80,7 @@ function lock_hash_err(hash: string): string {
 }
 
 function bad_hash(hash: string): string {
-  return "must be `sha256:` + 64 lowercase hex digits of the archive bytes, got \"" + hash + "\"";
+  "must be `sha256:` + 64 lowercase hex digits of the archive bytes, got \"" + hash + "\""
 }
 
 function check(code: i32, what: string, got: string, want: string): i32 {
@@ -88,17 +88,17 @@ function check(code: i32, what: string, got: string, want: string): i32 {
     return 0;
   }
   write("mvs_run: " + what + "\n  got:  " + got + "\n  want: " + want + "\n");
-  return code;
+  code
 }
 
 function compare_versions(a: string, b: string): string {
   let av = match mvs.parse_version(a) { Ok(value) => value, Err(message) => { return message; } };
   let bv = match mvs.parse_version(b) { Ok(value) => value, Err(message) => { return message; } };
-  return util.i32_to_string(mvs.version_cmp(av, bv));
+  util.i32_to_string(mvs.version_cmp(av, bv))
 }
 
 function version_error(text: string): string {
-  return match mvs.parse_version(text) { Ok(_) => "", Err(message) => message };
+  match mvs.parse_version(text) { Ok(_) => "", Err(message) => message }
 }
 
 function main(): i32 {
@@ -370,5 +370,5 @@ function main(): i32 {
   }
 
   write("mvs: every resolution rule agrees with native\n");
-  return 0;
+  0
 }

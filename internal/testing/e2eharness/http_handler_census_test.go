@@ -47,7 +47,7 @@ func TestHTTPHandlerCensusThreadsBoundAcrossBurst(t *testing.T) {
 					"census_completed: i32): (__Conns, __Flights, i32)",
 					"let completed: i32 = census_completed;",
 					"more = answered.1;\n                        completed = completed + 1;",
-					"return (conns, flights, completed);",
+					"\n  (conns, flights, completed)\n}",
 				} {
 					if strings.Count(burst, text) != 1 {
 						t.Errorf("bounded burst must contain exactly one %q", text)

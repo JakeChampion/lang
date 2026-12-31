@@ -67,7 +67,7 @@ pub function head_end(buf: u8[]): i32 {
       return k + 1;
     }
   }
-  return -1;
+  -1
 }
 
 // The status code of the status line `HTTP/1.x NNN ...` at the start of
@@ -84,20 +84,20 @@ pub function status_of(buf: u8[]): i32 {
     }
     n = n * 10 + (d - 48 as u8) as i32;
   }
-  return n;
+  n
 }
 
 // The count, the sum and the extremes of a set of times in nanoseconds.
 pub struct Stat { n: i64, sum: i64, min: i64, max: i64 }
 
 pub function stat(): Stat {
-  return Stat { n: 0, sum: 0, min: 0, max: 0 };
+  Stat { n: 0, sum: 0, min: 0, max: 0 }
 }
 
 pub function (s: Stat) add(v: i64): Stat {
   let min = if s.n == 0 || v < s.min { v } else { s.min };
   let max = if s.n == 0 || v > s.max { v } else { s.max };
-  return Stat { n: s.n + 1, sum: s.sum + v, min: min, max: max };
+  Stat { n: s.n + 1, sum: s.sum + v, min: min, max: max }
 }
 
 pub function (s: Stat) merge(o: Stat): Stat {
@@ -109,7 +109,7 @@ pub function (s: Stat) merge(o: Stat): Stat {
   }
   let min = if o.min < s.min { o.min } else { s.min };
   let max = if o.max > s.max { o.max } else { s.max };
-  return Stat { n: s.n + o.n, sum: s.sum + o.sum, min: min, max: max };
+  Stat { n: s.n + o.n, sum: s.sum + o.sum, min: min, max: max }
 }
 
 // A response that the tally counts. `first_byte` is the time from the start
@@ -149,7 +149,7 @@ pub struct Tally {
 }
 
 pub function tally(): Tally {
-  return tally_for(false, false);
+  tally_for(false, false)
 }
 
 pub function tally_for(split: bool, keep: bool): Tally {
@@ -161,7 +161,7 @@ pub function tally_for(split: bool, keep: bool): Tally {
   let counts: i64[] = [];
   let ends: i64[] = [];
   let records: i64[] = [];
-  return Tally { latency: histogram.new(), first_byte: histogram.new(), statuses: statuses, errors: none, error_counts: counts, bytes: 0, dialup: stat(), lookup: stat(), ends: ends, split: split, ok: histogram.new(), not_ok: histogram.new(), keep: keep, records: records, urls: none };
+  Tally { latency: histogram.new(), first_byte: histogram.new(), statuses: statuses, errors: none, error_counts: counts, bytes: 0, dialup: stat(), lookup: stat(), ends: ends, split: split, ok: histogram.new(), not_ok: histogram.new(), keep: keep, records: records, urls: none }
 }
 
 pub function (t: Tally) response(r: Response): Tally {
@@ -184,11 +184,11 @@ pub function (t: Tally) response(r: Response): Tally {
     let words: i64[] = [r.sent, r.due, r.ended, r.latency, r.dialup, r.first_byte, r.bytes, r.status as i64, r.lookup];
     out = Tally { ...out, records: out.records.concat(words), urls: out.urls.append(r.url) };
   }
-  return out;
+  out
 }
 
 pub function (t: Tally) error(message: string): Tally {
-  return t.errors_of(message, 1);
+  t.errors_of(message, 1)
 }
 
 function (t: Tally) errors_of(message: string, n: i64): Tally {
@@ -197,7 +197,7 @@ function (t: Tally) errors_of(message: string, n: i64): Tally {
       return Tally { ...t, error_counts: t.error_counts.with(i, t.error_counts[i] + n) };
     }
   }
-  return Tally { ...t, errors: t.errors.append(message), error_counts: t.error_counts.append(n) };
+  Tally { ...t, errors: t.errors.append(message), error_counts: t.error_counts.append(n) }
 }
 
 // The tally of the requests of both `t` and `o`.
@@ -225,11 +225,11 @@ pub function (t: Tally) merge(o: Tally): Tally {
   for i in 0..o.errors.len() {
     out = out.errors_of(o.errors[i], o.error_counts[i]);
   }
-  return out;
+  out
 }
 
 pub function (t: Tally) responses(): i64 {
-  return t.latency.total;
+  t.latency.total
 }
 
 pub function (t: Tally) failed(): i64 {
@@ -237,7 +237,7 @@ pub function (t: Tally) failed(): i64 {
   for c in t.error_counts {
     n += c;
   }
-  return n;
+  n
 }
 
 function (t: Tally) aborted(): i64 {
@@ -246,7 +246,7 @@ function (t: Tally) aborted(): i64 {
       return t.error_counts[i];
     }
   }
-  return 0;
+  0
 }
 
 // The unit of the times of the text summary: its name and its nanoseconds.
@@ -258,23 +258,23 @@ pub function unit(slowest_ns: i64): (string, f64) {
       return unit_named(u.0);
     }
   }
-  return unit_named("ns");
+  unit_named("ns")
 }
 
 // The unit of -u.
 pub function unit_named(name: string): (string, f64) {
-  return match name {
+  match name {
     "h" => ("hr", 3600000000000.0),
     "m" => ("min", 60000000000.0),
     "s" => ("sec", 1000000000.0),
     "ms" => ("ms", 1000000.0),
     "us" => ("us", 1000.0),
     _ => ("ns", 1.0),
-  };
+  }
 }
 
 function in_unit(ns: i64, u: (string, f64)): string {
-  return (ns as f64 / u.1).to_string_prec(4) + " " + u.0;
+  (ns as f64 / u.1).to_string_prec(4) + " " + u.0
 }
 
 // The rows in the order of oha, the largest count first: (count, label).
@@ -283,13 +283,13 @@ function ranked(labels: string[], counts: i64[]): (i64, string)[] {
   for i in 0..labels.len() {
     rows = rows.append((counts[i], labels[i]));
   }
-  return cmp.sort_by(rows, (a: (i64, string), b: (i64, string)): i32 => if a.0 != b.0 { if a.0 > b.0 { -1 } else { 1 } } else { a.1.cmp(b.1) });
+  cmp.sort_by(rows, (a: (i64, string), b: (i64, string)): i32 => if a.0 != b.0 { if a.0 > b.0 { -1 } else { 1 } } else { a.1.cmp(b.1) })
 }
 
 // The summary of a run that took `elapsed_ns`. `unit_name` is the unit of
 // -u, or "" to select the unit from the slowest response.
 pub function (t: Tally) summary(elapsed_ns: i64, unit_name: string): string {
-  return t.styled_summary(elapsed_ns, unit_name, Style { on: false });
+  t.styled_summary(elapsed_ns, unit_name, Style { on: false })
 }
 
 // The colors of the summary of oha on a terminal, or none when `on` is
@@ -307,15 +307,15 @@ const CYAN: string = "14";
 const WHITE: string = "15";
 
 function (s: Style) heading(text: string): string {
-  return if s.on { "\x1b[1m\x1b[4m" + text + "\x1b[0m" } else { text };
+  if s.on { "\x1b[1m\x1b[4m" + text + "\x1b[0m" } else { text }
 }
 
 function (s: Style) color(code: string, text: string): string {
-  return if s.on { f"\x1b[38;5;{code}m" + text + "\x1b[39m" } else { text };
+  if s.on { f"\x1b[38;5;{code}m" + text + "\x1b[39m" } else { text }
 }
 
 function (s: Style) bold(code: string, text: string): string {
-  return if s.on { f"\x1b[38;5;{code}m\x1b[1m" + text + "\x1b[0m" } else { text };
+  if s.on { f"\x1b[38;5;{code}m\x1b[1m" + text + "\x1b[0m" } else { text }
 }
 
 // The color of a latency of `seconds`, as oha selects it.
@@ -326,7 +326,7 @@ function latency_color(seconds: f64): string {
   if seconds <= 0.4 {
     return YELLOW;
   }
-  return RED;
+  RED
 }
 
 function status_color(code: i32): string {
@@ -339,7 +339,7 @@ function status_color(code: i32): string {
   if code >= 500 && code < 600 {
     return RED;
   }
-  return WHITE;
+  WHITE
 }
 
 // The summary, with the colors of oha when `style` is on.
@@ -372,7 +372,7 @@ pub function (t: Tally) styled_summary(elapsed_ns: i64, unit_name: string, style
       out += f"  [{row.0}] {row.1}\n";
     }
   }
-  return out;
+  out
 }
 
 // The mean, the fastest and the slowest of `s`. With no values they are NaN,
@@ -381,7 +381,7 @@ function triple(s: Stat, u: (string, f64)): string {
   if s.n == 0 {
     return f"NaN {u.0}, inf {u.0}, -inf {u.0}";
   }
-  return in_unit(s.sum / s.n, u) + ", " + in_unit(s.min, u) + ", " + in_unit(s.max, u);
+  in_unit(s.sum / s.n, u) + ", " + in_unit(s.min, u) + ", " + in_unit(s.max, u)
 }
 
 // The latency at each percentile of the summary.
@@ -394,7 +394,7 @@ function distribution(h: histogram.Histogram, u: (string, f64), style: Style): s
     let seconds = if h.total == 0 { f64.NAN } else { histogram.secs_f64(values[i]) };
     out += style.color(latency_color(seconds), f"  {percent}% in {at}") + "\n";
   }
-  return out;
+  out
 }
 
 // The response time histogram of oha: each bin, its count and a bar of up to
@@ -424,7 +424,7 @@ function bars(h: histogram.Histogram, u: (string, f64), style: Style): string {
     let tone = latency_color(labels[i]);
     out += style.color(tone, "  " + " ".repeat(wide + 4 - label.len()) + label + f" {u.0} [{count}]" + " ".repeat(digits - count.len()) + " |") + style.color(tone, "■").repeat((counts[i] * 32 / most) as i32) + "\n";
   }
-  return out;
+  out
 }
 
 // The label of each bin in seconds, computed as oha computes it.
@@ -435,7 +435,7 @@ function bin_labels(h: histogram.Histogram): f64[] {
   for i in 0..BINS {
     out = out.append(min + step * (i as f64));
   }
-  return out;
+  out
 }
 
 // The count of each status code, the largest first: (count, code).
@@ -448,7 +448,7 @@ pub function (t: Tally) codes(): (i64, string)[] {
       counts = counts.append(t.statuses[code]);
     }
   }
-  return ranked(codes, counts);
+  ranked(codes, counts)
 }
 
 // The first block of the summary.
@@ -465,7 +465,7 @@ function (t: Tally) totals(elapsed_ns: i64, u: (string, f64), style: Style): str
   out += style.color(YELLOW, "  Slowest:\t" + slowest) + "\n";
   out += style.color(GREEN, "  Fastest:\t" + fastest) + "\n";
   out += style.color(CYAN, "  Average:\t" + average) + "\n";
-  return out + "  Requests/sec:\t" + t.rps(elapsed_ns).to_string_prec(4) + "\n";
+  out + "  Requests/sec:\t" + t.rps(elapsed_ns).to_string_prec(4) + "\n"
 }
 
 // The block of the sizes of the bodies.
@@ -476,7 +476,7 @@ function (t: Tally) sizes(elapsed_ns: i64): string {
   } else {
     out += "  Size/request:\tNaN\n";
   }
-  return out + "  Size/sec:\t" + size((t.bytes as f64 / seconds_of(elapsed_ns)) as i64) + "\n";
+  out + "  Size/sec:\t" + size((t.bytes as f64 / seconds_of(elapsed_ns)) as i64) + "\n"
 }
 
 // A number of bytes in the largest binary unit that it is at least one of.
@@ -491,14 +491,14 @@ pub function size(n: i64): string {
     }
     v /= 1024.0;
   }
-  return f"{n} B";
+  f"{n} B"
 }
 
 function seconds_of(ns: i64): f64 {
   if ns <= 0 {
     return 1.0e-9;
   }
-  return histogram.secs_f64(ns);
+  histogram.secs_f64(ns)
 }
 
 // The responses divided by the requests that ended. A request aborted at the
@@ -508,7 +508,7 @@ function (t: Tally) success(): f64 {
   if counted == 0 {
     return f64.NAN;
   }
-  return t.latency.total as f64 / (counted as f64);
+  t.latency.total as f64 / (counted as f64)
 }
 
 // The requests that ended for each second. A request aborted at the end of
@@ -517,7 +517,7 @@ function (t: Tally) rps(elapsed_ns: i64): f64 {
   if elapsed_ns <= 0 {
     return 0.0;
   }
-  return (t.latency.total + t.failed()) as f64 * 1000000000.0 / (elapsed_ns as f64);
+  (t.latency.total + t.failed()) as f64 * 1000000000.0 / (elapsed_ns as f64)
 }
 
 // The samples of `rps`, sorted, as oha makes them from the ends of the
@@ -545,7 +545,7 @@ pub function (t: Tally) rates(): f64[] {
     }
     out = out.append((r - prev) as f64 / (ends[r] - ends[prev]));
   }
-  return cmp.sort_by(out, (a: f64, b: f64): i32 => if a < b { -1 } else if a > b { 1 } else { 0 });
+  cmp.sort_by(out, (a: f64, b: f64): i32 => if a < b { -1 } else if a > b { 1 } else { 0 })
 }
 
 // A number as serde_json writes an f64: an integral value has `.0`, and a
@@ -560,7 +560,7 @@ pub function number(x: f64): json.JsonValue {
       return json.JNumber(text);
     }
   }
-  return json.JNumber(text + ".0");
+  json.JNumber(text + ".0")
 }
 
 // A number as Rust writes an f64 with `to_string`: the shortest digits that
@@ -592,11 +592,11 @@ pub function plain(x: f64): string {
   if negative {
     return "-" + out;
   }
-  return out;
+  out
 }
 
 function seconds(ns: i64): json.JsonValue {
-  return number(histogram.secs_f64(ns));
+  number(histogram.secs_f64(ns))
 }
 
 // A time in seconds, or null when `none` is true.
@@ -604,7 +604,7 @@ function maybe_seconds(ns: i64, none: bool): json.JsonValue {
   if none {
     return json.JNull;
   }
-  return seconds(ns);
+  seconds(ns)
 }
 
 // A latency in milliseconds with three decimals, as in the `metrics` object
@@ -613,7 +613,7 @@ function (t: Tally) in_millis(ns: i64): json.JsonValue {
   if t.latency.total == 0 {
     return json.JNull;
   }
-  return number(((ns + 500) / 1000) as f64 / 1000.0);
+  number(((ns + 500) / 1000) as f64 / 1000.0)
 }
 
 function counts(rows: (i64, string)[]): json.JsonValue {
@@ -621,7 +621,7 @@ function counts(rows: (i64, string)[]): json.JsonValue {
   for row in rows {
     o = o.insert(row.1, json.JNumber(row.0.to_string()));
   }
-  return json.JObject(o);
+  json.JObject(o)
 }
 
 // The histogram of oha as JSON: the label of each bin in seconds and its
@@ -653,7 +653,7 @@ function histogram_json(h: histogram.Histogram): json.JsonValue {
   for row in rows {
     o = o.insert(row.0, json.JNumber(row.1.to_string()));
   }
-  return json.JObject(o);
+  json.JObject(o)
 }
 
 function percentiles_json(h: histogram.Histogram): json.JsonValue {
@@ -662,13 +662,13 @@ function percentiles_json(h: histogram.Histogram): json.JsonValue {
   for i in 0..PERCENTS.len() {
     o = o.insert(PERCENT_NAMES[i], maybe_seconds(values[i], h.total == 0));
   }
-  return json.JObject(o);
+  json.JObject(o)
 }
 
 function triple_json(s: Stat): json.JsonValue {
   let none = s.n == 0;
   let mean = if none { 0 } else { s.sum / s.n };
-  return json.JObject(json.from([("average", maybe_seconds(mean, none)), ("fastest", maybe_seconds(s.min, none)), ("slowest", maybe_seconds(s.max, none))]));
+  json.JObject(json.from([("average", maybe_seconds(mean, none)), ("fastest", maybe_seconds(s.min, none)), ("slowest", maybe_seconds(s.max, none))]))
 }
 
 // The `rps` object of oha: the mean, the sample standard deviation and the
@@ -697,7 +697,7 @@ pub function rps_json(rates: f64[]): json.JsonValue {
     let v = if at < n { rates[at] } else { f64.NAN };
     p = p.insert(PERCENT_NAMES[i], number(v));
   }
-  return json.JObject(json.from([("mean", number(mean)), ("stddev", number(deviation)), ("max", number(high)), ("min", number(low)), ("percentiles", json.JObject(p))]));
+  json.JObject(json.from([("mean", number(mean)), ("stddev", number(deviation)), ("max", number(high)), ("min", number(low)), ("percentiles", json.JObject(p))]))
 }
 
 // The JSON summary of a run that took `elapsed_ns`, with the keys of
@@ -752,19 +752,19 @@ pub function (t: Tally) json(elapsed_ns: i64): string {
     ("statusCodeDistribution", counts(cmp.sort_by(t.codes(), (a: (i64, string), b: (i64, string)): i32 => a.1.cmp(b.1)))),
     ("errorDistribution", counts(errors_by_name(t))),
   ]);
-  return json.encode_pretty(json.JObject(json.from(parts)), 2);
+  json.encode_pretty(json.JObject(json.from(parts)), 2)
 }
 
 // The errors, the largest count first: (count, message).
 pub function ranked_errors(t: Tally): (i64, string)[] {
-  return ranked(t.errors, t.error_counts);
+  ranked(t.errors, t.error_counts)
 }
 
 // The errors in the order of their messages, as the BTreeMap of oha has
 // them: (count, message).
 function errors_by_name(t: Tally): (i64, string)[] {
   let rows = ranked(t.errors, t.error_counts);
-  return cmp.sort_by(rows, (a: (i64, string), b: (i64, string)): i32 => a.1.cmp(b.1));
+  cmp.sort_by(rows, (a: (i64, string), b: (i64, string)): i32 => a.1.cmp(b.1))
 }
 
 // The record of each response as `--output-format csv` of oha writes it: the
@@ -788,10 +788,10 @@ pub function (t: Tally) csv(): string {
     let lookup = if r[at + 8] >= 0 { plain_seconds(r[at + 8]) } else { "0" };
     out += plain_seconds(r[at]) + "," + lookup + "," + dialup + "," + first + "," + plain_seconds(r[at + 3]) + "," + r[at + 6].to_string() + "," + r[at + 7].to_string() + "\n";
   }
-  return out;
+  out
 }
 
 // Nanoseconds as Rust writes the seconds of a Duration as f64.
 pub function plain_seconds(ns: i64): string {
-  return plain(histogram.secs_f64(ns));
+  plain(histogram.secs_f64(ns))
 }

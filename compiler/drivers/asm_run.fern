@@ -13,5 +13,5 @@ function main(): i32 {
   let d = semlower.driven(mod, "x86-64-linux");
   let emitted = asm_ir.emit_module_or_error_sub(d.full, d.sub, 0 as usize);
   print(emitted);
-  return 0;
+  0
 }

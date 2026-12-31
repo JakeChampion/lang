@@ -23,7 +23,7 @@ function id3_footer(input: [u8], at: i32, size: i32): Result[(), pcm.AudioError]
       return Err(pcm.Header);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function id3_size(input: [u8], at: i32): Result[(i32, bool), pcm.AudioError] {
@@ -43,7 +43,7 @@ function id3_size(input: [u8], at: i32): Result[(i32, bool), pcm.AudioError] {
     }
     size = size << 7 | input[at + i] as i32;
   }
-  return Ok((size, version == 4 && (flags & 16) != 0));
+  Ok((size, version == 4 && (flags & 16) != 0))
 }
 
 pub function audio_start(input: [u8], limits: pcm.Limits): Result[i32, pcm.AudioError] {
@@ -63,7 +63,7 @@ pub function audio_start(input: [u8], limits: pcm.Limits): Result[i32, pcm.Audio
     }
     at += total;
   }
-  return Ok(at);
+  Ok(at)
 }
 
 pub function audio_end(input: [u8]): Result[i32, pcm.AudioError] {
@@ -71,7 +71,7 @@ pub function audio_end(input: [u8]): Result[i32, pcm.AudioError] {
   if end >= 128 && wire.tag(input, end - 128, "TAG") {
     end -= 128;
   }
-  return ape_start(input, end);
+  ape_start(input, end)
 }
 
 function ape_start(input: [u8], own end: i32): Result[i32, pcm.AudioError] {
@@ -86,7 +86,7 @@ function ape_start(input: [u8], own end: i32): Result[i32, pcm.AudioError] {
       end -= 32;
     }
   }
-  return Ok(end);
+  Ok(end)
 }
 
 struct Ape { bytes: i64, header: bool }
@@ -105,14 +105,14 @@ function ape_footer(input: [u8], end: i64): Result[Ape, pcm.AudioError] {
   if (flags & 0x60000000u64) != 0u64 {
     return Err(pcm.Header);
   }
-  return Ok(Ape { bytes: bytes, header: (flags & 0x80000000u64) != 0u64 });
+  Ok(Ape { bytes: bytes, header: (flags & 0x80000000u64) != 0u64 })
 }
 
 // Describe trailing tags from the final min(160, input_bytes) file bytes.
 pub struct Tail { bytes: i64, header: bool }
 
 function trailing_id3v1(input: [u8]): bool {
-  return input.len() >= 128 && wire.tag(input, input.len() - 128, "TAG");
+  input.len() >= 128 && wire.tag(input, input.len() - 128, "TAG")
 }
 
 pub function inspect_tail(input: [u8], input_bytes: i64): Result[Tail, pcm.AudioError] {
@@ -137,7 +137,7 @@ pub function inspect_tail(input: [u8], input_bytes: i64): Result[Tail, pcm.Audio
   if bytes > input_bytes {
     return Err(pcm.Header);
   }
-  return Ok(Tail { bytes: bytes, header: footer.header });
+  Ok(Tail { bytes: bytes, header: footer.header })
 }
 
 pub struct Id3 { payload_bytes: i32, footer: bool }
@@ -150,7 +150,7 @@ pub function inspect_id3(input: [u8]): Result[Id3, pcm.AudioError] {
     return Err(pcm.Header);
   }
   let (bytes, footer) = id3_size(input, 0)?;
-  return Ok(Id3 { payload_bytes: bytes, footer: footer });
+  Ok(Id3 { payload_bytes: bytes, footer: footer })
 }
 
 pub function check_footer(input: [u8], header: [u8]): Result[(), pcm.AudioError] {
@@ -165,7 +165,7 @@ pub function check_footer(input: [u8], header: [u8]): Result[(), pcm.AudioError]
       return Err(pcm.Header);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 pub struct Trailer { first: u8[], last: u8[], bytes: i64, limit: i64 }
@@ -174,7 +174,7 @@ pub function trailer(limit: i64): Result[Trailer, pcm.AudioError] {
   if limit < 0i64 {
     return Err(pcm.Limit);
   }
-  return Ok(Trailer { first: [], last: [], bytes: 0i64, limit: limit });
+  Ok(Trailer { first: [], last: [], bytes: 0i64, limit: limit })
 }
 
 function suffix(previous: [u8], input: [u8]): u8[] {
@@ -189,7 +189,7 @@ function suffix(previous: [u8], input: [u8]): u8[] {
   for i in begin..input.len() {
     bytes = bytes.append(input[i]);
   }
-  return bytes;
+  bytes
 }
 
 pub function (own state: Trailer) feed(input: [u8]): Result[Trailer, pcm.AudioError] {
@@ -202,7 +202,7 @@ pub function (own state: Trailer) feed(input: [u8]): Result[Trailer, pcm.AudioEr
     first = first.append(input[i]);
   }
   let last = suffix(state.last, input);
-  return Ok(Trailer { ...state, first: first, last: last, bytes: state.bytes + input.len() as i64 });
+  Ok(Trailer { ...state, first: first, last: last, bytes: state.bytes + input.len() as i64 })
 }
 
 function complete_ape(state: Trailer, end: i64, at: i32): Result[(), pcm.AudioError] {
@@ -217,7 +217,7 @@ function complete_ape(state: Trailer, end: i64, at: i32): Result[(), pcm.AudioEr
   if footer.header && !wire.tag(state.first, 0, "APETAGEX") {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function (state: Trailer) finish(): Result[(), pcm.AudioError] {
@@ -230,6 +230,6 @@ pub function (state: Trailer) finish(): Result[(), pcm.AudioError] {
   if end == 0i64 {
     return Ok(());
   }
-  return complete_ape(state, end, at);
+  complete_ape(state, end, at)
 }
 ```

@@ -5,19 +5,19 @@ import "../ssalive";
 import "../util";
 
 function inst(kind: i32, v: i32, args: i32[], str: string): ssa.SInst {
-  return ssa.lifted_inst(kind, v, args, 0, str);
+  ssa.lifted_inst(kind, v, args, 0, str)
 }
 
 function jump(to: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: to, t: 0, f: 0, value: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: to, t: 0, f: 0, value: 0, targets: [] }
 }
 
 function branch(cond: i32, t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
+  ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] }
 }
 
 function ret(v: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] };
+  ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] }
 }
 
 // v1 is read in the first loop and in b7, the exit of that loop, which is laid
@@ -43,7 +43,7 @@ function two_loops(phis: bool): ssa.SFunc {
   let b5 = ssa.SBlock { id: 5, insts: body, term: jump(4), preds: [4] };
   let b6 = ssa.SBlock { id: 6, insts: [inst(ssa.BINARY, 13, [7, 0], "add")], term: ret(13), preds: [4] };
   let b7 = ssa.SBlock { id: 7, insts: [inst(ssa.BINARY, 14, [1, 1], "add")], term: ret(14), preds: [2] };
-  return ssa.SFunc { name: "two_loops", nparams: 0, nvals: n, blocks: [b0, b1, b2, b9, b3, b4, b5, b6, b7], entry: 0, takes_env: false };
+  ssa.SFunc { name: "two_loops", nparams: 0, nvals: n, blocks: [b0, b1, b2, b9, b3, b4, b5, b6, b7], entry: 0, takes_env: false }
 }
 
 function check(ok: bool, what: string, failures: i32): i32 {
@@ -51,12 +51,12 @@ function check(ok: bool, what: string, failures: i32): i32 {
     return failures;
   }
   print("FAIL " + what);
-  return failures + 1;
+  failures + 1
 }
 
 // The fault that ssaalloccheck finds with four caller registers, or "".
 function allocation_error(f: ssa.SFunc, a: ssa.Alloc): string {
-  return ssaalloccheck.check(f, a.reg_of, ssaalloccheck.Rules { nregs: 4, nsaved: 0, nf: 0, nfs: 0, abi_reg: -1, before_first: 0, before: [], clobber_first: 0, clobbers: [], deny: 0i64, cold: [], no_home: [], floats: [], carry: [] });
+  ssaalloccheck.check(f, a.reg_of, ssaalloccheck.Rules { nregs: 4, nsaved: 0, nf: 0, nfs: 0, abi_reg: -1, before_first: 0, before: [], clobber_first: 0, clobbers: [], deny: 0i64, cold: [], no_home: [], floats: [], carry: [] })
 }
 
 function call_crossings(): bool {
@@ -74,12 +74,12 @@ function call_crossings(): bool {
   let live = ssalive.lives(f, ssa.hard_call_positions(f, slow), ssa.float_call_positions(f, slow));
   let boxed = ssalive.lives(f, ssa.hard_call_positions(f, light), ssa.float_call_positions(f, light));
   let unmarked = ssalive.lives(f, [], ssa.float_call_positions(f, []));
-  return live.crossing == [false, false, true, false, false]
+  live.crossing == [false, false, true, false, false]
     && live.crossing_float == live.crossing
     && boxed.crossing == live.crossing
     && boxed.crossing_float == [true, false, true, false, false]
     && unmarked.crossing == [false, false, false, false, false]
-    && unmarked.crossing_float == boxed.crossing_float;
+    && unmarked.crossing_float == boxed.crossing_float
 }
 
 // The first side entry bypasses the store. The second passes the store but
@@ -96,7 +96,7 @@ function split_with_side_entry(skip_store: bool, skip_phi: bool): bool {
   let done = ssa.SBlock { id: 8, insts: [inst(ssa.PHI, 5, [0, 4], "")], term: ret(5), preds: [2, 6] };
   let f = ssa.SFunc { name: "split_entry", nparams: 2, nvals: 6, blocks: [entry, pre, outer, early, inner, inner_tail, late, outer_tail, done], entry: 0, takes_env: false };
   let split = ssa.split_spilled(f, [0, 1, -2, 0, 0, 0], []);
-  return ssalive.graph_error(f) == "" && split.cost > 0 == !(skip_store || skip_phi);
+  ssalive.graph_error(f) == "" && split.cost > 0 == !(skip_store || skip_phi)
 }
 
 function saved_loop_home_cases(): bool {
@@ -142,7 +142,7 @@ function saved_loop_home_cases(): bool {
   if let Some(_) = ssa.array_loop_home(varying, ssa.Alloc { ...a, reg_of: a.reg_of.with(2, -3) }, saved) {
     return false;
   }
-  return true;
+  true
 }
 
 function guarded_cases(): bool {
@@ -184,7 +184,7 @@ function guarded_cases(): bool {
   if let Some(_) = ssa.guarded_loop_home(varying, ssa.Alloc { ...a, reg_of: a.reg_of.with(2, -3) }, [9], positions) {
     return false;
   }
-  return true;
+  true
 }
 
 function main(): i32 {
@@ -219,5 +219,5 @@ function main(): i32 {
     failures = check(allocation_error(g, a) == "", "each value is in its home at each read: " + allocation_error(g, a), failures);
   }
   print("failures=" + util.i32_to_string(failures));
-  return failures;
+  failures
 }

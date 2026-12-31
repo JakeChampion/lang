@@ -14,12 +14,12 @@ struct Gen { x: u32 }
 
 function rnd(own g: Gen): (Gen, i32) {
   let x = g.x * 1664525u32 + 1013904223u32;
-  return (Gen { x: x }, (x >> 8u32) as i32);
+  (Gen { x: x }, (x >> 8u32) as i32)
 }
 
 function frand(own g: Gen, lo: f32, hi: f32): (Gen, f32) {
   let (g1, r) = rnd(g);
-  return (g1, lo + (hi - lo) * ((r % 65536) as f32) / 65536.0f32);
+  (g1, lo + (hi - lo) * ((r % 65536) as f32) / 65536.0f32)
 }
 
 struct Fill { g: Gen, xs: f32[] }
@@ -31,7 +31,7 @@ function fill(own g: Gen, n: i32, lo: f32, hi: f32): Fill {
     g = g1;
     xs = xs.append(v);
   }
-  return Fill { g: g, xs: xs };
+  Fill { g: g, xs: xs }
 }
 
 function hash(xs: [f32]): u32 {
@@ -39,14 +39,14 @@ function hash(xs: [f32]): u32 {
   for x in xs {
     h = h * 31u32 + f32_bits(x) as u32;
   }
-  return h;
+  h
 }
 
 function flag(b: bool): string {
   if b {
     return "1";
   }
-  return "0";
+  "0"
 }
 
 function transient_case(own g: Gen): (Gen, string) {
@@ -76,7 +76,7 @@ function transient_case(own g: Gen): (Gen, string) {
     }
   }
   let t = celt_encoder.transient_analysis(xs, n, c, weak);
-  return (g5, "t " + lm.to_string() + " " + c.to_string() + " " + flag(weak) + " " + flag(t.transient) + " " + flag(t.weak) + " " + (f32_bits(t.tf_estimate) as u32).to_string() + " " + t.tf_chan.to_string());
+  (g5, "t " + lm.to_string() + " " + c.to_string() + " " + flag(weak) + " " + flag(t.transient) + " " + flag(t.weak) + " " + (f32_bits(t.tf_estimate) as u32).to_string() + " " + t.tf_chan.to_string())
 }
 
 function preemphasis_case(own g: Gen): (Gen, string) {
@@ -92,7 +92,7 @@ function preemphasis_case(own g: Gen): (Gen, string) {
   let (g6, mem) = frand(g5, -30000.0f32, 30000.0f32);
   let f = fill(g6, cc * n, -2.5f32, 2.5f32);
   let p = celt_encoder.preemphasis(f.xs, c, n, cc, up, mem, clip0 % 2 == 1);
-  return (f.g, "p " + cc.to_string() + " " + up.to_string() + " " + n.to_string() + " " + (clip0 % 2).to_string() + " " + c.to_string() + " " + hash(p.samples).to_string() + " " + (f32_bits(p.mem) as u32).to_string());
+  (f.g, "p " + cc.to_string() + " " + up.to_string() + " " + n.to_string() + " " + (clip0 % 2).to_string() + " " + c.to_string() + " " + hash(p.samples).to_string() + " " + (f32_bits(p.mem) as u32).to_string())
 }
 
 function patch_case(own g: Gen): (Gen, string) {
@@ -113,7 +113,7 @@ function patch_case(own g: Gen): (Gen, string) {
     new_e = new_e.append(v);
   }
   let patched = celt_encoder.patch_transient_decision(new_e, old_e, 21, start, end, c);
-  return (g4, "x " + c.to_string() + " " + start.to_string() + " " + end.to_string() + " " + flag(patched));
+  (g4, "x " + c.to_string() + " " + start.to_string() + " " + end.to_string() + " " + flag(patched))
 }
 
 function trace(seed: u32, cases: i32): u32 {
@@ -137,7 +137,7 @@ function trace(seed: u32, cases: i32): u32 {
     }
     c = c.update((line + "\n").as_bytes());
   }
-  return c.finish();
+  c.finish()
 }
 
 function ints(xs: [i32], from: i32): string {
@@ -145,7 +145,7 @@ function ints(xs: [i32], from: i32): string {
   for i in from..xs.len() {
     s = s + " " + xs[i].to_string();
   }
-  return s;
+  s
 }
 
 function tf_case(own g: Gen, lm: i32, n0: i32, c: i32, x: [f32]): (Gen, string) {
@@ -186,7 +186,7 @@ function tf_case(own g: Gen, lm: i32, n0: i32, c: i32, x: [f32]): (Gen, string) 
   for b in done.bytes() {
     h = h * 31u32 + b as u32;
   }
-  return (gc, line + " | " + size.to_string() + " " + start.to_string() + " " + tell.to_string() + " " + h.to_string() + " |" + ints(res, start));
+  (gc, line + " | " + size.to_string() + " " + start.to_string() + " " + tell.to_string() + " " + h.to_string() + " |" + ints(res, start))
 }
 
 function trim_case(own g: Gen, lm: i32, n0: i32, c: i32, x: [f32]): (Gen, string) {
@@ -204,7 +204,7 @@ function trim_case(own g: Gen, lm: i32, n0: i32, c: i32, x: [f32]): (Gen, string
   let rate = 6000 + rate0 % 114000;
   let an = celt_encoder.Analysis { ...celt_encoder.no_analysis(), valid: valid0 % 2 == 1, tonality_slope: slope };
   let t = celt_encoder.alloc_trim_analysis(x, f.xs, end, lm, c, n0, an, saving, tfe, intensity, surround, rate);
-  return (g8, "r " + lm.to_string() + " " + c.to_string() + " " + end.to_string() + " " + intensity.to_string() + " " + rate.to_string() + " " + t.index.to_string() + " " + (f32_bits(t.stereo_saving) as u32).to_string());
+  (g8, "r " + lm.to_string() + " " + c.to_string() + " " + end.to_string() + " " + intensity.to_string() + " " + rate.to_string() + " " + t.index.to_string() + " " + (f32_bits(t.stereo_saving) as u32).to_string())
 }
 
 function trace2(seed: u32, cases: i32): u32 {
@@ -242,15 +242,15 @@ function trace2(seed: u32, cases: i32): u32 {
     }
     crc = crc.update((line + "\n").as_bytes());
   }
-  return crc.finish();
+  crc.finish()
 }
 
 function test_short_band_trace(): test.TestOutcome {
-  return test.assert_eq(trace2(5u32, 12), 1594132621u32);
+  test.assert_eq(trace2(5u32, 12), 1594132621u32)
 }
 
 function test_long_band_trace(): test.TestOutcome {
-  return test.assert_eq(trace2(23u32, 2000), 11123827u32);
+  test.assert_eq(trace2(23u32, 2000), 11123827u32)
 }
 
 // With no importance, the two costs of a transient tie at each band, and
@@ -265,12 +265,12 @@ function test_tf_tie_takes_flag_one(): test.TestOutcome {
     imp = imp.append(0);
   }
   let t = celt_encoder.tf_analysis(21, true, 100, x, 480, 2, 0.0f32, 0, imp);
-  return test.assert_eq(t.select.to_string() + " |" + ints(t.res, 0), "0 | 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1");
+  test.assert_eq(t.select.to_string() + " |" + ints(t.res, 0), "0 | 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1")
 }
 
 function bit(own g: Gen): (Gen, bool) {
   let (g1, v) = rnd(g);
-  return (g1, v % 2 == 1);
+  (g1, v % 2 == 1)
 }
 
 function dynalloc_case(own g: Gen, an: celt_encoder.Analysis): (Gen, string) {
@@ -321,7 +321,7 @@ function dynalloc_case(own g: Gen, an: celt_encoder.Analysis): (Gen, string) {
   for i in start..end {
     line = line + " " + d.importance[i].to_string();
   }
-  return (ge, line + " |" + ints(d.spread_weight, 0));
+  (ge, line + " |" + ints(d.spread_weight, 0))
 }
 
 function vbr_case(own g: Gen, an: celt_encoder.Analysis): (Gen, string) {
@@ -350,7 +350,7 @@ function vbr_case(own g: Gen, an: celt_encoder.Analysis): (Gen, string) {
   let (gh, tv) = frand(gg, -3.0f32, 3.0f32);
   let r = celt_encoder.VbrRequest { base_target: 100 + base0 % 3900, lm: lm0 % 4, bitrate: 6000 + rate0 % 194000, last_coded_bands: lcb, channels: 1 + c0 % 2, intensity: in0 % 22, constrained_vbr: cvbr, stereo_saving: ss, tot_boost: tb0 % 800, tf_estimate: tfe, pitch_change: pc, max_depth: md, lfe: lfe0 % 8 == 0, has_surround_mask: hs0 % 4 == 0, surround_masking: sm, temporal_vbr: tv };
   let t = celt_encoder.compute_vbr(r, an);
-  return (gh, "v " + r.base_target.to_string() + " " + r.lm.to_string() + " " + r.bitrate.to_string() + " " + lcb.to_string() + " " + r.channels.to_string() + " " + r.intensity.to_string() + " " + flag(cvbr) + " " + flag(r.has_surround_mask) + " " + t.to_string());
+  (gh, "v " + r.base_target.to_string() + " " + r.lm.to_string() + " " + r.bitrate.to_string() + " " + lcb.to_string() + " " + r.channels.to_string() + " " + r.intensity.to_string() + " " + flag(cvbr) + " " + flag(r.has_surround_mask) + " " + t.to_string())
 }
 
 function trace3(seed: u32, cases: i32): u32 {
@@ -381,23 +381,23 @@ function trace3(seed: u32, cases: i32): u32 {
     }
     crc = crc.update((line + "\n").as_bytes());
   }
-  return crc.finish();
+  crc.finish()
 }
 
 function test_short_rate_trace(): test.TestOutcome {
-  return test.assert_eq(trace3(9u32, 12), opus_encoder_vectors.RATES_SHORT);
+  test.assert_eq(trace3(9u32, 12), opus_encoder_vectors.RATES_SHORT)
 }
 
 function test_long_rate_trace(): test.TestOutcome {
-  return test.assert_eq(trace3(31u32, 3000), opus_encoder_vectors.RATES_LONG);
+  test.assert_eq(trace3(31u32, 3000), opus_encoder_vectors.RATES_LONG)
 }
 
 function test_short_analysis_trace(): test.TestOutcome {
-  return test.assert_eq(trace(3u32, 12), opus_encoder_vectors.SIGNAL_SHORT);
+  test.assert_eq(trace(3u32, 12), opus_encoder_vectors.SIGNAL_SHORT)
 }
 
 function test_long_analysis_trace(): test.TestOutcome {
-  return test.assert_eq(trace(17u32, 3000), opus_encoder_vectors.SIGNAL_LONG);
+  test.assert_eq(trace(17u32, 3000), opus_encoder_vectors.SIGNAL_LONG)
 }
 
 function main(): i32 {
@@ -409,5 +409,5 @@ function main(): i32 {
   r = r.it("a TF tie takes flag 1", test_tf_tie_takes_flag_one);
   r = r.it("a short dynalloc and VBR trace is the libopus trace", test_short_rate_trace);
   r = r.it("a long dynalloc and VBR trace is the libopus trace", test_long_rate_trace);
-  return r.finish();
+  r.finish()
 }

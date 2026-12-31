@@ -5,19 +5,19 @@ import "std/binary";
 import "std/hex";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function number(data: [u8], at: i32): i32 {
-  return match binary.read_u32_be(data, at) { Ok(v) => v as i32, Err(_) => 0 };
+  match binary.read_u32_be(data, at) { Ok(v) => v as i32, Err(_) => 0 }
 }
 
 function entropy_name(error: writer.EncodeError): string {
-  return match error { writer.Shape => "Shape", writer.Table => "Table", writer.MissingSymbol => "MissingSymbol", writer.Coefficient => "Coefficient", writer.Limit => "Limit", writer.Cancelled => "Cancelled" };
+  match error { writer.Shape => "Shape", writer.Table => "Table", writer.MissingSymbol => "MissingSymbol", writer.Coefficient => "Coefficient", writer.Limit => "Limit", writer.Cancelled => "Cancelled" }
 }
 
 function name(error: frame.FrameError): string {
-  return match error { frame.Shape => "Shape", frame.Dimensions => "Dimensions", frame.Table => "Table", frame.Limit => "Limit", frame.Cancelled => "Cancelled", frame.Entropy(e) => "Entropy." + entropy_name(e) };
+  match error { frame.Shape => "Shape", frame.Dimensions => "Dimensions", frame.Table => "Table", frame.Limit => "Limit", frame.Cancelled => "Cancelled", frame.Entropy(e) => "Entropy." + entropy_name(e) }
 }
 
 function emit(path: string): i32 {
@@ -105,7 +105,7 @@ function emit(path: string): i32 {
         consume(source[at:end])?;
         at = end;
       }
-      return Ok(());
+      Ok(())
     },
   );
   match result {
@@ -119,7 +119,7 @@ function emit(path: string): i32 {
       print(path + " error Entropy." + entropy_name(e));
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -133,5 +133,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

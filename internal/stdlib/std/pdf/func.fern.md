@@ -132,7 +132,7 @@ function clipped(x: f64, lo: f64, hi: f64): f64 {
   if !(x > lo) {
     return lo;
   }
-  return if x > hi { hi } else { x };
+  if x > hi { hi } else { x }
 }
 
 // The place of `x` in the range from `c` to `d`, when `x` is in the range
@@ -142,13 +142,13 @@ function moved(x: f64, a: f64, b: f64, c: f64, d: f64): f64 {
   if a == b {
     return c;
   }
-  return c + (x - a) * (d - c) / (b - a);
+  c + (x - a) * (d - c) / (b - a)
 }
 
 // `x`, or 0 for a value that is not a finite number.
 @inline
 function finite(x: f64): f64 {
-  return if x.is_finite() { x } else { 0.0 };
+  if x.is_finite() { x } else { 0.0 }
 }
 ```
 
@@ -175,7 +175,7 @@ function (t: Table) number(i: i64): f64 {
     value = value << 8i64 | t.data[at + have / 8] as i64;
     have += 8;
   }
-  return (value >> (have - need) as i64 & (1i64 << t.bits as i64) - 1i64) as f64;
+  (value >> (have - need) as i64 & (1i64 << t.bits as i64) - 1i64) as f64
 }
 
 // The place in the table of the input `x` of the direction `k`: the index
@@ -184,7 +184,7 @@ function (t: Table) place(x: f64, k: i32, domain: [f64]): (i32, f64) {
   let last = (t.size[k] - 1) as f64;
   let e = clipped(moved(x, domain[2 * k], domain[2 * k + 1], t.encode[2 * k], t.encode[2 * k + 1]), 0.0, last);
   let cell = e as i32;
-  return (cell, e - cell as f64);
+  (cell, e - cell as f64)
 }
 
 // The outputs of the table `t` for the inputs `v`, before the range.
@@ -218,7 +218,7 @@ function (t: Table) sampled(v: [f64], domain: [f64], outputs: i32): f64[] {
   for j in 0..outputs {
     out = out.with(j, moved(out[j], 0.0, most, t.decode[2 * j], t.decode[2 * j + 1]));
   }
-  return out;
+  out
 }
 ```
 
@@ -271,26 +271,26 @@ const STEPS: i32 = 65536;
 struct Maker { code: i32[], numbers: f64[], at: i32, bad: bool }
 
 function (own m: Maker) failed(): Maker {
-  return Maker { ...m, bad: true };
+  Maker { ...m, bad: true }
 }
 
 // `m` with one more step.
 function (own m: Maker) step(operator: i32, more: i32): Maker {
   let Maker { code, numbers, at, bad } = m;
   let full = code.len() >= STEPS;
-  return Maker { code: code.append(more << 8 | operator), numbers: numbers, at: at, bad: bad || full };
+  Maker { code: code.append(more << 8 | operator), numbers: numbers, at: at, bad: bad || full }
 }
 
 // `m` with the jump at the index `jump` to the end of the steps.
 function (own m: Maker) landed(jump: i32): Maker {
   let Maker { code, numbers, at, bad } = m;
   let step = code.len() << 8 | code[jump] & 255;
-  return Maker { code: code.with(jump, step), numbers: numbers, at: at, bad: bad };
+  Maker { code: code.with(jump, step), numbers: numbers, at: at, bad: bad }
 }
 
 @inline
 function is_space(c: u8): bool {
-  return c == 32u8 || c == 10u8 || c == 13u8 || c == 9u8 || c == 12u8 || c == 0u8;
+  c == 32u8 || c == 10u8 || c == 13u8 || c == 9u8 || c == 12u8 || c == 0u8
 }
 
 // The index of the first byte from `at` that is not white space and not
@@ -308,7 +308,7 @@ function after_space(b: [u8], at: i32): i32 {
     }
     at += 1;
   }
-  return at;
+  at
 }
 
 // The index after the word that starts at `at`.
@@ -316,7 +316,7 @@ function word_end(b: [u8], at: i32): i32 {
   while at < b.len() && !is_space(b[at]) && b[at] != 123u8 && b[at] != 125u8 && b[at] != 37u8 {
     at += 1;
   }
-  return at;
+  at
 }
 
 // The index after the digits from `at`.
@@ -324,7 +324,7 @@ function digits_end(b: [u8], at: i32): i32 {
   while at < b.len() && b[at] >= 48u8 && b[at] <= 57u8 {
     at += 1;
   }
-  return at;
+  at
 }
 
 // The value of the digits of `b` from `from` to before `to`, as a whole
@@ -334,12 +334,12 @@ function digits(b: [u8], from: i32, to: i32): f64 {
   for i in from..to {
     n = n * 10.0 + (b[i] - 48u8) as f64;
   }
-  return n;
+  n
 }
 
 @inline
 function is_sign(c: u8): bool {
-  return c == 43u8 || c == 45u8;
+  c == 43u8 || c == 45u8
 }
 
 // 10 to the power `n`.
@@ -348,7 +348,7 @@ function ten_to(n: i32): f64 {
   for i in 0..n.min(400) {
     scale *= 10.0;
   }
-  return scale;
+  scale
 }
 
 // The digits and the fraction of `w` from the index `start`: their value,
@@ -359,7 +359,7 @@ function decimal(w: [u8], start: i32): (f64, i32, i32) {
     return (digits(w, start, whole), whole, whole - start);
   }
   let end = digits_end(w, whole + 1);
-  return (digits(w, start, whole) + digits(w, whole + 1, end) / ten_to(end - whole - 1), end, end - start - 1);
+  (digits(w, start, whole) + digits(w, whole + 1, end) / ten_to(end - whole - 1), end, end - start - 1)
 }
 
 // The power of 10 that the exponent of `w` at the index `at` gives, and
@@ -374,7 +374,7 @@ function exponent(w: [u8], at: i32): (f64, i32) {
     return (1.0, at);
   }
   let scale = ten_to(digits(w, start, end.min(start + 4)) as i32);
-  return (if w[at + 1] == 45u8 { 1.0 / scale } else { scale }, end);
+  (if w[at + 1] == 45u8 { 1.0 / scale } else { scale }, end)
 }
 
 // The number that the word `w` writes, or `None`. A number has a sign,
@@ -388,7 +388,7 @@ function number_of(w: [u8]): Option[f64] {
     return None;
   }
   let x = finite(value * scale);
-  return Some(if w[0] == 45u8 { -x } else { x });
+  Some(if w[0] == 45u8 { -x } else { x })
 }
 
 // True when the bytes of `b` from `from` to before `to` are `name`.
@@ -402,7 +402,7 @@ function is_word(b: [u8], from: i32, to: i32, name: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // The number of the operator whose name is the bytes of `b` from `from`
@@ -413,7 +413,7 @@ function operator_of(b: [u8], from: i32, to: i32): i32 {
       return CODES[k];
     }
   }
-  return -1;
+  -1
 }
 
 // `m` with the step of the word of `b` from `m.at` to before `end`.
@@ -429,12 +429,12 @@ function (own m: Maker) word(b: [u8], end: i32): Maker {
     return m.failed();
   }
   let next = Maker { ...m, at: end };
-  return next.step(operator, 0);
+  next.step(operator, 0)
 }
 
 // True when the word `name` is at the index `at` of `b`.
 function has_word(b: [u8], at: i32, name: string): bool {
-  return is_word(b, at, word_end(b, at), name);
+  is_word(b, at, word_end(b, at), name)
 }
 
 // `m` with the steps of a choice. `m.at` is after the `{` of its first
@@ -458,7 +458,7 @@ function (own m: Maker) choice(b: [u8], depth: i32): Maker {
   let end = after_space(b, m.at);
   let ok = !m.bad && has_word(b, end, "ifelse");
   let done = Maker { ...m, at: end + 6, bad: !ok };
-  return done.landed(second);
+  done.landed(second)
 }
 
 // `m` with the steps of a block. `m.at` is after the `{` of the block, and
@@ -475,7 +475,7 @@ function (own m: Maker) block(b: [u8], depth: i32): Maker {
     m = Maker { ...m, at: if b[at] == 123u8 { at + 1 } else { at } };
     m = if b[at] == 123u8 { m.choice(b, depth) } else { m.word(b, word_end(b, at)) };
   }
-  return m;
+  m
 }
 
 // The program of the bytes `b`, or `None`.
@@ -489,7 +489,7 @@ function program_of(b: [u8]): Option[Program] {
   if m.bad {
     return None;
   }
-  return Some(Program { code: m.code, numbers: m.numbers });
+  Some(Program { code: m.code, numbers: m.numbers })
 }
 ```
 
@@ -511,12 +511,12 @@ function whole(x: f64): i32 {
   if !(x > -2147483648.0) {
     return if x == x { -2147483648 } else { 0 };
   }
-  return if x >= 2147483647.0 { 2147483647 } else { x as i32 };
+  if x >= 2147483647.0 { 2147483647 } else { x as i32 }
 }
 
 @inline
 function truth(b: bool): f64 {
-  return if b { 1.0 } else { 0.0 };
+  if b { 1.0 } else { 0.0 }
 }
 
 // The result of an operator from 10 to 17 for the number `a`.
@@ -536,7 +536,7 @@ function shaped(operator: i32, a: f64): f64 {
   if operator == 14 {
     return (a + 0.5).floor();
   }
-  return if operator == 17 { a } else { a.trunc() };
+  if operator == 17 { a } else { a.trunc() }
 }
 
 // The result of an operator from 20 to 24 for the number `a`. The result
@@ -551,13 +551,13 @@ function curved(operator: i32, a: f64): f64 {
   if operator == 22 {
     return a.to_radians().cos();
   }
-  return if operator == 23 { a.log() } else { a.log10() };
+  if operator == 23 { a.log() } else { a.log10() }
 }
 
 // The angle in degrees from 0 to 360 whose tangent is `a / b`.
 function angle(a: f64, b: f64): f64 {
   let degrees = a.atan2(b).to_degrees();
-  return if degrees < 0.0 { degrees + 360.0 } else { degrees };
+  if degrees < 0.0 { degrees + 360.0 } else { degrees }
 }
 
 // The result of `idiv`, which is the operator 34, or of `mod` for the
@@ -569,7 +569,7 @@ function divided(operator: i32, i: i32, j: i32): f64 {
   if j == -1 {
     return if operator == 34 { -(i as f64) } else { 0.0 };
   }
-  return (if operator == 34 { i / j } else { i % j }) as f64;
+  (if operator == 34 { i / j } else { i % j }) as f64
 }
 
 // The result of an operator from 30 to 37 for the numbers `a` and `b`.
@@ -594,7 +594,7 @@ function joined(operator: i32, a: f64, b: f64): f64 {
   if operator == 33 {
     return a / b;
   }
-  return divided(operator, whole(a), whole(b));
+  divided(operator, whole(a), whole(b))
 }
 
 // The result of an operator from 40 to 45 for the numbers `a` and `b`.
@@ -611,7 +611,7 @@ function compared(operator: i32, a: f64, b: f64): bool {
   if operator == 43 {
     return a >= b;
   }
-  return if operator == 44 { a < b } else { a <= b };
+  if operator == 44 { a < b } else { a <= b }
 }
 
 // The integer `i` after a shift of `by` bits to the left. A negative
@@ -623,7 +623,7 @@ function shifted(i: i32, by: i32): i32 {
   if by >= 0 {
     return i << by;
   }
-  return i >> (-by).min(31);
+  i >> (-by).min(31)
 }
 
 // The result of an operator from 50 to 53 for the integers of `a` and
@@ -636,7 +636,7 @@ function bits_of(operator: i32, a: f64, b: f64): f64 {
   if operator == 51 {
     return (i | j) as f64;
   }
-  return (if operator == 52 { i ^ j } else { shifted(i, j) }) as f64;
+  (if operator == 52 { i ^ j } else { shifted(i, j) }) as f64
 }
 
 // `s` with the result of an operator with one operand. A result that is
@@ -652,7 +652,7 @@ function (own s: Stack) one(operator: i32): Stack {
     return Stack { v: v.with(n - 1, finite(x)), logic: logic.with(n - 1, 0u8), n: n, bad: bad };
   }
   let x = if logic[n - 1] == 1u8 { 1.0 - a } else { (whole(a) ^ -1) as f64 };
-  return Stack { v: v.with(n - 1, x), logic: logic, n: n, bad: bad };
+  Stack { v: v.with(n - 1, x), logic: logic, n: n, bad: bad }
 }
 
 // `s` with the result of an operator with two operands.
@@ -669,7 +669,7 @@ function (own s: Stack) two(operator: i32): Stack {
   if operator < 50 {
     return Stack { v: v.with(n - 2, truth(compared(operator, a, b))), logic: logic.with(n - 2, 1u8), n: n - 1, bad: bad };
   }
-  return Stack { v: v.with(n - 2, bits_of(operator, a, b)), logic: logic.with(n - 2, if operator == 53 { 0u8 } else { both }), n: n - 1, bad: bad };
+  Stack { v: v.with(n - 2, bits_of(operator, a, b)), logic: logic.with(n - 2, if operator == 53 { 0u8 } else { both }), n: n - 1, bad: bad }
 }
 
 // `s` with one more value.
@@ -678,7 +678,7 @@ function (own s: Stack) push(x: f64, kind: u8): Stack {
   if n >= STACK {
     return Stack { v: v, logic: logic, n: n, bad: true };
   }
-  return Stack { v: v.with(n, x), logic: logic.with(n, kind), n: n + 1, bad: bad };
+  Stack { v: v.with(n, x), logic: logic.with(n, kind), n: n + 1, bad: bad }
 }
 
 // `s` with its top `count` values again.
@@ -691,7 +691,7 @@ function (own s: Stack) copied(count: i32): Stack {
     v = v.with(n + k, v[n - count + k]);
     logic = logic.with(n + k, logic[n - count + k]);
   }
-  return Stack { v: v, logic: logic, n: n + count, bad: bad };
+  Stack { v: v, logic: logic, n: n + count, bad: bad }
 }
 
 // `s` with its top `count` values moved up by `by` places. A value that
@@ -716,7 +716,7 @@ function (own s: Stack) rolled(count: i32, by: i32): Stack {
     v = v.with(base + k, values[k]);
     logic = logic.with(base + k, kinds[k]);
   }
-  return Stack { v: v, logic: logic, n: n, bad: bad };
+  Stack { v: v, logic: logic, n: n, bad: bad }
 }
 
 // `s` after `copy`, `index` or `roll`, which take their counts from the
@@ -740,7 +740,7 @@ function (own s: Stack) counted(operator: i32): Stack {
   }
   let at = rest.n - 1 - top;
   let (x, kind) = (rest.v[at], rest.logic[at]);
-  return rest.push(x, kind);
+  rest.push(x, kind)
 }
 
 // `s` after an operator from 60 to 65.
@@ -758,7 +758,7 @@ function (own s: Stack) arranged(operator: i32): Stack {
     let (x, kind) = (s.v[s.n - 1], s.logic[s.n - 1]);
     return s.push(x, kind);
   }
-  return s.rolled(2, 1);
+  s.rolled(2, 1)
 }
 
 // `s` after the operator `operator`, which is not a jump.
@@ -769,7 +769,7 @@ function (own s: Stack) after(operator: i32): Stack {
   if operator < 30 {
     return s.one(operator);
   }
-  return if operator < 60 { s.two(operator) } else { s.arranged(operator) };
+  if operator < 60 { s.two(operator) } else { s.arranged(operator) }
 }
 
 // The stack of the program `p` after its steps, with the inputs `v` on
@@ -798,7 +798,7 @@ function (p: Program) run(v: [f64]): Stack {
       s = s.after(operator);
     }
   }
-  return s;
+  s
 }
 
 // The outputs of the program `p` for the inputs `v`, before the range.
@@ -811,7 +811,7 @@ function (p: Program) outputs_for(v: [f64], outputs: i32): f64[] {
   for j in 0..outputs {
     out = out.with(j, s.v[s.n - outputs + j]);
   }
-  return out;
+  out
 }
 ```
 
@@ -835,7 +835,7 @@ function numbers(d: read.Document, dict: pdf.Object, key: string, budget: i64): 
       }
     }
   }
-  return (out, budget);
+  (out, budget)
 }
 
 // The bytes of the stream `number`, or `None`, and the budget that stays.
@@ -851,7 +851,7 @@ function bytes_of(d: read.Document, number: i32, budget: i64): (Option[u8[]], i6
   if data.codec != "" {
     return (None, budget - cost);
   }
-  return (Some(data.bytes), budget - cost - data.bytes.len() as i64);
+  (Some(data.bytes), budget - cost - data.bytes.len() as i64)
 }
 
 // The count of the samples of a table with the sizes `size`, or -1 for
@@ -867,7 +867,7 @@ function grid(size: [f64]): i64 {
       return -1i64;
     }
   }
-  return count;
+  count
 }
 
 const BITS: i32[] = [1, 2, 4, 8, 12, 16, 24, 32];
@@ -875,7 +875,7 @@ const BITS: i32[] = [1, 2, 4, 8, 12, 16, 24, 32];
 // The numbers `given`, or `otherwise` when `given` has fewer than `count`
 // numbers.
 function or_else(given: f64[], otherwise: f64[], count: i32): f64[] {
-  return if given.len() >= count { given } else { otherwise };
+  if given.len() >= count { given } else { otherwise }
 }
 
 // The law of the function of type 0 in the stream `number`, and the
@@ -903,7 +903,7 @@ function table_of(d: read.Document, number: i32, dict: pdf.Object, inputs: i32, 
     sizes = sizes.append(s as i32);
     ends = ends.append(0.0).append((s as i32 - 1) as f64);
   }
-  return (Some(Sampled(Table { size: sizes, bits: bits, encode: or_else(encode, ends, 2 * inputs), decode: or_else(decode, range, 2 * outputs), data: data })), left);
+  (Some(Sampled(Table { size: sizes, bits: bits, encode: or_else(encode, ends, 2 * inputs), decode: or_else(decode, range, 2 * outputs), data: data })), left)
 }
 
 // The law of the function of type 2 with the dictionary `dict`, its count
@@ -915,7 +915,7 @@ function power_of(d: read.Document, dict: pdf.Object, budget: i64): (Law, i32, i
   let from = if c0.len() == 0 { [0.0] } else { c0 };
   let to = if c1.len() == 0 { [1.0] } else { c1 };
   let outputs = from.len().min(to.len()).min(MAX_OUTPUTS);
-  return (Exponential(from, to, read.real(n)), outputs, second - cost);
+  (Exponential(from, to, read.real(n)), outputs, second - cost)
 }
 
 // The functions of the array at the key `Functions` of `dict`, and the
@@ -940,7 +940,7 @@ function list_of(d: read.Document, dict: pdf.Object, budget: i64, depth: i32): (
     }
     out = out.append(f);
   }
-  return (out, budget);
+  (out, budget)
 }
 
 // The law of the function of type 3 with the dictionary `dict`, its count
@@ -953,7 +953,7 @@ function chain_of(d: read.Document, dict: pdf.Object, budget: i64, depth: i32): 
     return (None, 0, third);
   }
   let outputs = parts[0].outputs;
-  return (Some(Stitching(parts, bounds, encode)), outputs, third);
+  (Some(Stitching(parts, bounds, encode)), outputs, third)
 }
 
 // The law of the function of type 4 in the stream `number`, and the
@@ -966,7 +966,7 @@ function steps_of(d: read.Document, number: i32, budget: i64): (Option[Law], i64
   let Some(p) = program_of(data) else {
     return (None, left);
   };
-  return (Some(Calculator(p)), left);
+  (Some(Calculator(p)), left)
 }
 
 // The law of the function of the type `kind`, its count of outputs, and
@@ -988,7 +988,7 @@ function law_of(d: read.Document, number: i32, dict: pdf.Object, kind: i32, inpu
     let (law, left) = steps_of(d, number, budget);
     return (law, range.len() / 2, left);
   }
-  return (None, 0, budget);
+  (None, 0, budget)
 }
 
 // The object number of the reference `o`, or -1.
@@ -996,7 +996,7 @@ function number_in(o: pdf.Object): i32 {
   if let pdf.Ref(n) = o {
     return n;
   }
-  return -1;
+  -1
 }
 
 // The function of the object `o`, and the budget that stays. `depth` is
@@ -1021,7 +1021,7 @@ function read_at(d: read.Document, o: pdf.Object, budget: i64, depth: i32): (Opt
   if outputs < 1 || outputs > MAX_OUTPUTS {
     return (None, left);
   }
-  return (Some(Function { inputs: inputs, outputs: outputs, domain: domain, range: range, law: law }), left);
+  (Some(Function { inputs: inputs, outputs: outputs, domain: domain, range: range, law: law }), left)
 }
 
 // The function of the object `o` of the document `d`, and the budget that
@@ -1029,7 +1029,7 @@ function read_at(d: read.Document, o: pdf.Object, budget: i64, depth: i32): (Opt
 // function. A function of the types 0 and 4 is a stream, and the module
 // reads it only from a reference.
 pub function function_of(d: read.Document, o: pdf.Object, budget: i64): (Option[Function], i64) {
-  return read_at(d, o, budget, 0);
+  read_at(d, o, budget, 0)
 }
 ```
 
@@ -1046,7 +1046,7 @@ function stitched(parts: [Function], bounds: [f64], encode: [f64], domain: [f64]
   }
   let lo = if k == 0 { domain[0] } else { bounds[k - 1] };
   let hi = if k < parts.len() - 1 { bounds[k] } else { domain[1] };
-  return parts[k].eval([moved(x, lo, hi, encode[2 * k], encode[2 * k + 1])]);
+  parts[k].eval([moved(x, lo, hi, encode[2 * k], encode[2 * k + 1])])
 }
 
 // The outputs of a function of type 2 for the input `x`.
@@ -1056,7 +1056,7 @@ function powered(c0: [f64], c1: [f64], n: f64, x: f64, outputs: i32): f64[] {
   for j in 0..outputs {
     out = out.with(j, c0[j] + p * (c1[j] - c0[j]));
   }
-  return out;
+  out
 }
 
 // The most steps of one `eval` of `f`: a number in proportion to the work
@@ -1097,6 +1097,6 @@ pub function (f: Function) eval(x: [f64]): f64[] {
   for j in 0..f.outputs.min(f.range.len() / 2) {
     out = out.with(j, clipped(out[j], f.range[2 * j], f.range[2 * j + 1]));
   }
-  return out;
+  out
 }
 ```

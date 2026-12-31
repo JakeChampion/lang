@@ -4,7 +4,7 @@ import "./fixtures/png_packed" as fixtures;
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -16,7 +16,7 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function goldens(): test.TestOutcome {
@@ -39,7 +39,7 @@ function goldens(): test.TestOutcome {
       return test.fail("packed round trip");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function rows(): test.TestOutcome {
@@ -61,7 +61,7 @@ function rows(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function limits(): test.TestOutcome {
@@ -83,11 +83,11 @@ function limits(): test.TestOutcome {
       return test.fail("packed filtered budget");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function open(input: [u8], incremental: bool): Result[png.RowDecoder, png.DecoderError] {
-  return if incremental { png.open_incremental_rows(input, pixels.default_limits(), png.default_row_limits(), never) } else { png.open_rows(input, pixels.default_limits(), png.default_row_limits(), never) };
+  if incremental { png.open_incremental_rows(input, pixels.default_limits(), png.default_row_limits(), never) } else { png.open_rows(input, pixels.default_limits(), png.default_row_limits(), never) }
 }
 
 function aliases(): test.TestOutcome {
@@ -120,7 +120,7 @@ function aliases(): test.TestOutcome {
       return test.fail("packed aliases");
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function cancellation(): test.TestOutcome {
@@ -132,7 +132,7 @@ function cancellation(): test.TestOutcome {
     let polls = cell_new(0);
     let counter = (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     };
     if let Err(_) = baseline.read(4, counter) {
       return test.fail("packed poll count");
@@ -144,7 +144,7 @@ function cancellation(): test.TestOutcome {
       let count = cell_new(0);
       let cancel = (): bool => {
         count.set(count.get() + 1);
-        return count.get() == stop;
+        count.get() == stop
       };
       if !match decoder.read(4, cancel) { Err(png.DecoderCancelled) => true, _ => false } {
         return test.fail("packed cancellation poll");
@@ -154,7 +154,7 @@ function cancellation(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(true);
+  test.assert_true(true)
 }
 
 function main(): i32 {
@@ -164,5 +164,5 @@ function main(): i32 {
   suite = suite.it("packed and expanded admission", limits);
   suite = suite.it("packed input and row aliases", aliases);
   suite = suite.it("cancellation at every packed row poll", cancellation);
-  return suite.finish();
+  suite.finish()
 }

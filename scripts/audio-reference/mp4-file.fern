@@ -12,7 +12,7 @@ function packet(reader: Reader, p: tables.Packet): Result[(), string] {
     window = match window.step(reader) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
   }
   print("P " + p.offset.to_string() + " " + p.bytes.to_string() + " " + p.position.to_string() + " " + p.duration.to_string() + " " + p.description.to_string() + " " + hex.encode(window.view()));
-  return Ok(());
+  Ok(())
 }
 
 function index(reader: Reader, path: string, mode: string): Result[mp4.Index, string] {
@@ -20,7 +20,7 @@ function index(reader: Reader, path: string, mode: string): Result[mp4.Index, st
     let input = match read_file_bytes(path) { Ok(value) => value, Err(error) => { return Err(error.message()); } };
     return match mp4.inspect(input, mp4.default_limits()) { Ok(value) => Ok(value), Err(error) => Err(error.message()) };
   }
-  return match mp4file.inspect(reader, mp4file.default_limits()) { Ok(value) => Ok(value), Err(error) => Err(error.message()) };
+  match mp4file.inspect(reader, mp4file.default_limits()) { Ok(value) => Ok(value), Err(error) => Err(error.message()) }
 }
 
 function emit(reader: Reader, path: string, mode: string): Result[(), string] {
@@ -38,7 +38,7 @@ function emit(reader: Reader, path: string, mode: string): Result[(), string] {
       packet(reader, p)?;
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function main(): i32 {
@@ -51,8 +51,8 @@ function main(): i32 {
   };
   let result = emit(reader, argv[1], argv[2]);
   let closed = reader.close();
-  return match result {
+  match result {
     Ok(_) => match closed { Ok(_) => 0, Err(error) => { eprint(error.message()); return 1; } },
     Err(message) => { eprint(message); return 1; },
-  };
+  }
 }

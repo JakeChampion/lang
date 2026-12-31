@@ -15,5 +15,5 @@ function main(): i32 {
     xs = cmp.sort_in_place(xs);
     total = total + xs[0] as i64 + xs[xs.len() - 1] as i64;
   }
-  return (total % 97i64) as i32;
+  (total % 97i64) as i32
 }

@@ -77,29 +77,29 @@ pub trait Iterator[T] {
   function (self: Self) next(): Option[(T, Self)];
 
   function (self: Self) map[U](f: (T) => U): Mapped[Self, T, U] {
-    return Mapped { it: self, f: f };
+    Mapped { it: self, f: f }
   }
   function (self: Self) filter(keep: (T) => bool): Filtered[Self, T] {
-    return Filtered { it: self, keep: keep };
+    Filtered { it: self, keep: keep }
   }
   function (self: Self) take(n: i32): Taken[Self, T] {
-    return Taken[Self, T] { it: self, left: n };
+    Taken[Self, T] { it: self, left: n }
   }
   function (self: Self) skip(n: i32): Skipped[Self, T] {
-    return Skipped[Self, T] { it: self, left: n };
+    Skipped[Self, T] { it: self, left: n }
   }
   function (self: Self) step_by(n: i32): Stepped[Self, T] {
-    return Stepped[Self, T] { it: self, step: n, first: true };
+    Stepped[Self, T] { it: self, step: n, first: true }
   }
   function (self: Self) flat_map[U](f: (T) => U[]): FlatMapped[Self, T, U] {
     let none: U[] = [];
-    return FlatMapped[Self, T, U] { it: self, f: f, ys: none, at: 0 };
+    FlatMapped[Self, T, U] { it: self, f: f, ys: none, at: 0 }
   }
   function (self: Self) enumerate(): Enumerated[Self, T] {
-    return Enumerated[Self, T] { it: self, at: 0 };
+    Enumerated[Self, T] { it: self, at: 0 }
   }
   function (self: Self) zip[U, J: Iterator[U]](other: J): Zipped[Self, T, J, U] {
-    return Zipped[Self, T, J, U] { a: self, b: other };
+    Zipped[Self, T, J, U] { a: self, b: other }
   }
 
   function (self: Self) fold[A](init: A, f: (A, T) => A): A {
@@ -117,10 +117,10 @@ pub trait Iterator[T] {
         }
       }
     }
-    return acc;
+    acc
   }
   function (self: Self) len(): i32 {
-    return self.fold(0, (n: i32, v: T): i32 => n + 1);
+    self.fold(0, (n: i32, v: T): i32 => n + 1)
   }
   function (self: Self) collect(): T[] {
     let out: T[] = [];
@@ -137,7 +137,7 @@ pub trait Iterator[T] {
         }
       }
     }
-    return out;
+    out
   }
   function (self: Self) find(pred: (T) => bool): Option[T] {
     let cur = self;
@@ -155,7 +155,7 @@ pub trait Iterator[T] {
         }
       }
     }
-    return None;
+    None
   }
   function (self: Self) any(pred: (T) => bool): bool {
     match self.find(pred) {
@@ -312,7 +312,7 @@ impl[I: Iterator[T], T, U] Iterator[U] for FlatMapped[I, T, U] {
         }
       }
     }
-    return Some((ys[at], FlatMapped[I, T, U] { it: cur, f: self.f, ys: ys, at: at + 1 }));
+    Some((ys[at], FlatMapped[I, T, U] { it: cur, f: self.f, ys: ys, at: at + 1 }))
   }
 }
 
@@ -361,11 +361,11 @@ pub struct Range { lo: i64, hi: i64 }
 ```fern
 <<5 pub function range(lo: i32, hi: i32): Range>>=
 pub function range(lo: i32, hi: i32): Range {
-  return Range { lo: lo as i64, hi: hi as i64 };
+  Range { lo: lo as i64, hi: hi as i64 }
 }
 
 pub function range_incl(lo: i32, hi: i32): Range {
-  return Range { lo: lo as i64, hi: hi as i64 + 1i64 };
+  Range { lo: lo as i64, hi: hi as i64 + 1i64 }
 }
 ```
 
@@ -378,7 +378,7 @@ impl Iterator[i32] for Range {
     if self.lo >= self.hi {
       return None;
     }
-    return Some((self.lo as i32, Range { lo: self.lo + 1i64, hi: self.hi }));
+    Some((self.lo as i32, Range { lo: self.lo + 1i64, hi: self.hi }))
   }
 }
 
@@ -390,7 +390,7 @@ pub struct ArrayIter[T] { xs: T[], idx: i32 }
 ```fern
 <<7 pub function of[T](xs: T[]): ArrayIter[T]>>=
 pub function of[T](xs: T[]): ArrayIter[T] {
-  return ArrayIter { xs: xs, idx: 0 };
+  ArrayIter { xs: xs, idx: 0 }
 }
 ```
 
@@ -403,7 +403,7 @@ impl[T] Iterator[T] for ArrayIter[T] {
     if self.idx >= self.xs.len() {
       return None;
     }
-    return Some((self.xs[self.idx], ArrayIter { xs: self.xs, idx: self.idx + 1 }));
+    Some((self.xs[self.idx], ArrayIter { xs: self.xs, idx: self.idx + 1 }))
   }
 }
 ```
@@ -427,7 +427,7 @@ pub function sum[T: ops.Add + ops.Zero, I: Iterator[T]](it: I): T {
       }
     }
   }
-  return total;
+  total
 }
 
 pub function position[T, I: Iterator[T]](it: I, pred: (T) => bool): Option[i32] {
@@ -448,7 +448,7 @@ pub function position[T, I: Iterator[T]](it: I, pred: (T) => bool): Option[i32] 
       }
     }
   }
-  return None;
+  None
 }
 
 pub function count_where[T, I: Iterator[T]](it: I, pred: (T) => bool): i32 {
@@ -468,7 +468,7 @@ pub function count_where[T, I: Iterator[T]](it: I, pred: (T) => bool): i32 {
       }
     }
   }
-  return n;
+  n
 }
 
 pub function nth[T, I: Iterator[T]](it: I, n: i32): Option[T] {
@@ -489,7 +489,7 @@ pub function nth[T, I: Iterator[T]](it: I, n: i32): Option[T] {
       }
     }
   }
-  return None;
+  None
 }
 
 pub function min[T: cmp.Ord, I: Iterator[T]](it: I): Option[T] {
@@ -566,7 +566,7 @@ pub function last[T, I: Iterator[T]](it: I): Option[T] {
       }
     }
   }
-  return acc;
+  acc
 }
 
 pub function product[T: ops.Mul + ops.One, I: Iterator[T]](it: I): T {
@@ -584,7 +584,7 @@ pub function product[T: ops.Mul + ops.One, I: Iterator[T]](it: I): T {
       }
     }
   }
-  return p;
+  p
 }
 
 pub function index_of[T: cmp.Eq, I: Iterator[T]](it: I, target: T): Option[i32] {
@@ -605,7 +605,7 @@ pub function index_of[T: cmp.Eq, I: Iterator[T]](it: I, target: T): Option[i32] 
       }
     }
   }
-  return None;
+  None
 }
 
 pub function contains[T: cmp.Eq, I: Iterator[T]](it: I, target: T): bool {
@@ -624,7 +624,7 @@ pub function contains[T: cmp.Eq, I: Iterator[T]](it: I, target: T): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 pub function count[T: cmp.Eq, I: Iterator[T]](it: I, target: T): i32 {
@@ -644,6 +644,6 @@ pub function count[T: cmp.Eq, I: Iterator[T]](it: I, target: T): i32 {
       }
     }
   }
-  return n;
+  n
 }
 ```

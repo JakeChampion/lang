@@ -13,7 +13,7 @@ import "./trail";
 pub struct Rect { x: i32, y: i32, w: i32, h: i32 }
 
 pub function (r: Rect) contains(x: f64, y: f64): bool {
-  return x >= r.x as f64 && y >= r.y as f64 && x < (r.x + r.w) as f64 && y < (r.y + r.h) as f64;
+  x >= r.x as f64 && y >= r.y as f64 && x < (r.x + r.w) as f64 && y < (r.y + r.h) as f64
 }
 
 // Where the controls are on a window of `width` by `height` pixels. `button`
@@ -29,7 +29,7 @@ pub enum Action { Pause, Burst, Save, Kid, Full, Bloom, Sunrays, Colorful }
 
 // The actions of the rows of the dialog, from the top.
 pub function actions(): Action[] {
-  return [Pause, Burst, Save, Kid, Full, Bloom, Sunrays, Colorful];
+  [Pause, Burst, Save, Kid, Full, Bloom, Sunrays, Colorful]
 }
 
 // What the app does on the phone for the model. `Pin` pins the app to the
@@ -132,7 +132,7 @@ pub struct Model {
 
 function no_layout(): Layout {
   let none = Rect { x: 0, y: 0, w: 0, h: 0 };
-  return Layout { width: 1, height: 1, button: none, exit: none, panel: none, close: none, list: none, rows: [], content: 0, slop: 8 };
+  Layout { width: 1, height: 1, button: none, exit: none, panel: none, close: none, list: none, rows: [], content: 0, slop: 8 }
 }
 
 // The model at the start of the app. `still` tells that the system asks for
@@ -169,38 +169,38 @@ pub function new(cfg: config.Config, still: bool, seed: i64, now_ns: i64): Model
   if still {
     return m;
   }
-  return m.burst();
+  m.burst()
 }
 
 // The model on the window that `layout` describes.
 pub function (m: Model) laid_out(layout: Layout): Model {
-  return Model { ...m, layout: layout, redraw: true }.scrolled(m.scroll);
+  Model { ...m, layout: layout, redraw: true }.scrolled(m.scroll)
 }
 
 // The model with the frame rate `speed` and the lines `details` of what
 // the app measured. The dialog shows them.
 pub function (m: Model) with_report(speed: string, details: string[]): Model {
-  return Model { ...m, speed: speed, details: details, redraw: m.redraw || m.open };
+  Model { ...m, speed: speed, details: details, redraw: m.redraw || m.open }
 }
 
 // The model for a display that shows a frame `ns` after the frame starts.
 // The push of a finger goes where the finger is at that time.
 pub function (m: Model) with_ahead(ns: i64): Model {
-  return Model { ...m, ahead_ns: ns };
+  Model { ...m, ahead_ns: ns }
 }
 
 // The model with no wants, after the app did them.
 pub function (m: Model) done(): Model {
-  return Model { ...m, wants: [] };
+  Model { ...m, wants: [] }
 }
 
 function (m: Model) want(w: Want): Model {
-  return Model { ...m, wants: m.wants.append(w), redraw: true };
+  Model { ...m, wants: m.wants.append(w), redraw: true }
 }
 
 // The model with the text `text` at the bottom of the screen for `ms`.
 pub function (m: Model) noted(text: string, now_ms: i64, ms: i64): Model {
-  return Model { ...m, note: text, note_ms: now_ms + ms, redraw: true };
+  Model { ...m, note: text, note_ms: now_ms + ms, redraw: true }
 }
 
 // The note that shows at `now_ms`, or the empty text.
@@ -208,7 +208,7 @@ pub function (m: Model) note_at(now_ms: i64): string {
   if now_ms < m.note_ms {
     return m.note;
   }
-  return "";
+  ""
 }
 
 // The part of the hold on the exit button that is done at `now_ms`, from 0
@@ -217,19 +217,19 @@ pub function (m: Model) held(now_ms: i64): f64 {
   if m.hold_ms < 0i64 {
     return 0.0;
   }
-  return ((now_ms - m.hold_ms) as f64 / (HOLD_MS as f64)).clamp(0.0, 1.0);
+  ((now_ms - m.hold_ms) as f64 / (HOLD_MS as f64)).clamp(0.0, 1.0)
 }
 
 // A note shows, or it went a moment ago, and a frame must take it off the
 // screen.
 function (m: Model) noting(now_ms: i64): bool {
-  return m.note_ms > 0i64 && now_ms < m.note_ms + 100i64;
+  m.note_ms > 0i64 && now_ms < m.note_ms + 100i64
 }
 
 // The app must draw frames: the fluid moves, or a part of the screen changes
 // with the time.
 pub function (m: Model) animating(now_ms: i64): bool {
-  return !m.cfg.paused || m.redraw || m.bursts.len() > 0 || m.fingers.pending() || m.hold_ms >= 0i64 || m.noting(now_ms);
+  !m.cfg.paused || m.redraw || m.bursts.len() > 0 || m.fingers.pending() || m.hold_ms >= 0i64 || m.noting(now_ms)
 }
 
 // The fluid moves again after a touch on it, when the system asked for no
@@ -238,7 +238,7 @@ function (m: Model) moving(now_ns: i64): Model {
   if !m.still {
     return m;
   }
-  return Model { ...m, still: false, cfg: config.Config { ...m.cfg, paused: false }, clock: clock.new(now_ns), redraw: true };
+  Model { ...m, still: false, cfg: config.Config { ...m.cfg, paused: false }, clock: clock.new(now_ns), redraw: true }
 }
 
 function (m: Model) burst(): Model {
@@ -246,7 +246,7 @@ function (m: Model) burst(): Model {
     return m;
   }
   let (rng, n) = rand.rng_between(m.rng, MIN_BURST, MAX_BURST + 1);
-  return Model { ...m, rng: rng, bursts: m.bursts.append(n) };
+  Model { ...m, rng: rng, bursts: m.bursts.append(n) }
 }
 
 function (m: Model) scrolled(to: i32): Model {
@@ -258,7 +258,7 @@ function (m: Model) scrolled(to: i32): Model {
   if s < 0 {
     s = 0;
   }
-  return Model { ...m, scroll: s };
+  Model { ...m, scroll: s }
 }
 
 // The state of the toggle of `a`, for the rows that are toggles.
@@ -321,12 +321,12 @@ pub function (m: Model) act(a: Action, now_ns: i64): Model {
 // and pins the app.
 function (m: Model) enter_kid(now_ms: i64): Model {
   let on = Model { ...m, kid: true, open: false, hold_ms: -1i64, touch: NONE, ui: -1 };
-  return on.noted(KID_NOTE, now_ms, KID_NOTE_MS).want(Awake(true)).want(Immersive(true)).want(Pin(true));
+  on.noted(KID_NOTE, now_ms, KID_NOTE_MS).want(Awake(true)).want(Immersive(true)).want(Pin(true))
 }
 
 function (m: Model) leave_kid(): Model {
   let off = Model { ...m, kid: false, hold_ms: -1i64, note_ms: 0i64, touch: NONE, ui: -1 };
-  return off.want(Pin(false)).want(Awake(false)).want(Immersive(m.full));
+  off.want(Pin(false)).want(Awake(false)).want(Immersive(m.full))
 }
 
 // The model after an accessibility service, such as TalkBack, did a click
@@ -336,11 +336,11 @@ pub function (m: Model) leave_by_service(): Model {
   if m.kid {
     return m.leave_kid();
   }
-  return m;
+  m
 }
 
 function (m: Model) opened(open: bool): Model {
-  return Model { ...m, open: open, scroll: 0, touch: NONE, ui: -1, redraw: true };
+  Model { ...m, open: open, scroll: 0, touch: NONE, ui: -1, redraw: true }
 }
 
 // The model with the dialog open, or closed.
@@ -348,19 +348,19 @@ pub function (m: Model) toggle_dialog(): Model {
   if m.kid {
     return m;
   }
-  return m.opened(!m.open);
+  m.opened(!m.open)
 }
 
 // The place x and y of the window, in pixels, from 0 to 1 with y up.
 function (m: Model) place(x: f64, y: f64): (f64, f64) {
-  return (x / (m.layout.width as f64), 1.0 - y / (m.layout.height as f64));
+  (x / (m.layout.width as f64), 1.0 - y / (m.layout.height as f64))
 }
 
 // The model with the pointer `id` as a new finger on the fluid.
 function (m: Model) pressed(id: i32, x: f64, y: f64, now_ns: i64): Model {
   let (rng, c) = color.generate(m.rng);
   let (tx, ty) = m.place(x, y);
-  return Model { ...m, rng: rng, fingers: m.fingers.down(id, tx, ty, now_ns, c) }.moving(now_ns);
+  Model { ...m, rng: rng, fingers: m.fingers.down(id, tx, ty, now_ns, c) }.moving(now_ns)
 }
 
 // The row of the dialog at x and y, or -1.
@@ -375,7 +375,7 @@ function (m: Model) row_at(x: f64, y: f64): i32 {
       return i;
     }
   }
-  return -1;
+  -1
 }
 
 // The model after the pointer `id` went down at x and y, in pixels of the
@@ -409,7 +409,7 @@ pub function (m: Model) pointer_down(id: i32, x: f64, y: f64, now_ns: i64): Mode
   if m.ui < 0 && l.button.contains(x, y) {
     return Model { ...m, ui: id, touch: ON_BUTTON, redraw: true };
   }
-  return m.pressed(id, x, y, now_ns);
+  m.pressed(id, x, y, now_ns)
 }
 
 // The model with one more place of the pointer `id`, at the time `ns`.
@@ -426,7 +426,7 @@ pub function (m: Model) pointer_moved(id: i32, x: f64, y: f64, ns: i64): Model {
       return Model { ...m, dragged: true, row: -1, touch_y: y, redraw: true }.scrolled(m.scroll - (y - m.touch_y) as i32);
     }
   }
-  return m;
+  m
 }
 
 // The model after the pointer `id` went up at x and y.
@@ -451,12 +451,12 @@ pub function (m: Model) pointer_up(id: i32, x: f64, y: f64, now_ns: i64): Model 
   if m.touch == ON_LIST && m.row >= 0 && m.row == m.row_at(x, y) {
     return off.act(actions()[m.row], now_ns);
   }
-  return off;
+  off
 }
 
 // The model after Android took each pointer away from the app.
 pub function (m: Model) pointers_cancelled(): Model {
-  return Model { ...m, ui: -1, touch: NONE, row: -1, dragged: false, hold_ms: -1i64, fingers: m.fingers.all_up(), redraw: true };
+  Model { ...m, ui: -1, touch: NONE, row: -1, dragged: false, hold_ms: -1i64, fingers: m.fingers.all_up(), redraw: true }
 }
 
 // The model after a mouse moved to x and y with no button down. The mouse
@@ -473,12 +473,12 @@ pub function (m: Model) hovered(x: f64, y: f64, ns: i64): Model {
   // The first place of the mouse gives no push: the mouse did not move to
   // it from a place that the app knows.
   let (rng, c) = color.generate(m.rng);
-  return Model { ...m, rng: rng, fingers: m.fingers.down(fingers.HOVER, tx, ty, ns, c) };
+  Model { ...m, rng: rng, fingers: m.fingers.down(fingers.HOVER, tx, ty, ns, c) }
 }
 
 // The model after the mouse left the window, or its button went down.
 pub function (m: Model) hover_left(): Model {
-  return Model { ...m, fingers: m.fingers.without(fingers.HOVER) };
+  Model { ...m, fingers: m.fingers.without(fingers.HOVER) }
 }
 
 // The model after a touch event of one pointer, which has the id 0: the
@@ -497,7 +497,7 @@ pub function (m: Model) touched(action: i32, x: f64, y: f64, now_ns: i64): Model
   if action == 3 {
     return m.pointers_cancelled();
   }
-  return m;
+  m
 }
 
 // The model with each place of each pointer of `contacts` but the pointer
@@ -511,7 +511,7 @@ function (m: Model) traced(contacts: Contact[], skip: i32): Model {
       }
     }
   }
-  return out;
+  out
 }
 
 // The model after an Android touch event with the pointers `contacts`.
@@ -556,7 +556,7 @@ pub function (m: Model) touch_event(action: i32, index: i32, contacts: Contact[]
     }
     return out;
   }
-  return m;
+  m
 }
 
 // The row of the dialog that the finger is on, or -1.
@@ -564,12 +564,12 @@ pub function (m: Model) pressed_row(): i32 {
   if m.ui >= 0 && m.touch == ON_LIST && !m.dragged {
     return m.row;
   }
-  return -1;
+  -1
 }
 
 // The finger is on the button that opens the dialog.
 pub function (m: Model) pressed_button(): bool {
-  return m.ui >= 0 && m.touch == ON_BUTTON;
+  m.ui >= 0 && m.touch == ON_BUTTON
 }
 
 // The model after a keyboard typed the character `c`. Kid mode keeps the
@@ -606,7 +606,7 @@ pub function (m: Model) typed(c: i32, now_ns: i64): Model {
   if c == 70 || c == 102 {
     return m.act(Full, now_ns);
   }
-  return m;
+  m
 }
 
 // The model after the back key or the Escape key, and whether the key
@@ -618,17 +618,17 @@ pub function (m: Model) back(): (Model, bool) {
   if m.open {
     return (m.opened(false), false);
   }
-  return (m, true);
+  (m, true)
 }
 
 // The model when the app shows again: the time that it did not show is not
 // time of the simulation.
 pub function (m: Model) woke(now_ns: i64): Model {
-  return Model { ...m, clock: clock.new(now_ns), redraw: true };
+  Model { ...m, clock: clock.new(now_ns), redraw: true }
 }
 
 function wrap01(v: f64): f64 {
-  return v - v.floor();
+  v - v.floor()
 }
 
 // The model after the frame at `now_ns`, and what the frame does on the GPU.
@@ -688,5 +688,5 @@ pub function (m: Model) frame(now_ns: i64): (Model, Frame) {
   if effects {
     made = now_ns;
   }
-  return (Model { ...out, clock: ticked, rng: rng, fingers: after, effects_ns: made, color_timer: timer, bursts: bursts, redraw: false }, Frame { burst: burst, splats: splats, steps: steps, step: step, draw: draw, effects: effects, starved: starved });
+  (Model { ...out, clock: ticked, rng: rng, fingers: after, effects_ns: made, color_timer: timer, bursts: bursts, redraw: false }, Frame { burst: burst, splats: splats, steps: steps, step: step, draw: draw, effects: effects, starved: starved })
 }

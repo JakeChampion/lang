@@ -27,5 +27,5 @@ function __fern_rename_noreplace(old: string, newp: string): Result[(), IoError]
   if rc < 0 {
     return Err(__fern_io_error(-rc, __fern_path_copy(pathz_own, plen)));
   }
-  return Ok(());
+  Ok(())
 }

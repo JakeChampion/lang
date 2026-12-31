@@ -1,3 +1,3 @@
 function __fern_task_mode(): i32 {
-  return __raw_load_ptr(__raw_task_state(), 6) as i32;
+  __raw_load_ptr(__raw_task_state(), 6) as i32
 }

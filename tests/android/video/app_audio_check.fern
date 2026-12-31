@@ -11,7 +11,7 @@ function close(s: app.App, code: i32): i32 {
   if let Some(sound) = s.sound {
     sound.close();
   }
-  return code;
+  code
 }
 
 function paused(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
@@ -25,7 +25,7 @@ function paused(own s: app.App, reads: Cell[i32]): Result[app.App, i32] {
   if sound.paused_ns.is_none() || reads.get() != before || count(2) != writes {
     return Err(close(s, 71));
   }
-  return Ok(app.resume_sound(s, 1200000000i64));
+  Ok(app.resume_sound(s, 1200000000i64))
 }
 
 function drain(own s: app.App): i32 {
@@ -41,12 +41,12 @@ function drain(own s: app.App): i32 {
       return close(s, 74);
     }
   }
-  return close(s, 75);
+  close(s, 75)
 }
 
 // The app with the sound of a content source, and with no window.
 function with_sound(own sound: audio_path.State, own io: audio_content.Input): app.App {
-  return app.App { ctx: 0 as usize, playback: None, fd: -1, content: None, sound: Some(sound), audio_reader: None, content_audio: Some(io), stage: 0, resume_ns: 0i64, started_ns: 1000000000i64, done: false, lifecycle_pause_ns: None, lifecycle_was_playing: false };
+  app.App { ctx: 0 as usize, playback: None, fd: -1, content: None, sound: Some(sound), audio_reader: None, content_audio: Some(io), stage: 0, resume_ns: 0i64, started_ns: 1000000000i64, done: false, lifecycle_pause_ns: None, lifecycle_was_playing: false }
 }
 
 pub function run(own sound: audio_path.State, own io: audio_content.Input, reads: Cell[i32], pause_first: bool): i32 {
@@ -55,5 +55,5 @@ pub function run(own sound: audio_path.State, own io: audio_content.Input, reads
     let checked = match app_lifecycle_check.run(next, reads) { Ok(value) => value, Err(code) => { return code; } };
     return drain(checked);
   }
-  return drain(with_sound(sound, io));
+  drain(with_sound(sound, io))
 }

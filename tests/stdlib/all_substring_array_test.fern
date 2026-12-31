@@ -1,15 +1,15 @@
 import "std/test";
 
 function test_all_starts_with_pass(): test.TestOutcome {
-  return test.assert_all_starts_with(
+  test.assert_all_starts_with(
     ["[INFO] starting", "[INFO] ready", "[INFO] done"],
     "[INFO]",
-  );
+  )
 }
 
 function test_all_starts_with_empty_array_vacuous(): test.TestOutcome {
   let empty: string[] = [];
-  return test.assert_all_starts_with(empty, "anything");
+  test.assert_all_starts_with(empty, "anything")
 }
 
 function test_all_starts_with_first_violation_reports(): test.TestOutcome {
@@ -33,10 +33,10 @@ function test_all_starts_with_first_violation_reports(): test.TestOutcome {
 }
 
 function test_all_ends_with_pass(): test.TestOutcome {
-  return test.assert_all_ends_with(
+  test.assert_all_ends_with(
     ["main.fern", "test.fern", "util.fern"],
     ".fern",
-  );
+  )
 }
 
 function test_all_ends_with_violation(): test.TestOutcome {
@@ -56,10 +56,10 @@ function test_all_ends_with_violation(): test.TestOutcome {
 }
 
 function test_all_contain_pass(): test.TestOutcome {
-  return test.assert_all_contain(
+  test.assert_all_contain(
     ["trace=abc op=read", "trace=abc op=write", "trace=abc op=close"],
     "trace=abc",
-  );
+  )
 }
 
 function test_all_contain_violation(): test.TestOutcome {
@@ -79,17 +79,17 @@ function test_all_contain_violation(): test.TestOutcome {
 }
 
 function test_starts_with_any_pass(): test.TestOutcome {
-  return test.assert_starts_with_any(
+  test.assert_starts_with_any(
     "https://example.com/foo",
     ["http://", "https://"],
-  );
+  )
 }
 
 function test_starts_with_any_first_option(): test.TestOutcome {
-  return test.assert_starts_with_any(
+  test.assert_starts_with_any(
     "alpha-1",
     ["alpha-", "beta-", "gamma-"],
-  );
+  )
 }
 
 function test_starts_with_any_no_match_reports(): test.TestOutcome {
@@ -125,10 +125,10 @@ function test_starts_with_any_empty_options_fails(): test.TestOutcome {
 }
 
 function test_ends_with_any_pass(): test.TestOutcome {
-  return test.assert_ends_with_any(
+  test.assert_ends_with_any(
     "main.fern",
     [".fern", ".ll", ".s"],
-  );
+  )
 }
 
 function test_ends_with_any_no_match(): test.TestOutcome {
@@ -160,5 +160,5 @@ function main(): i32 {
   r = r.it("starts_with_any empty list fails", test_starts_with_any_empty_options_fails);
   r = r.it("ends_with_any pass", test_ends_with_any_pass);
   r = r.it("ends_with_any no match", test_ends_with_any_no_match);
-  return r.finish();
+  r.finish()
 }

@@ -5,10 +5,10 @@ import "std/headers";
 function test_case_insensitive_get(): test.TestOutcome {
   let h = headers.new();
   h = h.set("Content-Type", "application/json");
-  return test.assert_is_some_eq(
+  test.assert_is_some_eq(
     h.get("CONTENT-TYPE"),
     "application/json",
-  );
+  )
 }
 
 function test_get_all_preserves_insertion_order(): test.TestOutcome {
@@ -16,10 +16,10 @@ function test_get_all_preserves_insertion_order(): test.TestOutcome {
   h = h.append("Set-Cookie", "a=1");
   h = h.append("Set-Cookie", "b=2");
   h = h.append("Set-Cookie", "c=3");
-  return test.assert_eq_array(
+  test.assert_eq_array(
     h.get_all("set-cookie"),
     ["a=1", "b=2", "c=3"],
-  );
+  )
 }
 
 function test_set_replaces_then_size_2(): test.TestOutcome {
@@ -28,7 +28,7 @@ function test_set_replaces_then_size_2(): test.TestOutcome {
   h = h.append("Y", "y1");
   h = h.append("X", "second");
   h = h.set("x", "replaced");
-  return test.assert_eq(h.len(), 2);
+  test.assert_eq(h.len(), 2)
 }
 
 function test_set_replaces_get_returns_new(): test.TestOutcome {
@@ -37,40 +37,40 @@ function test_set_replaces_get_returns_new(): test.TestOutcome {
   h = h.append("Y", "y1");
   h = h.append("X", "second");
   h = h.set("x", "replaced");
-  return test.assert_is_some_eq(h.get("x"), "replaced");
+  test.assert_is_some_eq(h.get("x"), "replaced")
 }
 
 function test_remove_drops_every_line(): test.TestOutcome {
   let h = headers.new().append("X", "1").append("Y", "y").append("x", "2").remove("X");
-  return test.assert_eq(h.len().to_string() + " " + h.names[0] + " " + h.has("x").to_string(), "1 Y false");
+  test.assert_eq(h.len().to_string() + " " + h.names[0] + " " + h.has("x").to_string(), "1 Y false")
 }
 
 function test_concat_keeps_both_in_order(): test.TestOutcome {
   let h = headers.new().append("X", "1").append("Y", "y").concat(headers.new().append("x", "2"));
-  return test.assert_eq_array(h.get_all("x"), ["1", "2"]);
+  test.assert_eq_array(h.get_all("x"), ["1", "2"])
 }
 
 function test_concat_empty_is_identity(): test.TestOutcome {
   let h = headers.new().append("X", "1").concat(headers.new());
-  return test.assert_eq(h.len().to_string() + " " + h.names[0], "1 X");
+  test.assert_eq(h.len().to_string() + " " + h.names[0], "1 X")
 }
 
 function test_set_on_absent_appends(): test.TestOutcome {
   let h = headers.new();
   h = h.set("X-First", "1");
-  return test.assert_eq(h.len(), 1);
+  test.assert_eq(h.len(), 1)
 }
 
 function test_get_all_on_missing_is_empty(): test.TestOutcome {
   let h = headers.new();
   h = h.append("X", "1");
-  return test.assert_eq(h.get_all("Y").len(), 0);
+  test.assert_eq(h.get_all("Y").len(), 0)
 }
 
 function test_append_keeps_spelling(): test.TestOutcome {
   let h = headers.new();
   h = h.append("X-Request-ID", "1");
-  return test.assert_eq(h.names[0], "X-Request-ID");
+  test.assert_eq(h.names[0], "X-Request-ID")
 }
 
 function test_set_takes_callers_spelling(): test.TestOutcome {
@@ -81,7 +81,7 @@ function test_set_takes_callers_spelling(): test.TestOutcome {
   if h.len() != 2 {
     return test.fail("set added an entry instead of replacing one");
   }
-  return test.assert_eq_array(h.names, ["Content-Type", "Accept"]);
+  test.assert_eq_array(h.names, ["Content-Type", "Accept"])
 }
 
 function test_get_all_ignores_case(): test.TestOutcome {
@@ -89,13 +89,13 @@ function test_get_all_ignores_case(): test.TestOutcome {
   h = h.append("Via", "a");
   h = h.append("VIA", "b");
   h = h.append("via", "c");
-  return test.assert_eq_array(h.get_all("vIa"), ["a", "b", "c"]);
+  test.assert_eq_array(h.get_all("vIa"), ["a", "b", "c"])
 }
 
 function test_fold_is_ascii_only(): test.TestOutcome {
   let h = headers.new();
   h = h.append("x-K", "kelvin");
-  return test.assert_is_none(h.get("x-k"));
+  test.assert_is_none(h.get("x-k"))
 }
 
 function joined(xs: string[]): string {
@@ -103,20 +103,20 @@ function joined(xs: string[]): string {
   for x in xs {
     out = out + "[" + x + "]";
   }
-  return out;
+  out
 }
 
 function test_split_list(): test.TestOutcome {
-  return test.assert_eq(joined(headers.split_list(" a , \"b,c\",,  \"d\\\",e\" ,")), "[a][\"b,c\"][\"d\\\",e\"]");
+  test.assert_eq(joined(headers.split_list(" a , \"b,c\",,  \"d\\\",e\" ,")), "[a][\"b,c\"][\"d\\\",e\"]")
 }
 
 function test_get_list(): test.TestOutcome {
   let h = headers.new().append("Vary", "Accept, Origin").append("vary", "Cookie");
-  return test.assert_eq(joined(h.get_list("VARY")), "[Accept][Origin][Cookie]");
+  test.assert_eq(joined(h.get_list("VARY")), "[Accept][Origin][Cookie]")
 }
 
 function test_unquote(): test.TestOutcome {
-  return test.assert_eq(headers.unquote("\"a\\\"b\\\\c\"") + "|" + headers.unquote("token") + "|" + headers.unquote("\""), "a\"b\\c|token|\"");
+  test.assert_eq(headers.unquote("\"a\\\"b\\\\c\"") + "|" + headers.unquote("token") + "|" + headers.unquote("\""), "a\"b\\c|token|\"")
 }
 
 function coding(accept: string): string {
@@ -145,12 +145,12 @@ function test_preferred_coding(): test.TestOutcome {
     coding("deflate"),
     coding("br;q=bad, gzip;q=0.001"),
   ];
-  return test.assert_eq(joined(got), "[identity][br][gzip][gzip][zstd][identity][identity][gzip]");
+  test.assert_eq(joined(got), "[identity][br][gzip][gzip][zstd][identity][identity][gzip]")
 }
 
 function test_weight(): test.TestOutcome {
   let got = headers.weight("a").to_string() + " " + headers.weight("a; Q=0.25").to_string() + " " + headers.weight("a;level=1;q=0.008").to_string() + " " + headers.weight("a;q=1.5").to_string() + " " + headers.weight("a;q=0.1234").to_string();
-  return test.assert_eq(got, "1000 250 8 0 0");
+  test.assert_eq(got, "1000 250 8 0 0")
 }
 
 function main(): i32 {
@@ -203,5 +203,5 @@ function main(): i32 {
   r = r.it("remove drops every line of a name", test_remove_drops_every_line);
   r = r.it("concat keeps both maps' lines in order", test_concat_keeps_both_in_order);
   r = r.it("concat with an empty map changes nothing", test_concat_empty_is_identity);
-  return r.finish();
+  r.finish()
 }

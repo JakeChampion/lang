@@ -10,21 +10,21 @@ pub struct Mapping { intensity_target: f32, min_nits: f32, relative_to_max_displ
 pub struct Read { mapping: Mapping, next: i64 }
 
 function number(input: [u8], position: i64, extent: i64): Result[f16_fields.Read, ToneError] {
-  return match f16_fields.read(input, position, extent) {
+  match f16_fields.read(input, position, extent) {
     Ok(value) => Ok(value),
     Err(error) => Err(ToneError.Float(error)),
-  };
+  }
 }
 
 function flag(input: [u8], position: i64, extent: i64): Result[bits.Read, ToneError] {
-  return match bits.read(input, position, 1, extent) {
+  match bits.read(input, position, 1, extent) {
     Ok(value) => Ok(value),
     Err(error) => Err(ToneError.Input(error)),
-  };
+  }
 }
 
 function valid(mapping: Mapping): bool {
-  return mapping.intensity_target > 0.0f32 && mapping.min_nits >= 0.0f32 && mapping.min_nits <= mapping.intensity_target && mapping.linear_below >= 0.0f32 && (!mapping.relative_to_max_display || mapping.linear_below <= 1.0f32);
+  mapping.intensity_target > 0.0f32 && mapping.min_nits >= 0.0f32 && mapping.min_nits <= mapping.intensity_target && mapping.linear_below >= 0.0f32 && (!mapping.relative_to_max_display || mapping.linear_below <= 1.0f32)
 }
 
 function explicit(input: [u8], position: i64, extent: i64): Result[Read, ToneError] {
@@ -42,7 +42,7 @@ function explicit(input: [u8], position: i64, extent: i64): Result[Read, ToneErr
   if !valid(mapping) {
     return Err(ToneError.Value);
   }
-  return Ok(Read { mapping: mapping, next: linear.next });
+  Ok(Read { mapping: mapping, next: linear.next })
 }
 
 pub function read(input: [u8], position: i64, extent: i64): Result[Read, ToneError] {
@@ -50,18 +50,18 @@ pub function read(input: [u8], position: i64, extent: i64): Result[Read, ToneErr
   if default.value != 0u64 {
     return Ok(Read { mapping: Mapping { intensity_target: 255.0f32, min_nits: 0.0f32, relative_to_max_display: false, linear_below: 0.0f32 }, next: default.next });
   }
-  return explicit(input, default.next, extent);
+  explicit(input, default.next, extent)
 }
 
 function field(value: f32): Result[bits.Field, ToneError] {
-  return match f16_fields.field(value) {
+  match f16_fields.field(value) {
     Ok(value) => Ok(value),
     Err(error) => Err(ToneError.Float(error)),
-  };
+  }
 }
 
 function defaults(intensity: bits.Field, minimum: bits.Field, relative: bool, linear: bits.Field): bool {
-  return intensity.value == 0x5bf8u64 && minimum.value == 0u64 && linear.value == 0u64 && !relative;
+  intensity.value == 0x5bf8u64 && minimum.value == 0u64 && linear.value == 0u64 && !relative
 }
 
 pub function fields(mapping: Mapping): Result[bits.Field[], ToneError] {
@@ -77,5 +77,5 @@ pub function fields(mapping: Mapping): Result[bits.Field[], ToneError] {
   if defaults(intensity, minimum, mapping.relative_to_max_display, linear) {
     return Ok([bits.Field { value: 1u64, width: 1 }]);
   }
-  return Ok([bits.Field { value: 0u64, width: 1 }, intensity, minimum, bits.Field { value: if mapping.relative_to_max_display { 1u64 } else { 0u64 }, width: 1 }, linear]);
+  Ok([bits.Field { value: 0u64, width: 1 }, intensity, minimum, bits.Field { value: if mapping.relative_to_max_display { 1u64 } else { 0u64 }, width: 1 }, linear])
 }

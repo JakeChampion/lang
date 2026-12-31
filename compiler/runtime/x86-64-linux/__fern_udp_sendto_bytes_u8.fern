@@ -31,5 +31,5 @@ function __fern_udp_sendto_bytes_u8(fd: i32, addr: i32[], port: i32, data: i32[]
     __raw_store8(sa, at + k, __raw_load8(ap, 8 + k));
     k += 1;
   }
-  return __syscall6(44, fd as i64, byte_data as i64, data.len() as i64, 16384, sa as i64, salen as i64) as i32;
+  __syscall6(44, fd as i64, byte_data as i64, data.len() as i64, 16384, sa as i64, salen as i64) as i32
 }

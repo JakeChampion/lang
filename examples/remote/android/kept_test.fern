@@ -13,7 +13,7 @@ const HOST: string = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c
 const INVITE: string = "fern-remote:1?host=10.0.2.2&port=47611&key=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f&secret=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
 function host_key(): u8[] {
-  return hex.decode(HOST).unwrap_or([]);
+  hex.decode(HOST).unwrap_or([])
 }
 
 function hosts(k: kept.Kept): string {
@@ -21,20 +21,20 @@ function hosts(k: kept.Kept): string {
   for h in k.hosts {
     out += h.address + ":" + h.port.to_string() + ":" + h.key[0].to_string() + " ";
   }
-  return out;
+  out
 }
 
 function read(bytes: [u8]): string {
-  return match kept.decode(bytes) {
+  match kept.decode(bytes) {
     Ok(k) => "ok " + k.key[0].to_string() + " " + hosts(k),
     Err(e) => e,
-  };
+  }
 }
 
 // A record comes back from its bytes with its key and its hosts in order.
 function test_a_record_comes_back(): test.TestOutcome {
   let k = kept.fresh(loopback.fill(7)).with_host("10.0.2.2", 47611, host_key()).with_host("fe80::1", 9, loopback.fill(3));
-  return test.assert_eq(read(k.encode()) + "| " + read(kept.fresh(loopback.fill(9)).encode()), "ok 7 fe80::1:9:3 10.0.2.2:47611:0 | ok 9 ");
+  test.assert_eq(read(k.encode()) + "| " + read(kept.fresh(loopback.fill(9)).encode()), "ok 7 fe80::1:9:3 10.0.2.2:47611:0 | ok 9 ")
 }
 
 // A damaged record is an error, and the error does not hold the key.
@@ -62,7 +62,7 @@ function test_a_damaged_record(): test.TestOutcome {
   for _ in 0..damaged.len() {
     want += "the kept keys are damaged|";
   }
-  return test.assert_eq(got, want);
+  test.assert_eq(got, want)
 }
 
 // A new host comes first. It replaces the entry with its address and its
@@ -76,18 +76,18 @@ function test_hosts_of_the_record(): test.TestOutcome {
     full = full.with_host("10.0.1." + n.to_string(), 100 + n, loopback.fill(10 + n));
   }
   let got = hosts(moved) + "| " + hosts(changed) + "| " + full.hosts.len().to_string() + " " + full.hosts[0].port.to_string() + " " + full.hosts[kept.MAX_HOSTS - 1].port.to_string();
-  return test.assert_eq(got, "10.0.0.3:3:1 10.0.0.2:2:2 | 10.0.0.1:1:4 10.0.0.2:2:2 | 16 115 100");
+  test.assert_eq(got, "10.0.0.3:3:1 10.0.0.2:2:2 | 10.0.0.1:1:4 10.0.0.2:2:2 | 16 115 100")
 }
 
 function plan(k: kept.Kept, s: Result[settings.Settings, string]): string {
   let Ok(w) = s else {
     return "settings";
   };
-  return match k.plan(w) {
+  match k.plan(w) {
     Ok(settings.Pair) => "pair",
     Ok(settings.Known(key)) => "known " + key[0].to_string(),
     Err(e) => e,
-  };
+  }
 }
 
 // The client connects with no secret to a host that it keeps: by the key
@@ -97,18 +97,18 @@ function test_the_choice_of_a_pairing(): test.TestOutcome {
   let k = none.with_host("10.0.2.9", 5, host_key());
   let invite = settings.from_invite(INVITE);
   let got = plan(none, invite) + " | " + plan(k, invite) + " | " + plan(k, settings.parse("10.0.2.9", "5", "")) + " | " + plan(k, settings.parse("10.0.2.9", "6", SECRET)) + " | " + plan(k, settings.parse("10.0.2.9", "6", ""));
-  return test.assert_eq(got, "pair | known 0 | known 0 | pair | the app does not know the host, and has no pairing secret");
+  test.assert_eq(got, "pair | known 0 | known 0 | pair | the app does not know the host, and has no pairing secret")
 }
 
 function sighting(name: string, address: string, port: i32, key: u8[]): discovery.Found {
-  return discovery.Found { name: name, address: net.ip_parse(address).unwrap_or(net.ipv4_unspecified()), port: port, key: key };
+  discovery.Found { name: name, address: net.ip_parse(address).unwrap_or(net.ipv4_unspecified()), port: port, key: key }
 }
 
 function found(k: kept.Kept, hosts: [discovery.Found]): string {
   let Some(s) = k.find(hosts) else {
     return "none";
   };
-  return s.address.to_string() + ":" + s.port.to_string() + ":" + s.host_key[0].to_string() + " " + plan(k, Ok(s));
+  s.address.to_string() + ":" + s.port.to_string() + ":" + s.host_key[0].to_string() + " " + plan(k, Ok(s))
 }
 
 // Discovery finds the newest kept host that announces itself, at the
@@ -120,7 +120,7 @@ function test_a_kept_host_that_announces_itself(): test.TestOutcome {
   let newer = sighting("Den", "192.168.43.6", 7001, loopback.fill(2));
   let stranger = sighting("Lab", "192.168.43.7", 7002, loopback.fill(9));
   let got = found(k, [older, stranger, newer]) + " | " + found(k, [stranger, older]) + " | " + found(k, [stranger]) + " | " + found(k, []);
-  return test.assert_eq(got, "192.168.43.6:7001:2 known 2 | 192.168.43.5:7000:1 known 1 | none | none");
+  test.assert_eq(got, "192.168.43.6:7001:2 known 2 | 192.168.43.5:7000:1 known 1 | none | none")
 }
 
 // When a kept host opens a session at a new address, the record moves it
@@ -130,15 +130,15 @@ function test_a_found_host_at_a_new_address(): test.TestOutcome {
   let Some(s) = k.find([sighting("Office", "192.168.43.5", 7000, loopback.fill(1))]) else {
     return test.fail("no kept host found");
   };
-  return test.assert_eq(decision(k.opened(s, loopback.fill(1))) + "| " + decision(k.opened(s, loopback.fill(3))), "keep 192.168.43.5:7000:1 | wrong");
+  test.assert_eq(decision(k.opened(s, loopback.fill(1))) + "| " + decision(k.opened(s, loopback.fill(3))), "keep 192.168.43.5:7000:1 | wrong")
 }
 
 function decision(o: kept.Opened): string {
-  return match o {
+  match o {
     kept.Wrong => "wrong",
     kept.Keep(k) => "keep " + hosts(k),
     kept.Same => "same",
-  };
+  }
 }
 
 // The client keeps a host when the session opens, and ends the session
@@ -155,7 +155,7 @@ function test_the_decision_when_a_session_opens(): test.TestOutcome {
   let k = none.with_host("10.0.2.2", 47611, host_key());
   let other = loopback.fill(5);
   let got = decision(none.opened(invite, host_key())) + "| " + decision(none.opened(invite, other)) + " | " + decision(k.opened(invite, host_key())) + " | " + decision(k.opened(plain, other));
-  return test.assert_eq(got, "keep 10.0.2.2:47611:0 | wrong | same | keep 10.0.2.2:47611:5 ");
+  test.assert_eq(got, "keep 10.0.2.2:47611:0 | wrong | same | keep 10.0.2.2:47611:5 ")
 }
 
 function main(): i32 {
@@ -167,5 +167,5 @@ function main(): i32 {
   r = r.it("the decision when a session opens", test_the_decision_when_a_session_opens);
   r = r.it("a kept host that announces itself", test_a_kept_host_that_announces_itself);
   r = r.it("a found host at a new address", test_a_found_host_at_a_new_address);
-  return r.finish();
+  r.finish()
 }

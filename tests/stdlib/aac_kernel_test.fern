@@ -29,7 +29,7 @@ function codeword(bytes: [u8], at: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function codewords(): test.TestOutcome {
@@ -42,7 +42,7 @@ function codewords(): test.TestOutcome {
       return test.fail("Huffman reference " + i.to_string());
     }
   }
-  return test.assert_true(count == 1362);
+  test.assert_true(count == 1362)
 }
 
 function transforms(): test.TestOutcome {
@@ -67,7 +67,7 @@ function transforms(): test.TestOutcome {
     }
     at += 2 * n * 4;
   }
-  return test.assert_true(count == 4);
+  test.assert_true(count == 4)
 }
 
 function windows(): test.TestOutcome {
@@ -101,7 +101,7 @@ function windows(): test.TestOutcome {
     at += 4096;
     previous = shape;
   }
-  return test.assert_true(count == 6 && at == bytes.len());
+  test.assert_true(count == 6 && at == bytes.len())
 }
 
 function bit_ranges(): test.TestOutcome {
@@ -127,7 +127,7 @@ function bit_ranges(): test.TestOutcome {
   if let Err(pcm.Truncated) = bits.huffman([], bits.create(), 0) {} else {
     return test.fail("empty Huffman input");
   }
-  return test.pass();
+  test.pass()
 }
 
 function configs(): test.TestOutcome {
@@ -157,12 +157,12 @@ function configs(): test.TestOutcome {
   if let Err(pcm.Header) = config.inspect(v2, pcm.default_limits()) {} else {
     return test.fail("HE-AAC v2 over a core of two channels must be refused");
   }
-  return test.pass();
+  test.pass()
 }
 
 function nonfinite_reference(): test.TestOutcome {
   let nan: u8[] = [0u8, 0u8, 192u8, 127u8];
-  return test.assert_true(!ref.compare([0.0f32], 1, nan, 0));
+  test.assert_true(!ref.compare([0.0f32], 1, nan, 0))
 }
 
 function main(): i32 {
@@ -173,5 +173,5 @@ function main(): i32 {
   runner = runner.it("all window sequences and shapes against independent C overlap", windows);
   runner = runner.it("MSB input ranges, incomplete words, and empty codebooks", bit_ranges);
   runner = runner.it("common LC configuration and explicit unsupported profiles", configs);
-  return runner.finish();
+  runner.finish()
 }

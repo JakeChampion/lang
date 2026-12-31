@@ -18,7 +18,7 @@ pub function fit(w0: i32, h0: i32, w: i32, h: i32): Place {
   }
   width = width.max(1);
   height = height.max(1);
-  return Place { x: (w - width) / 2, y: (h - height) / 2, width: width, height: height };
+  Place { x: (w - width) / 2, y: (h - height) / 2, width: width, height: height }
 }
 
 // The widths, in pixels, of the parts at the edges of a window that the
@@ -26,7 +26,7 @@ pub function fit(w0: i32, h0: i32, w: i32, h: i32): Place {
 pub struct Edges { left: i32, top: i32, right: i32, bottom: i32 }
 
 pub function no_edges(): Edges {
-  return Edges { left: 0, top: 0, right: 0, bottom: 0 };
+  Edges { left: 0, top: 0, right: 0, bottom: 0 }
 }
 
 // The room of a window of `w` by `h` pixels: the part that the edges `e` do
@@ -34,12 +34,12 @@ pub function no_edges(): Edges {
 pub function room(w: i32, h: i32, e: Edges): Place {
   let x = e.left.max(0).min(w.max(0));
   let y = e.top.max(0).min(h.max(0));
-  return Place { x: x, y: y, width: (w - x - e.right.max(0)).max(0), height: (h - y - e.bottom.max(0)).max(0) };
+  Place { x: x, y: y, width: (w - x - e.right.max(0)).max(0), height: (h - y - e.bottom.max(0)).max(0) }
 }
 
 // The box `p` of the room `r`, as a box of the window of the room.
 pub function (p: Place) in_window(r: Place): Place {
-  return Place { x: p.x + r.x, y: p.y + r.y, width: p.width, height: p.height };
+  Place { x: p.x + r.x, y: p.y + r.y, width: p.width, height: p.height }
 }
 
 // The part of the picture that the window shows. `zoom` is 1 for the whole
@@ -51,7 +51,7 @@ pub struct View { zoom: f32, x: f32, y: f32 }
 pub const MAX_ZOOM: f32 = 8.0f32;
 
 pub function whole(): View {
-  return View { zoom: 1.0f32, x: 0.5f32, y: 0.5f32 };
+  View { zoom: 1.0f32, x: 0.5f32, y: 0.5f32 }
 }
 
 // The start of a box of `size` pixels with the part `at` of it at the
@@ -62,7 +62,7 @@ function start(size: i32, room: i32, at: f32): i32 {
     return (room - size) / 2;
   }
   let first = room / 2 - (at * (size as f32)) as i32;
-  return first.min(0).max(room - size);
+  first.min(0).max(room - size)
 }
 
 // The box of a picture of `w0` by `h0` pixels in a window of `w` by `h`
@@ -75,7 +75,7 @@ pub function placed(w0: i32, h0: i32, w: i32, h: i32, v: View): Place {
   let zoom = if v.zoom < 1.0f32 { 1.0f32 } else if v.zoom > MAX_ZOOM { MAX_ZOOM } else { v.zoom };
   let width = ((base.width as f32 * zoom) as i32).max(1);
   let height = ((base.height as f32 * zoom) as i32).max(1);
-  return Place { x: start(width, w, v.x), y: start(height, h, v.y), width: width, height: height };
+  Place { x: start(width, w, v.x), y: start(height, h, v.y), width: width, height: height }
 }
 
 // The view that puts a box of `zoom` at `x`, `y` in the window, moved to a
@@ -87,7 +87,7 @@ function viewed(w0: i32, h0: i32, w: i32, h: i32, zoom: f32, x: f32, y: f32): Vi
   }
   let raw = View { zoom: size.width as f32 / (fit(w0, h0, w, h).width as f32), x: ((w / 2) as f32 - x) / (size.width as f32), y: ((h / 2) as f32 - y) / (size.height as f32) };
   let p = placed(w0, h0, w, h, raw);
-  return View { zoom: raw.zoom, x: (w / 2 - p.x) as f32 / (p.width as f32), y: (h / 2 - p.y) as f32 / (p.height as f32) };
+  View { zoom: raw.zoom, x: (w / 2 - p.x) as f32 / (p.width as f32), y: (h / 2 - p.y) as f32 / (p.height as f32) }
 }
 
 // The view after two fingers change it. The zoom changes by `ratio`, and
@@ -101,7 +101,7 @@ pub function (v: View) pinched(w0: i32, h0: i32, w: i32, h: i32, fx: f32, fy: f3
   let zoom = v.zoom * ratio;
   zoom = if zoom < 1.0f32 { 1.0f32 } else if zoom > MAX_ZOOM { MAX_ZOOM } else { zoom };
   let scale = zoom / v.zoom;
-  return viewed(w0, h0, w, h, zoom, fx + dx - (fx - p.x as f32) * scale, fy + dy - (fy - p.y as f32) * scale);
+  viewed(w0, h0, w, h, zoom, fx + dx - (fx - p.x as f32) * scale, fy + dy - (fy - p.y as f32) * scale)
 }
 
 // The view that has the point `x`, `y` of the picture in the window, with
@@ -119,7 +119,7 @@ pub function (v: View) showing(w0: i32, h0: i32, w: i32, h: i32, x: f32, y: f32)
   if move_x == 0.0f32 && move_y == 0.0f32 {
     return v;
   }
-  return viewed(w0, h0, w, h, v.zoom, p.x as f32 + move_x, p.y as f32 + move_y);
+  viewed(w0, h0, w, h, v.zoom, p.x as f32 + move_x, p.y as f32 + move_y)
 }
 
 // The width of the band at each edge of the window that moves the view.
@@ -142,7 +142,7 @@ function push(at: f32, room: i32): f32 {
   if far < band {
     return 0.0f32 - PUSH * (if far < 0.0f32 { 1.0f32 } else { (band - far) / band });
   }
-  return 0.0f32;
+  0.0f32
 }
 
 // The view after a finger that drags at `x`, `y` in the window pushes it
@@ -159,11 +159,11 @@ pub function (v: View) pushed(w0: i32, h0: i32, w: i32, h: i32, x: f32, y: f32):
   if q.x == p.x && q.y == p.y {
     return v;
   }
-  return next;
+  next
 }
 
 pub function (v: View) same(o: View): bool {
-  return v.zoom == o.zoom && v.x == o.x && v.y == o.y;
+  v.zoom == o.zoom && v.x == o.x && v.y == o.y
 }
 
 // The part of the box `p` that the room `r` shows. The two boxes are boxes of
@@ -171,7 +171,7 @@ pub function (v: View) same(o: View): bool {
 pub function visible(p: Place, r: Place): Place {
   let x = p.x.max(r.x);
   let y = p.y.max(r.y);
-  return Place { x: x, y: y, width: ((p.x + p.width).min(r.x + r.width) - x).max(0), height: ((p.y + p.height).min(r.y + r.height) - y).max(0) };
+  Place { x: x, y: y, width: ((p.x + p.width).min(r.x + r.width) - x).max(0), height: ((p.y + p.height).min(r.y + r.height) - y).max(0) }
 }
 
 // The pixels of the box `part` of the window, as red, green, blue and alpha
@@ -196,5 +196,5 @@ pub function scaled(pixels: [u32], w0: i32, h0: i32, p: Place, part: Place): u8[
       at += 4;
     }
   }
-  return out;
+  out
 }

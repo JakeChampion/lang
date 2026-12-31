@@ -50,5 +50,5 @@ function __fern_logcat(prio: i32, data: usize, len: i32): i32 {
     rc = __syscall3(66, fd as i64, iov as i64, 3) as i32;
   }
   __syscall3(57, fd as i64, 0, 0);
-  return rc;
+  rc
 }

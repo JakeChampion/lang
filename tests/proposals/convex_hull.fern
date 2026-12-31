@@ -9,18 +9,18 @@ function cross(o: Pt, a: Pt, b: Pt): i64 {
   let by = (b.y - o.y) as i64;
   let ay = (a.y - o.y) as i64;
   let bx = (b.x - o.x) as i64;
-  return ax * by - ay * bx;
+  ax * by - ay * bx
 }
 
 function pt_eq(a: Pt, b: Pt): bool {
-  return a.x == b.x && a.y == b.y;
+  a.x == b.x && a.y == b.y
 }
 
 function pt_less(a: Pt, b: Pt): bool {
   if a.x != b.x {
     return a.x < b.x;
   }
-  return a.y < b.y;
+  a.y < b.y
 }
 
 function sorted_unique(ps: Pt[]): Pt[] {
@@ -52,7 +52,7 @@ function sorted_unique(ps: Pt[]): Pt[] {
     }
     out = next;
   }
-  return out;
+  out
 }
 
 function hull_monotone(input: Pt[]): Pt[] {
@@ -91,7 +91,7 @@ function hull_monotone(input: Pt[]): Pt[] {
   if ring.len() == 2 && pt_eq(ring[0], ring[1]) {
     return [ring[0]];
   }
-  return ring;
+  ring
 }
 
 function drop_last(ps: Pt[]): Pt[] {
@@ -99,7 +99,7 @@ function drop_last(ps: Pt[]): Pt[] {
   for i in 0..ps.len() - 1 {
     out = out.append(ps[i]);
   }
-  return out;
+  out
 }
 
 function hull_gift(input: Pt[]): Pt[] {
@@ -138,13 +138,13 @@ function hull_gift(input: Pt[]): Pt[] {
       return ring;
     }
   }
-  return ring;
+  ring
 }
 
 function dist2(a: Pt, b: Pt): i64 {
   let dx = (a.x - b.x) as i64;
   let dy = (a.y - b.y) as i64;
-  return dx * dx + dy * dy;
+  dx * dx + dy * dy
 }
 
 function all_collinear(ps: Pt[]): bool {
@@ -156,7 +156,7 @@ function all_collinear(ps: Pt[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function canonical(ring: Pt[]): Pt[] {
@@ -173,7 +173,7 @@ function canonical(ring: Pt[]): Pt[] {
   for i in 0..ring.len() {
     out = out.append(ring[(at + i) % ring.len()]);
   }
-  return out;
+  out
 }
 
 function rings_equal(a: Pt[], b: Pt[]): bool {
@@ -185,7 +185,7 @@ function rings_equal(a: Pt[], b: Pt[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function inside_or_on(ring: Pt[], p: Pt): bool {
@@ -211,7 +211,7 @@ function inside_or_on(ring: Pt[], p: Pt): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function is_convex_ccw(ring: Pt[]): bool {
@@ -226,7 +226,7 @@ function is_convex_ccw(ring: Pt[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function render(ring: Pt[]): string {
@@ -240,7 +240,7 @@ function render(ring: Pt[]): string {
   if ring.len() == 0 {
     return "(empty)";
   }
-  return s;
+  s
 }
 
 function pts(xs: i32[]): Pt[] {
@@ -250,13 +250,13 @@ function pts(xs: i32[]): Pt[] {
     out = out.append(Pt { x: xs[i], y: xs[i + 1] });
     i += 2;
   }
-  return out;
+  out
 }
 
 struct Case { name: string, points: Pt[] }
 
 function corpus(): Case[] {
-  return [
+  [
     Case { name: "empty", points: [] },
     Case { name: "one point", points: pts([3, 4]) },
     Case { name: "two points", points: pts([0, 0, 5, 5]) },
@@ -286,7 +286,7 @@ function corpus(): Case[] {
       points: pts([0, 0, 100000, 0, 100000, 100000, 0, 100000, 50000, 50000]),
     },
     Case { name: "a dense grid", points: grid(5) },
-  ];
+  ]
 }
 
 function grid(n: i32): Pt[] {
@@ -296,7 +296,7 @@ function grid(n: i32): Pt[] {
       out = out.append(Pt { x: x, y: y });
     }
   }
-  return out;
+  out
 }
 
 function test_the_two_algorithms_agree(): test.TestOutcome {
@@ -309,7 +309,7 @@ function test_the_two_algorithms_agree(): test.TestOutcome {
         + render(a) + " but gift wrapping gives " + render(b));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_every_input_point_is_inside_the_hull(): test.TestOutcome {
@@ -328,7 +328,7 @@ function test_every_input_point_is_inside_the_hull(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_every_vertex_is_an_input_point(): test.TestOutcome {
@@ -349,7 +349,7 @@ function test_every_vertex_is_an_input_point(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_ring_is_convex_and_has_no_collinear_vertex(): test.TestOutcome {
@@ -368,7 +368,7 @@ function test_the_ring_is_convex_and_has_no_collinear_vertex(): test.TestOutcome
     return test.fail("a square with midpoints on each edge hulls to "
       + square.len().to_string() + " vertices: " + render(square));
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_input_order_does_not_matter(): test.TestOutcome {
@@ -395,7 +395,7 @@ function test_input_order_does_not_matter(): test.TestOutcome {
       return test.fail("\"" + cs[i].name + "\": reversing the input changed the hull");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_hull_is_idempotent(): test.TestOutcome {
@@ -408,7 +408,7 @@ function test_the_hull_is_idempotent(): test.TestOutcome {
         + render(twice) + " from " + render(once));
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_degenerate_inputs(): test.TestOutcome {
@@ -437,7 +437,7 @@ function test_degenerate_inputs(): test.TestOutcome {
   if inside_or_on(line, Pt { x: 4, y: 0 }) {
     return test.fail("a point beyond the segment reads as on it");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_grid_hulls_to_its_corners(): test.TestOutcome {
@@ -467,7 +467,7 @@ function test_a_grid_hulls_to_its_corners(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -488,5 +488,5 @@ function main(): i32 {
   r = r.it("the hull is idempotent", test_the_hull_is_idempotent);
   r = r.it("degenerate inputs", test_degenerate_inputs);
   r = r.it("a grid hulls to its corners", test_a_grid_hulls_to_its_corners);
-  return r.finish();
+  r.finish()
 }

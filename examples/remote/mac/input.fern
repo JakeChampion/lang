@@ -52,13 +52,13 @@ const TEXT_UNITS: i32 = 20;
 
 // True when the system accepts events from this program.
 pub function allowed(): bool {
-  return cg_allowed() != 0u8;
+  cg_allowed() != 0u8
 }
 
 // Asks the system for the permission. The first call shows the request to
 // the user. The result is true when the program has the permission.
 pub function request(): bool {
-  return cg_request() != 0u8;
+  cg_request() != 0u8
 }
 
 // The horizontal position of the pointer in points.
@@ -66,7 +66,7 @@ pub function pointer_x(): f64 {
   let event = cg_event(0 as usize);
   let x = cg_location_x(event);
   cf_release(event);
-  return x;
+  x
 }
 
 function post(event: usize): () {
@@ -145,5 +145,5 @@ pub function give(format: frame.Format, down: i32, input: host.Input): i32 {
       text(t);
     }
   }
-  return down;
+  down
 }

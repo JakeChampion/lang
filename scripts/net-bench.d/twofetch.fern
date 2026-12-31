@@ -21,17 +21,17 @@ import "std/fetch";
 function handle(req: HttpRequest, plat: platform.Platform): Result[HttpResponse, fetch.FetchError] {
   let first = plat.http(fetch.get("http://8.8.8.8/"))?;
   let second = plat.http(fetch.get("http://8.8.8.8/"))?;
-  return Ok(http.ok(f"{first.status} {second.status}"));
+  Ok(http.ok(f"{first.status} {second.status}"))
 }
 
 function port(): i32 {
   let Some(p) = env("PORT") else {
     return 8080;
   };
-  return p.parse_radix[i32](10).unwrap_or(8080);
+  p.parse_radix[i32](10).unwrap_or(8080)
 }
 
 function main(): i32 {
   let opts = serve.Config { ...serve.config(), max_connections: 16384, max_connections_per_ip: 0, max_in_flight: 16384 };
-  return serve.exit_code(serve.supervise(port(), opts, handle));
+  serve.exit_code(serve.supervise(port(), opts, handle))
 }

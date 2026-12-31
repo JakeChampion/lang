@@ -70,7 +70,7 @@ const NOTIFY_COMPLETED: i32 = 1;
 <<calls>>=
 // Downloads the file, or gives -1 if Android refuses it.
 pub function start(ctx: usize, url: string, headers: (string, string)[], name: string, title: string): i64 {
-  return start_with_network(ctx, url, headers, name, title, false);
+  start_with_network(ctx, url, headers, name, title, false)
 }
 
 // When wifi_only is true, allow the file to download on Wi-Fi.
@@ -79,7 +79,7 @@ pub function start_with_network(ctx: usize, url: string, headers: (string, strin
     return -1i64;
   };
   defer close(s);
-  return enqueue(s, url, headers, name, title, wifi_only).unwrap_or(-1i64);
+  enqueue(s, url, headers, name, title, wifi_only).unwrap_or(-1i64)
 }
 
 function enqueue(s: Session, url: string, headers: (string, string)[], name: string, title: string, wifi_only: bool): Result[i64, jni.JavaError] {
@@ -101,7 +101,7 @@ function enqueue(s: Session, url: string, headers: (string, string)[], name: str
   r.set_title(s.e, request, jni.Object { ref: label.ref })?;
   r.set_notification_visibility(s.e, request, NOTIFY_COMPLETED)?;
   r.set_destination_in_external_files_dir(s.e, request, s.app, None, name)?;
-  return s.c.download_manager.enqueue(s.e, manager, request);
+  s.c.download_manager.enqueue(s.e, manager, request)
 }
 
 pub function progress(ctx: usize, id: i64): Progress {
@@ -120,14 +120,14 @@ pub function progress(ctx: usize, id: i64): Progress {
   if !s.c.cursor.move_to_first(s.e, cursor).unwrap_or(false) {
     return gone;
   }
-  return row(s, cursor).unwrap_or(gone);
+  row(s, cursor).unwrap_or(gone)
 }
 
 function query(s: Session, id: i64): Result[bindings.Cursor, jni.JavaError] {
   let manager = manager_of(s)?;
   let q = s.c.download_manager_query.new(s.e)?;
   s.c.download_manager_query.set_filter_by_id(s.e, q, ids_of(s.e, [id])?)?;
-  return s.c.download_manager.query(s.e, manager, q);
+  s.c.download_manager.query(s.e, manager, q)
 }
 
 function row(s: Session, cursor: bindings.Cursor): Result[Progress, jni.JavaError] {
@@ -136,7 +136,7 @@ function row(s: Session, cursor: bindings.Cursor): Result[Progress, jni.JavaErro
   let status = if at < 0 { 0 } else { c.get_int(s.e, cursor, at)? };
   let done = long_column(s, cursor, "bytes_so_far")?;
   let total = long_column(s, cursor, "total_size")?;
-  return Ok(Progress { status: status, done: done, total: if total > 0i64 { total } else { -1i64 } });
+  Ok(Progress { status: status, done: done, total: if total > 0i64 { total } else { -1i64 } })
 }
 
 function long_column(s: Session, cursor: bindings.Cursor, name: string): Result[i64, jni.JavaError] {
@@ -144,7 +144,7 @@ function long_column(s: Session, cursor: bindings.Cursor, name: string): Result[
   if at < 0 {
     return Ok(0i64);
   }
-  return s.c.cursor.get_long(s.e, cursor, at);
+  s.c.cursor.get_long(s.e, cursor, at)
 }
 
 pub function remove(ctx: usize, id: i64): () {
@@ -166,7 +166,7 @@ pub function remove_many(ctx: usize, ids: i64[]): bool {
   let Ok(array) = ids_of(s.e, ids) else {
     return false;
   };
-  return s.c.download_manager.remove(s.e, manager, array).is_ok();
+  s.c.download_manager.remove(s.e, manager, array).is_ok()
 }
 
 pub function dir(ctx: usize): string {
@@ -180,7 +180,7 @@ pub function dir(ctx: usize): string {
   if files.is_null() {
     return "";
   }
-  return s.c.file.get_absolute_path(s.e, files).unwrap_or("");
+  s.c.file.get_absolute_path(s.e, files).unwrap_or("")
 }
 ```
 
@@ -201,7 +201,7 @@ function session(ctx: usize): Option[Session] {
     jni.pop_local_frame(e, 0 as usize);
     return None;
   };
-  return Some(Session { e: e, app: bindings.Context { ref: android.activity_object(ctx) }, c: c });
+  Some(Session { e: e, app: bindings.Context { ref: android.activity_object(ctx) }, c: c })
 }
 
 function close(s: Session): () {
@@ -218,7 +218,7 @@ function manager_of(s: Session): Result[bindings.DownloadManager, jni.JavaError]
   if service.is_null() {
     return Err(jni.absent("download service"));
   }
-  return Ok(bindings.DownloadManager { ref: service.ref });
+  Ok(bindings.DownloadManager { ref: service.ref })
 }
 
 function ids_of(e: jni.Env, input: i64[]): Result[jni.Object, jni.JavaError] {
@@ -226,6 +226,6 @@ function ids_of(e: jni.Env, input: i64[]): Result[jni.Object, jni.JavaError] {
   jni.check(e)?;
   jni.set_long_array_region(e, ids.ref, 0, input);
   jni.check(e)?;
-  return Ok(jni.Object { ref: ids.ref });
+  Ok(jni.Object { ref: ids.ref })
 }
 ```

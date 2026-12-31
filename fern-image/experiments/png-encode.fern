@@ -12,5 +12,5 @@ function main(): i32 {
   if let Err(_) = write_file_bytes("build/encoded.png", bytes) {
     return 3;
   }
-  return 0;
+  0
 }

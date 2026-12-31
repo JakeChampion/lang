@@ -22,7 +22,7 @@ import "std/opus/silk/predict";
 pub struct State { rate: i32, excitation: i32[], lsf: i32[], synthesis: i32[], gain: i32, seed: i32, scratch: i32[] }
 
 pub function state(): State {
-  return State { rate: 0, excitation: pcm.zeros(320), lsf: pcm.zeros(16), synthesis: pcm.zeros(16), gain: 0, seed: 3176576, scratch: pcm.zeros(336) };
+  State { rate: 0, excitation: pcm.zeros(320), lsf: pcm.zeros(16), synthesis: pcm.zeros(16), gain: 0, seed: 3176576, scratch: pcm.zeros(336) }
 }
 
 function prepare(own previous: State, rate: i32): State {
@@ -35,7 +35,7 @@ function prepare(own previous: State, rate: i32): State {
   for i in 0..order {
     lsf = lsf.with(i, (i + 1) * step);
   }
-  return State { ...previous, rate: rate, lsf: lsf, gain: 0, seed: 3176576 };
+  State { ...previous, rate: rate, lsf: lsf, gain: 0, seed: 3176576 }
 }
 
 pub function learn(own previous: State, control: entropy.Control, excitation: [i32], rate: i32, duration: i32): State {
@@ -75,7 +75,7 @@ pub function learn(own previous: State, control: entropy.Control, excitation: [i
   for i in 0..control.lsf.len() {
     synthesis = synthesis.with(i, 0);
   }
-  return State { ...previous, lsf: lsf, synthesis: synthesis, excitation: samples, gain: gain };
+  State { ...previous, lsf: lsf, synthesis: synthesis, excitation: samples, gain: gain }
 }
 
 function noise_gain(smoothed: i32, scale: i32, previous_gain: i32): i32 {
@@ -87,7 +87,7 @@ function noise_gain(smoothed: i32, scale: i32, previous_gain: i32): i32 {
   }
   gain = math.smulww(gain, gain);
   gain = math.smulww(smoothed, smoothed) - (gain << 5);
-  return math.sqrt_approx(gain) << 8;
+  math.sqrt_approx(gain) << 8
 }
 
 pub function add(own previous: State, own output: i32[], rate: i32, frames: i32, random_scale: i32, previous_gain: i32): Result[(State, i32[]), pcm.AudioError] {
@@ -122,6 +122,6 @@ pub function add(own previous: State, own output: i32[], rate: i32, frames: i32,
   for i in 0..16 {
     synthesis = synthesis.with(i, scratch[frames + i]);
   }
-  return Ok((State { ...previous, seed: seed, scratch: scratch, synthesis: synthesis }, output));
+  Ok((State { ...previous, seed: seed, scratch: scratch, synthesis: synthesis }, output))
 }
 ```

@@ -168,7 +168,7 @@ def fern(cases, encoded):
         'import "wavpack_check";',
         "",
         "pub function all(): wavpack_predict_check.Vector[] {",
-        "  return [",
+        "  [",
     ]
     for case in cases:
         lines.append(
@@ -191,15 +191,15 @@ def fern(cases, encoded):
             + " },"
         )
     lines += [
-        "  ];",
+        "  ]",
         "}",
         "",
         "pub function file(): wavpack_check.Vector {",
-        '  return wavpack_check.Vector { name: "large-predictor-history", encoded: "'
+        '  wavpack_check.Vector { name: "large-predictor-history", encoded: "'
         + compressed(encoded)
         + '", pcm: "'
         + compressed(struct.pack("<i", -8388608))
-        + '", depth: 24, channels: 1, rate: 48000, frames: 1, floating: false, mask: 4u32 };',
+        + '", depth: 24, channels: 1, rate: 48000, frames: 1, floating: false, mask: 4u32 }',
         "}",
         "",
     ]

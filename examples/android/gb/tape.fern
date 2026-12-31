@@ -12,12 +12,12 @@ const MOST_BYTES: i32 = 33554432;
 pub struct Tape { last: u8[], steps: u8[][], first: i32, bytes: i32 }
 
 pub function new(): Tape {
-  return Tape { last: [], steps: [], first: 0, bytes: 0 };
+  Tape { last: [], steps: [], first: 0, bytes: 0 }
 }
 
 // The count of the states before the newest one.
 pub function depth(t: Tape): i32 {
-  return t.steps.len() - t.first;
+  t.steps.len() - t.first
 }
 
 // Writes at `out` the words of 8 bytes that differ between the `n` words at
@@ -52,7 +52,7 @@ function difference(a: usize, b: usize, n: i32, out: usize): i32 {
       from = k - equal;
     }
   }
-  return used;
+  used
 }
 
 // The changes between the states `a` and `b`, which have the same size.
@@ -120,7 +120,7 @@ pub function recorded(own t: Tape, state: u8[]): Tape {
     steps = steps.drop(first);
     first = 0;
   }
-  return Tape { last: state, steps: steps, first: first, bytes: bytes };
+  Tape { last: state, steps: steps, first: first, bytes: bytes }
 }
 
 // The tape without its newest state, so `last` is the one before it. A tape
@@ -131,5 +131,5 @@ pub function back(own t: Tape): Tape {
   }
   let step = t.steps[t.steps.len() - 1];
   let last = changed(t.last, step);
-  return Tape { ...t, last: last, steps: t.steps.take(t.steps.len() - 1), bytes: t.bytes - step.len() };
+  Tape { ...t, last: last, steps: t.steps.take(t.steps.len() - 1), bytes: t.bytes - step.len() }
 }

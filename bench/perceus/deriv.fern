@@ -28,7 +28,7 @@ function pown(a: i64, b: i64): i64 {
       a *= a;
     }
   }
-  return result;
+  result
 }
 
 pub function add(left: Expr, right: Expr): Expr {
@@ -58,7 +58,7 @@ pub function add(left: Expr, right: Expr): Expr {
   if let Add(f, g) = left {
     return add(f, add(g, right));
   }
-  return Add(left, right);
+  Add(left, right)
 }
 
 pub function mul(left: Expr, right: Expr): Expr {
@@ -98,7 +98,7 @@ pub function mul(left: Expr, right: Expr): Expr {
   if let Mul(f, g) = left {
     return mul(f, mul(g, right));
   }
-  return Mul(left, right);
+  Mul(left, right)
 }
 
 pub function powr(left: Expr, right: Expr): Expr {
@@ -120,7 +120,7 @@ pub function powr(left: Expr, right: Expr): Expr {
       return Val(0i64);
     }
   }
-  return Pow(left, right);
+  Pow(left, right)
 }
 
 pub function ln(e: Expr): Expr {
@@ -129,7 +129,7 @@ pub function ln(e: Expr): Expr {
       return Val(0i64);
     }
   }
-  return Ln(e);
+  Ln(e)
 }
 
 pub function d(x: string, e: Expr): Expr {
@@ -159,7 +159,7 @@ pub function d(x: string, e: Expr): Expr {
 }
 
 pub function count(e: Expr): i64 {
-  return match e { Val(_) | Var(_) => 1i64, Add(f, g) | Mul(f, g) | Pow(f, g) => count(f) + count(g), Ln(f) => count(f) };
+  match e { Val(_) | Var(_) => 1i64, Add(f, g) | Mul(f, g) | Pow(f, g) => count(f) + count(g), Ln(f) => count(f) }
 }
 
 function nest_aux(s: i32, f: (i32, Expr) => Expr, n: i32, e: Expr): Expr {
@@ -167,9 +167,9 @@ function nest_aux(s: i32, f: (i32, Expr) => Expr, n: i32, e: Expr): Expr {
     return e;
   }
   let next = f(s - n, e);
-  return nest_aux(s, f, n - 1, next);
+  nest_aux(s, f, n - 1, next)
 }
 
 pub function nest(f: (i32, Expr) => Expr, n: i32, e: Expr): Expr {
-  return nest_aux(n, f, n, e);
+  nest_aux(n, f, n, e)
 }

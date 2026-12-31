@@ -7,5 +7,5 @@ function __fern_cpu_count(): i32 {
   if rc < 0i64 {
     return 0;
   }
-  return __load_i32(buf + 16);
+  __load_i32(buf + 16)
 }

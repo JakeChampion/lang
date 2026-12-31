@@ -11,17 +11,17 @@ pub struct Inverse { lap: f64[], work: Scratch }
 
 pub function deferred(n: i32): Plan {
   let shape = transform.Plan { n: n, reversal: [], pre_cos: [], pre_sin: [], post_cos: [], post_sin: [], fft_cos: [], fft_sin: [], window_cos: [], window_sin: [] };
-  return Plan { prepared: false, shape: shape, cosine: [], sine: [], triple_cos: [], triple_sin: [], pre_cos: [], pre_sin: [], merge_cos: [], merge_sin: [], post_cos: [], post_sin: [], window_cos: [], window_sin: [] };
+  Plan { prepared: false, shape: shape, cosine: [], sine: [], triple_cos: [], triple_sin: [], pre_cos: [], pre_sin: [], merge_cos: [], merge_sin: [], post_cos: [], post_sin: [], window_cos: [], window_sin: [] }
 }
 
 pub function is_deferred(p: Plan): bool {
-  return !p.prepared && p.shape.n >= 16 && p.shape.n <= 32768 && (p.shape.n & p.shape.n - 1) == 0
+  !p.prepared && p.shape.n >= 16 && p.shape.n <= 32768 && (p.shape.n & p.shape.n - 1) == 0
     && p.shape.reversal.len() == 0 && p.shape.pre_cos.len() == 0 && p.shape.pre_sin.len() == 0
     && p.shape.post_cos.len() == 0 && p.shape.post_sin.len() == 0 && p.shape.fft_cos.len() == 0 && p.shape.fft_sin.len() == 0
     && p.shape.window_cos.len() == 0 && p.shape.window_sin.len() == 0 && p.cosine.len() == 0 && p.sine.len() == 0
     && p.triple_cos.len() == 0 && p.triple_sin.len() == 0 && p.pre_cos.len() == 0 && p.pre_sin.len() == 0
     && p.merge_cos.len() == 0 && p.merge_sin.len() == 0 && p.post_cos.len() == 0 && p.post_sin.len() == 0
-    && p.window_cos.len() == 0 && p.window_sin.len() == 0;
+    && p.window_cos.len() == 0 && p.window_sin.len() == 0
 }
 
 function pack(values: [f64]): u8[] {
@@ -35,7 +35,7 @@ function pack(values: [f64]): u8[] {
     out = __f32x4_with_bytes(out, 4 * i, __f32x4_pack(__f64x2_of(a, b), __f64x2_of(c, d)));
     i += 4;
   }
-  return out;
+  out
 }
 
 @inline
@@ -43,7 +43,7 @@ function store_splats(own bytes: u8[], at: i32, values: f64x2): u8[] {
   let converted = __f32x4_pack(values, values);
   let pair = __f32x4_zip_lo(converted, converted);
   bytes = __f32x4_with_bytes(bytes, at, __f32x4_zip_lo(pair, pair));
-  return __f32x4_with_bytes(bytes, at + 16, __f32x4_zip_hi(pair, pair));
+  __f32x4_with_bytes(bytes, at + 16, __f32x4_zip_hi(pair, pair))
 }
 
 pub function plan(n: i32): Plan {
@@ -90,11 +90,11 @@ pub function plan(n: i32): Plan {
     post_cos = __f32x4_with_bytes(post_cos, 16 * k, __f32x4_of(p.post_cos[k] as f32, p.post_cos[k + 2 * quarter] as f32, p.post_cos[k + quarter] as f32, p.post_cos[k + 3 * quarter] as f32));
     post_sin = __f32x4_with_bytes(post_sin, 16 * k, __f32x4_of(p.post_sin[k] as f32, p.post_sin[k + 2 * quarter] as f32, p.post_sin[k + quarter] as f32, p.post_sin[k + 3 * quarter] as f32));
   }
-  return Plan { prepared: true, shape: p, cosine: cosine, sine: sine, triple_cos: triple_cos, triple_sin: triple_sin, pre_cos: pack(p.pre_cos), pre_sin: pack(p.pre_sin), merge_cos: merge_cos, merge_sin: merge_sin, post_cos: post_cos, post_sin: post_sin, window_cos: pack(p.window_cos), window_sin: pack(p.window_sin) };
+  Plan { prepared: true, shape: p, cosine: cosine, sine: sine, triple_cos: triple_cos, triple_sin: triple_sin, pre_cos: pack(p.pre_cos), pre_sin: pack(p.pre_sin), merge_cos: merge_cos, merge_sin: merge_sin, post_cos: post_cos, post_sin: post_sin, window_cos: pack(p.window_cos), window_sin: pack(p.window_sin) }
 }
 
 pub function scratch(n: i32): Scratch {
-  return Scratch { re: __alloc_u8(2 * n), im: __alloc_u8(2 * n), transformed: transform.zeros(n), samples: transform.zeros(n) };
+  Scratch { re: __alloc_u8(2 * n), im: __alloc_u8(2 * n), transformed: transform.zeros(n), samples: transform.zeros(n) }
 }
 
 // Four interleaved FFTs share each SIMD butterfly and need no lane shuffle.
@@ -149,7 +149,7 @@ pub function dct4(input: [f64], p: Plan, own work: Scratch, scaled: bool = false
     execute[0](p, re_address, im_address, transformed as usize + 8 as usize);
   }
 
-  return Scratch { re: re, im: im, transformed: transformed, samples: samples };
+  Scratch { re: re, im: im, transformed: transformed, samples: samples }
 }
 
 // Each FFT span contains 2 * n bytes. The output contains n floats or doubles.
@@ -441,13 +441,13 @@ function put_post(address: usize, n: i32, j: i32, left: f32, right: f32, packed:
 
 @inline
 pub function inverse(coefs: [f64], own lap: f64[], overlap: i32, p: Plan, own work: Scratch, scaled: bool = false): Inverse {
-  return inverse_impl[0](coefs, lap, overlap, p, work, scaled);
+  inverse_impl[0](coefs, lap, overlap, p, work, scaled)
 }
 
 // This path retains double precision throughout the transform and overlap.
 @inline
 pub function inverse_precise(coefs: [f64], own lap: f64[], overlap: i32, p: Plan, own work: Scratch): Inverse {
-  return inverse_impl[1](coefs, lap, overlap, p, work, false);
+  inverse_impl[1](coefs, lap, overlap, p, work, false)
 }
 
 function inverse_impl[const PRECISE: i32](coefs: [f64], own lap: f64[], overlap: i32, p: Plan, own work: Scratch, scaled: bool): Inverse {
@@ -514,7 +514,7 @@ function inverse_impl[const PRECISE: i32](coefs: [f64], own lap: f64[], overlap:
   for i in 0..n / 2 {
     lap = lap.with(i, temp[i]);
   }
-  return Inverse { lap: lap, work: Scratch { re: re, im: im, transformed: temp, samples: out } };
+  Inverse { lap: lap, work: Scratch { re: re, im: im, transformed: temp, samples: out } }
 }
 
 pub struct Dual { mdct: f64[], mdst: f64[], lap: f64[], work: Scratch }
@@ -556,5 +556,5 @@ pub function forward_dual(samples: [f64], own lap: f64[], offset: i32, overlap: 
     ct = ct.with(i, ct[i] * scale);
     mdst = mdst.with(i, st[n - 1 - i] * scale);
   }
-  return Dual { mdct: ct, mdst: mdst, lap: lap, work: work };
+  Dual { mdct: ct, mdst: mdst, lap: lap, work: work }
 }

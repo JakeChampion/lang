@@ -7,13 +7,13 @@ import "./treeshake";
 import "std/string";
 
 pub function capabilities(): string[] {
-  return capvocab.capabilities();
+  capvocab.capabilities()
 }
 
 pub struct BuiltinCap { builtin: string, capability: string }
 
 pub function builtin_caps(): BuiltinCap[] {
-  return [
+  [
     BuiltinCap { builtin: "tcp_listen", capability: "net" },
     BuiltinCap { builtin: "tcp_accept", capability: "net" },
     BuiltinCap { builtin: "tcp_accept_with", capability: "net" },
@@ -188,11 +188,11 @@ pub function builtin_caps(): BuiltinCap[] {
     BuiltinCap { builtin: "__mmio_store16", capability: "mmio" },
     BuiltinCap { builtin: "__mmio_store32", capability: "mmio" },
     BuiltinCap { builtin: "__mmio_store64", capability: "mmio" },
-  ];
+  ]
 }
 
 pub function ungated(): string[] {
-  return [
+  [
     "__outer_mul_f64",
     "__inner_mul_add_f64",
     "__fma_f64",
@@ -219,14 +219,14 @@ pub function ungated(): string[] {
     "map_new", "cell_new", "__send_copy", "__send_adopt", "__send_root", "__send_release", "string_from_bytes_unchecked", "string_from_bytes_range_unchecked",
     "slice_unchecked", "share_unchecked",
     "int_to_string",
-  ];
+  ]
 }
 
 // The raw builtins that reach "privileged" when a function of a package
 // calls one. A call site in the standard library does not count for the
 // caller.
 pub function direct_privileged(): string[] {
-  return [
+  [
     "__alloc", "__alloc_reuse", "__alloc_u8_uninit", "__arr_set_len",
     "__bytes_data", "__c_call0", "__c_call0_f32", "__c_call0_f64",
     "__c_call1", "__c_call1_f32", "__c_call1_f64", "__c_call2",
@@ -250,7 +250,7 @@ pub function direct_privileged(): string[] {
     "__task_wait",
     "__u16x8_load_ptr", "__u16x8_store", "__u32x4_load_ptr", "__u32x4_store", "__u64x2_load_ptr", "__u64x2_store",
     "__u8x16_load_ptr", "__u8x16_store",
-  ];
+  ]
 }
 
 pub function capability_of(name: string): string {
@@ -260,12 +260,12 @@ pub function capability_of(name: string): string {
       return bs[i].capability;
     }
   }
-  return "";
+  ""
 }
 
 // internal/pkg/caps's IsBuiltin is the same test.
 pub function is_builtin(name: string): bool {
-  return capability_of(name).len() > 0 || util.has_str(direct_privileged(), name) || util.has_str(ungated(), name);
+  capability_of(name).len() > 0 || util.has_str(direct_privileged(), name) || util.has_str(ungated(), name)
 }
 
 pub function classified(name: string): bool {
@@ -275,7 +275,7 @@ pub function classified(name: string): bool {
   if capability_of(name).len() > 0 {
     return true;
   }
-  return util.has_str(ungated(), name);
+  util.has_str(ungated(), name)
 }
 
 pub struct Pkg {
@@ -293,7 +293,7 @@ pub function pkg_of(pkgs: Pkg[], module: string): string {
       return pkgs[i].dir;
     }
   }
-  return "";
+  ""
 }
 
 function pkg_index(pkgs: Pkg[], dir: string): Option[i32] {
@@ -302,7 +302,7 @@ function pkg_index(pkgs: Pkg[], dir: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 // The first entry of the package that holds `module`: the entry that
@@ -321,7 +321,7 @@ function pkg_head(pkgs: Pkg[], module: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 pub function enforceable(mod: ast.Module, pkgs: Pkg[]): bool {
@@ -341,7 +341,7 @@ pub function enforceable(mod: ast.Module, pkgs: Pkg[]): bool {
       }
     }
   }
-  return false;
+  false
 }
 
 pub struct Use { capability: string, chain: string[] }
@@ -354,7 +354,7 @@ function has_i32(xs: i32[], v: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 pub function func_index(mod: ast.Module, name: string): Option[i32] {
@@ -363,7 +363,7 @@ pub function func_index(mod: ast.Module, name: string): Option[i32] {
       return Some(i);
     }
   }
-  return None;
+  None
 }
 
 function analysis_want(): string[] {
@@ -374,7 +374,7 @@ function analysis_want(): string[] {
   for name in direct_privileged() {
     want = want.append(name);
   }
-  return want;
+  want
 }
 
 function chain_of(mod: ast.Module, order: i32[], parent: i32[], at: i32, builtin: string): string[] {
@@ -390,7 +390,7 @@ function chain_of(mod: ast.Module, order: i32[], parent: i32[], at: i32, builtin
     out = out.append(rev[i]);
     i -= 1;
   }
-  return out.append(builtin);
+  out.append(builtin)
 }
 
 function walk(mod: ast.Module, pkgs: Pkg[], roots: i32[], want: util.NameIndex): Use[] {
@@ -451,7 +451,7 @@ function walk(mod: ast.Module, pkgs: Pkg[], roots: i32[], want: util.NameIndex):
       uses = uses.append(Use { capability: vocab[vi], chain: chain_of(mod, order, parent, found_at[k], found_builtin[k]) });
     }
   }
-  return uses;
+  uses
 }
 
 function sort_rows(rows: Row[]): Row[] {
@@ -469,7 +469,7 @@ function sort_rows(rows: Row[]): Row[] {
     taken = taken.with(best, 1);
     out = out.append(rows[best]);
   }
-  return out;
+  out
 }
 
 pub function analyze(mod: ast.Module, pkgs: Pkg[]): Row[] {
@@ -504,7 +504,7 @@ pub function analyze(mod: ast.Module, pkgs: Pkg[]): Row[] {
     }
     rows = rows.append(Row { key: dir, pkg: label, uses: walk(mod, pkgs, roots, want) });
   }
-  return sort_rows(rows);
+  sort_rows(rows)
 }
 
 function join_chain(chain: string[]): string {
@@ -515,7 +515,7 @@ function join_chain(chain: string[]): string {
     }
     out += chain[i];
   }
-  return out;
+  out
 }
 
 pub function format_rows(rows: Row[]): string {
@@ -536,7 +536,7 @@ pub function format_rows(rows: Row[]): string {
       out = out + rows[i].pkg + "  " + names + "  (example: " + join_chain(rows[i].uses[0].chain) + ")\n";
     }
   }
-  return out;
+  out
 }
 
 pub struct Violation {
@@ -571,7 +571,7 @@ pub function enforce(rows: Row[], pkgs: Pkg[]): Violation[] {
       }
     }
   }
-  return out;
+  out
 }
 
 pub function source_chain(mod: ast.Module, chain: string[]): string[] {
@@ -583,7 +583,7 @@ pub function source_chain(mod: ast.Module, chain: string[]): string[] {
     }
     out = out.append(shown);
   }
-  return out;
+  out
 }
 
 pub function violation_message(v: Violation): string {
@@ -596,6 +596,6 @@ pub function violation_message(v: Violation): string {
     return head + " without a capability grant: " + join_chain(v.chain)
       + "; add \"" + v.capability + "\" to its capabilities in fern.toml or remove the call";
   }
-  return head + " but no capabilities key governs it: " + join_chain(v.chain)
-    + "; add capabilities = [...] to its dependency entry in fern.toml (ungoverned packages will become errors once default-deny lands)";
+  head + " but no capabilities key governs it: " + join_chain(v.chain)
+    + "; add capabilities = [...] to its dependency entry in fern.toml (ungoverned packages will become errors once default-deny lands)"
 }

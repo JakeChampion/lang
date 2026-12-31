@@ -72,11 +72,11 @@ pub struct Input {
 }
 
 pub function default_limits(): Limits {
-  return Limits { audio: pcm.default_limits(), input: source.default_limits(), max_metadata_bytes: 67108864i64 };
+  Limits { audio: pcm.default_limits(), input: source.default_limits(), max_metadata_bytes: 67108864i64 }
 }
 
 function audio_error(e: pcm.AudioError): source.ReadError {
-  return source.ReadAudio(e);
+  source.ReadAudio(e)
 }
 
 pub function create(limits: Limits): Result[Input, source.ReadError] {
@@ -85,14 +85,14 @@ pub function create(limits: Limits): Result[Input, source.ReadError] {
   }
   let buffer = source.create(limits.input)?;
   let trailer = match metadata.trailer(limits.max_metadata_bytes) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
-  return Ok(Input { limits: limits, buffer: buffer, codec: mp3.decoder(), stage: Scan, remaining: 0, id3: [], info: None, tail: [], raw_frames: 0i64, encoded_frames: 0i64, position: 0i64, offset: 0i64, metadata_bytes: 0i64, trailer: trailer, frame_bytes: 0, probe: None, failure: pcm.Header });
+  Ok(Input { limits: limits, buffer: buffer, codec: mp3.decoder(), stage: Scan, remaining: 0, id3: [], info: None, tail: [], raw_frames: 0i64, encoded_frames: 0i64, position: 0i64, offset: 0i64, metadata_bytes: 0i64, trailer: trailer, frame_bytes: 0, probe: None, failure: pcm.Header })
 }
 
 function consume(own state: Input, count: i32): Result[Input, source.ReadError] {
   let Some(offset) = state.offset +? count as i64 else {
     return Err(audio_error(pcm.Limit));
   };
-  return Ok(Input { ...state, buffer: state.buffer.advance(count)?, offset: offset });
+  Ok(Input { ...state, buffer: state.buffer.advance(count)?, offset: offset })
 }
 
 function ensure(own state: Input, count: i32, read: (i32) => Result[u8[], IoError]): Result[(Input, bool), source.ReadError] {
@@ -100,11 +100,11 @@ function ensure(own state: Input, count: i32, read: (i32) => Result[u8[], IoErro
   if !ready && buffer.eof {
     return Err(audio_error(pcm.Truncated));
   }
-  return Ok((Input { ...state, buffer: buffer }, ready));
+  Ok((Input { ...state, buffer: buffer }, ready))
 }
 
 function pending(own state: Input): Result[(Input, ReadEvent), source.ReadError] {
-  return Ok((state, Pending));
+  Ok((state, Pending))
 }
 
 function scan(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -115,7 +115,7 @@ function scan(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(I
   if !wire.tag(ready.buffer.view(), 0, "ID3") {
     return pending(Input { ...ready, stage: ReadHeader });
   }
-  return pending(Input { ...ready, stage: TagEnd, remaining: -1 });
+  pending(Input { ...ready, stage: TagEnd, remaining: -1 })
 }
 
 function tag_header(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -134,7 +134,7 @@ function tag_header(own state: Input, read: (i32) => Result[u8[], IoError]): Res
   }
   let next = consume(ready, 10)?;
   let seen = next.metadata_bytes + total;
-  return pending(Input { ...next, metadata_bytes: seen, id3: bytes, remaining: value.payload_bytes, stage: SkipTag });
+  pending(Input { ...next, metadata_bytes: seen, id3: bytes, remaining: value.payload_bytes, stage: SkipTag })
 }
 
 function skip_tag(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -152,7 +152,7 @@ function skip_tag(own state: Input, read: (i32) => Result[u8[], IoError]): Resul
   let count = if ready.remaining < ready.buffer.available() { ready.remaining } else { ready.buffer.available() };
   let remaining = ready.remaining - count;
   let next = consume(ready, count)?;
-  return pending(Input { ...next, remaining: remaining });
+  pending(Input { ...next, remaining: remaining })
 }
 
 function tag_end(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -167,7 +167,7 @@ function tag_end(own state: Input, read: (i32) => Result[u8[], IoError]): Result
     return Err(audio_error(e));
   }
   let next = consume(ready, 10)?;
-  return pending(Input { ...next, id3: [], stage: Scan });
+  pending(Input { ...next, id3: [], stage: Scan })
 }
 
 function finish(own state: Input): Result[(Input, ReadEvent), source.ReadError] {
@@ -184,7 +184,7 @@ function finish(own state: Input): Result[(Input, ReadEvent), source.ReadError] 
     return Err(audio_error(pcm.Header));
   }
   let summary = Summary { info: info, frames: state.position, encoded_frames: state.encoded_frames, bytes_read: state.offset };
-  return Ok((Input { ...state, tail: [], stage: Complete }, Output(End(summary))));
+  Ok((Input { ...state, tail: [], stage: Complete }, Output(End(summary))))
 }
 
 function begin_trailer(own state: Input, failure: pcm.AudioError): Result[(Input, ReadEvent), source.ReadError] {
@@ -192,7 +192,7 @@ function begin_trailer(own state: Input, failure: pcm.AudioError): Result[(Input
     return Err(audio_error(failure));
   };
   let trailer = match metadata.trailer(state.limits.max_metadata_bytes - state.metadata_bytes) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
-  return pending(Input { ...state, stage: ReadTrailer, trailer: trailer, failure: failure });
+  pending(Input { ...state, stage: ReadTrailer, trailer: trailer, failure: failure })
 }
 
 function read_header(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -207,7 +207,7 @@ function read_header(own state: Input, read: (i32) => Result[u8[], IoError]): Re
     }
     return begin_trailer(ready, pcm.Truncated);
   }
-  return frame_header(ready);
+  frame_header(ready)
 }
 
 function frame_header(own ready: Input): Result[(Input, ReadEvent), source.ReadError] {
@@ -220,11 +220,11 @@ function frame_header(own ready: Input): Result[(Input, ReadEvent), source.ReadE
     return pending(Input { ...ready, stage: Discover, probe: Some(framing.begin(h)) });
   }
   h = match framing.sized(h, ready.codec.free_bytes, ready.limits.audio.max_input_bytes) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
-  return framed(ready, h);
+  framed(ready, h)
 }
 
 function declared_complete(state: Input): bool {
-  return match state.info { Some(info) => info.declared_frames != 0u32 && state.encoded_frames == info.declared_frames as i64, None => false };
+  match state.info { Some(info) => info.declared_frames != 0u32 && state.encoded_frames == info.declared_frames as i64, None => false }
 }
 
 function check_format(h: header.Header, expected: Option[Info]): Result[(), source.ReadError] {
@@ -233,14 +233,14 @@ function check_format(h: header.Header, expected: Option[Info]): Result[(), sour
       return Err(audio_error(pcm.Unsupported));
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function framed(own ready: Input, h: header.Header): Result[(Input, ReadEvent), source.ReadError] {
   if h.bytes > ready.limits.audio.max_input_bytes {
     return Err(audio_error(pcm.Limit));
   }
-  return pending(Input { ...ready, stage: ReadFrame, frame_bytes: h.bytes, probe: None });
+  pending(Input { ...ready, stage: ReadFrame, frame_bytes: h.bytes, probe: None })
 }
 
 function discover(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -270,7 +270,7 @@ function discover(own state: Input, read: (i32) => Result[u8[], IoError]): Resul
 function discovered_frame(own state: Input, base: i32): Result[(Input, ReadEvent), source.ReadError] {
   let h = match header.parse(state.buffer.view(), 0) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
   h = match framing.sized(h, base, state.limits.audio.max_input_bytes) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
-  return framed(Input { ...state, codec: mp3.Decoder { ...state.codec, free_bytes: base } }, h);
+  framed(Input { ...state, codec: mp3.Decoder { ...state.codec, free_bytes: base } }, h)
 }
 
 function discovery_end(state: Input): Result[i32, source.ReadError] {
@@ -283,7 +283,7 @@ function discovery_end(state: Input): Result[i32, source.ReadError] {
   if tail.bytes > state.limits.max_metadata_bytes - state.metadata_bytes {
     return Err(audio_error(pcm.Limit));
   }
-  return Ok(available - tail.bytes as i32);
+  Ok(available - tail.bytes as i32)
 }
 
 function initial(own state: Input): Result[(Input, ReadEvent), source.ReadError] {
@@ -297,7 +297,7 @@ function initial(own state: Input): Result[(Input, ReadEvent), source.ReadError]
     let after = consume(next, track.data_offset)?;
     return Ok((Input { ...after, stage: ReadHeader }, Output(Begin(info))));
   }
-  return Ok((next, Output(Begin(info))));
+  Ok((next, Output(Begin(info))))
 }
 
 function read_frame(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -309,7 +309,7 @@ function read_frame(own state: Input, read: (i32) => Result[u8[], IoError]): Res
   if let None = ready.info {
     return initial(ready);
   }
-  return pending(Input { ...ready, stage: Decode });
+  pending(Input { ...ready, stage: Decode })
 }
 
 function floats(input: [f32], start: i32, end: i32): f32[] {
@@ -317,7 +317,7 @@ function floats(input: [f32], start: i32, end: i32): f32[] {
   for i in start..end {
     out = out.append(input[i]);
   }
-  return out;
+  out
 }
 
 function playable(own state: Input, own frame: mp3.Frame, info: Info): Result[(Input, ReadEvent), source.ReadError] {
@@ -345,7 +345,7 @@ function playable(own state: Input, own frame: mp3.Frame, info: Info): Result[(I
     return Err(audio_error(pcm.Limit));
   };
   let audio = Audio { info: info, position: next.position, frames: frames, samples: floats(combined, 0, count) };
-  return Ok((Input { ...next, position: position }, Output(Samples(audio))));
+  Ok((Input { ...next, position: position }, Output(Samples(audio))))
 }
 
 function decode(own state: Input): Result[(Input, ReadEvent), source.ReadError] {
@@ -362,7 +362,7 @@ function decode(own state: Input): Result[(Input, ReadEvent), source.ReadError] 
     return Err(audio_error(pcm.Header));
   }
   let next = consume(Input { ...state, codec: codec }, frame.bytes_read)?;
-  return playable(next, frame, info);
+  playable(next, frame, info)
 }
 
 function read_trailer(own state: Input, read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -377,7 +377,7 @@ function read_trailer(own state: Input, read: (i32) => Result[u8[], IoError]): R
   }
   let trailer = match ready.trailer.feed(ready.buffer.view()) { Ok(value) => value, Err(e) => { return Err(audio_error(e)); } };
   let next = consume(Input { ...ready, trailer: trailer }, count)?;
-  return pending(next);
+  pending(next)
 }
 
 pub function (own state: Input) step_with(read: (i32) => Result[u8[], IoError]): Result[(Input, ReadEvent), source.ReadError] {
@@ -413,7 +413,7 @@ pub function (own state: Input) step_with(read: (i32) => Result[u8[], IoError]):
 }
 
 pub function (own state: Input) step(reader: Reader): Result[(Input, ReadEvent), source.ReadError] {
-  return state.step_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
+  state.step_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count))
 }
 
 pub function (own state: Input) next_with(read: (i32) => Result[u8[], IoError]): Result[(Input, Option[Event]), source.ReadError] {
@@ -433,6 +433,6 @@ pub function (own state: Input) next_with(read: (i32) => Result[u8[], IoError]):
 }
 
 pub function (own state: Input) next(reader: Reader): Result[(Input, Option[Event]), source.ReadError] {
-  return state.next_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count));
+  state.next_with((count: i32): Result[u8[], IoError] => reader.read_chunk_bytes(count))
 }
 ```

@@ -77,5 +77,5 @@ function __fern_profile_name(pc: usize, im: usize, size: usize): usize {
   if q == strings + str_size || q == p {
     return 0;
   }
-  return p;
+  p
 }

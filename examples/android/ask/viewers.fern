@@ -13,12 +13,12 @@ import "./library";
 pub struct Viewer { name: string, about: string, download: string, limits: string, files: install.Manifest, weights: string, place: string, needs: i64, asked: ([picture.Turn], string) => string }
 
 function file(name: string, size: i64, sha256: string): install.File {
-  return install.File { name: name, size: size, sha256: sha256 };
+  install.File { name: name, size: size, sha256: sha256 }
 }
 
 // SmolVLM-256M-Instruct, as examples/ai/checkpoints/manifest.tsv pins it.
 pub function small(): Viewer {
-  return Viewer {
+  Viewer {
     name: "SmolVLM-256M",
     about: "It answers simple questions about photos. A download of 0.5 GB.",
     download: "0.5 GB",
@@ -38,13 +38,13 @@ pub function small(): Viewer {
     place: "",
     needs: 0i64,
     asked: picture.asked,
-  };
+  }
 }
 
 // Qwen3-VL-2B-Instruct with weights of 8 bits, as
 // examples/ai/checkpoints/manifest.tsv pins it.
 pub function large(): Viewer {
-  return Viewer {
+  Viewer {
     name: "Qwen3-VL-2B",
     about: "It knows people and places in photos, and it reads text in them. A download of 2.3 GB. It is slower.",
     download: "2.3 GB",
@@ -65,34 +65,34 @@ pub function large(): Viewer {
     place: "-large",
     needs: library.ROOMY,
     asked: scene.asked,
-  };
+  }
 }
 
 // Each model that reads pictures, the smallest first.
 pub function all(): Viewer[] {
-  return [small(), large()];
+  [small(), large()]
 }
 
 // The models that a phone with `memory` kilobytes can run. A phone whose
 // memory is not known gets each model.
 pub function offered(memory: i64): Viewer[] {
-  return all().filter((v: Viewer): bool => memory < 0i64 || memory >= v.needs);
+  all().filter((v: Viewer): bool => memory < 0i64 || memory >= v.needs)
 }
 
 // The model that the app offers first to a phone with `memory` kilobytes.
 pub function advised(memory: i64): Viewer {
   let v = large();
-  return if memory >= v.needs { v } else { small() };
+  if memory >= v.needs { v } else { small() }
 }
 
 // The model with the name `name`, or the small model.
 pub function named(name: string): Viewer {
-  return if name == large().name { large() } else { small() };
+  if name == large().name { large() } else { small() }
 }
 
 // True for the name of a model that reads pictures.
 pub function is_one(name: string): bool {
-  return all().any((v: Viewer): bool => v.name == name);
+  all().any((v: Viewer): bool => v.name == name)
 }
 
 // The address of the file `name` of the model.
@@ -103,30 +103,30 @@ pub function (v: Viewer) address(name: string): string {
   if name == "eyes.gguf" {
     return "https://huggingface.co/" + v.weights + "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf";
   }
-  return "https://huggingface.co/" + v.files.model + "/resolve/" + v.files.revision + "/" + name;
+  "https://huggingface.co/" + v.files.model + "/resolve/" + v.files.revision + "/" + name
 }
 
 // The directory of the files of the model. `dir` is the directory of the
 // small model, or "" for a phone with no private directory.
 pub function (v: Viewer) home(dir: string): string {
-  return if dir == "" { "" } else { dir + v.place };
+  if dir == "" { "" } else { dir + v.place }
 }
 
 function selection(dir: string): string {
-  return dir + ".selected";
+  dir + ".selected"
 }
 
 // Keeps `name` as the model that reads the pictures.
 pub function select(dir: string, name: string): bool {
   let part = selection(dir) + ".part";
-  return dir != "" && write_file(part, name).is_ok() && rename(part, selection(dir)).is_ok();
+  dir != "" && write_file(part, name).is_ok() && rename(part, selection(dir)).is_ok()
 }
 
 // The model of `have` that reads the pictures: the selection of the
 // person, or the strongest one. "" when `have` is empty.
 pub function current(dir: string, have: string[]): string {
   let mine = read_file(selection(dir)).unwrap_or("");
-  return if have.contains(mine) { mine } else if have.len() == 0 { "" } else { have[have.len() - 1] };
+  if have.contains(mine) { mine } else if have.len() == 0 { "" } else { have[have.len() - 1] }
 }
 
 // The checkpoint with random weights that the tests use in the place of
@@ -145,7 +145,7 @@ pub function fixture(v: Viewer): install.Manifest {
       ],
     };
   }
-  return install.Manifest {
+  install.Manifest {
     model: "examples/ai/testdata/tiny-viewer",
     revision: "",
     licence: "",
@@ -155,5 +155,5 @@ pub function fixture(v: Viewer): install.Manifest {
       file("tokenizer.json", 21446i64, "c2a674b855e1f79c1cb32137840e7a042c5f2d9e2428ea1b272a9bf82e39c38e"),
       file("model.safetensors", 163760i64, "2897ca6907a4b5038357a6e03aae8df66738439b40cebbc35e95d5679b95aa74"),
     ],
-  };
+  }
 }

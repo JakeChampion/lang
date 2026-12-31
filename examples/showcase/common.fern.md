@@ -42,7 +42,7 @@ The `?` operator returns a typed HTTP error to the router.
 ```fern
 <<Validate request values>>=
 pub function path(req: HttpRequest): string {
-  return req.path.splitn("?", 2)[0];
+  req.path.splitn("?", 2)[0]
 }
 
 pub function query(req: HttpRequest, name: string, fallback: string): string {
@@ -55,7 +55,7 @@ pub function query(req: HttpRequest, name: string, fallback: string): string {
       return values[0];
     }
   }
-  return fallback;
+  fallback
 }
 
 pub function integer(req: HttpRequest, name: string, fallback: i32, low: i32, high: i32): Result[i32, http.HttpError] {
@@ -63,7 +63,7 @@ pub function integer(req: HttpRequest, name: string, fallback: i32, low: i32, hi
   if value < low as i64 || value > high as i64 {
     return Err(http.fail(400, name + " is outside its range"));
   }
-  return Ok(value as i32);
+  Ok(value as i32)
 }
 ```
 
@@ -76,7 +76,7 @@ A short allowlist prevents path separators and control characters in room names.
 <<Create identifiers>>=
 pub function token(): string {
   let bytes = rand.bytes(24);
-  return hex.encode(crypto.sha256_new().update(bytes).finish()).take(24);
+  hex.encode(crypto.sha256_new().update(bytes).finish()).take(24)
 }
 
 pub function room_name(value: string): bool {
@@ -88,7 +88,7 @@ pub function room_name(value: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 ```
 
@@ -100,21 +100,21 @@ A successful form POST uses status 303 so a browser follows with GET.
 ```fern
 <<Render HTML>>=
 pub function escape(text: string): string {
-  return weave.html_escape(text);
+  weave.html_escape(text)
 }
 
 pub function redirect(location: string): HttpResponse {
-  return HttpResponse { ...http.redirect(location), status: 303 };
+  HttpResponse { ...http.redirect(location), status: 303 }
 }
 
 pub function page(title: string, app: string, body: string): string {
-  return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+  "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
     + "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/favicon.svg\"><title>" + escape(title) + " · Fern, in action</title><link rel=\"stylesheet\" href=\"/assets/showcase.css\"><script src=\"/assets/theme.js\"></script></head>"
     + "<body class=\"app-page " + app + "-page\"><a class=\"skip-link\" href=\"#main\">Skip to content</a>"
     + "<header class=\"app-nav\"><a class=\"brand\" href=\"/\" aria-label=\"Fern, in action home\"><span class=\"brand-mark\" aria-hidden=\"true\"></span><span class=\"brand-name\">Fern</span><span class=\"brand-suffix\">in action</span></a>"
     + "<nav><a href=\"/\">All examples</a><a href=\"/_src/showcase/" + app + ".fern\">View source ↗</a></nav></header>"
     + "<main id=\"main\">" + body + "</main><footer class=\"app-footer\"><span>Built with Fern.</span>"
-    + "<a href=\"/_src/\">Read the source ↗</a></footer></body></html>";
+    + "<a href=\"/_src/\">Read the source ↗</a></footer></body></html>"
 }
 ```
 

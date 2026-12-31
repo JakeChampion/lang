@@ -45,11 +45,11 @@ pub function where_status(env: jni.Env, thiz: usize, provider: usize, status: i3
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, on: None, fixes: 0 };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
-  return 0 as usize;
+  0 as usize
 }
 
 function near(f: location.Fix): bool {
-  return (f.latitude - LATITUDE).abs() < 0.001 && (f.longitude - LONGITUDE).abs() < 0.001;
+  (f.latitude - LATITUDE).abs() < 0.001 && (f.longitude - LONGITUDE).abs() < 0.001
 }
 
 function step(s: App, e: android.Event): App {
@@ -79,5 +79,5 @@ function step(s: App, e: android.Event): App {
   location.stop(s.ctx, on);
   log.warn("locationtest: stopped");
   android.finish(s.ctx);
-  return App { ...s, on: None, fixes: s.fixes + 1 };
+  App { ...s, on: None, fixes: s.fixes + 1 }
 }

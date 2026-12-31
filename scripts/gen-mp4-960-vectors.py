@@ -76,7 +76,7 @@ def main():
     text += '// Independent encoder and decoder: ' + version + '\n'
     text += '// FFmpeg executable SHA-256: ' + hashlib.sha256(binary.read_bytes()).hexdigest() + '\n'
     text += 'pub struct Vector { name: string, rate: i32, channels: i32, frames: i32, skip: i32, drop: i32, plain: string, trimmed: string, pcm: string }\n\n'
-    text += 'pub function vectors(): Vector[] {\n  return [\n'
+    text += 'pub function vectors(): Vector[] {\n  [\n'
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
         for name, rate, channels, mode, tns in CASES:
@@ -101,7 +101,7 @@ def main():
             text += (f'    Vector {{ name: "{name}", rate: {rate}, channels: {channels}, frames: {960 * packets}, skip: {SKIP}, drop: {DROP}, '
                      f'plain: "{pack(files["plain"])}", trimmed: "{pack(files["trimmed"])}", pcm: "{pack(pcm)}" }},\n')
             print(name, 'packets', packets)
-    text += '  ];\n}\n'
+    text += '  ]\n}\n'
     target = ROOT / 'tests/stdlib/mp4_960_vectors.fern'
     if args.check:
         if not target.exists() or target.read_text() != text:

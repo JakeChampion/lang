@@ -1,7 +1,7 @@
 // Shared GFM table row grammar for the block parser and HTML writer.
 
 function space(c: u8): bool {
-  return c == b' ' || c == b'\t';
+  c == b' ' || c == b'\t'
 }
 
 pub function trim(s: u8[], a: i32, e: i32): (i32, i32) {
@@ -11,7 +11,7 @@ pub function trim(s: u8[], a: i32, e: i32): (i32, i32) {
   while e > a && space(s[e - 1]) {
     e -= 1;
   }
-  return (a, e);
+  (a, e)
 }
 
 // Adjacent entries hold the start and end of each cell before whitespace trimming.
@@ -34,7 +34,7 @@ pub function cells(s: u8[], a: i32, e: i32): i32[] {
     spans = spans.append(a).append(last);
     a = end + 1;
   }
-  return spans;
+  spans
 }
 
 // -1 means this cell cannot be part of a delimiter row.
@@ -56,7 +56,7 @@ function alignment(s: u8[], a: i32, e: i32): i32 {
       return -1;
     }
   }
-  return flags;
+  flags
 }
 
 pub function columns(src: u8[], header: i32, header_end: i32, start: i32, end: i32): i32[] {
@@ -80,5 +80,5 @@ pub function columns(src: u8[], header: i32, header_end: i32, start: i32, end: i
     }
     result = result.append(align);
   }
-  return result;
+  result
 }

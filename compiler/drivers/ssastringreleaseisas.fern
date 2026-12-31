@@ -11,17 +11,17 @@ function require(ok: bool, group: string): () {
 }
 
 function prefix(): string {
-  return ".text\n__fn___fern_str_free:\n__fn___fern_str_free.r:\n";
+  ".text\n__fn___fern_str_free:\n__fn___fern_str_free.r:\n"
 }
 
 function suffix(): string {
-  return "\nret\n__fn___fern_str_free.u:\n";
+  "\nret\n__fn___fern_str_free.u:\n"
 }
 
 function sample(line: string): isa.Op {
   let p = isa.string_program(prefix() + line + suffix());
   require(p.error == "" && p.ops.len() == 4 && p.ops[0].kind == 1 && p.ops[2].kind == 18 && p.ops[3].kind == 1, "sample " + line);
-  return p.ops[1];
+  p.ops[1]
 }
 
 function byte_tests(): () {

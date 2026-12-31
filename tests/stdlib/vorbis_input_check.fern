@@ -7,12 +7,12 @@ function copied(bytes: [u8], first: i32, count: i32): u8[] {
   for i in first..first + count {
     result = result.append(bytes[i]);
   }
-  return result;
+  result
 }
 
 function source(bytes: [u8], position: Cell[i32], calls: Cell[i32], partial: bool): (i32) => Result[u8[], IoError] {
   let storage: u8[] = copied(bytes, 0, bytes.len());
-  return (requested: i32): Result[u8[], IoError] => {
+  (requested: i32): Result[u8[], IoError] => {
     let sizes = [1, 3, 27, 255, 4096];
     let count = if partial && requested > sizes[calls.get() % sizes.len()] { sizes[calls.get() % sizes.len()] } else { requested };
     let remaining = storage.len() - position.get();
@@ -20,12 +20,12 @@ function source(bytes: [u8], position: Cell[i32], calls: Cell[i32], partial: boo
     let result = copied(storage, position.get(), count);
     position.set(position.get() + count);
     calls.set(calls.get() + 1);
-    return Ok(result);
-  };
+    Ok(result)
+  }
 }
 
 function no_more_reads(_: i32): Result[u8[], IoError] {
-  return Err(IoError.Interrupted);
+  Err(IoError.Interrupted)
 }
 
 pub function run(bytes: [u8], formats: [u8], expected: [u8], chunk: i32, cooperative: bool): Result[(), string] {
@@ -68,5 +68,5 @@ pub function run(bytes: [u8], formats: [u8], expected: [u8], chunk: i32, coopera
   if let None = end {} else {
     return Err("completed source read again");
   }
-  return Ok(());
+  Ok(())
 }

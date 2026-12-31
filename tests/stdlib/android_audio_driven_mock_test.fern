@@ -47,7 +47,7 @@ function render_entry(): usize;
 // The left sample of the frame `n` of the sound.
 @norc
 function left(n: i64): f32 {
-  return n as f32 * 0.25f32;
+  n as f32 * 0.25f32
 }
 
 // Writes `frames` stereo frames at `data`. The right sample of a frame is
@@ -81,7 +81,7 @@ function takes(frames: i32, from: i64, want: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function new_state(last_call: i64): usize {
@@ -104,13 +104,13 @@ function word(state: usize, at: usize): i64 {
 function needs_a_function(): bool {
   let before = mock_opened();
   let d = audio.driven(48000, 2, 0 as usize, 0 as usize);
-  return d.ptr == 0 as usize && !d.start() && d.buffer_frames() == 0 && d.grow() == 0 && d.xrun_count().is_none() && mock_opened() == before;
+  d.ptr == 0 as usize && !d.start() && d.buffer_frames() == 0 && d.grow() == 0 && d.xrun_count().is_none() && mock_opened() == before
 }
 
 // The stream asks for f32 samples and the low-latency mode, and its buffer
 // holds two bursts.
 function opens_for_low_latency(d: audio.Driven): bool {
-  return d.ptr != 0 as usize && d.rate == 48000 && d.channels == 2 && d.burst == 48 && mock_format() == 2 && mock_mode() == 12 && mock_buffer_size() == 96 && d.buffer_frames() == 96;
+  d.ptr != 0 as usize && d.rate == 48000 && d.channels == 2 && d.burst == 48 && mock_format() == 2 && mock_mode() == 12 && mock_buffer_size() == 96 && d.buffer_frames() == 96
 }
 
 // The audio thread calls the function for each burst, and the function
@@ -119,7 +119,7 @@ function plays(d: audio.Driven, state: usize): bool {
   if !d.start() || !takes(48, 0i64, audio.CONTINUE) || !takes(32, 48i64, audio.CONTINUE) {
     return false;
   }
-  return takes(48, 80i64, audio.STOP) && word(state, NEXT_AT) == 128i64 && word(state, CALLS_AT) == 3i64;
+  takes(48, 80i64, audio.STOP) && word(state, NEXT_AT) == 128i64 && word(state, CALLS_AT) == 3i64
 }
 
 function grows_after_a_gap(d: audio.Driven): bool {
@@ -127,7 +127,7 @@ function grows_after_a_gap(d: audio.Driven): bool {
     return false;
   }
   mock_xrun();
-  return d.xrun_count().unwrap_or(-1) == 1 && d.grow() == 144 && mock_buffer_size() == 144 && d.buffer_frames() == 144;
+  d.xrun_count().unwrap_or(-1) == 1 && d.grow() == 144 && mock_buffer_size() == 144 && d.buffer_frames() == 144
 }
 
 function reports_its_device(d: audio.Driven): bool {
@@ -135,7 +135,7 @@ function reports_its_device(d: audio.Driven): bool {
     return false;
   }
   mock_disconnect();
-  return d.disconnected();
+  d.disconnected()
 }
 
 // A rate of 0 takes the rate of the device, and a stream has at most two
@@ -144,7 +144,7 @@ function takes_the_device_rate(state: usize): bool {
   let d = audio.driven(0, 5, render_entry(), state);
   let ok = d.rate == 48000 && d.channels == 2;
   d.close();
-  return ok && mock_closed() == 1;
+  ok && mock_closed() == 1
 }
 
 function main(): i32 {
@@ -176,5 +176,5 @@ function main(): i32 {
   unsafe {
     __free(state, STATE_BYTES);
   }
-  return 0;
+  0
 }

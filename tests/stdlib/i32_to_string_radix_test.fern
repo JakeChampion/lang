@@ -3,34 +3,34 @@ import "std/number_parse";
 import "std/string";
 
 function test_hex(): test.TestOutcome {
-  return test.assert_true(255.to_string_radix(16) == "ff");
+  test.assert_true(255.to_string_radix(16) == "ff")
 }
 
 function test_binary(): test.TestOutcome {
-  return test.assert_true(5.to_string_radix(2) == "101");
+  test.assert_true(5.to_string_radix(2) == "101")
 }
 
 function test_octal(): test.TestOutcome {
-  return test.assert_true(511.to_string_radix(8) == "777");
+  test.assert_true(511.to_string_radix(8) == "777")
 }
 
 function test_base36(): test.TestOutcome {
-  return test.assert_true(35.to_string_radix(36) == "z");
+  test.assert_true(35.to_string_radix(36) == "z")
 }
 
 function test_negative(): test.TestOutcome {
-  return test.assert_true((-26).to_string_radix(16) == "-1a");
+  test.assert_true((-26).to_string_radix(16) == "-1a")
 }
 
 function test_zero(): test.TestOutcome {
-  return test.assert_true(0.to_string_radix(10) == "0");
+  test.assert_true(0.to_string_radix(10) == "0")
 }
 
 function test_bad_base(): test.TestOutcome {
   if 5.to_string_radix(1) != "" {
     return test.fail("base 1");
   }
-  return test.assert_true(5.to_string_radix(37) == "");
+  test.assert_true(5.to_string_radix(37) == "")
 }
 
 function test_round_trip(): test.TestOutcome {
@@ -55,5 +55,5 @@ function main(): i32 {
   r = r.it("zero", test_zero);
   r = r.it("bad base", test_bad_base);
   r = r.it("round trip", test_round_trip);
-  return r.finish();
+  r.finish()
 }

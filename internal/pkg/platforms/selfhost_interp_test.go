@@ -83,7 +83,7 @@ func predicateNames(t *testing.T, path, fn string) []string {
 	if err != nil {
 		t.Fatalf("reading %s: %v", path, err)
 	}
-	m := regexp.MustCompile(`function ` + fn + `\(name: string\): bool \{\s*return ([^;]*);`).FindStringSubmatch(string(b))
+	m := regexp.MustCompile(`function ` + fn + `\(name: string\): bool \{\n  ([^;\n]*)\n\}`).FindStringSubmatch(string(b))
 	if m == nil {
 		t.Fatalf("%s has no one-line predicate %s(name: string): bool", path, fn)
 	}

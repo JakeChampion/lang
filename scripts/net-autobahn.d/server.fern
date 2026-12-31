@@ -26,17 +26,17 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     let opts = websocket.Options { ...websocket.options(), max_message: 16777216, max_backpressure: 33554432, compression: true };
     return http.respond(websocket.accept(req, opts, websocket.handlers(echo)));
   }
-  return http.ok("ok");
+  http.ok("ok")
 }
 
 function port(): i32 {
   let Some(p) = env("PORT") else {
     return 9001;
   };
-  return p.parse_radix[i32](10).unwrap_or(9001);
+  p.parse_radix[i32](10).unwrap_or(9001)
 }
 
 function main(): i32 {
   let opts = serve.Config { ...serve.config(), workers: 1 };
-  return serve.exit_code(serve.supervise(port(), opts, handle));
+  serve.exit_code(serve.supervise(port(), opts, handle))
 }

@@ -11,7 +11,7 @@ function uf_new(n: i32): UF {
     p = p.append(i);
     i += 1;
   }
-  return UF { parent: p };
+  UF { parent: p }
 }
 
 function uf_root(u: UF, x: i32): i32 {
@@ -19,7 +19,7 @@ function uf_root(u: UF, x: i32): i32 {
   while u.parent[r] != r {
     r = u.parent[r];
   }
-  return r;
+  r
 }
 
 function uf_find(u: UF, x: i32): (i32, UF) {
@@ -31,7 +31,7 @@ function uf_find(u: UF, x: i32): (i32, UF) {
     p = p.with(cur, r);
     cur = next;
   }
-  return (r, UF { parent: p });
+  (r, UF { parent: p })
 }
 
 function uf_union(u: UF, a: i32, b: i32): UF {
@@ -40,11 +40,11 @@ function uf_union(u: UF, a: i32, b: i32): UF {
   if ra == rb {
     return u2;
   }
-  return UF { parent: u2.parent.with(ra, rb) };
+  UF { parent: u2.parent.with(ra, rb) }
 }
 
 function uf_connected(u: UF, a: i32, b: i32): bool {
-  return uf_root(u, a) == uf_root(u, b);
+  uf_root(u, a) == uf_root(u, b)
 }
 
 struct Grid { n: i32, open: bool[], uf: UF }
@@ -56,15 +56,15 @@ function grid_new(n: i32): Grid {
     o = o.append(false);
     i += 1;
   }
-  return Grid { n: n, open: o, uf: uf_new(n * n + 2) };
+  Grid { n: n, open: o, uf: uf_new(n * n + 2) }
 }
 
 function idx(n: i32, r: i32, c: i32): i32 {
-  return r * n + c;
+  r * n + c
 }
 
 function is_open(g: Grid, r: i32, c: i32): bool {
-  return g.open[idx(g.n, r, c)];
+  g.open[idx(g.n, r, c)]
 }
 
 function grid_open(g: Grid, r: i32, c: i32): Grid {
@@ -95,11 +95,11 @@ function grid_open(g: Grid, r: i32, c: i32): Grid {
     u = uf_union(u, i, idx(n, r, c + 1));
   }
 
-  return Grid { n: n, open: o, uf: u };
+  Grid { n: n, open: o, uf: u }
 }
 
 function percolates(g: Grid): bool {
-  return uf_connected(g.uf, g.n * g.n, g.n * g.n + 1);
+  uf_connected(g.uf, g.n * g.n, g.n * g.n + 1)
 }
 
 function open_count(g: Grid): i32 {
@@ -111,7 +111,7 @@ function open_count(g: Grid): i32 {
     }
     i += 1;
   }
-  return c;
+  c
 }
 
 function xs_next(s: i64): i64 {
@@ -119,7 +119,7 @@ function xs_next(s: i64): i64 {
   x = x ^ x << 13;
   x = x ^ x >> 7;
   x = x ^ x << 17;
-  return x;
+  x
 }
 
 function xs_below(s: i64, m: i32): i32 {
@@ -127,7 +127,7 @@ function xs_below(s: i64, m: i32): i32 {
   if v < 0 {
     v = 0 - v;
   }
-  return (v % (m as i64)) as i32;
+  (v % (m as i64)) as i32
 }
 
 function sites_to_percolate(n: i32, seed: i64): i32 {
@@ -142,7 +142,7 @@ function sites_to_percolate(n: i32, seed: i64): i32 {
     g = grid_open(g, r, c);
     guard += 1;
   }
-  return open_count(g);
+  open_count(g)
 }
 
 function test_empty_and_full_grids(): test.TestOutcome {
@@ -167,7 +167,7 @@ function test_empty_and_full_grids(): test.TestOutcome {
   if open_count(full) != 25 {
     return test.fail("wanted 25 open, got " + open_count(full).to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_single_channel_is_enough_and_necessary(): test.TestOutcome {
@@ -192,7 +192,7 @@ function test_a_single_channel_is_enough_and_necessary(): test.TestOutcome {
   if percolates(b) {
     return test.fail("a broken column percolated");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_percolation_is_monotone(): test.TestOutcome {
@@ -217,7 +217,7 @@ function test_percolation_is_monotone(): test.TestOutcome {
   if !seen {
     return test.fail("200 random opens on a 6x6 never percolated");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_union_find_contracts(): test.TestOutcome {
@@ -246,7 +246,7 @@ function test_union_find_contracts(): test.TestOutcome {
   if uf_root(u, 1) != before {
     return test.fail("re-union of connected nodes moved the root");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_threshold_is_near_the_known_value(): test.TestOutcome {
@@ -263,7 +263,7 @@ function test_threshold_is_near_the_known_value(): test.TestOutcome {
     return test.fail("threshold estimate " + pct.to_string()
       + "% is outside the plausible band around 59%");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -297,5 +297,5 @@ function main(): i32 {
   r = r.it("percolation is monotone", test_percolation_is_monotone);
   r = r.it("union-find contracts", test_union_find_contracts);
   r = r.it("threshold is near the known value", test_threshold_is_near_the_known_value);
-  return r.finish();
+  r.finish()
 }

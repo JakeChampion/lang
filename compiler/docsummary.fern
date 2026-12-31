@@ -32,7 +32,7 @@ function words(s: string): string {
     }
     i += cp.1;
   }
-  return out;
+  out
 }
 
 function capitalize(s: string): string {
@@ -55,7 +55,7 @@ function capitalize(s: string): string {
   if first >= 128 {
     first = 65533;
   }
-  return utf8.encode((first as char).to_upper()) + slice_unchecked(s, 1, s.len());
+  utf8.encode((first as char).to_upper()) + slice_unchecked(s, 1, s.len())
 }
 
 pub function summary(intro: string): string {
@@ -73,7 +73,7 @@ pub function summary(intro: string): string {
   if sentence >= 0 {
     s = slice_unchecked(s, 0, sentence + 1).to_owned();
   }
-  return capitalize(s);
+  capitalize(s)
 }
 
 function hex_value(s: string, p: i32): i32 {
@@ -86,7 +86,7 @@ function hex_value(s: string, p: i32): i32 {
     }
     out = out * 16 + digit;
   }
-  return out;
+  out
 }
 
 function printable(cp: i32): bool {
@@ -106,7 +106,7 @@ function printable(cp: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 function hex_escape(cp: i32, digits: i32, prefix: string): string {
@@ -118,7 +118,7 @@ function hex_escape(cp: i32, digits: i32, prefix: string): string {
     out = slice_unchecked(hex, d, d + 1) + out;
     value >>= 4;
   }
-  return prefix + out;
+  prefix + out
 }
 
 function quoted_scalar(cp: i32, raw: string): string {
@@ -155,7 +155,7 @@ function quoted_scalar(cp: i32, raw: string): string {
   if cp < 65536 {
     return hex_escape(cp, 4, "\\u");
   }
-  return hex_escape(cp, 8, "\\U");
+  hex_escape(cp, 8, "\\U")
 }
 
 pub function quote(s: string): string {
@@ -173,5 +173,5 @@ pub function quote(s: string): string {
       }
     }
   }
-  return out + "\"";
+  out + "\""
 }

@@ -9,7 +9,7 @@ import "./fixtures/jpeg_headers" as headers;
 import "std/test";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function near(actual: [u8], expected: [u8], tolerance: i32): bool {
@@ -22,7 +22,7 @@ function near(actual: [u8], expected: [u8], tolerance: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function marker_at(input: [u8], marker: i32): Option[i32] {
@@ -33,7 +33,7 @@ function marker_at(input: [u8], marker: i32): Option[i32] {
     }
     at += 2 + (input[at + 2] as i32 << 8 | input[at + 3] as i32);
   }
-  return None;
+  None
 }
 
 function goldens(): test.TestOutcome {
@@ -58,7 +58,7 @@ function goldens(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function plans(): test.TestOutcome {
@@ -82,7 +82,7 @@ function plans(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function limits(): test.TestOutcome {
@@ -91,7 +91,7 @@ function limits(): test.TestOutcome {
     let polls = cell_new(0);
     let result = rgb.decode(input, chroma.Filter.Nearest, cap, (): bool => {
       polls.set(polls.get() + 1);
-      return true;
+      true
     });
     if polls.get() != 0 || match result { Err(rgb.RgbError.Limit) => false, _ => true } {
       return test.fail("invalid top-level limits precede callbacks");
@@ -102,7 +102,7 @@ function limits(): test.TestOutcome {
   };
   let large = input.with(frame + 5, 11).with(frame + 6, 184).with(frame + 7, 19).with(frame + 8, 136);
   let unlimited = rgb.RgbLimits { ...rgb.default_limits(), max_output_bytes: 2147483647, max_planned_bytes: 2147483647 };
-  return test.assert_true(match rgb.inspect(large, unlimited, never) { Err(rgb.RgbError.Limit) => true, _ => false });
+  test.assert_true(match rgb.inspect(large, unlimited, never) { Err(rgb.RgbError.Limit) => true, _ => false })
 }
 
 function profiles(): test.TestOutcome {
@@ -127,7 +127,7 @@ function profiles(): test.TestOutcome {
   for byte in input[20:] {
     conflicting = conflicting.append(byte);
   }
-  return test.assert_true(match rgb.decode(conflicting, chroma.Filter.Nearest, rgb.default_limits(), never) { Err(rgb.RgbError.Profile(jfif.JfifError.Metadata)) => true, _ => false });
+  test.assert_true(match rgb.decode(conflicting, chroma.Filter.Nearest, rgb.default_limits(), never) { Err(rgb.RgbError.Profile(jfif.JfifError.Metadata)) => true, _ => false })
 }
 
 function framing(): test.TestOutcome {
@@ -152,7 +152,7 @@ function framing(): test.TestOutcome {
   if last == 0 {
     return test.fail("late restart fixture");
   }
-  return test.assert_true(match rgb.decode(restart.with(last + 1, 0), chroma.Filter.Nearest, rgb.default_limits(), never) { Err(rgb.RgbError.Plane(_)) => true, _ => false });
+  test.assert_true(match rgb.decode(restart.with(last + 1, 0), chroma.Filter.Nearest, rgb.default_limits(), never) { Err(rgb.RgbError.Plane(_)) => true, _ => false })
 }
 
 function ownership(): test.TestOutcome {
@@ -160,14 +160,14 @@ function ownership(): test.TestOutcome {
   let shared = cell_new(input);
   let first = match rgb.decode(input, chroma.Filter.Bilinear, rgb.default_limits(), (): bool => {
     shared.set(shared.get().with(0, 0));
-    return false;
+    false
   }) { Ok(v) => v, Err(_) => { return test.fail("callback source update"); } };
   let retained = first;
   first = pixels.Image { layout: first.layout, data: first.data.with(0, (first.data[0] as i32 ^ 255) as u8) };
   let Ok(again) = rgb.decode(input, chroma.Filter.Bilinear, rgb.default_limits(), never) else {
     return test.fail("fresh color decode");
   };
-  return test.assert_true(near(retained.data, again.data, 0) && first.data[0] != retained.data[0] && shared.get()[0] == 0 && input[0] == 255);
+  test.assert_true(near(retained.data, again.data, 0) && first.data[0] != retained.data[0] && shared.get()[0] == 0 && input[0] == 255)
 }
 
 function reentry(): test.TestOutcome {
@@ -179,9 +179,9 @@ function reentry(): test.TestOutcome {
       entered.set(true);
       nested.set(match rgb.decode(input, chroma.Filter.Bilinear, rgb.default_limits(), never) { Ok(v) => near(v.data, fixtures.bilinear(4), 3), Err(_) => false });
     }
-    return false;
+    false
   });
-  return test.assert_true(nested.get() && match result { Ok(v) => near(v.data, fixtures.nearest(4), 3), Err(_) => false });
+  test.assert_true(nested.get() && match result { Ok(v) => near(v.data, fixtures.nearest(4), 3), Err(_) => false })
 }
 
 function cancellation(): test.TestOutcome {
@@ -190,7 +190,7 @@ function cancellation(): test.TestOutcome {
     let count = cell_new(0);
     let success = rgb.decode(input, filter, rgb.default_limits(), (): bool => {
       count.set(count.get() + 1);
-      return false;
+      false
     });
     if match success { Ok(_) => false, Err(_) => true } || count.get() < 50 {
       return test.fail("complete decode poll coverage");
@@ -199,14 +199,14 @@ function cancellation(): test.TestOutcome {
       let polls = cell_new(0);
       let result = rgb.decode(input, filter, rgb.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop;
+        polls.get() == stop
       });
       if polls.get() != stop || match result { Err(rgb.RgbError.Cancelled) => false, _ => true } {
         return test.fail("every complete decode cancellation poll");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function wide_cancellation(): test.TestOutcome {
@@ -214,14 +214,14 @@ function wide_cancellation(): test.TestOutcome {
   let planning = cell_new(0);
   if match rgb.inspect(input, rgb.default_limits(), (): bool => {
     planning.set(planning.get() + 1);
-    return false;
+    false
   }) { Ok(_) => false, Err(_) => true } {
     return test.fail("wide plan");
   }
   let raw = cell_new(0);
   if match planes.decode(input, planes.default_limits(), (): bool => {
     raw.set(raw.get() + 1);
-    return false;
+    false
   }) { Ok(_) => false, Err(_) => true } {
     return test.fail("wide raw planes");
   }
@@ -230,7 +230,7 @@ function wide_cancellation(): test.TestOutcome {
     let count = cell_new(0);
     let full = rgb.decode(input, filter, rgb.default_limits(), (): bool => {
       count.set(count.get() + 1);
-      return false;
+      false
     });
     if match full { Ok(_) => false, Err(_) => true } || count.get() <= base + 80 {
       return test.fail("wide post-plane row coverage");
@@ -239,14 +239,14 @@ function wide_cancellation(): test.TestOutcome {
       let calls = cell_new(0);
       let result = rgb.decode(input, filter, rgb.default_limits(), (): bool => {
         calls.set(calls.get() + 1);
-        return calls.get() == stop;
+        calls.get() == stop
       });
       if calls.get() != stop || match result { Err(rgb.RgbError.Cancelled) => false, _ => true } {
         return test.fail("wide output allocation, sample groups, row copy, and final cancellation");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -260,5 +260,5 @@ function main(): i32 {
   runner = runner.it("nested fresh decoder calls keep independent state", reentry);
   runner = runner.it("every cooperative cancellation poll for both filters", cancellation);
   runner = runner.it("wide post-plane sample groups, row copies, and final cancellation", wide_cancellation);
-  return runner.finish();
+  runner.finish()
 }

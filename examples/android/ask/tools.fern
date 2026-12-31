@@ -57,7 +57,7 @@ pub const READ: string = "read_page";
 pub struct Use { name: string, text: string, about: string }
 
 function one(name: string, description: string, argument: string, about: string): chat.Tool {
-  return chat.Tool { name: name, description: description, parameters: "{\"type\": \"object\", \"properties\": {\"" + argument + "\": {\"type\": \"string\", \"description\": \"" + about + "\"}}, \"required\": [\"" + argument + "\"]}" };
+  chat.Tool { name: name, description: description, parameters: "{\"type\": \"object\", \"properties\": {\"" + argument + "\": {\"type\": \"string\", \"description\": \"" + about + "\"}}, \"required\": [\"" + argument + "\"]}" }
 }
 
 // What the model can do with the facts about the person: nothing, only
@@ -72,7 +72,7 @@ pub enum Memory {
 function memory_list(memory: Memory): chat.Tool[] {
   let about = "One short sentence, for example: The person is vegetarian";
   let keep = [one(REMEMBER, "Save a fact about the person, so that you know it in later conversations. Always call it when the person says remember, or tells you about themselves.", "fact", about)];
-  return match memory {
+  match memory {
     Off => [],
     Empty => keep,
     Known => [
@@ -80,7 +80,7 @@ function memory_list(memory: Memory): chat.Tool[] {
       chat.Tool { name: CORRECT, description: "Replace a fact that you know about the person. Call it when the person corrects a fact, or tells you that it changed.", parameters: "{\"type\": \"object\", \"properties\": {\"old\": {\"type\": \"string\", \"description\": \"The fact that is not true now, with the same words as in the list of facts\"}, \"new\": {\"type\": \"string\", \"description\": \"The new fact as one short sentence\"}}, \"required\": [\"old\", \"new\"]}" },
       one(FORGET, "Delete a fact that you know about the person. Call it when the person asks you to forget it.", "fact", "The fact, with the same words as in the list of facts"),
     ],
-  };
+  }
 }
 
 // The functions that the model can call, with the memory `memory`. With
@@ -93,7 +93,7 @@ pub function list(memory: Memory, search: bool): chat.Tool[] {
     chat.Tool { name: CONVERT, description: "Convert an amount from one unit to another unit: length, mass, volume, speed, time or temperature.", parameters: "{\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"number\"}, \"from\": {\"type\": \"string\", \"description\": \"The unit of the amount, for example miles, F or kg\"}, \"to\": {\"type\": \"string\", \"description\": \"The unit of the result, for example km, C or pounds\"}}, \"required\": [\"amount\", \"from\", \"to\"]}" },
     chat.Tool { name: TIME, description: "Get the current local time and date.", parameters: "{\"type\": \"object\", \"properties\": {}}" },
   ].concat(memory_list(memory)).concat(actions.list()).append(agenda.tool());
-  return if search { all.append(one(archive.SEARCH, "Search the files of the person: their notes, letters, bills, manuals and other documents.", "query", "The words that the file must have")) } else { all };
+  if search { all.append(one(archive.SEARCH, "Search the files of the person: their notes, letters, bills, manuals and other documents.", "query", "The words that the file must have")) } else { all }
 }
 
 // The name of the argument of the function `name`, or "" for none.
@@ -103,7 +103,7 @@ function argument_of(name: string): Option[string] {
       return Some(argument);
     }
   }
-  return None;
+  None
 }
 
 // The argument `name` of the call `c` as text, when it is a string with
@@ -112,11 +112,11 @@ function value_of(c: chat.Call, name: string): Option[string] {
   let Ok(json.JObject(o)) = json.parse(c.arguments) else {
     return None;
   };
-  return match o.get(name) {
+  match o.get(name) {
     Some(json.JString(text)) => if text.trim() == "" { None } else { Some(text.trim().to_owned()) },
     Some(json.JNumber(n)) => Some(n),
     _ => None,
-  };
+  }
 }
 
 // The use that the call `c` asks for, when the app has the function and
@@ -151,7 +151,7 @@ pub function use_of(c: chat.Call): Option[Use] {
   if text.trim() == "" {
     return None;
   }
-  return Some(Use { name: c.name, text: text.trim().to_owned(), about: "" });
+  Some(Use { name: c.name, text: text.trim().to_owned(), about: "" })
 }
 
 // The line that tells a person about the use `u`.
@@ -192,29 +192,29 @@ pub function label(u: Use): string {
   if u.name == FORGET {
     return "Forgot: " + u.text;
   }
-  return "Read the clock";
+  "Read the clock"
 }
 
 function two(n: i32): string {
-  return if n < 10 { "0" + n.to_string() } else { n.to_string() };
+  if n < 10 { "0" + n.to_string() } else { n.to_string() }
 }
 
 // The offset `seconds` of a time zone from UTC, such as UTC+05:30.
 pub function offset(seconds: i32): string {
   let minutes = seconds.abs() / 60;
-  return "UTC" + (if seconds < 0 { "-" } else { "+" }) + two(minutes / 60) + ":" + two(minutes % 60);
+  "UTC" + (if seconds < 0 { "-" } else { "+" }) + two(minutes / 60) + ":" + two(minutes % 60)
 }
 
 // The date of the wall clock in the time zone of the device.
 pub function today(): string {
-  return agenda.day(agenda.today());
+  agenda.day(agenda.today())
 }
 
 // The time and the date at `at` in the zone `zone`, as the model reads
 // them.
 pub function time_in(zone: tz.Zone, at: time.Timestamp): string {
   let local = zone.at(at).to_datetime();
-  return "The local time is " + two(local.time.hour) + ":" + two(local.time.minute) + " on " + agenda.day(local.date) + ". The time zone is " + zone.abbrev_at(at) + " (" + offset(zone.offset_at(at)) + ").";
+  "The local time is " + two(local.time.hour) + ":" + two(local.time.minute) + " on " + agenda.day(local.date) + ". The time zone is " + zone.abbrev_at(at) + " (" + offset(zone.offset_at(at)) + ")."
 }
 
 // What a person told the app about them: a name, instructions for each
@@ -226,27 +226,27 @@ pub struct Person { name: string, notes: string, facts: string[], memory: bool, 
 
 // A person who told the app nothing.
 pub function nobody(): Person {
-  return Person { name: "", notes: "", facts: [], memory: true, suggests: true, automatic: false, assistants: assistants.examples(), daily: daily.off() };
+  Person { name: "", notes: "", facts: [], memory: true, suggests: true, automatic: false, assistants: assistants.examples(), daily: daily.off() }
 }
 
 // `who` as the assistant `id` reads them: with the instructions of the
 // assistant in place of the usual ones. With no assistant `id`, the usual
 // instructions stay.
 pub function guided(who: Person, id: string): Person {
-  return match assistants.find(who.assistants, id) {
+  match assistants.find(who.assistants, id) {
     Some(a) => Person { ...who, notes: a.notes },
     None => who,
-  };
+  }
 }
 
 // What the model can do with the facts of `who`.
 pub function memory_of(who: Person): Memory {
-  return if !who.memory { Off } else if who.facts.len() == 0 { Empty } else { Known };
+  if !who.memory { Off } else if who.facts.len() == 0 { Empty } else { Known }
 }
 
 // The text of a fact that the app keeps for `fact`.
 function trimmed(fact: string): string {
-  return fact.replace("\n", " ").trim().slice_snap(0, FACT_BYTES).trim().to_owned();
+  fact.replace("\n", " ").trim().slice_snap(0, FACT_BYTES).trim().to_owned()
 }
 
 // `who` with the fact `fact` as the newest one. A fact that `who` has
@@ -264,7 +264,7 @@ pub function learned(who: Person, fact: string): Person {
     facts = facts.append(known);
   }
   facts = facts.append(text);
-  return Person { ...who, facts: if facts.len() > MOST_FACTS { facts.drop(facts.len() - MOST_FACTS) } else { facts } };
+  Person { ...who, facts: if facts.len() > MOST_FACTS { facts.drop(facts.len() - MOST_FACTS) } else { facts } }
 }
 
 // `who` without the fact at `index`.
@@ -275,7 +275,7 @@ pub function unlearned(who: Person, index: i32): Person {
       facts = facts.append(who.facts[i]);
     }
   }
-  return Person { ...who, facts: facts };
+  Person { ...who, facts: facts }
 }
 
 // A change of the facts that a person can undo: the facts that it added,
@@ -293,14 +293,14 @@ pub function undone(who: Person, c: Change): Person {
   }
   let at = c.at.min(facts.len());
   let all = facts.slice(0, at).concat(c.removed).concat(facts.slice(at, facts.len()));
-  return Person { ...who, facts: all.drop((all.len() - MOST_FACTS).max(0)) };
+  Person { ...who, facts: all.drop((all.len() - MOST_FACTS).max(0)) }
 }
 
 // The words of a fact without the differences between two texts of one
 // fact.
 function plain(fact: string): string {
   let text = trimmed(fact).to_ascii_lower();
-  return if text.ends_with(".") { text.take(text.len() - 1).to_owned() } else { text };
+  if text.ends_with(".") { text.take(text.len() - 1).to_owned() } else { text }
 }
 
 // The index of the fact of `who` that the model names with `name`: the
@@ -323,7 +323,7 @@ function place_of(who: Person, name: string): Option[i32] {
       count += 1;
     }
   }
-  return if count == 1 { Some(found) } else { None };
+  if count == 1 { Some(found) } else { None }
 }
 
 // The result of a function of the memory: the person after it, what it
@@ -340,7 +340,7 @@ pub function place(): string {
   if language != "" {
     out += "The language of the phone is " + language + ". ";
   }
-  return out;
+  out
 }
 
 // What the model reads about the day, the device and the person: the
@@ -357,12 +357,12 @@ pub function context(date: string, place: string, who: Person): string {
   if who.memory && who.facts.len() > 0 {
     out += "You know these facts about the person from earlier conversations:\n- " + who.facts.join("\n- ") + "\n";
   }
-  return out;
+  out
 }
 
 // The context of this device now for the person `who`.
 pub function context_now(who: Person): string {
-  return context(today(), place(), who);
+  context(today(), place(), who)
 }
 
 pub const WHEN_TO_REMEMBER: string = "When the person tells you something about themselves, such as their name, home, family, work, food or likes, or asks you to remember something, always call " + REMEMBER + " first with that fact.";
@@ -374,17 +374,17 @@ pub const WHEN_TO_CORRECT: string = "When the person tells you something about t
 // docs/AI-RUNTIME.md has the measurement of this text. It has nothing
 // about the day or the person, so the model reads it one time.
 pub function system(): string {
-  return "You are a helpful assistant. You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly." + actions.WHEN + " For the plans, the appointments or the free time of the person, call " + agenda.READ + ".";
+  "You are a helpful assistant. You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly." + actions.WHEN + " For the plans, the appointments or the free time of the person, call " + agenda.READ + "."
 }
 
 // When to call the functions of the memory `memory`. The model calls them
 // more frequently when this text is near the question.
 pub function when_to_remember(memory: Memory): string {
-  return match memory {
+  match memory {
     Off => "",
     Empty => WHEN_TO_REMEMBER,
     Known => WHEN_TO_CORRECT,
-  };
+  }
 }
 
 // When to call the search of the files, for a person who chose a folder.
@@ -400,7 +400,7 @@ pub struct Outcome { text: string, sources: Source[] }
 
 // The outcome with the text `text` and no source.
 pub function only(text: string): Outcome {
-  return Outcome { text: text, sources: [] };
+  Outcome { text: text, sources: [] }
 }
 
 // The outcome of a search that found `found`, or of a search that no
@@ -417,7 +417,7 @@ pub function searched(found: Option[websearch.Found[]]): Outcome {
       sources = sources.append(Source { title: list[i].title, link: list[i].link });
     }
   }
-  return Outcome { text: websearch.told(list), sources: sources };
+  Outcome { text: websearch.told(list), sources: sources }
 }
 
 pub const NOT_READ: string = "The app could not read the page ";
@@ -428,7 +428,7 @@ pub function page_read(link: string, text: Option[string]): Outcome {
   let Some(page) = text else {
     return only(NOT_READ + link + ". Tell the person that.");
   };
-  return Outcome { text: "The page " + link + " has this text:\n" + page, sources: [Source { title: link, link: link }] };
+  Outcome { text: "The page " + link + " has this text:\n" + page, sources: [Source { title: link, link: link }] }
 }
 
 pub const REMEMBERED: string = "The app keeps this fact for later conversations. Do not save it again. Tell the person in a few words that you will remember it.";
@@ -447,7 +447,7 @@ function others(who: Person): string {
   if who.facts.len() == 0 {
     return "";
   }
-  return " The app also has these facts:\n- " + who.facts.join("\n- ") + "\nIf the new fact makes one of them untrue, call " + FORGET + " with that fact first.";
+  " The app also has these facts:\n- " + who.facts.join("\n- ") + "\nIf the new fact makes one of them untrue, call " + FORGET + " with that fact first."
 }
 
 // `who` after the use `u` of a function of the memory. None for a
@@ -474,7 +474,7 @@ pub function noted(who: Person, u: Use): Option[Noted] {
   let next = if u.name == CORRECT { learned(rest, parts[1]) } else { rest };
   let added = next.facts.slice(rest.facts.len(), next.facts.len());
   let line = if u.name == CORRECT { "Changed: " + who.facts[at] + " → " + trimmed(parts[1]) } else { "Forgot: " + who.facts[at] };
-  return Some(Noted { who: next, change: Some(Change { added: added, removed: [who.facts[at]], at: at }), line: line, told: if u.name == CORRECT { CORRECTED } else { FORGOTTEN } });
+  Some(Noted { who: next, change: Some(Change { added: added, removed: [who.facts[at]], at: at }), line: line, told: if u.name == CORRECT { CORRECTED } else { FORGOTTEN } })
 }
 
 // The outcome of the use for the summary of the day. The first line of
@@ -483,7 +483,7 @@ function day_read(text: string): Outcome {
   let (city, events) = text.split_once("\n").unwrap_or((text, ""));
   let sky = if city == "" { "" } else { weather.weather(city) };
   let found = news.of_day(clock.now().to_datetime().date, websearch.page_at);
-  return Outcome { ...searched(Some(found)), text: daily.told(sky, events, found) };
+  Outcome { ...searched(Some(found)), text: daily.told(sky, events, found) }
 }
 
 // Does the work of the use `u` for a person who told the app nothing. A search, a page and the weather wait for
@@ -520,5 +520,5 @@ pub function run(u: Use): Outcome {
   if let Some(n) = noted(nobody(), u) {
     return only(n.told);
   }
-  return only(time_in(tz.local_zone(), clock.now()));
+  only(time_in(tz.local_zone(), clock.now()))
 }

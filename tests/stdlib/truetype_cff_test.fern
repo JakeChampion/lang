@@ -12,16 +12,16 @@ function bytes(data: string): u8[] {
   if let Ok(b) = base64.decode(data) {
     return b;
   }
-  return [];
+  []
 }
 
 function font(data: u8[], index: i32): Option[truetype.Font] {
-  return truetype.parse_index(data, index);
+  truetype.parse_index(data, index)
 }
 
 // The coverage of the glyph of `cp` at 64 pixels to the em, and its box.
 function drawn(f: truetype.Font, cp: i32): truetype.Bitmap {
-  return f.render(f.glyph(cp), 64.0, 0.0);
+  f.render(f.glyph(cp), 64.0, 0.0)
 }
 
 // The sum of the coverage of `a`, and the sum of the difference of `a` and
@@ -37,7 +37,7 @@ function compared(a: truetype.Bitmap, b: truetype.Bitmap): (i32, i32) {
     sum += x;
     diff += (x - b.coverage[i] as i32).abs();
   }
-  return (sum, diff);
+  (sum, diff)
 }
 
 // The bitmap of each glyph of a CFF font is within 2% of the bitmap of the
@@ -59,19 +59,19 @@ function same_as_truetype(cff: Option[truetype.Font]): test.TestOutcome {
       return test.fail("glyph " + cp.to_string() + ": the advances differ");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_cff(): test.TestOutcome {
-  return same_as_truetype(font(bytes(cff_vectors.cff()), 0));
+  same_as_truetype(font(bytes(cff_vectors.cff()), 0))
 }
 
 function test_cid(): test.TestOutcome {
-  return same_as_truetype(font(bytes(cff_vectors.cid()), 0));
+  same_as_truetype(font(bytes(cff_vectors.cid()), 0))
 }
 
 function test_cff2(): test.TestOutcome {
-  return same_as_truetype(font(bytes(cff_vectors.cff2()), 0));
+  same_as_truetype(font(bytes(cff_vectors.cff2()), 0))
 }
 
 // At the weight 900 a blend makes the counter of "O" wider, so the glyph
@@ -87,7 +87,7 @@ function test_cff2_blends_at_an_axis(): test.TestOutcome {
   let fewer = o - o_heavy;
   // The counter becomes a trapezoid of 7500 more square units: about 31
   // pixels at 64 pixels to the em, or 7800 of coverage.
-  return test.assert_eq(f.has_axis("wght").to_string() + " " + (fewer > 6000 && fewer < 9500).to_string() + " " + l_diff.to_string(), "true true 0");
+  test.assert_eq(f.has_axis("wght").to_string() + " " + (fewer > 6000 && fewer < 9500).to_string() + " " + l_diff.to_string(), "true true 0")
 }
 
 // The counter of "O" is a hole: the middle of the glyph has no coverage,
@@ -106,7 +106,7 @@ function filled(f: truetype.Font, g: i32, b: truetype.Bitmap): truetype.Bitmap {
       coverage = coverage.append(if inside { mask.coverage[my * mask.width + mx] } else { 0u8 });
     }
   }
-  return truetype.Bitmap { width: b.width, height: b.height, left: b.left, top: b.top, coverage: coverage };
+  truetype.Bitmap { width: b.width, height: b.height, left: b.left, top: b.top, coverage: coverage }
 }
 
 // The count of the cubic curves of `p`.
@@ -117,7 +117,7 @@ function cubics(p: vector.Path): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 // The path of a CFF glyph has the cubic curves of its charstring. The fill
@@ -137,7 +137,7 @@ function test_path(): test.TestOutcome {
     }
     got += cubics(c.path(g)).to_string() + " ";
   }
-  return test.assert_eq(got, "4 6 ");
+  test.assert_eq(got, "4 6 ")
 }
 
 function test_the_counter_is_a_hole(): test.TestOutcome {
@@ -147,7 +147,7 @@ function test_the_counter_is_a_hole(): test.TestOutcome {
   let bm = drawn(c, 79);
   let middle = bm.coverage[bm.height / 2 * bm.width + bm.width / 2] as i32;
   let ring = bm.coverage[bm.height / 2 * bm.width + bm.width / 14] as i32;
-  return test.assert_eq(middle.to_string() + " " + ring.to_string(), "0 255");
+  test.assert_eq(middle.to_string() + " " + ring.to_string(), "0 255")
 }
 
 // A collection holds the TrueType font and then the CFF font. `parse`
@@ -166,7 +166,7 @@ function test_collection(): test.TestOutcome {
   }
   let flags = got.map((b: bool): string => b.to_string()).join(" ");
   let close = if let test.Pass = same_as_truetype(second) { "same" } else { "different" };
-  return test.assert_eq(flags + " " + kinds + " " + close, "true true true true true -true same");
+  test.assert_eq(flags + " " + kinds + " " + close, "true true true true true -true same")
 }
 
 // Each start of the bytes of a CFF font parses, or gives None, and each
@@ -185,7 +185,7 @@ function test_a_cut_font_does_not_crash(): test.TestOutcome {
       n += 7;
     }
   }
-  return test.assert_eq(drawn_glyphs > 0, true);
+  test.assert_eq(drawn_glyphs > 0, true)
 }
 
 // The offset of the `CFF ` table in the font `data`, or -1.
@@ -197,7 +197,7 @@ function cff_offset(data: [u8]): i32 {
       return data[at + 8] as i32 << 24 | data[at + 9] as i32 << 16 | data[at + 10] as i32 << 8 | data[at + 11] as i32;
     }
   }
-  return -1;
+  -1
 }
 
 // The first bytes of a CFF table hold the offsets of its parts. A font
@@ -219,7 +219,7 @@ function test_a_changed_offset_does_not_make_a_long_read(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(reads > 0, true);
+  test.assert_eq(reads > 0, true)
 }
 
 function main(): i32 {
@@ -233,5 +233,5 @@ function main(): i32 {
   r = r.it("parse_index takes a font of a collection", test_collection);
   r = r.it("a cut CFF font does not crash", test_a_cut_font_does_not_crash);
   r = r.it("a changed offset of a CFF table does not make a long read", test_a_changed_offset_does_not_make_a_long_read);
-  return r.finish();
+  r.finish()
 }

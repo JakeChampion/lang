@@ -25,5 +25,5 @@ function __fern_arr_write(own a: i32[], at: i32, src: usize, from: i32, n: i32, 
     out = __fern_arr_sole(out, shift);
   }
   __fern_arr_copy_bytes(__raw_arr_ptr(out) + 8 + (at as usize << shift as usize), sp + (from as usize << shift as usize), n as usize << shift as usize);
-  return out;
+  out
 }

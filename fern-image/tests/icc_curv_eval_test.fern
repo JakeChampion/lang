@@ -4,16 +4,16 @@ import "std/test";
 import "std/f64";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function close(actual: f64, expected: f64, tolerance: f64): bool {
   let delta = actual - expected;
-  return actual.is_finite() && delta >= -tolerance && delta <= tolerance;
+  actual.is_finite() && delta >= -tolerance && delta <= tolerance
 }
 
 function value(curve: tag_data.CurveData, input: f64): Result[f64, curv_eval.EvalError] {
-  return curv_eval.evaluate(curve, input, curv_eval.default_limits(), never);
+  curv_eval.evaluate(curve, input, curv_eval.default_limits(), never)
 }
 
 function identities_and_gamma(): test.TestOutcome {
@@ -36,7 +36,7 @@ function identities_and_gamma(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function sampled_values(): test.TestOutcome {
@@ -48,7 +48,7 @@ function sampled_values(): test.TestOutcome {
       return test.fail("declared nonmonotone forward samples");
     }
   }
-  return test.assert_true(match value(tag_data.Samples([0, 65535, 0]), 0.25) { Ok(v) => close(v, 0.5, 0.000000000001), Err(_) => false });
+  test.assert_true(match value(tag_data.Samples([0, 65535, 0]), 0.25) { Ok(v) => close(v, 0.5, 0.000000000001), Err(_) => false })
 }
 
 function full_scale_ramps(): test.TestOutcome {
@@ -60,7 +60,7 @@ function full_scale_ramps(): test.TestOutcome {
       return test.fail("descending full-scale ramp preserves the complement");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function position_low_part(): test.TestOutcome {
@@ -76,7 +76,7 @@ function position_low_part(): test.TestOutcome {
     return test.fail("the independent rounding control must expose the lost low product");
   }
   let result = curv_eval.evaluate(tag_data.Samples(samples), input, curv_eval.EvalLimits { max_samples: 65536 }, never);
-  return test.assert_true(match result { Ok(v) => close(v, expected, 0.000000000000001), Err(_) => false });
+  test.assert_true(match result { Ok(v) => close(v, expected, 0.000000000000001), Err(_) => false })
 }
 
 function rejection(): test.TestOutcome {
@@ -84,7 +84,7 @@ function rejection(): test.TestOutcome {
     let polls = cell_new(0);
     let result = curv_eval.evaluate(tag_data.Identity, input, curv_eval.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     });
     if polls.get() != 0 || match result { Err(curv_eval.EvalError.Input) => false, _ => true } {
       return test.fail("finite unit-interval admission precedes callbacks");
@@ -108,8 +108,8 @@ function rejection(): test.TestOutcome {
   if match curv_eval.evaluate(tag_data.Samples([0, 65535]), 0.5, curv_eval.EvalLimits { max_samples: 1 }, never) { Err(curv_eval.EvalError.Limit) => false, _ => true } {
     return test.fail("sample caller allowance");
   }
-  return test.assert_true(match value(tag_data.Parametric(tag_data.ParametricData { function_type: 0, coefficients: [65536] }), 0.5) { Err(curv_eval.EvalError.Unsupported) => true, _ => false }
-    && match curv_eval.evaluate(tag_data.Identity, 0.5, curv_eval.EvalLimits { max_samples: 0 }, never) { Err(curv_eval.EvalError.Limit) => true, _ => false });
+  test.assert_true(match value(tag_data.Parametric(tag_data.ParametricData { function_type: 0, coefficients: [65536] }), 0.5) { Err(curv_eval.EvalError.Unsupported) => true, _ => false }
+    && match curv_eval.evaluate(tag_data.Identity, 0.5, curv_eval.EvalLimits { max_samples: 0 }, never) { Err(curv_eval.EvalError.Limit) => true, _ => false })
 }
 
 function ownership_and_wire(): test.TestOutcome {
@@ -117,7 +117,7 @@ function ownership_and_wire(): test.TestOutcome {
   let shared = cell_new(samples);
   let result = curv_eval.evaluate(tag_data.Samples(samples), 0.25, curv_eval.default_limits(), (): bool => {
     shared.set(shared.get().with(1, 0));
-    return false;
+    false
   });
   if match result { Ok(v) => v != 0.5, Err(_) => true } || samples[1] != 65535 || shared.get()[1] != 0 {
     return test.fail("input COW during validation callbacks");
@@ -125,8 +125,8 @@ function ownership_and_wire(): test.TestOutcome {
   let Ok(decoded) = tag_data.read_curve([b'c', b'u', b'r', b'v', 0, 0, 0, 0, 0, 0, 0, 1, 2, 0], tag_data.default_curve_limits(), never) else {
     return test.fail("typed gamma wire input");
   };
-  return test.assert_true(match value(decoded, 0.5) { Ok(v) => close(v, 0.25, 0.000000000001), Err(_) => false }
-    && match value(tag_data.Samples(samples), 0.25) { Ok(v) => v == 0.5, Err(_) => false });
+  test.assert_true(match value(decoded, 0.5) { Ok(v) => close(v, 0.25, 0.000000000001), Err(_) => false }
+    && match value(tag_data.Samples(samples), 0.25) { Ok(v) => v == 0.5, Err(_) => false })
 }
 
 function cancellation(): test.TestOutcome {
@@ -138,7 +138,7 @@ function cancellation(): test.TestOutcome {
     let total = cell_new(0);
     let success = curv_eval.evaluate(curve, 0.375, curv_eval.default_limits(), (): bool => {
       total.set(total.get() + 1);
-      return false;
+      false
     });
     if match success { Ok(_) => false, Err(_) => true } || total.get() < 2 {
       return test.fail("successful poll coverage");
@@ -147,14 +147,14 @@ function cancellation(): test.TestOutcome {
       let polls = cell_new(0);
       let result = curv_eval.evaluate(curve, 0.375, curv_eval.default_limits(), (): bool => {
         polls.set(polls.get() + 1);
-        return polls.get() == stop;
+        polls.get() == stop
       });
       if polls.get() != stop || match result { Err(curv_eval.EvalError.Cancelled) => false, _ => true } {
         return test.fail("every cooperative validation and result poll");
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -166,5 +166,5 @@ function main(): i32 {
   runner = runner.it("public variant, input, value, shape, and limit admission", rejection);
   runner = runner.it("callback COW, typed wire input, and fresh calls", ownership_and_wire);
   runner = runner.it("every cooperative cancellation poll", cancellation);
-  return runner.finish();
+  runner.finish()
 }

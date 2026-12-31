@@ -14,11 +14,11 @@ function noise(count: i32, seed: i64): i32[] {
     state = (state * 1103515245i64 + 12345i64) % 2147483648i64;
     out = out.append((state % 4001i64) as i32 - 2000);
   }
-  return out;
+  out
 }
 
 function single(start: i32, frames: i32): presentation.Plan {
-  return presentation.Plan { frames: frames, spans: [presentation.Span { start: start as i64, end: (start + frames) as i64, output: 0 }] };
+  presentation.Plan { frames: frames, spans: [presentation.Span { start: start as i64, end: (start + frames) as i64, output: 0 }] }
 }
 
 // Stereo PCM with `lead` frames before the reference, `error` added to
@@ -31,7 +31,7 @@ function decoded(reference: [i32], lead: i32, error: i32, tail: i32): i32[] {
   for value in noise(2 * tail, 11i64) {
     out = out.append(value);
   }
-  return out;
+  out
 }
 
 function aligned(): test.TestOutcome {
@@ -39,7 +39,7 @@ function aligned(): test.TestOutcome {
   let Ok(value) = pcm_fit.fit(decoded(reference, PRIMING, 1, 512), reference, single(PRIMING, FRAMES), 2) else {
     return test.fail("aligned fit");
   };
-  return test.assert_true(value.lag == 0 && value.peak == 1 && value.rms_milli == 1000i64);
+  test.assert_true(value.lag == 0 && value.peak == 1 && value.rms_milli == 1000i64)
 }
 
 function shifted(): test.TestOutcome {
@@ -55,7 +55,7 @@ function shifted(): test.TestOutcome {
   let Ok(far) = pcm_fit.fit(decoded(reference, PRIMING + pcm_fit.MAX_LAG + 1, 0, 0), reference, single(PRIMING, FRAMES), 2) else {
     return test.fail("lag beyond the search range");
   };
-  return test.assert_true(far.peak > 2);
+  test.assert_true(far.peak > 2)
 }
 
 function spans(): test.TestOutcome {
@@ -71,7 +71,7 @@ function spans(): test.TestOutcome {
   let Ok(value) = pcm_fit.fit(source, reference, plan, 2) else {
     return test.fail("two-span fit");
   };
-  return test.assert_true(value.lag == 0 && value.peak == 0);
+  test.assert_true(value.lag == 0 && value.peak == 0)
 }
 
 function truncated(): test.TestOutcome {
@@ -80,7 +80,7 @@ function truncated(): test.TestOutcome {
   let Err(error) = pcm_fit.fit(short.take(2 * (FRAMES - 1)), reference, single(PRIMING + pcm_fit.MAX_LAG + 1, FRAMES), 2) else {
     return test.fail("decode shorter than the presentation accepted");
   };
-  return test.assert_true(error == frame.Truncated);
+  test.assert_true(error == frame.Truncated)
 }
 
 function main(): i32 {
@@ -89,5 +89,5 @@ function main(): i32 {
   runner = runner.it("positive, negative, and edge lags", shifted);
   runner = runner.it("each presentation span maps to its own media range", spans);
   runner = runner.it("too few decoded frames for every lag", truncated);
-  return runner.finish();
+  runner.finish()
 }

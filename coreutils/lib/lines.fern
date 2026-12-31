@@ -13,20 +13,20 @@ pub function after_delimiters(s: u8[], term: i32, n: u64, total: u64): i32 {
   for i in 0..(total - n + 1u64) as i32 {
     pos = __rmemchr_bytes(s, term, pos - 1);
   }
-  return pos + 1;
+  pos + 1
 }
 
 pub struct Hold { blocks: u8[][], first: i32, offset: i32, n: u64, last: u8 }
 
 pub function hold_empty(): Hold {
-  return Hold { blocks: [], first: 0, offset: 0, n: 0 as u64, last: 0 as u8 };
+  Hold { blocks: [], first: 0, offset: 0, n: 0 as u64, last: 0 as u8 }
 }
 
 pub function hold_from(bytes: u8[], lo: i32): Hold {
   if lo >= bytes.len() {
     return hold_empty();
   }
-  return Hold { blocks: [bytes], first: 0, offset: lo, n: (bytes.len() - lo) as u64, last: bytes[bytes.len() - 1] };
+  Hold { blocks: [bytes], first: 0, offset: lo, n: (bytes.len() - lo) as u64, last: bytes[bytes.len() - 1] }
 }
 
 pub function hold_push(own h: Hold, bytes: u8[]): Hold {
@@ -41,7 +41,7 @@ pub function hold_push(own h: Hold, bytes: u8[]): Hold {
   let n = h.n + bytes.len() as u64;
   let blocks = h.blocks;
   blocks = blocks.append(bytes);
-  return Hold { blocks: blocks, first: first, offset: offset, n: n, last: bytes[bytes.len() - 1] };
+  Hold { blocks: blocks, first: first, offset: offset, n: n, last: bytes[bytes.len() - 1] }
 }
 
 pub function hold_drop(own h: Hold, n: u64): Hold {
@@ -78,7 +78,7 @@ pub function hold_drop(own h: Hold, n: u64): Hold {
     blocks = kept;
     first = 0;
   }
-  return Hold { blocks: blocks, first: first, offset: offset, n: remaining, last: last };
+  Hold { blocks: blocks, first: first, offset: offset, n: remaining, last: last }
 }
 
 pub function hold_cut(h: Hold, n: u64, term: i32): u64 {
@@ -104,7 +104,7 @@ pub function hold_cut(h: Hold, n: u64, term: i32): u64 {
     start = 0;
     i += 1;
   }
-  return h.n;
+  h.n
 }
 
 pub function hold_write(h: Hold, o: gnu.Stream, n: u64): gnu.Stream {
@@ -123,5 +123,5 @@ pub function hold_write(h: Hold, o: gnu.Stream, n: u64): gnu.Stream {
     start = 0;
     i += 1;
   }
-  return out;
+  out
 }

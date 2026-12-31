@@ -106,7 +106,7 @@ pub function (e: FormError) message(): string {
 }
 
 pub function (e: FormError) to_string(): string {
-  return e.message();
+  e.message()
 }
 ```
 
@@ -170,7 +170,7 @@ function __is_form(ct: string): bool {
   if let Some(semi) = ct.index_of(";") {
     kind = ct.slice_snap(0, semi);
   }
-  return kind.trim().to_lower() == "application/x-www-form-urlencoded";
+  kind.trim().to_lower() == "application/x-www-form-urlencoded"
 }
 ```
 

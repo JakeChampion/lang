@@ -56,7 +56,7 @@ function least(a: i32, b: i32): i32 {
   if a < b {
     return a;
   }
-  return b;
+  b
 }
 
 // What the person changed on a group of buttons: how far it moved, in
@@ -78,7 +78,7 @@ pub function plain(): Tweak[] {
   for k in 0..GROUPS {
     out = out.append(Tweak { dx: 0, dy: 0, size: 100 });
   }
-  return out;
+  out
 }
 
 // The display and the buttons of a machine.
@@ -92,19 +92,19 @@ pub function face(machine: Option[console.Console]): Face {
   if let Some(m) = machine {
     return Face { lcd_w: console.width(m), lcd_h: console.height(m), shoulders: console.shoulders(m), four: console.four_buttons(m) };
   }
-  return CLASSIC;
+  CLASSIC
 }
 
 // The layout of a window of `w` by `h` for the first machine.
 pub function layout(w: i32, h: i32, top: i32): Layout {
-  return layout_for(w, h, top, CLASSIC);
+  layout_for(w, h, top, CLASSIC)
 }
 
 // The layout of a window of `w` by `h` with the groups where the app has
 // them. A window that is wider than high has the display in its middle, and
 // the buttons on the two sides.
 pub function layout_for(w: i32, h: i32, top: i32, face: Face): Layout {
-  return if w > h { wide(w, h, top, face) } else { tall(w, h, top, face) };
+  if w > h { wide(w, h, top, face) } else { tall(w, h, top, face) }
 }
 
 // The layout of a high window: the display is as large as a whole count of
@@ -134,7 +134,7 @@ function tall(w: i32, h: i32, top: i32, face: Face): Layout {
   let my = bar_y + (bar_h - mh) / 2;
   let step = (w - 2 * mx - mw) / 4;
   let first = look.Rect { x: mx, y: my, w: mw, h: mh };
-  return Layout {
+  Layout {
     menu: first,
     rewind: look.Rect { ...first, x: mx + step },
     fast: look.Rect { ...first, x: mx + 2 * step },
@@ -160,7 +160,7 @@ function tall(w: i32, h: i32, top: i32, face: Face): Layout {
     shoulders: face.shoulders,
     left: look.Rect { x: side, y: ly, w: pw, h: ph },
     right: look.Rect { x: w - side - pw, y: ly, w: pw, h: ph },
-  };
+  }
 }
 
 // The layout of a wide window. The two sides have room for two buttons of
@@ -188,7 +188,7 @@ function wide(w: i32, h: i32, top: i32, face: Face): Layout {
   let arm = pad_r * 82 / 100;
   let near = btn_r * 11 / 10;
   let py = h - edge - ph;
-  return Layout {
+  Layout {
     menu: first,
     rewind: look.Rect { ...first, x: edge + mw + edge },
     fast: look.Rect { ...first, y: below },
@@ -214,12 +214,12 @@ function wide(w: i32, h: i32, top: i32, face: Face): Layout {
     shoulders: face.shoulders,
     left: look.Rect { x: edge, y: ly, w: pw, h: ph },
     right: look.Rect { x: w - edge - pw, y: ly, w: pw, h: ph },
-  };
+  }
 }
 
 // The middle of the round buttons.
 function round_middle(l: Layout): (i32, i32) {
-  return if l.four { (l.b_x, l.a_y) } else { ((l.a_x + l.b_x) / 2, (l.a_y + l.b_y) / 2) };
+  if l.four { (l.b_x, l.a_y) } else { ((l.a_x + l.b_x) / 2, (l.a_y + l.b_y) / 2) }
 }
 
 // The rectangle of the group `group`. L and R are empty on a machine that
@@ -235,7 +235,7 @@ pub function group_rect(l: Layout, group: i32): look.Rect {
     return look.Rect { x: x - rx, y: y - ry, w: 2 * rx, h: 2 * ry };
   }
   let r = [l.select, l.start, l.left, l.right][group - 2];
-  return if group >= 4 && !l.shoulders { look.Rect { x: 0, y: 0, w: 0, h: 0 } } else { r };
+  if group >= 4 && !l.shoulders { look.Rect { x: 0, y: 0, w: 0, h: 0 } } else { r }
 }
 
 // The group at (`x`, `y`), or -1. The last group is on top.
@@ -247,13 +247,13 @@ pub function group_at(l: Layout, x: f32, y: f32): i32 {
       out = k;
     }
   }
-  return out;
+  out
 }
 
 // `v` in the part of the window from one twentieth to nineteen twentieths
 // of `size`.
 function inside(v: i32, size: i32): i32 {
-  return arcade.at_least(least(v, size * 19 / 20), size / 20);
+  arcade.at_least(least(v, size * 19 / 20), size / 20)
 }
 
 // `r` with its middle moved by the tweak `t`, and with its size.
@@ -262,7 +262,7 @@ function shifted(r: look.Rect, t: Tweak, w: i32, h: i32): look.Rect {
   let rh = r.h * t.size / 100;
   let x = inside(r.x + r.w / 2 + t.dx * w / 1000, w);
   let y = inside(r.y + r.h / 2 + t.dy * h / 1000, h);
-  return look.Rect { x: x - rw / 2, y: y - rh / 2, w: rw, h: rh };
+  look.Rect { x: x - rw / 2, y: y - rh / 2, w: rw, h: rh }
 }
 
 // The tweak `now` of the group `group` of the layout `l`, or `then` in a
@@ -272,7 +272,7 @@ pub function held_in(l: Layout, group: i32, now: Tweak, then: Tweak, w: i32, h: 
   let r = group_rect(l, group);
   let x = r.x + r.w / 2 + (now.dx - then.dx) * w / 1000;
   let y = r.y + r.h / 2 + (now.dy - then.dy) * h / 1000;
-  return Tweak { ...now, dx: if inside(x, w) == x { now.dx } else { then.dx }, dy: if inside(y, h) == y { now.dy } else { then.dy } };
+  Tweak { ...now, dx: if inside(x, w) == x { now.dx } else { then.dx }, dy: if inside(y, h) == y { now.dy } else { then.dy } }
 }
 
 // The layout `l` of a window of `w` by `h` with the tweaks of the person.
@@ -283,7 +283,7 @@ pub function tweaked(l: Layout, tweaks: Tweak[], w: i32, h: i32): Layout {
   let x = inside(cx + t.dx * w / 1000, w);
   let y = inside(cy + t.dy * h / 1000, h);
   let n = t.size;
-  return Layout {
+  Layout {
     ...l,
     pad_x: pad.x + pad.w / 2,
     pad_y: pad.y + pad.h / 2,
@@ -301,7 +301,7 @@ pub function tweaked(l: Layout, tweaks: Tweak[], w: i32, h: i32): Layout {
     start: shifted(l.start, tweaks[3], w, h),
     left: shifted(l.left, tweaks[4], w, h),
     right: shifted(l.right, tweaks[5], w, h),
-  };
+  }
 }
 
 // The text of the tweaks for a file: a line for each group.
@@ -310,7 +310,7 @@ pub function text(tweaks: Tweak[]): string {
   for t in tweaks {
     out += t.dx.to_string() + " " + t.dy.to_string() + " " + t.size.to_string() + "\n";
   }
-  return out;
+  out
 }
 
 const SMALLEST: i32 = 50;
@@ -319,7 +319,7 @@ const LARGEST: i32 = 200;
 
 // The size `size` in the limits of a group.
 pub function sized(size: i32): i32 {
-  return arcade.at_least(least(size, LARGEST), SMALLEST);
+  arcade.at_least(least(size, LARGEST), SMALLEST)
 }
 
 // The number `k` of the line `parts`, from -1000 to 1000.
@@ -327,7 +327,7 @@ function part(parts: string[], k: i32, other: i32): i32 {
   if k >= parts.len() {
     return other;
   }
-  return arcade.at_least(least(parts[k].parse[i32]().unwrap_or(other), 1000), -1000);
+  arcade.at_least(least(parts[k].parse[i32]().unwrap_or(other), 1000), -1000)
 }
 
 // The tweaks of the text of a file. A line that is not whole gives a group
@@ -341,14 +341,14 @@ pub function parse(text: string): Tweak[] {
       out = out.with(k, Tweak { dx: part(parts, 0, 0), dy: part(parts, 1, 0), size: sized(part(parts, 2, 100)) });
     }
   }
-  return out;
+  out
 }
 
 // The square of the distance from (`x`, `y`) to (`cx`, `cy`).
 function far2(x: f32, y: f32, cx: i32, cy: i32): f32 {
   let dx = x - cx as f32;
   let dy = y - cy as f32;
-  return dx * dx + dy * dy;
+  dx * dx + dy * dy
 }
 
 // The directions of the pad that a finger at (`x`, `y`) holds. A finger
@@ -371,12 +371,12 @@ function pad_keys(l: Layout, x: f32, y: f32): i32 {
   if dy * dy >= part {
     keys |= if dy > 0.0f32 { console.DOWN } else { console.UP };
   }
-  return keys;
+  keys
 }
 
 // `r` with `by` pixels more on each side.
 pub function grown(r: look.Rect, by: i32): look.Rect {
-  return look.Rect { x: r.x - by, y: r.y - by, w: r.w + 2 * by, h: r.h + 2 * by };
+  look.Rect { x: r.x - by, y: r.y - by, w: r.w + 2 * by, h: r.h + 2 * by }
 }
 
 // The round buttons that a finger at (`x`, `y`) holds.
@@ -395,7 +395,7 @@ function round_keys(l: Layout, x: f32, y: f32): i32 {
   if l.four && far2(x, y, l.y_x, l.y_y) <= reach {
     keys |= console.Y;
   }
-  return keys;
+  keys
 }
 
 // The buttons that a finger at (`x`, `y`) holds.
@@ -413,7 +413,7 @@ function finger_keys(l: Layout, x: f32, y: f32): i32 {
   if l.shoulders && look.contains(grown(l.right, l.right.h / 3), x, y) {
     keys |= console.R;
   }
-  return keys;
+  keys
 }
 
 // The button of the bar that a tap at (`x`, `y`) uses, or 0.
@@ -424,7 +424,7 @@ pub function bar_button(l: Layout, x: f32, y: f32): i32 {
       return k + 1;
     }
   }
-  return 0;
+  0
 }
 
 // A finger holds the button that turns the game back.
@@ -434,7 +434,7 @@ pub function rewinds(l: Layout, points: [f32]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The buttons that the fingers hold. `points` has the x and then the y of
@@ -444,5 +444,5 @@ pub function keys_for(l: Layout, points: [f32]): i32 {
   for k in 0..points.len() / 2 {
     keys |= finger_keys(l, points[k * 2], points[k * 2 + 1]);
   }
-  return keys;
+  keys
 }

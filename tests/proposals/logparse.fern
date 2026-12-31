@@ -39,7 +39,7 @@ function token_at(s: string, at: i32): Option[(string, i32)] {
   while j < s.len() && s[j] as i32 != 32 {
     j += 1;
   }
-  return Some(("" + slice_unchecked(s, i, j), j));
+  Some(("" + slice_unchecked(s, i, j), j))
 }
 
 function all_digits(s: string): bool {
@@ -52,7 +52,7 @@ function all_digits(s: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function to_int(s: string): i32 {
@@ -60,7 +60,7 @@ function to_int(s: string): i32 {
   for i in 0..s.len() {
     v = v * 10 + (s[i] as i32 - 48);
   }
-  return v;
+  v
 }
 
 function parse_line(line: string): Option[Entry] {
@@ -93,11 +93,11 @@ function parse_line(line: string): Option[Entry] {
     }
     size = to_int(fields[6]);
   }
-  return Some(Entry {
+  Some(Entry {
     host: fields[0], ident: fields[1], user: fields[2],
     stamp: fields[3], request: fields[4],
     status: to_int(fields[5]), bytes: size,
-  });
+  })
 }
 
 function format_line(e: Entry): string {
@@ -105,8 +105,8 @@ function format_line(e: Entry): string {
   if e.bytes >= 0 {
     size = e.bytes.to_string();
   }
-  return e.host + " " + e.ident + " " + e.user + " [" + e.stamp + "] \""
-    + e.request + "\" " + e.status.to_string() + " " + size;
+  e.host + " " + e.ident + " " + e.user + " [" + e.stamp + "] \""
+    + e.request + "\" " + e.status.to_string() + " " + size
 }
 
 struct Report {
@@ -163,7 +163,7 @@ function tally(lines: string[]): Report {
       }
     }
   }
-  return r;
+  r
 }
 
 function error_rate_bp(r: Report): i32 {
@@ -171,7 +171,7 @@ function error_rate_bp(r: Report): i32 {
     return 0;
   }
   let errs = r.client_err + r.server_err + r.malformed;
-  return errs * 10000 / r.total;
+  errs * 10000 / r.total
 }
 
 function pct(bp: i32): string {
@@ -181,11 +181,11 @@ function pct(bp: i32): string {
   if frac < 10 {
     pad = "0";
   }
-  return whole.to_string() + "." + pad + frac.to_string() + "%";
+  whole.to_string() + "." + pad + frac.to_string() + "%"
 }
 
 function good_lines(): string[] {
-  return [
+  [
     "127.0.0.1 - frank [10/Oct/2000:13:55:36 -0700] \"GET /apache_pb.gif HTTP/1.0\" 200 2326",
     "10.0.0.4 - - [11/Oct/2000:00:00:01 +0000] \"POST /api/v1/items HTTP/1.1\" 201 512",
     "192.168.1.9 - alice [11/Oct/2000:00:00:02 +0000] \"GET / HTTP/1.1\" 304 -",
@@ -193,11 +193,11 @@ function good_lines(): string[] {
     "203.0.113.7 - - [11/Oct/2000:00:00:04 +0000] \"GET /boom HTTP/1.1\" 500 0",
     "::1 - root [11/Oct/2000:00:00:05 +0000] \"DELETE /a/b/c?x=1&y=2 HTTP/2.0\" 204 0",
     "8.8.8.8 - - [11/Oct/2000:00:00:06 +0000] \"GET /a%20b HTTP/1.1\" 200 7",
-  ];
+  ]
 }
 
 function bad_lines(): string[] {
-  return [
+  [
     "",
     "127.0.0.1 - frank",
     "127.0.0.1 - frank [10/Oct/2000:13:55:36 -0700 \"GET / HTTP/1.0\" 200 1",
@@ -206,7 +206,7 @@ function bad_lines(): string[] {
     "127.0.0.1 - frank [10/Oct/2000:13:55:36 -0700] \"GET / HTTP/1.0\" 200 1 extra",
     "127.0.0.1 - frank [10/Oct/2000:13:55:36 -0700] \"GET / HTTP/1.0\" 200 x",
     "127.0.0.1 - frank [10/Oct/2000:13:55:36 -0700] \"GET / HTTP/1.0\" 200",
-  ];
+  ]
 }
 
 function test_parsing_then_formatting_returns_the_line(): test.TestOutcome {
@@ -225,7 +225,7 @@ function test_parsing_then_formatting_returns_the_line(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_grouped_fields_keep_their_spaces(): test.TestOutcome {
@@ -252,7 +252,7 @@ function test_grouped_fields_keep_their_spaces(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_a_malformed_line_is_rejected_outright(): test.TestOutcome {
@@ -266,7 +266,7 @@ function test_a_malformed_line_is_rejected_outright(): test.TestOutcome {
       None => {}
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_every_prefix_either_fails_or_round_trips(): test.TestOutcome {
@@ -302,7 +302,7 @@ function test_every_prefix_either_fails_or_round_trips(): test.TestOutcome {
     },
     None => {}
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_an_absent_size_is_not_zero(): test.TestOutcome {
@@ -333,7 +333,7 @@ function test_an_absent_size_is_not_zero(): test.TestOutcome {
     return test.fail("two zero-byte responses summed to "
       + r.bytes.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_every_line_is_counted_exactly_once(): test.TestOutcome {
@@ -361,7 +361,7 @@ function test_every_line_is_counted_exactly_once(): test.TestOutcome {
   if info.info != 1 {
     return test.fail("a 100 Continue landed in a band other than 1xx");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_the_error_rate_matches_an_independent_count(): test.TestOutcome {
@@ -398,7 +398,7 @@ function test_the_error_rate_matches_an_independent_count(): test.TestOutcome {
   if error_rate_bp(tally(["1.2.3.4 - - [x] \"GET / HTTP/1.1\" 500 1"])) != 10000 {
     return test.fail("a single failure did not report 100%");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_awkward_requests_survive(): test.TestOutcome {
@@ -429,7 +429,7 @@ function test_awkward_requests_survive(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -467,5 +467,5 @@ function main(): i32 {
   t = t.it("every line is counted exactly once", test_every_line_is_counted_exactly_once);
   t = t.it("the error rate matches an independent count", test_the_error_rate_matches_an_independent_count);
   t = t.it("awkward requests survive", test_awkward_requests_survive);
-  return t.finish();
+  t.finish()
 }

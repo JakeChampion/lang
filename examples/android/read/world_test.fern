@@ -26,25 +26,25 @@ function font_of(bytes: u8[]): truetype.Font {
   let Some(f) = truetype.parse(bytes) else {
     exit(90);
   };
-  return f;
+  f
 }
 
 function roboto(): truetype.Font {
   let name = "paper/testfonts/Roboto-Regular.ttf";
-  return font_of(read_file_bytes("examples/android/" + name).unwrap_or(read_file_bytes("../" + name).unwrap_or([])));
+  font_of(read_file_bytes("examples/android/" + name).unwrap_or(read_file_bytes("../" + name).unwrap_or([])))
 }
 
 function opened(bytes: u8[], fonts: page.Fonts): book.Reading {
   let Ok(r) = book.open(bytes, fonts, book.View { width: WIDTH as f64, height: HEIGHT as f64 }) else {
     exit(91);
   };
-  return r;
+  r
 }
 
 // The book in the language `k` of `world.LANGUAGES`, with its font.
 function in_language(k: i32): book.Reading {
   let own = font_of(base64.decode(world_fonts.fonts()[k]).unwrap_or([]));
-  return opened(world.file_of(world.LANGUAGES[k]), page.fonts().add("Own", 400, false, own).named("serif", "Own"));
+  opened(world.file_of(world.LANGUAGES[k]), page.fonts().add("Own", 400, false, own).named("serif", "Own"))
 }
 
 // The part of the frame at `x` and `y` as one character. A darker part
@@ -58,7 +58,7 @@ function part(f: draw.Frame, x: i32, y: i32): string {
     }
   }
   let level = (ink.max(0) + 700) / 1400;
-  return [" ", ".", ":", "-", "=", "+", "*", "#"][level.min(7)];
+  [" ", ".", ":", "-", "=", "+", "*", "#"][level.min(7)]
 }
 
 // The page `k` of the chapter of `r` as text, with no empty line at the
@@ -76,23 +76,23 @@ function picture(r: book.Reading, k: i32): string {
     out += "\n" + line.trim_end();
   }
   draw.release(f);
-  return if p.kept() > 0 { out.trim_end() } else { "no glyph" };
+  if p.kept() > 0 { out.trim_end() } else { "no glyph" }
 }
 
 function test_arabic(): test.TestOutcome {
-  return test.assert_eq(picture(in_language(0), 0), ARABIC);
+  test.assert_eq(picture(in_language(0), 0), ARABIC)
 }
 
 function test_hebrew(): test.TestOutcome {
-  return test.assert_eq(picture(in_language(1), 0), HEBREW);
+  test.assert_eq(picture(in_language(1), 0), HEBREW)
 }
 
 function test_hindi(): test.TestOutcome {
-  return test.assert_eq(picture(in_language(2), 0), HINDI);
+  test.assert_eq(picture(in_language(2), 0), HINDI)
 }
 
 function test_japanese(): test.TestOutcome {
-  return test.assert_eq(picture(in_language(3), 0), JAPANESE);
+  test.assert_eq(picture(in_language(3), 0), JAPANESE)
 }
 
 function test_english(): test.TestOutcome {
@@ -100,7 +100,7 @@ function test_english(): test.TestOutcome {
   while r.chapter.pictures.len() == 0 {
     r = r.next();
   }
-  return test.assert_eq(picture(r, r.chapter.pages.count() - 1), ENGLISH);
+  test.assert_eq(picture(r, r.chapter.pages.count() - 1), ENGLISH)
 }
 
 const ENGLISH: string = "\n-.... :......:. . ...: -...-..... :.:..:"
@@ -260,5 +260,5 @@ function main(): i32 {
   r = r.it("a page in Hebrew", test_hebrew);
   r = r.it("a page in Hindi", test_hindi);
   r = r.it("a page in Japanese", test_japanese);
-  return r.finish();
+  r.finish()
 }

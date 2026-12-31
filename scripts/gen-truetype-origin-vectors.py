@@ -189,19 +189,19 @@ def main():
         'pub struct Case { font: string, weight: i32, glyph: i32, box: i32[], extents: i32[] }',
         '',
         'pub function moved(): string {',
-        '  return "%s";' % base64.b64encode(moved).decode('ascii'),
+        '  "%s"' % base64.b64encode(moved).decode('ascii'),
         '}',
         '',
         'pub function varied(): string {',
-        '  return "%s";' % base64.b64encode(heavy).decode('ascii'),
+        '  "%s"' % base64.b64encode(heavy).decode('ascii'),
         '}',
         '',
         'pub function cases(): Case[] {',
-        '  return [',
+        '  [',
     ]
     lines += cases('moved', moved, [None])
     lines += cases('varied', heavy, WEIGHTS)
-    lines += ['  ];', '}']
+    lines += ['  ]', '}']
     with open(OUT, 'w') as out:
         out.write('\n'.join(lines) + '\n')
 

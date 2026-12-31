@@ -20,12 +20,12 @@ const MAX_DEPTH: i32 = 256;
 const RESET: string = "\x1b[0m";
 
 pub function compact_format(): Format {
-  return Format { indent: 0, tab: false, sort: false, ascii: false, colors: [] };
+  Format { indent: 0, tab: false, sort: false, ascii: false, colors: [] }
 }
 
 // The default colors of jq 1.7.1.
 pub function default_colors(): string[] {
-  return ["\x1b[0;90m", "\x1b[0;39m", "\x1b[0;39m", "\x1b[0;39m", "\x1b[0;32m", "\x1b[1;39m", "\x1b[1;39m", "\x1b[1;34m"];
+  ["\x1b[0;90m", "\x1b[0;39m", "\x1b[0;39m", "\x1b[0;39m", "\x1b[0;32m", "\x1b[1;39m", "\x1b[1;39m", "\x1b[1;34m"]
 }
 
 // The colors of `JQ_COLORS` on the default colors, or [] when the text is not
@@ -51,15 +51,15 @@ pub function colors_of(spec: string): string[] {
     }
     out = out.with(i, "\x1b[" + p + "m");
   }
-  return out;
+  out
 }
 
 function hex(n: i32): string {
-  return slice_unchecked("0123456789abcdef", n, n + 1).to_owned();
+  slice_unchecked("0123456789abcdef", n, n + 1).to_owned()
 }
 
 function hex4(c: i32): string {
-  return "\\u" + hex(c >> 12 & 15) + hex(c >> 8 & 15) + hex(c >> 4 & 15) + hex(c & 15);
+  "\\u" + hex(c >> 12 & 15) + hex(c >> 8 & 15) + hex(c >> 4 & 15) + hex(c & 15)
 }
 
 // The escape of the byte `b` of a string, or "" when the byte stays as it is.
@@ -73,14 +73,14 @@ function escape_of(b: u8): string {
   if b >= 32 as u8 && b != 127 as u8 {
     return "";
   }
-  return match b {
+  match b {
     b'\n' => "\\n",
     b'\t' => "\\t",
     b'\r' => "\\r",
     8u8 => "\\b",
     12u8 => "\\f",
     _ => hex4(b as i32),
-  };
+  }
 }
 
 // `s` in quotes, appended to `out`. jq escapes the control characters and
@@ -113,7 +113,7 @@ pub function write_quoted(own out: string, s: string, ascii: bool): string {
     i += 1;
     run = i;
   }
-  return buf + slice_unchecked(s, run, n) + "\"";
+  buf + slice_unchecked(s, run, n) + "\""
 }
 
 // The code point of the UTF-8 sequence at `i` of `s`, and its size.
@@ -128,19 +128,19 @@ function decode(s: string, i: i32): (i32, i32) {
   if i + 3 < s.len() {
     return ((b & 0x07) << 18 | (s[i + 1] as i32 & 0x3f) << 12 | (s[i + 2] as i32 & 0x3f) << 6 | s[i + 3] as i32 & 0x3f, 4);
   }
-  return (0xfffd, 1);
+  (0xfffd, 1)
 }
 
 pub function quoted(s: string): string {
-  return write_quoted("", s, false);
+  write_quoted("", s, false)
 }
 
 pub function compact(v: json.JsonValue): string {
-  return write("", v, compact_format(), 0);
+  write("", v, compact_format(), 0)
 }
 
 pub function pretty(v: json.JsonValue, depth: i32): string {
-  return write("", v, Format { indent: 2, tab: false, sort: false, ascii: false, colors: [] }, depth);
+  write("", v, Format { indent: 2, tab: false, sort: false, ascii: false, colors: [] }, depth)
 }
 
 function indent_to(own out: string, depth: i32, f: Format): string {
@@ -154,21 +154,21 @@ function indent_to(own out: string, depth: i32, f: Format): string {
   for i in 0..depth * f.indent {
     buf += " ";
   }
-  return buf;
+  buf
 }
 
 function color_of(v: json.JsonValue, f: Format): string {
   if f.colors.len() == 0 {
     return "";
   }
-  return match v {
+  match v {
     json.JNull => f.colors[0],
     json.JBool(b) => if b { f.colors[2] } else { f.colors[1] },
     json.JNumber(_) => f.colors[3],
     json.JString(_) => f.colors[4],
     json.JArray(_) => f.colors[5],
     json.JObject(_) => f.colors[6],
-  };
+  }
 }
 
 // The value at a depth of `depth`, appended to `out`.
@@ -183,7 +183,7 @@ pub function write(own out: string, v: json.JsonValue, f: Format, depth: i32): s
   if color.len() > 0 {
     return buf + RESET;
   }
-  return buf;
+  buf
 }
 
 function write_term(own out: string, v: json.JsonValue, f: Format, depth: i32, color: string): string {
@@ -270,7 +270,7 @@ function write_object(own out: string, o: json.JsonObject, f: Format, depth: i32
   if pretty {
     buf = indent_to(buf, depth, f);
   }
-  return buf + color + "}";
+  buf + color + "}"
 }
 
 // The places of `names` in the order of their bytes.
@@ -279,7 +279,7 @@ pub function sorted_order(names: string[]): i32[] {
   for i in 0..names.len() {
     order = order.append(i);
   }
-  return merge_sort(order, names);
+  merge_sort(order, names)
 }
 
 function merge_sort(order: i32[], names: string[]): i32[] {
@@ -310,18 +310,18 @@ function merge_sort(order: i32[], names: string[]): i32[] {
       j += 1;
     }
   }
-  return out;
+  out
 }
 
 pub function type_name(v: json.JsonValue): string {
-  return match v {
+  match v {
     json.JNull => "null",
     json.JBool(_) => "boolean",
     json.JNumber(_) => "number",
     json.JString(_) => "string",
     json.JArray(_) => "array",
     json.JObject(_) => "object",
-  };
+  }
 }
 
 // The value as an error message shows it: compact, and cut to 11 bytes and
@@ -331,5 +331,5 @@ pub function shown(v: json.JsonValue): string {
   if s.len() > 14 {
     return slice_unchecked(s, 0, 11).to_owned() + "...";
   }
-  return s;
+  s
 }

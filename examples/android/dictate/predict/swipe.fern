@@ -38,7 +38,7 @@ function placed(own found: Found, key: string, form: string, value: f32, most: i
     at += 1;
   }
   let n = found.keys.len().min(most - 1).max(at);
-  return Found { keys: found.keys.slice(0, at).append(key).concat(found.keys.slice(at, n)), forms: found.forms.slice(0, at).append(form).concat(found.forms.slice(at, n)), costs: found.costs.slice(0, at).append(value).concat(found.costs.slice(at, n)) };
+  Found { keys: found.keys.slice(0, at).append(key).concat(found.keys.slice(at, n)), forms: found.forms.slice(0, at).append(form).concat(found.forms.slice(at, n)), costs: found.costs.slice(0, at).append(value).concat(found.costs.slice(at, n)) }
 }
 
 // True for each letter whose key is near the point `p`.
@@ -49,7 +49,7 @@ function near(centres: finger.Point[], p: finger.Point, key_w: f32): bool[] {
     let dy = c.y - p.y;
     out = out.append(dx * dx + dy * dy <= REACH * REACH * key_w * key_w);
   }
-  return out;
+  out
 }
 
 // Where the keys are: the middle of the first key of each row, and the
@@ -75,7 +75,7 @@ pub function (b: Board) keys(): finger.Point[] {
       out = out.with(letters[k][0] as i32 - 97, finger.Point { x: (FIRST[row] + k as f32) * b.key_w, y: b.y[row], ms: 0i64 });
     }
   }
-  return out;
+  out
 }
 
 // The point `p` of a finger on the keys of the language `l`, moved to the same
@@ -90,7 +90,7 @@ pub function (b: Board) moved(l: language.Language, p: finger.Point): finger.Poi
   let x = p.x - from + to * b.key_w;
   let row = (at + 0.5f32) as i32;
   let long = l.row(row).len() > language.of(0).row(row).len();
-  return finger.Point { ...p, x: if long { x.min(LAST[row] * b.key_w) } else { x } };
+  finger.Point { ...p, x: if long { x.min(LAST[row] * b.key_w) } else { x } }
 }
 
 // What the network read of a path: how probable each key is, the keys near its
@@ -122,7 +122,7 @@ function tried(own found: Found, model: learned.Model, r: Reading, key: string, 
   if found.keys.len() == most && cost >= found.costs[most - 1] {
     return found;
   }
-  return placed(found, key, form, cost, most);
+  placed(found, key, form, cost, most)
 }
 
 // At most `most` words of the language `l` for the path `points` of a finger
@@ -157,5 +157,5 @@ pub function decode(l: language.Language, net: finger.Net, words: lexicon.Lexico
       found = tried(found, model, r, words.keys[k], k, words.forms[k], most);
     }
   }
-  return found.forms;
+  found.forms
 }

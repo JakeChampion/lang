@@ -75,7 +75,7 @@ pub struct App {
 }
 
 pub function new(own dev: Device, own painter: paint.Painter): App {
-  return App {
+  App {
     dev: dev,
     painter: painter,
     theme: view.theme(),
@@ -93,7 +93,7 @@ pub function new(own dev: Device, own painter: paint.Painter): App {
     field: FIELD,
     finger: Finger { down: false, y: 0.0f32, back: 0, moved: false },
     told: false,
-  };
+  }
 }
 
 // The modes of the screen, or 0 with no session.
@@ -101,7 +101,7 @@ function modes(a: App): i32 {
   if let Some(s) = a.session {
     return s.term.screen.modes;
   }
-  return 0;
+  0
 }
 
 // The exit status of the program after it stopped.
@@ -109,14 +109,14 @@ pub function status(a: App): Option[i32] {
   if let Some(s) = a.session {
     return s.status;
   }
-  return None;
+  None
 }
 
 function stopped(a: App): bool {
   if let Some(_) = status(a) {
     return true;
   }
-  return false;
+  false
 }
 
 // Sends bytes to the program. A program that closed its terminal gets
@@ -139,7 +139,7 @@ function ask(own a: App): App {
   if !a.asked {
     a.dev.request_frame();
   }
-  return App { ...a, asked: true };
+  App { ...a, asked: true }
 }
 
 // The app with the scrollback offset `back`.
@@ -147,7 +147,7 @@ function scrolled(own a: App, back: i32): App {
   if back == a.back {
     return a;
   }
-  return ask(App { ...a, back: back });
+  ask(App { ...a, back: back })
 }
 
 // A picture of the size of the window. A picture of that size stays.
@@ -158,25 +158,25 @@ function with_picture(own a: App, w: i32, h: i32): App {
     }
     draw.release(old);
   }
-  return App { ...a, picture: Some(draw.offscreen(w, h)) };
+  App { ...a, picture: Some(draw.offscreen(w, h)) }
 }
 
 // The app with its session after `change`.
 function on_session(own a: App, change: (own session.Session) => session.Session): App {
-  return App {
+  App {
     ...a,
     session: match a.session {
       Some(s) => Some(change(s)),
       None => None,
     },
-  };
+  }
 }
 
 function has_session(a: App): bool {
   if let Some(_) = a.session {
     return true;
   }
-  return false;
+  false
 }
 
 // The output of the program ended.
@@ -184,14 +184,14 @@ function ended(a: App): bool {
   if let Some(s) = a.session {
     return s.ended;
   }
-  return false;
+  false
 }
 
 function sized(own s: session.Session, rows: i32, cols: i32): session.Session {
   if s.term.screen.rows == rows && s.term.screen.cols == cols {
     return s;
   }
-  return s.resize(rows, cols);
+  s.resize(rows, cols)
 }
 
 // Starts the session, or gives it the size of `rows` by `cols`. When the
@@ -226,7 +226,7 @@ function laid_out(own a: App): App {
   if let Some(f) = a.picture {
     f.fill(0, 0, w, h, paint.pixel(a.theme.bg));
   }
-  return with_session(App { ...a, fresh: true }, rows, cols);
+  with_session(App { ...a, fresh: true }, rows, cols)
 }
 
 // The view of the screen of the session.
@@ -234,7 +234,7 @@ function viewed(own v: view.View, current: Option[session.Session], th: view.The
   if let Some(s) = current {
     return v.update(s.term.screen, th, back);
   }
-  return v;
+  v
 }
 
 // Draws the rows that changed on the picture.
@@ -247,7 +247,7 @@ function painted(own a: App): App {
     let c = view.cursor(s.term.screen, a.back);
     a = App { ...a, fresh: false, painter: a.painter.paint(f, s.term.screen, a.theme, a.view, c, a.left, a.top, a.fresh) };
   }
-  return on_session(a, (own s: session.Session): session.Session => s.shown());
+  on_session(a, (own s: session.Session): session.Session => s.shown())
 }
 
 // Draws the terminal and shows it on the window.
@@ -265,7 +265,7 @@ function drawn(own a: App): App {
   }
   f.blit(picture, 0, 0);
   a.dev.post(f);
-  return a;
+  a
 }
 
 // Writes on the screen that the program ended, one time.
@@ -277,7 +277,7 @@ function with_end_message(own a: App): App {
     return a;
   }
   let text = f"\r\n[The program ended with the status {code}. Press Enter.]";
-  return ask(on_session(App { ...a, told: true, back: 0 }, (own s: session.Session): session.Session => s.note(text)));
+  ask(on_session(App { ...a, told: true, back: 0 }, (own s: session.Session): session.Session => s.note(text)))
 }
 
 // Asks, with no wait, if the program of a session with no more output
@@ -286,7 +286,7 @@ function reaped(own a: App): App {
   if !ended(a) {
     return a;
   }
-  return with_end_message(on_session(a, (own s: session.Session): session.Session => s.reap()));
+  with_end_message(on_session(a, (own s: session.Session): session.Session => s.reap()))
 }
 
 function unwatched(a: App): () {
@@ -304,7 +304,7 @@ function ready(own a: App): App {
   if ended(a) {
     unwatched(a);
   }
-  return reaped(ask(a));
+  reaped(ask(a))
 }
 
 // The time, in milliseconds, after which the loop gives a `Tick` event, or
@@ -317,7 +317,7 @@ pub function timeout(a: App): i32 {
       }
     }
   }
-  return -1;
+  -1
 }
 
 // The META_ bits that choose the character of a key. Ctrl and Alt change
@@ -343,7 +343,7 @@ function key_down(own a: App, code: i32): App {
     return a;
   }
   send(a, bytes);
-  return scrolled(a, 0);
+  scrolled(a, 0)
 }
 
 // The keyboard of the system changed the text of its field.
@@ -355,7 +355,7 @@ function typed(own a: App, text: string): App {
   if text != FIELD {
     a.dev.set_field(FIELD);
   }
-  return scrolled(App { ...a, field: FIELD }, 0);
+  scrolled(App { ...a, field: FIELD }, 0)
 }
 
 // The action key of the keyboard of the system is the Enter key.
@@ -365,7 +365,7 @@ function action_key(own a: App): App {
     return a;
   }
   send(a, input.key(input.Enter, 0, modes(a)));
-  return scrolled(a, 0);
+  scrolled(a, 0)
 }
 
 // A finger that moves up or down moves the text through the scrollback.
@@ -388,7 +388,7 @@ function touch(own a: App, action: i32, y: f32): App {
   if tapped {
     a.dev.show_keyboard(FIELD);
   }
-  return App { ...a, field: if tapped { FIELD } else { a.field }, finger: Finger { ...a.finger, down: false } };
+  App { ...a, field: if tapped { FIELD } else { a.field }, finger: Finger { ...a.finger, down: false } }
 }
 
 // The events of the session and of the person.
@@ -418,7 +418,7 @@ function input_step(own a: App, e: android.Event): App {
     },
     _ => {}
   }
-  return a;
+  a
 }
 
 pub function step(own a: App, e: android.Event): App {
@@ -460,5 +460,5 @@ pub function close(own a: App): i32 {
   if let Some(s) = a.session {
     return s.finish();
   }
-  return -1;
+  -1
 }

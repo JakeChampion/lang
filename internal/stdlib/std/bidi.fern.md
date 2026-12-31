@@ -96,7 +96,7 @@ pub function code_points(text: string): i32[] {
   for c in text.chars() {
     out = out.append(c as i32);
   }
-  return out;
+  out
 }
 
 pub function classes_of(cps: i32[]): Class[] {
@@ -104,34 +104,34 @@ pub function classes_of(cps: i32[]): Class[] {
   for cp in cps {
     out = out.append(CLASSES[unicode.bidi_class(cp as char)]);
   }
-  return out;
+  out
 }
 
 function is_isolate_start(t: Class): bool {
-  return t == LRI || t == RLI || t == FSI;
+  t == LRI || t == RLI || t == FSI
 }
 
 function is_embedding(t: Class): bool {
-  return t == LRE || t == RLE || t == LRO || t == RLO;
+  t == LRE || t == RLE || t == LRO || t == RLO
 }
 
 function is_removed(t: Class): bool {
-  return is_embedding(t) || t == PDF || t == BN;
+  is_embedding(t) || t == PDF || t == BN
 }
 
 // The neutral and isolate classes of the rules N1 and N2.
 function is_ni(t: Class): bool {
-  return t == B || t == S || t == WS || t == ON || t == LRI || t == RLI || t == FSI || t == PDI;
+  t == B || t == S || t == WS || t == ON || t == LRI || t == RLI || t == FSI || t == PDI
 }
 
 // The direction of a strong class for the rules N0 to N2: EN and AN count
 // as R. Each other class has none.
 function strong_dir(t: Class): Option[Class] {
-  return match t {
+  match t {
     L => Some(L),
     R | AL | EN | AN => Some(R),
     _ => None,
-  };
+  }
 }
 ```
 
@@ -165,30 +165,30 @@ function first_strong(cls: Class[], start: i32, end: i32): Option[Class] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 function level_of_direction(cls: Class[], start: i32, end: i32, direction: Direction): i32 {
-  return match direction {
+  match direction {
     Ltr => 0,
     Rtl => 1,
     Auto => if first_strong(cls, start, end) == Some(R) { 1 } else { 0 },
-  };
+  }
 }
 
 // The direction of a paragraph at the level `level`.
 pub function direction_of(level: i32): Direction {
-  return if level % 2 == 1 { Rtl } else { Ltr };
+  if level % 2 == 1 { Rtl } else { Ltr }
 }
 
 // The level of the first paragraph of `text` in the direction `direction`.
 pub function paragraph_level(text: string, direction: Direction): i32 {
-  return paragraph_level_of(classes_of(code_points(text)), direction);
+  paragraph_level_of(classes_of(code_points(text)), direction)
 }
 
 // The level of the first paragraph with the classes `cls`.
 pub function paragraph_level_of(cls: Class[], direction: Direction): i32 {
-  return level_of_direction(cls, 0, paragraph_end(cls, 0), direction);
+  level_of_direction(cls, 0, paragraph_end(cls, 0), direction)
 }
 
 // The end of the paragraph that starts at `start`: after its separator.
@@ -200,13 +200,13 @@ function paragraph_end(cls: Class[], start: i32): i32 {
     }
     i += 1;
   }
-  return cls.len();
+  cls.len()
 }
 
 // The levels of each code point of `text`.
 pub function levels(text: string, direction: Direction): i32[] {
   let cps = code_points(text);
-  return levels_of(cps, classes_of(cps), direction);
+  levels_of(cps, classes_of(cps), direction)
 }
 
 // The levels of the code points `cps` with the classes `cls`, each
@@ -222,7 +222,7 @@ pub function levels_of(cps: i32[], cls: Class[], direction: Direction): i32[] {
     }
     start = end;
   }
-  return out;
+  out
 }
 
 // The levels of one paragraph, from `start` to `end`, at the level `para`.
@@ -249,7 +249,7 @@ function paragraph_levels(cps: i32[], cls0: Class[], start: i32, end: i32, para:
       lv = lv.with(i, para);
     }
   }
-  return lv;
+  lv
 }
 
 // The index of the PDI that matches each isolate initiator, or -1, by the
@@ -266,7 +266,7 @@ function matching_pdis(cls: Class[]): i32[] {
       open = open.take(open.len() - 1);
     }
   }
-  return out;
+  out
 }
 ```
 
@@ -283,11 +283,11 @@ struct Explicit { levels: i32[], types: Class[] }
 struct Status { level: i32, over: Option[Class], isolate: bool }
 
 function next_odd(level: i32): i32 {
-  return level + 1 | 1;
+  level + 1 | 1
 }
 
 function next_even(level: i32): i32 {
-  return level + 2 & -2;
+  level + 2 & -2
 }
 
 // The state of the rules X1 to X8: the directional status stack and the
@@ -324,23 +324,23 @@ function explicit_levels(cls: Class[], matches: i32[], para: i32): Explicit {
     levels = levels.append(level);
     types = types.append(ty);
   }
-  return Explicit { levels: levels, types: types };
+  Explicit { levels: levels, types: types }
 }
 
 function top_of(s: Embedding): Status {
-  return s.stack[s.stack.len() - 1];
+  s.stack[s.stack.len() - 1]
 }
 
 function overridden(st: Status, t: Class): Class {
-  return match st.over {
+  match st.over {
     Some(c) => c,
     None => t,
-  };
+  }
 }
 
 // True when a new entry at `level` fits on the stack.
 function fits(s: Embedding, level: i32): bool {
-  return level <= MAX_DEPTH && s.overflow_isolates == 0 && s.overflow_embeds == 0;
+  level <= MAX_DEPTH && s.overflow_isolates == 0 && s.overflow_embeds == 0
 }
 
 // X2 to X5: an embedding or an override.
@@ -354,7 +354,7 @@ function push_embedding(s: Embedding, t: Class): Embedding {
   if s.overflow_isolates == 0 {
     return Embedding { ...s, overflow_embeds: s.overflow_embeds + 1 };
   }
-  return s;
+  s
 }
 
 // True when the isolate initiator at `i` is right to left. An FSI takes
@@ -364,7 +364,7 @@ function isolate_rtl(cls: Class[], matches: i32[], i: i32): bool {
     return cls[i] == RLI;
   }
   let end = if matches[i] >= 0 { matches[i] } else { cls.len() };
-  return first_strong(cls, i + 1, end) == Some(R);
+  first_strong(cls, i + 1, end) == Some(R)
 }
 
 // X5a to X5c: an isolate.
@@ -374,7 +374,7 @@ function push_isolate(s: Embedding, rtl: bool): Embedding {
   if fits(s, next) {
     return Embedding { ...s, stack: s.stack.append(Status { level: next, over: None, isolate: true }), valid_isolates: s.valid_isolates + 1 };
   }
-  return Embedding { ...s, overflow_isolates: s.overflow_isolates + 1 };
+  Embedding { ...s, overflow_isolates: s.overflow_isolates + 1 }
 }
 
 // X6a: a PDI ends its isolate and each embedding in it.
@@ -389,7 +389,7 @@ function pop_isolate(s: Embedding): Embedding {
   while !stack[stack.len() - 1].isolate {
     stack = stack.take(stack.len() - 1);
   }
-  return Embedding { ...s, stack: stack.take(stack.len() - 1), overflow_embeds: 0, valid_isolates: s.valid_isolates - 1 };
+  Embedding { ...s, stack: stack.take(stack.len() - 1), overflow_embeds: 0, valid_isolates: s.valid_isolates - 1 }
 }
 
 // X7: a PDF ends the embedding or the override that is on top.
@@ -403,7 +403,7 @@ function pop_embedding(s: Embedding): Embedding {
   if top_of(s).isolate || s.stack.len() < 2 {
     return s;
   }
-  return Embedding { ...s, stack: s.stack.take(s.stack.len() - 1) };
+  Embedding { ...s, stack: s.stack.take(s.stack.len() - 1) }
 }
 ```
 
@@ -439,7 +439,7 @@ function run_sequences(cls: Class[], lv: i32[], matches: i32[], para: i32): Sequ
       out = out.append(sequence_of(joined_runs(runs, run_at, r, cls, matches), cls, lv, matches, para));
     }
   }
-  return out;
+  out
 }
 
 function filled(n: i32, v: i32): i32[] {
@@ -447,7 +447,7 @@ function filled(n: i32, v: i32): i32[] {
   for i in 0..n {
     out = out.append(v);
   }
-  return out;
+  out
 }
 
 // The level runs: the indices of each longest run of characters at one
@@ -468,7 +468,7 @@ function level_runs(cls: Class[], lv: i32[]): i32[][] {
   if run.len() > 0 {
     runs = runs.append(run);
   }
-  return runs;
+  runs
 }
 
 // The indices of the run `r`, and of each run that the isolate at the end
@@ -483,11 +483,11 @@ function joined_runs(runs: i32[][], run_at: i32[], r: i32, cls: Class[], matches
     let last = at[at.len() - 1];
     cur = if is_isolate_start(cls[last]) && matches[last] >= 0 { run_at[matches[last]] } else { -1 };
   }
-  return at;
+  at
 }
 
 function dir_of_level(level: i32): Class {
-  return if level % 2 == 1 { R } else { L };
+  if level % 2 == 1 { R } else { L }
 }
 
 function sequence_of(at: i32[], types: Class[], lv: i32[], matches: i32[], para: i32): Sequence {
@@ -512,7 +512,7 @@ function sequence_of(at: i32[], types: Class[], lv: i32[], matches: i32[], para:
       after = lv[k];
     }
   }
-  return Sequence { at: at, level: level, sos: dir_of_level(level.max(before)), eos: dir_of_level(lv[last].max(after)) };
+  Sequence { at: at, level: level, sos: dir_of_level(level.max(before)), eos: dir_of_level(lv[last].max(after)) }
 }
 ```
 
@@ -527,7 +527,7 @@ function weak_types(seq: Sequence, types: Class[]): Class[] {
   for i in seq.at {
     t = t.append(types[i]);
   }
-  return w7_european_after_l(w6_neutral(w5_terminators(w4_separators(w3_arabic_letters(w2_arabic_numbers(w1_marks(t, seq.sos), seq.sos))))), seq.sos);
+  w7_european_after_l(w6_neutral(w5_terminators(w4_separators(w3_arabic_letters(w2_arabic_numbers(w1_marks(t, seq.sos), seq.sos))))), seq.sos)
 }
 
 // W1: a mark takes the class before it.
@@ -539,7 +539,7 @@ function w1_marks(t0: Class[], sos: Class): Class[] {
       t = t.with(k, if is_isolate_start(prev) || prev == PDI { ON } else { prev });
     }
   }
-  return t;
+  t
 }
 
 // W2: a European number after an Arabic letter is an Arabic number.
@@ -555,7 +555,7 @@ function w2_arabic_numbers(t0: Class[], sos: Class): Class[] {
       t = t.with(k, AN);
     }
   }
-  return t;
+  t
 }
 
 // W3: an Arabic letter is R.
@@ -566,7 +566,7 @@ function w3_arabic_letters(t0: Class[]): Class[] {
       t = t.with(k, R);
     }
   }
-  return t;
+  t
 }
 
 // W4: one separator between two numbers of one kind.
@@ -575,7 +575,7 @@ function w4_separators(t0: Class[]): Class[] {
   for k in 1..(t.len() - 1).max(1) {
     t = t.with(k, separated(t[k], t[k - 1], t[k + 1]));
   }
-  return t;
+  t
 }
 
 // The class of the separator `c` between the classes `a` and `b`.
@@ -586,7 +586,7 @@ function separated(c: Class, a: Class, b: Class): Class {
   if c == CS && a == b && (a == EN || a == AN) {
     return a;
   }
-  return c;
+  c
 }
 
 // W5: terminators beside a European number.
@@ -606,7 +606,7 @@ function w5_terminators(t0: Class[]): Class[] {
     }
     k = end.max(k + 1);
   }
-  return t;
+  t
 }
 
 // W6: the separators and terminators that are left are neutral.
@@ -618,7 +618,7 @@ function w6_neutral(t0: Class[]): Class[] {
       t = t.with(m, ON);
     }
   }
-  return t;
+  t
 }
 
 // W7: a European number after a left-to-right letter is L.
@@ -634,7 +634,7 @@ function w7_european_after_l(t0: Class[], sos: Class): Class[] {
       t = t.with(m, L);
     }
   }
-  return t;
+  t
 }
 ```
 
@@ -665,7 +665,7 @@ function neutral_types(cps: i32[], seq: Sequence, t0: Class[], cls: Class[], typ
   for m in 0..n {
     out = out.with(seq.at[m], t[m]);
   }
-  return out;
+  out
 }
 
 // N1 and N2: the neutral characters from `k` up to `end` take the
@@ -684,7 +684,7 @@ function neutral_run(t0: Class[], seq: Sequence, k: i32, end: i32, e: Class): Cl
   for m in k..end {
     t = t.with(m, dir);
   }
-  return t;
+  t
 }
 
 // U+2329 and U+232A are the same brackets as U+3008 and U+3009.
@@ -695,7 +695,7 @@ function canonical_bracket(cp: i32): i32 {
   if cp == 9002 {
     return 12297;
   }
-  return cp;
+  cp
 }
 
 // A pair of brackets: the positions of its two characters in a sequence.
@@ -736,7 +736,7 @@ function bracket_pairs(cps: i32[], seq: Sequence, t: Class[]): Pair[] {
       }
     }
   }
-  return sort_pairs(pairs);
+  sort_pairs(pairs)
 }
 
 function sort_pairs(pairs: Pair[]): Pair[] {
@@ -756,7 +756,7 @@ function sort_pairs(pairs: Pair[]): Pair[] {
     }
     out = next;
   }
-  return out;
+  out
 }
 
 function brackets(cps: i32[], seq: Sequence, t0: Class[], cls: Class[]): Class[] {
@@ -767,7 +767,7 @@ function brackets(cps: i32[], seq: Sequence, t0: Class[], cls: Class[]): Class[]
       t = set_bracket(set_bracket(t, seq, cls, p.open, dir), seq, cls, p.close, dir);
     }
   }
-  return t;
+  t
 }
 
 // N0: the direction of the pair of brackets `p`. A pair with no strong class
@@ -793,7 +793,7 @@ function pair_direction(t: Class[], seq: Sequence, p: Pair, e: Class): Option[Cl
     }
     m -= 1;
   }
-  return Some(seq.sos);
+  Some(seq.sos)
 }
 
 // The class `dir` for the bracket at `m`, and for each mark after it.
@@ -804,7 +804,7 @@ function set_bracket(t0: Class[], seq: Sequence, cls: Class[], m: i32, dir: Clas
     t = t.with(k, dir);
     k += 1;
   }
-  return t;
+  t
 }
 
 function implicit_levels(seq: Sequence, types: Class[], lv0: i32[]): i32[] {
@@ -823,7 +823,7 @@ function implicit_levels(seq: Sequence, types: Class[], lv0: i32[]): i32[] {
     }
     lv = lv.with(i, level);
   }
-  return lv;
+  lv
 }
 ```
 
@@ -837,7 +837,7 @@ The rule L1 gives the paragraph level to each segment separator and each paragra
 // to show them. `ls` are the levels that `levels` gives for the text.
 pub function visual_order(text: string, ls: i32[], direction: Direction): i32[] {
   let cls = classes_of(code_points(text));
-  return visual_order_of(cls, ls, paragraph_level_of(cls, direction));
+  visual_order_of(cls, ls, paragraph_level_of(cls, direction))
 }
 
 // The order of a line with the original classes `cls`, the levels `ls`
@@ -884,7 +884,7 @@ pub function visual_order_of(cls: Class[], ls: i32[], para: i32): i32[] {
     }
     level -= 1;
   }
-  return order;
+  order
 }
 
 // The levels after the rule L1.
@@ -906,15 +906,15 @@ pub function line_levels(cls: Class[], ls: i32[], para: i32): i32[] {
     }
     i -= 1;
   }
-  return lv;
+  lv
 }
 
 // The glyph to show for `c` at a right-to-left level: its mirror, or `c`.
 pub function mirrored(c: char): char {
-  return match unicode.bidi_mirror(c) {
+  match unicode.bidi_mirror(c) {
     Some(m) => m,
     None => c,
-  };
+  }
 }
 
 // A text with the level of each of its code points, to show one line at a
@@ -932,7 +932,7 @@ pub function resolve(text: string, direction: Direction): Resolved {
   for t in cls {
     ls = ls.append(if is_removed(t) { REMOVED } else { 0 });
   }
-  return Resolved { cps: cps, cls: cls, levels: ls, direction: direction };
+  Resolved { cps: cps, cls: cls, levels: ls, direction: direction }
 }
 
 // True when a class in `cls` can give a level other than 0 to a paragraph
@@ -943,7 +943,7 @@ function has_rtl(cls: Class[]): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // The level of the paragraph that has the code point `i`.
@@ -952,7 +952,7 @@ pub function (r: Resolved) paragraph_level_at(i: i32): i32 {
   while start > 0 && r.cls[start - 1] != B {
     start -= 1;
   }
-  return level_of_direction(r.cls, start, paragraph_end(r.cls, start), r.direction);
+  level_of_direction(r.cls, start, paragraph_end(r.cls, start), r.direction)
 }
 
 // The indices of the code points from `a` up to `b`, one line of one
@@ -962,7 +962,7 @@ pub function (r: Resolved) order(a: i32, b: i32): i32[] {
   for i in visual_order_of(r.cls.take(b).drop(a), r.levels.take(b).drop(a), r.paragraph_level_at(a)) {
     out = out.append(a + i);
   }
-  return out;
+  out
 }
 
 // The line from `a` up to `b` in the order to show it, with the mirrored
@@ -976,12 +976,12 @@ pub function (r: Resolved) line(a: i32, b: i32): string {
     }
     out += c.to_string();
   }
-  return out;
+  out
 }
 
 // The line `text` in the order to show it, with the mirrored glyphs.
 pub function display(text: string, direction: Direction): string {
   let r = resolve(text, direction);
-  return r.line(0, r.cps.len());
+  r.line(0, r.cps.len())
 }
 ```

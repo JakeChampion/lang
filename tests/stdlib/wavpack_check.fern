@@ -5,9 +5,9 @@ import "aac_kernel_check" as ref;
 pub struct Vector { name: string, encoded: string, pcm: string, depth: i32, channels: i32, rate: i32, frames: i32, floating: bool, mask: u32 }
 
 function metadata(v: Vector, info: wavpack.Info): bool {
-  return info.format.bits_per_sample == v.depth && info.format.channels == v.channels
+  info.format.bits_per_sample == v.depth && info.format.channels == v.channels
     && info.format.sample_rate == v.rate && info.total_frames == v.frames as i64
-    && info.channel_mask == v.mask && info.floating == v.floating;
+    && info.channel_mask == v.mask && info.floating == v.floating
 }
 
 function integer(v: Vector, input: [u8], expected: [u8]): test.TestOutcome {
@@ -20,7 +20,7 @@ function integer(v: Vector, input: [u8], expected: [u8]): test.TestOutcome {
       return test.fail("integer sample " + i.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function float_value(actual: i32, expected: i32): bool {
@@ -28,7 +28,7 @@ function float_value(actual: i32, expected: i32): bool {
   if (bits & 2139095040u32) == 2139095040u32 && (bits & 8388607u32) != 0u32 {
     return (actual as u32 & 2139095040u32) == 2139095040u32 && (actual as u32 & 8388607u32) != 0u32;
   }
-  return actual == expected;
+  actual == expected
 }
 
 function float_bits(v: Vector, input: [u8], expected: [u8]): test.TestOutcome {
@@ -41,7 +41,7 @@ function float_bits(v: Vector, input: [u8], expected: [u8]): test.TestOutcome {
       return test.fail("exact float bits " + i.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function floating(v: Vector, input: [u8], expected: [u8]): test.TestOutcome {
@@ -57,7 +57,7 @@ function floating(v: Vector, input: [u8], expected: [u8]): test.TestOutcome {
       return test.fail("float bits " + i.to_string());
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function streamed(input: [u8], expected: [u8], index: wavpack.Index): test.TestOutcome {
@@ -83,7 +83,7 @@ function streamed(input: [u8], expected: [u8], index: wavpack.Index): test.TestO
       break;
     }
   }
-  return test.assert_true(at == expected.len() && position == index.information().total_frames);
+  test.assert_true(at == expected.len() && position == index.information().total_frames)
 }
 
 pub function reference(v: Vector): test.TestOutcome {
@@ -101,5 +101,5 @@ pub function reference(v: Vector): test.TestOutcome {
   if let test.Fail(message) = outcome {
     return test.fail(v.name + ": " + message);
   }
-  return streamed(input, expected, index);
+  streamed(input, expected, index)
 }

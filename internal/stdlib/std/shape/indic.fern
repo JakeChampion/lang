@@ -137,5 +137,5 @@ pub function properties(c: i32): i32 {
     at += RUNS[k + 1] - RUNS[k] + 1;
     k += 2;
   }
-  return 896;
+  896
 }

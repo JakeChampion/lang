@@ -6,5 +6,5 @@ function __fern_string_from_bytes(a: i32[]): string {
     __raw_store8(p, i, a[i]);
     i = i + 1;
   }
-  return __raw_string(p, n);
+  __raw_string(p, n)
 }

@@ -4,19 +4,19 @@ import "std/io_buffered";
 import "./lib/gnu";
 
 function opt_complement(): i32 {
-  return 1;
+  1
 }
 
 function opt_delete(): i32 {
-  return 2;
+  2
 }
 
 function opt_squeeze(): i32 {
-  return 3;
+  3
 }
 
 function opt_truncate(): i32 {
-  return 4;
+  4
 }
 
 function help_text(): string {
@@ -70,26 +70,26 @@ function help_text(): string {
   out += "of ARRAY2 are ignored.  Character classes expand in unspecified order;\n";
   out += "while translating, [:lower:] and [:upper:] may be used in pairs to\n";
   out += "specify case conversion.  Squeezing occurs after translation or deletion.\n";
-  return out;
+  out
 }
 
 function chr(b: i32): string {
-  return unsafe { string_from_bytes_unchecked([b as u8]) };
+  unsafe { string_from_bytes_unchecked([b as u8]) }
 }
 
 function is_octal(c: i32): bool {
-  return c >= 48 && c <= 55;
+  c >= 48 && c <= 55
 }
 
 function printable_char(c: i32): string {
   if c >= 32 && c < 127 {
     return chr(c);
   }
-  return "\\" + octal3(c);
+  "\\" + octal3(c)
 }
 
 function octal3(c: i32): string {
-  return chr(48 + c / 64 % 8) + chr(48 + c / 8 % 8) + chr(48 + c % 8);
+  chr(48 + c / 64 % 8) + chr(48 + c / 8 % 8) + chr(48 + c % 8)
 }
 
 function printable_str(s: u8[]): string {
@@ -118,7 +118,7 @@ function printable_str(s: u8[]): string {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function class_name_is(bytes: u8[], text: string): bool {
@@ -132,7 +132,7 @@ function class_name_is(bytes: u8[], text: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function class_id(name: u8[]): i32 {
@@ -172,7 +172,7 @@ function class_id(name: u8[]): i32 {
   if class_name_is(name, "xdigit") {
     return 11;
   }
-  return -1;
+  -1
 }
 
 function in_class(cls: i32, c: i32): bool {
@@ -215,11 +215,11 @@ function in_class(cls: i32, c: i32): bool {
   if cls == 10 {
     return upper;
   }
-  return digit || c >= 65 && c <= 70 || c >= 97 && c <= 102;
+  digit || c >= 65 && c <= 70 || c >= 97 && c <= 102
 }
 
 function class_first(cls: i32): i32 {
-  return class_next(cls, -1);
+  class_next(cls, -1)
 }
 
 function class_next(cls: i32, after: i32): i32 {
@@ -230,7 +230,7 @@ function class_next(cls: i32, after: i32): i32 {
     }
     i += 1;
   }
-  return -1;
+  -1
 }
 
 function class_size(cls: i32): u64 {
@@ -242,13 +242,13 @@ function class_size(cls: i32): u64 {
     }
     i += 1;
   }
-  return n;
+  n
 }
 
 struct ES { s: u8[], esc: u8[] }
 
 function es_is(e: ES, i: i32, b: i32): bool {
-  return i < e.s.len() && e.s[i] as i32 == b && e.esc[i] as i32 == 0;
+  i < e.s.len() && e.s[i] as i32 == b && e.esc[i] as i32 == 0
 }
 
 function unquote(raw: string): ES {
@@ -313,7 +313,7 @@ function unquote(raw: string): ES {
     fl = fl.append(1 as u8);
     i += adv;
   }
-  return ES { s: bs, esc: fl };
+  ES { s: bs, esc: fl }
 }
 
 struct Item { kind: i32, a: i32, b: i32, n: u64 }
@@ -399,7 +399,7 @@ function build_spec(e: ES): Item[] {
     items = items.append(Item { kind: 0, a: e.s[i] as i32, b: 0, n: 0 as u64 });
     i += 1;
   }
-  return items;
+  items
 }
 
 function repeat_count(digits: u8[]): u64 {
@@ -449,17 +449,17 @@ function repeat_count(digits: u8[]): u64 {
   if v >= limit {
     die("invalid repeat count " + gnu.quote(printable_str(digits)) + " in [c*n] construct");
   }
-  return v;
+  v
 }
 
 struct Cur { i: i32, st: i32, fresh: bool, k: u64 }
 
 function cur_new(): Cur {
-  return Cur { i: 0, st: 0, fresh: true, k: 0 as u64 };
+  Cur { i: 0, st: 0, fresh: true, k: 0 as u64 }
 }
 
 function cur_step(i: i32): Cur {
-  return Cur { i: i + 1, st: 0, fresh: true, k: 0 as u64 };
+  Cur { i: i + 1, st: 0, fresh: true, k: 0 as u64 }
 }
 
 function spec_next(items: Item[], c: Cur): (i32, i32, Cur) {
@@ -506,7 +506,7 @@ function spec_next(items: Item[], c: Cur): (i32, i32, Cur) {
     }
     return (it.a, 0, Cur { i: cur.i, st: 0, fresh: false, k: done + 1 as u64 });
   }
-  return (-1, 0, cur);
+  (-1, 0, cur)
 }
 
 function spec_len(items: Item[]): u64 {
@@ -525,7 +525,7 @@ function spec_len(items: Item[]): u64 {
     }
     i += 1;
   }
-  return total;
+  total
 }
 
 function count_indefinite(items: Item[]): i32 {
@@ -537,7 +537,7 @@ function count_indefinite(items: Item[]): i32 {
     }
     i += 1;
   }
-  return n;
+  n
 }
 
 function has_equiv(items: Item[]): bool {
@@ -548,7 +548,7 @@ function has_equiv(items: Item[]): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function has_restricted_class(items: Item[]): bool {
@@ -559,7 +559,7 @@ function has_restricted_class(items: Item[]): bool {
     }
     i += 1;
   }
-  return false;
+  false
 }
 
 function members(items: Item[], flip: bool): u8[] {
@@ -589,7 +589,7 @@ function members(items: Item[], flip: bool): u8[] {
       i += 1;
     }
   }
-  return set;
+  set
 }
 
 function member_count(set: u8[]): u64 {
@@ -601,7 +601,7 @@ function member_count(set: u8[]): u64 {
     }
     i += 1;
   }
-  return n;
+  n
 }
 
 function identity_table(): u8[] {
@@ -611,21 +611,21 @@ function identity_table(): u8[] {
     t = t.with(i, i as u8);
     i += 1;
   }
-  return t;
+  t
 }
 
 function to_upper(c: i32): i32 {
   if c >= 97 && c <= 122 {
     return c - 32;
   }
-  return c;
+  c
 }
 
 function to_lower(c: i32): i32 {
   if c >= 65 && c <= 90 {
     return c + 32;
   }
-  return c;
+  c
 }
 
 function build_xlate(s1: Item[], s2: Item[], truncate: bool): u8[] {
@@ -655,7 +655,7 @@ function build_xlate(s1: Item[], s2: Item[], truncate: bool): u8[] {
       t = t.with(r1.0, to as u8);
     }
   }
-  return t;
+  t
 }
 
 function build_xlate_complement(s1: Item[], s2: Item[], truncate: bool): u8[] {
@@ -680,11 +680,11 @@ function build_xlate_complement(s1: Item[], s2: Item[], truncate: bool): u8[] {
     }
     i += 1;
   }
-  return t;
+  t
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function xf_squeeze(chunk: u8[], sq: u8[], last: i32): (u8[], i32, i32) {
@@ -702,7 +702,7 @@ function xf_squeeze(chunk: u8[], sq: u8[], last: i32): (u8[], i32, i32) {
     prev = c;
     i += 1;
   }
-  return (buf, j, prev);
+  (buf, j, prev)
 }
 
 function xf_translate_squeeze(chunk: u8[], t: u8[], sq: u8[], last: i32): (u8[], i32, i32) {
@@ -720,7 +720,7 @@ function xf_translate_squeeze(chunk: u8[], t: u8[], sq: u8[], last: i32): (u8[],
     prev = c;
     i += 1;
   }
-  return (buf, j, prev);
+  (buf, j, prev)
 }
 
 function xf_delete_squeeze(chunk: u8[], del: u8[], sq: u8[], last: i32): (u8[], i32, i32) {
@@ -740,7 +740,7 @@ function xf_delete_squeeze(chunk: u8[], del: u8[], sq: u8[], last: i32): (u8[], 
     }
     i += 1;
   }
-  return (buf, j, prev);
+  (buf, j, prev)
 }
 
 function check_operands(ops: string[], deleting: bool, squeezing: bool): () {
@@ -787,7 +787,7 @@ function resolve_indefinite(s2: Item[], len1: u64, len2: u64): Item[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function fill_byte(items: Item[]): i32 {
@@ -801,7 +801,7 @@ function fill_byte(items: Item[]): i32 {
   if last.kind == 1 {
     return last.b;
   }
-  return last.a;
+  last.a
 }
 
 function extend_byte(s2: Item[]): i32 {
@@ -812,7 +812,7 @@ function extend_byte(s2: Item[]): i32 {
   if fb == -1 {
     die("when translating with string1 longer than string2,\nthe latter string must not end with a character class");
   }
-  return fb;
+  fb
 }
 
 pub function main(): i32 {
@@ -934,5 +934,5 @@ pub function main(): i32 {
     }
   }
   gnu.finish(o);
-  return 0;
+  0
 }

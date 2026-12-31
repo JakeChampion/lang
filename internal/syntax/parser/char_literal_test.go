@@ -85,7 +85,7 @@ func TestFormatCharLiteralRoundTrip(t *testing.T) {
 		"  let b: char = '\\u{1F600}';\n" +
 		"  let c: u8 = b'\\x1B';\n" +
 		"  let d: u8 = b'[';\n" +
-		"  return 0;\n" +
+		"  0\n" +
 		"}\n"
 	prog, err := Parse(src)
 	if err != nil {

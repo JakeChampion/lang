@@ -13,11 +13,11 @@ function observe(checksum: i32): Result[Observation, i32] {
   let Ok(live) = linux_rss.snapshot() else {
     return Err(10);
   };
-  return Ok(Observation { live: live, checksum: checksum });
+  Ok(Observation { live: live, checksum: checksum })
 }
 
 function source(): Result[pixels.Image, i32] {
-  return match pixels.create(512, 512, 2048, pixels.RGBA8, pixels.default_limits()) { Ok(v) => Ok(v), Err(_) => Err(11) };
+  match pixels.create(512, 512, 2048, pixels.RGBA8, pixels.default_limits()) { Ok(v) => Ok(v), Err(_) => Err(11) }
 }
 
 @noinline
@@ -28,11 +28,11 @@ function update(image: pixels.Image, count: i32): Result[pixels.Image, i32] {
     output = match pixels.write_pixel(output, i, i, pixels.Pixel { r: 17, g: 23, b: 99, a: 128 }) { Ok(v) => v, Err(_) => { return Err(12); } };
     i += 1;
   }
-  return Ok(output);
+  Ok(output)
 }
 
 function pixel_is(image: pixels.Image, x: i32, y: i32, red: u8, alpha: u8): bool {
-  return match pixels.read_pixel(image, x, y) { Ok(v) => v.r == red && v.a == alpha, Err(_) => false };
+  match pixels.read_pixel(image, x, y) { Ok(v) => v.r == red && v.a == alpha, Err(_) => false }
 }
 
 @noinline
@@ -42,7 +42,7 @@ function unique(count: i32): Result[Observation, i32] {
   if !pixel_is(image, count - 1, count - 1, 17, 128) {
     return Err(13);
   }
-  return Ok(result);
+  Ok(result)
 }
 
 @noinline
@@ -53,7 +53,7 @@ function shared(count: i32): Result[Observation, i32] {
   if !pixel_is(original, 0, 0, 0, 0) || !pixel_is(image, count - 1, count - 1, 17, 128) {
     return Err(14);
   }
-  return Ok(result);
+  Ok(result)
 }
 
 @noinline
@@ -77,7 +77,7 @@ function retained(count: i32): Result[Observation, i32] {
     }
     i += 1;
   }
-  return Ok(result);
+  Ok(result)
 }
 
 @noinline
@@ -106,7 +106,7 @@ function eager(count: i32, retain: bool): Result[Observation, i32] {
   if !pixel_is(input, 511, 511, 0, 0) {
     return Err(21);
   }
-  return Ok(result);
+  Ok(result)
 }
 
 @noinline
@@ -143,11 +143,11 @@ function png_decodes(count: i32, retain: bool): Result[Observation, i32] {
       return Err(38);
     }
   }
-  return Ok(observed);
+  Ok(observed)
 }
 
 function never_cancel(): bool {
-  return false;
+  false
 }
 
 function graph(): Result[pipeline.Graph, i32] {
@@ -155,7 +155,7 @@ function graph(): Result[pipeline.Graph, i32] {
   let Ok(graph) = pipeline.solid(1024, 10000, pixels.RGBA8, pixels.Pixel { r: 17, g: 23, b: 99, a: 128 }, limits) else {
     return Err(22);
   };
-  return match pipeline.bilinear(graph, 512, 20000, limits) { Ok(v) => Ok(v), Err(_) => Err(23) };
+  match pipeline.bilinear(graph, 512, 20000, limits) { Ok(v) => Ok(v), Err(_) => Err(23) }
 }
 
 @noinline
@@ -169,7 +169,7 @@ function rows(count: i32, retain: bool): Result[Observation, i32] {
     if retain {
       return Ok(kept.append(row));
     }
-    return Ok(kept);
+    Ok(kept)
   };
   let Ok(result) = pipeline.fold_rows(input, 10000, count, pipeline.default_limits(), 12288, never_cancel, seed, consume) else {
     return Err(25);
@@ -183,7 +183,7 @@ function rows(count: i32, retain: bool): Result[Observation, i32] {
       return Err(27);
     }
   }
-  return Ok(observation);
+  Ok(observation)
 }
 
 // Retain every delivered row in the fold state until cancellation unwinds it.
@@ -197,7 +197,7 @@ function cancelled_rows(count: i32): Result[Observation, i32] {
       return Err(31);
     }
     delivered.set(delivered.get() + 1);
-    return Ok(kept.append(row));
+    Ok(kept.append(row))
   };
   let seed: pixels.Image[] = [];
   let result = pipeline.fold_rows(input, 10000, count + 1, pipeline.default_limits(), 12288, cancelled, seed, consume);
@@ -207,7 +207,7 @@ function cancelled_rows(count: i32): Result[Observation, i32] {
       return Err(32);
     }
   }
-  return observe(delivered.get() * 17);
+  observe(delivered.get() * 17)
 }
 
 @noinline
@@ -235,7 +235,7 @@ function tiles(count: i32, retain: bool): Result[Observation, i32] {
       return Err(30);
     }
   }
-  return Ok(observation);
+  Ok(observation)
 }
 
 function main(): i32 {
@@ -261,5 +261,5 @@ function main(): i32 {
     return 5;
   }
   print(f"mode={av[1]} count={count} checksum={observation.checksum} allocations={allocations} fresh_bytes={fresh} before_rss={before.rss_bytes} live_rss={observation.live.rss_bytes} live_hwm={observation.live.hwm_bytes} after_rss={after.rss_bytes} after_hwm={after.hwm_bytes} virtual_bytes={after.virtual_bytes}");
-  return 0;
+  0
 }

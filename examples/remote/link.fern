@@ -26,7 +26,7 @@ pub function listen(address: net.IpAddr, port: i32): Option[Socket] {
     let closed = net.close(s);
     return None;
   };
-  return Some(s);
+  Some(s)
 }
 
 function ready(own s: Socket, connected: bool): Option[Link] {
@@ -35,7 +35,7 @@ function ready(own s: Socket, connected: bool): Option[Link] {
     return None;
   };
   let nodelay = net.set_nodelay(s, true);
-  return Some(Link { sock: s, connected: connected, pending: [], deframer: record.deframer(), lost: false });
+  Some(Link { sock: s, connected: connected, pending: [], deframer: record.deframer(), lost: false })
 }
 
 // A connection that a peer made to `listener`, or None when no peer waits.
@@ -43,7 +43,7 @@ pub function accept(listener: Socket): Option[Link] {
   let Ok(s) = net.accept(listener) else {
     return None;
   };
-  return ready(s, true);
+  ready(s, true)
 }
 
 // A connection to `address`. It is up after a later step.
@@ -51,18 +51,18 @@ pub function dial(address: net.IpAddr, port: i32): Option[Link] {
   let Ok(s) = net.connect_start(net.socket_addr(address, port)) else {
     return None;
   };
-  return ready(s, false);
+  ready(s, false)
 }
 
 // The descriptor of the socket, for a loop that waits until it has bytes
 // to read.
 pub function (l: Link) fd(): i32 {
-  return l.sock.fd;
+  l.sock.fd
 }
 
 // The bytes that wait for the socket.
 pub function (l: Link) waiting(): i32 {
-  return l.pending.len();
+  l.pending.len()
 }
 
 // Adds bytes to send. The second result is false when too many bytes wait:
@@ -71,7 +71,7 @@ pub function (own l: Link) send(bytes: [u8]): (Link, bool) {
   if bytes.len() > MAX_PENDING - l.pending.len() {
     return (l, false);
   }
-  return (Link { ...l, pending: l.pending.concat(bytes) }, true);
+  (Link { ...l, pending: l.pending.concat(bytes) }, true)
 }
 
 function receive(own l: Link): (Link, u8[][]) {
@@ -101,7 +101,7 @@ function receive(own l: Link): (Link, u8[][]) {
       }
     }
   }
-  return (Link { ...l, deframer: d, lost: lost }, out);
+  (Link { ...l, deframer: d, lost: lost }, out)
 }
 
 // Finishes the connection, sends what the socket takes, and reads. The
@@ -121,14 +121,14 @@ pub function (own l: Link) step(): (Link, u8[][]) {
   let Ok(rest) = net.write_rest(l.sock, l.pending) else {
     return (Link { ...l, lost: true }, []);
   };
-  return receive(Link { ...l, connected: true, pending: rest });
+  receive(Link { ...l, connected: true, pending: rest })
 }
 
 // Ends the connection at once, and the peer reads the end. The socket
 // stays open until `close`.
 pub function (own l: Link) stop(): Link {
   let ended = net.shutdown(l.sock, net.Both);
-  return Link { ...l, pending: [], lost: true };
+  Link { ...l, pending: [], lost: true }
 }
 
 pub function (own l: Link) close(): () {

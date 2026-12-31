@@ -23,19 +23,19 @@ pub function find(value: block.Block, id: i32): Option[block.Entry] {
       return Some(entry);
     }
   }
-  return None;
+  None
 }
 
 function entry(value: block.Block, id: i32): block.Entry {
-  return match find(value, id) { Some(found) => found, None => block.Entry { id: id, at: 0, size: 0 } };
+  match find(value, id) { Some(found) => found, None => block.Entry { id: id, at: 0, size: 0 } }
 }
 
 function unsupported_metadata(id: i32): bool {
-  return id < 32 && (id > 13 || id == 6 || id == 7 || id == 11);
+  id < 32 && (id > 13 || id == 6 || id == 7 || id == 11)
 }
 
 pub function channels(value: block.Block): i32 {
-  return if (value.flags & 4u32) != 0u32 { 1 } else { 2 };
+  if (value.flags & 4u32) != 0u32 { 1 } else { 2 }
 }
 
 pub function validate_metadata(value: block.Block): Result[(), pcm.AudioError] {
@@ -56,7 +56,7 @@ pub function validate_metadata(value: block.Block): Result[(), pcm.AudioError] {
   if (seen & 1u64 << 12u64) != 0u64 && (seen & 1u64 << 44u64) != 0u64 {
     return Err(pcm.Header);
   }
-  return Ok(());
+  Ok(())
 }
 
 function decorrelation(input: [u8], value: block.Block, channels: i32): Result[predict.Pass[], pcm.AudioError] {
@@ -65,7 +65,7 @@ function decorrelation(input: [u8], value: block.Block, channels: i32): Result[p
   let s = entry(value, 4);
   let passes = predict.terms(input[t.at:t.at + t.size], channels)?;
   passes = predict.weights(input[w.at:w.at + w.size], channels, passes)?;
-  return predict.samples(input[s.at:s.at + s.size], channels, passes);
+  predict.samples(input[s.at:s.at + s.size], channels, passes)
 }
 
 struct Extension { at: i64, end: i64, present: bool, expected: u32, width: i32, minimum: i32, maximum: i32 }
@@ -77,7 +77,7 @@ function extra_span(input: [u8], x: block.Entry): Result[Extension, pcm.AudioErr
   if x.size <= 4 || x.size % 2 != 0 {
     return Err(pcm.Header);
   }
-  return Ok(Extension { at: (x.at as i64 + 4i64) * 8i64, end: (x.at as i64 + x.size as i64) * 8i64, present: true, expected: wire.le(input, x.at, 4) as u32, width: 0, minimum: 0, maximum: 0 });
+  Ok(Extension { at: (x.at as i64 + 4i64) * 8i64, end: (x.at as i64 + x.size as i64) * 8i64, present: true, expected: wire.le(input, x.at, 4) as u32, width: 0, minimum: 0, maximum: 0 })
 }
 
 function read_extra(input: [u8], value: block.Block): Result[Extension, pcm.AudioError] {
@@ -93,7 +93,7 @@ function read_extra(input: [u8], value: block.Block): Result[Extension, pcm.Audi
       span = Extension { ...span, at: next, width: field as i32 };
     }
   }
-  return Ok(span);
+  Ok(span)
 }
 
 function float_extension(input: [u8], value: block.Block, x: Extension, count: i32, own output: i32[]): Result[i32[], pcm.AudioError] {
@@ -102,7 +102,7 @@ function float_extension(input: [u8], value: block.Block, x: Extension, count: i
     return Err(pcm.Header);
   }
   let info = extend.FloatInfo { flags: input[f.at] as u32, shift: input[f.at + 1] as i32, exponent: input[f.at + 2] as i32, norm: input[f.at + 3] as i32, min_zeros: x.minimum, max_ones: x.maximum };
-  return extend.floats(input, x.at, x.end, count, info, x.present, x.expected, output);
+  extend.floats(input, x.at, x.end, count, info, x.present, x.expected, output)
 }
 
 function extension(input: [u8], value: block.Block, count: i32, own output: i32[]): Result[i32[], pcm.AudioError] {
@@ -128,7 +128,7 @@ function extension(input: [u8], value: block.Block, count: i32, own output: i32[
   for i in 0..count {
     output = output.with(i, (output[i] as u32 << shift as u32) as i32);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 function reconstruct(own output: i32[], count: i32, joint: bool, expected: u32): Result[i32[], pcm.AudioError] {
@@ -146,7 +146,7 @@ function reconstruct(own output: i32[], count: i32, joint: bool, expected: u32):
   if crc != expected {
     return Err(pcm.Checksum);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 function coded_channels(value: block.Block): Result[i32, pcm.AudioError] {
@@ -157,7 +157,7 @@ function coded_channels(value: block.Block): Result[i32, pcm.AudioError] {
   if value.frames == 0 || mono && (value.flags & 16u32) != 0u32 || (value.flags & 1073741828u32) == 1073741828u32 {
     return Err(pcm.Header);
   }
-  return Ok(if mono { 1 } else { 2 });
+  Ok(if mono { 1 } else { 2 })
 }
 
 function residuals(input: [u8], value: block.Block, coded_channels: i32, coded_count: i32, own output: i32[]): Result[i32[], pcm.AudioError] {
@@ -168,7 +168,7 @@ function residuals(input: [u8], value: block.Block, coded_channels: i32, coded_c
   };
   let passes = decorrelation(input, value, coded_channels)?;
   output = entropy.decode(input, encoded.at as i64 * 8i64, (encoded.at as i64 + encoded.size as i64) * 8i64, coded_channels, coded_count, levels, output)?;
-  return predict.restore(output, value.frames, coded_channels, passes);
+  predict.restore(output, value.frames, coded_channels, passes)
 }
 
 function duplicate_stereo(own output: i32[], frames: i32): i32[] {
@@ -178,7 +178,7 @@ function duplicate_stereo(own output: i32[], frames: i32): i32[] {
     let sample = output[i];
     output = output.with(i * 2, sample).with(i * 2 + 1, sample);
   }
-  return output;
+  output
 }
 
 pub function decode(input: [u8], value: block.Block, limits: pcm.Limits, own output: i32[]): Result[i32[], pcm.AudioError] {
@@ -196,6 +196,6 @@ pub function decode(input: [u8], value: block.Block, limits: pcm.Limits, own out
   if channels == 2 && coded_channels == 1 {
     output = duplicate_stereo(output, value.frames);
   }
-  return Ok(output);
+  Ok(output)
 }
 ```

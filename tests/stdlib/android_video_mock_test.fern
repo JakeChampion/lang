@@ -53,7 +53,7 @@ function rejected_formats(d: video.Decoder): i32 {
       return 107;
     }
   }
-  return 0;
+  0
 }
 
 function exact_format(d: video.Decoder): i32 {
@@ -64,7 +64,7 @@ function exact_format(d: video.Decoder): i32 {
   if exact.width != 8 || exact.height != 16 || exact.crop_right != 7 || exact.crop_bottom != 15 {
     return 103;
   }
-  return 0;
+  0
 }
 
 function output_limits(config: video.Config, limits: frame.Limits): i32 {
@@ -88,11 +88,11 @@ function output_limits(config: video.Config, limits: frame.Limits): i32 {
       return 109;
     }
   }
-  return 0;
+  0
 }
 
 function fields_match(f: video.OutputFormat, full: bool): bool {
-  return f.width == 16 && f.height == 8 && f.crop_left == 2 && f.crop_top == (if full { 1 } else { 0 }) && f.crop_right == 13 && f.crop_bottom == (if full { 6 } else { 7 }) && f.color_standard == 1 && f.color_range == (if full { 2 } else { 0 }) && f.color_transfer == (if full { 3 } else { 0 }) && f.stride == (if full { 32 } else { 16 }) && f.slice_height == (if full { 10 } else { 8 }) && f.color_format == (if full { 19 } else { 0 });
+  f.width == 16 && f.height == 8 && f.crop_left == 2 && f.crop_top == (if full { 1 } else { 0 }) && f.crop_right == 13 && f.crop_bottom == (if full { 6 } else { 7 }) && f.color_standard == 1 && f.color_range == (if full { 2 } else { 0 }) && f.color_transfer == (if full { 3 } else { 0 }) && f.stride == (if full { 32 } else { 16 }) && f.slice_height == (if full { 10 } else { 8 }) && f.color_format == (if full { 19 } else { 0 })
 }
 
 function format_fields(config: video.Config, limits: frame.Limits): i32 {
@@ -135,7 +135,7 @@ function format_fields(config: video.Config, limits: frame.Limits): i32 {
       return 188;
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -276,5 +276,5 @@ function main(): i32 {
   if checked != 0 {
     return checked;
   }
-  return format_fields(config, limits);
+  format_fields(config, limits)
 }

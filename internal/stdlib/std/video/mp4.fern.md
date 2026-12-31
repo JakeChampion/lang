@@ -88,21 +88,21 @@ pub struct Index { movie: time.Clock, tracks: Track[], bytes: i64 }
 struct Scan { budget: boxes.Budget, media: tables.Media[], limits: Limits, packets: i32, file_bytes: i64 }
 
 pub function default_limits(): Limits {
-  return Limits { video: frame.default_limits(), max_input_bytes: 268435456, max_boxes: 65536, max_tracks: 32, max_packets: 1048576, max_descriptions: 64, max_edits: 64 };
+  Limits { video: frame.default_limits(), max_input_bytes: 268435456, max_boxes: 65536, max_tracks: 32, max_packets: 1048576, max_descriptions: 64, max_edits: 64 }
 }
 
 pub(package) function video_error(error: pcm.AudioError): frame.VideoError {
-  return match error { pcm.Truncated => frame.Truncated, pcm.Unsupported => frame.Unsupported, pcm.Limit => frame.Limit, _ => frame.Header };
+  match error { pcm.Truncated => frame.Truncated, pcm.Unsupported => frame.Unsupported, pcm.Limit => frame.Limit, _ => frame.Header }
 }
 
 function audio_error(error: frame.VideoError): pcm.AudioError {
-  return match error { frame.Truncated => pcm.Truncated, frame.Unsupported => pcm.Unsupported, frame.Limit => pcm.Limit, _ => pcm.Header };
+  match error { frame.Truncated => pcm.Truncated, frame.Unsupported => pcm.Unsupported, frame.Limit => pcm.Limit, _ => pcm.Header }
 }
 
 function exclusive(values: [boxes.Box], first: string, second: string): Result[boxes.Box, pcm.AudioError] {
   let a = boxes.one(values, first)?;
   let b = boxes.one(values, second)?;
-  return match (a, b) { (Some(value), None()) => Ok(value), (None(), Some(value)) => Ok(value), _ => Err(pcm.Header) };
+  match (a, b) { (Some(value), None()) => Ok(value), (None(), Some(value)) => Ok(value), _ => Err(pcm.Header) }
 }
 
 function codec(kind: u32): Result[Codec, pcm.AudioError] {
@@ -121,7 +121,7 @@ function codec(kind: u32): Result[Codec, pcm.AudioError] {
   if kind == boxes.tag("vp09") {
     return Ok(VP9);
   }
-  return Err(pcm.Unsupported);
+  Err(pcm.Unsupported)
 }
 
 function av1_configuration(input: [u8], format: frame.Format, limits: frame.Limits): Result[nal.Config, pcm.AudioError] {
@@ -135,20 +135,20 @@ function av1_configuration(input: [u8], format: frame.Format, limits: frame.Limi
   for byte in input {
     bytes = bytes.append(byte);
   }
-  return Ok(nal.Config { length_size: 0, csd0: bytes, csd1: [] });
+  Ok(nal.Config { length_size: 0, csd0: bytes, csd1: [] })
 }
 
 function vp9_configuration(input: [u8], limits: frame.Limits): Result[nal.Config, pcm.AudioError] {
   let h = match vp9config.inspect(input, limits) { Ok(value) => value, Err(error) => { return Err(audio_error(error)); } };
   // Android uses WebM CodecPrivate fields rather than the MP4 box payload.
   let bytes = [1u8, 1u8, h.profile as u8, 2u8, 1u8, h.level as u8, 3u8, 1u8, h.bit_depth as u8, 4u8, 1u8, h.chroma_subsampling as u8];
-  return Ok(nal.Config { length_size: 0, csd0: bytes, csd1: [] });
+  Ok(nal.Config { length_size: 0, csd0: bytes, csd1: [] })
 }
 
 function nal_configuration(input: [u8], children: [boxes.Box], codec: Codec, limits: frame.Limits): Result[nal.Config, pcm.AudioError] {
   let box = boxes.required(children, if codec == AVC { "avcC" } else { "hvcC" })?;
   let value = if codec == AVC { nal.avc_config(input[box.data:box.end], limits) } else { nal.hevc_config(input[box.data:box.end], limits) };
-  return match value { Ok(value) => Ok(value), Err(error) => Err(audio_error(error)) };
+  match value { Ok(value) => Ok(value), Err(error) => Err(audio_error(error)) }
 }
 
 function decoder_configuration(input: [u8], children: [boxes.Box], codec: Codec, format: frame.Format, limits: frame.Limits): Result[nal.Config, pcm.AudioError] {
@@ -166,7 +166,7 @@ function decoder_configuration(input: [u8], children: [boxes.Box], codec: Codec,
     let record = boxes.required(children, "vpcC")?;
     return vp9_configuration(input[record.data:record.end], limits);
   }
-  return nal_configuration(input, children, codec, limits);
+  nal_configuration(input, children, codec, limits)
 }
 
 function animation_depth(input: [u8], entry: boxes.Box, kind: Codec): Result[i32, pcm.AudioError] {
@@ -180,7 +180,7 @@ function animation_depth(input: [u8], entry: boxes.Box, kind: Codec): Result[i32
   if depth != 24 && depth != 32 {
     return Err(pcm.Unsupported);
   }
-  return Ok(depth);
+  Ok(depth)
 }
 
 function description(input: [u8], entry: boxes.Box, budget: boxes.Budget, limits: frame.Limits): Result[(boxes.Budget, Description), pcm.AudioError] {
@@ -201,7 +201,7 @@ function description(input: [u8], entry: boxes.Box, budget: boxes.Budget, limits
   }
   let (next, children) = boxes.children(input, entry.data + 78, entry.end, budget)?;
   let value = decoder_configuration(input, children, kind, format, limits)?;
-  return Ok((next, Description { codec: kind, format: format, config: value, depth: depth }));
+  Ok((next, Description { codec: kind, format: format, config: value, depth: depth }))
 }
 
 function descriptions(input: [u8], box: boxes.Box, budget: boxes.Budget, limits: Limits): Result[(boxes.Budget, Description[]), pcm.AudioError] {
@@ -222,7 +222,7 @@ function descriptions(input: [u8], box: boxes.Box, budget: boxes.Budget, limits:
     next = after;
     output = output.append(value);
   }
-  return Ok((next, output));
+  Ok((next, output))
 }
 
 function packet_sizes(input: [u8], children: [boxes.Box], scan: Scan): Result[i32[], pcm.AudioError] {
@@ -232,7 +232,7 @@ function packet_sizes(input: [u8], children: [boxes.Box], scan: Scan): Result[i3
       return Err(pcm.Limit);
     }
   }
-  return Ok(sizes);
+  Ok(sizes)
 }
 
 function reject_encryption(children: [boxes.Box]): Result[(), pcm.AudioError] {
@@ -241,7 +241,7 @@ function reject_encryption(children: [boxes.Box]): Result[(), pcm.AudioError] {
       return Err(pcm.Unsupported);
     }
   }
-  return Ok(());
+  Ok(())
 }
 
 function raw_packets(input: [u8], children: [boxes.Box], scan: Scan, descriptions: i32): Result[tables.Packet[], pcm.AudioError] {
@@ -250,7 +250,7 @@ function raw_packets(input: [u8], children: [boxes.Box], scan: Scan, description
   let offsets = tables.offsets(input, exclusive(children, "stco", "co64")?, scan.limits.max_packets, scan.file_bytes)?;
   let chunks = tables.chunks(input, boxes.required(children, "stsc")?, scan.limits.max_packets)?;
   let times = tables.times(input, boxes.required(children, "stts")?, scan.limits.max_packets)?;
-  return tables.packets(sizes, offsets, chunks, times, scan.media, descriptions);
+  tables.packets(sizes, offsets, chunks, times, scan.media, descriptions)
 }
 
 function packets(input: [u8], children: [boxes.Box], scan: Scan, descriptions: i32): Result[Packet[], pcm.AudioError] {
@@ -287,14 +287,14 @@ function packets(input: [u8], children: [boxes.Box], scan: Scan, descriptions: i
     }
     output = output.append(Packet { offset: packet.offset, bytes: packet.bytes, description: packet.description, decode_time: packet.position, presentation_time: pts, duration: packet.duration, sync: keyframe });
   }
-  return Ok(output);
+  Ok(output)
 }
 
 function sample_table(input: [u8], stbl: boxes.Box, scan: Scan): Result[(Scan, Description[], Packet[]), pcm.AudioError] {
   let (b1, children) = boxes.children(input, stbl.data, stbl.end, scan.budget)?;
   let (b2, formats) = descriptions(input, boxes.required(children, "stsd")?, b1, scan.limits)?;
   let values = packets(input, children, Scan { ...scan, budget: b2 }, formats.len())?;
-  return Ok((Scan { ...scan, budget: b2, packets: scan.packets + values.len() }, formats, values));
+  Ok((Scan { ...scan, budget: b2, packets: scan.packets + values.len() }, formats, values))
 }
 
 function track(input: [u8], box: boxes.Box, scan: Scan): Result[(Scan, Option[Track]), pcm.AudioError] {
@@ -308,7 +308,7 @@ function track(input: [u8], box: boxes.Box, scan: Scan): Result[(Scan, Option[Tr
   if wire.be(input, hdlr.data + 8, 4) as u32 != boxes.tag("vide") {
     return Ok((Scan { ...scan, budget: b2 }, None));
   }
-  return video_track(input, children, media, Scan { ...scan, budget: b2 });
+  video_track(input, children, media, Scan { ...scan, budget: b2 })
 }
 
 function video_track(input: [u8], children: [boxes.Box], media: [boxes.Box], scan: Scan): Result[(Scan, Option[Track]), pcm.AudioError] {
@@ -316,14 +316,14 @@ function video_track(input: [u8], children: [boxes.Box], media: [boxes.Box], sca
   let clock = time.clock(input, boxes.required(media, "mdhd")?)?;
   let (next, formats, values) = track_samples(input, media, scan)?;
   let (b5, edits) = time.edits(input, children, next.budget, next.limits.max_edits)?;
-  return Ok((Scan { ...next, budget: b5 }, Some(Track { id: id.id, enabled: id.enabled, clock: clock, descriptions: formats, packets: values, edits: edits })));
+  Ok((Scan { ...next, budget: b5 }, Some(Track { id: id.id, enabled: id.enabled, clock: clock, descriptions: formats, packets: values, edits: edits })))
 }
 
 function track_samples(input: [u8], media: [boxes.Box], scan: Scan): Result[(Scan, Description[], Packet[]), pcm.AudioError] {
   let minf = boxes.required(media, "minf")?;
   let (b1, information) = boxes.children(input, minf.data, minf.end, scan.budget)?;
   let b2 = config.data_reference(input, information, b1)?;
-  return sample_table(input, boxes.required(information, "stbl")?, Scan { ...scan, budget: b2 });
+  sample_table(input, boxes.required(information, "stbl")?, Scan { ...scan, budget: b2 })
 }
 
 function media_boxes(top: [boxes.Box]): Result[tables.Media[], pcm.AudioError] {
@@ -339,7 +339,7 @@ function media_boxes(top: [boxes.Box]): Result[tables.Media[], pcm.AudioError] {
   if media.len() == 0 {
     return Err(pcm.Header);
   }
-  return Ok(media);
+  Ok(media)
 }
 
 pub(package) function validate_limits(input: [u8], limits: Limits): Result[(), pcm.AudioError] {
@@ -355,7 +355,7 @@ pub(package) function validate_limits(input: [u8], limits: Limits): Result[(), p
   if limits.video.max_pixels < 0 || limits.video.max_packet_bytes < 0 {
     return Err(pcm.Limit);
   }
-  return Ok(());
+  Ok(())
 }
 
 function add_track(input: [u8], box: boxes.Box, scan: Scan, own previous: Track[]): Result[(Scan, Track[]), pcm.AudioError] {
@@ -368,7 +368,7 @@ function add_track(input: [u8], box: boxes.Box, scan: Scan, own previous: Track[
     }
     return Ok((next, previous.append(value)));
   }
-  return Ok((next, previous));
+  Ok((next, previous))
 }
 
 function headers(input: [u8], configured: Limits): Result[(Scan, time.Clock, boxes.Box[], bool), pcm.AudioError] {
@@ -381,7 +381,7 @@ function headers(input: [u8], configured: Limits): Result[(Scan, time.Clock, box
     return Err(pcm.Unsupported);
   }
   let (scan, movie, values) = movie_header(input, top, children, next, configured)?;
-  return Ok((scan, movie, values, typed));
+  Ok((scan, movie, values, typed))
 }
 
 function file_type(input: [u8], top: [boxes.Box]): Result[bool, pcm.AudioError] {
@@ -391,18 +391,18 @@ function file_type(input: [u8], top: [boxes.Box]): Result[bool, pcm.AudioError] 
   if ftyp.end - ftyp.data < 8 || (ftyp.end - ftyp.data) % 4 != 0 {
     return Err(pcm.Header);
   }
-  return Ok(true);
+  Ok(true)
 }
 
 function movie_header(input: [u8], top: [boxes.Box], children: boxes.Box[], budget: boxes.Budget, configured: Limits): Result[(Scan, time.Clock, boxes.Box[]), pcm.AudioError] {
   let movie = time.clock(input, boxes.required(children, "mvhd")?)?;
-  return Ok((Scan { budget: budget, media: media_boxes(top)?, limits: configured, packets: 0, file_bytes: input.len() as i64 }, movie, children));
+  Ok((Scan { budget: budget, media: media_boxes(top)?, limits: configured, packets: 0, file_bytes: input.len() as i64 }, movie, children))
 }
 
 function index(input: [u8], configured: Limits): Result[Index, pcm.AudioError] {
   let (scan, movie, children, typed) = headers(input, configured)?;
   let result = collect_tracks(input, scan, movie, children)?;
-  return match check_file_type(result, typed) { Ok(value) => Ok(value), Err(error) => Err(audio_error(error)) };
+  match check_file_type(result, typed) { Ok(value) => Ok(value), Err(error) => Err(audio_error(error)) }
 }
 
 // Legacy QuickTime files can omit ftyp. Keep that exception specific to QTRLE.
@@ -416,7 +416,7 @@ pub(package) function check_file_type(index: Index, typed: bool): Result[Index, 
       }
     }
   }
-  return Ok(index);
+  Ok(index)
 }
 
 function collect_tracks(input: [u8], scan: Scan, movie: time.Clock, children: [boxes.Box]): Result[Index, pcm.AudioError] {
@@ -436,20 +436,20 @@ function collect_tracks(input: [u8], scan: Scan, movie: time.Clock, children: [b
   if tracks.len() == 0 {
     return Err(pcm.Unsupported);
   }
-  return Ok(Index { movie: movie, tracks: tracks, bytes: scan.file_bytes });
+  Ok(Index { movie: movie, tracks: tracks, bytes: scan.file_bytes })
 }
 
 // The file scanner supplies one complete moov box and absolute mdat ranges.
 // The nested box and packet readers remain the same as in the byte-view API.
 pub(package) function inspect_movie(input: [u8], media: tables.Media[], file_bytes: i64, top_boxes: i32, configured: Limits): Result[Index, frame.VideoError] {
-  return match movie_index(input, media, file_bytes, top_boxes, configured) { Ok(value) => Ok(value), Err(error) => Err(video_error(error)) };
+  match movie_index(input, media, file_bytes, top_boxes, configured) { Ok(value) => Ok(value), Err(error) => Err(video_error(error)) }
 }
 
 function source_extent(input: [u8], media: [tables.Media], file_bytes: i64, top_boxes: i32, maximum: i32): Result[(), pcm.AudioError] {
   if file_bytes < input.len() as i64 || media.len() == 0 || top_boxes < 1 || top_boxes > maximum || media.len() > top_boxes {
     return Err(pcm.Header);
   }
-  return media_extents(media, file_bytes);
+  media_extents(media, file_bytes)
 }
 
 function media_extents(media: [tables.Media], file_bytes: i64): Result[(), pcm.AudioError] {
@@ -460,7 +460,7 @@ function media_extents(media: [tables.Media], file_bytes: i64): Result[(), pcm.A
     }
     end = range.end;
   }
-  return Ok(());
+  Ok(())
 }
 
 function metadata_children(input: [u8], budget: boxes.Budget): Result[(boxes.Budget, boxes.Box[]), pcm.AudioError] {
@@ -472,7 +472,7 @@ function metadata_children(input: [u8], budget: boxes.Budget): Result[(boxes.Bud
   if let Some(_) = boxes.one(children, "mvex")? {
     return Err(pcm.Unsupported);
   }
-  return Ok((next, children));
+  Ok((next, children))
 }
 
 function movie_index(input: [u8], media: tables.Media[], file_bytes: i64, top_boxes: i32, configured: Limits): Result[Index, pcm.AudioError] {
@@ -480,10 +480,10 @@ function movie_index(input: [u8], media: tables.Media[], file_bytes: i64, top_bo
   source_extent(input, media, file_bytes, top_boxes, configured.max_boxes)?;
   let (budget, children) = metadata_children(input, boxes.Budget { boxes: top_boxes, maximum: configured.max_boxes })?;
   let movie = time.clock(input, boxes.required(children, "mvhd")?)?;
-  return collect_tracks(input, Scan { budget: budget, media: media, limits: configured, packets: 0, file_bytes: file_bytes }, movie, children);
+  collect_tracks(input, Scan { budget: budget, media: media, limits: configured, packets: 0, file_bytes: file_bytes }, movie, children)
 }
 
 pub function inspect(input: [u8], limits: Limits): Result[Index, frame.VideoError] {
-  return match index(input, limits) { Ok(value) => Ok(value), Err(error) => Err(video_error(error)) };
+  match index(input, limits) { Ok(value) => Ok(value), Err(error) => Err(video_error(error)) }
 }
 ```

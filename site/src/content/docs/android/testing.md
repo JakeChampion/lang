@@ -26,7 +26,7 @@ struct Model { count: i32 }
 enum Msg { Add }
 
 function view(m: Model, s: ui.Screen): ui.El[Msg] {
-  return ui.column([ui.text(m.count.to_string()), ui.button("Add one", Add)]).centered();
+  ui.column([ui.text(m.count.to_string()), ui.button("Add one", Add)]).centered()
 }
 
 function update(own m: Model, msg: Msg): own Model {
@@ -40,23 +40,23 @@ function update(own m: Model, msg: Msg): own Model {
 function started(): sim.Sim[Model, Msg] {
   let program = ui.program(view, update);
   let no_fonts = text.from_faces([], []);
-  return sim.start(Model { count: 0 }, program, no_fonts, 1080, 2400, 2.75);
+  sim.start(Model { count: 0 }, program, no_fonts, 1080, 2400, 2.75)
 }
 
 function test_add(): test.TestOutcome {
   let s = sim.tap(sim.tap(started(), "Add one"), "Add one");
-  return test.assert_eq(s.shell.app.count.to_string() + " " + sim.shows(s, "2").to_string(), "2 true");
+  test.assert_eq(s.shell.app.count.to_string() + " " + sim.shows(s, "2").to_string(), "2 true")
 }
 
 function test_back_closes(): test.TestOutcome {
-  return test.assert_eq(sim.finished(sim.back(started())), true);
+  test.assert_eq(sim.finished(sim.back(started())), true)
 }
 
 function main(): i32 {
   let r = test.new("counter");
   r = r.it("two taps count to 2", test_add);
   r = r.it("the back key closes the app", test_back_closes);
-  return r.finish();
+  r.finish()
 }
 ```
 
@@ -139,7 +139,7 @@ struct Model { count: i32 }
 enum Msg { Add }
 
 function view(m: Model, s: ui.Screen): ui.El[Msg] {
-  return ui.column([ui.text(m.count.to_string()), ui.button("Add one", Add)]).centered();
+  ui.column([ui.text(m.count.to_string()), ui.button("Add one", Add)]).centered()
 }
 
 function update(own m: Model, msg: Msg): own Model {
@@ -151,7 +151,7 @@ function update(own m: Model, msg: Msg): own Model {
 }
 
 function main(): i32 {
-  return web.run(Model { count: 0 }, ui.program(view, update));
+  web.run(Model { count: 0 }, ui.program(view, update))
 }
 ```
 

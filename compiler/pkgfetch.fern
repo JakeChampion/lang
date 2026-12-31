@@ -36,11 +36,11 @@ pub function fetch(url: string, hash: string): fern.Fetched {
   if uerr.len() > 0 {
     return failed("fetch " + url + ": " + uerr);
   }
-  return fern.Fetched { hash: got, dir: dir, err: "" };
+  fern.Fetched { hash: got, dir: dir, err: "" }
 }
 
 function failed(err: string): fern.Fetched {
-  return fern.Fetched { hash: "", dir: "", err: err };
+  fern.Fetched { hash: "", dir: "", err: err }
 }
 
 function download(url: string): (u8[], string) {

@@ -23,7 +23,7 @@ function reference(input: [u8]): i32[] {
     out = out.concat(frame.samples);
     at += frame.bytes_read;
   }
-  return out;
+  out
 }
 
 // The device takes 1000 frames, and `heard` counts those with sound. A
@@ -54,7 +54,7 @@ function silent_frames(samples: [i32]): i32 {
       n += 1;
     }
   }
-  return n;
+  n
 }
 
 function plays_each_decoded_frame(input: [u8]): bool {
@@ -67,16 +67,16 @@ function plays_each_decoded_frame(input: [u8]): bool {
   let wrong = cell_new(0);
   let r = decoded.play(m, input, (): () => take(want, heard, wrong));
   m.close();
-  return r.started && r.line() == "blocks 25, wrote 44100 samples, played true" && wrong.get() == 0 && heard.get() == 22050 && measured(r);
+  r.started && r.line() == "blocks 25, wrote 44100 samples, played true" && wrong.get() == 0 && heard.get() == 22050 && measured(r)
 }
 
 // The decode times are in order, and the device took at least 23 pulls of
 // 1000 frames. The allocations are recorded, not judged.
 function measured(r: decoded.Report): bool {
   let h = r.decode;
-  return h.count == 25 && h.rank(500) <= h.rank(950) && h.rank(950) <= h.max && h.max > 0i64
+  h.count == 25 && h.rank(500) <= h.rank(950) && h.rank(950) <= h.max && h.max > 0i64
     && r.first_allocations >= 0i64 && r.steady_allocations >= 0i64
-    && r.callbacks.calls >= 23i64 && r.callbacks.largest_frames == 1000 && r.callbacks.largest_gap_ns > 0i64;
+    && r.callbacks.calls >= 23i64 && r.callbacks.largest_frames == 1000 && r.callbacks.largest_gap_ns > 0i64
 }
 
 // A frame that does not decode ends the decode. The frames before it play.
@@ -84,7 +84,7 @@ function stops_at_a_truncated_frame(input: [u8]): bool {
   let m = audio.buffered(44100, 2);
   let r = decoded.play(m, input[0:input.len() - 1], (): () => { let _ = pull(1000); });
   m.close();
-  return r.line() == "blocks 24, wrote 42336 samples, played true" && r.decode.count == 24;
+  r.line() == "blocks 24, wrote 42336 samples, played true" && r.decode.count == 24
 }
 
 // A device that takes no sample: the player reports it and stops after
@@ -94,12 +94,12 @@ function reports_a_stalled_device(input: [u8]): bool {
   let pauses = cell_new(0);
   let r = decoded.play(m, input, (): () => pauses.set(pauses.get() + 1));
   m.close();
-  return !r.played && r.blocks < 25 && pauses.get() == decoded.PAUSES && r.callbacks.calls == 0i64 && r.callbacks.largest_gap_ns == -1i64;
+  !r.played && r.blocks < 25 && pauses.get() == decoded.PAUSES && r.callbacks.calls == 0i64 && r.callbacks.largest_gap_ns == -1i64
 }
 
 function reports_a_stream_that_did_not_open(input: [u8]): bool {
   let r = decoded.play(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 2, ring: 0 as usize }, input, (): () => {});
-  return !r.started && r.blocks == 0 && r.decode.count == 0 && r.decode.rank(500) == 0i64;
+  !r.started && r.blocks == 0 && r.decode.count == 0 && r.decode.rank(500) == 0i64
 }
 
 // The rank is the top of the bucket of the value, limited to the maximum.
@@ -109,8 +109,8 @@ function ranks_values(): bool {
     h = h.add(v);
   }
   let big = decoded.histogram().add(1099511627776i64).add(7i64);
-  return h.count == 5 && h.rank(1) == 3i64 && h.rank(500) == 1023i64 && h.rank(800) == 1023i64 && h.rank(1000) == 5000i64 && h.max == 5000i64
-    && big.rank(500) == 7i64 && big.rank(1000) == 1099511627776i64;
+  h.count == 5 && h.rank(1) == 3i64 && h.rank(500) == 1023i64 && h.rank(800) == 1023i64 && h.rank(1000) == 5000i64 && h.max == 5000i64
+    && big.rank(500) == 7i64 && big.rank(1000) == 1099511627776i64
 }
 
 pub function main(): i32 {
@@ -132,5 +132,5 @@ pub function main(): i32 {
   if !ranks_values() {
     return 6;
   }
-  return 0;
+  0
 }

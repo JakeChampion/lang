@@ -4,16 +4,16 @@ import "std/test";
 import "std/f64";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function near(actual: f64, expected: f64, tolerance: f64): bool {
   let delta = actual - expected;
-  return actual.is_finite() && delta >= -tolerance && delta <= tolerance;
+  actual.is_finite() && delta >= -tolerance && delta <= tolerance
 }
 
 function evaluate(kind: i32, coefficients: i32[], input: f64): Result[f64, parametric_eval.EvalError] {
-  return parametric_eval.evaluate(tag_data.ParametricData { function_type: kind, coefficients: coefficients }, input, never);
+  parametric_eval.evaluate(tag_data.ParametricData { function_type: kind, coefficients: coefficients }, input, never)
 }
 
 function formulas(): test.TestOutcome {
@@ -33,7 +33,7 @@ function formulas(): test.TestOutcome {
       return test.fail("all five formulas and distinct corrected type-4 offsets");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function clipping_and_domains(): test.TestOutcome {
@@ -58,7 +58,7 @@ function clipping_and_domains(): test.TestOutcome {
     let polls = cell_new(0);
     let result = parametric_eval.evaluate(tag_data.ParametricData { function_type: kind, coefficients: coefficients }, 0.5, (): bool => {
       polls.set(polls.get() + 1);
-      return false;
+      false
     });
     if polls.get() != 0 || match result { Err(error) => error != expected, _ => true } {
       return test.fail("public shape/domain admission and explicit unsupported subset precede callbacks");
@@ -69,7 +69,7 @@ function clipping_and_domains(): test.TestOutcome {
       return test.fail("finite unit-interval input admission");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function gamma_extremes(): test.TestOutcome {
@@ -80,8 +80,8 @@ function gamma_extremes(): test.TestOutcome {
       }
     }
   }
-  return test.assert_true(match evaluate(0, [1], f64_from_bits(1)) { Ok(v) => near(v, 0.9887050187052799, 0.000000000001), Err(_) => false }
-    && match evaluate(0, [2147483647], 0.5) { Ok(v) => v == 0.0, Err(_) => false });
+  test.assert_true(match evaluate(0, [1], f64_from_bits(1)) { Ok(v) => near(v, 0.9887050187052799, 0.000000000001), Err(_) => false }
+    && match evaluate(0, [2147483647], 0.5) { Ok(v) => v == 0.0, Err(_) => false })
 }
 
 function low_product(): test.TestOutcome {
@@ -94,7 +94,7 @@ function low_product(): test.TestOutcome {
   if near(naive, expected, 0.000000000001) {
     return test.fail("the naive control must expose the amplified low product");
   }
-  return test.assert_true(match evaluate(1, [2147483647, 2147450880, -2147385344], input) { Ok(v) => near(v, expected, 0.000000000000001), Err(_) => false });
+  test.assert_true(match evaluate(1, [2147483647, 2147450880, -2147385344], input) { Ok(v) => near(v, expected, 0.000000000000001), Err(_) => false })
 }
 
 function ownership_and_cancellation(): test.TestOutcome {
@@ -104,7 +104,7 @@ function ownership_and_cancellation(): test.TestOutcome {
   let result = parametric_eval.evaluate(tag_data.ParametricData { function_type: 4, coefficients: coefficients }, 0.25, (): bool => {
     polls.set(polls.get() + 1);
     shared.set(shared.get().with(6, 0));
-    return false;
+    false
   });
   if polls.get() != 2 || coefficients[6] != 16384 || shared.get()[6] != 0 || match result { Ok(v) => v != 0.5, Err(_) => true } {
     return test.fail("borrowed coefficient COW isolation across both polls");
@@ -113,13 +113,13 @@ function ownership_and_cancellation(): test.TestOutcome {
     let count = cell_new(0);
     let result = parametric_eval.evaluate(tag_data.ParametricData { function_type: 4, coefficients: coefficients }, 0.75, (): bool => {
       count.set(count.get() + 1);
-      return count.get() == stop;
+      count.get() == stop
     });
     if count.get() != stop || match result { Err(parametric_eval.EvalError.Cancelled) => false, _ => true } {
       return test.fail("every bounded scalar cancellation poll");
     }
   }
-  return test.assert_true(match evaluate(4, coefficients, 0.25) { Ok(v) => v == 0.5, Err(_) => false });
+  test.assert_true(match evaluate(4, coefficients, 0.25) { Ok(v) => v == 0.5, Err(_) => false })
 }
 
 function frozen_wire(): test.TestOutcome {
@@ -129,7 +129,7 @@ function frozen_wire(): test.TestOutcome {
   let Ok(curve) = tag_data.read_curve(profile[520:552], tag_data.default_curve_limits(), never) else {
     return test.fail("exact frozen curve reader");
   };
-  return test.assert_true(match curve { tag_data.Parametric(data) => match parametric_eval.evaluate(data, 0.5, never) { Ok(v) => near(v, 0.21404519268810552, 0.000000000001), Err(_) => false }, _ => false });
+  test.assert_true(match curve { tag_data.Parametric(data) => match parametric_eval.evaluate(data, 0.5, never) { Ok(v) => near(v, 0.21404519268810552, 0.000000000001), Err(_) => false }, _ => false })
 }
 
 function main(): i32 {
@@ -140,5 +140,5 @@ function main(): i32 {
   runner = runner.it("large-slope compensation retains the low product", low_product);
   runner = runner.it("callback COW, cancellation, and fresh calls", ownership_and_cancellation);
   runner = runner.it("frozen offline sRGB wire curve and independent Decimal value", frozen_wire);
-  return runner.finish();
+  runner.finish()
 }

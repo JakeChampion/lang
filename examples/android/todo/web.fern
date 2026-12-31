@@ -4,5 +4,5 @@ import "std/android/ui/web";
 import "./todo";
 
 function main(): i32 {
-  return web.run(todo.start(), todo.program());
+  web.run(todo.start(), todo.program())
 }

@@ -9,14 +9,14 @@ import "./lexer";
 pub struct ParseResult { decls: ast.Decl[], diags: diag.Diag[] }
 
 function no_diag(): diag.Diag {
-  return diag.at("", 0, 0);
+  diag.at("", 0, 0)
 }
 
 function at(toks: lexer.Tok[], i: i32): lexer.Tok {
   if i >= toks.len() {
     return toks[toks.len() - 1];
   }
-  return toks[i];
+  toks[i]
 }
 
 function describe(t: lexer.Tok): string {
@@ -26,18 +26,18 @@ function describe(t: lexer.Tok): string {
   if t.is_string() {
     return "a string";
   }
-  return f"'{t.text}'";
+  f"'{t.text}'"
 }
 
 struct EParse { node: ast.Expr, pos: i32, ok: bool, err: diag.Diag }
 
 function eok(n: ast.Expr, pos: i32): EParse {
-  return EParse { node: n, pos: pos, ok: true, err: no_diag() };
+  EParse { node: n, pos: pos, ok: true, err: no_diag() }
 }
 
 function eerr(msg: string, t: lexer.Tok, pos: i32): EParse {
   let dummy = ENumber(ast.NumLit { text: "0", line: t.line, col: t.col });
-  return EParse { node: dummy, pos: pos, ok: false, err: diag.at(msg, t.line, t.col) };
+  EParse { node: dummy, pos: pos, ok: false, err: diag.at(msg, t.line, t.col) }
 }
 
 struct AParse { args: ast.Expr[], pos: i32, ok: bool, err: diag.Diag }
@@ -65,7 +65,7 @@ function parse_args(toks: lexer.Tok[], i: i32): AParse {
     let t = at(toks, pos);
     return AParse { args: args, pos: pos, ok: false, err: diag.at("expected ')' to close the argument list, found " + describe(t), t.line, t.col) };
   }
-  return AParse { args: args, pos: pos + 1, ok: true, err: no_diag() };
+  AParse { args: args, pos: pos + 1, ok: true, err: no_diag() }
 }
 
 function parse_ident_expr(toks: lexer.Tok[], i: i32): EParse {
@@ -80,7 +80,7 @@ function parse_ident_expr(toks: lexer.Tok[], i: i32): EParse {
     }
     return eok(ECall(ast.CallExpr { callee: t.text, args: a.args, line: t.line, col: t.col }), a.pos);
   }
-  return eok(EVar(ast.VarRef { name: t.text, line: t.line, col: t.col }), i + 1);
+  eok(EVar(ast.VarRef { name: t.text, line: t.line, col: t.col }), i + 1)
 }
 
 function parse_primary(toks: lexer.Tok[], i: i32): EParse {
@@ -119,7 +119,7 @@ function parse_primary(toks: lexer.Tok[], i: i32): EParse {
 }
 
 function comparison_ops(): string[] {
-  return ["==", "!=", "<", "<=", ">", ">=", "~", "!~"];
+  ["==", "!=", "<", "<=", ">", ">=", "~", "!~"]
 }
 
 function parse_or(toks: lexer.Tok[], i: i32): EParse {
@@ -138,7 +138,7 @@ function parse_or(toks: lexer.Tok[], i: i32): EParse {
     node = EBinary(ast.BinExpr { op: op.text, lhs: node, rhs: right.node, line: op.line, col: op.col });
     pos = right.pos;
   }
-  return eok(node, pos);
+  eok(node, pos)
 }
 
 function parse_and(toks: lexer.Tok[], i: i32): EParse {
@@ -157,7 +157,7 @@ function parse_and(toks: lexer.Tok[], i: i32): EParse {
     node = EBinary(ast.BinExpr { op: op.text, lhs: node, rhs: right.node, line: op.line, col: op.col });
     pos = right.pos;
   }
-  return eok(node, pos);
+  eok(node, pos)
 }
 
 function parse_not(toks: lexer.Tok[], i: i32): EParse {
@@ -169,7 +169,7 @@ function parse_not(toks: lexer.Tok[], i: i32): EParse {
     }
     return eok(EUnary(ast.UnExpr { op: "!", operand: operand.node, line: t.line, col: t.col }), operand.pos);
   }
-  return parse_cmp(toks, i);
+  parse_cmp(toks, i)
 }
 
 function parse_cmp(toks: lexer.Tok[], i: i32): EParse {
@@ -186,15 +186,15 @@ function parse_cmp(toks: lexer.Tok[], i: i32): EParse {
     return right;
   }
   let node = EBinary(ast.BinExpr { op: op.text, lhs: left.node, rhs: right.node, line: op.line, col: op.col });
-  return eok(node, right.pos);
+  eok(node, right.pos)
 }
 
 function parse_add(toks: lexer.Tok[], i: i32): EParse {
-  return parse_left_assoc(toks, i, ["+", "-"], true);
+  parse_left_assoc(toks, i, ["+", "-"], true)
 }
 
 function parse_mul(toks: lexer.Tok[], i: i32): EParse {
-  return parse_left_assoc(toks, i, ["*", "/"], false);
+  parse_left_assoc(toks, i, ["*", "/"], false)
 }
 
 function parse_left_assoc(toks: lexer.Tok[], i: i32, ops: string[], additive: bool): EParse {
@@ -213,14 +213,14 @@ function parse_left_assoc(toks: lexer.Tok[], i: i32, ops: string[], additive: bo
     node = EBinary(ast.BinExpr { op: op.text, lhs: node, rhs: right.node, line: op.line, col: op.col });
     pos = right.pos;
   }
-  return eok(node, pos);
+  eok(node, pos)
 }
 
 function parse_operand(toks: lexer.Tok[], i: i32, additive: bool): EParse {
   if additive {
     return parse_mul(toks, i);
   }
-  return parse_neg(toks, i);
+  parse_neg(toks, i)
 }
 
 function parse_neg(toks: lexer.Tok[], i: i32): EParse {
@@ -232,34 +232,34 @@ function parse_neg(toks: lexer.Tok[], i: i32): EParse {
     }
     return eok(EUnary(ast.UnExpr { op: "-", operand: operand.node, line: t.line, col: t.col }), operand.pos);
   }
-  return parse_primary(toks, i);
+  parse_primary(toks, i)
 }
 
 pub function parse_expr(toks: lexer.Tok[], i: i32): EParse {
-  return parse_or(toks, i);
+  parse_or(toks, i)
 }
 
 struct SParse { node: ast.Stmt, pos: i32, ok: bool, err: diag.Diag, errs: diag.Diag[] }
 
 function sok(n: ast.Stmt, pos: i32): SParse {
   let none: diag.Diag[] = [];
-  return SParse { node: n, pos: pos, ok: true, err: no_diag(), errs: none };
+  SParse { node: n, pos: pos, ok: true, err: no_diag(), errs: none }
 }
 
 function sok_with(n: ast.Stmt, pos: i32, errs: diag.Diag[]): SParse {
-  return SParse { node: n, pos: pos, ok: true, err: no_diag(), errs: errs };
+  SParse { node: n, pos: pos, ok: true, err: no_diag(), errs: errs }
 }
 
 function serr(msg: string, t: lexer.Tok, pos: i32): SParse {
   let dummy = SCall(ast.CallStmt { name: "", line: t.line, col: t.col });
   let none: diag.Diag[] = [];
-  return SParse { node: dummy, pos: pos, ok: false, err: diag.at(msg, t.line, t.col), errs: none };
+  SParse { node: dummy, pos: pos, ok: false, err: diag.at(msg, t.line, t.col), errs: none }
 }
 
 function serr_from(d: diag.Diag, pos: i32): SParse {
   let dummy = SCall(ast.CallStmt { name: "", line: d.line, col: d.col });
   let none: diag.Diag[] = [];
-  return SParse { node: dummy, pos: pos, ok: false, err: d, errs: none };
+  SParse { node: dummy, pos: pos, ok: false, err: d, errs: none }
 }
 
 struct BParse { blk: ast.Block, pos: i32, ok: bool, err: diag.Diag, errs: diag.Diag[] }
@@ -269,7 +269,7 @@ function expect_semi(toks: lexer.Tok[], pos: i32, what: string): SParse {
   if !t.punct(";") {
     return serr(f"expected ';' after {what}, found {describe(t)}", t, pos);
   }
-  return sok(SCall(ast.CallStmt { name: "", line: 0, col: 0 }), pos + 1);
+  sok(SCall(ast.CallStmt { name: "", line: 0, col: 0 }), pos + 1)
 }
 
 function parse_set(toks: lexer.Tok[], i: i32): SParse {
@@ -291,7 +291,7 @@ function parse_set(toks: lexer.Tok[], i: i32): SParse {
     return semi;
   }
   let s = SSet(ast.SetStmt { target: target.text, op: op.text, value: v.node, line: kw.line, col: kw.col });
-  return sok(s, semi.pos);
+  sok(s, semi.pos)
 }
 
 function parse_unset(toks: lexer.Tok[], i: i32): SParse {
@@ -304,7 +304,7 @@ function parse_unset(toks: lexer.Tok[], i: i32): SParse {
   if !semi.ok {
     return semi;
   }
-  return sok(SUnset(ast.UnsetStmt { target: target.text, line: kw.line, col: kw.col }), semi.pos);
+  sok(SUnset(ast.UnsetStmt { target: target.text, line: kw.line, col: kw.col }), semi.pos)
 }
 
 function parse_return(toks: lexer.Tok[], i: i32): SParse {
@@ -343,7 +343,7 @@ function parse_return(toks: lexer.Tok[], i: i32): SParse {
     return semi;
   }
   let r = SReturn(ast.ReturnStmt { action: action.text, args: args, has_args: has_args, line: kw.line, col: kw.col });
-  return sok(r, semi.pos);
+  sok(r, semi.pos)
 }
 
 function parse_call(toks: lexer.Tok[], i: i32): SParse {
@@ -356,7 +356,7 @@ function parse_call(toks: lexer.Tok[], i: i32): SParse {
   if !semi.ok {
     return semi;
   }
-  return sok(SCall(ast.CallStmt { name: name.text, line: kw.line, col: kw.col }), semi.pos);
+  sok(SCall(ast.CallStmt { name: name.text, line: kw.line, col: kw.col }), semi.pos)
 }
 
 function parse_new(toks: lexer.Tok[], i: i32): SParse {
@@ -377,7 +377,7 @@ function parse_new(toks: lexer.Tok[], i: i32): SParse {
   if !semi.ok {
     return semi;
   }
-  return sok(SNew(ast.NewStmt { name: name.text, init: init.node, line: kw.line, col: kw.col }), semi.pos);
+  sok(SNew(ast.NewStmt { name: name.text, init: init.node, line: kw.line, col: kw.col }), semi.pos)
 }
 
 function parse_include(toks: lexer.Tok[], i: i32): SParse {
@@ -390,7 +390,7 @@ function parse_include(toks: lexer.Tok[], i: i32): SParse {
   if !semi.ok {
     return semi;
   }
-  return sok(SInclude(ast.IncludeStmt { path: path.text, line: kw.line, col: kw.col }), semi.pos);
+  sok(SInclude(ast.IncludeStmt { path: path.text, line: kw.line, col: kw.col }), semi.pos)
 }
 
 function parse_expr_stmt(toks: lexer.Tok[], i: i32): SParse {
@@ -403,7 +403,7 @@ function parse_expr_stmt(toks: lexer.Tok[], i: i32): SParse {
   if !semi.ok {
     return semi;
   }
-  return sok(SExpr(ast.ExprStmt { value: e.node, line: t.line, col: t.col }), semi.pos);
+  sok(SExpr(ast.ExprStmt { value: e.node, line: t.line, col: t.col }), semi.pos)
 }
 
 function arm_keyword(toks: lexer.Tok[], i: i32): Option[string] {
@@ -417,7 +417,7 @@ function arm_keyword(toks: lexer.Tok[], i: i32): Option[string] {
   if t.word("else") && at(toks, i + 1).word("if") {
     return Some("else if");
   }
-  return None;
+  None
 }
 
 function parse_if(toks: lexer.Tok[], i: i32): SParse {
@@ -453,7 +453,7 @@ function parse_if(toks: lexer.Tok[], i: i32): SParse {
     };
     spelling = next;
   }
-  return finish_if(toks, pos, arms, kw, inner);
+  finish_if(toks, pos, arms, kw, inner)
 }
 
 function finish_if(toks: lexer.Tok[], pos: i32, arms: ast.IfArm[], kw: lexer.Tok, inner: diag.Diag[]): SParse {
@@ -468,7 +468,7 @@ function finish_if(toks: lexer.Tok[], pos: i32, arms: ast.IfArm[], kw: lexer.Tok
     return serr_from(eb.err, eb.pos);
   }
   let withelse = SIf(ast.IfStmt { arms: arms, else_blk: eb.blk, has_else: true, line: kw.line, col: kw.col });
-  return sok_with(withelse, eb.pos, array.concat(inner, eb.errs));
+  sok_with(withelse, eb.pos, array.concat(inner, eb.errs))
 }
 
 function parse_keyword_stmt(toks: lexer.Tok[], i: i32, w: string): SParse {
@@ -498,11 +498,11 @@ function parse_keyword_stmt(toks: lexer.Tok[], i: i32, w: string): SParse {
 }
 
 function stmt_keywords(): string[] {
-  return ["set", "unset", "if", "return", "call", "new", "include"];
+  ["set", "unset", "if", "return", "call", "new", "include"]
 }
 
 function is_keyword_stmt(w: string): bool {
-  return cmp.contains(stmt_keywords(), w);
+  cmp.contains(stmt_keywords(), w)
 }
 
 pub function parse_stmt(toks: lexer.Tok[], i: i32): SParse {
@@ -541,7 +541,7 @@ function recover_stmt(toks: lexer.Tok[], i: i32): i32 {
     }
     pos += 1;
   }
-  return pos;
+  pos
 }
 
 pub function parse_block(toks: lexer.Tok[], i: i32): BParse {
@@ -569,14 +569,14 @@ pub function parse_block(toks: lexer.Tok[], i: i32): BParse {
     }
   }
   let done = ast.Block { stmts: stmts, line: open.line, col: open.col };
-  return BParse { blk: done, pos: pos + 1, ok: true, err: no_diag(), errs: errs };
+  BParse { blk: done, pos: pos + 1, ok: true, err: no_diag(), errs: errs }
 }
 
 struct PParse { blk: ast.PropBlock, pos: i32, ok: bool, err: diag.Diag }
 
 function perr(msg: string, t: lexer.Tok, pos: i32, props: ast.Prop[]): PParse {
   let blk = ast.PropBlock { props: props, line: t.line, col: t.col };
-  return PParse { blk: blk, pos: pos, ok: false, err: diag.at(msg, t.line, t.col) };
+  PParse { blk: blk, pos: pos, ok: false, err: diag.at(msg, t.line, t.col) }
 }
 
 function parse_prop_block(toks: lexer.Tok[], i: i32): PParse {
@@ -598,7 +598,7 @@ function parse_prop_block(toks: lexer.Tok[], i: i32): PParse {
     pos = one.pos;
   }
   let blk = ast.PropBlock { props: props, line: open.line, col: open.col };
-  return PParse { blk: blk, pos: pos + 1, ok: true, err: no_diag() };
+  PParse { blk: blk, pos: pos + 1, ok: true, err: no_diag() }
 }
 
 function parse_prop(toks: lexer.Tok[], i: i32, props: ast.Prop[]): PParse {
@@ -631,31 +631,31 @@ function parse_prop(toks: lexer.Tok[], i: i32, props: ast.Prop[]): PParse {
     return perr(f"expected ';' after the value of '{name.text}', found {describe(bad)}", bad, v.pos, props);
   }
   let ep = ast.Prop { name: name.text, value: PVExpr(v.node), line: name.line, col: name.col };
-  return PParse { blk: ast.PropBlock { props: props.append(ep), line: name.line, col: name.col }, pos: v.pos + 1, ok: true, err: no_diag() };
+  PParse { blk: ast.PropBlock { props: props.append(ep), line: name.line, col: name.col }, pos: v.pos + 1, ok: true, err: no_diag() }
 }
 
 struct DParse { decl: ast.Decl, pos: i32, ok: bool, err: diag.Diag, errs: diag.Diag[] }
 
 function dok(d: ast.Decl, pos: i32, errs: diag.Diag[]): DParse {
-  return DParse { decl: d, pos: pos, ok: true, err: no_diag(), errs: errs };
+  DParse { decl: d, pos: pos, ok: true, err: no_diag(), errs: errs }
 }
 
 function derr(msg: string, t: lexer.Tok, pos: i32): DParse {
   let dummy = DVcl(ast.VclDecl { version: "", line: t.line, col: t.col });
   let none: diag.Diag[] = [];
-  return DParse { decl: dummy, pos: pos, ok: false, err: diag.at(msg, t.line, t.col), errs: none };
+  DParse { decl: dummy, pos: pos, ok: false, err: diag.at(msg, t.line, t.col), errs: none }
 }
 
 function derr_from(d: diag.Diag, pos: i32): DParse {
   let dummy = DVcl(ast.VclDecl { version: "", line: d.line, col: d.col });
   let none: diag.Diag[] = [];
-  return DParse { decl: dummy, pos: pos, ok: false, err: d, errs: none };
+  DParse { decl: dummy, pos: pos, ok: false, err: d, errs: none }
 }
 
 function no_errs(): diag.Diag[] {
   let none: diag.Diag[] = [];
 
-  return none;
+  none
 }
 
 function parse_vcl(toks: lexer.Tok[], i: i32): DParse {
@@ -699,7 +699,7 @@ function parse_import(toks: lexer.Tok[], i: i32): DParse {
     return derr("expected ';' after the import, found " + describe(t), t, pos);
   }
   let d = DImport(ast.ImportDecl { module: name.text, from: from, has_from: has_from, line: kw.line, col: kw.col });
-  return dok(d, pos + 1, no_errs());
+  dok(d, pos + 1, no_errs())
 }
 
 function parse_backend(toks: lexer.Tok[], i: i32): DParse {
@@ -723,7 +723,7 @@ function parse_backend(toks: lexer.Tok[], i: i32): DParse {
     return derr_from(body.err, body.pos);
   }
   let d = DBackend(ast.BackendDecl { name: name.text, props: body.blk, none: false, line: kw.line, col: kw.col });
-  return dok(d, body.pos, no_errs());
+  dok(d, body.pos, no_errs())
 }
 
 function parse_probe(toks: lexer.Tok[], i: i32): DParse {
@@ -737,7 +737,7 @@ function parse_probe(toks: lexer.Tok[], i: i32): DParse {
     return derr_from(body.err, body.pos);
   }
   let d = DProbe(ast.ProbeDecl { name: name.text, props: body.blk, line: kw.line, col: kw.col });
-  return dok(d, body.pos, no_errs());
+  dok(d, body.pos, no_errs())
 }
 
 function parse_sub(toks: lexer.Tok[], i: i32): DParse {
@@ -751,7 +751,7 @@ function parse_sub(toks: lexer.Tok[], i: i32): DParse {
     return derr_from(body.err, body.pos);
   }
   let d = DSub(ast.SubDecl { name: name.text, body: body.blk, line: kw.line, col: kw.col });
-  return dok(d, body.pos, body.errs);
+  dok(d, body.pos, body.errs)
 }
 
 struct EntryParse { entry: ast.AclEntry, pos: i32, ok: bool, err: diag.Diag }
@@ -801,7 +801,7 @@ function parse_acl_entry(toks: lexer.Tok[], i: i32): EntryParse {
     let semi = at(toks, pos);
     return EntryParse { entry: entry, pos: pos, ok: false, err: diag.at("expected ';' after the ACL entry, found " + describe(semi), semi.line, semi.col) };
   }
-  return EntryParse { entry: entry, pos: pos + 1, ok: true, err: no_diag() };
+  EntryParse { entry: entry, pos: pos + 1, ok: true, err: no_diag() }
 }
 
 function parse_acl(toks: lexer.Tok[], i: i32): DParse {
@@ -828,7 +828,7 @@ function parse_acl(toks: lexer.Tok[], i: i32): DParse {
     pos = e.pos;
   }
   let d = DAcl(ast.AclDecl { name: name.text, entries: entries, line: kw.line, col: kw.col });
-  return dok(d, pos + 1, no_errs());
+  dok(d, pos + 1, no_errs())
 }
 
 function parse_top_include(toks: lexer.Tok[], i: i32): DParse {
@@ -839,11 +839,11 @@ function parse_top_include(toks: lexer.Tok[], i: i32): DParse {
   let SInclude(inc) = s.node else {
     return derr("expected an include", at(toks, i), i);
   };
-  return dok(DInclude(inc), s.pos, no_errs());
+  dok(DInclude(inc), s.pos, no_errs())
 }
 
 function decl_keywords(): string[] {
-  return ["vcl", "import", "include", "backend", "probe", "acl", "sub"];
+  ["vcl", "import", "include", "backend", "probe", "acl", "sub"]
 }
 
 function parse_decl(toks: lexer.Tok[], i: i32): DParse {
@@ -901,7 +901,7 @@ function recover_decl(toks: lexer.Tok[], from: i32, at_least: i32): i32 {
     }
     pos += 1;
   }
-  return pos;
+  pos
 }
 
 pub function parse(src: string): ParseResult {
@@ -920,5 +920,5 @@ pub function parse(src: string): ParseResult {
       pos = recover_decl(lr.toks, d.pos, pos + 1);
     }
   }
-  return ParseResult { decls: decls, diags: diags };
+  ParseResult { decls: decls, diags: diags }
 }

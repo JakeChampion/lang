@@ -2,7 +2,7 @@ import "../packages/codecs/jpeg/entropy";
 import "std/i32";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function emit_case(path: string): i32 {
@@ -14,7 +14,7 @@ function emit_case(path: string): i32 {
     if block.values.len() != 64 {
       return Err("coefficient count");
     }
-    return Ok(kept.append(block));
+    Ok(kept.append(block))
   });
   print("begin " + path);
   match result {
@@ -38,7 +38,7 @@ function emit_case(path: string): i32 {
       return 4;
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -52,5 +52,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

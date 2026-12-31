@@ -20,19 +20,19 @@ import "std/audio/alac/entropy";
 import "std/audio/pcm";
 
 function clip(value: i32, depth: i32): i32 {
-  return value << 32 - depth >> 32 - depth;
+  value << 32 - depth >> 32 - depth
 }
 
 function delta(own values: i32[], count: i32, depth: i32): i32[] {
   for i in 1..count {
     values = values.with(i, clip(values[i] + values[i - 1], depth));
   }
-  return values;
+  values
 }
 
 @inline
 function sign(value: i32): i32 {
-  return if value > 0 { 1 } else if value < 0 { -1 } else { 0 };
+  if value > 0 { 1 } else if value < 0 { -1 } else { 0 }
 }
 
 // Order 4 keeps its coefficients in locals, as Apple's decoder does.
@@ -72,7 +72,7 @@ function restore4(own values: i32[], count: i32, coefficients: [i32], shift: i32
       }
     }
   }
-  return values;
+  values
 }
 
 // Order 8 keeps its coefficients in locals, as Apple's decoder does.
@@ -140,7 +140,7 @@ function restore8(own values: i32[], count: i32, coefficients: [i32], shift: i32
       }
     }
   }
-  return values;
+  values
 }
 
 // Validate scratch and predictor extents before direct, delta, or adaptive reconstruction.
@@ -198,6 +198,6 @@ pub function restore(own values: i32[], count: i32, parameters: entropy.Paramete
       }
     }
   }
-  return Ok((values, taps));
+  Ok((values, taps))
 }
 ```

@@ -52,11 +52,11 @@ pub function sign(a: options.Aws, method: string, base: fields.Field[], at: opti
   for k in kept {
     f = fields.insert(f, k.name, k.value);
   }
-  return fields.insert(f, "authorization", f"AWS4-HMAC-SHA256 Credential={a.access}/{scope},SignedHeaders={signed},Signature={signature}");
+  fields.insert(f, "authorization", f"AWS4-HMAC-SHA256 Credential={a.access}/{scope},SignedHeaders={signed},Signature={signature}")
 }
 
 function pad(n: i32, width: i32): string {
-  return n.to_string().pad_start(width, '0');
+  n.to_string().pad_start(width, '0')
 }
 
 // The names of `f`, sorted and joined with `;`.
@@ -65,7 +65,7 @@ function names(f: fields.Field[]): string {
   for x in f {
     out = out.append(x.name);
   }
-  return cmp.sort_by(out, (a: string, b: string): i32 => a.cmp(b)).join(";");
+  cmp.sort_by(out, (a: string, b: string): i32 => a.cmp(b)).join(";")
 }
 
 // The canonical request of the crate: the method, the path, the query, the
@@ -80,7 +80,7 @@ pub function canonical(method: string, f: fields.Field[], at: options.Origin, bo
   let q = at.target.index_of("?");
   let path = at.target.take(q.unwrap_or(at.target.len()));
   let query = if let Some(i) = q { at.target.drop(i + 1) } else { "" };
-  return method + "\n" + path + "\n" + canonical_query(query) + "\n" + lines.join("\n") + "\n\n" + names(f) + "\n" + hex.encode(crypto.sha256(body));
+  method + "\n" + path + "\n" + canonical_query(query) + "\n" + lines.join("\n") + "\n\n" + names(f) + "\n" + hex.encode(crypto.sha256(body))
 }
 
 // The pairs of the query, decoded as a form decodes them and encoded again
@@ -96,7 +96,7 @@ pub function canonical_query(query: string): string {
     let value = if let Some(e) = eq { part.drop(e + 1) } else { "" };
     pairs = pairs.append(encoded(url.form_decode_bytes(key)) + "=" + encoded(url.form_decode_bytes(value)));
   }
-  return cmp.sort_by(pairs, (a: string, b: string): i32 => a.cmp(b)).join("&");
+  cmp.sort_by(pairs, (a: string, b: string): i32 => a.cmp(b)).join("&")
 }
 
 function encoded(bytes: u8[]): string {
@@ -110,5 +110,5 @@ function encoded(bytes: u8[]): string {
       out += "%" + (c as i32).to_hex().to_ascii_upper().pad_start(2, '0');
     }
   }
-  return out;
+  out
 }

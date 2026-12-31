@@ -24,7 +24,7 @@ function apart(got: f32[], want: f32[]): f32 {
   for i in 0..got.len() {
     most = most.max((got[i] - want[i]).abs());
   }
-  return most;
+  most
 }
 
 function tensors(): Result[safetensors.Tensors, string] {
@@ -87,14 +87,14 @@ function test_config(): test.TestOutcome {
   for n in sizes {
     parts = parts.append(n.to_string());
   }
-  return test.assert_eq(parts.join(" ") + " " + c.eps.to_string() + " " + w.tied.to_string(), "16 2 2 24 16 4 2 24 60 4 4 24 64 1e-6 false");
+  test.assert_eq(parts.join(" ") + " " + c.eps.to_string() + " " + w.tied.to_string(), "16 2 2 24 16 4 2 24 60 4 4 24 64 1e-6 false")
 }
 
 function fault(text: string): string {
-  return match picture.config(text) {
+  match picture.config(text) {
     Ok(_) => "a configuration",
     Err(e) => e.message(),
-  };
+  }
 }
 
 function changed(from: string, to: string): string {
@@ -102,7 +102,7 @@ function changed(from: string, to: string): string {
   if !text.contains(from) {
     return "the fixture does not have " + from;
   }
-  return fault(text.replace(from, to));
+  fault(text.replace(from, to))
 }
 
 function test_bad_configs(): test.TestOutcome {
@@ -138,7 +138,7 @@ function test_bad_configs(): test.TestOutcome {
     Ok(_) => "a configuration",
     Err(e) => e.message(),
   };
-  return test.assert_eq(got.join("\n") + "\n" + words, want.join("\n") + "\npicture: decoder: the configuration has the hidden_act relu, which is not supported");
+  test.assert_eq(got.join("\n") + "\n" + words, want.join("\n") + "\npicture: decoder: the configuration has the hidden_act relu, which is not supported")
 }
 
 // The tensors of the fixture with the tensor `name` left out, or with the
@@ -156,7 +156,7 @@ function without(name: string, shape: i32[]): Result[safetensors.Tensors, string
       kept = kept.append(tensor.of(shape, all.tensors[at].data));
     }
   }
-  return Ok(safetensors.Tensors { places: places, tensors: kept });
+  Ok(safetensors.Tensors { places: places, tensors: kept })
 }
 
 function model_fault(name: string, shape: i32[]): string {
@@ -169,10 +169,10 @@ function model_fault(name: string, shape: i32[]): string {
       return why;
     },
   };
-  return match picture.model(c, all) {
+  match picture.model(c, all) {
     Ok(_) => "a model",
     Err(e) => e.message(),
-  };
+  }
 }
 
 function test_bad_weights(): test.TestOutcome {
@@ -195,7 +195,7 @@ function test_bad_weights(): test.TestOutcome {
     "picture: the weights have no tensor model.vision_model.post_layernorm.weight",
     "picture: the weights have no tensor model.connector.modality_projection.proj.weight",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
+  test.assert_eq(got.join("\n"), want.join("\n"))
 }
 
 function test_rows(): test.TestOutcome {
@@ -224,7 +224,7 @@ function test_rows(): test.TestOutcome {
     });
   }
   let want = "true 256 96\npicture: the picture does not have the size of the configuration\npicture: the picture does not have the size of the configuration\npicture: tensor: joined: the values are not the rows of the encoder\npicture: tensor: joined: the values are not the rows of the encoder";
-  return test.assert_eq(near.to_string() + " " + seen.len().to_string() + " " + rows.len().to_string() + "\n" + faults.join("\n"), want);
+  test.assert_eq(near.to_string() + " " + seen.len().to_string() + " " + rows.len().to_string() + "\n" + faults.join("\n"), want)
 }
 
 // The scores and the tokens of the reference for a question with the
@@ -283,7 +283,7 @@ function test_answer(): test.TestOutcome {
   for id in want {
     wanted = wanted.append(id.to_string());
   }
-  return test.assert_eq(made.join(" "), wanted.join(" "));
+  test.assert_eq(made.join(" "), wanted.join(" "))
 }
 
 function test_marks(): test.TestOutcome {
@@ -312,7 +312,7 @@ function test_marks(): test.TestOutcome {
     });
   }
   let want = "true 96\npicture: the tokens do not have one mark for each row of the picture\npicture: the tokens do not have one mark for each row of the picture\npicture: decoder: the token 64 is not in the vocabulary";
-  return test.assert_eq(placed.to_string() + " " + x.len().to_string() + "\n" + faults.join("\n"), want);
+  test.assert_eq(placed.to_string() + " " + x.len().to_string() + "\n" + faults.join("\n"), want)
 }
 
 // The largest difference between a byte of `got` and of `want`, or -1
@@ -325,7 +325,7 @@ function bytes_apart(got: [u8], want: [u8]): i32 {
   for i in 0..got.len() {
     most = most.max((got[i] as i32 - want[i] as i32).abs());
   }
-  return most;
+  most
 }
 
 function test_sized(): test.TestOutcome {
@@ -353,11 +353,11 @@ function test_sized(): test.TestOutcome {
       Err(e) => e.message(),
     });
   }
-  return test.assert_eq(lines.join("\n"), "23x17 0\n5x7 0\n16x40 0\n64x16 0\n0\npicture: the picture does not have the size of the configuration\npicture: the picture does not have the size of the configuration\npicture: the picture does not have the size of the configuration\na picture of 12 bytes");
+  test.assert_eq(lines.join("\n"), "23x17 0\n5x7 0\n16x40 0\n64x16 0\n0\npicture: the picture does not have the size of the configuration\npicture: the picture does not have the size of the configuration\npicture: the picture does not have the size of the configuration\na picture of 12 bytes")
 }
 
 function test_prompt(): test.TestOutcome {
-  return test.assert_eq(picture.prompt("Why?", 3) + "|" + picture.prompt("", 0), "<|im_start|>User:<fake_token_around_image><global-img><image><image><image><fake_token_around_image>Why?<end_of_utterance>\nAssistant:|<|im_start|>User:<fake_token_around_image><global-img><fake_token_around_image><end_of_utterance>\nAssistant:");
+  test.assert_eq(picture.prompt("Why?", 3) + "|" + picture.prompt("", 0), "<|im_start|>User:<fake_token_around_image><global-img><image><image><image><fake_token_around_image>Why?<end_of_utterance>\nAssistant:|<|im_start|>User:<fake_token_around_image><global-img><fake_token_around_image><end_of_utterance>\nAssistant:")
 }
 
 // The text of a conversation: the picture is in the first question only,
@@ -366,7 +366,7 @@ function test_asked(): test.TestOutcome {
   let turns = [picture.Turn { question: "What <image> is it?", answer: "A fern." }, picture.Turn { question: "Where?", answer: "An <image>." }];
   let text = picture.asked(turns, "Why <image>?");
   let want = "<|im_start|>User:<image>What image is it?<end_of_utterance>\nAssistant: A fern.<end_of_utterance>\nUser: Where?<end_of_utterance>\nAssistant: An image.<end_of_utterance>\nUser: Why image?<end_of_utterance>\nAssistant:";
-  return test.assert_eq(text + "|" + (picture.shown(picture.asked([], "Why?"), 2) == picture.prompt("Why?", 2)).to_string(), want + "|true");
+  test.assert_eq(text + "|" + (picture.shown(picture.asked([], "Why?"), 2) == picture.prompt("Why?", 2)).to_string(), want + "|true")
 }
 
 // A square of 2 by 2 pixels whose red values are 0 to 3, after `upright`
@@ -379,7 +379,7 @@ function reds(o: i32): string {
   let Ok(out) = picture.upright(rgb, 2, 2, o) else {
     return "a fault";
   };
-  return [0, 3, 6, 9].map((i: i32): string => out[i].to_string()).join("");
+  [0, 3, 6, 9].map((i: i32): string => out[i].to_string()).join("")
 }
 
 // The red values of a picture of 3 by 2 pixels after `upright`: 0 to 5
@@ -392,7 +392,7 @@ function wide_reds(o: i32): string {
   let Ok(out) = picture.upright(rgb, 3, 2, o) else {
     return "a fault";
   };
-  return [0, 3, 6, 9, 12, 15].map((i: i32): string => out[i].to_string()).join("");
+  [0, 3, 6, 9, 12, 15].map((i: i32): string => out[i].to_string()).join("")
 }
 
 // Each EXIF orientation, and a number that is not one.
@@ -404,17 +404,17 @@ function test_upright(): test.TestOutcome {
   for o in 1..9 {
     got = got.append(wide_reds(o));
   }
-  return test.assert_eq(got.join(" "), "0123 1032 3210 2301 0213 2031 3120 1302 0123 012345 210543 543210 345012 031425 304152 524130 251403");
+  test.assert_eq(got.join(" "), "0123 1032 3210 2301 0213 2031 3120 1302 0123 012345 210543 543210 345012 031425 304152 524130 251403")
 }
 
 // `jpg` with an EXIF segment for the orientation `value` after its start.
 function with_exif(jpg: u8[], value: u8): u8[] {
   let body = [69u8, 120u8, 105u8, 102u8, 0u8, 0u8, 73u8, 73u8, 42u8, 0u8, 8u8, 0u8, 0u8, 0u8, 1u8, 0u8, 18u8, 1u8, 3u8, 0u8, 1u8, 0u8, 0u8, 0u8, value, 0u8, 0u8, 0u8];
-  return jpg.take(2).concat([255u8, 225u8, 0u8, (body.len() + 2) as u8]).concat(body).concat(jpg.drop(2));
+  jpg.take(2).concat([255u8, 225u8, 0u8, (body.len() + 2) as u8]).concat(body).concat(jpg.drop(2))
 }
 
 function is_red(rgb: [u8], at: i32): bool {
-  return rgb[at * 3] > 150u8 && rgb[at * 3 + 1] < 100u8;
+  rgb[at * 3] > 150u8 && rgb[at * 3 + 1] < 100u8
 }
 
 // A picture of 16 by 16 pixels with a red top half and a blue bottom
@@ -438,7 +438,7 @@ function test_square(): test.TestOutcome {
     Ok(_) => "a square",
     Err(e) => e.message(),
   };
-  return test.assert_eq(got.join(" ") + "|" + bad, "rrbb rrbb brbr|picture: the file is not a picture that the module reads: jpeg: not a JPEG file");
+  test.assert_eq(got.join(" ") + "|" + bad, "rrbb rrbb brbr|picture: the file is not a picture that the module reads: jpeg: not a JPEG file")
 }
 
 // A picture of 32 by 16 pixels with a red left half, as a PNG file and as
@@ -455,7 +455,7 @@ function test_preview(): test.TestOutcome {
       Err(e) => e.message(),
     });
   }
-  return test.assert_eq(got.join(" "), "8x4 rbr 4x8 rrb");
+  test.assert_eq(got.join(" "), "8x4 rbr 4x8 rrb")
 }
 
 function main(): i32 {
@@ -472,5 +472,5 @@ function main(): i32 {
   r = r.it("a square becomes upright", test_upright);
   r = r.it("the square of a file", test_square);
   r = r.it("a small picture for a screen", test_preview);
-  return r.finish();
+  r.finish()
 }

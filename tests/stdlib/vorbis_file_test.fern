@@ -12,11 +12,11 @@ function complete(): test.TestOutcome {
       return test.fail(value.name + ": " + e);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
   let runner = test.new("Ogg Vorbis independent complete-file PCM");
   runner = runner.it("all samples and final lengths against libvorbisfile", complete);
-  return runner.finish();
+  runner.finish()
 }

@@ -27,11 +27,11 @@ pub opaque struct Input { buffer: source.Buffer, codec: Codec, limits: pcm.Limit
 pub struct Frame { rate: i32, channels: i32, frames: i32, samples: f32[] }
 
 pub function layer1(limits: pcm.Limits, window: source.Limits): Result[Input, source.ReadError] {
-  return Ok(Input { buffer: source.create(window)?, codec: One(mp1.decoder()), limits: limits, metadata_left: limits.max_input_bytes, free: 0, rate: 0, channels: 0 });
+  Ok(Input { buffer: source.create(window)?, codec: One(mp1.decoder()), limits: limits, metadata_left: limits.max_input_bytes, free: 0, rate: 0, channels: 0 })
 }
 
 pub function layer2(limits: pcm.Limits, window: source.Limits): Result[Input, source.ReadError] {
-  return Ok(Input { buffer: source.create(window)?, codec: Two(mp2.decoder(), mp2.workspace()), limits: limits, metadata_left: limits.max_input_bytes, free: 0, rate: 0, channels: 0 });
+  Ok(Input { buffer: source.create(window)?, codec: Two(mp2.decoder(), mp2.workspace()), limits: limits, metadata_left: limits.max_input_bytes, free: 0, rate: 0, channels: 0 })
 }
 
 function fill(own b: source.Buffer, needed: i32, read: (i32) => Result[u8[], IoError]): Result[source.Buffer, source.ReadError] {
@@ -39,7 +39,7 @@ function fill(own b: source.Buffer, needed: i32, read: (i32) => Result[u8[], IoE
     let (next, _) = b.ensure(needed, read)?;
     b = next;
   }
-  return Ok(b);
+  Ok(b)
 }
 
 function skip_payload(own buffer: source.Buffer, remaining: i32, read: (i32) => Result[u8[], IoError]): Result[source.Buffer, source.ReadError] {
@@ -52,7 +52,7 @@ function skip_payload(own buffer: source.Buffer, remaining: i32, read: (i32) => 
     buffer = buffer.advance(count)?;
     remaining -= count;
   }
-  return Ok(buffer);
+  Ok(buffer)
 }
 
 function skip_id3(own buffer: source.Buffer, tag: metadata.Id3, read: (i32) => Result[u8[], IoError]): Result[source.Buffer, source.ReadError] {
@@ -68,7 +68,7 @@ function skip_id3(own buffer: source.Buffer, tag: metadata.Id3, read: (i32) => R
   if let Err(e) = metadata.check_footer(buffer.view(), header) {
     return Err(source.ReadAudio(e));
   }
-  return buffer.advance(10);
+  buffer.advance(10)
 }
 
 function leading_tags(own buffer: source.Buffer, budget: i32, read: (i32) => Result[u8[], IoError]): Result[(source.Buffer, i32), source.ReadError] {
@@ -83,7 +83,7 @@ function leading_tags(own buffer: source.Buffer, budget: i32, read: (i32) => Res
     buffer = skip_id3(buffer, tag, read)?;
     buffer = fill(buffer, 4, read)?;
   }
-  return Ok((buffer, budget));
+  Ok((buffer, budget))
 }
 
 function extent(input: [u8], one: bool, free: i32, maximum: i32): Result[i32, pcm.AudioError] {
@@ -95,12 +95,12 @@ function extent(input: [u8], one: bool, free: i32, maximum: i32): Result[i32, pc
     return Ok(h.bytes);
   }
   let sized = header.resolve(input, 0, h, free, maximum)?;
-  return Ok(sized.bytes);
+  Ok(sized.bytes)
 }
 
 function discover_probe(b: source.Buffer, search: framing.Search, maximum: i32): Result[framing.Probe, source.ReadError] {
   let end = if b.eof { metadata.audio_end(b.view()).unwrap_or(b.available()) } else { b.available() };
-  return match framing.probe(b.view()[:end], search, maximum, b.eof) {
+  match framing.probe(b.view()[:end], search, maximum, b.eof) {
     Ok(p) => Ok(p),
     Err(e) => {
       if end < b.available() {
@@ -112,7 +112,7 @@ function discover_probe(b: source.Buffer, search: framing.Search, maximum: i32):
       }
       return Err(source.ReadAudio(e));
     },
-  };
+  }
 }
 
 function discover(own b: source.Buffer, maximum: i32, read: (i32) => Result[u8[], IoError]): Result[(source.Buffer, i32), source.ReadError] {
@@ -164,7 +164,7 @@ function packet(own buffer: source.Buffer, one: bool, size: i32, free: i32, limi
   if buffer.available() < size {
     return Err(source.ReadAudio(pcm.Truncated));
   }
-  return Ok((buffer, free, size));
+  Ok((buffer, free, size))
 }
 
 function trailing_tags(own buffer: source.Buffer, budget: i32, read: (i32) => Result[u8[], IoError], failure: pcm.AudioError): Result[source.Buffer, source.ReadError] {
@@ -177,7 +177,7 @@ function trailing_tags(own buffer: source.Buffer, budget: i32, read: (i32) => Re
   if let Err(e) = trailer.finish() {
     return Err(source.ReadAudio(if e == pcm.Header { failure } else { e }));
   }
-  return Ok(buffer);
+  Ok(buffer)
 }
 
 function packet_or_end(own buffer: source.Buffer, codec: Codec, free: i32, limits: pcm.Limits, rate: i32, metadata_left: i32, read: (i32) => Result[u8[], IoError]): Result[(source.Buffer, i32, i32), source.ReadError] {
@@ -200,7 +200,7 @@ function packet_or_end(own buffer: source.Buffer, codec: Codec, free: i32, limit
 }
 
 function consistent(rate: i32, channels: i32, frame: Frame): bool {
-  return rate == 0 || frame.rate == rate && frame.channels == channels;
+  rate == 0 || frame.rate == rate && frame.channels == channels
 }
 
 pub function (own state: Input) next_with(read: (i32) => Result[u8[], IoError], own output: f32[]): Result[(Input, Option[Frame]), source.ReadError] {
@@ -219,10 +219,10 @@ pub function (own state: Input) next_with(read: (i32) => Result[u8[], IoError], 
   if !consistent(rate, channels, frame) {
     return Err(source.ReadAudio(pcm.Header));
   }
-  return Ok((Input { buffer: ready.advance(frame_bytes)?, codec: next, limits: limits, metadata_left: metadata_left, free: base, rate: frame.rate, channels: frame.channels }, Some(frame)));
+  Ok((Input { buffer: ready.advance(frame_bytes)?, codec: next, limits: limits, metadata_left: metadata_left, free: base, rate: frame.rate, channels: frame.channels }, Some(frame)))
 }
 
 pub function (own state: Input) next(reader: Reader, own output: f32[]): Result[(Input, Option[Frame]), source.ReadError] {
-  return state.next_with((n: i32): Result[u8[], IoError] => reader.read_chunk_bytes(n), output);
+  state.next_with((n: i32): Result[u8[], IoError] => reader.read_chunk_bytes(n), output)
 }
 ```

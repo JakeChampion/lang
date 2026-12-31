@@ -36,19 +36,19 @@ import "std/f64";
 struct V { x: f64, y: f64, z: f64 }
 
 function add(a: V, b: V): V {
-  return V { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
+  V { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }
 }
 
 function scale(a: V, b: f64): V {
-  return V { x: a.x * b, y: a.y * b, z: a.z * b };
+  V { x: a.x * b, y: a.y * b, z: a.z * b }
 }
 
 function dot(a: V, b: V): f64 {
-  return a.x * b.x + a.y * b.y + a.z * b.z;
+  a.x * b.x + a.y * b.y + a.z * b.z
 }
 
 function unit(a: V): V {
-  return scale(a, 1.0 / dot(a, a).sqrt().max(0.000001));
+  scale(a, 1.0 / dot(a, a).sqrt().max(0.000001))
 }
 ```
 
@@ -62,7 +62,7 @@ The random sphere direction gives a cosine-weighted diffuse direction after addi
 function seed(value: i32): f64 {
   let h = value as u32 * 747796405 + 2891336453;
   h = (h ^ h >> 16) * 2246822519;
-  return (h & 16777215) as f64 / 16777216.0;
+  (h & 16777215) as f64 / 16777216.0
 }
 ```
 
@@ -111,7 +111,7 @@ function intersect(origin: V, direction: V, index: i32, scene: i32): f64 {
   if t > 0.001 {
     return t;
   }
-  return 1e20;
+  1e20
 }
 ```
 
@@ -238,7 +238,7 @@ The browser calls scalar exports directly. The command entry returns without wor
 ```fern
 <<Entry>>=
 function main(): i32 {
-  return 0;
+  0
 }
 ```
 

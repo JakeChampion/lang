@@ -34,7 +34,7 @@ function close(name: string, samples: [f32], count: i32, expected: [u8]): Result
   if sum / (count as f64) > RMS * RMS {
     return Err(name + ": the RMS error is above the bound");
   }
-  return Ok(());
+  Ok(())
 }
 
 function decoded(v: aac_sbr_vectors.Vector): Result[(), string] {
@@ -44,7 +44,7 @@ function decoded(v: aac_sbr_vectors.Vector): Result[(), string] {
   if value.sample_rate != v.rate || value.channels != v.channels || value.samples.len() != v.count {
     return Err(v.name + " format: " + value.sample_rate.to_string() + " Hz, " + value.channels.to_string() + " channels, " + value.samples.len().to_string() + " samples");
   }
-  return close(v.name, value.samples, v.count, expected);
+  close(v.name, value.samples, v.count, expected)
 }
 
 function adts_streams(): test.TestOutcome {
@@ -53,7 +53,7 @@ function adts_streams(): test.TestOutcome {
       return test.fail(message);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function stereo_48000(): Result[aac_sbr_vectors.Vector, string] {
@@ -62,7 +62,7 @@ function stereo_48000(): Result[aac_sbr_vectors.Vector, string] {
       return Ok(v);
     }
   }
-  return Err("no stereo 48000 vector");
+  Err("no stereo 48000 vector")
 }
 
 // A decoder for an explicit SBR configuration over a 24000 Hz stereo core.
@@ -74,7 +74,7 @@ function sbr_decoder(asc_hex: string): Result[aac.Decoder, string] {
   if !c.sbr || c.object_type != 2 || c.sample_rate != 24000 || c.channels != 2 {
     return Err("the configuration does not give SBR over a 24000 Hz core");
   }
-  return match aac.create(c, pcm.default_limits()) { Ok(value) => Ok(value), Err(e) => Err("create: " + e.message()) };
+  match aac.create(c, pcm.default_limits()) { Ok(value) => Ok(value), Err(e) => Err("create: " + e.message()) }
 }
 
 // Decode the raw access units of the ADTS stream with an explicit SBR configuration.
@@ -95,7 +95,7 @@ function units(own decoder: aac.Decoder, input: [u8]): Result[f32[], string] {
     }
     at += header.bytes;
   }
-  return Ok(samples);
+  Ok(samples)
 }
 
 function raw_units(asc_hex: string): Result[(), string] {
@@ -103,21 +103,21 @@ function raw_units(asc_hex: string): Result[(), string] {
   let input = ref.unpack(v.bytes)?;
   let expected = ref.unpack(v.pcm)?;
   let samples = units(sbr_decoder(asc_hex)?, input)?;
-  return close("raw access units", samples, v.count, expected);
+  close("raw access units", samples, v.count, expected)
 }
 
 function explicit(): test.TestOutcome {
   if let Err(message) = raw_units(EXPLICIT) {
     return test.fail(message);
   }
-  return test.pass();
+  test.pass()
 }
 
 function compatible(): test.TestOutcome {
   if let Err(message) = raw_units(COMPATIBLE) {
     return test.fail(message);
   }
-  return test.pass();
+  test.pass()
 }
 
 function refused(asc_hex: string): bool {
@@ -127,12 +127,12 @@ function refused(asc_hex: string): bool {
   if let Err(pcm.Unsupported) = config.inspect(asc, pcm.default_limits()) {
     return true;
   }
-  return false;
+  false
 }
 
 // An SBR rate that is not twice the core rate.
 function unsupported_configurations(): test.TestOutcome {
-  return test.assert_true(refused("2b120800"));
+  test.assert_true(refused("2b120800"))
 }
 
 function checksum(): test.TestOutcome {
@@ -148,7 +148,7 @@ function checksum(): test.TestOutcome {
   if let Err(pcm.Checksum) = aac.decode(damaged, pcm.default_limits()) {
     return test.pass();
   }
-  return test.fail("a wrong CRC");
+  test.fail("a wrong CRC")
 }
 
 function main(): i32 {
@@ -158,5 +158,5 @@ function main(): i32 {
   runner = runner.it("raw access units with an SBR sync extension", compatible);
   runner = runner.it("a downsampled SBR configuration", unsupported_configurations);
   runner = runner.it("the CRC of an SBR payload", checksum);
-  return runner.finish();
+  runner.finish()
 }

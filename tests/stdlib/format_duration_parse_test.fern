@@ -36,7 +36,7 @@ function test_single_units(): test.TestOutcome {
   if ms_of("1h") != 3600000 as i64 {
     return test.fail("1h");
   }
-  return test.assert_eq(ms_of("2d"), 172800000 as i64);
+  test.assert_eq(ms_of("2d"), 172800000 as i64)
 }
 
 function test_multi_part(): test.TestOutcome {
@@ -46,25 +46,25 @@ function test_multi_part(): test.TestOutcome {
   if ms_of("1h 30m") != 5400000 as i64 {
     return test.fail("1h 30m");
   }
-  return test.assert_eq(ms_of("1h30m45s500ms"), 5445500 as i64);
+  test.assert_eq(ms_of("1h30m45s500ms"), 5445500 as i64)
 }
 
 function test_beyond_i32(): test.TestOutcome {
-  return test.assert_eq(ms_of("30d"), 2592000000 as i64);
+  test.assert_eq(ms_of("30d"), 2592000000 as i64)
 }
 
 function test_rejections(): test.TestOutcome {
   let got = refusal("") + " | " + refusal("5") + " | " + refusal("1h 5x") + " | " + refusal("h");
-  return test.assert_eq(got, "\"\" is not a duration such as \"1h 30m\": stopped at byte 0 | \"5\" is not a duration such as \"1h 30m\": stopped at byte 1 | \"1h 5x\" is not a duration such as \"1h 30m\": stopped at byte 4 | \"h\" is not a duration such as \"1h 30m\": stopped at byte 0");
+  test.assert_eq(got, "\"\" is not a duration such as \"1h 30m\": stopped at byte 0 | \"5\" is not a duration such as \"1h 30m\": stopped at byte 1 | \"1h 5x\" is not a duration such as \"1h 30m\": stopped at byte 4 | \"h\" is not a duration such as \"1h 30m\": stopped at byte 0")
 }
 
 function test_overflow_is_refused(): test.TestOutcome {
   let got = refusal("9223372036854775808s") + " | " + refusal("9223372036854775807s") + " | " + refusal("2562047788015216h") + " | " + refusal("1s 9223372036854775807ms");
-  return test.assert_eq(got, "\"9223372036854775808s\" is not a duration such as \"1h 30m\": stopped at byte 0 | \"9223372036854775807s\" is not a duration such as \"1h 30m\": stopped at byte 0 | \"2562047788015216h\" is not a duration such as \"1h 30m\": stopped at byte 0 | \"1s 9223372036854775807ms\" is not a duration such as \"1h 30m\": stopped at byte 3");
+  test.assert_eq(got, "\"9223372036854775808s\" is not a duration such as \"1h 30m\": stopped at byte 0 | \"9223372036854775807s\" is not a duration such as \"1h 30m\": stopped at byte 0 | \"2562047788015216h\" is not a duration such as \"1h 30m\": stopped at byte 0 | \"1s 9223372036854775807ms\" is not a duration such as \"1h 30m\": stopped at byte 3")
 }
 
 function test_the_largest_duration(): test.TestOutcome {
-  return test.assert_eq(ms_of("9223372036854775807ms"), 9223372036854775807);
+  test.assert_eq(ms_of("9223372036854775807ms"), 9223372036854775807)
 }
 
 function main(): i32 {
@@ -75,5 +75,5 @@ function main(): i32 {
   r = r.it("rejections", test_rejections);
   r = r.it("overflow is refused", test_overflow_is_refused);
   r = r.it("the largest duration", test_the_largest_duration);
-  return r.finish();
+  r.finish()
 }

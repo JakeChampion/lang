@@ -6,7 +6,7 @@ import "std/i64";
 
 function signed(input: [u8], at: i32): i32 {
   let value = input[at] as i64 | input[at + 1] as i64 << 8i64 | input[at + 2] as i64 << 16i64 | input[at + 3] as i64 << 24i64;
-  return (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32;
+  (if value >= 2147483648i64 { value - 4294967296i64 } else { value }) as i32
 }
 
 function bits(input: [u8], at: i32): i64 {
@@ -14,11 +14,11 @@ function bits(input: [u8], at: i32): i64 {
   for index in 0..8 {
     result |= input[at + index] as i64 << (index * 8) as i64;
   }
-  return result;
+  result
 }
 
 function error_name(error: curv_inverse.InvertError): string {
-  return match error { curv_inverse.InvertError.Limit => "Limit", curv_inverse.InvertError.Input => "Input", curv_inverse.InvertError.Shape => "Shape", curv_inverse.InvertError.Value => "Value", curv_inverse.InvertError.Unsupported => "Unsupported", curv_inverse.InvertError.NonInvertible => "NonInvertible", curv_inverse.InvertError.Numeric => "Numeric", curv_inverse.InvertError.Cancelled => "Cancelled" };
+  match error { curv_inverse.InvertError.Limit => "Limit", curv_inverse.InvertError.Input => "Input", curv_inverse.InvertError.Shape => "Shape", curv_inverse.InvertError.Value => "Value", curv_inverse.InvertError.Unsupported => "Unsupported", curv_inverse.InvertError.NonInvertible => "NonInvertible", curv_inverse.InvertError.Numeric => "Numeric", curv_inverse.InvertError.Cancelled => "Cancelled" }
 }
 
 function emit(path: string): i32 {
@@ -42,7 +42,7 @@ function emit(path: string): i32 {
   let polls = cell_new(0);
   let result = curv_inverse.invert(curve, f64_from_bits(bits(input, 24)), curv_eval.EvalLimits { max_samples: signed(input, 8) }, (): bool => {
     polls.set(polls.get() + 1);
-    return stop != 0 && polls.get() == stop;
+    stop != 0 && polls.get() == stop
   });
   match result {
     Ok(value) => {
@@ -52,7 +52,7 @@ function emit(path: string): i32 {
       print(f"inv {path} error {error_name(error)} {polls.get()}");
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -66,5 +66,5 @@ function main(): i32 {
       return code;
     }
   }
-  return 0;
+  0
 }

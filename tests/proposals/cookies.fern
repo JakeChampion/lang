@@ -13,7 +13,7 @@ function parse_pair(seg: string): Option[Cookie] {
   if name.len() == 0 {
     return None;
   }
-  return Some(Cookie { name: name, value: value });
+  Some(Cookie { name: name, value: value })
 }
 
 function parse(header: string): Cookie[] {
@@ -29,7 +29,7 @@ function parse(header: string): Cookie[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function first(cs: Cookie[], name: string): Option[string] {
@@ -40,7 +40,7 @@ function first(cs: Cookie[], name: string): Option[string] {
     }
     i += 1;
   }
-  return None;
+  None
 }
 
 function all(cs: Cookie[], name: string): string[] {
@@ -52,7 +52,7 @@ function all(cs: Cookie[], name: string): string[] {
     }
     i += 1;
   }
-  return out;
+  out
 }
 
 function serialize(cs: Cookie[]): string {
@@ -65,7 +65,7 @@ function serialize(cs: Cookie[]): string {
     out = out + cs[i].name + "=" + cs[i].value;
     i += 1;
   }
-  return out;
+  out
 }
 
 function render(cs: Cookie[]): string {
@@ -75,11 +75,11 @@ function render(cs: Cookie[]): string {
     out = out + cs[i].name + "\x1f" + cs[i].value + "\x1e";
     i += 1;
   }
-  return out;
+  out
 }
 
 function pads(): string[] {
-  return ["", " ", "\t", "  ", " \t ", "\t\t"];
+  ["", " ", "\t", "  ", " \t ", "\t\t"]
 }
 
 function test_whitespace_is_tolerated_everywhere(): test.TestOutcome {
@@ -133,7 +133,7 @@ function test_whitespace_is_tolerated_everywhere(): test.TestOutcome {
   if n < 1000 {
     return test.fail("sweep only covered " + n.to_string() + " spellings");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_whitespace_inside_a_value_is_preserved(): test.TestOutcome {
@@ -163,7 +163,7 @@ function test_whitespace_inside_a_value_is_preserved(): test.TestOutcome {
     return test.fail("padding disturbed an inner-space value: \""
       + render(padded) + "\" vs \"" + render(cs) + "\"");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_only_the_first_equals_separates(): test.TestOutcome {
@@ -184,7 +184,7 @@ function test_only_the_first_equals_separates(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_empty_value_differs_from_no_equals(): test.TestOutcome {
@@ -212,7 +212,7 @@ function test_empty_value_differs_from_no_equals(): test.TestOutcome {
   if parse("  =  ").len() != 0 {
     return test.fail("\"  =  \" should be ignored");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_empty_segments_are_skipped(): test.TestOutcome {
@@ -229,7 +229,7 @@ function test_empty_segments_are_skipped(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_duplicates_are_kept_in_order(): test.TestOutcome {
@@ -254,7 +254,7 @@ function test_duplicates_are_kept_in_order(): test.TestOutcome {
   if every[0] != "first" || every[1] != "second" || every[2] != "third" {
     return test.fail("all(id) out of order: " + every[0] + "," + every[1] + "," + every[2]);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_quotes_are_part_of_the_value(): test.TestOutcome {
@@ -278,7 +278,7 @@ function test_quotes_are_part_of_the_value(): test.TestOutcome {
       return test.fail("unbalanced-quote cookie lost");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_round_trip_through_the_canonical_form(): test.TestOutcome {
@@ -299,7 +299,7 @@ function test_round_trip_through_the_canonical_form(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_values_are_byte_transparent(): test.TestOutcome {
@@ -319,7 +319,7 @@ function test_values_are_byte_transparent(): test.TestOutcome {
     }
     i += 1;
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_order_is_preserved(): test.TestOutcome {
@@ -330,7 +330,7 @@ function test_order_is_preserved(): test.TestOutcome {
   if cs[0].name != "z" || cs[1].name != "m" || cs[2].name != "a" {
     return test.fail("order changed: " + cs[0].name + "," + cs[1].name + "," + cs[2].name);
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_empty_and_degenerate_headers(): test.TestOutcome {
@@ -346,7 +346,7 @@ function test_empty_and_degenerate_headers(): test.TestOutcome {
   if serialize(parse("")) != "" {
     return test.fail("empty did not serialize to empty");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -377,5 +377,5 @@ function main(): i32 {
   r = r.it("values are byte transparent", test_values_are_byte_transparent);
   r = r.it("order is preserved", test_order_is_preserved);
   r = r.it("empty and degenerate headers", test_empty_and_degenerate_headers);
-  return r.finish();
+  r.finish()
 }

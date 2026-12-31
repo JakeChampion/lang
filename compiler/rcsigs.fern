@@ -19,19 +19,19 @@ pub enum Outcome { NoBox, Fresh, Lent, Unknown, Marked, Operand }
 pub struct Sig { known: bool, arg: i32, effect: Effect, result: Outcome, also: i32[], unsure: i32[] }
 
 pub function unknown_sig(): Sig {
-  return Sig { known: false, arg: -1, effect: Untouched, result: Unknown, also: [], unsure: [] };
+  Sig { known: false, arg: -1, effect: Untouched, result: Unknown, also: [], unsure: [] }
 }
 
 function sig(arg: i32, effect: Effect, result: Outcome): Sig {
-  return Sig { known: true, arg: arg, effect: effect, result: result, also: [], unsure: [] };
+  Sig { known: true, arg: arg, effect: effect, result: result, also: [], unsure: [] }
 }
 
 function sig_also(arg: i32, effect: Effect, result: Outcome, also: i32[], unsure: i32[]): Sig {
-  return Sig { known: true, arg: arg, effect: effect, result: result, also: also, unsure: unsure };
+  Sig { known: true, arg: arg, effect: effect, result: result, also: also, unsure: unsure }
 }
 
 function inert(result: Outcome): Sig {
-  return sig(-1, Untouched, result);
+  sig(-1, Untouched, result)
 }
 
 // The four sigs that a name outside the table can have are built once.
@@ -43,7 +43,7 @@ function add(own rows: Rows, names: string[], s: Sig): Rows {
   for n in names {
     rows = Rows { names: rows.names.append(n), sigs: rows.sigs.append(s) };
   }
-  return rows;
+  rows
 }
 
 pub function table(): Table {
@@ -86,75 +86,75 @@ pub function table(): Table {
   rows = add(rows, ["__map_get_or_impl", "__map_get_or_keyed_impl", "__map_get_ref_impl", "__map_get_ref_keyed_impl"], inert(Marked));
   rows = add(rows, ["__map_has_impl", "__map_has_keyed_impl", "__map_slot_impl", "__map_slot_keyed_impl", "__map_len_impl", "__map_hash_seed", "__map_cell_load", "__map_delete_impl", "__map_delete_keyed_impl"], inert(NoBox));
   rows = add(rows, ["__map_lookup_val", "__map_lookup_val_keyed", "__map_key_of", "__map_key_of_keyed", "__map_get_cell_impl", "__map_get_cell_keyed_impl", "__map_get_cell_f64_impl", "__map_get_cell_f64_keyed_impl"], inert(Unknown));
-  return Table { names: util.name_index(rows.names), sigs: rows.sigs, unknown: unknown_sig(), release: sig(0, Release, NoBox), inspect: sig(0, Inspect, NoBox), fresh: inert(Fresh) };
+  Table { names: util.name_index(rows.names), sigs: rows.sigs, unknown: unknown_sig(), release: sig(0, Release, NoBox), inspect: sig(0, Inspect, NoBox), fresh: inert(Fresh) }
 }
 
 // The task runtime routines that take and return only words, and the two
 // park routines, which also borrow the array of the descriptors they wait on.
 function task_words(): string[] {
-  return [
+  [
     "__fern_task_blank", "__fern_task_cancelled", "__fern_task_cur", "__fern_task_enter", "__fern_task_fd_closed",
     "__fern_task_fd_gen", "__fern_task_free", "__fern_task_gen", "__fern_task_inline", "__fern_task_leave",
     "__fern_task_mode", "__fern_task_new", "__fern_task_pop_w", "__fern_task_rec", "__fern_task_reserve",
     "__fern_task_set_cancelled", "__fern_task_set_ready", "__fern_task_tab", "__fern_task_take",
     "__fern_task_timeout", "__fern_task_until", "__fern_task_park", "__fern_task_park_until",
-  ];
+  ]
 }
 
 function release_helpers(): string[] {
-  return [
+  [
     "__fern_rc_dec", "__fern_arr_dec", "__fern_arr_share_dec", "__fern_str_free", "__fern_str_dec", "__fern_str_rc_dec",
     "__fern_str_view_free", "__fern_box_free", "__fern_cell_free", "__fern_closure_drop", "__fern_drop_arr_ptr",
     "__fern_drop_arr_str", "__free", "__sem_view_release", "__fern_str_arr_free",
     "__map_drop_impl", "__map_drop_keyed_impl",
     "__map_drop_boxes_impl", "__map_drop_strcols_impl", "__map_drop_values",
-  ];
+  ]
 }
 
 function move_helpers(): string[] {
-  return [
+  [
     "__fern_arr_cow_inplace", "__fern_arr_cow_inplace_ptr", "__fern_arr_cow_inplace_str", "__fern_str_append",
     "__fern_str_append_range",
-  ];
+  ]
 }
 
 // The release prefixes that start with `__drop_`. The other two are
 // `__sem_release_` and `__closure_drop_`.
 function drop_prefixes(): string[] {
-  return [
+  [
     "__drop_struct_flat_", "__drop_struct_", "__drop_enum_", "__drop_tuple_",
     "__drop_dyn_", "__drop_arr_struct_", "__drop_arr_tuple_", "__drop_arr_enum_", "__drop_arr_dyn_", "__drop_arr_arr_",
     "__drop_arr_of_", "__drop_map_", "__drop_mapchain_",
-  ];
+  ]
 }
 
 function release_names(): string[] {
-  return ["__drop_arr_closure", "__drop_closure_value"];
+  ["__drop_arr_closure", "__drop_closure_value"]
 }
 
 pub function releases_operand(name: string): bool {
   if !util.is_reserved_name(name) {
     return false;
   }
-  return util.index_of_str(release_helpers(), name) >= 0 || util.index_of_str(move_helpers(), name) >= 0 || is_generated_release(name);
+  util.index_of_str(release_helpers(), name) >= 0 || util.index_of_str(move_helpers(), name) >= 0 || is_generated_release(name)
 }
 
 // The helpers of the list of the releases that wait: the push takes the unit
 // of a box, and the run releases each box of the list.
 pub function late_push_name(): string {
-  return "__sem_late_push";
+  "__sem_late_push"
 }
 
 pub function late_run_name(): string {
-  return "__sem_late_run";
+  "__sem_late_run"
 }
 
 pub function children_drop_prefix(): string {
-  return "__sem_drop_";
+  "__sem_drop_"
 }
 
 function has_prefix(name: string, prefix: string): bool {
-  return name.len() > prefix.len() && name.starts_with(prefix);
+  name.len() > prefix.len() && name.starts_with(prefix)
 }
 
 pub function is_generated_release(name: string): bool {
@@ -170,15 +170,15 @@ pub function is_generated_release(name: string): bool {
       return true;
     }
   }
-  return util.index_of_str(release_names(), name) >= 0;
+  util.index_of_str(release_names(), name) >= 0
 }
 
 pub function is_children_drop(name: string): bool {
-  return has_prefix(name, children_drop_prefix());
+  has_prefix(name, children_drop_prefix())
 }
 
 pub function (t: Table) lookup(name: string): Sig {
-  return t.at(t.place(name));
+  t.at(t.place(name))
 }
 
 // The place of the sig of `name`: its index in `sigs`, or a shared sig below 0.
@@ -200,7 +200,7 @@ pub function (t: Table) place(name: string): i32 {
   if ssasem.is_send_helper(name) || ssasem.is_send_part(name) {
     return place_fresh();
   }
-  return place_unknown();
+  place_unknown()
 }
 
 // The sig at a place that `place` gives.
@@ -217,35 +217,35 @@ pub function (t: Table) at(place: i32): Sig {
   if place == place_fresh() {
     return t.fresh;
   }
-  return t.unknown;
+  t.unknown
 }
 
 function place_unknown(): i32 {
-  return -1;
+  -1
 }
 
 function place_release(): i32 {
-  return -2;
+  -2
 }
 
 function place_inspect(): i32 {
-  return -3;
+  -3
 }
 
 function place_fresh(): i32 {
-  return -4;
+  -4
 }
 
 // No place: a value that no call defines.
 pub function no_place(): i32 {
-  return -5;
+  -5
 }
 
 function fresh_ops(): string[] {
-  return [
+  [
     "alloc_u8", "raw_arr_box", "tuple_make_k", "dyn_box", "str_concat", "str_from_bytes_range",
     "buf_take", "buf_take_bytes", "arr_slice", "raw_mapped_string",
-  ];
+  ]
 }
 
 // The ops whose result is a new box each time. Their result is never the
@@ -263,20 +263,20 @@ pub function new_box_op(kind: string): bool {
   if n > 3 && kind.ends_with("_u8") {
     return util.has_str(NEW_BOX_OPS, slice_unchecked(kind, 0, n - 3).to_owned());
   }
-  return false;
+  false
 }
 
 function move_ops(): string[] {
-  return ["scale_f64_in_place", "str_from_bytes"];
+  ["scale_f64_in_place", "str_from_bytes"]
 }
 
 // The operand is given up and the result is its address, a plain word.
 function handing_ops(): string[] {
-  return ["send_root"];
+  ["send_root"]
 }
 
 function sealing_ops(): string[] {
-  return ["aes_gcm_seal_into", "aes_gcm_open_into"];
+  ["aes_gcm_seal_into", "aes_gcm_open_into"]
 }
 
 pub struct OpTable { names: util.NameIndex, sigs: Sig[] }
@@ -303,7 +303,7 @@ pub function op_table(): OpTable {
   rows = add(rows, ["raw_alloc"], inert(Fresh));
   rows = add(rows, ["raw_string"], sig(0, Move, Fresh));
   rows = add(rows, ["free"], sig(0, Release, NoBox));
-  return OpTable { names: util.name_index(rows.names), sigs: rows.sigs };
+  OpTable { names: util.name_index(rows.names), sigs: rows.sigs }
 }
 
 pub function (t: OpTable) op_lookup(kind: string): Sig {
@@ -318,13 +318,13 @@ pub function (t: OpTable) op_lookup(kind: string): Sig {
   if n > 4 && (kind.ends_with("_u16") || kind.ends_with("_u32")) {
     return t.op_lookup(slice_unchecked(kind, 0, n - 4).to_owned());
   }
-  return unknown_sig();
+  unknown_sig()
 }
 
 pub function pushes_element(kind: string): bool {
-  return kind.starts_with("arr_push") && kind != "arr_push_shared_bytes" && kind != "arr_push_shared_count";
+  kind.starts_with("arr_push") && kind != "arr_push_shared_bytes" && kind != "arr_push_shared_count"
 }
 
 pub function boxes_operands(kind: string): bool {
-  return kind == "tuple_make_k" || kind == "dyn_box" || kind == "opt_make_w" || kind == "arr_make_i64";
+  kind == "tuple_make_k" || kind == "dyn_box" || kind == "opt_make_w" || kind == "arr_make_i64"
 }

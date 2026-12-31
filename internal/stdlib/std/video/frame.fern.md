@@ -22,7 +22,7 @@ impl error.Error for VideoError {}
 impl cmp.Display for VideoError {}
 
 pub function (e: VideoError) message(): string {
-  return match e {
+  match e {
     Header => "invalid video header or packet",
     Truncated => "incomplete video packet",
     Unsupported => "unsupported video format",
@@ -30,11 +30,11 @@ pub function (e: VideoError) message(): string {
     Buffer => "video buffer is too small",
     Platform => "platform video operation failed",
     State => "invalid video codec state",
-  };
+  }
 }
 
 pub function (e: VideoError) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 @derive(cmp.Eq, cmp.Debug)
@@ -45,7 +45,7 @@ pub struct Frame { format: Format, pixels: u32[] }
 pub struct Limits { max_pixels: i32, max_packet_bytes: i32 }
 
 pub function default_limits(): Limits {
-  return Limits { max_pixels: 8388608, max_packet_bytes: 16777216 };
+  Limits { max_pixels: 8388608, max_packet_bytes: 16777216 }
 }
 
 pub function pixel_count(format: Format, limits: Limits): Result[i32, VideoError] {
@@ -62,14 +62,14 @@ pub function pixel_count(format: Format, limits: Limits): Result[i32, VideoError
   if count > limits.max_pixels || count > 268435455 {
     return Err(Limit);
   }
-  return Ok(count);
+  Ok(count)
 }
 
 pub function check_packet(input: [u8], limits: Limits): Result[(), VideoError] {
   if limits.max_pixels < 0 || limits.max_packet_bytes < 0 || input.len() > limits.max_packet_bytes {
     return Err(Limit);
   }
-  return Ok(());
+  Ok(())
 }
 
 pub function create(format: Format, limits: Limits): Result[Frame, VideoError] {
@@ -78,6 +78,6 @@ pub function create(format: Format, limits: Limits): Result[Frame, VideoError] {
   for _ in 0..count {
     pixels = pixels.append(0u32);
   }
-  return Ok(Frame { format: format, pixels: pixels });
+  Ok(Frame { format: format, pixels: pixels })
 }
 ```

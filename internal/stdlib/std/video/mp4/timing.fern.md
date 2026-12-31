@@ -28,7 +28,7 @@ function rows(input: [u8], box: boxes.Box, width: i32, maximum: i32): Result[(i3
   if (box.end - box.data) as i64 != 8i64 + count as i64 * (width as i64) {
     return Err(pcm.Header);
   }
-  return Ok((version, count as i32));
+  Ok((version, count as i32))
 }
 
 pub function composition(input: [u8], children: [boxes.Box], samples: i32): Result[i64[], pcm.AudioError] {
@@ -48,7 +48,7 @@ pub function composition(input: [u8], children: [boxes.Box], samples: i32): Resu
       }
     }
   }
-  return Ok(output);
+  Ok(output)
 }
 
 pub(package) struct CompositionTable { data: i32, count: i32, version: i32, first: u64 }
@@ -62,7 +62,7 @@ pub(package) function indexed_composition(input: [u8], children: [boxes.Box], sa
   if let Some(box) = found {
     return offsets(input, box, samples);
   }
-  return Ok(CompositionTable { data: 0, count: 0, version: 0, first: samples as u64 << 32u64 });
+  Ok(CompositionTable { data: 0, count: 0, version: 0, first: samples as u64 << 32u64 })
 }
 
 function offsets(input: [u8], box: boxes.Box, samples: i32): Result[CompositionTable, pcm.AudioError] {
@@ -83,12 +83,12 @@ function offsets(input: [u8], box: boxes.Box, samples: i32): Result[CompositionT
     return Err(pcm.Header);
   }
   let first = if count == 0 { 0u64 } else { wire.be(input, box.data + 8, 8) };
-  return Ok(CompositionTable { data: box.data + 8, count: count, version: version, first: first });
+  Ok(CompositionTable { data: box.data + 8, count: count, version: version, first: first })
 }
 
 // The source row packs the sample count above the raw offset.
 pub(package) function composition_offset(run: u64, version: i32): i64 {
-  return if version == 0 { (run as u32) as i64 } else { (run as i32) as i64 };
+  if version == 0 { (run as u32) as i64 } else { (run as i32) as i64 }
 }
 
 pub function sync_samples(input: [u8], children: [boxes.Box], samples: i32): Result[bool[], pcm.AudioError] {
@@ -112,7 +112,7 @@ pub function sync_samples(input: [u8], children: [boxes.Box], samples: i32): Res
   for _ in previous..samples {
     output = output.append(false);
   }
-  return Ok(output);
+  Ok(output)
 }
 
 pub(package) struct SyncTable { data: i32, count: i32, all_sync: bool }
@@ -137,13 +137,13 @@ pub(package) function indexed_sync_samples(input: [u8], children: [boxes.Box], s
     }
     previous = sample;
   }
-  return Ok(SyncTable { data: box.data + 8, count: count, all_sync: count == samples });
+  Ok(SyncTable { data: box.data + 8, count: count, all_sync: count == samples })
 }
 
 pub(package) function sync_sample(input: [u8], table: SyncTable, index: i32): i32 {
   if table.all_sync || index < 0 || index >= table.count {
     return 0;
   }
-  return wire.be(input, table.data + 4 * index, 4) as i32;
+  wire.be(input, table.data + 4 * index, 4) as i32
 }
 ```

@@ -104,5 +104,5 @@ function __fern_udp_recvmmsg(fd: i32, buf: i32[], froms: i32[], lens: i32[]): i3
     i += 1;
   }
   let table: i32[] = __raw_array(p);
-  return rc;
+  rc
 }

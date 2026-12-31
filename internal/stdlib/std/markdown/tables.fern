@@ -7,7 +7,7 @@ import "std/markdown/table_row";
 
 function line(d: blocks.Doc, seg: i32): i32[] {
   let part = d.segs[seg];
-  return table_row.cells(d.src, blocks.seg_start(part), blocks.seg_end(part));
+  table_row.cells(d.src, blocks.seg_start(part), blocks.seg_end(part))
 }
 
 const ALIGN: string[] = ["", " align=\"left\"", " align=\"right\"", " align=\"center\""];
@@ -31,7 +31,7 @@ function cell(out: usize, d: blocks.Doc, a: i32, e: i32, w: inlines.Work): inlin
   buf_push_bytes_range(buf, d.src, from, e);
   let text = buf_take_bytes(buf);
   buf_free(buf);
-  return inlines.inline(out, text, 0, text.len(), d, w);
+  inlines.inline(out, text, 0, text.len(), d, w)
 }
 
 struct Position { line: i32, column: i32, offset: i32, end: i32 }
@@ -54,7 +54,7 @@ function position(d: blocks.Doc, r: i32, k: i32, header: bool): Position {
     return Position { line: sl, column: sc, offset: sc + prefix - a, end: sc + prefix + e - a - 1 };
   }
   let start = line_start(d.src, a);
-  return Position { line: el - (d.to(r) - k - 1), column: sc, offset: sc - a, end: e - start };
+  Position { line: el - (d.to(r) - k - 1), column: sc, offset: sc - a, end: e - start }
 }
 
 function sourcepos(out: usize, line: i32, start: i32, end: i32): () {
@@ -83,7 +83,7 @@ function row(out: usize, d: blocks.Doc, spans: i32[], cols: i32[], tag: string, 
     buf_push(out, "</" + tag + ">\n");
   }
   buf_push(out, "</tr>\n");
-  return w;
+  w
 }
 
 // A complete HTML tag can interrupt a table even when it cannot interrupt
@@ -92,7 +92,7 @@ pub function html_block(d: blocks.Doc, k: i32): bool {
   let seg = d.segs[k];
   let a = blocks.seg_start(seg);
   let e = blocks.seg_end(seg);
-  return a < e && d.src[a] == b'<' && tags.block_start(d.src, a, e, false) == 7;
+  a < e && d.src[a] == b'<' && tags.block_start(d.src, a, e, false) == 7
 }
 
 // Find the last source line before writing the table's opening tag. The
@@ -110,14 +110,14 @@ pub function limit(d: blocks.Doc, from: i32, to: i32, width: i32): i32 {
     }
     next += 1;
   }
-  return next;
+  next
 }
 
 pub function line_start(src: u8[], a: i32): i32 {
   while a > 0 && src[a - 1] != 10 as u8 && src[a - 1] != 13 as u8 {
     a -= 1;
   }
-  return a;
+  a
 }
 
 pub function render(out: usize, d: blocks.Doc, r: i32, from: i32, to: i32, cols: i32[], w: inlines.Work): (inlines.Work, i32) {
@@ -144,5 +144,5 @@ pub function render(out: usize, d: blocks.Doc, r: i32, from: i32, to: i32, cols:
     buf_push(out, "</tbody>\n");
   }
   buf_push(out, "</table>\n");
-  return (w, next);
+  (w, next)
 }

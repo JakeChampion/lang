@@ -28,7 +28,7 @@ const MS: i64 = 1000000;
 const START: time.Instant = time.Instant { sec: 0, nsec: 0 };
 
 function at_ns(ns: i64): time.Instant {
-  return START.add(time.duration_nanos(ns));
+  START.add(time.duration_nanos(ns))
 }
 
 function due_ns(at: Option[time.Instant]): i64 {
@@ -56,11 +56,11 @@ function server_config(): conn.Config {
     },
     Err(_) => {}
   }
-  return h3q.transport(conn.config([]));
+  h3q.transport(conn.config([]))
 }
 
 function client_config(): conn.Config {
-  return h3q.transport(conn.config([]).client_side("tls.example", verify.roots([__codec_bytes(hex.decode(ROOT))])));
+  h3q.transport(conn.config([]).client_side("tls.example", verify.roots([__codec_bytes(hex.decode(ROOT))])))
 }
 
 function entropy(seed: i32, n: i32): u8[] {
@@ -70,20 +70,20 @@ function entropy(seed: i32, n: i32): u8[] {
     out = out.append((seed + i * 7 & 255) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 struct Ends { client: h3q.Conn, server: Option[h3q.Conn], now: i64, log: string, lose_every: i32, carried: i32, reorder: bool, requests: HttpRequest[], ids: i64[], responses: string, window: i64, raw: bool, tickets: bool, wall: i64 }
 
 function begin(): Result[Ends, string] {
-  return begin_at(client_config(), false, WALL_MS);
+  begin_at(client_config(), false, WALL_MS)
 }
 
 // begin_at starts a connection at wall time `wall`. With `tickets` the
 // server issues tickets and takes 0-RTT.
 function begin_at(cc: conn.Config, tickets: bool, wall: i64): Result[Ends, string] {
   let q = conn.client(cc, entropy(1, conn.client_entropy(cc)), START, time.timestamp_from_unix_millis(wall))?;
-  return Ok(Ends { client: h3q.client(q, h3.config()), server: None, now: 0 as i64, log: "", lose_every: 0, carried: 0, reorder: false, requests: [], ids: [], responses: "", window: 0 as i64, raw: false, tickets: tickets, wall: wall });
+  Ok(Ends { client: h3q.client(q, h3.config()), server: None, now: 0 as i64, log: "", lose_every: 0, carried: 0, reorder: false, requests: [], ids: [], responses: "", window: 0 as i64, raw: false, tickets: tickets, wall: wall })
 }
 
 function to_server(e: Ends, d: u8[]): Ends {
@@ -106,12 +106,12 @@ function to_server(e: Ends, d: u8[]): Ends {
   let Ok(q) = conn.accept(sc, entropy(2, conn.server_entropy(sc)), h, at_ns(e.now), time.timestamp_from_unix_millis(e.wall + e.now / 1000000)) else {
     return e;
   };
-  return Ends { ...e, server: Some(h3q.server(q, h3.config()).receive(d, at_ns(e.now))) };
+  Ends { ...e, server: Some(h3q.server(q, h3.config()).receive(d, at_ns(e.now))) }
 }
 
 function carried(e: Ends): (Ends, bool) {
   let n = e.carried + 1;
-  return (Ends { ...e, carried: n }, e.lose_every > 0 && n % e.lose_every == 0);
+  (Ends { ...e, carried: n }, e.lose_every > 0 && n % e.lose_every == 0)
 }
 
 function ordered(e: Ends, out: u8[][]): u8[][] {
@@ -124,7 +124,7 @@ function ordered(e: Ends, out: u8[][]): u8[][] {
     back = back.append(out[i]);
     i -= 1;
   }
-  return back;
+  back
 }
 
 function round(e: Ends): (Ends, bool) {
@@ -154,14 +154,14 @@ function round(e: Ends): (Ends, bool) {
     }
     moved = moved || sout.len() > 0;
   }
-  return (noticed(cur), moved);
+  (noticed(cur), moved)
 }
 
 function client_received(e: Ends, d: u8[]): h3q.Conn {
   if e.raw {
     return h3q.Conn { ...e.client, quic: e.client.quic.receive(d, at_ns(e.now)) };
   }
-  return e.client.receive(d, at_ns(e.now));
+  e.client.receive(d, at_ns(e.now))
 }
 
 function noticed(e: Ends): Ends {
@@ -182,7 +182,7 @@ function noticed(e: Ends): Ends {
       }
     }
   }
-  return cur;
+  cur
 }
 
 function event_text(ev: h3q.Event): string {
@@ -227,7 +227,7 @@ function settled(e: Ends, rounds: i32): Ends {
     }
     i += 1;
   }
-  return cur;
+  cur
 }
 
 function ticked(e: Ends): Ends {
@@ -253,31 +253,31 @@ function ticked(e: Ends): Ends {
   if let Some(s) = cur.server {
     cur = Ends { ...cur, server: Some(s.tick(at_ns(now))) };
   }
-  return noticed(cur);
+  noticed(cur)
 }
 
 function get(path: string): HttpRequest {
-  return HttpRequest { method: "GET", path: path, body: ByteStream { data: [], pos: 0, source: None }, headers: headers.new().append("host", "tls.example").append("accept", "*/*"), trailers: headers.new() };
+  HttpRequest { method: "GET", path: path, body: ByteStream { data: [], pos: 0, source: None }, headers: headers.new().append("host", "tls.example").append("accept", "*/*"), trailers: headers.new() }
 }
 
 function asked(e: Ends, req: HttpRequest): Result[Ends, string] {
   let (c, id) = e.client.request(req.outgoing("https"))?;
-  return Ok(Ends { ...e, client: c });
+  Ok(Ends { ...e, client: c })
 }
 
 function answered(e: Ends, i: i32, resp: HttpResponse): Ends {
   let Some(s) = e.server else {
     return e;
   };
-  return Ends { ...e, server: Some(s.respond(e.ids[i], resp)) };
+  Ends { ...e, server: Some(s.respond(e.ids[i], resp)) }
 }
 
 function text(status: i32, body: string): HttpResponse {
-  return HttpResponse { status: status, body: BodyText(body), headers: headers.new().append("Content-Type", "text/plain"), trailers: headers.new(), background: None };
+  HttpResponse { status: status, body: BodyText(body), headers: headers.new().append("Content-Type", "text/plain"), trailers: headers.new(), background: None }
 }
 
 function post(path: string, body: string): HttpRequest {
-  return HttpRequest { ...get(path), method: "POST", body: ByteStream { data: body.bytes(), pos: 0, source: None } };
+  HttpRequest { ...get(path), method: "POST", body: ByteStream { data: body.bytes(), pos: 0, source: None } }
 }
 
 // A resumed client sends a GET and a POST in 0-RTT. The server takes the
@@ -321,7 +321,7 @@ function test_zero_rtt(): test.TestOutcome {
   for d in flight {
     replay = to_server(replay, d);
   }
-  return test.assert_eq(line + "| " + r6.log + "| replay: " + noticed(replay).log, "true true true | client response 4 425 Too Early; server request 0 GET /early 0b host=tls.example early-data=1; | client response 0 200 early hi; server request 8 POST /late 3b host=tls.example; client response 8 200 late hi; | replay: server request 0 GET /early 0b host=tls.example early-data=1; ");
+  test.assert_eq(line + "| " + r6.log + "| replay: " + noticed(replay).log, "true true true | client response 4 425 Too Early; server request 0 GET /early 0b host=tls.example early-data=1; | client response 0 200 early hi; server request 8 POST /late 3b host=tls.example; client response 8 200 late hi; | replay: server request 0 GET /early 0b host=tls.example early-data=1; ")
 }
 
 function test_step_output(): test.TestOutcome {
@@ -356,7 +356,7 @@ function test_step_output(): test.TestOutcome {
   }
   let received = step.conn.read(flight.output[0], START);
   let again = received.conn.step();
-  return test.assert_true(again.output.len() == 0 && again.events.len() == 0 && again.tickets.len() == 0);
+  test.assert_true(again.output.len() == 0 && again.events.len() == 0 && again.tickets.len() == 0)
 }
 
 // The session checks a request's :path once and hands it on in its normal
@@ -370,7 +370,7 @@ function test_target_normalised(): test.TestOutcome {
     return test.fail("no request");
   };
   let e2 = settled(e1, 6);
-  return test.assert_eq(e2.log, "server request 0 GET /a/c 0b host=tls.example; ");
+  test.assert_eq(e2.log, "server request 0 GET /a/c 0b host=tls.example; ")
 }
 
 function test_get(): test.TestOutcome {
@@ -417,7 +417,7 @@ function test_received(): test.TestOutcome {
     partial = partial || n > 0 && n < 30000 && !cur.log.contains("client response");
     i += 1;
   }
-  return test.assert_eq(f"{partial} {cur.log.contains("client response 0 200")} {cur.client.received(0)}", "true true 0");
+  test.assert_eq(f"{partial} {cur.log.contains("client response 0 200")} {cur.client.received(0)}", "true true 0")
 }
 
 function big(n: i32): u8[] {
@@ -427,7 +427,7 @@ function big(n: i32): u8[] {
     out = out.with(i, (97 + i % 26) as u8);
     i += 1;
   }
-  return out;
+  out
 }
 
 function test_upload_lossy(): test.TestOutcome {
@@ -511,7 +511,7 @@ function streaming(e: Ends): Result[(Ends, i64), string] {
   let fields: qpack.Field[] = [qpack.field(":method", "POST"), qpack.field(":scheme", "https"), qpack.field(":authority", "tls.example"), qpack.field(":path", "/partial"), qpack.field("content-length", "3")];
   let s = e.client.session.send_headers(id, fields, false);
   let c = h3q.Conn { ...e.client, quic: q, session: s }.write(id, "a".bytes());
-  return Ok((Ends { ...e, client: c }, id));
+  Ok((Ends { ...e, client: c }, id))
 }
 
 function test_shutdown_inflight(): test.TestOutcome {
@@ -541,7 +541,7 @@ function test_shutdown_inflight(): test.TestOutcome {
   }
   let body = unsafe { string_from_bytes_unchecked(e.requests[0].body.data) };
   e = settled(answered(e, 0, text(200, "finished")), 8);
-  return test.assert_eq(body + " | " + e.log, "abc | server request 0 POST /partial 3b host=tls.example; client response 0 200 finished; ");
+  test.assert_eq(body + " | " + e.log, "abc | server request 0 POST /partial 3b host=tls.example; client response 0 200 finished; ")
 }
 
 function test_shutdown_late(): test.TestOutcome {
@@ -557,7 +557,7 @@ function test_shutdown_late(): test.TestOutcome {
     return test.fail("client learned GOAWAY before it was transmitted");
   };
   e = settled(asked_late, 8);
-  return test.assert_eq(e.requests.len().to_string() + " " + e.client.ready().to_string(), "0 false");
+  test.assert_eq(e.requests.len().to_string() + " " + e.client.ready().to_string(), "0 false")
 }
 
 function test_date(): test.TestOutcome {
@@ -614,7 +614,7 @@ function test_date_changes(): test.TestOutcome {
   let second = first.with_date("Tue, 01 Jan 2030 00:00:01 GMT").respond(e4.ids[1], text(200, "b"));
   let third = second.with_date("").respond(e4.ids[2], text(200, "c"));
   let e5 = settled(Ends { ...e4, server: Some(third), log: "" }, 6);
-  return test.assert_eq(e5.log, "client response 0 200 a date=Tue, 01 Jan 2030 00:00:00 GMT; client response 4 200 b date=Tue, 01 Jan 2030 00:00:01 GMT; client response 8 200 c; ");
+  test.assert_eq(e5.log, "client response 0 200 a date=Tue, 01 Jan 2030 00:00:00 GMT; client response 4 200 b date=Tue, 01 Jan 2030 00:00:01 GMT; client response 8 200 c; ")
 }
 
 function test_limit(): test.TestOutcome {
@@ -681,7 +681,7 @@ function test_blocked_backpressure(): test.TestOutcome {
   let before = e.log;
   let insert = __codec_bytes(hex.decode("3fe11f" + "d4" + "04504f5354"));
   e = settled(Ends { ...e, client: h3q.Conn { ...e.client, quic: e.client.quic.written(6 as i64, insert, false) } }, 20);
-  return test.assert_eq(before + e.log + "held " + (held >= 32768 as i64).to_string() + ", then " + e.client.quic.buffered(id).to_string(), "server request 0 POST / 49152b host=tls.example; held true, then 0");
+  test.assert_eq(before + e.log + "held " + (held >= 32768 as i64).to_string() + ", then " + e.client.quic.buffered(id).to_string(), "server request 0 POST / 49152b host=tls.example; held true, then 0")
 }
 
 function main(): i32 {
@@ -700,7 +700,7 @@ function main(): i32 {
   r = r.it("shutdown finishes a request whose body is still arriving", test_shutdown_inflight);
   r = r.it("shutdown refuses an in-flight request above its boundary", test_shutdown_late);
   r = r.it("a stream waiting on QPACK is left unread, so its window holds its body back", test_blocked_backpressure);
-  return r.finish();
+  r.finish()
 }
 
 function __codec_bytes(value: Result[u8[], codec.DecodeError]): u8[] {

@@ -57,7 +57,7 @@ pub const HEADER: string = "X-Request-Id";
 pub function stamped[P: platform.Platform](req: HttpRequest, plat: P, next: (HttpRequest) => Result[HttpResponse, dyn http.ToResponse]): Result[HttpResponse, dyn http.ToResponse] {
   let id = incoming(req).unwrap_or_else((): string => fresh((): i32 => plat.next_i32()));
   let resp = http.respond(next(req.with_header(HEADER, id)));
-  return Ok(resp.with_header(HEADER, id));
+  Ok(resp.with_header(HEADER, id))
 }
 
 pub function of(req: HttpRequest): string {
@@ -85,7 +85,7 @@ pub function incoming(req: HttpRequest): Option[string] {
       return None;
     }
   }
-  return Some(id);
+  Some(id)
 }
 
 pub function fresh(random: () => i32): string {
@@ -106,6 +106,6 @@ pub function fresh(random: () => i32): string {
     }
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(out) };
+  unsafe { string_from_bytes_unchecked(out) }
 }
 ```

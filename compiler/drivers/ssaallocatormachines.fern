@@ -12,7 +12,7 @@ function require(ok: bool, group: string): () {
 
 function change(s: string, from: string, to: string): string {
   require(s.contains(from), "mutation present: " + from);
-  return s.split(from).join(to);
+  s.split(from).join(to)
 }
 
 function mutation(s: string, from: string, to: string, expected: bool): () {
@@ -20,7 +20,7 @@ function mutation(s: string, from: string, to: string, expected: bool): () {
 }
 
 function fixture(): string {
-  return ".text\n__fern_alloc:\naddq $7, %rdi\nandq $-8, %rdi\ncmpq $2048, %rdi\nja .Lfull\nleaq __fern_freelist(%rip), %rax\naddq %rax, %rdi\nmovq (%rdi), %rax\ntestq %rax, %rax\njz .Lalloc_fast_miss\npushq (%rax)\npopq (%rdi)\nret\n.Lalloc_fast_miss:\nleaq __fern_freelist(%rip), %rax\nsubq %rax, %rdi\nmovq __fern_heap_ptr(%rip), %rax\ntestq %rax, %rax\njz .Lfull\naddq %rax, %rdi\ncmpq __fern_heap_end(%rip), %rdi\nja .Loom\nmovq %rdi, __fern_heap_ptr(%rip)\nret\n.Lfull:\nunknown_instruction\n.section .rodata\n.message:\n.ascii \"oom\"\n.text\n.Loom:\nunknown_instruction\n.bss\n.align 8\n__fern_heap_ptr: .quad 0\n.align 8\n__fern_heap_base: .quad 0\n.align 8\n__fern_heap_end: .quad 0\n.align 8\n__fern_freelist: .skip 524288\n";
+  ".text\n__fern_alloc:\naddq $7, %rdi\nandq $-8, %rdi\ncmpq $2048, %rdi\nja .Lfull\nleaq __fern_freelist(%rip), %rax\naddq %rax, %rdi\nmovq (%rdi), %rax\ntestq %rax, %rax\njz .Lalloc_fast_miss\npushq (%rax)\npopq (%rdi)\nret\n.Lalloc_fast_miss:\nleaq __fern_freelist(%rip), %rax\nsubq %rax, %rdi\nmovq __fern_heap_ptr(%rip), %rax\ntestq %rax, %rax\njz .Lfull\naddq %rax, %rdi\ncmpq __fern_heap_end(%rip), %rdi\nja .Loom\nmovq %rdi, __fern_heap_ptr(%rip)\nret\n.Lfull:\nunknown_instruction\n.section .rodata\n.message:\n.ascii \"oom\"\n.text\n.Loom:\nunknown_instruction\n.bss\n.align 8\n__fern_heap_ptr: .quad 0\n.align 8\n__fern_heap_base: .quad 0\n.align 8\n__fern_heap_end: .quad 0\n.align 8\n__fern_freelist: .skip 524288\n"
 }
 
 function request_and_slot(s: string): () {

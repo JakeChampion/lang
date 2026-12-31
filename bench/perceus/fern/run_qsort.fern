@@ -9,5 +9,5 @@ function main(): i32 {
   };
   let (count, total) = qsort.digest(qsort.sort(qsort.make(n as i64, 42i64)), 0i64, 0i64);
   print(f"{count} {total}");
-  return 0;
+  0
 }

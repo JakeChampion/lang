@@ -9,7 +9,7 @@ function le_word(bytes: u8[], v: i64): u8[] {
     bytes = bytes.append((v >> 8 * i & 255i64) as u8);
     i += 1;
   }
-  return bytes;
+  bytes
 }
 
 function auxv_sample(): u8[] {
@@ -24,7 +24,7 @@ function auxv_sample(): u8[] {
   b = le_word(b, 0i64);
   b = le_word(b, 51i64);
   b = le_word(b, 99i64);
-  return b;
+  b
 }
 
 function image_with(line: string): u8[] {
@@ -32,7 +32,7 @@ function image_with(line: string): u8[] {
   for c in ("FERNBUILD1 " + line + "\nmore junk\n").bytes() {
     img = img.append(c);
   }
-  return img;
+  img
 }
 
 function test_build_line(): test.TestOutcome {
@@ -54,7 +54,7 @@ function test_build_line_absent(): test.TestOutcome {
   if mitigations.build_line([]).is_some() {
     return test.fail("a line was found in an empty image");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_parse_build(): test.TestOutcome {
@@ -98,7 +98,7 @@ function test_parse_build_error(): test.TestOutcome {
   let Err(e) = mitigations.parse_build("FERNBUILD1 trailer") else {
     return test.fail("a line with no key=value field parsed");
   };
-  return test.assert_eq(e.to_string(), "\"FERNBUILD1 trailer\" is not a build manifest line");
+  test.assert_eq(e.to_string(), "\"FERNBUILD1 trailer\" is not a build manifest line")
 }
 
 function test_manifest_rows(): test.TestOutcome {
@@ -121,7 +121,7 @@ function test_manifest_rows(): test.TestOutcome {
       return test.fail("the compiled cell: " + row.compiled);
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_auxv_keys(): test.TestOutcome {
@@ -146,12 +146,12 @@ function test_auxv_keys(): test.TestOutcome {
       return test.fail("hwcap2 missing");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_auxv_stops_at_null(): test.TestOutcome {
   let b = auxv_sample();
-  return test.assert_true(mitigations.auxv_value(b, 51i64).is_none());
+  test.assert_true(mitigations.auxv_value(b, 51i64).is_none())
 }
 
 function test_auxv_truncated(): test.TestOutcome {
@@ -163,7 +163,7 @@ function test_auxv_truncated(): test.TestOutcome {
   if mitigations.auxv_value(empty, 16i64).is_some() {
     return test.fail("an empty vector answered");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_feature_tokens(): test.TestOutcome {
@@ -187,7 +187,7 @@ function test_feature_tokens(): test.TestOutcome {
   if mitigations.feature_listed(x86, "shstk").to_string() != "no" {
     return test.fail("shstk is not user_shstk");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_feature_unknown_without_a_line(): test.TestOutcome {
@@ -197,7 +197,7 @@ function test_feature_unknown_without_a_line(): test.TestOutcome {
   if mitigations.feature_listed("processor\t: 0\nmodel name\t: x\n", "nx").to_string() != "unknown" {
     return test.fail("no flags line");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_thread_features(): test.TestOutcome {
@@ -219,7 +219,7 @@ function test_thread_features(): test.TestOutcome {
   if mitigations.thread_features("Name:\tprog\n").is_some() {
     return test.fail("absent line");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_mapping_flag(): test.TestOutcome {
@@ -233,7 +233,7 @@ function test_mapping_flag(): test.TestOutcome {
   if mitigations.mapping_flag("", "bt").to_string() != "unknown" {
     return test.fail("empty smaps");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_report_rows(): test.TestOutcome {
@@ -257,7 +257,7 @@ function test_report_rows(): test.TestOutcome {
   if target_arch() == "x86-64" {
     return test.assert_eq(names, "shstk ibt ");
   }
-  return test.assert_eq(names, "pac bti mte ");
+  test.assert_eq(names, "pac bti mte ")
 }
 
 function main(): i32 {
@@ -276,5 +276,5 @@ function main(): i32 {
   r = r.it("parse build ignores unknown fields", test_parse_build_unknown);
   r = r.it("parse build refuses a line with no key=value field", test_parse_build_error);
   r = r.it("manifest rows", test_manifest_rows);
-  return r.finish();
+  r.finish()
 }

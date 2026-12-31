@@ -10,7 +10,7 @@ function mono(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function layouts(): test.TestOutcome {
@@ -21,7 +21,7 @@ function layouts(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function tools(): test.TestOutcome {
@@ -32,7 +32,7 @@ function tools(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -40,5 +40,5 @@ function main(): i32 {
   runner = runner.it("all ADTS sample rates and silence against FFmpeg", mono);
   runner = runner.it("all declared channel layouts against FFmpeg", layouts);
   runner = runner.it("transients, intensity stereo, and noise substitution against FFmpeg", tools);
-  return runner.finish();
+  runner.finish()
 }

@@ -1,5 +1,5 @@
 import "./chown";
 
 pub function main(): i32 {
-  return chown.run(args(), true, "chgrp");
+  chown.run(args(), true, "chgrp")
 }

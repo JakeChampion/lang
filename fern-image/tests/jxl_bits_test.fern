@@ -3,7 +3,7 @@ import "std/test";
 import "core/cmp";
 
 function never(): bool {
-  return false;
+  false
 }
 
 function same(a: [u8], b: [u8]): bool {
@@ -15,7 +15,7 @@ function same(a: [u8], b: [u8]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function goldens(): test.TestOutcome {
@@ -31,7 +31,7 @@ function goldens(): test.TestOutcome {
   let Ok(output) = bits.pack([bits.Field { value: 5u64, width: 3 }, bits.Field { value: 26u64, width: 5 }, bits.Field { value: 106u64, width: 8 }], 2, never) else {
     return test.fail("independent low-bit-first output");
   };
-  return test.assert_true(output.bits == 16i64 && same(output.bytes, input));
+  test.assert_true(output.bits == 16i64 && same(output.bytes, input))
 }
 
 function widths_and_offsets(): test.TestOutcome {
@@ -57,7 +57,7 @@ function widths_and_offsets(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function mixed_and_aliases(): test.TestOutcome {
@@ -89,7 +89,7 @@ function mixed_and_aliases(): test.TestOutcome {
   let Ok(empty) = bits.pack([], 0, never) else {
     return test.fail("empty field sequence");
   };
-  return test.assert_true(empty.bits == 0i64 && empty.bytes.len() == 0);
+  test.assert_true(empty.bits == 0i64 && empty.bytes.len() == 0)
 }
 
 function bounds_and_padding(): test.TestOutcome {
@@ -115,7 +115,7 @@ function bounds_and_padding(): test.TestOutcome {
     || !match bits.align(input, 24i64, 24i64) { Ok(v) => v == 24i64, _ => false } {
     return test.fail("zero alignment and complete padding admission");
   }
-  return test.pass();
+  test.pass()
 }
 
 function value_admission(): test.TestOutcome {
@@ -133,7 +133,7 @@ function value_admission(): test.TestOutcome {
   let Ok(output) = bits.pack([bits.Field { value: 3u64, width: 2 }], 1, never) else {
     return test.fail("partial final byte");
   };
-  return test.assert_true(output.bits == 2i64 && same(output.bytes, [3u8]));
+  test.assert_true(output.bits == 2i64 && same(output.bytes, [3u8]))
 }
 
 function budgets(): test.TestOutcome {
@@ -150,7 +150,7 @@ function budgets(): test.TestOutcome {
   if !match bits.pack([], -1, never) { Err(bits.Limit) => true, _ => false } {
     return test.fail("negative output byte budget");
   }
-  return test.assert_true(match bits.pack(fields, total, never) { Ok(v) => v.bytes.len() == total, _ => false });
+  test.assert_true(match bits.pack(fields, total, never) { Ok(v) => v.bytes.len() == total, _ => false })
 }
 
 function cancellation(): test.TestOutcome {
@@ -158,7 +158,7 @@ function cancellation(): test.TestOutcome {
   let calls = cell_new(0);
   let count = (): bool => {
     calls.set(calls.get() + 1);
-    return false;
+    false
   };
   let Ok(expected) = bits.pack(fields, 100, count) else {
     return test.fail("bit output poll baseline");
@@ -168,13 +168,13 @@ function cancellation(): test.TestOutcome {
     calls.set(0);
     let cancel = (): bool => {
       calls.set(calls.get() + 1);
-      return calls.get() >= stop;
+      calls.get() >= stop
     };
     if !match bits.pack(fields, 100, cancel) { Err(bits.Cancelled) => true, _ => false } || calls.get() != stop {
       return test.fail("every bit output cancellation checkpoint");
     }
   }
-  return test.assert_true(match bits.pack(fields, 100, never) { Ok(v) => v.bits == expected.bits && same(v.bytes, expected.bytes), _ => false });
+  test.assert_true(match bits.pack(fields, 100, never) { Ok(v) => v.bits == expected.bits && same(v.bytes, expected.bytes), _ => false })
 }
 
 function main(): i32 {
@@ -186,5 +186,5 @@ function main(): i32 {
   suite = suite.it("field values, widths and unused final bits", value_admission);
   suite = suite.it("every output byte budget", budgets);
   suite = suite.it("every cancellation checkpoint and fresh calls", cancellation);
-  return suite.finish();
+  suite.finish()
 }

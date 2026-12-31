@@ -36,7 +36,7 @@ function free_frame(own f: draw.Frame): () {
 }
 
 function view(page: i32): ui.View {
-  return ui.View { covers: [], query: "", cursor: -1, look: 0, soft: false, page: page, top: 0, rows: ["DEMO"], details: [], values: [], crossed: 1000, doomed: -1, scroll: 0, note: "", palette: 0, keys: 0, fast: false, rewound: false, lit: 0, slots: [], ages: [], tweaks: panel.plain(), group: -1, times: "", machine: None };
+  ui.View { covers: [], query: "", cursor: -1, look: 0, soft: false, page: page, top: 0, rows: ["DEMO"], details: [], values: [], crossed: 1000, doomed: -1, scroll: 0, note: "", palette: 0, keys: 0, fast: false, rewound: false, lit: 0, slots: [], ages: [], tweaks: panel.plain(), group: -1, times: "", machine: None }
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -52,11 +52,11 @@ function colours_at(name: string, w: i32, h: i32, v: ui.View, points: i32[][]): 
   for p in points {
     out = out.append(f.pixel(p[0], p[1]));
   }
-  return out;
+  out
 }
 
 function same(a: i32, b: i32): string {
-  return (a == b).to_string();
+  (a == b).to_string()
 }
 
 // The machine of the ROM of the app after 10 pictures.
@@ -78,7 +78,7 @@ function running(): console.Console {
 function test_layout_phone(): test.TestOutcome {
   let l = panel.layout(W, H, 90);
   let got = l.scale.to_string() + " " + l.lcd.x.to_string() + " " + l.lcd.w.to_string() + " " + l.lcd.h.to_string() + " " + (l.menu.y >= 90 && l.menu.y + l.menu.h <= l.lcd.y).to_string() + " " + (l.pad_y - l.pad_r > l.lcd.y + l.lcd.h).to_string() + " " + (l.pad_x - l.pad_r >= 0 && l.a_x + l.btn_r <= W).to_string() + " " + (l.start.y > l.pad_y + l.pad_r && l.start.y + l.start.h < H).to_string() + " " + (l.select.x + l.select.w < l.start.x).to_string();
-  return test.assert_eq(got, "6 60 960 864 true true true true true");
+  test.assert_eq(got, "6 60 960 864 true true true true true")
 }
 
 // A small window has a display of one pixel for each pixel, and a wide
@@ -87,12 +87,12 @@ function test_layout_small_and_wide(): test.TestOutcome {
   let small = panel.layout(320, 480, 0);
   let wide = panel.layout(2400, 1080, 0);
   let got = small.scale.to_string() + " " + (small.lcd.y + small.lcd.h < small.pad_y - small.pad_r).to_string() + " " + wide.scale.to_string() + " " + (wide.pad_x + wide.pad_r < wide.lcd.x && wide.b_x - wide.btn_r > wide.lcd.x + wide.lcd.w).to_string();
-  return test.assert_eq(got, "1 true 7 true");
+  test.assert_eq(got, "1 true 7 true")
 }
 
 // The buttons below one finger at (`x`, `y`).
 function held(l: panel.Layout, x: i32, y: i32): string {
-  return panel.keys_for(l, [x as f32, y as f32]).to_string() + " ";
+  panel.keys_for(l, [x as f32, y as f32]).to_string() + " "
 }
 
 // A finger holds the direction of the pad that it is on, or two when it is
@@ -101,7 +101,7 @@ function test_pad(): test.TestOutcome {
   let l = panel.layout(W, H, 0);
   let far = l.pad_r * 7 / 10;
   let got = held(l, l.pad_x, l.pad_y) + held(l, l.pad_x + far, l.pad_y) + held(l, l.pad_x - far, l.pad_y) + held(l, l.pad_x, l.pad_y - far) + held(l, l.pad_x, l.pad_y + far) + held(l, l.pad_x + far, l.pad_y - far) + held(l, l.pad_x - far, l.pad_y + far) + held(l, l.pad_x + l.pad_r * 13 / 10, l.pad_y) + held(l, l.pad_x, l.pad_y - l.pad_r * 2) + held(l, l.pad_x + l.pad_r * 3 / 2, l.pad_y);
-  return test.assert_eq(got, "0 1 2 4 8 5 10 1 0 0 ");
+  test.assert_eq(got, "0 1 2 4 8 5 10 1 0 0 ")
 }
 
 // A finger holds the button that it is on or near, and two fingers hold
@@ -110,11 +110,11 @@ function test_buttons(): test.TestOutcome {
   let l = panel.layout(W, H, 0);
   let both = panel.keys_for(l, [(l.pad_x - l.pad_r / 2) as f32, l.pad_y as f32, l.a_x as f32, l.a_y as f32]);
   let got = held(l, l.a_x, l.a_y) + held(l, l.b_x, l.b_y) + held(l, l.a_x + l.btn_r * 12 / 10, l.a_y) + held(l, l.select.x + 5, l.select.y + 5) + held(l, l.start.x + l.start.w / 2, l.start.y + l.start.h + 4) + held(l, W / 2, l.lcd.y + 100) + both.to_string() + " " + panel.keys_for(l, []).to_string();
-  return test.assert_eq(got, "16 32 16 64 128 0 18 0");
+  test.assert_eq(got, "16 32 16 64 128 0 18 0")
 }
 
 function apart(a: look.Rect, b: look.Rect): bool {
-  return a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y
 }
 
 // The rectangles of `all` that are not in a window of `w` by `h`, and the
@@ -132,7 +132,7 @@ function crowded(all: look.Rect[], w: i32, h: i32): string {
       }
     }
   }
-  return out;
+  out
 }
 
 // On each window and for each machine, the display, the groups of buttons
@@ -157,7 +157,7 @@ function test_all_layouts(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(bad, "");
+  test.assert_eq(bad, "")
 }
 
 // The tweaks go in a file and come back. A line that is not whole and a
@@ -169,7 +169,7 @@ function test_tweak_file(): test.TestOutcome {
   let l = panel.layout(W, H, 0);
   let m = panel.tweaked(l, tweaks, W, H);
   let got = panel.text(same) == panel.text(tweaks);
-  return test.assert_eq(got.to_string() + " " + odd[0].dx.to_string() + " " + odd[0].dy.to_string() + " " + odd[0].size.to_string() + " " + odd[2].dx.to_string() + " " + odd[2].size.to_string() + " " + (m.btn_r == l.btn_r * 3 / 2).to_string() + " " + (m.a_x + m.b_x - l.a_x - l.b_x + 2 * 43 < 4).to_string(), "true 1 0 200 5 100 true true");
+  test.assert_eq(got.to_string() + " " + odd[0].dx.to_string() + " " + odd[0].dy.to_string() + " " + odd[0].size.to_string() + " " + odd[2].dx.to_string() + " " + odd[2].size.to_string() + " " + (m.btn_r == l.btn_r * 3 / 2).to_string() + " " + (m.a_x + m.b_x - l.a_x - l.b_x + 2 * 43 < 4).to_string(), "true 1 0 200 5 100 true true")
 }
 
 // A key of the person takes the place of the keys of the app for its button,
@@ -178,7 +178,7 @@ function test_keys(): test.TestOutcome {
   let own_keys = keys.given(keys.given(keys.plain(), 4, 200), 5, 200);
   let same = keys.parse(keys.text(own_keys));
   let got = keys.held(same, 200).to_string() + " " + keys.held(same, 96).to_string() + " " + keys.held(same, 97).to_string() + " " + keys.held(same, 7).to_string() + " ";
-  return test.assert_eq(got + keys.name(96) + " " + keys.name(102) + " " + keys.name(29) + " " + keys.name(200) + " " + (keys.BUTTONS.len() == keys.NAMES.len()).to_string(), "32 16 0 0 PAD A L1 A KEY 200 true");
+  test.assert_eq(got + keys.name(96) + " " + keys.name(102) + " " + keys.name(29) + " " + keys.name(200) + " " + (keys.BUTTONS.len() == keys.NAMES.len()).to_string(), "32 16 0 0 PAD A L1 A KEY 200 true")
 }
 
 // The page of the machine shows the picture of the ROM of the app with
@@ -194,7 +194,7 @@ function test_play_picture(): test.TestOutcome {
   let grey = colours_at("play", W, H, v, points);
   let green = colours_at("play-green", W, H, ui.View { ...v, palette: 1 }, points);
   let got = same(grey[0], draw.rgb(0, 0, 0)) + " " + same(grey[1], draw.rgb(255, 255, 255)) + " " + same(grey[2], draw.rgb(170, 170, 170)) + " " + same(grey[3], draw.rgb(255, 255, 255)) + " " + same(grey[4], look.outline()) + " " + same(green[0], draw.rgb(8, 24, 32)) + " " + same(green[1], draw.rgb(224, 248, 208));
-  return test.assert_eq(got, "true true true true true true true");
+  test.assert_eq(got, "true true true true true true true")
 }
 
 // A button that is down is white, and the others are not.
@@ -204,7 +204,7 @@ function test_play_buttons(): test.TestOutcome {
   let up = colours_at("play-up", W, H, view(ui.PLAY), points);
   let down = colours_at("play-down", W, H, ui.View { ...view(ui.PLAY), keys: console.A | console.RIGHT | console.START }, points);
   let got = same(up[0], look.surface()) + " " + same(down[0], look.ink()) + " " + same(down[1], look.surface()) + " " + same(up[2], look.outline()) + " " + same(down[2], look.ink()) + " " + same(down[3], look.outline()) + " " + same(up[4], look.bg()) + " " + same(down[4], look.ink()) + " " + same(up[5], look.muted());
-  return test.assert_eq(got, "true true true true true true true true true");
+  test.assert_eq(got, "true true true true true true true true true")
 }
 
 // The bar has five buttons in the window that do not touch. REW is white
@@ -218,7 +218,7 @@ function test_bar(): test.TestOutcome {
   let plain = colours_at("bar", W, H, view(ui.PLAY), points);
   let used = colours_at("bar-used", W, H, ui.View { ...view(ui.PLAY), fast: true, rewound: true, lit: ui.SAVE }, points);
   got += same(plain[0], look.bg()) + " " + same(used[0], look.ink()) + " " + same(plain[1], look.bg()) + " " + same(used[1], look.ink()) + " " + same(plain[2], look.bg()) + " " + same(used[2], look.ink()) + " " + panel.rewinds(l, [10.0f32, 10.0f32, (l.rewind.x + 5) as f32, (l.rewind.y + 5) as f32]).to_string() + panel.rewinds(l, [10.0f32, 10.0f32]).to_string();
-  return test.assert_eq(got, "true 12340 true true true true true true truefalse");
+  test.assert_eq(got, "true 12340 true true true true true true truefalse")
 }
 
 // The list has a card for each row, its two buttons and the note.
@@ -242,7 +242,7 @@ function test_library(): test.TestOutcome {
     }
   }
   let got = same(f.pixel(first.x + first.w / 2, first.y + 1), look.outline()) + " " + same(f.pixel(third.x + first.w - 30, third.y + third.h / 2), look.surface()) + " " + same(f.pixel(third.x + 30, third.y + third.h + 20), look.bg()) + " " + same(f.pixel(b.x + b.h / 2, b.y + b.h / 2), look.ink()) + " " + noted.to_string();
-  return test.assert_eq(got, "true true true true true");
+  test.assert_eq(got, "true true true true true")
 }
 
 // A point is on the row that has it. A list that moved up has its later
@@ -252,7 +252,7 @@ function test_rows(): test.TestOutcome {
   let pitch = ui.row_pitch(W, H);
   let x = (W / 2) as f32;
   let got = ui.row_at(W, H, 0, 0, 3, x, (box.y + 10) as f32).to_string() + " " + ui.row_at(W, H, 0, 0, 3, x, (box.y + 2 * pitch + 10) as f32).to_string() + " " + ui.row_at(W, H, 0, 0, 3, x, (box.y + 3 * pitch + 10) as f32).to_string() + " " + ui.row_at(W, H, 0, 0, 3, x, (box.y - 10) as f32).to_string() + " " + ui.row_at(W, H, 0, pitch, 40, x, (box.y + 10) as f32).to_string() + " " + ui.row_at(W, H, 0, 0, 40, x, (box.end + 10) as f32).to_string() + " " + ui.max_scroll(W, H, 0, 3).to_string() + " " + (ui.max_scroll(W, H, 0, 40) == 40 * pitch - (box.end - box.y)).to_string();
-  return test.assert_eq(got, "0 2 -1 -1 1 -1 0 true");
+  test.assert_eq(got, "0 2 -1 -1 1 -1 0 true")
 }
 
 // A row that is not whole in the box of the list does not show.
@@ -266,7 +266,7 @@ function test_library_scrolled(): test.TestOutcome {
   let second = ui.row_rect(W, H, 0, pitch / 2, 1);
   let box = ui.list_box(W, H, 0);
   let got = colours_at("library-scrolled", W, H, ui.View { ...view(ui.LIBRARY), rows: rows, scroll: pitch / 2 }, [[W / 2, box.y + 4], [second.x + second.w / 2, second.y + 1], [W / 2, box.end + 4]]);
-  return test.assert_eq((first.y < box.y).to_string() + " " + same(got[0], look.bg()) + " " + same(got[1], look.outline()) + " " + same(got[2], look.bg()), "true true true true");
+  test.assert_eq((first.y < box.y).to_string() + " " + same(got[0], look.bg()) + " " + same(got[1], look.outline()) + " " + same(got[2], look.bg()), "true true true true")
 }
 
 // The free games have the same box as the list, and the text of each row
@@ -289,7 +289,7 @@ function test_free(): test.TestOutcome {
   let left = ui.free_button(W, H);
   let right = ui.settings_button(W, H);
   let same_box = arcade.heading_end(W, H, 0, ui.NAME) == arcade.heading_end(W, H, 0, ui.FREE_NAME);
-  return test.assert_eq("[" + long + "] " + same(got[0], look.outline()) + " " + same(got[1], look.ink()) + " " + same_box.to_string() + " " + (left.x > 0 && left.x + left.w < right.x && right.x + right.w < W).to_string(), "[] true true true true");
+  test.assert_eq("[" + long + "] " + same(got[0], look.outline()) + " " + same(got[1], look.ink()) + " " + same_box.to_string() + " " + (left.x > 0 && left.x + left.w < right.x && right.x + right.w < W).to_string(), "[] true true true true")
 }
 
 // A ROM of the person has a cross at the end of its row, and the row that
@@ -315,7 +315,7 @@ function test_cross(): test.TestOutcome {
     got += (dots > 0).to_string() + " ";
   }
   let last = ui.row_rect(W, H, 0, 0, 2);
-  return test.assert_eq(got + same(f.pixel(last.x + last.w / 2, last.y + 1), look.red()), "false true true true");
+  test.assert_eq(got + same(f.pixel(last.x + last.w / 2, last.y + 1), look.red()), "false true true true")
 }
 
 // Each setting has a row with its value at the right. A value that is off is
@@ -328,7 +328,7 @@ function test_settings(): test.TestOutcome {
     points = points.append([r.x + r.w / 2, r.y + 1]).append([r.x + r.w - arcade.dp(W, H, 20), r.y + r.h / 2]);
   }
   let got = colours_at("settings", W, H, v, points);
-  return test.assert_eq(same(got[0], look.outline()) + " " + same(got[1], look.outline()) + " " + same(got[2], look.outline()) + " " + same(got[3], look.ink()) + " " + same(got[5], look.ink()), "true true true true true");
+  test.assert_eq(same(got[0], look.outline()) + " " + same(got[1], look.outline()) + " " + same(got[2], look.outline()) + " " + same(got[3], look.ink()) + " " + same(got[5], look.ink()), "true true true true true")
 }
 
 // The looks of the display. GRID has a dark line at the right of each pixel
@@ -347,11 +347,11 @@ function test_looks(): test.TestOutcome {
   }
   let red = ui.softened(draw.rgb(255, 0, 0));
   got += (red & 255).to_string() + " " + (red >> 8 & 255).to_string() + " " + (red >> 16 & 255).to_string();
-  return test.assert_eq(got, "255 255 255 255 158 158 255 255 158 207 0 47");
+  test.assert_eq(got, "255 255 255 255 158 158 255 255 158 207 0 47")
 }
 
 function touch(a: look.Rect, b: look.Rect): bool {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 }
 
 // The page of the search has its keys in the window, below its rows, and no
@@ -376,7 +376,7 @@ function test_find(): test.TestOutcome {
   }
   let first = typing.key_rect(W, H, 1000, 10);
   let c = typing.key_at(W, H, 1000, (first.x + 9) as f32, (first.y + 9) as f32);
-  return test.assert_eq("[" + bad + "] " + c.to_string() + " " + typing.typed("AB", 67) + " " + typing.typed("AB", typing.DELETE) + " [" + typing.typed("", typing.DELETE) + "]", "[] 81 ABC A []");
+  test.assert_eq("[" + bad + "] " + c.to_string() + " " + typing.typed("AB", 67) + " " + typing.typed("AB", typing.DELETE) + " [" + typing.typed("", typing.DELETE) + "]", "[] 81 ABC A []")
 }
 
 // The slots are in the box of the list and do not touch, on a high and on a
@@ -406,7 +406,7 @@ function test_slots(): test.TestOutcome {
   let b = ui.slot_rect(W, H, 0, 1);
   let got = colours_at("slots", W, H, v, [[a.x + a.w / 2, a.y + a.h / 2 - 40], [b.x + b.w / 2, b.y + b.h / 2 - 40], [b.x + b.w / 2, b.y + 1]]);
   let wide = colours_at("slots-wide", 2400, 1080, v, []);
-  return test.assert_eq(bad.to_string() + " " + (got[0] != look.surface()).to_string() + " " + same(got[1], look.surface()) + " " + same(got[2], look.red()), "0 true true true");
+  test.assert_eq(bad.to_string() + " " + (got[0] != look.surface()).to_string() + " " + same(got[1], look.surface()) + " " + same(got[2], look.red()), "0 true true true")
 }
 
 // Each palette has four colours, and its name on the settings.
@@ -415,7 +415,7 @@ function test_slots(): test.TestOutcome {
 function test_color_pixel(): test.TestOutcome {
   let colors = ui.shades(1);
   let got = (ui.shown(colors, 2) == colors[2]).to_string() + " " + (ui.shown(colors, console.COLOR_PIXEL | 0x001F) == draw.rgb(255, 0, 0)).to_string() + " " + (ui.shown(colors, console.COLOR_PIXEL | 0x7FE0) == draw.rgb(0, 255, 255)).to_string();
-  return test.assert_eq(got, "true true true");
+  test.assert_eq(got, "true true true")
 }
 
 function test_palettes(): test.TestOutcome {
@@ -424,7 +424,7 @@ function test_palettes(): test.TestOutcome {
     let c = ui.shades(k);
     got += " " + c.len().to_string() + (c[0] != c[1] && c[1] != c[2] && c[2] != c[3]).to_string();
   }
-  return test.assert_eq(got + " " + (ui.shades(0)[0] != ui.shades(1)[0] && ui.shades(1)[0] != ui.shades(2)[0]).to_string(), "3 4true 4true 4true true");
+  test.assert_eq(got + " " + (ui.shades(0)[0] != ui.shades(1)[0] && ui.shades(1)[0] != ui.shades(2)[0]).to_string(), "3 4true 4true 4true true")
 }
 
 // The layout for the display of the Game Boy Advance console has the
@@ -435,7 +435,7 @@ function test_wide_display(): test.TestOutcome {
   let inside = l.left.x >= 0 && l.right.x + l.right.w <= W && l.left.y >= l.lcd.y + l.lcd.h && l.left.y + l.left.h <= l.pad_y - l.pad_r;
   let got = l.shoulders.to_string() + " " + old.shoulders.to_string() + " " + (l.lcd.w == 240 * l.scale && l.lcd.h == 160 * l.scale).to_string() + " " + (l.lcd.x >= 0 && l.lcd.x + l.lcd.w <= W).to_string() + " " + inside.to_string() + " ";
   let keys = panel.keys_for(l, [(l.left.x + 2) as f32, (l.left.y + 2) as f32, (l.right.x + 2) as f32, (l.right.y + 2) as f32]);
-  return test.assert_eq(got + keys.to_string() + " " + panel.keys_for(old, [(l.left.x + 2) as f32, (l.left.y + 2) as f32]).to_string(), "true false true true true 768 0");
+  test.assert_eq(got + keys.to_string() + " " + panel.keys_for(old, [(l.left.x + 2) as f32, (l.left.y + 2) as f32]).to_string(), "true false true true true 768 0")
 }
 
 // The layout for the SNES console has the four buttons X, Y, A and B. They
@@ -448,7 +448,7 @@ function test_four_buttons(): test.TestOutcome {
   let got = apart.to_string() + " " + inside.to_string() + " ";
   got += held(l, l.a_x, l.a_y) + held(l, l.b_x, l.b_y) + held(l, l.x_x, l.x_y) + held(l, l.y_x, l.y_y);
   let two = panel.layout_for(W, H, 0, panel.Face { lcd_w: 240, lcd_h: 160, shoulders: true, four: false });
-  return test.assert_eq(got + (panel.keys_for(two, [two.x_x as f32, two.x_y as f32]) & console.X).to_string(), "true true 16 32 1024 2048 0");
+  test.assert_eq(got + (panel.keys_for(two, [two.x_x as f32, two.x_y as f32]) & console.X).to_string(), "true true 16 32 1024 2048 0")
 }
 
 // Each page draws on a small window and on a wide window.
@@ -463,7 +463,7 @@ function test_small_and_wide_windows(): test.TestOutcome {
     let c = colours_at("tiny-" + page.to_string(), 120, 100, v, [[0, 0]]);
     drawn += a.len() + b.len() + c.len();
   }
-  return test.assert_eq(drawn.to_string(), "18");
+  test.assert_eq(drawn.to_string(), "18")
 }
 
 function test_icon(): test.TestOutcome {
@@ -476,7 +476,7 @@ function test_icon(): test.TestOutcome {
   // The corner is transparent, the display is white with a black ball, and
   // one button is red.
   let got = (f.pixel(2, 2) == 0).to_string() + " " + same(f.pixel(60, 50), look.ink()) + " " + same(f.pixel(96, 67), look.bg()) + " " + same(f.pixel(192 * 72 / 100, 192 * 64 / 100), look.red());
-  return test.assert_eq(got, "true true true true");
+  test.assert_eq(got, "true true true true")
 }
 
 function main(): i32 {
@@ -506,5 +506,5 @@ function main(): i32 {
   r = r.it("small and wide windows", test_small_and_wide_windows);
   r = r.it("the icon", test_icon);
   r = r.it("the buttons of the bar", test_bar);
-  return r.finish();
+  r.finish()
 }

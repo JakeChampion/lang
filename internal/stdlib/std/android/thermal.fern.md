@@ -83,7 +83,7 @@ pub const SHUTDOWN: i32 = 6;
 // level.
 pub function name(level: i32): string {
   let names = ["none", "light", "moderate", "severe", "critical", "emergency", "shutdown"];
-  return if level >= 0 && level < names.len() { names[level] } else { "unknown" };
+  if level >= 0 && level < names.len() { names[level] } else { "unknown" }
 }
 ```
 
@@ -103,6 +103,6 @@ pub function status(ctx: usize): i32 {
   }
   let got = c_status(manager);
   c_release(manager);
-  return if got >= NONE && got <= SHUTDOWN { got } else { NONE };
+  if got >= NONE && got <= SHUTDOWN { got } else { NONE }
 }
 ```

@@ -19,15 +19,15 @@ function help_text(): string {
   out += "  126  if COMMAND is found but cannot be invoked\n";
   out += "  127  if COMMAND cannot be found\n";
   out += "  -    the exit status of COMMAND otherwise\n";
-  return out;
+  out
 }
 
 function opt_adjust(): i32 {
-  return 1;
+  1
 }
 
 function default_adjustment(): i64 {
-  return 10 as i64;
+  10 as i64
 }
 
 function is_dash_number(a: string): bool {
@@ -38,11 +38,11 @@ function is_dash_number(a: string): bool {
   if a[1] as i32 == 43 || a[1] as i32 == 45 {
     i = 2;
   }
-  return i < a.len() && gnu.is_digit(a[i] as i32);
+  i < a.len() && gnu.is_digit(a[i] as i32)
 }
 
 function is_option(a: string): bool {
-  return a.len() > 1 && a[0] as i32 == 45;
+  a.len() > 1 && a[0] as i32 == 45
 }
 
 function takes_next_value(a: string): bool {
@@ -53,7 +53,7 @@ function takes_next_value(a: string): bool {
     return false;
   }
   let name = slice_unchecked(a, 2, a.len()) + "";
-  return name.len() > 0 && "adjustment".starts_with(name);
+  name.len() > 0 && "adjustment".starts_with(name)
 }
 
 function rewrite_obsolete(argv: string[]): string[] {
@@ -87,13 +87,13 @@ function rewrite_obsolete(argv: string[]): string[] {
     out = out.append(argv[i]);
     i += 1;
   }
-  return out;
+  out
 }
 
 struct Adj { value: i64, ok: bool }
 
 function saturation(): i64 {
-  return 1000000 as i64;
+  1000000 as i64
 }
 
 function parse_adjustment(v: string): Adj {
@@ -125,11 +125,11 @@ function parse_adjustment(v: string): Adj {
   if neg {
     n = 0 as i64 - n;
   }
-  return Adj { value: n, ok: true };
+  Adj { value: n, ok: true }
 }
 
 function is_blank(c: i32): bool {
-  return c == 32 || c >= 9 && c <= 13;
+  c == 32 || c >= 9 && c <= 13
 }
 
 function clamp_nice(n: i64): i32 {
@@ -139,14 +139,14 @@ function clamp_nice(n: i64): i32 {
   if n > prio_max() {
     return prio_max() as i32;
   }
-  return n as i32;
+  n as i32
 }
 
 function prio_max(): i64 {
   if target_os() == "darwin" {
     return 20 as i64;
   }
-  return 19 as i64;
+  19 as i64
 }
 
 pub function main(): i32 {
@@ -204,7 +204,7 @@ pub function main(): i32 {
   }
 
   fail_exec(rest[0], gnu.exec_command(rest[0], rest, process.environment()));
-  return 126;
+  126
 }
 
 function fail_exec(cmd: string, en: i32): () {

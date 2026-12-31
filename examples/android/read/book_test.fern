@@ -20,25 +20,25 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function font_dir(): string {
   if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
     return "examples/android/paper/testfonts";
   }
-  return "../paper/testfonts";
+  "../paper/testfonts"
 }
 
 function font_of(name: string): truetype.Font {
   let Some(f) = truetype.parse(read_file_bytes(font_dir() + "/" + name).unwrap_or([])) else {
     exit(90);
   };
-  return f;
+  f
 }
 
 function fonts(): page.Fonts {
-  return page.fonts().add("Roboto", 400, false, font_of("Roboto-Regular.ttf")).add("Roboto", 700, false, font_of("Roboto-Bold.ttf")).named("serif", "Roboto");
+  page.fonts().add("Roboto", 400, false, font_of("Roboto-Regular.ttf")).add("Roboto", 700, false, font_of("Roboto-Bold.ttf")).named("serif", "Roboto")
 }
 
 const PHONE: book.View = book.View { width: 360.0, height: 640.0 };
@@ -47,7 +47,7 @@ function opened(): book.Reading {
   let Ok(r) = book.open(sample.book(), fonts(), PHONE) else {
     exit(91);
   };
-  return r;
+  r
 }
 
 // The reader after `n` turns to the next page.
@@ -56,24 +56,24 @@ function turned(r: book.Reading, n: i32): book.Reading {
   for _ in 0..n {
     out = out.next();
   }
-  return out;
+  out
 }
 
 function centred(a: flow.Align): bool {
-  return match a {
+  match a {
     flow.Center => true,
     _ => false,
-  };
+  }
 }
 
 function where(r: book.Reading): string {
-  return r.chapter.spine.to_string() + ":" + r.page.to_string();
+  r.chapter.spine.to_string() + ":" + r.page.to_string()
 }
 
 function test_open(): test.TestOutcome {
   let r = opened();
   let first = r.chapter.shaped.source.blocks[0];
-  return all_of([
+  all_of([
     test.assert_eq(where(r), "0:0"),
     test.assert_eq(r.book.metadata.title, "The Lighthouse Clock"),
     test.assert_gt(r.count(), 1),
@@ -81,7 +81,7 @@ function test_open(): test.TestOutcome {
     test.assert_true(centred(first.align)),
     test.assert_eq(r.chapter.sheets.len(), 1),
     test.assert_eq(r.chapter.path, "OPS/one.xhtml"),
-  ]);
+  ])
 }
 
 function test_turns(): test.TestOutcome {
@@ -91,14 +91,14 @@ function test_turns(): test.TestOutcome {
   let back = second.previous();
   let end = turned(opened(), 1000);
   let start = opened().previous();
-  return all_of([
+  all_of([
     test.assert_eq(where(turned(opened(), 1)), "0:1"),
     test.assert_eq(where(second), "1:0"),
     test.assert_eq(where(back), "0:" + (pages - 1).to_string()),
     test.assert_eq(where(end), "2:" + (end.count() - 1).to_string()),
     test.assert_eq(where(end.next()), where(end)),
     test.assert_eq(where(start), "0:0"),
-  ]);
+  ])
 }
 
 // The page of a reader has the same first text after a change of the size
@@ -109,14 +109,14 @@ function test_sizes(): test.TestOutcome {
   let small = r.resized(book.View { width: 240.0, height: 400.0 });
   let again = small.resized(PHONE);
   let same = opened().resized(PHONE);
-  return all_of([
+  all_of([
     test.assert_gt(small.count(), r.count()),
     test.assert_ge(small.page, r.page),
     test.assert_eq(small.chapter.shaped.page_at(small.chapter.pages, before.place), small.page),
     test.assert_eq(where(again), where(r)),
     test.assert_eq(again.mark().place.at, before.place.at),
     test.assert_eq(where(same), "0:0"),
-  ]);
+  ])
 }
 
 function test_contents(): test.TestOutcome {
@@ -125,7 +125,7 @@ function test_contents(): test.TestOutcome {
   let rules = opened().at_entry(3);
   let block = rules.chapter.shaped.source.block_of("rules");
   let here = rules.at_entry(2);
-  return all_of([
+  all_of([
     test.assert_eq(r.book.toc.len(), 4),
     test.assert_eq(r.entry(), 0),
     test.assert_eq(where(storm), "1:0"),
@@ -138,7 +138,7 @@ function test_contents(): test.TestOutcome {
     test.assert_eq(here.entry(), 2),
     test.assert_eq(where(opened().at_entry(9)), "0:0"),
     test.assert_eq(where(opened().at_entry(-1)), "0:0"),
-  ]);
+  ])
 }
 
 // The middle of the first link of the page that shows, in CSS pixels, or
@@ -154,14 +154,14 @@ function first_link(r: book.Reading): (f64, f64) {
       }
     }
   }
-  return (-1.0, -1.0);
+  (-1.0, -1.0)
 }
 
 function place_of(r: Option[book.Reading]): string {
-  return match r {
+  match r {
     Some(to) => where(to),
     None => "none",
-  };
+  }
 }
 
 // The page of the rules has a link to the first document.
@@ -170,7 +170,7 @@ function test_links(): test.TestOutcome {
   let (x, y) = first_link(rules);
   let (no_x, _) = first_link(opened());
   let href = rules.link_at(x, y);
-  return all_of([
+  all_of([
     test.assert_gt(x, 0.0),
     test.assert_eq(no_x, -1.0),
     test.assert_eq(href, "one.xhtml"),
@@ -184,7 +184,7 @@ function test_links(): test.TestOutcome {
     test.assert_eq(place_of(rules.followed("https://example.com/one.xhtml")), "none"),
     test.assert_eq(place_of(rules.followed("absent.xhtml")), "none"),
     test.assert_eq(place_of(rules.followed("book.css")), "none"),
-  ]);
+  ])
 }
 
 function test_marks(): test.TestOutcome {
@@ -194,25 +194,25 @@ function test_marks(): test.TestOutcome {
   let near = turned(opened(), 1);
   let close = opened().at_mark(near.mark());
   let absent = opened().at_mark(book.Mark { spine: 7, place: m.place });
-  return all_of([
+  all_of([
     test.assert_eq(m.spine, 2),
     test.assert_eq(where(other), where(r)),
     test.assert_eq(where(close), "0:1"),
     test.assert_eq(where(absent), "0:0"),
-  ]);
+  ])
 }
 
 function test_pictures(): test.TestOutcome {
   let r = opened().at_entry(1);
   let c = r.chapter;
-  return all_of([
+  all_of([
     test.assert_eq(c.pictures.len(), 1),
     test.assert_eq(c.pictures[0].width, 48),
     test.assert_eq(c.pictures[0].pixels(48, 48).bytes.len(), 48 * 48 * 4),
     test.assert_eq(c.shaped.widths[0], 24 * page.UNIT),
     test.assert_eq(opened().chapter.pictures.len(), 0),
     test.assert_eq(book.picture([1u8, 2u8, 3u8]).width, 0),
-  ]);
+  ])
 }
 
 // The width, the height and the first pixel of the picture of `bytes`. A
@@ -221,13 +221,13 @@ function shown(bytes: u8[]): string {
   let p = book.picture(bytes);
   let got = p.pixels(p.width, p.height).bytes;
   let first = if got.len() >= 4 { f"{got[0]},{got[1]},{got[2]},{got[3]}" } else { "none" };
-  return p.width.to_string() + "x" + p.height.to_string() + " " + first;
+  p.width.to_string() + "x" + p.height.to_string() + " " + first
 }
 
 // The size of the pixels of `p` for a draw at `w` by `h` pixels.
 function size_at(p: book.Picture, w: i32, h: i32): string {
   let got = p.pixels(w, h);
-  return f"{got.width}x{got.height}:{got.bytes.len()}";
+  f"{got.width}x{got.height}:{got.bytes.len()}"
 }
 
 // A JPEG picture gives the smallest of its sizes that is not smaller than
@@ -239,15 +239,15 @@ function test_jpeg(): test.TestOutcome {
   }
   let p = book.picture(jpeg.encode_rgb8(64, 48, pixels[:], jpeg.options()).unwrap_or([]));
   let got = [size_at(p, 64, 48), size_at(p, 33, 24), size_at(p, 32, 24), size_at(p, 20, 20), size_at(p, 8, 6), size_at(p, 1, 1)].join(" ");
-  return all_of([
+  all_of([
     test.assert_eq(f"{p.width}x{p.height}", "64x48"),
     test.assert_eq(got, "64x48:12288 64x48:12288 32x24:3072 32x24:3072 8x6:192 8x6:192"),
-  ]);
+  ])
 }
 
 // A WebP picture of 2 by 3 pixels with one colour.
 function still(red: u8): u8[] {
-  return webp.encode_lossless(webp.Image { width: 2, height: 3, pixels: plain(red) }).unwrap_or([]);
+  webp.encode_lossless(webp.Image { width: 2, height: 3, pixels: plain(red) }).unwrap_or([])
 }
 
 // A WebP picture shows, and an animated file shows its first frame. A
@@ -259,12 +259,12 @@ function test_webp(): test.TestOutcome {
   let short: u8[] = [];
   short = short.concat(one[0:30]);
   let large = one.with(21, 255u8).with(22, 255u8).with(23, 255u8).with(24, one[24] | 15u8);
-  return all_of([
+  all_of([
     test.assert_eq(shown(one), "2x3 200,20,30,255"),
     test.assert_eq(shown(moving), "2x3 90,20,30,255"),
     test.assert_eq(shown(large), "0x0 none"),
     test.assert_eq(shown(short), "0x0 none"),
-  ]);
+  ])
 }
 
 // The pixels of a picture of 2 by 3 pixels with one colour.
@@ -273,7 +273,7 @@ function plain(red: u8): u8[] {
   for _ in 0..6 {
     pixels = pixels.concat([red, 20u8, 30u8, 255u8]);
   }
-  return pixels;
+  pixels
 }
 
 // A GIF picture shows, and an animated file shows its first frame. A
@@ -285,27 +285,27 @@ function test_gif(): test.TestOutcome {
   let short: u8[] = [];
   short = short.concat(one[0:one.len() - 4]);
   let large = one.with(6, 255u8).with(7, 255u8).with(8, 255u8).with(9, 255u8);
-  return all_of([
+  all_of([
     test.assert_eq(shown(one), "2x3 200,20,30,255"),
     test.assert_eq(shown(moving), "2x3 90,20,30,255"),
     test.assert_eq(shown(large), "0x0 none"),
     test.assert_eq(shown(short), "2x3 none"),
-  ]);
+  ])
 }
 
 function file(name: string, text: string): zip.File {
-  return zip.File { name: name, data: text.bytes() };
+  zip.File { name: name, data: text.bytes() }
 }
 
 // A book with the documents `first` and `second` in its spine.
 function small(first: string, second: string): u8[] {
-  return packed("<metadata/>", first, second);
+  packed("<metadata/>", first, second)
 }
 
 // A book with the metadata `metadata`, and with the documents `first` and
 // `second` in its spine.
 function packed(metadata: string, first: string, second: string): u8[] {
-  return packed_with(metadata, first, second, []);
+  packed_with(metadata, first, second, [])
 }
 
 // Such a book with the files `more` in its archive also.
@@ -322,7 +322,7 @@ function packed_with(metadata: string, first: string, second: string, more: zip.
     file("b.xhtml", second),
     file("n.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>A note</p></body></html>"),
   ];
-  return zip.write(files.concat(more)).unwrap_or([]);
+  zip.write(files.concat(more)).unwrap_or([])
 }
 
 const GOOD: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><style>p { text-align: center }</style><link rel=\"alternate stylesheet\" href=\"no.css\"/><link rel=\"stylesheet\" href=\"absent.css\"/></head><body><p>Text</p></body></html>";
@@ -341,7 +341,7 @@ function test_faults(): test.TestOutcome {
   let Ok(b) = before else {
     return test.fail("a book with one good document does not open");
   };
-  return all_of([
+  all_of([
     test.assert_eq(where(a), "2:0"),
     test.assert_eq(where(a.previous()), "2:0"),
     test.assert_eq(where(b), "0:0"),
@@ -351,7 +351,7 @@ function test_faults(): test.TestOutcome {
     test.assert_true(none.is_err()),
     test.assert_true(book.open([1u8, 2u8, 3u8], fonts(), PHONE).is_err()),
     test.assert_true(book.chapter(b.book, 5, fonts(), PHONE).is_err()),
-  ]);
+  ])
 }
 
 const ENGLISH: string = "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:language>en</dc:language></metadata>";
@@ -359,7 +359,7 @@ const ENGLISH: string = "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"
 const LONG_WORDS: string = "<p>The representatives of the international organization understandably misunderstood the extraordinary communication of the committee, notwithstanding the considerable responsibilities that the administration gave them for the investigation of the circumstances.</p>";
 
 function document(attributes: string, body: string): string {
-  return "<html xmlns=\"http://www.w3.org/1999/xhtml\"" + attributes + "><body>" + body + "</body></html>";
+  "<html xmlns=\"http://www.w3.org/1999/xhtml\"" + attributes + "><body>" + body + "</body></html>"
 }
 
 // The glyph that `std/typeset` puts at the end of a line that ends in a
@@ -367,7 +367,7 @@ function document(attributes: string, body: string): string {
 function hyphen_of(name: string): i32 {
   let f = font_of(name);
   let g = f.glyph(0x2010);
-  return if g == 0 { f.glyph(0x2d) } else { g };
+  if g == 0 { f.glyph(0x2d) } else { g }
 }
 
 // The count of the hyphens of the first document of the book `bytes`, for
@@ -384,7 +384,7 @@ function hyphens(bytes: u8[], fs: page.Fonts): i32 {
       n += c.shaped.ink(c.pages, row).glyphs.filter((g: i32): bool => g == hyphen).len();
     }
   }
-  return n;
+  n
 }
 
 // How the first block of the first document of the book `bytes` gets
@@ -400,13 +400,13 @@ function block(bytes: u8[]): string {
     flow.Never => "none",
     _ => "manual",
   };
-  return how + " " + f.styles[b.style].lang;
+  how + " " + f.styles[b.style].lang
 }
 
 // The languages of the patterns that the app has for the first document
 // of the book `bytes`.
 function tags(bytes: u8[]): string {
-  return match book.open(bytes, fonts(), PHONE) { Ok(r) => r.fonts.languages.join(" "), Err(e) => e };
+  match book.open(bytes, fonts(), PHONE) { Ok(r) => r.fonts.languages.join(" "), Err(e) => e }
 }
 
 // The app breaks a word of the text at a hyphen, and not a word of a
@@ -420,7 +420,7 @@ function test_hyphens(): test.TestOutcome {
   let english = packed(ENGLISH, document("", LONG_WORDS), GOOD);
   let finnish = packed(ENGLISH, document(" lang=\"fi\"", LONG_WORDS), GOOD);
   let two = packed(ENGLISH, document("", LONG_WORDS + LONG_WORDS.replace("<p>", "<p lang=\"de-AT\">")), GOOD);
-  return all_of([
+  all_of([
     test.assert_eq(block(english), "auto en"),
     test.assert_eq(block(packed("<metadata/>", document("", LONG_WORDS), GOOD)), "auto "),
     test.assert_eq(block(finnish), "auto fi"),
@@ -432,15 +432,15 @@ function test_hyphens(): test.TestOutcome {
     test.assert_eq(tags(finnish), ""),
     test.assert_eq(tags(two), "en de"),
     test.assert_eq(tags(packed(ENGLISH, document(" lang=\"en-GB-oxendict\"", LONG_WORDS), GOOD)), "en-gb"),
-  ]);
+  ])
 }
 
 function b32(own out: u8[], v: i32): u8[] {
-  return out.append((v >> 24 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8);
+  out.append((v >> 24 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8)
 }
 
 function r32(b: u8[], at: i32): i32 {
-  return b[at] as i32 << 24 | b[at + 1] as i32 << 16 | b[at + 2] as i32 << 8 | b[at + 3] as i32;
+  b[at] as i32 << 24 | b[at + 1] as i32 << 16 | b[at + 2] as i32 << 8 | b[at + 3] as i32
 }
 
 // A WOFF file with the tables of the OpenType font `font`. The tables
@@ -469,7 +469,7 @@ function woff_of(font: u8[]): u8[] {
   for k in 0..5 {
     head = b32(head, 0);
   }
-  return head.concat(directory).concat(tables);
+  head.concat(directory).concat(tables)
 }
 
 const FACES: string = "@font-face { font-family: \"Book Face\"; src: url(../fonts/gone.woff2) format(\"woff2\"), url(../fonts/bad.ttf), url(../fonts/b.woff) format(\"woff\") }"
@@ -489,13 +489,13 @@ function faces_after(r: book.Reading, skip: i32): string {
   for k in skip..r.fonts.families.len() {
     out += r.fonts.families[k] + " " + r.fonts.weights[k].to_string() + (if r.fonts.italics[k] { "i" } else { "" }) + "|";
   }
-  return out;
+  out
 }
 
 // The widths of the first three rows of the chapter of `r`.
 function widths(r: book.Reading): string {
   let p = r.chapter.pages;
-  return f"{p.row(0).width} {p.row(1).width} {p.row(2).width}";
+  f"{p.row(0).width} {p.row(1).width} {p.row(2).width}"
 }
 
 // The text of a book shows in the fonts that the style of the book
@@ -518,7 +518,7 @@ function test_fonts(): test.TestOutcome {
   let rows = r.chapter.pages;
   let fallback = rows.row(2).width;
   let next = r.next();
-  return all_of([
+  all_of([
     test.assert_true(book.font_of(woff_of(bold)).is_some()),
     test.assert_true(book.font_of(bold).is_some()),
     test.assert_true(book.font_of("not a font".bytes()).is_none()),
@@ -530,7 +530,7 @@ function test_fonts(): test.TestOutcome {
     test.assert_eq(faces_after(next, base), "book face 400|plain face 700|here face 400i|"),
     test.assert_eq(faces_after(next.previous(), base), "book face 400|plain face 700|here face 400i|"),
     test.assert_eq(widths(next.previous().resized(book.View { width: 300.0, height: 640.0 })), w),
-  ]);
+  ])
 }
 
 // The text of each passage of the page that shows.
@@ -539,7 +539,7 @@ function texts(r: book.Reading): string {
   for p in r.passages() {
     out += p.text + "|";
   }
-  return out;
+  out
 }
 
 // The count of the widths from 200 to 400 at which the passages of the
@@ -552,7 +552,7 @@ function wrong_passages(bytes: u8[], fs: page.Fonts, want: string): i32 {
     };
     n += if texts(r) == want { 0 } else { 1 };
   }
-  return n;
+  n
 }
 
 // True when each passage is in a column of `width`, below the passage
@@ -565,7 +565,7 @@ function in_order(ps: book.Passage[], width: f64): bool {
     }
     top = p.y + p.height;
   }
-  return true;
+  true
 }
 
 // The links and the passages of a vertical page have their places on the
@@ -579,14 +579,14 @@ function test_vertical(): test.TestOutcome {
   let all = r.passages();
   let first = all[0];
   let second = all[1];
-  return all_of([
+  all_of([
     test.assert_eq(texts(r), "one two three|four five|"),
     test.assert_eq(f"{first.x} {first.y} {first.width} {first.height > first.width}", "330 0 30 true"),
     test.assert_eq(f"{second.x} {second.y} {second.width}", "270 0 60"),
     test.assert_eq(r.link_at(345.0, first.height - 5.0) + "|" + r.link_at(345.0, 5.0) + "|" + r.link_at(315.0, first.height - 5.0), "x||"),
     test.assert_true(doc.Epub(r).turns_left()),
     test.assert_false(doc.Epub(opened()).turns_left()),
-  ]);
+  ])
 }
 
 // A page gives the text of each block as one passage. A word that a
@@ -598,7 +598,7 @@ function test_passages(): test.TestOutcome {
   let fs = fonts();
   let plain = LONG_WORDS.replace("<p>", "").replace("</p>", "") + "|";
   let first = opened().passages();
-  return all_of([
+  all_of([
     test.assert_eq(texts(short), "Head|one two|three four|"),
     test.assert_true(in_order(short.passages(), 360.0)),
     test.assert_eq(wrong_passages(packed(ENGLISH, document("", LONG_WORDS), GOOD), fs, plain), 0),
@@ -606,7 +606,7 @@ function test_passages(): test.TestOutcome {
     test.assert_eq(first[0].text, "The keeper"),
     test.assert_true(in_order(first, 360.0)),
     test.assert_neq(texts(opened().next()), texts(opened())),
-  ]);
+  ])
 }
 
 // The places of the query on the page of `r`: the left end, the top,
@@ -616,7 +616,7 @@ function marks(r: book.Reading): string {
   for b in r.found() {
     out += f"{b.x.round() as i32},{b.y.round() as i32} {b.width.round() as i32}x{b.height.round() as i32} ";
   }
-  return out;
+  out
 }
 
 // The places that a search goes to: the first place, and then each next
@@ -631,7 +631,7 @@ function trail(r: book.Reading, query: string, step: i32): string {
     out += where(at) + " ";
     at = sought(at.searched(query, step));
   }
-  return out;
+  out
 }
 
 // The reader when its search ended.
@@ -640,7 +640,7 @@ function sought(r: book.Reading): book.Reading {
   while out.seeks() {
     out = out.sought();
   }
-  return out;
+  out
 }
 
 // A search goes through the documents of the book in the two
@@ -649,7 +649,7 @@ function sought(r: book.Reading): book.Reading {
 // open page.
 function test_search(): test.TestOutcome {
   let end = turned(opened(), 1000);
-  return all_of([
+  all_of([
     test.assert_eq(trail(opened(), "watch", 1), "0:0 0:1 1:1 2:0 end"),
     test.assert_eq(trail(end, "watch", -1), "2:0 1:1 0:1 0:0 end"),
     test.assert_eq(trail(opened(), "REEF", 1), "1:0 1:1 2:0 end"),
@@ -660,7 +660,7 @@ function test_search(): test.TestOutcome {
     test.assert_eq(marks(opened().searched("watch", 0)), "93,570 43x22 "),
     test.assert_eq(marks(opened().searched("watch", 0).next()), "81,45 43x22 "),
     test.assert_eq(marks(opened().searched("watch", 0).searched(" ", 0)) + marks(opened()), ""),
-  ]);
+  ])
 }
 
 // A search reads one document of the book for each call of `sought`. A
@@ -672,14 +672,14 @@ function test_search_steps(): test.TestOutcome {
   let Ok(short) = book.open(packed(ENGLISH, document("", "<p>one</p>"), GOOD), fonts(), PHONE) else {
     return test.fail("no book");
   };
-  return all_of([
+  all_of([
     test.assert_eq(f"{far.seeks()} {where(far)} {far.missed}", "true 0:0 false"),
     test.assert_eq(f"{one.seeks()} {where(one)}", "true 0:0"),
     test.assert_eq(f"{one.sought().seeks()} {where(one.sought())}", "false 2:0"),
     test.assert_eq(f"{far.next().seeks()} {where(far.next())} {where(far.next().sought())}", "false 0:1 0:1"),
     test.assert_eq(trail(short, "e", 1), "0:0 2:0 end"),
     test.assert_eq(f"{sought(short.searched("xhtml", 0)).missed} {short.searched("one", 0).seeks()}", "true false"),
-  ]);
+  ])
 }
 
 // The places of a query on a page. A query can be in two runs and in
@@ -690,21 +690,21 @@ function test_search_places(): test.TestOutcome {
   let Ok(short) = book.open(packed(ENGLISH, document("", body), GOOD), fonts(), PHONE) else {
     return test.fail("no book");
   };
-  return all_of([
+  all_of([
     test.assert_eq(marks(short.searched("two", 0)), "30,68 26x19 0,103 30x19 "),
     test.assert_eq(marks(short.searched("e t", 0)), "18,68 18x19 "),
     test.assert_eq(marks(short.searched("more lines", 0)), "34,103 37x19 0,121 33x19 "),
     test.assert_eq(marks(short.searched("extra", 0)), "56,121 35x19 "),
     test.assert_eq(marks(short.searched("nes", 0)), "8,121 26x19 "),
     test.assert_eq(marks(sought(short.searched("head two", 0))), ""),
-  ]);
+  ])
 }
 
 function shape(g: Option[book.Range]): string {
-  return match g {
+  match g {
     Some(v) => f"{v.from.block}:{v.from.at}-{v.to.block}:{v.to.at}",
     None => "none",
-  };
+  }
 }
 
 function boxes(r: book.Reading, g: book.Range): string {
@@ -712,12 +712,12 @@ function boxes(r: book.Reading, g: book.Range): string {
   for b in r.boxes_of(g) {
     out += f"{b.x.round() as i32},{b.y.round() as i32} {b.width.round() as i32}x{b.height.round() as i32} ";
   }
-  return out;
+  out
 }
 
 // The text of the word at the place (x, y) of the page of `r`, or "-".
 function word(r: book.Reading, x: f64, y: f64): string {
-  return if let Some(g) = r.word_at(x, y) { r.text_of(g) } else { "-" };
+  if let Some(g) = r.word_at(x, y) { r.text_of(g) } else { "-" }
 }
 
 // The word at a place of the page: its range, its text and its
@@ -736,7 +736,7 @@ function test_words(): test.TestOutcome {
     return test.fail("no word");
   };
   let both = book.joined(stop, two);
-  return all_of([
+  all_of([
     test.assert_eq(shape(Some(two)) + " " + short.text_of(two) + " " + boxes(short, two), "1:8-1:11 two 30,68 26x19 "),
     test.assert_eq(word(short, 2.0, 110.0) + word(short, 20.0, 110.0) + word(short, 150.0, 110.0), "“Don’t."),
     test.assert_eq(word(short, 165.0, 110.0) + " " + word(short, 200.0, 110.0) + " " + word(short, 300.0, 110.0), "Extra 42nd ."),
@@ -744,7 +744,7 @@ function test_words(): test.TestOutcome {
     test.assert_eq(boxes(short, both), "30,68 66x19 0,103 77x19 "),
     test.assert_eq(f"{book.overlap(two, both)} {book.overlap(two, stop)} {book.overlap(two, two)}", "true false true"),
     test.assert_eq(word(short, 35.0, 300.0) + word(short, 35.0, -3.0), "--"),
-  ]);
+  ])
 }
 
 function spans(text: string): string {
@@ -752,7 +752,7 @@ function spans(text: string): string {
   for (from, to) in book.sentences_of(text) {
     out += "[" + text[from:to].unwrap_or("") + "]";
   }
-  return out;
+  out
 }
 
 function sayings(r: book.Reading): string {
@@ -760,7 +760,7 @@ function sayings(r: book.Reading): string {
   for s in r.sayings() {
     out += f"[{s.text}]{r.said(s).len()}";
   }
-  return out;
+  out
 }
 
 // A sentence ends after a full stop, a question mark or an exclamation
@@ -778,7 +778,7 @@ function test_sayings(): test.TestOutcome {
   let all = short.sayings();
   let boxes = short.said(all[1]);
   let lines = if all.len() > 4 { short.said(all[4]).len() } else { 0 };
-  return all_of([
+  all_of([
     test.assert_eq(spans("One. Two!  Three?"), "[One.][Two!][Three?]"),
     test.assert_eq(spans(" “Go!” he said. (Why?) No\nstop"), "[“Go!”][he said.][(Why?)][No\nstop]"),
     test.assert_eq(spans("Mr. A. Fern paid 3.50. Wait… Yes.") + spans("") + spans("  "), "[Mr. A. Fern paid 3.50.][Wait…][Yes.]"),
@@ -786,7 +786,7 @@ function test_sayings(): test.TestOutcome {
     test.assert_eq(sayings(short), "[Head]1[One two.]1[“Three?”]1[she said!]1[Dr. J. Fern paid 3.50 to St. Ives...]2[Then no stop]1[Extra words. A dot After it.]1[Bonjour.]1[Guten Tag.]1[Oui.]1"),
     test.assert_eq(all.map((s: book.Saying): string => s.language).join(","), "en,en,en,en,en,en,en,fr,de,fr"),
     test.assert_eq(f"{boxes.len()} {boxes[0].x.round() as i32},{boxes[0].y.round() as i32} {lines}", "1 0,68 2"),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -811,5 +811,5 @@ function main(): i32 {
   r = r.it("the places of a query on a page", test_search_places);
   r = r.it("the word at a place of a page", test_words);
   r = r.it("the sentences of a page for a voice", test_sayings);
-  return r.finish();
+  r.finish()
 }

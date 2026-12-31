@@ -53,7 +53,7 @@ impl cmp.Display for ParseError {}
 
 // message returns the display text for this error.
 pub function (e: ParseError) message(): string {
-  return e.to_string();
+  e.to_string()
 }
 
 // to_string identifies the byte offset and the error condition.
@@ -73,7 +73,7 @@ pub function (e: ParseError) to_string(): string {
       reason = "unexpected record terminator";
     }
   }
-  return "CSV byte " + e.offset.to_string() + ": " + reason;
+  "CSV byte " + e.offset.to_string() + ": " + reason
 }
 ```
 
@@ -90,7 +90,7 @@ pub function escape(s: string): string {
     && !s.contains("\n") && !s.contains("\r") {
     return s;
   }
-  return "\"" + s.replace("\"", "\"\"") + "\"";
+  "\"" + s.replace("\"", "\"\"") + "\""
 }
 ```
 
@@ -134,7 +134,7 @@ pub function join(arr: string[]): string {
     }
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(buf) };
+  unsafe { string_from_bytes_unchecked(buf) }
 }
 ```
 
@@ -148,7 +148,7 @@ Empty input represents one empty field.
 // parse_line decodes one record, with one empty field for empty input.
 pub function parse_line(s: string): Result[string[], ParseError] {
   let rows = __parse(s, true)?;
-  return Ok(rows[0]);
+  Ok(rows[0])
 }
 ```
 
@@ -161,7 +161,7 @@ Empty input has no rows. Rows can have different field counts.
 <<parse>>=
 // parse decodes a document with CR, LF, or CRLF record separators.
 pub function parse(s: string): Result[string[][], ParseError] {
-  return __parse(s, false);
+  __parse(s, false)
 }
 ```
 
@@ -242,7 +242,7 @@ function __parse(s: string, single: bool): Result[string[][], ParseError] {
     record = record.append(unsafe { string_from_bytes_unchecked(field) });
     rows = rows.append(record);
   }
-  return Ok(rows);
+  Ok(rows)
 }
 ```
 
@@ -262,7 +262,7 @@ pub function serialize(rows: string[][]): string {
   for row in rows {
     lines = lines.append(if row.len() == 1 && row[0] == "" { "\"\"" } else { join(row) });
   }
-  return lines.join("\r\n");
+  lines.join("\r\n")
 }
 ```
 

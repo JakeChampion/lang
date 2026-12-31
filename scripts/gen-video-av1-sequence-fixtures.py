@@ -206,7 +206,7 @@ def main():
         vectors, _, _ = generate(Path(temporary))
     lines = ['// Independent FFmpeg CBS sequence references. Regenerate with scripts/gen-video-av1-sequence-fixtures.py.',
              'pub struct Vector { name: string, bytes: string, values: i32[], minimum: i32, trailing_bit: i32, sample_bit: i32, tick_bit: i32, scale_bit: i32, decoder_tick_bit: i32 }',
-             '', 'pub function vectors(): Vector[] {', '  return [']
+             '', 'pub function vectors(): Vector[] {', '  [']
     for name, data, fields, positions, minimum in vectors:
         parts = [f'name: "{name}"', f'bytes: "{data.hex()}"', 'values: [' + ', '.join(map(str, fields)) + ']', f'minimum: {minimum}']
         for field, key in [('trailing_bit', 'trailing_one_bit'), ('sample_bit', 'chroma_sample_position'),
@@ -214,13 +214,13 @@ def main():
                            ('decoder_tick_bit', 'num_units_in_decoding_tick')]:
             parts.append(field + ': ' + str(positions.get(key, -1)))
         lines.append('    Vector { ' + ', '.join(parts) + ' },')
-    lines += ['  ];', '}', '']
+    lines += ['  ]', '}', '']
     invalid = [synthetic(model=1, zero_ticks=True), synthetic(model=1, tick_zeros=32),
                synthetic(delta_id=15, extra_id=7), synthetic(rgb=1), synthetic(profile=2, depth=10, rgb=1)]
     lines += ['pub function invalid_constraints(): string[] {',
-              '  return [' + ', '.join('"' + data.hex() + '"' for data in invalid) + '];', '}', '',
+              '  [' + ', '.join('"' + data.hex() + '"' for data in invalid) + ']', '}', '',
               'pub function excessive_area(): string {',
-              '  return "' + synthetic(width=65536, height=65536).hex() + '";', '}', '']
+              '  "' + synthetic(width=65536, height=65536).hex() + '"', '}', '']
     (ROOT / 'tests/stdlib/video_av1_sequence_vectors.fern').write_text('\n'.join(lines))
 
 

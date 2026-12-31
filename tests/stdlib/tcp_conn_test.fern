@@ -5,11 +5,11 @@ import "std/tcp/conn";
 // The peer is 10.0.2.2:40000, the connection 10.0.2.15:80. The peer's first
 // sequence number is 5000, the connection's 1000.
 function peer(flags: i32, seq: u32, ack: u32, payload: u8[]): conn.Segment {
-  return conn.Segment { source: [10u8, 0u8, 2u8, 2u8], source_port: 40000, destination: [10u8, 0u8, 2u8, 15u8], port: 80, seq: seq, ack: ack, flags: flags, window: 65535, mss: 0, payload: payload };
+  conn.Segment { source: [10u8, 0u8, 2u8, 2u8], source_port: 40000, destination: [10u8, 0u8, 2u8, 15u8], port: 80, seq: seq, ack: ack, flags: flags, window: 65535, mss: 0, payload: payload }
 }
 
 function syn(mss: i32): conn.Segment {
-  return conn.Segment { ...peer(conn.SYN, 5000 as u32, 0 as u32, []), mss: mss };
+  conn.Segment { ...peer(conn.SYN, 5000 as u32, 0 as u32, []), mss: mss }
 }
 
 function bytes(n: i32, first: i32): u8[] {
@@ -17,7 +17,7 @@ function bytes(n: i32, first: i32): u8[] {
   for i in 0..n {
     out = out.append((first + i) as u8);
   }
-  return out;
+  out
 }
 
 function same(a: u8[], b: u8[]): bool {
@@ -29,7 +29,7 @@ function same(a: u8[], b: u8[]): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 // A connection after the handshake, with the peer's maximum segment size.
@@ -39,7 +39,7 @@ function established(mss: i32): conn.Connection {
   };
   let (c, syn_ack) = accepted;
   let (e, out) = c.receive(peer(conn.ACK, 5001 as u32, 1001 as u32, []), 1i64);
-  return e;
+  e
 }
 
 function test_accept_answers_a_syn(): test.TestOutcome {
@@ -62,7 +62,7 @@ function test_accept_answers_a_syn(): test.TestOutcome {
   if s.source_port != 80 || s.port != 40000 || !same(s.destination, [10u8, 0u8, 2u8, 2u8]) {
     return test.fail("the reply is not for the peer");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_accept_refuses_other_segments(): test.TestOutcome {
@@ -90,7 +90,7 @@ function test_handshake_completes_on_the_ack(): test.TestOutcome {
   if c.snd_una != 1001 as u32 || c.snd_nxt != 1001 as u32 || c.rcv_nxt != 5001 as u32 {
     return test.fail("sequence numbers moved wrongly");
   }
-  return test.assert_eq(c.timer, 0i64);
+  test.assert_eq(c.timer, 0i64)
 }
 
 function test_a_repeated_syn_gets_the_syn_ack_again(): test.TestOutcome {
@@ -102,7 +102,7 @@ function test_a_repeated_syn_gets_the_syn_ack_again(): test.TestOutcome {
   if out.len() != 1 || out[0].flags != (conn.SYN | conn.ACK) || out[0].seq != 1000 as u32 {
     return test.fail("no second SYN-ACK");
   }
-  return test.assert_true(again.state.eq(SynReceived));
+  test.assert_true(again.state.eq(SynReceived))
 }
 
 function test_data_in_order_is_received_and_acknowledged(): test.TestOutcome {
@@ -118,7 +118,7 @@ function test_data_in_order_is_received_and_acknowledged(): test.TestOutcome {
   if e.received.len() != 0 {
     return test.fail("read did not take the bytes");
   }
-  return test.assert_eq(out[0].window, conn.WINDOW - 5);
+  test.assert_eq(out[0].window, conn.WINDOW - 5)
 }
 
 function test_data_out_of_order_is_dropped_with_a_duplicate_ack(): test.TestOutcome {
@@ -134,7 +134,7 @@ function test_data_out_of_order_is_dropped_with_a_duplicate_ack(): test.TestOutc
   if out2.len() != 1 || out2[0].ack != 5011 as u32 {
     return test.fail("the missing bytes were not taken");
   }
-  return test.assert_eq(e.received.len(), 10);
+  test.assert_eq(e.received.len(), 10)
 }
 
 function test_write_sends_segments_of_the_peers_mss_within_its_window(): test.TestOutcome {
@@ -155,7 +155,7 @@ function test_write_sends_segments_of_the_peers_mss_within_its_window(): test.Te
   if d.snd_nxt != 1011 as u32 || d.unacked.len() != 10 || d.unsent.len() != 0 {
     return test.fail("the bytes are not in flight");
   }
-  return test.assert_eq(d.timer, 10i64 + conn.RTO_MS);
+  test.assert_eq(d.timer, 10i64 + conn.RTO_MS)
 }
 
 function test_the_peers_window_holds_bytes_back(): test.TestOutcome {
@@ -173,7 +173,7 @@ function test_the_peers_window_holds_bytes_back(): test.TestOutcome {
   if rest.len() != 1 || rest[0].payload.len() != 4 || rest[0].seq != 1007 as u32 {
     return test.fail("the rest did not follow the acknowledgement");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_an_ack_frees_part_of_the_bytes_in_flight(): test.TestOutcome {
@@ -190,7 +190,7 @@ function test_an_ack_frees_part_of_the_bytes_in_flight(): test.TestOutcome {
     return test.fail("the timer was not restarted for the rest");
   }
   let (f, done) = e.receive(peer(conn.ACK, 5001 as u32, 1011 as u32, []), 30i64);
-  return test.assert_eq(f.timer, 0i64);
+  test.assert_eq(f.timer, 0i64)
 }
 
 function test_an_ack_beyond_what_was_sent_only_gets_an_ack(): test.TestOutcome {
@@ -199,7 +199,7 @@ function test_an_ack_beyond_what_was_sent_only_gets_an_ack(): test.TestOutcome {
   if out.len() != 1 || out[0].flags != conn.ACK {
     return test.fail("no acknowledgement");
   }
-  return test.assert_eq(d.snd_una.to_string(), "1001");
+  test.assert_eq(d.snd_una.to_string(), "1001")
 }
 
 function test_retransmission_doubles_and_then_gives_up(): test.TestOutcome {
@@ -228,7 +228,7 @@ function test_retransmission_doubles_and_then_gives_up(): test.TestOutcome {
   if !g.is_closed() {
     return test.fail("the connection never gave up");
   }
-  return test.assert_eq(sent, 8);
+  test.assert_eq(sent, 8)
 }
 
 function test_close_sends_a_fin_after_the_data_and_waits_for_the_peer(): test.TestOutcome {
@@ -256,7 +256,7 @@ function test_close_sends_a_fin_after_the_data_and_waits_for_the_peer(): test.Te
     return test.fail("TimeWait ended early");
   }
   let (h, late) = g.transmit(2i64 + conn.TIME_WAIT_MS);
-  return test.assert_true(h.is_closed());
+  test.assert_true(h.is_closed())
 }
 
 function test_a_simultaneous_close_passes_through_closing(): test.TestOutcome {
@@ -267,7 +267,7 @@ function test_a_simultaneous_close_passes_through_closing(): test.TestOutcome {
     return test.fail("state " + e.state.to_string());
   }
   let (f, none) = e.receive(peer(conn.ACK, 5002 as u32, 1002 as u32, []), 2i64);
-  return test.assert_true(f.state.eq(TimeWait));
+  test.assert_true(f.state.eq(TimeWait))
 }
 
 function test_the_peer_closes_first(): test.TestOutcome {
@@ -284,7 +284,7 @@ function test_the_peer_closes_first(): test.TestOutcome {
     return test.fail("the response and the FIN were not sent: " + e.state.to_string());
   }
   let (f, none) = e.receive(peer(conn.ACK, 5004 as u32, 1006 as u32, []), 3i64);
-  return test.assert_true(f.is_closed());
+  test.assert_true(f.is_closed())
 }
 
 function test_data_after_the_peers_fin_is_only_acknowledged(): test.TestOutcome {
@@ -294,7 +294,7 @@ function test_data_after_the_peers_fin_is_only_acknowledged(): test.TestOutcome 
   if out.len() != 1 || out[0].ack != 5002 as u32 {
     return test.fail("no acknowledgement");
   }
-  return test.assert_eq(e.received.len(), 0);
+  test.assert_eq(e.received.len(), 0)
 }
 
 function test_a_reset_closes_the_connection(): test.TestOutcome {
@@ -304,12 +304,12 @@ function test_a_reset_closes_the_connection(): test.TestOutcome {
     return test.fail("the reset was not taken");
   }
   let (e, more) = d.transmit(500i64);
-  return test.assert_eq(more.len(), 0);
+  test.assert_eq(more.len(), 0)
 }
 
 function test_write_after_close_is_dropped(): test.TestOutcome {
   let c = established(1460).close().write(bytes(3, 1));
-  return test.assert_eq(c.unsent.len(), 0);
+  test.assert_eq(c.unsent.len(), 0)
 }
 
 function test_reset_for_a_stray_segment(): test.TestOutcome {
@@ -344,7 +344,7 @@ function test_matches_the_peer_alone(): test.TestOutcome {
     return test.fail("the peer's segment does not match");
   }
   let other = conn.Segment { ...peer(conn.ACK, 5001 as u32, 1001 as u32, []), source_port: 40001 };
-  return test.assert_false(c.matches(other));
+  test.assert_false(c.matches(other))
 }
 
 function test_sequence_numbers_wrap(): test.TestOutcome {
@@ -364,7 +364,7 @@ function test_sequence_numbers_wrap(): test.TestOutcome {
     return test.fail("the data does not start at the top of the space");
   }
   let (f, done) = e.receive(peer(conn.ACK, 0 as u32, 2 as u32, []), 3i64);
-  return test.assert_eq(f.unacked.len(), 0);
+  test.assert_eq(f.unacked.len(), 0)
 }
 
 function main(): i32 {
@@ -389,5 +389,5 @@ function main(): i32 {
   t = t.it("reset for a stray segment", test_reset_for_a_stray_segment);
   t = t.it("matches the peer alone", test_matches_the_peer_alone);
   t = t.it("sequence numbers wrap", test_sequence_numbers_wrap);
-  return t.finish();
+  t.finish()
 }

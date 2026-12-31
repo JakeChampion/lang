@@ -11,7 +11,7 @@ function __pseudo(): u8[] {
     b = b.with(i, (i * 7 + 3 & 255) as u8);
     i += 1;
   }
-  return b;
+  b
 }
 
 function __thousand_a(): string {
@@ -21,38 +21,38 @@ function __thousand_a(): string {
     b = b.with(i, 97 as u8);
     i += 1;
   }
-  return unsafe { string_from_bytes_unchecked(b) };
+  unsafe { string_from_bytes_unchecked(b) }
 }
 
 function test_empty(): test.TestOutcome {
   let Ok(state) = crypto.blake2b_new(64) else {
     return test.fail("rejected valid digest length");
   };
-  return test.assert_eq(hex.encode(state.finish()), "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce");
+  test.assert_eq(hex.encode(state.finish()), "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce")
 }
 
 function test_abc(): test.TestOutcome {
   let Ok(state) = crypto.blake2b_new(64) else {
     return test.fail("rejected valid digest length");
   };
-  return test.assert_eq(hex.encode(state.update("abc".as_bytes()).finish()), "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923");
+  test.assert_eq(hex.encode(state.update("abc".as_bytes()).finish()), "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923")
 }
 
 function test_multiblock(): test.TestOutcome {
   let Ok(state) = crypto.blake2b_new(64) else {
     return test.fail("rejected valid digest length");
   };
-  return test.assert_eq(
+  test.assert_eq(
     hex.encode(state.update("abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu".as_bytes()).finish()),
     "ce741ac5930fe346811175c5227bb7bfcd47f42612fae46c0809514f9e0e3a11ee1773287147cdeaeedff50709aa716341fe65240f4ad6777d6bfaf9726e5e52",
-  );
+  )
 }
 
 function test_bytes_len(): test.TestOutcome {
   let Ok(state) = crypto.blake2b_new(64) else {
     return test.fail("rejected valid digest length");
   };
-  return test.assert_eq(state.update("abc".as_bytes()).finish().len(), 64);
+  test.assert_eq(state.update("abc".as_bytes()).finish().len(), 64)
 }
 
 function test_million_a_chunked(): test.TestOutcome {
@@ -66,7 +66,7 @@ function test_million_a_chunked(): test.TestOutcome {
     h = h.update(chunk.as_bytes());
     i += 1;
   }
-  return test.assert_eq(hex.encode(h.finish()), "98fb3efb7206fd19ebf69b6f312cf7b64e3b94dbe1a17107913975a793f177e1d077609d7fba363cbba00d05f7aa4e4fa8715d6428104c0a75643b0ff3fd3eaf");
+  test.assert_eq(hex.encode(h.finish()), "98fb3efb7206fd19ebf69b6f312cf7b64e3b94dbe1a17107913975a793f177e1d077609d7fba363cbba00d05f7aa4e4fa8715d6428104c0a75643b0ff3fd3eaf")
 }
 
 function test_seven_byte_updates(): test.TestOutcome {
@@ -86,7 +86,7 @@ function test_seven_byte_updates(): test.TestOutcome {
   if chunked != "6088e8a2fde1d069eb0051accb83d114530aeb1a3ccd94ed6765a6d05d793de246a85a5b86a9725270b6403edf2f0db75189b920a4ad4ce54efb03a99df700c0" {
     return test.fail("chunked: " + chunked);
   }
-  return test.assert_eq(chunked, whole);
+  test.assert_eq(chunked, whole)
 }
 
 function test_update_bytes_and_oneshot(): test.TestOutcome {
@@ -97,7 +97,7 @@ function test_update_bytes_and_oneshot(): test.TestOutcome {
   if via_bytes != hex.encode(crypto.blake2b("abc".as_bytes(), 64).unwrap_or([])) {
     return test.fail("one-shot differs: " + via_bytes);
   }
-  return test.assert_eq(via_bytes, "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923");
+  test.assert_eq(via_bytes, "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923")
 }
 
 function test_digest_lengths(): test.TestOutcome {
@@ -116,7 +116,7 @@ function test_digest_lengths(): test.TestOutcome {
   if state.update("abc".as_bytes()).finish().len() != 32 {
     return test.fail("finish len");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_invalid_lengths(): test.TestOutcome {
@@ -125,7 +125,7 @@ function test_invalid_lengths(): test.TestOutcome {
       return test.fail("accepted invalid digest length");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -139,5 +139,5 @@ function main(): i32 {
   r = r.it("update_bytes + one-shot", test_update_bytes_and_oneshot);
   r = r.it("digest lengths", test_digest_lengths);
   r = r.it("invalid digest lengths", test_invalid_lengths);
-  return r.finish();
+  r.finish()
 }

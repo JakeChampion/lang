@@ -19,7 +19,7 @@ function tokenize(s: string): string[] {
       start = i + 1;
     }
   }
-  return out;
+  out
 }
 
 function sort_pairs(keys: string[], counts: i32[]): (string[], i32[]) {
@@ -35,7 +35,7 @@ function sort_pairs(keys: string[], counts: i32[]): (string[], i32[]) {
       j -= 1;
     }
   }
-  return (keys, counts);
+  (keys, counts)
 }
 
 function main(): i32 {
@@ -55,5 +55,5 @@ function main(): i32 {
   for k in 0..keys.len().min(5) {
     print(f"{vals[k]}\t{keys[k]}");
   }
-  return 0;
+  0
 }

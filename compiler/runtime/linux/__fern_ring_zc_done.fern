@@ -24,5 +24,5 @@ function __fern_ring_zc_done(blk: usize, s: i32, res: i32, flags: i32, nfds: i32
       __fern_ring_list(blk, ent, fd);
     }
   }
-  return 0;
+  0
 }

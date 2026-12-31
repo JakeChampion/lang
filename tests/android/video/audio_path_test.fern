@@ -19,7 +19,7 @@ function block(): pcm.Block {
   for i in 0..20000 {
     samples = samples.append(i);
   }
-  return pcm.Block { format: pcm.Format { sample_rate: 48000, channels: 2, bits_per_sample: 16 }, samples: samples };
+  pcm.Block { format: pcm.Format { sample_rate: 48000, channels: 2, bits_per_sample: 16 }, samples: samples }
 }
 
 function partial_progress(own s: audio_path.State): Result[audio_path.State, i32] {
@@ -39,7 +39,7 @@ function partial_progress(own s: audio_path.State): Result[audio_path.State, i32
     s.close();
     return Err(4);
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function pause_progress(own s: audio_path.State): Result[audio_path.State, i32] {
@@ -57,7 +57,7 @@ function pause_progress(own s: audio_path.State): Result[audio_path.State, i32] 
     s.close();
     return Err(6);
   }
-  return Ok(s);
+  Ok(s)
 }
 
 function finish_progress(own s: audio_path.State): i32 {
@@ -73,7 +73,7 @@ function finish_progress(own s: audio_path.State): i32 {
   if count(3) != 1 {
     return 8;
   }
-  return 0;
+  0
 }
 
 function partial(): i32 {
@@ -84,7 +84,7 @@ function partial(): i32 {
   let initial = audio_path.State { ...created, started_ns: 1000000000i64 };
   let progressed = match partial_progress(initial) { Ok(value) => value, Err(code) => { return code; } };
   let resumed = match pause_progress(progressed) { Ok(value) => value, Err(code) => { return code; } };
-  return finish_progress(resumed);
+  finish_progress(resumed)
 }
 
 function origins(): i32 {
@@ -98,7 +98,7 @@ function origins(): i32 {
     return 11;
   }
   s.close();
-  return 0;
+  0
 }
 
 function failures(): i32 {
@@ -131,7 +131,7 @@ function failures(): i32 {
   if count(3) != 3 {
     return 26;
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
@@ -143,5 +143,5 @@ function main(): i32 {
   if second != 0 {
     return second;
   }
-  return failures();
+  failures()
 }

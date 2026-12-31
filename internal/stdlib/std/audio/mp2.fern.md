@@ -50,7 +50,7 @@ pub opaque struct Decoder { qmf: f32[], sample_rate: i32, channels: i32, free_by
 pub opaque struct Workspace { scratch: f32[], lines: f32[], transform: f32[], scale: layer.Scale }
 
 pub function workspace(): Workspace {
-  return Workspace { scratch: spectral.zeros(1152), lines: spectral.zeros(synthesis.FRAME_LINES), transform: spectral.zeros(128), scale: layer.empty() };
+  Workspace { scratch: spectral.zeros(1152), lines: spectral.zeros(synthesis.FRAME_LINES), transform: spectral.zeros(128), scale: layer.empty() }
 }
 
 pub struct Frame { sample_rate: i32, channels: i32, frames: i32, bytes_read: i32, samples: f32[] }
@@ -58,24 +58,24 @@ pub struct Frame { sample_rate: i32, channels: i32, frames: i32, bytes_read: i32
 pub struct Decoded { sample_rate: i32, channels: i32, samples: f32[] }
 
 pub function decoder(): Decoder {
-  return Decoder { qmf: spectral.zeros(960), sample_rate: 0, channels: 0, free_bytes: 0 };
+  Decoder { qmf: spectral.zeros(960), sample_rate: 0, channels: 0, free_bytes: 0 }
 }
 
 function clear(own qmf: f32[]): f32[] {
   for i in 0..qmf.len() {
     qmf = qmf.with(i, 0.0f32);
   }
-  return qmf;
+  qmf
 }
 
 pub function (own d: Decoder) reset(): Decoder {
   let Decoder { qmf, sample_rate, channels, free_bytes } = d;
-  return Decoder { qmf: clear(qmf), sample_rate: 0, channels: 0, free_bytes: 0 };
+  Decoder { qmf: clear(qmf), sample_rate: 0, channels: 0, free_bytes: 0 }
 }
 
 function failed(own d: Decoder, h: header.Header): Decoder {
   let Decoder { qmf, sample_rate, channels, free_bytes } = d;
-  return Decoder { qmf: clear(qmf), sample_rate: 0, channels: 0, free_bytes: header.extent(h, free_bytes) };
+  Decoder { qmf: clear(qmf), sample_rate: 0, channels: 0, free_bytes: header.extent(h, free_bytes) }
 }
 
 function prepared(own d: Decoder, h: header.Header): Decoder {
@@ -83,11 +83,11 @@ function prepared(own d: Decoder, h: header.Header): Decoder {
   if sample_rate != h.sample_rate || channels != h.channels {
     qmf = clear(qmf);
   }
-  return Decoder { qmf: qmf, sample_rate: h.sample_rate, channels: h.channels, free_bytes: header.extent(h, free_bytes) };
+  Decoder { qmf: qmf, sample_rate: h.sample_rate, channels: h.channels, free_bytes: header.extent(h, free_bytes) }
 }
 
 pub function inspect(input: [u8], at: i32, limits: pcm.Limits): Result[header.Header, pcm.AudioError] {
-  return located(input, at, 0, limits);
+  located(input, at, 0, limits)
 }
 
 function located(input: [u8], at: i32, free_bytes: i32, limits: pcm.Limits): Result[header.Header, pcm.AudioError] {
@@ -97,7 +97,7 @@ function located(input: [u8], at: i32, free_bytes: i32, limits: pcm.Limits): Res
     return Err(pcm.Truncated);
   }
   let _ = pcm.sample_count(1152, h.channels, limits)?;
-  return Ok(h);
+  Ok(h)
 }
 
 function reconstruct(own d: Decoder, input: [u8], b: bits.Bits, h: header.Header, own output: f32[], own work: Workspace): (Decoder, Workspace, Result[Frame, pcm.AudioError]) {
@@ -118,7 +118,7 @@ function reconstruct(own d: Decoder, input: [u8], b: bits.Bits, h: header.Header
     transform = transform_values;
   }
   qmf = synthesis.frame_history(qmf, lines, h.channels, 2);
-  return (Decoder { qmf: qmf, sample_rate: sample_rate, channels: channels, free_bytes: free_bytes }, Workspace { scratch: scratch, lines: lines, transform: transform, scale: scale }, Ok(Frame { sample_rate: h.sample_rate, channels: h.channels, frames: 1152, bytes_read: h.bytes, samples: output }));
+  (Decoder { qmf: qmf, sample_rate: sample_rate, channels: channels, free_bytes: free_bytes }, Workspace { scratch: scratch, lines: lines, transform: transform, scale: scale }, Ok(Frame { sample_rate: h.sample_rate, channels: h.channels, frames: 1152, bytes_read: h.bytes, samples: output }))
 }
 
 function reconstruct_frame(own d: Decoder, input: [u8], b: bits.Bits, scale: layer.Scale, h: header.Header, own output: f32[]): (Decoder, Result[Frame, pcm.AudioError]) {
@@ -140,12 +140,12 @@ function reconstruct_frame(own d: Decoder, input: [u8], b: bits.Bits, scale: lay
     transform = transform_values;
   }
   qmf = synthesis.frame_history(qmf, lines, h.channels, 2);
-  return (Decoder { qmf: qmf, sample_rate: sample_rate, channels: channels, free_bytes: free_bytes }, Ok(Frame { sample_rate: h.sample_rate, channels: h.channels, frames: 1152, bytes_read: h.bytes, samples: output }));
+  (Decoder { qmf: qmf, sample_rate: sample_rate, channels: channels, free_bytes: free_bytes }, Ok(Frame { sample_rate: h.sample_rate, channels: h.channels, frames: 1152, bytes_read: h.bytes, samples: output }))
 }
 
 pub function (own d: Decoder) decode_frame_into(input: [u8], at: i32, own output: f32[], limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
   let h = match located(input, at, d.free_bytes, limits) { Ok(value) => value, Err(e) => { return (d, Err(e)); } };
-  return decode_located_frame(d, input, at, h, output);
+  decode_located_frame(d, input, at, h, output)
 }
 
 function decode_located_frame(own d: Decoder, input: [u8], at: i32, h: header.Header, own output: f32[]): (Decoder, Result[Frame, pcm.AudioError]) {
@@ -158,12 +158,12 @@ function decode_located_frame(own d: Decoder, input: [u8], at: i32, h: header.He
   if h.crc && layer.checksum(input[at + 2:at + 4], payload, scale.protected_bits()) != wire.be(input, at + 4, 2) as i32 {
     return (failed(d, h), Err(pcm.Checksum));
   }
-  return reconstruct_frame(prepared(d, h), payload, b, scale, h, output);
+  reconstruct_frame(prepared(d, h), payload, b, scale, h, output)
 }
 
 pub function (own d: Decoder) decode_frame_with(input: [u8], at: i32, own output: f32[], own work: Workspace, limits: pcm.Limits): (Decoder, Workspace, Result[Frame, pcm.AudioError]) {
   let h = match located(input, at, d.free_bytes, limits) { Ok(value) => value, Err(e) => { return (d, work, Err(e)); } };
-  return decode_located_with(d, input, at, h, output, work);
+  decode_located_with(d, input, at, h, output, work)
 }
 
 function decode_located_with(own d: Decoder, input: [u8], at: i32, h: header.Header, own output: f32[], own work: Workspace): (Decoder, Workspace, Result[Frame, pcm.AudioError]) {
@@ -179,7 +179,7 @@ function decode_located_with(own d: Decoder, input: [u8], at: i32, h: header.Hea
   if h.crc && layer.checksum(input[at + 2:at + 4], payload, work.scale.protected_bits()) != wire.be(input, at + 4, 2) as i32 {
     return (failed(d, h), work, Err(pcm.Checksum));
   }
-  return reconstruct(prepared(d, h), payload, b, h, output, work);
+  reconstruct(prepared(d, h), payload, b, h, output, work)
 }
 
 // Decode one delimited packet with the same scratch workspace as decode_frame_with.
@@ -201,17 +201,17 @@ pub function (own d: Decoder) decode_packet_with(packet: [u8], own output: f32[]
   if let Err(e) = result {
     return (Decoder { ...next, free_bytes: before }, scratch, Err(e));
   }
-  return (next, scratch, result);
+  (next, scratch, result)
 }
 
 pub function (own d: Decoder) decode_frame(input: [u8], at: i32, limits: pcm.Limits): (Decoder, Result[Frame, pcm.AudioError]) {
   let h = match located(input, at, d.free_bytes, limits) { Ok(value) => value, Err(e) => { return (d, Err(e)); } };
-  return decode_located_frame(d, input, at, h, spectral.zeros(1152 * h.channels));
+  decode_located_frame(d, input, at, h, spectral.zeros(1152 * h.channels))
 }
 
 // Decode an MPEG file with optional leading ID3v2 and trailing APE/ID3v1 tags.
 pub function decode(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioError] {
-  return seek.with_audio(input, limits, (audio: [u8], _: i32): Result[Decoded, pcm.AudioError] => decode_raw(audio, limits));
+  seek.with_audio(input, limits, (audio: [u8], _: i32): Result[Decoded, pcm.AudioError] => decode_raw(audio, limits))
 }
 
 pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.AudioError] {
@@ -243,22 +243,22 @@ pub function decode_raw(input: [u8], limits: pcm.Limits): Result[Decoded, pcm.Au
     at += frame.bytes_read;
     buffer = frame.samples;
   }
-  return Ok(Decoded { sample_rate: h.sample_rate, channels: h.channels, samples: output });
+  Ok(Decoded { sample_rate: h.sample_rate, channels: h.channels, samples: output })
 }
 
 pub opaque struct SeekIndex { index: seek.Index }
 
 function seek_frame(input: [u8], free: i32, limits: pcm.Limits): Result[seek.Frame, pcm.AudioError] {
   let h = located(input, 0, free, limits)?;
-  return Ok(seek.Frame { rate: h.sample_rate, channels: h.channels, bytes: h.bytes, free: header.extent(h, free) });
+  Ok(seek.Frame { rate: h.sample_rate, channels: h.channels, bytes: h.bytes, free: header.extent(h, free) })
 }
 
 pub function seek_index(input: [u8], max_entries: i32, limits: pcm.Limits): Result[SeekIndex, pcm.AudioError] {
-  return Ok(SeekIndex { index: seek.build(input, 1152, max_entries, limits, seek_frame)? });
+  Ok(SeekIndex { index: seek.build(input, 1152, max_entries, limits, seek_frame)? })
 }
 
 pub function (value: SeekIndex) frames(): i64 {
-  return value.index.frames();
+  value.index.frames()
 }
 
 pub function (value: SeekIndex) read_into(input: [u8], position: i64, frames: i32, own output: f32[]): Result[f32[], pcm.AudioError] {
@@ -286,6 +286,6 @@ pub function (value: SeekIndex) read_into(input: [u8], position: i64, frames: i3
     written = after;
     output = filled;
   }
-  return Ok(output);
+  Ok(output)
 }
 ```

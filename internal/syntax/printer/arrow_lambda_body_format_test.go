@@ -28,7 +28,7 @@ func TestFormatArrowLambdaBodyShapes(t *testing.T) {
 		},
 		{
 			"multi-statement body", `function main(): i32 { let f = (x: i32) => { let y: i32 = x + 1; return y * 2; }; return f(1); }`,
-			"  let f = (x: i32) => {\n    let y: i32 = x + 1;\n    return y * 2;\n  };\n",
+			"  let f = (x: i32) => {\n    let y: i32 = x + 1;\n    y * 2\n  };\n",
 		},
 		{
 			"annotated return type", `function main(): i32 { let n: i32 = 0; let f = (x: i32): () => { n = n + x; }; f(1); return n; }`,

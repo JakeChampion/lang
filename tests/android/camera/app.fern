@@ -26,7 +26,7 @@ function app_main_entry(): usize;
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, on: None, frames: 0 };
   let last: App = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
-  return 0 as usize;
+  0 as usize
 }
 
 // Whether the luma of `f` has more than one value.
@@ -36,7 +36,7 @@ function varied(f: camera.Frame): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Uses each control of `c`. A control answers true only when the lens of
@@ -49,7 +49,7 @@ function controls(c: camera.Camera): string {
   let sharp = camera.focus(c, 0.5, 0.5);
   let free = camera.refocus(c);
   let agree = lit == l.torch && dark == l.torch && near == l.zoom > 1.0 && sharp == l.focus && free == l.focus;
-  return "controls agree " + agree.to_string() + ", torch " + l.torch.to_string() + ", focus " + l.focus.to_string() + ", steady " + l.steady.to_string() + ", zoom " + l.zoom.to_string() + ", sensor " + l.width.to_string() + " by " + l.height.to_string();
+  "controls agree " + agree.to_string() + ", torch " + l.torch.to_string() + ", focus " + l.focus.to_string() + ", steady " + l.steady.to_string() + ", zoom " + l.zoom.to_string() + ", sensor " + l.width.to_string() + " by " + l.height.to_string()
 }
 
 function step(s: App, e: android.Event): App {
@@ -81,5 +81,5 @@ function step(s: App, e: android.Event): App {
   camera.stop(on);
   log.warn("cameratest: stopped");
   android.finish(s.ctx);
-  return App { ...s, on: None, frames: frames };
+  App { ...s, on: None, frames: frames }
 }

@@ -7,15 +7,15 @@ import "std/test";
 import "./archive";
 
 function dir(name: string): string {
-  return "/tmp/fern-ask-files-" + clock.unix_nanos().to_string() + "-" + name;
+  "/tmp/fern-ask-files-" + clock.unix_nanos().to_string() + "-" + name
 }
 
 function file(id: string, name: string, changed: i64): folder.File {
-  return folder.File { id: id, name: name, mime: "text/plain", size: 10i64, changed: changed };
+  folder.File { id: id, name: name, mime: "text/plain", size: 10i64, changed: changed }
 }
 
 function names(all: folder.File[]): string {
-  return all.map((f: folder.File): string => f.name).join(",");
+  all.map((f: folder.File): string => f.name).join(",")
 }
 
 // The app reads a new file and a changed one, and it deletes the text of a
@@ -31,7 +31,7 @@ function test_changes(): test.TestOutcome {
   let (after, again) = archive.compared(d, same, archive.wanted([file("1", "a.txt", 6i64)]));
   let gone = [stat(d + "/1.txt").is_err().to_string(), stat(d + "/2.txt").is_err().to_string(), after.items.len().to_string(), after.address];
   let forgot = archive.forget(d) && archive.kept(d).address == "";
-  return test.assert_eq([names(first), names(none), names(again), gone.join(" "), forgot.to_string()].join("|"), "a.txt,b/c.md||a.txt|true true 0 content://t|true");
+  test.assert_eq([names(first), names(none), names(again), gone.join(" "), forgot.to_string()].join("|"), "a.txt,b/c.md||a.txt|true true 0 content://t|true")
 }
 
 function index(d: string): archive.Index {
@@ -39,7 +39,7 @@ function index(d: string): archive.Index {
   for (name, text) in [("trip.md", "We take the train to Leeds at nine.\nThe hotel has breakfast."), ("house/boiler.txt", "The code of the boiler is 4417.\nThe service is in May."), ("empty.pdf", ""), ("food.txt", "Bread needs flour, water and salt.")] {
     x = archive.put(d, x, file(name, name, 1i64), text);
   }
-  return x;
+  x
 }
 
 // The answer is in one of three files, and the text names that file. A word
@@ -52,7 +52,7 @@ function test_search(): test.TestOutcome {
   let none = archive.search(d, "violin");
   let got = [code.contains("From the file house/boiler.txt:\nThe code of the boiler is 4417.").to_string(), code.contains("trip.md").to_string(), named.contains("From the file food.txt:\nBread").to_string(), none.contains("- trip.md\n- house/boiler.txt").to_string(), (archive.search(dir("none"), "x") == archive.NO_FILES).to_string(), archive.words(x).to_string()];
   let _ = archive.forget(d);
-  return test.assert_eq(got.join(" "), "true false true true true 30");
+  test.assert_eq(got.join(" "), "true false true true true 30")
 }
 
 // The app finds the part for a question with two or more of its words. One
@@ -65,7 +65,7 @@ function test_found(): test.TestOutcome {
     None => "none",
   });
   let _ = archive.forget(d);
-  return test.assert_eq(got.join(" "), "house/boiler.txt trip.md none none none");
+  test.assert_eq(got.join(" "), "house/boiler.txt trip.md none none none")
 }
 
 function test_limit(): test.TestOutcome {
@@ -76,12 +76,12 @@ function test_limit(): test.TestOutcome {
   x = archive.put(d, x, file("2", "b.txt", 1i64), half);
   let got = [x.items[0].words, x.items[1].words].map((n: i32): string => n.to_string());
   let _ = archive.forget(d);
-  return test.assert_eq(got.join(" "), "250001 0");
+  test.assert_eq(got.join(" "), "250001 0")
 }
 
 function test_name(): test.TestOutcome {
   let got = ["content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FMy%20notes", "content://x/tree/primary%3A", "content://x/tree/7"].map(archive.name_of);
-  return test.assert_eq(got.join("|"), "My notes|primary|7");
+  test.assert_eq(got.join("|"), "My notes|primary|7")
 }
 
 function main(): i32 {
@@ -91,5 +91,5 @@ function main(): i32 {
   r = r.it("the part for a question", test_found);
   r = r.it("the limit of the words", test_limit);
   r = r.it("the name of a folder", test_name);
-  return r.finish();
+  r.finish()
 }

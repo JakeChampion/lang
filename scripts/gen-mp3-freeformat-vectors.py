@@ -253,10 +253,10 @@ def main():
               '',
               'pub struct Case { name: string, rate: i32, channels: i32, base: i32, free: bool, raw_samples: i32, raw_crc: u32, samples: i32, crc: u32, bytes: string }',
               '',
-              'pub function cases(): Case[] {', '  return [']
+              'pub function cases(): Case[] {', '  [']
     for name, rate, channels, base, free, raw_count, raw_crc, count, crc, data in rows:
         source.append(f'    Case {{ name: "{name}", rate: {rate}, channels: {channels}, base: {base}, free: {str(free).lower()}, raw_samples: {raw_count}, raw_crc: {raw_crc}u32, samples: {count}, crc: {crc}u32, bytes: "{data}" }},')
-    source += ['  ];', '}', '']
+    source += ['  ]', '}', '']
     (ROOT / 'tests/stdlib/mp3_freeformat_vectors.fern').write_text('\n'.join(source))
     manifest = {'lame': '3.100', 'lame_sha256': library_hash('libmp3lame.so'),
                 'mpg123_sha256': library_hash('libmpg123.so'), 'minimp3_revision': vectors.tables.REV,

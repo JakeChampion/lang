@@ -54,17 +54,17 @@ pub struct Encoder { state: packet_encoder.Encoder }
 pub struct Encoded { encoder: Encoder, packet: u8[] }
 
 pub function decoder(sample_rate: i32, channels: i32): Result[Decoder, pcm.AudioError] {
-  return match playback.decoder(sample_rate, channels) {
+  match playback.decoder(sample_rate, channels) {
     Ok(state) => Ok(Decoder { state: Some(state), sample_rate: sample_rate, channels: channels }),
     Err(error) => Err(error),
-  };
+  }
 }
 
 pub function (own d: Decoder) reset(): Decoder {
-  return match decoder(d.sample_rate, d.channels) {
+  match decoder(d.sample_rate, d.channels) {
     Ok(next) => next,
     Err(_) => Decoder { ...d, state: None },
-  };
+  }
 }
 
 function decoded(result: Result[(playback.State, f32[]), pcm.AudioError], rate: i32, channels: i32): (Decoder, Result[f32[], pcm.AudioError]) {
@@ -83,7 +83,7 @@ pub function (own d: Decoder) decode(input: [u8]): (Decoder, Result[f32[], pcm.A
   let Some(current) = state else {
     return (Decoder { state: None, sample_rate: sample_rate, channels: channels }, Err(pcm.Header));
   };
-  return decoded(playback.decode(current, input), sample_rate, channels);
+  decoded(playback.decode(current, input), sample_rate, channels)
 }
 
 pub function (own d: Decoder) decode_lost(frames: i32): (Decoder, Result[f32[], pcm.AudioError]) {
@@ -91,7 +91,7 @@ pub function (own d: Decoder) decode_lost(frames: i32): (Decoder, Result[f32[], 
   let Some(current) = state else {
     return (Decoder { state: None, sample_rate: sample_rate, channels: channels }, Err(pcm.Header));
   };
-  return decoded(playback.decode_lost(current, frames), sample_rate, channels);
+  decoded(playback.decode_lost(current, frames), sample_rate, channels)
 }
 
 pub function (own d: Decoder) decode_fec(input: [u8], frames: i32): (Decoder, Result[f32[], pcm.AudioError]) {
@@ -99,44 +99,44 @@ pub function (own d: Decoder) decode_fec(input: [u8], frames: i32): (Decoder, Re
   let Some(current) = state else {
     return (Decoder { state: None, sample_rate: sample_rate, channels: channels }, Err(pcm.Header));
   };
-  return decoded(playback.decode_fec(current, input, frames), sample_rate, channels);
+  decoded(playback.decode_fec(current, input, frames), sample_rate, channels)
 }
 
 pub function (d: Decoder) final_range(): u32 {
-  return match d.state { Some(state) => state.control.final_range, None => 0u32 };
+  match d.state { Some(state) => state.control.final_range, None => 0u32 }
 }
 
 pub function encoder(channels: i32, bitrate: i32, application: packet_encoder.Application): Result[Encoder, pcm.AudioError] {
   let settings = packet_encoder.Settings { application: application, channels: channels, bitrate: bitrate, constant: false, loss_percent: 0, redundant: false };
-  return Ok(Encoder { state: packet_encoder.encoder(settings)? });
+  Ok(Encoder { state: packet_encoder.encoder(settings)? })
 }
 
 pub function (own enc: Encoder) with_bitrate(bitrate: i32): Result[Encoder, pcm.AudioError] {
   let settings = packet_encoder.Settings { ...enc.state.settings, bitrate: bitrate };
-  return Ok(Encoder { state: packet_encoder.configured(enc.state, settings)? });
+  Ok(Encoder { state: packet_encoder.configured(enc.state, settings)? })
 }
 
 // With `on`, each packet of the same duration has the same size.
 pub function (own enc: Encoder) with_constant_size(on: bool): Result[Encoder, pcm.AudioError] {
   let settings = packet_encoder.Settings { ...enc.state.settings, constant: on };
-  return Ok(Encoder { state: packet_encoder.configured(enc.state, settings)? });
+  Ok(Encoder { state: packet_encoder.configured(enc.state, settings)? })
 }
 
 // Prepares the packets for the loss of `percent` of them.
 pub function (own enc: Encoder) with_loss(percent: i32): Result[Encoder, pcm.AudioError] {
   let settings = packet_encoder.Settings { ...enc.state.settings, loss_percent: percent, redundant: percent > 0 };
-  return Ok(Encoder { state: packet_encoder.configured(enc.state, settings)? });
+  Ok(Encoder { state: packet_encoder.configured(enc.state, settings)? })
 }
 
 // The samples per channel that a decoder gives before the first input.
 pub function (enc: Encoder) lookahead(): i32 {
-  return packet_encoder.lookahead(enc.state.settings.application);
+  packet_encoder.lookahead(enc.state.settings.application)
 }
 
 // The entropy range after the last packet, which is equal to that of its
 // decoder.
 pub function (enc: Encoder) final_range(): u32 {
-  return enc.state.final_range;
+  enc.state.final_range
 }
 
 function valid_frame(size: i32): bool {
@@ -145,7 +145,7 @@ function valid_frame(size: i32): bool {
       return true;
     }
   }
-  return false;
+  false
 }
 
 // Encodes `frame_size` samples per channel in one packet.
@@ -162,6 +162,6 @@ pub function (own enc: Encoder) encode(samples: [f32], frame_size: i32, max_byte
     }
   }
   let done = packet_encoder.encode(enc.state, samples, frame_size, max_bytes)?;
-  return Ok(Encoded { encoder: Encoder { state: done.encoder }, packet: done.packet });
+  Ok(Encoded { encoder: Encoder { state: done.encoder }, packet: done.packet })
 }
 ```

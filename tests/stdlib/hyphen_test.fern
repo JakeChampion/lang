@@ -25,7 +25,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
       return outcome;
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 // The patterns of the two lists, with 1 character at the least at each end
@@ -44,7 +44,7 @@ function of(patterns: string, exceptions: string): hyphen.Patterns {
 
 // `word` with a hyphen at each break.
 function shown(p: hyphen.Patterns, word: string): string {
-  return p.hyphenated(word, "-");
+  p.hyphenated(word, "-")
 }
 
 // The offsets `found` with a space between them.
@@ -53,24 +53,24 @@ function offsets(found: i32[]): string {
   for at in found {
     out = if out == "" { at.to_string() } else { out + " " + at.to_string() };
   }
-  return out;
+  out
 }
 
 // The message of the error of the two lists, or "ok".
 function refusal(patterns: string, exceptions: string): string {
-  return match hyphen.compile(patterns, exceptions) { Ok(_) => "ok", Err(e) => e.message() };
+  match hyphen.compile(patterns, exceptions) { Ok(_) => "ok", Err(e) => e.message() }
 }
 
 // The message of the error of a pattern file of TeX, or "ok".
 function tex_refusal(source: string): string {
-  return match hyphen.compile_tex(source) { Ok(_) => "ok", Err(e) => e.message() };
+  match hyphen.compile_tex(source) { Ok(_) => "ok", Err(e) => e.message() }
 }
 
 // The places of a pattern. A digit is the value of the place before the
 // next letter, and a larger value replaces a smaller one. An odd value is a
 // break.
 function test_values(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(shown(of("1ba 1na", ""), "banana"), "ba-na-na"),
     test.assert_eq(shown(of("a1b", ""), "abab"), "a-ba-b"),
     test.assert_eq(shown(of("a1b a2bc", ""), "abc"), "abc"),
@@ -86,13 +86,13 @@ function test_values(): test.TestOutcome {
     test.assert_eq(shown(of("a1b", ""), ""), ""),
     test.assert_eq(shown(of("", ""), "abab"), "abab"),
     test.assert_eq(shown(hyphen.none(), "abab"), "abab"),
-  ]);
+  ])
 }
 
 // A dot in a pattern is the start or the end of the word. A pattern that is
 // the end of another pattern has its values where the two end.
 function test_ends(): test.TestOutcome {
-  return all_of([
+  all_of([
     test.assert_eq(shown(of(".a1b", ""), "abab"), "a-bab"),
     test.assert_eq(shown(of("a1b.", ""), "abab"), "aba-b"),
     test.assert_eq(shown(of(".ab1ab.", ""), "abab"), "ab-ab"),
@@ -103,7 +103,7 @@ function test_ends(): test.TestOutcome {
     test.assert_eq(shown(of("abcd1 b1c d2x", ""), "abcdx"), "ab-cdx"),
     test.assert_eq(shown(of("aab1", ""), "aaab"), "aaab"),
     test.assert_eq(shown(of("aab1", ""), "aaabx"), "aaab-x"),
-  ]);
+  ])
 }
 
 // The least count of the characters before a break and after it.
@@ -111,7 +111,7 @@ function test_min(): test.TestOutcome {
   let Ok(p) = hyphen.compile("a1 b1", "") else {
     return test.fail("the patterns are not correct");
   };
-  return all_of([
+  all_of([
     test.assert_eq(p.left, 2),
     test.assert_eq(p.right, 3),
     test.assert_eq(shown(p, "ababab"), "ab-a-bab"),
@@ -122,14 +122,14 @@ function test_min(): test.TestOutcome {
     test.assert_eq(shown(p.with_min(4, 4), "abababab"), "abab-abab"),
     test.assert_eq(shown(p, "abab"), "abab"),
     test.assert_eq(shown(p, "ababa"), "ab-aba"),
-  ]);
+  ])
 }
 
 // An exception gives each break of its word, in each letter case. The
 // values of the patterns do not change it.
 function test_exceptions(): test.TestOutcome {
   let p = of("a1 b1", "ab-ab abba");
-  return all_of([
+  all_of([
     test.assert_eq(shown(p, "abab"), "ab-ab"),
     test.assert_eq(shown(p, "ABAB"), "AB-AB"),
     test.assert_eq(shown(p, "AbAb"), "Ab-Ab"),
@@ -143,14 +143,14 @@ function test_exceptions(): test.TestOutcome {
     test.assert_eq(shown(of("", "ab-cd a-bcd"), "abcd"), "a-bcd"),
     test.assert_eq(shown(of("a1b ab1", ""), "abab"), "ab-ab"),
     test.assert_eq(shown(p.with_min(3, 1), "abab"), "abab"),
-  ]);
+  ])
 }
 
 // Letters that are not ASCII. A letter in upper case has the class of the
 // letter in lower case. An offset is the start of a character.
 function test_letters(): test.TestOutcome {
   let p = of("ä1 1ß é1é я1 1λ", "");
-  return all_of([
+  all_of([
     test.assert_eq(shown(p, "bäßäb"), "bä-ßä-b"),
     test.assert_eq(shown(p, "BÄSSÄB"), "BÄ-SSÄ-B"),
     test.assert_eq(shown(p, "éé"), "é-é"),
@@ -160,14 +160,14 @@ function test_letters(): test.TestOutcome {
     test.assert_eq(offsets(p.breaks("bäßäb")), "3 7"),
     test.assert_eq(shown(p, "ä€äb"), "ä-€ä-b"),
     test.assert_eq(shown(of("a1", ""), "a7a'a-a"), "a-7a-'a--a"),
-  ]);
+  ])
 }
 
 // The breaks of a part of a text, and a text that is not UTF-8.
 function test_parts(): test.TestOutcome {
   let p = of("a1 ä1", "");
   let text = "xx aba äbä yy";
-  return all_of([
+  all_of([
     test.assert_eq(offsets(p.breaks_in(text, 3, 6)), "4"),
     test.assert_eq(offsets(p.breaks_in(text, 7, 12)), "9"),
     test.assert_eq(offsets(p.breaks_in(text, 8, 12)), ""),
@@ -179,7 +179,7 @@ function test_parts(): test.TestOutcome {
     test.assert_eq(p.hyphenated("aba", "\u{00AD}"), "a\u{00AD}ba"),
     test.assert_eq(p.hyphenated("aba", ""), "aba"),
     test.assert_eq(p.hyphenated("äbä", "=="), "ä==bä"),
-  ]);
+  ])
 }
 
 // A list with more than 63 different letters, for which a node of the trie
@@ -193,14 +193,14 @@ function test_many_letters(): test.TestOutcome {
     patterns = patterns + utf8.encode(c) + "1 ";
   }
   let p = of(patterns + "a1 z1z ж2ж", "");
-  return all_of([
+  all_of([
     test.assert_eq(shown(p, "бвг"), "б-в-г"),
     test.assert_eq(shown(p, "ҿҿа"), "ҿ-ҿ-а"),
     test.assert_eq(shown(p, "ажжа"), "а-жж-а"),
     test.assert_eq(shown(p, "azzҾa"), "a-z-zҾ-a"),
     test.assert_eq(shown(p, "ЖЖ"), "ЖЖ"),
     test.assert_eq(shown(p, "яaя"), "я-a-я"),
-  ]);
+  ])
 }
 
 // A pattern file of TeX: comments, a group of patterns and a group of
@@ -208,7 +208,7 @@ function test_many_letters(): test.TestOutcome {
 function test_tex(): test.TestOutcome {
   let source = "% A comment with \\patterns{ in it.\n\\message{x}\n\\patterns{ % the patterns\n1ba\n1na % 1xx\n}\n\\hyphenation{\nba-na-nas\n}\n\\patterns{s1}";
   let shown_of = match hyphen.compile_tex(source) { Ok(p) => shown(p.with_min(1, 1), "banana") + " " + shown(p.with_min(1, 1), "bananas") + " " + shown(p.with_min(1, 1), "xxsx"), Err(e) => e.message() };
-  return all_of([
+  all_of([
     test.assert_eq(shown_of, "ba-na-na ba-na-nas xxs-x"),
     test.assert_eq(tex_refusal("\\hyphenation{ta-ble}"), "hyphen: the source has no patterns at byte 0 of the source"),
     test.assert_eq(tex_refusal("% \\patterns{a1}"), "hyphen: the source has no patterns at byte 0 of the source"),
@@ -217,7 +217,7 @@ function test_tex(): test.TestOutcome {
     test.assert_eq(tex_refusal("\\patterns{a1 \\input x}"), "hyphen: a character is not a letter at byte 13 of the source"),
     test.assert_eq(tex_refusal("\\patterns{a1}\n\\hyphenation{ab $c --}"), "hyphen: a word has no letter at byte 33 of the source"),
     test.assert_eq(tex_refusal("\\patterns{a1}"), "ok"),
-  ]);
+  ])
 }
 
 // Lists that are not correct.
@@ -233,7 +233,7 @@ function test_refusals(): test.TestOutcome {
     };
     letters = letters + utf8.encode(c) + " ";
   }
-  return all_of([
+  all_of([
     test.assert_eq(refusal("a1b a12b", ""), "hyphen: a pattern has two digits together at byte 6 of the patterns"),
     test.assert_eq(refusal("a1b 12", ""), "hyphen: a word has no letter at byte 4 of the patterns"),
     test.assert_eq(refusal("a1b .", ""), "hyphen: a word has no letter at byte 4 of the patterns"),
@@ -248,7 +248,7 @@ function test_refusals(): test.TestOutcome {
     test.assert_eq(refusal(letters, ""), "ok"),
     test.assert_eq(refusal(letters + "a", ""), "hyphen: the patterns have too many different letters at byte " + (4 * hyphen.ALPHABET).to_string() + " of the patterns"),
     test.assert_eq(refusal("  \n\t ", " \r\n"), "ok"),
-  ]);
+  ])
 }
 
 // The words of American English that the documents of TeX show, and the
@@ -262,7 +262,7 @@ function test_english(): test.TestOutcome {
   }
   let bare = match hyphen.compile(en_us.PATTERNS, "") { Ok(q) => q, Err(_) => hyphen.none() };
   outcomes = outcomes.append(test.assert_eq(shown(bare, "present") + " " + shown(bare, "project") + " " + shown(bare, "table") + " " + shown(bare, "associate"), "pre-sent pro-ject table as-so-ci-ate"));
-  return all_of(outcomes);
+  all_of(outcomes)
 }
 
 // The slow model: a map from the letters of each pattern to the pattern.
@@ -277,7 +277,7 @@ function model_of(patterns: string): Map[string, string] {
     }
     m = m.insert(letters, pattern);
   }
-  return m;
+  m
 }
 
 // `values` with the values of `pattern` for a match that starts at `from`.
@@ -290,7 +290,7 @@ function with_values(own values: i32[], pattern: string, from: i32): i32[] {
       values = values.with(place, (c - 48u8) as i32);
     }
   }
-  return values;
+  values
 }
 
 // `word`, which is in lower case, with a hyphen at each break: the model
@@ -312,7 +312,7 @@ function model_shown(m: Map[string, string], word: string): string {
     }
     out = out + utf8.substring(word, k, k + 1);
   }
-  return out;
+  out
 }
 
 // The patterns of American English give the breaks of the model for each
@@ -325,7 +325,7 @@ function test_model(): test.TestOutcome {
   for word in text.split(" ") {
     outcomes = outcomes.append(test.assert_eq(shown(p, word), model_shown(m, word)));
   }
-  return all_of(outcomes);
+  all_of(outcomes)
 }
 
 // A word of 20000 letters, and patterns that each end the others.
@@ -346,7 +346,7 @@ function test_cost(): test.TestOutcome {
   for at in found {
     sum += at as i64;
   }
-  return all_of([test.assert_eq(found.len(), 19999), test.assert_eq(sum, 199990000i64)]);
+  all_of([test.assert_eq(found.len(), 19999), test.assert_eq(sum, 199990000i64)])
 }
 
 // Any bytes as a list of patterns and as a word: the list gives patterns
@@ -374,17 +374,17 @@ function check_any(input: u8[]): test.TestOutcome {
 // The words of `breaks`, which has a hyphen at each break, with the breaks
 // that `p` gives.
 function marked(p: hyphen.Patterns, breaks: string): string {
-  return breaks.replace("-", "").split(" ").map((w: string): string => p.hyphenated(w, "-")).join(" ");
+  breaks.replace("-", "").split(" ").map((w: string): string => p.hyphenated(w, "-")).join(" ")
 }
 
 // Fails when `p` does not give the words of `breaks` the same breaks.
 function as_tex(p: hyphen.Patterns, breaks: string): test.TestOutcome {
-  return test.assert_eq(marked(p, breaks), breaks);
+  test.assert_eq(marked(p, breaks), breaks)
 }
 
 // The breaks are those of LuaTeX with the same patterns.
 function test_languages(): test.TestOutcome {
-  return all_of([
+  all_of([
     as_tex(da.patterns(), "be-byg-gel-se hyp-pig-hed un-der-sø-gel-sen kær-lig-hed som-mer-fugl år-sag"),
     as_tex(de.patterns(), "do-nau-dampf-schiff-fahrt stra-ßen-bahn über-tra-gung sil-ben-tren-nung zu-cker fens-ter"),
     as_tex(en_gb.patterns(), "hy-phen-a-tion pho-to-graphy demo-cracy or-gan-iz-a-tion uni-ver-sity would-n't"),
@@ -395,7 +395,7 @@ function test_languages(): test.TestOutcome {
     as_tex(pl.patterns(), "kon-stan-ty-no-po-li-tań-ski prze-kład-nia gżeg-żół-ka źró-dło książ-ka szczę-śli-wy"),
     as_tex(pt.patterns(), "cons-ti-tu-ci-o-na-li-dade hi-fe-ni-za-ção co-ra-ção pás-saro por-tu-guês hard-ware"),
     as_tex(uk.patterns(), "пе-ре-не-се-н-ня уні-вер-си-тет кон-сти-ту-ція бі-бліо-те-ка їжа-чок п’я-тни-ця"),
-  ]);
+  ])
 }
 
 function main(): i32 {
@@ -415,5 +415,5 @@ function main(): i32 {
   r = r.it("patterns that are made to cost much", test_cost);
   let seeds = ["a1b .c2d e3f.".bytes(), "1ä ß1 é1é".bytes(), "hy3ph he2n hena4 hen5at 1na n2at 1tio 2io o2n".bytes()];
   r = r.fuzz("a list gives patterns or an error for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_any);
-  return r.finish();
+  r.finish()
 }

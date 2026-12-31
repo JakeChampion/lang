@@ -17,7 +17,7 @@ pub function mode(): i32 {
     },
     None => {}
   }
-  return 0;
+  0
 }
 
 // The FERN_PROFILE value of a mode that mode() accepts.
@@ -25,11 +25,11 @@ pub function name(mode: i32): string {
   if mode < 0 || mode >= MODE_NAMES.len() {
     return "off";
   }
-  return MODE_NAMES[mode];
+  MODE_NAMES[mode]
 }
 
 pub function allocation(mode: i32): bool {
-  return mode == 2 || mode == 4;
+  mode == 2 || mode == 4
 }
 
 pub function output(): string {
@@ -51,7 +51,7 @@ function file_error(mode: i32): string {
   if p.len() == 0 || p.len() >= 4096 || p.contains("\x00") {
     return "fern: pprof profiling requires FERN_PROFILE_FILE with a nonempty path shorter than 4096 bytes and no NUL";
   }
-  return "";
+  ""
 }
 
 pub function error(mode: i32, target: string, shared: bool): string {
@@ -61,13 +61,13 @@ pub function error(mode: i32, target: string, shared: bool): string {
   if mode > 0 && (!native_target(target) || shared) {
     return "fern: profiling requires a native Linux executable or an ARM64 Darwin executable";
   }
-  return file_error(mode);
+  file_error(mode)
 }
 
 function native_target(target: string): bool {
-  return target == "x86-64-linux" || target == "arm64-linux" || target == "arm64-darwin";
+  target == "x86-64-linux" || target == "arm64-linux" || target == "arm64-darwin"
 }
 
 pub function symbols(requested: bool, mode: i32): bool {
-  return requested || mode > 0;
+  requested || mode > 0
 }

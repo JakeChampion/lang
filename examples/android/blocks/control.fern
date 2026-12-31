@@ -65,7 +65,7 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, page: arcade.TITLE, game: blocks.new_game(1), scores: [], place: -1, top: 0, last_ns: 0, pressed: false, from_x: 0.0f32, from_y: 0.0f32, dragged: false, sound: true, asked: false, shown: false, awake: false, dirty: true };
+  App { dev: dev, window: 0 as usize, dir: dir, page: arcade.TITLE, game: blocks.new_game(1), scores: [], place: -1, top: 0, last_ns: 0, pressed: false, from_x: 0.0f32, from_y: 0.0f32, dragged: false, sound: true, asked: false, shown: false, awake: false, dirty: true }
 }
 
 // The text of the file of settings when the sound is off.
@@ -75,7 +75,7 @@ function size(s: App): (i32, i32) {
   if s.window == 0 as usize {
     return (0, 0);
   }
-  return s.dev.size(s.window);
+  s.dev.size(s.window)
 }
 
 // The window that the app has now.
@@ -85,14 +85,14 @@ function fitted(own s: App): App {
     return s;
   }
   log.info("blocks: window " + w.to_string() + "x" + h.to_string());
-  return App { ...s, dirty: true };
+  App { ...s, dirty: true }
 }
 
 // The state after event `e`: the app handles it, keeps the screen on while
 // a game plays, draws the screen when the picture changed, and asks for the
 // next frame of a game.
 pub function step(own s: App, e: android.Event): App {
-  return framed(drawn(woken(event(s, e))));
+  framed(drawn(woken(event(s, e))))
 }
 
 function event(own s: App, e: android.Event): App {
@@ -144,7 +144,7 @@ function held(own s: App): App {
     return s;
   }
   log.info("blocks: paused");
-  return App { ...s, page: arcade.PAUSED, pressed: false, dirty: true };
+  App { ...s, page: arcade.PAUSED, pressed: false, dirty: true }
 }
 
 // A new game starts.
@@ -152,7 +152,7 @@ function started(own s: App): App {
   log.info("blocks: play");
   let seed = s.dev.random() as i64;
   let (w, h) = size(s);
-  return App { ...s, page: arcade.PLAYING, game: blocks.sized(seed, ui.rows_for(w, h, s.top)), place: -1, last_ns: 0, dirty: true };
+  App { ...s, page: arcade.PLAYING, game: blocks.sized(seed, ui.rows_for(w, h, s.top)), place: -1, last_ns: 0, dirty: true }
 }
 
 // The game ends: its score goes in the table, and the table in its file.
@@ -162,7 +162,7 @@ function ended(own s: App): App {
     s.dev.write(s.dir + "/scores", scores.scores_text(table));
   }
   log.info("blocks: over, score " + s.game.score.to_string());
-  return App { ...s, page: arcade.ENDED, scores: table, place: scores.rank(table, s.game.score), pressed: false, dirty: true };
+  App { ...s, page: arcade.ENDED, scores: table, place: scores.rank(table, s.game.score), pressed: false, dirty: true }
 }
 
 // The first of the sounds `sounds` plays when the sound is on.
@@ -189,13 +189,13 @@ function toggled(own s: App): App {
     }
     s.dev.write(s.dir + "/settings", text);
   }
-  return App { ...s, sound: on, dirty: true };
+  App { ...s, sound: on, dirty: true }
 }
 
 // The page of the settings closes.
 function closed(own s: App): App {
   log.info("blocks: settings closed");
-  return App { ...s, page: arcade.TITLE, dirty: true };
+  App { ...s, page: arcade.TITLE, dirty: true }
 }
 
 // A tap at (`x`, `y`) on the page of the settings.
@@ -207,7 +207,7 @@ function settings_tap(own s: App, x: f32, y: f32): App {
   if look.contains(arcade.button(w, h), x, y) {
     return closed(s);
   }
-  return s;
+  s
 }
 
 // The game after the finger went to (x, y): the piece goes one column
@@ -233,7 +233,7 @@ function dragged(own s: App, x: f32, y: f32): App {
     note(t, game);
     t = App { ...t, game: game, from_y: t.from_y + cell, dragged: true };
   }
-  return App { ...t, dirty: true };
+  App { ...t, dirty: true }
 }
 
 // Writes a log line when `game` has a new piece.
@@ -259,7 +259,7 @@ function play_touch(own s: App, action: i32, x: f32, y: f32): App {
     log.info("blocks: turn");
   }
   heard(s, game);
-  return App { ...s, game: game, dirty: true };
+  App { ...s, game: game, dirty: true }
 }
 
 // A finger on the window. On each page that is not the game, a tap goes
@@ -291,7 +291,7 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
     log.info("blocks: settings");
     return App { ...t, page: arcade.SETTINGS, dirty: true };
   }
-  return started(t);
+  started(t)
 }
 
 // The back key pauses a game, leaves a paused game, and closes the app
@@ -316,7 +316,7 @@ function key(own s: App, code: i32, action: i32): App {
     return App { ...s, page: arcade.TITLE, dirty: true };
   }
   s.dev.finish();
-  return s;
+  s
 }
 
 // A frame of the display at `ns` nanoseconds: the game moves by the time
@@ -337,7 +337,7 @@ function frame(own s: App, ns: i64): App {
   if game.state == blocks.OVER {
     return ended(t);
   }
-  return t;
+  t
 }
 
 // The screen stays on while a game plays.
@@ -347,11 +347,11 @@ function woken(own s: App): App {
     return s;
   }
   s.dev.keep_screen_on(on);
-  return App { ...s, awake: on };
+  App { ...s, awake: on }
 }
 
 function view(s: App): ui.View {
-  return ui.View { page: s.page, game: s.game, scores: s.scores, place: s.place, top: s.top, sound: s.sound };
+  ui.View { page: s.page, game: s.game, scores: s.scores, place: s.place, top: s.top, sound: s.sound }
 }
 
 function drawn(own s: App): App {
@@ -364,7 +364,7 @@ function drawn(own s: App): App {
   }
   ui.render(f, view(s));
   s.dev.post(f);
-  return App { ...s, dirty: false };
+  App { ...s, dirty: false }
 }
 
 // A game that plays on a window that shows gets each frame of the display.
@@ -373,5 +373,5 @@ function framed(own s: App): App {
     return s;
   }
   s.dev.request_frame();
-  return App { ...s, asked: true };
+  App { ...s, asked: true }
 }

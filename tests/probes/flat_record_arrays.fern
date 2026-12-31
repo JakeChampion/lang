@@ -8,7 +8,7 @@ struct G { id: i32, cluster: i32, mask: u8, big: i64 }
 struct C { ids: i32[], clusters: i32[], masks: i32[], bigs: i64[] }
 
 function g_of(i: i32): G {
-  return G { id: i, cluster: 10 - i, mask: (i * 37 % 256) as u8, big: i as i64 * 1000000007 };
+  G { id: i, cluster: 10 - i, mask: (i * 37 % 256) as u8, big: i as i64 * 1000000007 }
 }
 
 function built(n: i32): G[] {
@@ -16,7 +16,7 @@ function built(n: i32): G[] {
   for i in 0..n {
     out = out.append(g_of(i));
   }
-  return out;
+  out
 }
 
 function columns(n: i32): C {
@@ -25,7 +25,7 @@ function columns(n: i32): C {
     let g = g_of(i);
     c = C { ids: c.ids.append(g.id), clusters: c.clusters.append(g.cluster), masks: c.masks.append(g.mask as i32), bigs: c.bigs.append(g.big) };
   }
-  return c;
+  c
 }
 
 function same(gs: G[], c: C): bool {
@@ -38,7 +38,7 @@ function same(gs: G[], c: C): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function sum(gs: G[]): i64 {
@@ -46,7 +46,7 @@ function sum(gs: G[]): i64 {
   for g in gs {
     t = t + g.id as i64 + g.mask as i64 * 3 + g.big;
   }
-  return t;
+  t
 }
 
 // The element at `from` moved to `to`, with a read of the whole element
@@ -65,7 +65,7 @@ function moved(gs: G[], from: i32, to: i32): G[] {
       i -= 1;
     }
   }
-  return out.with(to, g);
+  out.with(to, g)
 }
 
 function moved_ints(xs: i32[], from: i32, to: i32): i32[] {
@@ -82,7 +82,7 @@ function moved_ints(xs: i32[], from: i32, to: i32): i32[] {
       i -= 1;
     }
   }
-  return out.with(to, x);
+  out.with(to, x)
 }
 
 // A stable sort by cluster that swaps two elements in place.
@@ -96,7 +96,7 @@ function by_cluster(gs0: G[]): G[] {
       b -= 1;
     }
   }
-  return gs;
+  gs
 }
 
 // A copy loop of a prefix, which the compiler makes a range concat, then an
@@ -110,11 +110,11 @@ function with_marker(gs: G[], first: i32): G[] {
   for i in first..gs.len() {
     out = out.append(gs[i]);
   }
-  return out;
+  out
 }
 
 function split_at(gs: G[], k: i32): ([G], i32, [G]) {
-  return (gs[:k], k, gs[k:]);
+  (gs[:k], k, gs[k:])
 }
 
 function main(): i32 {
@@ -170,5 +170,5 @@ function main(): i32 {
   if mid.len() != 4 || mid[0].id != 0 || mid[3].cluster != 7 {
     return 10;
   }
-  return 0;
+  0
 }

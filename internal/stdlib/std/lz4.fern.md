@@ -51,13 +51,13 @@ import "core/error";
 pub enum Lz4Error { NotLz4, BadFrame, BadBlock, Truncated, OutputLimit }
 
 pub function (e: Lz4Error) message(): string {
-  return match e {
+  match e {
     NotLz4 => "unrecognized header : file cannot be decoded",
     BadFrame => "frame descriptor is not valid",
     BadBlock => "corrupted block detected",
     Truncated => "unexpected end of input",
     OutputLimit => "the output is larger than the limit",
-  };
+  }
 }
 
 impl error.Error for Lz4Error {}
@@ -65,7 +65,7 @@ impl error.Error for Lz4Error {}
 impl cmp.Display for Lz4Error {}
 
 pub function (e: Lz4Error) to_string(): string {
-  return e.message();
+  e.message()
 }
 
 // The bytes before an error, and the error.
@@ -78,27 +78,27 @@ pub struct Decoded { out: u8[], error: Option[Lz4Error] }
 <<frames>>=
 // decompress gives the bytes of LZ4 frames, or the error.
 pub function decompress(input: [u8]): Result[u8[], Lz4Error] {
-  return decompress_with_limit(input, 2147483647);
+  decompress_with_limit(input, 2147483647)
 }
 
 // decompress_with_limit gives the bytes of LZ4 frames, or the error. It
 // refuses output above `limit` bytes.
 pub function decompress_with_limit(input: [u8], limit: i32): Result[u8[], Lz4Error] {
   let d = decode_with_limit(input, limit);
-  return match d.error {
+  match d.error {
     Some(e) => Err(e),
     None => Ok(d.out),
-  };
+  }
 }
 
 function __lz4_le(b: [u8], at: i32): i64 {
-  return b[at] as i64 | b[at + 1] as i64 << 8i64 | b[at + 2] as i64 << 16i64 | b[at + 3] as i64 << 24i64;
+  b[at] as i64 | b[at + 1] as i64 << 8i64 | b[at + 2] as i64 << 16i64 | b[at + 3] as i64 << 24i64
 }
 
 // decode gives the bytes of the frames of `input` before the first error,
 // and the error.
 pub function decode(input: [u8]): Decoded {
-  return decode_with_limit(input, 2147483647);
+  decode_with_limit(input, 2147483647)
 }
 
 // decode_with_limit gives the bytes that `decode` gives, up to `limit`
@@ -132,7 +132,7 @@ pub function decode_with_limit(input: [u8], limit: i32): Decoded {
   if input.len() == 0 {
     return Decoded { out: out, error: Some(NotLz4) };
   }
-  return Decoded { out: out, error: None };
+  Decoded { out: out, error: None }
 }
 
 // The output after a frame, the offset after the frame or -1, and the
@@ -147,7 +147,7 @@ function __lz4_skip(input: [u8], at: i32, own out: u8[]): __Lz4Run {
   if end > input.len() as i64 {
     return __Lz4Run { out: out, at: -1, error: Truncated };
   }
-  return __Lz4Run { out: out, at: end as i32, error: Truncated };
+  __Lz4Run { out: out, at: end as i32, error: Truncated }
 }
 
 // A frame from its descriptor at `at`.
@@ -176,7 +176,7 @@ function __lz4_frame(input: [u8], at: i32, own out: u8[], limit: i32): __Lz4Run 
     pos = r.at + (flg >> 4 & 1) * 4;
   }
   pos += 4 + (flg >> 2 & 1) * 4;
-  return __Lz4Run { out: out, at: if pos > input.len() { -1 } else { pos }, error: Truncated };
+  __Lz4Run { out: out, at: if pos > input.len() { -1 } else { pos }, error: Truncated }
 }
 
 // The data of a block of `size` at `at`: stored when the high bit of the
@@ -186,7 +186,7 @@ function __lz4_data(input: [u8], at: i32, size: i64, own out: u8[], limit: i32):
   if n > input.len() - at {
     return __Lz4Run { out: out, at: -1, error: Truncated };
   }
-  return if size >= 2147483648i64 { __lz4_stored(input, at, n, out) } else { __lz4_block(input, at, at + n, out, limit) };
+  if size >= 2147483648i64 { __lz4_stored(input, at, n, out) } else { __lz4_block(input, at, at + n, out, limit) }
 }
 
 // A legacy frame from its first block at `at`: blocks of compressed data,
@@ -208,14 +208,14 @@ function __lz4_legacy(input: [u8], at: i32, own out: u8[], limit: i32): __Lz4Run
     }
     pos += 4 + size as i32;
   }
-  return __Lz4Run { out: out, at: if pos + 4 > input.len() { input.len() } else { pos }, error: Truncated };
+  __Lz4Run { out: out, at: if pos + 4 > input.len() { input.len() } else { pos }, error: Truncated }
 }
 
 function __lz4_stored(input: [u8], at: i32, n: i32, own out: u8[]): __Lz4Run {
   for k in 0..n {
     out = out.append(input[at + k]);
   }
-  return __Lz4Run { out: out, at: at + n, error: Truncated };
+  __Lz4Run { out: out, at: at + n, error: Truncated }
 }
 ```
 
@@ -249,7 +249,7 @@ function __lz4_block(input: [u8], at: i32, end: i32, own out: u8[], limit: i32):
     }
     pos = r.at;
   }
-  return __Lz4Run { out: out, at: end, error: BadBlock };
+  __Lz4Run { out: out, at: end, error: BadBlock }
 }
 
 // The copy of a sequence from its distance at `pos`.
@@ -268,7 +268,7 @@ function __lz4_copy(input: [u8], pos: i32, end: i32, token: i32, own out: u8[], 
     out = out.append(out[from + k]);
     k += 1;
   }
-  return __Lz4Run { out: out, at: q, error: BadBlock };
+  __Lz4Run { out: out, at: q, error: BadBlock }
 }
 
 // A count that starts with the four bits `n`: 15 goes on with each byte

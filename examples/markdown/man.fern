@@ -11,11 +11,11 @@ pub function render(t: nodes.Tree, o: markdown.Options): u8[] {
     r = node(r, t, s.node, !s.exit);
     s = t.step(s);
   }
-  return r.bytes();
+  r.bytes()
 }
 
 function allow_wrap(r: out.R): bool {
-  return r.width > 0 && !r.o.nobreaks;
+  r.width > 0 && !r.o.nobreaks
 }
 
 // The second block of a list item, and each block after it, is indented
@@ -30,7 +30,7 @@ function count_block(r: out.R): out.R {
   if count == 2 {
     q = q.cr().lit(".RS").cr();
   }
-  return q;
+  q
 }
 
 function node(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
@@ -54,7 +54,7 @@ function node(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
   if k == nodes.RULE {
     return r.cr().lit(".PP\n  *  *  *  *  *").cr();
   }
-  return r;
+  r
 }
 
 // A block quote is indented. A heading is `.SH` for level 1 and `.SS` for
@@ -79,7 +79,7 @@ function text_block(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): ou
   if t.kind(t.parent(x)) == nodes.ITEM && t.prev(x) == nodes.NONE {
     return r;
   }
-  return r.cr().lit(".PP").cr();
+  r.cr().lit(".PP").cr()
 }
 
 // The start and the end of emphasis, of strong emphasis and of an image.
@@ -108,7 +108,7 @@ function inline(r: out.R, t: nodes.Tree, x: i32, k: i32, entering: bool): out.R 
   if entering {
     return r.lit(STARTS[k - nodes.EMPH]);
   }
-  return r.lit(ENDS[k - nodes.EMPH]);
+  r.lit(ENDS[k - nodes.EMPH])
 }
 
 // A hard line break ends the paragraph with no space after it, and the
@@ -121,7 +121,7 @@ function line_break(r: out.R, hard: bool): out.R {
   if r.width == 0 && !r.o.nobreaks {
     return r.cr();
   }
-  return r.out(" ".as_bytes(), allow_wrap(r), out.LITERAL);
+  r.out(" ".as_bytes(), allow_wrap(r), out.LITERAL)
 }
 
 function item(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
@@ -147,5 +147,5 @@ function item(r0: out.R, t: nodes.Tree, x: i32, entering: bool): out.R {
     n += 1;
     p = t.prev(p);
   }
-  return r.lit("\"" + n.to_string() + ".\" 4").cr();
+  r.lit("\"" + n.to_string() + ".\" 4").cr()
 }

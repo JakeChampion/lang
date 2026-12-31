@@ -51,129 +51,129 @@ function help_text(): string {
   out += "separated by commas.\n";
   out += "\n";
   out += "Exit status is 0 if all input numbers were successfully converted.\n";
-  return out;
+  out
 }
 
 function opt_from(): i32 {
-  return 1;
+  1
 }
 
 function opt_from_unit(): i32 {
-  return 2;
+  2
 }
 
 function opt_to(): i32 {
-  return 3;
+  3
 }
 
 function opt_to_unit(): i32 {
-  return 4;
+  4
 }
 
 function opt_round(): i32 {
-  return 5;
+  5
 }
 
 function opt_padding(): i32 {
-  return 6;
+  6
 }
 
 function opt_suffix(): i32 {
-  return 7;
+  7
 }
 
 function opt_grouping(): i32 {
-  return 8;
+  8
 }
 
 function opt_delimiter(): i32 {
-  return 9;
+  9
 }
 
 function opt_field(): i32 {
-  return 10;
+  10
 }
 
 function opt_debug(): i32 {
-  return 11;
+  11
 }
 
 function opt_format(): i32 {
-  return 12;
+  12
 }
 
 function opt_invalid(): i32 {
-  return 13;
+  13
 }
 
 function opt_header(): i32 {
-  return 14;
+  14
 }
 
 function opt_unit_sep(): i32 {
-  return 18;
+  18
 }
 
 function opt_zero(): i32 {
-  return 15;
+  15
 }
 
 function scale_none(): i32 {
-  return 0;
+  0
 }
 
 function scale_auto(): i32 {
-  return 1;
+  1
 }
 
 function scale_si(): i32 {
-  return 2;
+  2
 }
 
 function scale_iec(): i32 {
-  return 3;
+  3
 }
 
 function scale_iec_i(): i32 {
-  return 4;
+  4
 }
 
 function inv_abort(): i32 {
-  return 0;
+  0
 }
 
 function inv_fail(): i32 {
-  return 1;
+  1
 }
 
 function inv_warn(): i32 {
-  return 2;
+  2
 }
 
 function inv_ignore(): i32 {
-  return 3;
+  3
 }
 
 function conv_status(): i32 {
-  return 2;
+  2
 }
 
 function max_acceptable_digits(): i32 {
-  return 33;
+  33
 }
 
 function max_unscaled_digits(f: ld.Format): i32 {
-  return f.dig();
+  f.dig()
 }
 
 function unit_letters(): string {
-  return "KMGTPEZYRQ";
+  "KMGTPEZYRQ"
 }
 
 struct Fmt { prefix: string, suffix: string, width: i64, prec: i64, zero: bool, left: bool, group: bool, given: bool }
 
 function no_format(): Fmt {
-  return Fmt { prefix: "", suffix: "", width: 0, prec: 0 - 1 as i64, zero: false, left: false, group: false, given: false };
+  Fmt { prefix: "", suffix: "", width: 0, prec: 0 - 1 as i64, zero: false, left: false, group: false, given: false }
 }
 
 struct Opts { ldbl: ld.Format, from: i32, to: i32, from_unit: ld.LD, to_unit: ld.LD, units: bool, round: i32, suffix: string, padding: i64, grouping: bool, delim: string, fields: setfields.Ranges, debug: bool, fmt: Fmt, invalid: i32, header: u64, zero: bool, ten: ld.LD, thousand: ld.LD, kibi: ld.LD, p10: ld.LD[], fold_safe: i32, zero_width: i32, numeric: locale.Numeric, blanks: locale.Class, widths: locale.Widths, group_columns: i32, radix_columns: i32, unit_sep: string, unit_sep_given: bool, suffix_columns: i32, separator_columns: i32 }
@@ -182,7 +182,7 @@ function default_opts(): Opts {
   let none: u64[] = [];
   let f = ld.format();
   let one = f.from_i64(1 as i64);
-  return Opts { ldbl: f, from: scale_none(), to: scale_none(), from_unit: one, to_unit: one, units: false, round: ld.round_from_zero(), suffix: "", padding: 0 as i64, grouping: false, delim: "", fields: setfields.Ranges { los: none, his: none }, debug: false, fmt: no_format(), invalid: inv_abort(), header: 0 as u64, zero: false, ten: f.from_i64(10 as i64), thousand: f.from_i64(1000 as i64), kibi: f.from_i64(1024 as i64), p10: pow10_table(f), fold_safe: safe_digits(f), zero_width: 0, numeric: locale.plain_numeric(), blanks: locale.no_class(), widths: locale.no_widths(), group_columns: 0, radix_columns: 1, unit_sep: "", unit_sep_given: false, suffix_columns: 0, separator_columns: 0 };
+  Opts { ldbl: f, from: scale_none(), to: scale_none(), from_unit: one, to_unit: one, units: false, round: ld.round_from_zero(), suffix: "", padding: 0 as i64, grouping: false, delim: "", fields: setfields.Ranges { los: none, his: none }, debug: false, fmt: no_format(), invalid: inv_abort(), header: 0 as u64, zero: false, ten: f.from_i64(10 as i64), thousand: f.from_i64(1000 as i64), kibi: f.from_i64(1024 as i64), p10: pow10_table(f), fold_safe: safe_digits(f), zero_width: 0, numeric: locale.plain_numeric(), blanks: locale.no_class(), widths: locale.no_widths(), group_columns: 0, radix_columns: 1, unit_sep: "", unit_sep_given: false, suffix_columns: 0, separator_columns: 0 }
 }
 
 function pow10_table(f: ld.Format): ld.LD[] {
@@ -195,21 +195,21 @@ function pow10_table(f: ld.Format): ld.LD[] {
     v = f.mul(v, ten);
     k += 1;
   }
-  return out;
+  out
 }
 
 function pow10_of(o: Opts, k: i32): ld.LD {
   if k >= 0 && k < o.p10.len() {
     return o.p10[k];
   }
-  return o.ldbl.pow10(k);
+  o.ldbl.pow10(k)
 }
 
 function base_of(o: Opts, base: i32): ld.LD {
   if base == 1024 {
     return o.kibi;
   }
-  return o.thousand;
+  o.thousand
 }
 
 function parse_scale(v: string, which: string): i32 {
@@ -217,7 +217,7 @@ function parse_scale(v: string, which: string): i32 {
   if which == "--to" {
     names = ["none", "si", "iec", "iec-i"];
   }
-  return scale_of(names[gnu.argmatch(v, names, which)]);
+  scale_of(names[gnu.argmatch(v, names, which)])
 }
 
 function scale_of(name: string): i32 {
@@ -233,17 +233,17 @@ function scale_of(name: string): i32 {
   if name == "iec-i" {
     return scale_iec_i();
   }
-  return scale_none();
+  scale_none()
 }
 
 function parse_round(v: string): i32 {
   let names: string[] = ["up", "down", "from-zero", "towards-zero", "nearest"];
-  return gnu.argmatch(v, names, "--round");
+  gnu.argmatch(v, names, "--round")
 }
 
 function parse_invalid(v: string): i32 {
   let names: string[] = ["abort", "fail", "warn", "ignore"];
-  return gnu.argmatch(v, names, "--invalid");
+  gnu.argmatch(v, names, "--invalid")
 }
 
 function parse_unit(f: ld.Format, v: string): ld.LD {
@@ -261,11 +261,11 @@ function parse_unit(f: ld.Format, v: string): ld.LD {
     gnu.error("invalid unit size: " + diagnostic.quote(v));
     exit(1);
   }
-  return f.from_u64(parsed.0);
+  f.from_u64(parsed.0)
 }
 
 function is_one(f: ld.Format, v: ld.LD): bool {
-  return v.eq(f.from_i64(1 as i64));
+  v.eq(f.from_i64(1 as i64))
 }
 
 function unit_power(b: i32): i32 {
@@ -280,15 +280,15 @@ function unit_power(b: i32): i32 {
     }
     k += 1;
   }
-  return -1;
+  -1
 }
 
 function is_digit(b: i32): bool {
-  return b >= 48 && b <= 57;
+  b >= 48 && b <= 57
 }
 
 function is_blank(b: i32): bool {
-  return b == 32 || b == 9;
+  b == 32 || b == 9
 }
 
 function parse_padding(v: string): i64 {
@@ -297,7 +297,7 @@ function parse_padding(v: string): i64 {
     gnu.error("invalid padding value " + diagnostic.quote(v));
     exit(1);
   }
-  return parsed.value;
+  parsed.value
 }
 
 function parse_header(v: string): u64 {
@@ -306,7 +306,7 @@ function parse_header(v: string): u64 {
     gnu.error("invalid header value " + diagnostic.quote(v));
     exit(1);
   }
-  return n.0;
+  n.0
 }
 
 function parse_fields(v: string, o: Opts): Opts {
@@ -314,7 +314,7 @@ function parse_fields(v: string, o: Opts): Opts {
     gnu.error("multiple field specifications");
     exit(1);
   }
-  return Opts { ...o, fields: setfields.parse(v, true, true) };
+  Opts { ...o, fields: setfields.parse(v, true, true) }
 }
 
 function field_selected(o: Opts, field: i32): bool {
@@ -329,7 +329,7 @@ function field_selected(o: Opts, field: i32): bool {
     }
     k += 1;
   }
-  return false;
+  false
 }
 
 function parse_format(s: string, warn_padding: bool): Fmt {
@@ -337,7 +337,7 @@ function parse_format(s: string, warn_padding: bool): Fmt {
   let f: (Fmt, i32) = parse_directive(s, at + 1, warn_padding);
   let i = f.1;
   check_no_second_directive(s, i);
-  return Fmt { ...f.0, prefix: slice_unchecked(s, 0, prefix_len(s, at)) + "", suffix: slice_unchecked(s, i, s.len()) + "", given: true };
+  Fmt { ...f.0, prefix: slice_unchecked(s, 0, prefix_len(s, at)) + "", suffix: slice_unchecked(s, i, s.len()) + "", given: true }
 }
 
 function directive_start(s: string): i32 {
@@ -354,7 +354,7 @@ function directive_start(s: string): i32 {
   }
   gnu.error("format " + diagnostic.quote(s) + " has no % directive");
   exit(1);
-  return 0;
+  0
 }
 
 function check_no_second_directive(s: string, from: i32): () {
@@ -382,7 +382,7 @@ function prefix_len(s: string, at: i32): i32 {
     i += 1;
     steps += 1;
   }
-  return steps;
+  steps
 }
 
 function parse_directive(s: string, from: i32, warn_padding: bool): (Fmt, i32) {
@@ -420,7 +420,7 @@ function parse_directive(s: string, from: i32, warn_padding: bool): (Fmt, i32) {
     gnu.error("invalid format " + diagnostic.quote(s) + ", directive must be %[0]['][-][N][.][N]f");
     exit(1);
   }
-  return (Fmt { prefix: "", suffix: "", width: width, prec: prec, zero: zero, left: width < 0, group: group, given: true }, i + 1);
+  (Fmt { prefix: "", suffix: "", width: width, prec: prec, zero: zero, left: width < 0, group: group, given: true }, i + 1)
 }
 
 struct SignedField { value: i64, end: i32, overflow: bool }
@@ -458,17 +458,17 @@ function read_precision(s: string, from: i32): (i64, i32) {
     gnu.error("invalid precision in format " + diagnostic.quote(s));
     exit(1);
   }
-  return (n.value, n.end);
+  (n.value, n.end)
 }
 
 struct Num { val: ld.LD, prec: i32, loss: bool, err: string, ok: bool }
 
 function bad(f: ld.Format, msg: string): Num {
-  return Num { val: f.zero(false), prec: 0, loss: false, err: msg, ok: false };
+  Num { val: f.zero(false), prec: 0, loss: false, err: msg, ok: false }
 }
 
 function quoted_from(s: u8[], from: i32, n: i32): string {
-  return diagnostic.quote_bytes(s[from:n]);
+  diagnostic.quote_bytes(s[from:n])
 }
 
 function parse_number(s: u8[], from: i32, n: i32, o: Opts): Num {
@@ -511,7 +511,7 @@ function parse_number(s: u8[], from: i32, n: i32, o: Opts): Num {
   if neg && !val.is_zero() {
     val = val.negate();
   }
-  return apply_suffix(s, from, i, n, val, prec, loss, o);
+  apply_suffix(s, from, i, n, val, prec, loss, o)
 }
 
 function blank_length(s: [u8], at: i32, end: i32, blanks: locale.Class, unit: bool): i32 {
@@ -526,7 +526,7 @@ function blank_length(s: [u8], at: i32, end: i32, blanks: locale.Class, unit: bo
       }
     }
   }
-  return 0;
+  0
 }
 
 function skip_blanks_from(s: u8[], from: i32, n: i32, blanks: locale.Class): i32 {
@@ -538,7 +538,7 @@ function skip_blanks_from(s: u8[], from: i32, n: i32, blanks: locale.Class): i32
     }
     i += k;
   }
-  return i;
+  i
 }
 
 function starts_at(s: u8[], from: i32, n: i32, what: string): bool {
@@ -552,7 +552,7 @@ function starts_at(s: u8[], from: i32, n: i32, what: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function first_nonzero(s: u8[], from: i32, to: i32): i32 {
@@ -560,7 +560,7 @@ function first_nonzero(s: u8[], from: i32, to: i32): i32 {
   while i < to && s[i] as i32 == 48 {
     i += 1;
   }
-  return i;
+  i
 }
 
 function digit_end(s: u8[], from: i32, n: i32): i32 {
@@ -572,7 +572,7 @@ function digit_end(s: u8[], from: i32, n: i32): i32 {
     }
     i += 1;
   }
-  return i;
+  i
 }
 
 struct Digits { end: i32, count: i32, value: ld.LD }
@@ -606,7 +606,7 @@ function read_digits(o: Opts, s: u8[], from: i32, limit: i32): Digits {
   }
   let count = stop - first_nonzero(digits, first, stop);
   let value = if count > max_acceptable_digits() { o.ldbl.zero(false) } else { fold_digits(o, digits, first, stop) };
-  return Digits { end: end, count: count, value: value };
+  Digits { end: end, count: count, value: value }
 }
 
 function fold_digits(o: Opts, s: u8[], from: i32, to: i32): ld.LD {
@@ -630,14 +630,14 @@ function fold_digits(o: Opts, s: u8[], from: i32, to: i32): ld.LD {
     acc = acc * (10 as u64) + d as u64;
     i += 1;
   }
-  return f.from_u64(acc);
+  f.from_u64(acc)
 }
 
 function safe_digits(f: ld.Format): i32 {
   if f.mant >= 64 {
     return 19;
   }
-  return f.dig();
+  f.dig()
 }
 
 function fold_wide(f: ld.Format, s: u8[], from: i32, to: i32, v0: ld.LD): ld.LD {
@@ -648,7 +648,7 @@ function fold_wide(f: ld.Format, s: u8[], from: i32, to: i32, v0: ld.LD): ld.LD 
     v = f.add(f.mul(v, ten), f.from_i64((s[i] as i32 - 48) as i64));
     i += 1;
   }
-  return v;
+  v
 }
 
 function apply_suffix(s: u8[], from: i32, at: i32, n: i32, val0: ld.LD, prec: i32, loss: bool, o: Opts): Num {
@@ -702,7 +702,7 @@ function apply_suffix(s: u8[], from: i32, at: i32, n: i32, val0: ld.LD, prec: i3
   if after < n {
     return bad(o.ldbl, "invalid suffix in input " + quoted_from(s, from, n) + ": " + quoted_from(s, after, n));
   }
-  return Num { val: val, prec: 0, loss: loss, err: "", ok: true };
+  Num { val: val, prec: 0, loss: loss, err: "", ok: true }
 }
 
 struct Human { text: string, zeros: i64, unit: string, err: string, fatal: bool, pad: i64, leading_zeros: i64 }
@@ -756,14 +756,14 @@ function to_human(val0: ld.LD, prec: i32, o: Opts): Human {
   if power > 0 && o.unit_sep_given {
     unit = o.unit_sep + unit;
   }
-  return Human { text: parts.0, zeros: parts.1, unit: unit, err: "", fatal: false, pad: 0 as i64, leading_zeros: 0i64 };
+  Human { text: parts.0, zeros: parts.1, unit: unit, err: "", fatal: false, pad: 0 as i64, leading_zeros: 0i64 }
 }
 
 function fixed_parts(f: ld.Format, v: ld.LD, prec: i32): (string, i64) {
   if prec <= ld.max_exact_fraction() {
     return (f.to_fixed(v, prec), 0 as i64);
   }
-  return (f.to_fixed(v, ld.max_exact_fraction()), prec as i64 - ld.max_exact_fraction() as i64);
+  (f.to_fixed(v, ld.max_exact_fraction()), prec as i64 - ld.max_exact_fraction() as i64)
 }
 
 function unit_suffix(power: i32, to: i32): string {
@@ -773,7 +773,7 @@ function unit_suffix(power: i32, to: i32): string {
   if to == scale_si() && power == 1 {
     return "k";
   }
-  return suffix_power_char(power);
+  suffix_power_char(power)
 }
 
 function suffix_power_char(power: i32): string {
@@ -810,7 +810,7 @@ function suffix_power_char(power: i32): string {
   if power == 10 {
     return "Q";
   }
-  return "(error)";
+  "(error)"
 }
 
 function iec_i_letter(power: i32): string {
@@ -841,7 +841,7 @@ function iec_i_letter(power: i32): string {
   if power == 9 {
     return "Ri";
   }
-  return "Qi";
+  "Qi"
 }
 
 function scale_none_value(val: ld.LD, prec: i32, o: Opts): ld.LD {
@@ -849,7 +849,7 @@ function scale_none_value(val: ld.LD, prec: i32, o: Opts): ld.LD {
     return o.ldbl.round_to_int(val, o.round);
   }
   let p10 = pow10_of(o, prec);
-  return o.ldbl.div(o.ldbl.round_to_int(o.ldbl.mul(val, p10), o.round), p10);
+  o.ldbl.div(o.ldbl.round_to_int(o.ldbl.mul(val, p10), o.round), p10)
 }
 
 function too_wide(o: Opts, val: ld.LD, prec: i64): bool {
@@ -857,7 +857,7 @@ function too_wide(o: Opts, val: ld.LD, prec: i64): bool {
   if prec > max_unscaled_digits(f) as i64 {
     return true;
   }
-  return val.cmp_abs(pow10_of(o, max_unscaled_digits(f) + 1 - prec as i32)) >= 0;
+  val.cmp_abs(pow10_of(o, max_unscaled_digits(f) + 1 - prec as i32)) >= 0
 }
 
 function exceeds_scaled_limit(o: Opts, val0: ld.LD): bool {
@@ -870,14 +870,14 @@ function exceeds_scaled_limit(o: Opts, val0: ld.LD): bool {
     val = o.ldbl.div(val, o.ten);
     power += 1;
   }
-  return power == 33;
+  power == 33
 }
 
 function effective_prec(o: Opts, prec: i32): i64 {
   if o.fmt.prec >= 0 as i64 {
     return o.fmt.prec;
   }
-  return prec as i64;
+  prec as i64
 }
 
 struct Out { w: io_buffered.BufWriter, status: i32, failed: bool, stopped: bool }
@@ -902,7 +902,7 @@ function pad_for(w: i64, o: Opts, auto: i32): i64 {
   if w < width {
     return width - w;
   }
-  return 0 as i64;
+  0 as i64
 }
 
 function zero_pad_width(o: Opts): i32 {
@@ -912,7 +912,7 @@ function zero_pad_width(o: Opts): i32 {
     }
     return o.fmt.width as i32;
   }
-  return 0;
+  0
 }
 
 function convert(line: u8[], from: i32, to: i32, o: Opts, field: i32, w: io_buffered.BufWriter): (Human, i32) {
@@ -932,7 +932,7 @@ function convert(line: u8[], from: i32, to: i32, o: Opts, field: i32, w: io_buff
   if o.padding == 0i64 && o.delim.len() == 0 && (number_start > from || field > 1) {
     input_width = field_columns(line, from, body_end, o.widths);
   }
-  return (format_number(n, o, input_width), body_end);
+  (format_number(n, o, input_width), body_end)
 }
 
 function format_number(n: Num, o: Opts, input_width: i32): Human {
@@ -956,7 +956,7 @@ function format_number(n: Num, o: Opts, input_width: i32): Human {
   if o.zero_width > 0 && shown.len() as i64 + h.zeros + leading + tail.len() as i64 > 2147483647 as i64 {
     return Human { text: "", zeros: 0 as i64, unit: "", err: "failed to prepare value " + diagnostic_value(o.ldbl.to_fixed(val, 6), o.numeric.point) + " for printing", fatal: true, pad: 0 as i64, leading_zeros: 0i64 };
   }
-  return Human { text: shown, zeros: h.zeros, unit: tail, err: "", fatal: false, pad: number_pad(h, o, input_width, groups, leading), leading_zeros: leading };
+  Human { text: shown, zeros: h.zeros, unit: tail, err: "", fatal: false, pad: number_pad(h, o, input_width, groups, leading), leading_zeros: leading }
 }
 
 function leading_zeros(h: Human, o: Opts, body_length: i64): i64 {
@@ -966,7 +966,7 @@ function leading_zeros(h: Human, o: Opts, body_length: i64): i64 {
       return o.zero_width as i64 - body_width;
     }
   }
-  return 0i64;
+  0i64
 }
 
 function number_pad(h: Human, o: Opts, auto: i32, groups: i32, leading: i64): i64 {
@@ -983,19 +983,19 @@ function number_pad(h: Human, o: Opts, auto: i32, groups: i32, leading: i64): i6
   if h.unit.len() > 0 {
     width += (o.separator_columns - o.unit_sep.len()) as i64;
   }
-  return pad_for(width + leading, o, auto);
+  pad_for(width + leading, o, auto)
 }
 
 function scaled(n: Num, o: Opts): ld.LD {
   if !o.units {
     return n.val;
   }
-  return o.ldbl.div(o.ldbl.mul(n.val, o.from_unit), o.to_unit);
+  o.ldbl.div(o.ldbl.mul(n.val, o.from_unit), o.to_unit)
 }
 
 // GNU embeds these computed values in literal apostrophes in the message.
 function diagnostic_value(text: string, point: string): string {
-  return "'" + text.replace(".", point) + "'";
+  "'" + text.replace(".", point) + "'"
 }
 
 function wide_message(val: ld.LD, prec: i32, o: Opts): string {
@@ -1007,7 +1007,7 @@ function wide_message(val: ld.LD, prec: i32, o: Opts): string {
   if p > 0 as i64 {
     return "value/precision too large to be printed: " + diagnostic_value(o.ldbl.to_g(val) + "/" + p.to_string(), o.numeric.point) + tail;
   }
-  return "value too large to be printed: " + diagnostic_value(o.ldbl.to_g(val), o.numeric.point) + tail;
+  "value too large to be printed: " + diagnostic_value(o.ldbl.to_g(val), o.numeric.point) + tail
 }
 
 function ends_with_at(s: u8[], to: i32, suffix: string): bool {
@@ -1022,7 +1022,7 @@ function ends_with_at(s: u8[], to: i32, suffix: string): bool {
     }
     i += 1;
   }
-  return true;
+  true
 }
 
 function fail_field(msg: string, o: Opts, status: i32, w: io_buffered.BufWriter): i32 {
@@ -1032,7 +1032,7 @@ function fail_field(msg: string, o: Opts, status: i32, w: io_buffered.BufWriter)
   if o.invalid == inv_abort() || o.invalid == inv_fail() {
     return conv_status();
   }
-  return status;
+  status
 }
 
 function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Out): Out {
@@ -1096,7 +1096,7 @@ function process_line(line: u8[], from: i32, n: i32, term: i32, o: Opts, out: Ou
   if term >= 0 {
     buf_push_byte(h, term);
   }
-  return Out { w: gnu.settle(w), status: status, failed: failed, stopped: false };
+  Out { w: gnu.settle(w), status: status, failed: failed, stopped: false }
 }
 
 function push_number(w: io_buffered.BufWriter, h: usize, hm: Human, o: Opts): io_buffered.BufWriter {
@@ -1116,7 +1116,7 @@ function push_number(w: io_buffered.BufWriter, h: usize, hm: Human, o: Opts): io
   buf_push(h, hm.unit);
   ww = push_fill(ww, h, " ", 0 as i64 - hm.pad);
   buf_push(h, o.fmt.suffix);
-  return ww;
+  ww
 }
 
 function push_fill(w: io_buffered.BufWriter, h: usize, ch: string, n: i64): io_buffered.BufWriter {
@@ -1136,11 +1136,11 @@ function push_fill(w: io_buffered.BufWriter, h: usize, ch: string, n: i64): io_b
   if left > 0 as i64 {
     buf_push(h, ch.repeat(left as i32));
   }
-  return ww;
+  ww
 }
 
 function fill_block(): i32 {
-  return 4096;
+  4096
 }
 
 function field_columns(s: [u8], from: i32, end: i32, widths: locale.Widths): i32 {
@@ -1166,11 +1166,11 @@ function field_columns(s: [u8], from: i32, end: i32, widths: locale.Widths): i32
       i += count;
     }
   }
-  return columns;
+  columns
 }
 
 function declared_options(): gnu.Opt[] {
-  return [gnu.valued("", "from", opt_from()), gnu.valued("", "from-unit", opt_from_unit()), gnu.valued("", "to", opt_to()), gnu.valued("", "to-unit", opt_to_unit()), gnu.valued("", "round", opt_round()), gnu.valued("", "padding", opt_padding()), gnu.valued("", "suffix", opt_suffix()), gnu.valued("", "unit-separator", opt_unit_sep()), gnu.flag("", "grouping", opt_grouping()), gnu.valued("d", "delimiter", opt_delimiter()), gnu.valued("", "field", opt_field()), gnu.flag("", "debug", opt_debug()), gnu.valued("", "format", opt_format()), gnu.valued("", "invalid", opt_invalid()), gnu.optional("", "header", opt_header()), gnu.flag("z", "zero-terminated", opt_zero())];
+  [gnu.valued("", "from", opt_from()), gnu.valued("", "from-unit", opt_from_unit()), gnu.valued("", "to", opt_to()), gnu.valued("", "to-unit", opt_to_unit()), gnu.valued("", "round", opt_round()), gnu.valued("", "padding", opt_padding()), gnu.valued("", "suffix", opt_suffix()), gnu.valued("", "unit-separator", opt_unit_sep()), gnu.flag("", "grouping", opt_grouping()), gnu.valued("d", "delimiter", opt_delimiter()), gnu.valued("", "field", opt_field()), gnu.flag("", "debug", opt_debug()), gnu.valued("", "format", opt_format()), gnu.valued("", "invalid", opt_invalid()), gnu.optional("", "header", opt_header()), gnu.flag("z", "zero-terminated", opt_zero())]
 }
 
 function options(argv: string[]): (Opts, string[]) {
@@ -1194,7 +1194,7 @@ function options(argv: string[]): (Opts, string[]) {
     }
   }
   let operands = g.operands();
-  return (check_options(o, format, operands), operands);
+  (check_options(o, format, operands), operands)
 }
 
 function apply_option(o: Opts, m: gnu.OptMatch): Opts {
@@ -1252,7 +1252,7 @@ function apply_option(o: Opts, m: gnu.OptMatch): Opts {
     }
     return Opts { ...o, header: 1 as u64 };
   }
-  return Opts { ...o, zero: true };
+  Opts { ...o, zero: true }
 }
 
 // GNU disables space padding when any character in the formatted number has no width.
@@ -1283,7 +1283,7 @@ function option_columns(s: string): i32 {
       i += n;
     }
   }
-  return columns;
+  columns
 }
 
 function check_options(opts: Opts, format: Option[string], operands: string[]): Opts {
@@ -1314,14 +1314,14 @@ function check_options(opts: Opts, format: Option[string], operands: string[]): 
     gnu.error("--header ignored with command-line input");
   }
   let wide = locale.wide();
-  return Opts { ...o, blanks: if wide { locale.blanks() } else { locale.no_class() }, widths: if wide { locale.widths() } else { locale.no_widths() }, grouping: grouping, zero_width: zero_pad_width(o), numeric: numeric, group_columns: option_columns(numeric.separator), radix_columns: option_columns(numeric.point), suffix_columns: option_columns(o.suffix), separator_columns: option_columns(o.unit_sep) };
+  Opts { ...o, blanks: if wide { locale.blanks() } else { locale.no_class() }, widths: if wide { locale.widths() } else { locale.no_widths() }, grouping: grouping, zero_width: zero_pad_width(o), numeric: numeric, group_columns: option_columns(numeric.separator), radix_columns: option_columns(numeric.point), suffix_columns: option_columns(o.suffix), separator_columns: option_columns(o.unit_sep) }
 }
 
 function line_end(o: Opts): i32 {
   if o.zero {
     return 0;
   }
-  return 10;
+  10
 }
 
 function run_stdin(o: Opts, out0: Out): Out {
@@ -1384,11 +1384,11 @@ function finish_stdin(carry: usize, term: i32, header: bool, o: Opts, out: Out):
   }
   let record = buf_take_bytes(carry);
   buf_free(carry);
-  return one_line(record, 0, record.len(), false, term, header, o, out);
+  one_line(record, 0, record.len(), false, term, header, o, out)
 }
 
 function read_size(): i32 {
-  return 65536;
+  65536
 }
 
 function one_line(text: u8[], from: i32, to0: i32, had_term: bool, term: i32, header: bool, o: Opts, out: Out): Out {
@@ -1406,7 +1406,7 @@ function one_line(text: u8[], from: i32, to0: i32, had_term: bool, term: i32, he
   if had_term {
     return process_line(text, from, to, term, o, out);
   }
-  return process_line(text, from, to, -1, o, out);
+  process_line(text, from, to, -1, o, out)
 }
 
 function delimiter_end(text: u8[], from: i32, end: i32, delim: string): i32 {
@@ -1417,7 +1417,7 @@ function delimiter_end(text: u8[], from: i32, end: i32, delim: string): i32 {
   while at < end && !starts_at(text, at, end, delim) {
     at = byte_end(text, at + 1, end, delim[0]);
   }
-  return at;
+  at
 }
 
 function byte_end(text: u8[], from: i32, end: i32, byte: u8): i32 {
@@ -1435,7 +1435,7 @@ function byte_end(text: u8[], from: i32, end: i32, byte: u8): i32 {
   while at < end && text[at] != byte {
     at += 1;
   }
-  return at;
+  at
 }
 
 function run_operands(operands: string[], o: Opts, out0: Out): Out {
@@ -1449,7 +1449,7 @@ function run_operands(operands: string[], o: Opts, out0: Out): Out {
     }
     k += 1;
   }
-  return out;
+  out
 }
 
 pub function main(): i32 {
@@ -1466,5 +1466,5 @@ pub function main(): i32 {
     gnu.error_out(out.w, "failed to convert some of the input numbers");
   }
   gnu.finish(out.w);
-  return out.status;
+  out.status
 }

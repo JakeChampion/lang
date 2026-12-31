@@ -3,64 +3,64 @@ import "std/test";
 
 function test_abs_negative(): test.TestOutcome {
   let x: f64 = 0.0 - 3.5;
-  return test.assert_eq_f64_near(x.abs(), 3.5, 0.0);
+  test.assert_eq_f64_near(x.abs(), 3.5, 0.0)
 }
 
 function test_floor(): test.TestOutcome {
   let x: f64 = 3.7;
-  return test.assert_eq_f64_near(x.floor(), 3.0, 0.0);
+  test.assert_eq_f64_near(x.floor(), 3.0, 0.0)
 }
 
 function test_ceil(): test.TestOutcome {
   let x: f64 = 3.2;
-  return test.assert_eq_f64_near(x.ceil(), 4.0, 0.0);
+  test.assert_eq_f64_near(x.ceil(), 4.0, 0.0)
 }
 
 function test_round(): test.TestOutcome {
   let x: f64 = 3.5;
-  return test.assert_eq_f64_near(x.round(), 4.0, 0.0);
+  test.assert_eq_f64_near(x.round(), 4.0, 0.0)
 }
 
 function test_trunc_positive(): test.TestOutcome {
   let x: f64 = 3.7;
-  return test.assert_eq_f64_near(x.trunc(), 3.0, 0.0);
+  test.assert_eq_f64_near(x.trunc(), 3.0, 0.0)
 }
 
 function test_trunc_negative(): test.TestOutcome {
   let x: f64 = 0.0 - 3.7;
-  return test.assert_eq_f64_near(x.trunc(), 0.0 - 3.0, 0.0);
+  test.assert_eq_f64_near(x.trunc(), 0.0 - 3.0, 0.0)
 }
 
 function test_sqrt(): test.TestOutcome {
   let x: f64 = 2.0;
-  return test.assert_eq_f64_near(x.sqrt(), 1.41421356, 0.00001);
+  test.assert_eq_f64_near(x.sqrt(), 1.41421356, 0.00001)
 }
 
 function test_pow(): test.TestOutcome {
   let x: f64 = 2.0;
-  return test.assert_eq_f64_near(x.pow(10.0), 1024.0, 0.0);
+  test.assert_eq_f64_near(x.pow(10.0), 1024.0, 0.0)
 }
 
 function test_log_exp_round_trip(): test.TestOutcome {
   let x: f64 = 42.0;
-  return test.assert_eq_f64_near(x.log().exp(), x, 0.000001);
+  test.assert_eq_f64_near(x.log().exp(), x, 0.000001)
 }
 
 function test_sin_pi(): test.TestOutcome {
   let pi: f64 = 3.14159265358979;
-  return test.assert_eq_f64_near(pi.sin(), 0.0, 0.000001);
+  test.assert_eq_f64_near(pi.sin(), 0.0, 0.000001)
 }
 
 function test_cos_zero(): test.TestOutcome {
   let x: f64 = 0.0;
-  return test.assert_eq_f64_near(x.cos(), 1.0, 0.0);
+  test.assert_eq_f64_near(x.cos(), 1.0, 0.0)
 }
 
 function test_sin_cos_pythagoras(): test.TestOutcome {
   let theta: f64 = 1.23;
   let s = theta.sin();
   let c = theta.cos();
-  return test.assert_eq_f64_near(s * s + c * c, 1.0, 0.000001);
+  test.assert_eq_f64_near(s * s + c * c, 1.0, 0.000001)
 }
 
 function test_is_nan(): test.TestOutcome {
@@ -72,7 +72,7 @@ function test_is_nan(): test.TestOutcome {
   if (3.14 as f64).is_nan() {
     return test.fail("is_nan flagged a finite value");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_is_finite(): test.TestOutcome {
@@ -84,7 +84,7 @@ function test_is_finite(): test.TestOutcome {
   if inf.is_finite() {
     return test.fail("is_finite accepted Inf");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_is_inf(): test.TestOutcome {
@@ -99,7 +99,7 @@ function test_is_inf(): test.TestOutcome {
   if (0.0 as f64).is_inf() {
     return test.fail("is_inf flagged 0.0");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_min_max(): test.TestOutcome {
@@ -111,7 +111,7 @@ function test_min_max(): test.TestOutcome {
   if a.max(b) != 7.0 {
     return test.fail("max wrong");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_clamp(): test.TestOutcome {
@@ -127,12 +127,12 @@ function test_clamp(): test.TestOutcome {
   if x_above.clamp(0.0, 10.0) != 10.0 {
     return test.fail("clamp above");
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_f32_sqrt(): test.TestOutcome {
   let x: f32 = 2.0;
-  return test.assert_eq_f32_near(x.sqrt(), 1.41421356 as f32, 0.00001 as f32);
+  test.assert_eq_f32_near(x.sqrt(), 1.41421356 as f32, 0.00001 as f32)
 }
 
 function main(): i32 {
@@ -155,5 +155,5 @@ function main(): i32 {
   r = r.it("min / max", test_min_max);
   r = r.it("clamp", test_clamp);
   r = r.it("f32 sqrt round-trip", test_f32_sqrt);
-  return r.finish();
+  r.finish()
 }

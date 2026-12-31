@@ -3,7 +3,7 @@ import "std/hex";
 pub struct Case { encoded: u8[], expected: u8[], width: i32, depth: i32 }
 
 pub function count(): i32 {
-  return 42;
+  42
 }
 
 pub function get(index: i32): Case {
@@ -58,5 +58,5 @@ pub function get(index: i32): Case {
   let Ok(expected) = hex.decode(pixels) else {
     return Case { encoded: [], expected: [], width: 0, depth: 0 };
   };
-  return Case { encoded: encoded, expected: expected, width: width, depth: depth };
+  Case { encoded: encoded, expected: expected, width: width, depth: depth }
 }

@@ -9,7 +9,7 @@ import "caf_vectors";
 import "alac_smoke_vectors";
 
 function fixture(): Result[u8[], string] {
-  return ref.unpack(caf_smoke_vectors.vector().encoded);
+  ref.unpack(caf_smoke_vectors.vector().encoded)
 }
 
 function field(input: [u8], at: i32, bytes: i32, value: u64): u8[] {
@@ -20,7 +20,7 @@ function field(input: [u8], at: i32, bytes: i32, value: u64): u8[] {
   for i in 0..bytes {
     output = output.with(at + i, (value >> ((bytes - i - 1) * 8) as u64) as u8);
   }
-  return output;
+  output
 }
 
 function prefixes(): test.TestOutcome {
@@ -32,7 +32,7 @@ function prefixes(): test.TestOutcome {
       return test.fail("incomplete CAF byte prefix");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function chunk_fields(): test.TestOutcome {
@@ -69,7 +69,7 @@ function chunk_fields(): test.TestOutcome {
   if let Err(pcm.Header) = caf.inspect(duplicate, caf.default_limits()) {} else {
     return test.fail("duplicate description");
   }
-  return test.pass();
+  test.pass()
 }
 
 function configuration(): test.TestOutcome {
@@ -94,7 +94,7 @@ function configuration(): test.TestOutcome {
       return test.fail("invalid or conflicting description and configuration");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function packet_table(): test.TestOutcome {
@@ -122,7 +122,7 @@ function packet_table(): test.TestOutcome {
   if let Err(pcm.Limit) = caf.inspect(overflow, caf.default_limits()) {} else {
     return test.fail("presentation clock overflow");
   }
-  return test.pass();
+  test.pass()
 }
 
 function budgets(): test.TestOutcome {
@@ -172,7 +172,7 @@ function budgets(): test.TestOutcome {
       return test.fail("partial final packet within per-frame limit");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function positions(): test.TestOutcome {
@@ -220,7 +220,7 @@ function positions(): test.TestOutcome {
   if let Err(pcm.Header) = another.step(input[:input.len() - 1]) {} else {
     return test.fail("changed view extent");
   }
-  return test.pass();
+  test.pass()
 }
 
 function payloads(): test.TestOutcome {
@@ -237,7 +237,7 @@ function payloads(): test.TestOutcome {
   if let Err(pcm.Header) = state.next(changed) {} else {
     return test.fail("read must validate packet padding");
   }
-  return test.pass();
+  test.pass()
 }
 
 function mutations(): test.TestOutcome {
@@ -267,7 +267,7 @@ function mutations(): test.TestOutcome {
       }
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function storage_matches(values: [i32], expected: [u8], capacity: i32): bool {
@@ -284,7 +284,7 @@ function storage_matches(values: [i32], expected: [u8], capacity: i32): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function buffer_events(): test.TestOutcome {
@@ -364,7 +364,7 @@ function buffer_events(): test.TestOutcome {
       return test.fail("pending prefix or suffix");
     }
   }
-  return test.pass();
+  test.pass()
 }
 
 function buffer_errors(): test.TestOutcome {
@@ -396,7 +396,7 @@ function buffer_errors(): test.TestOutcome {
   if let Err(pcm.Header) = decoder.step_into(changed, pcm.zeros(40)) {} else {
     return test.fail("buffered payload validation");
   }
-  return test.pass();
+  test.pass()
 }
 
 function buffer_aliases(): test.TestOutcome {
@@ -428,7 +428,7 @@ function buffer_aliases(): test.TestOutcome {
   if audio.samples.len() != 40 || audio.samples[39] != 7654321 {
     return test.fail("shared-buffer suffix");
   }
-  return test.pass();
+  test.pass()
 }
 
 function main(): i32 {
@@ -444,5 +444,5 @@ function main(): i32 {
   runner = runner.it("sample, pending, and completion events return caller storage", buffer_events);
   runner = runner.it("buffer and payload errors consume bounded state", buffer_errors);
   runner = runner.it("shared caller buffers retain value semantics", buffer_aliases);
-  return runner.finish();
+  runner.finish()
 }

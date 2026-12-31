@@ -32,9 +32,9 @@ pub function inspect_with(length: i64, read: (i64, i32) => Result[u8[], frame.Vi
   if end.len() != 0 {
     return Err(frame.Platform);
   }
-  return Ok(Check { bytes: offset, digest: hex.encode(hash.finish()) });
+  Ok(Check { bytes: offset, digest: hex.encode(hash.finish()) })
 }
 
 pub function inspect(src: source.Source): Result[Check, frame.VideoError] {
-  return inspect_with(src.length, (offset: i64, count: i32): Result[u8[], frame.VideoError] => src.read_at(offset, count));
+  inspect_with(src.length, (offset: i64, count: i32): Result[u8[], frame.VideoError] => src.read_at(offset, count))
 }

@@ -1,11 +1,11 @@
 import "std/test";
 
 function intentional_fail(): test.TestOutcome {
-  return test.fail("expected fail used to trigger fail-fast");
+  test.fail("expected fail used to trigger fail-fast")
 }
 
 function trivial_pass(): test.TestOutcome {
-  return test.pass();
+  test.pass()
 }
 
 function test_fail_fast_short_circuits_post_fail(): test.TestOutcome {
@@ -25,7 +25,7 @@ function test_fail_fast_short_circuits_post_fail(): test.TestOutcome {
   if sub.skipped != 1 {
     return test.fail("expected 1 skip, got " + sub.skipped.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_fail_fast_off_runs_every_case(): test.TestOutcome {
@@ -39,7 +39,7 @@ function test_fail_fast_off_runs_every_case(): test.TestOutcome {
       + sub.failed.to_string() + " skipped="
       + sub.skipped.to_string());
   }
-  return test.pass();
+  test.pass()
 }
 
 function test_parse_fail_fast_present(): test.TestOutcome {
@@ -47,7 +47,7 @@ function test_parse_fail_fast_present(): test.TestOutcome {
   if test.parse_fail_fast_from_args(argv) {
     return test.pass();
   }
-  return test.fail("--fail-fast not detected in argv");
+  test.fail("--fail-fast not detected in argv")
 }
 
 function test_parse_fail_fast_absent(): test.TestOutcome {
@@ -55,7 +55,7 @@ function test_parse_fail_fast_absent(): test.TestOutcome {
   if !test.parse_fail_fast_from_args(argv) {
     return test.pass();
   }
-  return test.fail("false-positive: detected --fail-fast in clean argv");
+  test.fail("false-positive: detected --fail-fast in clean argv")
 }
 
 function test_with_fail_fast_preserves_filter(): test.TestOutcome {
@@ -64,7 +64,7 @@ function test_with_fail_fast_preserves_filter(): test.TestOutcome {
   if r1.filter == "x" && r1.fail_fast {
     return test.pass();
   }
-  return test.fail("with_fail_fast clobbered an unrelated field");
+  test.fail("with_fail_fast clobbered an unrelated field")
 }
 
 function main(): i32 {
@@ -89,5 +89,5 @@ function main(): i32 {
     "with_fail_fast preserves filter",
     test_with_fail_fast_preserves_filter,
   );
-  return r.finish();
+  r.finish()
 }

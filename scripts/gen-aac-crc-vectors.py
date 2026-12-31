@@ -251,7 +251,7 @@ def main():
                         f'pcm: PCM_DATA{channel_config} }}')
             print(f'data-{channel_config}', 'input', len(stream), 'PCM samples', len(pcm) // 4)
     text += '\n'.join(consts) + '\n'
-    text += 'pub function vectors(): aac_vectors.Vector[] {\n  return [\n' + ',\n'.join(rows) + ',\n  ];\n}\n'
+    text += 'pub function vectors(): aac_vectors.Vector[] {\n  [\n' + ',\n'.join(rows) + ',\n  ]\n}\n'
     target = ROOT / 'tests/stdlib/aac_crc_vectors.fern'
     if args.check:
         if not target.exists() or target.read_text() != text:

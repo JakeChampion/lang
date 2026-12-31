@@ -22,19 +22,19 @@ import "std/string";
 import "std/clock";
 
 function modulus(): i64 {
-  return 1000003 as i64;
+  1000003 as i64
 }
 
 function keep(x: i64): bool {
-  return x % (3 as i64) == 0 as i64;
+  x % (3 as i64) == 0 as i64
 }
 
 function elem_g(x: i64): i64 {
-  return (x * (5 as i64) + 7 as i64) % modulus();
+  (x * (5 as i64) + 7 as i64) % modulus()
 }
 
 function combine(a: i64, b: i64): i64 {
-  return (a + b) % modulus();
+  (a + b) % modulus()
 }
 
 function build_input(n: i32): i64[] {
@@ -42,7 +42,7 @@ function build_input(n: i32): i64[] {
   for i in 0..n {
     xs = xs.append(i as i64 * 2654435761 % modulus());
   }
-  return xs;
+  xs
 }
 
 function run_pipeline(xs: i64[]): i64 {
@@ -61,21 +61,21 @@ function pick_p(sel: i32): (i64) => bool {
   if sel == 1 {
     return (x: i64): bool => keep(x + 0 as i64);
   }
-  return (x: i64): bool => keep(x);
+  (x: i64): bool => keep(x)
 }
 
 function pick_g(sel: i32): (i64) => i64 {
   if sel == 1 {
     return (x: i64): i64 => elem_g(x + 0 as i64);
   }
-  return (x: i64): i64 => elem_g(x);
+  (x: i64): i64 => elem_g(x)
 }
 
 function pick_h(sel: i32): (i64, i64) => i64 {
   if sel == 1 {
     return (a: i64, b: i64): i64 => combine(a + 0 as i64, b);
   }
-  return (a: i64, b: i64): i64 => combine(a, b);
+  (a: i64, b: i64): i64 => combine(a, b)
 }
 
 function run_closure_loop(sel: i32, xs: i64[]): i64 {
@@ -98,7 +98,7 @@ function run_closure_loop(sel: i32, xs: i64[]): i64 {
     }
     i += 1;
   }
-  return acc;
+  acc
 }
 
 function run_loop(xs: i64[]): i64 {
@@ -119,7 +119,7 @@ function run_loop(xs: i64[]): i64 {
     }
     i += 1;
   }
-  return acc;
+  acc
 }
 
 function kept_count(xs: i64[]): i32 {
@@ -129,7 +129,7 @@ function kept_count(xs: i64[]): i32 {
       c += 1;
     }
   }
-  return c;
+  c
 }
 
 function run_call_loop(xs: i64[]): i64 {
@@ -149,11 +149,11 @@ function run_call_loop(xs: i64[]): i64 {
     }
     i += 1;
   }
-  return acc;
+  acc
 }
 
 function dispatch(variant: i32, sel: i32, xs: i64[]): i64 {
-  return match variant { 0 => run_pipeline(xs), 1 => run_closure_loop(sel, xs), 2 => run_loop(xs), _ => run_call_loop(xs) };
+  match variant { 0 => run_pipeline(xs), 1 => run_closure_loop(sel, xs), 2 => run_loop(xs), _ => run_call_loop(xs) }
 }
 
 function main(): i32 {
@@ -195,5 +195,5 @@ function main(): i32 {
   let rep = bench.Report { name: name, iterations: rounds, wall_ns: elapsed_ns, samples_ns: cmp.sort(samples), allocs: allocs, fresh_bytes: fresh };
   let elements = rounds as i64 * (n as i64);
   print("{\"program\":\"filter_map_reduce\"" + ",\"variant\":\"" + name + "\"" + ",\"n\":" + n.to_string() + ",\"kept\":" + kept.to_string() + ",\"rounds\":" + rounds.to_string() + ",\"checksum\":" + checksum.to_string() + ",\"cold_allocs\":" + cold_allocs.to_string() + ",\"cold_fresh_bytes\":" + cold_fresh.to_string() + ",\"steady_allocs\":" + allocs.to_string() + ",\"steady_fresh_bytes\":" + fresh.to_string() + ",\"allocs_per_round_milli\":" + (allocs * (1000 as i64) / (rounds as i64)).to_string() + ",\"fresh_bytes_per_round\":" + (fresh / (rounds as i64)).to_string() + ",\"fresh_bytes_per_element_milli\":" + (fresh * (1000 as i64) / elements).to_string() + ",\"ns_per_round\":" + (elapsed_ns / (rounds as i64)).to_string() + ",\"ns_per_element_milli\":" + (elapsed_ns * (1000 as i64) / elements).to_string() + ",\"round_p50_ns\":" + rep.p50_ns().to_string() + ",\"round_p99_ns\":" + rep.p99_ns().to_string() + "}");
-  return 0;
+  0
 }

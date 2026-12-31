@@ -15,5 +15,5 @@ function main(): i32 {
   if first == 502 && r.handle(http.request("GET", "/users/7"), plat).status == 200 {
     return 0;
   }
-  return 1;
+  1
 }

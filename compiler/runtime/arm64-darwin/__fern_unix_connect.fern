@@ -25,5 +25,5 @@ function __fern_unix_connect(path: string): i32 {
     __syscall3(6, fd as i64, 0, 0);
     return r;
   }
-  return fd;
+  fd
 }

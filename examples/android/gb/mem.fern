@@ -229,7 +229,7 @@ pub function poke(g: Gb, at: i32, v: i32): () {
 // the lightest to 3, or COLOR_PIXEL with a colour of 5 bits of red, then
 // green, then blue from the low bit.
 pub function pixel(g: Gb, picture: i32, at: i32): i32 {
-  return peek(g, picture + at * 2) | peek(g, picture + at * 2 + 1) << 8;
+  peek(g, picture + at * 2) | peek(g, picture + at * 2 + 1) << 8
 }
 
 pub function set_pixel(g: Gb, picture: i32, at: i32, v: i32): () {
@@ -239,7 +239,7 @@ pub function set_pixel(g: Gb, picture: i32, at: i32, v: i32): () {
 
 // The register of the page FF00 at `at`, from 0 to 255.
 pub function io(g: Gb, at: i32): i32 {
-  return peek(g, IO + at);
+  peek(g, IO + at)
 }
 
 pub function set_io(g: Gb, at: i32, v: i32): () {

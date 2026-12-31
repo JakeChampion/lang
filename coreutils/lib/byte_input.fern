@@ -5,10 +5,10 @@ pub trait Input {
 
 impl Input for string {
   function (self: string) byte_count(): i32 {
-    return self.len();
+    self.len()
   }
   function (self: string) byte_at(at: i32): u8 {
-    return self[at];
+    self[at]
   }
 }
 
@@ -16,10 +16,10 @@ pub struct Array { data: u8[] }
 
 impl Input for Array {
   function (self: Array) byte_count(): i32 {
-    return self.data.len();
+    self.data.len()
   }
   function (self: Array) byte_at(at: i32): u8 {
-    return self.data[at];
+    self.data[at]
   }
 }
 
@@ -29,18 +29,18 @@ pub struct Range { data: u8[], lo: i32, hi: i32 }
 
 impl Input for Range {
   function (self: Range) byte_count(): i32 {
-    return self.hi - self.lo;
+    self.hi - self.lo
   }
   function (self: Range) byte_at(at: i32): u8 {
-    return self.data[self.lo + at];
+    self.data[self.lo + at]
   }
 }
 
 impl Input for Bytes {
   function (self: Bytes) byte_count(): i32 {
-    return self.data.len();
+    self.data.len()
   }
   function (self: Bytes) byte_at(at: i32): u8 {
-    return self.data[at];
+    self.data[at]
   }
 }

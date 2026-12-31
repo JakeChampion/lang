@@ -20,7 +20,7 @@ pub struct Page {
 }
 
 pub function load(root: string): Result[Page[], string] {
-  return load_files(root, FILES);
+  load_files(root, FILES)
 }
 
 pub function load_files(root: string, files: string[]): Result[Page[], string] {
@@ -39,7 +39,7 @@ pub function load_files(root: string, files: string[]): Result[Page[], string] {
       }
     }
   }
-  return Ok(pages);
+  Ok(pages)
 }
 
 pub function serve(pages: Page[], path: string): HttpResponse {
@@ -60,15 +60,15 @@ pub function serve(pages: Page[], path: string): HttpResponse {
       return response(page.html);
     }
   }
-  return http.not_found();
+  http.not_found()
 }
 
 function response(html: string): HttpResponse {
-  return http.html(html).with_header("Cache-Control", "no-cache").with_header("X-Content-Type-Options", "nosniff");
+  http.html(html).with_header("Cache-Control", "no-cache").with_header("X-Content-Type-Options", "nosniff")
 }
 
 pub function render(name: string, text: string): string {
-  return render_files(name, text, FILES);
+  render_files(name, text, FILES)
 }
 
 pub function render_files(name: string, text: string, files: string[]): string {
@@ -88,18 +88,18 @@ pub function render_files(name: string, text: string, files: string[]): string {
     let number = index + 1;
     body += f"<span class=\"line\" id=\"L{number}\"><a class=\"line-number\" href=\"#L{number}\" aria-label=\"Line {number}\">{number}</a>{highlight_from(lines[index], name, files)}</span>";
   }
-  return layout(name, body + "</code></pre>");
+  layout(name, body + "</code></pre>")
 }
 
 pub function highlight(line: string): string {
-  return highlight_from(line, "fractal.fern", FILES);
+  highlight_from(line, "fractal.fern", FILES)
 }
 
 pub function highlight_from(line: string, name: string, files: string[]): string {
   if let Some(html) = import_markup(line, name, files) {
     return html;
   }
-  return weave.highlight_fern(line);
+  weave.highlight_fern(line)
 }
 
 function import_markup(line: string, name: string, files: string[]): Option[string] {
@@ -107,8 +107,8 @@ function import_markup(line: string, name: string, files: string[]): Option[stri
   let end = import_end(line, start)?;
   let module = line.drop(start + 1).take(end - start - 1);
   let href = import_href_from(module, name, files)?;
-  return Some(f"{weave.highlight_fern(line.take(start))}<a class=\"import\" href=\"{weave.html_escape(href)}\">"
-    + f"{weave.highlight_fern(line.drop(start).take(end - start + 1))}</a>{weave.highlight_fern(line.drop(end + 1))}");
+  Some(f"{weave.highlight_fern(line.take(start))}<a class=\"import\" href=\"{weave.html_escape(href)}\">"
+    + f"{weave.highlight_fern(line.drop(start).take(end - start + 1))}</a>{weave.highlight_fern(line.drop(end + 1))}")
 }
 
 function import_start(line: string): Option[i32] {
@@ -132,7 +132,7 @@ function import_start(line: string): Option[i32] {
       return None;
     }
   }
-  return Some(start);
+  Some(start)
 }
 
 function import_end(line: string, start: i32): Option[i32] {
@@ -146,11 +146,11 @@ function import_end(line: string, start: i32): Option[i32] {
   if end == line.len() {
     return None;
   }
-  return Some(end);
+  Some(end)
 }
 
 pub function import_href(module: string): Option[string] {
-  return import_href_from(module, "fractal.fern", FILES);
+  import_href_from(module, "fractal.fern", FILES)
 }
 
 pub function import_href_from(module: string, current: string, files: string[]): Option[string] {
@@ -188,7 +188,7 @@ pub function import_href_from(module: string, current: string, files: string[]):
     }
     return Some(REPOSITORY + encoded.join("/"));
   }
-  return None;
+  None
 }
 
 function navigation(current: string, files: string[]): string {
@@ -197,28 +197,28 @@ function navigation(current: string, files: string[]): string {
     let active = if name == current { " aria-current=\"page\"" } else { "" };
     html += f"<a href=\"/_src/{name}\"{active}>{name}</a>";
   }
-  return html + "</nav>";
+  html + "</nav>"
 }
 
 function layout(title: string, body: string): string {
-  return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+  "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
     + f"<title>{weave.html_escape(title)} · Fern source</title>{stored_theme()}<style>{theme()}{styles()}</style></head><body>"
-    + f"{header()}<main>{body}</main></body></html>";
+    + f"{header()}<main>{body}</main></body></html>"
 }
 
 function header(): string {
-  return "<header class=\"source-nav\"><a class=\"brand\" href=\"/\">Fern<span>source</span></a>"
-    + "<nav><a href=\"/\">All examples</a><a href=\"/_src/\">Application source</a></nav></header>";
+  "<header class=\"source-nav\"><a class=\"brand\" href=\"/\">Fern<span>source</span></a>"
+    + "<nav><a href=\"/\">All examples</a><a href=\"/_src/\">Application source</a></nav></header>"
 }
 
 // The palette and fonts of the Fern documentation site, shared with the showcase.
 // Applies the theme the visitor chose in the showcase navigation.
 function stored_theme(): string {
-  return "<script>try{var t=localStorage.getItem('fern-theme');if(t=='light'||t=='dark')document.documentElement.dataset.theme=t}catch(e){}</script>";
+  "<script>try{var t=localStorage.getItem('fern-theme');if(t=='light'||t=='dark')document.documentElement.dataset.theme=t}catch(e){}</script>"
 }
 
 function theme(): string {
-  return "@font-face{font-family:'Fraunces';font-weight:400 700;font-display:swap;src:url(/assets/fonts/fraunces-400-700-latin.woff2) format('woff2')}"
+  "@font-face{font-family:'Fraunces';font-weight:400 700;font-display:swap;src:url(/assets/fonts/fraunces-400-700-latin.woff2) format('woff2')}"
     + "@font-face{font-family:'IBM Plex Mono';font-weight:400;font-display:swap;src:url(/assets/fonts/ibm-plex-mono-400-latin.woff2) format('woff2')}"
     + ":root{color-scheme:light dark;--bg:light-dark(#faf7f0,#101a15);--nav:light-dark(#f6f2e9,#141f19);--raised:light-dark(#f5f1e7,#131e18);--line:light-dark(#ddd8c9,#2c3d33);"
     + "--text:light-dark(#3b4d43,#b9c8be);--strong:light-dark(#16241d,#f2f7f3);--muted:light-dark(#5d6f64,#8ba394);--accent:light-dark(#2b6a4d,#9ddcbc);--accent-low:light-dark(#d8f3dc,#12291f);"
@@ -232,11 +232,11 @@ function theme(): string {
     + ".source-nav .brand{display:flex;align-items:baseline;gap:.7rem;color:var(--strong);font:600 1.25rem var(--display);text-decoration:none}"
     + ".source-nav .brand span{padding-left:.7rem;border-left:1px solid var(--line);font:500 .68rem var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}"
     + ".source-nav nav{display:flex;gap:.25rem;margin:0;max-height:none}.source-nav nav a{padding:.35rem .65rem;border:0;border-radius:.35rem;color:var(--text);font:.875rem/1.4 inherit;text-decoration:none}"
-    + ".source-nav nav a:hover{color:var(--strong);background:var(--accent-low)}";
+    + ".source-nav nav a:hover{color:var(--strong);background:var(--accent-low)}"
 }
 
 function styles(): string {
-  return "main{max-width:100rem;margin:auto;padding:2rem 1.5rem}h1{font-size:2rem;overflow-wrap:anywhere;margin:.5rem 0}p{color:var(--muted)}"
+  "main{max-width:100rem;margin:auto;padding:2rem 1.5rem}h1{font-size:2rem;overflow-wrap:anywhere;margin:.5rem 0}p{color:var(--muted)}"
     + "main nav{display:flex;flex-wrap:wrap;gap:.4rem;margin:1.25rem 0 1.5rem;max-height:12rem;overflow:auto}"
     + "main nav a{padding:.25rem .6rem;border:1px solid var(--line);border-radius:.25rem;color:var(--text);font:.78rem/1.5 var(--mono);text-decoration:none}"
     + "main nav a:hover{border-color:var(--accent);color:var(--strong)}main nav a[aria-current]{background:var(--accent-low);border-color:var(--accent);color:var(--strong)}"
@@ -245,17 +245,17 @@ function styles(): string {
     + ".line-number{display:inline-block;width:5em;padding-right:1.5em;color:var(--muted);text-align:right;text-decoration:none;user-select:none}"
     + ".code .k{color:var(--kw)}.code .t{color:var(--ty)}.code .s{color:var(--st)}.code .n{color:var(--nu)}.code .c{color:var(--muted);font-style:italic}"
     + ".import{color:inherit;text-decoration:underline;text-decoration-color:var(--line)}.import:hover{background:var(--accent-low)}"
-    + "@media(max-width:600px){main{padding:1rem .75rem}.line-number{width:3.5em;padding-right:1em}}";
+    + "@media(max-width:600px){main{padding:1rem .75rem}.line-number{width:3.5em;padding-right:1em}}"
 }
 
 // Maps the woven lesson's own variables and type onto the theme.
 function lesson_styles(): string {
-  return ":root{--fg:var(--text);--code-bg:var(--raised);--border:var(--line);--type:var(--ty);--str:var(--st);--com:var(--muted);--num:var(--nu)}"
+  ":root{--fg:var(--text);--code-bg:var(--raised);--border:var(--line);--type:var(--ty);--str:var(--st);--com:var(--muted);--num:var(--nu)}"
     + "main{padding-top:2.5rem}h1{font-size:2.4rem;border:0;line-height:1.1}"
     + "h2{position:relative;margin-top:2.5em;padding:1.2rem 0 0;border:0;border-top:1px solid var(--line)}"
     + "h2::before{content:'';position:absolute;top:-1px;left:0;width:2.5rem;height:2px;background:var(--spore)}"
     + "code,pre.code code,section.chunk-index li{font-family:var(--mono)}code{border-radius:.25rem}"
     + ".chunk-label{font:500 .75rem/1.5 var(--mono);letter-spacing:.04em}.chunk-name{color:var(--strong)}"
     + "nav.toc{border-radius:.5rem}nav.toc .toc-title{font:500 .68rem var(--mono);letter-spacing:.14em}"
-    + "blockquote{border-left:2px solid var(--spore)}";
+    + "blockquote{border-left:2px solid var(--spore)}"
 }

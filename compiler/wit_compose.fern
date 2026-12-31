@@ -8,7 +8,7 @@ pub struct Composed { bytes: i32[], refused: string }
 struct WorldWired { o: i32[], n_type: i32, n_inst: i32, plan: wit_decode.WitImportPlan, kinds: i32[], insts: i32[], rts: i32[], res_names: string[], res_types: i32[], async_ifaces: string[], async_insts: i32[], stream_elems: string[], stream_types: i32[], refused: string }
 
 function drop_prefix(): string {
-  return "[resource-drop]";
+  "[resource-drop]"
 }
 
 function is_resource_drop(name: string): bool {
@@ -21,7 +21,7 @@ function is_resource_drop(name: string): bool {
       return false;
     }
   }
-  return true;
+  true
 }
 
 function name_from(s: string, from: i32): string {
@@ -42,11 +42,11 @@ function surface_resource(w: WorldWired, inst: i32, res: string): (WorldWired, i
   }
   let rt = w.n_type;
   let o = util.append_all(w.o, watbin.comp_alias_inst_type(inst, res));
-  return (WorldWired { ...w, o: o, n_type: rt + 1, res_names: w.res_names.append(res), res_types: w.res_types.append(rt) }, rt);
+  (WorldWired { ...w, o: o, n_type: rt + 1, res_names: w.res_names.append(res), res_types: w.res_types.append(rt) }, rt)
 }
 
 function refuse(w: WorldWired, why: string): WorldWired {
-  return WorldWired { ...w, refused: why };
+  WorldWired { ...w, refused: why }
 }
 
 function wire_world(tbody: i32[], ci: wit_decode.WitCoreImports, req_ifaces: string[], req_names: string[], asy: watbin.AsyncSurface): WorldWired {
@@ -69,19 +69,19 @@ function wire_world(tbody: i32[], ci: wit_decode.WitCoreImports, req_ifaces: str
     w = wire_import(w, tbody, asy, ci.ifaces[i], ci.names[i]);
     i += 1;
   }
-  return w;
+  w
 }
 
 function world_supplied(iface: string, name: string): bool {
-  return iface != task_return_iface() && iface != intrinsic_iface() && !is_async_lower(name);
+  iface != task_return_iface() && iface != intrinsic_iface() && !is_async_lower(name)
 }
 
 function intrinsic_iface(): string {
-  return "$root";
+  "$root"
 }
 
 function is_async_lower(name: string): bool {
-  return watbin.lowered_name(name) != name;
+  watbin.lowered_name(name) != name
 }
 
 function import_async_ifaces(w: WorldWired, tbody: i32[], lowers: watbin.AsyncLower[]): WorldWired {
@@ -101,14 +101,14 @@ function import_async_ifaces(w: WorldWired, tbody: i32[], lowers: watbin.AsyncLo
       w = WorldWired { ...w, o: o, n_type: w.n_type + 1, n_inst: w.n_inst + 1, async_ifaces: w.async_ifaces.append(l.iface), async_insts: w.async_insts.append(w.n_inst) };
     }
   }
-  return w;
+  w
 }
 
 function world_name(name: string): string {
   if is_resource_drop(name) {
     return name_from(name, drop_prefix().len());
   }
-  return name;
+  name
 }
 
 function wire_import(w: WorldWired, tbody: i32[], asy: watbin.AsyncSurface, iface: string, name: string): WorldWired {
@@ -144,7 +144,7 @@ function wire_import(w: WorldWired, tbody: i32[], asy: watbin.AsyncSurface, ifac
     }
     kind = wit_decode.wit_classify(tbody, iface, name);
   }
-  return WorldWired { ...w, kinds: w.kinds.append(kind), insts: w.insts.append(inst), rts: w.rts.append(rt) };
+  WorldWired { ...w, kinds: w.kinds.append(kind), insts: w.insts.append(inst), rts: w.rts.append(rt) }
 }
 
 function stream_op(name: string): Option[(i32, string)] {
@@ -155,7 +155,7 @@ function stream_op(name: string): Option[(i32, string)] {
       return Some((9 + j, name_from(name, pre.len())));
     }
   }
-  return None;
+  None
 }
 
 function wit_elem_valtype(e: string): Option[i32] {
@@ -166,7 +166,7 @@ function wit_elem_valtype(e: string): Option[i32] {
       return Some(vts[i]);
     }
   }
-  return None;
+  None
 }
 
 function define_stream_types(w: WorldWired, ci: wit_decode.WitCoreImports): WorldWired {
@@ -189,7 +189,7 @@ function define_stream_types(w: WorldWired, ci: wit_decode.WitCoreImports): Worl
     };
     w = WorldWired { ...w, o: util.append_all(w.o, watbin.comp_type_stream(vt)), n_type: w.n_type + 1, stream_elems: w.stream_elems.append(e), stream_types: w.stream_types.append(w.n_type) };
   }
-  return w;
+  w
 }
 
 function wire_intrinsic(w: WorldWired, name: string): WorldWired {
@@ -208,7 +208,7 @@ function wire_intrinsic(w: WorldWired, name: string): WorldWired {
       return WorldWired { ...w, kinds: w.kinds.append(8), insts: w.insts.append(0), rts: w.rts.append(ops[j]) };
     }
   }
-  return refuse(w, "core imports " + name + " from " + intrinsic_iface() + ", which is no intrinsic the composer supplies");
+  refuse(w, "core imports " + name + " from " + intrinsic_iface() + ", which is no intrinsic the composer supplies")
 }
 
 function wire_async_lower(w: WorldWired, lowers: watbin.AsyncLower[], iface: string, name: string): WorldWired {
@@ -221,7 +221,7 @@ function wire_async_lower(w: WorldWired, lowers: watbin.AsyncLower[], iface: str
       return WorldWired { ...w, kinds: w.kinds.append(kind), insts: w.insts.append(w.async_insts[j]), rts: w.rts.append(0) };
     }
   }
-  return refuse(w, "core imports " + name + " from " + iface + " for no async import");
+  refuse(w, "core imports " + name + " from " + iface + " for no async import")
 }
 
 function lower_result_in_memory(lowers: watbin.AsyncLower[], iface: string, name: string): bool {
@@ -230,11 +230,11 @@ function lower_result_in_memory(lowers: watbin.AsyncLower[], iface: string, name
       return l.result[0] == 115 || l.result[0] == 112;
     }
   }
-  return false;
+  false
 }
 
 function task_return_iface(): string {
-  return "[export]$root";
+  "[export]$root"
 }
 
 // The task.return encoder takes -1 for a matched export with no result.
@@ -244,14 +244,14 @@ function task_return_result(lifts: watbin.AsyncLift[], name: string): Option[i32
       return Some(if l.result.len() == 0 { -1 } else { l.result[0] });
     }
   }
-  return None;
+  None
 }
 
 pub struct ExportDecl { iface: string, name: string, params: string[], result: string }
 
 function primitive_name(v: i32): string {
   let names: string[] = ["bool", "i8", "u8", "i16", "u16", "i32", "u32", "i64", "u64", "f32", "f64", "char", "string"];
-  return if v < 0 && v >= -names.len() { names[-1 - v] } else { "" };
+  if v < 0 && v >= -names.len() { names[-1 - v] } else { "" }
 }
 
 // Exported function types live in their interface's type space. Rebuild
@@ -273,7 +273,7 @@ function export_val(w: WorldWired, tbody: i32[], scope: wit_decode.WitScope, v: 
       return (WorldWired { ...w, o: util.append_all(w.o, sec), n_type: w.n_type + 1 }, w.n_type, true);
     }
   }
-  return (refuse(w, "the synchronous export type is outside the scalar, string and numeric or boolean list bridge"), v, false);
+  (refuse(w, "the synchronous export type is outside the scalar, string and numeric or boolean list bridge"), v, false)
 }
 
 function export_type(w: WorldWired, tbody: i32[], decl: ExportDecl): (WorldWired, watbin.SyncLift) {
@@ -303,11 +303,11 @@ function export_type(w: WorldWired, tbody: i32[], decl: ExportDecl): (WorldWired
     return (refuse(w, "WIT and Fern declare different results"), lift);
   }
   let section = watbin.wsection(7, wit_decode.wit_encode_func([1], f));
-  return (WorldWired { ...w, o: util.append_all(w.o, section), n_type: w.n_type + 1 }, watbin.SyncLift { ...lift, ty: w.n_type });
+  (WorldWired { ...w, o: util.append_all(w.o, section), n_type: w.n_type + 1 }, watbin.SyncLift { ...lift, ty: w.n_type })
 }
 
 pub function compose_run(tbody: i32[], core: i32[], asy: watbin.AsyncSurface): Composed {
-  return compose_run_exports(tbody, core, asy, []);
+  compose_run_exports(tbody, core, asy, [])
 }
 
 pub function compose_run_exports(tbody: i32[], core: i32[], asy: watbin.AsyncSurface, exports: ExportDecl[]): Composed {
@@ -327,11 +327,11 @@ pub function compose_run_exports(tbody: i32[], core: i32[], asy: watbin.AsyncSur
   }
   let o = util.append_all(w.o, watbin.comp_core_module_section(core));
   o = util.append_all(o, watbin.component_suffix_exports(ci.ifaces, ci.names, w.kinds, w.insts, ci.params, ci.results, w.rts, w.n_type, w.n_inst, 0, "_lang_run", asy.lifts, lifts));
-  return Composed { bytes: o, refused: "" };
+  Composed { bytes: o, refused: "" }
 }
 
 pub function component_from_world(tbody: i32[], core: i32[]): i32[] {
-  return compose_run(tbody, core, watbin.AsyncSurface { lifts: [], lowers: [] }).bytes;
+  compose_run(tbody, core, watbin.AsyncSurface { lifts: [], lowers: [] }).bytes
 }
 
 pub function compose_http(tbody: i32[], core: i32[]): Composed {
@@ -348,5 +348,5 @@ pub function compose_http(tbody: i32[], core: i32[]): Composed {
   let (w3, out_t) = surface_resource(w2, http_inst, "response-outparam");
   let o = util.append_all(w3.o, watbin.comp_core_module_section(core));
   o = util.append_all(o, watbin.component_suffix_http(ci.ifaces, ci.names, w3.kinds, w3.insts, ci.params, ci.results, w3.rts, w3.n_type, w3.n_inst, 0, req_t, out_t));
-  return Composed { bytes: o, refused: "" };
+  Composed { bytes: o, refused: "" }
 }
