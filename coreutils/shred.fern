@@ -979,18 +979,12 @@ function shred_all(operands: string[], s: Settings, rnd: Rand): i32 {
       ok = false;
     }
     if done.1 {
-      rand_close(rnd);
       return 1;
     }
     i += 1;
   }
-  rand_close(rnd);
   if ok {
     return 0;
   }
   1
-}
-
-function rand_close(rnd: Rand): () {
-  if !rnd.from_file {}
 }

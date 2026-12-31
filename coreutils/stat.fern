@@ -1,3 +1,4 @@
+import "std/builder";
 import "std/string";
 import "std/array";
 import "std/filesystem";
@@ -417,16 +418,15 @@ function out_string(d: Directive, s: string): u8[] {
   if d.has_prec && d.prec < n {
     n = d.prec;
   }
-  let h = buf_new(n);
+  let h = builder.new(n);
   if !d.minus && d.width > n {
-    buf_push(h, spaces(d.width - n));
+    h.push(spaces(d.width - n));
   }
-  buf_push_range(h, s, 0, n);
+  h.push_range(s, 0, n);
   if d.minus && d.width > n {
-    buf_push(h, spaces(d.width - n));
+    h.push(spaces(d.width - n));
   }
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let out = h.take_bytes();
   out
 }
 
@@ -907,13 +907,12 @@ function quoted_name(d: Directive, it: Item, style: i32): u8[] {
     return name;
   }
   let target = out_string(d, gnu.quote_style(it.link, style));
-  let h = buf_new(name.len() + target.len() + 5);
-  buf_push_bytes_range(h, name, 0, name.len());
-  buf_push(h, " -> ");
-  buf_push_bytes_range(h, target, 0, target.len());
-  buf_push(h, link_tail(d));
-  let out = buf_take_bytes(h);
-  buf_free(h);
+  let h = builder.new(name.len() + target.len() + 5);
+  h.push_bytes_range(name, 0, name.len());
+  h.push(" -> ");
+  h.push_bytes_range(target, 0, target.len());
+  h.push(link_tail(d));
+  let out = h.take_bytes();
   out
 }
 
