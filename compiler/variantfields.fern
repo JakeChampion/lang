@@ -343,7 +343,7 @@ function rvf_stmt(st: ast.Stmt, decls: VariantDecls): ast.Stmt {
     ast.StmtMatch(m) => {
       return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rvf_expr(m.scrutinee, decls), arms: rvf_arms(m.arms, decls), sugar: rvf_arms(m.sugar, decls) });
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return st;
     }
   }

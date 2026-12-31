@@ -1301,7 +1301,7 @@ function mono_stmt(st: ast.Stmt, env: parser.MEnv, funcs: monofns.MFns, ins: par
       let act = mono_stmt(d.action, env, funcs, ins, funcs.returns);
       return RStmtOne { rstmt: ast.StmtDefer(ast.StmtDefer { ...d, action: act.rstmt }), renv: env, rins2: act.rins2 };
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return RStmtOne { rstmt: st, renv: env, rins2: ins };
     }
   }
@@ -3295,7 +3295,7 @@ function ms_stmt(st: ast.Stmt, env: parser.MEnv, gstructs: ast.StructDecl[], fun
       let act = ms_stmt(d.action, env, gstructs, funcs, ins, ret_ty);
       return RStmtOne { rstmt: ast.StmtDefer(ast.StmtDefer { ...d, action: act.rstmt }), renv: env, rins2: act.rins2 };
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return RStmtOne { rstmt: st, renv: env, rins2: ins };
     }
   }
@@ -4807,7 +4807,7 @@ function me_stmt(st: ast.Stmt, env: parser.MEnv, ret_ty: string, enums: ast.Enum
       let act = me_stmt(d.action, env, ret_ty, enums, structs, funcs, ins);
       return RStmtOne { rstmt: ast.StmtDefer(ast.StmtDefer { ...d, action: act.rstmt }), renv: env, rins2: act.rins2 };
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return RStmtOne { rstmt: st, renv: env, rins2: ins };
     }
   }

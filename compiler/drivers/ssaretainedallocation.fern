@@ -275,7 +275,7 @@ function compare_operands(blk: ssa.SBlock, fu: ssaprepare.Fusion, mode: i32): ()
   require(!fu.unique && !fu.aligned && fu.inverted == (mode == 1) && fu.n == (if mode == 1 { 2 } else { 1 }), 132);
   let cmp = blk.insts[blk.insts.len() - fu.n];
   require(cmp.kind_tag == ssa.BinaryIns && cmp.ir_kind == ir.GtSKind, 133);
-  require(fu.tag == if mode == 2 { ir.LtSKind } else { ir.GtSKind }, 134);
+  require(fu.tag == (if mode == 2 { ir.LtSKind } else { ir.GtSKind }), 134);
   let first = if mode == 2 { 1 } else { 0 };
   require(fu.a == cmp.args[first] && fu.b == cmp.args[1 - first], 135);
 }

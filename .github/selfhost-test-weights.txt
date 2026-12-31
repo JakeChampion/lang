@@ -1355,7 +1355,6 @@ TestSelfHostSSAExtraCallerRegisters 2
 TestSelfHostSSAFixedMemoryReads 3
 TestSelfHostSSAFrameSplit 2
 TestSelfHostSSAHoleCell 10
-TestSelfHostSSAKindRegistry 3
 TestSelfHostSSALayoutReadySuccessor 3
 TestSelfHostSSALifetimeDependencies 25
 TestSelfHostSSALifetimeIRArm64 13

@@ -332,7 +332,7 @@ function settle_stmt(st: ast.Stmt, ret_type: string, locals: SettleLocals, fns: 
     ast.StmtDefer(dd) => {
       return ast.StmtDefer(ast.StmtDefer { action: settle_stmt(dd.action, ret_type, locals, fns, structs), on_error: dd.on_error, line: dd.line });
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return st;
     }
   }

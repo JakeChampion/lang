@@ -65,7 +65,6 @@ pub struct EmitState {
   builtin_string: util.NameIndex,
   funcs_ix: util.NameIndex,
   methods_ix: util.NameIndex,
- 
   local_names: string[],
   local_ix: util.LastIndex,
   string_lits: string[],
@@ -667,7 +666,6 @@ pub function new_state(): EmitState {
     builtin_string: util.name_index(builtin_string_names()),
     funcs_ix: util.name_index(ns),
     methods_ix: util.name_index(ns),
-   
     local_names: ns,
     local_ix: util.last_index_of(ns),
     string_lits: sl,
@@ -5401,7 +5399,7 @@ function callgate_stmts(stmts: ast.Stmt[], g: CallGate, bound: util.NameLayers, 
       ast.StmtDefer(d) => {
         errs = callgate_stmts([d.action], g, bound, errs);
       },
-      _ => {}
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {}
     }
   }
   return errs;
@@ -6242,12 +6240,10 @@ function ssa_funary_known(ins: ssa.SInst): bool {
   if ssa.int_to_float(k) {
     return ssa.op_width(ins) != 0;
   }
-  return match k {
-    ir.FsqrtKind | ir.FfloorKind | ir.FceilKind | ir.FtruncKind | ir.FabsKind | ir.FroundKind | ir.FnegKind |
-      ir.F64ToI32Kind | ir.F64ToI64Kind | ir.F32BitsKind | ir.F32FromBitsKind | ir.F32RoundKind | ir.F64BitsKind |
-      ir.F64FromBitsKind => true,
-    _ => false,
-  };
+  if let ir.FsqrtKind | ir.FfloorKind | ir.FceilKind | ir.FtruncKind | ir.FabsKind | ir.FroundKind | ir.FnegKind | ir.F64ToI32Kind | ir.F64ToI64Kind | ir.F32BitsKind | ir.F32FromBitsKind | ir.F32RoundKind | ir.F64BitsKind | ir.F64FromBitsKind = k {
+    return true;
+  }
+  return false;
 }
 
 pub function ssa_fused_loc(source: ssaprepare.SourceLines, blk: ssa.SBlock, begin: i32, tailed: bool, s: EmitState): EmitState {
@@ -6348,11 +6344,10 @@ function ssa_socket_kind(op: string): Option[ir.OpKind] {
 }
 
 function socket_needs_heap(t: ir.OpKind): bool {
-  return match t {
-    ir.UdpRecvfromKind | ir.ReactorWaitKind | ir.TcpRecvIntoKind | ir.TcpSendBytesKind | ir.UdpSendtoBytesKind |
-      ir.UdpSendmmsgKind | ir.UdpRecvmmsgKind | ir.RingWaitKind | ir.TcpKtlsKind | ir.RingRecvKind => true,
-    _ => false,
-  };
+  if let ir.UdpRecvfromKind | ir.ReactorWaitKind | ir.TcpRecvIntoKind | ir.TcpSendBytesKind | ir.UdpSendtoBytesKind | ir.UdpSendmmsgKind | ir.UdpRecvmmsgKind | ir.RingWaitKind | ir.TcpKtlsKind | ir.RingRecvKind = t {
+    return true;
+  }
+  return false;
 }
 
 pub function ssa_inline_back(s: EmitState): bool {

@@ -245,7 +245,7 @@ function stmt_forks(st: ast.Stmt): i32 {
     ast.StmtDefer(d) => {
       return stmt_forks(d.action);
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return 0;
     }
   }

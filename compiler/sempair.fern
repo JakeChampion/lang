@@ -3388,13 +3388,13 @@ function exposes(ins: ssa.SInst, ix: util.NameIndex, rewrite: bool[]): bool {
 
 // A map, a dynamic value or a construction hole, which code outside these
 // bodies can see.
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
 function exposes_kind(kind: ssa.InstKind): bool {
-  return match kind {
-    ssa.MapNewSem | ssa.MapInsertSem | ssa.MapHasSem | ssa.MapGetOrSem | ssa.MapLenSem | ssa.MapGetSem
-      | ssa.MapKeysSem | ssa.MapValuesSem | ssa.MapDeleteSem | ssa.MapClearedSem | ssa.DynUpSem | ssa.DynBoxSem
-      | ssa.DynIsSem | ssa.DynAsSem | ssa.HoleAtSem | ssa.HoleFillSem | ssa.MapSlotSem | ssa.MapSlotGetSem => true,
-    _ => false,
-  };
+  if let ssa.MapNewSem | ssa.MapInsertSem | ssa.MapHasSem | ssa.MapGetOrSem | ssa.MapLenSem | ssa.MapGetSem | ssa.MapKeysSem | ssa.MapValuesSem | ssa.MapDeleteSem | ssa.MapClearedSem | ssa.DynUpSem | ssa.DynBoxSem | ssa.DynIsSem | ssa.DynAsSem | ssa.HoleAtSem | ssa.HoleFillSem | ssa.MapSlotSem | ssa.MapSlotGetSem = kind {
+    return true;
+  }
+  return false;
 }
 
 function operand_types(f: ssasem.Func, ins: ssa.SInst): typeinfo.Type[] {

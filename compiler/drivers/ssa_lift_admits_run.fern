@@ -4,11 +4,10 @@ import "../util";
 
 // A target-dependent op that the lift accepts.
 function reported(kind: ir.OpKind): bool {
-  return match kind {
-    ir.MmioLoadKind | ir.MmioStoreKind | ir.FenceKind | ir.HeapAdoptKind | ir.WorkerRegionKind | ir.WorkerExitKind
-      | ir.WorkerReapKind | ir.SendAdoptKind | ir.WorkerUnmapKind | ir.SendRootKind => true,
-    _ => false,
-  };
+  if let ir.MmioLoadKind | ir.MmioStoreKind | ir.FenceKind | ir.HeapAdoptKind | ir.WorkerRegionKind | ir.WorkerExitKind | ir.WorkerReapKind | ir.SendAdoptKind | ir.WorkerUnmapKind | ir.SendRootKind = kind {
+    return true;
+  }
+  return false;
 }
 
 function main(): i32 {

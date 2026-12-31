@@ -479,18 +479,15 @@ function phi_of(ins: ssa.SInst, blk: ssa.SBlock, at: i32[], plan: Plan, ends: En
 // The single kind of an operation that rounds once, of a negate and of an
 // absolute value.
 function single_kind(kind: ir.OpKind): ir.OpKind {
-  if ssa.float_arith(kind) {
-    return match kind {
+  return match kind {
     ir.FaddKind => ir.FsAddKind,
     ir.FsubKind => ir.FsSubKind,
     ir.FmulKind => ir.FsMulKind,
-    _ => ir.FsDivKind,
+    ir.FdivKind => ir.FsDivKind,
+    ir.FsqrtKind => ir.FsSqrtKind,
+    ir.FnegKind => ir.FsNegKind,
+    _ => ir.FsAbsKind,
   };
-  }
-  if kind == ir.FsqrtKind {
-    return ir.FsSqrtKind;
-  }
-  return if kind == ir.FnegKind { ir.FsNegKind } else { ir.FsAbsKind };
 }
 
 // The instruction with another kind. The name of a unary or ternary

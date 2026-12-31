@@ -1256,6 +1256,8 @@ pub function lane_builtin_op(verb: string): Option[ir.OpKind] {
 
 // The IR op of a builtin of an integer lane type, or NoKind for a builtin
 // with its own lowering.
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
 pub function integer_lane_builtin_op(verb: string, signed: bool): ir.OpKind {
   return match verb {
     "splat" => ir.VisplatKind,
@@ -1417,7 +1419,7 @@ function erased_uses_only_returned(stmts: ast.Stmt[], names: string[]): bool {
           return false;
         }
       },
-      _ => {
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
         return false;
       }
     }

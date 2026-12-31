@@ -70,19 +70,10 @@ pub function decode(line: string, arm: bool): Decoded {
 }
 
 pub function is_branch(kind: RoutineStep): bool {
-  return match kind {
-    FlagTagged => true,
-    FlagLow => true,
-    FlagNegative => true,
-    FlagShared => true,
-    FlagUntagged => true,
-    FlagUnique => true,
-    BitTagged => true,
-    BitNegative => true,
-    BitUntagged => true,
-    RoutineJump => true,
-    _ => false,
-  };
+  if let FlagTagged | FlagLow | FlagNegative | FlagShared | FlagUntagged | FlagUnique | BitTagged | BitNegative | BitUntagged | RoutineJump = kind {
+    return true;
+  }
+  return false;
 }
 
 struct State { pointer: i32, result: i32, count: bool, floor: bool, flags: Tested, ok: bool }
@@ -99,7 +90,8 @@ function step(s: State, kind: RoutineStep, tagged: bool, low: bool, arm: bool): 
     CompareFloor => State { ...s, flags: FloorTested, ok: s.pointer > 0 && (!arm || s.floor) },
     TestSign => State { ...s, flags: SignTested, ok: s.count },
     CompareOne => State { ...s, flags: OneTested, ok: s.count },
-    _ => State { ...s, ok: kind == RoutineLabel },
+    RoutineLabel => State { ...s, ok: true },
+    UnreadRoutine | RoutineReturn | FlagTagged | FlagLow | FlagNegative | FlagShared | FlagUntagged | FlagUnique | BitTagged | BitNegative | BitUntagged | RoutineJump => State { ...s, ok: false },
   };
 }
 
@@ -115,7 +107,8 @@ function branch(s: State, kind: RoutineStep, tagged: bool, low: bool, rc: i32): 
     BitTagged => (s.pointer > 0, tagged),
     BitNegative => (s.count, rc < 0),
     BitUntagged => (s.pointer > 0, !tagged),
-    _ => (kind == RoutineJump, true),
+    RoutineJump => (true, true),
+    UnreadRoutine | LoadPointer | ResultZero | ResultOne | ClearTag | LoadCount | LoadFloor | TestTag | CompareFloor | TestSign | CompareOne | RoutineReturn | RoutineLabel => (false, true),
   };
   return if known { Some(taken) } else { None };
 }

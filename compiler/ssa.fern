@@ -343,6 +343,8 @@ pub function print_func(f: SFunc): string {
   return out + "}\n";
 }
 
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
 pub function kind_name(kind: InstKind): string {
   return match kind {
     NoIns => "invalid",
@@ -470,63 +472,57 @@ pub function kind_name(kind: InstKind): string {
 }
 
 // A semantic instruction, which the lowering to IR replaces.
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
 pub function is_semantic(kind: InstKind): bool {
-  return match kind {
-    ArrayNewSem | TupleNewSem | ArrayGetSem | TupleGetSem | RecordNewSem | RecordGetSem | CallSem | VariantNewSem
-      | VariantIsSem | VariantGetSem | VariantUpSem | VariantAsSem | LengthSem | AppendSem | SliceSem | StrIndexSem
-      | CastSem | StrAsSem | WithSem | ClosureNewSem | CallValueSem | CellNewSem | CellGetSem | CellSetSem | MapNewSem
-      | MapInsertSem | MapHasSem | MapGetOrSem | MapLenSem | MapGetSem | MapKeysSem | MapValuesSem | MapDeleteSem
-      | MapClearedSem | ZeroSem | StrBytesSem | ArrJoinSem | ArrSliceSem | DynUpSem | DynBoxSem | DynIsSem | DynAsSem
-      | HoleAtSem | HoleFillSem | ArrayLendSem | StrByteViewSem | AppendRangeSem | ArrayReserveSem | ArrConcatSem
-      | BytesNewSem | TruncateSem | CheckedPresentSem | CheckedValueSem | ArrayZeroSem | StorageBytesSem | ArrSwapSem
-      | MapSlotSem | MapSlotGetSem => true,
-    _ => false,
-  };
+  if let ArrayNewSem | TupleNewSem | ArrayGetSem | TupleGetSem | RecordNewSem | RecordGetSem | CallSem | VariantNewSem | VariantIsSem | VariantGetSem | VariantUpSem | VariantAsSem | LengthSem | AppendSem | SliceSem | StrIndexSem | CastSem | StrAsSem | WithSem | ClosureNewSem | CallValueSem | CellNewSem | CellGetSem | CellSetSem | MapNewSem | MapInsertSem | MapHasSem | MapGetOrSem | MapLenSem | MapGetSem | MapKeysSem | MapValuesSem | MapDeleteSem | MapClearedSem | ZeroSem | StrBytesSem | ArrJoinSem | ArrSliceSem | DynUpSem | DynBoxSem | DynIsSem | DynAsSem | HoleAtSem | HoleFillSem | ArrayLendSem | StrByteViewSem | AppendRangeSem | ArrayReserveSem | ArrConcatSem | BytesNewSem | TruncateSem | CheckedPresentSem | CheckedValueSem | ArrayZeroSem | StorageBytesSem | ArrSwapSem | MapSlotSem | MapSlotGetSem = kind {
+    return true;
+  }
+  return false;
 }
 
 // An instruction whose result is a literal.
 pub function is_literal(kind: InstKind): bool {
-  return match kind {
-    ConstIntIns | ConstBoolIns | ConstI64Ins | ConstFloatIns | ConstStrIns => true,
-    _ => false,
-  };
+  if let ConstIntIns | ConstBoolIns | ConstI64Ins | ConstFloatIns | ConstStrIns = kind {
+    return true;
+  }
+  return false;
 }
 
 // An instruction that only gives a value: it does not read memory and has no
 // effect.
 pub function is_plain(kind: InstKind): bool {
-  return match kind {
-    ConstIntIns | ConstBoolIns | ConstI64Ins | ConstFloatIns | ConstStrIns | ParamIns | CopyIns | PhiIns | BinaryIns
-      | UnaryIns => true,
-    _ => false,
-  };
+  if let ConstIntIns | ConstBoolIns | ConstI64Ins | ConstFloatIns | ConstStrIns | ParamIns | CopyIns | PhiIns | BinaryIns | UnaryIns = kind {
+    return true;
+  }
+  return false;
 }
 
 // An instruction on memory, addresses or the runtime, which the lift of the IR
 // makes. A scaled load is not one of them, because it is for ARM64 only.
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
 pub function is_lifted(kind: InstKind): bool {
-  return match kind {
-    LdAtIns | StAtIns | ArrAtIns | ArrStIns | StrAtIns | FnAddrIns | ShapeAddrIns | StrLitIns | ArrBoxIns | StrCallIns
-      | RtCallIns | StrViewIns | LdIdxIns | StIdxIns | LdSumIns | StByteIns | CallIndIns | AggLitIns | SymAddrIns
-      | FlatOpIns | DynDispatchIns => true,
-    _ => false,
-  };
+  if let LdAtIns | StAtIns | ArrAtIns | ArrStIns | StrAtIns | FnAddrIns | ShapeAddrIns | StrLitIns | ArrBoxIns | StrCallIns | RtCallIns | StrViewIns | LdIdxIns | StIdxIns | LdSumIns | StByteIns | CallIndIns | AggLitIns | SymAddrIns | FlatOpIns | DynDispatchIns = kind {
+    return true;
+  }
+  return false;
 }
 
 // An access to an element of an array or to a byte of a string.
 function is_element_access(kind: InstKind): bool {
-  return match kind {
-    ArrAtIns | ArrStIns | StrAtIns => true,
-    _ => false,
-  };
+  if let ArrAtIns | ArrStIns | StrAtIns = kind {
+    return true;
+  }
+  return false;
 }
 
 // An operation on a growable buffer.
 function is_buffer(kind: InstKind): bool {
-  return match kind {
-    BufNewIns | BufPushIns | BufPushRangeIns | BufPushByteIns | BufLenIns | BufTakeIns | BufFreeIns => true,
-    _ => false,
-  };
+  if let BufNewIns | BufPushIns | BufPushRangeIns | BufPushByteIns | BufLenIns | BufTakeIns | BufFreeIns = kind {
+    return true;
+  }
+  return false;
 }
 
 // A semantic binary instruction with the operator code `op`.
@@ -644,11 +640,10 @@ function inst_is_call(ins: SInst): bool {
   if flat_word(ins) {
     return false;
   }
-  return match ins.kind_tag {
-    CallIns | CallIndirectIns | ConcatIns | StreqIns | ArrBoxIns | StrCallIns | RtCallIns | StrViewIns | CallIndIns
-      | FlatOpIns | DynDispatchIns | PrintIns | WriteIns | ExitIns | ArgsIns | ReadFileIns | WriteFileIns => true,
-    _ => false,
-  };
+  if let CallIns | CallIndirectIns | ConcatIns | StreqIns | ArrBoxIns | StrCallIns | RtCallIns | StrViewIns | CallIndIns | FlatOpIns | DynDispatchIns | PrintIns | WriteIns | ExitIns | ArgsIns | ReadFileIns | WriteFileIns = ins.kind_tag {
+    return true;
+  }
+  return false;
 }
 
 // A runtime abort exits the process, so no value has to survive it.
@@ -1410,10 +1405,10 @@ pub function wide_product_at(blk: SBlock, ii: i32): bool {
 }
 
 pub function binary_fixes_abi(kind: ir.OpKind): bool {
-  return match kind {
-    ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.MulhiUKind | ir.MulhiSKind => true,
-    _ => false,
-  };
+  if let ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.MulhiUKind | ir.MulhiSKind = kind {
+    return true;
+  }
+  return false;
 }
 
 function pick_caller_reg(free: i32[], abi_reg: i32, want_abi: bool, abi_ok: bool): i32 {
@@ -1704,23 +1699,17 @@ pub function lane_inst(ins: SInst): bool {
 // one lane, the arithmetic, the bitwise operations, the compares, the shifts,
 // widen, narrow, swizzle and the conversions between signed lanes and float
 // lanes.
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
 pub function pure_lane(ins: SInst): bool {
   if !lane_inst(ins) || ins.kind_tag == LaneStoreIns || ins.result < 0 {
     return false;
   }
   let k = ins.ir_kind;
-  return match k {
-    ir.VsplatKind | ir.VreplaceKind | ir.VaddKind | ir.VsubKind | ir.VmulKind | ir.VdivKind | ir.VminKind |
-      ir.VmaxKind | ir.VfmaKind | ir.VsqrtKind | ir.VabsKind | ir.VnegKind | ir.VfloorKind | ir.VceilKind |
-      ir.VtruncKind | ir.VroundKind | ir.VeqKind | ir.VneKind | ir.VltKind | ir.VleKind | ir.VgtKind | ir.VgeKind |
-      ir.VandKind | ir.VorKind | ir.VxorKind | ir.VandnotKind | ir.VselectKind | ir.ViaddKind | ir.VisubKind |
-      ir.ViaddsKind | ir.ViadduKind | ir.VisubsKind | ir.VisubuKind | ir.ViminsKind | ir.ViminuKind | ir.VimaxsKind |
-      ir.VimaxuKind | ir.ViavgKind | ir.VieqKind | ir.VineKind | ir.ViltsKind | ir.ViltuKind | ir.VinegKind |
-      ir.ViabsKind | ir.VisplatKind | ir.VireplaceKind | ir.VimulKind | ir.VishlKind | ir.VishrsKind | ir.VishruKind |
-      ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind | ir.VinarrowsKind |
-      ir.VinarrowuKind | ir.ViswizzleKind | ir.VfromintKind | ir.VtointKind => true,
-    _ => false,
-  };
+  if let ir.VsplatKind | ir.VreplaceKind | ir.VaddKind | ir.VsubKind | ir.VmulKind | ir.VdivKind | ir.VminKind | ir.VmaxKind | ir.VfmaKind | ir.VsqrtKind | ir.VabsKind | ir.VnegKind | ir.VfloorKind | ir.VceilKind | ir.VtruncKind | ir.VroundKind | ir.VeqKind | ir.VneKind | ir.VltKind | ir.VleKind | ir.VgtKind | ir.VgeKind | ir.VandKind | ir.VorKind | ir.VxorKind | ir.VandnotKind | ir.VselectKind | ir.ViaddKind | ir.VisubKind | ir.ViaddsKind | ir.ViadduKind | ir.VisubsKind | ir.VisubuKind | ir.ViminsKind | ir.ViminuKind | ir.VimaxsKind | ir.VimaxuKind | ir.ViavgKind | ir.VieqKind | ir.VineKind | ir.ViltsKind | ir.ViltuKind | ir.VinegKind | ir.ViabsKind | ir.VisplatKind | ir.VireplaceKind | ir.VimulKind | ir.VishlKind | ir.VishrsKind | ir.VishruKind | ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind | ir.VinarrowsKind | ir.VinarrowuKind | ir.ViswizzleKind | ir.VfromintKind | ir.VtointKind = k {
+    return true;
+  }
+  return false;
 }
 
 pub function lane_param(f: SFunc, p: i32): bool {
@@ -1890,10 +1879,10 @@ pub function shared_lane_addresses(f: SFunc): SFunc {
 }
 
 pub function lane_memory(kind: ir.OpKind): bool {
-  return match kind {
-    ir.VloadKind | ir.VstoreKind | ir.VgetKind | ir.VsetKind | ir.VloadF32Kind => true,
-    _ => false,
-  };
+  if let ir.VloadKind | ir.VstoreKind | ir.VgetKind | ir.VsetKind | ir.VloadF32Kind = kind {
+    return true;
+  }
+  return false;
 }
 
 pub function lane_result(ins: SInst): bool {
@@ -2117,10 +2106,10 @@ function float_use(ins: SInst): bool {
 }
 
 pub function float_arith(kind: ir.OpKind): bool {
-  return match kind {
-    ir.FaddKind | ir.FsubKind | ir.FmulKind | ir.FdivKind => true,
-    _ => false,
-  };
+  if let ir.FaddKind | ir.FsubKind | ir.FmulKind | ir.FdivKind = kind {
+    return true;
+  }
+  return false;
 }
 
 // A float operation that a two-address target computes in the register of
@@ -2137,10 +2126,10 @@ pub function float_commutes(kind: ir.OpKind): bool {
 
 // A pick of one of two floats by a compare of the two, in either precision.
 pub function float_pick(kind: ir.OpKind): bool {
-  return match kind {
-    ir.FgtPickKind | ir.FltPickKind | ir.FsGtPickKind | ir.FsLtPickKind => true,
-    _ => false,
-  };
+  if let ir.FgtPickKind | ir.FltPickKind | ir.FsGtPickKind | ir.FsLtPickKind = kind {
+    return true;
+  }
+  return false;
 }
 
 // A pick of one of two f32 values that float registers hold as f32.
@@ -2150,18 +2139,18 @@ pub function single_pick(kind: ir.OpKind): bool {
 
 // A compare of two floats, in either precision.
 pub function float_cmp(kind: ir.OpKind): bool {
-  return match kind {
-    ir.FeqKind | ir.FneKind | ir.FltKind | ir.FleKind | ir.FgtKind | ir.FgeKind => true,
-    _ => single_cmp(kind),
-  };
+  if let ir.FeqKind | ir.FneKind | ir.FltKind | ir.FleKind | ir.FgtKind | ir.FgeKind = kind {
+    return true;
+  }
+  return single_cmp(kind);
 }
 
 // A compare of two f32 values that float registers hold as f32.
 pub function single_cmp(kind: ir.OpKind): bool {
-  return match kind {
-    ir.FsEqKind | ir.FsNeKind | ir.FsLtKind | ir.FsLeKind | ir.FsGtKind | ir.FsGeKind => true,
-    _ => false,
-  };
+  if let ir.FsEqKind | ir.FsNeKind | ir.FsLtKind | ir.FsLeKind | ir.FsGtKind | ir.FsGeKind = kind {
+    return true;
+  }
+  return false;
 }
 
 // The f64 compare that has the condition of the float compare `kind`.
@@ -2204,27 +2193,26 @@ function int_resize(kind: ir.OpKind): bool {
 }
 
 function float_math(kind: ir.OpKind): bool {
-  return match kind {
-    ir.FnegKind | ir.FabsKind | ir.FsqrtKind | ir.FceilKind | ir.FfloorKind | ir.FtruncKind | ir.FroundKind |
-      ir.F32RoundKind | ir.FsNarrowKind | ir.FsWidenKind => true,
-    _ => single_math(kind),
-  };
+  if let ir.FnegKind | ir.FabsKind | ir.FsqrtKind | ir.FceilKind | ir.FfloorKind | ir.FtruncKind | ir.FroundKind | ir.F32RoundKind | ir.FsNarrowKind | ir.FsWidenKind = kind {
+    return true;
+  }
+  return single_math(kind);
 }
 
 // Negate, absolute value or square root of an f32 held as an f32.
 pub function single_math(kind: ir.OpKind): bool {
-  return match kind {
-    ir.FsNegKind | ir.FsAbsKind | ir.FsSqrtKind => true,
-    _ => false,
-  };
+  if let ir.FsNegKind | ir.FsAbsKind | ir.FsSqrtKind = kind {
+    return true;
+  }
+  return false;
 }
 
 // Add, sub, mul or div of two f32 values that float registers hold as f32.
 pub function single_arith(kind: ir.OpKind): bool {
-  return match kind {
-    ir.FsAddKind | ir.FsSubKind | ir.FsMulKind | ir.FsDivKind => true,
-    _ => false,
-  };
+  if let ir.FsAddKind | ir.FsSubKind | ir.FsMulKind | ir.FsDivKind = kind {
+    return true;
+  }
+  return false;
 }
 
 function class_order(order: i32[], fl: bool[]): i32[] {
@@ -4841,10 +4829,10 @@ pub function spill_count(reg_of: i32[]): i32 {
 
 // An integer binary op that cannot trap: no division and no remainder.
 function int_binary(ins: SInst): bool {
-  return match ins.ir_kind {
-    ir.AndKind | ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind | ir.AndNotKind | ir.LowBitsKind => true,
-    _ => ir.is_int_cmp_kind(ins.ir_kind) || int_arith(ins.ir_kind),
-  };
+  if let ir.AndKind | ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind | ir.AndNotKind | ir.LowBitsKind = ins.ir_kind {
+    return true;
+  }
+  return ir.is_int_cmp_kind(ins.ir_kind) || int_arith(ins.ir_kind);
 }
 
 function int_arith(kind: ir.OpKind): bool {
@@ -9727,10 +9715,10 @@ function test_of(head: SBlock): SInst {
 function float_pick_kind(head: SBlock, vt: i32, vf: i32): Option[ir.OpKind] {
   let c = test_of(head);
   if compares(c, vt, vf) {
-    return pick_kind(c.ir_kind);
+    return pick_kind(c.ir_kind, false);
   }
   if compares(c, vf, vt) {
-    return pick_kind(flipped_strict(c.ir_kind));
+    return pick_kind(c.ir_kind, true);
   }
   return None;
 }
@@ -9739,21 +9727,13 @@ function compares(c: SInst, x: i32, y: i32): bool {
   return c.kind_tag == BinaryIns && c.args.len() == 2 && c.args[0] == x && c.args[1] == y;
 }
 
-// A strict float compare with its operands exchanged.
-function flipped_strict(compare: ir.OpKind): ir.OpKind {
-  return match compare {
-    ir.FgtKind => ir.FltKind,
-    ir.FltKind => ir.FgtKind,
-    _ => ir.NoKind,
-  };
-}
-
-function pick_kind(compare: ir.OpKind): Option[ir.OpKind] {
-  return match compare {
-    ir.FgtKind => Some(ir.FgtPickKind),
-    ir.FltKind => Some(ir.FltPickKind),
-    _ => None,
-  };
+// The pick of the strict float compare `compare`, whose operands are in the
+// other order for `swapped`.
+function pick_kind(compare: ir.OpKind, swapped: bool): Option[ir.OpKind] {
+  if compare != ir.FgtKind && compare != ir.FltKind {
+    return None;
+  }
+  return Some(if compare == ir.FgtKind == swapped { ir.FltPickKind } else { ir.FgtPickKind });
 }
 
 function drop_arm(r: Flattening, arm: i32): Flattening {
@@ -16095,13 +16075,13 @@ function blocks_before(blocks: SBlock[], n: i32): SBlock[] {
   return out;
 }
 
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
 function inst_has_effect(kind: InstKind): bool {
-  return match kind {
-    NoIns | ConstIntIns | ConstBoolIns | ConstI64Ins | ConstFloatIns | ConstStrIns | CopyIns | PhiIns | BinaryIns
-      | UnaryIns | FuncaddrIns | LoadElemIns | StreqIns | SelectIns | CarryIns | LdAtIns | FnAddrIns | ShapeAddrIns
-      | StrLitIns | LdIdxIns | LdSumIns | LdScaledIns | AggLitIns | SymAddrIns | TernaryIns | FrameCellIns | LitEqIns => false,
-    _ => !is_semantic(kind),
-  };
+  if let NoIns | ConstIntIns | ConstBoolIns | ConstI64Ins | ConstFloatIns | ConstStrIns | CopyIns | PhiIns | BinaryIns | UnaryIns | FuncaddrIns | LoadElemIns | StreqIns | SelectIns | CarryIns | LdAtIns | FnAddrIns | ShapeAddrIns | StrLitIns | LdIdxIns | LdSumIns | LdScaledIns | AggLitIns | SymAddrIns | TernaryIns | FrameCellIns | LitEqIns = kind {
+    return false;
+  }
+  return !is_semantic(kind);
 }
 
 // The values that an instruction with an effect, a return or a branch

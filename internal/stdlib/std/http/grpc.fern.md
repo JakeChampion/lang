@@ -92,6 +92,8 @@ pub enum Code {
 }
 
 // The number of `code` in the `Grpc-Status` header.
+// One arm for each code.
+// fern-lint: allow cyclomatic-complexity
 pub function number(code: Code): i32 {
   return match code {
     OK => 0,
@@ -116,6 +118,8 @@ pub function number(code: Code): i32 {
 
 // The code with the number `n`. gRPC reads each number that it does not know
 // as Unknown.
+// One arm for each code.
+// fern-lint: allow cyclomatic-complexity
 pub function code_of(n: i32): Code {
   return match n {
     0 => OK,

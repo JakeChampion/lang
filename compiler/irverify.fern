@@ -187,6 +187,8 @@ function conv_width_refusal(kt: ir.OpKind, w: i32): string {
 // only as the 16-bit load. The native backends read an MMIO width other than
 // 8, 16 or 32 as 64 bits, and wasm reads it as 32 bits. Each load or store of
 // a fixed size has no width.
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
 function mem_width_refusal(kt: ir.OpKind, w: i32): string {
   if kt == ir.LoadKind {
     return if w == 16 { "" } else { "16" };
@@ -194,8 +196,7 @@ function mem_width_refusal(kt: ir.OpKind, w: i32): string {
   if kt == ir.MmioLoadKind || kt == ir.MmioStoreKind {
     return if w == 8 || w == 16 || w == 32 || w == 64 { "" } else { "8, 16, 32 or 64" };
   }
-  if let ir.LoadI32Kind | ir.LoadI64Kind | ir.LoadPtrKind | ir.StoreI32Kind | ir.StorePtrKind | ir.StoreI64Kind |
-    ir.RawStore8Kind | ir.RawLoad8Kind | ir.RawStorePtrKind | ir.RawLoadPtrKind = kt {
+  if let ir.LoadI32Kind | ir.LoadI64Kind | ir.LoadPtrKind | ir.StoreI32Kind | ir.StorePtrKind | ir.StoreI64Kind | ir.RawStore8Kind | ir.RawLoad8Kind | ir.RawStorePtrKind | ir.RawLoadPtrKind = kt {
     return if w == 0 { "" } else { "0" };
   }
   return "";
@@ -208,16 +209,14 @@ function mem_width_refusal(kt: ir.OpKind, w: i32): string {
 // group access of packed bytes read no width. The integer lane ops have 8, 16
 // and 32. Lanes of 64 bits have no saturating op, average, minimum, maximum,
 // absolute value or multiply.
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
 function lane_widths(kt: ir.OpKind, packed: bool): i32[] {
   return match kt {
     ir.VpackKind | ir.VfromintKind | ir.VtointKind => [32],
     ir.VloadF32Kind => [64],
-    ir.VandKind | ir.VorKind | ir.VxorKind | ir.VandnotKind | ir.VselectKind | ir.VloadKind | ir.VstoreKind |
-      ir.ViaddKind | ir.VisubKind | ir.VieqKind | ir.VineKind | ir.ViltsKind | ir.ViltuKind | ir.VinegKind |
-      ir.VisplatKind | ir.ViextractsKind | ir.ViextractuKind | ir.VibitmaskKind | ir.VireplaceKind | ir.VishlKind |
-      ir.VishrsKind | ir.VishruKind => [8, 16, 32, 64],
-    ir.ViaddsKind | ir.ViadduKind | ir.VisubsKind | ir.VisubuKind | ir.ViminsKind | ir.ViminuKind | ir.VimaxsKind |
-      ir.VimaxuKind | ir.ViavgKind | ir.ViabsKind | ir.VimulKind => [8, 16, 32],
+    ir.VandKind | ir.VorKind | ir.VxorKind | ir.VandnotKind | ir.VselectKind | ir.VloadKind | ir.VstoreKind | ir.ViaddKind | ir.VisubKind | ir.VieqKind | ir.VineKind | ir.ViltsKind | ir.ViltuKind | ir.VinegKind | ir.VisplatKind | ir.ViextractsKind | ir.ViextractuKind | ir.VibitmaskKind | ir.VireplaceKind | ir.VishlKind | ir.VishrsKind | ir.VishruKind => [8, 16, 32, 64],
+    ir.ViaddsKind | ir.ViadduKind | ir.VisubsKind | ir.VisubuKind | ir.ViminsKind | ir.ViminuKind | ir.VimaxsKind | ir.VimaxuKind | ir.ViavgKind | ir.ViabsKind | ir.VimulKind => [8, 16, 32],
     ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind => [8, 16],
     ir.VinarrowsKind | ir.VinarrowuKind => [16, 32],
     ir.ViswizzleKind => [8],
@@ -257,9 +256,10 @@ function lane_index_refusal(kt: ir.OpKind, w: i32, imm: i32): string {
 // pointer width, or else as 32 bits. Only 0 and 32 name the 32-bit form.
 // The backends have a bit-count op only for 32 and 64 bits.
 // The result is the widths that the op can have, or "" when `w` is one of them.
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
 function width_refusal(kt: ir.OpKind, w: i32): string {
-  if let ir.IntExtendKind | ir.IntWrapKind | ir.IntCastKind | ir.U32WrapKind | ir.I32ToF64Kind | ir.F64ToI32Kind |
-    ir.F64ToI64Kind = kt {
+  if let ir.IntExtendKind | ir.IntWrapKind | ir.IntCastKind | ir.U32WrapKind | ir.I32ToF64Kind | ir.F64ToI32Kind | ir.F64ToI64Kind = kt {
     return conv_width_refusal(kt, w);
   }
   let mem = mem_width_refusal(kt, w);
@@ -269,10 +269,7 @@ function width_refusal(kt: ir.OpKind, w: i32): string {
   if ir.is_bit_count_or_swap(kt) {
     return if w == 32 || w == 64 { "" } else { "32 or 64" };
   }
-  if let ir.AddKind | ir.SubKind | ir.MulKind | ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.AndKind |
-    ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind | ir.NotKind | ir.EqKind | ir.NeKind |
-    ir.LtSKind | ir.LeSKind | ir.GtSKind | ir.GeSKind | ir.LtUKind | ir.LeUKind | ir.GtUKind | ir.GeUKind |
-    ir.MulhiUKind | ir.MulhiSKind = kt {
+  if let ir.AddKind | ir.SubKind | ir.MulKind | ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.AndKind | ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind | ir.NotKind | ir.EqKind | ir.NeKind | ir.LtSKind | ir.LeSKind | ir.GtSKind | ir.GeSKind | ir.LtUKind | ir.LeUKind | ir.GtUKind | ir.GeUKind | ir.MulhiUKind | ir.MulhiSKind = kt {
     return if w == 0 || w == 32 || w == 64 || w == ir.width_ptr() { "" } else { "0, 32, 64 or the pointer width" };
   }
   return "";

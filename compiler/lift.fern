@@ -4205,7 +4205,7 @@ function box_nested_lambdas_stmts(stmts: ast.Stmt[], acc: ast.ExprLambda[]): ast
       ast.StmtDefer(d) => {
         out = box_nested_lambdas_stmts([d.action], out);
       },
-      _ => {}
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {}
     }
   }
   return out;

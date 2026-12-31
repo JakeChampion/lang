@@ -877,7 +877,7 @@ pub function map_stmt_where[T](st: ast.Stmt, acc: T, visit_stmt: (ast.Stmt, T) =
         out = ast.StmtDefer(ast.StmtDefer { ...d, action: de });
       }
     },
-    _ => {}
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {}
   }
   return (out, a, changed);
 }
@@ -1337,7 +1337,7 @@ pub function elem_binders(elems: ast.PatElem[], acc: string[]): string[] {
       ast.TupleElem(inner) => {
         acc = elem_binders(inner, acc);
       },
-      ast.DiscardElem | ast.LiteralElem(_) => {},
+      ast.DiscardElem | ast.LiteralElem(_) => {}
     }
   }
   return acc;
@@ -1354,7 +1354,7 @@ pub function elem_patterns(elems: ast.PatElem[]): ast.Pattern[] {
       ast.TupleElem(inner) => {
         out = out.concat(elem_patterns(inner));
       },
-      ast.NameElem(_) | ast.DiscardElem | ast.LiteralElem(_) => {},
+      ast.NameElem(_) | ast.DiscardElem | ast.LiteralElem(_) => {}
     }
   }
   return out;

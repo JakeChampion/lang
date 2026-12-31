@@ -251,7 +251,7 @@ function desugar_ranges_one(st: ast.Stmt): ast.Stmt[] {
     ast.StmtAssign(a) => {
       return [ast.StmtAssign(ast.StmtAssign { ...a, value: dr_expr(a.value) })];
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return [st];
     }
   }

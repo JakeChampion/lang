@@ -28,14 +28,10 @@ pub enum Step {
 }
 
 pub function branches(kind: Step): bool {
-  return match kind {
-    NotEqualStep => true,
-    EqualStep => true,
-    BelowStep => true,
-    TaggedStep => true,
-    JumpStep => true,
-    _ => false,
-  };
+  if let NotEqualStep | EqualStep | BelowStep | TaggedStep | JumpStep = kind {
+    return true;
+  }
+  return false;
 }
 
 pub struct Op { kind: Step, a: string, b: string, target: string }

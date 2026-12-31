@@ -271,7 +271,7 @@ class Generator:
                 "  match (a, b) {\n"
                 f"    (Some(x), Some(y)) => {{\n      return {fn}_left(x, y, left);\n    }},\n"
                 "    (None(), None()) => {\n      return left;\n    },\n"
-                "    _ => {\n      return -1;\n    }\n  }\n}\n")
+                "    (Some(_), None()) | (None(), Some(_)) => {\n      return -1;\n    }\n  }\n}\n")
 
     def root(self, key):
         module, name = key

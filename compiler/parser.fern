@@ -3070,7 +3070,7 @@ function wrap_tuple_elems(path: ast.Stmt[], elems: ast.PatElem[], prefix: string
       ast.TupleElem(inner) => {
         cur = wrap_tuple_pattern(cur, en, inner, line, col);
       },
-      ast.NameElem(_) | ast.DiscardElem | ast.LiteralElem(_) => {},
+      ast.NameElem(_) | ast.DiscardElem | ast.LiteralElem(_) => {}
     }
     wi -= 1;
   }
@@ -5465,7 +5465,7 @@ pub function tuple_elems_irrefutable(elems: ast.PatElem[]): bool {
           return false;
         }
       },
-      ast.NameElem(_) | ast.DiscardElem => {},
+      ast.NameElem(_) | ast.DiscardElem => {}
     }
   }
   return true;

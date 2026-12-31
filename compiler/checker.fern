@@ -15891,7 +15891,7 @@ function unsafe_stmts(stmts: ast.Stmt[], s: Scope, inside: bool): util.Diag[] {
         let one: ast.Stmt[] = [d.action];
         out = util.append_diags(out, unsafe_stmts(one, cur, inside));
       },
-      _ => {}
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {}
     }
     cur = bind_stmt(st, cur);
   }
@@ -15939,7 +15939,7 @@ function lret_stmts(stmts: ast.Stmt[], s: Scope, unions: UnionSig[]): util.Diag[
         let one: ast.Stmt[] = [d.action];
         out = util.append_diags(out, lret_stmts(one, cur, unions));
       },
-      _ => {}
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {}
     }
     cur = bind_stmt(st, cur);
   }
@@ -17829,7 +17829,7 @@ function stmts_slit_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
         let one: ast.Stmt[] = [d.action];
         out = util.append_diags(out, stmts_slit_diags(one, s));
       },
-      _ => {}
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {}
     }
   }
   return out;
@@ -18541,7 +18541,7 @@ function struct_binder_diags(a: ast.StructArm, t: typeinfo.Type, s: Scope): util
       ast.PatternTest(pat) => {
         out = util.append_diags(out, nested_binder_diags(pat, struct_field_type(st, a.fields[j], s), s, a.line, a.col));
       },
-      ast.LiteralTest(_) => {},
+      ast.LiteralTest(_) => {}
     }
   }
   return out;
@@ -18624,7 +18624,7 @@ function tuple_binder_diags(elems: ast.PatElem[], s: Scope, whole: typeinfo.Type
       ast.TupleElem(inner) => {
         out = util.append_diags(out, tuple_binder_diags(inner, s, tt.elements[i], line, col));
       },
-      ast.DiscardElem | ast.LiteralElem(_) => {},
+      ast.DiscardElem | ast.LiteralElem(_) => {}
     }
     i += 1;
   }
@@ -18863,7 +18863,7 @@ function plain_elem_binders(elems: ast.PatElem[], acc: string[]): string[] {
       ast.TupleElem(inner) => {
         acc = plain_elem_binders(inner, acc);
       },
-      ast.DiscardElem | ast.LiteralElem(_) => {},
+      ast.DiscardElem | ast.LiteralElem(_) => {}
     }
   }
   return acc;
@@ -26060,7 +26060,7 @@ function typed_tuple_cover(elems: ast.PatElem[], t: typeinfo.Type, s: Scope): Co
       ast.TupleElem(inner) => {
         args = args.with(k, typed_tuple_cover(inner, types[k], s));
       },
-      ast.NameElem(_) | ast.DiscardElem | ast.LiteralElem(_) => {},
+      ast.NameElem(_) | ast.DiscardElem | ast.LiteralElem(_) => {}
     }
     k += 1;
   }
@@ -26918,7 +26918,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
         let one: ast.Stmt[] = [d.action];
         out = util.append_diags(out, stmts_call_diags(one, cur));
       },
-      _ => {}
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {}
     }
     cur = bind_stmt(st, cur);
   }
@@ -27024,7 +27024,7 @@ function vref_stmts(stmts: ast.Stmt[], s: Scope, ambig: string[]): util.Diag[] {
         let one: ast.Stmt[] = [d.action];
         out = util.append_diags(out, vref_stmts(one, cur, ambig));
       },
-      _ => {}
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {}
     }
     cur = bind_stmt(st, cur);
   }
@@ -32036,7 +32036,7 @@ function lu_tuple_pattern_values(pv: ast.PatVariant, tuple: ast.ExprTuple, own m
       ast.TupleElem(inner) => {
         matched = lu_pattern_values(astbuild.p_tuple(inner), tuple.elements[i], matched);
       },
-      ast.DiscardElem | ast.LiteralElem(_) => {},
+      ast.DiscardElem | ast.LiteralElem(_) => {}
     }
     i += 1;
   }
@@ -39251,7 +39251,7 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
         let one: ast.Stmt[] = [d.action];
         acc = lu_stmts(one, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(one, fx.noret), framed: false, in_defer: true }, outer, has_outer, fx, acc);
       },
-      _ => {}
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {}
     }
   }
   return acc;
@@ -41644,7 +41644,7 @@ function ow_tuple_scope(elems: ast.PatElem[], at_binding: string, scope: Scope, 
       ast.TupleElem(inner) => {
         out = ow_tuple_scope(inner, "", out, ty);
       },
-      ast.DiscardElem | ast.LiteralElem(_) => {},
+      ast.DiscardElem | ast.LiteralElem(_) => {}
     }
     i += 1;
   }
@@ -45381,7 +45381,7 @@ function e049_find(stmts: ast.Stmt[], enclosing: NameTy[][]): util.Diag[] {
         let one: ast.Stmt[] = [d.action];
         out = util.append_diags(out, e049_find(one, enclosing));
       },
-      _ => {}
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {}
     }
   }
   return out;
@@ -53285,7 +53285,7 @@ function pretype_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
     ast.StmtDefer(d) => {
       return ast.StmtDefer(ast.StmtDefer { ...d, action: pretype_stmt(d.action, s) });
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return st;
     }
   }
@@ -53800,7 +53800,7 @@ function qualify_stmt(st: ast.Stmt, s: Scope, coll: util.NameIndex): ast.Stmt {
     ast.StmtDefer(d) => {
       return ast.StmtDefer(ast.StmtDefer { ...d, action: qualify_stmt(d.action, s, coll) });
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return st;
     }
   }
@@ -65641,7 +65641,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       let (ds, dst) = lit_stmt(d.action, s, st);
       return (s, dst);
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return (s, st);
     }
   }

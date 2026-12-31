@@ -62,27 +62,16 @@ pub enum Instruction {
 
 // Does the instruction only move data between registers, memory and the stack?
 pub function moves_data(kind: Instruction): bool {
-  return match kind {
-    MoveIns => true,
-    LoadIns => true,
-    StoreIns => true,
-    MoveImmediateIns => true,
-    PushIns => true,
-    PopIns => true,
-    _ => false,
-  };
+  if let MoveIns | LoadIns | StoreIns | MoveImmediateIns | PushIns | PopIns = kind {
+    return true;
+  }
+  return false;
 }
 
 // Does the instruction calculate a register from registers and immediates?
 pub function computes(kind: Instruction): bool {
-  return match kind {
-    BitScanIns => true,
-    SubtractIns => true,
-    AddIns => true,
-    AndIns => true,
-    NegateIns => true,
-    ShiftLeftByClIns => true,
-    ShiftRightByClIns => true,
-    _ => false,
-  };
+  if let BitScanIns | SubtractIns | AddIns | AndIns | NegateIns | ShiftLeftByClIns | ShiftRightByClIns = kind {
+    return true;
+  }
+  return false;
 }

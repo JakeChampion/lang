@@ -2223,7 +2223,8 @@ function comp_canon_typed(kind: ImportKind, typeop: i32): i32[] {
     StreamNewImport => wsection(8, leb_u32([1, 14], typeop)),
     ReadableDropImport => wsection(8, leb_u32([1, 19], typeop)),
     WritableDropImport => wsection(8, leb_u32([1, 20], typeop)),
-    _ => wsection(8, [1, typeop]),
+    CanonImport => wsection(8, [1, typeop]),
+    DirectImport | MemoryImport | ReallocImport | AsyncImport | AsyncReallocImport | WaitImport | StreamReadImport | StreamWriteImport => wsection(8, [1, typeop]),
   };
 }
 

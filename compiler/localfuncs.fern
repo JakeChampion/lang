@@ -609,7 +609,7 @@ function hl_rewrite(stmts: ast.Stmt[], outer: HlScope, hoisted: ast.FuncDecl[]):
           out = out.append(parser.s_defer(dr_stmts[0]));
         }
       },
-      _ => {
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
         out = out.append(work[i]);
       }
     }

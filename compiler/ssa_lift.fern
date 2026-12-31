@@ -61,105 +61,37 @@ enum Lift {
 
 // An op that reads or writes memory, calls a helper or talks to the host.
 function is_memory(lift: Lift): bool {
-  return match lift {
-    MemoryLift | HostLift | CallLift(_) => true,
-    _ => false,
-  };
+  if let MemoryLift | HostLift | CallLift(_) = lift {
+    return true;
+  }
+  return false;
 }
 
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
 function lift_of(kind: ir.OpKind): Lift {
   return match kind {
-    ir.ConstI32Kind | ir.ConstI32TextKind | ir.ConstI64Kind | ir.IntExtendKind | ir.IntWrapKind | ir.IntCastKind |
-      ir.U32WrapKind | ir.LoadLocalKind | ir.StoreLocalKind | ir.TeeLocalKind | ir.NotKind | ir.DynDispatchKind |
-      ir.CallDirectKind | ir.BlockKind | ir.LoopKind | ir.IfKind | ir.ElseKind | ir.EndKind | ir.BrKind |
-      ir.BrifKind | ir.DropKind | ir.ReturnKind | ir.BrTableKind => SpineLift,
-    ir.AddKind | ir.SubKind | ir.MulKind | ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.AndKind |
-      ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind | ir.EqKind | ir.NeKind | ir.LtSKind |
-      ir.LeSKind | ir.GtSKind | ir.GeSKind | ir.LtUKind | ir.LeUKind | ir.GtUKind | ir.GeUKind | ir.MulhiUKind |
-      ir.MulhiSKind => BinaryLift,
-    ir.ConstStrKind | ir.ConstFuncKind | ir.RawStore8Kind | ir.RawLoad8Kind | ir.RawStorePtrKind | ir.RawLoadPtrKind |
-      ir.ArrMakeKind | ir.ArrGetKind | ir.ArrSetKind | ir.ArrLenKind | ir.StrLenKind | ir.StrIndexKind |
-      ir.StrSliceKind | ir.OptMakeKind | ir.OptTagKind | ir.OptPayloadKind | ir.OptSetPayloadKind |
-      ir.StructMakeKind | ir.StructGetKind | ir.StructSetKind | ir.StructSetShapeKind | ir.TupleMakeKind |
-      ir.TupleGetKind | ir.TupleSetKind | ir.VariantIsKind | ir.CallIndirectKind | ir.OpenFileKind |
-      ir.ConstStructKind | ir.ReadLinkKind | ir.OpenReaderWithKind | ir.OpenWriterWithKind | ir.StrDataKind |
-      ir.SignalCatchKind | ir.SignalCatchInterruptingKind | ir.CtMarkKind | ir.DirEntriesKind | ir.DirStatKind |
-      ir.DirUnlinkKind | ir.DirOpenFileKind | ir.VariantBelowKind | ir.VariantIndexKind => MemoryLift,
-    ir.AllocKind | ir.AllocU8Kind | ir.RawAllocKind | ir.StrFromBytesKind | ir.StrBytesKind | ir.StrToUpperKind |
-      ir.StrToLowerKind | ir.StrTrimKind | ir.StrLinesKind | ir.TcpCloseKind | ir.PrintStrKind | ir.EprintStrKind |
-      ir.PutcharKind | ir.ReadFileKind | ir.ReadDirKind | ir.RemoveDirAllKind | ir.RemoveFileKind | ir.TempDirKind |
-      ir.StatKind | ir.EnvKind | ir.ReaderCloseKind | ir.SleepMsKind | ir.RandomBytesKind | ir.TimerFdKind |
-      ir.TcpListenKind | ir.TcpAcceptKind | ir.ProcWaitpidKind | ir.CreateDirAllKind | ir.IsattyKind |
-      ir.ReadFileBytesKind | ir.LstatKind | ir.FdStatKind | ir.SignalIgnoreKind | ir.SignalDefaultKind |
-      ir.UnameFieldKind | ir.RemoveDirKind | ir.UmaskKind | ir.SleepNsKind | ir.StatfsKind | ir.ProcessAliveKind |
-      ir.WindowSizeKind | ir.ChdirKind | ir.SignalDispositionKind | ir.SetPriorityKind | ir.ProcWaitpidNohangKind |
-      ir.FdFsyncKind | ir.FdFdatasyncKind | ir.FdSyncfsKind | ir.FdFlagsKind | ir.ReadDirAllKind | ir.TermiosGetKind |
-      ir.ChrootKind | ir.SetuidKind | ir.SetgidKind | ir.SetgroupsKind | ir.TcpLocalPortKind | ir.UnixConnectKind |
-      ir.ReadDirInoKind | ir.SignalRaiseKind | ir.ProcWaitpidStatusKind | ir.SysctlKind | ir.OpenDirKind |
-      ir.ReadDirInoAllKind | ir.RingNewKind | ir.PrctlQueryKind | ir.AllocUninitKind | ir.MapFileKind |
-      ir.ReaderFromFdKind | ir.SecretMapKind | ir.ProcNewSessionKind => CallLift(1),
-    ir.ArrPushKind | ir.ArrPushOwnedKind | ir.ArrPushI64Kind | ir.ArrPushF64Kind | ir.StrConcatKind | ir.StrEqKind |
-      ir.StrCmpKind | ir.StrSplitKind | ir.StrRepeatKind | ir.WriteFileKind | ir.ReadChunkKind | ir.PollKind |
-      ir.WriterWriteKind | ir.ProcExecKind | ir.WriteFileExecKind | ir.AccessKind | ir.CreateDirKind |
-      ir.CreateLinkKind | ir.CreateSymlinkKind | ir.RenameKind | ir.ChmodKind | ir.TruncateKind | ir.SignalMaskKind |
-      ir.WriterTruncateKind | ir.SetProcessGroupKind | ir.SignalSendKind | ir.ArrPushOwnedI64Kind |
-      ir.ArrPushOwnedF64Kind | ir.WriteSomeKind | ir.FdDupOntoKind | ir.UdpBindKind | ir.UnixListenKind |
-      ir.TcpRecvIntoKind | ir.ReadChunkBytesKind | ir.WriteBytesKind | ir.WriteSomeBytesKind | ir.WriteFileBytesKind |
-      ir.TcpSendBytesKind | ir.RenameNoreplaceKind | ir.RenameExchangeKind | ir.GetxattrKind | ir.LgetxattrKind |
-      ir.GetxattrBytesKind | ir.LgetxattrBytesKind | ir.ClockSetKind | ir.CloneFileKind | ir.SetExtprocKind |
-      ir.DirOpenKind | ir.WriterSpliceForeverKind | ir.WriterNonblockingKind | ir.TcpAcceptWithKind |
-      ir.VsockConnectKind | ir.SecretLockKind | ir.SecretUnmapKind | ir.UdpBindSharedKind => CallLift(2),
-    ir.ArrSliceKind | ir.StrReplaceKind | ir.SubprocessKind | ir.ReaderSeekKind | ir.ProcExecAsKind |
-      ir.TermiosSetKind | ir.SetWindowSizeKind | ir.ChmodAtKind | ir.ReaderSpliceKind | ir.TcpSocketCtlKind |
-      ir.UdpConnectKind | ir.UdpRecvfromKind | ir.TcpConnectWithKind | ir.ReactorWaitKind | ir.TcpSendfileKind |
-      ir.SetxattrKind | ir.LsetxattrKind | ir.FdDropCacheKind | ir.SetxattrBytesKind | ir.LsetxattrBytesKind |
-      ir.StrFromBytesRangeKind | ir.TcpSendBufKind | ir.ReaderCopyRangeKind | ir.DirAccessKind | ir.RingWaitKind |
-      ir.RingRecvKind | ir.UdpBindWithKind | ir.TcpAddrIntoKind => CallLift(3),
-    ir.MknodKind | ir.ChownAtKind | ir.TcpListenWithKind | ir.UdpSendtoKind | ir.ReactorCtlKind |
-      ir.UdpSendtoBytesKind | ir.DirChmodKind | ir.RingCtlKind | ir.TcpKtlsKind | ir.RingSendZcKind |
-      ir.UdpSendmmsgKind | ir.UdpRecvmmsgKind | ir.UdpMulticastKind => CallLift(4),
+    ir.ConstI32Kind | ir.ConstI32TextKind | ir.ConstI64Kind | ir.IntExtendKind | ir.IntWrapKind | ir.IntCastKind | ir.U32WrapKind | ir.LoadLocalKind | ir.StoreLocalKind | ir.TeeLocalKind | ir.NotKind | ir.DynDispatchKind | ir.CallDirectKind | ir.BlockKind | ir.LoopKind | ir.IfKind | ir.ElseKind | ir.EndKind | ir.BrKind | ir.BrifKind | ir.DropKind | ir.ReturnKind | ir.BrTableKind => SpineLift,
+    ir.AddKind | ir.SubKind | ir.MulKind | ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.AndKind | ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind | ir.EqKind | ir.NeKind | ir.LtSKind | ir.LeSKind | ir.GtSKind | ir.GeSKind | ir.LtUKind | ir.LeUKind | ir.GtUKind | ir.GeUKind | ir.MulhiUKind | ir.MulhiSKind => BinaryLift,
+    ir.ConstStrKind | ir.ConstFuncKind | ir.RawStore8Kind | ir.RawLoad8Kind | ir.RawStorePtrKind | ir.RawLoadPtrKind | ir.ArrMakeKind | ir.ArrGetKind | ir.ArrSetKind | ir.ArrLenKind | ir.StrLenKind | ir.StrIndexKind | ir.StrSliceKind | ir.OptMakeKind | ir.OptTagKind | ir.OptPayloadKind | ir.OptSetPayloadKind | ir.StructMakeKind | ir.StructGetKind | ir.StructSetKind | ir.StructSetShapeKind | ir.TupleMakeKind | ir.TupleGetKind | ir.TupleSetKind | ir.VariantIsKind | ir.CallIndirectKind | ir.OpenFileKind | ir.ConstStructKind | ir.ReadLinkKind | ir.OpenReaderWithKind | ir.OpenWriterWithKind | ir.StrDataKind | ir.SignalCatchKind | ir.SignalCatchInterruptingKind | ir.CtMarkKind | ir.DirEntriesKind | ir.DirStatKind | ir.DirUnlinkKind | ir.DirOpenFileKind | ir.VariantBelowKind | ir.VariantIndexKind => MemoryLift,
+    ir.AllocKind | ir.AllocU8Kind | ir.RawAllocKind | ir.StrFromBytesKind | ir.StrBytesKind | ir.StrToUpperKind | ir.StrToLowerKind | ir.StrTrimKind | ir.StrLinesKind | ir.TcpCloseKind | ir.PrintStrKind | ir.EprintStrKind | ir.PutcharKind | ir.ReadFileKind | ir.ReadDirKind | ir.RemoveDirAllKind | ir.RemoveFileKind | ir.TempDirKind | ir.StatKind | ir.EnvKind | ir.ReaderCloseKind | ir.SleepMsKind | ir.RandomBytesKind | ir.TimerFdKind | ir.TcpListenKind | ir.TcpAcceptKind | ir.ProcWaitpidKind | ir.CreateDirAllKind | ir.IsattyKind | ir.ReadFileBytesKind | ir.LstatKind | ir.FdStatKind | ir.SignalIgnoreKind | ir.SignalDefaultKind | ir.UnameFieldKind | ir.RemoveDirKind | ir.UmaskKind | ir.SleepNsKind | ir.StatfsKind | ir.ProcessAliveKind | ir.WindowSizeKind | ir.ChdirKind | ir.SignalDispositionKind | ir.SetPriorityKind | ir.ProcWaitpidNohangKind | ir.FdFsyncKind | ir.FdFdatasyncKind | ir.FdSyncfsKind | ir.FdFlagsKind | ir.ReadDirAllKind | ir.TermiosGetKind | ir.ChrootKind | ir.SetuidKind | ir.SetgidKind | ir.SetgroupsKind | ir.TcpLocalPortKind | ir.UnixConnectKind | ir.ReadDirInoKind | ir.SignalRaiseKind | ir.ProcWaitpidStatusKind | ir.SysctlKind | ir.OpenDirKind | ir.ReadDirInoAllKind | ir.RingNewKind | ir.PrctlQueryKind | ir.AllocUninitKind | ir.MapFileKind | ir.ReaderFromFdKind | ir.SecretMapKind | ir.ProcNewSessionKind => CallLift(1),
+    ir.ArrPushKind | ir.ArrPushOwnedKind | ir.ArrPushI64Kind | ir.ArrPushF64Kind | ir.StrConcatKind | ir.StrEqKind | ir.StrCmpKind | ir.StrSplitKind | ir.StrRepeatKind | ir.WriteFileKind | ir.ReadChunkKind | ir.PollKind | ir.WriterWriteKind | ir.ProcExecKind | ir.WriteFileExecKind | ir.AccessKind | ir.CreateDirKind | ir.CreateLinkKind | ir.CreateSymlinkKind | ir.RenameKind | ir.ChmodKind | ir.TruncateKind | ir.SignalMaskKind | ir.WriterTruncateKind | ir.SetProcessGroupKind | ir.SignalSendKind | ir.ArrPushOwnedI64Kind | ir.ArrPushOwnedF64Kind | ir.WriteSomeKind | ir.FdDupOntoKind | ir.UdpBindKind | ir.UnixListenKind | ir.TcpRecvIntoKind | ir.ReadChunkBytesKind | ir.WriteBytesKind | ir.WriteSomeBytesKind | ir.WriteFileBytesKind | ir.TcpSendBytesKind | ir.RenameNoreplaceKind | ir.RenameExchangeKind | ir.GetxattrKind | ir.LgetxattrKind | ir.GetxattrBytesKind | ir.LgetxattrBytesKind | ir.ClockSetKind | ir.CloneFileKind | ir.SetExtprocKind | ir.DirOpenKind | ir.WriterSpliceForeverKind | ir.WriterNonblockingKind | ir.TcpAcceptWithKind | ir.VsockConnectKind | ir.SecretLockKind | ir.SecretUnmapKind | ir.UdpBindSharedKind => CallLift(2),
+    ir.ArrSliceKind | ir.StrReplaceKind | ir.SubprocessKind | ir.ReaderSeekKind | ir.ProcExecAsKind | ir.TermiosSetKind | ir.SetWindowSizeKind | ir.ChmodAtKind | ir.ReaderSpliceKind | ir.TcpSocketCtlKind | ir.UdpConnectKind | ir.UdpRecvfromKind | ir.TcpConnectWithKind | ir.ReactorWaitKind | ir.TcpSendfileKind | ir.SetxattrKind | ir.LsetxattrKind | ir.FdDropCacheKind | ir.SetxattrBytesKind | ir.LsetxattrBytesKind | ir.StrFromBytesRangeKind | ir.TcpSendBufKind | ir.ReaderCopyRangeKind | ir.DirAccessKind | ir.RingWaitKind | ir.RingRecvKind | ir.UdpBindWithKind | ir.TcpAddrIntoKind => CallLift(3),
+    ir.MknodKind | ir.ChownAtKind | ir.TcpListenWithKind | ir.UdpSendtoKind | ir.ReactorCtlKind | ir.UdpSendtoBytesKind | ir.DirChmodKind | ir.RingCtlKind | ir.TcpKtlsKind | ir.RingSendZcKind | ir.UdpSendmmsgKind | ir.UdpRecvmmsgKind | ir.UdpMulticastKind => CallLift(4),
     ir.DirChownKind => CallLift(5),
     ir.SetFileTimesKind | ir.WriterSetTimesKind => CallLift(6),
-    ir.LoadKind | ir.LoadI32Kind | ir.LoadI64Kind | ir.LoadPtrKind | ir.StoreI32Kind | ir.StorePtrKind |
-      ir.RawStringKind | ir.ExitKind | ir.ArgsKind | ir.MonotonicNsKind | ir.NowNsKind | ir.NowUnixMsKind |
-      ir.RandomI32Kind | ir.StoreI64Kind | ir.Syscall3Kind | ir.RawScratchKind | ir.Syscall4Kind | ir.RawEnvironKind |
-      ir.ArrPushSharedCountKind | ir.ArrPushSharedBytesKind | ir.ClzKind | ir.CtzKind | ir.PopcountKind |
-      ir.MapHashSeedKind | ir.RawAddrKind | ir.RawArrBoxKind | ir.Syscall5Kind | ir.GeteuidKind | ir.GetegidKind |
-      ir.HostnameKind | ir.GetuidKind | ir.GetgidKind | ir.GetgroupsKind | ir.EnvironKind | ir.GetcwdKind |
-      ir.CpuCountKind | ir.RlimitNofileKind | ir.PriorityKind | ir.RawCoverKind | ir.LineKind | ir.SyncKind |
-      ir.Syscall6Kind | ir.RawSplicePipeKind | ir.ReactorNewKind | ir.RawTaskStateKind | ir.ClockResolutionKind |
-      ir.DisableCoreDumpsKind | ir.MountsKind | ir.PipeKind | ir.BswapKind | ir.MmioLoadKind | ir.MmioStoreKind |
-      ir.FenceKind | ir.WfiKind | ir.HvcKind | ir.SmcKind | ir.PortInKind | ir.PortOutKind | ir.RawVdsoKind |
-      ir.BootInfoKind | ir.SysregReadKind | ir.SysregWriteKind | ir.CacheCleanKind | ir.CacheFlushKind |
-      ir.TlbFlushKind | ir.TlbFlushAllKind | ir.BreakpointKind | ir.IrqMaskKind | ir.IrqUnmaskKind | ir.IrqWaitKind |
-      ir.IrqPendingKind | ir.UserRunKind | ir.CacheSyncCodeKind | ir.AtomicLoadAcquireKind |
-      ir.AtomicStoreReleaseKind | ir.AtomicFetchAddKind | ir.AtomicCasKind | ir.SecondaryEntryKind |
-      ir.ProcWaitAnyKind | ir.AreaKind | ir.DropStateKind | ir.ProcWaitAnyNohangKind | ir.PtyOpenKind => HostLift,
-    ir.VsplatKind | ir.VextractKind | ir.VreplaceKind | ir.VaddKind | ir.VsubKind | ir.VmulKind | ir.VdivKind |
-      ir.VminKind | ir.VmaxKind | ir.VfmaKind | ir.VsqrtKind | ir.VabsKind | ir.VnegKind | ir.VfloorKind |
-      ir.VceilKind | ir.VtruncKind | ir.VroundKind | ir.VeqKind | ir.VneKind | ir.VltKind | ir.VleKind | ir.VgtKind |
-      ir.VgeKind | ir.VandKind | ir.VorKind | ir.VxorKind | ir.VandnotKind | ir.VselectKind | ir.VloadKind |
-      ir.VstoreKind | ir.VgetKind | ir.VsetKind | ir.VbitmaskKind | ir.VpackKind | ir.VpermuteKind |
-      ir.VextractBitsKind | ir.VloadF32Kind | ir.ViaddKind | ir.VisubKind | ir.ViaddsKind | ir.ViadduKind |
-      ir.VisubsKind | ir.VisubuKind | ir.ViminsKind | ir.ViminuKind | ir.VimaxsKind | ir.VimaxuKind | ir.ViavgKind |
-      ir.VieqKind | ir.VineKind | ir.ViltsKind | ir.ViltuKind | ir.VinegKind | ir.ViabsKind | ir.VisplatKind |
-      ir.ViextractsKind | ir.ViextractuKind | ir.VibitmaskKind | ir.VireplaceKind | ir.VimulKind | ir.VishlKind |
-      ir.VishrsKind | ir.VishruKind | ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind |
-      ir.VinarrowsKind | ir.VinarrowuKind | ir.ViswizzleKind | ir.VfromintKind | ir.VtointKind => LaneLift,
-    ir.ConstF64Kind | ir.I32ToF64Kind | ir.F64ToI32Kind | ir.F64ToI64Kind | ir.F32BitsKind | ir.F32FromBitsKind |
-      ir.F64BitsKind | ir.F64FromBitsKind | ir.FaddKind | ir.FsubKind | ir.FmulKind | ir.FdivKind | ir.FeqKind |
-      ir.FneKind | ir.FltKind | ir.FleKind | ir.FgtKind | ir.FgeKind | ir.FnegKind | ir.FabsKind | ir.FsqrtKind |
-      ir.FceilKind | ir.FfloorKind | ir.FtruncKind | ir.FroundKind | ir.FfmaKind | ir.Ffma32Kind | ir.F32RoundKind |
-      ir.IntToF32Kind => FloatLift,
+    ir.LoadKind | ir.LoadI32Kind | ir.LoadI64Kind | ir.LoadPtrKind | ir.StoreI32Kind | ir.StorePtrKind | ir.RawStringKind | ir.ExitKind | ir.ArgsKind | ir.MonotonicNsKind | ir.NowNsKind | ir.NowUnixMsKind | ir.RandomI32Kind | ir.StoreI64Kind | ir.Syscall3Kind | ir.RawScratchKind | ir.Syscall4Kind | ir.RawEnvironKind | ir.ArrPushSharedCountKind | ir.ArrPushSharedBytesKind | ir.ClzKind | ir.CtzKind | ir.PopcountKind | ir.MapHashSeedKind | ir.RawAddrKind | ir.RawArrBoxKind | ir.Syscall5Kind | ir.GeteuidKind | ir.GetegidKind | ir.HostnameKind | ir.GetuidKind | ir.GetgidKind | ir.GetgroupsKind | ir.EnvironKind | ir.GetcwdKind | ir.CpuCountKind | ir.RlimitNofileKind | ir.PriorityKind | ir.RawCoverKind | ir.LineKind | ir.SyncKind | ir.Syscall6Kind | ir.RawSplicePipeKind | ir.ReactorNewKind | ir.RawTaskStateKind | ir.ClockResolutionKind | ir.DisableCoreDumpsKind | ir.MountsKind | ir.PipeKind | ir.BswapKind | ir.MmioLoadKind | ir.MmioStoreKind | ir.FenceKind | ir.WfiKind | ir.HvcKind | ir.SmcKind | ir.PortInKind | ir.PortOutKind | ir.RawVdsoKind | ir.BootInfoKind | ir.SysregReadKind | ir.SysregWriteKind | ir.CacheCleanKind | ir.CacheFlushKind | ir.TlbFlushKind | ir.TlbFlushAllKind | ir.BreakpointKind | ir.IrqMaskKind | ir.IrqUnmaskKind | ir.IrqWaitKind | ir.IrqPendingKind | ir.UserRunKind | ir.CacheSyncCodeKind | ir.AtomicLoadAcquireKind | ir.AtomicStoreReleaseKind | ir.AtomicFetchAddKind | ir.AtomicCasKind | ir.SecondaryEntryKind | ir.ProcWaitAnyKind | ir.AreaKind | ir.DropStateKind | ir.ProcWaitAnyNohangKind | ir.PtyOpenKind => HostLift,
+    ir.VsplatKind | ir.VextractKind | ir.VreplaceKind | ir.VaddKind | ir.VsubKind | ir.VmulKind | ir.VdivKind | ir.VminKind | ir.VmaxKind | ir.VfmaKind | ir.VsqrtKind | ir.VabsKind | ir.VnegKind | ir.VfloorKind | ir.VceilKind | ir.VtruncKind | ir.VroundKind | ir.VeqKind | ir.VneKind | ir.VltKind | ir.VleKind | ir.VgtKind | ir.VgeKind | ir.VandKind | ir.VorKind | ir.VxorKind | ir.VandnotKind | ir.VselectKind | ir.VloadKind | ir.VstoreKind | ir.VgetKind | ir.VsetKind | ir.VbitmaskKind | ir.VpackKind | ir.VpermuteKind | ir.VextractBitsKind | ir.VloadF32Kind | ir.ViaddKind | ir.VisubKind | ir.ViaddsKind | ir.ViadduKind | ir.VisubsKind | ir.VisubuKind | ir.ViminsKind | ir.ViminuKind | ir.VimaxsKind | ir.VimaxuKind | ir.ViavgKind | ir.VieqKind | ir.VineKind | ir.ViltsKind | ir.ViltuKind | ir.VinegKind | ir.ViabsKind | ir.VisplatKind | ir.ViextractsKind | ir.ViextractuKind | ir.VibitmaskKind | ir.VireplaceKind | ir.VimulKind | ir.VishlKind | ir.VishrsKind | ir.VishruKind | ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind | ir.VinarrowsKind | ir.VinarrowuKind | ir.ViswizzleKind | ir.VfromintKind | ir.VtointKind => LaneLift,
+    ir.ConstF64Kind | ir.I32ToF64Kind | ir.F64ToI32Kind | ir.F64ToI64Kind | ir.F32BitsKind | ir.F32FromBitsKind | ir.F64BitsKind | ir.F64FromBitsKind | ir.FaddKind | ir.FsubKind | ir.FmulKind | ir.FdivKind | ir.FeqKind | ir.FneKind | ir.FltKind | ir.FleKind | ir.FgtKind | ir.FgeKind | ir.FnegKind | ir.FabsKind | ir.FsqrtKind | ir.FceilKind | ir.FfloorKind | ir.FtruncKind | ir.FroundKind | ir.FfmaKind | ir.Ffma32Kind | ir.F32RoundKind | ir.IntToF32Kind => FloatLift,
     _ => FlatLift,
   };
 }
 
 pub function admits(op: ir.Op): bool {
-  return match lift_of(op.kind_tag) {
-    FlatLift => flat_arm_op(op),
-    _ => true,
-  };
+  if let FlatLift = lift_of(op.kind_tag) {
+    return flat_arm_op(op);
+  }
+  return true;
 }
 
 function flat_name(op: ir.Op): string {
@@ -486,14 +418,11 @@ function slot_offset(slot: i32): i32 {
 function lift_prod_mem(lift: Lift, op: ir.Op, nvals: i32, stack: i32[], cur_insts: ssa.SInst[]): LiftVals {
   let lv = LiftVals { nvals: nvals, stack: stack, insts: cur_insts, ok: true };
   let kind = op.kind_tag;
-  match lift {
-    HostLift => {
-      return lift_prod_host(op, lv);
-    },
-    CallLift(argc) => {
-      return lift_pop_push(lv, argc, prod_call_kind(kind), unique_push(op) + counted_bit(op), ir.kind_name(kind) + packed_suffix(op));
-    },
-    _ => {},
+  if let HostLift = lift {
+    return lift_prod_host(op, lv);
+  }
+  if let CallLift(argc) = lift {
+    return lift_pop_push(lv, argc, prod_call_kind(kind), unique_push(op) + counted_bit(op), ir.kind_name(kind) + packed_suffix(op));
   }
   if kind == ir.RawStore8Kind || kind == ir.RawStorePtrKind || kind == ir.StructSetKind || kind == ir.TupleSetKind || kind == ir.ArrSetKind || kind == ir.OptSetPayloadKind {
     return lift_prod_store(op, lv);

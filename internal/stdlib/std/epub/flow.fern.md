@@ -1240,6 +1240,8 @@ function (w: Walk) placed(own f: Frame, up: Frame, m: Sides, inner: Sides): Fram
 enum Display { NoBox, Inline, Block, ListItem, Cell, Contents }
 
 // The kind of box of the element in work.
+// One arm for each value of the property.
+// fern-lint: allow cyclomatic-complexity
 function (w: Walk) display(): Display {
   let text = w.given(P_DISPLAY);
   if text == "" || text.starts_with("inline") || text.starts_with("ruby") {

@@ -28,7 +28,9 @@ function fern_files(dir: string): string[] {
 
 function main(): i32 {
   let av = args();
-  let cfg = lint.Config { ...lint.default_config(), unreachable: lint.Allow };
+  let limit = lint.default_config().max;
+  // The limit 0 gives the score of each function that has no `allow`.
+  let cfg = lint.Config { ...lint.default_config(), max: 0, unreachable: lint.Allow };
   let no_cover: coverreport.File[] = [];
   let out = "";
   for i in 1..av.len() {
@@ -47,18 +49,15 @@ function main(): i32 {
       let m = parser.parse_module(lx.tokens);
       for fd in lint.lint_file(cfg, f, src, m, lx.comments, no_cover) {
         if fd.rule == lint.COMPLEXITY {
-          excess = excess + fd.value - cfg.max;
+          if fd.value > limit {
+            excess = excess + fd.value - limit;
+          }
+          if fd.value > worst {
+            worst = fd.value;
+            worst_name = fd.msg.split("`")[1];
+          }
         } else {
           problems = problems + "directive " + f + ":" + util.i32_to_string(fd.line) + ": " + fd.msg + "\n";
-        }
-      }
-      for fd in m.funcs {
-        if lint.scored(m, fd) {
-          let s = lint.score(fd);
-          if s > worst {
-            worst = s;
-            worst_name = lint.display_name(fd);
-          }
         }
       }
     }

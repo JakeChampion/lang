@@ -55,19 +55,16 @@ function by_width(narrow: string, wide: string): string[] {
 
 // The tags of the three forms of a kind. An empty list is a kind with no rule:
 // its operands and its result get their classes from the locals only.
+// Each kind of a set counts as one branch.
+// fern-lint: allow cyclomatic-complexity
 function forms_of(t: ir.OpKind): string[] {
   return match t {
-    ir.AddKind | ir.SubKind | ir.MulKind | ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.AndKind |
-      ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind => by_width("ww_w", "ll_l"),
-    ir.EqKind | ir.NeKind | ir.LtSKind | ir.LeSKind | ir.GtSKind | ir.GeSKind | ir.LtUKind | ir.LeUKind | ir.GtUKind |
-      ir.GeUKind => by_width("ww_w", "ll_w"),
+    ir.AddKind | ir.SubKind | ir.MulKind | ir.DivSKind | ir.DivUKind | ir.RemSKind | ir.RemUKind | ir.AndKind | ir.OrKind | ir.XorKind | ir.ShlKind | ir.ShrSKind | ir.ShrUKind => by_width("ww_w", "ll_l"),
+    ir.EqKind | ir.NeKind | ir.LtSKind | ir.LeSKind | ir.GtSKind | ir.GeSKind | ir.LtUKind | ir.LeUKind | ir.GtUKind | ir.GeUKind => by_width("ww_w", "ll_w"),
     ir.BswapKind => by_width("w_w", "l_l"),
     ir.ClzKind | ir.CtzKind | ir.PopcountKind | ir.RetWordKind => by_width("w_w", "l_w"),
     ir.MulhiUKind | ir.MulhiSKind => same("ll_l"),
-    ir.NotKind | ir.IntCastKind | ir.U32WrapKind | ir.LoadKind | ir.LoadI32Kind | ir.LoadPtrKind | ir.AllocKind |
-      ir.RawAllocKind | ir.OptTagKind | ir.VariantIsKind | ir.VariantBelowKind | ir.VariantIndexKind |
-      ir.StructSetShapeKind | ir.ArrLenKind | ir.StrLenKind | ir.StrDataKind | ir.ArrRcKind | ir.AllocU8Kind |
-      ir.AllocUninitKind => same("w_w"),
+    ir.NotKind | ir.IntCastKind | ir.U32WrapKind | ir.LoadKind | ir.LoadI32Kind | ir.LoadPtrKind | ir.AllocKind | ir.RawAllocKind | ir.OptTagKind | ir.VariantIsKind | ir.VariantBelowKind | ir.VariantIndexKind | ir.StructSetShapeKind | ir.ArrLenKind | ir.StrLenKind | ir.StrDataKind | ir.ArrRcKind | ir.AllocU8Kind | ir.AllocUninitKind => same("w_w"),
     ir.IntExtendKind | ir.LoadI64Kind | ir.AtomicLoadAcquireKind | ir.AreaGetKind => same("w_l"),
     ir.IntWrapKind => same("l_w"),
     ir.I32ToF64Kind | ir.IntToF32Kind => by_width("w_d", "l_d"),
@@ -77,8 +74,7 @@ function forms_of(t: ir.OpKind): string[] {
     ir.F32FromBitsKind => same("w_d"),
     ir.FaddKind | ir.FsubKind | ir.FmulKind | ir.FdivKind => same("dd_d"),
     ir.FeqKind | ir.FneKind | ir.FltKind | ir.FleKind | ir.FgtKind | ir.FgeKind => same("dd_w"),
-    ir.FnegKind | ir.FabsKind | ir.FsqrtKind | ir.FceilKind | ir.FfloorKind | ir.FtruncKind | ir.FroundKind |
-      ir.F32RoundKind => same("d_d"),
+    ir.FnegKind | ir.FabsKind | ir.FsqrtKind | ir.FceilKind | ir.FfloorKind | ir.FtruncKind | ir.FroundKind | ir.F32RoundKind => same("d_d"),
     ir.FfmaKind | ir.Ffma32Kind => same("ddd_d"),
     ir.ConstI32Kind | ir.ConstI32TextKind | ir.ConstStrKind | ir.ConstFuncKind | ir.ConstStructKind | ir.PtrWidthKind => same("_w"),
     ir.ConstI64Kind | ir.HeapAllocCountKind | ir.StackLeftKind => same("_l"),
@@ -86,8 +82,7 @@ function forms_of(t: ir.OpKind): string[] {
     ir.CallWordKind => by_width("_w", "_l"),
     ir.IfKind | ir.BrifKind | ir.BrTableKind => same("w_x"),
     ir.StoreI64Kind | ir.AtomicStoreReleaseKind | ir.AreaSetKind | ir.ArrPushI64Kind | ir.ArrPushOwnedI64Kind => same("wl_w"),
-    ir.StoreI32Kind | ir.StorePtrKind | ir.FreeKind | ir.RawLoad8Kind | ir.RawLoadPtrKind | ir.RawAddrKind |
-      ir.ArrPushKind | ir.ArrPushOwnedKind | ir.StrConcatKind | ir.StrEqKind | ir.StrCmpKind | ir.StrIndexKind => same("ww_w"),
+    ir.StoreI32Kind | ir.StorePtrKind | ir.FreeKind | ir.RawLoad8Kind | ir.RawLoadPtrKind | ir.RawAddrKind | ir.ArrPushKind | ir.ArrPushOwnedKind | ir.StrConcatKind | ir.StrEqKind | ir.StrCmpKind | ir.StrIndexKind => same("ww_w"),
     ir.RawStore8Kind | ir.RawStorePtrKind | ir.MemcpyKind | ir.MemsetKind | ir.ArrSliceKind | ir.StrSliceKind => same("www_w"),
     ir.MmioLoadKind => by_width("w_w", "w_l"),
     ir.MmioStoreKind => by_width("ww_w", "wl_w"),
@@ -99,19 +94,13 @@ function forms_of(t: ir.OpKind): string[] {
     ir.ArrGetKind => ["ww_w", "ww_d", "ww_l"],
     ir.ArrSetKind => ["www_x", "wwd_x", "wwl_x"],
     ir.ArrPushF64Kind | ir.ArrPushOwnedF64Kind => same("wd_w"),
-    ir.VsqrtKind | ir.VabsKind | ir.VnegKind | ir.VfloorKind | ir.VceilKind | ir.VtruncKind | ir.VroundKind |
-      ir.VinegKind | ir.ViabsKind | ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind |
-      ir.VfromintKind | ir.VtointKind => same("v_v"),
+    ir.VsqrtKind | ir.VabsKind | ir.VnegKind | ir.VfloorKind | ir.VceilKind | ir.VtruncKind | ir.VroundKind | ir.VinegKind | ir.ViabsKind | ir.ViwidenlosKind | ir.ViwidenlouKind | ir.ViwidenhisKind | ir.ViwidenhiuKind | ir.VfromintKind | ir.VtointKind => same("v_v"),
     ir.VfmaKind | ir.VselectKind => same("vvv_v"),
     ir.VstoreKind => same("wv_x"),
     ir.VsetKind => same("wwv_x"),
     ir.VgetKind => same("ww_v"),
     ir.VloadKind | ir.VloadF32Kind => same("w_v"),
-    ir.VaddKind | ir.VsubKind | ir.VmulKind | ir.VdivKind | ir.VminKind | ir.VmaxKind | ir.VeqKind | ir.VneKind |
-      ir.VltKind | ir.VleKind | ir.VgtKind | ir.VgeKind | ir.VandKind | ir.VorKind | ir.VxorKind | ir.VandnotKind |
-      ir.VpackKind | ir.ViaddKind | ir.VisubKind | ir.ViaddsKind | ir.ViadduKind | ir.VisubsKind | ir.VisubuKind |
-      ir.ViminsKind | ir.ViminuKind | ir.VimaxsKind | ir.VimaxuKind | ir.ViavgKind | ir.VieqKind | ir.VineKind |
-      ir.ViltsKind | ir.ViltuKind | ir.VimulKind | ir.VinarrowsKind | ir.VinarrowuKind | ir.ViswizzleKind => same("vv_v"),
+    ir.VaddKind | ir.VsubKind | ir.VmulKind | ir.VdivKind | ir.VminKind | ir.VmaxKind | ir.VeqKind | ir.VneKind | ir.VltKind | ir.VleKind | ir.VgtKind | ir.VgeKind | ir.VandKind | ir.VorKind | ir.VxorKind | ir.VandnotKind | ir.VpackKind | ir.ViaddKind | ir.VisubKind | ir.ViaddsKind | ir.ViadduKind | ir.VisubsKind | ir.VisubuKind | ir.ViminsKind | ir.ViminuKind | ir.VimaxsKind | ir.VimaxuKind | ir.ViavgKind | ir.VieqKind | ir.VineKind | ir.ViltsKind | ir.ViltuKind | ir.VimulKind | ir.VinarrowsKind | ir.VinarrowuKind | ir.ViswizzleKind => same("vv_v"),
     ir.VsplatKind => same("d_v"),
     ir.VextractKind => same("v_d"),
     ir.VreplaceKind => same("vd_v"),

@@ -1129,7 +1129,7 @@ function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
     ast.StmtDefer(d) => {
       return ast.StmtDefer(ast.StmtDefer { action: rewrite_stmt(d.action, ctx), on_error: d.on_error, line: d.line });
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return st;
     }
   }

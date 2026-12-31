@@ -489,7 +489,7 @@ function scope_in_stmt(st: ast.Stmt, s: checker.Scope, site: Site): checker.Scop
     ast.StmtAssign(a) => {
       return scope_in_expr(a.value, s, site);
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return s;
     }
   }

@@ -3281,11 +3281,10 @@ function ssa_funary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
 
 function ssa_funary_direct(ins: ssa.SInst): bool {
   let k = ins.ir_kind;
-  return match k {
-    ir.F32RoundKind | ir.F64ToI32Kind | ir.F64ToI64Kind | ir.FsNarrowKind | ir.FsWidenKind | ir.FsFromBitsKind |
-      ir.FsBitsKind | ir.FsFromIntKind => true,
-    _ => ssa_fmath_op(k) != "" || ssa.int_to_float(k) && ssa.op_width(ins) != 0,
-  };
+  if let ir.F32RoundKind | ir.F64ToI32Kind | ir.F64ToI64Kind | ir.FsNarrowKind | ir.FsWidenKind | ir.FsFromBitsKind | ir.FsBitsKind | ir.FsFromIntKind = k {
+    return true;
+  }
+  return ssa_fmath_op(k) != "" || ssa.int_to_float(k) && ssa.op_width(ins) != 0;
 }
 
 function ssa_load_abi_args(reg_of: i32[], args: i32[], count: i32, s: asmcore.EmitState): asmcore.EmitState {

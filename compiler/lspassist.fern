@@ -326,7 +326,7 @@ function bound_in_stmt(st: ast.Stmt, s: checker.Scope, own acc: Bound[]): Bound[
     ast.StmtAssign(a) => {
       return bound_in_expr(a.value, s, acc);
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return acc;
     }
   }

@@ -154,7 +154,7 @@ function expr_option_left(a: Option[ast.Expr], b: Option[ast.Expr], left: i32): 
     (None(), None()) => {
       return left;
     },
-    _ => {
+    (Some(_), None()) | (None(), Some(_)) => {
       return -1;
     }
   }
@@ -829,7 +829,7 @@ function range_end_option_left(a: Option[ast.RangeEnd], b: Option[ast.RangeEnd],
     (None(), None()) => {
       return left;
     },
-    _ => {
+    (Some(_), None()) | (None(), Some(_)) => {
       return -1;
     }
   }

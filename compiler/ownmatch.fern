@@ -33,7 +33,7 @@ function struct_pattern(a: ast.StructArm): ast.Pattern {
       },
       ast.NoTest | ast.LiteralTest(_) => {
         nested = nested.append(astbuild.p_wildcard());
-      },
+      }
     }
   }
   if !patterns {

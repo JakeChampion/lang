@@ -80,7 +80,7 @@ function dl_stmt_has_defer(st: ast.Stmt): bool {
       }
       return false;
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return false;
     }
   }
@@ -474,7 +474,7 @@ function dl_collect_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[]): Defer
       let one: ast.Stmt[] = [ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: sr.expr, arms: arms })];
       return DeferAcc { stmts: one, actions: acc, flags: afl };
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       let one: ast.Stmt[] = [st];
       return DeferAcc { stmts: one, actions: actions, flags: flags };
     }
@@ -826,7 +826,7 @@ function dl_ll_stmt(st: ast.Stmt): ast.Stmt {
     ast.StmtDefer(d) => {
       return ast.StmtDefer(ast.StmtDefer { ...d, action: dl_ll_stmt(d.action) });
     },
-    _ => {
+    ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
       return st;
     }
   }

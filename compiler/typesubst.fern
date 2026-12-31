@@ -143,7 +143,7 @@ pub function subst_stmts(stmts: ast.Stmt[], tparams: string[], cts: string[]): a
       ast.StmtDefer(d) => {
         out = out.append(ast.StmtDefer(ast.StmtDefer { ...d, action: subst_stmts([d.action], tparams, cts)[0] }));
       },
-      _ => {
+      ast.StmtBreak(_) | ast.StmtContinue(_) | ast.StmtUnknown(_) => {
         out = out.append(st);
       }
     }
