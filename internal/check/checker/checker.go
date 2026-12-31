@@ -13243,6 +13243,18 @@ func (c *checker) widenGenericBinding(e ast.Expr, t ast.Type) ast.Type {
 	return c.widenGenericValue(e, t)
 }
 
+// followsMethodUse reports whether a use of a method result can still give the
+// open numbers of the receiver e their type. That holds for a generic call
+// with a type argument that is an open number or a struct that holds one, and
+// for a call that takes such a call.
+func followsMethodUse(e ast.Expr) bool {
+	call, ok := e.(*ast.Call)
+	return ok && (slices.ContainsFunc(call.TypeArgs, func(t ast.Type) bool {
+		_, isStruct := t.(ast.StructType)
+		return isPolymorphicNumeric(t) || isStruct && holdsPolymorphicNumeric(t)
+	}) || slices.ContainsFunc(call.Args, followsMethodUse))
+}
+
 // widenGenericValue widens the generic call that e of type t is, that a
 // field projection or an element e reads, such as `of2([5000000000]).v`, or
 // that an element of a tuple literal e or a branch of e is. It gives the new
@@ -16086,7 +16098,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						c.errfCode(fa.FieldPos, "E073",
 							"`drop` is a finalizer, not a method to call: the runtime runs %s's `drop` when the value's last reference goes away, so calling it here runs the body a second time on a value that will still be finalized", typeName)
 					}
-					if sig := c.info.FuncSigs[mangled]; sig != nil && holdsPolymorphicNumeric(tt) {
+					if sig := c.info.FuncSigs[mangled]; sig != nil && holdsPolymorphicNumeric(tt) && !(containsParamType(sig.Result) && followsMethodUse(fa.Target)) {
 						if w := c.widenGenericBinding(fa.Target, tt); w != nil {
 							tt = w
 						}
@@ -20592,7 +20604,29 @@ func (c *checker) paramBoundParts(pt ast.Type, e ast.Expr, tp string) ([]ast.Exp
 // callBoundParts is the parts of the arguments of an open generic call that
 // tp binds through pt, such as `5000000000` in `of2([5000000000])` for
 // `b: Box[T]`. It is false when tp in pt is not a type parameter of the call.
+// A call that gives an argument back, such as `ident(of2([5000000000]))`, has
+// the parts of that argument.
 func (c *checker) callBoundParts(pt ast.Type, call *ast.Call, fn *ast.FuncDecl, declared ast.Type, tp string) ([]ast.Expr, bool) {
+	if whole, ok := declared.(ast.ParamType); ok {
+		var out []ast.Expr
+		for j, p := range fn.Params {
+			if j >= len(call.Args) {
+				break
+			}
+			values, ok := c.paramBoundParts(p.Type, call.Args[j], whole.Name)
+			if !ok {
+				return nil, false
+			}
+			for _, v := range values {
+				got, ok := c.paramBoundParts(pt, v, tp)
+				if !ok {
+					return nil, false
+				}
+				out = append(out, got...)
+			}
+		}
+		return out, true
+	}
 	probe := map[string]ast.Type{}
 	if !c.unifyType(pt, declared, probe) {
 		return nil, false
