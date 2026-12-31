@@ -15042,7 +15042,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			return sig
 		}
-		if cd, ok := c.consts[n.Name]; ok && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
+		if cd, ok := c.consts[n.Name]; ok && bindable && c.moduleSeesVariant(c.currentModule(), cd.SourceModule) {
 			return c.constType(cd)
 		}
 		if n.EnumName == "" && n.VariantModule != "" {

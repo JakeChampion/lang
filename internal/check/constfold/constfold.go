@@ -1147,7 +1147,7 @@ func pruneLiteralIf(x *ast.If) {
 func (s *substituter) visit(slot *ast.Expr, w *ast.ScopeWalker) bool {
 	switch x := (*slot).(type) {
 	case *ast.Ident:
-		if v, ok := s.values[x.Name]; ok && !w.IsBound(x.Name) {
+		if v, ok := s.values[x.Name]; ok && x.EnumName == "" && !w.IsBound(x.Name) {
 			*slot = cloneLit(v, x.P)
 		}
 		return false
