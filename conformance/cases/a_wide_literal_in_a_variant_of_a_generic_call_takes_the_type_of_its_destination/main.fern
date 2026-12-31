@@ -1,0 +1,45 @@
+import "std/option";
+
+enum Two[A, B] { Both(A, B), Neither }
+
+function id[A](p: A): A {
+  p
+}
+
+function first[A](p: A, q: A): A {
+  p
+}
+
+function wide(): Option[u64] {
+  id(Some(5000000000))
+}
+
+function take(o: Option[u64]): u64 {
+  o.unwrap_or(1)
+}
+
+function main(): () {
+  let a: Option[u64] = id(Some(5000000000));
+  print(a.unwrap_or(1));
+  let b: Two[u64, u8] = id(Both(5000000000, 250));
+  match b {
+    Both(x, y) => {
+      print(x + 1);
+      print(y + 5);
+    },
+    Neither => {},
+  }
+  let c: (Option[u64], u8) = id((Some(5000000000), 255));
+  print(c.0.unwrap_or(1));
+  print(c.1);
+  let d: Option[u64][] = id([Some(5000000000), None]);
+  print(d[0].unwrap_or(1) + 2);
+  let e: Option[f64] = id(Some(5000000000));
+  print(e.unwrap_or(1.5) + 0.5);
+  let f: Option[u64] = first(Some(18446744073709551615), Some(1));
+  print(f.unwrap_or(1));
+  print(wide().unwrap_or(1));
+  print(take(id(Some(5000000000 + 3))));
+  let g: Option[Option[u64]] = id(Some(Some(5000000000)));
+  print(g.unwrap_or(None).unwrap_or(1));
+}

@@ -192,12 +192,14 @@ import "std/zstd";
 import "std/wasi_http";
 import "std/tls";
 import "std/tls/client";
+import "std/tls/alert";
 import "std/tls/ktls";
 import "std/tls/verify";
 import "std/crypto";
 import "std/hex";
 import "std/envflag";
 import "std/http/h2";
+import "std/http/h2/frame";
 import "std/http/h3";
 import "std/http/h3q";
 import "std/quic/conn" as quic;
@@ -1063,7 +1065,7 @@ pub function (sh: Shared) abandon(id: MailId): () {
     return;
   }
   let d = rows[row];
-  let step = d.h2.reset(stream, 8);
+  let step = d.h2.reset(stream, frame.Cancel);
   sh.rows.set(rows.with(row, Driven { ...d, h2: step.conn, out: d.out.concat(step.output), streams: d.streams - 1, since: clock.instant() }));
 }
 
@@ -1327,7 +1329,7 @@ function __mail_answered(sh: Shared, fd: i32, events: h2.Event[], streams: i32):
         streams -= __mail_deliver(sh, fd, sid, Ok(Answer { status: resp.status, headers: http.end_to_end(resp.headers), body: resp.body_bytes(), trailers: resp.trailers }));
       },
       h2.Reset(sid, code) => {
-        streams -= __mail_deliver(sh, fd, sid, Err(Protocol("HTTP/2: the server reset the stream with code " + code.to_string())));
+        streams -= __mail_deliver(sh, fd, sid, Err(Protocol("HTTP/2: the server reset the stream with code " + code.code().to_string())));
       },
       _ => {}
     }
@@ -2407,7 +2409,7 @@ function __h2_sorted(events: h2.Event[], stream: h2.StreamId, got: __H2Got): Res
       },
       h2.Reset(sid, code) => {
         if sid.number == stream.number {
-          return Err(Protocol("HTTP/2: the server reset the stream with code " + code.to_string()));
+          return Err(Protocol("HTTP/2: the server reset the stream with code " + code.code().to_string()));
         }
       },
       h2.Closed(code, reason) => {
@@ -3328,7 +3330,7 @@ function __h2_answer(events: h2.Event[], stream: h2.StreamId): Option[Result[Htt
       },
       h2.Reset(sid, code) => {
         if sid.number == stream.number {
-          return Some(Err(Protocol("HTTP/2: the server reset the stream with code " + code.to_string())));
+          return Some(Err(Protocol("HTTP/2: the server reset the stream with code " + code.code().to_string())));
         }
       },
       h2.Closed(code, reason) => {
@@ -3964,7 +3966,7 @@ function __kernel_record(sock: Socket, s: client.Session, now: time.Timestamp): 
     },
     ktls.ReadFailed(code) => {
       if code == 74 {
-        ktls.alert(sock, 20);
+        ktls.send_alert(sock, alert.BadRecordMac);
       }
       return RecordFailed(Tls(tls.KernelReadFailed(code)));
     },

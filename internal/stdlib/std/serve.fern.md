@@ -204,6 +204,7 @@ import "std/clock";
 import "std/metrics";
 import "std/tls";
 import "std/tls/server";
+import "std/tls/alert";
 import "std/tls/ktls";
 import "std/i64";
 import "std/envflag";
@@ -1755,7 +1756,7 @@ function __kernel_record(c: __Conns, at: i32): (__Conns, bool) {
       },
       ktls.ReadFailed(e) => {
         if e == 74 {
-          ktls.alert(sock, 20);
+          ktls.send_alert(sock, alert.BadRecordMac);
         }
         return (c, true);
       },
@@ -2674,7 +2675,7 @@ function __h2_chunk(own a: __H2Answered, at: i32, pi: i32, chunk: Option[u8[]]):
 
 function __h2_producer_failed(own a: __H2Answered, at: i32, pi: i32): own __H2Answered {
   let p: __H2Producer = a.conns.producers[pi];
-  let step: h2.Step = a.conn.reset(p.stream, frame.CANCEL);
+  let step: h2.Step = a.conn.reset(p.stream, frame.Cancel);
   __h2_responded(__H2Answered { ...a, conn: step.conn, conns: __Conns { ...a.conns, producers: __producer_removed(a.conns.producers, pi) }, out: a.out.concat(step.output) }, at, p.stream)
 }
 ```

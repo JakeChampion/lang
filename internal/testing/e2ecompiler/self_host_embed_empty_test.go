@@ -47,7 +47,7 @@ var embedEmptyCases = []struct{ name, body, want string }{
 		`5:61 E003 variable "d": expected Box[i32], got Box[(string, string)]`},
 	{"a const", "const FILES: i32[] = __fern_assets();\nfunction main(): i32 { FILES.len() }\n",
 		`5:1 E002 const FILES: expected i32[], got (string, string)[]`},
-	{"a const of the type of the assets", "const FILES: (string, string)[] = __fern_assets();\nfunction main(): i32 { FILES.len() }\n", ""},
+	{"a const of the type of the assets", "const FILES: (string, string)[] = __fern_assets();\nconst RAW: (string, u8[])[] = __fern_assets_bytes();\nfunction main(): i32 { FILES.len() + RAW.len() }\n", ""},
 	{"the types of the assets", "function main(): i32 { let xs: (string, string)[] = __fern_assets(); let ys: (string, u8[])[] = __fern_assets_bytes(); let a = wrap(__fern_assets()); let b = [__fern_assets(), []]; let c = [[], __fern_assets()]; xs.len() + ys.len() + a.len() + b.len() + c.len() }\n",
 		""},
 }
@@ -77,7 +77,11 @@ func TestSelfHostEmbedEmptyDirectoryKeepsTheElementType(t *testing.T) {
 	}
 }
 
-const embedEmptyRunSource = `function count(xs: [(string, string)]): i32 {
+const embedEmptyRunSource = `const ALL: (string, string)[] = __fern_assets();
+
+const RAW: (string, u8[])[] = __fern_assets_bytes();
+
+function count(xs: [(string, string)]): i32 {
   xs.len()
 }
 
@@ -111,6 +115,9 @@ function main(): i32 {
   let joined = if n > 5 { [] } else { __fern_assets() };
   if joined.len() != 0 {
     return 5;
+  }
+  if ALL.len() != 0 || RAW.len() != 0 || ALL.append(("e", "f"))[0].0 != "e" || count(ALL) != 0 {
+    return 6;
   }
   0
 }

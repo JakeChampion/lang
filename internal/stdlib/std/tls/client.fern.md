@@ -100,6 +100,7 @@ import "std/crypto";
 import "std/tls/handshake";
 import "std/tls/identity";
 import "std/tls/keyschedule";
+import "std/tls/alert";
 import "std/tls/ktls";
 import "std/tls/message";
 import "std/tls/ocsp";
@@ -927,10 +928,10 @@ function __kernel_next(c: Connection, read: ktls.Read): Result[Kerneled, tls.Tls
 function __kernel_failed(c: Connection, errno: i32): tls.TlsError {
   let err = tls.NetFailed(net.error_from_host(errno));
   if errno == 74 {
-    ktls.alert(c.sock, 20);
+    ktls.send_alert(c.sock, alert.BadRecordMac);
     err = tls.HandshakeFailed(handshake.Record(record.BadRecordMac));
   } else if errno == 90 {
-    ktls.alert(c.sock, 22);
+    ktls.send_alert(c.sock, alert.RecordOverflow);
     err = tls.HandshakeFailed(handshake.Record(record.RecordOverflow(0)));
   }
   __shut(c);

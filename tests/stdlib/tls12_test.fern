@@ -2,6 +2,7 @@ import "std/test";
 import "std/hex";
 import "std/codec";
 import "std/crypto";
+import "std/tls/alert";
 import "std/tls/handshake";
 import "std/tls/keyschedule";
 import "std/tls/message";
@@ -308,17 +309,12 @@ function server_hello(random: u8[], suite: i32, exts: message.Extension[]): u8[]
   record.frame(record.Handshake, 0x0303, message.encode(message.ServerHelloMsg(message.ServerHello { random: random, session_id: [], cipher_suite: suite, extensions: exts })))
 }
 
-// The alert of the error that reading wire gives, or 0 when the read succeeds.
-function alert_after(c: handshake.Client, wire: u8[]): i32 {
+// The alert of the error that reading wire gives, or None when the read succeeds.
+function alert_after(c: handshake.Client, wire: u8[]): Option[alert.Alert] {
   match c.read(wire) {
-    Ok(_) => {
-      return 0;
-    },
-    Err(e) => {
-      return e.alert();
-    }
+    Ok(_) => None,
+    Err(e) => e.alert(),
   }
-  0
 }
 
 function test_hello_offers_tls12(): test.TestOutcome {
@@ -349,25 +345,25 @@ function test_suite_signatures(): test.TestOutcome {
 
 function test_server_hello12(): test.TestOutcome {
   let ems = [message.Extension { kind: 23, data: [] }];
-  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, ems)) != 0 {
+  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, ems)) != None {
     return test.fail("a TLS 1.2 ServerHello");
   }
   // A ServerHello that leaves out its extensions: legacy_version, random, an empty session_id, the suite, no compression.
   let bare = record.frame(record.Handshake, 0x0303, bytes("02000026").concat(bytes("0303")).concat(server_random()).concat(bytes("00c02f00")));
-  if alert_after(started(true).client, bare) != 40 {
+  if alert_after(started(true).client, bare) != Some(alert.HandshakeFailure) {
     return test.fail("a ServerHello without extended_master_secret must fail the handshake");
   }
   let marked = filled(24, 7).concat(bytes("444f574e47524401"));
-  if alert_after(started(true).client, server_hello(marked, 0xc02f, ems)) != 47 {
+  if alert_after(started(true).client, server_hello(marked, 0xc02f, ems)) != Some(alert.IllegalParameter) {
     return test.fail("the downgrade sentinel");
   }
-  if alert_after(started(true).client, server_hello(server_random(), 0x009c, ems)) != 47 {
+  if alert_after(started(true).client, server_hello(server_random(), 0x009c, ems)) != Some(alert.IllegalParameter) {
     return test.fail("a suite the client did not offer");
   }
-  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, [message.Extension { kind: 35, data: [] }])) != 110 {
+  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, [message.Extension { kind: 35, data: [] }])) != Some(alert.UnsupportedExtension) {
     return test.fail("an extension the client did not offer");
   }
-  test.assert_eq(alert_after(started(false).client, server_hello(server_random(), 0xc02f, ems)), 70)
+  test.assert_eq(alert_after(started(false).client, server_hello(server_random(), 0xc02f, ems)).unwrap_or(alert.CloseNotify).code(), 70)
 }
 
 function asking(): handshake.Client {
@@ -392,7 +388,7 @@ function handshake_record(m: u8[]): u8[] {
 function test_certificate_status(): test.TestOutcome {
   let ems = message.Extension { kind: 23, data: [] };
   let status = message.Extension { kind: message.EXT_STATUS_REQUEST, data: [] };
-  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, [ems, status])) != 110 {
+  if alert_after(started(true).client, server_hello(server_random(), 0xc02f, [ems, status])) != Some(alert.UnsupportedExtension) {
     return test.fail("a status_request that the client did not offer");
   }
   let flight = server_hello(server_random(), 0xc02f, [ems, status]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.CERTIFICATE_STATUS, message.certificate_status(bytes("3003")))));
@@ -402,7 +398,7 @@ function test_certificate_status(): test.TestOutcome {
         return test.fail("stapled " + hex.encode(step.client.stapled));
       }
       let again = handshake_record(tls12.handshake_message(message.CERTIFICATE_STATUS, message.certificate_status(bytes("3003"))));
-      if alert_after(step.client, again) != 10 {
+      if alert_after(step.client, again) != Some(alert.UnexpectedMessage) {
         return test.fail("a second CertificateStatus");
       }
     },
@@ -411,11 +407,11 @@ function test_certificate_status(): test.TestOutcome {
     }
   }
   let unannounced = server_hello(server_random(), 0xc02f, [ems]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.CERTIFICATE_STATUS, message.certificate_status(bytes("3003")))));
-  if alert_after(asking(), unannounced) != 10 {
+  if alert_after(asking(), unannounced) != Some(alert.UnexpectedMessage) {
     return test.fail("a CertificateStatus that the ServerHello did not announce");
   }
   let empty = server_hello(server_random(), 0xc02f, [ems, status]).concat(handshake_record(tls12.certificate([bytes("aabb")]))).concat(handshake_record(tls12.handshake_message(message.CERTIFICATE_STATUS, bytes("01000000"))));
-  test.assert_eq(alert_after(asking(), empty), 50)
+  test.assert_eq(alert_after(asking(), empty).unwrap_or(alert.CloseNotify).code(), 50)
 }
 
 function main(): i32 {

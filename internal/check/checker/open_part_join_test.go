@@ -1,6 +1,9 @@
 package checker
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCallJoinsTheOpenPartsOfItsArguments(t *testing.T) {
 	const head = `function two[T](x: T, y: T): T { return y; }
@@ -88,6 +91,50 @@ function main(): i32 { `
 		err := checkSource(t, head+c.stmt+` return 0; }`)
 		if got := firstErrCode(err); got != c.code {
 			t.Errorf("%s: code = %q, want %q: %v", c.stmt, got, c.code, err)
+		}
+	}
+}
+
+// A struct literal argument joins its open parts with the other arguments at
+// each depth, and the destination refuses a float literal beside an open enum
+// at the argument (#22104).
+func TestCallJoinsTheNestedOpenPartsOfItsStructArguments(t *testing.T) {
+	const head = `struct Box[T] { v: T }
+struct Pair[A, B] { a: A, b: B }
+function two[T](x: T, y: T): T { return y; }
+function one[T](x: T): T { return x; }
+function main(): i32 { `
+	for _, c := range []struct{ stmt, code, text string }{
+		{`let t = two(Box { v: Box { v: None } }, Box { v: Box { v: Some("a") } }); let n: Option[string] = t.v.v;`, "", ""},
+		{`let t = two(Box { v: Box { v: Some("a") } }, Box { v: Box { v: None } }); let n: Option[string] = t.v.v;`, "", ""},
+		{`let t = two(Box { v: Box { v: Box { v: None } } }, Box { v: Box { v: Box { v: Some("a") } } }); let n: Option[string] = t.v.v.v;`, "", ""},
+		{`let t = two(Box { v: Box { v: None } }, Box { v: Box { v: "a" } });`, "E043", `field "v": expected Option, got string`},
+		{`let t = two(Box { v: [] }, Box { v: ["a"] }); let n: string[] = t.v;`, "", ""},
+		{`let t = two(Box { v: ["a"] }, Box { v: [] }); let n: string[] = t.v;`, "", ""},
+		{`let t = two(Box { v: [] }, Box { v: [1.5] }); let n: f64 = t.v[0];`, "", ""},
+		{`let b = Box { v: ["a"] }; let t = two(Box { v: [] }, b); let n: string[] = t.v;`, "", ""},
+		{`let t = two(Pair { a: [], b: 1 }, Pair { a: ["a"], b: 2 }); let n: string[] = t.a;`, "", ""},
+		{`let t: Box[string[]] = two(Box { v: [] }, Box { v: [] });`, "", ""},
+		{`let t = two(Box { v: [] }, Box { v: [] });`, "E040", "could not infer type parameter T for struct Box"},
+		{`let t = one(Box { v: [] });`, "E040", "could not infer type parameter T for struct Box"},
+		{`let t = two(Pair { a: [], b: [1] }, Pair { a: ["a"], b: [] });`, "E040", "could not infer type parameter A for struct Pair"},
+		{`let t = two(Box { v: [] }, Box { v: 1 });`, "E043", `field "v": expected i32, got []`},
+		{`let t: (Option[string], i32) = one((None, 1.5));`, "E038", `argument 1 to "one": expected (Option[string], i32), got (Option, f64)`},
+		{`let t: (Option[string], i32) = one((Some("a"), 1.5));`, "E038", `argument 1 to "one": expected (Option[string], i32), got (Option[string], f64)`},
+		{`let t: (Option[Option[string]], i32) = one((Some(None), 1.5));`, "E038", `got (Option[Option], f64)`},
+		{`let t: (Option[string], i32)[] = one([(None, 1.5)]);`, "E038", `got (Option, f64)[]`},
+		{`let t: (Option[string], i32) = one((None, 1));`, "", ""},
+		{`let t: (Option[string], f64) = one((None, 1));`, "", ""},
+	} {
+		errs := checkErrors(t, head+c.stmt+` return 0; }`)
+		if c.code == "" {
+			if len(errs) != 0 {
+				t.Errorf("%s: %v", c.stmt, errs)
+			}
+			continue
+		}
+		if len(errs) != 1 || errs[0].Code() != c.code || !strings.Contains(errs[0].Error(), c.text) {
+			t.Errorf("%s: got %v, want one %s with %q", c.stmt, errs, c.code, c.text)
 		}
 	}
 }

@@ -8676,47 +8676,6 @@ function parse_assoc_const_decl(p: Par, require_value: bool): (ast.FuncDecl, Par
   (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: tr_name, body: body, line: cline, col: ccol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: true, is_pub: false, ret_sig: None, is_package: false, module: "", impl_args: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }, p)
 }
 
-pub function builtin_enum_of(name: string): string {
-  if name == "Some" || name == "None" {
-    return "Option";
-  }
-  if name == "Ok" || name == "Err" {
-    return "Result";
-  }
-  if name == "NotFound" || name == "PermissionDenied" || name == "AlreadyExists" || name == "InvalidUtf8" || name == "Interrupted" || name == "Unsupported" || name == "Other" {
-    return "IoError";
-  }
-  if name == "BodyText" || name == "BodyBytes" || name == "BodyStream" || name == "BodyFile" || name == "BodyChunks" || name == "BodyFileRanges" {
-    return "Body";
-  }
-  if name == "StreamTooLarge" || name == "StreamFramingTooLarge" || name == "StreamTimeout" || name == "StreamMalformed" || name == "StreamCutShort" || name == "StreamCancelled" {
-    return "StreamFault";
-  }
-  ""
-}
-
-pub function is_serve_config_type(t: string, qual: string): bool {
-  let s = typeref.strip_type_spaces(t);
-  s == "serve__Config" || qual.len() > 0 && s == qual + ".Config"
-}
-
-pub function init_return_kind(rt: string, qual: string): i32 {
-  let s = typeref.strip_type_spaces(rt);
-  if s.len() == 0 || s == "()" {
-    return 0;
-  }
-  if is_serve_config_type(s, qual) {
-    return 2;
-  }
-  if s.len() > 2 && s[0] == b'(' && s[s.len() - 1] == b')' {
-    let parts = typeref.split_top_commas(slice_unchecked(s, 1, s.len() - 1).to_owned());
-    if parts.len() == 2 && is_serve_config_type(parts[0], qual) {
-      return 3;
-    }
-  }
-  1
-}
-
 // An impl for `Vec[N, T]` whose arguments name its own parameters is one impl
 // per lane type the spelling can stand for, with N and T bound to that lane
 // type's count and element. A module that declares its own `Vec` keeps it.
@@ -8813,42 +8772,6 @@ function dl_itoa(n: i32): string {
 
 pub function is_written_lambda_origin(origin: ast.LambdaOrigin): bool {
   origin == ast.WrittenLambda || origin == ast.NestedFnLambda
-}
-
-pub function resource_collision(mod: ast.Module, idx: i32): string {
-  let name = mod.resources[idx].name;
-  for j in 0..idx {
-    if mod.resources[j].name == name {
-      return "resource";
-    }
-  }
-  if reserved.is_reserved_struct_name(name) {
-    return "struct";
-  }
-  for sd in mod.structs {
-    if sd.name == name && sd.enum_owner.len() == 0 {
-      return "struct";
-    }
-  }
-  if reserved.is_reserved_enum_name(name) {
-    return "enum";
-  }
-  for ed in mod.enums {
-    if ed.name == name {
-      return "enum";
-    }
-  }
-  ""
-}
-
-pub function registered_resources(mod: ast.Module): ast.ResourceDecl[] {
-  let out: ast.ResourceDecl[] = [];
-  for i in 0..mod.resources.len() {
-    if resource_collision(mod, i).len() == 0 {
-      out = out.append(mod.resources[i]);
-    }
-  }
-  out
 }
 
 pub function iterator_loop(fr: ast.StmtFor, subject: ast.Expr, col: i32): ast.Stmt {
