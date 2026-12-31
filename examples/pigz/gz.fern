@@ -2,6 +2,7 @@
 // the output files, and the headers and trailers. They also include the
 // decoders of gzip, zlib, zip and compress (LZW) data, with the messages
 // of pigz 2.8.
+import "core/cmp";
 import "std/deflate" as deflate;
 import "std/deflate/zlib" as zd;
 import "std/hash/crc32";
@@ -17,10 +18,29 @@ pub const VERSION: string = "pigz 2.8";
 // The sliding dictionary of deflate.
 const DICT: i32 = 32768;
 
+// What a run does with each input: -d is Decompress and -t is Test.
+@derive(cmp.Eq)
+pub enum Task { Compress, Decompress, Test }
+
+// The options that take a parameter: -b, -p, -S, -I, -J, -A and -C.
+pub enum Param { BlockSize, Processes, Suffix, Iterations, MaxSplits, Alias, Comment }
+
+function param_letter(p: Param): string {
+  match p {
+    BlockSize => "b",
+    Processes => "p",
+    Suffix => "S",
+    Iterations => "I",
+    MaxSplits => "J",
+    Alias => "A",
+    Comment => "C",
+  }
+}
+
 pub struct Options {
   level: i32,
-  // std/deflate/zlib DEFAULT_STRATEGY, HUFFMAN_ONLY (-H) or RLE (-U).
-  strategy: i32,
+  // Default, HuffmanOnly (-H) or Rle (-U).
+  strategy: zd.Strategy,
   // The input bytes of one block (-b).
   block: i32,
   rsync: bool,
@@ -37,8 +57,7 @@ pub struct Options {
   sufx: string,
   comment: Option[string],
   alias: string,
-  // 0 compresses, 1 decompresses and 2 tests.
-  decode: i32,
+  task: Task,
   list: bool,
   keep: bool,
   force: bool,
@@ -52,9 +71,8 @@ pub struct Options {
   blocksplitting: bool,
   splitlast: bool,
   files: Option[string][],
-  // The option that waits for its parameter, as a 1-based index into
-  // "bpSIJAC", or 0.
-  get: i32,
+  // The option that waits for its parameter.
+  get: Option[Param],
 }
 
 pub enum Parsed {
@@ -72,7 +90,7 @@ pub enum Parsed {
 pub function defaults(): Options {
   Options {
     level: 6,
-    strategy: 0,
+    strategy: zd.Default,
     block: 131072,
     rsync: false,
     setdict: true,
@@ -83,7 +101,7 @@ pub function defaults(): Options {
     sufx: ".gz",
     comment: None,
     alias: "-",
-    decode: 0,
+    task: Compress,
     list: false,
     keep: false,
     force: false,
@@ -95,7 +113,7 @@ pub function defaults(): Options {
     blocksplitting: true,
     splitlast: false,
     files: [],
-    get: 0,
+    get: None,
   }
 }
 
@@ -207,13 +225,14 @@ enum Step {
 // It keeps the branches of option() of pigz in their order, to check against it.
 // fern-lint: allow cyclomatic-complexity
 function option(o: Options, arg: Option[string]): Step {
-  let pending = o.get != 0;
   let missing = match arg {
     None => true,
     Some(a) => a.starts_with("-"),
   };
-  if pending && missing {
-    return Failed(Abort("missing parameter after -" + "bpSIJAC".drop(o.get - 1).take(1), o.verbosity));
+  if let Some(want) = o.get {
+    if missing {
+      return Failed(Abort("missing parameter after -" + param_letter(want), o.verbosity));
+    }
   }
   let Some(text) = arg else {
     return Took(o, true);
@@ -230,8 +249,8 @@ function option(o: Options, arg: Option[string]): Step {
     }
     return shorts(o, text, 1);
   }
-  if pending {
-    return parameter(o, text);
+  if let Some(want) = o.get {
+    return parameter(o, want, text);
   }
   Took(o, false)
 }
@@ -242,14 +261,11 @@ function option(o: Options, arg: Option[string]): Step {
 // fern-lint: allow cyclomatic-complexity
 function shorts(o: Options, letters: string, i: i32): Step {
   while i < letters.len() {
-    if o.get != 0 {
-      if o.get == 3 {
-        return Failed(Abort("invalid usage: -S must be followed by space", o.verbosity));
-      }
-      if o.get == 7 {
-        return Failed(Abort("invalid usage: -C must be followed by space", o.verbosity));
-      }
-      return parameter(o, slice_unchecked(letters, i, letters.len()).to_owned());
+    if let Some(want) = o.get {
+      return match want {
+        Suffix | Comment => Failed(Abort("invalid usage: -" + param_letter(want) + " must be followed by space", o.verbosity)),
+        _ => parameter(o, want, slice_unchecked(letters, i, letters.len()).to_owned()),
+      };
     }
     let c = letters[i];
     if digit(c) {
@@ -286,26 +302,26 @@ function shorts(o: Options, letters: string, i: i32): Step {
 // fern-lint: allow cyclomatic-complexity
 function letter(o: Options, c: u8): Step {
   match c {
-    b'A' => Took(Options { ...o, get: 6 }, true),
-    b'C' => Took(Options { ...o, get: 7 }, true),
+    b'A' => Took(Options { ...o, get: Some(Alias) }, true),
+    b'C' => Took(Options { ...o, get: Some(Comment) }, true),
     b'F' => Took(Options { ...o, splitlast: true }, true),
-    b'H' => Took(Options { ...o, strategy: 2 }, true),
-    b'I' => Took(Options { ...o, get: 4 }, true),
-    b'J' => Took(Options { ...o, get: 5 }, true),
+    b'H' => Took(Options { ...o, strategy: zd.HuffmanOnly }, true),
+    b'I' => Took(Options { ...o, get: Some(Iterations) }, true),
+    b'J' => Took(Options { ...o, get: Some(MaxSplits) }, true),
     b'K' => Took(Options { ...o, form: 2, sufx: ".zip" }, true),
     b'L' => Failed(Stop(license_text(), "")),
     b'M' => Took(Options { ...o, headis: o.headis | 10 }, true),
     b'N' => Took(Options { ...o, headis: 15 }, true),
     b'O' => Took(Options { ...o, blocksplitting: false }, true),
     b'R' => Took(Options { ...o, rsync: true }, true),
-    b'S' => Took(Options { ...o, get: 3 }, true),
+    b'S' => Took(Options { ...o, get: Some(Suffix) }, true),
     b'V' => Failed(Stop(VERSION + "\n" + (if o.verbosity > 1 { "zlib 1.3\n" } else { "" }), "")),
     b'Y' => Took(Options { ...o, sync: true }, true),
     b'Z' => Failed(Abort("invalid option: LZW output not supported: -Z", o.verbosity)),
     b'a' => Failed(Abort("invalid option: no ascii conversion: -a", o.verbosity)),
-    b'b' => Took(Options { ...o, get: 1 }, true),
+    b'b' => Took(Options { ...o, get: Some(BlockSize) }, true),
     b'c' => Took(Options { ...o, pipeout: true }, true),
-    b'd' => Took(Options { ...o, headis: if o.decode == 0 { o.headis >> 2 } else { o.headis }, decode: 1 }, true),
+    b'd' => Took(Options { ...o, headis: if o.task == Compress { o.headis >> 2 } else { o.headis }, task: Decompress }, true),
     b'f' => Took(Options { ...o, force: true }, true),
     b'h' => if o.verbosity == 0 { Took(o, true) } else { Failed(Stop("", help_text())) },
     b'i' => Took(Options { ...o, setdict: false }, true),
@@ -313,11 +329,11 @@ function letter(o: Options, c: u8): Step {
     b'l' => Took(Options { ...o, list: true }, true),
     b'n' => Took(Options { ...o, headis: 0 }, true),
     b'T' | b'm' => Took(Options { ...o, headis: o.headis & ~10 }, true),
-    b'p' => Took(Options { ...o, get: 2 }, true),
+    b'p' => Took(Options { ...o, get: Some(Processes) }, true),
     b'q' => Took(Options { ...o, verbosity: 0 }, true),
     b'r' => Took(Options { ...o, recurse: true }, true),
-    b't' => Took(Options { ...o, decode: 2 }, true),
-    b'U' => Took(Options { ...o, strategy: 3 }, true),
+    b't' => Took(Options { ...o, task: Test }, true),
+    b'U' => Took(Options { ...o, strategy: zd.Rle }, true),
     b'v' => Took(Options { ...o, verbosity: o.verbosity + 1 }, true),
     b'z' => Took(Options { ...o, form: 1, sufx: ".zz" }, true),
     _ => Failed(InvalidShort(c, o.verbosity)),
@@ -341,54 +357,57 @@ function num(text: string): Result[u64, string] {
   Err("invalid numeric parameter: " + text)
 }
 
-// The parameter of -b, -p, -S, -I, -J, -A or -C.
-// It keeps the branches of option() of pigz in their order, to check against it.
-// fern-lint: allow cyclomatic-complexity
-function parameter(o: Options, text: string): Step {
-  let next = Options { ...o, get: 0 };
-  if o.get == 3 {
-    if text.len() == 0 {
-      return Failed(Abort("suffix cannot be empty", o.verbosity));
-    }
-    return Took(Options { ...next, sufx: text }, true);
+// The parameter `text` of the option `want`.
+function parameter(o: Options, want: Param, text: string): Step {
+  let next = Options { ...o, get: None };
+  match want {
+    BlockSize => numbered(o, block_size(text), (v: i32): Options => Options { ...next, block: v }),
+    Processes => numbered(o, processes(text), (v: i32): Options => Options { ...next, procs: v }),
+    Suffix => if text.len() == 0 { Failed(Abort("suffix cannot be empty", o.verbosity)) } else { Took(Options { ...next, sufx: text }, true) },
+    Iterations => numbered(o, low_word(text), (v: i32): Options => Options { ...next, iterations: v }),
+    MaxSplits => numbered(o, low_word(text), (v: i32): Options => Options { ...next, maxsplits: v }),
+    Alias => Took(Options { ...next, alias: text }, true),
+    Comment => Took(Options { ...next, comment: Some(text) }, true),
   }
-  if o.get == 6 {
-    return Took(Options { ...next, alias: text }, true);
+}
+
+// The step for a parameter that is a number.
+function numbered(o: Options, value: Result[i32, string], set: (i32) => Options): Step {
+  match value {
+    Ok(v) => Took(set(v), true),
+    Err(why) => Failed(Abort(why, o.verbosity)),
   }
-  if o.get == 7 {
-    return Took(Options { ...next, comment: Some(text) }, true);
+}
+
+// The bytes of a block, from the count of KiB in `text`.
+function block_size(text: string): Result[i32, string] {
+  let n = num(text)?;
+  let block = n << 10u64;
+  if block < DICT as u64 {
+    return Err("block size too small (must be >= 32K)");
   }
-  let n = match num(text) {
-    Ok(v) => v,
-    Err(why) => {
-      return Failed(Abort(why, o.verbosity));
-    },
-  };
-  if o.get == 1 {
-    let block = n << 10u64;
-    if block < DICT as u64 {
-      return Failed(Abort("block size too small (must be >= 32K)", o.verbosity));
-    }
-    if n != block >> 10u64 || block > 536870912u64 {
-      return Failed(Abort("block size too large: " + text, o.verbosity));
-    }
-    return Took(Options { ...next, block: block as i32 }, true);
+  if n != block >> 10u64 || block > 536870912u64 {
+    return Err("block size too large: " + text);
   }
-  if o.get == 2 {
-    let procs = ((n & 4294967295u64) as u32) as i32;
-    if procs < 1 {
-      return Failed(Abort("invalid number of processes: " + text, o.verbosity));
-    }
-    if procs as u64 != n || procs > 1073741822 {
-      return Failed(Abort("too many processes: " + text, o.verbosity));
-    }
-    return Took(Options { ...next, procs: procs }, true);
+  Ok(block as i32)
+}
+
+function processes(text: string): Result[i32, string] {
+  let n = num(text)?;
+  let procs = ((n & 4294967295u64) as u32) as i32;
+  if procs < 1 {
+    return Err("invalid number of processes: " + text);
   }
-  let value = ((n & 4294967295u64) as u32) as i32;
-  if o.get == 4 {
-    return Took(Options { ...next, iterations: value }, true);
+  if procs as u64 != n || procs > 1073741822 {
+    return Err("too many processes: " + text);
   }
-  Took(Options { ...next, maxsplits: value }, true)
+  Ok(procs)
+}
+
+// The low 32 bits of the number in `text`, as pigz keeps them in an int.
+function low_word(text: string): Result[i32, string] {
+  let n = num(text)?;
+  Ok(((n & 4294967295u64) as u32) as i32)
 }
 
 // The options in the environment variable `name`, split on spaces and tabs.
@@ -486,10 +505,10 @@ pub function by_name(o: Options, prog: string): Options {
 }
 
 function decoding(o: Options): Options {
-  if o.decode == 0 {
-    return Options { ...o, headis: o.headis >> 2, decode: 1 };
+  if o.task == Compress {
+    return Options { ...o, headis: o.headis >> 2, task: Decompress };
   }
-  Options { ...o, decode: 1 }
+  Options { ...o, task: Decompress }
 }
 
 // The suffixes that a decompression tries after a name that does not
@@ -1436,7 +1455,7 @@ pub function inflate_stream(own feed: Feed, first: Header, path: string, o: Opti
     f = Feed { ...f, at: next.next };
   }
   let d = Decoded { ...decoded(members), comment: comment };
-  if form == 0 && ret == -2 && o.force && o.pipeout && o.decode != 2 && !o.list {
+  if form == 0 && ret == -2 && o.force && o.pipeout && o.task != Test && !o.list {
     copy_rest(f, out)?;
     return Ok(d);
   }
@@ -1888,7 +1907,7 @@ pub function append_info(row: usize, first: bool, o: Options, path: string, name
   // The lengths are unsigned, as length_t of pigz is.
   let in_tot = clen as u64;
   let out_tot = len as u64;
-  let unknown = form == 3 && o.decode == 0 || method == 8 && in_tot > out_tot + (out_tot >> 10u64) + 12u64 || method == 257 && in_tot > out_tot + (out_tot >> 1u64) + 3u64;
+  let unknown = form == 3 && o.task == Compress || method == 8 && in_tot > out_tot + (out_tot >> 10u64) + 12u64 || method == 257 && in_tot > out_tot + (out_tot >> 1u64) + 3u64;
   append_lengths(row, clen, len);
   if unknown {
     buf_push(row, "?  unk    ");
@@ -1989,7 +2008,7 @@ function append_method(row: usize, o: Options, form: i32, method: i32, check: u3
   let number = method.to_string();
   buf_push_range(row, "   ", 0, (width - number.len()).max(0));
   buf_push(row, number);
-  if form == 3 && o.decode == 0 {
+  if form == 3 && o.task == Compress {
     buf_push(row, "  --------  ");
   } else {
     buf_push(row, "  ");

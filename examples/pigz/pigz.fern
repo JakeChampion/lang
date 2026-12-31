@@ -909,7 +909,7 @@ function open_stdin(r: Run): Result[Opened, gz.Fail] {
 // does not exist tries the name with each compressed suffix.
 function looked_up(o: gz.Options, path: string): (string, Result[FileStat, IoError]) {
   let looked = filesystem.link_metadata(path);
-  if !(looked.is_err() && (o.list || o.decode != 0) && is_missing(looked)) {
+  if !(looked.is_err() && (o.list || o.task != gz.Compress) && is_missing(looked)) {
     return (path, looked);
   }
   for sufx in gz.suffixes() {
@@ -957,11 +957,11 @@ function open_source(r: Run, operand: Option[string]): Result[Opened, gz.Fail] {
   if kind == S_IFDIR {
     return Ok(Dir(r, inf));
   }
-  if !(o.force || o.list || o.decode != 0) && inf.ends_with(o.sufx) {
+  if !(o.force || o.list || o.task != gz.Compress) && inf.ends_with(o.sufx) {
     say(r, "skipping: " + inf + " ends with " + o.sufx);
     return Ok(Skip(r));
   }
-  if o.decode == 1 && !o.pipeout && !o.list && gz.compressed_suffix(inf) == 0 {
+  if o.task == gz.Decompress && !o.pipeout && !o.list && gz.compressed_suffix(inf) == 0 {
     return Ok(Skip(complain(r, "skipping: " + inf + " does not have compressed suffix")));
   }
   let mtime = if (o.headis & 2) != 0 { st.mtime } else { 0i64 };
@@ -1028,11 +1028,11 @@ function read_part(rd: Reader, n: i32, path: string): Result[u8[], gz.Fail] {
 // The input of process(): a listing, a test, or an output. A decompression,
 // a test and a listing read the input in parts.
 function convert(r: Run, own src: Source): Result[Run, gz.Fail] {
-  if r.o.decode == 0 && !r.o.list {
+  if r.o.task == gz.Compress && !r.o.list {
     return output(r, src);
   }
   // Listings display header metadata. File output can restore its name or time.
-  let restore = r.o.decode == 1 && !r.o.pipeout && src.st.is_some() && (r.o.headis & 3) != 0;
+  let restore = r.o.task == gz.Decompress && !r.o.pipeout && src.st.is_some() && (r.o.headis & 3) != 0;
   let done = match gz.read_header(feed_of(src.path, src.reader), r.o.list || restore, 0, r.clock.now) {
     Ok((f, h)) => decode_convert(r, src, f, h),
     Err(e) => Err(e),
@@ -1049,14 +1049,14 @@ function convert(r: Run, own src: Source): Result[Run, gz.Fail] {
 // fern-lint: allow cyclomatic-complexity
 function decode_convert(r: Run, src: Source, own f: gz.Feed, h: gz.Header): Result[Run, gz.Fail] {
   let o = r.o;
-  if o.list && o.decode != 2 {
+  if o.list && o.task != gz.Test {
     return list_info(r, src, f, h);
   }
-  let cat = (h.method == -1 || h.method == -2) && o.force && o.pipeout && o.decode != 2 && !o.list;
+  let cat = (h.method == -1 || h.method == -2) && o.force && o.pipeout && o.task != gz.Test && !o.list;
   if h.method != 8 && h.method != 257 && !cat {
     return Ok(complain(r, "skipping: " + gz.header_refusal(h.method, src.path)));
   }
-  if o.decode == 2 {
+  if o.task == gz.Test {
     return tested(r, src, f, h);
   }
   decode_output(r, src, f, h)
@@ -1097,12 +1097,12 @@ enum Dest {
 function destination(r: Run, src: Source, h: gz.Header): Result[Dest, gz.Fail] {
   let o = r.o;
   if src.st.is_none() || o.pipeout {
-    if o.decode == 0 && !o.force && terminal.is_terminal(1) {
+    if o.task == gz.Compress && !o.force && terminal.is_terminal(1) {
       return Err(gz.Fail { why: "trying to write compressed data to a terminal (use -f to force)", code: 22 });
     }
     return Ok(ToStdout);
   }
-  let outf = if o.decode != 0 { gz.decompressed_name(src.path, h.name, (o.headis & 1) != 0) } else { src.path + o.sufx };
+  let outf = if o.task != gz.Compress { gz.decompressed_name(src.path, h.name, (o.headis & 1) != 0) } else { src.path + o.sufx };
   if filesystem.link_metadata(outf).is_ok() && !o.force && !overwrite(r, outf) {
     return Ok(Refused(complain(r, "skipping: " + outf + " exists")));
   }
@@ -1259,7 +1259,7 @@ function finish(r0: Run, src: Source, h: gz.Header, outf: string): Result[Run, g
       let _ = filesystem.remove(src.path);
     }
   }
-  if o.decode != 0 && (o.headis & 2) != 0 && h.stamp != 0i64 {
+  if o.task != gz.Compress && (o.headis & 2) != 0 && h.stamp != 0i64 {
     let _ = filetime.set_with(outf, h.stamp, 0i64, h.stamp, 0i64, 0);
   }
   Ok(r)
@@ -1301,7 +1301,7 @@ function run_all(r0: Run): Result[Run, gz.Fail] {
   }
   let done = 0;
   for path in o.files {
-    if done == 1 && r.o.pipeout && r.o.decode == 0 && !r.o.list && r.o.form > 1 {
+    if done == 1 && r.o.pipeout && r.o.task == gz.Compress && !r.o.list && r.o.form > 1 {
       r = complain(r, "warning: output will be concatenated zip files -- " + r.prog + " will not be able to extract");
     }
     r = process(r, path)?;
@@ -1371,7 +1371,7 @@ function main(): i32 {
     return stopped(from_env, prog);
   };
   o = start;
-  if argv.len() < 2 && terminal.is_terminal(if o.decode != 0 { 0 } else { 1 }) && o.verbosity > 0 {
+  if argv.len() < 2 && terminal.is_terminal(if o.task != gz.Compress { 0 } else { 1 }) && o.verbosity > 0 {
     let _ = stderr().write(gz.help_text());
     return 0;
   }

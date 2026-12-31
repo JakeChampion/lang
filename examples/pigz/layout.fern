@@ -65,7 +65,7 @@ pub function fitted(size: i32, block: i32, procs: i32, left: i64): i32 {
 
 pub struct Settings {
   level: i32,
-  strategy: i32,
+  strategy: zd.Strategy,
   // The input bytes of one job: -b in KiB.
   block: i32,
   rsync: bool,
@@ -105,7 +105,7 @@ function grow(size: i32): i32 {
 // deflate_engine: deflate until the output fits, with an output buffer of
 // `size` bytes that grows as pigz grows it. The job output starts at the
 // start of the stream.
-function engine(own z: zd.Z, size: i32, flush: i32): (zd.Z, i32) {
+function engine(own z: zd.Z, size: i32, flush: zd.Flush): (zd.Z, i32) {
   let room = size;
   loop {
     if room - z.delivered == 0 {
@@ -121,7 +121,7 @@ function engine(own z: zd.Z, size: i32, flush: i32): (zd.Z, i32) {
 
 // Deflate with the output buffer of a job (`single` false) or of
 // single_compress, which writes `size` bytes at a time.
-function run(own z: zd.Z, size: i32, flush: i32, single: bool): (zd.Z, i32) {
+function run(own z: zd.Z, size: i32, flush: zd.Flush, single: bool): (zd.Z, i32) {
   if single {
     return (written(z, size, flush), size);
   }
@@ -131,12 +131,12 @@ function run(own z: zd.Z, size: i32, flush: i32, single: bool): (zd.Z, i32) {
 // The end of a run of input that more input follows: a byte boundary, with
 // empty static blocks when that is shorter, and a full flush for -i.
 function boundary(own z: zd.Z, size: i32, setdict: bool, single: bool): (zd.Z, i32) {
-  let (a, s1) = run(z, size, zd.BLOCK, single);
+  let (a, s1) = run(z, size, zd.Block, single);
   z = a;
   let room = s1;
   let bits = zd.pending_bits(z);
   if (bits & 1) != 0 || !setdict {
-    let (b, s2) = run(z, room, zd.SYNC_FLUSH, single);
+    let (b, s2) = run(z, room, zd.Sync, single);
     z = b;
     room = s2;
   } else if (bits & 7) != 0 {
@@ -144,12 +144,12 @@ function boundary(own z: zd.Z, size: i32, setdict: bool, single: bool): (zd.Z, i
       z = zd.prime(z, 10, 2);
       bits = zd.pending_bits(z);
     }
-    let (b, s2) = run(z, room, if single { zd.NO_FLUSH } else { zd.BLOCK }, single);
+    let (b, s2) = run(z, room, if single { zd.NoFlush } else { zd.Block }, single);
     z = b;
     room = s2;
   }
   if !setdict {
-    let (c, s3) = run(z, room, zd.FULL_FLUSH, single);
+    let (c, s3) = run(z, room, zd.Full, single);
     z = c;
     room = s3;
   }
@@ -184,7 +184,7 @@ pub function job(own z: zd.Z, s: Settings, data: u8[], from: i32, len: i32, lens
       z = b;
       size = room;
     } else {
-      let (b, room) = engine(z, size, zd.FINISH);
+      let (b, room) = engine(z, size, zd.Finish);
       z = b;
       size = room;
     }
@@ -268,7 +268,7 @@ pub function single_block(s: Settings, own st: Single, data: u8[], from: i32, le
     let (b, _) = boundary(z, s.block, s.setdict, true);
     z = b;
   } else {
-    z = written(z, s.block, zd.FINISH);
+    z = written(z, s.block, zd.Finish);
   }
   let (next, bytes) = zd.take(z);
   (Single { z: next, have: have, hist: [] }, bytes)
@@ -452,7 +452,7 @@ pub function single_rsync_to(s: Settings, own input: Lazy, write: (u8[]) => bool
         let (b, _) = boundary(z, block, s.setdict, true);
         z = b;
       } else {
-        z = written(z, block, zd.FINISH);
+        z = written(z, block, zd.Finish);
       }
       let (r, out) = zd.take(z);
       z = r;
@@ -472,7 +472,7 @@ pub function single_rsync_to(s: Settings, own input: Lazy, write: (u8[]) => bool
 
 // DEFLATE_WRITE: deflate with a fresh output buffer of `size` bytes until
 // the output fits.
-function written(own z: zd.Z, size: i32, flush: i32): zd.Z {
+function written(own z: zd.Z, size: i32, flush: zd.Flush): zd.Z {
   loop {
     z = zd.deflate(zd.Z { ...z, avail: size }, flush);
     if z.avail != 0 {
