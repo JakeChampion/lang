@@ -14,7 +14,8 @@ import "testing"
 // activity, the change that the Application gets gives no second event.
 // While the loop runs with no activity, that change gives the event. The
 // loop gets MEMORY with the level of onTrimMemory, and with TRIM_COMPLETE
-// for onLowMemory. With no loop, each method does nothing.
+// for onLowMemory. With no loop, each method does nothing. The loop also
+// gives a message with a negative kind, as std/android/ime sends.
 func TestAndroidLifecycleEvents(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/launch";
@@ -32,6 +33,11 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 struct App { ctx: usize }
+
+@jni("dev.fern.probe.Teller", "void tell(int, long)")
+pub function probe_tell(env: jni.Env, thiz: usize, kind: i32, arg: i64): () {
+  let sent = android.tell(env, kind, arg as usize);
+}
 
 function note(ctx: usize, kind: i32, arg: usize): () {
   let name = jni.cstr(android.activity_name(ctx));
@@ -159,7 +165,7 @@ void ANativeActivity_finish(void *activity) {
   finished++;
 }
 void probe_note(int32_t kind, uintptr_t arg, const char *name) {
-  static const struct { int kind; const char *text; } kinds[] = {{1, "start"}, {2, "resume"}, {3, "pause"}, {4, "stop"}, {5, "destroy"}, {6, "focus"}, {7, "window+"}, {10, "window-"}, {59, "front"}, {61, "config"}, {62, "memory"}, {100, "loop"}, {101, "end"}};
+  static const struct { int kind; const char *text; } kinds[] = {{1, "start"}, {2, "resume"}, {3, "pause"}, {4, "stop"}, {5, "destroy"}, {6, "focus"}, {7, "window+"}, {10, "window-"}, {59, "front"}, {61, "config"}, {62, "memory"}, {-2, "negative"}, {100, "loop"}, {101, "end"}};
   const char *text = "other";
   for (unsigned k = 0; k < sizeof kinds / sizeof kinds[0]; k++) if (kinds[k].kind == kind) text = kinds[k].text;
   const char *dot = name ? strrchr(name, '.') : 0;
@@ -396,6 +402,7 @@ int main(int argc, char **argv) {
   void (*on_trim)(uintptr_t *, uintptr_t, int32_t) = dlsym(lib, "Java_dev_fern_android_Memory_onTrimMemory");
   void (*on_low)(uintptr_t *, uintptr_t) = dlsym(lib, "Java_dev_fern_android_Memory_onLowMemory");
   void (*on_config)(uintptr_t *, uintptr_t, uintptr_t) = dlsym(lib, "Java_dev_fern_android_Memory_onConfigurationChanged");
+  void (*tell)(uintptr_t *, uintptr_t, int32_t, int64_t) = dlsym(lib, "Java_dev_fern_probe_Teller_tell");
   if (!on_create || !probe_log || !probe_count || !on_trim || !on_low || !on_config) { fprintf(stderr, "lifecycle: the entries\n"); return 2; }
   ALL(S)
   table[6] = (uintptr_t)find_class;
@@ -454,6 +461,8 @@ int main(int argc, char **argv) {
   expect("config(0);", 0, "the activity in front gives CONFIGURATION");
   on_config(&env, MEMORY_OBJECT, 0);
   expect("", 0, "the Application gives no CONFIGURATION while the loop has an activity");
+  tell(&env, 0, -2, 0);
+  expect("negative;", 0, "the loop gives a message with a negative kind");
 
   // The levels of onTrimMemory, and onLowMemory.
   on_trim(&env, MEMORY_OBJECT, 20);

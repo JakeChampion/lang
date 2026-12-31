@@ -2102,7 +2102,7 @@ function message[S](lp: Loop, own state: S, step: (own S, Event) => S): (Loop, S
         state = step(state, Key(KEY_BACK, 0));
         state = step(state, Key(KEY_BACK, 1));
       }
-    } else if kind > 0 {
+    } else if kind != 0 {
       state = step(state, message_event(kind, arg));
     }
     let reply = 1;
