@@ -1,0 +1,186 @@
+// The parts of the block of the machine for the Master System, Game Gear and
+// SG-1000 consoles: the words of its state, and then the offsets of its memories.
+// block.fern reads and writes them.
+
+// The cycles of the clock of the processor in one second.
+pub const CLOCK: i32 = 3579545;
+
+// The registers of the processor, in the order of their numbers in an
+// opcode. The number 6 there is a byte of memory, so its word holds F.
+pub const B: i32 = 0;
+
+pub const C: i32 = 1;
+
+pub const D: i32 = 2;
+
+pub const E: i32 = 3;
+
+pub const H: i32 = 4;
+
+pub const L: i32 = 5;
+
+pub const F: i32 = 6;
+
+pub const A: i32 = 7;
+
+// The high and the low byte of the two index registers.
+pub const IX: i32 = 8;
+
+pub const IY: i32 = 10;
+
+// The second set of registers, with 16 bits in each word.
+pub const BC2: i32 = 12;
+
+pub const DE2: i32 = 13;
+
+pub const HL2: i32 = 14;
+
+pub const AF2: i32 = 15;
+
+pub const SP: i32 = 16;
+
+pub const PC: i32 = 17;
+
+pub const I: i32 = 18;
+
+pub const R: i32 = 19;
+
+// 1 when the program accepts an interrupt, and the value that comes back
+// after an interrupt that it cannot refuse.
+pub const ACCEPT: i32 = 20;
+
+pub const ACCEPT2: i32 = 21;
+
+pub const MODE: i32 = 22;
+
+// 1 while the processor waits for an interrupt.
+pub const WAITS: i32 = 23;
+
+// The hidden register that holds the last address of some instructions.
+pub const HIDDEN: i32 = 24;
+
+// The cycles of the processor from the start, and the cycle at which the
+// display starts its next line.
+pub const CYCLES: i32 = 25;
+
+pub const NEXT: i32 = 26;
+
+// 1 when the display asks for an interrupt.
+pub const IRQ: i32 = 27;
+
+// 1 when the person pushed the pause button.
+pub const NMI: i32 = 28;
+
+// 1 after an instruction that lets no interrupt come before the next one.
+pub const LATER: i32 = 29;
+
+pub const SIZE: i32 = 30;
+
+pub const FORM: i32 = 31;
+
+// The console: one of MASTER, GAME_GEAR and FIRST, the console SG-1000.
+pub const KIND: i32 = 32;
+
+pub const MASTER: i32 = 0;
+
+pub const GAME_GEAR: i32 = 1;
+
+pub const FIRST: i32 = 2;
+
+pub const KEYS: i32 = 33;
+
+// The byte that the program put in the port of the pads.
+pub const LINES: i32 = 34;
+
+// The words of the display.
+pub const LINE: i32 = 36;
+
+pub const FRAMES: i32 = 37;
+
+// The address, the operation, and 1 after the first of two control bytes.
+pub const AT: i32 = 38;
+
+pub const CODE: i32 = 39;
+
+pub const SECOND: i32 = 40;
+
+pub const BUFFER: i32 = 41;
+
+pub const STATUS: i32 = 42;
+
+// The lines to the next interrupt of a line, and 1 when one waits.
+pub const COUNT: i32 = 43;
+
+pub const LINE_IRQ: i32 = 44;
+
+// The low byte of a colour of the Game Gear console, and the vertical
+// scroll of this picture.
+pub const HALF: i32 = 45;
+
+pub const DOWN: i32 = 46;
+
+// The lines of the last whole picture.
+pub const SHOWN: i32 = 47;
+
+// The registers of the display.
+pub const VR: i32 = 48;
+
+// The words of the sound. psg.fern names the words from 64 to 95.
+pub const PSG: i32 = 64;
+
+// The words of the cartridge: the chip, the bytes of the ROM, its registers,
+// and 1 when the program changed its memory.
+pub const CHIP: i32 = 96;
+
+pub const ROM_BYTES: i32 = 97;
+
+pub const BANKS: i32 = 98;
+
+pub const RAM_DIRTY: i32 = 102;
+
+// The offset of each page of 1 KB of the address space.
+pub const PAGES: i32 = 128;
+
+// The byte offsets of the parts of the block: the cycles of each opcode, the
+// flags of each byte, the row of a line, and the colours.
+pub const TIMES: i32 = 0x0400;
+
+pub const FLAGS: i32 = 0x0500;
+
+pub const ROW: i32 = 0x0600;
+
+pub const ROW_BYTES: i32 = 0x0140;
+
+pub const CRAM: i32 = 0x0780;
+
+pub const COLORS: i32 = 0x07C0;
+
+// The memory of the console, and the memory of the display.
+pub const RAM: i32 = 0x1000;
+
+pub const VRAM: i32 = 0x3000;
+
+// The memory of the cartridge.
+pub const SAVE: i32 = 0x7000;
+
+pub const SAVE_BYTES: i32 = 0x8000;
+
+// The picture that the display draws now, and the last whole picture, with
+// 2 bytes a pixel.
+pub const BACK: i32 = 0xF000;
+
+pub const FRONT: i32 = 0x2D000;
+
+pub const SOUND: i32 = 0x4B000;
+
+pub const ROM: i32 = 0x53000;
+
+// The width and the height of the display, and those of the part that the
+// display of the Game Gear console shows.
+pub const LCD_W: i32 = 256;
+
+pub const LCD_H: i32 = 240;
+
+pub const GEAR_W: i32 = 160;
+
+pub const GEAR_H: i32 = 144;

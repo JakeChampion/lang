@@ -4,7 +4,7 @@ import "std/string";
 import "std/zip";
 
 // The ends of the names of ROMs and then of patches, the best first.
-const ENDS: string[] = [".gba", ".gbc", ".gb", ".nes", ".sfc", ".smc", ".bps", ".ups", ".ips"];
+const ENDS: string[] = [".gba", ".gbc", ".gb", ".nes", ".sfc", ".smc", ".sms", ".gg", ".sg", ".bps", ".ups", ".ips"];
 
 pub function is_archive(bytes: [u8]): bool {
   bytes.len() > 4 && bytes[0] == 80u8 && bytes[1] == 75u8 && bytes[2] == 3u8 && bytes[3] == 4u8

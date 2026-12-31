@@ -1,0 +1,923 @@
+// The processor of the Master System and Game Gear consoles, a Z80. An
+// opcode has three fields: `x` in its two high bits, `y` in the next three and
+// `z` in its three low bits. The fields select the operation and the
+// registers. A prefix puts an index register in the place of HL.
+import "../block";
+import "./bus";
+import "./state";
+
+const CARRY: i32 = 0x01;
+
+const TAKEN: i32 = 0x02;
+
+const EVEN: i32 = 0x04;
+
+const HALF: i32 = 0x10;
+
+const ZERO: i32 = 0x40;
+
+const SIGN: i32 = 0x80;
+
+// The two bits of the flags that show bits of the last result.
+const COPIES: i32 = 0x28;
+
+// The cycles of each opcode with no prefix, less those of a jump that the
+// program takes.
+const TIMES: i32[] = [
+  4, 10, 7, 6, 4, 4, 7, 4, 4, 11, 7, 6, 4, 4, 7, 4,
+  8, 10, 7, 6, 4, 4, 7, 4, 12, 11, 7, 6, 4, 4, 7, 4,
+  7, 10, 16, 6, 4, 4, 7, 4, 7, 11, 16, 6, 4, 4, 7, 4,
+  7, 10, 13, 6, 11, 11, 10, 4, 7, 11, 13, 6, 4, 4, 7, 4,
+  5, 10, 10, 10, 10, 11, 7, 11, 5, 10, 10, 0, 10, 17, 7, 11,
+  5, 10, 10, 11, 10, 11, 7, 11, 5, 4, 10, 11, 10, 0, 7, 11,
+  5, 10, 10, 19, 10, 11, 7, 11, 5, 4, 10, 4, 10, 0, 7, 11,
+  5, 10, 10, 4, 10, 11, 7, 11, 5, 6, 10, 4, 10, 0, 7, 11,
+];
+
+function get(g: block.Block, word: i32): i32 {
+  block.get(g, word)
+}
+
+function set(g: block.Block, word: i32, v: i32): () {
+  block.set(g, word, v);
+}
+
+function time(op: i32): i32 {
+  if op < 0x40 {
+    return TIMES[op];
+  }
+  if op >= 0xC0 {
+    return TIMES[op - 0x80];
+  }
+  if (op & 7) == 6 && op != 0x76 || op >= 0x70 && op < 0x78 && op != 0x76 { 7 } else { 4 }
+}
+
+// The flags of the byte `v`: its sign, zero, the copies of two bits, and
+// whether the count of its bits is even.
+function flags_of(v: i32): i32 {
+  let n = v ^ v >> 4;
+  n ^= n >> 2;
+  n ^= n >> 1;
+  v & (SIGN | COPIES) | (if v == 0 { ZERO } else { 0 }) | (if (n & 1) == 0 { EVEN } else { 0 })
+}
+
+// The console starts with no program of its own, so the registers have the
+// values that such a program leaves.
+pub function reset(g: block.Block): () {
+  for v in 0..256 {
+    block.set_byte(g, state.FLAGS + v, flags_of(v));
+    block.set_byte(g, state.TIMES + v, time(v));
+  }
+  set(g, state.SP, 0xDFF0);
+  set(g, state.MODE, 1);
+}
+
+// The flags of the byte `v` of a result.
+function tested(g: block.Block, v: i32): i32 {
+  block.byte(g, state.FLAGS + v)
+}
+
+function wait(g: block.Block, cycles: i32): () {
+  set(g, state.CYCLES, get(g, state.CYCLES) + cycles);
+}
+
+function fetch(g: block.Block): i32 {
+  let pc = get(g, state.PC);
+  set(g, state.PC, pc + 1 & 0xFFFF);
+  bus.read(g, pc)
+}
+
+function fetch16(g: block.Block): i32 {
+  let low = fetch(g);
+  fetch(g) << 8 | low
+}
+
+// A byte with a sign.
+function fetch_near(g: block.Block): i32 {
+  fetch(g) << 24 >> 24
+}
+
+// An opcode. The processor counts them for the memories that need it.
+function fetch_op(g: block.Block): i32 {
+  let r = get(g, state.R);
+  set(g, state.R, r & 0x80 | r + 1 & 0x7F);
+  fetch(g)
+}
+
+function read16(g: block.Block, a: i32): i32 {
+  bus.read(g, a) | bus.read(g, a + 1 & 0xFFFF) << 8
+}
+
+function write16(g: block.Block, a: i32, v: i32): () {
+  bus.write(g, a, v & 255);
+  bus.write(g, a + 1 & 0xFFFF, v >> 8);
+}
+
+function push(g: block.Block, v: i32): () {
+  let sp = get(g, state.SP) - 2 & 0xFFFF;
+  set(g, state.SP, sp);
+  write16(g, sp, v);
+}
+
+function pop(g: block.Block): i32 {
+  let sp = get(g, state.SP);
+  set(g, state.SP, sp + 2 & 0xFFFF);
+  read16(g, sp)
+}
+
+// The two registers from the word `word` as 16 bits.
+function pair(g: block.Block, word: i32): i32 {
+  get(g, word) << 8 | get(g, word + 1)
+}
+
+function set_pair(g: block.Block, word: i32, v: i32): () {
+  set(g, word, v >> 8 & 255);
+  set(g, word + 1, v & 255);
+}
+
+// The register `y` of 8 bits. `hl` is the word of H, IX or IY.
+function reg(y: i32, hl: i32): i32 {
+  if y == state.H || y == state.L { hl + y - state.H } else { y }
+}
+
+// The 16 bits of the registers BC, DE, HL or SP for `p`.
+function wide(g: block.Block, p: i32, hl: i32): i32 {
+  match p {
+    2 => pair(g, hl),
+    3 => get(g, state.SP),
+    _ => pair(g, p * 2),
+  }
+}
+
+function set_wide(g: block.Block, p: i32, hl: i32, v: i32): () {
+  match p {
+    2 => {
+      set_pair(g, hl, v);
+    },
+    3 => {
+      set(g, state.SP, v & 0xFFFF);
+    },
+    _ => {
+      set_pair(g, p * 2, v);
+    }
+  }
+}
+
+function pair_af(g: block.Block): i32 {
+  get(g, state.A) << 8 | get(g, state.F)
+}
+
+function set_af(g: block.Block, v: i32): () {
+  set(g, state.A, v >> 8);
+  set(g, state.F, v & 255);
+}
+
+// The address of the byte of memory of an instruction: HL, or an index
+// register plus a byte of the program.
+function place(g: block.Block, hl: i32): i32 {
+  if hl == state.H {
+    return pair(g, hl);
+  }
+  let a = pair(g, hl) + fetch_near(g) & 0xFFFF;
+  set(g, state.HIDDEN, a);
+  wait(g, 8);
+  a
+}
+
+// The condition `y` of a jump.
+function holds(g: block.Block, y: i32): bool {
+  let bit = match y >> 1 {
+    0 => ZERO,
+    1 => CARRY,
+    2 => EVEN,
+    _ => SIGN,
+  };
+  (get(g, state.F) & bit) != 0 == ((y & 1) != 0)
+}
+
+function jump(g: block.Block, a: i32): () {
+  set(g, state.PC, a);
+  set(g, state.HIDDEN, a);
+}
+
+function call(g: block.Block, a: i32): () {
+  push(g, get(g, state.PC));
+  jump(g, a);
+}
+
+function added(g: block.Block, v: i32, carry: i32): () {
+  let a = get(g, state.A);
+  let r = a + v + carry;
+  let over = (a ^ ~v) & (a ^ r) & 0x80;
+  set(g, state.F, tested(g, r & 255) & ~EVEN | r >> 8 | (a ^ v ^ r) & HALF | over >> 5);
+  set(g, state.A, r & 255);
+}
+
+// The flags of A less `v`, and the result.
+function less(g: block.Block, v: i32, carry: i32): i32 {
+  let a = get(g, state.A);
+  let r = a - v - carry;
+  let over = (a ^ v) & (a ^ r) & 0x80;
+  set(g, state.F, tested(g, r & 255) & ~EVEN | r >> 8 & CARRY | TAKEN | (a ^ v ^ r) & HALF | over >> 5);
+  r & 255
+}
+
+// The operation `y` of A with the byte `v`.
+function combine(g: block.Block, y: i32, v: i32): () {
+  let a = get(g, state.A);
+  match y {
+    0 => {
+      added(g, v, 0);
+      return;
+    },
+    1 => {
+      added(g, v, get(g, state.F) & CARRY);
+      return;
+    },
+    2 => {
+      set(g, state.A, less(g, v, 0));
+      return;
+    },
+    3 => {
+      set(g, state.A, less(g, v, get(g, state.F) & CARRY));
+      return;
+    },
+    4 => {
+      a &= v;
+    },
+    5 => {
+      a ^= v;
+    },
+    6 => {
+      a |= v;
+    },
+    _ => {
+      let r = less(g, v, 0);
+      set(g, state.F, get(g, state.F) & ~COPIES | v & COPIES);
+      return;
+    }
+  }
+  set(g, state.A, a);
+  set(g, state.F, tested(g, a) | (if y == 4 { HALF } else { 0 }));
+}
+
+// The byte `v` plus 1, or less 1 if `down` tells so.
+function stepped(g: block.Block, v: i32, down: bool): i32 {
+  let r = (if down { v - 1 } else { v + 1 }) & 255;
+  let over = if down { v == 0x80 } else { v == 0x7F };
+  let half = if down { (v & 15) == 0 } else { (v & 15) == 15 };
+  let f = get(g, state.F) & CARRY | tested(g, r) & ~EVEN;
+  set(g, state.F, f | (if down { TAKEN } else { 0 }) | (if over { EVEN } else { 0 }) | (if half { HALF } else { 0 }));
+  r
+}
+
+// INC and DEC of the operand `y`.
+function step_one(g: block.Block, y: i32, hl: i32, down: bool): () {
+  if y != 6 {
+    let r = reg(y, hl);
+    set(g, r, stepped(g, get(g, r), down));
+    return;
+  }
+  let a = place(g, hl);
+  bus.write(g, a, stepped(g, bus.read(g, a), down));
+}
+
+function add_wide(g: block.Block, hl: i32, v: i32): () {
+  let a = pair(g, hl);
+  let r = a + v;
+  set(g, state.HIDDEN, a + 1 & 0xFFFF);
+  set(g, state.F, get(g, state.F) & (SIGN | ZERO | EVEN) | r >> 16 | (a ^ v ^ r) >> 8 & HALF | r >> 8 & COPIES);
+  set_pair(g, hl, r);
+}
+
+// HL plus `v` with the carry, or HL less them.
+function carry_wide(g: block.Block, v: i32, take: bool): () {
+  let a = pair(g, state.H);
+  let carry = get(g, state.F) & CARRY;
+  let r = if take { a - v - carry } else { a + v + carry };
+  let over = (if take { a ^ v } else { a ^ ~v }) & (a ^ r) & 0x8000;
+  let f = r >> 8 & (SIGN | COPIES) | r >> 16 & CARRY | (a ^ v ^ r) >> 8 & HALF | over >> 13;
+  set(g, state.F, f | (if take { TAKEN } else { 0 }) | (if (r & 0xFFFF) == 0 { ZERO } else { 0 }));
+  set(g, state.HIDDEN, a + 1 & 0xFFFF);
+  set_pair(g, state.H, r);
+}
+
+// A becomes a number of two decimal digits after a sum.
+function decimal(g: block.Block): () {
+  let a = get(g, state.A);
+  let f = get(g, state.F);
+  let low = (f & HALF) != 0 || (a & 15) > 9;
+  let high = (f & CARRY) != 0 || a > 0x99;
+  let by = (if low { 6 } else { 0 }) + (if high { 0x60 } else { 0 });
+  let r = (if (f & TAKEN) != 0 { a - by } else { a + by }) & 255;
+  set(g, state.A, r);
+  set(g, state.F, tested(g, r) | f & TAKEN | (a ^ r) & HALF | (if high { CARRY } else { 0 }));
+}
+
+// The turn `y` of the byte `v`.
+function turned(g: block.Block, y: i32, v: i32): i32 {
+  let carry = get(g, state.F) & CARRY;
+  let r = match y {
+    0 => v << 1 | v >> 7,
+    1 => v >> 1 | v << 7,
+    2 => v << 1 | carry,
+    3 => v >> 1 | carry << 7,
+    4 => v << 1,
+    5 => v >> 1 | v & 0x80,
+    6 => v << 1 | 1,
+    _ => v >> 1,
+  } & 255;
+  set(g, state.F, tested(g, r) | (if (y & 1) == 0 { v >> 7 } else { v & 1 }));
+  r
+}
+
+// The operations of A and of its flags that have no operand.
+function accumulator(g: block.Block, y: i32): () {
+  let f = get(g, state.F);
+  let a = get(g, state.A);
+  if y < 4 {
+    let r = turned(g, y, a);
+    set(g, state.A, r);
+    set(g, state.F, f & (SIGN | ZERO | EVEN) | r & COPIES | get(g, state.F) & CARRY);
+  } else if y == 4 {
+    decimal(g);
+  } else if y == 5 {
+    set(g, state.A, a ^ 255);
+    set(g, state.F, f & (SIGN | ZERO | EVEN | CARRY) | HALF | TAKEN | (a ^ 255) & COPIES);
+  } else {
+    let carry = if y == 6 { CARRY } else { f & CARRY ^ CARRY | (f & CARRY) << 4 };
+    set(g, state.F, f & (SIGN | ZERO | EVEN) | a & COPIES | carry);
+  }
+}
+
+// The jumps with a byte, the exchange of AF, and nothing.
+function near_jump(g: block.Block, y: i32): () {
+  if y == 0 {
+    return;
+  }
+  if y == 1 {
+    let af = pair_af(g);
+    set_af(g, get(g, state.AF2));
+    set(g, state.AF2, af);
+    return;
+  }
+  let by = fetch_near(g);
+  if y == 2 {
+    let b = get(g, state.B) - 1 & 255;
+    set(g, state.B, b);
+    if b == 0 {
+      return;
+    }
+    wait(g, 5);
+  } else if y > 3 {
+    if !holds(g, y - 4) {
+      return;
+    }
+    wait(g, 5);
+  }
+  jump(g, get(g, state.PC) + by & 0xFFFF);
+}
+
+// A or HL goes to memory or comes from it.
+function indirect(g: block.Block, y: i32, hl: i32): () {
+  let a = if y < 4 { pair(g, y & 2) } else { fetch16(g) };
+  let loads = (y & 1) != 0;
+  if y == 4 || y == 5 {
+    if loads {
+      set_pair(g, hl, read16(g, a));
+    } else {
+      write16(g, a, pair(g, hl));
+    }
+    set(g, state.HIDDEN, a + 1 & 0xFFFF);
+  } else if loads {
+    set(g, state.A, bus.read(g, a));
+    set(g, state.HIDDEN, a + 1 & 0xFFFF);
+  } else {
+    bus.write(g, a, get(g, state.A));
+    set(g, state.HIDDEN, get(g, state.A) << 8 | a + 1 & 255);
+  }
+}
+
+// The opcodes below 40.
+// fern-lint: allow cyclomatic-complexity
+function low(g: block.Block, op: i32, hl: i32): () {
+  let y = op >> 3 & 7;
+  match op & 7 {
+    0 => {
+      near_jump(g, y);
+    },
+    1 => {
+      if (y & 1) == 0 {
+        set_wide(g, y >> 1, hl, fetch16(g));
+      } else {
+        add_wide(g, hl, wide(g, y >> 1, hl));
+      }
+    },
+    2 => {
+      indirect(g, y, hl);
+    },
+    3 => {
+      set_wide(g, y >> 1, hl, wide(g, y >> 1, hl) + (if (y & 1) == 0 { 1 } else { -1 }) & 0xFFFF);
+    },
+    4 => {
+      step_one(g, y, hl, false);
+    },
+    5 => {
+      step_one(g, y, hl, true);
+    },
+    6 => {
+      if y == 6 {
+        let a = place(g, hl);
+        if hl != state.H {
+          wait(g, -3);
+        }
+        bus.write(g, a, fetch(g));
+      } else {
+        set(g, reg(y, hl), fetch(g));
+      }
+    },
+    _ => {
+      accumulator(g, y);
+    }
+  }
+}
+
+// The opcodes from 40 to 7F: a register takes the byte of a register or of
+// memory. The one that has memory on both sides stops the processor.
+function move(g: block.Block, op: i32, hl: i32): () {
+  let y = op >> 3 & 7;
+  let z = op & 7;
+  if op == 0x76 {
+    set(g, state.WAITS, 1);
+  } else if z == 6 {
+    set(g, y, bus.read(g, place(g, hl)));
+  } else if y == 6 {
+    bus.write(g, place(g, hl), get(g, z));
+  } else {
+    set(g, reg(y, hl), get(g, reg(z, hl)));
+  }
+}
+
+// The byte of the operand `z`.
+function operand(g: block.Block, z: i32, hl: i32): i32 {
+  if z == 6 { bus.read(g, place(g, hl)) } else { get(g, reg(z, hl)) }
+}
+
+// The program accepts interrupts from now on, or it does not.
+function accept(g: block.Block, on: bool): () {
+  let v = if on { 1 } else { 0 };
+  set(g, state.ACCEPT, v);
+  set(g, state.ACCEPT2, v);
+  set(g, state.LATER, v);
+}
+
+function swap_sets(g: block.Block): () {
+  for p in 0..3 {
+    let v = pair(g, p * 2);
+    set_pair(g, p * 2, get(g, state.BC2 + p));
+    set(g, state.BC2 + p, v);
+  }
+}
+
+// The opcodes from C0 with 3 in their low bits.
+function other(g: block.Block, y: i32, hl: i32): () {
+  match y {
+    0 => {
+      jump(g, fetch16(g));
+    },
+    1 => {
+      bits(g, hl);
+    },
+    2 => {
+      bus.output(g, fetch(g), get(g, state.A));
+    },
+    3 => {
+      let port = fetch(g);
+      set(g, state.HIDDEN, (get(g, state.A) << 8 | port) + 1 & 0xFFFF);
+      set(g, state.A, bus.input(g, port));
+    },
+    4 => {
+      let sp = get(g, state.SP);
+      let v = read16(g, sp);
+      write16(g, sp, pair(g, hl));
+      set_pair(g, hl, v);
+      set(g, state.HIDDEN, v);
+    },
+    5 => {
+      let v = pair(g, state.D);
+      set_pair(g, state.D, pair(g, state.H));
+      set_pair(g, state.H, v);
+    },
+    6 => {
+      accept(g, false);
+    },
+    _ => {
+      accept(g, true);
+    }
+  }
+}
+
+// The opcodes from C0 with 1 in their low bits.
+function returns(g: block.Block, y: i32, hl: i32): () {
+  match y {
+    1 => {
+      jump(g, pop(g));
+    },
+    3 => {
+      swap_sets(g);
+    },
+    5 => {
+      set(g, state.PC, pair(g, hl));
+    },
+    7 => {
+      set(g, state.SP, pair(g, hl));
+    },
+    6 => {
+      set_af(g, pop(g));
+    },
+    _ => {
+      set_wide(g, y >> 1, hl, pop(g));
+    }
+  }
+}
+
+// The opcodes from C0 with 5 in their low bits.
+function pushes(g: block.Block, y: i32, hl: i32): () {
+  match y {
+    1 => {
+      call(g, fetch16(g));
+    },
+    3 => {
+      prefixed(g, state.IX);
+    },
+    5 => {
+      extended(g);
+    },
+    7 => {
+      prefixed(g, state.IY);
+    },
+    6 => {
+      push(g, pair_af(g));
+    },
+    _ => {
+      push(g, wide(g, y >> 1, hl));
+    }
+  }
+}
+
+// fern-lint: allow cyclomatic-complexity
+function high(g: block.Block, op: i32, hl: i32): () {
+  let y = op >> 3 & 7;
+  match op & 7 {
+    0 => {
+      if holds(g, y) {
+        wait(g, 6);
+        jump(g, pop(g));
+      }
+    },
+    1 => {
+      returns(g, y, hl);
+    },
+    2 => {
+      let a = fetch16(g);
+      set(g, state.HIDDEN, a);
+      if holds(g, y) {
+        set(g, state.PC, a);
+      }
+    },
+    3 => {
+      other(g, y, hl);
+    },
+    4 => {
+      let a = fetch16(g);
+      set(g, state.HIDDEN, a);
+      if holds(g, y) {
+        wait(g, 7);
+        call(g, a);
+      }
+    },
+    5 => {
+      pushes(g, y, hl);
+    },
+    6 => {
+      combine(g, y, fetch(g));
+    },
+    _ => {
+      call(g, y * 8);
+    }
+  }
+}
+
+// Runs the opcode `op`, with `hl` in the place of HL.
+function run(g: block.Block, op: i32, hl: i32): () {
+  wait(g, block.byte(g, state.TIMES + op));
+  match op >> 6 {
+    0 => {
+      low(g, op, hl);
+    },
+    1 => {
+      move(g, op, hl);
+    },
+    2 => {
+      combine(g, op >> 3 & 7, operand(g, op & 7, hl));
+    },
+    _ => {
+      high(g, op, hl);
+    }
+  }
+}
+
+function prefixed(g: block.Block, hl: i32): () {
+  wait(g, 4);
+  run(g, fetch_op(g), hl);
+}
+
+// The flags of the bit `y` of the byte `v`. `from` gives the two copies.
+function bit_test(g: block.Block, y: i32, v: i32, from: i32): () {
+  let r = v & 1 << y;
+  set(g, state.F, get(g, state.F) & CARRY | tested(g, r) & ~COPIES | HALF | from & COPIES);
+}
+
+// The byte `v` after the opcode `op` with the prefix CB that changes it.
+function bits_of(g: block.Block, op: i32, v: i32): i32 {
+  let y = op >> 3 & 7;
+  match op >> 6 {
+    0 => turned(g, y, v),
+    2 => v & ~(1 << y),
+    _ => v | 1 << y,
+  }
+}
+
+// The opcodes with the prefix CB: turns, and the test, the clear and the set
+// of a bit.
+function bits(g: block.Block, hl: i32): () {
+  if hl != state.H {
+    indexed_bits(g, place(g, hl));
+    return;
+  }
+  let op = fetch_op(g);
+  let z = op & 7;
+  let tests = op >> 6 == 1;
+  if z != 6 {
+    wait(g, 8);
+    if tests {
+      bit_test(g, op >> 3 & 7, get(g, z), get(g, z));
+    } else {
+      set(g, z, bits_of(g, op, get(g, z)));
+    }
+    return;
+  }
+  let a = pair(g, state.H);
+  let v = bus.read(g, a);
+  if tests {
+    wait(g, 12);
+    bit_test(g, op >> 3 & 7, v, get(g, state.HIDDEN) >> 8);
+  } else {
+    wait(g, 15);
+    bus.write(g, a, bits_of(g, op, v));
+  }
+}
+
+// The same for the byte at `a`, whose address has an index register. The
+// result goes in a register also.
+function indexed_bits(g: block.Block, a: i32): () {
+  let op = fetch(g);
+  let v = bus.read(g, a);
+  if op >> 6 == 1 {
+    wait(g, 8);
+    bit_test(g, op >> 3 & 7, v, a >> 8);
+    return;
+  }
+  wait(g, 11);
+  let r = bits_of(g, op, v);
+  bus.write(g, a, r);
+  if (op & 7) != 6 {
+    set(g, op & 7, r);
+  }
+}
+
+// The opcodes of the ports with the port in C.
+function ported(g: block.Block, y: i32, reads: bool): () {
+  let bc = pair(g, state.B);
+  set(g, state.HIDDEN, bc + 1 & 0xFFFF);
+  if !reads {
+    bus.output(g, bc & 255, if y == 6 { 0 } else { get(g, y) });
+    return;
+  }
+  let v = bus.input(g, bc & 255);
+  set(g, state.F, get(g, state.F) & CARRY | tested(g, v));
+  if y != 6 {
+    set(g, y, v);
+  }
+}
+
+// The two digits of A and those of the byte at HL turn by one digit.
+function digits(g: block.Block, left: bool): () {
+  let hl = pair(g, state.H);
+  let v = bus.read(g, hl);
+  let a = get(g, state.A);
+  if left {
+    bus.write(g, hl, v << 4 & 0xF0 | a & 15);
+    a = a & 0xF0 | v >> 4;
+  } else {
+    bus.write(g, hl, a << 4 & 0xF0 | v >> 4);
+    a = a & 0xF0 | v & 15;
+  }
+  set(g, state.A, a);
+  set(g, state.HIDDEN, hl + 1 & 0xFFFF);
+  set(g, state.F, get(g, state.F) & CARRY | tested(g, a));
+}
+
+// The registers of the interrupts and of the memories, and the digits.
+function special(g: block.Block, y: i32): () {
+  match y {
+    0 => {
+      set(g, state.I, get(g, state.A));
+    },
+    1 => {
+      set(g, state.R, get(g, state.A));
+    },
+    2 | 3 => {
+      let v = get(g, if y == 2 { state.I } else { state.R });
+      set(g, state.A, v);
+      set(g, state.F, get(g, state.F) & CARRY | tested(g, v) & ~EVEN | get(g, state.ACCEPT2) << 2);
+    },
+    4 | 5 => {
+      wait(g, 9);
+      digits(g, y == 5);
+    },
+    _ => {}
+  }
+}
+
+// The copy of one byte from HL to DE.
+function copied(g: block.Block, by: i32): () {
+  let hl = pair(g, state.H);
+  let de = pair(g, state.D);
+  let v = bus.read(g, hl);
+  bus.write(g, de, v);
+  let bc = pair(g, state.B) - 1 & 0xFFFF;
+  let n = v + get(g, state.A);
+  set_pair(g, state.H, hl + by);
+  set_pair(g, state.D, de + by);
+  set_pair(g, state.B, bc);
+  let f = get(g, state.F) & (SIGN | ZERO | CARRY);
+  set(g, state.F, f | n & 8 | (n & 2) << 4 | (if bc != 0 { EVEN } else { 0 }));
+}
+
+// The compare of A with the byte at HL.
+function sought(g: block.Block, by: i32): () {
+  let hl = pair(g, state.H);
+  let carry = get(g, state.F) & CARRY;
+  let r = less(g, bus.read(g, hl), 0);
+  let f = get(g, state.F) & (SIGN | ZERO | HALF | TAKEN) | carry;
+  let bc = pair(g, state.B) - 1 & 0xFFFF;
+  let n = r - (f >> 4 & 1);
+  set_pair(g, state.H, hl + by);
+  set_pair(g, state.B, bc);
+  set(g, state.HIDDEN, get(g, state.HIDDEN) + by & 0xFFFF);
+  set(g, state.F, f | n & 8 | (n & 2) << 4 | (if bc != 0 { EVEN } else { 0 }));
+}
+
+// One byte goes from a port to HL, or from HL to a port.
+function passed(g: block.Block, by: i32, reads: bool): () {
+  let hl = pair(g, state.H);
+  let port = get(g, state.C);
+  let b = get(g, state.B) - 1 & 255;
+  let v = 0;
+  let t = 0;
+  if reads {
+    v = bus.input(g, port);
+    bus.write(g, hl, v);
+    set(g, state.HIDDEN, pair(g, state.B) + by & 0xFFFF);
+    t = v + (port + by & 255);
+  } else {
+    v = bus.read(g, hl);
+    bus.output(g, port, v);
+    set(g, state.HIDDEN, (b << 8 | port) + by & 0xFFFF);
+    t = v + (hl + by & 255);
+  }
+  set(g, state.B, b);
+  set_pair(g, state.H, hl + by);
+  let even = tested(g, t & 7 ^ b) & EVEN;
+  set(g, state.F, tested(g, b) & ~EVEN | even | v >> 6 & TAKEN | (if t > 255 { HALF | CARRY } else { 0 }));
+}
+
+// The instructions of a block of memory. One with the bit 1 of `y` runs
+// again until its count is 0.
+function blocks(g: block.Block, y: i32, z: i32): () {
+  let by = if (y & 1) == 0 { 1 } else { -1 };
+  let again = false;
+  match z {
+    0 => {
+      copied(g, by);
+      again = (get(g, state.F) & EVEN) != 0;
+    },
+    1 => {
+      sought(g, by);
+      again = (get(g, state.F) & (EVEN | ZERO)) == EVEN;
+    },
+    _ => {
+      passed(g, by, z == 2);
+      again = get(g, state.B) != 0;
+    }
+  }
+  if again && (y & 2) != 0 {
+    wait(g, 5);
+    let pc = get(g, state.PC) - 2 & 0xFFFF;
+    set(g, state.PC, pc);
+    if z < 2 {
+      set(g, state.HIDDEN, pc + 1 & 0xFFFF);
+    }
+  }
+}
+
+function load_wide(g: block.Block, y: i32): () {
+  let a = fetch16(g);
+  if (y & 1) == 0 {
+    write16(g, a, wide(g, y >> 1, state.H));
+  } else {
+    set_wide(g, y >> 1, state.H, read16(g, a));
+  }
+  set(g, state.HIDDEN, a + 1 & 0xFFFF);
+}
+
+const EXTENDED_TIMES: i32[] = [12, 12, 15, 20, 8, 14, 8, 9];
+
+// The opcodes with the prefix ED.
+// fern-lint: allow cyclomatic-complexity
+function extended(g: block.Block): () {
+  let op = fetch_op(g);
+  let y = op >> 3 & 7;
+  let z = op & 7;
+  if op >> 6 == 2 && y >= 4 && z < 4 {
+    wait(g, 16);
+    blocks(g, y & 3, z);
+    return;
+  }
+  if op >> 6 != 1 {
+    wait(g, 8);
+    return;
+  }
+  wait(g, EXTENDED_TIMES[z]);
+  match z {
+    0 | 1 => {
+      ported(g, y, z == 0);
+    },
+    2 => {
+      carry_wide(g, wide(g, y >> 1, state.H), (y & 1) == 0);
+    },
+    3 => {
+      load_wide(g, y);
+    },
+    4 => {
+      let a = get(g, state.A);
+      set(g, state.A, 0);
+      set(g, state.A, less(g, a, 0));
+    },
+    5 => {
+      set(g, state.ACCEPT, get(g, state.ACCEPT2));
+      jump(g, pop(g));
+    },
+    6 => {
+      set(g, state.MODE, [0, 0, 1, 2][y & 3]);
+    },
+    _ => {
+      special(g, y);
+    }
+  }
+}
+
+// The processor goes to the program of the interrupt at `a`.
+function interrupted(g: block.Block, a: i32, cycles: i32): () {
+  set(g, state.WAITS, 0);
+  set(g, state.ACCEPT, 0);
+  call(g, a);
+  wait(g, cycles);
+}
+
+// Runs one instruction, or takes an interrupt. A processor that waits goes to
+// the next line of the display.
+pub function step(g: block.Block): () {
+  if get(g, state.NMI) != 0 {
+    set(g, state.NMI, 0);
+    interrupted(g, 0x66, 11);
+    return;
+  }
+  if get(g, state.IRQ) != 0 && get(g, state.ACCEPT) != 0 && get(g, state.LATER) == 0 {
+    set(g, state.ACCEPT2, 0);
+    if get(g, state.MODE) == 2 {
+      interrupted(g, read16(g, get(g, state.I) << 8 | 0xFF), 19);
+    } else {
+      interrupted(g, 0x38, 13);
+    }
+    return;
+  }
+  set(g, state.LATER, 0);
+  if get(g, state.WAITS) != 0 {
+    let left = get(g, state.NEXT) - get(g, state.CYCLES);
+    wait(g, if left > 4 { (left + 3) / 4 * 4 } else { 4 });
+    return;
+  }
+  run(g, fetch_op(g), state.H);
+}

@@ -1,0 +1,195 @@
+// The sound of the Master System and Game Gear consoles: three square waves
+// and a noise. A frame of sound is the mean of the levels over its time.
+import "../block";
+import "./state";
+
+// The words of a channel from PSG: four periods, four volumes, four
+// counters, and four outputs of 0 or 1.
+const PERIOD: i32 = state.PSG;
+
+const VOLUME: i32 = state.PSG + 4;
+
+const COUNTER: i32 = state.PSG + 8;
+
+const OUT: i32 = state.PSG + 12;
+
+// The register that the next byte with data goes to, the bits of the noise,
+// and the channels that each side hears.
+const LATCH: i32 = state.PSG + 16;
+
+const BITS: i32 = state.PSG + 17;
+
+const SIDES: i32 = state.PSG + 18;
+
+// The cycle of the processor that the sound is at, the sums of the two
+// sides, the count of their steps, and the part of a frame that passed.
+const AT: i32 = state.PSG + 19;
+
+const LEFT: i32 = state.PSG + 20;
+
+const RIGHT: i32 = state.PSG + 21;
+
+const STEPS: i32 = state.PSG + 22;
+
+const PART: i32 = state.PSG + 23;
+
+pub const RATE: i32 = state.PSG + 24;
+
+// The mean level of each side, which the console does not let through.
+const REST: i32 = state.PSG + 25;
+
+// The levels of the two sides now.
+const NOW: i32 = state.PSG + 27;
+
+pub const WAITING: i32 = state.PSG + 29;
+
+// The cycles of the processor in one step of the sound.
+const STEP: i32 = 16;
+
+// Each volume is 2 decibels less than the one before it.
+const LEVELS: i32[] = [6000, 4766, 3786, 3007, 2389, 1897, 1507, 1197, 951, 755, 600, 477, 379, 301, 239, 0];
+
+pub function start(g: block.Block, rate: i32): () {
+  for n in 0..4 {
+    block.set(g, VOLUME + n, 15);
+    block.set(g, OUT + n, 1);
+  }
+  block.set(g, BITS, first_bits(g));
+  block.set(g, SIDES, 0xFF);
+  block.set(g, RATE, rate);
+}
+
+// The levels of the two sides, from the volumes and the outputs.
+function levels(g: block.Block): () {
+  let sides = block.get(g, SIDES);
+  let left = 0;
+  let right = 0;
+  for n in 0..4 {
+    if block.get(g, OUT + n) != 0 {
+      let level = LEVELS[block.get(g, VOLUME + n)];
+      left += level * (sides >> n + 4 & 1);
+      right += level * (sides >> n & 1);
+    }
+  }
+  block.set(g, NOW, left);
+  block.set(g, NOW + 1, right);
+}
+
+// The first bits of the noise: only the last one is 1. The console SG-1000 has
+// one bit less than the others.
+function first_bits(g: block.Block): i32 {
+  if block.get(g, state.KIND) == state.FIRST { 0x4000 } else { 0x8000 }
+}
+
+// The noise makes its next bit. The white noise mixes two of the bits.
+function hiss(g: block.Block): () {
+  let bits = block.get(g, BITS);
+  let last = first_bits(g);
+  let mixed = bits;
+  if (block.get(g, PERIOD + 3) & 4) != 0 {
+    mixed = bits ^ bits >> (if last == 0x4000 { 1 } else { 3 });
+  }
+  bits = bits >> 1 | (mixed & 1) * last;
+  block.set(g, BITS, bits);
+  block.set(g, OUT + 3, bits & 1);
+}
+
+function noise_period(g: block.Block): i32 {
+  let rate = block.get(g, PERIOD + 3) & 3;
+  if rate == 3 { block.get(g, PERIOD + 2) } else { 16 << rate }
+}
+
+// One step of the counter of the channel `n`. The result tells that its
+// output changed. A wave with the shortest period does not move, so a program
+// plays samples with its volume.
+function counted(g: block.Block, n: i32): bool {
+  let left = block.get(g, COUNTER + n) - 1;
+  if left > 0 {
+    block.set(g, COUNTER + n, left);
+    return false;
+  }
+  if n == 3 {
+    block.set(g, COUNTER + 3, noise_period(g) * 2);
+    hiss(g);
+    return true;
+  }
+  let period = block.get(g, PERIOD + n);
+  block.set(g, COUNTER + n, if period == 0 { 1 } else { period });
+  let out = if period < 2 { 1 } else { 1 - block.get(g, OUT + n) };
+  let changed = out != block.get(g, OUT + n);
+  block.set(g, OUT + n, out);
+  changed
+}
+
+// The frame of sound of the side `k` with the level `level`.
+function centred(g: block.Block, k: i32, level: i32): i32 {
+  let rest = block.get(g, REST + k);
+  block.set(g, REST + k, rest + ((level << 8) - rest >> 9));
+  level - (rest >> 8)
+}
+
+// A frame of sound ends.
+function framed(g: block.Block): () {
+  let n = block.get(g, STEPS);
+  block.hear(g, state.SOUND, WAITING, centred(g, 0, block.get(g, LEFT) / n), centred(g, 1, block.get(g, RIGHT) / n));
+  block.set(g, LEFT, 0);
+  block.set(g, RIGHT, 0);
+  block.set(g, STEPS, 0);
+}
+
+function step(g: block.Block): () {
+  let changed = false;
+  for n in 0..4 {
+    changed = counted(g, n) || changed;
+  }
+  if changed {
+    levels(g);
+  }
+  block.set(g, LEFT, block.get(g, LEFT) + block.get(g, NOW));
+  block.set(g, RIGHT, block.get(g, RIGHT) + block.get(g, NOW + 1));
+  block.set(g, STEPS, block.get(g, STEPS) + 1);
+  let part = block.get(g, PART) + block.get(g, RATE) * STEP;
+  if part >= state.CLOCK {
+    part -= state.CLOCK;
+    framed(g);
+  }
+  block.set(g, PART, part);
+}
+
+// The sound goes on to the cycle of the processor.
+pub function sync(g: block.Block): () {
+  let at = block.get(g, AT);
+  while block.get(g, state.CYCLES) - at >= STEP {
+    step(g);
+    at += STEP;
+  }
+  block.set(g, AT, at);
+}
+
+// The program writes the byte `v` to the sound.
+pub function write(g: block.Block, v: i32): () {
+  sync(g);
+  let first = (v & 0x80) != 0;
+  if first {
+    block.set(g, LATCH, v >> 4 & 7);
+  }
+  let latch = block.get(g, LATCH);
+  let n = latch >> 1;
+  if (latch & 1) != 0 {
+    block.set(g, VOLUME + n, v & 15);
+  } else if n == 3 {
+    block.set(g, PERIOD + 3, v & 7);
+    block.set(g, BITS, first_bits(g));
+  } else {
+    let old = block.get(g, PERIOD + n);
+    block.set(g, PERIOD + n, if first { old & 0x3F0 | v & 15 } else { old & 15 | (v & 0x3F) << 4 });
+  }
+  levels(g);
+}
+
+// The channels that each side of the Game Gear console hears.
+pub function sides(g: block.Block, v: i32): () {
+  sync(g);
+  block.set(g, SIDES, v);
+  levels(g);
+}

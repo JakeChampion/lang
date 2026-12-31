@@ -1,0 +1,82 @@
+// The bus of the processor of the Master System and Game Gear consoles: the
+// address space and the ports.
+import "../block";
+import "./cart";
+import "./psg";
+import "./state";
+import "./vdp";
+
+function gear(g: block.Block): bool {
+  block.get(g, state.KIND) == state.GAME_GEAR
+}
+
+pub function read(g: block.Block, a: i32): i32 {
+  block.byte(g, block.get(g, state.PAGES + (a >> 10)) + (a & 0x3FF))
+}
+
+pub function write(g: block.Block, a: i32, v: i32): () {
+  if a < 0xC000 {
+    cart.write(g, a, v);
+    return;
+  }
+  block.set_byte(g, block.get(g, state.PAGES + (a >> 10)) + (a & 0x3FF), v);
+  if a >= 0xFFFC {
+    cart.control(g, a, v);
+  }
+}
+
+// The console has the pads on two ports. A button that is down gives 0. A
+// program finds the country of the console with the lines TH, which come
+// back as the program put them.
+function pads(g: block.Block, second: bool): i32 {
+  let keys = ~block.get(g, state.KEYS);
+  if !second {
+    return keys & 0xFF;
+  }
+  let lines = block.get(g, state.LINES);
+  let one = if (lines & 2) == 0 { lines >> 5 & 1 } else { 1 };
+  let two = if (lines & 8) == 0 { lines >> 7 & 1 } else { 1 };
+  keys >> 8 & 0x0F | 0x30 | one << 6 | two << 7
+}
+
+// The ports of the Game Gear console below 7: the start button, and the
+// port for a cable with no cable in it.
+function gear_port(g: block.Block, port: i32): i32 {
+  match port {
+    0 => 0x40 | (if (block.get(g, state.KEYS) & 0x1000) != 0 { 0 } else { 0x80 }),
+    1 => 0x7F,
+    3 | 5 => 0,
+    _ => 0xFF,
+  }
+}
+
+pub function input(g: block.Block, port: i32): i32 {
+  if port < 0x40 {
+    return if port < 7 && gear(g) { gear_port(g, port) } else { 0xFF };
+  }
+  if port < 0x80 {
+    return if (port & 1) == 0 { vdp.line_count(g) } else { vdp.dot_count(g) };
+  }
+  if port < 0xC0 {
+    return if (port & 1) == 0 { vdp.data(g) } else { vdp.status(g) };
+  }
+  pads(g, (port & 1) != 0)
+}
+
+pub function output(g: block.Block, port: i32, v: i32): () {
+  if port < 0x40 {
+    if port == 6 && gear(g) {
+      psg.sides(g, v);
+    } else if (port & 1) != 0 && (port >= 7 || !gear(g)) {
+      block.set(g, state.LINES, v);
+    }
+  } else if port < 0x80 {
+    psg.write(g, v);
+  } else if port < 0xC0 {
+    if (port & 1) == 0 {
+      vdp.set_data(g, v);
+    } else {
+      vdp.control(g, v);
+    }
+  }
+}

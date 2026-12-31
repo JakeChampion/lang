@@ -18,6 +18,7 @@ function machine(kind: i32): console.Console {
     console.CLASSIC => testrom.cartridge(0, 0, 2, CLASSIC),
     console.ADVANCE => testrom.advance("EAFFFFFE"),
     console.NES => testrom.nes(0, 0, 1, "ADF0FF 8510 4C00E0", "40"),
+    console.SEGA => testrom.sega(7, 2, "3AE07F 3210C0 18F8", "ED4D", "ED45"),
     _ => testrom.snes(false, 0, 0, 1, "80FE", "40"),
   };
   let Ok(m) = console.load(rom, 48000) else {
@@ -65,6 +66,21 @@ function test_classic(): test.TestOutcome {
     ("2A0-00B", 0xC010, 42),
     ("2A0-00B-E4E", 0xC010, 42),
     ("2A0-00B-E22", 0xC010, 1),
+  ])
+}
+
+// Action Replay with its two forms, an address with its value, and Game
+// Genie. The program copies the byte at 7FE0 to C010.
+function test_sega(): test.TestOutcome {
+  checked(console.SEGA, [
+    ("00C08063", 0xC080, 99),
+    ("00C0-8063", 0xC080, 99),
+    ("C080:63", 0xC080, 99),
+    ("2AF-E08", 0xC010, 42),
+    ("2AF-E08-E2E", 0xC010, 42),
+    ("2AF-E08-E22", 0xC010, 1),
+    ("7FE0:2A:01", 0xC010, 42),
+    ("01C08063", 0xC080, -1),
   ])
 }
 
@@ -168,6 +184,7 @@ function main(): i32 {
   let r = test.new("android gb cheats");
   r = r.it("the codes of the first console", test_classic);
   r = r.it("the codes of the NES console", test_nes);
+  r = r.it("the codes of the Sega consoles", test_sega);
   r = r.it("the codes of the SNES console", test_snes);
   r = r.it("CodeBreaker", test_breaker);
   r = r.it("GameShark", test_shark);

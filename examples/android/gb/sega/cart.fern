@@ -1,0 +1,219 @@
+// The cartridge of the machine for the Sega consoles: the header of a ROM, and the chips that put its banks in the address
+// space.
+import "std/array";
+import "std/string";
+import "../block";
+import "./state";
+
+// The chips: that of most cartridges, that of the maker Codemasters, and none.
+pub const PLAIN: i32 = 0;
+
+pub const MASTERS: i32 = 1;
+
+pub const NONE: i32 = 2;
+
+// `skip` is the bytes that a copier put before the ROM, and `end` is the
+// place after its last byte. `kind` is the console.
+pub struct Header { skip: i32, end: i32, kind: i32, chip: i32 }
+
+const PLACES: i32[] = [0x7FF0, 0x3FF0, 0x1FF0];
+
+const NAME: string = "TMR SEGA";
+
+// A ROM has no sure sign of its console, and many have no header. So the app
+// puts a mark after the last byte of a ROM whose file name tells more than
+// the ROM: MARK, the kind of the console, and three bytes of 0.
+const MARK: string = "FERN GB SEGA";
+
+const MARK_BYTES: i32 = 16;
+
+// The ends of the names of the files, in the order of the kinds.
+const ENDS: string[] = [".sms", ".gg", ".sg"];
+
+function byte(rom: [u8], at: i32): i32 {
+  if at >= 0 && at < rom.len() { rom[at] as i32 } else { 0 }
+}
+
+function half(rom: [u8], at: i32): i32 {
+  byte(rom, at) | byte(rom, at + 1) << 8
+}
+
+// The bytes of `rom` from `at` are those of `text`.
+function reads(rom: [u8], at: i32, text: string): bool {
+  let bytes = text.as_bytes();
+  for k in 0..bytes.len() {
+    if byte(rom, at + k) != bytes[k] as i32 {
+      return false;
+    }
+  }
+  true
+}
+
+// The mark at the end of the ROM, or no bytes.
+pub function mark(rom: [u8]): [u8] {
+  let at = rom.len() - MARK_BYTES;
+  rom[if reads(rom, at, MARK) { at } else { rom.len() }:rom.len()]
+}
+
+// The bytes of a copier before a ROM of `size` bytes.
+function skipped(size: i32): i32 {
+  if size % 0x4000 == 0x200 { 0x200 } else { 0 }
+}
+
+// The place of the header after `skip` bytes, or -1.
+function place(rom: [u8], skip: i32): i32 {
+  for p in PLACES {
+    if reads(rom, skip + p, NAME) {
+      return skip + p;
+    }
+  }
+  -1
+}
+
+// The console that the ROM names in its mark or in its header, or -1.
+function kind_of(rom: [u8], skip: i32): i32 {
+  let own = mark(rom);
+  if own.len() > 0 {
+    return byte(own, MARK.len());
+  }
+  let at = place(rom, skip);
+  if at < 0 {
+    return -1;
+  }
+  let country = byte(rom, at + 15) >> 4;
+  if country >= 5 && country <= 7 { state.GAME_GEAR } else { state.MASTER }
+}
+
+// The ROM of the document `document`, with a mark if the ROM names no console
+// or a different one.
+pub function marked(document: string, rom: u8[]): u8[] {
+  let name = document.to_ascii_lower();
+  for k in 0..ENDS.len() {
+    if name.ends_with(ENDS[k]) && rom.len() > 0 && kind_of(rom, skipped(rom.len())) != k {
+      let old = mark(rom).len();
+      return rom.take(rom.len() - old).concat(MARK.as_bytes()).append(k as u8).append(0u8).append(0u8).append(0u8);
+    }
+  }
+  rom
+}
+
+// The file `rom` is a ROM of one of these consoles.
+pub function fits(rom: [u8]): bool {
+  kind_of(rom, skipped(rom.len())) >= 0
+}
+
+// The maker Codemasters has two sums that make 0 before the header.
+function of_masters(rom: [u8], skip: i32): bool {
+  let sum = half(rom, skip + 0x7FE6);
+  sum != 0 && (sum + half(rom, skip + 0x7FE8) & 0xFFFF) == 0
+}
+
+// The header of the ROM `rom`, or why the machine cannot run the ROM.
+pub function header(rom: [u8]): Result[Header, string] {
+  let end = rom.len() - mark(rom).len();
+  let skip = skipped(end);
+  let kind = kind_of(rom, skip);
+  if kind < 0 || end == 0 || end > 0x400200 {
+    return Err("This file is not a ROM.");
+  }
+  let chip = if kind == state.FIRST { NONE } else if of_masters(rom, skip) { MASTERS } else { PLAIN };
+  Ok(Header { skip: skip, end: end, kind: kind, chip: chip })
+}
+
+// The bytes of the ROM in the block: a whole count of banks.
+pub function rom_bytes(h: Header): i32 {
+  (h.end - h.skip + 0x3FFF) / 0x4000 * 0x4000
+}
+
+pub function insert(g: block.Block, h: Header, rom: [u8]): () {
+  block.put(g, state.ROM, rom[h.skip:h.end]);
+  block.set(g, state.ROM_BYTES, rom_bytes(h));
+  block.set(g, state.CHIP, h.chip);
+  block.set(g, state.KIND, h.kind);
+  block.set(g, state.BANKS + 2, 1);
+  block.set(g, state.BANKS + 3, if h.chip == MASTERS { 0 } else { 2 });
+  mapped(g);
+}
+
+// The offset of the bank `bank` of the ROM. A ROM with fewer banks shows
+// them again.
+function bank_at(g: block.Block, bank: i32): i32 {
+  let n = block.get(g, state.ROM_BYTES) / 0x4000;
+  let size = 1;
+  while size < n {
+    size *= 2;
+  }
+  let b = bank & size - 1;
+  state.ROM + (if b >= n { b % n } else { b }) * 0x4000
+}
+
+// The pages `from` to `to` show the block from the offset `at`.
+function show(g: block.Block, from: i32, to: i32, at: i32): () {
+  for k in from..to {
+    block.set(g, state.PAGES + k, at + (k - from) * 0x400);
+  }
+}
+
+// The console has 2 KB of memory, as the SC-3000 with the same cartridges
+// has. A small cartridge can have memory in
+// the place of its last bank.
+function mapped_first(g: block.Block): () {
+  if block.get(g, state.ROM_BYTES) <= 0x8000 {
+    show(g, 32, 40, state.SAVE);
+    show(g, 40, 48, state.SAVE);
+  }
+  for k in 0..8 {
+    show(g, 48 + k * 2, 50 + k * 2, state.RAM);
+  }
+}
+
+// Sets the pages from the registers of the chip.
+function mapped(g: block.Block): () {
+  let control = block.get(g, state.BANKS);
+  let first = bank_at(g, block.get(g, state.BANKS + 1));
+  show(g, 0, 16, first);
+  let masters = block.get(g, state.CHIP) == MASTERS;
+  if !masters {
+    // The first page does not move, so the interrupts have their program.
+    show(g, 0, 1, state.ROM);
+  }
+  show(g, 16, 32, bank_at(g, block.get(g, state.BANKS + 2) & (if masters { 0x7F } else { 0xFF })));
+  if !masters && (control & 8) != 0 {
+    show(g, 32, 48, state.SAVE + (control >> 2 & 1) * 0x4000);
+  } else {
+    show(g, 32, 48, bank_at(g, block.get(g, state.BANKS + 3)));
+  }
+  if masters && (block.get(g, state.BANKS + 2) & 0x80) != 0 {
+    show(g, 40, 48, state.SAVE);
+  }
+  show(g, 48, 56, state.RAM);
+  show(g, 56, 64, state.RAM);
+  if block.get(g, state.CHIP) == NONE {
+    mapped_first(g);
+  }
+}
+
+function select(g: block.Block, slot: i32, v: i32): () {
+  if block.get(g, state.BANKS + slot) != v {
+    block.set(g, state.BANKS + slot, v);
+    mapped(g);
+  }
+}
+
+// The program writes the byte `v` at `a`, below the memory of the console.
+pub function write(g: block.Block, a: i32, v: i32): () {
+  let at = block.get(g, state.PAGES + (a >> 10)) + (a & 0x3FF);
+  if at < state.ROM {
+    block.set_byte(g, at, v);
+    block.set(g, state.RAM_DIRTY, 1);
+  } else if block.get(g, state.CHIP) == MASTERS && (a & 0x3FFF) == 0 {
+    select(g, 1 + (a >> 14), v);
+  }
+}
+
+// The program writes the byte `v` in one of the four registers of the chip.
+pub function control(g: block.Block, a: i32, v: i32): () {
+  if block.get(g, state.CHIP) == PLAIN {
+    select(g, a & 3, v);
+  }
+}
