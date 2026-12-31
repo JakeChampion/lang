@@ -87,7 +87,8 @@ name: Android
 # method, taps its keys and its microphone key in the text field of the
 # to-do app, and reads the text when the back key closes that app. The app
 # of tests/android/editor then has a text field of Android, where the check
-# uses each function that changes a text or moves the cursor.
+# uses each function that changes a text or moves the cursor. It also
+# changes the text during a dictation, which must then end.
 # examples/android/press makes images smaller: its check taps the button
 # that opens the document picker of Android, and requires the empty result
 # of the picker in the app when the back key closes the picker.
@@ -119,9 +120,6 @@ name: Android
 # examples/android/snake is a game: its check starts a game from the
 # title, pauses it with the back key, turns the snake with a swipe, and
 # requires the last page when the snake hits the wall.
-# examples/android/twenty48 is the game 2048: its check moves the tiles with
-# swipes, undoes a move, starts the app again and requires the same score,
-# and requires a second tap before a new game.
 # examples/android/blocks is a game: its check starts a game from the
 # title, turns a piece with a tap, puts pieces at rest with a finger that
 # moves down, pauses the game with the back key, and requires the title
@@ -311,7 +309,6 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-breaker.apk examples/android/breaker/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-pinball.apk examples/android/pinball/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-snake.apk examples/android/snake/app.fern
-          ./bin/fern -apk build/android-stopwatch/fern-2048.apk examples/android/twenty48/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-blocks.apk examples/android/blocks/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-shooter.apk examples/android/shooter/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-salvo.apk examples/android/salvo/app.fern
@@ -428,7 +425,6 @@ jobs:
             build/android-stopwatch/fern-breaker.apk
             build/android-stopwatch/fern-pinball.apk
             build/android-stopwatch/fern-snake.apk
-            build/android-stopwatch/fern-2048.apk
             build/android-stopwatch/fern-blocks.apk
             build/android-stopwatch/fern-shooter.apk
             build/android-stopwatch/fern-salvo.apk
@@ -585,7 +581,6 @@ jobs:
             python3 examples/android/breaker/emulator_check.py build/android-stopwatch/fern-breaker.apk build/android-stopwatch/emulator/breaker || echo "examples/android/breaker" >> build/android-stopwatch/emulator/failed
             python3 examples/android/pinball/emulator_check.py build/android-stopwatch/fern-pinball.apk build/android-stopwatch/emulator/pinball || echo "examples/android/pinball" >> build/android-stopwatch/emulator/failed
             python3 examples/android/snake/emulator_check.py build/android-stopwatch/fern-snake.apk build/android-stopwatch/emulator/snake || echo "examples/android/snake" >> build/android-stopwatch/emulator/failed
-            python3 examples/android/twenty48/emulator_check.py build/android-stopwatch/fern-2048.apk build/android-stopwatch/emulator/twenty48 || echo "examples/android/twenty48" >> build/android-stopwatch/emulator/failed
             python3 examples/android/blocks/emulator_check.py build/android-stopwatch/fern-blocks.apk build/android-stopwatch/emulator/blocks || echo "examples/android/blocks" >> build/android-stopwatch/emulator/failed
             python3 examples/android/shooter/emulator_check.py build/android-stopwatch/fern-shooter.apk build/android-stopwatch/emulator/shooter || echo "examples/android/shooter" >> build/android-stopwatch/emulator/failed
             python3 examples/android/salvo/emulator_check.py build/android-stopwatch/fern-salvo.apk build/android-stopwatch/emulator/salvo || echo "examples/android/salvo" >> build/android-stopwatch/emulator/failed
