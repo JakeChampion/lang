@@ -1,0 +1,37 @@
+// A trait signature can be the only text that names an instance of a generic
+// struct, because no type has to implement the trait.
+
+struct Box[T] { item: T }
+
+enum Tree[T] { Leaf, Node(T) }
+
+trait Pack[T] {
+  function (self: Self) pack(): Box[T];
+  function (self: Self) all(): Box[T][];
+  function (self: Self) pair(): (Box[Box[T]], i32);
+  function (self: Self) tree(): Box[Tree[T]];
+  function (self: Self) kin(): Tree[Box[T]];
+}
+
+function total(d: dyn Pack[i64]): i64 {
+  let n = d.pack().item;
+  for b in d.all() {
+    n += b.item;
+  }
+  let (p, k) = d.pair();
+  n += p.item.item + k as i64;
+  n += match d.tree().item { Node(v) => v, Leaf => 0 };
+  return n + match d.kin() { Node(b) => b.item, Leaf => 0 };
+}
+
+function find(): Option[dyn Pack[i64]] {
+  return None;
+}
+
+function main(): i32 {
+  if let Some(d) = find() {
+    print(total(d));
+  }
+  print("none");
+  return 0;
+}
