@@ -4667,12 +4667,45 @@ function address_base(ins: ssa.SInst, addresses: bool[]): i32 {
   -1
 }
 
+// The words that a field of a record with a finalizer holds, such as a
+// handle, and their copies. The finalizer can free what the word names, so
+// the plan keeps the record for as long as the word lives. Empty when the
+// function has none.
+pub function owned_words(f: Func): bool[] {
+  let out: bool[] = [];
+  if f.finalizers.len() == 0 {
+    return out;
+  }
+  let more = true;
+  while more {
+    more = false;
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        if ins.result < 0 || out.len() > 0 && out[ins.result] {
+          continue;
+        }
+        let read = ins.kind_tag == ssa.RecordGetSem && is_usize(f.values[ins.result]) && finalizer_of(f, f.values[ins.args[0]]).len() > 0;
+        let copy = (ins.kind_tag == ssa.CopyIns || ins.kind_tag == ssa.CastSem) && out.len() > 0 && ins.args[0] >= 0 && out[ins.args[0]];
+        if read || copy {
+          if out.len() == 0 {
+            out = __alloc_bool(f.graph.nvals);
+          }
+          out = out.with(ins.result, true);
+          more = true;
+        }
+      }
+    }
+  }
+  out
+}
+
 function borrow_parents(f: Func): i32[][] {
   let parents: i32[][] = [];
   for i in 0..f.graph.nvals {
     parents = parents.append([]);
   }
   let cells = cell_borrows(f);
+  let owned = owned_words(f);
   let addresses = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -4680,6 +4713,9 @@ function borrow_parents(f: Func): i32[][] {
       if base >= 0 {
         addresses = addresses.with(ins.result, true);
         parents = parents.with(ins.result, [base]);
+      }
+      if owned.len() > 0 && ins.result >= 0 && owned[ins.result] {
+        parents = parents.with(ins.result, [ins.args[0]]);
       }
       let anchors = projects(ins.kind_tag) && borrows_box(f, f.values[ins.result]);
       if anchors || borrows_storage(ins, f) || ins.kind_tag == ssa.CellGetSem && cell_borrowed(cells, ins.result) {

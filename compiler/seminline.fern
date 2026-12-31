@@ -541,14 +541,21 @@ function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameInd
   if !may_have_word_seed(f, funcs, ix, words, owners) {
     return [];
   }
-  // Bit 0 marks eligible values. Bit 1 marks words read from memory.
+  // Bit 0 marks eligible values. Bit 1 marks words read from memory. Bit 2
+  // marks the words of ssasem.owned_words, which a call can take.
   let read = __alloc_u8(f.values.len());
   let managed: u8[] = [];
   let bodies: i32[] = [];
   let seeded = false;
+  let owned = ssasem.owned_words(f);
   for b in f.graph.blocks {
     for ins in b.insts {
       if ins.result < 0 || !can_hold_word(f.values[ins.result]) {
+        continue;
+      }
+      if owned.len() > 0 && owned[ins.result] {
+        read = read.with(ins.result, 5u8);
+        seeded = true;
         continue;
       }
       if ins.kind_tag == ssa.CallValueSem && bodies.len() == 0 {
@@ -568,7 +575,7 @@ function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameInd
       read = read.with(ins.result, 1u8);
       let seed = memory_read(ins, f, funcs, ix, words, owners, bodies);
       seeded = seeded || seed;
-      if seed || reads_any(ins.args, read) {
+      if seed || reads_any(ins.args, read) || forwards_owned(ins, read) {
         read = read.with(ins.result, 3u8);
       }
     }
@@ -581,7 +588,7 @@ function read_word_values(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameInd
     more = false;
     for b in f.graph.blocks {
       for ins in b.insts {
-        if ins.result >= 0 && read[ins.result] == 1u8 && reads_any(ins.args, read) {
+        if ins.result >= 0 && read[ins.result] == 1u8 && (reads_any(ins.args, read) || forwards_owned(ins, read)) {
           read = read.with(ins.result, 3u8);
           more = true;
         }
@@ -843,11 +850,11 @@ function returns_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, 
     return false;
   }
   for b in f.graph.blocks {
-    if b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && (read[b.term.value] & 2u8) != 0u8 {
+    if b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && (read[b.term.value] & 6u8) != 0u8 {
       return true;
     }
     for ins in b.insts {
-      if ins.kind_tag == ssa.CallSem && sempair.pair_set_slot(ins.str) >= 0 && reads_any(ins.args, read) {
+      if ins.kind_tag == ssa.CallSem && sempair.pair_set_slot(ins.str) >= 0 && (reads_any(ins.args, read) || reads_owned(ins.args, read)) {
         return true;
       }
     }
@@ -1029,6 +1036,21 @@ function copied_scalar_result(name: string): bool {
     || name == "__sum_bytes_array" || name == "__bsd_sum_bytes" || name == "__memchr_bytes"
     || name == "__rmemchr_bytes" || name == "__mismatch_bytes" || name == "__mismatch_bytes_str"
     || name == "__rmemchr" || name == "__mismatch"
+}
+
+// An instruction that is not a call and makes a word from an owned word. The
+// plan does not keep the owner for its result.
+function forwards_owned(ins: ssa.SInst, read: u8[]): bool {
+  ins.kind_tag != ssa.CallSem && ins.kind_tag != ssa.CallValueSem && reads_owned(ins.args, read)
+}
+
+function reads_owned(args: i32[], read: u8[]): bool {
+  for a in args {
+    if a >= 0 && (read[a] & 4u8) != 0u8 {
+      return true;
+    }
+  }
+  false
 }
 
 function reads_any(args: i32[], read: u8[]): bool {

@@ -279,6 +279,47 @@ function main(): i32 {
 }
 
 var dropOrderCases = []dropCase{
+	{"handle-outlives-last-read-of-owner", `import "core/mem";
+struct Blk { h: usize }
+impl mem.Drop for Blk {
+    function (self: Blk) drop(): () { print("drop"); buf_free(self.h); }
+}
+struct Pair { b: Blk, n: i32 }
+@noinline function make(n: i32): Blk { return Blk { h: buf_new(n) }; }
+function add(b: Blk, s: string): () { buf_push(b.h, s); }
+function local(): i32 {
+    let b: Blk = make(8);
+    let h: usize = b.h;
+    buf_push(h, "x");
+    print("pushed");
+    buf_push(h, "y");
+    print(buf_take(h));
+    return 1;
+}
+function spliced(): i32 {
+    let b: Blk = make(8);
+    add(b, "a");
+    print("added");
+    add(b, "b");
+    let h: usize = b.h;
+    print(buf_take(h));
+    return 2;
+}
+function nested(): i32 {
+    let p: Pair = Pair { b: make(8), n: 3 };
+    let h: usize = p.b.h;
+    buf_push(h, "n");
+    print("held");
+    print(buf_take(h));
+    return 3;
+}
+function main(): i32 {
+    print("= " + local().to_string());
+    print("= " + spliced().to_string());
+    print("= " + nested().to_string());
+    return 0;
+}
+`, "pushed\ndrop\nxy\n= 1\nadded\ndrop\nab\n= 2\nheld\ndrop\nn\n= 3"},
 	{"inlined-finalizer-reads-counted-field", `import "core/mem";
 struct Res { id: i32, name: string }
 impl mem.Drop for Res {
