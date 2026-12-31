@@ -2614,7 +2614,7 @@ const MEMO_LIMIT: i32 = 4096;
 // The query of an entry of the memo. AskLarge has no answer: it marks the
 // position of a call that is too large for one comparison.
 @derive(cmp.Eq)
-enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape }
+enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue, AskOpenShape, AskLiteralBound }
 
 // The part of the query in the hash of an entry.
 function memo_query_hash(q: MemoQuery): i32 {
@@ -2626,6 +2626,7 @@ function memo_query_hash(q: MemoQuery): i32 {
     AskLarge => 5,
     AskValue => 6,
     AskOpenShape => 7,
+    AskLiteralBound => 8,
   }
 }
 
@@ -60245,9 +60246,20 @@ function method_view_sig(msig: MethodSig, s: Scope): FuncSig {
 }
 
 // lit_bound_typevar is true when literal arguments of c bind tp, and no other
-// argument does.
+// argument does. The memo keeps the answer for a call with a nested argument.
+// Without it, the time multiplies with each level of the nest.
 function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): bool {
-  lit_bound_groups(sig, c, tp, s).is_some()
+  if !c.args.any(nests) {
+    return lit_bound_groups(sig, c, tp, s).is_some();
+  }
+  let key = t_var(tp, true);
+  let (known, _, kept, _) = memo_read(s, AskLiteralBound, c, key);
+  if known {
+    return kept;
+  }
+  let bound = lit_bound_groups(sig, c, tp, s).is_some();
+  memo_keep(s, AskLiteralBound, c, key, key, bound, false);
+  bound
 }
 
 // lit_bound_groups gives the lit_part_group of each argument of c when
@@ -60503,13 +60515,13 @@ function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: t
     st = lit_part_ctor_dests(e, want, s, st);
   }
   if lit_part_param(sig, k, tp) && lit_whole_literal(e) {
-    st = lit_demand(e, want, s, st);
+    st = lit_first_demand(e, want, s, st);
     return LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
   }
   if lit_part_param(sig, k, tp) && number_composite_literal(e) && settled_type(want) {
     st = lit_ctor_elements_demand(e, want, s, st);
     if lit_holds_open_call(e, s) {
-      st = lit_demand(e, want, s, st);
+      st = lit_first_demand(e, want, s, st);
     }
     return LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, k)), ptypes: st.ptypes.append(want) };
   }
@@ -60956,16 +60968,16 @@ function gives_open_call(e: ast.Expr, s: Scope): bool {
 
 function lit_first_demand(arg: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   let out = lit_demand(arg, want, s, st);
-  if gives_open_call(arg, s) {
+  if gives_open_call(arg, s) || lit_holds_open_call(arg, s) {
     return LitInfer { ...out, demanded: out.demanded.append(LitDemanded { arg: arg, want: want }) };
   }
   out
 }
 
-// lit_second_demand gives want to an argument that lit_first_demand can have
-// settled. An argument keeps its first type when want is not settled.
+// lit_second_demand gives want to an argument, unless lit_first_demand gave it
+// the same type. An argument keeps its first type when want is not settled.
 function lit_second_demand(arg: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  if !settled_type(want) && lit_demanded(arg, want, true, st) { st } else { lit_demand(arg, want, s, st) }
+  if lit_demanded(arg, want, !settled_type(want), st) { st } else { lit_demand(arg, want, s, st) }
 }
 
 // lit_demanded is true when lit_first_demand gave arg the type want, or a
