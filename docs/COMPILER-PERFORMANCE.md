@@ -80,12 +80,16 @@ Callgrind counts fewer instructions for two smaller programs:
 The small programs gain about 2%, and the self-build gains 11%.
 Most of the removed work is in passes that read each instruction of the program again, and that cost grows with the program.
 
-## Parallel code generation
+## Parallel phases
 
-On a native target, more than one process makes the code of a large module.
+More than one process checks a large module, and on a native target more than one process makes its code.
 `-jobs N` sets the largest count. The default is the count of the processors, and not more than 4.
 
-The compiler divides the functions into parts of almost equal numbers of IR operations.
+The checker divides the functions into parts of almost equal numbers of statements.
+The parent process annotates the module during the checks of the functions, and it computes the ownership facts alone.
+A worker returns only diagnostics. The parent puts them in the order of the functions, and `TestSelfHostJobsKeepTheDiagnostics` checks this.
+
+The emitter divides the functions into parts of almost equal numbers of IR operations.
 The parent process emits the first part, and `std/worker` processes emit the other parts.
 Each process has its own heap, so the reference counts stay non-atomic.
 

@@ -89,6 +89,82 @@ func TestSelfHostJobsKeepTheOutput(t *testing.T) {
 	}
 }
 
+// badJobsProg is jobsProg with the function that `bad` returns for i before
+// each part function i.
+func badJobsProg(n int, bad func(i int) string) string {
+	parts := strings.Split(jobsProg(n), "@noinline ")
+	out := parts[0]
+	for i, part := range parts[1:] {
+		out += bad(i) + "@noinline " + part
+	}
+	return out
+}
+
+// TestSelfHostJobsKeepTheDiagnostics checks and compiles programs with errors
+// with one process and with more. The text, the order and the exit status do
+// not depend on the count.
+func TestSelfHostJobsKeepTheDiagnostics(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	owned := func(i int) string {
+		if i%60 != 0 {
+			return ""
+		}
+		return fmt.Sprintf("function twice_%d(own xs: i32[]): i32 { let n = take(xs); return n + take(xs); }\n", i)
+	}
+	take := "function take(own xs: i32[]): i32 { return xs.len(); }\n"
+	progs := []struct {
+		name, src string
+		want      []string
+	}{
+		{"types", badJobsProg(700, func(i int) string {
+			switch i % 60 {
+			case 0:
+				return fmt.Sprintf("function wrong_%d(n: i32): i32 { let s: string = n; return s; }\n", i)
+			case 20:
+				return fmt.Sprintf("function open_%d(n: i32): i32 { if (n > 0) { return missing_%d; } }\n", i, i)
+			case 40:
+				return fmt.Sprintf("function unknown_%d(n: Absent%d): i32 { return 1; }\n", i, i)
+			}
+			return owned(i + 10)
+		}) + take, []string{"E052", "E050", "wrong_0", "open_680", "Absent640"}},
+		{"ownership", badJobsProg(700, owned) + take, []string{"E050", "twice_0", "twice_660"}},
+		{"instance", badJobsProg(700, func(i int) string {
+			if i != 350 {
+				return ""
+			}
+			return "struct Level[T] { v: T }\nfunction deep[T](x: T, n: i32): i32 {\n  if (n == 0) { return 0; }\n  return deep(Level[T] { v: x }, n - 1);\n}\nfunction start(): i32 { return deep(1, 3); }\n"
+		}), []string{"E107"}},
+	}
+	for _, p := range progs {
+		src := filepath.Join(dir, p.name+".fern")
+		if err := os.WriteFile(src, []byte(p.src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, form := range [][]string{{"-check"}, {"-target", "x86-64-linux", "-o", filepath.Join(dir, p.name)}} {
+			run := func(jobs string) (string, int) {
+				cmd := exec.Command(h.cli, append(append([]string{"-jobs", jobs}, form...), src, h.stdlib)...)
+				out, _ := cmd.CombinedOutput()
+				return string(out), cmd.ProcessState.ExitCode()
+			}
+			one, status := run("1")
+			for _, want := range p.want {
+				if !strings.Contains(one, want) {
+					t.Errorf("%s %s: the diagnostics have no %q:\n%s", p.name, form[0], want, one)
+				}
+			}
+			if status != 1 {
+				t.Errorf("%s %s: exit %d, want 1", p.name, form[0], status)
+			}
+			for _, jobs := range []string{"2", "4"} {
+				if many, got := run(jobs); many != one || got != status {
+					t.Errorf("%s %s: -jobs %s changes the diagnostics (exit %d and %d):\n%s\nwant:\n%s", p.name, form[0], jobs, status, got, many, one)
+				}
+			}
+		}
+	}
+}
+
 // TestSelfHostQuickBuild checks that a quick build runs as a normal build does
 // and that it leaves the bounds checks, which a normal build proves away.
 func TestSelfHostQuickBuild(t *testing.T) {
