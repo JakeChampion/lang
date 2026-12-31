@@ -4686,6 +4686,12 @@ function complete_variant(v: Value, expected: typeinfo.Type, index: i32): Value 
 // limit. The program has the E107 of `body_diags`.
 const OVER_LIMIT: string = "a dyn value has a type over a type limit";
 
+// Whether `name` is an instance over a type limit, which has no impl.
+function over_limit_instance(s: State, name: string, expected: typeinfo.Type): bool {
+  let traits = parser.dyn_trait_set(typeinfo.spelling(expected));
+  traits.len() > 0 && !trait_set_implementers(traits, s.impls).has(name) && monomorph.nests_to_limit(name)
+}
+
 function widen(v: Value, expected: typeinfo.Type): Value {
   let s = v.s;
   if !s.ok {
@@ -4725,6 +4731,9 @@ function widen(v: Value, expected: typeinfo.Type): Value {
     return define(made.s, ssa.DynUpSem, [made.id], 0, "", expected);
   }
   if typeinfo.is_dyn(expected) && (struct_name(s.values[v.id]) != "" || typeinfo.union_name(s.values[v.id]) != "") {
+    if over_limit_instance(s, struct_name(s.values[v.id]) + typeinfo.union_name(s.values[v.id]), expected) {
+      return refused(s, OVER_LIMIT);
+    }
     return define(s, ssa.DynUpSem, [v.id], 0, "", expected);
   }
   if typeinfo.is_dyn(expected) && ssasem.boxes_into_dyn(s.values[v.id]) {
@@ -11058,19 +11067,31 @@ pub function body_diags(mod: ast.Module, built: Built): util.Diag[] {
       fix: None,
     });
   }
-  let over = util.name_index([]);
+  let over: i32[] = [];
+  for i in 0..built.decls.len() {
+    if built.decls[i].why == OVER_LIMIT {
+      over = over.append(i);
+    }
+  }
   for p in built.instances {
     let at = decl_index.find(p.key);
-    if p.why != OVER_LIMIT || at < 0 || over.has(p.key) {
+    if p.why == OVER_LIMIT && at >= 0 {
+      over = over.append(at);
+    }
+  }
+  let placed = util.name_index([]);
+  for i in over {
+    let fd = mod.funcs[i];
+    let key = fd.line.to_string() + ":" + fd.col.to_string();
+    if placed.has(key) {
       continue;
     }
-    over = over.added(p.key);
-    let fd = mod.funcs[at];
+    placed = placed.added(key);
     out = out.append(util.Diag {
       length: 0,
       related: [],
       code: "E107",
-      message: "generic function \"" + p.key + "\" gives a `dyn` type a value of a type over a type limit: a call in its body gives it a larger type each time",
+      message: "method \"" + fd.name + "\" gives a `dyn` type a value of a type over a type limit: a call in its body gives it a larger type each time",
       line: fd.line, col: fd.col,
       fix: None,
     });

@@ -361,6 +361,12 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				if _, isEnum := impl.Type.(ast.EnumType); isEnum {
 					inst = ast.EnumType{Name: baseName, Args: structInsts[sk]}
 				}
+				// An impl method can wrap its receiver, and each instance
+				// then gives a larger one. The instance at the type limit
+				// gets no methods, so the instances end.
+				if checker.TypeOverLimit(ast.ArrayType{Elem: inst}) {
+					continue
+				}
 				psub := map[string]ast.Type{}
 				if !checker.UnifyImplType(impl.Type, inst, pset, psub) || !implBoundsHold(info, impl, psub) {
 					continue

@@ -3682,16 +3682,41 @@ function (own l: Lineage) reach(ins: typeinfer.Insts, at: i32): Lineage {
 // smaller type argument inside its own. The methods of such a type ask for a
 // larger instance each time, so to clone each method does not end.
 function (l: Lineage) grows(ins: typeinfer.Insts, at: i32): bool {
+  l.levels(ins, at, 1) == 1
+}
+
+// Whether the instance `at` is over a type limit. A `dyn` value can call each
+// method of an impl, so an impl gives its methods to each instance below the
+// limit, and to none above it.
+function (l: Lineage) over_limit(ins: typeinfer.Insts, at: i32): bool {
+  l.levels(ins, at, MAX_INSTANCE_DEPTH) == MAX_INSTANCE_DEPTH || name_parts(ins.itypes[at]) > typeinfo.MAX_TYPE_NODES
+}
+
+// The ancestors, up to `most`, of the instance `at` that it grows from.
+function (l: Lineage) levels(ins: typeinfer.Insts, at: i32, most: i32): i32 {
   let name = ins.inames[at];
   let key = ins.itypes[at];
   let up = l.parents[at];
-  while up >= 0 {
+  let n = 0;
+  while up >= 0 && n < most {
     if ins.inames[up] == name && key_inside(ins.itypes[up], key) {
-      return true;
+      n += 1;
     }
     up = l.parents[up];
   }
-  false
+  n
+}
+
+function name_parts(name: string): i32 {
+  name.split(util.NAME_SEP).len()
+}
+
+// Whether the generic type of the instance `name` is in the name as many times
+// as it is in an instance at a type limit.
+pub function nests_to_limit(name: string): bool {
+  let base = util.mangled_base(name);
+  let nested = name.split(util.NAME_SEP).filter((part: string): bool => part == base);
+  nested.len() >= MAX_INSTANCE_DEPTH || name_parts(name) > typeinfo.MAX_TYPE_NODES
 }
 
 function key_inside(small: string, large: string): bool {
@@ -4030,6 +4055,9 @@ function ms_pass(mod: ast.Module, on_call: string[]): MonoPass {
         cf = cf.append(ast.StructFieldDecl { ...gd.fields[cfi], type_name: ft2.ty, sig: gfr.sig });
       }
       nstructs = nstructs.append(ast.StructDecl { name: mang, fields: cf, type_params: [], const_params: [], derives: gd.derives, line: gd.line, col: gd.col, enum_owner: gd.enum_owner, must_consume: gd.must_consume, secret: gd.secret, value_type: gd.value_type, variant_field_names: gd.variant_field_names, is_pub: true, is_package: false, opaque: gd.opaque, module: gd.module });
+      if lineage.over_limit(ins, wi) {
+        continue;
+      }
       let cms = ms_clone_methods(nfuncs, mod, base, key, gstructs, sfns, impls, ins);
       ins = cms.ins;
       nfuncs = cms.fns;
@@ -5452,17 +5480,20 @@ function me_pass(mod: ast.Module, on_call: string[]): MonoPass {
           cl_structs = cl_structs.append(ast.StructDecl { name: util.mangled(vn0, key), fields: nf, type_params: [], const_params: [], derives: vs.derives, line: vs.line, col: vs.col, enum_owner: mname, must_consume: vs.must_consume, secret: vs.secret, value_type: vs.value_type, variant_field_names: vs.variant_field_names, is_pub: true, is_package: false, opaque: vs.opaque, module: vs.module });
         }
       }
+      let over = lineage.over_limit(ins, wi);
       cl_enums = cl_enums.append(ast.EnumDecl { name: mname, variant_names: nvn, type_params: [], const_params: [], line: ed.line, col: ed.col, must_consume: ed.must_consume, try_marker: ed.try_marker, is_pub: true, is_package: false, module: ed.module, instance: ed.name + "[" + typeref.subst_ty_join(cts, ",", [], []) + "]", visible_from: ed.visible_from });
       for mi in 0..mod.funcs.len() {
         let mm = mod.funcs[mi];
-        if mm.receiver_type.len() > 0 && typeinfer.strip_struct_base(mm.receiver_type) == base && util.index_of_str(on_call, base + "." + mm.name) < 0 && impl_covers(mm, base, cts, mod, eimpls)
+        if !over && mm.receiver_type.len() > 0 && typeinfer.strip_struct_base(mm.receiver_type) == base && util.index_of_str(on_call, base + "." + mm.name) < 0 && impl_covers(mm, base, cts, mod, eimpls)
           && nested_receiver_fits(mm.receiver_type, ed.name, ed.type_params, ed.const_params, cts, efns) {
           let cm = clone_enum_method(mm, ed, cts, mname, mmod, efns, ins);
           ins = cm.fins;
           nfuncs = nfuncs.append(cm.ffn);
         }
       }
-      nimpls = util.append_all(nimpls, instance_impls(mod.impls, base, cts, mname));
+      if !over {
+        nimpls = util.append_all(nimpls, instance_impls(mod.impls, base, cts, mname));
+      }
       if !util.has_str(instantiated, base) {
         instantiated = instantiated.append(base);
       }
