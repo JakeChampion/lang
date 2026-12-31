@@ -2963,7 +2963,7 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
   for _ in 0..3 {
     let left: i32[] = [];
     for v in order {
-      let free = free_in(usable, busy, ranges, v);
+      let free = free_in(usable, busy, ranges, rules, v);
       if (free & saved) != 0 && wants.best > weight[v] {
         free &= ~kept_for_loops(wants, reg_of, ranges, busy, saved, weight[v], v);
       }
@@ -2996,7 +2996,7 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, hi: i
         break;
       }
       let m = web[next];
-      let free = free_in(usable, busy, ranges, m);
+      let free = free_in(usable, busy, ranges, rules, m);
       if (free & saved) != 0 && wants.best > weight[m] {
         free &= ~kept_for_loops(wants, reg_of, ranges, busy, saved, weight[m], m);
       }
@@ -3208,7 +3208,7 @@ function take_registers(f: SFunc, shape: SlotShape, own reg_of: i32[], own busy:
       }
     }
     for u in cmp.sort_by_in_place(out, (a: i32, b: i32): i32 => weight[b] - weight[a]) {
-      let free = free_in(usable, busy, ranges, u);
+      let free = free_in(usable, busy, ranges, rules, u);
       let s = if free != 0 { gap_register(free, moves, reg_of, ranges, rules, u) } else { -1 };
       if s >= 0 {
         reg_of = reg_of.with(u, s);
@@ -3395,8 +3395,9 @@ function with_busy(own busy: i32[], ranges: LiveRanges, v: i32, bit: i32): i32[]
 }
 
 // The registers of `usable` that are free at each position where v is live.
-function free_in(usable: i32, busy: i32[], ranges: LiveRanges, v: i32): i32 {
-  let free = usable;
+// A value that is live across a call can have only a saved register.
+function free_in(usable: i32, busy: i32[], ranges: LiveRanges, rules: GapRules, v: i32): i32 {
+  let free = if live_across_call(rules, ranges, v) { usable & ~((1 << rules.nregs) - 1) } else { usable };
   for i in ranges.start[v]..ranges.start[v + 1] {
     for p in ranges.lo[i]..ranges.hi[i] + 1 {
       free &= ~busy[p];
@@ -3494,14 +3495,34 @@ function gap_register(free: i32, moves: PhiMoves, reg_of: i32[], ranges: LiveRan
   -1
 }
 
+// The positions strictly between the first and the last of range i, with an end
+// where the value is live on the other side of it: `inside_from` to
+// `inside_to` - 1.
+function inside_from(r: LiveRanges, i: i32): i32 {
+  if r.enters[i] { r.lo[i] } else { r.lo[i] + 1 }
+}
+
+function inside_to(r: LiveRanges, i: i32): i32 {
+  if r.leaves[i] { r.hi[i] + 1 } else { r.hi[i] }
+}
+
+function live_across_call(rules: GapRules, ranges: LiveRanges, v: i32): bool {
+  for i in ranges.start[v]..ranges.start[v + 1] {
+    let from = inside_from(ranges, i);
+    let to = inside_to(ranges, i);
+    if from < to && rules.calls[to] != rules.calls[from] {
+      return true;
+    }
+  }
+  false
+}
+
 function gap_allows(rules: GapRules, ranges: LiveRanges, v: i32, r: i32): bool {
   for i in ranges.start[v]..ranges.start[v + 1] {
     let lo = ranges.lo[i];
     let hi = ranges.hi[i];
-    // The positions strictly between the first and the last, with an end where
-    // the value is live on the other side of it.
-    let from = if ranges.enters[i] { lo } else { lo + 1 };
-    let to = if ranges.leaves[i] { hi + 1 } else { hi };
+    let from = inside_from(ranges, i);
+    let to = inside_to(ranges, i);
     if !ssafixed.allows_range(rules.fixed, r, lo, hi, from, to) {
       return false;
     }
