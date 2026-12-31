@@ -955,7 +955,7 @@ pub function destr_names(d: Destr): string[] {
 // position for each part of the type: a read before that position reads the
 // part as a literal. A part that is no literal has -1. One position stands
 // for each part. It is empty otherwise.
-pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, fn_ret: string, fn_param_types: string[], destr: Destr, header: bool, lit_until: i64[] }
+pub struct StmtVar { decl_id: i32, name: string, type_name: string, init: Expr, line: i32, col: i32, fn_ret: string, fn_param_types: string[], destr: Destr, is_const: bool, header: bool, lit_until: i64[] }
 
 pub function destructures(v: StmtVar): bool {
   v.destr.binds.len() > 0

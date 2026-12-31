@@ -207,8 +207,10 @@ isn't significant.
   but irrefutable only (a tuple or struct pattern, optionally with an
   `@` binding for the whole value).
 - **`let name: T = expr;`** / **`let name = expr;`** — a binding, with or
-  without a type annotation. `let` is the only binding keyword, and every
-  binding can be reassigned with `=`.
+  without a type annotation. A `let` binding can be reassigned with `=`.
+- **`const name: T = expr;`** / **`const name = expr;`** — in a body, a
+  binding that cannot be reassigned. Its value is any expression, computed
+  when the statement runs. It takes a name, not a pattern.
 - **`a = b = expr;`** / **`a += expr;`** — assignment is a statement, and
   a chain of `=` assigns every target the one value. A compound assignment
   (`+=`, `-=`, `<<=`, …) stands alone: it neither joins a chain nor
@@ -265,7 +267,8 @@ function main(): i32 {
   [Traits](../traits/#methods-without-a-trait).
 - **Generic** functions take type parameters in `[...]` after the name;
   see [Generics](../types/#generics).
-- **`const NAME: T = expr;`** declares a top-level constant. It may be
+- **`const NAME: T = expr;`** at the top level declares a constant of the
+  module. It may be
   `pub`, and the annotation may be omitted. `expr` is a literal, an
   earlier `const`, an arithmetic, comparison or logical operation on
   those, or an array, tuple or struct literal of them:

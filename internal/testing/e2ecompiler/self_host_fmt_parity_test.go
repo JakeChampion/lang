@@ -2238,6 +2238,13 @@ function main(): i32 {
 		"return s.len() + f.len();\n" +
 		"}\n"},
 
+	{"local-const", `function main(): i32 {
+const k: i32 = 3;
+let v = { const   half = k / 2; half };
+const f = (n: i32): i32 => { const m = n; m };
+return f(v) + k;
+}
+`},
 	{"lambda-arrow-depth", `struct P { x: i32, y: i32 }
 function chain(start: i32): i32 {
 let f = (n: i32): i32 => {

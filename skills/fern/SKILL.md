@@ -72,8 +72,8 @@ function main(): i32 {
 
 ## Bindings and values
 
-`let` is the only binding keyword. There is no `const`, `var` or `mut` for a local.
-You can assign a new value to each binding, but you cannot change a value in place.
+`let` declares a local that you can assign a new value to. `const` declares a local that you cannot assign to (`E091`). There is no `var` or `mut`.
+You cannot change a value in place.
 Array elements and struct fields are read-only after construction (`E056`, `E048`).
 An update method returns the new value, and you assign it to the name again.
 The runtime does the update in place when no other owner holds the value, so this costs no copy.

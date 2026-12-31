@@ -184,6 +184,7 @@ Stmt        = Block
             | ForStmt
             | MatchStmt
             | LetStmt
+            | ConstDecl
             | ReturnStmt
             | BreakStmt
             | ContinueStmt

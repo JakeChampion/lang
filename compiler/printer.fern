@@ -2855,7 +2855,8 @@ function print_stmt_body(st: ast.Stmt, tail: bool, depth: i32, f: Fmt): (string,
         ann = ": " + v.type_name;
       }
       let (ti, tf) = print_expr_c(v.init, prec_lowest(), depth, f);
-      return ("let " + parser.written_name(v.name) + ann + " = " + ti + ";", tf);
+      let word = if v.is_const { "const " } else { "let " };
+      return (word + parser.written_name(v.name) + ann + " = " + ti + ";", tf);
     },
     ast.StmtReturn(r) => {
       if expr_is_missing(r.value) {

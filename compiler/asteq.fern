@@ -484,7 +484,7 @@ function stmt_var_left(a: ast.StmtVar, b: ast.StmtVar, left: i32): i32 {
       return left;
     }
   }
-  if a.decl_id != b.decl_id || a.line != b.line || a.col != b.col || a.header != b.header || a.name != b.name || a.type_name != b.type_name || a.fn_ret != b.fn_ret || a.lit_until != b.lit_until || a.fn_param_types != b.fn_param_types {
+  if a.decl_id != b.decl_id || a.line != b.line || a.col != b.col || a.header != b.header || a.is_const != b.is_const || a.name != b.name || a.type_name != b.type_name || a.fn_ret != b.fn_ret || a.lit_until != b.lit_until || a.fn_param_types != b.fn_param_types {
     return -1;
   }
   left = expr_left(a.init, b.init, left - 1);

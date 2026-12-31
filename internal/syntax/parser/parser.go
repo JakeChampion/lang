@@ -2999,6 +2999,8 @@ func (p *parser) parseStmt() (ast.Stmt, error) {
 			return p.parseDefer()
 		case "let":
 			return p.parseLet(letRestNone)
+		case "const":
+			return p.parseLocalConst()
 		case "match":
 			return p.parseMatch()
 		case "function":
@@ -3609,7 +3611,7 @@ func (p *parser) branchStmtStart() bool {
 	if t.Kind == lexer.Keyword {
 		switch t.Text {
 		case "while", "loop", "for", "break", "continue",
-			"return", "defer", "errdefer", "let",
+			"return", "defer", "errdefer", "let", "const",
 			"function":
 			return true
 		}
@@ -5028,6 +5030,16 @@ func (p *parser) parseLetBinding(pos ast.Position) (ast.Stmt, error) {
 		return nil, err
 	}
 	return &ast.Var{P: pos, Name: discardName(name.Text, pos, 0), Type: typ, Init: init, WasAnnotated: wasAnnotated}, nil
+}
+
+// parseLocalConst reads `const NAME = value;` in a body. A const takes one
+// name and not a pattern.
+func (p *parser) parseLocalConst() (ast.Stmt, error) {
+	d, err := p.parseConstDecl()
+	if err != nil {
+		return nil, err
+	}
+	return &ast.Var{P: d.P, Name: discardName(d.Name, d.P, 0), Type: d.Type, Init: d.Value, WasAnnotated: d.Type != nil, Const: true}, nil
 }
 
 func (p *parser) atParamPattern() bool {

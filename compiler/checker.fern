@@ -2443,6 +2443,7 @@ pub struct Scope {
   lit_places: LitPlace[],
   in_unsafe: bool,
   range_indexes: i32[],
+  const_locals: i32[],
   // The scope of an instance of a generic function.
   instance: bool,
   // The number of this scope among the scopes of its module. Each scope
@@ -3181,7 +3182,7 @@ function decl_file_label(fd: ast.FuncDecl): string {
 function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: ImplTable, trait_reqs: ast.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
-  Scope { reporting: false, names: ns, types: ts, marked: [], by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], lit_places: [], in_unsafe: false, range_indexes: [], instance: false, id: next_scope_id(unions.queries) }
+  Scope { reporting: false, names: ns, types: ts, marked: [], by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], lit_places: [], in_unsafe: false, range_indexes: [], const_locals: [], instance: false, id: next_scope_id(unions.queries) }
 }
 
 function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
@@ -3432,6 +3433,12 @@ function (s: Scope) with_tparams(tparams: string[], tbounds: string[]): Scope {
 function (s: Scope) is_range_index(name: string): bool {
   let i = s.binding_index(name);
   i >= 0 && util.has_i32(s.range_indexes, i)
+}
+
+// is_const_local reports a name that a `const` in a body declares.
+function (s: Scope) is_const_local(name: string): bool {
+  let i = s.binding_index(name);
+  i >= 0 && util.has_i32(s.const_locals, i)
 }
 
 function (s: Scope) is_const_param(name: string): bool {
@@ -11165,10 +11172,12 @@ function inferred_local_type(init: ast.Expr, inferred: typeinfo.Type, s: Scope):
 }
 
 function bind_var(v: ast.StmtVar, s: Scope, t: typeinfo.Type): Scope {
-  if v.type_name.len() > 0 {
-    return s.bind_declared(v, t);
+  let bound = if v.type_name.len() > 0 { s.bind_declared(v, t) } else { s.bind_inferred(v, t) };
+  if !v.is_const {
+    return bound;
   }
-  s.bind_inferred(v, t)
+  let id = bound.next_id();
+  Scope { ...bound, const_locals: bound.const_locals.append(bound.bound_count() - 1), id: id }
 }
 
 // bare_map is a map type whose key or value type no expression gave, as the
@@ -27051,7 +27060,7 @@ function vref_stmts(stmts: ast.Stmt[], s: Scope, ambig: string[]): util.Diag[] {
 
 function assign_diags(a: ast.StmtAssign, cur: Scope, unions: UnionSig[]): util.Diag[] {
   let out: util.Diag[] = [];
-  if !cur.is_bound(a.target) && cur.sig_is_const(a.target) {
+  if cur.is_const_local(a.target) || !cur.is_bound(a.target) && cur.sig_is_const(a.target) {
     out = out.append(dg_at("E091", "cannot assign to const " + a.target, a.target_line, a.target_col));
   } else if !cur.is_bound(a.target) {
     out = out.append(undefined_name(a.target, cur, a.target_line, a.target_col));

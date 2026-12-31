@@ -14235,6 +14235,21 @@ func rangeIndexIn(name string, s *scope) (found, ok bool) {
 	return false, false
 }
 
+// isLocalConst reports a name that a `const` in a body declares.
+func (c *checker) isLocalConst(name string, s *scope) bool {
+	if b := s.binder(name); b != nil {
+		return b.vars[name] != nil && b.vars[name].Const
+	}
+	for i := len(c.captureChain) - 1; i >= 0; i-- {
+		if ent := c.captureChain[i]; ent.scope != nil {
+			if b := ent.scope.binder(name); b != nil {
+				return b.vars[name] != nil && b.vars[name].Const
+			}
+		}
+	}
+	return false
+}
+
 func (c *checker) isConstParam(name string, s *scope) bool {
 	if b := s.binder(name); b != nil {
 		return b.consts[name]
@@ -17025,6 +17040,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		}
 		if id, ok := n.Target.(*ast.Ident); ok && c.isConstParam(id.Name, s) {
 			c.errfCode(id.Pos(), "E091", "cannot assign to const parameter %s: it is the constant its instance is made for", id.Name)
+		} else if ok && c.isLocalConst(id.Name, s) {
+			c.errfCode(id.Pos(), "E091", "cannot assign to const %s", id.Name)
 		} else if ok && c.isRangeIndex(id.Name, s) {
 			c.errfCode(id.Pos(), "E091", "cannot assign to range index %s: the loop sets it on each turn, so use a while loop to change it", id.Name)
 		}

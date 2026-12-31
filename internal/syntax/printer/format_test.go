@@ -1814,3 +1814,10 @@ function h(o: Option[i32]): i32 {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+func TestFormatKeepsLocalConst(t *testing.T) {
+	src := "function main(): i32 {\n  const k: i32 = 3;\n  let v = k;\n  v\n}\n"
+	if got := formatSrc(t, src); got != src {
+		t.Errorf("got:\n%s\nwant:\n%s", got, src)
+	}
+}
