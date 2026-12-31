@@ -10958,7 +10958,12 @@ function variant_lit_call(sl: ast.ExprStructLit, sig: StructSig): Option[ast.Exp
     }
     args = args.append(sl.field_values[at]);
   }
-  let callee: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: sl.type_name, line: sl.line, col: sl.col, ty: "", builtin: false, slot: 0 });
+  let callee: ast.Expr = if sl.enum_owner.len() == 0 {
+    ast.ExprIdent(ast.ExprIdent { name: sl.type_name, line: sl.line, col: sl.col, ty: "", builtin: false, slot: 0 })
+  } else {
+    let owner = ast.ExprIdent(ast.ExprIdent { name: sl.enum_owner, line: sl.line, col: sl.col, ty: "", builtin: false, slot: 0 });
+    ast.ExprFieldAccess(ast.ExprFieldAccess { obj: owner, field: sl.type_name, line: sl.line, col: sl.col, ty: "", const_read: false, display: false })
+  };
   Some(ast.ExprCall { callee: callee, args: args, line: sl.line, col: sl.col, type_args: [], ty: "" })
 }
 
@@ -22061,7 +22066,7 @@ function declared_call_diags(c: ast.ExprCall, id: ast.ExprIdent, sig: FuncSig, r
     if bind_dests {
       dests = argument_dests_from_bindings(sig, c, dest, s, dests, cbn, cbt);
     }
-    for ai in 0..dests.len() {
+    for ai in 0..dests.len().min(c.args.len()) {
       if walk.literal_refused(sig, ai) || float_in_integer(c.args[ai], dests[ai], s) {
         dests = dests.with(ai, t_unknown("a literal binding refuses the argument"));
       }
@@ -54595,7 +54600,7 @@ struct LitDemanded { arg: ast.Expr, want: typeinfo.Type }
 // unjoined has the position of each value block whose branches do not join as
 // literals. It is a cell because a walk that fails gives back the state from
 // before the walk.
-struct LitInfer { queries: Queries, unjoined: Cell[i64[]], parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], keys_id: i32, cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], operands: ast.Expr[], operand_ids: i32[], places: LitPlace[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: bool, wide_seen: bool, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_at: util.LastIndex, tail_scopes: Scope[], sib_open: bool, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[], demanded: LitDemanded[] }
+struct LitInfer { queries: Queries, unjoined: Cell[i64[]], parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], keys_id: i32, cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], operands: ast.Expr[], operand_ids: i32[], places: LitPlace[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: bool, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_at: util.LastIndex, tail_scopes: Scope[], sib_open: bool, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[], demanded: LitDemanded[] }
 
 struct LitRewrite { scope: Scope, has_exprs: bool, keys: LitBindingIndex, tags: string[], untils: i64[][], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[], leads: i64[], lead_names: string[] }
 
@@ -56348,7 +56353,7 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
   if !found {
     return (t, st, false);
   }
-  (t, lit_close_wides(t, t_unknown("no joined type"), first, LitInfer { ...out, open_wide: false, wide_seen: st.wide_seen }), true)
+  (t, lit_close_wides(t, t_unknown("no joined type"), first, LitInfer { ...out, open_wide: false }), true)
 }
 
 function lit_call_whole_open(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
@@ -58069,7 +58074,7 @@ function lit_wide_parts(st: LitInfer): LitInfer {
 function lit_link_tree(st: LitInfer, ids: i32[], k: i32): LitInfer {
   let narrow = lit_not_wide(ids);
   if st.open_wide && narrow.len() < ids.len() {
-    return lit_link(LitInfer { ...st, wide_seen: true, wides: st.wides.append(k) }, narrow.append(k));
+    return lit_link(LitInfer { ...st, wides: st.wides.append(k) }, narrow.append(k));
   }
   lit_link(st, ids.append(k))
 }
@@ -61225,17 +61230,14 @@ function lit_part_literal_ids(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string,
   if kept.len() > 0 {
     return (kept, st);
   }
-  let (at, opened, found) = lit_composite_local(c.args[k], s, LitInfer { ...st, open_wide: true, wide_seen: false });
-  let next = LitInfer { ...opened, open_wide: st.open_wide, wide_seen: st.wide_seen };
+  let (at, opened, found) = lit_composite_local(c.args[k], s, LitInfer { ...st, open_wide: true });
+  let next = LitInfer { ...opened, open_wide: st.open_wide };
   if !found {
     return (none, st);
   }
   let (ok, ids) = lit_ref_part_ids(sig_param_ref(sig, k), at, tp, []);
   if !ok || ids.len() == 0 {
     return (none, st);
-  }
-  if opened.wide_seen {
-    next = LitInfer { ...next, wides: next.wides.concat(ids) };
   }
   (ids, LitInfer { ...next, pargs: next.pargs.append(lit_arg_site(c, k)), ptypes: next.ptypes.append(at) })
 }
@@ -61914,7 +61916,7 @@ function lit_whole_read(e: ast.Expr, s: Scope): bool {
 // check then refuses the literal at the argument.
 function lit_mark_float_parts(e: ast.Expr, r: typeref.TypeRef, tp: string, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if r.base == tp && r.args.len() == 0 && r.array_depth == 0 && !r.is_tuple {
-    return lit_mark_floats(e, w, s, st);
+    return lit_mark_floats(e, w, st);
   }
   if r.array_depth > 0 {
     if let ast.ExprArray(a) = e {
@@ -61940,12 +61942,12 @@ function lit_mark_float_parts(e: ast.Expr, r: typeref.TypeRef, tp: string, w: ty
 
 // lit_mark_floats does not go into an array literal that joins an integer
 // literal with a float literal: the destination refuses the call.
-function lit_mark_floats(e: ast.Expr, w: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+function lit_mark_floats(e: ast.Expr, w: typeinfo.Type, st: LitInfer): LitInfer {
   if let typeinfo.TypeArray(wa) = w {
     if let ast.ExprArray(a) = e {
       if !literal_join(a.elements) {
         for el in a.elements {
-          st = lit_mark_floats(el, wa.elem, s, st);
+          st = lit_mark_floats(el, wa.elem, st);
         }
       }
     }
@@ -61955,22 +61957,18 @@ function lit_mark_floats(e: ast.Expr, w: typeinfo.Type, s: Scope, st: LitInfer):
     if let ast.ExprTuple(te) = e {
       if te.elements.len() == wt.elements.len() {
         for i in 0..wt.elements.len() {
-          st = lit_mark_floats(te.elements[i], wt.elements[i], s, st);
+          st = lit_mark_floats(te.elements[i], wt.elements[i], st);
         }
       }
     }
     return st;
-  }
-  let (values, types) = nominal_literal_types(e, w, s);
-  for i in 0..values.len() {
-    st = lit_mark_floats(values[i], types[i], s, st);
   }
   if !is_integer(w) || is_poly_int(w) {
     return st;
   }
   if let ast.ExprUnary(u) = e {
     if u.op == ast.NegOp {
-      return lit_mark_floats(u.operand, w, s, st);
+      return lit_mark_floats(u.operand, w, st);
     }
   }
   if let ast.ExprNumber(n) = e {
@@ -64353,7 +64351,7 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, s: Scope, st: LitInfe
     let (elem, out, any, agree) = lit_column(es, joined, s, LitInfer { ...st, open_wide: true });
     // A join of literals only has no typed value to settle a wide literal part.
     let typed = if all_literal_only(es) || lit_all_trees(es, lit_keyed(s, out)) { t_unknown("a join of literals only") } else { joined };
-    return (elem, lit_close_wides(elem, typed, first, LitInfer { ...out, open_wide: false, wide_seen: st.wide_seen }), any, agree);
+    return (elem, lit_close_wides(elem, typed, first, LitInfer { ...out, open_wide: false }), any, agree);
   }
   let st0 = st;
   let (lead, next, any) = lit_join_part(es[0], s, st);
@@ -64670,7 +64668,7 @@ function lit_value_composite(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Typ
   if !found {
     return (t, st, false);
   }
-  (t, lit_close_wides(t, t_unknown("no joined type"), first, LitInfer { ...out, open_wide: false, wide_seen: st.wide_seen }), true)
+  (t, lit_close_wides(t, t_unknown("no joined type"), first, LitInfer { ...out, open_wide: false }), true)
 }
 
 function lit_value_arms_joined(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, bool) {
@@ -67720,7 +67718,32 @@ function lit_rewrite_expr(e: ast.Expr, rw: LitRewrite): (ast.Expr, LitRewrite, b
       return (lit_rewrite_call(c, rw, scalar, composite), rw, true);
     }
   }
+  if let ast.ExprStructLit(sl) = e {
+    if let Some(settled) = lit_rewrite_variant(sl, rw) {
+      return (ast.ExprStructLit(settled), rw, true);
+    }
+  }
   (e, rw, false)
+}
+
+// lit_rewrite_variant gives each field of a named-field variant literal the
+// argument of its constructor call.
+function lit_rewrite_variant(sl: ast.ExprStructLit, rw: LitRewrite): Option[ast.ExprStructLit] {
+  let Some(sig) = variant_lit_sig(sl, rw.scope) else {
+    return None;
+  };
+  let Some(c) = variant_lit_call(sl, sig) else {
+    return None;
+  };
+  let scalar = lit_first_call_arg(rw.cargs, c, 0);
+  let composite = lit_first_call_arg(rw.pargs, c, LIT_BLOCK_VALUE);
+  if scalar < 0 && composite < 0 {
+    return None;
+  }
+  let ast.ExprCall(settled) = lit_rewrite_call(c, rw, scalar, composite) else {
+    return None;
+  };
+  Some(ast.ExprStructLit { ...sl, field_values: sl.field_names.map((name: string): ast.Expr => settled.args[util.index_of_str(sig.field_names, name)]) })
 }
 
 function lit_float_read(e: ast.Expr, want: typeref.TypeRef): ast.Expr {
@@ -68252,8 +68275,25 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
   out
 }
 
-function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(stmts, s, LitInfer { queries: s.unions.queries, unjoined: cell_new([]), parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], keys_id: s.next_id(), cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], operands: [], operand_ids: [], places: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_at: util.no_last_index(), tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [], demanded: [] })))));
+// lit_variant_calls gives stmts with each literal of a named-field variant as
+// its constructor call. The walk of the literals then has one form to read.
+function lit_variant_calls(stmts: ast.Stmt[], s: Scope): ast.Stmt[] {
+  astwalk.map_stmts(stmts, (e: ast.Expr): ast.Expr => {
+    if let ast.ExprStructLit(sl) = e {
+      if let Some(sig) = variant_lit_sig(sl, s) {
+        if let Some(c) = variant_lit_call(sl, sig) {
+          return ast.ExprCall(c);
+        }
+      }
+    }
+    e
+  })
+}
+
+// settle_lit_body gives stmts the types that the walk of walked finds. walked
+// is stmts or the lit_variant_calls of it.
+function settle_lit_body(stmts: ast.Stmt[], walked: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(walked, s, LitInfer { queries: s.unions.queries, unjoined: cell_new([]), parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], keys_id: s.next_id(), cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], operands: [], operand_ids: [], places: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wides: [], walks: [], walk_first: [], tails: [], tail_at: util.no_last_index(), tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [], demanded: [] })))));
   let rw = lit_rewrites(st, s);
   if rw.keys.sites.len() == 0 && !rw.has_exprs {
     return (stmts, st.width_types);
@@ -68296,6 +68336,7 @@ function lit_settle_hits(mod: ast.Module, focus: Focus): BodyHits {
 
 function lit_settled(mod: ast.Module, env: ModuleEnv, hits: BodyHits): ast.Module {
   let types: typeinfo.Type[] = [t_unknown("open"), typeinfo.t_i64(), typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: true }), typeinfo.t_i32()];
+  let named = env.structs.structs.any((sig: StructSig): bool => sig.variant_field_names.len() > 0);
   let nfuncs: ast.FuncDecl[] = [];
   let k = 0;
   for func in mod.funcs {
@@ -68303,7 +68344,7 @@ function lit_settled(mod: ast.Module, env: ModuleEnv, hits: BodyHits): ast.Modul
     k += 1;
     if hit {
       let fs = build_func_scope(func, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
-      let (body, next_types) = settle_lit_body(func.body, fs, types);
+      let (body, next_types) = settle_lit_body(func.body, if named { lit_variant_calls(func.body, fs) } else { func.body }, fs, types);
       types = next_types;
       nfuncs = nfuncs.append(ast.FuncDecl { ...func, body: body });
     } else {
