@@ -1,0 +1,47 @@
+// The impl pattern gives T, not the position of the type argument.
+struct Box[T] { b: T }
+
+trait Arb {
+  function arb(): Self;
+}
+
+impl Arb for i32 {
+  function arb(): i32 {
+    return 4;
+  }
+}
+
+impl Arb for string {
+  function arb(): string {
+    return "s";
+  }
+}
+
+impl[T: Arb] Arb for Box[Option[T]] {
+  function arb(): Box[Option[T]] {
+    return Box { b: Some(T.arb()) };
+  }
+}
+
+impl[T: Arb] Arb for T[][] {
+  function arb(): T[][] {
+    return [[T.arb()]];
+  }
+}
+
+function any[T: Arb](): T {
+  return T.arb();
+}
+
+function main(): i32 {
+  match any[Box[Option[i32]]]().b {
+    Some(n) => {
+      print(n);
+    },
+    None => {
+      print("none");
+    }
+  }
+  print(any[i32[][]]()[0][0]);
+  return 0;
+}
