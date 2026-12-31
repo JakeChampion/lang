@@ -768,7 +768,7 @@ function alert_of(cfg: client.Config, sc: handshake.ServerConfig): i32 {
     },
     Err(f) => {
       if let Err(handshake.PeerAlert(d)) = s2.server.read(f.alert) {
-        return d;
+        return d.code();
       }
       return -1;
     }

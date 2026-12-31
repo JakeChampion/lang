@@ -6421,8 +6421,12 @@ type checker struct {
 	openCallLet       *ast.Call
 	// openArgDepth counts the arguments being checked whose generic parameter
 	// is not yet bound. A hint there can still get its type from that call.
-	openArgDepth     int
-	openStructLet    *ast.StructLit
+	openArgDepth  int
+	openStructLet *ast.StructLit
+	// openArgLit is the struct literal argument of a generic call at a bare
+	// type parameter. Another argument can give the element type of an
+	// array literal with no element in its fields.
+	openArgLit       *ast.StructLit
 	pendingOpenCall  *openCall
 	openGenericCalls map[*ast.Var]*openCall
 	// onLitSettled runs when each literal local of the function has its type.
@@ -14693,6 +14697,48 @@ func (c *checker) typeParamsInScope() map[string]bool {
 	return set
 }
 
+// errOpenArgLit reports the struct literal argument e when a field is an
+// array literal with no element and no other argument gave an array type for
+// it. The type of the parameter after the call is want.
+func (c *checker) errOpenArgLit(e ast.Expr, want ast.Type) bool {
+	sl, ok := e.(*ast.StructLit)
+	if !ok || sl.TypeArgsWritten {
+		return false
+	}
+	sd := c.info.Structs[sl.TypeName]
+	if sd == nil || len(sl.TypeArgs) != len(sd.TypeParams) {
+		return false
+	}
+	final := sl.TypeArgs
+	if st, isStruct := want.(ast.StructType); isStruct && st.Name == sd.Name && len(st.Args) == len(final) {
+		final = st.Args
+	}
+	for i, tp := range sd.TypeParams {
+		if !elemlessArray(sl.TypeArgs[i]) {
+			continue
+		}
+		if elemlessArray(final[i]) {
+			c.errE040StructUninferred(sl.P, tp, sd.Name)
+			return true
+		}
+		if _, isArray := final[i].(ast.ArrayType); isArray {
+			continue
+		}
+		for _, f := range sl.Fields {
+			if _, empty := f.Value.(*ast.ArrayLit); !empty {
+				continue
+			}
+			for _, df := range sd.Fields {
+				if p, bare := df.Type.(ast.ParamType); bare && df.Name == f.Name && p.Name == tp {
+					c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got []", f.Name, final[i])
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func (c *checker) errE040StructUninferred(p ast.Position, tp, name string) {
 	c.errfCode(p, "E040", "could not infer type parameter %s for struct %s — supply it explicitly at the construction site (e.g. %s[i32] { ... }) or annotate the binding (e.g. let x: %s[i32] = ...)",
 		tp, name, name, name)
@@ -16479,8 +16525,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					c.openArrayArg = al
 					defer c.reportHeldElemErrs(al, ft.Params[i], &sub, c.argHint(ft.Params[i], genericFn, argSub))
 				}
+				if sl, isLit := n.Args[i].(*ast.StructLit); isLit && openArg && i < len(ft.Params) {
+					if _, bare := ft.Params[i].(ast.ParamType); bare {
+						c.openArgLit = sl
+					}
+				}
 				at = c.checkExpr(n.Args[i], s)
-				c.openArrayArg = nil
+				c.openArrayArg, c.openArgLit = nil, nil
 				if openArg {
 					c.openArgDepth--
 				}
@@ -16661,9 +16712,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			c.widenBesideLitLocals(n, genericFn, sub)
+			litRefused := false
 			for i := range n.Args {
 				if i < len(ft.Params) && containsParamType(ft.Params[i]) && !(recvIsArg0 && i == 0) {
-					if want := substituteType(ft.Params[i], sub); !containsParamType(want) {
+					want := substituteType(ft.Params[i], sub)
+					if !litRefused && c.errOpenArgLit(n.Args[i], want) {
+						litRefused = true
+					} else if !containsParamType(want) {
 						c.settleNumeric(n.Args[i], want)
 						// No destination, outer call or later use settles this call, so an
 						// integer literal part of a composite takes the float now.
@@ -16672,6 +16727,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						}
 					}
 				}
+			}
+			if litRefused {
+				return nil
 			}
 			for _, d := range deferredArgs {
 				want := substituteType(d.expected, sub)
@@ -17693,7 +17751,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 						continue
 					}
 					sub[tp] = et.Args[i]
-					seeded[tp] = true
+					// A field can give the type arguments that an open part does not have.
+					seeded[tp] = !c.holdsOpenEnum(et.Args[i])
 				}
 			}
 			if n.TypeArgsWritten {
@@ -17731,6 +17790,8 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		// The fields whose value holds a unit variant with no type argument, such as `Opt.None`.
 		openField := map[string]bool{}
 		openLet := c.openStructLet == n
+		openArg := c.openArgLit == n
+		c.openArgLit = nil
 		// blocked holds each type parameter that the destination, the type
 		// arguments, the base or a field other than a bare T of an owned string
 		// settled. Only an unblocked one can join to str.
@@ -17789,7 +17850,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			}
 			openField[f.Name] = c.holdsOpenEnum(vt)
 			if !containsParamType(fieldExpected) {
-				c.settleNumeric(f.Value, fieldExpected)
+				settled := fieldExpected
+				// The value has the type arguments that an open part of the destination does not have.
+				if c.holdsOpenEnum(settled) {
+					if j := unifyIfArms(settled, vt); j != nil {
+						settled = j
+					}
+				}
+				c.settleNumeric(f.Value, settled)
 				vt = c.postSettleType(f.Value, vt)
 			}
 			if _, isLit := f.Value.(*ast.ArrayLit); isLit && isArrayViewLend(fieldExpected, vt) {
@@ -17850,7 +17918,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			complete := true
 			inScope := c.typeParamsInScope()
 			for i, tp := range sd.TypeParams {
-				if v, ok := sub[tp]; ok && elemlessArray(v) {
+				if v, ok := sub[tp]; ok && elemlessArray(v) && openArg {
+					args[i] = v
+				} else if ok && elemlessArray(v) {
 					// An empty array literal gives no element type, as for E020.
 					if !unknown {
 						c.errE040StructUninferred(n.P, tp, sd.Name)
@@ -20753,6 +20823,17 @@ func isCellNew(call *ast.Call) bool {
 	return ok && id.Name == "cell_new" && !id.Local
 }
 
+// holdsBareEnum reports a generic enum with no type argument in any part of t.
+func (c *checker) holdsBareEnum(t ast.Type) bool {
+	if et, ok := t.(ast.EnumType); ok && len(et.Args) == 0 {
+		ed := c.info.Enums[et.Name]
+		return ed != nil && len(ed.TypeParams) > 0
+	}
+	return slices.ContainsFunc(typeChildren(t), func(child ast.Type) bool {
+		return child != nil && c.holdsBareEnum(child)
+	})
+}
+
 func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	call, fn, declared := c.genericCallProjection(e)
 	if call == nil {
@@ -20768,7 +20849,16 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 			if len(c.floatArgs(call, fn, tp, settledLiteralParts(whole))) > len(c.floatArgs(call, fn, tp, whole)) {
 				continue
 			}
-			if !c.refuseFloatArgs(call, fn, tp, whole, refused) {
+			if c.refuseFloatArgs(call, fn, tp, whole, refused) {
+				if have := call.TypeArgs[i]; c.holdsBareEnum(have) {
+					// The label of an argument keeps an enum that has no type argument.
+					for _, a := range c.floatArgs(call, fn, tp, whole) {
+						if refused[a.j] != nil {
+							refused[a.j][tp] = have
+						}
+					}
+				}
+			} else {
 				c.settleCompositeTypeArg(fn, call, tp, whole)
 				if c.argsRefuseTypeArg(fn, call, tp, call.TypeArgs[i], whole) {
 					call.TypeArgs[i] = c.literalPartsAt(fn, call, tp, call.TypeArgs[i], whole)

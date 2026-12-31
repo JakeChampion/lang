@@ -204,6 +204,7 @@ import "std/clock";
 import "std/metrics";
 import "std/tls";
 import "std/tls/server";
+import "std/tls/alert";
 import "std/tls/ktls";
 import "std/i64";
 import "std/envflag";
@@ -1755,7 +1756,7 @@ function __kernel_record(c: __Conns, at: i32): (__Conns, bool) {
       },
       ktls.ReadFailed(e) => {
         if e == 74 {
-          ktls.alert(sock, 20);
+          ktls.send_alert(sock, alert.BadRecordMac);
         }
         return (c, true);
       },

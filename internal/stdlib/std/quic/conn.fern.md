@@ -124,6 +124,7 @@ import "std/quic/recovery";
 import "std/quic/streams";
 import "std/tls";
 import "std/tls/client" as tlsclient;
+import "std/tls/alert";
 import "std/tls/handshake";
 import "std/tls/keyschedule";
 import "std/tls/identity";
@@ -1952,13 +1953,19 @@ function (c: Conn) __tls_read(level: handshake.KeyEpoch, bytes: u8[], now: i64):
   }
 }
 
+// A QUIC handshake has no alert records, so each error of the peer has an alert (RFC 9001 section 4.8).
+function (c: Conn) __handshake_failed(e: handshake.HandshakeError, now: i64): Conn {
+  let a = e.alert().unwrap_or(alert.InternalError);
+  c.__fail(frames.CRYPTO_ERROR + a.code() as i64, frames.CRYPTO, e.message(), now)
+}
+
 function (c: Conn) __client_step(client: ClientHandshake, r: Result[handshake.ClientStep, handshake.HandshakeError], now: i64): Conn {
   match r {
     Ok(step) => {
       return Conn { ...c, tls: TlsClient(ClientHandshake { ...client, state: step.client }) }.__tls_events(step.events, now);
     },
     Err(e) => {
-      return c.__fail(frames.CRYPTO_ERROR + e.alert() as i64, frames.CRYPTO, e.message(), now);
+      return c.__handshake_failed(e, now);
     }
   }
 }
@@ -1969,7 +1976,7 @@ function (c: Conn) __server_step(r: Result[handshake.ServerStep, handshake.Hands
       return Conn { ...c, tls: TlsServer(step.server) }.__tls_events(step.events, now);
     },
     Err(e) => {
-      return c.__fail(frames.CRYPTO_ERROR + e.alert() as i64, frames.CRYPTO, e.message(), now);
+      return c.__handshake_failed(e, now);
     }
   }
 }

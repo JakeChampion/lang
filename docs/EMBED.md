@@ -92,7 +92,9 @@ files the program never serves pays for them in full.
 
 An embed directory holding no files is legitimate: the loop body simply
 never runs. The empty array is a local with a declared type, so it does not
-demand the type annotation an empty `[]` normally would.
+demand the type annotation an empty `[]` normally would. The initializer of a
+`const` can hold no local. There the array literal has a mark that makes its
+element type final.
 
 ## Why it is free at run time
 

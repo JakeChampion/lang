@@ -121,9 +121,16 @@ pub const ID_ENTROPY: u32 = 4;
 
 `negotiate` runs the status handshake: reset, acknowledge, driver, the features the driver wants of the ones the device offers, and the features-ok check. It gives the features the device accepted, or `None` when the device refused them. After the queues exist, `ready` starts the device.
 
+`Device` is opaque, so only `probe` builds one. `id` reads the device id.
+
 ```fern
 <<pub struct Device>>=
-pub struct Device { base: usize, id: u32 }
+pub opaque struct Device { base: usize, id: u32 }
+
+// The device id that `probe` read.
+pub function (d: Device) id(): u32 {
+  d.id
+}
 
 pub function probe(base: usize): Option[Device] {
   unsafe {
@@ -207,9 +214,11 @@ A split virtqueue has three parts in one page of DMA memory. The descriptor tabl
 
 `queue` asks the device for the queue of `index`, with `size` entries or the device's maximum. It tells the device the physical addresses. `set` writes one descriptor. `submit` puts a chain head on the available ring and notifies the device. `used` takes the next used entry, if the device returned one.
 
+`Queue` is opaque, so only `queue` builds one. `size` reads the number of entries, and `device_index` reads the index that the device wrote last on the used ring.
+
 ```fern
 <<pub struct Queue>>=
-pub struct Queue { base: usize, index: i32, size: i32, desc: usize, avail: usize, used: usize, state: usize, ring: dma.Buffer }
+pub opaque struct Queue { base: usize, index: i32, size: i32, desc: usize, avail: usize, used: usize, state: usize, ring: dma.Buffer }
 
 pub struct Used { id: i32, len: i32 }
 
@@ -231,9 +240,9 @@ pub function (d: Device) queue(index: i32, size: i32, f: frames.Frames, tables: 
   let Some(ring) = dma.alloc(f, tables, 4096 as usize) else {
     return None;
   };
-  let p = ring.virtual;
+  let p = ring.virtual();
   let i = 0 as usize;
-  while i < ring.bytes {
+  while i < ring.bytes() {
     raw.store_u64(p + i, 0 as u64);
     i += 8 as usize;
   }
@@ -243,7 +252,7 @@ pub function (d: Device) queue(index: i32, size: i32, f: frames.Frames, tables: 
   let q = Queue { base: d.base, index: index, size: n, desc: desc, avail: avail, used: used, state: p + 4088 as usize, ring: ring };
   unsafe {
     __mmio_store32(d.base + REG_QUEUE_NUM, n);
-    let physical = ring.physical;
+    let physical = ring.physical();
     __mmio_store32(d.base + REG_QUEUE_DESC_LOW, physical as i32);
     __mmio_store32(d.base + REG_QUEUE_DESC_HIGH, (physical >> 32 as usize) as i32);
     __mmio_store32(d.base + REG_QUEUE_DRIVER_LOW, (avail - p + physical) as i32);
@@ -282,9 +291,19 @@ pub function (q: Queue) submit(head: i32): () {
   }
 }
 
+// The number of entries of the queue.
+pub function (q: Queue) size(): i32 {
+  q.size
+}
+
+// The index that the device wrote last on the used ring.
+pub function (q: Queue) device_index(): i32 {
+  raw.load_u16(q.used + 2 as usize) as i32
+}
+
 // The number of buffers the device has returned and the driver has not taken.
 pub function (q: Queue) pending(): i32 {
-  let device = raw.load_u16(q.used + 2 as usize) as i32;
+  let device = q.device_index();
   let taken = raw.load_u16(q.state) as i32;
   device - taken & 0xffff
 }

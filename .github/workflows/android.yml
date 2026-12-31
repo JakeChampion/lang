@@ -428,6 +428,7 @@ jobs:
             build/android-stopwatch/fern-breaker.apk
             build/android-stopwatch/fern-pinball.apk
             build/android-stopwatch/fern-snake.apk
+            build/android-stopwatch/fern-2048.apk
             build/android-stopwatch/fern-blocks.apk
             build/android-stopwatch/fern-shooter.apk
             build/android-stopwatch/fern-salvo.apk

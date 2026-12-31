@@ -2914,7 +2914,7 @@ function type_head_names(structs: StructSig[], union_names: string[]): string[] 
 
 function resource_names(mod: ast.Module): string[] {
   let out: string[] = [];
-  for r in parser.registered_resources(mod) {
+  for r in ast.registered_resources(mod) {
     out = out.append(r.name);
   }
   out
@@ -3743,7 +3743,7 @@ function bind_tuple_destr(out: Scope, d: ast.Destr, whole: typeinfo.Type): Scope
 }
 
 function is_builtin_variant(name: string): bool {
-  parser.builtin_enum_of(name).len() > 0
+  builtinenums.builtin_enum_of(name).len() > 0
 }
 
 function variant_in_unions(name: string, unions: UnionTable): bool {
@@ -3767,7 +3767,7 @@ function is_nopayload_builtin_variant(name: string): bool {
   if name == "Interrupted" || name == "Unsupported" {
     return true;
   }
-  parser.builtin_enum_of(name) == "StreamFault"
+  builtinenums.builtin_enum_of(name) == "StreamFault"
 }
 
 function union_sig_of_variant(name: string, unions: UnionTable): Option[UnionSig] {
@@ -3802,8 +3802,8 @@ function scope_variant_sig(name: string, s: Scope): Option[UnionSig] {
     }
     e = s.unions.variant_chain_next(e);
   }
-  if parser.builtin_enum_of(name).len() > 0 {
-    return s.lookup_union(parser.builtin_enum_of(name));
+  if builtinenums.builtin_enum_of(name).len() > 0 {
+    return s.lookup_union(builtinenums.builtin_enum_of(name));
   }
   first
 }
@@ -3832,7 +3832,7 @@ function variant_value_payloads(s: Scope, en: string, name: string): i32 {
 }
 
 function builtin_variant_payloads(s: Scope, en: string, name: string): i32 {
-  let builtin = parser.builtin_enum_of(name);
+  let builtin = builtinenums.builtin_enum_of(name);
   if builtin.len() == 0 || en.len() > 0 && en != builtin {
     return 0;
   }
@@ -5066,7 +5066,7 @@ function (s: Scope) variant_hidden(v: StructSig): bool {
 // enum counts in the two numbers.
 function (s: Scope) variant_owners(name: string): (i32, i32) {
   let bare = util.unqualified(name, s.fn_module);
-  let n = if parser.builtin_enum_of(bare).len() > 0 { 1 } else { 0 };
+  let n = if builtinenums.builtin_enum_of(bare).len() > 0 { 1 } else { 0 };
   let own = n;
   let last: i32 = -1;
   let e = s.unions.bhead[util.hash_bucket(bare, 4093)];
@@ -5102,7 +5102,7 @@ function (s: Scope) variant_ambiguous(name: string): bool {
     return s.reaches_two_enums(name);
   }
   let (n, own) = s.variant_owners(name);
-  let builtin = if parser.builtin_enum_of(bare).len() > 0 { 1 } else { 0 };
+  let builtin = if builtinenums.builtin_enum_of(bare).len() > 0 { 1 } else { 0 };
   if own > builtin { own >= 2 } else { n >= 2 }
 }
 
@@ -5282,7 +5282,7 @@ function variant_pattern_qualified(type_name: string): bool {
 function variant_pattern_payload_type(s: Scope, name: string, whole: typeinfo.Type, index: i32): typeinfo.Type {
   if let typeinfo.TypeUnion(u) = whole {
     let bare = variant_pattern_name(name);
-    if (u.name == "Option" || u.name == "Result") && parser.builtin_enum_of(bare) == u.name {
+    if (u.name == "Option" || u.name == "Result") && builtinenums.builtin_enum_of(bare) == u.name {
       let arg = 0;
       if bare == "Err" {
         arg = 1;
@@ -5459,7 +5459,7 @@ function scalar_binding_name(pattern: ast.PatVariant, whole: typeinfo.Type, s: S
   if pattern.scalar_binding {
     return pattern.type_name;
   }
-  if !pattern.bare_name || !is_primitive_type(whole) && lit_id(whole) < 0 || s.has_struct(pattern.type_name) || s.has_union(pattern.type_name) || parser.builtin_enum_of(pattern.type_name).len() > 0 {
+  if !pattern.bare_name || !is_primitive_type(whole) && lit_id(whole) < 0 || s.has_struct(pattern.type_name) || s.has_union(pattern.type_name) || builtinenums.builtin_enum_of(pattern.type_name).len() > 0 {
     return "";
   }
   if let Some(_) = s.lookup_variant(pattern.type_name) {
@@ -7315,7 +7315,7 @@ function untyped_number_value(e: ast.Expr, s: Scope): bool {
     let vname = ctor_variant_name(c);
     let owner = scope_variant_owner(vname, s);
     if owner.len() == 0 {
-      owner = parser.builtin_enum_of(vname);
+      owner = builtinenums.builtin_enum_of(vname);
     }
     if let ast.ExprFieldAccess(fa) = c.callee {
       if let ast.ExprIdent(qual) = fa.obj {
@@ -7957,7 +7957,7 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
   }
   let ctor_enum = "";
   if !ctor_shadowed {
-    ctor_enum = parser.builtin_enum_of(name);
+    ctor_enum = builtinenums.builtin_enum_of(name);
   }
   if ctor_enum.len() > 0 {
     return whole_open_call(builtin_ctor_type(ctor_enum, name, c, payload_dests(c, dest, s), s));
@@ -9357,7 +9357,7 @@ function ctor_pins_nothing(c: ast.ExprCall, s: Scope): bool {
 }
 
 function generic_unit_variant(name: string, s: Scope): bool {
-  if name == "None" && parser.builtin_enum_of(name) == "Option" {
+  if name == "None" && builtinenums.builtin_enum_of(name) == "Option" {
     return true;
   }
   if let Some(owner) = union_sig_of_variant(name, s.unions) {
@@ -10441,7 +10441,7 @@ function check_ident_expr(id: ast.ExprIdent, s: Scope): typeinfo.Type {
     return t_union(un);
   }
   if is_nopayload_builtin_variant(id.name) && !s.has_sig(id.name) {
-    return t_union(parser.builtin_enum_of(id.name));
+    return t_union(builtinenums.builtin_enum_of(id.name));
   }
   if let Some(csig) = s.lookup_sig(id.name) {
     if csig.is_const {
@@ -11451,7 +11451,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
           ast.PatVariant(pv) => {
             let pvn = variant_pattern_name(pv.type_name);
             let found: bool = match s.lookup_variant(pvn) { Some(_) => true, None => false };
-            let builtin_arm = union_name.len() > 0 && parser.builtin_enum_of(pvn) == union_name;
+            let builtin_arm = union_name.len() > 0 && builtinenums.builtin_enum_of(pvn) == union_name;
             if open || scalar_binding_name(pv, sct, s).len() > 0 {
               armScope = bind_variant_payloads(armScope, s, pv, sct);
             } else if !found && !builtin_arm {
@@ -14551,7 +14551,7 @@ function mc_call_enum_owner(callee: ast.Expr, enums: ast.EnumDecl[]): string {
     ast.ExprIdent(cid) => {
       owner = mx_enum_of(cid.name, enums);
       if owner.len() == 0 {
-        owner = parser.builtin_enum_of(cid.name);
+        owner = builtinenums.builtin_enum_of(cid.name);
       }
     },
     _ => {}
@@ -18092,7 +18092,7 @@ function find_variant_sig(structs: StructTable, name: string): Option[StructSig]
       return Some(structs.structs[k]);
     }
     // Option.Some, Result.Ok and Result.Err are the builtin's even when a user enum declares the same name.
-    if parser.builtin_enum_of(bare) == owner {
+    if builtinenums.builtin_enum_of(bare) == owner {
       return None;
     }
   }
@@ -18762,7 +18762,7 @@ function variant_payload_count(name: string, structs: StructTable): i32 {
 
 // A bare builtin variant name, such as `Ok`, can name the builtin variant.
 function payloadless_variant(name: string, structs: StructTable): bool {
-  if variant_pattern_owner(name).len() == 0 && parser.builtin_enum_of(name).len() > 0 {
+  if variant_pattern_owner(name).len() == 0 && builtinenums.builtin_enum_of(name).len() > 0 {
     return false;
   }
   let Some(sd) = find_variant_sig(structs, name) else {
@@ -18920,7 +18920,7 @@ function payloadless_binder_diags(pv: ast.PatVariant, structs: StructTable, unio
       let pt = payload_slot_type_name(ss, slot);
       let owner = union_of_variant(nm, unions);
       if owner.len() == 0 {
-        owner = parser.builtin_enum_of(nm);
+        owner = builtinenums.builtin_enum_of(nm);
       }
       if union_lists_variant(unions, pt, nm) {
         owner = pt;
@@ -18948,7 +18948,7 @@ function generic_binder_diags(pv: ast.PatVariant, s: Scope, whole: typeinfo.Type
       }
       let owner = scope_variant_owner(nm, s);
       if owner.len() == 0 {
-        owner = parser.builtin_enum_of(nm);
+        owner = builtinenums.builtin_enum_of(nm);
       }
       if union_lists_variant(s.unions, u.name, nm) {
         owner = u.name;
@@ -18970,7 +18970,7 @@ function binder_names_variant(nm: string, en: string, s: Scope): bool {
   }
   let owner = scope_variant_owner(nm, s);
   if owner.len() == 0 {
-    owner = parser.builtin_enum_of(nm);
+    owner = builtinenums.builtin_enum_of(nm);
   }
   owner == en
 }
@@ -19240,7 +19240,7 @@ function sub_pattern_binds_only(pat: ast.Pattern, s: Scope): bool {
 }
 
 function is_variant_pattern(pv: ast.PatVariant, structs: StructTable): bool {
-  !pv.bare_name || structs.index.has(pv.type_name) || variant_owner_count(pv.type_name, structs) > 0 || parser.builtin_enum_of(pv.type_name).len() > 0
+  !pv.bare_name || structs.index.has(pv.type_name) || variant_owner_count(pv.type_name, structs) > 0 || builtinenums.builtin_enum_of(pv.type_name).len() > 0
 }
 
 // The names of the consts in scope.
@@ -20650,7 +20650,7 @@ function view_free_settle(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
 function ctor_boxes_into(e: ast.Expr, want: typeinfo.Type, s: Scope): bool {
   if let ast.ExprCall(c) = e {
     let vname = ctor_variant_name(c);
-    if scope_variant_owner(vname, s).len() == 0 && parser.builtin_enum_of(vname).len() == 0 {
+    if scope_variant_owner(vname, s).len() == 0 && builtinenums.builtin_enum_of(vname).len() == 0 {
       return false;
     }
     let got = check_expr(e, s);
@@ -20956,7 +20956,7 @@ function qual_variant_exists(en: string, field: string, s: Scope): bool {
   if s.has_union(en) {
     return is_variant_of(field, en, s.unions);
   }
-  parser.builtin_enum_of(field) == en
+  builtinenums.builtin_enum_of(field) == en
 }
 
 function qual_variant_union(fa: ast.ExprFieldAccess, s: Scope): string {
@@ -22076,7 +22076,7 @@ function variant_payload_dests(c: ast.ExprCall, dest: typeinfo.Type, s: Scope, d
   }
   if du.name == "Option" || du.name == "Result" {
     let slot = ctor_payload_slot(s, du.name, name, 0);
-    if slot < 0 || slot >= du.args.len() || parser.builtin_enum_of(name) != du.name {
+    if slot < 0 || slot >= du.args.len() || builtinenums.builtin_enum_of(name) != du.name {
       return dests;
     }
     return [du.args[slot]];
@@ -22275,7 +22275,7 @@ function named_callee_diags(c: ast.ExprCall, id: ast.ExprIdent, s: Scope, out: u
     out = util.append_diags(out, e057_diag(type_label(named_tparams(cnat)), cnat, s, expr_line(c.args[0]), expr_col(c.args[0])));
   }
 
-  if scope_variant_owner(id.name, s).len() > 0 || parser.builtin_enum_of(id.name).len() > 0 {
+  if scope_variant_owner(id.name, s).len() > 0 || builtinenums.builtin_enum_of(id.name).len() > 0 {
     for arg in c.args {
       out = util.append_diags(out, value_diags(arg, s));
     }
@@ -27529,7 +27529,7 @@ function ambiguous_variants(ut: UnionTable): string[] {
   let out: string[] = [];
   for e in 0..ut.bnames.len() {
     let name = ut.bnames[e];
-    if !util.has_str(out, name) && (parser.builtin_enum_of(name).len() > 0 || second_enum_declares(ut, e)) {
+    if !util.has_str(out, name) && (builtinenums.builtin_enum_of(name).len() > 0 || second_enum_declares(ut, e)) {
       out = out.append(name);
     }
   }
@@ -28129,7 +28129,7 @@ function unit_variant(mod: ast.Module, owner: string, name: string): bool {
   if name == "None" && (owner.len() == 0 || owner == "Option") {
     return true;
   }
-  declares_unit_variant(mod.structs, owner, name) || parser.builtin_enum_of(name).len() > 0 && declares_unit_variant(builtinenums.inject_builtin_enums([]), owner, name)
+  declares_unit_variant(mod.structs, owner, name) || builtinenums.builtin_enum_of(name).len() > 0 && declares_unit_variant(builtinenums.inject_builtin_enums([]), owner, name)
 }
 
 function declares_unit_variant(structs: ast.StructDecl[], owner: string, name: string): bool {
@@ -28390,7 +28390,7 @@ function handler_state_diags(mod: ast.Module): util.Diag[] {
     if init_fd.params.len() > 1 || init_fd.params.len() == 1 && !ast.is_platform_param(init_fd, 0, ast.std_qualifier(mod, "platform")) {
       return [dg_at("E075", "`init` takes " + util.i32_to_string(init_fd.params.len()) + " parameters; it takes none, or the platform alone", init_fd.line, init_fd.col)];
     }
-    let kind = parser.init_return_kind(init_fd.ret_type, ast.std_qualifier(mod, "serve"));
+    let kind = typeref.init_return_kind(init_fd.ret_type, ast.std_qualifier(mod, "serve"));
     returns_state = kind == 1 || kind == 3;
   }
   let handle = mod.funcs[handle_idx];
@@ -28817,7 +28817,7 @@ function main_signature_diags(fd: ast.FuncDecl, out: util.Diag[]): util.Diag[] {
 function resource_diags(mod: ast.Module): util.Diag[] {
   let out: util.Diag[] = [];
   for rn in 0..mod.resources.len() {
-    let rclash = parser.resource_collision(mod, rn);
+    let rclash = ast.resource_collision(mod, rn);
     let rdecl = mod.resources[rn];
     if rclash == "resource" {
       out = out.append(dg_at("E006", "resource \"" + rdecl.name + "\" redeclared", rdecl.line, rdecl.col));
@@ -42692,7 +42692,7 @@ function ow_arm_payload_ctx(ctx: OwnCtx, pat: ast.Pattern, whole: typeinfo.Type)
 // The enum the scrutinee's type names for the arm's variant, which a same-named variant elsewhere must not stand in for.
 function ow_scrutinee_enum(whole: typeinfo.Type, vname: string, ctx: OwnCtx): string {
   if let typeinfo.TypeUnion(u) = whole {
-    if parser.builtin_enum_of(vname) == u.name || ow_variant_known(ctx, vname, u.name) {
+    if builtinenums.builtin_enum_of(vname) == u.name || ow_variant_known(ctx, vname, u.name) {
       return u.name;
     }
   }
@@ -50806,7 +50806,7 @@ pub function variant_enum(s: Scope, name: string): string {
   if owner.len() > 0 {
     return owner;
   }
-  parser.builtin_enum_of(name)
+  builtinenums.builtin_enum_of(name)
 }
 
 pub function payload_slot(s: Scope, owner: string, name: string, k: i32): i32 {
@@ -54582,7 +54582,7 @@ function shared_variant_names(mod: ast.Module): util.NameIndex {
   for ed in mod.enums {
     for vn in ed.variant_names {
       let b = variant_bare_name(vn);
-      if !seen.has(b) && parser.builtin_enum_of(b).len() == 0 {
+      if !seen.has(b) && builtinenums.builtin_enum_of(b).len() == 0 {
         seen = util.grown(seen, b);
       } else if !out.has(b) {
         out = util.grown(out, b);
@@ -54820,7 +54820,7 @@ function dest_variant(name: string, want: typeinfo.Type, s: Scope): string {
   if s.known(name) || s.has_sig(name) || !s.variant_shared(name) {
     return "";
   }
-  if parser.builtin_enum_of(name) == du.name {
+  if builtinenums.builtin_enum_of(name) == du.name {
     return name;
   }
   let Some(u) = s.lookup_union(du.name) else {
@@ -54961,7 +54961,7 @@ function member_payload_dests(member: string, want: typeinfo.Type, c: ast.ExprCa
   let typeinfo.TypeUnion(du) = want else {
     return [];
   };
-  if parser.builtin_enum_of(member) == du.name {
+  if builtinenums.builtin_enum_of(member) == du.name {
     return variant_payload_dests(c, want, s, []);
   }
   let Some(u) = s.lookup_union(du.name) else {
@@ -67452,6 +67452,17 @@ function lit_typed_store(target: typeinfo.Type, value: typeinfo.Type, s: Scope, 
   lit_type_demand(target, value, st)
 }
 
+// lit_dest_tag is the type that a destination gave the literal argument at
+// site, or "" when no destination gave one.
+function lit_dest_tag(st: LitInfer, site: LitExprSite): string {
+  for i in 0..st.cargs.len() {
+    if st.cargs[i].position == site.position && st.cargs[i].slot == site.slot && st.cargs[i].detail == site.detail {
+      return st.ctags[i];
+    }
+  }
+  ""
+}
+
 function lit_enum_local(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer) {
   let none = t_unknown("not a literal enum local");
   if ctor_name_taken(c, s) {
@@ -67501,6 +67512,14 @@ function lit_checked_enum(c: ast.ExprCall, s: Scope, st: LitInfer, whole: typein
           out = LitInfer { ...out, width: out.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
         }
         out = lit_link_tree(out, if seed { ids } else { [] }, k);
+        // A wide literal takes the type that a destination gave its payload, not the i64 default.
+        if seed && lit_not_wide(ids).len() < ids.len() {
+          let given = lit_dest_tag(out, lit_arg_site(c, p));
+          if given.len() > 0 {
+            let dest = s.resolve_type(given);
+            out = if is_float(dest) { lit_float_join_group(out, k, dest) } else { lit_fix(out, [k], dest) };
+          }
+        }
         if open_call {
           out = lit_call_literals(c.args[p], s, out, k);
         }
