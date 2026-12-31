@@ -1478,7 +1478,7 @@ literal on either side is read at the other operand's width.
 ### The literal classifiers have to agree
 
 `check_expr` read a literal's suffix but not its magnitude, so `1234567890123`
-typed i32 while `parser.if_expr_rt` and `parser.mono_infer` — which the parser
+typed i32 while `parser.if_expr_rt` and `typeinfer.mono_infer` — which the parser
 already calls "sibling literal classifiers" — called it i64. `check_expr` is the
 third and now applies the same `literal_is_i64` rule (made `pub` for it).
 

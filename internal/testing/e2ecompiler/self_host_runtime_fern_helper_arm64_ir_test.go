@@ -18,14 +18,14 @@ func TestSelfHostRuntimeHelperSyscallLeavesAreFernArm64IR(t *testing.T) {
 		t.Fatalf("abs stdlib root: %v", err)
 	}
 
-	prog := "import \"std/array\";\nimport \"std/clock\";\nimport \"std/poll\";\nimport \"std/process\";\nimport \"std/rand\";\n" +
+	prog := "import \"std/array\";\nimport \"std/clock\";\nimport \"std/filesystem\";\nimport \"std/poll\";\nimport \"std/process\";\nimport \"std/rand\";\n" +
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
 		"    let b: u8[] = rand.bytes(8);\n" +
 		"    match (write_file(\"/tmp/fern_lockin.txt\", \"x\")) { Ok(_) => {}, Err(_) => { return 1; } }\n" +
 		"    match (read_file(\"/tmp/fern_lockin.txt\")) { Ok(_) => {}, Err(_) => { return 2; } }\n" +
 		"    match (remove_file(\"/tmp/fern_lockin.txt\")) { Ok(_) => {}, Err(_) => { return 3; } }\n" +
-		"    match (temp_dir(\"lockin\")) { Ok(_) => {}, Err(_) => { return 4; } }\n" +
+		"    match (filesystem.make_temporary_directory(\"lockin\")) { Ok(_) => {}, Err(_) => { return 4; } }\n" +
 		"    match (env(\"PATH\")) { Some(_) => {}, None => {} }\n" +
 		"    match (stat(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 5; } }\n" +
 		"    let xs: i32[] = [1, 2];\n" +
@@ -162,14 +162,14 @@ func TestSelfHostSyscallLeavesDarwinizedArm64(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/asm_load_run.fern")
 	mmc := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_load_run.fern", "mmc_darwin_rb")
 
-	prog := "import \"std/clock\";\nimport \"std/process\";\nimport \"std/rand\";\n" +
+	prog := "import \"std/clock\";\nimport \"std/filesystem\";\nimport \"std/process\";\nimport \"std/rand\";\n" +
 		"function bad_socket(): Socket {\n    unsafe {\n        return __socket_from_fd(999);\n    }\n}\n" +
 		"function main(): i32 {\n" +
 		"    let b: u8[] = rand.bytes(8);\n" +
 		"    match (write_file(\"/tmp/fern_lockin_d.txt\", \"x\")) { Ok(_) => {}, Err(_) => { return 1; } }\n" +
 		"    match (read_file(\"/tmp/fern_lockin_d.txt\")) { Ok(_) => {}, Err(_) => { return 2; } }\n" +
 		"    match (remove_file(\"/tmp/fern_lockin_d.txt\")) { Ok(_) => {}, Err(_) => { return 3; } }\n" +
-		"    match (temp_dir(\"lockin\")) { Ok(_) => {}, Err(_) => { return 4; } }\n" +
+		"    match (filesystem.make_temporary_directory(\"lockin\")) { Ok(_) => {}, Err(_) => { return 4; } }\n" +
 		"    match (stat(\"/tmp\")) { Ok(_) => {}, Err(_) => { return 5; } }\n" +
 		"    let xs: i32[] = [1, 2];\n" +
 		"    if (xs[0:1].len() != 1) { return 6; }\n" +

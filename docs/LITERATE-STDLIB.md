@@ -41,7 +41,17 @@ Seven modules have generators that own the complete file. They keep plain Fern s
 | --- | --- |
 | `std/brotli/dictionary` | `cmd/brotlidictgen` |
 | `std/encoding/indexes` | `cmd/encodinggen/gen.py` |
+| `std/hyphen/da` | `cmd/hyphengen` |
+| `std/hyphen/de` | `cmd/hyphengen` |
+| `std/hyphen/en_gb` | `cmd/hyphengen` |
 | `std/hyphen/en_us` | `cmd/hyphengen` |
+| `std/hyphen/es` | `cmd/hyphengen` |
+| `std/hyphen/fr` | `cmd/hyphengen` |
+| `std/hyphen/it` | `cmd/hyphengen` |
+| `std/hyphen/nl` | `cmd/hyphengen` |
+| `std/hyphen/pl` | `cmd/hyphengen` |
+| `std/hyphen/pt` | `cmd/hyphengen` |
+| `std/hyphen/uk` | `cmd/hyphengen` |
 | `std/linebreak/table` | `scripts/gen-linebreak-table.py` |
 | `std/publicsuffix` | `cmd/pslgen` |
 | `std/tls/mozilla` | `cmd/rootsgen` |

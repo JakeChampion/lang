@@ -51,7 +51,7 @@ function pixel(c: Hsv): i32 {
 }
 
 pub function swatch[M](c: Hsv): ui.El[M] {
-  ui.box[M]().background(pixel(c)).rounded(10.0).border(ui.OUTLINE, 1.0)
+  ui.box[M]().background(ui.Pixel(pixel(c))).rounded(10.0).border(ui.Outline, 1.0)
 }
 
 function gradient[M](name: string, part: f64, colour: (f64) => i32, slide: (f64) => M, density: f64): ui.El[M] {

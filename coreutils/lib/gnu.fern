@@ -335,7 +335,7 @@ pub function link_slash_refusal(src: string, dest: string, follow: bool): Option
   if target_os() != "darwin" || !ends_in_slash(src) && !ends_in_slash(dest) {
     return None;
   }
-  let r = lstat(src);
+  let r = filesystem.link_metadata(src);
   if follow {
     r = stat(src);
   }
@@ -2108,7 +2108,7 @@ function numbered_rename(path: string, target: string): Result[(), IoError] {
       }
     }
   }
-  match lstat(target) {
+  match filesystem.link_metadata(target) {
     Ok(_) => {
       return Err(AlreadyExists(target));
     },
@@ -2118,7 +2118,7 @@ function numbered_rename(path: string, target: string): Result[(), IoError] {
       }
     }
   }
-  rename(path, target)
+  filesystem.replace(path, target)
 }
 
 // Move the old destination aside. A concurrently created numbered backup
@@ -2126,7 +2126,7 @@ function numbered_rename(path: string, target: string): Result[(), IoError] {
 pub function move_to_backup(path: string, dest: string, control: i32, suffix: string): Result[string, IoError] {
   let backup = backup_for(dest, control, suffix);
   if !backup.numbered {
-    rename(path, backup.path)?;
+    filesystem.replace(path, backup.path)?;
     return Ok(backup.path);
   }
   loop {

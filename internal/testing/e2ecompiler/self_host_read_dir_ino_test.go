@@ -33,7 +33,7 @@ function main(): i32 {
             while (i < es.len()) {
                 let e: DirEntry = es[i];
                 if (e.name != names[i]) { return 7; }
-                match (lstat("d/" + e.name)) {
+                match (filesystem.link_metadata("d/" + e.name)) {
                     Ok(st) => {
                         let agrees: string = "differs";
                         if (st.ino == e.ino) { agrees = "agrees"; }

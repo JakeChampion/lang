@@ -1,4 +1,5 @@
 // Tests of std/android/testkit.
+import "std/filesystem";
 import "std/android";
 import "std/android/draw";
 import "std/android/testkit";
@@ -45,7 +46,7 @@ function test_save_png(): test.TestOutcome {
   // Half of white over nothing is the premultiplied 128, 128, 128, 128.
   f.store(1, 0, 1, 1, draw.rgba(128, 128, 128, 128));
   let px = testkit.rgba(f);
-  let Ok(dir) = temp_dir("fern-testkit") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-testkit") else {
     return test.fail("temp_dir failed");
   };
   let path = dir + "/frame.png";
@@ -60,7 +61,7 @@ function test_save_png(): test.TestOutcome {
 }
 
 function test_logs(): test.TestOutcome {
-  let Ok(dir) = temp_dir("fern-testkit") else {
+  let Ok(dir) = filesystem.make_temporary_directory("fern-testkit") else {
     return test.fail("temp_dir failed");
   };
   let path = dir + "/log";

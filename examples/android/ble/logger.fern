@@ -522,8 +522,8 @@ pub function state_text(s: link.State): string {
 }
 
 function tile(name: string, value: string, unit: string): ui.El[Msg] {
-  let figure: ui.El[Msg] = ui.row([ui.text(value).sized(30.0).weighted(500), ui.text(unit).colored(ui.MUTED)]).spaced(4.0).aligned(ui.END);
-  ui.column([ui.text(name).sized(13.0).colored(ui.MUTED), figure]).spaced(2.0).wide().described(name + " " + value + " " + unit)
+  let figure: ui.El[Msg] = ui.row([ui.text(value).sized(30.0).weighted(500), ui.text(unit).colored(ui.Muted)]).spaced(4.0).aligned(ui.End);
+  ui.column([ui.text(name).sized(13.0).colored(ui.Muted), figure]).spaced(2.0).wide().described(name + " " + value + " " + unit)
 }
 
 // The values that the sensors sent last.
@@ -538,7 +538,7 @@ function range_line(name: string, r: Option[session.Range], unit: string): ui.El
   let Some(v) = r else {
     return [];
   };
-  [ui.text(name + ": " + v.mean.to_string() + " " + unit + " mean, " + v.max.to_string() + " " + unit + " most").colored(ui.MUTED)]
+  [ui.text(name + ": " + v.mean.to_string() + " " + unit + " mean, " + v.max.to_string() + " " + unit + " most").colored(ui.Muted)]
 }
 
 // The text of a value of the channel in a chart, with its unit: the heart
@@ -572,8 +572,8 @@ function chart_rows(log: session.Log, c: session.Channel, name: string): ui.El[M
   };
   let span = span_text(c, p);
   let key = "chart:" + name + ":" + log.len().to_string();
-  let bars: ui.El[Msg] = ui.tinted(key, ui.PRIMARY, (ink: i32): ((draw.Frame, i32, i32, i32, i32) => ()) => chart.paint(p, ink)).wide().height(56.0);
-  let head: ui.El[Msg] = ui.text(name + ", " + span).sized(13.0).colored(ui.MUTED);
+  let bars: ui.El[Msg] = ui.tinted(key, ui.Primary, (ink: i32): ((draw.Frame, i32, i32, i32, i32) => ()) => chart.paint(p, ink)).wide().height(56.0);
+  let head: ui.El[Msg] = ui.text(name + ", " + span).sized(13.0).colored(ui.Muted);
   [ui.column([head, bars]).spaced(4.0).wide().described("Chart of the " + name.to_lower() + ", " + span)]
 }
 
@@ -587,7 +587,7 @@ function charts(log: session.Log): ui.El[Msg][] {
 function file_row(name: string, file: File): ui.El[Msg] {
   let save: ui.El[Msg] = ui.text_button("Save", Send(Export { file: file, share: false })).described("Save the " + name);
   let share: ui.El[Msg] = ui.text_button("Share", Send(Export { file: file, share: true })).described("Share the " + name);
-  ui.row([ui.text(name).wide(), save, share]).spaced(4.0).aligned(ui.CENTER).wide()
+  ui.row([ui.text(name).wide(), save, share]).spaced(4.0).aligned(ui.Center).wide()
 }
 
 // The session: its time, its distance and its charts, and the button that
@@ -603,7 +603,7 @@ function session_card(m: Model): ui.El[Msg] {
     return ui.card(running.concat(charts(log)).append(ui.button("End the session", Msg.Finish))).spaced(12.0).wide();
   }
   if log.len() == 0 {
-    return ui.card([ui.text("Session").weighted(500), ui.text("A session keeps one row of values for each second.").colored(ui.MUTED).wrapped(), ui.button("Start a session", Record)]).spaced(12.0).wide();
+    return ui.card([ui.text("Session").weighted(500), ui.text("A session keeps one row of values for each second.").colored(ui.Muted).wrapped(), ui.button("Start a session", Record)]).spaced(12.0).wide();
   }
   let rows: ui.El[Msg][] = [ui.text("Last session").weighted(500), head];
   rows = rows.concat(range_line("Heart rate", sum.heart_rate, "bpm")).concat(range_line("Cadence", sum.cadence, "rpm"));
@@ -619,18 +619,18 @@ function sensor_row(s: hub.Sensor): ui.El[Msg] {
   let state = state_text(s.link.state);
   let detail = s.battery.map((level: u8) => state + " · battery " + level.to_string() + "%").unwrap_or(state);
   let name = sensor_name(s);
-  let texts: ui.El[Msg] = ui.column([ui.text(name).clamped(1), ui.text(detail).sized(13.0).colored(ui.MUTED)]).spaced(2.0).wide();
+  let texts: ui.El[Msg] = ui.column([ui.text(name).clamped(1), ui.text(detail).sized(13.0).colored(ui.Muted)]).spaced(2.0).wide();
   ui.row([
     texts,
     ui.text_button("Services", Open(Explore(s.address))).described("Services of " + name),
     ui.text_button("Remove", Msg.Remove(s.address)).described("Remove " + name),
-  ]).spaced(4.0).aligned(ui.CENTER).wide()
+  ]).spaced(4.0).aligned(ui.Center).wide()
 }
 
 function sensors_card(m: Model): ui.El[Msg] {
   let rows: ui.El[Msg][] = [ui.text("Sensors").weighted(500)];
   if m.hub.sensors.len() == 0 {
-    rows = rows.append(ui.text("The app has no sensor yet.").colored(ui.MUTED));
+    rows = rows.append(ui.text("The app has no sensor yet.").colored(ui.Muted));
   }
   for s in m.hub.sensors {
     if !s.leaving {
@@ -646,12 +646,12 @@ function wheel_card(m: Model): ui.El[Msg] {
   let used = m.hub.recorder.config.wheel_mm.to_string();
   let rows: ui.El[Msg][] = [
     ui.text("Wheel").weighted(500),
-    ui.text("The circumference of the wheel in millimetres gives the speed and the distance of a cycling sensor.").colored(ui.MUTED).wrapped(),
+    ui.text("The circumference of the wheel in millimetres gives the speed and the distance of a cycling sensor.").colored(ui.Muted).wrapped(),
     ui.field("wheel", m.wheel, used).on_edit((text: string): Msg => Msg.Wheel(text)),
   ];
   if wheel_size(m.wheel).is_none() {
     let limits = "A wheel is from " + recorder.WHEEL_MIN.to_string() + " mm to " + recorder.WHEEL_MAX.to_string() + " mm. The app uses " + used + " mm.";
-    rows = rows.append(ui.text(limits).colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text(limits).colored(ui.Muted).wrapped());
   }
   ui.card(rows).spaced(12.0).wide()
 }
@@ -659,7 +659,7 @@ function wheel_card(m: Model): ui.El[Msg] {
 function permission_card(): ui.El[Msg] {
   ui.card([
     ui.text("Bluetooth permission").weighted(500),
-    ui.text("The app needs the permission to find the Bluetooth devices near you and to connect to them.").colored(ui.MUTED).wrapped(),
+    ui.text("The app needs the permission to find the Bluetooth devices near you and to connect to them.").colored(ui.Muted).wrapped(),
     ui.button("Allow", Allow),
   ]).spaced(12.0).wide()
 }
@@ -677,7 +677,7 @@ function simulator_card(m: Model): ui.El[Msg] {
   let state = if m.sim.sim.running() { simulator_screen.stage_text(m.sim.sim.stage) } else { "This phone can be a heart rate sensor for a second phone." };
   ui.card([
     ui.text("Sensor simulator").weighted(500),
-    ui.text(state).colored(ui.MUTED).wrapped(),
+    ui.text(state).colored(ui.Muted).wrapped(),
     ui.outlined_button("Open the simulator", Open(Simulate)),
   ]).spaced(12.0).wide()
 }
@@ -705,15 +705,15 @@ pub function choices(h: hub.Hub): hub.Advert[] {
 
 function choice_row(a: hub.Advert): ui.El[Msg] {
   let name = if a.name.len() > 0 { a.name } else { "No name" };
-  let texts: ui.El[Msg] = ui.column([ui.text(name).clamped(1), ui.text(a.address + " · " + a.rssi.to_string() + " dBm").sized(13.0).colored(ui.MUTED)]).spaced(2.0).wide();
-  ui.row([texts, ui.text_button("Add", Msg.Add(a.address)).described("Add " + name)]).spaced(12.0).aligned(ui.CENTER).wide()
+  let texts: ui.El[Msg] = ui.column([ui.text(name).clamped(1), ui.text(a.address + " · " + a.rssi.to_string() + " dBm").sized(13.0).colored(ui.Muted)]).spaced(2.0).wide();
+  ui.row([texts, ui.text_button("Add", Msg.Add(a.address)).described("Add " + name)]).spaced(12.0).aligned(ui.Center).wide()
 }
 
 function scan_page(m: Model): ui.El[Msg] {
   let found = choices(m.hub);
   let rows: ui.El[Msg][] = note_card(m);
   if found.len() == 0 {
-    rows = rows.append(ui.text("The app looks for heart rate, cycling, running and temperature sensors. Wake the sensor up, and keep it near the phone.").colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text("The app looks for heart rate, cycling, running and temperature sensors. Wake the sensor up, and keep it near the phone.").colored(ui.Muted).wrapped());
   }
   for a in found {
     rows = rows.append(choice_row(a));
@@ -804,14 +804,14 @@ function part_controls(m: Model, s: hub.Sensor, k: i32): ui.El[Msg][] {
   if sends && !hub.known(p.ch.id) {
     let on = s.link.subscribed(p.ch) != queue.Off;
     let say = "New values of " + name;
-    out = out.append(ui.row([ui.text("New values").wide(), ui.toggle(on, say, Msg.Watch(s.address, k, !on))]).spaced(12.0).aligned(ui.CENTER).wide());
+    out = out.append(ui.row([ui.text("New values").wide(), ui.toggle(on, say, Msg.Watch(s.address, k, !on))]).spaced(12.0).aligned(ui.Center).wide());
   }
   if (p.properties & (hub.PROPERTY_WRITE | hub.PROPERTY_WRITE_NO_RESPONSE)) != 0 {
     let draft = if m.draft_part == k { m.draft } else { "" };
     out = out.append(ui.row([
       ui.field(f"write:{k}", draft, "Bytes in hex").on_edit((text: string): Msg => Typed(k, text)),
       ui.outlined_button("Write", Msg.Write(s.address, k)).described("Write to " + name),
-    ]).spaced(8.0).aligned(ui.CENTER).wide());
+    ]).spaced(8.0).aligned(ui.Center).wide());
   }
   out
 }
@@ -827,12 +827,12 @@ pub function descriptors_text(descriptors: uuid.Uuid[]): string {
 
 function part_rows(m: Model, s: hub.Sensor, k: i32): ui.El[Msg] {
   let p = s.parts[k];
-  let rows: ui.El[Msg][] = [ui.text(uuid_text(p.ch.id)).wrapped(), ui.text(properties_text(p.properties)).sized(13.0).colored(ui.MUTED).wrapped()];
+  let rows: ui.El[Msg][] = [ui.text(uuid_text(p.ch.id)).wrapped(), ui.text(properties_text(p.properties)).sized(13.0).colored(ui.Muted).wrapped()];
   let descriptors = descriptors_text(p.descriptors);
   if descriptors.len() > 0 {
-    rows = rows.append(ui.text(descriptors).sized(13.0).colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text(descriptors).sized(13.0).colored(ui.Muted).wrapped());
   }
-  rows = rows.append(ui.text(held_line(m, s, p)).sized(13.0).colored(ui.MUTED).wrapped());
+  rows = rows.append(ui.text(held_line(m, s, p)).sized(13.0).colored(ui.Muted).wrapped());
   ui.column(rows.concat(part_controls(m, s, k))).spaced(6.0).wide()
 }
 
@@ -864,13 +864,13 @@ function explore_page(m: Model, address: string): ui.El[Msg] {
   if let Some(i) = m.hub.find(address) {
     let s = m.hub.sensors[i];
     title = sensor_name(s);
-    rows = rows.append(ui.text(state_text(s.link.state) + " · " + s.address).colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text(state_text(s.link.state) + " · " + s.address).colored(ui.Muted).wrapped());
     if s.parts.len() == 0 {
-      rows = rows.append(ui.text("The app has no list of the services of this sensor yet.").colored(ui.MUTED).wrapped());
+      rows = rows.append(ui.text("The app has no list of the services of this sensor yet.").colored(ui.Muted).wrapped());
     }
     rows = rows.concat(service_cards(m, s));
   } else {
-    rows = rows.append(ui.text("The sensor is not in the list now.").colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text("The sensor is not in the list now.").colored(ui.Muted).wrapped());
   }
   let body: ui.El[Msg] = ui.column(rows).spaced(12.0).padding_xy(16.0, 8.0).wide().tall().scroll("explore");
   ui.column([ui.app_bar(title, Some(Open(Home)), []), body]).wide().tall()

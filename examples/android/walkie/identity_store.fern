@@ -1,5 +1,6 @@
 // The loop thread owns this store. Commit a sealed seed before removing either
 // legacy file. A failed open must never replace the identity with a new one.
+import "std/filesystem";
 import "core/error";
 import "std/crypto";
 import "std/rand";
@@ -59,7 +60,7 @@ pub function commit(path: string, bytes: [u8]): Result[(), string] {
   let closed = writer.close();
   synced.map_err((e: IoError): string => e.message())?;
   closed.map_err((e: IoError): string => e.message())?;
-  rename(temp, path).map_err((e: IoError): string => e.message())
+  filesystem.replace(temp, path).map_err((e: IoError): string => e.message())
 }
 
 pub function remove_plain(dir: string, name: string): Result[(), string] {

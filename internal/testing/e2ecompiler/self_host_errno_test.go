@@ -39,7 +39,7 @@ function main(): i32 {
     report("enoent", read_file("missing.txt"));
     report("enotdir", read_file("f.txt/x"));
     unit("eisdir", write_file("d", "x"));
-    report("einval", temp_dir("a/b"));
+    report("einval", filesystem.make_temporary_directory("a/b"));
     unit("enotempty", filesystem.remove_directory("d"));
     print("unknown " + errno.of(Other("", "Unknown error 4095", 0)).to_string());
     if (errno.of(Unsupported) != errno.EOPNOTSUPP || errno.EOPNOTSUPP != errno.ENOTSUP) { return 3; }

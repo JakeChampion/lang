@@ -1746,11 +1746,11 @@ function nested(box: Box): i32 {
       return h;
     }
   }
-  return 0;
+  0
 }
 
 function main(): i32 {
-  return chain(false, Half(3)) + nested(Empty);
+  chain(false, Half(3)) + nested(Empty)
 }
 `
 		if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
@@ -1784,24 +1784,24 @@ function chain(box: Box, n: i32): i32 {
   let r: i32 = if let Full(v) = box { v } else if let Half(h) = box { h } else if n > 1 { n } else { 0 };
   let s: i32 = if n > 1 { 1 } else if n > 0 { 2 } else { 3 };
   let w: i32 = if n > 1 { 1 } else if let Half(h) = box { h } else if let Empty = box { 4 } else { 3 };
-  return r + s + w;
+  r + s + w
 }
 
 function nested(box: Box, n: i32): i32 {
   let t: i32 = if n > 1 { 1 } else { if n > 0 { 2 } else { 3 } };
   let u: i32 = if let Full(v) = box { v } else { if let Half(h) = box { h } else { 0 } };
-  return t + u;
+  t + u
 }
 
 function literal(n: i32): i32 {
   let a: i32 = if let 3 = n { 2 } else { 0 };
   let b: i32 = if n > 5 { 1 } else if let 3 = n + 1 { 2 } else { 0 };
   let c: i32 = if n > 5 { 1 } else if let 1 | 2 = n { 2 } else if n > 3 { 4 } else { 0 };
-  return a + b + c;
+  a + b + c
 }
 
 function main(): i32 {
-  return chain(Half(3), 1) + nested(Empty, 0) + literal(2);
+  chain(Half(3), 1) + nested(Empty, 0) + literal(2)
 }
 `
 		if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
