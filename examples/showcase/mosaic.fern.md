@@ -237,7 +237,7 @@ function send_pending(room: Room, cursor: Cell[Option[i64]], connection: websock
     };
     let sent = connection.send_text(f"{{\"kind\":\"{event.name}\",\"data\":{event.data}}}");
     if let websocket.Dropped = sent {
-      connection.close(1013, "canvas receiver is too slow");
+      connection.close(websocket.TryAgainLater, "canvas receiver is too slow");
       return;
     }
     cursor.set(event.id.parse[i64]().ok());
@@ -258,11 +258,11 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
       match message {
         Text(text) => {
           let Ok(input) = Input.from_json(text) else {
-            connection.close(1008, "invalid canvas input");
+            connection.close(websocket.PolicyViolation, "invalid canvas input");
             return;
           };
           if input.seq < 0 || input.kind != "paint" && input.kind != "ping" {
-            connection.close(1008, "unknown canvas command");
+            connection.close(websocket.PolicyViolation, "unknown canvas command");
             return;
           }
           let kind = "pong";
@@ -277,12 +277,12 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
           send_pending(room, cursor, connection);
         },
         Binary(_) => {
-          connection.close(1003, "send JSON canvas commands");
+          connection.close(websocket.UnsupportedData, "send JSON canvas commands");
         }
       }
     },
     drain: (connection: websocket.Conn): () => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): () => live.cancel(subscription),
+    close: (connection: websocket.Conn, code: websocket.CloseCode, reason: string): () => live.cancel(subscription),
   };
   let options = websocket.Options { ...websocket.options(), max_message: 4096, backpressure: 32768, max_backpressure: 131072 };
   match websocket.accept_with_push(req, options, handlers, (connection: websocket.Conn): () => {

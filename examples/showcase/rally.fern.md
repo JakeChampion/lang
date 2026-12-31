@@ -200,7 +200,7 @@ This request-driven model does no simulation work when no client sends input.
 <<Apply a command>>=
 function reply(state: State, joined: Joined, connection: websocket.Conn, input: Input, started: i64): () {
   let Some(room) = find(state, joined.id) else {
-    connection.close(1008, "room expired");
+    connection.close(websocket.PolicyViolation, "room expired");
     return;
   };
   let now = clock.unix_nanos();
@@ -250,19 +250,19 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
       match message {
         Text(text) => {
           if text.len() > 512 {
-            connection.close(1009, "input is too large");
+            connection.close(websocket.MessageTooBig, "input is too large");
             return;
           }
           match Input.from_json(text) {
             Ok(input) => {
               if input.y != input.y || input.y < 0.0 || input.y > 1.0 || input.seq < 0 {
-                connection.close(1008, "invalid paddle position");
+                connection.close(websocket.PolicyViolation, "invalid paddle position");
                 return;
               }
               match session.get() {
                 Some(joined) => {
                   if input.kind != "tick" && input.kind != "start" && input.kind != "pause" && input.kind != "reset" {
-                    connection.close(1008, "unknown command");
+                    connection.close(websocket.PolicyViolation, "unknown command");
                     return;
                   }
                   let updated = Joined { ...joined, seq: input.seq };
@@ -272,7 +272,7 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
                 },
                 None => {
                   if input.kind != "join" {
-                    connection.close(1008, "join a room first");
+                    connection.close(websocket.PolicyViolation, "join a room first");
                     return;
                   }
                   match join(state, input, peer) {
@@ -284,24 +284,24 @@ pub function socket(state: State, req: HttpRequest): Result[HttpResponse, dyn ht
                     },
                     Err(message) => {
                       let sent = connection.send_text(f"{{\"error\":\"{json.escape(message)}\"}}");
-                      connection.close(1013, message);
+                      connection.close(websocket.TryAgainLater, message);
                     }
                   }
                 }
               }
             },
             Err(_) => {
-              connection.close(1008, "invalid game input");
+              connection.close(websocket.PolicyViolation, "invalid game input");
             }
           }
         },
         Binary(_) => {
-          connection.close(1003, "send JSON input");
+          connection.close(websocket.UnsupportedData, "send JSON input");
         }
       }
     },
     drain: (connection: websocket.Conn): () => {},
-    close: (connection: websocket.Conn, code: i32, reason: string): () => {
+    close: (connection: websocket.Conn, code: websocket.CloseCode, reason: string): () => {
       live.cancel(subscription);
       if let Some(joined) = session.get() {
         if let Some(room) = find(state, joined.id) {
