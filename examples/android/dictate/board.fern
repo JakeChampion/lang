@@ -1,6 +1,7 @@
 // The keyboard as a state and the effects of each message. It does no
 // I/O: the app sends the effects to the editor and to the recognizer.
 import "core/cmp";
+import "std/android/ime";
 import "std/string";
 import "std/unicode";
 import "std/utf8";
@@ -24,7 +25,7 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // `level` is the loudness of the microphone, from 0 to 10. `said` tells
 // that the dictation committed words. `secret` tells that the editor is for
 // a password. `signs` tells that the keys show digits and marks. `action`
-// is the action of the Enter key of the editor, or 0 for a new line.
+// is the action of the Enter key of the editor, or None for a new line.
 // `word` has the letters that the person typed since the last space, and
 // `before` has the two words before them, in the form of lexicon.context,
 // or "" when the keyboard does not know them. After a swipe or a
@@ -59,7 +60,7 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // `held` tells that the editor had the text of this dictation before the
 // cursor.
 @derive(cmp.Eq)
-pub struct Model { phase: Phase, shift: bool, text: transcript.Transcript, notice: string, level: i32, said: bool, secret: bool, signs: bool, action: i32, word: string, before: string, from: string, corrected: string, spaced: bool, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, tail: string, keep: string, caps: bool, gap: bool, last: i32, owed: i32, asked: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: bool, menu: bool, offer: bool, lock: bool, finding: bool, query: string, others: bool, sum: string, prefs: settings.Settings, height_dp: i32, emojis: emoji.Set, checks: string[], sought: string, stale: bool, held: bool }
+pub struct Model { phase: Phase, shift: bool, text: transcript.Transcript, notice: string, level: i32, said: bool, secret: bool, signs: bool, action: Option[ime.Action], word: string, before: string, from: string, corrected: string, spaced: bool, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, tail: string, keep: string, caps: bool, gap: bool, last: i32, owed: i32, asked: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: bool, menu: bool, offer: bool, lock: bool, finding: bool, query: string, others: bool, sum: string, prefs: settings.Settings, height_dp: i32, emojis: emoji.Set, checks: string[], sought: string, stale: bool, held: bool }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -80,7 +81,7 @@ pub struct Model { phase: Phase, shift: bool, text: transcript.Transcript, notic
 // word before the cursor. `Forgot` has a
 // learned word that the person removed. `Prefs` has the settings, and the
 // height of the keys in dp.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(bool, bool, i32, bool), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Kept(string[]), Held(i32), Expired, Slid(i32), Lined(i32), Moved, Back, Forgot(string), Noticed(string), Turned(i32), Newest(i32), Prefs(settings.Settings, i32), Checked(string), Hidden }
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(bool, bool, Option[ime.Action], bool), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Kept(string[]), Held(i32), Expired, Slid(i32), Lined(i32), Moved, Back, Forgot(string), Noticed(string), Turned(i32), Newest(i32), Prefs(settings.Settings, i32), Checked(string), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
@@ -94,7 +95,7 @@ pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speec
 // `Keep` has the texts for the file of the texts that the person keeps.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
-pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Unlearn(string, string), Look, Act(i32), Recent(string[]), Step(i32), Line(i32), Menu(i32), Set(i32), Hand(i32), Turn, Keep(string[]), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
+pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Unlearn(string, string), Look, Act(ime.Action), Recent(string[]), Step(i32), Line(i32), Menu(i32), Set(i32), Hand(i32), Turn, Keep(string[]), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
 // The lines that the strip shows after a dictation that did not start, or
 // that ended with no text.
@@ -139,7 +140,7 @@ pub const NOT_READ: string = "CANNOT READ THE FILE";
 pub const HEIGHT_DP: i32 = 260;
 
 pub function start(): Model {
-  Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, tail: "", keep: "", caps: false, gap: false, last: 0, owed: 0, asked: 0, faces: -1, recent: [], clips: [], kept: [], pasting: false, menu: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults(), height_dp: HEIGHT_DP, emojis: emoji.set(emoji.OLDEST), checks: [], sought: "", stale: false, held: false }
+  Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: None, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, tail: "", keep: "", caps: false, gap: false, last: 0, owed: 0, asked: 0, faces: -1, recent: [], clips: [], kept: [], pasting: false, menu: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults(), height_dp: HEIGHT_DP, emojis: emoji.set(emoji.OLDEST), checks: [], sought: "", stale: false, held: false }
 }
 
 // The state after a dictation, for the same editor. It keeps what does
@@ -625,8 +626,8 @@ function swiped(m: Model, words: string[]): (Model, Effect[]) {
 
 // The Enter key does the action of the editor, or makes a new line.
 function entered(m: Model): (Model, Effect[]) {
-  if m.action > 0 {
-    return (Model { ...m, word: "", before: "" }, [Act(m.action)].concat(learnt(m, m.word)));
+  if let Some(action) = m.action {
+    return (Model { ...m, word: "", before: "" }, [Act(action)].concat(learnt(m, m.word)));
   }
   let (next, effects) = typed(Model { ...m, word: "", before: "^" }, "\n");
   (next, effects.concat(learnt(m, m.word)))
@@ -818,7 +819,7 @@ pub function secret(input_type: i32): bool {
 
 // The keys show for an editor. A dictation does not go on in a new
 // editor, and a new editor starts with the keys for letters.
-function shown(m: Model, is_secret: bool, fresh: bool, action: i32): (Model, Effect[]) {
+function shown(m: Model, is_secret: bool, fresh: bool, action: Option[ime.Action]): (Model, Effect[]) {
   if fresh && m.dictating() {
     let (ended, effects) = hidden(m);
     return (Model { ...ended, secret: is_secret, action: action }, effects);

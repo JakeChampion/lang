@@ -15,7 +15,7 @@ The listener sends each change to the live loop of the app with `android.tell`. 
 - `Ready` comes when the recognizer listens, after `start`.
 - `Partial` has the words that the recognizer hears while the person speaks. Not each recognition service sends it.
 - `Words` has the words of the person, after the person stops or after `stop`. The recognizer does not listen after it.
-- `Failed` has an `ERROR_` code of `SpeechRecognizer`. The recognizer does not listen after it.
+- `Failed` has a `Fault`, which tells the cause. `message` gives it in words. The recognizer does not listen after it.
 
 `new` makes the default recognizer of the device, which can send the audio to a server. `new_on_device` makes a recognizer that does all its work on the device, from Android 12. `available_on_device` tells whether the device has one. Use these two when no audio can leave the device.
 
@@ -23,7 +23,7 @@ The listener sends each change to the live loop of the app with `android.tell`. 
 
 `stop` tells the recognizer to listen no more, and the words that it heard come as `Words`. `cancel` ends the recognition with no event.
 
-An app needs the permission `RECORD_AUDIO`: give `RECORD_AUDIO` to `-apk-permission`. `allowed` tells whether the person gave it, and `ask` shows the dialog. `ask` needs an activity. A `start` with no permission gives `Failed(ERROR_PERMISSIONS)`.
+An app needs the permission `RECORD_AUDIO`: give `RECORD_AUDIO` to `-apk-permission`. `allowed` tells whether the person gave it, and `ask` shows the dialog. `ask` needs an activity. A `start` with no permission gives `Failed(Permissions)`.
 
 From Android 11 an app sees the recognition service only when its manifest has a query for it. `fern -apk` writes that query for an app that has a class that implements `android.speech.RecognitionListener`.
 
@@ -55,6 +55,7 @@ Give each `Posted` event to `event` one time. `event` frees the text of a `Parti
 ```fern
 <<module introduction>>=
 // This module recognizes speech with the SpeechRecognizer of Android.
+import "core/cmp";
 import "std/android";
 import "std/android/handler";
 import "std/android/speech/bindings";
@@ -69,7 +70,7 @@ The listener runs on the main thread of the app. It sends each change as a `Post
 
 ```fern
 <<events>>=
-pub enum Change { Ready, Partial(string), Words(string), Failed(i32) }
+pub enum Change { Ready, Partial(string), Words(string), Failed(Fault) }
 
 const READY: i32 = 42;
 
@@ -79,24 +80,68 @@ const WORDS: i32 = 44;
 
 const FAILED: i32 = 45;
 
-// The ERROR_ codes of android.speech.SpeechRecognizer.
-pub const ERROR_NETWORK_TIMEOUT: i32 = 1;
+// Why the recognition failed: the ERROR_ codes of
+// android.speech.SpeechRecognizer. `NoMatch` is speech with no words, and
+// `SpeechTimeout` is no speech. `Other` has a code that this module does
+// not name.
+@derive(cmp.Eq)
+pub enum Fault { NetworkTimeout, Network, Audio, Server, Client, SpeechTimeout, NoMatch, Busy, Permissions, TooManyRequests, Disconnected, LanguageNotSupported, LanguageUnavailable, Other(i32) }
 
-pub const ERROR_NETWORK: i32 = 2;
+const ERROR_NO_MATCH: i32 = 7;
 
-pub const ERROR_AUDIO: i32 = 3;
+function fault_of(code: i32): Fault {
+  match code {
+    1 => NetworkTimeout,
+    2 => Network,
+    3 => Audio,
+    4 => Server,
+    5 => Client,
+    6 => SpeechTimeout,
+    ERROR_NO_MATCH => NoMatch,
+    8 => Busy,
+    9 => Permissions,
+    _ => late_fault_of(code),
+  }
+}
 
-pub const ERROR_SERVER: i32 = 4;
+// The codes that Android 12 added.
+function late_fault_of(code: i32): Fault {
+  match code {
+    10 => TooManyRequests,
+    11 => Disconnected,
+    12 => LanguageNotSupported,
+    13 => LanguageUnavailable,
+    _ => Other(code),
+  }
+}
 
-pub const ERROR_CLIENT: i32 = 5;
+// True when the recognizer heard no words, and nothing else is wrong.
+pub function (f: Fault) no_words(): bool {
+  match f {
+    SpeechTimeout | NoMatch => true,
+    _ => false,
+  }
+}
 
-pub const ERROR_SPEECH_TIMEOUT: i32 = 6;
-
-pub const ERROR_NO_MATCH: i32 = 7;
-
-pub const ERROR_BUSY: i32 = 8;
-
-pub const ERROR_PERMISSIONS: i32 = 9;
+// The cause in words, for a log or for the person.
+pub function (f: Fault) message(): string {
+  match f {
+    NetworkTimeout => "the network is too slow",
+    Network => "the network failed",
+    Audio => "the microphone failed",
+    Server => "the server failed",
+    Client => "the recognizer failed",
+    SpeechTimeout => "no speech",
+    NoMatch => "no words",
+    Busy => "the recognizer is busy",
+    Permissions => "no permission for the microphone",
+    TooManyRequests => "too many requests",
+    Disconnected => "the server disconnected",
+    LanguageNotSupported => "the language is not supported",
+    LanguageUnavailable => "the language is not installed",
+    Other(code) => "error " + code.to_string(),
+  }
+}
 
 // The change of a Posted event of this module, or None for each other
 // event.
@@ -114,7 +159,7 @@ pub function event(e: android.Event): Option[Change] {
     return Some(Words(android.taken_text(arg)));
   }
   if kind == FAILED {
-    return Some(Failed(arg as i32));
+    return Some(Failed(fault_of(arg as i32)));
   }
   None
 }
@@ -426,7 +471,7 @@ function post(e: jni.Env, kind: i32, text: string): () {
 
 ### `the listener`
 
-The system calls these methods on the main thread. A result with no words is `Failed(ERROR_NO_MATCH)`.
+The system calls these methods on the main thread. A result with no words is `Failed(NoMatch)`.
 
 ```fern
 <<the listener>>=

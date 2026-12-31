@@ -22,52 +22,59 @@ function names(cs: player.Change[]): string {
   out.join(", ")
 }
 
-function phase(stage: i32, buffering: bool): exoplayer.Phase {
-  exoplayer.Phase { stage: stage, buffering: buffering }
+function phase_name(p: exoplayer.Phase): string {
+  match p {
+    exoplayer.Empty => "empty",
+    exoplayer.Opening => "opening",
+    exoplayer.Loaded => "loaded",
+    exoplayer.Waiting => "waiting",
+    exoplayer.Over => "over",
+    exoplayer.Broken => "broken",
+  }
 }
 
-function at(state: i32): exoplayer.Snapshot {
-  exoplayer.Snapshot { state: state, failed: false, error: 0, moved_on: false, first_frame: false, video: 1, video_played: 1 }
+function at(state: exoplayer.State): exoplayer.Snapshot {
+  exoplayer.Snapshot { state: state, error: None, moved_on: false, first_frame: false, video: 1, video_played: 1 }
 }
 
 function step(was: exoplayer.Phase, s: exoplayer.Snapshot): string {
   let (now, changes) = exoplayer.follow(was, s);
-  now.stage.to_string() + " " + now.buffering.to_string() + ": " + names(changes)
+  phase_name(now) + ": " + names(changes)
 }
 
 // An opening item is prepared once it can play, or once it ends.
 function prepared(): test.TestOutcome {
-  let opening = phase(exoplayer.OPENING, false);
-  let ready = step(opening, at(exoplayer.STATE_READY));
-  let waits = step(opening, at(exoplayer.STATE_BUFFERING));
-  let short = step(opening, at(exoplayer.STATE_ENDED));
-  let no_video = step(opening, exoplayer.Snapshot { ...at(exoplayer.STATE_READY), video: 2, video_played: 0 });
-  test.assert_eq([ready, waits, short, no_video].join(" | "), "2 false: prepared | 1 false:  | 3 false: prepared, completed | 2 false: prepared, no video")
+  let opening = exoplayer.Opening;
+  let ready = step(opening, at(exoplayer.Ready));
+  let waits = step(opening, at(exoplayer.Buffering));
+  let short = step(opening, at(exoplayer.Ended));
+  let no_video = step(opening, exoplayer.Snapshot { ...at(exoplayer.Ready), video: 2, video_played: 0 });
+  test.assert_eq([ready, waits, short, no_video].join(" | "), "loaded: prepared | opening:  | over: prepared, completed | loaded: prepared, no video")
 }
 
 // A ready item says when it waits for data and when it plays again, once
 // each time.
 function buffering(): test.TestOutcome {
-  let ready = phase(exoplayer.READY, false);
-  let waiting = phase(exoplayer.READY, true);
-  test.assert_eq([step(ready, at(exoplayer.STATE_BUFFERING)), step(waiting, at(exoplayer.STATE_BUFFERING)), step(waiting, at(exoplayer.STATE_READY)), step(ready, at(exoplayer.STATE_READY))].join(" | "), "2 true: buffering true | 2 true:  | 2 false: buffering false | 2 false: ")
+  let ready = exoplayer.Loaded;
+  let waiting = exoplayer.Waiting;
+  test.assert_eq([step(ready, at(exoplayer.Buffering)), step(waiting, at(exoplayer.Buffering)), step(waiting, at(exoplayer.Ready)), step(ready, at(exoplayer.Ready))].join(" | "), "waiting: buffering true | waiting:  | loaded: buffering false | loaded: ")
 }
 
 // The end, an error, the chained item and the first frame.
 function endings(): test.TestOutcome {
-  let ready = phase(exoplayer.READY, false);
-  let ended = step(ready, at(exoplayer.STATE_ENDED));
-  let again = step(phase(exoplayer.ENDED, false), at(exoplayer.STATE_ENDED));
-  let failed = step(ready, exoplayer.Snapshot { ...at(exoplayer.STATE_READY), failed: true, error: 2001 });
-  let moved = step(ready, exoplayer.Snapshot { ...at(exoplayer.STATE_READY), moved_on: true });
-  let frame = step(ready, exoplayer.Snapshot { ...at(exoplayer.STATE_READY), first_frame: true });
-  let idle = step(phase(exoplayer.IDLE, false), at(exoplayer.STATE_READY));
-  test.assert_eq([ended, again, failed, moved, frame, idle].join(" | "), "3 false: completed | 3 false:  | 4 false: failed 2001 0 | 2 false: completed | 2 false: rendering | 0 false: ")
+  let ready = exoplayer.Loaded;
+  let ended = step(ready, at(exoplayer.Ended));
+  let again = step(exoplayer.Over, at(exoplayer.Ended));
+  let failed = step(ready, exoplayer.Snapshot { ...at(exoplayer.Ready), error: Some(2001) });
+  let moved = step(ready, exoplayer.Snapshot { ...at(exoplayer.Ready), moved_on: true });
+  let frame = step(ready, exoplayer.Snapshot { ...at(exoplayer.Ready), first_frame: true });
+  let idle = step(exoplayer.Empty, at(exoplayer.Ready));
+  test.assert_eq([ended, again, failed, moved, frame, idle].join(" | "), "over: completed | over:  | broken: failed 2001 0 | loaded: completed | loaded: rendering | empty: ")
 }
 
 // The longs of a state, from S_POSITION to S_TEXT.
 function state(position: i64, sampled: i64, length: i64, on: i64, speed: i64): i64[] {
-  [position, sampled, length, on, speed, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64]
+  [position, sampled, length, on, speed, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64, 0i64]
 }
 
 // The position moves on at the speed of the playback while it plays, and

@@ -1,6 +1,7 @@
 // The keys of the keyboard: where each one is, and which one a touch hits.
 // The top of the view is a strip with three buttons and the suggestions.
 import "core/cmp";
+import "std/android/ime";
 import "std/f32";
 import "std/string";
 import "std/unicode";
@@ -88,15 +89,15 @@ function row_of(w: i32, h: i32, row: i32, rows: i32, lead: i32, of: i32, chars: 
 }
 
 // The label of the Enter key for the action `action` of the editor.
-pub function enter_label(action: i32): string {
+pub function enter_label(action: Option[ime.Action]): string {
   match action {
-    2 => "go",
-    3 => "search",
-    4 => "send",
-    5 => "next",
-    6 => "done",
-    7 => "back",
-    _ => "enter",
+    Some(ime.Go) => "go",
+    Some(ime.Search) => "search",
+    Some(ime.Send) => "send",
+    Some(ime.Next) => "next",
+    Some(ime.Done) => "done",
+    Some(ime.Previous) => "back",
+    None => "enter",
   }
 }
 
@@ -105,7 +106,7 @@ pub function enter_label(action: i32): string {
 // the editor. With `digits`, a row of digits is above the other rows. With
 // `two`, the person uses two languages: a key changes the language, and the
 // Space key shows its name.
-pub function typing(w: i32, h: i32, layer: Layer, action: i32, digits: bool, l: language.Language, two: bool): Button[] {
+pub function typing(w: i32, h: i32, layer: Layer, action: Option[ime.Action], digits: bool, l: language.Language, two: bool): Button[] {
   let rows = if digits { 5 } else { 4 };
   let top = rows - 4;
   let letters = match layer {

@@ -49,7 +49,7 @@ The loop changes the text of the editor with the functions of this list. Each on
 - `delete` removes characters before and after the cursor. It counts UTF-16 code units.
 - `replace` changes the text before the composing text, and the composing text stays on the screen.
 - `erase` removes the selected text, or else the whole character before the cursor, also an emoji of some code points. It is the Delete key of a keyboard.
-- `act` does an action of the editor, such as the search or the send of its Enter key. The `action` of an `Editor` gives the action that the editor wants, or 0 when its Enter key makes a new line.
+- `act` does an action of the editor, such as the search or the send of its Enter key. The `action` of an `Editor` gives the action that the editor wants, or `None` when its Enter key makes a new line.
 - `key` sends the editor a press and a release of a key, such as a key that moves the cursor.
 - `tap` makes the phone give the short vibration of a key. The phone gives none when the person has the vibration of touches off. It needs no permission.
 - `resize` gives the view of the keys a new height in dp. The view asks for a new layout, and the loop then gets `SurfaceChanged`.
@@ -111,6 +111,7 @@ The kinds 73 to 81 and the kinds -1 and -2 of `Posted` events belong to this mod
 <<module introduction>>=
 // This module gives the callbacks of an input method to the loop of the
 // app, and changes the text of the editor that has the focus.
+import "core/cmp";
 import "std/android";
 import "std/android/handler";
 import "std/array";
@@ -155,16 +156,42 @@ const SELECTED: i32 = -2;
 // same editor starts its input again.
 pub struct Editor { input_type: i32, options: i32, restarting: bool }
 
-// The action that the Enter key of the editor does, for `act`: 2 for go,
-// 3 for search, 4 for send, 5 for next, 6 for done and 7 for previous. It
-// is 0 when the Enter key makes a new line.
-pub function (ed: Editor) action(): i32 {
-  let action = ed.options & 255;
-  // IME_FLAG_NO_ENTER_ACTION
-  if (ed.options & 1073741824) != 0 || action < 2 || action > 7 {
-    return 0;
+// What the Enter key of an editor does when it makes no new line.
+@derive(cmp.Eq)
+pub enum Action { Go, Search, Send, Next, Done, Previous }
+
+// The IME_ACTION_ value of `EditorInfo` for `a`.
+function action_code(a: Action): i32 {
+  match a {
+    Go => 2,
+    Search => 3,
+    Send => 4,
+    Next => 5,
+    Done => 6,
+    Previous => 7,
   }
-  action
+}
+
+function action_of(code: i32): Option[Action] {
+  match code {
+    2 => Some(Go),
+    3 => Some(Search),
+    4 => Some(Send),
+    5 => Some(Next),
+    6 => Some(Done),
+    7 => Some(Previous),
+    _ => None,
+  }
+}
+
+// The action that the Enter key of the editor does, for `act`, or None
+// when the Enter key makes a new line.
+pub function (ed: Editor) action(): Option[Action] {
+  // IME_FLAG_NO_ENTER_ACTION
+  if (ed.options & 1073741824) != 0 {
+    return None;
+  }
+  action_of(ed.options & 255)
 }
 
 // `SurfaceChanged` has the width and the height of the surface in pixels.
@@ -1200,19 +1227,24 @@ pub function tap(ctx: usize, class_name: string): bool {
   command(ctx, class_name, TAP, 0, false, "")
 }
 
-// The sounds of `sound`: the effects `FX_KEYPRESS_` of `AudioManager`.
-pub const SOUND_KEY: i32 = 5;
+// The sound of a key of a keyboard.
+@derive(cmp.Eq)
+pub enum Sound { KeySound, SpaceSound, DeleteSound, EnterSound }
 
-pub const SOUND_SPACE: i32 = 6;
+// The FX_KEYPRESS_ value of `AudioManager` for `s`.
+function effect_of(s: Sound): i32 {
+  match s {
+    KeySound => 5,
+    SpaceSound => 6,
+    DeleteSound => 7,
+    EnterSound => 8,
+  }
+}
 
-pub const SOUND_DELETE: i32 = 7;
-
-pub const SOUND_ENTER: i32 = 8;
-
-// Plays the sound `effect` of a key of a keyboard, also when the person
-// has the sound of touches off. An app thus gives its own setting.
-pub function sound(ctx: usize, class_name: string, effect: i32): bool {
-  command(ctx, class_name, SOUND, effect, false, "")
+// Plays the sound `s` of a key of a keyboard, also when the person has the
+// sound of touches off. An app thus gives its own setting.
+pub function sound(ctx: usize, class_name: string, s: Sound): bool {
+  command(ctx, class_name, SOUND, effect_of(s), false, "")
 }
 
 // Gives the view of the keys the height `height_dp` in dp. The loop gets
@@ -1221,28 +1253,30 @@ pub function resize(ctx: usize, class_name: string, height_dp: i32): bool {
   command(ctx, class_name, RESIZE, height_dp.max(1), false, "")
 }
 
-// The values of `android.R.id` for the commands of `edit`.
-pub const EDIT_SELECT_ALL: i32 = 16908319;
+// A command of the menu of an editor.
+@derive(cmp.Eq)
+pub enum Edit { SelectAll, Cut, Copy, Paste, Undo, Redo }
 
-pub const EDIT_CUT: i32 = 16908320;
-
-pub const EDIT_COPY: i32 = 16908321;
-
-pub const EDIT_PASTE: i32 = 16908322;
-
-pub const EDIT_UNDO: i32 = 16908338;
-
-pub const EDIT_REDO: i32 = 16908339;
-
-// Makes the editor do the command `id` of its menu: one of the `EDIT_`
-// values.
-pub function edit(ctx: usize, class_name: string, id: i32): bool {
-  command(ctx, class_name, EDIT, id, false, "")
+// The value of `android.R.id` for `c`.
+function menu_id(c: Edit): i32 {
+  match c {
+    SelectAll => 16908319,
+    Cut => 16908320,
+    Copy => 16908321,
+    Paste => 16908322,
+    Undo => 16908338,
+    Redo => 16908339,
+  }
 }
 
-// Does the action `action` of the editor, as its `action` gives it.
-pub function act(ctx: usize, class_name: string, action: i32): bool {
-  command(ctx, class_name, ACT, action, false, "")
+// Makes the editor do the command `c` of its menu.
+pub function edit(ctx: usize, class_name: string, c: Edit): bool {
+  command(ctx, class_name, EDIT, menu_id(c), false, "")
+}
+
+// Does the action `a` of the editor, as its `action` gives it.
+pub function act(ctx: usize, class_name: string, a: Action): bool {
+  command(ctx, class_name, ACT, action_code(a), false, "")
 }
 
 // Asks for the text before the cursor, at most `n` characters. The answer
