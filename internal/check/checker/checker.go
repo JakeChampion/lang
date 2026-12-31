@@ -19451,6 +19451,7 @@ func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
 		c.settleReadArray(ix, hint)
 		c.settleLitPlace(ix, hint)
 		c.settleMapColumnCall(ix.Array, ast.ArrayType{Elem: hint})
+		c.settleWholeElement(ix, hint)
 	}
 	switch hn := hint.(type) {
 	case ast.NumberType:
@@ -20273,7 +20274,7 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 // literal can yield a float literal, where the read has the float type t.
 func (c *checker) promoteReadParts(e ast.Expr, t ast.Type) {
 	parts := append(c.litReadParts(e), c.litReadSiblings(e)...)
-	if !isFloat(t) || slices.ContainsFunc(parts, func(p ast.Expr) bool { return !unsettledNumericShape(p) }) {
+	if !isFloat(t) || slices.ContainsFunc(parts, func(p ast.Expr) bool { return !c.openNumericArg(p) }) {
 		return
 	}
 	for _, p := range parts {

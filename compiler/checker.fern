@@ -9840,7 +9840,7 @@ function composite_fields_join(sl: ast.ExprStructLit, ssig: StructSig, vts: type
   }
   let mixed = types.any((t: typeinfo.Type) => !type_eq(t, types[0]));
   // An integer literal local in a field does not become a float.
-  if !mixed || values.any((v: ast.Expr) => local_literal_composite(v, s)) || types.any(type_contains_unknown) || !types.all((t: typeinfo.Type) => typeinfo.is_tuple(t) && typeinfo.is_tuple(types[0]) || same_struct(t, types[0])) {
+  if !mixed || values.any((v: ast.Expr) => local_literal_composite(v, s)) || types.any(type_contains_unknown) || !types.all((t: typeinfo.Type) => tuples_in_arrays(t, types[0]) || same_struct(t, types[0])) {
     return t_unknown("the fields do not join");
   }
   let ast.ExprArray(fields) = astbuild.e_array_at(values, sl.line, sl.col) else {
@@ -9927,12 +9927,12 @@ function literal_bound_width(sl: ast.ExprStructLit, ssig: StructSig, tp: string,
     return bound;
   }
   for e in es {
-    if !int_literal_side(e, s) {
+    if !int_literal_side(e, s) && !lit_read_integers(e, s) {
       return bound;
     }
   }
   for e in es {
-    if wide_int_tree(e) {
+    if wide_int_tree(e) || lit_read_parts(e).any(wide_int_tree) {
       return typeinfo.t_i64();
     }
   }
@@ -20320,7 +20320,7 @@ function element_literal_kind(e: ast.Expr, gives: bool, s: Scope): i32 {
   if kind != 0 || !ast.read_side_tree(e) && !block_operand(e) {
     return kind;
   }
-  if int_literal_side(e, s) {
+  if int_literal_side(e, s) || lit_read_integers(e, s) {
     return 1;
   }
   if number_literal_side(e, s) { 2 } else { 0 }
@@ -24094,11 +24094,22 @@ function no_joined_prefix(): JoinedPrefix {
   JoinedPrefix { t: t_unknown("no joined element"), count: 0 }
 }
 
+// tuples_in_arrays is true for two tuples, or for two arrays, at the same
+// depth, of tuples.
+function tuples_in_arrays(a: typeinfo.Type, b: typeinfo.Type): bool {
+  if let typeinfo.TypeArray(x) = a {
+    if let typeinfo.TypeArray(y) = b {
+      return tuples_in_arrays(x.elem, y.elem);
+    }
+  }
+  typeinfo.is_tuple(a) && typeinfo.is_tuple(b)
+}
+
 // composite_literal_join is the tuple or struct type that element k and each
 // element before it can take, or an unknown type. It does not examine again
 // the elements that done gives for the same type.
 function composite_literal_join(a: ast.ExprArray, types: typeinfo.Type[], k: i32, anchor: typeinfo.Type, etk: typeinfo.Type, done: JoinedPrefix, s: Scope): JoinedPrefix {
-  if !(typeinfo.is_tuple(anchor) && typeinfo.is_tuple(etk)) && !same_struct(anchor, etk) {
+  if !tuples_in_arrays(anchor, etk) && !same_struct(anchor, etk) {
     return JoinedPrefix { t: t_unknown("not two tuples or structs"), count: 0 };
   }
   let lead = VbStore { t: anchor, e: a.elements[0] };
@@ -24355,7 +24366,7 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
     return ctor_parts_take(vc, from, to, s) || open_call_parts_take(e, from, to, s);
   }
   // A read takes the type that each part it can yield takes.
-  let parts = lit_composite_read_parts(e);
+  let parts = if is_primitive_type(from) && lit_read_integers(e, s) { lit_read_parts(e) } else { lit_composite_read_parts(e) };
   parts.len() > 0 && parts.all((part: ast.Expr): bool => literal_parts_take(part, from, to, s)) && lit_read_settles(e, to, s)
 }
 
@@ -24624,7 +24635,10 @@ function element_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typeinfo.T
     let ty = types[k];
     if !type_contains_unknown(ty) && (!type_eq(ty, anchor) || !type_assignable(ty, anchor, s.unions.unions)) && !array_mix_settles(element, ty, anchor, s) {
       let (clash, moves) = mix_float_clash(a, types, k, ty, anchor, s);
-      if prior_elements_settle(a, types, k, ty, s) || moves {
+      let joined = composite_literal_join(a, types, k, anchor, ty, no_joined_prefix(), s).t;
+      if !is_unknown(joined) {
+        anchor = joined;
+      } else if prior_elements_settle(a, types, k, ty, s) || moves {
         out = util.append_diags(out, clash);
         anchor = ty;
         anchor_e = element;
@@ -58331,8 +58345,16 @@ function lit_number_leaves(e: ast.Expr, s: Scope): i32 {
   lit_call_leaves(e, s)
 }
 
+// lit_read_integers is true for a read of a composite literal when only
+// integer literals give each part that it can yield its type, such as
+// `[id(2), 3][0]`.
+function lit_read_integers(e: ast.Expr, s: Scope): bool {
+  let parts = lit_read_parts(e);
+  parts.len() > 0 && parts.all((part: ast.Expr): bool => integer_literal_value(part, s))
+}
+
 function lit_leaf_kind(e: ast.Expr, s: Scope): i32 {
-  if int_literal_tree(e) || lit_field_or_index(e) && int_literal_side(e, s) {
+  if int_literal_tree(e) || lit_field_or_index(e) && (int_literal_side(e, s) || lit_read_integers(e, s)) {
     return INT_LEAF;
   }
   if lit_yields_float(e) {
